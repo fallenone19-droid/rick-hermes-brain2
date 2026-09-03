@@ -38,9 +38,9 @@ Optimize for retention and clarity, not gimmicks.
 
 ## Model switching (free tier — locked decision)
 
-- **Daily driver: qwen3.8 max**
-- Fast drafts: qwen3.8 flash
-- Hard coding fallback: qwen3.5 397b
-- Later (paid): deepseek-v4-flash → glm-5.x → kimi coding models
+- **Daily driver (free): qwen3.5 397b**
+- Fast drafts (free): qwen3.8 flash
+- **qwen3.8 max = Pro only** — after you subscribe
+- Later paid upgrades: deepseek-v4-flash → glm-5.x → kimi coding
 
-See `rick/FREE-TIER.md` for the full free-lane comparison.
+See `rick/FREE-TIER.md`.

@@ -7,7 +7,7 @@
 
 model:
   provider: ollama-cloud
-  default: "qwen3.8-max"  # pick exact "qwen3.8 max" id from hermes model list
+  default: "qwen3.5:397b"  # free; qwen3.8 max is Pro-locked
 
 skills:
   external_dirs:
