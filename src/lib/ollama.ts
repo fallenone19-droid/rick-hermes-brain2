@@ -5,29 +5,19 @@ export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
 
 export const RECOMMENDED_CLOUD_MODELS = [
   {
-    id: "qwen3.5:cloud",
-    label: "Qwen 3.5 Cloud",
-    note: "Reasoning, coding, agentic tools",
+    id: "qwen3.8-max",
+    label: "Qwen 3.8 Max",
+    note: "Best free-tier pick — accurate books, scripts, coding",
   },
   {
-    id: "glm-5.1:cloud",
-    label: "GLM 5.1 Cloud",
-    note: "Reasoning and code generation",
+    id: "qwen3.8-flash",
+    label: "Qwen 3.8 Flash",
+    note: "Fast drafts, outlines, quick iterations",
   },
   {
-    id: "kimi-k2.5:cloud",
-    label: "Kimi K2.5 Cloud",
-    note: "Multimodal reasoning with subagents",
-  },
-  {
-    id: "minimax-m2.7:cloud",
-    label: "MiniMax M2.7 Cloud",
-    note: "Fast coding and productivity",
-  },
-  {
-    id: "gpt-oss:120b",
-    label: "GPT-OSS 120B",
-    note: "Large open-weight cloud model",
+    id: "qwen3.5:397b",
+    label: "Qwen 3.5 397B",
+    note: "Heavy coding / long agent runs if Max isn't enough",
   },
 ] as const;
 

@@ -26,20 +26,23 @@ Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without pasting each time.
 
-## Recommended Qwen (Ollama Cloud)
+## Recommended Qwen (your free-tier list)
 
-For **books + YouTube + major coding** (fast and accurate):
+| Pick | When |
+|------|------|
+| **`qwen3.8 max`** ← use this | Books, YouTube scripts, major coding — best accuracy |
+| **`qwen3.8 flash`** | Fast outlines, brainstorming, quick edits |
+| **`qwen3.5 397b`** | Big refactors / long agent runs if Max struggles |
 
-| Use | Model | Why |
-|-----|--------|-----|
-| **Daily driver (Rick default)** | `qwen3.5:cloud` | Best all-rounder: reasoning, writing, coding, tools, vision |
-| Heavy coding only | `qwen3-coder:480b-cloud` (if listed) | Coding specialist, long context |
-| Ideation / outlines | stay on `qwen3.5:cloud` | Fast enough on cloud; no need to downshift |
+In Hermes:
 
-```bash
+```text
 hermes model
-# → Ollama Cloud → qwen3.5:cloud
+→ Ollama Cloud
+→ qwen3.8 max   (exact name as shown in your list)
 ```
+
+Exact IDs can look like `qwen3.8-max`, `qwen3.8:max`, or `qwen3.8-max:cloud` — pick the **Max** row you see in the menu.
 
 ## Install Rick (was Jeeves)
 
