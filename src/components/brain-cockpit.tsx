@@ -64,6 +64,7 @@ export function BrainCockpit() {
         "Hermes Brain is set for Ollama Cloud. Paste your API key under Cloud, hit Test link, then chat — or run hermes model → Ollama Cloud on your machine for the full agent.",
     },
   ]);
+  const [panel, setPanel] = useState<"chat" | "export">("chat");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [exportYaml, setExportYaml] = useState("");
@@ -301,6 +302,11 @@ export function BrainCockpit() {
     }
   }
 
+  async function openExport() {
+    setPanel("export");
+    await loadExport();
+  }
+
   return (
     <section id="cockpit" className="relative z-10 mx-auto w-full max-w-6xl px-4 pb-24 pt-6 md:px-6">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -465,23 +471,40 @@ export function BrainCockpit() {
         </aside>
 
         <div className="flex min-h-[560px] flex-col rounded-2xl border border-ink/10 bg-paper/90 shadow-[0_24px_80px_-48px_rgba(12,20,16,0.7)] backdrop-blur">
-          <Tabs defaultValue="chat" className="flex h-full flex-col">
-            <div className="flex items-center justify-between border-b border-ink/8 px-4 py-3">
-              <TabsList className="bg-ink/5">
-                <TabsTrigger value="chat">Chat</TabsTrigger>
-                <TabsTrigger
-                  value="export"
-                  onClick={() => void loadExport()}
-                >
-                  Hermes export
-                </TabsTrigger>
-              </TabsList>
-              <span className="hidden font-mono text-[11px] text-ink/45 sm:inline">
-                {mode}/{model}
-              </span>
+          <div className="flex items-center justify-between border-b border-ink/8 px-4 py-3">
+            <div className="inline-flex rounded-lg bg-ink/5 p-[3px]">
+              <button
+                type="button"
+                onClick={() => setPanel("chat")}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition",
+                  panel === "chat"
+                    ? "bg-paper text-ink shadow-sm"
+                    : "text-ink/55 hover:text-ink",
+                )}
+              >
+                Chat
+              </button>
+              <button
+                type="button"
+                onClick={() => void openExport()}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-sm font-medium transition",
+                  panel === "export"
+                    ? "bg-paper text-ink shadow-sm"
+                    : "text-ink/55 hover:text-ink",
+                )}
+              >
+                Hermes export
+              </button>
             </div>
+            <span className="hidden font-mono text-[11px] text-ink/45 sm:inline">
+              {mode}/{model}
+            </span>
+          </div>
 
-            <TabsContent value="chat" className="mt-0 flex flex-1 flex-col">
+          {panel === "chat" ? (
+            <div className="flex flex-1 flex-col">
               <ScrollArea className="h-[420px] flex-1 px-4 py-4">
                 <div className="space-y-4">
                   {messages.map((m) => (
@@ -551,28 +574,29 @@ export function BrainCockpit() {
                   </Button>
                 </div>
               </div>
-            </TabsContent>
-
-            <TabsContent value="export" className="mt-0 space-y-4 p-4">
+            </div>
+          ) : (
+            <div className="space-y-4 p-4">
               <div className="rounded-xl border border-ink/10 bg-signal/15 px-3 py-3 text-sm text-ink/85">
                 <p className="font-medium">Already have Hermes installed?</p>
                 <ol className="mt-2 list-decimal space-y-1 pl-4 text-ink/75">
                   <li>
-                    Clone this brain onto the same machine as Hermes
+                    On your machine:{" "}
+                    <code className="font-mono text-xs">npm run setup:hermes</code>
                   </li>
                   <li>
-                    Run{" "}
-                    <code className="font-mono text-xs">npm run setup:hermes</code>{" "}
-                    (or paste the files below into{" "}
-                    <code className="font-mono text-xs">~/.hermes/</code>)
-                  </li>
-                  <li>
-                    Put your Ollama Cloud key in{" "}
-                    <code className="font-mono text-xs">~/.hermes/.env</code>
+                    Put{" "}
+                    <code className="font-mono text-xs">OLLAMA_API_KEY</code> in{" "}
+                    <code className="font-mono text-xs">~/.hermes/.env</code>{" "}
+                    (keep base URL{" "}
+                    <code className="font-mono text-xs">https://ollama.com/v1</code>)
                   </li>
                   <li>
                     <code className="font-mono text-xs">hermes model</code> →
-                    Ollama Cloud → then{" "}
+                    Ollama Cloud → pick a{" "}
+                    <code className="font-mono text-xs">:cloud</code> model
+                  </li>
+                  <li>
                     <code className="font-mono text-xs">hermes chat</code>
                   </li>
                 </ol>
@@ -585,10 +609,21 @@ export function BrainCockpit() {
                 the absolute skills path with your local clone path if you
                 copy-paste by hand.
               </p>
-              <ExportBlock title="config.yaml" body={exportYaml || "Click the Hermes export tab again if empty, or press refresh."} onRefresh={() => void loadExport()} />
-              <ExportBlock title=".env" body={exportEnv || ""} onRefresh={() => void loadExport()} />
-            </TabsContent>
-          </Tabs>
+              <ExportBlock
+                title="config.yaml"
+                body={
+                  exportYaml ||
+                  "Loading export… hit Refresh if this stays empty."
+                }
+                onRefresh={() => void loadExport()}
+              />
+              <ExportBlock
+                title=".env"
+                body={exportEnv || ""}
+                onRefresh={() => void loadExport()}
+              />
+            </div>
+          )}
         </div>
       </div>
     </section>
