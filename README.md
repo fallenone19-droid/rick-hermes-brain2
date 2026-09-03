@@ -26,34 +26,36 @@ Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without pasting each time.
 
-## Already have Hermes? Use Ollama Cloud
+## Recommended Qwen (Ollama Cloud)
 
-On **your machine** (where `hermes` is installed):
+For **books + YouTube + major coding** (fast and accurate):
+
+| Use | Model | Why |
+|-----|--------|-----|
+| **Daily driver (Rick default)** | `qwen3.5:cloud` | Best all-rounder: reasoning, writing, coding, tools, vision |
+| Heavy coding only | `qwen3-coder:480b-cloud` (if listed) | Coding specialist, long context |
+| Ideation / outlines | stay on `qwen3.5:cloud` | Fast enough on cloud; no need to downshift |
 
 ```bash
-# 1. Link this brain (optional but recommended)
-npm run setup:hermes
-
-# 2. Put your cloud key in ~/.hermes/.env
-#    Key: https://ollama.com/settings/keys
-cat >> ~/.hermes/.env <<'EOF'
-OLLAMA_API_KEY=your_key_here
-OLLAMA_BASE_URL=https://ollama.com/v1
-EOF
-
-# 3. Select Ollama Cloud + a fast cloud model
 hermes model
-# → Ollama Cloud → qwen3.5:cloud (or glm-5.1:cloud / minimax-m2.7:cloud)
+# → Ollama Cloud → qwen3.5:cloud
+```
 
-# 4. Run
+## Install Rick (was Jeeves)
+
+Rick is the Hermes identity in this repo (`rick/SOUL.md`).
+
+**Windows PowerShell** — see `rick/INSTALL.windows.md`
+
+**macOS / Linux / WSL:**
+
+```bash
+bash scripts/install-rick.sh
+hermes model   # Ollama Cloud → qwen3.5:cloud
 hermes chat
 ```
 
-**Even faster path (no brain skills yet):** `hermes model` → **Ollama Cloud** → paste key → pick a `:cloud` model → `hermes chat`.
-
-Do **not** point Hermes at `127.0.0.1:11434` if you want cloud speed — use provider `ollama-cloud` and base URL `https://ollama.com/v1`.
-
-Docs: [Ollama Cloud](https://docs.ollama.com/cloud) · [Hermes + Ollama](https://docs.ollama.com/integrations/hermes)
+Ask: `Who are you?` — should answer as Rick.
 
 ## Architecture
 
