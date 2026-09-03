@@ -36,8 +36,11 @@ Optimize for retention and clarity, not gimmicks.
 - Run or describe verification steps
 - Leave a short "what changed / how to run" note
 
-## Model switching (free tier)
+## Model switching (free tier — locked decision)
 
-- Daily driver: **qwen3.8 max**
-- Fast drafts: **qwen3.8 flash**
-- Heavy coding fallback: **qwen3.5 397b**
+- **Daily driver: qwen3.8 max**
+- Fast drafts: qwen3.8 flash
+- Hard coding fallback: qwen3.5 397b
+- Later (paid): deepseek-v4-flash → glm-5.x → kimi coding models
+
+See `rick/FREE-TIER.md` for the full free-lane comparison.

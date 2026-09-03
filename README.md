@@ -26,23 +26,23 @@ Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without pasting each time.
 
-## Recommended Qwen (your free-tier list)
+## Recommended model (free tier — decided)
 
-| Pick | When |
-|------|------|
-| **`qwen3.8 max`** ← use this | Books, YouTube scripts, major coding — best accuracy |
-| **`qwen3.8 flash`** | Fast outlines, brainstorming, quick edits |
-| **`qwen3.5 397b`** | Big refactors / long agent runs if Max struggles |
+**Use `qwen3.8 max` as Rick’s daily brain.**
 
-In Hermes:
+| Model | Role |
+|--------|------|
+| **qwen3.8 max** | Default — books, YouTube, major coding |
+| qwen3.8 flash | Fast drafts / outlines (saves quota) |
+| qwen3.5 397b | Hard coding fallback only |
+
+Full rationale + upgrade path when you subscribe: [`rick/FREE-TIER.md`](rick/FREE-TIER.md)
 
 ```text
-hermes model
-→ Ollama Cloud
-→ qwen3.8 max   (exact name as shown in your list)
+hermes model → Ollama Cloud → qwen3.8 max
 ```
 
-Exact IDs can look like `qwen3.8-max`, `qwen3.8:max`, or `qwen3.8-max:cloud` — pick the **Max** row you see in the menu.
+Also free in Hermes (optional): **OpenCode Free** (`hermes model` → OpenCode Free) — no key, rotating catalog.
 
 ## Install Rick (was Jeeves)
 
