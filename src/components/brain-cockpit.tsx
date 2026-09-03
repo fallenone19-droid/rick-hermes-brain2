@@ -554,10 +554,36 @@ export function BrainCockpit() {
             </TabsContent>
 
             <TabsContent value="export" className="mt-0 space-y-4 p-4">
+              <div className="rounded-xl border border-ink/10 bg-signal/15 px-3 py-3 text-sm text-ink/85">
+                <p className="font-medium">Already have Hermes installed?</p>
+                <ol className="mt-2 list-decimal space-y-1 pl-4 text-ink/75">
+                  <li>
+                    Clone this brain onto the same machine as Hermes
+                  </li>
+                  <li>
+                    Run{" "}
+                    <code className="font-mono text-xs">npm run setup:hermes</code>{" "}
+                    (or paste the files below into{" "}
+                    <code className="font-mono text-xs">~/.hermes/</code>)
+                  </li>
+                  <li>
+                    Put your Ollama Cloud key in{" "}
+                    <code className="font-mono text-xs">~/.hermes/.env</code>
+                  </li>
+                  <li>
+                    <code className="font-mono text-xs">hermes model</code> →
+                    Ollama Cloud → then{" "}
+                    <code className="font-mono text-xs">hermes chat</code>
+                  </li>
+                </ol>
+              </div>
               <p className="text-sm text-ink/70">
-                Drop this into{" "}
+                Generated files for{" "}
                 <code className="font-mono text-xs">~/.hermes/config.yaml</code>{" "}
-                so Hermes CLI uses this repo as its skill brain.
+                and{" "}
+                <code className="font-mono text-xs">~/.hermes/.env</code>. Replace
+                the absolute skills path with your local clone path if you
+                copy-paste by hand.
               </p>
               <ExportBlock title="config.yaml" body={exportYaml || "Click the Hermes export tab again if empty, or press refresh."} onRefresh={() => void loadExport()} />
               <ExportBlock title=".env" body={exportEnv || ""} onRefresh={() => void loadExport()} />

@@ -26,37 +26,42 @@ Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without pasting each time.
 
-## Hermes CLI (full agent)
+## Already have Hermes on your computer?
+
+Do this on **your machine** (where `hermes` is installed), with a local clone of this brain repo:
 
 ```bash
-# Cloud profile (default)
+# 1. From this repo root — links ~/.hermes to these skills (skips install if Hermes exists)
 npm run setup:hermes
+# or: bash scripts/setup-hermes.sh local
 
-# or local Ollama
-bash scripts/setup-hermes.sh local
+# 2. Ollama Cloud key
+#    Create at https://ollama.com/settings/keys
+#    Then edit ~/.hermes/.env:
+#      OLLAMA_API_KEY=your_key
+#      OLLAMA_BASE_URL=https://ollama.com/v1
+
+# 3. Pick provider + model
+hermes model
+#    → Ollama Cloud → paste key if prompted → choose e.g. qwen3.5:cloud
+
+# 4. Chat
+hermes chat
 ```
 
-Then:
+**Fast path (no brain skills yet):** just run `hermes model`, pick **Ollama Cloud**, paste your key, then `hermes chat`. Wire this repo later with `npm run setup:hermes` when you want Cursor-authored skills.
+
+**Local models instead of cloud:**
 
 ```bash
-# Cloud
-# edit ~/.hermes/.env → OLLAMA_API_KEY=…
-hermes model   # Ollama Cloud
-hermes chat
-
-# Local
 ollama serve
 ollama pull gemma4:31b
+bash scripts/setup-hermes.sh local
 hermes chat
 ```
 
-Official one-liner path (Ollama installs/configures Hermes for you):
-
-```bash
-ollama launch hermes
-```
-
-Docs: [Ollama × Hermes](https://docs.ollama.com/integrations/hermes) · [Hermes local Ollama](https://hermes-agent.nousresearch.com/docs/guides/local-ollama-setup)
+Official Ollama helper: `ollama launch hermes`  
+Docs: [Ollama × Hermes](https://docs.ollama.com/integrations/hermes) · [local Ollama](https://hermes-agent.nousresearch.com/docs/guides/local-ollama-setup)
 
 ## Architecture
 

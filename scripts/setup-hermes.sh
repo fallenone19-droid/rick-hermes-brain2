@@ -10,14 +10,13 @@ echo "    repo:    $ROOT"
 echo "    skills:  $SKILLS_DIR"
 echo "    hermes:  $HERMES_HOME"
 
-if ! command -v hermes >/dev/null 2>&1; then
-  echo "==> Installing Hermes Agent CLI…"
+if command -v hermes >/dev/null 2>&1; then
+  echo "==> Hermes already on PATH: $(command -v hermes)"
+  hermes --version 2>/dev/null || true
+else
+  echo "==> Hermes not found — installing CLI…"
   curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
-  # shellcheck disable=SC1091
-  if [[ -f "$HOME/.bashrc" ]]; then
-    # install script usually puts hermes on PATH for new shells
-    export PATH="$HOME/.local/bin:$PATH"
-  fi
+  export PATH="$HOME/.local/bin:$PATH"
 fi
 
 if ! command -v hermes >/dev/null 2>&1; then
