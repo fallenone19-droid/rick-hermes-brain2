@@ -5,19 +5,19 @@ export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
 
 export const RECOMMENDED_CLOUD_MODELS = [
   {
-    id: "qwen3.8-max",
-    label: "Qwen 3.8 Max",
-    note: "Best free-tier pick — accurate books, scripts, coding",
+    id: "qwen3.5:397b",
+    label: "Qwen 3.5 397B",
+    note: "Free default — books, scripts, coding",
   },
   {
     id: "qwen3.8-flash",
     label: "Qwen 3.8 Flash",
-    note: "Fast drafts, outlines, quick iterations",
+    note: "Free — fast drafts and outlines",
   },
   {
-    id: "qwen3.5:397b",
-    label: "Qwen 3.5 397B",
-    note: "Heavy coding / long agent runs if Max isn't enough",
+    id: "qwen3.8-max",
+    label: "Qwen 3.8 Max",
+    note: "Pro only — use after you subscribe",
   },
 ] as const;
 

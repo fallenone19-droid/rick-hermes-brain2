@@ -28,21 +28,19 @@ Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without 
 
 ## Recommended model (free tier — decided)
 
-**Use `qwen3.8 max` as Rick’s daily brain.**
+**`qwen3.8 max` is Pro-locked. On free, use `qwen3.5 397b`.**
 
 | Model | Role |
 |--------|------|
-| **qwen3.8 max** | Default — books, YouTube, major coding |
-| qwen3.8 flash | Fast drafts / outlines (saves quota) |
-| qwen3.5 397b | Hard coding fallback only |
-
-Full rationale + upgrade path when you subscribe: [`rick/FREE-TIER.md`](rick/FREE-TIER.md)
+| **qwen3.5 397b** | Free default — books, YouTube, major coding |
+| qwen3.8 flash | Free — fast drafts / outlines |
+| qwen3.8 max | **Pro only** — switch after you subscribe |
 
 ```text
-hermes model → Ollama Cloud → qwen3.8 max
+hermes model → Ollama Cloud → qwen3.5 397b
 ```
 
-Also free in Hermes (optional): **OpenCode Free** (`hermes model` → OpenCode Free) — no key, rotating catalog.
+Optional free: Hermes **OpenCode Free** (no key). Details: [`rick/FREE-TIER.md`](rick/FREE-TIER.md)
 
 ## Install Rick (was Jeeves)
 

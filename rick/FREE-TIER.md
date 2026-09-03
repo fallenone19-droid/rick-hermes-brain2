@@ -1,47 +1,39 @@
 # Rick — free-tier model decision
 
 Workload: books + YouTube + major coding on Hermes.
-Constraint: free now; upgrade subscription later.
+Constraint: free now; upgrade later.
 
-## Decision (do this now)
+## Decision (free — updated)
 
-**Primary model: `qwen3.8 max`** (whatever exact id Hermes shows)
+**`qwen3.8 max` is Pro — do not use it on free.**
 
-Why:
+### Primary (free): `qwen3.5 397b`
 
-- Strongest of the free Qwen options you listed for accuracy
-- Handles long-form writing (books/scripts) and serious coding in one brain
-- Newer 3.8 line beats staying on 3.5 for a daily driver
+Best accuracy among your free options for books, scripts, and serious coding.
 
-**Secondary: `qwen3.8 flash`** — outlines, titles, brainstorms, quick edits (saves quota)
+### Secondary (free): `qwen3.8 flash`
 
-**Tertiary: `qwen3.5 397b`** — only if Max fails a hard coding/agent pass
+Use for fast outlines, titles, brainstorms — stretches free quota.
 
 ```text
 hermes model
 → Ollama Cloud
-→ qwen3.8 max
+→ qwen3.5 397b   (exact id as shown — may be qwen3.5:397b or qwen3.5:397b-cloud)
 ```
 
-## Free lanes Hermes can use (ranked for Rick)
+## Also try (free Hermes lanes)
 
-| Rank | Lane | Pick | Notes |
-|------|------|------|--------|
-| 1 | Ollama Cloud free | **qwen3.8 max** | Your best available now |
-| 2 | Ollama Cloud free | qwen3.8 flash | Speed / quota stretching |
-| 3 | Hermes **OpenCode Free** | `hermes model` → OpenCode Free | Keyless; catalog rotates |
-| 4 | OpenRouter `:free` | tool-capable `:free` coder | Needs `OPENROUTER_API_KEY`; list changes |
-| 5 | Nous Portal `:free` | Step / Nemotron free tags | If you use Nous OAuth |
+If Ollama free feels weak or rate-limited:
 
-Skip light toys (`gpt-oss:20b`, tiny ministral) as Rick’s main brain — fine for throwaway chat, weak for books + agent coding.
+1. **OpenCode Free** — `hermes model` → OpenCode Free (no API key)
+2. Scroll Ollama Cloud for other free tags (often light/medium usage): e.g. `gemma4:31b`, `gpt-oss:120b`, `gpt-oss:20b` if they appear without a Pro lock
+3. OpenRouter `:free` models (needs OpenRouter key; catalog rotates)
 
-## When you buy a subscription (switch later)
+## When you subscribe (Pro+)
 
-Preferred upgrade order for this workload:
+Then switch up:
 
-1. **deepseek-v4-flash** — best free→paid daily coding/agent value (medium usage burn)
-2. **glm-5.2 / glm-5.3** — top open coding benchmarks when you need max accuracy
-3. **kimi-k2.7-code** or **kimi-k3** — coding specialist / multimodal YouTube assets
-4. **deepseek-v4-pro** — heavy long agent runs (burns quota fast)
-
-Until then: stay on **qwen3.8 max**.
+1. **qwen3.8 max** — your preferred daily if you like that family
+2. **deepseek-v4-flash** — best paid daily coding/agent value
+3. **glm-5.2 / 5.3** — max coding accuracy
+4. **kimi-k2.7-code / kimi-k3** — coding specialist / multimodal

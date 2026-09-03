@@ -50,7 +50,7 @@ export function BrainCockpit() {
   const [mode, setMode] = useState<ProviderMode>("cloud");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
-  const [model, setModel] = useState("qwen3.8-max");
+  const [model, setModel] = useState("qwen3.5:397b");
   const [customBase, setCustomBase] = useState(false);
   const [status, setStatus] = useState("Ollama Cloud — add your API key and Test link");
   const [connected, setConnected] = useState(false);
