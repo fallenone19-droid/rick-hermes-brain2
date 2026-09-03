@@ -1,5 +1,9 @@
-# Hermes Agent — Ollama Cloud
+# Hermes Agent — Ollama Cloud (recommended)
 # Copy to ~/.hermes/config.yaml after editing paths.
+#
+# Secrets go in ~/.hermes/.env:
+#   OLLAMA_API_KEY=your_key
+#   OLLAMA_BASE_URL=https://ollama.com/v1
 
 model:
   provider: ollama-cloud

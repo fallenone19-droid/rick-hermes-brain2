@@ -49,7 +49,7 @@ skills:
 
 export function buildHermesEnvExample(mode: Exclude<ProviderMode, "demo">): string {
   if (mode === "cloud") {
-    return `# ~/.hermes/.env — Ollama Cloud
+    return `# ~/.hermes/.env — Ollama Cloud (required)
 OLLAMA_API_KEY=your_ollama_cloud_api_key
 OLLAMA_BASE_URL=https://ollama.com/v1
 HERMES_API_TIMEOUT=300

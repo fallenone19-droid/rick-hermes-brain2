@@ -57,14 +57,11 @@ else
 fi
 
 echo
-echo "Next:"
-if [[ "$MODE" == "local" ]]; then
-  echo "  1. ollama serve && ollama pull gemma4:31b"
-  echo "  2. hermes chat"
-else
-  echo "  1. Put OLLAMA_API_KEY in $ENV_TARGET"
-  echo "  2. hermes model   # pick Ollama Cloud + a cloud model"
-  echo "  3. hermes chat"
-fi
+echo "Cloud next steps (on this machine):"
+echo "  1. Get a key: https://ollama.com/settings/keys"
+echo "  2. Edit $ENV_TARGET — set OLLAMA_API_KEY=…"
+echo "     keep OLLAMA_BASE_URL=https://ollama.com/v1"
+echo "  3. hermes model   # pick Ollama Cloud + a :cloud model"
+echo "  4. hermes chat"
 echo
-echo "Cockpit UI: npm install && npm run dev"
+echo "Fast cloud models: qwen3.5:cloud | glm-5.1:cloud | minimax-m2.7:cloud | kimi-k2.5:cloud"

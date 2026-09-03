@@ -47,13 +47,13 @@ type UiMessage = {
 const STORAGE_KEY = "hermes-brain-connection";
 
 export function BrainCockpit() {
-  const [mode, setMode] = useState<ProviderMode>("demo");
+  const [mode, setMode] = useState<ProviderMode>("cloud");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [model, setModel] = useState("qwen3.5:cloud");
   const [customBase, setCustomBase] = useState(false);
-  const [status, setStatus] = useState("Demo mode ready");
-  const [connected, setConnected] = useState(true);
+  const [status, setStatus] = useState("Ollama Cloud — add your API key and Test link");
+  const [connected, setConnected] = useState(false);
   const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [messages, setMessages] = useState<UiMessage[]>([
@@ -61,7 +61,7 @@ export function BrainCockpit() {
       id: "welcome",
       role: "assistant",
       content:
-        "Hermes Brain online. Connect Ollama Cloud or local Ollama, or stay in demo and explore the skills Cursor authored for this agent.",
+        "Hermes Brain is set for Ollama Cloud. Paste your API key under Cloud, hit Test link, then chat — or run hermes model → Ollama Cloud on your machine for the full agent.",
     },
   ]);
   const [draft, setDraft] = useState("");
