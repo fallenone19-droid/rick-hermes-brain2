@@ -1,0 +1,8 @@
+{
+  "owner": "michael hall",
+  "notes": "Seed memory for Hermes Brain. The agent updates this via the remember tool.",
+  "preferred_stack": {
+    "value": "Hermes Agent + Ollama Cloud (with local fallback)",
+    "updatedAt": "2026-09-03T00:00:00.000Z"
+  }
+}

@@ -1,0 +1,12 @@
+# Hermes Agent — local Ollama
+# Copy to ~/.hermes/config.yaml after editing paths.
+
+model:
+  provider: custom
+  default: "gemma4:31b"
+  base_url: "http://127.0.0.1:11434/v1"
+
+skills:
+  external_dirs:
+    - "/ABS/PATH/TO/hermes-brain/.hermes/skills"
+  create_dir: "/ABS/PATH/TO/hermes-brain/.hermes/skills"

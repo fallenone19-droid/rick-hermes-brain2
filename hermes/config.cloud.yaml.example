@@ -1,0 +1,11 @@
+# Hermes Agent — Ollama Cloud
+# Copy to ~/.hermes/config.yaml after editing paths.
+
+model:
+  provider: ollama-cloud
+  default: "qwen3.5:cloud"
+
+skills:
+  external_dirs:
+    - "/ABS/PATH/TO/hermes-brain/.hermes/skills"
+  create_dir: "/ABS/PATH/TO/hermes-brain/.hermes/skills"
