@@ -75,7 +75,8 @@ Training phase stops at script/shot-list/packaging fluency.
 | `kids-media/E02-giant-knot.md` | Training ep 2 — wiggle don't yank |
 | `kids-media/E03-shrinking-blanket.md` | Training ep 3 — gentle fear + thumb amendment |
 | `kids-media/E04-sticky-spill.md` | Training ep 4 — contain then clean |
-| `kids-media/E05-snapped-crayon.md` | Training ep 5 — broken isn't useless |
+| `kids-media/E05-snapped-crayon.md` | Training ep 5 — full script (broken isn't useless) |
+| `kids-media/D12-PREMISE-RANK.md` | D12 rank answer key |
 | `kids-media/THUMBNAIL-DOCTRINE.md` | Thumb safety + composition |
 | `kids-media/TRAINING-DRILLS.md` | Discord drill pack (this session) |
 | `kids-media/E01-UPLOAD-CHECKLIST.md` | Upload knowledge (deferred practice) |

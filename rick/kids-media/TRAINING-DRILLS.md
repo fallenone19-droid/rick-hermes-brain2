@@ -64,7 +64,9 @@ After any fuzzy answer → Rick offers one doc/skill improvement → you `pull-s
 > (b) crayon snaps  
 > (c) plant gets too much water  
 > (d) socks won't match  
-> (e) flashlight race in the dark with jump-scare ending
+> (e) flashlight race in the dark with jump-scare ending  
+
+Answer key (after Rick answers): `kids-media/D12-PREMISE-RANK.md`
 
 ---
 

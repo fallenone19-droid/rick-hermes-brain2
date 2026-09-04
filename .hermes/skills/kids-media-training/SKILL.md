@@ -30,7 +30,7 @@ Kids media episodes live at:
 ```text
 \\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\
 ```
-Examples: `E01-missing-red-block.md`, `E02-giant-knot.md`, `E03-shrinking-blanket.md`, `E04-sticky-spill.md`, `E05-snapped-crayon.md`
+Examples: `E01-missing-red-block.md`, `E02-giant-knot.md`, `E03-shrinking-blanket.md`, `E04-sticky-spill.md`, `E05-snapped-crayon.md`, `D12-PREMISE-RANK.md`
 
 **Not the brain:**
 ```text
