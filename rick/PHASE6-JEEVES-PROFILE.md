@@ -43,22 +43,53 @@ Get-Content "$env:LOCALAPPDATA\hermes\profiles\jeeves\SOUL.md" -TotalCount 5
 Test-Path "$env:LOCALAPPDATA\hermes\profiles\jeeves\CHARTER.md"
 ```
 
-## Local model (Professor Jeeves)
+## Local model (Professor Jeeves / Hermes `jeeves` profile)
 
-Prefer the model you already run locally:
+Hermes Agent requires **≥ 64,000** context. Stock `qwen2.5-coder:7b` often reports **32,768** and will fail init.
 
-```text
-qwen2.5-coder:7b
-```
+### Fix — Ollama Modelfile with 64K ctx (keep the 7b weights)
+
+PowerShell:
 
 ```powershell
+@"
+FROM qwen2.5-coder:7b
+PARAMETER num_ctx 65536
+"@ | Set-Content -Encoding ascii "$env:TEMP\Modelfile.jeeves64k"
+
+ollama create jeeves-coder-64k -f "$env:TEMP\Modelfile.jeeves64k"
 ollama list
+```
+
+Point Hermes at the new tag (custom endpoint still `http://127.0.0.1:11434/v1`):
+
+```powershell
 hermes -p jeeves model
-# local Ollama → qwen2.5-coder:7b
+# custom endpoint → model name: jeeves-coder-64k
+```
+
+If Hermes still asks / config needs an explicit override, edit:
+
+```powershell
+notepad "$env:LOCALAPPDATA\hermes\profiles\jeeves\config.yaml"
+```
+
+Ensure something like:
+
+```yaml
+model:
+  default: jeeves-coder-64k
+  context_length: 65536
+  base_url: http://127.0.0.1:11434/v1
+```
+
+Then:
+
+```powershell
 hermes -p jeeves chat
 ```
 
-If "Professor Jeeves" is a separate app/profile, see `rick/CURSOR-JEEVES-ACCESS.md`.
+**Note:** Stretching a 32K-trained model to 64K can be a bit softer on long threads — fine for local valet use. Alternate: pull a native long-context local model (≥64K) later if quality dips.
 
 ## Step 4 — chat as Jeeves
 
