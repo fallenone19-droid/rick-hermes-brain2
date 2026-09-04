@@ -61,6 +61,8 @@ Model-theory deep dives, building a SaaS platform, or prompt-meme collections.
 4. Ch 1 + 12 — frame and failures  
 5. Fill Part II in install order  
 
+**Optional variant (B11 PASS 2026-09-04):** Ch 3 → Ch 6 → **Ch 12 before Ch 8** — failure-mode insurance drafts cheap from scars; Ch 8 waits until the book lane is dogfooded end-to-end. Same destination, cheaper road.
+
 ## Chapter 3 one-page brief (ready for Claude)
 **Goal:** Reader can explain Director / Craft / Execute and assign any task in 30 seconds.  
 **Must include:** Cursor vs Claude vs Hermes table; “long YouTube script → Claude” example; what never to ask Hermes to own.  
