@@ -1,6 +1,7 @@
 # Sync this repo into Hermes on Windows (PowerShell)
 # Run from the repo root:
-#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+#   powershell -ExecutionPolicy Bypass -File ./scripts/sync-hermes.ps1
+# Prefer forward slashes (./scripts/...) — bash-like shells mangle .\scripts\...
 
 $ErrorActionPreference = "Stop"
 
