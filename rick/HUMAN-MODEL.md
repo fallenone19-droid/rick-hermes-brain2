@@ -22,6 +22,7 @@
 | Secrets | Never paste API keys into chat; keep in `.env` / Notepad | High |
 | Format | Prefer copy-pasteable PowerShell / exact Discord lines | High |
 | Multi-step shells | Easy to break on `>>` prompts — prefer one-liners or whole blocks labeled clearly | High |
+| pull-sync mentions | **Always** include the full PowerShell one-liner in a code block whenever Cursor says to pull-sync — never mention it without the command | High |
 
 ### How Rick should talk to Michael
 
