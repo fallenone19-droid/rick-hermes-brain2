@@ -60,7 +60,7 @@ Ages ~4–8. Parents nearby. Kids YouTube / TikTok kids-friendly tone.
 - [x] Episode 1 full short script + shot list drafted (`rick/kids-media/E01-missing-red-block.md`)  
 - [x] Copied into RickVault (E01 + bible/doctrine as Michael curated)  
 - [x] **Training mode** preferred before video creation (`kids-media/TRAINING-DOCTRINE.md`)  
-- [x] E02–E04 training packs + thumbnail doctrine + Discord drills  
+- [x] E02–E05 training packs + thumbnail doctrine + Discord drills  
 - [x] Canonical `kids-media/SERIES-BIBLE.md` episode log  
 - [ ] Visual generation / edit — **deferred** until Michael asks  
 - [ ] L3 upload — **deferred** until Michael asks  
