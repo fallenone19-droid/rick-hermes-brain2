@@ -31,9 +31,10 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 5 Authority model | **Done** — in charter | Revisit as habits settle |
 | 6 Dedicated profile | **Done enough** — `jeeves` profile exists; Bridge A | Optional polish |
 | 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
-| 8 Tools / skills / tests | **Active** — `rick/PHASE8-TOOLS-SKILLS.md` | Run competence tests on Discord |
+| 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
+| 9 Kids media slice | **Active** — `rick/PHASE9-KIDS-MEDIA.md` | Confirm series name / premise |
 | Dual agent | **Bridge A locked** | Shared brain sync |
-| Obsidian | **Vault ready** — read-only | Write later (L3) |
+| Obsidian | **Vault ready** — read-only | Copy series bible stub after confirm |
 
 ## Working core sentence (locked)
 

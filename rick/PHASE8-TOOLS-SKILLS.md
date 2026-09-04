@@ -71,20 +71,7 @@ Weekly (or after each media sprint):
 
 ## Sign-off
 
-- [x] Competence probes in progress (Rick Discord 2026-09-04) — honest tool/Jeeves audit  
-- [ ] Confirm Jeeves model = `qwen2.5-coder:7b` (Michael one command)  
-- [ ] Michael marks **phase 8 passed** or lists gaps  
+- [x] Competence probes (Rick Discord) — honest tool/Jeeves audit  
+- [x] Jeeves model verify — **skipped for now** (Michael: not important yet; Professor Jeeves already on qwen2.5-coder 7b locally)  
+- [x] **Phase 8 passed** (2026-09-04) with open optional: wire `hermes -p jeeves` model picker to local later  
 - [ ] Next: Phase 9 — first kids-media series bible  
-
-### Close Jeeves model unknown
-
-```powershell
-hermes -p jeeves status
-# or:
-hermes profile list
-ollama list
-hermes -p jeeves model
-# select local → qwen2.5-coder:7b (Professor Jeeves model)
-```
-
-If Professor Jeeves is a separate app from `hermes -p jeeves`, say so — Bridge A still syncs files either way.
