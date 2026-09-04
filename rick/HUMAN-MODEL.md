@@ -52,18 +52,23 @@
 
 1. Mature **Rick** via the Hermes Agent blueprint (charter approved; identity aligned)  
 2. Keep Rick reachable on **Discord**  
-3. Ship **books / YouTube / code** with the three-brain stack  
-4. Build capacity to **create and train new Hermes agents**  
+3. Build **AI kids’ cartoon / shorts** pipelines for **YouTube + TikTok** (create → upload checklist → publish with L3 OK)  
+4. **Track revenue** and design better **passive income** experiments  
+5. Run a continuous **improve the business + improve Rick** loop (highest leverage first)  
+6. Ship **books / code** with the three-brain stack  
+7. **Create and train new Hermes agents**  
 
 ### Longer-term
 
+- Multi-channel media portfolio with clear RPM/ROI tracking  
 - Obsidian as external knowledge vault  
 - Bounded autonomy under charter L0–L4  
-- Possible productization later (setup service / brain packs) — not now  
+- Possible productization later — not now  
 
 ### Active projects (brain)
 
 - Rick Hermes brain repo  
+- Kids media / passive-income lane (new)  
 - Book outline (`rick/book-outline.md`)  
 - Discord gateway  
 - Agent lab lane  
