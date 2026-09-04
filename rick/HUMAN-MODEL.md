@@ -105,3 +105,4 @@ When Michael answers these repeatedly, promote into the tables above.
 | Date | Change | Evidence |
 |------|--------|----------|
 | 2026-09-04 | Initial provisional model | Setup arc: Hermes, Discord, blueprint, charter, Sanchez SOUL, step-by-step PS preference |
+| 2026-09-04 | Vault path locked | Desktop\RickVault shared Rick+Jeeves |

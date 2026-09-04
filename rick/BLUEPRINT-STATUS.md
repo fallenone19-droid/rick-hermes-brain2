@@ -29,10 +29,10 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 3 Human model | **Provisional** — `rick/HUMAN-MODEL.md` | Correct as needed |
 | 4 Memory design | **Approved** — `rick/MEMORY-POLICY.md` | — |
 | 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
-| 6 Dedicated profile | Using default Hermes home | Optional later |
-| 7 Brain selection | Done for now | Revisit when roles expand |
-| Dual agent | **Started** — `jeeves/SOUL.md`, `sync-jeeves.ps1`, `DUAL-AGENT.md` | Create Hermes profile + local model |
-| Obsidian | **Vault ready** — `Desktop\RickVault` (shared, read-only) | Retrieval tests; write access later (L3) |
+| 6 Dedicated profile | **In progress** — Jeeves profile | `rick/PHASE6-JEEVES-PROFILE.md` |
+| 7 Brain selection | Rick cloud done; Jeeves local next | Local Ollama in Phase 6 steps |
+| Dual agent | **In progress** | Finish profile + local model |
+| Obsidian | **Vault ready** — read-only | Write later (L3) |
 
 ## Working core sentence (locked)
 
