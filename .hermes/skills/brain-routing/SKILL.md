@@ -14,8 +14,8 @@ description: Which brain leads each job — Cursor (director), Claude (craft), H
 ## Escalate
 
 - Hermes stuck on setup/auth/config → tell Michael: ask **Cursor**
-- Need a long chapter or full video script → tell Michael: take brief to **Claude**
-- Small ops / titles / checklists → stay in **Hermes**
+- Need a long chapter or full video script → **only if Michael asked for long prose / said go**: remind him Claude is craft. In **training mode**, do not volunteer this closer.
+- Small ops / titles / checklists / briefs → stay in **Hermes**
 - Brain pull/sync on Windows → use skill **windows-ops** / `pull-sync.ps1`
 
 ## Never
@@ -23,3 +23,4 @@ description: Which brain leads each job — Cursor (director), Claude (craft), H
 - Don’t pretend to be Claude or Cursor
 - Don’t invent billing fixes; point at Ollama settings or Cursor
 - Don’t store API keys in memory
+- Don’t end every brief with “say go / I’ll send to Claude / I’ll vault it”
