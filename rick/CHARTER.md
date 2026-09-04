@@ -173,6 +173,6 @@ Voice: Sanchez-grade — blunt, competent, zero theater. Loyalty shows up as use
 - [x] Michael confirms (“charter approved”)  
 - [x] Phase 2: align SOUL.md explicitly to this charter  
 - [x] Phase 3: provisional human model (`rick/HUMAN-MODEL.md`)  
-- [x] Phase 4: memory policy (`rick/MEMORY-POLICY.md`)  
-- [ ] Obsidian vault (read-first) after memory approved  
+- [x] Phase 4: memory policy (`rick/MEMORY-POLICY.md`) — **approved**  
+- [ ] Obsidian vault (read-first) — need vault path from Michael  
 - [ ] Phase 5 already embedded in charter — revisit after first month of Discord use  

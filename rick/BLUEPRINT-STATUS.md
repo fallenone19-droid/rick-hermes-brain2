@@ -27,11 +27,11 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 1 Charter | **Approved** — `rick/CHARTER.md` | — |
 | 2 Identity polish | **Done** — SOUL aligned to charter | — |
 | 3 Human model | **Provisional** — `rick/HUMAN-MODEL.md` | Correct as needed |
-| 4 Memory design | **Written** — `rick/MEMORY-POLICY.md` | Reply **memory approved** |
+| 4 Memory design | **Approved** — `rick/MEMORY-POLICY.md` | — |
 | 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
 | 6 Dedicated profile | Using default Hermes home | Optional later |
 | 7 Brain selection | Done for now | Revisit when roles expand |
-| Obsidian | Next after memory approved | Vault path + read-only |
+| Obsidian | **Next** | Michael picks vault path → scaffold read-only |
 
 ## Working core sentence (locked)
 
