@@ -5,10 +5,27 @@
 
 $ErrorActionPreference = "Stop"
 
-$Root = Split-Path -Parent $PSScriptRoot
-if (-not (Test-Path (Join-Path $Root "rick\SOUL.md"))) {
-  $Root = (Get-Location).Path
+function Get-RepoRoot {
+  if ($PSScriptRoot) {
+    $candidate = Split-Path -Parent $PSScriptRoot
+    if (Test-Path (Join-Path $candidate "rick\SOUL.md")) {
+      return $candidate
+    }
+  }
+
+  $here = (Get-Location).ProviderPath
+  if (-not $here) { $here = (Get-Location).Path }
+  # Strip PowerShell provider prefix: Microsoft.PowerShell.Core\FileSystem::\\wsl$\...
+  if ($here -match '::(.+)$') { $here = $Matches[1] }
+
+  if (Test-Path (Join-Path $here "rick\SOUL.md")) {
+    return $here
+  }
+
+  throw "Could not find repo root (rick\SOUL.md missing). cd to the repo first."
 }
+
+$Root = Get-RepoRoot
 
 # Hermes on Windows uses %LOCALAPPDATA%\hermes — NOT $HOME\.hermes
 $HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
@@ -23,6 +40,11 @@ Write-Host "    hermes: $HermesHome"
 if (-not (Test-Path $HermesHome)) {
   Write-Host "ERROR: Hermes home not found at $HermesHome"
   Write-Host "Install Hermes first, then re-run."
+  exit 1
+}
+
+if (-not (Test-Path $SoulSrc)) {
+  Write-Host "ERROR: missing $SoulSrc"
   exit 1
 }
 
