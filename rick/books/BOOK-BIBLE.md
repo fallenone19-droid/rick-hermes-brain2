@@ -29,7 +29,7 @@
 | 6 | The git brain | `CH06-git-brain.md` | Brief |
 | 7 | Skills that earn their keep | — | Outline only |
 | 8 | Book lane | `CH08-book-lane.md` | Brief |
-| 9 | YouTube lane | — | Outline only |
+| 9 | YouTube lane | `CH09-youtube-lane.md` | Brief |
 | 10 | Code lane | — | Outline only |
 | 11 | The weekly loop | — | Outline only |
 | 12 | Failure modes | `CH12-failure-modes.md` | Brief |
