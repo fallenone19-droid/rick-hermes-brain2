@@ -411,7 +411,8 @@ export function BrainCockpit() {
                   ? models
                   : [
                       { id: "glm-5.3", name: "glm-5.3" },
-                      { id: "qwen3.8-flash", name: "qwen3.8-flash" },
+                      { id: "kimi-k2.7-code", name: "kimi-k2.7-code" },
+                      { id: "deepseek-v4-flash", name: "deepseek-v4-flash" },
                       { id: "qwen3.5:397b", name: "qwen3.5:397b" },
                     ]
                 ).map((m) => (

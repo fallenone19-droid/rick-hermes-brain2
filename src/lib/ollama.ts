@@ -6,18 +6,23 @@ export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
 export const RECOMMENDED_CLOUD_MODELS = [
   {
     id: "glm-5.3",
-    label: "Qwen 3.8 Max",
-    note: "Default — books, scripts, coding (subscription)",
+    label: "GLM 5.3",
+    note: "Default — books, scripts, coding",
   },
   {
-    id: "qwen3.8-flash",
-    label: "Qwen 3.8 Flash",
-    note: "Fast drafts and outlines",
+    id: "kimi-k2.7-code",
+    label: "Kimi K2.7 Code",
+    note: "Heavy coding sessions",
+  },
+  {
+    id: "deepseek-v4-flash",
+    label: "DeepSeek V4 Flash",
+    note: "Fast efficient agent work",
   },
   {
     id: "qwen3.5:397b",
     label: "Qwen 3.5 397B",
-    note: "Fallback if Max is limited",
+    note: "Qwen fallback from picker",
   },
 ] as const;
 
