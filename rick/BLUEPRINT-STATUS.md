@@ -31,7 +31,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
 | 6 Dedicated profile | **In progress** — Jeeves profile | `rick/PHASE6-JEEVES-PROFILE.md` |
 | 7 Brain selection | Rick cloud done; Jeeves local next | Local Ollama in Phase 6 steps |
-| Dual agent | **In progress** | Finish profile + local model |
+| Dual agent | **Bridge A locked** — shared brain; Jeeves local on qwen2.5-coder 7b | Keep syncing; no live Cursor↔Jeeves wire |
 | Obsidian | **Vault ready** — read-only | Write later (L3) |
 
 ## Working core sentence (locked)

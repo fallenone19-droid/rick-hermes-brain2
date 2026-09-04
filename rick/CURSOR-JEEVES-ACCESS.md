@@ -70,10 +70,11 @@ Durable lesson → write into git brain or RickVault → `pull-sync` → both ag
 
 Session-only chat in Discord does **not** automatically update Professor Jeeves.
 
-## What to tell Cursor next
+## Access decision (locked)
 
-Reply with one line:
+**Bridge A — shared brain only.**
 
-1. `bridge A` — keep cloud Cursor; sync via git only  
-2. `bridge B` — you’ll use Cursor Desktop locally  
-3. `professor command: ...` — exact CLI to start Professor Jeeves if it isn’t `hermes -p jeeves`
+Cloud Cursor does **not** get a live socket to local Professor Jeeves.  
+Both agents stay equally smart via **git brain + RickVault + pull-sync / sync-jeeves**.
+
+Revisit live local control later only if Michael switches to Cursor Desktop (bridge B).
