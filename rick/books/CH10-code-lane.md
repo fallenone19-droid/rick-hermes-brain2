@@ -51,20 +51,23 @@ Operator’s manual — dry, constraint-first. Ship the slice.
 
 | Piece | Who |
 |-------|-----|
-| This brief | Rick / Cursor |
-| Long prose for *this* chapter | **Claude** only after Michael says go |
-| Implementation | **Cursor** |
-| On-PC verify | Hermes (Rick) |
+| This brief / three-line specs | Rick |
+| Implementation (architecture / multi-file) | **Cursor** entirely |
+| Second craft brain | **Claude** only after go, only when it earns the job |
+| On-PC verify / execution truth | Hermes (Rick) — never self-dispatch |
 | Vault | Michael Copy-Item only |
-| Merge / deploy / secrets | Michael (L3/L4 as applicable) |
+| Merge / deploy (code-lane publish button) | **Michael** |
 
 ## Continuity links
 
-- Ch 3 — Director owns architecture; Execute verifies  
-- Ch 6 — repo truth; no secrets in git  
-- Ch 8–9 — same conveyor shape, different artifact  
-- Ch 11 — one ship per week  
-- Ch 12 — wrong folder, pasted keys, live-edit fork  
+- **Ch 3** — strictest ownership test of the three lanes  
+- **Ch 6** — repo truth; no live-clone edit  
+- **Ch 8 / Ch 9** — third conveyor; same gates  
+- **Ch 11** — verified slice = one shipped artifact  
+- **Ch 12** — secrets + merge gate prevent pasted keys / L3 slip  
+- **Appendix A** — verify / pull-sync commands  
+
+**Teach-back:** PASS (2026-09-04). Closer held.
 
 ## Discord paste (cold / no-tools)
 
