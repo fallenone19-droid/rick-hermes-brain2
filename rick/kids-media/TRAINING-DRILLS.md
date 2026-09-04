@@ -110,10 +110,27 @@ If Rick’s session is cold (no E0x in context):
 
 Rick PASS look: fills Hook / Silly try / Smart fix / Lesson from the paste only — no invented plot.
 
-Optional vault curate after you're happy with E04:
+Optional vault curate after you're happy with packs (explicit only — pull-sync does **not** do this):
 
 ```powershell
-Copy-Item "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\E04-sticky-spill.md" "C:\Users\falle\OneDrive\Desktop\RickVault\03 Projects\Kids Media\Spark and Bolt\"
-Copy-Item "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\THUMBNAIL-DOCTRINE.md" "C:\Users\falle\OneDrive\Desktop\RickVault\03 Projects\Kids Media\Spark and Bolt\"
-Copy-Item "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\TRAINING-DRILLS.md" "C:\Users\falle\OneDrive\Desktop\RickVault\03 Projects\Kids Media\Spark and Bolt\"
+$src = "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media"
+$dst = "C:\Users\falle\OneDrive\Desktop\RickVault\03 Projects\Kids Media\Spark and Bolt"
+New-Item -ItemType Directory -Force -Path $dst | Out-Null
+@(
+  "SERIES-BIBLE.md",
+  "TRAINING-DOCTRINE.md",
+  "THUMBNAIL-DOCTRINE.md",
+  "TRAINING-DRILLS.md",
+  "D12-PREMISE-RANK.md",
+  "E01-missing-red-block.md",
+  "E02-giant-knot.md",
+  "E03-shrinking-blanket.md",
+  "E04-sticky-spill.md",
+  "E05-snapped-crayon.md",
+  "E06-mismatched-socks.md",
+  "E07-too-much-water.md",
+  "E01-UPLOAD-CHECKLIST.md",
+  "SCORECARD-TEMPLATE.md"
+) | ForEach-Object { Copy-Item (Join-Path $src $_) $dst -Force }
+Write-Host "Vault curated -> $dst"
 ```
