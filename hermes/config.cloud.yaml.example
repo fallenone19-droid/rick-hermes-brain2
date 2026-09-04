@@ -7,7 +7,7 @@
 
 model:
   provider: ollama-cloud
-  default: "qwen3.5:397b"  # free; qwen3.8 max is Pro-locked
+  default: "qwen3.8-max"
 
 skills:
   external_dirs:

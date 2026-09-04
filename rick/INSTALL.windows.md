@@ -20,7 +20,7 @@ hermes config set OLLAMA_BASE_URL https://ollama.com/v1
 
 # 5) Pick Qwen cloud model
 hermes model
-# → Ollama Cloud → qwen3.5 397b  (free; Max is Pro)
+# → Ollama Cloud → qwen3.8 max
 
 
 # 6) Chat as Rick

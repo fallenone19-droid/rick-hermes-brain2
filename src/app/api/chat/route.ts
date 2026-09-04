@@ -15,7 +15,7 @@ export async function POST(req: Request) {
       mode: body.config?.mode ?? "demo",
       apiKey: body.config?.apiKey || process.env.OLLAMA_API_KEY,
       baseUrl: body.config?.baseUrl,
-      model: body.config?.model || "qwen3.5:cloud",
+      model: body.config?.model || "qwen3.8-max",
     };
 
     const messages = body.messages ?? [];

@@ -50,7 +50,7 @@ export function BrainCockpit() {
   const [mode, setMode] = useState<ProviderMode>("cloud");
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
-  const [model, setModel] = useState("qwen3.5:397b");
+  const [model, setModel] = useState("qwen3.8-max");
   const [customBase, setCustomBase] = useState(false);
   const [status, setStatus] = useState("Ollama Cloud — add your API key and Test link");
   const [connected, setConnected] = useState(false);
@@ -410,9 +410,9 @@ export function BrainCockpit() {
                 {(models.length
                   ? models
                   : [
-                      { id: "qwen3.5:397b", name: "qwen3.5:397b" },
-                      { id: "qwen3.8-flash", name: "qwen3.8-flash" },
                       { id: "qwen3.8-max", name: "qwen3.8-max" },
+                      { id: "qwen3.8-flash", name: "qwen3.8-flash" },
+                      { id: "qwen3.5:397b", name: "qwen3.5:397b" },
                     ]
                 ).map((m) => (
                   <SelectItem key={m.id} value={m.id} className="font-mono text-xs">

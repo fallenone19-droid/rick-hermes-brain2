@@ -26,21 +26,21 @@ Open [http://127.0.0.1:3847](http://127.0.0.1:3847).
 
 Optional: put `OLLAMA_API_KEY` in `.env.local` so the server can use it without pasting each time.
 
-## Recommended model (free tier — decided)
+## Recommended model
 
-**`qwen3.8 max` is Pro-locked. On free, use `qwen3.5 397b`.**
+**Rick runs on `qwen3.8 max` (Ollama Cloud, subscription).**
 
 | Model | Role |
 |--------|------|
-| **qwen3.5 397b** | Free default — books, YouTube, major coding |
-| qwen3.8 flash | Free — fast drafts / outlines |
-| qwen3.8 max | **Pro only** — switch after you subscribe |
+| **qwen3.8 max** | Default — books, YouTube, major coding |
+| qwen3.8 flash | Fast drafts / outlines |
+| qwen3.5 397b | Fallback |
 
 ```text
-hermes model → Ollama Cloud → qwen3.5 397b
+hermes model → Ollama Cloud → qwen3.8 max
 ```
 
-Optional free: Hermes **OpenCode Free** (no key). Details: [`rick/FREE-TIER.md`](rick/FREE-TIER.md)
+Details: [`rick/FREE-TIER.md`](rick/FREE-TIER.md)
 
 ## Install Rick (was Jeeves)
 
