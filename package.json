@@ -1,14 +1,15 @@
 {
-  "name": "hermes-brain",
+  "name": "rick-hermes-brain",
   "version": "0.1.0",
   "private": true,
-  "description": "Cursor-authored brain for Hermes Agent on Ollama Cloud or local Ollama",
+  "description": "Rick — Cursor-operated Hermes brain for Ollama Cloud (books, YouTube, coding)",
   "scripts": {
     "dev": "next dev --port 3847 --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --port 3847 --hostname 127.0.0.1",
     "lint": "eslint",
-    "setup:hermes": "bash scripts/setup-hermes.sh"
+    "setup:hermes": "bash scripts/setup-hermes.sh",
+    "install:rick": "bash scripts/install-rick.sh"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

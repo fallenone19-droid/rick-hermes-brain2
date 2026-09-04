@@ -22,6 +22,9 @@ hermes config set OLLAMA_BASE_URL https://ollama.com/v1
 hermes model
 # → Ollama Cloud → qwen3.8 max
 
+# After cloning the permanent repo on Windows, prefer:
+#   .\scripts\sync-hermes.ps1
+
 
 # 6) Chat as Rick
 hermes chat
