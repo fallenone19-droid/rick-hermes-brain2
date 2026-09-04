@@ -114,8 +114,18 @@ Evaluate: reasoning, instruction following, tool use, context capacity, latency,
 
 ---
 
-## PHASE 8+ — TOOLS, SKILLS, TESTING, MATURATION
+## PHASE 8 — TOOLS, SKILLS, TESTING
 
-(Expand as Michael advances past Phase 7. See companion Obsidian blueprint for external knowledge.)
+Inventory tools and skills. Run competence tests. Do not claim unavailable tools.
 
-Companion doc: `rick/OBSIDIAN-BLUEPRINT.md`
+Artifact: `rick/PHASE8-TOOLS-SKILLS.md`
+
+## PHASE 9 — FIRST BUSINESS SLICE (KIDS MEDIA)
+
+Series bible + production checklist for one kids channel concept. Upload remains L3.
+
+## PHASE 10+ — MATURATION
+
+Revenue tracking sheets, automation (still L3 gates), more agents via agent-lab, Obsidian write grant when ready.
+
+Companion: `rick/OBSIDIAN-BLUEPRINT.md`
