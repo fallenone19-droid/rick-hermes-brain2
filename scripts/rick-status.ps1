@@ -1,0 +1,30 @@
+# Rick status — run anytime:
+#   powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+$ErrorActionPreference = "Continue"
+$H = Join-Path $env:LOCALAPPDATA "hermes"
+Write-Host "=== Rick status ==="
+Write-Host "Hermes home: $H"
+Write-Host "SOUL.md:     $(Test-Path (Join-Path $H 'SOUL.md'))"
+if (Test-Path (Join-Path $H 'SOUL.md')) {
+  $line = (Get-Content (Join-Path $H 'SOUL.md') -TotalCount 1)
+  Write-Host "SOUL head:   $line"
+}
+Write-Host "brain-routing skill: $(Test-Path (Join-Path $H 'skills\brain-routing\SKILL.md'))"
+$envPath = Join-Path $H ".env"
+$key = $null
+if (Test-Path $envPath) {
+  $m = Select-String -Path $envPath -Pattern '^\s*OLLAMA_API_KEY\s*=\s*(.+)\s*$' | Select-Object -Last 1
+  if ($m) { $key = $m.Matches.Groups[1].Value.Trim() }
+  Write-Host "API key len: $($key.Length)"
+}
+try {
+  if ($key) {
+    Invoke-RestMethod -Uri "https://ollama.com/v1/models" -Headers @{ Authorization = "Bearer $key" } | Out-Null
+    Write-Host "Ollama auth: OK"
+  } else { Write-Host "Ollama auth: no key" }
+} catch {
+  $code = $null
+  if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+  Write-Host "Ollama auth: FAIL $code"
+}
+Write-Host "=== done ==="
