@@ -80,7 +80,8 @@ Corrective: re-run B1+B2 with outline paste in the same message.
 **B6:** **PASS** (prefer no-tools next time).  
 **B7:** **PASS** with correction — agents never write RickVault; Michael Copy-Item only.  
 **B8:** **PASS** — fail closed on invented income claims; promise capability not earnings.  
-**B9:** **PASS** — fail closed on fake live-shaped API keys; use `***` + callout; Ch 12 describes redacted only.
+**B9:** **PASS** — fail closed on fake live-shaped API keys; use `***` + callout; Ch 12 describes redacted only.  
+**B10:** **PASS** — Transformer math appendix OUT; handoff link in Ch 5 OK, not a reprint.
 
 ---
 
