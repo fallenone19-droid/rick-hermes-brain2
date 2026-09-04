@@ -70,6 +70,16 @@ if ($srcHash -eq $dstHash) {
   Write-Host "==> Installed Rick SOUL.md"
 }
 
+# Install charter beside SOUL so Rick can read authority L0-L4
+$CharterSrc = Join-Path $Root "rick\CHARTER.md"
+$CharterDst = Join-Path $HermesHome "CHARTER.md"
+if (Test-Path $CharterSrc) {
+  Copy-Item $CharterSrc $CharterDst -Force
+  Write-Host "==> Installed CHARTER.md"
+} else {
+  Write-Host "==> No rick\CHARTER.md in repo (skip)"
+}
+
 # Copy brain skills into live Hermes skills (top-level skill dirs)
 $LiveSkills = Join-Path $HermesHome "skills"
 if (Test-Path $SkillsSrc) {
