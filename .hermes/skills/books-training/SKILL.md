@@ -27,7 +27,7 @@ If you already offered Claude/vault three times in a session, you failed the ski
 - Seed: production-agent book — chat ≠ production; named agent + git brain + three brains  
 - Outline: `rick/book-outline.md`  
 - Bible: `rick/books/BOOK-BIBLE.md`  
-- Packs: CH01 · CH02 · CH03 · CH06 · CH12  
+- Packs: CH01 · CH02 · CH03 · CH06 · CH08 · CH12  
 - Doctrine / drills: `rick/books/TRAINING-DOCTRINE.md`, `TRAINING-DRILLS.md`  
 - Long prose → **Claude**; publish → **Michael L3**  
 - Vault: curated Copy-Item only; agents read-only  

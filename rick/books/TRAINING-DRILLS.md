@@ -112,6 +112,7 @@ New-Item -ItemType Directory -Force -Path $dst | Out-Null
   "CH02-name-the-agent.md",
   "CH03-three-brains.md",
   "CH06-git-brain.md",
+  "CH08-book-lane.md",
   "CH12-failure-modes.md"
 ) | ForEach-Object { Copy-Item (Join-Path $src $_) $dst -Force }
 Copy-Item "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\book-outline.md" $dst -Force
