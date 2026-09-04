@@ -6,7 +6,7 @@ Michael’s Hermes agent is named **Rick**. This repo is the brain.
 
 - Hermes installed
 - Ollama Cloud connected
-- Prefer model: **qwen3.8 max**
+- Prefer model: **glm-5.3**
 
 ## Your job as Cursor
 

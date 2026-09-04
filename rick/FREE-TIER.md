@@ -4,17 +4,17 @@ Workload: books + YouTube + major coding on Hermes.
 
 ## Decision (subscription)
 
-**Primary: `qwen3.8 max`**
+**Primary: `glm-5.3`**
 
 ```text
 hermes model
 → Ollama Cloud
-→ qwen3.8 max
+→ glm-5.3
 ```
 
 | Model | Role |
 |--------|------|
-| **qwen3.8 max** | Daily driver — books, YouTube, major coding |
+| **glm-5.3** | Daily driver — books, YouTube, major coding |
 | qwen3.8 flash | Fast drafts / outlines |
 | qwen3.5 397b | Fallback if Max is rate-limited |
 

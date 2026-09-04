@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   const mode = body.mode ?? "cloud";
   const model =
     body.model ??
-    (mode === "local" ? "gemma4:31b" : "qwen3.8-max");
+    (mode === "local" ? "gemma4:31b" : "glm-5.3");
   const skillsDirAbs = path.resolve(skillsRootPath());
 
   return NextResponse.json({

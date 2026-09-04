@@ -3,7 +3,7 @@
 
 model:
   provider: ollama-cloud
-  default: "qwen3.8-max"
+  default: "glm-5.3"
 
 skills:
   external_dirs:

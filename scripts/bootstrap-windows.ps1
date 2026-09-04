@@ -64,7 +64,7 @@ You are Rick. Not Hermes-by-default, not Jeeves. Own the work.
 # Hermes Agent — Ollama Cloud (Rick)
 model:
   provider: ollama-cloud
-  default: "qwen3.8-max"
+  default: "glm-5.3"
 
 skills:
   external_dirs:
@@ -87,7 +87,7 @@ description: How Rick runs books, YouTube, and major coding sessions.
 # Rick Producer Loop
 
 1. Ask lane: book, youtube, or code.
-2. Confirm model: qwen3.8 max.
+2. Confirm model: glm-5.3.
 3. Ship artifacts (outline/script/patch), not vibes.
 
 ## YouTube order
@@ -117,7 +117,7 @@ description: Ollama Cloud and local endpoint notes for Rick.
 # Ollama Ops
 
 Cloud: OLLAMA_API_KEY + OLLAMA_BASE_URL=https://ollama.com/v1
-Model: qwen3.8 max (subscription)
+Model: glm-5.3 (subscription)
 '@ | Set-Content -Path "$Dest\.hermes\skills\ollama-ops\SKILL.md" -Encoding utf8
 
 @'
@@ -143,7 +143,7 @@ Remember preferred model, series continuity, brand voice. Never store API keys i
 '@ | Set-Content -Path "$Dest\.hermes\skills\project-memory\SKILL.md" -Encoding utf8
 
 @'
-{"owner":"michael hall","preferred_model":{"value":"qwen3.8 max","updatedAt":"2026-09-04"}}
+{"owner":"michael hall","preferred_model":{"value":"glm-5.3","updatedAt":"2026-09-04"}}
 '@ | Set-Content -Path "$Dest\.hermes\memory\brain.json" -Encoding utf8
 
 # sync script
@@ -168,13 +168,13 @@ $config = (Get-Content $ConfigExample -Raw) -replace '/ABS/PATH/TO/hermes-brain/
 Set-Content -Path $ConfigDst -Value $config -Encoding utf8
 $EnvDst = Join-Path $HermesHome ".env"
 if (-not (Test-Path $EnvDst)) { Copy-Item $EnvExample $EnvDst; Write-Host "Created .env — add OLLAMA_API_KEY" } else { Write-Host "Keeping existing .env" }
-Write-Host "Done. Run: hermes model  (qwen3.8 max) then hermes chat"
+Write-Host "Done. Run: hermes model  (glm-5.3) then hermes chat"
 '@ | Set-Content -Path "$Dest\scripts\sync-hermes.ps1" -Encoding utf8
 
 @'
 # Rick Hermes Brain (bootstrapped)
 Run: .\scripts\sync-hermes.ps1
-Then: hermes model → Ollama Cloud → qwen3.8 max → hermes chat
+Then: hermes model → Ollama Cloud → glm-5.3 → hermes chat
 '@ | Set-Content -Path "$Dest\README.md" -Encoding utf8
 
 Write-Host ""

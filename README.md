@@ -8,14 +8,14 @@ Cursor-operated brain for **Rick** (Hermes Agent on Ollama Cloud).
 
 - Agent: **Rick** (`rick/SOUL.md`)
 - Provider: **Ollama Cloud**
-- Model: **qwen3.8 max**
+- Model: **glm-5.3**
 - Work: books, YouTube, major coding
 
 ## Quick sync (Windows, after clone)
 
 ```powershell
 .\scripts\sync-hermes.ps1
-hermes model   # confirm qwen3.8 max
+hermes model   # confirm glm-5.3
 hermes chat
 ```
 

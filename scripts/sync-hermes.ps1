@@ -41,7 +41,7 @@ if (Test-Path $ConfigDst) {
 $skillsAbs = (Resolve-Path $SkillsSrc).Path -replace '\\', '/'
 $config = Get-Content $ConfigExample -Raw
 $config = $config -replace '/ABS/PATH/TO/hermes-brain/\.hermes/skills', $skillsAbs
-$config = $config -replace 'qwen3\.5:397b', 'qwen3.8-max'
+$config = $config -replace 'qwen3\.5:397b', 'glm-5.3'
 Set-Content -Path $ConfigDst -Value $config -Encoding utf8
 Write-Host "==> Wrote config.yaml (skills → $skillsAbs)"
 
@@ -59,7 +59,7 @@ Write-Host "Next:"
 Write-Host "  1. Confirm key in $EnvDst"
 Write-Host "     OLLAMA_API_KEY=..."
 Write-Host "     OLLAMA_BASE_URL=https://ollama.com/v1"
-Write-Host "  2. hermes model   # Ollama Cloud → qwen3.8 max"
+Write-Host "  2. hermes model   # Ollama Cloud → glm-5.3"
 Write-Host "  3. hermes chat"
 Write-Host ""
 Write-Host "Done. Cursor can keep editing this repo; re-run this script to apply."

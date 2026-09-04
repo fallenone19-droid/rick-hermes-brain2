@@ -5,7 +5,7 @@ export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
 
 export const RECOMMENDED_CLOUD_MODELS = [
   {
-    id: "qwen3.8-max",
+    id: "glm-5.3",
     label: "Qwen 3.8 Max",
     note: "Default — books, scripts, coding (subscription)",
   },

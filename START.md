@@ -2,7 +2,7 @@
 
 You already have:
 - Hermes on your PC
-- Base model set (use **qwen3.8 max**)
+- Base model set (use **glm-5.3**)
 
 What we’re setting up now:
 - A **permanent git repo** Cursor edits (Rick’s brain)
@@ -56,7 +56,7 @@ Then confirm model (you said it’s already set — just verify):
 
 ```powershell
 hermes model
-# → Ollama Cloud → qwen3.8 max
+# → Ollama Cloud → glm-5.3
 hermes chat
 ```
 

@@ -20,7 +20,7 @@ hermes config set OLLAMA_BASE_URL https://ollama.com/v1
 
 # 5) Pick Qwen cloud model
 hermes model
-# → Ollama Cloud → qwen3.8 max
+# → Ollama Cloud → glm-5.3
 
 # After cloning the permanent repo on Windows, prefer:
 #   .\scripts\sync-hermes.ps1
