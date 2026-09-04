@@ -31,6 +31,7 @@ Ages 4-8. Family-friendly only.
 | E02 | Giant Knot | Wiggle, don't yank |
 | E03 | Shrinking Blanket | Light + look together |
 | E04 | Sticky Spill | Contain edges → wipe in |
+| E05 | Snapped Crayon | Use stump + gentle mend |
 
 ## Rules
 No violence, hard scares, romance, or kid-data CTAs. Jump-scare thumbs = fail closed. Upload = Michael L3. Agents: vault read-only.

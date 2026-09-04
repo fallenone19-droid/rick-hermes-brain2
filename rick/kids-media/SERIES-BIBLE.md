@@ -34,6 +34,7 @@ Two tiny robot pals fix everyday kid problems with kindness and curiosity. No vi
 | E02 | Giant Knot | Tangle / force | Wiggle, don't yank | `E02-giant-knot.md` |
 | E03 | Shrinking Blanket | Gentle fear | Light + look together | `E03-shrinking-blanket.md` |
 | E04 | Sticky Spill | Cleanup spread | Contain edges → wipe in | `E04-sticky-spill.md` |
+| E05 | Snapped Crayon | Broken tool / waste | Use stump + gentle mend | `E05-snapped-crayon.md` |
 
 ## Packaging rules
 

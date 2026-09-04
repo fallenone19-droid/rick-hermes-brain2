@@ -11,7 +11,7 @@ description: Pre-production training for Spark and Bolt kids shorts — knowledg
 
 - Series: Spark & Bolt — robots, ages ~4–8, 30–60s, problem → silly try → smart fix → lesson shown  
 - Bible: `kids-media/SERIES-BIBLE.md`  
-- Packs: E01 missing block · E02 giant knot · E03 shrinking blanket · E04 sticky spill  
+- Packs: E01 missing block · E02 giant knot · E03 shrinking blanket · E04 sticky spill · E05 snapped crayon  
 - Thumbs: `kids-media/THUMBNAIL-DOCTRINE.md` (no jump-scare bait)  
 - Drills: `kids-media/TRAINING-DRILLS.md`  
 - Doctrine: `kids-media/TRAINING-DOCTRINE.md`  
@@ -30,7 +30,7 @@ Kids media episodes live at:
 ```text
 \\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\
 ```
-Examples: `E01-missing-red-block.md`, `E02-giant-knot.md`, `E03-shrinking-blanket.md`, `E04-sticky-spill.md`
+Examples: `E01-missing-red-block.md`, `E02-giant-knot.md`, `E03-shrinking-blanket.md`, `E04-sticky-spill.md`, `E05-snapped-crayon.md`
 
 **Not the brain:**
 ```text
