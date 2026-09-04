@@ -56,5 +56,8 @@ Ages ~4–8. Parents nearby. Kids YouTube / TikTok kids-friendly tone.
 
 ## Sign-off
 
-- [ ] Michael confirms series concept (**spark ok** / or give a new name + one-line premise)  
-- [ ] Then Cursor/Rick draft Episode 1 full short script + shot list into vault/git  
+- [x] Michael confirms series concept (**spark ok**)  
+- [x] Episode 1 full short script + shot list drafted (`rick/kids-media/E01-missing-red-block.md`)  
+- [ ] Copy into RickVault Kids Media folder (Michael)  
+- [ ] Visual generation / edit  
+- [ ] L3 upload approval when ready  
