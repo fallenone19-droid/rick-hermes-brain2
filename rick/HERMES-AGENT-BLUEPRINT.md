@@ -120,12 +120,12 @@ Inventory tools and skills. Run competence tests. Do not claim unavailable tools
 
 Artifact: `rick/PHASE8-TOOLS-SKILLS.md`
 
-## PHASE 9 — FIRST BUSINESS SLICE (KIDS MEDIA)
+## PHASE 10 — REVENUE & PASSIVE-INCOME OS
 
-Series bible + production checklist for one kids channel concept. Upload remains L3.
+Scorecards, experiment design, portfolio stubs. No invented metrics. API/money = L3.
 
-## PHASE 10+ — MATURATION
+Artifact: `rick/PHASE10-REVENUE-OS.md`
 
-Revenue tracking sheets, automation (still L3 gates), more agents via agent-lab, Obsidian write grant when ready.
+## PHASE 11+ — PRODUCTION READINESS (OPTIONAL)
 
-Companion: `rick/OBSIDIAN-BLUEPRINT.md`
+Tooling plan for when Michael wants to create videos; still L3 for upload.
