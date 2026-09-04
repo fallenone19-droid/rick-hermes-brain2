@@ -1,39 +1,28 @@
-# Saved progress — come back after reboot / WSL fix
+# Saved progress
 
-Open this agent: https://cursor.com/agents/bc-83df3fe9-da8f-40ab-a502-2ce14dfa2a0b
-
+Open agent: https://cursor.com/agents/bc-83df3fe9-da8f-40ab-a502-2ce14dfa2a0b  
 Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 
-## Status
-- Rick + Hermes + Ollama: working
-- Permanent repo: created
-- WSL: installed feature, but Ubuntu failed with **0x80370102**
-  (Virtual Machine Platform / BIOS virtualization)
+## Done
+- [x] Hermes chatting as Rick
+- [x] Ollama auth OK (key len 57)
+- [x] WSL + Ubuntu + Origin clone at `~/rick-hermes-brain2`
+- [x] Windows path: `\\wsl$\Ubuntu\home\omni\rick-hermes-brain2`
+- [x] Sync into `%LOCALAPPDATA%\hermes` (SOUL + skills including brain-routing)
+- [x] `rick-status.ps1` all green
 
-## Fix WSL (PowerShell **as Administrator**)
+## Brain priority
+1. Cursor — director  
+2. Claude — craft  
+3. Hermes/Rick — execute  
 
+## Normal loop from here
+In Ubuntu: `cd ~/rick-hermes-brain2 && origin repo pull` (or `git pull`)  
+In PowerShell:
 ```powershell
-dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /norestart
-dism.exe /online /enable-feature /featurename:Microsoft-Windows-Subsystem-Linux /all /norestart
-bcdedit /set hypervisorlaunchtype auto
+cd "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 ```
 
-Then **reboot**.
-
-After reboot, open Ubuntu again. If it still fails with 0x80370102, enable **virtualization in BIOS/UEFI** (Intel VT-x / AMD-V / SVM), save, boot Windows, open Ubuntu again.
-
-Then in **Ubuntu**:
-
-```bash
-curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
-echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
-source ~/.bashrc
-origin auth login
-origin repo clone michael-hall/rick-hermes-brain2
-```
-
-Say **cloned** when done.
-
-## Backup if WSL stays blocked
-
-Tell Cursor: **no wsl** — we’ll keep using the Desktop brain folder + paste sync until Origin works.
+## Next check
+`hermes chat` → ask: Which brain handles a long YouTube script?
