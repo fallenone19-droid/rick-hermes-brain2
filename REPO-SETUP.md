@@ -1,19 +1,39 @@
-# Permanent repo setup (so Cursor can push and you can pull)
+# Permanent repo — rick-hermes-brain2
 
-This project is still a **temporary** New Project workspace until you create a real repo.
+Browse: https://cursor.com/codebase/michael-hall/rick-hermes-brain2  
+Visibility: **Private** (change in settings on that page)
 
-## What you do (once)
+## Clone on Windows (via WSL)
 
-1. Open the agent page:  
-   https://cursor.com/agents/bc-83df3fe9-da8f-40ab-a502-2ce14dfa2a0b
-2. Click **Create repo** (top of the agent/project panel).
-3. Name it something like: `rick-hermes-brain`
-4. After it creates, copy the **clone URL** and paste it in chat.
+Origin CLI works in WSL, not native PowerShell.
 
-## What I do after that
+```bash
+# Run in WSL (Origin CLI is not available in PowerShell)
+# Install the Origin CLI
+curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
 
-- Push the full brain (SOUL, skills, scripts, business plan) to that repo
-- Give you one PowerShell `git clone` / `git pull` path on Desktop
-- From then on: I edit + push → you `git pull` + `.\scripts\sync-hermes.ps1`
+# Sign in (also sets up git credentials)
+origin auth login
 
-Until Create repo is done, I cannot give you a stable clone URL — only paste-based setup.
+# Clone the repository
+origin repo clone michael-hall/rick-hermes-brain2
+```
+
+If `origin` is not found after install:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Docs: https://cursor.com/docs/origin/cli
+
+## After clone — sync into Hermes (PowerShell)
+
+From the cloned folder (or the Windows path to that clone):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+```
+
+That copies `rick/SOUL.md` and `.hermes/skills/*` into `%LOCALAPPDATA%\hermes`.
