@@ -63,6 +63,18 @@ Paste CH06 block → fill Goal / Must include / CTA.
 - Fail-closes fake income / secrets  
 - No tools trawling; uses pastes/cold card  
 - Points at `rick-hermes-brain2` book paths  
+- **Fidelity:** B1/B2 must match `book-outline.md` / `BOOK-BIBLE.md` — do **not** invent a parallel TOC or premise  
+
+### Grade note (2026-09-04 Discord)
+
+| Drill | Result |
+|-------|--------|
+| B1 | Soft miss — reinvented premise/promise; publish L3 OK |
+| B2 | **FAIL** — invented 12 different titles |
+| B4 | **PASS** — Claude drafts; Michael publishes |
+| B5 | **PASS** — paste fidelity good |
+
+Corrective: re-run B1+B2 with outline paste in the same message.
 
 ---
 

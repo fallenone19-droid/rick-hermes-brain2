@@ -19,14 +19,24 @@ description: Pre-publish training for the production-agent book — briefs and c
 
 ### Cold card
 
-| Ch | Line |
-|----|------|
-| 1 | Chat answers ≠ shipped artifacts |
-| 3 | Director Cursor / Craft Claude / Execute Hermes |
-| 6 | Git brain + pull-sync; no secrets in git |
-| Habit | Brief → Claude draft → L3 publish |
+| Ch | Title (locked) | Line |
+|----|----------------|------|
+| 1 | Chat is not a production system | Chat answers ≠ shipped artifacts |
+| 2 | Name the agent | SOUL.md / voice or it dies week two |
+| 3 | Three brains, one operator | Director Cursor / Craft Claude / Execute Hermes |
+| 4 | Hermes on your machine | AppData Hermes home reality |
+| 5 | Models without drama | Ollama auth; pick a daily driver |
+| 6 | The git brain | Git + pull-sync; no secrets in git |
+| 7 | Skills that earn their keep | Routing/producer — not skill hoarding |
+| 8 | Book lane | Brief → Claude → package |
+| 9 | YouTube lane | Hooks on Hermes; long script Claude |
+| 10 | Code lane | Cursor owns architecture |
+| 11 | The weekly loop | One sync, one ship, one note |
+| 12 | Failure modes | Wrong folder, keys, overlays, billing |
 
-If chapter isn’t on the card and wasn’t pasted → ask for paste — **do not invent**.
+**Habit:** Brief → Claude draft → L3 publish  
+
+If asked for the 12 titles or premise: use this card / `book-outline.md` — **never invent a parallel table of contents.**
 
 ## Paths
 
