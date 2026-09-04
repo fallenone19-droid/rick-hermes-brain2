@@ -11,6 +11,9 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] UNC root resolution fixed in `sync-hermes.ps1`
 
 ## Normal loop (after Cursor changes the brain)
+
+Whenever Cursor says “pull-sync,” the message must include this block:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 ```
