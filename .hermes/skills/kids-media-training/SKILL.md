@@ -27,6 +27,7 @@ description: Pre-production training for Spark and Bolt kids shorts — knowledg
 | E04 | Sticky Spill | Juice EVERYWHERE | Smear middle → bigger spill | Contain edges; wipe outside→in | Contain, then clean |
 | E05 | Snapped Crayon | Crayon SNAPPED | Trash it / "new or NOTHING" | Stump still draws; tape mend | Broken isn't useless |
 | E06 | Mismatched Socks | They DON'T MATCH! | Grab random / "close enough!" | Sort color, then pattern → pairs | Look → sort → pair |
+| E07 | Too Much Water | "It needs MORE water!" | Dump whole can → plant more slumped | Drain + small sip + wait | Small drink > flood |
 
 If Michael asks for an episode summary **no tools** and that ep is **not** in this card or the message: say so and ask for a paste — **do not invent**.
 
@@ -42,7 +43,7 @@ Kids media episodes live at:
 ```text
 \\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\
 ```
-Examples: `E01`…`E06` packs + `D12-PREMISE-RANK.md`
+Examples: `E01`…`E07` packs + `D12-PREMISE-RANK.md`
 
 **Not the brain:**
 ```text

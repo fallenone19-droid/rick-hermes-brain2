@@ -77,6 +77,7 @@ Training phase stops at script/shot-list/packaging fluency.
 | `kids-media/E04-sticky-spill.md` | Training ep 4 — contain then clean |
 | `kids-media/E05-snapped-crayon.md` | Training ep 5 — full script (broken isn't useless) |
 | `kids-media/E06-mismatched-socks.md` | Training ep 6 — full script (pairs / matching, D12 #1) |
+| `kids-media/E07-too-much-water.md` | Training ep 7 — care / dosage (small sip + wait) |
 | `kids-media/D12-PREMISE-RANK.md` | D12 rank answer key |
 | `kids-media/THUMBNAIL-DOCTRINE.md` | Thumb safety + composition |
 | `kids-media/TRAINING-DRILLS.md` | Discord drill pack (this session) |

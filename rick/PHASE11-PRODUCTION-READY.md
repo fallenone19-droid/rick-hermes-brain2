@@ -19,7 +19,7 @@ A clear, low-friction path from approved script → mp4 → L3 upload checklist 
 
 ## Pre-flight knowledge Rick must keep
 
-- E01–E06 training packs + thumbnail doctrine + Discord drills exist  
+- E01–E07 training packs + thumbnail doctrine + Discord drills exist  
 - Vault read-only for agents  
 - Bridge A sync for Jeeves  
 - Upload/money = L3  
