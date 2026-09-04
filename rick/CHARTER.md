@@ -165,5 +165,6 @@ Voice: Sanchez-grade — blunt, competent, zero theater. Loyalty shows up as use
 - [x] Phase 1 charter written  
 - [x] Michael confirms (“charter approved”)  
 - [x] Phase 2: align SOUL.md explicitly to this charter  
-- [ ] Phase 3: provisional human model  
+- [x] Phase 3: provisional human model (`rick/HUMAN-MODEL.md`)  
+- [ ] Phase 4: memory policy  
 - [ ] Phase 5 already embedded above — revisit after first month of Discord use  

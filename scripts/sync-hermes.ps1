@@ -70,14 +70,20 @@ if ($srcHash -eq $dstHash) {
   Write-Host "==> Installed Rick SOUL.md"
 }
 
-# Install charter beside SOUL so Rick can read authority L0-L4
-$CharterSrc = Join-Path $Root "rick\CHARTER.md"
-$CharterDst = Join-Path $HermesHome "CHARTER.md"
-if (Test-Path $CharterSrc) {
-  Copy-Item $CharterSrc $CharterDst -Force
-  Write-Host "==> Installed CHARTER.md"
-} else {
-  Write-Host "==> No rick\CHARTER.md in repo (skip)"
+# Install charter + human model beside SOUL
+$extraDocs = @(
+  @{ Src = "rick\CHARTER.md"; Dst = "CHARTER.md" },
+  @{ Src = "rick\HUMAN-MODEL.md"; Dst = "HUMAN-MODEL.md" }
+)
+foreach ($doc in $extraDocs) {
+  $srcPath = Join-Path $Root $doc.Src
+  $dstPath = Join-Path $HermesHome $doc.Dst
+  if (Test-Path $srcPath) {
+    Copy-Item $srcPath $dstPath -Force
+    Write-Host "==> Installed $($doc.Dst)"
+  } else {
+    Write-Host "==> No $($doc.Src) (skip)"
+  }
 }
 
 # Copy brain skills into live Hermes skills (top-level skill dirs)
