@@ -12,7 +12,6 @@ if (-not (Test-Path (Join-Path $Root "rick\SOUL.md"))) {
 $HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
 $SkillsSrc = Join-Path $Root ".hermes\skills"
 $SoulSrc = Join-Path $Root "rick\SOUL.md"
-$ConfigExample = Join-Path $Root "hermes\config.cloud.yaml.example"
 $EnvExample = Join-Path $Root "hermes\.env.example"
 
 Write-Host "==> Rick sync"
