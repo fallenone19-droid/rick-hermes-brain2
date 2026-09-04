@@ -28,10 +28,11 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 2 Identity polish | **Done** — SOUL aligned to charter | — |
 | 3 Human model | **Provisional** — `rick/HUMAN-MODEL.md` | Correct as needed |
 | 4 Memory design | **Approved** — `rick/MEMORY-POLICY.md` | — |
-| 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
-| 6 Dedicated profile | **In progress** — Jeeves profile | `rick/PHASE6-JEEVES-PROFILE.md` |
-| 7 Brain selection | Rick cloud done; Jeeves local next | Local Ollama in Phase 6 steps |
-| Dual agent | **Bridge A locked** — shared brain; Jeeves local on qwen2.5-coder 7b | Keep syncing; no live Cursor↔Jeeves wire |
+| 5 Authority model | **Done** — in charter | Revisit as habits settle |
+| 6 Dedicated profile | **Done enough** — `jeeves` profile exists; Bridge A | Optional polish |
+| 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
+| 8 Tools / skills / tests | **Active** — `rick/PHASE8-TOOLS-SKILLS.md` | Run competence tests on Discord |
+| Dual agent | **Bridge A locked** | Shared brain sync |
 | Obsidian | **Vault ready** — read-only | Write later (L3) |
 
 ## Working core sentence (locked)
