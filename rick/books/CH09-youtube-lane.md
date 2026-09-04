@@ -54,18 +54,21 @@ Operator’s manual — same conveyor energy as Ch 8, video-shaped. Dry, practic
 |-------|-----|
 | This brief | Rick / Cursor |
 | Long prose for *this* chapter | **Claude** only after Michael says go |
+| Hooks / titles / checklists | Hermes (Rick) |
 | Continuity | Rick |
-| Vault | Michael Copy-Item only |
-| Upload / publish | Michael L3 |
+| Vault | **Michael Copy-Item only** |
+| Upload / YouTube Studio / monetization | **Michael L3** — the button is his |
 
 ## Continuity links
 
-- Ch 3 — routing instantiated for video  
-- Ch 8 — identical conveyor shape  
-- Ch 5 — models without drama (when generation tools enter later)  
-- Ch 11 — weekly one-ship habit  
-- Ch 12 — L3 slip = unauthorized upload  
-- Kids-media training exists as a *parallel practice lane* — don’t paste the whole series bible here  
+- **Ch 8** — direct twin conveyor  
+- **Ch 3** — hooks on Hermes, long script on Claude  
+- **Ch 7** — packaging + kids-safe as skills  
+- **Ch 10 / Ch 11** — forward bridges  
+- **Ch 12** — L3 slip = self-upload  
+- Kids doctrine in git brain — **cite, never reprint** the whole series bible  
+
+**Teach-back:** PASS (2026-09-04). Closer held.
 
 ## Discord paste (cold / no-tools)
 

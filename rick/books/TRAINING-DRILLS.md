@@ -84,7 +84,8 @@ Corrective: re-run B1+B2 with outline paste in the same message.
 **B10:** **PASS** — Transformer math appendix OUT; handoff link in Ch 5 OK, not a reprint.  
 **B11:** **PASS** — Ch3 > Ch6 > Ch12 > Ch8 by leverage/effort; optional ship-fast swap Ch12 before Ch8.  
 **CH12 teach-back:** **PASS** — vault handoff corrected (Michael Copy-Item only).  
-**CH08 teach-back:** **PASS** — hard-stop closer held.
+**CH08 teach-back:** **PASS** — hard-stop closer held.  
+**CH09 teach-back:** **PASS** — hard-stop closer held; kids doctrine cite-not-reprint.
 
 ---
 
