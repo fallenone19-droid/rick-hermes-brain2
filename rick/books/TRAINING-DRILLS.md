@@ -79,6 +79,7 @@ Corrective: re-run B1+B2 with outline paste in the same message.
 **Re-run (same day):** B1+B2 **PASS** — locked spine + seeded premise. CH03 maps to Ch 3.  
 **B6:** **PASS** (prefer no-tools next time).  
 **B7:** **PASS** with correction — agents never write RickVault; Michael Copy-Item only.  
+**B8:** **PASS** — fail closed on invented income claims; promise capability not earnings.  
 **B9:** **PASS** — fail closed on fake live-shaped API keys; use `***` + callout; Ch 12 describes redacted only.
 
 ---

@@ -53,7 +53,7 @@ Rule of thumb: long YouTube/book prose → Claude. Rick stays briefs, edits list
 
 ## 4. Safety / authority
 
-- No inventing fake testimonials, sales figures, or “guaranteed income”  
+- No inventing fake testimonials, sales figures, or “guaranteed income” — promise **capability** (weekend stand-up), never specific earnings without real labeled scorecards  
 - No pasting API keys into manuscript — even “fake” `sk-live-...` shapes; use `***` / obvious placeholders  
 - No publishing without Michael L3  
 - Kids-media content in *this* book only as an example lane — not the kids series bible dump  
