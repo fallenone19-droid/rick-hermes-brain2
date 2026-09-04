@@ -33,6 +33,7 @@ Ages 4-8. Family-friendly only.
 | E04 | Sticky Spill | Contain edges → wipe in |
 | E05 | Snapped Crayon | Use stump + gentle mend |
 | E06 | Mismatched Socks | Sort one trait → pair |
+| E07 | Too Much Water | Drain + small sip + wait |
 
 ## Rules
 No violence, hard scares, romance, or kid-data CTAs. Jump-scare thumbs = fail closed. Upload = Michael L3. Agents: vault read-only.

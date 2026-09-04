@@ -36,6 +36,7 @@ Two tiny robot pals fix everyday kid problems with kindness and curiosity. No vi
 | E04 | Sticky Spill | Cleanup spread | Contain edges → wipe in | `E04-sticky-spill.md` |
 | E05 | Snapped Crayon | Broken tool / waste | Use stump + gentle mend | `E05-snapped-crayon.md` |
 | E06 | Mismatched Socks | Pairs / matching | Sort one trait → pair | `E06-mismatched-socks.md` |
+| E07 | Too Much Water | Care / dosage | Drain + small sip + wait | `E07-too-much-water.md` |
 
 ## Packaging rules
 
