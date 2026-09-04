@@ -71,6 +71,8 @@ Model-theory deep dives, building a SaaS platform, or prompt-meme collections.
 ---
 
 ## Decision needed from you
-Reply with:
-- **Keep this topic** — I’ll expand Ch 1 into a full chapter brief next, or  
-- **Different book:** one line (genre + subject), and I’ll rewrite the outline.
+
+**Training mode active (2026-09-04):** Keep this topic. Packs live under `rick/books/` (bible, doctrine, drills, CH01/CH03/CH06).  
+Publish stays **L3**. Next drills: `rick/books/TRAINING-DRILLS.md` (start B1 → B4 → B5).
+
+Still open later: lock one working title; expand more chapter briefs.

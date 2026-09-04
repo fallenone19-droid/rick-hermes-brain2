@@ -17,7 +17,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | Git brain | `rick-hermes-brain2` + `pull-sync.ps1` |
 | Discord | Rick#1450 via `hermes gateway run` |
 | Skills | brain-routing, windows-ops, discord-gateway, producer, etc. |
-| Book seed | `rick/book-outline.md` |
+| Book seed | `rick/book-outline.md` + `rick/books/` training lane |
 
 ## Not done yet (this blueprint’s real work)
 
