@@ -76,6 +76,8 @@ Paste CH06 block → fill Goal / Must include / CTA.
 
 Corrective: re-run B1+B2 with outline paste in the same message.
 
+**Re-run (same day):** B1+B2 **PASS** — locked spine + seeded premise. CH03 maps to Ch 3.
+
 ---
 
 ## Suggested first session
