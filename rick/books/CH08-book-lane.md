@@ -43,25 +43,29 @@ Direct, dry, operator’s manual. Demonstrate the lane; don’t sermonize.
 
 ## Open / close
 
-- **Open:** “You have an outline in chat and zero chapter files. That’s not a book lane — that’s a mood.”  
-- **Close CTA:** Pick one locked chapter (recommend Ch 3), write/refresh the brief in the git brain, stop. When Michael says go, he takes it to Claude. Bridge: Ch 9 applies the same split to YouTube; Ch 11 weekly loop keeps the lane moving.
+- **Open:** “Your book is an outline in a chat window and zero files on disk. Congratulations — that's the correct starting state. Here's the conveyor that turns it into a manuscript without you becoming a full-time prompt-wrangler.”  
+- **Close CTA:** Refresh exactly one brief in git (pull-sync, update status, push). Then **stop**. Bridge Ch 9 (same shape for YouTube) and Ch 11 (weekly loop).  
 
 ## Brain handoff
 
 | Piece | Who |
 |-------|-----|
 | This brief | Rick / Cursor |
-| Long prose | **Claude** (only after Michael says go) |
-| Continuity | Rick |
+| Long prose | **Claude** — only after Michael says go; **Michael carries the brief** |
+| Continuity / edit pass | Rick (when draft returns) — never self-dispatch |
 | Vault | **Michael Copy-Item only** |
 | Publish | Michael L3 |
 
 ## Continuity links
 
-- Depends on Ch 3 (routing) + Ch 6 (git brain) + Ch 2 (identity)  
-- Dogfoods the packs under `rick/books/`  
-- Optional Ch 12 first — scars that happen when the lane is skipped  
-- Feeds Ch 9–11  
+- Ch 3 — book-lane instance of Director/Craft/Execute  
+- Ch 6 — briefs in repo; pull-sync refresh  
+- Ch 7 — standing orders as skills  
+- Ch 9 / Ch 11 — forward bridges  
+- Ch 12 — hard stop prevents L3 slip / live-edit fork  
+- This book = labeled dogfood, not invented case study  
+
+**Teach-back:** PASS (2026-09-04). Closer held: “Brief done. Training mode — waiting.”
 
 ## Discord paste (cold / no-tools)
 
