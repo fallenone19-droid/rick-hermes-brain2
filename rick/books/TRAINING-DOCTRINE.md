@@ -67,6 +67,7 @@ Rule of thumb: long YouTube/book prose → Claude. Rick stays briefs, edits list
 | `rick/book-outline.md` | Master outline |
 | `rick/books/BOOK-BIBLE.md` | Training canon + chapter log |
 | `rick/books/CH03-three-brains.md` | Example full chapter brief |
+| `rick/books/CH02-name-the-agent.md` | Training brief (B7) |
 | `rick/books/CH01-chat-is-not-production.md` | Training brief |
 | `rick/books/CH06-git-brain.md` | Training brief |
 | `rick/books/TRAINING-DOCTRINE.md` | This file |

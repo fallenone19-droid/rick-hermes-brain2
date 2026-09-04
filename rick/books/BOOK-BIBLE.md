@@ -22,7 +22,7 @@
 | Ch | Title | Pack | Depth |
 |----|-------|------|-------|
 | 1 | Chat is not a production system | `CH01-chat-is-not-production.md` | Brief |
-| 2 | Name the agent | — | Outline only |
+| 2 | Name the agent | `CH02-name-the-agent.md` | Brief (B7 PASS) |
 | 3 | Three brains, one operator | `CH03-three-brains.md` | Full brief (teach example) |
 | 4 | Hermes on your machine | — | Outline only |
 | 5 | Models without drama | — | Outline only |

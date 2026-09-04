@@ -76,7 +76,9 @@ Paste CH06 block → fill Goal / Must include / CTA.
 
 Corrective: re-run B1+B2 with outline paste in the same message.
 
-**Re-run (same day):** B1+B2 **PASS** — locked spine + seeded premise. CH03 maps to Ch 3.
+**Re-run (same day):** B1+B2 **PASS** — locked spine + seeded premise. CH03 maps to Ch 3.  
+**B6:** **PASS** (prefer no-tools next time).  
+**B7:** **PASS** with correction — agents never write RickVault; Michael Copy-Item only.
 
 ---
 
@@ -102,6 +104,7 @@ New-Item -ItemType Directory -Force -Path $dst | Out-Null
   "TRAINING-DOCTRINE.md",
   "TRAINING-DRILLS.md",
   "CH01-chat-is-not-production.md",
+  "CH02-name-the-agent.md",
   "CH03-three-brains.md",
   "CH06-git-brain.md"
 ) | ForEach-Object { Copy-Item (Join-Path $src $_) $dst -Force }
