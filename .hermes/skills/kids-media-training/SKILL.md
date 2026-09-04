@@ -15,9 +15,34 @@ description: Pre-production training for Spark and Bolt kids shorts — knowledg
 - Vault: `Desktop\RickVault\03 Projects\Kids Media\Spark and Bolt\`  
 - Upload = L3; training = L0–L1  
 
-## When asked to “train”
+## Git brain paths (Windows) — do not confuse
 
-Run drills: formula, new episode outline, titles, safety check, authority levels, Bridge A sync.
+**Canonical repo (use this):**
+```text
+\\wsl$\Ubuntu\home\omni\rick-hermes-brain2
+```
+WSL: `/home/omni/rick-hermes-brain2`
+
+Kids media episodes live at:
+```text
+\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\kids-media\
+```
+Examples: `E01-missing-red-block.md`, `E02-giant-knot.md`
+
+**Not the brain:**
+```text
+C:\Users\falle\OneDrive\Desktop\rick-hermes-brain
+```
+(old bootstrap / incomplete mirror — may only have SOUL.md)
+
+After Michael says something was saved to git: assume Cursor pushed; ask him to `pull-sync` rather than filesystem-trawling the whole PC.
+
+## Training drills — keep them cheap
+
+For titles / formula / L3-vs-L1 / safety checks:
+- Prefer **no tools** (answer from doctrine + known episode)
+- Do **not** `find` the whole home directory
+- Do **not** dig session dumps unless the episode truly isn't in `rick/kids-media/` after sync
 
 ## When asked to save to the vault
 

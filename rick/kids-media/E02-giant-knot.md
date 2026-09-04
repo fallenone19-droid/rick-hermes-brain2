@@ -48,6 +48,13 @@ Bolt does not pull. He finds the loose end and wiggles it back through, loop by 
 
 ## Packaging starters (training)
 
+**5 titles (same story — drill):**
+1. Spark & Bolt: The Giant Knot! — baseline series search
+2. The Kite String KNOT! Can Spark & Bolt Fix It? — best YouTube/search
+3. Wiggle, Don't Yank! — lesson-forward
+4. Spark Pulled TOO Hard! (Giant Knot Fix) — comedy beat
+5. The Knot Got BIGGER?! — best TikTok (mirrors 3s hook)
+
 **Thumb text:** GIANT KNOT! / DON'T YANK!  
 **YT description stub:** Spark pulls the kite string and the knot gets bigger! Bolt shows a gentler way.  
 **TikTok stub:** The knot got BIGGER 👀 Wiggle > yank 🤖 #SparkAndBolt #KidsShorts
