@@ -10,6 +10,8 @@ description: Pull the Rick brain from git and sync into Hermes on Michael's Wind
 - Repo WSL: `/home/omni/rick-hermes-brain2`
 - Repo UNC: `\\wsl$\Ubuntu\home\omni\rick-hermes-brain2`
 - Hermes home: `%LOCALAPPDATA%\hermes` (not `~\.hermes`)
+- Kids media files: `rick/kids-media/` inside that repo
+- Ignore stale `Desktop\rick-hermes-brain` bootstrap folder
 
 ## After Cursor updates the brain
 
