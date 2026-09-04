@@ -37,20 +37,22 @@ if (Test-Path $SoulDst) {
 Copy-Item $SoulSrc $SoulDst -Force
 Write-Host "==> Installed Rick SOUL.md"
 
-# Write config.yaml with absolute skills path
-$ConfigDst = Join-Path $HermesHome "config.yaml"
-if (Test-Path $ConfigDst) {
-  $bak = "$ConfigDst.bak.$((Get-Date).ToString('yyyyMMddHHmmss'))"
-  Copy-Item $ConfigDst $bak
-  Write-Host "==> Backed up config.yaml → $bak"
+# Copy brain skills into live Hermes skills (top-level skill dirs)
+$LiveSkills = Join-Path $HermesHome "skills"
+if (Test-Path $SkillsSrc) {
+  Get-ChildItem $SkillsSrc -Directory | ForEach-Object {
+    $target = Join-Path $LiveSkills $_.Name
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Copy-Item (Join-Path $_.FullName "*") $target -Recurse -Force
+    Write-Host "==> Synced skill $($_.Name)"
+  }
+} else {
+  Write-Host "==> No repo skills at $SkillsSrc"
 }
-$skillsAbs = (Resolve-Path $SkillsSrc).Path -replace '\\', '/'
-$config = Get-Content $ConfigExample -Raw
-$config = $config -replace '/ABS/PATH/TO/hermes-brain/\.hermes/skills', $skillsAbs
-$config = $config -replace 'qwen3\.5:397b', 'glm-5.3'
-$config = $config -replace 'qwen3\.8-max', 'glm-5.3'
-Set-Content -Path $ConfigDst -Value $config -Encoding utf8
-Write-Host "==> Wrote config.yaml (skills → $skillsAbs)"
+
+# Do NOT rewrite the whole config.yaml (preserves model/personality/etc.)
+# Optional: point external_dirs at repo skills if you use that pattern later.
+Write-Host "==> Left config.yaml unchanged (SOUL + skills copied)"
 
 # Ensure .env has cloud base URL; never overwrite an existing key
 $EnvDst = Join-Path $HermesHome ".env"
