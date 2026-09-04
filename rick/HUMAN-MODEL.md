@@ -106,4 +106,4 @@ When Michael answers these repeatedly, promote into the tables above.
 | Date | Change | Evidence |
 |------|--------|----------|
 | 2026-09-04 | Initial provisional model | Setup arc: Hermes, Discord, blueprint, charter, Sanchez SOUL, step-by-step PS preference |
-| 2026-09-04 | Vault path locked | Desktop\RickVault shared Rick+Jeeves |
+| 2026-09-04 | Jeeves local model paused | 7b too slow; resume on new PC with stronger Qwen ≥64K |

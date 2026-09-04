@@ -29,8 +29,8 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 3 Human model | **Provisional** — `rick/HUMAN-MODEL.md` | Correct as needed |
 | 4 Memory design | **Approved** — `rick/MEMORY-POLICY.md` | — |
 | 5 Authority model | **Done** — in charter | Revisit as habits settle |
-| 6 Dedicated profile | **Done enough** — `jeeves` profile exists; Bridge A | Optional polish |
-| 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
+| 6 Dedicated profile | **Paused** — jeeves profile/sync OK; local 7b too slow; catch up on new PC | — |
+| 7 Brain selection | **Rick done** (cloud glm-5.3); **Jeeves model deferred** to new PC | — |
 | 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
 | 9 Kids media slice | **Training strong** — E01–E07 full scripts + drills | Creation deferred |
 | 10 Revenue / passive-income OS | **Passed** — hypothetical scorecard + experiment + L3 list | — |

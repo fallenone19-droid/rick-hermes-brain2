@@ -43,53 +43,22 @@ Get-Content "$env:LOCALAPPDATA\hermes\profiles\jeeves\SOUL.md" -TotalCount 5
 Test-Path "$env:LOCALAPPDATA\hermes\profiles\jeeves\CHARTER.md"
 ```
 
-## Local model (Professor Jeeves / Hermes `jeeves` profile)
+## Local model (paused 2026-09-04)
 
-Hermes Agent requires **≥ 64,000** context. Stock `qwen2.5-coder:7b` often reports **32,768** and will fail init.
+**Skip for now.** Michael parks Hermes `jeeves` chat until a stronger local box.
 
-### Fix — Ollama Modelfile with 64K ctx (keep the 7b weights)
+- Current PC: `qwen2.5-coder:7b` is too slow + reports 32K (Hermes wants ≥64K)  
+- Catch-up later on the new computer with a better/faster Qwen (native ≥64K context)  
+- Shared brain sync (`pull-sync` / `sync-jeeves`) can keep running — SOUL/charter/skills stay warm  
+- Do **not** nag to finish `hermes -p jeeves model` until Michael says the new machine is ready  
 
-PowerShell:
+### When unpausing (new PC)
 
-```powershell
-@"
-FROM qwen2.5-coder:7b
-PARAMETER num_ctx 65536
-"@ | Set-Content -Encoding ascii "$env:TEMP\Modelfile.jeeves64k"
+1. Install Ollama + pull a ≥64K local Qwen (or build `jeeves-coder-64k` Modelfile if needed)  
+2. `hermes -p jeeves model` → custom `http://127.0.0.1:11434/v1` → that model  
+3. `hermes -p jeeves chat` → `Who are you?` / vault read-only check  
 
-ollama create jeeves-coder-64k -f "$env:TEMP\Modelfile.jeeves64k"
-ollama list
-```
-
-Point Hermes at the new tag (custom endpoint still `http://127.0.0.1:11434/v1`):
-
-```powershell
-hermes -p jeeves model
-# custom endpoint → model name: jeeves-coder-64k
-```
-
-If Hermes still asks / config needs an explicit override, edit:
-
-```powershell
-notepad "$env:LOCALAPPDATA\hermes\profiles\jeeves\config.yaml"
-```
-
-Ensure something like:
-
-```yaml
-model:
-  default: jeeves-coder-64k
-  context_length: 65536
-  base_url: http://127.0.0.1:11434/v1
-```
-
-Then:
-
-```powershell
-hermes -p jeeves chat
-```
-
-**Note:** Stretching a 32K-trained model to 64K can be a bit softer on long threads — fine for local valet use. Alternate: pull a native long-context local model (≥64K) later if quality dips.
+Desktop “Jeeves” apps that are **not** `hermes -p jeeves` will not see the synced SOUL until pointed at `%LOCALAPPDATA%\hermes\profiles\jeeves`.
 
 ## Step 4 — chat as Jeeves
 
