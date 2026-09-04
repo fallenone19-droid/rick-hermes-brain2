@@ -1,4 +1,5 @@
-# One-shot: git pull in WSL clone, then sync into Hermes.
+# One-shot: git pull in WSL clone, then sync into Hermes + Jeeves.
+# Does NOT touch RickVault — vault stays curated (Michael or Cursor→Copy-Item only).
 # Run from anywhere in PowerShell:
 #   powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 

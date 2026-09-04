@@ -17,6 +17,8 @@ Shared by **Rick + Jeeves**. Opened in Obsidian.
 
 **Write policy (locked):** Agents stay **read-only**. Only **Michael** or **Cursor→Michael copy steps** may add vault files. Rick/Jeeves propose drafts in git/Discord so the vault does not fill with junk. Agent write stays L3 and **not granted**.
 
+**Sync vs vault:** `pull-sync.ps1` updates Hermes/Jeeves from git only. It does **not** auto-copy into RickVault. Anything you want in Obsidian must be an explicit `Copy-Item` (or you paste it).
+
 ### Retrieval tests (ask Rick on Discord)
 
 1. What is the current objective?  
