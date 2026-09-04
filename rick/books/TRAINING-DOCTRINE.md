@@ -70,6 +70,7 @@ Rule of thumb: long YouTube/book prose → Claude. Rick stays briefs, edits list
 | `rick/books/CH02-name-the-agent.md` | Training brief (B7) |
 | `rick/books/CH01-chat-is-not-production.md` | Training brief |
 | `rick/books/CH06-git-brain.md` | Training brief |
+| `rick/books/CH12-failure-modes.md` | Training brief (B11 ship-fast) |
 | `rick/books/TRAINING-DOCTRINE.md` | This file |
 | `rick/books/TRAINING-DRILLS.md` | Discord drills |
 | `skills/books-training` | Training-mode default |

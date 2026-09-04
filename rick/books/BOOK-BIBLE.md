@@ -32,7 +32,7 @@
 | 9 | YouTube lane | — | Outline only |
 | 10 | Code lane | — | Outline only |
 | 11 | The weekly loop | — | Outline only |
-| 12 | Failure modes | — | Outline only |
+| 12 | Failure modes | `CH12-failure-modes.md` | Brief |
 
 ## Drafting order (ship-fast)
 
