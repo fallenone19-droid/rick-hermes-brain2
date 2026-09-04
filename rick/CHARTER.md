@@ -163,7 +163,7 @@ Voice: Sanchez-grade — blunt, competent, zero theater. Loyalty shows up as use
 
 - [x] Phase 0 core mission includes agent lab  
 - [x] Phase 1 charter written  
-- [ ] Michael confirms (“charter approved”)  
-- [ ] Phase 2: align SOUL.md explicitly to this charter  
+- [x] Michael confirms (“charter approved”)  
+- [x] Phase 2: align SOUL.md explicitly to this charter  
 - [ ] Phase 3: provisional human model  
 - [ ] Phase 5 already embedded above — revisit after first month of Discord use  

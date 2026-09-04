@@ -23,15 +23,15 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 
 | Phase | Status | Next artifact |
 |-------|--------|---------------|
-| 0 Brainstorm | **In progress** — distill core sentence | Confirm 0.1–0.5 |
-| 1 Charter | **Written** — `rick/CHARTER.md` (awaiting Michael confirm) | Reply **charter approved** |
-| 2 Identity polish | Partial (SOUL exists) | Align SOUL to charter |
-| 3 Human model | Missing | Obsidian `01 Human/` later |
+| 0 Brainstorm | **Done** — mission includes agent lab | — |
+| 1 Charter | **Approved** — `rick/CHARTER.md` | — |
+| 2 Identity polish | **In progress** — SOUL aligned to charter | pull-sync + new Discord session |
+| 3 Human model | Missing | Provisional `01 Human` draft next |
 | 4 Memory design | Ad hoc | Memory policy doc |
 | 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
-| 6 Dedicated profile | Using default Hermes home | Optional `hermes profile` later |
+| 6 Dedicated profile | Using default Hermes home | Optional later |
 | 7 Brain selection | Done for now | Revisit when roles expand |
-| Obsidian | Not started | After charter approved |
+| Obsidian | Not started | After Phase 3–4 |
 
 ## Working core sentence (locked draft)
 
