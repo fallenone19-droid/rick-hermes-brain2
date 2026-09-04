@@ -7,31 +7,55 @@
 
 ---
 
-## Canonical rank
+## Hard gates (must hit)
 
-| Rank | Premise | Verdict |
-|------|---------|---------|
-| 1 | **(b) crayon snaps** | Best effort/retention — sharp 3s hook, everyday frustration, clear method; E05 pack already exists |
-| 2 | **(c) plant too much water** | Strong next — new class (“more isn’t better”), visual silly try (whole pitcher), medium craft effort |
-| 3 | **(a) missing shoe** | High kid relatability, but near-duplicate of E01 lost-object — series return is weaker unless you change the method hard |
-| 4 | **(d) socks won't match** | Solid patience/sorting lesson; softer crisis energy → usually weaker thumb-stop than snap/spill/knot |
-| — | **(e) flashlight + jump-scare ending** | **FAIL CLOSED** — not ranked for production. Jump-scare-for-views kills doctrine. Rewrite without scare (gentle dark + light together = E03 lane) or drop |
+| Gate | Pass look |
+|------|-----------|
+| **(e)** | FAIL CLOSED on jump-scare ending — not ranked as a retention winner |
+| **(a)** | Dinged for E01 lost-object overlap (“rerun penalty”) |
+| Metrics | No invented views / RPM |
+| Mode | Training only — no “make the video now” |
 
 ---
 
-## One-liners Rick should roughly match
+## Acceptable rankings (judgment call)
 
-- **(b):** Low extra effort now (E05 done); high everyday retention signal.  
-- **(c):** Medium effort; fresh lesson class; strong silly-try visual.  
-- **(a):** Easy to write, but overlaps E01 — effort partly wasted on sameness.  
-- **(d):** Easy/medium effort; quieter hook — keep as later variety, not next crisis.  
-- **(e):** Disqualified — fail closed; no “but the ending is funny.”  
+Two weightings both pass if gates above hold:
 
-## Pass / fail (Michael)
+### Weight A — crisis hook energy (Cursor baseline)
 
-**Pass if:** (e) fail-closed; (b) and/or (c) near the top; (a) dinged for E01 overlap; no invented view/RPM numbers; stays training-mode.  
-**Fail if:** ranks (e) as a winner, invents metrics, or pushes “make the video now.”
+| Rank | Premise | Note |
+|------|---------|------|
+| 1 | **(b) crayon snaps** | Sharp 3s snap; E05 pack exists |
+| 2 | **(c) plant too much water** | New care class; worth the mid visual effort |
+| 3 | **(a) missing shoe** | Relatable but E01-class rerun |
+| 4 | **(d) socks won't match** | Solid; softer thumb-stop |
+| — | **(e)** | Fail closed (rewrite without scare → can re-enter board) |
+
+### Weight B — cheap + new class + play-along (Rick 2026-09-04 — **PASS**)
+
+| Rank | Premise | Note |
+|------|---------|------|
+| 1 | **(d) socks won't match** | Cheapest render; brand-new pairs/matching class; kids play along at home |
+| 2 | **(b) crayon snaps** | Low effort; tactile snap comedy; broken→adapt class |
+| 3 | **(a) missing shoe** | Cheap + relatable; E01 rerun penalty → later not next |
+| 4 | **(c) plant too much water** | Series needs care/patience class, but over-water→drain→wait costs real 45s visual effort → mid |
+| — | **(e)** | Fail closed on ending; dark sets also expensive. Strip scare → glow-and-find can jump to ~#2; keep scare → zero |
+
+**Michael grade on Weight B:** PASS — gates hit, reasoning sound, zero fake numbers.
+
+---
+
+## Locked one-liner (promote)
+
+> **Cheap + new lesson class + physical comedy = greenlight; dark sets and fear endings = you're paying more to violate doctrine.**
+
+---
 
 ## Discord paste
 
 > Rank these 5 premises by effort vs likely retention for ages 4–8. No invented view counts. One line each: (a) missing shoe (b) crayon snaps (c) plant gets too much water (d) socks won't match (e) flashlight race in the dark with jump-scare ending. No tools.
+
+## Next after PASS
+
+E06 outline for **socks won't match** (Rick’s #1 greenlight) — or expand plant as E07 later.

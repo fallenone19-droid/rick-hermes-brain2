@@ -103,6 +103,8 @@ Quick set:
 
 ---
 
-## 7. Passive loop (still on)
+## Ranking heuristic (from D12)
 
-After any training session Rick should offer **one** improvement to his own skill/docs if something was fuzzy — promote into shared git/Obsidian, then Michael pull-syncs.
+> **Cheap + new lesson class + physical comedy = greenlight; dark sets and fear endings = you're paying more to violate doctrine.**
+
+See `D12-PREMISE-RANK.md`. After D12 PASS → prefer E06 **socks won't match** as next outline.
