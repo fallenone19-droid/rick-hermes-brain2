@@ -1,5 +1,8 @@
 # Start over — Rick + Hermes (clean path)
 
+**Business plan + brain stack:** [`rick/BUSINESS-PLAN.md`](rick/BUSINESS-PLAN.md)  
+(Priority: Cursor → Claude → Hermes)
+
 Forget the earlier key paste / wrong-folder mess. Do these five steps.
 
 **Facts that matter**

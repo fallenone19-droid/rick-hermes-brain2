@@ -2,6 +2,8 @@
 
 Michael’s Hermes agent is named **Rick**. This repo is the brain.
 
+Brain priority (see `rick/BUSINESS-PLAN.md`): **Cursor** (director) → **Claude** (craft) → **Hermes/Rick** (execute on PC).
+
 ## Already done on his PC
 
 - Hermes installed
