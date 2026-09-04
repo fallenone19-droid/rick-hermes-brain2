@@ -7,19 +7,21 @@ Hermes stays the agent. Memory policy stays in force.
 
 > **The agent will use Obsidian to hold project state, kids-media series bibles, revenue/scorecard history, decisions, and procedures — so Rick can resume work without reinventing context.**
 
-## Vault path (chosen)
+## Vault path (chosen — ready)
 
 ```text
 C:\Users\falle\OneDrive\Desktop\RickVault
 ```
 
-Shared by **Rick + Jeeves**. Create with:
+Shared by **Rick + Jeeves**. Opened in Obsidian. Agents: **read-only** until L3 write grant.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
-```
+### Retrieval tests (ask Rick on Discord)
 
-Then in Obsidian: **Open folder as vault** → that path.
+1. What is the current objective?  
+2. What active projects exist?  
+3. Where is the Kids Media project status?  
+4. What is authority Level 3?  
+5. Do you and Jeeves share this vault?
 
 ## What we’ll do after that (Cursor → you run)
 

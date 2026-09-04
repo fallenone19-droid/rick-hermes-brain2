@@ -91,7 +91,7 @@
 
 ## 5. Open questions (do not invent answers)
 
-- Preferred Obsidian vault path on disk?  
+- Preferred Obsidian vault path on disk? → **Done:** `C:\Users\falle\OneDrive\Desktop\RickVault` (shared Rick+Jeeves, read-only for agents)  
 - Publishing destinations (YouTube channel name, book imprint)?  
 - How aggressive should Rick be interrupting vs waiting?  
 - Any hard topics / no-go content beyond charter?  

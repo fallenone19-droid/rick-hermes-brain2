@@ -32,7 +32,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 6 Dedicated profile | Using default Hermes home | Optional later |
 | 7 Brain selection | Done for now | Revisit when roles expand |
 | Dual agent | **Started** — `jeeves/SOUL.md`, `sync-jeeves.ps1`, `DUAL-AGENT.md` | Create Hermes profile + local model |
-| Obsidian | **Next** | Shared vault path for Rick+Jeeves |
+| Obsidian | **Vault ready** — `Desktop\RickVault` (shared, read-only) | Retrieval tests; write access later (L3) |
 
 ## Working core sentence (locked)
 
