@@ -33,7 +33,8 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
 | 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
 | 9 Kids media slice | **Training strong** — E01–E03 + safety/titles drills | Creation deferred |
-| 10 Revenue / passive-income OS | **Active** — `rick/PHASE10-REVENUE-OS.md` | Scorecard + experiment drills |
+| 10 Revenue / passive-income OS | **Passed** — hypothetical scorecard + experiment + L3 list | — |
+| 11 Production readiness | **Next** (optional) | Tooling plan when Michael wants to create videos |
 | Dual agent | **Bridge A locked** | Shared brain sync |
 | Obsidian | **Agents read-only** — Michael/Cursor curate vault | — |
 

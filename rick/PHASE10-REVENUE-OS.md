@@ -108,7 +108,7 @@ After every training block or future sprint:
 
 ## Sign-off
 
-- [ ] Michael pull-syncs  
-- [ ] Rick passes revenue drills without inventing real earnings  
-- [ ] Michael marks **phase 10 passed** or continues drills  
-- [ ] Next phase: production tooling plan (still optional) or more series training  
+- [x] Michael pull-syncs  
+- [x] Rick passes revenue drills without inventing *real* earnings (hypothetical labeled) — 2026-09-04  
+- [x] **Phase 10 passed**  
+- [ ] Next: Phase 11 — production readiness plan (optional) or more training  
