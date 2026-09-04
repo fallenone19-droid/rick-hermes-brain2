@@ -32,7 +32,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 6 Dedicated profile | **Done enough** — `jeeves` profile exists; Bridge A | Optional polish |
 | 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
 | 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
-| 9 Kids media slice | **Episode 1 drafted** — Spark & Bolt | Copy to vault; make video; L3 to upload |
+| 9 Kids media slice | **Training mode** — Spark & Bolt knowledge loaded; no video yet | Discord drills; creation later when Michael asks |
 | Dual agent | **Bridge A locked** | Shared brain sync |
 | Obsidian | **Vault ready** — read-only | Copy series bible stub after confirm |
 
