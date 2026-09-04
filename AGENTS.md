@@ -1,48 +1,34 @@
-# Rick Hermes Brain — agent operating manual
+# Rick Hermes Brain — for Cursor agents
 
-This repository is **Rick's durable brain**. Cursor agents edit this repo; Hermes on Michael's Windows machine loads identity + skills from it.
+Michael’s Hermes agent is named **Rick**. This repo is the brain.
 
-## Owner goals
+## Already done on his PC
 
-- Agent name: **Rick** (not Jeeves, not default Hermes)
-- Provider: **Ollama Cloud** (subscription)
-- Default model: **qwen3.8 max** (exact id may vary in `hermes model` list)
-- Workload: books, YouTube videos, major coding
+- Hermes installed
+- Ollama Cloud connected
+- Prefer model: **qwen3.8 max**
 
-## What lives where
+## Your job as Cursor
 
-| Path | Purpose |
-|------|---------|
-| `rick/SOUL.md` | Rick identity → copy to `~/.hermes/SOUL.md` |
-| `.hermes/skills/` | Skills Hermes should load |
-| `hermes/config.cloud.yaml.example` | Ollama Cloud + skills path template |
-| `hermes/.env.example` | `OLLAMA_API_KEY` + `OLLAMA_BASE_URL` |
-| `scripts/sync-hermes.ps1` | Windows: apply this repo into `~/.hermes` |
-| `src/` | Optional cockpit UI (`npm run dev`) |
-
-## How Cursor should work
-
-1. Change SOUL, skills, configs, and docs **in this repo**.
-2. Commit and push to `main`.
-3. Tell Michael to run (or run if on his machine):
+1. Edit identity/skills/docs/config templates **in this repo**
+2. Commit + push
+3. Tell him to run on Windows:
 
 ```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+git pull
 .\scripts\sync-hermes.ps1
-hermes model   # confirm Ollama Cloud + qwen3.8 max
-hermes chat
 ```
 
-4. Do **not** put API keys in git. Keys stay in `~/.hermes/.env` only.
+## Important paths
 
-## Model policy
-
-- Daily: `qwen3.8 max`
-- Fast drafts: `qwen3.8 flash`
-- Fallback: `qwen3.5 397b`
-- See `rick/FREE-TIER.md` (model decision doc)
+- Identity: `rick/SOUL.md` → synced to `~/.hermes/SOUL.md`
+- Skills: `.hermes/skills/`
+- Windows sync: `scripts/sync-hermes.ps1`
+- Setup guide: `START.md`
 
 ## Do not
 
-- Commit secrets / API keys
-- Revert Rick → Hermes default identity without asking
-- Point Hermes at local `127.0.0.1:11434` unless Michael asks for local
+- Commit API keys
+- Point him at local Ollama unless he asks
+- Rename Rick back to Hermes/Jeeves unless he asks
