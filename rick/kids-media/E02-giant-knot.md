@@ -1,7 +1,7 @@
 # Spark & Bolt — Episode 2 (training draft)
 
 **Title (YouTube):** Spark & Bolt: The Giant Knot!  
-**Title (TikTok):** The knot got BIGGER 😱🤖  
+**Title (TikTok):** The knot got BIGGER 😲🤖  
 **Series:** Spark & Bolt  
 **Length target:** ~45 seconds  
 **Status:** Training draft — no video / no upload unless Michael asks  

@@ -1,7 +1,7 @@
 # Spark & Bolt — Episode 1
 
 **Title (YouTube):** Spark & Bolt: The Missing Red Block!  
-**Title (TikTok):** The block vanished 😱🤖  
+**Title (TikTok):** The block vanished 😲🤖  
 **Series:** Spark & Bolt  
 **Length target:** ~45 seconds  
 **Status:** Draft — ready for Michael L3 upload approval later  

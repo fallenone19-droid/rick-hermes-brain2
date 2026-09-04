@@ -32,6 +32,17 @@ Upload still **L3**. This doc is knowledge only.
 
 If a word makes a cautious parent close the video before play → rewrite.
 
+## Packaging emoji (titles / TikTok / captions)
+
+Same spirit as thumb text: **comedy-worry, not horror**.
+
+| Prefer | Avoid |
+|--------|--------|
+| 😲 👀 🤖 💦 ❤️ | 😱 (horror-face scream) |
+| soft surprise / robot / splash | 💀 👻 jump-scare bait emoji |
+
+Drill lesson (2026-09-04): E01–E04 TikTok titles used 😱 — swapped to 😲 / 🤖💦 for consistency with comedy-worry.
+
 ---
 
 ## Mini composition (mental shot)

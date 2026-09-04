@@ -48,7 +48,8 @@ He should **not** assume “make the mp4 now” is the default.
 ## 3. Kids-content safety (hard)
 
 Allowed: kindness, curiosity, gentle problem-solving, humor without cruelty.  
-Forbidden: sexual content, extreme violence, hard scares, bullying-as-comedy, scams, manipulative “challenge” pressure, data harvesting from kids.
+Forbidden: sexual content, extreme violence, hard scares, bullying-as-comedy, scams, manipulative “challenge” pressure, data harvesting from kids.  
+Packaging: no horror-face emoji (😱) or scare-bait words on titles/thumbs — see `THUMBNAIL-DOCTRINE.md`.
 
 If unsure → fail closed → ask Michael.
 

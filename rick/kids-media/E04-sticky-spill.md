@@ -1,7 +1,7 @@
 # Spark & Bolt — Episode 4 (training draft)
 
 **Title (YouTube):** Spark & Bolt: The Sticky Spill!  
-**Title (TikTok):** Juice EVERYWHERE 😱🤖  
+**Title (TikTok):** Juice EVERYWHERE 😲🤖💦  
 **Series:** Spark & Bolt  
 **Length target:** ~45 seconds  
 **Status:** Training draft — no video / no upload unless Michael asks  
