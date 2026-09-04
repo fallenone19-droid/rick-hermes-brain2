@@ -30,7 +30,7 @@
 | 7 | Skills that earn their keep | — | Outline only |
 | 8 | Book lane | `CH08-book-lane.md` | Brief |
 | 9 | YouTube lane | `CH09-youtube-lane.md` | Brief |
-| 10 | Code lane | — | Outline only |
+| 10 | Code lane | `CH10-code-lane.md` | Brief |
 | 11 | The weekly loop | — | Outline only |
 | 12 | Failure modes | `CH12-failure-modes.md` | Brief |
 

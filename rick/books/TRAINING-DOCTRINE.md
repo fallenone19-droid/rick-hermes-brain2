@@ -80,6 +80,7 @@ Rule of thumb: long YouTube/book prose → Claude. Rick stays briefs, edits list
 | `rick/books/CH12-failure-modes.md` | Training brief (B11 ship-fast) |
 | `rick/books/CH08-book-lane.md` | Training brief (dogfood lane) |
 | `rick/books/CH09-youtube-lane.md` | Training brief |
+| `rick/books/CH10-code-lane.md` | Training brief |
 | `rick/books/TRAINING-DOCTRINE.md` | This file |
 | `rick/books/TRAINING-DRILLS.md` | Discord drills |
 | `skills/books-training` | Training-mode default |
