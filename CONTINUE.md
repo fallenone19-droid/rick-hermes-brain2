@@ -17,13 +17,12 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 3. Hermes/Rick — execute  
 
 ## Normal loop from here
-In Ubuntu: `cd ~/rick-hermes-brain2 && git pull`  
-In PowerShell (or Hermes terminal):
+One-shot from PowerShell:
 ```powershell
-cd "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2"
-powershell -ExecutionPolicy Bypass -File ./scripts/sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 ```
-Use `./scripts/...` (forward slashes) — bash mangling breaks `.\scripts\...`.
+That runs `git pull` in WSL, then sync + status.
+Use `./scripts/...` (forward slashes) when invoking scripts under bash-like shells.
 
 ## Next check
 `hermes chat` → ask: Which brain handles a long YouTube script?
