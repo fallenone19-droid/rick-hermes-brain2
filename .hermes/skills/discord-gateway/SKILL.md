@@ -52,6 +52,8 @@ hermes gateway restart
 
 Only users in `DISCORD_ALLOWED_USERS` can talk to Rick. Get your ID: Discord Settings → Advanced → Developer Mode ON → right-click your avatar → Copy User ID.
 
-## Mentions in servers
-
-In server channels Rick usually needs `@mention` unless you configure otherwise. DMs do not need a mention.
+## Status (Michael's PC)
+- Discord gateway working — Rick#1450 online via `hermes gateway run`
+- Keep that process running while you want Discord chat
+- Optional later: `hermes gateway install` for login auto-start
+- Optional: `/set-home` in `#rick` for cron/notifications
