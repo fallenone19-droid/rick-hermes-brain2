@@ -100,6 +100,16 @@ Mark pass/fail in chat; promote one fix into git if needed.
 4. D5 or D12  
 5. D13 before you leave the desk  
 
+### No-tools episode teach-back (hygiene)
+
+If Rick’s session is cold (no E0x in context):
+
+1. **Lead with the paste** (title + four beats or one-line premise) in the **same** Discord message as the ask  
+2. Skip “summarize E0x, no tools” alone — that forces a useless round-trip  
+3. After `pull-sync`, the skill **cold card** (E01–E06) is enough without a paste  
+
+Rick PASS look: fills Hook / Silly try / Smart fix / Lesson from the paste only — no invented plot.
+
 Optional vault curate after you're happy with E04:
 
 ```powershell
