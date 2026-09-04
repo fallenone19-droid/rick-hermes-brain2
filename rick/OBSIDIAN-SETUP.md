@@ -13,7 +13,9 @@ Hermes stays the agent. Memory policy stays in force.
 C:\Users\falle\OneDrive\Desktop\RickVault
 ```
 
-Shared by **Rick + Jeeves**. Opened in Obsidian. Agents: **read-only** until L3 write grant.
+Shared by **Rick + Jeeves**. Opened in Obsidian.
+
+**Write policy (locked):** Agents stay **read-only**. Only **Michael** or **Cursor→Michael copy steps** may add vault files. Rick/Jeeves propose drafts in git/Discord so the vault does not fill with junk. Agent write stays L3 and **not granted**.
 
 ### Retrieval tests (ask Rick on Discord)
 

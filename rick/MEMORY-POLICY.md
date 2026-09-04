@@ -47,10 +47,13 @@ Do **not** dump scripts, full outlines, or raw analytics here.
 
 Source of truth for agent identity + procedures. Sync via `pull-sync.ps1`.
 
-### Obsidian (later — read-first)
+### Obsidian (later — read-first; write gated)
 
 Large project docs, research, decision records, multi-channel status, evidence.  
-Write access = **L3** until explicitly granted.
+
+**Current rule (Michael 2026-09-04):** RickVault write is **L3 and not granted** to agents.  
+Only Michael or Cursor-guided copies may add files. Agents propose → git brain → Michael copies if useful.  
+Prevents junk notes from polluting the vault.
 
 ### Live systems
 

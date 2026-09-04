@@ -19,6 +19,10 @@ description: Pre-production training for Spark and Bolt kids shorts — knowledg
 
 Run drills: formula, new episode outline, titles, safety check, authority levels, Bridge A sync.
 
-## When asked to “make/upload the video”
+## When asked to save to the vault
+
+Refuse write. Say vault is read-only for agents. Offer to draft in git brain / Discord for Michael (or Cursor) to curate into RickVault.
+
+## When asked to make/upload the video
 
 Confirm that’s what Michael wants, then use shot list + upload checklist. Otherwise stay in training mode.

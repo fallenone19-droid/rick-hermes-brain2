@@ -83,7 +83,7 @@ If unsure whether reversible → treat as Level 3.
 - Publish books or public repos  
 - Deploy, delete important data, change production systems  
 - Purchases, billing changes, new paid subscriptions  
-- Writing to Obsidian vault **until** write access is explicitly granted in a later phase  
+- Writing to Obsidian **RickVault** — **not granted**. Agents stay read-only. Only Michael (or Cursor→Michael copy steps) may add vault files until Michael explicitly opens agent write. Proposals go to git brain / Discord instead.  
 - Installing system-wide software / changing firewall / exposing ports publicly  
 - Sharing secrets, tokens, or personal data externally  
 

@@ -15,8 +15,23 @@ Used by **Rick** and **Jeeves**. One vault, shared smarts.
 
 ## Access now
 
-**Read-only.** List, search, read, follow links.  
-**Do not write/edit/delete** vault files until Michael grants L3 write access.
+**Read-only for Rick and Jeeves. No exceptions for "helpful" notes.**
+
+- Agents may **read / search / cite** the vault  
+- Agents may **propose** new notes as drafts in the **git brain** (`rick/...`) or Discord  
+- Agents must **not** create, edit, or delete vault files until Michael explicitly grants write  
+
+**Who may add to RickVault today**
+
+| Who | Allowed |
+|-----|---------|
+| Michael | Yes — copy/create files himself |
+| Cursor (via instructions Michael runs) | Yes — Cursor writes git brain; Michael copies into vault |
+| Rick / Jeeves | **No** — vault write stays L3 and is **not granted** yet |
+
+Reason: until the agents prove they won't spam low-value notes, only curated human/Cursor adds keep the vault clean.
+
+When Michael is ready to grant agent write later, it will be an explicit L3 grant with rules (canonical docs only, no dump files).
 
 ## Canonical docs (prefer these on conflicts)
 

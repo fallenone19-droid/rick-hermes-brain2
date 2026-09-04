@@ -34,7 +34,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
 | 9 Kids media slice | **Training mode** — Spark & Bolt knowledge loaded; no video yet | Discord drills; creation later when Michael asks |
 | Dual agent | **Bridge A locked** | Shared brain sync |
-| Obsidian | **Vault ready** — read-only | Copy series bible stub after confirm |
+| Obsidian | **Agents read-only** — only Michael/Cursor add vault files | Keep L3 write ungated for agents |
 
 ## Working core sentence (locked)
 
