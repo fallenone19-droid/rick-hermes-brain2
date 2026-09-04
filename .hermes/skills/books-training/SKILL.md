@@ -32,7 +32,7 @@ description: Pre-publish training for the production-agent book — briefs and c
 | 9 | YouTube lane | Hooks on Hermes; long script Claude |
 | 10 | Code lane | Cursor owns architecture |
 | 11 | The weekly loop | One sync, one ship, one note |
-| 12 | Failure modes | Wrong folder, keys, overlays, billing |
+| 12 | Failure modes | Wrong folder, keys, overlays, billing, live-edit fork |
 
 **Habit:** Brief → Claude draft → L3 publish  
 
