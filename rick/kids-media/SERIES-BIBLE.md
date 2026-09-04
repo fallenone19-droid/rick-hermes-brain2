@@ -3,7 +3,8 @@
 **Status:** Training canon (pre-production)  
 **Audience:** Ages ~4–8 · parents nearby  
 **Format:** 30–60s vertical shorts · hook in 3s  
-**Upload:** L3 only when Michael asks
+**Upload:** L3 only when Michael asks  
+**Pack depth:** E01–E07 are full scripts (Scenes A–D + shot list + locked button/CTA + cold Discord paste). Lesson shown, not proverb VO.
 
 ## Premise
 
