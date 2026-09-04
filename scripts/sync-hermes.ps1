@@ -50,16 +50,25 @@ if (-not (Test-Path $SoulSrc)) {
 
 New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "skills") | Out-Null
 
-# Backup + install SOUL
+# Backup + install SOUL (only backup when content actually changes)
 $SoulDst = Join-Path $HermesHome "SOUL.md"
+$srcHash = (Get-FileHash $SoulSrc -Algorithm SHA256).Hash
+$dstHash = $null
 if (Test-Path $SoulDst) {
+  $dstHash = (Get-FileHash $SoulDst -Algorithm SHA256).Hash
+}
+if ($dstHash -and ($srcHash -ne $dstHash)) {
   $stamp = Get-Date -Format "yyyyMMddHHmmss"
   $bak = "$SoulDst.bak.$stamp"
   Copy-Item $SoulDst $bak
   Write-Host "==> Backed up SOUL.md -> $bak"
 }
-Copy-Item $SoulSrc $SoulDst -Force
-Write-Host "==> Installed Rick SOUL.md"
+if ($srcHash -eq $dstHash) {
+  Write-Host "==> SOUL.md unchanged (skip copy)"
+} else {
+  Copy-Item $SoulSrc $SoulDst -Force
+  Write-Host "==> Installed Rick SOUL.md"
+}
 
 # Copy brain skills into live Hermes skills (top-level skill dirs)
 $LiveSkills = Join-Path $HermesHome "skills"

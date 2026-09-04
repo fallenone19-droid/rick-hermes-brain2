@@ -16,6 +16,7 @@ description: Which brain leads each job — Cursor (director), Claude (craft), H
 - Hermes stuck on setup/auth/config → tell Michael: ask **Cursor**
 - Need a long chapter or full video script → tell Michael: take brief to **Claude**
 - Small ops / titles / checklists → stay in **Hermes**
+- Brain pull/sync on Windows → use skill **windows-ops** / `pull-sync.ps1`
 
 ## Never
 
