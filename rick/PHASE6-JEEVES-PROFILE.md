@@ -43,32 +43,22 @@ Get-Content "$env:LOCALAPPDATA\hermes\profiles\jeeves\SOUL.md" -TotalCount 5
 Test-Path "$env:LOCALAPPDATA\hermes\profiles\jeeves\CHARTER.md"
 ```
 
-## Step 3 — Phase 7 preview: local brain
+## Local model (Professor Jeeves)
 
-Jeeves should use **local Ollama**, not Rick’s cloud slot.
-
-1. Install/run Ollama locally if needed: https://ollama.com/download  
-2. Pull a tool-capable local model (example — pick what your machine can run):
-
-```powershell
-ollama pull qwen2.5:14b
-```
-
-3. Point the profile at local:
-
-```powershell
-hermes -p jeeves model
-```
-
-Choose **local Ollama** / `http://127.0.0.1:11434/v1` and your model.
-
-Or in profile `.env` (Jeeves home only — do not paste keys into chat):
+Prefer the model you already run locally:
 
 ```text
-OLLAMA_BASE_URL=http://127.0.0.1:11434/v1
+qwen2.5-coder:7b
 ```
 
-(No cloud key required for pure local.)
+```powershell
+ollama list
+hermes -p jeeves model
+# local Ollama → qwen2.5-coder:7b
+hermes -p jeeves chat
+```
+
+If "Professor Jeeves" is a separate app/profile, see `rick/CURSOR-JEEVES-ACCESS.md`.
 
 ## Step 4 — chat as Jeeves
 
