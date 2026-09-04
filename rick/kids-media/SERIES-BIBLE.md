@@ -35,6 +35,7 @@ Two tiny robot pals fix everyday kid problems with kindness and curiosity. No vi
 | E03 | Shrinking Blanket | Gentle fear | Light + look together | `E03-shrinking-blanket.md` |
 | E04 | Sticky Spill | Cleanup spread | Contain edges → wipe in | `E04-sticky-spill.md` |
 | E05 | Snapped Crayon | Broken tool / waste | Use stump + gentle mend | `E05-snapped-crayon.md` |
+| E06 | Mismatched Socks | Pairs / matching | Sort one trait → pair | `E06-mismatched-socks.md` |
 
 ## Packaging rules
 

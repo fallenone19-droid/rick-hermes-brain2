@@ -58,4 +58,5 @@ Two weightings both pass if gates above hold:
 
 ## Next after PASS
 
-E06 outline for **socks won't match** (Rick’s #1 greenlight) — or expand plant as E07 later.
+E06 outline for **socks won't match** (Rick’s #1 greenlight) — shipped: `E06-mismatched-socks.md`.  
+Next: expand E06 full script, or E07 plant too-much-water outline.
