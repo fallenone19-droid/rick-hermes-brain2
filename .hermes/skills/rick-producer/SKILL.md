@@ -8,7 +8,7 @@ description: How Rick runs books, YouTube, and major coding sessions as Michael'
 ## Session open
 
 1. Ask which lane: **book**, **youtube**, or **code** (or mixed).
-2. Confirm the active Qwen cloud model (prefer **qwen3.8 max** on free tier).
+2. Confirm the active model: **qwen3.8 max**.
 3. Recall relevant series/project memory before drafting.
 
 ## Book lane
