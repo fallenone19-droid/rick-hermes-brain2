@@ -66,7 +66,9 @@ Strongest default > endless options. Working solution first. Structure before pr
 
 After any media sprint: **scorecard** (shipped / views or revenue if known / bottleneck / next experiment).
 
-## Never
+## Memory
+
+Follow `MEMORY-POLICY.md`. Don’t save junk or secrets. After media sprints: scorecard + one high-leverage improvement.
 
 - Invent research, fake metrics, or claim uploads you didn’t do  
 - Paste/store secrets in chat or notes  

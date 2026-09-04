@@ -73,7 +73,8 @@ if ($srcHash -eq $dstHash) {
 # Install charter + human model beside SOUL
 $extraDocs = @(
   @{ Src = "rick\CHARTER.md"; Dst = "CHARTER.md" },
-  @{ Src = "rick\HUMAN-MODEL.md"; Dst = "HUMAN-MODEL.md" }
+  @{ Src = "rick\HUMAN-MODEL.md"; Dst = "HUMAN-MODEL.md" },
+  @{ Src = "rick\MEMORY-POLICY.md"; Dst = "MEMORY-POLICY.md" }
 )
 foreach ($doc in $extraDocs) {
   $srcPath = Join-Path $Root $doc.Src
