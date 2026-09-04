@@ -2,14 +2,14 @@
 type: series-bible
 project: Kids Media
 series: Spark & Bolt
-status: draft
+status: training
 authority: canonical
 updated: 2026-09-04
 ---
 
 # Spark & Bolt — Series Bible
 
-See also git: `rick/PHASE9-KIDS-MEDIA.md`
+Canonical detail lives in git: `rick/kids-media/SERIES-BIBLE.md`
 
 ## Premise
 Two tiny robot pals help kids solve everyday problems with kindness and curiosity.
@@ -18,14 +18,19 @@ Two tiny robot pals help kids solve everyday problems with kindness and curiosit
 Ages 4-8. Family-friendly only.
 
 ## Format
-30-60s shorts. Hook in 3s. Problem → try → fix → lesson.
+30-60s shorts. Hook in 3s. Problem → silly try → smart fix → lesson shown.
 
 ## Cast
-- **Spark** — optimistic fixer
-- **Bolt** — careful thinker
+- **Spark** — optimistic fixer (comic wrong tries)
+- **Bolt** — careful thinker (method)
 
-## Episode 1
-**The Missing Red Block** — find the block, rebuild with a stronger base.
+## Episodes
+| Ep | Title | Lesson shown |
+|----|-------|--------------|
+| E01 | Missing Red Block | Slow look + wider base |
+| E02 | Giant Knot | Wiggle, don't yank |
+| E03 | Shrinking Blanket | Light + look together |
+| E04 | Sticky Spill | Contain edges → wipe in |
 
 ## Rules
-No violence, scares, romance, or junk CTA. Upload = Michael L3.
+No violence, hard scares, romance, or kid-data CTAs. Jump-scare thumbs = fail closed. Upload = Michael L3. Agents: vault read-only.

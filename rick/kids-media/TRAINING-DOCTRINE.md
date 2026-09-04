@@ -68,27 +68,35 @@ Training phase stops at script/shot-list/packaging fluency.
 
 | Asset | Role |
 |-------|------|
-| `PHASE9-KIDS-MEDIA.md` | Series bible |
-| `kids-media/E01-missing-red-block.md` | Example episode pack |
-| `kids-media/E02-giant-knot.md` | Training episode 2 — wiggle don't yank |
+| `kids-media/SERIES-BIBLE.md` | Canonical series bible + episode log |
+| `PHASE9-KIDS-MEDIA.md` | Phase 9 wrap |
+| `kids-media/E01-missing-red-block.md` | Example episode pack (full) |
+| `kids-media/E02-giant-knot.md` | Training ep 2 — wiggle don't yank |
+| `kids-media/E03-shrinking-blanket.md` | Training ep 3 — gentle fear + thumb amendment |
+| `kids-media/E04-sticky-spill.md` | Training ep 4 — contain then clean |
+| `kids-media/THUMBNAIL-DOCTRINE.md` | Thumb safety + composition |
+| `kids-media/TRAINING-DRILLS.md` | Discord drill pack (this session) |
 | `kids-media/E01-UPLOAD-CHECKLIST.md` | Upload knowledge (deferred practice) |
 | `kids-media/TRAINING-DOCTRINE.md` | Pre-production doctrine |
 | `skills/media-passive-income` | Loop + ROI thinking |
 | `skills/kids-media-training` | Training-mode default |
-| RickVault Spark and Bolt folder | Shared knowledge for Rick + Jeeves |
+| RickVault Spark and Bolt folder | Curated copies only (not auto from pull-sync) |
 
 ---
 
 ## 6. Drills Michael can run on Discord (no video required)
 
-Ask Rick:
+Full pack: `kids-media/TRAINING-DRILLS.md` (D1–D13).
+
+Quick set:
 
 1. “Teach me the Spark & Bolt episode formula in 5 bullets.”  
-2. “Draft Episode 2 premise in the same formula — script outline only.”  
-3. “Give 5 title options for E01 without changing the story.”  
-4. “Safety check this idea: [idea] — pass or fail closed?”  
-5. “What’s L3 vs L1 for kids media?”  
-6. “How does Jeeves get this knowledge?” (Bridge A / pull-sync)  
+2. “Summarize E04 Sticky Spill — hook, silly try, smart fix, lesson.”  
+3. “Give 5 title options for E04 without changing the story.”  
+4. “3 thumb texts for E04 — safest for age 4.”  
+5. “Safety check this idea: [idea] — pass or fail closed?”  
+6. “What’s L3 vs L1 for kids media?”  
+7. “How does Jeeves get this knowledge?” (Bridge A / pull-sync)
 
 ---
 
