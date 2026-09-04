@@ -32,7 +32,7 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 6 Dedicated profile | **Done enough** — `jeeves` profile exists; Bridge A | Optional polish |
 | 7 Brain selection | **Done** — Rick cloud glm-5.3; Jeeves qwen2.5-coder 7b | — |
 | 8 Tools / skills / tests | **Passed** (Jeeves model wire optional later) | — |
-| 9 Kids media slice | **Training strong** — E01–E07 + thumbs + D12 PASS | Creation deferred |
+| 9 Kids media slice | **Training strong** — E01–E07 full scripts + drills | Creation deferred |
 | 10 Revenue / passive-income OS | **Passed** — hypothetical scorecard + experiment + L3 list | — |
 | 11 Production readiness | **Next** (optional) | Tooling plan when Michael wants to create videos |
 | Dual agent | **Bridge A locked** | Shared brain sync |

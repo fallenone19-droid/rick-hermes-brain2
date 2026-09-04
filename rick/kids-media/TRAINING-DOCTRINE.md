@@ -72,9 +72,9 @@ Training phase stops at script/shot-list/packaging fluency.
 | `kids-media/SERIES-BIBLE.md` | Canonical series bible + episode log |
 | `PHASE9-KIDS-MEDIA.md` | Phase 9 wrap |
 | `kids-media/E01-missing-red-block.md` | Example episode pack (full) |
-| `kids-media/E02-giant-knot.md` | Training ep 2 — wiggle don't yank |
-| `kids-media/E03-shrinking-blanket.md` | Training ep 3 — gentle fear + thumb amendment |
-| `kids-media/E04-sticky-spill.md` | Training ep 4 — contain then clean |
+| `kids-media/E02-giant-knot.md` | Training ep 2 — full script (wiggle don't yank) |
+| `kids-media/E03-shrinking-blanket.md` | Training ep 3 — full script (gentle fear + thumb amendment) |
+| `kids-media/E04-sticky-spill.md` | Training ep 4 — full script (contain then clean) |
 | `kids-media/E05-snapped-crayon.md` | Training ep 5 — full script (broken isn't useless) |
 | `kids-media/E06-mismatched-socks.md` | Training ep 6 — full script (pairs / matching, D12 #1) |
 | `kids-media/E07-too-much-water.md` | Training ep 7 — full script (care / dosage) |
