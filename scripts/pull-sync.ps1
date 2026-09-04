@@ -21,3 +21,6 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> status"
 & powershell -ExecutionPolicy Bypass -File ./scripts/rick-status.ps1
+
+Write-Host "==> sync Jeeves shared brain"
+& powershell -ExecutionPolicy Bypass -File ./scripts/sync-jeeves.ps1

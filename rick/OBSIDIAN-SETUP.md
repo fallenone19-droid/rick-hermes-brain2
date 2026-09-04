@@ -31,4 +31,4 @@ Reply with the full path (or **use desktop** / **use documents**).
 4. Retrieval test questions  
 5. Write access only with explicit L3 later  
 
-No Obsidian write from Rick until you say so.
+One vault for **Rick and Jeeves** (shared knowledge). Optional agent folders under `00 Agent/Rick` and `00 Agent/Jeeves` for personality mirrors only — projects/revenue stay shared.

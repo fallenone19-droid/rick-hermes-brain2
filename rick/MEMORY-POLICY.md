@@ -146,7 +146,13 @@ Demote or delete when wrong or unused.
 
 ---
 
-## 9. Next (Phase 4 → Obsidian)
+## Dual agent (Rick + Jeeves)
+
+Rick (cloud/Sanchez) and Jeeves (local/valet) share this policy, the charter, human model, skills, and **one Obsidian vault**.
+
+- Promote durable lessons to **shared** git/Obsidian so both stay equally smart  
+- Keep personalities only in each `SOUL.md`  
+- See `rick/DUAL-AGENT.md`
 
 1. Michael picks vault path on Windows  
 2. Create vault skeleton from `OBSIDIAN-BLUEPRINT.md`  

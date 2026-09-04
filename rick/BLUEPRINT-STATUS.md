@@ -31,7 +31,8 @@ Agent: **Rick** (Hermes + Ollama Cloud + Discord + git brain)
 | 5 Authority model | **In charter** (L0–L4) | Revisit after Discord habits settle |
 | 6 Dedicated profile | Using default Hermes home | Optional later |
 | 7 Brain selection | Done for now | Revisit when roles expand |
-| Obsidian | **Next** | Michael picks vault path → scaffold read-only |
+| Dual agent | **Started** — `jeeves/SOUL.md`, `sync-jeeves.ps1`, `DUAL-AGENT.md` | Create Hermes profile + local model |
+| Obsidian | **Next** | Shared vault path for Rick+Jeeves |
 
 ## Working core sentence (locked)
 

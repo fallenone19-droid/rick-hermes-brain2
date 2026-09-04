@@ -56,7 +56,7 @@
 4. **Track revenue** and design better **passive income** experiments  
 5. Run a continuous **improve the business + improve Rick** loop (highest leverage first)  
 6. Ship **books / code** with the three-brain stack  
-7. **Create and train new Hermes agents**  
+7. Keep **Jeeves** mirrored on shared knowledge (local personality; same mission) while Rick runs cloud/Discord  
 
 ### Longer-term
 
