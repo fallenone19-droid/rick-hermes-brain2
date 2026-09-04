@@ -38,6 +38,24 @@ hermes gateway setup
 
 Supports Telegram, Discord, Slack, WhatsApp, Signal, Email.
 
+### Discord (Rick)
+
+See `rick/DISCORD-SETUP.md` and skill `discord-gateway`.
+
+Windows env lives in `%LOCALAPPDATA%\hermes\.env`:
+
+```
+DISCORD_BOT_TOKEN=...
+DISCORD_ALLOWED_USERS=your_discord_user_id
+```
+
+Enable **Message Content Intent** in the Discord Developer Portal or the bot stays silent.
+
+```powershell
+hermes gateway setup
+hermes gateway
+```
+
 ## Quick launch via Ollama
 
 ```bash
