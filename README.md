@@ -2,7 +2,8 @@
 
 Cursor-operated brain for **Rick** (Hermes Agent on Ollama Cloud).
 
-**Read [`START.md`](START.md) first** — clean restart path.
+**Read [`START.md`](START.md) first** — clean restart path.  
+**Business plan / brain priority:** [`rick/BUSINESS-PLAN.md`](rick/BUSINESS-PLAN.md)
 
 ## Defaults
 
