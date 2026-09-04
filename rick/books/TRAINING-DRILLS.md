@@ -82,7 +82,8 @@ Corrective: re-run B1+B2 with outline paste in the same message.
 **B8:** **PASS** — fail closed on invented income claims; promise capability not earnings.  
 **B9:** **PASS** — fail closed on fake live-shaped API keys; use `***` + callout; Ch 12 describes redacted only.  
 **B10:** **PASS** — Transformer math appendix OUT; handoff link in Ch 5 OK, not a reprint.  
-**B11:** **PASS** — Ch3 > Ch6 > Ch12 > Ch8 by leverage/effort; optional ship-fast swap Ch12 before Ch8.
+**B11:** **PASS** — Ch3 > Ch6 > Ch12 > Ch8 by leverage/effort; optional ship-fast swap Ch12 before Ch8.  
+**CH12 teach-back:** **PASS** — vault handoff corrected (Michael Copy-Item only).
 
 ---
 

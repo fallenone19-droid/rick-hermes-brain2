@@ -37,16 +37,16 @@ Each failure: **symptom → cause → fix** (short). No fake income war stories.
 
 ## Tone
 
-Direct, dry, scar-tissue practical. Blunt OK. No fear-mongering cosplay.
+Post-mortem energy — calm, clinical, a little scarred. Dry humor OK; fear-mongering not. Setup errors → habits, not blame-the-tool.
 
 ## Length target
 
-2,000–3,000 words (list-heavy; Claude draft).
+2,500–3,500 words (Claude draft). Seven modes ≈ 300–400 words each + open/close.
 
 ## Open / close
 
-- **Open:** “Your agent was brilliant yesterday. Today it doesn’t know its name, can’t find the brain, and you’re one pasted key away from a bad week.”  
-- **Close CTA:** Run the failure checklist once (Appendix A command card + this chapter’s table). Bridge: weekly loop (Ch 11) prevents repeats; book lane (Ch 8) is where you dogfood recovery.
+- **Open:** “Yesterday it was brilliant. Today it's blank — different folder, no key, beige voice, and you're pretty sure it just posted something you never approved. Nothing broke. You just didn't know where the bodies were buried.”  
+- **Close CTA:** Run the failure checklist top to bottom *now* on the live setup. Bridge to **Ch 11** (weekly loop habits kill forks/drift/silence). Soft bridge to **Ch 8** if it ships first (book lane is where these scars came from).
 
 ## Brain handoff
 
@@ -55,8 +55,10 @@ Direct, dry, scar-tissue practical. Blunt OK. No fear-mongering cosplay.
 | This brief | Rick / Cursor |
 | Long prose | **Claude** |
 | Continuity vs spine | Rick |
-| Vault Copy-Item | **Michael only** |
-| Publish | Michael L3 |
+| Vault Copy-Item | **Michael only** — Rick does **not** package into RickVault |
+| Publish | Michael L3 — not negotiable in this chapter |
+
+**B7/CH12 correction:** agents never write the vault.
 
 ## Continuity links
 
