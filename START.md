@@ -1,82 +1,92 @@
-# Start here — Rick + Hermes + Cursor
+# Start over — Rick + Hermes (clean path)
 
-You already have:
-- Hermes on your PC
-- Base model set (use **glm-5.3**)
+Forget the earlier key paste / wrong-folder mess. Do these five steps.
 
-What we’re setting up now:
-- A **permanent git repo** Cursor edits (Rick’s brain)
-- A one-time sync from that repo into Hermes on your PC
-
----
-
-## Part A — Create the repo for Cursor (you, ~1 minute)
-
-### In Cursor (this agent)
-
-1. Open: https://cursor.com/agents/bc-83df3fe9-da8f-40ab-a502-2ce14dfa2a0b  
-2. Click **Create repo** (top of the agent/project panel)  
-3. Name it: `rick-hermes-brain`  
-4. Create it  
-
-After that, Cursor will show a real clone URL (GitHub or Cursor forge).  
-**Copy that URL** and paste it back in chat.
-
-Until Create repo is done, this project is temporary and hard to clone to your Desktop.
+**Facts that matter**
+- Hermes on Windows lives in `%LOCALAPPDATA%\hermes` (usually `C:\Users\falle\AppData\Local\hermes`)
+- Not `C:\Users\falle\.hermes`
+- Model: **glm-5.3** via Ollama Cloud
+- Never paste API keys into Cursor chat
 
 ---
 
-## Part B — Put the repo on your PC (after you have the URL)
+## 1) Refresh Desktop brain folder
 
 PowerShell:
 
 ```powershell
-cd "C:\Users\falle\OneDrive\Desktop"
+# Option A — if Desktop\rick-hermes-brain already has scripts from before:
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
 
-# If an empty rick-hermes-brain folder exists, remove it first:
-Remove-Item -Recurse -Force .\rick-hermes-brain -ErrorAction SilentlyContinue
-
-git clone PASTE_THE_REPO_URL_HERE rick-hermes-brain
-cd rick-hermes-brain
-dir
+# Option B — rebuild the folder from this agent later, or keep using what you have
 ```
 
-You should see: `rick`, `scripts`, `.hermes`, `README.md`, `AGENTS.md`
+If the folder is empty/broken, say so and we’ll re-bootstrap it.
 
 ---
 
-## Part C — Hook Hermes to the repo (one time)
+## 2) Sync Rick into the real Hermes home
 
 ```powershell
 cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-.\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 ```
 
-Then confirm model (you said it’s already set — just verify):
+That writes `SOUL.md` + `config.yaml` into `%LOCALAPPDATA%\hermes`.
+
+---
+
+## 3) Fresh Ollama key (auth first)
+
+1. Open https://ollama.com/settings/keys  
+2. Create a **new** key (rotate the old ones — they were pasted in chat)  
+3. Edit **only** this file in Notepad:
+
+```powershell
+notepad "$env:LOCALAPPDATA\hermes\.env"
+```
+
+Make sure these two lines exist (key stays on your PC):
+
+```
+OLLAMA_API_KEY=paste_full_key_here
+OLLAMA_BASE_URL=https://ollama.com/v1
+```
+
+Save. Do not send the key here.
+
+---
+
+## 4) Prove auth before chatting
+
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1
+```
+
+You want: `OK — authenticated`
+
+If it says `FAIL — HTTP 401`, the key is wrong/incomplete. Make a new key and edit `.env` again. Do not chat until this passes.
+
+---
+
+## 5) Model + chat as Rick
 
 ```powershell
 hermes model
 # → Ollama Cloud → glm-5.3
+
 hermes chat
 ```
 
-Ask: `Who are you?` → should say **Rick**.
+Ask: `Who are you?` → should answer as **Rick**.
 
 ---
 
-## After that (normal workflow)
+## When that works
 
-You tell Cursor what to change → I edit + push the repo → on your PC:
+Tell me: **auth OK + Rick answered**. Then we wire Cursor’s permanent repo (Create repo pill) so I can push brain updates you pull + sync.
 
-```powershell
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-git pull
-.\scripts\sync-hermes.ps1
-```
+## If sync script is missing / old
 
----
-
-## If you don’t see Create repo
-
-Say what you see at the top of the agent page.  
-Fallback: create an empty repo on GitHub named `rick-hermes-brain`, then paste that HTTPS URL here and we’ll wire it.
+Your Desktop copy may still point at `~\.hermes`. Say **need fresh scripts** and I’ll give you a short paste to overwrite `sync-hermes.ps1` + `verify-ollama.ps1`.

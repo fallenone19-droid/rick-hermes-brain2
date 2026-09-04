@@ -1,6 +1,6 @@
 # Sync this repo into Hermes on Windows (PowerShell)
 # Run from the repo root:
-#   .\scripts\sync-hermes.ps1
+#   powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
@@ -8,7 +8,8 @@ if (-not (Test-Path (Join-Path $Root "rick\SOUL.md"))) {
   $Root = Get-Location
 }
 
-$HermesHome = Join-Path $env:USERPROFILE ".hermes"
+# Hermes on Windows uses %LOCALAPPDATA%\hermes — NOT $HOME\.hermes
+$HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
 $SkillsSrc = Join-Path $Root ".hermes\skills"
 $SoulSrc = Join-Path $Root "rick\SOUL.md"
 $ConfigExample = Join-Path $Root "hermes\config.cloud.yaml.example"
@@ -18,7 +19,12 @@ Write-Host "==> Rick sync"
 Write-Host "    repo:   $Root"
 Write-Host "    hermes: $HermesHome"
 
-New-Item -ItemType Directory -Force -Path $HermesHome | Out-Null
+if (-not (Test-Path $HermesHome)) {
+  Write-Host "ERROR: Hermes home not found at $HermesHome"
+  Write-Host "Install Hermes first, then re-run."
+  exit 1
+}
+
 New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "skills") | Out-Null
 
 # Backup + install SOUL
@@ -42,24 +48,32 @@ $skillsAbs = (Resolve-Path $SkillsSrc).Path -replace '\\', '/'
 $config = Get-Content $ConfigExample -Raw
 $config = $config -replace '/ABS/PATH/TO/hermes-brain/\.hermes/skills', $skillsAbs
 $config = $config -replace 'qwen3\.5:397b', 'glm-5.3'
+$config = $config -replace 'qwen3\.8-max', 'glm-5.3'
 Set-Content -Path $ConfigDst -Value $config -Encoding utf8
 Write-Host "==> Wrote config.yaml (skills → $skillsAbs)"
 
-# Ensure .env exists (do not overwrite key)
+# Ensure .env has cloud base URL; never overwrite an existing key
 $EnvDst = Join-Path $HermesHome ".env"
 if (-not (Test-Path $EnvDst)) {
   Copy-Item $EnvExample $EnvDst
   Write-Host "==> Created .env from example — set OLLAMA_API_KEY"
 } else {
-  Write-Host "==> Keeping existing .env"
+  $envText = Get-Content $EnvDst -Raw
+  if ($envText -notmatch '(?m)^\s*OLLAMA_BASE_URL\s*=') {
+    Add-Content -Path $EnvDst -Value "`nOLLAMA_BASE_URL=https://ollama.com/v1"
+    Write-Host "==> Added OLLAMA_BASE_URL to .env"
+  }
+  Write-Host "==> Keeping existing .env (keys untouched)"
 }
 
 Write-Host ""
 Write-Host "Next:"
-Write-Host "  1. Confirm key in $EnvDst"
+Write-Host "  1. Put a FRESH Ollama Cloud key in:"
+Write-Host "     $EnvDst"
 Write-Host "     OLLAMA_API_KEY=..."
 Write-Host "     OLLAMA_BASE_URL=https://ollama.com/v1"
-Write-Host "  2. hermes model   # Ollama Cloud → glm-5.3"
-Write-Host "  3. hermes chat"
+Write-Host "  2. powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1"
+Write-Host "  3. hermes model   # Ollama Cloud → glm-5.3"
+Write-Host "  4. hermes chat"
 Write-Host ""
-Write-Host "Done. Cursor can keep editing this repo; re-run this script to apply."
+Write-Host "Done. Cursor edits this repo; re-run sync after git pull."

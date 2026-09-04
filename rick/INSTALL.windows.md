@@ -1,39 +1,24 @@
-# Install Rick as your Hermes identity (Windows PowerShell)
+# Install Rick as your Hermes identity (Windows)
 
-Run in PowerShell from this repo:
+Hermes config lives in **`%LOCALAPPDATA%\hermes`**, not `$HOME\.hermes`.
+
+From the brain folder:
 
 ```powershell
-# 1) Ensure Hermes home exists
-New-Item -ItemType Directory -Force -Path "$HOME\.hermes" | Out-Null
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+```
 
-# 2) Backup existing soul if present
-if (Test-Path "$HOME\.hermes\SOUL.md") {
-  Copy-Item "$HOME\.hermes\SOUL.md" "$HOME\.hermes\SOUL.md.bak.$((Get-Date).ToString('yyyyMMddHHmmss'))"
-}
+Then set auth (never paste keys into chat):
 
-# 3) Install Rick identity
-Copy-Item ".\rick\SOUL.md" "$HOME\.hermes\SOUL.md" -Force
+```powershell
+notepad "$env:LOCALAPPDATA\hermes\.env"
+# OLLAMA_API_KEY=...
+# OLLAMA_BASE_URL=https://ollama.com/v1
 
-# 4) Cloud model defaults (edit key if needed)
-hermes config set OLLAMA_BASE_URL https://ollama.com/v1
-# hermes config set OLLAMA_API_KEY your_key_here   # only if not already set
-
-# 5) Pick Qwen cloud model
-hermes model
-# → Ollama Cloud → glm-5.3
-
-# After cloning the permanent repo on Windows, prefer:
-#   .\scripts\sync-hermes.ps1
-
-
-# 6) Chat as Rick
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1
+hermes model   # Ollama Cloud → glm-5.3
 hermes chat
 ```
 
-Then say: `Who are you?` — he should answer as Rick.
-
-## Link this brain's skills (optional)
-
-```powershell
-npm run setup:hermes
-```
+Ask `Who are you?` — he should answer as Rick.

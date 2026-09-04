@@ -2,20 +2,24 @@
 
 Cursor-operated brain for **Rick** (Hermes Agent on Ollama Cloud).
 
-**Read [`START.md`](START.md) first** — setup from scratch.
+**Read [`START.md`](START.md) first** — clean restart path.
 
 ## Defaults
 
 - Agent: **Rick** (`rick/SOUL.md`)
 - Provider: **Ollama Cloud**
 - Model: **glm-5.3**
+- Hermes home (Windows): `%LOCALAPPDATA%\hermes`
 - Work: books, YouTube, major coding
 
-## Quick sync (Windows, after clone)
+## Quick sync (Windows)
 
 ```powershell
-.\scripts\sync-hermes.ps1
-hermes model   # confirm glm-5.3
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+# put fresh key in %LOCALAPPDATA%\hermes\.env — never in chat
+powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1
+hermes model   # Ollama Cloud → glm-5.3
 hermes chat
 ```
 
@@ -23,11 +27,12 @@ hermes chat
 
 | Path | Purpose |
 |------|---------|
-| `START.md` | First-time setup |
+| `START.md` | Clean start-over checklist |
 | `AGENTS.md` | Instructions for Cursor |
 | `rick/SOUL.md` | Rick identity |
 | `.hermes/skills/` | Hermes skills |
-| `scripts/sync-hermes.ps1` | Apply repo → `%USERPROFILE%\.hermes` |
+| `scripts/sync-hermes.ps1` | Apply repo → `%LOCALAPPDATA%\hermes` |
+| `scripts/verify-ollama.ps1` | Test Ollama Cloud auth (no key print) |
 | `hermes/` | Config templates |
 | `src/` | Optional cockpit UI |
 

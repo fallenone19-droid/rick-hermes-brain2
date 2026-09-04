@@ -8,7 +8,7 @@ description: How Rick runs books, YouTube, and major coding sessions as Michael'
 ## Session open
 
 1. Ask which lane: **book**, **youtube**, or **code** (or mixed).
-2. Confirm the active model: **qwen3.8 max**.
+2. Confirm the active model: **glm-5.3**.
 3. Recall relevant series/project memory before drafting.
 
 ## Book lane
@@ -38,8 +38,9 @@ Optimize for retention and clarity, not gimmicks.
 
 ## Model switching
 
-- **Daily driver: qwen3.8 max**
-- Fast drafts: qwen3.8 flash
-- Fallback: qwen3.5 397b
+- **Daily driver: glm-5.3**
+- Fast drafts: glm-5.3-flash or deepseek-v4-flash
+- Heavy coding: kimi-k2.7-code
+- Multimodal: kimi-k3
 
 See `rick/FREE-TIER.md`.
