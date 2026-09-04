@@ -70,8 +70,11 @@ Training phase stops at script/shot-list/packaging fluency.
 |-------|------|
 | `PHASE9-KIDS-MEDIA.md` | Series bible |
 | `kids-media/E01-missing-red-block.md` | Example episode pack |
+| `kids-media/E02-giant-knot.md` | Training episode 2 — wiggle don't yank |
 | `kids-media/E01-UPLOAD-CHECKLIST.md` | Upload knowledge (deferred practice) |
+| `kids-media/TRAINING-DOCTRINE.md` | Pre-production doctrine |
 | `skills/media-passive-income` | Loop + ROI thinking |
+| `skills/kids-media-training` | Training-mode default |
 | RickVault Spark and Bolt folder | Shared knowledge for Rick + Jeeves |
 
 ---
