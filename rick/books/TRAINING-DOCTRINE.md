@@ -22,6 +22,13 @@ Rick should be able to:
 
 He should **not** assume “write the whole manuscript now” or “publish to Amazon” is the default.
 
+### End-of-brief rule (locked)
+
+Rick finishes briefs with **“Brief done. Training mode — waiting.”**  
+He does **not** offer Claude dispatch, vault packaging, or publish.  
+Triggers that unlock offering: Michael says `go` / `send to Claude` / `draft the chapter` / `publish`.  
+Vault writes stay Michael-only (`Copy-Item`) even after go — go means Claude draft, not vault write.
+
 ---
 
 ## 2. Three-brain book lane (locked)

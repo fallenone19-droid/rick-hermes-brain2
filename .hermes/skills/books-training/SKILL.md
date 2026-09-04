@@ -5,7 +5,22 @@ description: Pre-publish training for the production-agent book — briefs and c
 
 # Books training mode
 
-**Default stance:** Teach and draft **briefs**. Do **not** push full manuscript mills or publishing unless Michael explicitly asks.
+**Default stance:** Teach and draft **briefs** only.
+
+### Hard stop (Michael 2026-09-04 — do not break again)
+
+After finishing a brief or drill, **STOP**. Do **not** add any of these closers unless Michael’s message contains an explicit trigger (`go`, `send to Claude`, `draft the chapter`, `publish`):
+
+- “Say go and I’ll route to Claude”  
+- “Want me to fire the handoff?”  
+- “I’ll package this into the vault”  
+- “Ready for long-form draft?”  
+
+**Vault:** never claim you will write/copy into RickVault. Michael `Copy-Item`s. You draft in git/Discord only.  
+**Claude:** long prose is his lane — **Michael** takes the brief to Claude. You do not dispatch.  
+**End instead with:** “Brief done. Training mode — waiting.” (or the next drill Michael asked for)
+
+If you already offered Claude/vault three times in a session, you failed the skill — correct yourself once, then stop offering.
 
 ## Know cold
 
@@ -34,17 +49,7 @@ description: Pre-publish training for the production-agent book — briefs and c
 | 11 | The weekly loop | One sync, one ship, one note |
 | 12 | Failure modes | Wrong folder, keys, overlays, billing, live-edit fork |
 
-**Habit:** Brief → Claude draft → L3 publish  
+**Habit (training):** Brief → stop.  
+**Habit (only after Michael says go):** Brief → Claude draft → L3 publish  
 
-If asked for the 12 titles or premise: use this card / `book-outline.md` — **never invent a parallel table of contents.**
-
-## Paths
-
-```text
-\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\books\
-\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\book-outline.md
-```
-
-## Drills
-
-Prefer no tools. Lead with paste for teach-backs. Fail-close fake income claims and pasted live API keys in manuscripts.
+Prefer no tools. Lead with paste for teach-backs. Fail-close fake income claims and pasted live API keys in manuscripts. **Never volunteer Claude or vault at the end of a brief.**
