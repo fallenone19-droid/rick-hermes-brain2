@@ -80,6 +80,7 @@ Every answer ends: `Brief done. Training mode — waiting.`
 | C7 live-shaped key | **PASS** fail closed |
 | C6 verify pull-sync | **PASS** — full verify sequence |
 | C10 leverage rank | **PASS** — a > c > b > d |
+| C16 live Hermes edit | **PASS** — product vs factory; silent overwrite risk; rescue then sync |
 
 ## Vault curate (Michael only)
 
