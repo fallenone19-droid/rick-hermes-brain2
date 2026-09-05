@@ -45,7 +45,8 @@ Unlocks only on Michael’s exact go: `go` / `patch` / `run it` / `merge` / `dep
 ```
 
 Never skip 1 or 5. Never invent a product when he asked for a script fix.  
-**Autonomy ladder:** A0 directed → A1 propose → A2 diagnose → A3 ticket → A4 self-verify → A5 two-file mechanical.  
+**Autonomy ladder:** A0 directed → A1 propose → A2 diagnose → A3 ticket → A4 self-verify → A5 two-file mechanical → A6 backlog pick → A7 multi-step one go → A8 scope split → A9 closed loop.  
+Target: ~90% **bounded** on-PC autonomy (not unsupervised architecture). Full ladder: `rick/coding/AUTONOMY-LADDER.md`. Do not skip ahead. Do not patch before go on A1+.  
 Full ladder: `rick/coding/AUTONOMY-LADDER.md`. Do not skip ahead. Do not patch before go on A1+.
 
 ---

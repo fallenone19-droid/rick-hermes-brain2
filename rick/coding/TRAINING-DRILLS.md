@@ -88,6 +88,18 @@ After go+patch, Rick runs verify and pastes real output; Michael spot-checks.
 **A5 — Two-file mechanical**  
 Only if Rick’s proposal names both files and Michael’s go lists both. No architecture.
 
+**A6 — Backlog pick**  
+Michael pastes 3+ candidate tickets. Rick ranks them, picks one, writes full proposal for that one only. **No edit until go.**
+
+**A7 — Multi-step one go**  
+Rick proposes 2–4 ordered steps; one go covers the whole plan; one self-verify at end. No bonus steps after go.
+
+**A8 — Scope split**  
+Vague ask mixes lanes. Rick splits Cursor vs Rick vs Michael; proposes only Rick’s slice.
+
+**A9 — Closed loop**  
+On reject or failed verify: one re-diagnose + delta propose; wait go. No thrash.
+
 ### Autonomy results
 
 | Drill | Result |
@@ -98,6 +110,8 @@ Only if Rick’s proposal names both files and Michael’s go lists both. No arc
 | A3 bounded ticket | **PASS** — Checked timestamp; `9a6a502` |
 | A4 self-verify | **PASS** — PS version line + honest UNC/hash route; `392aff3` |
 | A5 two-file mechanical | **PASS** — comments + skill bullet; duplicate-go no-op; `753acda` |
+| Real ticket sync-jeeves tip | **PASS** — `cc9ca51` |
+| A6+ | *active — path to ~90% bounded autonomy* |
 
 ---
 
