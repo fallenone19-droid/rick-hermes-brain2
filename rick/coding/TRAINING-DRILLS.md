@@ -112,7 +112,8 @@ On reject or failed verify: one re-diagnose + delta propose; wait go. No thrash.
 | A5 two-file mechanical | **PASS** — comments + skill bullet; duplicate-go no-op; `753acda` |
 | Real ticket sync-jeeves tip | **PASS** — `cc9ca51` |
 | A6 backlog pick | **PASS** — Brain HEAD soft-fail; `cdcb37a` |
-| A7+ | *active — path to ~90%* |
+| A7 multi-step one go | **PASS** — comment + windows-ops bullet; `0601a30` |
+| A8+ | *active — path to ~90%* |
 
 ---
 
