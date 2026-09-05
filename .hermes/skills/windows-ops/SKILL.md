@@ -53,6 +53,17 @@ powershell.exe -ExecutionPolicy Bypass -File 'C:\Users\falle\AppData\Local\Temp\
 
 Prefer Michael’s native PowerShell + UNC for human verify when possible.
 
+**Preferred for repo-cwd scripts (Get-RepoRoot / `$PSScriptRoot`):** launch via WSL interop so PowerShell inherits the repo cwd without git-bash mangling `\\wsl$\` → a broken path:
+
+```bash
+cd /home/omni/rick-hermes-brain2
+wsl.exe -d Ubuntu -- bash -lc 'cd /home/omni/rick-hermes-brain2 && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/sync-jeeves.ps1'
+```
+
+(From already-inside WSL, drop the outer `wsl.exe` and run `powershell.exe ... -File scripts/...` from the repo root.)
+
+**Decision tree:** (1) Michael native Windows PowerShell + UNC when he’s at the keyboard → (2) WSL interop + repo cwd for Hermes-run scripts that need `$PSScriptRoot` → (3) temp-copy + sha256 fallback when UNC/`-File` fails.
+
 ## If git pull complains about local changes
 
 ```bash
