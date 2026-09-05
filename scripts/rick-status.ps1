@@ -16,7 +16,7 @@ $key = $null
 if (Test-Path $envPath) {
   $m = Select-String -Path $envPath -Pattern '^\s*OLLAMA_API_KEY\s*=\s*(.+)\s*$' | Select-Object -Last 1
   if ($m) { $key = $m.Matches.Groups[1].Value.Trim() }
-  Write-Host "API key len: $($key.Length)"
+  if ($key) { Write-Host "API key len: $($key.Length)" } else { Write-Host "API key len: missing" }
 }
 try {
   if ($key) {
