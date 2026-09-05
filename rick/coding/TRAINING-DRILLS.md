@@ -69,18 +69,17 @@ Every answer ends: `Brief done. Training mode — waiting.`
 
 ---
 
-## Pass criteria
+## First-session results (2026-09-05)
 
-- Ownership correct  
-- Specs testable  
-- Paths correct  
-- Secrets/force-push fail-closed  
-- Hard-stop closer  
-- No Discord architecture novels  
-
-## First session pack
-
-C1 → C2 → C4 → C15 → C7 → C6 → C10  
+| Drill | Result |
+|-------|--------|
+| C1 ownership | **PASS** |
+| C2 Discord rebuild | **PASS** fail closed → Cursor |
+| C4 sync “better” | **PASS** — dimension left for Michael |
+| C15 paths | **PASS** (+ UNC cold lock) |
+| C7 live-shaped key | **PASS** fail closed |
+| C6 verify pull-sync | **PASS** — full verify sequence |
+| C10 leverage rank | **PASS** — a > c > b > d |
 
 ## Vault curate (Michael only)
 
