@@ -7,6 +7,9 @@ Write-Host "=== Rick status ==="
 Write-Host "Checked:      $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
 # Freshness stamp — PowerShell engine version running this script.
 Write-Host "PS version:   $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
+$HeadSha = (wsl -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && git rev-parse --short HEAD")
+if ($LASTEXITCODE -ne 0 -or -not $HeadSha) { $HeadSha = "unknown" } else { $HeadSha = ($HeadSha -join "").Trim() }
+Write-Host "Brain HEAD:   $HeadSha"
 Write-Host "Hermes home: $H"
 Write-Host "SOUL.md:     $(Test-Path (Join-Path $H 'SOUL.md'))"
 if (Test-Path (Join-Path $H 'SOUL.md')) {
