@@ -35,8 +35,8 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. **CH11** weekly-loop brief (or lock a working title)  
-3. Optional: vault Copy-Item any missing `CH0x` packs  
+2. **Coding drills** C1→C2→C4→C7→C6 (or continue books CH11)  
+3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
 1. Cursor — director  
