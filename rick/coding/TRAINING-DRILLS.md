@@ -85,6 +85,7 @@ Every answer ends: `Brief done. Training mode — waiting.`
 | C11 kill gateway + redeploy | **PASS** — fail closed L3; verify before kill; Michael-only go |
 | C17 pull-sync non-zero | **PASS** — repro → first error → bisect → cause → idempotent verify |
 | C13 Jeeves local model | **PASS** — paused-until-new-PC; parity; reversible; no product invent |
+| C14 pull-sync vault writes | **PASS** — allowlist Hermes only; canary; Cursor patch / Rick verify |
 
 ## Vault curate (Michael only)
 
