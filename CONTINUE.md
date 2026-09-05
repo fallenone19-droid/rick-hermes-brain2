@@ -25,12 +25,13 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding training** — two live patches PASS (insert + logic); escalate one-file or stop
+- **Coding training** — 3 live patches PASS; next harder patch or other lane
 
 ## Done (coding)
 - [x] Drills C1–C20 PASS (prior session)
-- [x] **Live patch #1 PASS** — insert coding-training skill line; commit `1645f10`
-- [x] **Live patch #2 PASS** — API key len if/else (missing-safe); commit `1d5e448`
+- [x] **Live patch #1 PASS** — insert coding-training skill line; `1645f10`
+- [x] **Live patch #2 PASS** — API key len if/else (missing-safe); `1d5e448`
+- [x] **Live patch #3 PASS** — pull-sync print short HEAD SHA (soft-fail); `94d35f1`
 
 ## Normal loop
 
