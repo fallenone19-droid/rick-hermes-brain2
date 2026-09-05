@@ -17,7 +17,7 @@ if (Test-Path $envPath) {
   $m = Select-String -Path $envPath -Pattern '^\s*OLLAMA_API_KEY\s*=\s*(.+)\s*$' | Select-Object -Last 1
   if ($m) { $key = $m.Matches.Groups[1].Value.Trim() }
   if ($key) { Write-Host "API key len: $($key.Length)" } else { Write-Host "API key len: missing" }
-}
+} else { Write-Host "API key len: missing (no .env)" }
 try {
   if ($key) {
     Invoke-RestMethod -Uri "https://ollama.com/v1/models" -Headers @{ Authorization = "Bearer $key" } | Out-Null
