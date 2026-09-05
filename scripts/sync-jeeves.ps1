@@ -56,4 +56,4 @@ if (Test-Path $SkillsSrc) {
 
 Write-Host ""
 Write-Host "Done. Jeeves shares Rick's charter/skills/memory policy; SOUL stays Jeeves."
-Write-Host "Next: configure local Ollama model for profile 'jeeves', then chat with that profile."
+Write-Host "Note: Jeeves local model is paused until the new PC. Re-run this sync anytime; don't configure a local 'jeeves' model yet."
