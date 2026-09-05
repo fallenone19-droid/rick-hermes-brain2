@@ -7,6 +7,7 @@ Write-Host "=== Rick status ==="
 Write-Host "Checked:      $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
 # Freshness stamp — PowerShell engine version running this script.
 Write-Host "PS version:   $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
+# Brain commit — short HEAD sha of the WSL git brain; soft-fails to 'unknown' if wsl/git unavailable.
 $HeadSha = (wsl -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && git rev-parse --short HEAD")
 if ($LASTEXITCODE -ne 0 -or -not $HeadSha) { $HeadSha = "unknown" } else { $HeadSha = ($HeadSha -join "").Trim() }
 Write-Host "Brain HEAD:   $HeadSha"

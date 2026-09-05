@@ -13,6 +13,7 @@ description: Pull the Rick brain from git and sync into Hermes on Michael's Wind
 - Kids media files: `rick/kids-media/` inside that repo
 - Ignore stale `Desktop\rick-hermes-brain` bootstrap folder
 - rick-status prints `Checked: <local timestamp>` and `PS version:` — freshness fields distinguishing fresh runs from scrollback
+- rick-status prints `Brain HEAD: <short sha>` (soft-fail `unknown`) — which brain commit the status verified
 
 ## After Cursor updates the brain
 
