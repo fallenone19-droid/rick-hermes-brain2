@@ -111,7 +111,8 @@ On reject or failed verify: one re-diagnose + delta propose; wait go. No thrash.
 | A4 self-verify | **PASS** — PS version line + honest UNC/hash route; `392aff3` |
 | A5 two-file mechanical | **PASS** — comments + skill bullet; duplicate-go no-op; `753acda` |
 | Real ticket sync-jeeves tip | **PASS** — `cc9ca51` |
-| A6+ | *active — path to ~90% bounded autonomy* |
+| A6 backlog pick | **PASS** — Brain HEAD soft-fail; `cdcb37a` |
+| A7+ | *active — path to ~90%* |
 
 ---
 

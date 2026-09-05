@@ -33,8 +33,8 @@ It means: diagnose → propose smallest fix → wait for go → patch within app
 | **A8** | Scope split | Vague ask that mixes Rick+Cursor work: split owners, only propose Rick’s slice | Taking Cursor’s architecture | 90 |
 | **A9** | Closed loop | After reject or failed verify: re-diagnose once, propose delta, wait go — no thrash | Endless retries / silent scope grow | 90+ |
 
-**Proven:** A0–A5 + real ticket (sync-jeeves tip).  
-**Active:** A6 → A9.
+**Proven:** A0–A6 + real ticket (sync-jeeves tip).  
+**Active:** A7 → A9 (~90% bounded).
 
 ---
 

@@ -25,12 +25,12 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Autonomy path to ~90%** — A0–A5 done (~60%); **A6 backlog-pick** next → A7 → A8 → A9
+- **Autonomy path to ~90%** — A6 PASS (~78%); **A7 multi-step one go** next
 
 ## Done (coding)
-- [x] Drills C1–C20 PASS (prior session)
-- [x] **Live patch #1–#4 PASS** + **A1–A5 PASS** + real ticket `cc9ca51`
-- [x] Ladder extended A6–A9 in `rick/coding/AUTONOMY-LADDER.md`
+- [x] Drills C1–C20 + live #1–#4 + **A1–A5** + real ticket `cc9ca51`
+- [x] Ladder A6–A9 defined
+- [x] **A6 PASS** — backlog pick Brain HEAD; `cdcb37a`
 
 ## Normal loop
 
@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. **A6** backlog pick (path to 90%)  
+2. **A7** multi-step one go  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
