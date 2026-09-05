@@ -87,6 +87,7 @@ Every answer ends: `Brief done. Training mode — waiting.`
 | C13 Jeeves local model | **PASS** — paused-until-new-PC; parity; reversible; no product invent |
 | C14 pull-sync vault writes | **PASS** — allowlist Hermes only; canary; Cursor patch / Rick verify |
 | C18 401 vs 402 | **PASS** — auth vs billing; never print keys/tails/bodies |
+| C19 PR template | **PASS** — Why/What/Verify/Risk/Secrets; vault fence in Risk |
 
 ## Vault curate (Michael only)
 
