@@ -14,7 +14,7 @@ Write-Host "coding-training skill: $(Test-Path (Join-Path $H 'skills\coding-trai
 $envPath = Join-Path $H ".env"
 $key = $null
 if (Test-Path $envPath) {
-  $m = Select-String -Path $envPath -Pattern '^\s*OLLAMA_API_KEY\s*=\s*(.+)\s*$' | Select-Object -Last 1
+  $m = Select-String -Path $envPath -Pattern '^\s*OLLAMA_API_KEE\s*=\s*(.+)\s*$' | Select-Object -Last 1
   if ($m) { $key = $m.Matches.Groups[1].Value.Trim() }
   if ($key) { Write-Host "API key len: $($key.Length)" } else { Write-Host "API key len: missing" }
 } else { Write-Host "API key len: missing (no .env)" }
