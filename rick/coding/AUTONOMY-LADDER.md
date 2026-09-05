@@ -18,8 +18,8 @@ It means: diagnose → propose smallest fix → wait for go → patch one file �
 | **A4** | Self-verify | Runs verify himself; Michael spot-checks paste | Merge/push/secrets |
 | **A5** | Two-file mechanical | Only if proposal names both files and Michael go lists both | Architecture / new modules |
 
-**Proven so far:** A0–A3 (directed → propose → diagnose → ticket).  
-**Active training:** A4 → A5.
+**Proven so far:** A0–A4 (directed → propose → diagnose → ticket → self-verify).  
+**Active training:** A5 optional (two-file mechanical).
 
 ---
 

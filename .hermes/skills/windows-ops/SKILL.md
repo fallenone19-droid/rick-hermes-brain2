@@ -33,6 +33,25 @@ powershell -ExecutionPolicy Bypass -File ./scripts/rick-status.ps1
 
 Use `./scripts/...` (forward slashes) in bash-like shells.
 
+## Pitfall: `powershell.exe` from Hermes/bash vs `\\wsl$\` UNC
+
+**Known:** Windows PowerShell started from a **normal Windows** window can `-File` a `\\wsl$\Ubuntu\...` path.
+
+**Trap:** `powershell.exe` spawned from **Hermes / WSL bash** often cannot see `\\wsl$\...` — `-File` fails with “path does not exist” even when the file is real.
+
+**Proven route (A4):** copy the repo script to a Windows temp path via WSL, `sha256sum` both sides (must match), then `-File` the temp copy. Do not “fix” by editing a different stale Desktop copy.
+
+```bash
+# example shape — adjust names; always hash-verify before trust
+REPO=/home/omni/rick-hermes-brain2/scripts/rick-status.ps1
+TMP=/mnt/c/Users/falle/AppData/Local/Temp/rick-status-verify.ps1
+cp "$REPO" "$TMP"
+sha256sum "$REPO" "$TMP"   # must be identical
+powershell.exe -ExecutionPolicy Bypass -File 'C:\Users\falle\AppData\Local\Temp\rick-status-verify.ps1'
+```
+
+Prefer Michael’s native PowerShell + UNC for human verify when possible.
+
 ## If git pull complains about local changes
 
 ```bash
