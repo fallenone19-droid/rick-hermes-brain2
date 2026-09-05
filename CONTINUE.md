@@ -25,11 +25,12 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding training** — live patch loop proven; next drill or another directed patch
+- **Coding training** — two live patches PASS (insert + logic); escalate one-file or stop
 
 ## Done (coding)
 - [x] Drills C1–C20 PASS (prior session)
-- [x] **Live patch loop PASS** — Rick one-line patch to `scripts/rick-status.ps1` (coding-training skill check); Michael verify + commit `1645f10`
+- [x] **Live patch #1 PASS** — insert coding-training skill line; commit `1645f10`
+- [x] **Live patch #2 PASS** — API key len if/else (missing-safe); commit `1d5e448`
 
 ## Normal loop
 
@@ -39,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. Another live directed patch, or books CH11  
+2. Harder one-file directed patch, or books CH11  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
