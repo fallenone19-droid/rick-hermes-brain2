@@ -16,12 +16,16 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] Book briefs: CH01, CH02, CH03, CH06, CH08, CH09, CH10, CH12
 - [x] Hard-stop locked: after briefs → “Brief done. Training mode — waiting.” (no Claude/vault/publish without `go`)
 - [x] Books vault folder curated (re-copy new packs as needed)
+- [x] Coding training lane started (`rick/coding/` + `coding-training` skill)
 
 ## Still outline-only (books)
 - Ch 4 Hermes on your machine  
 - Ch 5 Models without drama  
 - Ch 7 Skills that earn their keep  
-- Ch 11 Weekly loop ← **natural next brief**
+- Ch 11 Weekly loop  
+
+## Active now
+- **Coding training** — Discord drills C1→C2→C4→C7→C6 from `rick/coding/TRAINING-DRILLS.md`
 
 ## Normal loop
 

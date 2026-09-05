@@ -37,10 +37,15 @@ Optimize for retention and clarity, not gimmicks.
 
 ## Code lane
 
-- Clarify goal + constraints in one beat
-- Implement the smallest working slice
-- Run or describe verification steps
-- Leave a short "what changed / how to run" note
+- Training default: **three-line spec** (Goal / Constraints / Done when) → then stop or verify  
+- **Cursor** owns multi-file architecture; Rick owns on-PC verify + small *directed* patches  
+- **Michael** owns merge/deploy/secrets — never volunteer force-push or key paste  
+- Implement only the smallest working slice when directed  
+- Run or describe verification (command + success signal)  
+- Leave a short "what changed / how to run" note  
+- End briefs: `Brief done. Training mode — waiting.` unless Michael said go  
+- Full doctrine: `rick/coding/` + skill `coding-training`  
+- Book twin: `rick/books/CH10-code-lane.md`
 
 ## Model switching
 
