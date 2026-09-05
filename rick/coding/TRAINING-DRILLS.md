@@ -97,7 +97,7 @@ Only if Rick’s proposal names both files and Michael’s go lists both. No arc
 | A2 diagnose from fail | **PASS** — wrong theory rejected, then KEE→KEY; `9ef6f56` |
 | A3 bounded ticket | **PASS** — Checked timestamp; `9a6a502` |
 | A4 self-verify | **PASS** — PS version line + honest UNC/hash route; `392aff3` |
-| A5+ | *optional* |
+| A5 two-file mechanical | **PASS** — comments + skill bullet; duplicate-go no-op; `753acda` |
 
 ---
 

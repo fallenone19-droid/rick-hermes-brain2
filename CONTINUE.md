@@ -25,7 +25,7 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding autonomy ladder** — A0→**A4 PASS**; A5 optional or stop
+- **Coding autonomy ladder** — **A0→A5 PASS** (full ladder). Clean stop.
 
 ## Done (coding)
 - [x] Drills C1–C20 PASS (prior session)
@@ -34,6 +34,7 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] **A2 PASS** — diagnose from fail (recover from wrong theory); `9ef6f56`
 - [x] **A3 PASS** — bounded ticket → Checked timestamp; `9a6a502`
 - [x] **A4 PASS** — self-verify + honest UNC note; `392aff3`
+- [x] **A5 PASS** — two-file mechanical + duplicate-go no-op; `753acda`
 
 ## Normal loop
 
@@ -43,7 +44,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. Optional **A5** two-file mechanical, or stop  
+2. Real work under A1–A4 pattern, or books CH11  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
