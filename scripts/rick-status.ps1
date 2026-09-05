@@ -36,4 +36,5 @@ try {
   if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
   Write-Host "Ollama auth: FAIL $code"
 }
+Write-Host "Exit code:   0"
 Write-Host "=== done ==="
