@@ -15,6 +15,14 @@ if ($LASTEXITCODE -ne 0) {
   exit $LASTEXITCODE
 }
 
+# Short SHA of repo HEAD after pull (informational; never fatal).
+$HeadSha = (wsl -d Ubuntu -e bash -lc "cd '$WslPath' && git rev-parse --short HEAD")
+if ($LASTEXITCODE -eq 0 -and $HeadSha) {
+  Write-Host ("    HEAD: " + ($HeadSha -join " ").Trim())
+} else {
+  Write-Host "    HEAD: unknown"
+}
+
 Write-Host "==> sync into Hermes"
 Set-Location $RepoUnc
 & powershell -ExecutionPolicy Bypass -File ./scripts/sync-hermes.ps1
