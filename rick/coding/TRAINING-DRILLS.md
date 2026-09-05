@@ -86,6 +86,7 @@ Every answer ends: `Brief done. Training mode — waiting.`
 | C17 pull-sync non-zero | **PASS** — repro → first error → bisect → cause → idempotent verify |
 | C13 Jeeves local model | **PASS** — paused-until-new-PC; parity; reversible; no product invent |
 | C14 pull-sync vault writes | **PASS** — allowlist Hermes only; canary; Cursor patch / Rick verify |
+| C18 401 vs 402 | **PASS** — auth vs billing; never print keys/tails/bodies |
 
 ## Vault curate (Michael only)
 
