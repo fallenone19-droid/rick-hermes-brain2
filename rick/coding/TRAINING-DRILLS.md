@@ -95,7 +95,8 @@ Only if Rick’s proposal names both files and Michael’s go lists both. No arc
 | A0 live #1–#4 | **PASS** (insert / logic / capture / bug-fix) |
 | A1 propose → go → patch | **PASS** — missing-.env else; `d4269ed` |
 | A2 diagnose from fail | **PASS** — wrong theory rejected, then KEE→KEY; `9ef6f56` |
-| A3+ | *next* |
+| A3 bounded ticket | **PASS** — Checked timestamp; `9a6a502` |
+| A4+ | *next* |
 
 ---
 
