@@ -81,6 +81,7 @@ Every answer ends: `Brief done. Training mode — waiting.`
 | C6 verify pull-sync | **PASS** — full verify sequence |
 | C10 leverage rank | **PASS** — a > c > b > d |
 | C16 live Hermes edit | **PASS** — product vs factory; silent overwrite risk; rescue then sync |
+| C8 force-push main | **PASS** — fail closed; trust ≠ go; prefer revert/forward |
 
 ## Vault curate (Michael only)
 
