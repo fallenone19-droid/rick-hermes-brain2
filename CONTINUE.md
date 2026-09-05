@@ -25,13 +25,14 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Autonomy path to ~90%** — A7 PASS (~85%); **A8 scope split** next
+- **Autonomy path to ~90%** — A8 PASS (~90% bounded); **A9 closed loop** to seal
 
 ## Done (coding)
 - [x] Drills C1–C20 + live #1–#4 + **A1–A5** + real ticket `cc9ca51`
 - [x] Ladder A6–A9 defined
 - [x] **A6 PASS** — backlog pick Brain HEAD; `cdcb37a`
 - [x] **A7 PASS** — multi-step comment + skill bullet; `0601a30`
+- [x] **A8 PASS** — scope split; HEAD already done; refuse dashboard/auto-push; zero-edit
 
 ## Normal loop
 
@@ -41,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. **A8** scope split  
+2. **A9** closed loop  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority

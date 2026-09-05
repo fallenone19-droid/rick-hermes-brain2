@@ -113,7 +113,8 @@ On reject or failed verify: one re-diagnose + delta propose; wait go. No thrash.
 | Real ticket sync-jeeves tip | **PASS** — `cc9ca51` |
 | A6 backlog pick | **PASS** — Brain HEAD soft-fail; `cdcb37a` |
 | A7 multi-step one go | **PASS** — comment + windows-ops bullet; `0601a30` |
-| A8+ | *active — path to ~90%* |
+| A8 scope split | **PASS** — HEAD already done; refuse dashboard/auto-push; zero-edit verify |
+| A9+ | *active — seal ~90%* |
 
 ---
 
