@@ -3,7 +3,9 @@
 $ErrorActionPreference = "Continue"
 $H = Join-Path $env:LOCALAPPDATA "hermes"
 Write-Host "=== Rick status ==="
+# Freshness stamp — run date/time with UTC offset, separates fresh run from scrollback.
 Write-Host "Checked:      $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
+# Freshness stamp — PowerShell engine version running this script.
 Write-Host "PS version:   $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
 Write-Host "Hermes home: $H"
 Write-Host "SOUL.md:     $(Test-Path (Join-Path $H 'SOUL.md'))"

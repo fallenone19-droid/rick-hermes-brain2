@@ -12,6 +12,7 @@ description: Pull the Rick brain from git and sync into Hermes on Michael's Wind
 - Hermes home: `%LOCALAPPDATA%\hermes` (not `~\.hermes`)
 - Kids media files: `rick/kids-media/` inside that repo
 - Ignore stale `Desktop\rick-hermes-brain` bootstrap folder
+- rick-status prints `Checked: <local timestamp>` and `PS version:` — freshness fields distinguishing fresh runs from scrollback
 
 ## After Cursor updates the brain
 
