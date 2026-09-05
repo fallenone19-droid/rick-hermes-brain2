@@ -25,12 +25,13 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding autonomy ladder** — A0×4 + **A1 PASS**; next **A2** diagnose-from-fail
+- **Coding autonomy ladder** — A0×4 + A1 + **A2 PASS**; next A3 ticket or stop
 
 ## Done (coding)
 - [x] Drills C1–C20 PASS (prior session)
 - [x] **Live patch #1–#4 PASS** (insert / logic / capture / bug-fix)
-- [x] Autonomy ladder docs + **A1 PASS** — propose then patch missing-.env else; `d4269ed`
+- [x] **A1 PASS** — propose then patch missing-.env else; `d4269ed`
+- [x] **A2 PASS** — diagnose from fail (wrong theory → re-read → KEE→KEY); `9ef6f56`
 
 ## Normal loop
 
@@ -40,7 +41,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. **A2** diagnose from failing output only  
+2. **A3** bounded ticket, or stop  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
