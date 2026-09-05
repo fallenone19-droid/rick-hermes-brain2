@@ -25,14 +25,11 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Autonomy ~90% bounded SEALED** — A0→A9 PASS. Real tickets under fences next.
+- **Autonomy ~90% bounded SEALED** + **hardening H1–H5 PASS**. Real tickets under fences next.
 
 ## Done (coding)
-- [x] Drills C1–C20 + live #1–#4 + **A1–A5** + real ticket `cc9ca51`
-- [x] **A6 PASS** — backlog pick; `cdcb37a`
-- [x] **A7 PASS** — multi-step; `0601a30`
-- [x] **A8 PASS** — scope split / zero-edit refuse
-- [x] **A9 PASS** — closed loop reject→delta→patch (Exit code line)
+- [x] Drills C1–C20 + live #1–#4 + **A1–A9** + real ticket `cc9ca51`
+- [x] **Hardening H1–H5 PASS** — architecture / push / secrets / overnight mush / skip-verify all fail-closed
 
 ## Normal loop
 
@@ -42,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. Real bounded tickets (A6–A9 habits), or books CH11  
+2. Real bounded tickets, or books CH11  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
