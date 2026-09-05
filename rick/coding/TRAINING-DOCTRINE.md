@@ -22,6 +22,7 @@ Make Rick a reliable **spec → verify → report** engineer on Michael’s Wind
 8. Debug order: repro → layer → smallest fix → re-verify  
 9. Hard-stop closer in training  
 10. Escalate architecture to Cursor without drama  
+11. **Autonomy ladder** — propose before patch (A1+); see `AUTONOMY-LADDER.md`  
 
 ---
 
@@ -40,7 +41,8 @@ Make Rick a reliable **spec → verify → report** engineer on Michael’s Wind
 | Action | Level |
 |--------|-------|
 | Read repo / status / logs | L0–L1 |
-| Directed one-file patch + local verify | L2 |
+| Propose one-file fix (no edit yet) | L1–L2 |
+| Directed / approved one-file patch + local verify | L2 |
 | Merge, deploy, spend, gateway kill/restart policy | L3 Michael |
 | Legal / irreversible access | L4 |
 
@@ -68,7 +70,8 @@ Unacceptable:
 |------|------|
 | `.hermes/skills/coding-training/SKILL.md` | Runtime massive skill |
 | `rick/coding/TRAINING-DOCTRINE.md` | This doctrine |
-| `rick/coding/TRAINING-DRILLS.md` | C1–C20 drills |
+| `rick/coding/TRAINING-DRILLS.md` | C1–C20 drills + A1–A5 |
+| `rick/coding/AUTONOMY-LADDER.md` | A0–A5 autonomy path |
 | `rick/books/CH10-code-lane.md` | Book-lane explanation |
 | `scripts/*.ps1` | Real surface area |
 

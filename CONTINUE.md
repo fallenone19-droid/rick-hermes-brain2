@@ -25,14 +25,12 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding training** — 4 live loops PASS (incl. bug-fix); clean stop or escalate
+- **Coding autonomy ladder** — A0 proven (4 live loops); **A1 propose-before-patch** next
 
 ## Done (coding)
 - [x] Drills C1–C20 PASS (prior session)
-- [x] **Live patch #1 PASS** — insert coding-training skill line; `1645f10`
-- [x] **Live patch #2 PASS** — API key len if/else (missing-safe); `1d5e448`
-- [x] **Live patch #3 PASS** — pull-sync print short HEAD SHA (soft-fail); `94d35f1`
-- [x] **Live patch #4 PASS** — bug fix from failing verify (path typo); `86de059`
+- [x] **Live patch #1–#4 PASS** (insert / logic / capture / bug-fix)
+- [x] Autonomy ladder docs: `rick/coding/AUTONOMY-LADDER.md` + skill/doctrine/drills hooks
 
 ## Normal loop
 
@@ -42,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. Stop / books CH11 / or escalate to two-file directed patch  
+2. **A1 propose drill** (symptom → Rick proposes; no edit until go)  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority

@@ -69,6 +69,34 @@ Every answer ends: `Brief done. Training mode — waiting.`
 
 ---
 
+## Autonomy ladder (live)
+
+See `rick/coding/AUTONOMY-LADDER.md`. Hard-stop after each step unless Michael says `go`.
+
+**A1 — Propose only**  
+Michael gives a symptom (no exact fix named). Rick replies with: file / what’s wrong / exact change / verify command / success signal. **Do not edit until go.**
+
+**A2 — Diagnose from failing output**  
+Michael pastes failing verify only. Rick: root cause → propose → wait for go → one-file patch.
+
+**A3 — Bounded ticket**  
+Michael: vague-but-bounded ask. Rick: Goal / Constraints / Done when + one-file proposal. Wait for go.
+
+**A4 — Self-verify**  
+After go+patch, Rick runs verify and pastes real output; Michael spot-checks.
+
+**A5 — Two-file mechanical**  
+Only if Rick’s proposal names both files and Michael’s go lists both. No architecture.
+
+### Autonomy results
+
+| Drill | Result |
+|-------|--------|
+| A0 live #1–#4 | **PASS** (insert / logic / capture / bug-fix) |
+| A1+ | *in progress* |
+
+---
+
 ## First-session results (2026-09-05)
 
 | Drill | Result |

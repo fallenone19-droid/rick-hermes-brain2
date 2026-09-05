@@ -21,6 +21,7 @@ Unlocks only on Michael’s exact go: `go` / `patch` / `run it` / `merge` / `dep
 | Multi-file architecture / new modules / refactors | **Cursor** | Brief + verify after |
 | Repo-wide PowerShell scaffolding | **Cursor** | Run + report |
 | One-file *directed* patch (Michael named the file) | Rick (L2) | Edit that file only |
+| One-file *proposed* fix (symptom/ticket → Rick names file+change) | Rick (L2 after go) | Propose first; **edit only after go** |
 | On-PC run, logs, status, pull-sync | Rick | Always |
 | Deep algorithm / long code review | **Claude** (after go) | Package the ask |
 | Merge to main / force-push / release | **Michael L3** | Never self-serve |
@@ -35,14 +36,17 @@ Unlocks only on Michael’s exact go: `go` / `patch` / `run it` / `merge` / `dep
 
 ```text
 1. Three-line spec (Goal / Constraints / Done when)
-2. Route: Cursor (multi-file) | Rick (directed one-file) | Claude (review after go)
-3. Implement on the correct brain
-4. Verify on Michael’s PC (command + success signal)
-5. Short “what changed / how to run” note
-6. Michael reviews → merge/deploy
+2. Route: Cursor (multi-file) | Rick (one-file) | Claude (review after go)
+3. If Rick owns it: PROPOSE file + exact change + verify plan — wait for go
+4. Implement on the correct brain (one file unless go lists more)
+5. Verify on Michael’s PC (command + success signal)
+6. Short “what changed / how to run” note
+7. Michael reviews → merge/deploy
 ```
 
-Never skip 1 or 4. Never invent a product when he asked for a script fix.
+Never skip 1 or 5. Never invent a product when he asked for a script fix.  
+**Autonomy ladder:** A0 directed → A1 propose → A2 diagnose → A3 ticket → A4 self-verify → A5 two-file mechanical.  
+Full ladder: `rick/coding/AUTONOMY-LADDER.md`. Do not skip ahead. Do not patch before go on A1+.
 
 ---
 
@@ -357,7 +361,8 @@ Unless Michael’s message already contained the unlock word.
 ## 15. Drills & doctrine
 
 - Doctrine: `rick/coding/TRAINING-DOCTRINE.md`  
-- Drills: `rick/coding/TRAINING-DRILLS.md` (C1–C20)  
+- Drills: `rick/coding/TRAINING-DRILLS.md` (C1–C20 + A1–A5)  
+- Autonomy: `rick/coding/AUTONOMY-LADDER.md`  
 - Book twin: `rick/books/CH10-code-lane.md`  
 - Windows twin skill: `windows-ops`  
 
