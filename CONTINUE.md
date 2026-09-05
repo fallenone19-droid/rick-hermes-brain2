@@ -25,7 +25,11 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Coding training** — Discord drills C1→C2→C4→C7→C6 from `rick/coding/TRAINING-DRILLS.md`
+- **Coding training** — live patch loop proven; next drill or another directed patch
+
+## Done (coding)
+- [x] Drills C1–C20 PASS (prior session)
+- [x] **Live patch loop PASS** — Rick one-line patch to `scripts/rick-status.ps1` (coding-training skill check); Michael verify + commit `1645f10`
 
 ## Normal loop
 
@@ -35,7 +39,7 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 
 ## Next session pick-up
 1. `pull-sync`  
-2. **Coding drills** C1→C2→C4→C7→C6 (or continue books CH11)  
+2. Another live directed patch, or books CH11  
 3. Optional: vault Copy-Item for `rick/coding/` 
 
 ## Brain priority
