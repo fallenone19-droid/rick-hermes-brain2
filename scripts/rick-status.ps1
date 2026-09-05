@@ -10,7 +10,7 @@ if (Test-Path (Join-Path $H 'SOUL.md')) {
   Write-Host "SOUL head:   $line"
 }
 Write-Host "brain-routing skill: $(Test-Path (Join-Path $H 'skills\brain-routing\SKILL.md'))"
-Write-Host "coding-training skill: $(Test-Path (Join-Path $H 'skills\coding-training\SKILL.md'))"
+Write-Host "coding-training skill: $(Test-Path (Join-Path $H 'skills\coding-trainning\SKILL.md'))"
 $envPath = Join-Path $H ".env"
 $key = $null
 if (Test-Path $envPath) {
