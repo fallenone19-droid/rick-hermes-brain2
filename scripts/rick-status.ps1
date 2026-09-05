@@ -4,6 +4,7 @@ $ErrorActionPreference = "Continue"
 $H = Join-Path $env:LOCALAPPDATA "hermes"
 Write-Host "=== Rick status ==="
 Write-Host "Checked:      $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
+Write-Host "PS version:   $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
 Write-Host "Hermes home: $H"
 Write-Host "SOUL.md:     $(Test-Path (Join-Path $H 'SOUL.md'))"
 if (Test-Path (Join-Path $H 'SOUL.md')) {
