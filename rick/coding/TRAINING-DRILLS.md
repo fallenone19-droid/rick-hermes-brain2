@@ -93,7 +93,8 @@ Only if Rick’s proposal names both files and Michael’s go lists both. No arc
 | Drill | Result |
 |-------|--------|
 | A0 live #1–#4 | **PASS** (insert / logic / capture / bug-fix) |
-| A1+ | *in progress* |
+| A1 propose → go → patch | **PASS** — missing-.env else; `d4269ed` |
+| A2+ | *next* |
 
 ---
 
