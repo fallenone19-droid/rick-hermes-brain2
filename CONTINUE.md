@@ -19,8 +19,18 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] Coding training lane started (`rick/coding/` + `coding-training` skill)
 
 ## Active now
-- **Production-agent book: structure COMPLETE** — 12/12 briefs on origin (`1abb009`)
-- Next: first long prose = **Ch 3** on `go` → Claude (ship-fast order)
+- **CH03 Claude handoff locked** (`5b56a18`) — Michael carries pack to Claude for long prose
+- Book spine 12/12 briefs complete
+
+## Next (Michael)
+1. Paste `rick/books/handoffs/CH03-claude-handoff.md` sections into Claude (`go` for prose)
+2. Save draft into git when back (e.g. `rick/books/drafts/CH03-draft.md`)
+3. Rick continuity pass → your edit → next chapter handoff
+
+## Normal loop
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
+```
 
 ## Done (books structure)
 - [x] CH01–CH12 briefs on disk + BOOK-BIBLE updated  
