@@ -18,15 +18,27 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] Books vault folder curated (re-copy new packs as needed)
 - [x] Coding training lane started (`rick/coding/` + `coding-training` skill)
 
-## Still outline-only (books)
-- Ch 4 Hermes on your machine  
-- Ch 5 Models without drama  
-- Ch 7 Skills that earn their keep  
-- Ch 11 Weekly loop  
-
 ## Active now
-- **Book creation system shipped** — pull-sync, then Discord trial: “let’s write a book”
-- Discord paste kit available (`discord-paste.ps1`)
+- **Book structure claim from Rick: 12/12 briefs** — **verify on WSL + commit/push**; cloud tip still missing CH04/05/07/11
+
+## Still missing on origin (as of cloud check)
+- CH04, CH05, CH07, CH11 packs not on `tmp/main` yet  
+- BOOK-BIBLE on origin still says outline-only for those four  
+
+## Next (Michael) — verify then lock
+```powershell
+wsl -d Ubuntu -- bash -lc "cd /home/omni/rick-hermes-brain2 && ls rick/books/CH*.md && git status -sb"
+```
+If files exist and look good:
+```powershell
+wsl -d Ubuntu -- bash -lc "cd /home/omni/rick-hermes-brain2 && git add rick/books && git commit -m 'books: complete CH01 upgrade + CH04 CH05 CH07 CH11 briefs' && git pull --rebase origin main && git push origin main"
+```
+Then `pull-sync`. After push: first long prose = Ch 3 on `go` → Claude.
+
+## Normal loop
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
+```
 
 ## Done recently
 - [x] Autonomy A0–A9 + hardening H1–H5  
