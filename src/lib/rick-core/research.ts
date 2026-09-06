@@ -1,8 +1,7 @@
 /**
- * Phase 0 research HOOK stub only.
- * Full Research & Market Intelligence Engine = Phase 2.
- * These helpers queue questions and record intent-to-research —
- * they do not scrape the web or score markets yet.
+ * Research queue (Phase 0 stub + Phase 2 promotion).
+ * Phase 0 tools only enqueue. Phase 2 `research_run` / `promoteQueuedResearch`
+ * execute the engine and mark entries done.
  */
 
 import fs from "node:fs/promises";
@@ -22,6 +21,7 @@ export type ResearchRequest = {
   status: "queued" | "blocked_phase" | "done";
   note: string;
   createdAt: string;
+  completedAt?: string;
 };
 
 type Store = { version: 1; requests: ResearchRequest[] };
@@ -90,6 +90,21 @@ export async function webResearchHook(opts: {
 export async function listResearchQueue(): Promise<ResearchRequest[]> {
   const store = await load();
   return store.requests;
+}
+
+/** Mark a queued request completed after a Phase 2 research run. */
+export async function markResearchDone(
+  id: string,
+  opts?: { note?: string },
+): Promise<ResearchRequest | null> {
+  const store = await load();
+  const req = store.requests.find((r) => r.id === id);
+  if (!req) return null;
+  req.status = "done";
+  req.completedAt = new Date().toISOString();
+  if (opts?.note) req.note = opts.note;
+  await save(store);
+  return req;
 }
 
 export function formatResearchRequest(req: ResearchRequest): string {

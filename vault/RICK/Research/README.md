@@ -1,9 +1,15 @@
 ---
 title: RICK/Research
-authority: stub
+authority: phase-2
 updated: 2026-09-06
 ---
 
 # RICK/Research
 
-Phase 1 vault stub. Shared state for Cloud Rick and Local Rick. Fill during the owning phase — do not invent content early.
+Shared Obsidian state for Cloud Rick ↔ Local Rick research runs.
+
+- Fixtures (offline smoke): `fixtures/`
+- Run notes (approve-to-write): `runs/`
+- Queue still lives in `.hermes/memory/rick-research-queue.json` (runtime, not vault)
+
+Use `research_run` with `write_vault=true` then Michael `approved=true` to persist a card here.

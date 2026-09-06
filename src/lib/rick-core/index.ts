@@ -23,4 +23,12 @@ export {
   queueResearchQuestion,
   webResearchHook,
   listResearchQueue,
+  markResearchDone,
 } from "@/lib/rick-core/research";
+export {
+  runResearch,
+  promoteQueuedResearch,
+  scoreNicheOnly,
+  compareNiches,
+  formatOpportunityCard,
+} from "@/lib/rick-research/pipeline";

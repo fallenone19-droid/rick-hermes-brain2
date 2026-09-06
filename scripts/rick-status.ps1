@@ -21,6 +21,7 @@ Write-Host "brain-routing skill: $(Test-Path (Join-Path $H 'skills\brain-routing
 Write-Host "coding-training skill: $(Test-Path (Join-Path $H 'skills\coding-training\SKILL.md'))"
 Write-Host "rick-core skill: $(Test-Path (Join-Path $H 'skills\rick-core\SKILL.md'))"
 Write-Host "obsidian-vault skill: $(Test-Path (Join-Path $H 'skills\obsidian-vault\SKILL.md'))"
+Write-Host "rick-research skill: $(Test-Path (Join-Path $H 'skills\rick-research\SKILL.md'))"
 $ActivePhase = "unknown"
 try {
   $phasePath = "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\ACTIVE-PHASE.md"
@@ -30,7 +31,7 @@ try {
   }
 } catch { }
 Write-Host "Active phase: $ActivePhase"
-Write-Host "Foundation:   Phase 0/1 — factories STRAY until Research+"
+Write-Host "Foundation:   Phase 0–2 Research — factories STRAY until Phase 3+"
 $envPath = Join-Path $H ".env"
 $key = $null
 if (Test-Path $envPath) {

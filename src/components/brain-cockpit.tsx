@@ -61,7 +61,7 @@ export function BrainCockpit() {
       id: "welcome",
       role: "assistant",
       content:
-        "Rick foundation mode: Phase 0 Core + Phase 1 Obsidian brain. Factories (books/video/code/Etsy) are STRAY until later phases. Paste your Ollama Cloud key, Test link, then try a brainstorm — I will not auto-start a book factory.",
+        "Rick foundation mode: Phase 0–2 (Core + Obsidian + Research). Factories (books/video/code/Etsy) are STRAY until later phases. Paste your Ollama Cloud key, Test link, then try a brainstorm or research_score — I will not auto-start a book factory.",
     },
   ]);
   const [panel, setPanel] = useState<"chat" | "export">("chat");

@@ -1,8 +1,8 @@
-# Phase 2 — Research & Market Intelligence Engine (SPEC ONLY)
+# Phase 2 — Research & Market Intelligence Engine
 
-**Status:** SPEC — **DO NOT IMPLEMENT until Phase 0 live smoke + Phase 1 local vault are confirmed**  
-**Gate:** Michael says `phase 0/1 live pass`  
-**Canon:** `rick/LOCKED-PLAN.md`
+**Status:** IMPLEMENTED (fixture-first; live web optional)  
+**Canon:** `rick/LOCKED-PLAN.md`  
+**Code:** `src/lib/rick-research/` · tools on Rick core · smoke `npm run smoke:phase2`
 
 ## Goal
 

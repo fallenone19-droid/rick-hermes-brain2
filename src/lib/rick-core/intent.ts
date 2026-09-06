@@ -92,10 +92,10 @@ export function isFactoryStray(text: string): boolean {
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 0 — Rick Core**.",
-    `That ask ("${requested.slice(0, 120)}") belongs to a later phase.`,
-    "Stay on Core: intent, memory, tasks, tools, skills, model routing, verification, approvals, Obsidian.",
-    "Say **core status** for the Phase 0 checklist.",
+    "Active phase: **PHASE 2 — Research Engine** (foundation: Phase 0 Core + Phase 1 Obsidian).",
+    `That ask ("${requested.slice(0, 120)}") belongs to a later factory phase.`,
+    "Stay on foundation: Core tools, vault, or `research_run` / `research_score` — not Book/Video/Etsy factories.",
+    "Say **core status** or run `research_score` for a niche card.",
   ].join("\n");
 }
 

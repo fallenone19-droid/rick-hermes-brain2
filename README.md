@@ -37,11 +37,14 @@ hermes chat
 | `hermes/` | Config templates |
 | `src/` | Optional cockpit UI |
 
-## Cockpit (optional)
+**Locked plan:** [`rick/LOCKED-PLAN.md`](rick/LOCKED-PLAN.md) · active phase [`rick/ACTIVE-PHASE.md`](rick/ACTIVE-PHASE.md)
 
-```powershell
+## Foundation (Phases 0–2)
+
+```bash
 npm install
-npm run dev
+npm run smoke:foundation   # phase0 + demo + phase1 + phase2 research
+npm run dev                # cockpit http://127.0.0.1:3847
 ```
 
-http://127.0.0.1:3847
+Phase 2 Research tools: `research_run`, `research_score`, `research_compare` (fixture-first; factories remain STRAY).

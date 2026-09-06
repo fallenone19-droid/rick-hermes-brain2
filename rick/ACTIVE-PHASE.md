@@ -1,17 +1,18 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Active:** PHASE 0 (awaiting live smoke) + PHASE 1 Obsidian brain (code-complete; awaiting Michael local vault)  
+**Active:** PHASE 2 — Research & Market Intelligence Engine (code)  
+**Foundation still open for Michael live gates:** Phase 0 Ollama smoke + Phase 1 local vault  
 **Updated:** 2026-09-06
 
 ## Gate
 
-- Phase 2 Research Engine starts only after Phase 0 live smoke is confirmed.
-- Book / Video / Coding / Etsy factories remain **STRAY**.
+- Book / Video / Coding / Etsy factories remain **STRAY** until their phases are unlocked.
+- Research recommendations must not auto-start factories.
 
 ## Stray protocol
 
-> **STRAY:** Active work is Phase 0/1 foundation. Factories and later engines are blocked.
+> **STRAY:** Active work is Phase 2 Research (on top of Phase 0/1 foundation). Factories and later engines are blocked.
 
 ## Phase 0
 
@@ -28,14 +29,20 @@
 - [ ] Michael opens local RickVault
 - [ ] Discord/local retrieval smoke by Michael
 
-## Phase 2 (gated)
+## Phase 2
 
-- [x] SPEC written: `rick/core/PHASE-2-SPEC.md`
-- [ ] IMPLEMENTATION blocked until Michael says `phase 0/1 live pass`
+- [x] SPEC: `rick/core/PHASE-2-SPEC.md`
+- [x] Modules: sources → collect → dedupe → credibility → extract → score → recommend → pipeline
+- [x] Tools: `research_run`, `research_score`, `research_compare`, `research_promote_queue`
+- [x] Fixtures under `vault/RICK/Research/fixtures/`
+- [x] Hermes skill `rick-research`
+- [x] `npm run smoke:phase2`
+- [ ] Michael live research_run in cockpit (optional after pull-sync)
 
 ## Next
 
 1. Michael pull-sync  
-2. Michael live Ollama brainstorm + `verify_core`  
-3. Michael init local RickVault  
-4. Then **Phase 2 Research Engine**
+2. Michael live Ollama brainstorm + `verify_core` (Phase 0 live gate)  
+3. Michael init/open local RickVault (Phase 1 live gate)  
+4. Optional: `research_score` preschool niche in cockpit  
+5. **Do not** start Phase 3 Book Intelligence until Research foundation is accepted

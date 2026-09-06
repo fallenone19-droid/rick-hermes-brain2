@@ -11,7 +11,9 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
     ["memory_dir", path.join(process.cwd(), ".hermes", "memory")],
     ["vault_template_rick", path.join(process.cwd(), "vault", "RICK")],
     ["rick_core_lib", path.join(process.cwd(), "src", "lib", "rick-core")],
-    ["research_stub", path.join(process.cwd(), "src", "lib", "rick-core", "research.ts")],
+    ["research_queue", path.join(process.cwd(), "src", "lib", "rick-core", "research.ts")],
+    ["rick_research_lib", path.join(process.cwd(), "src", "lib", "rick-research")],
+    ["research_fixtures", path.join(process.cwd(), "vault", "RICK", "Research", "fixtures")],
     ["vault_sync_doc", path.join(process.cwd(), "rick", "VAULT-SYNC.md")],
     ["vault_active_phase", path.join(process.cwd(), "vault", "RICK", "Core", "ACTIVE-PHASE.md")],
   ];
@@ -27,17 +29,17 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
 
   try {
     const activeText = await fs.readFile(paths[1][1], "utf8");
-    const onPhase0 = /PHASE 0/i.test(activeText);
+    const onFoundation = /PHASE\s*[012]/i.test(activeText);
     checks.push({
-      name: "active_is_phase_0",
-      ok: onPhase0,
-      detail: onPhase0
-        ? "ACTIVE-PHASE names Phase 0"
-        : "ACTIVE-PHASE not on Phase 0",
+      name: "active_is_foundation",
+      ok: onFoundation,
+      detail: onFoundation
+        ? "ACTIVE-PHASE names Phase 0/1/2 foundation"
+        : "ACTIVE-PHASE not on foundation phases",
     });
   } catch {
     checks.push({
-      name: "active_is_phase_0",
+      name: "active_is_foundation",
       ok: false,
       detail: "could not read ACTIVE-PHASE",
     });

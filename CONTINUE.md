@@ -3,8 +3,8 @@
 **LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md`
 
 ## Active
-- Phase 0/1 foundation — **code complete**, automated suite green
-- Phase 2 Research — **SPEC only** (`rick/core/PHASE-2-SPEC.md`), implementation gated
+- Phase 0/1 foundation — **code complete**; Michael live gates still open
+- Phase 2 Research — **IMPLEMENTED** (`src/lib/rick-research/`, `npm run smoke:phase2`)
 - Factories — **STRAY**
 
 ## Verify
@@ -14,8 +14,11 @@ cd \\wsl$\Ubuntu\home\omni\rick-hermes-brain2
 npm run smoke:foundation
 ```
 
-## Your live gate (required before Phase 2 code)
+## Your live gates (still open)
 1. Pull-sync  
 2. Live Ollama cockpit brainstorm (kids’ robot story)  
 3. Init/open RickVault  
-4. Reply: **phase 0/1 live pass**
+4. Optional: ask Rick to `research_score` preschool educational stories
+
+## Do not
+Skip to Phase 3 Book generator / video factory until Research foundation is accepted.

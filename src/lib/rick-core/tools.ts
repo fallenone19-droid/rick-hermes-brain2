@@ -44,6 +44,13 @@ import {
   listResearchQueue,
   formatResearchRequest,
 } from "@/lib/rick-core/research";
+import {
+  runResearch,
+  promoteQueuedResearch,
+  compareNiches,
+  researchRunToVaultNote,
+  formatOpportunityCard,
+} from "@/lib/rick-research/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -400,6 +407,93 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "research_run",
+      description:
+        "Phase 2: run the Research Engine pipeline (sources→score→recommend). Default mode=fixture. Does NOT start factories.",
+      parameters: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          lane: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          manual_notes: { type: "string" },
+          queue_id: {
+            type: "string",
+            description: "Optional Phase 0 queue id to mark done after run",
+          },
+          write_vault: {
+            type: "boolean",
+            description:
+              "If true, propose a vault note under RICK/Research/ (still needs approved=true to write)",
+          },
+          approved: {
+            type: "boolean",
+            description: "Required true to actually write vault note",
+          },
+        },
+        required: ["question"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_score",
+      description:
+        "Phase 2: score one niche into the locked opportunity card shape.",
+      parameters: {
+        type: "object",
+        properties: {
+          niche: { type: "string" },
+          lane: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          manual_notes: { type: "string" },
+        },
+        required: ["niche"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_compare",
+      description:
+        "Phase 2: compare two niches by long-term score. Does not start factories.",
+      parameters: {
+        type: "object",
+        properties: {
+          niche_a: { type: "string" },
+          niche_b: { type: "string" },
+          lane: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+        },
+        required: ["niche_a", "niche_b"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_promote_queue",
+      description:
+        "Phase 2: promote a queued Phase 0 research question into a real research_run.",
+      parameters: {
+        type: "object",
+        properties: {
+          queue_id: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          manual_notes: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -410,20 +504,22 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0 Rick Core is ACTIVE. Do not start Book/Video/Coding/Etsy factories.",
-    "If Michael asks to skip ahead: say **STRAY**, name the active phase, return to Core.",
+    "Locked plan is canon: Phase 0 Core + Phase 1 Obsidian + Phase 2 Research are in foundation. Do not start Book/Video/Coding/Etsy factories.",
+    "If Michael asks to skip ahead to factories: say **STRAY**, name the active phase, return to foundation.",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
     "- Persistent memory, tasks, plans, tool use, skill loading",
     "- Model routing suggestions, verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
-    "- Research asks may be queued via hooks; live research is Phase 2 (do not pretend you fetched the web)",
+    "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
+    "- Never invent metrics — cite sources or mark confidence low",
+    "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that leave Phase 0 → STRAY + offer Core-legal next step",
+    "- Commands that jump to Book/Video/Etsy factories → STRAY + offer research or Core-legal next step",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -603,6 +699,72 @@ export async function executeRickTool(
       );
     case "list_research_queue":
       return JSON.stringify(await listResearchQueue(), null, 2);
+    case "research_run": {
+      const run = await runResearch({
+        question: String(args.question ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        manualNotes:
+          args.manual_notes != null ? String(args.manual_notes) : undefined,
+        queueId: args.queue_id != null ? String(args.queue_id) : undefined,
+      });
+      const cardText = formatOpportunityCard(run.card);
+      if (args.write_vault === true) {
+        const slug = run.id;
+        const proposal = proposeVaultWrite({
+          relPath: `RICK/Research/runs/${slug}.md`,
+          content: researchRunToVaultNote(run),
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${cardText}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${cardText}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return cardText;
+    }
+    case "research_score": {
+      const run = await runResearch({
+        question: String(args.niche ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        manualNotes:
+          args.manual_notes != null ? String(args.manual_notes) : undefined,
+      });
+      return formatOpportunityCard(run.card);
+    }
+    case "research_compare": {
+      const result = await compareNiches({
+        nicheA: String(args.niche_a ?? ""),
+        nicheB: String(args.niche_b ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+      });
+      return [
+        result.comparison,
+        "",
+        "=== A ===",
+        formatOpportunityCard(result.a),
+        "",
+        "=== B ===",
+        formatOpportunityCard(result.b),
+      ].join("\n");
+    }
+    case "research_promote_queue": {
+      const run = await promoteQueuedResearch({
+        queueId: args.queue_id != null ? String(args.queue_id) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        manualNotes:
+          args.manual_notes != null ? String(args.manual_notes) : undefined,
+      });
+      if (!run) return "No queued research requests to promote.";
+      return formatOpportunityCard(run.card);
+    }
     default:
       return `Unknown tool: ${name}`;
   }

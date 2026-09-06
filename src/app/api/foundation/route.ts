@@ -22,8 +22,8 @@ export async function GET() {
   const factoriesBlocked = /STRAY|factories remain/i.test(activeText);
 
   return NextResponse.json({
-    activePhase: "PHASE 0 + PHASE 1 foundation",
-    nextPhase: "PHASE 2 Research Engine (gated on live smoke)",
+    activePhase: "PHASE 2 Research (on Phase 0/1 foundation)",
+    nextPhase: "PHASE 3 Book Intelligence (blocked until Research accepted)",
     factoriesBlocked,
     phase0LivePending,
     verifyOk: verify.ok,
@@ -33,9 +33,10 @@ export async function GET() {
     smokeCommands: {
       phase0: "npm run smoke:phase0",
       phase1: "npm run smoke:phase1",
+      phase2: "npm run smoke:phase2",
       foundation: "npm run smoke:foundation",
     },
     strayRule:
-      "If asked for book/video/coding/Etsy factories now: reply STRAY and return to Phase 0/1.",
+      "If asked for book/video/coding/Etsy factories now: reply STRAY and return to Phase 2 Research / foundation.",
   });
 }
