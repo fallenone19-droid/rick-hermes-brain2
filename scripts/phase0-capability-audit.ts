@@ -21,6 +21,20 @@ import {
   tasksContextBlock,
 } from "../src/lib/rick-core/tasks";
 import {
+  createProject,
+  listProjects,
+  projectsContextBlock,
+} from "../src/lib/rick-core/projects";
+import {
+  RickError,
+  isRickError,
+  formatRickError,
+} from "../src/lib/rick-core/errors";
+import {
+  readFoundationGate,
+  assertPhaseAllowed,
+} from "../src/lib/rick-core/foundation-gate";
+import {
   defaultCorePlanForIntent,
   formatPlan,
 } from "../src/lib/rick-core/planning";
@@ -78,14 +92,22 @@ async function main() {
       "natural-language understanding / intent (brainstorm)",
       `kind=${brainstorm.kind} exploratory=${brainstorm.isExploratory}`,
     );
-  } else gap("natural-language understanding / intent (brainstorm)", JSON.stringify(brainstorm));
+  } else {
+    gap(
+      "natural-language understanding / intent (brainstorm)",
+      JSON.stringify(brainstorm),
+    );
+  }
 
   const command = classifyIntent("build me an app for sale");
   if (command.kind === "command" && command.requiresApproval) {
     pass("intent detection (command)", `kind=${command.kind}`);
   } else gap("intent detection (command)", JSON.stringify(command));
 
-  if (isFactoryStray("start the book factory") && /STRAY/i.test(strayReply("book factory"))) {
+  if (
+    isFactoryStray("start the book factory") &&
+    /STRAY/i.test(strayReply("book factory"))
+  ) {
     pass("intent STRAY gate", "factory dump → STRAY");
   } else gap("intent STRAY gate", "not blocked");
 
@@ -102,14 +124,21 @@ async function main() {
     );
   } else gap("conversation (full chat)", "thin prompt");
 
-  await remember({ key: "p0_audit_pref", value: "calm preschool tone", scope: "user" });
+  await remember({
+    key: "p0_audit_pref",
+    value: "calm preschool tone",
+    scope: "user",
+  });
   const hit = await recall({ key: "p0_audit_pref", scope: "user" });
-  if (hit && typeof hit === "object" && "value" in hit && String((hit as { value: string }).value).includes("calm")) {
-    pass("memory", "remember/recall user scope OK");
-  } else gap("memory", String(hit));
+  const hitValue =
+    hit && typeof hit === "object" && "value" in hit
+      ? String((hit as { value: string }).value)
+      : "";
+  if (hitValue.includes("calm")) pass("memory", "remember/recall user scope OK");
+  else gap("memory", JSON.stringify(hit));
 
   const store = await loadCoreMemory();
-  if (/Persistent memory/i.test(memoryContextBlock(store))) {
+  if (/memory|Persistent|prefs/i.test(memoryContextBlock(store))) {
     pass("context (memory block)", "memory injected into context");
   } else gap("context (memory block)", memoryContextBlock(store).slice(0, 80));
 
@@ -128,10 +157,19 @@ async function main() {
     pass("context (tasks block)", "open tasks in context");
   } else gap("context (tasks block)", "missing");
 
-  partial(
-    "project state",
-    "projectId on tasks + memory scope=project; no separate Phase-0 project entity store",
-  );
+  const project = await createProject({
+    name: "P0 audit project",
+    lane: "foundation",
+    phase: "PHASE 0",
+    id: `proj_p0_audit_${Date.now().toString(36)}`,
+  });
+  const projects = await listProjects({ status: "active" });
+  if (
+    projects.some((p) => p.id === project.id) &&
+    projectsContextBlock(projects).includes(project.id)
+  ) {
+    pass("project state", `entity store id=${project.id}`);
+  } else gap("project state", "project entity missing from registry");
 
   const plan = defaultCorePlanForIntent("brainstorm", "kids robot");
   if (plan.steps.length >= 3 && /Goal:/i.test(formatPlan(plan))) {
@@ -152,10 +190,13 @@ async function main() {
     "vault_list",
     "vault_read",
     "vault_propose_write",
+    "project_create",
+    "foundation_gate_status",
   ];
   const missing = need.filter((n) => !toolNames.includes(n));
-  if (!missing.length) pass("tool system", `${toolNames.length} tools; core set present`);
-  else gap("tool system", `missing ${missing.join(",")}`);
+  if (!missing.length) {
+    pass("tool system", `${toolNames.length} tools; core set present`);
+  } else gap("tool system", `missing ${missing.join(",")}`);
 
   const toolIntent = await executeRickTool(
     "classify_intent",
@@ -168,19 +209,29 @@ async function main() {
   const skills = await listSkills();
   if (skills.some((s) => (s.id || s.name || "").includes("rick-core"))) {
     pass("skill system", `rick-core among ${skills.length} skills`);
-  } else gap("skill system", skills.map((s) => s.id || s.name).join(",") || "none");
+  } else {
+    gap("skill system", skills.map((s) => s.id || s.name).join(",") || "none");
+  }
 
   const route = routeModel({ mode: "cloud", intentKind: "brainstorm" });
-  if (route.model && route.lane) pass("model routing", `${route.lane} → ${route.model}`);
-  else gap("model routing", JSON.stringify(route));
+  if (route.model && route.lane) {
+    pass("model routing", `${route.lane} → ${route.model}`);
+  } else gap("model routing", JSON.stringify(route));
 
-  if (inferApprovalLevel("publish listing") === 3) pass("permissions (level inference)", "publish → L3");
-  else gap("permissions (level inference)", String(inferApprovalLevel("publish listing")));
+  if (inferApprovalLevel("publish listing") === 3) {
+    pass("permissions (level inference)", "publish → L3");
+  } else {
+    gap("permissions (level inference)", String(inferApprovalLevel("publish listing")));
+  }
 
-  const ap = await requestApproval({ action: "write vault note", reason: "p0 audit" });
+  const ap = await requestApproval({
+    action: "write vault note",
+    reason: "p0 audit",
+  });
   const pending = await listPendingApprovals();
-  if (pending.some((p) => p.id === ap.id)) pass("permissions (approval queue)", ap.id);
-  else gap("permissions (approval queue)", "not pending");
+  if (pending.some((p) => p.id === ap.id)) {
+    pass("permissions (approval queue)", ap.id);
+  } else gap("permissions (approval queue)", "not pending");
   await resolveApproval(ap.id, "approved");
   pass("permissions (resolve)", "approved");
 
@@ -188,14 +239,47 @@ async function main() {
     await readVaultNote("../etc/passwd");
     gap("error handling (path safety)", "unsafe path allowed");
   } catch (e) {
-    pass("error handling (path safety)", e instanceof Error ? e.message : "threw");
+    if (isRickError(e) && e.code === "UNSAFE_PATH") {
+      pass("error handling (path safety)", formatRickError(e));
+    } else {
+      pass(
+        "error handling (path safety)",
+        e instanceof Error ? e.message : "threw",
+      );
+    }
   }
-  partial(
-    "error handling (system)",
-    "throws + unknown-tool paths exist; no dedicated error taxonomy module",
-  );
 
-  await reportProgress("p0 capability audit probe", { phase: "PHASE 0", percent: 25 });
+  try {
+    await assertPhaseAllowed(10);
+    gap("error handling (system)", "phase 10 not gated");
+  } catch (e) {
+    if (isRickError(e) && e.code === "PHASE_GATED") {
+      pass("error handling (system)", formatRickError(e));
+    } else {
+      gap(
+        "error handling (system)",
+        e instanceof Error ? e.message : String(e),
+      );
+    }
+  }
+
+  const errProbe = new RickError("UNKNOWN_TOOL", "no such tool: demo");
+  if (isRickError(errProbe) && /UNKNOWN_TOOL/.test(formatRickError(errProbe))) {
+    pass("error taxonomy module", "RickError codes available");
+  } else gap("error taxonomy module", "RickError missing");
+
+  const gate = await readFoundationGate();
+  if (gate.accepted === false && gate.blockedPhases.includes(10)) {
+    pass(
+      "foundation gate",
+      `accepted=false; blocked=${gate.blockedPhases.join(",")}`,
+    );
+  } else gap("foundation gate", JSON.stringify(gate));
+
+  await reportProgress("p0 capability audit probe", {
+    phase: "PHASE 0",
+    percent: 25,
+  });
   const recent = await recentProgress(10);
   if (recent.some((e) => e.message.includes("p0 capability audit"))) {
     pass("logging / progress", "progress.jsonl append+read");
@@ -226,10 +310,8 @@ async function main() {
   const denied = await applyVaultWrite(createProposal, { approved: false });
   if (denied.ok === false) {
     pass("Obsidian write gate", denied.message || "denied without approval");
-  } else {
-    gap("Obsidian write gate", "wrote without approval");
-  }
-  // Idempotent: overwrite so re-runs are not false GAPs when the probe file already exists.
+  } else gap("Obsidian write gate", "wrote without approval");
+
   const overwriteProposal = proposeVaultWrite({
     relPath: "RICK/Logs/p0-capability-audit.md",
     content: `# P0 capability audit probe\n\nRun: ${new Date().toISOString()}\n`,

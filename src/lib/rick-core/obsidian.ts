@@ -8,6 +8,7 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { RickError } from "@/lib/rick-core/errors";
 
 export const VAULT_DIRECTORIES = [
   "RICK/Core",
@@ -92,7 +93,9 @@ export function vaultNoteStub(title: string, body: string): string {
 function assertSafeRel(relPath: string): string {
   const normalized = relPath.replace(/\\/g, "/").replace(/^\/+/, "");
   if (!normalized || normalized.includes("..")) {
-    throw new Error(`Unsafe vault path: ${relPath}`);
+    throw new RickError("UNSAFE_PATH", `Unsafe vault path: ${relPath}`, {
+      relPath,
+    });
   }
   return normalized;
 }

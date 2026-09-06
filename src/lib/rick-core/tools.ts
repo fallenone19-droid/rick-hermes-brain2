@@ -17,6 +17,21 @@ import {
   tasksContextBlock,
 } from "@/lib/rick-core/tasks";
 import {
+  createProject,
+  listProjects,
+  getProject,
+  projectsContextBlock,
+} from "@/lib/rick-core/projects";
+import {
+  RickError,
+  formatRickError,
+  isRickError,
+} from "@/lib/rick-core/errors";
+import {
+  readFoundationGate,
+  assertPhaseAllowed,
+} from "@/lib/rick-core/foundation-gate";
+import {
   buildPlan,
   defaultCorePlanForIntent,
   formatPlan,
@@ -274,6 +289,71 @@ export const RICK_CORE_TOOLS = [
           notes: { type: "string" },
         },
         required: ["task_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "project_create",
+      description: "Create a first-class Rick project entity (Phase 0 project state).",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          lane: { type: "string" },
+          phase: { type: "string" },
+          summary: { type: "string" },
+          project_id: { type: "string" },
+        },
+        required: ["name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "project_list",
+      description: "List Rick projects, optionally filtered by status/lane.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            enum: ["active", "paused", "done", "archived"],
+          },
+          lane: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "project_get",
+      description: "Get one Rick project by id.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "foundation_gate_status",
+      description:
+        "Show whether Michael has accepted Phases 0–9 foundation (Phase 10+ unlock gate).",
+      parameters: {
+        type: "object",
+        properties: {},
         additionalProperties: false,
       },
     },
@@ -2135,6 +2215,41 @@ export async function executeRickTool(
         null,
         2,
       );
+    case "project_create": {
+      const project = await createProject({
+        name: String(args.name ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+        phase: args.phase != null ? String(args.phase) : undefined,
+        summary: args.summary != null ? String(args.summary) : undefined,
+        id: args.project_id != null ? String(args.project_id) : undefined,
+      });
+      return JSON.stringify(project, null, 2);
+    }
+    case "project_list": {
+      const projects = await listProjects({
+        status: args.status as
+          | "active"
+          | "paused"
+          | "done"
+          | "archived"
+          | undefined,
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `${projectsContextBlock(projects)}\n\n${JSON.stringify(projects, null, 2)}`;
+    }
+    case "project_get": {
+      const project = await getProject(String(args.project_id ?? ""));
+      if (!project) {
+        throw new RickError("NOT_FOUND", `Project not found: ${args.project_id}`, {
+          project_id: args.project_id,
+        });
+      }
+      return JSON.stringify(project, null, 2);
+    }
+    case "foundation_gate_status": {
+      const gate = await readFoundationGate();
+      return JSON.stringify(gate, null, 2);
+    }
     case "make_plan": {
       const goal = String(args.goal ?? "");
       const steps = Array.isArray(args.steps)

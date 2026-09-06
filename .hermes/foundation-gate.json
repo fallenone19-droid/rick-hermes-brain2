@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "accepted": false,
+  "note": "Awaiting Michael accept foundation before Phase 10+",
+  "blockedPhases": [10, 11, 12, 13, 14, 15]
+}
