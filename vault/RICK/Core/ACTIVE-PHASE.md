@@ -1,19 +1,14 @@
----
-title: Active phase
-authority: canonical
-updated: 2026-09-06
----
+# ACTIVE PHASE
 
-# Active phase
+**PHASE 7 — Website Intelligence** (websites active)  
+Foundation: Phase 0–6 Core + Obsidian + Research + Book + Video + Repurpose + Coding  
+Updated: 2026-09-06
 
-**PHASE 6 — Coding Engine** (code active)  
-**PHASE 5 — Content Repurposing** (code complete)  
-**PHASE 4 — Video Intelligence** (code complete)  
-**PHASE 3 — Book Intelligence** (code complete)  
-**PHASE 2 — Research** (code complete)  
-**PHASE 0/1** (code complete; Michael live gates still open)
+## Loop
 
-Shared vault = Cloud Rick ↔ Local Rick state.
+`site_start` → brief → type → IA → UX → design → content → stack → API → auth → payments → admin → build → test → launch (L3) → maintain
 
-One-shot 30-min videos / spam or coding-factory dumps / whole-book dumps / Etsy / Website factory / Phase 7+ remain STRAY.  
-Use `code_start` + `code_loop` (write→run→test→inspect→fix→retest). Never auto-deploy.
+## Gate
+
+One-shot 30-min videos / spam or coding/website-factory dumps / whole-book dumps / Etsy / Phase 8+ remain STRAY.  
+No auto-publish. Vault writes: propose → Michael approve → apply.

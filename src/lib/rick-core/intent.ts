@@ -11,9 +11,9 @@ const STATUS_RE =
 const PLAN_RE =
   /\b(plan|roadmap|break(?:\s+it)?\s+down|phases?|next steps?)\b/i;
 
-/** Dump / later-phase asks — Phase 6 coding tools are allowed; coding-factory dumps and Phase 7+ are not. */
+/** Dump / later-phase asks — Phase 7 website tools are allowed; website-factory dumps and Phase 8+ are not. */
 const FACTORY_STRAY_RE =
-  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|phase\s*(7|8|9|1[0-5])|skip\s+to\s+phase)\b/i;
+  /\b(book factory|video factory|etsy factory|coding factory|website factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|phase\s*(8|9|1[0-5])|skip\s+to\s+phase)\b/i;
 
 const ONE_SHOT_VIDEO_RE =
   /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render))\b/i;
@@ -97,10 +97,10 @@ export function isFactoryStray(text: string): boolean {
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 6 — Coding Engine** (foundation: Phase 0–5 Core + Obsidian + Research + Book + Video + Repurpose).",
+    "Active phase: **PHASE 7 — Website Intelligence** (foundation: Phase 0–6 Core + Obsidian + Research + Book + Video + Repurpose + Coding).",
     `That ask ("${requested.slice(0, 120)}") is a factory dump, one-shot long render, spam-factory, or a later-phase engine.`,
-    "For coding: use Coding Intelligence (`code_start` → requirements → … → code_loop write→run→test→inspect→fix→retest) — never a coding dump factory / auto-deploy.",
-    "For videos/books/repurpose: stay on their scene/chapter/channel paths. Etsy / Website factory / Phase 7+ stay blocked. Say **code status** or run `code_start`.",
+    "For websites: use Website Intelligence (`site_start` → brief → type → … → launch/maintain) — never a website dump factory / auto-publish.",
+    "For coding/videos/books/repurpose: stay on their loops. Etsy / Phase 8+ stay blocked. Say **site status** or run `site_start`.",
   ].join("\n");
 }
 

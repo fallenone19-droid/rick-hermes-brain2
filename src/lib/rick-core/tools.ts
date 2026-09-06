@@ -118,6 +118,25 @@ import {
   codeLoop,
   codeStatus,
 } from "@/lib/rick-coding/pipeline";
+import {
+  siteStart,
+  siteBrief,
+  siteType,
+  siteIa,
+  siteUx,
+  siteDesign,
+  siteContent,
+  siteStack,
+  siteApi,
+  siteAuth,
+  sitePayments,
+  siteAdmin,
+  siteBuild,
+  siteTest,
+  siteLaunch,
+  siteMaintain,
+  siteStatus,
+} from "@/lib/rick-websites/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -1375,6 +1394,269 @@ export const RICK_CORE_TOOLS = [
     },
   },
 
+  {
+    type: "function",
+    function: {
+      name: "site_start",
+      description: "Phase 7: start Website Intelligence from a seed idea.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_idea: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["seed_idea"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_brief",
+      description: "Phase 7: goal/audience/offer brief.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_type",
+      description: "Phase 7: choose landing/saas/ecommerce/blog/portfolio/webapp/dashboard.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_ia",
+      description: "Phase 7: information architecture / pages / nav.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_ux",
+      description: "Phase 7: UX flows and screens.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_design",
+      description: "Phase 7: visual direction + tokens + components.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_content",
+      description: "Phase 7: homepage headline/sections/CTA (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_stack",
+      description: "Phase 7: FE/BE/data/hosting plan.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_api",
+      description: "Phase 7: API resources/endpoints outline.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_auth",
+      description: "Phase 7: auth providers/roles/rules.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_payments",
+      description: "Phase 7: payments plan (or none).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_admin",
+      description: "Phase 7: admin panels / ops jobs.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_build",
+      description: "Phase 7: build milestones (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_test",
+      description: "Phase 7: unit/e2e/a11y test plan.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_launch",
+      description: "Phase 7: launch checklist — never auto-publishes.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_maintain",
+      description: "Phase 7: maintenance cadence (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "site_status",
+      description: "Phase 7: list website projects or show one.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -1385,8 +1667,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–6 (Core + Obsidian + Research + Book + Video + Repurpose + Coding Engine) are active. Etsy/Website factories and Phase 7+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
-    "If Michael asks for Etsy/Website factories, coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 6 Coding Engine, offer code_start / code_loop (or repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–7 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website Intelligence) are active. Etsy factory and Phase 8+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
+    "If Michael asks for Etsy/Website factories, coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 7 Website Intelligence, offer site_start / site_launch/maintain (or code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -1398,13 +1680,14 @@ export async function buildRickSystemPrompt(
     "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
+    "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Etsy/Website factories, Phase 7+, whole-book dumps, one-shot long videos, spam-factory dumps, or coding-factory dumps → STRAY + offer Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Etsy factory, Phase 8+, whole-book dumps, one-shot long videos, spam-factory dumps, coding-factory dumps, or website-factory dumps → STRAY + offer Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -2030,6 +2313,117 @@ case "book_status": {
       if (!run) return "No queued research requests to promote.";
       return formatOpportunityCard(run.card);
     }
+    case "site_start": {
+      const r = await siteStart({
+        seedIdea: String(args.seed_idea ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "site_brief":
+      return (await siteBrief({ projectId: String(args.project_id ?? "") })).text;
+    case "site_type":
+      return (await siteType({ projectId: String(args.project_id ?? "") })).text;
+    case "site_ia":
+      return (await siteIa({ projectId: String(args.project_id ?? "") })).text;
+    case "site_ux":
+      return (await siteUx({ projectId: String(args.project_id ?? "") })).text;
+    case "site_design":
+      return (await siteDesign({ projectId: String(args.project_id ?? "") })).text;
+
+    case "site_content": {
+      const r = await siteContent({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "site_stack":
+      return (await siteStack({ projectId: String(args.project_id ?? "") })).text;
+    case "site_api":
+      return (await siteApi({ projectId: String(args.project_id ?? "") })).text;
+    case "site_auth":
+      return (await siteAuth({ projectId: String(args.project_id ?? "") })).text;
+    case "site_payments":
+      return (await sitePayments({ projectId: String(args.project_id ?? "") })).text;
+    case "site_admin":
+      return (await siteAdmin({ projectId: String(args.project_id ?? "") })).text;
+
+    case "site_build": {
+      const r = await siteBuild({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "site_test":
+      return (await siteTest({ projectId: String(args.project_id ?? "") })).text;
+
+    case "site_launch": {
+      const r = await siteLaunch({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+
+    case "site_maintain": {
+      const r = await siteMaintain({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "site_status":
+      return await siteStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
+
     default:
       return `Unknown tool: ${name}`;
   }

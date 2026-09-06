@@ -2,7 +2,7 @@
 
 Michael’s Hermes agent is named **Rick**. This repo is the brain.
 
-**LOCKED PLAN (canon):** `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`. Phase-by-phase only — no skipping. Active = Phase 6 Coding Engine (on Phase 0–5). Flag STRAY if work jumps to Phase 7+, one-shot long videos, spam/coding-factory dumps, whole-book dumps, or Etsy/Website factories.
+**LOCKED PLAN (canon):** `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`. Phase-by-phase only — no skipping. Active = Phase 7 Website Intelligence (on Phase 0–6). Flag STRAY if work jumps to Phase 8+, one-shot long videos, spam/coding/website-factory dumps, whole-book dumps, or Etsy factory.
 
 Brain priority (see `rick/BUSINESS-PLAN.md`): **Cursor** (director) → **Claude** (craft) → **Hermes/Rick** (execute on PC).
 

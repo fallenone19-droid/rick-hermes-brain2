@@ -40,7 +40,7 @@ async function main() {
     "repurpose_start ask is not STRAY",
   );
   assert(
-    /PHASE 6|Coding Engine|Content Repurposing/i.test(strayReply("etsy factory")),
+    /PHASE 7|Website Intelligence|Coding Engine|Content Repurposing/i.test(strayReply("etsy factory")),
     "stray names Phase 6",
   );
 
