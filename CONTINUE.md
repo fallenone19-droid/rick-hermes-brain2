@@ -3,21 +3,19 @@
 **LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md`
 
 ## Active
-- Phase 0 Core — code done; needs your live Ollama smoke
-- Phase 1 Obsidian — code done; cockpit shows foundation banner; needs your local RickVault
-- Phase 2+ / factories — **blocked (STRAY)**
+- Phase 0/1 foundation — **code complete**, automated suite green
+- Phase 2 Research — **SPEC only** (`rick/core/PHASE-2-SPEC.md`), implementation gated
+- Factories — **STRAY**
 
-## Commands
+## Verify
 ```powershell
 powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 cd \\wsl$\Ubuntu\home\omni\rick-hermes-brain2
 npm run smoke:foundation
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\rick-status.ps1"
 ```
 
-## Your checklist
+## Your live gate (required before Phase 2 code)
 1. Pull-sync  
-2. Live cockpit: brainstorm kids’ robot story + confirm foundation banner / verify  
+2. Live Ollama cockpit brainstorm (kids’ robot story)  
 3. Init/open RickVault  
-4. Say **phase 0/1 live pass** → we start Phase 2 Research Engine
+4. Reply: **phase 0/1 live pass**
