@@ -18,6 +18,8 @@ Known PARTIALs are honest limits of Phase 0 (not missing modules).
 | PARTIAL | 4 |
 | GAP | 0 |
 
+*(Automated probe: 23 PASS after idempotent overwrite fix on vault write apply.)*
+
 ## Checklist (Michael)
 
 | # | Ask | Result | Where / evidence |

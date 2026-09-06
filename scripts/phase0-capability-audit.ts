@@ -218,19 +218,25 @@ async function main() {
   if (/PHASE/i.test(active)) pass("Obsidian read", "ACTIVE-PHASE readable");
   else gap("Obsidian read", "empty");
 
-  const proposal = proposeVaultWrite({
+  const createProposal = proposeVaultWrite({
     relPath: "RICK/Logs/p0-capability-audit.md",
     content: "# P0 capability audit probe\n",
     mode: "create",
   });
-  const denied = await applyVaultWrite(proposal, { approved: false });
+  const denied = await applyVaultWrite(createProposal, { approved: false });
   if (denied.ok === false) {
     pass("Obsidian write gate", denied.message || "denied without approval");
   } else {
     gap("Obsidian write gate", "wrote without approval");
   }
-  const applied = await applyVaultWrite(proposal, { approved: true });
-  if (applied.ok) pass("Obsidian write apply", "approved write OK");
+  // Idempotent: overwrite so re-runs are not false GAPs when the probe file already exists.
+  const overwriteProposal = proposeVaultWrite({
+    relPath: "RICK/Logs/p0-capability-audit.md",
+    content: `# P0 capability audit probe\n\nRun: ${new Date().toISOString()}\n`,
+    mode: "overwrite",
+  });
+  const applied = await applyVaultWrite(overwriteProposal, { approved: true });
+  if (applied.ok) pass("Obsidian write apply", "approved overwrite OK");
   else gap("Obsidian write apply", JSON.stringify(applied));
 
   partial(
