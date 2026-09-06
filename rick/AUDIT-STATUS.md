@@ -8,8 +8,8 @@
 
 | Item | Status |
 |------|--------|
-| Phase 0 Rick Core | Code + smoke green; Michael live Ollama gate open |
-| Phase 1 Obsidian vault | Schema + retrieval smoke green; Michael local vault gate open |
+| Phase 0 Rick Core | Code + smoke green; **capability audit** 23P/4Part/0Gap; Michael live Ollama gate open |
+| Phase 1 Obsidian vault | Schema + retrieval smoke green; **capability audit** 16P/2Part/0Gap; Michael local vault gate open |
 | Phase 2 Research | Implemented + smoke |
 | Phase 3 Book Intelligence | Implemented + smoke (chapter-by-chapter) |
 | Phase 4 Video Intelligence | Implemented + smoke (scene-by-scene) |

@@ -1,8 +1,9 @@
 # Phase 1 — Obsidian brain (SPEC)
 
-**Status:** Code-complete in repo; awaiting Michael local vault open + retrieval smoke  
+**Status:** Code-complete; foundation audit in `PHASE-1-AUDIT.md`  
 **Depends on:** Phase 0 Core  
-**Blocks:** Phase 2 Research Engine (also needs Phase 0 live Ollama smoke)
+**Blocks:** Phase 2 Research Engine (also needs Phase 0 live Ollama smoke)  
+**Audit probe:** `npx tsx scripts/phase1-capability-audit.ts`
 
 ## Goal
 
