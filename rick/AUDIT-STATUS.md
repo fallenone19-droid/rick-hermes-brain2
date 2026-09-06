@@ -56,5 +56,6 @@ Cockpit `http://127.0.0.1:3847` foundation API: Phase 9 active, Phase 10 blocked
 
 ## Next after this audit
 
-1. Walk Phase 0 → 9 verification (smokes + structure checks)  
-2. Only then unlock Phase 10 AI Lab per Michael acceptance
+1. ~~Walk Phase 0 → 9 verification~~ **Done** (all smokes PASS)  
+2. Michael: pull-sync + live Phase 0/1 gates when ready  
+3. Only then unlock Phase 10 AI Lab per Michael acceptance
