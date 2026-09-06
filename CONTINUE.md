@@ -25,11 +25,13 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **Discord UX fix** — paste kit + channels (then book craft lane)
+- **Book creation system shipped** — pull-sync, then Discord trial: “let’s write a book”
+- Discord paste kit available (`discord-paste.ps1`)
 
 ## Done recently
-- [x] Autonomy A0–A9 + hardening H1–H5
-- [x] Discord paste kit: `rick/DISCORD-PASTE.md` + `scripts/discord-paste.ps1`
+- [x] Autonomy A0–A9 + hardening H1–H5  
+- [x] Discord paste kit  
+- [x] **Book-creation lane:** skill + doctrine + shelf + genre tree + market/brainstorm/scoring/blueprint + sandbox `SANDBOX/SESSION-2026-09-06.md`
 
 ## Normal loop
 
@@ -38,13 +40,12 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 ```
 
 ## Next (Michael)
-1. `pull-sync` + `hermes gateway restart` (pick up discord-gateway skill)
-2. Create `#ops` `#coding` `#books` `#inbox` + pin paste rules
-3. Trial: run `discord-paste.ps1`, drag file to Rick
-4. Then book craft lane
+1. `pull-sync` + gateway restart (pick up `book-creation` skill)  
+2. In `#books`: `let's write a book` (live session)  
+3. Optional: paste kit for long concept cards  
 
 ## Brain priority
 1. Cursor — director  
 2. Claude — long prose (on go)  
-3. Hermes/Rick — execute  
-4. Michael — L3 / Discord UX
+3. Hermes/Rick — book session / briefs / continuity  
+4. Michael — lock concepts, edit, L3  

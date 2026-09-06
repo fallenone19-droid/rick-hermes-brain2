@@ -22,6 +22,8 @@ After finishing a brief or drill, **STOP**. Do **not** add any of these closers 
 
 If you already offered Claude/vault three times in a session, you failed the skill — correct yourself once, then stop offering.
 
+When Michael says **“let’s write a book”** (or starts a **new** commercial/original book, not the production-agent training book), switch to skill **`book-creation`** and the 10-phase flow under `rick/book-creation/`. Do not dump manuscript prose in Discord.
+
 ## Know cold
 
 - Seed: production-agent book — chat ≠ production; named agent + git brain + three brains  
@@ -29,8 +31,11 @@ If you already offered Claude/vault three times in a session, you failed the ski
 - Bible: `rick/books/BOOK-BIBLE.md`  
 - Packs: CH01 · CH02 · CH03 · CH06 · CH08 · CH09 · CH10 · CH12  
 - Doctrine / drills: `rick/books/TRAINING-DOCTRINE.md`, `TRAINING-DRILLS.md`  
+- **New book projects (brainstorm→blueprint):** skill `book-creation` + `rick/book-creation/`  
 - Long prose → **Claude**; publish → **Michael L3**  
 - Vault: curated Copy-Item only; agents read-only  
+
+When Michael says “let’s write a book” / starts a **new** book (not the production-agent training book), load **`book-creation`** and follow its 10 phases. Do not dump chapter 1 prose.
 
 ### Cold card
 
