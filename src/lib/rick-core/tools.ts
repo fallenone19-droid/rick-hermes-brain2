@@ -30,7 +30,14 @@ import {
 import { routeModel } from "@/lib/rick-core/models";
 import { verifyCoreFoundation, formatVerify } from "@/lib/rick-core/verify";
 import { reportProgress, recentProgress } from "@/lib/rick-core/progress";
-import { VAULT_DIRECTORIES } from "@/lib/rick-core/obsidian";
+import {
+  VAULT_DIRECTORIES,
+  listVault,
+  readVaultNote,
+  proposeVaultWrite,
+  applyVaultWrite,
+  resolveVaultRoot,
+} from "@/lib/rick-core/obsidian";
 import {
   queueResearchQuestion,
   webResearchHook,
@@ -293,6 +300,63 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "vault_list",
+      description: "List files/folders under a vault-relative path (read-only).",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Relative path inside the vault, e.g. RICK/Core",
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "vault_read",
+      description: "Read a markdown note from the shared Obsidian vault (read-only).",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description: "Relative note path, e.g. RICK/Core/ACTIVE-PHASE.md",
+          },
+        },
+        required: ["path"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "vault_propose_write",
+      description:
+        "Propose a vault write. Does not write until Michael approves (default read-only policy).",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string" },
+          content: { type: "string" },
+          mode: { type: "string", enum: ["create", "overwrite"] },
+          approved: {
+            type: "boolean",
+            description: "Must be true only after Michael explicit approval.",
+          },
+        },
+        required: ["path", "content"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "queue_research",
       description:
         "Phase 0 stub: queue a research question for Phase 2. Does not fetch the web.",
@@ -355,6 +419,7 @@ export async function buildRickSystemPrompt(
     "- Model routing suggestions, verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research asks may be queued via hooks; live research is Phase 2 (do not pretend you fetched the web)",
+    "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
@@ -493,7 +558,33 @@ export async function executeRickTool(
     case "read_skill":
       return await readSkill(String(args.skill_id ?? ""));
     case "vault_layout":
-      return VAULT_DIRECTORIES.join("\n");
+      return [
+        `vault_root=${resolveVaultRoot()}`,
+        ...VAULT_DIRECTORIES,
+      ].join("\n");
+    case "vault_list":
+      return JSON.stringify(
+        await listVault(args.path != null ? String(args.path) : ""),
+        null,
+        2,
+      );
+    case "vault_read":
+      return await readVaultNote(String(args.path ?? ""));
+    case "vault_propose_write": {
+      const proposal = proposeVaultWrite({
+        relPath: String(args.path ?? ""),
+        content: String(args.content ?? ""),
+        mode: args.mode === "overwrite" ? "overwrite" : "create",
+      });
+      if (args.approved === true) {
+        return JSON.stringify(
+          await applyVaultWrite(proposal, { approved: true }),
+          null,
+          2,
+        );
+      }
+      return JSON.stringify(proposal, null, 2);
+    }
     case "queue_research":
       return formatResearchRequest(
         await queueResearchQuestion({

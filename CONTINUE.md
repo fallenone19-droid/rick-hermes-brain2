@@ -3,23 +3,25 @@
 **LOCKED PLAN is canon.** See `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`.
 
 ## Active now
-- **PHASE 0 — Rick Core** (in progress, foundation scaffolded)
-- Code: `src/lib/rick-core/*` wired through `src/lib/agent.ts`
-- Vault stubs: `vault/` + `scripts/init-obsidian-vault.ps1`
-- Skill: `.hermes/skills/rick-core/SKILL.md`
-- Book drafting / factories = **PAUSED** (STRAY if requested)
+- **PHASE 0** — code complete; needs your live Ollama smoke + pull-sync
+- **PHASE 1** — Obsidian brain in progress (shared vault schema, read tools, approve-to-write)
+- Factories = **STRAY**
 
-## Next
-1. `pull-sync`
-2. Optional: open cockpit in demo mode and try the robot-story brainstorm
-3. With Ollama key: live smoke of intent + `verify_core`
-4. Only after Phase 0 checklist closes → Phase 1 polish / Phase 2 Research
-
-## Pull-sync
+## Commands
 ```powershell
 powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
+cd \\wsl$\Ubuntu\home\omni\rick-hermes-brain2
+npm run smoke:phase0
 ```
 
-## Paused (not deleted)
-- CH03 edited draft + CH06 handoff under `rick/books/`
-- Resume only when Phase 3 (Book Intelligence) is active
+Local vault:
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
+```
+
+## Next from you
+1. Pull-sync  
+2. Live cockpit: brainstorm robot story + ask Rick to `verify_core`  
+3. Open RickVault with the new schema  
+
+Then we close Phase 0/1 foundation and start **Phase 2 Research Engine**.

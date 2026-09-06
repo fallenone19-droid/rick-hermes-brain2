@@ -1,6 +1,6 @@
 /**
- * Phase 0 smoke test (no API key required).
- * Run: npx tsx scripts/phase0-smoke.ts
+ * Phase 0/1 smoke test (no API key required).
+ * Run: npm run smoke:phase0
  */
 import {
   classifyIntent,
@@ -15,8 +15,17 @@ import {
 } from "../src/lib/rick-core/research";
 import { remember, recall } from "../src/lib/rick-core/memory";
 import { addTask, listTasks } from "../src/lib/rick-core/tasks";
-import { requestApproval, listPendingApprovals } from "../src/lib/rick-core/approvals";
+import {
+  requestApproval,
+  listPendingApprovals,
+} from "../src/lib/rick-core/approvals";
 import { routeModel } from "../src/lib/rick-core/models";
+import {
+  listVault,
+  readVaultNote,
+  proposeVaultWrite,
+  applyVaultWrite,
+} from "../src/lib/rick-core/obsidian";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(`FAIL: ${msg}`);
@@ -24,7 +33,7 @@ function assert(cond: boolean, msg: string) {
 }
 
 async function main() {
-  console.log("=== Phase 0 smoke ===\n");
+  console.log("=== Phase 0/1 smoke ===\n");
 
   const brainstorm = classifyIntent(
     "I'm thinking maybe we should make a children's story about a little robot who gets lost in space, but I don't know if that's actually a good idea.",
@@ -85,7 +94,28 @@ async function main() {
   const route = routeModel({ mode: "demo", intentKind: "brainstorm" });
   assert(!!route.model, "model router returns a model");
 
-  console.log("\n=== Phase 0 smoke PASS ===");
+  const coreListing = await listVault("RICK/Core");
+  assert(
+    coreListing.some((x) => x.includes("ACTIVE-PHASE")),
+    "vault_list Core",
+  );
+  const active = await readVaultNote("RICK/Core/ACTIVE-PHASE.md");
+  assert(/PHASE 0/i.test(active), "vault_read ACTIVE-PHASE");
+
+  const proposal = proposeVaultWrite({
+    relPath: "RICK/Logs/smoke-note.md",
+    content: "# smoke\n",
+    mode: "create",
+  });
+  const denied = await applyVaultWrite(proposal, { approved: false });
+  assert(denied.ok === false, "vault write denied without approval");
+  const allowed = await applyVaultWrite(
+    { ...proposal, mode: "overwrite" },
+    { approved: true },
+  );
+  assert(allowed.ok === true, "vault write allowed with approval");
+
+  console.log("\n=== Phase 0/1 smoke PASS ===");
 }
 
 main().catch((err) => {

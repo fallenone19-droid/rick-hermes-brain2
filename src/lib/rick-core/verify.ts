@@ -12,6 +12,8 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
     ["vault_template_rick", path.join(process.cwd(), "vault", "RICK")],
     ["rick_core_lib", path.join(process.cwd(), "src", "lib", "rick-core")],
     ["research_stub", path.join(process.cwd(), "src", "lib", "rick-core", "research.ts")],
+    ["vault_sync_doc", path.join(process.cwd(), "rick", "VAULT-SYNC.md")],
+    ["vault_active_phase", path.join(process.cwd(), "vault", "RICK", "Core", "ACTIVE-PHASE.md")],
   ];
 
   for (const [name, p] of paths) {

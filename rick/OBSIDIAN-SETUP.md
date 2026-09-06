@@ -1,38 +1,51 @@
-# Obsidian setup for Rick (next)
+# Obsidian setup for Rick (Phase 1)
 
-Obsidian = Rick’s **external knowledge environment** (see `OBSIDIAN-BLUEPRINT.md`).  
-Hermes stays the agent. Memory policy stays in force.
+Obsidian = Rick’s **shared persistent brain** (Cloud Rick ↔ Local Rick).  
+Hermes is the runtime. Git is the skill/code brain. Obsidian is durable state.
 
-## Why Obsidian (locked sentence)
+## Locked sentence
 
-> **The agent will use Obsidian to hold project state, kids-media series bibles, revenue/scorecard history, decisions, and procedures — so Rick can resume work without reinventing context.**
+> The agent uses Obsidian to hold project state, decisions, research, and memory so Cloud Rick and Local Rick resume from the same world — not two chat histories.
 
-## Vault path (chosen — ready)
+## Vault path
+
+**Windows (Michael):**
 
 ```text
 C:\Users\falle\OneDrive\Desktop\RickVault
 ```
 
-Shared by **Rick + Jeeves**. Opened in Obsidian.
+Create with:
 
-**Write policy (locked):** Agents stay **read-only**. Only **Michael** or **Cursor→Michael copy steps** may add vault files. Rick/Jeeves propose drafts in git/Discord so the vault does not fill with junk. Agent write stays L3 and **not granted**.
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
+```
 
-**Sync vs vault:** `pull-sync.ps1` updates Hermes/Jeeves from git only. It does **not** auto-copy into RickVault. Anything you want in Obsidian must be an explicit `Copy-Item` (or you paste it).
+**Repo mirror (Cloud):** `./vault` (same schema).
 
-### Retrieval tests (ask Rick on Discord)
+Optional override: `RICK_VAULT_PATH`.
 
-1. What is the current objective?  
-2. What active projects exist?  
-3. Where is the Kids Media project status?  
-4. What is authority Level 3?  
-5. Do you and Jeeves share this vault?
+## Schema (locked plan)
 
-## What we’ll do after that (Cursor → you run)
+`RICK/`, `BOOKS/`, `VIDEOS/`, `CODING/`, `ETSY/`, `BUSINESS/`, `AI_LAB/` — see `src/lib/rick-core/obsidian.ts` and `rick/VAULT-SYNC.md`.
 
-1. Create the folder skeleton (00 Agent … 10 Archive)  
-2. Drop canonical stubs (Identity, Authority, User Model, Current Objective, Active Projects)  
-3. Point Rick at it **read-only** first  
-4. Retrieval test questions  
-5. Write access only with explicit L3 later  
+## Access policy
 
-One vault for **Rick and Jeeves** (shared knowledge). Optional agent folders under `00 Agent/Rick` and `00 Agent/Jeeves` for personality mirrors only — projects/revenue stay shared.
+| Action | Who |
+|--------|-----|
+| Read vault | Rick (Cloud + Local) |
+| Propose write | Rick |
+| Apply write | Michael approval (L2+) only |
+
+Agents stay **read-only by default** so the vault does not fill with junk.
+
+## Sync vs git
+
+`pull-sync.ps1` updates Hermes from git. It does **not** auto-dump into Obsidian. Vault updates are explicit.
+
+## Retrieval tests
+
+1. What phase is active? (`RICK/Core/ACTIVE-PHASE.md`)  
+2. Where are user preferences? (`RICK/User/Preferences.md`)  
+3. Do Cloud Rick and Local Rick share one vault schema?  
+4. Can Rick write without approval?

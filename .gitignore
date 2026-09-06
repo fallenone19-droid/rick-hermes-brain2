@@ -41,3 +41,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Rick Core runtime memory (local)
+.hermes/memory/rick-*.json
+vault/RICK/Logs/
