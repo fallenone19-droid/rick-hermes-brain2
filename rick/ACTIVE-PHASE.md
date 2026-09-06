@@ -1,21 +1,21 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Active:** PHASE 4 — Video Intelligence + Production (code)  
+**Active:** PHASE 5 — Content Repurposing Engine (code)  
 **Foundation still open for Michael live gates:** Phase 0 Ollama smoke + Phase 1 local vault  
 **Updated:** 2026-09-06
 
 ## Gate
 
 - One-shot 30-minute video dumps remain **STRAY** — use scene-by-scene Video Intelligence.
-- “Video factory” dump language remains **STRAY** — redirect to `video_discover`.
+- “Video factory” / “content repurposing factory” dump language remains **STRAY** — redirect to `video_discover` / `repurpose_start`.
 - Whole-book factory dumps remain **STRAY** — use Book Intelligence chapter-by-chapter.
-- Etsy / Coding / Phase 5+ remain **STRAY**.
-- Research + Video recommendations must not auto-publish.
+- Etsy / Coding / Phase 6+ remain **STRAY**.
+- Research + Video + Repurpose recommendations must not auto-publish / auto-post.
 
 ## Stray protocol
 
-> **STRAY:** Active work is Phase 4 Video Intelligence (on Phase 0–3 foundation). One-shot long renders, Etsy/Coding factories, Phase 5+, and whole-book dumps are blocked.
+> **STRAY:** Active work is Phase 5 Content Repurposing (on Phase 0–4 foundation). One-shot long renders, spam-factory dumps, Etsy/Coding factories, Phase 6+, and whole-book dumps are blocked.
 
 ## Phase 0
 
@@ -42,25 +42,30 @@
 ## Phase 3
 
 - [x] SPEC: `rick/core/PHASE-3-SPEC.md`
-- [x] Modules: discovery → market → opportunity → challenge → blueprint → bible → chapter → editorial → publishing → compliance
-- [x] Tools: `book_*`
+- [x] Book Intelligence modules + tools + `npm run smoke:phase3`
 - [x] Hermes skill `rick-books`
-- [x] `npm run smoke:phase3`
-- [ ] Michael live book_discover in cockpit (optional after pull-sync)
+- [ ] Michael live book_discover (optional)
 
 ## Phase 4
 
 - [x] SPEC: `rick/core/PHASE-4-SPEC.md`
-- [x] Modules: discovery → research → niche → format → concept → script → characters → **scenes** → storyboard → assets → clips → audio → edit → QC → compliance → package
-- [x] Tools: `video_discover`, `video_research`, `video_niche`, `video_format`, `video_concept`, `video_script`, `video_characters`, `video_scenes`, `video_storyboard`, `video_assets`, `video_clips`, `video_audio`, `video_edit`, `video_qc`, `video_compliance`, `video_package`, `video_status`
+- [x] Video Intelligence scene-by-scene + tools + `npm run smoke:phase4`
 - [x] Hermes skill `rick-video`
-- [x] `npm run smoke:phase4`
-- [ ] Michael live video_discover in cockpit (optional after pull-sync)
+- [ ] Michael live video_discover (optional)
+
+## Phase 5
+
+- [x] SPEC: `rick/core/PHASE-5-SPEC.md`
+- [x] Modules: ingest → analyze → shorts → tiktok → facebook → quotes → blog → email → pinterest → package → compliance
+- [x] Tools: `repurpose_start`, `repurpose_analyze`, `repurpose_shorts`, `repurpose_tiktok`, `repurpose_facebook`, `repurpose_quotes`, `repurpose_blog`, `repurpose_email`, `repurpose_pinterest`, `repurpose_package`, `repurpose_compliance`, `repurpose_status`
+- [x] Hermes skill `rick-repurpose`
+- [x] `npm run smoke:phase5`
+- [ ] Michael live repurpose_start in cockpit (optional after pull-sync)
 
 ## Next
 
 1. Michael pull-sync  
 2. Michael live Ollama brainstorm + `verify_core` (Phase 0 live gate)  
 3. Michael init/open local RickVault (Phase 1 live gate)  
-4. Optional: `video_discover` preschool robot bedtime series  
-5. **Do not** start Phase 5 Content Repurposing until Video Intelligence is accepted
+4. Optional: `repurpose_start` from a preschool robot long episode  
+5. **Do not** start Phase 6 Coding Engine until Content Repurposing is accepted

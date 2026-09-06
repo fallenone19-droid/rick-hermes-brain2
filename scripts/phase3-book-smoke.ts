@@ -38,8 +38,8 @@ async function main() {
   );
   assert(isFactoryStray("start the video factory"), "video factory still STRAY");
   assert(
-    /PHASE 4|Video Intelligence/i.test(strayReply("book factory")),
-    "stray names active Phase 4",
+    /PHASE 5|Content Repurposing|Video Intelligence/i.test(strayReply("book factory")),
+    "stray names active Phase 5",
   );
 
   let r = await bookDiscoverStart({

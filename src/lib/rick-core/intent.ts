@@ -11,9 +11,9 @@ const STATUS_RE =
 const PLAN_RE =
   /\b(plan|roadmap|break(?:\s+it)?\s+down|phases?|next steps?)\b/i;
 
-/** Dump / later-phase asks — Video Intelligence tools are allowed; one-shot long renders are not. */
+/** Dump / later-phase asks — Phase 5 repurpose tools are allowed; spam-factory dumps and Phase 6+ are not. */
 const FACTORY_STRAY_RE =
-  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|phase\s*(5|6|7|8|9|1[0-5])|skip\s+to\s+phase)\b/i;
+  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|phase\s*(6|7|8|9|1[0-5])|skip\s+to\s+phase)\b/i;
 
 const ONE_SHOT_VIDEO_RE =
   /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render))\b/i;
@@ -97,10 +97,10 @@ export function isFactoryStray(text: string): boolean {
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 4 — Video Intelligence** (foundation: Phase 0–3 Core + Obsidian + Research + Book Intelligence).",
-    `That ask ("${requested.slice(0, 120)}") is a factory dump, one-shot long render, or a later-phase engine.`,
-    "For videos: use Video Intelligence (`video_discover` → many short scenes ≤45s → assemble) — never a one-shot 30-minute render.",
-    "For books: use Book Intelligence chapter-by-chapter. Etsy / Coding / Phase 5+ stay blocked. Say **video status** or run `video_discover`.",
+    "Active phase: **PHASE 5 — Content Repurposing** (foundation: Phase 0–4 Core + Obsidian + Research + Book + Video).",
+    `That ask ("${requested.slice(0, 120)}") is a factory dump, one-shot long render, spam-factory, or a later-phase engine.`,
+    "For repurposing: use Content Repurposing (`repurpose_start` → channel packs → package) — never auto-post.",
+    "For videos: scene-by-scene Video Intelligence. For books: chapter-by-chapter. Etsy / Coding / Phase 6+ stay blocked. Say **repurpose status** or run `repurpose_start`.",
   ].join("\n");
 }
 

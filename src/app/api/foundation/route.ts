@@ -22,8 +22,8 @@ export async function GET() {
   const factoriesBlocked = /STRAY|factories remain|one-shot/i.test(activeText);
 
   return NextResponse.json({
-    activePhase: "PHASE 4 Video Intelligence (on Phase 0–3 foundation)",
-    nextPhase: "PHASE 5 Content Repurposing (blocked until Video Intelligence accepted)",
+    activePhase: "PHASE 5 Content Repurposing (on Phase 0–4 foundation)",
+    nextPhase: "PHASE 6 Coding Engine (blocked until Content Repurposing accepted)",
     factoriesBlocked,
     phase0LivePending,
     verifyOk: verify.ok,
@@ -36,9 +36,10 @@ export async function GET() {
       phase2: "npm run smoke:phase2",
       phase3: "npm run smoke:phase3",
       phase4: "npm run smoke:phase4",
+      phase5: "npm run smoke:phase5",
       foundation: "npm run smoke:foundation",
     },
     strayRule:
-      "If asked for one-shot 30-min renders, Etsy/Coding factories, Phase 5+, or a whole-book dump: reply STRAY and return to Phase 4 Video Intelligence (scene-by-scene) / Book Intelligence.",
+      "If asked for one-shot 30-min renders, Etsy/Coding factories, Phase 6+, spam-factory dumps, or a whole-book dump: reply STRAY and return to Phase 5 Content Repurposing / Video / Book Intelligence.",
   });
 }

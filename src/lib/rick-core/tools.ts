@@ -85,6 +85,20 @@ import {
   videoPackage,
   videoStatus,
 } from "@/lib/rick-video/pipeline";
+import {
+  repurposeStart,
+  repurposeAnalyze,
+  repurposeShorts,
+  repurposeTiktok,
+  repurposeFacebook,
+  repurposeQuotes,
+  repurposeBlog,
+  repurposeEmail,
+  repurposePinterest,
+  repurposePackage,
+  repurposeCompliance,
+  repurposeStatus,
+} from "@/lib/rick-repurpose/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -930,6 +944,173 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_start",
+      description:
+        "Phase 5: start Content Repurposing from title+summary or an existing video_project_id.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          summary: { type: "string" },
+          video_project_id: { type: "string" },
+          audience: { type: "string" },
+          kids_safe: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_analyze",
+      description: "Phase 5: extract hooks, beats, quotes, CTA from the source.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_shorts",
+      description: "Phase 5: YouTube Shorts cut list from source beats.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_tiktok",
+      description: "Phase 5: TikTok cut list.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_facebook",
+      description: "Phase 5: Facebook / community posts.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_quotes",
+      description: "Phase 5: quote card set.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_blog",
+      description: "Phase 5: blog outline from the source.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_email",
+      description: "Phase 5: email outline.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_pinterest",
+      description: "Phase 5: Pinterest pin set.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_package",
+      description:
+        "Phase 5: master multi-channel package. Optional vault propose under VIDEOS/Repurpose/.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_compliance",
+      description:
+        "Phase 5: publish-gate checklist. Never auto-posts.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "repurpose_status",
+      description: "Phase 5: list repurpose projects or show one status.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -940,8 +1121,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–4 (Core + Obsidian + Research + Book Intelligence + Video Intelligence) are active. Etsy/Coding factories and Phase 5+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene — never a one-shot 30-minute render or whole-book dump.",
-    "If Michael asks for Etsy/Coding factories, whole-book dumps, or one-shot 30-minute video renders: say **STRAY**, name Phase 4 Video Intelligence, offer video_discover / scene-by-scene tools (or book_discover for books).",
+    "Locked plan is canon: Phase 0–5 (Core + Obsidian + Research + Book + Video + Content Repurposing) are active. Etsy/Coding factories and Phase 6+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
+    "If Michael asks for Etsy/Coding factories, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 5 Content Repurposing, offer repurpose_start / channel tools (or video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -951,13 +1132,14 @@ export async function buildRickSystemPrompt(
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
     "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
+    "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Etsy/Coding factories, Phase 5+, whole-book dumps, or one-shot long videos → STRAY + offer Video Intelligence / Book Intelligence / research",
+    "- Commands that jump to Etsy/Coding factories, Phase 6+, whole-book dumps, one-shot long videos, or spam-factory dumps → STRAY + offer Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -1360,6 +1542,83 @@ export async function executeRickTool(
     case "video_status":
       return await videoStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
+
+    case "repurpose_start": {
+      const r = await repurposeStart({
+        title: args.title != null ? String(args.title) : undefined,
+        summary: args.summary != null ? String(args.summary) : undefined,
+        videoProjectId:
+          args.video_project_id != null
+            ? String(args.video_project_id)
+            : undefined,
+        audience: args.audience != null ? String(args.audience) : undefined,
+        kidsSafe:
+          args.kids_safe === undefined ? undefined : Boolean(args.kids_safe),
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "repurpose_analyze":
+      return (
+        await repurposeAnalyze({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_shorts":
+      return (
+        await repurposeShorts({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_tiktok":
+      return (
+        await repurposeTiktok({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_facebook":
+      return (
+        await repurposeFacebook({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_quotes":
+      return (
+        await repurposeQuotes({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_blog":
+      return (
+        await repurposeBlog({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_email":
+      return (
+        await repurposeEmail({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_pinterest":
+      return (
+        await repurposePinterest({ projectId: String(args.project_id ?? "") })
+      ).text;
+    case "repurpose_package": {
+      const r = await repurposePackage({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "repurpose_compliance":
+      return (
+        await repurposeCompliance({
+          projectId: String(args.project_id ?? ""),
+        })
+      ).text;
+    case "repurpose_status":
+      return await repurposeStatus({
+        projectId:
+          args.project_id != null ? String(args.project_id) : undefined,
       });
 
     case "book_status": {

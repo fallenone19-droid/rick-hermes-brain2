@@ -35,7 +35,7 @@ YPP / Made-for-Kids compliance is in the path from discovery onward.
 
 - One-shot / single-pass 30-minute video dumps
 - “Video factory” bulk dumps that skip discovery → scenes
-- Content Repurposing (Phase 5)
+- Content Repurposing spam dumps (Phase 5 tools are active — use repurpose_*; spam-factory language stays STRAY)
 - Etsy / Coding factories (Phase 6+)
 - Auto-publish without Michael L3 approval
 

@@ -15,9 +15,12 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
     ["rick_research_lib", path.join(process.cwd(), "src", "lib", "rick-research")],
     ["rick_books_lib", path.join(process.cwd(), "src", "lib", "rick-books")],
     ["rick_video_lib", path.join(process.cwd(), "src", "lib", "rick-video")],
+    ["rick_repurpose_lib", path.join(process.cwd(), "src", "lib", "rick-repurpose")],
     ["research_fixtures", path.join(process.cwd(), "vault", "RICK", "Research", "fixtures")],
     ["books_story_bibles", path.join(process.cwd(), "vault", "BOOKS", "Story Bibles")],
     ["videos_scenes", path.join(process.cwd(), "vault", "VIDEOS", "Scenes")],
+    ["videos_repurpose", path.join(process.cwd(), "vault", "VIDEOS", "Repurpose")],
+    ["phase5_spec", path.join(process.cwd(), "rick", "core", "PHASE-5-SPEC.md")],
     ["phase4_spec", path.join(process.cwd(), "rick", "core", "PHASE-4-SPEC.md")],
     ["vault_sync_doc", path.join(process.cwd(), "rick", "VAULT-SYNC.md")],
     ["vault_active_phase", path.join(process.cwd(), "vault", "RICK", "Core", "ACTIVE-PHASE.md")],
@@ -34,12 +37,12 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
 
   try {
     const activeText = await fs.readFile(paths[1][1], "utf8");
-    const onFoundation = /PHASE\s*[01234]/i.test(activeText);
+    const onFoundation = /PHASE\s*[012345]/i.test(activeText);
     checks.push({
       name: "active_is_foundation",
       ok: onFoundation,
       detail: onFoundation
-        ? "ACTIVE-PHASE names Phase 0–4 foundation/intelligence"
+        ? "ACTIVE-PHASE names Phase 0–5 foundation/intelligence"
         : "ACTIVE-PHASE not on foundation phases",
     });
   } catch {

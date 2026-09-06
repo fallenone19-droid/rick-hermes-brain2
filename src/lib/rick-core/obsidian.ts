@@ -36,6 +36,7 @@ export const VAULT_DIRECTORIES = [
   "VIDEOS/Assets",
   "VIDEOS/Projects",
   "VIDEOS/Published",
+  "VIDEOS/Repurpose",
   "CODING/Projects",
   "CODING/Specifications",
   "CODING/Architecture",

@@ -47,8 +47,8 @@ async function main() {
     "video intelligence discover is not STRAY",
   );
   assert(
-    /PHASE 4|Video Intelligence/i.test(strayReply("video factory")),
-    "stray names Phase 4",
+    /PHASE 5|Content Repurposing|Video Intelligence/i.test(strayReply("video factory")),
+    "stray names Phase 5",
   );
 
   let r = await videoDiscoverStart({
