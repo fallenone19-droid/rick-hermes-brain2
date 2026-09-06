@@ -18,7 +18,7 @@
 | Phase 7 Website Intelligence | Implemented + smoke; **capability audit** 29P/1Part/0Gap |
 | Phase 8 Etsy Business Engine | Implemented + smoke; **capability audit** 29P/1Part/0Gap |
 | Phase 9 Opportunity Engine | Implemented + smoke; **capability audit** 26P/1Part/0Gap |
-| Phase 10–15 | **Not started** (blocked — foundation audits await Michael accept) |
+| Phase 10–15 | **Not started** — blocked until `accept foundation` (`rick/FOUNDATION-ACCEPTANCE.md`) |
 
 ## Verification run (2026-09-06)
 

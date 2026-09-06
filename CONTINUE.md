@@ -1,18 +1,17 @@
 # Saved progress
 
-**LOCKED PLAN is canon.** Automated foundation audits: Phases **0–9**.
+**LOCKED PLAN is canon.**
 
 ## Now
-- Phases 0–9 capability audits: all **0 GAP**
-- **Phase 10 not building** until Michael accepts
-- Shared Obsidian vault remains fundamental
+- Phases **0–9** automated audits: all **0 GAP**
+- Acceptance package: `rick/FOUNDATION-ACCEPTANCE.md`
+- Phase 10 SPEC drafted only — **no AI Lab implementation**
+- Waiting on: **`accept foundation`**
 
 ## Verify
 ```bash
-npm run audit:phase7 && npm run audit:phase8 && npm run audit:phase9
-npm run smoke:phase7 && npm run smoke:phase8 && npm run smoke:phase9
+npm run audit:phase0 && npm run audit:phase9
 ```
 
 ## Do not
-- Start Phase 10 AI Lab yet
-- Skip ahead of Michael’s acceptance / live gates
+- Start Phase 10 code until Michael accepts foundation

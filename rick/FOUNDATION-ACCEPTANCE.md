@@ -1,0 +1,58 @@
+# Foundation acceptance — Phases 0–9
+
+**Date:** 2026-09-06  
+**Canon:** `rick/LOCKED-PLAN.md`  
+**Purpose:** Michael sign-off gate before Phase 10 AI Lab begins.  
+**Status:** Automated audits **complete / 0 GAP**. Live gates still open.
+
+## Automated audit rollup (re-verified)
+
+| Phase | Capability | PASS | PARTIAL | GAP |
+|------:|------------|-----:|--------:|----:|
+| 0 | Rick Core | 23 | 4 | **0** |
+| 1 | Obsidian brain | 16 | 2 | **0** |
+| 2 | Research | 26 | 1 | **0** |
+| 3 | Book Intelligence | 26 | 1 | **0** |
+| 4 | Video Intelligence | 33 | 1 | **0** |
+| 5 | Repurposing | 25 | 1 | **0** |
+| 6 | Coding Engine | 31 | 1 | **0** |
+| 7 | Websites | 29 | 1 | **0** |
+| 8 | Etsy | 29 | 1 | **0** |
+| 9 | Opportunity | 26 | 1 | **0** |
+
+Probes: `npm run audit:phase0` … `audit:phase9`  
+Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-9-AUDIT.md`
+
+## What PARTIAL means (not blockers)
+
+Common honest limits across phases:
+- Fixture-first / deterministic paths (live Ollama / live web / live publish optional)
+- No always-on Cloud↔Local sync daemon (shared schema + `RICK_VAULT_PATH` + pull-sync)
+- No auto-publish / auto-deploy (Michael L3 required)
+
+## Live gates (Michael)
+
+- [ ] Pull-sync git brain on Windows  
+- [ ] Local RickVault open on locked schema  
+- [ ] Live Ollama brainstorm in cockpit (Phase 0)  
+- [ ] Optional: live chapter / scene craft, live research, live platform APIs  
+
+## Acceptance checklist
+
+- [ ] I accept Phases **0–9** automated audits as foundation-complete  
+- [ ] I understand Phase 10 AI Lab will unlock next (in order)  
+- [ ] Shared Obsidian vault Cloud Rick ↔ Local Rick remains fundamental  
+
+**To accept:** reply `accept foundation` (or equivalent).  
+**Until then:** Phase 10+ stays **blocked / STRAY**.
+
+## Explicitly blocked until accept
+
+| Phase | Name |
+|------:|------|
+| 10 | AI Lab |
+| 11 | Model Manager |
+| 12 | Cloud/Local Hybrid |
+| 13 | Autonomy System |
+| 14 | Learn from results |
+| 15 | Command Center |
