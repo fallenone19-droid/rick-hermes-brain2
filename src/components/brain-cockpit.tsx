@@ -61,7 +61,7 @@ export function BrainCockpit() {
       id: "welcome",
       role: "assistant",
       content:
-        "Rick foundation mode: Phase 0–5 (Core + Obsidian + Research + Book + Video + Content Repurposing). One-shot 30-min videos, spam factories, Etsy/Coding, Phase 6+, and whole-book dumps are STRAY. Paste your Ollama Cloud key, Test link, then try repurpose_start, video_discover, or book_discover — never auto-post or one-shot long renders.",
+        "Rick foundation mode: Phase 0–6 (Core + Obsidian + Research + Book + Video + Repurpose + Coding). One-shot 30-min videos, spam/coding-factory dumps, Etsy/Website factories, Phase 7+, and whole-book dumps are STRAY. Paste your Ollama Cloud key, Test link, then try code_start, repurpose_start, or video_discover — write→run→test→inspect→fix→retest, never auto-deploy.",
     },
   ]);
   const [panel, setPanel] = useState<"chat" | "export">("chat");

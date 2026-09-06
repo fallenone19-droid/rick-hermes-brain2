@@ -4,11 +4,9 @@
 
 ## Active
 - Phase 0/1 foundation — **code complete**; Michael live gates still open
-- Phase 2 Research — **IMPLEMENTED**
-- Phase 3 Book Intelligence — **IMPLEMENTED**
-- Phase 4 Video Intelligence — **IMPLEMENTED**
-- Phase 5 Content Repurposing — **IMPLEMENTED** (`src/lib/rick-repurpose/`, `npm run smoke:phase5`)
-- One-shot 30-min videos / spam factories / Etsy / Coding / Phase 6+ + whole-book dumps — **STRAY**
+- Phase 2–5 — **IMPLEMENTED**
+- Phase 6 Coding Engine — **IMPLEMENTED** (`src/lib/rick-coding/`, `npm run smoke:phase6`)
+- One-shot 30-min videos / spam or coding-factory dumps / Etsy / Website / Phase 7+ + whole-book dumps — **STRAY**
 
 ## Verify
 ```powershell
@@ -21,7 +19,7 @@ npm run smoke:foundation
 1. Pull-sync  
 2. Live Ollama cockpit brainstorm (kids’ robot story)  
 3. Init/open RickVault  
-4. Optional: `repurpose_start` from a long preschool robot episode
+4. Optional: `code_start` preschool habit-tracker MVP
 
 ## Do not
-Skip to Phase 6 Coding / Etsy / whole-book dumps / one-shot 30-min renders / spam-factory dumps until Content Repurposing is accepted.
+Skip to Phase 7 Website Factory / Etsy / whole-book dumps / one-shot 30-min renders / coding-factory dumps until Coding Engine is accepted.

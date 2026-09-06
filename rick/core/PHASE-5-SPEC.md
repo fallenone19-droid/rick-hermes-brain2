@@ -31,8 +31,8 @@ to the source, stays kids/brand-safe when required, and never auto-posts.
 ## Explicit non-goals (still STRAY)
 
 - “Content repurposing factory” dump / mass-spam language
-- Coding / Etsy factories (Phase 6 / 8)
-- Website factory (Phase 7)
+- Coding-factory dumps stay STRAY (Phase 6 Coding Intelligence tools are active via code_*); Etsy remains Phase 8
+- Website factory (Phase 7) still STRAY
 - Auto-posting to any platform without Michael approval
 - Inventing engagement metrics
 

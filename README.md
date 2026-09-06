@@ -39,17 +39,19 @@ hermes chat
 
 **Locked plan:** [`rick/LOCKED-PLAN.md`](rick/LOCKED-PLAN.md) · active phase [`rick/ACTIVE-PHASE.md`](rick/ACTIVE-PHASE.md)
 
-## Foundation (Phases 0–5)
+## Foundation (Phases 0–6)
 
 ```bash
 npm install
-npm run smoke:foundation   # phase0–5 (core, demo, vault, research, books, video, repurpose)
+npm run smoke:foundation   # phase0–6 (core, demo, vault, research, books, video, repurpose)
 npm run smoke:phase4       # Video Intelligence only
 npm run smoke:phase5       # Content Repurposing only
+npm run smoke:phase6       # Coding Engine only
 npm run dev                # cockpit http://127.0.0.1:3847
 ```
 
 Phase 2 Research: `research_run` / `research_score` / `research_compare` (fixture-first).  
 Phase 3 Books: `book_discover` → one chapter at a time.  
 Phase 4 Video: `video_discover` → many short scenes (never one-shot 30-min).
-Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post). Etsy/Coding/Phase 6+ remain STRAY.
+Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post).
+Phase 6 Coding: `code_start` → … → `code_loop` (write→run→test→inspect→fix→retest; never auto-deploy). Etsy/Website/Phase 7+ remain STRAY.

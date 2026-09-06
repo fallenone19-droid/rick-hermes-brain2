@@ -99,6 +99,25 @@ import {
   repurposeCompliance,
   repurposeStatus,
 } from "@/lib/rick-repurpose/pipeline";
+import {
+  codeStart,
+  codeRequirements,
+  codeMarket,
+  codeCompetitors,
+  codeSpec,
+  codeUx,
+  codeArchitecture,
+  codeDb,
+  codeBackend,
+  codeFrontend,
+  codeAi,
+  codeTest,
+  codeSecurity,
+  codeDeploy,
+  codeMonitor,
+  codeLoop,
+  codeStatus,
+} from "@/lib/rick-coding/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -1111,6 +1130,251 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "code_start",
+      description: "Phase 6: start a Coding Intelligence project from a seed idea.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_idea: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["seed_idea"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_requirements",
+      description: "Phase 6: derive must/should/could requirements.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_market",
+      description: "Phase 6: market read for the software idea.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_competitors",
+      description: "Phase 6: competitor notes and gaps.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_spec",
+      description: "Phase 6: product/engineering spec (+ optional vault propose).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_ux",
+      description: "Phase 6: UX flows and screens outline.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_architecture",
+      description: "Phase 6: architecture outline (+ optional vault propose).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_db",
+      description: "Phase 6: data model / migrations outline.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_backend",
+      description: "Phase 6: backend module/interface plan.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_frontend",
+      description: "Phase 6: frontend module/interface plan.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_ai",
+      description: "Phase 6: optional AI layer plan (model-router friendly).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_test",
+      description: "Phase 6: unit/integration/e2e test plan (+ optional vault propose).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_security",
+      description: "Phase 6: security checklist (not auto-green for ship).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_deploy",
+      description: "Phase 6: deploy plan only — never auto-deploys.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_monitor",
+      description: "Phase 6: monitoring / alert plan.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_loop",
+      description:
+        "Phase 6 critical: write→run→test→inspect→fix→retest loop report (+ optional vault propose).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "code_status",
+      description: "Phase 6: list coding projects or show one status.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -1121,8 +1385,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–5 (Core + Obsidian + Research + Book + Video + Content Repurposing) are active. Etsy/Coding factories and Phase 6+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
-    "If Michael asks for Etsy/Coding factories, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 5 Content Repurposing, offer repurpose_start / channel tools (or video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–6 (Core + Obsidian + Research + Book + Video + Repurpose + Coding Engine) are active. Etsy/Website factories and Phase 7+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
+    "If Michael asks for Etsy/Website factories, coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 6 Coding Engine, offer code_start / code_loop (or repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -1133,13 +1397,14 @@ export async function buildRickSystemPrompt(
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
     "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
+    "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Etsy/Coding factories, Phase 6+, whole-book dumps, one-shot long videos, or spam-factory dumps → STRAY + offer Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Etsy/Website factories, Phase 7+, whole-book dumps, one-shot long videos, spam-factory dumps, or coding-factory dumps → STRAY + offer Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -1621,7 +1886,135 @@ export async function executeRickTool(
           args.project_id != null ? String(args.project_id) : undefined,
       });
 
-    case "book_status": {
+    
+    case "code_start": {
+      const r = await codeStart({
+        seedIdea: String(args.seed_idea ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "code_requirements":
+      return (await codeRequirements({ projectId: String(args.project_id ?? "") })).text;
+    case "code_market":
+      return (await codeMarket({ projectId: String(args.project_id ?? "") })).text;
+    case "code_competitors":
+      return (await codeCompetitors({ projectId: String(args.project_id ?? "") })).text;
+
+    case "code_spec": {
+      const r = await codeSpec({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "code_ux":
+      return (await codeUx({ projectId: String(args.project_id ?? "") })).text;
+
+    case "code_architecture": {
+      const r = await codeArchitecture({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "code_db":
+      return (await codeDb({ projectId: String(args.project_id ?? "") })).text;
+    case "code_backend":
+      return (await codeBackend({ projectId: String(args.project_id ?? "") })).text;
+    case "code_frontend":
+      return (await codeFrontend({ projectId: String(args.project_id ?? "") })).text;
+    case "code_ai":
+      return (await codeAi({ projectId: String(args.project_id ?? "") })).text;
+
+    case "code_test": {
+      const r = await codeTest({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "code_security":
+      return (await codeSecurity({ projectId: String(args.project_id ?? "") })).text;
+
+    case "code_deploy": {
+      const r = await codeDeploy({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "code_monitor":
+      return (await codeMonitor({ projectId: String(args.project_id ?? "") })).text;
+
+    case "code_loop": {
+      const r = await codeLoop({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "code_status":
+      return await codeStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
+case "book_status": {
       return await bookStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });

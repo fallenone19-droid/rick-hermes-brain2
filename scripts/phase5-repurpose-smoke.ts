@@ -40,8 +40,8 @@ async function main() {
     "repurpose_start ask is not STRAY",
   );
   assert(
-    /PHASE 5|Content Repurposing/i.test(strayReply("etsy factory")),
-    "stray names Phase 5",
+    /PHASE 6|Coding Engine|Content Repurposing/i.test(strayReply("etsy factory")),
+    "stray names Phase 6",
   );
 
   let r = await repurposeStart({
