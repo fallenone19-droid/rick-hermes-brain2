@@ -1,6 +1,6 @@
 # Phase 8 — Etsy Business Engine
 
-**Status:** IMPLEMENTED (fixture-first; human L3 before publish; no invented revenue)  
+**Status:** IMPLEMENTED (fixture-first; human L3 before publish; no invented revenue) — re-audit graded in `PHASE-8-AUDIT.md` (29P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-etsy/` · tools on Rick core · smoke `npm run smoke:phase8`
 
