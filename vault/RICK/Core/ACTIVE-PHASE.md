@@ -1,7 +1,7 @@
 # ACTIVE PHASE
 
-**Re-audit:** Phases 0–8 graded.  
-**Next unlock:** Michael says `next phase` → Phase 9 Opportunity.  
-**Gate:** Phase 10+ blocked until Michael accepts foundation.  
-See `rick/ACTIVE-PHASE.md` and `rick/core/PHASE-8-AUDIT.md`.  
+**Re-audit:** Phases 0–9 graded (all 0 GAP).  
+**Next unlock:** Michael says `accept foundation` → Phase 10 AI Lab.  
+**Gate:** Phase 10+ blocked until foundation acceptance.  
+See `rick/ACTIVE-PHASE.md` and `rick/core/PHASE-9-AUDIT.md`.  
 Updated: 2026-09-06

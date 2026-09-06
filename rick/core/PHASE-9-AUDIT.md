@@ -1,15 +1,15 @@
-# Phase 9 — Opportunity Engine audit
+# Phase 9 — Opportunity Engine audit (re-audit)
 
 **Date:** 2026-09-06  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 9  
 **Probe:** `npm run audit:phase9`  
 **Smokes:** `npm run smoke:phase9`  
-**Decision:** Phase 10 **not started**.
+**Series:** Final phase of sequential re-audit 0–9 — **Phase 10 blocked until foundation accept**
 
 ## Verdict
 
 **Phase 9 Opportunity Engine is present and fixture-smoke-green.**  
-Automated: **26 PASS / 1 PARTIAL / 0 GAP**.
+Hard automated GAPs: **none**.
 
 | Status | Count |
 |--------|------:|
@@ -19,28 +19,32 @@ Automated: **26 PASS / 1 PARTIAL / 0 GAP**.
 
 ## Checklist
 
-| # | Step | Result |
-|---|------|--------|
-| 1 | Scan | **PASS** |
-| 2 | Collect evidence (+ vault) | **PASS** |
-| 3 | Score | **PASS** |
-| 4 | Rank (+ vault) | **PASS** |
-| 5 | Challenge / kill criteria | **PASS** |
-| 6 | Experiment (L3 gated) | **PASS** |
-| 7 | Dashboard (no invented revenue) | **PASS** |
-| 8 | Track | **PASS** |
-| — | STRAY: opportunity factory / MMO / Phase 10 skip | **PASS** |
-| — | Tools / skill / vault gate | **PASS** |
-| — | Live market data feeds | **PARTIAL** |
+| # | Step / ask | Result | Evidence |
+|---|------------|--------|----------|
+| 1 | Scan | **PASS** | candidates scanned |
+| 2 | Collect evidence (+ vault) | **PASS** | evidence + `BUSINESS/Research/` path |
+| 3 | Score | **PASS** | scores present |
+| 4 | Rank (+ vault) | **PASS** | ranked list + `BUSINESS/Opportunities/` path |
+| 5 | Challenge / kill criteria | **PASS** | present |
+| 6 | Experiment (L3 gated) | **PASS** | requiresMichaelL3 |
+| 7 | Dashboard (no invented revenue) | **PASS** | top ids; clean copy |
+| 8 | Track | **PASS** | cadence present |
+| — | STRAY: opportunity factory / MMO / Phase 10 skip | **PASS** | blocked |
+| — | Tools / skill / vault gate | **PASS** | 10 tools; skill; deny without approval |
+| — | Live market data feeds | **PARTIAL** | later / Michael gate |
 
-## Evidence
+## Automated evidence
 
 ```text
 npm run smoke:phase9   → PASS
 npm run audit:phase9   → PASS 26 / PARTIAL 1 / GAP 0
 ```
 
-## Next
+## PARTIAL meaning
 
-Foundation audits **0–9 complete (automated)**.  
-Do **not** start Phase 10 until Michael accepts and live gates are satisfied.
+**Live market data feeds** — Phase 9 acceptance is scored opportunity workflow + no invented revenue. Live feeds are later / Michael gate.
+
+## Foundation rollup
+
+Sequential re-audit **Phases 0–9 complete** — all **0 GAP**.  
+Phase 10 remains blocked until Michael says **`accept foundation`**.

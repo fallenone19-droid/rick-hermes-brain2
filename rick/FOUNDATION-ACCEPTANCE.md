@@ -5,11 +5,11 @@
 **Purpose:** Michael sign-off gate before Phase 10 AI Lab begins.  
 **Status:** Automated audits **complete / 0 GAP**. Live gates still open.
 
-## Automated audit rollup (re-verified)
+## Automated audit rollup (re-audit series 2026-09-06)
 
 | Phase | Capability | PASS | PARTIAL | GAP |
 |------:|------------|-----:|--------:|----:|
-| 0 | Rick Core | 23 | 4 | **0** |
+| 0 | Rick Core | 27 | 2 | **0** |
 | 1 | Obsidian brain | 16 | 2 | **0** |
 | 2 | Research | 26 | 1 | **0** |
 | 3 | Book Intelligence | 26 | 1 | **0** |
@@ -20,8 +20,10 @@
 | 8 | Etsy | 29 | 1 | **0** |
 | 9 | Opportunity | 26 | 1 | **0** |
 
+**Re-audit series complete.** Phase 10 blocked until Michael says **`accept foundation`**.  
 Probes: `npm run audit:phase0` … `audit:phase9`  
-Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-9-AUDIT.md`
+Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-9-AUDIT.md`  
+Tracker: `rick/ACTIVE-PHASE.md`
 
 ## What PARTIAL means (not blockers)
 

@@ -1,6 +1,6 @@
 # Phase 9 — Opportunity Engine (Passive-Income Discovery)
 
-**Status:** IMPLEMENTED (fixture-first; scored dashboard; no invented revenue)  
+**Status:** IMPLEMENTED (fixture-first; scored dashboard; no invented revenue) — re-audit graded in `PHASE-9-AUDIT.md` (26P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-opportunity/` · tools on Rick core · smoke `npm run smoke:phase9`
 

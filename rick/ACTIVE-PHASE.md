@@ -2,8 +2,8 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Sequential re-audit — **one phase at a time**  
-**Current:** **Phase 8 graded** — waiting for Michael `next phase`  
-**Phase 10+:** blocked until foundation accept  
+**Current:** **Phase 9 graded** — foundation re-audit **0–9 complete**  
+**Phase 10+:** blocked until Michael **`accept foundation`**  
 **Updated:** 2026-09-06
 
 ## Re-audit progress
@@ -18,11 +18,12 @@
 | 5 Repurposing | **25 PASS / 1 PARTIAL / 0 GAP** | Done |
 | 6 Coding | **31 PASS / 1 PARTIAL / 0 GAP** | Done |
 | 7 Websites | **29 PASS / 1 PARTIAL / 0 GAP** | Done |
-| 8 Etsy | **29 PASS / 1 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
-| 9 | — | Not started this pass |
+| 8 Etsy | **29 PASS / 1 PARTIAL / 0 GAP** | Done |
+| 9 Opportunity | **26 PASS / 1 PARTIAL / 0 GAP** | Done — foundation gate |
 | 10–15 | — | Blocked |
 
 ## Gate
 
-Say **`next phase`** to audit Phase 9 Opportunity.  
-Do not skip ahead.
+Re-audit series **0–9 complete (0 GAP each).**  
+Say **`accept foundation`** to unlock Phase 10 AI Lab.  
+Do **not** start Phase 10 until then.
