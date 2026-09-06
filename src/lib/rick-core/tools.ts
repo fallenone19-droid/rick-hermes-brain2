@@ -31,6 +31,12 @@ import { routeModel } from "@/lib/rick-core/models";
 import { verifyCoreFoundation, formatVerify } from "@/lib/rick-core/verify";
 import { reportProgress, recentProgress } from "@/lib/rick-core/progress";
 import { VAULT_DIRECTORIES } from "@/lib/rick-core/obsidian";
+import {
+  queueResearchQuestion,
+  webResearchHook,
+  listResearchQueue,
+  formatResearchRequest,
+} from "@/lib/rick-core/research";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -284,6 +290,52 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "queue_research",
+      description:
+        "Phase 0 stub: queue a research question for Phase 2. Does not fetch the web.",
+      parameters: {
+        type: "object",
+        properties: {
+          question: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["question"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "web_research_hook",
+      description:
+        "Phase 0 web-research capability hook. Queues the query; live fetch is Phase 2.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_research_queue",
+      description: "List research questions queued for Phase 2.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -302,6 +354,7 @@ export async function buildRickSystemPrompt(
     "- Persistent memory, tasks, plans, tool use, skill loading",
     "- Model routing suggestions, verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
+    "- Research asks may be queued via hooks; live research is Phase 2 (do not pretend you fetched the web)",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
@@ -441,6 +494,24 @@ export async function executeRickTool(
       return await readSkill(String(args.skill_id ?? ""));
     case "vault_layout":
       return VAULT_DIRECTORIES.join("\n");
+    case "queue_research":
+      return formatResearchRequest(
+        await queueResearchQuestion({
+          question: String(args.question ?? ""),
+          lane: args.lane != null ? String(args.lane) : undefined,
+        }),
+      );
+    case "web_research_hook":
+      return JSON.stringify(
+        await webResearchHook({
+          query: String(args.query ?? ""),
+          lane: args.lane != null ? String(args.lane) : undefined,
+        }),
+        null,
+        2,
+      );
+    case "list_research_queue":
+      return JSON.stringify(await listResearchQueue(), null, 2);
     default:
       return `Unknown tool: ${name}`;
   }

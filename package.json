@@ -9,7 +9,8 @@
     "start": "next start --port 3847 --hostname 127.0.0.1",
     "lint": "eslint",
     "setup:hermes": "bash scripts/setup-hermes.sh",
-    "install:rick": "bash scripts/install-rick.sh"
+    "install:rick": "bash scripts/install-rick.sh",
+    "smoke:phase0": "tsx scripts/phase0-smoke.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

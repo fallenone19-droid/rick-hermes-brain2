@@ -19,3 +19,8 @@ export {
 export { VAULT_DIRECTORIES, vaultNoteStub } from "@/lib/rick-core/obsidian";
 export { verifyCoreFoundation, formatVerify } from "@/lib/rick-core/verify";
 export { routeModel } from "@/lib/rick-core/models";
+export {
+  queueResearchQuestion,
+  webResearchHook,
+  listResearchQueue,
+} from "@/lib/rick-core/research";

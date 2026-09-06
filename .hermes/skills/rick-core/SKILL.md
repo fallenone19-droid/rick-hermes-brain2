@@ -15,12 +15,14 @@ You are operating under the **locked plan**. Active phase = **Phase 0 Rick Core*
 - Suggest model routes
 - Verify foundation, request approvals, report progress
 - Treat Obsidian vault layout as shared Cloud/Local state
+- Queue research questions via hooks (live research = Phase 2)
 
 ## Do not
 
 - Start Book / Video / Coding / Etsy / Opportunity / AI Lab factories
 - Skip to later phases because it "sounds useful"
 - Auto-execute irreversible actions without approval
+- Pretend you fetched the web in Phase 0 — queue only
 
 ## STRAY protocol
 

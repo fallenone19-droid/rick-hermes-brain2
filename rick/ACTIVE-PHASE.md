@@ -27,12 +27,12 @@ If Michael asks for books, videos, Etsy, coding factories, Claude chapter drafts
 - [x] Project memory (memory scope `project`)
 - [x] Task management — `tasks.ts`
 - [x] Planning — `planning.ts`
-- [ ] Research hooks (stub only — full engine is Phase 2)
+- [x] Research hooks (stub only) — `research.ts` queues asks; no live fetch
 - [x] Tool calling — `RICK_CORE_TOOLS` wired in `agent.ts`
 - [x] Skill loading — list/read skill tools
 - [x] Model selection / routing — `models.ts`
 - [x] File management (vault layout + memory/task files)
-- [ ] Web research capability hook (Phase 2)
+- [x] Web research capability hook (Phase 0 stub → queues for Phase 2)
 - [x] Verification — `verify.ts`
 - [x] Error handling (agent error events + tool failures)
 - [x] Approval system — `approvals.ts`
@@ -44,10 +44,11 @@ If Michael asks for books, videos, Etsy, coding factories, Claude chapter drafts
 User: brainstorm children's robot story without committing.  
 Rick: treats as brainstorm, challenges, offers stronger directions — does not auto-start a book factory.
 
-**Demo mode:** passes this test via `brainstormAcceptanceReply`.
+**Automated:** `npm run smoke:phase0` → PASS (intent, stray, verify, research stub, memory, tasks, approvals, router).
 
-## Still open before Phase 0 = DONE
+## Still open before declaring Phase 0 DONE
 
-1. Live (non-demo) smoke with Ollama key: brainstorm turn + verify_core tool
-2. Optional research-hook stub only (no Phase 2 engine)
-3. Michael `pull-sync` + confirm Discord/Hermes sees `rick-core` skill
+1. Live (non-demo) smoke with Ollama API key in cockpit
+2. Michael `pull-sync` + confirm Hermes sees `rick-core` skill
+
+After those two, Phase 0 can close and Phase 1 vault polish / Phase 2 Research Engine may start.
