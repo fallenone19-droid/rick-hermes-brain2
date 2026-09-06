@@ -2,7 +2,7 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Sequential re-audit — **one phase at a time**  
-**Current:** **Phase 3 graded** — waiting for Michael `next phase`  
+**Current:** **Phase 4 graded** — waiting for Michael `next phase`  
 **Phase 10+:** blocked until foundation accept  
 **Updated:** 2026-09-06
 
@@ -13,11 +13,12 @@
 | 0 Core | **27 PASS / 2 PARTIAL / 0 GAP** | Done |
 | 1 Obsidian | **16 PASS / 2 PARTIAL / 0 GAP** | Done |
 | 2 Research | **26 PASS / 1 PARTIAL / 0 GAP** | Done |
-| 3 Book Intelligence | **26 PASS / 1 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
-| 4–9 | — | Not started this pass |
+| 3 Book Intelligence | **26 PASS / 1 PARTIAL / 0 GAP** | Done |
+| 4 Video | **33 PASS / 1 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
+| 5–9 | — | Not started this pass |
 | 10–15 | — | Blocked |
 
 ## Gate
 
-Say **`next phase`** to audit Phase 4 Video.  
+Say **`next phase`** to audit Phase 5 Repurposing.  
 Do not skip ahead.
