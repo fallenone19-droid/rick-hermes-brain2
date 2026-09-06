@@ -1,7 +1,7 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Audit focus (now):** Phases **0–4** automated done → next **Phase 5 Repurposing**  
+**Audit focus (now):** Phases **0–6** automated done → next **Phase 7 Websites**  
 **Code implemented through:** Phase 9 Opportunity Engine (paused for foundation audit)  
 **Phase 10+:** **blocked**  
 **Updated:** 2026-09-06
@@ -17,16 +17,18 @@ Ordered foundation audits. Phase 10 AI Lab **not** under construction.
 | 2 Research | `PHASE-2-AUDIT.md` | 26P / 1Part / 0Gap |
 | 3 Books | `PHASE-3-AUDIT.md` | 26P / 1Part / 0Gap |
 | 4 Video | `PHASE-4-AUDIT.md` | 33P / 1Part / 0Gap |
-| 5+ | pending | — |
+| 5 Repurpose | `PHASE-5-AUDIT.md` | 25P / 1Part / 0Gap |
+| 6 Coding | `PHASE-6-AUDIT.md` | 31P / 1Part / 0Gap |
+| 7+ | pending | — |
 
-Probes: `npm run audit:phase0` … `audit:phase4`
+Probes: `npm run audit:phase0` … `audit:phase6`
 
 ## Gate
 
 - Phase 10+ remain **STRAY / blocked**
-- Factory dumps / one-shot 30-min video / whole-book dumps remain **STRAY**
+- Factory dumps / one-shot 30-min / whole-book dumps remain **STRAY**
 - Shared vault Cloud Rick ↔ Local Rick is fundamental
 
 ## Next
 
-Audit Phase 5 Repurposing the same way (unless Michael holds for live gates).
+Audit Phase 7 Website Intelligence (unless Michael holds for live gates).

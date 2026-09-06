@@ -1,8 +1,8 @@
 # Phase 5 — Content Repurposing Engine
 
-**Status:** IMPLEMENTED (fixture-first; multi-channel package, no auto-post)  
+**Status:** IMPLEMENTED (fixture-first; multi-channel package, no auto-post) — audit in `PHASE-5-AUDIT.md`  
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Code:** `src/lib/rick-repurpose/` · tools on Rick core · smoke `npm run smoke:phase5`
+**Code:** `src/lib/rick-repurpose/` · tools on Rick core · smoke `npm run smoke:phase5` · audit `npm run audit:phase5`
 
 ## Goal
 

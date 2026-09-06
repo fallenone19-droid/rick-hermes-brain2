@@ -26,7 +26,9 @@
     "audit:phase1": "npx tsx scripts/phase1-capability-audit.ts",
     "audit:phase2": "npx tsx scripts/phase2-capability-audit.ts",
     "audit:phase3": "npx tsx scripts/phase3-capability-audit.ts",
-    "audit:phase4": "npx tsx scripts/phase4-capability-audit.ts"
+    "audit:phase4": "npx tsx scripts/phase4-capability-audit.ts",
+    "audit:phase5": "npx tsx scripts/phase5-capability-audit.ts",
+    "audit:phase6": "npx tsx scripts/phase6-capability-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
