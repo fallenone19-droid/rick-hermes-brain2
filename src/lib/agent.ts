@@ -1,10 +1,13 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import {
-  authHeaders,
-  resolveBaseUrl,
-} from "@/lib/ollama";
-import { listSkills, readSkill } from "@/lib/skills";
+  buildRickSystemPrompt,
+  executeRickTool,
+  RICK_CORE_TOOLS,
+  classifyIntent,
+  brainstormAcceptanceReply,
+  isFactoryStray,
+  strayReply,
+} from "@/lib/rick-core";
+import { authHeaders, resolveBaseUrl } from "@/lib/ollama";
 import type {
   AgentEvent,
   ChatMessage,
@@ -12,120 +15,47 @@ import type {
   ToolCall,
 } from "@/lib/types";
 
-const MEMORY_PATH = path.join(process.cwd(), ".hermes", "memory", "brain.json");
-const MAX_TOOL_ROUNDS = 6;
-
-const AGENT_TOOLS = [
-  {
-    type: "function",
-    function: {
-      name: "list_skills",
-      description:
-        "List Cursor-authored Hermes skills available in this brain repo.",
-      parameters: { type: "object", properties: {}, additionalProperties: false },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "read_skill",
-      description: "Read the full SKILL.md contents for a skill by id.",
-      parameters: {
-        type: "object",
-        properties: {
-          skill_id: {
-            type: "string",
-            description: "Skill folder name, e.g. cursor-brain",
-          },
-        },
-        required: ["skill_id"],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "remember",
-      description: "Persist a short fact or preference into agent memory.",
-      parameters: {
-        type: "object",
-        properties: {
-          key: { type: "string" },
-          value: { type: "string" },
-        },
-        required: ["key", "value"],
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "recall",
-      description: "Recall a memory by key, or list all memories if key omitted.",
-      parameters: {
-        type: "object",
-        properties: {
-          key: { type: "string" },
-        },
-        additionalProperties: false,
-      },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "hermes_export_hint",
-      description:
-        "Explain how to point Hermes CLI at this brain (cloud or local Ollama).",
-      parameters: {
-        type: "object",
-        properties: {
-          mode: {
-            type: "string",
-            enum: ["cloud", "local"],
-          },
-        },
-        required: ["mode"],
-        additionalProperties: false,
-      },
-    },
-  },
-] as const;
-
-const SYSTEM_PROMPT = `You are Hermes Brain — the Cursor-authored mind for a Hermes Agent running on Ollama (cloud or local).
-
-You help the user:
-1. Configure Hermes + Ollama Cloud / local Ollama
-2. Use and extend skills in this repo (.hermes/skills)
-3. Remember durable preferences via the remember/recall tools
-4. Design agent workflows they can run in Hermes CLI or this cockpit
-
-Be concrete. Prefer short actionable steps over essays.
-When uncertain about their machine, ask one clarifying question.
-You have tools — use them when they help.`;
+const MAX_TOOL_ROUNDS = 8;
 
 export async function* runAgent(opts: {
   config: ConnectionConfig;
   messages: ChatMessage[];
 }): AsyncGenerator<AgentEvent> {
   const { config } = opts;
+  const lastUser = [...opts.messages].reverse().find((m) => m.role === "user");
+  const userText = lastUser?.content?.trim() ?? "";
+
+  if (userText && isFactoryStray(userText)) {
+    const text = strayReply(userText);
+    yield { type: "status", message: "Phase gate: STRAY blocked" };
+    yield { type: "token", text };
+    yield { type: "done", message: text };
+    return;
+  }
 
   if (config.mode === "demo") {
     yield* runDemo(opts.messages);
     return;
   }
 
+  const system = await buildRickSystemPrompt(config.mode);
+  const intent = userText ? classifyIntent(userText) : null;
+  const systemWithIntent = intent
+    ? `${system}\n\n## Current turn intent\n${JSON.stringify(intent)}`
+    : system;
+
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: systemWithIntent },
     ...opts.messages.filter((m) => m.role !== "system"),
   ];
 
   const base = resolveBaseUrl(config.mode, config.baseUrl);
 
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    yield { type: "status", message: `Thinking (round ${round + 1})…` };
+    yield {
+      type: "status",
+      message: `Rick Core thinking (round ${round + 1})…`,
+    };
 
     const res = await fetch(`${base}/chat/completions`, {
       method: "POST",
@@ -133,7 +63,7 @@ export async function* runAgent(opts: {
       body: JSON.stringify({
         model: config.model,
         messages: messages.map(toOpenAIMessage),
-        tools: AGENT_TOOLS,
+        tools: RICK_CORE_TOOLS,
         tool_choice: "auto",
         stream: false,
         temperature: 0.4,
@@ -188,17 +118,13 @@ export async function* runAgent(opts: {
 
     for (const call of toolCalls) {
       const args = safeParseArgs(call.function.arguments);
-      yield {
-        type: "tool_start",
-        name: call.function.name,
+      yield { type: "tool_start", name: call.function.name, args };
+      const result = await executeRickTool(
+        call.function.name,
         args,
-      };
-      const result = await executeTool(call.function.name, args);
-      yield {
-        type: "tool_result",
-        name: call.function.name,
-        result,
-      };
+        config.mode,
+      );
+      yield { type: "tool_result", name: call.function.name, result };
       messages.push({
         role: "tool",
         tool_call_id: call.id,
@@ -214,117 +140,78 @@ export async function* runAgent(opts: {
   };
 }
 
-async function* runDemo(
-  messages: ChatMessage[],
-): AsyncGenerator<AgentEvent> {
+async function* runDemo(messages: ChatMessage[]): AsyncGenerator<AgentEvent> {
   const last = [...messages].reverse().find((m) => m.role === "user");
-  const q = last?.content?.toLowerCase() ?? "";
+  const q = last?.content ?? "";
+  const lower = q.toLowerCase();
 
-  yield { type: "status", message: "Demo brain online (no API key)…" };
-  await sleep(350);
+  yield { type: "status", message: "Rick Core demo mode (no API key)…" };
+  await sleep(250);
 
-  if (q.includes("skill")) {
-    yield { type: "tool_start", name: "list_skills", args: {} };
-    const skills = await listSkills();
-    const result = JSON.stringify(skills, null, 2);
-    yield { type: "tool_result", name: "list_skills", result };
-    const text = `In demo mode I can still read this repo's brain skills:\n\n${skills
-      .map((s) => `• **${s.name}** (\`${s.id}\`) — ${s.description}`)
-      .join("\n")}\n\nAdd an Ollama Cloud API key in Connect to run a live model.`;
+  if (isFactoryStray(q)) {
+    const text = strayReply(q);
     yield { type: "token", text };
     yield { type: "done", message: text };
     return;
   }
 
-  const text = `I'm Hermes Brain in **demo mode**.
+  const intent = classifyIntent(q);
+  if (intent.kind === "brainstorm" || /robot|children'?s story|kids book/i.test(q)) {
+    yield {
+      type: "tool_start",
+      name: "classify_intent",
+      args: { text: q },
+    };
+    yield {
+      type: "tool_result",
+      name: "classify_intent",
+      result: JSON.stringify(intent, null, 2),
+    };
+    const text = brainstormAcceptanceReply(q);
+    yield { type: "token", text };
+    yield { type: "done", message: text };
+    return;
+  }
 
-To go live:
-1. Create a key at https://ollama.com/settings/keys
-2. Paste it in Connect → Ollama Cloud
-3. Pick a tool-capable cloud model (e.g. \`qwen3.5:cloud\`)
+  if (lower.includes("core status") || lower.includes("verify")) {
+    const { verifyCoreFoundation, formatVerify } = await import(
+      "@/lib/rick-core/verify"
+    );
+    yield { type: "tool_start", name: "verify_core", args: {} };
+    const result = formatVerify(await verifyCoreFoundation());
+    yield { type: "tool_result", name: "verify_core", result };
+    yield { type: "token", text: result };
+    yield { type: "done", message: result };
+    return;
+  }
 
-Or point at local Ollama (\`http://127.0.0.1:11434/v1\`) with a tool model like \`gemma4:31b\`.
+  if (lower.includes("skill")) {
+    const { listSkills } = await import("@/lib/skills");
+    yield { type: "tool_start", name: "list_skills", args: {} };
+    const skills = await listSkills();
+    const result = JSON.stringify(skills, null, 2);
+    yield { type: "tool_result", name: "list_skills", result };
+    const text = `Phase 0 demo — brain skills:\n\n${skills
+      .map((s) => `• **${s.name}** (\`${s.id}\`) — ${s.description}`)
+      .join("\n")}`;
+    yield { type: "token", text };
+    yield { type: "done", message: text };
+    return;
+  }
 
-Ask me about **skills**, Hermes setup, or say what you want this agent to do.`;
+  const text = `I'm **Rick Core** (Phase 0) in demo mode.
+
+Active work: conversation, intent, memory, tasks, tools, skills, model routing, verification, approvals, Obsidian layout.
+Not active: book/video/coding/Etsy factories (say that and I'll answer **STRAY**).
+
+Try:
+- brainstorm a kids' robot story (intent test)
+- "core status" / verify
+- ask about skills
+
+Add an Ollama Cloud key in Connect to go live.`;
   yield { type: "token", text };
   yield { type: "done", message: text };
-}
-
-async function executeTool(
-  name: string,
-  args: Record<string, unknown>,
-): Promise<string> {
-  try {
-    switch (name) {
-      case "list_skills": {
-        const skills = await listSkills();
-        return JSON.stringify(skills, null, 2);
-      }
-      case "read_skill": {
-        const id = String(args.skill_id ?? "");
-        return await readSkill(id);
-      }
-      case "remember": {
-        const key = String(args.key ?? "");
-        const value = String(args.value ?? "");
-        const mem = await loadMemory();
-        mem[key] = { value, updatedAt: new Date().toISOString() };
-        await saveMemory(mem);
-        return JSON.stringify({ ok: true, key });
-      }
-      case "recall": {
-        const mem = await loadMemory();
-        const key = args.key != null ? String(args.key) : null;
-        if (key) return JSON.stringify(mem[key] ?? null, null, 2);
-        return JSON.stringify(mem, null, 2);
-      }
-      case "hermes_export_hint": {
-        const mode = String(args.mode ?? "cloud");
-        if (mode === "local") {
-          return [
-            "Hermes local Ollama:",
-            "1. ollama serve && ollama pull gemma4:31b",
-            "2. Copy hermes/config.local.yaml.example → ~/.hermes/config.yaml",
-            "3. Run: npm run setup:hermes",
-            "4. hermes chat",
-          ].join("\n");
-        }
-        return [
-          "Hermes Ollama Cloud:",
-          "1. export OLLAMA_API_KEY=… and OLLAMA_BASE_URL=https://ollama.com/v1",
-          "2. Copy hermes/config.cloud.yaml.example → ~/.hermes/config.yaml",
-          "3. Point skills.external_dirs at this repo's .hermes/skills",
-          "4. hermes model → Ollama Cloud → pick qwen3.5:cloud (or similar)",
-          "5. hermes chat",
-        ].join("\n");
-      }
-      default:
-        return `Unknown tool: ${name}`;
-    }
-  } catch (err) {
-    return `Tool error: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
-
-async function loadMemory(): Promise<
-  Record<string, { value: string; updatedAt: string }>
-> {
-  try {
-    const raw = await fs.readFile(MEMORY_PATH, "utf8");
-    return JSON.parse(raw) as Record<
-      string,
-      { value: string; updatedAt: string }
-    >;
-  } catch {
-    return {};
-  }
-}
-
-async function saveMemory(
-  mem: Record<string, { value: string; updatedAt: string }>,
-) {
-  await fs.mkdir(path.dirname(MEMORY_PATH), { recursive: true });
-  await fs.writeFile(MEMORY_PATH, JSON.stringify(mem, null, 2) + "\n", "utf8");
 }
 
 function toOpenAIMessage(m: ChatMessage) {

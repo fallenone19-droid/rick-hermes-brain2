@@ -3,15 +3,17 @@
 **LOCKED PLAN is canon.** See `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`.
 
 ## Active now
-- **PHASE 0 — Rick Core** (Cursor Stage 1)
-- Book chapter drafting (CH03/CH06) = **PAUSED** — not active phase
-- Do not skip to Book / Video / Coding / Etsy factories
+- **PHASE 0 — Rick Core** (in progress, foundation scaffolded)
+- Code: `src/lib/rick-core/*` wired through `src/lib/agent.ts`
+- Vault stubs: `vault/` + `scripts/init-obsidian-vault.ps1`
+- Skill: `.hermes/skills/rick-core/SKILL.md`
+- Book drafting / factories = **PAUSED** (STRAY if requested)
 
 ## Next
 1. `pull-sync`
-2. Start Phase 0 Core work only (intent, memory, tasks, tools, skills, routing, verification, approvals, Obsidian)
-3. Phase 1 vault structure with / right after Core scaffolding
-4. Flag STRAY if work jumps ahead
+2. Optional: open cockpit in demo mode and try the robot-story brainstorm
+3. With Ollama key: live smoke of intent + `verify_core`
+4. Only after Phase 0 checklist closes → Phase 1 polish / Phase 2 Research
 
 ## Pull-sync
 ```powershell
@@ -19,6 +21,5 @@ powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-br
 ```
 
 ## Paused (not deleted)
-- CH03 edited draft: `rick/books/drafts/CH03-draft.md`
-- CH06 handoff: `rick/books/handoffs/CH06-claude-handoff.md`
-- Resume only when Phase 3 (Book Intelligence) is active, or Michael explicitly unlocks a carve-out in the locked plan
+- CH03 edited draft + CH06 handoff under `rick/books/`
+- Resume only when Phase 3 (Book Intelligence) is active

@@ -1,0 +1,455 @@
+import {
+  classifyIntent,
+  brainstormAcceptanceReply,
+  isFactoryStray,
+  strayReply,
+} from "@/lib/rick-core/intent";
+import {
+  remember,
+  recall,
+  loadCoreMemory,
+  memoryContextBlock,
+} from "@/lib/rick-core/memory";
+import {
+  addTask,
+  listTasks,
+  updateTask,
+  tasksContextBlock,
+} from "@/lib/rick-core/tasks";
+import {
+  buildPlan,
+  defaultCorePlanForIntent,
+  formatPlan,
+} from "@/lib/rick-core/planning";
+import {
+  requestApproval,
+  resolveApproval,
+  listPendingApprovals,
+  formatApproval,
+} from "@/lib/rick-core/approvals";
+import { routeModel } from "@/lib/rick-core/models";
+import { verifyCoreFoundation, formatVerify } from "@/lib/rick-core/verify";
+import { reportProgress, recentProgress } from "@/lib/rick-core/progress";
+import { VAULT_DIRECTORIES } from "@/lib/rick-core/obsidian";
+import { listSkills, readSkill } from "@/lib/skills";
+import type { ProviderMode } from "@/lib/types";
+import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
+
+export const RICK_CORE_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "classify_intent",
+      description:
+        "Classify user intent (brainstorm vs command vs question). Use before acting.",
+      parameters: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "remember",
+      description: "Persist user preference, project fact, or durable fact.",
+      parameters: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          value: { type: "string" },
+          scope: {
+            type: "string",
+            enum: ["user", "project", "fact", "session"],
+          },
+          project_id: { type: "string" },
+        },
+        required: ["key", "value"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "recall",
+      description: "Recall memory by key/scope, or dump structured memory.",
+      parameters: {
+        type: "object",
+        properties: {
+          key: { type: "string" },
+          scope: {
+            type: "string",
+            enum: ["user", "project", "fact", "session"],
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_add",
+      description: "Add a Phase-aware task to Rick's task list.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string" },
+          phase: { type: "string" },
+          project_id: { type: "string" },
+          notes: { type: "string" },
+          needs_approval: { type: "boolean" },
+        },
+        required: ["title"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_list",
+      description: "List Rick tasks, optionally filtered by status.",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            enum: ["todo", "doing", "blocked", "done", "cancelled"],
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_update",
+      description: "Update a task status/notes.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_id: { type: "string" },
+          status: {
+            type: "string",
+            enum: ["todo", "doing", "blocked", "done", "cancelled"],
+          },
+          notes: { type: "string" },
+        },
+        required: ["task_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "make_plan",
+      description:
+        "Create a short plan for the current ask without starting factories.",
+      parameters: {
+        type: "object",
+        properties: {
+          goal: { type: "string" },
+          steps: { type: "array", items: { type: "string" } },
+        },
+        required: ["goal"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "request_approval",
+      description: "Queue an approval gate before consequential work.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string" },
+          reason: { type: "string" },
+          level: { type: "integer", minimum: 0, maximum: 4 },
+        },
+        required: ["action", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_approvals",
+      description: "List pending approval requests.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "resolve_approval",
+      description: "Mark an approval approved or rejected (Michael decision).",
+      parameters: {
+        type: "object",
+        properties: {
+          approval_id: { type: "string" },
+          status: { type: "string", enum: ["approved", "rejected"] },
+        },
+        required: ["approval_id", "status"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "route_model",
+      description: "Recommend which model lane to use for this turn.",
+      parameters: {
+        type: "object",
+        properties: { intent_kind: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "report_progress",
+      description: "Log a progress event for the active phase.",
+      parameters: {
+        type: "object",
+        properties: {
+          message: { type: "string" },
+          percent: { type: "number" },
+        },
+        required: ["message"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "verify_core",
+      description: "Run Phase 0 foundation verification checks.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "list_skills",
+      description: "List Hermes skills in this brain repo.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_skill",
+      description: "Read a skill SKILL.md by id.",
+      parameters: {
+        type: "object",
+        properties: { skill_id: { type: "string" } },
+        required: ["skill_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "vault_layout",
+      description: "Return the locked Obsidian vault directory layout.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+] as const;
+
+export async function buildRickSystemPrompt(
+  mode: ProviderMode,
+): Promise<string> {
+  const store = await loadCoreMemory();
+  const tasks = await listTasks();
+  const pending = await listPendingApprovals();
+  return [
+    "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
+    "Locked plan is canon: Phase 0 Rick Core is ACTIVE. Do not start Book/Video/Coding/Etsy factories.",
+    "If Michael asks to skip ahead: say **STRAY**, name the active phase, return to Core.",
+    "",
+    "Core duties:",
+    "- Understand normal human language (brainstorm ≠ command)",
+    "- Persistent memory, tasks, plans, tool use, skill loading",
+    "- Model routing suggestions, verification, approvals, progress",
+    "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
+    "",
+    "Behavior rules:",
+    "- Brainstorm → challenge + alternatives; never auto-start a factory",
+    "- Commands that leave Phase 0 → STRAY + offer Core-legal next step",
+    "- Irreversible actions → request_approval first",
+    "- Be direct, dry, practical — no butler tone",
+    "",
+    `Runtime mode: ${mode}`,
+    memoryContextBlock(store),
+    tasksContextBlock(tasks),
+    pending.length
+      ? `## Pending approvals\n${pending.map(formatApproval).join("\n")}`
+      : "## Pending approvals\n(none)",
+  ].join("\n");
+}
+
+export async function executeRickTool(
+  name: string,
+  args: Record<string, unknown>,
+  mode: ProviderMode,
+): Promise<string> {
+  switch (name) {
+    case "classify_intent":
+      return JSON.stringify(classifyIntent(String(args.text ?? "")), null, 2);
+    case "remember":
+      return JSON.stringify(
+        await remember({
+          key: String(args.key ?? ""),
+          value: String(args.value ?? ""),
+          scope:
+            (args.scope as "user" | "project" | "fact" | "session") ?? "fact",
+          projectId:
+            args.project_id != null ? String(args.project_id) : undefined,
+        }),
+        null,
+        2,
+      );
+    case "recall":
+      return JSON.stringify(
+        await recall({
+          key: args.key != null ? String(args.key) : undefined,
+          scope: args.scope as
+            | "user"
+            | "project"
+            | "fact"
+            | "session"
+            | undefined,
+        }),
+        null,
+        2,
+      );
+    case "task_add":
+      return JSON.stringify(
+        await addTask({
+          title: String(args.title ?? ""),
+          phase: args.phase != null ? String(args.phase) : "PHASE 0",
+          projectId:
+            args.project_id != null ? String(args.project_id) : undefined,
+          notes: args.notes != null ? String(args.notes) : undefined,
+          needsApproval: Boolean(args.needs_approval),
+        }),
+        null,
+        2,
+      );
+    case "task_list":
+      return JSON.stringify(
+        await listTasks({ status: args.status as TaskStatus | undefined }),
+        null,
+        2,
+      );
+    case "task_update":
+      return JSON.stringify(
+        await updateTask(String(args.task_id ?? ""), {
+          status: args.status as TaskStatus | undefined,
+          notes: args.notes != null ? String(args.notes) : undefined,
+        }),
+        null,
+        2,
+      );
+    case "make_plan": {
+      const goal = String(args.goal ?? "");
+      const steps = Array.isArray(args.steps)
+        ? args.steps.map(String)
+        : undefined;
+      const plan = steps?.length
+        ? buildPlan(goal, steps)
+        : defaultCorePlanForIntent("plan", goal);
+      return formatPlan(plan);
+    }
+    case "request_approval":
+      return formatApproval(
+        await requestApproval({
+          action: String(args.action ?? ""),
+          reason: String(args.reason ?? ""),
+          level:
+            args.level != null
+              ? (Number(args.level) as ApprovalLevel)
+              : undefined,
+        }),
+      );
+    case "list_approvals": {
+      const list = await listPendingApprovals();
+      return list.length
+        ? list.map(formatApproval).join("\n")
+        : "No pending approvals.";
+    }
+    case "resolve_approval": {
+      const req = await resolveApproval(
+        String(args.approval_id ?? ""),
+        args.status as "approved" | "rejected",
+      );
+      return req ? formatApproval(req) : "Approval not found.";
+    }
+    case "route_model":
+      return JSON.stringify(
+        routeModel({
+          mode,
+          intentKind:
+            args.intent_kind != null ? String(args.intent_kind) : undefined,
+        }),
+        null,
+        2,
+      );
+    case "report_progress":
+      return JSON.stringify(
+        await reportProgress(String(args.message ?? ""), {
+          percent: args.percent != null ? Number(args.percent) : undefined,
+        }),
+        null,
+        2,
+      );
+    case "verify_core":
+      return formatVerify(await verifyCoreFoundation());
+    case "list_skills":
+      return JSON.stringify(await listSkills(), null, 2);
+    case "read_skill":
+      return await readSkill(String(args.skill_id ?? ""));
+    case "vault_layout":
+      return VAULT_DIRECTORIES.join("\n");
+    default:
+      return `Unknown tool: ${name}`;
+  }
+}
+
+export {
+  classifyIntent,
+  brainstormAcceptanceReply,
+  isFactoryStray,
+  strayReply,
+  recentProgress,
+};

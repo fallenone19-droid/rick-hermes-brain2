@@ -1,27 +1,63 @@
-# Create shared Obsidian vault for Rick + Jeeves (Windows)
+# Init Obsidian vault from locked Rick plan (Phase 1 layout)
 #   powershell -ExecutionPolicy Bypass -File ./scripts/init-obsidian-vault.ps1
+#
+# Default vault path — change if your Desktop path differs.
 
 $ErrorActionPreference = "Stop"
 $Vault = "C:\Users\falle\OneDrive\Desktop\RickVault"
 
 Write-Host "==> Vault: $Vault"
+
 $dirs = @(
-  "00 Agent\Rick",
-  "00 Agent\Jeeves",
-  "01 Human",
-  "02 Current State",
-  "03 Projects\Kids Media",
-  "03 Projects\Books",
-  "03 Projects\Code",
-  "03 Projects\Agent Lab",
-  "04 Research",
-  "05 Decisions",
-  "06 Procedures",
-  "07 Knowledge",
-  "08 Ideas",
-  "09 History",
-  "10 Archive"
+  "RICK\Core",
+  "RICK\Memory",
+  "RICK\User",
+  "RICK\Projects",
+  "RICK\Skills",
+  "RICK\Research",
+  "RICK\Decisions",
+  "RICK\Tasks",
+  "RICK\Experiments",
+  "RICK\Market Intelligence",
+  "RICK\Models",
+  "RICK\Agents",
+  "RICK\Logs",
+  "BOOKS\Ideas",
+  "BOOKS\Research",
+  "BOOKS\Story Bibles",
+  "BOOKS\Manuscripts",
+  "BOOKS\Publishing",
+  "VIDEOS\Channels",
+  "VIDEOS\Research",
+  "VIDEOS\Scripts",
+  "VIDEOS\Characters",
+  "VIDEOS\Scenes",
+  "VIDEOS\Assets",
+  "VIDEOS\Projects",
+  "VIDEOS\Published",
+  "CODING\Projects",
+  "CODING\Specifications",
+  "CODING\Architecture",
+  "CODING\Tests",
+  "CODING\Releases",
+  "ETSY\Stores",
+  "ETSY\Products",
+  "ETSY\Research",
+  "ETSY\Listings",
+  "ETSY\Marketing",
+  "ETSY\Analytics",
+  "BUSINESS\Opportunities",
+  "BUSINESS\Experiments",
+  "BUSINESS\Revenue",
+  "BUSINESS\Research",
+  "AI_LAB\Models",
+  "AI_LAB\Datasets",
+  "AI_LAB\Training",
+  "AI_LAB\Evaluations",
+  "AI_LAB\Experiments",
+  "AI_LAB\Deployments"
 )
+
 foreach ($d in $dirs) {
   New-Item -ItemType Directory -Force -Path (Join-Path $Vault $d) | Out-Null
 }
@@ -38,141 +74,40 @@ function Write-Note($rel, $body) {
 
 $today = Get-Date -Format "yyyy-MM-dd"
 
-Write-Note "00 Agent\Rick\Identity.md" @"
+Write-Note "RICK\Core\ACTIVE-PHASE.md" @"
 ---
-type: identity
-agent: rick
-authority: canonical
+title: Active phase
 updated: $today
 ---
-# Rick — Identity
 
-Sanchez-voiced production agent. Cloud + Discord bias.
-See git brain ``rick/SOUL.md`` and ``rick/CHARTER.md``.
+# Active phase
+
+**PHASE 0 — Rick Core**
+
+Do not skip ahead. Factories (Books / Videos / Coding / Etsy) stay off until Core is complete.
 "@
 
-Write-Note "00 Agent\Jeeves\Identity.md" @"
+Write-Note "RICK\Core\README.md" @"
 ---
-type: identity
-agent: jeeves
-authority: canonical
+title: Rick Core
 updated: $today
 ---
-# Jeeves — Identity
 
-Valet-voiced local production agent. Same mission as Rick.
-See git brain ``jeeves/SOUL.md`` and shared ``CHARTER.md``.
+# Rick Core
+
+Shared state for Cloud Rick and Local Rick. Phase 0 owns this tree.
 "@
 
-Write-Note "00 Agent\Authority Registry.md" @"
+Write-Note "RICK\User\Preferences.md" @"
 ---
-type: authority
-authority: canonical
+title: User preferences
 updated: $today
 ---
-# Authority Registry
 
-Shared L0–L4. Source of truth: git ``rick/CHARTER.md``.
-Capability ≠ authority. Fail closed when unclear.
-Uploads, money, publish = L3 (Michael OK each time).
+# User preferences
+
+Fill as Rick learns Michael's defaults (tone, lanes, hard rules).
 "@
 
-Write-Note "01 Human\User Model.md" @"
----
-type: user-model
-authority: canonical
-updated: $today
----
-# User Model — Michael
-
-Provisional. Source: git ``rick/HUMAN-MODEL.md``.
-Update only on repeated evidence.
-"@
-
-Write-Note "02 Current State\Current Objective.md" @"
----
-type: current-objective
-authority: canonical
-updated: $today
----
-# Current Objective
-
-1. Wire shared Obsidian vault (read-only for agents first).
-2. Keep Rick on Discord; stand up Jeeves local profile.
-3. Kids media + passive-income pipeline design.
-4. Continue blueprint maturation.
-"@
-
-Write-Note "02 Current State\Active Projects.md" @"
----
-type: active-projects
-authority: canonical
-updated: $today
----
-# Active Projects
-
-- Rick Hermes brain (git)
-- Discord gateway (Rick)
-- Jeeves local twin (profile + local model)
-- Kids media / YouTube+TikTok (pre-production)
-- Book outline
-- Agent lab
-"@
-
-Write-Note "03 Projects\Kids Media\PROJECT_STATUS.md" @"
----
-type: project-status
-project: Kids Media
-status: active
-authority: canonical
-updated: $today
----
-# Kids Media — Status
-
-## Current State
-Pipeline defined in skills; no channels confirmed in vault yet.
-
-## Completed
-- Mission + charter lanes
-- media-passive-income skill
-
-## In Progress
-- Vault + production templates
-
-## Blocked
-- Channel names / posting cadence (Michael)
-
-## Next Actions
-- Confirm YouTube/TikTok channel targets
-- First series bible stub
-"@
-
-Write-Note "06 Procedures\Pull Sync.md" @"
----
-type: procedure
-updated: $today
----
-# Pull Sync
-
-``````powershell
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
-``````
-
-Syncs Rick home + Jeeves shared brain from git.
-"@
-
-Write-Note "README.md" @"
-# RickVault
-
-Shared Obsidian knowledge for **Rick** (cloud) and **Jeeves** (local).
-
-- Agents: read-only until Michael grants write (L3)
-- Canonical docs win on conflicts
-- See git ``rick/OBSIDIAN-BLUEPRINT.md`` and ``rick/MEMORY-POLICY.md``
-
-Open this folder as a vault in Obsidian: File → Open folder as vault.
-"@
-
-Write-Host ""
-Write-Host "Done. Open in Obsidian: File → Open folder as vault → $Vault"
-Write-Host "Agents stay read-only until you grant write."
+Write-Host "==> Done. Open this folder as an Obsidian vault."
+Write-Host "    Repo mirror stubs also live under .\vault\"
