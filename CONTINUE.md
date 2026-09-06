@@ -19,14 +19,13 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] Coding training lane started (`rick/coding/` + `coding-training` skill)
 
 ## Active now
-- **CH03 Claude draft in git** — `rick/books/drafts/CH03-draft.md`
-- Continuity check: **PASS** (`rick/books/drafts/CH03-continuity.md`)
+- **CH03 edited draft** — `rick/books/drafts/CH03-draft.md` (edit pass done)
+- Continuity: **PASS** (`rick/books/drafts/CH03-continuity.md`)
 - Book spine 12/12 briefs complete
 
 ## Next (Michael)
-1. `pull-sync` to get draft + continuity notes
-2. Edit pass on CH03 (optional notes in continuity file)
-3. L3 publish decision — or say `go` for Ch 6 Claude handoff
+1. `pull-sync` to get edited CH03
+2. L3 publish decision — or say `go` for Ch 6 Claude handoff
 
 ## Normal loop
 ```powershell
