@@ -1,8 +1,8 @@
 # Phase 3 — Book Intelligence Engine
 
-**Status:** IMPLEMENTED (fixture-first; chapter-by-chapter)  
+**Status:** IMPLEMENTED (fixture-first; chapter-by-chapter) — audit in `PHASE-3-AUDIT.md`  
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Code:** `src/lib/rick-books/` · tools on Rick core · smoke `npm run smoke:phase3`
+**Code:** `src/lib/rick-books/` · tools on Rick core · smoke `npm run smoke:phase3` · audit `npm run audit:phase3`
 
 ## Goal
 

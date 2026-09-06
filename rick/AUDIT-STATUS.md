@@ -10,8 +10,8 @@
 |------|--------|
 | Phase 0 Rick Core | Code + smoke green; **capability audit** 23P/4Part/0Gap; Michael live Ollama gate open |
 | Phase 1 Obsidian vault | Schema + retrieval smoke green; **capability audit** 16P/2Part/0Gap; Michael local vault gate open |
-| Phase 2 Research | Implemented + smoke |
-| Phase 3 Book Intelligence | Implemented + smoke (chapter-by-chapter) |
+| Phase 2 Research | Implemented + smoke; **capability audit** 26P/1Part/0Gap |
+| Phase 3 Book Intelligence | Implemented + smoke; **capability audit** 26P/1Part/0Gap |
 | Phase 4 Video Intelligence | Implemented + smoke (scene-by-scene) |
 | Phase 5 Repurposing | Implemented + smoke |
 | Phase 6 Coding Engine | Implemented + smoke (write→run→test→fix) |
