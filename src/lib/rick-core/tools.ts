@@ -221,6 +221,16 @@ import {
   autonomySyncVault,
   autonomyStatus,
 } from "@/lib/rick-autonomy/pipeline";
+import {
+  learnRecord,
+  learnMeasure,
+  learnLesson,
+  learnStrategy,
+  learnNext,
+  learnPolicy,
+  learnSyncVault,
+  learnStatus,
+} from "@/lib/rick-learn/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, ModelLane, TaskStatus } from "@/lib/rick-core/types";
@@ -2677,6 +2687,137 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "learn_record",
+      description:
+        "Phase 14: record an action+result for a domain (etsy/youtube/books/apps/businesses).",
+      parameters: {
+        type: "object",
+        properties: {
+          domain: { type: "string" },
+          action: { type: "string" },
+          result: { type: "string" },
+          outcome: { type: "string" },
+          metrics_json: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["domain", "action", "result"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_measure",
+      description:
+        "Phase 14: measure a learn record from stated metrics only (never invent).",
+      parameters: {
+        type: "object",
+        properties: {
+          record_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_lesson",
+      description: "Phase 14: extract a durable lesson from a measurement.",
+      parameters: {
+        type: "object",
+        properties: {
+          measurement_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_strategy",
+      description: "Phase 14: update domain strategy from a lesson.",
+      parameters: {
+        type: "object",
+        properties: {
+          domain: { type: "string" },
+          lesson_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_next",
+      description:
+        "Phase 14: propose next action from current domain strategy.",
+      parameters: {
+        type: "object",
+        properties: {
+          domain: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_policy",
+      description: "Phase 14: show learn-loop policies (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_sync_vault",
+      description: "Phase 14: propose Learn vault notes under RICK/Learn/.",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "learn_status",
+      description: "Phase 14: Learn-from-results status snapshot.",
+      parameters: {
+        type: "object",
+        properties: { detail: { type: "boolean" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "foundation_accept",
       description: "Record Michael foundation acceptance (unlocks Phase 10+).",
       parameters: {
@@ -2700,8 +2841,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–13 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid + Autonomy). Phase 14–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions.",
-    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 14+: say **STRAY**, name Phase 13 Autonomy, offer autonomy_levels / autonomy_recommend / autonomy_gate / autonomy_escalate / autonomy_status (or hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–14 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid + Autonomy + Learn). Phase 15 remains STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions. Learn = AI→action→result→measure→learn→strategy→next across etsy/youtube/books/apps/businesses; never invent metrics.",
+    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 15: say **STRAY**, name Phase 14 Learn, offer learn_record / learn_measure / learn_lesson / learn_strategy / learn_next / learn_status (or hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -2718,13 +2859,14 @@ export async function buildRickSystemPrompt(
     "- Models: use model_list / model_route / model_set_pref / model_clear_pref / model_health / model_policy / model_sync_vault / model_status. Never forever-lock.",
     "- Hybrid: use hybrid_classify / hybrid_route / hybrid_policy / hybrid_sync_vault / hybrid_status. Private/cheap/offline → local; powerful/specialized → cloud. Results land in shared vault.",
     "- Autonomy: use autonomy_levels / autonomy_recommend / autonomy_set / autonomy_gate / autonomy_escalate / autonomy_policy / autonomy_sync_vault / autonomy_status. L0→L5; escalate important decisions (especially at L5).",
+    "- Learn: use learn_record / learn_measure / learn_lesson / learn_strategy / learn_next / learn_policy / learn_sync_vault / learn_status. Closed loop across etsy/youtube/books/apps/businesses; never invent metrics.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Phase 14+, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Autonomy / Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Phase 15, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Learn / Autonomy / Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -4195,6 +4337,177 @@ case "book_status": {
     case "autonomy_status":
       await assertPhaseAllowed(13);
       return (await autonomyStatus({ detail: args.detail === true })).text;
+    case "learn_record": {
+      await assertPhaseAllowed(14);
+      const r = await learnRecord({
+        domain: String(args.domain ?? ""),
+        action: String(args.action ?? ""),
+        result: String(args.result ?? ""),
+        outcome: args.outcome != null ? String(args.outcome) : undefined,
+        metricsJson:
+          args.metrics_json != null ? String(args.metrics_json) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_measure": {
+      await assertPhaseAllowed(14);
+      const r = await learnMeasure({
+        recordId: args.record_id != null ? String(args.record_id) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_lesson": {
+      await assertPhaseAllowed(14);
+      const r = await learnLesson({
+        measurementId:
+          args.measurement_id != null ? String(args.measurement_id) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_strategy": {
+      await assertPhaseAllowed(14);
+      const r = await learnStrategy({
+        domain: args.domain != null ? String(args.domain) : undefined,
+        lessonId: args.lesson_id != null ? String(args.lesson_id) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_next": {
+      await assertPhaseAllowed(14);
+      const r = await learnNext({
+        domain: args.domain != null ? String(args.domain) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_policy": {
+      await assertPhaseAllowed(14);
+      const r = await learnPolicy();
+      if (args.write_vault === true && r.vaultNotes?.[0]) {
+        const note = r.vaultNotes[0];
+        const proposal = proposeVaultWrite({
+          relPath: note.relPath,
+          content: note.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_sync_vault": {
+      await assertPhaseAllowed(14);
+      const r = await learnSyncVault();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "learn_status":
+      await assertPhaseAllowed(14);
+      return (await learnStatus({ detail: args.detail === true })).text;
+
     case "foundation_accept": {
       const gate = await acceptFoundation({
         by: args.by != null ? String(args.by) : "michael",

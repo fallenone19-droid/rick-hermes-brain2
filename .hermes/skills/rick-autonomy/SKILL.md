@@ -29,7 +29,7 @@ Michael wants autonomy level listing, recommendation, set, action gating, or esc
 - Important decisions (spend / publish / deploy / secrets / legal / forever-lock) **always escalate** — even at L5
 - Vault writes: propose → approve → apply under `RICK/Autonomy/`
 - Hybrid + Model Manager stay underneath
-- Phase 14–15 (Learn, Command Center) stay blocked until ordered
+- Phase 15 (Command Center) stays blocked until ordered; Phase 14 Learn is active
 
 ## Tools
 

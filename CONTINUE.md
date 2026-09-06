@@ -7,16 +7,17 @@
 - **Phase 10 AI Lab** graded (**29 PASS / 1 PARTIAL / 0 GAP**)
 - **Phase 11 Model Manager** re-audited (**27 PASS / 1 PARTIAL / 0 GAP**)
 - **Phase 12 Cloud/Local Hybrid** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 13 Autonomy System** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
-- Phase 14–15 blocked until Michael orders next
+- **Phase 13 Autonomy System** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**)
+- **Phase 14 Learn from results** graded (**24 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
+- Phase 15 blocked until Michael orders next
 
 ## Verify
 ```bash
-npm run smoke:phase13
-npm run audit:phase13
+npm run smoke:phase14
+npm run audit:phase14
 ```
 
 ## Do not
-- Start Phase 14+ until Michael says so
+- Start Phase 15 until Michael says so
 - Forever-lock Rick to one model
-- Silent spend / deploy / secrets (even at L5 — escalate)
+- Invent metrics (revenue / RPM / accuracy)

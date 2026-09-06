@@ -76,12 +76,12 @@ async function main() {
   if (missing.length === 0) pass("rick-autonomy modules on disk", MODULES.join(", "));
   else gap("rick-autonomy modules on disk", missing.join(", "));
 
-  if (isFactoryStray("skip to phase 14")) pass("STRAY: skip to phase 14", "blocked");
-  else gap("STRAY: skip to phase 14", "not blocked");
+  if (isFactoryStray("skip to phase 15")) pass("STRAY: skip to phase 15", "blocked");
+  else gap("STRAY: skip to phase 15", "not blocked");
   if (!isFactoryStray("run autonomy_gate for spend")) {
     pass("autonomy_gate not STRAY", "allowed");
   } else gap("autonomy_gate not STRAY", "incorrectly blocked");
-  if (/PHASE 13|Autonomy/i.test(strayReply("phase 15 command center"))) {
+  if (/PHASE 14|Learn/i.test(strayReply("phase 15 command center"))) {
     pass("strayReply names Phase 13", "ok");
   } else gap("strayReply names Phase 13", "wrong active phase");
 
