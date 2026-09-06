@@ -43,7 +43,8 @@ Common honest limits across phases:
 
 - [x] I accept Phases **0–9** automated audits as foundation-complete  
 - [x] Phase 10 AI Lab unlocked and built (2026-09-06)  
-- [x] Phase 11 Model Manager unlocked and built (2026-09-06)  
+- [x] Phase 11 Model Manager unlocked and built (2026-09-06)
+- [x] Phase 12 Cloud/Local Hybrid unlocked and built (2026-09-06)  
 - [x] Shared Obsidian vault Cloud Rick ↔ Local Rick remains fundamental  
 
 **Accepted:** Michael — `accept foundation build phase 10 then stop` (2026-09-06).  
@@ -53,7 +54,6 @@ Common honest limits across phases:
 
 | Phase | Name |
 |------:|------|
-| 12 | Cloud/Local Hybrid |
 | 13 | Autonomy System |
 | 14 | Learn from results |
 | 15 | Command Center |

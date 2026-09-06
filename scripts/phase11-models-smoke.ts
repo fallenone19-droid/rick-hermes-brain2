@@ -25,13 +25,13 @@ async function main() {
 
   assert(isFactoryStray("start the ai lab factory"), "ai lab factory still STRAY");
   assert(isFactoryStray("lock rick to one model"), "forever lock STRAY");
-  assert(isFactoryStray("skip to phase 12"), "phase 12 skip still STRAY");
+  assert(isFactoryStray("skip to phase 13"), "phase 13 skip still STRAY");
   assert(
     !isFactoryStray("run model_route for brainstorm"),
     "model_route ask is not STRAY",
   );
   assert(
-    /PHASE 11|Model Manager/i.test(strayReply("skip to phase 13")),
+    /PHASE 12|Hybrid|Model Manager/i.test(strayReply("skip to phase 13")),
     "stray names Phase 11",
   );
 

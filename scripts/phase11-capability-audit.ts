@@ -79,13 +79,13 @@ async function main() {
   if (isFactoryStray("lock rick to one model")) {
     pass("STRAY: forever lock", "blocked");
   } else gap("STRAY: forever lock", "not blocked");
-  if (isFactoryStray("skip to phase 12")) {
-    pass("STRAY: skip to phase 12", "blocked");
-  } else gap("STRAY: skip to phase 12", "not blocked");
+  if (isFactoryStray("skip to phase 13")) {
+    pass("STRAY: skip to phase 13", "blocked");
+  } else gap("STRAY: skip to phase 13", "not blocked");
   if (!isFactoryStray("run model_route for coding turn")) {
     pass("model_route not STRAY", "allowed");
   } else gap("model_route not STRAY", "incorrectly blocked");
-  if (/PHASE 11|Model Manager/i.test(strayReply("phase 13 autonomy"))) {
+  if (/PHASE 12|Hybrid|Model Manager/i.test(strayReply("phase 13 autonomy"))) {
     pass("strayReply names Phase 11", "ok");
   } else gap("strayReply names Phase 11", "wrong active phase");
 
