@@ -22,8 +22,8 @@ export async function GET() {
   const factoriesBlocked = /STRAY|factories remain|one-shot/i.test(activeText);
 
   return NextResponse.json({
-    activePhase: "PHASE 8 Etsy Business Engine (on Phase 0–7 foundation)",
-    nextPhase: "PHASE 9 Opportunity Engine (blocked until Etsy Business Engine accepted)",
+    activePhase: "PHASE 9 Opportunity Engine (on Phase 0–8 foundation)",
+    nextPhase: "PHASE 10 AI Lab (blocked until Opportunity Engine accepted)",
     factoriesBlocked,
     phase0LivePending,
     verifyOk: verify.ok,
@@ -40,8 +40,9 @@ export async function GET() {
       phase6: "npm run smoke:phase6",
       phase7: "npm run smoke:phase7",
       phase8: "npm run smoke:phase8",
+      phase9: "npm run smoke:phase9",
       foundation: "npm run smoke:foundation",
     },
-    strayRule: "If asked for one-shot 30-min renders, etsy/website/coding-factory dumps, Phase 9+, spam-factory dumps, or a whole-book dump: reply STRAY and return to Phase 8 Etsy Business Engine / Website / Coding / Video / Book Intelligence.",
+    strayRule: "If asked for one-shot 30-min renders, factory dumps, random MMO lists, Phase 10+, or a whole-book dump: reply STRAY and return to Phase 9 Opportunity Engine / Etsy / Website / Coding / Video / Book Intelligence.",
   });
 }

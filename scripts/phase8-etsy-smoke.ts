@@ -45,7 +45,7 @@ async function main() {
     "etsy_start ask is not STRAY",
   );
   assert(
-    /PHASE 8|Etsy Business Engine/i.test(strayReply("opportunity factory")),
+    /PHASE 9|Opportunity Engine|PHASE 8|Etsy Business Engine/i.test(strayReply("opportunity factory")),
     "stray names Phase 8",
   );
 

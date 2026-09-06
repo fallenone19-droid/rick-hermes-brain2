@@ -4,9 +4,9 @@
 
 ## Active
 - Phase 0/1 foundation — **code complete**; Michael live gates still open
-- Phase 2–7 — **IMPLEMENTED**
-- Phase 8 Etsy Business Engine — **IMPLEMENTED** (`src/lib/rick-etsy/`, `npm run smoke:phase8`)
-- One-shot 30-min videos / spam or coding/website/etsy-factory dumps / Phase 9+ + whole-book dumps — **STRAY**
+- Phase 2–8 — **IMPLEMENTED**
+- Phase 9 Opportunity Engine — **IMPLEMENTED** (`src/lib/rick-opportunity/`, `npm run smoke:phase9`)
+- One-shot 30-min videos / factory dumps / random MMO lists / Phase 10+ + whole-book dumps — **STRAY**
 
 ## Verify
 ```powershell
@@ -19,7 +19,7 @@ npm run smoke:foundation
 1. Pull-sync  
 2. Live Ollama cockpit brainstorm (kids’ robot story)  
 3. Init/open RickVault  
-4. Optional: `etsy_start` preschool printable posters
+4. Optional: `opp_start` preschool calm multi-lane wedge
 
 ## Do not
-Skip to Phase 9 Opportunity Engine / whole-book dumps / one-shot 30-min renders / coding/website/etsy-factory dumps until Etsy Business Engine is accepted.
+Skip to Phase 10 AI Lab / whole-book dumps / one-shot 30-min renders / factory dumps / random MMO lists until Opportunity Engine is accepted.

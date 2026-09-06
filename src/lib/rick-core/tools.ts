@@ -152,6 +152,18 @@ import {
   etsyImprove,
   etsyStatus,
 } from "@/lib/rick-etsy/pipeline";
+import {
+  oppStart,
+  oppScan,
+  oppCollect,
+  oppScore,
+  oppRank,
+  oppChallenge,
+  oppExperiment,
+  oppDashboard,
+  oppTrack,
+  oppStatus,
+} from "@/lib/rick-opportunity/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -1867,6 +1879,155 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "opp_start",
+      description: "Phase 9: start Opportunity Engine from a seed question.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_question: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["seed_question"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_scan",
+      description: "Phase 9: scan scored candidates (not random MMO lists).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_collect",
+      description: "Phase 9: collect evidence (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_score",
+      description: "Phase 9: score candidates on long-term dimensions.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_rank",
+      description: "Phase 9: rank candidates (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_challenge",
+      description: "Phase 9: challenge risks / kill criteria.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_experiment",
+      description: "Phase 9: define L3-gated experiment (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_dashboard",
+      description: "Phase 9: scored dashboard (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_track",
+      description: "Phase 9: tracking cadence for continuous search.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_status",
+      description: "Phase 9: list opportunity projects or show one.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -1877,8 +2038,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–8 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy Business Engine) are active. Phase 9+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue.",
-    "If Michael asks for Opportunity/AI-Lab factories, Etsy-factory dumps, coding/website-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 8 Etsy Business Engine, offer etsy_start / etsy_publish (or site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–9 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity Engine) are active. Phase 10+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue.",
+    "If Michael asks for AI-Lab factories, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, or random make-money lists: say **STRAY**, name Phase 9 Opportunity Engine, offer opp_start / opp_dashboard (or etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -1898,7 +2059,7 @@ export async function buildRickSystemPrompt(
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Opportunity engine / Phase 9+, Etsy-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, coding/website-factory dumps → STRAY + offer Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to AI Lab / Phase 10+, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -2761,6 +2922,90 @@ case "book_status": {
       return (await etsyImprove({ projectId: String(args.project_id ?? "") })).text;
     case "etsy_status":
       return await etsyStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
+    case "opp_start": {
+      const r = await oppStart({
+        seedQuestion: String(args.seed_question ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "opp_scan":
+      return (await oppScan({ projectId: String(args.project_id ?? "") })).text;
+    case "opp_collect": {
+      const r = await oppCollect({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "opp_score":
+      return (await oppScore({ projectId: String(args.project_id ?? "") })).text;
+    case "opp_rank": {
+      const r = await oppRank({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "opp_challenge":
+      return (await oppChallenge({ projectId: String(args.project_id ?? "") })).text;
+    case "opp_experiment": {
+      const r = await oppExperiment({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "opp_dashboard": {
+      const r = await oppDashboard({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "opp_track":
+      return (await oppTrack({ projectId: String(args.project_id ?? "") })).text;
+    case "opp_status":
+      return await oppStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });
 

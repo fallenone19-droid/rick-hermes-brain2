@@ -42,7 +42,7 @@ async function main() {
     "code_start ask is not STRAY",
   );
   assert(
-    /PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine/i.test(strayReply("etsy factory")),
+    /PHASE 9|Opportunity Engine|PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine/i.test(strayReply("etsy factory")),
     "stray names Phase 6",
   );
 

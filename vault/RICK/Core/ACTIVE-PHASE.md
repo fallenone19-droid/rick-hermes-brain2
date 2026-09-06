@@ -1,14 +1,14 @@
 # ACTIVE PHASE
 
-**PHASE 8 — Etsy Business Engine** (etsy active)  
-Foundation: Phase 0–7 Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website  
+**PHASE 9 — Opportunity Engine** (opportunities active)  
+Foundation: Phase 0–8 Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy  
 Updated: 2026-09-06
 
 ## Loop
 
-`etsy_start` → research → evaluate → design → create → mockups → listing → SEO → marketing → publish (L3) → monitor → improve
+`opp_start` → scan → collect → score → rank → challenge → experiment (L3) → dashboard → track
 
 ## Gate
 
-One-shot 30-min videos / spam or coding/website/etsy-factory dumps / whole-book dumps / Phase 9+ remain STRAY.  
-No auto-publish. No invented revenue. Vault writes: propose → Michael approve → apply.
+One-shot 30-min videos / factory dumps / random MMO lists / whole-book dumps / Phase 10+ remain STRAY.  
+No invented revenue. No auto-start factories. Vault writes: propose → Michael approve → apply.

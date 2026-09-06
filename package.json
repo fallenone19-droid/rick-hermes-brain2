@@ -17,10 +17,11 @@
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",
-    "smoke:foundation": "npx tsx scripts/phase0-smoke.ts && npx tsx scripts/phase0-demo-chat-smoke.ts && npx tsx scripts/phase1-retrieval-smoke.ts && npx tsx scripts/phase2-research-smoke.ts && npx tsx scripts/phase3-book-smoke.ts && npx tsx scripts/phase4-video-smoke.ts && npx tsx scripts/phase5-repurpose-smoke.ts && npx tsx scripts/phase6-coding-smoke.ts && npx tsx scripts/phase7-website-smoke.ts && npx tsx scripts/phase8-etsy-smoke.ts",
+    "smoke:foundation": "npx tsx scripts/phase0-smoke.ts && npx tsx scripts/phase0-demo-chat-smoke.ts && npx tsx scripts/phase1-retrieval-smoke.ts && npx tsx scripts/phase2-research-smoke.ts && npx tsx scripts/phase3-book-smoke.ts && npx tsx scripts/phase4-video-smoke.ts && npx tsx scripts/phase5-repurpose-smoke.ts && npx tsx scripts/phase6-coding-smoke.ts && npx tsx scripts/phase7-website-smoke.ts && npx tsx scripts/phase8-etsy-smoke.ts && npx tsx scripts/phase9-opportunity-smoke.ts",
     "smoke:phase6": "npx tsx scripts/phase6-coding-smoke.ts",
     "smoke:phase7": "npx tsx scripts/phase7-website-smoke.ts",
-    "smoke:phase8": "npx tsx scripts/phase8-etsy-smoke.ts"
+    "smoke:phase8": "npx tsx scripts/phase8-etsy-smoke.ts",
+    "smoke:phase9": "npx tsx scripts/phase9-opportunity-smoke.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

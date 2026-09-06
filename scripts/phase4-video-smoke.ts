@@ -47,7 +47,7 @@ async function main() {
     "video intelligence discover is not STRAY",
   );
   assert(
-    /PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine|Content Repurposing|Video Intelligence/i.test(strayReply("video factory")),
+    /PHASE 9|Opportunity Engine|PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine|Content Repurposing|Video Intelligence/i.test(strayReply("video factory")),
     "stray names Phase 6",
   );
 

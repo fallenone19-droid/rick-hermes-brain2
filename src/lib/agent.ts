@@ -199,14 +199,14 @@ async function* runDemo(messages: ChatMessage[]): AsyncGenerator<AgentEvent> {
     return;
   }
 
-  const text = `I'm **Rick** in demo mode (Phase 0–8 foundation).
+  const text = `I'm **Rick** in demo mode (Phase 0–9 foundation).
 
-Active: conversation, intent, memory, tasks, tools, skills, routing, verification, approvals, Obsidian, Research, Book, Video, Repurpose, Coding, Website Intelligence, Etsy Business Engine.
-STRAY: one-shot 30-min videos, whole-book dumps, etsy/website-factory dumps, Phase 9+.
+Active: conversation, intent, memory, tasks, tools, skills, routing, verification, approvals, Obsidian, Research, Book, Video, Repurpose, Coding, Website Intelligence, Etsy Business Engine, Opportunity Engine.
+STRAY: one-shot 30-min videos, whole-book dumps, factory dumps, random MMO lists, Phase 10+.
 
 Try:
 - brainstorm a kids' robot story (intent test)
-- etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover
+- opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover
 - "core status" / verify
 
 Add an Ollama Cloud key in Connect to go live.`;
