@@ -11,7 +11,7 @@
 
 | Check | Result |
 |-------|--------|
-| Target 2,500-3,500 words | **PASS** (~2,650 after edit) |
+| Target 2,500-3,500 words | **PASS** (~2,622 after edit) |
 
 ---
 
