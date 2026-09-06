@@ -1,32 +1,20 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Audit focus:** Phases **0–9** automated complete → awaiting Michael accept  
-**Code implemented through:** Phase 9 Opportunity Engine  
-**Phase 10+:** **blocked** (`rick/FOUNDATION-ACCEPTANCE.md`)  
+**Mode:** Sequential re-audit — **one phase at a time**  
+**Current:** **Phase 0 graded** — waiting for Michael `next phase`  
+**Phase 10+:** blocked until foundation accept  
 **Updated:** 2026-09-06
 
-## Current work
+## Re-audit progress
 
-Foundation audits finished. Phase 10 AI Lab **not** under construction.  
-SPEC-only draft exists at `rick/core/PHASE-10-SPEC.md` (no code).
-
-| Phase | Audit | Automated |
-|------:|-------|-----------|
-| 0–9 | `PHASE-*-AUDIT.md` | all **0 GAP** (see acceptance rollup) |
+| Phase | Grade | Status |
+|------:|-------|--------|
+| 0 Core | **27 PASS / 2 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
+| 1–9 | — | Not started this pass |
+| 10–15 | — | Blocked |
 
 ## Gate
 
-- Reply **`accept foundation`** to unlock Phase 10 in order  
-- Until then: Phase 10–15 remain **STRAY / blocked**  
-- Shared vault Cloud Rick ↔ Local Rick is fundamental  
-
-## Live gates still on Michael
-
-- Pull-sync · local RickVault · live Ollama cockpit craft  
-
-## Next
-
-1. Michael accepts foundation  
-2. Implement Phase 10 AI Lab per `PHASE-10-SPEC.md`  
-3. Continue 11 → 15 in order
+Say **`next phase`** to audit Phase 1 Obsidian.  
+Do not skip ahead.

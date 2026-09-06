@@ -58,4 +58,5 @@ npm run audit:phase0 → PASS 27 / PARTIAL 2 / GAP 0
 
 ## Next
 
-Accept foundation → implement Phase 10 AI Lab per `PHASE-10-SPEC.md`.
+Re-audit series: **Phase 0 graded — waiting for Michael `next phase` before Phase 1.**  
+Phase 10 remains blocked until foundation acceptance.
