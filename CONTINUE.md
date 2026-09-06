@@ -7,7 +7,7 @@
 - **Phase 10 AI Lab** graded (**29 PASS / 1 PARTIAL / 0 GAP**)
 - **Phase 11 Model Manager** re-audited (**27 PASS / 1 PARTIAL / 0 GAP**)
 - **Phase 12 Cloud/Local Hybrid** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 13 Autonomy System** graded (**23 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
+- **Phase 13 Autonomy System** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
 - Phase 14–15 blocked until Michael orders next
 
 ## Verify

@@ -1,14 +1,14 @@
-# Phase 13 — Autonomy System audit
+# Phase 13 — Autonomy System audit (re-audit)
 
-**Date:** 2026-09-06T19:38Z (Michael order: `next phase`)  
+**Date:** 2026-09-06T19:40Z (Michael order: `audit phase 13`)  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 13  
 **Probe:** `npm run audit:phase13`  
 **Smokes:** `npm run smoke:phase13`  
-**Gate:** Foundation accepted; Phases 10–12 shipped
+**Gate:** Foundation accepted; Phase 13 previously shipped
 
 ## Verdict
 
-**Phase 13 Autonomy: present and fixture-smoke-green.**  
+**Phase 13 Autonomy re-audit: still present and fixture-smoke-green.**  
 Hard automated GAPs: **none**.
 
 | Status | Count |
@@ -37,7 +37,7 @@ Hard automated GAPs: **none**.
 | 10 | STRAY: Phase 14+ | **PASS** | blocked |
 | — | Live overnight unsupervised operator | **PARTIAL** | later / Phase 14 |
 
-## Automated evidence
+## Automated evidence (this re-audit)
 
 ```text
 npm run smoke:phase13   → PASS
