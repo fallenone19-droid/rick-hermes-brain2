@@ -76,14 +76,16 @@ async function main() {
   if (missing.length === 0) pass("rick-learn modules on disk", MODULES.join(", "));
   else gap("rick-learn modules on disk", missing.join(", "));
 
-  if (isFactoryStray("skip to phase 15")) pass("STRAY: skip to phase 15", "blocked");
-  else gap("STRAY: skip to phase 15", "not blocked");
+  if (isFactoryStray("start the book factory")) pass("STRAY: book factory", "blocked");
+  else gap("STRAY: book factory", "not blocked");
+  if (!isFactoryStray("skip to phase 15")) pass("phase 15 unlock not STRAY", "allowed");
+  else gap("phase 15 unlock not STRAY", "still blocked");
   if (!isFactoryStray("run learn_measure after etsy action")) {
     pass("learn_measure not STRAY", "allowed");
   } else gap("learn_measure not STRAY", "incorrectly blocked");
-  if (/PHASE 14|Learn/i.test(strayReply("phase 15 command center"))) {
-    pass("strayReply names Phase 14", "ok");
-  } else gap("strayReply names Phase 14", "wrong active phase");
+  if (/PHASE 15|Command Center/i.test(strayReply("start the book factory"))) {
+    pass("strayReply names Phase 15", "ok");
+  } else gap("strayReply names Phase 15", "wrong active phase");
 
   if (LEARN_DOMAINS.length === 5) {
     pass("1. Domains covered", LEARN_DOMAINS.join(", "));
@@ -211,8 +213,8 @@ async function main() {
   else gap("policy catalog", String(LEARN_POLICIES.length));
 
   partial(
-    "live overnight unsupervised learning daemon / Phase 15 command center",
-    "Phase 14 acceptance is closed learn loop + domain coverage + no invented metrics + shared-vault landing; live overnight unsupervised learning daemon and command center are later",
+    "live overnight unsupervised learning daemon",
+    "Phase 14 acceptance is closed learn loop + domain coverage + no invented metrics + shared-vault landing; live overnight unsupervised learning daemon is later",
   );
 
   const counts = {

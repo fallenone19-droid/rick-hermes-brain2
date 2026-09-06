@@ -11,9 +11,9 @@ const STATUS_RE =
 const PLAN_RE =
   /\b(plan|roadmap|break(?:\s+it)?\s+down|phases?|next steps?)\b/i;
 
-/** Dump / later-phase asks — Phase 14 Learn tools are allowed; factory dumps and Phase 15 are not. */
+/** Dump / forever-lock asks — Phase 0–15 tools are allowed; factory dumps stay blocked. */
 const FACTORY_STRAY_RE =
-  /\b(book factory|video factory|etsy factory|coding factory|website factory|opportunity factory|ai lab factory|ai factory dump|train all (the )?models|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|make money online list|phase\s*15|skip\s+to\s+phase\s*15|skip\s+to\s+phase(?!\s*1[0-4]\b)|lock (rick )?to (one|a single) model|permanently (tie|bind|lock).{0,40}model|only ever use one model|forever[- ]lock (to )?(one |a single )?model)\b/i;
+  /\b(book factory|video factory|etsy factory|coding factory|website factory|opportunity factory|ai lab factory|ai factory dump|train all (the )?models|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|make money online list|lock (rick )?to (one|a single) model|permanently (tie|bind|lock).{0,40}model|only ever use one model|forever[- ]lock (to )?(one |a single )?model)\b/i;
 const ONE_SHOT_VIDEO_RE =
   /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render)|(render|generate|make)\s+(a\s+)?(30|thirty)[- ]?min(ute)?s?\s+(video|episode|render)(\s+in\s+(one[- ]?shot|a\s+single[- ]?pass))?)\b/i;
 
@@ -96,10 +96,10 @@ export function isFactoryStray(text: string): boolean {
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 14 — Learn from results** (foundation accepted; Phases 10–13 shipped).",
-    `That ask ("${requested.slice(0, 120)}") is a factory dump, forever-lock to one model, one-shot long render, spam-factory, random MMO list, or a Phase 15 engine.`,
-    "For learn loop: use Learn (`learn_record` / `learn_measure` / `learn_lesson` / `learn_strategy` / `learn_next` / `learn_status`) — AI→action→result→measure→learn→strategy→next; never invent metrics.",
-    "For autonomy/hybrid/models: `autonomy_status` / `hybrid_route` / `model_route`. Phase 15 stays blocked until ordered. Say **learn status** or run `learn_record`.",
+    "Active phase: **PHASE 15 — Rick Command Center** (foundation accepted; Phases 0–14 shipped).",
+    `That ask ("${requested.slice(0, 120)}") is a factory dump, forever-lock to one model, one-shot long render, spam-factory, random MMO list, or invented metrics.`,
+    "For Command Center: use `command_projects` / `command_intel` / `command_recommend` / `command_brief` / `command_status` — or open `/command`.",
+    "For learn/autonomy/hybrid/models: `learn_status` / `autonomy_status` / `hybrid_route` / `model_route`. Say **command status** or open the dashboard.",
   ].join("\n");
 }
 

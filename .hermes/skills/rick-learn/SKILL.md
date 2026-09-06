@@ -24,7 +24,7 @@ Michael wants to log an action/result, measure it, extract a lesson, update stra
 - Never invent revenue / RPM / accuracy
 - Domains: etsy · youtube · books · apps · businesses
 - Vault writes: propose → approve → apply under `RICK/Learn/`
-- Phase 15 Command Center stays blocked until ordered
+- Phase 15 Command Center is available via rick-command / `/command`
 - Autonomy / Hybrid / Model Manager remain underneath
 
 ## Tools

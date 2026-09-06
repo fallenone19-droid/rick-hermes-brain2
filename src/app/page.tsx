@@ -18,12 +18,20 @@ export default function HomePage() {
           <div className="font-display text-lg tracking-tight md:text-xl">
             Hermes Brain
           </div>
-          <a
-            href="#cockpit"
-            className="rounded-lg border border-paper/20 bg-paper/5 px-3 py-1.5 text-sm text-paper/90 backdrop-blur transition hover:bg-paper/10"
-          >
-            Open cockpit
-          </a>
+          <div className="flex items-center gap-2">
+            <a
+              href="/command"
+              className="rounded-lg border border-signal/40 bg-signal/10 px-3 py-1.5 text-sm text-signal backdrop-blur transition hover:bg-signal/20"
+            >
+              Command Center
+            </a>
+            <a
+              href="#cockpit"
+              className="rounded-lg border border-paper/20 bg-paper/5 px-3 py-1.5 text-sm text-paper/90 backdrop-blur transition hover:bg-paper/10"
+            >
+              Open cockpit
+            </a>
+          </div>
         </nav>
 
         <div className="relative z-10 mx-auto flex min-h-[calc(100svh-5.5rem)] w-full max-w-6xl flex-col justify-center px-4 pb-20 pt-8 md:px-6">

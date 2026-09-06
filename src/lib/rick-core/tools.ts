@@ -231,6 +231,15 @@ import {
   learnSyncVault,
   learnStatus,
 } from "@/lib/rick-learn/pipeline";
+import {
+  commandProjects,
+  commandIntel,
+  commandRecommend,
+  commandBrief,
+  commandPolicy,
+  commandSyncVault,
+  commandStatus,
+} from "@/lib/rick-command/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, ModelLane, TaskStatus } from "@/lib/rick-core/types";
@@ -2815,7 +2824,123 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  
   {
+    type: "function",
+    function: {
+      name: "command_projects",
+      description:
+        "Phase 15: list or register active Command Center projects (no invented metrics).",
+      parameters: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          domain: { type: "string" },
+          status: { type: "string" },
+          summary: { type: "string" },
+          next_step: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_intel",
+      description:
+        "Phase 15: list or add market intelligence (fixture/stated sources only).",
+      parameters: {
+        type: "object",
+        properties: {
+          niche: { type: "string" },
+          signal: { type: "string" },
+          source: { type: "string" },
+          confidence: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_recommend",
+      description:
+        "Phase 15: generate Rick recommendations from projects + intel (never auto-start factories).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_brief",
+      description:
+        "Phase 15: compose a Command Center brief (projects + intel + recommends).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_policy",
+      description: "Phase 15: show Command Center policies (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_sync_vault",
+      description: "Phase 15: propose Command vault notes under RICK/Command/.",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "command_status",
+      description: "Phase 15: Command Center status snapshot.",
+      parameters: {
+        type: "object",
+        properties: { detail: { type: "boolean" } },
+        additionalProperties: false,
+      },
+    },
+  },
+{
     type: "function",
     function: {
       name: "foundation_accept",
@@ -2841,8 +2966,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–14 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid + Autonomy + Learn). Phase 15 remains STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions. Learn = AI→action→result→measure→learn→strategy→next across etsy/youtube/books/apps/businesses; never invent metrics.",
-    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 15: say **STRAY**, name Phase 14 Learn, offer learn_record / learn_measure / learn_lesson / learn_strategy / learn_next / learn_status (or hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–15 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid + Autonomy + Learn + Command Center). Command Center = active projects + market intelligence + Rick recommends. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions. Learn = AI→action→result→measure→learn→strategy→next across etsy/youtube/books/apps/businesses; never invent metrics. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions. Learn = AI→action→result→measure→learn→strategy→next across etsy/youtube/books/apps/businesses; never invent metrics.",
+    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, say **STRAY**, name Phase 15 Command Center, offer command_projects / command_intel / command_recommend / command_brief / command_status (or learn_status / hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover) (or hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -2860,13 +2985,14 @@ export async function buildRickSystemPrompt(
     "- Hybrid: use hybrid_classify / hybrid_route / hybrid_policy / hybrid_sync_vault / hybrid_status. Private/cheap/offline → local; powerful/specialized → cloud. Results land in shared vault.",
     "- Autonomy: use autonomy_levels / autonomy_recommend / autonomy_set / autonomy_gate / autonomy_escalate / autonomy_policy / autonomy_sync_vault / autonomy_status. L0→L5; escalate important decisions (especially at L5).",
     "- Learn: use learn_record / learn_measure / learn_lesson / learn_strategy / learn_next / learn_policy / learn_sync_vault / learn_status. Closed loop across etsy/youtube/books/apps/businesses; never invent metrics.",
+    "- Command Center: use command_projects / command_intel / command_recommend / command_brief / command_policy / command_sync_vault / command_status. Dashboard at /command — active projects, market intelligence, Rick recommends; never invent metrics; recommend ≠ auto-start.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Phase 15, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Learn / Autonomy / Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Learn / Autonomy / Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -4508,7 +4634,151 @@ case "book_status": {
       await assertPhaseAllowed(14);
       return (await learnStatus({ detail: args.detail === true })).text;
 
-    case "foundation_accept": {
+    
+    case "command_projects": {
+      await assertPhaseAllowed(15);
+      const r = await commandProjects({
+        name: args.name != null ? String(args.name) : undefined,
+        domain: args.domain != null ? String(args.domain) : undefined,
+        status: args.status != null ? String(args.status) : undefined,
+        summary: args.summary != null ? String(args.summary) : undefined,
+        nextStep: args.next_step != null ? String(args.next_step) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_intel": {
+      await assertPhaseAllowed(15);
+      const r = await commandIntel({
+        niche: args.niche != null ? String(args.niche) : undefined,
+        signal: args.signal != null ? String(args.signal) : undefined,
+        source: args.source != null ? String(args.source) : undefined,
+        confidence: args.confidence != null ? String(args.confidence) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_recommend": {
+      await assertPhaseAllowed(15);
+      const r = await commandRecommend();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_brief": {
+      await assertPhaseAllowed(15);
+      const r = await commandBrief();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_policy": {
+      await assertPhaseAllowed(15);
+      const r = await commandPolicy();
+      if (args.write_vault === true && r.vaultNotes?.[0]) {
+        const note = r.vaultNotes[0];
+        const proposal = proposeVaultWrite({
+          relPath: note.relPath,
+          content: note.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_sync_vault": {
+      await assertPhaseAllowed(15);
+      const r = await commandSyncVault();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "command_status":
+      await assertPhaseAllowed(15);
+      return (await commandStatus({ detail: args.detail === true })).text;
+
+case "foundation_accept": {
       const gate = await acceptFoundation({
         by: args.by != null ? String(args.by) : "michael",
         note: args.note != null ? String(args.note) : undefined,

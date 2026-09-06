@@ -37,7 +37,7 @@ Apply across **Etsy, YouTube, books, apps, businesses**. Results/lessons land in
 
 ## Explicit non-goals (STRAY)
 
-- Phase 15 Command Center
+- (Phase 15 Command Center — shipped separately)
 - Invented revenue / RPM / accuracy claims
 - Auto-apply strategy without vault propose→approve→apply
 - Live overnight unsupervised learning daemon (PARTIAL / later)
@@ -50,4 +50,4 @@ Apply across **Etsy, YouTube, books, apps, businesses**. Results/lessons land in
 
 ## Stop
 
-Michael ordered Phase 14. After grade: **stop** until Phase 15 is ordered.
+Michael ordered Phase 14. Phase 14 accepted; Phase 15 Command Center follows when ordered.

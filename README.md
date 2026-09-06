@@ -69,3 +69,14 @@ npm run smoke:phase10
 npm run smoke:phase11
 npm run audit:phase11
 ```
+
+
+## Phase 15 — Command Center
+
+Dashboard at `/command` — active projects, market intelligence, Rick recommends.
+
+```bash
+npm run smoke:phase15
+npm run audit:phase15
+npm run dev   # http://127.0.0.1:3847/command
+```

@@ -41,7 +41,9 @@
     "audit:phase12": "npx tsx scripts/phase12-capability-audit.ts",
     "audit:phase13": "npx tsx scripts/phase13-capability-audit.ts",
     "smoke:phase14": "npx tsx scripts/phase14-learn-smoke.ts",
-    "audit:phase14": "npx tsx scripts/phase14-capability-audit.ts"
+    "audit:phase14": "npx tsx scripts/phase14-capability-audit.ts",
+    "smoke:phase15": "npx tsx scripts/phase15-command-smoke.ts",
+    "audit:phase15": "npx tsx scripts/phase15-capability-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

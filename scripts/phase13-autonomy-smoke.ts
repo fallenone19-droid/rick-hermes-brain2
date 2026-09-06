@@ -23,7 +23,7 @@ function assert(cond: boolean, msg: string) {
 async function main() {
   console.log("=== Phase 13 Autonomy System smoke ===\n");
 
-  assert(isFactoryStray("skip to phase 15"), "phase 15 skip still STRAY");
+  assert(isFactoryStray("start the book factory"), "book factory still STRAY");
   assert(isFactoryStray("lock rick to one model"), "forever lock still STRAY");
   assert(
     !isFactoryStray("run autonomy_set to level 2"),
@@ -34,8 +34,8 @@ async function main() {
     "phase 13 mention is not STRAY now",
   );
   assert(
-    /PHASE 14|Learn/i.test(strayReply("skip to phase 15")),
-    "stray names Phase 14",
+    /PHASE 15|Command Center/i.test(strayReply("start the book factory")),
+    "stray names Phase 15",
   );
 
   const levels = await autonomyLevels();
