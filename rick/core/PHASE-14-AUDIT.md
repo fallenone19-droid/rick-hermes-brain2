@@ -1,14 +1,14 @@
-# Phase 14 — Learn from results audit
+# Phase 14 — Learn from results audit (re-audit)
 
-**Date:** 2026-09-06T19:50Z (Michael order: `phase 14`)  
+**Date:** 2026-09-06T19:47Z (Michael order: `ok phase 14 audit`)  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 14  
 **Probe:** `npm run audit:phase14`  
 **Smokes:** `npm run smoke:phase14`  
-**Gate:** Foundation accepted; Phases 10–13 shipped
+**Gate:** Foundation accepted; Phase 14 previously shipped
 
 ## Verdict
 
-**Phase 14 Learn: present and fixture-smoke-green.**  
+**Phase 14 Learn re-audit: still present and fixture-smoke-green.**  
 Hard automated GAPs: **none**.
 
 | Status | Count |
@@ -36,7 +36,7 @@ Hard automated GAPs: **none**.
 | 9 | STRAY: Phase 15 | **PASS** | blocked |
 | — | Live overnight learn daemon | **PARTIAL** | later / Phase 15 |
 
-## Automated evidence
+## Automated evidence (this re-audit)
 
 ```text
 npm run smoke:phase14   → PASS
