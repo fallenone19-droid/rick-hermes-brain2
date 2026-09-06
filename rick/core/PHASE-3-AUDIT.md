@@ -1,15 +1,15 @@
-# Phase 3 — Book Intelligence audit
+# Phase 3 — Book Intelligence audit (re-audit)
 
 **Date:** 2026-09-06  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 3  
 **Probe:** `npm run audit:phase3`  
 **Smokes:** `npm run smoke:phase3`  
-**Decision:** Phase 10 **not started** — foundation audits only.
+**Series:** Sequential re-audit after Phase 2 — **stop until Michael `next phase`**
 
 ## Verdict
 
 **Phase 3 Book Intelligence workflow is present and fixture-smoke-green.**  
-Automated: **26 PASS / 1 PARTIAL / 0 GAP**.
+Hard automated GAPs: **none**.
 
 | Status | Count |
 |--------|------:|
@@ -47,9 +47,9 @@ npm run audit:phase3   → PASS 26 / PARTIAL 1 / GAP 0
 
 ## PARTIAL meaning
 
-**LLM chapter prose** — Phase 3 acceptance is the deterministic/fixture chapter path with craft guards. Live Ollama chapter writing remains a Michael live gate (same pattern as Phase 0 brainstorm / Phase 2 live web).
+**LLM chapter prose** — deterministic/fixture chapter path with craft guards is Phase 3 acceptance. Live Ollama chapter writing remains a Michael live gate.
 
 ## Next
 
-Accept Phase 3 → audit **Phase 4 Video Intelligence**.  
-Phase 10 remains blocked.
+Re-audit series: **Phase 3 graded — waiting for Michael `next phase` before Phase 4 Video.**  
+Phase 10 remains blocked until foundation acceptance.
