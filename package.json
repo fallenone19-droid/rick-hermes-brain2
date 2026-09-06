@@ -10,9 +10,10 @@
     "lint": "eslint",
     "setup:hermes": "bash scripts/setup-hermes.sh",
     "install:rick": "bash scripts/install-rick.sh",
-    "smoke:phase0": "tsx scripts/phase0-smoke.ts",
-    "smoke:phase1": "tsx scripts/phase1-retrieval-smoke.ts",
-    "smoke:foundation": "tsx scripts/phase0-smoke.ts && tsx scripts/phase1-retrieval-smoke.ts"
+    "smoke:phase0": "npx tsx scripts/phase0-smoke.ts",
+    "smoke:phase0:demo": "npx tsx scripts/phase0-demo-chat-smoke.ts",
+    "smoke:phase1": "npx tsx scripts/phase1-retrieval-smoke.ts",
+    "smoke:foundation": "npx tsx scripts/phase0-smoke.ts && npx tsx scripts/phase0-demo-chat-smoke.ts && npx tsx scripts/phase1-retrieval-smoke.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

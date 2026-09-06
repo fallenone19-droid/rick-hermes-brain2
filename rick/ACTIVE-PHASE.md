@@ -15,20 +15,23 @@
 
 ## Phase 0
 
-- [x] Core modules + tools + automated `npm run smoke:phase0`
+- [x] Core modules + tools + `npm run smoke:phase0`
+- [x] Demo chat E2E (`npm run smoke:phase0:demo`) — brainstorm + STRAY + verify
 - [ ] Live cockpit smoke with Ollama key (Michael)
 - [ ] Pull-sync confirms `rick-core` skill (Michael)
 
 ## Phase 1
 
-- [x] Locked vault schema + init script
-- [x] Cloud/Local sync contract
-- [x] Canonical Core notes + templates (Decision / Project / Memory)
-- [x] Read tools + approve-to-write policy
-- [x] Hermes `obsidian-vault` skill updated to locked schema
-- [x] Automated `npm run smoke:phase1`
-- [ ] Michael opens local RickVault on this schema
+- [x] Vault schema, sync contract, read tools, approve-to-write
+- [x] Templates + Hermes obsidian-vault skill
+- [x] `npm run smoke:phase1`
+- [ ] Michael opens local RickVault
 - [ ] Discord/local retrieval smoke by Michael
+
+## Phase 2 (gated)
+
+- [x] SPEC written: `rick/core/PHASE-2-SPEC.md`
+- [ ] IMPLEMENTATION blocked until Michael says `phase 0/1 live pass`
 
 ## Next
 
