@@ -1,6 +1,6 @@
 # Phase 7 — Website Intelligence
 
-**Status:** IMPLEMENTED (fixture-first; typed site workflows; no auto-publish)  
+**Status:** IMPLEMENTED (fixture-first; typed site workflows; no auto-publish) — re-audit graded in `PHASE-7-AUDIT.md` (29P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-websites/` · tools on Rick core · smoke `npm run smoke:phase7`
 

@@ -2,7 +2,7 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Sequential re-audit — **one phase at a time**  
-**Current:** **Phase 6 graded** — waiting for Michael `next phase`  
+**Current:** **Phase 7 graded** — waiting for Michael `next phase`  
 **Phase 10+:** blocked until foundation accept  
 **Updated:** 2026-09-06
 
@@ -16,11 +16,12 @@
 | 3 Book Intelligence | **26 PASS / 1 PARTIAL / 0 GAP** | Done |
 | 4 Video | **33 PASS / 1 PARTIAL / 0 GAP** | Done |
 | 5 Repurposing | **25 PASS / 1 PARTIAL / 0 GAP** | Done |
-| 6 Coding | **31 PASS / 1 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
-| 7–9 | — | Not started this pass |
+| 6 Coding | **31 PASS / 1 PARTIAL / 0 GAP** | Done |
+| 7 Websites | **29 PASS / 1 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
+| 8–9 | — | Not started this pass |
 | 10–15 | — | Blocked |
 
 ## Gate
 
-Say **`next phase`** to audit Phase 7 Websites.  
+Say **`next phase`** to audit Phase 8 Etsy.  
 Do not skip ahead.
