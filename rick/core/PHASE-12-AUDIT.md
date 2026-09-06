@@ -1,6 +1,6 @@
 # Phase 12 — Cloud / Local Hybrid audit (re-audit)
 
-**Date:** 2026-09-06 (re-audit on Michael order: `audit phase 12`)  
+**Date:** 2026-09-06T19:23Z (Michael order: `audit phase 12`)  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 12  
 **Probe:** `npm run audit:phase12`  
 **Smokes:** `npm run smoke:phase12`  
