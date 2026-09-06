@@ -3,7 +3,8 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Re-audit mode:** Phase **0** graded (**27 PASS / 2 PARTIAL / 0 GAP**) — **waiting for Michael `next phase`**
+- **PAUSED** by Michael — resume when he returns
+- **Re-audit mode:** Phase **0** graded (**27 PASS / 2 PARTIAL / 0 GAP**) — next unlock is `next phase`
 - Do **not** re-audit Phase 1+ until he says `next phase`
 - Phases **0–9** prior audits: all **0 GAP** (see `rick/core/PHASE-*-AUDIT.md`)
 - Acceptance package: `rick/FOUNDATION-ACCEPTANCE.md`

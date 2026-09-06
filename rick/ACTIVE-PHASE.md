@@ -2,7 +2,7 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Sequential re-audit — **one phase at a time**  
-**Current:** **Phase 0 graded** — waiting for Michael `next phase`  
+**Current:** **Phase 0 graded** — **PAUSED** by Michael (pick up on return)  
 **Phase 10+:** blocked until foundation accept  
 **Updated:** 2026-09-06
 
