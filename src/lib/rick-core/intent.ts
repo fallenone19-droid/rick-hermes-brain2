@@ -15,7 +15,7 @@ const PLAN_RE =
 const FACTORY_STRAY_RE =
   /\b(book factory|video factory|etsy factory|coding factory|website factory|opportunity factory|ai lab factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|make money online list|phase\s*(1[0-5])|skip\s+to\s+phase)\b/i;
 const ONE_SHOT_VIDEO_RE =
-  /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render))\b/i;
+  /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render)|(render|generate|make)\s+(a\s+)?(30|thirty)[- ]?min(ute)?s?\s+(video|episode|render)(\s+in\s+(one[- ]?shot|a\s+single[- ]?pass))?)\b/i;
 
 export function classifyIntent(text: string): IntentResult {
   const raw = text.trim();

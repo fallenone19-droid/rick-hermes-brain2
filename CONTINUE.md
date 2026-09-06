@@ -1,19 +1,16 @@
 # Saved progress
 
-**LOCKED PLAN is canon.** Audits: `PHASE-0` · `PHASE-1` · `PHASE-2` · `PHASE-3`
+**LOCKED PLAN is canon.** Audits through Phase 4.
 
 ## Now
-- Foundation audits in order — **Phase 10 not building**
-- Phase 0: **23P / 4Part / 0Gap**
-- Phase 1: **16P / 2Part / 0Gap**
-- Phase 2: **26P / 1Part / 0Gap**
-- Phase 3: **26P / 1Part / 0Gap**
-- Next audit: **Phase 4 Video Intelligence**
+- Foundation audits — **Phase 10 not building**
+- 0 Core · 1 Obsidian · 2 Research · 3 Books · 4 Video → all **0 GAP**
+- Next audit: **Phase 5 Repurposing**
 
 ## Verify
 ```bash
-npm run audit:phase0 && npm run audit:phase1 && npm run audit:phase2 && npm run audit:phase3
-npm run smoke:phase0 && npm run smoke:phase0:demo && npm run smoke:phase1 && npm run smoke:phase2 && npm run smoke:phase3
+npm run audit:phase0 && npm run audit:phase1 && npm run audit:phase2 && npm run audit:phase3 && npm run audit:phase4
+npm run smoke:phase0 && npm run smoke:phase4
 ```
 
 ## Do not

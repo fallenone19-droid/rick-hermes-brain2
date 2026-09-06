@@ -1,8 +1,8 @@
 # Phase 4 — Video Intelligence + Production
 
-**Status:** IMPLEMENTED (fixture-first; scene-by-scene)  
+**Status:** IMPLEMENTED (fixture-first; scene-by-scene) — audit in `PHASE-4-AUDIT.md`  
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Code:** `src/lib/rick-video/` · tools on Rick core · smoke `npm run smoke:phase4`
+**Code:** `src/lib/rick-video/` · tools on Rick core · smoke `npm run smoke:phase4` · audit `npm run audit:phase4`
 
 ## Goal
 
