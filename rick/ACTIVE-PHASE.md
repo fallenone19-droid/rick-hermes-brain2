@@ -2,7 +2,7 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Sequential re-audit — **one phase at a time**  
-**Current:** **Phase 0 graded** — **PAUSED** by Michael (pick up on return)  
+**Current:** **Phase 1 graded** — waiting for Michael `next phase`  
 **Phase 10+:** blocked until foundation accept  
 **Updated:** 2026-09-06
 
@@ -10,11 +10,12 @@
 
 | Phase | Grade | Status |
 |------:|-------|--------|
-| 0 Core | **27 PASS / 2 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
-| 1–9 | — | Not started this pass |
+| 0 Core | **27 PASS / 2 PARTIAL / 0 GAP** | Done |
+| 1 Obsidian | **16 PASS / 2 PARTIAL / 0 GAP** | Done — awaiting `next phase` |
+| 2–9 | — | Not started this pass |
 | 10–15 | — | Blocked |
 
 ## Gate
 
-Say **`next phase`** to audit Phase 1 Obsidian.  
+Say **`next phase`** to audit Phase 2 Research.  
 Do not skip ahead.

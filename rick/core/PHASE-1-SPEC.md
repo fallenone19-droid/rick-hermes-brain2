@@ -1,6 +1,6 @@
 # Phase 1 — Obsidian brain (SPEC)
 
-**Status:** Code-complete; foundation audit in `PHASE-1-AUDIT.md`  
+**Status:** Code-complete; re-audit graded in `PHASE-1-AUDIT.md` (16P / 2Part / 0Gap)  
 **Depends on:** Phase 0 Core  
 **Blocks:** Phase 2 Research Engine (also needs Phase 0 live Ollama smoke)  
 **Audit probe:** `npx tsx scripts/phase1-capability-audit.ts`
