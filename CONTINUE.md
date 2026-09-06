@@ -25,23 +25,11 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - Ch 11 Weekly loop  
 
 ## Active now
-- **STOPPED for night (2026-09-05).** Tomorrow: **book craft lane** — train toward complete, error-resistant, good book (not solo Hermes manuscript).
+- **Discord UX fix** — paste kit + channels (then book craft lane)
 
-## Done tonight (coding)
-- [x] Live patches + autonomy **A0→A9** sealed (~90% bounded)
-- [x] Hardening **H1–H5 PASS**
-- [x] Real ticket: sync-jeeves paused tip; Brain HEAD; Exit code line
-- [x] Second hardening battery **held for tomorrow** (optional)
-
-## Tomorrow pick-up — book lane
-1. `pull-sync`  
-2. **Book craft training** (goal: complete book quality under three-brain stack):
-   - Finish missing briefs: **CH04, CH05, CH07, CH11**
-   - Continuity / fidelity drills (no invented TOC)
-   - One chapter: brief → `go` → Claude long draft → Rick continuity check → Michael edit pass
-   - Define “good book” bar: voice, promise, no fake metrics, chapter done-whens
-3. Optional: vault Copy-Item for `rick/books/`  
-4. Optional: second coding hardening battery (only if book work is done)
+## Done recently
+- [x] Autonomy A0–A9 + hardening H1–H5
+- [x] Discord paste kit: `rick/DISCORD-PASTE.md` + `scripts/discord-paste.ps1`
 
 ## Normal loop
 
@@ -49,13 +37,14 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 ```
 
-## Brain priority
-1. Cursor — director  
-2. Claude — long prose craft (only when Michael says go)  
-3. Hermes/Rick — briefs, continuity, verify, hard-stop  
-4. Michael — edit / publish L3 
+## Next (Michael)
+1. `pull-sync` + `hermes gateway restart` (pick up discord-gateway skill)
+2. Create `#ops` `#coding` `#books` `#inbox` + pin paste rules
+3. Trial: run `discord-paste.ps1`, drag file to Rick
+4. Then book craft lane
 
 ## Brain priority
 1. Cursor — director  
-2. Claude — craft (only when Michael says go)  
+2. Claude — long prose (on go)  
 3. Hermes/Rick — execute  
+4. Michael — L3 / Discord UX

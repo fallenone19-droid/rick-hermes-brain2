@@ -57,3 +57,15 @@ Only users in `DISCORD_ALLOWED_USERS` can talk to Rick. Get your ID: Discord Set
 - Keep that process running while you want Discord chat
 - Optional later: `hermes gateway install` for login auto-start
 - Optional: `/set-home` in `#rick` for cron/notifications
+
+## Paste friction (fix the UX)
+
+Discord mangles multi-line PowerShell and backticks. Prefer:
+
+1. Short chat line for intent (`go`, `propose`, `hard stop`)
+2. **File upload** for long drills / verify output
+3. Helper: `scripts/discord-paste.ps1` → writes `Downloads\rick-discord-paste.txt` + clipboard
+
+Full kit: `rick/DISCORD-PASTE.md`
+
+When Michael uploads `.txt` / `.md` / `.ps1`, treat that attachment as the source of truth for the request (higher trust than a mangled chat paste). If a paste looks truncated, ask for an upload — don’t guess missing lines.

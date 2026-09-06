@@ -73,6 +73,22 @@ Check:
 hermes gateway status
 ```
 
+## Step 5b — Make paste less painful (do this)
+
+1. Create channels: `#ops` `#coding` `#books` `#inbox`
+2. Pin: `Paste rules: Shift+Enter for newlines. Prefer Upload file. go = edit. No keys.`
+3. For long messages use the helper (clipboard + Downloads file to drag in):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\discord-paste.ps1" -Text @"
+go
+
+Directed patch — one file only.
+"@
+```
+
+Details: `rick/DISCORD-PASTE.md`
+
 ## Step 6 — Optional home channel
 
 For proactive/cron messages later: copy channel ID for `#rick`, add:
