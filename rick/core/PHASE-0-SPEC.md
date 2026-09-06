@@ -1,10 +1,11 @@
 # Phase 0 — Rick Core (spec)
 
-**Status:** In progress  
+**Status:** Implemented — foundation audit recorded in `PHASE-0-AUDIT.md`  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-core/`  
 **Skill:** `.hermes/skills/rick-core/SKILL.md`  
-**Vault stubs:** `vault/` (Phase 1 layout scaffolded with Core)
+**Vault stubs:** `vault/` (Phase 1 layout scaffolded with Core)  
+**Audit probe:** `npx tsx scripts/phase0-capability-audit.ts`
 
 ## Delivered in this pass
 

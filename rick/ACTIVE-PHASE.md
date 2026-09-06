@@ -1,41 +1,33 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Active:** PHASE 9 — Opportunity Engine (opportunities)  
-**Foundation still open for Michael live gates:** Phase 0 Ollama smoke + Phase 1 local vault  
+**Audit focus (now):** **PHASE 0 — Rick Core / Foundation**  
+**Code implemented through:** Phase 9 Opportunity Engine (paused for foundation audit)  
+**Phase 10+:** **blocked** until foundation audits complete and Michael accepts  
 **Updated:** 2026-09-06
+
+## Current work
+
+Deep audit of Phase 0 Core before continuing later phases.
+
+See: `rick/core/PHASE-0-AUDIT.md`  
+Probe: `npx tsx scripts/phase0-capability-audit.ts`
 
 ## Gate
 
-- One-shot 30-minute video dumps remain **STRAY**
-- Factory dump language (book/video/etsy/coding/website/opportunity/ai-lab) remains **STRAY** — redirect to the matching engine tool
-- Random “make money online” lists remain **STRAY**
-- Whole-book factory dumps remain **STRAY**
-- AI Lab / Phase 10+ remain **STRAY**
-- Never invent revenue; never auto-start factories from Opportunity Engine
+- Phase 10 AI Lab and later remain **STRAY / blocked** during foundation audit
+- Factory dumps / one-shot 30-min video / whole-book dumps / random MMO lists remain **STRAY**
+- Shared vault Cloud Rick ↔ Local Rick is fundamental
 
-## Stray protocol
+## Phase 0 checklist status
 
-> **STRAY:** Active work is Phase 9 Opportunity Engine (on Phase 0–8 foundation). One-shot long renders, spam/factory dumps, random MMO lists, Phase 10+, and whole-book dumps are blocked.
-
-## Phase 0–8
-
-- [x] Phase 0–8 code + smokes
-- [ ] Michael live gates for Phase 0/1 still open
-
-## Phase 9
-
-- [x] SPEC: `rick/core/PHASE-9-SPEC.md`
-- [x] Modules: scan → collect → score → rank → challenge → experiment → dashboard → **track**
-- [x] Tools: `opp_start` … `opp_dashboard` / `opp_track` / `opp_status`
-- [x] Hermes skill `rick-opportunity`
-- [x] `npm run smoke:phase9`
-- [ ] Michael live `opp_start` in cockpit (optional after pull-sync)
+- [x] Automated capability audit (PASS/PARTIAL documented)
+- [x] `smoke:phase0` + `smoke:phase0:demo`
+- [ ] Michael live Ollama brainstorm gate
+- [ ] Michael pull-sync + local RickVault gate (with Phase 1)
 
 ## Next
 
-1. Michael pull-sync  
-2. Live Ollama brainstorm + `verify_core`  
-3. Init/open local RickVault  
-4. Optional: `opp_start` preschool calm multi-lane wedge  
-5. **Do not** start Phase 10 AI Lab until Opportunity Engine is accepted
+1. Michael reviews Phase 0 audit  
+2. Then audit Phase 1 Obsidian structure the same way  
+3. Only after foundation acceptance → resume later phases in order

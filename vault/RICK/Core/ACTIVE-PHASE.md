@@ -1,14 +1,7 @@
 # ACTIVE PHASE
 
-**PHASE 9 — Opportunity Engine** (opportunities active)  
-Foundation: Phase 0–8 Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy  
+**Audit focus:** PHASE 0 — Rick Core / Foundation  
+Code exists through Phase 9; later-phase work paused for ordered audit.  
+Phase 10+ blocked.  
+See `rick/core/PHASE-0-AUDIT.md`.  
 Updated: 2026-09-06
-
-## Loop
-
-`opp_start` → scan → collect → score → rank → challenge → experiment (L3) → dashboard → track
-
-## Gate
-
-One-shot 30-min videos / factory dumps / random MMO lists / whole-book dumps / Phase 10+ remain STRAY.  
-No invented revenue. No auto-start factories. Vault writes: propose → Michael approve → apply.

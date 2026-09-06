@@ -1,25 +1,22 @@
 # Saved progress
 
-**LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md` · audit snapshot `rick/AUDIT-STATUS.md`
+**LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md` · `rick/core/PHASE-0-AUDIT.md`
 
-## Active
-- Phase 0/1 foundation — **code complete**; Michael live gates still open
-- Phase 2–8 — **IMPLEMENTED**
-- Phase 9 Opportunity Engine — **IMPLEMENTED** (`src/lib/rick-opportunity/`, `npm run smoke:phase9`)
-- One-shot 30-min videos / factory dumps / random MMO lists / Phase 10+ + whole-book dumps — **STRAY**
+## Now
+- **Auditing Phase 0 Rick Core** (not building Phase 10)
+- Phases 1–9 code exists but is paused for ordered foundation audit
+- Phase 0 automated audit: **PASS** with documented PARTIALs (see PHASE-0-AUDIT.md)
 
-## Verify
-```powershell
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
-cd \\wsl$\Ubuntu\home\omni\rick-hermes-brain2
-npm run smoke:foundation
+## Verify Phase 0
+```bash
+npm run smoke:phase0
+npm run smoke:phase0:demo
+npx tsx scripts/phase0-capability-audit.ts
 ```
 
-## Your live gates (still open)
-1. Pull-sync  
-2. Live Ollama cockpit brainstorm (kids’ robot story)  
-3. Init/open RickVault  
-4. Optional: `opp_start` preschool calm multi-lane wedge
-
 ## Do not
-Skip to Phase 10 AI Lab / whole-book dumps / one-shot 30-min renders / factory dumps / random MMO lists until Opportunity Engine is accepted.
+- Start Phase 10 AI Lab yet
+- Skip ahead while auditing foundation
+
+## After Phase 0 accepted
+Audit Phase 1 Obsidian brain structure next.
