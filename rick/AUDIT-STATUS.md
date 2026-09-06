@@ -15,10 +15,10 @@
 | Phase 4 Video Intelligence | Implemented + smoke; **capability audit** 33P/1Part/0Gap |
 | Phase 5 Repurposing | Implemented + smoke; **capability audit** 25P/1Part/0Gap |
 | Phase 6 Coding Engine | Implemented + smoke; **capability audit** 31P/1Part/0Gap |
-| Phase 7 Website Intelligence | Implemented + smoke |
-| Phase 8 Etsy Business Engine | Implemented + smoke |
-| Phase 9 Opportunity Engine | Implemented + smoke |
-| Phase 10–15 | **Not started** (blocked by plan order) |
+| Phase 7 Website Intelligence | Implemented + smoke; **capability audit** 29P/1Part/0Gap |
+| Phase 8 Etsy Business Engine | Implemented + smoke; **capability audit** 29P/1Part/0Gap |
+| Phase 9 Opportunity Engine | Implemented + smoke; **capability audit** 26P/1Part/0Gap |
+| Phase 10–15 | **Not started** (blocked — foundation audits await Michael accept) |
 
 ## Verification run (2026-09-06)
 
