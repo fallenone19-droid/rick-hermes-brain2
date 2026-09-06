@@ -3,15 +3,16 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Re-audit series 0–9 complete** — Phase **9** graded (**26 PASS / 1 PARTIAL / 0 GAP**)
-- Phase 10–15 blocked until Michael **`accept foundation`**
-- Do **not** implement Phase 10 AI Lab until that accept
+- Foundation **accepted** by Michael
+- **Phase 10 AI Lab** graded (**29 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
+- Phase 11–15 blocked until Michael orders next
 
 ## Verify
 ```bash
-npm run audit:phase9
+npm run smoke:phase10
+npm run audit:phase10
 ```
 
 ## Do not
-- Start Phase 10 code until Michael accepts foundation
-- Skip ahead into Model router / hybrid / autonomy / command center
+- Start Phase 11+ until Michael says so
+- Auto-deploy models or invent accuracy metrics

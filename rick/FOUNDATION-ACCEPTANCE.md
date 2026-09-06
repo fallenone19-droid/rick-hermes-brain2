@@ -3,7 +3,7 @@
 **Date:** 2026-09-06  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Purpose:** Michael sign-off gate before Phase 10 AI Lab begins.  
-**Status:** Automated audits **complete / 0 GAP**. Live gates still open.
+**Status:** Automated audits **0–9 complete / 0 GAP** — **accepted by Michael 2026-09-06**. Phase 10 built and graded.
 
 ## Automated audit rollup (re-audit series 2026-09-06)
 
@@ -20,9 +20,9 @@
 | 8 | Etsy | 29 | 1 | **0** |
 | 9 | Opportunity | 26 | 1 | **0** |
 
-**Re-audit series complete.** Phase 10 blocked until Michael says **`accept foundation`**.  
-Probes: `npm run audit:phase0` … `audit:phase9`  
-Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-9-AUDIT.md`  
+**Re-audit series complete. Foundation accepted 2026-09-06.** Phase 10 AI Lab built + graded (29P / 1Part / 0Gap). Phase 11+ wait for Michael.  
+Probes: `npm run audit:phase0` … `audit:phase10`  
+Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-10-AUDIT.md`  
 Tracker: `rick/ACTIVE-PHASE.md`
 
 ## What PARTIAL means (not blockers)
@@ -41,18 +41,16 @@ Common honest limits across phases:
 
 ## Acceptance checklist
 
-- [ ] I accept Phases **0–9** automated audits as foundation-complete  
-- [ ] I understand Phase 10 AI Lab will unlock next (in order)  
-- [ ] Shared Obsidian vault Cloud Rick ↔ Local Rick remains fundamental  
+- [x] I accept Phases **0–9** automated audits as foundation-complete  
+- [x] Phase 10 AI Lab unlocked and built (2026-09-06)  
+- [x] Shared Obsidian vault Cloud Rick ↔ Local Rick remains fundamental  
 
-**To accept:** reply `accept foundation` (or equivalent).  
-**Until then:** Phase 10+ stays **blocked / STRAY**.
+**Accepted:** Michael — `accept foundation build phase 10 then stop` (2026-09-06).
 
-## Explicitly blocked until accept
+## Explicitly blocked until next order
 
 | Phase | Name |
 |------:|------|
-| 10 | AI Lab |
 | 11 | Model Manager |
 | 12 | Cloud/Local Hybrid |
 | 13 | Autonomy System |

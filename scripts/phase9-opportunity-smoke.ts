@@ -27,14 +27,14 @@ async function main() {
   assert(isFactoryStray("start the opportunity factory"), "opportunity factory still STRAY");
   assert(isFactoryStray("start the etsy factory"), "etsy factory still STRAY");
   assert(isFactoryStray("make money online list"), "MMO list still STRAY");
-  assert(isFactoryStray("skip to phase 10"), "phase 10 skip still STRAY");
+  assert(isFactoryStray("skip to phase 11"), "phase 11 skip still STRAY");
   assert(
     !isFactoryStray("run opp_start for preschool calm content ideas"),
     "opp_start ask is not STRAY",
   );
   assert(
-    /PHASE 9|Opportunity Engine/i.test(strayReply("ai lab factory")),
-    "stray names Phase 9",
+    /PHASE 10|AI Lab|PHASE 9|Opportunity/i.test(strayReply("ai lab factory")),
+    "stray names active phase",
   );
 
   let r = await oppStart({

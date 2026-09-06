@@ -76,8 +76,8 @@ async function main() {
   } else gap("STRAY: opportunity factory", "not blocked");
   if (isFactoryStray("make money online list")) pass("STRAY: MMO list", "blocked");
   else gap("STRAY: MMO list", "not blocked");
-  if (isFactoryStray("skip to phase 10")) pass("STRAY: skip to phase 10", "blocked");
-  else gap("STRAY: skip to phase 10", "not blocked");
+  if (isFactoryStray("skip to phase 11")) pass("STRAY: skip to phase 11", "blocked");
+  else gap("STRAY: skip to phase 11", "not blocked");
   if (!isFactoryStray("run opp_start for preschool calm content ideas")) {
     pass("opp_start not STRAY", "allowed");
   } else gap("opp_start not STRAY", "incorrectly blocked");
@@ -187,13 +187,13 @@ async function main() {
     }
   }
 
-  // Phase 10 must remain blocked
-  if (isFactoryStray("start the AI lab") || isFactoryStray("build phase 10 ai lab")) {
-    pass("Phase 10 still STRAY-blocked", "blocked");
+  // Phase 11+ must remain blocked
+  if (isFactoryStray("skip to phase 11") || isFactoryStray("start the ai lab factory")) {
+    pass("Phase 11+ / AI-factory dump still STRAY-blocked", "blocked");
   } else {
     partial(
-      "Phase 10 still STRAY-blocked",
-      "explicit AI-lab phrase may need broader STRAY coverage; skip-to-phase-10 is blocked",
+      "Phase 11+ / AI-factory dump still STRAY-blocked",
+      "broaden STRAY coverage if needed",
     );
   }
 

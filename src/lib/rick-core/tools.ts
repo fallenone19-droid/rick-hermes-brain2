@@ -30,6 +30,7 @@ import {
 import {
   readFoundationGate,
   assertPhaseAllowed,
+  acceptFoundation,
 } from "@/lib/rick-core/foundation-gate";
 import {
   buildPlan,
@@ -179,6 +180,20 @@ import {
   oppTrack,
   oppStatus,
 } from "@/lib/rick-opportunity/pipeline";
+import {
+  ailabStart,
+  ailabProblem,
+  ailabResearch,
+  ailabRequirements,
+  ailabModel,
+  ailabData,
+  ailabApproach,
+  ailabTrainPlan,
+  ailabEvaluate,
+  ailabDeployPlan,
+  ailabMonitor,
+  ailabStatus,
+} from "@/lib/rick-ailab/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -2107,6 +2122,203 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "ailab_start",
+      description: "Phase 10: start an AI Lab project from a problem seed.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed: { type: "string" },
+          domain: { type: "string" },
+        },
+        required: ["seed"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_problem",
+      description: "Phase 10: frame the AI Lab problem.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_research",
+      description: "Phase 10: research the problem (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_requirements",
+      description: "Phase 10: write requirements + acceptance tests.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_model",
+      description: "Phase 10: choose starting model lane (defers to Phase 11 router).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_data",
+      description: "Phase 10: dataset / corpus plan (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_approach",
+      description: "Phase 10: choose RAG / finetune / train / hybrid.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_train_plan",
+      description: "Phase 10: fixture training/indexing plan (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_evaluate",
+      description: "Phase 10: evaluation harness plan (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_deploy_plan",
+      description: "Phase 10: L3-gated deploy plan — never auto-ready.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_monitor",
+      description: "Phase 10: monitor / drift checklist.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "ailab_status",
+      description: "Phase 10: list AI Lab projects or show one.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "foundation_accept",
+      description: "Record Michael foundation acceptance (unlocks Phase 10+).",
+      parameters: {
+        type: "object",
+        properties: {
+          by: { type: "string" },
+          note: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
 
 ] as const;
 
@@ -2118,8 +2330,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–9 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity Engine) are active. Phase 10+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue.",
-    "If Michael asks for AI-Lab factories, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, or random make-money lists: say **STRAY**, name Phase 9 Opportunity Engine, offer opp_start / opp_dashboard (or etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–10 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab). Phase 11–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy.",
+    "If Michael asks for AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 11+: say **STRAY**, name Phase 10 AI Lab, offer ailab_start / ailab_status (or opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -2139,7 +2351,7 @@ export async function buildRickSystemPrompt(
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to AI Lab / Phase 10+, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Phase 11+, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -3124,6 +3336,140 @@ case "book_status": {
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });
 
+    case "ailab_start": {
+      await assertPhaseAllowed(10);
+      const r = await ailabStart({
+        seed: String(args.seed ?? ""),
+        domain: args.domain != null ? String(args.domain) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "ailab_problem":
+      await assertPhaseAllowed(10);
+      return (await ailabProblem({ projectId: String(args.project_id ?? "") })).text;
+    case "ailab_research": {
+      await assertPhaseAllowed(10);
+      const r = await ailabResearch({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_requirements":
+      await assertPhaseAllowed(10);
+      return (await ailabRequirements({ projectId: String(args.project_id ?? "") })).text;
+    case "ailab_model": {
+      await assertPhaseAllowed(10);
+      const r = await ailabModel({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_data": {
+      await assertPhaseAllowed(10);
+      const r = await ailabData({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_approach":
+      await assertPhaseAllowed(10);
+      return (await ailabApproach({ projectId: String(args.project_id ?? "") })).text;
+    case "ailab_train_plan": {
+      await assertPhaseAllowed(10);
+      const r = await ailabTrainPlan({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_evaluate": {
+      await assertPhaseAllowed(10);
+      const r = await ailabEvaluate({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_deploy_plan": {
+      await assertPhaseAllowed(10);
+      const r = await ailabDeployPlan({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "ailab_monitor":
+      await assertPhaseAllowed(10);
+      return (await ailabMonitor({ projectId: String(args.project_id ?? "") })).text;
+    case "ailab_status":
+      await assertPhaseAllowed(10);
+      return await ailabStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+    case "foundation_accept": {
+      const gate = await acceptFoundation({
+        by: args.by != null ? String(args.by) : "michael",
+        note: args.note != null ? String(args.note) : undefined,
+      });
+      return JSON.stringify(gate, null, 2);
+    }
 
     default:
       return `Unknown tool: ${name}`;

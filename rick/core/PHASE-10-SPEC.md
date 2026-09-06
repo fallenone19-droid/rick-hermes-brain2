@@ -1,9 +1,9 @@
-# Phase 10 — AI Lab (SPEC only — not implemented)
+# Phase 10 — AI Lab (SPEC)
 
-**Status:** SPEC DRAFT — **implementation blocked** until Michael accepts foundation (`rick/FOUNDATION-ACCEPTANCE.md`)  
+**Status:** IMPLEMENTED (fixture-first; L3 deploy gate) — graded in `PHASE-10-AUDIT.md` (29P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 10  
-**Depends on:** Phases 0–9 accepted  
-**Blocks:** Phase 11 Model Manager
+**Depends on:** Foundation Phases 0–9 accepted  
+**Code:** `src/lib/rick-ailab/` · tools on Rick core · `npm run smoke:phase10` · `npm run audit:phase10`
 
 ## Goal
 
@@ -14,59 +14,37 @@ research → problem → requirements → model → data
   → RAG / finetune / train → test → deploy → monitor
 ```
 
-Eventually: sell AI systems to businesses.  
-Not a “train everything now” dump. Not Phase 11–15.
+Fixture-first. No auto-deploy. No invented accuracy.
 
-## Vault (already scaffolded)
+## Delivered
 
-```
-AI_LAB/
-  Models/
-  Datasets/   (LOCKED-PLAN: Datasets)
-  Training/
-  Evaluations/
-  Experiments/
-  Deployments/
-```
+| Item | Location |
+|------|----------|
+| Pipeline | `src/lib/rick-ailab/` |
+| Tools | `ailab_start` … `ailab_status` |
+| Skill | `.hermes/skills/rick-ailab/SKILL.md` |
+| Vault | `vault/AI_LAB/{Models,Datasets,Training,Evaluations,Experiments,Deployments}` |
+| Smoke / audit | `npm run smoke:phase10` / `audit:phase10` |
 
-Writes: propose → Michael L3 approve → apply.
+## Access policy
 
-## Planned modules (when ungated)
+- Read / plan: allowed after foundation accept  
+- Vault write apply: Michael L3 approval  
+- Deploy: `readyToDeploy=false` until Michael L3  
 
-| Module | Role |
-|--------|------|
-| `src/lib/rick-ailab/` | Pipeline + store + types |
-| `ailab_start` … `ailab_status` | Tool surface on Rick core |
-| `.hermes/skills/rick-ailab/SKILL.md` | Hermes skill |
-| `npm run smoke:phase10` | Fixture smoke |
-| `npm run audit:phase10` | Capability audit |
+## Explicit non-goals (STRAY)
 
-## Locked workflow (target)
+- AI factory dump / train-all-models spam  
+- Auto-deploy without Michael L3  
+- Invented accuracy / revenue  
+- Phase 11–15 (Model Manager, Hybrid, Autonomy, Learn, Command Center)
 
-1. Lab project start / problem framing  
-2. Research (reuse Phase 2)  
-3. Requirements  
-4. Model choice (cloud/local — handoff to Phase 11 router later)  
-5. Dataset / corpus plan  
-6. Approach: RAG vs finetune vs train  
-7. Training / indexing plan (fixture-first)  
-8. Evaluation harness  
-9. Deploy plan (L3 gated — no auto-deploy)  
-10. Monitor / drift checklist  
+## Done when
 
-## Explicit non-goals (STRAY until built + approved)
+1. `npm run smoke:phase10` PASS  
+2. `npm run audit:phase10` 0 GAP  
+3. Deploy plan never auto-ready  
 
-- “AI factory dump” / train-all-models spam  
-- Auto-deploy models without Michael L3  
-- Invented accuracy / revenue claims  
-- Skipping to Autonomy / Command Center (Phases 13–15)
+## Stop
 
-## Acceptance (when implemented)
-
-1. Fixture path: start → evaluate → deploy-plan without live GPU  
-2. Deploy not auto-ready (`requiresMichaelL3 === true`)  
-3. “Start AI factory” STRAY; `ailab_start` allowed  
-4. Vault notes under `AI_LAB/` propose-only until approved  
-5. `npm run smoke:phase10` green  
-
-## Do not implement this SPEC until foundation acceptance.
+Michael ordered: build Phase 10 then stop. Phase 11+ wait for explicit order.

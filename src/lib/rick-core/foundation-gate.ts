@@ -35,7 +35,8 @@ export async function readFoundationGate(): Promise<FoundationGate> {
       ...DEFAULT_GATE,
       ...parsed,
       version: 1,
-      blockedPhases: parsed.blockedPhases?.length
+      // Empty array means "none blocked" after accept — do not fall back to defaults.
+      blockedPhases: Array.isArray(parsed.blockedPhases)
         ? parsed.blockedPhases
         : DEFAULT_GATE.blockedPhases,
     };
