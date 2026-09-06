@@ -4,12 +4,8 @@
 
 ## Now
 - Foundation **accepted** by Michael
-- **Phase 10 AI Lab** graded (**29 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 11 Model Manager** re-audited (**27 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 12 Cloud/Local Hybrid** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 13 Autonomy System** re-audited (**23 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 14 Learn from results** re-audited (**24 PASS / 1 PARTIAL / 0 GAP**)
-- **Phase 15 Command Center** graded (**24 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
+- **Phases 10–14** graded / re-audited (0 GAP each)
+- **Phase 15 Command Center** re-audited (**24 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
 - Locked plan **0–15 complete**
 
 ## Verify
