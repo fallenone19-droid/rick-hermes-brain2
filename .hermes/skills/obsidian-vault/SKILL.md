@@ -1,50 +1,69 @@
 ---
 name: obsidian-vault
-description: Shared RickVault path and read-only rules for Rick and Jeeves.
+description: Shared Obsidian brain for Cloud Rick and Local Rick — locked schema, read-only by default.
 ---
 
-# Obsidian vault (shared)
+# Obsidian vault (Phase 1)
 
-## Path (Windows)
+## Why
+
+Cloud Rick and Local Rick share **one vault schema** as persistent state — not two chat histories.
+
+Details: git brain `rick/VAULT-SYNC.md` and `rick/OBSIDIAN-SETUP.md`.
+
+## Paths
+
+**Local Windows (Michael):**
 
 ```text
 C:\Users\falle\OneDrive\Desktop\RickVault
 ```
 
-Used by **Rick** and **Jeeves**. One vault, shared smarts.
+Init:
 
-## Access now
+```powershell
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
+```
 
-**Read-only for Rick and Jeeves. No exceptions for "helpful" notes.**
+**Cloud / repo mirror:** `./vault` (same folders).  
+Override with env `RICK_VAULT_PATH`.
 
-- Agents may **read / search / cite** the vault  
-- Agents may **propose** new notes as drafts in the **git brain** (`rick/...`) or Discord  
-- Agents must **not** create, edit, or delete vault files until Michael explicitly grants write  
+## Schema (locked)
 
-**Who may add to RickVault today**
+- `RICK/` — Core, Memory, User, Projects, Skills, Research, Decisions, Tasks, Experiments, Market Intelligence, Models, Agents, Logs
+- `BOOKS/` — Ideas, Research, Story Bibles, Manuscripts, Publishing
+- `VIDEOS/` — Channels, Research, Scripts, Characters, Scenes, Assets, Projects, Published
+- `CODING/` — Projects, Specifications, Architecture, Tests, Releases
+- `ETSY/` — Stores, Products, Research, Listings, Marketing, Analytics
+- `BUSINESS/` — Opportunities, Experiments, Revenue, Research
+- `AI_LAB/` — Models, Datasets, Training, Evaluations, Experiments, Deployments
 
-| Who | Allowed |
-|-----|---------|
-| Michael | Yes — copy/create files himself |
-| Cursor (via instructions Michael runs) | Yes — Cursor writes git brain; Michael copies into vault |
-| Rick / Jeeves | **No** — vault write stays L3 and is **not granted** yet |
+## Access policy
 
-Reason: until the agents prove they won't spam low-value notes, only curated human/Cursor adds keep the vault clean.
+| Action | Allowed |
+|--------|---------|
+| Read / list / cite | Yes |
+| Propose a write | Yes (draft proposal) |
+| Apply write to vault | **No** unless Michael explicitly approves (L3) |
 
-When Michael is ready to grant agent write later, it will be an explicit L3 grant with rules (canonical docs only, no dump files).
+Do not spam the vault with low-value notes.
 
-## Canonical docs (prefer these on conflicts)
+## Canonical docs (read these first)
 
-- `02 Current State/Current Objective.md`
-- `02 Current State/Active Projects.md`
-- `01 Human/User Model.md`
-- `00 Agent/Authority Registry.md`
-- `00 Agent/Rick/Identity.md` / `00 Agent/Jeeves/Identity.md`
+- `RICK/Core/ACTIVE-PHASE.md`
+- `RICK/Core/Current-Objective.md`
+- `RICK/Core/Authority-Registry.md`
+- `RICK/User/Preferences.md`
+- `RICK/Core/VAULT-SYNC.md`
+
+Templates: `RICK/Decisions/_TEMPLATE.md`, `RICK/Projects/_TEMPLATE.md`, `RICK/Memory/_TEMPLATE.md`
 
 ## Session habit
 
-For non-trivial work, read Current Objective + relevant project status first.
+For non-trivial work: read Active Phase + Current Objective first.  
+If the ask belongs to a later phase: say **STRAY** and return to the active phase.
 
-## Git still wins for agent identity
+## Git still wins for identity
 
-SOUL/CHARTER/skills live in the git brain and sync via `pull-sync` / `sync-jeeves`. Vault holds project knowledge and continuity.
+SOUL / CHARTER / skills live in the git brain and sync via pull-sync.  
+Vault holds project knowledge and continuity.
