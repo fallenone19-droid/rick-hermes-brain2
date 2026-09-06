@@ -19,6 +19,18 @@ if (Test-Path (Join-Path $H 'SOUL.md')) {
 }
 Write-Host "brain-routing skill: $(Test-Path (Join-Path $H 'skills\brain-routing\SKILL.md'))"
 Write-Host "coding-training skill: $(Test-Path (Join-Path $H 'skills\coding-training\SKILL.md'))"
+Write-Host "rick-core skill: $(Test-Path (Join-Path $H 'skills\rick-core\SKILL.md'))"
+Write-Host "obsidian-vault skill: $(Test-Path (Join-Path $H 'skills\obsidian-vault\SKILL.md'))"
+$ActivePhase = "unknown"
+try {
+  $phasePath = "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\ACTIVE-PHASE.md"
+  if (Test-Path $phasePath) {
+    $hit = Select-String -Path $phasePath -Pattern '^\*\*Active' | Select-Object -First 1
+    if ($hit) { $ActivePhase = $hit.Line.Trim() }
+  }
+} catch { }
+Write-Host "Active phase: $ActivePhase"
+Write-Host "Foundation:   Phase 0/1 — factories STRAY until Research+"
 $envPath = Join-Path $H ".env"
 $key = $null
 if (Test-Path $envPath) {

@@ -61,7 +61,7 @@ export function BrainCockpit() {
       id: "welcome",
       role: "assistant",
       content:
-        "Hermes Brain is set for Ollama Cloud. Paste your API key under Cloud, hit Test link, then chat — or run hermes model → Ollama Cloud on your machine for the full agent.",
+        "Rick foundation mode: Phase 0 Core + Phase 1 Obsidian brain. Factories (books/video/code/Etsy) are STRAY until later phases. Paste your Ollama Cloud key, Test link, then try a brainstorm — I will not auto-start a book factory.",
     },
   ]);
   const [panel, setPanel] = useState<"chat" | "export">("chat");
@@ -69,6 +69,13 @@ export function BrainCockpit() {
   const [busy, setBusy] = useState(false);
   const [exportYaml, setExportYaml] = useState("");
   const [exportEnv, setExportEnv] = useState("");
+  const [foundation, setFoundation] = useState<{
+    activePhase: string;
+    nextPhase: string;
+    verifyOk: boolean;
+    factoriesBlocked: boolean;
+    strayRule: string;
+  } | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const config: ConnectionConfig = useMemo(
@@ -111,11 +118,29 @@ export function BrainCockpit() {
 
   useEffect(() => {
     void refreshSkills();
+    void refreshFoundation();
   }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
+
+  async function refreshFoundation() {
+    try {
+      const res = await fetch("/api/foundation");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        activePhase: string;
+        nextPhase: string;
+        verifyOk: boolean;
+        factoriesBlocked: boolean;
+        strayRule: string;
+      };
+      setFoundation(data);
+    } catch {
+      /* cockpit still works without foundation endpoint */
+    }
+  }
 
   async function refreshSkills() {
     const res = await fetch("/api/config");
@@ -329,6 +354,36 @@ export function BrainCockpit() {
           {connected ? "linked" : "offline"}
         </Badge>
       </div>
+
+      {foundation && (
+        <div className="mb-6 rounded-2xl border border-ink/10 bg-paper/80 px-4 py-3 shadow-[0_12px_40px_-36px_rgba(12,20,16,0.55)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="font-mono text-[10px]">
+              {foundation.activePhase}
+            </Badge>
+            <Badge
+              variant="outline"
+              className={cn(
+                "font-mono text-[10px]",
+                foundation.verifyOk ? "text-signal" : "text-destructive",
+              )}
+            >
+              verify {foundation.verifyOk ? "PASS" : "FAIL"}
+            </Badge>
+            {foundation.factoriesBlocked && (
+              <Badge variant="outline" className="font-mono text-[10px] text-ink/70">
+                factories STRAY
+              </Badge>
+            )}
+          </div>
+          <p className="mt-2 text-sm text-ink/70">
+            Next: {foundation.nextPhase}
+          </p>
+          <p className="mt-1 font-mono text-[11px] text-ink/50">
+            {foundation.strayRule}
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-4 rounded-2xl border border-ink/10 bg-paper/80 p-4 shadow-[0_20px_60px_-40px_rgba(12,20,16,0.55)] backdrop-blur">
