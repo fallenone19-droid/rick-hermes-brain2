@@ -76,6 +76,10 @@ Rule of thumb: long YouTube/book prose → Claude. Rick stays briefs, edits list
 | `rick/books/CH03-three-brains.md` | Example full chapter brief |
 | `rick/books/CH02-name-the-agent.md` | Training brief (B7) |
 | `rick/books/CH01-chat-is-not-production.md` | Training brief |
+| `rick/books/CH04-hermes-on-your-machine.md` | Training brief |
+| `rick/books/CH05-models-without-drama.md` | Training brief |
+| `rick/books/CH07-skills-that-earn-their-keep.md` | Training brief |
+| `rick/books/CH11-weekly-loop.md` | Training brief |
 | `rick/books/CH06-git-brain.md` | Training brief |
 | `rick/books/CH12-failure-modes.md` | Training brief (B11 ship-fast) |
 | `rick/books/CH08-book-lane.md` | Training brief (dogfood lane) |

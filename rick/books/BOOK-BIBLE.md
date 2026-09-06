@@ -21,17 +21,17 @@
 
 | Ch | Title | Pack | Depth |
 |----|-------|------|-------|
-| 1 | Chat is not a production system | `CH01-chat-is-not-production.md` | Brief |
+| 1 | Chat is not a production system | `CH01-chat-is-not-production.md` | Brief (1–9 filled) |
 | 2 | Name the agent | `CH02-name-the-agent.md` | Brief (B7 PASS) |
 | 3 | Three brains, one operator | `CH03-three-brains.md` | Full brief (teach example) |
-| 4 | Hermes on your machine | — | Outline only |
-| 5 | Models without drama | — | Outline only |
+| 4 | Hermes on your machine | `CH04-hermes-on-your-machine.md` | Brief (1–9) |
+| 5 | Models without drama | `CH05-models-without-drama.md` | Brief (1–9) |
 | 6 | The git brain | `CH06-git-brain.md` | Brief |
-| 7 | Skills that earn their keep | — | Outline only |
+| 7 | Skills that earn their keep | `CH07-skills-that-earn-their-keep.md` | Brief (1–9) |
 | 8 | Book lane | `CH08-book-lane.md` | Brief |
 | 9 | YouTube lane | `CH09-youtube-lane.md` | Brief |
 | 10 | Code lane | `CH10-code-lane.md` | Brief |
-| 11 | The weekly loop | — | Outline only |
+| 11 | The weekly loop | `CH11-weekly-loop.md` | Brief (1–9) |
 | 12 | Failure modes | `CH12-failure-modes.md` | Brief |
 
 ## Drafting order (ship-fast)
