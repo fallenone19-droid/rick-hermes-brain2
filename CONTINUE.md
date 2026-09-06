@@ -19,21 +19,33 @@ Repo: https://cursor.com/codebase/michael-hall/rick-hermes-brain2 (Private)
 - [x] Coding training lane started (`rick/coding/` + `coding-training` skill)
 
 ## Active now
-- **Book structure claim from Rick: 12/12 briefs** — **verify on WSL + commit/push**; cloud tip still missing CH04/05/07/11
+- **Production-agent book: structure COMPLETE** — 12/12 briefs on origin (`1abb009`)
+- Next: first long prose = **Ch 3** on `go` → Claude (ship-fast order)
 
-## Still missing on origin (as of cloud check)
-- CH04, CH05, CH07, CH11 packs not on `tmp/main` yet  
-- BOOK-BIBLE on origin still says outline-only for those four  
+## Done (books structure)
+- [x] CH01–CH12 briefs on disk + BOOK-BIBLE updated  
+- [x] CH04/05/07/11 + CH01 upgrade committed  
 
-## Next (Michael) — verify then lock
+## Spot-check (Cursor)
+- PASS overall: formula, safety, handoffs, continuity links  
+- Nit: CH04/05/07 all label “Drafting order: Position 5” — cosmetic; fix later if desired  
+- Path claim `%LOCALAPPDATA%\hermes` matches live stack  
+
+## Normal loop
 ```powershell
-wsl -d Ubuntu -- bash -lc "cd /home/omni/rick-hermes-brain2 && ls rick/books/CH*.md && git status -sb"
+powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\pull-sync.ps1"
 ```
-If files exist and look good:
-```powershell
-wsl -d Ubuntu -- bash -lc "cd /home/omni/rick-hermes-brain2 && git add rick/books && git commit -m 'books: complete CH01 upgrade + CH04 CH05 CH07 CH11 briefs' && git pull --rebase origin main && git push origin main"
-```
-Then `pull-sync`. After push: first long prose = Ch 3 on `go` → Claude.
+
+## Next (Michael)
+1. `pull-sync`  
+2. Tell Rick: `go` draft Ch 3 long-prose brief package for Claude (or hand CH03 pack to Claude yourself)  
+3. You edit the Claude draft  
+
+## Brain priority
+1. Cursor — director  
+2. Claude — Ch 3 prose (on go)  
+3. Rick — continuity / next briefs  
+4. Michael — L3  
 
 ## Normal loop
 ```powershell
