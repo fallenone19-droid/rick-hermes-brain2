@@ -1,15 +1,15 @@
-# Phase 6 — Coding Engine audit
+# Phase 6 — Coding Engine audit (re-audit)
 
 **Date:** 2026-09-06  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 6  
 **Probe:** `npm run audit:phase6`  
 **Smokes:** `npm run smoke:phase6`  
-**Decision:** Phase 10 **not started**.
+**Series:** Sequential re-audit after Phase 5 — **stop until Michael `next phase`**
 
 ## Verdict
 
 **Phase 6 Coding Engine is present and fixture-smoke-green.**  
-Automated: **31 PASS / 1 PARTIAL / 0 GAP**.
+Hard automated GAPs: **none**.
 
 | Status | Count |
 |--------|------:|
@@ -19,35 +19,40 @@ Automated: **31 PASS / 1 PARTIAL / 0 GAP**.
 
 ## Checklist (LOCKED-PLAN software manager loop)
 
-| # | Step | Result |
-|---|------|--------|
-| 1 | Idea / discovery | **PASS** |
-| 2 | Requirements | **PASS** |
-| 3 | Market | **PASS** |
-| 4 | Competitors | **PASS** |
-| 5 | Spec (+ vault) | **PASS** |
-| 6 | UX | **PASS** |
-| 7 | Architecture | **PASS** |
-| 8 | DB | **PASS** |
-| 9 | Backend | **PASS** |
-| 10 | Frontend | **PASS** |
-| 11 | AI layer | **PASS** |
-| 12 | Test plan | **PASS** |
-| 13 | Security (not auto-ship) | **PASS** |
-| 14 | Deploy (Michael L3 gated) | **PASS** |
-| 15 | Monitor | **PASS** |
-| 16 | Coding loop write→run→test→inspect→fix→retest | **PASS** |
-| — | STRAY: coding factory | **PASS** |
-| — | Tools + skill + vault gate | **PASS** |
-| — | Live execute / deploy | **PARTIAL** (L3 / later gate) |
+| # | Step / ask | Result | Evidence |
+|---|------------|--------|----------|
+| 1 | Idea / discovery | **PASS** | stage=idea |
+| 2 | Requirements | **PASS** | requirements list |
+| 3 | Market | **PASS** | longTermScore attached |
+| 4 | Competitors | **PASS** | competitors noted |
+| 5 | Spec (+ vault) | **PASS** | spec + `CODING/Specifications/` path |
+| 6 | UX | **PASS** | flows present |
+| 7 | Architecture | **PASS** | built |
+| 8 | DB | **PASS** | entities present |
+| 9 | Backend | **PASS** | plan present |
+| 10 | Frontend | **PASS** | plan present |
+| 11 | AI layer | **PASS** | plan present |
+| 12 | Test plan | **PASS** | present |
+| 13 | Security (not auto-ship) | **PASS** | readyToShip=false |
+| 14 | Deploy (Michael L3 gated) | **PASS** | requiresMichaelL3=true |
+| 15 | Monitor | **PASS** | plan present |
+| 16 | Coding loop write→run→test→inspect→fix→retest | **PASS** | cycles + vault project path |
+| — | STRAY: coding factory | **PASS** | blocked |
+| — | Tools + skill + vault gate | **PASS** | 17 tools; skill; deny without approval |
+| — | Live execute / deploy | **PARTIAL** | planning + loop report is acceptance; live deploy is L3 |
 
-## Evidence
+## Automated evidence
 
 ```text
 npm run smoke:phase6   → PASS
 npm run audit:phase6   → PASS 31 / PARTIAL 1 / GAP 0
 ```
 
+## PARTIAL meaning
+
+**Live code execution / deploy** — Phase 6 acceptance is planning + coding-loop report. Live runtime deploy remains Michael L3 / later gate.
+
 ## Next
 
-Audit **Phase 7 Website Intelligence**. Phase 10 remains blocked.
+Re-audit series: **Phase 6 graded — waiting for Michael `next phase` before Phase 7 Websites.**  
+Phase 10 remains blocked until foundation acceptance.

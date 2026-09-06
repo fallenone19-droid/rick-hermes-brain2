@@ -1,6 +1,6 @@
 # Phase 6 — Coding Engine
 
-**Status:** IMPLEMENTED (fixture-first; software manager loop; no auto-deploy) — audit in `PHASE-6-AUDIT.md`  
+**Status:** IMPLEMENTED (fixture-first; software manager loop; no auto-deploy) — re-audit graded in `PHASE-6-AUDIT.md` (31P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-coding/` · tools on Rick core · smoke `npm run smoke:phase6` · audit `npm run audit:phase6`
 
