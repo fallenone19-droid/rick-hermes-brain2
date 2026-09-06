@@ -1,6 +1,6 @@
 # Saved progress
 
-**LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md`
+**LOCKED PLAN is canon.** `rick/LOCKED-PLAN.md` · `rick/ACTIVE-PHASE.md` · audit snapshot `rick/AUDIT-STATUS.md`
 
 ## Active
 - Phase 0/1 foundation — **code complete**; Michael live gates still open

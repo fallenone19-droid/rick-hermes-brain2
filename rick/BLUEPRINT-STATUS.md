@@ -1,5 +1,8 @@
 # Rick — Blueprint Gap Analysis
 
+> **NOT the build-phase tracker.** Build order is **only** `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md` + `rick/AUDIT-STATUS.md`.  
+> This file tracks an older Hermes/training blueprint (charter, Discord, kids-media drills). Its “Phase N” labels are **non-canon** for the Cursor build.
+
 Mapped against `HERMES-AGENT-BLUEPRINT.md` + `OBSIDIAN-BLUEPRINT.md`.
 
 Principal: **Michael Hall**  
