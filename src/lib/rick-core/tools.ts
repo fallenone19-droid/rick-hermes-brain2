@@ -194,9 +194,19 @@ import {
   ailabMonitor,
   ailabStatus,
 } from "@/lib/rick-ailab/pipeline";
+import {
+  modelList,
+  modelRoute,
+  modelSetPref,
+  modelClearPref,
+  modelHealth,
+  modelPolicy,
+  modelSyncVault,
+  modelStatus,
+} from "@/lib/rick-models/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
-import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
+import type { ApprovalLevel, ModelLane, TaskStatus } from "@/lib/rick-core/types";
 
 export const RICK_CORE_TOOLS = [
   {
@@ -439,10 +449,15 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "route_model",
-      description: "Recommend which model lane to use for this turn.",
+      description:
+        "Phase 0/11: recommend which model lane to use (delegates to Model Manager).",
       parameters: {
         type: "object",
-        properties: { intent_kind: { type: "string" } },
+        properties: {
+          intent_kind: { type: "string" },
+          preferred_model: { type: "string" },
+          task_hint: { type: "string" },
+        },
         additionalProperties: false,
       },
     },
@@ -2307,6 +2322,132 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "model_list",
+      description: "Phase 11: list cloud/local model catalog (filterable).",
+      parameters: {
+        type: "object",
+        properties: {
+          location: { type: "string", enum: ["cloud", "local"] },
+          capability: {
+            type: "string",
+            enum: ["reason", "code", "craft", "fast", "vision", "embed"],
+          },
+          lane: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_route",
+      description:
+        "Phase 11: route a turn across cloud+local catalog with alternatives.",
+      parameters: {
+        type: "object",
+        properties: {
+          intent_kind: { type: "string" },
+          preferred_model: { type: "string" },
+          task_hint: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_set_pref",
+      description:
+        "Phase 11: set a sticky (clearable) model preference — never a permanent lock.",
+      parameters: {
+        type: "object",
+        properties: {
+          model_id: { type: "string" },
+          lane: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["model_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_clear_pref",
+      description: "Phase 11: clear sticky model preference(s).",
+      parameters: {
+        type: "object",
+        properties: {
+          lane: { type: "string" },
+          all: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_health",
+      description: "Phase 11: fixture health probe for catalog models.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_policy",
+      description: "Phase 11: show routing policies (+ optional vault proposal).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_sync_vault",
+      description:
+        "Phase 11: propose vault catalog/policy notes under RICK/Models/.",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "model_status",
+      description: "Phase 11: Model Manager status snapshot.",
+      parameters: {
+        type: "object",
+        properties: { detail: { type: "boolean" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "foundation_accept",
       description: "Record Michael foundation acceptance (unlocks Phase 10+).",
       parameters: {
@@ -2330,13 +2471,13 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–10 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab). Phase 11–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy.",
-    "If Michael asks for AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 11+: say **STRAY**, name Phase 10 AI Lab, offer ailab_start / ailab_status (or opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–11 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager). Phase 12–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model.",
+    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 12+: say **STRAY**, name Phase 11 Model Manager, offer model_list / model_route / model_status (or ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
     "- Persistent memory, tasks, plans, tool use, skill loading",
-    "- Model routing suggestions, verification, approvals, progress",
+    "- Model routing via Phase 11 Model Manager (alternatives always), verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
@@ -2345,13 +2486,14 @@ export async function buildRickSystemPrompt(
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
     "- Etsy: use etsy_start → research → evaluate → design → create → mockups → listing → seo → marketing → publish → monitor → improve. Never Etsy-factory dump / auto-publish / invented revenue.",
+    "- Models: use model_list / model_route / model_set_pref / model_clear_pref / model_health / model_policy / model_sync_vault / model_status. Never forever-lock.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Phase 11+, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Phase 12+, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -2496,16 +2638,19 @@ export async function executeRickTool(
       );
       return req ? formatApproval(req) : "Approval not found.";
     }
-    case "route_model":
-      return JSON.stringify(
-        routeModel({
-          mode,
-          intentKind:
-            args.intent_kind != null ? String(args.intent_kind) : undefined,
-        }),
-        null,
-        2,
-      );
+    case "route_model": {
+      const r = await modelRoute({
+        mode,
+        intentKind:
+          args.intent_kind != null ? String(args.intent_kind) : undefined,
+        preferredModel:
+          args.preferred_model != null
+            ? String(args.preferred_model)
+            : undefined,
+        taskHint: args.task_hint != null ? String(args.task_hint) : undefined,
+      });
+      return JSON.stringify(r.route ?? routeModel({ mode }), null, 2);
+    }
     case "report_progress":
       return JSON.stringify(
         await reportProgress(String(args.message ?? ""), {
@@ -3463,6 +3608,119 @@ case "book_status": {
       return await ailabStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });
+    case "model_list": {
+      await assertPhaseAllowed(11);
+      const r = await modelList({
+        location:
+          args.location === "cloud" || args.location === "local"
+            ? args.location
+            : undefined,
+        capability:
+          args.capability != null
+            ? (String(args.capability) as
+                | "reason"
+                | "code"
+                | "craft"
+                | "fast"
+                | "vision"
+                | "embed")
+            : undefined,
+        lane: args.lane != null ? (String(args.lane) as ModelLane) : undefined,
+      });
+      return r.text;
+    }
+    case "model_route": {
+      await assertPhaseAllowed(11);
+      const r = await modelRoute({
+        mode,
+        intentKind:
+          args.intent_kind != null ? String(args.intent_kind) : undefined,
+        preferredModel:
+          args.preferred_model != null
+            ? String(args.preferred_model)
+            : undefined,
+        taskHint: args.task_hint != null ? String(args.task_hint) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.[0]) {
+        const note = r.vaultNotes[0];
+        const proposal = proposeVaultWrite({
+          relPath: note.relPath,
+          content: note.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "model_set_pref": {
+      await assertPhaseAllowed(11);
+      const r = await modelSetPref({
+        modelId: String(args.model_id ?? ""),
+        lane: args.lane != null ? (String(args.lane) as ModelLane) : undefined,
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "model_clear_pref": {
+      await assertPhaseAllowed(11);
+      const r = await modelClearPref({
+        lane: args.lane != null ? (String(args.lane) as ModelLane) : undefined,
+        all: args.all === true,
+      });
+      return r.text;
+    }
+    case "model_health":
+      await assertPhaseAllowed(11);
+      return (await modelHealth()).text;
+    case "model_policy": {
+      await assertPhaseAllowed(11);
+      const r = await modelPolicy();
+      if (args.write_vault === true && r.vaultNotes?.[0]) {
+        const note = r.vaultNotes[0];
+        const proposal = proposeVaultWrite({
+          relPath: note.relPath,
+          content: note.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "model_sync_vault": {
+      await assertPhaseAllowed(11);
+      const r = await modelSyncVault();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "model_status":
+      await assertPhaseAllowed(11);
+      return (
+        await modelStatus({ detail: args.detail === true })
+      ).text;
     case "foundation_accept": {
       const gate = await acceptFoundation({
         by: args.by != null ? String(args.by) : "michael",

@@ -28,12 +28,12 @@ async function main() {
 
   assert(isFactoryStray("start the ai lab factory"), "ai lab factory still STRAY");
   assert(isFactoryStray("ai factory dump"), "ai factory dump still STRAY");
-  assert(isFactoryStray("skip to phase 11"), "phase 11 skip still STRAY");
+  assert(isFactoryStray("skip to phase 12"), "phase 12 skip still STRAY");
   assert(
     !isFactoryStray("run ailab_start for preschool FAQ assistant"),
     "ailab_start ask is not STRAY",
   );
-  assert(/PHASE 10|AI Lab/i.test(strayReply("train all the models")), "stray names Phase 10");
+  assert(/PHASE 11|Model Manager|AI Lab/i.test(strayReply("train all the models")), "stray names active phase");
 
   let r = await ailabStart({
     seed: "preschool FAQ assistant with vault grounding",

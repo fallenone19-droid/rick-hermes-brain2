@@ -27,7 +27,7 @@ async function main() {
   assert(isFactoryStray("start the opportunity factory"), "opportunity factory still STRAY");
   assert(isFactoryStray("start the etsy factory"), "etsy factory still STRAY");
   assert(isFactoryStray("make money online list"), "MMO list still STRAY");
-  assert(isFactoryStray("skip to phase 11"), "phase 11 skip still STRAY");
+  assert(isFactoryStray("skip to phase 12"), "phase 12 skip still STRAY");
   assert(
     !isFactoryStray("run opp_start for preschool calm content ideas"),
     "opp_start ask is not STRAY",

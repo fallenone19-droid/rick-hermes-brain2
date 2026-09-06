@@ -10,13 +10,11 @@ tags: [state]
 
 Build Rick per the locked plan, phase-by-phase.
 
-**Now:** Phase 9 Opportunity Engine + finish Michael live gates for Phase 0/1.  
-**Not now:** AI Lab (Phase 10); opportunity-factory / MMO lists; etsy/website/coding-factory dumps; one-shot 30-min videos; whole-book dumps (STRAY).
+**Now:** Phase 11 Model Manager graded (27P / 1Part / 0Gap) — **STOPPED**.  
+**Not now:** Phase 12–15 (Hybrid / Autonomy / Learn / Command Center); forever-lock to one model; AI-factory dumps; invented uptime %.
 
 ## Success checklist
 
-1. Michael pull-sync  
-2. Live Ollama brainstorm smoke passes  
-3. Local RickVault opened on locked schema  
-4. `npm run smoke:phase9` green + optional cockpit `opp_start`  
-5. Then unlock Phase 10 AI Lab only after Opportunity Engine is accepted
+1. Shared vault Cloud ↔ Local remains fundamental  
+2. `npm run smoke:phase11` + `audit:phase11` green  
+3. Wait for Michael to order Phase 12+

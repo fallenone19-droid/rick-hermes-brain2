@@ -20,9 +20,9 @@
 | 8 | Etsy | 29 | 1 | **0** |
 | 9 | Opportunity | 26 | 1 | **0** |
 
-**Re-audit series complete. Foundation accepted 2026-09-06.** Phase 10 AI Lab built + graded (29P / 1Part / 0Gap). Phase 11+ wait for Michael.  
-Probes: `npm run audit:phase0` … `audit:phase10`  
-Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-10-AUDIT.md`  
+**Re-audit series complete. Foundation accepted 2026-09-06.** Phase 10 AI Lab built + graded (29P / 1Part / 0Gap). Phase 11 Model Manager built + graded (27P / 1Part / 0Gap). Phase 12+ wait for Michael.  
+Probes: `npm run audit:phase0` … `audit:phase11`  
+Docs: `rick/core/PHASE-0-AUDIT.md` … `PHASE-11-AUDIT.md`  
 Tracker: `rick/ACTIVE-PHASE.md`
 
 ## What PARTIAL means (not blockers)
@@ -43,15 +43,16 @@ Common honest limits across phases:
 
 - [x] I accept Phases **0–9** automated audits as foundation-complete  
 - [x] Phase 10 AI Lab unlocked and built (2026-09-06)  
+- [x] Phase 11 Model Manager unlocked and built (2026-09-06)  
 - [x] Shared Obsidian vault Cloud Rick ↔ Local Rick remains fundamental  
 
-**Accepted:** Michael — `accept foundation build phase 10 then stop` (2026-09-06).
+**Accepted:** Michael — `accept foundation build phase 10 then stop` (2026-09-06).  
+**Phase 11:** Michael — `phase 11` (2026-09-06).
 
 ## Explicitly blocked until next order
 
 | Phase | Name |
 |------:|------|
-| 11 | Model Manager |
 | 12 | Cloud/Local Hybrid |
 | 13 | Autonomy System |
 | 14 | Learn from results |

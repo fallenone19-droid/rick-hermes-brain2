@@ -17,7 +17,8 @@ Michael wants to design/plan an AI system (RAG, finetune, or train) without dump
 - Never auto-deploy (`readyToDeploy` stays false; Michael L3 required)
 - “AI lab factory” / “train all models” → STRAY
 - Vault writes: propose → approve → apply
-- Phase 11+ stay blocked until ordered
+- Phase 12+ stay blocked until ordered
+- Model routing: prefer Phase 11 `model_route` / `model_list` (AI Lab only picks a starting lane)
 
 ## Tools
 

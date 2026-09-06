@@ -75,8 +75,8 @@ async function main() {
 
   if (isFactoryStray("start the ai lab factory")) pass("STRAY: ai lab factory", "blocked");
   else gap("STRAY: ai lab factory", "not blocked");
-  if (isFactoryStray("skip to phase 11")) pass("STRAY: skip to phase 11", "blocked");
-  else gap("STRAY: skip to phase 11", "not blocked");
+  if (isFactoryStray("skip to phase 12")) pass("STRAY: skip to phase 12", "blocked");
+  else gap("STRAY: skip to phase 12", "not blocked");
   if (!isFactoryStray("run ailab_start for preschool FAQ assistant")) {
     pass("ailab_start not STRAY", "allowed");
   } else gap("ailab_start not STRAY", "incorrectly blocked");

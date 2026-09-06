@@ -60,4 +60,12 @@ Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post)
 Phase 6 Coding: `code_start` → … → `code_loop` (write→run→test→inspect→fix→retest; never auto-deploy).
 Phase 7 Websites: `site_start` → … → launch/maintain (never website-factory dump / auto-publish).
 Phase 8 Etsy: `etsy_start` → … → publish/monitor/improve (never etsy-factory dump / auto-publish / invented revenue).
-Phase 9 Opportunities: `opp_start` → … → dashboard/track (never random MMO lists / invented revenue / auto-start factories). Phase 10+ remain STRAY.
+Phase 9 Opportunities: `opp_start` → … → dashboard/track (never random MMO lists / invented revenue / auto-start factories).
+Phase 10 AI Lab: `ailab_start` → … → monitor (never AI-factory dump / auto-deploy / invented accuracy).
+Phase 11 Model Manager: `model_list` / `model_route` / prefs / health (never forever-lock to one model). Phase 12+ remain STRAY.
+
+```bash
+npm run smoke:phase10
+npm run smoke:phase11
+npm run audit:phase11
+```
