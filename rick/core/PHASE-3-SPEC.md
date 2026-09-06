@@ -26,7 +26,8 @@ Original patterns only. Chapter writing is gated behind discovery → market →
 
 ## Explicit non-goals (still STRAY)
 
-- Video factory / production (Phase 4)
+- One-shot 30-minute video dumps (use Phase 4 Video Intelligence scene-by-scene)
+- “Video factory” dump language (redirect to `video_discover`)
 - Etsy / Coding factories
 - “Generate the whole book in one shot”
 - Auto-publish without Michael approval

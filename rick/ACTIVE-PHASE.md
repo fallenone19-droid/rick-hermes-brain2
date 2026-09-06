@@ -1,19 +1,21 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Active:** PHASE 3 — Book Intelligence Engine (code)  
+**Active:** PHASE 4 — Video Intelligence + Production (code)  
 **Foundation still open for Michael live gates:** Phase 0 Ollama smoke + Phase 1 local vault  
 **Updated:** 2026-09-06
 
 ## Gate
 
-- Video / Coding / Etsy factories remain **STRAY**.
+- One-shot 30-minute video dumps remain **STRAY** — use scene-by-scene Video Intelligence.
+- “Video factory” dump language remains **STRAY** — redirect to `video_discover`.
 - Whole-book factory dumps remain **STRAY** — use Book Intelligence chapter-by-chapter.
-- Research + Book recommendations must not auto-publish.
+- Etsy / Coding / Phase 5+ remain **STRAY**.
+- Research + Video recommendations must not auto-publish.
 
 ## Stray protocol
 
-> **STRAY:** Active work is Phase 3 Book Intelligence (on Phase 0–2 foundation). Video/Etsy/Coding factories and whole-book dumps are blocked.
+> **STRAY:** Active work is Phase 4 Video Intelligence (on Phase 0–3 foundation). One-shot long renders, Etsy/Coding factories, Phase 5+, and whole-book dumps are blocked.
 
 ## Phase 0
 
@@ -41,15 +43,24 @@
 
 - [x] SPEC: `rick/core/PHASE-3-SPEC.md`
 - [x] Modules: discovery → market → opportunity → challenge → blueprint → bible → chapter → editorial → publishing → compliance
-- [x] Tools: `book_discover`, `book_market`, `book_opportunity`, `book_challenge`, `book_blueprint`, `book_bible`, `book_chapter_draft`, `book_editorial`, `book_publish_package`, `book_compliance`, `book_status`
+- [x] Tools: `book_*`
 - [x] Hermes skill `rick-books`
 - [x] `npm run smoke:phase3`
 - [ ] Michael live book_discover in cockpit (optional after pull-sync)
+
+## Phase 4
+
+- [x] SPEC: `rick/core/PHASE-4-SPEC.md`
+- [x] Modules: discovery → research → niche → format → concept → script → characters → **scenes** → storyboard → assets → clips → audio → edit → QC → compliance → package
+- [x] Tools: `video_discover`, `video_research`, `video_niche`, `video_format`, `video_concept`, `video_script`, `video_characters`, `video_scenes`, `video_storyboard`, `video_assets`, `video_clips`, `video_audio`, `video_edit`, `video_qc`, `video_compliance`, `video_package`, `video_status`
+- [x] Hermes skill `rick-video`
+- [x] `npm run smoke:phase4`
+- [ ] Michael live video_discover in cockpit (optional after pull-sync)
 
 ## Next
 
 1. Michael pull-sync  
 2. Michael live Ollama brainstorm + `verify_core` (Phase 0 live gate)  
 3. Michael init/open local RickVault (Phase 1 live gate)  
-4. Optional: `book_discover` preschool robot bedtime niche  
-5. **Do not** start Phase 4 Video Factory until Book Intelligence is accepted
+4. Optional: `video_discover` preschool robot bedtime series  
+5. **Do not** start Phase 5 Content Repurposing until Video Intelligence is accepted

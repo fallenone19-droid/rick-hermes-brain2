@@ -65,6 +65,26 @@ import {
   bookCompliance,
   bookStatus,
 } from "@/lib/rick-books/pipeline";
+import {
+  videoDiscoverStart,
+  videoDiscoverAnswer,
+  videoResearch,
+  videoNiche,
+  videoFormat,
+  videoConcept,
+  videoScript,
+  videoCharacters,
+  videoScenes,
+  videoStoryboard,
+  videoAssets,
+  videoClips,
+  videoAudio,
+  videoEdit,
+  videoQc,
+  videoCompliance,
+  videoPackage,
+  videoStatus,
+} from "@/lib/rick-video/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -674,6 +694,242 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+,
+  {
+    type: "function",
+    function: {
+      name: "video_discover",
+      description:
+        "Phase 4 Video Intelligence: start a project or answer one discovery question. Not a one-shot long render.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_idea: { type: "string" },
+          lane: { type: "string" },
+          project_id: { type: "string" },
+          question_id: { type: "string" },
+          answer: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_research",
+      description: "Phase 4: market research for a video project via Research Engine.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          manual_notes: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_niche",
+      description: "Phase 4: score video niches for a project.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_format",
+      description: "Phase 4: choose format with scene-count plan (never one-shot longform).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_concept",
+      description: "Phase 4: build episode concept with one-shot ban.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_script",
+      description: "Phase 4: beat sheet for scene assembly (not a 30-min teleplay dump).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_characters",
+      description: "Phase 4: define original characters (no knockoff kids IPs).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_scenes",
+      description:
+        "Phase 4 CRITICAL: break episode into many short regenerable scenes (≤45s). Refuses one-shot long plans.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_storyboard",
+      description: "Phase 4: storyboard frames per scene.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_assets",
+      description: "Phase 4: asset list for characters/bg/vo/music.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_clips",
+      description: "Phase 4: one regenerable clip plan per scene.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_audio",
+      description: "Phase 4: VO/music/SFX plan (kids-safe flags).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_edit",
+      description: "Phase 4: assembly order + shorts cuts from scenes.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_qc",
+      description: "Phase 4: QC including multi-scene / no-one-shot checks.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_compliance",
+      description: "Phase 4: YPP/Made-for-Kids compliance checklist. Does not auto-publish.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_package",
+      description: "Phase 4: long + shorts package outline.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "video_status",
+      description: "Phase 4: list video projects or show one project status.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -684,22 +940,24 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–2 foundation + Phase 3 Book Intelligence are active. Video/Coding/Etsy factories remain STRAY. Book work must use Book Intelligence tools — never a whole-book dump.",
-    'If Michael asks for Video/Etsy/Coding factories or "generate the whole book": say **STRAY**, name Phase 3 Book Intelligence, offer book_discover / chapter-by-chapter tools.',
+    "Locked plan is canon: Phase 0–4 (Core + Obsidian + Research + Book Intelligence + Video Intelligence) are active. Etsy/Coding factories and Phase 5+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene — never a one-shot 30-minute render or whole-book dump.",
+    "If Michael asks for Etsy/Coding factories, whole-book dumps, or one-shot 30-minute video renders: say **STRAY**, name Phase 4 Video Intelligence, offer video_discover / scene-by-scene tools (or book_discover for books).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
     "- Persistent memory, tasks, plans, tool use, skill loading",
     "- Model routing suggestions, verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
-    "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.\n    - Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
+    "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
+    "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
+    "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Video/Etsy/Coding factories or whole-book dumps → STRAY + offer Book Intelligence or research",
+    "- Commands that jump to Etsy/Coding factories, Phase 5+, whole-book dumps, or one-shot long videos → STRAY + offer Video Intelligence / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -1028,6 +1286,82 @@ export async function executeRickTool(
       const r = await bookCompliance({ projectId: String(args.project_id ?? "") });
       return r.text;
     }
+
+    case "video_discover": {
+      if (args.project_id && args.question_id && args.answer != null) {
+        const r = await videoDiscoverAnswer({
+          projectId: String(args.project_id),
+          questionId: String(args.question_id),
+          answer: String(args.answer),
+        });
+        return r.text;
+      }
+      if (!args.seed_idea) {
+        return "video_discover needs seed_idea (start) or project_id+question_id+answer.";
+      }
+      const r = await videoDiscoverStart({
+        seedIdea: String(args.seed_idea),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "video_research": {
+      const r = await videoResearch({
+        projectId: String(args.project_id ?? ""),
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        manualNotes:
+          args.manual_notes != null ? String(args.manual_notes) : undefined,
+      });
+      return r.text;
+    }
+    case "video_niche":
+      return (await videoNiche({ projectId: String(args.project_id ?? "") })).text;
+    case "video_format":
+      return (await videoFormat({ projectId: String(args.project_id ?? "") })).text;
+    case "video_concept":
+      return (await videoConcept({ projectId: String(args.project_id ?? "") })).text;
+    case "video_script":
+      return (await videoScript({ projectId: String(args.project_id ?? "") })).text;
+    case "video_characters":
+      return (await videoCharacters({ projectId: String(args.project_id ?? "") })).text;
+    case "video_scenes": {
+      const r = await videoScenes({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "video_storyboard":
+      return (await videoStoryboard({ projectId: String(args.project_id ?? "") })).text;
+    case "video_assets":
+      return (await videoAssets({ projectId: String(args.project_id ?? "") })).text;
+    case "video_clips":
+      return (await videoClips({ projectId: String(args.project_id ?? "") })).text;
+    case "video_audio":
+      return (await videoAudio({ projectId: String(args.project_id ?? "") })).text;
+    case "video_edit":
+      return (await videoEdit({ projectId: String(args.project_id ?? "") })).text;
+    case "video_qc":
+      return (await videoQc({ projectId: String(args.project_id ?? "") })).text;
+    case "video_compliance":
+      return (await videoCompliance({ projectId: String(args.project_id ?? "") })).text;
+    case "video_package":
+      return (await videoPackage({ projectId: String(args.project_id ?? "") })).text;
+    case "video_status":
+      return await videoStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
     case "book_status": {
       return await bookStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,

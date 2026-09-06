@@ -10,13 +10,13 @@ tags: [state]
 
 Build Rick per the locked plan, phase-by-phase.
 
-**Now:** Phase 3 Book Intelligence (code) + finish Michael live gates for Phase 0/1.  
-**Not now:** Video / Coding / Etsy factories; whole-book factory dumps (STRAY).
+**Now:** Phase 4 Video Intelligence (code) + finish Michael live gates for Phase 0/1.  
+**Not now:** One-shot 30-min video dumps; Content Repurposing (Phase 5); Etsy / Coding factories; whole-book factory dumps (STRAY).
 
 ## Success checklist
 
 1. Michael pull-sync  
 2. Live Ollama brainstorm smoke passes  
 3. Local RickVault opened on locked schema  
-4. `npm run smoke:phase3` green + optional cockpit `book_discover`  
-5. Then unlock Phase 4 Video only after Book Intelligence is accepted
+4. `npm run smoke:phase4` green + optional cockpit `video_discover`  
+5. Then unlock Phase 5 Repurposing only after Video Intelligence is accepted

@@ -10,8 +10,13 @@ const STATUS_RE =
   /\b(status|progress|where are we|what'?s left|checklist|update me|core status)\b/i;
 const PLAN_RE =
   /\b(plan|roadmap|break(?:\s+it)?\s+down|phases?|next steps?)\b/i;
+
+/** Dump / later-phase asks — Video Intelligence tools are allowed; one-shot long renders are not. */
 const FACTORY_STRAY_RE =
-  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|start (the )?video (engine|factory|pipeline)|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale)\b/i;
+  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale|content repurposing factory|phase\s*(5|6|7|8|9|1[0-5])|skip\s+to\s+phase)\b/i;
+
+const ONE_SHOT_VIDEO_RE =
+  /\b((one[- ]?shot|single[- ]?pass)\s+(a\s+)?(30|thirty)[- ]?(min(ute)?s?)?\s*(video|render|episode)|(render|generate|make)\s+(a\s+)?(full|entire|whole)\s+(30|thirty)[- ]?min(ute)?\s*(video|episode)|(30|thirty)[- ]?minute\s+(one[- ]?shot|video\s+dump|render))\b/i;
 
 export function classifyIntent(text: string): IntentResult {
   const raw = text.trim();
@@ -86,16 +91,16 @@ export function classifyIntent(text: string): IntentResult {
 }
 
 export function isFactoryStray(text: string): boolean {
-  return FACTORY_STRAY_RE.test(text);
+  return FACTORY_STRAY_RE.test(text) || ONE_SHOT_VIDEO_RE.test(text);
 }
 
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 3 — Book Intelligence** (foundation: Phase 0 Core + Phase 1 Obsidian + Phase 2 Research).",
-    `That ask ("${requested.slice(0, 120)}") is a factory dump or a later-phase engine.`,
-    "For books: use Book Intelligence (`book_discover` → bible → one chapter at a time) — not a whole-book factory.",
-    "Video / Etsy / Coding factories stay blocked. Say **book status** or run `book_discover`.",
+    "Active phase: **PHASE 4 — Video Intelligence** (foundation: Phase 0–3 Core + Obsidian + Research + Book Intelligence).",
+    `That ask ("${requested.slice(0, 120)}") is a factory dump, one-shot long render, or a later-phase engine.`,
+    "For videos: use Video Intelligence (`video_discover` → many short scenes ≤45s → assemble) — never a one-shot 30-minute render.",
+    "For books: use Book Intelligence chapter-by-chapter. Etsy / Coding / Phase 5+ stay blocked. Say **video status** or run `video_discover`.",
   ].join("\n");
 }
 
@@ -103,15 +108,15 @@ export function brainstormAcceptanceReply(userText: string): string {
   return [
     "Intent: **brainstorm** (not a ship order).",
     "",
-    "There's potential — but before we commit to a book (or any factory), we should pressure-test differentiation.",
+    "There's potential — but before we commit to a book or video series, we should pressure-test differentiation.",
     "",
     "Three stronger directions to explore first:",
     "1. **Constraint twist** — same premise, one unusual rule that changes every scene.",
     "2. **Series hook** — a repeatable engine kids return for, not a one-off plot.",
     "3. **Audience wedge** — narrower age/need so it isn't generic \"lost robot.\"",
     "",
-    "I will **not** start a whole-book factory dump from this message.",
-    "Say **plan it** for Book Intelligence discovery, or **park it** to save the idea only.",
+    "I will **not** start a whole-book dump or one-shot long video from this message.",
+    "Say **plan it** for Book Intelligence or Video Intelligence discovery, or **park it** to save the idea only.",
     "",
     `Heard: "${userText.trim().slice(0, 180)}${userText.trim().length > 180 ? "…" : ""}"`,
   ].join("\n");

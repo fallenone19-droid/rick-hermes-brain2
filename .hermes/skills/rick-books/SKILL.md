@@ -34,10 +34,12 @@ Discovery → Market → Opportunity → Challenge → Blueprint → Bible → C
 
 ## Safety
 
+- Video / Etsy / Coding **factory dumps** remain STRAY; Phase 4 Video Intelligence (`video_discover`, scene-by-scene) is active
 - No whole-book dumps (`generate the whole book` → **STRAY**)
 - No copying other authors
 - Vault writes: propose first; `approved=true` only after Michael says so
-- Video / Etsy / Coding factories remain STRAY
+- Phase 5+ / Etsy / Coding factories remain STRAY
+- One-shot 30-minute video renders remain STRAY
 
 ## Modes
 

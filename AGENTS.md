@@ -2,7 +2,7 @@
 
 Michael’s Hermes agent is named **Rick**. This repo is the brain.
 
-**LOCKED PLAN (canon):** `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`. Phase-by-phase only — no skipping. Active = Phase 0 Rick Core. Flag STRAY if work jumps ahead.
+**LOCKED PLAN (canon):** `rick/LOCKED-PLAN.md` + `rick/ACTIVE-PHASE.md`. Phase-by-phase only — no skipping. Active = Phase 4 Video Intelligence (on Phase 0–3). Flag STRAY if work jumps to Phase 5+, one-shot long videos, whole-book dumps, or Etsy/Coding factories.
 
 Brain priority (see `rick/BUSINESS-PLAN.md`): **Cursor** (director) → **Claude** (craft) → **Hermes/Rick** (execute on PC).
 

@@ -37,7 +37,10 @@ async function main() {
     "single-chapter ask is not STRAY",
   );
   assert(isFactoryStray("start the video factory"), "video factory still STRAY");
-  assert(/PHASE 3|Book Intelligence/i.test(strayReply("book factory")), "stray names Phase 3");
+  assert(
+    /PHASE 4|Video Intelligence/i.test(strayReply("book factory")),
+    "stray names active Phase 4",
+  );
 
   let r = await bookDiscoverStart({
     seedIdea: "preschool robot bedtime stories",

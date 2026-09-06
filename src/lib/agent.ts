@@ -199,15 +199,15 @@ async function* runDemo(messages: ChatMessage[]): AsyncGenerator<AgentEvent> {
     return;
   }
 
-  const text = `I'm **Rick Core** (Phase 0) in demo mode.
+  const text = `I'm **Rick** in demo mode (Phase 0–4 foundation).
 
-Active work: conversation, intent, memory, tasks, tools, skills, model routing, verification, approvals, Obsidian layout.
-Not active: book/video/coding/Etsy factories (say that and I'll answer **STRAY**).
+Active: conversation, intent, memory, tasks, tools, skills, routing, verification, approvals, Obsidian, Research, Book Intelligence, Video Intelligence (scene-by-scene).
+STRAY: one-shot 30-min videos, whole-book dumps, Etsy/Coding, Phase 5+.
 
 Try:
 - brainstorm a kids' robot story (intent test)
+- video_discover / book_discover
 - "core status" / verify
-- ask about skills
 
 Add an Ollama Cloud key in Connect to go live.`;
   yield { type: "token", text };

@@ -6,7 +6,8 @@
 - Phase 0/1 foundation — **code complete**; Michael live gates still open
 - Phase 2 Research — **IMPLEMENTED**
 - Phase 3 Book Intelligence — **IMPLEMENTED** (`src/lib/rick-books/`, `npm run smoke:phase3`)
-- Video / Etsy / Coding factories + whole-book dumps — **STRAY**
+- Phase 4 Video Intelligence — **IMPLEMENTED** (`src/lib/rick-video/`, `npm run smoke:phase4`)
+- One-shot 30-min videos / Etsy / Coding / Phase 5+ + whole-book dumps — **STRAY**
 
 ## Verify
 ```powershell
@@ -19,7 +20,7 @@ npm run smoke:foundation
 1. Pull-sync  
 2. Live Ollama cockpit brainstorm (kids’ robot story)  
 3. Init/open RickVault  
-4. Optional: `book_discover` preschool robot bedtime stories
+4. Optional: `video_discover` preschool robot bedtime series
 
 ## Do not
-Skip to Phase 4 Video factory / Etsy / whole-book dumps until Book Intelligence is accepted.
+Skip to Phase 5 Content Repurposing / Etsy / whole-book dumps / one-shot 30-min renders until Video Intelligence is accepted.
