@@ -137,6 +137,21 @@ import {
   siteMaintain,
   siteStatus,
 } from "@/lib/rick-websites/pipeline";
+import {
+  etsyStart,
+  etsyResearch,
+  etsyEvaluate,
+  etsyDesign,
+  etsyCreate,
+  etsyMockups,
+  etsyListing,
+  etsySeo,
+  etsyMarketing,
+  etsyPublish,
+  etsyMonitor,
+  etsyImprove,
+  etsyStatus,
+} from "@/lib/rick-etsy/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -1657,6 +1672,201 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "etsy_start",
+      description: "Phase 8: start Etsy Business Engine from a seed idea.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_idea: { type: "string" },
+          lane: { type: "string" },
+        },
+        required: ["seed_idea"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_research",
+      description: "Phase 8: niche research (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_evaluate",
+      description: "Phase 8: go/caution/no-go evaluation.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_design",
+      description: "Phase 8: product concept (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_create",
+      description: "Phase 8: production / create plan.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_mockups",
+      description: "Phase 8: mockup shot plan.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_listing",
+      description: "Phase 8: listing draft (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_seo",
+      description: "Phase 8: SEO keywords / title hints.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_marketing",
+      description: "Phase 8: marketing plan (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_publish",
+      description: "Phase 8: publish checklist — never auto-publishes.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_monitor",
+      description: "Phase 8: monitor plan (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_improve",
+      description: "Phase 8: improve from measured results.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "etsy_status",
+      description: "Phase 8: list Etsy projects or show one.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -1667,8 +1877,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–7 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website Intelligence) are active. Etsy factory and Phase 8+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never a spam factory or auto-post.",
-    "If Michael asks for Etsy/Website factories, coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 7 Website Intelligence, offer site_start / site_launch/maintain (or code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–8 (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy Business Engine) are active. Phase 9+ remain STRAY. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue.",
+    "If Michael asks for Opportunity/AI-Lab factories, Etsy-factory dumps, coding/website-factory dumps, whole-book dumps, one-shot 30-minute video renders, or a content-repurposing spam factory: say **STRAY**, name Phase 8 Etsy Business Engine, offer etsy_start / etsy_publish (or site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -1681,13 +1891,14 @@ export async function buildRickSystemPrompt(
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
+    "- Etsy: use etsy_start → research → evaluate → design → create → mockups → listing → seo → marketing → publish → monitor → improve. Never Etsy-factory dump / auto-publish / invented revenue.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Etsy factory, Phase 8+, whole-book dumps, one-shot long videos, spam-factory dumps, coding-factory dumps, or website-factory dumps → STRAY + offer Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Opportunity engine / Phase 9+, Etsy-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, coding/website-factory dumps → STRAY + offer Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -2420,6 +2631,136 @@ case "book_status": {
     }
     case "site_status":
       return await siteStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
+
+    case "etsy_start": {
+      const r = await etsyStart({
+        seedIdea: String(args.seed_idea ?? ""),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "etsy_research": {
+      const r = await etsyResearch({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_evaluate":
+      return (await etsyEvaluate({ projectId: String(args.project_id ?? "") })).text;
+    case "etsy_design": {
+      const r = await etsyDesign({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_create":
+      return (await etsyCreate({ projectId: String(args.project_id ?? "") })).text;
+    case "etsy_mockups":
+      return (await etsyMockups({ projectId: String(args.project_id ?? "") })).text;
+    case "etsy_listing": {
+      const r = await etsyListing({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_seo":
+      return (await etsySeo({ projectId: String(args.project_id ?? "") })).text;
+    case "etsy_marketing": {
+      const r = await etsyMarketing({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_publish": {
+      const r = await etsyPublish({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_monitor": {
+      const r = await etsyMonitor({
+        projectId: String(args.project_id ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "etsy_improve":
+      return (await etsyImprove({ projectId: String(args.project_id ?? "") })).text;
+    case "etsy_status":
+      return await etsyStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });
 

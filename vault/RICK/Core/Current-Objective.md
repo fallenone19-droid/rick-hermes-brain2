@@ -10,13 +10,13 @@ tags: [state]
 
 Build Rick per the locked plan, phase-by-phase.
 
-**Now:** Phase 7 Website Intelligence (websites) + finish Michael live gates for Phase 0/1.  
-**Not now:** Etsy factory (Phase 8); website-factory dumps; one-shot 30-min videos; spam/coding-factory dumps; whole-book dumps (STRAY).
+**Now:** Phase 8 Etsy Business Engine (etsy) + finish Michael live gates for Phase 0/1.  
+**Not now:** Opportunity engine (Phase 9); etsy-factory dumps; one-shot 30-min videos; spam/coding/website-factory dumps; whole-book dumps (STRAY).
 
 ## Success checklist
 
 1. Michael pull-sync  
 2. Live Ollama brainstorm smoke passes  
 3. Local RickVault opened on locked schema  
-4. `npm run smoke:phase7` green + optional cockpit `site_start`  
-5. Then unlock Phase 8 Etsy Factory only after Website Intelligence is accepted
+4. `npm run smoke:phase8` green + optional cockpit `etsy_start`  
+5. Then unlock Phase 9 Opportunity Engine only after Etsy Business Engine is accepted

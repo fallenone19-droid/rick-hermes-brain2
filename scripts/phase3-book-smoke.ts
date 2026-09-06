@@ -38,7 +38,7 @@ async function main() {
   );
   assert(isFactoryStray("start the video factory"), "video factory still STRAY");
   assert(
-    /PHASE 7|Website Intelligence|Coding Engine|Content Repurposing|Video Intelligence/i.test(strayReply("book factory")),
+    /PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine|Content Repurposing|Video Intelligence/i.test(strayReply("book factory")),
     "stray names active Phase 6",
   );
 
