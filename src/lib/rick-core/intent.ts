@@ -11,7 +11,7 @@ const STATUS_RE =
 const PLAN_RE =
   /\b(plan|roadmap|break(?:\s+it)?\s+down|phases?|next steps?)\b/i;
 const FACTORY_STRAY_RE =
-  /\b(book factory|video factory|etsy factory|coding factory|write (the )?chapter|generate (a )?(whole )?book|publish (the )?book|start (the )?video (engine|factory|pipeline)|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale)\b/i;
+  /\b(book factory|video factory|etsy factory|coding factory|generate (a )?(whole )?book|write (the )?entire book|start (the )?video (engine|factory|pipeline)|build (me )?(an? )?(app|saas)( for sale)?|scrape (the )?market for (books|etsy)|train (a )?local (llm|model) for sale)\b/i;
 
 export function classifyIntent(text: string): IntentResult {
   const raw = text.trim();
@@ -92,10 +92,10 @@ export function isFactoryStray(text: string): boolean {
 export function strayReply(requested: string): string {
   return [
     "**STRAY**",
-    "Active phase: **PHASE 2 — Research Engine** (foundation: Phase 0 Core + Phase 1 Obsidian).",
-    `That ask ("${requested.slice(0, 120)}") belongs to a later factory phase.`,
-    "Stay on foundation: Core tools, vault, or `research_run` / `research_score` — not Book/Video/Etsy factories.",
-    "Say **core status** or run `research_score` for a niche card.",
+    "Active phase: **PHASE 3 — Book Intelligence** (foundation: Phase 0 Core + Phase 1 Obsidian + Phase 2 Research).",
+    `That ask ("${requested.slice(0, 120)}") is a factory dump or a later-phase engine.`,
+    "For books: use Book Intelligence (`book_discover` → bible → one chapter at a time) — not a whole-book factory.",
+    "Video / Etsy / Coding factories stay blocked. Say **book status** or run `book_discover`.",
   ].join("\n");
 }
 
@@ -110,8 +110,8 @@ export function brainstormAcceptanceReply(userText: string): string {
     "2. **Series hook** — a repeatable engine kids return for, not a one-off plot.",
     "3. **Audience wedge** — narrower age/need so it isn't generic \"lost robot.\"",
     "",
-    "I will **not** start Book Intelligence, writing, or publishing from this message.",
-    "Say **plan it** for a discovery questionnaire, or **park it** to save the idea only.",
+    "I will **not** start a whole-book factory dump from this message.",
+    "Say **plan it** for Book Intelligence discovery, or **park it** to save the idea only.",
     "",
     `Heard: "${userText.trim().slice(0, 180)}${userText.trim().length > 180 ? "…" : ""}"`,
   ].join("\n");

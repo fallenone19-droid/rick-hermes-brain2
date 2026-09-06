@@ -1,18 +1,19 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Active:** PHASE 2 — Research & Market Intelligence Engine (code)  
+**Active:** PHASE 3 — Book Intelligence Engine (code)  
 **Foundation still open for Michael live gates:** Phase 0 Ollama smoke + Phase 1 local vault  
 **Updated:** 2026-09-06
 
 ## Gate
 
-- Book / Video / Coding / Etsy factories remain **STRAY** until their phases are unlocked.
-- Research recommendations must not auto-start factories.
+- Video / Coding / Etsy factories remain **STRAY**.
+- Whole-book factory dumps remain **STRAY** — use Book Intelligence chapter-by-chapter.
+- Research + Book recommendations must not auto-publish.
 
 ## Stray protocol
 
-> **STRAY:** Active work is Phase 2 Research (on top of Phase 0/1 foundation). Factories and later engines are blocked.
+> **STRAY:** Active work is Phase 3 Book Intelligence (on Phase 0–2 foundation). Video/Etsy/Coding factories and whole-book dumps are blocked.
 
 ## Phase 0
 
@@ -32,17 +33,23 @@
 ## Phase 2
 
 - [x] SPEC: `rick/core/PHASE-2-SPEC.md`
-- [x] Modules: sources → collect → dedupe → credibility → extract → score → recommend → pipeline
-- [x] Tools: `research_run`, `research_score`, `research_compare`, `research_promote_queue`
-- [x] Fixtures under `vault/RICK/Research/fixtures/`
+- [x] Research pipeline + tools + fixtures + `npm run smoke:phase2`
 - [x] Hermes skill `rick-research`
-- [x] `npm run smoke:phase2`
 - [ ] Michael live research_run in cockpit (optional after pull-sync)
+
+## Phase 3
+
+- [x] SPEC: `rick/core/PHASE-3-SPEC.md`
+- [x] Modules: discovery → market → opportunity → challenge → blueprint → bible → chapter → editorial → publishing → compliance
+- [x] Tools: `book_discover`, `book_market`, `book_opportunity`, `book_challenge`, `book_blueprint`, `book_bible`, `book_chapter_draft`, `book_editorial`, `book_publish_package`, `book_compliance`, `book_status`
+- [x] Hermes skill `rick-books`
+- [x] `npm run smoke:phase3`
+- [ ] Michael live book_discover in cockpit (optional after pull-sync)
 
 ## Next
 
 1. Michael pull-sync  
 2. Michael live Ollama brainstorm + `verify_core` (Phase 0 live gate)  
 3. Michael init/open local RickVault (Phase 1 live gate)  
-4. Optional: `research_score` preschool niche in cockpit  
-5. **Do not** start Phase 3 Book Intelligence until Research foundation is accepted
+4. Optional: `book_discover` preschool robot bedtime niche  
+5. **Do not** start Phase 4 Video Factory until Book Intelligence is accepted

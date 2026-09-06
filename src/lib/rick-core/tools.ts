@@ -51,6 +51,20 @@ import {
   researchRunToVaultNote,
   formatOpportunityCard,
 } from "@/lib/rick-research/pipeline";
+import {
+  bookDiscoverStart,
+  bookDiscoverAnswer,
+  bookMarket,
+  bookOpportunity,
+  bookChallenge,
+  bookBlueprint,
+  bookBible,
+  bookChapterDraft,
+  bookEditorial,
+  bookPublishPackage,
+  bookCompliance,
+  bookStatus,
+} from "@/lib/rick-books/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, TaskStatus } from "@/lib/rick-core/types";
@@ -494,6 +508,172 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
+  {
+    type: "function",
+    function: {
+      name: "book_discover",
+      description:
+        "Phase 3 Book Intelligence: start a project or answer one discovery question. Not a whole-book factory.",
+      parameters: {
+        type: "object",
+        properties: {
+          seed_idea: { type: "string" },
+          lane: { type: "string" },
+          project_id: { type: "string" },
+          question_id: { type: "string" },
+          answer: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_market",
+      description: "Phase 3: run market research for a book project via Research Engine.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          manual_notes: { type: "string" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_opportunity",
+      description: "Phase 3: score book concepts for a project.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_challenge",
+      description: "Phase 3: pressure-test the top book concept (brainstorm mode).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint",
+      description: "Phase 3: build chapter blueprint from discovery + top concept.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible",
+      description:
+        "Phase 3: build Story Bible. Optionally propose vault write under BOOKS/Story Bibles/.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_draft",
+      description:
+        "Phase 3: draft ONE chapter from bible+blueprint. Refuses without bible. Not a whole-book dump.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["project_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_editorial",
+      description: "Phase 3: editorial checklist for a drafted chapter.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+        },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_publish_package",
+      description: "Phase 3: build publishing package outline (metadata + AI disclosure notes).",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_compliance",
+      description: "Phase 3: KDP/publishing compliance checklist. Does not auto-publish.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_status",
+      description: "Phase 3: list book projects or show one project status.",
+      parameters: {
+        type: "object",
+        properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
 ] as const;
 
 export async function buildRickSystemPrompt(
@@ -504,22 +684,22 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0 Core + Phase 1 Obsidian + Phase 2 Research are in foundation. Do not start Book/Video/Coding/Etsy factories.",
-    "If Michael asks to skip ahead to factories: say **STRAY**, name the active phase, return to foundation.",
+    "Locked plan is canon: Phase 0–2 foundation + Phase 3 Book Intelligence are active. Video/Coding/Etsy factories remain STRAY. Book work must use Book Intelligence tools — never a whole-book dump.",
+    'If Michael asks for Video/Etsy/Coding factories or "generate the whole book": say **STRAY**, name Phase 3 Book Intelligence, offer book_discover / chapter-by-chapter tools.',
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
     "- Persistent memory, tasks, plans, tool use, skill loading",
     "- Model routing suggestions, verification, approvals, progress",
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
-    "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
+    "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.\n    - Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Book/Video/Etsy factories → STRAY + offer research or Core-legal next step",
+    "- Commands that jump to Video/Etsy/Coding factories or whole-book dumps → STRAY + offer Book Intelligence or research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -753,6 +933,105 @@ export async function executeRickTool(
         "=== B ===",
         formatOpportunityCard(result.b),
       ].join("\n");
+    }
+
+    case "book_discover": {
+      if (args.project_id && args.question_id && args.answer != null) {
+        const r = await bookDiscoverAnswer({
+          projectId: String(args.project_id),
+          questionId: String(args.question_id),
+          answer: String(args.answer),
+        });
+        return r.text;
+      }
+      if (!args.seed_idea) {
+        return "book_discover needs seed_idea (start) or project_id+question_id+answer.";
+      }
+      const r = await bookDiscoverStart({
+        seedIdea: String(args.seed_idea),
+        lane: args.lane != null ? String(args.lane) : undefined,
+      });
+      return `project_id=${r.project.id}\n\n${r.text}`;
+    }
+    case "book_market": {
+      const r = await bookMarket({
+        projectId: String(args.project_id ?? ""),
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        manualNotes:
+          args.manual_notes != null ? String(args.manual_notes) : undefined,
+      });
+      return r.text;
+    }
+    case "book_opportunity": {
+      const r = await bookOpportunity({ projectId: String(args.project_id ?? "") });
+      return r.text;
+    }
+    case "book_challenge": {
+      const r = await bookChallenge({ projectId: String(args.project_id ?? "") });
+      return r.text;
+    }
+    case "book_blueprint": {
+      const r = await bookBlueprint({ projectId: String(args.project_id ?? "") });
+      return r.text;
+    }
+    case "book_bible": {
+      const r = await bookBible({ projectId: String(args.project_id ?? "") });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "book_chapter_draft": {
+      const r = await bookChapterDraft({
+        projectId: String(args.project_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+      });
+      if (args.write_vault === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "book_editorial": {
+      const r = await bookEditorial({
+        projectId: String(args.project_id ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+      });
+      return r.text;
+    }
+    case "book_publish_package": {
+      const r = await bookPublishPackage({
+        projectId: String(args.project_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_compliance": {
+      const r = await bookCompliance({ projectId: String(args.project_id ?? "") });
+      return r.text;
+    }
+    case "book_status": {
+      return await bookStatus({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+      });
     }
     case "research_promote_queue": {
       const run = await promoteQueuedResearch({
