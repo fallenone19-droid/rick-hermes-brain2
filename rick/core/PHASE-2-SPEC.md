@@ -1,6 +1,6 @@
 # Phase 2 — Research & Market Intelligence Engine
 
-**Status:** IMPLEMENTED (fixture-first; live web optional) — audit in `PHASE-2-AUDIT.md`  
+**Status:** IMPLEMENTED (fixture-first; live web optional) — re-audit graded in `PHASE-2-AUDIT.md` (26P / 1Part / 0Gap)  
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Code:** `src/lib/rick-research/` · tools on Rick core · smoke `npm run smoke:phase2` · audit `npm run audit:phase2`
 

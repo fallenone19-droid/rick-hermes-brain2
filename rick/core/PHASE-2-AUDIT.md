@@ -1,15 +1,15 @@
-# Phase 2 — Research Engine audit
+# Phase 2 — Research Engine audit (re-audit)
 
 **Date:** 2026-09-06  
 **Canon:** `rick/LOCKED-PLAN.md` § PHASE 2  
 **Probe:** `npm run audit:phase2`  
 **Smokes:** `npm run smoke:phase2`  
-**Decision:** Phase 10 **not started** — foundation audits only.
+**Series:** Sequential re-audit after Phase 1 — **stop until Michael `next phase`**
 
 ## Verdict
 
 **Phase 2 Research pipeline is present and fixture-smoke-green.**  
-Automated: **26 PASS / 1 PARTIAL / 0 GAP**.
+Hard automated GAPs: **none**.
 
 | Status | Count |
 |--------|------:|
@@ -50,9 +50,9 @@ npm run audit:phase2   → PASS 26 / PARTIAL 1 / GAP 0
 
 ## PARTIAL meaning
 
-**Live web** — Phase 2 is fixture-first by design. Live adapters exist but are not required for foundation acceptance; real market pulls need network/credentials on Michael’s side.
+**Live web** — fixture-first by design. Live adapters exist; real market pulls need network/credentials on Michael’s side.
 
 ## Next
 
-Accept Phase 2 → audit **Phase 3 Book Intelligence**.  
-Phase 10 remains blocked.
+Re-audit series: **Phase 2 graded — waiting for Michael `next phase` before Phase 3 Book Intelligence.**  
+Phase 10 remains blocked until foundation acceptance.
