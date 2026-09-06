@@ -18,7 +18,7 @@ Michael wants a task classified for local vs cloud execution, or a hybrid route 
 - Results land in the **shared vault** (Cloud Rick ↔ Local Rick)
 - Never permanently tied to one model (hand off to Model Manager)
 - Vault writes: propose → approve → apply
-- Phase 13+ (Autonomy, Learn, Command Center) stay blocked until ordered
+- Phase 14+ (Learn, Command Center) stay blocked until ordered; Phase 13 Autonomy is active
 
 ## Tools
 

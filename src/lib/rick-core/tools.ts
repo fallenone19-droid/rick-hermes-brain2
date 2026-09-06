@@ -211,6 +211,16 @@ import {
   hybridSyncVault,
   hybridStatus,
 } from "@/lib/rick-hybrid/pipeline";
+import {
+  autonomyLevels,
+  autonomyRecommend,
+  autonomySet,
+  autonomyGate,
+  autonomyEscalate,
+  autonomyPolicy,
+  autonomySyncVault,
+  autonomyStatus,
+} from "@/lib/rick-autonomy/pipeline";
 import { listSkills, readSkill } from "@/lib/skills";
 import type { ProviderMode } from "@/lib/types";
 import type { ApprovalLevel, ModelLane, TaskStatus } from "@/lib/rick-core/types";
@@ -2535,6 +2545,138 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "autonomy_levels",
+      description:
+        "Phase 13: list autonomy levels 0 Advisor → 5 Autonomous business operator.",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_recommend",
+      description:
+        "Phase 13: recommend an autonomy level for a task/action.",
+      parameters: {
+        type: "object",
+        properties: {
+          task: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["task"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_set",
+      description:
+        "Phase 13: set operating autonomy level (L4–L5 need approved=true).",
+      parameters: {
+        type: "object",
+        properties: {
+          level: { type: "number" },
+          approved: { type: "boolean" },
+          write_vault: { type: "boolean" },
+        },
+        required: ["level"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_gate",
+      description:
+        "Phase 13: check whether an action is allowed at the current autonomy level.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["action"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_escalate",
+      description:
+        "Phase 13: escalate an important decision to Michael (required at L5 for important).",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string" },
+          reason: { type: "string" },
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        required: ["action"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_policy",
+      description: "Phase 13: show autonomy operating policies (+ optional vault).",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_sync_vault",
+      description:
+        "Phase 13: propose Autonomy vault notes under RICK/Autonomy/.",
+      parameters: {
+        type: "object",
+        properties: {
+          write_vault: { type: "boolean" },
+          approved: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "autonomy_status",
+      description: "Phase 13: Autonomy System status snapshot.",
+      parameters: {
+        type: "object",
+        properties: { detail: { type: "boolean" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "foundation_accept",
       description: "Record Michael foundation acceptance (unlocks Phase 10+).",
       parameters: {
@@ -2558,8 +2700,8 @@ export async function buildRickSystemPrompt(
   const pending = await listPendingApprovals();
   return [
     "You are **Rick** — Michael Hall's AI manager (Hermes runtime + this brain repo).",
-    "Locked plan is canon: Phase 0–12 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid). Phase 13–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault.",
-    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 13+: say **STRAY**, name Phase 12 Hybrid, offer hybrid_classify / hybrid_route / hybrid_status (or model_list / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
+    "Locked plan is canon: Phase 0–13 are active (Core + Obsidian + Research + Book + Video + Repurpose + Coding + Website + Etsy + Opportunity + AI Lab + Model Manager + Cloud/Local Hybrid + Autonomy). Phase 14–15 remain STRAY until ordered. Books = chapter-by-chapter. Videos = scene-by-scene. Repurpose = one long source → multi-channel package — never spam/auto-post. Etsy = research→…→publish→monitor→improve — never an Etsy dump factory / auto-publish / invented revenue. AI Lab = problem→…→monitor — never AI-factory dump / auto-deploy / invented accuracy. Models = cloud+local catalog + router — never permanently tied to one model. Hybrid = private/cheap/offline→local vs powerful/specialized→cloud; results land in shared vault. Autonomy = L0 Advisor→L5 Autonomous business operator; escalate important decisions.",
+    "If Michael asks for forever-locks to one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot 30-minute video renders, spam-factory dumps, random make-money lists, or Phase 14+: say **STRAY**, name Phase 13 Autonomy, offer autonomy_levels / autonomy_recommend / autonomy_gate / autonomy_escalate / autonomy_status (or hybrid_route / model_route / ailab_start / opp_start / etsy_start / site_start / code_start / repurpose_start / video_discover / book_discover).",
     "",
     "Core duties:",
     "- Understand normal human language (brainstorm ≠ command)",
@@ -2575,13 +2717,14 @@ export async function buildRickSystemPrompt(
     "- Etsy: use etsy_start → research → evaluate → design → create → mockups → listing → seo → marketing → publish → monitor → improve. Never Etsy-factory dump / auto-publish / invented revenue.",
     "- Models: use model_list / model_route / model_set_pref / model_clear_pref / model_health / model_policy / model_sync_vault / model_status. Never forever-lock.",
     "- Hybrid: use hybrid_classify / hybrid_route / hybrid_policy / hybrid_sync_vault / hybrid_status. Private/cheap/offline → local; powerful/specialized → cloud. Results land in shared vault.",
+    "- Autonomy: use autonomy_levels / autonomy_recommend / autonomy_set / autonomy_gate / autonomy_escalate / autonomy_policy / autonomy_sync_vault / autonomy_status. L0→L5; escalate important decisions (especially at L5).",
     "- Never invent metrics — cite sources or mark confidence low",
     "- Research recommendations must NOT auto-start factories",
     "- Vault default is READ-ONLY; propose writes and wait for Michael approval",
     "",
     "Behavior rules:",
     "- Brainstorm → challenge + alternatives; never auto-start a factory",
-    "- Commands that jump to Phase 13+, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
+    "- Commands that jump to Phase 14+, forever-lock one model, AI-factory dumps, opportunity-factory dumps, Etsy/website/coding-factory dumps, whole-book dumps, one-shot long videos, spam-factory dumps, or random MMO lists → STRAY + offer Autonomy / Hybrid / Model Manager / AI Lab / Opportunity / Etsy / Website / Coding / Repurpose / Video / Book Intelligence / research",
     "- Irreversible actions → request_approval first",
     "- Be direct, dry, practical — no butler tone",
     "",
@@ -3889,6 +4032,169 @@ case "book_status": {
       return (
         await hybridStatus({ detail: args.detail === true })
       ).text;
+    case "autonomy_levels": {
+      await assertPhaseAllowed(13);
+      const r = await autonomyLevels();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_recommend": {
+      await assertPhaseAllowed(13);
+      const r = await autonomyRecommend({
+        task: String(args.task ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_set": {
+      await assertPhaseAllowed(13);
+      const r = await autonomySet({
+        level: Number(args.level),
+        approved: args.approved === true,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_gate": {
+      await assertPhaseAllowed(13);
+      const r = await autonomyGate({
+        action: String(args.action ?? ""),
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_escalate": {
+      await assertPhaseAllowed(13);
+      const r = await autonomyEscalate({
+        action: String(args.action ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_policy": {
+      await assertPhaseAllowed(13);
+      const r = await autonomyPolicy();
+      if (args.write_vault === true && r.vaultNotes?.[0]) {
+        const note = r.vaultNotes[0];
+        const proposal = proposeVaultWrite({
+          relPath: note.relPath,
+          content: note.content,
+          mode: "create",
+        });
+        if (args.approved === true) {
+          const applied = await applyVaultWrite(proposal, { approved: true });
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_sync_vault": {
+      await assertPhaseAllowed(13);
+      const r = await autonomySyncVault();
+      if (args.write_vault === true && r.vaultNotes?.length) {
+        const proposals = r.vaultNotes.map((note) =>
+          proposeVaultWrite({
+            relPath: note.relPath,
+            content: note.content,
+            mode: "create",
+          }),
+        );
+        if (args.approved === true) {
+          const applied = [];
+          for (const proposal of proposals) {
+            applied.push(await applyVaultWrite(proposal, { approved: true }));
+          }
+          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+        }
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposals)}\n(Await Michael approval; pass approved=true to write.)`;
+      }
+      return r.text;
+    }
+    case "autonomy_status":
+      await assertPhaseAllowed(13);
+      return (await autonomyStatus({ detail: args.detail === true })).text;
     case "foundation_accept": {
       const gate = await acceptFoundation({
         by: args.by != null ? String(args.by) : "michael",

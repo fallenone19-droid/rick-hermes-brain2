@@ -1,7 +1,7 @@
 # ACTIVE PHASE
 
 **Foundation:** accepted.  
-**Current:** Phase 12 Cloud/Local Hybrid re-audited (23P / 1Part / 0Gap) — **STOPPED**.  
-**Next unlock:** Michael orders Phase 13+ explicitly.  
-See `rick/ACTIVE-PHASE.md` and `rick/core/PHASE-12-AUDIT.md`.  
+**Current:** Phase 13 Autonomy System graded (23P / 1Part / 0Gap) — **STOPPED**.  
+**Next unlock:** Michael orders Phase 14+ explicitly.  
+See `rick/ACTIVE-PHASE.md` and `rick/core/PHASE-13-AUDIT.md`.  
 Updated: 2026-09-06

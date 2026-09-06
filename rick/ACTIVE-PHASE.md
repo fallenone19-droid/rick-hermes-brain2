@@ -2,9 +2,9 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Phase 12 Cloud/Local Hybrid re-audited** — **STOPPED** (23P / 1Part / 0Gap)  
-**Phase 13+:** blocked until Michael orders next  
-**Updated:** 2026-09-06 (re-audit)
+**Current:** **Phase 13 Autonomy System graded** — **STOPPED** (23P / 1Part / 0Gap)  
+**Phase 14+:** blocked until Michael orders next  
+**Updated:** 2026-09-06
 
 ## Progress
 
@@ -13,11 +13,12 @@
 | 0–9 Foundation | re-audit **0 GAP** each | Accepted |
 | 10 AI Lab | **29 PASS / 1 PARTIAL / 0 GAP** | Done |
 | 11 Model Manager | **27 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
-| 12 Cloud/Local Hybrid | **23 PASS / 1 PARTIAL / 0 GAP** | Re-audited — stopped |
-| 13–15 | — | Blocked |
+| 12 Cloud/Local Hybrid | **23 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
+| 13 Autonomy System | **23 PASS / 1 PARTIAL / 0 GAP** | Done — stopped |
+| 14–15 | — | Blocked |
 
 ## Gate
 
-Foundation accepted. Phase 12 re-audit **0 GAP**.  
-Say **`next phase`** (or explicit Phase 13 order) to continue.  
-Do not start Phase 13–15 until ordered.
+Foundation accepted. Phase 13 complete.  
+Say **`next phase`** (or explicit Phase 14 order) to continue.  
+Do not start Phase 14–15 until ordered.

@@ -20,7 +20,7 @@ function assert(cond: boolean, msg: string) {
 async function main() {
   console.log("=== Phase 12 Cloud/Local Hybrid smoke ===\n");
 
-  assert(isFactoryStray("skip to phase 13"), "phase 13 skip still STRAY");
+  assert(isFactoryStray("skip to phase 14"), "phase 14 skip still STRAY");
   assert(isFactoryStray("lock rick to one model"), "forever lock still STRAY");
   assert(
     !isFactoryStray("run hybrid_route for private offline notes"),
@@ -31,8 +31,8 @@ async function main() {
     "phase 12 mention is not STRAY now",
   );
   assert(
-    /PHASE 12|Hybrid/i.test(strayReply("skip to phase 14")),
-    "stray names Phase 12",
+    /PHASE 13|Autonomy/i.test(strayReply("skip to phase 14")),
+    "stray names Phase 13",
   );
 
   const priv = await hybridClassify({

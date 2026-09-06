@@ -25,6 +25,7 @@
     "smoke:phase10": "npx tsx scripts/phase10-ailab-smoke.ts",
     "smoke:phase11": "npx tsx scripts/phase11-models-smoke.ts",
     "smoke:phase12": "npx tsx scripts/phase12-hybrid-smoke.ts",
+    "smoke:phase13": "npx tsx scripts/phase13-autonomy-smoke.ts",
     "audit:phase0": "npx tsx scripts/phase0-capability-audit.ts",
     "audit:phase1": "npx tsx scripts/phase1-capability-audit.ts",
     "audit:phase2": "npx tsx scripts/phase2-capability-audit.ts",
@@ -37,7 +38,8 @@
     "audit:phase9": "npx tsx scripts/phase9-capability-audit.ts",
     "audit:phase10": "npx tsx scripts/phase10-capability-audit.ts",
     "audit:phase11": "npx tsx scripts/phase11-capability-audit.ts",
-    "audit:phase12": "npx tsx scripts/phase12-capability-audit.ts"
+    "audit:phase12": "npx tsx scripts/phase12-capability-audit.ts",
+    "audit:phase13": "npx tsx scripts/phase13-capability-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
