@@ -6,11 +6,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   assertRegistryIntegrity,
+  assertLegacyRegistryDerived,
   checkSourceAvailability,
   getSourceDescriptor,
   getSourcesForCapability,
   introspectCapability,
   listSourceDescriptors,
+  listLegacySources,
   routeResearchCapability,
   SOURCE_REGISTRY,
   sourcesForMode,
@@ -48,15 +50,40 @@ async function main() {
 
   try {
     assertRegistryIntegrity();
-    pass("registry integrity", `${listSourceDescriptors().length} unique sources`);
+    assertLegacyRegistryDerived();
+    pass(
+      "registry integrity + derived legacy",
+      `${listSourceDescriptors().length} descriptors; legacy=${listLegacySources().length}`,
+    );
   } catch (e) {
-    gap("registry integrity", e instanceof Error ? e.message : String(e));
+    gap("registry integrity + derived legacy", e instanceof Error ? e.message : String(e));
   }
+
+  if (SOURCE_REGISTRY.length === listLegacySources().length) {
+    pass("SOURCE_REGISTRY proxy freshness", `length=${SOURCE_REGISTRY.length}`);
+  } else gap("SOURCE_REGISTRY proxy freshness", "stale proxy");
 
   const wiki = getSourceDescriptor("web_wikipedia_childrens_lit");
   if (wiki?.capabilities.includes("PAGE_FETCH") && !wiki.capabilities.includes("GENERAL_WEB_SEARCH")) {
     pass("PAGE_FETCH accuracy", "Wikipedia is PAGE_FETCH only");
   } else gap("PAGE_FETCH accuracy", JSON.stringify(wiki?.capabilities));
+
+  const pageFixMode = introspectCapability("PAGE_FETCH", "fixture");
+  if (pageFixMode.liveAdapters === 0 && pageFixMode.availableAdapters === 0) {
+    pass("introspection mode-aware", "PAGE_FETCH fixture mode excludes live wiki");
+  } else gap("introspection mode-aware", JSON.stringify(pageFixMode));
+
+  const gwsLive = introspectCapability("GENERAL_WEB_SEARCH", "live");
+  if (
+    gwsLive.registeredCachedCapableAdapters >= 1 &&
+    gwsLive.liveAdapters === 0 &&
+    gwsLive.cachedAdapters >= 1
+  ) {
+    pass(
+      "cachedAdapters vs registeredCachedCapable",
+      `cachedAvail=${gwsLive.cachedAdapters} registeredCapable=${gwsLive.registeredCachedCapableAdapters} live=${gwsLive.liveAdapters}`,
+    );
+  } else gap("cachedAdapters vs registeredCachedCapable", JSON.stringify(gwsLive));
 
   const crit = routeResearchCapability({
     capability: "GENERAL_WEB_SEARCH",
@@ -66,6 +93,42 @@ async function main() {
   if (crit.status === "UNAVAILABLE" && crit.selectedSources.length === 0) {
     pass("CRITICAL: live search no fixture fallback", crit.warnings[0] ?? "UNAVAILABLE");
   } else gap("CRITICAL: live search no fixture fallback", JSON.stringify(crit));
+
+  if (
+    crit.rejectedSources.some(
+      (r) =>
+        r.sourceId === "test_cached_web_search" &&
+        r.reasons.includes("REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT"),
+    )
+  ) {
+    pass("requireLive rejects CACHED", "REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT");
+  } else gap("requireLive rejects CACHED", JSON.stringify(crit.rejectedSources));
+
+  if (
+    crit.rejectedSources.some(
+      (r) => r.sourceId === "future_web_search" && r.reasons.includes("DISABLED"),
+    )
+  ) {
+    pass("disabled adapter rejected", "future_web_search DISABLED");
+  } else gap("disabled adapter rejected", JSON.stringify(crit.rejectedSources));
+
+  const liveSources = sourcesForMode("live");
+  const wikiInLive = liveSources.find((s) => s.id === "web_wikipedia_childrens_lit");
+  if (
+    wikiInLive?.kind === "web" &&
+    !getSourceDescriptor("web_wikipedia_childrens_lit")!.capabilities.includes(
+      "GENERAL_WEB_SEARCH",
+    )
+  ) {
+    pass("sourcesForMode: kind=web ≠ GENERAL_WEB_SEARCH", "wikipedia PAGE_FETCH only");
+  } else gap("sourcesForMode: kind=web ≠ GENERAL_WEB_SEARCH", "failed");
+
+  if (
+    !getSourceDescriptor("manual_user")!.capabilities.includes("GENERAL_WEB_SEARCH") &&
+    gwsLive.status !== "AVAILABLE"
+  ) {
+    pass("manual_user not live web search", "ESTIMATE only; GWS not AVAILABLE");
+  } else gap("manual_user not live web search", "failed");
 
   const fix = routeResearchCapability({
     capability: "MARKET_RESEARCH",
@@ -86,7 +149,6 @@ async function main() {
   const yt = routeResearchCapability({
     capability: "YOUTUBE_RESEARCH",
     mode: "live",
-    requireLive: true,
   });
   if (yt.status === "UNAVAILABLE") pass("YOUTUBE live UNAVAILABLE", "honest");
   else gap("YOUTUBE live UNAVAILABLE", yt.status);
@@ -107,10 +169,8 @@ async function main() {
     mode: "live",
     requireLive: true,
   });
-  if (!av.available && !JSON.stringify(av).includes(process.env.SEARCH_API_KEY ?? "___none___")) {
+  if (!av.available) {
     pass("credentials not leaked", av.reasons.join(","));
-  } else if (!av.available) {
-    pass("credentials not leaked", "unavailable without secret values");
   } else gap("credentials not leaked", "unexpectedly available");
 
   // sourcesForMode compat

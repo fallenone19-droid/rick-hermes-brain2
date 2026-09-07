@@ -156,12 +156,23 @@ export type ResearchRouteResult = {
 export type CapabilityIntrospection = {
   capability: ResearchCapability;
   declared: true;
+  /** Requested mode this introspection was computed for. */
+  mode: ResearchMode;
   registeredAdapters: number;
   enabledAdapters: number;
+  /** Available under the requested mode (and credentials/enabled). */
   availableAdapters: number;
+  /** Enabled fixture adapters that support the requested mode. */
   fixtureAdapters: number;
+  /** Enabled LIVE-output adapters that support the requested mode + credentials. */
   liveAdapters: number;
+  /**
+   * Available adapters (mode/credentials/enabled) whose output includes CACHED.
+   * Not the same as merely registering CACHED capability.
+   */
   cachedAdapters: number;
+  /** Registered adapters that list CACHED in outputDataKinds (may be disabled/unavailable). */
+  registeredCachedCapableAdapters: number;
   status: "AVAILABLE" | "FIXTURE_ONLY" | "UNAVAILABLE";
   sourceIds: string[];
 };

@@ -34,10 +34,12 @@ export {
   getSourceDescriptor,
   sourcesForMode,
   listSourceDescriptors,
+  listLegacySources,
   getSourcesForCapability,
   sourceSupportsCapability,
   sourceSupportsMode,
   assertRegistryIntegrity,
+  assertLegacyRegistryDerived,
   RESEARCH_CAPABILITIES,
 } from "@/lib/rick-research/sources";
 export {
@@ -47,6 +49,9 @@ export {
   introspectCapability,
   introspectAllCapabilities,
   formatCapabilityIntrospection,
+  isLiveOutputSource,
+  isFixtureSource,
+  isCachedOutputSource,
 } from "@/lib/rick-research/router";
 export { collectFromSources } from "@/lib/rick-research/collect";
 export { dedupeDocs } from "@/lib/rick-research/dedupe";

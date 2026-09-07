@@ -2,19 +2,19 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Rick Needs Eyes — Stage 2 PASS** — **STOPPED** (17P / 0Part / 0Gap)  
+**Current:** **Rick Needs Eyes — Stage 2 integrity PASS** — **STOPPED** (24P / 0Part / 0Gap)  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Eyes Stage 2)
+**Updated:** 2026-09-07 (Eyes Stage 2 integrity)
 
 ## Eyes (Live Research Engine)
 
 | Stage | Status |
 |------:|--------|
 | 0 Audit | PASS |
-| 1 Data contract | PASS (re-audit 33P→contract) |
-| 2 Registry/router | **PASS** — 17P / 0Part / 0Gap — `RICK_EYES_STAGE_2_AUDIT.md` |
+| 1 Data contract | PASS |
+| 2 Registry/router | **PASS (integrity)** — 24P / 0Part / 0Gap |
 | 3+ Live search | Not started |
 
 ## Gate
 
-Eyes Stage 2 complete. **No Stage 3 (live search vendor) until Michael orders it.**
+Eyes Stage 2 integrity complete. **No Stage 3 until Michael orders it.**

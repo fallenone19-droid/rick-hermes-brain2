@@ -206,33 +206,194 @@ async function main() {
   const gws = introspectCapability("GENERAL_WEB_SEARCH", "live");
   assert(gws.declared === true, "Test 19b: GENERAL_WEB_SEARCH declared");
   assert(gws.liveAdapters === 0, "Test 19b: live adapters 0");
-  assert(gws.status === "UNAVAILABLE", "Test 19b: UNAVAILABLE");
+  assert(gws.status === "UNAVAILABLE", "Test 19b: UNAVAILABLE (cached≠live)");
 
-  // Demonstrations A–E
-  console.log("\n--- Demo A: MARKET_RESEARCH fixture ---");
-  console.log(JSON.stringify({ status: fixRoute.status, selected: fixRoute.selectedSources.map((s) => s.id) }, null, 2));
+  // --- Integrity pack ---
+  const {
+    assertLegacyRegistryDerived,
+    listLegacySources,
+    sourcesForMode,
+    SOURCE_REGISTRY,
+  } = await import("../src/lib/rick-research");
 
-  console.log("\n--- Demo B: GENERAL_WEB_SEARCH live requireLive ---");
-  console.log(JSON.stringify({ status: crit.status, selected: crit.selectedSources, warnings: crit.warnings }, null, 2));
+  assertLegacyRegistryDerived();
+  assert(true, "Integrity: legacy SOURCE_REGISTRY derived from canonical descriptors");
+  assert(
+    listLegacySources().every((s) =>
+      listSourceDescriptors().some((d) => d.id === s.id),
+    ),
+    "Integrity: every legacy source exists in canonical registry",
+  );
+  assert(
+    !listLegacySources().some((s) => s.id === "future_web_search"),
+    "Integrity: disabled placeholder excluded from legacy collect view",
+  );
+  assert(
+    !listLegacySources().some((s) => s.id === "test_cached_web_search"),
+    "Integrity: test cached source excluded from legacy collect view",
+  );
+  assert(
+    SOURCE_REGISTRY.length === listLegacySources().length,
+    "Integrity: Proxy SOURCE_REGISTRY length matches listLegacySources()",
+  );
 
-  console.log("\n--- Demo C: PAGE_FETCH ---");
-  const pageRoute = routeResearchCapability({
-    capability: "PAGE_FETCH",
-    mode: "live",
-  });
-  console.log(JSON.stringify({ status: pageRoute.status, selected: pageRoute.selectedSources.map((s) => s.id) }, null, 2));
-  assert(pageRoute.selectedSources.some((s) => s.id === "web_wikipedia_childrens_lit"), "Demo C: page fetch routed");
+  // Mode-aware introspection: PAGE_FETCH live vs fixture
+  const pageLive = introspectCapability("PAGE_FETCH", "live");
+  const pageFix = introspectCapability("PAGE_FETCH", "fixture");
+  assert(pageLive.mode === "live", "Integrity: introspection records mode=live");
+  assert(pageLive.liveAdapters >= 1, "Integrity: PAGE_FETCH liveAdapters count mode-aware (live)");
+  assert(
+    pageFix.liveAdapters === 0,
+    "Integrity: PAGE_FETCH liveAdapters=0 in fixture mode (wiki does not support fixture)",
+  );
+  assert(
+    pageFix.availableAdapters === 0,
+    "Integrity: PAGE_FETCH availableAdapters=0 in fixture mode",
+  );
 
-  console.log("\n--- Demo D: YOUTUBE_RESEARCH live ---");
-  const ytRoute = routeResearchCapability({
-    capability: "YOUTUBE_RESEARCH",
+  // Cached adapters clarification
+  const gwsIntro = introspectCapability("GENERAL_WEB_SEARCH", "live");
+  assert(
+    gwsIntro.registeredCachedCapableAdapters >= 1,
+    "Integrity: registeredCachedCapableAdapters ≥ 1 (test_cached_web_search)",
+  );
+  assert(
+    gwsIntro.cachedAdapters >= 1,
+    "Integrity: cachedAdapters counts mode-available CACHED sources",
+  );
+  assert(
+    gwsIntro.liveAdapters === 0,
+    "Integrity: cached does not inflate liveAdapters",
+  );
+
+  // kind:web ≠ GENERAL_WEB_SEARCH
+  const liveModeSources = sourcesForMode("live");
+  const wikiLegacy = liveModeSources.find((s) => s.id === "web_wikipedia_childrens_lit");
+  assert(!!wikiLegacy && wikiLegacy.kind === "web", "Integrity: wikipedia in live mode as kind=web");
+  const wikiDesc = getSourceDescriptor("web_wikipedia_childrens_lit")!;
+  assert(
+    !wikiDesc.capabilities.includes("GENERAL_WEB_SEARCH"),
+    "Integrity: kind=web does NOT imply GENERAL_WEB_SEARCH",
+  );
+
+  // Manual user is not live GENERAL_WEB_SEARCH
+  assert(
+    !getSourceDescriptor("manual_user")!.capabilities.includes("GENERAL_WEB_SEARCH"),
+    "Integrity: manual_user does not advertise GENERAL_WEB_SEARCH",
+  );
+  assert(
+    gwsIntro.status !== "AVAILABLE",
+    "Integrity: GENERAL_WEB_SEARCH not AVAILABLE LIVE via manual_user",
+  );
+
+  // Scenario A
+  const scenA = routeResearchCapability({
+    capability: "GENERAL_WEB_SEARCH",
     mode: "live",
     requireLive: true,
   });
-  console.log(JSON.stringify({ status: ytRoute.status, selected: ytRoute.selectedSources }, null, 2));
-  assert(ytRoute.status === "UNAVAILABLE", "Demo D: YOUTUBE live UNAVAILABLE");
+  assert(scenA.status === "UNAVAILABLE", "Scenario A: GENERAL_WEB_SEARCH live requireLive → UNAVAILABLE");
+  assert(scenA.selectedSources.length === 0, "Scenario A: no selection");
 
-  console.log("\n--- Demo E: introspection ---");
+  // Scenario B
+  const scenB = routeResearchCapability({ capability: "PAGE_FETCH", mode: "live" });
+  assert(scenB.status === "READY", "Scenario B: PAGE_FETCH → READY");
+  assert(
+    scenB.selectedSources.some((s) => s.id === "web_wikipedia_childrens_lit"),
+    "Scenario B: wikipedia selected",
+  );
+
+  // Scenario C
+  const scenC = routeResearchCapability({
+    capability: "YOUTUBE_RESEARCH",
+    mode: "live",
+  });
+  assert(scenC.status === "UNAVAILABLE", "Scenario C: YOUTUBE_RESEARCH live → UNAVAILABLE");
+
+  // Scenario D
+  const scenD = routeResearchCapability({
+    capability: "MARKET_RESEARCH",
+    mode: "fixture",
+  });
+  assert(scenD.status === "READY" || scenD.status === "PARTIAL", "Scenario D: MARKET_RESEARCH fixture READY");
+  assert(
+    scenD.selectedSources.some((s) => s.kind === "fixture"),
+    "Scenario D: fixture adapter explicitly selected",
+  );
+
+  // Scenario E — cached-only + requireLive
+  const cached = getSourceDescriptor("test_cached_web_search")!;
+  assert(cached.outputDataKinds.includes("CACHED"), "Scenario E setup: CACHED output");
+  const scenE = routeResearchCapability({
+    capability: "GENERAL_WEB_SEARCH",
+    mode: "live",
+    requireLive: true,
+  });
+  assert(scenE.status === "UNAVAILABLE", "Scenario E: cached-only + requireLive → UNAVAILABLE");
+  assert(
+    scenE.rejectedSources.some(
+      (r) =>
+        r.sourceId === "test_cached_web_search" &&
+        r.reasons.includes("REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT"),
+    ),
+    "Scenario E: rejection REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT",
+  );
+  const cachedAvail = checkSourceAvailability(cached, {
+    capability: "GENERAL_WEB_SEARCH",
+    mode: "live",
+    requireLive: true,
+  });
+  assert(
+    cachedAvail.reasons.includes("REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT"),
+    "Scenario E: availability reason NON_LIVE_OUTPUT",
+  );
+
+  // Scenario F — disabled live adapter
+  const scenF = routeResearchCapability({
+    capability: "GENERAL_WEB_SEARCH",
+    mode: "live",
+    requireLive: true,
+  });
+  assert(scenF.status === "UNAVAILABLE", "Scenario F: disabled adapter → UNAVAILABLE");
+  assert(
+    scenF.rejectedSources.some(
+      (r) =>
+        r.sourceId === "future_web_search" && r.reasons.includes("DISABLED"),
+    ),
+    "Scenario F: future_web_search listed in rejected with DISABLED",
+  );
+
+  console.log("\n--- Scenarios A–F ---");
+  console.log(
+    JSON.stringify(
+      {
+        A: { status: scenA.status, selected: scenA.selectedSources.map((s) => s.id) },
+        B: { status: scenB.status, selected: scenB.selectedSources.map((s) => s.id) },
+        C: { status: scenC.status, selected: scenC.selectedSources.map((s) => s.id) },
+        D: {
+          status: scenD.status,
+          selected: scenD.selectedSources.map((s) => `${s.id}[${s.kind}]`),
+        },
+        E: {
+          status: scenE.status,
+          cachedReject: scenE.rejectedSources.find(
+            (r) => r.sourceId === "test_cached_web_search",
+          ),
+        },
+        F: {
+          status: scenF.status,
+          disabledReject: scenF.rejectedSources.find(
+            (r) => r.sourceId === "future_web_search",
+          ),
+        },
+      },
+      null,
+      2,
+    ),
+  );
+
+  // Demonstrations (compat with prior demos)
+  console.log("\n--- Demo introspection (mode=live) ---");
   console.log(
     formatCapabilityIntrospection(
       intro.filter((r) =>

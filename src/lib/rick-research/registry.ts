@@ -1,6 +1,11 @@
 /**
  * Rick Eyes Stage 2 — capability-based source registry.
- * Capability declared ≠ adapter available.
+ *
+ * OWNERSHIP MODEL (one truth):
+ * - Canonical store: private `DESCRIPTORS` (exported as SOURCE_DESCRIPTOR_REGISTRY).
+ * - Legacy `SOURCE_REGISTRY` / `getSource()` / `sourcesForMode()` are ALWAYS derived
+ *   projections — never independently edited.
+ * - Adding/removing a descriptor automatically changes all legacy views.
  */
 import type {
   ResearchCapability,
@@ -36,12 +41,27 @@ function heuristicTrust(
   };
 }
 
+function toLegacy(d: ResearchSourceDescriptor): ResearchSource {
+  return {
+    id: d.id,
+    name: d.name,
+    url: d.url,
+    kind: d.kind,
+    credibility: d.credibility,
+    notes: d.notes,
+    sourceType: d.sourceType,
+  };
+}
+
+/** Exclude from Phase 2 collect lists (still routable via descriptors). */
+function excludeFromLegacyCollect(d: ResearchSourceDescriptor): boolean {
+  if (!d.enabled) return true;
+  if (d.metadata?.legacyExcludeFromCollect === true) return true;
+  return false;
+}
+
 /**
- * Canonical descriptors. IDs are stable.
- * Accurate claims only:
- * - Fixtures → FIXTURE output; fixture/mixed modes
- * - Wikipedia URL fetch → PAGE_FETCH only (NOT GENERAL_WEB_SEARCH)
- * - future_web_search → declared GENERAL_WEB_SEARCH but disabled + needs credentials
+ * Canonical descriptors — THE only list to edit when adding/removing sources.
  */
 const DESCRIPTORS: ResearchSourceDescriptor[] = [
   {
@@ -151,7 +171,34 @@ const DESCRIPTORS: ResearchSourceDescriptor[] = [
     credibility: "unknown",
     description:
       "Registered for capability routing tests. Disabled; needs credentials. Not a real search provider yet.",
-    metadata: { stage: "placeholder", implementsSearch: false },
+    metadata: {
+      stage: "placeholder",
+      implementsSearch: false,
+      legacyExcludeFromCollect: true,
+    },
+  },
+  {
+    id: "test_cached_web_search",
+    name: "Test: cached-only web search (integrity)",
+    sourceType: "api",
+    kind: "web",
+    capabilities: ["GENERAL_WEB_SEARCH"],
+    enabled: true,
+    supportsModes: ["live", "mixed"],
+    outputDataKinds: ["CACHED"],
+    requiresCredentials: false,
+    trustWeight: 0.4,
+    trustScore: heuristicTrust(
+      0.4,
+      "Integrity fixture — CACHED output only; must never satisfy requireLive",
+    ),
+    credibility: "low",
+    description:
+      "Stage 2 integrity source: enabled GENERAL_WEB_SEARCH with CACHED output only.",
+    metadata: {
+      stage: "integrity-test",
+      legacyExcludeFromCollect: true,
+    },
   },
 ];
 
@@ -167,7 +214,6 @@ function assertUniqueIds(list: ResearchSourceDescriptor[]): void {
         `Source ${s.id} must declare at least one capability`,
       );
     }
-    // Accuracy guard: PAGE_FETCH-only sources must not claim search
     if (
       s.capabilities.includes("GENERAL_WEB_SEARCH") &&
       s.id === "web_wikipedia_childrens_lit"
@@ -181,23 +227,9 @@ function assertUniqueIds(list: ResearchSourceDescriptor[]): void {
 
 assertUniqueIds(DESCRIPTORS);
 
-/** Canonical registry — descriptors. */
+/** Canonical registry — the single source of truth. */
 export const SOURCE_DESCRIPTOR_REGISTRY: readonly ResearchSourceDescriptor[] =
   DESCRIPTORS;
-
-/** Legacy Phase 2 ResearchSource[] derived from descriptors (compat). */
-export const SOURCE_REGISTRY: ResearchSource[] = DESCRIPTORS.filter(
-  // Keep pipeline sources; exclude disabled placeholders from default collect lists
-  (d) => d.id !== "future_web_search",
-).map((d) => ({
-  id: d.id,
-  name: d.name,
-  url: d.url,
-  kind: d.kind,
-  credibility: d.credibility,
-  notes: d.notes,
-  sourceType: d.sourceType,
-}));
 
 export function listSourceDescriptors(): ResearchSourceDescriptor[] {
   return [...SOURCE_DESCRIPTOR_REGISTRY];
@@ -209,33 +241,41 @@ export function getSourceDescriptor(
   return SOURCE_DESCRIPTOR_REGISTRY.find((s) => s.id === id);
 }
 
-/** Legacy getSource — Phase 2 ResearchSource shape. */
+/**
+ * Legacy ResearchSource[] always derived from canonical descriptors.
+ * Never maintain a second hand-edited list.
+ */
+export function listLegacySources(): ResearchSource[] {
+  return SOURCE_DESCRIPTOR_REGISTRY.filter((d) => !excludeFromLegacyCollect(d)).map(
+    toLegacy,
+  );
+}
+
+/**
+ * Compat export: Array-like proxy that always reads from the canonical registry.
+ * Mutating this array does NOT edit the registry (read-derived view).
+ */
+export const SOURCE_REGISTRY: ResearchSource[] = new Proxy([] as ResearchSource[], {
+  get(_target, prop, _receiver) {
+    const fresh = listLegacySources();
+    if (prop === "length") return fresh.length;
+    if (typeof prop === "string" && /^\d+$/.test(prop)) {
+      return fresh[Number(prop)];
+    }
+    const value = Reflect.get(fresh, prop, fresh);
+    return typeof value === "function" ? value.bind(fresh) : value;
+  },
+  set() {
+    throw new ResearchContractError(
+      "SOURCE_REGISTRY is a derived view — edit SOURCE_DESCRIPTOR_REGISTRY / DESCRIPTORS only",
+    );
+  },
+});
+
+/** Legacy getSource — derived from canonical descriptor. */
 export function getSource(id: string): ResearchSource | undefined {
   const d = getSourceDescriptor(id);
-  if (!d || d.id === "future_web_search") {
-    // Still allow lookup of placeholder for router tests via descriptor API
-    if (d) {
-      return {
-        id: d.id,
-        name: d.name,
-        url: d.url,
-        kind: d.kind,
-        credibility: d.credibility,
-        notes: d.notes,
-        sourceType: d.sourceType,
-      };
-    }
-    return SOURCE_REGISTRY.find((s) => s.id === id);
-  }
-  return {
-    id: d.id,
-    name: d.name,
-    url: d.url,
-    kind: d.kind,
-    credibility: d.credibility,
-    notes: d.notes,
-    sourceType: d.sourceType,
-  };
+  return d ? toLegacy(d) : undefined;
 }
 
 export function sourceSupportsCapability(
@@ -261,26 +301,47 @@ export function getSourcesForCapability(
 }
 
 /**
- * Legacy mode filter — uses registry descriptors.
- * Excludes disabled placeholders from collect pipeline.
+ * Legacy mode filter — derived from descriptor supportsModes + enabled.
+ * kind:"web" alone never implies GENERAL_WEB_SEARCH.
  */
 export function sourcesForMode(mode: ResearchMode): ResearchSource[] {
   return SOURCE_DESCRIPTOR_REGISTRY.filter((d) => {
-    if (!d.enabled) return false;
-    if (d.id === "future_web_search") return false;
+    if (excludeFromLegacyCollect(d)) return false;
     return sourceSupportsMode(d, mode);
-  }).map((d) => ({
-    id: d.id,
-    name: d.name,
-    url: d.url,
-    kind: d.kind,
-    credibility: d.credibility,
-    notes: d.notes,
-    sourceType: d.sourceType,
-  }));
+  }).map(toLegacy);
 }
 
-/** Validate registry integrity (for tests). Throws on duplicate IDs. */
 export function assertRegistryIntegrity(): void {
   assertUniqueIds([...SOURCE_DESCRIPTOR_REGISTRY]);
+}
+
+/**
+ * Prove ownership: descriptor IDs ⊆↔ legacy projection rules.
+ * Returns false if a collectible descriptor is missing from listLegacySources.
+ */
+export function assertLegacyRegistryDerived(): void {
+  const legacyIds = new Set(listLegacySources().map((s) => s.id));
+  for (const d of SOURCE_DESCRIPTOR_REGISTRY) {
+    if (excludeFromLegacyCollect(d)) {
+      if (legacyIds.has(d.id)) {
+        throw new ResearchContractError(
+          `Legacy collect should exclude ${d.id} but it appeared in SOURCE_REGISTRY view`,
+        );
+      }
+      continue;
+    }
+    if (!legacyIds.has(d.id)) {
+      throw new ResearchContractError(
+        `Canonical source ${d.id} missing from derived SOURCE_REGISTRY view`,
+      );
+    }
+  }
+  // Every legacy id must exist in canonical
+  for (const id of legacyIds) {
+    if (!getSourceDescriptor(id)) {
+      throw new ResearchContractError(
+        `Orphan legacy source ${id} — not in canonical descriptor registry`,
+      );
+    }
+  }
 }

@@ -17,6 +17,7 @@ import {
   getSourcesForCapability,
   listSourceDescriptors,
   sourceSupportsCapability,
+  sourceSupportsMode,
 } from "@/lib/rick-research/registry";
 
 function credentialPresent(envVar: string): boolean {
@@ -24,7 +25,7 @@ function credentialPresent(envVar: string): boolean {
   return typeof v === "string" && v.trim().length > 0;
 }
 
-function isLiveOutputSource(source: ResearchSourceDescriptor): boolean {
+export function isLiveOutputSource(source: ResearchSourceDescriptor): boolean {
   return (
     source.kind !== "fixture" &&
     source.outputDataKinds.includes("LIVE") &&
@@ -32,12 +33,16 @@ function isLiveOutputSource(source: ResearchSourceDescriptor): boolean {
   );
 }
 
-function isFixtureSource(source: ResearchSourceDescriptor): boolean {
+export function isFixtureSource(source: ResearchSourceDescriptor): boolean {
   return (
     source.kind === "fixture" ||
     (source.outputDataKinds.includes("FIXTURE") &&
       !source.outputDataKinds.includes("LIVE"))
   );
+}
+
+export function isCachedOutputSource(source: ResearchSourceDescriptor): boolean {
+  return source.outputDataKinds.includes("CACHED");
 }
 
 /**
@@ -61,7 +66,7 @@ export function checkSourceAvailability(
   if (!source.enabled) {
     reasons.push("DISABLED");
   }
-  if (!source.supportsModes.includes(opts.mode)) {
+  if (!sourceSupportsMode(source, opts.mode)) {
     reasons.push("MODE_NOT_SUPPORTED");
   }
   if (source.requiresCredentials) {
@@ -132,6 +137,13 @@ function sortSources(
   });
 }
 
+function rejectReasonForNonLive(
+  source: ResearchSourceDescriptor,
+): SourceAvailabilityReason {
+  if (isFixtureSource(source)) return "REQUIRE_LIVE_REJECTS_FIXTURE";
+  return "REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT";
+}
+
 /**
  * Route a capability request to adapters.
  * Does NOT execute research. Never silently falls back fixture for live-required.
@@ -174,13 +186,15 @@ export function routeResearchCapability(
     for (const s of removed) {
       rejected.push({
         sourceId: s.id,
-        reasons: ["REQUIRE_LIVE_REJECTS_FIXTURE"],
-        detail: ["Safety net: fixture/non-live removed under requireLive"],
+        reasons: [rejectReasonForNonLive(s)],
+        detail: [
+          "Safety net: non-LIVE output removed under requireLive",
+        ],
       });
     }
     if (liveOnly.length === 0) {
       warnings.push(
-        `UNAVAILABLE: No enabled live source currently provides ${request.capability}. Fixture fallback is forbidden (fallbackPolicy=${fallbackPolicy}).`,
+        `UNAVAILABLE: No enabled live source currently provides ${request.capability}. Fixture/cached fallback is forbidden (fallbackPolicy=${fallbackPolicy}).`,
       );
       return {
         status: "UNAVAILABLE",
@@ -201,7 +215,7 @@ export function routeResearchCapability(
     };
   }
 
-  // Live mode without requireLive: still never select fixture-only if mode=live
+  // Live mode without requireLive: still never select fixture-only
   if (request.mode === "live") {
     const withoutFixture = ordered.filter((s) => !isFixtureSource(s));
     if (withoutFixture.length === 0 && ordered.length > 0) {
@@ -253,6 +267,15 @@ export function routeResearchCapability(
   };
 }
 
+function credentialsOk(s: ResearchSourceDescriptor): boolean {
+  if (!s.requiresCredentials) return true;
+  return (s.credentialEnvVars ?? []).every(credentialPresent);
+}
+
+/**
+ * Mode-aware capability introspection.
+ * liveAdapters / availableAdapters / status respect the requested mode.
+ */
 export function introspectCapability(
   capability: ResearchCapability,
   mode: ResearchMode = "live",
@@ -260,20 +283,28 @@ export function introspectCapability(
   const registered = getSourcesForCapability(capability);
   const enabled = registered.filter((s) => s.enabled);
   const available = getAvailableSources({ capability, mode });
+
   const fixtureAdapters = registered.filter(
-    (s) => s.enabled && isFixtureSource(s),
+    (s) =>
+      s.enabled &&
+      isFixtureSource(s) &&
+      sourceSupportsMode(s, mode),
   );
-  const liveAdapters = registered.filter((s) => {
-    if (!s.enabled) return false;
-    if (!isLiveOutputSource(s)) return false;
-    if (s.requiresCredentials) {
-      return (s.credentialEnvVars ?? []).every(credentialPresent);
-    }
-    return true;
-  });
-  const cachedAdapters = registered.filter((s) =>
-    s.outputDataKinds.includes("CACHED"),
+
+  const liveAdapters = registered.filter(
+    (s) =>
+      s.enabled &&
+      isLiveOutputSource(s) &&
+      sourceSupportsMode(s, mode) &&
+      credentialsOk(s),
+  );
+
+  const registeredCachedCapableAdapters = registered.filter((s) =>
+    isCachedOutputSource(s),
   ).length;
+
+  // Available cached = mode-aware available AND outputs CACHED
+  const cachedAdapters = available.filter(isCachedOutputSource).length;
 
   let status: CapabilityIntrospection["status"] = "UNAVAILABLE";
   if (liveAdapters.length > 0) status = "AVAILABLE";
@@ -282,12 +313,14 @@ export function introspectCapability(
   return {
     capability,
     declared: true,
+    mode,
     registeredAdapters: registered.length,
     enabledAdapters: enabled.length,
     availableAdapters: available.length,
     fixtureAdapters: fixtureAdapters.length,
     liveAdapters: liveAdapters.length,
     cachedAdapters,
+    registeredCachedCapableAdapters,
     status,
     sourceIds: registered.map((s) => s.id),
   };
@@ -306,12 +339,15 @@ export function formatCapabilityIntrospection(
     .map((r) =>
       [
         r.capability,
+        `  Mode: ${r.mode}`,
         `  Declared: yes`,
         `  Registered adapters: ${r.registeredAdapters}`,
         `  Enabled adapters: ${r.enabledAdapters}`,
         `  Available (mode-aware): ${r.availableAdapters}`,
-        `  Fixture adapters: ${r.fixtureAdapters}`,
-        `  Live adapters: ${r.liveAdapters}`,
+        `  Fixture adapters (mode-aware): ${r.fixtureAdapters}`,
+        `  Live adapters (mode-aware): ${r.liveAdapters}`,
+        `  Cached available (mode-aware): ${r.cachedAdapters}`,
+        `  Registered cached-capable: ${r.registeredCachedCapableAdapters}`,
         `  Status: ${r.status}`,
         r.sourceIds.length
           ? `  Source IDs: ${r.sourceIds.join(", ")}`
