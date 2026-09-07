@@ -216,6 +216,13 @@ import {
   classifyCommand,
 } from "@/lib/rick-execution";
 import {
+  buildGreenfieldTaskTracker,
+  getSoftwareFactoryDashboard,
+  listSoftwareProjects,
+  getSoftwareProject,
+  resumeSoftwareProject,
+} from "@/lib/rick-software-factory";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2590,6 +2597,53 @@ export const RICK_CORE_TOOLS = [
       parameters: {
         type: "object",
         properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "factory_build",
+      description:
+        "Software Factory Stage 1: Build a local software prototype from an idea (requirements→plan→code→test→repair→build→verify→package). No production deploy/publish/spend.",
+      parameters: {
+        type: "object",
+        properties: {
+          idea: { type: "string" },
+          with_repair_demo: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "factory_status",
+      description:
+        "Software Factory Stage 1: List projects / dashboard or one project by id.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "factory_resume",
+      description:
+        "Software Factory Stage 1: Resume an incomplete local software project after restart.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+        },
+        required: ["project_id"],
         additionalProperties: false,
       },
     },
@@ -5034,6 +5088,43 @@ case "book_status": {
     }
     case "exec_coding_accept": {
       const r = await runCodingAcceptanceScenario();
+      return r.text;
+    }
+
+    case "factory_build": {
+      const r = await buildGreenfieldTaskTracker({
+        idea:
+          args.idea != null
+            ? String(args.idea)
+            : "Build a simple local task tracker with create, complete, delete, and persistent local storage",
+        brokenComplete: args.with_repair_demo === true,
+      });
+      return r.text;
+    }
+    case "factory_status": {
+      if (args.project_id) {
+        const p = await getSoftwareProject(String(args.project_id));
+        return JSON.stringify(p ?? { found: false }, null, 2);
+      }
+      const dash = await getSoftwareFactoryDashboard();
+      const projects = await listSoftwareProjects();
+      return JSON.stringify(
+        {
+          dashboard: dash,
+          projects: projects.map((p) => ({
+            id: p.id,
+            name: p.name,
+            status: p.status,
+            readyGate: p.readyGate,
+            progress: p.progress,
+          })),
+        },
+        null,
+        2,
+      );
+    }
+    case "factory_resume": {
+      const r = await resumeSoftwareProject(String(args.project_id ?? ""));
       return r.text;
     }
 

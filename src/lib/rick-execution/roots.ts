@@ -52,6 +52,8 @@ function isUnder(root: string, candidate: string): boolean {
 
 export function isProtectedPath(absPath: string): boolean {
   const base = path.basename(absPath);
+  // .env.example is documentation only — allowed
+  if (base === ".env.example") return false;
   if (PROTECTED_BASENAMES.has(base)) return true;
   if (base.startsWith(".env.")) return true;
   if (PROTECTED_PATH_RE.test(absPath.replace(/\\/g, "/"))) return true;

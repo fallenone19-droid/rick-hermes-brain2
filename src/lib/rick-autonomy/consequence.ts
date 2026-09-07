@@ -243,6 +243,21 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       actionSummary: "Coding acceptance: patch→test→repair→build→verify",
     },
 
+    // Software Factory Stage 1 — local product build only
+    factory_build: {
+      name: "factory_build",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Software Factory local prototype build",
+    },
+    factory_status: { name: "factory_status", consequence: "READ_ONLY" },
+    factory_resume: {
+      name: "factory_resume",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Resume incomplete software project",
+    },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -356,7 +371,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {
