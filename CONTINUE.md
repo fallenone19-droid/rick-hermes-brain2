@@ -3,22 +3,24 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- Foundation **accepted** by Michael
-- **Phases 10–14** graded / re-audited (0 GAP each)
-- **Phase 15 Command Center** re-audited (**24 PASS / 1 PARTIAL / 0 GAP**) — **STOPPED**
 - Locked plan **0–15 complete**
-- **Stop-save:** 2026-09-06 — no further phases until Michael orders
+- **Rick Needs Eyes — Stage 0** audit **PASS** — **STOPPED** for Michael review
+- Report: `RICK_EYES_STAGE_0_AUDIT.md`
+- **No research code changed** in Stage 0
+
+## Eyes Stage 0 verdict (short)
+- Research engine exists (Phase 2), **fixture-first**
+- Only **1 live adapter**: static Wikipedia URL (not query-driven search)
+- Scoring/extract are **heuristic**; no typed LIVE/FIXTURE/HEURISTIC provenance yet
+- Books + Video call the engine; Etsy/Opportunity/Coding/Command use separate fixtures
 
 ## Verify
 ```bash
-npm run smoke:phase15
-npm run audit:phase15
+# Stage 0 is docs-only; existing research smoke still green:
+npm run smoke:phase2
 ```
 
-Dashboard: `http://127.0.0.1:3847/command`
-
 ## Do not
-- Forever-lock Rick to one model
-- Invent metrics (revenue / RPM / accuracy)
-- Auto-start factories from a recommendation
-- Start work past Phase 15 unless Michael orders it
+- Start Eyes Stage 1 until Michael orders it
+- Fake live data / silent fixture fallback
+- Auto-start factories from research recommendations
