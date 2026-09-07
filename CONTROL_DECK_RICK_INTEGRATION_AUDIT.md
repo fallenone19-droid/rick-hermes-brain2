@@ -1,6 +1,7 @@
 # CONTROL DECK ↔ RICK INTEGRATION AUDIT
 
 **Date:** 2026-09-07  
+**Re-verified:** 2026-09-07 (second pass — Control Deck source still absent from VM)  
 **Scope:** Verify both codebases are visible; compare Control Deck (claimed) vs Rick bridge (actual). **No feature work. No merge. No rebuild.**
 
 ---
@@ -42,6 +43,12 @@ PWA:                                  PARTIAL
 SECURITY:                             NEEDS REVIEW
   (handoff describes strong boot checks/CSP/rate limits; cannot review source here)
 ```
+
+### Re-scan result (second pass)
+
+Filesystem + remotes rechecked. Still **no** `server.js` / `lib/db.js` / `routes/` Control Deck tree.  
+Linked cloud repos: **Rick only** (`rick-hermes-brain2`). Uploads: handoff markdown only.  
+**Cannot** validate handoff claims against implementation until the CD package is attached as a sibling.
 
 ### Visibility check (this cloud VM)
 
