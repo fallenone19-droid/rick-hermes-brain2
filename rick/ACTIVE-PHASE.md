@@ -2,9 +2,9 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Rick Needs Eyes — Stage 8 PASS** — **STOPPED**  
+**Current:** **Rick Needs Eyes — Stage 9 PASS** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Eyes Stage 8)
+**Updated:** 2026-09-07 (Eyes Stage 9)
 
 ## Eyes (Live Research Engine)
 
@@ -18,9 +18,10 @@
 | 5 Credibility / evidence quality | PASS |
 | 6 Claim extraction / evidence linking | PASS |
 | 7 Multi-source evidence-backed synthesis | PASS |
-| 8 Query planning / research decomposition | **PASS** — STOPPED |
-| 9+ Persistence / Obsidian / conflict | Not started |
+| 8 Query planning / research decomposition | PASS |
+| 9 Persistent ResearchRun history | **PASS** — STOPPED |
+| 10+ Obsidian / freshness / conflict | Not started |
 
 ## Gate
 
-Eyes Stage 8 complete. **No Stage 9 until Michael orders it.**
+Eyes Stage 9 complete. **No Stage 10 until Michael orders it.**

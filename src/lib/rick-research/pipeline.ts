@@ -53,6 +53,11 @@ import type { CredibilityPurpose, ResearchPlan } from "@/lib/rick-research/types
 import { extractClaimsFromEvidenceList } from "@/lib/rick-research/claims";
 import { synthesizeFromClaims } from "@/lib/rick-research/synthesis";
 import { createResearchPlan } from "@/lib/rick-research/planning/plan";
+import { saveResearchRun } from "@/lib/rick-research/research-history";
+import {
+  RESEARCH_RUN_SCHEMA_VERSION,
+  type ExecutedResearchQuery,
+} from "@/lib/rick-research/types";
 
 export type ResearchRunOpts = {
   question: string;
@@ -78,11 +83,39 @@ export type ResearchRunOpts = {
   planFirst?: boolean;
   /** Stage 8 — additional planned query strings recorded on the run. */
   plannedQueryStrings?: string[];
+  /**
+   * Stage 9 — persist ResearchRun to durable store (default true).
+   * Set false only for ephemeral unit tests that must not touch disk.
+   */
+  persist?: boolean;
 };
 
 function nicheFromQuestion(question: string): string {
   const cleaned = question.replace(/\?+$/, "").trim();
   return cleaned.length > 80 ? `${cleaned.slice(0, 77)}…` : cleaned;
+}
+
+async function maybePersistRun(
+  run: ResearchRun,
+  persist: boolean | undefined,
+): Promise<ResearchRun> {
+  if (persist === false) return run;
+  try {
+    return await saveResearchRun({
+      ...run,
+      version: run.version ?? RESEARCH_RUN_SCHEMA_VERSION,
+      originalRequest: run.originalRequest ?? run.question,
+      updatedAt: nowIso(),
+    });
+  } catch (e) {
+    return {
+      ...run,
+      warnings: [
+        ...run.warnings,
+        `Stage 9 persistence failed: ${String(e)}`,
+      ],
+    };
+  }
 }
 
 function sourceMap(sources: ResearchSource[]): Map<string, ResearchSource> {
@@ -308,15 +341,18 @@ export async function runResearch(
         });
       }
 
-      return {
+      const failedRun: ResearchRun = {
         id: runId,
+        version: RESEARCH_RUN_SCHEMA_VERSION,
         question: opts.question,
+        originalRequest: opts.question,
         lane: opts.lane,
         mode,
         status: "failed",
         createdAt,
         startedAt,
         completedAt,
+        updatedAt: completedAt,
         queries: [
           ...new Set([
             opts.question,
@@ -324,6 +360,19 @@ export async function runResearch(
             ...(researchPlan?.plannedQueries.slice(0, 5).map((q) => q.query) ??
               []),
           ]),
+        ],
+        executedQueries: [
+          {
+            id: `queryexec_${runId}_0`,
+            query: opts.question,
+            capability: "GENERAL_WEB_SEARCH",
+            sourceAdapter: "brave_search",
+            startedAt,
+            completedAt,
+            status: "failed",
+            resultEvidenceIds: [],
+            warning: error,
+          } satisfies ExecutedResearchQuery,
         ],
         docs: [],
         signals: [],
@@ -338,10 +387,18 @@ export async function runResearch(
           }),
         ],
         warnings: [...card.warnings],
+        errors: [
+          {
+            code: searchResult.errorCode ?? searchResult.status,
+            message: error,
+            at: completedAt,
+          },
+        ],
         card,
         queueId: opts.queueId,
         error,
       };
+      return maybePersistRun(failedRun, opts.persist);
     }
   }
 
@@ -617,15 +674,40 @@ export async function runResearch(
     });
   }
 
-  return {
+  const executedQueries: ExecutedResearchQuery[] = [];
+  if (searchResult) {
+    executedQueries.push({
+      id: `queryexec_${runId}_search`,
+      query: opts.question,
+      capability: "GENERAL_WEB_SEARCH",
+      sourceAdapter: "brave_search",
+      startedAt,
+      completedAt,
+      status:
+        searchResult.status === "READY"
+          ? "completed"
+          : searchResult.status === "NO_RESULTS"
+            ? "no_results"
+            : "failed",
+      resultEvidenceIds: evidence
+        .filter((e) => e.metadata?.evidenceKind === "SEARCH_RESULT")
+        .map((e) => e.id),
+      warning: searchResult.warnings?.[0],
+    });
+  }
+
+  const finalRun: ResearchRun = {
     id: runId,
+    version: RESEARCH_RUN_SCHEMA_VERSION,
     question: opts.question,
+    originalRequest: opts.question,
     lane: opts.lane,
     mode,
     status,
     createdAt,
     startedAt,
     completedAt,
+    updatedAt: completedAt,
     queries: [
       ...new Set([
         opts.question,
@@ -633,6 +715,7 @@ export async function runResearch(
         ...(researchPlan?.plannedQueries.slice(0, 8).map((q) => q.query) ?? []),
       ]),
     ],
+    executedQueries,
     docs,
     signals,
     evidence,
@@ -653,6 +736,8 @@ export async function runResearch(
     queueId: opts.queueId,
     error,
   };
+
+  return maybePersistRun(finalRun, opts.persist);
 }
 
 /** Promote oldest queued Phase 0 question into a research run. */

@@ -11,6 +11,7 @@ import type {
   ResearchSynthesis,
   SubquestionCoverage,
 } from "@/lib/rick-research/types";
+import { RESEARCH_RUN_SCHEMA_VERSION } from "@/lib/rick-research/types";
 import { createResearchPlan } from "@/lib/rick-research/planning/plan";
 import {
   orderSubquestions,
@@ -21,6 +22,7 @@ import {
   runResearch,
   type ResearchRunOpts,
 } from "@/lib/rick-research/pipeline";
+import { saveResearchRun } from "@/lib/rick-research/research-history";
 
 export type ResearchPlanExecutor = {
   execute(plan: ResearchPlan, opts?: Partial<ResearchRunOpts>): Promise<ResearchRun>;
@@ -178,8 +180,9 @@ export async function executeResearchPlan(
   });
   const topLevelNote = `Subquestion coverage (not opportunity ranking): ${summaryBits.join("; ")}`;
 
-  return {
+  const enriched: ResearchRun = {
     ...run,
+    version: run.version ?? RESEARCH_RUN_SCHEMA_VERSION,
     researchPlan: frozenPlan,
     subquestionCoverage: coverage,
     syntheses: [...(run.syntheses ?? []), ...perSqSyntheses],
@@ -192,6 +195,13 @@ export async function executeResearchPlan(
       ...frozenPlan.criticalUnknowns,
     ],
   };
+
+  if (opts.persist === false) return enriched;
+  try {
+    return await saveResearchRun(enriched);
+  } catch {
+    return enriched;
+  }
 }
 
 /** Plan then execute helper. */

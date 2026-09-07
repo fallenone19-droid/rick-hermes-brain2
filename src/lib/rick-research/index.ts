@@ -53,8 +53,16 @@ export type {
   ResearchPlanningRequest,
   SubquestionCoverage,
   PlannedCapabilityBinding,
+  ExecutedResearchQuery,
+  ResearchRunError,
+  ResearchRunSummary,
+  ResearchRunListOptions,
+  StoredRunLoadResult,
 } from "@/lib/rick-research/types";
-export { DEFAULT_RESEARCH_BUDGET } from "@/lib/rick-research/types";
+export {
+  DEFAULT_RESEARCH_BUDGET,
+  RESEARCH_RUN_SCHEMA_VERSION,
+} from "@/lib/rick-research/types";
 export {
   SOURCE_REGISTRY,
   SOURCE_DESCRIPTOR_REGISTRY,
@@ -136,6 +144,32 @@ export type {
   ResearchPlanner,
   ResearchPlanExecutor,
 } from "@/lib/rick-research/planning";
+export {
+  saveResearchRun,
+  getResearchRun,
+  listResearchRuns,
+  findResearchRuns,
+  deleteResearchRun,
+  rebuildResearchIndex,
+  repairResearchIndexDrift,
+  loadStoredResearchRun,
+  createFileResearchRunRepository,
+  getResearchStoreRoot,
+  formatResearchHistory,
+  formatResearchRunDetail,
+  researchStorageStats,
+  researchStoreContainsSecret,
+  writeAtomicFile,
+} from "@/lib/rick-research/research-history";
+export type { ResearchRunRepository } from "@/lib/rick-research/research-history";
+export {
+  assertSafeResearchRunId,
+  scrubResearchRunSecrets,
+  prepareRunForPersistence,
+  validatePersistedResearchRun,
+  summarizeResearchRun,
+  provenanceFingerprint,
+} from "@/lib/rick-research/persistent-research-run";
 export {
   credibilityWeight,
   rankDocsByCredibility,

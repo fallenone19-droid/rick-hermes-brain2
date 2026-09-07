@@ -60,6 +60,7 @@ Rick Eyes Stage 5: contextual source credibility + evidence quality bands (`npm 
 Rick Eyes Stage 6: claim extraction + evidence linking; truth stays `NOT_EVALUATED` (`npm run smoke:eyes-stage6`).  
 Rick Eyes Stage 7: multi-source evidence-backed synthesis; no truth/winner selection (`npm run smoke:eyes-stage7`).  
 Rick Eyes Stage 8: query planning & research decomposition (`npm run smoke:eyes-stage8`).  
+Rick Eyes Stage 9: durable ResearchRun persistence & history (`npm run smoke:eyes-stage9`).  
 Phase 3 Books: `book_discover` → one chapter at a time.  
 Phase 4 Video: `video_discover` → many short scenes (never one-shot 30-min).
 Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post).

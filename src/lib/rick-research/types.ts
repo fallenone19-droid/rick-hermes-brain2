@@ -388,14 +388,25 @@ export type ResearchConflict = {
  */
 export type ResearchRun = {
   id: string;
+  /**
+   * Stage 9 — persisted schema version for ResearchRun documents.
+   * Current: RESEARCH_RUN_SCHEMA_VERSION (1).
+   */
+  version?: number;
   question: string;
+  /** Original user request when distinct from question/goal. */
+  originalRequest?: string;
   lane?: string;
   mode: ResearchMode;
   status: ResearchRunStatus;
   createdAt: string;
   startedAt?: string;
   completedAt?: string;
+  /** Stage 9 — updated whenever canonical persisted state changes. */
+  updatedAt?: string;
   queries: string[];
+  /** Stage 9 — executed query log (plan vs execution). */
+  executedQueries?: ExecutedResearchQuery[];
   /** Legacy collected docs (Phase 2). */
   docs: CollectedDoc[];
   signals: ExtractedSignal[];
@@ -428,10 +439,78 @@ export type ResearchRun = {
   conflicts: ResearchConflict[];
   unknowns: ResearchUnknown[];
   warnings: string[];
+  /** Stage 9 — structured run errors (failed attempts remain history). */
+  errors?: ResearchRunError[];
+  /** Stage 9 — load-time validation warnings (corrupt refs, etc.). */
+  persistenceWarnings?: string[];
   card: OpportunityCard;
   queueId?: string;
   error?: string;
+  metadata?: Record<string, unknown>;
 };
+
+/** Current ResearchRun persistence schema version (Stage 9). */
+export const RESEARCH_RUN_SCHEMA_VERSION = 1;
+
+export type ExecutedResearchQuery = {
+  id: string;
+  planQueryId?: string;
+  subquestionId?: string;
+  query: string;
+  capability: ResearchCapability;
+  sourceAdapter?: string;
+  startedAt: string;
+  completedAt?: string;
+  status: "completed" | "failed" | "no_results";
+  resultEvidenceIds: string[];
+  warning?: string;
+};
+
+export type ResearchRunError = {
+  code: string;
+  message: string;
+  at: string;
+};
+
+export type ResearchRunSummary = {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  status: ResearchRunStatus;
+  mode: ResearchMode;
+  goal?: string;
+  originalRequest?: string;
+  evidenceCount: number;
+  claimCount: number;
+  synthesisCount: number;
+  warningCount: number;
+  tags?: string[];
+  /** Derived — running after process restart may surface as interrupted. */
+  derivedStatus?: ResearchRunStatus | "interrupted";
+};
+
+export type ResearchRunListOptions = {
+  status?: ResearchRunStatus | "interrupted";
+  mode?: ResearchMode;
+  text?: string;
+  createdAfter?: string;
+  createdBefore?: string;
+  limit?: number;
+};
+
+export type StoredRunLoadResult =
+  | { ok: true; run: ResearchRun }
+  | {
+      ok: false;
+      id: string;
+      code:
+        | "NOT_FOUND"
+        | "CORRUPT"
+        | "UNSUPPORTED_RESEARCH_RUN_VERSION"
+        | "VALIDATION_FAILED"
+        | "UNSAFE_ID";
+      message: string;
+    };
 
 /* ─── Stage 7 — multi-source evidence-backed synthesis ─── */
 
