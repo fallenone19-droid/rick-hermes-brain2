@@ -55,6 +55,7 @@ npm run dev                # cockpit http://127.0.0.1:3847
 
 Phase 2 Research: `research_run` / `research_score` / `research_compare` (fixture-first).  
 Rick Eyes Stage 3: live `GENERAL_WEB_SEARCH` via Brave when `BRAVE_SEARCH_API_KEY` is set (`npm run smoke:eyes-stage3`).  
+Brave Activation Stage 1: security-gated provider status + live path (`npm run smoke:brave-stage1`; live key → `npm run test:brave-live`).  
 Rick Eyes Stage 4: `PAGE_FETCH` opens search result URLs, extracts text, keeps search snippets separate (`npm run smoke:eyes-stage4`).  
 Rick Eyes Stage 5: contextual source credibility + evidence quality bands (`npm run smoke:eyes-stage5`).  
 Rick Eyes Stage 6: claim extraction + evidence linking; truth stays `NOT_EVALUATED` (`npm run smoke:eyes-stage6`).  

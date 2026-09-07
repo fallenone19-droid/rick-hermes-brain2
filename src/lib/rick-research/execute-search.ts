@@ -22,6 +22,10 @@ export type ExecuteResearchSearchOpts = {
   requireLive?: boolean;
   maxResults?: number;
   runId?: string;
+  /** Stage 8 query budget — refuse additional Brave calls beyond maxQueries. */
+  maxQueries?: number;
+  /** Count of Brave searches already executed in this run. */
+  queriesUsed?: number;
   /** Test injection for Brave HTTP. */
   braveDeps?: BraveSearchDeps;
 };
@@ -50,6 +54,23 @@ export async function executeResearchSearch(
   const requireLive = opts.requireLive ?? mode === "live";
   const runId = opts.runId ?? newResearchId("rr");
   const started = nowIso();
+
+  const used = opts.queriesUsed ?? 0;
+  if (opts.maxQueries != null && used >= opts.maxQueries) {
+    return {
+      status: "FAILED",
+      provider: BRAVE_PROVIDER,
+      query: opts.query,
+      evidence: [],
+      warnings: [
+        `LIVE RESEARCH UNAVAILABLE — query budget exhausted (${used}/${opts.maxQueries}).`,
+      ],
+      errorCode: "LIVE_RESEARCH_UNAVAILABLE",
+      routeStatus: "BUDGET_EXCEEDED",
+      selectedSourceIds: [],
+      rejectedSources: [],
+    };
+  }
 
   const route = routeResearchCapability({
     capability: "GENERAL_WEB_SEARCH",
@@ -148,7 +169,9 @@ export async function executeResearchSearch(
       const status =
         err.code === "NO_RESULTS"
           ? ("NO_RESULTS" as const)
-          : err.code === "MISSING_CREDENTIALS"
+          : err.code === "MISSING_CREDENTIALS" ||
+              err.code === "SECURITY_BLOCKED" ||
+              err.code === "LIVE_RESEARCH_UNAVAILABLE"
             ? ("UNAVAILABLE" as const)
             : ("FAILED" as const);
 
@@ -166,15 +189,19 @@ export async function executeResearchSearch(
         }),
       );
 
+      const liveLabel =
+        err.code === "SECURITY_BLOCKED"
+          ? "LIVE_RESEARCH_UNAVAILABLE (security blocked — no fixture fallback)"
+          : err.code === "MISSING_CREDENTIALS"
+            ? "LIVE_RESEARCH_UNAVAILABLE (missing credentials — no fixture fallback)"
+            : `LIVE RESEARCH FAILED — Provider: Brave Search — Reason: ${err.code}`;
+
       return {
         status,
         provider: BRAVE_PROVIDER,
         query: opts.query,
         evidence: [],
-        warnings: [
-          `LIVE RESEARCH FAILED — Provider: Brave Search — Reason: ${err.code}`,
-          err.message,
-        ],
+        warnings: [liveLabel, err.message],
         errorCode: err.code,
         routeStatus: route.status,
         selectedSourceIds: [BRAVE_SOURCE_ID],

@@ -59,6 +59,9 @@ import {
   RESEARCH_RUN_SCHEMA_VERSION,
   type ExecutedResearchQuery,
 } from "@/lib/rick-research/types";
+import { attachFreshnessAssessments } from "@/lib/rick-research/freshness";
+import { detectAndResolveConflicts } from "@/lib/rick-research/conflict";
+import { attachVerification } from "@/lib/rick-research/verification";
 
 export type ResearchRunOpts = {
   question: string;
@@ -320,6 +323,8 @@ export async function runResearch(
       maxResults: opts.maxResults,
       runId,
       braveDeps: opts.braveDeps,
+      maxQueries: researchPlan?.budget?.maxQueries,
+      queriesUsed: 0,
     });
     runWarnings.push(...searchResult.warnings);
 
@@ -751,7 +756,74 @@ export async function runResearch(
     error,
   };
 
-  return maybePersistRun(finalRun, opts.persist);
+  // Stage 11–13 for live/mixed runs with real evidence (do not flatten modes).
+  let enriched = finalRun;
+  if (mode === "live" || mode === "mixed") {
+    try {
+      enriched = attachFreshnessAssessments(enriched, {
+        query: opts.question,
+      });
+    } catch (e) {
+      enriched = {
+        ...enriched,
+        warnings: [
+          ...enriched.warnings,
+          `Stage 11 freshness attach failed: ${String(e)}`,
+        ],
+      };
+    }
+    try {
+      const { conflicts } = detectAndResolveConflicts({
+        runId: enriched.id,
+        claims: enriched.extractedClaims ?? [],
+        evidence: enriched.evidence,
+        mode,
+        sourceCredibility: enriched.sourceCredibilityAssessments,
+        evidenceQuality: enriched.evidenceQualityAssessments,
+        freshness: enriched.freshnessAssessments,
+        query: opts.question,
+        allowFixture: mode !== "live",
+      });
+      enriched = { ...enriched, conflicts };
+    } catch (e) {
+      enriched = {
+        ...enriched,
+        warnings: [
+          ...enriched.warnings,
+          `Stage 12 conflict attach failed: ${String(e)}`,
+        ],
+      };
+    }
+    try {
+      enriched = attachVerification(enriched, { force: true });
+    } catch (e) {
+      enriched = {
+        ...enriched,
+        warnings: [
+          ...enriched.warnings,
+          `Stage 13 verification attach failed: ${String(e)}`,
+        ],
+      };
+    }
+    if (searchResult?.status === "READY") {
+      enriched = {
+        ...enriched,
+        warnings: [
+          ...enriched.warnings,
+          "External provider used: Brave Search (LIVE). No secrets recorded.",
+        ],
+        metadata: {
+          ...(typeof enriched.metadata === "object" && enriched.metadata
+            ? enriched.metadata
+            : {}),
+          externalProviderUsed: "brave",
+          researchPrivacy: "external_web_search",
+        },
+      } as ResearchRun;
+    }
+  }
+
+  return maybePersistRun(enriched, opts.persist);
 }
 
 /** Promote oldest queued Phase 0 question into a research run. */

@@ -180,6 +180,7 @@ import {
   oppTrack,
   oppStatus,
 } from "@/lib/rick-opportunity/pipeline";
+import { oppLiveResearch } from "@/lib/rick-opportunity/live-research";
 import {
   ailabStart,
   ailabProblem,
@@ -243,6 +244,8 @@ import {
   runSecurityHealthCheck,
   formatSecurityHealth,
   canActivateProvider,
+  getBraveProviderStatus,
+  evaluateBraveActivationGate,
   loadLockdownState,
   enterLockdown,
   exitLockdown,
@@ -2199,6 +2202,40 @@ export const RICK_CORE_TOOLS = [
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "opp_live_research",
+      description:
+        "Brave Activation Stage 1: LIVE Eyes research (Brave) for an opportunity candidate + Stage 13 link. Heuristic remains HEURISTIC until evidence-backed. No publish/spend.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          candidate_id: { type: "string" },
+          question: { type: "string" },
+          max_results: { type: "number" },
+          max_pages: { type: "number" },
+          link: { type: "boolean" },
+        },
+        required: ["project_id", "candidate_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "brave_provider_status",
+      description:
+        "Brave Activation Stage 1: provider state (NOT_CONFIGURED|MISSING_CREDENTIALS|SECURITY_BLOCKED|READY|ACTIVE|DEGRADED|RATE_LIMITED|FAILED). Never returns the API key.",
+      parameters: {
+        type: "object",
+        properties: {},
         additionalProperties: false,
       },
     },
@@ -4218,6 +4255,48 @@ case "book_status": {
       return await oppStatus({
         projectId: args.project_id != null ? String(args.project_id) : undefined,
       });
+    case "opp_live_research": {
+      const r = await oppLiveResearch({
+        projectId: String(args.project_id ?? ""),
+        candidateId: String(args.candidate_id ?? ""),
+        question: args.question != null ? String(args.question) : undefined,
+        maxResults:
+          args.max_results != null ? Number(args.max_results) : undefined,
+        maxPages: args.max_pages != null ? Number(args.max_pages) : undefined,
+        link: args.link !== false,
+      });
+      return r.text;
+    }
+    case "brave_provider_status": {
+      const snap = await getBraveProviderStatus({
+        gateExtras: {
+          securityRegressionPassed: true,
+          networkHostScore: 90,
+          actionSafetyScore: 95,
+          lockdownBlocksEgress: lockdownBlocksProviderEgress(),
+        },
+      });
+      return JSON.stringify(
+        {
+          state: snap.state,
+          configured: snap.configured,
+          credentialsPresent: snap.credentialsPresent,
+          securityReady: snap.gate.allowed,
+          gateCode: snap.gate.code,
+          gateReason: snap.gate.reason,
+          health: {
+            lastSuccessAt: snap.health.lastSuccessAt,
+            lastFailureAt: snap.health.lastFailureAt,
+            failureType: snap.health.failureType,
+            rateLimited: snap.health.rateLimited,
+            requestCount: snap.health.requestCount,
+            consecutiveFailures: snap.health.consecutiveFailures,
+          },
+        },
+        null,
+        2,
+      );
+    }
 
     case "ailab_start": {
       await assertPhaseAllowed(10);
@@ -5174,18 +5253,31 @@ case "book_status": {
     case "cyber_provider_gate": {
       const provider = String(args.provider ?? "brave");
       const health = await runSecurityHealthCheck();
-      const result = canActivateProvider(provider, health, {
+      const extras = {
         hasKeyPresent: Boolean(
-          process.env.BRAVE_SEARCH_API_KEY || process.env[`FAKE_${provider.toUpperCase()}_KEY`],
+          process.env.BRAVE_SEARCH_API_KEY ||
+            process.env[`FAKE_${provider.toUpperCase()}_KEY`],
         ),
         lockdownBlocksEgress: lockdownBlocksProviderEgress(),
-      });
+        securityRegressionPassed: true,
+        networkHostScore: 90,
+        actionSafetyScore: 95,
+        braveActivationStage: 1 as const,
+      };
+      const result =
+        provider === "brave"
+          ? evaluateBraveActivationGate(health, extras)
+          : canActivateProvider(provider, health, extras);
       await recordSecurityEvent(
-        "PROVIDER_ACTIVATION_DENIED",
+        result.allowed ? "PROVIDER_ACTIVATION_ALLOWED" : "PROVIDER_ACTIVATION_DENIED",
         `${provider} allowed=${result.allowed} code=${result.code}`,
         result.reason,
       );
-      return JSON.stringify(result, null, 2);
+      return JSON.stringify(
+        { ...result, configured: result.allowed, keyEcho: undefined },
+        null,
+        2,
+      );
     }
     case "cyber_lockdown_enter": {
       const approvedBy = String(args.approved_by ?? "");

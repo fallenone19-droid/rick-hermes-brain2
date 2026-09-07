@@ -1,18 +1,19 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** Cyber Stage 5 complete · **Infrastructure closure pending Michael** · **STOPPED**  
+**Current:** **Brave Activation Stage 1** — code READY · live key pending · **STOPPED**  
 **Updated:** 2026-09-07
 
 ## Scores
-Network/Host **90** · Action safety **95** · Brave **NO**
+Network/Host **90** · Action safety **95** · Brave live verified **NO** (key not configured)
 
-## Infrastructure labels
+## Brave Stage 1
 | Item | Status |
 |------|--------|
-| Ubuntu firewall | FIREWALL_NOT_ENFORCED |
-| Cloud perimeter | UNKNOWN / EXTERNAL_OPS_REQUIRED |
-| Worker isolation | PARTIAL |
-| Cloud↔Local transport | EXTERNAL_DEPENDENCY / PARTIAL |
-| Windows | NOT_HOST_VERIFIED |
+| Adapter + gate + sanitize | PASS |
+| smoke:brave-stage1 | PASS |
+| Live acceptance | NOT RUN — REAL_KEY_REQUIRED |
+| Opportunity live research | Wired (`opp_live_research`) |
 
-No Stage 6. See `RICK_INFRASTRUCTURE_SECURITY_CLOSURE_REPORT.md`.
+No other providers · no Etsy/YouTube APIs · no payments · no autonomy raise.
+
+See `RICK_BRAVE_ACTIVATION_STAGE_1_REPORT.md`.

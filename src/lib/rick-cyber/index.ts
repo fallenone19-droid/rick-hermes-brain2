@@ -259,6 +259,21 @@ export {
 } from "@/lib/rick-cyber/security95-readiness";
 export type { Security95Readiness } from "@/lib/rick-cyber/security95-readiness";
 export {
+  getBraveProviderStatus,
+  evaluateBraveActivationGate,
+  loadBraveProviderHealth,
+  recordBraveAuditEvent,
+  noteBraveRequestOutcome,
+  mapBraveFailureType,
+} from "@/lib/rick-cyber/brave-activation";
+export type {
+  BraveProviderState,
+  BraveProviderHealth,
+  BraveFailureType,
+  BraveStatusSnapshot,
+  BraveAuditEventKind,
+} from "@/lib/rick-cyber/brave-activation";
+export {
   assertSecurityPolicyLoadable,
   writeCorruptPolicyMarkerForTests,
   writeAllowAllPolicyMarkerForTests,

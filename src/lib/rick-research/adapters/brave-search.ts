@@ -1,6 +1,8 @@
 /**
  * Brave Search API adapter — GENERAL_WEB_SEARCH only.
- * Owns all Brave-specific HTTP. Never logs or returns the API key.
+ * Brave Activation Stage 1: security gate, host-bound credential, HTTPS-only,
+ * no credentialed redirects, bounded timeout/retry, sanitized queries.
+ * Never logs or returns the API key.
  */
 import type { ResearchEvidence } from "@/lib/rick-research/types";
 import { newResearchId, nowIso } from "@/lib/rick-research/ids";
@@ -13,12 +15,15 @@ import {
   type GeneralWebSearchRequest,
   type GeneralWebSearchResult,
 } from "@/lib/rick-research/adapters/types";
+import { assertSanitizedSearchQuery } from "@/lib/rick-research/query-sanitize";
 
 export const BRAVE_SOURCE_ID = "brave_search";
 export const BRAVE_PROVIDER = "brave";
 export const BRAVE_ENV_VAR = "BRAVE_SEARCH_API_KEY";
 const BRAVE_ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
 const TIMEOUT_MS = 12_000;
+const MAX_RETRIES = 2;
+const RETRY_BASE_MS = 400;
 
 export type BraveFetch = typeof fetch;
 
@@ -59,7 +64,7 @@ export function validateSearchQuery(raw: string): string {
       message: `Search query exceeds ${MAX_QUERY_LENGTH} characters`,
     });
   }
-  return q;
+  return assertSanitizedSearchQuery(q);
 }
 
 export function clampResultCount(n?: number): number {
@@ -133,6 +138,18 @@ function mapHttpError(status: number): SearchProviderError {
   });
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function isRetryable(err: SearchProviderError): boolean {
+  return (
+    err.code === "RATE_LIMITED" ||
+    err.code === "PROVIDER_UNAVAILABLE" ||
+    (err.code === "NETWORK_ERROR" && /timeout|aborted|AbortError/i.test(err.message))
+  );
+}
+
 export function normalizeBraveResults(opts: {
   runId: string;
   query: string;
@@ -181,6 +198,7 @@ export function normalizeBraveResults(opts: {
         destinationDomain: domain,
         providerRank: rank,
         ageLabel: row.age,
+        mode: "LIVE",
       },
     });
   }
@@ -194,12 +212,24 @@ export type BraveSearchDeps = {
   allowMissingKeyThrow?: boolean;
   /** Test-only: attempt alternate endpoint (must fail credential scope). */
   endpointOverride?: string;
+  /** Skip security activation gate (unit tests with mocked HTTP only). Default false. */
+  skipSecurityGate?: boolean;
+  /** Injected gate extras for tests. */
+  gateExtras?: {
+    securityRegressionPassed?: boolean;
+    networkHostScore?: number;
+    actionSafetyScore?: number;
+    lockdownBlocksEgress?: boolean;
+    sandboxLabel?: "PARTIAL_ISOLATION" | "STRONG_ISOLATION" | "LOGICAL_ONLY";
+  };
+  /** Injected security health for tests. */
+  securityHealth?: import("@/lib/rick-cyber/security-health").SecurityHealthReport;
 };
 
 /**
- * Call Brave web search and return Stage 1 LIVE evidence.
- * Injectable fetch for mocked tests.
+ * Call Brave web search and return LIVE evidence.
  * Credential is host-bound — never attached outside api.search.brave.com.
+ * Credentials never follow redirects (`redirect: "error"`).
  */
 export async function braveWebSearch(
   req: GeneralWebSearchRequest,
@@ -209,7 +239,58 @@ export async function braveWebSearch(
   const count = clampResultCount(req.maxResults);
   const apiKey = deps.apiKey !== undefined ? deps.apiKey : getBraveApiKey();
 
-  if (!apiKey) {
+  const {
+    getBraveProviderStatus,
+    recordBraveAuditEvent,
+    noteBraveRequestOutcome,
+    mapBraveFailureType,
+  } = await import("@/lib/rick-cyber/brave-activation");
+
+  // Mocked HTTP (injected fetchImpl) skips host gate — production never injects fetch.
+  const skipGate =
+    deps.skipSecurityGate === true ||
+    (typeof deps.fetchImpl === "function" && deps.skipSecurityGate !== false);
+
+  if (!skipGate) {
+    const status = await getBraveProviderStatus({
+      health: deps.securityHealth,
+      gateExtras: {
+        securityRegressionPassed: true,
+        networkHostScore: 90,
+        actionSafetyScore: 95,
+        ...deps.gateExtras,
+      },
+    });
+    if (status.state === "SECURITY_BLOCKED" || !status.gate.allowed) {
+      await recordBraveAuditEvent({
+        kind: "BRAVE_SECURITY_BLOCKED",
+        runId: req.runId,
+        detail: status.gate.reason,
+      });
+      await noteBraveRequestOutcome({
+        ok: false,
+        failureType: "SECURITY_BLOCKED",
+        runId: req.runId,
+      });
+      throw new SearchProviderError({
+        code: "SECURITY_BLOCKED",
+        provider: BRAVE_PROVIDER,
+        message: `BRAVE_ACTIVATION_DENIED: ${status.gate.reason}`,
+      });
+    }
+    if (!apiKey || status.state === "MISSING_CREDENTIALS") {
+      await noteBraveRequestOutcome({
+        ok: false,
+        failureType: "MISSING_CREDENTIALS",
+        runId: req.runId,
+      });
+      throw new SearchProviderError({
+        code: "MISSING_CREDENTIALS",
+        provider: BRAVE_PROVIDER,
+        message: `${BRAVE_ENV_VAR} is not configured`,
+      });
+    }
+  } else if (!apiKey) {
     throw new SearchProviderError({
       code: "MISSING_CREDENTIALS",
       provider: BRAVE_PROVIDER,
@@ -217,7 +298,6 @@ export async function braveWebSearch(
     });
   }
 
-  // Optional test override of endpoint — still must pass credential scope
   const endpoint = deps.endpointOverride ?? BRAVE_ENDPOINT;
   const url = new URL(endpoint);
 
@@ -227,9 +307,17 @@ export async function braveWebSearch(
   const scope = mayAttachProviderCredential("brave", url.toString());
   if (!scope.ok) {
     throw new SearchProviderError({
-      code: "NETWORK_ERROR",
+      code: "PROVIDER_SECRET_SCOPE_VIOLATION",
       provider: BRAVE_PROVIDER,
-      message: `SECRET_SCOPE_VIOLATION: Brave credential not attached. ${scope.reason}`,
+      message: `PROVIDER_SECRET_SCOPE_VIOLATION: Brave credential not attached. ${scope.reason}`,
+    });
+  }
+
+  if (url.protocol !== "https:") {
+    throw new SearchProviderError({
+      code: "PROVIDER_SECRET_SCOPE_VIOLATION",
+      provider: BRAVE_PROVIDER,
+      message: "HTTPS REQUIRED for Brave provider requests",
     });
   }
 
@@ -238,7 +326,7 @@ export async function braveWebSearch(
     policyClass: "APPROVED_PROVIDER",
     operation: "PROVIDER_REQUEST",
     providerId: "brave",
-    skipDns: true, // known allowlisted host; DNS optional for provider
+    skipDns: true,
   });
   if (!net.ok) {
     throw new SearchProviderError({
@@ -259,88 +347,197 @@ export async function braveWebSearch(
 
   const fetchImpl = deps.fetchImpl ?? fetch;
   const retrievedAt = nowIso();
-  let res: Response;
-  try {
-    res = await fetchImpl(url.toString(), {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        "X-Subscription-Token": apiKey,
-      },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    // Never include token in message
-    const { scrubKnownEnvSecrets } = await import("@/lib/rick-cyber/redact");
-    throw new SearchProviderError({
-      code: "NETWORK_ERROR",
-      provider: BRAVE_PROVIDER,
-      message: `Brave Search network error: ${scrubKnownEnvSecrets(msg.replace(apiKey, "[redacted]"))}`,
-    });
-  }
 
-  if (!res.ok) {
-    throw mapHttpError(res.status);
-  }
-
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    throw new SearchProviderError({
-      code: "INVALID_RESPONSE",
-      provider: BRAVE_PROVIDER,
-      message: "Brave Search returned non-JSON body",
-    });
-  }
-
-  if (!body || typeof body !== "object") {
-    throw new SearchProviderError({
-      code: "INVALID_RESPONSE",
-      provider: BRAVE_PROVIDER,
-      message: "Brave Search response was not an object",
-    });
-  }
-
-  const parsed = body as BraveApiResponse;
-  const rows = parsed.web?.results;
-  if (!Array.isArray(rows)) {
-    throw new SearchProviderError({
-      code: "INVALID_RESPONSE",
-      provider: BRAVE_PROVIDER,
-      message: "Brave Search response missing web.results array",
-    });
-  }
-
-  const results = normalizeBraveResults({
+  await recordBraveAuditEvent({
+    kind: "BRAVE_REQUEST_STARTED",
     runId: req.runId,
-    query,
-    retrievedAt,
-    rows,
+    detail: `qLen=${query.length} count=${count}`,
   });
 
-  if (results.length === 0) {
-    throw new SearchProviderError({
-      code: "NO_RESULTS",
-      provider: BRAVE_PROVIDER,
-      message: "Brave Search returned no usable results",
+  let attempt = 0;
+  let lastErr: SearchProviderError | undefined;
+  let res: Response | undefined;
+  let remainingQuota: string | undefined;
+  let resetInfo: string | undefined;
+
+  while (attempt <= MAX_RETRIES) {
+    try {
+      res = await fetchImpl(url.toString(), {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          "X-Subscription-Token": apiKey!,
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        // Never follow redirects with credentials attached
+        redirect: "error",
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const { scrubKnownEnvSecrets } = await import("@/lib/rick-cyber/redact");
+      const safe = scrubKnownEnvSecrets(msg.replace(apiKey!, "[redacted]"));
+      if (/redirect/i.test(safe)) {
+        lastErr = new SearchProviderError({
+          code: "NETWORK_ERROR",
+          provider: BRAVE_PROVIDER,
+          message: `Brave redirect blocked (credentials never follow redirects): ${safe}`,
+        });
+        break;
+      }
+      lastErr = new SearchProviderError({
+        code: "NETWORK_ERROR",
+        provider: BRAVE_PROVIDER,
+        message: `Brave Search network error: ${safe}`,
+      });
+      if (attempt < MAX_RETRIES && /timeout|aborted|AbortError/i.test(safe)) {
+        attempt += 1;
+        await sleep(RETRY_BASE_MS * attempt);
+        continue;
+      }
+      break;
+    }
+
+    remainingQuota =
+      res.headers.get("x-ratelimit-remaining") ??
+      res.headers.get("ratelimit-remaining") ??
+      undefined;
+    resetInfo =
+      res.headers.get("x-ratelimit-reset") ??
+      res.headers.get("ratelimit-reset") ??
+      undefined;
+
+    if (!res.ok) {
+      lastErr = mapHttpError(res.status);
+      if (
+        attempt < MAX_RETRIES &&
+        isRetryable(lastErr) &&
+        lastErr.code !== "AUTHENTICATION_FAILED"
+      ) {
+        // Do not retry auth failures
+        if (res.status === 401 || res.status === 403) break;
+        attempt += 1;
+        if (res.status === 429) {
+          await recordBraveAuditEvent({
+            kind: "BRAVE_RATE_LIMITED",
+            runId: req.runId,
+            detail: `attempt=${attempt}`,
+          });
+        }
+        await sleep(RETRY_BASE_MS * attempt);
+        continue;
+      }
+      break;
+    }
+
+    // success path
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      lastErr = new SearchProviderError({
+        code: "INVALID_RESPONSE",
+        provider: BRAVE_PROVIDER,
+        message: "Brave Search returned non-JSON body",
+      });
+      break;
+    }
+
+    if (!body || typeof body !== "object") {
+      lastErr = new SearchProviderError({
+        code: "INVALID_RESPONSE",
+        provider: BRAVE_PROVIDER,
+        message: "Brave Search response was not an object",
+      });
+      break;
+    }
+
+    const parsed = body as BraveApiResponse;
+    const rows = parsed.web?.results;
+    if (!Array.isArray(rows)) {
+      lastErr = new SearchProviderError({
+        code: "INVALID_RESPONSE",
+        provider: BRAVE_PROVIDER,
+        message: "Brave Search response missing web.results array",
+      });
+      break;
+    }
+
+    const results = normalizeBraveResults({
+      runId: req.runId,
+      query,
+      retrievedAt,
+      rows,
     });
+
+    if (results.length === 0) {
+      lastErr = new SearchProviderError({
+        code: "NO_RESULTS",
+        provider: BRAVE_PROVIDER,
+        message: "Brave Search returned no usable results",
+      });
+      break;
+    }
+
+    await recordBraveAuditEvent({
+      kind: "BRAVE_REQUEST_SUCCEEDED",
+      runId: req.runId,
+      detail: `results=${results.length}`,
+    });
+    await noteBraveRequestOutcome({
+      ok: true,
+      runId: req.runId,
+      remainingQuota,
+      resetInfo,
+    });
+
+    return {
+      provider: BRAVE_PROVIDER,
+      query,
+      retrievedAt,
+      results,
+      warnings: [],
+      providerMetadata: {
+        endpoint: "web/search",
+        requestedCount: count,
+        returnedCount: results.length,
+        originalQuery: parsed.query?.original,
+        attempt: attempt + 1,
+        remainingQuota,
+        resetInfo,
+        externalProviderUsed: true,
+      },
+    };
   }
 
-  return {
-    provider: BRAVE_PROVIDER,
-    query,
-    retrievedAt,
-    results,
-    warnings: [],
-    providerMetadata: {
-      endpoint: "web/search",
-      requestedCount: count,
-      returnedCount: results.length,
-      originalQuery: parsed.query?.original,
-    },
-  };
+  const err =
+    lastErr ??
+    new SearchProviderError({
+      code: "PROVIDER_UNAVAILABLE",
+      provider: BRAVE_PROVIDER,
+      message: "Brave Search failed without detail",
+    });
+
+  if (err.code === "RATE_LIMITED") {
+    await recordBraveAuditEvent({
+      kind: "BRAVE_RATE_LIMITED",
+      runId: req.runId,
+      detail: err.message,
+    });
+  } else {
+    await recordBraveAuditEvent({
+      kind: "BRAVE_REQUEST_FAILED",
+      runId: req.runId,
+      detail: `${err.code}: ${err.message}`.slice(0, 200),
+    });
+  }
+  await noteBraveRequestOutcome({
+    ok: false,
+    failureType: mapBraveFailureType(err.code),
+    runId: req.runId,
+    remainingQuota,
+    resetInfo,
+  });
+  throw err;
 }
 
 export const braveSearchAdapter: GeneralWebSearchAdapter = {

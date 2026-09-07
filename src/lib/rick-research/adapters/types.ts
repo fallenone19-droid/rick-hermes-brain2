@@ -33,7 +33,10 @@ export type SearchProviderErrorCode =
   | "NETWORK_ERROR"
   | "INVALID_RESPONSE"
   | "INVALID_QUERY"
-  | "NO_RESULTS";
+  | "NO_RESULTS"
+  | "SECURITY_BLOCKED"
+  | "PROVIDER_SECRET_SCOPE_VIOLATION"
+  | "LIVE_RESEARCH_UNAVAILABLE";
 
 export class SearchProviderError extends Error {
   readonly code: SearchProviderErrorCode;
