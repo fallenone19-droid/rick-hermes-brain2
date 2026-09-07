@@ -332,6 +332,10 @@ export type ResearchRun = {
   signals: ExtractedSignal[];
   /** Normalized evidence contract (Stage 1). */
   evidence: ResearchEvidence[];
+  /** Stage 5 — source credibility assessments (separate from raw evidence). */
+  sourceCredibilityAssessments?: SourceCredibilityAssessment[];
+  /** Stage 5 — evidence quality assessments (separate from raw evidence). */
+  evidenceQualityAssessments?: EvidenceQualityAssessment[];
   interpretations: ResearchInterpretation[];
   conflicts: ResearchConflict[];
   unknowns: ResearchUnknown[];
@@ -339,4 +343,84 @@ export type ResearchRun = {
   card: OpportunityCard;
   queueId?: string;
   error?: string;
+};
+
+/** Stage 5 — source class (classification ≠ proof of truth). */
+export type SourceClass =
+  | "PRIMARY_OFFICIAL"
+  | "GOVERNMENT"
+  | "ACADEMIC"
+  | "MAJOR_NEWS"
+  | "INDUSTRY_PUBLICATION"
+  | "COMPANY"
+  | "MARKETPLACE"
+  | "COMMUNITY"
+  | "FORUM"
+  | "BLOG"
+  | "SOCIAL"
+  | "AGGREGATOR"
+  | "USER_SUPPLIED"
+  | "INTERNAL_FIXTURE"
+  | "UNKNOWN";
+
+export type CredibilityBand = "HIGH" | "MEDIUM" | "LOW" | "UNKNOWN";
+
+export type CredibilityPurpose =
+  | "POLICY"
+  | "PRICING"
+  | "TREND"
+  | "CUSTOMER_PAIN"
+  | "MARKET_SIZE"
+  | "PRODUCT_FEATURE"
+  | "PRODUCT_QUALITY"
+  | "GENERAL";
+
+export type CredibilityContext = {
+  query?: string;
+  purpose?: CredibilityPurpose;
+  currentDate?: string;
+};
+
+/**
+ * Source-level contextual credibility (Stage 5).
+ * Separate from EvidenceQualityAssessment.
+ */
+export type SourceCredibilityAssessment = {
+  id: string;
+  sourceId?: string;
+  evidenceId?: string;
+  authority: EvidenceScore;
+  topicalRelevance: EvidenceScore;
+  freshness: EvidenceScore;
+  independence: EvidenceScore;
+  evidenceTransparency: EvidenceScore;
+  commercialBiasRisk: EvidenceScore;
+  overall: EvidenceScore;
+  band: CredibilityBand;
+  sourceClass: SourceClass;
+  purpose: CredibilityPurpose;
+  strengths: string[];
+  weaknesses: string[];
+  warnings: string[];
+  assessedAt: string;
+};
+
+/**
+ * Evidence-level quality (Stage 5).
+ * Separate from SourceCredibilityAssessment.
+ */
+export type EvidenceQualityAssessment = {
+  id: string;
+  evidenceId: string;
+  directness: EvidenceScore;
+  specificity: EvidenceScore;
+  completeness: EvidenceScore;
+  verifiability: EvidenceScore;
+  overall: EvidenceScore;
+  band: CredibilityBand;
+  purpose: CredibilityPurpose;
+  strengths: string[];
+  weaknesses: string[];
+  warnings: string[];
+  assessedAt: string;
 };

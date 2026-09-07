@@ -26,6 +26,12 @@ export type {
   ResearchUnknown,
   ResearchConflict,
   ResearchRun,
+  SourceClass,
+  CredibilityBand,
+  CredibilityPurpose,
+  CredibilityContext,
+  SourceCredibilityAssessment,
+  EvidenceQualityAssessment,
 } from "@/lib/rick-research/types";
 export {
   SOURCE_REGISTRY,
@@ -55,6 +61,17 @@ export {
 } from "@/lib/rick-research/router";
 export { collectFromSources } from "@/lib/rick-research/collect";
 export { dedupeDocs } from "@/lib/rick-research/dedupe";
+export {
+  assessEvidenceSet,
+  assessSourceCredibility,
+  assessEvidenceQuality,
+  formatCredibilityAssessment,
+  formatEvidenceQualityAssessment,
+  inferCredibilityPurpose,
+  bandFromOverall,
+  classifySource,
+  hostFromEvidence,
+} from "@/lib/rick-research/assess";
 export {
   credibilityWeight,
   rankDocsByCredibility,

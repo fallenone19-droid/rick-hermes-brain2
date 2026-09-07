@@ -45,6 +45,11 @@ import type { PageFetchDeps } from "@/lib/rick-research/adapters/page-fetch";
 import {
   PAGE_FETCH_DEFAULT_MAX_PAGES,
 } from "@/lib/rick-research/adapters/page-fetch-types";
+import {
+  assessEvidenceSet,
+  inferCredibilityPurpose,
+} from "@/lib/rick-research/assess";
+import type { CredibilityPurpose } from "@/lib/rick-research/types";
 
 export type ResearchRunOpts = {
   question: string;
@@ -58,6 +63,8 @@ export type ResearchRunOpts = {
   maxPages?: number;
   /** When false, skip page fetch even in live mode (search-only). Default true for live/mixed. */
   fetchPages?: boolean;
+  /** Stage 5 credibility purpose override. */
+  credibilityPurpose?: CredibilityPurpose;
   /** Test injection — Brave fetch / key. Never used in production UI. */
   braveDeps?: ExecuteResearchSearchOpts["braveDeps"];
   /** Test injection — page fetch HTTP. */
@@ -149,6 +156,12 @@ export function formatLiveResearchReport(run: ResearchRun): string {
     run.startedAt ??
     run.createdAt;
 
+  const credLines =
+    run.sourceCredibilityAssessments?.slice(0, 5).map((a) => {
+      const ev = run.evidence.find((e) => e.id === a.evidenceId);
+      return `- ${ev?.title ?? a.evidenceId}: Credibility ${a.band} (${a.sourceClass}, ${a.purpose})`;
+    }) ?? [];
+
   const lines = [
     `Research mode: ${run.mode.toUpperCase()}`,
     `Status: ${run.status}`,
@@ -171,6 +184,9 @@ export function formatLiveResearchReport(run: ResearchRun): string {
             `- [PAGE] ${e.title}\n  URL: ${e.url ?? "(none)"}\n  Domain: ${e.sourceName}\n  discoveredFrom: ${String(e.metadata?.discoveredFromEvidenceId ?? "(unknown)")}\n  truncated: ${String(e.metadata?.truncated ?? false)}\n  retrievedAt: ${e.retrievedAt}`,
         )
       : ["- (none)"]),
+    "",
+    credLines.length ? "Credibility (Stage 5 bands):" : null,
+    ...credLines,
     "",
     run.warnings.length ? `Warnings: ${run.warnings.join(" | ")}` : null,
     run.error ? `Error: ${run.error}` : null,
@@ -407,6 +423,16 @@ export async function runResearch(
     warnings: [...scored.warnings, ...runWarnings],
   });
 
+  // Stage 5 — credibility / evidence-quality assessments (do not mutate raw evidence)
+  const purpose = inferCredibilityPurpose(
+    opts.question,
+    opts.credibilityPurpose,
+  );
+  const assessments = assessEvidenceSet(evidence, {
+    query: opts.question,
+    purpose,
+  });
+
   const interpretations = [
     normalizeResearchInterpretation({
       text: card.recommendation,
@@ -475,6 +501,8 @@ export async function runResearch(
     docs,
     signals,
     evidence,
+    sourceCredibilityAssessments: assessments.sourceCredibility,
+    evidenceQualityAssessments: assessments.evidenceQuality,
     interpretations,
     conflicts: [],
     unknowns,
