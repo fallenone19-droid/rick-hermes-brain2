@@ -197,6 +197,7 @@ export type AnomalyKind =
   | "REFUND_SPIKE"
   | "AD_SPEND_SPIKE"
   | "TRAFFIC_COLLAPSE"
+  | "VIEW_SPIKE"
   | "WATCH_TIME_DROP"
   | "COST_SPIKE";
 

@@ -246,6 +246,11 @@ import {
   getBusinessSnapshotRead,
 } from "@/lib/rick-analytics";
 import {
+  syncControlDeckAnalytics,
+  getControlDeckStatus,
+  getControlDeckBusinessSnapshot,
+} from "@/lib/rick-control-deck-analytics";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2834,6 +2839,54 @@ export const RICK_CORE_TOOLS = [
         properties: {
           entity_id: { type: "string" },
         },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "control_deck_sync",
+      description:
+        "Control Deck Analytics Bridge Stage 1: READ-ONLY sync → Analytics ingest. Use force_fixture only in tests. Never publishes or spends.",
+      parameters: {
+        type: "object",
+        properties: {
+          force_fixture: { type: "boolean" },
+          backfill_days: { type: "number" },
+          skip_min_interval: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "control_deck_status",
+      description:
+        "Control Deck Analytics Bridge: connection health + sync status (no secrets).",
+      parameters: {
+        type: "object",
+        properties: {
+          force_fixture: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "control_deck_business_snapshot",
+      description:
+        "Control Deck Analytics Bridge: canonical Analytics snapshot for a business entity (no CD credentials).",
+      parameters: {
+        type: "object",
+        properties: {
+          entity_id: { type: "string" },
+        },
+        required: ["entity_id"],
         additionalProperties: false,
       },
     },
@@ -5452,6 +5505,48 @@ case "book_status": {
         return formatSnapshotReport(snap);
       }
       return JSON.stringify(await getAnalyticsDashboard(), null, 2);
+    }
+
+    case "control_deck_sync": {
+      const run = await syncControlDeckAnalytics({
+        forceFixture: args.force_fixture === true,
+        backfillDays:
+          args.backfill_days != null ? Number(args.backfill_days) : undefined,
+        skipMinInterval: args.skip_min_interval === true,
+      });
+      return JSON.stringify(
+        {
+          id: run.id,
+          ok: run.ok,
+          mode: run.mode,
+          lastAttempt: run.lastAttempt,
+          lastSuccess: run.lastSuccess ?? null,
+          recordsReceived: run.recordsReceived,
+          recordsIngested: run.recordsIngested,
+          recordsRejected: run.recordsRejected,
+          recordsDuplicate: run.recordsDuplicate,
+          sourceErrors: run.sourceErrors,
+          detail: run.detail,
+        },
+        null,
+        2,
+      );
+    }
+    case "control_deck_status": {
+      return JSON.stringify(
+        await getControlDeckStatus({
+          forceFixture: args.force_fixture === true,
+        }),
+        null,
+        2,
+      );
+    }
+    case "control_deck_business_snapshot": {
+      return JSON.stringify(
+        await getControlDeckBusinessSnapshot(String(args.entity_id ?? "")),
+        null,
+        2,
+      );
     }
 
     case "ailab_start": {

@@ -266,6 +266,7 @@ export async function detectAnomalies(opts: {
     { metric: "ad_spend", kind: "AD_SPEND_SPIKE", drop: false },
     { metric: "refunds", kind: "REFUND_SPIKE", drop: false },
     { metric: "visits", kind: "TRAFFIC_COLLAPSE", drop: true },
+    { metric: "views", kind: "VIEW_SPIKE", drop: false },
     { metric: "watch_time", kind: "WATCH_TIME_DROP", drop: true },
   ];
 
@@ -363,7 +364,7 @@ export async function emitAnalyticsOutcome(opts: {
     successThreshold: number;
     title?: string;
   };
-}): Promise<{ emitted: boolean; text: string }> {
+}): Promise<{ emitted: boolean; text: string; evaluationResult?: string }> {
   const key = `outcome:${opts.opportunityId}:${opts.metricName}:${opts.periodStart}:${opts.periodEnd}`;
   if (await wasOutcomeEmitted(key)) {
     return { emitted: false, text: "Idempotent — outcome already emitted" };
@@ -376,8 +377,9 @@ export async function emitAnalyticsOutcome(opts: {
     periodEnd: opts.periodEnd,
   });
 
+  let expectationId: string | undefined;
   if (opts.expectation) {
-    await captureExpectationFromValidation({
+    const exp = await captureExpectationFromValidation({
       opportunityId: opts.opportunityId,
       opportunityTitle: opts.expectation.title ?? `Analytics: ${opts.metricName}`,
       metricName: opts.metricName,
@@ -385,6 +387,7 @@ export async function emitAnalyticsOutcome(opts: {
       rationale: "Analytics Engine Stage 1 outcome adapter",
       confidence: "MEDIUM",
     });
+    expectationId = exp.id;
     await new Promise((r) => setTimeout(r, 5));
   }
 
@@ -392,24 +395,49 @@ export async function emitAnalyticsOutcome(opts: {
     return { emitted: false, text: "Cannot emit outcome — metric UNKNOWN" };
   }
 
-  await ingestOutcome({
+  const { outcome } = await ingestOutcome({
+    expectationId,
     opportunityId: opts.opportunityId,
     metricName: opts.metricName,
     actualValue: mv.value,
     qualitativeResult: `analytics ${mv.source} quality=${mv.quality}`,
-    source: mv.source === "MANUAL_INPUT" ? "MANUAL_INPUT" : "MANUAL_INPUT",
-    // Keep provenance in qualitative — Feedback sources are limited
+    source: "MANUAL_INPUT",
+    limitations: [
+      `analytics.source=${mv.source}`,
+      `analytics.quality=${mv.quality}`,
+    ],
   });
 
-  await processFeedback({ opportunityId: opts.opportunityId }).catch(() => undefined);
+  let evaluationResult: string | undefined;
+  if (expectationId) {
+    try {
+      const pf = await processFeedback({
+        expectationId,
+        outcomeId: outcome.id,
+        opportunityTitle: opts.expectation?.title,
+      });
+      evaluationResult = pf.evaluation.result;
+    } catch {
+      evaluationResult = undefined;
+    }
+  }
+
   await markOutcomeEmitted(key);
   await emitAnalyticsEvent({
     kind: "ANALYTICS_OUTCOME_EMITTED",
-    message: `Outcome ${opts.metricName}=${mv.value} → Feedback for ${opts.opportunityId}`,
+    message: `Outcome ${opts.metricName}=${mv.value} → Feedback for ${opts.opportunityId}${
+      evaluationResult ? ` result=${evaluationResult}` : ""
+    }`,
     entityId: opts.entityId,
     significance: "notable",
   });
-  return { emitted: true, text: `ANALYTICS_OUTCOME_EMITTED ${opts.metricName}=${mv.value}` };
+  return {
+    emitted: true,
+    text: `ANALYTICS_OUTCOME_EMITTED ${opts.metricName}=${mv.value}${
+      evaluationResult ? ` ${evaluationResult}` : ""
+    }`,
+    evaluationResult,
+  };
 }
 
 /** Internal business time series for Trend Intelligence consumption. */

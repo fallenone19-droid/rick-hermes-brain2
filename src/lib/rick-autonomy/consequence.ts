@@ -302,6 +302,25 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     },
     analytics_status: { name: "analytics_status", consequence: "READ_ONLY" },
 
+    // Control Deck Analytics Bridge Stage 1 — READ-ONLY fetch + local ingest
+    control_deck_sync: {
+      name: "control_deck_sync",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "SIMULATED_OR_LOCAL",
+      actionSummary:
+        "Read-only Control Deck fetch → Analytics ingest (no publish/spend)",
+    },
+    control_deck_status: {
+      name: "control_deck_status",
+      consequence: "READ_ONLY",
+      actionSummary: "Control Deck connection + sync status (no secrets)",
+    },
+    control_deck_business_snapshot: {
+      name: "control_deck_business_snapshot",
+      consequence: "READ_ONLY",
+      actionSummary: "Canonical Analytics snapshot for a CD-mapped business",
+    },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -415,7 +434,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|analytics_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|analytics_|control_deck_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

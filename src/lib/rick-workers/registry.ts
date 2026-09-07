@@ -198,6 +198,7 @@ export const DEFAULT_WORKERS: WorkerDefinition[] = [
       "ad_spend",
       "etsy_publish",
       "analytics_record",
+      "control_deck_sync",
     ],
     maxConcurrentTasks: 1,
     defaultTimeoutMs: 45_000,

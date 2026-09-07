@@ -21,7 +21,7 @@ const TOKEN_IN_TEXT_RE =
   /\b(Bearer\s+)[A-Za-z0-9._\-+=\/]{8,}/gi;
 
 const KEYISH_RE =
-  /\b((?:OLLAMA_API_KEY|BRAVE_SEARCH_API_KEY|api[_-]?key|token|password)\s*[=:]\s*)([^\s"',;]+)/gi;
+  /\b((?:OLLAMA_API_KEY|BRAVE_SEARCH_API_KEY|CONTROL_DECK_ANALYTICS_TOKEN|CONTROL_DECK_ANALYTICS_URL|api[_-]?key|token|password)\s*[=:]\s*)([^\s"',;]+)/gi;
 
 const SK_RE = /\bsk-[A-Za-z0-9]{10,}\b/g;
 
