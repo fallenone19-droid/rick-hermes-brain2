@@ -67,6 +67,7 @@ Rick Eyes Stage 11: freshness & historical reuse control (`npm run smoke:eyes-st
 Rick Eyes Stage 12: conflict detection & reconciliation (`npm run smoke:eyes-stage12`).  
 Rick Eyes Stage 13: research completeness / verification gate (`npm run smoke:eyes-stage13`).  
 Rick Eyes × Opportunity Integration Stage 1: evidence-backed opportunity ranking (`npm run smoke:eyes-opportunity`).  
+Control Deck Analytics Bridge Stage 1: READ-ONLY CD → Analytics ingest (`npm run smoke:control-deck-analytics-stage1`; live URL via `CONTROL_DECK_ANALYTICS_URL`, never expose token).  
 Phase 3 Books: `book_discover` → one chapter at a time.  
 Phase 4 Video: `video_discover` → many short scenes (never one-shot 30-min).
 Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post).
