@@ -10,12 +10,23 @@ import {
   listProjects,
   listRecommendations,
 } from "@/lib/rick-command/store";
+import {
+  enforceRateLimit,
+  isLoopbackRequest,
+  privateCorsHeaders,
+} from "@/lib/rick-cyber/api-guard";
+import { safeErrorMessage } from "@/lib/rick-cyber/redact";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const limited = enforceRateLimit("command", req);
+  if (limited) return limited;
+  if (!isLoopbackRequest(req)) {
+    return NextResponse.json({ ok: false, error: "Loopback-only" }, { status: 403 });
+  }
   try {
-    await getCommandStore(); // ensure seeded
+    await getCommandStore();
     const [projects, intel, recommendations, status, brief] = await Promise.all([
       listProjects(),
       listIntel(),
@@ -23,34 +34,33 @@ export async function GET() {
       commandStatus({ detail: true }),
       commandBrief(),
     ]);
-    // Refresh recommendations if empty
     const recs =
       recommendations.length > 0
         ? recommendations
         : (await commandRecommend()).recommendations ?? [];
 
-    return NextResponse.json({
-      ok: true,
-      phase: 15,
-      inventedMetricsForbidden: true,
-      projects,
-      intel,
-      recommendations: recs,
-      brief: brief.brief ?? null,
-      statusText: status.text,
-      dashboard: {
-        activeProjects: projects.filter((p) => p.status === "active").length,
-        intelCount: intel.length,
-        recommendationCount: recs.length,
-      },
-    });
-  } catch (err) {
     return NextResponse.json(
       {
-        ok: false,
-        error: err instanceof Error ? err.message : String(err),
+        ok: true,
+        phase: 15,
+        inventedMetricsForbidden: true,
+        projects,
+        intel,
+        recommendations: recs,
+        brief: brief.brief ?? null,
+        statusText: status.text,
+        dashboard: {
+          activeProjects: projects.filter((p) => p.status === "active").length,
+          intelCount: intel.length,
+          recommendationCount: recs.length,
+        },
       },
-      { status: 500 },
+      { headers: privateCorsHeaders(req) },
+    );
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: safeErrorMessage(err) },
+      { status: 500, headers: privateCorsHeaders(req) },
     );
   }
 }

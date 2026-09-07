@@ -3,20 +3,20 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Core Safety — Autonomy Enforcement** **PASS** — **STOPPED**
-- `executeRickTool` → `executeToolWithPolicy` (canonical; LLM cannot skip)
-- Reports: `RICK_AUTONOMY_ENFORCEMENT_REPORT.md`, `RICK_AUTONOMY_ENFORCEMENT_AUDIT.md`
-- Prior: Eyes 0–13 PASS; Opportunity Integration Stage 1 PASS
+- **Cybersecurity Stage 1** **PASS** — **STOPPED**
+- App network policy, DNS rebind defense, provider credential binding, localStorage secret removal
+- Firewall scripts are propose-only (Windows primary / Linux)
+- Reports: `RICK_CYBERSECURITY_STAGE_1_REPORT.md`, `RICK_CYBERSECURITY_STAGE_1_AUDIT.md`
 
 ## Verify
 ```bash
-npm run smoke:autonomy-enforcement
-npm run audit:autonomy-enforcement
+npm run smoke:cyber-stage1
+npm run audit:cyber-stage1
 ```
 
 ## Do not
-- Add Etsy / YouTube / Tavily / Exa / KDP / payments providers
+- Activate real Brave key
+- Add Etsy / YouTube / KDP / payments
 - Auto-spend or auto-publish
-- Add recurring business loops / autonomous scheduling
 - Increase autonomy levels
-- Treat heuristic scores as market validation
+- Apply OS firewall without Michael approval

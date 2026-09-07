@@ -192,11 +192,14 @@ export type BraveSearchDeps = {
   apiKey?: string | undefined;
   /** For tests — skip env read. */
   allowMissingKeyThrow?: boolean;
+  /** Test-only: attempt alternate endpoint (must fail credential scope). */
+  endpointOverride?: string;
 };
 
 /**
  * Call Brave web search and return Stage 1 LIVE evidence.
  * Injectable fetch for mocked tests.
+ * Credential is host-bound — never attached outside api.search.brave.com.
  */
 export async function braveWebSearch(
   req: GeneralWebSearchRequest,
@@ -214,7 +217,37 @@ export async function braveWebSearch(
     });
   }
 
-  const url = new URL(BRAVE_ENDPOINT);
+  // Optional test override of endpoint — still must pass credential scope
+  const endpoint = deps.endpointOverride ?? BRAVE_ENDPOINT;
+  const url = new URL(endpoint);
+
+  const { mayAttachProviderCredential, evaluateDestination } = await import(
+    "@/lib/rick-cyber"
+  );
+  const scope = mayAttachProviderCredential("brave", url.toString());
+  if (!scope.ok) {
+    throw new SearchProviderError({
+      code: "NETWORK_ERROR",
+      provider: BRAVE_PROVIDER,
+      message: `SECRET_SCOPE_VIOLATION: Brave credential not attached. ${scope.reason}`,
+    });
+  }
+
+  const net = await evaluateDestination({
+    url: url.toString(),
+    policyClass: "APPROVED_PROVIDER",
+    operation: "PROVIDER_REQUEST",
+    providerId: "brave",
+    skipDns: true, // known allowlisted host; DNS optional for provider
+  });
+  if (!net.ok) {
+    throw new SearchProviderError({
+      code: "NETWORK_ERROR",
+      provider: BRAVE_PROVIDER,
+      message: `NETWORK_POLICY_DENIED: ${net.reason}`,
+    });
+  }
+
   url.searchParams.set("q", query);
   url.searchParams.set("count", String(count));
   if (req.country) url.searchParams.set("country", req.country);
@@ -239,10 +272,11 @@ export async function braveWebSearch(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     // Never include token in message
+    const { scrubKnownEnvSecrets } = await import("@/lib/rick-cyber/redact");
     throw new SearchProviderError({
       code: "NETWORK_ERROR",
       provider: BRAVE_PROVIDER,
-      message: `Brave Search network error: ${msg.replace(apiKey, "[redacted]")}`,
+      message: `Brave Search network error: ${scrubKnownEnvSecrets(msg.replace(apiKey, "[redacted]"))}`,
     });
   }
 

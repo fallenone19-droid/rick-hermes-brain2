@@ -8,6 +8,8 @@ import {
   strayReply,
 } from "@/lib/rick-core";
 import { authHeaders, resolveBaseUrl } from "@/lib/ollama";
+import { OLLAMA_TIMEOUT_MS } from "@/lib/rick-cyber/ollama-policy";
+import { safeErrorMessage } from "@/lib/rick-cyber/redact";
 import type {
   AgentEvent,
   ChatMessage,
@@ -68,13 +70,14 @@ export async function* runAgent(opts: {
         stream: false,
         temperature: 0.4,
       }),
+      signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
     });
 
     if (!res.ok) {
       const body = await res.text();
       yield {
         type: "error",
-        message: `Ollama error (${res.status}): ${body.slice(0, 500)}`,
+        message: `Ollama error (${res.status}): ${safeErrorMessage(body.slice(0, 500))}`,
       };
       return;
     }

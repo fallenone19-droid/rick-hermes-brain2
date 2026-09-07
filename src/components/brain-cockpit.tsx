@@ -100,7 +100,16 @@ export function BrainCockpit() {
         customBase?: boolean;
       };
       if (saved.mode) setMode(saved.mode);
-      if (saved.apiKey) setApiKey(saved.apiKey);
+      // Cyber Stage 1: never restore API keys from browser storage
+      if (saved.apiKey) {
+        try {
+          const cleaned = { ...saved };
+          delete cleaned.apiKey;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+        } catch {
+          /* ignore */
+        }
+      }
       if (saved.baseUrl) setBaseUrl(saved.baseUrl);
       if (saved.model) setModel(saved.model);
       if (saved.customBase) setCustomBase(saved.customBase);
@@ -110,11 +119,12 @@ export function BrainCockpit() {
   }, []);
 
   useEffect(() => {
+    // Persist non-secret connection prefs only — never apiKey / tokens
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ mode, apiKey, baseUrl, model, customBase }),
+      JSON.stringify({ mode, baseUrl, model, customBase }),
     );
-  }, [mode, apiKey, baseUrl, model, customBase]);
+  }, [mode, baseUrl, model, customBase]);
 
   useEffect(() => {
     void refreshSkills();
@@ -414,7 +424,9 @@ export function BrainCockpit() {
                   className="font-mono text-xs"
                 />
                 <p className="text-xs text-ink/55">
-                  From{" "}
+                  Session-only — not saved in the browser. Prefer{" "}
+                  <code className="font-mono text-[10px]">OLLAMA_API_KEY</code>{" "}
+                  in server env. From{" "}
                   <a
                     className="underline underline-offset-2"
                     href="https://ollama.com/settings/keys"

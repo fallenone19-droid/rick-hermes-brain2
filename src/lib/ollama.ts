@@ -1,4 +1,9 @@
 import type { ConnectionConfig, ModelInfo, ProviderMode } from "@/lib/types";
+import {
+  validateOllamaBaseUrl,
+  OLLAMA_TIMEOUT_MS,
+} from "@/lib/rick-cyber/ollama-policy";
+import { safeErrorMessage } from "@/lib/rick-cyber/redact";
 
 export const CLOUD_BASE = "https://ollama.com/v1";
 export const LOCAL_BASE = "http://127.0.0.1:11434/v1";
@@ -39,10 +44,16 @@ export const RECOMMENDED_LOCAL_MODELS = [
   },
 ] as const;
 
+/**
+ * Resolve Ollama base URL under network allowlist.
+ * Arbitrary client overrides are rejected (open-proxy defense).
+ */
 export function resolveBaseUrl(mode: ProviderMode, override?: string): string {
-  if (override?.trim()) return override.replace(/\/$/, "");
-  if (mode === "local") return LOCAL_BASE;
-  return CLOUD_BASE;
+  const v = validateOllamaBaseUrl(mode, override);
+  if (!v.ok) {
+    throw new Error(v.reason);
+  }
+  return v.base;
 }
 
 export function authHeaders(apiKey?: string): HeadersInit {
@@ -70,11 +81,14 @@ export async function listModels(
   const res = await fetch(`${base}/models`, {
     headers: authHeaders(config.apiKey),
     cache: "no-store",
+    signal: AbortSignal.timeout(OLLAMA_TIMEOUT_MS),
   });
 
   if (!res.ok) {
     const body = await res.text();
-    throw new Error(`Model list failed (${res.status}): ${body.slice(0, 240)}`);
+    throw new Error(
+      `Model list failed (${res.status}): ${safeErrorMessage(body.slice(0, 240))}`,
+    );
   }
 
   const data = (await res.json()) as {
@@ -118,7 +132,7 @@ export async function probeConnection(
   } catch (err) {
     return {
       ok: false,
-      message: err instanceof Error ? err.message : "Connection failed",
+      message: safeErrorMessage(err) || "Connection failed",
       modelCount: 0,
     };
   }

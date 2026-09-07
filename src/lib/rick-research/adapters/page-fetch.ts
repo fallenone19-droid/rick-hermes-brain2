@@ -19,9 +19,10 @@ import {
 } from "@/lib/rick-research/adapters/page-fetch-types";
 import {
   domainFromUrl,
-  validateRedirectTarget,
-  validateResearchPageUrl,
+  validateResearchPageUrlAsync,
 } from "@/lib/rick-research/adapters/url-safety";
+import type { ResolveFn } from "@/lib/rick-cyber/dns";
+import { NETWORK_POLICY_DENIED_MESSAGE } from "@/lib/rick-cyber/policy";
 import {
   extractFromHtml,
   extractFromPlainText,
@@ -37,6 +38,13 @@ export type PageFetchDeps = {
   maxBytes?: number;
   maxRedirects?: number;
   maxTextChars?: number;
+  /** Injectable DNS resolver (tests / rebinding mocks). */
+  resolveIps?: ResolveFn;
+  /**
+   * Skip DNS rebinding check. Default: skip when a mock fetchImpl is injected
+   * without resolveIps (unit tests). Production (real fetch) always checks DNS.
+   */
+  skipDns?: boolean;
 };
 
 function mapHttpStatus(status: number): PageFetchStatus {
@@ -138,6 +146,7 @@ function toEvidence(opts: {
       discoveredFromEvidenceId: opts.req.discoveredFromEvidenceId,
       searchTitle: opts.req.searchTitle,
       destinationDomain: domain,
+      contentTrust: "UNTRUSTED_EXTERNAL_CONTENT",
     },
   };
 }
@@ -157,8 +166,14 @@ export async function fetchResearchPage(
   const maxRedirects = deps.maxRedirects ?? PAGE_FETCH_MAX_REDIRECTS;
   const maxTextChars = deps.maxTextChars ?? PAGE_FETCH_MAX_TEXT_CHARS;
   const fetchImpl = deps.fetchImpl ?? fetch;
+  const skipDns =
+    deps.skipDns ??
+    (deps.fetchImpl != null && deps.resolveIps == null);
 
-  const safety = validateResearchPageUrl(req.url);
+  const safety = await validateResearchPageUrlAsync(req.url, {
+    resolveIps: deps.resolveIps,
+    skipDns,
+  });
   if (!safety.ok) {
     console.info(
       JSON.stringify({
@@ -173,6 +188,7 @@ export async function fetchResearchPage(
         textLength: 0,
         truncated: false,
         durationMs: Date.now() - started,
+        networkPolicy: "DENIED",
       }),
     );
     return {
@@ -182,7 +198,7 @@ export async function fetchResearchPage(
       retrievedAt,
       durationMs: Date.now() - started,
       errorMessage: safety.reason,
-      warning: safety.reason,
+      warning: `${NETWORK_POLICY_DENIED_MESSAGE}\n${safety.reason}`,
     };
   }
 
@@ -192,7 +208,10 @@ export async function fetchResearchPage(
 
   try {
     while (redirects <= maxRedirects) {
-      const hopSafety = validateResearchPageUrl(current);
+      const hopSafety = await validateResearchPageUrlAsync(current, {
+        resolveIps: deps.resolveIps,
+        skipDns,
+      });
       if (!hopSafety.ok) {
         return {
           status: hopSafety.status,
@@ -279,7 +298,10 @@ export async function fetchResearchPage(
             errorMessage: `Invalid redirect Location: ${loc}`,
           };
         }
-        const redirSafe = validateRedirectTarget(next);
+        const redirSafe = await validateResearchPageUrlAsync(next, {
+          resolveIps: deps.resolveIps,
+          skipDns,
+        });
         if (!redirSafe.ok) {
           return {
             status: redirSafe.status,
