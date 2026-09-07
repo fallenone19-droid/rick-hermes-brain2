@@ -40,10 +40,21 @@ async function main() {
     const body = `# RICK BRAVE LIVE ACCEPTANCE
 
 **Date:** ${new Date().toISOString()}
-**Attempt:** Live acceptance precheck — **STOPPED** (credential not in runtime)
+**Attempt:** Live acceptance — **STOPPED** (credential not in runtime)
 
 \`\`\`text
 configured: NO
+\`\`\`
+
+\`\`\`text
+EXPECTED BRAVE ENV SOURCE: process.env.BRAVE_SEARCH_API_KEY
+  primary (Cloud Agent): Cursor runtime / dashboard secret injection
+  local/dev (Next.js):   /workspace/.env.local (gitignored via .env*)
+  templates only:        .env.local.example , hermes/.env.example
+\`\`\`
+
+\`\`\`text
+SERVER_ONLY = PASS
 \`\`\`
 
 No key value, prefix, suffix, or length fingerprint is recorded here.
@@ -115,7 +126,7 @@ Ready for current-market research:   NO
 | Business Strategy | 64 | unchanged | 26 | Current-market live evidence |
 | Books / Video / Etsy market | — | unchanged | — | Live pending key; Etsy-native N/A |
 
-Configure \`BRAVE_SEARCH_API_KEY\` in server/runtime environment (never chat), then rerun \`npm run test:brave-live\`.
+Configure \`BRAVE_SEARCH_API_KEY\` via Cloud Agent secrets or gitignored \`.env.local\` (never chat), then rerun \`npm run test:brave-live\`.
 `;
     fs.writeFileSync(outPath, body);
     console.log("configured: NO");
