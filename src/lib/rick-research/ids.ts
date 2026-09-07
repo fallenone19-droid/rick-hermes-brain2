@@ -10,7 +10,13 @@ export function newResearchId(
     | "interp"
     | "assess"
     | "synth"
-    | "stmt",
+    | "stmt"
+    | "plan"
+    | "subq"
+    | "query"
+    | "req"
+    | "assume"
+    | "constraint",
 ): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }

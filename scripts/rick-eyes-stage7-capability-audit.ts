@@ -186,10 +186,10 @@ async function main() {
     pass("pipeline stores syntheses", `syn=${run.syntheses!.length}`);
   } else gap("pipeline stores syntheses", "missing");
 
-  // Stage 8 not started
-  const s8 = ["query-plan.ts", "query-planner.ts"];
+  // Stage 9 not started (Stage 8 planning lives under planning/)
+  const s9 = ["research-history.ts", "persistent-research-run.ts"];
   let found = false;
-  for (const f of s8) {
+  for (const f of s9) {
     try {
       await fs.access(path.join(root, f));
       found = true;
@@ -197,8 +197,8 @@ async function main() {
       /* ok */
     }
   }
-  if (!found) pass("Stage 8 not started", "no query planner modules");
-  else gap("Stage 8 not started", "found query planner");
+  if (!found) pass("Stage 9 not started", "no persistent history modules");
+  else gap("Stage 9 not started", "found persistent history modules");
 
   const counts = {
     PASS: rows.filter((r) => r.status === "PASS").length,

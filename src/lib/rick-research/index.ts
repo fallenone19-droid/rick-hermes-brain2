@@ -42,7 +42,19 @@ export type {
   SynthesizedStatement,
   ResearchSynthesis,
   SynthesisContext,
+  ResearchPurpose,
+  ResearchPlan,
+  ResearchPlanStatus,
+  ResearchSubquestion,
+  PlannedSearchQuery,
+  EvidenceRequirement,
+  ResearchStopCriteria,
+  ResearchBudget,
+  ResearchPlanningRequest,
+  SubquestionCoverage,
+  PlannedCapabilityBinding,
 } from "@/lib/rick-research/types";
+export { DEFAULT_RESEARCH_BUDGET } from "@/lib/rick-research/types";
 export {
   SOURCE_REGISTRY,
   SOURCE_DESCRIPTOR_REGISTRY,
@@ -106,6 +118,24 @@ export {
   formatSynthesizedStatement,
 } from "@/lib/rick-research/synthesis";
 export type { ResearchSynthesizer } from "@/lib/rick-research/synthesis";
+export {
+  createResearchPlan,
+  normalizeResearchGoal,
+  deterministicResearchPlanner,
+  validateResearchPlan,
+  hasCircularDependencies,
+  dependencyDepth,
+  orderSubquestions,
+  formatResearchPlan,
+  formatSubquestionCoverage,
+  executeResearchPlan,
+  planAndExecuteResearch,
+  researchPlanExecutor,
+} from "@/lib/rick-research/planning";
+export type {
+  ResearchPlanner,
+  ResearchPlanExecutor,
+} from "@/lib/rick-research/planning";
 export {
   credibilityWeight,
   rankDocsByCredibility,

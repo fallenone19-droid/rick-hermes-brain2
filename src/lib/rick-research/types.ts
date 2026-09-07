@@ -417,6 +417,13 @@ export type ResearchRun = {
    * Does not determine objective truth or resolve conflicts.
    */
   syntheses?: ResearchSynthesis[];
+  /**
+   * Stage 8 — research plan / decomposition (separate from execution evidence).
+   * Planning does not decide opportunity winners or truth.
+   */
+  researchPlan?: ResearchPlan;
+  /** Stage 8 — per-subquestion evidence coverage (completeness, not truth). */
+  subquestionCoverage?: SubquestionCoverage[];
   interpretations: ResearchInterpretation[];
   conflicts: ResearchConflict[];
   unknowns: ResearchUnknown[];
@@ -581,3 +588,157 @@ export type EvidenceQualityAssessment = {
   warnings: string[];
   assessedAt: string;
 };
+
+/* ─── Stage 8 — query planning & research decomposition ─── */
+
+/** Alias Stage 5 purpose for Stage 8 naming. */
+export type ResearchPurpose = CredibilityPurpose;
+
+export type ResearchPlanStatus =
+  | "READY"
+  | "PARTIAL"
+  | "BLOCKED"
+  | "INSUFFICIENT_CAPABILITY";
+
+export type ResearchSubquestionPriority =
+  | "CRITICAL"
+  | "HIGH"
+  | "MEDIUM"
+  | "LOW";
+
+export type ResearchSubquestionStatus = "PLANNED" | "READY" | "BLOCKED";
+
+export type PlannedCapabilityStatus = "AVAILABLE" | "UNAVAILABLE" | "PARTIAL";
+
+export type EvidenceCoverageKind =
+  | "NONE"
+  | "SEARCH_ONLY"
+  | "PAGE_VERIFIED"
+  | "MULTI_SOURCE";
+
+export type ResearchPlanMethod =
+  | "DETERMINISTIC"
+  | "MODEL_ASSISTED"
+  | "MIXED";
+
+export type PlannedCapabilityBinding = {
+  desired: ResearchCapability;
+  status: PlannedCapabilityStatus;
+  /** Capability actually used for execution when fallback applies. */
+  executionCapability?: ResearchCapability;
+  fallbackReason?: string;
+};
+
+export type PlannedSearchQuery = {
+  id: string;
+  subquestionId: string;
+  /** Execution search string — distinct from ResearchSubquestion.question */
+  query: string;
+  capability: ResearchCapability;
+  priority: number;
+  rationale?: string;
+};
+
+export type EvidenceRequirement = {
+  id: string;
+  purpose: ResearchPurpose;
+  description: string;
+  preferredSourceClasses?: SourceClass[];
+  minimumDistinctSources?: number;
+  freshnessRequirement?: string;
+  required?: boolean;
+};
+
+export type ResearchStopCriteria = {
+  minimumUsableEvidence?: number;
+  minimumDistinctSources?: number;
+  requiredPurposesCovered?: ResearchPurpose[];
+  requirePrimarySourceFor?: ResearchPurpose[];
+  allowInsufficientEvidence?: boolean;
+};
+
+export type ResearchBudget = {
+  maxSubquestions?: number;
+  maxQueries?: number;
+  maxPages?: number;
+};
+
+export type ResearchAssumption = {
+  id: string;
+  text: string;
+  status: "UNVERIFIED" | "GIVEN";
+};
+
+export type ResearchUserConstraint = {
+  id: string;
+  text: string;
+  kind?: string;
+};
+
+export type ResearchPlanStage = {
+  name: "DISCOVERY" | "SCREENING" | "DEEP_DIVE";
+  subquestionIds: string[];
+};
+
+export type ResearchSubquestion = {
+  id: string;
+  question: string;
+  rationale: string;
+  priority: ResearchSubquestionPriority;
+  purpose?: ResearchPurpose;
+  capabilities: ResearchCapability[];
+  expectedEvidenceTypes?: ResearchSourceType[];
+  preferredSourceClasses?: SourceClass[];
+  dependsOnSubquestionIds?: string[];
+  status: ResearchSubquestionStatus;
+  warnings: string[];
+};
+
+export type ResearchPlan = {
+  id: string;
+  runId?: string;
+  goal: string;
+  normalizedGoal: string;
+  purpose: ResearchPurpose;
+  status: ResearchPlanStatus;
+  subquestions: ResearchSubquestion[];
+  plannedQueries: PlannedSearchQuery[];
+  evidenceRequirements: EvidenceRequirement[];
+  preferredCapabilities: ResearchCapability[];
+  capabilityBindings: PlannedCapabilityBinding[];
+  stopCriteria: ResearchStopCriteria;
+  budget: ResearchBudget;
+  userConstraints: ResearchUserConstraint[];
+  assumptions: ResearchAssumption[];
+  criticalUnknowns: ResearchUnknown[];
+  stages?: ResearchPlanStage[];
+  warnings: string[];
+  createdAt: string;
+  method: ResearchPlanMethod;
+};
+
+export type SubquestionCoverage = {
+  subquestionId: string;
+  coverage: EvidenceCoverageKind;
+  claimIds: string[];
+  evidenceIds: string[];
+  synthesisId?: string;
+  notes?: string[];
+};
+
+export type ResearchPlanningRequest = {
+  goal: string;
+  purpose?: ResearchPurpose;
+  mode?: ResearchMode;
+  runId?: string;
+  budget?: ResearchBudget;
+  userConstraints?: string[];
+  lane?: string;
+};
+
+export const DEFAULT_RESEARCH_BUDGET: Required<ResearchBudget> = {
+  maxSubquestions: 10,
+  maxQueries: 24,
+  maxPages: 24,
+};
+

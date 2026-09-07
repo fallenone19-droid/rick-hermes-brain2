@@ -49,9 +49,10 @@ import {
   assessEvidenceSet,
   inferCredibilityPurpose,
 } from "@/lib/rick-research/assess";
-import type { CredibilityPurpose } from "@/lib/rick-research/types";
+import type { CredibilityPurpose, ResearchPlan } from "@/lib/rick-research/types";
 import { extractClaimsFromEvidenceList } from "@/lib/rick-research/claims";
 import { synthesizeFromClaims } from "@/lib/rick-research/synthesis";
+import { createResearchPlan } from "@/lib/rick-research/planning/plan";
 
 export type ResearchRunOpts = {
   question: string;
@@ -71,6 +72,12 @@ export type ResearchRunOpts = {
   braveDeps?: ExecuteResearchSearchOpts["braveDeps"];
   /** Test injection — page fetch HTTP. */
   pageFetchDeps?: PageFetchDeps;
+  /** Stage 8 — attach an existing research plan (immutable copy stored on run). */
+  researchPlan?: ResearchPlan;
+  /** Stage 8 — when true, create a deterministic plan before execution. */
+  planFirst?: boolean;
+  /** Stage 8 — additional planned query strings recorded on the run. */
+  plannedQueryStrings?: string[];
 };
 
 function nicheFromQuestion(question: string): string {
@@ -233,6 +240,30 @@ export async function runResearch(
   let searchResult: ExecuteResearchSearchResult | undefined;
   let error: string | undefined;
 
+  // Stage 8 — plan first (decomposition only; does not pick winners)
+  let researchPlan =
+    opts.researchPlan ??
+    (opts.planFirst
+      ? createResearchPlan({
+          goal: opts.question,
+          purpose: opts.credibilityPurpose,
+          mode,
+          runId,
+          budget: {
+            maxPages: opts.maxPages,
+          },
+        })
+      : undefined);
+  if (researchPlan && !researchPlan.runId) {
+    researchPlan = { ...researchPlan, runId };
+  }
+  if (researchPlan) {
+    runWarnings.push(
+      `Stage 8 plan ${researchPlan.id} status=${researchPlan.status} subquestions=${researchPlan.subquestions.length} queries=${researchPlan.plannedQueries.length}`,
+    );
+    runWarnings.push(...researchPlan.warnings.slice(0, 8));
+  }
+
   // Live/mixed: route GENERAL_WEB_SEARCH → Brave. Never silent fixture fallback for live.
   if (mode === "live" || mode === "mixed") {
     searchResult = await executeResearchSearch({
@@ -286,10 +317,18 @@ export async function runResearch(
         createdAt,
         startedAt,
         completedAt,
-        queries: [opts.question],
+        queries: [
+          ...new Set([
+            opts.question,
+            ...(opts.plannedQueryStrings ?? []),
+            ...(researchPlan?.plannedQueries.slice(0, 5).map((q) => q.query) ??
+              []),
+          ]),
+        ],
         docs: [],
         signals: [],
         evidence: [],
+        researchPlan,
         interpretations: [],
         conflicts: [],
         unknowns: [
@@ -587,7 +626,13 @@ export async function runResearch(
     createdAt,
     startedAt,
     completedAt,
-    queries: [opts.question],
+    queries: [
+      ...new Set([
+        opts.question,
+        ...(opts.plannedQueryStrings ?? []),
+        ...(researchPlan?.plannedQueries.slice(0, 8).map((q) => q.query) ?? []),
+      ]),
+    ],
     docs,
     signals,
     evidence,
@@ -596,9 +641,13 @@ export async function runResearch(
     extractedClaims: claimBundle.claims,
     claimExtractionResults: claimBundle.results,
     syntheses: [synthesis],
+    researchPlan,
     interpretations,
     conflicts: [],
-    unknowns,
+    unknowns: [
+      ...unknowns,
+      ...(researchPlan?.criticalUnknowns ?? []),
+    ],
     warnings,
     card,
     queueId: opts.queueId,

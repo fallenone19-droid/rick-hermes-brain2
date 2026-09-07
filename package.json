@@ -28,6 +28,8 @@
     "audit:eyes-stage6": "npx tsx scripts/rick-eyes-stage6-capability-audit.ts",
     "smoke:eyes-stage7": "npx tsx scripts/rick-eyes-stage7-smoke.ts",
     "audit:eyes-stage7": "npx tsx scripts/rick-eyes-stage7-capability-audit.ts",
+    "smoke:eyes-stage8": "npx tsx scripts/rick-eyes-stage8-smoke.ts",
+    "audit:eyes-stage8": "npx tsx scripts/rick-eyes-stage8-capability-audit.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",
