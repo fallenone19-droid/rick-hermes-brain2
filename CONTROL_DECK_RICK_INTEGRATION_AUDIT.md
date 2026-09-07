@@ -3,6 +3,7 @@
 **Date:** 2026-09-07  
 **Refresh:** complete-source claim rechecked — **`lib/`, `routes/`, `public/` still absent from this VM**  
 **Re-verified again:** 2026-09-07 ~21:59 UTC — still only 9 files under `/workspace/control-deck/`; boot still fails on `lib/seed.js`  
+**ZIP extraction attempt:** 2026-09-07 ~22:02 UTC — **no Control Deck ZIP found on this VM** (searched `/workspace`, `uploads/`, `/opt/cursor/artifacts`, `/tmp`). Cannot extract `lib/`/`routes/`/`public/`. Flat root files only.  
 **Scope:** Verify both apps; boot attempt with TEST secrets only. **No merge. No rebuild. No integration code changes.**
 
 ---
