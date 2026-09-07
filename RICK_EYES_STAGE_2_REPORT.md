@@ -2,230 +2,130 @@
 
 **Plan:** Rick Needs Eyes — Live Research Engine  
 **Stage:** 2 — Capability-Based Source Registry & Research Router  
-**Date:** 2026-09-07  
-**Status:** **PASS** — stopped before Stage 3 (no live search provider)
+**Date:** 2026-09-07 (integrity re-audit)  
+**Status:** **PASS** — stopped before Stage 3
 
 ---
 
-## 1. Existing architecture reused
+## Ownership model (one canonical registry)
 
-- Extended Stage 1 types (`ResearchMode`, `ResearchDataKind`, `ResearchSourceType`, `EvidenceScore`)
-- Migrated `SOURCE_REGISTRY` / `sourcesForMode()` / `getSource()` to derive from descriptors
-- Kept `CollectedDoc` → collect → pipeline → opportunity card path unchanged for fixture runs
-- Did **not** replace Phase 2 tools or Book/Video consumers
+| Layer | Role |
+|-------|------|
+| **Canonical** | Private `DESCRIPTORS` → exported as `SOURCE_DESCRIPTOR_REGISTRY` |
+| **Derived legacy** | `listLegacySources()` / Proxy `SOURCE_REGISTRY` / `getSource()` / `sourcesForMode()` |
 
----
+**Rules:**
 
-## 2. Files changed
+1. Edit sources only in the canonical descriptor list.
+2. `SOURCE_REGISTRY` is a **Proxy** that re-reads `listLegacySources()` on every access — it cannot drift stale.
+3. Attempts to mutate `SOURCE_REGISTRY` throw `ResearchContractError`.
+4. Placeholders (`future_web_search`, `test_cached_web_search`) set `metadata.legacyExcludeFromCollect` so they stay out of Phase 2 collect lists while remaining routable.
+5. `assertLegacyRegistryDerived()` proves every collectible descriptor appears in the legacy view and no orphan legacy IDs exist.
 
-| File | Role |
-|------|------|
-| `src/lib/rick-research/types.ts` | `ResearchCapability`, descriptors, route/availability/introspection types |
-| `src/lib/rick-research/registry.ts` | **New** — canonical descriptors + integrity |
-| `src/lib/rick-research/router.ts` | **New** — route / availability / introspection |
-| `src/lib/rick-research/sources.ts` | Thin re-export compat layer |
-| `src/lib/rick-research/index.ts` | Exports |
-| `scripts/rick-eyes-stage2-smoke.ts` | Smoke (Tests 1–21 + demos) |
-| `scripts/rick-eyes-stage2-capability-audit.ts` | Capability audit |
-| `package.json` | `smoke:eyes-stage2`, `audit:eyes-stage2` |
-| `scripts/rick-eyes-stage1-capability-audit.ts` | Stage-3 gate (registry is now Stage 2) |
+`kind: "web"` never implies `GENERAL_WEB_SEARCH` — only advertised `capabilities[]` matter.
 
 ---
 
-## 3. Research capabilities defined
+## Integrity fixes (this pass)
+
+1. **Single registry ownership** — Proxy-derived `SOURCE_REGISTRY`  
+2. **Mode-aware introspection** — `liveAdapters` / `fixtureAdapters` / `availableAdapters` / `status` respect requested mode  
+3. **Cached counts clarified** — `cachedAdapters` = available CACHED in mode; `registeredCachedCapableAdapters` = registered with CACHED output  
+4. **requireLive rejects CACHED** — `test_cached_web_search` + `REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT`  
+5. **manual_user** — ESTIMATE only; cannot make `GENERAL_WEB_SEARCH` status AVAILABLE  
+6. **Wikipedia** — `PAGE_FETCH` only  
+
+---
+
+## Files changed (integrity)
+
+| File | Change |
+|------|--------|
+| `registry.ts` | Ownership model, Proxy SOURCE_REGISTRY, cached test source, `assertLegacyRegistryDerived` |
+| `router.ts` | Mode-aware introspection; distinct non-live reject reasons |
+| `types.ts` | Introspection fields: `mode`, `registeredCachedCapableAdapters` |
+| `sources.ts` / `index.ts` | Re-exports |
+| Stage 2 smoke/audit | Scenarios A–F + integrity tests |
+| Reports | This file + audit |
+
+---
+
+## Registered sources
+
+| ID | Enabled | Capabilities | Output | Notes |
+|----|---------|--------------|--------|-------|
+| fixture_preschool_patterns | yes | MARKET/BOOK/TREND | FIXTURE | fixture/mixed |
+| fixture_yt_kids_constraints | yes | MARKET/YOUTUBE/BOOK | FIXTURE | fixture/mixed |
+| web_wikipedia_childrens_lit | yes | **PAGE_FETCH only** | LIVE | live/mixed |
+| manual_user | yes | MARKET, CUSTOMER_PAIN | ESTIMATE | not live search |
+| future_web_search | **no** | GENERAL_WEB_SEARCH | LIVE | disabled + credentials |
+| test_cached_web_search | yes | GENERAL_WEB_SEARCH | **CACHED** | integrity; requireLive rejects |
+
+---
+
+## Required scenarios (actual results)
+
+| Scenario | Request | Result |
+|----------|---------|--------|
+| **A** | GENERAL_WEB_SEARCH live requireLive | **UNAVAILABLE** |
+| **B** | PAGE_FETCH live | **READY** → wikipedia |
+| **C** | YOUTUBE_RESEARCH live | **UNAVAILABLE** |
+| **D** | MARKET_RESEARCH fixture | **READY** + fixture adapters |
+| **E** | cached-only + requireLive | **UNAVAILABLE** + `REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT` |
+| **F** | disabled future_web_search | **UNAVAILABLE** + rejected `DISABLED` |
+
+---
+
+## Distinctions enforced
 
 ```text
-GENERAL_WEB_SEARCH
-PAGE_FETCH
-NEWS_SEARCH
-MARKET_RESEARCH
-TREND_RESEARCH
-COMPETITOR_RESEARCH
-PRICE_RESEARCH
-YOUTUBE_RESEARCH
-ETSY_RESEARCH
-BOOK_MARKET_RESEARCH
-SOFTWARE_MARKET_RESEARCH
-CUSTOMER_PAIN_RESEARCH
-```
-
-Declared ≠ available.
-
----
-
-## 4. Registry design
-
-`ResearchSourceDescriptor` advertises:
-
-- id, name, sourceType, kind  
-- capabilities[], enabled, supportsModes[], outputDataKinds[]  
-- requiresCredentials + credentialEnvVars (**names only**)  
-- trustWeight / trustScore (basis HEURISTIC)  
-- freshness hints, description, metadata  
-
-`SOURCE_DESCRIPTOR_REGISTRY` is canonical.  
-`SOURCE_REGISTRY` is the legacy `ResearchSource[]` projection (excludes disabled placeholder from default collect).
-
----
-
-## 5. Sources registered
-
-| ID | Kind | Enabled | Notes |
-|----|------|---------|-------|
-| `fixture_preschool_patterns` | fixture | yes | Offline market/book/trend fixture |
-| `fixture_yt_kids_constraints` | fixture | yes | Policy fixture; fixture YOUTUBE_RESEARCH only |
-| `web_wikipedia_childrens_lit` | web | yes | Known-URL **PAGE_FETCH** only |
-| `manual_user` | manual | yes | ESTIMATE notes |
-| `future_web_search` | web/api placeholder | **no** | Declares GENERAL_WEB_SEARCH; needs `SEARCH_API_KEY`; disabled |
-
----
-
-## 6. Actual capabilities of each source
-
-| Source | Capabilities | Output kinds | Modes |
-|--------|--------------|--------------|-------|
-| fixture_preschool_patterns | MARKET_RESEARCH, BOOK_MARKET_RESEARCH, TREND_RESEARCH | FIXTURE | fixture, mixed |
-| fixture_yt_kids_constraints | MARKET_RESEARCH, YOUTUBE_RESEARCH, BOOK_MARKET_RESEARCH | FIXTURE | fixture, mixed |
-| web_wikipedia_childrens_lit | **PAGE_FETCH only** | LIVE | live, mixed |
-| manual_user | MARKET_RESEARCH, CUSTOMER_PAIN_RESEARCH | ESTIMATE | fixture, live, mixed |
-| future_web_search | GENERAL_WEB_SEARCH | LIVE | live, mixed (disabled) |
-
-**Critical accuracy:** Wikipedia does **not** advertise `GENERAL_WEB_SEARCH`.
-
----
-
-## 7. Router rules
-
-`routeResearchCapability({ capability, mode, requireLive?, … })`
-
-- A: capability match only  
-- B: enabled only  
-- C: mode support  
-- D: `requireLive` rejects fixtures  
-- E: missing credentials → unavailable  
-- F: fixture mode may select fixtures  
-- G: mixed allowed only via supportsModes (no silent live→fixture)  
-- H: live failure never becomes fixture routing  
-
-Default `fallbackPolicy: "none"`.
-
-Deterministic sort: preferred → trustWeight desc → registry order.
-
----
-
-## 8. Availability rules
-
-Reasons: `DISABLED`, `MISSING_CREDENTIALS`, `CAPABILITY_NOT_SUPPORTED`, `MODE_NOT_SUPPORTED`, `REQUIRE_LIVE_REJECTS_FIXTURE`, `REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT`, `BELOW_MIN_TRUST`.
-
----
-
-## 9. Credential handling
-
-- Registry stores env var **names** only (`SEARCH_API_KEY`)
-- Availability checks `process.env[name]` presence
-- Values never written to reasons, evidence, logs, or tool output in Stage 2
-
----
-
-## 10. Mode / fallback protections
-
-```text
-GENERAL_WEB_SEARCH + live + requireLive:true
-→ UNAVAILABLE
-→ selectedSources: []
-→ warning: Fixture fallback is forbidden
-```
-
-This is a deliberate PASS (Rick knows he lacks a search eye).
-
----
-
-## 11. Introspection output (excerpt)
-
-```text
-GENERAL_WEB_SEARCH — Declared: yes — Live adapters: 0 — Status: UNAVAILABLE
-PAGE_FETCH — Declared: yes — Live adapters: 1 — Status: AVAILABLE
-MARKET_RESEARCH — Declared: yes — Fixture adapters: 2 — Live: 0 — Status: FIXTURE_ONLY
-YOUTUBE_RESEARCH — Declared: yes — Live adapters: 0 — Status: FIXTURE_ONLY
+capability exists
+≠ source registered
+≠ source enabled
+≠ source credentialed
+≠ source supports requested mode
+≠ source outputs LIVE
+≠ source is actually available
 ```
 
 ---
 
-## 12. Tests added
-
-- `npm run smoke:eyes-stage2`
-- `npm run audit:eyes-stage2`
-
----
-
-## 13. Test results
+## Test results
 
 | Command | Result |
 |---------|--------|
-| `smoke:eyes-stage2` | **PASS** (Tests 1–21 + demos A–E; critical Test 13 PASS) |
-| `audit:eyes-stage2` | **17 PASS / 0 PARTIAL / 0 GAP** |
-
----
-
-## 14. Regression results
-
-| Command | Result |
-|---------|--------|
+| `smoke:eyes-stage2` | **PASS** (incl. Scenarios A–F) |
+| `audit:eyes-stage2` | **24 PASS / 0 PARTIAL / 0 GAP** |
 | `smoke:eyes-stage1` | PASS |
-| `audit:eyes-stage1` | PASS (0 GAP; Stage-3 gate updated) |
+| `audit:eyes-stage1` | **33P / 0Part / 0Gap** |
 | `smoke:phase2` | PASS |
-| `audit:phase2` | 26P / 1Part / 0Gap (live adapters PARTIAL — expected) |
-| Book/Video via Stage 2 Tests 20–21 | PASS |
-| `smoke:phase3` / `phase4` | **Pre-existing FAIL** — STRAY copy expects “Phase 6” wording (unrelated to Eyes) |
-| `smoke:foundation` | **Pre-existing FAIL** — `ACTIVE-PHASE` not on foundation (tracker now Eyes) |
+| `audit:phase2` | 26P / 1Part / 0Gap |
+| `smoke:phase3` | **Pre-existing FAIL** (STRAY “Phase 6” wording) |
+| `smoke:phase4` | **Pre-existing FAIL** (same) |
+| `smoke:foundation` | **Pre-existing FAIL** (ACTIVE-PHASE not foundation) |
 
 ---
 
-## 15. Known limitations
+## Capability matrix (live mode introspection)
 
-- No real `GENERAL_WEB_SEARCH` provider (Stage 3)
-- PAGE_FETCH is one static Wikipedia URL — not query-driven
-- Router does not execute fetches/searches
-- Opportunity / Etsy / Coding / Command not wired to router
-- `future_web_search` is an intentional disabled placeholder
+| Capability | Declared | Fixture (mode) | Live | Cached avail | Status |
+|------------|----------|----------------|------|--------------|--------|
+| GENERAL_WEB_SEARCH | Yes | 0 | 0 | 1 (test) | UNAVAILABLE |
+| PAGE_FETCH | Yes | 0 | 1 | 0 | AVAILABLE |
+| MARKET_RESEARCH | Yes | 0* | 0 | 0 | UNAVAILABLE* |
+| YOUTUBE_RESEARCH | Yes | 0* | 0 | 0 | UNAVAILABLE* |
+| NEWS/ETSY/… | Yes | 0 | 0 | 0 | UNAVAILABLE |
 
----
-
-## 16. Stage 3 readiness
-
-Stage 2 socket is ready. Stage 3 may:
-
-1. Enable a real search adapter advertising `GENERAL_WEB_SEARCH`
-2. Set credentials via env (names already reserved)
-3. Keep `requireLive` + no silent fixture fallback
-4. Emit Stage 1 `ResearchEvidence` with `dataKind: LIVE`
-
-**Do not start Stage 3 until Michael orders it.**
+\* Fixture adapters support `fixture|mixed` only — correctly **not** counted in `mode=live` introspection. Under `mode=fixture`, MARKET_RESEARCH is FIXTURE_ONLY / READY via router.
 
 ---
 
-## Capability matrix
+## Stage 3 readiness
 
-| Capability | Declared | Fixture | Live | Cached | Provider |
-|------------|----------|---------|------|--------|----------|
-| GENERAL_WEB_SEARCH | Yes | No | No | No | `future_web_search` (disabled) |
-| PAGE_FETCH | Yes | No | Yes | No | `web_wikipedia_childrens_lit` |
-| NEWS_SEARCH | Yes | No | No | No | none |
-| MARKET_RESEARCH | Yes | Yes | No* | No | fixtures + manual ESTIMATE |
-| TREND_RESEARCH | Yes | Yes | No | No | fixture_preschool_patterns |
-| COMPETITOR_RESEARCH | Yes | No | No | No | none |
-| PRICE_RESEARCH | Yes | No | No | No | none |
-| YOUTUBE_RESEARCH | Yes | Yes | No | No | fixture_yt_kids_constraints only |
-| ETSY_RESEARCH | Yes | No | No | No | none |
-| BOOK_MARKET_RESEARCH | Yes | Yes | No | No | fixtures |
-| SOFTWARE_MARKET_RESEARCH | Yes | No | No | No | none |
-| CUSTOMER_PAIN_RESEARCH | Yes | No** | No | No | manual_user (ESTIMATE) |
-
-\* Manual ESTIMATE is not LIVE.  
-\*\* Manual is ESTIMATE, not FIXTURE.
+Socket ready. **Do not** choose/install a search vendor until Michael orders Stage 3.
 
 ---
 
 ## Stop
 
-Stage 2 complete. Awaiting review before Stage 3 vendor choice.
+Stage 2 integrity complete. Awaiting review.
