@@ -34,6 +34,7 @@ async function main() {
     "smoke:cyber-stage2",
     "smoke:cyber-stage3",
     "smoke:cyber-stage4",
+    "smoke:cyber-stage5",
     "smoke:autonomy-enforcement",
   ];
 

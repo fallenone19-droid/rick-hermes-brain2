@@ -233,9 +233,24 @@ export async function runSecurityHealthCheck(): Promise<SecurityHealthReport> {
     warnings.push("LOCKDOWN active");
   }
 
+  const { listOpenCriticalAlerts, formatUnresolvedCriticalForStatus } = await import(
+    "@/lib/rick-cyber/alerting"
+  );
+  const openCritical = await listOpenCriticalAlerts();
+  if (openCritical.length > 0) {
+    findings.push({
+      code: "UNRESOLVED_CRITICAL_ALERT",
+      severity: "CRITICAL",
+      message: `${openCritical.length} unresolved CRITICAL alert(s) — CYBERSECURITY_READY=false`,
+    });
+    for (const line of await formatUnresolvedCriticalForStatus()) {
+      warnings.push(line);
+    }
+  }
+
   const recent = await listSecurityEvents();
   const recentCritical = recent.filter((e) => e.severity === "CRITICAL").length;
-  if (recentCritical > 0) {
+  if (recentCritical > 0 && openCritical.length === 0) {
     findings.push({
       code: "RECENT_CRITICAL_EVENTS",
       severity: "HIGH",

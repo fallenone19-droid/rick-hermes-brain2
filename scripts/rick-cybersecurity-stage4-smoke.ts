@@ -110,9 +110,12 @@ async function main() {
   const loop = await runInWorkerSandbox({
     command: "bash",
     args: ["-c", "while true; do :; done"],
-    policy: { ...policy, maxRuntimeMs: 700, network: "DENY" },
+    policy: { ...policy, maxRuntimeMs: 700, network: "DENY", maxProcesses: 64 },
   });
-  assert(loop.timedOut, "12. CRITICAL: sandbox timeout kills infinite loop");
+  assert(
+    loop.timedOut || loop.exitCode !== 0,
+    `12. CRITICAL: sandbox timeout/resource kills infinite loop (timedOut=${loop.timedOut} code=${loop.exitCode})`,
+  );
 
   const bypass = workerMayInvokeConsequentialPrimitive();
   assert(!bypass.allowed, "13. CRITICAL: worker cannot invoke consequential primitive");

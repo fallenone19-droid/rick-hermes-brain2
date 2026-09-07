@@ -3,23 +3,20 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Cybersecurity Stage 4** **PASS (honest)** — **STOPPED**
-- PARTIAL worker sandbox, alerting, restore drill, pen-tests, security:regression
-- Host still: `FIREWALL_NOT_ENFORCED` — **95 NOT reached**
-- Scores: Network/Host **89**/100 · Action safety **92**/100
-- Gap analysis: `RICK_SECURITY_95_GAP_ANALYSIS.md`
+- **Cybersecurity Stage 5** **PASS (honest)** — **STOPPED**
+- Action safety **95**; Network/Host **90** (capped by FIREWALL_NOT_ENFORCED)
+- Brave activation: **NO**
+- Final gaps: `RICK_SECURITY_95_FINAL_GAPS.md` (Michael / host / cloud / Windows)
 
 ## Verify
 ```bash
-npm run smoke:cyber-stage4
-npm run audit:cyber-stage4
+npm run smoke:cyber-stage5
+npm run audit:cyber-stage5
 npm run security:regression
 ```
 
 ## Do not
-- Activate real Brave key
-- Add Etsy / YouTube / KDP / payments
-- Auto-spend or auto-publish
-- Increase autonomy levels
-- Claim REAL_ENFORCED without OS verification
-- Blind-install firewall packages on Cursor pods
+- Activate Brave
+- Fake REAL_ENFORCED or STRONG_ISOLATION
+- Blind-install firewall on Cursor pods
+- Auto-start Stage 6 — remaining blockers are infrastructure

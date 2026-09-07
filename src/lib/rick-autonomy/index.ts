@@ -60,14 +60,19 @@ export {
   createPendingToolApproval,
   findMatchingApproval,
   consumeMatchingApproval,
+  consumeMatchingApprovalDetailed,
   hashToolParams,
   sanitizeArgsForPolicy,
   summarizeParams,
   listToolApprovals,
   resolveToolApproval,
   clearToolApprovalsForTests,
+  AUTONOMY_POLICY_VERSION,
 } from "@/lib/rick-autonomy/action-approvals";
-export type { ToolActionApproval } from "@/lib/rick-autonomy/action-approvals";
+export type {
+  ToolActionApproval,
+  ConsumeResult,
+} from "@/lib/rick-autonomy/action-approvals";
 export {
   appendEnforcementRecord,
   listEnforcementRecords,

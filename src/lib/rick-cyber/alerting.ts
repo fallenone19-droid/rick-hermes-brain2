@@ -1,5 +1,6 @@
 /**
- * Security alert sinks + deduplication — Stage 4.
+ * Alert queue with OPEN / ACKNOWLEDGED / RESOLVED — Stage 5.
+ * CRITICAL events survive restart until explicitly resolved.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,8 @@ export interface SecurityAlertSink {
   send(event: SecurityEvent): Promise<void>;
 }
 
+export type AlertAckState = "OPEN" | "ACKNOWLEDGED" | "RESOLVED";
+
 export type AlertQueueItem = {
   id: string;
   firstSeen: string;
@@ -19,6 +22,10 @@ export type AlertQueueItem = {
   kind: string;
   summary: string;
   fingerprint: string;
+  state: AlertAckState;
+  acknowledgedAt?: string;
+  resolvedAt?: string;
+  resolveNote?: string;
 };
 
 const QUEUE_PATH = path.join(
@@ -32,7 +39,7 @@ const DEDUPE_WINDOW_MS = 60_000;
 const MAX_QUEUE = 100;
 
 type QueueStore = {
-  version: 1;
+  version: 2;
   items: AlertQueueItem[];
   consoleLog: string[];
 };
@@ -47,13 +54,17 @@ async function loadQueue(): Promise<QueueStore> {
   try {
     const raw = await fs.readFile(QUEUE_PATH, "utf8");
     const parsed = JSON.parse(raw) as Partial<QueueStore>;
+    const items = (Array.isArray(parsed.items) ? parsed.items : []).map((i) => ({
+      ...i,
+      state: (i.state ?? "OPEN") as AlertAckState,
+    }));
     return {
-      version: 1,
-      items: Array.isArray(parsed.items) ? parsed.items : [],
+      version: 2,
+      items,
       consoleLog: Array.isArray(parsed.consoleLog) ? parsed.consoleLog : [],
     };
   } catch {
-    return { version: 1, items: [], consoleLog: [] };
+    return { version: 2, items: [], consoleLog: [] };
   }
 }
 
@@ -82,15 +93,19 @@ export class PersistentQueueAlertSink implements SecurityAlertSink {
   async send(event: SecurityEvent): Promise<void> {
     if (event.severity !== "HIGH" && event.severity !== "CRITICAL") return;
     const fp = fingerprint(event);
-    const now = Date.now();
     const store = await loadQueue();
-    const existing = store.items.find((i) => i.fingerprint === fp);
+    const existing = store.items.find(
+      (i) => i.fingerprint === fp && i.state !== "RESOLVED",
+    );
     if (existing) {
       existing.count += 1;
       existing.lastSeen = new Date().toISOString();
+      if (existing.state === "ACKNOWLEDGED") {
+        // Stay ACKNOWLEDGED — do not auto-open storm; still visible
+      }
     } else {
       store.items.unshift({
-        id: `aq_${now.toString(36)}`,
+        id: `aq_${Date.now().toString(36)}`,
         firstSeen: new Date().toISOString(),
         lastSeen: new Date().toISOString(),
         count: 1,
@@ -98,25 +113,21 @@ export class PersistentQueueAlertSink implements SecurityAlertSink {
         kind: event.kind,
         summary: event.summary,
         fingerprint: fp,
+        state: "OPEN",
       });
     }
     await saveQueue(store);
   }
 }
 
-/** Future adapters — stubs only (no external services). */
 export class FutureEmailAlertSink implements SecurityAlertSink {
   name = "email_future";
-  async send(_event: SecurityEvent): Promise<void> {
-    /* not configured */
-  }
+  async send(_event: SecurityEvent): Promise<void> {}
 }
 
 export class FutureSlackAlertSink implements SecurityAlertSink {
   name = "slack_future";
-  async send(_event: SecurityEvent): Promise<void> {
-    /* not configured */
-  }
+  async send(_event: SecurityEvent): Promise<void> {}
 }
 
 const defaultSinks: SecurityAlertSink[] = [
@@ -140,9 +151,6 @@ export function shouldAlert(event: SecurityEvent): boolean {
   return kinds.has(event.kind);
 }
 
-/**
- * Dedupe within window — returns false if suppressed as duplicate storm.
- */
 export function dedupeAllow(event: SecurityEvent): {
   allow: boolean;
   aggregated: boolean;
@@ -151,11 +159,9 @@ export function dedupeAllow(event: SecurityEvent): {
   const now = Date.now();
   const prev = recentFingerprints.get(fp);
   if (prev && now - prev < DEDUPE_WINDOW_MS) {
-    // Still update persistent queue count via sink, but mark aggregated
     return { allow: true, aggregated: true };
   }
   recentFingerprints.set(fp, now);
-  // GC
   for (const [k, t] of recentFingerprints) {
     if (now - t > DEDUPE_WINDOW_MS * 2) recentFingerprints.delete(k);
   }
@@ -170,7 +176,6 @@ export async function dispatchSecurityAlert(
     return { sent: 0, aggregated: false, suppressed: true };
   }
   const d = dedupeAllow(event);
-  // Always update persistent queue; console only on first in window to avoid storms
   let sent = 0;
   for (const sink of sinks) {
     if (d.aggregated && sink.name === "console") continue;
@@ -184,11 +189,49 @@ export async function listAlertQueue(): Promise<AlertQueueItem[]> {
   return (await loadQueue()).items;
 }
 
+export async function listOpenCriticalAlerts(): Promise<AlertQueueItem[]> {
+  return (await loadQueue()).items.filter(
+    (i) => i.severity === "CRITICAL" && i.state !== "RESOLVED",
+  );
+}
+
+export async function acknowledgeAlert(id: string): Promise<AlertQueueItem | null> {
+  const store = await loadQueue();
+  const item = store.items.find((i) => i.id === id);
+  if (!item || item.state === "RESOLVED") return null;
+  item.state = "ACKNOWLEDGED";
+  item.acknowledgedAt = new Date().toISOString();
+  await saveQueue(store);
+  return item;
+}
+
+export async function resolveAlert(
+  id: string,
+  note?: string,
+): Promise<AlertQueueItem | null> {
+  const store = await loadQueue();
+  const item = store.items.find((i) => i.id === id);
+  if (!item) return null;
+  item.state = "RESOLVED";
+  item.resolvedAt = new Date().toISOString();
+  item.resolveNote = (note ?? "").slice(0, 400);
+  await saveQueue(store);
+  return item;
+}
+
 export async function clearAlertQueueForTests(): Promise<void> {
   recentFingerprints.clear();
-  await saveQueue({ version: 1, items: [], consoleLog: [] });
+  await saveQueue({ version: 2, items: [], consoleLog: [] });
 }
 
 export function resetAlertDedupeForTests(): void {
   recentFingerprints.clear();
+}
+
+/** Escalation hook — provider-neutral; no external API. */
+export async function formatUnresolvedCriticalForStatus(): Promise<string[]> {
+  const open = await listOpenCriticalAlerts();
+  return open.map(
+    (a) => `[${a.state}] ${a.kind}: ${a.summary} (count=${a.count} id=${a.id})`,
+  );
 }

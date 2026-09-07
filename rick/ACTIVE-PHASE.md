@@ -1,26 +1,19 @@
 # Active phase tracker — LOCKED PLAN
 
 **Canon:** `rick/LOCKED-PLAN.md`  
-**Mode:** Build after foundation accept  
-**Current:** **Cybersecurity Stage 4 PASS (honest scores)** — **STOPPED**  
-**Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Cybersecurity Stage 4)
-
-## Safety stack
-
-| Item | Status |
-|------|--------|
-| Eyes 0–13 | PASS |
-| Opportunity Integration Stage 1 | PASS |
-| Autonomy gate | RESOLVED / BLOCKING |
-| Cybersecurity Stage 1 | PASS |
-| Cybersecurity Stage 2 | PASS |
-| Cybersecurity Stage 3 | PASS |
-| Cybersecurity Stage 4 | **PASS** — STOPPED (95 NOT reached) |
+**Current:** **Cybersecurity Stage 5 PASS (honest)** — **STOPPED**  
+**Updated:** 2026-09-07
 
 ## Scores
-Network/Host **89** · Action safety **92** · Brave activate **NO**
+Network/Host **90** (capped) · Action safety **95** · Brave **NO**
+
+## Safety stack
+| Item | Status |
+|------|--------|
+| Cyber Stage 1–4 | PASS |
+| Cyber Stage 5 | **PASS** — STOPPED |
+| Network/Host 95 | **NO** — needs host/cloud/Windows ops |
+| Action Safety 95 | **YES** (code) |
 
 ## Gate
-
-No Brave key activation or platform APIs until Michael + ChatGPT review gap analysis.
+No Brave until Michael completes infrastructure items in `RICK_SECURITY_95_FINAL_GAPS.md`.

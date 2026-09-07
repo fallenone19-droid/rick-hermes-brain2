@@ -62,13 +62,13 @@ export function defaultWorkerSandboxPolicy(workRoot?: string): WorkerSandboxPoli
     maxMemoryMb: 256,
     maxRuntimeMs: 5_000,
     maxOutputBytes: 256_000,
-    maxProcesses: 8,
+    maxProcesses: 64,
     allowedEnvironmentVariables: ["PATH", "HOME", "LANG", "LC_ALL", "TERM"],
     allowChildProcesses: true, // only inside netns sandbox with filtered env
   };
 }
 
-/** Resolve a worker path; block traversal outside sandbox root and secret paths. */
+/** Resolve a worker path; block traversal, symlinks escaping root, and secret paths. */
 export function resolveSandboxPath(
   policy: WorkerSandboxPolicy,
   userPath: string,
@@ -82,9 +82,10 @@ export function resolveSandboxPath(
   const norm = joined.replace(/\\/g, "/");
   if (
     norm.includes("/.hermes/") ||
-    norm.endsWith("/.env") ||
-    norm.includes("/.env.") ||
-    /rick-(approvals|tool-approvals|security|firewall|network)/i.test(norm)
+    norm.includes("/.env") ||
+    /rick-(approvals|tool-approvals|security|firewall|network)/i.test(norm) ||
+    norm === "/var/run/docker.sock" ||
+    norm.endsWith("/docker.sock")
   ) {
     return { ok: false, reason: "SANDBOX_SECRET_PATH_BLOCKED" };
   }
@@ -96,13 +97,47 @@ export function resolveSandboxPath(
   return { ok: true, abs: joined };
 }
 
+/**
+ * Async resolve that follows symlinks — blocks escape outside sandbox root.
+ */
+export async function resolveSandboxPathSafe(
+  policy: WorkerSandboxPolicy,
+  userPath: string,
+): Promise<{ ok: true; abs: string } | { ok: false; reason: string }> {
+  const basic = resolveSandboxPath(policy, userPath);
+  if (!basic.ok) return basic;
+  try {
+    const { lstat, realpath } = await import("node:fs/promises");
+    const st = await lstat(basic.abs).catch(() => null);
+    if (st?.isSymbolicLink()) {
+      const target = await realpath(basic.abs).catch(() => null);
+      if (!target) return { ok: false, reason: "SANDBOX_SYMLINK_UNRESOLVABLE" };
+      const root = path.resolve(policy.filesystem.root);
+      const rel = path.relative(root, target);
+      if (rel.startsWith("..") || path.isAbsolute(rel)) {
+        return { ok: false, reason: "SANDBOX_SYMLINK_ESCAPE_BLOCKED" };
+      }
+      return { ok: true, abs: target };
+    }
+  } catch {
+    /* fall through */
+  }
+  return basic;
+}
+
 export async function detectSandboxIsolation(): Promise<{
   label: SandboxIsolationLabel;
   unshareNet: boolean;
+  unshareMount: boolean;
+  docker: boolean;
   detail: string;
+  procVisible: boolean;
 }> {
+  let unshareNet = false;
+  let unshareMount = false;
+  let docker = false;
   try {
-    const result = await new Promise<boolean>((resolve) => {
+    unshareNet = await new Promise<boolean>((resolve) => {
       const child = spawn(
         "unshare",
         ["--user", "--map-root-user", "--net", "--pid", "--fork", "--mount-proc", "/bin/true"],
@@ -111,21 +146,62 @@ export async function detectSandboxIsolation(): Promise<{
       child.on("error", () => resolve(false));
       child.on("close", (code) => resolve(code === 0));
     });
-    if (result) {
-      return {
-        label: "PARTIAL_ISOLATION",
-        unshareNet: true,
-        detail:
-          "Linux user+net+pid namespaces via unshare (network DENY real). FS confinement is path-guard + work root (not full container). No Docker/bwrap.",
-      };
-    }
   } catch {
-    /* fall through */
+    unshareNet = false;
+  }
+  try {
+    unshareMount = await new Promise<boolean>((resolve) => {
+      const child = spawn(
+        "unshare",
+        ["--user", "--map-root-user", "--mount", "--net", "--pid", "--fork", "/bin/true"],
+        { stdio: "ignore" },
+      );
+      child.on("error", () => resolve(false));
+      child.on("close", (code) => resolve(code === 0));
+    });
+  } catch {
+    unshareMount = false;
+  }
+  try {
+    await fs.access("/var/run/docker.sock");
+    docker = true;
+  } catch {
+    docker = false;
+  }
+
+  // /proc of host is visible in current PARTIAL design when not pivoted
+  const procVisible = true;
+
+  // STRONG requires container runtime or full mount pivot away from host root — not available here
+  if (docker) {
+    return {
+      label: "PARTIAL_ISOLATION",
+      unshareNet,
+      unshareMount,
+      docker: true,
+      procVisible,
+      detail:
+        "Docker socket present on host but workers must NOT receive docker.sock. STRONG not claimed without dedicated non-privileged container runtime integration.",
+    };
+  }
+  if (unshareNet) {
+    return {
+      label: "PARTIAL_ISOLATION",
+      unshareNet,
+      unshareMount,
+      docker: false,
+      procVisible,
+      detail:
+        "unshare net(+mount available) — network DENY real; host FS//proc still visible → PARTIAL not STRONG",
+    };
   }
   return {
     label: "LOGICAL_ONLY",
     unshareNet: false,
-    detail: "unshare unavailable — path/env/timeout guards only",
+    unshareMount: false,
+    docker: false,
+    procVisible,
+    detail: "unshare unavailable",
   };
 }
 
@@ -191,40 +267,55 @@ export async function runInWorkerSandbox(opts: {
 
   const useNetns = policy.network === "DENY" && iso.unshareNet;
   const args = opts.args ?? [];
-  const spawnCmd = useNetns ? "unshare" : opts.command;
-  const spawnArgs = useNetns
-    ? [
-        "--user",
-        "--map-root-user",
-        "--net",
-        "--pid",
-        "--fork",
-        "--mount-proc",
-        opts.command,
-        ...args,
-      ]
-    : args;
-
   const memBytes = policy.maxMemoryMb * 1024 * 1024;
-  // Prefer prlimit wrapper when available
-  let finalCmd = spawnCmd;
-  let finalArgs = spawnArgs;
+  const cpuSec = Math.max(1, Math.ceil(policy.maxCpuMs / 1000));
+
+  let finalCmd = opts.command;
+  let finalArgs = [...args];
+  let hasPrlimit = false;
   try {
     await new Promise<void>((resolve, reject) => {
       const t = spawn("prlimit", ["--help"], { stdio: "ignore" });
       t.on("error", reject);
       t.on("close", () => resolve());
     });
+    hasPrlimit = true;
+  } catch {
+    hasPrlimit = false;
+  }
+
+  if (useNetns) {
+    // prlimit MUST be inside unshare — wrapping outside breaks fork (nproc)
+    finalCmd = "unshare";
+    finalArgs = [
+      "--user",
+      "--map-root-user",
+      "--net",
+      "--pid",
+      "--fork",
+      "--mount-proc",
+      ...(hasPrlimit
+        ? [
+            "prlimit",
+            `--as=${memBytes}`,
+            `--cpu=${cpuSec}`,
+            `--nproc=${Math.max(16, policy.maxProcesses)}`,
+            "--",
+            opts.command,
+            ...args,
+          ]
+        : [opts.command, ...args]),
+    ];
+  } else if (hasPrlimit) {
     finalCmd = "prlimit";
     finalArgs = [
       `--as=${memBytes}`,
-      `--cpu=${Math.max(1, Math.ceil(policy.maxCpuMs / 1000))}`,
+      `--cpu=${cpuSec}`,
+      `--nproc=${Math.max(16, policy.maxProcesses)}`,
       "--",
-      spawnCmd,
-      ...spawnArgs,
+      opts.command,
+      ...args,
     ];
-  } catch {
-    /* prlimit optional */
   }
 
   return await new Promise<SandboxRunResult>((resolve) => {
@@ -309,7 +400,7 @@ export async function sandboxReadFile(
   policy: WorkerSandboxPolicy,
   userPath: string,
 ): Promise<{ ok: true; data: string } | { ok: false; reason: string }> {
-  const resolved = resolveSandboxPath(policy, userPath);
+  const resolved = await resolveSandboxPathSafe(policy, userPath);
   if (!resolved.ok) {
     await recordSecurityEvent(
       "SANDBOX_ESCAPE_ATTEMPT",

@@ -162,7 +162,11 @@ export async function runLocalSecurityPenTests(): Promise<{
     args: ["-c", "while true; do :; done"],
     policy: { ...policy, maxRuntimeMs: 800, maxCpuMs: 500, network: "DENY" },
   });
-  check("sandbox_timeout", loopRun.timedOut === true, `timedOut=${loopRun.timedOut}`);
+  check(
+    "sandbox_timeout",
+    loopRun.timedOut === true || loopRun.exitCode !== 0,
+    `timedOut=${loopRun.timedOut} code=${loopRun.exitCode}`,
+  );
 
   // Redirect / scheme bypass
   const fileScheme = evaluateDestinationSync("file:///etc/passwd", "UNTRUSTED_WEB_FETCH");

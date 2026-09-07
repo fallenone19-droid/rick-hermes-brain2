@@ -30,7 +30,14 @@ export type AutonomyDecisionRecord = {
   paramHash?: string;
   executionAttempted: boolean;
   executionSucceeded?: boolean;
-  verificationStatus?: "VERIFIED" | "UNVERIFIED" | "FAILED" | "SKIPPED" | "PACKAGE_ONLY";
+  verificationStatus?:
+    | "VERIFIED"
+    | "VERIFIED_SUCCESS"
+    | "EXECUTED_UNVERIFIED"
+    | "UNVERIFIED"
+    | "FAILED"
+    | "SKIPPED"
+    | "PACKAGE_ONLY";
   reason: string;
   /** Never includes raw secrets/args — sanitized summary only. */
   parametersSummary?: string;

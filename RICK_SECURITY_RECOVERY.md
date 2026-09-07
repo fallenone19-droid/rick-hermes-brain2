@@ -2,7 +2,7 @@
 
 Break-glass procedures for Michael. No secrets in this document.
 
-**Stage 4 additions:** alert queue, backup drill artifacts, sandbox work dir, cloud attestation, capability grants, `npm run security:regression`.
+**Stage 4–5 additions:** alert queue (OPEN/ACK/RESOLVED), backup drill, sandbox work dir, cloud attestation, capability grants, approval file-lock TOCTOU, `FIREWALL_INSTALL_REQUIRED` plan, `npm run security:regression` (includes stage5).
 
 ---
 

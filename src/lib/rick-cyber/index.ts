@@ -199,6 +199,7 @@ export type { CloudFirewallAttestation } from "@/lib/rick-cyber/cloud-attestatio
 export {
   defaultWorkerSandboxPolicy,
   resolveSandboxPath,
+  resolveSandboxPathSafe,
   detectSandboxIsolation,
   runInWorkerSandbox,
   sandboxReadFile,
@@ -218,9 +219,13 @@ export {
 export {
   dispatchSecurityAlert,
   listAlertQueue,
+  listOpenCriticalAlerts,
+  acknowledgeAlert,
+  resolveAlert,
   clearAlertQueueForTests,
   resetAlertDedupeForTests,
   shouldAlert,
+  formatUnresolvedCriticalForStatus,
   ConsoleAlertSink,
   PersistentQueueAlertSink,
 } from "@/lib/rick-cyber/alerting";
@@ -244,3 +249,18 @@ export {
   securityRegressionInvariantsPass,
 } from "@/lib/rick-cyber/security-regression";
 export { WINDOWS_PARITY_GAPS } from "@/lib/rick-cyber/windows-parity";
+export {
+  getFirewallInstallPlan,
+  MICHAEL_FIREWALL_ACTIONS,
+} from "@/lib/rick-cyber/firewall-install-plan";
+export {
+  computeSecurity95Readiness,
+  SECURITY_SCORE_WEIGHTS,
+} from "@/lib/rick-cyber/security95-readiness";
+export type { Security95Readiness } from "@/lib/rick-cyber/security95-readiness";
+export {
+  assertSecurityPolicyLoadable,
+  writeCorruptPolicyMarkerForTests,
+  writeAllowAllPolicyMarkerForTests,
+  clearPolicyMarkerForTests,
+} from "@/lib/rick-cyber/policy-failclosed";

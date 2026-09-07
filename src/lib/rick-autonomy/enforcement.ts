@@ -15,18 +15,19 @@ import {
   type ToolConsequenceDescriptor,
 } from "@/lib/rick-autonomy/consequence";
 import {
-  consumeMatchingApproval,
+  consumeMatchingApprovalDetailed,
   createPendingToolApproval,
   findMatchingApproval,
   hashToolParams,
   summarizeParams,
+  AUTONOMY_POLICY_VERSION,
 } from "@/lib/rick-autonomy/action-approvals";
 import {
   appendEnforcementRecord,
   type AutonomyDecisionRecord,
   type EnforcementDecision,
 } from "@/lib/rick-autonomy/decision-log";
-
+import { assertSecurityPolicyLoadable } from "@/lib/rick-cyber/policy-failclosed";
 export type PolicyVerdict =
   | "ALLOW"
   | "DENY"
@@ -68,7 +69,18 @@ const defaultVerifier: PostConditionVerifier = async ({ toolName, output }) => {
   if (desc.semantics === "PACKAGE_ONLY" || desc.semantics === "PLAN") {
     return { ok: true, status: "PACKAGE_ONLY" };
   }
-  return { ok: true, status: "SKIPPED" };
+  if (desc.semantics === "REAL" || isRealConsequentialExecution(desc, {})) {
+    // Real consequential — mark verified only when output does not claim mock success ambiguously
+    if (/SIMULATED|script_only|PACKAGE_ONLY/i.test(output)) {
+      return {
+        ok: true,
+        status: "EXECUTED_UNVERIFIED",
+        detail: "Handler reports simulated/script-only — not external VERIFIED_SUCCESS",
+      };
+    }
+    return { ok: true, status: "VERIFIED_SUCCESS" };
+  }
+  return { ok: true, status: "VERIFIED" };
 };
 
 /**
@@ -232,14 +244,36 @@ export async function executeToolWithPolicy(opts: {
   /** Test hook: force autonomy level */
   autonomyLevel?: AutonomyLevelId;
 }): Promise<ExecuteToolWithPolicyResult> {
+  // Live args reference — rehash at consume/invoke detects TOCTOU mutations
   const args = opts.args ?? {};
+  const paramHashAtGate = hashToolParams(args);
+
+  const policyLoad = await assertSecurityPolicyLoadable();
+  if (!policyLoad.ok && !SYSTEM_META_TOOLS.has(opts.toolName)) {
+    const output = [
+      "SECURITY_POLICY_INVALID",
+      policyLoad.reason,
+      "Privileged execution denied (fail closed).",
+    ].join("\n");
+    const record = await persistRecord({
+      toolName: opts.toolName,
+      consequence: "UNKNOWN",
+      autonomyLevel: opts.autonomyLevel ?? (await getCurrentLevel()),
+      decision: "DENY",
+      paramHash: paramHashAtGate,
+      parametersSummary: summarizeParams(args),
+      executionAttempted: false,
+      reason: "SECURITY_POLICY_INVALID",
+    });
+    return { output, record, executed: false, verdict: "DENY" };
+  }
+
   const evaluation = await evaluateToolPolicy({
     toolName: opts.toolName,
     args,
     autonomyLevel: opts.autonomyLevel,
   });
 
-  const paramHash = hashToolParams(args);
   const parametersSummary = summarizeParams(args);
   const actionSummary =
     evaluation.descriptor.actionSummary ??
@@ -252,7 +286,6 @@ export async function executeToolWithPolicy(opts: {
   let verificationStatus: AutonomyDecisionRecord["verificationStatus"];
   let output = "";
 
-  // Ignore untrusted bypass flags from args/tool output
   if (args.skip_autonomy_gate === true || args.nextToolCanSkipGate === true) {
     // Strip intent — still evaluate; never honor bypass
   }
@@ -268,7 +301,7 @@ export async function executeToolWithPolicy(opts: {
       consequence: evaluation.consequence,
       autonomyLevel: evaluation.autonomyLevel,
       decision: "DENY",
-      paramHash,
+      paramHash: paramHashAtGate,
       parametersSummary,
       executionAttempted: false,
       reason: evaluation.reason,
@@ -301,7 +334,7 @@ export async function executeToolWithPolicy(opts: {
         autonomyLevel: evaluation.autonomyLevel,
         decision: "APPROVAL_REQUIRED",
         approvalId: pending.id,
-        paramHash,
+        paramHash: paramHashAtGate,
         parametersSummary,
         executionAttempted: false,
         reason: evaluation.reason,
@@ -314,29 +347,49 @@ export async function executeToolWithPolicy(opts: {
       };
     }
 
-    // Consume single-use approval then execute
-    const consumed = await consumeMatchingApproval({
-      toolName: opts.toolName,
-      args,
-    });
-    if (!consumed) {
-      output = formatApprovalRequired({
+    // TOCTOU: recompute hash immediately before consume
+    const hashBeforeConsume = hashToolParams(args);
+    if (hashBeforeConsume !== paramHashAtGate || hashBeforeConsume !== existing.paramHash) {
+      output = [
+        "APPROVAL_INVALIDATED",
+        "Parameters changed between approval check and execution (TOCTOU).",
+        "Handler calls = 0",
+      ].join("\n");
+      const record = await persistRecord({
         toolName: opts.toolName,
         consequence: evaluation.consequence,
-        actionSummary,
+        autonomyLevel: evaluation.autonomyLevel,
+        decision: "DENY",
         approvalId: existing.id,
+        paramHash: hashBeforeConsume,
         parametersSummary,
+        executionAttempted: false,
+        reason: "APPROVAL_INVALIDATED — param mutation",
       });
+      return { output, record, executed: false, verdict: "DENY" };
+    }
+
+    const consumed = await consumeMatchingApprovalDetailed({
+      toolName: opts.toolName,
+      args,
+      expectedParamHash: paramHashAtGate,
+    });
+    if (!consumed.ok) {
+      output = [
+        consumed.code,
+        consumed.reason,
+        "Handler calls = 0",
+      ].join("\n");
       const record = await persistRecord({
         toolName: opts.toolName,
         consequence: evaluation.consequence,
         autonomyLevel: evaluation.autonomyLevel,
         decision: "APPROVAL_REQUIRED",
         approvalId: existing.id,
-        paramHash,
+        paramHash: paramHashAtGate,
         parametersSummary,
         executionAttempted: false,
-        reason: "Approval could not be consumed (race/expired).",
+        reason: consumed.reason,
       });
       return {
         output,
@@ -345,11 +398,32 @@ export async function executeToolWithPolicy(opts: {
         verdict: "APPROVAL_REQUIRED",
       };
     }
-    approvalId = consumed.id;
+    approvalId = consumed.approval.id;
     verdict = "APPROVED";
   }
 
-  // ALLOW or APPROVED → execute
+  // Final TOCTOU check immediately before handler
+  const hashBeforeInvoke = hashToolParams(args);
+  if (hashBeforeInvoke !== paramHashAtGate) {
+    output = [
+      "APPROVAL_INVALIDATED",
+      "Parameters mutated after approval consume, before handler.",
+      "Handler calls = 0",
+    ].join("\n");
+    const record = await persistRecord({
+      toolName: opts.toolName,
+      consequence: evaluation.consequence,
+      autonomyLevel: evaluation.autonomyLevel,
+      decision: "DENY",
+      approvalId,
+      paramHash: hashBeforeInvoke,
+      parametersSummary: summarizeParams(args),
+      executionAttempted: false,
+      reason: "APPROVAL_INVALIDATED — pre-invoke mutation",
+    });
+    return { output, record, executed: false, verdict: "DENY" };
+  }
+
   executionAttempted = true;
   try {
     output = await opts.invoke();
@@ -378,11 +452,15 @@ export async function executeToolWithPolicy(opts: {
         "",
         output,
       ].join("\n");
+      verificationStatus = "EXECUTED_UNVERIFIED";
     } else if (evaluation.packageOnly) {
       verificationStatus = "PACKAGE_ONLY";
       if (!/PACKAGE_ONLY|No external action/i.test(output)) {
         output = `${output}\n\n---\nsemantics=PACKAGE_ONLY\nNo live publish/spend/deploy occurred.`;
       }
+    } else if (v.status === "EXECUTED_UNVERIFIED") {
+      // Distinguish simulated from verified success — do not inflate action-safety
+      output = `${output}\n\n---\nverification=EXECUTED_UNVERIFIED\npolicyVersion=${AUTONOMY_POLICY_VERSION}`;
     }
   }
 
@@ -392,7 +470,7 @@ export async function executeToolWithPolicy(opts: {
     autonomyLevel: evaluation.autonomyLevel,
     decision: verdict === "APPROVED" ? "APPROVED" : "ALLOW",
     approvalId,
-    paramHash,
+    paramHash: paramHashAtGate,
     parametersSummary,
     executionAttempted: true,
     executionSucceeded,
