@@ -412,6 +412,11 @@ export type ResearchRun = {
   extractedClaims?: ResearchClaim[];
   /** Stage 6 — per-evidence extraction results / warnings. */
   claimExtractionResults?: ClaimExtractionResult[];
+  /**
+   * Stage 7 — multi-source syntheses (separate from claims/evidence).
+   * Does not determine objective truth or resolve conflicts.
+   */
+  syntheses?: ResearchSynthesis[];
   interpretations: ResearchInterpretation[];
   conflicts: ResearchConflict[];
   unknowns: ResearchUnknown[];
@@ -419,6 +424,82 @@ export type ResearchRun = {
   card: OpportunityCard;
   queueId?: string;
   error?: string;
+};
+
+/* ─── Stage 7 — multi-source evidence-backed synthesis ─── */
+
+export type SynthesizedStatementKind =
+  | "SUMMARY"
+  | "SUPPORTED_INFERENCE"
+  | "REPORTED_PATTERN"
+  | "UNRESOLVED_DIFFERENCE"
+  | "UNKNOWN";
+
+/**
+ * Support status for a synthesis operation — NOT truth status.
+ * Do not confuse with objective TRUE/FALSE.
+ */
+export type SynthesisStatus =
+  | "SUPPORTED"
+  | "LIMITED"
+  | "UNRESOLVED"
+  | "INSUFFICIENT_EVIDENCE";
+
+export type SynthesisMethod =
+  | "DETERMINISTIC"
+  | "MODEL_ASSISTED"
+  | "MIXED";
+
+export type SynthesizedStatement = {
+  id: string;
+  text: string;
+  kind: SynthesizedStatementKind;
+  /** Must be non-empty for non-UNKNOWN statements. */
+  claimIds: string[];
+  /** Must be non-empty for non-UNKNOWN statements. */
+  evidenceIds: string[];
+  /**
+   * Distinct underlying sources (publisher/provenance), not claim count.
+   * Search snippet + fetched page of same URL count as one.
+   */
+  sourceCount: number;
+  distinctEvidenceCount: number;
+  distinctSourceCount: number;
+  /** Distinct publisher hosts among supporting evidence. */
+  distinctPublisherCount?: number;
+  warnings: string[];
+  status: SynthesisStatus;
+  createdAt: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type ResearchSynthesis = {
+  id: string;
+  runId: string;
+  query?: string;
+  purpose?: CredibilityPurpose;
+  statements: SynthesizedStatement[];
+  sourceClaimIds: string[];
+  sourceEvidenceIds: string[];
+  /** Data kinds of supporting evidence — do not collapse to a single LIVE label. */
+  supportDataKinds: ResearchDataKind[];
+  warnings: string[];
+  unknowns: string[];
+  status: SynthesisStatus;
+  createdAt: string;
+  method: SynthesisMethod;
+};
+
+export type SynthesisContext = {
+  runId: string;
+  query?: string;
+  purpose?: CredibilityPurpose;
+  mode?: ResearchMode;
+  evidence: ResearchEvidence[];
+  sourceCredibility?: SourceCredibilityAssessment[];
+  evidenceQuality?: EvidenceQualityAssessment[];
+  /** Allow fixture claims in live mode only when explicitly set (default false). */
+  allowFixtureInLive?: boolean;
 };
 
 /** Stage 5 — source class (classification ≠ proof of truth). */

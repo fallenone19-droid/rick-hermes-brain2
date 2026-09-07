@@ -36,6 +36,12 @@ export type {
   ClaimTruthStatus,
   ClaimExtractionResult,
   ClaimExtractionContext,
+  SynthesizedStatementKind,
+  SynthesisStatus,
+  SynthesisMethod,
+  SynthesizedStatement,
+  ResearchSynthesis,
+  SynthesisContext,
 } from "@/lib/rick-research/types";
 export {
   SOURCE_REGISTRY,
@@ -86,6 +92,20 @@ export {
   formatClaimsReport,
   DEFAULT_MAX_CLAIMS_PER_EVIDENCE,
 } from "@/lib/rick-research/claims";
+export {
+  synthesizeFromClaims,
+  filterClaimsForSynthesis,
+  countDistinctSources,
+  provenanceKey,
+  deterministicResearchSynthesizer,
+  rejectUnsupportedSynthesis,
+  statementSupportedByClaims,
+  validateSynthesizedStatement,
+  extractMaterialNumbers,
+  formatResearchSynthesis,
+  formatSynthesizedStatement,
+} from "@/lib/rick-research/synthesis";
+export type { ResearchSynthesizer } from "@/lib/rick-research/synthesis";
 export {
   credibilityWeight,
   rankDocsByCredibility,
@@ -174,6 +194,8 @@ export {
   normalizeResearchInterpretation,
   normalizeResearchUnknown,
   normalizeResearchConflict,
+  normalizeSynthesizedStatement,
+  normalizeResearchSynthesis,
   assertFixtureDataKind,
   assertLiveEvidenceRequirements,
   heuristicScoreFromLegacy10,

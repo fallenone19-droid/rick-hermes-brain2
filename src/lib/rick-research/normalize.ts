@@ -14,7 +14,10 @@ import type {
   ResearchRunStatus,
   ResearchSource,
   ResearchSourceType,
+  ResearchSynthesis,
   ResearchUnknown,
+  SynthesizedStatement,
+  SynthesisStatus,
 } from "@/lib/rick-research/types";
 import { newResearchId, nowIso } from "@/lib/rick-research/ids";
 
@@ -346,6 +349,105 @@ export function normalizeResearchInterpretation(
       ? normalizeEvidenceScore(partial.confidence)
       : undefined,
     createdAt: partial.createdAt ?? nowIso(),
+  };
+}
+
+const SYNTHESIS_STATUSES: readonly SynthesisStatus[] = [
+  "SUPPORTED",
+  "LIMITED",
+  "UNRESOLVED",
+  "INSUFFICIENT_EVIDENCE",
+];
+
+export function normalizeSynthesizedStatement(
+  partial: Omit<SynthesizedStatement, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: string;
+  },
+): SynthesizedStatement {
+  if (!partial.text?.trim()) {
+    throw new ResearchContractError("SynthesizedStatement.text is required");
+  }
+  const kind = partial.kind;
+  if (
+    kind !== "SUMMARY" &&
+    kind !== "SUPPORTED_INFERENCE" &&
+    kind !== "REPORTED_PATTERN" &&
+    kind !== "UNRESOLVED_DIFFERENCE" &&
+    kind !== "UNKNOWN"
+  ) {
+    throw new ResearchContractError(
+      `Invalid SynthesizedStatement.kind: ${String(kind)}`,
+    );
+  }
+  if (kind !== "UNKNOWN") {
+    if (!partial.claimIds?.length) {
+      throw new ResearchContractError(
+        "Non-UNKNOWN synthesized statement requires claimIds",
+      );
+    }
+    if (!partial.evidenceIds?.length) {
+      throw new ResearchContractError(
+        "Non-UNKNOWN synthesized statement requires evidenceIds",
+      );
+    }
+  }
+  if (
+    "truthProbability" in (partial as object) ||
+    "isTrue" in (partial as object) ||
+    "factScore" in (partial as object)
+  ) {
+    throw new ResearchContractError(
+      "Stage 7 forbids truthProbability/isTrue/factScore fields",
+    );
+  }
+  return {
+    id: partial.id ?? newResearchId("stmt"),
+    text: partial.text.trim(),
+    kind,
+    claimIds: [...(partial.claimIds ?? [])],
+    evidenceIds: [...(partial.evidenceIds ?? [])],
+    sourceCount: partial.sourceCount ?? 0,
+    distinctEvidenceCount: partial.distinctEvidenceCount ?? 0,
+    distinctSourceCount: partial.distinctSourceCount ?? partial.sourceCount ?? 0,
+    distinctPublisherCount: partial.distinctPublisherCount,
+    warnings: [...(partial.warnings ?? [])],
+    status: SYNTHESIS_STATUSES.includes(partial.status)
+      ? partial.status
+      : "LIMITED",
+    createdAt: partial.createdAt ?? nowIso(),
+    metadata: partial.metadata ? { ...partial.metadata } : undefined,
+  };
+}
+
+export function normalizeResearchSynthesis(
+  partial: Omit<ResearchSynthesis, "id" | "createdAt"> & {
+    id?: string;
+    createdAt?: string;
+  },
+): ResearchSynthesis {
+  if (!partial.runId?.trim()) {
+    throw new ResearchContractError("ResearchSynthesis.runId is required");
+  }
+  const statements = (partial.statements ?? []).map((s) =>
+    normalizeSynthesizedStatement(s),
+  );
+  return {
+    id: partial.id ?? newResearchId("synth"),
+    runId: partial.runId,
+    query: partial.query,
+    purpose: partial.purpose,
+    statements,
+    sourceClaimIds: [...(partial.sourceClaimIds ?? [])],
+    sourceEvidenceIds: [...(partial.sourceEvidenceIds ?? [])],
+    supportDataKinds: [...(partial.supportDataKinds ?? [])],
+    warnings: [...(partial.warnings ?? [])],
+    unknowns: [...(partial.unknowns ?? [])],
+    status: SYNTHESIS_STATUSES.includes(partial.status as SynthesisStatus)
+      ? (partial.status as SynthesisStatus)
+      : "LIMITED",
+    createdAt: partial.createdAt ?? nowIso(),
+    method: partial.method ?? "DETERMINISTIC",
   };
 }
 

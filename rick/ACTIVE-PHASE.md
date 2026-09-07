@@ -2,9 +2,9 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Rick Needs Eyes — Stage 6 PASS** — **STOPPED**  
+**Current:** **Rick Needs Eyes — Stage 7 PASS** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Eyes Stage 6)
+**Updated:** 2026-09-07 (Eyes Stage 7)
 
 ## Eyes (Live Research Engine)
 
@@ -16,9 +16,10 @@
 | 3 Brave GENERAL_WEB_SEARCH | PASS |
 | 4 Page retrieval / extraction | PASS |
 | 5 Credibility / evidence quality | PASS |
-| 6 Claim extraction / evidence linking | **PASS** — STOPPED |
-| 7+ Synthesis / truth | Not started |
+| 6 Claim extraction / evidence linking | PASS |
+| 7 Multi-source evidence-backed synthesis | **PASS** — STOPPED |
+| 8+ Query planning / persistence / conflict | Not started |
 
 ## Gate
 
-Eyes Stage 6 complete. **No Stage 7 until Michael orders it.**
+Eyes Stage 7 complete. **No Stage 8 until Michael orders it.**

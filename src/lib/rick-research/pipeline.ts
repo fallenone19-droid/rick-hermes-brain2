@@ -51,6 +51,7 @@ import {
 } from "@/lib/rick-research/assess";
 import type { CredibilityPurpose } from "@/lib/rick-research/types";
 import { extractClaimsFromEvidenceList } from "@/lib/rick-research/claims";
+import { synthesizeFromClaims } from "@/lib/rick-research/synthesis";
 
 export type ResearchRunOpts = {
   question: string;
@@ -199,6 +200,15 @@ export function formatLiveResearchReport(run: ResearchRun): string {
             ? ""
             : ` [UNEXPECTED truth=${c.truthStatus}]`
         }`,
+    ),
+    "",
+    run.syntheses?.length
+      ? `Synthesis (Stage 7): ${run.syntheses.length} (truth: not independently resolved)`
+      : null,
+    ...(run.syntheses ?? []).flatMap((syn) =>
+      syn.statements.slice(0, 5).map(
+        (s) => `- [${s.kind}/${s.status}] ${s.text}`,
+      ),
     ),
     "",
     run.warnings.length ? `Warnings: ${run.warnings.join(" | ")}` : null,
@@ -466,15 +476,62 @@ export async function runResearch(
   }
   runWarnings.push(...claimBundle.warnings.slice(0, 20));
 
+  // Stage 7 — multi-source synthesis (no truth / no winner selection)
+  const claimSnapshots = claimBundle.claims.map((c) => ({
+    id: c.id,
+    text: c.text,
+    evidenceIds: [...c.evidenceIds],
+  }));
+  const synthesis = synthesizeFromClaims(claimBundle.claims, {
+    runId,
+    query: opts.question,
+    purpose,
+    mode,
+    evidence,
+    sourceCredibility: assessments.sourceCredibility,
+    evidenceQuality: assessments.evidenceQuality,
+  });
+  for (const snap of claimSnapshots) {
+    const c = claimBundle.claims.find((x) => x.id === snap.id);
+    if (!c) continue;
+    if (
+      c.text !== snap.text ||
+      c.evidenceIds.join(",") !== snap.evidenceIds.join(",")
+    ) {
+      throw new Error("Stage 7 invariant violated: claims mutated during synthesis");
+    }
+  }
+  for (const snap of rawSnapshots) {
+    const e = evidence.find((x) => x.id === snap.id);
+    if (!e) continue;
+    if (e.rawEvidence !== snap.raw || e.excerpt !== snap.excerpt) {
+      throw new Error("Stage 7 invariant violated: raw evidence mutated during synthesis");
+    }
+  }
+  runWarnings.push(...synthesis.warnings.slice(0, 15));
+
   const interpretations = [
     normalizeResearchInterpretation({
       text: card.recommendation,
       evidenceIds: evidence.map((e) => e.id),
       confidence: card.longTermScoreBasis,
     }),
+    // Stage 7 supported inferences → ResearchInterpretation (INFERENCE), not reported
+    ...synthesis.statements
+      .filter((s) => s.kind === "SUPPORTED_INFERENCE")
+      .map((s) =>
+        normalizeResearchInterpretation({
+          text: s.text,
+          evidenceIds: s.evidenceIds,
+        }),
+      ),
   ];
 
-  const warnings = [...card.warnings, ...claimBundle.warnings.slice(0, 15)];
+  const warnings = [
+    ...card.warnings,
+    ...claimBundle.warnings.slice(0, 10),
+    ...synthesis.warnings.slice(0, 10),
+  ];
   const completedAt = nowIso();
 
   const hasLiveSearch = evidence.some(
@@ -538,6 +595,7 @@ export async function runResearch(
     evidenceQualityAssessments: assessments.evidenceQuality,
     extractedClaims: claimBundle.claims,
     claimExtractionResults: claimBundle.results,
+    syntheses: [synthesis],
     interpretations,
     conflicts: [],
     unknowns,

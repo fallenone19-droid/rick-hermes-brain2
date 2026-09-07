@@ -153,10 +153,10 @@ async function main() {
     pass("pipeline claims + assessments", `claims=${run.extractedClaims!.length}`);
   } else gap("pipeline claims + assessments", "missing");
 
-  // Stage 7 not started
-  const s7 = ["synthesize.ts", "multi-source-synthesis.ts"];
+  // Stage 8 not started (Stage 7 synthesis lives under synthesis/)
+  const s8 = ["query-plan.ts", "query-planner.ts"];
   let found = false;
-  for (const f of s7) {
+  for (const f of s8) {
     try {
       await fs.access(path.join(root, f));
       found = true;
@@ -164,8 +164,8 @@ async function main() {
       /* ok */
     }
   }
-  if (!found) pass("Stage 7 not started", "no synthesis modules");
-  else gap("Stage 7 not started", "found synthesis modules");
+  if (!found) pass("Stage 8 not started", "no query planner modules");
+  else gap("Stage 8 not started", "found query planner modules");
 
   void pain;
   const counts = {

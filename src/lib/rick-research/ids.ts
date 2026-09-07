@@ -8,7 +8,9 @@ export function newResearchId(
     | "unknown"
     | "conflict"
     | "interp"
-    | "assess",
+    | "assess"
+    | "synth"
+    | "stmt",
 ): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }
