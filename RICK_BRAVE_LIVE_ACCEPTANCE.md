@@ -1,53 +1,44 @@
 # RICK BRAVE LIVE ACCEPTANCE
 
-**Date:** 2026-09-07T18:09:00.198Z
-**Attempt:** Live acceptance — **STOPPED** (credential not in runtime)
+**Date:** 2026-09-07T18:38:27Z  
+**Overall:** FAIL
 
 ```text
-configured: NO
+configured: YES
 ```
 
 ```text
-EXPECTED BRAVE ENV SOURCE: process.env.BRAVE_SEARCH_API_KEY
-  primary (Cloud Agent): Cursor runtime / dashboard secret injection
-  local/dev (Next.js):   /workspace/.env.local (gitignored via .env*)
-  templates only:        .env.local.example , hermes/.env.example
-```
-
-```text
+EXPECTED BRAVE ENV SOURCE: /workspace/.env.local → process.env.BRAVE_SEARCH_API_KEY
 SERVER_ONLY = PASS
+Rick server: restarted (Next loaded Environments: .env.local)
 ```
-
-No key value, prefix, suffix, or length fingerprint is recorded here.
 
 ---
 
-## Security gate (before any provider HTTP)
-
-| Check | Result |
-|-------|--------|
-| securityReady | true |
-| providerAllowed | true |
-| gateCode | `CYBERSECURITY_READY` |
-| provider_state | `MISSING_CREDENTIALS` |
-| credentialsPresent | false |
+## Security gate
 
 ```text
-Outbound Brave request: NOT MADE
-STOP: REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE
+Security gate:                PASS
+securityReady: true
+providerAllowed: true
+credentialsPresent: true
+pre-request provider_state: READY
+gateCode: CYBERSECURITY_READY
 ```
+
+Outbound HTTPS request was made to `api.search.brave.com` only.
 
 ---
 
 ## Acceptance matrix
 
 ```text
-BRAVE LIVE SEARCH:            NOT RUN
+BRAVE LIVE SEARCH:            FAIL
 Security gate:                PASS
-Real provider response:       NOT RUN
-LIVE labeling:                NOT RUN
-Fixture contamination:        NOT RUN
-Secret leakage:               N/A (no live request)
+Real provider response:       FAIL
+LIVE labeling:                FAIL
+Fixture contamination:        PASS (no fixture fallback)
+Secret leakage:               PASS
 PAGE_FETCH chain:             NOT RUN
 Eyes provenance:              NOT RUN
 Stage 11 freshness:           NOT RUN
@@ -56,12 +47,16 @@ Stage 13 verification:        NOT RUN
 Opportunity live research:    NOT RUN
 ```
 
-Overall:
+```text
+RAW BRAVE KEY MATCHES: 0
+```
+
+Brave API response (sanitized):
 
 ```text
-NOT RUN — REAL CREDENTIAL NOT CONFIGURED
-BRAVE_CODE_READY
-REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE
+HTTP 422
+code: SUBSCRIPTION_TOKEN_INVALID
+Mapped error: AUTHENTICATION_FAILED
 ```
 
 ---
@@ -69,22 +64,25 @@ REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE
 ## Provider final status
 
 ```text
-Live provider credential configured: NO
+Live provider credential configured: YES
 Real Brave request verified:         NO
-Provider status:                      MISSING_CREDENTIALS
+Provider status:                      FAILED
 Ready for current-market research:   NO
 ```
 
+---
+
+## What Michael should do next (no chat paste)
+
+1. Open Brave Search API dashboard and copy the **full** Search API subscription token.
+2. Replace the value in `/workspace/.env.local` on the line `BRAVE_SEARCH_API_KEY=...`
+3. Save the file (keep it gitignored).
+4. Ask the agent to rerun `npm run test:brave-live`.
+
+Non-secret hint: the stored token looks **shorter than a typical Brave Search key** (those often begin with `BSA` and are longer). A truncated or wrong token produces exactly this Brave error.
+
+---
+
 ## Capability scores
 
-**Not re-scored upward** — live Brave was not verified.
-
-| Capability | Before Brave | After Live Brave | Gap to 90 | Remaining blocker |
-| ---------- | -----------: | ---------------: | --------: | ----------------- |
-| Research | 54 | unchanged | 36 | Real Brave live acceptance |
-| Trend Analysis | 28 | unchanged | 62 | Live + time-series / velocity |
-| Opportunity Discovery | 58 | unchanged | 32 | Live research verification |
-| Business Strategy | 64 | unchanged | 26 | Current-market live evidence |
-| Books / Video / Etsy market | — | unchanged | — | Live pending key; Etsy-native N/A |
-
-Configure `BRAVE_SEARCH_API_KEY` via Cloud Agent secrets or gitignored `.env.local` (never chat), then rerun `npm run test:brave-live`.
+**Not re-scored upward** — live Brave not verified.

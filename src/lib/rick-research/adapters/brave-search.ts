@@ -105,8 +105,11 @@ function domainFromUrl(url: string): string {
   }
 }
 
-function mapHttpError(status: number): SearchProviderError {
-  if (status === 401 || status === 403) {
+function mapHttpError(status: number, bodyText?: string): SearchProviderError {
+  const detail = (bodyText ?? "").slice(0, 500);
+  const invalidToken =
+    /SUBSCRIPTION_TOKEN_INVALID|API key is invalid|authentication/i.test(detail);
+  if (status === 401 || status === 403 || (status === 422 && invalidToken)) {
     return new SearchProviderError({
       code: "AUTHENTICATION_FAILED",
       provider: BRAVE_PROVIDER,
@@ -407,14 +410,19 @@ export async function braveWebSearch(
       undefined;
 
     if (!res.ok) {
-      lastErr = mapHttpError(res.status);
-      if (
-        attempt < MAX_RETRIES &&
-        isRetryable(lastErr) &&
-        lastErr.code !== "AUTHENTICATION_FAILED"
-      ) {
-        // Do not retry auth failures
-        if (res.status === 401 || res.status === 403) break;
+      let errBody = "";
+      try {
+        errBody = await res.text();
+      } catch {
+        errBody = "";
+      }
+      const { scrubKnownEnvSecrets } = await import("@/lib/rick-cyber/redact");
+      errBody = scrubKnownEnvSecrets(errBody.replaceAll(apiKey!, "[redacted]"));
+      lastErr = mapHttpError(res.status, errBody);
+      if (lastErr.code === "AUTHENTICATION_FAILED") {
+        break; // never retry auth failures
+      }
+      if (attempt < MAX_RETRIES && isRetryable(lastErr)) {
         attempt += 1;
         if (res.status === 429) {
           await recordBraveAuditEvent({
