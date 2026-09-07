@@ -20,6 +20,7 @@ import {
   listAnalyticsEvents,
   listMetricCatalog,
   PLATFORM_METRIC_PREP,
+  previousComparablePeriod,
   recordMetric,
   resolveWindow,
 } from "../src/lib/rick-analytics";
@@ -269,10 +270,7 @@ async function main() {
 
   // 91. Period comparison
   const week = resolveWindow("LAST_7_DAYS");
-  const prevWeek = {
-    periodStart: new Date(new Date(week.periodStart).getTime() - 7 * 86400000).toISOString(),
-    periodEnd: new Date(new Date(week.periodStart).getTime() - 1).toISOString(),
-  };
+  const prevWeek = previousComparablePeriod(week);
   await ingestMetric({
     metricName: "gross_revenue",
     entityType: "BUSINESS",
@@ -428,6 +426,10 @@ async function main() {
   ok("101. Control Deck dashboard");
 
   // 102. Analyst worker reads analytics
+  const { __resetWorkersStore, toolAllowedForWorker } = await import(
+    "../src/lib/rick-workers"
+  );
+  await __resetWorkersStore();
   const analysis = await analystCompareFromAnalytics({
     entities: [
       { entityId: E, label: "Main" },
@@ -438,18 +440,15 @@ async function main() {
   assert(analysis.evidenceClass === "observed_outcome");
   const workers = await listWorkers();
   const analyst = workers.find((w) => w.type === "ANALYSIS")!;
+  assert(analyst.allowedTools.includes("analytics_status"));
+  assert(toolAllowedForWorker(analyst, "analytics_status").allowed);
+  assert.equal(toolAllowedForWorker(analyst, "analytics_record").allowed, false);
   const mayRead = await workerMayInvokeTool({
     worker: analyst,
     toolName: "analytics_status",
     args: {},
   });
   assert.equal(mayRead.allowed, true);
-  const mayWrite = await workerMayInvokeTool({
-    worker: analyst,
-    toolName: "analytics_record",
-    args: {},
-  });
-  assert.equal(mayWrite.allowed, false);
   ok("102. Analyst reads snapshot; cannot mutate analytics_record");
 
   // 103. Secret safety

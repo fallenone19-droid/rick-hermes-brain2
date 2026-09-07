@@ -87,7 +87,13 @@ export async function createBusinessSnapshot(opts: {
   }
 
   // Always include derived honesty metrics
-  for (const extra of ["profit", "contribution_profit", "roas", "conversion_rate"]) {
+  for (const extra of [
+    "profit",
+    "contribution_profit",
+    "roas",
+    "conversion_rate",
+    "average_order_value",
+  ]) {
     if (!metrics.some((m) => m.metricName === extra) && byName.has(extra)) {
       metrics.push(byName.get(extra)!);
     }

@@ -590,12 +590,16 @@ export const KPI_BUNDLES: Record<string, string[]> = {
   FINANCIAL_KPIS: [
     "gross_revenue",
     "orders",
+    "visits",
     "fees",
     "product_cost",
     "fulfillment_cost",
     "ad_spend",
     "contribution_profit",
     "profit",
+    "conversion_rate",
+    "average_order_value",
+    "roas",
   ],
 };
 
