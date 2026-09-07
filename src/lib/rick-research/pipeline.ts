@@ -54,6 +54,7 @@ import { extractClaimsFromEvidenceList } from "@/lib/rick-research/claims";
 import { synthesizeFromClaims } from "@/lib/rick-research/synthesis";
 import { createResearchPlan } from "@/lib/rick-research/planning/plan";
 import { saveResearchRun } from "@/lib/rick-research/research-history";
+import { projectResearchRun } from "@/lib/rick-research/obsidian-research";
 import {
   RESEARCH_RUN_SCHEMA_VERSION,
   type ExecutedResearchQuery,
@@ -789,66 +790,11 @@ export async function compareNiches(opts: {
   return { a, b, comparison: compareOpportunities(a, b) };
 }
 
-/** Markdown note body for vault (propose-only unless approved). */
+/** Markdown note body for vault (Stage 10 projection; propose-only unless approved). */
 export function researchRunToVaultNote(run: ResearchRun): string {
-  const today = new Date().toISOString().slice(0, 10);
-  const live = run.evidence.filter((e) => e.dataKind === "LIVE");
-  return [
-    "---",
-    `title: Research — ${run.card.niche}`,
-    "authority: research-run",
-    `updated: ${today}`,
-    `run_id: ${run.id}`,
-    `mode: ${run.mode}`,
-    `status: ${run.status}`,
-    "---",
-    "",
-    `# Research — ${run.card.niche}`,
-    "",
-    `Research mode: ${run.mode.toUpperCase()}`,
-    `Question: ${run.question}`,
-    run.lane ? `Lane: ${run.lane}` : "",
-    `Status: ${run.status}`,
-    live[0] ? `Retrieved: ${live[0].retrievedAt}` : "",
-    live.some((e) => e.metadata?.searchProvider === "brave")
-      ? "Provider: Brave Search"
-      : "",
-    "",
-    "## Opportunity card",
-    "",
-    "```",
-    formatOpportunityCard(run.card),
-    "```",
-    "",
-    "## Evidence (Stage 1 contract)",
-    "",
-    ...run.evidence.map(
-      (e) =>
-        `- [${e.dataKind}] ${e.title} · ${e.sourceName}${e.url ? ` <${e.url}>` : ""} · retrieved ${e.retrievedAt}${
-          e.metadata?.searchProvider
-            ? ` · provider=${String(e.metadata.searchProvider)}`
-            : ""
-        }`,
-    ),
-    "",
-    "## Unknowns",
-    "",
-    ...run.unknowns.map((u) => `- ${u.question} — ${u.reason}`),
-    "",
-    "## Docs collected",
-    "",
-    ...run.docs.map(
-      (d) =>
-        `- [${d.dataKind ?? "?"}] ${d.ok ? "ok" : "FAIL"} ${d.sourceId}: ${d.title}${d.error ? ` (${d.error})` : ""}`,
-    ),
-    "",
-    "## Factory gate",
-    "",
-    "This note is intelligence only. Book/Video/Etsy factories remain STRAY until their phases are active and Michael approves.",
-    "",
-  ]
-    .filter((l) => l !== "")
-    .join("\n");
+  const projection = projectResearchRun(run);
+  const runFile = projection.files.find((f) => f.kind === "run");
+  return runFile?.content ?? `# Research Run\n\n${run.id}\n`;
 }
 
 export {

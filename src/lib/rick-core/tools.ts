@@ -3230,9 +3230,9 @@ export async function executeRickTool(
       if (args.write_vault === true) {
         const slug = run.id;
         const proposal = proposeVaultWrite({
-          relPath: `RICK/Research/runs/${slug}.md`,
+          relPath: `RICK/Research/Runs/${slug}.md`,
           content: researchRunToVaultNote(run),
-          mode: "create",
+          mode: "overwrite",
         });
         if (args.approved === true) {
           const applied = await applyVaultWrite(proposal, { approved: true });

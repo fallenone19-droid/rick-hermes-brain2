@@ -209,9 +209,16 @@ async function main() {
     pass("no_auto_reuse", "pipeline does not load historical runs into new research");
   } else fail("no_auto_reuse", "pipeline appears to load history into runs");
 
-  if (!(await exists("src/lib/rick-research/obsidian-research.ts"))) {
-    pass("no_stage10", "Obsidian research storage not started");
-  } else fail("no_stage10", "obsidian-research.ts exists");
+  if (!(await exists("src/lib/rick-research/freshness.ts")) &&
+      !(await exists("src/lib/rick-research/research-freshness.ts"))) {
+    pass("no_stage11", "advanced freshness not started");
+  } else fail("no_stage11", "freshness modules exist");
+
+  if (await exists("src/lib/rick-research/obsidian-research.ts")) {
+    pass("stage10_modules_ok_for_s9", "Stage 10 projection modules may exist alongside Stage 9");
+  } else {
+    pass("stage10_modules_ok_for_s9", "Stage 10 optional relative to Stage 9 audit");
+  }
 
   if (await fileContains("src/lib/rick-research/pipeline.ts", "maybePersistRun")) {
     pass("lifecycle_persist", "pipeline persists runs");

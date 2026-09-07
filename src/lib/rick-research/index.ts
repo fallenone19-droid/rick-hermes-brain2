@@ -171,6 +171,37 @@ export {
   provenanceFingerprint,
 } from "@/lib/rick-research/persistent-research-run";
 export {
+  RESEARCH_VAULT_PROJECTION_VERSION,
+  RESEARCH_VAULT_MANUAL_EDIT_POLICY,
+  researchVaultProjector,
+  projectResearchRun,
+  researchRunNoteRelPath,
+  topicNoteRelPath,
+  buildResearchHistoryIndex,
+  buildTopicNoteStub,
+  hashResearchRunForProjection,
+  yamlScalar,
+  safeMdBody,
+  RESEARCH_HISTORY_INDEX_REL,
+  RESEARCH_VAULT_RUNS_REL,
+} from "@/lib/rick-research/obsidian-research";
+export type {
+  ResearchVaultProjector,
+  ResearchVaultProjection,
+  ResearchVaultFile,
+} from "@/lib/rick-research/obsidian-research";
+export {
+  projectResearchRunToVault,
+  rebuildResearchVaultProjection,
+  proposeResearchVaultProjection,
+  applyResearchVaultProjection,
+  discoverVaultResearchProjections,
+  importVaultNoteIntoResearchRun,
+  vaultResearchContainsSecret,
+  getResearchVaultRunsRel,
+  getResearchHistoryIndexRel,
+} from "@/lib/rick-research/research-vault-sync";
+export {
   credibilityWeight,
   rankDocsByCredibility,
 } from "@/lib/rick-research/credibility";
