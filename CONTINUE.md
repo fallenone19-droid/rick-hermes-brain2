@@ -3,17 +3,10 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Control Deck Analytics Bridge Stage 1 PASS — STOPPED**
-- READ-ONLY Control Deck → Analytics Engine ingest (fixture-verified; **LIVE CD: NO**)
-- No publish / spend / platform mutation
+- **Control Deck Analytics Bridge Stage 1 PASS** — preserved
+- **Interface contract:** `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`
+- Control Deck is a **separate** app (not in this repo) — do not rebuild here
+- **LIVE CONTROL DECK DATA VERIFIED: NO**
 
-## Verify
-```bash
-npm run smoke:control-deck-analytics-stage1
-npm run audit:control-deck-analytics-stage1
-npm run smoke:analytics-stage1
-npm run smoke:multi-agent-stage1
-npm run smoke:feedback-stage1
-npm run security:regression
-npm run audit:autonomy-enforcement
-```
+## Next
+Provide the original Control Deck project separately; connect via contract endpoints.

@@ -1,7 +1,6 @@
 # ACTIVE PHASE
 
 **Control Deck Analytics Bridge Stage 1 PASS — STOPPED.**  
-Analytics **58** · Feedback **86** · Strategy **85** · Automation **78** · Autonomy **66**.  
-LIVE CONTROL DECK DATA VERIFIED: **NO**.  
-See `RICK_CONTROL_DECK_ANALYTICS_BRIDGE_STAGE_1_REPORT.md`.  
+Interface contract: `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`.  
+Control Deck source is **not** in this repo. LIVE CD data: **NO**.  
 Updated: 2026-09-07
