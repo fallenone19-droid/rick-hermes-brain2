@@ -111,7 +111,7 @@ Eyes Stages 1–13 + Opportunity Integration + Phase 2 + Phase 9: **PASS**.
 
 - Does not auto-run full Eyes deep research on every brainstormed idea
 - Does not add marketplace APIs
-- Does not enforce autonomyGate inside runAgent (tracked open)
+- autonomyGate enforcement resolved separately — see `RICK_AUTONOMY_ENFORCEMENT_REPORT.md`
 - Attractiveness is coarse heuristic-over-evidence, not finance model
 - Obsidian opportunity notes remain thin derived projections
 
@@ -120,7 +120,7 @@ Eyes Stages 1–13 + Opportunity Integration + Phase 2 + Phase 9: **PASS**.
 ## 26. Next integration recommendation
 
 1. Optional: wire `opp_experiment` to propose Eyes plan+execute for top candidates (bounded)
-2. Resolve autonomyGate enforcement in runAgent when Michael prioritizes Phase 13 autonomy
+2. Review autonomy enforcement before platform publishing / spend integrations
 3. Only then consider marketplace-native adapters
 
 ---
