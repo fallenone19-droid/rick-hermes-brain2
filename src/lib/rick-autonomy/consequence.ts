@@ -206,6 +206,28 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     scout_attention: { name: "scout_attention", consequence: "READ_ONLY" },
     scout_events: { name: "scout_events", consequence: "READ_ONLY" },
 
+    // Feedback Loops Stage 1 — internal learning only (no spend/publish)
+    feedback_expect: {
+      name: "feedback_expect",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Record expectation before results (anti-hindsight)",
+    },
+    feedback_outcome: {
+      name: "feedback_outcome",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Ingest observed outcome with provenance",
+    },
+    feedback_process: {
+      name: "feedback_process",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Expected-vs-actual evaluation + confidence update",
+    },
+    feedback_status: { name: "feedback_status", consequence: "READ_ONLY" },
+    feedback_history: { name: "feedback_history", consequence: "READ_ONLY" },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -319,7 +341,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

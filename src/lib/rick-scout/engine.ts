@@ -48,6 +48,7 @@ import type {
   ScoutTrigger,
   ScoutValidationPlan,
 } from "./types";
+import { shouldBlockScoutPromotion } from "@/lib/rick-feedback/scout-bridge";
 
 function newRunId() {
   return `scout_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -395,6 +396,24 @@ export async function runOpportunityScout(
     );
 
     for (const c of toPromote) {
+      // Feedback Loops: do not blindly re-promote failed/killed opportunities
+      if (c.memoryId) {
+        const gate = await shouldBlockScoutPromotion(c.memoryId, {
+          hasMeaningfulNewEvidence:
+            c.novelty === "REVISIT" ||
+            Boolean(opts.meaningfulNewEvidenceFor?.some((t) => c.title.includes(t))),
+        });
+        if (gate.block) {
+          warnings.push(`Scout feedback caution: ${c.title} — ${gate.reason}`);
+          rejected.push({
+            candidateId: c.id,
+            title: c.title,
+            reason: `Prior feedback history: ${gate.reason}`,
+          });
+          continue;
+        }
+      }
+
       const deepOk = assertBudget(budget, usage, "maxDeepResearchCandidates");
       const runOk = assertBudget(budget, usage, "maxResearchRuns");
       if (!deepOk.ok || !runOk.ok) {

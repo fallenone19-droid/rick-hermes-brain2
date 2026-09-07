@@ -3,14 +3,14 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Research Cost Optimization Stage 1 PASS — STOPPED**
-- Cheapest reliable tier first; Brave kept for discovery
-- No unrestricted browser / purchase / publish / financial autonomy raise
+- **Feedback Loops Stage 1 PASS — STOPPED**
+- Expected vs actual → confidence/status → kill/revisit recommend → bounded research refresh
+- No spend / publish / marketplace APIs / live shutdown
 
 ## Verify
 ```bash
-npm run smoke:research-cost-stage1
-npm run audit:research-cost-stage1
+npm run smoke:feedback-stage1
+npm run audit:feedback-stage1
 npm run security:regression
 npm run audit:autonomy-enforcement
 ```

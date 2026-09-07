@@ -197,6 +197,17 @@ import {
   listScoutEvents,
 } from "@/lib/rick-scout";
 import {
+  captureExpectationFromValidation,
+  ingestOutcome,
+  processFeedback,
+  getFeedbackDashboardSnapshot,
+  getOpportunityFeedbackHistory,
+  listFeedbackEvents,
+  formatStrategyFeedbackBrief,
+  getProfile,
+  projectFeedbackProfile,
+} from "@/lib/rick-feedback";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2374,6 +2385,145 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "feedback_expect",
+      description:
+        "Feedback Loops Stage 1: Persist an expectation BEFORE results (anti-hindsight). Records metric, thresholds, confidence, kill criteria. No money/publish.",
+      parameters: {
+        type: "object",
+        properties: {
+          opportunity_id: { type: "string" },
+          opportunity_title: { type: "string" },
+          metric_name: { type: "string" },
+          success_threshold: { type: "number" },
+          range_min: { type: "number" },
+          range_max: { type: "number" },
+          qualitative_expectation: { type: "string" },
+          unit: { type: "string" },
+          failure_threshold: { type: "string" },
+          kill_criteria: {
+            type: "array",
+            items: { type: "string" },
+          },
+          confidence: {
+            type: "string",
+            enum: ["HIGH", "MEDIUM", "LOW", "UNKNOWN"],
+          },
+          rationale: { type: "string" },
+          what_would_change_mind: { type: "string" },
+          due_at: { type: "string" },
+        },
+        required: ["opportunity_id", "metric_name"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "feedback_outcome",
+      description:
+        "Feedback Loops Stage 1: Record an observed outcome with provenance. Manual inputs are labeled MANUAL_INPUT (not API-verified). No spend/publish.",
+      parameters: {
+        type: "object",
+        properties: {
+          expectation_id: { type: "string" },
+          opportunity_id: { type: "string" },
+          metric_name: { type: "string" },
+          actual_value: { type: "number" },
+          actual_unit: { type: "string" },
+          qualitative_result: { type: "string" },
+          source: {
+            type: "string",
+            enum: [
+              "LIVE_PLATFORM_DATA",
+              "MANUAL_INPUT",
+              "SYSTEM_RESULT",
+              "RESEARCH_EVIDENCE",
+              "DERIVED",
+              "UNKNOWN",
+            ],
+          },
+          sample_size: { type: "number" },
+          visitors: { type: "number" },
+          conversions: { type: "number" },
+          revenue: { type: "number" },
+          cost: { type: "number" },
+          failure_class: {
+            type: "string",
+            enum: [
+              "MARKET_FAILURE",
+              "EXECUTION_FAILURE",
+              "TECHNICAL_FAILURE",
+              "DATA_FAILURE",
+              "CHANNEL_FAILURE",
+              "PRICING_FAILURE",
+              "UNKNOWN",
+            ],
+          },
+          idempotency_key: { type: "string" },
+          time_window: { type: "string" },
+        },
+        required: ["source"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "feedback_process",
+      description:
+        "Feedback Loops Stage 1: Compare expectation vs outcome, update confidence/status, recommend promote/demote/kill/revisit, optionally queue bounded research refresh. Recommendations only — no external shutdown/spend/publish.",
+      parameters: {
+        type: "object",
+        properties: {
+          expectation_id: { type: "string" },
+          outcome_id: { type: "string" },
+          opportunity_title: { type: "string" },
+          trend_direction: { type: "string" },
+          revisit_signal: { type: "boolean" },
+          project_obsidian: { type: "boolean" },
+        },
+        required: ["expectation_id", "outcome_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "feedback_status",
+      description:
+        "Feedback Loops Stage 1: Dashboard snapshot — outcomes, misses, kill/revisit recommendations. Control Deck read model.",
+      parameters: {
+        type: "object",
+        properties: {
+          opportunity_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "feedback_history",
+      description:
+        "Feedback Loops Stage 1: Full expectation/outcome/confidence history for an opportunity (explainability).",
+      parameters: {
+        type: "object",
+        properties: {
+          opportunity_id: { type: "string" },
+          limit_events: { type: "number" },
+        },
+        required: ["opportunity_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "ailab_start",
       description: "Phase 10: start an AI Lab project from a problem seed.",
       parameters: {
@@ -4542,6 +4692,194 @@ case "book_status": {
       const limit = Math.min(Number(args.limit ?? 20), 100);
       const events = await listScoutEvents(limit);
       return JSON.stringify(events, null, 2);
+    }
+
+    case "feedback_expect": {
+      const rangeMin =
+        args.range_min != null ? Number(args.range_min) : undefined;
+      const rangeMax =
+        args.range_max != null ? Number(args.range_max) : undefined;
+      const exp = await captureExpectationFromValidation({
+        opportunityId: String(args.opportunity_id ?? ""),
+        opportunityTitle:
+          args.opportunity_title != null
+            ? String(args.opportunity_title)
+            : undefined,
+        metricName: String(args.metric_name ?? ""),
+        successThreshold:
+          args.success_threshold != null
+            ? Number(args.success_threshold)
+            : undefined,
+        expectedRange:
+          rangeMin != null || rangeMax != null
+            ? { min: rangeMin, max: rangeMax }
+            : undefined,
+        qualitativeExpectation:
+          args.qualitative_expectation != null
+            ? String(args.qualitative_expectation)
+            : undefined,
+        unit: args.unit != null ? String(args.unit) : undefined,
+        failureThreshold:
+          args.failure_threshold != null
+            ? String(args.failure_threshold)
+            : undefined,
+        killCriteria: Array.isArray(args.kill_criteria)
+          ? (args.kill_criteria as unknown[]).map(String)
+          : undefined,
+        confidence:
+          args.confidence === "HIGH" ||
+          args.confidence === "MEDIUM" ||
+          args.confidence === "LOW" ||
+          args.confidence === "UNKNOWN"
+            ? args.confidence
+            : "MEDIUM",
+        rationale: args.rationale != null ? String(args.rationale) : undefined,
+        whatWouldChangeMind:
+          args.what_would_change_mind != null
+            ? String(args.what_would_change_mind)
+            : undefined,
+        dueAt: args.due_at != null ? String(args.due_at) : undefined,
+      });
+      return JSON.stringify(
+        {
+          expectationId: exp.id,
+          createdAt: exp.createdAt,
+          frozen: exp.frozen,
+          status: exp.status,
+          note: "Expectation persisted before results — anti-hindsight",
+          REAL_MONEY_ACTIONS: "DISABLED",
+          AUTONOMOUS_PUBLISHING: "DISABLED",
+        },
+        null,
+        2,
+      );
+    }
+    case "feedback_outcome": {
+      const source = String(args.source ?? "UNKNOWN") as
+        | "LIVE_PLATFORM_DATA"
+        | "MANUAL_INPUT"
+        | "SYSTEM_RESULT"
+        | "RESEARCH_EVIDENCE"
+        | "DERIVED"
+        | "UNKNOWN";
+      const { outcome, duplicate } = await ingestOutcome({
+        expectationId:
+          args.expectation_id != null
+            ? String(args.expectation_id)
+            : undefined,
+        opportunityId:
+          args.opportunity_id != null
+            ? String(args.opportunity_id)
+            : undefined,
+        metricName:
+          args.metric_name != null ? String(args.metric_name) : undefined,
+        actualValue:
+          args.actual_value != null ? Number(args.actual_value) : undefined,
+        actualUnit:
+          args.actual_unit != null ? String(args.actual_unit) : undefined,
+        qualitativeResult:
+          args.qualitative_result != null
+            ? String(args.qualitative_result)
+            : undefined,
+        source,
+        sampleSize:
+          args.sample_size != null ? Number(args.sample_size) : undefined,
+        visitors: args.visitors != null ? Number(args.visitors) : undefined,
+        conversions:
+          args.conversions != null ? Number(args.conversions) : undefined,
+        revenue: args.revenue != null ? Number(args.revenue) : undefined,
+        cost: args.cost != null ? Number(args.cost) : undefined,
+        failureClass:
+          args.failure_class != null
+            ? (String(args.failure_class) as never)
+            : undefined,
+        idempotencyKey:
+          args.idempotency_key != null
+            ? String(args.idempotency_key)
+            : undefined,
+        timeWindow:
+          args.time_window != null ? String(args.time_window) : undefined,
+        limitations:
+          source === "MANUAL_INPUT"
+            ? ["MANUAL_INPUT — not API-verified"]
+            : undefined,
+      });
+      return JSON.stringify(
+        {
+          outcomeId: outcome.id,
+          duplicate,
+          source: outcome.source,
+          profit: outcome.profit,
+          observedAt: outcome.observedAt,
+          REAL_MONEY_ACTIONS: "DISABLED",
+          AUTONOMOUS_PUBLISHING: "DISABLED",
+        },
+        null,
+        2,
+      );
+    }
+    case "feedback_process": {
+      const result = await processFeedback({
+        expectationId: String(args.expectation_id ?? ""),
+        outcomeId: String(args.outcome_id ?? ""),
+        opportunityTitle:
+          args.opportunity_title != null
+            ? String(args.opportunity_title)
+            : undefined,
+        trendDirection:
+          args.trend_direction != null
+            ? String(args.trend_direction)
+            : undefined,
+        revisitSignal: args.revisit_signal === true,
+      });
+      if (args.project_obsidian === true) {
+        await projectFeedbackProfile(result.profile);
+      }
+      return result.text;
+    }
+    case "feedback_status": {
+      if (args.opportunity_id) {
+        const profile = await getProfile(String(args.opportunity_id));
+        if (!profile) {
+          return JSON.stringify({
+            opportunityId: args.opportunity_id,
+            found: false,
+          });
+        }
+        return (
+          formatStrategyFeedbackBrief(profile) +
+          `\n\n${JSON.stringify(
+            {
+              validationStatus: profile.validationStatus,
+              currentConfidence: profile.currentConfidence,
+              latestAction: profile.latestAction,
+              REAL_MONEY_ACTIONS: "DISABLED",
+              AUTONOMOUS_PUBLISHING: "DISABLED",
+            },
+            null,
+            2,
+          )}`
+        );
+      }
+      const snap = await getFeedbackDashboardSnapshot();
+      return JSON.stringify(snap, null, 2);
+    }
+    case "feedback_history": {
+      const oppId = String(args.opportunity_id ?? "");
+      const hist = await getOpportunityFeedbackHistory(oppId);
+      const events = await listFeedbackEvents(
+        Math.min(Number(args.limit_events ?? 50), 200),
+      );
+      return JSON.stringify(
+        {
+          ...hist,
+          recentEvents: events.filter((e) => e.opportunityId === oppId),
+          REAL_MONEY_ACTIONS: "DISABLED",
+          AUTONOMOUS_PUBLISHING: "DISABLED",
+        },
+        null,
+        2,
+      );
     }
 
     case "ailab_start": {

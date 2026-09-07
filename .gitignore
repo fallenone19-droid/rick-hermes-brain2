@@ -49,6 +49,7 @@ next-env.d.ts
 .hermes/memory/research-source-cache/
 .hermes/memory/trends/
 .hermes/memory/scout-runs/
+.hermes/memory/feedback/
 .hermes/sandbox-work/
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1

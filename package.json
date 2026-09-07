@@ -64,6 +64,8 @@
     "audit:opportunity-scout-stage1": "npx tsx scripts/rick-opportunity-scout-stage1-audit.ts",
     "smoke:research-cost-stage1": "npx tsx scripts/rick-research-cost-stage1-smoke.ts",
     "audit:research-cost-stage1": "npx tsx scripts/rick-research-cost-stage1-audit.ts",
+    "smoke:feedback-stage1": "npx tsx scripts/rick-feedback-stage1-smoke.ts",
+    "audit:feedback-stage1": "npx tsx scripts/rick-feedback-stage1-audit.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",
