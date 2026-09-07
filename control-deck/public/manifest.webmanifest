@@ -1,0 +1,17 @@
+{
+  "name": "Control Deck",
+  "short_name": "ControlDeck",
+  "description": "Self-hosted business dashboard + Rick Command Center",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e8efe9",
+  "theme_color": "#1c2a24",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

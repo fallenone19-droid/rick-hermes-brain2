@@ -1,0 +1,492 @@
+/**
+ * RickDataAdapter — read-only access to Rick memory / read models.
+ * Rick remains canonical. Cache is projection-only.
+ */
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { getDb, settingGet, settingSet } from "./db.js";
+import { redactSecretsInText } from "./security.js";
+
+function rickRoot() {
+  const fromEnv = process.env.RICK_ROOT || settingGet("rick_root");
+  if (fromEnv) return path.resolve(fromEnv);
+  // sibling: control-deck/../ = Rick workspace
+  return path.resolve(path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), ".."));
+}
+
+function memoryRoot() {
+  const override = process.env.RICK_MEMORY_PATH || settingGet("rick_memory_path");
+  if (override) return path.resolve(override);
+  return path.join(rickRoot(), ".hermes", "memory");
+}
+
+function safeReadJson(file, fallback = null) {
+  try {
+    if (!existsSync(file)) return fallback;
+    const raw = readFileSync(file, "utf8");
+    return JSON.parse(redactSecretsInText(raw));
+  } catch {
+    return fallback;
+  }
+}
+
+function listJsonFiles(dir, limit = 50) {
+  if (!existsSync(dir)) return [];
+  try {
+    return readdirSync(dir)
+      .filter((f) => f.endsWith(".json"))
+      .map((f) => {
+        const p = path.join(dir, f);
+        const st = statSync(p);
+        return { file: f, path: p, mtime: st.mtimeMs };
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function isRickIntegrationEnabled() {
+  const flag =
+    settingGet("rick_integration_enabled") ||
+    process.env.RICK_INTEGRATION_ENABLED ||
+    "true";
+  return String(flag).toLowerCase() !== "false" && flag !== "0";
+}
+
+export function getRickOnlineStatus() {
+  if (!isRickIntegrationEnabled()) {
+    return { online: false, status: "DISABLED", detail: "RICK_INTEGRATION_ENABLED=false" };
+  }
+  const root = rickRoot();
+  const mem = memoryRoot();
+  const packageJson = path.join(root, "package.json");
+  if (!existsSync(packageJson)) {
+    return { online: false, status: "NOT_CONNECTED", detail: `Rick root missing: ${root}` };
+  }
+  // Presence of memory dir or package = reachable filesystem read model
+  const hasMemory = existsSync(mem);
+  return {
+    online: hasMemory,
+    status: hasMemory ? "CONNECTED" : "DEGRADED",
+    detail: hasMemory ? "Rick memory readable" : "Rick package found but memory missing",
+    root,
+    memory: mem,
+  };
+}
+
+function cacheGet(key) {
+  const row = getDb().prepare("SELECT payload, fetched_at FROM rick_cache WHERE key = ?").get(key);
+  if (!row) return null;
+  try {
+    return { data: JSON.parse(row.payload), fetchedAt: row.fetched_at };
+  } catch {
+    return null;
+  }
+}
+
+function cacheSet(key, data) {
+  const payload = redactSecretsInText(JSON.stringify(data));
+  getDb()
+    .prepare(
+      `INSERT INTO rick_cache (key, payload, fetched_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at`,
+    )
+    .run(key, payload, new Date().toISOString());
+}
+
+export function readWorkers() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, workers: [], detail: status.detail };
+  const store = safeReadJson(path.join(memoryRoot(), "workers", "store.json"), { workers: [] });
+  const workers = Array.isArray(store.workers)
+    ? store.workers
+    : Array.isArray(store)
+      ? store
+      : Object.values(store.byId || store.agents || {});
+  const mapped = workers.map((w) => ({
+    id: w.id || w.workerId || "unknown",
+    name: w.name || w.label || w.id,
+    type: w.type || w.role || w.kind || "unknown",
+    status: w.status || w.state || "UNKNOWN",
+    currentTask: w.currentTaskId || w.currentTask || w.taskId || null,
+    lastActivity: w.lastActivityAt || w.updatedAt || w.lastSeenAt || null,
+    recentResult: w.lastResult || w.recentResult || null,
+    verification: w.verification || w.lastVerification || null,
+    reliability: w.reliability ?? w.score ?? null,
+    location: w.location || w.provider || w.runtime || null,
+  }));
+  cacheSet("workers", mapped);
+  return { status: "CONNECTED", workers: mapped, detail: null };
+}
+
+export function readTasks() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, tasks: [], detail: status.detail };
+  const mem = memoryRoot();
+  const candidates = [
+    path.join(mem, "rick-work-tasks.json"),
+    path.join(mem, "tasks", "store.json"),
+    path.join(mem, "execution", "tasks.json"),
+  ];
+  let tasks = [];
+  for (const c of candidates) {
+    const data = safeReadJson(c, null);
+    if (!data) continue;
+    if (Array.isArray(data)) tasks = data;
+    else if (Array.isArray(data.tasks)) tasks = data.tasks;
+    else if (data.byId) tasks = Object.values(data.byId);
+    if (tasks.length) break;
+  }
+  const mapped = tasks.slice(0, 200).map((t) => ({
+    id: t.id || t.taskId,
+    title: t.title || t.name || t.summary || t.id,
+    project: t.projectId || t.project || t.projectName || null,
+    owner: t.owner || t.assignee || t.workerId || null,
+    priority: t.priority || null,
+    status: t.status || t.state || "UNKNOWN",
+    phase: t.phase || t.currentPhase || null,
+    lastActivity: t.updatedAt || t.lastActivityAt || null,
+    blockedReason: t.blockedReason || t.blockReason || null,
+    verification: t.verification || t.verificationStatus || null,
+  }));
+  cacheSet("tasks", mapped);
+  return { status: "CONNECTED", tasks: mapped, detail: mapped.length ? null : "NO DATA" };
+}
+
+export function readProjects() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, projects: [], detail: status.detail };
+  const mem = memoryRoot();
+  const projects = [];
+  const factory = safeReadJson(path.join(mem, "software-factory", "projects.json"), null);
+  if (factory) {
+    const list = Array.isArray(factory) ? factory : factory.projects || Object.values(factory.byId || {});
+    for (const p of list) {
+      projects.push({
+        id: p.id,
+        name: p.name || p.title || p.id,
+        kind: "software",
+        status: p.status || "UNKNOWN",
+        updatedAt: p.updatedAt || null,
+      });
+    }
+  }
+  const books = listJsonFiles(path.join(mem, "books"), 20);
+  for (const f of books) {
+    const p = safeReadJson(f.path, {});
+    projects.push({
+      id: p.id || f.file,
+      name: p.title || p.name || f.file,
+      kind: "book",
+      status: p.status || "UNKNOWN",
+      updatedAt: new Date(f.mtime).toISOString(),
+    });
+  }
+  const opps = safeReadJson(path.join(mem, "opportunities", "store.json"), null);
+  if (opps) {
+    const list = Array.isArray(opps) ? opps : opps.opportunities || [];
+    for (const o of list.slice(0, 30)) {
+      projects.push({
+        id: o.id,
+        name: o.title || o.name || o.id,
+        kind: o.category || "opportunity",
+        status: o.status || "UNKNOWN",
+        updatedAt: o.updatedAt || null,
+      });
+    }
+  }
+  cacheSet("projects", projects);
+  return {
+    status: "CONNECTED",
+    projects,
+    detail: projects.length ? null : "NO DATA",
+  };
+}
+
+export function readResearch() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, runs: [], detail: status.detail };
+  const dir = path.join(memoryRoot(), "research", "runs");
+  const files = listJsonFiles(dir, 40);
+  const runs = files.map((f) => {
+    const r = safeReadJson(f.path, {});
+    return {
+      id: r.id || f.file,
+      question: r.question || r.query || r.title || "—",
+      mode: r.mode || r.researchMode || null,
+      sourceCount: r.sourceCount ?? r.sources?.length ?? null,
+      freshness: r.freshness || r.updatedAt || new Date(f.mtime).toISOString(),
+      conflicts: r.conflicts || r.conflictCount || null,
+      claims: r.claims?.length ?? r.claimCount ?? null,
+      evidence: r.evidence?.length ?? r.evidenceCount ?? null,
+      stage13: r.stage13 || r.stage13Result || null,
+      status: r.status || "UNKNOWN",
+    };
+  });
+  cacheSet("research", runs);
+  return { status: "CONNECTED", runs, detail: runs.length ? null : "NO DATA" };
+}
+
+export function readTrends() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, trends: [], detail: status.detail };
+  const dir = path.join(memoryRoot(), "trends");
+  let trends = [];
+  const store = safeReadJson(path.join(dir, "store.json"), null);
+  if (store) {
+    trends = Array.isArray(store) ? store : store.trends || Object.values(store.byId || {});
+  } else {
+    for (const f of listJsonFiles(dir, 30)) {
+      const t = safeReadJson(f.path, {});
+      if (t.topic || t.name) trends.push(t);
+    }
+  }
+  const mapped = trends.slice(0, 50).map((t) => ({
+    topic: t.topic || t.name || t.id,
+    direction: t.direction || t.trend || null,
+    momentum: t.momentum ?? null,
+    confidence: t.confidence ?? null,
+    timeWindow: t.timeWindow || t.window || null,
+    sourceQuality: t.sourceQuality || t.quality || null,
+    limitations: t.limitations || t.caveats || null,
+    lastUpdate: t.updatedAt || t.lastUpdate || null,
+  }));
+  cacheSet("trends", mapped);
+  return { status: "CONNECTED", trends: mapped, detail: mapped.length ? null : "NO DATA" };
+}
+
+export function readOpportunities() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, opportunities: [], detail: status.detail };
+  const store = safeReadJson(path.join(memoryRoot(), "opportunities", "store.json"), null);
+  const scoutDir = path.join(memoryRoot(), "scout-runs");
+  let list = [];
+  if (store) {
+    list = Array.isArray(store) ? store : store.opportunities || Object.values(store.byId || {});
+  }
+  if (!list.length) {
+    for (const f of listJsonFiles(scoutDir, 10)) {
+      const run = safeReadJson(f.path, {});
+      const opps = run.opportunities || run.results || [];
+      list.push(...opps);
+    }
+  }
+  const mapped = list.slice(0, 50).map((o) => ({
+    id: o.id,
+    title: o.title || o.name || o.id,
+    category: o.category || o.type || null,
+    confidence: o.confidence ?? null,
+    trend: o.trend || null,
+    status: o.status || "UNKNOWN",
+    validation: o.validation || o.validationStatus || null,
+    automationFit: o.automationFit || o.fit || null,
+    nextAction: o.nextAction || o.action || null,
+    killRevisit: o.killRevisit || o.disposition || null,
+  }));
+  cacheSet("opportunities", mapped);
+  return { status: "CONNECTED", opportunities: mapped, detail: mapped.length ? null : "NO DATA" };
+}
+
+export function readAnalytics() {
+  const status = getRickOnlineStatus();
+  if (!status.online) {
+    return { status: status.status, snapshots: [], anomalies: [], goals: [], detail: status.detail };
+  }
+  const store = safeReadJson(path.join(memoryRoot(), "analytics", "store.json"), {
+    snapshots: [],
+    anomalies: [],
+    goals: [],
+    observations: [],
+  });
+  const snapshots = (store.snapshots || []).slice(0, 20);
+  const anomalies = (store.anomalies || []).slice(0, 30);
+  const goals = (store.goals || []).slice(0, 20);
+  const dataQuality = store.dataQuality || store.quality || null;
+  cacheSet("analytics", { snapshots, anomalies, goals, dataQuality });
+  return {
+    status: "CONNECTED",
+    snapshots,
+    anomalies,
+    goals,
+    dataQuality,
+    detail:
+      snapshots.length || anomalies.length || goals.length ? null : "NO DATA",
+  };
+}
+
+export function readApprovals() {
+  const status = getRickOnlineStatus();
+  if (!status.online) return { status: status.status, approvals: [], detail: status.detail };
+  const mem = memoryRoot();
+  const files = [
+    path.join(mem, "rick-approvals.json"),
+    path.join(mem, "rick-tool-approvals.json"),
+  ];
+  const approvals = [];
+  for (const f of files) {
+    const data = safeReadJson(f, null);
+    if (!data) continue;
+    const list = Array.isArray(data) ? data : data.approvals || data.pending || [];
+    for (const a of list) {
+      approvals.push({
+        id: a.id,
+        title: a.title || a.action || a.tool || a.id,
+        status: a.status || "PENDING",
+        risk: a.risk || a.level || null,
+        createdAt: a.createdAt || a.at || null,
+        detail: a.detail || a.reason || null,
+        source: path.basename(f),
+      });
+    }
+  }
+  cacheSet("approvals", approvals);
+  return { status: "CONNECTED", approvals, detail: approvals.length ? null : "NO DATA" };
+}
+
+export function readActivity() {
+  const status = getRickOnlineStatus();
+  const events = [];
+  if (status.online) {
+    const mem = memoryRoot();
+    const sources = [
+      path.join(mem, "control-deck-analytics", "events.jsonl"),
+      path.join(mem, "feedback", "events.jsonl"),
+      path.join(mem, "system-events.jsonl"),
+    ];
+    for (const f of sources) {
+      if (!existsSync(f)) continue;
+      try {
+        const lines = readFileSync(f, "utf8").trim().split("\n").slice(-40);
+        for (const line of lines) {
+          try {
+            const ev = JSON.parse(redactSecretsInText(line));
+            events.push({
+              at: ev.at || ev.createdAt || null,
+              type: ev.type || ev.kind || "EVENT",
+              detail: redactSecretsInText(JSON.stringify(ev)).slice(0, 240),
+              source: path.basename(path.dirname(f)) + "/" + path.basename(f),
+            });
+          } catch {
+            /* skip */
+          }
+        }
+      } catch {
+        /* skip */
+      }
+    }
+  }
+  // Always include local Control Deck system events
+  const local = getDb()
+    .prepare(`SELECT kind, detail, at FROM system_events ORDER BY id DESC LIMIT 30`)
+    .all();
+  for (const e of local) {
+    events.push({
+      at: e.at,
+      type: e.kind,
+      detail: redactSecretsInText(e.detail || ""),
+      source: "control-deck",
+    });
+  }
+  events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return {
+    status: status.online ? "CONNECTED" : status.status,
+    events: events.slice(0, 80),
+    detail: events.length ? null : "NO DATA",
+  };
+}
+
+export function readOverview() {
+  const conn = getRickOnlineStatus();
+  if (!conn.online) {
+    return {
+      status: conn.status,
+      online: false,
+      detail: conn.detail,
+      autonomyMode: null,
+      activeTasks: null,
+      queuedTasks: null,
+      blockedTasks: null,
+      activeWorkers: null,
+      latestScout: null,
+      latestResearch: null,
+      latestSoftwareProject: null,
+      waitingApprovals: null,
+      latestAnalyticsSync: null,
+      securityStatus: null,
+    };
+  }
+  const tasks = readTasks().tasks;
+  const workers = readWorkers().workers;
+  const research = readResearch().runs;
+  const approvals = readApprovals().approvals;
+  const projects = readProjects().projects.filter((p) => p.kind === "software");
+  const autonomy = safeReadJson(
+    path.join(memoryRoot(), "rick-autonomy-enforcement.json"),
+    null,
+  );
+  const scoutFiles = listJsonFiles(path.join(memoryRoot(), "scout-runs"), 1);
+  const latestScout = scoutFiles[0]
+    ? safeReadJson(scoutFiles[0].path, { id: scoutFiles[0].file })
+    : null;
+  const cdSync = safeReadJson(
+    path.join(memoryRoot(), "control-deck-analytics", "latest-sync.json"),
+    null,
+  );
+  const cyber = safeReadJson(path.join(memoryRoot(), "cyber", "status.json"), null);
+
+  const activeTasks = tasks.filter((t) =>
+    /active|running|in_progress/i.test(String(t.status)),
+  ).length;
+  const queuedTasks = tasks.filter((t) => /queue|pending|waiting/i.test(String(t.status))).length;
+  const blockedTasks = tasks.filter((t) => /block/i.test(String(t.status)) || t.blockedReason).length;
+  const activeWorkers = workers.filter((w) =>
+    /active|busy|running|online/i.test(String(w.status)),
+  ).length;
+
+  return {
+    status: "CONNECTED",
+    online: true,
+    detail: conn.detail,
+    autonomyMode: autonomy?.mode || autonomy?.level || autonomy?.status || "UNKNOWN",
+    activeTasks,
+    queuedTasks,
+    blockedTasks,
+    activeWorkers,
+    latestScout: latestScout
+      ? { id: latestScout.id, at: latestScout.finishedAt || latestScout.at || null }
+      : null,
+    latestResearch: research[0]
+      ? { id: research[0].id, question: research[0].question, status: research[0].status }
+      : null,
+    latestSoftwareProject: projects[0] || null,
+    waitingApprovals: approvals.filter((a) => /pending|waiting/i.test(String(a.status))).length,
+    latestAnalyticsSync: cdSync,
+    securityStatus: cyber?.status || cyber?.overall || "UNKNOWN",
+  };
+}
+
+export function syncRickCache() {
+  const started = Date.now();
+  const overview = readOverview();
+  readTasks();
+  readWorkers();
+  readProjects();
+  readResearch();
+  readTrends();
+  readOpportunities();
+  readAnalytics();
+  readApprovals();
+  readActivity();
+  settingSet("rick_last_sync_at", new Date().toISOString());
+  return {
+    ok: overview.online,
+    durationMs: Date.now() - started,
+    status: overview.status,
+  };
+}
+
+export function getCachedOrEmpty(key) {
+  return cacheGet(key);
+}

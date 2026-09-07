@@ -62,4 +62,7 @@ scripts/cybersecurity/generated/*.ps1
 scripts/cybersecurity/generated/*.sh
 
 # Separate Control Deck app — do not merge into Rick
-control-deck/
+control-deck/data/
+control-deck/.env
+control-deck/**/*.db
+control-deck/**/*.db-*
