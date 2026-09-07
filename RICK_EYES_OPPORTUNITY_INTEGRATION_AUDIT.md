@@ -48,7 +48,8 @@ npm run smoke:eyes-opportunity
 npm run audit:eyes-opportunity
 ```
 
-`audit:eyes-opportunity`: PASS (27/27).
+`audit:eyes-opportunity`: PASS (27/27).  
+Eyes 1–13 + Opportunity + Phase 2 + Phase 9: **PASS**.
 
 ---
 

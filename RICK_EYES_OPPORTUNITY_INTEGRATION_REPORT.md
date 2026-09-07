@@ -103,7 +103,7 @@ Phase 9 and Phase 2 were parallel systems with no shared ResearchRun link.
 ## 23–24. Tests / regressions
 
 `smoke:eyes-opportunity` + `audit:eyes-opportunity` PASS.  
-Eyes 1–13 + Phase 2: run after commit.
+Eyes Stages 1–13 + Opportunity Integration + Phase 2 + Phase 9: **PASS**.
 
 ---
 
