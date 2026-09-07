@@ -37,6 +37,14 @@ import {
   type ExecuteResearchSearchOpts,
   type ExecuteResearchSearchResult,
 } from "@/lib/rick-research/execute-search";
+import {
+  executePageFetches,
+  type ExecutePageFetchResult,
+} from "@/lib/rick-research/execute-page-fetch";
+import type { PageFetchDeps } from "@/lib/rick-research/adapters/page-fetch";
+import {
+  PAGE_FETCH_DEFAULT_MAX_PAGES,
+} from "@/lib/rick-research/adapters/page-fetch-types";
 
 export type ResearchRunOpts = {
   question: string;
@@ -46,8 +54,14 @@ export type ResearchRunOpts = {
   /** Promote a Phase 0 queued request into a real run */
   queueId?: string;
   maxResults?: number;
+  /** Max search results to open via PAGE_FETCH (Stage 4). Default 5. */
+  maxPages?: number;
+  /** When false, skip page fetch even in live mode (search-only). Default true for live/mixed. */
+  fetchPages?: boolean;
   /** Test injection — Brave fetch / key. Never used in production UI. */
   braveDeps?: ExecuteResearchSearchOpts["braveDeps"];
+  /** Test injection — page fetch HTTP. */
+  pageFetchDeps?: PageFetchDeps;
 };
 
 function nicheFromQuestion(question: string): string {
@@ -117,27 +131,44 @@ function attachSignalClaims(
   }
 }
 
-/** User-visible live research summary (Stage 3). */
+/** User-visible live research summary (Stage 3+4). */
 export function formatLiveResearchReport(run: ResearchRun): string {
-  const live = run.evidence.filter((e) => e.dataKind === "LIVE");
-  const provider =
-    live.find((e) => e.metadata?.searchProvider)?.metadata?.searchProvider ??
-    (run.mode === "live" || run.mode === "mixed" ? "brave" : undefined);
+  const searchEv = run.evidence.filter(
+    (e) => e.metadata?.evidenceKind === "SEARCH_RESULT" || e.metadata?.searchProvider,
+  );
+  const pageEv = run.evidence.filter(
+    (e) => e.metadata?.evidenceKind === "PAGE_CONTENT",
+  );
+  const provider = searchEv.some((e) => e.metadata?.searchProvider === "brave")
+    ? "Brave Search"
+    : undefined;
   const retrieved =
-    live[0]?.retrievedAt ?? run.completedAt ?? run.startedAt ?? run.createdAt;
+    pageEv[0]?.retrievedAt ??
+    searchEv[0]?.retrievedAt ??
+    run.completedAt ??
+    run.startedAt ??
+    run.createdAt;
 
   const lines = [
     `Research mode: ${run.mode.toUpperCase()}`,
     `Status: ${run.status}`,
     `Retrieved: ${retrieved}`,
-    provider ? `Provider: Brave Search` : null,
+    provider ? `Provider: ${provider}` : null,
     `Query: ${run.question}`,
     "",
-    "Sources found:",
-    ...(live.length
-      ? live.map(
+    "Search results (snippets — not page-verified):",
+    ...(searchEv.length
+      ? searchEv.map(
           (e) =>
-            `- ${e.title}\n  URL: ${e.url ?? "(none)"}\n  Domain: ${e.sourceName}\n  dataKind: ${e.dataKind}\n  retrievedAt: ${e.retrievedAt}`,
+            `- [SEARCH] ${e.title}\n  URL: ${e.url ?? "(none)"}\n  Domain: ${e.sourceName}\n  retrievedAt: ${e.retrievedAt}`,
+        )
+      : ["- (none)"]),
+    "",
+    "Pages opened (extracted content):",
+    ...(pageEv.length
+      ? pageEv.map(
+          (e) =>
+            `- [PAGE] ${e.title}\n  URL: ${e.url ?? "(none)"}\n  Domain: ${e.sourceName}\n  discoveredFrom: ${String(e.metadata?.discoveredFromEvidenceId ?? "(unknown)")}\n  truncated: ${String(e.metadata?.truncated ?? false)}\n  retrievedAt: ${e.retrievedAt}`,
         )
       : ["- (none)"]),
     "",
@@ -237,10 +268,17 @@ export async function runResearch(
   }
 
   // Collect legacy docs: fixture mode = fixtures; mixed = fixtures+page; live = page fetch only (no fixtures).
+  // When Stage 3 search succeeded, skip static known-URL web collect — Stage 4 opens search URLs instead.
   const sources = sourcesForMode(mode).filter((s) => {
     if (s.kind === "manual" && !opts.manualNotes?.trim()) return false;
-    // Live: never pull fixture sources even if somehow listed
     if (mode === "live" && s.kind === "fixture") return false;
+    if (
+      (mode === "live" || mode === "mixed") &&
+      searchResult?.status === "READY" &&
+      s.kind === "web"
+    ) {
+      return false;
+    }
     return true;
   });
 
@@ -250,11 +288,11 @@ export async function runResearch(
   let docs = rankDocsByCredibility(dedupeDocs(collected), sources);
   let evidence = buildEvidenceFromDocs(runId, opts.question, docs, sources);
 
-  // Merge Brave LIVE search evidence (Stage 3)
+  // Merge Brave LIVE search evidence (Stage 3) — keep as SEARCH_RESULT, not page content
+  let pageFetchResult: ExecutePageFetchResult | undefined;
   if (searchResult?.status === "READY" && searchResult.evidence.length) {
     evidence = [...searchResult.evidence, ...evidence];
     docs = [...evidenceToDocs(searchResult.evidence), ...docs];
-    // Register Brave as a logical source for scoring/card SOURCES list
     if (!sources.some((s) => s.id === "brave_search")) {
       sources.push({
         id: "brave_search",
@@ -264,6 +302,61 @@ export async function runResearch(
         credibility: "medium",
         notes: "Live GENERAL_WEB_SEARCH provider (Stage 3)",
       });
+    }
+
+    // Stage 4: open top search results via PAGE_FETCH (separate evidence objects)
+    const shouldFetchPages =
+      opts.fetchPages !== false && (mode === "live" || mode === "mixed");
+    if (shouldFetchPages) {
+      const maxPages = opts.maxPages ?? PAGE_FETCH_DEFAULT_MAX_PAGES;
+      pageFetchResult = await executePageFetches({
+        runId,
+        query: opts.question,
+        mode,
+        requireLive: mode === "live",
+        maxPages,
+        pageFetchDeps: opts.pageFetchDeps,
+        targets: searchResult.evidence
+          .filter((e) => typeof e.url === "string" && e.url.length > 0)
+          .map((e) => ({
+            url: e.url!,
+            discoveredFromEvidenceId: e.id,
+            searchTitle: e.title,
+          })),
+      });
+      runWarnings.push(...pageFetchResult.warnings);
+
+      if (pageFetchResult.evidence.length) {
+        evidence = [...evidence, ...pageFetchResult.evidence];
+        docs = [...docs, ...evidenceToDocs(pageFetchResult.evidence)];
+        if (!sources.some((s) => s.id === "web_page_fetch")) {
+          sources.push({
+            id: "web_page_fetch",
+            name: "HTTP Page Fetch",
+            kind: "web",
+            sourceType: "web",
+            credibility: "medium",
+            notes: "Stage 4 PAGE_FETCH — extracted page content",
+          });
+        }
+      }
+
+      if (
+        pageFetchResult.attempted > 0 &&
+        pageFetchResult.succeeded === 0 &&
+        searchResult.evidence.length > 0
+      ) {
+        runWarnings.push(
+          "Search results were retrieved, but source pages could not be verified/read. Snippets are NOT equivalent to fetched page content.",
+        );
+      } else if (
+        pageFetchResult.status === "PARTIAL" ||
+        (pageFetchResult.succeeded > 0 && pageFetchResult.failed > 0)
+      ) {
+        runWarnings.push(
+          `Page fetch partial: ${pageFetchResult.succeeded} opened, ${pageFetchResult.failed} failed/blocked.`,
+        );
+      }
     }
   } else if (searchResult?.status === "NO_RESULTS") {
     runWarnings.push(
@@ -303,7 +396,6 @@ export async function runResearch(
     );
   }
 
-  // Live success with search: prefer scoring signals from search docs too
   const scored = scoreOpportunity({
     niche: nicheFromQuestion(opts.question),
     lane: opts.lane,
@@ -330,14 +422,34 @@ export async function runResearch(
     (e) =>
       e.dataKind === "LIVE" && e.metadata?.searchProvider === "brave",
   );
+  const hasPageContent = evidence.some(
+    (e) => e.metadata?.evidenceKind === "PAGE_CONTENT",
+  );
   const hasOkDocs = docs.some((d) => d.ok);
   const hasRealEvidence = evidence.some((e) => e.dataKind !== "UNKNOWN");
 
   let status: ResearchRun["status"];
-  if (mode === "live" && searchResult?.status === "NO_RESULTS" && !hasLiveSearch) {
+  if (
+    mode === "live" &&
+    pageFetchResult &&
+    pageFetchResult.attempted > 0 &&
+    pageFetchResult.succeeded === 0 &&
+    hasLiveSearch
+  ) {
+    // Search-only: pages all failed — partial (snippets retained, labeled)
+    status = "partial";
+  } else if (
+    pageFetchResult &&
+    pageFetchResult.succeeded > 0 &&
+    pageFetchResult.failed > 0
+  ) {
+    status = "partial";
+  } else if (mode === "live" && searchResult?.status === "NO_RESULTS" && !hasLiveSearch) {
     status = hasOkDocs && hasRealEvidence ? "partial" : "completed";
   } else if (hasOkDocs && hasRealEvidence) {
-    status = "completed";
+    status = hasPageContent || mode === "fixture" || !pageFetchResult
+      ? "completed"
+      : "completed";
   } else if (hasOkDocs) {
     status = "partial";
   } else {

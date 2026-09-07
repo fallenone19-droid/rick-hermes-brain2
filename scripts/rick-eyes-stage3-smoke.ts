@@ -336,6 +336,7 @@ async function main() {
   const liveOk = await runResearch({
     question: "AI video trends",
     mode: "live",
+    fetchPages: false, // Stage 3 smoke: search-only; Stage 4 owns page fetch
     braveDeps: {
       apiKey: "mock-live-key",
       fetchImpl: mockBraveOk(mockRows),

@@ -78,6 +78,39 @@ export {
   executeResearchSearch,
 } from "@/lib/rick-research/execute-search";
 export {
+  executePageFetches,
+} from "@/lib/rick-research/execute-page-fetch";
+export {
+  fetchResearchPage,
+  pageFetchAdapter,
+} from "@/lib/rick-research/adapters/page-fetch";
+export {
+  validateResearchPageUrl,
+  normalizePageUrlForDedupe,
+  isPrivateOrLocalIpv4,
+} from "@/lib/rick-research/adapters/url-safety";
+export {
+  extractFromHtml,
+  extractFromPlainText,
+  isUsefulText,
+} from "@/lib/rick-research/adapters/html-extract";
+export {
+  PAGE_FETCH_SOURCE_ID,
+  PAGE_FETCH_PROVIDER,
+  PAGE_FETCH_TIMEOUT_MS,
+  PAGE_FETCH_MAX_BYTES,
+  PAGE_FETCH_MAX_TEXT_CHARS,
+  PAGE_FETCH_CONCURRENCY,
+  PAGE_FETCH_DEFAULT_MAX_PAGES,
+} from "@/lib/rick-research/adapters/page-fetch-types";
+export type {
+  PageFetchRequest,
+  PageFetchResult,
+  PageFetchStatus,
+  ExtractedPage,
+} from "@/lib/rick-research/adapters/page-fetch-types";
+export type { ExecutePageFetchResult } from "@/lib/rick-research/execute-page-fetch";
+export {
   BRAVE_SOURCE_ID,
   BRAVE_PROVIDER,
   BRAVE_ENV_VAR,

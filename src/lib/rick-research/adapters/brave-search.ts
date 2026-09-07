@@ -175,6 +175,7 @@ export function normalizeBraveResults(opts: {
       rawEvidence: excerpt || undefined,
       claims: [],
       metadata: {
+        evidenceKind: "SEARCH_RESULT",
         searchProvider: BRAVE_PROVIDER,
         searchProviderSourceId: BRAVE_SOURCE_ID,
         destinationDomain: domain,

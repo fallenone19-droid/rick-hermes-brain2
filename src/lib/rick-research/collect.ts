@@ -1,6 +1,12 @@
+/**
+ * Legacy collect path — fixtures/manual unchanged.
+ * Known-URL web sources use Stage 4 PAGE_FETCH adapter (SSRF-safe).
+ */
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { CollectedDoc, ResearchSource } from "@/lib/rick-research/types";
+import { fetchResearchPage } from "@/lib/rick-research/adapters/page-fetch";
+import { newResearchId } from "@/lib/rick-research/ids";
 
 const FIXTURE_DIR = path.join(
   process.cwd(),
@@ -13,34 +19,6 @@ const FIXTURE_DIR = path.join(
 async function readFixture(name: string): Promise<string> {
   const full = path.join(FIXTURE_DIR, name);
   return fs.readFile(full, "utf8");
-}
-
-async function fetchWeb(url: string): Promise<{ ok: boolean; text: string; error?: string }> {
-  try {
-    const res = await fetch(url, {
-      headers: { "User-Agent": "RickResearchBot/0.1 (+local)" },
-      signal: AbortSignal.timeout(12000),
-    });
-    if (!res.ok) {
-      return { ok: false, text: "", error: `HTTP ${res.status}` };
-    }
-    const text = await res.text();
-    // Keep a bounded plain-ish excerpt
-    const stripped = text
-      .replace(/<script[\s\S]*?<\/script>/gi, " ")
-      .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 6000);
-    return { ok: true, text: stripped };
-  } catch (err) {
-    return {
-      ok: false,
-      text: "",
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
 }
 
 export async function collectFromSources(
@@ -94,16 +72,23 @@ export async function collectFromSources(
     }
 
     if (source.kind === "web" && source.url) {
-      const result = await fetchWeb(source.url);
+      const result = await fetchResearchPage({
+        url: source.url,
+        runId: newResearchId("rr"),
+        query: source.name,
+      });
       docs.push({
         sourceId: source.id,
-        title: source.name,
-        url: source.url,
-        text: result.text,
-        collectedAt: now,
+        title: result.page?.title || source.name,
+        url: result.finalUrl ?? source.url,
+        text: result.page?.text ?? "",
+        collectedAt: result.retrievedAt || now,
         dataKind: "LIVE",
-        ok: result.ok,
-        error: result.error,
+        ok: result.status === "SUCCESS",
+        error:
+          result.status === "SUCCESS"
+            ? undefined
+            : result.errorMessage ?? result.status,
       });
     }
   }

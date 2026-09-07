@@ -113,6 +113,33 @@ const DESCRIPTORS: ResearchSourceDescriptor[] = [
     notes: "Policy/constraint patterns only — not viewership claims.",
   },
   {
+    id: "web_page_fetch",
+    name: "HTTP Page Fetch",
+    sourceType: "web",
+    kind: "web",
+    capabilities: ["PAGE_FETCH"],
+    enabled: true,
+    supportsModes: ["live", "mixed"],
+    outputDataKinds: ["LIVE"],
+    requiresCredentials: false,
+    trustWeight: 0.7,
+    trustScore: heuristicTrust(
+      0.7,
+      "Generic LIVE page retrieval with SSRF guards — Stage 4 PAGE_FETCH",
+    ),
+    credibility: "medium",
+    description:
+      "Fetches arbitrary validated http(s) URLs for research. SSRF-blocked for localhost/private ranges. Not a search index.",
+    rateLimitNotes: "Bounded concurrency (default 4); timeout 12s; max body 1.5MB; max text 40k chars.",
+    notes:
+      "Stage 4 general PAGE_FETCH adapter. Prefer this for search→page provenance fetches.",
+    metadata: {
+      stage: "eyes-stage4",
+      implementsPageFetch: true,
+      legacyExcludeFromCollect: true,
+    },
+  },
+  {
     id: "web_wikipedia_childrens_lit",
     name: "Wikipedia: Children's literature (page fetch)",
     sourceType: "web",
