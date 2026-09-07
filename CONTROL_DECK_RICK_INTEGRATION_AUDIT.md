@@ -1,312 +1,272 @@
 # CONTROL DECK ↔ RICK INTEGRATION AUDIT
 
 **Date:** 2026-09-07  
-**Re-verified:** 2026-09-07 (second pass — Control Deck source still absent from VM)  
-**Scope:** Verify both codebases are visible; compare Control Deck (claimed) vs Rick bridge (actual). **No feature work. No merge. No rebuild.**
+**Re-verified:** after partial Control Deck upload (`server.js` + root docs)  
+**Scope:** Verify both codebases; compare contracts. **No feature work. No merge. No rebuild.**
 
 ---
 
 ## Scorecard
 
 ```text
-ORIGINAL CONTROL DECK FOUND:          NO
+ORIGINAL CONTROL DECK FOUND:          YES
+  (authentic server.js + package metadata; package INCOMPLETE — lib/routes/public missing)
+
 CONTROL DECK RUNS LOCALLY:            NO
+  (node fails: Cannot find module './lib/seed.js')
+
 CONTROL DECK HANDOFF DOC FOUND:       YES
+
 RICK CONTROL DECK ANALYTICS BRIDGE FOUND: YES
 
 CURRENT CONTROL DECK → RICK CONTRACT: INCOMPATIBLE
-  (based on handoff vs Rick adapter; CD source not present to re-check)
 
 LIVE PLATFORM DATA CURRENTLY AVAILABLE: NO
+
 SAMPLE DATA PRESENT:                  UNKNOWN IN THIS ENV
-  (handoff CLAIMS sample seed on first boot; cannot verify without CD source/db)
+  (seedSampleData() referenced in server.js; lib/seed.js not uploaded — cannot run)
 
 FIRST-RUN SETUP:                      NOT IMPLEMENTED
-  (handoff: buyer must hand-edit .env before boot — not code-verified)
+  (SETUP/.env.example: hand-edit DASHBOARD_PASSWORD, SESSION_SECRET, RICK_API_KEY before boot)
 
 PLATFORM CONNECTION WIZARD:           PARTIAL
-  (handoff: /settings/instructions wizard EXISTS after boot — not code-verified)
+  (server.js routes /settings/instructions + /settings/credentials — handlers not uploaded)
 
 RICK COMMAND CENTER:                  NOT IMPLEMENTED
-  (handoff: no Rick Command Center section in CD; Rick has separate /command UI)
+  (CD nav has Overview/platform/ads/settings only; no Rick sections)
 
-CONTROL DECK INTERNAL READ API:       NOT IMPLEMENTED
-  (handoff does not document /api/analytics/{businesses,metrics,health};
-   Rick bridge requires those paths today)
+CONTROL DECK INTERNAL READ API:       PARTIAL
+  (EXISTS: GET /api/ledger/summary + /api/ledger/platform/:id
+   MISSING vs Rick bridge: GET /api/analytics/{businesses,metrics,health})
 
 CONTROL DECK LICENSING:               NOT CONFIGURED
-  (handoff: Lemon Squeezy account not created; LICENSE_BYPASS for owner machines)
+  (code paths /activate + licenseStatus exist; Lemon Squeezy IDs blank in .env.example)
 
 PWA:                                  PARTIAL
-  (handoff: manifest + non-caching SW claimed; not code-verified in this env)
+  (server.js whitelists manifest/sw/icons; public/ not uploaded)
 
 SECURITY:                             NEEDS REVIEW
-  (handoff describes strong boot checks/CSP/rate limits; cannot review source here)
+  (assertSecureConfig + headers + layered auth visible in server.js; lib/security.js not uploaded)
 ```
-
-### Re-scan result (second pass)
-
-Filesystem + remotes rechecked. Still **no** `server.js` / `lib/db.js` / `routes/` Control Deck tree.  
-Linked cloud repos: **Rick only** (`rick-hermes-brain2`). Uploads: handoff markdown only.  
-**Cannot** validate handoff claims against implementation until the CD package is attached as a sibling.
-
-### Visibility check (this cloud VM)
-
-| Artifact | Path / evidence | Present |
-|----------|-----------------|---------|
-| Rick app | `/workspace` (`package.json`, `src/`, Next.js) | **YES** |
-| Rick CD Analytics Bridge | `/workspace/src/lib/rick-control-deck-analytics/` | **YES** |
-| Rick interface contract | `/workspace/RICK_CONTROL_DECK_INTERFACE_CONTRACT.md` | **YES** |
-| Control Deck handoff | `/workspace/CONTROL_DECK_HANDOFF.md` | **YES** |
-| Control Deck `server.js` | expected at CD package root | **NO** |
-| Control Deck `lib/`, `routes/`, `public/` | per handoff tree | **NO** |
-| Control Deck `.env.example` | per handoff | **NO** |
-| Control Deck `data/app.db` | runtime | **NO** |
-
-**Node here:** `v22.14.0` (meets handoff’s ≥22.5 requirement) — irrelevant until CD source arrives.
-
-**Blocker:** User message said both projects are accessible; this environment still only has Rick + the handoff markdown. An external action was requested to provide the original Control Deck source as a **sibling** package (do not merge into Rick).
 
 ---
 
-## Handoff vs reality
+## Visibility (this VM)
 
-`CONTROL_DECK_HANDOFF.md` opens with: *“This is the original Control Deck project, packaged as-is…”*  
-**Contradiction:** only the handoff document is present — not the packaged codebase it describes.
+| Artifact | Location | Status |
+|----------|----------|--------|
+| Rick | `/workspace` (Next.js Hermes brain) | **Present** |
+| Rick CD Analytics Bridge | `/workspace/src/lib/rick-control-deck-analytics/` | **Present** |
+| Rick interface contract | `/workspace/RICK_CONTROL_DECK_INTERFACE_CONTRACT.md` | **Present** |
+| Control Deck sibling | `/workspace/control-deck/` (not merged into Rick app; gitignored) | **Partial** |
+| CD `server.js` | verified authentic hand-rolled router | **Present** |
+| CD `lib/`, `routes/`, `public/` | required by server imports | **MISSING** |
+| CD handoff | `/workspace/control-deck/CONTROL_DECK_HANDOFF.md` | **Present** |
+| CD-side Claude audit | `/workspace/control-deck/CONTROL_DECK_RICK_INTEGRATION_AUDIT.md` | **Present** (outdated on Rick) |
 
-Therefore:
+**Boot test:**
 
-- All statements below about Control Deck **implementation** are labeled **HANDOFF-CLAIMED** unless noted as Rick-verified.
-- Do **not** treat handoff as verified truth until source lands and claims are re-checked file-by-file.
+```text
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '.../control-deck/lib/seed.js'
+```
+
+---
+
+## Handoff / Claude audit vs actual `server.js`
+
+| Claim | Evidence in uploaded `server.js` | Verdict |
+|-------|----------------------------------|---------|
+| Hand-rolled `node:http` router | `createServer` + pathname matches | **Confirmed** |
+| PWA whitelist static files | `PUBLIC_FILES` map | **Confirmed** (files missing) |
+| Sample seed on boot | `seedSampleData()` | **Confirmed call** (impl missing) |
+| Browser session + license gates | `requireBrowserAuth`, `requireLicenseBrowser` | **Confirmed** |
+| Rick API separate from browser | `requireRickAuth` → `X-Api-Key` | **Confirmed** |
+| Rick API paths | `/api/ledger/summary`, `/api/ledger/platform/:id` only | **Confirmed** |
+| `/api/analytics/*` | **Not present** | Handoff never claimed these; Rick bridge expects them |
+| Auth header Bearer | Rick returns `missing or invalid X-Api-Key` | **Mismatch** with Rick bridge Bearer token |
+| Settings credential wizard | `/settings/instructions`, `/settings/credentials` | **Confirmed routes** |
+| Ads / OAuth / KDP routes | present in router | **Confirmed routes** (handlers missing) |
+| Claude audit §2 “Rick has no task/worker stores” | Written without current Rick repo | **STALE** — Rick now has Analytics, Workers, Feedback, Scout, etc. |
 
 ---
 
 ## 1. EXISTING CONTROL DECK ARCHITECTURE
 
-**Status:** Architecture known only from handoff — **not confirmed against source**.
-
-**HANDOFF-CLAIMED design:**
+**Verified from `server.js` + `.env.example` + CD docs (impl files not yet present):**
 
 ```text
-server.js          hand-rolled node:http router (no framework)
-lib/               db, auth, security, oauth, ads, seed, layout, license, …
-routes/            dashboard, settings, ads, oauth, auth, license, kdp, api
-public/            PWA assets (whitelist-served)
-data/app.db        SQLite via experimental node:sqlite (runtime; not in package)
-.env               DASHBOARD_PASSWORD, SESSION_SECRET, RICK_API_KEY, OAuth keys, …
+control-deck/                 SEPARATE APP (sibling; not Rick)
+  server.js                   entry + router + auth layering   ✅ uploaded
+  package.json                name: control-deck, engines >=22.5, zero deps ✅
+  .env.example                DASHBOARD_PASSWORD, SESSION_SECRET, RICK_API_KEY, OAuth… ✅
+  lib/*                       db, auth, security, seed, oauth, ads, license… ❌ missing
+  routes/*                    dashboard, api, ads, oauth, kdp… ❌ missing
+  public/*                    PWA assets ❌ missing
+  data/app.db                 runtime SQLite (created on boot)
 ```
 
-**HANDOFF-CLAIMED data model (SQLite):**
+**Auth layers (confirmed):**
 
-| Table | Role |
-|-------|------|
-| `platforms` | Platform registry + status |
-| `credentials` | Content OAuth tokens |
-| `sales` | orders / revenue_cents / fees_cents + `source` |
-| `metrics` | views / engagement + `source` |
-| `import_batches` | KDP CSV/TSV import log |
-| `app_settings` | e.g. 30-day revenue goal |
-| `ad_credentials` | Ads OAuth (separate from content) |
-| `ad_campaigns` | spend / impressions / clicks / conversions + `source` |
+1. Browser session (`requireBrowserAuth`) — dashboard password  
+2. Rick API key (`requireRickAuth`) — `X-Api-Key` header  
+3. License/trial (`requireLicenseBrowser` / `requireLicenseApi`)
 
-**Key CD convention (claimed):** `source` column (`sample` \| `sync` \| `manual` \| …); reads prefer non-sample.
+**Rick-facing API today (confirmed in router):**
 
-**Rick side (verified):** separate Next.js Hermes brain; CD bridge is a READ-ONLY HTTP client only — does not embed CD.
+```text
+GET /api/ledger/summary              X-Api-Key + license
+GET /api/ledger/platform/:id         X-Api-Key + license
+```
+
+No write routes under `/api/ledger/*` in the router (good for Stage 1 read-only intent).
 
 ---
 
 ## 2. WHAT ALREADY WORKS
 
-### Rick (verified in this repo)
+### Rick (verified)
 
-- Control Deck Analytics Bridge Stage 1 **PASS** (fixture-only)
-- Adapter modes: LIVE HTTP / FIXTURE / UNAVAILABLE (no silent fixture on live fail)
-- Sync → Analytics Engine with `CONTROL_DECK_DATA` + upstream provenance
-- Tools: `control_deck_sync`, `control_deck_status`, `control_deck_business_snapshot`
-- Interface contract documented: `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`
-- Honest state: `LIVE CONTROL DECK DATA VERIFIED: NO`
+- Full Hermes brain + Analytics Engine Stage 1  
+- Control Deck Analytics Bridge Stage 1 **PASS** (fixture)  
+- Expects `CONTROL_DECK_ANALYTICS_URL` + Bearer `CONTROL_DECK_ANALYTICS_TOKEN`  
+- Calls `/api/analytics/businesses|metrics|health`
 
-### Control Deck (HANDOFF-CLAIMED only — not runnable here)
+### Control Deck (verified from uploaded entrypoint + docs)
 
-- Business dashboard (overview, per-platform, advertising)
-- OAuth connect paths for Etsy/YouTube/Facebook/TikTok (content); ads for several platforms
-- KDP CSV/TSV paste import
-- Post-boot credential wizard (`/settings/instructions`)
-- Licensing trial + Lemon Squeezy path (`LICENSE_BYPASS` for owner)
-- Security boot gates, rate limits, CSP, PWA installability
-- Sample data seed for empty installs
-- Attribution honesty: no fake ad→sale linkage / blended ROAS caution
+- Real product architecture (not a Rick rebuild)  
+- Ledger API designed for Rick to **pull business data**  
+- Platform OAuth / ads / KDP / licensing / PWA / wizard **routed** in `server.js`  
+- Sample-vs-real data policy described consistently in handoff + Claude audit  
+
+### Not working here yet
+
+- Cannot boot CD without `lib/` + `routes/` + `public/`
 
 ---
 
 ## 3. WHAT IS UNFINISHED
 
-### Control Deck (from handoff; unverified)
-
-- First-run setup wizard (still requires manual `.env` before boot)
-- Amazon seller / live Amazon Ads verification
-- Lemon Squeezy account creation (human)
-- Automated tests (none claimed)
-- DB migration tooling (none claimed)
-- Real ad attribution pixel/UTM
-- **Rick-facing analytics API matching Rick’s bridge** (not listed in handoff)
-- Rick Command Center UI inside Control Deck (not claimed)
-
-### Rick (verified)
-
-- Live CD connection never verified
-- Adapter still hard-codes `/api/analytics/*` (not CD’s undocumented `/api` surface)
-- `SAMPLE` not yet a first-class `upstream.source` enum (contract recommends interim honesty rules)
-- No dual-repo workspace wiring until CD package is attached as sibling
+| Item | Notes |
+|------|-------|
+| Complete CD source upload | `lib/`, `routes/`, `public/` still needed |
+| First-run setup wizard | Still manual `.env` before boot |
+| Bridge-compatible analytics API | Need `/api/analytics/*` or Rick adapter change later (architecture freeze: prefer CD adds contract) |
+| Auth header alignment | `X-Api-Key` vs Rick `Authorization: Bearer` |
+| Schema export mapping | cents/day/platform → Rick MetricObservation + `sourceRef` |
+| Rick Command Center in CD | Not started |
+| Live platform credentials | Empty in `.env.example`; no live data in this env |
+| Lemon Squeezy product | Not configured |
+| Automated CD tests | None claimed |
 
 ---
 
 ## 4. WHAT RICK'S EXISTING BRIDGE EXPECTS
 
-Verified from `src/lib/rick-control-deck-analytics/adapter.ts` + `types.ts`:
+From `/workspace/src/lib/rick-control-deck-analytics/`:
 
-| Item | Expectation |
-|------|-------------|
-| Base URL | `CONTROL_DECK_ANALYTICS_URL` (prefer localhost) |
-| Auth | Optional `Authorization: Bearer ${CONTROL_DECK_ANALYTICS_TOKEN}` |
-| `GET /api/analytics/businesses` | `{ businesses: ControlDeckBusiness[] }` |
-| `GET /api/analytics/metrics` | Query: `periodStart`, `periodEnd`, optional `businessId`, `since`, `limit`, `metrics` → `{ metrics: ControlDeckMetricResult[] }` |
-| `GET /api/analytics/health` | `{ overall, platforms[{platform,status}], mode, detail? }` |
-| Metric `value` | `number \| null` (`null` = UNKNOWN; `0` = confirmed zero) |
-| `sourceRef` | Stable ID for idempotency/corrections |
-| `upstream` | `{ source, platform?, retrievedAt?, recordId? }` |
-| Platforms | `Etsy` \| `TikTok` \| `YouTube` \| `Facebook` \| `KDP` \| `Other` |
-| Writes | **Forbidden** |
+| | Rick bridge |
+|--|-------------|
+| URL | `CONTROL_DECK_ANALYTICS_URL` |
+| Auth | `Authorization: Bearer <CONTROL_DECK_ANALYTICS_TOKEN>` |
+| Endpoints | `GET /api/analytics/businesses`, `/metrics`, `/health` |
+| Bodies | `ControlDeckBusiness[]`, `ControlDeckMetricResult[]`, `ControlDeckHealth` |
+| Idempotency | stable `sourceRef` |
+| Zero honesty | `null` = UNKNOWN; `0` = confirmed zero |
+| Writes | none |
 
-Full detail: `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`.
+See `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`.
 
 ---
 
 ## 5. WHAT CONTROL DECK IS MISSING FOR THE BRIDGE
 
-Assuming handoff is accurate about CD’s current surface:
+1. **`GET /api/analytics/businesses|metrics|health`** (or equivalent reverse-proxy aliases)  
+2. Response shapes matching Rick types (`upstream`, `sourceRef`, ISO periods, metric names)  
+3. Auth compatible with Rick’s Bearer token **or** a documented adapter change (do not change architecture yet — prefer CD-side compatibility layer)  
+4. Export of SAMPLE vs LIVE vs MANUAL without labeling sample as live  
+5. Full source tree so CD can actually run for live acceptance  
 
-| Gap | Why it matters |
-|-----|----------------|
-| No documented `GET /api/analytics/businesses` | Rick adapter calls this first |
-| No documented `GET /api/analytics/metrics` | Core ingest path |
-| No documented `GET /api/analytics/health` | Platform CONNECTED / NOT_CONNECTED / AUTH_REQUIRED / … |
-| No documented mapping of SQLite `sales`/`metrics`/`ad_campaigns` → Rick metric rows | Schema mismatch (cents/day/platform_id vs ISO periods + metricName + sourceRef) |
-| Auth name mismatch | CD: `RICK_API_KEY` (claimed); Rick: `CONTROL_DECK_ANALYTICS_TOKEN` Bearer — wireable, but not wired |
-| Business identity | CD platforms table ≠ Rick `ControlDeckBusiness` with `rickEntityId` / `brandGroupId` |
-| Incremental `since` | Not described on CD API |
-| Content-level records | `metrics` table has views/engagement only — may lack contentId / watch time / creator revenue as Rick expects when available |
-| Provenance packing | Need `upstream.source` LIVE vs SAMPLE vs MANUAL on every exported row |
-
-**Verdict:** Contract status **INCOMPATIBLE** until CD adds (or proxies) the three GET endpoints with Rick’s JSON shapes. Do **not** change Rick architecture yet — adapt CD’s private read API to the existing bridge when source is available.
+Existing `/api/ledger/*` is valuable raw material but **not** what the bridge calls today → contract **INCOMPATIBLE**.
 
 ---
 
 ## 6. WHAT CONTROL DECK HAS THAT RICK IS NOT YET USING
 
-**HANDOFF-CLAIMED capabilities unused by Rick bridge today:**
+- HTML business dashboard (overview, platforms, ads)  
+- OAuth content + ads flows  
+- KDP CSV import  
+- Credential wizard  
+- Licensing / trial  
+- PWA install path  
+- Ledger summary/platform JSON (different shape than bridge)  
+- Prefer-real-over-sample SQL pattern  
 
-- Full HTML dashboard UI (overview, ads, settings, license activation)
-- OAuth credential storage + refresh flows
-- Ads campaign tables (spend/impressions/clicks/conversions)
-- KDP CSV import batches
-- In-app env/credential wizard
-- Lemon Squeezy licensing
-- PWA shell
-- Per-platform connection UX beyond health enums
-- 30-day revenue goal in `app_settings`
-- Prefer-real-over-sample read policy (Rick has its own LIVE/SAMPLE honesty rules, not CD’s SQL filter)
-
-Rick should **consume** CD via the bridge later — not reimplement these inside Rick.
+Rick should consume these via bridge later — not reimplement inside Next.js.
 
 ---
 
 ## 7. LIVE VS SAMPLE DATA STATUS
 
-| Environment | Status |
-|-------------|--------|
-| This cloud VM | **No CD process, no CD DB** → no live or sample CD data |
-| Rick bridge | Fixture mode only for tests; live = `CONTROL_DECK_UNAVAILABLE` without URL |
-| Handoff claim | Fresh CD boot seeds **30 days labeled sample** until real sync rows exist |
-
 ```text
-LIVE CONTROL DECK DATA VERIFIED: NO
+LIVE PLATFORM DATA CURRENTLY AVAILABLE: NO
+LIVE CONTROL DECK DATA VERIFIED:        NO
 ```
 
-When CD source is attached: verify sample rows are never exported as `upstream.source = LIVE_PLATFORM_DATA`.
+- No OAuth tokens / no running CD / no `data/app.db` in this VM  
+- Sample seed cannot execute without `lib/seed.js`  
+- Rick bridge remains UNAVAILABLE without live URL  
 
 ---
 
 ## 8. SECURITY / SECRET-HANDLING GAPS
 
-### Rick (verified)
+**Confirmed in `server.js`:** security headers applied; boot `assertSecureConfig()`; Rick API key gate separate from browser session; license gate on API.
 
-- Token kept server-side (`CONTROL_DECK_ANALYTICS_TOKEN`)
-- Redaction includes Control Deck token patterns
-- Workers denied `control_deck_sync`; Analyst reads analytics snapshots only
-- Localhost preferred; remote gated by `CONTROL_DECK_ALLOW_REMOTE`
+**Gaps / needs review when full tree arrives:**
 
-### Control Deck (HANDOFF-CLAIMED — NEEDS REVIEW when source arrives)
-
-- Boot refuses weak `DASHBOARD_PASSWORD` / `SESSION_SECRET`
-- Timing-safe compares, lockouts, CSP, honeypot bot check
-- PWA SW caches nothing (authenticated financial pages)
-- License check acknowledged as bypassable (accepted limitation)
-- **Must verify:** Rick API key not leaked to browser; OAuth tokens never in logs; `/api` routes not session-confused with Bearer routes
-
-**Gap without source:** cannot run security regression on CD.
+- Confirm `RICK_API_KEY` never rendered to HTML  
+- Confirm OAuth tokens only in SQLite/`.env`, never logs  
+- Align Rick env names: `RICK_API_KEY` (CD) vs `CONTROL_DECK_ANALYTICS_TOKEN` (Rick)  
+- CSP / rate-limit / timing-safe compare code in `lib/security.js` not yet reviewable  
 
 ---
 
 ## 9. DATABASE / SCHEMA COMPATIBILITY
 
-| Control Deck (claimed) | Rick Analytics Bridge |
-|------------------------|------------------------|
-| SQLite `sales` (revenue_**cents**, daily) | MetricObservation `gross_revenue` (currency units, ISO period window) |
-| `metrics` (views, engagement) | Named catalog metrics + dimensions |
-| `ad_campaigns` (spend_cents, …) | `ad_spend`, impressions, clicks, conversions |
-| `source` column sample/sync/manual | Rick `CONTROL_DECK_DATA` + nested `upstream` |
-| `platform_id` | `platform` enum string + business entity mapping |
-| No `sourceRef` column described | **Required** stable `sourceRef` for idempotency |
+| CD (documented) | Rick bridge |
+|-----------------|-------------|
+| `sales` revenue_cents / day | `gross_revenue` + ISO period |
+| `metrics` views/engagement | catalog metrics + dimensions |
+| `ad_campaigns` spend_cents… | `ad_spend`, impressions, clicks, conversions |
+| `source` sample/sync/manual | `CONTROL_DECK_DATA` + `upstream` |
+| platform_id | platform enum + business entity |
 
-**Compatibility:** data is **mappable** conceptually, but **not drop-in compatible**. Needs an export/adapter layer **inside Control Deck** (preferred) that emits Rick’s JSON contract — without merging apps.
+**Mappable, not drop-in.** Needs CD export layer producing Rick JSON + stable `sourceRef`.
 
 ---
 
 ## 10. BEST IMPLEMENTATION ORDER
 
-Do this **after** CD source is available as a sibling directory. Still no merge.
+1. **Upload remaining CD folders** (`lib/`, `routes/`, `public/`) — boot CD alone.  
+2. Re-audit handoff claims against full source.  
+3. Keep apps separate; add CD **compatibility read API** matching Rick contract (wrap ledger/DB).  
+4. Wire auth (`X-Api-Key` ↔ Bearer mapping on CD or documented dual-accept).  
+5. Point Rick `CONTROL_DECK_ANALYTICS_URL` at local CD; fixture remains for tests.  
+6. Live acceptance only when non-sample rows flow.  
+7. Rick Command Center UI in CD **after** bridge is green (read Rick models; no consequential actions).
 
-1. **Attach & boot Control Deck alone** — confirm handoff run steps; screenshot sample-labeled dashboard; `LICENSE_BYPASS=true` for local.
-2. **Code-verify handoff claims** — file tree, schema in `lib/db.js`, route list in `server.js`, existing `routes/api`.
-3. **Add CD private READ API** matching Rick contract (`/api/analytics/businesses|metrics|health`) gated by integration secret; map SAMPLE/LIVE/MANUAL; stable `sourceRef`; cents→units; no writes.
-4. **Point Rick** `CONTROL_DECK_ANALYTICS_URL` + token at local CD; run bridge sync; set `LIVE CONTROL DECK DATA VERIFIED` only if real non-sample rows flow.
-5. **Only then** consider CD UI “Rick Command Center” as a **consumer of Rick read models** (separate phase) — still not rebuilding CD inside Rick.
-6. First-run setup wizard / deeper platform polish remain CD-side product work, sequenced after the bridge contract is green.
-
----
-
-## Comparison: handoff claims vs Rick contract (summary)
-
-| Topic | Handoff | Rick bridge | Match? |
-|-------|---------|-------------|--------|
-| Separate apps | Yes | Yes | Aligned |
-| Rick API key | `RICK_API_KEY` | `CONTROL_DECK_ANALYTICS_TOKEN` Bearer | Rename/wire only |
-| Analytics GET shapes | Not documented | Required | **Missing** |
-| Sample honesty | `source` column | `upstream` + dataMode | Compatible if exported honestly |
-| Attribution | Honest / no fake ROAS | Same | Aligned (policy) |
-| Source in this VM | Claimed packaged | — | **Handoff only — package absent** |
+**Do not** change Rick bridge architecture until Michael + ChatGPT review.
 
 ---
 
 ## STOP
 
 ```text
-NO MERGE
-NO CONTROL DECK REBUILD INSIDE RICK
+NO MERGE INTO RICK NEXT.JS
+NO CONTROL DECK REBUILD
 NO PLATFORM WRITES / PUBLISH / PAYMENTS / AD BUDGET / DEPLOY / 200B
 ```
 
-**Required next human action:** provide the original Control Deck source (zip or sibling checkout). Re-run this audit against real files before any integration coding.
+**Next human action:** upload `lib/`, `routes/`, and `public/` for Control Deck.
 
 Michael + ChatGPT review.

@@ -60,3 +60,6 @@ next-env.d.ts
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1
 scripts/cybersecurity/generated/*.sh
+
+# Separate Control Deck app — do not merge into Rick
+control-deck/
