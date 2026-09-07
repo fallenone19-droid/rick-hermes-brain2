@@ -6,6 +6,7 @@ import type {
   ScoreDimension,
 } from "@/lib/rick-research/types";
 import { identifyPatterns } from "@/lib/rick-research/extract";
+import { heuristicScoreFromLegacy10 } from "@/lib/rick-research/normalize";
 
 type DimDef = {
   dimension: ScoreDimension;
@@ -128,6 +129,11 @@ function scoreDimension(
     score,
     rationale,
     evidenceSourceIds,
+    basis: "HEURISTIC",
+    normalized: heuristicScoreFromLegacy10(
+      score,
+      `Dimension ${def.dimension} — HEURISTIC formula (not LIVE market data)`,
+    ),
   };
 }
 
@@ -187,6 +193,10 @@ export function scoreOpportunity(opts: {
     lane: opts.lane,
     dimensions,
     longTermScore,
+    longTermScoreBasis: heuristicScoreFromLegacy10(
+      longTermScore,
+      "Existing long-term opportunity scoring formula",
+    ),
     confidence,
     sources: opts.sources,
     warnings,

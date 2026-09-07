@@ -13,7 +13,7 @@ export function makeRecommendation(
 
   const lines: string[] = [];
   lines.push(
-    `Long-term score ${partial.longTermScore}/10 (${partial.confidence} confidence).`,
+    `Long-term score ${partial.longTermScore}/10 [${partial.longTermScoreBasis.basis}] (${partial.confidence} confidence).`,
   );
 
   if ((demand?.score ?? 0) >= 6 && (spinoff?.score ?? 0) >= 6) {
@@ -71,7 +71,8 @@ export function formatOpportunityCard(card: OpportunityCard): string {
     `IP POTENTIAL: ${dim("ip_potential")}`,
     `MERCHANDISING: ${dim("merchandising")}`,
     `BOOK SPINOFF: ${dim("book_spinoff")}`,
-    `LONG TERM SCORE: ${card.longTermScore}/10`,
+    `LONG TERM SCORE: ${card.longTermScore}/10 [${card.longTermScoreBasis.basis}]`,
+    `LONG TERM (0-1): ${card.longTermScoreBasis.value.toFixed(2)} basis=${card.longTermScoreBasis.basis}`,
     `CONFIDENCE: ${card.confidence}`,
     "",
     `RECOMMENDATION: ${card.recommendation}`,

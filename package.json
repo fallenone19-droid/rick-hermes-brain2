@@ -14,6 +14,7 @@
     "smoke:phase0:demo": "npx tsx scripts/phase0-demo-chat-smoke.ts",
     "smoke:phase1": "npx tsx scripts/phase1-retrieval-smoke.ts",
     "smoke:phase2": "npx tsx scripts/phase2-research-smoke.ts",
+    "smoke:eyes-stage1": "npx tsx scripts/rick-eyes-stage1-smoke.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",

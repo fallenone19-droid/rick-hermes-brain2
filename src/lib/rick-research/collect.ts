@@ -63,6 +63,7 @@ export async function collectFromSources(
           title: source.name,
           text,
           collectedAt: now,
+          dataKind: "FIXTURE",
           ok: true,
         });
       } catch (err) {
@@ -71,6 +72,7 @@ export async function collectFromSources(
           title: source.name,
           text: "",
           collectedAt: now,
+          dataKind: "FIXTURE",
           ok: false,
           error: err instanceof Error ? err.message : String(err),
         });
@@ -84,6 +86,7 @@ export async function collectFromSources(
         title: source.name,
         text: opts?.manualNotes?.trim() || "",
         collectedAt: now,
+        dataKind: "ESTIMATE",
         ok: Boolean(opts?.manualNotes?.trim()),
         error: opts?.manualNotes?.trim() ? undefined : "No manual notes provided",
       });
@@ -98,6 +101,7 @@ export async function collectFromSources(
         url: source.url,
         text: result.text,
         collectedAt: now,
+        dataKind: "LIVE",
         ok: result.ok,
         error: result.error,
       });

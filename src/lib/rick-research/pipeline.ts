@@ -1,5 +1,13 @@
-import type { OpportunityCard, ResearchRun } from "@/lib/rick-research/types";
-import { sourcesForMode, getSource, SOURCE_REGISTRY } from "@/lib/rick-research/sources";
+import type {
+  OpportunityCard,
+  ResearchRun,
+  ResearchSource,
+} from "@/lib/rick-research/types";
+import {
+  sourcesForMode,
+  getSource,
+  SOURCE_REGISTRY,
+} from "@/lib/rick-research/sources";
 import { collectFromSources } from "@/lib/rick-research/collect";
 import { dedupeDocs } from "@/lib/rick-research/dedupe";
 import { rankDocsByCredibility } from "@/lib/rick-research/credibility";
@@ -10,6 +18,14 @@ import {
   formatOpportunityCard,
   compareOpportunities,
 } from "@/lib/rick-research/recommend";
+import {
+  normalizeResearchClaim,
+  normalizeResearchEvidence,
+  normalizeResearchInterpretation,
+  normalizeResearchMode,
+  normalizeResearchUnknown,
+} from "@/lib/rick-research/normalize";
+import { newResearchId, nowIso } from "@/lib/rick-research/ids";
 import {
   listResearchQueue,
   markResearchDone,
@@ -29,22 +45,88 @@ function nicheFromQuestion(question: string): string {
   return cleaned.length > 80 ? `${cleaned.slice(0, 77)}…` : cleaned;
 }
 
-/** Full locked pipeline: Question → … → recommendation. */
+function sourceMap(sources: ResearchSource[]): Map<string, ResearchSource> {
+  return new Map(sources.map((s) => [s.id, s]));
+}
+
+/** Full locked pipeline: Question → … → recommendation (+ Stage 1 contract fields). */
 export async function runResearch(
   opts: ResearchRunOpts,
 ): Promise<ResearchRun> {
-  const mode = opts.mode ?? "fixture";
+  const mode = normalizeResearchMode(opts.mode ?? "fixture");
+  const createdAt = nowIso();
+  const runId = newResearchId("rr");
   const sources = sourcesForMode(mode).filter((s) => {
-    // Skip empty manual unless notes provided
     if (s.kind === "manual" && !opts.manualNotes?.trim()) return false;
     return true;
   });
 
+  const startedAt = nowIso();
   const collected = await collectFromSources(sources, {
     manualNotes: opts.manualNotes,
   });
   const docs = rankDocsByCredibility(dedupeDocs(collected), sources);
   const signals = extractSignals(docs);
+  const bySource = sourceMap(sources);
+
+  const evidence = docs
+    .filter((d) => d.ok)
+    .map((doc) =>
+      normalizeResearchEvidence({
+        runId,
+        query: opts.question,
+        doc,
+        source: bySource.get(doc.sourceId),
+      }),
+    );
+
+  // Reported claims from keyword signals — linked to matching evidence
+  const claims = [];
+  for (const signal of signals) {
+    if (signal.key === "source_title") continue;
+    const ev = evidence.find(
+      (e) => e.metadata?.legacySourceId === signal.sourceId,
+    );
+    if (!ev) continue;
+    const claim = normalizeResearchClaim({
+      text: signal.value.slice(0, 280),
+      kind: "reported",
+      evidenceIds: [ev.id],
+      confidence: {
+        value: Math.max(0, Math.min(1, signal.confidence)),
+        basis: "REPORTED_CLAIM",
+        explanation: `Keyword signal key=${signal.key}`,
+      },
+    });
+    claims.push(claim);
+    ev.claims.push(claim);
+  }
+
+  const unknowns = [
+    normalizeResearchUnknown({
+      question: "Exact market size / revenue for this niche?",
+      reason:
+        "No reliable live marketplace metric supplied in this run — UNKNOWN preserved.",
+    }),
+  ];
+
+  if (evidence.length === 0) {
+    evidence.push(
+      normalizeResearchEvidence({
+        runId,
+        query: opts.question,
+        doc: {
+          sourceId: "internal_empty_run",
+          title: "Empty collection",
+          text: "No documents collected for this run.",
+          collectedAt: nowIso(),
+          ok: true,
+          dataKind: "UNKNOWN",
+        },
+      }),
+    );
+  }
+
   const scored = scoreOpportunity({
     niche: nicheFromQuestion(opts.question),
     lane: opts.lane,
@@ -53,19 +135,46 @@ export async function runResearch(
   });
   const card = makeRecommendation(scored);
 
+  const interpretations = [
+    normalizeResearchInterpretation({
+      text: card.recommendation,
+      evidenceIds: evidence.map((e) => e.id),
+      confidence: card.longTermScoreBasis,
+    }),
+  ];
+
+  const warnings = [...card.warnings];
+  const completedAt = nowIso();
+  const status =
+    docs.some((d) => d.ok) && evidence.some((e) => e.dataKind !== "UNKNOWN")
+      ? ("completed" as const)
+      : docs.some((d) => d.ok)
+        ? ("partial" as const)
+        : ("failed" as const);
+
   if (opts.queueId) {
     await markResearchDone(opts.queueId, {
-      note: `Completed by Phase 2 research_run (${mode}). Score ${card.longTermScore}/10.`,
+      note: `Completed by research_run (${mode}). Score ${card.longTermScore}/10 [${card.longTermScoreBasis.basis}].`,
     });
   }
 
   return {
-    id: `rr_${Date.now().toString(36)}`,
+    id: runId,
     question: opts.question,
     lane: opts.lane,
     mode,
+    status,
+    createdAt,
+    startedAt,
+    completedAt,
+    queries: [opts.question],
     docs,
     signals,
+    evidence,
+    interpretations,
+    conflicts: [],
+    unknowns,
+    warnings,
     card,
     queueId: opts.queueId,
   };
@@ -130,12 +239,14 @@ export function researchRunToVaultNote(run: ResearchRun): string {
     `updated: ${today}`,
     `run_id: ${run.id}`,
     `mode: ${run.mode}`,
+    `status: ${run.status}`,
     "---",
     "",
     `# Research — ${run.card.niche}`,
     "",
     `Question: ${run.question}`,
     run.lane ? `Lane: ${run.lane}` : "",
+    `Status: ${run.status}`,
     "",
     "## Opportunity card",
     "",
@@ -143,11 +254,22 @@ export function researchRunToVaultNote(run: ResearchRun): string {
     formatOpportunityCard(run.card),
     "```",
     "",
+    "## Evidence (Stage 1 contract)",
+    "",
+    ...run.evidence.map(
+      (e) =>
+        `- [${e.dataKind}] ${e.id} · ${e.sourceName}${e.url ? ` <${e.url}>` : ""} · retrieved ${e.retrievedAt}`,
+    ),
+    "",
+    "## Unknowns",
+    "",
+    ...run.unknowns.map((u) => `- ${u.question} — ${u.reason}`),
+    "",
     "## Docs collected",
     "",
     ...run.docs.map(
       (d) =>
-        `- ${d.ok ? "ok" : "FAIL"} ${d.sourceId}: ${d.title}${d.error ? ` (${d.error})` : ""}`,
+        `- [${d.dataKind ?? "?"}] ${d.ok ? "ok" : "FAIL"} ${d.sourceId}: ${d.title}${d.error ? ` (${d.error})` : ""}`,
     ),
     "",
     "## Factory gate",

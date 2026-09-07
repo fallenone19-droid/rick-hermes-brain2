@@ -1,11 +1,21 @@
 export type {
   CredibilityTier,
+  ResearchMode,
+  ResearchDataKind,
+  ResearchSourceType,
+  ResearchRunStatus,
+  EvidenceScore,
   ResearchSource,
   CollectedDoc,
   ExtractedSignal,
   ScoreDimension,
   DimensionScore,
   OpportunityCard,
+  ResearchClaim,
+  ResearchEvidence,
+  ResearchInterpretation,
+  ResearchUnknown,
+  ResearchConflict,
   ResearchRun,
 } from "@/lib/rick-research/types";
 export { SOURCE_REGISTRY, getSource, sourcesForMode } from "@/lib/rick-research/sources";
@@ -29,3 +39,21 @@ export {
   compareNiches,
   researchRunToVaultNote,
 } from "@/lib/rick-research/pipeline";
+export { newResearchId, nowIso } from "@/lib/rick-research/ids";
+export {
+  ResearchContractError,
+  normalizeResearchMode,
+  normalizeDataKind,
+  normalizeSourceType,
+  normalizeRunStatus,
+  normalizeEvidenceScore,
+  normalizeResearchEvidence,
+  normalizeResearchClaim,
+  normalizeResearchInterpretation,
+  normalizeResearchUnknown,
+  normalizeResearchConflict,
+  assertFixtureDataKind,
+  assertLiveEvidenceRequirements,
+  heuristicScoreFromLegacy10,
+  dataKindFromSourceKind,
+} from "@/lib/rick-research/normalize";

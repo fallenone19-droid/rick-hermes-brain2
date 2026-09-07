@@ -1,0 +1,17 @@
+/** Research ID helpers — match Rick convention: prefix_timestamp_random */
+
+export function newResearchId(
+  prefix:
+    | "rr"
+    | "evidence"
+    | "claim"
+    | "unknown"
+    | "conflict"
+    | "interp",
+): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
