@@ -2,6 +2,12 @@
  * Manual live Brave acceptance — requires BRAVE_SEARCH_API_KEY in server env.
  * Never part of default npm test. Do not paste keys into chat.
  */
+import { loadEnvConfig } from "@next/env";
+
+// Next.js server loads `.env.local` automatically; bare `tsx` does not.
+// Load server env files so local/dev credentials match the Next runtime.
+loadEnvConfig(process.cwd());
+
 import { getBraveApiKey, braveWebSearch } from "../src/lib/rick-research/adapters/brave-search";
 import { runResearch } from "../src/lib/rick-research/pipeline";
 import {
