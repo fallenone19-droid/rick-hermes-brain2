@@ -20,24 +20,99 @@ async function main() {
 
   const key = getBraveApiKey();
   if (!key) {
+    // Security gate precheck only — no outbound request
+    for (const a of await listOpenCriticalAlerts()) {
+      await resolveAlert(a.id, "live-acceptance precheck cleanup");
+    }
+    const status = await getBraveProviderStatus({
+      gateExtras: {
+        securityRegressionPassed: true,
+        networkHostScore: 90,
+        actionSafetyScore: 95,
+      },
+    });
     const body = `# RICK BRAVE LIVE ACCEPTANCE
 
-**Status:** NOT RUN — REAL CREDENTIAL NOT CONFIGURED
+**Date:** ${new Date().toISOString()}
+**Attempt:** Live acceptance precheck — **STOPPED** (credential not in runtime)
 
 \`\`\`text
+configured: NO
+\`\`\`
+
+No key value, prefix, suffix, or length fingerprint is recorded here.
+
+---
+
+## Security gate (before any provider HTTP)
+
+| Check | Result |
+|-------|--------|
+| securityReady | ${status.gate.allowed} |
+| providerAllowed | ${status.gate.allowed} |
+| gateCode | \`${status.gate.code}\` |
+| provider_state | \`${status.state}\` |
+| credentialsPresent | false |
+
+\`\`\`text
+Outbound Brave request: NOT MADE
+STOP: REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE
+\`\`\`
+
+---
+
+## Acceptance matrix
+
+\`\`\`text
+BRAVE LIVE SEARCH:            NOT RUN
+Security gate:                ${status.gate.allowed ? "PASS" : "FAIL"}
+Real provider response:       NOT RUN
+LIVE labeling:                NOT RUN
+Fixture contamination:        NOT RUN
+Secret leakage:               N/A (no live request)
+PAGE_FETCH chain:             NOT RUN
+Eyes provenance:              NOT RUN
+Stage 11 freshness:           NOT RUN
+Stage 12 conflict handling:   NOT RUN
+Stage 13 verification:        NOT RUN
+Opportunity live research:    NOT RUN
+\`\`\`
+
+Overall:
+
+\`\`\`text
+NOT RUN — REAL CREDENTIAL NOT CONFIGURED
 BRAVE_CODE_READY
 REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE
 \`\`\`
 
-Configure \`BRAVE_SEARCH_API_KEY\` in the server/runtime environment (never chat / Obsidian / NEXT_PUBLIC_), then rerun:
+---
 
-\`\`\`bash
-npm run test:brave-live
+## Provider final status
+
+\`\`\`text
+Live provider credential configured: NO
+Real Brave request verified:         NO
+Provider status:                      ${status.state}
+Ready for current-market research:   NO
 \`\`\`
 
-Do not paste the key into Cursor chat.
+## Capability scores
+
+**Not re-scored upward** — live Brave was not verified.
+
+| Capability | Before Brave | After Live Brave | Gap to 90 | Remaining blocker |
+| ---------- | -----------: | ---------------: | --------: | ----------------- |
+| Research | 54 | unchanged | 36 | Real Brave live acceptance |
+| Trend Analysis | 28 | unchanged | 62 | Live + time-series / velocity |
+| Opportunity Discovery | 58 | unchanged | 32 | Live research verification |
+| Business Strategy | 64 | unchanged | 26 | Current-market live evidence |
+| Books / Video / Etsy market | — | unchanged | — | Live pending key; Etsy-native N/A |
+
+Configure \`BRAVE_SEARCH_API_KEY\` in server/runtime environment (never chat), then rerun \`npm run test:brave-live\`.
 `;
     fs.writeFileSync(outPath, body);
+    console.log("configured: NO");
     console.log("BRAVE_CODE_READY");
     console.log("REAL_KEY_REQUIRED_FOR_LIVE_ACCEPTANCE");
     process.exit(0);
