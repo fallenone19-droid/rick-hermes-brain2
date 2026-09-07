@@ -3,18 +3,14 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Autonomous Opportunity Scout Stage 1 PASS — STOPPED**
-- Research/planning scout + safe scheduler + persistent work tasks
-- REAL MONEY ACTIONS: DISABLED · AUTONOMOUS PUBLISHING: DISABLED
-- Network/Host **90** · Action safety **95**
-
-## Michael next
-Say once: keep looking for good passive-income opportunities — use `scout_run_now` / enable cadence. Review with ChatGPT before Scout Stage 2.
+- **Research Cost Optimization Stage 1 PASS — STOPPED**
+- Cheapest reliable tier first; Brave kept for discovery
+- No unrestricted browser / purchase / publish / financial autonomy raise
 
 ## Verify
 ```bash
-npm run smoke:opportunity-scout-stage1
-npm run audit:opportunity-scout-stage1
+npm run smoke:research-cost-stage1
+npm run audit:research-cost-stage1
 npm run security:regression
 npm run audit:autonomy-enforcement
 ```

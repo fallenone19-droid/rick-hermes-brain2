@@ -559,6 +559,18 @@ export type ResearchRun = {
    */
   contentRefreshOutcomes?: ContentRefreshOutcome[];
   /**
+   * Cost Optimization Stage 1 — tier routing decisions (non-secret).
+   */
+  routeDecisions?: import("@/lib/rick-research/cost/types").RouteDecision[];
+  /**
+   * Cost Optimization Stage 1 — usage accounting for this run.
+   */
+  costAccounting?: import("@/lib/rick-research/cost/types").ResearchCostAccounting;
+  /**
+   * Cost Optimization Stage 1 — model-facing selected chunks (evidence preserved separately).
+   */
+  modelFacingChunks?: import("@/lib/rick-research/cost/types").TextChunk[];
+  /**
    * Stage 12 — optional per-claim contextual resolution status
    * (CURRENTLY_SUPPORTED / HISTORICALLY_SUPPORTED / … — never TRUE/FALSE).
    */

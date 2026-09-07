@@ -285,6 +285,8 @@ export async function runOpportunityScout(
             maxPages: Math.min(2, budget.maxPageFetches),
             planFirst: false,
             persist: false,
+            accessMode: "DISCOVERY",
+            forceDiscovery: true,
           });
           researchRunIds.push(rr.id);
           consume(usage, "researchRunsUsed", 1);
@@ -437,13 +439,17 @@ export async function runOpportunityScout(
         c.scoreBasis = "EVIDENCE_BACKED";
       } else {
         try {
-          const searchOk = assertBudget(budget, usage, "maxSearchRequests");
-          if (!searchOk.ok) {
-            warnings.push("BUDGET_EXHAUSTED before deep research query");
-            break;
+          const accessMode =
+            c.novelty === "NEW" ? "DISCOVERY" : "MONITORING";
+          if (accessMode === "DISCOVERY") {
+            const searchOk = assertBudget(budget, usage, "maxSearchRequests");
+            if (!searchOk.ok) {
+              warnings.push("BUDGET_EXHAUSTED before deep research query");
+              break;
+            }
+            consume(usage, "searchesUsed", 1);
           }
           const researchFn = opts.researchFn ?? runResearch;
-          consume(usage, "searchesUsed", 1);
           research = await researchFn({
             question: `${c.title} market demand competition pricing customer pain`,
             mode: "live",
@@ -451,12 +457,35 @@ export async function runOpportunityScout(
             maxPages: 1,
             planFirst: false,
             persist: true,
+            accessMode,
+            forceDiscovery: accessMode === "DISCOVERY",
           });
+          if (
+            accessMode === "MONITORING" &&
+            (research.costAccounting?.braveRequests ?? 0) > 0
+          ) {
+            const searchOk = assertBudget(budget, usage, "maxSearchRequests");
+            if (searchOk.ok) {
+              consume(
+                usage,
+                "searchesUsed",
+                research.costAccounting!.braveRequests,
+              );
+            }
+          }
           c.deepResearchRunId = research.id;
           researchRunIds.push(research.id);
           consume(usage, "researchRunsUsed", 1);
           if (research.status !== "failed") {
             c.scoreBasis = "EVIDENCE_BACKED";
+          }
+          if (
+            accessMode === "MONITORING" &&
+            (research.costAccounting?.braveRequests ?? 0) === 0
+          ) {
+            warnings.push(
+              `MONITORING ${c.title}: Brave avoided (cache/known-source path)`,
+            );
           }
         } catch (e) {
           warnings.push(

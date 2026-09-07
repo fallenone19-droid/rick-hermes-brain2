@@ -62,6 +62,25 @@ import {
 import { attachFreshnessAssessments } from "@/lib/rick-research/freshness";
 import { detectAndResolveConflicts } from "@/lib/rick-research/conflict";
 import { attachVerification } from "@/lib/rick-research/verification";
+import {
+  planResearchAccess,
+  appendCostLedger,
+  finalizeTokenSavings,
+  chunkCleanText,
+  selectRelevantChunks,
+  tokensSavedEstimate,
+  detectJsRequired,
+  saveSourceCacheEntry,
+  getSourceCacheEntry,
+  classifyContentChange,
+  recordNegativeCache,
+  browserEscalationStatus,
+  markKnownSourceFetched,
+  type ResearchCostAccounting,
+  type RouteDecision,
+  type TextChunk,
+  type AccessRouterResult,
+} from "@/lib/rick-research/cost";
 
 export type ResearchRunOpts = {
   question: string;
@@ -92,6 +111,23 @@ export type ResearchRunOpts = {
    * Set false only for ephemeral unit tests that must not touch disk.
    */
   persist?: boolean;
+  /**
+   * Cost Optimization Stage 1 — research access mode.
+   * AUTO infers DISCOVERY / MONITORING / VERIFICATION / REFRESH from the question.
+   */
+  accessMode?:
+    | "DISCOVERY"
+    | "MONITORING"
+    | "VERIFICATION"
+    | "REFRESH"
+    | "AUTO";
+  /** Force Brave discovery even when cache/known URLs exist. */
+  forceDiscovery?: boolean;
+  /**
+   * When false, skip cost router (legacy always-Brave path).
+   * Default true for live/mixed.
+   */
+  costOptimize?: boolean;
 };
 
 function nicheFromQuestion(question: string): string {
@@ -314,22 +350,78 @@ export async function runResearch(
     runWarnings.push(...researchPlan.warnings.slice(0, 8));
   }
 
-  // Live/mixed: route GENERAL_WEB_SEARCH → Brave. Never silent fixture fallback for live.
+  // Live/mixed: Cost Optimization Stage 1 — cache / known URL / Brave tiering.
+  let accessPlan: AccessRouterResult | undefined;
+  let costAccounting: ResearchCostAccounting | undefined;
+  let routeDecisions: RouteDecision[] = [];
+  let modelFacingChunks: TextChunk[] = [];
+  // Cost optimization: ON for production live/mixed.
+  // Test injection (braveDeps/pageFetchDeps) keeps legacy path unless costOptimize:true.
+  const costOptimize =
+    opts.costOptimize === true
+      ? true
+      : opts.costOptimize === false
+        ? false
+        : (mode === "live" || mode === "mixed") &&
+          !opts.braveDeps &&
+          !opts.pageFetchDeps;
+
   if (mode === "live" || mode === "mixed") {
-    searchResult = await executeResearchSearch({
-      query: opts.question,
-      mode,
-      requireLive: mode === "live",
-      maxResults: opts.maxResults,
-      runId,
-      braveDeps: opts.braveDeps,
-      maxQueries: researchPlan?.budget?.maxQueries,
-      queriesUsed: 0,
-    });
-    runWarnings.push(...searchResult.warnings);
+    if (costOptimize) {
+      accessPlan = await planResearchAccess({
+        question: opts.question,
+        mode: opts.accessMode ?? "AUTO",
+        runId,
+        forceDiscovery: opts.forceDiscovery,
+        liveRefreshAvailable: true,
+        attribution: { researchRunId: runId },
+      });
+      costAccounting = { ...accessPlan.accounting };
+      routeDecisions = [...accessPlan.decisions];
+      runWarnings.push(...accessPlan.warnings);
+      if (accessPlan.skipBraveReason) {
+        runWarnings.push(`Cost router: ${accessPlan.skipBraveReason}`);
+      }
+    }
+
+    const shouldBrave =
+      !costOptimize ||
+      (!accessPlan?.skipBrave && (accessPlan?.needDiscovery ?? true)) ||
+      opts.forceDiscovery;
+
+    if (shouldBrave) {
+      searchResult = await executeResearchSearch({
+        query: opts.question,
+        mode,
+        requireLive: mode === "live",
+        maxResults: opts.maxResults,
+        runId,
+        braveDeps: opts.braveDeps,
+        maxQueries: researchPlan?.budget?.maxQueries,
+        queriesUsed: 0,
+      });
+      runWarnings.push(...searchResult.warnings);
+      if (costAccounting) costAccounting.braveRequests += 1;
+      routeDecisions.push({
+        id: newResearchId("route"),
+        at: nowIso(),
+        mode: accessPlan?.mode ?? "DISCOVERY",
+        selectedTier: "TIER_2_BRAVE_DISCOVERY",
+        reason: "Brave discovery executed",
+        braveUsed: true,
+        cacheHit: false,
+        knownUrlFetch: false,
+      });
+    } else if (accessPlan?.sufficientFromCache) {
+      runWarnings.push(
+        "REUSED_FRESH_EVIDENCE — Brave skipped (cost optimization)",
+      );
+    }
 
     if (
       mode === "live" &&
+      shouldBrave &&
+      searchResult &&
       (searchResult.status === "FAILED" ||
         searchResult.status === "UNAVAILABLE")
     ) {
@@ -416,6 +508,8 @@ export async function runResearch(
         card,
         queueId: opts.queueId,
         error,
+        routeDecisions,
+        costAccounting,
       };
       return maybePersistRun(failedRun, opts.persist);
     }
@@ -441,6 +535,142 @@ export async function runResearch(
   });
   let docs = rankDocsByCredibility(dedupeDocs(collected), sources);
   let evidence = buildEvidenceFromDocs(runId, opts.question, docs, sources);
+
+  // Cost Stage 1 — inject reused historical evidence (TIER 0)
+  if (accessPlan?.reuseEvidence?.length) {
+    evidence = [...accessPlan.reuseEvidence, ...evidence];
+    docs = [...evidenceToDocs(accessPlan.reuseEvidence), ...docs];
+    runWarnings.push(
+      `Cost TIER_0: reused ${accessPlan.reuseEvidence.length} historical evidence item(s)`,
+    );
+  }
+
+  // Cost Stage 1 — known authoritative URL direct fetch (TIER 1) before/without Brave
+  if (
+    costOptimize &&
+    accessPlan?.knownUrlsToFetch?.length &&
+    (mode === "live" || mode === "mixed") &&
+    opts.fetchPages !== false
+  ) {
+    const knownFetch = await executePageFetches({
+      runId,
+      query: opts.question,
+      mode,
+      requireLive: mode === "live",
+      maxPages: Math.min(3, accessPlan.knownUrlsToFetch.length),
+      pageFetchDeps: opts.pageFetchDeps,
+      targets: accessPlan.knownUrlsToFetch.map((url) => ({
+        url,
+        searchTitle: "known authoritative source",
+      })),
+    });
+    runWarnings.push(...knownFetch.warnings);
+    if (costAccounting) {
+      costAccounting.knownUrlFetches += knownFetch.attempted;
+      costAccounting.pageFetches += knownFetch.succeeded;
+    }
+    if (knownFetch.evidence.length) {
+      evidence = [...evidence, ...knownFetch.evidence];
+      docs = [...docs, ...evidenceToDocs(knownFetch.evidence)];
+      for (const ev of knownFetch.evidence) {
+        const text = ev.rawEvidence ?? ev.excerpt ?? "";
+        costAccounting && (costAccounting.rawTextCharacters += text.length);
+        const prev = ev.url ? await getSourceCacheEntry(ev.url) : null;
+        const change = classifyContentChange({
+          oldRaw: prev?.cleanText,
+          newRaw: text,
+          oldNormalizedHash: prev?.normalizedContentHash,
+          oldRawHash: prev?.contentHash,
+        });
+        accessPlan.changeOutcomes.push({
+          url: ev.url ?? "",
+          kind: change.kind,
+          oldHash: change.previousNormalizedHash,
+          newHash: change.normalizedHash,
+        });
+        if (ev.url && text) {
+          await saveSourceCacheEntry({
+            url: ev.url,
+            canonicalUrl: ev.url,
+            retrievedAt: nowIso(),
+            contentHash: change.rawHash,
+            normalizedContentHash: change.normalizedHash,
+            cleanText: text,
+            title: ev.title,
+            status: "OK",
+            bytesDownloaded: text.length,
+            sourceId: "web_page_fetch",
+          });
+        }
+        if (
+          change.kind === "UNCHANGED" ||
+          change.kind === "CONTENT_UNCHANGED"
+        ) {
+          if (costAccounting) costAccounting.unchangedSourceSkips += 1;
+          runWarnings.push(
+            `Known source unchanged: ${ev.url} (${change.kind}) — skip expensive re-analysis bias`,
+          );
+        }
+        const js = detectJsRequired({ cleanText: text });
+        if (js.jsRequired) {
+          runWarnings.push(`JS_REQUIRED for ${ev.url}: ${js.reason}`);
+          if (ev.url) await recordNegativeCache(ev.url, "JS_REQUIRED");
+          const br = browserEscalationStatus();
+          runWarnings.push(`Browser tier: ${br.tier4} — ${br.note}`);
+        }
+      }
+      if (!sources.some((s) => s.id === "web_page_fetch")) {
+        sources.push({
+          id: "web_page_fetch",
+          name: "HTTP Page Fetch",
+          kind: "web",
+          sourceType: "web",
+          credibility: "medium",
+          notes: "Cost Stage 1 known-URL PAGE_FETCH",
+        });
+      }
+      await markKnownSourceFetched("known_url_batch");
+    }
+  }
+
+  // Quality overrides cost: if we skipped Brave but still lack page/cache evidence, escalate
+  if (costOptimize && (mode === "live" || mode === "mixed")) {
+    const hasSubstance =
+      evidence.some((e) => e.metadata?.evidenceKind === "PAGE_CONTENT") ||
+      (accessPlan?.sufficientFromCache ?? false);
+    if (
+      !searchResult &&
+      accessPlan?.skipBrave &&
+      !hasSubstance &&
+      !opts.forceDiscovery
+    ) {
+      runWarnings.push(
+        "QUALITY_OVERRIDE — known/cache insufficient; escalating to Brave",
+      );
+      searchResult = await executeResearchSearch({
+        query: opts.question,
+        mode,
+        requireLive: mode === "live",
+        maxResults: opts.maxResults,
+        runId,
+        braveDeps: opts.braveDeps,
+        maxQueries: researchPlan?.budget?.maxQueries,
+        queriesUsed: costAccounting?.braveRequests ?? 0,
+      });
+      if (costAccounting) costAccounting.braveRequests += 1;
+      routeDecisions.push({
+        id: newResearchId("route"),
+        at: nowIso(),
+        mode: accessPlan?.mode ?? "AUTO",
+        selectedTier: "TIER_2_BRAVE_DISCOVERY",
+        reason: "QUALITY_OVERRIDE after known/cache miss",
+        escalationReason: "QUALITY_OVERRIDE",
+        braveUsed: true,
+        cacheHit: Boolean(costAccounting?.cacheHits),
+        knownUrlFetch: Boolean(costAccounting?.knownUrlFetches),
+      });
+    }
+  }
 
   // Merge Brave LIVE search evidence (Stage 3) — keep as SEARCH_RESULT, not page content
   let pageFetchResult: ExecutePageFetchResult | undefined;
@@ -483,6 +713,9 @@ export async function runResearch(
       if (pageFetchResult.evidence.length) {
         evidence = [...evidence, ...pageFetchResult.evidence];
         docs = [...docs, ...evidenceToDocs(pageFetchResult.evidence)];
+        if (costAccounting) {
+          costAccounting.pageFetches += pageFetchResult.succeeded;
+        }
         if (!sources.some((s) => s.id === "web_page_fetch")) {
           sources.push({
             id: "web_page_fetch",
@@ -665,7 +898,8 @@ export async function runResearch(
     pageFetchResult &&
     pageFetchResult.attempted > 0 &&
     pageFetchResult.succeeded === 0 &&
-    hasLiveSearch
+    (hasLiveSearch ||
+      evidence.some((e) => e.metadata?.evidenceKind === "SEARCH_RESULT"))
   ) {
     // Search-only: pages all failed — partial (snippets retained, labeled)
     status = "partial";
@@ -677,12 +911,20 @@ export async function runResearch(
     status = "partial";
   } else if (mode === "live" && searchResult?.status === "NO_RESULTS" && !hasLiveSearch) {
     status = hasOkDocs && hasRealEvidence ? "partial" : "completed";
+  } else if (hasPageContent && hasRealEvidence) {
+    status = "completed";
   } else if (hasOkDocs && hasRealEvidence) {
-    status = hasPageContent || mode === "fixture" || !pageFetchResult
-      ? "completed"
-      : "completed";
-  } else if (hasOkDocs) {
+    status =
+      hasPageContent || mode === "fixture" || !pageFetchResult
+        ? "completed"
+        : "completed";
+  } else if (hasOkDocs || hasPageContent) {
     status = "partial";
+  } else if (
+    accessPlan?.sufficientFromCache &&
+    (accessPlan.reuseEvidence?.length ?? 0) > 0
+  ) {
+    status = "completed";
   } else {
     status = "failed";
   }
@@ -754,7 +996,69 @@ export async function runResearch(
     card,
     queueId: opts.queueId,
     error,
+    routeDecisions: routeDecisions.length ? routeDecisions : undefined,
+    costAccounting,
+    modelFacingChunks: modelFacingChunks.length ? modelFacingChunks : undefined,
+    historicalReuseDecisions: accessPlan?.historicalReuseDecisions,
+    reusedEvidenceRefs: accessPlan?.reusedEvidenceRefs,
   };
+
+  // Cost Stage 1 — chunk + rank PAGE_CONTENT for model-facing reduction
+  {
+    const pageEv = (finalRun.evidence ?? []).filter(
+      (e) => e.metadata?.evidenceKind === "PAGE_CONTENT",
+    );
+    const allChunks: TextChunk[] = [];
+    let cleanTotal = 0;
+    for (const ev of pageEv) {
+      const text = ev.rawEvidence ?? ev.excerpt ?? "";
+      cleanTotal += text.length;
+      allChunks.push(
+        ...chunkCleanText({
+          text,
+          sourceUrl: ev.url ?? "",
+          sourceId: ev.sourceName ?? "web_page_fetch",
+          evidenceId: ev.id,
+          publishedAt: ev.publishedAt,
+          runId,
+        }),
+      );
+    }
+    if (allChunks.length) {
+      const bundle = selectRelevantChunks({
+        query: opts.question,
+        chunks: allChunks,
+      });
+      modelFacingChunks = bundle.chunks;
+      const tok = tokensSavedEstimate(cleanTotal, bundle.selectedChars);
+      if (costAccounting) {
+        costAccounting.cleanTextCharacters += cleanTotal;
+        costAccounting.chunksCreated += allChunks.length;
+        costAccounting.chunksSentToModel += bundle.chunks.length;
+        costAccounting = finalizeTokenSavings(
+          costAccounting,
+          cleanTotal,
+          bundle.selectedChars,
+        );
+        costAccounting.estimatedTokensSaved = tok.saved;
+        costAccounting.tokenEstimateMethodology = tok.methodology;
+      }
+      finalRun.modelFacingChunks = modelFacingChunks;
+      finalRun.costAccounting = costAccounting;
+      finalRun.warnings = [
+        ...finalRun.warnings,
+        `Cost Stage 1: ${allChunks.length} chunks → ${bundle.chunks.length} model-facing (${bundle.selectedChars}/${cleanTotal} chars)`,
+      ];
+    }
+    if (costAccounting) {
+      await appendCostLedger({
+        researchRunId: runId,
+        accounting: costAccounting,
+        decisions: routeDecisions,
+      });
+      finalRun.costAccounting = costAccounting;
+    }
+  }
 
   // Stage 11–13 for live/mixed runs with real evidence (do not flatten modes).
   let enriched = finalRun;

@@ -1,17 +1,17 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Autonomous Opportunity Scout Stage 1 PASS** — **STOPPED**  
+**Current:** **Research Cost Optimization Stage 1 PASS** — **STOPPED**  
 **Updated:** 2026-09-07
 
-## Scores (post Scout Stage 1)
-Opp Discovery **84** · Research **82** · Trend **72** · Strategy **78** · Automation **28** · Feedback **62** · Autonomy (research) **35**  
-Network/Host **90** · Action safety **95** · Brave live **VERIFIED**
+## Scores (post Cost Stage 1)
+Research **85** · Opp Discovery **85** · Trend **72** · Automation **32** · Research Efficiency **70**  
+Network/Host **90** · Action safety **95**
 
-## Scout Stage 1
+## Cost Stage 1
 | Item | Status |
 |------|--------|
 | Smoke / audit | **PASS** |
-| Engine | `src/lib/rick-scout/` |
-| Money / publish | **DISABLED** |
+| Module | `src/lib/rick-research/cost/` |
+| Hierarchy | cache → known URL → Brave → PAGE_FETCH → browser escalate |
 
-**STOP:** No ads spend · payments · publish · multi-agent swarm · platform APIs · financial autonomy raise. Michael + ChatGPT review before Stage 2.
+**STOP:** No extra providers · no unrestricted browser · no purchase/publish · no financial autonomy raise.
