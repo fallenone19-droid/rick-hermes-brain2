@@ -75,6 +75,19 @@ export type {
   ResearchRunSummary,
   ResearchRunListOptions,
   StoredRunLoadResult,
+  ResearchReadinessStatus,
+  SubquestionCoverageStatus,
+  VerificationIssueType,
+  VerificationIssueSeverity,
+  ResearchVerificationIssue,
+  ResearchRequirementResultStatus,
+  ResearchRequirementResult,
+  VerifiedSubquestionCoverage,
+  ResearchCoverageAssessment,
+  AnswerabilityAssessment,
+  ResearchGap,
+  ConflictVerificationSummary,
+  ResearchVerificationGate,
 } from "@/lib/rick-research/types";
 export {
   DEFAULT_RESEARCH_BUDGET,
@@ -241,6 +254,27 @@ export type {
   ConflictResolver,
   ClaimScopeHints,
 } from "@/lib/rick-research/conflict-resolution";
+export {
+  verifyResearchRun,
+  attachVerification,
+  isVerificationStale,
+  assessSubquestionCoverage,
+  isSubquestionSufficientlyCovered,
+  evaluateEvidenceRequirement,
+  evaluateAllRequirements,
+  canProduceResearchAnswer,
+  decideAnswerGate,
+  enforceAnswerGate,
+  formatGatedResearchAnswer,
+  formatResearchVerification,
+  formatVerificationMarkdownSection,
+  isPrimarySourceClass,
+  isCommunitySourceClass,
+} from "@/lib/rick-research/verification-gate";
+export type {
+  VerifyResearchOpts,
+  AnswerGateDecision,
+} from "@/lib/rick-research/verification-gate";
 export {
   RESEARCH_VAULT_PROJECTION_VERSION,
   RESEARCH_VAULT_MANUAL_EDIT_POLICY,

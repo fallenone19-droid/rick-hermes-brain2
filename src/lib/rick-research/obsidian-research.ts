@@ -625,6 +625,52 @@ export function projectResearchRun(
     }
   }
 
+  // Stage 13 — research verification / completeness gate
+  if (run.verification) {
+    const v = run.verification;
+    const cov = v.coverage;
+    body.push(
+      "## Research Verification",
+      "",
+      `**Status:** ${v.status}`,
+      "",
+      `- Critical questions covered: ${cov.criticalCovered} / ${cov.criticalTotal}`,
+      `- Primary-source requirements: ${cov.primarySourceRequirementsMet} / ${cov.primarySourceRequirementsTotal}`,
+      `- Evidence requirements: ${cov.requirementsMet} / ${cov.requirementsTotal}`,
+      `- Verified at: ${v.verifiedAt}`,
+      `- Basis: ${v.basis}`,
+      "",
+    );
+    if (v.blockingIssues.length) {
+      body.push("### Blocking issues", "");
+      for (const b of v.blockingIssues.slice(0, 12)) {
+        body.push(`- **${b.type}** (${b.severity}): ${safeMdBody(b.message, 300)}`);
+      }
+      body.push("");
+    }
+    if (v.mandatoryWarnings.length || v.nonBlockingWarnings.length) {
+      body.push("### Warnings", "");
+      for (const w of v.mandatoryWarnings) {
+        body.push(`- ${safeMdBody(w, 300)}`);
+      }
+      for (const w of v.nonBlockingWarnings.slice(0, 10)) {
+        body.push(`- ${safeMdBody(w.message, 300)}`);
+      }
+      body.push("");
+    }
+    if (v.unresolvedCriticalUnknowns.length) {
+      body.push("### Critical unknowns", "");
+      for (const u of v.unresolvedCriticalUnknowns.slice(0, 8)) {
+        body.push(`- ${safeMdBody(u, 240)}`);
+      }
+      body.push("");
+    }
+    body.push(
+      "> Verification measures requirement coverage — not objective truthProbability.",
+      "",
+    );
+  }
+
   body.push("## Warnings", "");
   if (run.warnings?.length) {
     for (const w of run.warnings) body.push(`- ${safeMdBody(w, 300)}`);

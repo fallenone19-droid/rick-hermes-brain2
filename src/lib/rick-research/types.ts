@@ -563,6 +563,11 @@ export type ResearchRun = {
    * (CURRENTLY_SUPPORTED / HISTORICALLY_SUPPORTED / … — never TRUE/FALSE).
    */
   claimResolutionStatuses?: Record<string, ClaimResolutionStatus>;
+  /**
+   * Stage 13 — research completeness / verification gate
+   * (answer readiness — not objective truth probability).
+   */
+  verification?: ResearchVerificationGate;
   card: OpportunityCard;
   queueId?: string;
   error?: string;
@@ -920,7 +925,9 @@ export type EvidenceCoverageKind =
   | "NONE"
   | "SEARCH_ONLY"
   | "PAGE_VERIFIED"
-  | "MULTI_SOURCE";
+  | "MULTI_SOURCE"
+  /** Stage 13 — page-verified evidence from a primary/official source class. */
+  | "PRIMARY_SOURCE_VERIFIED";
 
 export type ResearchPlanMethod =
   | "DETERMINISTIC"
@@ -1046,5 +1053,157 @@ export const DEFAULT_RESEARCH_BUDGET: Required<ResearchBudget> = {
   maxSubquestions: 10,
   maxQueries: 24,
   maxPages: 24,
+};
+
+/* ─── Stage 13 — research completeness / verification gate ─── */
+
+/**
+ * Answer readiness — NOT objective truth / truthProbability.
+ */
+export type ResearchReadinessStatus =
+  | "READY"
+  | "READY_WITH_WARNINGS"
+  | "NEEDS_MORE_RESEARCH"
+  | "BLOCKED"
+  | "INSUFFICIENT_EVIDENCE";
+
+export type SubquestionCoverageStatus =
+  | "UNANSWERED"
+  | "WEAK"
+  | "PARTIAL"
+  | "COVERED"
+  | "STRONGLY_COVERED";
+
+export type VerificationIssueType =
+  | "MISSING_CRITICAL_SUBQUESTION"
+  | "MISSING_REQUIRED_PRIMARY_SOURCE"
+  | "INSUFFICIENT_DISTINCT_SOURCES"
+  | "SEARCH_ONLY_SUPPORT"
+  | "STALE_CRITICAL_EVIDENCE"
+  | "REFRESH_FAILED"
+  | "UNRESOLVED_HIGH_SEVERITY_CONFLICT"
+  | "CRITICAL_UNKNOWN"
+  | "LOW_EVIDENCE_QUALITY"
+  | "LOW_SOURCE_CREDIBILITY"
+  | "CAPABILITY_UNAVAILABLE"
+  | "FIXTURE_CONTAMINATION"
+  | "OTHER";
+
+export type VerificationIssueSeverity = "INFO" | "WARNING" | "BLOCKING";
+
+export type ResearchVerificationIssue = {
+  id: string;
+  type: VerificationIssueType;
+  severity: VerificationIssueSeverity;
+  message: string;
+  relatedRequirementIds?: string[];
+  relatedSubquestionIds?: string[];
+  relatedConflictIds?: string[];
+  relatedEvidenceIds?: string[];
+};
+
+export type ResearchRequirementResultStatus =
+  | "MET"
+  | "PARTIAL"
+  | "UNMET"
+  | "NOT_APPLICABLE";
+
+export type ResearchRequirementResult = {
+  requirementId: string;
+  purpose: ResearchPurpose;
+  description: string;
+  status: ResearchRequirementResultStatus;
+  required: boolean;
+  distinctSourceCount: number;
+  evidenceIds: string[];
+  warnings: string[];
+  /** Why MET/UNMET — explainable, not a truth score. */
+  rationale: string[];
+};
+
+/**
+ * Stage 13 per-subquestion coverage assessment (extends Stage 8 coverage kinds).
+ */
+export type VerifiedSubquestionCoverage = {
+  subquestionId: string;
+  priority: ResearchSubquestionPriority;
+  question: string;
+  status: SubquestionCoverageStatus;
+  /** Stage 8 coverage kind (extended with PRIMARY_SOURCE_VERIFIED). */
+  coverageKind: EvidenceCoverageKind;
+  evidenceIds: string[];
+  claimIds: string[];
+  synthesisIds: string[];
+  distinctSourceCount: number;
+  warnings: string[];
+};
+
+export type ResearchCoverageAssessment = {
+  subquestions: VerifiedSubquestionCoverage[];
+  criticalTotal: number;
+  criticalCovered: number;
+  optionalTotal: number;
+  optionalCovered: number;
+  requirementsTotal: number;
+  requirementsMet: number;
+  primarySourceRequirementsTotal: number;
+  primarySourceRequirementsMet: number;
+  /** Real arithmetic: satisfied / applicable — NOT truth probability. */
+  requirementsSatisfiedRatio?: number;
+};
+
+export type AnswerabilityAssessment = {
+  answerable: boolean;
+  answerableWithWarnings: boolean;
+  blockedBy: string[];
+  limitations: string[];
+};
+
+/**
+ * Explicit research gap for bounded Stage 8 follow-up (max 1 pass).
+ * Not an autonomous research loop.
+ */
+export type ResearchGap = {
+  id: string;
+  description: string;
+  purpose?: ResearchPurpose;
+  relatedSubquestionIds?: string[];
+  relatedRequirementIds?: string[];
+  relatedConflictIds?: string[];
+  suggestedEvidenceNeeds: string[];
+  blocking: boolean;
+};
+
+export type ConflictVerificationSummary = {
+  resolved: number;
+  likelyResolved: number;
+  unresolvedHigh: number;
+  unresolvedNonBlocking: number;
+  notActuallyConflicting: number;
+};
+
+export type ResearchVerificationGate = {
+  id: string;
+  runId: string;
+  status: ResearchReadinessStatus;
+  coverage: ResearchCoverageAssessment;
+  requirementResults: ResearchRequirementResult[];
+  blockingIssues: ResearchVerificationIssue[];
+  nonBlockingWarnings: ResearchVerificationIssue[];
+  unresolvedCriticalUnknowns: string[];
+  unresolvedHighSeverityConflicts: string[];
+  researchGaps?: ResearchGap[];
+  answerability?: AnswerabilityAssessment;
+  conflictSummary?: ConflictVerificationSummary;
+  /** Warnings that MUST survive into user-facing answers when READY_WITH_WARNINGS. */
+  mandatoryWarnings: string[];
+  evidenceNeeds: string[];
+  verifiedAt: string;
+  /** Snapshot of run.updatedAt when verified — detect stale gates. */
+  runUpdatedAtAtVerification?: string;
+  basis: "DETERMINISTIC" | "MIXED";
+  /** Follow-up attempt count (capped; Stage 13 max 1). */
+  followUpAttempts?: number;
+  warnings: string[];
 };
 

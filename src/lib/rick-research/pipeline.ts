@@ -255,6 +255,19 @@ export function formatLiveResearchReport(run: ResearchRun): string {
     run.warnings.length ? `Warnings: ${run.warnings.join(" | ")}` : null,
     run.error ? `Error: ${run.error}` : null,
     "",
+    run.verification
+      ? [
+          "Research verification (Stage 13 — readiness, not truth):",
+          `Status: ${run.verification.status}`,
+          `Critical questions: ${run.verification.coverage.criticalCovered}/${run.verification.coverage.criticalTotal}`,
+          run.verification.mandatoryWarnings.length
+            ? `Mandatory warnings: ${run.verification.mandatoryWarnings.join(" | ")}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : null,
+    "",
     "---",
     "",
     formatOpportunityCard(run.card),
