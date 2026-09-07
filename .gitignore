@@ -44,6 +44,7 @@ next-env.d.ts
 
 # Rick Core runtime memory (local)
 .hermes/memory/rick-*.json
+.hermes/memory/rick-*.jsonl
 .hermes/memory/research/
 .hermes/memory/trends/
 .hermes/memory/scout-runs/
