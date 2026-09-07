@@ -240,6 +240,16 @@ import {
   securityStatusSnapshot,
   recordSecurityEvent,
   reviewProcessIsolation,
+  runSecurityHealthCheck,
+  formatSecurityHealth,
+  canActivateProvider,
+  loadLockdownState,
+  enterLockdown,
+  exitLockdown,
+  lockdownBlocksProviderEgress,
+  detectFirewallBackend,
+  loadEnforcementState,
+  hardenSensitivePermissions,
 } from "@/lib/rick-cyber";
 import {
   learnRecord,
@@ -2801,11 +2811,77 @@ export const RICK_CORE_TOOLS = [
     function: {
       name: "cyber_firewall_rollback",
       description:
-        "Cyber Stage 2: record rollback for a firewall plan (ACCOUNT_CHANGE — requires approval).",
+        "Cyber Stage 2/3: record rollback for a firewall plan (ACCOUNT_CHANGE — requires approval).",
       parameters: {
         type: "object",
         properties: { plan_id: { type: "string" } },
         required: ["plan_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_security_health",
+      description:
+        "Cyber Stage 3: runSecurityHealthCheck — ports, firewall, permissions, privilege, drift (read-only).",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_provider_gate",
+      description:
+        "Cyber Stage 3: canActivateProvider readiness gate — does NOT activate keys.",
+      parameters: {
+        type: "object",
+        properties: {
+          provider: { type: "string", description: "e.g. brave" },
+        },
+        required: ["provider"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_lockdown_enter",
+      description:
+        "Cyber Stage 3: enter bounded lockdown (ACCOUNT_CHANGE). Requires approval + approved_by (not model).",
+      parameters: {
+        type: "object",
+        properties: {
+          approved_by: { type: "string" },
+          reason: { type: "string" },
+          level: {
+            type: "string",
+            enum: ["ELEVATED", "LOCKDOWN_RECOMMENDED", "LOCKDOWN"],
+          },
+        },
+        required: ["approved_by", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_lockdown_exit",
+      description:
+        "Cyber Stage 3: exit lockdown (ACCOUNT_CHANGE — requires approval).",
+      parameters: {
+        type: "object",
+        properties: {
+          approved_by: { type: "string" },
+        },
+        required: ["approved_by"],
         additionalProperties: false,
       },
     },
@@ -4974,8 +5050,15 @@ case "book_status": {
       const host = await detectHostEnvironment();
       const exposure = await scanLocalListeners();
       const iso = reviewProcessIsolation();
+      const backend = await detectFirewallBackend();
+      const enf = await loadEnforcementState();
+      const lockdown = loadLockdownState();
       return [
         await securityStatusSnapshot({ host, exposure }),
+        "",
+        `firewall_backend=${backend.backend} available=${backend.available}`,
+        `enforcementState=${enf.state}`,
+        `lockdown=${lockdown.level}`,
         "",
         iso.summary,
         ...iso.components.map(
@@ -5076,6 +5159,62 @@ case "book_status": {
         `Firewall plan ${plan.id} → ${plan.status}`,
         ...(plan.verifyNotes ?? []).slice(-3),
       ].join("\n");
+    }
+    case "cyber_security_health": {
+      hardenSensitivePermissions();
+      const health = await runSecurityHealthCheck();
+      await recordSecurityEvent(
+        "SECURITY_HEALTH_CHECK",
+        `healthy=${health.healthy} critical=${health.criticalCount} fw=${health.checks.firewallState}`,
+        undefined,
+        health.healthy ? "INFO" : "WARNING",
+      );
+      return formatSecurityHealth(health);
+    }
+    case "cyber_provider_gate": {
+      const provider = String(args.provider ?? "brave");
+      const health = await runSecurityHealthCheck();
+      const result = canActivateProvider(provider, health, {
+        hasKeyPresent: Boolean(
+          process.env.BRAVE_SEARCH_API_KEY || process.env[`FAKE_${provider.toUpperCase()}_KEY`],
+        ),
+        lockdownBlocksEgress: lockdownBlocksProviderEgress(),
+      });
+      await recordSecurityEvent(
+        "PROVIDER_ACTIVATION_DENIED",
+        `${provider} allowed=${result.allowed} code=${result.code}`,
+        result.reason,
+      );
+      return JSON.stringify(result, null, 2);
+    }
+    case "cyber_lockdown_enter": {
+      const approvedBy = String(args.approved_by ?? "");
+      const reason = String(args.reason ?? "");
+      const level = args.level as
+        | "ELEVATED"
+        | "LOCKDOWN_RECOMMENDED"
+        | "LOCKDOWN"
+        | undefined;
+      const result = enterLockdown({ approvedBy, reason, level });
+      await recordSecurityEvent(
+        "LOCKDOWN_STATE",
+        result.ok
+          ? `entered ${result.state.level}`
+          : `denied: ${result.error}`,
+        reason,
+        result.ok ? "WARNING" : "HIGH",
+      );
+      return JSON.stringify(result, null, 2);
+    }
+    case "cyber_lockdown_exit": {
+      const result = exitLockdown({
+        approvedBy: String(args.approved_by ?? ""),
+      });
+      await recordSecurityEvent(
+        "LOCKDOWN_STATE",
+        result.ok ? "exited to NORMAL" : `exit denied: ${result.error}`,
+      );
+      return JSON.stringify(result, null, 2);
     }
 
     /* ─── Consequential stubs / enforcement test surfaces ─── */

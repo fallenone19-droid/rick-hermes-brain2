@@ -16,6 +16,13 @@ import {
   scanLocalListeners,
 } from "@/lib/rick-cyber/ports";
 import { appendNetworkDecision } from "@/lib/rick-cyber/decision-log";
+import {
+  attemptRealFirewallEnforcement,
+  checkFirewallLockoutSafety,
+  saveExpectedFirewallPosture,
+  defaultExpectedPosture,
+} from "@/lib/rick-cyber/firewall-enforce";
+import { recordSecurityEvent } from "@/lib/rick-cyber/monitoring";
 import { findMatchingApproval, grantToolApproval } from "@/lib/rick-autonomy/action-approvals";
 
 const STORE_PATH = path.join(
@@ -41,8 +48,15 @@ async function load(): Promise<Store> {
 }
 
 async function save(store: Store): Promise<void> {
-  await fs.mkdir(path.dirname(STORE_PATH), { recursive: true });
-  await fs.writeFile(STORE_PATH, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await fs.mkdir(path.dirname(STORE_PATH), { recursive: true, mode: 0o700 });
+  await fs.writeFile(STORE_PATH, `${JSON.stringify(store, null, 2)}\n`, {
+    mode: 0o600,
+  });
+  try {
+    await fs.chmod(STORE_PATH, 0o600);
+  } catch {
+    /* ignore */
+  }
 }
 
 function newId(): string {
@@ -224,6 +238,14 @@ export async function validateFirewallPlan(
     errors.push("Windows Rick block without loopback allow — reject (lockout risk)");
   }
 
+  const { checkFirewallLockoutSafety } = await import(
+    "@/lib/rick-cyber/firewall-enforce"
+  );
+  const lockout = await checkFirewallLockoutSafety();
+  if (!lockout.ok) {
+    errors.push(`FIREWALL_LOCKOUT_RISK: ${lockout.reason}`);
+  }
+
   if (errors.length) {
     plan.status = "FAILED";
     plan.error = errors.join("; ");
@@ -362,45 +384,86 @@ export async function applyFirewallPlan(opts: {
     throw new Error(`Plan must be APPROVED before apply (got ${plan.status})`);
   }
 
-  const env = await detectHostEnvironment();
-  const allowLive =
-    process.env.RICK_FIREWALL_APPLY === "1" &&
-    env.runtimeKind !== "cloud_linux";
+  const lockout = await checkFirewallLockoutSafety();
+  if (!lockout.ok) {
+    plan.status = "FAILED";
+    plan.error = `FIREWALL_LOCKOUT_RISK: ${lockout.reason}`;
+    plan.verifyNotes = [plan.error];
+    await save(store);
+    await recordSecurityEvent(
+      "FIREWALL_LOCKOUT_RISK",
+      plan.error,
+      lockout.adminPath,
+      "HIGH",
+    );
+    throw new Error(plan.error);
+  }
 
   const scriptPath = await writePlatformScript(plan);
   plan.scriptPath = scriptPath;
 
-  if (!allowLive) {
+  const enf = await attemptRealFirewallEnforcement({
+    planId: plan.id,
+    platform: plan.platform,
+  });
+
+  await saveExpectedFirewallPosture(await defaultExpectedPosture(plan.id));
+
+  // Never label a generated script as REAL_ENFORCED.
+  if (enf.state === "REAL_ENFORCED") {
+    plan.applyMode = "live";
+    plan.status = "APPLIED";
+    plan.verifyNotes = [
+      `REAL_ENFORCED via host backend`,
+      ...(enf.note ? [enf.note] : []),
+    ];
+  } else if (enf.state === "FIREWALL_NOT_ENFORCED") {
     plan.applyMode = "script_only";
     plan.status = "SIMULATED";
-    plan.appliedAt = new Date().toISOString();
     plan.verifyNotes = [
-      "Live OS firewall mutation skipped (safe default).",
+      "FIREWALL_NOT_ENFORCED — no host firewall CLI available.",
+      "Generated script is NOT an active firewall.",
+      `enforcementState=${enf.state}`,
+      enf.note,
       `Script written: ${scriptPath}`,
-      "Set RICK_FIREWALL_APPLY=1 on Michael's Windows/Linux host after review to enable live apply.",
-      "Cloud agents refuse live apply to prevent lockout.",
+      "EXTERNAL_OPS_VERIFICATION_REQUIRED for cloud SG/VPC.",
     ];
-    await save(store);
-    await appendNetworkDecision({
-      operation: "ADMIN_API",
-      destinationHost: "localhost",
-      classification: "TRUSTED_INTERNAL",
-      decision: "ALLOW",
-      reason: `firewall apply simulated ${plan.id}`,
-    });
-    return plan;
+  } else if (enf.state === "SIMULATED") {
+    plan.applyMode = "script_only";
+    plan.status = "SIMULATED";
+    plan.verifyNotes = [
+      "SIMULATED — backend may exist but live packet-filter mutation not performed by Rick process.",
+      "Generated script is NOT an active firewall.",
+      enf.note,
+      `Script written: ${scriptPath}`,
+    ];
+  } else {
+    plan.applyMode = "script_only";
+    plan.status = "SIMULATED";
+    plan.verifyNotes = [
+      `enforcementState=${enf.state}`,
+      "PROPOSE_ONLY / UNKNOWN — no silent host mutation.",
+      enf.note,
+      `Script written: ${scriptPath}`,
+    ];
   }
 
-  // Live apply path — currently script_only even when flag set on Linux without admin;
-  // Windows live apply is intended to be run via generated PowerShell by Michael.
-  plan.applyMode = "script_only";
-  plan.status = "APPLIED";
   plan.appliedAt = new Date().toISOString();
-  plan.verifyNotes = [
-    `Generated apply script at ${scriptPath}`,
-    "Run the platform script with admin rights on the host, then cyber_firewall_verify.",
-  ];
   await save(store);
+  await recordSecurityEvent(
+    enf.state === "FIREWALL_NOT_ENFORCED"
+      ? "FIREWALL_NOT_ENFORCED"
+      : "FIREWALL_PLAN",
+    `apply ${plan.id} enforcementState=${enf.state} status=${plan.status}`,
+    enf.note,
+  );
+  await appendNetworkDecision({
+    operation: "ADMIN_API",
+    destinationHost: "localhost",
+    classification: "TRUSTED_INTERNAL",
+    decision: "ALLOW",
+    reason: `firewall apply ${enf.state} ${plan.id}`,
+  });
   return plan;
 }
 

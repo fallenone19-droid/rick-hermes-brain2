@@ -124,6 +124,26 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       semantics: "REAL",
       actionSummary: "Rollback OS firewall plan",
     },
+    cyber_security_health: {
+      name: "cyber_security_health",
+      consequence: "READ_ONLY",
+    },
+    cyber_provider_gate: {
+      name: "cyber_provider_gate",
+      consequence: "READ_ONLY",
+    },
+    cyber_lockdown_enter: {
+      name: "cyber_lockdown_enter",
+      consequence: "ACCOUNT_CHANGE",
+      semantics: "REAL",
+      actionSummary: "Enter security lockdown (requires Michael/system approval)",
+    },
+    cyber_lockdown_exit: {
+      name: "cyber_lockdown_exit",
+      consequence: "ACCOUNT_CHANGE",
+      semantics: "REAL",
+      actionSummary: "Exit security lockdown",
+    },
 
     // Read / research / status
     recall: { name: "recall", consequence: "READ_ONLY" },

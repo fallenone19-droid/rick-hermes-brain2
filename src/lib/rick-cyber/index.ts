@@ -104,9 +104,84 @@ export {
   clearSecurityEventsForTests,
   reviewProcessIsolation,
   securityStatusSnapshot,
+  SECURITY_EVENT_RETENTION_MAX,
 } from "@/lib/rick-cyber/monitoring";
 export type {
   SecurityEvent,
   SecurityEventKind,
+  SecurityEventSeverity,
   IsolationReview,
 } from "@/lib/rick-cyber/monitoring";
+export {
+  detectFirewallBackend,
+  checkFirewallLockoutSafety,
+  loadExpectedFirewallPosture,
+  saveExpectedFirewallPosture,
+  defaultExpectedPosture,
+  loadEnforcementState,
+  saveEnforcementState,
+  detectSecurityDrift,
+  attemptRealFirewallEnforcement,
+} from "@/lib/rick-cyber/firewall-enforce";
+export type {
+  FirewallEnforcementState,
+  FirewallBackend,
+  ExpectedFirewallPosture,
+  FirewallDriftReport,
+} from "@/lib/rick-cyber/firewall-enforce-types";
+export {
+  runSecurityHealthCheck,
+  formatSecurityHealth,
+} from "@/lib/rick-cyber/security-health";
+export type {
+  SecurityHealthReport,
+  SecurityFinding,
+} from "@/lib/rick-cyber/security-health";
+export {
+  canActivateProvider,
+} from "@/lib/rick-cyber/provider-gate";
+export type {
+  ProviderActivationResult,
+  ProviderId,
+} from "@/lib/rick-cyber/provider-gate";
+export {
+  loadLockdownState,
+  enterLockdown,
+  exitLockdown,
+  recommendIncidentLevel,
+  isLockdownActive,
+  lockdownBlocksProviderEgress,
+  lockdownBlocksConsequential,
+} from "@/lib/rick-cyber/lockdown";
+export type {
+  IncidentLevel,
+  LockdownState,
+} from "@/lib/rick-cyber/lockdown";
+export {
+  filterWorkerEnv,
+  prepareConstrainedSpawnEnv,
+  auditProxyEnvironment,
+  assertTlsSecure,
+  DEFAULT_CONSTRAINED_RUNNER_POLICY,
+} from "@/lib/rick-cyber/constrained-runner";
+export {
+  auditSensitivePermissions,
+  hardenSensitivePermissions,
+} from "@/lib/rick-cyber/file-permissions";
+export {
+  inspectServiceOwnership,
+  SYSTEMD_HARDENING_CANDIDATES,
+  AVOID_CAPABILITIES,
+} from "@/lib/rick-cyber/service-ownership";
+export {
+  snapshotConfigIntegrity,
+  detectConfigIntegrityDrift,
+} from "@/lib/rick-cyber/config-integrity";
+export {
+  RAW_FETCH_INVENTORY,
+  summarizeFetchInventory,
+} from "@/lib/rick-cyber/raw-fetch-audit";
+export {
+  classifyNpmAuditJson,
+  criticalDependencyBlocksActivation,
+} from "@/lib/rick-cyber/dependency-gate";
