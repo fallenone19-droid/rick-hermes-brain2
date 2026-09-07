@@ -165,9 +165,15 @@ async function main() {
     pass("no_app_store_sync_claim", "Stage 9 JSON sync not claimed");
   } else gap("no_app_store_sync_claim", "document cloud/local limitation");
 
-  if (!(await exists("src/lib/rick-research/freshness.ts"))) {
-    pass("no_stage11", "freshness not started");
-  } else fail("no_stage11", "freshness.ts exists");
+  if (!(await exists("src/lib/rick-research/conflict-resolution.ts"))) {
+    pass("no_stage12", "conflict resolution not started");
+  } else fail("no_stage12", "conflict-resolution.ts exists");
+
+  if (await exists("src/lib/rick-research/freshness.ts")) {
+    pass("stage11_ok", "Stage 11 freshness module may exist");
+  } else {
+    pass("stage11_ok", "Stage 11 optional relative to Stage 10 audit");
+  }
 
   if (RESEARCH_VAULT_MANUAL_EDIT_POLICY.length > 20) {
     pass("policy_constant", "RESEARCH_VAULT_MANUAL_EDIT_POLICY set");

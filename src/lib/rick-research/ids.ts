@@ -16,7 +16,10 @@ export function newResearchId(
     | "query"
     | "req"
     | "assume"
-    | "constraint",
+    | "constraint"
+    | "fresh"
+    | "reuse"
+    | "refresh",
 ): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 }

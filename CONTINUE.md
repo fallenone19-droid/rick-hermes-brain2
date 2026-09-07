@@ -3,17 +3,17 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Rick Needs Eyes — Stage 10** **PASS** — **STOPPED**
-- Shared Obsidian projection of Stage 9 ResearchRuns (derived, not canonical)
-- Reports: `RICK_EYES_STAGE_10_REPORT.md`, `RICK_EYES_STAGE_10_AUDIT.md`
+- **Rick Needs Eyes — Stage 11** **PASS** — **STOPPED**
+- Freshness assessments + historical reuse decisions (LIVE stays LIVE; no silent current claims)
+- Reports: `RICK_EYES_STAGE_11_REPORT.md`, `RICK_EYES_STAGE_11_AUDIT.md`
 
 ## Verify
 ```bash
-npm run smoke:eyes-stage10
-npm run audit:eyes-stage10
+npm run smoke:eyes-stage11
+npm run audit:eyes-stage11
 ```
 
 ## Do not
-- Start Stage 11 advanced freshness until Michael orders it
-- Import Obsidian edits back into ResearchRun
-- Claim `.hermes` ResearchRun store syncs Cloud ↔ Local via Stage 10
+- Start Stage 12 conflict resolution until Michael orders it
+- Treat newer evidence as automatically true
+- Present stale historical fees/policy as current without refresh

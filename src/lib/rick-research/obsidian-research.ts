@@ -521,6 +521,64 @@ export function projectResearchRun(
   body.push(...renderExecutedQueries(run.executedQueries, run.researchPlan));
   body.push(...renderFindings(run.syntheses));
 
+  // Stage 11 — freshness / historical reuse (derived display only)
+  if (
+    (run.freshnessAssessments?.length ?? 0) > 0 ||
+    (run.reusedEvidenceRefs?.length ?? 0) > 0 ||
+    (run.historicalReuseDecisions?.length ?? 0) > 0 ||
+    (run.contentRefreshOutcomes?.length ?? 0) > 0
+  ) {
+    body.push("## Freshness & Historical Reuse", "");
+    if (run.reusedEvidenceRefs?.length) {
+      body.push(
+        `Historical evidence reused: **${run.reusedEvidenceRefs.length}** items`,
+        "",
+      );
+      for (const r of run.reusedEvidenceRefs.slice(0, 10)) {
+        body.push(
+          `- Source run: \`${r.sourceRunId}\` / evidence \`${r.sourceEvidenceId}\``,
+          `  - Originally retrieved: ${r.originalRetrievedAt}`,
+          `  - Original dataKind: **${r.originalDataKind}** (not relabeled)`,
+          `  - Reused at: ${r.reusedAt}`,
+          `  - Freshness: **${r.freshness?.freshnessClass ?? r.reuseDecision.freshnessClass ?? "UNKNOWN"}**`,
+          `  - Decision: **${r.reuseDecision.decision}**`,
+          `  - Warning: historical evidence, not a newly fetched page`,
+          "",
+        );
+      }
+    }
+    if (run.freshnessAssessments?.length) {
+      body.push("### Freshness assessments", "");
+      for (const a of run.freshnessAssessments.slice(0, 12)) {
+        body.push(
+          `- \`${a.evidenceId}\` → **${a.freshnessClass}** for ${a.purpose}`,
+          `  - ${safeMdBody(a.explanation, 200)}`,
+        );
+      }
+      body.push("");
+    }
+    if (run.historicalReuseDecisions?.length) {
+      body.push("### Reuse decisions", "");
+      for (const d of run.historicalReuseDecisions.slice(0, 12)) {
+        body.push(
+          `- \`${d.evidenceId}\` → **${d.decision}** (${d.purpose})`,
+          `  - ${safeMdBody(d.reason, 200)}`,
+        );
+      }
+      body.push("");
+    }
+    if (run.contentRefreshOutcomes?.length) {
+      body.push("### Content refresh outcomes", "");
+      for (const o of run.contentRefreshOutcomes.slice(0, 8)) {
+        body.push(
+          `- \`${o.sourceEvidenceId}\` → **${o.status}**`,
+          o.newEvidenceId ? `  - New evidence: \`${o.newEvidenceId}\`` : "",
+        );
+      }
+      body.push("");
+    }
+  }
+
   body.push("## Unknowns", "");
   const unknowns = [
     ...(run.unknowns ?? []).map(

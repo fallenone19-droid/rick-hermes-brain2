@@ -209,15 +209,15 @@ async function main() {
     pass("no_auto_reuse", "pipeline does not load historical runs into new research");
   } else fail("no_auto_reuse", "pipeline appears to load history into runs");
 
-  if (!(await exists("src/lib/rick-research/freshness.ts")) &&
-      !(await exists("src/lib/rick-research/research-freshness.ts"))) {
-    pass("no_stage11", "advanced freshness not started");
-  } else fail("no_stage11", "freshness modules exist");
+  if (!(await exists("src/lib/rick-research/conflict-resolution.ts")) &&
+      !(await exists("src/lib/rick-research/research-conflict.ts"))) {
+    pass("no_stage12", "conflict resolution not started");
+  } else fail("no_stage12", "conflict modules exist");
 
-  if (await exists("src/lib/rick-research/obsidian-research.ts")) {
-    pass("stage10_modules_ok_for_s9", "Stage 10 projection modules may exist alongside Stage 9");
+  if (await exists("src/lib/rick-research/freshness.ts")) {
+    pass("stage11_modules_ok_for_s9", "Stage 11 freshness may exist alongside Stage 9");
   } else {
-    pass("stage10_modules_ok_for_s9", "Stage 10 optional relative to Stage 9 audit");
+    pass("stage11_modules_ok_for_s9", "Stage 11 optional relative to Stage 9 audit");
   }
 
   if (await fileContains("src/lib/rick-research/pipeline.ts", "maybePersistRun")) {

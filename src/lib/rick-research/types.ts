@@ -443,6 +443,23 @@ export type ResearchRun = {
   errors?: ResearchRunError[];
   /** Stage 9 — load-time validation warnings (corrupt refs, etc.). */
   persistenceWarnings?: string[];
+  /**
+   * Stage 11 — freshness assessments (beside evidence; evidence remains immutable).
+   */
+  freshnessAssessments?: FreshnessAssessment[];
+  /**
+   * Stage 11 — historical reuse decisions for candidates considered in this run.
+   */
+  historicalReuseDecisions?: HistoricalReuseDecision[];
+  /**
+   * Stage 11 — references to historical evidence reused into this run.
+   * Does not mutate the source run.
+   */
+  reusedEvidenceRefs?: ReusedEvidenceReference[];
+  /**
+   * Stage 11 — content refresh outcomes (same URL re-fetch results).
+   */
+  contentRefreshOutcomes?: ContentRefreshOutcome[];
   card: OpportunityCard;
   queueId?: string;
   error?: string;
@@ -451,6 +468,110 @@ export type ResearchRun = {
 
 /** Current ResearchRun persistence schema version (Stage 9). */
 export const RESEARCH_RUN_SCHEMA_VERSION = 1;
+
+/* ─── Stage 11 — freshness / historical reuse ─── */
+
+export type FreshnessClass =
+  | "FRESH"
+  | "AGING"
+  | "STALE"
+  | "TIMELESS"
+  | "UNKNOWN";
+
+export type FreshnessBasis =
+  | "RETRIEVED_AT"
+  | "PUBLISHED_AT"
+  | "BOTH"
+  | "UNKNOWN";
+
+export type FreshnessAssessment = {
+  id: string;
+  evidenceId: string;
+  assessedAt: string;
+  /** Age relative to currentDate from retrievedAt (ms). */
+  ageMs?: number;
+  /** Age relative to currentDate from publishedAt when known (ms). */
+  publishedAgeMs?: number;
+  freshnessClass: FreshnessClass;
+  basis: FreshnessBasis;
+  purpose: ResearchPurpose;
+  /** Always HEURISTIC for scored thresholds. */
+  score?: EvidenceScore;
+  warnings: string[];
+  explanation: string;
+};
+
+export type HistoricalReuseDecisionKind =
+  | "REUSE"
+  | "REUSE_WITH_WARNING"
+  | "REFRESH_REQUIRED"
+  | "DO_NOT_REUSE"
+  | "UNKNOWN";
+
+export type HistoricalReuseDecision = {
+  id: string;
+  evidenceId: string;
+  sourceRunId?: string;
+  decision: HistoricalReuseDecisionKind;
+  reason: string;
+  assessedAt: string;
+  purpose: ResearchPurpose;
+  freshnessClass?: FreshnessClass;
+  /** HEURISTIC relevance when scored. */
+  relevance?: EvidenceScore;
+};
+
+export type ReusedEvidenceReference = {
+  sourceRunId: string;
+  sourceEvidenceId: string;
+  reusedAt: string;
+  originalRetrievedAt: string;
+  originalDataKind: ResearchDataKind;
+  reuseDecision: HistoricalReuseDecision;
+  freshness?: FreshnessAssessment;
+};
+
+export type ContentRefreshStatus =
+  | "UNCHANGED"
+  | "CONTENT_CHANGED"
+  | "SOURCE_NO_LONGER_AVAILABLE"
+  | "REDIRECTED"
+  | "FETCH_FAILED"
+  | "SKIPPED";
+
+export type ContentRefreshOutcome = {
+  id: string;
+  sourceRunId: string;
+  sourceEvidenceId: string;
+  requestedUrl?: string;
+  finalUrl?: string;
+  status: ContentRefreshStatus;
+  oldContentHash?: string;
+  newContentHash?: string;
+  newEvidenceId?: string;
+  assessedAt: string;
+  warnings: string[];
+};
+
+export type HistoricalEvidenceCandidate = {
+  sourceRunId: string;
+  evidenceId: string;
+  evidence: ResearchEvidence;
+  relevance: EvidenceScore;
+  freshness: FreshnessAssessment;
+  reuseDecision: HistoricalReuseDecision;
+};
+
+export type FreshnessPolicy = {
+  purpose: ResearchPurpose;
+  /** Age under this → FRESH (heuristic). */
+  freshForMs?: number;
+  /** Age under this → AGING; above → STALE (heuristic). */
+  agingForMs?: number;
+  /** After this age, current questions require refresh. */
+  refreshRequiredAfterMs?: number;
+  timeless?: boolean;
+};
 
 export type ExecutedResearchQuery = {
   id: string;
@@ -618,6 +739,12 @@ export type CredibilityPurpose =
   | "PRODUCT_QUALITY"
   | "GENERAL";
 
+/**
+ * Stage 8/11 research purpose — Stage 5 credibility purposes plus HISTORICAL
+ * (background / founding facts / past events).
+ */
+export type ResearchPurpose = CredibilityPurpose | "HISTORICAL";
+
 export type CredibilityContext = {
   query?: string;
   purpose?: CredibilityPurpose;
@@ -669,9 +796,6 @@ export type EvidenceQualityAssessment = {
 };
 
 /* ─── Stage 8 — query planning & research decomposition ─── */
-
-/** Alias Stage 5 purpose for Stage 8 naming. */
-export type ResearchPurpose = CredibilityPurpose;
 
 export type ResearchPlanStatus =
   | "READY"

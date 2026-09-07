@@ -111,10 +111,10 @@ async function main() {
   if (run.researchPlan) pass("pipeline attaches plan", run.researchPlan.id);
   else gap("pipeline attaches plan", "missing");
 
-  // Stage 11 not started (Stage 10 Obsidian projection exists)
-  const s11 = ["freshness.ts", "research-freshness.ts"];
+  // Stage 12 not started (Stage 11 freshness lives as freshness.ts)
+  const s12 = ["conflict-resolution.ts", "research-conflict.ts"];
   let found = false;
-  for (const f of s11) {
+  for (const f of s12) {
     try {
       await fs.access(path.join(root, f));
       found = true;
@@ -122,8 +122,8 @@ async function main() {
       /* ok */
     }
   }
-  if (!found) pass("Stage 11 not started", "no freshness modules");
-  else gap("Stage 11 not started", "found freshness modules");
+  if (!found) pass("Stage 12 not started", "no conflict resolution modules");
+  else gap("Stage 12 not started", "found conflict resolution modules");
 
   const counts = {
     PASS: rows.filter((r) => r.status === "PASS").length,
