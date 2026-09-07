@@ -27,7 +27,12 @@ export type WorkTaskType =
   | "SCREEN_CANDIDATE"
   | "DEEP_RESEARCH"
   | "VALIDATION_PLAN"
-  | "OTHER_SAFE_RESEARCH";
+  | "OTHER_SAFE_RESEARCH"
+  | "LOCAL_EXECUTION"
+  | "LOCAL_BUILD"
+  | "LOCAL_TEST"
+  | "LOCAL_REPAIR"
+  | "GENERATE_ARTIFACT";
 
 export type WorkTask = {
   taskId: string;

@@ -208,6 +208,14 @@ import {
   projectFeedbackProfile,
 } from "@/lib/rick-feedback";
 import {
+  executeLocal,
+  runCodingAcceptanceScenario,
+  getExecutionDashboardSnapshot,
+  listRecentExecutions,
+  listExecutionEvents,
+  classifyCommand,
+} from "@/lib/rick-execution";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2517,6 +2525,71 @@ export const RICK_CORE_TOOLS = [
           limit_events: { type: "number" },
         },
         required: ["opportunity_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "exec_run",
+      description:
+        "Execution Engine Stage 1: Safe local file/command execution (read/write/patch/test/build/git inspect). Policy-gated. No spend/publish/deploy/network shell.",
+      parameters: {
+        type: "object",
+        properties: {
+          action_type: {
+            type: "string",
+            enum: [
+              "READ_FILE",
+              "WRITE_FILE",
+              "PATCH_FILE",
+              "CREATE_DIRECTORY",
+              "MOVE_FILE",
+              "RUN_COMMAND",
+              "RUN_TEST",
+              "RUN_BUILD",
+              "RUN_SCRIPT",
+              "GENERATE_ARTIFACT",
+              "GIT_INSPECT",
+            ],
+          },
+          description: { type: "string" },
+          command: { type: "string" },
+          args: { type: "array", items: { type: "string" } },
+          target_path: { type: "string" },
+          content: { type: "string" },
+          working_directory: { type: "string" },
+          mode: { type: "string", enum: ["DRY_RUN", "APPLY_LOCAL"] },
+          timeout_ms: { type: "number" },
+        },
+        required: ["action_type", "description"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "exec_status",
+      description:
+        "Execution Engine Stage 1: Dashboard of recent local executions (Control Deck read model).",
+      parameters: {
+        type: "object",
+        properties: { limit: { type: "number" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "exec_coding_accept",
+      description:
+        "Execution Engine Stage 1 acceptance: fixture coding task with test→repair→build→verify. Local only.",
+      parameters: {
+        type: "object",
+        properties: {},
         additionalProperties: false,
       },
     },
@@ -4880,6 +4953,88 @@ case "book_status": {
         null,
         2,
       );
+    }
+
+    case "exec_run": {
+      const actionType = String(args.action_type ?? "RUN_COMMAND") as
+        | "READ_FILE"
+        | "WRITE_FILE"
+        | "PATCH_FILE"
+        | "CREATE_DIRECTORY"
+        | "MOVE_FILE"
+        | "RUN_COMMAND"
+        | "RUN_TEST"
+        | "RUN_BUILD"
+        | "RUN_SCRIPT"
+        | "GENERATE_ARTIFACT"
+        | "GIT_INSPECT";
+      // Pre-classify dangerous commands for clear messaging
+      if (args.command) {
+        const risk = classifyCommand(
+          String(args.command),
+          Array.isArray(args.args) ? args.args.map(String) : [],
+        );
+        if (!risk.allowed) {
+          return JSON.stringify(
+            {
+              status: risk.requiresApproval ? "APPROVAL_REQUIRED" : "BLOCKED",
+              reason: risk.reason,
+              risk: risk.risk,
+              REAL_MONEY_ACTIONS: "DISABLED",
+              AUTONOMOUS_PUBLISHING: "DISABLED",
+              PRODUCTION_DEPLOYMENT: "DISABLED",
+            },
+            null,
+            2,
+          );
+        }
+      }
+      const result = await executeLocal({
+        actionType,
+        description: String(args.description ?? actionType),
+        command: args.command != null ? String(args.command) : undefined,
+        args: Array.isArray(args.args) ? args.args.map(String) : undefined,
+        targetPaths: args.target_path != null ? [String(args.target_path)] : undefined,
+        content: args.content != null ? String(args.content) : undefined,
+        workingDirectory:
+          args.working_directory != null
+            ? String(args.working_directory)
+            : undefined,
+        mode: args.mode === "DRY_RUN" ? "DRY_RUN" : "APPLY_LOCAL",
+        timeoutMs:
+          args.timeout_ms != null ? Number(args.timeout_ms) : undefined,
+        workflow: "tool_exec_run",
+      });
+      return JSON.stringify(
+        {
+          id: result.id,
+          status: result.status,
+          exitCode: result.exitCode,
+          verification: result.verification,
+          changedFiles: result.changedFiles,
+          errorCategory: result.errorCategory,
+          blockedReason: result.blockedReason,
+          stdoutSummary: result.stdoutSummary,
+          stderrSummary: result.stderrSummary,
+          REAL_MONEY_ACTIONS: "DISABLED",
+          AUTONOMOUS_PUBLISHING: "DISABLED",
+          PRODUCTION_DEPLOYMENT: "DISABLED",
+        },
+        null,
+        2,
+      );
+    }
+    case "exec_status": {
+      const snap = await getExecutionDashboardSnapshot();
+      const recent = await listRecentExecutions(
+        Math.min(Number(args.limit ?? 10), 50),
+      );
+      const events = await listExecutionEvents(20);
+      return JSON.stringify({ snapshot: snap, recent, events }, null, 2);
+    }
+    case "exec_coding_accept": {
+      const r = await runCodingAcceptanceScenario();
+      return r.text;
     }
 
     case "ailab_start": {

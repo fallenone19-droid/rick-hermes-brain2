@@ -1,17 +1,17 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Feedback Loops Stage 1 PASS** — **STOPPED**  
+**Current:** **Execution Engine Stage 1 PASS** — **STOPPED**  
 **Updated:** 2026-09-07
 
-## Scores (post Feedback Stage 1)
-Feedback Loops **78** · Strategy **80** · Opp Discovery **86** · Automation **34** · Research **85** · Autonomy (planning) **38**  
-Trend **72** · Research Efficiency **70** · Network/Host **90** · Action safety **95**
+## Scores (post Execution Stage 1)
+Automation **52** · Autonomy (local/planning) **48** · Software Dev **55** · Feedback **80** · Strategy **80**  
+Opp Discovery **86** · Research **85** · Trend **72**
 
-## Feedback Stage 1
+## Execution Stage 1
 | Item | Status |
 |------|--------|
 | Smoke / audit | **PASS** |
-| Module | `src/lib/rick-feedback/` |
-| Loop | expectation → outcome → compare → confidence → promote/demote/kill/revisit → bounded refresh → history/events |
+| Module | `src/lib/rick-execution/` |
+| Loop | request → policy → local sandbox → verify → repair → task/events/feedback |
 
-**STOP:** No spend · no publish · no marketplace APIs · no unrestricted browser · no financial autonomy raise · no live system shutdown on kill.
+**STOP:** No spend · no publish · no production deploy · no payments · no unrestricted browser · no privilege escalation · no marketplace APIs for this stage.

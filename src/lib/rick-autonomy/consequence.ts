@@ -228,6 +228,21 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     feedback_status: { name: "feedback_status", consequence: "READ_ONLY" },
     feedback_history: { name: "feedback_history", consequence: "READ_ONLY" },
 
+    // Execution Engine Stage 1 — safe local work only
+    exec_run: {
+      name: "exec_run",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Safe local file/command execution under policy",
+    },
+    exec_status: { name: "exec_status", consequence: "READ_ONLY" },
+    exec_coding_accept: {
+      name: "exec_coding_accept",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Coding acceptance: patch→test→repair→build→verify",
+    },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -341,7 +356,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

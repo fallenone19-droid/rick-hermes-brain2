@@ -3,14 +3,14 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Feedback Loops Stage 1 PASS — STOPPED**
-- Expected vs actual → confidence/status → kill/revisit recommend → bounded research refresh
-- No spend / publish / marketplace APIs / live shutdown
+- **Execution Engine Stage 1 PASS — STOPPED**
+- Safe local file/command execution + verification + bounded repair
+- No spend / publish / production deploy / unrestricted browser
 
 ## Verify
 ```bash
-npm run smoke:feedback-stage1
-npm run audit:feedback-stage1
+npm run smoke:execution-stage1
+npm run audit:execution-stage1
 npm run security:regression
 npm run audit:autonomy-enforcement
 ```

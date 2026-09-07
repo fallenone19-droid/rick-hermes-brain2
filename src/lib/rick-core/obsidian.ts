@@ -25,6 +25,7 @@ export const VAULT_DIRECTORIES = [
   "RICK/Opportunities",
   "RICK/Opportunities/Scout Runs",
   "RICK/Feedback",
+  "RICK/Execution",
   "RICK/Decisions",
   "RICK/Tasks",
   "RICK/Experiments",
