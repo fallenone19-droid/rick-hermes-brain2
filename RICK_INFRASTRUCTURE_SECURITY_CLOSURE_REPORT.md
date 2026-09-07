@@ -128,10 +128,11 @@ sudo ufw disable
 
 | Port | Process evidence | Safe? |
 |------|------------------|------|
-| **3847** | `next dev --port 3847 --hostname 127.0.0.1`; HTTP 200 on `http://127.0.0.1:3847/` | **Yes — loopback bind** |
-| **11434** | No Ollama listener observed | N/A (not running) |
+| **3847** | cmdline `next … --hostname 127.0.0.1`; `/proc/net/tcp` local `0100007F:0F07` = **127.0.0.1:3847**; HTTP 200 | **Yes — loopback bind** |
+| **11434** | No listener in `/proc/net/tcp` / process table | N/A (not running) |
+| **22** | No SSH listener | Admin = Cursor control plane |
 
-Note: `ss` / `ip` binaries are **absent** from this image PATH; listener check used `lsof` / process cmdline / curl. Cursor infra also listens on high ports (`*:26053` etc.) — those are **not** Rick application ports.
+Note: `ss` / `ip` binaries are **absent** from this image PATH; verification used `/proc/net/tcp`, process cmdline, and curl. Cursor infra also listens on high ports (`*:26053` etc.) — those are **not** Rick application ports.
 
 **Rick application exposure:** loopback-only for UI on this snapshot. Host packet filter still **not** enforced.
 
@@ -223,8 +224,23 @@ Cannot be completed from Ubuntu. Checklist: `RICK_SECURITY_WINDOWS_VERIFICATION.
 
 ## PART 7 — Regression
 
-`npm run smoke:cyber-stage5` — **PASS** (still reports firewall blockers).  
-`npm run security:regression` — run in this session after report commit.
+Re-run after this closure pass (same rubric; no weight changes):
+
+| Command | Result |
+|---------|--------|
+| `npm run security:regression` | **PASS** |
+| `npm run smoke:cyber-stage5` | **PASS** (blockers still listed honestly) |
+| `npm run audit:cyber-stage5` | **PASS** (17/17) |
+| `npm run audit:autonomy-enforcement` | **PASS** (16/16) |
+
+Stage 5 smoke readiness snapshot:
+
+```text
+network=90 action=95
+blockers=FIREWALL_NOT_ENFORCED,CLOUD_PERIMETER_UNVERIFIED,
+WORKER_ISOLATION_NOT_STRONG,CLOUD_LOCAL_TRANSPORT_EXTERNAL_UNVERIFIED,
+SECURITY_HEALTH_UNHEALTHY
+```
 
 Provider activation:
 

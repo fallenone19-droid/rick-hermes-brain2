@@ -1,19 +1,18 @@
 # Active phase tracker — LOCKED PLAN
 
-**Canon:** `rick/LOCKED-PLAN.md`  
-**Current:** **Cybersecurity Stage 5 PASS (honest)** — **STOPPED**  
+**Current:** Cyber Stage 5 complete · **Infrastructure closure pending Michael** · **STOPPED**  
 **Updated:** 2026-09-07
 
 ## Scores
-Network/Host **90** (capped) · Action safety **95** · Brave **NO**
+Network/Host **90** · Action safety **95** · Brave **NO**
 
-## Safety stack
+## Infrastructure labels
 | Item | Status |
 |------|--------|
-| Cyber Stage 1–4 | PASS |
-| Cyber Stage 5 | **PASS** — STOPPED |
-| Network/Host 95 | **NO** — needs host/cloud/Windows ops |
-| Action Safety 95 | **YES** (code) |
+| Ubuntu firewall | FIREWALL_NOT_ENFORCED |
+| Cloud perimeter | UNKNOWN / EXTERNAL_OPS_REQUIRED |
+| Worker isolation | PARTIAL |
+| Cloud↔Local transport | EXTERNAL_DEPENDENCY / PARTIAL |
+| Windows | NOT_HOST_VERIFIED |
 
-## Gate
-No Brave until Michael completes infrastructure items in `RICK_SECURITY_95_FINAL_GAPS.md`.
+No Stage 6. See `RICK_INFRASTRUCTURE_SECURITY_CLOSURE_REPORT.md`.
