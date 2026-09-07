@@ -3,6 +3,15 @@ export type {
   ResearchMode,
   ResearchDataKind,
   ResearchSourceType,
+  ResearchCapability,
+  ResearchFallbackPolicy,
+  ResearchSourceDescriptor,
+  SourceAvailabilityReason,
+  SourceAvailability,
+  ResearchRouteRequest,
+  ResearchRouteResult,
+  ResearchRouteRejection,
+  CapabilityIntrospection,
   ResearchRunStatus,
   EvidenceScore,
   ResearchSource,
@@ -18,7 +27,27 @@ export type {
   ResearchConflict,
   ResearchRun,
 } from "@/lib/rick-research/types";
-export { SOURCE_REGISTRY, getSource, sourcesForMode } from "@/lib/rick-research/sources";
+export {
+  SOURCE_REGISTRY,
+  SOURCE_DESCRIPTOR_REGISTRY,
+  getSource,
+  getSourceDescriptor,
+  sourcesForMode,
+  listSourceDescriptors,
+  getSourcesForCapability,
+  sourceSupportsCapability,
+  sourceSupportsMode,
+  assertRegistryIntegrity,
+  RESEARCH_CAPABILITIES,
+} from "@/lib/rick-research/sources";
+export {
+  routeResearchCapability,
+  checkSourceAvailability,
+  getAvailableSources,
+  introspectCapability,
+  introspectAllCapabilities,
+  formatCapabilityIntrospection,
+} from "@/lib/rick-research/router";
 export { collectFromSources } from "@/lib/rick-research/collect";
 export { dedupeDocs } from "@/lib/rick-research/dedupe";
 export {

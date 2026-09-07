@@ -36,6 +36,27 @@ export type ResearchSourceType =
   | "internal"
   | "unknown";
 
+/**
+ * Research capabilities Rick may request.
+ * Declaring a capability ≠ an enabled adapter currently provides it.
+ */
+export type ResearchCapability =
+  | "GENERAL_WEB_SEARCH"
+  | "PAGE_FETCH"
+  | "NEWS_SEARCH"
+  | "MARKET_RESEARCH"
+  | "TREND_RESEARCH"
+  | "COMPETITOR_RESEARCH"
+  | "PRICE_RESEARCH"
+  | "YOUTUBE_RESEARCH"
+  | "ETSY_RESEARCH"
+  | "BOOK_MARKET_RESEARCH"
+  | "SOFTWARE_MARKET_RESEARCH"
+  | "CUSTOMER_PAIN_RESEARCH";
+
+/** Fallback policy for routing — Stage 2 default is none (no silent fixture). */
+export type ResearchFallbackPolicy = "none" | "cached" | "mixed";
+
 export type ResearchRunStatus =
   | "planned"
   | "running"
@@ -53,6 +74,98 @@ export type EvidenceScore = {
   explanation?: string;
 };
 
+/**
+ * Stage 2 source descriptor — capability advertisement + availability metadata.
+ * Does NOT store secret values; only env var *names*.
+ */
+export type ResearchSourceDescriptor = {
+  id: string;
+  name: string;
+  sourceType: ResearchSourceType;
+  /** Legacy Phase 2 kind — used by collect/pipeline. */
+  kind: "fixture" | "web" | "manual" | "queue";
+  capabilities: ResearchCapability[];
+  enabled: boolean;
+  supportsModes: ResearchMode[];
+  outputDataKinds: ResearchDataKind[];
+  requiresCredentials: boolean;
+  /** Env var NAMES only — never values. */
+  credentialEnvVars?: string[];
+  /**
+   * Routing preference 0–1. HEURISTIC only — not an objective probability.
+   * Prefer trustScore when available.
+   */
+  trustWeight?: number;
+  trustScore?: EvidenceScore;
+  expectedFreshness?: {
+    maxAgeMinutes?: number;
+    maxAgeHours?: number;
+    maxAgeDays?: number;
+  };
+  rateLimitNotes?: string;
+  description?: string;
+  credibility: CredibilityTier;
+  url?: string;
+  notes?: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type SourceAvailabilityReason =
+  | "OK"
+  | "DISABLED"
+  | "MISSING_CREDENTIALS"
+  | "CAPABILITY_NOT_SUPPORTED"
+  | "MODE_NOT_SUPPORTED"
+  | "REQUIRE_LIVE_REJECTS_FIXTURE"
+  | "REQUIRE_LIVE_REJECTS_NON_LIVE_OUTPUT"
+  | "BELOW_MIN_TRUST"
+  | "NOT_PREFERRED";
+
+export type SourceAvailability = {
+  sourceId: string;
+  available: boolean;
+  reasons: SourceAvailabilityReason[];
+  detail?: string[];
+};
+
+export type ResearchRouteRequest = {
+  capability: ResearchCapability;
+  mode: ResearchMode;
+  preferredSourceIds?: string[];
+  requireLive?: boolean;
+  minimumTrustWeight?: number;
+  /** Default "none" — never silently fall back to fixtures for live. */
+  fallbackPolicy?: ResearchFallbackPolicy;
+};
+
+export type ResearchRouteRejection = {
+  sourceId: string;
+  reasons: SourceAvailabilityReason[];
+  detail?: string[];
+};
+
+export type ResearchRouteResult = {
+  status: "READY" | "PARTIAL" | "UNAVAILABLE";
+  capability: ResearchCapability;
+  mode: ResearchMode;
+  selectedSources: ResearchSourceDescriptor[];
+  rejectedSources: ResearchRouteRejection[];
+  warnings: string[];
+};
+
+export type CapabilityIntrospection = {
+  capability: ResearchCapability;
+  declared: true;
+  registeredAdapters: number;
+  enabledAdapters: number;
+  availableAdapters: number;
+  fixtureAdapters: number;
+  liveAdapters: number;
+  cachedAdapters: number;
+  status: "AVAILABLE" | "FIXTURE_ONLY" | "UNAVAILABLE";
+  sourceIds: string[];
+};
+
 export type ResearchSource = {
   id: string;
   name: string;
@@ -60,7 +173,7 @@ export type ResearchSource = {
   kind: "fixture" | "web" | "manual" | "queue";
   credibility: CredibilityTier;
   notes?: string;
-  /** Optional Eyes source class (Stage 2 registry will populate). */
+  /** Eyes source class (Stage 2). */
   sourceType?: ResearchSourceType;
 };
 

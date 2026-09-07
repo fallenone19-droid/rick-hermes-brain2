@@ -420,21 +420,21 @@ async function main() {
     pass("video consumer still runs", "runVideoResearch fixture OK");
   } else gap("video consumer still runs", "failed");
 
-  // Stage 2 not implemented (no capability registry / live-search module)
-  const stage2Files = ["live-search.ts", "registry.ts", "capabilities.ts"];
-  const presentStage2: string[] = [];
-  for (const f of stage2Files) {
+  // Live-search (Eyes Stage 3+) must not appear yet
+  const stage3Files = ["live-search.ts", "serp.ts", "brave-search.ts"];
+  const presentStage3: string[] = [];
+  for (const f of stage3Files) {
     try {
       await fs.access(path.join(root, f));
-      presentStage2.push(f);
+      presentStage3.push(f);
     } catch {
       /* absent is good */
     }
   }
-  if (presentStage2.length === 0) {
-    pass("Stage 2 not started", "no live-search/capability registry modules");
+  if (presentStage3.length === 0) {
+    pass("Stage 3 live-search not started", "no live-search modules (Stage 2 registry OK)");
   } else {
-    partial("Stage 2 not started", `found ${presentStage2.join(",")}`);
+    partial("Stage 3 live-search not started", `found ${presentStage3.join(",")}`);
   }
 
   // Docs
