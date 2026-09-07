@@ -372,14 +372,112 @@ export type ResearchUnknown = {
   createdAt: string;
 };
 
-/** Contract for Stage 12 — no automatic engine in Stage 1. */
+/**
+ * Stage 1–12 conflict contract.
+ * Stage 1 used claimAId/claimBId + unresolved|resolved.
+ * Stage 12 extends with types, clusters, and explainable resolutions.
+ * Resolution is reconciliation — not omniscient truth / truthProbability.
+ */
+export type ConflictType =
+  | "NUMERIC"
+  | "PRICE"
+  | "POLICY"
+  | "DATE"
+  | "FEATURE"
+  | "FORECAST"
+  | "SCOPE"
+  | "TEMPORAL"
+  | "REGIONAL"
+  | "METHODOLOGY"
+  | "SEMANTIC"
+  | "UNKNOWN";
+
+export type ConflictStatus =
+  | "DETECTED"
+  | "RESOLVED"
+  | "LIKELY_RESOLVED"
+  | "UNRESOLVED"
+  | "NOT_ACTUALLY_CONFLICTING"
+  | "INSUFFICIENT_EVIDENCE"
+  /** Stage 1 compat aliases */
+  | "unresolved"
+  | "resolved";
+
+export type CorroborationLevel =
+  | "NONE"
+  | "LIMITED"
+  | "MULTI_SOURCE"
+  | "STRONG_PRIMARY_SUPPORT";
+
+export type ConflictSeverity = "LOW" | "MEDIUM" | "HIGH";
+
+/**
+ * Contextual claim status after reconciliation — never TRUE/FALSE.
+ */
+export type ClaimResolutionStatus =
+  | "CURRENTLY_SUPPORTED"
+  | "HISTORICALLY_SUPPORTED"
+  | "DISPUTED"
+  | "UNRESOLVED"
+  | "UNKNOWN"
+  | "SUPERSEDED_FOR_CURRENT_USE";
+
+export type ConflictResolution = {
+  status:
+    | "RESOLVED"
+    | "LIKELY_RESOLVED"
+    | "UNRESOLVED"
+    | "NOT_ACTUALLY_CONFLICTING"
+    | "INSUFFICIENT_EVIDENCE";
+  preferredClaimIds?: string[];
+  /** Outdated/replaced in context — not “false forever.” */
+  supersededClaimIds?: string[];
+  rationale: string[];
+  supportingEvidenceIds: string[];
+  warnings: string[];
+  resolvedAt: string;
+  corroboration?: CorroborationLevel;
+  /** Optional follow-up evidence needs (feeds Stage 8 later). */
+  evidenceNeeds?: string[];
+  refreshNeeded?: boolean;
+};
+
 export type ResearchConflict = {
   id: string;
+  runId?: string;
+  /** Stage 1 pair fields (always set for pairwise conflicts). */
   claimAId: string;
   claimBId: string;
+  /** Cluster of related claim IDs (includes A/B). */
+  claimIds?: string[];
+  evidenceIds?: string[];
+  subject?: string;
+  category?: ClaimCategory;
+  conflictType?: ConflictType;
   description: string;
-  status: "unresolved" | "resolved";
+  status: ConflictStatus;
+  /** Stage 1 string resolution (compat) — prefer resolutionObject. */
   resolution?: string;
+  resolutionObject?: ConflictResolution;
+  severity?: ConflictSeverity;
+  historicalRunIds?: string[];
+  createdAt?: string;
+  updatedAt?: string;
+  warnings?: string[];
+};
+
+export type ClaimComparison = {
+  claimAId: string;
+  claimBId: string;
+  comparable: boolean;
+  sameSubject: boolean;
+  sameScope?: boolean;
+  sameTimeframe?: boolean;
+  sameRegion?: boolean;
+  sameUnits?: boolean;
+  samePlanTier?: boolean;
+  sameCurrency?: boolean;
+  warnings: string[];
 };
 
 /**
@@ -460,6 +558,11 @@ export type ResearchRun = {
    * Stage 11 — content refresh outcomes (same URL re-fetch results).
    */
   contentRefreshOutcomes?: ContentRefreshOutcome[];
+  /**
+   * Stage 12 — optional per-claim contextual resolution status
+   * (CURRENTLY_SUPPORTED / HISTORICALLY_SUPPORTED / … — never TRUE/FALSE).
+   */
+  claimResolutionStatuses?: Record<string, ClaimResolutionStatus>;
   card: OpportunityCard;
   queueId?: string;
   error?: string;

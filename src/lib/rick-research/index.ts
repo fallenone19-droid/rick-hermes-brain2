@@ -53,6 +53,13 @@ export type {
   ContentRefreshOutcome,
   HistoricalEvidenceCandidate,
   FreshnessPolicy,
+  ConflictType,
+  ConflictStatus,
+  CorroborationLevel,
+  ConflictSeverity,
+  ClaimResolutionStatus,
+  ConflictResolution,
+  ClaimComparison,
   ResearchPlan,
   ResearchPlanStatus,
   ResearchSubquestion,
@@ -213,6 +220,27 @@ export type {
   DecideReuseOpts,
   CurrentnessValidation,
 } from "@/lib/rick-research/freshness";
+export {
+  detectConflicts,
+  resolveConflict,
+  detectAndResolveConflicts,
+  applyResolutionToConflict,
+  claimStatusesFromResolution,
+  compareClaims,
+  conflictDetector,
+  conflictResolver,
+  formatResearchConflict,
+  formatConflictsSection,
+  extractScopeHints,
+  extractNumericValue,
+} from "@/lib/rick-research/conflict-resolution";
+export type {
+  ConflictContext,
+  ConflictDetector,
+  ConflictResolutionContext,
+  ConflictResolver,
+  ClaimScopeHints,
+} from "@/lib/rick-research/conflict-resolution";
 export {
   RESEARCH_VAULT_PROJECTION_VERSION,
   RESEARCH_VAULT_MANUAL_EDIT_POLICY,

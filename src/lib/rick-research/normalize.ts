@@ -479,18 +479,50 @@ export function normalizeResearchConflict(
       "ResearchConflict requires claimAId and claimBId",
     );
   }
-  if (partial.status !== "unresolved" && partial.status !== "resolved") {
+  const allowed: ResearchConflict["status"][] = [
+    "DETECTED",
+    "RESOLVED",
+    "LIKELY_RESOLVED",
+    "UNRESOLVED",
+    "NOT_ACTUALLY_CONFLICTING",
+    "INSUFFICIENT_EVIDENCE",
+    "unresolved",
+    "resolved",
+  ];
+  if (!allowed.includes(partial.status)) {
     throw new ResearchContractError(
       `ResearchConflict.status invalid: ${String(partial.status)}`,
     );
   }
+  // Map Stage 1 aliases
+  let status = partial.status;
+  if (status === "unresolved") status = "UNRESOLVED";
+  if (status === "resolved") status = "RESOLVED";
+
+  const claimIds =
+    partial.claimIds?.length
+      ? [...new Set(partial.claimIds)]
+      : [partial.claimAId, partial.claimBId];
+
   return {
     id: partial.id ?? newResearchId("conflict"),
+    runId: partial.runId,
     claimAId: partial.claimAId,
     claimBId: partial.claimBId,
+    claimIds,
+    evidenceIds: partial.evidenceIds,
+    subject: partial.subject,
+    category: partial.category,
+    conflictType: partial.conflictType,
     description: partial.description?.trim() || "Conflict detected",
-    status: partial.status,
+    status,
     resolution: partial.resolution,
+    resolutionObject: partial.resolutionObject,
+    severity: partial.severity,
+    historicalRunIds: partial.historicalRunIds,
+    createdAt: partial.createdAt ?? nowIso(),
+    updatedAt: partial.updatedAt ?? nowIso(),
+    warnings: partial.warnings ?? [],
   };
 }
 

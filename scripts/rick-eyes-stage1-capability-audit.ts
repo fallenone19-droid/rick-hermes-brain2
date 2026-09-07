@@ -275,14 +275,17 @@ async function main() {
     pass("raw evidence vs interpretation separated", "INFERENCE has no rawEvidence");
   } else gap("raw evidence vs interpretation separated", "collapsed");
 
-  // Conflict contract
+  // Conflict contract (Stage 1 shape; Stage 12 maps unresolved → UNRESOLVED)
   const conflict = normalizeResearchConflict({
     claimAId: reported.id,
     claimBId: inferred.id,
     description: "Demand up vs uncertain opportunity",
     status: "unresolved",
   });
-  if (conflict.status === "unresolved") {
+  if (
+    conflict.status === "unresolved" ||
+    conflict.status === "UNRESOLVED"
+  ) {
     pass("ResearchConflict contract (no engine)", conflict.id);
   } else gap("ResearchConflict contract (no engine)", "missing");
 

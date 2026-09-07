@@ -591,6 +591,40 @@ export function projectResearchRun(
   ];
   body.push(...(unknowns.length ? unknowns : ["(none)"]), "");
 
+  // Stage 12 — conflicts & resolutions
+  if ((run.conflicts ?? []).length > 0) {
+    body.push("## Conflicts & Resolutions", "");
+    for (const c of run.conflicts.slice(0, 12)) {
+      body.push(
+        `### ${c.conflictType ?? "CONFLICT"} — ${c.status}`,
+        "",
+        safeMdBody(c.description, 400),
+        "",
+      );
+      if (c.resolutionObject) {
+        body.push("Rationale:");
+        for (const r of c.resolutionObject.rationale.slice(0, 8)) {
+          body.push(`- ${safeMdBody(r, 240)}`);
+        }
+        if (c.resolutionObject.preferredClaimIds?.length) {
+          body.push(
+            `- Preferred claims: ${c.resolutionObject.preferredClaimIds.map((id) => `\`${id}\``).join(", ")}`,
+          );
+        }
+        if (c.resolutionObject.supersededClaimIds?.length) {
+          body.push(
+            `- Superseded (retained historically): ${c.resolutionObject.supersededClaimIds.map((id) => `\`${id}\``).join(", ")}`,
+          );
+        }
+        body.push(
+          "",
+          "Note: reconciliation — not truthProbability / TRUE / FALSE.",
+          "",
+        );
+      }
+    }
+  }
+
   body.push("## Warnings", "");
   if (run.warnings?.length) {
     for (const w of run.warnings) body.push(`- ${safeMdBody(w, 300)}`);

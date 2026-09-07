@@ -119,9 +119,15 @@ async function main() {
     pass("obsidian_projection", "Stage 10 note renders freshness section");
   } else fail("obsidian_projection", "missing section");
 
-  if (!(await exists("src/lib/rick-research/conflict-resolution.ts"))) {
-    pass("no_stage12", "conflict resolution not started");
-  } else fail("no_stage12", "found Stage 12 module");
+  if (!(await exists("src/lib/rick-research/opportunity-scoring-eyes.ts"))) {
+    pass("no_stage13", "opportunity bridge not started");
+  } else fail("no_stage13", "found Stage 13 module");
+
+  if (await exists("src/lib/rick-research/conflict-resolution.ts")) {
+    pass("stage12_ok", "Stage 12 conflict module may exist");
+  } else {
+    pass("stage12_ok", "Stage 12 optional relative to Stage 11 audit");
+  }
 
   if (
     await fileContains(

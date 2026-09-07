@@ -111,10 +111,10 @@ async function main() {
   if (run.researchPlan) pass("pipeline attaches plan", run.researchPlan.id);
   else gap("pipeline attaches plan", "missing");
 
-  // Stage 12 not started (Stage 11 freshness lives as freshness.ts)
-  const s12 = ["conflict-resolution.ts", "research-conflict.ts"];
+  // Stage 13+ not started (Stage 12 conflict-resolution.ts exists)
+  const s13 = ["opportunity-scoring-eyes.ts", "research-opportunity-bridge.ts"];
   let found = false;
-  for (const f of s12) {
+  for (const f of s13) {
     try {
       await fs.access(path.join(root, f));
       found = true;
@@ -122,8 +122,8 @@ async function main() {
       /* ok */
     }
   }
-  if (!found) pass("Stage 12 not started", "no conflict resolution modules");
-  else gap("Stage 12 not started", "found conflict resolution modules");
+  if (!found) pass("Stage 13 not started", "no opportunity-bridge modules");
+  else gap("Stage 13 not started", "found opportunity-bridge modules");
 
   const counts = {
     PASS: rows.filter((r) => r.status === "PASS").length,
