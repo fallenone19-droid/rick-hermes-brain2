@@ -223,6 +223,12 @@ import {
   resumeSoftwareProject,
 } from "@/lib/rick-software-factory";
 import {
+  runSoftwareVerification,
+  getVerificationDashboard,
+  getVerificationStatus,
+  listVerificationEvents,
+} from "@/lib/rick-software-verification";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2644,6 +2650,43 @@ export const RICK_CORE_TOOLS = [
           project_id: { type: "string" },
         },
         required: ["project_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "verify_run",
+      description:
+        "Software Verification Stage 2: Launch local app, run localhost browser/API/CLI workflows, repair via Execution Engine, accept SOFTWARE_VERIFIED_LOCAL. No production deploy / external accounts.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          fixture: {
+            type: "string",
+            description:
+              "Optional fixture: web | web-broken-save | web-api500 | web-console | api | cli",
+          },
+          with_repair: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "verify_status",
+      description:
+        "Software Verification Stage 2: Dashboard or latest run status for a project.",
+      parameters: {
+        type: "object",
+        properties: {
+          project_id: { type: "string" },
+          run_id: { type: "string" },
+        },
         additionalProperties: false,
       },
     },
@@ -5126,6 +5169,35 @@ case "book_status": {
     case "factory_resume": {
       const r = await resumeSoftwareProject(String(args.project_id ?? ""));
       return r.text;
+    }
+
+    case "verify_run": {
+      const fixture = args.fixture != null ? String(args.fixture) : undefined;
+      const r = await runSoftwareVerification({
+        projectId: args.project_id != null ? String(args.project_id) : undefined,
+        fixture: fixture as
+          | "web"
+          | "web-broken-save"
+          | "web-api500"
+          | "web-console"
+          | "api"
+          | "cli"
+          | undefined,
+        brokenSaveRepair: args.with_repair !== false,
+      });
+      return r.text;
+    }
+    case "verify_status": {
+      if (args.run_id || args.project_id) {
+        const s = await getVerificationStatus(
+          args.run_id != null ? String(args.run_id) : undefined,
+          args.project_id != null ? String(args.project_id) : undefined,
+        );
+        return JSON.stringify(s, null, 2);
+      }
+      const dash = await getVerificationDashboard();
+      const events = await listVerificationEvents(20);
+      return JSON.stringify({ dashboard: dash, events }, null, 2);
     }
 
     case "ailab_start": {

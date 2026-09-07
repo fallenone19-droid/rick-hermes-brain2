@@ -825,6 +825,20 @@ export async function buildGreenfieldTaskTracker(opts: {
     project.marketValidated = false;
   }
 
+  // Stage 2: web/UI projects need local browser verification before SOFTWARE_VERIFIED_LOCAL
+  if (
+    (project.readyGate === "SOFTWARE_READY_LOCAL" ||
+      project.readyGate === "SOFTWARE_READY_WITH_WARNINGS") &&
+    (project.projectType === "WEB_APP" ||
+      project.projectType === "MICRO_SAAS" ||
+      project.projectType === "DESKTOP_APP")
+  ) {
+    project.readyGate = "UI_VERIFICATION_REQUIRED";
+    project.warnings.push(
+      "UI_VERIFICATION_REQUIRED — run Software Verification Stage 2 before SOFTWARE_VERIFIED_LOCAL",
+    );
+  }
+
   project.runCommand = "node src/cli.js smoke";
   project.testCommand = "node test.js";
   project.buildCommand = "node build.js";
@@ -842,7 +856,11 @@ export async function buildGreenfieldTaskTracker(opts: {
     `Assumptions: ${project.assumptions.map((a) => a.text).join("; ")}`,
   ].join("\n");
 
-  if (project.readyGate === "SOFTWARE_READY_LOCAL" || project.readyGate === "SOFTWARE_READY_WITH_WARNINGS") {
+  if (
+    project.readyGate === "SOFTWARE_READY_LOCAL" ||
+    project.readyGate === "SOFTWARE_READY_WITH_WARNINGS" ||
+    project.readyGate === "UI_VERIFICATION_REQUIRED"
+  ) {
     await completeMilestone(project, m6, events);
     events.push(
       await emitFactoryEvent({
@@ -958,7 +976,12 @@ export async function addFeatureToExistingProject(opts: {
       recordFeedback: false,
     });
     if (test.status === "SUCCESS" && patch.status === "SUCCESS") {
-      project.readyGate = "SOFTWARE_READY_LOCAL";
+      project.readyGate =
+        project.projectType === "WEB_APP" ||
+        project.projectType === "MICRO_SAAS" ||
+        project.projectType === "DESKTOP_APP"
+          ? "UI_VERIFICATION_REQUIRED"
+          : "SOFTWARE_READY_LOCAL";
       project.status = "READY_LOCAL";
       project.maturity = "MVP_LOCAL";
       project.technicallyValidated = true;
@@ -1027,7 +1050,10 @@ export async function resumeSoftwareProject(
   ];
   if (
     project.readyGate === "SOFTWARE_READY_LOCAL" ||
-    project.readyGate === "SOFTWARE_READY_WITH_WARNINGS"
+    project.readyGate === "SOFTWARE_READY_WITH_WARNINGS" ||
+    project.readyGate === "UI_VERIFICATION_REQUIRED" ||
+    project.readyGate === "SOFTWARE_VERIFIED_LOCAL" ||
+    project.readyGate === "SOFTWARE_VERIFIED_WITH_WARNINGS"
   ) {
     return {
       project,
@@ -1049,7 +1075,12 @@ export async function resumeSoftwareProject(
     });
     if (test.status === "SUCCESS") {
       project.status = "READY_LOCAL";
-      project.readyGate = "SOFTWARE_READY_LOCAL";
+      project.readyGate =
+        project.projectType === "WEB_APP" ||
+        project.projectType === "MICRO_SAAS" ||
+        project.projectType === "DESKTOP_APP"
+          ? "UI_VERIFICATION_REQUIRED"
+          : "SOFTWARE_READY_LOCAL";
       project.technicallyValidated = true;
       project.technicalFeasibility = "FEASIBLE";
       project.maturity = "MVP_LOCAL";

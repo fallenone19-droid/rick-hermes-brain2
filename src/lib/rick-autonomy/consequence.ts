@@ -258,6 +258,15 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       actionSummary: "Resume incomplete software project",
     },
 
+    // Software Verification Stage 2 — local app + localhost browser only
+    verify_run: {
+      name: "verify_run",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "SIMULATED_OR_LOCAL",
+      actionSummary: "Local UI/workflow verification",
+    },
+    verify_status: { name: "verify_status", consequence: "READ_ONLY" },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -371,7 +380,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

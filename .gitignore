@@ -52,6 +52,7 @@ next-env.d.ts
 .hermes/memory/feedback/
 .hermes/memory/execution/
 .hermes/memory/software-factory/
+.hermes/memory/software-verification/
 .hermes/sandbox-work/
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1

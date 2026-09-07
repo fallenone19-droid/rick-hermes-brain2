@@ -52,7 +52,7 @@ async function main() {
     brokenComplete: true,
     idempotencyKey: "smoke:tracker:v1",
   });
-  assert.equal(built.project.readyGate, "SOFTWARE_READY_LOCAL");
+  assert.equal(built.project.readyGate, "UI_VERIFICATION_REQUIRED");
   assert.equal(built.project.maturity, "MVP_LOCAL");
   assert.notEqual(built.project.maturity, "PRODUCTION_READY");
   assert.equal(built.project.technicallyValidated, true);
@@ -61,7 +61,7 @@ async function main() {
   assert(built.project.acceptanceMatrix.every((r) => r.result === "PASS"));
   await fs.access(path.join(built.project.rootPath, "README.md"));
   await fs.access(path.join(built.project.rootPath, "dist/tracker.js"));
-  ok("82. greenfield task tracker SOFTWARE_READY_LOCAL");
+  ok("82. greenfield task tracker SOFTWARE_READY_LOCAL → UI_VERIFICATION_REQUIRED");
 
   // Existing project feature
   const feat = await addFeatureToExistingProject({
@@ -70,6 +70,7 @@ async function main() {
   });
   assert(
     feat.project.readyGate === "SOFTWARE_READY_LOCAL" ||
+      feat.project.readyGate === "UI_VERIFICATION_REQUIRED" ||
       feat.project.status === "READY_LOCAL",
   );
   const tracker = await fs.readFile(
@@ -120,6 +121,7 @@ async function main() {
   const resumed = await resumeSoftwareProject(mid.id);
   assert(
     resumed.project.readyGate === "SOFTWARE_READY_LOCAL" ||
+      resumed.project.readyGate === "UI_VERIFICATION_REQUIRED" ||
       resumed.events.some((e) => e.kind === "PROJECT_RESUMED"),
   );
   ok("87. crash resume from persisted state");

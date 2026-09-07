@@ -56,7 +56,10 @@ export async function getSoftwareFactoryDashboard() {
   const ready = projects.filter(
     (p) =>
       p.readyGate === "SOFTWARE_READY_LOCAL" ||
-      p.readyGate === "SOFTWARE_READY_WITH_WARNINGS",
+      p.readyGate === "SOFTWARE_READY_WITH_WARNINGS" ||
+      p.readyGate === "UI_VERIFICATION_REQUIRED" ||
+      p.readyGate === "SOFTWARE_VERIFIED_LOCAL" ||
+      p.readyGate === "SOFTWARE_VERIFIED_WITH_WARNINGS",
   ).length;
   return {
     at: new Date().toISOString(),
