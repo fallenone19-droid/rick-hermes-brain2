@@ -57,6 +57,7 @@ Phase 2 Research: `research_run` / `research_score` / `research_compare` (fixtur
 Rick Eyes Stage 3: live `GENERAL_WEB_SEARCH` via Brave when `BRAVE_SEARCH_API_KEY` is set (`npm run smoke:eyes-stage3`).  
 Rick Eyes Stage 4: `PAGE_FETCH` opens search result URLs, extracts text, keeps search snippets separate (`npm run smoke:eyes-stage4`).  
 Rick Eyes Stage 5: contextual source credibility + evidence quality bands (`npm run smoke:eyes-stage5`).  
+Rick Eyes Stage 6: claim extraction + evidence linking; truth stays `NOT_EVALUATED` (`npm run smoke:eyes-stage6`).  
 Phase 3 Books: `book_discover` → one chapter at a time.  
 Phase 4 Video: `video_discover` → many short scenes (never one-shot 30-min).
 Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post).

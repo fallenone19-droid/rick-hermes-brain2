@@ -32,6 +32,10 @@ export type {
   CredibilityContext,
   SourceCredibilityAssessment,
   EvidenceQualityAssessment,
+  ClaimCategory,
+  ClaimTruthStatus,
+  ClaimExtractionResult,
+  ClaimExtractionContext,
 } from "@/lib/rick-research/types";
 export {
   SOURCE_REGISTRY,
@@ -72,6 +76,16 @@ export {
   classifySource,
   hostFromEvidence,
 } from "@/lib/rick-research/assess";
+export {
+  extractClaimsFromEvidence,
+  extractClaimsFromEvidenceList,
+  validateExtractedClaim,
+  deterministicClaimExtractor,
+  claimSupportedByEvidence,
+  formatResearchClaim,
+  formatClaimsReport,
+  DEFAULT_MAX_CLAIMS_PER_EVIDENCE,
+} from "@/lib/rick-research/claims";
 export {
   credibilityWeight,
   rankDocsByCredibility,

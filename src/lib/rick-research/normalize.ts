@@ -280,15 +280,46 @@ export function normalizeResearchClaim(
       "ResearchClaim must retain at least one evidenceId (never detach claims)",
     );
   }
+  for (const id of partial.evidenceIds) {
+    if (!id || typeof id !== "string") {
+      throw new ResearchContractError(
+        "ResearchClaim evidenceIds must be non-empty strings",
+      );
+    }
+  }
+
+  const extractionConfidence = partial.extractionConfidence
+    ? normalizeEvidenceScore(partial.extractionConfidence)
+    : partial.confidence
+      ? normalizeEvidenceScore(partial.confidence)
+      : undefined;
+
+  if (
+    partial.truthStatus != null &&
+    partial.truthStatus !== "NOT_EVALUATED"
+  ) {
+    throw new ResearchContractError(
+      "Stage 6 forbids truthStatus other than NOT_EVALUATED",
+    );
+  }
+
   return {
     id: partial.id ?? newResearchId("claim"),
+    runId: partial.runId,
     text: partial.text.trim(),
     kind: partial.kind,
     evidenceIds: [...partial.evidenceIds],
-    confidence: partial.confidence
-      ? normalizeEvidenceScore(partial.confidence)
+    confidence: extractionConfidence,
+    extractionConfidence,
+    category: partial.category,
+    subject: partial.subject,
+    sourceText: partial.sourceText?.trim() || undefined,
+    truthStatus: partial.truthStatus ?? "NOT_EVALUATED",
+    relevanceToQuery: partial.relevanceToQuery
+      ? normalizeEvidenceScore(partial.relevanceToQuery)
       : undefined,
     createdAt: partial.createdAt ?? nowIso(),
+    metadata: partial.metadata ? { ...partial.metadata } : undefined,
   };
 }
 

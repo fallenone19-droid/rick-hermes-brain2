@@ -254,12 +254,81 @@ export type OpportunityCard = {
 
 export type ResearchClaim = {
   id: string;
+  /** Research run this claim belongs to (Stage 6). */
+  runId?: string;
   text: string;
   kind: "reported" | "inferred";
   /** Must never be empty for reported or inferred claims. */
   evidenceIds: string[];
+  /**
+   * @deprecated Prefer extractionConfidence — historically used for extraction fidelity,
+   * NOT objective truth. Kept for Stage 1 compat.
+   */
   confidence?: EvidenceScore;
+  /**
+   * How confident we are that this claim accurately reflects the source text.
+   * NOT a truth score. Truth remains NOT_EVALUATED at Stage 6.
+   */
+  extractionConfidence?: EvidenceScore;
+  /** Lightweight category for later synthesis. */
+  category?: ClaimCategory;
+  /** Optional subject (entity) the claim is about. */
+  subject?: string;
+  /** Concise supporting excerpt from the evidence text. */
+  sourceText?: string;
+  /** Stage 6 truth boundary — never TRUE/FALSE here. */
+  truthStatus?: ClaimTruthStatus;
+  /** HEURISTIC relevance to the research query (optional). */
+  relevanceToQuery?: EvidenceScore;
   createdAt: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type ClaimCategory =
+  | "FACT"
+  | "NUMBER"
+  | "PRICE"
+  | "DATE"
+  | "POLICY"
+  | "FEATURE"
+  | "TREND"
+  | "MARKET"
+  | "OPINION"
+  | "CUSTOMER_PAIN"
+  | "COMPARISON"
+  | "FORECAST"
+  | "UNKNOWN";
+
+/** Stage 6 placeholder — do not add TRUE/FALSE yet. */
+export type ClaimTruthStatus = "NOT_EVALUATED";
+
+export type ClaimExtractionWarningCode =
+  | "NO_EXTRACTABLE_CLAIMS"
+  | "INVALID_EVIDENCE"
+  | "UNSUPPORTED_EVIDENCE_KIND"
+  | "MODEL_EXTRACTION_FAILED"
+  | "VALIDATION_REJECTED"
+  | "SEARCH_SNIPPET_NOT_PAGE_VERIFIED"
+  | "DEDUPLICATED_CLAIMS";
+
+export type ClaimExtractionMethod =
+  | "DETERMINISTIC"
+  | "MODEL_ASSISTED"
+  | "MIXED";
+
+export type ClaimExtractionContext = {
+  query?: string;
+  purpose?: CredibilityPurpose;
+  maxClaims?: number;
+};
+
+export type ClaimExtractionResult = {
+  evidenceId: string;
+  claims: ResearchClaim[];
+  warnings: string[];
+  warningCodes: ClaimExtractionWarningCode[];
+  extractionMethod: ClaimExtractionMethod;
+  extractedAt: string;
 };
 
 /**
@@ -336,6 +405,13 @@ export type ResearchRun = {
   sourceCredibilityAssessments?: SourceCredibilityAssessment[];
   /** Stage 5 — evidence quality assessments (separate from raw evidence). */
   evidenceQualityAssessments?: EvidenceQualityAssessment[];
+  /**
+   * Stage 6 — extracted reported claims (separate from raw evidence).
+   * Truth status remains NOT_EVALUATED.
+   */
+  extractedClaims?: ResearchClaim[];
+  /** Stage 6 — per-evidence extraction results / warnings. */
+  claimExtractionResults?: ClaimExtractionResult[];
   interpretations: ResearchInterpretation[];
   conflicts: ResearchConflict[];
   unknowns: ResearchUnknown[];

@@ -50,6 +50,7 @@ import {
   inferCredibilityPurpose,
 } from "@/lib/rick-research/assess";
 import type { CredibilityPurpose } from "@/lib/rick-research/types";
+import { extractClaimsFromEvidenceList } from "@/lib/rick-research/claims";
 
 export type ResearchRunOpts = {
   question: string;
@@ -187,6 +188,18 @@ export function formatLiveResearchReport(run: ResearchRun): string {
     "",
     credLines.length ? "Credibility (Stage 5 bands):" : null,
     ...credLines,
+    "",
+    run.extractedClaims?.length
+      ? `Extracted claims (Stage 6): ${run.extractedClaims.length} (truth: NOT_EVALUATED)`
+      : null,
+    ...(run.extractedClaims ?? []).slice(0, 8).map(
+      (c) =>
+        `- [${c.category ?? "?"}/${c.kind}] ${c.text}${
+          c.truthStatus === "NOT_EVALUATED" || !c.truthStatus
+            ? ""
+            : ` [UNEXPECTED truth=${c.truthStatus}]`
+        }`,
+    ),
     "",
     run.warnings.length ? `Warnings: ${run.warnings.join(" | ")}` : null,
     run.error ? `Error: ${run.error}` : null,
@@ -433,6 +446,26 @@ export async function runResearch(
     purpose,
   });
 
+  // Stage 6 — claim extraction (reported only; truth NOT_EVALUATED)
+  // Snapshot raw evidence text to prove immutability
+  const rawSnapshots = evidence.map((e) => ({
+    id: e.id,
+    raw: e.rawEvidence,
+    excerpt: e.excerpt,
+  }));
+  const claimBundle = extractClaimsFromEvidenceList(evidence, {
+    query: opts.question,
+    purpose,
+  });
+  for (const snap of rawSnapshots) {
+    const e = evidence.find((x) => x.id === snap.id);
+    if (!e) continue;
+    if (e.rawEvidence !== snap.raw || e.excerpt !== snap.excerpt) {
+      throw new Error("Stage 6 invariant violated: raw evidence mutated during claim extraction");
+    }
+  }
+  runWarnings.push(...claimBundle.warnings.slice(0, 20));
+
   const interpretations = [
     normalizeResearchInterpretation({
       text: card.recommendation,
@@ -441,7 +474,7 @@ export async function runResearch(
     }),
   ];
 
-  const warnings = [...card.warnings];
+  const warnings = [...card.warnings, ...claimBundle.warnings.slice(0, 15)];
   const completedAt = nowIso();
 
   const hasLiveSearch = evidence.some(
@@ -503,6 +536,8 @@ export async function runResearch(
     evidence,
     sourceCredibilityAssessments: assessments.sourceCredibility,
     evidenceQualityAssessments: assessments.evidenceQuality,
+    extractedClaims: claimBundle.claims,
+    claimExtractionResults: claimBundle.results,
     interpretations,
     conflicts: [],
     unknowns,
