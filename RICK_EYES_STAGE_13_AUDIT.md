@@ -40,7 +40,8 @@ npm run smoke:eyes-stage13
 npm run audit:eyes-stage13
 ```
 
-`audit:eyes-stage13`: PASS (17/17).
+`audit:eyes-stage13`: PASS (17/17).  
+Eyes Stages 1–13 + Phase 2: **PASS**.
 
 ---
 

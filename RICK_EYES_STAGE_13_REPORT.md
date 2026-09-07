@@ -81,7 +81,7 @@ Obsidian projection renders Research Verification (derived).
 ## 17–18. Tests / regressions
 
 `smoke:eyes-stage13` + `audit:eyes-stage13` PASS.  
-Eyes 1–13 + Phase 2: see audit doc after regression run.
+Eyes Stages 1–13 + Phase 2: **PASS**.
 
 ---
 
