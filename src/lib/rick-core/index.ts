@@ -15,6 +15,7 @@ export {
   RICK_CORE_TOOLS,
   buildRickSystemPrompt,
   executeRickTool,
+  executeRickToolHandler,
 } from "@/lib/rick-core/tools";
 export { VAULT_DIRECTORIES, vaultNoteStub, resolveVaultRoot } from "@/lib/rick-core/obsidian";
 export { verifyCoreFoundation, formatVerify } from "@/lib/rick-core/verify";

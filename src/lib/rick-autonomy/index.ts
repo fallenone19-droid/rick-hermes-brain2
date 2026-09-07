@@ -33,3 +33,46 @@ export {
   autonomySyncVault,
   autonomyStatus,
 } from "@/lib/rick-autonomy/pipeline";
+export {
+  TOOL_CONSEQUENCE_REGISTRY,
+  SYSTEM_META_TOOLS,
+  getToolConsequenceDescriptor,
+  isRealConsequentialExecution,
+} from "@/lib/rick-autonomy/consequence";
+export type {
+  ToolConsequence,
+  ToolConsequenceDescriptor,
+  ToolExecutionSemantics,
+} from "@/lib/rick-autonomy/consequence";
+export {
+  executeToolWithPolicy,
+  evaluateToolPolicy,
+  invokeConsequentialPrimitive,
+} from "@/lib/rick-autonomy/enforcement";
+export type {
+  ToolPolicyEvaluation,
+  ExecuteToolWithPolicyResult,
+  PolicyVerdict,
+  PostConditionVerifier,
+} from "@/lib/rick-autonomy/enforcement";
+export {
+  grantToolApproval,
+  createPendingToolApproval,
+  findMatchingApproval,
+  consumeMatchingApproval,
+  hashToolParams,
+  sanitizeArgsForPolicy,
+  summarizeParams,
+  listToolApprovals,
+  resolveToolApproval,
+} from "@/lib/rick-autonomy/action-approvals";
+export type { ToolActionApproval } from "@/lib/rick-autonomy/action-approvals";
+export {
+  appendEnforcementRecord,
+  listEnforcementRecords,
+  clearEnforcementRecordsForTests,
+} from "@/lib/rick-autonomy/decision-log";
+export type {
+  AutonomyDecisionRecord,
+  EnforcementDecision,
+} from "@/lib/rick-autonomy/decision-log";

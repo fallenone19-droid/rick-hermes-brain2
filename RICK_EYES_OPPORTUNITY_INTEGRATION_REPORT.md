@@ -20,7 +20,7 @@
 | Research called? | **No** — `rick-opportunity` did not import `rick-research` before this stage |
 | ResearchRun attach point | Best: post-challenge / via new `oppLinkResearch` (implemented) |
 | Recommendations | Phase 9 rank/dashboard + Phase 2 `makeRecommendation` — previously disconnected |
-| autonomyGate | **STILL OPEN / NON-BLOCKING** — not enforced in `runAgent` |
+| autonomyGate | **RESOLVED / BLOCKING** — see `RICK_AUTONOMY_ENFORCEMENT_REPORT.md` |
 | Secrets | Opportunity JSON low risk; research path still uses `scrubResearchRunSecrets` |
 
 Phase 9 and Phase 2 were parallel systems with no shared ResearchRun link.
@@ -94,7 +94,7 @@ Phase 9 and Phase 2 were parallel systems with no shared ResearchRun link.
 
 | Item | Status |
 |------|--------|
-| autonomyGate in runAgent | **STILL OPEN / NON-BLOCKING** |
+| autonomyGate in runAgent | **RESOLVED / BLOCKING** — `executeToolWithPolicy` |
 | Secret scrub on ResearchRun | Present |
 | Opportunity store secrets | Still text-only; bridge references run IDs |
 

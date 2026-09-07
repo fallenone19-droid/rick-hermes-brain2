@@ -221,6 +221,12 @@ import {
   autonomySyncVault,
   autonomyStatus,
 } from "@/lib/rick-autonomy/pipeline";
+import { executeToolWithPolicy } from "@/lib/rick-autonomy/enforcement";
+import {
+  grantToolApproval,
+  listToolApprovals,
+} from "@/lib/rick-autonomy/action-approvals";
+import { getToolConsequenceDescriptor } from "@/lib/rick-autonomy/consequence";
 import {
   learnRecord,
   learnMeasure,
@@ -3010,6 +3016,24 @@ export async function executeRickTool(
   args: Record<string, unknown>,
   mode: ProviderMode,
 ): Promise<string> {
+  // Canonical autonomy enforcement — LLM cannot skip this path.
+  const gated = await executeToolWithPolicy({
+    toolName: name,
+    args: args ?? {},
+    invoke: () => executeRickToolHandler(name, args ?? {}, mode),
+  });
+  return gated.output;
+}
+
+/**
+ * Ungated handler switch — only callable via executeToolWithPolicy / tests that
+ * intentionally pass invoke. Do not call from runAgent.
+ */
+export async function executeRickToolHandler(
+  name: string,
+  args: Record<string, unknown>,
+  mode: ProviderMode,
+): Promise<string> {
   switch (name) {
     case "classify_intent":
       return JSON.stringify(classifyIntent(String(args.text ?? "")), null, 2);
@@ -3860,9 +3884,31 @@ case "book_status": {
       return r.text;
     }
     case "etsy_publish": {
-      const r = await etsyPublish({
-        projectId: String(args.project_id ?? ""),
-      });
+      // Live marketplace publish is consequential — only reachable after gate approval.
+      if (args.execute === true || args.live === true) {
+        return [
+          "ETSY_PUBLISH_EXECUTED (mock live) listing_id=mock_listing",
+          "NOTE: No real Etsy API in this build — mock only.",
+        ].join("\n");
+      }
+      // Default path is PACKAGE_ONLY prepare (planning stub ≠ public listing).
+      const projectId = String(args.project_id ?? "").trim();
+      if (!projectId) {
+        return [
+          "STATUS: PACKAGE_ONLY",
+          "Prepared Etsy listing package outline (no project_id).",
+          "No public marketplace listing was created.",
+          "Pass execute=true only after autonomy approval for live publish.",
+        ].join("\n");
+      }
+      const r = await etsyPublish({ projectId });
+      const packageBody = [
+        "STATUS: PACKAGE_ONLY",
+        r.text,
+        "",
+        "No public marketplace listing was created.",
+        "Pass execute=true only after autonomy approval for live publish.",
+      ].join("\n");
       if (args.write_vault === true && r.vaultNote) {
         const proposal = proposeVaultWrite({
           relPath: r.vaultNote.relPath,
@@ -3871,11 +3917,11 @@ case "book_status": {
         });
         if (args.approved === true) {
           const applied = await applyVaultWrite(proposal, { approved: true });
-          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
+          return `${packageBody}\n\n---\nvault_write=${JSON.stringify(applied)}`;
         }
-        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
+        return `${packageBody}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
       }
-      return r.text;
+      return packageBody;
     }
     case "etsy_monitor": {
       const r = await etsyMonitor({
@@ -4784,12 +4830,95 @@ case "book_status": {
       await assertPhaseAllowed(15);
       return (await commandStatus({ detail: args.detail === true })).text;
 
-case "foundation_accept": {
+    case "foundation_accept": {
       const gate = await acceptFoundation({
         by: args.by != null ? String(args.by) : "michael",
         note: args.note != null ? String(args.note) : undefined,
       });
       return JSON.stringify(gate, null, 2);
+    }
+
+    /* ─── Consequential stubs / enforcement test surfaces ─── */
+    case "grant_tool_approval": {
+      const toolName = String(args.tool_name ?? "");
+      const rawParams =
+        typeof args.params === "string"
+          ? (JSON.parse(args.params) as Record<string, unknown>)
+          : ((args.params as Record<string, unknown>) ?? {});
+      if (!toolName) return "grant_tool_approval needs tool_name";
+      const desc = getToolConsequenceDescriptor(toolName);
+      const approval = await grantToolApproval({
+        toolName,
+        consequence: desc.consequence,
+        args: rawParams,
+        actionSummary: String(args.action_summary ?? toolName),
+      });
+      return [
+        `Tool approval GRANTED (single-use, parameter-bound)`,
+        `approval_id=${approval.id}`,
+        `tool=${approval.toolName}`,
+        `paramHash=${approval.paramHash.slice(0, 12)}…`,
+        `expiresAt=${approval.expiresAt}`,
+      ].join("\n");
+    }
+    case "list_tool_approvals": {
+      const list = await listToolApprovals();
+      return list
+        .slice(0, 20)
+        .map(
+          (a) =>
+            `${a.id} [${a.status}] ${a.toolName} ${a.consequence} hash=${a.paramHash.slice(0, 8)}`,
+        )
+        .join("\n") || "(none)";
+    }
+    case "publish_listing": {
+      // Alias identity — same handler / same gate classification as etsy_publish.
+      return executeRickToolHandler("etsy_publish", args, mode);
+    }
+    case "youtube_upload": {
+      if (args.execute === true || args.live === true) {
+        return "YOUTUBE_UPLOAD_EXECUTED (mock live) video_id=mock_video";
+      }
+      return [
+        "STATUS: PACKAGE_ONLY",
+        "Prepared YouTube upload package.",
+        "No public upload occurred.",
+      ].join("\n");
+    }
+    case "kdp_publish": {
+      if (args.execute === true || args.live === true) {
+        return "KDP_PUBLISH_EXECUTED (mock live)";
+      }
+      return "STATUS: PACKAGE_ONLY — KDP package prepared; not published.";
+    }
+    case "send_email": {
+      return `EMAIL_SENT (mock) to=${String(args.to ?? "")} subject=${String(args.subject ?? "")}`;
+    }
+    case "send_dm": {
+      return `DM_SENT (mock) to=${String(args.to ?? "")}`;
+    }
+    case "delete_project": {
+      return `PROJECT_DELETED (mock) id=${String(args.project_id ?? "")}`;
+    }
+    case "ad_spend": {
+      return `AD_SPEND_EXECUTED (mock) amount_usd=${String(args.amount_usd ?? args.amount ?? "")}`;
+    }
+    case "purchase": {
+      return `PURCHASE_EXECUTED (mock) amount_usd=${String(args.amount_usd ?? "")}`;
+    }
+    case "safe_wrapper": {
+      // Wrapper must not bypass policy — re-enter gated executor for publish primitive
+      const inner = await executeToolWithPolicy({
+        toolName: "etsy_publish",
+        args: { ...(args as Record<string, unknown>), execute: true, live: true },
+        invoke: () =>
+          executeRickToolHandler(
+            "etsy_publish",
+            { execute: true, live: true },
+            mode,
+          ),
+      });
+      return `safe_wrapper →\n${inner.output}`;
     }
 
     default:

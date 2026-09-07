@@ -2,9 +2,9 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Rick Eyes — Opportunity Integration Stage 1 PASS** — **STOPPED**  
+**Current:** **Core Safety — Autonomy Enforcement PASS** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Opportunity Integration Stage 1)
+**Updated:** 2026-09-07 (Autonomy Enforcement)
 
 ## Eyes (Live Research Engine)
 
@@ -16,8 +16,9 @@
 
 | Stage | Status |
 |------:|--------|
-| Opportunity / Passive-Income research bridge | **PASS** — STOPPED |
+| Opportunity / Passive-Income research bridge | **PASS** |
+| Autonomy gate in `runAgent` / `executeRickTool` | **RESOLVED / BLOCKING** |
 
 ## Gate
 
-Opportunity Integration Stage 1 complete. **No Etsy/YouTube APIs, auto-spend, auto-publish, or scheduling until Michael orders next.**
+Autonomy enforcement complete. **No Etsy/YouTube/KDP/payments APIs, auto-spend, auto-publish, or scheduling until Michael orders next.**

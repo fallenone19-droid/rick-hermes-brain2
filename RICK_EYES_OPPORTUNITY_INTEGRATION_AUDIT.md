@@ -25,7 +25,7 @@ Integration Stage 1 **PASS**. Opportunities can link ResearchRuns; Stage 13 veri
 | Validation brief + kill criteria | PASS |
 | Revenue goal = constraint not forecast | PASS |
 | Pricing conflict not asserted definite | PASS |
-| autonomyGate in runAgent | **STILL OPEN / NON-BLOCKING** |
+| autonomyGate in runAgent | **RESOLVED / BLOCKING** |
 | No Etsy/YouTube API adapters added | PASS |
 
 ---
@@ -33,11 +33,11 @@ Integration Stage 1 **PASS**. Opportunities can link ResearchRuns; Stage 13 veri
 ## Autonomy gate status
 
 ```text
-STILL OPEN
-NON-BLOCKING
+RESOLVED
+BLOCKING
 ```
 
-`autonomyGate` exists as an opt-in tool but is **not** called from `runAgent`. Opportunity path does not auto-spend/publish; L3 flags remain soft.
+Enforced via `executeRickTool` → `executeToolWithPolicy`. See `RICK_AUTONOMY_ENFORCEMENT_AUDIT.md`.
 
 ---
 

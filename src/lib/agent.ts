@@ -118,6 +118,8 @@ export async function* runAgent(opts: {
 
     for (const call of toolCalls) {
       const args = safeParseArgs(call.function.arguments);
+      // Autonomy enforcement is inside executeRickTool → executeToolWithPolicy.
+      // The model cannot skip the gate by omitting autonomy_gate.
       yield { type: "tool_start", name: call.function.name, args };
       const result = await executeRickTool(
         call.function.name,

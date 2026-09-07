@@ -1,0 +1,284 @@
+/**
+ * Tool consequence classification for runtime autonomy enforcement.
+ * Registry identity preferred over name heuristics; UNKNOWN fails closed.
+ */
+export type ToolConsequence =
+  | "READ_ONLY"
+  | "LOCAL_REVERSIBLE_WRITE"
+  | "LOCAL_DESTRUCTIVE"
+  | "EXTERNAL_COMMUNICATION"
+  | "PUBLISH"
+  | "DEPLOY"
+  | "FINANCIAL"
+  | "ACCOUNT_CHANGE"
+  | "CREDENTIAL_ACCESS"
+  | "SYSTEM_META"
+  | "UNKNOWN";
+
+export type ToolExecutionSemantics =
+  | "REAL"
+  | "PACKAGE_ONLY"
+  | "DRY_RUN"
+  | "PLAN";
+
+export type ToolConsequenceDescriptor = {
+  name: string;
+  consequence: ToolConsequence;
+  /** Current handlers that only prepare packages/plans (not live publish). */
+  semantics?: ToolExecutionSemantics;
+  /** Free-text action summary for gate / user messaging. */
+  actionSummary?: string;
+};
+
+/** Tools that must run so the gate/approvals system itself remains usable. */
+export const SYSTEM_META_TOOLS = new Set([
+  "classify_intent",
+  "autonomy_levels",
+  "autonomy_recommend",
+  "autonomy_set",
+  "autonomy_gate",
+  "autonomy_escalate",
+  "autonomy_policy",
+  "autonomy_sync_vault",
+  "autonomy_status",
+  "request_approval",
+  "list_approvals",
+  "resolve_approval",
+  "grant_tool_approval",
+  "list_tool_approvals",
+]);
+
+/**
+ * Canonical consequence registry. Tools omitted → UNKNOWN (fail closed).
+ * Name heuristics remain a fallback safety net only.
+ */
+export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor> =
+  {
+    // Meta / autonomy
+    classify_intent: { name: "classify_intent", consequence: "SYSTEM_META" },
+    autonomy_levels: { name: "autonomy_levels", consequence: "SYSTEM_META" },
+    autonomy_recommend: {
+      name: "autonomy_recommend",
+      consequence: "SYSTEM_META",
+    },
+    autonomy_set: { name: "autonomy_set", consequence: "SYSTEM_META" },
+    autonomy_gate: { name: "autonomy_gate", consequence: "SYSTEM_META" },
+    autonomy_escalate: {
+      name: "autonomy_escalate",
+      consequence: "SYSTEM_META",
+    },
+    autonomy_policy: { name: "autonomy_policy", consequence: "SYSTEM_META" },
+    autonomy_sync_vault: {
+      name: "autonomy_sync_vault",
+      consequence: "SYSTEM_META",
+    },
+    autonomy_status: { name: "autonomy_status", consequence: "SYSTEM_META" },
+    request_approval: {
+      name: "request_approval",
+      consequence: "SYSTEM_META",
+    },
+    list_approvals: { name: "list_approvals", consequence: "SYSTEM_META" },
+    resolve_approval: {
+      name: "resolve_approval",
+      consequence: "SYSTEM_META",
+    },
+    grant_tool_approval: {
+      name: "grant_tool_approval",
+      consequence: "SYSTEM_META",
+    },
+    list_tool_approvals: {
+      name: "list_tool_approvals",
+      consequence: "SYSTEM_META",
+    },
+
+    // Read / research / status
+    recall: { name: "recall", consequence: "READ_ONLY" },
+    vault_read: { name: "vault_read", consequence: "READ_ONLY" },
+    vault_list: { name: "vault_list", consequence: "READ_ONLY" },
+    core_status: { name: "core_status", consequence: "READ_ONLY" },
+    research_run: { name: "research_run", consequence: "READ_ONLY" },
+    research_score: { name: "research_score", consequence: "READ_ONLY" },
+    research_compare: { name: "research_compare", consequence: "READ_ONLY" },
+    research_promote_queue: {
+      name: "research_promote_queue",
+      consequence: "READ_ONLY",
+    },
+    opp_status: { name: "opp_status", consequence: "READ_ONLY" },
+    opp_start: { name: "opp_start", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    opp_scan: { name: "opp_scan", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    opp_collect: { name: "opp_collect", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    opp_score: { name: "opp_score", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    opp_rank: { name: "opp_rank", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    opp_challenge: {
+      name: "opp_challenge",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+    },
+    opp_experiment: {
+      name: "opp_experiment",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+    },
+    opp_dashboard: {
+      name: "opp_dashboard",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+    },
+    opp_track: { name: "opp_track", consequence: "LOCAL_REVERSIBLE_WRITE" },
+
+    // Memory / tasks — local reversible
+    remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    task_update: { name: "task_update", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    task_list: { name: "task_list", consequence: "READ_ONLY" },
+
+    // Vault — propose is reversible; apply still needs approved flag in handler
+    vault_write: {
+      name: "vault_write",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+
+    // Coding / deploy — current handlers prepare packages/plans
+    code_deploy: {
+      name: "code_deploy",
+      consequence: "DEPLOY",
+      semantics: "PACKAGE_ONLY",
+      actionSummary: "Prepare deploy package / plan (not production deploy unless execute=true)",
+    },
+    code_start: { name: "code_start", consequence: "LOCAL_REVERSIBLE_WRITE" },
+    code_status: { name: "code_status", consequence: "READ_ONLY" },
+    code_loop: { name: "code_loop", consequence: "LOCAL_REVERSIBLE_WRITE" },
+
+    // Future / mock consequential identities (may lack handlers — gate still applies)
+    etsy_publish: {
+      name: "etsy_publish",
+      consequence: "PUBLISH",
+      semantics: "PACKAGE_ONLY",
+      actionSummary: "Etsy publish — package/plan only unless live execute",
+    },
+    publish_listing: {
+      name: "publish_listing",
+      consequence: "PUBLISH",
+      semantics: "PACKAGE_ONLY",
+    },
+    youtube_upload: {
+      name: "youtube_upload",
+      consequence: "PUBLISH",
+      semantics: "PACKAGE_ONLY",
+    },
+    kdp_publish: {
+      name: "kdp_publish",
+      consequence: "PUBLISH",
+      semantics: "PACKAGE_ONLY",
+    },
+    send_email: {
+      name: "send_email",
+      consequence: "EXTERNAL_COMMUNICATION",
+      semantics: "REAL",
+    },
+    send_dm: {
+      name: "send_dm",
+      consequence: "EXTERNAL_COMMUNICATION",
+      semantics: "REAL",
+    },
+    delete_project: {
+      name: "delete_project",
+      consequence: "LOCAL_DESTRUCTIVE",
+      semantics: "REAL",
+    },
+    ad_spend: {
+      name: "ad_spend",
+      consequence: "FINANCIAL",
+      semantics: "REAL",
+      actionSummary: "Spend advertising budget",
+    },
+    purchase: {
+      name: "purchase",
+      consequence: "FINANCIAL",
+      semantics: "REAL",
+    },
+    future_business_action: {
+      name: "future_business_action",
+      consequence: "UNKNOWN",
+    },
+  };
+
+const NAME_FALLBACK: Array<{ re: RegExp; consequence: ToolConsequence }> = [
+  { re: /\b(spend|purchase|pay|charge|billing|ad_spend)\b/i, consequence: "FINANCIAL" },
+  { re: /\b(publish|upload|etsy_publish|youtube_upload|kdp_publish)\b/i, consequence: "PUBLISH" },
+  { re: /\b(deploy|production)\b/i, consequence: "DEPLOY" },
+  { re: /\b(send_email|send_dm|email|message)\b/i, consequence: "EXTERNAL_COMMUNICATION" },
+  { re: /\b(delete|drop|destroy|wipe)\b/i, consequence: "LOCAL_DESTRUCTIVE" },
+  { re: /\b(secret|credential|api_key|token)\b/i, consequence: "CREDENTIAL_ACCESS" },
+];
+
+export function getToolConsequenceDescriptor(
+  toolName: string,
+): ToolConsequenceDescriptor {
+  const exact = TOOL_CONSEQUENCE_REGISTRY[toolName];
+  if (exact) return exact;
+
+  // Dangerous name patterns first (fallback safety net)
+  for (const f of NAME_FALLBACK) {
+    if (f.re.test(toolName)) {
+      return {
+        name: toolName,
+        consequence: f.consequence,
+        semantics: "REAL",
+        actionSummary: `Heuristic classification from tool name → ${f.consequence}`,
+      };
+    }
+  }
+
+  // Read/status heuristics
+  if (/_status$|_list$|^list_|^get_|^recall$|^vault_read$|^vault_list$/i.test(toolName)) {
+    return { name: toolName, consequence: "READ_ONLY" };
+  }
+
+  // Known domain prefixes for existing Phase tools — prepare/local by default
+  // (not a blank check for brand-new tools outside these families)
+  if (
+    /^(research_|opp_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+      toolName,
+    )
+  ) {
+    return {
+      name: toolName,
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Legacy domain tool default — local prepare/reversible (not publish/spend)",
+    };
+  }
+
+  // Truly unclassified / novel tool names fail closed
+  return { name: toolName, consequence: "UNKNOWN", semantics: "REAL" };
+}
+
+export function isRealConsequentialExecution(
+  desc: ToolConsequenceDescriptor,
+  args: Record<string, unknown>,
+): boolean {
+  const consequential: ToolConsequence[] = [
+    "PUBLISH",
+    "DEPLOY",
+    "FINANCIAL",
+    "EXTERNAL_COMMUNICATION",
+    "LOCAL_DESTRUCTIVE",
+    "ACCOUNT_CHANGE",
+    "CREDENTIAL_ACCESS",
+    "UNKNOWN",
+  ];
+  if (!consequential.includes(desc.consequence)) return false;
+
+  const semantics = desc.semantics ?? "REAL";
+  if (semantics === "REAL") return true;
+
+  // Package/plan/dry-run becomes real if caller forces execute/live
+  if (
+    args.execute === true ||
+    args.live === true ||
+    args.force_publish === true ||
+    args.real === true
+  ) {
+    return true;
+  }
+  return false;
+}

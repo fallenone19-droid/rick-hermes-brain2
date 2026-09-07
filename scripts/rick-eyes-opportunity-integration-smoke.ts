@@ -654,14 +654,18 @@ async function main() {
     "Test 27: no native metric invented",
   );
 
-  // autonomy gate status (documented in audit) — soft check agent does not import
+  // autonomy enforcement is inside executeRickTool (canonical path used by runAgent)
   const agentSrc = await fs.readFile(
     path.join(process.cwd(), "src/lib/agent.ts"),
     "utf8",
   );
+  const toolsSrc = await fs.readFile(
+    path.join(process.cwd(), "src/lib/rick-core/tools.ts"),
+    "utf8",
+  );
   assert(
-    !/autonomyGate|gateAction/.test(agentSrc),
-    "Test 44: autonomyGate still not enforced in runAgent (STILL OPEN / NON-BLOCKING)",
+    /executeRickTool/.test(agentSrc) && /executeToolWithPolicy/.test(toolsSrc),
+    "Test 44: autonomy enforcement RESOLVED via executeToolWithPolicy in executeRickTool",
   );
 
   console.log("\n=== Rick Eyes × Opportunity Integration smoke PASS ===");

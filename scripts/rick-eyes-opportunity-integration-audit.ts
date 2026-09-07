@@ -133,15 +133,21 @@ async function main() {
     pass("no_truth_semantics", "assessment does not use truthProbability");
   } else fail("no_truth_semantics", "found");
 
-  // autonomyGate in runAgent
   const agent = await readFile(path.join(process.cwd(), "src/lib/agent.ts"), "utf8");
-  if (!/autonomyGate|gateAction/.test(agent)) {
+  if (
+    /executeRickTool/.test(agent) &&
+    (/autonomy|executeToolWithPolicy|cannot skip the gate/i.test(agent) ||
+      (await fileContains(
+        "src/lib/rick-core/tools.ts",
+        "executeToolWithPolicy",
+      )))
+  ) {
     pass(
       "autonomy_gate_status",
-      "STILL OPEN / NON-BLOCKING — autonomyGate not enforced in runAgent",
+      "RESOLVED — runAgent uses executeRickTool which enforces executeToolWithPolicy",
     );
   } else {
-    pass("autonomy_gate_status", "RESOLVED — gate referenced in agent");
+    fail("autonomy_gate_status", "enforcement not wired");
   }
 
   // Secret scrub still on research path
