@@ -2,11 +2,18 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Phase 15 Rick Command Center re-audited** — **STOPPED** (24P / 1Part / 0Gap)  
+**Current:** **Rick Needs Eyes — Stage 0 AUDIT complete** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-06 (re-audit)
+**Updated:** 2026-09-07 (Eyes Stage 0)
 
-## Progress
+## Eyes (Live Research Engine)
+
+| Stage | Status |
+|------:|--------|
+| 0 Audit | **PASS** — `RICK_EYES_STAGE_0_AUDIT.md` — stopped for Michael review |
+| 1+ | Not started |
+
+## Progress (locked plan)
 
 | Phase | Grade | Status |
 |------:|-------|--------|
@@ -16,9 +23,9 @@
 | 12 Cloud/Local Hybrid | **23 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
 | 13 Autonomy System | **23 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
 | 14 Learn from results | **24 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
-| 15 Command Center | **24 PASS / 1 PARTIAL / 0 GAP** | Re-audited — stopped |
+| 15 Command Center | **24 PASS / 1 PARTIAL / 0 GAP** | Done (re-audited) |
 
 ## Gate
 
-Foundation accepted. Phase 15 re-audit **0 GAP**.  
-Locked plan Phases 0–15 complete. **Stopped.**
+Eyes Stage 0 audit delivered. **No implementation until Michael orders Stage 1.**  
+Locked plan Phases 0–15 remain complete.
