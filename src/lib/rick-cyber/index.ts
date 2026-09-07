@@ -185,3 +185,62 @@ export {
   classifyNpmAuditJson,
   criticalDependencyBlocksActivation,
 } from "@/lib/rick-cyber/dependency-gate";
+export { assessFirewallCapability } from "@/lib/rick-cyber/firewall-capability";
+export type {
+  FirewallCapabilityDecision,
+  FirewallCapabilityReport,
+} from "@/lib/rick-cyber/firewall-capability";
+export {
+  probeCloudFirewallAttestation,
+  loadCloudFirewallAttestation,
+  recordManualCloudAttestation,
+} from "@/lib/rick-cyber/cloud-attestation";
+export type { CloudFirewallAttestation } from "@/lib/rick-cyber/cloud-attestation";
+export {
+  defaultWorkerSandboxPolicy,
+  resolveSandboxPath,
+  detectSandboxIsolation,
+  runInWorkerSandbox,
+  sandboxReadFile,
+  workerMayInvokeConsequentialPrimitive,
+} from "@/lib/rick-cyber/worker-sandbox";
+export type {
+  WorkerSandboxPolicy,
+  SandboxIsolationLabel,
+  SandboxRunResult,
+} from "@/lib/rick-cyber/worker-sandbox";
+export {
+  loadOrCreateNodeIdentity,
+  authenticateNodeClaim,
+  auditCloudLocalTransport,
+  vaultNoteGrantsAuthorization,
+} from "@/lib/rick-cyber/node-identity";
+export {
+  dispatchSecurityAlert,
+  listAlertQueue,
+  clearAlertQueueForTests,
+  resetAlertDedupeForTests,
+  shouldAlert,
+  ConsoleAlertSink,
+  PersistentQueueAlertSink,
+} from "@/lib/rick-cyber/alerting";
+export {
+  INCIDENT_PLAYBOOKS,
+  getIncidentPlaybook,
+  listIncidentPlaybooks,
+} from "@/lib/rick-cyber/incident-playbooks";
+export {
+  BACKUP_POLICY,
+  runBackupRestoreDrill,
+} from "@/lib/rick-cyber/backup-restore";
+export {
+  issueCapabilityGrant,
+  consumeCapabilityGrant,
+  clearCapabilityGrantsForTests,
+} from "@/lib/rick-cyber/capability-grants";
+export { runLocalSecurityPenTests } from "@/lib/rick-cyber/pen-tests";
+export {
+  collectSecurityRegressionInvariants,
+  securityRegressionInvariantsPass,
+} from "@/lib/rick-cyber/security-regression";
+export { WINDOWS_PARITY_GAPS } from "@/lib/rick-cyber/windows-parity";

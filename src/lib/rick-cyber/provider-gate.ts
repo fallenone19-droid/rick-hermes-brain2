@@ -1,9 +1,10 @@
 /**
- * Provider activation gate — Stage 3.
+ * Provider activation gate — Stage 3 + Stage 4 readiness.
  * Presence of a key must NOT bypass CYBERSECURITY_READY.
  */
 
 import type { SecurityHealthReport } from "./security-health";
+import type { SandboxIsolationLabel } from "./worker-sandbox";
 
 export type ProviderId = "brave" | "openai" | "anthropic" | string;
 
@@ -19,8 +20,18 @@ export type ProviderActivationResult = {
     | "CRITICAL_FINDINGS"
     | "FIREWALL_NOT_ENFORCED"
     | "LOCKDOWN_ACTIVE"
+    | "SANDBOX_NOT_READY"
+    | "SECURITY_REGRESSION_REQUIRED"
     | "NOT_IMPLEMENTED_ACTIVATION";
   checks: Record<string, boolean>;
+};
+
+export type ProviderGateExtras = {
+  hasKeyPresent?: boolean;
+  lockdownBlocksEgress?: boolean;
+  sandboxLabel?: SandboxIsolationLabel;
+  securityRegressionPassed?: boolean;
+  cloudAttestationStatus?: "VERIFIED" | "PARTIAL" | "UNKNOWN";
 };
 
 /**
@@ -30,27 +41,33 @@ export type ProviderActivationResult = {
 export function canActivateProvider(
   provider: ProviderId,
   health: SecurityHealthReport,
-  opts?: { hasKeyPresent?: boolean; lockdownBlocksEgress?: boolean }
+  opts?: ProviderGateExtras,
 ): ProviderActivationResult {
-  const checks = {
+  const sandboxOk =
+    opts?.sandboxLabel === "PARTIAL_ISOLATION" ||
+    opts?.sandboxLabel === "STRONG_ISOLATION";
+
+  const checks: Record<string, boolean> = {
     healthOk: health.healthy,
     noCritical: health.criticalCount === 0,
     networkPolicyReady: health.checks.networkPolicyOk,
-    firewallAcceptable:
+    firewallRealOrExternalHonest:
       health.checks.firewallState === "REAL_ENFORCED" ||
-      health.checks.firewallState === "PROPOSE_ONLY" ||
-      health.checks.firewallState === "SIMULATED",
-    // Propose-only / simulated is acceptable for readiness gate ONLY when no CRITICAL findings
-    // and host honestly reports FIREWALL_NOT_ENFORCED as unhealthy for live activation
-    firewallEnforcedOrHonest: health.checks.firewallState !== "FIREWALL_NOT_ENFORCED" || !opts?.hasKeyPresent,
+      health.checks.firewallState === "FIREWALL_NOT_ENFORCED",
+    // FIREWALL_NOT_ENFORCED is honest but NOT acceptable for live activation
+    firewallAcceptableForLive: health.checks.firewallState === "REAL_ENFORCED",
     secretStorageSafe: health.checks.secretStorageOk,
     tlsOk: health.checks.tlsOk,
     lockdownClear: !opts?.lockdownBlocksEgress,
-    exposureOk: health.checks.rickExposure !== "REMOTE" && health.checks.ollamaExposure !== "REMOTE",
+    exposureOk:
+      health.checks.rickExposure !== "REMOTE" &&
+      health.checks.ollamaExposure !== "REMOTE",
     privilegeOk: health.checks.runtimePrivilege !== "ROOT",
+    sandboxReady: sandboxOk,
+    securityRegressionPassed: opts?.securityRegressionPassed === true,
+    cloudPerimeterVerified: opts?.cloudAttestationStatus === "VERIFIED",
   };
 
-  // Stricter: LIVE activation requires no CRITICAL, healthy or elevated-only, and not FIREWALL_NOT_ENFORCED when activating
   if (opts?.lockdownBlocksEgress) {
     return {
       provider,
@@ -65,7 +82,7 @@ export function canActivateProvider(
     return {
       provider,
       allowed: false,
-      reason: "SECURITY_POLICY_UNAVAILABLE — network policy not loadable/valid",
+      reason: "SECURITY_POLICY_UNAVAILABLE",
       code: "SECURITY_POLICY_UNAVAILABLE",
       checks,
     };
@@ -87,37 +104,40 @@ export function canActivateProvider(
     return {
       provider,
       allowed: false,
-      reason: "FIREWALL_NOT_ENFORCED — provider activation blocked until host firewall posture acceptable",
+      reason:
+        "FIREWALL_NOT_ENFORCED — provider activation blocked until host firewall REAL_ENFORCED or verified external perimeter + host path",
       code: "FIREWALL_NOT_ENFORCED",
       checks,
     };
   }
 
-  // Even when healthy, Stage 3 does not actually activate providers
-  void checks;
+  if (!sandboxOk) {
+    return {
+      provider,
+      allowed: false,
+      reason: `Sandbox readiness unacceptable (label=${opts?.sandboxLabel ?? "unknown"})`,
+      code: "SANDBOX_NOT_READY",
+      checks,
+    };
+  }
+
+  if (opts?.securityRegressionPassed !== true) {
+    return {
+      provider,
+      allowed: false,
+      reason: "SECURITY_REGRESSION_REQUIRED — npm run security:regression must PASS",
+      code: "SECURITY_REGRESSION_REQUIRED",
+      checks,
+    };
+  }
+
+  // Even when all checks pass, Stage 4 does not activate providers
   return {
     provider,
     allowed: false,
     reason:
-      "CYBERSECURITY_READY checks passed for simulation, but real activation is not implemented in Stage 3 (STOP: do not activate Brave)",
+      "CYBERSECURITY_READY checks may pass in future, but real activation is STOPPED in Stage 4 (do not activate Brave)",
     code: "NOT_IMPLEMENTED_ACTIVATION",
-    checks: {
-      healthOk: health.healthy,
-      noCritical: health.criticalCount === 0,
-      networkPolicyReady: health.checks.networkPolicyOk,
-      firewallAcceptable:
-        health.checks.firewallState === "REAL_ENFORCED" ||
-        health.checks.firewallState === "PROPOSE_ONLY" ||
-        health.checks.firewallState === "SIMULATED",
-      firewallEnforcedOrHonest: true,
-      secretStorageSafe: health.checks.secretStorageOk,
-      tlsOk: health.checks.tlsOk,
-      lockdownClear: !opts?.lockdownBlocksEgress,
-      exposureOk:
-        health.checks.rickExposure !== "REMOTE" &&
-        health.checks.ollamaExposure !== "REMOTE",
-      privilegeOk: health.checks.runtimePrivilege !== "ROOT",
-      cybersecurityReadySim: true,
-    },
+    checks: { ...checks, cybersecurityReadySim: true },
   };
 }

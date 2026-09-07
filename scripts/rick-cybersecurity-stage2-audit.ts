@@ -71,7 +71,7 @@ async function main() {
   } else fail("scan_readonly", "wrong");
 
   const iso = reviewProcessIsolation();
-  if (/same-user|NOT BUILT/i.test(iso.summary + iso.model)) {
+  if (/same-user|NOT BUILT|PARTIAL_ISOLATION|unshare/i.test(iso.summary + iso.model)) {
     pass("isolation_honest", iso.model);
   } else fail("isolation_honest", "overstated?");
 

@@ -93,7 +93,7 @@ async function main() {
   } else fail("health_readonly", "wrong");
 
   const iso = reviewProcessIsolation();
-  if (/constrained-runner|NOT BUILT|Stage 3/i.test(iso.summary + iso.model)) {
+  if (/constrained-runner|NOT BUILT|Stage 3|PARTIAL_ISOLATION|unshare/i.test(iso.summary + iso.model)) {
     pass("isolation_honest", iso.model);
   } else fail("isolation_honest", "overstated?");
 

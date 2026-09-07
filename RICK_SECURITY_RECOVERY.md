@@ -1,6 +1,22 @@
-# RICK SECURITY RECOVERY (Stage 3)
+# RICK SECURITY RECOVERY (Stage 3–4)
 
 Break-glass procedures for Michael. No secrets in this document.
+
+**Stage 4 additions:** alert queue, backup drill artifacts, sandbox work dir, cloud attestation, capability grants, `npm run security:regression`.
+
+---
+
+## 0. Quick health
+
+```bash
+npm run smoke:cyber-stage4
+npm run security:regression
+# Tools: cyber_security_health / cyber_provider_gate
+```
+
+Alert queue (HIGH/CRITICAL): `.hermes/memory/rick-security-alert-queue.json`  
+Last backup drill: `.hermes/memory/rick-backup-drill-last.json`  
+Cloud SG attestation: `.hermes/memory/rick-cloud-firewall-attestation.json`
 
 ---
 
@@ -157,6 +173,58 @@ chmod 600 .hermes/memory/rick-security-events.json \
 
 ---
 
+## 9. Kill runaway sandbox workers
+
+```bash
+# Workers are short-lived unshare/prlimit children; SIGKILL via timeout is default.
+pkill -f "unshare --user --map-root-user" || true
+rm -rf .hermes/sandbox-work/tmp-* 2>/dev/null || true
+```
+
+Sandbox label is **PARTIAL_ISOLATION** — not a substitute for host firewall.
+
+---
+
+## 10. Re-run backup restore drill (isolated)
+
+```bash
+npx tsx -e 'import { runBackupRestoreDrill } from "./src/lib/rick-cyber/backup-restore.ts"; runBackupRestoreDrill().then(console.log)'
+```
+
+Does not overwrite live production stores — uses `.hermes/sandbox-work/backup-drill/`.
+
+---
+
+## 11. Incident playbooks
+
+See `src/lib/rick-cyber/incident-playbooks.ts` and Stage 4 report:
+
+- SECRET_LEAK · PUBLIC_SERVICE_EXPOSURE · FIREWALL_FAILURE  
+- UNAUTHORIZED_CONFIG_CHANGE · SUSPICIOUS_PROVIDER_EGRESS · SANDBOX_ESCAPE_ATTEMPT  
+
+---
+
+## 12. Cloud perimeter attestation
+
+If Michael verifies cloud console (no public 3847/11434):
+
+```text
+recordManualCloudAttestation({ provider, publicPorts: [], restrictedPorts: [3847, 11434] })
+```
+
+Until then: `EXTERNAL_OPS_VERIFICATION_REQUIRED`.
+
+---
+
+## 13. Windows Local Rick
+
+Do **not** apply Ubuntu firewall changes to Windows from this cloud agent.  
+Use Stage 2 Windows Defender scripts on the Windows host with approval.  
+Sandbox options: Windows Sandbox / Hyper-V / WSL2 / Docker Desktop (see `windows-parity.ts`).
+
+---
+
 ## Contact / review
 
 After any break-glass action: Michael + ChatGPT review before re-enabling external providers.
+See also `RICK_SECURITY_95_GAP_ANALYSIS.md`.

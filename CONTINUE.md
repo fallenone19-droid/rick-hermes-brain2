@@ -3,16 +3,17 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Cybersecurity Stage 3** **PASS** — **STOPPED**
-- Real host inspect, honest firewall enforcement labels, drift, health check, provider activation gate, lockdown, constrained-runner prep, recovery doc
-- This cloud host: `FIREWALL_NOT_ENFORCED` (no ufw/nft/iptables)
-- Reports: `RICK_CYBERSECURITY_STAGE_3_REPORT.md`, `RICK_CYBERSECURITY_STAGE_3_AUDIT.md`, `RICK_CYBERSECURITY_STAGE_3_PREAUDIT.md`
-- Scores: Network/Host **86**/100 · Action safety **90**/100
+- **Cybersecurity Stage 4** **PASS (honest)** — **STOPPED**
+- PARTIAL worker sandbox, alerting, restore drill, pen-tests, security:regression
+- Host still: `FIREWALL_NOT_ENFORCED` — **95 NOT reached**
+- Scores: Network/Host **89**/100 · Action safety **92**/100
+- Gap analysis: `RICK_SECURITY_95_GAP_ANALYSIS.md`
 
 ## Verify
 ```bash
-npm run smoke:cyber-stage3
-npm run audit:cyber-stage3
+npm run smoke:cyber-stage4
+npm run audit:cyber-stage4
+npm run security:regression
 ```
 
 ## Do not
@@ -20,5 +21,5 @@ npm run audit:cyber-stage3
 - Add Etsy / YouTube / KDP / payments
 - Auto-spend or auto-publish
 - Increase autonomy levels
-- Blindly apply OS firewall on production hosts without review
-- Claim script-only apply as REAL_ENFORCED
+- Claim REAL_ENFORCED without OS verification
+- Blind-install firewall packages on Cursor pods

@@ -45,7 +45,11 @@ export type SecurityEventKind =
   | "LOCKDOWN_STATE"
   | "ISOLATION_REVIEW"
   | "SENSITIVE_FILE_PERMISSIONS"
-  | "SECRET_IN_LOG_ATTEMPT";
+  | "SECRET_IN_LOG_ATTEMPT"
+  | "SANDBOX_ESCAPE_ATTEMPT"
+  | "SECURITY_POLICY_CHANGE"
+  | "BACKUP_RESTORE_DRILL"
+  | "CLOUD_FIREWALL_ATTESTATION";
 
 export type SecurityEvent = {
   id: string;
@@ -83,9 +87,13 @@ function defaultSeverity(kind: SecurityEventKind): SecurityEventSeverity {
     case "HIGH_RISK_RUNTIME_PRIVILEGE":
     case "PROVIDER_ACTIVATION_DENIED":
     case "SENSITIVE_FILE_PERMISSIONS":
+    case "SANDBOX_ESCAPE_ATTEMPT":
+    case "SECURITY_POLICY_CHANGE":
       return "HIGH";
     case "LOCKDOWN_STATE":
     case "SECURITY_HEALTH_CHECK":
+    case "BACKUP_RESTORE_DRILL":
+    case "CLOUD_FIREWALL_ATTESTATION":
       return "WARNING";
     default:
       return "INFO";
@@ -170,6 +178,20 @@ export async function recordSecurityEvent(
   }
 
   await save(store);
+
+  try {
+    const { dispatchSecurityAlert } = await import("@/lib/rick-cyber/alerting");
+    await dispatchSecurityAlert(ev);
+    if (hadSecretish && kind !== "SECRET_IN_LOG_ATTEMPT") {
+      const secretEv = store.events[0];
+      if (secretEv?.kind === "SECRET_IN_LOG_ATTEMPT") {
+        await dispatchSecurityAlert(secretEv);
+      }
+    }
+  } catch {
+    /* alerting non-fatal */
+  }
+
   return ev;
 }
 
@@ -191,7 +213,7 @@ export type IsolationReview = {
 export function reviewProcessIsolation(): IsolationReview {
   return {
     reviewedAt: new Date().toISOString(),
-    model: "same-user / same-host process authority + constrained-runner prep",
+    model: "PARTIAL_ISOLATION — unshare netns workers + main-process autonomy gate",
     components: [
       {
         name: "Rick UI",
@@ -200,18 +222,13 @@ export function reviewProcessIsolation(): IsolationReview {
       },
       {
         name: "Rick agent / tool loop",
-        isolation: "In-process with web server (Stage 3)",
-        risk: "No separate worker sandbox yet — future code must not inherit authority",
+        isolation: "In-process with web server",
+        risk: "Must remain the only consequential authority",
       },
       {
-        name: "Future code worker",
-        isolation: "Architecture prepared via constrained-runner (NOT BUILT)",
-        risk: "Must enforce network deny, env filter, FS/CPU/memory/timeout bounds",
-      },
-      {
-        name: "Future media worker",
-        isolation: "Separate process boundary planned",
-        risk: "Must not inherit provider secrets",
+        name: "Future code/media worker",
+        isolation: "runInWorkerSandbox — network DENY via unshare; env filter; path guard; timeout",
+        risk: "PARTIAL_ISOLATION — not Docker/container-grade FS jail",
       },
       {
         name: "Ollama",
@@ -220,7 +237,7 @@ export function reviewProcessIsolation(): IsolationReview {
       },
     ],
     summary:
-      "Rick Stage 3 establishes isolation boundaries and env filtering but does not claim full worker sandboxing. Defense: localhost bind + app network policy + honest firewall state + autonomy gate + provider activation gate.",
+      "Stage 4 workers use PARTIAL_ISOLATION (real network namespace deny + logical FS). Full STRONG_ISOLATION requires Docker/bwrap/Windows Sandbox on production hosts.",
   };
 }
 
