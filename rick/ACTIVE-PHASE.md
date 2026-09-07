@@ -1,19 +1,16 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Brave Activation Stage 1** — code READY · live key pending · **STOPPED**  
+**Current:** **Brave live acceptance PASS** — **STOPPED**  
 **Updated:** 2026-09-07
 
 ## Scores
-Network/Host **90** · Action safety **95** · Brave live verified **NO** (key not configured)
+Network/Host **90** · Action safety **95** · Brave live **VERIFIED**
 
-## Brave Stage 1
+## Brave
 | Item | Status |
 |------|--------|
-| Adapter + gate + sanitize | PASS |
-| smoke:brave-stage1 | PASS |
-| Live acceptance | NOT RUN — REAL_KEY_REQUIRED |
-| Opportunity live research | Wired (`opp_live_research`) |
+| Live acceptance | **PASS** |
+| Provider | ACTIVE |
+| Ready for current-market research | YES |
 
-No other providers · no Etsy/YouTube APIs · no payments · no autonomy raise.
-
-See `RICK_BRAVE_ACTIVATION_STAGE_1_REPORT.md`.
+See `RICK_BRAVE_LIVE_ACCEPTANCE.md`. No other providers / APIs / payments / autonomy raise.
