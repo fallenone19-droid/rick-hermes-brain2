@@ -181,6 +181,13 @@ import {
   oppStatus,
 } from "@/lib/rick-opportunity/pipeline";
 import { oppLiveResearch } from "@/lib/rick-opportunity/live-research";
+import { runTrendAnalysis } from "@/lib/rick-trend/engine";
+import {
+  analyzeBookGenreTrends,
+  analyzeVideoTopicTrends,
+  analyzeEtsyThemeTrends,
+  formatBusinessStrategyTrendBrief,
+} from "@/lib/rick-trend/consumers";
 import {
   ailabStart,
   ailabProblem,
@@ -2243,6 +2250,38 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "trend_analyze",
+      description:
+        "Trend Intelligence Stage 1: evidence-backed trend profile (direction/momentum/confidence). Does not fabricate growth %. LIVE uses Brave under security gate. No publish/spend.",
+      parameters: {
+        type: "object",
+        properties: {
+          topic: { type: "string" },
+          window: {
+            type: "string",
+            enum: [
+              "LAST_7_DAYS",
+              "LAST_30_DAYS",
+              "LAST_90_DAYS",
+              "LAST_12_MONTHS",
+              "YEAR_OVER_YEAR",
+            ],
+          },
+          mode: { type: "string", enum: ["live", "fixture", "mixed"] },
+          lane: {
+            type: "string",
+            enum: ["general", "books", "video", "etsy", "software", "strategy"],
+          },
+          project_obsidian: { type: "boolean" },
+        },
+        required: ["topic"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "ailab_start",
       description: "Phase 10: start an AI Lab project from a problem seed.",
       parameters: {
@@ -4296,6 +4335,58 @@ case "book_status": {
         null,
         2,
       );
+    }
+    case "trend_analyze": {
+      const topic = String(args.topic ?? "");
+      const mode =
+        args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture";
+      const lane = String(args.lane ?? "general");
+      const window = (args.window as
+        | "LAST_7_DAYS"
+        | "LAST_30_DAYS"
+        | "LAST_90_DAYS"
+        | "LAST_12_MONTHS"
+        | "YEAR_OVER_YEAR"
+        | undefined) ?? "LAST_90_DAYS";
+      if (lane === "books") {
+        const r = await analyzeBookGenreTrends({
+          genreQuestion: topic,
+          mode,
+        });
+        return `${r.text}\n\n${r.disclaimer}`;
+      }
+      if (lane === "video") {
+        const r = await analyzeVideoTopicTrends({
+          topicQuestion: topic,
+          mode,
+        });
+        return `${r.text}\n\n${r.disclaimer}`;
+      }
+      if (lane === "etsy") {
+        const r = await analyzeEtsyThemeTrends({
+          themeQuestion: topic,
+          mode,
+        });
+        return `${r.text}\n\n${r.disclaimer}`;
+      }
+      const r = await runTrendAnalysis({
+        topic,
+        mode,
+        window,
+        projectObsidian: args.project_obsidian === true,
+      });
+      if (lane === "strategy") {
+        return formatBusinessStrategyTrendBrief(r.profile);
+      }
+      if (args.project_obsidian === true && r.vaultNote) {
+        const proposal = proposeVaultWrite({
+          relPath: r.vaultNote.relPath,
+          content: r.vaultNote.content,
+          mode: "overwrite",
+        });
+        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved write flow to apply.)`;
+      }
+      return r.text;
     }
 
     case "ailab_start": {

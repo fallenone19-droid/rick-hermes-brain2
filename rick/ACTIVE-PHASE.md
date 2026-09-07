@@ -1,16 +1,17 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Brave live acceptance PASS** — **STOPPED**  
+**Current:** **Trend Intelligence Stage 1 PASS** — **STOPPED**  
 **Updated:** 2026-09-07
 
-## Scores
+## Scores (post Trend Stage 1)
+Trend Analysis **70** · Research **80** · Opportunity **78** · Strategy **75** · Books **71** · Video **68** · Etsy **56**  
 Network/Host **90** · Action safety **95** · Brave live **VERIFIED**
 
-## Brave
+## Trend Stage 1
 | Item | Status |
 |------|--------|
-| Live acceptance | **PASS** |
-| Provider | ACTIVE |
-| Ready for current-market research | YES |
+| Smoke / audit | **PASS** |
+| Engine | `src/lib/rick-trend/` |
+| Reports | `RICK_TREND_INTELLIGENCE_STAGE_1_REPORT.md` / `_AUDIT.md` |
 
-See `RICK_BRAVE_LIVE_ACCEPTANCE.md`. No other providers / APIs / payments / autonomy raise.
+**STOP:** No YouTube/Etsy/Google Trends APIs · no scheduler · no publish/payments · no autonomy raise. Michael + ChatGPT review before Stage 2.
