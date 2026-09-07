@@ -54,14 +54,20 @@ Canonical path: `runAgent` → `executeRickTool` → `executeToolWithPolicy` →
 
 ---
 
-## Commands
+## Commands (verified this session)
 
-```bash
-npm run smoke:autonomy-enforcement
-npm run audit:autonomy-enforcement
-npm run smoke:eyes-opportunity && npm run audit:eyes-opportunity
-# Eyes 1–13 + phase2 as listed in stage brief
+```text
+npm run smoke:autonomy-enforcement     PASS
+npm run audit:autonomy-enforcement     PASS (16/16)
+npm run smoke:eyes-opportunity         PASS
+npm run audit:eyes-opportunity         PASS
+npm run smoke:eyes-stage1..13          PASS
+npm run audit:eyes-stage1..13          PASS
+npm run smoke:phase2 / audit:phase2    PASS
+npm run smoke:phase9                   PASS
 ```
+
+No Etsy/YouTube/financial APIs added. Autonomy level remains L0 baseline (not increased).
 
 ---
 
