@@ -239,6 +239,13 @@ import {
   resumeWorkerAssignments,
 } from "@/lib/rick-workers";
 import {
+  recordMetric,
+  createBusinessSnapshot,
+  getAnalyticsDashboard,
+  formatSnapshotReport,
+  getBusinessSnapshotRead,
+} from "@/lib/rick-analytics";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2772,6 +2779,61 @@ export const RICK_CORE_TOOLS = [
           reason: { type: "string" },
         },
         required: ["paused"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "analytics_record",
+      description:
+        "Analytics Engine Stage 1: Record a MetricObservation with mandatory provenance (MANUAL_INPUT/CONTROL_DECK_DATA/etc). No marketplace APIs.",
+      parameters: {
+        type: "object",
+        properties: {
+          metric_name: { type: "string" },
+          entity_id: { type: "string" },
+          value: { type: "number" },
+          unknown: { type: "boolean" },
+          source: { type: "string" },
+          period_start: { type: "string" },
+          period_end: { type: "string" },
+          currency: { type: "string" },
+        },
+        required: ["metric_name", "entity_id", "source"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "analytics_snapshot",
+      description:
+        "Analytics Engine Stage 1: Build a business analytics snapshot (UNKNOWN preserved).",
+      parameters: {
+        type: "object",
+        properties: {
+          entity_id: { type: "string" },
+          window: { type: "string" },
+        },
+        required: ["entity_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "analytics_status",
+      description:
+        "Analytics Engine Stage 1: Dashboard or business snapshot read model.",
+      parameters: {
+        type: "object",
+        properties: {
+          entity_id: { type: "string" },
+        },
         additionalProperties: false,
       },
     },
@@ -5350,6 +5412,46 @@ case "book_status": {
       }
       await resumeWorkerAssignments();
       return "WORKER_RESUME";
+    }
+
+    case "analytics_record": {
+      const r = await recordMetric({
+        metricName: String(args.metric_name ?? ""),
+        entityType: "BUSINESS",
+        entityId: String(args.entity_id ?? ""),
+        value: args.unknown === true ? null : Number(args.value),
+        unknown: args.unknown === true,
+        source: String(args.source ?? "MANUAL_INPUT") as
+          | "MANUAL_INPUT"
+          | "CONTROL_DECK_DATA"
+          | "CSV_IMPORT"
+          | "SYSTEM_RESULT"
+          | "LIVE_PLATFORM_DATA"
+          | "ESTIMATE"
+          | "UNKNOWN",
+        periodStart:
+          args.period_start != null ? String(args.period_start) : undefined,
+        periodEnd: args.period_end != null ? String(args.period_end) : undefined,
+        dimensions: args.currency
+          ? { currency: String(args.currency) }
+          : undefined,
+      });
+      if (!r.ok) return `ERROR ${r.code}: ${r.error}`;
+      return `Recorded ${r.observation.metricName}=${r.observation.value === null ? "UNKNOWN" : r.observation.value} source=${r.observation.source}`;
+    }
+    case "analytics_snapshot": {
+      const snap = await createBusinessSnapshot({
+        entityId: String(args.entity_id ?? ""),
+        window: (args.window as "LAST_30_DAYS") ?? "LAST_30_DAYS",
+      });
+      return formatSnapshotReport(snap);
+    }
+    case "analytics_status": {
+      if (args.entity_id) {
+        const snap = await getBusinessSnapshotRead(String(args.entity_id));
+        return formatSnapshotReport(snap);
+      }
+      return JSON.stringify(await getAnalyticsDashboard(), null, 2);
     }
 
     case "ailab_start": {

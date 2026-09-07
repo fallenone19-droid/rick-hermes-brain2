@@ -287,6 +287,21 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       semantics: "PLAN",
     },
 
+    // Analytics Engine Stage 1 — provenance-first metrics
+    analytics_record: {
+      name: "analytics_record",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "SIMULATED_OR_LOCAL",
+      actionSummary: "Ingest MetricObservation with mandatory provenance",
+    },
+    analytics_snapshot: {
+      name: "analytics_snapshot",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Build business analytics snapshot",
+    },
+    analytics_status: { name: "analytics_status", consequence: "READ_ONLY" },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -400,7 +415,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|analytics_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

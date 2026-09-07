@@ -214,6 +214,43 @@ export async function runWriterHandler(
 export async function runAnalystHandler(
   ctx: HandlerContext,
 ): Promise<WorkerResult> {
+  // Prefer canonical analytics when entity refs look like businesses
+  if (ctx.task.inputs.fixture === "analytics" || ctx.task.inputs.refs.some((r) => r.startsWith("biz_"))) {
+    const { analystCompareFromAnalytics } = await import("@/lib/rick-analytics");
+    const entities = ctx.task.inputs.refs.map((id) => ({
+      entityId: id,
+      label: id,
+    }));
+    const analysis = await analystCompareFromAnalytics({
+      entities: entities.length ? entities : [{ entityId: "biz_unknown", label: "n/a" }],
+    });
+    const body = [
+      `# Analyst comparison (Analytics Engine)`,
+      `objective: ${ctx.task.objective}`,
+      "",
+      analysis.summary,
+      "",
+      `evidenceClass: ${analysis.evidenceClass}`,
+      "Correlation is not causation.",
+    ].join("\n");
+    const { abs, artifactId } = await writeArtifact("analysis.md", body, ctx.task);
+    return {
+      id: newWorkerId("wres"),
+      workerTaskId: ctx.task.id,
+      workerId: ctx.worker.id,
+      status: "SUCCESS",
+      summary: analysis.summary.slice(0, 200),
+      outputs: {
+        artifactRefs: artifactId ? [artifactId] : [],
+        fileRefs: [abs],
+        evidenceRefs: analysis.rows.map((r) => `analytics:${r.entityId}`),
+      },
+      warnings: [],
+      confidence: "MEDIUM",
+      completedAt: new Date().toISOString(),
+    };
+  }
+
   const ideas = ctx.task.inputs.refs.length
     ? ctx.task.inputs.refs
     : ["opp_a", "opp_b", "opp_c"];

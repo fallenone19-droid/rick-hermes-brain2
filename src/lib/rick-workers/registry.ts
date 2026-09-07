@@ -188,6 +188,8 @@ export const DEFAULT_WORKERS: WorkerDefinition[] = [
       "scout_status",
       "research_score",
       "research_compare",
+      "analytics_status",
+      "analytics_snapshot",
     ],
     deniedTools: [
       "exec_run",
@@ -195,6 +197,7 @@ export const DEFAULT_WORKERS: WorkerDefinition[] = [
       "code_deploy",
       "ad_spend",
       "etsy_publish",
+      "analytics_record",
     ],
     maxConcurrentTasks: 1,
     defaultTimeoutMs: 45_000,
