@@ -2,9 +2,9 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Rick Needs Eyes — Stage 11 PASS** — **STOPPED**  
+**Current:** **Rick Needs Eyes — Stage 12 PASS** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Eyes Stage 11)
+**Updated:** 2026-09-07 (Eyes Stage 12)
 
 ## Eyes (Live Research Engine)
 
@@ -21,9 +21,9 @@
 | 8 Query planning / research decomposition | PASS |
 | 9 Persistent ResearchRun history | PASS |
 | 10 Shared Obsidian research memory | PASS |
-| 11 Freshness / historical reuse | **PASS** — STOPPED |
-| 12+ Conflict resolution | Not started |
+| 11 Freshness / historical reuse | PASS |
+| 12 Conflict detection / reconciliation | **PASS** — STOPPED |
 
 ## Gate
 
-Eyes Stage 11 complete. **No Stage 12 until Michael orders it.**
+Eyes Stage 12 complete. **No further Eyes stage until Michael orders it.**
