@@ -56,8 +56,13 @@ Remote access: **disabled by default**.
 ## Commands verified
 
 ```bash
-npm run smoke:cyber-stage1
-npm run audit:cyber-stage1
+npm run smoke:cyber-stage1              PASS
+npm run audit:cyber-stage1              PASS
+npm run smoke:autonomy-enforcement      PASS
+npm run audit:autonomy-enforcement      PASS
+npm run smoke:eyes-opportunity          PASS
+npm run smoke:eyes-stage1..13           PASS
+npm run smoke:phase2 / phase9           PASS
 ```
 
 ---
