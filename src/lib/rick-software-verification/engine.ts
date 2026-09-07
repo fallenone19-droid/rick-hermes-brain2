@@ -13,7 +13,6 @@ import {
 import {
   executeLocal,
   registerArtifact,
-  executionArtifactsRoot,
   ensureExecutionDirs,
   recordExecutionFeedback,
 } from "@/lib/rick-execution";
@@ -54,6 +53,16 @@ import {
   prepareCliFixture,
   prepareWebCrudFixture,
 } from "./fixtures";
+
+function verificationArtifactsDir(): string {
+  return path.join(
+    process.cwd(),
+    ".hermes",
+    "sandbox-work",
+    "execution",
+    "artifacts",
+  );
+}
 
 async function hashTree(root: string): Promise<string> {
   const h = createHash("sha256");
@@ -624,11 +633,11 @@ export async function runSoftwareVerification(
             });
             // Screenshot on failure
             if (browser && run.screenshotRefs.length < DEFAULT_VERIFICATION_LIMITS.maxScreenshots) {
-              const shot = path.join(
-                executionArtifactsRoot(),
-                `verify_${run.id}_${wf.id}.png`,
-              );
               try {
+                const shot = path.join(
+                  verificationArtifactsDir(),
+                  `verify_${run.id}_${wf.id}.png`,
+                );
                 await browser.screenshot(shot);
                 const art = await registerArtifact({
                   taskId: run.id,
@@ -639,7 +648,7 @@ export async function runSoftwareVerification(
                 run.screenshotRefs.push(shot);
                 run.artifactIds.push(art.artifactId);
               } catch {
-                /* ignore */
+                /* ignore screenshot failures */
               }
             }
             if (wf.critical) {
@@ -682,8 +691,10 @@ export async function runSoftwareVerification(
             });
           }
           for (const n of run.networkErrors) {
+            const isServerError = /\b5\d\d\b/.test(n);
+            const isApi = /\/api\//.test(n);
             run.issues.push({
-              severity: "HIGH",
+              severity: isServerError || isApi ? "HIGH" : "MEDIUM",
               kind: "NETWORK",
               message: n,
               redacted: true,

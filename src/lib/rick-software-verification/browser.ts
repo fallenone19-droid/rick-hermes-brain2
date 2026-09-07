@@ -204,6 +204,8 @@ export async function launchLocalBrowser(opts?: {
       };
       const status = params.response?.status ?? 0;
       const url = params.response?.url ?? "";
+      // Ignore benign browser chrome noise
+      if (/\/favicon\.ico(\?|$)/i.test(url)) return;
       if (status >= 400) {
         try {
           assertLocalUrl(url);
