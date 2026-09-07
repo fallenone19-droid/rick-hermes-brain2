@@ -71,4 +71,12 @@ export async function listEnforcementRecords(): Promise<AutonomyDecisionRecord[]
 
 export async function clearEnforcementRecordsForTests(): Promise<void> {
   await save({ version: 1, records: [] });
+  try {
+    const { clearToolApprovalsForTests } = await import(
+      "@/lib/rick-autonomy/action-approvals"
+    );
+    await clearToolApprovalsForTests();
+  } catch {
+    /* non-fatal */
+  }
 }

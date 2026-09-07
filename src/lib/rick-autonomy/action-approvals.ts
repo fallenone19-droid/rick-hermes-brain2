@@ -198,3 +198,8 @@ export async function consumeMatchingApproval(opts: {
 export async function listToolApprovals(): Promise<ToolActionApproval[]> {
   return (await load()).approvals;
 }
+
+/** Test isolation — wipe approval store. */
+export async function clearToolApprovalsForTests(): Promise<void> {
+  await save({ version: 1, approvals: [] });
+}

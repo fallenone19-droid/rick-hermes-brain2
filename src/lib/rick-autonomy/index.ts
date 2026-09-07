@@ -65,6 +65,7 @@ export {
   summarizeParams,
   listToolApprovals,
   resolveToolApproval,
+  clearToolApprovalsForTests,
 } from "@/lib/rick-autonomy/action-approvals";
 export type { ToolActionApproval } from "@/lib/rick-autonomy/action-approvals";
 export {
@@ -76,3 +77,4 @@ export type {
   AutonomyDecisionRecord,
   EnforcementDecision,
 } from "@/lib/rick-autonomy/decision-log";
+// clearToolApprovalsForTests available via action-approvals export above when needed

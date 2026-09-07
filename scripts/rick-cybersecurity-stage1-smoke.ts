@@ -21,7 +21,7 @@ import {
 import { validateResearchPageUrl } from "../src/lib/rick-research/adapters/url-safety";
 import { fetchResearchPage } from "../src/lib/rick-research/adapters/page-fetch";
 import { braveWebSearch } from "../src/lib/rick-research/adapters/brave-search";
-import { executeToolWithPolicy } from "../src/lib/rick-autonomy";
+import { executeToolWithPolicy, clearEnforcementRecordsForTests } from "../src/lib/rick-autonomy";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(`FAIL: ${msg}`);
@@ -31,6 +31,7 @@ function assert(cond: boolean, msg: string) {
 async function main() {
   console.log("=== Cybersecurity Stage 1 smoke ===\n");
   await clearNetworkDecisionsForTests();
+  await clearEnforcementRecordsForTests();
 
   // 1 policy exists
   assert(typeof evaluateDestination === "function", "Test 1: network policy exists");
