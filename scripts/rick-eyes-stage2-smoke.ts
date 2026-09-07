@@ -135,14 +135,28 @@ async function main() {
     "Test 12: requireLive prevents fixture selection",
   );
 
-  // Test 13 / Critical — no live GENERAL_WEB_SEARCH → UNAVAILABLE (not fixture)
+  // Test 13 / Critical — without Brave credentials, live GENERAL_WEB_SEARCH → UNAVAILABLE (not fixture)
+  const hasBraveKey =
+    typeof process.env.BRAVE_SEARCH_API_KEY === "string" &&
+    process.env.BRAVE_SEARCH_API_KEY.trim().length > 0;
   const crit = routeResearchCapability({
     capability: "GENERAL_WEB_SEARCH",
     mode: "live",
     requireLive: true,
   });
-  assert(crit.status === "UNAVAILABLE", "Test 13: CRITICAL — UNAVAILABLE (no silent fixture)");
-  assert(crit.selectedSources.length === 0, "Test 13: no sources selected");
+  if (!hasBraveKey) {
+    assert(crit.status === "UNAVAILABLE", "Test 13: CRITICAL — UNAVAILABLE (no silent fixture)");
+    assert(crit.selectedSources.length === 0, "Test 13: no sources selected");
+  } else {
+    assert(
+      crit.status === "READY" || crit.status === "PARTIAL",
+      "Test 13: Brave key present — route READY/PARTIAL",
+    );
+    assert(
+      crit.selectedSources.some((s) => s.id === "brave_search"),
+      "Test 13: brave_search selected when credentials present",
+    );
+  }
   assert(
     !crit.selectedSources.some((s) => s.kind === "fixture"),
     "Test 13: fixture not selected",
@@ -205,8 +219,13 @@ async function main() {
 
   const gws = introspectCapability("GENERAL_WEB_SEARCH", "live");
   assert(gws.declared === true, "Test 19b: GENERAL_WEB_SEARCH declared");
-  assert(gws.liveAdapters === 0, "Test 19b: live adapters 0");
-  assert(gws.status === "UNAVAILABLE", "Test 19b: UNAVAILABLE (cached≠live)");
+  if (!hasBraveKey) {
+    assert(gws.liveAdapters === 0, "Test 19b: live adapters 0 without Brave key");
+    assert(gws.status === "UNAVAILABLE", "Test 19b: UNAVAILABLE (cached≠live)");
+  } else {
+    assert(gws.liveAdapters >= 1, "Test 19b: live adapters ≥1 with Brave key");
+    assert(gws.status === "AVAILABLE", "Test 19b: AVAILABLE with Brave key");
+  }
 
   // --- Integrity pack ---
   const {
@@ -261,10 +280,17 @@ async function main() {
     gwsIntro.cachedAdapters >= 1,
     "Integrity: cachedAdapters counts mode-available CACHED sources",
   );
-  assert(
-    gwsIntro.liveAdapters === 0,
-    "Integrity: cached does not inflate liveAdapters",
-  );
+  if (!hasBraveKey) {
+    assert(
+      gwsIntro.liveAdapters === 0,
+      "Integrity: cached does not inflate liveAdapters",
+    );
+  } else {
+    assert(
+      gwsIntro.liveAdapters >= 1,
+      "Integrity: Brave liveAdapters ≥1 when key present",
+    );
+  }
 
   // kind:web ≠ GENERAL_WEB_SEARCH
   const liveModeSources = sourcesForMode("live");
@@ -281,10 +307,17 @@ async function main() {
     !getSourceDescriptor("manual_user")!.capabilities.includes("GENERAL_WEB_SEARCH"),
     "Integrity: manual_user does not advertise GENERAL_WEB_SEARCH",
   );
-  assert(
-    gwsIntro.status !== "AVAILABLE",
-    "Integrity: GENERAL_WEB_SEARCH not AVAILABLE LIVE via manual_user",
-  );
+  if (!hasBraveKey) {
+    assert(
+      gwsIntro.status !== "AVAILABLE",
+      "Integrity: GENERAL_WEB_SEARCH not AVAILABLE without Brave credentials",
+    );
+  } else {
+    assert(
+      gwsIntro.sourceIds.includes("brave_search"),
+      "Integrity: brave_search registered for GENERAL_WEB_SEARCH",
+    );
+  }
 
   // Scenario A
   const scenA = routeResearchCapability({
@@ -292,8 +325,19 @@ async function main() {
     mode: "live",
     requireLive: true,
   });
-  assert(scenA.status === "UNAVAILABLE", "Scenario A: GENERAL_WEB_SEARCH live requireLive → UNAVAILABLE");
-  assert(scenA.selectedSources.length === 0, "Scenario A: no selection");
+  if (!hasBraveKey) {
+    assert(scenA.status === "UNAVAILABLE", "Scenario A: GENERAL_WEB_SEARCH live requireLive → UNAVAILABLE");
+    assert(scenA.selectedSources.length === 0, "Scenario A: no selection");
+  } else {
+    assert(
+      scenA.status === "READY" || scenA.status === "PARTIAL",
+      "Scenario A: with Brave key → READY/PARTIAL",
+    );
+    assert(
+      scenA.selectedSources.some((s) => s.id === "brave_search"),
+      "Scenario A: brave_search selected",
+    );
+  }
 
   // Scenario B
   const scenB = routeResearchCapability({ capability: "PAGE_FETCH", mode: "live" });
@@ -329,7 +373,14 @@ async function main() {
     mode: "live",
     requireLive: true,
   });
-  assert(scenE.status === "UNAVAILABLE", "Scenario E: cached-only + requireLive → UNAVAILABLE");
+  if (!hasBraveKey) {
+    assert(scenE.status === "UNAVAILABLE", "Scenario E: cached-only + requireLive → UNAVAILABLE");
+  } else {
+    assert(
+      !scenE.selectedSources.some((s) => s.id === "test_cached_web_search"),
+      "Scenario E: cached never selected under requireLive",
+    );
+  }
   assert(
     scenE.rejectedSources.some(
       (r) =>
@@ -354,7 +405,9 @@ async function main() {
     mode: "live",
     requireLive: true,
   });
-  assert(scenF.status === "UNAVAILABLE", "Scenario F: disabled adapter → UNAVAILABLE");
+  if (!hasBraveKey) {
+    assert(scenF.status === "UNAVAILABLE", "Scenario F: disabled adapter → UNAVAILABLE");
+  }
   assert(
     scenF.rejectedSources.some(
       (r) =>

@@ -74,9 +74,12 @@ async function main() {
   } else gap("introspection mode-aware", JSON.stringify(pageFixMode));
 
   const gwsLive = introspectCapability("GENERAL_WEB_SEARCH", "live");
+  const hasBraveKey =
+    typeof process.env.BRAVE_SEARCH_API_KEY === "string" &&
+    process.env.BRAVE_SEARCH_API_KEY.trim().length > 0;
   if (
     gwsLive.registeredCachedCapableAdapters >= 1 &&
-    gwsLive.liveAdapters === 0 &&
+    (hasBraveKey ? gwsLive.liveAdapters >= 1 : gwsLive.liveAdapters === 0) &&
     gwsLive.cachedAdapters >= 1
   ) {
     pass(
@@ -90,9 +93,19 @@ async function main() {
     mode: "live",
     requireLive: true,
   });
-  if (crit.status === "UNAVAILABLE" && crit.selectedSources.length === 0) {
-    pass("CRITICAL: live search no fixture fallback", crit.warnings[0] ?? "UNAVAILABLE");
-  } else gap("CRITICAL: live search no fixture fallback", JSON.stringify(crit));
+  if (!hasBraveKey) {
+    if (crit.status === "UNAVAILABLE" && crit.selectedSources.length === 0) {
+      pass("CRITICAL: live search no fixture fallback", crit.warnings[0] ?? "UNAVAILABLE");
+    } else gap("CRITICAL: live search no fixture fallback", JSON.stringify(crit));
+  } else {
+    if (
+      (crit.status === "READY" || crit.status === "PARTIAL") &&
+      crit.selectedSources.some((s) => s.id === "brave_search") &&
+      !crit.selectedSources.some((s) => s.kind === "fixture")
+    ) {
+      pass("CRITICAL: live search no fixture fallback", "brave_search selected; fixtures excluded");
+    } else gap("CRITICAL: live search no fixture fallback", JSON.stringify(crit));
+  }
 
   if (
     crit.rejectedSources.some(
@@ -125,9 +138,14 @@ async function main() {
 
   if (
     !getSourceDescriptor("manual_user")!.capabilities.includes("GENERAL_WEB_SEARCH") &&
-    gwsLive.status !== "AVAILABLE"
+    (hasBraveKey ? gwsLive.status === "AVAILABLE" : gwsLive.status !== "AVAILABLE")
   ) {
-    pass("manual_user not live web search", "ESTIMATE only; GWS not AVAILABLE");
+    pass(
+      "manual_user not live web search",
+      hasBraveKey
+        ? "ESTIMATE only; GWS AVAILABLE via brave_search"
+        : "ESTIMATE only; GWS not AVAILABLE",
+    );
   } else gap("manual_user not live web search", "failed");
 
   const fix = routeResearchCapability({
@@ -154,8 +172,18 @@ async function main() {
   else gap("YOUTUBE live UNAVAILABLE", yt.status);
 
   const gwsIntro = introspectCapability("GENERAL_WEB_SEARCH", "live");
-  if (gwsIntro.declared && gwsIntro.liveAdapters === 0 && gwsIntro.status === "UNAVAILABLE") {
-    pass("introspection GENERAL_WEB_SEARCH", "declared, live=0, UNAVAILABLE");
+  if (
+    gwsIntro.declared &&
+    (hasBraveKey
+      ? gwsIntro.liveAdapters >= 1 && gwsIntro.status === "AVAILABLE"
+      : gwsIntro.liveAdapters === 0 && gwsIntro.status === "UNAVAILABLE")
+  ) {
+    pass(
+      "introspection GENERAL_WEB_SEARCH",
+      hasBraveKey
+        ? "declared, live≥1, AVAILABLE (Brave)"
+        : "declared, live=0, UNAVAILABLE",
+    );
   } else gap("introspection GENERAL_WEB_SEARCH", JSON.stringify(gwsIntro));
 
   const mktIntro = introspectCapability("MARKET_RESEARCH", "fixture");
@@ -187,8 +215,8 @@ async function main() {
     pass("fixture pipeline preserved", `score=${run.card.longTermScore}`);
   } else gap("fixture pipeline preserved", "broken");
 
-  // No Stage 3 search modules
-  const stage3 = ["live-search.ts", "serp.ts", "brave-search.ts"];
+  // Stage 3 Brave adapter may exist after Eyes Stage 3
+  const stage3 = ["adapters/brave-search.ts", "execute-search.ts"];
   const found: string[] = [];
   for (const f of stage3) {
     try {
@@ -198,8 +226,13 @@ async function main() {
       /* ok */
     }
   }
-  if (found.length === 0) pass("Stage 3 not started", "no live-search modules");
-  else partial("Stage 3 not started", `found ${found.join(",")}`);
+  if (found.length === stage3.length) {
+    pass("Stage 3 Brave modules", found.join(","));
+  } else if (found.length === 0) {
+    pass("Stage 3 not started", "no live-search modules");
+  } else {
+    partial("Stage 3 modules", `partial: ${found.join(",")}`);
+  }
 
   // Capability matrix facts
   const news = getSourcesForCapability("NEWS_SEARCH");

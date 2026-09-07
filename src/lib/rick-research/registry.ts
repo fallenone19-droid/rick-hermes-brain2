@@ -153,6 +153,35 @@ const DESCRIPTORS: ResearchSourceDescriptor[] = [
     notes: "Michael-provided context for a run.",
   },
   {
+    id: "brave_search",
+    name: "Brave Search",
+    sourceType: "api",
+    kind: "web",
+    capabilities: ["GENERAL_WEB_SEARCH"],
+    enabled: true,
+    supportsModes: ["live", "mixed"],
+    outputDataKinds: ["LIVE"],
+    requiresCredentials: true,
+    credentialEnvVars: ["BRAVE_SEARCH_API_KEY"],
+    trustWeight: 0.75,
+    trustScore: heuristicTrust(
+      0.75,
+      "Live Brave Search API — Stage 3 GENERAL_WEB_SEARCH provider",
+    ),
+    credibility: "medium",
+    description:
+      "Genuine live web search via Brave Search API. Available only when BRAVE_SEARCH_API_KEY is set. Does not silently fall back to fixtures.",
+    rateLimitNotes: "Brave Search free/paid tier rate limits; map HTTP 429 → RATE_LIMITED.",
+    notes:
+      "Stage 3 live GENERAL_WEB_SEARCH. Destination pages are evidence sources; Brave is the search provider.",
+    metadata: {
+      stage: "eyes-stage3",
+      searchProvider: "brave",
+      implementsSearch: true,
+      legacyExcludeFromCollect: true,
+    },
+  },
+  {
     id: "future_web_search",
     name: "Future web search adapter (placeholder)",
     sourceType: "api",
@@ -166,11 +195,11 @@ const DESCRIPTORS: ResearchSourceDescriptor[] = [
     trustWeight: 0.5,
     trustScore: heuristicTrust(
       0.5,
-      "Placeholder — disabled until Stage 3 chooses a provider",
+      "Disabled placeholder — Brave owns GENERAL_WEB_SEARCH in Stage 3",
     ),
     credibility: "unknown",
     description:
-      "Registered for capability routing tests. Disabled; needs credentials. Not a real search provider yet.",
+      "Disabled placeholder kept for Stage 2 DISABLED-rejection integrity. Production live search is brave_search.",
     metadata: {
       stage: "placeholder",
       implementsSearch: false,

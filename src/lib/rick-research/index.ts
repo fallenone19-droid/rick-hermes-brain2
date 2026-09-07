@@ -72,7 +72,31 @@ export {
   scoreNicheOnly,
   compareNiches,
   researchRunToVaultNote,
+  formatLiveResearchReport,
 } from "@/lib/rick-research/pipeline";
+export {
+  executeResearchSearch,
+} from "@/lib/rick-research/execute-search";
+export {
+  BRAVE_SOURCE_ID,
+  BRAVE_PROVIDER,
+  BRAVE_ENV_VAR,
+  braveWebSearch,
+  normalizeBraveResults,
+  validateSearchQuery,
+  getBraveApiKey,
+} from "@/lib/rick-research/adapters/brave-search";
+export {
+  SearchProviderError,
+  MAX_SEARCH_RESULTS,
+  DEFAULT_SEARCH_RESULTS,
+} from "@/lib/rick-research/adapters/types";
+export type {
+  GeneralWebSearchRequest,
+  GeneralWebSearchResult,
+  SearchProviderErrorCode,
+} from "@/lib/rick-research/adapters/types";
+export type { ExecuteResearchSearchResult } from "@/lib/rick-research/execute-search";
 export { newResearchId, nowIso } from "@/lib/rick-research/ids";
 export {
   ResearchContractError,

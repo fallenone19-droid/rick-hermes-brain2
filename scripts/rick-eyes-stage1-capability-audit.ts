@@ -420,21 +420,31 @@ async function main() {
     pass("video consumer still runs", "runVideoResearch fixture OK");
   } else gap("video consumer still runs", "failed");
 
-  // Live-search (Eyes Stage 3+) must not appear yet
-  const stage3Files = ["live-search.ts", "serp.ts", "brave-search.ts"];
+  // Eyes Stage 3+ Brave adapter (may exist after Stage 3 ships)
+  const stage3Files = [
+    "adapters/brave-search.ts",
+    "execute-search.ts",
+    "live-search.ts",
+    "serp.ts",
+  ];
   const presentStage3: string[] = [];
   for (const f of stage3Files) {
     try {
       await fs.access(path.join(root, f));
       presentStage3.push(f);
     } catch {
-      /* absent is good */
+      /* absent ok for Stage 1-only eras */
     }
   }
-  if (presentStage3.length === 0) {
+  if (
+    presentStage3.includes("adapters/brave-search.ts") &&
+    presentStage3.includes("execute-search.ts")
+  ) {
+    pass("Stage 3 Brave modules (post-Stage-3)", presentStage3.join(","));
+  } else if (presentStage3.length === 0) {
     pass("Stage 3 live-search not started", "no live-search modules (Stage 2 registry OK)");
   } else {
-    partial("Stage 3 live-search not started", `found ${presentStage3.join(",")}`);
+    partial("Stage 3 modules", `unexpected: ${presentStage3.join(",")}`);
   }
 
   // Docs

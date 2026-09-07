@@ -3220,7 +3220,13 @@ export async function executeRickTool(
           args.manual_notes != null ? String(args.manual_notes) : undefined,
         queueId: args.queue_id != null ? String(args.queue_id) : undefined,
       });
-      const cardText = formatOpportunityCard(run.card);
+      const { formatLiveResearchReport } = await import(
+        "@/lib/rick-research/pipeline"
+      );
+      const cardText =
+        run.mode === "live" || run.mode === "mixed"
+          ? formatLiveResearchReport(run)
+          : formatOpportunityCard(run.card);
       if (args.write_vault === true) {
         const slug = run.id;
         const proposal = proposeVaultWrite({
