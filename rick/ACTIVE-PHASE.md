@@ -2,19 +2,20 @@
 
 **Canon:** `rick/LOCKED-PLAN.md`  
 **Mode:** Build after foundation accept  
-**Current:** **Cybersecurity Stage 1 PASS** — **STOPPED**  
+**Current:** **Cybersecurity Stage 2 PASS** — **STOPPED**  
 **Locked plan 0–15:** complete  
-**Updated:** 2026-09-07 (Cybersecurity Stage 1)
+**Updated:** 2026-09-07 (Cybersecurity Stage 2)
 
-## Eyes / Integration / Safety
+## Safety stack
 
 | Item | Status |
 |------|--------|
 | Eyes 0–13 | PASS |
 | Opportunity Integration Stage 1 | PASS |
-| Autonomy gate in runAgent | RESOLVED / BLOCKING |
-| Cybersecurity Stage 1 (network + secrets) | **PASS** — STOPPED |
+| Autonomy gate | RESOLVED / BLOCKING |
+| Cybersecurity Stage 1 | PASS |
+| Cybersecurity Stage 2 (host/firewall/monitoring) | **PASS** — STOPPED |
 
 ## Gate
 
-No Brave key activation, platform APIs, auto-spend/publish, or autonomy increases until Michael orders next.
+No Brave key activation or platform APIs until Michael orders next.

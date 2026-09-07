@@ -91,6 +91,40 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "SYSTEM_META",
     },
 
+    // Cyber Stage 2 — host inspection (read) / firewall mutation (account change)
+    cyber_host_env: { name: "cyber_host_env", consequence: "READ_ONLY" },
+    cyber_port_scan: { name: "cyber_port_scan", consequence: "READ_ONLY" },
+    cyber_security_status: {
+      name: "cyber_security_status",
+      consequence: "READ_ONLY",
+    },
+    cyber_firewall_propose: {
+      name: "cyber_firewall_propose",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    cyber_firewall_validate: {
+      name: "cyber_firewall_validate",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    cyber_firewall_apply: {
+      name: "cyber_firewall_apply",
+      consequence: "ACCOUNT_CHANGE",
+      semantics: "REAL",
+      actionSummary: "Apply OS firewall plan (host mutation — requires approval)",
+    },
+    cyber_firewall_verify: {
+      name: "cyber_firewall_verify",
+      consequence: "READ_ONLY",
+    },
+    cyber_firewall_rollback: {
+      name: "cyber_firewall_rollback",
+      consequence: "ACCOUNT_CHANGE",
+      semantics: "REAL",
+      actionSummary: "Rollback OS firewall plan",
+    },
+
     // Read / research / status
     recall: { name: "recall", consequence: "READ_ONLY" },
     vault_read: { name: "vault_read", consequence: "READ_ONLY" },

@@ -228,6 +228,20 @@ import {
 } from "@/lib/rick-autonomy/action-approvals";
 import { getToolConsequenceDescriptor } from "@/lib/rick-autonomy/consequence";
 import {
+  detectHostEnvironment,
+  scanLocalListeners,
+  formatExposureReport,
+  proposeFirewallPlan,
+  validateFirewallPlan,
+  approveFirewallPlan,
+  applyFirewallPlan,
+  verifyFirewallPlan,
+  rollbackFirewallPlan,
+  securityStatusSnapshot,
+  recordSecurityEvent,
+  reviewProcessIsolation,
+} from "@/lib/rick-cyber";
+import {
   learnRecord,
   learnMeasure,
   learnLesson,
@@ -2702,6 +2716,103 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "cyber_host_env",
+      description:
+        "Cyber Stage 2: detect host OS/runtime (Windows/WSL/Linux/cloud) and firewall tooling.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_port_scan",
+      description:
+        "Cyber Stage 2: scan LOCAL listening ports only (no LAN scan). Flag Rick wildcard binds.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_security_status",
+      description: "Cyber Stage 2: host + exposure + isolation snapshot.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_firewall_propose",
+      description:
+        "Cyber Stage 2: propose Rick OS firewall plan (does not apply). platform=windows|linux.",
+      parameters: {
+        type: "object",
+        properties: {
+          platform: { type: "string" },
+          rick_port: { type: "number" },
+          ollama_port: { type: "number" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_firewall_validate",
+      description: "Cyber Stage 2: validate a firewall plan (lockout checks).",
+      parameters: {
+        type: "object",
+        properties: { plan_id: { type: "string" } },
+        required: ["plan_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_firewall_apply",
+      description:
+        "Cyber Stage 2: apply approved firewall plan (ACCOUNT_CHANGE — requires grant_tool_approval). Cloud: script-only by default.",
+      parameters: {
+        type: "object",
+        properties: { plan_id: { type: "string" } },
+        required: ["plan_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_firewall_verify",
+      description: "Cyber Stage 2: verify plan + local exposure scan.",
+      parameters: {
+        type: "object",
+        properties: { plan_id: { type: "string" } },
+        required: ["plan_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "cyber_firewall_rollback",
+      description:
+        "Cyber Stage 2: record rollback for a firewall plan (ACCOUNT_CHANGE — requires approval).",
+      parameters: {
+        type: "object",
+        properties: { plan_id: { type: "string" } },
+        required: ["plan_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "learn_record",
       description:
         "Phase 14: record an action+result for a domain (etsy/youtube/books/apps/businesses).",
@@ -4836,6 +4947,135 @@ case "book_status": {
         note: args.note != null ? String(args.note) : undefined,
       });
       return JSON.stringify(gate, null, 2);
+    }
+
+    /* ─── Cyber Stage 2 ─── */
+    case "cyber_host_env": {
+      const env = await detectHostEnvironment();
+      await recordSecurityEvent(
+        "HOST_ENV_DETECTED",
+        `${env.runtimeKind} / ${env.platform}`,
+        env.osRelease,
+      );
+      return JSON.stringify(env, null, 2);
+    }
+    case "cyber_port_scan": {
+      const report = await scanLocalListeners();
+      await recordSecurityEvent(
+        "PORT_SCAN",
+        `sockets=${report.sockets.length} findings=${report.findings.length}`,
+      );
+      for (const f of report.findings.filter((x) => x.severity === "critical")) {
+        await recordSecurityEvent("UNEXPECTED_PUBLIC_BIND", f.message);
+      }
+      return formatExposureReport(report);
+    }
+    case "cyber_security_status": {
+      const host = await detectHostEnvironment();
+      const exposure = await scanLocalListeners();
+      const iso = reviewProcessIsolation();
+      return [
+        await securityStatusSnapshot({ host, exposure }),
+        "",
+        iso.summary,
+        ...iso.components.map(
+          (c) => `- ${c.name}: ${c.isolation} (risk: ${c.risk})`,
+        ),
+      ].join("\n");
+    }
+    case "cyber_firewall_propose": {
+      const plan = await proposeFirewallPlan({
+        platform:
+          args.platform === "windows" || args.platform === "linux"
+            ? args.platform
+            : undefined,
+        rickPort:
+          typeof args.rick_port === "number" ? args.rick_port : undefined,
+        ollamaPort:
+          typeof args.ollama_port === "number" ? args.ollama_port : undefined,
+      });
+      await recordSecurityEvent("FIREWALL_PLAN", `proposed ${plan.id}`);
+      return [
+        `Firewall plan PROPOSED: ${plan.id}`,
+        `platform=${plan.platform} rules=${plan.rules.length}`,
+        `status=${plan.status}`,
+        plan.rationale,
+        "",
+        "Next: cyber_firewall_validate → grant_tool_approval(cyber_firewall_apply) → cyber_firewall_apply",
+        "No OS changes made yet.",
+      ].join("\n");
+    }
+    case "cyber_firewall_validate": {
+      const plan = await validateFirewallPlan(String(args.plan_id ?? ""));
+      return [
+        `Firewall plan ${plan.id} → ${plan.status}`,
+        plan.error ? `error=${plan.error}` : "validation OK",
+        plan.validatedAt ? `validatedAt=${plan.validatedAt}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    case "cyber_firewall_apply": {
+      // Autonomy gate already enforced ACCOUNT_CHANGE + consumed matching approval.
+      const planId = String(args.plan_id ?? "");
+      try {
+        const { getFirewallPlan } = await import("@/lib/rick-cyber");
+        let plan = await getFirewallPlan(planId);
+        if (!plan) return `FIREWALL_APPLY_FAILED: plan not found ${planId}`;
+        if (plan.status === "PROPOSED") {
+          plan = await validateFirewallPlan(planId);
+        }
+        if (plan.status === "VALIDATED" || plan.status === "FAILED") {
+          if (plan.status === "FAILED") {
+            return `FIREWALL_APPLY_FAILED: ${plan.error}`;
+          }
+          // Autonomy approval already consumed for this exact plan_id — mark approved.
+          plan = await approveFirewallPlan({ planId, forceApproved: true });
+        }
+        if (plan.status !== "APPROVED" && plan.status !== "SIMULATED" && plan.status !== "APPLIED") {
+          return `FIREWALL_APPLY_FAILED: unexpected status ${plan.status}`;
+        }
+        plan = await applyFirewallPlan({ planId });
+        await recordSecurityEvent(
+          "FIREWALL_PLAN",
+          `apply ${plan.id} status=${plan.status} mode=${plan.applyMode}`,
+        );
+        return [
+          `Firewall plan ${plan.id} → ${plan.status}`,
+          `applyMode=${plan.applyMode}`,
+          plan.scriptPath ? `script=${plan.scriptPath}` : "",
+          ...(plan.verifyNotes ?? []),
+          "",
+          "Next: cyber_firewall_verify",
+        ]
+          .filter(Boolean)
+          .join("\n");
+      } catch (err) {
+        return `FIREWALL_APPLY_FAILED: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    case "cyber_firewall_verify": {
+      const { plan, verify } = await verifyFirewallPlan(
+        String(args.plan_id ?? ""),
+      );
+      await recordSecurityEvent(
+        "FIREWALL_VERIFY",
+        `${plan.id} ok=${verify.ok}`,
+      );
+      return [
+        `Firewall plan ${plan.id} → ${plan.status}`,
+        `verify.ok=${verify.ok}`,
+        ...verify.notes,
+        "",
+        verify.exposureSummary ?? "",
+      ].join("\n");
+    }
+    case "cyber_firewall_rollback": {
+      const plan = await rollbackFirewallPlan(String(args.plan_id ?? ""));
+      return [
+        `Firewall plan ${plan.id} → ${plan.status}`,
+        ...(plan.verifyNotes ?? []).slice(-3),
+      ].join("\n");
     }
 
     /* ─── Consequential stubs / enforcement test surfaces ─── */
