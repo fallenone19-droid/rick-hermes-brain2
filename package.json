@@ -60,6 +60,8 @@
     "test:brave-live": "npx tsx scripts/rick-brave-live-acceptance.ts",
     "smoke:trend-stage1": "npx tsx scripts/rick-trend-stage1-smoke.ts",
     "audit:trend-stage1": "npx tsx scripts/rick-trend-stage1-audit.ts",
+    "smoke:opportunity-scout-stage1": "npx tsx scripts/rick-opportunity-scout-stage1-smoke.ts",
+    "audit:opportunity-scout-stage1": "npx tsx scripts/rick-opportunity-scout-stage1-audit.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",

@@ -22,6 +22,8 @@ export const VAULT_DIRECTORIES = [
   "RICK/Research/Topics",
   "RICK/Research/Trends",
   "RICK/Research/User Notes",
+  "RICK/Opportunities",
+  "RICK/Opportunities/Scout Runs",
   "RICK/Decisions",
   "RICK/Tasks",
   "RICK/Experiments",

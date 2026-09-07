@@ -177,6 +177,35 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     },
     opp_track: { name: "opp_track", consequence: "LOCAL_REVERSIBLE_WRITE" },
 
+    // Trend + Scout (research/planning — not spend/publish)
+    trend_analyze: {
+      name: "trend_analyze",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+      actionSummary: "Trend analysis via research — no spend/publish",
+    },
+    scout_run_now: {
+      name: "scout_run_now",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Opportunity scout research/planning run",
+    },
+    scout_status: { name: "scout_status", consequence: "READ_ONLY" },
+    scout_pause: {
+      name: "scout_pause",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Disable future scout runs",
+    },
+    scout_enable: {
+      name: "scout_enable",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Enable scout runs",
+    },
+    scout_attention: { name: "scout_attention", consequence: "READ_ONLY" },
+    scout_events: { name: "scout_events", consequence: "READ_ONLY" },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -290,7 +319,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {

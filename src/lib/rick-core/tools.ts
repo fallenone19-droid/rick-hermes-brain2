@@ -189,6 +189,14 @@ import {
   formatBusinessStrategyTrendBrief,
 } from "@/lib/rick-trend/consumers";
 import {
+  runOpportunityScout,
+  getScoutStatus,
+  pauseOpportunityScout,
+  enableOpportunityScout,
+  listAttention,
+  listScoutEvents,
+} from "@/lib/rick-scout";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2275,6 +2283,90 @@ export const RICK_CORE_TOOLS = [
           project_obsidian: { type: "boolean" },
         },
         required: ["topic"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_run_now",
+      description:
+        "Autonomous Opportunity Scout Stage 1: Run Opportunity Scout Now (same pipeline as scheduled). Research/planning only — no spend/publish. Uses Brave only in live/mixed under existing security gate.",
+      parameters: {
+        type: "object",
+        properties: {
+          mode: { type: "string", enum: ["live", "fixture", "mixed"] },
+          max_candidates: { type: "number" },
+          max_queries: { type: "number" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_status",
+      description:
+        "Scout status: enabled/cadence, latest ScoutRun summary, open attention count.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_pause",
+      description:
+        "Disable future Opportunity ScoutRuns (opportunityScout.enabled=false). Does not corrupt historical ScoutRuns.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_enable",
+      description: "Re-enable Opportunity Scout after pause.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_attention",
+      description: "List open attention items (REVIEW_RECOMMENDED / APPROVAL_REQUIRED / …).",
+      parameters: {
+        type: "object",
+        properties: {
+          status: {
+            type: "string",
+            enum: ["OPEN", "ACKNOWLEDGED", "RESOLVED"],
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "scout_events",
+      description: "Recent Control-Deck-compatible scout activity events.",
+      parameters: {
+        type: "object",
+        properties: { limit: { type: "number" } },
         additionalProperties: false,
       },
     },
@@ -4387,6 +4479,69 @@ case "book_status": {
         return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved write flow to apply.)`;
       }
       return r.text;
+    }
+
+    case "scout_run_now": {
+      const mode =
+        args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture";
+      const budgetOverride: {
+        maxCandidates?: number;
+        maxSearchRequests?: number;
+      } = {};
+      if (args.max_candidates != null)
+        budgetOverride.maxCandidates = Number(args.max_candidates);
+      if (args.max_queries != null)
+        budgetOverride.maxSearchRequests = Number(args.max_queries);
+      const result = await runOpportunityScout({
+        trigger: "manual",
+        mode,
+        budgetOverride,
+      });
+      return result.text;
+    }
+    case "scout_status": {
+      const s = await getScoutStatus();
+      return JSON.stringify(
+        {
+          enabled: s.config.enabled,
+          cadence: s.config.cadence,
+          openAttention: s.openAttention,
+          latestRun: s.latestRun
+            ? {
+                id: s.latestRun.id,
+                status: s.latestRun.status,
+                startedAt: s.latestRun.startedAt,
+                promoted: s.latestRun.candidatesPromoted,
+                rejected: s.latestRun.candidatesRejected,
+              }
+            : null,
+          REAL_MONEY_ACTIONS: "DISABLED",
+          AUTONOMOUS_PUBLISHING: "DISABLED",
+        },
+        null,
+        2,
+      );
+    }
+    case "scout_pause": {
+      const cfg = await pauseOpportunityScout();
+      return `opportunityScout.enabled=${cfg.enabled} (historical ScoutRuns preserved)`;
+    }
+    case "scout_enable": {
+      const cfg = await enableOpportunityScout();
+      return `opportunityScout.enabled=${cfg.enabled}`;
+    }
+    case "scout_attention": {
+      const status =
+        args.status === "ACKNOWLEDGED" || args.status === "RESOLVED"
+          ? args.status
+          : "OPEN";
+      const items = await listAttention({ status });
+      return JSON.stringify(items.slice(0, 30), null, 2);
+    }
+    case "scout_events": {
+      const limit = Math.min(Number(args.limit ?? 20), 100);
+      const events = await listScoutEvents(limit);
+      return JSON.stringify(events, null, 2);
     }
 
     case "ailab_start": {
