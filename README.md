@@ -54,6 +54,7 @@ npm run dev                # cockpit http://127.0.0.1:3847
 ```
 
 Phase 2 Research: `research_run` / `research_score` / `research_compare` (fixture-first).  
+Rick Eyes Stage 3: live `GENERAL_WEB_SEARCH` via Brave when `BRAVE_SEARCH_API_KEY` is set (`npm run smoke:eyes-stage3`).  
 Phase 3 Books: `book_discover` → one chapter at a time.  
 Phase 4 Video: `video_discover` → many short scenes (never one-shot 30-min).
 Phase 5 Repurpose: `repurpose_start` → multi-channel package (never auto-post).
