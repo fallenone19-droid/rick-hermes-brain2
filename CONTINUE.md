@@ -3,18 +3,20 @@
 **LOCKED PLAN is canon.** See `rick/ACTIVE-PHASE.md`.
 
 ## Now
-- **Rick Needs Eyes — Stage 13** **PASS** — **STOPPED**
-- Research completeness / verification gate (`completed` ≠ `READY`)
-- Reports: `RICK_EYES_STAGE_13_REPORT.md`, `RICK_EYES_STAGE_13_AUDIT.md`
+- **Rick Eyes — Opportunity Integration Stage 1** **PASS** — **STOPPED**
+- ResearchRun linkage + Stage 13 gate enforcement on opportunity ranking
+- Heuristic scores labeled; evidence-backed dimensions; validation briefs with kill criteria
+- Reports: `RICK_EYES_OPPORTUNITY_INTEGRATION_REPORT.md`, `RICK_EYES_OPPORTUNITY_INTEGRATION_AUDIT.md`
 
 ## Verify
 ```bash
-npm run smoke:eyes-stage13
-npm run audit:eyes-stage13
+npm run smoke:eyes-opportunity
+npm run audit:eyes-opportunity
 ```
 
 ## Do not
-- Integrate opportunity scoring / passive-income ranking
-- Add recurring research jobs or second search providers
-- Add marketplace APIs or a global truth database
-- Treat verification coverage % as truthProbability
+- Add Etsy / YouTube / Tavily / Exa providers
+- Auto-spend or auto-publish
+- Add recurring business loops
+- Treat heuristic scores as market validation
+- Call autonomyGate RESOLVED (still open / non-blocking in runAgent)

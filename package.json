@@ -40,6 +40,8 @@
     "audit:eyes-stage12": "npx tsx scripts/rick-eyes-stage12-capability-audit.ts",
     "smoke:eyes-stage13": "npx tsx scripts/rick-eyes-stage13-smoke.ts",
     "audit:eyes-stage13": "npx tsx scripts/rick-eyes-stage13-capability-audit.ts",
+    "smoke:eyes-opportunity": "npx tsx scripts/rick-eyes-opportunity-integration-smoke.ts",
+    "audit:eyes-opportunity": "npx tsx scripts/rick-eyes-opportunity-integration-audit.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",

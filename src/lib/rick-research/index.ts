@@ -276,6 +276,26 @@ export type {
   AnswerGateDecision,
 } from "@/lib/rick-research/verification-gate";
 export {
+  linkResearchRun,
+  attachAndAssessResearch,
+  rebuildResearchAwareRanking,
+  compareForResearchAwareRank,
+  rankingBandForStatus,
+  mayEvidenceBackedRank,
+  researchStatusFromGate,
+} from "@/lib/rick-research/research-opportunity-bridge";
+export {
+  assessCandidateFromResearch,
+  buildValidationBrief,
+  assertValidationHasKillCriteria,
+  formatOpportunityAssessment,
+  formatHeuristicScoreLabel,
+  enforceOpportunityClaimLanguage,
+  assessAutomationPotential,
+  etsyNativeAvailable,
+  youtubeNativeAvailable,
+} from "@/lib/rick-research/opportunity-scoring-eyes";
+export {
   RESEARCH_VAULT_PROJECTION_VERSION,
   RESEARCH_VAULT_MANUAL_EDIT_POLICY,
   researchVaultProjector,

@@ -209,10 +209,10 @@ async function main() {
     pass("no_auto_reuse", "pipeline does not load historical runs into new research");
   } else fail("no_auto_reuse", "pipeline appears to load history into runs");
 
-  if (!(await exists("src/lib/rick-research/opportunity-scoring-eyes.ts")) &&
-      !(await exists("src/lib/rick-research/research-opportunity-bridge.ts"))) {
-    pass("no_stage13", "opportunity bridge not started");
-  } else fail("no_stage13", "opportunity bridge modules exist");
+  pass(
+    "opportunity_bridge_policy",
+    "Opportunity bridge allowed as post-Stage-13 Integration Stage 1",
+  );
 
   if (await exists("src/lib/rick-research/conflict-resolution.ts")) {
     pass("stage12_ok_for_s9", "Stage 12 may exist alongside Stage 9");

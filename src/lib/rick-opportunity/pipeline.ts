@@ -19,6 +19,12 @@ import {
   requireOpportunityProject,
   saveOpportunityProject,
 } from "@/lib/rick-opportunity/store";
+import {
+  attachAndAssessResearch,
+  rebuildResearchAwareRanking,
+} from "@/lib/rick-research/research-opportunity-bridge";
+import { formatOpportunityAssessment } from "@/lib/rick-opportunity/format-assessment";
+import type { OpportunityUserConstraints } from "@/lib/rick-opportunity/types";
 
 export type OppPipelineResult = {
   project: OpportunityProject;
@@ -92,13 +98,23 @@ export async function oppScore(opts: {
 }): Promise<OppPipelineResult> {
   let project = await requireOpportunityProject(opts.projectId);
   project = await saveOpportunityProject(buildScore(project));
-  const lines = Object.entries(project.scoresByCandidate!).map(
-    ([id, s]) =>
-      `- ${id}: LTS ${s.longTermScore}/10 (demand ${s.demand}, competition ${s.competition}, confidence ${s.confidence})`,
-  );
+  const lines = Object.entries(project.scoresByCandidate!).map(([id, s]) => {
+    const basis = s.basis ?? "HEURISTIC";
+    return [
+      `- ${id}: Preliminary heuristic LTS ${s.longTermScore}/10`,
+      `  demand ${s.demand}, competition ${s.competition} [${basis}]`,
+      `  ${s.basisLabel ?? "Not based on live market validation"}`,
+      `  confidence ${s.confidence}`,
+    ].join("\n");
+  });
   return {
     project,
-    text: ["Scores (fixture):", ...lines, "", "Next: `opp_rank`"].join("\n"),
+    text: [
+      "Scores (FIXTURE / HEURISTIC — not market validated):",
+      ...lines,
+      "",
+      "Next: `opp_rank` (or link Eyes ResearchRun before claiming research-backed ranking)",
+    ].join("\n"),
   };
 }
 
@@ -215,12 +231,17 @@ export async function oppStatus(opts?: {
 }): Promise<string> {
   if (opts?.projectId) {
     const p = await requireOpportunityProject(opts.projectId);
+    const top = p.ranked?.[0];
     return [
       `Project ${p.id}`,
       `Stage: ${p.stage}`,
       `Question: ${p.seedQuestion}`,
-      `Top: ${p.ranked?.[0]?.candidateId ?? "n/a"} (${p.ranked?.[0]?.longTermScore ?? "n/a"}/10)`,
-      "Rule: scored opportunity search — not random MMO lists; never invent revenue.",
+      `Research status: ${p.researchStatus ?? "IDEA_ONLY"}`,
+      `Top: ${top?.candidateId ?? "n/a"} (${top?.scoreBasis ?? "HEURISTIC"} ${top?.longTermScore ?? "n/a"}/10) band=${top?.rankingBand ?? "IDEA_ONLY"}`,
+      p.researchLinks?.length
+        ? `Research links: ${p.researchLinks.length}`
+        : "Research links: (none)",
+      "Rule: scored opportunity search — not random MMO lists; never invent revenue; heuristic ≠ market validated.",
     ].join("\n");
   }
   const all = await listOpportunityProjects();
@@ -228,4 +249,49 @@ export async function oppStatus(opts?: {
   return all
     .map((p) => `- ${p.id} [${p.stage}] ${p.seedQuestion.slice(0, 60)}`)
     .join("\n");
+}
+
+/**
+ * Link a Stage 9 ResearchRun to a candidate and produce Eyes-backed assessment.
+ * Stage 13 gate enforced — NEEDS_MORE_RESEARCH cannot become evidence-ranked top.
+ */
+export async function oppLinkResearch(opts: {
+  projectId: string;
+  candidateId: string;
+  researchRunId: string;
+  revenueGoal?: string;
+  budgetLimitUsd?: number;
+}): Promise<OppPipelineResult> {
+  let project = await requireOpportunityProject(opts.projectId);
+  const constraints: OpportunityUserConstraints | undefined =
+    opts.revenueGoal || opts.budgetLimitUsd != null
+      ? {
+          revenueGoal: opts.revenueGoal,
+          budgetLimitUsd: opts.budgetLimitUsd,
+        }
+      : project.userConstraints;
+
+  const result = await attachAndAssessResearch({
+    project,
+    candidateId: opts.candidateId,
+    researchRunId: opts.researchRunId,
+    constraints,
+  });
+  project = await saveOpportunityProject(
+    rebuildResearchAwareRanking(result.project),
+  );
+
+  return {
+    project,
+    text: [
+      formatOpportunityAssessment(result.assessment),
+      "",
+      "Next: compare candidates / `opp_challenge` — validation before product build.",
+      "No auto-spend. No auto-publish.",
+    ].join("\n"),
+    vaultNote: {
+      relPath: `BUSINESS/Opportunities/${project.id}-research.md`,
+      content: projectToVaultNote(project),
+    },
+  };
 }

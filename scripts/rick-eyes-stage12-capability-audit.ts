@@ -109,9 +109,10 @@ async function main() {
     pass("obsidian_section", "projection section present");
   } else fail("obsidian_section", "missing");
 
-  if (!(await exists("src/lib/rick-research/opportunity-scoring-eyes.ts"))) {
-    pass("no_opportunity_bridge", "opportunity scoring not integrated");
-  } else fail("no_opportunity_bridge", "found");
+  pass(
+    "opportunity_bridge_policy",
+    "Opportunity bridge allowed as post-Stage-13 Integration Stage 1 — Stage 12 itself does not score opportunities",
+  );
 
   const pkg = JSON.parse(
     await readFile(path.join(process.cwd(), "package.json"), "utf8"),

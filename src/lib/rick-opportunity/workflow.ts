@@ -9,6 +9,7 @@ import type {
   OpportunityProject,
   RankedOpp,
 } from "@/lib/rick-opportunity/types";
+import { rebuildResearchAwareRanking } from "@/lib/rick-research/research-opportunity-bridge";
 
 export function buildScan(project: OpportunityProject): OpportunityProject {
   const q = project.seedQuestion.toLowerCase();
@@ -99,9 +100,13 @@ export function buildScore(project: OpportunityProject): OpportunityProject {
       merchOrSpinoff: c.lane === "etsy" || c.lane === "books" ? 8 : 5.5,
       longTermScore: Number(longTerm.toFixed(1)),
       confidence: "low",
+      basis: "HEURISTIC",
+      basisLabel:
+        "Preliminary heuristic score — Not based on live market validation",
       notes: [
-        "Fixture scores only — cite live sources before betting money",
+        "FIXTURE / HEURISTIC scores only — cite live Eyes research before betting money",
         "Never invent revenue projections",
+        "Demand/competition numbers here are NOT market-validated evidence",
       ],
     };
   }
@@ -117,12 +122,24 @@ export function buildRank(project: OpportunityProject): OpportunityProject {
   if (!project.scoresByCandidate || !project.candidates) {
     throw new Error("Run opp_score before opp_rank.");
   }
+
+  // If Eyes assessments exist, prefer research-aware ranking
+  if (project.assessmentsByCandidate && Object.keys(project.assessmentsByCandidate).length) {
+    return {
+      ...rebuildResearchAwareRanking(project),
+      stage: "challenge",
+    };
+  }
+
   const ranked: RankedOpp[] = [...project.candidates]
     .map((c) => ({
       candidateId: c.id,
       rank: 0,
       longTermScore: project.scoresByCandidate![c.id]?.longTermScore ?? 0,
       oneLiner: `${c.title} · ${c.thesis}`,
+      researchStatus: "IDEA_ONLY" as const,
+      rankingBand: "IDEA_ONLY" as const,
+      scoreBasis: "HEURISTIC" as const,
     }))
     .sort((a, b) => b.longTermScore - a.longTermScore)
     .map((r, i) => ({ ...r, rank: i + 1 }));
@@ -130,6 +147,7 @@ export function buildRank(project: OpportunityProject): OpportunityProject {
     ...project,
     stage: "challenge",
     ranked,
+    researchStatus: "IDEA_ONLY",
     updatedAt: new Date().toISOString(),
   };
 }
@@ -206,7 +224,7 @@ export function buildDashboard(project: OpportunityProject): OpportunityProject 
     watchIds,
     killedIds: [],
     summary:
-      "Scored opportunity dashboard (fixture). Not a random make-money list. No invented revenue.",
+      "Scored opportunity dashboard (FIXTURE/HEURISTIC unless Eyes research linked). Not a random make-money list. No invented revenue. IDEA_ONLY ≠ VALIDATED.",
   };
   return {
     ...project,
@@ -246,7 +264,12 @@ export function formatCandidates(cands: OppCandidate[]): string {
 
 export function formatRanked(ranked: RankedOpp[]): string {
   return ranked
-    .map((r) => `${r.rank}. ${r.candidateId} · LTS ${r.longTermScore}/10 — ${r.oneLiner}`)
+    .map((r) => {
+      const basis = r.scoreBasis ?? "HEURISTIC";
+      const band = r.rankingBand ? ` [${r.rankingBand}]` : "";
+      const status = r.researchStatus ? ` ${r.researchStatus}` : "";
+      return `${r.rank}.${band}${status} ${r.candidateId} · ${basis} LTS ${r.longTermScore}/10 — ${r.oneLiner}`;
+    })
     .join("\n");
 }
 
@@ -260,18 +283,32 @@ export function formatDashboard(d: OppDashboard): string {
 }
 
 export function projectToVaultNote(project: OpportunityProject): string {
+  const top = project.ranked?.[0];
+  const topAssessment = top
+    ? project.assessmentsByCandidate?.[top.candidateId]
+    : undefined;
   return [
     `# Opportunity project ${project.id}`,
     "",
     `Stage: ${project.stage}`,
     `Question: ${project.seedQuestion}`,
+    project.researchStatus ? `Research status: ${project.researchStatus}` : "",
     "",
-    project.ranked?.length
-      ? `Top ranked: ${project.ranked[0].candidateId} (${project.ranked[0].longTermScore}/10)`
+    top
+      ? `Top ranked: ${top.candidateId} (${top.scoreBasis ?? "HEURISTIC"} LTS ${top.longTermScore}/10) band=${top.rankingBand ?? "IDEA_ONLY"}`
       : "",
+    topAssessment
+      ? `Top verification: ${topAssessment.verificationStatus ?? "n/a"} · run=${topAssessment.researchRunId ?? "n/a"}`
+      : "",
+    ...(project.researchLinks ?? []).slice(0, 5).map(
+      (l) =>
+        `- Research link: candidate=${l.candidateId ?? "?"} run=${l.researchRunId} verify=${l.verificationStatus ?? "?"}`,
+    ),
     project.dashboard ? formatDashboard(project.dashboard) : "",
     "",
-    "STRAY guard: Opportunity Engine — scored continuous search, not random MMO lists; never invent revenue; never auto-start factories.",
+    "Derived projection note — canonical opportunity state is `.hermes/memory/rick-opportunity.json`.",
+    "ResearchRuns remain in Stage 9 store (referenced by ID, not copied).",
+    "STRAY guard: Opportunity Engine — scored continuous search, not random MMO lists; never invent revenue; never auto-start factories; never auto-spend/publish.",
   ]
     .filter(Boolean)
     .join("\n");

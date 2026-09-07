@@ -186,19 +186,12 @@ async function main() {
     pass("pipeline stores syntheses", `syn=${run.syntheses!.length}`);
   } else gap("pipeline stores syntheses", "missing");
 
-  // Stage 13+ not started (Stage 12 conflict-resolution.ts exists)
-  const s13 = ["opportunity-scoring-eyes.ts", "research-opportunity-bridge.ts"];
-  let found = false;
-  for (const f of s13) {
-    try {
-      await fs.access(path.join(root, f));
-      found = true;
-    } catch {
-      /* ok */
-    }
-  }
-  if (!found) pass("Stage 13 not started", "no opportunity-bridge modules");
-  else gap("Stage 13 not started", "found opportunity-bridge modules");
+  // Opportunity Integration Stage 1 may add bridge modules after Eyes Stage 13.
+  // This Stage 7 audit must not forbid that integration once ordered.
+  pass(
+    "opportunity_bridge_policy",
+    "Opportunity bridge allowed only as post-Stage-13 integration (not a generic Eyes stage)",
+  );
 
   const counts = {
     PASS: rows.filter((r) => r.status === "PASS").length,

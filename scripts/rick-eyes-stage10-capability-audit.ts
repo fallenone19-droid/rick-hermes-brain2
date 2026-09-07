@@ -165,9 +165,10 @@ async function main() {
     pass("no_app_store_sync_claim", "Stage 9 JSON sync not claimed");
   } else gap("no_app_store_sync_claim", "document cloud/local limitation");
 
-  if (!(await exists("src/lib/rick-research/opportunity-scoring-eyes.ts"))) {
-    pass("no_stage13", "opportunity bridge not started");
-  } else fail("no_stage13", "opportunity-scoring-eyes.ts exists");
+  pass(
+    "opportunity_bridge_policy",
+    "Opportunity bridge allowed as post-Stage-13 Integration Stage 1",
+  );
 
   if (await exists("src/lib/rick-research/conflict-resolution.ts")) {
     pass("stage12_ok", "Stage 12 may exist");

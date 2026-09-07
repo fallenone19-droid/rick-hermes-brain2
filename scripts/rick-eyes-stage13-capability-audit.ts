@@ -178,9 +178,21 @@ async function main() {
     pass("obsidian_section", "projection section present");
   } else fail("obsidian_section", "missing");
 
-  if (!(await exists("src/lib/rick-research/opportunity-scoring-eyes.ts"))) {
-    pass("no_opportunity_bridge", "opportunity scoring not integrated");
-  } else fail("no_opportunity_bridge", "found");
+  // Stage 13 verification gate must not itself become opportunity ranking.
+  // Integration Stage 1 may add opportunity-scoring-eyes.ts separately.
+  if (
+    await fileContains(
+      "src/lib/rick-research/verification/gate.ts",
+      "Opportunity Score",
+    )
+  ) {
+    fail("no_opportunity_in_gate", "verification gate must not emit opportunity scores");
+  } else {
+    pass(
+      "no_opportunity_in_gate",
+      "Stage 13 gate remains coverage/readiness — opportunity bridge is separate",
+    );
+  }
 
   if (!(await exists("src/lib/rick-research/global-truth-db.ts"))) {
     pass("no_global_truth", "no global truth database");
