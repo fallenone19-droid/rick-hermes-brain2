@@ -28,6 +28,7 @@ export const VAULT_DIRECTORIES = [
   "RICK/Execution",
   "RICK/Software Factory",
   "RICK/Software Verification",
+  "RICK/Workers",
   "RICK/Decisions",
   "RICK/Tasks",
   "RICK/Experiments",

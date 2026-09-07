@@ -229,6 +229,16 @@ import {
   listVerificationEvents,
 } from "@/lib/rick-software-verification";
 import {
+  createAndAssignWorkerTask,
+  acceptWorkerResult,
+  getWorkersDashboard,
+  listWorkersRead,
+  listWorkerTasksRead,
+  getWorkerTaskRead,
+  pauseWorkerAssignments,
+  resumeWorkerAssignments,
+} from "@/lib/rick-workers";
+import {
   ailabStart,
   ailabProblem,
   ailabResearch,
@@ -2687,6 +2697,81 @@ export const RICK_CORE_TOOLS = [
           project_id: { type: "string" },
           run_id: { type: "string" },
         },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "workers_assign",
+      description:
+        "Multi-Agent Workers Stage 1: Rick manager assigns a bounded WorkerTask (research/coding/verification/writing/analysis). No swarm, no publish/spend/deploy.",
+      parameters: {
+        type: "object",
+        properties: {
+          objective: { type: "string" },
+          worker_type: {
+            type: "string",
+            description: "RESEARCH|CODING|VERIFICATION|WRITING|ANALYSIS",
+          },
+          project_id: { type: "string" },
+        },
+        required: ["objective"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "workers_status",
+      description:
+        "Multi-Agent Workers Stage 1: Dashboard, workers list, or one WorkerTask.",
+      parameters: {
+        type: "object",
+        properties: {
+          task_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "workers_accept",
+      description:
+        "Multi-Agent Workers Stage 1: Rick accepts/rejects a WorkerResult (never auto-trust SUCCESS).",
+      parameters: {
+        type: "object",
+        properties: {
+          task_id: { type: "string" },
+          decision: {
+            type: "string",
+            description:
+              "ACCEPTED|REJECTED|NEEDS_REPAIR|NEEDS_VERIFICATION|NEEDS_MORE_EVIDENCE",
+          },
+          reason: { type: "string" },
+        },
+        required: ["task_id", "decision"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "workers_pause",
+      description:
+        "Multi-Agent Workers Stage 1: Pause or resume new WorkerTask assignments.",
+      parameters: {
+        type: "object",
+        properties: {
+          paused: { type: "boolean" },
+          reason: { type: "string" },
+        },
+        required: ["paused"],
         additionalProperties: false,
       },
     },
@@ -5198,6 +5283,73 @@ case "book_status": {
       const dash = await getVerificationDashboard();
       const events = await listVerificationEvents(20);
       return JSON.stringify({ dashboard: dash, events }, null, 2);
+    }
+
+    case "workers_assign": {
+      const wt = args.worker_type != null ? String(args.worker_type) : undefined;
+      const r = await createAndAssignWorkerTask({
+        objective: String(args.objective ?? ""),
+        forceType: wt as
+          | "RESEARCH"
+          | "CODING"
+          | "VERIFICATION"
+          | "WRITING"
+          | "ANALYSIS"
+          | undefined,
+        projectId:
+          args.project_id != null ? String(args.project_id) : undefined,
+        origin: "rick_manager",
+      });
+      return r.text;
+    }
+    case "workers_status": {
+      if (args.task_id) {
+        const t = await getWorkerTaskRead(String(args.task_id));
+        return JSON.stringify(t ?? { found: false }, null, 2);
+      }
+      const dash = await getWorkersDashboard();
+      const workers = await listWorkersRead();
+      const tasks = await listWorkerTasksRead();
+      return JSON.stringify(
+        {
+          dashboard: dash,
+          workers: workers.map((w) => ({
+            id: w.id,
+            type: w.type,
+            status: w.status,
+          })),
+          recentTasks: tasks.slice(-10).map((t) => ({
+            id: t.id,
+            type: t.workerType,
+            status: t.status,
+            acceptance: t.acceptance,
+          })),
+        },
+        null,
+        2,
+      );
+    }
+    case "workers_accept": {
+      const r = await acceptWorkerResult({
+        taskId: String(args.task_id ?? ""),
+        decision: String(args.decision ?? "PENDING") as
+          | "ACCEPTED"
+          | "REJECTED"
+          | "NEEDS_REPAIR"
+          | "NEEDS_VERIFICATION"
+          | "NEEDS_MORE_EVIDENCE"
+          | "PENDING",
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "workers_pause": {
+      if (args.paused === true) {
+        await pauseWorkerAssignments(String(args.reason ?? "manual pause"));
+        return "WORKER_PAUSE";
+      }
+      await resumeWorkerAssignments();
+      return "WORKER_RESUME";
     }
 
     case "ailab_start": {

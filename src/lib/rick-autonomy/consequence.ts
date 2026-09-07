@@ -267,6 +267,26 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     },
     verify_status: { name: "verify_status", consequence: "READ_ONLY" },
 
+    // Multi-Agent Workers Stage 1 — Rick manager, bounded workers
+    workers_assign: {
+      name: "workers_assign",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "SIMULATED_OR_LOCAL",
+      actionSummary: "Assign bounded WorkerTask via Rick manager",
+    },
+    workers_status: { name: "workers_status", consequence: "READ_ONLY" },
+    workers_accept: {
+      name: "workers_accept",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Rick accept/reject WorkerResult",
+    },
+    workers_pause: {
+      name: "workers_pause",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+
     // Memory / tasks — local reversible
     remember: { name: "remember", consequence: "LOCAL_REVERSIBLE_WRITE" },
     task_add: { name: "task_add", consequence: "LOCAL_REVERSIBLE_WRITE" },
@@ -380,7 +400,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
       toolName,
     )
   ) {
