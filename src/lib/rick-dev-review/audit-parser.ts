@@ -37,21 +37,35 @@ export function parseRegressionBundle(reg: {
   relevantPriorStages?: string;
 }): ReviewEvidenceItem[] {
   const out: ReviewEvidenceItem[] = [];
+  const classify = (raw: string): ReviewEvidenceItem["result"] => {
+    const t = String(raw).toUpperCase();
+    if (/\bFAIL\b/.test(t)) return "FAIL";
+    if (/\bPASS\b/.test(t) || t === "OK") return "PASS";
+    if (
+      !t.trim() ||
+      /\bSKIP/.test(t) ||
+      /^N\/?A$/.test(t.trim()) ||
+      /NOT RUN/.test(t) ||
+      /SEE RUN/.test(t) ||
+      /NONE/.test(t)
+    ) {
+      return "SKIPPED";
+    }
+    return "UNKNOWN";
+  };
   if (reg.security != null) {
-    const t = String(reg.security).toUpperCase();
     out.push({
       kind: "security",
       label: "regression.security",
-      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      result: classify(reg.security),
       detail: String(reg.security),
     });
   }
   if (reg.autonomy != null) {
-    const t = String(reg.autonomy).toUpperCase();
     out.push({
       kind: "autonomy",
       label: "regression.autonomy",
-      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      result: classify(reg.autonomy),
       detail: String(reg.autonomy),
     });
   }

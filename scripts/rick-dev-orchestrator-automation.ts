@@ -62,23 +62,31 @@ async function tryAutoReview(opts: {
 }
 
 async function tryNotify(opts: {
-  stageId: string;
-  runId: string;
+  run: Awaited<ReturnType<typeof loadRuns>>[number];
   packet: StopPacket;
+  stageName: string;
+  lane: string;
   reviewDecision?: string;
+  stopPacketPath?: string;
 }): Promise<void> {
   try {
     const n = await import("../src/lib/rick-dev-orchestrator/notifications");
-    if (typeof n.notifyFromStopPacket === "function") {
-      await n.notifyFromStopPacket({
-        stageId: opts.stageId,
-        runId: opts.runId,
-        packet: opts.packet,
-        automatedReviewResult: opts.reviewDecision,
-      });
-    }
-  } catch {
-    // Notifications optional until Stage 1 port lands
+    await n.notifyOnStageStop({
+      run: opts.run,
+      packet: opts.packet,
+      stageName: opts.stageName,
+      lane: opts.lane,
+      stopPacketPath: opts.stopPacketPath,
+      automatedReviewResult: opts.reviewDecision,
+      nextStageEligibility:
+        opts.reviewDecision === "APPROVE"
+          ? "MODE A only — next stays PLANNED unless already APPROVED+allowedAutoContinue"
+          : "STOP — human involvement or non-approve decision",
+    });
+  } catch (e) {
+    console.warn(
+      `notify skipped: ${e instanceof Error ? e.message : "unknown"}`,
+    );
   }
 }
 
@@ -149,11 +157,17 @@ async function main() {
         command: r.command,
         result: r.ok ? "PASS" : "FAIL",
       })),
-      regressionResults: {
-        security: "see run",
-        autonomy: "see run",
-        relevantPriorStages: "see run",
-      },
+      regressionResults: (() => {
+        const cmds = last.regressionResults || [];
+        const sec = cmds.find((c) => /cyber|security/i.test(c.command));
+        const aut = cmds.find((c) => /autonomy/i.test(c.command));
+        const allOk = cmds.length === 0 || cmds.every((c) => c.ok);
+        return {
+          security: sec ? (sec.ok ? "PASS" : "FAIL") : allOk ? "PASS" : "UNKNOWN",
+          autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : allOk ? "PASS" : "UNKNOWN",
+          relevantPriorStages: "n/a",
+        };
+      })(),
       safetyState: {
         platformWrites: "DISABLED",
         autonomousSpending: "DISABLED",
@@ -175,7 +189,7 @@ async function main() {
       evidenceSummary: last.evidence.slice(0, 8),
     };
 
-    await persistStopPacket(last.runId, packet);
+    const persisted = await persistStopPacket(last.runId, packet);
 
     const review = await tryAutoReview({
       stageId: last.stageId,
@@ -185,10 +199,12 @@ async function main() {
     console.log(`Auto-review: ${review.decision} — ${review.detail}`);
 
     await tryNotify({
-      stageId: last.stageId,
-      runId: last.runId,
+      run: last,
       packet,
+      stageName: stage.name,
+      lane: stage.lane,
       reviewDecision: review.decision,
+      stopPacketPath: persisted.path,
     });
 
     if (

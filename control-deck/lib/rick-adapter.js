@@ -506,6 +506,13 @@ export function readDevelopment() {
       deferred: [],
       scores: [],
       detail: status.detail,
+      automation: "DISABLED",
+      lastAutomationRun: null,
+      lastReview: null,
+      reviewDecision: null,
+      humanReviewRequired: null,
+      discordDelivery: "UNKNOWN",
+      nextApprovedStage: null,
     };
   }
   const roadmap = safeReadJson(path.join(devRoot, "RICK_BUILD_ROADMAP.json"), {
@@ -515,6 +522,25 @@ export function readDevelopment() {
   const checkpoint = safeReadJson(path.join(devRoot, "CURRENT_CHECKPOINT.json"), null);
   const scorecard = safeReadJson(path.join(devRoot, "SCORECARD.json"), { scores: [] });
   const runs = safeReadJson(path.join(devRoot, "stage-runs.json"), []) || [];
+  const reviewsIndex =
+    safeReadJson(path.join(devRoot, "reviews", "index.json"), []) || [];
+  const latestReviewMeta = Array.isArray(reviewsIndex) ? reviewsIndex[0] : null;
+  let latestReview = null;
+  if (latestReviewMeta?.inputHash && latestReviewMeta?.policyVersion) {
+    const safePolicy = String(latestReviewMeta.policyVersion).replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_",
+    );
+    const file = `${String(latestReviewMeta.inputHash).slice(0, 24)}_${safePolicy}.json`;
+    latestReview = safeReadJson(path.join(devRoot, "reviews", file), null);
+  }
+  const notifs = safeReadJson(
+    path.join(memoryRoot(), "rick-dev-orchestrator-notifications.json"),
+    { notifications: [] },
+  );
+  const lastNotif = (notifs.notifications || [])[0] || null;
+  const lastDelivery =
+    lastNotif?.deliveryAttempts?.[lastNotif.deliveryAttempts.length - 1] || null;
   const stages = (roadmap.stages || []).map((s) => ({
     id: s.id,
     name: s.name,
@@ -525,12 +551,24 @@ export function readDevelopment() {
     deferredReason: s.deferredReason || null,
   }));
   const last = Array.isArray(runs) ? runs[0] : null;
+  const approved = stages.filter((s) => s.status === "APPROVED");
+  const automationEnabled =
+    process.env.RICK_DEV_AUTOMATION === "1" ||
+    process.env.RICK_DEV_AUTOMATION === "ENABLED";
+  const decision =
+    latestReview?.decision?.decision ||
+    latestReviewMeta?.decision ||
+    null;
+  const humanRequired =
+    latestReview?.decision?.humanActionRequired ??
+    latestReviewMeta?.humanActionRequired ??
+    null;
   return {
     status: "CONNECTED",
     currentStageId: roadmap.currentStageId,
     stages,
     deferred: stages.filter((s) => s.status === "DEFERRED"),
-    approved: stages.filter((s) => s.status === "APPROVED"),
+    approved,
     scores: (scorecard.scores || []).map((s) => ({
       capability: s.capability,
       score: s.score,
@@ -543,6 +581,7 @@ export function readDevelopment() {
           stageId: last.stageId,
           status: last.status,
           stopReason: last.stopReason,
+          completedAt: last.completedAt || null,
         }
       : null,
     needsReview: (Array.isArray(runs) ? runs : [])
@@ -567,8 +606,33 @@ export function readDevelopment() {
       autonomousPublishing: "DISABLED",
       productionDeployment: "DISABLED",
     },
+    automation: automationEnabled ? "ENABLED" : "DISABLED",
+    lastAutomationRun: last
+      ? `${last.stageId} · ${last.runId} · ${last.status}${
+          last.completedAt ? ` @ ${last.completedAt}` : ""
+        }`
+      : null,
+    lastReview: latestReview
+      ? {
+          reviewId: latestReview.reviewId || latestReviewMeta?.reviewId,
+          stageId: latestReview.stageId || latestReviewMeta?.stageId,
+          at: latestReview.updatedAt || latestReviewMeta?.updatedAt || null,
+        }
+      : null,
+    reviewDecision: decision,
+    humanReviewRequired:
+      humanRequired === true ? "YES" : humanRequired === false ? "NO" : null,
+    discordDelivery: lastDelivery
+      ? `${lastDelivery.ok ? "OK" : "FAIL"} · ${lastDelivery.mode || "n/a"} · ${
+          lastDelivery.detail || ""
+        }`.slice(0, 120)
+      : "NONE",
+    nextApprovedStage:
+      checkpoint?.nextApprovedStage ||
+      approved[0]?.id ||
+      null,
     detail: stages.length ? null : "NO DATA — run npm run dev-orchestrator:status once",
-    note: "Read-only development status. No production-control buttons.",
+    note: "Read-only development status. No production-control buttons. No bypass of roadmap policy.",
   };
 }
 

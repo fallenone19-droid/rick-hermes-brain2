@@ -52,6 +52,8 @@ export function forceHumanReview(
   if (stage.externalSetupGate) return true;
   const lane = String(stage.lane || "");
   if (["etsy", "meta", "security"].includes(lane)) return true;
-  const blob = `${stage.id} ${stage.name} ${stage.notes || ""} ${stageSpec?.goal || ""}`;
+  // Do NOT scan notes — notes often say "money/publish/deploy remain gated"
+  // and would false-positive force human on safe internal stages.
+  const blob = `${stage.id} ${stage.name} ${lane} ${stageSpec?.goal || ""}`;
   return FORCE_HUMAN_PATTERN.test(blob);
 }

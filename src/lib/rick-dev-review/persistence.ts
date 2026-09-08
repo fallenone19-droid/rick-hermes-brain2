@@ -77,6 +77,8 @@ export async function saveReviewRecord(opts: {
     policyVersion: opts.decision.policyVersion,
     reviewId: opts.decision.reviewId,
     stageId: opts.req.stageId,
+    decision: opts.decision.decision,
+    humanActionRequired: opts.decision.humanActionRequired,
     at: now,
   });
   await writeJson(REVIEWS_INDEX, filtered.slice(0, 200));

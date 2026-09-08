@@ -1283,10 +1283,25 @@ const server = http.createServer(async (req, res) => {
           <h1>Development</h1>
           <p class="lede">Stage runner status — read-only. No production controls.</p>
           <p class="pill">PLATFORM WRITES DISABLED · SPEND DISABLED · PUBLISH DISABLED · DEPLOY DISABLED</p>
+          <div class="metrics">
+            ${metricCard("Automation", r.automation || "DISABLED")}
+            ${metricCard("Last Automation Run", r.lastAutomationRun || "n/a")}
+            ${metricCard(
+              "Last Review",
+              r.lastReview
+                ? `${r.lastReview.stageId || "?"} · ${r.lastReview.reviewId || "n/a"}`
+                : "n/a",
+            )}
+            ${metricCard("Review Decision", r.reviewDecision || "n/a")}
+            ${metricCard("Human Review Required", r.humanReviewRequired || "n/a")}
+            ${metricCard("Discord Delivery", r.discordDelivery || "UNKNOWN")}
+            ${metricCard("Next Approved Stage", r.nextApprovedStage || "NONE")}
+          </div>
           <p class="note">Command Center: Current Stage · Last PASS · Needs Review · Blocked · Deferred · Next Proposed</p>
           <p class="note">Current: <code>${escapeHtml(String(r.currentStageId || "n/a"))}</code>
             · Last run: <code>${escapeHtml(String(r.lastRun?.runId || "n/a"))}</code>
             (${escapeHtml(String(r.lastRun?.status || ""))})</p>
+          <p class="note">${escapeHtml(String(r.note || "Read-only. No button may bypass roadmap policy."))}</p>
           ${
             r.status !== "CONNECTED"
               ? emptyState(r.status || "NOT CONNECTED", r.detail || "NO DATA")

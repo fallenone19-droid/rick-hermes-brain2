@@ -91,6 +91,8 @@
     "audit:dev-orchestrator-stage1": "npx tsx scripts/rick-dev-orchestrator-stage1-audit.ts",
     "smoke:dev-automation-bridge-stage1": "npx tsx scripts/rick-dev-automation-bridge-stage1-smoke.ts",
     "audit:dev-automation-bridge-stage1": "npx tsx scripts/rick-dev-automation-bridge-stage1-audit.ts",
+    "smoke:automation-test-safe": "npx tsx scripts/rick-automation-test-safe-smoke.ts",
+    "audit:automation-test-safe": "npx tsx scripts/rick-automation-test-safe-audit.ts",
     "dev-orchestrator:automation": "npx tsx scripts/rick-dev-orchestrator-automation.ts",
     "smoke:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-smoke.ts",
     "audit:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-audit.ts",

@@ -520,6 +520,17 @@ async function main() {
   assert.equal(raw.provider, "fixture");
   ok("FixtureReviewProvider.review");
 
+  // Restore canonical roadmap — smoke must not leave truncated test roadmap on disk
+  await __resetDevOrchestratorStore();
+  await ensureCanonicalRoadmap(true);
+  const restored = await ensureCanonicalRoadmap();
+  assert.ok(
+    (restored.stages?.length || 0) >= 20,
+    "canonical roadmap restored after smoke",
+  );
+  assert.equal(getStage(restored, "books-stage5")?.status, "PLANNED");
+  ok("canonical roadmap restored (books-stage5 still PLANNED)");
+
   console.log("\n=== Dev Automation Bridge Stage 1 smoke PASS ===");
   console.log("PLATFORM WRITES: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
