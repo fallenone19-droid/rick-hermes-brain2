@@ -18,27 +18,13 @@ Bounded development-stage runner that reduces copy/paste between Cursor and Chat
 - Rick tools: `dev_orchestrator_status|next|run` (policy-classified)
 - Control Deck: `/rick/development` (read-only)
 
-## Default behavior
+## Books status (canonical)
+- Stage 1–3: **PASS** (Stage 3 review completed + approved — do **not** rerun)
+- Stage 4–6: **PLANNED** (Stage 4 **NOT APPROVED**)
+- **NEXT APPROVED STAGE: NONE**
+- **AUTO-CONTINUE: NO**
 
-- `maxStagesPerRun = 1`
-- Hard cap `5`
-- Only `APPROVED` stages start
-- `reviewAfter=true` → STOP `REVIEW_REQUIRED` even on stage PASS
-- Never infers approval from PLANNED
-- Cannot clear money/hardware/deferred Meta/Etsy gates
-
-## Post-PASS configuration
-
-| Stage | Status |
-|-------|--------|
-| Books Stage 1–2 | PASS |
-| Books Stage 3 | **APPROVED** (next) · reviewAfter · no auto-continue |
-| Books Stage 4–6 | PLANNED |
-| Etsy 2.2 / Meta | DEFERRED |
-| Learning Phase A | PLANNED |
-| Learning Phase B / 200B | HARDWARE-GATED |
-
-**This PR does not run Books Stage 3.**
+After ChatGPT review, Books Stage 3 was corrected from APPROVED/next → PASS (reviewed). Orchestrator must not rerun Stage 3 or start Stage 4 until Stage 4 is explicitly APPROVED.
 
 ## Commands
 

@@ -123,16 +123,18 @@ async function main() {
   assert.ok(existsSync(ROADMAP_PATH));
   assert.equal(getStage(canon, "books-stage1")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage2")?.status, "PASS");
-  assert.equal(getStage(canon, "books-stage3")?.status, "APPROVED");
+  assert.equal(getStage(canon, "books-stage3")?.status, "PASS");
+  assert.equal(getStage(canon, "books-stage3")?.reviewCompleted, true);
+  assert.equal(getStage(canon, "books-stage3")?.reviewApproved, true);
   assert.equal(getStage(canon, "books-stage4")?.status, "PLANNED");
   assert.equal(getStage(canon, "etsy-stage2-2")?.status, "DEFERRED");
   assert.equal(getStage(canon, "meta-live-acceptance")?.status, "DEFERRED");
   assert.equal(getStage(canon, "learning-system-phase-a")?.status, "PLANNED");
   assert.equal(getStage(canon, "learning-system-phase-b")?.hardwareGate, true);
   assert.ok(getStage(canon, "virtual-creator-character-engine"));
-  assert.equal(canon.currentStageId, "books-stage3");
-  assert.equal(getStage(canon, "books-stage3")?.reviewAfter, true);
+  assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
+  assert.equal(nextApprovedStage(canon, null), null);
   ok("canonical roadmap + books/learning/virtual/deferred");
 
   // Never infer APPROVED from PLANNED
@@ -493,15 +495,35 @@ async function main() {
   assert.equal(r.runs[0].stopReason, "SCOPE_CREEP_DETECTED");
   ok("scope-creep detection");
 
-  // Restore canonical roadmap for real next stage config
+  // Restore canonical roadmap — Books Stage 3 PASS; no next APPROVED
   await __resetDevOrchestratorStore();
   const final = await ensureCanonicalRoadmap(true);
-  assert.equal(final.currentStageId, "books-stage3");
-  assert.equal(getStage(final, "books-stage3")?.status, "APPROVED");
+  assert.equal(final.currentStageId, null);
+  assert.equal(getStage(final, "books-stage3")?.status, "PASS");
+  assert.equal(getStage(final, "books-stage3")?.reviewCompleted, true);
+  assert.equal(getStage(final, "books-stage3")?.reviewApproved, true);
   assert.equal(getStage(final, "books-stage4")?.status, "PLANNED");
   const nextTxt = await orchestratorNext();
-  assert.match(nextTxt, /books-stage3/);
-  ok("post-PASS config: Books Stage 3 APPROVED next; Stage 4 PLANNED");
+  assert.match(nextTxt, /NEXT APPROVED STAGE:\s*NONE/i);
+  assert.doesNotMatch(nextTxt, /^NEXT:\s*books-stage3/m);
+  assert.ok(!/canStart=true.*books-stage3/i.test(nextTxt));
+  const { buildCheckpoint, writeHumanCheckpoint } = await import(
+    "../src/lib/rick-dev-orchestrator/checkpoint"
+  );
+  const { ensureScorecard } = await import(
+    "../src/lib/rick-dev-orchestrator/scorecard"
+  );
+  await writeHumanCheckpoint(
+    buildCheckpoint({
+      roadmap: final,
+      scorecard: await ensureScorecard(),
+      lastRun: null,
+    }),
+  );
+  assert.ok(existsSync("RICK_DEVELOPMENT_CHECKPOINT.md"));
+  const cpFinal = await loadCheckpoint();
+  assert.equal(cpFinal?.nextApprovedStage, null);
+  ok("post-correction: Books Stage 3 PASS; next APPROVED = NONE");
 
   // Control deck route present after wiring — checked in audit if file updated
   assert.ok(existsSync("control-deck/server.js"));
@@ -509,20 +531,20 @@ async function main() {
 
   // Sample packet structure via formatStopPacket
   const sample: StopPacket = {
-    stage: "books-stage3 — Rick Books Stage 3",
+    stage: "books-stage3 — Rick Books Stage 3 (already PASS)",
     lane: "books",
     runId: "run_sample",
     status: "REVIEW_REQUIRED",
     stageResult: "PASS",
-    stopReason: "MICHAEL_CHATGPT_REVIEW",
-    whatChanged: ["Book Bible continuity modules"],
-    filesChanged: ["src/lib/rick-books/book-bible.ts"],
-    smokeResults: [{ command: "npm run smoke:books-stage3", result: "PASS" }],
-    auditResults: [{ command: "npm run audit:books-stage3", result: "PASS" }],
+    stopReason: "NEXT_STAGE_NOT_APPROVED / MICHAEL_CHATGPT_REVIEW",
+    whatChanged: ["Roadmap correction: Stage 3 marked PASS + review approved"],
+    filesChanged: [".hermes/development/RICK_BUILD_ROADMAP.json"],
+    smokeResults: [{ command: "npm run smoke:dev-orchestrator-stage1", result: "PASS" }],
+    auditResults: [{ command: "npm run audit:dev-orchestrator-stage1", result: "PASS" }],
     regressionResults: {
       security: "PASS",
       autonomy: "PASS",
-      relevantPriorStages: "books-stage1:PASS, books-stage2:PASS",
+      relevantPriorStages: "books-stage1:PASS, books-stage2:PASS, books-stage3:PASS",
     },
     safetyState: {
       platformWrites: "DISABLED",
@@ -533,23 +555,26 @@ async function main() {
       hardwareConfirmed: false,
     },
     externalLiveAcceptance: ["YouTube LIVE", "TikTok LIVE", "Meta DEFERRED", "Etsy DEFERRED"],
-    scoresBefore: { "Books Overall": 70 },
+    scoresBefore: { "Books Overall": 76 },
     scoresAfter: { "Books Overall": 76 },
-    scoreChanges: ["Books Overall: 70 → 76"],
-    biggestRemainingGap: "Books Stage 4 Drafting Factory",
-    knownBlockers: ["Etsy deferred", "Meta deferred"],
-    michaelActionRequired: ["Paste packet to ChatGPT before approving Stage 4"],
+    scoreChanges: ["none"],
+    biggestRemainingGap: "Books Stage 4 Drafting Factory (PLANNED — not approved)",
+    knownBlockers: ["Etsy deferred", "Meta deferred", "No next APPROVED stage"],
+    michaelActionRequired: [
+      "Approve Books Stage 4 explicitly before any drafting-factory work",
+    ],
     chatgptReviewNeeded: "YES",
-    nextStageProposed: "books-stage4",
+    nextStageProposed: null,
     autoContinueEligible: "NO",
-    evidenceSummary: ["smoke PASS", "audit PASS"],
+    evidenceSummary: ["Stage 3 must not rerun", "next = NONE"],
   };
   assertPacketFields(formatStopPacket(sample));
   ok("audit packet fields");
 
-  // Do NOT auto-start books-stage3 in this smoke beyond status check
+  // Do NOT auto-start books-stage3 or books-stage4
   assert.ok(!(await loadRuns()).some((x) => x.stageId === "books-stage3" && x.status === "RUNNING"));
-  ok("did not auto-begin Books Stage 3");
+  assert.ok(!(await loadRuns()).some((x) => x.stageId === "books-stage4" && x.status === "RUNNING"));
+  ok("did not begin Books Stage 3 or 4");
 
   console.log("\n=== Dev Orchestrator Stage 1 smoke PASS ===");
 }

@@ -105,6 +105,10 @@ export type RoadmapStage = {
   deferredReason?: string;
   deferredPriority?: "LAST" | "VERY_LAST" | "HARDWARE" | string;
   notes?: string;
+  /** Human/ChatGPT review completed for this stage */
+  reviewCompleted?: boolean;
+  /** Explicit approval after review (distinct from runnable APPROVED status) */
+  reviewApproved?: boolean;
 };
 
 export type BuildRoadmap = {

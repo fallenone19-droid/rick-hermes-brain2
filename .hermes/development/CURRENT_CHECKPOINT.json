@@ -1,6 +1,6 @@
 {
-  "lastStage": null,
-  "lastStatus": null,
+  "lastStage": "books-stage3",
+  "lastStatus": "PASS",
   "lastRunId": null,
   "currentScores": {
     "Books Market Research": 78,
@@ -21,9 +21,9 @@
     "Hardware not confirmed — Phase B / 200B gated",
     "Infrastructure money gate not cleared"
   ],
-  "nextApprovedStage": "books-stage3",
-  "reviewRequired": false,
-  "updatedAt": "2026-09-08T18:10:41.657Z",
+  "nextApprovedStage": null,
+  "reviewRequired": true,
+  "updatedAt": "2026-09-08T18:25:37.850Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",

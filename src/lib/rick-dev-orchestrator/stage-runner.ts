@@ -223,10 +223,9 @@ function buildPacket(opts: {
     scoreChanges: opts.run.scoreChanges.map(
       (c) => `${c.capability}: ${c.before} → ${c.after}`,
     ),
-    biggestRemainingGap:
-      opts.roadmap.currentStageId === "books-stage3"
-        ? "Books Stage 4 Drafting Factory (not approved)"
-        : "See roadmap next PLANNED stages",
+    biggestRemainingGap: getStage(opts.roadmap, "books-stage4")
+      ? "Books Stage 4 Drafting Factory (PLANNED — not approved)"
+      : "See roadmap next PLANNED stages",
     knownBlockers: [
       "Etsy Stage 2.2 DEFERRED — NO_ACTIVE_ETSY_SHOP",
       "Meta DEFERRED — BUSINESS_RESTRICTION",
@@ -646,22 +645,26 @@ export async function orchestratorStatus(): Promise<string> {
   const roadmap = await ensureCanonicalRoadmap();
   const sc = await ensureScorecard();
   const next = nextApprovedStage(roadmap, null);
-  const current =
-    getStage(roadmap, roadmap.currentStageId || "") || next;
+  const lastPass = [...roadmap.stages]
+    .filter((s) => s.status === "PASS" || s.status === "COMPLETE")
+    .sort((a, b) => b.sequence - a.sequence)[0];
   const deferred = roadmap.stages.filter((s) => s.status === "DEFERRED");
   return [
     "=== Rick Development Orchestrator status ===",
     `Roadmap v${roadmap.roadmapVersion}`,
-    `Current stage id: ${roadmap.currentStageId}`,
-    `Next approved: ${next ? `${next.id} (${next.name})` : "(none)"}`,
+    `Current stage id: ${roadmap.currentStageId ?? "NONE"}`,
+    `Last PASS: ${lastPass ? `${lastPass.id} (${lastPass.name})` : "(none)"}`,
+    `Next approved: ${next ? `${next.id} (${next.name})` : "NONE"}`,
+    `AUTO-CONTINUE ELIGIBLE: NO`,
     `Hardware confirmed: ${roadmap.hardwareConfirmed}`,
     `Money gate cleared: ${roadmap.infrastructureMoneyGateCleared}`,
     `Default maxStagesPerRun: ${roadmap.maxStagesPerRunDefault} (hard cap ${roadmap.maxStagesHardCap})`,
     "",
-    "Focus:",
-    current
-      ? `- ${current.id} [${current.status}] reviewAfter=${current.reviewAfter} autoContinue=${current.allowedAutoContinue}`
-      : "- none",
+    "Books:",
+    `- stage1=${getStage(roadmap, "books-stage1")?.status}`,
+    `- stage2=${getStage(roadmap, "books-stage2")?.status}`,
+    `- stage3=${getStage(roadmap, "books-stage3")?.status} reviewCompleted=${!!getStage(roadmap, "books-stage3")?.reviewCompleted} reviewApproved=${!!getStage(roadmap, "books-stage3")?.reviewApproved}`,
+    `- stage4=${getStage(roadmap, "books-stage4")?.status} (NOT APPROVED)`,
     "",
     "Deferred:",
     ...deferred.map(
@@ -672,16 +675,32 @@ export async function orchestratorStatus(): Promise<string> {
     ...sc.scores.slice(0, 12).map((s) => `- ${s.capability}: ${s.score}`),
     "",
     "SAFETY: platform writes DISABLED · spend DISABLED · publish DISABLED · deploy DISABLED",
+    "STOP REASON if run attempted: NEXT_STAGE_NOT_APPROVED / MICHAEL_CHATGPT_REVIEW",
   ].join("\n");
 }
 
 export async function orchestratorNext(): Promise<string> {
   const roadmap = await ensureCanonicalRoadmap();
+  const current = getStage(roadmap, roadmap.currentStageId || "");
   const next =
-    getStage(roadmap, roadmap.currentStageId || "")?.status === "APPROVED"
-      ? getStage(roadmap, roadmap.currentStageId || "")
+    current?.status === "APPROVED"
+      ? current
       : nextApprovedStage(roadmap, null);
-  if (!next) return "No APPROVED next stage.";
+  if (!next) {
+    const lastBooks = getStage(roadmap, "books-stage3");
+    return [
+      "NEXT APPROVED STAGE: NONE",
+      "AUTO-CONTINUE ELIGIBLE: NO",
+      "STOP REASON: NEXT_STAGE_NOT_APPROVED / MICHAEL_CHATGPT_REVIEW",
+      lastBooks
+        ? `Last books stage: ${lastBooks.id} [${lastBooks.status}] reviewCompleted=${!!lastBooks.reviewCompleted} reviewApproved=${!!lastBooks.reviewApproved} — do not rerun`
+        : "",
+      "Books Stage 4 remains PLANNED (not approved).",
+      "Default run: ONE STAGE ONLY — blocked until a stage is explicitly APPROVED.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   const gate = canStartStage(roadmap, next);
   return [
     `NEXT: ${next.id} — ${next.name}`,

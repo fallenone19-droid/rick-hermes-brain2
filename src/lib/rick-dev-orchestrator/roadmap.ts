@@ -33,6 +33,8 @@ function stage(
         | "deferredReason"
         | "deferredPriority"
         | "notes"
+        | "reviewCompleted"
+        | "reviewApproved"
       >
     >,
 ): RoadmapStage {
@@ -45,6 +47,8 @@ function stage(
     deferredReason: partial.deferredReason,
     deferredPriority: partial.deferredPriority,
     notes: partial.notes,
+    reviewCompleted: partial.reviewCompleted,
+    reviewApproved: partial.reviewApproved,
     id: partial.id,
     name: partial.name,
     lane: partial.lane,
@@ -311,7 +315,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "books-stage3",
       name: "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
       lane: "books",
-      status: "APPROVED",
+      status: "PASS",
       sequence: 220,
       dependsOn: ["books-stage2"],
       reviewAfter: true,
@@ -319,6 +323,8 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       hardwareGate: false,
       externalSetupGate: false,
       moneyGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:books-stage3"],
       auditCommands: ["npm run audit:books-stage3"],
       regressionCommands: [
@@ -328,7 +334,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "Next orchestrated stage. reviewAfter=true — STOP for Michael+ChatGPT before Stage 4.",
+        "PASS — completed and independently reviewed. Do NOT rerun. Do NOT treat as next runnable stage.",
     }),
     stage({
       id: "books-stage4",
@@ -342,7 +348,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       hardwareGate: false,
       externalSetupGate: false,
       moneyGate: false,
-      notes: "Not approved — do not auto-start",
+      notes: "PLANNED — NOT APPROVED. Awaiting Michael + ChatGPT before any run.",
     }),
     stage({
       id: "books-stage5",
@@ -464,7 +470,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "dev-orchestrator-stage1",
       name: "Development Orchestrator Stage Runner V1",
       lane: "development",
-      status: "APPROVED",
+      status: "PASS",
       sequence: 1,
       dependsOn: [],
       reviewAfter: true,
@@ -472,16 +478,19 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       hardwareGate: false,
       externalSetupGate: false,
       moneyGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:dev-orchestrator-stage1"],
       auditCommands: ["npm run audit:dev-orchestrator-stage1"],
-      notes: "This stage builds the orchestrator itself",
+      notes: "PASS — orchestrator built; awaiting next stage approval (none yet)",
     }),
   ];
 
   return {
     roadmapVersion: 1,
     updatedAt: now(),
-    currentStageId: "books-stage3",
+    /** No runnable APPROVED stage — last completed books work was Stage 3 */
+    currentStageId: null,
     hardwareConfirmed: false,
     infrastructureMoneyGateCleared: false,
     maxStagesPerRunDefault: 1,
@@ -506,8 +515,18 @@ export function buildDefaultScorecard(): Scorecard {
     scores: [
       mk("Books Market Research", 78, "books-stage1", "Stage 1 PASS"),
       mk("Books Planning", 72, "books-stage2", "Stage 2 PASS"),
-      mk("Books Continuity", 76, "books-stage3", "Stage 3 implemented; orchestrator next run"),
-      mk("Books Overall", 76, "books-stage3", "Not 90 — drafting factory remaining"),
+      mk(
+        "Books Continuity",
+        76,
+        "books-stage3",
+        "Stage 3 PASS + review approved — do not rerun",
+      ),
+      mk(
+        "Books Overall",
+        76,
+        "books-stage3",
+        "Not 90 — Stage 4 drafting factory still PLANNED/not approved",
+      ),
       mk("Business Strategy", 90, "opportunity-scout-stage1", ""),
       mk("Automation", 84, "multi-agent-stage1", ""),
       mk("Multi-Agent", 66, "multi-agent-stage1", ""),
@@ -524,7 +543,7 @@ export async function ensureCanonicalRoadmap(
   const existing = force ? null : await loadRoadmap();
   if (existing) return existing;
   const roadmap = buildDefaultRoadmap();
-  // After orchestrator ships: books-stage3 is NEXT APPROVED; orchestrator stage itself completes separately
+  // Books Stage 3 PASS (reviewed). No next APPROVED stage until Michael approves Stage 4+.
   await saveRoadmap(roadmap);
   await saveScorecard(buildDefaultScorecard());
   await saveStageSpec(

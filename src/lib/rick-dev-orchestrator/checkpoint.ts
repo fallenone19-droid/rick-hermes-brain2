@@ -1,13 +1,13 @@
 /**
  * Checkpoint persistence + human-readable markdown.
  */
-import type { BuildRoadmap, Checkpoint, Scorecard, StageRun } from "./contracts";
+import type { BuildRoadmap, Checkpoint, Scorecard, StageRun, StageStatus } from "./contracts";
 import {
   HUMAN_CHECKPOINT,
   saveCheckpoint,
   writeJson,
 } from "./persistence";
-import { nextApprovedStage } from "./roadmap";
+import { getStage, nextApprovedStage } from "./roadmap";
 import { scoresMap } from "./scorecard";
 import fs from "node:fs/promises";
 
@@ -21,19 +21,29 @@ export function buildCheckpoint(opts: {
     opts.roadmap,
     opts.lastRun?.stageId ?? opts.roadmap.currentStageId,
   );
-  // Prefer explicit currentStageId if still APPROVED
+  // Prefer explicit currentStageId if still APPROVED (runnable)
   const current = opts.roadmap.stages.find(
     (s) => s.id === opts.roadmap.currentStageId && s.status === "APPROVED",
   );
+  const lastCompleted =
+    opts.lastRun?.stageId ||
+    opts.roadmap.stages
+      .filter((s) => s.status === "PASS" || s.status === "COMPLETE")
+      .sort((a, b) => b.sequence - a.sequence)[0]?.id ||
+    null;
+  const lastStatus: StageStatus | null =
+    opts.lastRun?.status ??
+    (lastCompleted ? getStage(opts.roadmap, lastCompleted)?.status ?? null : null);
   return {
-    lastStage: opts.lastRun?.stageId ?? null,
-    lastStatus: opts.lastRun?.status ?? null,
+    lastStage: lastCompleted,
+    lastStatus,
     lastRunId: opts.lastRun?.runId ?? null,
     currentScores: scoresMap(opts.scorecard),
     knownBlockers: opts.blockers ?? collectBlockers(opts.roadmap),
     nextApprovedStage: current?.id || next?.id || null,
     reviewRequired:
       opts.lastRun?.status === "REVIEW_REQUIRED" ||
+      !(current?.id || next?.id) ||
       !!opts.lastRun?.stopReason?.includes("REVIEW"),
     updatedAt: new Date().toISOString(),
     safety: {
@@ -77,8 +87,9 @@ export async function writeHumanCheckpoint(cp: Checkpoint): Promise<void> {
     `- Last stage: ${cp.lastStage || "(none)"}`,
     `- Last status: ${cp.lastStatus || "(none)"}`,
     `- Last run: ${cp.lastRunId || "(none)"}`,
-    `- Next approved: ${cp.nextApprovedStage || "(none)"}`,
+    `- Next approved: ${cp.nextApprovedStage || "NONE"}`,
     `- Review required: ${cp.reviewRequired ? "YES" : "NO"}`,
+    `- STOP if run: NEXT_STAGE_NOT_APPROVED / MICHAEL_CHATGPT_REVIEW`,
     "",
     "## Scorecard",
     ...Object.entries(cp.currentScores).map(([k, v]) => `- ${k}: ${v}`),
