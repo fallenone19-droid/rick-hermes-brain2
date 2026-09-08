@@ -1,23 +1,68 @@
 {
   "id": "books-stage5",
-  "name": "Books Stage 5",
+  "name": "Rick Books Stage 5 — Editorial System",
   "lane": "books",
-  "goal": "test",
-  "requirements": [],
-  "deliverables": [],
-  "forbiddenWork": [],
+  "goal": "Editorial review/edit pipeline over accepted/verified Stage 4 drafts (EDITORIAL CHANGES != CANON AUTOMATICALLY). Flow: DRAFT -> EDIT PROPOSAL -> VERIFY -> ACCEPT -> CANON UPDATE. Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED. PASS + reviewed.",
+  "requirements": [
+    "Books Stage 4 PASS + accepted/verified scene or chapter draft source",
+    "Independent verify worker (no self-approve; editorWorkerId !== verifierWorkerId)",
+    "No editor may silently change canonical facts — proposal/verify never mutate canon",
+    "Accept only (with Michael approval, no open HIGH/CRITICAL issues) mutates Stage 3 canon via EDITORIAL_ACCEPTANCE gate",
+    "Bounded, explained edits with before/after text and reason",
+    "Reject preserves proposal and leaves canon unchanged"
+  ],
+  "deliverables": [
+    "Stage 5 contracts (EditorialLifecycle, EditType, EditorialIssueCode, EditProposal, EditorialRun, etc.)",
+    "Editorial persistence (.hermes/memory/books/stage5-store.json + editorial-runs/ + edit-proposals/)",
+    "Editorial gates (canon separation, worker separation, accepted-draft-source requirement)",
+    "Editorial detectors (developmental/structural/scene/line/copy/dialogue/pacing/continuity/style/factual issue codes, over-editing + empty-after-text heuristics)",
+    "Editorial run/propose/verify/accept/reject core library",
+    "Editorial ops wrappers (bookChapterEdit, bookSceneEdit, bookLineEdit, bookCopyEdit, bookDialogueEdit, bookPacingReview)",
+    "Editorial Obsidian projections under RICK/Books/Editorial/ (canonical:false)",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "Books Stage 6",
+    "autonomous publishing",
+    "KDP / retailer actions",
+    "ad spend / money",
+    "production deploy",
+    "full-book one-shot",
+    "silent canon mutation from proposal/verify lifecycle",
+    "self-approval (editor verifying own proposal)"
+  ],
   "smokeCommands": [
-    "fixture:smoke"
+    "npm run smoke:books-stage5"
   ],
   "auditCommands": [
-    "fixture:audit"
+    "npm run audit:books-stage5"
   ],
-  "regressionCommands": [],
-  "expectedReportFields": [],
+  "regressionCommands": [
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2",
+    "npm run smoke:books-stage3",
+    "npm run smoke:books-stage4",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL",
+    "EDITORIAL CHANGES != CANON AUTOMATICALLY",
+    "DISABLED gates"
+  ],
   "scoreAreas": [
-    "Automation"
+    "Books Planning",
+    "Books Overall"
   ],
-  "stopCondition": "test",
-  "automatedReviewAllowed": false,
-  "requiresHumanReview": true
+  "stopCondition": "COMPLETED — review approved. Stage 6 remains PLANNED / NOT APPROVED. Do not begin Stage 6.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-",
+    "control-deck/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy"
+  ]
 }

@@ -42,7 +42,8 @@ export type CanonOrigin =
   | "CHAPTER_ACCEPTANCE"
   | "SCENE_ACCEPTANCE"
   | "RETCON"
-  | "DERIVED";
+  | "DERIVED"
+  | "EDITORIAL_ACCEPTANCE";
 
 export type BookBibleStatus =
   | "DRAFT"

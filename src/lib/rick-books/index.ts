@@ -201,6 +201,70 @@ export {
   saveChapterDraft,
   listChapterDrafts,
 } from "@/lib/rick-books/drafting-persistence";
+export type {
+  EditorialLifecycle,
+  EditType,
+  CanonImpact,
+  EditorialIssueCode,
+  EditorialWorkerRole,
+  EditorialSafetyFlags,
+  EditorialCanonSeparation,
+  EditorialInjectFlags,
+  EditorialSeverity,
+  EditorialIssueStatus,
+  EditorialIssue,
+  EditDecision,
+  EditorialVerification,
+  EditorialRepairAttempt,
+  EditProposal,
+  EditorialRunStatus,
+  EditorialRun,
+} from "@/lib/rick-books/stage5-contracts";
+export {
+  EDITORIAL_SAFETY_FLAGS,
+  EDITORIAL_CANON_SEPARATION,
+} from "@/lib/rick-books/stage5-contracts";
+export {
+  loadStage5Store,
+  saveStage5Store,
+  getEditorialRun,
+  saveEditorialRun,
+  listRuns as listEditorialRuns,
+  getEditProposal,
+  saveEditProposal,
+  listProposals as listEditProposals,
+  __resetStage5Store,
+} from "@/lib/rick-books/editorial-persistence";
+export {
+  assertProposalDoesNotMutateCanon as assertEditProposalDoesNotMutateCanon,
+  assertVerifiedDoesNotMutateCanon as assertEditVerifiedDoesNotMutateCanon,
+  assertAcceptedMayMutateCanon as assertEditAcceptedMayMutateCanon,
+  assertWorkerSeparation,
+  requireAcceptedDraftSource,
+} from "@/lib/rick-books/editorial-gates";
+export {
+  detectMarkerIssues,
+  detectOverEditing,
+  detectEmptyAfterText,
+  runEditorialDetectors,
+} from "@/lib/rick-books/editorial-detectors";
+export { startEditorialRun, getEditorialStatus } from "@/lib/rick-books/editorial-run";
+export { proposeEdit, getEditProposalById } from "@/lib/rick-books/edit-propose";
+export { verifyEdit } from "@/lib/rick-books/edit-verify";
+export { acceptEdit } from "@/lib/rick-books/edit-accept";
+export { rejectEdit } from "@/lib/rick-books/edit-reject";
+export {
+  bookChapterEdit,
+  bookSceneEdit,
+  bookLineEdit,
+  bookCopyEdit,
+  bookDialogueEdit,
+  bookPacingReview,
+} from "@/lib/rick-books/editorial-ops";
+export {
+  projectEditorialReport,
+  projectChapterEditorialNote,
+} from "@/lib/rick-books/editorial-obsidian";
 export {
   bookAuthorInterviewStartTool,
   bookAuthorInterviewAnswerTool,

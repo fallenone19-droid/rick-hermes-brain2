@@ -78,11 +78,16 @@ export function upsertCanonFact(
 }
 
 /**
- * Only ACCEPTED_CANON (post Stage 4 acceptance) or APPROVED retcon may mutate.
- * Raw draft / DRAFT_PROPOSAL must not alter canon.
+ * Only ACCEPTED_CANON (post Stage 4 acceptance), APPROVED retcon, or
+ * EDITORIAL_ACCEPTANCE (post Stage 5 acceptance) may mutate. Raw draft /
+ * DRAFT_PROPOSAL / edit PROPOSED / VERIFIED must not alter canon.
  */
 export function mayMutateCanon(gate: string): boolean {
-  return gate === "ACCEPTED_CANON" || gate === "RETCON_APPROVED";
+  return (
+    gate === "ACCEPTED_CANON" ||
+    gate === "RETCON_APPROVED" ||
+    gate === "EDITORIAL_ACCEPTANCE"
+  );
 }
 
 export function queryCanon(
