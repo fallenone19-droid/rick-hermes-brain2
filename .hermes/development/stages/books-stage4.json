@@ -2,7 +2,7 @@
   "id": "books-stage4",
   "name": "Rick Books Stage 4 — Drafting Factory",
   "lane": "books",
-  "goal": "Draft scenes/chapters under continuity context (DRAFT != CANON). Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED.",
+  "goal": "Draft scenes/chapters under continuity context (DRAFT != CANON). Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED. PASS + reviewed.",
   "requirements": [
     "Books Stage 3 PASS + READY_FOR_DRAFTING_FACTORY bible",
     "Independent verify worker (no self-approve)",
@@ -10,19 +10,18 @@
     "Accept only mutates Stage 3 canon"
   ],
   "deliverables": [
-    "Scene/chapter drafting factory domain modules",
-    "Tool + worker + consequence wiring",
+    "Scene/chapter drafting factory",
+    "Tool/worker/consequence wiring",
     "Control Deck draft lifecycle views",
-    "smoke:books-stage4 / audit:books-stage4",
-    "reports"
+    "smoke/audit"
   ],
   "forbiddenWork": [
     "autonomous publishing",
     "KDP / retailer actions",
     "ad spend / money",
     "production deploy",
-    "full-book one-shot manuscript dump",
-    "Stage 5 editorial / Stage 6 publishing prep"
+    "full-book one-shot",
+    "Stage 5 editorial"
   ],
   "smokeCommands": [
     "npm run smoke:books-stage4"
@@ -40,20 +39,18 @@
   "expectedReportFields": [
     "PASS/FAIL",
     "DRAFT != CANON",
-    "DISABLED gates (publish/kdp/spend/deploy/one-shot)"
+    "DISABLED gates"
   ],
   "scoreAreas": [
     "Books Planning",
     "Books Overall"
   ],
-  "stopCondition": "Michael + ChatGPT review before Stage 5. Stage remains PLANNED until CLI approve.",
+  "stopCondition": "COMPLETED — review approved. Stage 5 remains PLANNED / NOT APPROVED. Do not begin Stage 5.",
+  "automatedReviewAllowed": true,
   "scopeAllowPrefixes": [
     "src/lib/rick-books/",
     "scripts/rick-books-",
-    "control-deck/",
-    "src/lib/rick-core/tools.ts",
-    "src/lib/rick-workers/",
-    "src/lib/rick-autonomy/consequence.ts"
+    "control-deck/"
   ],
   "scopeDenyPrefixes": [
     "src/lib/rick-cyber/policy"

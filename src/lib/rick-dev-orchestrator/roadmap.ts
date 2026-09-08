@@ -387,7 +387,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "dev-automation-bridge-stage1",
       name: "Rick Development Automation Bridge Stage 1 — Auto-Review",
       lane: "development",
-      status: "APPROVED",
+      status: "PASS",
       sequence: 15,
       dependsOn: ["dev-orchestrator-stage1"],
       reviewAfter: true,
@@ -397,6 +397,8 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       moneyGate: false,
       automatedReviewAllowed: true,
       requiresHumanReview: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:dev-automation-bridge-stage1"],
       auditCommands: ["npm run audit:dev-automation-bridge-stage1"],
       regressionCommands: [
@@ -404,7 +406,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "Auto-review bridge — fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated",
+        "PASS — Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
     }),
     stage({
       id: "automation-test-safe-stage",

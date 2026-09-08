@@ -246,9 +246,10 @@ function buildPacket(opts: {
     scoreChanges: opts.run.scoreChanges.map(
       (c) => `${c.capability}: ${c.before} → ${c.after}`,
     ),
-    biggestRemainingGap: getStage(opts.roadmap, "books-stage4")
-      ? "Books Stage 4 Drafting Factory (PLANNED — not approved)"
-      : "See roadmap next PLANNED stages",
+    biggestRemainingGap:
+      getStage(opts.roadmap, "books-stage5")?.status === "APPROVED"
+        ? "Books Stage 5 Editorial (approved — run when ready)"
+        : "Books Stage 5 Editorial (PLANNED — NOT APPROVED). Do not begin until explicitly approved.",
     knownBlockers: [
       "Etsy Stage 2.2 DEFERRED — NO_ACTIVE_ETSY_SHOP",
       "Meta DEFERRED — BUSINESS_RESTRICTION",

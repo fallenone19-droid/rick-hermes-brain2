@@ -1,31 +1,28 @@
 {
   "id": "dev-automation-bridge-stage1",
-  "name": "Rick Development Automation Bridge Stage 1",
+  "name": "Rick Development Automation Bridge Stage 1 — Auto-Review",
   "lane": "development",
-  "goal": "Notifications Stage 1 integration + Discord delivery + Auto-Review Bridge + Cursor Automation entrypoint — without bypassing orchestrator gates",
+  "goal": "Auto-Review Bridge — structured review requests/decisions, fail-closed provider, roadmap apply without inventing next-stage approvals",
   "requirements": [
     "dev-orchestrator-stage1 PASS",
-    "books-stage4 PASS reviewed",
-    "Notifications Stage 1 integrated",
-    "Auto-review never overrides human/money/publish/deploy/hardware gates",
-    "maxStagesPerAutomationRun default 1 hard cap 3"
+    "Fail closed on timeout/malformed/unknown",
+    "AI cannot override human/money/publish/deploy/hardware gates",
+    "Idempotent on inputHash+policyVersion"
   ],
   "deliverables": [
-    "notification policy + Discord notifier",
     "src/lib/rick-dev-review/*",
-    "npm run dev-orchestrator:automation",
-    "CURSOR_AUTOMATION_INSTRUCTIONS.md",
-    "synthetic safe + money negative tests",
-    "Control Deck automation fields",
-    "smoke/audit + STOP packet"
+    "Fixture + Unconfigured + Env stub providers",
+    "roadmap-bridge MODE A/B",
+    ".hermes/development/reviews/ persistence",
+    "Control Deck review read-model",
+    "smoke/audit"
   ],
   "forbiddenWork": [
     "Books Stage 5",
-    "bypass roadmap approval",
+    "invent PLANNED→APPROVED for future stages",
     "enable spend/publish/deploy",
     "runaway continue-until-done",
-    "paste/expose Discord tokens",
-    "new Discord bot"
+    "expose API keys"
   ],
   "smokeCommands": [
     "npm run smoke:dev-automation-bridge-stage1"
@@ -34,17 +31,13 @@
     "npm run audit:dev-automation-bridge-stage1"
   ],
   "regressionCommands": [
-    "npm run smoke:books-stage1",
-    "npm run smoke:books-stage2",
-    "npm run smoke:books-stage3",
-    "npm run smoke:books-stage4",
     "npm run smoke:autonomy-enforcement",
     "npm run audit:cyber-stage1"
   ],
   "expectedReportFields": [
     "PASS/FAIL matrix",
-    "Discord live NOT VERIFIED if unsafe",
-    "Books Stage 5 NOT APPROVED"
+    "Books Stage 5 NOT APPROVED",
+    "money stage HUMAN_REVIEW_REQUIRED"
   ],
   "scoreAreas": [
     "Automation"
@@ -62,6 +55,6 @@
   ],
   "scopeDenyPrefixes": [
     "src/lib/rick-cyber/policy",
-    "src/lib/rick-autonomy/policy"
+    "src/lib/rick-autonomy/gate"
   ]
 }

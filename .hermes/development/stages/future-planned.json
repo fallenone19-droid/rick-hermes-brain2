@@ -1,0 +1,21 @@
+{
+  "id": "future-planned",
+  "name": "Future Planned",
+  "lane": "development",
+  "goal": "test",
+  "requirements": [],
+  "deliverables": [],
+  "forbiddenWork": [],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
+  "regressionCommands": [],
+  "expectedReportFields": [],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "test"
+}

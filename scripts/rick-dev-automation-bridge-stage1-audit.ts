@@ -70,6 +70,30 @@ function main() {
 
   const files = existsSync(reviewDir) ? readdirSync(reviewDir) : [];
 
+  const cdAdapter = readFileSync("control-deck/lib/rick-adapter.js", "utf8");
+  const cdServer = readFileSync("control-deck/server.js", "utf8");
+  const controlDeckOk =
+    cdAdapter.includes("automation:") &&
+    cdAdapter.includes("reviewDecision") &&
+    cdAdapter.includes("discordDelivery") &&
+    cdAdapter.includes("nextApprovedStage") &&
+    cdServer.includes("Last Review") &&
+    cdServer.includes("Discord Delivery") &&
+    cdServer.includes("Next Approved Stage");
+
+  const instructionsOk = existsSync(
+    ".hermes/development/CURSOR_AUTOMATION_INSTRUCTIONS.md",
+  );
+  const automationCli = readFileSync(
+    "scripts/rick-dev-orchestrator-automation.ts",
+    "utf8",
+  );
+  const automationOk =
+    automationCli.includes("maxStages") &&
+    automationCli.includes("HARD_CAP") &&
+    automationCli.includes("tryAutoReview") &&
+    automationCli.includes("notifyOnStageStop");
+
   const pass =
     smoke === 0 &&
     autonomy === 0 &&
@@ -78,7 +102,10 @@ function main() {
     optionalFields &&
     seedOk &&
     apiOk &&
-    noSecrets;
+    noSecrets &&
+    controlDeckOk &&
+    instructionsOk &&
+    automationOk;
 
   const p = (ok: boolean) => (ok ? "PASS" : "FAIL");
 
@@ -99,6 +126,15 @@ function main() {
     "Roadmap seed (stage4 PASS reviewed · stage5 PLANNED · bridge+tests):",
     p(seedOk),
     "",
+    "Cursor Automation entrypoint:",
+    p(automationOk),
+    "",
+    "Cursor Automation instruction file:",
+    p(instructionsOk),
+    "",
+    "Control Deck /rick/development metrics:",
+    p(controlDeckOk),
+    "",
     "Smoke:",
     p(smoke === 0),
     "",
@@ -113,6 +149,9 @@ function main() {
     "",
     "BOOKS STAGE 5:",
     "NOT APPROVED",
+    "",
+    "NEXT APPROVED STAGE:",
+    "NONE (after bridge PASS)",
     "",
     "PLATFORM WRITES: DISABLED",
     "AUTONOMOUS SPENDING: DISABLED",

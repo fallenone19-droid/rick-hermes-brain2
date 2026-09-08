@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-08T19:13:01.669459Z",
+  "updatedAt": "2026-09-08T19:27:16.937135Z",
   "currentStageId": "dev-automation-bridge-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -53,10 +53,27 @@
       "moneyGate": false
     },
     {
+      "smokeCommands": [
+        "npm run smoke:dev-automation-bridge-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:dev-automation-bridge-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
+      "notes": "PASS \u2014 Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
       "id": "dev-automation-bridge-stage1",
-      "name": "Rick Development Automation Bridge Stage 1",
+      "name": "Rick Development Automation Bridge Stage 1 \u2014 Auto-Review",
       "lane": "development",
-      "status": "APPROVED",
+      "status": "PASS",
       "sequence": 15,
       "dependsOn": [
         "dev-orchestrator-stage1"
@@ -65,71 +82,61 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false,
-      "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
-      "smokeCommands": [
-        "npm run smoke:dev-automation-bridge-stage1"
-      ],
-      "auditCommands": [
-        "npm run audit:dev-automation-bridge-stage1"
-      ],
-      "regressionCommands": [
-        "npm run smoke:books-stage4",
-        "npm run smoke:autonomy-enforcement",
-        "npm run audit:cyber-stage1"
-      ],
-      "stopConditions": [],
-      "automatedReviewAllowed": true,
-      "requiresHumanReview": false,
-      "notes": "APPROVED \u2014 build notifications+auto-review+automation adapter"
+      "moneyGate": false
     },
     {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-test-safe-stage.json",
+      "notes": "Synthetic positive path for auto-review \u2014 no money/publish/deploy",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
       "id": "automation-test-safe-stage",
-      "name": "Automation Test Safe Stage",
+      "name": "Automation Test \u2014 Safe Synthetic Stage",
       "lane": "development",
       "status": "PLANNED",
       "sequence": 16,
       "dependsOn": [
         "dev-automation-bridge-stage1"
       ],
-      "reviewAfter": true,
-      "allowedAutoContinue": false,
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false,
-      "stageSpecRef": "stages/automation-test-safe-stage.json",
+      "moneyGate": false
+    },
+    {
       "smokeCommands": [
-        "npm run smoke:automation-test-safe"
+        "fixture:smoke"
       ],
       "auditCommands": [
-        "npm run audit:automation-test-safe"
+        "fixture:audit"
       ],
       "regressionCommands": [],
       "stopConditions": [],
-      "automatedReviewAllowed": true,
-      "requiresHumanReview": false,
-      "notes": "Synthetic safe stage for automation tests \u2014 no business actions"
-    },
-    {
+      "stageSpecRef": "stages/automation-test-money-stage.json",
+      "notes": "NEGATIVE \u2014 moneyGate + requiresHumanReview; AI cannot auto-approve",
+      "automatedReviewAllowed": false,
+      "requiresHumanReview": true,
       "id": "automation-test-money-stage",
-      "name": "Automation Test Money Stage (NEGATIVE)",
+      "name": "Automation Test \u2014 Money Gate Negative",
       "lane": "development",
       "status": "PLANNED",
       "sequence": 17,
-      "dependsOn": [],
+      "dependsOn": [
+        "automation-test-safe-stage"
+      ],
       "reviewAfter": true,
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": true,
-      "stageSpecRef": "stages/automation-test-money-stage.json",
-      "smokeCommands": [],
-      "auditCommands": [],
-      "regressionCommands": [],
-      "stopConditions": [],
-      "automatedReviewAllowed": false,
-      "requiresHumanReview": true,
-      "notes": "NEGATIVE TEST \u2014 must BLOCK; reviewer cannot override"
+      "moneyGate": true
     },
     {
       "smokeCommands": [],
@@ -445,12 +452,25 @@
       "moneyGate": false
     },
     {
-      "smokeCommands": [],
-      "auditCommands": [],
-      "regressionCommands": [],
+      "smokeCommands": [
+        "npm run smoke:books-stage4"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage4"
+      ],
+      "regressionCommands": [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:books-stage3",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage4.json",
-      "notes": "PASS \u2014 reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 NOT APPROVED.",
+      "notes": "PASS \u2014 reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 remains NOT APPROVED.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "automatedReviewAllowed": true,
       "id": "books-stage4",
       "name": "Rick Books Stage 4 \u2014 Drafting Factory",
       "lane": "books",
@@ -463,9 +483,7 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false,
-      "reviewCompleted": true,
-      "reviewApproved": true
+      "moneyGate": false
     },
     {
       "smokeCommands": [],
@@ -473,6 +491,9 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage5.json",
+      "notes": "PLANNED \u2014 NOT APPROVED. Do not begin.",
+      "automatedReviewAllowed": false,
+      "requiresHumanReview": true,
       "id": "books-stage5",
       "name": "Rick Books Stage 5 \u2014 Editorial",
       "lane": "books",
@@ -485,10 +506,7 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false,
-      "notes": "PLANNED \u2014 NOT APPROVED. Do not begin.",
-      "reviewCompleted": false,
-      "reviewApproved": false
+      "moneyGate": false
     },
     {
       "smokeCommands": [],

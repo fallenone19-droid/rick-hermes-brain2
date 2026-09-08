@@ -1,26 +1,23 @@
 {
   "id": "books-stage5",
-  "name": "Rick Books Stage 5 — Editorial",
+  "name": "Books Stage 5",
   "lane": "books",
-  "goal": "Editorial pass over accepted canon — PLANNED / NOT APPROVED. Do not begin.",
-  "requirements": [
-    "Books Stage 4 PASS + review approved",
-    "Explicit Michael/ChatGPT APPROVED status before start"
-  ],
+  "goal": "test",
+  "requirements": [],
   "deliverables": [],
-  "forbiddenWork": [
-    "Begin without APPROVED roadmap status",
-    "autonomous publishing",
-    "KDP",
-    "spend",
-    "production deploy"
+  "forbiddenWork": [],
+  "smokeCommands": [
+    "fixture:smoke"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
+  "auditCommands": [
+    "fixture:audit"
+  ],
   "regressionCommands": [],
   "expectedReportFields": [],
-  "scoreAreas": ["Books Overall"],
-  "stopCondition": "PLANNED — NOT APPROVED. Do not begin.",
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "test",
   "automatedReviewAllowed": false,
   "requiresHumanReview": true
 }

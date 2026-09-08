@@ -69,3 +69,4 @@ control-deck/data/
 control-deck/.env
 control-deck/**/*.db
 control-deck/**/*.db-*
+.hermes/development/reviews/
