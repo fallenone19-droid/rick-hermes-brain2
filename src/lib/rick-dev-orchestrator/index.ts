@@ -1,6 +1,7 @@
-/** Rick Development Orchestrator — Stage Runner V1 */
+/** Rick Development Orchestrator — Stage Runner V1 + notifications */
 
 export type * from "./contracts";
+export type * from "./notification-types";
 export {
   ensureCanonicalRoadmap,
   buildDefaultRoadmap,
@@ -31,3 +32,25 @@ export {
   projectCheckpointNote,
   projectRoadmapNote,
 } from "./obsidian";
+export {
+  NOTIFY_STOP_RESULTS,
+  shouldNotify,
+  buildNotificationPayload,
+  formatNotificationMessage,
+  formatBuildAlert,
+  notifyOnStageStop,
+  resolveNotifyResult,
+  checksFromCommandResults,
+} from "./notifications";
+export {
+  listNotifications,
+  appendNotification,
+  findNotificationByRunResult,
+  notificationsStorePath,
+} from "./notification-persistence";
+export {
+  createDiscordNotifier,
+  discordLiveStatus,
+  FixtureDiscordNotifier,
+  WebhookDiscordNotifier,
+} from "./discord-notifier";

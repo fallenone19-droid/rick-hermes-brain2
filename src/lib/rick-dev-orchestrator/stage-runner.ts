@@ -15,6 +15,7 @@ import type {
 import { persistStopPacket } from "./audit-packet";
 import { buildCheckpoint, writeHumanCheckpoint } from "./checkpoint";
 import { commandEvidence, detectScopeCreep, summarizeOutput } from "./evidence";
+import { notifyOnStageStop } from "./notifications";
 import {
   loadStageSpec,
   saveRoadmap,
@@ -41,6 +42,28 @@ import {
   upsertRun,
 } from "./stage-state";
 import { isBlockedReason, packetStatus } from "./stop-gates";
+
+/** Persist STOP packet then best-effort notify (never breaks the runner). */
+async function persistStopAndNotify(
+  run: StageRun,
+  packet: StopPacket,
+  stage: RoadmapStage,
+): Promise<{ text: string; path: string }> {
+  const { text, path } = await persistStopPacket(run.runId, packet);
+  try {
+    await notifyOnStageStop({
+      run,
+      packet,
+      stageName: stage.name,
+      lane: String(stage.lane),
+      stopPacketPath: path,
+      nextStageEligibility: `autoContinue=${packet.autoContinueEligible}; next=${packet.nextStageProposed || "none"}`,
+    });
+  } catch {
+    // Notification failures must not break Stage Runner V1.
+  }
+  return { text, path };
+}
 
 function git(cmd: string): string | null {
   const r = spawnSync("git", cmd.split(" "), { encoding: "utf8" });
@@ -294,7 +317,7 @@ async function runOneStage(
       nextProposal: null,
       autoContinue: "NO",
     });
-    const { text } = await persistStopPacket(runId, packet);
+    const { text } = await persistStopAndNotify(run, packet, stage);
     const cp = buildCheckpoint({
       roadmap,
       scorecard: await ensureScorecard(),
@@ -313,8 +336,8 @@ async function runOneStage(
   const active = await ensureNoDuplicateActive(stage.id);
   if (active) {
     run = active;
-    const { text } = await persistStopPacket(
-      run.runId,
+    const { text } = await persistStopAndNotify(
+      run,
       buildPacket({
         stage,
         run,
@@ -326,6 +349,7 @@ async function runOneStage(
         nextProposal: null,
         autoContinue: "NO",
       }),
+      stage,
     );
     return {
       roadmap,
@@ -391,7 +415,7 @@ async function runOneStage(
       nextProposal: null,
       autoContinue: "NO",
     });
-    const { text } = await persistStopPacket(run.runId, packet);
+    const { text } = await persistStopAndNotify(run, packet, stage);
     await writeHumanCheckpoint(
       buildCheckpoint({
         roadmap,
@@ -420,8 +444,8 @@ async function runOneStage(
     await upsertRun(run);
     roadmap = setStageStatus(roadmap, stage.id, "FAIL");
     await saveRoadmap(roadmap);
-    const { text } = await persistStopPacket(
-      run.runId,
+    const { text } = await persistStopAndNotify(
+      run,
       buildPacket({
         stage,
         run,
@@ -433,6 +457,7 @@ async function runOneStage(
         nextProposal: null,
         autoContinue: "NO",
       }),
+      stage,
     );
     return { roadmap, run, packetText: text, stop: true, stopReason: "AUDIT_FAILED" };
   }
@@ -452,8 +477,8 @@ async function runOneStage(
     await upsertRun(run);
     roadmap = setStageStatus(roadmap, stage.id, "FAIL");
     await saveRoadmap(roadmap);
-    const { text } = await persistStopPacket(
-      run.runId,
+    const { text } = await persistStopAndNotify(
+      run,
       buildPacket({
         stage,
         run,
@@ -465,6 +490,7 @@ async function runOneStage(
         nextProposal: null,
         autoContinue: "NO",
       }),
+      stage,
     );
     return {
       roadmap,
@@ -491,8 +517,8 @@ async function runOneStage(
     await upsertRun(run);
     roadmap = setStageStatus(roadmap, stage.id, "FAIL");
     await saveRoadmap(roadmap);
-    const { text } = await persistStopPacket(
-      run.runId,
+    const { text } = await persistStopAndNotify(
+      run,
       buildPacket({
         stage,
         run,
@@ -504,6 +530,7 @@ async function runOneStage(
         nextProposal: null,
         autoContinue: "NO",
       }),
+      stage,
     );
     return {
       roadmap,
@@ -575,7 +602,7 @@ async function runOneStage(
     nextProposal: next?.id || null,
     autoContinue: auto,
   });
-  const { text } = await persistStopPacket(run.runId, packet);
+  const { text } = await persistStopAndNotify(run, packet, stage);
   await writeHumanCheckpoint(
     buildCheckpoint({ roadmap, scorecard, lastRun: run }),
   );
