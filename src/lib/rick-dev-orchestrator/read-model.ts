@@ -64,5 +64,21 @@ export async function getDevelopmentDashboard() {
       moneyGateCleared: roadmap.infrastructureMoneyGateCleared,
     },
     note: "Read-only development status. No production-control actions.",
+    autoReview: await (async () => {
+      try {
+        const { getReviewAutomationDashboard } = await import(
+          "@/lib/rick-dev-review/read-model"
+        );
+        const d = await getReviewAutomationDashboard();
+        return {
+          lastDecision: d.lastReview?.decision ?? null,
+          lastStageId: d.lastReview?.stageId ?? null,
+          provider: d.provider,
+          booksStage5Blocked: d.automationStatus.booksStage5Blocked,
+        };
+      } catch {
+        return null;
+      }
+    })(),
   };
 }

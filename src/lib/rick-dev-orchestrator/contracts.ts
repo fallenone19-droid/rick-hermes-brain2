@@ -83,6 +83,10 @@ export type StageSpec = {
   stopCondition: string;
   scopeAllowPrefixes?: string[];
   scopeDenyPrefixes?: string[];
+  /** Explicit allow for Auto-Review Bridge (default false) */
+  automatedReviewAllowed?: boolean;
+  /** Force HUMAN_REVIEW_REQUIRED regardless of reviewer opinion */
+  requiresHumanReview?: boolean;
 };
 
 export type RoadmapStage = {
@@ -109,6 +113,10 @@ export type RoadmapStage = {
   reviewCompleted?: boolean;
   /** Explicit approval after review (distinct from runnable APPROVED status) */
   reviewApproved?: boolean;
+  /** Explicit allow for Auto-Review Bridge (default false) */
+  automatedReviewAllowed?: boolean;
+  /** Force HUMAN_REVIEW_REQUIRED regardless of reviewer opinion */
+  requiresHumanReview?: boolean;
 };
 
 export type BuildRoadmap = {

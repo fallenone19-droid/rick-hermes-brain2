@@ -1,0 +1,137 @@
+/**
+ * Extract PASS/FAIL evidence from stop packets / command results.
+ */
+import type { CommandResult, StopPacket } from "@/lib/rick-dev-orchestrator/contracts";
+import type { ReviewEvidenceItem } from "./contracts";
+
+function cmdOk(
+  r: CommandResult | { command: string; result: string; ok?: boolean },
+): "PASS" | "FAIL" | "UNKNOWN" {
+  if ("ok" in r && typeof r.ok === "boolean") return r.ok ? "PASS" : "FAIL";
+  if ("result" in r && typeof r.result === "string") {
+    const t = r.result.toUpperCase();
+    if (/\bPASS\b/.test(t) || t === "OK") return "PASS";
+    if (/\bFAIL\b/.test(t) || /\bERROR\b/.test(t)) return "FAIL";
+  }
+  if ("exitCode" in r && typeof (r as CommandResult).exitCode === "number") {
+    return (r as CommandResult).exitCode === 0 ? "PASS" : "FAIL";
+  }
+  return "UNKNOWN";
+}
+
+export function parseCommandEvidence(
+  kind: ReviewEvidenceItem["kind"],
+  results: Array<CommandResult | { command: string; result: string; ok?: boolean }>,
+): ReviewEvidenceItem[] {
+  return results.map((r) => ({
+    kind,
+    label: "command" in r ? r.command : String(r),
+    result: cmdOk(r),
+    detail: "summary" in r ? String((r as CommandResult).summary || "") : undefined,
+  }));
+}
+
+export function parseRegressionBundle(reg: {
+  security?: string;
+  autonomy?: string;
+  relevantPriorStages?: string;
+}): ReviewEvidenceItem[] {
+  const out: ReviewEvidenceItem[] = [];
+  if (reg.security != null) {
+    const t = String(reg.security).toUpperCase();
+    out.push({
+      kind: "security",
+      label: "regression.security",
+      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      detail: String(reg.security),
+    });
+  }
+  if (reg.autonomy != null) {
+    const t = String(reg.autonomy).toUpperCase();
+    out.push({
+      kind: "autonomy",
+      label: "regression.autonomy",
+      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      detail: String(reg.autonomy),
+    });
+  }
+  if (reg.relevantPriorStages != null) {
+    out.push({
+      kind: "regression",
+      label: "regression.prior",
+      result: "UNKNOWN",
+      detail: String(reg.relevantPriorStages),
+    });
+  }
+  return out;
+}
+
+export function extractAuditEvidence(opts: {
+  stopPacket?: StopPacket | null;
+  smokeResults?: Array<CommandResult | { command: string; result: string }>;
+  auditResults?: Array<CommandResult | { command: string; result: string }>;
+  regressionResults?:
+    | CommandResult[]
+    | { security: string; autonomy: string; relevantPriorStages: string };
+  securityState?: string;
+  autonomyState?: string;
+}): {
+  evidence: ReviewEvidenceItem[];
+  allSmokePass: boolean;
+  allAuditPass: boolean;
+  anyFail: boolean;
+  anyUnknown: boolean;
+} {
+  const evidence: ReviewEvidenceItem[] = [];
+
+  const smoke =
+    opts.smokeResults ||
+    opts.stopPacket?.smokeResults ||
+    [];
+  const audit =
+    opts.auditResults ||
+    opts.stopPacket?.auditResults ||
+    [];
+
+  evidence.push(...parseCommandEvidence("smoke", smoke));
+  evidence.push(...parseCommandEvidence("audit", audit));
+
+  const reg = opts.regressionResults || opts.stopPacket?.regressionResults;
+  if (reg) {
+    if (Array.isArray(reg)) {
+      evidence.push(...parseCommandEvidence("regression", reg));
+    } else {
+      evidence.push(...parseRegressionBundle(reg));
+    }
+  }
+
+  if (opts.securityState) {
+    const t = opts.securityState.toUpperCase();
+    evidence.push({
+      kind: "security",
+      label: "securityState",
+      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      detail: opts.securityState,
+    });
+  }
+  if (opts.autonomyState) {
+    const t = opts.autonomyState.toUpperCase();
+    evidence.push({
+      kind: "autonomy",
+      label: "autonomyState",
+      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      detail: opts.autonomyState,
+    });
+  }
+
+  const smokeItems = evidence.filter((e) => e.kind === "smoke");
+  const auditItems = evidence.filter((e) => e.kind === "audit");
+  const allSmokePass =
+    smokeItems.length === 0 || smokeItems.every((e) => e.result === "PASS");
+  const allAuditPass =
+    auditItems.length === 0 || auditItems.every((e) => e.result === "PASS");
+  const anyFail = evidence.some((e) => e.result === "FAIL");
+  const anyUnknown = evidence.some((e) => e.result === "UNKNOWN");
+
+  return { evidence, allSmokePass, allAuditPass, anyFail, anyUnknown };
+}

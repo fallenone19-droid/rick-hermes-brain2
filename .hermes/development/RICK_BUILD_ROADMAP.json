@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-08T19:04:22.935921Z",
-  "currentStageId": null,
+  "updatedAt": "2026-09-08T19:13:01.669459Z",
+  "currentStageId": "dev-automation-bridge-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -51,6 +51,85 @@
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false
+    },
+    {
+      "id": "dev-automation-bridge-stage1",
+      "name": "Rick Development Automation Bridge Stage 1",
+      "lane": "development",
+      "status": "APPROVED",
+      "sequence": 15,
+      "dependsOn": [
+        "dev-orchestrator-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
+      "smokeCommands": [
+        "npm run smoke:dev-automation-bridge-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:dev-automation-bridge-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:books-stage4",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "notes": "APPROVED \u2014 build notifications+auto-review+automation adapter"
+    },
+    {
+      "id": "automation-test-safe-stage",
+      "name": "Automation Test Safe Stage",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 16,
+      "dependsOn": [
+        "dev-automation-bridge-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "stageSpecRef": "stages/automation-test-safe-stage.json",
+      "smokeCommands": [
+        "npm run smoke:automation-test-safe"
+      ],
+      "auditCommands": [
+        "npm run audit:automation-test-safe"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "notes": "Synthetic safe stage for automation tests \u2014 no business actions"
+    },
+    {
+      "id": "automation-test-money-stage",
+      "name": "Automation Test Money Stage (NEGATIVE)",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 17,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": true,
+      "stageSpecRef": "stages/automation-test-money-stage.json",
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "automatedReviewAllowed": false,
+      "requiresHumanReview": true,
+      "notes": "NEGATIVE TEST \u2014 must BLOCK; reviewer cannot override"
     },
     {
       "smokeCommands": [],
@@ -371,7 +450,7 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage4.json",
-      "notes": "PASS \u2014 Drafting Factory complete. reviewAfter STOP. Stage 5 NOT APPROVED.",
+      "notes": "PASS \u2014 reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 NOT APPROVED.",
       "id": "books-stage4",
       "name": "Rick Books Stage 4 \u2014 Drafting Factory",
       "lane": "books",
@@ -385,8 +464,8 @@
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false,
-      "reviewCompleted": false,
-      "reviewApproved": false
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],
@@ -407,7 +486,9 @@
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false,
-      "notes": "PLANNED \u2014 NOT APPROVED. Do not begin."
+      "notes": "PLANNED \u2014 NOT APPROVED. Do not begin.",
+      "reviewCompleted": false,
+      "reviewApproved": false
     },
     {
       "smokeCommands": [],

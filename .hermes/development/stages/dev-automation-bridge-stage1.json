@@ -1,0 +1,67 @@
+{
+  "id": "dev-automation-bridge-stage1",
+  "name": "Rick Development Automation Bridge Stage 1",
+  "lane": "development",
+  "goal": "Notifications Stage 1 integration + Discord delivery + Auto-Review Bridge + Cursor Automation entrypoint — without bypassing orchestrator gates",
+  "requirements": [
+    "dev-orchestrator-stage1 PASS",
+    "books-stage4 PASS reviewed",
+    "Notifications Stage 1 integrated",
+    "Auto-review never overrides human/money/publish/deploy/hardware gates",
+    "maxStagesPerAutomationRun default 1 hard cap 3"
+  ],
+  "deliverables": [
+    "notification policy + Discord notifier",
+    "src/lib/rick-dev-review/*",
+    "npm run dev-orchestrator:automation",
+    "CURSOR_AUTOMATION_INSTRUCTIONS.md",
+    "synthetic safe + money negative tests",
+    "Control Deck automation fields",
+    "smoke/audit + STOP packet"
+  ],
+  "forbiddenWork": [
+    "Books Stage 5",
+    "bypass roadmap approval",
+    "enable spend/publish/deploy",
+    "runaway continue-until-done",
+    "paste/expose Discord tokens",
+    "new Discord bot"
+  ],
+  "smokeCommands": [
+    "npm run smoke:dev-automation-bridge-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:dev-automation-bridge-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2",
+    "npm run smoke:books-stage3",
+    "npm run smoke:books-stage4",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL matrix",
+    "Discord live NOT VERIFIED if unsafe",
+    "Books Stage 5 NOT APPROVED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "reviewAfter=true — STOP. Do not begin Books Stage 5.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-dev-orchestrator/",
+    "src/lib/rick-dev-review/",
+    "scripts/rick-dev-",
+    "scripts/rick-automation",
+    "control-deck/",
+    ".hermes/development/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/policy"
+  ]
+}

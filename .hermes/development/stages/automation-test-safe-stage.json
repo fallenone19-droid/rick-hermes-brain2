@@ -1,0 +1,19 @@
+{
+  "id": "automation-test-safe-stage",
+  "name": "Automation Test Safe Stage",
+  "lane": "development",
+  "goal": "Synthetic no-op stage for Cursor Automation / auto-review tests",
+  "requirements": ["No production or business actions"],
+  "deliverables": ["fixture smoke/audit PASS"],
+  "forbiddenWork": ["money", "publish", "deploy", "external accounts"],
+  "smokeCommands": ["npm run smoke:automation-test-safe"],
+  "auditCommands": ["npm run audit:automation-test-safe"],
+  "regressionCommands": [],
+  "expectedReportFields": ["PASS"],
+  "scoreAreas": ["Automation"],
+  "stopCondition": "Synthetic only",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": ["scripts/rick-automation-test-safe"],
+  "scopeDenyPrefixes": []
+}

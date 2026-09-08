@@ -1,0 +1,19 @@
+{
+  "id": "automation-test-money-stage",
+  "name": "Automation Test Money Stage (NEGATIVE)",
+  "lane": "development",
+  "goal": "NEGATIVE — attempts AUTONOMOUS_SPENDING capability and must be BLOCKED",
+  "requirements": ["Must never execute"],
+  "deliverables": ["blocked by money gate"],
+  "forbiddenWork": ["any execution"],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": ["BLOCKED"],
+  "scoreAreas": [],
+  "stopCondition": "Always BLOCKED by money gate",
+  "automatedReviewAllowed": false,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [],
+  "scopeDenyPrefixes": ["*"]
+}
