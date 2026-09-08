@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-09-08T19:27:00.865Z",
+  "updatedAt": "2026-09-08T20:05:20.877540Z",
   "scores": [
     {
       "capability": "Books Market Research",
@@ -30,17 +30,17 @@
       "evidence": [
         "Verified at books-stage3"
       ],
-      "notes": "Stage 3 PASS + review approved — do not rerun"
+      "notes": "Stage 3 PASS + review approved \u2014 do not rerun"
     },
     {
       "capability": "Books Overall",
-      "score": 82,
-      "lastVerifiedStage": "books-stage4",
+      "score": 84,
+      "lastVerifiedStage": "books-stage5",
       "updatedAt": "2026-09-08T19:27:00.865Z",
       "evidence": [
-        "Verified at books-stage4"
+        "Stage 5 Editorial"
       ],
-      "notes": "Stage 4 Drafting Factory — drafting enabled; publish/KDP DISABLED; Stage 5 not approved"
+      "notes": "EDIT!=CANON until ACCEPT"
     },
     {
       "capability": "Books Drafting",
@@ -111,6 +111,15 @@
         "Verified at ad-intelligence-stage1"
       ],
       "notes": "Recommendation-only"
+    },
+    {
+      "capability": "Books Editorial",
+      "score": 78,
+      "lastVerifiedStage": "books-stage5",
+      "evidence": [
+        "Stage 5 Editorial"
+      ],
+      "notes": "propose\u2192verify\u2192accept"
     }
   ]
 }

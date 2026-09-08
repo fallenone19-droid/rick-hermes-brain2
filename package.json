@@ -134,7 +134,9 @@
     "smoke:control-deck-live-acceptance-stage21": "npx tsx scripts/rick-control-deck-live-acceptance-stage21-smoke.ts",
     "audit:control-deck-live-acceptance-stage21": "npx tsx scripts/rick-control-deck-live-acceptance-stage21-audit.ts",
     "smoke:books-stage4": "npx tsx scripts/rick-books-stage4-smoke.ts",
-    "audit:books-stage4": "npx tsx scripts/rick-books-stage4-audit.ts"
+    "audit:books-stage4": "npx tsx scripts/rick-books-stage4-audit.ts",
+    "smoke:books-stage5": "npx tsx scripts/rick-books-stage5-smoke.ts",
+    "audit:books-stage5": "npx tsx scripts/rick-books-stage5-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

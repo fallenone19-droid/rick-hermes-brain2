@@ -1,12 +1,12 @@
 {
   "id": "books-stage5",
-  "name": "Rick Books Stage 5 — Editorial System",
+  "name": "Rick Books Stage 5 \u2014 Editorial System",
   "lane": "books",
   "goal": "Editorial review/edit pipeline over accepted/verified Stage 4 drafts (EDITORIAL CHANGES != CANON AUTOMATICALLY). Flow: DRAFT -> EDIT PROPOSAL -> VERIFY -> ACCEPT -> CANON UPDATE. Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED. PASS + reviewed.",
   "requirements": [
     "Books Stage 4 PASS + accepted/verified scene or chapter draft source",
     "Independent verify worker (no self-approve; editorWorkerId !== verifierWorkerId)",
-    "No editor may silently change canonical facts — proposal/verify never mutate canon",
+    "No editor may silently change canonical facts \u2014 proposal/verify never mutate canon",
     "Accept only (with Michael approval, no open HIGH/CRITICAL issues) mutates Stage 3 canon via EDITORIAL_ACCEPTANCE gate",
     "Bounded, explained edits with before/after text and reason",
     "Reject preserves proposal and leaves canon unchanged"
@@ -54,7 +54,7 @@
     "Books Planning",
     "Books Overall"
   ],
-  "stopCondition": "COMPLETED — review approved. Stage 6 remains PLANNED / NOT APPROVED. Do not begin Stage 6.",
+  "stopCondition": "COMPLETED \u2014 review approved. Stage 6 remains PLANNED / NOT APPROVED. Do not begin Stage 6.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [
