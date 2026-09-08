@@ -553,12 +553,14 @@ async function main() {
   assert.ok(dash.forbiddenUiActions.includes("Buy Ads"));
   assert.equal(dash.safety.autonomousPublishing, "DISABLED");
   assert.equal(dash.safety.chapterDrafting, "ENABLED");
-  assert.ok(dash.allowedUiActions.includes("Draft Scene"));
+  assert.ok(dash.allowedUiActions.includes("View Drafts"));
+  assert.ok(!dash.forbiddenUiActions.includes("Draft Chapter"));
+  assert.ok(!dash.forbiddenUiActions.includes("Draft Scene"));
   assert.ok(dash.buckets.draftRuns);
   assert.ok(dash.buckets.sceneDrafts);
   ok("Rick Command Center buckets");
 
-  // Worker policy
+  // Worker policy — Stage 4: writer may draft; cannot self-verify/accept
   const workers = cloneDefaultWorkers();
   const writer = workers.find((w) => w.type === "WRITING")!;
   const ver = workers.find((w) => w.type === "VERIFICATION")!;
@@ -573,12 +575,22 @@ async function main() {
     true,
   );
   assert.equal(
-    (await workerMayInvokeTool({ worker: writer, toolName: "book_scene_verify" }))
+    (await workerMayInvokeTool({ worker: writer, toolName: "book_scene_accept" }))
       .allowed,
     false,
   );
   assert.equal(
     (await workerMayInvokeTool({ worker: writer, toolName: "book_bible_approve" }))
+      .allowed,
+    false,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: writer, toolName: "book_scene_verify" }))
+      .allowed,
+    false,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: writer, toolName: "book_chapter_verify" }))
       .allowed,
     false,
   );
@@ -593,7 +605,12 @@ async function main() {
     true,
   );
   assert.equal(
-    (await workerMayInvokeTool({ worker: ver, toolName: "book_chapter_draft" }))
+    (await workerMayInvokeTool({ worker: ver, toolName: "book_scene_draft" }))
+      .allowed,
+    false,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: ver, toolName: "book_scene_accept" }))
       .allowed,
     false,
   );
