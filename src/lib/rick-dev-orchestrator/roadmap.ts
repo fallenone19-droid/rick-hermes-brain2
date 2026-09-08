@@ -1,0 +1,683 @@
+/**
+ * Canonical roadmap seed + helpers.
+ * Never infer APPROVED from PLANNED.
+ */
+import type {
+  BuildRoadmap,
+  RoadmapStage,
+  Scorecard,
+  StageSpec,
+  StageStatus,
+} from "./contracts";
+import {
+  loadRoadmap,
+  saveRoadmap,
+  saveScorecard,
+  saveStageSpec,
+} from "./persistence";
+
+function now(): string {
+  return new Date().toISOString();
+}
+
+function stage(
+  partial: Omit<RoadmapStage, "smokeCommands" | "auditCommands" | "regressionCommands" | "stopConditions" | "stageSpecRef"> &
+    Partial<
+      Pick<
+        RoadmapStage,
+        | "smokeCommands"
+        | "auditCommands"
+        | "regressionCommands"
+        | "stopConditions"
+        | "stageSpecRef"
+        | "deferredReason"
+        | "deferredPriority"
+        | "notes"
+      >
+    >,
+): RoadmapStage {
+  return {
+    smokeCommands: partial.smokeCommands ?? [],
+    auditCommands: partial.auditCommands ?? [],
+    regressionCommands: partial.regressionCommands ?? [],
+    stopConditions: partial.stopConditions ?? [],
+    stageSpecRef: partial.stageSpecRef ?? `stages/${partial.id}.json`,
+    deferredReason: partial.deferredReason,
+    deferredPriority: partial.deferredPriority,
+    notes: partial.notes,
+    id: partial.id,
+    name: partial.name,
+    lane: partial.lane,
+    status: partial.status,
+    sequence: partial.sequence,
+    dependsOn: partial.dependsOn,
+    reviewAfter: partial.reviewAfter,
+    allowedAutoContinue: partial.allowedAutoContinue,
+    hardwareGate: partial.hardwareGate,
+    externalSetupGate: partial.externalSetupGate,
+    moneyGate: partial.moneyGate,
+  };
+}
+
+function booksSpec(id: string, name: string, goal: string): StageSpec {
+  return {
+    id,
+    name,
+    lane: "books",
+    goal,
+    requirements: ["Prior books stage PASS", "No manuscript prose"],
+    deliverables: ["Domain modules", "smoke/audit", "reports"],
+    forbiddenWork: [
+      "chapter prose",
+      "manuscript",
+      "KDP",
+      "publish",
+      "spend",
+      "200B work",
+    ],
+    smokeCommands: [`npm run smoke:${id}`],
+    auditCommands: [`npm run audit:${id}`],
+    regressionCommands: [
+      "npm run smoke:autonomy-enforcement",
+      "npm run audit:cyber-stage1",
+    ],
+    expectedReportFields: ["PASS/FAIL", "DISABLED gates"],
+    scoreAreas: ["Books Planning", "Books Overall"],
+    stopCondition: "Michael + ChatGPT review before next books stage",
+    scopeAllowPrefixes: ["src/lib/rick-books/", "scripts/rick-books-", "control-deck/"],
+    scopeDenyPrefixes: ["src/lib/rick-cyber/policy", "src/lib/rick-autonomy/"],
+  };
+}
+
+export function buildDefaultRoadmap(): BuildRoadmap {
+  const stages: RoadmapStage[] = [
+    // Completed verified stack (honest PASS — not re-run by default)
+    stage({
+      id: "eyes-research-stack",
+      name: "Eyes / Research stack (verified)",
+      lane: "research",
+      status: "PASS",
+      sequence: 10,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      notes: "Completed through current verified Eyes/research stages",
+    }),
+    stage({
+      id: "opportunity-scout-stage1",
+      name: "Opportunity Scout Stage 1",
+      lane: "research",
+      status: "PASS",
+      sequence: 20,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "research-cost-opt-stage1",
+      name: "Research Cost Optimization Stage 1",
+      lane: "research",
+      status: "PASS",
+      sequence: 25,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "feedback-loops-stage1",
+      name: "Feedback Loops Stage 1",
+      lane: "automation",
+      status: "PASS",
+      sequence: 30,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "execution-engine-stage1",
+      name: "Execution Engine Stage 1",
+      lane: "software",
+      status: "PASS",
+      sequence: 40,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "software-factory-stage1",
+      name: "Software Factory Stage 1",
+      lane: "software",
+      status: "PASS",
+      sequence: 50,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "software-verification-stage2",
+      name: "Software Verification Stage 2",
+      lane: "software",
+      status: "PASS",
+      sequence: 60,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "multi-agent-stage1",
+      name: "Multi-Agent Workers Stage 1",
+      lane: "automation",
+      status: "PASS",
+      sequence: 70,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "analytics-engine-stage1",
+      name: "Analytics Engine Stage 1",
+      lane: "analytics",
+      status: "PASS",
+      sequence: 80,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "control-deck-analytics-bridge-stage1",
+      name: "Control Deck Analytics Bridge Stage 1",
+      lane: "analytics",
+      status: "PASS",
+      sequence: 90,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "control-deck-live-connectors-stage2",
+      name: "Control Deck Live Read Connectors Stage 2",
+      lane: "analytics",
+      status: "PASS",
+      sequence: 100,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "youtube-live-acceptance",
+      name: "YouTube live acceptance",
+      lane: "analytics",
+      status: "PASS",
+      sequence: 110,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "tiktok-live-acceptance",
+      name: "TikTok live acceptance",
+      lane: "analytics",
+      status: "PASS",
+      sequence: 120,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "ad-intelligence-stage1",
+      name: "Ad Intelligence Stage 1",
+      lane: "ad_intelligence",
+      status: "PASS",
+      sequence: 130,
+      dependsOn: [],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      notes: "Recommendation-only; no ad execution",
+    }),
+    // Books
+    stage({
+      id: "books-stage1",
+      name: "Rick Books Stage 1 — Market Intelligence",
+      lane: "books",
+      status: "PASS",
+      sequence: 200,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      smokeCommands: ["npm run smoke:books-stage1"],
+      auditCommands: ["npm run audit:books-stage1"],
+    }),
+    stage({
+      id: "books-stage2",
+      name: "Rick Books Stage 2 — Author Interview & Blueprint",
+      lane: "books",
+      status: "PASS",
+      sequence: 210,
+      dependsOn: ["books-stage1"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      smokeCommands: ["npm run smoke:books-stage2"],
+      auditCommands: ["npm run audit:books-stage2"],
+    }),
+    stage({
+      id: "books-stage3",
+      name: "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
+      lane: "books",
+      status: "APPROVED",
+      sequence: 220,
+      dependsOn: ["books-stage2"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      smokeCommands: ["npm run smoke:books-stage3"],
+      auditCommands: ["npm run audit:books-stage3"],
+      regressionCommands: [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
+      notes:
+        "Next orchestrated stage. reviewAfter=true — STOP for Michael+ChatGPT before Stage 4.",
+    }),
+    stage({
+      id: "books-stage4",
+      name: "Rick Books Stage 4 — Drafting Factory",
+      lane: "books",
+      status: "PLANNED",
+      sequence: 230,
+      dependsOn: ["books-stage3"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      notes: "Not approved — do not auto-start",
+    }),
+    stage({
+      id: "books-stage5",
+      name: "Rick Books Stage 5 — Editorial",
+      lane: "books",
+      status: "PLANNED",
+      sequence: 240,
+      dependsOn: ["books-stage4"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "books-stage6",
+      name: "Rick Books Stage 6 — Publishing Prep",
+      lane: "books",
+      status: "PLANNED",
+      sequence: 250,
+      dependsOn: ["books-stage5"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: true,
+    }),
+    // Deferred
+    stage({
+      id: "etsy-stage2-2",
+      name: "Etsy Stage 2.2 — Live Acceptance",
+      lane: "etsy",
+      status: "DEFERRED",
+      sequence: 900,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: true,
+      moneyGate: false,
+      deferredReason: "NO_ACTIVE_ETSY_SHOP",
+      deferredPriority: "LAST",
+    }),
+    stage({
+      id: "meta-live-acceptance",
+      name: "Meta live acceptance",
+      lane: "meta",
+      status: "DEFERRED",
+      sequence: 910,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: true,
+      moneyGate: false,
+      deferredReason: "BUSINESS_RESTRICTION",
+      deferredPriority: "VERY_LAST",
+    }),
+    // Learning
+    stage({
+      id: "learning-system-phase-a",
+      name: "Rick Learning System Phase A — model-agnostic architecture",
+      lane: "learning_system",
+      status: "PLANNED",
+      sequence: 300,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      notes:
+        "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback — not hardware-gated",
+    }),
+    stage({
+      id: "learning-system-phase-b",
+      name: "Rick Learning System Phase B — heavy LoRA/QLoRA / 200B",
+      lane: "learning_system",
+      status: "DEFERRED",
+      sequence: 310,
+      dependsOn: ["learning-system-phase-a"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: true,
+      externalSetupGate: false,
+      moneyGate: false,
+      deferredReason: "HARDWARE_NOT_CONFIRMED",
+      deferredPriority: "HARDWARE",
+      notes: "200B-specific + local GPU training — deferred until hardware confirmed",
+    }),
+    // Virtual creator (planned only)
+    stage({
+      id: "virtual-creator-character-engine",
+      name: "Virtual Creator — Character Engine",
+      lane: "virtual_creator",
+      status: "PLANNED",
+      sequence: 400,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "virtual-creator-content-factory",
+      name: "Virtual Creator — Content Factory",
+      lane: "virtual_creator",
+      status: "PLANNED",
+      sequence: 410,
+      dependsOn: ["virtual-creator-character-engine"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+    }),
+    stage({
+      id: "dev-orchestrator-stage1",
+      name: "Development Orchestrator Stage Runner V1",
+      lane: "development",
+      status: "APPROVED",
+      sequence: 1,
+      dependsOn: [],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      smokeCommands: ["npm run smoke:dev-orchestrator-stage1"],
+      auditCommands: ["npm run audit:dev-orchestrator-stage1"],
+      notes: "This stage builds the orchestrator itself",
+    }),
+  ];
+
+  return {
+    roadmapVersion: 1,
+    updatedAt: now(),
+    currentStageId: "books-stage3",
+    hardwareConfirmed: false,
+    infrastructureMoneyGateCleared: false,
+    maxStagesPerRunDefault: 1,
+    maxStagesHardCap: 5,
+    maxRepairAttemptsDefault: 2,
+    stages: stages.sort((a, b) => a.sequence - b.sequence),
+  };
+}
+
+export function buildDefaultScorecard(): Scorecard {
+  const mk = (capability: string, score: number, stage: string, notes: string) => ({
+    capability,
+    score,
+    lastVerifiedStage: stage,
+    updatedAt: now(),
+    evidence: [`Verified at ${stage}`],
+    notes,
+  });
+  return {
+    version: 1,
+    updatedAt: now(),
+    scores: [
+      mk("Books Market Research", 78, "books-stage1", "Stage 1 PASS"),
+      mk("Books Planning", 72, "books-stage2", "Stage 2 PASS"),
+      mk("Books Continuity", 76, "books-stage3", "Stage 3 implemented; orchestrator next run"),
+      mk("Books Overall", 76, "books-stage3", "Not 90 — drafting factory remaining"),
+      mk("Business Strategy", 90, "opportunity-scout-stage1", ""),
+      mk("Automation", 84, "multi-agent-stage1", ""),
+      mk("Multi-Agent", 66, "multi-agent-stage1", ""),
+      mk("Research", 85, "eyes-research-stack", ""),
+      mk("Feedback Loops", 89, "feedback-loops-stage1", ""),
+      mk("Ad Intelligence", 70, "ad-intelligence-stage1", "Recommendation-only"),
+    ],
+  };
+}
+
+export async function ensureCanonicalRoadmap(
+  force = false,
+): Promise<BuildRoadmap> {
+  const existing = force ? null : await loadRoadmap();
+  if (existing) return existing;
+  const roadmap = buildDefaultRoadmap();
+  // After orchestrator ships: books-stage3 is NEXT APPROVED; orchestrator stage itself completes separately
+  await saveRoadmap(roadmap);
+  await saveScorecard(buildDefaultScorecard());
+  await saveStageSpec(
+    booksSpec(
+      "books-stage3",
+      "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
+      "APPROVED BOOK BLUEPRINT → BOOK BIBLE → continuity memory → READY_FOR_DRAFTING_FACTORY",
+    ),
+  );
+  await saveStageSpec(
+    booksSpec(
+      "books-stage4",
+      "Rick Books Stage 4 — Drafting Factory",
+      "Draft chapters under continuity context — NOT APPROVED",
+    ),
+  );
+  await saveStageSpec({
+    id: "dev-orchestrator-stage1",
+    name: "Development Orchestrator Stage Runner V1",
+    lane: "development",
+    goal: "Bounded stage runner with review gates and stop packets",
+    requirements: ["Does not weaken runtime autonomy"],
+    deliverables: [
+      "roadmap",
+      "runner",
+      "audit packets",
+      "checkpoint",
+      "Control Deck view",
+    ],
+    forbiddenWork: [
+      "bypass executeToolWithPolicy",
+      "enable spend/publish/deploy",
+      "auto-start Books Stage 3 in this build run",
+      "200B work",
+      "Meta workarounds",
+      "Etsy while deferred",
+    ],
+    smokeCommands: ["npm run smoke:dev-orchestrator-stage1"],
+    auditCommands: ["npm run audit:dev-orchestrator-stage1"],
+    regressionCommands: [
+      "npm run smoke:autonomy-enforcement",
+      "npm run audit:cyber-stage1",
+      "npm run smoke:books-stage1",
+      "npm run smoke:books-stage2",
+    ],
+    expectedReportFields: ["STOP PACKET", "PASS/FAIL matrix"],
+    scoreAreas: ["Automation"],
+    stopCondition: "Michael + ChatGPT review orchestrator before any stage run",
+    scopeAllowPrefixes: [
+      "src/lib/rick-dev-orchestrator/",
+      "scripts/rick-dev-orchestrator",
+      ".hermes/development/",
+      "control-deck/",
+    ],
+    scopeDenyPrefixes: [
+      "src/lib/rick-cyber/policy",
+      "src/lib/rick-autonomy/gate",
+    ],
+  });
+  await saveStageSpec({
+    id: "learning-system-phase-a",
+    name: "Rick Learning System Phase A",
+    lane: "learning_system",
+    goal: "Model-agnostic learning architecture",
+    requirements: ["No heavy GPU training"],
+    deliverables: [
+      "Experience Dataset Builder",
+      "Training Data Verifier",
+      "dataset versioning/provenance",
+      "benchmark harness",
+      "adapter registry",
+      "candidate-vs-current evaluation",
+      "promotion/rollback",
+      "training-job abstraction",
+      "training history",
+    ],
+    forbiddenWork: ["LoRA/QLoRA local training", "200B configs"],
+    smokeCommands: [],
+    auditCommands: [],
+    regressionCommands: [],
+    expectedReportFields: [],
+    scoreAreas: ["Learning"],
+    stopCondition: "PLANNED only — do not build unless approved",
+  });
+  await saveStageSpec({
+    id: "learning-system-phase-b",
+    name: "Rick Learning System Phase B",
+    lane: "learning_system",
+    goal: "Heavy LoRA/QLoRA and 200B-specific work",
+    requirements: ["hardwareConfirmed=true"],
+    deliverables: [
+      "LoRA/QLoRA trainer",
+      "local GPU worker",
+      "200B configs",
+      "GPU scheduling",
+    ],
+    forbiddenWork: ["run without hardware confirmation"],
+    smokeCommands: [],
+    auditCommands: [],
+    regressionCommands: [],
+    expectedReportFields: [],
+    scoreAreas: ["Learning"],
+    stopCondition: "HARDWARE_NOT_CONFIRMED until Michael confirms",
+  });
+  return roadmap;
+}
+
+export function getStage(
+  roadmap: BuildRoadmap,
+  id: string,
+): RoadmapStage | undefined {
+  return roadmap.stages.find((s) => s.id === id);
+}
+
+export function nextApprovedStage(
+  roadmap: BuildRoadmap,
+  afterId?: string | null,
+): RoadmapStage | null {
+  const sorted = [...roadmap.stages].sort((a, b) => a.sequence - b.sequence);
+  const afterSeq = afterId
+    ? getStage(roadmap, afterId)?.sequence ?? -1
+    : -1;
+  return (
+    sorted.find(
+      (s) =>
+        s.status === "APPROVED" &&
+        s.sequence > afterSeq &&
+        s.id !== "dev-orchestrator-stage1",
+    ) ||
+    sorted.find((s) => s.status === "APPROVED") ||
+    null
+  );
+}
+
+export function setStageStatus(
+  roadmap: BuildRoadmap,
+  id: string,
+  status: StageStatus,
+): BuildRoadmap {
+  return {
+    ...roadmap,
+    updatedAt: now(),
+    stages: roadmap.stages.map((s) =>
+      s.id === id ? { ...s, status } : s,
+    ),
+  };
+}
+
+/** Never promote PLANNED → APPROVED implicitly */
+export function assertNotInferredApproval(
+  from: StageStatus,
+  to: StageStatus,
+): boolean {
+  if (from === "PLANNED" && to === "APPROVED") return false;
+  return true;
+}

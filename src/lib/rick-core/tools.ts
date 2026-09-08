@@ -100,6 +100,11 @@ import {
   bookContextBuildTool,
   bookBible,
 } from "@/lib/rick-books/pipeline";
+import {
+  orchestratorStatus,
+  orchestratorNext,
+  runOrchestrator,
+} from "@/lib/rick-dev-orchestrator";
 import { stage3DisabledMessage } from "@/lib/rick-books/verification";
 import {
   videoDiscoverStart,
@@ -1413,6 +1418,48 @@ export const RICK_CORE_TOOLS = [
           scene_id: { type: "string" },
         },
         required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_status",
+      description:
+        "Development Orchestrator: roadmap/checkpoint status. Does not start stages or unlock spend/publish.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_next",
+      description: "Development Orchestrator: show next APPROVED stage (read-only).",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_run",
+      description:
+        "Development Orchestrator: run next/approved stage with default maxStages=1. Does not bypass runtime safety.",
+      parameters: {
+        type: "object",
+        properties: {
+          stage_id: { type: "string" },
+          max_stages: { type: "number" },
+          fixture: { type: "boolean" },
+        },
         additionalProperties: false,
       },
     },
@@ -4791,6 +4838,19 @@ export async function executeRickToolHandler(
         bibleId: String(args.bible_id ?? ""),
         chapterNumber: Number(args.chapter_number ?? 1),
         sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+      });
+      return r.text;
+    }
+    case "dev_orchestrator_status":
+      return orchestratorStatus();
+    case "dev_orchestrator_next":
+      return orchestratorNext();
+    case "dev_orchestrator_run": {
+      const r = await runOrchestrator({
+        stageId: args.stage_id != null ? String(args.stage_id) : undefined,
+        maxStagesPerRun:
+          args.max_stages != null ? Number(args.max_stages) : 1,
+        fixtureMode: args.fixture === true,
       });
       return r.text;
     }

@@ -57,6 +57,8 @@ next-env.d.ts
 .hermes/memory/analytics/
 .hermes/memory/control-deck-analytics/
 .hermes/memory/books/
+.hermes/development/stage-runs.json
+.hermes/development/reports/
 .hermes/sandbox-work/
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1

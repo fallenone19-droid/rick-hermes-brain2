@@ -1,0 +1,26 @@
+{
+  "id": "learning-system-phase-b",
+  "name": "Rick Learning System Phase B",
+  "lane": "learning_system",
+  "goal": "Heavy LoRA/QLoRA and 200B-specific work",
+  "requirements": [
+    "hardwareConfirmed=true"
+  ],
+  "deliverables": [
+    "LoRA/QLoRA trainer",
+    "local GPU worker",
+    "200B configs",
+    "GPU scheduling"
+  ],
+  "forbiddenWork": [
+    "run without hardware confirmation"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [],
+  "scoreAreas": [
+    "Learning"
+  ],
+  "stopCondition": "HARDWARE_NOT_CONFIRMED until Michael confirms"
+}

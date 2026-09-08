@@ -461,6 +461,83 @@ export function readBooks() {
   };
 }
 
+export function readDevelopment() {
+  const status = getRickOnlineStatus();
+  const root = rickRoot();
+  const devRoot = path.join(root, ".hermes", "development");
+  if (!status.online) {
+    return {
+      status: status.status,
+      stages: [],
+      deferred: [],
+      scores: [],
+      detail: status.detail,
+    };
+  }
+  const roadmap = safeReadJson(path.join(devRoot, "RICK_BUILD_ROADMAP.json"), {
+    stages: [],
+    currentStageId: null,
+  });
+  const checkpoint = safeReadJson(path.join(devRoot, "CURRENT_CHECKPOINT.json"), null);
+  const scorecard = safeReadJson(path.join(devRoot, "SCORECARD.json"), { scores: [] });
+  const runs = safeReadJson(path.join(devRoot, "stage-runs.json"), []) || [];
+  const stages = (roadmap.stages || []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    lane: s.lane,
+    status: s.status,
+    sequence: s.sequence,
+    reviewAfter: s.reviewAfter,
+    deferredReason: s.deferredReason || null,
+  }));
+  const last = Array.isArray(runs) ? runs[0] : null;
+  return {
+    status: "CONNECTED",
+    currentStageId: roadmap.currentStageId,
+    stages,
+    deferred: stages.filter((s) => s.status === "DEFERRED"),
+    approved: stages.filter((s) => s.status === "APPROVED"),
+    scores: (scorecard.scores || []).map((s) => ({
+      capability: s.capability,
+      score: s.score,
+      stage: s.lastVerifiedStage,
+    })),
+    checkpoint,
+    lastRun: last
+      ? {
+          runId: last.runId,
+          stageId: last.stageId,
+          status: last.status,
+          stopReason: last.stopReason,
+        }
+      : null,
+    needsReview: (Array.isArray(runs) ? runs : [])
+      .filter((r) => r.status === "REVIEW_REQUIRED")
+      .slice(0, 10)
+      .map((r) => ({
+        stageId: r.stageId,
+        runId: r.runId,
+        stopReason: r.stopReason,
+      })),
+    blocked: (Array.isArray(runs) ? runs : [])
+      .filter((r) => r.status === "BLOCKED")
+      .slice(0, 10)
+      .map((r) => ({
+        stageId: r.stageId,
+        runId: r.runId,
+        stopReason: r.stopReason,
+      })),
+    safety: {
+      platformWrites: "DISABLED",
+      autonomousSpending: "DISABLED",
+      autonomousPublishing: "DISABLED",
+      productionDeployment: "DISABLED",
+    },
+    detail: stages.length ? null : "NO DATA — run npm run dev-orchestrator:status once",
+    note: "Read-only development status. No production-control buttons.",
+  };
+}
+
 export function readAnalytics() {
   const status = getRickOnlineStatus();
   if (!status.online) {

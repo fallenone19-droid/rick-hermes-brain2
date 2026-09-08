@@ -520,6 +520,22 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "READ_ONLY",
       semantics: "PLAN",
     },
+    dev_orchestrator_status: {
+      name: "dev_orchestrator_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    dev_orchestrator_next: {
+      name: "dev_orchestrator_next",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    dev_orchestrator_run: {
+      name: "dev_orchestrator_run",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Run approved development stage (does not unlock spend/publish)",
+    },
     purchase: {
       name: "purchase",
       consequence: "FINANCIAL",

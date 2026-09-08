@@ -1,0 +1,51 @@
+{
+  "id": "books-stage4",
+  "name": "Rick Books Stage 4 — Drafting Factory",
+  "lane": "books",
+  "goal": "Draft chapters under continuity context — NOT APPROVED",
+  "requirements": [
+    "Prior books stage PASS",
+    "No manuscript prose"
+  ],
+  "deliverables": [
+    "Domain modules",
+    "smoke/audit",
+    "reports"
+  ],
+  "forbiddenWork": [
+    "chapter prose",
+    "manuscript",
+    "KDP",
+    "publish",
+    "spend",
+    "200B work"
+  ],
+  "smokeCommands": [
+    "npm run smoke:books-stage4"
+  ],
+  "auditCommands": [
+    "npm run audit:books-stage4"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL",
+    "DISABLED gates"
+  ],
+  "scoreAreas": [
+    "Books Planning",
+    "Books Overall"
+  ],
+  "stopCondition": "Michael + ChatGPT review before next books stage",
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-",
+    "control-deck/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/"
+  ]
+}

@@ -44,6 +44,7 @@ import {
   readOpportunities,
   readAnalytics,
   readBooks,
+  readDevelopment,
   readApprovals,
   readActivity,
 } from "./lib/rick-adapter.js";
@@ -1217,6 +1218,49 @@ const server = http.createServer(async (req, res) => {
         r.status,
         r.detail || r.note,
       );
+    }
+    if (p === "/rick/development" && method === "GET") {
+      if (!rickGate(req, res)) return;
+      const r = readDevelopment();
+      const body = `
+        <section>
+          <h1>Development</h1>
+          <p class="lede">Stage runner status — read-only. No production controls.</p>
+          <p class="pill">PLATFORM WRITES DISABLED · SPEND DISABLED · PUBLISH DISABLED · DEPLOY DISABLED</p>
+          <p class="note">Command Center: Current Stage · Last PASS · Needs Review · Blocked · Deferred · Next Proposed</p>
+          <p class="note">Current: <code>${escapeHtml(String(r.currentStageId || "n/a"))}</code>
+            · Last run: <code>${escapeHtml(String(r.lastRun?.runId || "n/a"))}</code>
+            (${escapeHtml(String(r.lastRun?.status || ""))})</p>
+          ${
+            r.status !== "CONNECTED"
+              ? emptyState(r.status || "NOT CONNECTED", r.detail || "NO DATA")
+              : table(
+                  ["Stage", "Lane", "Status", "Seq", "ReviewAfter", "Deferred reason"],
+                  (r.stages || []).slice(0, 40).map((s) => [
+                    s.id,
+                    s.lane,
+                    s.status,
+                    s.sequence,
+                    s.reviewAfter ? "yes" : "",
+                    s.deferredReason,
+                  ]),
+                )
+          }
+          <h2>Scorecard</h2>
+          ${table(
+            ["Capability", "Score", "Last stage"],
+            (r.scores || []).map((s) => [s.capability, s.score, s.stage]),
+          )}
+          <h2>Needs review / blocked</h2>
+          ${table(
+            ["Kind", "Stage", "Run", "Reason"],
+            [
+              ...(r.needsReview || []).map((x) => ["review", x.stageId, x.runId, x.stopReason]),
+              ...(r.blocked || []).map((x) => ["blocked", x.stageId, x.runId, x.stopReason]),
+            ],
+          )}
+        </section>`;
+      return page(req, res, "Development", body);
     }
     if (p === "/rick/analytics" && method === "GET") {
       const r = readAnalytics();
