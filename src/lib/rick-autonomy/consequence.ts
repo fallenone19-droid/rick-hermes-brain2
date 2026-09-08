@@ -420,6 +420,48 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "READ_ONLY",
       semantics: "PLAN",
     },
+    book_author_interview_start: {
+      name: "book_author_interview_start",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_author_interview_answer: {
+      name: "book_author_interview_answer",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_brainstorm: {
+      name: "book_brainstorm",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_blueprint_generate: {
+      name: "book_blueprint_generate",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Generate book blueprint (no manuscript)",
+    },
+    book_blueprint_refine: {
+      name: "book_blueprint_refine",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_blueprint_verify: {
+      name: "book_blueprint_verify",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_blueprint_approve: {
+      name: "book_blueprint_approve",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Approve blueprint for Stage 3 handoff — no draft",
+    },
+    book_blueprint_status: {
+      name: "book_blueprint_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
     purchase: {
       name: "purchase",
       consequence: "FINANCIAL",

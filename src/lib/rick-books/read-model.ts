@@ -1,5 +1,5 @@
 /**
- * Command Center / Control Deck read models — no publish / KDP actions.
+ * Command Center / Control Deck read models — no publish / KDP / manuscript.
  */
 import {
   getLatestMarketRun,
@@ -8,17 +8,24 @@ import {
   listDecisions,
   listMarketRuns,
 } from "./persistence";
+import {
+  listBlueprints,
+  listInterviews,
+} from "./blueprint-persistence";
 
 export async function getBooksDashboard() {
   const run = await getLatestMarketRun();
   const concepts = await listConcepts();
   const selected = await getSelected();
   const decisions = await listDecisions();
+  const interviews = await listInterviews();
+  const blueprints = await listBlueprints();
   return {
     latestRunId: run?.id || null,
     freshness: run?.freshness || "UNKNOWN",
     safety: {
       manuscriptDrafting: "DISABLED",
+      chapterDrafting: "DISABLED",
       autonomousPublishing: "DISABLED",
       kdpRetailerActions: "DISABLED",
       autonomousSpending: "DISABLED",
@@ -27,6 +34,9 @@ export async function getBooksDashboard() {
     allowedUiActions: [
       "Review",
       "Select for Author Interview",
+      "Answer Interview",
+      "Generate Blueprint",
+      "Approve Blueprint",
       "Reject",
       "Defer",
       "View Evidence",
@@ -36,6 +46,7 @@ export async function getBooksDashboard() {
       "Publish",
       "Upload to KDP",
       "Draft Manuscript",
+      "Draft Chapter",
       "Generate Full Book",
       "Buy Ads",
     ],
@@ -51,14 +62,58 @@ export async function getBooksDashboard() {
         .filter((c) => c.status !== "REJECTED")
         .slice(0, 20)
         .map(summarizeConcept),
-      needsMichael: concepts.filter((c) =>
-        ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(c.status),
-      ).map(summarizeConcept),
+      needsMichael: [
+        ...concepts
+          .filter((c) =>
+            ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(
+              c.status,
+            ),
+          )
+          .map(summarizeConcept),
+        ...interviews
+          .filter((i) =>
+            ["WAITING_FOR_MICHAEL", "BLOCKED"].includes(i.status),
+          )
+          .map((i) => ({
+            conceptId: i.bookConceptId,
+            title: `Interview ${i.id}`,
+            bookType: "",
+            genre: "",
+            hook: i.status,
+            overall: "",
+            confidence: "",
+            status: i.status,
+            createdAt: i.createdAt,
+            unknowns: i.remainingUnknowns,
+          })),
+      ],
       selectedConcept: selected,
       readyForAuthorInterview: concepts
         .filter((c) => c.status === "READY_FOR_AUTHOR_INTERVIEW")
         .map(summarizeConcept),
-      rejected: concepts.filter((c) => c.status === "REJECTED").map(summarizeConcept),
+      authorInterviews: interviews.slice(0, 10).map((i) => ({
+        id: i.id,
+        conceptId: i.bookConceptId,
+        status: i.status,
+        remaining: i.remainingUnknowns.length,
+      })),
+      blueprints: blueprints.slice(0, 10).map((b) => ({
+        id: b.id,
+        version: b.version,
+        status: b.status,
+        title: b.workingTitle,
+        verification: b.verification?.status,
+      })),
+      readyForBookBible: blueprints
+        .filter((b) => b.status === "READY_FOR_BOOK_BIBLE")
+        .map((b) => ({
+          id: b.id,
+          version: b.version,
+          title: b.workingTitle,
+        })),
+      rejected: concepts
+        .filter((c) => c.status === "REJECTED")
+        .map(summarizeConcept),
     },
     insufficientEvidence: run?.insufficientEvidence || [],
     decisions: decisions.slice(0, 20),
@@ -115,5 +170,38 @@ export async function getBooksConceptsView() {
   return {
     concepts: concepts.map(summarizeConcept),
     note: "Canonical store authoritative — Obsidian is projection only",
+  };
+}
+
+export async function getBooksInterviewView() {
+  const interviews = await listInterviews();
+  return {
+    interviews: interviews.map((i) => ({
+      id: i.id,
+      conceptId: i.bookConceptId,
+      status: i.status,
+      decisions: i.decisions.map((d) => d.decision),
+      remainingUnknowns: i.remainingUnknowns,
+      conflicts: i.conflicts,
+      updatedAt: i.updatedAt,
+    })),
+  };
+}
+
+export async function getBooksBlueprintView() {
+  const blueprints = await listBlueprints();
+  return {
+    blueprints: blueprints.map((b) => ({
+      id: b.id,
+      version: b.version,
+      status: b.status,
+      title: b.workingTitle,
+      structure: b.structure.kind,
+      chapters: b.chapters.length,
+      verification: b.verification?.status,
+      redTeam: b.verification?.redTeam.length || 0,
+      lengthMathOk: b.lengthMathOk,
+      commercialAlignment: b.commercialAlignment,
+    })),
   };
 }

@@ -296,6 +296,8 @@ export function readBooks() {
       status: status.status,
       concepts: [],
       opportunities: [],
+      interviews: [],
+      blueprints: [],
       selected: null,
       insufficientEvidence: [],
       detail: status.detail,
@@ -306,6 +308,11 @@ export function readBooks() {
     concepts: [],
     decisions: [],
     selected: null,
+  });
+  const stage2 = safeReadJson(path.join(memoryRoot(), "books", "stage2-store.json"), {
+    interviews: [],
+    blueprints: [],
+    decisions: [],
   });
   const latest = (store.runs || [])[0] || null;
   const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
@@ -327,11 +334,31 @@ export function readBooks() {
     status: o.status,
     confidence: o.confidence,
   }));
-  cacheSet("books", { concepts, opportunities, selected: store.selected });
+  const interviews = (stage2.interviews || []).slice(0, 30).map((i) => ({
+    id: i.id,
+    conceptId: i.bookConceptId,
+    status: i.status,
+    remaining: (i.remainingUnknowns || []).length,
+    decisions: (i.decisions || []).map((d) => d.decision).slice(0, 8),
+    updatedAt: i.updatedAt,
+  }));
+  const blueprints = (stage2.blueprints || []).slice(0, 30).map((b) => ({
+    id: b.id,
+    version: b.version,
+    title: b.workingTitle,
+    status: b.status,
+    structure: b.structure?.kind,
+    chapters: Array.isArray(b.chapters) ? b.chapters.length : 0,
+    verification: b.verification?.status,
+    alignment: b.commercialAlignment,
+  }));
+  cacheSet("books", { concepts, opportunities, interviews, blueprints, selected: store.selected });
   return {
     status: "CONNECTED",
     concepts,
     opportunities,
+    interviews,
+    blueprints,
     selected: store.selected || null,
     insufficientEvidence: latest?.insufficientEvidence || [],
     needsMichael: concepts.filter((c) =>
@@ -340,8 +367,12 @@ export function readBooks() {
     readyForAuthorInterview: concepts.filter(
       (c) => c.status === "READY_FOR_AUTHOR_INTERVIEW",
     ),
-    detail: concepts.length || opportunities.length ? null : "NO DATA",
-    note: "Read-only. No Publish / KDP / manuscript actions.",
+    readyForBookBible: blueprints.filter((b) => b.status === "READY_FOR_BOOK_BIBLE"),
+    detail:
+      concepts.length || opportunities.length || interviews.length || blueprints.length
+        ? null
+        : "NO DATA",
+    note: "Read-only. No Publish / KDP / manuscript / chapter draft actions.",
   };
 }
 

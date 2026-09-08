@@ -159,9 +159,8 @@ export function verifyMarketRun(
   };
 }
 
-/** Stage 1 hard gate — these tools must not draft manuscripts / publish */
+/** Stage gates — manuscript / bible / publish remain disabled through Stage 2 */
 export const STAGE1_DISABLED_TOOLS = [
-  "book_blueprint",
   "book_bible",
   "book_chapter_draft",
   "book_editorial",
@@ -171,13 +170,21 @@ export const STAGE1_DISABLED_TOOLS = [
   "kdp_upload",
 ] as const;
 
+/** @deprecated alias — Stage 2 still blocks manuscript path */
+export const STAGE2_DISABLED_TOOLS = STAGE1_DISABLED_TOOLS;
+
 export function stage1DisabledMessage(toolName: string): string {
+  return stage2DisabledMessage(toolName);
+}
+
+export function stage2DisabledMessage(toolName: string): string {
   return [
-    `STAGE 1 STOP: \`${toolName}\` is DISABLED.`,
-    "Books Stage 1 ends at concept selection / READY_FOR_AUTHOR_INTERVIEW.",
+    `BLOCKED_BY_STAGE_GATE: \`${toolName}\` is DISABLED.`,
+    "Books Stage 2 ends at Book Blueprint / READY_FOR_BOOK_BIBLE.",
     "MANUSCRIPT DRAFTING: DISABLED",
+    "CHAPTER DRAFTING: DISABLED",
     "AUTONOMOUS PUBLISHING: DISABLED",
     "KDP / RETAILER ACTIONS: DISABLED",
-    "Next after Michael + ChatGPT review: Books Stage 2 — Author Interview & Book Blueprint.",
+    "Next after Michael + ChatGPT review: Books Stage 3 — Book Bible & Long-Form Continuity.",
   ].join("\n");
 }

@@ -5,7 +5,7 @@ export type {
   DiscoveryAnswer,
   BookConceptScore as LegacyBookConceptScore,
   ChapterOutlineItem,
-  BookBlueprint,
+  BookBlueprint as LegacyBookBlueprint,
   StoryBible,
   ChapterDraft,
   EditorialReport,
@@ -15,6 +15,7 @@ export type {
 } from "@/lib/rick-books/legacy-types";
 
 export * from "@/lib/rick-books/contracts";
+export * from "@/lib/rick-books/stage2-contracts";
 
 export {
   DISCOVERY_QUESTIONS,
@@ -36,7 +37,7 @@ export {
   formatBlueprint,
   formatStoryBible,
   storyBibleToVaultNote,
-} from "@/lib/rick-books/blueprint";
+} from "@/lib/rick-books/legacy-blueprint";
 
 export {
   draftChapter,
@@ -96,6 +97,32 @@ export {
 } from "@/lib/rick-books/read-model";
 export {
   STAGE1_DISABLED_TOOLS,
+  STAGE2_DISABLED_TOOLS,
   stage1DisabledMessage,
+  stage2DisabledMessage,
 } from "@/lib/rick-books/verification";
 export { __resetBooksStage1Store } from "@/lib/rick-books/persistence";
+export { __resetBooksStage2Store } from "@/lib/rick-books/blueprint-persistence";
+export {
+  startAuthorInterview,
+  answerAuthorInterview,
+} from "@/lib/rick-books/author-interview";
+export {
+  generateBlueprint,
+  refineBlueprint,
+  approveBlueprint,
+  formatBlueprintSummary,
+} from "@/lib/rick-books/blueprint";
+export { brainstormOptions } from "@/lib/rick-books/brainstorm";
+export { verifyBlueprint } from "@/lib/rick-books/blueprint-verification";
+export { requireSelectedConcept } from "@/lib/rick-books/interview-state";
+export {
+  bookAuthorInterviewStartTool,
+  bookAuthorInterviewAnswerTool,
+  bookBrainstormTool,
+  bookBlueprintGenerateTool,
+  bookBlueprintRefineTool,
+  bookBlueprintVerifyTool,
+  bookBlueprintApproveTool,
+  bookBlueprintStatusTool,
+} from "@/lib/rick-books/pipeline";

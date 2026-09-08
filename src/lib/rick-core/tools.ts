@@ -79,6 +79,14 @@ import {
   bookConceptCompareTool,
   bookConceptRefineTool,
   bookConceptSelectTool,
+  bookAuthorInterviewStartTool,
+  bookAuthorInterviewAnswerTool,
+  bookBrainstormTool,
+  bookBlueprintGenerateTool,
+  bookBlueprintRefineTool,
+  bookBlueprintVerifyTool,
+  bookBlueprintApproveTool,
+  bookBlueprintStatusTool,
 } from "@/lib/rick-books/pipeline";
 import { stage1DisabledMessage } from "@/lib/rick-books/verification";
 import {
@@ -922,7 +930,7 @@ export const RICK_CORE_TOOLS = [
     function: {
       name: "book_blueprint",
       description:
-        "DISABLED in Books Stage 1 — Author Interview & Blueprint is Stage 2.",
+        "Retired legacy path — use book_blueprint_generate after author interview (Stage 2).",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -935,7 +943,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_bible",
-      description: "DISABLED in Books Stage 1 — no Story Bible / manuscript path yet.",
+      description: "DISABLED until Books Stage 3 — Book Bible & Continuity.",
       parameters: {
         type: "object",
         properties: {
@@ -952,7 +960,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_chapter_draft",
-      description: "DISABLED in Books Stage 1 — MANUSCRIPT DRAFTING DISABLED.",
+      description: "DISABLED — CHAPTER DRAFTING / MANUSCRIPT DRAFTING DISABLED in Stage 2.",
       parameters: {
         type: "object",
         properties: {
@@ -970,7 +978,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_editorial",
-      description: "DISABLED in Books Stage 1.",
+      description: "DISABLED in Stage 2.",
       parameters: {
         type: "object",
         properties: {
@@ -986,7 +994,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_publish_package",
-      description: "DISABLED in Books Stage 1 — no KDP/publish packaging.",
+      description: "DISABLED — no KDP/publish packaging.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -999,7 +1007,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_compliance",
-      description: "DISABLED in Books Stage 1 — KDP/retailer actions DISABLED.",
+      description: "DISABLED — KDP/retailer actions DISABLED.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1012,7 +1020,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_status",
-      description: "Books Stage 1 status — market runs, concepts, selected handoff.",
+      description: "Books status — Stage 1 concepts + Stage 2 interview/blueprint.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1093,7 +1101,7 @@ export const RICK_CORE_TOOLS = [
     function: {
       name: "book_concept_select",
       description:
-        "Books Stage 1: select/reject/defer a concept. Selection → READY_FOR_AUTHOR_INTERVIEW only. No manuscript.",
+        "Books Stage 1: select/reject/defer a concept. Selection → READY_FOR_AUTHOR_INTERVIEW only.",
       parameters: {
         type: "object",
         properties: {
@@ -1111,6 +1119,123 @@ export const RICK_CORE_TOOLS = [
           feedback: { type: "string" },
         },
         required: ["concept_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_author_interview_start",
+      description:
+        "Books Stage 2: start or resume adaptive author interview from SelectedBookConcept.",
+      parameters: {
+        type: "object",
+        properties: { concept_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_author_interview_answer",
+      description:
+        "Books Stage 2: answer interview / natural-language decisions (Make it darker, no romance, etc.).",
+      parameters: {
+        type: "object",
+        properties: {
+          interview_id: { type: "string" },
+          concept_id: { type: "string" },
+          text: { type: "string" },
+        },
+        required: ["text"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_brainstorm",
+      description: "Books Stage 2: brainstorm planning options with tradeoffs (no manuscript).",
+      parameters: {
+        type: "object",
+        properties: { concept_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_generate",
+      description:
+        "Books Stage 2: generate structured Book Blueprint from interview. No chapter prose.",
+      parameters: {
+        type: "object",
+        properties: {
+          interview_id: { type: "string" },
+          concept_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_refine",
+      description: "Books Stage 2: refine blueprint (new version; prior retained).",
+      parameters: {
+        type: "object",
+        properties: {
+          blueprint_id: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["blueprint_id", "feedback"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_verify",
+      description: "Books Stage 2: independent blueprint verification + red-team.",
+      parameters: {
+        type: "object",
+        properties: { blueprint_id: { type: "string" } },
+        required: ["blueprint_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_approve",
+      description:
+        "Books Stage 2: Michael approval → READY_FOR_BOOK_BIBLE. Does not draft manuscript.",
+      parameters: {
+        type: "object",
+        properties: {
+          blueprint_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["blueprint_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_status",
+      description: "Books Stage 2: interview + blueprint status.",
+      parameters: {
+        type: "object",
+        properties: {},
         additionalProperties: false,
       },
     },
@@ -3951,7 +4076,7 @@ export async function buildRickSystemPrompt(
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
-    "- Books Stage 1: use book_market_research / book_concept_generate / book_concept_compare / book_concept_refine / book_concept_select. Ends at READY_FOR_AUTHOR_INTERVIEW. Never draft manuscripts, blueprints, or KDP packages in Stage 1.",
+    "- Books Stage 1–2: market research → concepts → author interview → blueprint. Ends at READY_FOR_BOOK_BIBLE. Never draft manuscripts/chapters/KDP in Stage 2.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
@@ -4302,7 +4427,10 @@ export async function executeRickToolHandler(
       return r.text;
     }
     case "book_blueprint":
-      return stage1DisabledMessage("book_blueprint");
+      return (
+        "Use `book_blueprint_generate` after author interview.\n" +
+        stage1DisabledMessage("book_chapter_draft")
+      );
     case "book_bible":
       return stage1DisabledMessage("book_bible");
     case "book_chapter_draft":
@@ -4359,6 +4487,59 @@ export async function executeRickToolHandler(
         reason: args.reason != null ? String(args.reason) : undefined,
         feedback: args.feedback != null ? String(args.feedback) : undefined,
       });
+      return r.text;
+    }
+    case "book_author_interview_start": {
+      const r = await bookAuthorInterviewStartTool({
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_author_interview_answer": {
+      const r = await bookAuthorInterviewAnswerTool({
+        interviewId:
+          args.interview_id != null ? String(args.interview_id) : undefined,
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+        text: String(args.text ?? ""),
+      });
+      return r.text;
+    }
+    case "book_brainstorm": {
+      const r = await bookBrainstormTool({
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_generate": {
+      const r = await bookBlueprintGenerateTool({
+        interviewId:
+          args.interview_id != null ? String(args.interview_id) : undefined,
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_refine": {
+      const r = await bookBlueprintRefineTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+        feedback: String(args.feedback ?? ""),
+      });
+      return r.text;
+    }
+    case "book_blueprint_verify": {
+      const r = await bookBlueprintVerifyTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_blueprint_approve": {
+      const r = await bookBlueprintApproveTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_status": {
+      const r = await bookBlueprintStatusTool();
       return r.text;
     }
 

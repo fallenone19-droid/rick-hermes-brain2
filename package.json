@@ -80,6 +80,8 @@
     "audit:control-deck-analytics-stage1": "npx tsx scripts/rick-control-deck-analytics-stage1-audit.ts",
     "smoke:books-stage1": "npx tsx scripts/rick-books-stage1-smoke.ts",
     "audit:books-stage1": "npx tsx scripts/rick-books-stage1-audit.ts",
+    "smoke:books-stage2": "npx tsx scripts/rick-books-stage2-smoke.ts",
+    "audit:books-stage2": "npx tsx scripts/rick-books-stage2-audit.ts",
     "smoke:phase3": "npx tsx scripts/phase3-book-smoke.ts",
     "smoke:phase4": "npx tsx scripts/phase4-video-smoke.ts",
     "smoke:phase5": "npx tsx scripts/phase5-repurpose-smoke.ts",

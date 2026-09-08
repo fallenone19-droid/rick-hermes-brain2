@@ -11,7 +11,7 @@ import {
 } from "@/lib/rick-books/opportunity";
 import {
   challengeBookIdea,
-} from "@/lib/rick-books/blueprint";
+} from "@/lib/rick-books/legacy-blueprint";
 import {
   createBookProject,
   listBookProjects,
@@ -33,6 +33,26 @@ import {
 } from "@/lib/rick-books/obsidian";
 import { stage1DisabledMessage } from "@/lib/rick-books/verification";
 import type { MichaelBookPreferences } from "@/lib/rick-books/contracts";
+import {
+  answerAuthorInterview,
+  startAuthorInterview,
+} from "@/lib/rick-books/author-interview";
+import { brainstormOptions } from "@/lib/rick-books/brainstorm";
+import {
+  approveBlueprint,
+  generateBlueprint,
+  refineBlueprint,
+} from "@/lib/rick-books/blueprint";
+import { verifyBlueprint } from "@/lib/rick-books/blueprint-verification";
+import {
+  getBlueprint,
+  listBlueprints,
+  listInterviews,
+} from "@/lib/rick-books/blueprint-persistence";
+import {
+  projectBlueprintNote,
+  projectInterviewNote,
+} from "@/lib/rick-books/obsidian";
 
 export type BookPipelineResult = {
   project: BookProject;
@@ -117,7 +137,10 @@ export async function bookChallenge(opts: {
 export async function bookBlueprint(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_blueprint"));
+  throw new Error(
+    "Use `book_blueprint_generate` (Stage 2). Legacy book_blueprint project path is retired.\n" +
+      stage1DisabledMessage("book_chapter_draft"),
+  );
 }
 
 export async function bookBible(_opts: {
@@ -282,6 +305,119 @@ export async function bookStage1StatusTool(): Promise<{ text: string }> {
       selected
         ? `Handoff ready: ${selected.conceptId} → ${selected.handoff.nextStage}`
         : "No selected concept yet",
+    ].join("\n"),
+  };
+}
+
+export async function bookAuthorInterviewStartTool(opts?: {
+  conceptId?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await startAuthorInterview({ conceptId: opts?.conceptId });
+  return {
+    text: r.text,
+    vaultNote: r.interview ? projectInterviewNote(r.interview) : undefined,
+  };
+}
+
+export async function bookAuthorInterviewAnswerTool(opts: {
+  interviewId?: string;
+  conceptId?: string;
+  text: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await answerAuthorInterview(opts);
+  return {
+    text: r.text,
+    vaultNote: r.interview ? projectInterviewNote(r.interview) : undefined,
+  };
+}
+
+export async function bookBrainstormTool(opts?: {
+  conceptId?: string;
+}): Promise<{ text: string }> {
+  const interviews = await listInterviews();
+  const interview =
+    (opts?.conceptId
+      ? interviews.find((i) => i.bookConceptId === opts.conceptId)
+      : interviews[0]) || null;
+  if (!interview) {
+    return {
+      text: "BLOCKED: Start author interview first.",
+    };
+  }
+  return { text: brainstormOptions(interview).text };
+}
+
+export async function bookBlueprintGenerateTool(opts?: {
+  interviewId?: string;
+  conceptId?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await generateBlueprint({
+    interviewId: opts?.interviewId,
+    conceptId: opts?.conceptId,
+  });
+  return {
+    text: r.text,
+    vaultNote: r.blueprint ? projectBlueprintNote(r.blueprint) : undefined,
+  };
+}
+
+export async function bookBlueprintRefineTool(opts: {
+  blueprintId: string;
+  feedback: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await refineBlueprint(opts);
+  return {
+    text: r.text,
+    vaultNote: r.blueprint ? projectBlueprintNote(r.blueprint) : undefined,
+  };
+}
+
+export async function bookBlueprintVerifyTool(opts: {
+  blueprintId: string;
+}): Promise<{ text: string }> {
+  const bp = await getBlueprint(opts.blueprintId);
+  if (!bp) return { text: `Blueprint not found: ${opts.blueprintId}` };
+  const v = verifyBlueprint(bp);
+  return {
+    text: [
+      `Verification ${v.status}`,
+      ...v.checks.map((c) => `- [${c.ok ? "ok" : "FAIL"}] ${c.id}: ${c.detail}`),
+      "",
+      "Red team:",
+      ...v.redTeam.map((r) => `- (${r.severity}) ${r.concern}: ${r.whyMightFail}`),
+      "",
+      "Independent pass — generator does not self-certify.",
+    ].join("\n"),
+  };
+}
+
+export async function bookBlueprintApproveTool(opts: {
+  blueprintId: string;
+  reason?: string;
+}): Promise<{ text: string }> {
+  return approveBlueprint(opts);
+}
+
+export async function bookBlueprintStatusTool(): Promise<{ text: string }> {
+  const bps = await listBlueprints();
+  const interviews = await listInterviews();
+  return {
+    text: [
+      "=== Books Stage 2 status ===",
+      `Interviews: ${interviews.length}`,
+      ...interviews
+        .slice(0, 5)
+        .map((i) => `- ${i.id} [${i.status}] concept=${i.bookConceptId}`),
+      `Blueprints: ${bps.length}`,
+      ...bps
+        .slice(0, 5)
+        .map(
+          (b) =>
+            `- ${b.id} v${b.version} [${b.status}] ${b.workingTitle.slice(0, 40)}`,
+        ),
+      "MANUSCRIPT DRAFTING: DISABLED",
+      "CHAPTER DRAFTING: DISABLED",
+      "KDP / RETAILER ACTIONS: DISABLED",
     ].join("\n"),
   };
 }

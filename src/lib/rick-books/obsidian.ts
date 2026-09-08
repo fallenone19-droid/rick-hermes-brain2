@@ -101,3 +101,75 @@ export function projectSelectedNote(selected: SelectedBookConcept): {
     content,
   };
 }
+
+export function projectInterviewNote(interview: {
+  id: string;
+  bookConceptId: string;
+  status: string;
+  version: number;
+  remainingUnknowns: string[];
+  decisions: Array<{ decision: string; authority: string }>;
+  questionsAsked: Array<{ area: string; question: string }>;
+}): { relPath: string; content: string } {
+  const content = [
+    `# Author Interview — ${interview.id}`,
+    "",
+    `> Canonical: \`.hermes/memory/books/interviews/\``,
+    "",
+    `- Concept: ${interview.bookConceptId}`,
+    `- Status: ${interview.status}`,
+    `- Version: ${interview.version}`,
+    "",
+    "## Decisions",
+    ...(interview.decisions.length
+      ? interview.decisions.map((d) => `- ${d.decision} (${d.authority})`)
+      : ["- none"]),
+    "",
+    "## Remaining unknowns",
+    ...interview.remainingUnknowns.map((u) => `- ${u}`),
+  ].join("\n");
+  return {
+    relPath: `RICK/Books/Interviews/${interview.id}.md`,
+    content,
+  };
+}
+
+export function projectBlueprintNote(bp: {
+  id: string;
+  version: number;
+  status: string;
+  workingTitle: string;
+  bookType: string;
+  genre: string;
+  targetWordMin: number;
+  targetWordMax: number;
+  pov: string;
+  structure: { kind: string };
+  chapters: unknown[];
+  verification?: { status: string; redTeam: unknown[] };
+  commercialAlignment: string;
+}): { relPath: string; content: string } {
+  const content = [
+    `# Blueprint — ${bp.workingTitle}`,
+    "",
+    `> Canonical: \`.hermes/memory/books/blueprints/\` — vault edits are not source of truth.`,
+    "",
+    `- Id: ${bp.id} v${bp.version}`,
+    `- Status: ${bp.status}`,
+    `- Type: ${bp.bookType}/${bp.genre}`,
+    `- Words: ${bp.targetWordMin}–${bp.targetWordMax}`,
+    `- POV: ${bp.pov}`,
+    `- Structure: ${bp.structure.kind}`,
+    `- Chapters: ${bp.chapters.length}`,
+    `- Alignment: ${bp.commercialAlignment}`,
+    `- Verification: ${bp.verification?.status || "n/a"}`,
+    `- Red-team findings: ${bp.verification?.redTeam.length || 0}`,
+    "",
+    "MANUSCRIPT DRAFTING: DISABLED",
+    "CHAPTER DRAFTING: DISABLED",
+  ].join("\n");
+  return {
+    relPath: `RICK/Books/Blueprints/${bp.id}_v${bp.version}.md`,
+    content,
+  };
+}

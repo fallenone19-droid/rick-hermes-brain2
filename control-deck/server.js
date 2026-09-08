@@ -631,17 +631,17 @@ function booksOverviewPage(req, res) {
   if (!requireAuth(req, res)) return;
   const r = isRickIntegrationEnabled()
     ? readBooks()
-    : { status: "DISABLED", concepts: [], opportunities: [], insufficientEvidence: [], detail: "Rick integration off" };
+    : { status: "DISABLED", concepts: [], opportunities: [], interviews: [], blueprints: [], insufficientEvidence: [], detail: "Rick integration off" };
   const selected = r.selected
     ? `<p class="note">Selected: <code>${escapeHtml(r.selected.conceptId)}</code> → ${escapeHtml(r.selected.status || "READY_FOR_AUTHOR_INTERVIEW")}</p>`
     : `<p class="note">No selected concept yet.</p>`;
   const body = `
     <section>
       <h1>Books</h1>
-      <p class="lede">Books Stage 1 — market intelligence &amp; concept selection. No manuscript · No KDP · No publish.</p>
-      <p class="pill">MANUSCRIPT DRAFTING DISABLED · KDP / RETAILER ACTIONS DISABLED · AUTONOMOUS PUBLISHING DISABLED</p>
-      <p class="note">Command Center: Market opportunities · Concepts · Needs Michael · Selected · Ready for Author Interview</p>
-      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a></p>
+      <p class="lede">Books Stage 2 — author interview &amp; blueprint. No manuscript · No chapter draft · No KDP · No publish.</p>
+      <p class="pill">MANUSCRIPT DRAFTING DISABLED · CHAPTER DRAFTING DISABLED · KDP / RETAILER ACTIONS DISABLED</p>
+      <p class="note">Command Center: Selected · Interview · Needs Michael · Blueprint · Verification · Ready for Book Bible</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a></p>
       ${selected}
       ${
         r.status !== "CONNECTED"
@@ -1087,6 +1087,46 @@ const server = http.createServer(async (req, res) => {
           c.confidence,
           c.status,
           c.hook,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/interview" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Author interviews",
+        ["Interview", "Concept", "Status", "Remaining", "Decisions", "Updated"],
+        (r.interviews || []).map((i) => [
+          i.id,
+          i.conceptId,
+          i.status,
+          i.remaining,
+          (i.decisions || []).join(", "),
+          i.updatedAt,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/blueprint" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book blueprints",
+        ["Blueprint", "Ver", "Title", "Status", "Structure", "Chapters", "Verify", "Alignment"],
+        (r.blueprints || []).map((b) => [
+          b.id,
+          b.version,
+          b.title,
+          b.status,
+          b.structure,
+          b.chapters,
+          b.verification,
+          b.alignment,
         ]),
         r.status,
         r.detail || r.note,
