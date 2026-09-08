@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-08T22:14:50.002Z",
-  "currentStageId": null,
+  "updatedAt": "2026-09-08T22:29:03.104Z",
+  "currentStageId": "books-stage6",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -568,13 +568,13 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage6.json",
-      "notes": "APPROVED — Publishing Prep only. PUBLISHING PREP != PUBLISHING. KDP/retailer writes/spend/deploy DISABLED. reviewAfter=true STOP.",
+      "notes": "APPROVED — Publishing Prep only. PUBLISHING PREP != PUBLISHING. KDP/retailer writes/spend/deploy DISABLED. reviewAfter=true STOP. | auto-review HUMAN_REVIEW_REQUIRED rev_a5e622f3839e498b: All required implementation and deliverables for Books Stage 6 have been completed and verified. Smoke tests, audits, security, and autonomy regressions all passed with no issues. Safety gates are intact with no unauthorized publishing or spending enabled. The stage complies fully with its scope of preparing publishing-ready artifacts without live retailer actions. Evidence is sufficient and consistent. No blockers or human gates are present. The next planned stage 'learning-system-phase-a' is recommended for progression. | auto-review APPROVE rev_b7a103643eb84619",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "books-stage6",
       "name": "Rick Books Stage 6 — Publishing Prep",
       "lane": "books",
-      "status": "APPROVED",
+      "status": "PASS",
       "sequence": 250,
       "dependsOn": [
         "books-stage5"
@@ -583,7 +583,9 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

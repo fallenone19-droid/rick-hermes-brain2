@@ -1,7 +1,7 @@
 {
-  "lastStage": "books-stage5",
-  "lastStatus": "PASS",
-  "lastRunId": null,
+  "lastStage": "books-stage6",
+  "lastStatus": "REVIEW_REQUIRED",
+  "lastRunId": "run_books-stage6_mtt8pdtu_il60",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -25,7 +25,7 @@
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-08T21:54:06.636Z",
+  "updatedAt": "2026-09-08T22:27:31.950Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",

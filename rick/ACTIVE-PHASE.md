@@ -1,14 +1,14 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Books Stage 6 — Publishing Prep APPROVED** (running / reviewAfter STOP)  
+**Current:** **Books Stage 6 — Publishing Prep PASS** (OpenAI review APPROVE) — **STOPPED** (`reviewAfter=true`, no auto-continue)  
 **Updated:** 2026-09-08
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)
-- Stage 6: **APPROVED** — Publishing Prep only (`PUBLISHING PREP != PUBLISHING`)
-- **NEXT APPROVED STAGE: books-stage6**
-- **AUTO-CONTINUE: NO** (`reviewAfter=true`, `allowedAutoContinue=false`)
+- Stage 6: **PASS** — Publishing Prep complete (`PUBLISHING PREP != PUBLISHING`)
+- **NEXT APPROVED STAGE: NONE**
+- **AUTO-CONTINUE: NO**
 
-**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no post-Stage-6 retailer write approval.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no post-Stage-6 retailer write capability.
 
 OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).
