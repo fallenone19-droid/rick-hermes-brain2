@@ -173,3 +173,99 @@ export function projectBlueprintNote(bp: {
     content,
   };
 }
+
+export function projectBibleNote(bible: {
+  id: string;
+  version: number;
+  status: string;
+  workingTitle: string;
+  continuityScore: string;
+  characters: unknown[];
+  threads: unknown[];
+  issues: Array<{ issueStatus: string; severity: string; title: string }>;
+  openQuestions: unknown[];
+  verification?: { verificationStatus: string };
+}): { relPath: string; content: string } {
+  const openIssues = bible.issues.filter((i) => i.issueStatus === "OPEN");
+  const content = [
+    `# Book Bible — ${bible.workingTitle}`,
+    "",
+    `> Canonical: \`.hermes/memory/books/bibles/\` — vault edits are not source of truth.`,
+    "",
+    `- Id: ${bible.id} v${bible.version}`,
+    `- Status: ${bible.status}`,
+    `- Continuity: ${bible.continuityScore}`,
+    `- Characters: ${bible.characters.length}`,
+    `- Threads: ${bible.threads.length}`,
+    `- Open questions: ${bible.openQuestions.length}`,
+    `- Verification: ${bible.verification?.verificationStatus || "n/a"}`,
+    "",
+    "## Open issues",
+    ...(openIssues.length
+      ? openIssues
+          .slice(0, 20)
+          .map((i) => `- [${i.severity}] ${i.title}`)
+      : ["- none"]),
+    "",
+    "CHAPTER DRAFTING: DISABLED",
+    "SCENE DRAFTING: DISABLED",
+  ].join("\n");
+  return {
+    relPath: `RICK/Books/Bibles/${bible.id}_v${bible.version}.md`,
+    content,
+  };
+}
+
+export function projectContinuityNote(bible: {
+  id: string;
+  continuityScore: string;
+  issues: Array<{ severity: string; title: string; issueStatus: string }>;
+}): { relPath: string; content: string } {
+  return {
+    relPath: `RICK/Books/Continuity/${bible.id}.md`,
+    content: [
+      `# Continuity — ${bible.id}`,
+      "",
+      `> Canonical store wins over this projection.`,
+      "",
+      `- Score: ${bible.continuityScore}`,
+      "",
+      "## Issues",
+      ...bible.issues
+        .filter((i) => i.issueStatus === "OPEN")
+        .map((i) => `- [${i.severity}] ${i.title}`),
+    ].join("\n"),
+  };
+}
+
+export function projectTimelineNote(bible: {
+  id: string;
+  timeline: Array<{ event: string; when: unknown }>;
+}): { relPath: string; content: string } {
+  return {
+    relPath: `RICK/Books/Timelines/${bible.id}.md`,
+    content: [
+      `# Timeline — ${bible.id}`,
+      "",
+      ...bible.timeline.map(
+        (t) => `- ${t.event} — ${JSON.stringify(t.when)}`,
+      ),
+    ].join("\n"),
+  };
+}
+
+export function projectThreadsNote(bible: {
+  id: string;
+  threads: Array<{ threadId: string; threadStatus: string; description: string }>;
+}): { relPath: string; content: string } {
+  return {
+    relPath: `RICK/Books/Threads/${bible.id}.md`,
+    content: [
+      `# Threads — ${bible.id}`,
+      "",
+      ...bible.threads.map(
+        (t) => `- [${t.threadStatus}] ${t.threadId}: ${t.description}`,
+      ),
+    ].join("\n"),
+  };
+}

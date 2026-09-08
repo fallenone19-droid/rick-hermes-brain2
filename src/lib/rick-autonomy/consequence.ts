@@ -462,6 +462,64 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "READ_ONLY",
       semantics: "PLAN",
     },
+    book_bible_generate: {
+      name: "book_bible_generate",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Generate book bible / continuity (no prose)",
+    },
+    book_bible_status: {
+      name: "book_bible_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_bible_verify: {
+      name: "book_bible_verify",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_bible_approve: {
+      name: "book_bible_approve",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Approve bible for drafting factory handoff — no draft",
+    },
+    book_canon_query: {
+      name: "book_canon_query",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_continuity_check: {
+      name: "book_continuity_check",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_timeline_query: {
+      name: "book_timeline_query",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_thread_query: {
+      name: "book_thread_query",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_retcon_propose: {
+      name: "book_retcon_propose",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_retcon_approve: {
+      name: "book_retcon_approve",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Apply approved retcon to canon only",
+    },
+    book_context_build: {
+      name: "book_context_build",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
     purchase: {
       name: "purchase",
       consequence: "FINANCIAL",

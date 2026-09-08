@@ -31,7 +31,6 @@ import {
   projectMarketRunNote,
   projectSelectedNote,
 } from "@/lib/rick-books/obsidian";
-import { stage1DisabledMessage } from "@/lib/rick-books/verification";
 import type { MichaelBookPreferences } from "@/lib/rick-books/contracts";
 import {
   answerAuthorInterview,
@@ -50,9 +49,29 @@ import {
   listInterviews,
 } from "@/lib/rick-books/blueprint-persistence";
 import {
+  projectBibleNote,
   projectBlueprintNote,
+  projectContinuityNote,
   projectInterviewNote,
+  projectThreadsNote,
+  projectTimelineNote,
 } from "@/lib/rick-books/obsidian";
+import {
+  approveBookBible,
+  approveRetcon,
+  bookBibleStatus,
+  generateBookBible,
+  proposeRetcon,
+  verifyBibleTool,
+} from "@/lib/rick-books/book-bible";
+import { getBible } from "@/lib/rick-books/continuity-persistence";
+import { queryCanon } from "@/lib/rick-books/canon-store";
+import { runAllContinuityChecks } from "@/lib/rick-books/continuity-checks";
+import {
+  buildDraftingContextPackage,
+  formatContextPackage,
+} from "@/lib/rick-books/continuity-read-model";
+import { stage3DisabledMessage } from "@/lib/rick-books/verification";
 
 export type BookPipelineResult = {
   project: BookProject;
@@ -139,40 +158,46 @@ export async function bookBlueprint(_opts: {
 }): Promise<BookPipelineResult> {
   throw new Error(
     "Use `book_blueprint_generate` (Stage 2). Legacy book_blueprint project path is retired.\n" +
-      stage1DisabledMessage("book_chapter_draft"),
+      stage3DisabledMessage("book_chapter_draft"),
   );
 }
 
-export async function bookBible(_opts: {
-  projectId: string;
-}): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_bible"));
+export async function bookBible(_opts?: {
+  projectId?: string;
+}): Promise<{ text: string }> {
+  const status = await bookBibleStatus();
+  return {
+    text: [
+      "Legacy `book_bible` → prefer `book_bible_generate` / `book_bible_status`.",
+      status,
+    ].join("\n"),
+  };
 }
 
 export async function bookChapterDraft(_opts: {
   projectId: string;
   chapterNumber: number;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_chapter_draft"));
+  throw new Error(stage3DisabledMessage("book_chapter_draft"));
 }
 
 export async function bookEditorial(_opts: {
   projectId: string;
   chapterNumber?: number;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_editorial"));
+  throw new Error(stage3DisabledMessage("book_editorial"));
 }
 
 export async function bookPublishPackage(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_publish_package"));
+  throw new Error(stage3DisabledMessage("book_publish_package"));
 }
 
 export async function bookCompliance(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage1DisabledMessage("book_compliance"));
+  throw new Error(stage3DisabledMessage("book_compliance"));
 }
 
 export async function bookStatus(opts?: {
@@ -420,4 +445,148 @@ export async function bookBlueprintStatusTool(): Promise<{ text: string }> {
       "KDP / RETAILER ACTIONS: DISABLED",
     ].join("\n"),
   };
+}
+
+export async function bookBibleGenerateTool(opts?: {
+  blueprintId?: string;
+}): Promise<{
+  text: string;
+  vaultNotes?: Array<{ relPath: string; content: string }>;
+}> {
+  const r = await generateBookBible({ blueprintId: opts?.blueprintId });
+  if (!r.bible) return { text: r.text };
+  return {
+    text: r.text,
+    vaultNotes: [
+      projectBibleNote(r.bible),
+      projectContinuityNote(r.bible),
+      projectTimelineNote(r.bible),
+      projectThreadsNote(r.bible),
+    ],
+  };
+}
+
+export async function bookBibleStatusTool(): Promise<{ text: string }> {
+  return { text: await bookBibleStatus() };
+}
+
+export async function bookBibleVerifyTool(opts: {
+  bibleId: string;
+}): Promise<{ text: string }> {
+  return verifyBibleTool(opts);
+}
+
+export async function bookBibleApproveTool(opts: {
+  bibleId: string;
+  reason?: string;
+}): Promise<{ text: string }> {
+  return approveBookBible(opts);
+}
+
+export async function bookCanonQueryTool(opts: {
+  bibleId: string;
+  query: string;
+}): Promise<{ text: string }> {
+  const bible = await getBible(opts.bibleId);
+  if (!bible) return { text: `Book Bible not found: ${opts.bibleId}` };
+  const r = queryCanon(bible, opts.query);
+  return {
+    text: [
+      r.note,
+      ...r.facts.map(
+        (f) =>
+          `- [${f.factStatus}/${f.canonProvenance.origin}] ${f.key}=${f.value}`,
+      ),
+    ].join("\n"),
+  };
+}
+
+export async function bookContinuityCheckTool(opts: {
+  bibleId: string;
+}): Promise<{ text: string }> {
+  const bible = await getBible(opts.bibleId);
+  if (!bible) return { text: `Book Bible not found: ${opts.bibleId}` };
+  const issues = runAllContinuityChecks(bible);
+  return {
+    text: [
+      `Continuity check: ${issues.length} issues`,
+      ...issues.map(
+        (i) =>
+          `- [${i.severity}/${i.code}] ${i.title}: ${i.explanation} → ${i.proposedFix}`,
+      ),
+      "No silent autofix.",
+    ].join("\n"),
+  };
+}
+
+export async function bookTimelineQueryTool(opts: {
+  bibleId: string;
+}): Promise<{ text: string }> {
+  const bible = await getBible(opts.bibleId);
+  if (!bible) return { text: `Book Bible not found: ${opts.bibleId}` };
+  return {
+    text: bible.timeline
+      .map((e) => `- ${e.event} | ${JSON.stringify(e.when)} | ${e.location || ""}`)
+      .join("\n"),
+  };
+}
+
+export async function bookThreadQueryTool(opts: {
+  bibleId: string;
+}): Promise<{ text: string }> {
+  const bible = await getBible(opts.bibleId);
+  if (!bible) return { text: `Book Bible not found: ${opts.bibleId}` };
+  return {
+    text: [
+      ...bible.threads.map(
+        (t) => `- [${t.threadStatus}] ${t.threadId}: ${t.description}`,
+      ),
+      "",
+      "Setups/payoffs:",
+      ...bible.setupsPayoffs.map(
+        (s) => `- [${s.linkStatus}] ${s.setup} → ${s.intendedPayoff}`,
+      ),
+    ].join("\n"),
+  };
+}
+
+export async function bookRetconProposeTool(opts: {
+  bibleId: string;
+  targetFactId: string;
+  newValue: string;
+  reason: string;
+}): Promise<{ text: string }> {
+  return proposeRetcon(opts);
+}
+
+export async function bookRetconApproveTool(opts: {
+  bibleId: string;
+  retconId: string;
+  approve?: boolean;
+}): Promise<{ text: string }> {
+  return approveRetcon({
+    bibleId: opts.bibleId,
+    retconId: opts.retconId,
+    approve: opts.approve !== false,
+  });
+}
+
+export async function bookContextBuildTool(opts: {
+  bibleId: string;
+  chapterNumber: number;
+  sceneId?: string;
+}): Promise<{ text: string }> {
+  const bible = await getBible(opts.bibleId);
+  if (!bible) return { text: `Book Bible not found: ${opts.bibleId}` };
+  const pkg = buildDraftingContextPackage({
+    bible,
+    chapterNumber: opts.chapterNumber,
+    sceneId: opts.sceneId,
+  });
+  return { text: formatContextPackage(pkg) };
+}
+
+/** Attempt to draft chapter — always gated */
+export async function bookChapterDraftBlocked(): Promise<{ text: string }> {
+  return { text: stage3DisabledMessage("book_chapter_draft") };
 }

@@ -12,6 +12,7 @@ import {
   listBlueprints,
   listInterviews,
 } from "./blueprint-persistence";
+import { listBibles } from "./continuity-persistence";
 
 export async function getBooksDashboard() {
   const run = await getLatestMarketRun();
@@ -20,12 +21,14 @@ export async function getBooksDashboard() {
   const decisions = await listDecisions();
   const interviews = await listInterviews();
   const blueprints = await listBlueprints();
+  const bibles = await listBibles();
   return {
     latestRunId: run?.id || null,
     freshness: run?.freshness || "UNKNOWN",
     safety: {
       manuscriptDrafting: "DISABLED",
       chapterDrafting: "DISABLED",
+      sceneDrafting: "DISABLED",
       autonomousPublishing: "DISABLED",
       kdpRetailerActions: "DISABLED",
       autonomousSpending: "DISABLED",
@@ -37,6 +40,8 @@ export async function getBooksDashboard() {
       "Answer Interview",
       "Generate Blueprint",
       "Approve Blueprint",
+      "Generate Book Bible",
+      "Approve Book Bible",
       "Reject",
       "Defer",
       "View Evidence",
@@ -47,6 +52,7 @@ export async function getBooksDashboard() {
       "Upload to KDP",
       "Draft Manuscript",
       "Draft Chapter",
+      "Draft Scene",
       "Generate Full Book",
       "Buy Ads",
     ],
@@ -106,6 +112,45 @@ export async function getBooksDashboard() {
       })),
       readyForBookBible: blueprints
         .filter((b) => b.status === "READY_FOR_BOOK_BIBLE")
+        .map((b) => ({
+          id: b.id,
+          version: b.version,
+          title: b.workingTitle,
+        })),
+      bookBibles: bibles.slice(0, 10).map((b) => ({
+        id: b.id,
+        version: b.version,
+        status: b.status,
+        title: b.workingTitle,
+        continuityScore: b.continuityScore,
+        openIssues: b.issues.filter((i) => i.issueStatus === "OPEN").length,
+      })),
+      continuityIssues: bibles.flatMap((b) =>
+        b.issues
+          .filter((i) => i.issueStatus === "OPEN")
+          .slice(0, 10)
+          .map((i) => ({
+            bibleId: b.id,
+            severity: i.severity,
+            code: i.code,
+            title: i.title,
+          })),
+      ),
+      openThreads: bibles.flatMap((b) =>
+        b.threads
+          .filter((t) =>
+            ["OPEN", "ACTIVE", "DORMANT"].includes(t.threadStatus),
+          )
+          .slice(0, 10)
+          .map((t) => ({
+            bibleId: b.id,
+            threadId: t.threadId,
+            status: t.threadStatus,
+            description: t.description,
+          })),
+      ),
+      readyForDraftingFactory: bibles
+        .filter((b) => b.status === "READY_FOR_DRAFTING_FACTORY")
         .map((b) => ({
           id: b.id,
           version: b.version,
@@ -185,6 +230,84 @@ export async function getBooksInterviewView() {
       conflicts: i.conflicts,
       updatedAt: i.updatedAt,
     })),
+  };
+}
+
+export async function getBooksBibleView() {
+  const bibles = await listBibles();
+  return {
+    bibles: bibles.map((b) => ({
+      id: b.id,
+      version: b.version,
+      status: b.status,
+      title: b.workingTitle,
+      continuityScore: b.continuityScore,
+      characters: b.characters.length,
+      threads: b.threads.length,
+      openIssues: b.issues.filter((i) => i.issueStatus === "OPEN").length,
+      openQuestions: b.openQuestions.filter((q) => q.questionStatus !== "RESOLVED")
+        .length,
+      verification: b.verification?.verificationStatus,
+    })),
+    note: "Canonical bibles under .hermes/memory/books/bibles/ — no Draft Chapter",
+  };
+}
+
+export async function getBooksContinuityView() {
+  const bibles = await listBibles();
+  return {
+    issues: bibles.flatMap((b) =>
+      b.issues.map((i) => ({
+        bibleId: b.id,
+        code: i.code,
+        severity: i.severity,
+        status: i.issueStatus,
+        title: i.title,
+      })),
+    ),
+    scores: bibles.map((b) => ({
+      bibleId: b.id,
+      score: b.continuityScore,
+    })),
+  };
+}
+
+export async function getBooksTimelineView() {
+  const bibles = await listBibles();
+  return {
+    timelines: bibles.map((b) => ({
+      bibleId: b.id,
+      events: b.timeline.map((e) => ({
+        event: e.event,
+        when: e.when,
+        location: e.location,
+        chapter: e.chapter,
+      })),
+    })),
+  };
+}
+
+export async function getBooksThreadsView() {
+  const bibles = await listBibles();
+  return {
+    threads: bibles.flatMap((b) =>
+      b.threads.map((t) => ({
+        bibleId: b.id,
+        threadId: t.threadId,
+        status: t.threadStatus,
+        type: t.threadType,
+        description: t.description,
+        plannedResolution: t.plannedResolution,
+      })),
+    ),
+    setupsPayoffs: bibles.flatMap((b) =>
+      b.setupsPayoffs.map((s) => ({
+        bibleId: b.id,
+        status: s.linkStatus,
+        setup: s.setup,
+        payoff: s.intendedPayoff,
+      })),
+    ),
   };
 }
 

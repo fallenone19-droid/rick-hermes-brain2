@@ -159,9 +159,11 @@ export function verifyMarketRun(
   };
 }
 
-/** Stage gates — manuscript / bible / publish remain disabled through Stage 2 */
+/**
+ * Stage gates — manuscript / chapter prose / publish remain disabled through Stage 3.
+ * Stage 3 enables book_bible_* continuity tools; legacy book_bible redirects.
+ */
 export const STAGE1_DISABLED_TOOLS = [
-  "book_bible",
   "book_chapter_draft",
   "book_editorial",
   "book_publish_package",
@@ -170,21 +172,28 @@ export const STAGE1_DISABLED_TOOLS = [
   "kdp_upload",
 ] as const;
 
-/** @deprecated alias — Stage 2 still blocks manuscript path */
+/** @deprecated alias */
 export const STAGE2_DISABLED_TOOLS = STAGE1_DISABLED_TOOLS;
+export const STAGE3_DISABLED_TOOLS = STAGE1_DISABLED_TOOLS;
 
 export function stage1DisabledMessage(toolName: string): string {
-  return stage2DisabledMessage(toolName);
+  return stage3DisabledMessage(toolName);
 }
 
 export function stage2DisabledMessage(toolName: string): string {
+  return stage3DisabledMessage(toolName);
+}
+
+export function stage3DisabledMessage(toolName: string): string {
   return [
     `BLOCKED_BY_STAGE_GATE: \`${toolName}\` is DISABLED.`,
-    "Books Stage 2 ends at Book Blueprint / READY_FOR_BOOK_BIBLE.",
-    "MANUSCRIPT DRAFTING: DISABLED",
+    "Books Stage 3 ends at Book Bible / READY_FOR_DRAFTING_FACTORY.",
     "CHAPTER DRAFTING: DISABLED",
+    "SCENE DRAFTING: DISABLED",
+    "MANUSCRIPT GENERATION: DISABLED",
     "AUTONOMOUS PUBLISHING: DISABLED",
     "KDP / RETAILER ACTIONS: DISABLED",
-    "Next after Michael + ChatGPT review: Books Stage 3 — Book Bible & Long-Form Continuity.",
+    "AUTONOMOUS SPENDING: DISABLED",
+    "Next after Michael + ChatGPT review: Books Stage 4 — Drafting Factory.",
   ].join("\n");
 }

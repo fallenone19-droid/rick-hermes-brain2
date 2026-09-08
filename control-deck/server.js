@@ -631,17 +631,17 @@ function booksOverviewPage(req, res) {
   if (!requireAuth(req, res)) return;
   const r = isRickIntegrationEnabled()
     ? readBooks()
-    : { status: "DISABLED", concepts: [], opportunities: [], interviews: [], blueprints: [], insufficientEvidence: [], detail: "Rick integration off" };
+    : { status: "DISABLED", concepts: [], opportunities: [], interviews: [], blueprints: [], bibles: [], insufficientEvidence: [], detail: "Rick integration off" };
   const selected = r.selected
     ? `<p class="note">Selected: <code>${escapeHtml(r.selected.conceptId)}</code> → ${escapeHtml(r.selected.status || "READY_FOR_AUTHOR_INTERVIEW")}</p>`
     : `<p class="note">No selected concept yet.</p>`;
   const body = `
     <section>
       <h1>Books</h1>
-      <p class="lede">Books Stage 2 — author interview &amp; blueprint. No manuscript · No chapter draft · No KDP · No publish.</p>
-      <p class="pill">MANUSCRIPT DRAFTING DISABLED · CHAPTER DRAFTING DISABLED · KDP / RETAILER ACTIONS DISABLED</p>
-      <p class="note">Command Center: Selected · Interview · Needs Michael · Blueprint · Verification · Ready for Book Bible</p>
-      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a></p>
+      <p class="lede">Books Stage 3 — Book Bible &amp; long-form continuity. No manuscript · No chapter/scene draft · No KDP · No publish.</p>
+      <p class="pill">CHAPTER DRAFTING DISABLED · SCENE DRAFTING DISABLED · MANUSCRIPT DISABLED · KDP / RETAILER ACTIONS DISABLED</p>
+      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity Issues · Open Threads · Needs Michael · Ready for Drafting Factory</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a></p>
       ${selected}
       ${
         r.status !== "CONNECTED"
@@ -1128,6 +1128,92 @@ const server = http.createServer(async (req, res) => {
           b.verification,
           b.alignment,
         ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/bible" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book Bibles (read-only — no Draft Chapter)",
+        ["Bible", "Ver", "Title", "Status", "Continuity", "Chars", "Threads", "Issues", "Verify"],
+        (r.bibles || []).map((b) => [
+          b.id,
+          b.version,
+          b.title,
+          b.status,
+          b.continuityScore,
+          b.characters,
+          b.threads,
+          b.openIssues,
+          b.verification,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/continuity" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Continuity issues",
+        ["Bible", "Severity", "Code", "Title", "Status"],
+        (r.continuityIssues || []).map((i) => [
+          i.bibleId,
+          i.severity,
+          i.code,
+          i.title,
+          i.status,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/timeline" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Canonical timeline",
+        ["Bible", "Event", "When", "Location", "Chapter"],
+        (r.timeline || []).map((e) => [
+          e.bibleId,
+          e.event,
+          e.when,
+          e.location,
+          e.chapter,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/threads" && method === "GET") {
+      const r = readBooks();
+      const rows = [
+        ...(r.threads || []).map((t) => [
+          "thread",
+          t.bibleId,
+          t.threadId,
+          t.status,
+          t.description,
+        ]),
+        ...(r.setupsPayoffs || []).map((s) => [
+          "setup/payoff",
+          s.bibleId,
+          s.status,
+          s.setup,
+          s.payoff,
+        ]),
+      ];
+      return rickTablePage(
+        req,
+        res,
+        "Open threads & setup/payoff",
+        ["Kind", "Bible", "Key", "Status", "Detail"],
+        rows,
         r.status,
         r.detail || r.note,
       );

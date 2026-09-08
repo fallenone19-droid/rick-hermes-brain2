@@ -87,8 +87,20 @@ import {
   bookBlueprintVerifyTool,
   bookBlueprintApproveTool,
   bookBlueprintStatusTool,
+  bookBibleGenerateTool,
+  bookBibleStatusTool,
+  bookBibleVerifyTool,
+  bookBibleApproveTool,
+  bookCanonQueryTool,
+  bookContinuityCheckTool,
+  bookTimelineQueryTool,
+  bookThreadQueryTool,
+  bookRetconProposeTool,
+  bookRetconApproveTool,
+  bookContextBuildTool,
+  bookBible,
 } from "@/lib/rick-books/pipeline";
-import { stage1DisabledMessage } from "@/lib/rick-books/verification";
+import { stage3DisabledMessage } from "@/lib/rick-books/verification";
 import {
   videoDiscoverStart,
   videoDiscoverAnswer,
@@ -943,7 +955,8 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_bible",
-      description: "DISABLED until Books Stage 3 — Book Bible & Continuity.",
+      description:
+        "Books Stage 3: legacy alias → book_bible_status / book_bible_generate. No prose.",
       parameters: {
         type: "object",
         properties: {
@@ -951,7 +964,6 @@ export const RICK_CORE_TOOLS = [
           write_vault: { type: "boolean" },
           approved: { type: "boolean" },
         },
-        required: ["project_id"],
         additionalProperties: false,
       },
     },
@@ -1240,7 +1252,171 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
-,
+  {
+    type: "function",
+    function: {
+      name: "book_bible_generate",
+      description:
+        "Books Stage 3: generate Book Bible + continuity memory from READY_FOR_BOOK_BIBLE blueprint. No prose.",
+      parameters: {
+        type: "object",
+        properties: { blueprint_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_status",
+      description: "Books Stage 3: Book Bible / continuity status.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_verify",
+      description:
+        "Books Stage 3: independent continuity verification + red-team (no self-certify).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_approve",
+      description:
+        "Books Stage 3: Michael approval → READY_FOR_DRAFTING_FACTORY. Does not draft chapters.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_canon_query",
+      description: "Books Stage 3: query canonical facts (canonical store wins).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          query: { type: "string" },
+        },
+        required: ["bible_id", "query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_continuity_check",
+      description: "Books Stage 3: run continuity contradiction checks (no autofix).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_timeline_query",
+      description: "Books Stage 3: query canonical timeline.",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_thread_query",
+      description: "Books Stage 3: query plot threads + setup/payoff.",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_retcon_propose",
+      description:
+        "Books Stage 3: propose retcon with impact analysis (canon unchanged until approve).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          target_fact_id: { type: "string" },
+          new_value: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["bible_id", "target_fact_id", "new_value", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_retcon_approve",
+      description: "Books Stage 3: approve/reject retcon. Only approved retcons alter canon.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          retcon_id: { type: "string" },
+          approve: { type: "boolean" },
+        },
+        required: ["bible_id", "retcon_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_context_build",
+      description:
+        "Books Stage 3: build DraftingContextPackage for a chapter/scene (no prose).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -4076,7 +4252,7 @@ export async function buildRickSystemPrompt(
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
-    "- Books Stage 1–2: market research → concepts → author interview → blueprint. Ends at READY_FOR_BOOK_BIBLE. Never draft manuscripts/chapters/KDP in Stage 2.",
+    "- Books Stage 1–3: market → concepts → interview → blueprint → Book Bible/continuity. Ends at READY_FOR_DRAFTING_FACTORY. Never draft manuscripts/chapters/scenes/KDP in Stage 3.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
@@ -4429,18 +4605,20 @@ export async function executeRickToolHandler(
     case "book_blueprint":
       return (
         "Use `book_blueprint_generate` after author interview.\n" +
-        stage1DisabledMessage("book_chapter_draft")
+        stage3DisabledMessage("book_chapter_draft")
       );
-    case "book_bible":
-      return stage1DisabledMessage("book_bible");
+    case "book_bible": {
+      const r = await bookBible();
+      return r.text;
+    }
     case "book_chapter_draft":
-      return stage1DisabledMessage("book_chapter_draft");
+      return stage3DisabledMessage("book_chapter_draft");
     case "book_editorial":
-      return stage1DisabledMessage("book_editorial");
+      return stage3DisabledMessage("book_editorial");
     case "book_publish_package":
-      return stage1DisabledMessage("book_publish_package");
+      return stage3DisabledMessage("book_publish_package");
     case "book_compliance":
-      return stage1DisabledMessage("book_compliance");
+      return stage3DisabledMessage("book_compliance");
     case "book_market_research": {
       const r = await bookMarketResearchTool({
         intent: String(args.intent ?? ""),
@@ -4540,6 +4718,80 @@ export async function executeRickToolHandler(
     }
     case "book_blueprint_status": {
       const r = await bookBlueprintStatusTool();
+      return r.text;
+    }
+    case "book_bible_generate": {
+      const r = await bookBibleGenerateTool({
+        blueprintId:
+          args.blueprint_id != null ? String(args.blueprint_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_bible_status": {
+      const r = await bookBibleStatusTool();
+      return r.text;
+    }
+    case "book_bible_verify": {
+      const r = await bookBibleVerifyTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_bible_approve": {
+      const r = await bookBibleApproveTool({
+        bibleId: String(args.bible_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_canon_query": {
+      const r = await bookCanonQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+        query: String(args.query ?? ""),
+      });
+      return r.text;
+    }
+    case "book_continuity_check": {
+      const r = await bookContinuityCheckTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_timeline_query": {
+      const r = await bookTimelineQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_thread_query": {
+      const r = await bookThreadQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_retcon_propose": {
+      const r = await bookRetconProposeTool({
+        bibleId: String(args.bible_id ?? ""),
+        targetFactId: String(args.target_fact_id ?? ""),
+        newValue: String(args.new_value ?? ""),
+        reason: String(args.reason ?? ""),
+      });
+      return r.text;
+    }
+    case "book_retcon_approve": {
+      const r = await bookRetconApproveTool({
+        bibleId: String(args.bible_id ?? ""),
+        retconId: String(args.retcon_id ?? ""),
+        approve: args.approve !== false,
+      });
+      return r.text;
+    }
+    case "book_context_build": {
+      const r = await bookContextBuildTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+      });
       return r.text;
     }
 

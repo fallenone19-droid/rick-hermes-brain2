@@ -314,6 +314,11 @@ export function readBooks() {
     blueprints: [],
     decisions: [],
   });
+  const stage3 = safeReadJson(path.join(memoryRoot(), "books", "stage3-store.json"), {
+    bibles: [],
+    issues: [],
+    retcons: [],
+  });
   const latest = (store.runs || [])[0] || null;
   const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
     id: c.id,
@@ -352,27 +357,107 @@ export function readBooks() {
     verification: b.verification?.status,
     alignment: b.commercialAlignment,
   }));
-  cacheSet("books", { concepts, opportunities, interviews, blueprints, selected: store.selected });
+  const bibles = (stage3.bibles || []).slice(0, 30).map((b) => ({
+    id: b.id,
+    version: b.version,
+    title: b.workingTitle,
+    status: b.status,
+    continuityScore: b.continuityScore,
+    characters: Array.isArray(b.characters) ? b.characters.length : 0,
+    threads: Array.isArray(b.threads) ? b.threads.length : 0,
+    openIssues: Array.isArray(b.issues)
+      ? b.issues.filter((i) => i.issueStatus === "OPEN").length
+      : 0,
+    openQuestions: Array.isArray(b.openQuestions)
+      ? b.openQuestions.filter((q) => q.questionStatus !== "RESOLVED").length
+      : 0,
+    verification: b.verification?.verificationStatus,
+  }));
+  const continuityIssues = (stage3.bibles || []).flatMap((b) =>
+    (b.issues || [])
+      .filter((i) => i.issueStatus === "OPEN")
+      .slice(0, 15)
+      .map((i) => ({
+        bibleId: b.id,
+        severity: i.severity,
+        code: i.code,
+        title: i.title,
+        status: i.issueStatus,
+      })),
+  );
+  const threads = (stage3.bibles || []).flatMap((b) =>
+    (b.threads || []).slice(0, 20).map((t) => ({
+      bibleId: b.id,
+      threadId: t.threadId,
+      status: t.threadStatus,
+      type: t.threadType,
+      description: t.description,
+    })),
+  );
+  const timeline = (stage3.bibles || []).flatMap((b) =>
+    (b.timeline || []).slice(0, 30).map((e) => ({
+      bibleId: b.id,
+      event: e.event,
+      when: typeof e.when === "object" ? JSON.stringify(e.when) : e.when,
+      location: e.location || "",
+      chapter: e.chapter || "",
+    })),
+  );
+  const setupsPayoffs = (stage3.bibles || []).flatMap((b) =>
+    (b.setupsPayoffs || []).slice(0, 20).map((s) => ({
+      bibleId: b.id,
+      status: s.linkStatus,
+      setup: s.setup,
+      payoff: s.intendedPayoff,
+    })),
+  );
+  cacheSet("books", {
+    concepts,
+    opportunities,
+    interviews,
+    blueprints,
+    bibles,
+    continuityIssues,
+    threads,
+    selected: store.selected,
+  });
   return {
     status: "CONNECTED",
     concepts,
     opportunities,
     interviews,
     blueprints,
+    bibles,
+    continuityIssues,
+    threads,
+    timeline,
+    setupsPayoffs,
     selected: store.selected || null,
     insufficientEvidence: latest?.insufficientEvidence || [],
-    needsMichael: concepts.filter((c) =>
-      ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(c.status),
-    ),
+    needsMichael: [
+      ...concepts.filter((c) =>
+        ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(c.status),
+      ),
+      ...bibles.filter((b) =>
+        ["NEEDS_INPUT", "READY_FOR_REVIEW"].includes(b.status),
+      ),
+    ],
     readyForAuthorInterview: concepts.filter(
       (c) => c.status === "READY_FOR_AUTHOR_INTERVIEW",
     ),
     readyForBookBible: blueprints.filter((b) => b.status === "READY_FOR_BOOK_BIBLE"),
+    readyForDraftingFactory: bibles.filter(
+      (b) => b.status === "READY_FOR_DRAFTING_FACTORY",
+    ),
     detail:
-      concepts.length || opportunities.length || interviews.length || blueprints.length
+      concepts.length ||
+      opportunities.length ||
+      interviews.length ||
+      blueprints.length ||
+      bibles.length
         ? null
         : "NO DATA",
-    note: "Read-only. No Publish / KDP / manuscript / chapter draft actions.",
+    note: "Read-only. No Publish / KDP / manuscript / chapter / scene draft actions.",
   };
 }
 
