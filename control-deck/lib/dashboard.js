@@ -1,22 +1,20 @@
 /**
  * Dashboard metrics helpers for UI (honesty-preserving).
  */
-import { getDb, settingGet } from "./db.js";
+import { getDb } from "./db.js";
 import { listMetrics } from "./analytics-api.js";
 import { dataMode } from "./seed.js";
-import { connectionSummary } from "./platforms.js";
+import { listConnectionsSync } from "./platforms.js";
 
 export function overviewModel() {
   const metrics = listMetrics({});
   const byName = (name) => {
     const rows = metrics.filter((m) => m.metricName === name);
     if (!rows.length) return { value: null, source: null };
-    // Never mix SAMPLE and LIVE silently — if any non-live, label aggregate as mode
     const mode = dataMode();
     const summable = rows.filter((m) => m.value != null);
     if (!summable.length) return { value: null, source: mode };
     if (name === "contribution_profit" || name === "roas") {
-      // If any unknown in set, overall UNKNOWN
       if (rows.some((m) => m.value == null)) return { value: null, source: mode };
     }
     if (name === "roas") {
@@ -38,7 +36,6 @@ export function overviewModel() {
   const goal = getDb().prepare("SELECT * FROM goals LIMIT 1").get();
   let goalProgress = null;
   if (goal && revenue.value != null) {
-    // target stored in cents for revenue goals historically — check unit
     const target =
       goal.metric_name.includes("revenue") && goal.target_value > 1000
         ? goal.target_value / 100
@@ -51,6 +48,7 @@ export function overviewModel() {
     };
   }
 
+  const items = listConnectionsSync();
   return {
     revenue,
     orders,
@@ -61,7 +59,12 @@ export function overviewModel() {
     spend,
     roas,
     goalProgress,
-    platforms: connectionSummary(),
+    platforms: {
+      connected: items.filter((c) => c.status === "CONNECTED").length,
+      total: items.length,
+      livePlatformDataVerified: items.some((c) => c.liveVerified),
+      items,
+    },
     dataMode: dataMode(),
     businesses: getDb().prepare("SELECT id, name, type FROM businesses").all(),
   };

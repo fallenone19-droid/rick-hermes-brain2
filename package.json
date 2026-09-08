@@ -108,7 +108,9 @@
     "audit:phase14": "npx tsx scripts/phase14-capability-audit.ts",
     "smoke:phase15": "npx tsx scripts/phase15-command-smoke.ts",
     "audit:phase15": "npx tsx scripts/phase15-capability-audit.ts",
-    "e2e:control-deck-rebuild": "npx tsx scripts/control-deck-rebuild-e2e.ts"
+    "e2e:control-deck-rebuild": "npx tsx scripts/control-deck-rebuild-e2e.ts",
+    "smoke:control-deck-live-read-stage2": "npx tsx scripts/rick-control-deck-live-read-stage2-smoke.ts",
+    "audit:control-deck-live-read-stage2": "npx tsx scripts/rick-control-deck-live-read-stage2-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

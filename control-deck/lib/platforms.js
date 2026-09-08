@@ -1,71 +1,77 @@
 /**
- * Platform connection framework — fixture adapters only in Stage 1.
- * No live platform writes. Do not fake unsupported APIs.
+ * Platform connection center — Stage 2 live-read aware.
  */
 import { getDb, settingGet } from "./db.js";
+import { getAllConnectionHealth, ETSY_ADS_STATUS, liveVerifiedFlags } from "./connectors/index.js";
 
 export const PLATFORM_CATALOG = [
-  { id: "Etsy", kind: "commerce", oauth: true, stage1: "fixture" },
-  { id: "YouTube", kind: "content", oauth: true, stage1: "fixture" },
-  { id: "TikTok", kind: "content", oauth: true, stage1: "fixture" },
-  { id: "Facebook", kind: "content", oauth: true, stage1: "fixture" },
-  { id: "KDP", kind: "publishing", oauth: false, stage1: "import" },
-  { id: "Meta Ads", kind: "ads", oauth: true, stage1: "fixture", dbKey: "Other" },
-  { id: "TikTok Ads", kind: "ads", oauth: true, stage1: "fixture" },
-  { id: "Google Ads", kind: "ads", oauth: true, stage1: "fixture" },
+  { id: "Etsy", kind: "commerce", oauth: true },
+  { id: "YouTube", kind: "content", oauth: true },
+  { id: "TikTok", kind: "content", oauth: true },
+  { id: "Facebook", kind: "content", oauth: true },
+  { id: "KDP", kind: "publishing", oauth: false, importBased: true },
+  { id: "Meta Ads", kind: "ads", oauth: true },
+  { id: "TikTok Ads", kind: "ads", oauth: true },
+  { id: "Google Ads", kind: "ads", oauth: true },
 ];
 
-const STATUSES = [
-  "CONNECTED",
-  "NOT_CONNECTED",
-  "AUTH_REQUIRED",
-  "EXPIRED",
-  "RATE_LIMITED",
-  "DEGRADED",
-  "ERROR",
-  "NOT_SUPPORTED",
-];
-
-export function listConnections() {
-  const rows = getDb().prepare("SELECT * FROM platform_connections").all();
-  const byPlatform = new Map(rows.map((r) => [r.platform, r]));
+export async function listConnections() {
+  const health = await getAllConnectionHealth();
+  const byPlatform = new Map(health.platforms.map((p) => [p.platform, p]));
+  const flags = liveVerifiedFlags();
 
   return PLATFORM_CATALOG.map((p) => {
-    const key = p.dbKey || p.id;
-    const row = byPlatform.get(key) || byPlatform.get(p.id);
-    let status = row?.status || "NOT_CONNECTED";
-    if (p.stage1 === "import" && !row) status = "NOT_SUPPORTED";
-    if (!STATUSES.includes(status)) status = "NOT_CONNECTED";
-
-    const liveConfigured = Boolean(
-      (p.id === "Etsy" && process.env.ETSY_CLIENT_ID) ||
-        (p.id === "YouTube" && process.env.GOOGLE_CLIENT_ID) ||
-        (p.id === "Facebook" && process.env.FACEBOOK_APP_ID) ||
-        (p.id === "TikTok" && process.env.TIKTOK_CLIENT_KEY),
-    );
-
+    const h = byPlatform.get(p.id) || {};
+    const liveVerified = Boolean(h.liveVerified || flags[p.id]);
     return {
       id: p.id,
       kind: p.kind,
-      status,
-      dataMode: row?.data_mode || settingGet("data_mode", "SAMPLE"),
-      lastAttempt: row?.last_attempt || null,
-      lastSuccess: row?.last_success || null,
-      freshness: row?.freshness || null,
-      detail: row?.detail || (liveConfigured ? "Credentials present — live OAuth not completed" : "Stage 1 fixture / not connected"),
-      liveVerified: false,
-      oauthReady: liveConfigured,
-      stage1Adapter: p.stage1,
+      status: h.status || "NOT_CONNECTED",
+      dataMode: h.dataMode || "UNAVAILABLE",
+      lastAttempt: h.lastAttempt || null,
+      lastSuccess: h.lastSuccess || null,
+      freshness: h.freshness || null,
+      recordsReceived: h.recordsReceived || 0,
+      recordsAccepted: h.recordsAccepted || 0,
+      detail: h.detail || "",
+      lastError: h.lastError || null,
+      liveVerified,
+      liveConfigured: Boolean(h.liveConfigured),
+      oauthReady: Boolean(h.liveConfigured),
+      importBased: Boolean(p.importBased),
+      etsyAds:
+        p.id === "Etsy" ? ETSY_ADS_STATUS : p.kind === "ads" && p.id.startsWith("Etsy") ? ETSY_ADS_STATUS : null,
     };
   });
 }
 
-export function connectionSummary() {
-  const list = listConnections();
+export async function connectionSummary() {
+  const list = await listConnections();
   return {
     connected: list.filter((c) => c.status === "CONNECTED").length,
     total: list.length,
-    livePlatformDataVerified: false,
+    livePlatformDataVerified: list.some((c) => c.liveVerified),
     items: list,
+    etsyAds: ETSY_ADS_STATUS,
   };
+}
+
+/** Sync compatibility for older callers */
+export function listConnectionsSync() {
+  const rows = getDb().prepare("SELECT * FROM platform_connections").all();
+  const byPlatform = new Map(rows.map((r) => [r.platform, r]));
+  return PLATFORM_CATALOG.map((p) => {
+    const row = byPlatform.get(p.id);
+    return {
+      id: p.id,
+      status: row?.status || "NOT_CONNECTED",
+      dataMode: row?.data_mode || settingGet("data_mode", "SAMPLE"),
+      liveVerified: Boolean(row?.live_verified),
+      lastAttempt: row?.last_attempt || null,
+      lastSuccess: row?.last_success || null,
+      freshness: row?.freshness || null,
+      detail: row?.detail || "",
+      recordsReceived: row?.records_received || 0,
+    };
+  });
 }

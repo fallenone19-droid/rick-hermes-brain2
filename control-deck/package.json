@@ -12,7 +12,8 @@
     "migrate": "node --no-warnings scripts/migrate.js",
     "smoke": "node --test test/smoke.test.js test/analytics-api.test.js test/auth.test.js test/honesty.test.js",
     "e2e": "node scripts/e2e-rick-bridge.mjs",
-    "test:all": "node --test test/*.test.js"
+    "test:all": "node --test test/*.test.js",
+    "test:connectors": "node --test test/connectors-stage2.test.js"
   },
   "dependencies": {}
 }

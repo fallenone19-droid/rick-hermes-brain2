@@ -46,7 +46,8 @@ import {
   readApprovals,
   readActivity,
 } from "./lib/rick-adapter.js";
-import { syncPlatformsReadOnly, syncRickReadOnly, latestSyncRuns } from "./lib/sync.js";
+import { syncPlatformsReadOnly, syncRickReadOnly, syncConnectorsReadOnly, latestSyncRuns } from "./lib/sync.js";
+import { liveVerifiedFlags, ETSY_ADS_STATUS } from "./lib/connectors/index.js";
 
 loadEnvFile();
 
@@ -319,10 +320,26 @@ function adsPage(req, res) {
   const metrics = listMetrics({}).filter((m) =>
     ["ad_spend", "attributed_revenue", "roas"].includes(m.metricName),
   );
+  const csrf = getCsrf(req);
   const body = `
     <section>
       <h1>Advertising</h1>
-      <p class="lede">ROAS is UNKNOWN unless attributed revenue exists. Store revenue is not used as a ROAS proxy.</p>
+      <p class="lede">READ ONLY. ROAS is UNKNOWN unless attributed revenue exists. ETSY_ADS = ${escapeHtml(ETSY_ADS_STATUS)}.</p>
+      <div class="actions">
+        <form method="post" action="/sync/connectors" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <input type="hidden" name="force_fixture" value="1"/>
+          <input type="hidden" name="platform" value="Meta Ads"/>
+          <button type="submit">Sync Meta Ads (fixture/read)</button>
+        </form>
+        <form method="post" action="/sync/connectors" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <input type="hidden" name="force_fixture" value="1"/>
+          <input type="hidden" name="platform" value="TikTok Ads"/>
+          <button type="submit">Sync TikTok Ads (fixture/read)</button>
+        </form>
+      </div>
+      <p class="note">Not available: Pause · Start · Edit · Change budget · Create/Duplicate campaign</p>
       ${table(
         ["Business", "Metric", "Value", "Campaign", "Upstream"],
         metrics.map((m) => [
@@ -337,23 +354,67 @@ function adsPage(req, res) {
   page(req, res, "Ads", body);
 }
 
-function connectionsPage(req, res) {
+async function connectionsPage(req, res) {
   if (!requireAuth(req, res)) return;
-  const items = listConnections();
+  const summary = await connectionSummary();
+  const items = summary.items;
+  const live = summary.livePlatformDataVerified ? "YES" : "NO";
+  const csrf = getCsrf(req);
   const body = `
     <section>
       <h1>Connection center</h1>
-      <p class="lede">LIVE PLATFORM DATA VERIFIED: NO — Stage 1 uses fixture/test adapters.</p>
+      <p class="lede">LIVE PLATFORM DATA VERIFIED: <strong>${live}</strong> — Stage 2 read connectors. No platform writes.</p>
       ${table(
-        ["Platform", "Status", "Adapter", "OAuth ready", "Detail"],
-        items.map((p) => [p.id, p.status, p.stage1Adapter, p.oauthReady ? "yes" : "no", p.detail]),
+        ["Platform", "Status", "Mode", "Last success", "Freshness", "Records", "Live verified", "Detail"],
+        items.map((p) => [
+          p.id,
+          p.status,
+          p.dataMode,
+          p.lastSuccess || "—",
+          p.freshness || "—",
+          String(p.recordsAccepted ?? p.recordsReceived ?? 0),
+          p.liveVerified ? "YES" : "NO",
+          p.detail || p.lastError || "",
+        ]),
       )}
-      <form method="post" action="/sync/platforms" class="inline">
-        <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
-        <button type="submit">Refresh platform status (read-only)</button>
+      <p class="note">Etsy Ads: ${escapeHtml(ETSY_ADS_STATUS)}</p>
+      <form method="post" action="/sync/connectors" class="inline">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="force_fixture" value="1"/>
+        <button type="submit">Sync all connectors (fixture read-only)</button>
       </form>
+      <form method="post" action="/sync/platforms" class="inline">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <button type="submit">Refresh status only</button>
+      </form>
+      <p><a href="/data-health">Data health</a></p>
     </section>`;
   page(req, res, "Connections", body);
+}
+
+function dataHealthPage(req, res) {
+  if (!requireAuth(req, res)) return;
+  const flags = liveVerifiedFlags();
+  const health = healthPayload();
+  const body = `
+    <section>
+      <h1>Data health</h1>
+      <p class="lede">Modes: LIVE · FIXTURE · IMPORT · MANUAL · UNKNOWN — never silent mix.</p>
+      <ul class="kv">
+        <li><span>Global LIVE verified</span><span>${flags.global ? "YES" : "NO"}</span></li>
+        <li><span>YouTube</span><span>${flags.YouTube ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
+        <li><span>Meta / Facebook</span><span>${flags.Facebook ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
+        <li><span>TikTok</span><span>${flags.TikTok ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
+        <li><span>Etsy</span><span>${flags.Etsy ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
+        <li><span>KDP</span><span>${settingGet("kdp_import_verified") === "1" ? "IMPORT VERIFIED" : "IMPORT PATH READY"}</span></li>
+        <li><span>Health mode</span><span>${escapeHtml(health.mode)}</span></li>
+      </ul>
+      ${table(
+        ["Platform", "Status", "Detail"],
+        health.platforms.map((p) => [p.platform, p.status, p.detail]),
+      )}
+    </section>`;
+  page(req, res, "Data health", body);
 }
 
 function alertsPage(req, res) {
@@ -467,18 +528,26 @@ function rickGate(req, res) {
 function rickOverviewPage(req, res) {
   if (!rickGate(req, res)) return;
   const o = readOverview();
+  const flags = liveVerifiedFlags();
+  const platLine = [
+    `YouTube ${flags.YouTube ? "LIVE" : "NOT CONNECTED"}`,
+    `Meta ${flags.Facebook ? "LIVE" : "NOT CONNECTED"}`,
+    `TikTok ${flags.TikTok ? "LIVE" : flags.TikTok === false ? "AUTH REQUIRED / NOT CONNECTED" : "NOT CONNECTED"}`,
+    `Etsy ${flags.Etsy ? "LIVE" : "NOT CONNECTED"}`,
+  ].join(" · ");
   if (!o.online) {
     page(
       req,
       res,
       "Rick Overview",
-      `<section><h1>Rick Overview</h1>${emptyState("RICK OFFLINE", o.detail || "NOT CONNECTED / NO DATA")}<p>Business dashboard remains available.</p></section>`,
+      `<section><h1>Rick Overview</h1>${emptyState("RICK OFFLINE", o.detail || "NOT CONNECTED / NO DATA")}<p>Business dashboard remains available.</p><p class="note">${escapeHtml(platLine)}</p></section>`,
     );
     return;
   }
   const body = `
     <section>
       <h1>Rick Overview</h1>
+      <p class="lede">Platform data health: ${escapeHtml(platLine)}</p>
       <div class="metrics">
         ${metricCard("Status", o.status)}
         ${metricCard("Autonomy", o.autonomyMode)}
@@ -523,7 +592,26 @@ async function handleSync(req, res, kind) {
   }
   if (kind === "platforms") syncPlatformsReadOnly();
   if (kind === "rick") syncRickReadOnly();
-  redirect(res, req.headers.referer?.includes("/rick") ? "/rick" : "/connections");
+  if (kind === "connectors") {
+    const r = await syncConnectorsReadOnly({
+      forceFixture: body.force_fixture === "1" || body.force_fixture === "true",
+      platform: body.platform || undefined,
+      backfillDays: Number(body.backfill_days) || 30,
+      importText: body.import_text || undefined,
+    });
+    const kdp = (r.results || []).find((x) => x.platform === "KDP");
+    if (kdp && kdp.mode === "IMPORT" && (kdp.recordsAccepted || 0) > 0) {
+      settingSet("kdp_import_verified", "1");
+    }
+  }
+  const dest = req.headers.referer?.includes("/rick")
+    ? "/rick"
+    : req.headers.referer?.includes("/data-health")
+      ? "/data-health"
+      : req.headers.referer?.includes("/ads")
+        ? "/ads"
+        : "/connections";
+  redirect(res, dest);
 }
 
 function analyticsBusinesses(req, res) {
@@ -622,6 +710,7 @@ const server = http.createServer(async (req, res) => {
     if (p === "/revenue" && method === "GET") return revenuePage(req, res);
     if (p === "/ads" && method === "GET") return adsPage(req, res);
     if (p === "/connections" && method === "GET") return connectionsPage(req, res);
+    if (p === "/data-health" && method === "GET") return dataHealthPage(req, res);
     if (p === "/alerts" && method === "GET") return alertsPage(req, res);
     if (p === "/activity" && method === "GET") return activityPage(req, res);
     if (p === "/diagnostics" && method === "GET") return diagnosticsPage(req, res);
@@ -629,7 +718,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === "/sync/platforms" && method === "POST") return handleSync(req, res, "platforms");
     if (p === "/sync/rick" && method === "POST") return handleSync(req, res, "rick");
-
+    if (p === "/sync/connectors" && method === "POST") return handleSync(req, res, "connectors");
     // Rick Command Center
     if (p === "/rick" && method === "GET") return rickOverviewPage(req, res);
     if (p === "/rick/tasks" && method === "GET") {

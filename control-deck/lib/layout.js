@@ -21,6 +21,7 @@ export function layout({ title, body, csrf = "", authed = false, flash = "", pat
         <a href="/revenue" class="${pathName === "/revenue" ? "active" : ""}">Revenue</a>
         <a href="/ads" class="${pathName === "/ads" ? "active" : ""}">Ads</a>
         <a href="/connections" class="${pathName === "/connections" ? "active" : ""}">Connections</a>
+        <a href="/data-health" class="${pathName === "/data-health" ? "active" : ""}">Data health</a>
         <a href="/alerts" class="${pathName === "/alerts" ? "active" : ""}">Alerts</a>
         ${
           rickOn

@@ -196,4 +196,42 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 3,
+    name: "003_live_read_connectors",
+    up(db) {
+      const cols = db
+        .prepare(`PRAGMA table_info(platform_connections)`)
+        .all()
+        .map((c) => c.name);
+      const add = (name, ddl) => {
+        if (!cols.includes(name)) db.exec(`ALTER TABLE platform_connections ADD COLUMN ${ddl}`);
+      };
+      add("live_verified", "live_verified INTEGER DEFAULT 0");
+      add("account_id", "account_id TEXT");
+      add("records_accepted", "records_accepted INTEGER DEFAULT 0");
+      add("records_rejected", "records_rejected INTEGER DEFAULT 0");
+      add("records_duplicate", "records_duplicate INTEGER DEFAULT 0");
+      add("cursor", "cursor TEXT");
+      add("last_error_code", "last_error_code TEXT");
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS source_observations (
+          id TEXT PRIMARY KEY,
+          platform TEXT NOT NULL,
+          source_ref TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'ACTIVE',
+          payload TEXT,
+          retrieved_at TEXT NOT NULL,
+          data_mode TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_source_obs_ref ON source_observations(source_ref);
+        CREATE TABLE IF NOT EXISTS sync_cursors (
+          platform TEXT PRIMARY KEY,
+          cursor TEXT,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];

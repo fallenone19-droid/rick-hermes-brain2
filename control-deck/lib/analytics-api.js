@@ -392,23 +392,56 @@ export function listMetrics(query = {}) {
 
 export function healthPayload() {
   const mode = dataMode().toUpperCase();
-  const healthMode =
-    mode === "LIVE" ? "LIVE" : mode === "FIXTURE" || mode === "SAMPLE" ? "FIXTURE" : "UNAVAILABLE";
-  const platforms = getDb()
+  const anyLive = settingGet("any_live_platform_verified") === "1";
+  const healthMode = anyLive
+    ? "LIVE"
+    : mode === "LIVE"
+      ? "LIVE"
+      : mode === "FIXTURE" || mode === "SAMPLE"
+        ? "FIXTURE"
+        : "UNAVAILABLE";
+
+  const rows = getDb()
     .prepare("SELECT * FROM platform_connections ORDER BY platform")
-    .all()
-    .map((p) => ({
+    .all();
+
+  const platforms = rows.map((p) => {
+    const liveVerified = Boolean(p.live_verified);
+    return {
       platform: mapPlatform(p.platform),
       status: normalizeStatus(p.status),
-      detail: p.detail || undefined,
-    }));
+      detail: [
+        p.detail || "",
+        `data_mode=${p.data_mode || "UNAVAILABLE"}`,
+        `last_attempt=${p.last_attempt || "none"}`,
+        `last_success=${p.last_success || "none"}`,
+        `freshness=${p.freshness || "unknown"}`,
+        `records_received=${p.records_received || 0}`,
+        `live_verified=${liveVerified ? "YES" : "NO"}`,
+        p.last_error ? `error=${String(p.last_error).slice(0, 80)}` : null,
+      ]
+        .filter(Boolean)
+        .join("; "),
+    };
+  });
+
+  // Ensure catalog platforms appear even if no row yet
+  for (const name of ["Etsy", "YouTube", "TikTok", "Facebook", "KDP"]) {
+    if (!platforms.some((p) => p.platform === name)) {
+      platforms.push({
+        platform: name,
+        status: "NOT_CONNECTED",
+        detail: `data_mode=UNAVAILABLE; live_verified=NO`,
+      });
+    }
+  }
 
   const anyConnected = platforms.some((p) => p.status === "CONNECTED");
-  const overall = anyConnected
-    ? healthMode === "LIVE"
-      ? "CONNECTED"
-      : "DEGRADED"
-    : "NOT_CONNECTED";
+  const overall = anyLive
+    ? "CONNECTED"
+    : anyConnected
+      ? "DEGRADED"
+      : "NOT_CONNECTED";
 
   return {
     overall,
@@ -419,7 +452,12 @@ export function healthPayload() {
       `database=ok`,
       `schema_version=${settingGet("schema_version_cache", "1")}`,
       `data_mode=${mode}`,
-      `live_platform_data_verified=NO`,
+      `live_platform_data_verified=${anyLive ? "YES" : "NO"}`,
+      `youtube_live=${settingGet("live_verified_YouTube") === "1" ? "YES" : "NO"}`,
+      `meta_live=${settingGet("live_verified_Facebook") === "1" ? "YES" : "NO"}`,
+      `tiktok_live=${settingGet("live_verified_TikTok") === "1" ? "YES" : "NO"}`,
+      `etsy_live=${settingGet("live_verified_Etsy") === "1" ? "YES" : "NO"}`,
+      `kdp_import=${settingGet("kdp_import_verified") === "1" ? "YES" : "NO"}`,
     ].join("; "),
   };
 }
