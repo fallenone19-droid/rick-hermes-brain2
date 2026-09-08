@@ -319,6 +319,11 @@ export function readBooks() {
     issues: [],
     retcons: [],
   });
+  const stage4 = safeReadJson(path.join(memoryRoot(), "books", "stage4-store.json"), {
+    draftRuns: [],
+    sceneDrafts: [],
+    chapterDrafts: [],
+  });
   const latest = (store.runs || [])[0] || null;
   const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
     id: c.id,
@@ -411,6 +416,29 @@ export function readBooks() {
       payoff: s.intendedPayoff,
     })),
   );
+  const draftRuns = (stage4.draftRuns || []).slice(0, 30).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    kind: d.kind,
+    lifecycle: d.lifecycle,
+    chapterNumber: d.chapterNumber,
+    updatedAt: d.updatedAt,
+  }));
+  const sceneDrafts = (stage4.sceneDrafts || []).slice(0, 40).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    sceneId: d.sceneId,
+    chapterNumber: d.chapterNumber,
+    lifecycle: d.lifecycle,
+    repairCount: d.repairCount,
+  }));
+  const chapterDrafts = (stage4.chapterDrafts || []).slice(0, 30).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    chapterNumber: d.chapterNumber,
+    lifecycle: d.lifecycle,
+    sceneCount: Array.isArray(d.sceneDraftIds) ? d.sceneDraftIds.length : 0,
+  }));
   cacheSet("books", {
     concepts,
     opportunities,
@@ -419,6 +447,9 @@ export function readBooks() {
     bibles,
     continuityIssues,
     threads,
+    sceneDrafts,
+    chapterDrafts,
+    draftRuns,
     selected: store.selected,
   });
   return {
@@ -432,6 +463,9 @@ export function readBooks() {
     threads,
     timeline,
     setupsPayoffs,
+    sceneDrafts,
+    chapterDrafts,
+    draftRuns,
     selected: store.selected || null,
     insufficientEvidence: latest?.insufficientEvidence || [],
     needsMichael: [
@@ -457,7 +491,7 @@ export function readBooks() {
       bibles.length
         ? null
         : "NO DATA",
-    note: "Read-only. No Publish / KDP / manuscript / chapter / scene draft actions.",
+    note: "Read-only. Stage 4 drafts visible. No Publish / KDP / full-book one-shot / spend.",
   };
 }
 

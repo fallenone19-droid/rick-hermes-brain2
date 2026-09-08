@@ -5,5 +5,6 @@ export { runAllContinuityChecks, mergeIssues } from "./continuity-checks";
 export { verifyBookBible } from "./continuity-verification";
 export {
   buildDraftingContextPackage,
+  buildStage4ContextPackage,
   formatContextPackage,
 } from "./continuity-read-model";

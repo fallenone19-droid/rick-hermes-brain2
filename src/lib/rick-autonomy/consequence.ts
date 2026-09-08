@@ -520,6 +520,65 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "READ_ONLY",
       semantics: "PLAN",
     },
+    book_scene_draft: {
+      name: "book_scene_draft",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Draft scene proposal — does not mutate canon",
+    },
+    book_scene_verify: {
+      name: "book_scene_verify",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_scene_repair: {
+      name: "book_scene_repair",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_scene_accept: {
+      name: "book_scene_accept",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Accept verified scene into Stage 3 canon",
+    },
+    book_scene_reject: {
+      name: "book_scene_reject",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_chapter_draft: {
+      name: "book_chapter_draft",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Draft/assemble chapter — does not mutate canon until accept",
+    },
+    book_chapter_verify: {
+      name: "book_chapter_verify",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_chapter_repair: {
+      name: "book_chapter_repair",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_chapter_accept: {
+      name: "book_chapter_accept",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Accept verified chapter into Stage 3 canon",
+    },
+    book_drafting_status: {
+      name: "book_drafting_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_drafting_context: {
+      name: "book_drafting_context",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
     dev_orchestrator_status: {
       name: "dev_orchestrator_status",
       consequence: "READ_ONLY",

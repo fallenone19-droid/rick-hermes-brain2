@@ -71,7 +71,27 @@ import {
   buildDraftingContextPackage,
   formatContextPackage,
 } from "@/lib/rick-books/continuity-read-model";
-import { stage3DisabledMessage } from "@/lib/rick-books/verification";
+import { stage4PublishDisabledMessage } from "@/lib/rick-books/verification";
+import { draftScene } from "@/lib/rick-books/scene-draft";
+import { verifySceneDraft } from "@/lib/rick-books/draft-verify";
+import { repairSceneDraft } from "@/lib/rick-books/draft-repair";
+import {
+  acceptSceneDraft,
+  rejectSceneDraft,
+} from "@/lib/rick-books/draft-accept";
+import {
+  draftChapter,
+  assembleChapter,
+  verifyChapter,
+  repairChapter,
+  acceptChapter,
+} from "@/lib/rick-books/chapter-draft";
+import {
+  getDraftingStatus,
+  getDraftingContext,
+  projectSceneDraftNote,
+  projectChapterDraftNote,
+} from "@/lib/rick-books/drafting-factory";
 
 export type BookPipelineResult = {
   project: BookProject;
@@ -157,8 +177,7 @@ export async function bookBlueprint(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
   throw new Error(
-    "Use `book_blueprint_generate` (Stage 2). Legacy book_blueprint project path is retired.\n" +
-      stage3DisabledMessage("book_chapter_draft"),
+    "Use `book_blueprint_generate` (Stage 2). Legacy book_blueprint project path is retired.",
   );
 }
 
@@ -174,30 +193,41 @@ export async function bookBible(_opts?: {
   };
 }
 
-export async function bookChapterDraft(_opts: {
-  projectId: string;
+export async function bookChapterDraft(opts: {
+  projectId?: string;
+  bibleId?: string;
   chapterNumber: number;
-}): Promise<BookPipelineResult> {
-  throw new Error(stage3DisabledMessage("book_chapter_draft"));
+  sceneIds?: string[];
+}): Promise<{ text: string }> {
+  if (!opts.bibleId) {
+    return {
+      text: "BLOCKED: book_chapter_draft requires bible_id (Stage 4 Drafting Factory)",
+    };
+  }
+  return bookChapterDraftTool({
+    bibleId: opts.bibleId,
+    chapterNumber: opts.chapterNumber,
+    sceneIds: opts.sceneIds,
+  });
 }
 
 export async function bookEditorial(_opts: {
   projectId: string;
   chapterNumber?: number;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage3DisabledMessage("book_editorial"));
+  throw new Error(stage4PublishDisabledMessage("book_editorial"));
 }
 
 export async function bookPublishPackage(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage3DisabledMessage("book_publish_package"));
+  throw new Error(stage4PublishDisabledMessage("book_publish_package"));
 }
 
 export async function bookCompliance(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  throw new Error(stage3DisabledMessage("book_compliance"));
+  throw new Error(stage4PublishDisabledMessage("book_compliance"));
 }
 
 export async function bookStatus(opts?: {
@@ -586,7 +616,139 @@ export async function bookContextBuildTool(opts: {
   return { text: formatContextPackage(pkg) };
 }
 
-/** Attempt to draft chapter — always gated */
+// --- Stage 4 Drafting Factory tools ---
+
+export async function bookSceneDraftTool(opts: {
+  bibleId: string;
+  chapterNumber: number;
+  sceneId?: string;
+  inject?: string[];
+  idempotencyKey?: string;
+  writerWorkerId?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await draftScene(opts);
+  return {
+    text: r.text,
+    vaultNote: r.sceneDraft ? projectSceneDraftNote(r.sceneDraft) : undefined,
+  };
+}
+
+export async function bookSceneVerifyTool(opts: {
+  sceneDraftId: string;
+  verifierWorkerId?: string;
+}): Promise<{ text: string }> {
+  const r = await verifySceneDraft(opts);
+  return { text: r.text };
+}
+
+export async function bookSceneRepairTool(opts: {
+  sceneDraftId: string;
+  writerWorkerId?: string;
+  maxRepairs?: number;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await repairSceneDraft(opts);
+  return {
+    text: r.text,
+    vaultNote: r.sceneDraft ? projectSceneDraftNote(r.sceneDraft) : undefined,
+  };
+}
+
+export async function bookSceneAcceptTool(opts: {
+  sceneDraftId: string;
+  michaelApproval?: boolean;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await acceptSceneDraft({
+    sceneDraftId: opts.sceneDraftId,
+    michaelApproval: opts.michaelApproval !== false,
+  });
+  return {
+    text: r.text,
+    vaultNote: r.sceneDraft ? projectSceneDraftNote(r.sceneDraft) : undefined,
+  };
+}
+
+export async function bookSceneRejectTool(opts: {
+  sceneDraftId: string;
+  reason?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await rejectSceneDraft(opts);
+  return {
+    text: r.text,
+    vaultNote: r.sceneDraft ? projectSceneDraftNote(r.sceneDraft) : undefined,
+  };
+}
+
+export async function bookChapterDraftTool(opts: {
+  bibleId: string;
+  chapterNumber: number;
+  sceneIds?: string[];
+  writerWorkerId?: string;
+  idempotencyKey?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await draftChapter(opts);
+  if (!r.ok || !r.chapterDraft) return { text: r.text };
+  const a = await assembleChapter({ chapterDraftId: r.chapterDraft.id });
+  const chapter = a.chapterDraft || r.chapterDraft;
+  return {
+    text: [r.text, a.text].filter(Boolean).join("\n"),
+    vaultNote: projectChapterDraftNote(chapter),
+  };
+}
+
+export async function bookChapterVerifyTool(opts: {
+  chapterDraftId: string;
+  verifierWorkerId?: string;
+}): Promise<{ text: string }> {
+  const r = await verifyChapter(opts);
+  return { text: r.text };
+}
+
+export async function bookChapterRepairTool(opts: {
+  chapterDraftId: string;
+  writerWorkerId?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await repairChapter(opts);
+  return {
+    text: r.text,
+    vaultNote: r.chapterDraft
+      ? projectChapterDraftNote(r.chapterDraft)
+      : undefined,
+  };
+}
+
+export async function bookChapterAcceptTool(opts: {
+  chapterDraftId: string;
+  michaelApproval?: boolean;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await acceptChapter({
+    chapterDraftId: opts.chapterDraftId,
+    michaelApproval: opts.michaelApproval !== false,
+  });
+  return {
+    text: r.text,
+    vaultNote: r.chapterDraft
+      ? projectChapterDraftNote(r.chapterDraft)
+      : undefined,
+  };
+}
+
+export async function bookDraftingStatusTool(opts?: {
+  bibleId?: string;
+}): Promise<{ text: string }> {
+  const r = await getDraftingStatus(opts);
+  return { text: r.text };
+}
+
+export async function bookDraftingContextTool(opts: {
+  bibleId: string;
+  chapterNumber: number;
+  sceneId?: string;
+}): Promise<{ text: string }> {
+  const r = await getDraftingContext(opts);
+  return { text: r.text };
+}
+
+/** @deprecated use bookChapterDraftTool — legacy name kept for imports */
 export async function bookChapterDraftBlocked(): Promise<{ text: string }> {
-  return { text: stage3DisabledMessage("book_chapter_draft") };
+  return { text: stage4PublishDisabledMessage("full_book_one_shot") };
 }

@@ -37,10 +37,17 @@ import { buildDraftingContextPackage } from "../src/lib/rick-books/continuity-re
 import { appendCharacterHistory } from "../src/lib/rick-books/character-state";
 import { projectBibleNote } from "../src/lib/rick-books/obsidian";
 import { getBooksDashboard } from "../src/lib/rick-books/read-model";
-import { executeRickTool } from "../src/lib/rick-core/tools";
 import { getToolConsequenceDescriptor } from "../src/lib/rick-autonomy/consequence";
 import { cloneDefaultWorkers, workerMayInvokeTool } from "../src/lib/rick-workers";
-import { stage3DisabledMessage } from "../src/lib/rick-books/verification";
+import {
+  stage3DisabledMessage,
+  stage4PublishDisabledMessage,
+} from "../src/lib/rick-books/verification";
+import {
+  __resetBooksStage4Store,
+  listDraftRuns,
+  listSceneDrafts,
+} from "../src/lib/rick-books/drafting-persistence";
 
 function ok(msg: string) {
   console.log(`ok  ${msg}`);
@@ -50,6 +57,7 @@ async function seedReadyBlueprint() {
   await __resetBooksStage1Store();
   await __resetBooksStage2Store();
   await __resetBooksStage3Store();
+  await __resetBooksStage4Store();
   const run = await runBookMarketResearch({
     intent:
       "I want to write a thriller about a professor who discovers a buried pattern",
@@ -89,6 +97,7 @@ async function main() {
   // Gate without blueprint
   await __resetBooksStage3Store();
   await __resetBooksStage2Store();
+  await __resetBooksStage4Store();
   const blocked = await generateBookBible();
   assert.equal(blocked.ok, false);
   assert.match(blocked.text, /BLOCKED/);
@@ -507,19 +516,28 @@ async function main() {
   assert.match(appr.text, /READY_FOR_DRAFTING_FACTORY/);
   ok("Michael approval → READY_FOR_DRAFTING_FACTORY");
 
-  // Stage gate — no drafting
-  const draftMsg = stage3DisabledMessage("book_chapter_draft");
-  assert.match(draftMsg, /BLOCKED_BY_STAGE_GATE/);
-  const draftTool = await executeRickTool(
-    "book_chapter_draft",
-    {
-      project_id: "x",
-      chapter_number: 1,
-    },
-    "local",
+  // Stage gate — publish/kdp remain disabled; Stage 3 does not create Stage 4 drafts
+  assert.equal(appr.bible!.handoff.kdp, "DISABLED");
+  assert.equal(appr.bible!.handoff.publish, "DISABLED");
+  assert.equal(appr.bible!.handoff.manuscript, "DISABLED");
+  // Scenes generated at Stage 3 remain prose DISABLED shells
+  assert.ok(appr.bible!.scenes.every((s) => s.prose === "DISABLED"));
+  assert.equal(
+    (await listDraftRuns(appr.bible!.id)).length,
+    0,
+    "Stage 3 approval must not create Stage 4 draft runs",
   );
-  assert.match(String(draftTool), /BLOCKED_BY_STAGE_GATE/);
-  ok("no drafting stage gate");
+  assert.equal(
+    (await listSceneDrafts(appr.bible!.id)).length,
+    0,
+    "Stage 3 approval must not create Stage 4 scene drafts",
+  );
+  const publishMsg = stage4PublishDisabledMessage("kdp_publish");
+  assert.match(publishMsg, /BLOCKED_BY_STAGE_GATE/);
+  assert.match(publishMsg, /KDP/);
+  const spendMsg = stage3DisabledMessage("book_publish_package");
+  assert.match(spendMsg, /BLOCKED_BY_STAGE_GATE/);
+  ok("stage gate — publish/kdp disabled; no stage4 drafts from stage3");
 
   // Obsidian projection
   const note = projectBibleNote(appr.bible!);
@@ -530,8 +548,14 @@ async function main() {
   // Dashboard / command center
   const dash = await getBooksDashboard();
   assert.ok(dash.buckets.bookBibles);
-  assert.ok(dash.forbiddenUiActions.includes("Draft Chapter"));
-  assert.equal(dash.safety.chapterDrafting, "DISABLED");
+  assert.ok(dash.forbiddenUiActions.includes("Publish"));
+  assert.ok(dash.forbiddenUiActions.includes("Upload to KDP"));
+  assert.ok(dash.forbiddenUiActions.includes("Buy Ads"));
+  assert.equal(dash.safety.autonomousPublishing, "DISABLED");
+  assert.equal(dash.safety.chapterDrafting, "ENABLED");
+  assert.ok(dash.allowedUiActions.includes("Draft Scene"));
+  assert.ok(dash.buckets.draftRuns);
+  assert.ok(dash.buckets.sceneDrafts);
   ok("Rick Command Center buckets");
 
   // Worker policy
@@ -546,6 +570,11 @@ async function main() {
   assert.equal(
     (await workerMayInvokeTool({ worker: writer, toolName: "book_chapter_draft" }))
       .allowed,
+    true,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: writer, toolName: "book_scene_verify" }))
+      .allowed,
     false,
   );
   assert.equal(
@@ -557,6 +586,16 @@ async function main() {
     (await workerMayInvokeTool({ worker: ver, toolName: "book_bible_verify" }))
       .allowed,
     true,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: ver, toolName: "book_scene_verify" }))
+      .allowed,
+    true,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: ver, toolName: "book_chapter_draft" }))
+      .allowed,
+    false,
   );
   assert.equal(
     (await workerMayInvokeTool({ worker: ver, toolName: "book_bible_approve" }))

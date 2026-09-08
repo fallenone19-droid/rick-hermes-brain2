@@ -639,10 +639,10 @@ function booksOverviewPage(req, res) {
   const body = `
     <section>
       <h1>Books</h1>
-      <p class="lede">Books Stage 3 — Book Bible &amp; long-form continuity. No manuscript · No chapter/scene draft · No KDP · No publish.</p>
-      <p class="pill">CHAPTER DRAFTING DISABLED · SCENE DRAFTING DISABLED · MANUSCRIPT DISABLED · KDP / RETAILER ACTIONS DISABLED</p>
-      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity Issues · Open Threads · Needs Michael · Ready for Drafting Factory</p>
-      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a></p>
+      <p class="lede">Books Stage 4 — Drafting Factory (draft ≠ canon). Continuity bible required · No publish · No KDP · No spend · No full-book one-shot.</p>
+      <p class="pill">SCENE/CHAPTER DRAFTING ENABLED (factory) · ACCEPTED_CANON ONLY MUTATES BIBLE · PUBLISH / KDP / SPEND DISABLED</p>
+      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity · Draft Runs · Scene Drafts · Chapter Drafts · Needs Michael</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a></p>
       ${selected}
       ${
         r.status !== "CONNECTED"
@@ -1138,7 +1138,7 @@ const server = http.createServer(async (req, res) => {
       return rickTablePage(
         req,
         res,
-        "Book Bibles (read-only — no Draft Chapter)",
+        "Book Bibles (read-only — drafts via /rick/books/drafts)",
         ["Bible", "Ver", "Title", "Status", "Continuity", "Chars", "Threads", "Issues", "Verify"],
         (r.bibles || []).map((b) => [
           b.id,
@@ -1219,6 +1219,62 @@ const server = http.createServer(async (req, res) => {
         r.detail || r.note,
       );
     }
+    
+    if (p === "/rick/books/drafts" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Draft runs (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Bible", "Kind", "Lifecycle", "Chapter"],
+        (r.draftRuns || []).map((d) => [
+          d.id,
+          d.bibleId,
+          d.kind,
+          d.lifecycle,
+          d.chapterNumber,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/scenes" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Scene drafts (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Scene", "Lifecycle", "Chapter", "Bible"],
+        (r.sceneDrafts || []).map((d) => [
+          d.id,
+          d.sceneId,
+          d.lifecycle,
+          d.chapterNumber,
+          d.bibleId,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/chapters" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Chapter drafts (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Chapter", "Lifecycle", "Scenes", "Bible"],
+        (r.chapterDrafts || []).map((d) => [
+          d.id,
+          d.chapterNumber,
+          d.lifecycle,
+          d.sceneCount,
+          d.bibleId,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+
     if (p === "/rick/development" && method === "GET") {
       if (!rickGate(req, res)) return;
       const r = readDevelopment();

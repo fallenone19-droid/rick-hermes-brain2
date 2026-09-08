@@ -1,6 +1,8 @@
 /**
  * Continuity read model + DraftingContextPackage with budgeted retrieval.
  * Immutable canon outranks recency; avoid dumping entire Bible.
+ * Stage 3 packages keep chapterProse/sceneProse DISABLED.
+ * Stage 4 factory uses buildStage4Context (see drafting-factory.ts).
  */
 import type {
   BookBible,
@@ -8,6 +10,7 @@ import type {
   ContextPriority,
   DraftingContextPackage,
 } from "./stage3-contracts";
+import type { Stage4DraftingContext } from "./stage4-contracts";
 
 function item(
   priority: ContextPriority,
@@ -23,6 +26,8 @@ export function buildDraftingContextPackage(opts: {
   bible: BookBible;
   chapterNumber: number;
   sceneId?: string;
+  /** @deprecated prefer buildStage4Context — Stage 3 always returns DISABLED prose flags */
+  stage4?: boolean;
 }): DraftingContextPackage {
   const { bible, chapterNumber } = opts;
   const chapter =
@@ -289,6 +294,21 @@ export function buildDraftingContextPackage(opts: {
     },
     chapterProse: "DISABLED",
     sceneProse: "DISABLED",
+  };
+}
+
+/** Stage 4 view — ENABLES prose flags for drafting factory without changing Stage 3 package type */
+export function buildStage4ContextPackage(opts: {
+  bible: BookBible;
+  chapterNumber: number;
+  sceneId?: string;
+}): Stage4DraftingContext {
+  const pkg = buildDraftingContextPackage(opts);
+  return {
+    ...pkg,
+    chapterProse: "ENABLED",
+    sceneProse: "ENABLED",
+    stage: 4,
   };
 }
 

@@ -99,13 +99,17 @@ export {
   STAGE1_DISABLED_TOOLS,
   STAGE2_DISABLED_TOOLS,
   STAGE3_DISABLED_TOOLS,
+  STAGE4_DISABLED_TOOLS,
+  STAGE4_PUBLISH_DISABLED_TOOLS,
   stage1DisabledMessage,
   stage2DisabledMessage,
   stage3DisabledMessage,
+  stage4PublishDisabledMessage,
 } from "@/lib/rick-books/verification";
 export { __resetBooksStage1Store } from "@/lib/rick-books/persistence";
 export { __resetBooksStage2Store } from "@/lib/rick-books/blueprint-persistence";
 export { __resetBooksStage3Store } from "@/lib/rick-books/continuity-persistence";
+export { __resetBooksStage4Store } from "@/lib/rick-books/drafting-persistence";
 export {
   startAuthorInterview,
   answerAuthorInterview,
@@ -131,9 +135,72 @@ export { verifyBookBible } from "@/lib/rick-books/continuity-verification";
 export { runAllContinuityChecks } from "@/lib/rick-books/continuity-checks";
 export {
   buildDraftingContextPackage,
+  buildStage4ContextPackage,
   formatContextPackage,
 } from "@/lib/rick-books/continuity-read-model";
 export * from "@/lib/rick-books/stage3-contracts";
+export type {
+  DraftLifecycle,
+  DraftIssueCode,
+  DraftWorkerRole,
+  DraftSafetyFlags,
+  DraftCanonSeparation,
+  DraftInjectFlags,
+  ScenePlan,
+  DraftIssue,
+  DraftProposal,
+  DraftVerification,
+  RepairAttempt,
+  SceneDraft,
+  ChapterDraft as Stage4ChapterDraft,
+  DraftRun,
+  Stage4DraftingContext,
+} from "@/lib/rick-books/stage4-contracts";
+export {
+  DRAFT_SAFETY_FLAGS,
+  DRAFT_CANON_SEPARATION,
+} from "@/lib/rick-books/stage4-contracts";
+export { buildScenePlan } from "@/lib/rick-books/scene-plan";
+export { draftScene } from "@/lib/rick-books/scene-draft";
+export { verifySceneDraft } from "@/lib/rick-books/draft-verify";
+export { repairSceneDraft, stripInjectMarkers } from "@/lib/rick-books/draft-repair";
+export { acceptSceneDraft, rejectSceneDraft } from "@/lib/rick-books/draft-accept";
+export {
+  draftChapter as draftChapterStage4,
+  assembleChapter,
+  verifyChapter,
+  repairChapter,
+  acceptChapter,
+} from "@/lib/rick-books/chapter-draft";
+export {
+  getDraftingStatus,
+  getDraftingContext,
+  buildStage4Context,
+  formatDraftingStatusLine,
+  projectSceneDraftNote,
+  projectChapterDraftNote,
+} from "@/lib/rick-books/drafting-factory";
+export {
+  requireReadyBible,
+  requireContextPackage,
+  assertDraftDoesNotMutateCanon,
+  assertProposalDoesNotMutateCanon,
+  assertVerifiedDoesNotMutateCanon,
+  assertAcceptedMayMutateCanon,
+} from "@/lib/rick-books/drafting-gates";
+export {
+  loadStore as loadStage4Store,
+  saveStore as saveStage4Store,
+  getDraftRun,
+  saveDraftRun,
+  listDraftRuns,
+  getSceneDraft,
+  saveSceneDraft,
+  listSceneDrafts,
+  getChapterDraft,
+  saveChapterDraft,
+  listChapterDrafts,
+} from "@/lib/rick-books/drafting-persistence";
 export {
   bookAuthorInterviewStartTool,
   bookAuthorInterviewAnswerTool,
@@ -154,4 +221,15 @@ export {
   bookRetconProposeTool,
   bookRetconApproveTool,
   bookContextBuildTool,
+  bookSceneDraftTool,
+  bookSceneVerifyTool,
+  bookSceneRepairTool,
+  bookSceneAcceptTool,
+  bookSceneRejectTool,
+  bookChapterDraftTool,
+  bookChapterVerifyTool,
+  bookChapterRepairTool,
+  bookChapterAcceptTool,
+  bookDraftingStatusTool,
+  bookDraftingContextTool,
 } from "@/lib/rick-books/pipeline";

@@ -445,6 +445,15 @@ export async function approveBookBible(opts: {
       ...bible.michaelDecisions,
       opts.reason || "APPROVED_FOR_DRAFTING_FACTORY",
     ],
+    handoff: {
+      ...bible.handoff,
+      nextStage: "DRAFTING_FACTORY",
+      chapterDrafting: "ENABLED",
+      sceneDrafting: "ENABLED",
+      manuscript: "DISABLED",
+      kdp: "DISABLED",
+      publish: "DISABLED",
+    },
     versions: [
       ...bible.versions,
       {
@@ -452,7 +461,10 @@ export async function approveBookBible(opts: {
         version: bible.version,
         createdAt: nowIso(),
         changeSummary: "Michael approved → READY_FOR_DRAFTING_FACTORY",
-        diffNotes: ["CHAPTER DRAFTING still DISABLED until Stage 4"],
+        diffNotes: [
+          "Stage 4 Drafting Factory may draft scenes/chapters",
+          "Publish / KDP / spend remain DISABLED",
+        ],
       },
     ],
   };
@@ -463,10 +475,12 @@ export async function approveBookBible(opts: {
     text: [
       `Book Bible ${next.id} v${next.version} → READY_FOR_DRAFTING_FACTORY`,
       "Only Michael approval may reach this status.",
-      "CHAPTER DRAFTING: DISABLED (Stage 4 not built)",
-      "SCENE DRAFTING: DISABLED",
-      "MANUSCRIPT: DISABLED",
+      "CHAPTER DRAFTING: ENABLED (Stage 4 Drafting Factory — draft only)",
+      "SCENE DRAFTING: ENABLED (Stage 4 Drafting Factory — draft only)",
+      "MANUSCRIPT / FULL-BOOK ONE-SHOT: DISABLED",
+      "AUTONOMOUS PUBLISHING: DISABLED",
       "KDP / RETAILER ACTIONS: DISABLED",
+      "DRAFT != CANON until ACCEPTED_CANON",
     ].join("\n"),
   };
 }

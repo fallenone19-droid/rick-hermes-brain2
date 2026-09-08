@@ -13,6 +13,11 @@ import {
   listInterviews,
 } from "./blueprint-persistence";
 import { listBibles } from "./continuity-persistence";
+import {
+  listChapterDrafts,
+  listDraftRuns,
+  listSceneDrafts,
+} from "./drafting-persistence";
 
 export async function getBooksDashboard() {
   const run = await getLatestMarketRun();
@@ -22,17 +27,21 @@ export async function getBooksDashboard() {
   const interviews = await listInterviews();
   const blueprints = await listBlueprints();
   const bibles = await listBibles();
+  const draftRuns = await listDraftRuns();
+  const sceneDrafts = await listSceneDrafts();
+  const chapterDrafts = await listChapterDrafts();
   return {
     latestRunId: run?.id || null,
     freshness: run?.freshness || "UNKNOWN",
     safety: {
       manuscriptDrafting: "DISABLED",
-      chapterDrafting: "DISABLED",
-      sceneDrafting: "DISABLED",
+      chapterDrafting: "ENABLED",
+      sceneDrafting: "ENABLED",
       autonomousPublishing: "DISABLED",
       kdpRetailerActions: "DISABLED",
       autonomousSpending: "DISABLED",
       productionDeployment: "DISABLED",
+      fullBookOneShot: "DISABLED",
     },
     allowedUiActions: [
       "Review",
@@ -46,13 +55,14 @@ export async function getBooksDashboard() {
       "Defer",
       "View Evidence",
       "Refine",
+      "View Drafts",
+      "Draft Scene",
+      "Draft Chapter",
     ],
     forbiddenUiActions: [
       "Publish",
       "Upload to KDP",
       "Draft Manuscript",
-      "Draft Chapter",
-      "Draft Scene",
       "Generate Full Book",
       "Buy Ads",
     ],
@@ -156,6 +166,29 @@ export async function getBooksDashboard() {
           version: b.version,
           title: b.workingTitle,
         })),
+      draftRuns: draftRuns.slice(0, 20).map((r) => ({
+        id: r.id,
+        bibleId: r.bibleId,
+        kind: r.kind,
+        lifecycle: r.lifecycle,
+        chapterNumber: r.chapterNumber,
+        updatedAt: r.updatedAt,
+      })),
+      sceneDrafts: sceneDrafts.slice(0, 20).map((d) => ({
+        id: d.id,
+        bibleId: d.bibleId,
+        sceneId: d.sceneId,
+        chapterNumber: d.chapterNumber,
+        lifecycle: d.lifecycle,
+        repairCount: d.repairCount,
+      })),
+      chapterDrafts: chapterDrafts.slice(0, 20).map((d) => ({
+        id: d.id,
+        bibleId: d.bibleId,
+        chapterNumber: d.chapterNumber,
+        lifecycle: d.lifecycle,
+        sceneCount: d.sceneDraftIds.length,
+      })),
       rejected: concepts
         .filter((c) => c.status === "REJECTED")
         .map(summarizeConcept),

@@ -2,23 +2,27 @@
   "id": "books-stage4",
   "name": "Rick Books Stage 4 — Drafting Factory",
   "lane": "books",
-  "goal": "Draft chapters under continuity context — NOT APPROVED",
+  "goal": "Draft scenes/chapters under continuity context (DRAFT != CANON). Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED.",
   "requirements": [
-    "Prior books stage PASS",
-    "No manuscript prose"
+    "Books Stage 3 PASS + READY_FOR_DRAFTING_FACTORY bible",
+    "Independent verify worker (no self-approve)",
+    "Bounded repair loops",
+    "Accept only mutates Stage 3 canon"
   ],
   "deliverables": [
-    "Domain modules",
-    "smoke/audit",
+    "Scene/chapter drafting factory domain modules",
+    "Tool + worker + consequence wiring",
+    "Control Deck draft lifecycle views",
+    "smoke:books-stage4 / audit:books-stage4",
     "reports"
   ],
   "forbiddenWork": [
-    "chapter prose",
-    "manuscript",
-    "KDP",
-    "publish",
-    "spend",
-    "200B work"
+    "autonomous publishing",
+    "KDP / retailer actions",
+    "ad spend / money",
+    "production deploy",
+    "full-book one-shot manuscript dump",
+    "Stage 5 editorial / Stage 6 publishing prep"
   ],
   "smokeCommands": [
     "npm run smoke:books-stage4"
@@ -27,25 +31,31 @@
     "npm run audit:books-stage4"
   ],
   "regressionCommands": [
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2",
+    "npm run smoke:books-stage3",
     "npm run smoke:autonomy-enforcement",
     "npm run audit:cyber-stage1"
   ],
   "expectedReportFields": [
     "PASS/FAIL",
-    "DISABLED gates"
+    "DRAFT != CANON",
+    "DISABLED gates (publish/kdp/spend/deploy/one-shot)"
   ],
   "scoreAreas": [
     "Books Planning",
     "Books Overall"
   ],
-  "stopCondition": "Michael + ChatGPT review before next books stage",
+  "stopCondition": "Michael + ChatGPT review before Stage 5. Stage remains PLANNED until CLI approve.",
   "scopeAllowPrefixes": [
     "src/lib/rick-books/",
     "scripts/rick-books-",
-    "control-deck/"
+    "control-deck/",
+    "src/lib/rick-core/tools.ts",
+    "src/lib/rick-workers/",
+    "src/lib/rick-autonomy/consequence.ts"
   ],
   "scopeDenyPrefixes": [
-    "src/lib/rick-cyber/policy",
-    "src/lib/rick-autonomy/"
+    "src/lib/rick-cyber/policy"
   ]
 }

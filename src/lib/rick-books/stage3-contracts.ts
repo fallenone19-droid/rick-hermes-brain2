@@ -364,6 +364,8 @@ export type SceneState = ContinuityMeta & {
   continuityRisks: string[];
   /** Stage 3: plan/state shell only — never prose */
   prose: "DISABLED";
+  /** Stage 4 acceptance note only — manuscript lives in stage4 store */
+  proseNote?: string;
 };
 
 export type ChapterMemory = ContinuityMeta & {
@@ -596,8 +598,9 @@ export type BookBible = {
   };
   handoff: {
     nextStage: "DRAFTING_FACTORY";
-    chapterDrafting: "DISABLED";
-    sceneDrafting: "DISABLED";
+    /** Stage 4 factory may enable drafting tools; publish/kdp stay DISABLED */
+    chapterDrafting: "DISABLED" | "ENABLED";
+    sceneDrafting: "DISABLED" | "ENABLED";
     manuscript: "DISABLED";
     kdp: "DISABLED";
     publish: "DISABLED";

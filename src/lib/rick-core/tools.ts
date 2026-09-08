@@ -98,6 +98,17 @@ import {
   bookRetconProposeTool,
   bookRetconApproveTool,
   bookContextBuildTool,
+  bookSceneDraftTool,
+  bookSceneVerifyTool,
+  bookSceneRepairTool,
+  bookSceneAcceptTool,
+  bookSceneRejectTool,
+  bookChapterDraftTool,
+  bookChapterVerifyTool,
+  bookChapterRepairTool,
+  bookChapterAcceptTool,
+  bookDraftingStatusTool,
+  bookDraftingContextTool,
   bookBible,
 } from "@/lib/rick-books/pipeline";
 import {
@@ -105,7 +116,7 @@ import {
   orchestratorNext,
   runOrchestrator,
 } from "@/lib/rick-dev-orchestrator";
-import { stage3DisabledMessage } from "@/lib/rick-books/verification";
+import { stage4PublishDisabledMessage } from "@/lib/rick-books/verification";
 import {
   videoDiscoverStart,
   videoDiscoverAnswer,
@@ -977,16 +988,19 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_chapter_draft",
-      description: "DISABLED — CHAPTER DRAFTING / MANUSCRIPT DRAFTING DISABLED in Stage 2.",
+      description:
+        "Books Stage 4: draft chapter scenes under READY_FOR_DRAFTING_FACTORY bible, then assemble. Draft ≠ canon. No publish/KDP.",
       parameters: {
         type: "object",
         properties: {
-          project_id: { type: "string" },
+          bible_id: { type: "string" },
           chapter_number: { type: "integer", minimum: 1 },
+          scene_ids: { type: "array", items: { type: "string" } },
+          writer_worker_id: { type: "string" },
+          idempotency_key: { type: "string" },
           write_vault: { type: "boolean" },
-          approved: { type: "boolean" },
         },
-        required: ["project_id", "chapter_number"],
+        required: ["bible_id", "chapter_number"],
         additionalProperties: false,
       },
     },
@@ -995,7 +1009,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_editorial",
-      description: "DISABLED in Stage 2.",
+      description: "DISABLED — editorial is Stage 5; publish/KDP still DISABLED.",
       parameters: {
         type: "object",
         properties: {
@@ -1410,6 +1424,172 @@ export const RICK_CORE_TOOLS = [
       name: "book_context_build",
       description:
         "Books Stage 3: build DraftingContextPackage for a chapter/scene (no prose).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_draft",
+      description:
+        "Books Stage 4: draft a scene from READY_FOR_DRAFTING_FACTORY bible. DRAFT != CANON. No publish/KDP.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+          inject: { type: "array", items: { type: "string" } },
+          writer_worker_id: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_verify",
+      description:
+        "Books Stage 4: independent verification of a scene draft (no canon mutate).",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          verifier_worker_id: { type: "string" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_repair",
+      description: "Books Stage 4: bounded repair of a scene draft (writer).",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          writer_worker_id: { type: "string" },
+          max_repairs: { type: "number" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_accept",
+      description:
+        "Books Stage 4: accept verified scene into canon (ACCEPTED_CANON). Michael-gated.",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          michael_approval: { type: "boolean" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_reject",
+      description: "Books Stage 4: reject scene draft; does not mutate canon.",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_verify",
+      description: "Books Stage 4: verify assembled chapter draft independently.",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          verifier_worker_id: { type: "string" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_repair",
+      description: "Books Stage 4: bounded chapter repair (writer).",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          writer_worker_id: { type: "string" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_accept",
+      description:
+        "Books Stage 4: accept verified chapter into canon. Michael-gated.",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          michael_approval: { type: "boolean" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_drafting_status",
+      description: "Books Stage 4: drafting factory status (read-only).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_drafting_context",
+      description: "Books Stage 4: drafting context package view.",
       parameters: {
         type: "object",
         properties: {
@@ -4652,20 +4832,116 @@ export async function executeRickToolHandler(
     case "book_blueprint":
       return (
         "Use `book_blueprint_generate` after author interview.\n" +
-        stage3DisabledMessage("book_chapter_draft")
+        stage4PublishDisabledMessage("full_book_one_shot")
       );
     case "book_bible": {
       const r = await bookBible();
       return r.text;
     }
-    case "book_chapter_draft":
-      return stage3DisabledMessage("book_chapter_draft");
+    case "book_chapter_draft": {
+      const r = await bookChapterDraftTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneIds: Array.isArray(args.scene_ids)
+          ? args.scene_ids.map(String)
+          : undefined,
+        writerWorkerId:
+          args.writer_worker_id != null
+            ? String(args.writer_worker_id)
+            : undefined,
+        idempotencyKey:
+          args.idempotency_key != null
+            ? String(args.idempotency_key)
+            : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_draft": {
+      const r = await bookSceneDraftTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        inject: Array.isArray(args.inject) ? args.inject.map(String) : undefined,
+        writerWorkerId:
+          args.writer_worker_id != null
+            ? String(args.writer_worker_id)
+            : undefined,
+        idempotencyKey:
+          args.idempotency_key != null
+            ? String(args.idempotency_key)
+            : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_verify": {
+      const r = await bookSceneVerifyTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        verifierWorkerId:
+          args.verifier_worker_id != null
+            ? String(args.verifier_worker_id)
+            : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_repair": {
+      const r = await bookSceneRepairTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_scene_accept": {
+      const r = await bookSceneAcceptTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        michaelApproval: args.michael_approval !== false,
+      });
+      return r.text;
+    }
+    case "book_scene_reject": {
+      const r = await bookSceneRejectTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_chapter_verify": {
+      const r = await bookChapterVerifyTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_chapter_repair": {
+      const r = await bookChapterRepairTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_chapter_accept": {
+      const r = await bookChapterAcceptTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+        michaelApproval: args.michael_approval !== false,
+      });
+      return r.text;
+    }
+    case "book_drafting_status": {
+      const r = await bookDraftingStatusTool({
+        bibleId: args.bible_id != null ? String(args.bible_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_drafting_context": {
+      const r = await bookDraftingContextTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+      });
+      return r.text;
+    }
     case "book_editorial":
-      return stage3DisabledMessage("book_editorial");
+      return stage4PublishDisabledMessage("book_editorial");
     case "book_publish_package":
-      return stage3DisabledMessage("book_publish_package");
+      return stage4PublishDisabledMessage("book_publish_package");
     case "book_compliance":
-      return stage3DisabledMessage("book_compliance");
+      return stage4PublishDisabledMessage("book_compliance");
     case "book_market_research": {
       const r = await bookMarketResearchTool({
         intent: String(args.intent ?? ""),

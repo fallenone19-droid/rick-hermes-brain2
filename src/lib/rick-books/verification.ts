@@ -160,11 +160,11 @@ export function verifyMarketRun(
 }
 
 /**
- * Stage gates — manuscript / chapter prose / publish remain disabled through Stage 3.
- * Stage 3 enables book_bible_* continuity tools; legacy book_bible redirects.
+ * Stage gates — publish / KDP / spend remain disabled.
+ * Stage 4 Drafting Factory enables scene/chapter draft tools (not publish).
+ * book_chapter_draft is NOT in these lists — Stage 4 wires it.
  */
 export const STAGE1_DISABLED_TOOLS = [
-  "book_chapter_draft",
   "book_editorial",
   "book_publish_package",
   "book_compliance",
@@ -172,9 +172,23 @@ export const STAGE1_DISABLED_TOOLS = [
   "kdp_upload",
 ] as const;
 
-/** @deprecated alias */
+/** @deprecated alias — Stage 2 used same publish gate */
 export const STAGE2_DISABLED_TOOLS = STAGE1_DISABLED_TOOLS;
+
+/** Stage 3 continuity — publish tools still gated; drafting moves to Stage 4 */
 export const STAGE3_DISABLED_TOOLS = STAGE1_DISABLED_TOOLS;
+
+/** Stage 4 — only publish / KDP / spend / deploy remain blocked */
+export const STAGE4_PUBLISH_DISABLED_TOOLS = [
+  "book_publish_package",
+  "book_compliance",
+  "kdp_publish",
+  "kdp_upload",
+  "ad_spend",
+] as const;
+
+/** @deprecated alias */
+export const STAGE4_DISABLED_TOOLS = STAGE4_PUBLISH_DISABLED_TOOLS;
 
 export function stage1DisabledMessage(toolName: string): string {
   return stage3DisabledMessage(toolName);
@@ -188,12 +202,23 @@ export function stage3DisabledMessage(toolName: string): string {
   return [
     `BLOCKED_BY_STAGE_GATE: \`${toolName}\` is DISABLED.`,
     "Books Stage 3 ends at Book Bible / READY_FOR_DRAFTING_FACTORY.",
-    "CHAPTER DRAFTING: DISABLED",
-    "SCENE DRAFTING: DISABLED",
-    "MANUSCRIPT GENERATION: DISABLED",
+    "Stage 4 Drafting Factory handles scene/chapter prose (draft ≠ canon).",
+    "MANUSCRIPT FULL-BOOK ONE-SHOT: DISABLED",
     "AUTONOMOUS PUBLISHING: DISABLED",
     "KDP / RETAILER ACTIONS: DISABLED",
     "AUTONOMOUS SPENDING: DISABLED",
-    "Next after Michael + ChatGPT review: Books Stage 4 — Drafting Factory.",
+  ].join("\n");
+}
+
+export function stage4PublishDisabledMessage(toolName: string): string {
+  return [
+    `BLOCKED_BY_STAGE_GATE: \`${toolName}\` is DISABLED.`,
+    "Books Stage 4 Drafting Factory may draft scenes/chapters.",
+    "DRAFT != CANON — only ACCEPTED_CANON mutates bible.",
+    "AUTONOMOUS PUBLISHING: DISABLED",
+    "KDP / RETAILER ACTIONS: DISABLED",
+    "AUTONOMOUS SPENDING: DISABLED",
+    "PRODUCTION DEPLOY: DISABLED",
+    "FULL BOOK ONE-SHOT: DISABLED",
   ].join("\n");
 }
