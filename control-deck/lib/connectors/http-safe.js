@@ -13,10 +13,10 @@ const ALLOWED_HOSTS = new Set([
   "graph.facebook.com",
   "graph.instagram.com",
   "open-api.tiktok.com",
+  "open.tiktokapis.com",
   "business-api.tiktok.com",
   "openapi.etsy.com",
   "api.etsy.com",
-  "www.googleapis.com",
   "googleads.googleapis.com",
 ]);
 

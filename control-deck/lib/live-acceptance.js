@@ -58,6 +58,22 @@ export async function attemptLiveAcceptance(platform) {
     }
   }
 
+  if (platform === "TikTok" && (pre === "AUTH_REQUIRED" || pre === "LIVE_CONNECTED")) {
+    if (!process.env.TIKTOK_ACCESS_TOKEN) {
+      const { tiktokRefreshAccessToken } = await import("./oauth-tiktok.js");
+      const refreshed = await tiktokRefreshAccessToken();
+      if (!refreshed.ok && pre === "AUTH_REQUIRED") {
+        return {
+          platform,
+          status: "AUTH_REQUIRED",
+          blocker: refreshed.code || "AUTH_REQUIRED",
+          liveVerified: false,
+        };
+      }
+      applyOAuthEnvFromStore();
+    }
+  }
+
   // Live sync — NEVER forceFixture
   const result = await syncPlatform(platform, {
     forceFixture: false,
@@ -173,7 +189,7 @@ export async function attemptLiveAcceptance(platform) {
     fixtureContaminationRecent: contamination || 0,
     retrievedAt: result.completedAt,
     periodHint: "7d",
-    providerEndpointClass: "youtube/v3/channels",
+    providerEndpointClass: platform === "TikTok" ? "open.tiktokapis.com/v2/user/info" : platform === "YouTube" ? "youtube/v3/channels" : "provider",
     rickBridgeVerified: true,
     rickObservations: rick.observations,
     rickSnapshots: rick.snapshots,

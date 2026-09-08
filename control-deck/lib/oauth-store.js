@@ -14,6 +14,7 @@ const SECRET_KEYS = new Set([
   "META_ACCESS_TOKEN",
   "TIKTOK_CLIENT_SECRET",
   "TIKTOK_ACCESS_TOKEN",
+  "TIKTOK_REFRESH_TOKEN",
   "ETSY_CLIENT_SECRET",
   "ETSY_ACCESS_TOKEN",
 ]);
@@ -75,6 +76,7 @@ export function oauthConfigStatus() {
       clientKey: publicConfigured("TIKTOK_CLIENT_KEY"),
       clientSecret: secretConfigured("TIKTOK_CLIENT_SECRET"),
       accessToken: secretConfigured("TIKTOK_ACCESS_TOKEN"),
+      refreshToken: secretConfigured("TIKTOK_REFRESH_TOKEN"),
     },
     etsy: {
       clientId: publicConfigured("ETSY_CLIENT_ID"),
@@ -105,6 +107,7 @@ export function applyOAuthEnvFromStore() {
     ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_KEY"],
     ["TIKTOK_CLIENT_SECRET", "TIKTOK_CLIENT_SECRET"],
     ["TIKTOK_ACCESS_TOKEN", "TIKTOK_ACCESS_TOKEN"],
+    ["TIKTOK_REFRESH_TOKEN", "TIKTOK_REFRESH_TOKEN"],
     ["ETSY_CLIENT_ID", "ETSY_CLIENT_ID"],
     ["ETSY_CLIENT_SECRET", "ETSY_CLIENT_SECRET"],
     ["ETSY_ACCESS_TOKEN", "ETSY_ACCESS_TOKEN"],
@@ -178,7 +181,7 @@ export function platformAcceptanceStatus(platform) {
   }
   if (platform === "TikTok") {
     if (!cfg.tiktok.clientKey) return "NOT_CONFIGURED";
-    if (!cfg.tiktok.accessToken) return "AUTH_REQUIRED";
+    if (!cfg.tiktok.accessToken && !cfg.tiktok.refreshToken) return "AUTH_REQUIRED";
     return "LIVE_CONNECTED";
   }
   if (platform === "Etsy") {

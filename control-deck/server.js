@@ -57,6 +57,7 @@ import {
   anyLiveVerified,
 } from "./lib/oauth-store.js";
 import { youtubeAuthorizeUrl, youtubeHandleCallback, youtubeOAuthReady } from "./lib/oauth-youtube.js";
+import { tiktokAuthorizeUrl, tiktokHandleCallback, tiktokOAuthReady } from "./lib/oauth-tiktok.js";
 import { attemptLiveAcceptance, runLiveAcceptanceSweep } from "./lib/live-acceptance.js";
 
 loadEnvFile();
@@ -438,13 +439,23 @@ async function connectionsPage(req, res) {
       <form method="post" action="/oauth/config" class="stack">
         <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
         <input type="hidden" name="platform" value="tiktok"/>
-        <h3>TikTok</h3>
-        <p class="pill">${cfg.tiktok.clientKey ? "Client key configured" : "NOT CONFIGURED"} · ${cfg.tiktok.clientSecret ? "Secret configured" : "No secret"} · ${cfg.tiktok.accessToken ? "Token present" : "No token"}</p>
-        <label>Client key <input name="TIKTOK_CLIENT_KEY" autocomplete="off"/></label>
-        <label>Client secret <input name="TIKTOK_CLIENT_SECRET" type="password" autocomplete="new-password"/></label>
-        <label>Access token (read) <input name="TIKTOK_ACCESS_TOKEN" type="password" autocomplete="new-password"/></label>
+        <h3>TikTok (Desktop Login Kit + PKCE)</h3>
+        <p class="pill">${cfg.tiktok.clientKey ? "Client key configured" : "NOT CONFIGURED"} · ${cfg.tiktok.clientSecret ? "Secret configured" : "No secret"} · ${cfg.tiktok.accessToken || cfg.tiktok.refreshToken ? "Tokens present" : "No tokens"}</p>
+        <label>Client key <input name="TIKTOK_CLIENT_KEY" autocomplete="off" placeholder="${cfg.tiktok.clientKey ? "(unchanged if blank)" : "required"}"/></label>
+        <label>Client secret <input name="TIKTOK_CLIENT_SECRET" type="password" autocomplete="new-password" placeholder="${cfg.tiktok.clientSecret ? "(unchanged if blank)" : "required"}"/></label>
         <button type="submit">Save TikTok OAuth config</button>
       </form>
+      ${
+        tiktokOAuthReady()
+          ? `<p><a class="button" href="/oauth/tiktok/start">Connect TikTok (read-only OAuth)</a></p>
+             <form method="post" action="/sync/live-acceptance" class="inline">
+               <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+               <input type="hidden" name="platform" value="TikTok"/>
+               <button type="submit">Run TikTok live acceptance</button>
+             </form>
+             <p class="note">Redirect URI must be <code>http://127.0.0.1:3849/oauth/tiktok/callback</code> (Desktop Login Kit). Scopes: user.info.basic, user.info.stats only.</p>`
+          : `<p class="note">TikTok Connect disabled until Client Key + Secret are saved. Redirect URI: <code>http://127.0.0.1:3849/oauth/tiktok/callback</code>. Platform type: Desktop Login Kit (PKCE).</p>`
+      }
       <form method="post" action="/oauth/config" class="stack">
         <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
         <input type="hidden" name="platform" value="etsy"/>
@@ -785,6 +796,40 @@ async function oauthYoutubeCallback(req, res) {
   redirect(res, `/connections?oauth=fail&code=${encodeURIComponent(result.code || "ERROR")}`);
 }
 
+function oauthTiktokStart(req, res) {
+  if (!requireAuth(req, res)) return;
+  try {
+    applyOAuthEnvFromStore();
+    const url = tiktokAuthorizeUrl();
+    redirect(res, url);
+  } catch (e) {
+    send(res, 400, e.code || e.message || "MISSING_SECURE_CONFIGURATION");
+  }
+}
+
+async function oauthTiktokCallback(req, res) {
+  const u = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+  const result = await tiktokHandleCallback({
+    code: u.searchParams.get("code"),
+    state: u.searchParams.get("state"),
+    error: u.searchParams.get("error"),
+    error_description: u.searchParams.get("error_description"),
+  });
+  applyOAuthEnvFromStore();
+  if (result.ok) {
+    insertSystemEvent("OAUTH_TIKTOK_CONNECTED", "LIVE_CONNECTED");
+    try {
+      await attemptLiveAcceptance("TikTok");
+    } catch {
+      /* non-fatal — LIVE_CONNECTED until Rick proof */
+    }
+    redirect(res, "/connections?oauth=tiktok_ok");
+    return;
+  }
+  insertSystemEvent("OAUTH_TIKTOK_FAILED", result.code || "ERROR");
+  redirect(res, `/connections?oauth=fail&code=${encodeURIComponent(result.code || "ERROR")}`);
+}
+
 function analyticsBusinesses(req, res) {
   if (!isAnalyticsBearerAuthed(req)) {
     send(res, 401, { error: "AUTH_REQUIRED" });
@@ -894,6 +939,8 @@ const server = http.createServer(async (req, res) => {
     if (p === "/oauth/config" && method === "POST") return handleOAuthConfig(req, res);
     if (p === "/oauth/youtube/start" && method === "GET") return oauthYoutubeStart(req, res);
     if (p === "/oauth/youtube/callback" && method === "GET") return oauthYoutubeCallback(req, res);
+    if (p === "/oauth/tiktok/start" && method === "GET") return oauthTiktokStart(req, res);
+    if (p === "/oauth/tiktok/callback" && method === "GET") return oauthTiktokCallback(req, res);
     // Rick Command Center
     if (p === "/rick" && method === "GET") return rickOverviewPage(req, res);
     if (p === "/rick/tasks" && method === "GET") {
