@@ -324,6 +324,10 @@ export function readBooks() {
     sceneDrafts: [],
     chapterDrafts: [],
   });
+  const stage5 = safeReadJson(path.join(memoryRoot(), "books", "stage5-store.json"), {
+    editorialRuns: [],
+    editProposals: [],
+  });
   const latest = (store.runs || [])[0] || null;
   const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
     id: c.id,
@@ -439,6 +443,52 @@ export function readBooks() {
     lifecycle: d.lifecycle,
     sceneCount: Array.isArray(d.sceneDraftIds) ? d.sceneDraftIds.length : 0,
   }));
+  const editorialRuns = (stage5.editorialRuns || []).slice(0, 30).map((r) => ({
+    id: r.id,
+    bibleId: r.bibleId,
+    status: r.status,
+    manuscriptVersion: r.manuscriptVersion,
+    bibleVersion: r.bibleVersion,
+    acceptedCount: r.acceptedCount || 0,
+    rejectedCount: r.rejectedCount || 0,
+    proposalCount: Array.isArray(r.proposalIds) ? r.proposalIds.length : 0,
+    updatedAt: r.updatedAt,
+  }));
+  const editProposals = (stage5.editProposals || []).slice(0, 60).map((p) => ({
+    id: p.id,
+    runId: p.runId,
+    bibleId: p.bibleId,
+    type: p.type,
+    lifecycle: p.lifecycle,
+    reason: p.reason,
+    chapterNumber: p.chapterNumber ?? null,
+    sceneId: p.sceneId || null,
+    editorWorkerId: p.editorWorkerId,
+    verifierWorkerId: p.verifierWorkerId || null,
+    canonImpact: p.canonImpact,
+    decision: p.decision?.decision || null,
+    updatedAt: p.updatedAt,
+  }));
+  const openEditorialIssues = (stage5.editProposals || []).flatMap((p) =>
+    (p.issues || [])
+      .filter((i) => i.status === "OPEN")
+      .map((i) => ({
+        proposalId: p.id,
+        bibleId: p.bibleId,
+        severity: i.severity,
+        code: i.code,
+        blocking: i.blocking,
+        detail: i.detail,
+      })),
+  );
+  const acceptedEdits = editProposals.filter((p) => p.lifecycle === "ACCEPTED");
+  const rejectedEdits = editProposals.filter((p) => p.lifecycle === "REJECTED");
+  const manuscriptVersionSummary = editorialRuns.reduce((acc, r) => {
+    if (!acc[r.bibleId] || r.manuscriptVersion > acc[r.bibleId]) {
+      acc[r.bibleId] = r.manuscriptVersion;
+    }
+    return acc;
+  }, {});
   cacheSet("books", {
     concepts,
     opportunities,
@@ -450,6 +500,12 @@ export function readBooks() {
     sceneDrafts,
     chapterDrafts,
     draftRuns,
+    editorialRuns,
+    editProposals,
+    openEditorialIssues,
+    acceptedEdits,
+    rejectedEdits,
+    manuscriptVersionSummary,
     selected: store.selected,
   });
   return {
@@ -466,6 +522,12 @@ export function readBooks() {
     sceneDrafts,
     chapterDrafts,
     draftRuns,
+    editorialRuns,
+    editProposals,
+    openEditorialIssues,
+    acceptedEdits,
+    rejectedEdits,
+    manuscriptVersionSummary,
     selected: store.selected || null,
     insufficientEvidence: latest?.insufficientEvidence || [],
     needsMichael: [

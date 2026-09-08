@@ -188,9 +188,10 @@ async function main() {
     pass("chapter craft / anti-dump guards", "present");
   } else partial("chapter craft / anti-dump guards", "weak markers");
 
-  r = await bookEditorial({ projectId: id, chapterNumber: 1 });
-  if (r.project.editorial?.ok === true) pass("8. Editorial system", "scaffold OK");
-  else gap("8. Editorial system", JSON.stringify(r.project.editorial));
+  const editorialGuidance = await bookEditorial({ projectId: id, chapterNumber: 1 });
+  if (/book_editorial_run|book_edit_propose/i.test(editorialGuidance.text)) {
+    pass("8. Editorial system", "Stage 5 guidance returned (book_editorial_run / book_edit_propose)");
+  } else gap("8. Editorial system", editorialGuidance.text.slice(0, 120));
 
   r = await bookPublishPackage({ projectId: id });
   if (r.project.publishing?.blurb) pass("9. Publishing package", "blurb present");

@@ -165,7 +165,6 @@ export function verifyMarketRun(
  * book_chapter_draft is NOT in these lists — Stage 4 wires it.
  */
 export const STAGE1_DISABLED_TOOLS = [
-  "book_editorial",
   "book_publish_package",
   "book_compliance",
   "kdp_publish",

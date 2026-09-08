@@ -18,6 +18,7 @@ import {
   listDraftRuns,
   listSceneDrafts,
 } from "./drafting-persistence";
+import { listRuns as listEditorialRuns, listProposals as listEditProposals } from "./editorial-persistence";
 
 export async function getBooksDashboard() {
   const run = await getLatestMarketRun();
@@ -30,6 +31,8 @@ export async function getBooksDashboard() {
   const draftRuns = await listDraftRuns();
   const sceneDrafts = await listSceneDrafts();
   const chapterDrafts = await listChapterDrafts();
+  const editorialRuns = await listEditorialRuns();
+  const editProposals = await listEditProposals();
   return {
     latestRunId: run?.id || null,
     freshness: run?.freshness || "UNKNOWN",
@@ -42,6 +45,8 @@ export async function getBooksDashboard() {
       autonomousSpending: "DISABLED",
       productionDeployment: "DISABLED",
       fullBookOneShot: "DISABLED",
+      editorial: "ENABLED",
+      editorialAcceptMutatesCanon: "GATED",
     },
     allowedUiActions: [
       "Review",
@@ -58,6 +63,11 @@ export async function getBooksDashboard() {
       "View Drafts",
       "Draft Scene",
       "Draft Chapter",
+      "Start Editorial Run",
+      "Propose Edit",
+      "Verify Edit",
+      "Accept Edit (Michael/operator gated)",
+      "Reject Edit",
     ],
     forbiddenUiActions: [
       "Publish",
@@ -189,6 +199,35 @@ export async function getBooksDashboard() {
         lifecycle: d.lifecycle,
         sceneCount: d.sceneDraftIds.length,
       })),
+      editorialRuns: editorialRuns.slice(0, 20).map((r) => ({
+        id: r.id,
+        bibleId: r.bibleId,
+        status: r.status,
+        manuscriptVersion: r.manuscriptVersion,
+        bibleVersion: r.bibleVersion,
+        proposalCount: r.proposalIds.length,
+        acceptedCount: r.acceptedCount,
+        rejectedCount: r.rejectedCount,
+      })),
+      editProposals: editProposals.slice(0, 40).map((p) => ({
+        id: p.id,
+        runId: p.runId,
+        bibleId: p.bibleId,
+        type: p.type,
+        lifecycle: p.lifecycle,
+        chapterNumber: p.chapterNumber ?? null,
+        sceneId: p.sceneId ?? null,
+        canonImpact: p.canonImpact,
+        decision: p.decision?.decision ?? null,
+      })),
+      acceptedEdits: editProposals
+        .filter((p) => p.lifecycle === "ACCEPTED")
+        .slice(0, 20)
+        .map((p) => ({ id: p.id, bibleId: p.bibleId, type: p.type })),
+      rejectedEdits: editProposals
+        .filter((p) => p.lifecycle === "REJECTED")
+        .slice(0, 20)
+        .map((p) => ({ id: p.id, bibleId: p.bibleId, type: p.type })),
       rejected: concepts
         .filter((c) => c.status === "REJECTED")
         .map(summarizeConcept),

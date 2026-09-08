@@ -92,6 +92,20 @@ import {
   projectSceneDraftNote,
   projectChapterDraftNote,
 } from "@/lib/rick-books/drafting-factory";
+import { startEditorialRun, getEditorialStatus } from "@/lib/rick-books/editorial-run";
+import { proposeEdit } from "@/lib/rick-books/edit-propose";
+import { verifyEdit } from "@/lib/rick-books/edit-verify";
+import { acceptEdit } from "@/lib/rick-books/edit-accept";
+import { rejectEdit } from "@/lib/rick-books/edit-reject";
+import {
+  bookChapterEdit,
+  bookSceneEdit,
+  bookLineEdit,
+  bookCopyEdit,
+  bookDialogueEdit,
+  bookPacingReview,
+} from "@/lib/rick-books/editorial-ops";
+import type { CanonImpact, EditType } from "@/lib/rick-books/stage5-contracts";
 
 export type BookPipelineResult = {
   project: BookProject;
@@ -211,11 +225,29 @@ export async function bookChapterDraft(opts: {
   });
 }
 
+/**
+ * @deprecated Legacy Stage 1 `book_editorial` project path is retired.
+ * Stage 5 Editorial System uses `book_editorial_run` / `book_editorial_status`
+ * / `book_edit_propose` / `book_edit_verify` / `book_edit_accept` /
+ * `book_edit_reject` / `book_chapter_edit` / `book_scene_edit` /
+ * `book_line_edit` / `book_copy_edit` / `book_dialogue_edit` /
+ * `book_pacing_review`.
+ */
 export async function bookEditorial(_opts: {
   projectId: string;
   chapterNumber?: number;
-}): Promise<BookPipelineResult> {
-  throw new Error(stage4PublishDisabledMessage("book_editorial"));
+}): Promise<{ text: string }> {
+  return {
+    text: [
+      "Legacy `book_editorial` is retired — Books Stage 5 Editorial System is live.",
+      "Use `book_editorial_run` to start an editorial run on a Book Bible, then:",
+      "`book_edit_propose` / `book_chapter_edit` / `book_scene_edit` / `book_line_edit` / `book_copy_edit` / `book_dialogue_edit` / `book_pacing_review` → propose",
+      "`book_edit_verify` → independent verification (no self-approve)",
+      "`book_edit_accept` / `book_edit_reject` → Michael/operator gated canon update",
+      "`book_editorial_status` → run/proposal status",
+      "EDITORIAL CHANGES != CANON AUTOMATICALLY. AUTONOMOUS PUBLISHING: DISABLED · KDP: DISABLED",
+    ].join("\n"),
+  };
 }
 
 export async function bookPublishPackage(_opts: {
@@ -762,4 +794,120 @@ export async function bookDraftingContextTool(opts: {
 /** @deprecated use bookChapterDraftTool — legacy name kept for imports */
 export async function bookChapterDraftBlocked(): Promise<{ text: string }> {
   return { text: stage4PublishDisabledMessage("full_book_one_shot") };
+}
+
+// --- Stage 5 Editorial System tools ---
+
+export async function bookEditorialRunTool(opts: {
+  bibleId: string;
+  layers?: EditType[];
+  manuscriptVersion?: number;
+}): Promise<{ text: string }> {
+  const r = await startEditorialRun(opts);
+  return { text: r.text };
+}
+
+export async function bookEditorialStatusTool(opts: {
+  runOrBibleId: string;
+}): Promise<{ text: string }> {
+  const r = await getEditorialStatus(opts.runOrBibleId);
+  return { text: r.text };
+}
+
+export async function bookEditProposeTool(opts: {
+  runId: string;
+  type: EditType;
+  reason: string;
+  beforeText: string;
+  afterText: string;
+  chapterNumber?: number;
+  sceneId?: string;
+  sceneDraftId?: string;
+  chapterDraftId?: string;
+  editorWorkerId: string;
+  canonImpact?: CanonImpact;
+  confidence?: number;
+}): Promise<{ text: string }> {
+  const r = await proposeEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookEditVerifyTool(opts: {
+  proposalId: string;
+  verifierWorkerId: string;
+}): Promise<{ text: string }> {
+  const r = await verifyEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookEditAcceptTool(opts: {
+  proposalId: string;
+  michaelApproval?: boolean;
+}): Promise<{ text: string }> {
+  const r = await acceptEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookEditRejectTool(opts: {
+  proposalId: string;
+  reason: string;
+}): Promise<{ text: string }> {
+  const r = await rejectEdit(opts);
+  return { text: r.text };
+}
+
+type BookEditOpsToolInput = {
+  runId: string;
+  reason: string;
+  beforeText: string;
+  afterText: string;
+  chapterNumber?: number;
+  sceneId?: string;
+  sceneDraftId?: string;
+  chapterDraftId?: string;
+  editorWorkerId: string;
+  canonImpact?: CanonImpact;
+  confidence?: number;
+};
+
+export async function bookChapterEditTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookChapterEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookSceneEditTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookSceneEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookLineEditTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookLineEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookCopyEditTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookCopyEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookDialogueEditTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookDialogueEdit(opts);
+  return { text: r.text };
+}
+
+export async function bookPacingReviewTool(
+  opts: BookEditOpsToolInput,
+): Promise<{ text: string }> {
+  const r = await bookPacingReview(opts);
+  return { text: r.text };
 }

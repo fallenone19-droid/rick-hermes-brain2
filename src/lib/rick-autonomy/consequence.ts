@@ -579,6 +579,87 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "READ_ONLY",
       semantics: "PLAN",
     },
+
+    // Books Stage 5 Editorial System — EDITORIAL CHANGES != CANON AUTOMATICALLY.
+    // Only accept mutates canon (Michael/operator gated). No publish/KDP/spend.
+    book_editorial: {
+      name: "book_editorial",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+      actionSummary: "Legacy alias — guidance to Stage 5 editorial tools",
+    },
+    book_editorial_run: {
+      name: "book_editorial_run",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Start editorial run on a Book Bible — does not mutate canon",
+    },
+    book_editorial_status: {
+      name: "book_editorial_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_edit_propose: {
+      name: "book_edit_propose",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose edit — does not mutate canon",
+    },
+    book_edit_verify: {
+      name: "book_edit_verify",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+      actionSummary: "Independent verification of edit proposal — no canon mutate",
+    },
+    book_edit_accept: {
+      name: "book_edit_accept",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Accept verified edit into canon via EDITORIAL_ACCEPTANCE (Michael/operator gated)",
+    },
+    book_edit_reject: {
+      name: "book_edit_reject",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Reject edit proposal — canon unchanged",
+    },
+    book_chapter_edit: {
+      name: "book_chapter_edit",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose STRUCTURAL edit — does not mutate canon",
+    },
+    book_scene_edit: {
+      name: "book_scene_edit",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose SCENE edit — does not mutate canon",
+    },
+    book_line_edit: {
+      name: "book_line_edit",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose LINE edit — does not mutate canon",
+    },
+    book_copy_edit: {
+      name: "book_copy_edit",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose COPY edit — does not mutate canon",
+    },
+    book_dialogue_edit: {
+      name: "book_dialogue_edit",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose DIALOGUE edit — does not mutate canon",
+    },
+    book_pacing_review: {
+      name: "book_pacing_review",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Propose PACING edit/review — does not mutate canon",
+    },
+
     dev_orchestrator_status: {
       name: "dev_orchestrator_status",
       consequence: "READ_ONLY",

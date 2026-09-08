@@ -639,10 +639,10 @@ function booksOverviewPage(req, res) {
   const body = `
     <section>
       <h1>Books</h1>
-      <p class="lede">Books Stage 4 — Drafting Factory (draft ≠ canon). Continuity bible required · No publish · No KDP · No spend · No full-book one-shot.</p>
-      <p class="pill">SCENE/CHAPTER DRAFTING ENABLED (factory) · ACCEPTED_CANON ONLY MUTATES BIBLE · PUBLISH / KDP / SPEND DISABLED</p>
-      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity · Draft Runs · Scene Drafts · Chapter Drafts · Needs Michael</p>
-      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a></p>
+      <p class="lede">Books Stage 5 — Editorial System (edit proposals ≠ canon). Draft ≠ canon. No publish · No KDP · No spend · No full-book one-shot.</p>
+      <p class="pill">EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED</p>
+      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity · Draft Runs · Scene Drafts · Chapter Drafts · Editorial Runs · Edit Proposals · Needs Michael</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a> · <a href="/rick/books/editorial">Editorial</a> · <a href="/rick/books/edits">Edits</a></p>
       ${selected}
       ${
         r.status !== "CONNECTED"
@@ -1269,6 +1269,51 @@ const server = http.createServer(async (req, res) => {
           d.lifecycle,
           d.sceneCount,
           d.bibleId,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/editorial" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Editorial runs (EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED)",
+        ["Id", "Bible", "Status", "Manuscript v", "Bible v", "Proposals", "Accepted", "Rejected", "Updated"],
+        (r.editorialRuns || []).map((run) => [
+          run.id,
+          run.bibleId,
+          run.status,
+          run.manuscriptVersion,
+          run.bibleVersion,
+          run.proposalCount,
+          run.acceptedCount,
+          run.rejectedCount,
+          run.updatedAt,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/edits" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Edit proposals (EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED)",
+        ["Id", "Run", "Type", "Lifecycle", "Decision", "Chapter", "Scene", "Editor", "Verifier", "Canon impact"],
+        (r.editProposals || []).map((p) => [
+          p.id,
+          p.runId,
+          p.type,
+          p.lifecycle,
+          p.decision || "",
+          p.chapterNumber ?? "",
+          p.sceneId || "",
+          p.editorWorkerId,
+          p.verifierWorkerId || "",
+          p.canonImpact,
         ]),
         r.status,
         r.detail || r.note,
