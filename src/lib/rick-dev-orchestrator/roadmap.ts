@@ -546,13 +546,15 @@ export async function ensureCanonicalRoadmap(
   // Books Stage 3 PASS (reviewed). No next APPROVED stage until Michael approves Stage 4+.
   await saveRoadmap(roadmap);
   await saveScorecard(buildDefaultScorecard());
-  await saveStageSpec(
-    booksSpec(
+  await saveStageSpec({
+    ...booksSpec(
       "books-stage3",
       "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
-      "APPROVED BOOK BLUEPRINT → BOOK BIBLE → continuity memory → READY_FOR_DRAFTING_FACTORY",
+      "Book Bible + long-form continuity — COMPLETED / PASS (reviewed)",
     ),
-  );
+    stopCondition:
+      "COMPLETED — review approved. Do not rerun. Stage 4 remains PLANNED/not approved.",
+  });
   await saveStageSpec(
     booksSpec(
       "books-stage4",

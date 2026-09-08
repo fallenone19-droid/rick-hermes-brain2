@@ -2,7 +2,7 @@
   "id": "books-stage3",
   "name": "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
   "lane": "books",
-  "goal": "APPROVED BOOK BLUEPRINT → BOOK BIBLE → continuity memory → READY_FOR_DRAFTING_FACTORY",
+  "goal": "Book Bible + long-form continuity — COMPLETED / PASS (reviewed)",
   "requirements": [
     "Prior books stage PASS",
     "No manuscript prose"
@@ -38,7 +38,7 @@
     "Books Planning",
     "Books Overall"
   ],
-  "stopCondition": "Michael + ChatGPT review before next books stage",
+  "stopCondition": "COMPLETED — review approved. Do not rerun. Stage 4 remains PLANNED/not approved.",
   "scopeAllowPrefixes": [
     "src/lib/rick-books/",
     "scripts/rick-books-",
