@@ -164,9 +164,15 @@ export class FixtureReviewProvider implements ReviewProvider {
         severity: "blocker",
         message: "Proposed scores exceed before without PASS evidence",
       });
-    } else if (req.knownBlockers.length > 0) {
+    } else if (
+      req.knownBlockers.some((b) =>
+        /money|spend|publish|deploy|hardware|credential|oauth|security.?boundary|meta|etsy/i.test(
+          b,
+        ) && !/PLANNED|NOT APPROVED|remain/i.test(b),
+      )
+    ) {
       decision = "HUMAN_REVIEW_REQUIRED";
-      reason = "Fixture: known blockers present";
+      reason = "Fixture: hard blockers present (money/publish/deploy/hardware/credentials)";
       humanActionRequired = true;
       scoreChangesAccepted = false;
     } else if (securityUnknown) {

@@ -528,15 +528,16 @@ async function main() {
     (restored.stages?.length || 0) >= 20,
     "canonical roadmap restored after smoke",
   );
-  assert.equal(getStage(restored, "books-stage5")?.status, "PLANNED");
-  ok("canonical roadmap restored (books-stage5 still PLANNED)");
+  assert.equal(getStage(restored, "books-stage6")?.status, "PLANNED");
+  assert.notEqual(getStage(restored, "books-stage6")?.status, "APPROVED");
+  ok("canonical roadmap restored (books-stage6 still PLANNED / NOT APPROVED)");
 
   console.log("\n=== Dev Automation Bridge Stage 1 smoke PASS ===");
   console.log("PLATFORM WRITES: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
   console.log("AUTONOMOUS PUBLISHING: DISABLED");
   console.log("PRODUCTION DEPLOYMENT: DISABLED");
-  console.log("BOOKS STAGE 5: NOT APPROVED");
+  console.log("BOOKS STAGE 6: NOT APPROVED");
 }
 
 main().catch((e) => {

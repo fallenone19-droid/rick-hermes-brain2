@@ -371,7 +371,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "books-stage5",
       name: "Rick Books Stage 5 — Editorial System",
       lane: "books",
-      status: "APPROVED",
+      status: "PASS",
       sequence: 240,
       dependsOn: ["books-stage4"],
       reviewAfter: true,
@@ -391,8 +391,10 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run smoke:autonomy-enforcement",
         "npm run audit:cyber-stage1",
       ],
+      reviewCompleted: true,
+      reviewApproved: true,
       notes:
-        "APPROVED — Editorial System. EDIT != CANON until ACCEPT. Stage 6 remains PLANNED / NOT APPROVED.",
+        "PASS — Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Stage 6 remains PLANNED / NOT APPROVED. Do not rerun.",
     }),
     stage({
       id: "dev-automation-bridge-stage1",

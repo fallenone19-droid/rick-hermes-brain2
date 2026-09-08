@@ -18,7 +18,7 @@
     "smoke/audit"
   ],
   "forbiddenWork": [
-    "Books Stage 5",
+    "Books Stage 6",
     "invent PLANNED→APPROVED for future stages",
     "enable spend/publish/deploy",
     "runaway continue-until-done",

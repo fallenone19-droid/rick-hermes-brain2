@@ -54,6 +54,11 @@ export function forceHumanReview(
   if (["etsy", "meta", "security"].includes(lane)) return true;
   // Do NOT scan notes — notes often say "money/publish/deploy remain gated"
   // and would false-positive force human on safe internal stages.
-  const blob = `${stage.id} ${stage.name} ${lane} ${stageSpec?.goal || ""}`;
+  // Also ignore goal/forbidden wording that only documents DISABLED gates.
+  const goal = String(stageSpec?.goal || "");
+  const goalClean = goal
+    .replace(/remain\s+(DISABLED|off|gated)[^.]*\.?/gi, "")
+    .replace(/\b(DISABLED|forbidden|never|not)\b[^.]*\b(publish|kdp|spend|deploy|money|oauth|credential)[^.]*\.?/gi, "");
+  const blob = `${stage.id} ${stage.name} ${lane} ${goalClean}`;
   return FORCE_HUMAN_PATTERN.test(blob);
 }

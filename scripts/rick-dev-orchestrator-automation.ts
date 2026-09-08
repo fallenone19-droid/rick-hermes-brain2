@@ -106,11 +106,6 @@ async function main() {
     process.exit(0);
   }
 
-  if (next.id === "books-stage5") {
-    console.log("REFUSING: books-stage5 is not to be started by this bridge.");
-    process.exit(0);
-  }
-
   console.log(`Next approved: ${next.id} (${next.name})`);
 
   let stagesRun = 0;
@@ -120,6 +115,10 @@ async function main() {
     const stage = getStage(roadmap, currentId);
     if (!stage || stage.status !== "APPROVED") {
       console.log(`Stop: ${currentId} not APPROVED`);
+      break;
+    }
+    if (currentId === "books-stage6") {
+      console.log("REFUSING: books-stage6 is PLANNED / NOT APPROVED — do not begin.");
       break;
     }
     if (stage.moneyGate || stage.requiresHumanReview) {
