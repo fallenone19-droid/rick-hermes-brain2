@@ -1,29 +1,31 @@
 {
-  "lastStage": "books-stage3",
-  "lastStatus": "PASS",
-  "lastRunId": null,
+  "lastStage": "books-stage4",
+  "lastStatus": "REVIEW_REQUIRED",
+  "lastRunId": "run_books-stage4_mtt1fp8a_i6qy",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
     "Books Continuity": 76,
-    "Books Overall": 76,
+    "Books Overall": 82,
     "Business Strategy": 90,
     "Automation": 84,
     "Multi-Agent": 66,
     "Research": 85,
     "Feedback Loops": 89,
-    "Ad Intelligence": 70
+    "Ad Intelligence": 70,
+    "Books Drafting": 80
   },
   "knownBlockers": [
     "learning-system-phase-b: DEFERRED (HARDWARE_NOT_CONFIRMED) priority=HARDWARE",
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
-    "Hardware not confirmed — Phase B / 200B gated",
-    "Infrastructure money gate not cleared"
+    "Hardware not confirmed \u2014 Phase B / 200B gated",
+    "Infrastructure money gate not cleared",
+    "books-stage5: PLANNED / NOT APPROVED \u2014 do not begin"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-08T18:26:49.310Z",
+  "updatedAt": "2026-09-08T19:04:22.935921Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
