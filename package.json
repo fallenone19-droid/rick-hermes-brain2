@@ -95,6 +95,8 @@
     "audit:automation-test-safe": "npx tsx scripts/rick-automation-test-safe-audit.ts",
     "smoke:automation-live-acceptance": "npx tsx scripts/rick-automation-live-acceptance-smoke.ts",
     "audit:automation-live-acceptance": "npx tsx scripts/rick-automation-live-acceptance-audit.ts",
+    "smoke:dev-automation-live-acceptance": "npx tsx scripts/rick-dev-automation-live-acceptance-smoke.ts",
+    "audit:dev-automation-live-acceptance": "npx tsx scripts/rick-dev-automation-live-acceptance-audit.ts",
     "dev-orchestrator:automation": "npx tsx scripts/rick-dev-orchestrator-automation.ts",
     "smoke:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-smoke.ts",
     "audit:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-audit.ts",

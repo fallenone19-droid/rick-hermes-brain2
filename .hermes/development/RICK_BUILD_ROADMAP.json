@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-08T20:08:11.153322Z",
-  "currentStageId": "books-stage5",
+  "updatedAt": "2026-09-08T20:32:23.264063Z",
+  "currentStageId": "dev-automation-live-acceptance",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -140,10 +140,10 @@
     },
     {
       "smokeCommands": [
-        "npm run smoke:automation-live-acceptance"
+        "npm run smoke:dev-automation-live-acceptance"
       ],
       "auditCommands": [
-        "npm run audit:automation-live-acceptance"
+        "npm run audit:dev-automation-live-acceptance"
       ],
       "regressionCommands": [
         "npm run smoke:autonomy-enforcement",
@@ -157,7 +157,7 @@
       "id": "dev-automation-live-acceptance",
       "name": "Rick Development Automation Live Acceptance",
       "lane": "development",
-      "status": "APPROVED",
+      "status": "PASS",
       "sequence": 18,
       "dependsOn": [
         "dev-automation-bridge-stage1"
@@ -166,7 +166,9 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

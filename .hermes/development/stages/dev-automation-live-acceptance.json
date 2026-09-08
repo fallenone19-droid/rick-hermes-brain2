@@ -2,7 +2,7 @@
   "id": "dev-automation-live-acceptance",
   "name": "Rick Development Automation Live Acceptance",
   "lane": "development",
-  "goal": "Live acceptance plumbing for the Development Orchestrator: quota/rate-limit pause+resume, STOP packets, Discord/inbox notify — synthetic and harmless only",
+  "goal": "Live acceptance plumbing for the Development Orchestrator: quota/rate-limit pause+resume, STOP packets, Discord/inbox notify \u2014 synthetic and harmless only",
   "requirements": [
     "dev-automation-bridge-stage1 PASS",
     "No business/publish/spend/deploy work",
@@ -22,10 +22,10 @@
     "inventing next-stage approvals"
   ],
   "smokeCommands": [
-    "npm run smoke:automation-live-acceptance"
+    "npm run smoke:dev-automation-live-acceptance"
   ],
   "auditCommands": [
-    "npm run audit:automation-live-acceptance"
+    "npm run audit:dev-automation-live-acceptance"
   ],
   "regressionCommands": [
     "npm run smoke:autonomy-enforcement",
@@ -40,7 +40,7 @@
   "scoreAreas": [
     "Automation"
   ],
-  "stopCondition": "reviewAfter=true — STOP. Do not begin Books Stage 6.",
+  "stopCondition": "COMPLETED \u2014 Live Acceptance PASS. Discord live NOT VERIFIED without webhook. Do not begin Books Stage 6.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [

@@ -461,7 +461,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "dev-automation-live-acceptance",
       name: "Rick Development Automation Live Acceptance",
       lane: "development",
-      status: "APPROVED",
+      status: "PASS",
       sequence: 18,
       dependsOn: ["dev-automation-bridge-stage1"],
       reviewAfter: true,
@@ -471,15 +471,18 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       moneyGate: false,
       automatedReviewAllowed: true,
       requiresHumanReview: false,
-      smokeCommands: ["npm run smoke:automation-live-acceptance"],
-      auditCommands: ["npm run audit:automation-live-acceptance"],
+      reviewCompleted: true,
+      reviewApproved: true,
+      smokeCommands: ["npm run smoke:dev-automation-live-acceptance"],
+      auditCommands: ["npm run audit:dev-automation-live-acceptance"],
       regressionCommands: [
         "npm run smoke:autonomy-enforcement",
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "LIVE ACCEPTANCE — synthetic harmless; no business/publish/spend/deploy; Books Stage 6 untouched",
+        "PASS — Live Acceptance complete. Discord live NOT VERIFIED in cloud without webhook. Books Stage 6 untouched. Do not rerun unless repairing.",
     }),
+
     stage({
       id: "books-stage6",
       name: "Rick Books Stage 6 — Publishing Prep",
