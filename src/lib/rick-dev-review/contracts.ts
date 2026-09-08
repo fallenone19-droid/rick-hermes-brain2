@@ -121,6 +121,11 @@ export type StoredReviewRecord = {
   runId: string;
   inputHash: string;
   policyVersion: string;
+  /** Canonical STOP packet content hash when available. */
+  stopPacketHash?: string | null;
+  provider?: string;
+  model?: string | null;
+  validationResult?: "PASS" | "BLOCKED";
   requestSummary: {
     stageId: string;
     stageName: string;

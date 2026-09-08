@@ -1330,6 +1330,7 @@ const server = http.createServer(async (req, res) => {
           <p class="pill">PLATFORM WRITES DISABLED · SPEND DISABLED · PUBLISH DISABLED · DEPLOY DISABLED</p>
           <div class="metrics">
             ${metricCard("Automation", r.automation || "DISABLED")}
+            ${metricCard("OpenAI Reviewer", r.openaiReviewer || "NOT_CONFIGURED")}
             ${metricCard("Last Automation Run", r.lastAutomationRun || "n/a")}
             ${metricCard(
               "Last Review",
@@ -1338,6 +1339,7 @@ const server = http.createServer(async (req, res) => {
                 : "n/a",
             )}
             ${metricCard("Review Decision", r.reviewDecision || "n/a")}
+            ${metricCard("Deterministic Validation", r.deterministicValidation || "n/a")}
             ${metricCard("Human Review Required", r.humanReviewRequired || "n/a")}
             ${metricCard("Discord Delivery", r.discordDelivery || "UNKNOWN")}
             ${metricCard("Next Approved Stage", r.nextApprovedStage || "NONE")}

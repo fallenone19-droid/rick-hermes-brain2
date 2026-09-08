@@ -1,5 +1,5 @@
 /**
- * Review providers — fixture (deterministic), unconfigured, env stub.
+ * Review providers — fixture, unconfigured, OpenAI production.
  * Never read/print secret values; only check presence for fail-closed.
  */
 import { extractAuditEvidence } from "./audit-parser";
@@ -9,6 +9,8 @@ import {
   type ReviewProviderRawResult,
   type ReviewRequest,
 } from "./contracts";
+import { openaiSecretStatus } from "./openai-client";
+import { OpenAIReviewProvider } from "./providers/openai-review-provider";
 import { automatedReviewAllowed, forceHumanReview } from "./review-policy";
 
 export interface ReviewProvider {
@@ -50,36 +52,6 @@ export class UnconfiguredReviewProvider implements ReviewProvider {
 }
 
 /**
- * Optional live-provider stub. Fails closed when keys missing.
- * Does not call external APIs in Stage 1.
- */
-export class EnvConfiguredProvider implements ReviewProvider {
-  readonly name = "env-configured-stub";
-  async review(req: ReviewRequest): Promise<ReviewProviderRawResult> {
-    const hasOpenAi = envPresent("OPENAI_API_KEY");
-    const hasRick = envPresent("RICK_REVIEW_PROVIDER");
-    if (!hasOpenAi && !hasRick) {
-      return new UnconfiguredReviewProvider().review(req);
-    }
-    // Stage 1: do not dial out — fail closed to human review
-    return {
-      ok: false,
-      status: "ERROR",
-      provider: this.name,
-      error: "Live review provider not implemented — fail closed",
-      raw: {
-        decision: "HUMAN_REVIEW_REQUIRED",
-        stageAccepted: false,
-        scoreChangesAccepted: false,
-        mayAutoApproveNextStage: false,
-        humanActionRequired: true,
-        reason: "Live review provider stub — fail closed (no network call)",
-      },
-    };
-  }
-}
-
-/**
  * Deterministic fixture provider for smoke/tests.
  * Score honesty: refuses inflated score proposals when evidence is missing/failing.
  */
@@ -104,7 +76,6 @@ export class FixtureReviewProvider implements ReviewProvider {
       reviewAfter: req.stageFlags?.reviewAfter,
     };
 
-    // Infer gates from next + known blockers / stage id patterns via policy
     const force = forceHumanReview(stageLike, req.stageSpec);
 
     const parsed = extractAuditEvidence({
@@ -182,7 +153,6 @@ export class FixtureReviewProvider implements ReviewProvider {
       scoreChangesAccepted = false;
     }
 
-    // Completing N never invents approval for N+1
     mayAutoApproveNextStage = false;
 
     return {
@@ -224,23 +194,26 @@ function scoresLookInflated(req: ReviewRequest): boolean {
 export type GetReviewProviderOptions = {
   /** Force fixture provider (tests / --fixture) */
   fixture?: boolean;
-  /** Prefer env stub when keys present */
-  preferEnv?: boolean;
+  /** Prefer OpenAI when key present */
+  preferOpenAI?: boolean;
 };
 
 export function createReviewProvider(
   opts?: GetReviewProviderOptions,
 ): ReviewProvider {
   if (opts?.fixture) return new FixtureReviewProvider();
-  if (opts?.preferEnv !== false) {
-    if (envPresent("OPENAI_API_KEY") || envPresent("RICK_REVIEW_PROVIDER")) {
-      // Still fail-closed stub — never dials out in Stage 1
-      return new EnvConfiguredProvider();
+  if (opts?.preferOpenAI !== false) {
+    if (openaiSecretStatus() === "PRESENT" || envPresent("RICK_REVIEW_PROVIDER")) {
+      if (process.env.RICK_REVIEW_PROVIDER?.trim().toLowerCase() === "fixture") {
+        return new FixtureReviewProvider();
+      }
+      return new OpenAIReviewProvider();
     }
   }
-  // Default for local/dev without keys: fixture when RICK_REVIEW_FIXTURE=1
   if (process.env.RICK_REVIEW_FIXTURE === "1") {
     return new FixtureReviewProvider();
   }
   return new UnconfiguredReviewProvider();
 }
+
+export { OpenAIReviewProvider };

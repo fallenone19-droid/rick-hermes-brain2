@@ -26,8 +26,10 @@ import {
   findExistingReview,
   saveReviewRecord,
 } from "./persistence";
-import { getReviewAutomationDashboard } from "./read-model";
-import { applyReviewDecision } from "./roadmap-bridge";
+import {
+  canSpendReviewCall,
+  recordReviewUsage,
+} from "./review-budget";
 import {
   createReviewProvider,
   type GetReviewProviderOptions,
@@ -35,6 +37,7 @@ import {
 } from "./review-provider";
 import { buildReviewRequest, hashReviewRequest } from "./review-request";
 import { parseReviewProviderRaw } from "./review-response";
+import { applyReviewDecision } from "./roadmap-bridge";
 
 export type * from "./contracts";
 export { REVIEW_POLICY_VERSION, REVIEW_PROVIDER_NOT_CONFIGURED } from "./contracts";
@@ -50,9 +53,22 @@ export { applyReviewDecision } from "./roadmap-bridge";
 export {
   FixtureReviewProvider,
   UnconfiguredReviewProvider,
-  EnvConfiguredProvider,
+  OpenAIReviewProvider,
   createReviewProvider,
 } from "./review-provider";
+export {
+  openaiSecretStatus,
+  resolveOpenAIReviewModel,
+  probeOpenAINetwork,
+  OPENAI_API_HOST,
+} from "./openai-client";
+export { openaiReviewerConnectionStatus } from "./providers/openai-review-provider";
+export {
+  getReviewBudgetSnapshot,
+  recordReviewUsage,
+  canSpendReviewCall,
+} from "./review-budget";
+export { buildReviewPromptPackage, REVIEW_SYSTEM_PROMPT } from "./review-prompt";
 export { getReviewAutomationDashboard } from "./read-model";
 export {
   __resetReviewStore,
@@ -127,12 +143,31 @@ export async function runAutoReview(
   });
 
   const inputHash = hashReviewRequest(req);
+  let stopPacketHash: string | null = null;
+  if (opts.stopPacket) {
+    try {
+      const { hashStopPacket } = await import(
+        "@/lib/rick-dev-orchestrator/notifications"
+      );
+      stopPacketHash = hashStopPacket(opts.stopPacket);
+    } catch {
+      stopPacketHash = null;
+    }
+  }
 
   if (!opts.force) {
     const existing = await findExistingReview(inputHash, REVIEW_POLICY_VERSION);
     if (existing) {
+      await recordReviewUsage({
+        provider: existing.provider || existing.decision.provider || "cache",
+        model: existing.model || existing.decision.model,
+        status: "CACHED",
+        inputHash,
+        stageId: existing.stageId,
+        cached: true,
+      });
       return {
-        ok: true,
+        ok: existing.decision.decision === "APPROVE",
         decision: existing.decision,
         text: `Idempotent replay: ${existing.decision.decision} — ${existing.decision.reason}`,
         idempotentReplay: true,
@@ -146,9 +181,47 @@ export async function runAutoReview(
     opts.provider ||
     getReviewProvider({ fixture: Boolean(opts.fixtureProvider) });
 
+  if (provider.name === "openai" && !opts.fixtureProvider) {
+    const budget = await canSpendReviewCall();
+    if (!budget.ok) {
+      const decision = validateReviewDecision({
+        req,
+        partial: {
+          decision: "HUMAN_REVIEW_REQUIRED",
+          stageAccepted: false,
+          scoreChangesAccepted: false,
+          mayAutoApproveNextStage: false,
+          humanActionRequired: true,
+          reason: `REVIEW_PAUSED_RECOVERABLE — ${budget.detail}`,
+          issues: [
+            {
+              code: "REVIEW_BUDGET_EXHAUSTED",
+              severity: "blocker",
+              message: budget.detail,
+            },
+          ],
+          reviewEvidence: [],
+        },
+        inputHash,
+        provider: provider.name,
+        stage,
+        stageSpec,
+      });
+      await persistUnlessDry(opts, req, decision, stopPacketHash);
+      return {
+        ok: false,
+        decision,
+        text: decision.reason,
+        idempotentReplay: false,
+        roadmapApplied: false,
+        providerStatus: "ERROR",
+      };
+    }
+  }
+
   let raw;
   try {
-    raw = await withTimeout(provider.review(req), 30_000);
+    raw = await withTimeout(provider.review(req), 60_000);
   } catch (e) {
     const decision = validateReviewDecision({
       req,
@@ -171,7 +244,7 @@ export async function runAutoReview(
       inputHash,
       provider: provider.name,
     });
-    await persistUnlessDry(opts, req, decision);
+    await persistUnlessDry(opts, req, decision, stopPacketHash);
     return {
       ok: false,
       decision,
@@ -206,7 +279,7 @@ export async function runAutoReview(
       stage,
       stageSpec,
     });
-    await persistUnlessDry(opts, req, decision);
+    await persistUnlessDry(opts, req, decision, stopPacketHash);
     return {
       ok: false,
       decision,
@@ -221,7 +294,11 @@ export async function runAutoReview(
   const decision = validateReviewDecision({
     req,
     partial: parsed.ok
-      ? parsed.partial
+      ? {
+          ...parsed.partial,
+          requiredChecks: (raw.raw as { requiredChecks?: unknown } | undefined)
+            ?.requiredChecks,
+        }
       : {
           decision: "HUMAN_REVIEW_REQUIRED",
           stageAccepted: false,
@@ -239,7 +316,7 @@ export async function runAutoReview(
     stageSpec,
   });
 
-  await persistUnlessDry(opts, req, decision);
+  await persistUnlessDry(opts, req, decision, stopPacketHash);
 
   let roadmapApplied = false;
   if (!opts.dryRun) {
@@ -261,9 +338,15 @@ async function persistUnlessDry(
   opts: RunAutoReviewOpts,
   req: ReviewRequest,
   decision: ReviewDecision,
+  stopPacketHash?: string | null,
 ): Promise<void> {
   if (opts.dryRun) return;
-  await saveReviewRecord({ req, decision, inputHash: decision.inputHash });
+  await saveReviewRecord({
+    req,
+    decision,
+    inputHash: decision.inputHash,
+    stopPacketHash,
+  });
 }
 
 function failClosedDecision(opts: {
@@ -300,7 +383,10 @@ function failClosedDecision(opts: {
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error(`Review provider timeout after ${ms}ms`)), ms);
+    const t = setTimeout(
+      () => reject(new Error(`Review provider timeout after ${ms}ms`)),
+      ms,
+    );
     p.then(
       (v) => {
         clearTimeout(t);

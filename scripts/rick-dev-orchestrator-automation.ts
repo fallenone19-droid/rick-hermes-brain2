@@ -36,7 +36,8 @@ async function tryAutoReview(opts: {
   stageId: string;
   runId: string;
   packet: StopPacket;
-}): Promise<{ decision: string; humanActionRequired: boolean; detail: string }> {
+  fixtureMode: boolean;
+}): Promise<{ decision: string; humanActionRequired: boolean; detail: string; provider?: string }> {
   try {
     const review = await import("../src/lib/rick-dev-review");
     if (typeof review.runAutoReview !== "function") {
@@ -46,16 +47,22 @@ async function tryAutoReview(opts: {
         detail: "REVIEW_MODULE_INCOMPLETE",
       };
     }
+    // Fixture only when --fixture or RICK_REVIEW_FIXTURE=1; otherwise OpenAI if configured.
+    const useFixture =
+      opts.fixtureMode ||
+      process.env.RICK_REVIEW_FIXTURE === "1" ||
+      process.env.RICK_REVIEW_PROVIDER?.trim().toLowerCase() === "fixture";
     const r = await review.runAutoReview({
       stageId: opts.stageId,
       runId: opts.runId,
       stopPacket: opts.packet,
-      fixtureProvider: true,
+      fixtureProvider: useFixture,
     });
     return {
       decision: r.decision?.decision || "HUMAN_REVIEW_REQUIRED",
       humanActionRequired: Boolean(r.decision?.humanActionRequired ?? true),
       detail: r.decision?.reason || r.text || "",
+      provider: r.decision?.provider,
     };
   } catch (e) {
     return {
@@ -190,7 +197,6 @@ async function main() {
         const cmds = last.regressionResults || [];
         const sec = cmds.find((c) => /cyber|security/i.test(c.command));
         const aut = cmds.find((c) => /autonomy/i.test(c.command));
-        const allOk = cmds.length === 0 || cmds.every((c) => c.ok);
         return {
           security: sec ? (sec.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
           autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
@@ -224,12 +230,33 @@ async function main() {
       stageId: last.stageId,
       runId: last.runId,
       packet,
+      fixtureMode,
     });
-    console.log(`Auto-review: ${review.decision} — ${review.detail}`);
+    console.log(
+      `Auto-review: ${review.decision} — ${review.detail}${
+        review.provider ? ` (provider=${review.provider})` : ""
+      }`,
+    );
+
+    // Discord: escalate when human involvement required (persistent dedupe in notifier).
+    const escalateHuman =
+      review.humanActionRequired ||
+      review.decision === "HUMAN_REVIEW_REQUIRED" ||
+      review.decision === "REJECT" ||
+      review.decision === "NEEDS_REPAIR";
 
     await tryNotify({
       run: last,
-      packet,
+      packet: escalateHuman
+        ? {
+            ...packet,
+            michaelActionRequired: [
+              ...(packet.michaelActionRequired || []),
+              `RICK NEEDS MICHAEL — Automated Review: ${review.decision}`,
+            ],
+            chatgptReviewNeeded: escalateHuman ? "YES" : packet.chatgptReviewNeeded,
+          }
+        : packet,
       stageName: stage.name,
       lane: stage.lane,
       reviewDecision: review.decision,
@@ -239,10 +266,7 @@ async function main() {
     if (
       last.status === "FAIL" ||
       last.status === "BLOCKED" ||
-      review.humanActionRequired ||
-      review.decision === "HUMAN_REVIEW_REQUIRED" ||
-      review.decision === "REJECT" ||
-      review.decision === "NEEDS_REPAIR"
+      escalateHuman
     ) {
       console.log("STOP — human involvement or failure.");
       break;
@@ -250,14 +274,16 @@ async function main() {
 
     roadmap = await ensureCanonicalRoadmap();
     const cont = nextApprovedStage(roadmap, last.stageId);
+    // Cursor handoff: only canonical next stage that is already pre-authorized.
     if (
       !cont ||
       !cont.allowedAutoContinue ||
       cont.status !== "APPROVED" ||
       cont.requiresHumanReview ||
-      cont.moneyGate
+      cont.moneyGate ||
+      cont.automatedReviewAllowed === false
     ) {
-      console.log("STOP — no preauthorized auto-continue.");
+      console.log("STOP — no preauthorized auto-continue (canonical stage policy).");
       break;
     }
     currentId = cont.id;
