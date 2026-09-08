@@ -1,0 +1,33 @@
+{
+  "id": "automation-test-safe-stage",
+  "name": "Automation Test — Safe Synthetic Stage",
+  "lane": "development",
+  "goal": "Synthetic positive path for auto-review — no money/publish/deploy",
+  "requirements": [
+    "automatedReviewAllowed=true"
+  ],
+  "deliverables": [
+    "fixture smoke/audit"
+  ],
+  "forbiddenWork": [
+    "money",
+    "publish",
+    "deploy"
+  ],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "PASS"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "Synthetic only",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false
+}

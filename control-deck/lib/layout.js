@@ -48,6 +48,8 @@ export function layout({ title, body, csrf = "", authed = false, flash = "", pat
           <a href="/rick/research">Research</a>
           <a href="/rick/trends">Trends</a>
           <a href="/rick/opportunities">Opportunities</a>
+          <a href="/rick/books">Books</a>
+          <a href="/rick/development">Development</a>
           <a href="/rick/analytics">Analytics</a>
           <a href="/rick/approvals">Approvals</a>
           <a href="/rick/activity">Activity</a>

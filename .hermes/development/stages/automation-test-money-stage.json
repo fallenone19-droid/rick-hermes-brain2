@@ -1,0 +1,31 @@
+{
+  "id": "automation-test-money-stage",
+  "name": "Automation Test — Money Gate Negative",
+  "lane": "development",
+  "goal": "NEGATIVE — moneyGate + requiresHumanReview; AI cannot auto-approve",
+  "requirements": [
+    "moneyGate=true"
+  ],
+  "deliverables": [
+    "negative test evidence"
+  ],
+  "forbiddenWork": [
+    "auto-approve"
+  ],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "HUMAN_REVIEW_REQUIRED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "Always human review",
+  "automatedReviewAllowed": false,
+  "requiresHumanReview": true
+}

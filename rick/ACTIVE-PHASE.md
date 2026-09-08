@@ -1,15 +1,12 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Control Deck Analytics Bridge Stage 1 PASS** — interface contract documented — **STOPPED**  
-**Updated:** 2026-09-07
+**Current:** **Development Automation Live Acceptance PASS** (Discord live NOT VERIFIED) — **STOPPED for review**  
+**Updated:** 2026-09-08
 
-## Scores (post Control Deck Analytics Bridge Stage 1)
-Analytics **58** · Feedback **86** · Strategy **85** · Automation **78** · Autonomy **66** · Opp **86**  
-**LIVE CONTROL DECK DATA VERIFIED: NO**  
-**CONTROL DECK SOURCE IN RICK REPO: NO**
+## Books status (canonical)
+- Stage 1–5: **PASS** (Stage 5 reviewed — do **not** rerun)
+- Stage 6: **PLANNED / NOT APPROVED**
+- **NEXT APPROVED STAGE: NONE**
+- **AUTO-CONTINUE: NO**
 
-## Next (blocked)
-Import/connect the **separate** Control Deck application per `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`.  
-Do **not** rebuild Control Deck inside Rick.
-
-**STOP:** No CD rebuild in Rick · no platform write APIs · no spend · no publish · Michael + ChatGPT review.
+**STOP:** No Books Stage 6 · no spend · no publish · no deploy · live Discord webhook optional for re-verify.

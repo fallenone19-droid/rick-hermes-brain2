@@ -1,0 +1,51 @@
+{
+  "id": "books-stage3",
+  "name": "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
+  "lane": "books",
+  "goal": "Book Bible + long-form continuity — COMPLETED / PASS (reviewed)",
+  "requirements": [
+    "Prior books stage PASS",
+    "No manuscript prose"
+  ],
+  "deliverables": [
+    "Domain modules",
+    "smoke/audit",
+    "reports"
+  ],
+  "forbiddenWork": [
+    "chapter prose",
+    "manuscript",
+    "KDP",
+    "publish",
+    "spend",
+    "200B work"
+  ],
+  "smokeCommands": [
+    "npm run smoke:books-stage3"
+  ],
+  "auditCommands": [
+    "npm run audit:books-stage3"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL",
+    "DISABLED gates"
+  ],
+  "scoreAreas": [
+    "Books Planning",
+    "Books Overall"
+  ],
+  "stopCondition": "COMPLETED — review approved. Do not rerun. Stage 4 remains PLANNED/not approved.",
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-",
+    "control-deck/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/"
+  ]
+}

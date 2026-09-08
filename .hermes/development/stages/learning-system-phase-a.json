@@ -1,0 +1,32 @@
+{
+  "id": "learning-system-phase-a",
+  "name": "Rick Learning System Phase A",
+  "lane": "learning_system",
+  "goal": "Model-agnostic learning architecture",
+  "requirements": [
+    "No heavy GPU training"
+  ],
+  "deliverables": [
+    "Experience Dataset Builder",
+    "Training Data Verifier",
+    "dataset versioning/provenance",
+    "benchmark harness",
+    "adapter registry",
+    "candidate-vs-current evaluation",
+    "promotion/rollback",
+    "training-job abstraction",
+    "training history"
+  ],
+  "forbiddenWork": [
+    "LoRA/QLoRA local training",
+    "200B configs"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [],
+  "scoreAreas": [
+    "Learning"
+  ],
+  "stopCondition": "PLANNED only — do not build unless approved"
+}

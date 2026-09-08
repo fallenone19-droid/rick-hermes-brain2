@@ -13,3 +13,153 @@
 {"ts": "2026-09-06T19:15:16Z", "phase": 11, "event": "phase11_reaudit", "grade": {"PASS": 27, "PARTIAL": 1, "GAP": 0}, "note": "Michael: audit phase 11 \u2014 still 0 GAP; stopped"}
 {"ts": "2026-09-06T19:21:40Z", "phase": 12, "event": "phase12_hybrid_graded", "grade": {"PASS": 23, "PARTIAL": 1, "GAP": 0}, "note": "Michael ordered phase 12; Hybrid shipped; stopped until 13+"}
 {"ts": "2026-09-06T19:22:48Z", "phase": 12, "event": "phase12_reaudit", "grade": {"PASS": 23, "PARTIAL": 1, "GAP": 0}, "note": "Michael: audit phase 12 \u2014 still 0 GAP; stopped"}
+{"at":"2026-09-08T20:05:44.447Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:05:44.454Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=12"}
+{"at":"2026-09-08T20:05:44.458Z","phase":"FEEDBACK","message":"MET: Actual 12 met threshold 10"}
+{"at":"2026-09-08T20:05:44.458Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (NO_CHANGE)"}
+{"at":"2026-09-08T20:05:44.465Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=31"}
+{"at":"2026-09-08T20:05:44.468Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 31 exceeded range 10–20"}
+{"at":"2026-09-08T20:05:44.468Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:05:44.468Z","phase":"FEEDBACK","message":"Promotion recommended for opp_fb_ex"}
+{"at":"2026-09-08T20:05:44.469Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:05:44.476Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): conversion=1"}
+{"at":"2026-09-08T20:05:44.478Z","phase":"FEEDBACK","message":"MISSED: Actual 1 missed threshold 4"}
+{"at":"2026-09-08T20:05:44.478Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.478Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_miss"}
+{"at":"2026-09-08T20:05:44.480Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_miss"}
+{"at":"2026-09-08T20:05:44.481Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:05:44.488Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): conversion=50"}
+{"at":"2026-09-08T20:05:44.490Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Sample too small (visitors=2) — not strong validation"}
+{"at":"2026-09-08T20:05:44.491Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_inc"}
+{"at":"2026-09-08T20:05:44.492Z","phase":"FEEDBACK","message":"Expectation created: signups >= 100"}
+{"at":"2026-09-08T20:05:44.500Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): revenue=500"}
+{"at":"2026-09-08T20:05:44.502Z","phase":"FEEDBACK","message":"INCOMPARABLE: Expected metric \"signups\" vs actual \"revenue\" — no fake conversion"}
+{"at":"2026-09-08T20:05:44.502Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → UNKNOWN (RESEARCH_REQUIRED)"}
+{"at":"2026-09-08T20:05:44.504Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:05:44.511Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=11"}
+{"at":"2026-09-08T20:05:44.514Z","phase":"FEEDBACK","message":"MET: Actual 11 met threshold 10"}
+{"at":"2026-09-08T20:05:44.514Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (NO_CHANGE)"}
+{"at":"2026-09-08T20:05:44.516Z","phase":"FEEDBACK","message":"Expectation created: sales >= 5"}
+{"at":"2026-09-08T20:05:44.522Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=40"}
+{"at":"2026-09-08T20:05:44.525Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 40 exceeded threshold 5"}
+{"at":"2026-09-08T20:05:44.525Z","phase":"FEEDBACK","message":"Confidence MEDIUM → HIGH (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:05:44.525Z","phase":"FEEDBACK","message":"Promotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:05:44.528Z","phase":"FEEDBACK","message":"Expectation created: signups >= 20"}
+{"at":"2026-09-08T20:05:44.534Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=2"}
+{"at":"2026-09-08T20:05:44.537Z","phase":"FEEDBACK","message":"MISSED: Actual 2 missed threshold 20"}
+{"at":"2026-09-08T20:05:44.537Z","phase":"FEEDBACK","message":"Confidence HIGH → MEDIUM (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.537Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:05:44.538Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_hist"}
+{"at":"2026-09-08T20:05:44.541Z","phase":"FEEDBACK","message":"Expectation created: signups >= 20"}
+{"at":"2026-09-08T20:05:44.549Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=1"}
+{"at":"2026-09-08T20:05:44.552Z","phase":"FEEDBACK","message":"MISSED: Actual 1 missed threshold 20"}
+{"at":"2026-09-08T20:05:44.552Z","phase":"FEEDBACK","message":"Confidence MEDIUM → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.553Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:05:44.553Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_hist"}
+{"at":"2026-09-08T20:05:44.556Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 5"}
+{"at":"2026-09-08T20:05:44.562Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): conversion=0.5"}
+{"at":"2026-09-08T20:05:44.566Z","phase":"FEEDBACK","message":"MISSED: Actual 0.5 missed threshold 5"}
+{"at":"2026-09-08T20:05:44.566Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.566Z","phase":"FEEDBACK","message":"Kill recommended for opp_fb_kill"}
+{"at":"2026-09-08T20:05:44.567Z","phase":"SCOUT","message":"STRATEGIC_DECISION: [KILL_RECOMMENDED] Kill recommended: opp_fb_kill"}
+{"at":"2026-09-08T20:05:44.570Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:05:44.577Z","phase":"FEEDBACK","message":"Outcome recorded (RESEARCH_EVIDENCE): signups=15"}
+{"at":"2026-09-08T20:05:44.580Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 15 exceeded threshold 10"}
+{"at":"2026-09-08T20:05:44.580Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:05:44.580Z","phase":"FEEDBACK","message":"Revisit recommended for opp_fb_revisit"}
+{"at":"2026-09-08T20:05:44.583Z","phase":"FEEDBACK","message":"Expectation created: sales >= 20"}
+{"at":"2026-09-08T20:05:44.591Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=3"}
+{"at":"2026-09-08T20:05:44.596Z","phase":"FEEDBACK","message":"MISSED: Actual 3 missed threshold 20"}
+{"at":"2026-09-08T20:05:44.596Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.596Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_trend"}
+{"at":"2026-09-08T20:05:44.597Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_trend"}
+{"at":"2026-09-08T20:05:44.599Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:05:44.607Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=0"}
+{"at":"2026-09-08T20:05:44.610Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Execution/technical failure — does not prove market demand is weak"}
+{"at":"2026-09-08T20:05:44.611Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_exec"}
+{"at":"2026-09-08T20:05:44.613Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:05:44.620Z","phase":"FEEDBACK","message":"Outcome recorded (UNKNOWN): conversion=?"}
+{"at":"2026-09-08T20:05:44.624Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Analytics/data failure — not a business market conclusion"}
+{"at":"2026-09-08T20:05:44.624Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_data"}
+{"at":"2026-09-08T20:05:44.626Z","phase":"FEEDBACK","message":"Expectation created: demand_score >= 50"}
+{"at":"2026-09-08T20:05:44.634Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): demand_score=5"}
+{"at":"2026-09-08T20:05:44.638Z","phase":"FEEDBACK","message":"MISSED: Actual 5 missed threshold 50"}
+{"at":"2026-09-08T20:05:44.638Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:05:44.639Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_refresh"}
+{"at":"2026-09-08T20:05:44.639Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_refresh"}
+{"at":"2026-09-08T20:05:44.647Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): revenue=140"}
+{"at":"2026-09-08T20:06:04.160Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:06:04.167Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=12"}
+{"at":"2026-09-08T20:06:04.169Z","phase":"FEEDBACK","message":"MET: Actual 12 met threshold 10"}
+{"at":"2026-09-08T20:06:04.170Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (NO_CHANGE)"}
+{"at":"2026-09-08T20:06:04.177Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=31"}
+{"at":"2026-09-08T20:06:04.179Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 31 exceeded range 10–20"}
+{"at":"2026-09-08T20:06:04.179Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:06:04.179Z","phase":"FEEDBACK","message":"Promotion recommended for opp_fb_ex"}
+{"at":"2026-09-08T20:06:04.181Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:06:04.188Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): conversion=1"}
+{"at":"2026-09-08T20:06:04.190Z","phase":"FEEDBACK","message":"MISSED: Actual 1 missed threshold 4"}
+{"at":"2026-09-08T20:06:04.190Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.190Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_miss"}
+{"at":"2026-09-08T20:06:04.192Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_miss"}
+{"at":"2026-09-08T20:06:04.193Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:06:04.206Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): conversion=50"}
+{"at":"2026-09-08T20:06:04.209Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Sample too small (visitors=2) — not strong validation"}
+{"at":"2026-09-08T20:06:04.209Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_inc"}
+{"at":"2026-09-08T20:06:04.213Z","phase":"FEEDBACK","message":"Expectation created: signups >= 100"}
+{"at":"2026-09-08T20:06:04.219Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): revenue=500"}
+{"at":"2026-09-08T20:06:04.223Z","phase":"FEEDBACK","message":"INCOMPARABLE: Expected metric \"signups\" vs actual \"revenue\" — no fake conversion"}
+{"at":"2026-09-08T20:06:04.223Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → UNKNOWN (RESEARCH_REQUIRED)"}
+{"at":"2026-09-08T20:06:04.224Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:06:04.231Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=11"}
+{"at":"2026-09-08T20:06:04.234Z","phase":"FEEDBACK","message":"MET: Actual 11 met threshold 10"}
+{"at":"2026-09-08T20:06:04.234Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (NO_CHANGE)"}
+{"at":"2026-09-08T20:06:04.236Z","phase":"FEEDBACK","message":"Expectation created: sales >= 5"}
+{"at":"2026-09-08T20:06:04.244Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=40"}
+{"at":"2026-09-08T20:06:04.246Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 40 exceeded threshold 5"}
+{"at":"2026-09-08T20:06:04.247Z","phase":"FEEDBACK","message":"Confidence MEDIUM → HIGH (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:06:04.247Z","phase":"FEEDBACK","message":"Promotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:06:04.249Z","phase":"FEEDBACK","message":"Expectation created: signups >= 20"}
+{"at":"2026-09-08T20:06:04.255Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=2"}
+{"at":"2026-09-08T20:06:04.258Z","phase":"FEEDBACK","message":"MISSED: Actual 2 missed threshold 20"}
+{"at":"2026-09-08T20:06:04.258Z","phase":"FEEDBACK","message":"Confidence HIGH → MEDIUM (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.258Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:06:04.259Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_hist"}
+{"at":"2026-09-08T20:06:04.261Z","phase":"FEEDBACK","message":"Expectation created: signups >= 20"}
+{"at":"2026-09-08T20:06:04.268Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=1"}
+{"at":"2026-09-08T20:06:04.273Z","phase":"FEEDBACK","message":"MISSED: Actual 1 missed threshold 20"}
+{"at":"2026-09-08T20:06:04.273Z","phase":"FEEDBACK","message":"Confidence MEDIUM → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.273Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_hist"}
+{"at":"2026-09-08T20:06:04.273Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_hist"}
+{"at":"2026-09-08T20:06:04.276Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 5"}
+{"at":"2026-09-08T20:06:04.282Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): conversion=0.5"}
+{"at":"2026-09-08T20:06:04.286Z","phase":"FEEDBACK","message":"MISSED: Actual 0.5 missed threshold 5"}
+{"at":"2026-09-08T20:06:04.286Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.286Z","phase":"FEEDBACK","message":"Kill recommended for opp_fb_kill"}
+{"at":"2026-09-08T20:06:04.287Z","phase":"SCOUT","message":"STRATEGIC_DECISION: [KILL_RECOMMENDED] Kill recommended: opp_fb_kill"}
+{"at":"2026-09-08T20:06:04.290Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:06:04.297Z","phase":"FEEDBACK","message":"Outcome recorded (RESEARCH_EVIDENCE): signups=15"}
+{"at":"2026-09-08T20:06:04.301Z","phase":"FEEDBACK","message":"EXCEEDED: Actual 15 exceeded threshold 10"}
+{"at":"2026-09-08T20:06:04.301Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → MEDIUM (CONFIDENCE_UP)"}
+{"at":"2026-09-08T20:06:04.301Z","phase":"FEEDBACK","message":"Revisit recommended for opp_fb_revisit"}
+{"at":"2026-09-08T20:06:04.305Z","phase":"FEEDBACK","message":"Expectation created: sales >= 20"}
+{"at":"2026-09-08T20:06:04.311Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): sales=3"}
+{"at":"2026-09-08T20:06:04.315Z","phase":"FEEDBACK","message":"MISSED: Actual 3 missed threshold 20"}
+{"at":"2026-09-08T20:06:04.316Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.316Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_trend"}
+{"at":"2026-09-08T20:06:04.316Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_trend"}
+{"at":"2026-09-08T20:06:04.319Z","phase":"FEEDBACK","message":"Expectation created: signups >= 10"}
+{"at":"2026-09-08T20:06:04.327Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): signups=0"}
+{"at":"2026-09-08T20:06:04.331Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Execution/technical failure — does not prove market demand is weak"}
+{"at":"2026-09-08T20:06:04.332Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_exec"}
+{"at":"2026-09-08T20:06:04.334Z","phase":"FEEDBACK","message":"Expectation created: conversion >= 4"}
+{"at":"2026-09-08T20:06:04.341Z","phase":"FEEDBACK","message":"Outcome recorded (UNKNOWN): conversion=?"}
+{"at":"2026-09-08T20:06:04.345Z","phase":"FEEDBACK","message":"INCONCLUSIVE: Analytics/data failure — not a business market conclusion"}
+{"at":"2026-09-08T20:06:04.345Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [OUTCOME_INCONCLUSIVE] Inconclusive: opp_fb_data"}
+{"at":"2026-09-08T20:06:04.347Z","phase":"FEEDBACK","message":"Expectation created: demand_score >= 50"}
+{"at":"2026-09-08T20:06:04.355Z","phase":"FEEDBACK","message":"Outcome recorded (SYSTEM_RESULT): demand_score=5"}
+{"at":"2026-09-08T20:06:04.359Z","phase":"FEEDBACK","message":"MISSED: Actual 5 missed threshold 50"}
+{"at":"2026-09-08T20:06:04.359Z","phase":"FEEDBACK","message":"Confidence UNKNOWN → LOW (CONFIDENCE_DOWN)"}
+{"at":"2026-09-08T20:06:04.359Z","phase":"FEEDBACK","message":"Demotion recommended for opp_fb_refresh"}
+{"at":"2026-09-08T20:06:04.360Z","phase":"SCOUT","message":"REVIEW_RECOMMENDED: [VALIDATION_FAILED] Validation miss: opp_fb_refresh"}
+{"at":"2026-09-08T20:06:04.368Z","phase":"FEEDBACK","message":"Outcome recorded (MANUAL_INPUT): revenue=140"}

@@ -1,0 +1,54 @@
+{
+  "id": "dev-orchestrator-stage1",
+  "name": "Development Orchestrator Stage Runner V1",
+  "lane": "development",
+  "goal": "Bounded stage runner with review gates and stop packets",
+  "requirements": [
+    "Does not weaken runtime autonomy"
+  ],
+  "deliverables": [
+    "roadmap",
+    "runner",
+    "audit packets",
+    "checkpoint",
+    "Control Deck view"
+  ],
+  "forbiddenWork": [
+    "bypass executeToolWithPolicy",
+    "enable spend/publish/deploy",
+    "auto-start Books Stage 3 in this build run",
+    "200B work",
+    "Meta workarounds",
+    "Etsy while deferred"
+  ],
+  "smokeCommands": [
+    "npm run smoke:dev-orchestrator-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:dev-orchestrator-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1",
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2"
+  ],
+  "expectedReportFields": [
+    "STOP PACKET",
+    "PASS/FAIL matrix"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "Michael + ChatGPT review orchestrator before any stage run",
+  "scopeAllowPrefixes": [
+    "src/lib/rick-dev-orchestrator/",
+    "scripts/rick-dev-orchestrator",
+    ".hermes/development/",
+    "control-deck/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate"
+  ]
+}

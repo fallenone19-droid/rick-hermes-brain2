@@ -1,0 +1,23 @@
+{
+  "id": "books-stage5",
+  "name": "Books Stage 5",
+  "lane": "books",
+  "goal": "test",
+  "requirements": [],
+  "deliverables": [],
+  "forbiddenWork": [],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
+  "regressionCommands": [],
+  "expectedReportFields": [],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "test",
+  "automatedReviewAllowed": false,
+  "requiresHumanReview": true
+}

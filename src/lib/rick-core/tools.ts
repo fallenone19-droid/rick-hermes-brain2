@@ -73,14 +73,64 @@ import {
   bookMarket,
   bookOpportunity,
   bookChallenge,
-  bookBlueprint,
-  bookBible,
-  bookChapterDraft,
-  bookEditorial,
-  bookPublishPackage,
-  bookCompliance,
   bookStatus,
+  bookMarketResearchTool,
+  bookConceptGenerateTool,
+  bookConceptCompareTool,
+  bookConceptRefineTool,
+  bookConceptSelectTool,
+  bookAuthorInterviewStartTool,
+  bookAuthorInterviewAnswerTool,
+  bookBrainstormTool,
+  bookBlueprintGenerateTool,
+  bookBlueprintRefineTool,
+  bookBlueprintVerifyTool,
+  bookBlueprintApproveTool,
+  bookBlueprintStatusTool,
+  bookBibleGenerateTool,
+  bookBibleStatusTool,
+  bookBibleVerifyTool,
+  bookBibleApproveTool,
+  bookCanonQueryTool,
+  bookContinuityCheckTool,
+  bookTimelineQueryTool,
+  bookThreadQueryTool,
+  bookRetconProposeTool,
+  bookRetconApproveTool,
+  bookContextBuildTool,
+  bookSceneDraftTool,
+  bookSceneVerifyTool,
+  bookSceneRepairTool,
+  bookSceneAcceptTool,
+  bookSceneRejectTool,
+  bookChapterDraftTool,
+  bookChapterVerifyTool,
+  bookChapterRepairTool,
+  bookChapterAcceptTool,
+  bookDraftingStatusTool,
+  bookDraftingContextTool,
+  bookBible,
+  bookEditorial,
+  bookEditorialRunTool,
+  bookEditorialStatusTool,
+  bookEditProposeTool,
+  bookEditVerifyTool,
+  bookEditAcceptTool,
+  bookEditRejectTool,
+  bookChapterEditTool,
+  bookSceneEditTool,
+  bookLineEditTool,
+  bookCopyEditTool,
+  bookDialogueEditTool,
+  bookPacingReviewTool,
 } from "@/lib/rick-books/pipeline";
+import type { CanonImpact, EditType } from "@/lib/rick-books/stage5-contracts";
+import {
+  orchestratorStatus,
+  orchestratorNext,
+  runOrchestrator,
+} from "@/lib/rick-dev-orchestrator";
+import { stage4PublishDisabledMessage } from "@/lib/rick-books/verification";
 import {
   videoDiscoverStart,
   videoDiscoverAnswer,
@@ -921,7 +971,8 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_blueprint",
-      description: "Phase 3: build chapter blueprint from discovery + top concept.",
+      description:
+        "Retired legacy path — use book_blueprint_generate after author interview (Stage 2).",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -935,7 +986,7 @@ export const RICK_CORE_TOOLS = [
     function: {
       name: "book_bible",
       description:
-        "Phase 3: build Story Bible. Optionally propose vault write under BOOKS/Story Bibles/.",
+        "Books Stage 3: legacy alias → book_bible_status / book_bible_generate. No prose.",
       parameters: {
         type: "object",
         properties: {
@@ -943,7 +994,6 @@ export const RICK_CORE_TOOLS = [
           write_vault: { type: "boolean" },
           approved: { type: "boolean" },
         },
-        required: ["project_id"],
         additionalProperties: false,
       },
     },
@@ -953,16 +1003,18 @@ export const RICK_CORE_TOOLS = [
     function: {
       name: "book_chapter_draft",
       description:
-        "Phase 3: draft ONE chapter from bible+blueprint. Refuses without bible. Not a whole-book dump.",
+        "Books Stage 4: draft chapter scenes under READY_FOR_DRAFTING_FACTORY bible, then assemble. Draft ≠ canon. No publish/KDP.",
       parameters: {
         type: "object",
         properties: {
-          project_id: { type: "string" },
+          bible_id: { type: "string" },
           chapter_number: { type: "integer", minimum: 1 },
+          scene_ids: { type: "array", items: { type: "string" } },
+          writer_worker_id: { type: "string" },
+          idempotency_key: { type: "string" },
           write_vault: { type: "boolean" },
-          approved: { type: "boolean" },
         },
-        required: ["project_id", "chapter_number"],
+        required: ["bible_id", "chapter_number"],
         additionalProperties: false,
       },
     },
@@ -971,7 +1023,8 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_editorial",
-      description: "Phase 3: editorial checklist for a drafted chapter.",
+      description:
+        "Legacy alias — Books Stage 5 Editorial System is live. Returns guidance pointing to book_editorial_run / book_editorial_status / book_edit_propose / book_edit_verify / book_edit_accept / book_edit_reject. Publish/KDP still DISABLED.",
       parameters: {
         type: "object",
         properties: {
@@ -986,8 +1039,311 @@ export const RICK_CORE_TOOLS = [
   {
     type: "function",
     function: {
+      name: "book_editorial_run",
+      description:
+        "Books Stage 5: start an editorial run on a Book Bible. EDITORIAL CHANGES != CANON AUTOMATICALLY. No publish/KDP.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          layers: { type: "array", items: { type: "string" } },
+          manuscript_version: { type: "number" },
+        },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_editorial_status",
+      description:
+        "Books Stage 5: editorial run/proposal status (read-only). Accepts an editorial run id or a bible id.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_or_bible_id: { type: "string" },
+        },
+        required: ["run_or_bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_edit_propose",
+      description:
+        "Books Stage 5: propose an edit within an editorial run. Never mutates canon. DRAFT -> EDIT PROPOSAL -> VERIFY -> ACCEPT -> CANON UPDATE.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          type: {
+            type: "string",
+            enum: [
+              "DEVELOPMENTAL",
+              "STRUCTURAL",
+              "SCENE",
+              "LINE",
+              "COPY",
+              "DIALOGUE",
+              "PACING",
+              "CONTINUITY",
+              "STYLE",
+              "FACTUAL",
+            ],
+          },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "type", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_edit_verify",
+      description:
+        "Books Stage 5: independent verification of an edit proposal. Never mutates canon. No self-approve (verifier != editor).",
+      parameters: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+          verifier_worker_id: { type: "string" },
+        },
+        required: ["proposal_id", "verifier_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_edit_accept",
+      description:
+        "Books Stage 5: accept a VERIFIED edit proposal. Only ACCEPTED mutates canon via EDITORIAL_ACCEPTANCE. Michael/operator gated.",
+      parameters: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+          michael_approval: { type: "boolean" },
+        },
+        required: ["proposal_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_edit_reject",
+      description:
+        "Books Stage 5: reject an edit proposal. Preserves the proposal; never mutates canon.",
+      parameters: {
+        type: "object",
+        properties: {
+          proposal_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["proposal_id", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_edit",
+      description:
+        "Books Stage 5: propose a STRUCTURAL edit for a chapter. Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_edit",
+      description:
+        "Books Stage 5: propose a SCENE-level edit. Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_line_edit",
+      description:
+        "Books Stage 5: propose a LINE-level edit. Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_copy_edit",
+      description:
+        "Books Stage 5: propose a COPY edit (grammar/clarity). Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_dialogue_edit",
+      description:
+        "Books Stage 5: propose a DIALOGUE edit. Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_pacing_review",
+      description:
+        "Books Stage 5: propose a PACING edit/review. Never mutates canon until accepted.",
+      parameters: {
+        type: "object",
+        properties: {
+          run_id: { type: "string" },
+          reason: { type: "string" },
+          before_text: { type: "string" },
+          after_text: { type: "string" },
+          chapter_number: { type: "integer", minimum: 1 },
+          scene_id: { type: "string" },
+          scene_draft_id: { type: "string" },
+          chapter_draft_id: { type: "string" },
+          editor_worker_id: { type: "string" },
+          canon_impact: {
+            type: "string",
+            enum: ["NONE", "LOW", "MEDIUM", "HIGH"],
+          },
+          confidence: { type: "number" },
+        },
+        required: ["run_id", "reason", "before_text", "after_text", "editor_worker_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "book_publish_package",
-      description: "Phase 3: build publishing package outline (metadata + AI disclosure notes).",
+      description: "DISABLED — no KDP/publish packaging.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1000,7 +1356,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_compliance",
-      description: "Phase 3: KDP/publishing compliance checklist. Does not auto-publish.",
+      description: "DISABLED — KDP/retailer actions DISABLED.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1013,7 +1369,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_status",
-      description: "Phase 3: list book projects or show one project status.",
+      description: "Books status — Stage 1 concepts + Stage 2 interview/blueprint.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1021,7 +1377,591 @@ export const RICK_CORE_TOOLS = [
       },
     },
   },
-,
+  {
+    type: "function",
+    function: {
+      name: "book_market_research",
+      description:
+        "Books Stage 1: market research + ranked concepts from natural-language intent. No manuscript.",
+      parameters: {
+        type: "object",
+        properties: {
+          intent: { type: "string" },
+          seed_idea: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          count: { type: "integer", minimum: 3, maximum: 7 },
+        },
+        required: ["intent"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_generate",
+      description: "Books Stage 1: generate 3–7 book concepts from evidence.",
+      parameters: {
+        type: "object",
+        properties: {
+          intent: { type: "string" },
+          seed_idea: { type: "string" },
+          count: { type: "integer", minimum: 3, maximum: 7 },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+        },
+        required: ["intent"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_compare",
+      description: "Books Stage 1: compare concepts with visible commercial/creative tradeoffs.",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_ids: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_refine",
+      description:
+        "Books Stage 1: refine a concept from brainstorm feedback (new version; history preserved).",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_id: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["concept_id", "feedback"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_select",
+      description:
+        "Books Stage 1: select/reject/defer a concept. Selection → READY_FOR_AUTHOR_INTERVIEW only.",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_id: { type: "string" },
+          decision: {
+            type: "string",
+            enum: [
+              "SELECTED",
+              "REJECTED",
+              "DEFERRED",
+              "APPROVED_FOR_AUTHOR_INTERVIEW",
+            ],
+          },
+          reason: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["concept_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_author_interview_start",
+      description:
+        "Books Stage 2: start or resume adaptive author interview from SelectedBookConcept.",
+      parameters: {
+        type: "object",
+        properties: { concept_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_author_interview_answer",
+      description:
+        "Books Stage 2: answer interview / natural-language decisions (Make it darker, no romance, etc.).",
+      parameters: {
+        type: "object",
+        properties: {
+          interview_id: { type: "string" },
+          concept_id: { type: "string" },
+          text: { type: "string" },
+        },
+        required: ["text"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_brainstorm",
+      description: "Books Stage 2: brainstorm planning options with tradeoffs (no manuscript).",
+      parameters: {
+        type: "object",
+        properties: { concept_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_generate",
+      description:
+        "Books Stage 2: generate structured Book Blueprint from interview. No chapter prose.",
+      parameters: {
+        type: "object",
+        properties: {
+          interview_id: { type: "string" },
+          concept_id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_refine",
+      description: "Books Stage 2: refine blueprint (new version; prior retained).",
+      parameters: {
+        type: "object",
+        properties: {
+          blueprint_id: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["blueprint_id", "feedback"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_verify",
+      description: "Books Stage 2: independent blueprint verification + red-team.",
+      parameters: {
+        type: "object",
+        properties: { blueprint_id: { type: "string" } },
+        required: ["blueprint_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_approve",
+      description:
+        "Books Stage 2: Michael approval → READY_FOR_BOOK_BIBLE. Does not draft manuscript.",
+      parameters: {
+        type: "object",
+        properties: {
+          blueprint_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["blueprint_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_blueprint_status",
+      description: "Books Stage 2: interview + blueprint status.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_generate",
+      description:
+        "Books Stage 3: generate Book Bible + continuity memory from READY_FOR_BOOK_BIBLE blueprint. No prose.",
+      parameters: {
+        type: "object",
+        properties: { blueprint_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_status",
+      description: "Books Stage 3: Book Bible / continuity status.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_verify",
+      description:
+        "Books Stage 3: independent continuity verification + red-team (no self-certify).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_bible_approve",
+      description:
+        "Books Stage 3: Michael approval → READY_FOR_DRAFTING_FACTORY. Does not draft chapters.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_canon_query",
+      description: "Books Stage 3: query canonical facts (canonical store wins).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          query: { type: "string" },
+        },
+        required: ["bible_id", "query"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_continuity_check",
+      description: "Books Stage 3: run continuity contradiction checks (no autofix).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_timeline_query",
+      description: "Books Stage 3: query canonical timeline.",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_thread_query",
+      description: "Books Stage 3: query plot threads + setup/payoff.",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        required: ["bible_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_retcon_propose",
+      description:
+        "Books Stage 3: propose retcon with impact analysis (canon unchanged until approve).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          target_fact_id: { type: "string" },
+          new_value: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["bible_id", "target_fact_id", "new_value", "reason"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_retcon_approve",
+      description: "Books Stage 3: approve/reject retcon. Only approved retcons alter canon.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          retcon_id: { type: "string" },
+          approve: { type: "boolean" },
+        },
+        required: ["bible_id", "retcon_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_context_build",
+      description:
+        "Books Stage 3: build DraftingContextPackage for a chapter/scene (no prose).",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_draft",
+      description:
+        "Books Stage 4: draft a scene from READY_FOR_DRAFTING_FACTORY bible. DRAFT != CANON. No publish/KDP.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+          inject: { type: "array", items: { type: "string" } },
+          writer_worker_id: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_verify",
+      description:
+        "Books Stage 4: independent verification of a scene draft (no canon mutate).",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          verifier_worker_id: { type: "string" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_repair",
+      description: "Books Stage 4: bounded repair of a scene draft (writer).",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          writer_worker_id: { type: "string" },
+          max_repairs: { type: "number" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_accept",
+      description:
+        "Books Stage 4: accept verified scene into canon (ACCEPTED_CANON). Michael-gated.",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          michael_approval: { type: "boolean" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_scene_reject",
+      description: "Books Stage 4: reject scene draft; does not mutate canon.",
+      parameters: {
+        type: "object",
+        properties: {
+          scene_draft_id: { type: "string" },
+          reason: { type: "string" },
+        },
+        required: ["scene_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_verify",
+      description: "Books Stage 4: verify assembled chapter draft independently.",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          verifier_worker_id: { type: "string" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_repair",
+      description: "Books Stage 4: bounded chapter repair (writer).",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          writer_worker_id: { type: "string" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_chapter_accept",
+      description:
+        "Books Stage 4: accept verified chapter into canon. Michael-gated.",
+      parameters: {
+        type: "object",
+        properties: {
+          chapter_draft_id: { type: "string" },
+          michael_approval: { type: "boolean" },
+        },
+        required: ["chapter_draft_id"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_drafting_status",
+      description: "Books Stage 4: drafting factory status (read-only).",
+      parameters: {
+        type: "object",
+        properties: { bible_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_drafting_context",
+      description: "Books Stage 4: drafting context package view.",
+      parameters: {
+        type: "object",
+        properties: {
+          bible_id: { type: "string" },
+          chapter_number: { type: "number" },
+          scene_id: { type: "string" },
+        },
+        required: ["bible_id", "chapter_number"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_status",
+      description:
+        "Development Orchestrator: roadmap/checkpoint status. Does not start stages or unlock spend/publish.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_next",
+      description: "Development Orchestrator: show next APPROVED stage (read-only).",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "dev_orchestrator_run",
+      description:
+        "Development Orchestrator: run next/approved stage with default maxStages=1. Does not bypass runtime safety.",
+      parameters: {
+        type: "object",
+        properties: {
+          stage_id: { type: "string" },
+          max_stages: { type: "number" },
+          fixture: { type: "boolean" },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -3857,7 +4797,7 @@ export async function buildRickSystemPrompt(
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
-    "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
+    "- Books Stage 1–3: market → concepts → interview → blueprint → Book Bible/continuity. Ends at READY_FOR_DRAFTING_FACTORY. Never draft manuscripts/chapters/scenes/KDP in Stage 3.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
@@ -4207,43 +5147,111 @@ export async function executeRickToolHandler(
       const r = await bookChallenge({ projectId: String(args.project_id ?? "") });
       return r.text;
     }
-    case "book_blueprint": {
-      const r = await bookBlueprint({ projectId: String(args.project_id ?? "") });
-      return r.text;
-    }
+    case "book_blueprint":
+      return (
+        "Use `book_blueprint_generate` after author interview.\n" +
+        stage4PublishDisabledMessage("full_book_one_shot")
+      );
     case "book_bible": {
-      const r = await bookBible({ projectId: String(args.project_id ?? "") });
-      if (args.write_vault === true && r.vaultNote) {
-        const proposal = proposeVaultWrite({
-          relPath: r.vaultNote.relPath,
-          content: r.vaultNote.content,
-          mode: "create",
-        });
-        if (args.approved === true) {
-          const applied = await applyVaultWrite(proposal, { approved: true });
-          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
-        }
-        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
-      }
+      const r = await bookBible();
       return r.text;
     }
     case "book_chapter_draft": {
-      const r = await bookChapterDraft({
-        projectId: String(args.project_id ?? ""),
+      const r = await bookChapterDraftTool({
+        bibleId: String(args.bible_id ?? ""),
         chapterNumber: Number(args.chapter_number ?? 1),
+        sceneIds: Array.isArray(args.scene_ids)
+          ? args.scene_ids.map(String)
+          : undefined,
+        writerWorkerId:
+          args.writer_worker_id != null
+            ? String(args.writer_worker_id)
+            : undefined,
+        idempotencyKey:
+          args.idempotency_key != null
+            ? String(args.idempotency_key)
+            : undefined,
       });
-      if (args.write_vault === true && r.vaultNote) {
-        const proposal = proposeVaultWrite({
-          relPath: r.vaultNote.relPath,
-          content: r.vaultNote.content,
-          mode: "create",
-        });
-        if (args.approved === true) {
-          const applied = await applyVaultWrite(proposal, { approved: true });
-          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
-        }
-        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
-      }
+      return r.text;
+    }
+    case "book_scene_draft": {
+      const r = await bookSceneDraftTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        inject: Array.isArray(args.inject) ? args.inject.map(String) : undefined,
+        writerWorkerId:
+          args.writer_worker_id != null
+            ? String(args.writer_worker_id)
+            : undefined,
+        idempotencyKey:
+          args.idempotency_key != null
+            ? String(args.idempotency_key)
+            : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_verify": {
+      const r = await bookSceneVerifyTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        verifierWorkerId:
+          args.verifier_worker_id != null
+            ? String(args.verifier_worker_id)
+            : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_repair": {
+      const r = await bookSceneRepairTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_scene_accept": {
+      const r = await bookSceneAcceptTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        michaelApproval: args.michael_approval !== false,
+      });
+      return r.text;
+    }
+    case "book_scene_reject": {
+      const r = await bookSceneRejectTool({
+        sceneDraftId: String(args.scene_draft_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_chapter_verify": {
+      const r = await bookChapterVerifyTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_chapter_repair": {
+      const r = await bookChapterRepairTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_chapter_accept": {
+      const r = await bookChapterAcceptTool({
+        chapterDraftId: String(args.chapter_draft_id ?? ""),
+        michaelApproval: args.michael_approval !== false,
+      });
+      return r.text;
+    }
+    case "book_drafting_status": {
+      const r = await bookDraftingStatusTool({
+        bibleId: args.bible_id != null ? String(args.bible_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_drafting_context": {
+      const r = await bookDraftingContextTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+      });
       return r.text;
     }
     case "book_editorial": {
@@ -4254,14 +5262,405 @@ export async function executeRickToolHandler(
       });
       return r.text;
     }
-    case "book_publish_package": {
-      const r = await bookPublishPackage({
-        projectId: String(args.project_id ?? ""),
+    case "book_editorial_run": {
+      const r = await bookEditorialRunTool({
+        bibleId: String(args.bible_id ?? ""),
+        layers: Array.isArray(args.layers)
+          ? (args.layers.map(String) as EditType[])
+          : undefined,
+        manuscriptVersion:
+          args.manuscript_version != null
+            ? Number(args.manuscript_version)
+            : undefined,
       });
       return r.text;
     }
-    case "book_compliance": {
-      const r = await bookCompliance({ projectId: String(args.project_id ?? "") });
+    case "book_editorial_status": {
+      const r = await bookEditorialStatusTool({
+        runOrBibleId: String(args.run_or_bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_edit_propose": {
+      const r = await bookEditProposeTool({
+        runId: String(args.run_id ?? ""),
+        type: String(args.type ?? "LINE") as EditType,
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_edit_verify": {
+      const r = await bookEditVerifyTool({
+        proposalId: String(args.proposal_id ?? ""),
+        verifierWorkerId: String(args.verifier_worker_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_edit_accept": {
+      const r = await bookEditAcceptTool({
+        proposalId: String(args.proposal_id ?? ""),
+        michaelApproval: args.michael_approval !== false,
+      });
+      return r.text;
+    }
+    case "book_edit_reject": {
+      const r = await bookEditRejectTool({
+        proposalId: String(args.proposal_id ?? ""),
+        reason: String(args.reason ?? ""),
+      });
+      return r.text;
+    }
+    case "book_chapter_edit": {
+      const r = await bookChapterEditTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_scene_edit": {
+      const r = await bookSceneEditTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_line_edit": {
+      const r = await bookLineEditTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_copy_edit": {
+      const r = await bookCopyEditTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_dialogue_edit": {
+      const r = await bookDialogueEditTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_pacing_review": {
+      const r = await bookPacingReviewTool({
+        runId: String(args.run_id ?? ""),
+        reason: String(args.reason ?? ""),
+        beforeText: String(args.before_text ?? ""),
+        afterText: String(args.after_text ?? ""),
+        chapterNumber:
+          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+        sceneDraftId:
+          args.scene_draft_id != null ? String(args.scene_draft_id) : undefined,
+        chapterDraftId:
+          args.chapter_draft_id != null
+            ? String(args.chapter_draft_id)
+            : undefined,
+        editorWorkerId: String(args.editor_worker_id ?? ""),
+        canonImpact:
+          args.canon_impact != null
+            ? (String(args.canon_impact) as CanonImpact)
+            : undefined,
+        confidence: args.confidence != null ? Number(args.confidence) : undefined,
+      });
+      return r.text;
+    }
+    case "book_publish_package":
+      return stage4PublishDisabledMessage("book_publish_package");
+    case "book_compliance":
+      return stage4PublishDisabledMessage("book_compliance");
+    case "book_market_research": {
+      const r = await bookMarketResearchTool({
+        intent: String(args.intent ?? ""),
+        seedIdea: args.seed_idea != null ? String(args.seed_idea) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        count: args.count != null ? Number(args.count) : undefined,
+      });
+      return r.text;
+    }
+    case "book_concept_generate": {
+      const r = await bookConceptGenerateTool({
+        intent: String(args.intent ?? ""),
+        seedIdea: args.seed_idea != null ? String(args.seed_idea) : undefined,
+        count: args.count != null ? Number(args.count) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+      });
+      return r.text;
+    }
+    case "book_concept_compare": {
+      const ids = Array.isArray(args.concept_ids)
+        ? args.concept_ids.map(String)
+        : undefined;
+      const r = await bookConceptCompareTool({ conceptIds: ids });
+      return r.text;
+    }
+    case "book_concept_refine": {
+      const r = await bookConceptRefineTool({
+        conceptId: String(args.concept_id ?? ""),
+        feedback: String(args.feedback ?? ""),
+      });
+      return r.text;
+    }
+    case "book_concept_select": {
+      const r = await bookConceptSelectTool({
+        conceptId: String(args.concept_id ?? ""),
+        decision: args.decision as
+          | "SELECTED"
+          | "REJECTED"
+          | "DEFERRED"
+          | "APPROVED_FOR_AUTHOR_INTERVIEW"
+          | undefined,
+        reason: args.reason != null ? String(args.reason) : undefined,
+        feedback: args.feedback != null ? String(args.feedback) : undefined,
+      });
+      return r.text;
+    }
+    case "book_author_interview_start": {
+      const r = await bookAuthorInterviewStartTool({
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_author_interview_answer": {
+      const r = await bookAuthorInterviewAnswerTool({
+        interviewId:
+          args.interview_id != null ? String(args.interview_id) : undefined,
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+        text: String(args.text ?? ""),
+      });
+      return r.text;
+    }
+    case "book_brainstorm": {
+      const r = await bookBrainstormTool({
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_generate": {
+      const r = await bookBlueprintGenerateTool({
+        interviewId:
+          args.interview_id != null ? String(args.interview_id) : undefined,
+        conceptId: args.concept_id != null ? String(args.concept_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_refine": {
+      const r = await bookBlueprintRefineTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+        feedback: String(args.feedback ?? ""),
+      });
+      return r.text;
+    }
+    case "book_blueprint_verify": {
+      const r = await bookBlueprintVerifyTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_blueprint_approve": {
+      const r = await bookBlueprintApproveTool({
+        blueprintId: String(args.blueprint_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_blueprint_status": {
+      const r = await bookBlueprintStatusTool();
+      return r.text;
+    }
+    case "book_bible_generate": {
+      const r = await bookBibleGenerateTool({
+        blueprintId:
+          args.blueprint_id != null ? String(args.blueprint_id) : undefined,
+      });
+      return r.text;
+    }
+    case "book_bible_status": {
+      const r = await bookBibleStatusTool();
+      return r.text;
+    }
+    case "book_bible_verify": {
+      const r = await bookBibleVerifyTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_bible_approve": {
+      const r = await bookBibleApproveTool({
+        bibleId: String(args.bible_id ?? ""),
+        reason: args.reason != null ? String(args.reason) : undefined,
+      });
+      return r.text;
+    }
+    case "book_canon_query": {
+      const r = await bookCanonQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+        query: String(args.query ?? ""),
+      });
+      return r.text;
+    }
+    case "book_continuity_check": {
+      const r = await bookContinuityCheckTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_timeline_query": {
+      const r = await bookTimelineQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_thread_query": {
+      const r = await bookThreadQueryTool({
+        bibleId: String(args.bible_id ?? ""),
+      });
+      return r.text;
+    }
+    case "book_retcon_propose": {
+      const r = await bookRetconProposeTool({
+        bibleId: String(args.bible_id ?? ""),
+        targetFactId: String(args.target_fact_id ?? ""),
+        newValue: String(args.new_value ?? ""),
+        reason: String(args.reason ?? ""),
+      });
+      return r.text;
+    }
+    case "book_retcon_approve": {
+      const r = await bookRetconApproveTool({
+        bibleId: String(args.bible_id ?? ""),
+        retconId: String(args.retcon_id ?? ""),
+        approve: args.approve !== false,
+      });
+      return r.text;
+    }
+    case "book_context_build": {
+      const r = await bookContextBuildTool({
+        bibleId: String(args.bible_id ?? ""),
+        chapterNumber: Number(args.chapter_number ?? 1),
+        sceneId: args.scene_id != null ? String(args.scene_id) : undefined,
+      });
+      return r.text;
+    }
+    case "dev_orchestrator_status":
+      return orchestratorStatus();
+    case "dev_orchestrator_next":
+      return orchestratorNext();
+    case "dev_orchestrator_run": {
+      const r = await runOrchestrator({
+        stageId: args.stage_id != null ? String(args.stage_id) : undefined,
+        maxStagesPerRun:
+          args.max_stages != null ? Number(args.max_stages) : 1,
+        fixtureMode: args.fixture === true,
+      });
       return r.text;
     }
 

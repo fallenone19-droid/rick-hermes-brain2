@@ -1,0 +1,24 @@
+{
+  "id": "meta-live-acceptance",
+  "name": "Meta",
+  "lane": "meta",
+  "goal": "test",
+  "requirements": [],
+  "deliverables": [],
+  "forbiddenWork": [],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
+  "regressionCommands": [
+    "fixture:regression"
+  ],
+  "expectedReportFields": [],
+  "scoreAreas": [],
+  "stopCondition": "test",
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy"
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "dev-automation-bridge-stage1",
+  "name": "Rick Development Automation Bridge Stage 1 — Auto-Review",
+  "lane": "development",
+  "goal": "Auto-Review Bridge — structured review requests/decisions, fail-closed provider, roadmap apply without inventing next-stage approvals",
+  "requirements": [
+    "dev-orchestrator-stage1 PASS",
+    "Fail closed on timeout/malformed/unknown",
+    "AI cannot override human/money/publish/deploy/hardware gates",
+    "Idempotent on inputHash+policyVersion"
+  ],
+  "deliverables": [
+    "src/lib/rick-dev-review/*",
+    "Fixture + Unconfigured + Env stub providers",
+    "roadmap-bridge MODE A/B",
+    ".hermes/development/reviews/ persistence",
+    "Control Deck review read-model",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "Books Stage 6",
+    "invent PLANNED→APPROVED for future stages",
+    "enable spend/publish/deploy",
+    "runaway continue-until-done",
+    "expose API keys"
+  ],
+  "smokeCommands": [
+    "npm run smoke:dev-automation-bridge-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:dev-automation-bridge-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL matrix",
+    "Books Stage 5 NOT APPROVED",
+    "money stage HUMAN_REVIEW_REQUIRED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "reviewAfter=true — STOP. Do not begin Books Stage 5.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-dev-orchestrator/",
+    "src/lib/rick-dev-review/",
+    "scripts/rick-dev-",
+    "scripts/rick-automation",
+    "control-deck/",
+    ".hermes/development/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate"
+  ]
+}

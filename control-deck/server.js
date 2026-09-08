@@ -43,6 +43,8 @@ import {
   readTrends,
   readOpportunities,
   readAnalytics,
+  readBooks,
+  readDevelopment,
   readApprovals,
   readActivity,
 } from "./lib/rick-adapter.js";
@@ -626,6 +628,49 @@ function rickGate(req, res) {
   return true;
 }
 
+function booksOverviewPage(req, res) {
+  if (!requireAuth(req, res)) return;
+  const r = isRickIntegrationEnabled()
+    ? readBooks()
+    : { status: "DISABLED", concepts: [], opportunities: [], interviews: [], blueprints: [], bibles: [], insufficientEvidence: [], detail: "Rick integration off" };
+  const selected = r.selected
+    ? `<p class="note">Selected: <code>${escapeHtml(r.selected.conceptId)}</code> → ${escapeHtml(r.selected.status || "READY_FOR_AUTHOR_INTERVIEW")}</p>`
+    : `<p class="note">No selected concept yet.</p>`;
+  const body = `
+    <section>
+      <h1>Books</h1>
+      <p class="lede">Books Stage 5 — Editorial System (edit proposals ≠ canon). Draft ≠ canon. No publish · No KDP · No spend · No full-book one-shot.</p>
+      <p class="pill">EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED</p>
+      <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity · Draft Runs · Scene Drafts · Chapter Drafts · Editorial Runs · Edit Proposals · Needs Michael</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a> · <a href="/rick/books/editorial">Editorial</a> · <a href="/rick/books/edits">Edits</a></p>
+      ${selected}
+      ${
+        r.status !== "CONNECTED"
+          ? emptyState(r.status || "NOT CONNECTED", r.detail || "NO DATA")
+          : table(
+              ["Title", "Type", "Genre", "Overall", "Confidence", "Status"],
+              (r.concepts || []).map((c) => [
+                c.title,
+                c.bookType,
+                c.genre,
+                c.overall,
+                c.confidence,
+                c.status,
+              ]),
+            )
+      }
+      ${
+        (r.insufficientEvidence || []).length
+          ? `<h2>Insufficient evidence</h2><ul>${(r.insufficientEvidence || [])
+              .slice(0, 20)
+              .map((i) => `<li>${escapeHtml(String(i))}</li>`)
+              .join("")}</ul>`
+          : ""
+      }
+    </section>`;
+  page(req, res, "Books", body);
+}
+
 function rickOverviewPage(req, res) {
   if (!rickGate(req, res)) return;
   const o = readOverview();
@@ -1014,6 +1059,324 @@ const server = http.createServer(async (req, res) => {
         r.status,
         r.detail,
       );
+    }
+    if (p === "/rick/books" && method === "GET") return booksOverviewPage(req, res);
+    if (p === "/rick/books/market" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book market opportunities",
+        ["Opportunity", "Genre", "Status", "Confidence"],
+        (r.opportunities || []).map((o) => [o.title, o.genre, o.status, o.confidence]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/concepts" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book concepts",
+        ["Title", "Type", "Genre", "Overall", "Confidence", "Status", "Hook"],
+        (r.concepts || []).map((c) => [
+          c.title,
+          c.bookType,
+          c.genre,
+          c.overall,
+          c.confidence,
+          c.status,
+          c.hook,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/interview" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Author interviews",
+        ["Interview", "Concept", "Status", "Remaining", "Decisions", "Updated"],
+        (r.interviews || []).map((i) => [
+          i.id,
+          i.conceptId,
+          i.status,
+          i.remaining,
+          (i.decisions || []).join(", "),
+          i.updatedAt,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/blueprint" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book blueprints",
+        ["Blueprint", "Ver", "Title", "Status", "Structure", "Chapters", "Verify", "Alignment"],
+        (r.blueprints || []).map((b) => [
+          b.id,
+          b.version,
+          b.title,
+          b.status,
+          b.structure,
+          b.chapters,
+          b.verification,
+          b.alignment,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/bible" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book Bibles (read-only — drafts via /rick/books/drafts)",
+        ["Bible", "Ver", "Title", "Status", "Continuity", "Chars", "Threads", "Issues", "Verify"],
+        (r.bibles || []).map((b) => [
+          b.id,
+          b.version,
+          b.title,
+          b.status,
+          b.continuityScore,
+          b.characters,
+          b.threads,
+          b.openIssues,
+          b.verification,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/continuity" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Continuity issues",
+        ["Bible", "Severity", "Code", "Title", "Status"],
+        (r.continuityIssues || []).map((i) => [
+          i.bibleId,
+          i.severity,
+          i.code,
+          i.title,
+          i.status,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/timeline" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Canonical timeline",
+        ["Bible", "Event", "When", "Location", "Chapter"],
+        (r.timeline || []).map((e) => [
+          e.bibleId,
+          e.event,
+          e.when,
+          e.location,
+          e.chapter,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/threads" && method === "GET") {
+      const r = readBooks();
+      const rows = [
+        ...(r.threads || []).map((t) => [
+          "thread",
+          t.bibleId,
+          t.threadId,
+          t.status,
+          t.description,
+        ]),
+        ...(r.setupsPayoffs || []).map((s) => [
+          "setup/payoff",
+          s.bibleId,
+          s.status,
+          s.setup,
+          s.payoff,
+        ]),
+      ];
+      return rickTablePage(
+        req,
+        res,
+        "Open threads & setup/payoff",
+        ["Kind", "Bible", "Key", "Status", "Detail"],
+        rows,
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    
+    if (p === "/rick/books/drafts" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Draft runs (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Bible", "Kind", "Lifecycle", "Chapter"],
+        (r.draftRuns || []).map((d) => [
+          d.id,
+          d.bibleId,
+          d.kind,
+          d.lifecycle,
+          d.chapterNumber,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/scenes" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Scene drafts (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Scene", "Lifecycle", "Chapter", "Bible"],
+        (r.sceneDrafts || []).map((d) => [
+          d.id,
+          d.sceneId,
+          d.lifecycle,
+          d.chapterNumber,
+          d.bibleId,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/chapters" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Chapter drafts (DRAFT != CANON · Publishing DISABLED)",
+        ["Id", "Chapter", "Lifecycle", "Scenes", "Bible"],
+        (r.chapterDrafts || []).map((d) => [
+          d.id,
+          d.chapterNumber,
+          d.lifecycle,
+          d.sceneCount,
+          d.bibleId,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/editorial" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Editorial runs (EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED)",
+        ["Id", "Bible", "Status", "Manuscript v", "Bible v", "Proposals", "Accepted", "Rejected", "Updated"],
+        (r.editorialRuns || []).map((run) => [
+          run.id,
+          run.bibleId,
+          run.status,
+          run.manuscriptVersion,
+          run.bibleVersion,
+          run.proposalCount,
+          run.acceptedCount,
+          run.rejectedCount,
+          run.updatedAt,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/edits" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Edit proposals (EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED)",
+        ["Id", "Run", "Type", "Lifecycle", "Decision", "Chapter", "Scene", "Editor", "Verifier", "Canon impact"],
+        (r.editProposals || []).map((p) => [
+          p.id,
+          p.runId,
+          p.type,
+          p.lifecycle,
+          p.decision || "",
+          p.chapterNumber ?? "",
+          p.sceneId || "",
+          p.editorWorkerId,
+          p.verifierWorkerId || "",
+          p.canonImpact,
+        ]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+
+    if (p === "/rick/development" && method === "GET") {
+      if (!rickGate(req, res)) return;
+      const r = readDevelopment();
+      const body = `
+        <section>
+          <h1>Development</h1>
+          <p class="lede">Stage runner status — read-only. No production controls.</p>
+          <p class="pill">PLATFORM WRITES DISABLED · SPEND DISABLED · PUBLISH DISABLED · DEPLOY DISABLED</p>
+          <div class="metrics">
+            ${metricCard("Automation", r.automation || "DISABLED")}
+            ${metricCard("Last Automation Run", r.lastAutomationRun || "n/a")}
+            ${metricCard(
+              "Last Review",
+              r.lastReview
+                ? `${r.lastReview.stageId || "?"} · ${r.lastReview.reviewId || "n/a"}`
+                : "n/a",
+            )}
+            ${metricCard("Review Decision", r.reviewDecision || "n/a")}
+            ${metricCard("Human Review Required", r.humanReviewRequired || "n/a")}
+            ${metricCard("Discord Delivery", r.discordDelivery || "UNKNOWN")}
+            ${metricCard("Next Approved Stage", r.nextApprovedStage || "NONE")}
+          </div>
+          <p class="note">Command Center: Current Stage · Last PASS · Needs Review · Blocked · Deferred · Next Proposed</p>
+          <p class="note">Current: <code>${escapeHtml(String(r.currentStageId || "n/a"))}</code>
+            · Last run: <code>${escapeHtml(String(r.lastRun?.runId || "n/a"))}</code>
+            (${escapeHtml(String(r.lastRun?.status || ""))})</p>
+          <p class="note">${escapeHtml(String(r.note || "Read-only. No button may bypass roadmap policy."))}</p>
+          ${
+            r.status !== "CONNECTED"
+              ? emptyState(r.status || "NOT CONNECTED", r.detail || "NO DATA")
+              : table(
+                  ["Stage", "Lane", "Status", "Seq", "ReviewAfter", "Deferred reason"],
+                  (r.stages || []).slice(0, 40).map((s) => [
+                    s.id,
+                    s.lane,
+                    s.status,
+                    s.sequence,
+                    s.reviewAfter ? "yes" : "",
+                    s.deferredReason,
+                  ]),
+                )
+          }
+          <h2>Scorecard</h2>
+          ${table(
+            ["Capability", "Score", "Last stage"],
+            (r.scores || []).map((s) => [s.capability, s.score, s.stage]),
+          )}
+          <h2>Needs review / blocked</h2>
+          ${table(
+            ["Kind", "Stage", "Run", "Reason"],
+            [
+              ...(r.needsReview || []).map((x) => ["review", x.stageId, x.runId, x.stopReason]),
+              ...(r.blocked || []).map((x) => ["blocked", x.stageId, x.runId, x.stopReason]),
+            ],
+          )}
+        </section>`;
+      return page(req, res, "Development", body);
     }
     if (p === "/rick/analytics" && method === "GET") {
       const r = readAnalytics();

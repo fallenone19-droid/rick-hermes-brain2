@@ -4,7 +4,7 @@ import type {
   ComplianceChecklist,
   EditorialReport,
   PublishingPackage,
-} from "@/lib/rick-books/types";
+} from "@/lib/rick-books/legacy-types";
 
 export function draftChapter(
   project: BookProject,

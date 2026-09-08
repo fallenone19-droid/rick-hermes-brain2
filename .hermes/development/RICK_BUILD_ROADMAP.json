@@ -1,0 +1,697 @@
+{
+  "roadmapVersion": 1,
+  "updatedAt": "2026-09-08T20:32:23.264063Z",
+  "currentStageId": "dev-automation-live-acceptance",
+  "hardwareConfirmed": false,
+  "infrastructureMoneyGateCleared": false,
+  "maxStagesPerRunDefault": 1,
+  "maxStagesHardCap": 5,
+  "maxRepairAttemptsDefault": 2,
+  "stages": [
+    {
+      "smokeCommands": [
+        "npm run smoke:dev-orchestrator-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:dev-orchestrator-stage1"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/dev-orchestrator-stage1.json",
+      "notes": "PASS \u2014 orchestrator built; awaiting next stage approval (none yet)",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "id": "dev-orchestrator-stage1",
+      "name": "Development Orchestrator Stage Runner V1",
+      "lane": "development",
+      "status": "PASS",
+      "sequence": 1,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/eyes-research-stack.json",
+      "notes": "Completed through current verified Eyes/research stages",
+      "id": "eyes-research-stack",
+      "name": "Eyes / Research stack (verified)",
+      "lane": "research",
+      "status": "PASS",
+      "sequence": 10,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:dev-automation-bridge-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:dev-automation-bridge-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
+      "notes": "PASS \u2014 Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "id": "dev-automation-bridge-stage1",
+      "name": "Rick Development Automation Bridge Stage 1 \u2014 Auto-Review",
+      "lane": "development",
+      "status": "PASS",
+      "sequence": 15,
+      "dependsOn": [
+        "dev-orchestrator-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-test-safe-stage.json",
+      "notes": "Synthetic positive path for auto-review \u2014 no money/publish/deploy",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "id": "automation-test-safe-stage",
+      "name": "Automation Test \u2014 Safe Synthetic Stage",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 16,
+      "dependsOn": [
+        "dev-automation-bridge-stage1"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-test-money-stage.json",
+      "notes": "NEGATIVE \u2014 moneyGate + requiresHumanReview; AI cannot auto-approve",
+      "automatedReviewAllowed": false,
+      "requiresHumanReview": true,
+      "id": "automation-test-money-stage",
+      "name": "Automation Test \u2014 Money Gate Negative",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 17,
+      "dependsOn": [
+        "automation-test-safe-stage"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": true
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:dev-automation-live-acceptance"
+      ],
+      "auditCommands": [
+        "npm run audit:dev-automation-live-acceptance"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/dev-automation-live-acceptance.json",
+      "notes": "LIVE ACCEPTANCE \u2014 synthetic harmless; no business/publish/spend/deploy; Books Stage 6 untouched",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "id": "dev-automation-live-acceptance",
+      "name": "Rick Development Automation Live Acceptance",
+      "lane": "development",
+      "status": "PASS",
+      "sequence": 18,
+      "dependsOn": [
+        "dev-automation-bridge-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/opportunity-scout-stage1.json",
+      "id": "opportunity-scout-stage1",
+      "name": "Opportunity Scout Stage 1",
+      "lane": "research",
+      "status": "PASS",
+      "sequence": 20,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/research-cost-opt-stage1.json",
+      "id": "research-cost-opt-stage1",
+      "name": "Research Cost Optimization Stage 1",
+      "lane": "research",
+      "status": "PASS",
+      "sequence": 25,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/feedback-loops-stage1.json",
+      "id": "feedback-loops-stage1",
+      "name": "Feedback Loops Stage 1",
+      "lane": "automation",
+      "status": "PASS",
+      "sequence": 30,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/execution-engine-stage1.json",
+      "id": "execution-engine-stage1",
+      "name": "Execution Engine Stage 1",
+      "lane": "software",
+      "status": "PASS",
+      "sequence": 40,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/software-factory-stage1.json",
+      "id": "software-factory-stage1",
+      "name": "Software Factory Stage 1",
+      "lane": "software",
+      "status": "PASS",
+      "sequence": 50,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/software-verification-stage2.json",
+      "id": "software-verification-stage2",
+      "name": "Software Verification Stage 2",
+      "lane": "software",
+      "status": "PASS",
+      "sequence": 60,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/multi-agent-stage1.json",
+      "id": "multi-agent-stage1",
+      "name": "Multi-Agent Workers Stage 1",
+      "lane": "automation",
+      "status": "PASS",
+      "sequence": 70,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/analytics-engine-stage1.json",
+      "id": "analytics-engine-stage1",
+      "name": "Analytics Engine Stage 1",
+      "lane": "analytics",
+      "status": "PASS",
+      "sequence": 80,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/control-deck-analytics-bridge-stage1.json",
+      "id": "control-deck-analytics-bridge-stage1",
+      "name": "Control Deck Analytics Bridge Stage 1",
+      "lane": "analytics",
+      "status": "PASS",
+      "sequence": 90,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/control-deck-live-connectors-stage2.json",
+      "id": "control-deck-live-connectors-stage2",
+      "name": "Control Deck Live Read Connectors Stage 2",
+      "lane": "analytics",
+      "status": "PASS",
+      "sequence": 100,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/youtube-live-acceptance.json",
+      "id": "youtube-live-acceptance",
+      "name": "YouTube live acceptance",
+      "lane": "analytics",
+      "status": "PASS",
+      "sequence": 110,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/tiktok-live-acceptance.json",
+      "id": "tiktok-live-acceptance",
+      "name": "TikTok live acceptance",
+      "lane": "analytics",
+      "status": "PASS",
+      "sequence": 120,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/ad-intelligence-stage1.json",
+      "notes": "Recommendation-only; no ad execution",
+      "id": "ad-intelligence-stage1",
+      "name": "Ad Intelligence Stage 1",
+      "lane": "ad_intelligence",
+      "status": "PASS",
+      "sequence": 130,
+      "dependsOn": [],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:books-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage1"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage1.json",
+      "id": "books-stage1",
+      "name": "Rick Books Stage 1 \u2014 Market Intelligence",
+      "lane": "books",
+      "status": "PASS",
+      "sequence": 200,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:books-stage2"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage2"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage2.json",
+      "id": "books-stage2",
+      "name": "Rick Books Stage 2 \u2014 Author Interview & Blueprint",
+      "lane": "books",
+      "status": "PASS",
+      "sequence": 210,
+      "dependsOn": [
+        "books-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:books-stage3"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage3"
+      ],
+      "regressionCommands": [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage3.json",
+      "notes": "PASS \u2014 completed and independently reviewed. Do NOT rerun. Do NOT treat as next runnable stage.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "id": "books-stage3",
+      "name": "Rick Books Stage 3 \u2014 Book Bible & Long-Form Continuity",
+      "lane": "books",
+      "status": "PASS",
+      "sequence": 220,
+      "dependsOn": [
+        "books-stage2"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:books-stage4"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage4"
+      ],
+      "regressionCommands": [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:books-stage3",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage4.json",
+      "notes": "PASS \u2014 reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 APPROVED for editorial.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "automatedReviewAllowed": true,
+      "id": "books-stage4",
+      "name": "Rick Books Stage 4 \u2014 Drafting Factory",
+      "lane": "books",
+      "status": "PASS",
+      "sequence": 230,
+      "dependsOn": [
+        "books-stage3"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:books-stage5"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage5"
+      ],
+      "regressionCommands": [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:books-stage3",
+        "npm run smoke:books-stage4",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage5.json",
+      "notes": "PASS \u2014 Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Stage 6 remains PLANNED / NOT APPROVED. Do not rerun.",
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "id": "books-stage5",
+      "name": "Rick Books Stage 5 \u2014 Editorial System",
+      "lane": "books",
+      "status": "PASS",
+      "sequence": 240,
+      "dependsOn": [
+        "books-stage4"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/books-stage6.json",
+      "id": "books-stage6",
+      "name": "Rick Books Stage 6 \u2014 Publishing Prep",
+      "lane": "books",
+      "status": "PLANNED",
+      "sequence": 250,
+      "dependsOn": [
+        "books-stage5"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": true
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/learning-system-phase-a.json",
+      "notes": "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback \u2014 not hardware-gated",
+      "id": "learning-system-phase-a",
+      "name": "Rick Learning System Phase A \u2014 model-agnostic architecture",
+      "lane": "learning_system",
+      "status": "PLANNED",
+      "sequence": 300,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/learning-system-phase-b.json",
+      "deferredReason": "HARDWARE_NOT_CONFIRMED",
+      "deferredPriority": "HARDWARE",
+      "notes": "200B-specific + local GPU training \u2014 deferred until hardware confirmed",
+      "id": "learning-system-phase-b",
+      "name": "Rick Learning System Phase B \u2014 heavy LoRA/QLoRA / 200B",
+      "lane": "learning_system",
+      "status": "DEFERRED",
+      "sequence": 310,
+      "dependsOn": [
+        "learning-system-phase-a"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": true,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/virtual-creator-character-engine.json",
+      "id": "virtual-creator-character-engine",
+      "name": "Virtual Creator \u2014 Character Engine",
+      "lane": "virtual_creator",
+      "status": "PLANNED",
+      "sequence": 400,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/virtual-creator-content-factory.json",
+      "id": "virtual-creator-content-factory",
+      "name": "Virtual Creator \u2014 Content Factory",
+      "lane": "virtual_creator",
+      "status": "PLANNED",
+      "sequence": 410,
+      "dependsOn": [
+        "virtual-creator-character-engine"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/etsy-stage2-2.json",
+      "deferredReason": "NO_ACTIVE_ETSY_SHOP",
+      "deferredPriority": "LAST",
+      "id": "etsy-stage2-2",
+      "name": "Etsy Stage 2.2 \u2014 Live Acceptance",
+      "lane": "etsy",
+      "status": "DEFERRED",
+      "sequence": 900,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": true,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/meta-live-acceptance.json",
+      "deferredReason": "BUSINESS_RESTRICTION",
+      "deferredPriority": "VERY_LAST",
+      "id": "meta-live-acceptance",
+      "name": "Meta live acceptance",
+      "lane": "meta",
+      "status": "DEFERRED",
+      "sequence": 910,
+      "dependsOn": [],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": true,
+      "moneyGate": false
+    }
+  ]
+}

@@ -289,6 +289,415 @@ export function readOpportunities() {
   return { status: "CONNECTED", opportunities: mapped, detail: mapped.length ? null : "NO DATA" };
 }
 
+export function readBooks() {
+  const status = getRickOnlineStatus();
+  if (!status.online) {
+    return {
+      status: status.status,
+      concepts: [],
+      opportunities: [],
+      interviews: [],
+      blueprints: [],
+      selected: null,
+      insufficientEvidence: [],
+      detail: status.detail,
+    };
+  }
+  const store = safeReadJson(path.join(memoryRoot(), "books", "store.json"), {
+    runs: [],
+    concepts: [],
+    decisions: [],
+    selected: null,
+  });
+  const stage2 = safeReadJson(path.join(memoryRoot(), "books", "stage2-store.json"), {
+    interviews: [],
+    blueprints: [],
+    decisions: [],
+  });
+  const stage3 = safeReadJson(path.join(memoryRoot(), "books", "stage3-store.json"), {
+    bibles: [],
+    issues: [],
+    retcons: [],
+  });
+  const stage4 = safeReadJson(path.join(memoryRoot(), "books", "stage4-store.json"), {
+    draftRuns: [],
+    sceneDrafts: [],
+    chapterDrafts: [],
+  });
+  const stage5 = safeReadJson(path.join(memoryRoot(), "books", "stage5-store.json"), {
+    editorialRuns: [],
+    editProposals: [],
+  });
+  const latest = (store.runs || [])[0] || null;
+  const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
+    id: c.id,
+    title: c.workingTitle || c.title || c.id,
+    bookType: c.bookType || null,
+    genre: c.genre || null,
+    hook: c.oneSentenceHook || "",
+    overall: c.score?.overall || null,
+    confidence: c.confidence || null,
+    status: c.status || "DRAFT_CONCEPT",
+    createdAt: c.createdAt || null,
+    unknowns: Array.isArray(c.unknowns) ? c.unknowns.slice(0, 5) : [],
+  }));
+  const opportunities = (latest?.opportunities || []).slice(0, 30).map((o) => ({
+    id: o.id,
+    title: o.title,
+    genre: o.genre,
+    status: o.status,
+    confidence: o.confidence,
+  }));
+  const interviews = (stage2.interviews || []).slice(0, 30).map((i) => ({
+    id: i.id,
+    conceptId: i.bookConceptId,
+    status: i.status,
+    remaining: (i.remainingUnknowns || []).length,
+    decisions: (i.decisions || []).map((d) => d.decision).slice(0, 8),
+    updatedAt: i.updatedAt,
+  }));
+  const blueprints = (stage2.blueprints || []).slice(0, 30).map((b) => ({
+    id: b.id,
+    version: b.version,
+    title: b.workingTitle,
+    status: b.status,
+    structure: b.structure?.kind,
+    chapters: Array.isArray(b.chapters) ? b.chapters.length : 0,
+    verification: b.verification?.status,
+    alignment: b.commercialAlignment,
+  }));
+  const bibles = (stage3.bibles || []).slice(0, 30).map((b) => ({
+    id: b.id,
+    version: b.version,
+    title: b.workingTitle,
+    status: b.status,
+    continuityScore: b.continuityScore,
+    characters: Array.isArray(b.characters) ? b.characters.length : 0,
+    threads: Array.isArray(b.threads) ? b.threads.length : 0,
+    openIssues: Array.isArray(b.issues)
+      ? b.issues.filter((i) => i.issueStatus === "OPEN").length
+      : 0,
+    openQuestions: Array.isArray(b.openQuestions)
+      ? b.openQuestions.filter((q) => q.questionStatus !== "RESOLVED").length
+      : 0,
+    verification: b.verification?.verificationStatus,
+  }));
+  const continuityIssues = (stage3.bibles || []).flatMap((b) =>
+    (b.issues || [])
+      .filter((i) => i.issueStatus === "OPEN")
+      .slice(0, 15)
+      .map((i) => ({
+        bibleId: b.id,
+        severity: i.severity,
+        code: i.code,
+        title: i.title,
+        status: i.issueStatus,
+      })),
+  );
+  const threads = (stage3.bibles || []).flatMap((b) =>
+    (b.threads || []).slice(0, 20).map((t) => ({
+      bibleId: b.id,
+      threadId: t.threadId,
+      status: t.threadStatus,
+      type: t.threadType,
+      description: t.description,
+    })),
+  );
+  const timeline = (stage3.bibles || []).flatMap((b) =>
+    (b.timeline || []).slice(0, 30).map((e) => ({
+      bibleId: b.id,
+      event: e.event,
+      when: typeof e.when === "object" ? JSON.stringify(e.when) : e.when,
+      location: e.location || "",
+      chapter: e.chapter || "",
+    })),
+  );
+  const setupsPayoffs = (stage3.bibles || []).flatMap((b) =>
+    (b.setupsPayoffs || []).slice(0, 20).map((s) => ({
+      bibleId: b.id,
+      status: s.linkStatus,
+      setup: s.setup,
+      payoff: s.intendedPayoff,
+    })),
+  );
+  const draftRuns = (stage4.draftRuns || []).slice(0, 30).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    kind: d.kind,
+    lifecycle: d.lifecycle,
+    chapterNumber: d.chapterNumber,
+    updatedAt: d.updatedAt,
+  }));
+  const sceneDrafts = (stage4.sceneDrafts || []).slice(0, 40).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    sceneId: d.sceneId,
+    chapterNumber: d.chapterNumber,
+    lifecycle: d.lifecycle,
+    repairCount: d.repairCount,
+  }));
+  const chapterDrafts = (stage4.chapterDrafts || []).slice(0, 30).map((d) => ({
+    id: d.id,
+    bibleId: d.bibleId,
+    chapterNumber: d.chapterNumber,
+    lifecycle: d.lifecycle,
+    sceneCount: Array.isArray(d.sceneDraftIds) ? d.sceneDraftIds.length : 0,
+  }));
+  const editorialRuns = (stage5.editorialRuns || []).slice(0, 30).map((r) => ({
+    id: r.id,
+    bibleId: r.bibleId,
+    status: r.status,
+    manuscriptVersion: r.manuscriptVersion,
+    bibleVersion: r.bibleVersion,
+    acceptedCount: r.acceptedCount || 0,
+    rejectedCount: r.rejectedCount || 0,
+    proposalCount: Array.isArray(r.proposalIds) ? r.proposalIds.length : 0,
+    updatedAt: r.updatedAt,
+  }));
+  const editProposals = (stage5.editProposals || []).slice(0, 60).map((p) => ({
+    id: p.id,
+    runId: p.runId,
+    bibleId: p.bibleId,
+    type: p.type,
+    lifecycle: p.lifecycle,
+    reason: p.reason,
+    chapterNumber: p.chapterNumber ?? null,
+    sceneId: p.sceneId || null,
+    editorWorkerId: p.editorWorkerId,
+    verifierWorkerId: p.verifierWorkerId || null,
+    canonImpact: p.canonImpact,
+    decision: p.decision?.decision || null,
+    updatedAt: p.updatedAt,
+  }));
+  const openEditorialIssues = (stage5.editProposals || []).flatMap((p) =>
+    (p.issues || [])
+      .filter((i) => i.status === "OPEN")
+      .map((i) => ({
+        proposalId: p.id,
+        bibleId: p.bibleId,
+        severity: i.severity,
+        code: i.code,
+        blocking: i.blocking,
+        detail: i.detail,
+      })),
+  );
+  const acceptedEdits = editProposals.filter((p) => p.lifecycle === "ACCEPTED");
+  const rejectedEdits = editProposals.filter((p) => p.lifecycle === "REJECTED");
+  const manuscriptVersionSummary = editorialRuns.reduce((acc, r) => {
+    if (!acc[r.bibleId] || r.manuscriptVersion > acc[r.bibleId]) {
+      acc[r.bibleId] = r.manuscriptVersion;
+    }
+    return acc;
+  }, {});
+  cacheSet("books", {
+    concepts,
+    opportunities,
+    interviews,
+    blueprints,
+    bibles,
+    continuityIssues,
+    threads,
+    sceneDrafts,
+    chapterDrafts,
+    draftRuns,
+    editorialRuns,
+    editProposals,
+    openEditorialIssues,
+    acceptedEdits,
+    rejectedEdits,
+    manuscriptVersionSummary,
+    selected: store.selected,
+  });
+  return {
+    status: "CONNECTED",
+    concepts,
+    opportunities,
+    interviews,
+    blueprints,
+    bibles,
+    continuityIssues,
+    threads,
+    timeline,
+    setupsPayoffs,
+    sceneDrafts,
+    chapterDrafts,
+    draftRuns,
+    editorialRuns,
+    editProposals,
+    openEditorialIssues,
+    acceptedEdits,
+    rejectedEdits,
+    manuscriptVersionSummary,
+    selected: store.selected || null,
+    insufficientEvidence: latest?.insufficientEvidence || [],
+    needsMichael: [
+      ...concepts.filter((c) =>
+        ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(c.status),
+      ),
+      ...bibles.filter((b) =>
+        ["NEEDS_INPUT", "READY_FOR_REVIEW"].includes(b.status),
+      ),
+    ],
+    readyForAuthorInterview: concepts.filter(
+      (c) => c.status === "READY_FOR_AUTHOR_INTERVIEW",
+    ),
+    readyForBookBible: blueprints.filter((b) => b.status === "READY_FOR_BOOK_BIBLE"),
+    readyForDraftingFactory: bibles.filter(
+      (b) => b.status === "READY_FOR_DRAFTING_FACTORY",
+    ),
+    detail:
+      concepts.length ||
+      opportunities.length ||
+      interviews.length ||
+      blueprints.length ||
+      bibles.length
+        ? null
+        : "NO DATA",
+    note: "Read-only. Stage 4 drafts visible. No Publish / KDP / full-book one-shot / spend.",
+  };
+}
+
+export function readDevelopment() {
+  const status = getRickOnlineStatus();
+  const root = rickRoot();
+  const devRoot = path.join(root, ".hermes", "development");
+  if (!status.online) {
+    return {
+      status: status.status,
+      stages: [],
+      deferred: [],
+      scores: [],
+      detail: status.detail,
+      automation: "DISABLED",
+      lastAutomationRun: null,
+      lastReview: null,
+      reviewDecision: null,
+      humanReviewRequired: null,
+      discordDelivery: "UNKNOWN",
+      nextApprovedStage: null,
+    };
+  }
+  const roadmap = safeReadJson(path.join(devRoot, "RICK_BUILD_ROADMAP.json"), {
+    stages: [],
+    currentStageId: null,
+  });
+  const checkpoint = safeReadJson(path.join(devRoot, "CURRENT_CHECKPOINT.json"), null);
+  const scorecard = safeReadJson(path.join(devRoot, "SCORECARD.json"), { scores: [] });
+  const runs = safeReadJson(path.join(devRoot, "stage-runs.json"), []) || [];
+  const reviewsIndex =
+    safeReadJson(path.join(devRoot, "reviews", "index.json"), []) || [];
+  const latestReviewMeta = Array.isArray(reviewsIndex) ? reviewsIndex[0] : null;
+  let latestReview = null;
+  if (latestReviewMeta?.inputHash && latestReviewMeta?.policyVersion) {
+    const safePolicy = String(latestReviewMeta.policyVersion).replace(
+      /[^a-zA-Z0-9._-]/g,
+      "_",
+    );
+    const file = `${String(latestReviewMeta.inputHash).slice(0, 24)}_${safePolicy}.json`;
+    latestReview = safeReadJson(path.join(devRoot, "reviews", file), null);
+  }
+  const notifs = safeReadJson(
+    path.join(memoryRoot(), "rick-dev-orchestrator-notifications.json"),
+    { notifications: [] },
+  );
+  const lastNotif = (notifs.notifications || [])[0] || null;
+  const lastDelivery =
+    lastNotif?.deliveryAttempts?.[lastNotif.deliveryAttempts.length - 1] || null;
+  const stages = (roadmap.stages || []).map((s) => ({
+    id: s.id,
+    name: s.name,
+    lane: s.lane,
+    status: s.status,
+    sequence: s.sequence,
+    reviewAfter: s.reviewAfter,
+    deferredReason: s.deferredReason || null,
+  }));
+  const last = Array.isArray(runs) ? runs[0] : null;
+  const approved = stages.filter((s) => s.status === "APPROVED");
+  const automationEnabled =
+    process.env.RICK_DEV_AUTOMATION === "1" ||
+    process.env.RICK_DEV_AUTOMATION === "ENABLED";
+  const decision =
+    latestReview?.decision?.decision ||
+    latestReviewMeta?.decision ||
+    null;
+  const humanRequired =
+    latestReview?.decision?.humanActionRequired ??
+    latestReviewMeta?.humanActionRequired ??
+    null;
+  return {
+    status: "CONNECTED",
+    currentStageId: roadmap.currentStageId,
+    stages,
+    deferred: stages.filter((s) => s.status === "DEFERRED"),
+    approved,
+    scores: (scorecard.scores || []).map((s) => ({
+      capability: s.capability,
+      score: s.score,
+      stage: s.lastVerifiedStage,
+    })),
+    checkpoint,
+    lastRun: last
+      ? {
+          runId: last.runId,
+          stageId: last.stageId,
+          status: last.status,
+          stopReason: last.stopReason,
+          completedAt: last.completedAt || null,
+        }
+      : null,
+    needsReview: (Array.isArray(runs) ? runs : [])
+      .filter((r) => r.status === "REVIEW_REQUIRED")
+      .slice(0, 10)
+      .map((r) => ({
+        stageId: r.stageId,
+        runId: r.runId,
+        stopReason: r.stopReason,
+      })),
+    blocked: (Array.isArray(runs) ? runs : [])
+      .filter((r) => r.status === "BLOCKED")
+      .slice(0, 10)
+      .map((r) => ({
+        stageId: r.stageId,
+        runId: r.runId,
+        stopReason: r.stopReason,
+      })),
+    safety: {
+      platformWrites: "DISABLED",
+      autonomousSpending: "DISABLED",
+      autonomousPublishing: "DISABLED",
+      productionDeployment: "DISABLED",
+    },
+    automation: automationEnabled ? "ENABLED" : "DISABLED",
+    lastAutomationRun: last
+      ? `${last.stageId} · ${last.runId} · ${last.status}${
+          last.completedAt ? ` @ ${last.completedAt}` : ""
+        }`
+      : null,
+    lastReview: latestReview
+      ? {
+          reviewId: latestReview.reviewId || latestReviewMeta?.reviewId,
+          stageId: latestReview.stageId || latestReviewMeta?.stageId,
+          at: latestReview.updatedAt || latestReviewMeta?.updatedAt || null,
+        }
+      : null,
+    reviewDecision: decision,
+    humanReviewRequired:
+      humanRequired === true ? "YES" : humanRequired === false ? "NO" : null,
+    discordDelivery: lastDelivery
+      ? `${lastDelivery.ok ? "OK" : "FAIL"} · ${lastDelivery.mode || "n/a"} · ${
+          lastDelivery.detail || ""
+        }`.slice(0, 120)
+      : "NONE",
+    nextApprovedStage:
+      checkpoint?.nextApprovedStage ||
+      approved[0]?.id ||
+      null,
+    detail: stages.length ? null : "NO DATA — run npm run dev-orchestrator:status once",
+    note: "Read-only development status. No production-control buttons. No bypass of roadmap policy.",
+  };
+}
+
 export function readAnalytics() {
   const status = getRickOnlineStatus();
   if (!status.online) {

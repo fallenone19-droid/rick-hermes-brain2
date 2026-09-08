@@ -1,0 +1,58 @@
+{
+  "id": "books-stage4",
+  "name": "Rick Books Stage 4 — Drafting Factory",
+  "lane": "books",
+  "goal": "Draft scenes/chapters under continuity context (DRAFT != CANON). Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED. PASS + reviewed.",
+  "requirements": [
+    "Books Stage 3 PASS + READY_FOR_DRAFTING_FACTORY bible",
+    "Independent verify worker (no self-approve)",
+    "Bounded repair loops",
+    "Accept only mutates Stage 3 canon"
+  ],
+  "deliverables": [
+    "Scene/chapter drafting factory",
+    "Tool/worker/consequence wiring",
+    "Control Deck draft lifecycle views",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "autonomous publishing",
+    "KDP / retailer actions",
+    "ad spend / money",
+    "production deploy",
+    "full-book one-shot",
+    "Stage 5 editorial"
+  ],
+  "smokeCommands": [
+    "npm run smoke:books-stage4"
+  ],
+  "auditCommands": [
+    "npm run audit:books-stage4"
+  ],
+  "regressionCommands": [
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2",
+    "npm run smoke:books-stage3",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL",
+    "DRAFT != CANON",
+    "DISABLED gates"
+  ],
+  "scoreAreas": [
+    "Books Planning",
+    "Books Overall"
+  ],
+  "stopCondition": "COMPLETED — review approved. Stage 5 remains PLANNED / NOT APPROVED. Do not begin Stage 5.",
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-",
+    "control-deck/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy"
+  ]
+}

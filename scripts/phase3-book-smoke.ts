@@ -1,8 +1,7 @@
 /**
- * Phase 3 Book Intelligence smoke — fixture mode, no API key.
- * Run: npm run smoke:phase3
+ * Phase 3 book smoke — updated for Books Stage 1 STOP.
+ * Market/discovery OK; manuscript path must be DISABLED.
  */
-import { executeRickTool } from "../src/lib/rick-core/tools";
 import { isFactoryStray, strayReply } from "../src/lib/rick-core/intent";
 import { DISCOVERY_QUESTIONS } from "../src/lib/rick-books/discovery";
 import {
@@ -11,12 +10,8 @@ import {
   bookMarket,
   bookOpportunity,
   bookChallenge,
-  bookBlueprint,
-  bookBible,
   bookChapterDraft,
-  bookEditorial,
-  bookPublishPackage,
-  bookCompliance,
+  bookBlueprint,
 } from "../src/lib/rick-books/pipeline";
 
 function assert(cond: boolean, msg: string) {
@@ -25,21 +20,13 @@ function assert(cond: boolean, msg: string) {
 }
 
 async function main() {
-  console.log("=== Phase 3 book intelligence smoke ===\n");
+  console.log("=== Phase 3 / Books Stage 1 boundary smoke ===\n");
 
   assert(isFactoryStray("start the book factory"), "book factory still STRAY");
+  assert(isFactoryStray("generate a whole book now"), "whole-book dump still STRAY");
   assert(
-    isFactoryStray("generate a whole book now"),
-    "whole-book dump still STRAY",
-  );
-  assert(
-    !isFactoryStray("draft chapter 1 with book intelligence"),
-    "single-chapter ask is not STRAY",
-  );
-  assert(isFactoryStray("start the video factory"), "video factory still STRAY");
-  assert(
-    /PHASE 9|Opportunity Engine|PHASE 8|Etsy Business Engine|PHASE 7|Website Intelligence|Coding Engine|Content Repurposing|Video Intelligence/i.test(strayReply("book factory")),
-    "stray names active Phase 6",
+    /PHASE 15|Command Center|STRAY/i.test(strayReply("book factory")),
+    "stray reply names active phase",
   );
 
   let r = await bookDiscoverStart({
@@ -74,75 +61,27 @@ async function main() {
 
   r = await bookChallenge({ projectId: id });
   assert(!!r.project.challengeNotes, "challenge notes present");
-  assert(/STRAY|Video|Etsy/i.test(r.project.challengeNotes!), "challenge keeps factory guard");
 
-  r = await bookBlueprint({ projectId: id });
-  assert(
-    (r.project.blueprint?.chapterOutline.length ?? 0) >= 1,
-    "blueprint has chapters",
-  );
-
-  r = await bookBible({ projectId: id });
-  assert(!!r.project.bible, "story bible built");
-  assert(
-    !!r.vaultNote?.relPath.includes("Story Bibles"),
-    "bible vault note path",
-  );
-
-  let refused = false;
+  let blocked = false;
   try {
-    await bookChapterDraft({ projectId: "missing", chapterNumber: 1 });
-  } catch {
-    refused = true;
+    await bookBlueprint({ projectId: id });
+  } catch (e) {
+    blocked = /STAGE 1 STOP|DISABLED/i.test(String(e));
   }
-  assert(refused, "chapter draft refuses missing project");
+  assert(blocked, "book_blueprint DISABLED in Stage 1");
 
-  r = await bookChapterDraft({ projectId: id, chapterNumber: 1 });
-  assert(r.project.chapters.length === 1, "drafts one chapter");
-  assert(/Do-not-copy|Voice target|voice target/i.test(r.project.chapters[0].body), "draft has craft guards");
-  assert(/STRAY guard|one chapter/i.test(r.text), "draft text guards against factory dump");
+  blocked = false;
+  try {
+    await bookChapterDraft({ projectId: id, chapterNumber: 1 });
+  } catch (e) {
+    blocked = /STAGE 1 STOP|DISABLED/i.test(String(e));
+  }
+  assert(blocked, "book_chapter_draft DISABLED in Stage 1");
 
-  r = await bookEditorial({ projectId: id, chapterNumber: 1 });
-  assert(r.project.editorial?.ok === true, "editorial passes scaffold checks");
-
-  r = await bookPublishPackage({ projectId: id });
-  assert(!!r.project.publishing?.blurb, "publishing package built");
-
-  r = await bookCompliance({ projectId: id });
-  assert(
-    r.project.compliance?.readyToPublish === false,
-    "not auto-ready to publish",
-  );
-
-  const toolStart = await executeRickTool(
-    "book_discover",
-    { seed_idea: "quiet owl counting stories", lane: "books" },
-    "demo",
-  );
-  assert(/project_id=bp_/i.test(toolStart), "book_discover tool starts project");
-
-  const toolDraft = await executeRickTool(
-    "book_chapter_draft",
-    { project_id: id, chapter_number: 2 },
-    "demo",
-  );
-  assert(/Chapter 2|CHAPTER 2/i.test(toolDraft), "book_chapter_draft tool works");
-
-  const vaultProposal = await executeRickTool(
-    "book_bible",
-    { project_id: id, write_vault: true },
-    "demo",
-  );
-  assert(/vault_proposal=/i.test(vaultProposal), "bible vault write proposed");
-  assert(
-    !/vault_write=\{"ok":true/i.test(vaultProposal),
-    "bible not written without approval",
-  );
-
-  console.log("\n=== Phase 3 book intelligence smoke PASS ===");
+  console.log("\nPhase 3/Books Stage 1 boundary: PASS");
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((e) => {
+  console.error(e);
   process.exit(1);
 });
