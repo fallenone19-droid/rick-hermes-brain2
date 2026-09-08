@@ -58,6 +58,42 @@ export function parseReviewProviderRaw(
     };
   }
 
+  if (raw.status === "QUOTA" || raw.status === "RATE_LIMITED") {
+    const code =
+      raw.status === "QUOTA" ? "PROVIDER_QUOTA_EXHAUSTED" : "RATE_LIMITED";
+    const reason =
+      (typeof raw.raw?.reason === "string" && raw.raw.reason) ||
+      raw.error ||
+      `${code} — REVIEW_PAUSED_RECOVERABLE`;
+    return {
+      ok: true,
+      partial: {
+        decision: "HUMAN_REVIEW_REQUIRED",
+        stageAccepted: false,
+        scoreChangesAccepted: false,
+        mayAutoApproveNextStage: false,
+        humanActionRequired: true,
+        reason,
+        issues: [
+          {
+            code,
+            severity: "blocker",
+            message: reason,
+          },
+        ],
+        reviewEvidence: [],
+      },
+      issues: [
+        {
+          code,
+          severity: "blocker",
+          message: reason,
+        },
+      ],
+      reason,
+    };
+  }
+
   if (raw.status === "MALFORMED") {
     return {
       ok: false,

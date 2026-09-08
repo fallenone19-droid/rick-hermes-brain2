@@ -454,7 +454,7 @@ async function main() {
   console.log("KDP: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
   console.log("PRODUCTION DEPLOYMENT: DISABLED");
-  console.log("BOOKS STAGE 6: NOT APPROVED");
+  console.log("BOOKS STAGE 6: APPROVED (publishing prep; live KDP DISABLED)");
 }
 
 main().catch((e) => {

@@ -221,3 +221,24 @@ export function stage4PublishDisabledMessage(toolName: string): string {
     "FULL BOOK ONE-SHOT: DISABLED",
   ].join("\n");
 }
+
+/** Stage 6 — prep packages allowed; live KDP/upload/spend/deploy still blocked */
+export const STAGE6_LIVE_PUBLISH_DISABLED_TOOLS = [
+  "kdp_publish",
+  "kdp_upload",
+  "ad_spend",
+  "live_retailer_upload",
+] as const;
+
+export function stage6LivePublishDisabledMessage(toolName: string): string {
+  return [
+    `BLOCKED_BY_STAGE_GATE: \`${toolName}\` is DISABLED.`,
+    "Books Stage 6 is PUBLISHING PREP only.",
+    "PUBLISHING PREP != PUBLISHING.",
+    "May create manuscript/metadata/packages/checklists.",
+    "AUTONOMOUS PUBLISHING: DISABLED",
+    "KDP / RETAILER WRITES: DISABLED",
+    "AUTONOMOUS SPENDING: DISABLED",
+    "PRODUCTION DEPLOYMENT: DISABLED",
+  ].join("\n");
+}

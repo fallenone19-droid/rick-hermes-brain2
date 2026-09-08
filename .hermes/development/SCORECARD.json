@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "updatedAt": "2026-09-08T20:31:58.732Z",
+  "updatedAt": "2026-09-08T21:54:06.629Z",
   "scores": [
     {
       "capability": "Books Market Research",
       "score": 78,
       "lastVerifiedStage": "books-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage1"
       ],
@@ -16,7 +16,7 @@
       "capability": "Books Planning",
       "score": 72,
       "lastVerifiedStage": "books-stage2",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage2"
       ],
@@ -26,7 +26,7 @@
       "capability": "Books Continuity",
       "score": 76,
       "lastVerifiedStage": "books-stage3",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage3"
       ],
@@ -36,7 +36,7 @@
       "capability": "Books Overall",
       "score": 84,
       "lastVerifiedStage": "books-stage5",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage5"
       ],
@@ -46,7 +46,7 @@
       "capability": "Books Drafting",
       "score": 80,
       "lastVerifiedStage": "books-stage4",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage4"
       ],
@@ -56,7 +56,7 @@
       "capability": "Books Editorial",
       "score": 78,
       "lastVerifiedStage": "books-stage5",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at books-stage5"
       ],
@@ -66,7 +66,7 @@
       "capability": "Business Strategy",
       "score": 90,
       "lastVerifiedStage": "opportunity-scout-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at opportunity-scout-stage1"
       ],
@@ -76,7 +76,7 @@
       "capability": "Automation",
       "score": 84,
       "lastVerifiedStage": "multi-agent-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at multi-agent-stage1"
       ],
@@ -86,7 +86,7 @@
       "capability": "Multi-Agent",
       "score": 66,
       "lastVerifiedStage": "multi-agent-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at multi-agent-stage1"
       ],
@@ -96,7 +96,7 @@
       "capability": "Research",
       "score": 85,
       "lastVerifiedStage": "eyes-research-stack",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at eyes-research-stack"
       ],
@@ -106,7 +106,7 @@
       "capability": "Feedback Loops",
       "score": 89,
       "lastVerifiedStage": "feedback-loops-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at feedback-loops-stage1"
       ],
@@ -116,7 +116,7 @@
       "capability": "Ad Intelligence",
       "score": 70,
       "lastVerifiedStage": "ad-intelligence-stage1",
-      "updatedAt": "2026-09-08T20:31:58.732Z",
+      "updatedAt": "2026-09-08T21:54:06.629Z",
       "evidence": [
         "Verified at ad-intelligence-stage1"
       ],

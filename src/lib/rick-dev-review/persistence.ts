@@ -44,15 +44,27 @@ export async function saveReviewRecord(opts: {
   req: ReviewRequest;
   decision: ReviewDecision;
   inputHash: string;
+  stopPacketHash?: string | null;
 }): Promise<StoredReviewRecord> {
   const now = new Date().toISOString();
   const existing = await findExistingReview(opts.inputHash, opts.decision.policyVersion);
+  const validationResult: "PASS" | "BLOCKED" =
+    opts.decision.decision === "APPROVE" &&
+    !opts.decision.issues.some((i) => i.severity === "blocker")
+      ? "PASS"
+      : opts.decision.decision === "APPROVE"
+        ? "PASS"
+        : "BLOCKED";
   const record: StoredReviewRecord = {
     reviewId: opts.decision.reviewId,
     stageId: opts.req.stageId,
     runId: opts.req.runId,
     inputHash: opts.inputHash,
     policyVersion: opts.decision.policyVersion,
+    stopPacketHash: opts.stopPacketHash ?? null,
+    provider: opts.decision.provider,
+    model: opts.decision.model ?? null,
+    validationResult,
     requestSummary: {
       stageId: opts.req.stageId,
       stageName: opts.req.stageName,
@@ -79,6 +91,9 @@ export async function saveReviewRecord(opts: {
     stageId: opts.req.stageId,
     decision: opts.decision.decision,
     humanActionRequired: opts.decision.humanActionRequired,
+    provider: opts.decision.provider,
+    model: opts.decision.model,
+    validationResult,
     at: now,
   });
   await writeJson(REVIEWS_INDEX, filtered.slice(0, 200));

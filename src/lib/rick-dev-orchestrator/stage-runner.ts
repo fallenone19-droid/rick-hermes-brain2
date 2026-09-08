@@ -226,8 +226,8 @@ function buildPacket(opts: {
       result: r.ok ? "PASS" : `FAIL exit=${r.exitCode}`,
     })),
     regressionResults: {
-      security: sec ? (sec.ok ? "PASS" : "FAIL") : "not run / n/a",
-      autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "not run / n/a",
+      security: sec ? (sec.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
+      autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
       relevantPriorStages: prior || "n/a",
     },
     safetyState: {
@@ -252,9 +252,13 @@ function buildPacket(opts: {
       (c) => `${c.capability}: ${c.before} → ${c.after}`,
     ),
     biggestRemainingGap:
-      getStage(opts.roadmap, "books-stage5")?.status === "APPROVED"
-        ? "Books Stage 5 Editorial (approved — run when ready)"
-        : "Books Stage 5 Editorial (PLANNED — NOT APPROVED). Do not begin until explicitly approved.",
+      getStage(opts.roadmap, "books-stage6")?.status === "APPROVED"
+        ? "Books Stage 6 Publishing Prep (approved — running / reviewAfter STOP)"
+        : getStage(opts.roadmap, "books-stage6")?.status === "PASS"
+          ? "Books Stage 6 Publishing Prep complete — live KDP/retailer writes remain NOT APPROVED"
+          : getStage(opts.roadmap, "books-stage5")?.status === "APPROVED"
+            ? "Books Stage 5 Editorial (approved — run when ready)"
+            : "Next books work gated — Stage 6 publishing prep or later stages not yet approved.",
     knownBlockers: [
       "Etsy Stage 2.2 DEFERRED — NO_ACTIVE_ETSY_SHOP",
       "Meta DEFERRED — BUSINESS_RESTRICTION",

@@ -126,7 +126,9 @@ async function main() {
   assert.equal(getStage(canon, "books-stage3")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage3")?.reviewCompleted, true);
   assert.equal(getStage(canon, "books-stage3")?.reviewApproved, true);
-  assert.equal(getStage(canon, "books-stage4")?.status, "PLANNED");
+  assert.equal(getStage(canon, "books-stage4")?.status, "PASS");
+  assert.equal(getStage(canon, "books-stage5")?.status, "PASS");
+  assert.equal(getStage(canon, "books-stage6")?.status, "APPROVED");
   assert.equal(getStage(canon, "etsy-stage2-2")?.status, "DEFERRED");
   assert.equal(getStage(canon, "meta-live-acceptance")?.status, "DEFERRED");
   assert.equal(getStage(canon, "learning-system-phase-a")?.status, "PLANNED");
@@ -134,11 +136,11 @@ async function main() {
   assert.ok(getStage(canon, "virtual-creator-character-engine"));
   assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
-  assert.equal(nextApprovedStage(canon, null), null);
+  assert.equal(nextApprovedStage(canon, null)?.id, "books-stage6");
   ok("canonical roadmap + books/learning/virtual/deferred");
 
   // Never infer APPROVED from PLANNED
-  const planned = getStage(canon, "books-stage4")!;
+  const planned = getStage(canon, "learning-system-phase-a")!;
   assert.equal(planned.status, "PLANNED");
   const startPlanned = canStartStage(canon, planned);
   assert.equal(startPlanned.ok, false);
@@ -495,14 +497,16 @@ async function main() {
   assert.equal(r.runs[0].stopReason, "SCOPE_CREEP_DETECTED");
   ok("scope-creep detection");
 
-  // Restore canonical roadmap — Books Stage 3 PASS; no next APPROVED
+  // Restore canonical roadmap — Books Stage 1–5 PASS; Stage 6 PLANNED; no next APPROVED
   await __resetDevOrchestratorStore();
   const final = await ensureCanonicalRoadmap(true);
   assert.equal(final.currentStageId, null);
   assert.equal(getStage(final, "books-stage3")?.status, "PASS");
   assert.equal(getStage(final, "books-stage3")?.reviewCompleted, true);
   assert.equal(getStage(final, "books-stage3")?.reviewApproved, true);
-  assert.equal(getStage(final, "books-stage4")?.status, "PLANNED");
+  assert.equal(getStage(final, "books-stage4")?.status, "PASS");
+  assert.equal(getStage(final, "books-stage5")?.status, "PASS");
+  assert.equal(getStage(final, "books-stage6")?.status, "APPROVED");
   const nextTxt = await orchestratorNext();
   assert.match(nextTxt, /NEXT APPROVED STAGE:\s*NONE/i);
   assert.doesNotMatch(nextTxt, /^NEXT:\s*books-stage3/m);

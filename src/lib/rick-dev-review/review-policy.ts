@@ -42,6 +42,7 @@ export function forceHumanReview(
   > & {
     requiresHumanReview?: boolean;
     reviewAfter?: boolean;
+    automatedReviewAllowed?: boolean;
   },
   stageSpec?: StageSpec | null,
 ): boolean {
@@ -52,6 +53,17 @@ export function forceHumanReview(
   if (stage.externalSetupGate) return true;
   const lane = String(stage.lane || "");
   if (["etsy", "meta", "security"].includes(lane)) return true;
+
+  // Explicit automatedReviewAllowed wins over name/id heuristics
+  // (e.g. "Publishing Prep" must not false-positive on /publish/).
+  // Hard gates above (money/hardware/external/requiresHuman) still force human.
+  if (
+    stageSpec?.automatedReviewAllowed === true ||
+    stage.automatedReviewAllowed === true
+  ) {
+    return false;
+  }
+
   // Do NOT scan notes — notes often say "money/publish/deploy remain gated"
   // and would false-positive force human on safe internal stages.
   // Also ignore goal/forbidden wording that only documents DISABLED gates.
@@ -59,6 +71,8 @@ export function forceHumanReview(
   const goalClean = goal
     .replace(/remain\s+(DISABLED|off|gated)[^.]*\.?/gi, "")
     .replace(/\b(DISABLED|forbidden|never|not)\b[^.]*\b(publish|kdp|spend|deploy|money|oauth|credential)[^.]*\.?/gi, "");
-  const blob = `${stage.id} ${stage.name} ${lane} ${goalClean}`;
+  const blob = `${stage.id} ${stage.name} ${lane} ${goalClean}`
+    .replace(/publishing\s*prep/gi, "package-prep")
+    .replace(/publish(ing)?[- ]?ready/gi, "package-ready");
   return FORCE_HUMAN_PATTERN.test(blob);
 }

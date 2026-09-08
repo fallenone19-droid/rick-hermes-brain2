@@ -64,6 +64,18 @@ export async function findNotificationByRunResult(
   );
 }
 
+/** Persistent cross-run / cross-process Discord dedupe by delivery key. */
+export async function findNotificationByDeliveryKey(
+  deliveryKey: string,
+): Promise<StoredNotification | undefined> {
+  if (!deliveryKey) return undefined;
+  const all = await listNotifications();
+  return all.find(
+    (n) =>
+      n.deliveryKey === deliveryKey || n.payload.deliveryKey === deliveryKey,
+  );
+}
+
 export async function appendDeliveryAttempt(
   notificationId: string,
   attempt: NotificationDeliveryAttempt,

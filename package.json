@@ -99,6 +99,13 @@
     "audit:dev-automation-live-acceptance": "npx tsx scripts/rick-dev-automation-live-acceptance-audit.ts",
     "smoke:dev-automation-live-discord": "npx tsx scripts/rick-dev-automation-live-discord-acceptance.ts",
     "audit:dev-automation-live-discord": "npx tsx scripts/rick-dev-automation-live-discord-acceptance.ts",
+    "smoke:dev-notifications-production-readiness": "npx tsx scripts/rick-dev-notifications-production-readiness-smoke.ts",
+    "audit:dev-notifications-production-readiness": "npx tsx scripts/rick-dev-notifications-production-readiness-smoke.ts",
+    "discord:diagnostic-ping": "npx tsx scripts/rick-discord-diagnostic-ping.ts",
+    "smoke:dev-openai-cursor-bridge-stage1": "npx tsx scripts/rick-dev-openai-cursor-bridge-stage1-smoke.ts",
+    "audit:dev-openai-cursor-bridge-stage1": "npx tsx scripts/rick-dev-openai-cursor-bridge-stage1-audit.ts",
+    "smoke:dev-openai-review-live": "npx tsx scripts/rick-dev-openai-review-live.ts",
+    "audit:dev-openai-review-live": "npx tsx scripts/rick-dev-openai-review-live.ts",
     "dev-orchestrator:automation": "npx tsx scripts/rick-dev-orchestrator-automation.ts",
     "smoke:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-smoke.ts",
     "audit:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-audit.ts",
@@ -142,7 +149,9 @@
     "smoke:books-stage4": "npx tsx scripts/rick-books-stage4-smoke.ts",
     "audit:books-stage4": "npx tsx scripts/rick-books-stage4-audit.ts",
     "smoke:books-stage5": "npx tsx scripts/rick-books-stage5-smoke.ts",
-    "audit:books-stage5": "npx tsx scripts/rick-books-stage5-audit.ts"
+    "audit:books-stage5": "npx tsx scripts/rick-books-stage5-audit.ts",
+    "smoke:books-stage6": "npx tsx scripts/rick-books-stage6-smoke.ts",
+    "audit:books-stage6": "npx tsx scripts/rick-books-stage6-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

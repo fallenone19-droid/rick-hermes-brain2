@@ -80,7 +80,7 @@ function main() {
     "PRODUCTION DEPLOYMENT: DISABLED",
     "",
     "BOOKS STAGE 6:",
-    "NOT APPROVED",
+    "APPROVED (publishing prep; live retailer writes NOT APPROVED)",
   ];
 
   const body = lines.join("\n");

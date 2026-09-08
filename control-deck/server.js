@@ -642,7 +642,7 @@ function booksOverviewPage(req, res) {
       <p class="lede">Books Stage 5 — Editorial System (edit proposals ≠ canon). Draft ≠ canon. No publish · No KDP · No spend · No full-book one-shot.</p>
       <p class="pill">EDITORIAL ENABLED · ACCEPT ONLY MUTATES CANON · PUBLISH DISABLED</p>
       <p class="note">Command Center: Selected Concept · Blueprint · Book Bible · Continuity · Draft Runs · Scene Drafts · Chapter Drafts · Editorial Runs · Edit Proposals · Needs Michael</p>
-      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a> · <a href="/rick/books/editorial">Editorial</a> · <a href="/rick/books/edits">Edits</a></p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a> · <a href="/rick/books/interview">Interview</a> · <a href="/rick/books/blueprint">Blueprint</a> · <a href="/rick/books/bible">Bible</a> · <a href="/rick/books/continuity">Continuity</a> · <a href="/rick/books/timeline">Timeline</a> · <a href="/rick/books/threads">Threads</a> · <a href="/rick/books/drafts">Drafts</a> · <a href="/rick/books/scenes">Scenes</a> · <a href="/rick/books/chapters">Chapters</a> · <a href="/rick/books/editorial">Editorial</a> · <a href="/rick/books/edits">Edits</a> · <a href="/rick/books/publishing-prep">Publishing Prep</a></p>
       ${selected}
       ${
         r.status !== "CONNECTED"
@@ -1319,6 +1319,30 @@ const server = http.createServer(async (req, res) => {
         r.detail || r.note,
       );
     }
+    if (p === "/rick/books/publishing-prep" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Publishing Prep (PREP ENABLED · LIVE KDP/UPLOAD/PUBLISH DISABLED · SPEND DISABLED)",
+        ["Id", "Book", "Title", "Readiness", "MS ver", "Status", "Unresolved", "Formats", "Pricing rec only", "Live upload", "Updated"],
+        (r.publishingPackages || []).map((pkg) => [
+          pkg.id,
+          pkg.bookId,
+          pkg.title,
+          pkg.readiness,
+          pkg.manuscriptVersion,
+          pkg.status,
+          pkg.unresolvedCount,
+          pkg.formats,
+          pkg.pricingRecommendationOnly ? "YES" : "NO",
+          pkg.liveUpload,
+          pkg.updatedAt,
+        ]),
+        r.status,
+        r.detail || r.note || "PUBLISHING PREP != PUBLISHING",
+      );
+    }
 
     if (p === "/rick/development" && method === "GET") {
       if (!rickGate(req, res)) return;
@@ -1330,6 +1354,7 @@ const server = http.createServer(async (req, res) => {
           <p class="pill">PLATFORM WRITES DISABLED · SPEND DISABLED · PUBLISH DISABLED · DEPLOY DISABLED</p>
           <div class="metrics">
             ${metricCard("Automation", r.automation || "DISABLED")}
+            ${metricCard("OpenAI Reviewer", r.openaiReviewer || "NOT_CONFIGURED")}
             ${metricCard("Last Automation Run", r.lastAutomationRun || "n/a")}
             ${metricCard(
               "Last Review",
@@ -1338,6 +1363,7 @@ const server = http.createServer(async (req, res) => {
                 : "n/a",
             )}
             ${metricCard("Review Decision", r.reviewDecision || "n/a")}
+            ${metricCard("Deterministic Validation", r.deterministicValidation || "n/a")}
             ${metricCard("Human Review Required", r.humanReviewRequired || "n/a")}
             ${metricCard("Discord Delivery", r.discordDelivery || "UNKNOWN")}
             ${metricCard("Next Approved Stage", r.nextApprovedStage || "NONE")}

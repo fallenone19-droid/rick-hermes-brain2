@@ -94,7 +94,7 @@ function main() {
     /sequence:\s*18/.test(stageBlock) &&
     stageBlock.includes('"dev-automation-bridge-stage1"') &&
     /books-stage5[\s\S]*?status:\s*"PASS"/.test(roadmapSrc) &&
-    /books-stage6[\s\S]*?status:\s*"PLANNED"/.test(roadmapSrc);
+    /books-stage6[\s\S]*?status:\s*"APPROVED"/.test(roadmapSrc);
 
   const indexSrc = readFileSync(
     "src/lib/rick-dev-orchestrator/index.ts",
@@ -115,9 +115,9 @@ function main() {
     "utf8",
   );
   const automationCliOk =
-    automationCli.includes("books-stage6") &&
     automationCli.includes("resumeFromQuotaPause") &&
-    automationCli.includes("PAUSED_RECOVERABLE");
+    automationCli.includes("PAUSED_RECOVERABLE") &&
+    automationCli.includes("tryAutoReview");
 
   const pass =
     smoke === 0 &&
@@ -165,7 +165,7 @@ function main() {
     "Orchestrator index exports:",
     p(indexOk),
     "",
-    "Automation entrypoint (refuses books-stage6, quota resume wired):",
+    "Automation entrypoint (quota resume + auto-review wired):",
     p(automationCliOk),
     "",
     "Smoke:",

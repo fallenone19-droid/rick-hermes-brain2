@@ -1,12 +1,14 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Development Automation Live Acceptance PASS** (Discord live NOT VERIFIED) — **STOPPED for review**  
+**Current:** **Books Stage 6 — Publishing Prep PASS** (OpenAI review APPROVE) — **STOPPED** (`reviewAfter=true`, no auto-continue)  
 **Updated:** 2026-09-08
 
 ## Books status (canonical)
-- Stage 1–5: **PASS** (Stage 5 reviewed — do **not** rerun)
-- Stage 6: **PLANNED / NOT APPROVED**
+- Stage 1–5: **PASS** (do **not** rerun unless repairing)
+- Stage 6: **PASS** — Publishing Prep complete (`PUBLISHING PREP != PUBLISHING`)
 - **NEXT APPROVED STAGE: NONE**
 - **AUTO-CONTINUE: NO**
 
-**STOP:** No Books Stage 6 · no spend · no publish · no deploy · live Discord webhook optional for re-verify.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no post-Stage-6 retailer write capability.
+
+OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).

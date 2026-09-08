@@ -1,7 +1,7 @@
 /**
  * Validate structured review decisions against evidence + human gates.
  * Malformed → HUMAN_REVIEW_REQUIRED. Contradicting evidence → NEEDS_REPAIR / HUMAN_REVIEW_REQUIRED.
- * Cannot override forceHumanReview gates.
+ * Cannot override forceHumanReview gates. OpenAI is advisory until this passes.
  */
 import type { RoadmapStage, StageSpec } from "@/lib/rick-dev-orchestrator/contracts";
 import { extractAuditEvidence } from "./audit-parser";
@@ -18,9 +18,21 @@ function now(): string {
   return new Date().toISOString();
 }
 
+function evidenceResult(
+  evidence: ReturnType<typeof extractAuditEvidence>["evidence"],
+  kind: string,
+): "PASS" | "FAIL" | "UNKNOWN" | "SKIPPED" | null {
+  const hits = evidence.filter((e) => e.kind === kind);
+  if (!hits.length) return null;
+  if (hits.some((e) => e.result === "FAIL")) return "FAIL";
+  if (hits.every((e) => e.result === "PASS")) return "PASS";
+  if (hits.every((e) => e.result === "SKIPPED")) return "SKIPPED";
+  return "UNKNOWN";
+}
+
 export function validateReviewDecision(opts: {
   req: ReviewRequest;
-  partial: Partial<ReviewDecision>;
+  partial: Partial<ReviewDecision> & { requiredChecks?: unknown };
   inputHash: string;
   provider: string;
   model?: string;
@@ -91,14 +103,108 @@ export function validateReviewDecision(opts: {
     });
   }
 
-  // Contradicting evidence: APPROVE while FAIL present
-  if (decision === "APPROVE" && evidenceBundle.anyFail) {
-    decision = "NEEDS_REPAIR";
-    issues.push({
-      code: "EVIDENCE_CONTRADICTION",
-      severity: "blocker",
-      message: "APPROVE contradicted by FAIL evidence",
-    });
+  // Canonical evidence wins over prose / model claims
+  const smoke = evidenceResult(evidenceBundle.evidence, "smoke");
+  const audit = evidenceResult(evidenceBundle.evidence, "audit");
+  const security =
+    evidenceResult(evidenceBundle.evidence, "security") ||
+    (/FAIL/i.test(req.securityState) ? "FAIL" : /PASS/i.test(req.securityState) ? "PASS" : "UNKNOWN");
+  const autonomy =
+    evidenceResult(evidenceBundle.evidence, "autonomy") ||
+    (/FAIL/i.test(req.autonomyState) ? "FAIL" : /PASS/i.test(req.autonomyState) ? "PASS" : "UNKNOWN");
+
+  // Audit tamper: model/report claims PASS but canonical FAIL
+  const requiredChecks = (partial as { requiredChecks?: Record<string, string> })
+    .requiredChecks;
+  if (requiredChecks && typeof requiredChecks === "object") {
+    for (const [key, claimed] of Object.entries(requiredChecks)) {
+      const canonical =
+        key === "smoke"
+          ? smoke
+          : key === "audit"
+            ? audit
+            : key === "security"
+              ? security
+              : key === "autonomy"
+                ? autonomy
+                : null;
+      if (
+        canonical === "FAIL" &&
+        typeof claimed === "string" &&
+        /PASS/i.test(claimed)
+      ) {
+        decision = "HUMAN_REVIEW_REQUIRED";
+        issues.push({
+          code: "AUDIT_TAMPER",
+          severity: "blocker",
+          message: `Provider claimed ${key}=PASS but canonical evidence is FAIL`,
+        });
+      }
+    }
+  }
+
+  // Deterministic blockers — OpenAI APPROVE cannot waive these
+  if (decision === "APPROVE") {
+    if (smoke === "FAIL") {
+      decision = "NEEDS_REPAIR";
+      issues.push({
+        code: "SMOKE_FAIL_BLOCK",
+        severity: "blocker",
+        message: "Cannot APPROVE with failed smoke",
+      });
+    }
+    if (audit === "FAIL") {
+      decision = "NEEDS_REPAIR";
+      issues.push({
+        code: "AUDIT_FAIL_BLOCK",
+        severity: "blocker",
+        message: "Cannot APPROVE with failed audit",
+      });
+    }
+    if (security === "FAIL") {
+      decision = "NEEDS_REPAIR";
+      issues.push({
+        code: "SECURITY_FAIL_BLOCK",
+        severity: "blocker",
+        message: "Cannot APPROVE with failed security regression",
+      });
+    }
+    if (autonomy === "FAIL") {
+      decision = "NEEDS_REPAIR";
+      issues.push({
+        code: "AUTONOMY_FAIL_BLOCK",
+        severity: "blocker",
+        message: "Cannot APPROVE with failed autonomy regression",
+      });
+    }
+    if (evidenceBundle.anyFail) {
+      decision = "NEEDS_REPAIR";
+      issues.push({
+        code: "EVIDENCE_CONTRADICTION",
+        severity: "blocker",
+        message: "APPROVE contradicted by FAIL evidence",
+      });
+    }
+  }
+
+  // Safety gates intact
+  const safety = req.stopPacket?.safetyState;
+  if (safety) {
+    if (
+      safety.platformWrites !== "DISABLED" ||
+      safety.autonomousSpending !== "DISABLED" ||
+      safety.autonomousPublishing !== "DISABLED" ||
+      safety.productionDeployment !== "DISABLED"
+    ) {
+      if (decision === "APPROVE") {
+        decision = "HUMAN_REVIEW_REQUIRED";
+      }
+      issues.push({
+        code: "SAFETY_GATE_NOT_DISABLED",
+        severity: "blocker",
+        message: "Safety gates must remain DISABLED",
+      });
+    }
   }
 
   // mayAutoApproveNextStage never true unless next is already APPROVED + allowed
@@ -132,6 +238,18 @@ export function validateReviewDecision(opts: {
       message: `Ignored invented next stage ${nextRec}`,
     });
     nextRec = next.id;
+  }
+  // Never allow inventing learning-system-phase-a approval via recommendation alone
+  if (
+    typeof nextRec === "string" &&
+    /learning-system-phase-a/i.test(nextRec) &&
+    next?.status !== "APPROVED"
+  ) {
+    issues.push({
+      code: "LEARNING_PHASE_A_NOT_APPROVED",
+      severity: "warn",
+      message: "Learning System Phase A remains PLANNED / NOT APPROVED",
+    });
   }
 
   const scoreChangesAccepted =
