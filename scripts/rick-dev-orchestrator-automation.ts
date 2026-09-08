@@ -192,8 +192,8 @@ async function main() {
         const aut = cmds.find((c) => /autonomy/i.test(c.command));
         const allOk = cmds.length === 0 || cmds.every((c) => c.ok);
         return {
-          security: sec ? (sec.ok ? "PASS" : "FAIL") : allOk ? "PASS" : "UNKNOWN",
-          autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : allOk ? "PASS" : "UNKNOWN",
+          security: sec ? (sec.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
+          autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
           relevantPriorStages: "n/a",
         };
       })(),

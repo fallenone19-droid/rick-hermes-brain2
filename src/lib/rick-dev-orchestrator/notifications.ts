@@ -2,7 +2,9 @@
  * Notification policy + dispatch for Development Orchestrator.
  * Adapter: contracts StageRun (runId/stageId) + StopPacket → inbox + Discord.
  * Silent while RUNNING. Notify only on NOTIFY_STOP_RESULTS.
+ * Discord dedupe is persistent (deliveryKey) — survives restart / retry / resume.
  */
+import { createHash } from "node:crypto";
 import { raiseAttention } from "@/lib/rick-scout/attention";
 import type { CommandResult, StageRun, StopPacket } from "./contracts";
 import {
@@ -12,6 +14,7 @@ import {
 import {
   appendDeliveryAttempt,
   appendNotification,
+  findNotificationByDeliveryKey,
   findNotificationByRunResult,
 } from "./notification-persistence";
 import {
@@ -35,30 +38,148 @@ export type NotifyStageStopInput = {
   notifier?: DiscordNotifier;
 };
 
+const DISCORD_DESTINATION = "discord";
+
 function isNotifyStop(status: string): status is NotifyStopResult {
   return (NOTIFY_STOP_RESULTS as readonly string[]).includes(status);
 }
 
 function asCheck(v: CheckResult | null | undefined): CheckResult {
-  return v ?? "NOT_RUN";
+  return v ?? "NOT_AVAILABLE";
 }
 
+/** Map StageRun command results → check field (empty = NOT_REQUIRED). */
 export function checksFromCommandResults(
   results: CommandResult[] | null | undefined,
 ): CheckResult {
-  if (!results || results.length === 0) return "NOT_RUN";
+  if (!results || results.length === 0) return "NOT_REQUIRED";
   if (results.every((r) => r.ok)) return "PASS";
   if (results.some((r) => !r.ok)) return "FAIL";
   return "UNKNOWN";
 }
 
-function parseCheckText(text: string | null | undefined): CheckResult {
-  if (!text || !text.trim()) return "NOT_RUN";
-  const t = text.toUpperCase();
+/** Map STOP packet named command results → check field. */
+export function checksFromPacketNamedResults(
+  results: Array<{ command: string; result: string }> | null | undefined,
+): CheckResult | null {
+  if (!results || results.length === 0) return null;
+  const parsed = results.map((r) => parseCheckText(r.result));
+  if (parsed.every((p) => p === "PASS")) return "PASS";
+  if (parsed.some((p) => p === "FAIL")) return "FAIL";
+  if (parsed.every((p) => p === "SKIPPED" || p === "NOT_REQUIRED")) {
+    return "NOT_REQUIRED";
+  }
+  if (parsed.some((p) => p === "NOT_AVAILABLE" || p === "UNKNOWN")) {
+    return parsed.find((p) => p === "FAIL") ? "FAIL" : "UNKNOWN";
+  }
+  return "UNKNOWN";
+}
+
+export function parseCheckText(text: string | null | undefined): CheckResult {
+  if (!text || !text.trim()) return "NOT_AVAILABLE";
+  const t = text.toUpperCase().trim();
+  if (
+    t === "NOT_REQUIRED" ||
+    t === "NOT REQUIRED" ||
+    t.includes("NOT_REQUIRED")
+  ) {
+    return "NOT_REQUIRED";
+  }
+  if (
+    t === "NOT_AVAILABLE" ||
+    t === "NOT AVAILABLE" ||
+    t === "N/A" ||
+    t === "NA" ||
+    /\bNOT[\s_-]?RUN\b/.test(t) ||
+    t.includes("NOT RUN")
+  ) {
+    return "NOT_AVAILABLE";
+  }
   if (t.includes("PASS") || t === "OK") return "PASS";
   if (t.includes("FAIL")) return "FAIL";
   if (t.includes("SKIP")) return "SKIPPED";
   return "UNKNOWN";
+}
+
+/**
+ * Canonical STOP packet hash for persistent Discord dedupe.
+ * Includes runId + material status/evidence. Excludes volatile notify paths.
+ */
+export function hashStopPacket(packet: StopPacket): string {
+  const canonical = {
+    stage: packet.stage,
+    lane: packet.lane,
+    runId: packet.runId,
+    status: packet.status,
+    stageResult: packet.stageResult,
+    stopReason: packet.stopReason,
+    whatChanged: packet.whatChanged,
+    filesChanged: [...packet.filesChanged].sort(),
+    smokeResults: packet.smokeResults,
+    auditResults: packet.auditResults,
+    regressionResults: packet.regressionResults,
+    michaelActionRequired: packet.michaelActionRequired,
+    chatgptReviewNeeded: packet.chatgptReviewNeeded,
+    nextStageProposed: packet.nextStageProposed,
+    autoContinueEligible: packet.autoContinueEligible,
+    safetyState: packet.safetyState,
+    evidenceSummary: packet.evidenceSummary,
+    knownBlockers: packet.knownBlockers,
+    biggestRemainingGap: packet.biggestRemainingGap,
+  };
+  return createHash("sha256")
+    .update(JSON.stringify(canonical))
+    .digest("hex");
+}
+
+/** Stable delivery key: stageId + stopPacketHash + notificationType + destination. */
+export function buildDeliveryKey(opts: {
+  stageId: string;
+  stopPacketHash: string;
+  notificationType: string;
+  destination?: string;
+}): string {
+  const destination = opts.destination || DISCORD_DESTINATION;
+  return createHash("sha256")
+    .update(
+      [
+        opts.stageId,
+        opts.stopPacketHash,
+        opts.notificationType,
+        destination,
+      ].join("|"),
+    )
+    .digest("hex");
+}
+
+/** Fallback hash when no STOP packet is provided (run-identity based). */
+function hashRunFallback(run: StageRun, result: NotifyStopResult): string {
+  const canonical = {
+    runId: run.runId,
+    stageId: run.stageId,
+    status: run.status,
+    stageResult: run.stageResult,
+    stopReason: run.stopReason,
+    smoke: run.smokeResults.map((r) => ({
+      c: r.command,
+      ok: r.ok,
+      e: r.exitCode,
+    })),
+    audit: run.auditResults.map((r) => ({
+      c: r.command,
+      ok: r.ok,
+      e: r.exitCode,
+    })),
+    regression: run.regressionResults.map((r) => ({
+      c: r.command,
+      ok: r.ok,
+      e: r.exitCode,
+    })),
+    result,
+  };
+  return createHash("sha256")
+    .update(JSON.stringify(canonical))
+    .digest("hex");
 }
 
 function hasHumanAction(
@@ -169,7 +290,11 @@ export function shouldNotify(
   return { notify: true, reason: "SENT", result };
 }
 
-function mapChecks(
+/**
+ * Populate smoke/audit/security/autonomy from persisted StageRun + STOP packet.
+ * Prefer packet evidence when present. Never invent PASS.
+ */
+export function mapChecks(
   run: StageRun,
   packet?: StopPacket | null,
 ): {
@@ -178,11 +303,13 @@ function mapChecks(
   security: CheckResult;
   autonomy: CheckResult;
 } {
-  const smoke = checksFromCommandResults(run.smokeResults);
-  const audit = checksFromCommandResults(run.auditResults);
+  const smokePacket = checksFromPacketNamedResults(packet?.smokeResults);
+  const auditPacket = checksFromPacketNamedResults(packet?.auditResults);
+  const smoke = smokePacket ?? checksFromCommandResults(run.smokeResults);
+  const audit = auditPacket ?? checksFromCommandResults(run.auditResults);
 
-  let security: CheckResult = "NOT_RUN";
-  let autonomy: CheckResult = "NOT_RUN";
+  let security: CheckResult = "NOT_AVAILABLE";
+  let autonomy: CheckResult = "NOT_AVAILABLE";
 
   if (packet?.regressionResults) {
     security = parseCheckText(packet.regressionResults.security);
@@ -196,10 +323,10 @@ function mapChecks(
     );
     security = sec.length
       ? checksFromCommandResults(sec)
-      : checksFromCommandResults(run.regressionResults);
+      : "NOT_AVAILABLE";
     autonomy = aut.length
       ? checksFromCommandResults(aut)
-      : checksFromCommandResults(run.regressionResults);
+      : "NOT_AVAILABLE";
   }
 
   return { smoke, audit, security, autonomy };
@@ -225,6 +352,16 @@ export function buildNotificationPayload(
     result === "HUMAN_ACTION_REQUIRED" ||
     chatgptReviewNeeded;
 
+  const stopPacketHash = packet
+    ? hashStopPacket(packet)
+    : hashRunFallback(run, result);
+  const deliveryKey = buildDeliveryKey({
+    stageId: run.stageId,
+    stopPacketHash,
+    notificationType: result,
+    destination: DISCORD_DESTINATION,
+  });
+
   return {
     stage: stageName || packet?.stage || run.stageId,
     result,
@@ -239,6 +376,8 @@ export function buildNotificationPayload(
     stopPacketPath,
     stageRunId: run.runId,
     notifiedAt: new Date().toISOString(),
+    deliveryKey,
+    stopPacketHash,
     automatedReviewResult: input.automatedReviewResult ?? null,
     humanActionRequired,
     branch: run.branch,
@@ -313,7 +452,9 @@ export function formatBuildAlert(
 
 /**
  * Notify Michael when a stage reaches a STOP condition.
- * Does not mutate the StageRun itself. Idempotent by stageRunId+result.
+ * Does not mutate the StageRun itself.
+ * Idempotent by persistent deliveryKey (stageId + stopPacketHash + type + destination).
+ * Diagnostic ping is NOT part of this production STOP path.
  */
 export async function notifyOnStageStop(
   input: NotifyStageStopInput,
@@ -323,6 +464,31 @@ export async function notifyOnStageStop(
     return { sent: false, silent: true, reason: gate.reason };
   }
 
+  const stopPacketPath =
+    input.stopPacketPath ||
+    `(no packet path — ${input.run.runId})`;
+
+  const payload = buildNotificationPayload(
+    input,
+    gate.result,
+    stopPacketPath,
+  );
+
+  // Primary: persistent delivery key (survives restart / retry / quota re-entry).
+  if (payload.deliveryKey) {
+    const byKey = await findNotificationByDeliveryKey(payload.deliveryKey);
+    if (byKey) {
+      return {
+        sent: false,
+        silent: true,
+        reason: "DEDUPED",
+        notificationId: byKey.id,
+        payload: byKey.payload,
+      };
+    }
+  }
+
+  // Legacy fallback for pre-deliveryKey store rows.
   const existing = await findNotificationByRunResult(
     input.run.runId,
     gate.result,
@@ -337,15 +503,6 @@ export async function notifyOnStageStop(
     };
   }
 
-  const stopPacketPath =
-    input.stopPacketPath ||
-    `(no packet path — ${input.run.runId})`;
-
-  const payload = buildNotificationPayload(
-    input,
-    gate.result,
-    stopPacketPath,
-  );
   const message = formatNotificationMessage(payload);
   const alert = formatBuildAlert(payload);
   const id = `orch_notif_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -357,6 +514,7 @@ export async function notifyOnStageStop(
     createdAt: payload.notifiedAt,
     acknowledged: false,
     deliveryAttempts: [],
+    deliveryKey: payload.deliveryKey,
   });
 
   if (process.env.RICK_ORCH_SKIP_ATTENTION !== "1") {

@@ -226,8 +226,8 @@ function buildPacket(opts: {
       result: r.ok ? "PASS" : `FAIL exit=${r.exitCode}`,
     })),
     regressionResults: {
-      security: sec ? (sec.ok ? "PASS" : "FAIL") : "not run / n/a",
-      autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "not run / n/a",
+      security: sec ? (sec.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
+      autonomy: aut ? (aut.ok ? "PASS" : "FAIL") : "NOT_AVAILABLE",
       relevantPriorStages: prior || "n/a",
     },
     safetyState: {

@@ -22,7 +22,18 @@ export const NOTIFY_STOP_RESULTS = [
 
 export type NotifyStopResult = (typeof NOTIFY_STOP_RESULTS)[number];
 
-export type CheckResult = "PASS" | "FAIL" | "SKIPPED" | "UNKNOWN" | "NOT_RUN";
+/**
+ * Discord BUILD ALERT check fields.
+ * Smoke/Audit: PASS | FAIL | NOT_REQUIRED (never invent PASS; never use NOT_RUN).
+ * Security/Autonomy: PASS | FAIL when evidence exists; NOT_AVAILABLE / UNKNOWN otherwise.
+ */
+export type CheckResult =
+  | "PASS"
+  | "FAIL"
+  | "SKIPPED"
+  | "UNKNOWN"
+  | "NOT_REQUIRED"
+  | "NOT_AVAILABLE";
 
 export type OrchestratorNotificationPayload = {
   stage: string;
@@ -36,6 +47,10 @@ export type OrchestratorNotificationPayload = {
   stopPacketPath: string;
   stageRunId: string;
   notifiedAt: string;
+  /** Persistent cross-run Discord dedupe key (stageId|hash|type|destination). */
+  deliveryKey?: string;
+  /** Canonical STOP packet content hash (excludes volatile path/timestamps). */
+  stopPacketHash?: string;
   /** Stage 2 extensions */
   automatedReviewResult?: string | null;
   humanActionRequired?: boolean;
@@ -85,4 +100,6 @@ export type StoredNotification = {
   createdAt: string;
   acknowledged: boolean;
   deliveryAttempts?: NotificationDeliveryAttempt[];
+  /** Denormalized for fast persistent dedupe across restarts. */
+  deliveryKey?: string;
 };

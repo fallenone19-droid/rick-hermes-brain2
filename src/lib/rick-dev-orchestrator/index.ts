@@ -41,11 +41,17 @@ export {
   notifyOnStageStop,
   resolveNotifyResult,
   checksFromCommandResults,
+  checksFromPacketNamedResults,
+  parseCheckText,
+  mapChecks,
+  hashStopPacket,
+  buildDeliveryKey,
 } from "./notifications";
 export {
   listNotifications,
   appendNotification,
   findNotificationByRunResult,
+  findNotificationByDeliveryKey,
   notificationsStorePath,
 } from "./notification-persistence";
 export {
