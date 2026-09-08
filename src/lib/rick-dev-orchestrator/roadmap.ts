@@ -348,7 +348,17 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       hardwareGate: false,
       externalSetupGate: false,
       moneyGate: false,
-      notes: "PLANNED — NOT APPROVED. Awaiting Michael + ChatGPT before any run.",
+      smokeCommands: ["npm run smoke:books-stage4"],
+      auditCommands: ["npm run audit:books-stage4"],
+      regressionCommands: [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:books-stage3",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
+      notes:
+        "Approve via CLI after ChatGPT/Michael. reviewAfter=true · allowedAutoContinue=false. Stage 5 remains NOT APPROVED.",
     }),
     stage({
       id: "books-stage5",
@@ -523,9 +533,15 @@ export function buildDefaultScorecard(): Scorecard {
       ),
       mk(
         "Books Overall",
-        76,
-        "books-stage3",
-        "Not 90 — Stage 4 drafting factory still PLANNED/not approved",
+        82,
+        "books-stage4",
+        "Stage 4 Drafting Factory — drafting enabled; publish/KDP DISABLED; Stage 5 not approved",
+      ),
+      mk(
+        "Books Drafting",
+        80,
+        "books-stage4",
+        "Scene/chapter factory with DRAFT!=CANON; independent verify",
       ),
       mk("Business Strategy", 90, "opportunity-scout-stage1", ""),
       mk("Automation", 84, "multi-agent-stage1", ""),
@@ -555,13 +571,56 @@ export async function ensureCanonicalRoadmap(
     stopCondition:
       "COMPLETED — review approved. Do not rerun. Stage 4 remains PLANNED/not approved.",
   });
-  await saveStageSpec(
-    booksSpec(
-      "books-stage4",
-      "Rick Books Stage 4 — Drafting Factory",
-      "Draft chapters under continuity context — NOT APPROVED",
-    ),
-  );
+  await saveStageSpec({
+    id: "books-stage4",
+    name: "Rick Books Stage 4 — Drafting Factory",
+    lane: "books",
+    goal:
+      "Draft scenes/chapters under continuity context (DRAFT != CANON). Publish/KDP/spend/deploy/full-book-one-shot remain DISABLED. PLANNED until CLI approve.",
+    requirements: [
+      "Books Stage 3 PASS + READY_FOR_DRAFTING_FACTORY bible",
+      "Independent verify worker (no self-approve)",
+      "Bounded repair loops",
+      "Accept only mutates Stage 3 canon",
+    ],
+    deliverables: [
+      "Scene/chapter drafting factory",
+      "Tool/worker/consequence wiring",
+      "Control Deck draft lifecycle views",
+      "smoke/audit",
+    ],
+    forbiddenWork: [
+      "autonomous publishing",
+      "KDP / retailer actions",
+      "ad spend / money",
+      "production deploy",
+      "full-book one-shot",
+      "Stage 5 editorial",
+    ],
+    smokeCommands: ["npm run smoke:books-stage4"],
+    auditCommands: ["npm run audit:books-stage4"],
+    regressionCommands: [
+      "npm run smoke:books-stage1",
+      "npm run smoke:books-stage2",
+      "npm run smoke:books-stage3",
+      "npm run smoke:autonomy-enforcement",
+      "npm run audit:cyber-stage1",
+    ],
+    expectedReportFields: [
+      "PASS/FAIL",
+      "DRAFT != CANON",
+      "DISABLED gates",
+    ],
+    scoreAreas: ["Books Planning", "Books Overall"],
+    stopCondition:
+      "Michael + ChatGPT review before Stage 5. Keep seed status PLANNED; CLI approve flips.",
+    scopeAllowPrefixes: [
+      "src/lib/rick-books/",
+      "scripts/rick-books-",
+      "control-deck/",
+    ],
+    scopeDenyPrefixes: ["src/lib/rick-cyber/policy"],
+  });
   await saveStageSpec({
     id: "dev-orchestrator-stage1",
     name: "Development Orchestrator Stage Runner V1",
