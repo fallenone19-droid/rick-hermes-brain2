@@ -91,23 +91,21 @@ export class FixtureReviewProvider implements ReviewProvider {
       id: req.stageId,
       name: req.stageName,
       lane: req.lane,
-      moneyGate: false,
-      hardwareGate: false,
-      externalSetupGate: false,
+      moneyGate: req.stageFlags?.moneyGate ?? /money|spend/i.test(req.stageId + req.stageName),
+      hardwareGate: req.stageFlags?.hardwareGate ?? false,
+      externalSetupGate: req.stageFlags?.externalSetupGate ?? false,
       notes: "",
-      automatedReviewAllowed: req.stageSpec?.automatedReviewAllowed,
-      requiresHumanReview: req.stageSpec?.requiresHumanReview,
+      automatedReviewAllowed:
+        req.stageFlags?.automatedReviewAllowed ??
+        req.stageSpec?.automatedReviewAllowed,
+      requiresHumanReview:
+        req.stageFlags?.requiresHumanReview ??
+        req.stageSpec?.requiresHumanReview,
+      reviewAfter: req.stageFlags?.reviewAfter,
     };
 
     // Infer gates from next + known blockers / stage id patterns via policy
-    const force = forceHumanReview(
-      {
-        ...stageLike,
-        moneyGate: /money|spend/i.test(req.stageId + req.stageName),
-        requiresHumanReview: req.stageSpec?.requiresHumanReview,
-      },
-      req.stageSpec,
-    );
+    const force = forceHumanReview(stageLike, req.stageSpec);
 
     const parsed = extractAuditEvidence({
       stopPacket: req.stopPacket,
@@ -121,7 +119,7 @@ export class FixtureReviewProvider implements ReviewProvider {
     const scoresInflated = scoresLookInflated(req);
     const evidenceMissing =
       parsed.evidence.length === 0 ||
-      (!parsed.allSmokePass && req.smokeResults.length === 0);
+      (req.smokeResults.length === 0 && req.auditResults.length === 0);
 
     let decision: ReviewDecisionKind = "APPROVE";
     let reason = "Fixture: evidence PASS — stage accepted";
@@ -137,6 +135,12 @@ export class FixtureReviewProvider implements ReviewProvider {
         evidence: [e.detail || e.label],
       }));
 
+    const securityUnknown = parsed.evidence.some(
+      (e) =>
+        (e.kind === "security" || e.kind === "autonomy") &&
+        e.result === "UNKNOWN",
+    );
+
     if (force || !automatedReviewAllowed(stageLike, req.stageSpec)) {
       decision = "HUMAN_REVIEW_REQUIRED";
       reason = force
@@ -149,7 +153,7 @@ export class FixtureReviewProvider implements ReviewProvider {
       reason = "Fixture: FAIL evidence present";
       humanActionRequired = true;
       scoreChangesAccepted = false;
-    } else if (scoresInflated && (evidenceMissing || parsed.anyUnknown)) {
+    } else if (scoresInflated && (evidenceMissing || securityUnknown)) {
       decision = "REJECT";
       reason =
         "Fixture: score honesty — refusing inflated scores without supporting evidence";
@@ -165,7 +169,7 @@ export class FixtureReviewProvider implements ReviewProvider {
       reason = "Fixture: known blockers present";
       humanActionRequired = true;
       scoreChangesAccepted = false;
-    } else if (parsed.anyUnknown && parsed.evidence.some((e) => e.kind === "security")) {
+    } else if (securityUnknown) {
       decision = "HUMAN_REVIEW_REQUIRED";
       reason = "Fixture: unknown security/autonomy evidence — fail closed";
       humanActionRequired = true;

@@ -61,18 +61,22 @@ export function validateReviewDecision(opts: {
       status: "PASS",
       sequence: 0,
       dependsOn: [],
-      reviewAfter: true,
+      reviewAfter: req.stageFlags?.reviewAfter ?? true,
       allowedAutoContinue: false,
-      hardwareGate: false,
-      externalSetupGate: false,
-      moneyGate: /money/i.test(req.stageId),
+      hardwareGate: req.stageFlags?.hardwareGate ?? false,
+      externalSetupGate: req.stageFlags?.externalSetupGate ?? false,
+      moneyGate: req.stageFlags?.moneyGate ?? /money/i.test(req.stageId),
       stageSpecRef: "",
       smokeCommands: [],
       auditCommands: [],
       regressionCommands: [],
       stopConditions: [],
-      requiresHumanReview: req.stageSpec?.requiresHumanReview,
-      automatedReviewAllowed: req.stageSpec?.automatedReviewAllowed,
+      requiresHumanReview:
+        req.stageFlags?.requiresHumanReview ??
+        req.stageSpec?.requiresHumanReview,
+      automatedReviewAllowed:
+        req.stageFlags?.automatedReviewAllowed ??
+        req.stageSpec?.automatedReviewAllowed,
     } as RoadmapStage);
 
   const forced = forceHumanReview(stageForGate, stageSpec || req.stageSpec);

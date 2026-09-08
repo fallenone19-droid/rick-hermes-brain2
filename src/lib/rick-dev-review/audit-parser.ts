@@ -56,10 +56,16 @@ export function parseRegressionBundle(reg: {
     });
   }
   if (reg.relevantPriorStages != null) {
+    const t = String(reg.relevantPriorStages).trim();
+    const skip =
+      !t ||
+      /^n\/?a$/i.test(t) ||
+      /^see run$/i.test(t) ||
+      /^none$/i.test(t);
     out.push({
       kind: "regression",
       label: "regression.prior",
-      result: "UNKNOWN",
+      result: skip ? "SKIPPED" : "UNKNOWN",
       detail: String(reg.relevantPriorStages),
     });
   }

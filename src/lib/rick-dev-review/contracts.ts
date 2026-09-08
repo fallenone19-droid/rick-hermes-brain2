@@ -56,6 +56,15 @@ export type ReviewRequest = {
   scoresBefore: Record<string, number>;
   scoresProposed: Record<string, number>;
   knownBlockers: string[];
+  /** Gates copied from RoadmapStage (optional JSON fields) */
+  stageFlags: {
+    automatedReviewAllowed?: boolean;
+    requiresHumanReview?: boolean;
+    moneyGate: boolean;
+    hardwareGate: boolean;
+    externalSetupGate: boolean;
+    reviewAfter: boolean;
+  };
   roadmapState: Pick<
     BuildRoadmap,
     | "roadmapVersion"

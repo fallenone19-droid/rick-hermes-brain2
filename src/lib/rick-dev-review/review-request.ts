@@ -98,6 +98,14 @@ export function buildReviewRequest(opts: {
     scoresBefore: stopPacket?.scoresBefore || {},
     scoresProposed: stopPacket?.scoresAfter || {},
     knownBlockers: stopPacket?.knownBlockers || [],
+    stageFlags: {
+      automatedReviewAllowed: stage.automatedReviewAllowed,
+      requiresHumanReview: stage.requiresHumanReview,
+      moneyGate: stage.moneyGate,
+      hardwareGate: stage.hardwareGate,
+      externalSetupGate: stage.externalSetupGate,
+      reviewAfter: stage.reviewAfter,
+    },
     roadmapState: {
       roadmapVersion: roadmap.roadmapVersion,
       currentStageId: roadmap.currentStageId,
