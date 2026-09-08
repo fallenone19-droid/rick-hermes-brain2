@@ -1,0 +1,149 @@
+/* Rick Control Deck — public static site (no trackers, no external assets) */
+:root {
+  --bg0: #e8efe9;
+  --bg1: #d5e0d8;
+  --ink: #14201a;
+  --muted: #4a5c52;
+  --accent: #b45309;
+  --accent2: #0f6b5c;
+  --line: rgba(20, 32, 26, 0.14);
+  --card: rgba(255, 255, 255, 0.5);
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-body: "Source Sans 3", "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: var(--font-body);
+  line-height: 1.55;
+  background:
+    radial-gradient(1100px 520px at 8% -8%, #f3f7f2 0%, transparent 55%),
+    radial-gradient(800px 480px at 100% 0%, #cfe0d6 0%, transparent 50%),
+    linear-gradient(165deg, var(--bg0), var(--bg1));
+}
+
+a { color: var(--accent2); }
+a:hover { color: var(--accent); }
+
+.wrap {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1.25rem 1.1rem 3rem;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.75rem;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-decoration: none;
+  color: inherit;
+}
+
+.brand-lockup img {
+  width: 48px;
+  height: 48px;
+  display: block;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.nav {
+  display: flex;
+  gap: 0.9rem;
+  flex-wrap: wrap;
+  font-size: 0.95rem;
+}
+
+.nav a { text-decoration: none; border-bottom: 2px solid transparent; padding-bottom: 0.1rem; }
+.nav a[aria-current="page"], .nav a:hover { border-color: var(--accent2); }
+
+h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 6vw, 2.75rem);
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  margin: 1.75rem 0 0.5rem;
+}
+
+.lede {
+  font-size: 1.08rem;
+  color: var(--muted);
+  margin: 0 0 1.25rem;
+}
+
+.points {
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0 1.75rem;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.points li {
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.98rem;
+}
+
+.points li:last-child { border-bottom: none; }
+.points strong { color: var(--accent2); }
+
+.legal p, .legal li {
+  color: var(--ink);
+  font-size: 0.98rem;
+}
+
+.legal ul { padding-left: 1.2rem; }
+
+.placeholder {
+  display: inline-block;
+  margin: 0.15rem 0;
+  padding: 0.15rem 0.4rem;
+  border: 1px dashed var(--accent);
+  background: rgba(180, 83, 9, 0.1);
+  font-family: ui-monospace, "IBM Plex Mono", "SF Mono", monospace;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.foot {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  justify-content: space-between;
+}
+
+@media (max-width: 560px) {
+  .brand-lockup img { width: 40px; height: 40px; }
+  .brand-name { font-size: 1.15rem; }
+}

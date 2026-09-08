@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Control Deck">
+  <rect width="128" height="128" rx="16" fill="#1c2a24"/>
+  <path d="M24 84 V44 h16 l12 28 12-28 h16 v40 h-12 V60 l-12 28 h-8 L48 60 v24z" fill="#d7eee4"/>
+  <circle cx="98" cy="40" r="10" fill="#b45309"/>
+</svg>
