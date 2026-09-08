@@ -1,0 +1,65 @@
+{
+  "id": "books-stage6",
+  "name": "Rick Books Stage 6 — Publishing Prep",
+  "lane": "books",
+  "goal": "Prepare finished manuscript + publishing-ready artifacts without any live retailer/publishing action. PUBLISHING PREP != PUBLISHING.",
+  "requirements": [
+    "Books Stage 5 PASS",
+    "Final manuscript assembly + chapter order + front/back matter + TOC",
+    "EPUB/DOCX/PDF-proof structure packages",
+    "Metadata package (description, keywords, categories, audience)",
+    "Cover brief + pricing recommendation only",
+    "Continuity / high-stakes / style / typo sweeps",
+    "Readiness gates; READY_FOR_RETAILER_UPLOAD never authorizes live upload",
+    "Control Deck publishing-prep view + Obsidian projection + Feedback Loop"
+  ],
+  "deliverables": [
+    "PublishingPackage + persistence",
+    "smoke:books-stage6 / audit:books-stage6",
+    "RICK_BOOKS_STAGE_6_REPORT.md / RICK_BOOKS_STAGE_6_AUDIT.md",
+    "Control Deck /rick/books/publishing-prep",
+    "Obsidian projection under RICK/Books/Publishing/"
+  ],
+  "forbiddenWork": [
+    "KDP login / upload / publish",
+    "retailer account changes / accept terms",
+    "paid ads / autonomous spending",
+    "production listings / external deploy",
+    "approve post-Stage-6 retailer write capability"
+  ],
+  "smokeCommands": [
+    "npm run smoke:books-stage6"
+  ],
+  "auditCommands": [
+    "npm run audit:books-stage6"
+  ],
+  "regressionCommands": [
+    "npm run smoke:books-stage5",
+    "npm run smoke:books-stage4",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "PASS/FAIL",
+    "PUBLISHING PREP != PUBLISHING",
+    "DISABLED gates",
+    "readiness states"
+  ],
+  "scoreAreas": [
+    "Books Planning",
+    "Books Overall"
+  ],
+  "stopCondition": "STOP after reviewAfter — do not auto-continue; do not perform live publishing.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-",
+    "control-deck/",
+    "RICK_BOOKS_STAGE_6",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy"
+  ]
+}

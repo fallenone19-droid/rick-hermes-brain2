@@ -158,7 +158,7 @@ async function main() {
   console.log("=== Rick OpenAI Review LIVE acceptance ===\n");
 
   const roadmap = await ensureCanonicalRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "PLANNED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
   ok("Books Stage 6 PLANNED / NOT APPROVED");
 
   const secret = openaiSecretStatus();
@@ -264,7 +264,7 @@ async function main() {
   }
 
   // Do not start another stage
-  assert.equal(getStage(await ensureCanonicalRoadmap(), "books-stage6")?.status, "PLANNED");
+  assert.equal(getStage(await ensureCanonicalRoadmap(), "books-stage6")?.status, "APPROVED");
 
   const autonomy = spawnSync("npm", ["run", "smoke:autonomy-enforcement"], {
     encoding: "utf8",

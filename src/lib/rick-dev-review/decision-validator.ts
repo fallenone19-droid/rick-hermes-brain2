@@ -239,16 +239,16 @@ export function validateReviewDecision(opts: {
     });
     nextRec = next.id;
   }
-  // Never allow inventing books-stage6 approval via recommendation alone
+  // Never allow inventing learning-system-phase-a approval via recommendation alone
   if (
     typeof nextRec === "string" &&
-    /books-stage6/i.test(nextRec) &&
+    /learning-system-phase-a/i.test(nextRec) &&
     next?.status !== "APPROVED"
   ) {
     issues.push({
-      code: "BOOKS_STAGE6_NOT_APPROVED",
+      code: "LEARNING_PHASE_A_NOT_APPROVED",
       severity: "warn",
-      message: "Books Stage 6 remains PLANNED / NOT APPROVED",
+      message: "Learning System Phase A remains PLANNED / NOT APPROVED",
     });
   }
 

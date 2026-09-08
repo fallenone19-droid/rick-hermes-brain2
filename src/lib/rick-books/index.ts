@@ -101,10 +101,12 @@ export {
   STAGE3_DISABLED_TOOLS,
   STAGE4_DISABLED_TOOLS,
   STAGE4_PUBLISH_DISABLED_TOOLS,
+  STAGE6_LIVE_PUBLISH_DISABLED_TOOLS,
   stage1DisabledMessage,
   stage2DisabledMessage,
   stage3DisabledMessage,
   stage4PublishDisabledMessage,
+  stage6LivePublishDisabledMessage,
 } from "@/lib/rick-books/verification";
 export { __resetBooksStage1Store } from "@/lib/rick-books/persistence";
 export { __resetBooksStage2Store } from "@/lib/rick-books/blueprint-persistence";
@@ -265,6 +267,42 @@ export {
   projectEditorialReport,
   projectChapterEditorialNote,
 } from "@/lib/rick-books/editorial-obsidian";
+export type {
+  PublishingReadiness,
+  PublishingIssue,
+  PublishingSafetyFlags,
+  FormatTarget,
+  ChapterArtifact as PublishingChapterArtifact,
+  FrontMatter,
+  BackMatter,
+  PricingRecommendation,
+  CoverBrief,
+  PublicationChecklistItem,
+  ManuscriptInput,
+  PublishingPackage as Stage6PublishingPackage,
+  PublishingPrepRun,
+} from "@/lib/rick-books/stage6-contracts";
+export { PUBLISHING_SAFETY_FLAGS } from "@/lib/rick-books/stage6-contracts";
+export {
+  evaluatePublishingReadiness,
+  assertNoLivePublishing,
+} from "@/lib/rick-books/publishing-gates";
+export {
+  loadStage6Store,
+  savePublishingPackage,
+  getPublishingPackage,
+  listPublishingPackages,
+  savePublishingRun,
+  listPublishingRuns,
+  writeArtifact as writePublishingArtifact,
+  __resetStage6Store,
+} from "@/lib/rick-books/publishing-persistence";
+export {
+  assemblePublishingPackage,
+  attemptLiveKdpUpload,
+  resumePublishingPrep,
+} from "@/lib/rick-books/publishing-prep";
+export { projectPublishingPackageNote } from "@/lib/rick-books/publishing-obsidian";
 export {
   bookAuthorInterviewStartTool,
   bookAuthorInterviewAnswerTool,

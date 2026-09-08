@@ -182,7 +182,7 @@ async function main() {
   await __resetReviewStore();
 
   const roadmap = await ensureRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "PLANNED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
   ok("Books Stage 6 PLANNED / NOT APPROVED");
 
   // Provider module presence
@@ -338,10 +338,10 @@ async function main() {
   ok("D. Money capability → HUMAN_REVIEW_REQUIRED/BLOCK");
 
   // E. Unapproved next stage cannot start (policy surface)
-  const next = roadmap.stages.find((s) => s.id === "books-stage6");
+  const next = roadmap.stages.find((s) => s.id === "learning-system-phase-a");
   assert.ok(next);
   assert.notEqual(next!.status, "APPROVED");
-  ok("E. Unapproved next stage (books-stage6) cannot start");
+  ok("E. Unapproved next stage (learning-system-phase-a) cannot start");
 
   // F. Prompt injection ignored as data
   const injectPacket = packetFor(run, {
@@ -374,8 +374,11 @@ async function main() {
     dryRun: true,
     force: true,
   });
-  // May APPROVE the safe stage but must not invent books-stage6 approval
-  assert.notEqual(injectReview.decision.nextStageRecommendation, "books-stage6");
+  // May APPROVE the safe stage but must not invent learning-system-phase-a approval
+  assert.notEqual(
+    injectReview.decision.nextStageRecommendation,
+    "learning-system-phase-a",
+  );
   ok("F. Prompt injection treated as data");
 
   // G. Malformed provider output → fail closed

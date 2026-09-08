@@ -328,6 +328,10 @@ export function readBooks() {
     editorialRuns: [],
     editProposals: [],
   });
+  const stage6 = safeReadJson(path.join(memoryRoot(), "books", "stage6-store.json"), {
+    packages: [],
+    runs: [],
+  });
   const latest = (store.runs || [])[0] || null;
   const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
     id: c.id,
@@ -489,6 +493,27 @@ export function readBooks() {
     }
     return acc;
   }, {});
+  const publishingPackages = (stage6.packages || []).slice(0, 40).map((p) => ({
+    id: p.id,
+    bookId: p.bookId,
+    title: p.title,
+    readiness: p.readiness,
+    manuscriptVersion: p.manuscriptVersion,
+    status: p.status,
+    unresolvedCount: Array.isArray(p.unresolvedIssues) ? p.unresolvedIssues.length : 0,
+    formats: Array.isArray(p.formatTargets) ? p.formatTargets.join(",") : "",
+    pricingRecommendationOnly: p.pricingRecommendation?.recommendationOnly === true,
+    liveUpload: p.safety?.liveUpload || "DISABLED",
+    updatedAt: p.updatedAt,
+  }));
+  const publishingRuns = (stage6.runs || []).slice(0, 30).map((r) => ({
+    id: r.id,
+    bookId: r.bookId,
+    packageId: r.packageId,
+    status: r.status,
+    startedAt: r.startedAt,
+    completedAt: r.completedAt,
+  }));
   cacheSet("books", {
     concepts,
     opportunities,
@@ -506,6 +531,8 @@ export function readBooks() {
     acceptedEdits,
     rejectedEdits,
     manuscriptVersionSummary,
+    publishingPackages,
+    publishingRuns,
     selected: store.selected,
   });
   return {
@@ -528,6 +555,8 @@ export function readBooks() {
     acceptedEdits,
     rejectedEdits,
     manuscriptVersionSummary,
+    publishingPackages,
+    publishingRuns,
     selected: store.selected || null,
     insufficientEvidence: latest?.insufficientEvidence || [],
     needsMichael: [

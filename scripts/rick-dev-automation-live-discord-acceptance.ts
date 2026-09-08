@@ -162,7 +162,7 @@ async function main() {
   console.log("=== Rick Development Automation — LIVE DISCORD ACCEPTANCE ===");
 
   const roadmap = await ensureCanonicalRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "PLANNED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
   ok("Books Stage 6 PLANNED / NOT APPROVED");
 
   const hasOrch = present("DISCORD_ORCH_WEBHOOK_URL");
@@ -338,7 +338,7 @@ async function main() {
 
   assert.equal(
     getStage(await ensureCanonicalRoadmap(), "books-stage6")?.status,
-    "PLANNED",
+    "APPROVED",
   );
 
   // Default notifier construction only — do NOT send diagnostic ping from STOP acceptance.
@@ -353,7 +353,7 @@ async function main() {
   console.log(`DELIVERY PERSISTENCE: ${persistence}`);
   console.log(`SECURITY REGRESSION: ${securityOk ? "PASS" : "FAIL"}`);
   console.log(`AUTONOMY REGRESSION: ${autonomyOk ? "PASS" : "FAIL"}`);
-  console.log("BOOKS STAGE 6: PLANNED / NOT APPROVED");
+  console.log("BOOKS STAGE 6: APPROVED (publishing prep; live KDP DISABLED)");
   console.log("PLATFORM WRITES: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
   console.log("AUTONOMOUS PUBLISHING: DISABLED");

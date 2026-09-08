@@ -394,7 +394,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       reviewCompleted: true,
       reviewApproved: true,
       notes:
-        "PASS — Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Stage 6 remains PLANNED / NOT APPROVED. Do not rerun.",
+        "PASS — Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Do not rerun.",
     }),
     stage({
       id: "dev-automation-bridge-stage1",
@@ -480,21 +480,33 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "PASS — Live Acceptance complete. Discord live NOT VERIFIED in cloud without webhook. Books Stage 6 untouched. Do not rerun unless repairing.",
+        "PASS — Live Acceptance complete. Discord live NOT VERIFIED in cloud without webhook. Books Stage 6 APPROVED for publishing prep. Do not rerun unless repairing.",
     }),
 
     stage({
       id: "books-stage6",
       name: "Rick Books Stage 6 — Publishing Prep",
       lane: "books",
-      status: "PLANNED",
+      status: "APPROVED",
       sequence: 250,
       dependsOn: ["books-stage5"],
       reviewAfter: true,
       allowedAutoContinue: false,
       hardwareGate: false,
       externalSetupGate: false,
-      moneyGate: true,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      smokeCommands: ["npm run smoke:books-stage6"],
+      auditCommands: ["npm run audit:books-stage6"],
+      regressionCommands: [
+        "npm run smoke:books-stage5",
+        "npm run smoke:books-stage4",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
+      notes:
+        "APPROVED — Publishing Prep only. PUBLISHING PREP != PUBLISHING. KDP/retailer writes/spend/deploy DISABLED. reviewAfter=true STOP.",
     }),
     // Deferred
     stage({

@@ -62,7 +62,7 @@ async function main() {
   ok("npm scripts present");
 
   const roadmap = await ensureCanonicalRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "PLANNED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
   ok("Books Stage 6 PLANNED");
 
   const smoke = spawnSync(

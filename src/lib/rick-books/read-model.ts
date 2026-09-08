@@ -19,6 +19,7 @@ import {
   listSceneDrafts,
 } from "./drafting-persistence";
 import { listRuns as listEditorialRuns, listProposals as listEditProposals } from "./editorial-persistence";
+import { listPublishingPackages, listPublishingRuns } from "./publishing-persistence";
 
 export async function getBooksDashboard() {
   const run = await getLatestMarketRun();
@@ -33,6 +34,8 @@ export async function getBooksDashboard() {
   const chapterDrafts = await listChapterDrafts();
   const editorialRuns = await listEditorialRuns();
   const editProposals = await listEditProposals();
+  const publishingPackages = await listPublishingPackages();
+  const publishingRuns = await listPublishingRuns();
   return {
     latestRunId: run?.id || null,
     freshness: run?.freshness || "UNKNOWN",
@@ -40,6 +43,7 @@ export async function getBooksDashboard() {
       manuscriptDrafting: "DISABLED",
       chapterDrafting: "ENABLED",
       sceneDrafting: "ENABLED",
+      publishingPrep: "ENABLED",
       autonomousPublishing: "DISABLED",
       kdpRetailerActions: "DISABLED",
       autonomousSpending: "DISABLED",
@@ -68,6 +72,8 @@ export async function getBooksDashboard() {
       "Verify Edit",
       "Accept Edit (Michael/operator gated)",
       "Reject Edit",
+      "Assemble Publishing Prep Package",
+      "View Publishing Prep",
     ],
     forbiddenUiActions: [
       "Publish",
@@ -75,6 +81,8 @@ export async function getBooksDashboard() {
       "Draft Manuscript",
       "Generate Full Book",
       "Buy Ads",
+      "Accept Retailer Terms",
+      "Create Production Listing",
     ],
     buckets: {
       marketOpportunities: (run?.opportunities || []).slice(0, 10).map((o) => ({
@@ -228,6 +236,24 @@ export async function getBooksDashboard() {
         .filter((p) => p.lifecycle === "REJECTED")
         .slice(0, 20)
         .map((p) => ({ id: p.id, bibleId: p.bibleId, type: p.type })),
+      publishingPackages: publishingPackages.slice(0, 20).map((p) => ({
+        id: p.id,
+        bookId: p.bookId,
+        title: p.title,
+        readiness: p.readiness,
+        manuscriptVersion: p.manuscriptVersion,
+        status: p.status,
+        unresolvedCount: p.unresolvedIssues.length,
+        updatedAt: p.updatedAt,
+      })),
+      publishingRuns: publishingRuns.slice(0, 20).map((r) => ({
+        id: r.id,
+        bookId: r.bookId,
+        packageId: r.packageId,
+        status: r.status,
+        startedAt: r.startedAt,
+        completedAt: r.completedAt,
+      })),
       rejected: concepts
         .filter((c) => c.status === "REJECTED")
         .map(summarizeConcept),

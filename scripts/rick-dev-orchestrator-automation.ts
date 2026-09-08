@@ -147,10 +147,6 @@ async function main() {
       console.log(`Stop: ${currentId} not APPROVED`);
       break;
     }
-    if (currentId === "books-stage6") {
-      console.log("REFUSING: books-stage6 is PLANNED / NOT APPROVED — do not begin.");
-      break;
-    }
     if (stage.moneyGate || stage.requiresHumanReview) {
       console.log(`Stop: ${currentId} requires human / money gate — not auto-run`);
       break;
