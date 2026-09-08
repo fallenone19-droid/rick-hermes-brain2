@@ -6,16 +6,16 @@ import {
   REVIEW_PROVIDER_NOT_CONFIGURED,
   type ReviewProviderRawResult,
   type ReviewRequest,
-} from "./contracts";
+} from "../contracts";
 import {
   openaiChatCompletion,
   openaiSecretStatus,
   resolveOpenAIReviewModel,
-} from "./openai-client";
-import { buildReviewPromptPackage } from "./review-prompt";
-import type { ReviewProvider } from "./review-provider";
-import { recordReviewUsage } from "./review-budget";
-import { hashReviewRequest } from "./review-request";
+} from "../openai-client";
+import { buildReviewPromptPackage } from "../review-prompt";
+import type { ReviewProvider } from "../review-provider";
+import { recordReviewUsage } from "../review-budget";
+import { hashReviewRequest } from "../review-request";
 
 export class OpenAIReviewProvider implements ReviewProvider {
   readonly name = "openai";
