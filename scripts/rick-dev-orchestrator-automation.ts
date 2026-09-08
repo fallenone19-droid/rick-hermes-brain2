@@ -16,6 +16,11 @@ import {
 import { formatStopPacket, persistStopPacket } from "../src/lib/rick-dev-orchestrator/audit-packet";
 import type { StopPacket } from "../src/lib/rick-dev-orchestrator/contracts";
 import { loadRuns } from "../src/lib/rick-dev-orchestrator/persistence";
+import {
+  loadResumeState,
+  mayResumeFromQuotaPause,
+  resumeFromQuotaPause,
+} from "../src/lib/rick-dev-orchestrator/quota-recovery";
 
 const DEFAULT_MAX = 1;
 const HARD_CAP = 3;
@@ -100,6 +105,24 @@ async function main() {
   console.log("policy: orchestrator remains canonical authority");
 
   let roadmap = await ensureCanonicalRoadmap();
+
+  const resume = await loadResumeState();
+  if (resume) {
+    const capacityAvailable = !argv.includes("--no-capacity");
+    if (mayResumeFromQuotaPause(resume, { capacityAvailable })) {
+      const result = await resumeFromQuotaPause({ capacityAvailable });
+      console.log(
+        `Resume from quota pause: ok=${result.ok} resumed=${result.resumed} — ${result.detail}`,
+      );
+      roadmap = await ensureCanonicalRoadmap();
+    } else {
+      console.log(
+        `Resume-state present (${resume.stageId} / ${resume.kind}) but capacity not available — remaining PAUSED_RECOVERABLE. Exiting.`,
+      );
+      process.exit(0);
+    }
+  }
+
   const next = nextApprovedStage(roadmap);
   if (!next) {
     console.log("No APPROVED stage to run. Exiting successfully.");
@@ -137,6 +160,13 @@ async function main() {
     const runs = await loadRuns();
     const last = runs[0];
     if (!last) break;
+
+    if (last.status === "PAUSED_RECOVERABLE") {
+      console.log(
+        `STOP — quota pause (${last.stopReason}). Completed work preserved. Resume-state written for next automation run.`,
+      );
+      break;
+    }
 
     // Rebuild packet from last run for review/notify
     const packet: StopPacket = {

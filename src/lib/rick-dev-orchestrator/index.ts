@@ -54,3 +54,16 @@ export {
   FixtureDiscordNotifier,
   WebhookDiscordNotifier,
 } from "./discord-notifier";
+export {
+  detectQuotaError,
+  detectQuotaFromResults,
+  pauseForQuota,
+  loadResumeState,
+  saveResumeState,
+  clearResumeState,
+  mayResumeFromQuotaPause,
+  resumeFromQuotaPause,
+  RESUME_STATE_PATH,
+} from "./quota-recovery";
+export type { QuotaPauseKind, ResumeState } from "./quota-recovery";
+export { isQuotaStopReason, packetStatus, isBlockedReason } from "./stop-gates";

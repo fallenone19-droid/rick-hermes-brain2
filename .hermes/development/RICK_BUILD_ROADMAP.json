@@ -139,6 +139,36 @@
       "moneyGate": true
     },
     {
+      "smokeCommands": [
+        "npm run smoke:automation-live-acceptance"
+      ],
+      "auditCommands": [
+        "npm run audit:automation-live-acceptance"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/dev-automation-live-acceptance.json",
+      "notes": "LIVE ACCEPTANCE \u2014 synthetic harmless; no business/publish/spend/deploy; Books Stage 6 untouched",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "id": "dev-automation-live-acceptance",
+      "name": "Rick Development Automation Live Acceptance",
+      "lane": "development",
+      "status": "APPROVED",
+      "sequence": 18,
+      "dependsOn": [
+        "dev-automation-bridge-stage1"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
       "smokeCommands": [],
       "auditCommands": [],
       "regressionCommands": [],

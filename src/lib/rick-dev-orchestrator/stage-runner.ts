@@ -22,6 +22,11 @@ import {
   saveScorecard,
 } from "./persistence";
 import {
+  detectQuotaFromResults,
+  pauseForQuota,
+  type QuotaPauseKind,
+} from "./quota-recovery";
+import {
   ensureCanonicalRoadmap,
   getStage,
   nextApprovedStage,
@@ -274,6 +279,71 @@ function buildPacket(opts: {
   };
 }
 
+/**
+ * A provider/usage quota condition mid-run is recoverable — not a FAIL of the
+ * stage. Persist the pause, preserve completed work, notify, and stop.
+ */
+async function handleQuotaPause(opts: {
+  roadmap: BuildRoadmap;
+  stage: RoadmapStage;
+  run: StageRun;
+  kind: QuotaPauseKind;
+  detail: string;
+  scoresBefore: Record<string, number>;
+}): Promise<{
+  roadmap: BuildRoadmap;
+  run: StageRun;
+  packetText: string;
+  stop: true;
+  stopReason: string;
+}> {
+  const { stage, kind, detail, scoresBefore } = opts;
+  const run = opts.run;
+  run.status = "PAUSED_RECOVERABLE";
+  run.stopReason = kind;
+  run.completedAt = new Date().toISOString();
+  run.evidence.push(
+    `QUOTA PAUSE (${kind}) — recoverable, not a stage FAIL: ${detail}`,
+  );
+  await upsertRun(run);
+
+  const { roadmap: updatedRoadmap } = await pauseForQuota({
+    roadmap: opts.roadmap,
+    stageId: stage.id,
+    runId: run.runId,
+    kind,
+    detail,
+  });
+
+  const packet = buildPacket({
+    stage,
+    run,
+    status: "PAUSED_RECOVERABLE",
+    stopReason: kind,
+    scoresBefore,
+    scoresAfter: scoresBefore,
+    roadmap: updatedRoadmap,
+    nextProposal: null,
+    autoContinue: "NO",
+  });
+  const { text } = await persistStopAndNotify(run, packet, stage);
+  await writeHumanCheckpoint(
+    buildCheckpoint({
+      roadmap: updatedRoadmap,
+      scorecard: await ensureScorecard(),
+      lastRun: run,
+    }),
+  );
+
+  return {
+    roadmap: updatedRoadmap,
+    run,
+    packetText: text,
+    stop: true,
+    stopReason: kind,
+  };
+}
+
 async function runOneStage(
   roadmap: BuildRoadmap,
   stage: RoadmapStage,
@@ -387,6 +457,17 @@ async function runOneStage(
     run.commandsRun.push(...smokeResults);
     run.exitCodes.push(...smokeResults.map((r) => r.exitCode));
     run.evidence.push(...smokeResults.map(commandEvidence));
+    const smokeQuota = detectQuotaFromResults(smokeResults);
+    if (smokeQuota) {
+      return handleQuotaPause({
+        roadmap,
+        stage,
+        run,
+        kind: smokeQuota.kind,
+        detail: smokeQuota.detail,
+        scoresBefore,
+      });
+    }
     smokeOk = smokeResults.every((r) => r.ok);
     if (smokeOk) break;
     if (attempt >= maxRepair) break;
@@ -435,6 +516,17 @@ async function runOneStage(
   run.commandsRun.push(...auditResults);
   run.exitCodes.push(...auditResults.map((r) => r.exitCode));
   run.evidence.push(...auditResults.map(commandEvidence));
+  const auditQuota = detectQuotaFromResults(auditResults);
+  if (auditQuota) {
+    return handleQuotaPause({
+      roadmap,
+      stage,
+      run,
+      kind: auditQuota.kind,
+      detail: auditQuota.detail,
+      scoresBefore,
+    });
+  }
   const auditOk = auditResults.every((r) => r.ok) || auditCmds.length === 0;
 
   if (!auditOk) {
@@ -468,6 +560,17 @@ async function runOneStage(
   run.commandsRun.push(...regResults);
   run.exitCodes.push(...regResults.map((r) => r.exitCode));
   run.evidence.push(...regResults.map(commandEvidence));
+  const regQuota = detectQuotaFromResults(regResults);
+  if (regQuota) {
+    return handleQuotaPause({
+      roadmap,
+      stage,
+      run,
+      kind: regQuota.kind,
+      detail: regQuota.detail,
+      scoresBefore,
+    });
+  }
   const regOk = regResults.every((r) => r.ok) || regCmds.length === 0;
 
   if (!regOk) {

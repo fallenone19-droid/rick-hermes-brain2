@@ -458,6 +458,29 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       notes: "NEGATIVE — moneyGate + requiresHumanReview; AI cannot auto-approve",
     }),
     stage({
+      id: "dev-automation-live-acceptance",
+      name: "Rick Development Automation Live Acceptance",
+      lane: "development",
+      status: "APPROVED",
+      sequence: 18,
+      dependsOn: ["dev-automation-bridge-stage1"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      smokeCommands: ["npm run smoke:automation-live-acceptance"],
+      auditCommands: ["npm run audit:automation-live-acceptance"],
+      regressionCommands: [
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
+      notes:
+        "LIVE ACCEPTANCE — synthetic harmless; no business/publish/spend/deploy; Books Stage 6 untouched",
+    }),
+    stage({
       id: "books-stage6",
       name: "Rick Books Stage 6 — Publishing Prep",
       lane: "books",
@@ -765,6 +788,58 @@ export async function ensureCanonicalRoadmap(
     scopeDenyPrefixes: [
       "src/lib/rick-cyber/policy",
       "src/lib/rick-autonomy/gate",
+    ],
+  });
+  await saveStageSpec({
+    id: "dev-automation-live-acceptance",
+    name: "Rick Development Automation Live Acceptance",
+    lane: "development",
+    goal:
+      "Live acceptance plumbing for the Development Orchestrator: quota/rate-limit pause+resume, STOP packets, Discord/inbox notify — synthetic and harmless only",
+    requirements: [
+      "dev-automation-bridge-stage1 PASS",
+      "No business/publish/spend/deploy work",
+      "Books Stage 6 remains PLANNED / NOT APPROVED",
+      "Live Discord delivery honestly reported as NOT VERIFIED when unconfigured",
+    ],
+    deliverables: [
+      "quota-recovery.ts (detect/pause/resume)",
+      "stage-runner PAUSED_RECOVERABLE wiring",
+      "notification PAUSED_RECOVERABLE/USAGE_LIMIT/PROVIDER_QUOTA_EXHAUSTED/RATE_LIMITED results",
+      "smoke/audit",
+    ],
+    forbiddenWork: [
+      "Books Stage 6",
+      "business/publish/spend/deploy actions",
+      "claiming live Discord PASS without a configured webhook",
+      "inventing next-stage approvals",
+    ],
+    smokeCommands: ["npm run smoke:automation-live-acceptance"],
+    auditCommands: ["npm run audit:automation-live-acceptance"],
+    regressionCommands: [
+      "npm run smoke:autonomy-enforcement",
+      "npm run audit:cyber-stage1",
+    ],
+    expectedReportFields: [
+      "PASS/FAIL",
+      "DISABLED gates",
+      "BOOKS STAGE 6 NOT APPROVED",
+      "Discord live status honestly reported",
+    ],
+    scoreAreas: ["Automation"],
+    stopCondition: "reviewAfter=true — STOP. Do not begin Books Stage 6.",
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+    scopeAllowPrefixes: [
+      "src/lib/rick-dev-orchestrator/",
+      "scripts/rick-automation-live-acceptance",
+      "scripts/rick-dev-",
+      ".hermes/development/",
+    ],
+    scopeDenyPrefixes: [
+      "src/lib/rick-cyber/policy",
+      "src/lib/rick-autonomy/gate",
+      "src/lib/rick-books/",
     ],
   });
   await saveStageSpec({

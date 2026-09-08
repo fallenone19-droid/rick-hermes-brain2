@@ -95,6 +95,13 @@ export function resolveNotifyResult(
 
   if (status === "FAIL") return "FAIL";
 
+  if (status === "PAUSED_RECOVERABLE") {
+    if (reason === "USAGE_LIMIT") return "USAGE_LIMIT";
+    if (reason === "PROVIDER_QUOTA_EXHAUSTED") return "PROVIDER_QUOTA_EXHAUSTED";
+    if (reason === "RATE_LIMITED") return "RATE_LIMITED";
+    return "PAUSED_RECOVERABLE";
+  }
+
   if (status === "BLOCKED") {
     if (
       reason.includes("EXTERNAL_SETUP") ||
@@ -264,11 +271,19 @@ export function formatNotificationMessage(
 }
 
 /** Discord-friendly build alert (Notifications Stage 2). */
+const QUOTA_NOTIFY_RESULTS: readonly string[] = [
+  "PAUSED_RECOVERABLE",
+  "USAGE_LIMIT",
+  "PROVIDER_QUOTA_EXHAUSTED",
+  "RATE_LIMITED",
+];
+
 export function formatBuildAlert(
   payload: OrchestratorNotificationPayload,
 ): string {
   const human =
     payload.humanActionRequired || payload.chatgptReviewNeeded ? "YES" : "NO";
+  const isQuotaPause = QUOTA_NOTIFY_RESULTS.includes(payload.result);
   return [
     "RICK BUILD ALERT",
     "",
@@ -276,6 +291,13 @@ export function formatBuildAlert(
     `Result: ${payload.stageResult || payload.result}`,
     `Status: ${payload.result}`,
     "",
+    ...(isQuotaPause
+      ? [
+          `QUOTA PAUSE: ${payload.stopReason} — recoverable, NOT a stage FAIL.`,
+          "Completed work preserved. Will resume automatically when capacity is available.",
+          "",
+        ]
+      : []),
     `Smoke: ${payload.smokeResult}`,
     `Audit: ${payload.auditResult}`,
     `Security: ${payload.securityResult}`,

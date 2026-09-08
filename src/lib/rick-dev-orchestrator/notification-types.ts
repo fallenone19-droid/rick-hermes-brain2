@@ -13,6 +13,11 @@ export const NOTIFY_STOP_RESULTS = [
   "MONEY_GATE",
   "HARDWARE_GATE",
   "HUMAN_ACTION_REQUIRED",
+  /** Recoverable provider/usage-limit pauses — never a FAIL. */
+  "PAUSED_RECOVERABLE",
+  "USAGE_LIMIT",
+  "PROVIDER_QUOTA_EXHAUSTED",
+  "RATE_LIMITED",
 ] as const;
 
 export type NotifyStopResult = (typeof NOTIFY_STOP_RESULTS)[number];

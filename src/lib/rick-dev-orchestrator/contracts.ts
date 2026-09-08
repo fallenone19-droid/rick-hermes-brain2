@@ -33,7 +33,9 @@ export type StageStatus =
   | "REVIEW_REQUIRED"
   | "DEFERRED"
   | "SKIPPED"
-  | "COMPLETE";
+  | "COMPLETE"
+  /** Recoverable pause — provider/usage quota hit mid-run. NOT a FAIL. */
+  | "PAUSED_RECOVERABLE";
 
 export type OrchestratorStopReason =
   | "STAGE_PASS"
@@ -55,6 +57,11 @@ export type OrchestratorStopReason =
   | "DEPENDENCY_NOT_PASS"
   | "ONE_STAGE_DEFAULT"
   | "ORCHESTRATOR_BUILT_STOP"
+  /** Provider/usage-limit stop reasons — recoverable, never a FAIL of the stage. */
+  | "USAGE_LIMIT"
+  | "PROVIDER_QUOTA_EXHAUSTED"
+  | "RATE_LIMITED"
+  | "PAUSED_RECOVERABLE"
   | string;
 
 export type CommandResult = {
