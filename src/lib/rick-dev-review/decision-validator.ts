@@ -251,6 +251,18 @@ export function validateReviewDecision(opts: {
       message: "Learning System Phase A remains PLANNED / NOT APPROVED",
     });
   }
+  // Completing Stage 6 (or any prior stage) never invents Books Stage 7 approval
+  if (
+    typeof nextRec === "string" &&
+    /books-stage7/i.test(nextRec) &&
+    next?.status !== "APPROVED"
+  ) {
+    issues.push({
+      code: "BOOKS_STAGE_7_NOT_APPROVED",
+      severity: "warn",
+      message: "Books Stage 7 remains PLANNED / NOT APPROVED",
+    });
+  }
 
   const scoreChangesAccepted =
     decision === "APPROVE" ? Boolean(partial.scoreChangesAccepted) : false;

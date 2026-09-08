@@ -35,7 +35,7 @@ Hard rules from the orchestrator still apply (`maxStagesPerAutomationRun` defaul
 - Modify APPROVAL state outside Development Orchestrator interfaces
 - Bypass stop gates, money gates, publishing gates, deploy gates, hardware gates
 - Approve Meta / Etsy / credential / security-boundary work via automation
-- Begin **Books Stage 5** unless the roadmap already marks it APPROVED (it is PLANNED / NOT APPROVED)
+- Begin **Books Stage 7** unless the roadmap already marks it APPROVED (it is PLANNED / NOT APPROVED)
 - Create runaway “continue until finished” loops
 - Paste or print API keys / Discord tokens
 

@@ -17,6 +17,8 @@
     "Ad Intelligence": 70
   },
   "knownBlockers": [
+    "books-stage7: PLANNED (NOT APPROVED) — End-to-end Books 1–6 acceptance; bounded staged (no whole-book dump); awaiting Michael + ChatGPT approval",
+    "learning-system-phase-a: PLANNED (NOT STARTED)",
     "learning-system-phase-b: DEFERRED (HARDWARE_NOT_CONFIRMED) priority=HARDWARE",
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
@@ -25,7 +27,7 @@
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-08T22:27:31.950Z",
+  "updatedAt": "2026-09-08T23:20:00.000Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",

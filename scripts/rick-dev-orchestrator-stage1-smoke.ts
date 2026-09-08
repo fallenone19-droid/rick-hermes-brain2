@@ -129,6 +129,19 @@ async function main() {
   assert.equal(getStage(canon, "books-stage4")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage5")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage6")?.status, "APPROVED");
+  assert.equal(getStage(canon, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(canon, "books-stage7")?.reviewAfter, true);
+  assert.equal(getStage(canon, "books-stage7")?.allowedAutoContinue, false);
+  assert.equal(getStage(canon, "books-stage7")?.automatedReviewAllowed, true);
+  assert.equal(getStage(canon, "books-stage7")?.requiresHumanReview, false);
+  assert.ok(
+    (getStage(canon, "books-stage6")?.sequence ?? 0) <
+      (getStage(canon, "books-stage7")?.sequence ?? 0),
+  );
+  assert.ok(
+    (getStage(canon, "books-stage7")?.sequence ?? 0) <
+      (getStage(canon, "learning-system-phase-a")?.sequence ?? 0),
+  );
   assert.equal(getStage(canon, "etsy-stage2-2")?.status, "DEFERRED");
   assert.equal(getStage(canon, "meta-live-acceptance")?.status, "DEFERRED");
   assert.equal(getStage(canon, "learning-system-phase-a")?.status, "PLANNED");
@@ -507,6 +520,8 @@ async function main() {
   assert.equal(getStage(final, "books-stage4")?.status, "PASS");
   assert.equal(getStage(final, "books-stage5")?.status, "PASS");
   assert.equal(getStage(final, "books-stage6")?.status, "APPROVED");
+  assert.equal(getStage(final, "books-stage7")?.status, "PLANNED");
+  assert.notEqual(getStage(final, "books-stage7")?.status, "APPROVED");
   const nextTxt = await orchestratorNext();
   assert.match(nextTxt, /NEXT APPROVED STAGE:\s*NONE/i);
   assert.doesNotMatch(nextTxt, /^NEXT:\s*books-stage3/m);

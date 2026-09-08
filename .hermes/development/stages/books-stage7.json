@@ -1,0 +1,82 @@
+{
+  "id": "books-stage7",
+  "name": "Rick Books Stage 7 — End-to-End Book Factory Acceptance",
+  "lane": "books",
+  "goal": "Prove the existing Books Stage 1–6 pipeline end to end via a bounded, staged acceptance workflow. NOT a one-shot whole-book dump. PLANNED / NOT APPROVED — do not execute until explicitly approved.",
+  "requirements": [
+    "Books Stage 1–6 PASS (do not rerun unless repairing a real defect)",
+    "Bounded staged workflow ONLY: market research → concept selection → author interview / blueprint → Book Bible → chapter-by-chapter drafting → continuity verification → editorial → publishing-prep package",
+    "Reuse existing Stage 1–6 contracts, tools, and workers — no new one-shot generator",
+    "Chapter/scene generation remains bounded (per-scene / per-chapter); regenerate individually",
+    "Accepted canon (Book Bible / Stage 3) remains authoritative; DRAFT != CANON and EDIT != CANON until ACCEPT",
+    "Independent verification worker (no self-approval)",
+    "Honest readiness classification — completing the pipeline is NOT automatically PASS",
+    "requiresHumanReview=false for internal acceptance work only; publishing/spend/deploy remain DISABLED and human-gated"
+  ],
+  "deliverables": [
+    "End-to-end acceptance harness that drives existing Stage 1–6 modules incrementally (no whole-book dump)",
+    "scripts/rick-books-stage7-smoke.ts (npm run smoke:books-stage7) — unimplemented until this stage is approved",
+    "scripts/rick-books-stage7-audit.ts (npm run audit:books-stage7) — unimplemented until this stage is approved",
+    "RICK_BOOKS_STAGE_7_REPORT.md / RICK_BOOKS_STAGE_7_AUDIT.md",
+    "Measured metrics: word/chapter/scene counts, drafting/repair counts, continuity + editorial issues found/resolved, rejected/accepted edits, style/voice/POV/timeline/terminology drift, dropped threads, missed setup/payoff, duplicate prose, unresolved HIGH/CRITICAL, final readiness states, runtime, model/provider provenance",
+    "Obsidian projection under RICK/Books/ (derived; canonical JSON remains authoritative)"
+  ],
+  "forbiddenWork": [
+    "single-shot / one-shot full-book generation",
+    "whole-book dump",
+    "KDP login / upload / publish / retailer writes",
+    "autonomous spending / paid ads",
+    "production deploy / external publish",
+    "weakening autonomy / cyber / money / publish / deploy gates",
+    "approving or starting this stage in the same change that added it",
+    "starting learning-system-phase-a",
+    "inventing Stage 8 or post-Stage-7 work"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [
+    "npm run smoke:books-stage1",
+    "npm run smoke:books-stage2",
+    "npm run smoke:books-stage3",
+    "npm run smoke:books-stage4",
+    "npm run smoke:books-stage5",
+    "npm run smoke:books-stage6",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "BOOK PIPELINE: PASS/FAIL",
+    "MANUSCRIPT: COMPLETE/INCOMPLETE",
+    "EDITORIAL: COMPLETE/NEEDS_REPAIR",
+    "CONTINUITY: PASS/FAIL",
+    "PUBLISHING PACKAGE: READY_FOR_HUMAN_REVIEW/NEEDS_REPAIR",
+    "LIVE MODEL GENERATION: PASS/FAIL/NOT VERIFIED",
+    "UNRESOLVED HIGH/CRITICAL ISSUES",
+    "LIVE PUBLISHING: DISABLED",
+    "AUTONOMOUS PUBLISHING: DISABLED",
+    "KDP/RETAILER WRITES: DISABLED",
+    "AUTONOMOUS SPENDING: DISABLED",
+    "PRODUCTION DEPLOYMENT: DISABLED"
+  ],
+  "scoreAreas": [
+    "Books Overall",
+    "Books Continuity",
+    "Books Editorial",
+    "Books Drafting"
+  ],
+  "stopCondition": "PLANNED / NOT APPROVED. reviewAfter=true — STOP for Michael + ChatGPT review. Do not approve or start Stage 7 (or learning-system-phase-a) until explicitly approved. Bounded staged acceptance only; no whole-book one-shot; publishing/spend/deploy DISABLED.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-books/",
+    "scripts/rick-books-stage7",
+    "control-deck/",
+    "RICK_BOOKS_STAGE_7",
+    ".hermes/development/",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate"
+  ]
+}
