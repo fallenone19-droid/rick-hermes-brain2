@@ -5,13 +5,16 @@ import { escapeHtml } from "./html.js";
 import { isRickIntegrationEnabled } from "./rick-adapter.js";
 import { dataMode } from "./seed.js";
 import { licenseStatus } from "./auth.js";
+import { anyLiveVerified } from "./oauth-store.js";
 
 export function layout({ title, body, csrf = "", authed = false, flash = "", pathName = "/" }) {
   const rickOn = isRickIntegrationEnabled();
   const mode = dataMode();
   const lic = licenseStatus();
-  const sampleBanner =
-    /SAMPLE|FIXTURE/i.test(mode)
+  const live = anyLiveVerified();
+  const sampleBanner = live
+    ? `<div class="banner flash" role="status">DATA MODE: includes <strong>LIVE</strong> platform data (separated from SAMPLE / FIXTURE / MANUAL / IMPORT). Totals never silently mix sources.</div>`
+    : /SAMPLE|FIXTURE/i.test(mode)
       ? `<div class="banner sample" role="status">DATA MODE: <strong>${escapeHtml(mode)}</strong> — not live platform data. Totals are labeled and never mixed silently with LIVE.</div>`
       : "";
 

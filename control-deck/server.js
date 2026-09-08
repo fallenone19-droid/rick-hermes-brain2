@@ -48,8 +48,19 @@ import {
 } from "./lib/rick-adapter.js";
 import { syncPlatformsReadOnly, syncRickReadOnly, syncConnectorsReadOnly, latestSyncRuns } from "./lib/sync.js";
 import { liveVerifiedFlags, ETSY_ADS_STATUS } from "./lib/connectors/index.js";
+import {
+  applyOAuthEnvFromStore,
+  oauthConfigStatus,
+  platformAcceptanceStatus,
+  setSecret,
+  setPublicConfig,
+  anyLiveVerified,
+} from "./lib/oauth-store.js";
+import { youtubeAuthorizeUrl, youtubeHandleCallback, youtubeOAuthReady } from "./lib/oauth-youtube.js";
+import { attemptLiveAcceptance, runLiveAcceptanceSweep } from "./lib/live-acceptance.js";
 
 loadEnvFile();
+applyOAuthEnvFromStore();
 
 const ROOT = appRoot();
 const PUBLIC = path.join(ROOT, "public");
@@ -58,6 +69,7 @@ const HOST = process.env.HOST || "127.0.0.1";
 
 function boot() {
   runMigrations();
+  applyOAuthEnvFromStore();
   settingSet("schema_version_cache", String(getSchemaVersion()));
   if (isConfigured()) {
     ensureTrialLicense();
@@ -65,6 +77,10 @@ function boot() {
     seedSampleIfEmpty();
   }
   insertSystemEvent("BOOT", `schema=${getSchemaVersion()} setup=${setupState()}`);
+}
+
+function acceptanceLabel(platform) {
+  return platformAcceptanceStatus(platform);
 }
 
 function staticFile(urlPath) {
@@ -358,35 +374,109 @@ async function connectionsPage(req, res) {
   if (!requireAuth(req, res)) return;
   const summary = await connectionSummary();
   const items = summary.items;
-  const live = summary.livePlatformDataVerified ? "YES" : "NO";
+  const live = anyLiveVerified() || summary.livePlatformDataVerified ? "YES" : "NO";
   const csrf = getCsrf(req);
+  const cfg = oauthConfigStatus();
+  const ytStatus = acceptanceLabel("YouTube");
+  const metaStatus = acceptanceLabel("Facebook");
+  const ttStatus = acceptanceLabel("TikTok");
+  const etsyStatus = acceptanceLabel("Etsy");
   const body = `
     <section>
       <h1>Connection center</h1>
-      <p class="lede">LIVE PLATFORM DATA VERIFIED: <strong>${live}</strong> — Stage 2 read connectors. No platform writes.</p>
+      <p class="lede">LIVE PLATFORM DATA VERIFIED: <strong>${live}</strong> — Stage 2.1 live acceptance. READ ONLY. No platform writes.</p>
+      <ul class="kv">
+        <li><span>YouTube</span><span>${escapeHtml(ytStatus)}</span></li>
+        <li><span>Meta / Facebook</span><span>${escapeHtml(metaStatus)}</span></li>
+        <li><span>TikTok</span><span>${escapeHtml(ttStatus)}</span></li>
+        <li><span>Etsy</span><span>${escapeHtml(etsyStatus)}</span></li>
+      </ul>
       ${table(
-        ["Platform", "Status", "Mode", "Last success", "Freshness", "Records", "Live verified", "Detail"],
+        ["Platform", "Acceptance", "Status", "Mode", "Last success", "Records", "Detail"],
         items.map((p) => [
           p.id,
+          p.acceptanceStatus || "—",
           p.status,
           p.dataMode,
           p.lastSuccess || "—",
-          p.freshness || "—",
           String(p.recordsAccepted ?? p.recordsReceived ?? 0),
-          p.liveVerified ? "YES" : "NO",
           p.detail || p.lastError || "",
         ]),
       )}
+      <h2>Secure OAuth configuration</h2>
+      <p class="note">Paste credentials only into these forms (server-side store). Secrets are never shown again. Do not paste secrets into chat.</p>
+      <form method="post" action="/oauth/config" class="stack">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="platform" value="youtube"/>
+        <h3>YouTube / Google (preferred)</h3>
+        <p class="pill">${cfg.youtube.clientId ? "Client ID configured" : "Client ID missing"} · ${cfg.youtube.clientSecret ? "Client secret configured" : "Client secret missing"} · ${cfg.youtube.accessToken || cfg.youtube.refreshToken ? "Tokens present" : "No tokens"}</p>
+        <label>Google Client ID <input name="GOOGLE_CLIENT_ID" autocomplete="off" placeholder="${cfg.youtube.clientId ? "(unchanged if blank)" : "required"}"/></label>
+        <label>Google Client Secret <input name="GOOGLE_CLIENT_SECRET" type="password" autocomplete="new-password" placeholder="${cfg.youtube.clientSecret ? "(unchanged if blank)" : "required"}"/></label>
+        <button type="submit">Save YouTube OAuth config</button>
+      </form>
+      ${
+        youtubeOAuthReady()
+          ? `<p><a class="button" href="/oauth/youtube/start">Connect YouTube (read-only OAuth)</a></p>
+             <form method="post" action="/sync/live-acceptance" class="inline">
+               <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+               <input type="hidden" name="platform" value="YouTube"/>
+               <button type="submit">Run YouTube live acceptance</button>
+             </form>`
+          : `<p class="note">YouTube Connect disabled until Client ID + Secret are saved. Redirect URI must be <code>http://127.0.0.1:3849/oauth/youtube/callback</code>.</p>`
+      }
+      <form method="post" action="/oauth/config" class="stack">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="platform" value="meta"/>
+        <h3>Meta / Facebook</h3>
+        <p class="pill">${cfg.meta.appId ? "App ID configured" : "NOT CONFIGURED"} · ${cfg.meta.appSecret ? "Secret configured" : "No secret"} · ${cfg.meta.accessToken ? "Token present" : "No token"}</p>
+        <label>App ID <input name="FACEBOOK_APP_ID" autocomplete="off"/></label>
+        <label>App Secret <input name="FACEBOOK_APP_SECRET" type="password" autocomplete="new-password"/></label>
+        <label>Page ID <input name="FACEBOOK_PAGE_ID" autocomplete="off"/></label>
+        <label>User/Page access token (read) <input name="FACEBOOK_ACCESS_TOKEN" type="password" autocomplete="new-password"/></label>
+        <button type="submit">Save Meta OAuth config</button>
+      </form>
+      <form method="post" action="/oauth/config" class="stack">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="platform" value="tiktok"/>
+        <h3>TikTok</h3>
+        <p class="pill">${cfg.tiktok.clientKey ? "Client key configured" : "NOT CONFIGURED"} · ${cfg.tiktok.clientSecret ? "Secret configured" : "No secret"} · ${cfg.tiktok.accessToken ? "Token present" : "No token"}</p>
+        <label>Client key <input name="TIKTOK_CLIENT_KEY" autocomplete="off"/></label>
+        <label>Client secret <input name="TIKTOK_CLIENT_SECRET" type="password" autocomplete="new-password"/></label>
+        <label>Access token (read) <input name="TIKTOK_ACCESS_TOKEN" type="password" autocomplete="new-password"/></label>
+        <button type="submit">Save TikTok OAuth config</button>
+      </form>
+      <form method="post" action="/oauth/config" class="stack">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="platform" value="etsy"/>
+        <h3>Etsy</h3>
+        <p class="pill">${cfg.etsy.clientId ? "Client ID configured" : "NOT CONFIGURED"} · ${cfg.etsy.clientSecret ? "Secret configured" : "No secret"} · ${cfg.etsy.accessToken ? "Token present" : "No token"} · ${cfg.etsy.shopId ? "Shop ID set" : "No shop ID"}</p>
+        <label>Client ID <input name="ETSY_CLIENT_ID" autocomplete="off"/></label>
+        <label>Client secret <input name="ETSY_CLIENT_SECRET" type="password" autocomplete="new-password"/></label>
+        <label>Shop ID <input name="ETSY_SHOP_ID" autocomplete="off"/></label>
+        <label>Access token (read) <input name="ETSY_ACCESS_TOKEN" type="password" autocomplete="new-password"/></label>
+        <button type="submit">Save Etsy OAuth config</button>
+      </form>
       <p class="note">Etsy Ads: ${escapeHtml(ETSY_ADS_STATUS)}</p>
-      <form method="post" action="/sync/connectors" class="inline">
-        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-        <input type="hidden" name="force_fixture" value="1"/>
-        <button type="submit">Sync all connectors (fixture read-only)</button>
-      </form>
-      <form method="post" action="/sync/platforms" class="inline">
-        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-        <button type="submit">Refresh status only</button>
-      </form>
+      <div class="actions">
+        <form method="post" action="/sync/connectors" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <input type="hidden" name="force_fixture" value="1"/>
+          <button type="submit">Sync all connectors (fixture read-only)</button>
+        </form>
+        <form method="post" action="/sync/connectors" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <input type="hidden" name="force_fixture" value="0"/>
+          <button type="submit">Sync live (no fixture fallback)</button>
+        </form>
+        <form method="post" action="/sync/live-acceptance" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <button type="submit">Run live acceptance sweep</button>
+        </form>
+        <form method="post" action="/sync/platforms" class="inline">
+          <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+          <button type="submit">Refresh status only</button>
+        </form>
+      </div>
       <p><a href="/data-health">Data health</a></p>
     </section>`;
   page(req, res, "Connections", body);
@@ -399,13 +489,13 @@ function dataHealthPage(req, res) {
   const body = `
     <section>
       <h1>Data health</h1>
-      <p class="lede">Modes: LIVE · FIXTURE · IMPORT · MANUAL · UNKNOWN — never silent mix.</p>
+      <p class="lede">Modes: LIVE · FIXTURE · IMPORT · MANUAL · UNKNOWN — never silent mix. Stage 2.1 acceptance statuses below.</p>
       <ul class="kv">
-        <li><span>Global LIVE verified</span><span>${flags.global ? "YES" : "NO"}</span></li>
-        <li><span>YouTube</span><span>${flags.YouTube ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
-        <li><span>Meta / Facebook</span><span>${flags.Facebook ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
-        <li><span>TikTok</span><span>${flags.TikTok ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
-        <li><span>Etsy</span><span>${flags.Etsy ? "LIVE VERIFIED" : "NOT LIVE"}</span></li>
+        <li><span>Global LIVE verified</span><span>${anyLiveVerified() || flags.global ? "YES" : "NO"}</span></li>
+        <li><span>YouTube</span><span>${escapeHtml(acceptanceLabel("YouTube"))}</span></li>
+        <li><span>Meta / Facebook</span><span>${escapeHtml(acceptanceLabel("Facebook"))}</span></li>
+        <li><span>TikTok</span><span>${escapeHtml(acceptanceLabel("TikTok"))}</span></li>
+        <li><span>Etsy</span><span>${escapeHtml(acceptanceLabel("Etsy"))}</span></li>
         <li><span>KDP</span><span>${settingGet("kdp_import_verified") === "1" ? "IMPORT VERIFIED" : "IMPORT PATH READY"}</span></li>
         <li><span>Health mode</span><span>${escapeHtml(health.mode)}</span></li>
       </ul>
@@ -476,7 +566,7 @@ function diagnosticsPage(req, res) {
         <li><span>Rick</span><span>${escapeHtml(rick.status)} — ${escapeHtml(rick.detail || "")}</span></li>
         <li><span>PWA</span><span>manifest + SW (no auth page cache)</span></li>
         <li><span>Licensing</span><span>${escapeHtml(licenseStatus().status)}</span></li>
-        <li><span>Live platform data</span><span>NO</span></li>
+        <li><span>Live platform data</span><span>${anyLiveVerified() ? "YES" : "NO"}</span></li>
       </ul>
       <h2>Recent syncs</h2>
       ${table(
@@ -509,7 +599,7 @@ function securityPage(req, res) {
         <li><span>Rick analytics auth</span><span>Bearer token (timing-safe)</span></li>
         <li><span>CSRF</span><span>state-changing forms</span></li>
         <li><span>Last security event</span><span>${escapeHtml(last ? `${last.kind} @ ${last.at}` : "none")}</span></li>
-        <li><span>Platform credentials</span><span>not verified live</span></li>
+        <li><span>Platform credentials</span><span>configured presence only — secrets never displayed</span></li>
       </ul>
       <p class="note">Secret values are never shown on this page.</p>
     </section>`;
@@ -528,12 +618,12 @@ function rickGate(req, res) {
 function rickOverviewPage(req, res) {
   if (!rickGate(req, res)) return;
   const o = readOverview();
-  const flags = liveVerifiedFlags();
   const platLine = [
-    `YouTube ${flags.YouTube ? "LIVE" : "NOT CONNECTED"}`,
-    `Meta ${flags.Facebook ? "LIVE" : "NOT CONNECTED"}`,
-    `TikTok ${flags.TikTok ? "LIVE" : flags.TikTok === false ? "AUTH REQUIRED / NOT CONNECTED" : "NOT CONNECTED"}`,
-    `Etsy ${flags.Etsy ? "LIVE" : "NOT CONNECTED"}`,
+    `Control Deck: CONNECTED`,
+    `YouTube: ${acceptanceLabel("YouTube")}`,
+    `Meta: ${acceptanceLabel("Facebook")}`,
+    `TikTok: ${acceptanceLabel("TikTok")}`,
+    `Etsy: ${acceptanceLabel("Etsy")}`,
   ].join(" · ");
   if (!o.online) {
     page(
@@ -547,7 +637,7 @@ function rickOverviewPage(req, res) {
   const body = `
     <section>
       <h1>Rick Overview</h1>
-      <p class="lede">Platform data health: ${escapeHtml(platLine)}</p>
+      <p class="lede">Source health: ${escapeHtml(platLine)}</p>
       <div class="metrics">
         ${metricCard("Status", o.status)}
         ${metricCard("Autonomy", o.autonomyMode)}
@@ -590,19 +680,24 @@ async function handleSync(req, res, kind) {
     send(res, 403, "CSRF rejected");
     return;
   }
+  applyOAuthEnvFromStore();
   if (kind === "platforms") syncPlatformsReadOnly();
   if (kind === "rick") syncRickReadOnly();
   if (kind === "connectors") {
     const r = await syncConnectorsReadOnly({
       forceFixture: body.force_fixture === "1" || body.force_fixture === "true",
       platform: body.platform || undefined,
-      backfillDays: Number(body.backfill_days) || 30,
+      backfillDays: Number(body.backfill_days) || 7,
       importText: body.import_text || undefined,
     });
     const kdp = (r.results || []).find((x) => x.platform === "KDP");
     if (kdp && kdp.mode === "IMPORT" && (kdp.recordsAccepted || 0) > 0) {
       settingSet("kdp_import_verified", "1");
     }
+  }
+  if (kind === "live-acceptance") {
+    if (body.platform) await attemptLiveAcceptance(body.platform);
+    else await runLiveAcceptanceSweep();
   }
   const dest = req.headers.referer?.includes("/rick")
     ? "/rick"
@@ -612,6 +707,82 @@ async function handleSync(req, res, kind) {
         ? "/ads"
         : "/connections";
   redirect(res, dest);
+}
+
+async function handleOAuthConfig(req, res) {
+  const body = await readBody(req);
+  if (!requireAuth(req, res)) return;
+  if (!requireCsrf(req, body)) {
+    send(res, 403, "CSRF rejected");
+    return;
+  }
+  const publicKeys = [
+    "GOOGLE_CLIENT_ID",
+    "YOUTUBE_CLIENT_ID",
+    "FACEBOOK_APP_ID",
+    "META_APP_ID",
+    "FACEBOOK_PAGE_ID",
+    "META_PAGE_ID",
+    "TIKTOK_CLIENT_KEY",
+    "ETSY_CLIENT_ID",
+    "ETSY_SHOP_ID",
+  ];
+  const secretKeys = [
+    "GOOGLE_CLIENT_SECRET",
+    "FACEBOOK_APP_SECRET",
+    "FACEBOOK_ACCESS_TOKEN",
+    "META_ACCESS_TOKEN",
+    "TIKTOK_CLIENT_SECRET",
+    "TIKTOK_ACCESS_TOKEN",
+    "ETSY_CLIENT_SECRET",
+    "ETSY_ACCESS_TOKEN",
+  ];
+  for (const k of publicKeys) {
+    if (body[k] != null && String(body[k]).trim() !== "") setPublicConfig(k, String(body[k]).trim());
+  }
+  for (const k of secretKeys) {
+    if (body[k] != null && String(body[k]).trim() !== "") setSecret(k, String(body[k]).trim());
+  }
+  applyOAuthEnvFromStore();
+  insertSystemEvent("OAUTH_CONFIG_SAVED", String(body.platform || "multi"));
+  redirect(res, "/connections");
+}
+
+function oauthYoutubeStart(req, res) {
+  if (!requireAuth(req, res)) return;
+  try {
+    applyOAuthEnvFromStore();
+    const url = youtubeAuthorizeUrl();
+    redirect(res, url);
+  } catch (e) {
+    send(res, 400, e.code || e.message || "MISSING_SECURE_CONFIGURATION");
+  }
+}
+
+async function oauthYoutubeCallback(req, res) {
+  // Callback may arrive without session cookie from Google; allow if setup configured.
+  // Prefer session when present.
+  const u = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+  const result = await youtubeHandleCallback({
+    code: u.searchParams.get("code"),
+    state: u.searchParams.get("state"),
+    error: u.searchParams.get("error"),
+    error_description: u.searchParams.get("error_description"),
+  });
+  applyOAuthEnvFromStore();
+  if (result.ok) {
+    insertSystemEvent("OAUTH_YOUTUBE_CONNECTED", "LIVE_CONNECTED");
+    // Attempt live acceptance immediately after connect
+    try {
+      await attemptLiveAcceptance("YouTube");
+    } catch {
+      /* non-fatal */
+    }
+    redirect(res, "/connections?oauth=youtube_ok");
+    return;
+  }
+  insertSystemEvent("OAUTH_YOUTUBE_FAILED", result.code || "ERROR");
+  redirect(res, `/connections?oauth=fail&code=${encodeURIComponent(result.code || "ERROR")}`);
 }
 
 function analyticsBusinesses(req, res) {
@@ -719,6 +890,10 @@ const server = http.createServer(async (req, res) => {
     if (p === "/sync/platforms" && method === "POST") return handleSync(req, res, "platforms");
     if (p === "/sync/rick" && method === "POST") return handleSync(req, res, "rick");
     if (p === "/sync/connectors" && method === "POST") return handleSync(req, res, "connectors");
+    if (p === "/sync/live-acceptance" && method === "POST") return handleSync(req, res, "live-acceptance");
+    if (p === "/oauth/config" && method === "POST") return handleOAuthConfig(req, res);
+    if (p === "/oauth/youtube/start" && method === "GET") return oauthYoutubeStart(req, res);
+    if (p === "/oauth/youtube/callback" && method === "GET") return oauthYoutubeCallback(req, res);
     // Rick Command Center
     if (p === "/rick" && method === "GET") return rickOverviewPage(req, res);
     if (p === "/rick/tasks" && method === "GET") {
@@ -831,7 +1006,7 @@ if (process.env.CD_TEST_MODE !== "1") {
   server.listen(PORT, HOST, () => {
     console.log(`Control Deck listening on http://${HOST}:${PORT}`);
     console.log(`Setup state: ${setupState()}`);
-    console.log(`LIVE PLATFORM DATA VERIFIED: NO`);
+    console.log(`LIVE PLATFORM DATA VERIFIED: ${anyLiveVerified() ? "YES" : "NO"}`);
   });
 }
 

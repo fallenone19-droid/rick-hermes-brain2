@@ -3,6 +3,7 @@
  */
 import { getDb, settingGet } from "./db.js";
 import { getAllConnectionHealth, ETSY_ADS_STATUS, liveVerifiedFlags } from "./connectors/index.js";
+import { platformAcceptanceStatus, anyLiveVerified } from "./oauth-store.js";
 
 export const PLATFORM_CATALOG = [
   { id: "Etsy", kind: "commerce", oauth: true },
@@ -22,7 +23,15 @@ export async function listConnections() {
 
   return PLATFORM_CATALOG.map((p) => {
     const h = byPlatform.get(p.id) || {};
-    const liveVerified = Boolean(h.liveVerified || flags[p.id]);
+    const acceptance =
+      p.id === "YouTube" || p.id === "Facebook" || p.id === "TikTok" || p.id === "Etsy"
+        ? platformAcceptanceStatus(p.id)
+        : h.liveVerified || flags[p.id]
+          ? "LIVE_VERIFIED"
+          : h.liveConfigured
+            ? "AUTH_REQUIRED"
+            : "NOT_CONFIGURED";
+    const liveVerified = acceptance === "LIVE_VERIFIED" || Boolean(h.liveVerified || flags[p.id]);
     return {
       id: p.id,
       kind: p.kind,
@@ -36,6 +45,7 @@ export async function listConnections() {
       detail: h.detail || "",
       lastError: h.lastError || null,
       liveVerified,
+      acceptanceStatus: acceptance,
       liveConfigured: Boolean(h.liveConfigured),
       oauthReady: Boolean(h.liveConfigured),
       importBased: Boolean(p.importBased),
@@ -50,7 +60,7 @@ export async function connectionSummary() {
   return {
     connected: list.filter((c) => c.status === "CONNECTED").length,
     total: list.length,
-    livePlatformDataVerified: list.some((c) => c.liveVerified),
+    livePlatformDataVerified: anyLiveVerified() || list.some((c) => c.liveVerified),
     items: list,
     etsyAds: ETSY_ADS_STATUS,
   };
