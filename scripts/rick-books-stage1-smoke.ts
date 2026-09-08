@@ -230,14 +230,14 @@ async function main() {
   assert.match(sel.text, /MANUSCRIPT DRAFTING: DISABLED/);
   ok("selection handoff without manuscript");
 
-  // No manuscript tools
+  // No manuscript without Stage 4 bible gate
   const disabled = await executeRickTool("book_chapter_draft", {
     project_id: "x",
     chapter_number: 1,
   });
-  assert.match(String(disabled), /DISABLED|STAGE 1 STOP/i);
+  assert.match(String(disabled), /BLOCKED|DISABLED|STAGE 1 STOP|bible_id|READY_FOR_DRAFTING/i);
   const bp = await executeRickTool("book_blueprint", { project_id: "x" });
-  assert.match(String(bp), /DISABLED|STAGE 1 STOP/i);
+  assert.match(String(bp), /DISABLED|STAGE 1 STOP|book_blueprint_generate/i);
   ok("no manuscript / blueprint path in Stage 1");
 
   // Policy: book tools not PUBLISH/FINANCIAL
@@ -256,14 +256,18 @@ async function main() {
     true,
   );
   assert.equal(
-    (await workerMayInvokeTool({ worker: writer!, toolName: "book_chapter_draft" })).allowed,
+    (await workerMayInvokeTool({ worker: writer!, toolName: "book_scene_accept" })).allowed,
+    false,
+  );
+  assert.equal(
+    (await workerMayInvokeTool({ worker: writer!, toolName: "kdp_publish" })).allowed,
     false,
   );
   assert.equal(
     (await workerMayInvokeTool({ worker: research!, toolName: "book_market_research" })).allowed,
     true,
   );
-  ok("worker integration (writer pitches only; no manuscript)");
+  ok("worker integration (writer pitches; no publish/accept-as-canon)");
 
   // Secret safety
   const blob = JSON.stringify(dash);

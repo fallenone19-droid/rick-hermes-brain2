@@ -685,6 +685,17 @@ export async function bookChapterDraftTool(opts: {
   writerWorkerId?: string;
   idempotencyKey?: string;
 }): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  if (!opts.bibleId) {
+    return {
+      text: [
+        "BLOCKED_BY_STAGE_GATE: `book_chapter_draft` requires bible_id + READY_FOR_DRAFTING_FACTORY.",
+        "DRAFT != CANON — Stage 4 Drafting Factory.",
+        "AUTONOMOUS PUBLISHING: DISABLED",
+        "KDP / RETAILER ACTIONS: DISABLED",
+        "FULL-BOOK ONE-SHOT: DISABLED",
+      ].join("\n"),
+    };
+  }
   const r = await draftChapter(opts);
   if (!r.ok || !r.chapterDraft) return { text: r.text };
   const a = await assembleChapter({ chapterDraftId: r.chapterDraft.id });

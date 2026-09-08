@@ -289,20 +289,21 @@ async function main() {
   assert.ok((clean.blueprint!.verification?.redTeam.length || 0) >= 1);
   ok("red-team review");
 
-  // Stage gate — no manuscript
+  // Stage gate — no manuscript without Stage 4 bible
   const blockedDraft = await executeRickTool("book_chapter_draft", {
     project_id: "x",
     chapter_number: 1,
   });
-  assert.match(String(blockedDraft), /BLOCKED_BY_STAGE_GATE|DISABLED/i);
+  assert.match(String(blockedDraft), /BLOCKED|DISABLED|bible_id|READY_FOR_DRAFTING/i);
   const blockedBible = await executeRickTool("book_bible", { project_id: "x" });
-  assert.match(String(blockedBible), /BLOCKED_BY_STAGE_GATE|DISABLED/i);
+  assert.match(String(blockedBible), /book_bible_generate|book_bible_status|DISABLED|BLOCKED/i);
   ok("stage-gate enforcement");
 
   // Dashboard / Control Deck
   const dash = await getBooksDashboard();
-  assert.equal(dash.safety.chapterDrafting, "DISABLED");
-  assert.ok(dash.forbiddenUiActions.includes("Draft Chapter"));
+  assert.equal(dash.safety.autonomousPublishing, "DISABLED");
+  assert.equal(dash.safety.kdpRetailerActions, "DISABLED");
+  assert.ok(dash.forbiddenUiActions.includes("Publish") || dash.forbiddenUiActions.includes("Generate Full Book"));
   assert.ok(existsSync(path.join(process.cwd(), "control-deck/server.js")));
   const server = readFileSync("control-deck/server.js", "utf8");
   assert.ok(server.includes("/rick/books/interview"));
@@ -319,7 +320,7 @@ async function main() {
     true,
   );
   assert.equal(
-    (await workerMayInvokeTool({ worker: writer, toolName: "book_chapter_draft" }))
+    (await workerMayInvokeTool({ worker: writer, toolName: "book_scene_accept" }))
       .allowed,
     false,
   );
