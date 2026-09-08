@@ -3,7 +3,7 @@ import type {
   BookProject,
   ChapterOutlineItem,
   StoryBible,
-} from "@/lib/rick-books/types";
+} from "@/lib/rick-books/legacy-types";
 
 export function challengeBookIdea(project: BookProject): BookProject {
   if (!project.concepts.length) {

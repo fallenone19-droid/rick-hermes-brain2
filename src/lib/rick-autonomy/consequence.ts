@@ -388,6 +388,38 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       semantics: "REAL",
       actionSummary: "Spend advertising budget",
     },
+    book_market_research: {
+      name: "book_market_research",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Book market research run (no manuscript)",
+    },
+    book_concept_generate: {
+      name: "book_concept_generate",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_concept_compare: {
+      name: "book_concept_compare",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
+    book_concept_refine: {
+      name: "book_concept_refine",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+    },
+    book_concept_select: {
+      name: "book_concept_select",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary: "Record concept decision — no publish/KDP",
+    },
+    book_status: {
+      name: "book_status",
+      consequence: "READ_ONLY",
+      semantics: "PLAN",
+    },
     purchase: {
       name: "purchase",
       consequence: "FINANCIAL",

@@ -289,6 +289,62 @@ export function readOpportunities() {
   return { status: "CONNECTED", opportunities: mapped, detail: mapped.length ? null : "NO DATA" };
 }
 
+export function readBooks() {
+  const status = getRickOnlineStatus();
+  if (!status.online) {
+    return {
+      status: status.status,
+      concepts: [],
+      opportunities: [],
+      selected: null,
+      insufficientEvidence: [],
+      detail: status.detail,
+    };
+  }
+  const store = safeReadJson(path.join(memoryRoot(), "books", "store.json"), {
+    runs: [],
+    concepts: [],
+    decisions: [],
+    selected: null,
+  });
+  const latest = (store.runs || [])[0] || null;
+  const concepts = (store.concepts || []).slice(0, 50).map((c) => ({
+    id: c.id,
+    title: c.workingTitle || c.title || c.id,
+    bookType: c.bookType || null,
+    genre: c.genre || null,
+    hook: c.oneSentenceHook || "",
+    overall: c.score?.overall || null,
+    confidence: c.confidence || null,
+    status: c.status || "DRAFT_CONCEPT",
+    createdAt: c.createdAt || null,
+    unknowns: Array.isArray(c.unknowns) ? c.unknowns.slice(0, 5) : [],
+  }));
+  const opportunities = (latest?.opportunities || []).slice(0, 30).map((o) => ({
+    id: o.id,
+    title: o.title,
+    genre: o.genre,
+    status: o.status,
+    confidence: o.confidence,
+  }));
+  cacheSet("books", { concepts, opportunities, selected: store.selected });
+  return {
+    status: "CONNECTED",
+    concepts,
+    opportunities,
+    selected: store.selected || null,
+    insufficientEvidence: latest?.insufficientEvidence || [],
+    needsMichael: concepts.filter((c) =>
+      ["NEEDS_INPUT", "READY_FOR_REVIEW", "DRAFT_CONCEPT"].includes(c.status),
+    ),
+    readyForAuthorInterview: concepts.filter(
+      (c) => c.status === "READY_FOR_AUTHOR_INTERVIEW",
+    ),
+    detail: concepts.length || opportunities.length ? null : "NO DATA",
+    note: "Read-only. No Publish / KDP / manuscript actions.",
+  };
+}
+
 export function readAnalytics() {
   const status = getRickOnlineStatus();
   if (!status.online) {

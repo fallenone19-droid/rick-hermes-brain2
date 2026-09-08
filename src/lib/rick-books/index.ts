@@ -1,7 +1,9 @@
+/** Phase 3 legacy + Books Stage 1 market intelligence */
+
 export type {
   BookStage,
   DiscoveryAnswer,
-  BookConceptScore,
+  BookConceptScore as LegacyBookConceptScore,
   ChapterOutlineItem,
   BookBlueprint,
   StoryBible,
@@ -10,7 +12,9 @@ export type {
   PublishingPackage,
   ComplianceChecklist,
   BookProject,
-} from "@/lib/rick-books/types";
+} from "@/lib/rick-books/legacy-types";
+
+export * from "@/lib/rick-books/contracts";
 
 export {
   DISCOVERY_QUESTIONS,
@@ -67,4 +71,31 @@ export {
   bookPublishPackage,
   bookCompliance,
   bookStatus,
+  bookMarketResearchTool,
+  bookConceptGenerateTool,
+  bookConceptCompareTool,
+  bookConceptRefineTool,
+  bookConceptSelectTool,
+  bookStage1StatusTool,
 } from "@/lib/rick-books/pipeline";
+
+export {
+  runBookMarketResearch,
+  inferBookIntent,
+} from "@/lib/rick-books/market-research";
+export {
+  generateConcepts,
+  compareBookConcepts,
+  refineConcept,
+  decideConcept,
+} from "@/lib/rick-books/concept-engine";
+export {
+  getBooksDashboard,
+  getBooksMarketView,
+  getBooksConceptsView,
+} from "@/lib/rick-books/read-model";
+export {
+  STAGE1_DISABLED_TOOLS,
+  stage1DisabledMessage,
+} from "@/lib/rick-books/verification";
+export { __resetBooksStage1Store } from "@/lib/rick-books/persistence";

@@ -43,6 +43,7 @@ import {
   readTrends,
   readOpportunities,
   readAnalytics,
+  readBooks,
   readApprovals,
   readActivity,
 } from "./lib/rick-adapter.js";
@@ -626,6 +627,49 @@ function rickGate(req, res) {
   return true;
 }
 
+function booksOverviewPage(req, res) {
+  if (!requireAuth(req, res)) return;
+  const r = isRickIntegrationEnabled()
+    ? readBooks()
+    : { status: "DISABLED", concepts: [], opportunities: [], insufficientEvidence: [], detail: "Rick integration off" };
+  const selected = r.selected
+    ? `<p class="note">Selected: <code>${escapeHtml(r.selected.conceptId)}</code> → ${escapeHtml(r.selected.status || "READY_FOR_AUTHOR_INTERVIEW")}</p>`
+    : `<p class="note">No selected concept yet.</p>`;
+  const body = `
+    <section>
+      <h1>Books</h1>
+      <p class="lede">Books Stage 1 — market intelligence &amp; concept selection. No manuscript · No KDP · No publish.</p>
+      <p class="pill">MANUSCRIPT DRAFTING DISABLED · KDP / RETAILER ACTIONS DISABLED · AUTONOMOUS PUBLISHING DISABLED</p>
+      <p class="note">Command Center: Market opportunities · Concepts · Needs Michael · Selected · Ready for Author Interview</p>
+      <p><a href="/rick/books/market">Market</a> · <a href="/rick/books/concepts">Concepts</a></p>
+      ${selected}
+      ${
+        r.status !== "CONNECTED"
+          ? emptyState(r.status || "NOT CONNECTED", r.detail || "NO DATA")
+          : table(
+              ["Title", "Type", "Genre", "Overall", "Confidence", "Status"],
+              (r.concepts || []).map((c) => [
+                c.title,
+                c.bookType,
+                c.genre,
+                c.overall,
+                c.confidence,
+                c.status,
+              ]),
+            )
+      }
+      ${
+        (r.insufficientEvidence || []).length
+          ? `<h2>Insufficient evidence</h2><ul>${(r.insufficientEvidence || [])
+              .slice(0, 20)
+              .map((i) => `<li>${escapeHtml(String(i))}</li>`)
+              .join("")}</ul>`
+          : ""
+      }
+    </section>`;
+  page(req, res, "Books", body);
+}
+
 function rickOverviewPage(req, res) {
   if (!rickGate(req, res)) return;
   const o = readOverview();
@@ -1013,6 +1057,39 @@ const server = http.createServer(async (req, res) => {
         r.opportunities.map((o) => [o.title, o.category, o.confidence, o.trend, o.status, o.validation, o.automationFit, o.nextAction]),
         r.status,
         r.detail,
+      );
+    }
+    if (p === "/rick/books" && method === "GET") return booksOverviewPage(req, res);
+    if (p === "/rick/books/market" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book market opportunities",
+        ["Opportunity", "Genre", "Status", "Confidence"],
+        (r.opportunities || []).map((o) => [o.title, o.genre, o.status, o.confidence]),
+        r.status,
+        r.detail || r.note,
+      );
+    }
+    if (p === "/rick/books/concepts" && method === "GET") {
+      const r = readBooks();
+      return rickTablePage(
+        req,
+        res,
+        "Book concepts",
+        ["Title", "Type", "Genre", "Overall", "Confidence", "Status", "Hook"],
+        (r.concepts || []).map((c) => [
+          c.title,
+          c.bookType,
+          c.genre,
+          c.overall,
+          c.confidence,
+          c.status,
+          c.hook,
+        ]),
+        r.status,
+        r.detail || r.note,
       );
     }
     if (p === "/rick/analytics" && method === "GET") {

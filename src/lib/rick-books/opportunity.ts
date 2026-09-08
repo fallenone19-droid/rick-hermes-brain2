@@ -1,4 +1,4 @@
-import type { BookConceptScore, BookProject } from "@/lib/rick-books/types";
+import type { BookConceptScore, BookProject } from "@/lib/rick-books/legacy-types";
 import { runResearch } from "@/lib/rick-research/pipeline";
 import { formatOpportunityCard } from "@/lib/rick-research/recommend";
 

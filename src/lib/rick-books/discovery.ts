@@ -1,4 +1,4 @@
-import type { BookProject, DiscoveryAnswer } from "@/lib/rick-books/types";
+import type { BookProject, DiscoveryAnswer } from "@/lib/rick-books/legacy-types";
 
 export const DISCOVERY_QUESTIONS: Array<{ id: string; question: string }> = [
   { id: "audience", question: "Who is the primary reader (age band + need)?" },

@@ -1,4 +1,4 @@
-import type { BookProject } from "@/lib/rick-books/types";
+import type { BookProject } from "@/lib/rick-books/legacy-types";
 import {
   answerDiscovery,
   formatDiscoveryStatus,
@@ -10,30 +10,29 @@ import {
   scoreBookOpportunities,
 } from "@/lib/rick-books/opportunity";
 import {
-  buildBlueprint,
-  buildStoryBible,
   challengeBookIdea,
-  formatBlueprint,
-  formatStoryBible,
-  storyBibleToVaultNote,
 } from "@/lib/rick-books/blueprint";
-import {
-  buildComplianceChecklist,
-  buildPublishingPackage,
-  chapterDraftToVaultNote,
-  draftChapter,
-  formatChapterDraft,
-  formatCompliance,
-  formatEditorial,
-  formatPublishingPackage,
-  runEditorial,
-} from "@/lib/rick-books/chapter";
 import {
   createBookProject,
   listBookProjects,
   requireBookProject,
   saveBookProject,
 } from "@/lib/rick-books/store";
+import {
+  compareBookConcepts,
+  decideConcept,
+  refineConcept,
+} from "@/lib/rick-books/concept-engine";
+import { inferBookIntent, runBookMarketResearch } from "@/lib/rick-books/market-research";
+import { getBooksDashboard } from "@/lib/rick-books/read-model";
+import { listConcepts, getSelected } from "@/lib/rick-books/persistence";
+import {
+  projectConceptNote,
+  projectMarketRunNote,
+  projectSelectedNote,
+} from "@/lib/rick-books/obsidian";
+import { stage1DisabledMessage } from "@/lib/rick-books/verification";
+import type { MichaelBookPreferences } from "@/lib/rick-books/contracts";
 
 export type BookPipelineResult = {
   project: BookProject;
@@ -115,97 +114,42 @@ export async function bookChallenge(opts: {
   };
 }
 
-export async function bookBlueprint(opts: {
+export async function bookBlueprint(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(buildBlueprint(project));
-  return {
-    project,
-    text: `${formatBlueprint(project.blueprint!)}\n\nNext: \`book_bible\``,
-  };
+  throw new Error(stage1DisabledMessage("book_blueprint"));
 }
 
-export async function bookBible(opts: {
+export async function bookBible(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(buildStoryBible(project));
-  return {
-    project,
-    text: [
-      formatStoryBible(project.bible!),
-      "",
-      "Next: `book_chapter_draft` (one chapter at a time).",
-      "Vault note proposed under BOOKS/Story Bibles/ (approve to write).",
-    ].join("\n"),
-    vaultNote: {
-      relPath: `BOOKS/Story Bibles/${project.id}.md`,
-      content: storyBibleToVaultNote(project.bible!),
-    },
-  };
+  throw new Error(stage1DisabledMessage("book_bible"));
 }
 
-export async function bookChapterDraft(opts: {
+export async function bookChapterDraft(_opts: {
   projectId: string;
   chapterNumber: number;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(draftChapter(project, opts.chapterNumber));
-  const draft = project.chapters.find(
-    (c) => c.chapterNumber === opts.chapterNumber,
-  )!;
-  return {
-    project,
-    text: [
-      formatChapterDraft(draft),
-      "",
-      "STRAY guard: one chapter via Book Intelligence — not a whole-book factory dump.",
-      "Next: `book_editorial` or draft another chapter.",
-    ].join("\n"),
-    vaultNote: {
-      relPath: `BOOKS/Manuscripts/${project.id}-ch${opts.chapterNumber}.md`,
-      content: chapterDraftToVaultNote(draft),
-    },
-  };
+  throw new Error(stage1DisabledMessage("book_chapter_draft"));
 }
 
-export async function bookEditorial(opts: {
+export async function bookEditorial(_opts: {
   projectId: string;
   chapterNumber?: number;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(runEditorial(project, opts.chapterNumber));
-  return {
-    project,
-    text: `${formatEditorial(project.editorial!)}\n\nNext: \`book_publish_package\` when ready.`,
-  };
+  throw new Error(stage1DisabledMessage("book_editorial"));
 }
 
-export async function bookPublishPackage(opts: {
+export async function bookPublishPackage(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(buildPublishingPackage(project));
-  return {
-    project,
-    text: `${formatPublishingPackage(project.publishing!)}\n\nNext: \`book_compliance\``,
-  };
+  throw new Error(stage1DisabledMessage("book_publish_package"));
 }
 
-export async function bookCompliance(opts: {
+export async function bookCompliance(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
-  let project = await requireBookProject(opts.projectId);
-  project = await saveBookProject(buildComplianceChecklist(project));
-  return {
-    project,
-    text: [
-      formatCompliance(project.compliance!),
-      "",
-      "Publishing still requires Michael L3 approval. Video/Etsy remain STRAY.",
-    ].join("\n"),
-  };
+  throw new Error(stage1DisabledMessage("book_compliance"));
 }
 
 export async function bookStatus(opts?: {
@@ -220,14 +164,124 @@ export async function bookStatus(opts?: {
       `Seed: ${p.seedIdea}`,
       `Discovery answers: ${p.discovery.length}`,
       `Concepts: ${p.concepts.length}`,
-      `Chapters drafted: ${p.chapters.length}`,
-      `Bible: ${p.bible ? "yes" : "no"}`,
+      `Chapters drafted: DISABLED (Stage 1)`,
+      `Bible: DISABLED (Stage 1)`,
       next ? `Next discovery Q: ${next.id}` : "Discovery complete",
+      "",
+      "Prefer book_market_research / book_concept_* Stage 1 tools.",
     ].join("\n");
   }
-  const all = await listBookProjects();
-  if (!all.length) return "No Book Intelligence projects yet. Use book_discover.";
-  return all
-    .map((p) => `- ${p.id} [${p.stage}] ${p.seedIdea.slice(0, 60)}`)
-    .join("\n");
+  const dash = await getBooksDashboard();
+  const legacy = await listBookProjects();
+  return [
+    "=== Books Stage 1 status ===",
+    `Latest market run: ${dash.latestRunId || "none"}`,
+    `Concepts (active buckets): ${dash.buckets.concepts.length}`,
+    `Selected: ${dash.buckets.selectedConcept?.conceptId || "none"}`,
+    `Ready for author interview: ${dash.buckets.readyForAuthorInterview.length}`,
+    `MANUSCRIPT DRAFTING: ${dash.safety.manuscriptDrafting}`,
+    `KDP ACTIONS: ${dash.safety.kdpRetailerActions}`,
+    "",
+    legacy.length
+      ? `Legacy projects: ${legacy.length}`
+      : "No legacy discovery projects",
+  ].join("\n");
+}
+
+export async function bookMarketResearchTool(opts: {
+  intent: string;
+  seedIdea?: string;
+  mode?: "fixture" | "live" | "mixed";
+  count?: number;
+  prefs?: MichaelBookPreferences;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const inferred = inferBookIntent(opts.intent);
+  const result = await runBookMarketResearch({
+    intent: opts.intent,
+    seedIdea: opts.seedIdea || inferred.seedIdea,
+    mode: opts.mode ?? "fixture",
+    count: opts.count,
+    prefs: { ...inferred.prefs, ...opts.prefs },
+  });
+  const vaultNote = projectMarketRunNote(result.run);
+  return { text: result.conversational, vaultNote };
+}
+
+export async function bookConceptGenerateTool(opts: {
+  intent: string;
+  seedIdea?: string;
+  count?: number;
+  mode?: "fixture" | "live" | "mixed";
+}): Promise<{ text: string }> {
+  const result = await runBookMarketResearch({
+    intent: opts.intent,
+    seedIdea: opts.seedIdea,
+    count: opts.count ?? 5,
+    mode: opts.mode ?? "fixture",
+  });
+  const lines = result.concepts.map(
+    (c, i) =>
+      `${i + 1}. [${c.score.overall}] ${c.workingTitle} (${c.bookType}/${c.genre}) — ${c.oneSentenceHook}`,
+  );
+  return {
+    text: ["Generated concepts:", ...lines, "", result.comparison].join("\n"),
+  };
+}
+
+export async function bookConceptCompareTool(opts?: {
+  conceptIds?: string[];
+}): Promise<{ text: string }> {
+  let concepts = await listConcepts({ excludeRejected: true });
+  if (opts?.conceptIds?.length) {
+    concepts = concepts.filter((c) => opts.conceptIds!.includes(c.id));
+  }
+  return { text: compareBookConcepts(concepts.slice(0, 7)) };
+}
+
+export async function bookConceptRefineTool(opts: {
+  conceptId: string;
+  feedback: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const next = await refineConcept(opts);
+  return {
+    text: [
+      `Refined ${next.id} → v${next.version}`,
+      next.oneSentenceHook,
+      next.shortPitch,
+      `Series potential: ${next.seriesPotential}`,
+      "Prior version preserved in decision history.",
+    ].join("\n"),
+    vaultNote: projectConceptNote(next),
+  };
+}
+
+export async function bookConceptSelectTool(opts: {
+  conceptId: string;
+  decision?: "SELECTED" | "REJECTED" | "DEFERRED" | "APPROVED_FOR_AUTHOR_INTERVIEW";
+  reason?: string;
+  feedback?: string;
+}): Promise<{ text: string; vaultNote?: { relPath: string; content: string } }> {
+  const r = await decideConcept({
+    conceptId: opts.conceptId,
+    decision: opts.decision || "APPROVED_FOR_AUTHOR_INTERVIEW",
+    reason: opts.reason,
+    userFeedback: opts.feedback,
+  });
+  return {
+    text: r.text,
+    vaultNote: r.selected ? projectSelectedNote(r.selected) : undefined,
+  };
+}
+
+export async function bookStage1StatusTool(): Promise<{ text: string }> {
+  const selected = await getSelected();
+  const text = await bookStatus();
+  return {
+    text: [
+      text,
+      selected
+        ? `Handoff ready: ${selected.conceptId} → ${selected.handoff.nextStage}`
+        : "No selected concept yet",
+    ].join("\n"),
+  };
 }

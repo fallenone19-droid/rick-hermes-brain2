@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import type { BookProject } from "@/lib/rick-books/types";
+import type { BookProject } from "@/lib/rick-books/legacy-types";
 
 const STORE_PATH = path.join(
   process.cwd(),

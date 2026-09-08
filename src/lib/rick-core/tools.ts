@@ -73,14 +73,14 @@ import {
   bookMarket,
   bookOpportunity,
   bookChallenge,
-  bookBlueprint,
-  bookBible,
-  bookChapterDraft,
-  bookEditorial,
-  bookPublishPackage,
-  bookCompliance,
   bookStatus,
+  bookMarketResearchTool,
+  bookConceptGenerateTool,
+  bookConceptCompareTool,
+  bookConceptRefineTool,
+  bookConceptSelectTool,
 } from "@/lib/rick-books/pipeline";
+import { stage1DisabledMessage } from "@/lib/rick-books/verification";
 import {
   videoDiscoverStart,
   videoDiscoverAnswer,
@@ -921,7 +921,8 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_blueprint",
-      description: "Phase 3: build chapter blueprint from discovery + top concept.",
+      description:
+        "DISABLED in Books Stage 1 — Author Interview & Blueprint is Stage 2.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -934,8 +935,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_bible",
-      description:
-        "Phase 3: build Story Bible. Optionally propose vault write under BOOKS/Story Bibles/.",
+      description: "DISABLED in Books Stage 1 — no Story Bible / manuscript path yet.",
       parameters: {
         type: "object",
         properties: {
@@ -952,8 +952,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_chapter_draft",
-      description:
-        "Phase 3: draft ONE chapter from bible+blueprint. Refuses without bible. Not a whole-book dump.",
+      description: "DISABLED in Books Stage 1 — MANUSCRIPT DRAFTING DISABLED.",
       parameters: {
         type: "object",
         properties: {
@@ -971,7 +970,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_editorial",
-      description: "Phase 3: editorial checklist for a drafted chapter.",
+      description: "DISABLED in Books Stage 1.",
       parameters: {
         type: "object",
         properties: {
@@ -987,7 +986,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_publish_package",
-      description: "Phase 3: build publishing package outline (metadata + AI disclosure notes).",
+      description: "DISABLED in Books Stage 1 — no KDP/publish packaging.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1000,7 +999,7 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_compliance",
-      description: "Phase 3: KDP/publishing compliance checklist. Does not auto-publish.",
+      description: "DISABLED in Books Stage 1 — KDP/retailer actions DISABLED.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
@@ -1013,10 +1012,105 @@ export const RICK_CORE_TOOLS = [
     type: "function",
     function: {
       name: "book_status",
-      description: "Phase 3: list book projects or show one project status.",
+      description: "Books Stage 1 status — market runs, concepts, selected handoff.",
       parameters: {
         type: "object",
         properties: { project_id: { type: "string" } },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_market_research",
+      description:
+        "Books Stage 1: market research + ranked concepts from natural-language intent. No manuscript.",
+      parameters: {
+        type: "object",
+        properties: {
+          intent: { type: "string" },
+          seed_idea: { type: "string" },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+          count: { type: "integer", minimum: 3, maximum: 7 },
+        },
+        required: ["intent"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_generate",
+      description: "Books Stage 1: generate 3–7 book concepts from evidence.",
+      parameters: {
+        type: "object",
+        properties: {
+          intent: { type: "string" },
+          seed_idea: { type: "string" },
+          count: { type: "integer", minimum: 3, maximum: 7 },
+          mode: { type: "string", enum: ["fixture", "live", "mixed"] },
+        },
+        required: ["intent"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_compare",
+      description: "Books Stage 1: compare concepts with visible commercial/creative tradeoffs.",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_ids: { type: "array", items: { type: "string" } },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_refine",
+      description:
+        "Books Stage 1: refine a concept from brainstorm feedback (new version; history preserved).",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_id: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["concept_id", "feedback"],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "book_concept_select",
+      description:
+        "Books Stage 1: select/reject/defer a concept. Selection → READY_FOR_AUTHOR_INTERVIEW only. No manuscript.",
+      parameters: {
+        type: "object",
+        properties: {
+          concept_id: { type: "string" },
+          decision: {
+            type: "string",
+            enum: [
+              "SELECTED",
+              "REJECTED",
+              "DEFERRED",
+              "APPROVED_FOR_AUTHOR_INTERVIEW",
+            ],
+          },
+          reason: { type: "string" },
+          feedback: { type: "string" },
+        },
+        required: ["concept_id"],
         additionalProperties: false,
       },
     },
@@ -3857,7 +3951,7 @@ export async function buildRickSystemPrompt(
     "- Obsidian vault is shared state (Cloud Rick <-> Local Rick)",
     "- Research: use research_run / research_score / research_compare (Phase 2). queue_research still queues asks.",
     "- Videos: use video_discover → … → video_scenes (many short clips) → assemble. Never one-shot long renders.",
-    "- Books: use book_discover → book_market → … → book_chapter_draft (one chapter). Never bulk-generate a whole book.",
+    "- Books Stage 1: use book_market_research / book_concept_generate / book_concept_compare / book_concept_refine / book_concept_select. Ends at READY_FOR_AUTHOR_INTERVIEW. Never draft manuscripts, blueprints, or KDP packages in Stage 1.",
     "- Repurpose: use repurpose_start → analyze → shorts/tiktok/facebook/quotes/blog/email/pinterest → package. Never auto-post.",
     "- Coding: use code_start → … → code_loop (write→run→test→inspect→fix→retest). Never coding-factory dump / auto-deploy.",
     "- Websites: use site_start → brief → type → … → launch/maintain. Never website-factory dump / auto-publish.",
@@ -4207,61 +4301,64 @@ export async function executeRickToolHandler(
       const r = await bookChallenge({ projectId: String(args.project_id ?? "") });
       return r.text;
     }
-    case "book_blueprint": {
-      const r = await bookBlueprint({ projectId: String(args.project_id ?? "") });
-      return r.text;
-    }
-    case "book_bible": {
-      const r = await bookBible({ projectId: String(args.project_id ?? "") });
-      if (args.write_vault === true && r.vaultNote) {
-        const proposal = proposeVaultWrite({
-          relPath: r.vaultNote.relPath,
-          content: r.vaultNote.content,
-          mode: "create",
-        });
-        if (args.approved === true) {
-          const applied = await applyVaultWrite(proposal, { approved: true });
-          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
-        }
-        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
-      }
-      return r.text;
-    }
-    case "book_chapter_draft": {
-      const r = await bookChapterDraft({
-        projectId: String(args.project_id ?? ""),
-        chapterNumber: Number(args.chapter_number ?? 1),
-      });
-      if (args.write_vault === true && r.vaultNote) {
-        const proposal = proposeVaultWrite({
-          relPath: r.vaultNote.relPath,
-          content: r.vaultNote.content,
-          mode: "create",
-        });
-        if (args.approved === true) {
-          const applied = await applyVaultWrite(proposal, { approved: true });
-          return `${r.text}\n\n---\nvault_write=${JSON.stringify(applied)}`;
-        }
-        return `${r.text}\n\n---\nvault_proposal=${JSON.stringify(proposal)}\n(Await Michael approval; pass approved=true to write.)`;
-      }
-      return r.text;
-    }
-    case "book_editorial": {
-      const r = await bookEditorial({
-        projectId: String(args.project_id ?? ""),
-        chapterNumber:
-          args.chapter_number != null ? Number(args.chapter_number) : undefined,
+    case "book_blueprint":
+      return stage1DisabledMessage("book_blueprint");
+    case "book_bible":
+      return stage1DisabledMessage("book_bible");
+    case "book_chapter_draft":
+      return stage1DisabledMessage("book_chapter_draft");
+    case "book_editorial":
+      return stage1DisabledMessage("book_editorial");
+    case "book_publish_package":
+      return stage1DisabledMessage("book_publish_package");
+    case "book_compliance":
+      return stage1DisabledMessage("book_compliance");
+    case "book_market_research": {
+      const r = await bookMarketResearchTool({
+        intent: String(args.intent ?? ""),
+        seedIdea: args.seed_idea != null ? String(args.seed_idea) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        count: args.count != null ? Number(args.count) : undefined,
       });
       return r.text;
     }
-    case "book_publish_package": {
-      const r = await bookPublishPackage({
-        projectId: String(args.project_id ?? ""),
+    case "book_concept_generate": {
+      const r = await bookConceptGenerateTool({
+        intent: String(args.intent ?? ""),
+        seedIdea: args.seed_idea != null ? String(args.seed_idea) : undefined,
+        count: args.count != null ? Number(args.count) : undefined,
+        mode:
+          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
       });
       return r.text;
     }
-    case "book_compliance": {
-      const r = await bookCompliance({ projectId: String(args.project_id ?? "") });
+    case "book_concept_compare": {
+      const ids = Array.isArray(args.concept_ids)
+        ? args.concept_ids.map(String)
+        : undefined;
+      const r = await bookConceptCompareTool({ conceptIds: ids });
+      return r.text;
+    }
+    case "book_concept_refine": {
+      const r = await bookConceptRefineTool({
+        conceptId: String(args.concept_id ?? ""),
+        feedback: String(args.feedback ?? ""),
+      });
+      return r.text;
+    }
+    case "book_concept_select": {
+      const r = await bookConceptSelectTool({
+        conceptId: String(args.concept_id ?? ""),
+        decision: args.decision as
+          | "SELECTED"
+          | "REJECTED"
+          | "DEFERRED"
+          | "APPROVED_FOR_AUTHOR_INTERVIEW"
+          | undefined,
+        reason: args.reason != null ? String(args.reason) : undefined,
+        feedback: args.feedback != null ? String(args.feedback) : undefined,
+      });
       return r.text;
     }
 

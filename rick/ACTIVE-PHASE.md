@@ -1,15 +1,14 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Control Deck Analytics Bridge Stage 1 PASS** — interface contract documented — **STOPPED**  
-**Updated:** 2026-09-07
+**Current:** **Books Stage 1 PASS** — market intelligence & concept selection · **STOPPED**  
+**Updated:** 2026-09-08
 
-## Scores (post Control Deck Analytics Bridge Stage 1)
-Analytics **58** · Feedback **86** · Strategy **85** · Automation **78** · Autonomy **66** · Opp **86**  
-**LIVE CONTROL DECK DATA VERIFIED: NO**  
-**CONTROL DECK SOURCE IN RICK REPO: NO**
+## Scores (post Books Stage 1)
+Books Market Research **78** · Research **85** · Trend **74** · Strategy **89** · Opportunity **87** · Automation **82** · Multi-Agent **60** · Books Overall **64**  
+**LIVE CONTROL DECK → RICK VERIFIED:** YouTube YES · TikTok YES · Meta BLOCKED · Etsy DEFERRED  
 
-## Next (blocked)
-Import/connect the **separate** Control Deck application per `RICK_CONTROL_DECK_INTERFACE_CONTRACT.md`.  
-Do **not** rebuild Control Deck inside Rick.
+## Next (review gate)
+Michael + ChatGPT review before **Books Stage 2 — Author Interview & Book Blueprint**.  
+Do **not** enable manuscript drafting, KDP, publish, or Stage 2 tools yet.
 
-**STOP:** No CD rebuild in Rick · no platform write APIs · no spend · no publish · Michael + ChatGPT review.
+**STOP:** No manuscript · no blueprint/bible · no KDP · no publish · no spend · Etsy deferred · no 200B work.
