@@ -155,9 +155,16 @@ export const LIVE_ACCEPTANCE_STATUSES = [
   "ERROR",
 ];
 
+/**
+ * LIVE_VERIFIED only when full acceptance evidence is recorded
+ * (real provider sync + persistence + Rick bridge). Connector-only
+ * live sync must stay LIVE_CONNECTED / CONNECTED.
+ */
 export function platformAcceptanceStatus(platform) {
-  const verified = settingGet(`live_verified_${platform}`) === "1";
-  if (verified) return "LIVE_VERIFIED";
+  if (settingGet(`live_acceptance_verified_${platform}`) === "1") {
+    return "LIVE_VERIFIED";
+  }
+  // Legacy premature flag without Rick proof → treat as connected only
   const cfg = oauthConfigStatus();
   if (platform === "YouTube") {
     if (!cfg.youtube.clientId) return "NOT_CONFIGURED";
@@ -184,24 +191,42 @@ export function platformAcceptanceStatus(platform) {
 
 export function anyLiveVerified() {
   return (
-    settingGet("live_verified_YouTube") === "1" ||
-    settingGet("live_verified_Facebook") === "1" ||
-    settingGet("live_verified_TikTok") === "1" ||
-    settingGet("live_verified_Etsy") === "1"
+    settingGet("live_acceptance_verified_YouTube") === "1" ||
+    settingGet("live_acceptance_verified_Facebook") === "1" ||
+    settingGet("live_acceptance_verified_TikTok") === "1" ||
+    settingGet("live_acceptance_verified_Etsy") === "1"
   );
 }
 
+/** Mark connector-level live sync success (not full LIVE_VERIFIED). */
+export function markLiveConnected(platform, evidence) {
+  settingSet(`live_sync_ok_${platform}`, "1");
+  settingSet(
+    `live_sync_evidence_${platform}`,
+    redactSecretsInText(JSON.stringify(evidence || {})).slice(0, 2000),
+  );
+  // Clear premature acceptance flags until Rick proof completes
+  settingSet(`live_acceptance_verified_${platform}`, "0");
+  settingSet(`live_verified_${platform}`, "0");
+  if (!anyLiveVerified()) settingSet("any_live_platform_verified", "0");
+}
+
 export function markLiveVerified(platform, evidence) {
+  settingSet(`live_acceptance_verified_${platform}`, "1");
   settingSet(`live_verified_${platform}`, "1");
   settingSet("any_live_platform_verified", "1");
   settingSet(
     `live_evidence_${platform}`,
     redactSecretsInText(JSON.stringify(evidence || {})).slice(0, 2000),
   );
+  settingSet(`live_rick_bridge_verified_${platform}`, evidence?.rickBridgeVerified ? "1" : "0");
 }
 
 export function clearLiveVerified(platform) {
+  settingSet(`live_acceptance_verified_${platform}`, "0");
   settingSet(`live_verified_${platform}`, "0");
+  settingSet(`live_rick_bridge_verified_${platform}`, "0");
+  if (!anyLiveVerified()) settingSet("any_live_platform_verified", "0");
 }
 
 export { SECRET_KEYS };

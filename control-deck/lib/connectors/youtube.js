@@ -58,7 +58,7 @@ export function createYouTubeConnector() {
       }
       return {
         status: "CONNECTED",
-        detail: "Credentials present — live sync not yet verified this session",
+        detail: "LIVE_CONNECTED — credentials present; awaiting verified live sync + Rick proof",
         liveConfigured: true,
         liveVerified: false,
       };

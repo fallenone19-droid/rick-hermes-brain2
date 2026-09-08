@@ -68,13 +68,20 @@ export async function getAllConnectionHealth() {
     const row = getDb()
       .prepare("SELECT * FROM platform_connections WHERE platform = ?")
       .get(platform);
-    const liveVerified = Boolean(row?.live_verified) && status.liveConfigured;
+    const acceptanceVerified = settingGet(`live_acceptance_verified_${platform}`) === "1";
+    const liveSyncOk =
+      row?.data_mode === "LIVE" && Number(row?.records_accepted || 0) > 0;
+    const detail = acceptanceVerified
+      ? "LIVE VERIFIED (provider + Rick)"
+      : liveSyncOk
+        ? row?.detail || "LIVE sync ok — pending Rick verification"
+        : status.detail;
     out.push({
       platform,
-      status: status.status,
-      detail: status.detail,
+      status: liveSyncOk || acceptanceVerified ? "CONNECTED" : status.status,
+      detail,
       liveConfigured: status.liveConfigured,
-      liveVerified,
+      liveVerified: acceptanceVerified,
       dataMode: row?.data_mode || (status.liveConfigured ? "UNAVAILABLE" : "UNAVAILABLE"),
       lastAttempt: row?.last_attempt || null,
       lastSuccess: row?.last_success || null,
@@ -191,10 +198,11 @@ export async function syncPlatform(platform, input = {}) {
     records_accepted: persisted.recordsAccepted || 0,
     records_rejected: persisted.recordsRejected || 0,
     records_duplicate: persisted.recordsDuplicate || 0,
-    live_verified: liveOk ? 1 : 0,
+    // Connector live_ok ≠ Stage 2.1 LIVE_VERIFIED (requires Rick bridge proof)
+    live_verified: 0,
     cursor: persisted.cursor || null,
     detail: liveOk
-      ? "LIVE sync verified"
+      ? "LIVE sync ok — pending Rick verification"
       : persisted.mode === "FIXTURE"
         ? "FIXTURE sync"
         : persisted.mode === "IMPORT"
@@ -221,8 +229,10 @@ export async function syncPlatform(platform, input = {}) {
   );
 
   if (liveOk) {
-    settingSet("any_live_platform_verified", "1");
-    settingSet(`live_verified_${platform}`, "1");
+    settingSet(`live_sync_ok_${platform}`, "1");
+    // Never promote to LIVE_VERIFIED here — acceptance runner + Rick proof only
+    settingSet(`live_acceptance_verified_${platform}`, "0");
+    settingSet(`live_verified_${platform}`, "0");
   }
 
   return persisted;
@@ -239,14 +249,19 @@ export async function syncAllConnectors(input = {}) {
 }
 
 export function liveVerifiedFlags() {
+  // Full LIVE_VERIFIED only after acceptance + Rick bridge (live_acceptance_verified_*)
+  const yt = settingGet("live_acceptance_verified_YouTube") === "1";
+  const fb = settingGet("live_acceptance_verified_Facebook") === "1";
+  const tt = settingGet("live_acceptance_verified_TikTok") === "1";
+  const etsy = settingGet("live_acceptance_verified_Etsy") === "1";
   return {
-    YouTube: settingGet("live_verified_YouTube") === "1",
-    Facebook: settingGet("live_verified_Facebook") === "1",
-    Meta: settingGet("live_verified_Facebook") === "1",
-    TikTok: settingGet("live_verified_TikTok") === "1",
-    Etsy: settingGet("live_verified_Etsy") === "1",
+    YouTube: yt,
+    Facebook: fb,
+    Meta: fb,
+    TikTok: tt,
+    Etsy: etsy,
     KDP: false, // import never LIVE
-    global: settingGet("any_live_platform_verified") === "1",
+    global: yt || fb || tt || etsy || settingGet("any_live_platform_verified") === "1",
   };
 }
 

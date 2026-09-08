@@ -31,7 +31,7 @@ export async function listConnections() {
           : h.liveConfigured
             ? "AUTH_REQUIRED"
             : "NOT_CONFIGURED";
-    const liveVerified = acceptance === "LIVE_VERIFIED" || Boolean(h.liveVerified || flags[p.id]);
+    const liveVerified = acceptance === "LIVE_VERIFIED";
     return {
       id: p.id,
       kind: p.kind,

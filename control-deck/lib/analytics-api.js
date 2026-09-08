@@ -44,11 +44,15 @@ function upstreamFromSource(source, platform, recordId, retrievedAt) {
 }
 
 function periodDefaults() {
-  const end =
-    settingGet("period_end_default") || new Date().toISOString().slice(0, 10);
+  // Always use a rolling window ending today so fresh LIVE syncs are visible.
+  // Stale seeded period_end_default (from first-run) must not hide today's data.
+  const today = new Date().toISOString().slice(0, 10);
+  const configuredEnd = settingGet("period_end_default");
+  const end = !configuredEnd || configuredEnd < today ? today : configuredEnd;
+  const configuredStart = settingGet("period_start_default");
+  const rollingStart = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const start =
-    settingGet("period_start_default") ||
-    new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    configuredStart && configuredStart <= end ? configuredStart : rollingStart;
   return {
     periodStart: new Date(start).toISOString(),
     periodEnd: new Date(end + "T23:59:59.999Z").toISOString(),
@@ -453,10 +457,10 @@ export function healthPayload() {
       `schema_version=${settingGet("schema_version_cache", "1")}`,
       `data_mode=${mode}`,
       `live_platform_data_verified=${anyLive ? "YES" : "NO"}`,
-      `youtube_live=${settingGet("live_verified_YouTube") === "1" ? "YES" : "NO"}`,
-      `meta_live=${settingGet("live_verified_Facebook") === "1" ? "YES" : "NO"}`,
-      `tiktok_live=${settingGet("live_verified_TikTok") === "1" ? "YES" : "NO"}`,
-      `etsy_live=${settingGet("live_verified_Etsy") === "1" ? "YES" : "NO"}`,
+      `youtube_live=${settingGet("live_acceptance_verified_YouTube") === "1" ? "YES" : "NO"}`,
+      `meta_live=${settingGet("live_acceptance_verified_Facebook") === "1" ? "YES" : "NO"}`,
+      `tiktok_live=${settingGet("live_acceptance_verified_TikTok") === "1" ? "YES" : "NO"}`,
+      `etsy_live=${settingGet("live_acceptance_verified_Etsy") === "1" ? "YES" : "NO"}`,
       `kdp_import=${settingGet("kdp_import_verified") === "1" ? "YES" : "NO"}`,
     ].join("; "),
   };

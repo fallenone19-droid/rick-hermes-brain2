@@ -1,8 +1,9 @@
 /**
  * Control Deck Live Acceptance Stage 2.1 audit — final PASS / BLOCKED / FAIL gate.
+ * Reads acceptance flags from Control Deck DB (no secret values printed).
  */
 import { spawnSync } from "node:child_process";
-import { writeFileSync, existsSync, readFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 
 const smoke = spawnSync(
@@ -12,6 +13,36 @@ const smoke = spawnSync(
 );
 console.log(smoke.stdout);
 if (smoke.stderr) console.error(smoke.stderr);
+
+const liveProbe = spawnSync(
+  "node",
+  [
+    "--no-warnings",
+    "-e",
+    `
+    import { platformAcceptanceStatus, anyLiveVerified, oauthConfigStatus } from './control-deck/lib/oauth-store.js';
+    import { settingGet } from './control-deck/lib/db.js';
+    const cfg = oauthConfigStatus();
+    console.log(JSON.stringify({
+      any: anyLiveVerified(),
+      YouTube: platformAcceptanceStatus('YouTube'),
+      Facebook: platformAcceptanceStatus('Facebook'),
+      TikTok: platformAcceptanceStatus('TikTok'),
+      Etsy: platformAcceptanceStatus('Etsy'),
+      rickBridge: settingGet('live_rick_bridge_verified_YouTube') === '1',
+      youtubeConfigured: Boolean(cfg.youtube.clientId && (cfg.youtube.accessToken || cfg.youtube.refreshToken)),
+    }));
+    `,
+  ],
+  { cwd: process.cwd(), encoding: "utf8" },
+);
+let liveState: any = {};
+try {
+  const line = (liveProbe.stdout || "").trim().split("\n").filter(Boolean).pop();
+  liveState = line ? JSON.parse(line) : {};
+} catch {
+  liveState = {};
+}
 
 const cyber = spawnSync("npm", ["run", "smoke:cyber-stage5"], {
   cwd: process.cwd(),
@@ -34,55 +65,17 @@ const cyberPass = /PASS/.test(cyber.stdout + cyber.stderr) && cyber.status === 0
 const autonomyPass = /PASS/.test(autonomy.stdout + autonomy.stderr) && autonomy.status === 0;
 const cdAPass = /PASS/.test(cdAnalytics.stdout + cdAnalytics.stderr) && cdAnalytics.status === 0;
 
-// Detect LIVE_VERIFIED from Control Deck settings if present
-function liveFlag(platform: string): boolean {
-  try {
-    // Prefer process marker from smoke JSON
-    const m = (smoke.stdout || "").match(/"overall":\s*"([^"]+)"/);
-    void m;
-  } catch {
-    /* */
-  }
-  return false;
-}
-
-const credKeys = [
-  "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET",
-  "YOUTUBE_ACCESS_TOKEN",
-  "FACEBOOK_APP_ID",
-  "FACEBOOK_ACCESS_TOKEN",
-  "TIKTOK_CLIENT_KEY",
-  "TIKTOK_ACCESS_TOKEN",
-  "ETSY_CLIENT_ID",
-  "ETSY_ACCESS_TOKEN",
-];
-const envHas = credKeys.some((k) => Boolean(process.env[k]));
-let fileHas = false;
-for (const f of [".env.local", "control-deck/.env"]) {
-  const p = path.join(process.cwd(), f);
-  if (!existsSync(p)) continue;
-  const txt = readFileSync(p, "utf8");
-  for (const k of credKeys) {
-    const m = txt.match(new RegExp(`^${k}=(.+)$`, "m"));
-    if (m && m[1].trim()) fileHas = true;
-  }
-}
-
-const anyLiveVerified = liveFlag("YouTube") || liveFlag("Facebook") || liveFlag("TikTok") || liveFlag("Etsy");
-const blockedByCreds = !anyLiveVerified && !envHas && !fileHas;
-
-const youtube = anyLiveVerified ? "LIVE_VERIFIED" : "NOT_CONFIGURED";
-const meta = "NOT_CONFIGURED";
-const tiktok = "NOT_CONFIGURED";
-const etsy = "NOT_CONFIGURED";
+const youtube = liveState.YouTube || "NOT_CONFIGURED";
+const meta = liveState.Facebook || "NOT_CONFIGURED";
+const tiktok = liveState.TikTok || "NOT_CONFIGURED";
+const etsy = liveState.Etsy || "NOT_CONFIGURED";
+const anyLiveVerified = Boolean(liveState.any) || youtube === "LIVE_VERIFIED";
 
 let overall: "PASS" | "BLOCKED" | "FAIL" = "BLOCKED";
 if (!smokePass || !autonomyPass || !cdAPass) overall = "FAIL";
 else if (anyLiveVerified) overall = "PASS";
 else overall = "BLOCKED";
 
-const na = "FAIL";
 const passIfLive = overall === "PASS" ? "PASS" : "FAIL";
 
 const audit = `
@@ -131,8 +124,14 @@ DISABLED
 AUTONOMOUS SPENDING:
 DISABLED
 
-Reason: ${blockedByCreds ? "LIVE CREDENTIALS / OAUTH SETUP REQUIRED" : overall === "FAIL" ? "REGRESSION FAILURE" : "see evidence"}
-smoke_exit=${smoke.status} cyber=${cyber.status} autonomy=${autonomy.status} cd_analytics=${cdAnalytics.status}
+Reason: ${
+  overall === "PASS"
+    ? "At least one platform LIVE_VERIFIED end-to-end"
+    : overall === "FAIL"
+      ? "REGRESSION FAILURE"
+      : "LIVE CREDENTIALS / OAUTH SETUP REQUIRED"
+}
+smoke_exit=${smoke.status} cyber=${cyber.status} autonomy=${autonomy.status} cd_analytics=${cdAnalytics.status} rick_bridge=${liveState.rickBridge ? "YES" : "NO"}
 `.trim();
 
 console.log("\n" + audit);
