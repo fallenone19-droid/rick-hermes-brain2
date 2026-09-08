@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Development Automation Live Acceptance PASS** (Discord live NOT VERIFIED) — **STOPPED for review**  
+**Current:** **Notification Production Dedupe & Status PASS** — **STOPPED for review**  
 **Updated:** 2026-09-08
 
 ## Books status (canonical)
@@ -9,4 +9,4 @@
 - **NEXT APPROVED STAGE: NONE**
 - **AUTO-CONTINUE: NO**
 
-**STOP:** No Books Stage 6 · no spend · no publish · no deploy · live Discord webhook optional for re-verify.
+**STOP:** No Books Stage 6 · no spend · no publish · no deploy · live Discord verified with persistent dedupe.
