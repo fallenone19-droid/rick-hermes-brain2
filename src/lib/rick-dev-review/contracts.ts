@@ -106,7 +106,14 @@ export type ReviewDecision = {
 
 export type ReviewProviderRawResult = {
   ok: boolean;
-  status?: typeof REVIEW_PROVIDER_NOT_CONFIGURED | "OK" | "TIMEOUT" | "ERROR" | "MALFORMED";
+  status?:
+    | typeof REVIEW_PROVIDER_NOT_CONFIGURED
+    | "OK"
+    | "TIMEOUT"
+    | "ERROR"
+    | "MALFORMED"
+    | "QUOTA"
+    | "RATE_LIMITED";
   provider: string;
   model?: string;
   /** Structured partial decision fields from provider (may be incomplete) */

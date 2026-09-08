@@ -81,7 +81,7 @@ export class OpenAIReviewProvider implements ReviewProvider {
     if (result.status === "RATE_LIMITED" || result.status === "QUOTA") {
       return {
         ok: false,
-        status: "ERROR",
+        status: result.status,
         provider: this.name,
         model: result.model || model,
         error: result.error || result.status,

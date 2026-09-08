@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-08T21:54:06.629Z",
+  "updatedAt": "2026-09-08T22:09:14.332Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -65,7 +65,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
-      "notes": "PASS — Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
+      "notes": "PASS — Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing. | auto-review HUMAN_REVIEW_REQUIRED rev_d955c6b3902e4602: PROVIDER_QUOTA_EXHAUSTED | auto-review HUMAN_REVIEW_REQUIRED rev_7398d634e9844456: PROVIDER_QUOTA_EXHAUSTED — REVIEW_PAUSED_RECOVERABLE | auto-review APPROVE rev_92d7452b840f4f89",
       "reviewCompleted": true,
       "reviewApproved": true,
       "automatedReviewAllowed": true,
