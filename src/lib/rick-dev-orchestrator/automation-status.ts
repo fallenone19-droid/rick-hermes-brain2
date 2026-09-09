@@ -1,16 +1,25 @@
 /**
  * Operator-facing automation status — plain English, one glance.
+ * Stage 2.2 adds AUTO-APPROVAL / SOURCE OUTPUT / PR / MERGE sections.
  */
 import { loadAutomationState } from "./automation-state";
 import { loadCheckpoint } from "./persistence";
 import { loadPendingApproval } from "./pending-approval";
 import { loadPendingReview } from "./pending-review";
 import { loadResumeState } from "./quota-recovery";
-import { ensureCanonicalRoadmap, getStage, nextApprovedStage } from "./roadmap";
+import {
+  ensureCanonicalRoadmap,
+  getStage,
+  nextApprovedStage,
+  nextPlannedStage,
+} from "./roadmap";
 import { ensureRepoFreshness } from "./repo-freshness";
 import { loadLastRun } from "./run-ledger";
 import { ensureScorecard } from "./scorecard";
 import { loadEffectiveRoadmap } from "./stage-runtime";
+import { loadDevelopmentOutput } from "./development-output";
+import { evaluateAutoApprovalEligibility, hashRoadmap, hashStageSpec } from "./auto-approval-policy";
+import { loadStageSpec } from "./persistence";
 
 export async function formatAutomationStatus(opts?: {
   skipFetch?: boolean;
@@ -23,6 +32,7 @@ export async function formatAutomationStatus(opts?: {
   const resume = await loadResumeState();
   const lastRun = await loadLastRun();
   const checkpoint = await loadCheckpoint();
+  const devOut = await loadDevelopmentOutput();
 
   let freshnessLine = "SOURCE: (freshness not probed)";
   try {
@@ -70,19 +80,89 @@ export async function formatAutomationStatus(opts?: {
   const autoState =
     automation.state === "IDLE" && resume
       ? "PAUSED_RECOVERABLE"
-      : automation.state;
+      : automation.state === "WAITING_MERGE" ||
+          devOut.status === "MERGE_PENDING"
+        ? "WAITING_MERGE"
+        : automation.state;
 
-  const nextAction =
+  // Auto-approval evaluation for next planned (informational)
+  let autoApprLine = "not evaluated";
+  let autoApprReason = "";
+  const evalTarget =
+    nextPlannedStage(roadmap, lastPass?.id || null) || nextPlanned;
+  if (evalTarget && evalTarget.status === "PLANNED") {
+    const spec = await loadStageSpec(evalTarget.id);
+    const rh = hashRoadmap(roadmap);
+    const sh = hashStageSpec(spec);
+    const el = evaluateAutoApprovalEligibility({
+      roadmap,
+      stage: evalTarget,
+      stageSpec: spec,
+      priorStageId: lastPass?.id || null,
+      priorStageStatus: lastPass?.status || null,
+      priorReviewDecision:
+        lastPass?.reviewApproved || pendingReview.status === "APPLIED"
+          ? "APPROVE"
+          : pendingReview.deterministicValidationStatus,
+      priorReviewId: pendingReview.reviewId,
+      deterministicValidationStatus:
+        pendingReview.deterministicValidationStatus ||
+        (lastPass?.reviewApproved ? "APPROVE" : null),
+      unresolvedHighCritical: false,
+      roadmapHash: rh,
+      expectedRoadmapHash: rh,
+      stageSpecHash: sh,
+      expectedStageSpecHash: sh,
+      sourceCommit: automation.sourceCommit,
+      expectedSourceCommit: automation.sourceCommit,
+      unexpectedDirty: false,
+    });
+    autoApprLine = el.eligible ? "eligible" : "denied";
+    autoApprReason = el.eligible
+      ? el.reasons[0] || "policy ok"
+      : el.blockingGates[0] || el.reasons[0] || "denied";
+  }
+
+  const sourceOutLabel =
+    devOut.status === "NONE"
+      ? "none"
+      : devOut.status === "VERIFIED"
+        ? "verified"
+        : devOut.status;
+
+  const mergeLabel =
+    devOut.mergeDecision ||
+    (devOut.status === "MERGE_PENDING"
+      ? "HUMAN"
+      : devOut.status === "BLOCKED"
+        ? "BLOCKED"
+        : "n/a");
+
+  let nextAction =
     automation.nextRequiredAction ||
-    (nextApproved
-      ? `Run approved stage ${nextApproved.id}`
-      : pendingApproval.status === "APPROVED" && pendingApproval.stageId
-        ? `Automation wake will consume approval for ${pendingApproval.stageId}`
-      : pendingApproval.status === "REQUESTED"
-        ? `Approve or reject ${pendingApproval.approvalId}`
-        : pendingReview.status === "READY" || pendingReview.status === "SUBMITTED"
-          ? `Resume pending review for ${pendingReview.stageId}`
-          : "No approved work — waiting");
+    (devOut.status === "MERGE_PENDING" && devOut.prId
+      ? `Waiting for PR ${devOut.prId} merge; no stage rerun required.`
+      : nextApproved
+        ? `Run approved stage ${nextApproved.id}`
+        : pendingApproval.status === "APPROVED" && pendingApproval.stageId
+          ? `Automation wake will consume approval for ${pendingApproval.stageId}`
+          : pendingApproval.status === "REQUESTED"
+            ? `Approve or reject ${pendingApproval.approvalId}`
+            : pendingReview.status === "READY" ||
+                pendingReview.status === "SUBMITTED"
+              ? `Resume pending review for ${pendingReview.stageId}`
+              : evalTarget && autoApprLine === "eligible"
+                ? `Next stage ${evalTarget.id} is safe-auto-approval eligible and will start on next wake (after prior PASS+APPROVE).`
+                : "No approved work — waiting");
+
+  if (
+    typeof nextAction === "string" &&
+    nextAction.startsWith("Waiting for PR")
+  ) {
+    // keep plain English
+  } else if (devOut.status === "MERGE_PENDING" && devOut.prId) {
+    nextAction = `Waiting for PR ${devOut.prId} merge; no stage rerun required.`;
+  }
 
   const autoContinue =
     nextApproved?.allowedAutoContinue && nextApproved.status === "APPROVED"
@@ -109,6 +189,24 @@ export async function formatAutomationStatus(opts?: {
     "NEXT APPROVED:",
     `  ${nextApproved ? `${nextApproved.id} — ${nextApproved.name}` : "NONE"}`,
     "",
+    "AUTO-APPROVAL:",
+    `  ${autoApprLine}`,
+    `  next stage: ${evalTarget?.id || "none"}`,
+    `  reason: ${autoApprReason || "n/a"}`,
+    "",
+    "SOURCE OUTPUT:",
+    `  ${sourceOutLabel}`,
+    "",
+    "PR:",
+    `  ${devOut.prId || "none"}`,
+    `  branch: ${devOut.branch || "n/a"}`,
+    `  target: ${devOut.targetBranch || "main"}`,
+    `  merge eligibility: ${devOut.mergeEligible == null ? "n/a" : devOut.mergeEligible}`,
+    "",
+    "MERGE:",
+    `  ${mergeLabel}`,
+    `  reason: ${devOut.mergeReason || "n/a"}`,
+    "",
     "PENDING REVIEW:",
     `  ${pendingReview.status === "NOT_REQUIRED" || !pendingReview.stageId ? "no" : `yes — ${pendingReview.status} (${pendingReview.stageId})`}`,
     "",
@@ -128,7 +226,10 @@ export async function formatAutomationStatus(opts?: {
     `  ${autoContinue}`,
     "",
     "BOOKS STAGE 7:",
-    `  ${plannedBooks7?.status || "missing"} / NOT EXECUTED by automation Stage 2`,
+    `  ${plannedBooks7?.status || "missing"} / NOT EXECUTED by automation Stage 2.2`,
+    "",
+    "LEARNING SYSTEM PHASE A:",
+    `  ${getStage(roadmap, "learning-system-phase-a")?.status || "missing"} / NOT EXECUTED`,
     "",
     "SAFETY:",
     "  platform writes: DISABLED",

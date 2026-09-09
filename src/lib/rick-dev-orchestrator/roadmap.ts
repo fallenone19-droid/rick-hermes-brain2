@@ -37,6 +37,9 @@ function stage(
         | "reviewApproved"
         | "automatedReviewAllowed"
         | "requiresHumanReview"
+        | "autoApprovalEligible"
+        | "autoMergeEligible"
+        | "humanGate"
       >
     >,
 ): RoadmapStage {
@@ -53,6 +56,10 @@ function stage(
     reviewApproved: partial.reviewApproved,
     automatedReviewAllowed: partial.automatedReviewAllowed,
     requiresHumanReview: partial.requiresHumanReview,
+    // Stage 2.2 defaults — fail closed; only synthetic fixtures opt in explicitly
+    autoApprovalEligible: partial.autoApprovalEligible ?? false,
+    autoMergeEligible: partial.autoMergeEligible ?? false,
+    humanGate: partial.humanGate ?? false,
     id: partial.id,
     name: partial.name,
     lane: partial.lane,
@@ -505,6 +512,8 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       requiresHumanReview: false,
       reviewCompleted: true,
       reviewApproved: true,
+      autoApprovalEligible: false,
+      autoMergeEligible: false,
       smokeCommands: ["npm run smoke:dev-automation-stage2"],
       auditCommands: ["npm run audit:dev-automation-stage2"],
       regressionCommands: [
@@ -515,6 +524,76 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       ],
       notes:
         "PASS — Persistent unattended loop. Chat-independent resume, fresh-main sync, pending review/approval, Discord dedupe, quota recovery. Books Stage 7 NOT EXECUTED. reviewAfter=true STOP for Michael + ChatGPT.",
+    }),
+
+    // Stage 2.2 synthetic fixtures ONLY — not real business stages.
+    // Sequences 191–193 sit in the test gap before books; dependOn is authoritative.
+    // Explicitly autoApprovalEligible; do NOT enable learning-system-phase-a.
+    stage({
+      id: "automation-safe-stage-a",
+      name: "Automation Safe Fixture Stage A",
+      lane: "development",
+      status: "PLANNED",
+      sequence: 191,
+      dependsOn: ["dev-automation-stage2"],
+      reviewAfter: false,
+      allowedAutoContinue: true,
+      autoApprovalEligible: true,
+      autoMergeEligible: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      humanGate: false,
+      smokeCommands: ["fixture:smoke"],
+      auditCommands: ["fixture:audit"],
+      notes:
+        "TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not learning-system. Not Books.",
+    }),
+    stage({
+      id: "automation-safe-stage-b",
+      name: "Automation Safe Fixture Stage B",
+      lane: "development",
+      status: "PLANNED",
+      sequence: 192,
+      dependsOn: ["automation-safe-stage-a"],
+      reviewAfter: false,
+      allowedAutoContinue: true,
+      autoApprovalEligible: true,
+      autoMergeEligible: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      humanGate: false,
+      smokeCommands: ["fixture:smoke"],
+      auditCommands: ["fixture:audit"],
+      notes:
+        "TEST_ONLY — Stage 2.2 synthetic safe fixture B. Auto-approval eligible after A PASS+review. Not learning-system. Not Books.",
+    }),
+    stage({
+      id: "automation-safe-automerge-fixture",
+      name: "Automation Safe Auto-Merge Fixture",
+      lane: "development",
+      status: "PLANNED",
+      sequence: 193,
+      dependsOn: ["automation-safe-stage-b"],
+      reviewAfter: false,
+      allowedAutoContinue: false,
+      autoApprovalEligible: true,
+      autoMergeEligible: true,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      humanGate: false,
+      smokeCommands: ["fixture:smoke"],
+      auditCommands: ["fixture:audit"],
+      notes:
+        "TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Default production stages remain autoMergeEligible=false.",
     }),
 
     stage({
@@ -1191,6 +1270,32 @@ export function nextApprovedStage(
     ) ||
     sorted.find((s) => s.status === "APPROVED") ||
     null
+  );
+}
+
+/**
+ * Exact next canonical PLANNED stage after a completed stage (by sequence / dependsOn).
+ * Does not invent stages — only returns an already-existing roadmap entry.
+ */
+export function nextPlannedStage(
+  roadmap: BuildRoadmap,
+  afterId?: string | null,
+): RoadmapStage | null {
+  const sorted = [...roadmap.stages].sort((a, b) => a.sequence - b.sequence);
+  const after = afterId ? getStage(roadmap, afterId) : null;
+  const afterSeq = after?.sequence ?? -1;
+  // Prefer stages that explicitly depend on afterId
+  if (afterId) {
+    const dep = sorted.find(
+      (s) =>
+        s.status === "PLANNED" &&
+        s.dependsOn.includes(afterId) &&
+        s.sequence > afterSeq,
+    );
+    if (dep) return dep;
+  }
+  return (
+    sorted.find((s) => s.status === "PLANNED" && s.sequence > afterSeq) || null
   );
 }
 

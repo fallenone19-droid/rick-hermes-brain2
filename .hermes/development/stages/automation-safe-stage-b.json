@@ -1,0 +1,29 @@
+{
+  "id": "automation-safe-stage-b",
+  "name": "Automation Safe Fixture Stage B",
+  "lane": "development",
+  "goal": "TEST_ONLY Stage 2.2 synthetic safe internal fixture B",
+  "requirements": ["automation-safe-stage-a PASS", "No money/publish/deploy"],
+  "deliverables": ["fixture smoke/audit PASS"],
+  "forbiddenWork": [
+    "money",
+    "publish",
+    "deploy",
+    "credentials",
+    "learning-system-phase-a",
+    "books-stage7",
+    "books-stage8"
+  ],
+  "smokeCommands": ["fixture:smoke"],
+  "auditCommands": ["fixture:audit"],
+  "regressionCommands": [],
+  "expectedReportFields": ["PASS"],
+  "scoreAreas": ["Automation"],
+  "stopCondition": "TEST_ONLY fixture",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    ".hermes/development/reports/",
+    "src/lib/rick-dev-orchestrator/"
+  ]
+}

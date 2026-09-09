@@ -9,6 +9,7 @@ import { isReviewResumable, loadPendingReview } from "./pending-review";
 import { loadResumeState } from "./quota-recovery";
 import { nextApprovedStage, getStage } from "./roadmap";
 import type { RepoFreshnessResult } from "./repo-freshness";
+import { loadDevelopmentOutput } from "./development-output";
 
 export type ResumeDecision =
   | { action: "NO_WORK"; detail: string }
@@ -17,6 +18,8 @@ export type ResumeDecision =
   | { action: "RESUME_VERIFICATION"; stageId: string; detail: string }
   | { action: "RESUME_OPENAI_REVIEW"; stageId: string; reviewId: string | null; detail: string }
   | { action: "WAIT_FOR_APPROVAL"; stageId: string | null; approvalId: string | null; detail: string }
+  | { action: "WAIT_FOR_MERGE"; stageId: string | null; prId: string | null; detail: string }
+  | { action: "RECONCILE_MERGE"; stageId: string | null; prId: string | null; detail: string }
   | { action: "RETRY_RECOVERABLE"; stageId: string | null; reason: string; detail: string }
   | { action: "STOP_BLOCKED"; reason: string; detail: string }
   | { action: "STOP_HUMAN_REVIEW_REQUIRED"; stageId: string | null; detail: string }
@@ -98,6 +101,29 @@ export async function decideResumeAction(opts: {
     };
   }
 
+  // Stage 2.2 — merge wait / reconcile before starting new stage work
+  const devOut = await loadDevelopmentOutput();
+  if (
+    devOut.status === "MERGE_PENDING" ||
+    devOut.status === "PR_CREATED" ||
+    automation.state === "WAITING_MERGE"
+  ) {
+    if (devOut.prId) {
+      return {
+        action: "RECONCILE_MERGE",
+        stageId: devOut.stageId,
+        prId: devOut.prId,
+        detail: `Waiting/reconciling merge for PR ${devOut.prId} (no stage rerun)`,
+      };
+    }
+    return {
+      action: "WAIT_FOR_MERGE",
+      stageId: devOut.stageId,
+      prId: null,
+      detail: "WAITING_MERGE — no PR id yet",
+    };
+  }
+
   const pendingReview = await loadPendingReview();
   if (isReviewResumable(pendingReview.status) && pendingReview.stageId) {
     return {
@@ -159,6 +185,17 @@ export async function decideResumeAction(opts: {
         action: "STOP_BLOCKED",
         reason: "BOOKS_STAGE_7_GUARD",
         detail: "Refusing to start books-stage7 during Automation Stage 2",
+      };
+    }
+    // Do not auto-start learning-system during Stage 2.2 implementation
+    if (
+      next.id === "learning-system-phase-a" &&
+      process.env.RICK_ALLOW_LEARNING_PHASE_A !== "1"
+    ) {
+      return {
+        action: "NO_WORK",
+        detail:
+          "learning-system-phase-a is APPROVED but Stage 2.2 refuses execution (guard)",
       };
     }
     return {

@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-09T13:06:37Z",
+  "updatedAt": "2026-09-09T13:47:26.647Z",
   "currentStageId": "dev-automation-stage2",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -18,7 +18,7 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/dev-orchestrator-stage1.json",
-      "notes": "PASS \u2014 orchestrator built; awaiting next stage approval (none yet)",
+      "notes": "PASS — orchestrator built; awaiting next stage approval (none yet)",
       "reviewCompleted": true,
       "reviewApproved": true,
       "id": "dev-orchestrator-stage1",
@@ -31,7 +31,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -50,7 +53,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -65,13 +71,13 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/dev-automation-bridge-stage1.json",
-      "notes": "PASS \u2014 Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
+      "notes": "PASS — Auto-review bridge complete. Fail closed; cannot invent next-stage approvals; money/publish/deploy still human-gated. Do not rerun unless repairing.",
       "reviewCompleted": true,
       "reviewApproved": true,
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "dev-automation-bridge-stage1",
-      "name": "Rick Development Automation Bridge Stage 1 \u2014 Auto-Review",
+      "name": "Rick Development Automation Bridge Stage 1 — Auto-Review",
       "lane": "development",
       "status": "PASS",
       "sequence": 15,
@@ -82,7 +88,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -94,11 +103,11 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/automation-test-safe-stage.json",
-      "notes": "PASS / TEST_ONLY \u2014 Synthetic acceptance fixture for Dev Automation Stage 2/2.1. Executed successfully (run_automation-test-safe-stage_mtu2rrfe_qtw1). Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
+      "notes": "PASS / TEST_ONLY — Synthetic acceptance fixture for Dev Automation Stage 2/2.1. Executed successfully (run_automation-test-safe-stage_mtu2rrfe_qtw1). Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "automation-test-safe-stage",
-      "name": "Automation Test \u2014 Safe Synthetic Stage",
+      "name": "Automation Test — Safe Synthetic Stage",
       "lane": "development",
       "status": "PASS",
       "sequence": 16,
@@ -111,7 +120,10 @@
       "externalSetupGate": false,
       "moneyGate": false,
       "reviewCompleted": true,
-      "reviewApproved": true
+      "reviewApproved": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -123,11 +135,11 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/automation-test-money-stage.json",
-      "notes": "COMPLETE / TEST_ONLY \u2014 Negative money-gate fixture for auto-review acceptance. Not a real development stage. Do not approve or execute as roadmap work.",
+      "notes": "COMPLETE / TEST_ONLY — Negative money-gate fixture for auto-review acceptance. Not a real development stage. Do not approve or execute as roadmap work.",
       "automatedReviewAllowed": false,
       "requiresHumanReview": true,
       "id": "automation-test-money-stage",
-      "name": "Automation Test \u2014 Money Gate Negative",
+      "name": "Automation Test — Money Gate Negative",
       "lane": "development",
       "status": "COMPLETE",
       "sequence": 17,
@@ -140,7 +152,10 @@
       "externalSetupGate": false,
       "moneyGate": true,
       "reviewCompleted": true,
-      "reviewApproved": false
+      "reviewApproved": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -155,7 +170,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/dev-automation-live-acceptance.json",
-      "notes": "PASS \u2014 Live Acceptance complete. Discord live NOT VERIFIED in cloud without webhook. Books Stage 6 untouched. Do not rerun unless repairing.",
+      "notes": "PASS — Live Acceptance complete. Discord live NOT VERIFIED in cloud without webhook. Books Stage 6 untouched. Do not rerun unless repairing.",
       "reviewCompleted": true,
       "reviewApproved": true,
       "automatedReviewAllowed": true,
@@ -172,7 +187,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -189,11 +207,11 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/dev-automation-stage2.json",
-      "notes": "PASS \u2014 Persistent unattended loop. Chat-independent resume, fresh-main sync, pending review/approval, Discord dedupe, quota recovery. Books Stage 7 NOT EXECUTED. reviewAfter=true STOP for Michael + ChatGPT.",
+      "notes": "PASS — Persistent unattended loop. Chat-independent resume, fresh-main sync, pending review/approval, Discord dedupe, quota recovery. Books Stage 7 NOT EXECUTED. reviewAfter=true STOP for Michael + ChatGPT.",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "dev-automation-stage2",
-      "name": "Rick Development Automation Stage 2 \u2014 Persistent Unattended Loop",
+      "name": "Rick Development Automation Stage 2 — Persistent Unattended Loop",
       "lane": "development",
       "status": "PASS",
       "sequence": 19,
@@ -206,7 +224,10 @@
       "externalSetupGate": false,
       "moneyGate": false,
       "reviewCompleted": true,
-      "reviewApproved": true
+      "reviewApproved": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -224,7 +245,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -242,7 +266,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -260,7 +287,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -278,7 +308,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -296,7 +329,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -314,7 +350,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -332,7 +371,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -350,7 +392,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -368,7 +413,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -386,7 +434,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -404,7 +455,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -422,7 +476,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -441,7 +498,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -454,7 +514,7 @@
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage1.json",
       "id": "books-stage1",
-      "name": "Rick Books Stage 1 \u2014 Market Intelligence",
+      "name": "Rick Books Stage 1 — Market Intelligence",
       "lane": "books",
       "status": "PASS",
       "sequence": 200,
@@ -463,7 +523,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -476,7 +539,7 @@
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage2.json",
       "id": "books-stage2",
-      "name": "Rick Books Stage 2 \u2014 Author Interview & Blueprint",
+      "name": "Rick Books Stage 2 — Author Interview & Blueprint",
       "lane": "books",
       "status": "PASS",
       "sequence": 210,
@@ -487,7 +550,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -504,11 +570,11 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage3.json",
-      "notes": "PASS \u2014 completed and independently reviewed. Do NOT rerun. Do NOT treat as next runnable stage.",
+      "notes": "PASS — completed and independently reviewed. Do NOT rerun. Do NOT treat as next runnable stage.",
       "reviewCompleted": true,
       "reviewApproved": true,
       "id": "books-stage3",
-      "name": "Rick Books Stage 3 \u2014 Book Bible & Long-Form Continuity",
+      "name": "Rick Books Stage 3 — Book Bible & Long-Form Continuity",
       "lane": "books",
       "status": "PASS",
       "sequence": 220,
@@ -519,7 +585,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -537,12 +606,12 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage4.json",
-      "notes": "PASS \u2014 reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 APPROVED for editorial.",
+      "notes": "PASS — reviewCompleted+reviewApproved. Do NOT rerun. Stage 5 APPROVED for editorial.",
       "reviewCompleted": true,
       "reviewApproved": true,
       "automatedReviewAllowed": true,
       "id": "books-stage4",
-      "name": "Rick Books Stage 4 \u2014 Drafting Factory",
+      "name": "Rick Books Stage 4 — Drafting Factory",
       "lane": "books",
       "status": "PASS",
       "sequence": 230,
@@ -553,7 +622,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -572,13 +644,13 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage5.json",
-      "notes": "PASS \u2014 Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Do not rerun.",
+      "notes": "PASS — Editorial System + reviewApproved. EDIT != CANON until ACCEPT. Do not rerun.",
       "reviewCompleted": true,
       "reviewApproved": true,
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "books-stage5",
-      "name": "Rick Books Stage 5 \u2014 Editorial System",
+      "name": "Rick Books Stage 5 — Editorial System",
       "lane": "books",
       "status": "PASS",
       "sequence": 240,
@@ -589,7 +661,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [
@@ -606,11 +681,11 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage6.json",
-      "notes": "APPROVED \u2014 Publishing Prep only. PUBLISHING PREP != PUBLISHING. KDP/retailer writes/spend/deploy DISABLED. reviewAfter=true STOP. | auto-review HUMAN_REVIEW_REQUIRED rev_a5e622f3839e498b: All required implementation and deliverables for Books Stage 6 have been completed and verified. Smoke tests, audits, security, and autonomy regressions all passed with no issues. Safety gates are intact with no unauthorized publishing or spending enabled. The stage complies fully with its scope of preparing publishing-ready artifacts without live retailer actions. Evidence is sufficient and consistent. No blockers or human gates are present. The next planned stage 'learning-system-phase-a' is recommended for progression. | auto-review APPROVE rev_b7a103643eb84619",
+      "notes": "APPROVED — Publishing Prep only. PUBLISHING PREP != PUBLISHING. KDP/retailer writes/spend/deploy DISABLED. reviewAfter=true STOP. | auto-review HUMAN_REVIEW_REQUIRED rev_a5e622f3839e498b: All required implementation and deliverables for Books Stage 6 have been completed and verified. Smoke tests, audits, security, and autonomy regressions all passed with no issues. Safety gates are intact with no unauthorized publishing or spending enabled. The stage complies fully with its scope of preparing publishing-ready artifacts without live retailer actions. Evidence is sufficient and consistent. No blockers or human gates are present. The next planned stage 'learning-system-phase-a' is recommended for progression. | auto-review APPROVE rev_b7a103643eb84619",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "books-stage6",
-      "name": "Rick Books Stage 6 \u2014 Publishing Prep",
+      "name": "Rick Books Stage 6 — Publishing Prep",
       "lane": "books",
       "status": "PASS",
       "sequence": 250,
@@ -623,7 +698,10 @@
       "externalSetupGate": false,
       "moneyGate": false,
       "reviewCompleted": true,
-      "reviewApproved": true
+      "reviewApproved": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -640,11 +718,11 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage7.json",
-      "notes": "PLANNED / NOT APPROVED \u2014 End-to-end acceptance of the existing Books Stage 1\u20136 pipeline. Bounded staged workflow ONLY (market research \u2192 concept selection \u2192 author interview / blueprint \u2192 Book Bible \u2192 chapter-by-chapter drafting \u2192 continuity verification \u2192 editorial \u2192 publishing-prep package). No one-shot whole-book dump. Chapter/scene generation remains bounded. Accepted canon remains authoritative. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Do not approve or execute in the same change that added this stage.",
+      "notes": "PLANNED / NOT APPROVED — End-to-end acceptance of the existing Books Stage 1–6 pipeline. Bounded staged workflow ONLY (market research → concept selection → author interview / blueprint → Book Bible → chapter-by-chapter drafting → continuity verification → editorial → publishing-prep package). No one-shot whole-book dump. Chapter/scene generation remains bounded. Accepted canon remains authoritative. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Do not approve or execute in the same change that added this stage.",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "books-stage7",
-      "name": "Rick Books Stage 7 \u2014 End-to-End Book Factory Acceptance",
+      "name": "Rick Books Stage 7 — End-to-End Book Factory Acceptance",
       "lane": "books",
       "status": "PLANNED",
       "sequence": 260,
@@ -655,7 +733,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -663,9 +744,9 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/learning-system-phase-a.json",
-      "notes": "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback \u2014 not hardware-gated",
+      "notes": "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback — not hardware-gated",
       "id": "learning-system-phase-a",
-      "name": "Rick Learning System Phase A \u2014 model-agnostic architecture",
+      "name": "Rick Learning System Phase A — model-agnostic architecture",
       "lane": "learning_system",
       "status": "PLANNED",
       "sequence": 300,
@@ -674,7 +755,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -684,9 +768,9 @@
       "stageSpecRef": "stages/learning-system-phase-b.json",
       "deferredReason": "HARDWARE_NOT_CONFIRMED",
       "deferredPriority": "HARDWARE",
-      "notes": "200B-specific + local GPU training \u2014 deferred until hardware confirmed",
+      "notes": "200B-specific + local GPU training — deferred until hardware confirmed",
       "id": "learning-system-phase-b",
-      "name": "Rick Learning System Phase B \u2014 heavy LoRA/QLoRA / 200B",
+      "name": "Rick Learning System Phase B — heavy LoRA/QLoRA / 200B",
       "lane": "learning_system",
       "status": "DEFERRED",
       "sequence": 310,
@@ -697,7 +781,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": true,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -706,7 +793,7 @@
       "stopConditions": [],
       "stageSpecRef": "stages/virtual-creator-character-engine.json",
       "id": "virtual-creator-character-engine",
-      "name": "Virtual Creator \u2014 Character Engine",
+      "name": "Virtual Creator — Character Engine",
       "lane": "virtual_creator",
       "status": "PLANNED",
       "sequence": 400,
@@ -715,7 +802,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -724,7 +814,7 @@
       "stopConditions": [],
       "stageSpecRef": "stages/virtual-creator-content-factory.json",
       "id": "virtual-creator-content-factory",
-      "name": "Virtual Creator \u2014 Content Factory",
+      "name": "Virtual Creator — Content Factory",
       "lane": "virtual_creator",
       "status": "PLANNED",
       "sequence": 410,
@@ -735,7 +825,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": false,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -746,7 +839,7 @@
       "deferredReason": "NO_ACTIVE_ETSY_SHOP",
       "deferredPriority": "LAST",
       "id": "etsy-stage2-2",
-      "name": "Etsy Stage 2.2 \u2014 Live Acceptance",
+      "name": "Etsy Stage 2.2 — Live Acceptance",
       "lane": "etsy",
       "status": "DEFERRED",
       "sequence": 900,
@@ -755,7 +848,10 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": true,
-      "moneyGate": false
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
     },
     {
       "smokeCommands": [],
@@ -775,6 +871,99 @@
       "allowedAutoContinue": false,
       "hardwareGate": false,
       "externalSetupGate": true,
+      "moneyGate": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": false
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-stage-a.json",
+      "notes": "TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not learning-system. Not Books.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": false,
+      "humanGate": false,
+      "id": "automation-safe-stage-a",
+      "name": "Automation Safe Fixture Stage A",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 191,
+      "dependsOn": [
+        "dev-automation-stage2"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-stage-b.json",
+      "notes": "TEST_ONLY — Stage 2.2 synthetic safe fixture B. Auto-approval eligible after A PASS+review. Not learning-system. Not Books.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": false,
+      "humanGate": false,
+      "id": "automation-safe-stage-b",
+      "name": "Automation Safe Fixture Stage B",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 192,
+      "dependsOn": [
+        "automation-safe-stage-a"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-automerge-fixture.json",
+      "notes": "TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Default production stages remain autoMergeEligible=false.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "humanGate": false,
+      "id": "automation-safe-automerge-fixture",
+      "name": "Automation Safe Auto-Merge Fixture",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 193,
+      "dependsOn": [
+        "automation-safe-stage-b"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
       "moneyGate": false
     }
   ]

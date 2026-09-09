@@ -105,6 +105,18 @@ export type RoadmapStage = {
   dependsOn: string[];
   reviewAfter: boolean;
   allowedAutoContinue: boolean;
+  /**
+   * Orchestrator may promote this already-canonical PLANNED stage → APPROVED
+   * after ALL deterministic auto-approval policy prerequisites pass.
+   * Distinct from allowedAutoContinue. Default false — fail closed.
+   */
+  autoApprovalEligible?: boolean;
+  /**
+   * After a verified PR is created, automation may merge without human click.
+   * Extremely restrictive. Default false — fail closed.
+   * Distinct from autoApprovalEligible / allowedAutoContinue.
+   */
+  autoMergeEligible?: boolean;
   hardwareGate: boolean;
   externalSetupGate: boolean;
   moneyGate: boolean;
@@ -124,6 +136,8 @@ export type RoadmapStage = {
   automatedReviewAllowed?: boolean;
   /** Force HUMAN_REVIEW_REQUIRED regardless of reviewer opinion */
   requiresHumanReview?: boolean;
+  /** Explicit human gate — never auto-approved */
+  humanGate?: boolean;
 };
 
 export type BuildRoadmap = {
