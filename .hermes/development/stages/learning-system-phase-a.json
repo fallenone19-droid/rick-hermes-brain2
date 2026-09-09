@@ -48,7 +48,7 @@
   "scoreAreas": [
     "Learning"
   ],
-  "stopCondition": "PASS / COMPLETED \u2014 Phase A model-agnostic learning architecture only. No Phase B. No GPU training. reviewAfter=true STOP. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-b.",
+  "stopCondition": "PASS / COMPLETED \u2014 Phase A model-agnostic learning architecture only. No Phase B. No GPU training. reviewAfter=true STOP. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-b. Historical PASS: PR #28 / rev_9ce10f42f6d64838. Do not rerun.",
   "scopeAllowPrefixes": [
     "src/lib/rick-learning-system/",
     "scripts/rick-learning-system-phase-a",

@@ -2,9 +2,10 @@
 
 > Canonical: `.hermes/development/CURRENT_CHECKPOINT.json`
 
-- Last stage: books-stage6
-- Status: REVIEW_REQUIRED
+- Last stage: learning-system-phase-a
+- Status: PASS
 - Next approved: None
+- Next planned: virtual-creator-character-engine (PLANNED / NOT APPROVED)
 - Review required: True
 
 ## Safety

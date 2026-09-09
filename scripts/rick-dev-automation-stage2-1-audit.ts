@@ -43,7 +43,7 @@ async function main() {
   assert.notEqual(getStage(roadmap!, "books-stage7")?.status, "APPROVED");
   assert.equal(
     getStage(roadmap!, "learning-system-phase-a")?.status,
-    "PLANNED",
+    "PASS",
   );
   console.log("BOOKS STAGE 7 EXECUTED: NO");
   console.log("LEARNING SYSTEM PHASE A EXECUTED: NO");

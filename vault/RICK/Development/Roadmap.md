@@ -32,7 +32,7 @@
 - [PASS] books-stage5 — Rick Books Stage 5 — Editorial System (seq 240)
 - [PASS] books-stage6 — Rick Books Stage 6 — Publishing Prep (seq 250)
 - [PASS] books-stage7 — Rick Books Stage 7 — End-to-End Book Factory Acceptance (seq 260)
-- [PLANNED] learning-system-phase-a — Rick Learning System Phase A — model-agnostic architecture (seq 300)
+- [PASS] learning-system-phase-a — Rick Learning System Phase A — model-agnostic architecture (seq 300)
 - [DEFERRED] learning-system-phase-b — Rick Learning System Phase B — heavy LoRA/QLoRA / 200B (seq 310)
 - [PLANNED] virtual-creator-character-engine — Virtual Creator — Character Engine (seq 400)
 - [PLANNED] virtual-creator-content-factory — Virtual Creator — Content Factory (seq 410)

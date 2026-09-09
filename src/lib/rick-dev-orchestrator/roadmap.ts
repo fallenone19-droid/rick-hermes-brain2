@@ -694,7 +694,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "learning-system-phase-a",
       name: "Rick Learning System Phase A — model-agnostic architecture",
       lane: "learning_system",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 300,
       dependsOn: [],
       reviewAfter: true,
@@ -702,6 +702,8 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       hardwareGate: false,
       externalSetupGate: false,
       moneyGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:learning-system-phase-a"],
       auditCommands: ["npm run audit:learning-system-phase-a"],
       regressionCommands: [
@@ -715,7 +717,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run smoke:research-cost-stage1",
       ],
       notes:
-        "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback — not hardware-gated",
+        "PASS / COMPLETED — Model-agnostic learning architecture PASS (PR #28 c91f336; OpenAI review APPROVE rev_9ce10f42f6d64838; RICK_LEARNING_SYSTEM_PHASE_A_REPORT.md / RICK_LEARNING_SYSTEM_PHASE_A_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Autonomous self-promotion BLOCKED. Phase B executed: NO. Hardware required: NO. Do not rerun. Do not start learning-system-phase-b. Publishing/spend/deploy DISABLED. reviewAfter=true STOP.",
     }),
     stage({
       id: "learning-system-phase-b",
@@ -1291,7 +1293,7 @@ export async function ensureCanonicalRoadmap(
     ],
     scoreAreas: ["Learning"],
     stopCondition:
-      "PASS / COMPLETED — Phase A model-agnostic learning architecture only. No Phase B. No GPU training. reviewAfter=true STOP. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-b.",
+      "PASS / COMPLETED — Phase A model-agnostic learning architecture only. No Phase B. No GPU training. reviewAfter=true STOP. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-b. Historical PASS: PR #28 / rev_9ce10f42f6d64838. Do not rerun.",
     scopeAllowPrefixes: [
       "src/lib/rick-learning-system/",
       "scripts/rick-learning-system-phase-a",

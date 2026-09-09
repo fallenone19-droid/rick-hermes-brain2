@@ -249,7 +249,12 @@ export async function formatAutomationStatus(opts?: {
     }`,
     "",
     "LEARNING SYSTEM PHASE A:",
-    `  ${getStage(roadmap, "learning-system-phase-a")?.status || "missing"} / NOT EXECUTED`,
+    `  ${getStage(roadmap, "learning-system-phase-a")?.status || "missing"} / ${
+      getStage(roadmap, "learning-system-phase-a")?.status === "PASS" ||
+      getStage(roadmap, "learning-system-phase-a")?.status === "COMPLETE"
+        ? "COMPLETED"
+        : "NOT EXECUTED"
+    }`,
     "",
     "SAFETY:",
     "  platform writes: DISABLED",

@@ -1,7 +1,7 @@
 {
-  "lastStage": "books-stage7",
+  "lastStage": "learning-system-phase-a",
   "lastStatus": "PASS",
-  "lastRunId": "run_books-stage7_mtu4ro0y_0h6o",
+  "lastRunId": "historical-pass:pr-28/c91f336/rev_9ce10f42f6d64838",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -20,13 +20,13 @@
     "learning-system-phase-b: DEFERRED (HARDWARE_NOT_CONFIRMED) priority=HARDWARE",
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
-    "Hardware not confirmed — Phase B / 200B gated",
+    "Hardware not confirmed \u2014 Phase B / 200B gated",
     "Infrastructure money gate not cleared",
     "books-stage7: REAL LIVE LONG-FORM ACCEPTANCE NOT PROVEN (pipeline PASS only)"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-09T17:30:00.000Z",
+  "updatedAt": "2026-09-09T23:20:00.000Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
