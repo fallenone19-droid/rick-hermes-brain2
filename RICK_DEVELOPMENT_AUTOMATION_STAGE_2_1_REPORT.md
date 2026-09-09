@@ -23,7 +23,7 @@ APPROVAL RESUME:
 PASS
 
 SAFE TEST STAGE:
-(see live acceptance after land)
+PASS (wake_b67e7c3af647 — stagesRun=1, no WORKTREE_DIRTY on approve)
 
 SOURCE FRESHNESS:
 PASS (origin/main fetch + ahead/behind; managed-state dirt non-fatal)
@@ -35,10 +35,10 @@ CHAT-INDEPENDENT RESUME:
 PASS
 
 OPENAI REVIEW:
-eligible path preserved
+PASS (APPROVE applied)
 
 DETERMINISTIC VALIDATION:
-eligible path preserved
+PASS (smoke/audit fixture + review path)
 
 DISCORD DEDUPE:
 PASS
