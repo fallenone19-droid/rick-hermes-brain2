@@ -111,6 +111,15 @@ export {
   STATIC_CANONICAL_REL_PATHS,
 } from "./managed-state";
 export type { WorktreeClassification } from "./managed-state";
+export {
+  loadStageRuntime,
+  saveStageRuntime,
+  setStageRuntimeEntry,
+  applyStageRuntimeOverlay,
+  loadEffectiveRoadmap,
+  emptyStageRuntime,
+  STAGE_RUNTIME_PATH,
+} from "./stage-runtime";
 export { decideResumeAction } from "./resume-engine";
 export { writeAtomicFile, writeAtomicJson } from "./atomic";
 export { classifyRecoverable, classifyIntegrity } from "./recovery";

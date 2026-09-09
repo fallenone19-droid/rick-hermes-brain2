@@ -17,8 +17,10 @@ import {
   ensureRepoFreshness,
   getStage,
   isManagedStatePath,
+  loadEffectiveRoadmap,
   loadPendingApproval,
   loadRoadmap,
+  loadStageRuntime,
   runAutomationLoop,
   __resetAutomationStage2Store,
   FixtureDiscordNotifier,
@@ -515,7 +517,13 @@ async function main() {
     });
     assert.equal(wake1.booksStage7Executed, false);
     assert.equal(wake1.stagesRun, 1);
-    assert.equal(getStage((await loadRoadmap())!, "s21-safe")?.status, "PASS");
+    assert.equal(getStage((await loadRoadmap())!, "s21-safe")?.status, "PLANNED");
+    assert.equal(
+      getStage(await loadEffectiveRoadmap((await loadRoadmap())!), "s21-safe")
+        ?.status,
+      "PASS",
+    );
+    assert.equal((await loadStageRuntime()).stages["s21-safe"]?.status, "PASS");
     const paAfter = await loadPendingApproval();
     assert.equal(paAfter.status, "CONSUMED");
     ok("12 valid approval resumes and executes exactly once");
@@ -624,6 +632,13 @@ main().catch((e) => { console.error(e); process.exit(1); });
       assert.match(child.stdout || "", /fresh-process-ok/);
       assert.equal(
         getStage((await loadRoadmap())!, "s21-fresh")?.status,
+        "PLANNED",
+      );
+      assert.equal(
+        getStage(
+          await loadEffectiveRoadmap((await loadRoadmap())!),
+          "s21-fresh",
+        )?.status,
         "PASS",
       );
       ok("14 fresh process can resume after approval");

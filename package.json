@@ -112,6 +112,7 @@
     "smoke:dev-automation-stage2": "npx tsx scripts/rick-dev-automation-stage2-smoke.ts",
     "audit:dev-automation-stage2": "npx tsx scripts/rick-dev-automation-stage2-audit.ts",
     "smoke:dev-automation-stage2-1": "npx tsx scripts/rick-dev-automation-stage2-1-smoke.ts",
+    "smoke:dev-automation-stage2-1-unattended": "npx tsx scripts/rick-dev-automation-stage2-1-unattended-smoke.ts",
     "audit:dev-automation-stage2-1": "npx tsx scripts/rick-dev-automation-stage2-1-audit.ts",
     "smoke:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-smoke.ts",
     "audit:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-audit.ts",

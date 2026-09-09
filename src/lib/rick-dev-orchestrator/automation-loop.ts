@@ -36,6 +36,7 @@ import { decideResumeAction } from "./resume-engine";
 import { ensureCanonicalRoadmap, getStage, nextApprovedStage } from "./roadmap";
 import { recordAutomationWake, type AutomationLastRun } from "./run-ledger";
 import { runOrchestrator } from "./stage-runner";
+import { loadEffectiveRoadmap } from "./stage-runtime";
 import { hashStopPacket } from "./notifications";
 
 export type AutomationLoopOptions = {
@@ -243,18 +244,19 @@ export async function runAutomationLoop(
     `freshness ok=${freshness.ok} reason=${freshness.reason || "none"} classification=${freshness.worktreeClassification || "n/a"} head=${(freshness.finalBaseCommit || "").slice(0, 8)} origin/main=${(freshness.originMainHead || "").slice(0, 8)} updated=${freshness.updated}`,
   );
 
-  let roadmap = await ensureCanonicalRoadmap();
+  let roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
 
   // Consume APPROVED pending approval before deciding work
   const pendingAppr = await loadPendingApproval();
   if (pendingAppr.status === "APPROVED" && pendingAppr.approvalId) {
     const consumed = await consumeApprovedApproval({
       approvalId: pendingAppr.approvalId,
-      roadmap,
+      roadmap: await ensureCanonicalRoadmap(),
       expectedSourceCommit: freshness.finalBaseCommit,
     });
     lines.push(`approval consume: ${consumed.detail}`);
     if (consumed.roadmap) roadmap = consumed.roadmap;
+    else roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   }
 
   // Quota resume
@@ -266,7 +268,7 @@ export async function runAutomationLoop(
       lines.push(
         `Resume from quota pause: ok=${result.ok} resumed=${result.resumed} — ${result.detail}`,
       );
-      roadmap = await ensureCanonicalRoadmap();
+      roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
       automation = markCompletion(
         {
           ...automation,
@@ -654,7 +656,7 @@ export async function runAutomationLoop(
 
   let stagesRun = 0;
   let currentId: string | undefined = stageId;
-  roadmap = await ensureCanonicalRoadmap();
+  roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
 
   while (currentId && stagesRun < maxStages) {
     const stage = getStage(roadmap, currentId);
@@ -845,7 +847,7 @@ export async function runAutomationLoop(
       }),
     );
 
-    roadmap = await ensureCanonicalRoadmap();
+    roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
     const cont = nextApprovedStage(roadmap, last.stageId);
     if (
       !cont ||
@@ -890,6 +892,8 @@ export async function __resetAutomationStage2Store(): Promise<void> {
     "./pending-approval"
   );
   const { LAST_RUN_PATH, RUN_HISTORY_PATH } = await import("./run-ledger");
+  const { STAGE_RUNTIME_PATH } = await import("./stage-runtime");
+  const { RESUME_STATE_PATH, clearResumeState } = await import("./quota-recovery");
   for (const f of [
     AUTOMATION_STATE_PATH,
     PENDING_REVIEW_PATH,
@@ -897,6 +901,7 @@ export async function __resetAutomationStage2Store(): Promise<void> {
     APPROVAL_AUDIT_PATH,
     LAST_RUN_PATH,
     RUN_HISTORY_PATH,
+    STAGE_RUNTIME_PATH,
   ]) {
     try {
       await fs.unlink(f);
@@ -904,6 +909,8 @@ export async function __resetAutomationStage2Store(): Promise<void> {
       /* ok */
     }
   }
+  await clearResumeState();
+  void RESUME_STATE_PATH;
   await saveAutomationState(emptyAutomationState());
   await savePendingReview(emptyPendingReview());
 }

@@ -67,6 +67,8 @@ next-env.d.ts
 .hermes/development/LAST_RUN.json
 .hermes/development/RUN_HISTORY.jsonl
 .hermes/development/resume-state.json
+.hermes/development/STAGE_RUNTIME.json
+RICK_DEVELOPMENT_CHECKPOINT.md
 .hermes/sandbox-work/
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1

@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeAtomicJson } from "./atomic";
 import type { BuildRoadmap } from "./contracts";
-import { DEV_ROOT, readJson, saveRoadmap } from "./persistence";
+import { DEV_ROOT, readJson } from "./persistence";
 import { getStage } from "./roadmap";
 
 export const PENDING_APPROVAL_PATH = path.join(
@@ -485,23 +485,33 @@ export async function consumeApprovedApproval(opts: {
     };
   }
 
+  // Stage 2.1 final: do NOT mutate static RICK_BUILD_ROADMAP.json.
+  // Persist APPROVED in STAGE_RUNTIME overlay; return in-memory roadmap view.
+  const { setStageRuntimeEntry, applyStageRuntimeOverlay, loadStageRuntime } =
+    await import("./stage-runtime");
+  const runtimeBefore = await loadStageRuntime();
+  const effectiveBefore = applyStageRuntimeOverlay(opts.roadmap, runtimeBefore);
+  const effectiveStage = getStage(effectiveBefore, pa.stageId);
   let roadmap = opts.roadmap;
-  if (stage.status !== "APPROVED" && stage.status !== "PASS" && stage.status !== "COMPLETE") {
-    roadmap = {
-      ...roadmap,
-      updatedAt: new Date().toISOString(),
-      currentStageId: pa.stageId,
-      stages: roadmap.stages.map((s) =>
-        s.id === pa.stageId
-          ? {
-              ...s,
-              status: "APPROVED" as const,
-              notes: `${s.notes || ""} | approved via pending-approval ${pa.approvalId}`.trim(),
-            }
-          : s,
-      ),
-    };
-    await saveRoadmap(roadmap);
+  if (
+    effectiveStage &&
+    effectiveStage.status !== "APPROVED" &&
+    effectiveStage.status !== "PASS" &&
+    effectiveStage.status !== "COMPLETE"
+  ) {
+    const rt = await setStageRuntimeEntry(
+      pa.stageId,
+      {
+        status: "APPROVED",
+        source: "approval",
+        notes:
+          `${effectiveStage.notes || ""} | approved via pending-approval ${pa.approvalId}`.trim(),
+      },
+      { currentStageId: pa.stageId },
+    );
+    roadmap = applyStageRuntimeOverlay(opts.roadmap, rt);
+  } else {
+    roadmap = effectiveBefore;
   }
 
   const consumed: PendingApproval = {
@@ -519,7 +529,7 @@ export async function consumeApprovedApproval(opts: {
 
   return {
     ok: true,
-    detail: `Consumed approval ${pa.approvalId} → stage ${pa.stageId} APPROVED`,
+    detail: `Consumed approval ${pa.approvalId} → stage ${pa.stageId} APPROVED (STAGE_RUNTIME; static roadmap untouched)`,
     approval: consumed,
     roadmap,
   };

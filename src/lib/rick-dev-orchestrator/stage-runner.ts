@@ -18,8 +18,6 @@ import { commandEvidence, detectScopeCreep, summarizeOutput } from "./evidence";
 import { notifyOnStageStop } from "./notifications";
 import {
   loadStageSpec,
-  saveRoadmap,
-  saveScorecard,
 } from "./persistence";
 import {
   detectQuotaFromResults,
@@ -32,6 +30,11 @@ import {
   nextApprovedStage,
   setStageStatus,
 } from "./roadmap";
+import {
+  applyStageRuntimeOverlay,
+  loadEffectiveRoadmap,
+  setStageRuntimeEntry,
+} from "./stage-runtime";
 import { ensureScorecard, proposeScoreChanges, scoresMap } from "./scorecard";
 import {
   canAutoContinue,
@@ -68,6 +71,29 @@ async function persistStopAndNotify(
     // Notification failures must not break Stage Runner V1.
   }
   return { text, path };
+}
+
+/** Persist lifecycle to STAGE_RUNTIME; return in-memory overlay view. Never touches static roadmap file. */
+async function persistRuntimeStatus(
+  roadmap: BuildRoadmap,
+  stageId: string,
+  status: Parameters<typeof setStageStatus>[2],
+  opts?: { currentStageId?: string | null; lastRunId?: string | null },
+): Promise<BuildRoadmap> {
+  const rt = await setStageRuntimeEntry(
+    stageId,
+    {
+      status,
+      source: "runner",
+      lastRunId: opts?.lastRunId,
+    },
+    opts && "currentStageId" in opts
+      ? { currentStageId: opts.currentStageId ?? null }
+      : status === "RUNNING" || status === "APPROVED"
+        ? { currentStageId: stageId }
+        : undefined,
+  );
+  return applyStageRuntimeOverlay(roadmap, rt);
 }
 
 function git(cmd: string): string | null {
@@ -440,8 +466,10 @@ async function runOneStage(
     };
   }
 
-  roadmap = setStageStatus(roadmap, stage.id, "RUNNING");
-  await saveRoadmap(roadmap);
+  roadmap = await persistRuntimeStatus(roadmap, stage.id, "RUNNING", {
+    currentStageId: stage.id,
+    lastRunId: run.runId,
+  });
   await upsertRun(run);
 
   const spec = await loadStageSpec(stage.id);
@@ -493,8 +521,9 @@ async function runOneStage(
     run.completedAt = new Date().toISOString();
     run.gitCommitAfter = git("rev-parse HEAD");
     await upsertRun(run);
-    roadmap = setStageStatus(roadmap, stage.id, "FAIL");
-    await saveRoadmap(roadmap);
+    roadmap = await persistRuntimeStatus(roadmap, stage.id, "FAIL", {
+      lastRunId: run.runId,
+    });
     const packet = buildPacket({
       stage,
       run,
@@ -544,8 +573,9 @@ async function runOneStage(
     run.stopReason = "AUDIT_FAILED";
     run.completedAt = new Date().toISOString();
     await upsertRun(run);
-    roadmap = setStageStatus(roadmap, stage.id, "FAIL");
-    await saveRoadmap(roadmap);
+    roadmap = await persistRuntimeStatus(roadmap, stage.id, "FAIL", {
+      lastRunId: run.runId,
+    });
     const { text } = await persistStopAndNotify(
       run,
       buildPacket({
@@ -588,8 +618,9 @@ async function runOneStage(
     run.stopReason = "REGRESSION_FAILED";
     run.completedAt = new Date().toISOString();
     await upsertRun(run);
-    roadmap = setStageStatus(roadmap, stage.id, "FAIL");
-    await saveRoadmap(roadmap);
+    roadmap = await persistRuntimeStatus(roadmap, stage.id, "FAIL", {
+      lastRunId: run.runId,
+    });
     const { text } = await persistStopAndNotify(
       run,
       buildPacket({
@@ -628,8 +659,9 @@ async function runOneStage(
     run.stopReason = "SCOPE_CREEP_DETECTED";
     run.completedAt = new Date().toISOString();
     await upsertRun(run);
-    roadmap = setStageStatus(roadmap, stage.id, "FAIL");
-    await saveRoadmap(roadmap);
+    roadmap = await persistRuntimeStatus(roadmap, stage.id, "FAIL", {
+      lastRunId: run.runId,
+    });
     const { text } = await persistStopAndNotify(
       run,
       buildPacket({
@@ -670,11 +702,12 @@ async function runOneStage(
   );
   scorecard = nextSc;
   run.scoreChanges = changes;
-  await saveScorecard(scorecard);
+  // Do not dirty tracked SCORECARD.json mid-wake; checkpoint carries scores.
 
-  roadmap = setStageStatus(roadmap, stage.id, "PASS");
-  roadmap = { ...roadmap, currentStageId: stage.id };
-  await saveRoadmap(roadmap);
+  roadmap = await persistRuntimeStatus(roadmap, stage.id, "PASS", {
+    currentStageId: stage.id,
+    lastRunId: run.runId,
+  });
 
   const next = nextApprovedStage(roadmap, stage.id);
   run.nextStageProposal = next?.id || null;
@@ -736,7 +769,7 @@ export async function runOrchestrator(opts: RunOptions = {}): Promise<{
   runs: StageRun[];
   roadmap: BuildRoadmap;
 }> {
-  let roadmap = await ensureCanonicalRoadmap();
+  let roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   await ensureScorecard();
   const maxStages = resolveMaxStages(roadmap, opts);
   const packets: string[] = [];
@@ -782,7 +815,7 @@ export async function runOrchestrator(opts: RunOptions = {}): Promise<{
 }
 
 export async function orchestratorStatus(): Promise<string> {
-  const roadmap = await ensureCanonicalRoadmap();
+  const roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   const sc = await ensureScorecard();
   const next = nextApprovedStage(roadmap, null);
   const lastPass = [...roadmap.stages]
@@ -820,7 +853,7 @@ export async function orchestratorStatus(): Promise<string> {
 }
 
 export async function orchestratorNext(): Promise<string> {
-  const roadmap = await ensureCanonicalRoadmap();
+  const roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   const current = getStage(roadmap, roadmap.currentStageId || "");
   const next =
     current?.status === "APPROVED"

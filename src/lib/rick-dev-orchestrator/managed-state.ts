@@ -19,6 +19,8 @@ export const MANAGED_STATE_EXACT_REL_PATHS = [
   ".hermes/development/RUN_HISTORY.jsonl",
   ".hermes/development/resume-state.json",
   ".hermes/development/stage-runs.json",
+  ".hermes/development/STAGE_RUNTIME.json",
+  "RICK_DEVELOPMENT_CHECKPOINT.md",
 ] as const;
 
 /** Repo-relative directory prefixes (trailing slash) — files underneath only. */
@@ -183,6 +185,14 @@ export async function validateManagedStateFile(
   if (text === null) {
     return { ok: true, detail: "missing (ok)" };
   }
+
+  if (p === "RICK_DEVELOPMENT_CHECKPOINT.md") {
+    if (text.length === 0) {
+      return { ok: false, detail: `${p}: empty checkpoint md` };
+    }
+    return { ok: true, detail: "human checkpoint ok" };
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -253,6 +263,24 @@ export async function validateManagedStateFile(
         return { ok: false, detail: `${p}: expected object` };
       }
       return { ok: true, detail: "resume-state ok" };
+    }
+    case ".hermes/development/STAGE_RUNTIME.json": {
+      if (!isPlainObject(parsed)) {
+        return { ok: false, detail: `${p}: expected object` };
+      }
+      if (typeof parsed.schemaVersion !== "number") {
+        return { ok: false, detail: `${p}: missing schemaVersion` };
+      }
+      if (!isPlainObject(parsed.stages)) {
+        return { ok: false, detail: `${p}: missing stages object` };
+      }
+      return { ok: true, detail: "stage runtime ok" };
+    }
+    case "RICK_DEVELOPMENT_CHECKPOINT.md": {
+      if (typeof text !== "string" || text.length === 0) {
+        return { ok: false, detail: `${p}: empty checkpoint md` };
+      }
+      return { ok: true, detail: "human checkpoint ok" };
     }
     case ".hermes/development/stage-runs.json": {
       if (!Array.isArray(parsed)) {

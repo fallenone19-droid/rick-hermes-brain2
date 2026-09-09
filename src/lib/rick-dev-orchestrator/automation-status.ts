@@ -10,11 +10,12 @@ import { ensureCanonicalRoadmap, getStage, nextApprovedStage } from "./roadmap";
 import { ensureRepoFreshness } from "./repo-freshness";
 import { loadLastRun } from "./run-ledger";
 import { ensureScorecard } from "./scorecard";
+import { loadEffectiveRoadmap } from "./stage-runtime";
 
 export async function formatAutomationStatus(opts?: {
   skipFetch?: boolean;
 }): Promise<string> {
-  const roadmap = await ensureCanonicalRoadmap();
+  const roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   const sc = await ensureScorecard();
   const automation = await loadAutomationState();
   const pendingReview = await loadPendingReview();

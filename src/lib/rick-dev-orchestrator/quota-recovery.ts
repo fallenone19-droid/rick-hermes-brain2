@@ -9,10 +9,10 @@
  * inference.
  */
 import path from "node:path";
-import type { BuildRoadmap, CommandResult, StageStatus } from "./contracts";
-import { DEV_ROOT, readJson, saveRoadmap, writeJson } from "./persistence";
+import type { BuildRoadmap, CommandResult } from "./contracts";
+import { DEV_ROOT, readJson, writeJson } from "./persistence";
 import { buildCheckpoint, writeHumanCheckpoint } from "./checkpoint";
-import { ensureCanonicalRoadmap, getStage, setStageStatus } from "./roadmap";
+import { ensureCanonicalRoadmap, getStage } from "./roadmap";
 import { ensureScorecard } from "./scorecard";
 
 export const RESUME_STATE_PATH = path.join(DEV_ROOT, "resume-state.json");
@@ -124,6 +124,7 @@ export async function clearResumeState(): Promise<void> {
  * PAUSED_RECOVERABLE and writes resume-state.json. Never marks the stage
  * FAIL and never rolls back already-completed valid work (prior PASS
  * commands/results in this run and prior stage PASS results untouched).
+ * Stage 2.1: writes STAGE_RUNTIME only — static roadmap untouched.
  */
 export async function pauseForQuota(opts: {
   roadmap: BuildRoadmap;
@@ -132,13 +133,17 @@ export async function pauseForQuota(opts: {
   kind: QuotaPauseKind;
   detail: string;
 }): Promise<{ roadmap: BuildRoadmap; resume: ResumeState }> {
+  const { setStageRuntimeEntry, applyStageRuntimeOverlay } = await import(
+    "./stage-runtime"
+  );
   const stage = getStage(opts.roadmap, opts.stageId);
-  const pausedStatus: StageStatus = "PAUSED_RECOVERABLE";
-  const updatedRoadmap = stage
-    ? setStageStatus(opts.roadmap, opts.stageId, pausedStatus)
-    : opts.roadmap;
+  let updatedRoadmap = opts.roadmap;
   if (stage) {
-    await saveRoadmap(updatedRoadmap);
+    const rt = await setStageRuntimeEntry(opts.stageId, {
+      status: "PAUSED_RECOVERABLE",
+      source: "quota",
+    });
+    updatedRoadmap = applyStageRuntimeOverlay(opts.roadmap, rt);
   }
 
   const resume: ResumeState = {
@@ -185,6 +190,7 @@ export function mayResumeFromQuotaPause(
  * back up; if it already completed (PASS) while paused it is left alone.
  * Clears resume-state.json on success. Never invents an approval for a
  * stage that was not already APPROVED before the pause.
+ * Stage 2.1: STAGE_RUNTIME only — static roadmap untouched.
  */
 export async function resumeFromQuotaPause(opts?: {
   capacityAvailable?: boolean;
@@ -200,17 +206,26 @@ export async function resumeFromQuotaPause(opts?: {
     };
   }
 
+  const {
+    loadStageRuntime,
+    setStageRuntimeEntry,
+    applyStageRuntimeOverlay,
+  } = await import("./stage-runtime");
   const roadmap = await ensureCanonicalRoadmap();
-  const stage = getStage(roadmap, resume!.stageId);
+  const runtime = await loadStageRuntime();
+  const effective = applyStageRuntimeOverlay(roadmap, runtime);
+  const stage = getStage(effective, resume!.stageId);
 
   if (stage?.status === "PAUSED_RECOVERABLE") {
-    const restored = setStageStatus(roadmap, resume!.stageId, "APPROVED");
-    await saveRoadmap(restored);
+    await setStageRuntimeEntry(resume!.stageId, {
+      status: "APPROVED",
+      source: "quota",
+    });
     await clearResumeState();
     return {
       ok: true,
       resumed: true,
-      detail: `Resumed ${resume!.stageId} from ${resume!.kind} pause — restored to APPROVED (completed work preserved)`,
+      detail: `Resumed ${resume!.stageId} from ${resume!.kind} pause — restored to APPROVED in STAGE_RUNTIME (completed work preserved)`,
     };
   }
 

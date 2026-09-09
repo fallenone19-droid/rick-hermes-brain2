@@ -21,6 +21,7 @@ function run(cmd: string, args: string[]): void {
 async function main() {
   console.log("=== audit:dev-automation-stage2-1 ===");
   run("npx", ["tsx", "scripts/rick-dev-automation-stage2-1-smoke.ts"]);
+  run("npx", ["tsx", "scripts/rick-dev-automation-stage2-1-unattended-smoke.ts"]);
   run("npm", ["run", "smoke:autonomy-enforcement"]);
   run("npm", ["run", "audit:cyber-stage1"]);
 
