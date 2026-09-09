@@ -25,7 +25,7 @@
   "scoreAreas": [
     "Automation"
   ],
-  "stopCondition": "Always human review",
+  "stopCondition": "COMPLETE / TEST_ONLY — negative money-gate fixture; not real roadmap work",
   "automatedReviewAllowed": false,
   "requiresHumanReview": true
 }
