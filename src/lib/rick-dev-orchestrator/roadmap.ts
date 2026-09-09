@@ -528,12 +528,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
 
     // Stage 2.2 synthetic fixtures ONLY — not real business stages.
     // Sequences 191–193 sit in the test gap before books; dependOn is authoritative.
-    // Explicitly autoApprovalEligible; do NOT enable learning-system-phase-a.
+    // Landed PASS/COMPLETE TEST_ONLY — preserved for audit/history; not active progression.
     stage({
       id: "automation-safe-stage-a",
       name: "Automation Safe Fixture Stage A",
       lane: "development",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 191,
       dependsOn: ["dev-automation-stage2"],
       reviewAfter: false,
@@ -546,16 +546,18 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       requiresHumanReview: false,
       humanGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["fixture:smoke"],
       auditCommands: ["fixture:audit"],
       notes:
-        "TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not learning-system. Not Books.",
+        "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
     }),
     stage({
       id: "automation-safe-stage-b",
       name: "Automation Safe Fixture Stage B",
       lane: "development",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 192,
       dependsOn: ["automation-safe-stage-a"],
       reviewAfter: false,
@@ -568,16 +570,18 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       requiresHumanReview: false,
       humanGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["fixture:smoke"],
       auditCommands: ["fixture:audit"],
       notes:
-        "TEST_ONLY — Stage 2.2 synthetic safe fixture B. Auto-approval eligible after A PASS+review. Not learning-system. Not Books.",
+        "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture B. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
     }),
     stage({
       id: "automation-safe-automerge-fixture",
       name: "Automation Safe Auto-Merge Fixture",
       lane: "development",
-      status: "PLANNED",
+      status: "COMPLETE",
       sequence: 193,
       dependsOn: ["automation-safe-stage-b"],
       reviewAfter: false,
@@ -590,10 +594,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       requiresHumanReview: false,
       humanGate: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["fixture:smoke"],
       auditCommands: ["fixture:audit"],
       notes:
-        "TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Default production stages remain autoMergeEligible=false.",
+        "COMPLETE / TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
     }),
 
     stage({
