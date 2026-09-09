@@ -825,7 +825,7 @@
       "externalSetupGate": false,
       "moneyGate": false,
       "autoApprovalEligible": true,
-      "autoMergeEligible": false,
+      "autoMergeEligible": true,
       "humanGate": false,
       "requiresHumanReview": false,
       "automatedReviewAllowed": true

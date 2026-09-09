@@ -871,10 +871,10 @@ async function main() {
         true,
         `${s.id} must remain Stage 2.2 classified autoApprovalEligible`,
       );
-      assert.notEqual(
+      assert.equal(
         s.autoMergeEligible,
         true,
-        `${s.id} must NOT be autoMergeEligible (Stage 2.3 application-code class not authorized)`,
+        `${s.id} must remain Stage 2.3 stage-bound autoMergeEligible`,
       );
       continue;
     }
@@ -893,6 +893,14 @@ async function main() {
   );
   assert.equal(getStage(real, "learning-system-phase-a")?.status, "PASS");
   assert.equal(getStage(real, "books-stage7")?.status, "PASS");
+  assert.equal(
+    getStage(real, "virtual-creator-content-factory")?.autoMergeEligible === true,
+    false,
+  );
+  assert.equal(
+    getStage(real, "virtual-creator-content-factory")?.autoApprovalEligible === true,
+    false,
+  );
   ok(
     "mass-enable guard: only synthetic fixtures + classified virtual-creator-character-engine autoApprovalEligible",
   );

@@ -16,6 +16,7 @@ export type SafeAutoMergeClass =
   | "deterministic-projection"
   | "orchestrator-plumbing"
   | "synthetic-automation-stage"
+  | "virtual-creator-character-engine"
   | "unknown";
 
 export type AutoMergeContext = {
@@ -117,11 +118,34 @@ const PROJECTION_RE =
 const ORCH_PLUMBING_RE = /^src\/lib\/rick-dev-orchestrator\//i;
 const SYNTHETIC_STAGE_RE = /^automation-safe-/i;
 
+/** Bound ONLY to virtual-creator-character-engine — not the virtual_creator lane. */
+export const VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID =
+  "virtual-creator-character-engine";
+
+const VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE =
+  /^(src\/lib\/rick-virtual-creator\/|scripts\/rick-virtual-creator-character-engine|RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE|\.hermes\/development\/(stages\/virtual-creator-character-engine\.json|reports\/.*virtual.?creator.?character.?engine)|vault\/RICK\/Virtual Creator\/)/i;
+
+/** Package/lockfile changes are never part of this stage-bound safe class. */
+const VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE =
+  /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i;
+
+export function isVirtualCreatorCharacterEngineSafePath(file: string): boolean {
+  return (
+    VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE.test(file) &&
+    !VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE.test(file)
+  );
+}
+
 export function classifySafeAutoMergeClass(
   stageId: string,
   files: string[],
 ): SafeAutoMergeClass {
   if (files.length === 0) return "unknown";
+  if (stageId === VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID) {
+    return files.every(isVirtualCreatorCharacterEngineSafePath)
+      ? "virtual-creator-character-engine"
+      : "unknown";
+  }
   if (SYNTHETIC_STAGE_RE.test(stageId)) {
     const ok = files.every(
       (f) =>

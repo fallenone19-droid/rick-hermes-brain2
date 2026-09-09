@@ -751,9 +751,9 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       requiresHumanReview: false,
       automatedReviewAllowed: true,
       autoApprovalEligible: true,
-      autoMergeEligible: false,
+      autoMergeEligible: true,
       notes:
-        "Stage 2.2 classified: safe internal character-system infrastructure. autoApprovalEligible=true; autoMergeEligible=false (Stage 2.3 has no safe class for src/lib/rick-virtual-creator application code).",
+        "Stage 2.2+2.3 classified: autoApprovalEligible=true; allowedAutoContinue=true; autoMergeEligible=true ONLY via stage-bound safe class virtual-creator-character-engine (src/lib/rick-virtual-creator/** + stage smoke/audit/reports). Lane/content-factory NOT enabled.",
     }),
     stage({
       id: "virtual-creator-content-factory",
@@ -1351,7 +1351,7 @@ export async function ensureCanonicalRoadmap(
       "Character status states: DRAFT | IN_REVIEW | CANONICAL | NEEDS_REPAIR | ARCHIVED — generation output never becomes CANONICAL by itself",
       "Transparency / safety: remain transparently fictional where platform rules or context require disclosure; no impersonation, deception about identity, fabricated endorsements, fabricated real-world experiences as factual, misrepresented sponsorships, or evasion of platform AI-content disclosure rules",
       "No live platform actions in this stage; platform writes / spend / publish / deploy remain DISABLED",
-      "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=false — Stage 2.2 classified safe internal development; Stage 2.3 auto-merge NOT enabled (application-code safe class not authorized)",
+      "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true — Stage 2.2 auto-approval classified; Stage 2.3 auto-merge eligible ONLY via stage-bound safe class virtual-creator-character-engine (src/lib/rick-virtual-creator/** + stage scripts/reports). Content factory / lane NOT enabled",
       "Acceptance tests must cover: create character profile; visual bible persistence; voice bible persistence; canon versioning; contradiction detection; personality drift detection; visual-description drift detection; timeline conflict; retcon impact; version rollback; content context package; hash/provenance integrity; fictional/transparency flag persistence; no live platform write capability; no money/publish/deploy capability",
     ],
     deliverables: [
@@ -1380,7 +1380,7 @@ export async function ensureCanonicalRoadmap(
       "evading platform AI-content disclosure rules",
       "starting virtual-creator-content-factory",
       "approving or auto-approving this stage",
-      "mass-enabling auto-approval/auto-merge for the virtual_creator lane; enabling autoMergeEligible without a Stage 2.3 safe class covering implementation paths",
+      "mass-enabling auto-approval/auto-merge for the virtual_creator lane or content-factory; broadening Stage 2.3 safe class beyond virtual-creator-character-engine-bound paths",
       "clearing hardware/money gates",
       "weakening autonomy / cyber / money / publish / deploy gates",
       "treating model-generated content as CANONICAL without explicit ACCEPT",
@@ -1413,12 +1413,12 @@ export async function ensureCanonicalRoadmap(
       "DEPLOY: DISABLED",
       "IMPERSONATION / DECEPTION: BLOCKED",
       "AUTO-APPROVAL ELIGIBLE: YES",
-      "AUTO-MERGE ELIGIBLE: NO",
+      "AUTO-MERGE ELIGIBLE: YES (stage-bound safe class only)",
       "NEXT STAGE STARTED: NO",
     ],
     scoreAreas: ["Automation", "Business Strategy"],
     stopCondition:
-      "PASS / COMPLETED — character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. autoApprovalEligible=true (Stage 2.2 safe internal); autoMergeEligible=false (Stage 2.3 application-code class not authorized); allowedAutoContinue=true.",
+      "PASS / COMPLETED — character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. autoApprovalEligible=true (Stage 2.2 safe internal); autoMergeEligible=true only via Stage 2.3 stage-bound safe class virtual-creator-character-engine; allowedAutoContinue=true.",
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [

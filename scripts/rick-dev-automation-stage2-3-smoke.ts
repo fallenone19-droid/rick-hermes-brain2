@@ -351,6 +351,198 @@ async function testPolicyMatrix(): Promise<void> {
         "synthetic-automation-stage",
   );
   ok("safe class classifier works");
+
+  // --- virtual-creator-character-engine stage-bound safe class ---
+  const vcStage = baseStage({
+    id: "virtual-creator-character-engine",
+    name: "Virtual Creator — Character Engine",
+    lane: "virtual_creator",
+    status: "PLANNED",
+    sequence: 400,
+    autoApprovalEligible: true,
+    allowedAutoContinue: true,
+    autoMergeEligible: true,
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+  });
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-character-engine", [
+      "src/lib/rick-virtual-creator/character.ts",
+    ]),
+    "virtual-creator-character-engine",
+  );
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/character.ts"],
+    }).eligible,
+    true,
+  );
+  ok("VC1 Character Engine in-scope library file → eligible");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/character.test.ts",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("VC2 Character Engine focused test → eligible");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: [
+        "scripts/rick-virtual-creator-character-engine-smoke.ts",
+      ],
+    }).eligible,
+    true,
+  );
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: [
+        "RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md",
+        ".hermes/development/reports/virtual-creator-character-engine-audit.md",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("VC3 Character Engine smoke/report/audit → eligible");
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-character-engine", [
+      "src/lib/rick-books/draft.ts",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-books/draft.ts"],
+    }).eligible,
+    false,
+  );
+  ok("VC4 unrelated src path → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, { changedFiles: ["src/auth/session.ts"] }).eligible,
+    false,
+  );
+  ok("VC5 auth path → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/security/firewall.ts"],
+    }).eligible,
+    false,
+  );
+  ok("VC6 security path → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/network/proxy.ts"],
+    }).eligible,
+    false,
+  );
+  ok("VC7 network path → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/secrets.ts"],
+    }).eligible,
+    false,
+  );
+  assert.equal(
+    mergeCtx(vcStage, { secretDetected: true, changedFiles: [
+      "src/lib/rick-virtual-creator/character.ts",
+    ] }).eligible,
+    false,
+  );
+  ok("VC8 credential/secret change → denied");
+
+  for (const f of [
+    "src/meta/ads.ts",
+    "src/etsy/listings.ts",
+    "src/kdp/upload.ts",
+  ]) {
+    assert.equal(mergeCtx(vcStage, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("VC9 Meta/Etsy/KDP path → denied");
+
+  for (const f of [
+    "src/publish/kdp.ts",
+    "src/deploy/prod.ts",
+  ]) {
+    assert.equal(mergeCtx(vcStage, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("VC10 publishing/deploy path → denied");
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-character-engine", [
+      "package.json",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(vcStage, { changedFiles: ["package.json"] }).eligible,
+    false,
+  );
+  ok("VC11 dependency/package change → denied");
+
+  const mixed = mergeCtx(vcStage, {
+    changedFiles: [
+      "src/lib/rick-virtual-creator/character.ts",
+      "src/lib/rick-books/draft.ts",
+    ],
+  });
+  assert.equal(mixed.eligible, false);
+  assert.ok(mixed.blockingGates.includes("SAFE_CLASS_UNKNOWN"));
+  ok("VC12 mixed safe + unsafe diff → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/character.ts"],
+      prDiffHash: "aaa",
+      reviewedDiffHash: "bbb",
+    }).eligible,
+    false,
+  );
+  ok("VC13 diff hash mismatch → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/character.ts"],
+      reviewDecision: "CHANGES_REQUESTED",
+    }).eligible,
+    false,
+  );
+  ok("VC14 OpenAI non-APPROVE → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/character.ts"],
+      deterministicValidation: "FAIL",
+    }).eligible,
+    false,
+  );
+  ok("VC15 deterministic validation fail → denied");
+
+  assert.equal(
+    mergeCtx(vcStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/character.ts"],
+      repositoryMergePolicyAllows: false,
+    }).eligible,
+    false,
+  );
+  ok("VC16 repository protection remains authoritative");
+
+  // Wrong stage id must not inherit the Character Engine safe class.
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "src/lib/rick-virtual-creator/character.ts",
+    ]),
+    "unknown",
+  );
+  ok("VC17 content-factory cannot use Character Engine safe class");
 }
 
 async function handoffOpts(
