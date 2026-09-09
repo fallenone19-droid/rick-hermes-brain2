@@ -1,9 +1,16 @@
 /**
  * Repo freshness — ensure automation evaluates canonical origin/main.
  * Fail closed on unexpected dirty worktrees. Never destroy legitimate work.
+ *
+ * Stage 2.1: orchestrator-managed runtime state dirt is classified separately
+ * from unexpected source/config dirt (see managed-state.ts).
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import {
+  classifyDirtyWorktree,
+  type WorktreeClassification,
+} from "./managed-state";
 
 const execFileAsync = promisify(execFile);
 
@@ -20,6 +27,10 @@ export type RepoFreshnessResult = {
   dirtyWorktree: boolean;
   dirtyFiles: string[];
   disposableCheckout: boolean;
+  /** Stage 2.1 worktree classification */
+  worktreeClassification?: WorktreeClassification;
+  managedDirtyFiles?: string[];
+  unexpectedDirtyFiles?: string[];
 };
 
 async function git(
@@ -80,21 +91,49 @@ export async function ensureRepoFreshness(opts?: {
   const startingHead = headR.ok ? headR.stdout : null;
 
   const dirty = await inspectWorktreeDirty(cwd);
+  const classified = await classifyDirtyWorktree(dirty.files, cwd);
+
   if (dirty.dirty && !opts?.allowDirty) {
-    return {
-      ok: false,
-      reason: "WORKTREE_DIRTY",
-      branch,
-      startingHead,
-      originMainHead: null,
-      updateRequired: false,
-      updated: false,
-      finalBaseCommit: startingHead,
-      staleDetected: false,
-      dirtyWorktree: true,
-      dirtyFiles: dirty.files.slice(0, 40),
-      disposableCheckout: false,
-    };
+    if (classified.classification === "MANAGED_STATE_DIRTY") {
+      // Continue — managed runtime dirt is expected after approve / prior wakes.
+    } else if (classified.classification === "MANAGED_STATE_INVALID") {
+      return {
+        ok: false,
+        reason: "WORKTREE_DIRTY",
+        branch,
+        startingHead,
+        originMainHead: null,
+        updateRequired: false,
+        updated: false,
+        finalBaseCommit: startingHead,
+        staleDetected: false,
+        dirtyWorktree: true,
+        dirtyFiles: dirty.files.slice(0, 40),
+        disposableCheckout: false,
+        worktreeClassification: "MANAGED_STATE_INVALID",
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: [],
+      };
+    } else {
+      // UNEXPECTED_DIRTY (or anything else non-managed)
+      return {
+        ok: false,
+        reason: "WORKTREE_DIRTY",
+        branch,
+        startingHead,
+        originMainHead: null,
+        updateRequired: false,
+        updated: false,
+        finalBaseCommit: startingHead,
+        staleDetected: false,
+        dirtyWorktree: true,
+        dirtyFiles: dirty.files.slice(0, 40),
+        disposableCheckout: false,
+        worktreeClassification: "UNEXPECTED_DIRTY",
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: classified.unexpectedFiles,
+      };
+    }
   }
 
   if (!opts?.skipFetch) {
@@ -114,6 +153,9 @@ export async function ensureRepoFreshness(opts?: {
         dirtyWorktree: dirty.dirty,
         dirtyFiles: dirty.files,
         disposableCheckout: false,
+        worktreeClassification: classified.classification,
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: classified.unexpectedFiles,
       };
     }
   }
@@ -133,19 +175,44 @@ export async function ensureRepoFreshness(opts?: {
       dirtyWorktree: dirty.dirty,
       dirtyFiles: dirty.files,
       disposableCheckout: false,
+      worktreeClassification: classified.classification,
+      managedDirtyFiles: classified.managedFiles,
+      unexpectedDirtyFiles: classified.unexpectedFiles,
     };
   }
   const originMainHead = originR.stdout;
-  const updateRequired = Boolean(
+  const headsDiffer = Boolean(
     startingHead && originMainHead && startingHead !== originMainHead,
   );
+
+  // Behind = local HEAD is ancestor of origin/main (need sync).
+  // Ahead = origin/main is ancestor of HEAD (local has landed commits; OK).
+  // Diverged = neither is ancestor.
+  let ahead = false;
+  let behind = false;
+  let diverged = false;
+  if (headsDiffer && startingHead && originMainHead) {
+    const localHasOrigin = await git(
+      ["merge-base", "--is-ancestor", originMainHead, startingHead],
+      cwd,
+    );
+    const originHasLocal = await git(
+      ["merge-base", "--is-ancestor", startingHead, originMainHead],
+      cwd,
+    );
+    ahead = localHasOrigin.ok;
+    behind = originHasLocal.ok;
+    diverged = !ahead && !behind;
+  }
+  const updateRequired = behind || diverged;
 
   let updated = false;
   let finalBaseCommit = startingHead;
 
   if (updateRequired && opts?.forceResetToOriginMain !== false) {
-    // Only reset when clean. Never destroy dirty work.
-    if (dirty.dirty) {
+    // Only reset when clean of *unexpected* dirt. Never destroy unexpected work.
+    // Managed-state dirt alone is OK to refuse hard reset (preserve runtime state).
+    if (dirty.dirty && classified.classification !== "MANAGED_STATE_DIRTY") {
       return {
         ok: false,
         reason: "WORKTREE_DIRTY",
@@ -159,6 +226,30 @@ export async function ensureRepoFreshness(opts?: {
         dirtyWorktree: true,
         dirtyFiles: dirty.files.slice(0, 40),
         disposableCheckout: false,
+        worktreeClassification: classified.classification,
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: classified.unexpectedFiles,
+      };
+    }
+    if (dirty.dirty && classified.classification === "MANAGED_STATE_DIRTY") {
+      // Stale/behind vs origin/main with only managed dirt — do not hard-reset
+      // (would wipe PENDING_APPROVAL etc.). Report recoverable stale.
+      return {
+        ok: false,
+        reason: "STALE_CHECKOUT",
+        branch,
+        startingHead,
+        originMainHead,
+        updateRequired: true,
+        updated: false,
+        finalBaseCommit: startingHead,
+        staleDetected: true,
+        dirtyWorktree: true,
+        dirtyFiles: dirty.files.slice(0, 40),
+        disposableCheckout: false,
+        worktreeClassification: "MANAGED_STATE_DIRTY",
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: [],
       };
     }
     const mayReset =
@@ -186,6 +277,9 @@ export async function ensureRepoFreshness(opts?: {
           dirtyWorktree: false,
           dirtyFiles: [],
           disposableCheckout: true,
+          worktreeClassification: "CLEAN",
+          managedDirtyFiles: [],
+          unexpectedDirtyFiles: [],
         };
       }
       const after = await git(["rev-parse", "HEAD"], cwd);
@@ -203,9 +297,12 @@ export async function ensureRepoFreshness(opts?: {
         updated: false,
         finalBaseCommit: startingHead,
         staleDetected: true,
-        dirtyWorktree: false,
-        dirtyFiles: [],
+        dirtyWorktree: dirty.dirty,
+        dirtyFiles: dirty.files,
         disposableCheckout: false,
+        worktreeClassification: classified.classification,
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: classified.unexpectedFiles,
       };
     } else {
       return {
@@ -218,25 +315,43 @@ export async function ensureRepoFreshness(opts?: {
         updated: false,
         finalBaseCommit: startingHead,
         staleDetected: true,
-        dirtyWorktree: false,
-        dirtyFiles: [],
+        dirtyWorktree: dirty.dirty,
+        dirtyFiles: dirty.files,
         disposableCheckout: false,
+        worktreeClassification: classified.classification,
+        managedDirtyFiles: classified.managedFiles,
+        unexpectedDirtyFiles: classified.unexpectedFiles,
       };
     }
   }
 
+  const worktreeClassification: WorktreeClassification =
+    !dirty.dirty
+      ? "CLEAN"
+      : classified.classification === "MANAGED_STATE_DIRTY"
+        ? "MANAGED_STATE_DIRTY"
+        : classified.classification;
+
   return {
     ok: true,
-    reason: null,
+    reason:
+      worktreeClassification === "MANAGED_STATE_DIRTY"
+        ? "MANAGED_STATE_DIRTY"
+        : ahead
+          ? "AHEAD_OF_ORIGIN_MAIN"
+          : null,
     branch: (await git(["rev-parse", "--abbrev-ref", "HEAD"], cwd)).stdout || branch,
     startingHead,
     originMainHead,
-    updateRequired,
+    updateRequired: false,
     updated,
     finalBaseCommit: finalBaseCommit || originMainHead,
-    staleDetected: updateRequired,
+    staleDetected: false,
     dirtyWorktree: dirty.dirty,
     dirtyFiles: dirty.files,
-    disposableCheckout: updated || !updateRequired,
+    disposableCheckout: updated || !ahead,
+    worktreeClassification,
+    managedDirtyFiles: classified.managedFiles,
+    unexpectedDirtyFiles: classified.unexpectedFiles,
   };
 }

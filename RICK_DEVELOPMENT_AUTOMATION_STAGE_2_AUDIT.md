@@ -29,6 +29,14 @@ Persistent Unattended Development Loop. No Books Stage 7. No learning-system-pha
 | 10-run soak | PASS |
 | Autonomy enforcement | PASS |
 | Cyber stage 1 | PASS |
+| Stage 2.1 managed-state vs unexpected dirty | PASS |
+| Stage 2.1 approve without roadmap mutate | PASS |
+| Stage 2.1 STAGE_RUNTIME overlay (no mid-wake static roadmap write) | PASS |
+| Stage 2.1 fresh Wake 2 after completed Wake 1 (no manual commit) | PASS |
+
+## Stage 2.1 addendum
+Static `RICK_BUILD_ROADMAP.json` is no longer mutated mid-wake for APPROVED/RUNNING/PASS/review.
+Lifecycle lives in managed `STAGE_RUNTIME.json`. Fresh wakes reconcile roadmap + STAGE_RUNTIME + checkpoint without chat history or manual worktree cleanup.
 
 ## Safety gates (unchanged)
 - Platform writes: DISABLED

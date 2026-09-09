@@ -1,13 +1,18 @@
 /**
- * Apply review decisions to roadmap — never invent future approvals.
+ * Apply review decisions to STAGE_RUNTIME overlay — never invent future approvals.
+ * Stage 2.1 final: does NOT mutate static RICK_BUILD_ROADMAP.json mid-wake.
  *
  * MODE A: APPROVE completed stage → reviewCompleted/reviewApproved
  * MODE B: continue only if next already APPROVED + allowedAutoContinue +
  *         automatedReviewAllowed + no human gate
  */
 import type { BuildRoadmap, RoadmapStage } from "@/lib/rick-dev-orchestrator/contracts";
-import { saveRoadmap } from "@/lib/rick-dev-orchestrator/persistence";
 import { getStage } from "@/lib/rick-dev-orchestrator/roadmap";
+import {
+  applyStageRuntimeOverlay,
+  loadStageRuntime,
+  setStageRuntimeEntry,
+} from "@/lib/rick-dev-orchestrator/stage-runtime";
 import type { ReviewDecision } from "./contracts";
 import { automatedReviewAllowed, forceHumanReview } from "./review-policy";
 
@@ -92,12 +97,51 @@ export async function applyReviewDecision(opts: {
       detail = `${detail}; next ${next.id} stays ${next.status} (not invented)`;
     }
 
-    if (opts.persist !== false) await saveRoadmap(roadmap);
+    if (opts.persist !== false) {
+      const existingRt = await loadStageRuntime();
+      const prior = existingRt.stages[stage.id];
+      const merged = getStage(roadmap, stage.id)!;
+      // Never downgrade a terminal/runtime status back to static PLANNED.
+      const keepStatus =
+        prior?.status === "PASS" ||
+        prior?.status === "COMPLETE" ||
+        prior?.status === "FAIL" ||
+        prior?.status === "RUNNING" ||
+        prior?.status === "VERIFYING" ||
+        merged.status === "PASS" ||
+        merged.status === "COMPLETE" ||
+        merged.status === "FAIL"
+          ? prior?.status &&
+            ["PASS", "COMPLETE", "FAIL", "RUNNING", "VERIFYING"].includes(
+              prior.status,
+            )
+            ? prior.status
+            : merged.status
+          : merged.status;
+      await setStageRuntimeEntry(
+        stage.id,
+        {
+          status: keepStatus,
+          source: "review",
+          notes: merged.notes,
+          reviewCompleted: true,
+          reviewApproved: true,
+          lastRunId: prior?.lastRunId,
+          completedAt: prior?.completedAt,
+        },
+        { currentStageId: roadmap.currentStageId },
+      );
+      const rt = await loadStageRuntime();
+      roadmap = applyStageRuntimeOverlay(opts.roadmap, rt);
+      if (nextStageContinued) {
+        roadmap = { ...roadmap, currentStageId: nextStageContinued };
+      }
+    }
     return {
       roadmap,
       applied: true,
       mode,
-      detail,
+      detail: `${detail} (STAGE_RUNTIME; static roadmap untouched)`,
       nextStageContinued,
     };
   }
@@ -110,18 +154,40 @@ export async function applyReviewDecision(opts: {
         ? "auto-review NEEDS_REPAIR"
         : "auto-review HUMAN_REVIEW_REQUIRED";
 
+  const notes = `${stage.notes || ""} | ${flag} ${d.reviewId}: ${d.reason}`.trim();
   roadmap = updateStage(roadmap, stage.id, {
     reviewCompleted: true,
     reviewApproved: false,
-    notes: `${stage.notes || ""} | ${flag} ${d.reviewId}: ${d.reason}`.trim(),
+    notes,
   });
 
-  if (opts.persist !== false) await saveRoadmap(roadmap);
+  if (opts.persist !== false) {
+    const existingRt = await loadStageRuntime();
+    const prior = existingRt.stages[stage.id];
+    const keepStatus =
+      prior?.status &&
+      ["PASS", "COMPLETE", "FAIL", "RUNNING", "VERIFYING", "APPROVED"].includes(
+        prior.status,
+      )
+        ? prior.status
+        : stage.status;
+    await setStageRuntimeEntry(stage.id, {
+      status: keepStatus,
+      source: "review",
+      notes,
+      reviewCompleted: true,
+      reviewApproved: false,
+      lastRunId: prior?.lastRunId,
+      completedAt: prior?.completedAt,
+    });
+    const rt = await loadStageRuntime();
+    roadmap = applyStageRuntimeOverlay(opts.roadmap, rt);
+  }
   return {
     roadmap,
     applied: true,
     mode: "NONE",
-    detail: `Recorded ${d.decision} without approving`,
+    detail: `Recorded ${d.decision} without approving (STAGE_RUNTIME)`,
     nextStageContinued: null,
   };
 }

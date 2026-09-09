@@ -10,11 +10,12 @@ import { ensureCanonicalRoadmap, getStage, nextApprovedStage } from "./roadmap";
 import { ensureRepoFreshness } from "./repo-freshness";
 import { loadLastRun } from "./run-ledger";
 import { ensureScorecard } from "./scorecard";
+import { loadEffectiveRoadmap } from "./stage-runtime";
 
 export async function formatAutomationStatus(opts?: {
   skipFetch?: boolean;
 }): Promise<string> {
-  const roadmap = await ensureCanonicalRoadmap();
+  const roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   const sc = await ensureScorecard();
   const automation = await loadAutomationState();
   const pendingReview = await loadPendingReview();
@@ -33,16 +34,23 @@ export async function formatAutomationStatus(opts?: {
       ? f.reason === "WORKTREE_DIRTY"
         ? "DIRTY"
         : "STALE/BLOCKED"
-      : f.staleDetected
-        ? "STALE"
-        : "FRESH";
+      : f.worktreeClassification === "MANAGED_STATE_DIRTY"
+        ? "FRESH (managed-state dirty)"
+        : f.staleDetected
+          ? "STALE"
+          : "FRESH";
     freshnessLine = [
       "SOURCE:",
       `  branch: ${f.branch || "unknown"}`,
       `  HEAD: ${(f.startingHead || "unknown").slice(0, 12)}`,
       `  origin/main: ${(f.originMainHead || "unknown").slice(0, 12)}`,
       `  freshness: ${freshLabel}`,
-    ].join("\n");
+      f.worktreeClassification
+        ? `  worktree: ${f.worktreeClassification}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join("\n");
   } catch {
     /* ignore */
   }
@@ -68,6 +76,8 @@ export async function formatAutomationStatus(opts?: {
     automation.nextRequiredAction ||
     (nextApproved
       ? `Run approved stage ${nextApproved.id}`
+      : pendingApproval.status === "APPROVED" && pendingApproval.stageId
+        ? `Automation wake will consume approval for ${pendingApproval.stageId}`
       : pendingApproval.status === "REQUESTED"
         ? `Approve or reject ${pendingApproval.approvalId}`
         : pendingReview.status === "READY" || pendingReview.status === "SUBMITTED"

@@ -6,7 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeAtomicJson } from "./atomic";
 import type { BuildRoadmap } from "./contracts";
-import { DEV_ROOT, readJson, saveRoadmap } from "./persistence";
+import { DEV_ROOT, readJson } from "./persistence";
 import { getStage } from "./roadmap";
 
 export const PENDING_APPROVAL_PATH = path.join(
@@ -192,6 +192,108 @@ export type ApplyApprovalResult = {
 function isExpired(pa: PendingApproval): boolean {
   if (!pa.expiresAt) return false;
   return Date.now() > Date.parse(pa.expiresAt);
+}
+
+/**
+ * Canonical stage approval for automation (Stage 2.1).
+ *
+ * Writes ONLY managed PENDING_APPROVAL state — does NOT mutate RICK_BUILD_ROADMAP.
+ * The next automation wake classifies that dirt as MANAGED_STATE_DIRTY, consumes
+ * the approval, then starts the stage exactly once.
+ */
+export async function approveStageForAutomation(opts: {
+  stageId: string;
+  approvedBy?: string;
+  sourceCommit?: string | null;
+  reason?: string;
+}): Promise<ApplyApprovalResult> {
+  const { ensureCanonicalRoadmap } = await import("./roadmap");
+  const roadmap = await ensureCanonicalRoadmap();
+  const stage = getStage(roadmap, opts.stageId);
+  if (!stage) {
+    return {
+      ok: false,
+      detail: `Stage not found: ${opts.stageId}`,
+      approval: await loadPendingApproval(),
+    };
+  }
+  if (
+    stage.status === "PASS" ||
+    stage.status === "COMPLETE" ||
+    stage.status === "SKIPPED"
+  ) {
+    return {
+      ok: false,
+      detail: `Cannot approve stage in status=${stage.status}`,
+      approval: await loadPendingApproval(),
+    };
+  }
+
+  const existing = await loadPendingApproval();
+  if (
+    existing.status === "APPROVED" &&
+    existing.stageId === opts.stageId &&
+    existing.approvalId &&
+    !existing.consumedAt
+  ) {
+    return {
+      ok: true,
+      detail: `Idempotent: unconsumed APPROVED pending for ${opts.stageId} (${existing.approvalId})`,
+      approval: existing,
+    };
+  }
+  if (
+    existing.status === "REQUESTED" &&
+    existing.stageId === opts.stageId &&
+    existing.approvalId
+  ) {
+    return approvePendingApproval({
+      approvalId: existing.approvalId,
+      approvedBy: opts.approvedBy || "michael-cli",
+    });
+  }
+
+  const approvalId = `appr_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const approvedBy = opts.approvedBy || "michael-cli";
+  const now = new Date().toISOString();
+  const approval = emptyPendingApproval({
+    approvalId,
+    stageId: opts.stageId,
+    stageTitle: stage.name,
+    reason:
+      opts.reason ||
+      `Approved via orchestrator CLI (managed-state; roadmap unchanged until wake consume)`,
+    requestedAt: now,
+    requestedBy: approvedBy,
+    status: "APPROVED",
+    scope: `stage:${opts.stageId}:approve`,
+    allowedParameters: {
+      action: "approve",
+      stageId: opts.stageId,
+    },
+    singleUse: true,
+    sourceCommit: opts.sourceCommit ?? null,
+    notificationDeliveryKey: buildApprovalDeliveryKey({
+      stageId: opts.stageId,
+      approvalId,
+      sourceCommit: opts.sourceCommit ?? null,
+    }),
+    approvedAt: now,
+    approvedBy,
+  });
+  await savePendingApproval(approval);
+  await appendApprovalAudit({
+    event: "APPROVED",
+    approvalId,
+    stageId: opts.stageId,
+    approvedBy,
+    via: "approveStageForAutomation",
+  });
+  return {
+    ok: true,
+    detail: `Pending approval ${approvalId} APPROVED for ${opts.stageId} (roadmap not mutated; wake will consume)`,
+    approval,
+  };
 }
 
 /**
@@ -383,23 +485,33 @@ export async function consumeApprovedApproval(opts: {
     };
   }
 
+  // Stage 2.1 final: do NOT mutate static RICK_BUILD_ROADMAP.json.
+  // Persist APPROVED in STAGE_RUNTIME overlay; return in-memory roadmap view.
+  const { setStageRuntimeEntry, applyStageRuntimeOverlay, loadStageRuntime } =
+    await import("./stage-runtime");
+  const runtimeBefore = await loadStageRuntime();
+  const effectiveBefore = applyStageRuntimeOverlay(opts.roadmap, runtimeBefore);
+  const effectiveStage = getStage(effectiveBefore, pa.stageId);
   let roadmap = opts.roadmap;
-  if (stage.status !== "APPROVED" && stage.status !== "PASS" && stage.status !== "COMPLETE") {
-    roadmap = {
-      ...roadmap,
-      updatedAt: new Date().toISOString(),
-      currentStageId: pa.stageId,
-      stages: roadmap.stages.map((s) =>
-        s.id === pa.stageId
-          ? {
-              ...s,
-              status: "APPROVED" as const,
-              notes: `${s.notes || ""} | approved via pending-approval ${pa.approvalId}`.trim(),
-            }
-          : s,
-      ),
-    };
-    await saveRoadmap(roadmap);
+  if (
+    effectiveStage &&
+    effectiveStage.status !== "APPROVED" &&
+    effectiveStage.status !== "PASS" &&
+    effectiveStage.status !== "COMPLETE"
+  ) {
+    const rt = await setStageRuntimeEntry(
+      pa.stageId,
+      {
+        status: "APPROVED",
+        source: "approval",
+        notes:
+          `${effectiveStage.notes || ""} | approved via pending-approval ${pa.approvalId}`.trim(),
+      },
+      { currentStageId: pa.stageId },
+    );
+    roadmap = applyStageRuntimeOverlay(opts.roadmap, rt);
+  } else {
+    roadmap = effectiveBefore;
   }
 
   const consumed: PendingApproval = {
@@ -417,7 +529,7 @@ export async function consumeApprovedApproval(opts: {
 
   return {
     ok: true,
-    detail: `Consumed approval ${pa.approvalId} → stage ${pa.stageId} APPROVED`,
+    detail: `Consumed approval ${pa.approvalId} → stage ${pa.stageId} APPROVED (STAGE_RUNTIME; static roadmap untouched)`,
     approval: consumed,
     roadmap,
   };

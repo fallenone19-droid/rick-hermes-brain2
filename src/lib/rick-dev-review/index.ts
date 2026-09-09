@@ -19,6 +19,7 @@ import {
   loadStageSpec,
 } from "@/lib/rick-dev-orchestrator/persistence";
 import { ensureCanonicalRoadmap, getStage } from "@/lib/rick-dev-orchestrator/roadmap";
+import { loadEffectiveRoadmap } from "@/lib/rick-dev-orchestrator/stage-runtime";
 import type { AutoReviewResult, ReviewDecision, ReviewRequest } from "./contracts";
 import { REVIEW_POLICY_VERSION, REVIEW_PROVIDER_NOT_CONFIGURED } from "./contracts";
 import { validateReviewDecision } from "./decision-validator";
@@ -102,7 +103,10 @@ export async function runAutoReview(
   opts: RunAutoReviewOpts,
 ): Promise<AutoReviewResult> {
   const roadmap =
-    opts.roadmap || (await loadRoadmap()) || (await ensureCanonicalRoadmap());
+    opts.roadmap ||
+    (await loadEffectiveRoadmap(
+      (await loadRoadmap()) || (await ensureCanonicalRoadmap()),
+    ));
   const stage = getStage(roadmap, opts.stageId);
   if (!stage) {
     const decision = failClosedDecision({

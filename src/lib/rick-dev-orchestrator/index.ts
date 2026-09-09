@@ -95,11 +95,31 @@ export {
   savePendingApproval,
   requestStageApproval,
   approvePendingApproval,
+  approveStageForAutomation,
   rejectPendingApproval,
   consumeApprovedApproval,
   PENDING_APPROVAL_PATH,
 } from "./pending-approval";
 export { ensureRepoFreshness, inspectWorktreeDirty } from "./repo-freshness";
+export {
+  classifyDirtyWorktree,
+  isManagedStatePath,
+  parsePorcelainPaths,
+  validateManagedStateFile,
+  MANAGED_STATE_EXACT_REL_PATHS,
+  MANAGED_STATE_DIR_PREFIXES,
+  STATIC_CANONICAL_REL_PATHS,
+} from "./managed-state";
+export type { WorktreeClassification } from "./managed-state";
+export {
+  loadStageRuntime,
+  saveStageRuntime,
+  setStageRuntimeEntry,
+  applyStageRuntimeOverlay,
+  loadEffectiveRoadmap,
+  emptyStageRuntime,
+  STAGE_RUNTIME_PATH,
+} from "./stage-runtime";
 export { decideResumeAction } from "./resume-engine";
 export { writeAtomicFile, writeAtomicJson } from "./atomic";
 export { classifyRecoverable, classifyIntegrity } from "./recovery";

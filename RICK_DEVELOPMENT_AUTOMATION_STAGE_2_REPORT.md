@@ -62,13 +62,14 @@ MANUAL NEW-CHAT DEPENDENCY:
 REMOVED (resume from .hermes/development/* persistent files)
 
 KNOWN LIMITATIONS:
-- Live disposable cloud checkouts should set RICK_DEV_AUTOMATION=1 (or --reset-to-main) to hard-sync origin/main
+- Live disposable cloud checkouts should set RICK_DEV_AUTOMATION=1 (or --reset-to-main) to hard-sync origin/main when *behind*
 - Observational --skip-fetch mode reports stale without mutating (tests/status)
 - Discord live webhook delivery still depends on env configuration (fixture path verified)
 - 10-run soak is process-wake simulation, not a 24-hour wall-clock soak
+- Stage 2.1: durable PASS in static roadmap is landed only via reviewed PR; session completion lives in STAGE_RUNTIME.json so wakes do not dirty static roadmap
 
 NEXT RECOMMENDED ACTION:
-Michael + ChatGPT review this STOP packet. Do not start Books Stage 7 or Learning System Phase A until explicitly approved.
+Michael + ChatGPT review Stage 2.1 final unattended-resume acceptance. Do not start Books Stage 7 or Learning System Phase A until explicitly approved.
 ```
 
 ## What shipped

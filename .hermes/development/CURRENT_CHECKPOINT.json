@@ -1,7 +1,7 @@
 {
   "lastStage": "dev-automation-stage2",
-  "lastStatus": "REVIEW_REQUIRED",
-  "lastRunId": "run_dev-automation-stage2_manual",
+  "lastStatus": "PASS",
+  "lastRunId": "run_automation-test-safe-stage_mtu2rrfe_qtw1",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -17,18 +17,15 @@
     "Ad Intelligence": 70
   },
   "knownBlockers": [
-    "dev-automation-stage2: PASS \u2014 awaiting Michael + ChatGPT review (reviewAfter=true)",
-    "books-stage7: PLANNED (NOT APPROVED) \u2014 End-to-end Books 1\u20136 acceptance; bounded staged (no whole-book dump); awaiting Michael + ChatGPT approval",
-    "learning-system-phase-a: PLANNED (NOT STARTED)",
     "learning-system-phase-b: DEFERRED (HARDWARE_NOT_CONFIRMED) priority=HARDWARE",
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
-    "Hardware not confirmed \u2014 Phase B / 200B gated",
+    "Hardware not confirmed — Phase B / 200B gated",
     "Infrastructure money gate not cleared"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-09T12:00:55.000Z",
+  "updatedAt": "2026-09-09T12:44:26.861Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",

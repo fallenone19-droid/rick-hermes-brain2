@@ -59,6 +59,17 @@ next-env.d.ts
 .hermes/memory/books/
 .hermes/development/stage-runs.json
 .hermes/development/reports/
+# Orchestrator runtime managed-state (Stage 2.1) — not source of truth in git
+.hermes/development/AUTOMATION_STATE.json
+.hermes/development/PENDING_REVIEW.json
+.hermes/development/PENDING_APPROVAL.json
+.hermes/development/APPROVAL_AUDIT.jsonl
+.hermes/development/LAST_RUN.json
+.hermes/development/RUN_HISTORY.jsonl
+.hermes/development/resume-state.json
+.hermes/development/STAGE_RUNTIME.json
+RICK_DEVELOPMENT_CHECKPOINT.md
+.hermes/memory/rick-progress.jsonl
 .hermes/sandbox-work/
 vault/RICK/Logs/
 scripts/cybersecurity/generated/*.ps1
