@@ -337,7 +337,7 @@ async function main() {
       baseStage({
         id: "books-stage7",
         name: "Books Stage 7",
-        status: "PLANNED",
+        status: "PASS",
         sequence: 900,
         lane: "books",
         reviewAfter: true,
@@ -568,7 +568,7 @@ async function main() {
       baseStage({
         id: "books-stage7",
         name: "Books Stage 7",
-        status: "PLANNED",
+        status: "PASS",
         sequence: 900,
         lane: "books",
       }),
@@ -663,7 +663,7 @@ main().catch((e) => { console.error(e); process.exit(1); });
       baseStage({
         id: "books-stage7",
         name: "Books Stage 7",
-        status: "PLANNED",
+        status: "PASS",
         sequence: 900,
         lane: "books",
       }),

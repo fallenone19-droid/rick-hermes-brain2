@@ -1,11 +1,22 @@
 /**
- * Auto-merge policy (Stage 2.2) — fail closed, extremely restrictive.
- * PR creation may be automated; PR merge is separately gated.
+ * Auto-merge policy (Stage 2.3) — fail closed, extremely restrictive.
+ * PR creation may be automated; PR merge is separately gated by this policy.
+ * OpenAI APPROVE cannot override permanent human-merge classes.
  */
 import type { RoadmapStage, StageSpec } from "./contracts";
 import type { DevelopmentOutputManifest } from "./development-output";
 
-export const AUTO_MERGE_POLICY_VERSION = "2.2.0";
+export const AUTO_MERGE_POLICY_VERSION = "2.3.0";
+
+/** Safe initial auto-merge classes. Broad application-code auto-merge is NOT enabled. */
+export type SafeAutoMergeClass =
+  | "docs-only"
+  | "report-only"
+  | "test-fixture-cleanup"
+  | "deterministic-projection"
+  | "orchestrator-plumbing"
+  | "synthetic-automation-stage"
+  | "unknown";
 
 export type AutoMergeContext = {
   stage: RoadmapStage;
@@ -26,15 +37,26 @@ export type AutoMergeContext = {
   policyCanonTamper: boolean;
   requiredChecksPass: boolean;
   repositoryMergePolicyAllows: boolean;
+  /** Stage 2.3 optional inputs */
+  sourceCommit?: string | null;
+  changedFiles?: string[] | null;
+  stageCanonical?: boolean;
+  internalDevelopmentOnly?: boolean;
 };
 
 export type AutoMergeEligibilityResult = {
   eligible: boolean;
   stageId: string;
   reasons: string[];
+  blockers: string[];
   blockingGates: string[];
   policyVersion: string;
   decision: "AUTO" | "HUMAN" | "BLOCKED";
+  reviewedDiffHash: string;
+  currentDiffHash: string;
+  targetBranch: string;
+  sourceCommit: string;
+  safeClass: SafeAutoMergeClass;
 };
 
 const NEVER_AUTO_MERGE_LANES = new Set([
@@ -46,7 +68,86 @@ const NEVER_AUTO_MERGE_LANES = new Set([
 ]);
 
 const NEVER_AUTO_MERGE_PATTERN =
-  /security|firewall|auth|credential|secret|billing|publish|etsy|meta|money|deploy|infra|permission|hardware|migration|destructive|oauth|network/i;
+  /security|firewall|auth|credential|secret|billing|publish|etsy|meta|money|deploy|infra|permission|hardware|migration|destructive|oauth|network|kdp|retailer/i;
+
+const FORBIDDEN_PATH_PATTERNS: Array<{ gate: string; re: RegExp }> = [
+  {
+    gate: "SECRET_PATH",
+    re: /(^|\/)(\.env|\.env\.|.*credentials.*|.*secrets?.*|.*\.pem$|.*\.key$|id_rsa)/i,
+  },
+  { gate: "AUTH_PATH", re: /(^|\/)(auth|oauth|permission|rbac)(\/|$)/i },
+  {
+    gate: "SECURITY_PATH",
+    re: /(^|\/)(security|cyber|firewall|perimeter)(\/|$)/i,
+  },
+  { gate: "NETWORK_PATH", re: /(^|\/)(network|firewall|vpn|proxy)(\/|$)/i },
+  {
+    gate: "MONEY_PATH",
+    re: /(^|\/)(billing|payment|spend|stripe|money)(\/|$)/i,
+  },
+  {
+    gate: "PUBLISH_PATH",
+    re: /(^|\/)(publish|kdp|retailer|bookstore)(\/|$)/i,
+  },
+  {
+    gate: "META_ETSY_PATH",
+    re: /(^|\/)(meta|etsy|facebook|instagram)(\/|$)/i,
+  },
+  {
+    gate: "DEPLOY_PATH",
+    re: /(^|\/)(deploy|production|infra|terraform|kubernetes|helm)(\/|$)/i,
+  },
+  {
+    gate: "HARDWARE_PATH",
+    re: /(^|\/)(hardware|gpu-rig|device-gate)(\/|$)/i,
+  },
+  {
+    gate: "POLICY_CANON_PATH",
+    re: /(LOCKED-PLAN|ACTIVE-PHASE|branch.?protection|CODEOWNERS)/i,
+  },
+];
+
+const DOCS_ONLY_RE = /^(docs\/|rick\/.*\.md$)/i;
+const REPORT_ONLY_RE =
+  /(^|\/)(reports?|audits?)(\/|$)|_REPORT\.md$|_AUDIT\.md$|\.hermes\/development\/reports\//i;
+const FIXTURE_RE =
+  /(^|\/)(fixtures?|__fixtures__|testdata)(\/|$)|\.test\.(ts|js|tsx)$/i;
+const PROJECTION_RE =
+  /(^|\/)(projections?|generated)(\/|$)|\.projection\.(json|ts)$/i;
+const ORCH_PLUMBING_RE = /^src\/lib\/rick-dev-orchestrator\//i;
+const SYNTHETIC_STAGE_RE = /^automation-safe-/i;
+
+export function classifySafeAutoMergeClass(
+  stageId: string,
+  files: string[],
+): SafeAutoMergeClass {
+  if (files.length === 0) return "unknown";
+  if (SYNTHETIC_STAGE_RE.test(stageId)) {
+    const ok = files.every(
+      (f) =>
+        DOCS_ONLY_RE.test(f) ||
+        REPORT_ONLY_RE.test(f) ||
+        FIXTURE_RE.test(f) ||
+        PROJECTION_RE.test(f) ||
+        ORCH_PLUMBING_RE.test(f) ||
+        f.startsWith(".hermes/development/") ||
+        /\.md$/i.test(f),
+    );
+    return ok ? "synthetic-automation-stage" : "unknown";
+  }
+  if (files.every((f) => REPORT_ONLY_RE.test(f))) return "report-only";
+  if (files.every((f) => DOCS_ONLY_RE.test(f) || /\.md$/i.test(f))) {
+    return "docs-only";
+  }
+  if (files.every((f) => FIXTURE_RE.test(f))) return "test-fixture-cleanup";
+  if (files.every((f) => PROJECTION_RE.test(f))) {
+    return "deterministic-projection";
+  }
+  if (files.every((f) => ORCH_PLUMBING_RE.test(f))) {
+    return "orchestrator-plumbing";
+  }
+  return "unknown";
+}
 
 /**
  * Evaluate whether an already-created PR may be auto-merged.
@@ -62,8 +163,22 @@ export function evaluateAutoMergeEligibility(
     reasons.push(reason);
   };
 
+  const changedFiles = ctx.changedFiles || ctx.manifest.changedFiles || [];
+  const safeClass = classifySafeAutoMergeClass(ctx.stage.id, changedFiles);
+  const reviewedDiffHash = ctx.reviewedDiffHash || "";
+  const currentDiffHash = ctx.prDiffHash || "";
+  const sourceCommit = ctx.sourceCommit || ctx.manifest.baseCommit || "";
+
   if (ctx.stage.autoMergeEligible !== true) {
     deny("AUTO_MERGE_NOT_ELIGIBLE", "autoMergeEligible=false (default)");
+  }
+
+  if (ctx.stageCanonical === false) {
+    deny("STAGE_NOT_CANONICAL", "Stage is not canonical in roadmap");
+  }
+
+  if (ctx.internalDevelopmentOnly === false) {
+    deny("NOT_INTERNAL_DEV", "Not marked as internal development only");
   }
 
   if (NEVER_AUTO_MERGE_LANES.has(String(ctx.stage.lane))) {
@@ -71,7 +186,9 @@ export function evaluateAutoMergeEligibility(
   }
 
   if (NEVER_AUTO_MERGE_PATTERN.test(`${ctx.stage.id} ${ctx.stage.name}`)) {
-    if (!/safe|fixture|test|docs|report|projection|plumbing/i.test(ctx.stage.id)) {
+    if (
+      !/safe|fixture|test|docs|report|projection|plumbing/i.test(ctx.stage.id)
+    ) {
       deny("RISKY_STAGE", "Stage id/name indicates risky class");
     }
   }
@@ -84,6 +201,33 @@ export function evaluateAutoMergeEligibility(
     ctx.stage.humanGate
   ) {
     deny("HUMAN_OR_SAFETY_GATE", "money/hardware/external/human gate set");
+  }
+
+  if (changedFiles.length > 0 && safeClass === "unknown") {
+    deny(
+      "SAFE_CLASS_UNKNOWN",
+      "Changed files are not in an allowed safe auto-merge class",
+    );
+  }
+
+  for (const f of changedFiles) {
+    for (const { gate, re } of FORBIDDEN_PATH_PATTERNS) {
+      if (re.test(f)) {
+        deny(gate, `Forbidden path for auto-merge: ${f}`);
+        break;
+      }
+    }
+  }
+
+  if (ctx.changedFiles && ctx.manifest.changedFiles.length > 0) {
+    const claimed = [...ctx.changedFiles].sort().join("|");
+    const manif = [...ctx.manifest.changedFiles].sort().join("|");
+    if (claimed !== manif) {
+      deny(
+        "MANIFEST_FILE_MISMATCH",
+        "Changed files do not match DEVELOPMENT_OUTPUT manifest",
+      );
+    }
   }
 
   if (!ctx.testsPass) deny("TESTS_FAIL", "Tests not PASS");
@@ -113,7 +257,9 @@ export function evaluateAutoMergeEligibility(
   if (ctx.targetBranch !== "main") {
     deny("TARGET_NOT_MAIN", `Target branch=${ctx.targetBranch}`);
   }
-  if (!ctx.branchUpToDate) deny("BRANCH_STALE", "Branch not up to date with main");
+  if (!ctx.branchUpToDate) {
+    deny("BRANCH_STALE", "Branch not up to date with main");
+  }
   if (ctx.mergeConflict) deny("MERGE_CONFLICT", "Merge conflict present");
   if (ctx.unexpectedFileChanges) {
     deny("UNEXPECTED_FILES", "Unexpected file changes in PR");
@@ -132,31 +278,38 @@ export function evaluateAutoMergeEligibility(
     );
   }
 
-  // Hard refuse
   if (
     ctx.stage.id === "books-stage7" ||
     ctx.stage.id.startsWith("learning-system") ||
-    ctx.stage.id === "books-stage6"
+    ctx.stage.id === "books-stage6" ||
+    ctx.stage.id === "books-stage8"
   ) {
     deny("HARD_REFUSE", `Stage ${ctx.stage.id} never auto-merge`);
   }
 
   const eligible = blockingGates.length === 0;
   if (eligible) {
-    reasons.push("All auto-merge policy conditions satisfied");
+    reasons.push(
+      `All auto-merge policy conditions satisfied (class=${safeClass})`,
+    );
   }
 
   let decision: "AUTO" | "HUMAN" | "BLOCKED" = "HUMAN";
-  if (eligible) decision = "AUTO";
-  else if (
+  if (eligible) {
+    decision = "AUTO";
+  } else if (ctx.stage.autoMergeEligible !== true) {
+    decision = "HUMAN";
+  } else if (
     blockingGates.includes("DIFF_HASH_MISMATCH") ||
     blockingGates.includes("SECRET_DETECTED") ||
     blockingGates.includes("POLICY_CANON_TAMPER") ||
-    blockingGates.includes("HIGH_CRITICAL")
+    blockingGates.includes("HIGH_CRITICAL") ||
+    blockingGates.includes("REPO_PROTECTION") ||
+    blockingGates.some((g) => g.endsWith("_PATH")) ||
+    blockingGates.includes("SAFE_CLASS_UNKNOWN") ||
+    blockingGates.includes("MANIFEST_FILE_MISMATCH")
   ) {
     decision = "BLOCKED";
-  } else if (ctx.stage.autoMergeEligible !== true) {
-    decision = "HUMAN";
   } else {
     decision = "BLOCKED";
   }
@@ -165,8 +318,14 @@ export function evaluateAutoMergeEligibility(
     eligible,
     stageId: ctx.stage.id,
     reasons,
+    blockers: [...blockingGates],
     blockingGates,
     policyVersion: AUTO_MERGE_POLICY_VERSION,
     decision,
+    reviewedDiffHash,
+    currentDiffHash,
+    targetBranch: ctx.targetBranch,
+    sourceCommit,
+    safeClass,
   };
 }

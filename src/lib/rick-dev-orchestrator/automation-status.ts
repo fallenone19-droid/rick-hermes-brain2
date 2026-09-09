@@ -17,7 +17,9 @@ import { ensureRepoFreshness } from "./repo-freshness";
 import { loadLastRun } from "./run-ledger";
 import { ensureScorecard } from "./scorecard";
 import { loadEffectiveRoadmap } from "./stage-runtime";
-import { loadDevelopmentOutput } from "./development-output";
+import { loadDevelopmentOutput,
+  deriveMergeState,
+} from "./development-output";
 import { evaluateAutoApprovalEligibility, hashRoadmap, hashStageSpec } from "./auto-approval-policy";
 import { loadStageSpec } from "./persistence";
 
@@ -130,13 +132,20 @@ export async function formatAutomationStatus(opts?: {
         ? "verified"
         : devOut.status;
 
-  const mergeLabel =
-    devOut.mergeDecision ||
-    (devOut.status === "MERGE_PENDING"
-      ? "HUMAN"
-      : devOut.status === "BLOCKED"
+  const mergeState = deriveMergeState(devOut);
+  const mergePolicyLabel =
+    devOut.mergeEligible === true
+      ? "ELIGIBLE"
+      : devOut.mergeDecision === "BLOCKED" || mergeState === "BLOCKED"
         ? "BLOCKED"
-        : "n/a");
+        : devOut.mergeEligible === false
+          ? "DENIED"
+          : "NOT_EVALUATED";
+  const autoMergeLabel = devOut.autoMergeEnabled ? "ENABLED" : "DISABLED";
+  const mergeLabel =
+    mergeState === "NONE"
+      ? "n/a"
+      : mergeState;
 
   let nextAction =
     automation.nextRequiredAction ||
@@ -198,14 +207,21 @@ export async function formatAutomationStatus(opts?: {
     `  ${sourceOutLabel}`,
     "",
     "PR:",
-    `  ${devOut.prId || "none"}`,
+    `  id: ${devOut.prId || "none"}`,
     `  branch: ${devOut.branch || "n/a"}`,
     `  target: ${devOut.targetBranch || "main"}`,
-    `  merge eligibility: ${devOut.mergeEligible == null ? "n/a" : devOut.mergeEligible}`,
     "",
-    "MERGE:",
+    "MERGE POLICY:",
+    `  ${mergePolicyLabel}`,
+    "",
+    "AUTO-MERGE:",
+    `  ${autoMergeLabel}`,
+    "",
+    "MERGE STATE:",
     `  ${mergeLabel}`,
-    `  reason: ${devOut.mergeReason || "n/a"}`,
+    "",
+    "MERGE REASON:",
+    `  ${devOut.mergeReason || "n/a"}`,
     "",
     "PENDING REVIEW:",
     `  ${pendingReview.status === "NOT_REQUIRED" || !pendingReview.stageId ? "no" : `yes — ${pendingReview.status} (${pendingReview.stageId})`}`,

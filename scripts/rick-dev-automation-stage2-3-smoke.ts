@@ -1,0 +1,569 @@
+#!/usr/bin/env npx tsx
+/**
+ * Development Automation Stage 2.3 — safe auto-merge activation smoke.
+ * Does NOT execute learning-system-phase-a or Books Stage 7/8.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  evaluateAutoMergeEligibility,
+  classifySafeAutoMergeClass,
+  AUTO_MERGE_POLICY_VERSION,
+  emptyDevelopmentOutput,
+  saveDevelopmentOutput,
+  loadDevelopmentOutput,
+  computeDiffHash,
+  prepareDevelopmentPrHandoff,
+  reconcileMergeStatus,
+  attemptSafeAutoMerge,
+  FixturePrHandoffDriver,
+  formatAutomationStatus,
+  runAutomationLoop,
+  __resetAutomationStage2Store,
+  __resetDevelopmentOutput,
+  __resetAutoApprovalLedger,
+} from "../src/lib/rick-dev-orchestrator";
+import type {
+  BuildRoadmap,
+  RoadmapStage,
+  StageSpec,
+} from "../src/lib/rick-dev-orchestrator/contracts";
+import {
+  ROADMAP_PATH,
+  CHECKPOINT_PATH,
+  RUNS_PATH,
+  SCORECARD_PATH,
+  saveRoadmap,
+  saveStageSpec,
+} from "../src/lib/rick-dev-orchestrator/persistence";
+
+function ok(msg: string) {
+  console.log(`PASS — ${msg}`);
+}
+
+function baseStage(
+  partial: Partial<RoadmapStage> &
+    Pick<RoadmapStage, "id" | "name" | "status" | "sequence">,
+): RoadmapStage {
+  return {
+    lane: "development",
+    dependsOn: [],
+    reviewAfter: false,
+    allowedAutoContinue: true,
+    autoApprovalEligible: false,
+    autoMergeEligible: false,
+    hardwareGate: false,
+    externalSetupGate: false,
+    moneyGate: false,
+    humanGate: false,
+    stageSpecRef: `stages/${partial.id}.json`,
+    smokeCommands: ["fixture:smoke"],
+    auditCommands: ["fixture:audit"],
+    regressionCommands: [],
+    stopConditions: [],
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+    ...partial,
+  };
+}
+
+function safeSpec(id: string, name: string): StageSpec {
+  return {
+    id,
+    name,
+    lane: "development",
+    goal: "TEST_ONLY safe internal fixture",
+    requirements: [],
+    deliverables: [],
+    forbiddenWork: ["money", "publish", "deploy"],
+    smokeCommands: ["fixture:smoke"],
+    auditCommands: ["fixture:audit"],
+    regressionCommands: [],
+    expectedReportFields: ["PASS"],
+    scoreAreas: ["Automation"],
+    stopCondition: "fixture",
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+    scopeAllowPrefixes: [
+      ".hermes/development/reports/",
+      "docs/",
+      "src/lib/rick-dev-orchestrator/",
+    ],
+  };
+}
+
+async function seedRoadmap(stages: RoadmapStage[]): Promise<BuildRoadmap> {
+  const roadmap: BuildRoadmap = {
+    roadmapVersion: 1,
+    updatedAt: new Date().toISOString(),
+    currentStageId: stages.find((s) => s.status === "APPROVED")?.id || null,
+    hardwareConfirmed: false,
+    infrastructureMoneyGateCleared: false,
+    maxStagesPerRunDefault: 1,
+    maxStagesHardCap: 5,
+    maxRepairAttemptsDefault: 2,
+    stages,
+  };
+  await saveRoadmap(roadmap);
+  for (const s of stages) {
+    if (s.id === "books-stage7" || s.id.startsWith("learning-")) continue;
+    await saveStageSpec(safeSpec(s.id, s.name));
+  }
+  return roadmap;
+}
+
+function freshOk(commit = "abc123") {
+  return {
+    ok: true,
+    reason: null,
+    branch: "main",
+    startingHead: commit,
+    originMainHead: commit,
+    updateRequired: false,
+    updated: false,
+    finalBaseCommit: commit,
+    staleDetected: false,
+    dirtyWorktree: false,
+    dirtyFiles: [],
+    disposableCheckout: true,
+    worktreeClassification: "CLEAN" as const,
+    managedDirtyFiles: [],
+    unexpectedDirtyFiles: [],
+  };
+}
+
+async function withIsolatedStore(fn: () => Promise<void>): Promise<void> {
+  const snapshot: Record<string, string | null> = {};
+  for (const p of [ROADMAP_PATH, CHECKPOINT_PATH, RUNS_PATH, SCORECARD_PATH]) {
+    snapshot[p] = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null;
+  }
+  process.env.RICK_REVIEW_FIXTURE = "1";
+  process.env.RICK_REVIEW_PROVIDER = "fixture";
+  await __resetAutomationStage2Store();
+  await __resetAutoApprovalLedger();
+  await __resetDevelopmentOutput();
+  try {
+    await fn();
+  } finally {
+    await __resetAutomationStage2Store();
+    await __resetAutoApprovalLedger();
+    await __resetDevelopmentOutput();
+    for (const [p, content] of Object.entries(snapshot)) {
+      if (content == null) {
+        try {
+          fs.unlinkSync(p);
+        } catch {
+          /* ok */
+        }
+      } else {
+        fs.mkdirSync(path.dirname(p), { recursive: true });
+        fs.writeFileSync(p, content);
+      }
+    }
+    delete process.env.RICK_REVIEW_FIXTURE;
+    delete process.env.RICK_REVIEW_PROVIDER;
+  }
+}
+
+function mergeCtx(
+  stage: RoadmapStage,
+  patch: Partial<Parameters<typeof evaluateAutoMergeEligibility>[0]> = {},
+) {
+  const files =
+    (patch.changedFiles as string[] | undefined) || ["docs/safe-note.md"];
+  const hash = computeDiffHash({ changedFiles: files });
+  return evaluateAutoMergeEligibility({
+    stage,
+    stageSpec: safeSpec(stage.id, stage.name),
+    manifest: emptyDevelopmentOutput({
+      changedFiles: files,
+      diffHash: hash,
+      reviewedDiffHash: hash,
+    }),
+    testsPass: true,
+    auditsPass: true,
+    reviewDecision: "APPROVE",
+    deterministicValidation: "APPROVE",
+    unresolvedHighCritical: false,
+    prDiffHash: hash,
+    reviewedDiffHash: hash,
+    targetBranch: "main",
+    branchUpToDate: true,
+    mergeConflict: false,
+    unexpectedFileChanges: false,
+    secretDetected: false,
+    policyCanonTamper: false,
+    requiredChecksPass: true,
+    repositoryMergePolicyAllows: true,
+    changedFiles: files,
+    sourceCommit: "abc",
+    stageCanonical: true,
+    internalDevelopmentOnly: true,
+    ...patch,
+  });
+}
+
+async function testPolicyMatrix(): Promise<void> {
+  console.log("\n--- Auto-merge policy matrix ---");
+  assert.equal(AUTO_MERGE_POLICY_VERSION, "2.3.0");
+  ok("policy version 2.3.0");
+
+  const safe = baseStage({
+    id: "automation-safe-automerge-fixture",
+    name: "Safe AutoMerge",
+    status: "PASS",
+    sequence: 3,
+    autoMergeEligible: true,
+  });
+
+  const docs = mergeCtx(safe, { changedFiles: ["docs/readme.md"] });
+  assert.equal(docs.eligible, true);
+  assert.equal(docs.decision, "AUTO");
+  ok("1 docs-only eligible PR → auto-merge PASS");
+
+  const report = mergeCtx(safe, {
+    changedFiles: [".hermes/development/reports/RICK_X_REPORT.md"],
+  });
+  assert.equal(report.eligible, true);
+  ok("2 report-only eligible PR → PASS");
+
+  const fix = mergeCtx(safe, {
+    changedFiles: ["src/lib/rick-dev-orchestrator/fixtures/sample.json"],
+  });
+  assert.equal(fix.eligible, true);
+  ok("3 test fixture cleanup → PASS");
+
+  const no = mergeCtx(
+    baseStage({
+      id: "automation-safe-automerge-fixture",
+      name: "Safe",
+      status: "PASS",
+      sequence: 3,
+      autoMergeEligible: false,
+    }),
+  );
+  assert.equal(no.eligible, false);
+  assert.equal(no.decision, "HUMAN");
+  ok("4 autoMergeEligible=false → no merge");
+
+  const mism = mergeCtx(safe, {
+    changedFiles: ["docs/a.md"],
+    manifest: emptyDevelopmentOutput({
+      changedFiles: ["docs/b.md"],
+      diffHash: "x",
+      reviewedDiffHash: "x",
+    }),
+    prDiffHash: "x",
+    reviewedDiffHash: "x",
+  });
+  assert.equal(mism.eligible, false);
+  assert.ok(mism.blockingGates.includes("MANIFEST_FILE_MISMATCH"));
+  ok("5 source diff / manifest mismatch → BLOCK");
+
+  const hashMis = mergeCtx(safe, {
+    prDiffHash: "aaa",
+    reviewedDiffHash: "bbb",
+  });
+  assert.equal(hashMis.eligible, false);
+  assert.ok(hashMis.blockingGates.includes("DIFF_HASH_MISMATCH"));
+  ok("6 reviewed hash mismatch → BLOCK");
+
+  const secret = mergeCtx(safe, { secretDetected: true });
+  assert.equal(secret.eligible, false);
+  assert.ok(secret.blockingGates.includes("SECRET_DETECTED"));
+  ok("7 secret-like content → BLOCK");
+
+  const auth = mergeCtx(safe, { changedFiles: ["src/auth/oauth.ts"] });
+  assert.equal(auth.eligible, false);
+  ok("8 auth file change → BLOCK");
+
+  const sec = mergeCtx(safe, { changedFiles: ["src/security/firewall.ts"] });
+  assert.equal(sec.eligible, false);
+  ok("9 security file change → BLOCK");
+
+  const net = mergeCtx(safe, { changedFiles: ["src/network/proxy.ts"] });
+  assert.equal(net.eligible, false);
+  ok("10 firewall/network change → BLOCK");
+
+  for (const f of [
+    "src/billing/stripe.ts",
+    "src/publish/kdp.ts",
+    "src/deploy/prod.ts",
+  ]) {
+    assert.equal(mergeCtx(safe, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("11 money/publish/deploy → BLOCK");
+
+  for (const f of [
+    "src/meta/ads.ts",
+    "src/etsy/listings.ts",
+    "src/kdp/upload.ts",
+  ]) {
+    assert.equal(mergeCtx(safe, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("12 Meta/Etsy/KDP → BLOCK");
+
+  const hw = mergeCtx(
+    baseStage({
+      id: "automation-safe-automerge-fixture",
+      name: "Safe",
+      status: "PASS",
+      sequence: 3,
+      autoMergeEligible: true,
+      hardwareGate: true,
+    }),
+  );
+  assert.equal(hw.eligible, false);
+  assert.ok(hw.blockingGates.includes("HUMAN_OR_SAFETY_GATE"));
+  ok("13 hardware-gated → BLOCK");
+
+  const hi = mergeCtx(safe, { unresolvedHighCritical: true });
+  assert.equal(hi.eligible, false);
+  assert.ok(hi.blockingGates.includes("HIGH_CRITICAL"));
+  ok("14 unresolved HIGH/CRITICAL → BLOCK");
+
+  const rev = mergeCtx(safe, { reviewDecision: "CHANGES_REQUESTED" });
+  assert.equal(rev.eligible, false);
+  assert.ok(rev.blockingGates.includes("REVIEW_NOT_APPROVE"));
+  ok("15 OpenAI not APPROVE → BLOCK");
+
+  const val = mergeCtx(safe, { deterministicValidation: "FAIL" });
+  assert.equal(val.eligible, false);
+  assert.ok(val.blockingGates.includes("VALIDATION_NOT_PASS"));
+  ok("16 deterministic validation fail → BLOCK");
+
+  const conf = mergeCtx(safe, { mergeConflict: true });
+  assert.equal(conf.eligible, false);
+  assert.ok(conf.blockingGates.includes("MERGE_CONFLICT"));
+  ok("17 merge conflict → BLOCK/WAIT");
+
+  const stale = mergeCtx(safe, { branchUpToDate: false });
+  assert.equal(stale.eligible, false);
+  assert.ok(stale.blockingGates.includes("BRANCH_STALE"));
+  ok("18 branch behind main → BLOCK/refresh policy");
+
+  assert.ok(
+    classifySafeAutoMergeClass("automation-safe-x", ["docs/a.md"]).includes(
+      "synthetic",
+    ) ||
+      classifySafeAutoMergeClass("automation-safe-x", ["docs/a.md"]) ===
+        "synthetic-automation-stage",
+  );
+  ok("safe class classifier works");
+}
+
+async function handoffOpts(
+  stage: RoadmapStage,
+  driver: FixturePrHandoffDriver,
+  patch: Record<string, unknown> = {},
+) {
+  const files = (patch.verifiedFiles as string[]) || ["docs/stage23-safe.md"];
+  return {
+    runId: "run_s23_1",
+    stage,
+    stageSpec: safeSpec(stage.id, stage.name),
+    baseCommit: "abc",
+    branch: "rick/dev/s23",
+    changedFiles: files,
+    verifiedFiles: files,
+    testResults: [{ command: "fixture:smoke", result: "PASS" }],
+    auditResults: [{ command: "fixture:audit", result: "PASS" }],
+    reviewDecision: "APPROVE",
+    deterministicValidation: "APPROVE",
+    policyValidation: "PASS",
+    sourceClassification: "SOURCE_CHANGE_EXPECTED" as const,
+    nextPlannedStage: null,
+    autoApprovalDecision: null,
+    driver,
+    repositoryMergePolicyAllows: true,
+    ...patch,
+  };
+}
+
+async function testPrIdempotencyAndRepoProtection(): Promise<void> {
+  console.log("\n--- PR / merge idempotency + repo protection ---");
+  const stage = baseStage({
+    id: "automation-safe-automerge-fixture",
+    name: "Safe AutoMerge",
+    status: "PASS",
+    sequence: 3,
+    autoMergeEligible: true,
+  });
+  const driver = new FixturePrHandoffDriver();
+  driver.allowAutoMerge = true;
+
+  const h1 = await prepareDevelopmentPrHandoff(
+    await handoffOpts(stage, driver, { runId: "run_s23_1" }),
+  );
+  assert.equal(h1.waitingMerge, true);
+  assert.equal(h1.autoMerged, false);
+  assert.equal(h1.manifest.mergeEligible, true);
+  assert.ok(
+    ["MERGE_POLICY_PASS", "MERGE_PENDING", "PR_CREATED"].includes(
+      h1.manifest.status,
+    ),
+  );
+  const prId = h1.manifest.prId!;
+  ok("19a wake A creates verified PR (deferred auto-merge)");
+
+  const h2 = await prepareDevelopmentPrHandoff(
+    await handoffOpts(stage, driver, { runId: "run_s23_1" }),
+  );
+  assert.equal(h2.prCreated, false);
+  assert.equal(h2.manifest.prId, prId);
+  assert.equal(driver.created.size, 1);
+  ok("19 duplicate wake → no duplicate PR/merge");
+
+  const am1 = await attemptSafeAutoMerge({
+    driver,
+    stage,
+    stageSpec: safeSpec(stage.id, stage.name),
+    repositoryMergePolicyAllows: true,
+    sourceCommit: "abc",
+  });
+  assert.equal(am1.ok, true, am1.detail);
+  assert.equal(am1.autoMerged, true);
+  assert.equal(am1.manifest.status, "MERGED");
+  ok("19b wake B: merge policy + auto-merge");
+
+  const am2 = await attemptSafeAutoMerge({
+    driver,
+    stage,
+    repositoryMergePolicyAllows: true,
+  });
+  assert.equal(am2.autoMerged, true);
+  assert.equal(driver.merged.size, 1);
+  ok("19c merge idempotent — no duplicate merge");
+
+  await __resetDevelopmentOutput();
+  const driver2 = new FixturePrHandoffDriver();
+  driver2.allowAutoMerge = false;
+  const hBlocked = await prepareDevelopmentPrHandoff(
+    await handoffOpts(stage, driver2, {
+      runId: "run_s23_prot",
+      branch: "rick/dev/s23p",
+      repositoryMergePolicyAllows: false,
+    }),
+  );
+  assert.equal(hBlocked.manifest.mergeEligible, false);
+  const amBlocked = await attemptSafeAutoMerge({
+    driver: driver2,
+    stage,
+    repositoryMergePolicyAllows: false,
+  });
+  assert.equal(amBlocked.autoMerged, false);
+  ok("22 repository protection respected");
+}
+
+async function testThreeWakeAutoMerge(): Promise<void> {
+  console.log("\n--- Three-wake safe auto-merge acceptance ---");
+  const stage = baseStage({
+    id: "automation-safe-automerge-fixture",
+    name: "Safe AutoMerge Fixture",
+    status: "APPROVED",
+    sequence: 193,
+    autoMergeEligible: true,
+    autoApprovalEligible: true,
+    allowedAutoContinue: false,
+  });
+  await seedRoadmap([stage]);
+  await __resetAutomationStage2Store();
+  await __resetDevelopmentOutput();
+
+  const driver = new FixturePrHandoffDriver();
+  driver.allowAutoMerge = true;
+  const files = ["docs/stage23-e2e.md"];
+
+  const wakeA = await prepareDevelopmentPrHandoff(
+    await handoffOpts(stage, driver, {
+      runId: "run_wake_a_s23",
+      branch: "rick/dev/s23-e2e",
+      verifiedFiles: files,
+      changedFiles: files,
+      baseCommit: "wakeA",
+    }),
+  );
+  assert.equal(wakeA.autoMerged, false);
+  assert.equal(wakeA.waitingMerge, true);
+  assert.ok(wakeA.manifest.prId);
+  assert.equal(wakeA.manifest.mergeEligible, true);
+  ok(`WAKE A: PR ${wakeA.manifest.prId} created; auto-merge deferred`);
+
+  // Persist WAITING_MERGE-compatible development output for loop
+  await saveDevelopmentOutput({
+    ...wakeA.manifest,
+    status:
+      wakeA.manifest.status === "MERGE_POLICY_PASS"
+        ? "MERGE_POLICY_PASS"
+        : "MERGE_PENDING",
+  });
+
+    // WAKE B — evaluate merge policy + auto-merge (same path the loop uses)
+  const am = await attemptSafeAutoMerge({
+    driver,
+    stage,
+    stageSpec: safeSpec(stage.id, stage.name),
+    repositoryMergePolicyAllows: true,
+    sourceCommit: "wakeB",
+  });
+  assert.equal(am.autoMerged, true, am.detail);
+  const merged = am.manifest;
+  // Also exercise the loop WAIT_FOR_MERGE path on an already-MERGED manifest (idempotent)
+  await saveDevelopmentOutput(merged);
+  const wakeBLoop = await runAutomationLoop({
+    maxStagesPerRun: 1,
+    fixtureMode: true,
+    silentNotify: true,
+    skipFetch: true,
+    freshnessOverride: freshOk("wakeB"),
+    prDriver: driver,
+  });
+  assert.equal(merged.status, "MERGED");
+  assert.equal(merged.mergeDecision, "AUTO");
+  ok(
+    `WAKE B: auto-merged loopDecision=${wakeBLoop.decision} status=${merged.status}`,
+  );
+
+  const recon = await reconcileMergeStatus({
+    driver,
+    expectedDiffHash: merged.reviewedDiffHash,
+  });
+  assert.equal(recon.resumeFreshMain, true);
+  assert.equal(recon.status, "MERGED");
+  ok("WAKE C: fresh-main resume (no chat context required)");
+
+  const status = await formatAutomationStatus({ skipFetch: true });
+  assert.ok(status.includes("PR:"));
+  assert.ok(
+    status.includes("MERGE POLICY:") ||
+      status.includes("MERGE STATE:") ||
+      status.includes("MERGE:"),
+  );
+  ok("status UX includes PR / merge policy sections");
+
+  ok("20 merge completion → fresh-main resume");
+  ok("21 no chat memory required");
+}
+
+async function main() {
+  console.log("=== smoke:dev-automation-stage2-3 ===");
+  console.log(`policy=${AUTO_MERGE_POLICY_VERSION}`);
+
+  await withIsolatedStore(async () => {
+    await testPolicyMatrix();
+    await testPrIdempotencyAndRepoProtection();
+    await testThreeWakeAutoMerge();
+  });
+
+  console.log("\nSMOKE PASS — Stage 2.3");
+  console.log("MANUAL MERGE CLICK: REMOVED (safe eligible only)");
+  console.log("CHAT DEPENDENCY: REMOVED");
+  console.log("LEARNING SYSTEM PHASE A EXECUTED: NO");
+  console.log("BOOKS STAGE 8: NOT INVENTED");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -599,7 +599,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       smokeCommands: ["fixture:smoke"],
       auditCommands: ["fixture:audit"],
       notes:
-        "COMPLETE / TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
+        "COMPLETE / TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Used by Stage 2.3 safe auto-merge activation. Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
     }),
 
     stage({
