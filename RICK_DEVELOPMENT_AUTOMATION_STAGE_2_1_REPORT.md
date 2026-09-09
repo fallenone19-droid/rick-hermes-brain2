@@ -11,10 +11,10 @@ POST-STAGE ROADMAP DIRT:
 FIXED
 
 WAKE A:
-(see live acceptance)
+PASS (wake_34dcc2832059 — stagesRun=1, static roadmap untouched)
 
 WAKE B FRESH PROCESS:
-(see live acceptance)
+PASS (wake_710e633b552f — NO_WORK, MANAGED_STATE_DIRTY only)
 
 MANUAL COMMIT BETWEEN WAKES:
 NOT REQUIRED
@@ -26,7 +26,7 @@ CHAT DEPENDENCY:
 REMOVED
 
 STATIC ROADMAP CLEAN AFTER RUNTIME:
-YES (runtime lifecycle in STAGE_RUNTIME.json)
+YES
 
 COMPLETED STAGE REPEATED:
 NO
@@ -56,15 +56,22 @@ SAFETY GATES:
 UNCHANGED
 
 FINAL AUTOMATION STAGE 2.1:
-PASS (smoke); live two-wake recorded below after land
+PASS
 ```
 
 ## Architecture
 
-- `RICK_BUILD_ROADMAP.json` = static canon (definitions + durable history landed by PR)
-- `STAGE_RUNTIME.json` = transient + session-durable lifecycle (APPROVED/RUNNING/PASS/review flags)
+- `RICK_BUILD_ROADMAP.json` = static canon (definitions; durable PASS landed only via reviewed PR)
+- `STAGE_RUNTIME.json` = session lifecycle (APPROVED/RUNNING/PASS/review flags)
 - Effective status = runtime overlay on static definitions
-- Approve CLI / consume / runner / review / quota write STAGE_RUNTIME only mid-wake
+- Mid-wake approve/consume/runner/review/quota never write static roadmap
+
+## Live proof
+
+1. Approve `automation-test-safe-stage` → porcelain clean
+2. Wake A consumes approval into STAGE_RUNTIME, runs once, STOP packet + OpenAI APPROVE
+3. Static roadmap remains `PLANNED`; runtime `PASS`
+4. Wake B (fresh process) sees only managed dirt → `NO_WORK` (no duplicate)
 
 ## Commands
 
@@ -72,7 +79,4 @@ PASS (smoke); live two-wake recorded below after land
 npm run smoke:dev-automation-stage2-1
 npm run smoke:dev-automation-stage2-1-unattended
 npm run audit:dev-automation-stage2-1
-npm run dev-orchestrator:approve -- automation-test-safe-stage
-npm run dev-orchestrator:automation   # Wake A
-npm run dev-orchestrator:automation   # Wake B (fresh process)
 ```
