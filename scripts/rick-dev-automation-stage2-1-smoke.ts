@@ -285,9 +285,9 @@ async function main() {
     assert.equal(getStage(liveBefore!, "books-stage7")?.status, "PASS");
     assert.equal(
       getStage(liveBefore!, "learning-system-phase-a")?.status,
-      "PLANNED",
+      "PASS",
     );
-    ok("preflight: books-stage7 PASS + learning-system-phase-a PLANNED");
+    ok("preflight: books-stage7 PASS + learning-system-phase-a PASS");
 
     assert.equal(
       isManagedStatePath(".hermes/development/PENDING_APPROVAL.json"),
@@ -541,7 +541,7 @@ async function main() {
     assert.equal(
       getStage((await loadRoadmap())!, "learning-system-phase-a")?.status,
       "PLANNED",
-    );
+    ); // synthetic seed still PLANNED — live restore asserted after restoreAll
     ok("13 consumed approval does not execute again");
 
     // 14. fresh process can resume after approval

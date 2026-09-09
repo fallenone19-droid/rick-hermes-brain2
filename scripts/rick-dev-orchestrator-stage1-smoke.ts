@@ -144,16 +144,22 @@ async function main() {
   );
   assert.equal(getStage(canon, "etsy-stage2-2")?.status, "DEFERRED");
   assert.equal(getStage(canon, "meta-live-acceptance")?.status, "DEFERRED");
-  assert.equal(getStage(canon, "learning-system-phase-a")?.status, "PLANNED");
+  assert.equal(getStage(canon, "learning-system-phase-a")?.status, "PASS");
+  assert.equal(getStage(canon, "learning-system-phase-a")?.reviewCompleted, true);
+  assert.equal(getStage(canon, "learning-system-phase-a")?.reviewApproved, true);
   assert.equal(getStage(canon, "learning-system-phase-b")?.hardwareGate, true);
   assert.ok(getStage(canon, "virtual-creator-character-engine"));
+  assert.equal(
+    getStage(canon, "virtual-creator-character-engine")?.status,
+    "PLANNED",
+  );
   assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
   assert.equal(nextApprovedStage(canon, null)?.id, "books-stage6");
   ok("canonical roadmap + books/learning/virtual/deferred");
 
   // Never infer APPROVED from PLANNED
-  const planned = getStage(canon, "learning-system-phase-a")!;
+  const planned = getStage(canon, "virtual-creator-character-engine")!;
   assert.equal(planned.status, "PLANNED");
   const startPlanned = canStartStage(canon, planned);
   assert.equal(startPlanned.ok, false);

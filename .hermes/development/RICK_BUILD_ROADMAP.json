@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-09T17:25:45Z",
-  "currentStageId": "books-stage7",
+  "updatedAt": "2026-09-09T23:20:00Z",
+  "currentStageId": "learning-system-phase-a",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -763,11 +763,11 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/learning-system-phase-a.json",
-      "notes": "APPROVED \u2014 Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback \u2014 not hardware-gated. Phase B forbidden.",
+      "notes": "PASS / COMPLETED \u2014 Model-agnostic learning architecture PASS (PR #28 c91f336; OpenAI review APPROVE rev_9ce10f42f6d64838; RICK_LEARNING_SYSTEM_PHASE_A_REPORT.md / RICK_LEARNING_SYSTEM_PHASE_A_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Autonomous self-promotion BLOCKED. Phase B executed: NO. Hardware required: NO. Do not rerun. Do not start learning-system-phase-b. Publishing/spend/deploy DISABLED. reviewAfter=true STOP.",
       "id": "learning-system-phase-a",
       "name": "Rick Learning System Phase A \u2014 model-agnostic architecture",
       "lane": "learning_system",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 300,
       "dependsOn": [],
       "reviewAfter": true,
@@ -777,7 +777,9 @@
       "moneyGate": false,
       "autoApprovalEligible": false,
       "autoMergeEligible": false,
-      "humanGate": false
+      "humanGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

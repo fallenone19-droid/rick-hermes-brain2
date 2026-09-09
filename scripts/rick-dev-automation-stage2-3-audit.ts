@@ -106,7 +106,7 @@ async function main() {
   assert.equal(getStage(roadmap!, "books-stage7")?.status, "PASS");
   assert.equal(
     getStage(roadmap!, "learning-system-phase-a")?.status,
-    "PLANNED",
+    "PASS",
   );
   assert.equal(
     getStage(roadmap!, "learning-system-phase-a")?.autoApprovalEligible,
