@@ -27,7 +27,7 @@
   "scoreAreas": [
     "Automation"
   ],
-  "stopCondition": "Synthetic only",
+  "stopCondition": "PASS / TEST_ONLY — synthetic acceptance fixture landed; not next real development work",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false
 }
