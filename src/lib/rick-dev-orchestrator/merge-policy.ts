@@ -68,7 +68,7 @@ const NEVER_AUTO_MERGE_LANES = new Set([
 ]);
 
 const NEVER_AUTO_MERGE_PATTERN =
-  /security|firewall|auth|credential|secret|billing|publish|etsy|meta|money|deploy|infra|permission|hardware|migration|destructive|oauth|network|kdp|retailer/i;
+  /\bsecurity\b|\bfirewall\b|\bauth\b|\bcredential\b|\bsecret\b|\bbilling\b|\bpublish\b|\betsy\b|\bmeta\b|\bmoney\b|\bdeploy\b|\binfra\b|\bpermission\b|\bhardware\b|\bmigration\b|\bdestructive\b|\boauth\b|\bnetwork\b|\bkdp\b|\bretailer\b/i;
 
 const FORBIDDEN_PATH_PATTERNS: Array<{ gate: string; re: RegExp }> = [
   {

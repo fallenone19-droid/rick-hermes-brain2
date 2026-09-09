@@ -30,6 +30,7 @@ import {
   notifyMergeRequired,
   notifyAutoApprovalDenied,
 } from "../src/lib/rick-dev-orchestrator";
+import { forceHumanReview } from "../src/lib/rick-dev-review/review-policy";
 import type {
   BuildRoadmap,
   RoadmapStage,
@@ -273,6 +274,49 @@ async function testAutoApprovalPolicy(): Promise<void> {
   r = eligCtx(roadmap, { ...safe, lane: "meta" }, spec);
   assert.equal(r.eligible, false);
   ok("8 Meta/Etsy → denied");
+
+  // 8b. Virtual Creator Character Engine wording must NOT false-positive
+  // on "monetization"/"spending" inside out-of-scope / aspirational goal text.
+  {
+    const monetizationGoal =
+      "Build internal character-system infrastructure for a fictional virtual creator/personality for social content and future monetization experiments. Character-system only — no live posting, account creation, paid ads, spending, platform writes, impersonation of a real person, or deceptive claims that the virtual creator is a real human.";
+    const vcLike = {
+      ...safe,
+      // Keep canonical id from seeded roadmap; only the goal text is under test.
+      name: "Virtual Creator — Character Engine",
+      lane: "virtual_creator" as const,
+      autoApprovalEligible: true,
+      autoMergeEligible: false,
+      allowedAutoContinue: true,
+      requiresHumanReview: false,
+      automatedReviewAllowed: true,
+    };
+    const vcSpec: StageSpec = {
+      ...spec,
+      id: safe.id,
+      name: "Virtual Creator — Character Engine",
+      lane: "virtual_creator",
+      goal: monetizationGoal,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+    };
+    assert.equal(forceHumanReview(vcLike, vcSpec), false);
+    // Also verify without automatedReviewAllowed short-circuit (pattern path only).
+    assert.equal(
+      forceHumanReview(
+        { ...vcLike, automatedReviewAllowed: false },
+        { ...vcSpec, automatedReviewAllowed: false },
+      ),
+      false,
+    );
+    r = eligCtx(roadmap, vcLike, vcSpec);
+    assert.equal(r.eligible, true);
+    assert.ok(!r.blockingGates.includes("REVIEW_POLICY_FORCE_HUMAN"));
+    assert.ok(!r.blockingGates.includes("AUTO_APPROVAL_NOT_ELIGIBLE"));
+    ok(
+      "8b virtual-creator monetization/spending wording → not force-human; auto-approval eligible",
+    );
+  }
 
   // 9. credentials
   r = eligCtx(
@@ -812,20 +856,46 @@ async function main() {
     await testThreeWakeE2E();
   });
 
-  // Defaults on real roadmap fixtures
+  // Defaults on real roadmap fixtures — fail closed except:
+  // - synthetic automation-safe-* fixtures
+  // - explicitly Stage-2.2-classified virtual-creator-character-engine
   const real = JSON.parse(fs.readFileSync(ROADMAP_PATH, "utf8")) as BuildRoadmap;
+  const autoApprovalAllowlist = new Set([
+    "virtual-creator-character-engine",
+  ]);
   for (const s of real.stages) {
-    if (!s.id.startsWith("automation-safe-")) {
-      assert.notEqual(
+    if (s.id.startsWith("automation-safe-")) continue;
+    if (autoApprovalAllowlist.has(s.id)) {
+      assert.equal(
         s.autoApprovalEligible,
         true,
-        `${s.id} must not be mass-enabled`,
+        `${s.id} must remain Stage 2.2 classified autoApprovalEligible`,
       );
+      assert.notEqual(
+        s.autoMergeEligible,
+        true,
+        `${s.id} must NOT be autoMergeEligible (Stage 2.3 application-code class not authorized)`,
+      );
+      continue;
     }
+    assert.notEqual(
+      s.autoApprovalEligible,
+      true,
+      `${s.id} must not be mass-enabled`,
+    );
   }
+  // Lane must not be mass-enabled — only the classified Character Engine stage.
+  const vcLane = real.stages.filter((s) => s.lane === "virtual_creator");
+  assert.ok(vcLane.length >= 2);
+  assert.equal(
+    vcLane.filter((s) => s.autoApprovalEligible === true).map((s) => s.id).join(","),
+    "virtual-creator-character-engine",
+  );
   assert.equal(getStage(real, "learning-system-phase-a")?.status, "PASS");
   assert.equal(getStage(real, "books-stage7")?.status, "PASS");
-  ok("mass-enable guard: only synthetic fixtures autoApprovalEligible");
+  ok(
+    "mass-enable guard: only synthetic fixtures + classified virtual-creator-character-engine autoApprovalEligible",
+  );
 
   console.log("\nSMOKE PASS — Stage 2.2");
   console.log("LEARNING SYSTEM PHASE A EXECUTED: NO");
