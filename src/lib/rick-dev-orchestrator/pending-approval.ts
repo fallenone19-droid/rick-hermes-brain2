@@ -195,6 +195,108 @@ function isExpired(pa: PendingApproval): boolean {
 }
 
 /**
+ * Canonical stage approval for automation (Stage 2.1).
+ *
+ * Writes ONLY managed PENDING_APPROVAL state — does NOT mutate RICK_BUILD_ROADMAP.
+ * The next automation wake classifies that dirt as MANAGED_STATE_DIRTY, consumes
+ * the approval, then starts the stage exactly once.
+ */
+export async function approveStageForAutomation(opts: {
+  stageId: string;
+  approvedBy?: string;
+  sourceCommit?: string | null;
+  reason?: string;
+}): Promise<ApplyApprovalResult> {
+  const { ensureCanonicalRoadmap } = await import("./roadmap");
+  const roadmap = await ensureCanonicalRoadmap();
+  const stage = getStage(roadmap, opts.stageId);
+  if (!stage) {
+    return {
+      ok: false,
+      detail: `Stage not found: ${opts.stageId}`,
+      approval: await loadPendingApproval(),
+    };
+  }
+  if (
+    stage.status === "PASS" ||
+    stage.status === "COMPLETE" ||
+    stage.status === "SKIPPED"
+  ) {
+    return {
+      ok: false,
+      detail: `Cannot approve stage in status=${stage.status}`,
+      approval: await loadPendingApproval(),
+    };
+  }
+
+  const existing = await loadPendingApproval();
+  if (
+    existing.status === "APPROVED" &&
+    existing.stageId === opts.stageId &&
+    existing.approvalId &&
+    !existing.consumedAt
+  ) {
+    return {
+      ok: true,
+      detail: `Idempotent: unconsumed APPROVED pending for ${opts.stageId} (${existing.approvalId})`,
+      approval: existing,
+    };
+  }
+  if (
+    existing.status === "REQUESTED" &&
+    existing.stageId === opts.stageId &&
+    existing.approvalId
+  ) {
+    return approvePendingApproval({
+      approvalId: existing.approvalId,
+      approvedBy: opts.approvedBy || "michael-cli",
+    });
+  }
+
+  const approvalId = `appr_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const approvedBy = opts.approvedBy || "michael-cli";
+  const now = new Date().toISOString();
+  const approval = emptyPendingApproval({
+    approvalId,
+    stageId: opts.stageId,
+    stageTitle: stage.name,
+    reason:
+      opts.reason ||
+      `Approved via orchestrator CLI (managed-state; roadmap unchanged until wake consume)`,
+    requestedAt: now,
+    requestedBy: approvedBy,
+    status: "APPROVED",
+    scope: `stage:${opts.stageId}:approve`,
+    allowedParameters: {
+      action: "approve",
+      stageId: opts.stageId,
+    },
+    singleUse: true,
+    sourceCommit: opts.sourceCommit ?? null,
+    notificationDeliveryKey: buildApprovalDeliveryKey({
+      stageId: opts.stageId,
+      approvalId,
+      sourceCommit: opts.sourceCommit ?? null,
+    }),
+    approvedAt: now,
+    approvedBy,
+  });
+  await savePendingApproval(approval);
+  await appendApprovalAudit({
+    event: "APPROVED",
+    approvalId,
+    stageId: opts.stageId,
+    approvedBy,
+    via: "approveStageForAutomation",
+  });
+  return {
+    ok: true,
+    detail: `Pending approval ${approvalId} APPROVED for ${opts.stageId} (roadmap not mutated; wake will consume)`,
+    approval,
+  };
+}
+
+/**
  * Human marks a pending approval as APPROVED (does not yet mutate roadmap).
  * Consumption happens when automation starts the stage.
  */

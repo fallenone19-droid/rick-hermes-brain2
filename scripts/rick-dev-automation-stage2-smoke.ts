@@ -407,17 +407,24 @@ async function main() {
     assert.equal(afterApproveWake.stagesRun, 1);
     ok(`13 approval resume executed stage stages=${afterApproveWake.stagesRun}`);
 
-    const dirtyProbe = await inspectWorktreeDirty();
-    if (dirtyProbe.dirty) {
+    // Stage 2.1: unexpected dirt still blocks; managed-only dirt must not.
+    const unexpectedProbe = path.join(process.cwd(), ".__rick_stage2_unexpected_dirty__");
+    fs.writeFileSync(unexpectedProbe, "unexpected");
+    try {
       const dirtyFresh = await ensureRepoFreshness({
         skipFetch: true,
         forceResetToOriginMain: false,
       });
       assert.equal(dirtyFresh.ok, false);
       assert.equal(dirtyFresh.reason, "WORKTREE_DIRTY");
-      ok("5 dirty-worktree protection (live dirty tree)");
-    } else {
-      ok("5 dirty-worktree protection deferred to isolated repo");
+      assert.equal(dirtyFresh.worktreeClassification, "UNEXPECTED_DIRTY");
+      ok("5 dirty-worktree protection (unexpected file)");
+    } finally {
+      try {
+        fs.unlinkSync(unexpectedProbe);
+      } catch {
+        /* ignore */
+      }
     }
 
     const staleDec = await decideResumeAction({

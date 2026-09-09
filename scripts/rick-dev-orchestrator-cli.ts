@@ -3,8 +3,9 @@
  * CLI entry for development orchestrator.
  * Usage:
  *   status|next|run|resume|approve|reject|defer|stop-packet
- *   approve --approval-id=<id>   (pending approval queue)
- *   approve <stageId>            (legacy direct stage approve)
+ *   approve --approval-id=<id>   (mark PENDING_APPROVAL APPROVED; wake consumes)
+ *   approve <stageId>            (managed PENDING_APPROVAL — does not mutate roadmap)
+ *   approve --approval-id=<id> --consume  (legacy: mutate roadmap immediately)
  *   reject --approval-id=<id>
  */
 import {
@@ -22,11 +23,23 @@ import { persistStopPacket } from "../src/lib/rick-dev-orchestrator/audit-packet
 import type { StopPacket } from "../src/lib/rick-dev-orchestrator/contracts";
 import {
   approvePendingApproval,
+  approveStageForAutomation,
   consumeApprovedApproval,
   rejectPendingApproval,
   loadPendingApproval,
 } from "../src/lib/rick-dev-orchestrator/pending-approval";
 import { formatAutomationStatus } from "../src/lib/rick-dev-orchestrator/automation-status";
+import { execFileSync } from "node:child_process";
+
+function currentHead(): string | null {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return null;
+  }
+}
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
@@ -61,8 +74,9 @@ async function main() {
         });
         console.log(marked.detail);
         if (!marked.ok) process.exit(1);
-        // Optionally consume immediately into roadmap APPROVED
-        if (!rest.includes("--mark-only")) {
+        // Stage 2.1 default: mark-only (managed PENDING_APPROVAL).
+        // Immediate roadmap consume is opt-in via --consume (legacy / tests).
+        if (rest.includes("--consume") && !rest.includes("--mark-only")) {
           const roadmap = await ensureCanonicalRoadmap();
           const consumed = await consumeApprovedApproval({
             approvalId,
@@ -70,13 +84,22 @@ async function main() {
           });
           console.log(consumed.detail);
           if (!consumed.ok) process.exit(1);
+        } else {
+          console.log(
+            "Marked APPROVED in PENDING_APPROVAL (managed state). Next automation wake will consume — roadmap not mutated.",
+          );
         }
         break;
       }
-      const id = rest[0];
+      const id = rest.find((a) => !a.startsWith("--"));
       if (!id) throw new Error("approve requires stageId or --approval-id=");
-      const r = await applyResumeAction({ action: "approve", stageId: id });
-      console.log(r.text);
+      const r = await approveStageForAutomation({
+        stageId: id,
+        approvedBy: "michael-cli",
+        sourceCommit: currentHead(),
+      });
+      console.log(r.detail);
+      if (!r.ok) process.exit(1);
       break;
     }
     case "reject": {

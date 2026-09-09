@@ -20,6 +20,16 @@ npm run dev-orchestrator:automation -- --max-stages=1
 
 Hard rules from the orchestrator still apply (`maxStagesPerAutomationRun` default **1**, hard cap **3**).
 
+Approve stages only via the orchestrator CLI (managed `PENDING_APPROVAL` — does **not** require a git commit to consume):
+
+```bash
+npm run dev-orchestrator:approve -- <stageId>
+# or
+npm run dev-orchestrator:approve -- --approval-id=<id>
+```
+
+The next automation wake classifies orchestrator managed-state dirt as non-fatal and consumes the approval. Unexpected source/config dirt still **STOP_BLOCKED / WORKTREE_DIRTY**.
+
 The orchestrator owns:
 
 - repo freshness (`origin/main`)

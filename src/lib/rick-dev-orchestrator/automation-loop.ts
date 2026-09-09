@@ -240,7 +240,7 @@ export async function runAutomationLoop(
   };
   await saveAutomationState(automation);
   lines.push(
-    `freshness ok=${freshness.ok} reason=${freshness.reason || "none"} head=${(freshness.finalBaseCommit || "").slice(0, 8)} origin/main=${(freshness.originMainHead || "").slice(0, 8)} updated=${freshness.updated}`,
+    `freshness ok=${freshness.ok} reason=${freshness.reason || "none"} classification=${freshness.worktreeClassification || "n/a"} head=${(freshness.finalBaseCommit || "").slice(0, 8)} origin/main=${(freshness.originMainHead || "").slice(0, 8)} updated=${freshness.updated}`,
   );
 
   let roadmap = await ensureCanonicalRoadmap();

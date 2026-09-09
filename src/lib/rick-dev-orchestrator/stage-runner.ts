@@ -147,6 +147,11 @@ async function executeCommandList(
     return results;
   }
   for (const line of lines) {
+    // Synthetic stage commands (e.g. automation-test-safe-stage) — not shell.
+    if (line.startsWith("fixture:")) {
+      results.push(fixtureResult(line, true));
+      continue;
+    }
     results.push(runCommand(line, { timeoutMs: opts.stageTimeoutMs }));
   }
   return results;
