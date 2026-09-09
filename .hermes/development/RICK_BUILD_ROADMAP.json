@@ -745,12 +745,25 @@
       "reviewApproved": true
     },
     {
-      "smokeCommands": [],
-      "auditCommands": [],
-      "regressionCommands": [],
+      "smokeCommands": [
+        "npm run smoke:learning-system-phase-a"
+      ],
+      "auditCommands": [
+        "npm run audit:learning-system-phase-a"
+      ],
+      "regressionCommands": [
+        "npm run smoke:dev-automation-stage2",
+        "npm run smoke:dev-automation-stage2-1",
+        "npm run smoke:dev-automation-stage2-2",
+        "npm run smoke:dev-automation-stage2-3",
+        "npm run smoke:dev-openai-cursor-bridge-stage1",
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:research-cost-stage1"
+      ],
       "stopConditions": [],
       "stageSpecRef": "stages/learning-system-phase-a.json",
-      "notes": "Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback \u2014 not hardware-gated",
+      "notes": "APPROVED \u2014 Experience dataset, verifier, versioning, eval harness, adapter registry, promotion/rollback \u2014 not hardware-gated. Phase B forbidden.",
       "id": "learning-system-phase-a",
       "name": "Rick Learning System Phase A \u2014 model-agnostic architecture",
       "lane": "learning_system",

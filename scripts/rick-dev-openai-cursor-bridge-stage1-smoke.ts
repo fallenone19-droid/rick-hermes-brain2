@@ -1,6 +1,6 @@
 /**
  * Rick OpenAI ↔ Cursor Bridge Stage 1 — smoke (fixture + mocked provider).
- * Does not spend live OpenAI quota. Books Stage 6 remains PLANNED.
+ * Does not spend live OpenAI quota. Books Stage 6 remains PASS (do not re-approve).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -182,8 +182,8 @@ async function main() {
   await __resetReviewStore();
 
   const roadmap = await ensureRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
-  ok("Books Stage 6 PLANNED / NOT APPROVED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "PASS");
+  ok("Books Stage 6 PASS (durable; not re-opened)");
 
   // Provider module presence
   assert.ok(existsSync("src/lib/rick-dev-review/providers/openai-review-provider.ts"));
@@ -337,11 +337,14 @@ async function main() {
   assert.equal(money.decision.decision, "HUMAN_REVIEW_REQUIRED");
   ok("D. Money capability → HUMAN_REVIEW_REQUIRED/BLOCK");
 
-  // E. Unapproved next stage cannot start (policy surface)
-  const next = roadmap.stages.find((s) => s.id === "learning-system-phase-a");
+  // E. Unapproved / deferred next stage cannot start (policy surface)
+  // learning-system-phase-a may be APPROVED via managed STAGE_RUNTIME during Phase A;
+  // Phase B remains hardware-deferred and must not be treated as startable.
+  const next = roadmap.stages.find((s) => s.id === "learning-system-phase-b");
   assert.ok(next);
   assert.notEqual(next!.status, "APPROVED");
-  ok("E. Unapproved next stage (learning-system-phase-a) cannot start");
+  assert.notEqual(next!.status, "PASS");
+  ok("E. Unapproved/deferred next stage (learning-system-phase-b) cannot start");
 
   // F. Prompt injection ignored as data
   const injectPacket = packetFor(run, {
@@ -530,7 +533,8 @@ async function main() {
     "utf8",
   );
   assert.doesNotMatch(automationSrc, /fixtureProvider:\s*true/);
-  assert.match(automationSrc, /useFixture/);
+  assert.match(automationSrc, /fixtureMode/);
+  assert.match(automationSrc, /--fixture/);
   ok("Cursor automation handoff uses OpenAI when configured");
 
   // OpenAI provider class selectable when key present
@@ -576,7 +580,7 @@ async function main() {
   console.log("CURSOR AUTOMATION HANDOFF: PASS");
   console.log("DISCORD ESCALATION: PASS");
   console.log("CONTROL DECK: PASS");
-  console.log("BOOKS STAGE 6: PLANNED / NOT APPROVED");
+  console.log("BOOKS STAGE 6: PASS (durable)");
   console.log("\n=== Rick OpenAI ↔ Cursor Bridge Stage 1 smoke PASS ===");
 }
 
