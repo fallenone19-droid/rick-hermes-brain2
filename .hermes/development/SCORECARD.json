@@ -30,7 +30,7 @@
       "evidence": [
         "Verified at books-stage3"
       ],
-      "notes": "Stage 3 PASS + review approved — do not rerun"
+      "notes": "Stage 3 PASS + review approved \u2014 do not rerun"
     },
     {
       "capability": "Books Overall",
@@ -40,7 +40,7 @@
       "evidence": [
         "Verified at books-stage5"
       ],
-      "notes": "Stage 5 Editorial — EDIT!=CANON until ACCEPT; Stage 6 NOT APPROVED; publish/KDP DISABLED"
+      "notes": "Stage 5 Editorial \u2014 EDIT!=CANON until ACCEPT; Stage 6 NOT APPROVED; publish/KDP DISABLED"
     },
     {
       "capability": "Books Drafting",
@@ -60,7 +60,7 @@
       "evidence": [
         "Verified at books-stage5"
       ],
-      "notes": "Editorial propose→verify→accept; worker separation; detectors"
+      "notes": "Editorial propose\u2192verify\u2192accept; worker separation; detectors"
     },
     {
       "capability": "Business Strategy",

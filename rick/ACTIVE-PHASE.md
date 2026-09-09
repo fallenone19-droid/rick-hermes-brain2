@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Books Stage 7 — PASS / COMPLETED (pipeline acceptance)** — next planned `learning-system-phase-a` (**PLANNED / NOT APPROVED**)  
+**Current:** **Learning System Phase A — APPROVED / IN PROGRESS (model-agnostic architecture)**  
 **Updated:** 2026-09-09
 
 ## Books status (canonical)
@@ -12,9 +12,9 @@
   - Real live long-form acceptance: **NOT PROVEN** (do not raise Books Overall to 90)
   - Live model generation: **FAIL** · Word count: **200** · Chapter count: **2**
   - Do **not** rerun Stage 7 unless repairing
-- Learning System Phase A: **PLANNED** (not started) — **NOT autoApprovalEligible**
-- **NEXT APPROVED STAGE: NONE**
-- **AUTO-CONTINUE: NO** (real stages)
+- Learning System Phase A: **APPROVED** (model-agnostic learning architecture — no GPU / no Phase B)
+- **NEXT APPROVED STAGE: learning-system-phase-a**
+- **AUTO-CONTINUE: NO** (real stages; reviewAfter=true)
 
 ## Development automation
 - Stage 2: **PASS** — persistent unattended loop
@@ -24,9 +24,9 @@
 - `automation-safe-stage-a`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
-- Next planned real stage: **learning-system-phase-a** (**PLANNED / NOT APPROVED** — do **not** approve or start)
-- Do **not** begin Books Stage 8 (does not exist) or Learning System Phase A
+- Active approved real stage: **learning-system-phase-a**
+- Do **not** begin Books Stage 8 (does not exist) or Learning System Phase B
 
-**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase A · no mass-enable auto-approval on real stages · no Stage 7 rerun.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion.
 
 OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).
