@@ -484,6 +484,34 @@ export function buildDefaultRoadmap(): BuildRoadmap {
     }),
 
     stage({
+      id: "dev-automation-stage2",
+      name: "Rick Development Automation Stage 2 — Persistent Unattended Loop",
+      lane: "development",
+      status: "PASS",
+      sequence: 19,
+      dependsOn: ["dev-automation-live-acceptance"],
+      reviewAfter: true,
+      allowedAutoContinue: false,
+      hardwareGate: false,
+      externalSetupGate: false,
+      moneyGate: false,
+      automatedReviewAllowed: true,
+      requiresHumanReview: false,
+      reviewCompleted: true,
+      reviewApproved: true,
+      smokeCommands: ["npm run smoke:dev-automation-stage2"],
+      auditCommands: ["npm run audit:dev-automation-stage2"],
+      regressionCommands: [
+        "npm run smoke:dev-orchestrator-stage1",
+        "npm run smoke:dev-automation-bridge-stage1",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
+      notes:
+        "PASS — Persistent unattended loop. Chat-independent resume, fresh-main sync, pending review/approval, Discord dedupe, quota recovery. Books Stage 7 NOT EXECUTED. reviewAfter=true STOP for Michael + ChatGPT.",
+    }),
+
+    stage({
       id: "books-stage6",
       name: "Rick Books Stage 6 — Publishing Prep",
       lane: "books",
@@ -865,6 +893,56 @@ export async function ensureCanonicalRoadmap(
     scopeAllowPrefixes: [
       "src/lib/rick-dev-orchestrator/",
       "scripts/rick-automation-live-acceptance",
+      "scripts/rick-dev-",
+      ".hermes/development/",
+    ],
+    scopeDenyPrefixes: [
+      "src/lib/rick-cyber/policy",
+      "src/lib/rick-autonomy/gate",
+      "src/lib/rick-books/",
+    ],
+  });
+  await saveStageSpec({
+    id: "dev-automation-stage2",
+    name: "Rick Development Automation Stage 2 — Persistent Unattended Loop",
+    lane: "development",
+    goal:
+      "Make Cursor Automation a reliable chat-independent unattended loop. Do NOT execute Books Stage 7.",
+    requirements: [
+      "Persistent automation state",
+      "Fresh origin/main",
+      "Resume engine",
+      "Pending review/approval",
+      "Discord dedupe",
+    ],
+    deliverables: [
+      "automation-loop",
+      "smoke/audit",
+      "approve/reject CLI",
+    ],
+    forbiddenWork: [
+      "Books Stage 7",
+      "learning-system-phase-a",
+      "publish/spend/deploy",
+    ],
+    smokeCommands: ["npm run smoke:dev-automation-stage2"],
+    auditCommands: ["npm run audit:dev-automation-stage2"],
+    regressionCommands: [
+      "npm run smoke:dev-orchestrator-stage1",
+      "npm run smoke:dev-automation-bridge-stage1",
+      "npm run smoke:autonomy-enforcement",
+      "npm run audit:cyber-stage1",
+    ],
+    expectedReportFields: [
+      "IMPLEMENTATION PASS/FAIL",
+      "BOOKS STAGE 7 EXECUTED: NO",
+    ],
+    scoreAreas: ["Automation"],
+    stopCondition: "reviewAfter=true — STOP. Do not start Books Stage 7.",
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+    scopeAllowPrefixes: [
+      "src/lib/rick-dev-orchestrator/",
       "scripts/rick-dev-",
       ".hermes/development/",
     ],

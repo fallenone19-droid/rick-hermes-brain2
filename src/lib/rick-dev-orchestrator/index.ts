@@ -73,3 +73,34 @@ export {
 } from "./quota-recovery";
 export type { QuotaPauseKind, ResumeState } from "./quota-recovery";
 export { isQuotaStopReason, packetStatus, isBlockedReason } from "./stop-gates";
+export { runAutomationLoop, __resetAutomationStage2Store } from "./automation-loop";
+export { formatAutomationStatus } from "./automation-status";
+export {
+  loadAutomationState,
+  saveAutomationState,
+  emptyAutomationState,
+  markCompletion,
+  isCompleted,
+  buildIdempotencyKey,
+  AUTOMATION_STATE_PATH,
+} from "./automation-state";
+export {
+  loadPendingReview,
+  savePendingReview,
+  emptyPendingReview,
+  PENDING_REVIEW_PATH,
+} from "./pending-review";
+export {
+  loadPendingApproval,
+  savePendingApproval,
+  requestStageApproval,
+  approvePendingApproval,
+  rejectPendingApproval,
+  consumeApprovedApproval,
+  PENDING_APPROVAL_PATH,
+} from "./pending-approval";
+export { ensureRepoFreshness, inspectWorktreeDirty } from "./repo-freshness";
+export { decideResumeAction } from "./resume-engine";
+export { writeAtomicFile, writeAtomicJson } from "./atomic";
+export { classifyRecoverable, classifyIntegrity } from "./recovery";
+export { loadLastRun, recordAutomationWake } from "./run-ledger";

@@ -1,7 +1,11 @@
 #!/usr/bin/env npx tsx
 /**
  * CLI entry for development orchestrator.
- * Usage: npx tsx scripts/rick-dev-orchestrator-cli.ts <status|next|run|resume|approve|defer|stop-packet>
+ * Usage:
+ *   status|next|run|resume|approve|reject|defer|stop-packet
+ *   approve --approval-id=<id>   (pending approval queue)
+ *   approve <stageId>            (legacy direct stage approve)
+ *   reject --approval-id=<id>
  */
 import {
   applyResumeAction,
@@ -16,12 +20,19 @@ import {
 import { formatStopPacket } from "../src/lib/rick-dev-orchestrator/audit-packet";
 import { persistStopPacket } from "../src/lib/rick-dev-orchestrator/audit-packet";
 import type { StopPacket } from "../src/lib/rick-dev-orchestrator/contracts";
+import {
+  approvePendingApproval,
+  consumeApprovedApproval,
+  rejectPendingApproval,
+  loadPendingApproval,
+} from "../src/lib/rick-dev-orchestrator/pending-approval";
+import { formatAutomationStatus } from "../src/lib/rick-dev-orchestrator/automation-status";
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   switch (cmd) {
     case "status":
-      console.log(await orchestratorStatus());
+      console.log(await formatAutomationStatus());
       break;
     case "next":
       console.log(await orchestratorNext());
@@ -40,10 +51,50 @@ async function main() {
       break;
     }
     case "approve": {
+      const approvalId = rest
+        .find((a) => a.startsWith("--approval-id="))
+        ?.slice("--approval-id=".length);
+      if (approvalId) {
+        const marked = await approvePendingApproval({
+          approvalId,
+          approvedBy: "michael-cli",
+        });
+        console.log(marked.detail);
+        if (!marked.ok) process.exit(1);
+        // Optionally consume immediately into roadmap APPROVED
+        if (!rest.includes("--mark-only")) {
+          const roadmap = await ensureCanonicalRoadmap();
+          const consumed = await consumeApprovedApproval({
+            approvalId,
+            roadmap,
+          });
+          console.log(consumed.detail);
+          if (!consumed.ok) process.exit(1);
+        }
+        break;
+      }
       const id = rest[0];
-      if (!id) throw new Error("approve requires stageId");
+      if (!id) throw new Error("approve requires stageId or --approval-id=");
       const r = await applyResumeAction({ action: "approve", stageId: id });
       console.log(r.text);
+      break;
+    }
+    case "reject": {
+      const approvalId = rest
+        .find((a) => a.startsWith("--approval-id="))
+        ?.slice("--approval-id=".length);
+      if (!approvalId) throw new Error("reject requires --approval-id=");
+      const r = await rejectPendingApproval({
+        approvalId,
+        rejectedBy: "michael-cli",
+        reason: rest.filter((a) => !a.startsWith("--")).join(" ") || undefined,
+      });
+      console.log(r.detail);
+      if (!r.ok) process.exit(1);
+      break;
+    }
+    case "pending-approval": {
+      console.log(JSON.stringify(await loadPendingApproval(), null, 2));
       break;
     }
     case "defer": {
@@ -55,7 +106,7 @@ async function main() {
       break;
     }
     case "resume": {
-      console.log(await orchestratorStatus());
+      console.log(await formatAutomationStatus());
       console.log("\n" + (await orchestratorNext()));
       break;
     }
@@ -66,7 +117,6 @@ async function main() {
         console.log("No runs yet.");
         break;
       }
-      // Re-print last report path content if present
       const roadmap = await ensureCanonicalRoadmap();
       const stage = getStage(roadmap, last.stageId);
       const packet: StopPacket = {
@@ -126,7 +176,7 @@ async function main() {
       break;
     default:
       console.log(
-        "Usage: status|next|run|approve|defer|resume|stop-packet|init [--fixture] [--stage=id] [--max-stages=N]",
+        "Usage: status|next|run|approve|reject|defer|resume|stop-packet|pending-approval|init [--fixture] [--stage=id] [--max-stages=N] [--approval-id=id]",
       );
       process.exit(cmd ? 1 : 0);
   }

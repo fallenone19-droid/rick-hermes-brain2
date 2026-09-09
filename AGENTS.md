@@ -17,13 +17,12 @@ Brain priority (see `rick/BUSINESS-PLAN.md`): **Cursor** (director) → **Claude
 
 1. Edit identity/skills/docs/config templates **in this repo**
 2. Commit + push
-3. Tell him to run on Windows:
+3. Tell him to run on Windows (Desktop folder is **not** the Git source checkout — sync only):
 
 ```powershell
 cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-git pull
 powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
 
 ## Important paths
@@ -31,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\verify-ollama.ps1
 - Identity: `rick/SOUL.md` → `%LOCALAPPDATA%\hermes\SOUL.md`
 - Skills: `.hermes/skills/`
 - Windows sync: `scripts/sync-hermes.ps1`
-- Auth check: `scripts/verify-ollama.ps1`
+- Status check: `scripts/rick-status.ps1`
 - Setup guide: `START.md`
 
 ## Do not
