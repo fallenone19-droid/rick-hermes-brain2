@@ -347,3 +347,18 @@ export {
   bookDialogueEditTool,
   bookPacingReviewTool,
 } from "@/lib/rick-books/pipeline";
+export {
+  STAGE7_BOUNDED_CHAPTER_LIMIT,
+  STAGE7_SCENES_PER_CHAPTER,
+  STAGE7_SAFETY,
+} from "@/lib/rick-books/stage7-contracts";
+export type {
+  Stage7AcceptanceReport,
+  Stage7Metrics,
+} from "@/lib/rick-books/stage7-contracts";
+export {
+  refuseWholeBookDump,
+  runStage7Acceptance,
+  formatStage7ReportBody,
+  writeStage7ReportFiles,
+} from "@/lib/rick-books/stage7-acceptance";

@@ -282,12 +282,12 @@ async function main() {
   try {
     const liveBefore = await loadRoadmap();
     assert.ok(liveBefore);
-    assert.equal(getStage(liveBefore!, "books-stage7")?.status, "PLANNED");
+    assert.equal(getStage(liveBefore!, "books-stage7")?.status, "PASS");
     assert.equal(
       getStage(liveBefore!, "learning-system-phase-a")?.status,
       "PLANNED",
     );
-    ok("preflight: books-stage7 + learning-system-phase-a PLANNED");
+    ok("preflight: books-stage7 PASS + learning-system-phase-a PLANNED");
 
     assert.equal(
       isManagedStatePath(".hermes/development/PENDING_APPROVAL.json"),
@@ -537,7 +537,7 @@ async function main() {
       freshnessOverride: freshOk(),
     });
     assert.equal(wake2.stagesRun, 0);
-    assert.equal(getStage((await loadRoadmap())!, "books-stage7")?.status, "PLANNED");
+    assert.equal(getStage((await loadRoadmap())!, "books-stage7")?.status, "PASS");
     assert.equal(
       getStage((await loadRoadmap())!, "learning-system-phase-a")?.status,
       "PLANNED",

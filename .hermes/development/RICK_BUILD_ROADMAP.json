@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-09T14:43:34Z",
-  "currentStageId": "dev-automation-stage2",
+  "updatedAt": "2026-09-09T17:25:45Z",
+  "currentStageId": "books-stage7",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -704,8 +704,12 @@
       "humanGate": false
     },
     {
-      "smokeCommands": [],
-      "auditCommands": [],
+      "smokeCommands": [
+        "npm run smoke:books-stage7"
+      ],
+      "auditCommands": [
+        "npm run audit:books-stage7"
+      ],
       "regressionCommands": [
         "npm run smoke:books-stage1",
         "npm run smoke:books-stage2",
@@ -718,13 +722,13 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/books-stage7.json",
-      "notes": "PLANNED / NOT APPROVED \u2014 End-to-end acceptance of the existing Books Stage 1\u20136 pipeline. Bounded staged workflow ONLY (market research \u2192 concept selection \u2192 author interview / blueprint \u2192 Book Bible \u2192 chapter-by-chapter drafting \u2192 continuity verification \u2192 editorial \u2192 publishing-prep package). No one-shot whole-book dump. Chapter/scene generation remains bounded. Accepted canon remains authoritative. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Do not approve or execute in the same change that added this stage.",
+      "notes": "PASS / COMPLETED \u2014 Pipeline acceptance PASS (run_books-stage7_mtu4ro0y_0h6o; wake_b7424ad4648e; PR #23 cursor/books-stage7-acceptance-8ad3). OpenAI review APPROVE. Deterministic validation PASS. Security PASS. Autonomy PASS. PIPELINE ACCEPTANCE: PASS. REAL LIVE LONG-FORM ACCEPTANCE: NOT PROVEN. LIVE MODEL GENERATION: FAIL. WORD COUNT: 200. CHAPTER COUNT: 2. Do not inflate into real long-form book acceptance. Do not rerun unless repairing. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-a.",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "id": "books-stage7",
       "name": "Rick Books Stage 7 \u2014 End-to-End Book Factory Acceptance",
       "lane": "books",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 260,
       "dependsOn": [
         "books-stage6"
@@ -736,7 +740,9 @@
       "moneyGate": false,
       "autoApprovalEligible": false,
       "autoMergeEligible": false,
-      "humanGate": false
+      "humanGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

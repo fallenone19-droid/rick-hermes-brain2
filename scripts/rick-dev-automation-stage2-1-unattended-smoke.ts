@@ -423,7 +423,7 @@ main().catch((e) => { console.error(e); process.exit(1); });
     assert.equal(cyber.status, 0);
     ok("16 security/autonomy gates unchanged");
 
-    assert.equal(getStage((await loadRoadmap())!, "books-stage7")?.status, "PLANNED");
+    assert.equal(getStage((await loadRoadmap())!, "books-stage7")?.status, "PASS");
     ok("17 Books Stage 7 remains unexecuted");
 
     void RP;

@@ -160,7 +160,9 @@
     "smoke:books-stage5": "npx tsx scripts/rick-books-stage5-smoke.ts",
     "audit:books-stage5": "npx tsx scripts/rick-books-stage5-audit.ts",
     "smoke:books-stage6": "npx tsx scripts/rick-books-stage6-smoke.ts",
-    "audit:books-stage6": "npx tsx scripts/rick-books-stage6-audit.ts"
+    "audit:books-stage6": "npx tsx scripts/rick-books-stage6-audit.ts",
+    "smoke:books-stage7": "npx tsx scripts/rick-books-stage7-smoke.ts",
+    "audit:books-stage7": "npx tsx scripts/rick-books-stage7-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

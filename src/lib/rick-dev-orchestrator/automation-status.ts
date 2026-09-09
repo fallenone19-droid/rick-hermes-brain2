@@ -226,7 +226,11 @@ export async function formatAutomationStatus(opts?: {
     `  ${autoContinue}`,
     "",
     "BOOKS STAGE 7:",
-    `  ${plannedBooks7?.status || "missing"} / NOT EXECUTED by automation Stage 2.2`,
+    `  ${plannedBooks7?.status || "missing"} / ${
+      plannedBooks7?.status === "PASS" || plannedBooks7?.status === "COMPLETE"
+        ? "COMPLETED"
+        : "NOT EXECUTED by automation Stage 2.2"
+    }`,
     "",
     "LEARNING SYSTEM PHASE A:",
     `  ${getStage(roadmap, "learning-system-phase-a")?.status || "missing"} / NOT EXECUTED`,

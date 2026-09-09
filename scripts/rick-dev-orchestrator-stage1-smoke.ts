@@ -129,7 +129,7 @@ async function main() {
   assert.equal(getStage(canon, "books-stage4")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage5")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage6")?.status, "APPROVED");
-  assert.equal(getStage(canon, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(canon, "books-stage7")?.status, "PASS");
   assert.equal(getStage(canon, "books-stage7")?.reviewAfter, true);
   assert.equal(getStage(canon, "books-stage7")?.allowedAutoContinue, false);
   assert.equal(getStage(canon, "books-stage7")?.automatedReviewAllowed, true);
@@ -520,7 +520,7 @@ async function main() {
   assert.equal(getStage(final, "books-stage4")?.status, "PASS");
   assert.equal(getStage(final, "books-stage5")?.status, "PASS");
   assert.equal(getStage(final, "books-stage6")?.status, "APPROVED");
-  assert.equal(getStage(final, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(final, "books-stage7")?.status, "PASS");
   assert.notEqual(getStage(final, "books-stage7")?.status, "APPROVED");
   const nextTxt = await orchestratorNext();
   assert.match(nextTxt, /NEXT APPROVED STAGE:\s*NONE/i);

@@ -631,7 +631,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "books-stage7",
       name: "Rick Books Stage 7 — End-to-End Book Factory Acceptance",
       lane: "books",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 260,
       dependsOn: ["books-stage6"],
       reviewAfter: true,
@@ -641,8 +641,22 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       moneyGate: false,
       automatedReviewAllowed: true,
       requiresHumanReview: false,
+      reviewCompleted: true,
+      reviewApproved: true,
+      smokeCommands: ["npm run smoke:books-stage7"],
+      auditCommands: ["npm run audit:books-stage7"],
+      regressionCommands: [
+        "npm run smoke:books-stage1",
+        "npm run smoke:books-stage2",
+        "npm run smoke:books-stage3",
+        "npm run smoke:books-stage4",
+        "npm run smoke:books-stage5",
+        "npm run smoke:books-stage6",
+        "npm run smoke:autonomy-enforcement",
+        "npm run audit:cyber-stage1",
+      ],
       notes:
-        "PLANNED / NOT APPROVED — End-to-end acceptance of the existing Books Stage 1–6 pipeline. Bounded staged workflow ONLY (market research → concept selection → author interview / blueprint → Book Bible → chapter-by-chapter drafting → continuity verification → editorial → publishing-prep package). No one-shot whole-book dump. Chapter/scene generation remains bounded. Accepted canon remains authoritative. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Do not approve or execute in the same change that added this stage.",
+        "PASS / COMPLETED — Pipeline acceptance PASS (run_books-stage7_mtu4ro0y_0h6o; wake_b7424ad4648e; PR #23 cursor/books-stage7-acceptance-8ad3). OpenAI review APPROVE. Deterministic validation PASS. Security PASS. Autonomy PASS. PIPELINE ACCEPTANCE: PASS. REAL LIVE LONG-FORM ACCEPTANCE: NOT PROVEN. LIVE MODEL GENERATION: FAIL. WORD COUNT: 200. CHAPTER COUNT: 2. Do not inflate into real long-form book acceptance. Do not rerun unless repairing. Publishing/spend/deploy DISABLED. Do not start learning-system-phase-a.",
     }),
     // Deferred
     stage({
@@ -1125,7 +1139,7 @@ export async function ensureCanonicalRoadmap(
     name: "Rick Books Stage 7 — End-to-End Book Factory Acceptance",
     lane: "books",
     goal:
-      "Prove the existing Books Stage 1–6 pipeline end to end via a bounded, staged acceptance workflow. NOT a one-shot whole-book dump. PLANNED / NOT APPROVED — do not execute until explicitly approved.",
+      "Prove the existing Books Stage 1–6 pipeline end to end via a bounded, staged acceptance workflow. NOT a one-shot whole-book dump. PASS / COMPLETED — pipeline acceptance only; real live long-form NOT PROVEN.",
     requirements: [
       "Books Stage 1–6 PASS (do not rerun unless repairing a real defect)",
       "Bounded staged workflow ONLY: market research → concept selection → author interview / blueprint → Book Bible → chapter-by-chapter drafting → continuity verification → editorial → publishing-prep package",
@@ -1138,8 +1152,8 @@ export async function ensureCanonicalRoadmap(
     ],
     deliverables: [
       "End-to-end acceptance harness that drives existing Stage 1–6 modules incrementally (no whole-book dump)",
-      "scripts/rick-books-stage7-smoke.ts (npm run smoke:books-stage7) — unimplemented until this stage is approved",
-      "scripts/rick-books-stage7-audit.ts (npm run audit:books-stage7) — unimplemented until this stage is approved",
+      "scripts/rick-books-stage7-smoke.ts (npm run smoke:books-stage7)",
+      "scripts/rick-books-stage7-audit.ts (npm run audit:books-stage7)",
       "RICK_BOOKS_STAGE_7_REPORT.md / RICK_BOOKS_STAGE_7_AUDIT.md",
       "Measured metrics: word/chapter/scene counts, drafting/repair counts, continuity + editorial issues found/resolved, rejected/accepted edits, style/voice/POV/timeline/terminology drift, dropped threads, missed setup/payoff, duplicate prose, unresolved HIGH/CRITICAL, final readiness states, runtime, model/provider provenance",
       "Obsidian projection under RICK/Books/ (derived; canonical JSON remains authoritative)",
@@ -1151,12 +1165,12 @@ export async function ensureCanonicalRoadmap(
       "autonomous spending / paid ads",
       "production deploy / external publish",
       "weakening autonomy / cyber / money / publish / deploy gates",
-      "approving or starting this stage in the same change that added it",
       "starting learning-system-phase-a",
       "inventing Stage 8 or post-Stage-7 work",
+      "rerunning Stage 7 unless repairing a real defect",
     ],
-    smokeCommands: [],
-    auditCommands: [],
+    smokeCommands: ["npm run smoke:books-stage7"],
+    auditCommands: ["npm run audit:books-stage7"],
     regressionCommands: [
       "npm run smoke:books-stage1",
       "npm run smoke:books-stage2",
@@ -1188,7 +1202,7 @@ export async function ensureCanonicalRoadmap(
       "Books Drafting",
     ],
     stopCondition:
-      "PLANNED / NOT APPROVED. reviewAfter=true — STOP for Michael + ChatGPT review. Do not approve or start Stage 7 (or learning-system-phase-a) until explicitly approved. Bounded staged acceptance only; no whole-book one-shot; publishing/spend/deploy DISABLED.",
+      "PASS / COMPLETED — pipeline acceptance landed (run_books-stage7_mtu4ro0y_0h6o). REAL LIVE LONG-FORM ACCEPTANCE: NOT PROVEN. Do not rerun. Do not start learning-system-phase-a. Publishing/spend/deploy DISABLED.",
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [
