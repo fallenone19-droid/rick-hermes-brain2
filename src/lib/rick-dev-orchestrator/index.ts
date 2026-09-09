@@ -6,6 +6,7 @@ export {
   ensureCanonicalRoadmap,
   buildDefaultRoadmap,
   nextApprovedStage,
+  nextPlannedStage,
   getStage,
   setStageStatus,
 } from "./roadmap";
@@ -124,3 +125,46 @@ export { decideResumeAction } from "./resume-engine";
 export { writeAtomicFile, writeAtomicJson } from "./atomic";
 export { classifyRecoverable, classifyIntegrity } from "./recovery";
 export { loadLastRun, recordAutomationWake } from "./run-ledger";
+export {
+  evaluateAutoApprovalEligibility,
+  hashRoadmap,
+  hashStageSpec,
+  AUTO_APPROVAL_POLICY_VERSION,
+} from "./auto-approval-policy";
+export {
+  issueAutoApproval,
+  findAutoApprovalForStage,
+  __resetAutoApprovalLedger,
+  AUTO_APPROVAL_LEDGER_PATH,
+} from "./auto-approval";
+export type { AutoApprovalRecord } from "./auto-approval";
+export {
+  classifySourceOutput,
+} from "./source-output";
+export type { SourceOutputClass } from "./source-output";
+export {
+  loadDevelopmentOutput,
+  saveDevelopmentOutput,
+  emptyDevelopmentOutput,
+  computeDiffHash,
+  DEVELOPMENT_OUTPUT_PATH,
+  __resetDevelopmentOutput,
+} from "./development-output";
+export type { DevelopmentOutputManifest } from "./development-output";
+export {
+  evaluateAutoMergeEligibility,
+  AUTO_MERGE_POLICY_VERSION,
+} from "./merge-policy";
+export {
+  prepareDevelopmentPrHandoff,
+  reconcileMergeStatus,
+  FixturePrHandoffDriver,
+  buildPrTitle,
+  buildPrBody,
+} from "./pr-handoff";
+export type { PrHandoffDriver } from "./pr-handoff";
+export { trySafeAutoProgression, stageBranchName } from "./safe-progression";
+export {
+  notifyAutoApprovalDenied,
+  notifyMergeRequired,
+} from "./stage22-notify";

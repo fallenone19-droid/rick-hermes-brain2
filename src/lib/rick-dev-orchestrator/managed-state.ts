@@ -15,6 +15,8 @@ export const MANAGED_STATE_EXACT_REL_PATHS = [
   ".hermes/development/PENDING_REVIEW.json",
   ".hermes/development/PENDING_APPROVAL.json",
   ".hermes/development/APPROVAL_AUDIT.jsonl",
+  ".hermes/development/AUTO_APPROVAL_LEDGER.jsonl",
+  ".hermes/development/DEVELOPMENT_OUTPUT.json",
   ".hermes/development/LAST_RUN.json",
   ".hermes/development/RUN_HISTORY.jsonl",
   ".hermes/development/resume-state.json",

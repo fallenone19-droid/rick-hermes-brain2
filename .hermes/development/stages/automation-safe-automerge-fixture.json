@@ -1,0 +1,28 @@
+{
+  "id": "automation-safe-automerge-fixture",
+  "name": "Automation Safe Auto-Merge Fixture",
+  "lane": "development",
+  "goal": "TEST_ONLY extremely narrow auto-merge eligible fixture",
+  "requirements": ["automation-safe-stage-b PASS", "docs/report-only class"],
+  "deliverables": ["fixture smoke/audit PASS"],
+  "forbiddenWork": [
+    "money",
+    "publish",
+    "deploy",
+    "credentials",
+    "security",
+    "learning-system-phase-a"
+  ],
+  "smokeCommands": ["fixture:smoke"],
+  "auditCommands": ["fixture:audit"],
+  "regressionCommands": [],
+  "expectedReportFields": ["PASS"],
+  "scoreAreas": ["Automation"],
+  "stopCondition": "TEST_ONLY fixture",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    ".hermes/development/reports/",
+    "src/lib/rick-dev-orchestrator/"
+  ]
+}

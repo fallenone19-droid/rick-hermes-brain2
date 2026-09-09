@@ -25,7 +25,7 @@ import {
   loadPendingReview,
   savePendingReview,
 } from "./pending-review";
-import { loadRuns } from "./persistence";
+import { loadRuns, loadStageSpec } from "./persistence";
 import {
   loadResumeState,
   mayResumeFromQuotaPause,
@@ -38,6 +38,19 @@ import { recordAutomationWake, type AutomationLastRun } from "./run-ledger";
 import { runOrchestrator } from "./stage-runner";
 import { loadEffectiveRoadmap } from "./stage-runtime";
 import { hashStopPacket } from "./notifications";
+import {
+  clearDevelopmentOutputIfMerged,
+  loadDevelopmentOutput,
+} from "./development-output";
+import {
+  FixturePrHandoffDriver,
+  prepareDevelopmentPrHandoff,
+  reconcileMergeStatus,
+  type PrHandoffDriver,
+} from "./pr-handoff";
+import { classifySourceOutput } from "./source-output";
+import { stageBranchName, trySafeAutoProgression } from "./safe-progression";
+import { notifyMergeRequired } from "./stage22-notify";
 
 export type AutomationLoopOptions = {
   maxStagesPerRun?: number;
@@ -51,6 +64,12 @@ export type AutomationLoopOptions = {
   requestApprovalForStageId?: string | null;
   /** Test hooks */
   freshnessOverride?: RepoFreshnessResult | null;
+  /** Stage 2.2 — injectable PR driver (defaults to fixture in fixtureMode) */
+  prDriver?: PrHandoffDriver | null;
+  /** When true, stages may declare expected source output for PR handoff tests */
+  expectSourceChanges?: boolean;
+  /** Fixture files changed for source classification / PR tests */
+  fixtureFilesChanged?: string[];
 };
 
 export type AutomationLoopResult = {
@@ -204,10 +223,11 @@ export async function runAutomationLoop(
     Math.min(opts.maxStagesPerRun ?? 1, HARD_CAP),
   );
   const lines: string[] = [
-    "=== Rick Development Orchestrator — Automation Stage 2 ===",
+    "=== Rick Development Orchestrator — Automation Stage 2.2 ===",
     `wakeId=${wakeId}`,
     `maxStagesPerAutomationRun=${maxStages} (hardCap=${HARD_CAP})`,
     "policy: chat history is NOT source of truth",
+    "policy: safe auto-approval + PR handoff (Stage 2.2)",
   ];
 
   let automation = await loadAutomationState();
@@ -219,12 +239,45 @@ export async function runAutomationLoop(
   };
   await saveAutomationState(automation);
 
-  const freshness =
+  const prDriver: PrHandoffDriver =
+    opts.prDriver || new FixturePrHandoffDriver();
+
+  // Stage 2.2 — if waiting on merge, allow reconcile even when verified source dirt remains
+  const earlyDevOut = await loadDevelopmentOutput();
+  const mergeWaitActive =
+    earlyDevOut.status === "MERGE_PENDING" ||
+    earlyDevOut.status === "PR_CREATED" ||
+    automation.state === "WAITING_MERGE";
+
+  let freshness =
     opts.freshnessOverride ||
     (await ensureRepoFreshness({
       skipFetch: opts.skipFetch,
       forceResetToOriginMain: opts.forceResetToOriginMain,
     }));
+
+  if (
+    !freshness.ok &&
+    freshness.reason === "WORKTREE_DIRTY" &&
+    mergeWaitActive &&
+    earlyDevOut.changedFiles.length > 0
+  ) {
+    const dirty = freshness.dirtyFiles || [];
+    const allowed = new Set(earlyDevOut.changedFiles);
+    const unexpected = dirty.filter((f) => !allowed.has(f));
+    if (unexpected.length === 0) {
+      freshness = {
+        ...freshness,
+        ok: true,
+        reason: null,
+        dirtyWorktree: true,
+        worktreeClassification: "MANAGED_STATE_DIRTY",
+      };
+      lines.push(
+        "freshness: MERGE_PENDING allows verified source dirt (no unexpected files)",
+      );
+    }
+  }
 
   automation = {
     ...automation,
@@ -437,6 +490,205 @@ export async function runAutomationLoop(
       exitCode: 0,
       decision: decision.action,
       detail: decision.detail,
+      automation,
+      freshness,
+      stagesRun: 0,
+    });
+  }
+
+  if (
+    decision.action === "WAIT_FOR_MERGE" ||
+    decision.action === "RECONCILE_MERGE"
+  ) {
+    const recon = await reconcileMergeStatus({
+      driver: prDriver,
+      expectedDiffHash: (await loadDevelopmentOutput()).reviewedDiffHash,
+    });
+    lines.push(`merge reconcile: ${recon.detail}`);
+    if (recon.status === "MERGED" && recon.resumeFreshMain) {
+      await clearDevelopmentOutputIfMerged();
+      automation = {
+        ...automation,
+        state: "READY",
+        resumePoint: null,
+        nextRequiredAction: "DETECT_WORK",
+        workingTreeExpectedClean: true,
+        sourceCommit: freshness.originMainHead || freshness.finalBaseCommit,
+      };
+      lines.push("POST-MERGE: fresh main resume — DEVELOPMENT_OUTPUT cleared");
+      // Re-decide work after merge (may auto-approve next if already APPROVED in runtime)
+      roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
+      const nextDec = await decideResumeAction({
+        roadmap,
+        automation,
+        freshness: { ...freshness, ok: true, reason: null, dirtyWorktree: false },
+        plannedStageNeedingApproval: opts.requestApprovalForStageId ?? null,
+      });
+      lines.push(`post-merge resume decision: ${nextDec.action} — ${nextDec.detail}`);
+      if (nextDec.action === "START_APPROVED_STAGE") {
+        // Fall through by rewriting decision path — set current and continue loop below
+        automation = {
+          ...automation,
+          state: "READY",
+          currentStageId: nextDec.stageId,
+          nextRequiredAction: "START_APPROVED_STAGE",
+        };
+        await saveAutomationState(automation);
+        // Jump into stage execution by setting decision-like state
+        const stageId = nextDec.stageId;
+        const contStage = getStage(roadmap, stageId);
+        if (contStage && contStage.status === "APPROVED") {
+          // Use a labeled path: run one stage then stop for budget unless auto-continue
+          let stagesRun = 0;
+          let currentId: string | null = stageId;
+          while (currentId && stagesRun < maxStages) {
+            const stage = getStage(roadmap, currentId);
+            if (!stage || stage.status !== "APPROVED") break;
+            if (stage.id === "books-stage7" || stage.id === "learning-system-phase-a") {
+              lines.push(`GUARD refuse ${stage.id}`);
+              break;
+            }
+            const stageRunKey = buildIdempotencyKey({
+              runId: wakeId,
+              stageId: stage.id,
+              operation: "stage_run",
+            });
+            if (isCompleted(automation, stageRunKey)) {
+              lines.push(`skip duplicate stage_run ${stage.id}`);
+              break;
+            }
+            automation = {
+              ...automation,
+              state: "RUNNING",
+              currentStageId: stage.id,
+              currentStageStatus: "RUNNING",
+              resumePoint: "STAGE_RUNNING",
+            };
+            await saveAutomationState(automation);
+            const orch = await runOrchestrator({
+              stageId: stage.id,
+              maxStagesPerRun: 1,
+              fixtureMode: Boolean(opts.fixtureMode),
+              fixtureOverrides: opts.fixtureFilesChanged
+                ? { filesChanged: opts.fixtureFilesChanged }
+                : undefined,
+            });
+            stagesRun += 1;
+            lines.push(`post-merge stage run: ${stage.id} ok=${orch.ok}`);
+            roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
+            const runs = await loadRuns();
+            const last = runs[0];
+            if (!last) break;
+            const packet = packetFromRun(last, stage.name, stage.lane);
+            await persistStopPacket(last.runId, packet);
+            const stopHash = hashStopPacket(packet);
+            const reviewKey = buildIdempotencyKey({
+              runId: last.runId,
+              stageId: last.stageId,
+              operation: "openai_review",
+              artifactVersion: stopHash.slice(0, 16),
+            });
+            const review = await tryAutoReview({
+              stageId: last.stageId,
+              runId: last.runId,
+              packet,
+              fixtureMode: Boolean(opts.fixtureMode),
+            });
+            lines.push(`post-merge review: ${review.decision}`);
+            automation = markCompletion(
+              markCompletion(automation, stageRunKey),
+              reviewKey,
+            );
+            if (review.decision !== "APPROVE") {
+              automation = {
+                ...automation,
+                state: "HUMAN_REVIEW_REQUIRED",
+                nextRequiredAction: "MICHAEL_CHATGPT_REVIEW",
+              };
+              break;
+            }
+            const prog = await trySafeAutoProgression({
+              roadmap,
+              completedStageId: last.stageId,
+              priorReviewDecision: review.decision,
+              priorReviewId: review.reviewId || null,
+              deterministicValidationStatus: review.decision,
+              sourceCommit: freshness.finalBaseCommit,
+              unexpectedDirty: false,
+              silentNotify: opts.silentNotify,
+            });
+            lines.push(
+              `auto-progression: ${prog.autoApproval} next=${prog.nextStageId} continue=${prog.mayAutoContinue}`,
+            );
+            roadmap = prog.roadmap;
+            if (prog.mayAutoContinue && prog.nextStageId) {
+              currentId = prog.nextStageId;
+              continue;
+            }
+            currentId = null;
+            automation = {
+              ...automation,
+              state: "COMPLETE",
+              nextRequiredAction: prog.nextStageId
+                ? "NEXT_WAKE_OR_APPROVED"
+                : "NONE",
+            };
+          }
+          return finish({
+            ok: true,
+            exitCode: 0,
+            decision: "RECONCILE_MERGE",
+            detail: `post-merge resume stagesRun=${stagesRun}`,
+            automation,
+            freshness,
+            stagesRun,
+          });
+        }
+      }
+      return finish({
+        ok: true,
+        exitCode: 0,
+        decision: "RECONCILE_MERGE",
+        detail: recon.detail,
+        automation,
+        freshness,
+        stagesRun: 0,
+      });
+    }
+    if (recon.status === "BLOCKED") {
+      automation = {
+        ...automation,
+        state: "BLOCKED",
+        pausedReason: recon.detail,
+        nextRequiredAction: "HUMAN_FIX_MERGE",
+      };
+      return finish({
+        ok: false,
+        exitCode: 1,
+        decision: "STOP_BLOCKED",
+        detail: recon.detail,
+        automation,
+        freshness,
+        stagesRun: 0,
+      });
+    }
+    // Still waiting
+    automation = {
+      ...automation,
+      state: "WAITING_MERGE",
+      currentStageId: recon.manifest.stageId,
+      nextRequiredAction: `Waiting for PR ${recon.manifest.prId || "?"} merge; no stage rerun required.`,
+      resumePoint: "WAITING_MERGE",
+    };
+    if (!opts.silentNotify && recon.manifest.prId) {
+      const n = await notifyMergeRequired({ manifest: recon.manifest });
+      lines.push(`merge notify: sent=${n.sent} deduped=${n.deduped} ${n.detail}`);
+    }
+    return finish({
+      ok: true,
+      exitCode: 0,
+      decision: "WAIT_FOR_MERGE",
+      detail: recon.detail,
       automation,
       freshness,
       stagesRun: 0,
@@ -693,6 +945,11 @@ export async function runAutomationLoop(
       stageId: currentId,
       maxStagesPerRun: 1,
       fixtureMode: Boolean(opts.fixtureMode),
+      fixtureOverrides: opts.fixtureMode
+        ? {
+            filesChanged: opts.fixtureFilesChanged || [],
+          }
+        : undefined,
     });
     stagesRun += 1;
     lines.push(result.text);
@@ -833,12 +1090,126 @@ export async function runAutomationLoop(
       break;
     }
 
+    // Stage 2.2 — source output classification + optional PR handoff
+    const stageSpec = await loadStageSpec(last.stageId);
+    const filesChanged =
+      opts.fixtureFilesChanged ||
+      last.filesChanged ||
+      [];
+    const sourceClass = classifySourceOutput({
+      changedFiles: filesChanged,
+      stageSpec,
+      expectsSourceChanges:
+        opts.expectSourceChanges === true ||
+        Boolean(stageSpec?.scopeAllowPrefixes?.length) ||
+        filesChanged.length === 0,
+    });
+    lines.push(
+      `source output: ${sourceClass.classification} blocked=${sourceClass.blocked}`,
+    );
+
+    if (sourceClass.blocked) {
+      automation = {
+        ...automation,
+        state: "BLOCKED",
+        pausedReason: "UNEXPECTED_SOURCE_CHANGE",
+        nextRequiredAction: "INSPECT_SOURCE_OUTPUT",
+      };
+      lines.push(`STOP — source output blocked: ${sourceClass.reasons.join("; ")}`);
+      break;
+    }
+
+    let autoApprovalDecision: string | null = null;
+    let progNext: string | null = null;
+
+    // Stage 2.2 — safe auto-progression after PASS + APPROVE + validation
+    roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
+    const prog = await trySafeAutoProgression({
+      roadmap,
+      completedStageId: last.stageId,
+      priorReviewDecision: review.decision,
+      priorReviewId: review.reviewId || null,
+      deterministicValidationStatus: review.decision,
+      sourceCommit: freshness.finalBaseCommit,
+      unexpectedDirty: Boolean(
+        freshness.unexpectedDirtyFiles &&
+          freshness.unexpectedDirtyFiles.length > 0,
+      ),
+      silentNotify: opts.silentNotify,
+    });
+    lines.push(
+      `auto-progression: ${prog.autoApproval} next=${prog.nextStageId} gates=${prog.blockingGates.join(",") || "none"} continue=${prog.mayAutoContinue}`,
+    );
+    roadmap = prog.roadmap;
+    autoApprovalDecision = `${prog.autoApproval}:${prog.nextStageId || "none"}`;
+    progNext = prog.nextStageId;
+
+    if (
+      sourceClass.classification === "SOURCE_CHANGE_EXPECTED" &&
+      filesChanged.length > 0
+    ) {
+      const handoff = await prepareDevelopmentPrHandoff({
+        runId: last.runId,
+        stage,
+        stageSpec,
+        baseCommit: freshness.finalBaseCommit || "unknown",
+        branch: stageBranchName(stage, last.runId),
+        changedFiles: filesChanged,
+        verifiedFiles: filesChanged.filter((f) =>
+          sourceClass.changedFiles.includes(f),
+        ),
+        testResults: last.smokeResults.map((r) => ({
+          command: r.command,
+          result: r.ok ? "PASS" : "FAIL",
+        })),
+        auditResults: last.auditResults.map((a) => ({
+          command: a.command,
+          result: a.ok ? "PASS" : "FAIL",
+        })),
+        reviewDecision: review.decision,
+        deterministicValidation: review.decision,
+        policyValidation: "PASS",
+        sourceClassification: sourceClass.classification,
+        nextPlannedStage: progNext,
+        autoApprovalDecision,
+        driver: prDriver,
+        repositoryMergePolicyAllows: Boolean(
+          stage.autoMergeEligible &&
+            (prDriver as FixturePrHandoffDriver).allowAutoMerge,
+        ),
+      });
+      lines.push(
+        `PR handoff: ${handoff.detail} waiting=${handoff.waitingMerge} created=${handoff.prCreated}`,
+      );
+      if (handoff.waitingMerge) {
+        automation = {
+          ...automation,
+          state: "WAITING_MERGE",
+          resumePoint: "WAITING_MERGE",
+          nextRequiredAction: `Waiting for PR ${handoff.manifest.prId || "?"} merge; no stage rerun required.`,
+          currentStageId: last.stageId,
+        };
+        if (!opts.silentNotify) {
+          const n = await notifyMergeRequired({ manifest: handoff.manifest });
+          lines.push(
+            `merge notify: sent=${n.sent} deduped=${n.deduped} ${n.detail}`,
+          );
+        }
+        lines.push("STOP — WAITING_MERGE");
+        break;
+      }
+    }
+
     automation = markCompletion(
       {
         ...automation,
         state: "COMPLETE",
         resumePoint: null,
-        nextRequiredAction: "NONE",
+        nextRequiredAction: prog.mayAutoContinue
+          ? "AUTO_CONTINUE_NEXT"
+          : progNext && prog.autoApproval === "issued"
+            ? "NEXT_WAKE_APPROVED_READY"
+            : "NONE",
       },
       buildIdempotencyKey({
         runId: last.runId,
@@ -850,15 +1221,17 @@ export async function runAutomationLoop(
     roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
     const cont = nextApprovedStage(roadmap, last.stageId);
     if (
+      !prog.mayAutoContinue ||
       !cont ||
       !cont.allowedAutoContinue ||
       cont.status !== "APPROVED" ||
       cont.requiresHumanReview ||
       cont.moneyGate ||
       cont.automatedReviewAllowed === false ||
-      cont.id === "books-stage7"
+      cont.id === "books-stage7" ||
+      cont.id === "learning-system-phase-a"
     ) {
-      lines.push("STOP — no preauthorized auto-continue.");
+      lines.push("STOP — no preauthorized auto-continue (or budget/gate).");
       break;
     }
     currentId = cont.id;
@@ -869,6 +1242,7 @@ export async function runAutomationLoop(
     `session=${createHash("sha256").update(wakeId).digest("hex").slice(0, 12)}`,
   );
   lines.push("BOOKS STAGE 7 EXECUTED: NO");
+  lines.push("LEARNING SYSTEM PHASE A EXECUTED: NO");
 
   return finish({
     ok: true,
@@ -894,6 +1268,8 @@ export async function __resetAutomationStage2Store(): Promise<void> {
   const { LAST_RUN_PATH, RUN_HISTORY_PATH } = await import("./run-ledger");
   const { STAGE_RUNTIME_PATH } = await import("./stage-runtime");
   const { RESUME_STATE_PATH, clearResumeState } = await import("./quota-recovery");
+  const { DEVELOPMENT_OUTPUT_PATH } = await import("./development-output");
+  const { AUTO_APPROVAL_LEDGER_PATH } = await import("./auto-approval");
   for (const f of [
     AUTOMATION_STATE_PATH,
     PENDING_REVIEW_PATH,
@@ -902,6 +1278,8 @@ export async function __resetAutomationStage2Store(): Promise<void> {
     LAST_RUN_PATH,
     RUN_HISTORY_PATH,
     STAGE_RUNTIME_PATH,
+    DEVELOPMENT_OUTPUT_PATH,
+    AUTO_APPROVAL_LEDGER_PATH,
   ]) {
     try {
       await fs.unlink(f);

@@ -18,6 +18,7 @@ export type AutomationLifecycleState =
   | "VERIFYING"
   | "WAITING_REVIEW"
   | "WAITING_APPROVAL"
+  | "WAITING_MERGE"
   | "PAUSED_RECOVERABLE"
   | "BLOCKED"
   | "FAILED"

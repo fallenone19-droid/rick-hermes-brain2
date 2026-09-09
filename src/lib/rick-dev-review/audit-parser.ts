@@ -47,7 +47,9 @@ export function parseRegressionBundle(reg: {
       /^N\/?A$/.test(t.trim()) ||
       /NOT RUN/.test(t) ||
       /SEE RUN/.test(t) ||
-      /NONE/.test(t)
+      /NONE/.test(t) ||
+      /NOT[_ ]?AVAILABLE/.test(t) ||
+      /NOT[_ ]?REQUIRED/.test(t)
     ) {
       return "SKIPPED";
     }
@@ -127,19 +129,33 @@ export function extractAuditEvidence(opts: {
 
   if (opts.securityState) {
     const t = opts.securityState.toUpperCase();
+    const result = /\bFAIL\b/.test(t)
+      ? "FAIL"
+      : /\bPASS\b/.test(t)
+        ? "PASS"
+        : /NOT[_ ]?AVAILABLE|NOT[_ ]?REQUIRED|SKIP|N\/?A|NONE/.test(t)
+          ? "SKIPPED"
+          : "UNKNOWN";
     evidence.push({
       kind: "security",
       label: "securityState",
-      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      result,
       detail: opts.securityState,
     });
   }
   if (opts.autonomyState) {
     const t = opts.autonomyState.toUpperCase();
+    const result = /\bFAIL\b/.test(t)
+      ? "FAIL"
+      : /\bPASS\b/.test(t)
+        ? "PASS"
+        : /NOT[_ ]?AVAILABLE|NOT[_ ]?REQUIRED|SKIP|N\/?A|NONE/.test(t)
+          ? "SKIPPED"
+          : "UNKNOWN";
     evidence.push({
       kind: "autonomy",
       label: "autonomyState",
-      result: /\bFAIL\b/.test(t) ? "FAIL" : /\bPASS\b/.test(t) ? "PASS" : "UNKNOWN",
+      result,
       detail: opts.autonomyState,
     });
   }
