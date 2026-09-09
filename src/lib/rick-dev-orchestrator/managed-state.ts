@@ -21,6 +21,7 @@ export const MANAGED_STATE_EXACT_REL_PATHS = [
   ".hermes/development/stage-runs.json",
   ".hermes/development/STAGE_RUNTIME.json",
   "RICK_DEVELOPMENT_CHECKPOINT.md",
+  ".hermes/memory/rick-progress.jsonl",
 ] as const;
 
 /** Repo-relative directory prefixes (trailing slash) — files underneath only. */
@@ -275,6 +276,10 @@ export async function validateManagedStateFile(
         return { ok: false, detail: `${p}: missing stages object` };
       }
       return { ok: true, detail: "stage runtime ok" };
+    }
+    case ".hermes/memory/rick-progress.jsonl": {
+      // Validated as jsonl earlier in this function when path ends with .jsonl
+      return { ok: true, detail: "progress jsonl ok" };
     }
     case "RICK_DEVELOPMENT_CHECKPOINT.md": {
       if (typeof text !== "string" || text.length === 0) {
