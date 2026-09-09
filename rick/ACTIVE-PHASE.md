@@ -20,9 +20,10 @@
 - Stage 2: **PASS** — persistent unattended loop
 - Stage 2.1: **PASS** — managed-state + STAGE_RUNTIME overlay
 - Stage 2.2: **PASS** — safe auto-approval policy + DEVELOPMENT_OUTPUT / PR handoff + WAITING_MERGE + post-merge resume
+- Stage 2.3: **PASS** — safe auto-merge activation (policy-gated; default off; deferred wake-B merge)
 - `automation-safe-stage-a`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
-- `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture; not real roadmap work
+- `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Next planned real stage: **learning-system-phase-a** (**PLANNED / NOT APPROVED** — do **not** approve or start)
 - Do **not** begin Books Stage 8 (does not exist) or Learning System Phase A
 

@@ -956,7 +956,7 @@
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/automation-safe-automerge-fixture.json",
-      "notes": "COMPLETE / TEST_ONLY \u2014 Extremely narrow auto-merge eligible fixture (docs/report-only class). Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
+      "notes": "COMPLETE / TEST_ONLY \u2014 Extremely narrow auto-merge eligible fixture (docs/report-only class). Used by Stage 2.3 safe auto-merge activation. Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
       "automatedReviewAllowed": true,
       "requiresHumanReview": false,
       "autoApprovalEligible": true,

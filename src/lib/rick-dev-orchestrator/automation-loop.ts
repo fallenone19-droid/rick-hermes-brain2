@@ -46,6 +46,7 @@ import {
   FixturePrHandoffDriver,
   prepareDevelopmentPrHandoff,
   reconcileMergeStatus,
+  attemptSafeAutoMerge,
   type PrHandoffDriver,
 } from "./pr-handoff";
 import { classifySourceOutput } from "./source-output";
@@ -500,6 +501,34 @@ export async function runAutomationLoop(
     decision.action === "WAIT_FOR_MERGE" ||
     decision.action === "RECONCILE_MERGE"
   ) {
+    // Stage 2.3 — if policy already passed, attempt safe auto-merge before reconcile
+    const pendingOut = await loadDevelopmentOutput();
+    if (
+      pendingOut.mergeEligible &&
+      pendingOut.prId &&
+      (pendingOut.status === "MERGE_POLICY_PASS" ||
+        pendingOut.status === "MERGE_PENDING" ||
+        pendingOut.status === "PR_CREATED" ||
+        pendingOut.status === "AUTO_MERGE_REQUESTED")
+    ) {
+      const stageForMerge =
+        (pendingOut.stageId && getStage(roadmap, pendingOut.stageId)) ||
+        null;
+      if (stageForMerge) {
+        const auto = await attemptSafeAutoMerge({
+          driver: prDriver,
+          stage: stageForMerge,
+          repositoryMergePolicyAllows: Boolean(
+            stageForMerge.autoMergeEligible &&
+              Boolean((prDriver as FixturePrHandoffDriver).allowAutoMerge),
+          ),
+          sourceCommit: freshness.finalBaseCommit,
+        });
+        lines.push(
+          `auto-merge attempt: ok=${auto.ok} merged=${auto.autoMerged} ${auto.detail}`,
+        );
+      }
+    }
     const recon = await reconcileMergeStatus({
       driver: prDriver,
       expectedDiffHash: (await loadDevelopmentOutput()).reviewedDiffHash,

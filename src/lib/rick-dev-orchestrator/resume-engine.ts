@@ -106,6 +106,8 @@ export async function decideResumeAction(opts: {
   if (
     devOut.status === "MERGE_PENDING" ||
     devOut.status === "PR_CREATED" ||
+    devOut.status === "MERGE_POLICY_PASS" ||
+    devOut.status === "AUTO_MERGE_REQUESTED" ||
     automation.state === "WAITING_MERGE"
   ) {
     if (devOut.prId) {

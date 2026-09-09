@@ -149,15 +149,19 @@ export {
   computeDiffHash,
   DEVELOPMENT_OUTPUT_PATH,
   __resetDevelopmentOutput,
+  deriveMergeState,
+  clearDevelopmentOutputIfMerged,
 } from "./development-output";
 export type { DevelopmentOutputManifest } from "./development-output";
 export {
   evaluateAutoMergeEligibility,
   AUTO_MERGE_POLICY_VERSION,
+  classifySafeAutoMergeClass,
 } from "./merge-policy";
 export {
   prepareDevelopmentPrHandoff,
   reconcileMergeStatus,
+  attemptSafeAutoMerge,
   FixturePrHandoffDriver,
   buildPrTitle,
   buildPrBody,

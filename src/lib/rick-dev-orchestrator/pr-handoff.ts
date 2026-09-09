@@ -11,7 +11,11 @@ import {
   type DevelopmentOutputManifest,
 } from "./development-output";
 import type { RoadmapStage } from "./contracts";
-import { evaluateAutoMergeEligibility } from "./merge-policy";
+import {
+  AUTO_MERGE_POLICY_VERSION,
+  classifySafeAutoMergeClass,
+  evaluateAutoMergeEligibility,
+} from "./merge-policy";
 import type { StageSpec } from "./contracts";
 
 export type PrHandoffDriver = {
@@ -237,7 +241,10 @@ export async function prepareDevelopmentPrHandoff(opts: {
   if (
     existing.status === "PR_CREATED" ||
     existing.status === "MERGE_PENDING" ||
-    existing.status === "MERGED"
+    existing.status === "MERGE_POLICY_PASS" ||
+    existing.status === "AUTO_MERGE_REQUESTED" ||
+    existing.status === "MERGED" ||
+    existing.status === "FRESH_MAIN_RECONCILED"
   ) {
     if (
       existing.stageId === opts.stage.id &&
@@ -249,8 +256,14 @@ export async function prepareDevelopmentPrHandoff(opts: {
         detail: `Idempotent: PR already ${existing.status} (${existing.prId})`,
         manifest: existing,
         prCreated: false,
-        waitingMerge: existing.status === "MERGE_PENDING" || existing.status === "PR_CREATED",
-        autoMerged: existing.status === "MERGED",
+        waitingMerge:
+          existing.status === "MERGE_PENDING" ||
+          existing.status === "PR_CREATED" ||
+          existing.status === "MERGE_POLICY_PASS" ||
+          existing.status === "AUTO_MERGE_REQUESTED",
+        autoMerged:
+          existing.status === "MERGED" ||
+          existing.status === "FRESH_MAIN_RECONCILED",
       };
     }
   }
@@ -408,8 +421,13 @@ export async function prepareDevelopmentPrHandoff(opts: {
     policyCanonTamper: Boolean(opts.policyCanonTamper),
     requiredChecksPass: opts.requiredChecksPass !== false,
     repositoryMergePolicyAllows: Boolean(opts.repositoryMergePolicyAllows),
+    sourceCommit: opts.baseCommit,
+    changedFiles: verified,
+    stageCanonical: true,
+    internalDevelopmentOnly: true,
   });
 
+  const safeClass = classifySafeAutoMergeClass(opts.stage.id, verified);
   manifest = {
     ...manifest,
     status: "PR_CREATED",
@@ -419,33 +437,29 @@ export async function prepareDevelopmentPrHandoff(opts: {
     mergeDecision: mergeEval.decision,
     mergeReason: mergeEval.reasons.join("; "),
     notificationDeliveryKey: deliveryKey,
+    autoMergeEnabled: mergeEval.eligible,
+    mergePolicyVersion: AUTO_MERGE_POLICY_VERSION,
+    safeMergeClass: safeClass === "unknown" ? null : safeClass,
+    mergeState: mergeEval.decision === "BLOCKED" ? "BLOCKED" : "WAITING",
   };
 
-  if (mergeEval.eligible && driver.mergePr) {
-    const merged = await driver.mergePr({ prId: pr.prId });
-    if (merged.merged) {
-      manifest = {
-        ...manifest,
-        status: "MERGED",
-        mergedCommit: merged.mergeCommit,
-        mergeDecision: "AUTO",
-      };
-      await saveDevelopmentOutput(manifest);
-      return {
-        ok: true,
-        detail: `PR ${pr.prId} auto-merged`,
-        manifest,
-        prCreated: pr.created,
-        waitingMerge: false,
-        autoMerged: true,
-      };
-    }
-    // Auto-merge attempted but repo refused — fall through to HUMAN wait
+  // Stage 2.3: defer auto-merge to attemptSafeAutoMerge() on a later wake.
+  if (mergeEval.eligible) {
     manifest = {
       ...manifest,
-      mergeEligible: false,
-      mergeDecision: "HUMAN",
-      mergeReason: merged.detail,
+      status: "MERGE_POLICY_PASS",
+      mergeDecision: "AUTO",
+      mergeState: "WAITING",
+      autoMergeEnabled: true,
+    };
+    await saveDevelopmentOutput(manifest);
+    return {
+      ok: true,
+      detail: `PR ${pr.prId} created; MERGE_POLICY_PASS (auto-merge deferred)`,
+      manifest,
+      prCreated: pr.created,
+      waitingMerge: true,
+      autoMerged: false,
     };
   }
 
@@ -464,6 +478,257 @@ export async function prepareDevelopmentPrHandoff(opts: {
 /**
  * On a later wake: check if PR merged and reconcile.
  */
+
+/**
+ * Stage 2.3 — attempt policy-controlled auto-merge on a later wake.
+ * Idempotent across wakes: no duplicate PR, no duplicate merge request.
+ */
+export async function attemptSafeAutoMerge(opts: {
+  driver: PrHandoffDriver;
+  stage: RoadmapStage;
+  stageSpec?: StageSpec | null;
+  testsPass?: boolean;
+  auditsPass?: boolean;
+  reviewDecision?: string;
+  deterministicValidation?: string;
+  unresolvedHighCritical?: boolean;
+  branchUpToDate?: boolean;
+  mergeConflict?: boolean;
+  unexpectedFileChanges?: boolean;
+  secretDetected?: boolean;
+  policyCanonTamper?: boolean;
+  requiredChecksPass?: boolean;
+  repositoryMergePolicyAllows?: boolean;
+  sourceCommit?: string | null;
+}): Promise<{
+  ok: boolean;
+  detail: string;
+  manifest: DevelopmentOutputManifest;
+  autoMerged: boolean;
+  policy: ReturnType<typeof evaluateAutoMergeEligibility>;
+}> {
+  const existing = await loadDevelopmentOutput();
+
+  const buildPolicy = (over: Partial<Parameters<typeof evaluateAutoMergeEligibility>[0]> = {}) =>
+    evaluateAutoMergeEligibility({
+      stage: opts.stage,
+      stageSpec: opts.stageSpec ?? null,
+      manifest: existing,
+      testsPass:
+        opts.testsPass ??
+        existing.testResults.every((t) => t.result === "PASS"),
+      auditsPass:
+        opts.auditsPass ??
+        existing.auditResults.every((a) => a.result === "PASS"),
+      reviewDecision:
+        opts.reviewDecision || existing.reviewDecision || "DENY",
+      deterministicValidation:
+        opts.deterministicValidation ||
+        existing.deterministicValidation ||
+        "FAIL",
+      unresolvedHighCritical: Boolean(opts.unresolvedHighCritical),
+      prDiffHash: existing.diffHash,
+      reviewedDiffHash: existing.reviewedDiffHash,
+      targetBranch: existing.targetBranch || "main",
+      branchUpToDate: opts.branchUpToDate !== false,
+      mergeConflict: Boolean(opts.mergeConflict),
+      unexpectedFileChanges: Boolean(opts.unexpectedFileChanges),
+      secretDetected: Boolean(opts.secretDetected),
+      policyCanonTamper: Boolean(opts.policyCanonTamper),
+      requiredChecksPass: opts.requiredChecksPass !== false,
+      repositoryMergePolicyAllows: Boolean(opts.repositoryMergePolicyAllows),
+      sourceCommit: opts.sourceCommit || existing.baseCommit,
+      changedFiles: existing.changedFiles,
+      stageCanonical: true,
+      internalDevelopmentOnly: true,
+      ...over,
+    });
+
+  if (
+    existing.status === "MERGED" ||
+    existing.status === "FRESH_MAIN_RECONCILED"
+  ) {
+    const policy = buildPolicy({
+      testsPass: true,
+      auditsPass: true,
+      reviewDecision: existing.reviewDecision || "APPROVE",
+      deterministicValidation: existing.deterministicValidation || "PASS",
+      repositoryMergePolicyAllows: true,
+    });
+    return {
+      ok: true,
+      detail: `Idempotent: already ${existing.status}`,
+      manifest: existing,
+      autoMerged: true,
+      policy,
+    };
+  }
+
+  if (
+    existing.status !== "MERGE_POLICY_PASS" &&
+    existing.status !== "MERGE_PENDING" &&
+    existing.status !== "PR_CREATED" &&
+    existing.status !== "AUTO_MERGE_REQUESTED"
+  ) {
+    const policy = buildPolicy({
+      testsPass: false,
+      auditsPass: false,
+      reviewDecision: "DENY",
+      deterministicValidation: "FAIL",
+      repositoryMergePolicyAllows: false,
+    });
+    return {
+      ok: false,
+      detail: `Not in mergeable status (${existing.status})`,
+      manifest: existing,
+      autoMerged: false,
+      policy,
+    };
+  }
+
+  if (!existing.prId) {
+    const policy = buildPolicy({ repositoryMergePolicyAllows: false });
+    return {
+      ok: false,
+      detail: "No PR id — cannot auto-merge",
+      manifest: existing,
+      autoMerged: false,
+      policy,
+    };
+  }
+
+  // Already requested: check if forge completed merge
+  if (existing.status === "AUTO_MERGE_REQUESTED" && opts.driver.checkMerged) {
+    const check = await opts.driver.checkMerged({ prId: existing.prId });
+    if (check.merged) {
+      const next: DevelopmentOutputManifest = {
+        ...existing,
+        status: "MERGED",
+        mergeState: "MERGED",
+        mergedCommit: check.mergeCommit,
+        mergeDecision: "AUTO",
+        mergedAt: new Date().toISOString(),
+      };
+      await saveDevelopmentOutput(next);
+      return {
+        ok: true,
+        detail: `Idempotent: PR ${existing.prId} already merged`,
+        manifest: next,
+        autoMerged: true,
+        policy: buildPolicy({ repositoryMergePolicyAllows: true }),
+      };
+    }
+  }
+
+  const policy = buildPolicy();
+  if (!policy.eligible) {
+    const next: DevelopmentOutputManifest = {
+      ...existing,
+      mergeEligible: false,
+      mergeDecision: policy.decision,
+      mergeReason: policy.reasons.join("; "),
+      mergeState: policy.decision === "BLOCKED" ? "BLOCKED" : "WAITING",
+      status: policy.decision === "BLOCKED" ? "BLOCKED" : "MERGE_PENDING",
+      blockedReasons:
+        policy.decision === "BLOCKED"
+          ? [...existing.blockedReasons, ...policy.blockingGates]
+          : existing.blockedReasons,
+      autoMergeEnabled: false,
+      mergePolicyVersion: AUTO_MERGE_POLICY_VERSION,
+      safeMergeClass: policy.safeClass === "unknown" ? null : policy.safeClass,
+    };
+    await saveDevelopmentOutput(next);
+    return {
+      ok: false,
+      detail: `AUTO-MERGE DENIED: ${policy.reasons.join("; ")}`,
+      manifest: next,
+      autoMerged: false,
+      policy,
+    };
+  }
+
+  if (!opts.driver.mergePr) {
+    const next: DevelopmentOutputManifest = {
+      ...existing,
+      status: "MERGE_PENDING",
+      mergeEligible: true,
+      mergeDecision: "HUMAN",
+      mergeReason: "BLOCKED_BY_REPO_POLICY: driver cannot merge",
+      mergeState: "BLOCKED",
+      autoMergeEnabled: false,
+      blockedReasons: [...existing.blockedReasons, "BLOCKED_BY_REPO_POLICY"],
+    };
+    await saveDevelopmentOutput(next);
+    return {
+      ok: false,
+      detail: "BLOCKED_BY_REPO_POLICY — driver cannot merge",
+      manifest: next,
+      autoMerged: false,
+      policy,
+    };
+  }
+
+  let manifest: DevelopmentOutputManifest = {
+    ...existing,
+    status: "AUTO_MERGE_REQUESTED",
+    mergeState: "REQUESTED",
+    mergeEligible: true,
+    mergeDecision: "AUTO",
+    mergeReason: policy.reasons.join("; "),
+    autoMergeEnabled: true,
+    mergePolicyVersion: AUTO_MERGE_POLICY_VERSION,
+    safeMergeClass: policy.safeClass === "unknown" ? null : policy.safeClass,
+    autoMergeRequestedAt: new Date().toISOString(),
+  };
+  await saveDevelopmentOutput(manifest);
+
+  const merged = await opts.driver.mergePr({ prId: existing.prId });
+  if (!merged.merged) {
+    const repoBlocked = /protect|policy|disabled|not allow|forbidden|cannot/i.test(
+      merged.detail,
+    );
+    const next: DevelopmentOutputManifest = {
+      ...manifest,
+      status: repoBlocked ? "BLOCKED" : "MERGE_PENDING",
+      mergeState: repoBlocked ? "BLOCKED" : "WAITING",
+      mergeEligible: false,
+      mergeDecision: repoBlocked ? "BLOCKED" : "HUMAN",
+      mergeReason: repoBlocked
+        ? `BLOCKED_BY_REPO_POLICY: ${merged.detail}`
+        : merged.detail || "AUTO_MERGE_REQUEST_FAILED",
+      autoMergeEnabled: false,
+      blockedReasons: repoBlocked
+        ? [...manifest.blockedReasons, "BLOCKED_BY_REPO_POLICY"]
+        : manifest.blockedReasons,
+    };
+    await saveDevelopmentOutput(next);
+    return {
+      ok: false,
+      detail: next.mergeReason || "Auto-merge request failed",
+      manifest: next,
+      autoMerged: false,
+      policy,
+    };
+  }
+
+  manifest = {
+    ...manifest,
+    status: "MERGED",
+    mergeState: "MERGED",
+    mergedCommit: merged.mergeCommit,
+    mergeDecision: "AUTO",
+    mergedAt: new Date().toISOString(),
+  };
+  await saveDevelopmentOutput(manifest);
+  return {
+    ok: true,
+    detail: `PR ${existing.prId} auto-merged at ${merged.mergeCommit}`,
+    manifest,
+    autoMerged: true,
+    policy,
+  };
+}
+
 export async function reconcileMergeStatus(opts: {
   driver: PrHandoffDriver;
   expectedDiffHash?: string | null;
@@ -484,7 +749,9 @@ export async function reconcileMergeStatus(opts: {
   }
   if (
     manifest.status !== "MERGE_PENDING" &&
-    manifest.status !== "PR_CREATED"
+    manifest.status !== "PR_CREATED" &&
+    manifest.status !== "MERGE_POLICY_PASS" &&
+    manifest.status !== "AUTO_MERGE_REQUESTED"
   ) {
     return {
       status: manifest.status,

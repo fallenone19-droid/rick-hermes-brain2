@@ -3,8 +3,13 @@
   "name": "Automation Safe Auto-Merge Fixture",
   "lane": "development",
   "goal": "TEST_ONLY extremely narrow auto-merge eligible fixture",
-  "requirements": ["automation-safe-stage-b PASS", "docs/report-only class"],
-  "deliverables": ["fixture smoke/audit PASS"],
+  "requirements": [
+    "automation-safe-stage-b PASS",
+    "docs/report-only class"
+  ],
+  "deliverables": [
+    "fixture smoke/audit PASS"
+  ],
   "forbiddenWork": [
     "money",
     "publish",
@@ -13,16 +18,25 @@
     "security",
     "learning-system-phase-a"
   ],
-  "smokeCommands": ["fixture:smoke"],
-  "auditCommands": ["fixture:audit"],
+  "smokeCommands": [
+    "fixture:smoke"
+  ],
+  "auditCommands": [
+    "fixture:audit"
+  ],
   "regressionCommands": [],
-  "expectedReportFields": ["PASS"],
-  "scoreAreas": ["Automation"],
-  "stopCondition": "COMPLETE / TEST_ONLY — Stage 2.2 auto-merge fixture landed; not next real development work",
+  "expectedReportFields": [
+    "PASS"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "COMPLETE / TEST_ONLY \u2014 Stage 2.3 auto-merge fixture landed; not next real development work",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [
     ".hermes/development/reports/",
+    "docs/",
     "src/lib/rick-dev-orchestrator/"
   ]
 }
