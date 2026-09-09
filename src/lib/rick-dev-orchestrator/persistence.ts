@@ -4,6 +4,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { writeAtomicJson } from "./atomic";
 import type {
   BuildRoadmap,
   Checkpoint,
@@ -32,7 +33,7 @@ async function ensureDirs(): Promise<void> {
 
 export async function writeJson(file: string, data: unknown): Promise<void> {
   await ensureDirs();
-  await fs.writeFile(file, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await writeAtomicJson(file, data);
 }
 
 export async function readJson<T>(file: string): Promise<T | null> {
@@ -97,12 +98,22 @@ export async function writeReport(
 /** Test helper */
 export async function __resetDevOrchestratorStore(): Promise<void> {
   await ensureDirs();
+  const extra = [
+    path.join(DEV_ROOT, "AUTOMATION_STATE.json"),
+    path.join(DEV_ROOT, "PENDING_REVIEW.json"),
+    path.join(DEV_ROOT, "PENDING_APPROVAL.json"),
+    path.join(DEV_ROOT, "APPROVAL_AUDIT.jsonl"),
+    path.join(DEV_ROOT, "LAST_RUN.json"),
+    path.join(DEV_ROOT, "RUN_HISTORY.jsonl"),
+    path.join(DEV_ROOT, "resume-state.json"),
+  ];
   for (const f of [
     ROADMAP_PATH,
     CHECKPOINT_PATH,
     SCORECARD_PATH,
     RUNS_PATH,
     HUMAN_CHECKPOINT,
+    ...extra,
   ]) {
     try {
       await fs.unlink(f);

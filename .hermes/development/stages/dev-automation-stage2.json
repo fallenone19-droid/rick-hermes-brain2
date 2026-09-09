@@ -1,0 +1,76 @@
+{
+  "id": "dev-automation-stage2",
+  "name": "Rick Development Automation Stage 2 — Persistent Unattended Loop",
+  "lane": "development",
+  "goal": "Make Cursor Automation a reliable chat-independent unattended loop: persistent state, fresh origin/main, resume engine, pending review/approval, Discord one-shot handoff, recoverable pauses. Do NOT execute Books Stage 7 or any business stage.",
+  "requirements": [
+    "Canonical AUTOMATION_STATE / PENDING_REVIEW / PENDING_APPROVAL / LAST_RUN / RUN_HISTORY under .hermes/development/",
+    "Atomic JSON persistence",
+    "Fresh origin/main verification before interpreting roadmap",
+    "Deterministic resume from persisted state only (no chat history)",
+    "Pending review resume + OpenAI review idempotency preserved",
+    "Pending approval queue with scoped single-use approve/reject CLI",
+    "Discord approval handoff with persistent deliveryKey dedupe",
+    "Quota/network recoverable pauses without marking stage FAIL",
+    "Status UX plain-English",
+    "Books Stage 7 remains PLANNED / NOT EXECUTED"
+  ],
+  "deliverables": [
+    "src/lib/rick-dev-orchestrator/automation-*.ts, pending-*.ts, repo-freshness.ts, resume-engine.ts, recovery.ts, run-ledger.ts, atomic.ts",
+    "npm run dev-orchestrator:automation (Stage 2 loop)",
+    "npm run dev-orchestrator:approve / reject -- --approval-id=",
+    "npm run smoke:dev-automation-stage2 / audit:dev-automation-stage2",
+    "RICK_DEVELOPMENT_AUTOMATION_STAGE_2_REPORT.md / AUDIT.md"
+  ],
+  "forbiddenWork": [
+    "Books Stage 7 execution",
+    "learning-system-phase-a",
+    "inventing next-stage approvals",
+    "KDP / publish / spend / deploy",
+    "weakening autonomy or cyber gates",
+    "blind destructive reset on dirty worktrees"
+  ],
+  "smokeCommands": [
+    "npm run smoke:dev-automation-stage2"
+  ],
+  "auditCommands": [
+    "npm run audit:dev-automation-stage2"
+  ],
+  "regressionCommands": [
+    "npm run smoke:dev-orchestrator-stage1",
+    "npm run smoke:dev-automation-bridge-stage1",
+    "npm run smoke:autonomy-enforcement",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "IMPLEMENTATION PASS/FAIL",
+    "CHAT-INDEPENDENT RESUME",
+    "FRESH MAIN SYNC",
+    "APPROVAL QUEUE",
+    "DISCORD DEDUPE",
+    "10-RUN SOAK",
+    "BOOKS STAGE 7 EXECUTED: NO"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "reviewAfter=true — STOP for Michael + ChatGPT. Do not start Books Stage 7 or Learning System Phase A.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-dev-orchestrator/",
+    "src/lib/rick-dev-review/",
+    "scripts/rick-dev-",
+    ".hermes/development/",
+    "control-deck/",
+    "RICK_DEVELOPMENT_AUTOMATION_STAGE_2",
+    "rick/ACTIVE-PHASE.md",
+    "AGENTS.md",
+    "START.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate",
+    "src/lib/rick-books/"
+  ]
+}
