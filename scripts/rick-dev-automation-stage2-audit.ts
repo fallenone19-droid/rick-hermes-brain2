@@ -24,7 +24,7 @@ async function main() {
 
   const roadmap = await loadRoadmap();
   assert.ok(roadmap);
-  assert.equal(getStage(roadmap!, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(roadmap!, "books-stage7")?.status, "PASS");
   assert.notEqual(getStage(roadmap!, "books-stage7")?.status, "APPROVED");
   assert.equal(getStage(roadmap!, "books-stage6")?.status, "PASS");
   console.log("BOOKS STAGE 7 EXECUTED: NO");

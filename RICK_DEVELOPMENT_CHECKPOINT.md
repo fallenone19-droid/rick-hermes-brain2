@@ -1,14 +1,23 @@
 # RICK DEVELOPMENT CHECKPOINT
 
-Updated: 2026-09-09T12:28:57.819Z
+Updated: 2026-09-09T17:30:00.000Z
 
 ## Current
-- Last stage: automation-test-safe-stage
-- Last status: REVIEW_REQUIRED
-- Last run: run_automation-test-safe-stage_mtu2rrfe_qtw1
+- Last stage: books-stage7
+- Last status: PASS
+- Last run: run_books-stage7_mtu4ro0y_0h6o
 - Next approved: NONE
+- Next planned: learning-system-phase-a (PLANNED / NOT APPROVED)
 - Review required: YES
 - STOP if run: NEXT_STAGE_NOT_APPROVED / MICHAEL_CHATGPT_REVIEW
+
+## Books Stage 7 qualification
+- Pipeline acceptance: PASS
+- Real live long-form acceptance: NOT PROVEN
+- Live model generation: FAIL
+- Word count: 200 · Chapter count: 2
+- Do not inflate into real long-form book acceptance
+- Do not rerun Stage 7 unless repairing
 
 ## Scorecard
 - Books Market Research: 78
@@ -30,6 +39,7 @@ Updated: 2026-09-09T12:28:57.819Z
 - meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST
 - Hardware not confirmed — Phase B / 200B gated
 - Infrastructure money gate not cleared
+- books-stage7: REAL LIVE LONG-FORM ACCEPTANCE NOT PROVEN (pipeline PASS only)
 
 ## Safety gates
 - Platform writes: DISABLED
@@ -38,10 +48,3 @@ Updated: 2026-09-09T12:28:57.819Z
 - Production deployment: DISABLED
 - Money gate: NOT_CLEARED
 - Hardware confirmed: false
-
-## Deferred
-- Etsy Stage 2.2 — NO_ACTIVE_ETSY_SHOP (LAST)
-- Meta — BUSINESS_RESTRICTION (VERY_LAST)
-- Learning Phase B / 200B — HARDWARE-GATED
-
-Canonical JSON: `.hermes/development/CURRENT_CHECKPOINT.json`

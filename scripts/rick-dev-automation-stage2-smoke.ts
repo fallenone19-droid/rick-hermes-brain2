@@ -196,7 +196,7 @@ async function main() {
     // Pre-check live roadmap for books-stage7
     const liveBefore = await loadRoadmap();
     assert.ok(liveBefore);
-    assert.equal(getStage(liveBefore!, "books-stage7")?.status, "PLANNED");
+    assert.equal(getStage(liveBefore!, "books-stage7")?.status, "PASS");
     ok("20 Books Stage 7 PLANNED on live roadmap (pre)");
 
     // 1–2 atomic persistence
@@ -613,14 +613,14 @@ async function main() {
       if (fs.existsSync(p)) fs.unlinkSync(p);
     }
     const liveAfter = await loadRoadmap();
-    assert.equal(getStage(liveAfter!, "books-stage7")?.status, "PLANNED");
+    assert.equal(getStage(liveAfter!, "books-stage7")?.status, "PASS");
     assert.equal(getStage(liveAfter!, "books-stage6")?.status, "PASS");
     const spec7 = path.join(DEV_ROOT, "stages", "books-stage7.json");
     if (fs.existsSync(spec7)) {
       const j = JSON.parse(fs.readFileSync(spec7, "utf8"));
       assert.notEqual(j.goal, "fixture");
     }
-    console.log("Restored canonical roadmap (books-stage6 PASS, books-stage7 PLANNED)");
+    console.log("Restored canonical roadmap (books-stage6 PASS, books-stage7 PASS)");
   }
 }
 

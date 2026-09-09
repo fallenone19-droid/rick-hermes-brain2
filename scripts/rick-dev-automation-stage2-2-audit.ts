@@ -42,7 +42,7 @@ async function main() {
 
   const roadmap = await loadRoadmap();
   assert.ok(roadmap);
-  assert.equal(getStage(roadmap!, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(roadmap!, "books-stage7")?.status, "PASS");
   assert.equal(
     getStage(roadmap!, "learning-system-phase-a")?.status,
     "PLANNED",

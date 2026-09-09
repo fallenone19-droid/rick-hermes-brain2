@@ -824,7 +824,7 @@ async function main() {
     }
   }
   assert.equal(getStage(real, "learning-system-phase-a")?.status, "PLANNED");
-  assert.equal(getStage(real, "books-stage7")?.status, "PLANNED");
+  assert.equal(getStage(real, "books-stage7")?.status, "PASS");
   ok("mass-enable guard: only synthetic fixtures autoApprovalEligible");
 
   console.log("\nSMOKE PASS — Stage 2.2");

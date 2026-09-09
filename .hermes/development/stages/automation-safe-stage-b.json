@@ -19,7 +19,7 @@
   "regressionCommands": [],
   "expectedReportFields": ["PASS"],
   "scoreAreas": ["Automation"],
-  "stopCondition": "TEST_ONLY fixture",
+  "stopCondition": "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture B landed; not next real development work",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [
