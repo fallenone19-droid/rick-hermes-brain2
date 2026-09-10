@@ -98,7 +98,10 @@ async function main() {
     // 1–3: mutate protected tracked JSON / MD / create temp → restored/removed
     const iso1 = await withIsolatedRegressionState({ label: "mutate-json" }, () => {
       const raw = fs.readFileSync(roadmapPath, "utf8");
-      fs.writeFileSync(roadmapPath, raw.replace(/\}$/, ',"__pollute":true}'));
+      fs.writeFileSync(
+        roadmapPath,
+        `${raw.trimEnd()}\n/* nested-isolation-pollution */\n`,
+      );
       assert.notEqual(sha(roadmapPath), preRoadmap);
       return "ok";
     });
@@ -413,5 +416,5 @@ async function main() {
 
 main().catch((e) => {
   console.error(e);
-  process.exit(1);
+  process.exitCode = 1;
 });
