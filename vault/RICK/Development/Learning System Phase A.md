@@ -11,7 +11,7 @@
 - Hardware required: **NO**
 - Autonomous self-promotion: **BLOCKED**
 - Next planned after Phase A (historical): `virtual-creator-character-engine` — now **PASS / COMPLETED**
-- Current next planned: `virtual-creator-content-factory` (**PLANNED / NOT APPROVED**)
+- Current next planned: **NONE** (Content Factory also **PASS / COMPLETED**)
 - Next approved: **NONE**
 
 ## Safety (unchanged)

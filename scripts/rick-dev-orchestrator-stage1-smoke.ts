@@ -152,17 +152,21 @@ async function main() {
   assert.equal(getStage(canon, "virtual-creator-character-engine")?.status, "PASS");
   assert.equal(getStage(canon, "virtual-creator-character-engine")?.reviewCompleted, true);
   assert.equal(getStage(canon, "virtual-creator-character-engine")?.reviewApproved, true);
-  assert.equal(
-    getStage(canon, "virtual-creator-content-factory")?.status,
-    "PLANNED",
-  );
+  assert.equal(getStage(canon, "virtual-creator-content-factory")?.status, "PASS");
+  assert.equal(getStage(canon, "virtual-creator-content-factory")?.reviewCompleted, true);
+  assert.equal(getStage(canon, "virtual-creator-content-factory")?.reviewApproved, true);
   assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
   assert.equal(nextApprovedStage(canon, null)?.id, "books-stage6");
   ok("canonical roadmap + books/learning/virtual/deferred");
 
-  // Never infer APPROVED from PLANNED
-  const planned = getStage(canon, "virtual-creator-content-factory")!;
+  // Never infer APPROVED from PLANNED (no remaining real PLANNED stage after Content Factory — policy probe only)
+  const planned = {
+    ...getStage(canon, "virtual-creator-content-factory")!,
+    status: "PLANNED" as const,
+    reviewCompleted: false,
+    reviewApproved: false,
+  };
   assert.equal(planned.status, "PLANNED");
   const startPlanned = canStartStage(canon, planned);
   assert.equal(startPlanned.ok, false);

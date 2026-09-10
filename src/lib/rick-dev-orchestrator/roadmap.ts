@@ -763,7 +763,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "virtual-creator-content-factory",
       name: "Virtual Creator — Content Factory",
       lane: "virtual_creator",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 410,
       dependsOn: ["virtual-creator-character-engine"],
       reviewAfter: true,
@@ -775,10 +775,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       autoApprovalEligible: true,
       autoMergeEligible: true,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:virtual-creator-content-factory"],
       auditCommands: ["npm run audit:virtual-creator-content-factory"],
       notes:
-        "PLANNED / NOT APPROVED — Stage 2.2 auto-approval classified (autoApprovalEligible=true; requiresHumanReview=false; allowedAutoContinue=true) + Stage 2.3 stage-bound safe class (autoMergeEligible=true; paths limited to content-factory subtree/scripts/reports). Status remains PLANNED until policy auto-approves or Michael approves. Do not execute in classification-only changes. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy.",
+        "PASS / COMPLETED — Content Factory infrastructure PASS (PR #35 a2154c0 + PR #36 9afe5be; AUTO_POLICY auto_e893c4126c9b4b6c; OpenAI review APPROVE rev_2f250f84e2dd44af; successful run_virtual-creator-content-factory_mtvnzym7_sys7; failed history preserved run_virtual-creator-content-factory_mtvntux6_hr20 AUDIT_FAILED/MODULE_NOT_FOUND; RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md / RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Source-output revalidation RUNTIME_STATE_ONLY (PR #36). Unexpected source change: NO. Do not rerun. Do not auto-approve again. Do not invent/start next Virtual Creator stage. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only.",
     }),
     stage({
       id: "dev-orchestrator-stage1",
@@ -1454,7 +1456,7 @@ export async function ensureCanonicalRoadmap(
     goal:
       "Build Rick's internal system for turning a canonical virtual creator into repeatable, consistent content packages for future social/video/image workflows. Internal content-production infrastructure only — no live posting, account creation, platform writes, paid ads, spending, or production deployment. Consumes virtual-creator-character-engine as canonical character context (no fork/duplication of Character Engine state).",
     requirements: [
-      "Roadmap stage virtual-creator-content-factory remains PLANNED / NOT APPROVED until Stage 2.2 auto-approval or Michael approves — classification does not execute the stage",
+      "Roadmap stage virtual-creator-content-factory is PASS / COMPLETED (historical land PR #35+#36 / rev_2f250f84e2dd44af / auto_e893c4126c9b4b6c / run_virtual-creator-content-factory_mtvnzym7_sys7; failed run_virtual-creator-content-factory_mtvntux6_hr20 preserved) — do not re-approve or re-execute",
       "Depends on virtual-creator-character-engine PASS / COMPLETED — consume bounded Content Context Package from Character Engine; do not duplicate or fork Character Engine state",
       "Content Brief Engine: generate bounded briefs from character canon, visual bible, voice bible, target platform, content objective, audience, format, and trend/research inputs where available; support hook, premise, message, CTA, caption direction, visual direction, shot/scene direction, required canon context, prohibited/off-character elements",
       "Content Idea Generator: structured candidate ideas for short-form video, image posts, carousels, captions, memes, lifestyle posts, story concepts, and future long-form concepts where applicable; ideas remain proposals until validated",
@@ -1467,7 +1469,7 @@ export async function ensureCanonicalRoadmap(
       "Trend / research inputs may come from Rick's existing research systems with honest evidence labels LIVE | CACHED | FIXTURE | HEURISTIC | ESTIMATE — never silently mixed; no fake current-trend claims from fixtures",
       "Transparency / safety: preserve fictional virtual-creator disclosure where platform/context requires it; no impersonation of a real person, fabricated endorsements, fabricated factual real-world experiences, deception that the virtual creator is a specific real human, evasion of AI disclosure rules, concealment of sponsorship, or live platform writes",
       "Persist content briefs, candidate ideas, content packages, validation findings, repair history, versions, provenance, and Character Engine version used; deterministic retrieval by contentId / creatorId",
-      "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true — Stage 2.2 auto-approval + Stage 2.3 stage-bound Content Factory safe class classified. Do not execute during classification-only changes. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy.",
+      "Automation metadata (roadmap authority): status=PASS; reviewCompleted=true; reviewApproved=true; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true — historical Stage 2.2 auto-approval (auto_e893c4126c9b4b6c) + Stage 2.3 stage-bound Content Factory safe class retained for audit only. Do not re-execute. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy.",
       "Acceptance tests must cover: brief creation; Character Engine context integration; short-form script package; caption package; image prompt package; video prompt package; canon mismatch detection; voice drift detection; visual drift detection; duplicate idea detection; unsupported factual claim flag; sponsorship/disclosure flag; fictional/transparency state persistence; repair workflow; version rollback/history; provenance/hash integrity; no direct platform write; no spend; no publish; no deploy",
     ],
     deliverables: [
@@ -1545,7 +1547,7 @@ export async function ensureCanonicalRoadmap(
     ],
     scoreAreas: ["Automation", "Business Strategy"],
     stopCondition:
-      "PLANNED until auto-approved or Michael approves — do not execute during classification-only changes. reviewAfter=true. allowedAutoContinue=true. autoApprovalEligible=true. autoMergeEligible=true (stage-bound content-factory paths only). Consumes Character Engine; no live posting, account creation, spend, publish, or deploy.",
+      "PASS / COMPLETED — Content Factory infrastructure only. reviewAfter=true STOP after execution. Do not invent/start next Virtual Creator stage. No live posting, account creation, spend, publish, or deploy. Historical PASS: PR #35+#36 / rev_2f250f84e2dd44af / auto_e893c4126c9b4b6c / run_virtual-creator-content-factory_mtvnzym7_sys7 (failed mtvntux6_hr20 preserved). Do not rerun. Do not auto-approve again.",
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [

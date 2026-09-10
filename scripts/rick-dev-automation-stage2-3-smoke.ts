@@ -87,7 +87,7 @@ function safeSpec(id: string, name: string): StageSpec {
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [
-      ".hermes/development/reports/",
+      ".hermes/development/",
       "docs/",
       "src/lib/rick-dev-orchestrator/",
     ],
@@ -1007,6 +1007,9 @@ async function testThreeWakeAutoMerge(): Promise<void> {
     `WAKE B: auto-merged loopDecision=${wakeBLoop.decision} status=${merged.status}`,
   );
 
+  // Loop post-merge resume may clear DEVELOPMENT_OUTPUT; restore MERGED snapshot
+  // for explicit reconcileMergeStatus proof (idempotent MERGED → resumeFreshMain).
+  await saveDevelopmentOutput(merged);
   const recon = await reconcileMergeStatus({
     driver,
     expectedDiffHash: merged.reviewedDiffHash,

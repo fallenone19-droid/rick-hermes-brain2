@@ -2,8 +2,14 @@
  * Virtual Creator Content Factory smoke.
  * Isolated fixture storage only — does not mutate live canonical VC state.
  * No live posting / spend / publish / deploy.
+ *
+ * Durable report write is OPT-IN (`RICK_WRITE_DURABLE_REPORT=1`).
+ * Default / regression / final-audit runs must not mutate
+ * RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md in the worktree.
  */
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   CONTENT_FACTORY_SAFETY,
   formatContentFactoryReport,
@@ -20,7 +26,23 @@ function main(): void {
   const report = runContentFactoryAcceptance();
   const body = formatContentFactoryReport(report);
   console.log(body);
-  writeFileSync("RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md", `${body}\n`, "utf8");
+
+  const writeDurable = process.env.RICK_WRITE_DURABLE_REPORT === "1";
+  if (writeDurable) {
+    writeFileSync(
+      "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md",
+      `${body}\n`,
+      "utf8",
+    );
+    console.log(
+      "wrote durable report: RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md",
+    );
+  } else {
+    const tmp = mkdtempSync(join(tmpdir(), "rick-cf-smoke-"));
+    const tmpReport = join(tmp, "CONTENT_FACTORY_REPORT.md");
+    writeFileSync(tmpReport, `${body}\n`, "utf8");
+    console.log(`wrote isolated report (non-durable): ${tmpReport}`);
+  }
 
   if (!report.ok) {
     console.error("\nSMOKE FAIL: virtual-creator-content-factory");

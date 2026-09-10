@@ -1,8 +1,18 @@
 /**
  * Virtual Creator Content Factory audit — smoke + required regressions.
+ *
+ * Durable audit write is OPT-IN (`RICK_WRITE_DURABLE_REPORT=1`).
+ * Default / final-audit / regression runs must not mutate
+ * RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md in the worktree.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 function run(label: string, cmd: string, args: string[]): number {
@@ -68,8 +78,6 @@ function main(): void {
     `${scriptsOk ? "PASS" : "FAIL"} package-scripts: smoke+audit virtual-creator-content-factory`,
   );
 
-  // Source scope: Content Factory must not present fixture as live trend evidence
-  // and must keep platform write path disabled in safety constants.
   const engineSrc = readFileSync(
     path.join(root, "src/lib/rick-virtual-creator/content-factory/engine.ts"),
     "utf8",
@@ -149,7 +157,24 @@ function main(): void {
   ];
   const body = lines.join("\n");
   console.log(`\n${body}`);
-  writeFileSync("RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md", `${body}\n`, "utf8");
+
+  const writeDurable = process.env.RICK_WRITE_DURABLE_REPORT === "1";
+  if (writeDurable) {
+    writeFileSync(
+      "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md",
+      `${body}\n`,
+      "utf8",
+    );
+    console.log(
+      "wrote durable audit: RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md",
+    );
+  } else {
+    const tmp = mkdtempSync(path.join(tmpdir(), "rick-cf-audit-"));
+    const tmpAudit = path.join(tmp, "CONTENT_FACTORY_AUDIT.md");
+    writeFileSync(tmpAudit, `${body}\n`, "utf8");
+    console.log(`wrote isolated audit (non-durable): ${tmpAudit}`);
+  }
+
   if (!pass) {
     console.error("AUDIT FAIL: virtual-creator-content-factory");
     process.exit(1);

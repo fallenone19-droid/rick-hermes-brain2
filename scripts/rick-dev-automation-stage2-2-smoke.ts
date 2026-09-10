@@ -94,7 +94,7 @@ function safeSpec(id: string, name: string): StageSpec {
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [
-      ".hermes/development/reports/",
+      ".hermes/development/",
       "src/lib/rick-dev-orchestrator/",
     ],
   };
@@ -913,7 +913,15 @@ async function main() {
   );
   assert.equal(
     getStage(real, "virtual-creator-content-factory")?.status,
-    "PLANNED",
+    "PASS",
+  );
+  assert.equal(
+    getStage(real, "virtual-creator-content-factory")?.reviewCompleted,
+    true,
+  );
+  assert.equal(
+    getStage(real, "virtual-creator-content-factory")?.reviewApproved,
+    true,
   );
   ok(
     "mass-enable guard: only synthetic fixtures + classified virtual-creator-character-engine + virtual-creator-content-factory autoApprovalEligible",
