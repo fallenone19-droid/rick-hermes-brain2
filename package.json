@@ -173,7 +173,8 @@
     "smoke:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-smoke.ts",
     "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts",
     "smoke:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-smoke.ts",
-    "audit:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-audit.ts"
+    "audit:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-audit.ts",
+    "audit:virtual-creator-content-factory-final": "npx tsx scripts/rick-virtual-creator-content-factory-final-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
