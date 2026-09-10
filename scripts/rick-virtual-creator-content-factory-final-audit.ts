@@ -162,7 +162,10 @@ async function main(): Promise<void> {
   console.log("=== Virtual Creator Content Factory FINAL AUDIT ===\n");
   console.log("mode: read-only durable canon + isolated fixture acceptance\n");
 
-  // Ensure no transient overlays for durable reload check
+  // Ensure no transient overlays / leftover audit file for clean regression wakes
+  if (existsSync(FINAL_AUDIT_PATH)) {
+    spawnSync("rm", ["-f", FINAL_AUDIT_PATH], { stdio: "ignore" });
+  }
   restoreCanonicalTree();
   const overlays = [
     ".hermes/development/STAGE_RUNTIME.json",
