@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-09T23:20:00Z",
-  "currentStageId": "learning-system-phase-a",
+  "updatedAt": "2026-09-10T01:10:00Z",
+  "currentStageId": "virtual-creator-character-engine",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -808,15 +808,19 @@
       "humanGate": false
     },
     {
-      "smokeCommands": [],
-      "auditCommands": [],
+      "smokeCommands": [
+        "npm run smoke:virtual-creator-character-engine"
+      ],
+      "auditCommands": [
+        "npm run audit:virtual-creator-character-engine"
+      ],
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/virtual-creator-character-engine.json",
       "id": "virtual-creator-character-engine",
       "name": "Virtual Creator \u2014 Character Engine",
       "lane": "virtual_creator",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 400,
       "dependsOn": [],
       "reviewAfter": true,
@@ -828,7 +832,10 @@
       "autoMergeEligible": true,
       "humanGate": false,
       "requiresHumanReview": false,
-      "automatedReviewAllowed": true
+      "automatedReviewAllowed": true,
+      "reviewCompleted": true,
+      "reviewApproved": true,
+      "notes": "PASS / COMPLETED \u2014 Character-system infrastructure PASS (PR #31 1cf34fd; AUTO_POLICY auto_69306a820b554ff1; OpenAI review APPROVE rev_03fbba48ffcb4c7d; run_virtual-creator-character-engine_mtutiu16_t2sg; RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md / RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Do not rerun. Do not auto-approve again. Do not start virtual-creator-content-factory. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only."
     },
     {
       "smokeCommands": [],

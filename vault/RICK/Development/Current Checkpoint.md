@@ -2,10 +2,10 @@
 
 > Canonical: `.hermes/development/CURRENT_CHECKPOINT.json`
 
-- Last stage: learning-system-phase-a
+- Last stage: virtual-creator-character-engine
 - Status: PASS
 - Next approved: None
-- Next planned: virtual-creator-character-engine (PLANNED / NOT APPROVED)
+- Next planned: virtual-creator-content-factory (PLANNED / NOT APPROVED)
 - Review required: True
 
 ## Safety
