@@ -203,6 +203,7 @@ const VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_PLUMBING_ALLOW = new Set([
   "scripts/rick-virtual-creator-content-factory-audit.ts",
   "src/lib/rick-dev-orchestrator/merge-policy.ts",
   "src/lib/rick-dev-orchestrator/roadmap.ts",
+  "src/lib/rick-dev-orchestrator/persistence.ts",
   "src/lib/rick-dev-orchestrator/automation-status.ts",
   "src/lib/rick-dev-orchestrator/stage-runner.ts",
   "src/lib/rick-dev-orchestrator/pr-handoff.ts",

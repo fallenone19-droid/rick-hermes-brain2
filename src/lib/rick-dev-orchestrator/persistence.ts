@@ -106,6 +106,9 @@ export async function __resetDevOrchestratorStore(): Promise<void> {
     path.join(DEV_ROOT, "LAST_RUN.json"),
     path.join(DEV_ROOT, "RUN_HISTORY.jsonl"),
     path.join(DEV_ROOT, "resume-state.json"),
+    // Stage 2.1+ overlays — must clear or fixture stages appear already PASS
+    path.join(DEV_ROOT, "STAGE_RUNTIME.json"),
+    path.join(DEV_ROOT, "DEVELOPMENT_OUTPUT.json"),
   ];
   for (const f of [
     ROADMAP_PATH,

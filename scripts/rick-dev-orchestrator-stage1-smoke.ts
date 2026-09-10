@@ -15,6 +15,7 @@ import {
   getStage,
   loadCheckpoint,
   loadRoadmap,
+  loadEffectiveRoadmap,
   loadRuns,
   nextApprovedStage,
   orchestratorNext,
@@ -235,8 +236,9 @@ async function main() {
   });
   // After A PASS without reviewAfter, B approved+allowedAutoContinue → may continue
   assert.ok(r.runs.length >= 1);
-  const roadmapAfterA = await loadRoadmap();
-  assert.equal(getStage(roadmapAfterA!, "t-a")?.status, "PASS");
+  // Stage 2.1+: PASS lands in STAGE_RUNTIME overlay; static roadmap stays APPROVED.
+  const roadmapAfterA = await loadEffectiveRoadmap((await loadRoadmap())!);
+  assert.equal(getStage(roadmapAfterA, "t-a")?.status, "PASS");
   // Second run in same call if auto-continue worked
   if (r.runs.length === 1) {
     // A might have stopped for ONE_STAGE if B depends not yet satisfied mid-loop —
@@ -248,10 +250,11 @@ async function main() {
       maxStagesPerRun: 1,
     });
     assert.equal(r2.runs[0].stageResult, "PASS");
+    const effective = await loadEffectiveRoadmap((await loadRoadmap())!);
     const cont = canAutoContinue({
-      completed: { ...getStage(await loadRoadmap()!, "t-a")!, status: "PASS" },
-      next: getStage(await loadRoadmap()!, "t-b")!,
-      roadmap: (await loadRoadmap())!,
+      completed: { ...getStage(effective, "t-a")!, status: "PASS" },
+      next: getStage(effective, "t-b")!,
+      roadmap: effective,
     });
     // B already PASS now; check policy with synthetic
     assert.equal(
@@ -271,7 +274,7 @@ async function main() {
           reviewAfter: false,
           allowedAutoContinue: true,
         }),
-        roadmap: (await loadRoadmap())!,
+        roadmap: effective,
       }).ok,
       true,
     );
@@ -528,7 +531,8 @@ async function main() {
   assert.equal(r.runs[0].stopReason, "SCOPE_CREEP_DETECTED");
   ok("scope-creep detection");
 
-  // Restore canonical roadmap — Books Stage 1–5 PASS; Stage 6 PLANNED; no next APPROVED
+  // Restore canonical roadmap — Books Stage 1–5+7 PASS; Stage 6 APPROVED;
+  // Consistency System PLANNED; Character Engine + Content Factory PASS.
   await __resetDevOrchestratorStore();
   const final = await ensureCanonicalRoadmap(true);
   assert.equal(final.currentStageId, null);
@@ -540,9 +544,19 @@ async function main() {
   assert.equal(getStage(final, "books-stage6")?.status, "APPROVED");
   assert.equal(getStage(final, "books-stage7")?.status, "PASS");
   assert.notEqual(getStage(final, "books-stage7")?.status, "APPROVED");
+  assert.equal(
+    getStage(final, "virtual-creator-consistency-system")?.status,
+    "PLANNED",
+  );
+  assert.equal(
+    getStage(final, "virtual-creator-content-factory")?.status,
+    "PASS",
+  );
   const nextTxt = await orchestratorNext();
-  assert.match(nextTxt, /NEXT APPROVED STAGE:\s*NONE/i);
+  // Canonical next APPROVED remains books-stage6 (publishing prep); not Consistency System.
+  assert.match(nextTxt, /NEXT:\s*books-stage6/i);
   assert.doesNotMatch(nextTxt, /^NEXT:\s*books-stage3/m);
+  assert.doesNotMatch(nextTxt, /virtual-creator-consistency-system/i);
   assert.ok(!/canStart=true.*books-stage3/i.test(nextTxt));
   const { buildCheckpoint, writeHumanCheckpoint } = await import(
     "../src/lib/rick-dev-orchestrator/checkpoint"
@@ -559,9 +573,10 @@ async function main() {
   );
   assert.ok(existsSync("RICK_DEVELOPMENT_CHECKPOINT.md"));
   const cpFinal = await loadCheckpoint();
-  assert.equal(cpFinal?.nextApprovedStage, null);
-  ok("post-correction: Books Stage 3 PASS; next APPROVED = NONE");
-
+  assert.equal(cpFinal?.nextApprovedStage, "books-stage6");
+  ok(
+    "post-correction: Books Stage 3 PASS; Stage 6 APPROVED next; Consistency System PLANNED",
+  );
   // Control deck route present after wiring — checked in audit if file updated
   assert.ok(existsSync("control-deck/server.js"));
   ok("baseline files present");
