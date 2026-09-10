@@ -612,6 +612,77 @@ export async function runAutomationLoop(
     else roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   }
 
+  // Source-output baseline repair — before resume decision so IDLE+pausedReason
+  // or BLOCKED UNEXPECTED_SOURCE_CHANGE both re-attribute without re-running.
+  const sourceBlockStageId =
+    automation.currentStageId ||
+    (await loadPendingReview()).stageId ||
+    automation.sourceBaseline?.stageId ||
+    null;
+  if (
+    automation.pausedReason === "UNEXPECTED_SOURCE_CHANGE" &&
+    sourceBlockStageId &&
+    (automation.state === "BLOCKED" ||
+      automation.state === "IDLE" ||
+      automation.state === "FAILED" ||
+      automation.state === "COMPLETE")
+  ) {
+    const repaired = await tryContinueAfterSourceBaselineRepair({
+      automation: {
+        ...automation,
+        currentStageId: sourceBlockStageId,
+      },
+      stageId: sourceBlockStageId,
+      freshness,
+      fixtureFilesChanged: opts.fixtureFilesChanged,
+      expectSourceChanges: opts.expectSourceChanges,
+      silentNotify: opts.silentNotify,
+      prDriver:
+        opts.prDriver ||
+        (opts.fixtureMode ? new FixturePrHandoffDriver() : null),
+    });
+    lines.push(...repaired.extraLines);
+    if (repaired.handled) {
+      const last: AutomationLastRun = {
+        wakeId,
+        startedAt: automation.updatedAt,
+        completedAt: new Date().toISOString(),
+        result: repaired.decision,
+        state: repaired.automation.state,
+        stageId: repaired.automation.currentStageId,
+        decision: repaired.decision,
+        sourceCommit: freshness.finalBaseCommit,
+        originMainCommit: freshness.originMainHead,
+        detail: repaired.detail.slice(0, 500),
+        booksStage7Executed: false,
+        sourceBaseCommit:
+          repaired.automation.sourceBaseline?.baseCommit ?? null,
+        sourceBaseTreeHash:
+          repaired.automation.sourceBaseline?.baseTreeHash ?? null,
+        sourceFinalCommit:
+          repaired.automation.sourceBaseline?.sourceFinalCommit ?? null,
+        sourceDiffHash:
+          repaired.automation.sourceBaseline?.sourceDiffHash ?? null,
+        changedFiles: repaired.automation.sourceBaseline?.changedFiles ?? [],
+      };
+      await recordAutomationWake(last);
+      await saveAutomationState(repaired.automation);
+      return {
+        ok: repaired.ok,
+        exitCode: repaired.exitCode,
+        decision: repaired.decision,
+        detail: [...lines].join("\n"),
+        wakeId,
+        automation: repaired.automation,
+        freshness,
+        stagesRun: 0,
+        booksStage7Executed: false,
+        text: [...lines].join("\n"),
+      };
+    }
+    automation = repaired.automation;
+  }
+
   // Quota resume
   const resume = await loadResumeState();
   if (resume) {
