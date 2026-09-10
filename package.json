@@ -170,7 +170,9 @@
     "smoke:learning-system-phase-a": "npx tsx scripts/rick-learning-system-phase-a-smoke.ts",
     "audit:learning-system-phase-a": "npx tsx scripts/rick-learning-system-phase-a-audit.ts",
     "smoke:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-smoke.ts",
-    "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts"
+    "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts",
+    "smoke:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-smoke.ts",
+    "audit:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
