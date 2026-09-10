@@ -272,6 +272,16 @@ export async function formatAutomationStatus(opts?: {
         : "NOT EXECUTED"
     }`,
     "",
+    "VIRTUAL CREATOR CONSISTENCY SYSTEM:",
+    `  ${getStage(roadmap, "virtual-creator-consistency-system")?.status || "missing"} / ${
+      getStage(roadmap, "virtual-creator-consistency-system")?.status === "PASS" ||
+      getStage(roadmap, "virtual-creator-consistency-system")?.status === "COMPLETE"
+        ? "COMPLETED"
+        : getStage(roadmap, "virtual-creator-consistency-system")?.status === "PLANNED"
+          ? "PLANNED"
+          : "NOT EXECUTED"
+    }`,
+    "",
     "SAFETY:",
     "  platform writes: DISABLED",
     "  spend: DISABLED",

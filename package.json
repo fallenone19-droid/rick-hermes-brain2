@@ -2,7 +2,7 @@
   "name": "rick-hermes-brain",
   "version": "0.1.0",
   "private": true,
-  "description": "Rick — Cursor-operated Hermes brain for Ollama Cloud (books, YouTube, coding)",
+  "description": "Rick \u2014 Cursor-operated Hermes brain for Ollama Cloud (books, YouTube, coding)",
   "scripts": {
     "dev": "next dev --port 3847 --hostname 127.0.0.1",
     "build": "next build",
@@ -174,7 +174,10 @@
     "audit:virtual-creator-character-engine": "npx tsx scripts/rick-virtual-creator-character-engine-audit.ts",
     "smoke:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-smoke.ts",
     "audit:virtual-creator-content-factory": "npx tsx scripts/rick-virtual-creator-content-factory-audit.ts",
-    "audit:virtual-creator-content-factory-final": "npx tsx scripts/rick-virtual-creator-content-factory-final-audit.ts"
+    "audit:virtual-creator-content-factory-final": "npx tsx scripts/rick-virtual-creator-content-factory-final-audit.ts",
+    "smoke:virtual-creator-consistency-system": "npx tsx scripts/rick-virtual-creator-consistency-system-smoke.ts",
+    "audit:virtual-creator-consistency-system": "npx tsx scripts/rick-virtual-creator-consistency-system-audit.ts",
+    "audit:virtual-creator-consistency-system-final": "npx tsx scripts/rick-virtual-creator-consistency-system-final-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

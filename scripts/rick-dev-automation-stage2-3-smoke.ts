@@ -11,6 +11,7 @@ import {
   classifySafeAutoMergeClass,
   AUTO_MERGE_POLICY_VERSION,
   isContentFactoryPackageJsonScriptOnlyChange,
+  isConsistencySystemPackageJsonScriptOnlyChange,
   emptyDevelopmentOutput,
   saveDevelopmentOutput,
   loadDevelopmentOutput,
@@ -833,6 +834,171 @@ async function testPolicyMatrix(): Promise<void> {
     false,
   );
   ok("CF16 repository protection remains authoritative");
+
+  // Character Engine / Content Factory must not inherit Consistency System class.
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-character-engine", [
+      "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+    ]),
+    "unknown",
+  );
+  ok("CS0 CE/CF classes exclude consistency-system/");
+
+  // --- virtual-creator-consistency-system stage-bound safe class ---
+  const csStage = baseStage({
+    id: "virtual-creator-consistency-system",
+    name: "Virtual Creator — Consistency System",
+    lane: "virtual_creator",
+    status: "PLANNED",
+    sequence: 420,
+    autoApprovalEligible: true,
+    allowedAutoContinue: true,
+    autoMergeEligible: true,
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+  });
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-consistency-system", [
+      "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+    ]),
+    "virtual-creator-consistency-system",
+  );
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("CS1 Consistency System in-scope code → eligible");
+
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: [
+        "scripts/rick-virtual-creator-consistency-system-smoke.ts",
+        "RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_REPORT.md",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("CS2 Consistency System smoke/report → eligible");
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-consistency-system", [
+      "src/lib/rick-virtual-creator/engine.ts",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/engine.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CS3 Character Engine core path → denied");
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-consistency-system", [
+      "src/lib/rick-virtual-creator/content-factory/engine.ts",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/content-factory/engine.ts",
+      ],
+    }).eligible,
+    false,
+  );
+  ok("CS4 Content Factory core path → denied");
+
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: ["src/lib/rick-books/draft.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CS5 unrelated src path → denied");
+
+  assert.equal(
+    mergeCtx(csStage, { changedFiles: ["package-lock.json"] }).eligible,
+    false,
+  );
+  ok("CS6 lockfile edit → denied");
+
+  assert.equal(
+    mergeCtx(csStage, { changedFiles: ["package.json"] }).eligible,
+    false,
+  );
+  ok("CS7 package.json without script-only payloads → denied");
+
+  const csPkgBefore = {
+    name: "rick-hermes-brain",
+    version: "0.1.0",
+    scripts: {
+      "smoke:virtual-creator-content-factory": "npx tsx scripts/cf-smoke.ts",
+    },
+    dependencies: { leftpad: "1.0.0" },
+  };
+  const csPkgAfter = {
+    name: "rick-hermes-brain",
+    version: "0.1.0",
+    scripts: {
+      "smoke:virtual-creator-content-factory": "npx tsx scripts/cf-smoke.ts",
+      "smoke:virtual-creator-consistency-system": "npx tsx scripts/cs-smoke.ts",
+      "audit:virtual-creator-consistency-system": "npx tsx scripts/cs-audit.ts",
+    },
+    dependencies: { leftpad: "1.0.0" },
+  };
+  assert.equal(
+    isConsistencySystemPackageJsonScriptOnlyChange({
+      before: csPkgBefore,
+      after: csPkgAfter,
+    }).ok,
+    true,
+  );
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+        "package.json",
+      ],
+      packageJsonBefore: csPkgBefore,
+      packageJsonAfter: csPkgAfter,
+    }).eligible,
+    true,
+  );
+  ok("CS8 package.json exact script-only rule → PASS");
+
+  const csMixed = mergeCtx(csStage, {
+    changedFiles: [
+      "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+      "src/lib/rick-books/draft.ts",
+    ],
+  });
+  assert.equal(csMixed.eligible, false);
+  assert.ok(csMixed.blockingGates.includes("SAFE_CLASS_UNKNOWN"));
+  ok("CS9 mixed safe + unsafe diff → denied");
+
+  assert.equal(
+    mergeCtx(csStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/consistency-system/engine.ts",
+      ],
+      repositoryMergePolicyAllows: false,
+    }).eligible,
+    false,
+  );
+  ok("CS10 repository protection remains authoritative");
 }
 
 async function handoffOpts(
