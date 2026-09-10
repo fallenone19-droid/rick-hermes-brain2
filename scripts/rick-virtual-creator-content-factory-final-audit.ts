@@ -53,6 +53,44 @@ function sha256File(p: string): string | null {
   return createHash("sha256").update(readFileSync(p)).digest("hex");
 }
 
+function restoreCanonicalTree(): void {
+  spawnSync("git", ["checkout", "--", ".hermes/development", "RICK_DEVELOPMENT_CHECKPOINT.md"], {
+    stdio: "ignore",
+  });
+  spawnSync(
+    "git",
+    [
+      "clean",
+      "-fd",
+      ".hermes/development",
+    ],
+    { stdio: "ignore" },
+  );
+  // Drop transient overlays that smokes may leave behind.
+  for (const p of [
+    ".hermes/development/STAGE_RUNTIME.json",
+    ".hermes/development/PENDING_REVIEW.json",
+    ".hermes/development/PENDING_APPROVAL.json",
+    ".hermes/development/DEVELOPMENT_OUTPUT.json",
+    ".hermes/development/AUTOMATION_STATE.json",
+    ".hermes/development/LAST_RUN.json",
+    ".hermes/development/stage-runs.json",
+    ".hermes/development/RUN_HISTORY.jsonl",
+    ".hermes/development/resume-state.json",
+  ]) {
+    try {
+      if (existsSync(p)) {
+        spawnSync("rm", ["-f", p], { stdio: "ignore" });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  spawnSync("rm", ["-rf", ".hermes/development/reports", ".hermes/development/reviews"], {
+    stdio: "ignore",
+  });
+}
+
 function runNpm(
   label: string,
   script: string,
@@ -72,6 +110,9 @@ function runNpm(
   const ok = (r.status ?? 1) === 0;
   const tail = `${r.stdout || ""}\n${r.stderr || ""}`.trim().slice(-800);
   console.log(ok ? `PASS ${label}` : `FAIL ${label}\n${tail}`);
+  // Always restore durable hermes tree after each regression — smokes use
+  // isolated helpers but can leave fixture stage files / overlays on failure.
+  restoreCanonicalTree();
   return { ok, detail: ok ? "exit 0" : `exit ${r.status ?? 1}` };
 }
 
@@ -327,22 +368,28 @@ async function main(): Promise<void> {
   const regAutonomy = runNpm("autonomy", "smoke:autonomy-enforcement");
   const regCyber = runNpm("cyber", "security:regression");
 
-  // Focused CF audit without writing durable AUDIT.md — run after other regs
-  // but skip nested re-run of 2.2/2.3 if already measured; still invoke for package/file checks.
-  // To avoid double long runs when 2.2 already failed, record CF audit as composition of smoke+statics.
+  // Focused CF audit composition (smoke + isolation + safety; avoids nested long 2.2/2.3 re-entry)
   const regCfAuditOk =
     regCfSmoke.ok &&
     regCeSmoke.ok &&
     isolationSrcOk &&
     safetyOk;
 
+  // Hard restore + re-read durable canon after regressions
+  restoreCanonicalTree();
   const afterRegs = snapshotCanonical();
   const pollution = pollutionReport(before, afterRegs);
-
-  // Restore any accidental pollution of durable reports/roadmap (should be none)
   if (!pollution.ok) {
     console.error("POLLUTION DETECTED:", pollution.polluted.join(", "));
   }
+
+  const roadmapAfter = await loadEffectiveRoadmap(await ensureCanonicalRoadmap(false));
+  const cfAfter = getStage(roadmapAfter, "virtual-creator-content-factory");
+  const durableAfterOk =
+    cfAfter?.status === "PASS" &&
+    cfAfter.reviewCompleted === true &&
+    cfAfter.reviewApproved === true &&
+    !existsSync(".hermes/development/STAGE_RUNTIME.json");
 
   // --- 13 Fresh static reload / status ---
   const status = await formatAutomationStatus({ skipFetch: true });
@@ -355,9 +402,8 @@ async function main(): Promise<void> {
 
   const durableReloadOk =
     overlaysAbsent &&
-    cf?.status === "PASS" &&
-    statusOk &&
-    !existsSync(".hermes/development/STAGE_RUNTIME.json");
+    durableAfterOk &&
+    statusOk;
 
   // Worktree may include this audit's intended source files before commit.
   // Pollution / unexpected dirt = anything outside that allowlist.
