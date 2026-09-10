@@ -171,6 +171,8 @@ const VIRTUAL_CREATOR_CONTENT_FACTORY_PLUMBING_ALLOW = new Set([
   "scripts/rick-virtual-creator-character-engine-audit.ts",
   "src/lib/rick-dev-orchestrator/merge-policy.ts",
   "src/lib/rick-dev-orchestrator/stage-runner.ts",
+  "src/lib/rick-dev-orchestrator/pr-handoff.ts",
+  "src/lib/rick-dev-orchestrator/index.ts",
   "scripts/rick-dev-automation-stage2-3-smoke.ts",
 ]);
 
