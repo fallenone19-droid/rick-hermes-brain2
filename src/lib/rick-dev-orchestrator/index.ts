@@ -159,8 +159,10 @@ export {
   classifySafeAutoMergeClass,
   VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID,
   VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID,
+  CONTENT_FACTORY_ALLOWED_PACKAGE_SCRIPTS,
   isVirtualCreatorCharacterEngineSafePath,
   isVirtualCreatorContentFactorySafePath,
+  isContentFactoryPackageJsonScriptOnlyChange,
 } from "./merge-policy";
 export {
   prepareDevelopmentPrHandoff,

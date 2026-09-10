@@ -647,7 +647,8 @@ async function runOneStage(
 
   run.filesChanged =
     opts.fixtureOverrides?.filesChanged ||
-    (git("diff --name-only HEAD~1") || "")
+    // Committed range only — do not include unstaged regression side-effects.
+    (git("diff --name-only HEAD~1 HEAD") || "")
       .split("\n")
       .filter(Boolean)
       .slice(0, 80);

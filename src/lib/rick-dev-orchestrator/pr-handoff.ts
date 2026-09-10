@@ -3,6 +3,8 @@
  * Commits ONLY manifest-proven in-scope files. Never silent-commits dirty trees.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import {
   buildMergeDeliveryKey,
   computeDiffHash,
@@ -15,8 +17,28 @@ import {
   AUTO_MERGE_POLICY_VERSION,
   classifySafeAutoMergeClass,
   evaluateAutoMergeEligibility,
+  VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID,
 } from "./merge-policy";
 import type { StageSpec } from "./contracts";
+
+function readPackageJsonAt(ref: string | null): Record<string, unknown> | null {
+  try {
+    if (ref) {
+      const r = spawnSync("git", ["show", `${ref}:package.json`], {
+        encoding: "utf8",
+      });
+      if (r.status === 0 && r.stdout) {
+        return JSON.parse(r.stdout) as Record<string, unknown>;
+      }
+    }
+    return JSON.parse(readFileSync("package.json", "utf8")) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return null;
+  }
+}
 
 export type PrHandoffDriver = {
   name: string;
@@ -425,6 +447,16 @@ export async function prepareDevelopmentPrHandoff(opts: {
     changedFiles: verified,
     stageCanonical: true,
     internalDevelopmentOnly: true,
+    packageJsonBefore:
+      opts.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+      verified.some((f) => /(^|\/)package\.json$/i.test(f))
+        ? readPackageJsonAt(opts.baseCommit)
+        : null,
+    packageJsonAfter:
+      opts.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+      verified.some((f) => /(^|\/)package\.json$/i.test(f))
+        ? readPackageJsonAt(null)
+        : null,
   });
 
   const safeClass = classifySafeAutoMergeClass(opts.stage.id, verified);
@@ -541,6 +573,16 @@ export async function attemptSafeAutoMerge(opts: {
       changedFiles: existing.changedFiles,
       stageCanonical: true,
       internalDevelopmentOnly: true,
+      packageJsonBefore:
+        opts.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+        existing.changedFiles.some((f) => /(^|\/)package\.json$/i.test(f))
+          ? readPackageJsonAt(opts.sourceCommit || existing.baseCommit)
+          : null,
+      packageJsonAfter:
+        opts.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+        existing.changedFiles.some((f) => /(^|\/)package\.json$/i.test(f))
+          ? readPackageJsonAt(null)
+          : null,
       ...over,
     });
 

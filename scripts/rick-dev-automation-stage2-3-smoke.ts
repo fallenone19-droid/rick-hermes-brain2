@@ -10,6 +10,7 @@ import {
   evaluateAutoMergeEligibility,
   classifySafeAutoMergeClass,
   AUTO_MERGE_POLICY_VERSION,
+  isContentFactoryPackageJsonScriptOnlyChange,
   emptyDevelopmentOutput,
   saveDevelopmentOutput,
   loadDevelopmentOutput,
@@ -677,15 +678,114 @@ async function testPolicyMatrix(): Promise<void> {
 
   assert.equal(
     classifySafeAutoMergeClass("virtual-creator-content-factory", [
-      "package.json",
+      "package-lock.json",
     ]),
     "unknown",
   );
   assert.equal(
+    mergeCtx(cfStage, { changedFiles: ["package-lock.json"] }).eligible,
+    false,
+  );
+  ok("CF11 lockfile edit → denied");
+
+  // package.json without script-only evidence → fail closed
+  assert.equal(
     mergeCtx(cfStage, { changedFiles: ["package.json"] }).eligible,
     false,
   );
-  ok("CF11 dependency/package change → denied");
+  ok("CF11b package.json without script-only payloads → denied");
+
+  // dependency-field package.json → denied
+  const pkgDepBefore = {
+    name: "rick-hermes-brain",
+    scripts: { "smoke:x": "echo" },
+    dependencies: { leftpad: "1.0.0" },
+  };
+  const pkgDepAfter = {
+    name: "rick-hermes-brain",
+    scripts: {
+      "smoke:x": "echo",
+      "smoke:virtual-creator-content-factory": "npx tsx scripts/cf-smoke.ts",
+    },
+    dependencies: { leftpad: "1.0.0", "node-html-parser": "^9.0.4" },
+  };
+  assert.equal(
+    isContentFactoryPackageJsonScriptOnlyChange({
+      before: pkgDepBefore,
+      after: pkgDepAfter,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/content-factory/brief.ts",
+        "package.json",
+      ],
+      packageJsonBefore: pkgDepBefore,
+      packageJsonAfter: pkgDepAfter,
+    }).eligible,
+    false,
+  );
+  ok("CF11c dependency-field package.json edit → denied");
+
+  // exact script-only package.json → allowed with CF code
+  const pkgScriptBefore = {
+    name: "rick-hermes-brain",
+    version: "0.1.0",
+    scripts: {
+      "smoke:virtual-creator-character-engine": "npx tsx scripts/ce-smoke.ts",
+    },
+    dependencies: { leftpad: "1.0.0" },
+  };
+  const pkgScriptAfter = {
+    name: "rick-hermes-brain",
+    version: "0.1.0",
+    scripts: {
+      "smoke:virtual-creator-character-engine": "npx tsx scripts/ce-smoke.ts",
+      "smoke:virtual-creator-content-factory": "npx tsx scripts/cf-smoke.ts",
+      "audit:virtual-creator-content-factory": "npx tsx scripts/cf-audit.ts",
+    },
+    dependencies: { leftpad: "1.0.0" },
+  };
+  assert.equal(
+    isContentFactoryPackageJsonScriptOnlyChange({
+      before: pkgScriptBefore,
+      after: pkgScriptAfter,
+    }).ok,
+    true,
+  );
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "src/lib/rick-virtual-creator/content-factory/brief.ts",
+      "package.json",
+    ]),
+    "virtual-creator-content-factory",
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/content-factory/brief.ts",
+        "package.json",
+      ],
+      packageJsonBefore: pkgScriptBefore,
+      packageJsonAfter: pkgScriptAfter,
+    }).eligible,
+    true,
+  );
+  ok("CF11d package.json exact script-only rule → PASS");
+
+  // mixed CF + Character Engine report pollution → denied
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/content-factory/brief.ts",
+        "RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md",
+      ],
+    }).eligible,
+    false,
+  );
+  ok("CF11e mixed safe + Character Engine report pollution → denied");
 
   const cfMixed = mergeCtx(cfStage, {
     changedFiles: [

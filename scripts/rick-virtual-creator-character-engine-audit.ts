@@ -5,18 +5,29 @@ import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-function run(label: string, cmd: string, args: string[]): number {
+function run(
+  label: string,
+  cmd: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv,
+): number {
   console.log(`\n--- ${label} ---`);
-  const r = spawnSync(cmd, args, { stdio: "inherit", shell: false });
+  const r = spawnSync(cmd, args, {
+    stdio: "inherit",
+    shell: false,
+    env: env ? { ...process.env, ...env } : process.env,
+  });
   return r.status ?? 1;
 }
 
 function main(): void {
   const root = process.cwd();
+  // Primary Character Engine audit may write the durable report.
   const smoke = run(
     "character-engine-smoke",
     "npx",
     ["tsx", "scripts/rick-virtual-creator-character-engine-smoke.ts"],
+    { RICK_WRITE_DURABLE_REPORT: "1" },
   );
   const auto22 = run(
     "dev-automation-2.2",

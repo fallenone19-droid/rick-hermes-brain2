@@ -1,8 +1,14 @@
 /**
  * Virtual Creator Character Engine smoke.
  * Character-system only — no live posting / spend / deploy.
+ *
+ * Durable report write is OPT-IN (`RICK_WRITE_DURABLE_REPORT=1`).
+ * Default / regression runs must not mutate
+ * RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md in the worktree.
  */
-import { writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   formatCharacterEngineReport,
   runCharacterEngineAcceptance,
@@ -14,7 +20,23 @@ function main(): void {
   const report = runCharacterEngineAcceptance();
   const body = formatCharacterEngineReport(report);
   console.log(body);
-  writeFileSync("RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md", `${body}\n`, "utf8");
+
+  const writeDurable = process.env.RICK_WRITE_DURABLE_REPORT === "1";
+  if (writeDurable) {
+    writeFileSync(
+      "RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md",
+      `${body}\n`,
+      "utf8",
+    );
+    console.log("wrote durable report: RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md");
+  } else {
+    const tmp = mkdtempSync(join(tmpdir(), "rick-ce-smoke-"));
+    const tmpReport = join(tmp, "CHARACTER_ENGINE_REPORT.md");
+    writeFileSync(tmpReport, `${body}\n`, "utf8");
+    console.log(
+      `wrote isolated report (non-durable): ${tmpReport}`,
+    );
+  }
 
   if (!report.ok) {
     console.error("\nSMOKE FAIL: virtual-creator-character-engine");
