@@ -735,12 +735,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       deferredPriority: "HARDWARE",
       notes: "200B-specific + local GPU training — deferred until hardware confirmed",
     }),
-    // Virtual creator (planned only)
+    // Virtual creator
     stage({
       id: "virtual-creator-character-engine",
       name: "Virtual Creator — Character Engine",
       lane: "virtual_creator",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 400,
       dependsOn: [],
       reviewAfter: true,
@@ -752,8 +752,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       autoApprovalEligible: true,
       autoMergeEligible: true,
+      reviewCompleted: true,
+      reviewApproved: true,
+      smokeCommands: ["npm run smoke:virtual-creator-character-engine"],
+      auditCommands: ["npm run audit:virtual-creator-character-engine"],
       notes:
-        "Stage 2.2+2.3 classified: autoApprovalEligible=true; allowedAutoContinue=true; autoMergeEligible=true ONLY via stage-bound safe class virtual-creator-character-engine (src/lib/rick-virtual-creator/** + stage smoke/audit/reports). Lane/content-factory NOT enabled.",
+        "PASS / COMPLETED — Character-system infrastructure PASS (PR #31 1cf34fd; AUTO_POLICY auto_69306a820b554ff1; OpenAI review APPROVE rev_03fbba48ffcb4c7d; run_virtual-creator-character-engine_mtutiu16_t2sg; RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md / RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Do not rerun. Do not auto-approve again. Do not start virtual-creator-content-factory. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only.",
     }),
     stage({
       id: "virtual-creator-content-factory",
@@ -1340,7 +1344,7 @@ export async function ensureCanonicalRoadmap(
     goal:
       "Build the internal character-system infrastructure Rick uses to define and maintain a consistent fictional virtual creator/personality for social content and future monetization experiments. Character-system only — no live posting, account creation, paid ads, spending, platform writes, impersonation of a real person, or deceptive claims that the virtual creator is a real human.",
     requirements: [
-      "Roadmap stage virtual-creator-character-engine remains PLANNED until explicitly APPROVED — this spec does not approve or execute the stage",
+      "Roadmap stage virtual-creator-character-engine is PASS / COMPLETED (historical land PR #31 / rev_03fbba48ffcb4c7d / auto_69306a820b554ff1) — do not re-approve or re-execute",
       "Character Identity Profile: creator name, fictional status, age representation appropriate for intended adult creator use, personality, interests, background/story, speaking style, humor style, values, audience, content themes",
       "Visual Identity Bible: facial characteristics, hair, clothing/style, makeup/accessories, body/pose guidance, recurring visual motifs, image-generation descriptors, negative consistency constraints",
       "Voice / Writing Bible: vocabulary, sentence style, captions, comments/replies, catchphrases, tone boundaries, banned/off-character behavior",
@@ -1351,7 +1355,7 @@ export async function ensureCanonicalRoadmap(
       "Character status states: DRAFT | IN_REVIEW | CANONICAL | NEEDS_REPAIR | ARCHIVED — generation output never becomes CANONICAL by itself",
       "Transparency / safety: remain transparently fictional where platform rules or context require disclosure; no impersonation, deception about identity, fabricated endorsements, fabricated real-world experiences as factual, misrepresented sponsorships, or evasion of platform AI-content disclosure rules",
       "No live platform actions in this stage; platform writes / spend / publish / deploy remain DISABLED",
-      "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true — Stage 2.2 auto-approval classified; Stage 2.3 auto-merge eligible ONLY via stage-bound safe class virtual-creator-character-engine (src/lib/rick-virtual-creator/** + stage scripts/reports). Content factory / lane NOT enabled",
+      "Automation metadata (roadmap authority): status=PASS; reviewCompleted=true; reviewApproved=true; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true — historical Stage 2.2 auto-approval (auto_69306a820b554ff1) + Stage 2.3 stage-bound safe class retained for audit only. Content factory / lane NOT enabled. Do not re-execute.",
       "Acceptance tests must cover: create character profile; visual bible persistence; voice bible persistence; canon versioning; contradiction detection; personality drift detection; visual-description drift detection; timeline conflict; retcon impact; version rollback; content context package; hash/provenance integrity; fictional/transparency flag persistence; no live platform write capability; no money/publish/deploy capability",
     ],
     deliverables: [
@@ -1418,7 +1422,7 @@ export async function ensureCanonicalRoadmap(
     ],
     scoreAreas: ["Automation", "Business Strategy"],
     stopCondition:
-      "PASS / COMPLETED — character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. autoApprovalEligible=true (Stage 2.2 safe internal); autoMergeEligible=true only via Stage 2.3 stage-bound safe class virtual-creator-character-engine; allowedAutoContinue=true.",
+      "PASS / COMPLETED — character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. Historical PASS: PR #31 / rev_03fbba48ffcb4c7d / auto_69306a820b554ff1. Do not rerun. Do not auto-approve again.",
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [

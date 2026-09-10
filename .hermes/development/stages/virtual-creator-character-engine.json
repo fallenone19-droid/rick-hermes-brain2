@@ -4,7 +4,7 @@
   "lane": "virtual_creator",
   "goal": "Build the internal character-system infrastructure Rick uses to define and maintain a consistent fictional virtual creator/personality for social content and future monetization experiments. Character-system only \u2014 no live posting, account creation, paid ads, spending, platform writes, impersonation of a real person, or deceptive claims that the virtual creator is a real human.",
   "requirements": [
-    "Roadmap stage virtual-creator-character-engine remains PLANNED until explicitly APPROVED \u2014 this spec does not approve or execute the stage",
+    "Roadmap stage virtual-creator-character-engine is PASS / COMPLETED (historical land PR #31 / rev_03fbba48ffcb4c7d / auto_69306a820b554ff1) \u2014 do not re-approve or re-execute",
     "Character Identity Profile: creator name, fictional status, age representation appropriate for intended adult creator use, personality, interests, background/story, speaking style, humor style, values, audience, content themes",
     "Visual Identity Bible: facial characteristics, hair, clothing/style, makeup/accessories, body/pose guidance, recurring visual motifs, image-generation descriptors, negative consistency constraints",
     "Voice / Writing Bible: vocabulary, sentence style, captions, comments/replies, catchphrases, tone boundaries, banned/off-character behavior",
@@ -15,7 +15,7 @@
     "Character status states: DRAFT | IN_REVIEW | CANONICAL | NEEDS_REPAIR | ARCHIVED \u2014 generation output never becomes CANONICAL by itself",
     "Transparency / safety: remain transparently fictional where platform rules or context require disclosure; no impersonation, deception about identity, fabricated endorsements, fabricated real-world experiences as factual, misrepresented sponsorships, or evasion of platform AI-content disclosure rules",
     "No live platform actions in this stage; platform writes / spend / publish / deploy remain DISABLED",
-    "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true \u2014 Stage 2.2 auto-approval classified; Stage 2.3 auto-merge eligible ONLY via stage-bound safe class virtual-creator-character-engine (paths under src/lib/rick-virtual-creator/** + stage smoke/audit/reports). Content factory / lane NOT enabled.",
+    "Automation metadata (roadmap authority): status=PASS; reviewCompleted=true; reviewApproved=true; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true \u2014 historical Stage 2.2 auto-approval (auto_69306a820b554ff1) + Stage 2.3 stage-bound safe class retained for audit only. Content factory / lane NOT enabled. Do not re-execute.",
     "Acceptance tests must cover: create character profile; visual bible persistence; voice bible persistence; canon versioning; contradiction detection; personality drift detection; visual-description drift detection; timeline conflict; retcon impact; version rollback; content context package; hash/provenance integrity; fictional/transparency flag persistence; no live platform write capability; no money/publish/deploy capability"
   ],
   "deliverables": [
@@ -88,7 +88,7 @@
     "Automation",
     "Business Strategy"
   ],
-  "stopCondition": "PASS / COMPLETED \u2014 character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. autoApprovalEligible=true; allowedAutoContinue=true; autoMergeEligible=true only via Stage 2.3 stage-bound safe class virtual-creator-character-engine (src/lib/rick-virtual-creator/** + stage scripts/reports).",
+  "stopCondition": "PASS / COMPLETED \u2014 character-system infrastructure only. reviewAfter=true STOP after execution. Do not start virtual-creator-content-factory. No live posting, account creation, spend, publish, or deploy. Historical PASS: PR #31 / rev_03fbba48ffcb4c7d / auto_69306a820b554ff1. Do not rerun. Do not auto-approve again.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [

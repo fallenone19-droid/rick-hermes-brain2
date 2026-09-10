@@ -34,7 +34,7 @@
 - [PASS] books-stage7 — Rick Books Stage 7 — End-to-End Book Factory Acceptance (seq 260)
 - [PASS] learning-system-phase-a — Rick Learning System Phase A — model-agnostic architecture (seq 300)
 - [DEFERRED] learning-system-phase-b — Rick Learning System Phase B — heavy LoRA/QLoRA / 200B (seq 310)
-- [PLANNED] virtual-creator-character-engine — Virtual Creator — Character Engine (seq 400)
+- [PASS] virtual-creator-character-engine — Virtual Creator — Character Engine (seq 400)
 - [PLANNED] virtual-creator-content-factory — Virtual Creator — Content Factory (seq 410)
 - [DEFERRED] etsy-stage2-2 — Etsy Stage 2.2 — Live Acceptance (seq 900)
 - [DEFERRED] meta-live-acceptance — Meta live acceptance (seq 910)

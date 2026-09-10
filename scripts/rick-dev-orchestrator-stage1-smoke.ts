@@ -149,8 +149,11 @@ async function main() {
   assert.equal(getStage(canon, "learning-system-phase-a")?.reviewApproved, true);
   assert.equal(getStage(canon, "learning-system-phase-b")?.hardwareGate, true);
   assert.ok(getStage(canon, "virtual-creator-character-engine"));
+  assert.equal(getStage(canon, "virtual-creator-character-engine")?.status, "PASS");
+  assert.equal(getStage(canon, "virtual-creator-character-engine")?.reviewCompleted, true);
+  assert.equal(getStage(canon, "virtual-creator-character-engine")?.reviewApproved, true);
   assert.equal(
-    getStage(canon, "virtual-creator-character-engine")?.status,
+    getStage(canon, "virtual-creator-content-factory")?.status,
     "PLANNED",
   );
   assert.equal(canon.currentStageId, null);
@@ -159,7 +162,7 @@ async function main() {
   ok("canonical roadmap + books/learning/virtual/deferred");
 
   // Never infer APPROVED from PLANNED
-  const planned = getStage(canon, "virtual-creator-character-engine")!;
+  const planned = getStage(canon, "virtual-creator-content-factory")!;
   assert.equal(planned.status, "PLANNED");
   const startPlanned = canStartStage(canon, planned);
   assert.equal(startPlanned.ok, false);

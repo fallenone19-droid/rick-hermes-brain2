@@ -256,6 +256,14 @@ export async function formatAutomationStatus(opts?: {
         : "NOT EXECUTED"
     }`,
     "",
+    "VIRTUAL CREATOR CHARACTER ENGINE:",
+    `  ${getStage(roadmap, "virtual-creator-character-engine")?.status || "missing"} / ${
+      getStage(roadmap, "virtual-creator-character-engine")?.status === "PASS" ||
+      getStage(roadmap, "virtual-creator-character-engine")?.status === "COMPLETE"
+        ? "COMPLETED"
+        : "NOT EXECUTED"
+    }`,
+    "",
     "SAFETY:",
     "  platform writes: DISABLED",
     "  spend: DISABLED",

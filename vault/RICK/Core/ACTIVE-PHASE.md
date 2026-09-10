@@ -1,7 +1,7 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Learning System Phase A — PASS / COMPLETED (model-agnostic architecture)** — reviewAfter STOP; next planned `virtual-creator-character-engine` (**PLANNED / NOT APPROVED**)  
-**Updated:** 2026-09-09
+**Current:** **Virtual Creator Character Engine — PASS / COMPLETED (character-system infrastructure)** — reviewAfter STOP; next planned `virtual-creator-content-factory` (**PLANNED / NOT APPROVED**)  
+**Updated:** 2026-09-10
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)
@@ -15,6 +15,10 @@
 - Learning System Phase A: **PASS / COMPLETED** — model-agnostic learning control plane (no GPU / no Phase B)
   - OpenAI review: **APPROVE** · Deterministic validation: **PASS** · Security: **PASS** · Autonomy: **PASS**
   - Autonomous self-promotion: **BLOCKED** · Phase B executed: **NO** · Hardware required: **NO**
+- Virtual Creator Character Engine: **PASS / COMPLETED** — character-system infrastructure only (no content factory)
+  - OpenAI review: **APPROVE** (`rev_03fbba48ffcb4c7d`) · AUTO_POLICY: `auto_69306a820b554ff1`
+  - Deterministic validation: **PASS** · Security: **PASS** · Autonomy: **PASS**
+  - Content factory started: **NO** · Do **not** rerun · Do **not** re-auto-approve
 - **NEXT APPROVED STAGE: NONE**
 - **AUTO-CONTINUE: NO** (real stages; reviewAfter=true)
 
@@ -26,10 +30,10 @@
 - `automation-safe-stage-a`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
-- Last completed real stage: **learning-system-phase-a**
-- Next planned real stage: **virtual-creator-character-engine** (**PLANNED / NOT APPROVED**)
-- Do **not** begin Books Stage 8 (does not exist) or Learning System Phase B
+- Last completed real stage: **virtual-creator-character-engine**
+- Next planned real stage: **virtual-creator-content-factory** (**PLANNED / NOT APPROVED**)
+- Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or Virtual Creator Content Factory
 
-**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Phase A.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory start · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Character Engine.
 
 OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).
