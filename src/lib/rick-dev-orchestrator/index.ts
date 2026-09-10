@@ -169,7 +169,7 @@ export {
   buildPrBody,
 } from "./pr-handoff";
 export type { PrHandoffDriver } from "./pr-handoff";
-export { trySafeAutoProgression, stageBranchName } from "./safe-progression";
+export { trySafeAutoProgression, tryWakeAutoApproval, stageBranchName } from "./safe-progression";
 export {
   notifyAutoApprovalDenied,
   notifyMergeRequired,

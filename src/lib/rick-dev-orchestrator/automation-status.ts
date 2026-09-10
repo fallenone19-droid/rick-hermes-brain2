@@ -161,7 +161,7 @@ export async function formatAutomationStatus(opts?: {
                 pendingReview.status === "SUBMITTED"
               ? `Resume pending review for ${pendingReview.stageId}`
               : evalTarget && autoApprLine === "eligible"
-                ? `Next stage ${evalTarget.id} is safe-auto-approval eligible and will start on next wake (after prior PASS+APPROVE).`
+                ? `Auto-approve and execute ${evalTarget.id} on next automation wake`
                 : "No approved work — waiting");
 
   if (
@@ -199,7 +199,7 @@ export async function formatAutomationStatus(opts?: {
     `  ${nextApproved ? `${nextApproved.id} — ${nextApproved.name}` : "NONE"}`,
     "",
     "AUTO-APPROVAL:",
-    `  ${autoApprLine}`,
+    `  ${autoApprLine === "eligible" ? "ELIGIBLE" : autoApprLine === "denied" ? "DENIED" : autoApprLine}`,
     `  next stage: ${evalTarget?.id || "none"}`,
     `  reason: ${autoApprReason || "n/a"}`,
     "",

@@ -164,7 +164,9 @@
     "smoke:books-stage7": "npx tsx scripts/rick-books-stage7-smoke.ts",
     "audit:books-stage7": "npx tsx scripts/rick-books-stage7-audit.ts",
     "smoke:dev-automation-stage2-3": "npx tsx scripts/rick-dev-automation-stage2-3-smoke.ts",
+    "smoke:dev-automation-stage2-3-1": "npx tsx scripts/rick-dev-automation-stage2-3-1-smoke.ts",
     "audit:dev-automation-stage2-3": "npx tsx scripts/rick-dev-automation-stage2-3-audit.ts",
+    "audit:dev-automation-stage2-3-1": "npx tsx scripts/rick-dev-automation-stage2-3-1-audit.ts",
     "smoke:learning-system-phase-a": "npx tsx scripts/rick-learning-system-phase-a-smoke.ts",
     "audit:learning-system-phase-a": "npx tsx scripts/rick-learning-system-phase-a-audit.ts"
   },
