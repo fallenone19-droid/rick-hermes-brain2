@@ -39,6 +39,7 @@ export const PROTECTED_EXACT_REL_PATHS = [
   ".hermes/development/virtual-creator/CONTENT_FACTORY.json",
   ".hermes/development/virtual-creator/CONSISTENCY_SYSTEM.json",
   "RICK_DEVELOPMENT_CHECKPOINT.md",
+  ".hermes/memory/rick-progress.jsonl",
   "RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md",
   "RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_AUDIT.md",
   "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md",
