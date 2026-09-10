@@ -50,7 +50,7 @@ import {
   type PrHandoffDriver,
 } from "./pr-handoff";
 import { classifySourceOutput } from "./source-output";
-import { stageBranchName, trySafeAutoProgression } from "./safe-progression";
+import { stageBranchName, trySafeAutoProgression, tryWakeAutoApproval } from "./safe-progression";
 import { notifyMergeRequired } from "./stage22-notify";
 
 export type AutomationLoopOptions = {
@@ -377,7 +377,7 @@ export async function runAutomationLoop(
     }
   }
 
-  const decision = await decideResumeAction({
+  let decision = await decideResumeAction({
     roadmap,
     automation,
     freshness,
@@ -759,21 +759,55 @@ export async function runAutomationLoop(
   }
 
   if (decision.action === "NO_WORK") {
-    automation = {
-      ...automation,
-      state: "IDLE",
-      nextRequiredAction: "NONE",
-      currentStageId: null,
-    };
-    return finish({
-      ok: true,
-      exitCode: 0,
-      decision: decision.action,
-      detail: decision.detail,
-      automation,
-      freshness,
-      stagesRun: 0,
+    // Stage 2.3.1 — before accepting NO_WORK, evaluate next PLANNED for safe auto-approval
+    const wakeAppr = await tryWakeAutoApproval({
+      roadmap,
+      sourceCommit: freshness.finalBaseCommit,
+      unexpectedDirty: Boolean(
+        freshness.unexpectedDirtyFiles &&
+          freshness.unexpectedDirtyFiles.length > 0,
+      ),
+      silentNotify: opts.silentNotify,
     });
+    lines.push(
+      `wake auto-approval: evaluated=${wakeAppr.evaluated} result=${wakeAppr.autoApproval} prior=${wakeAppr.priorStageId || "none"} next=${wakeAppr.nextStageId || "none"} gates=${wakeAppr.blockingGates.join(",") || "none"}`,
+    );
+    if (
+      (wakeAppr.autoApproval === "issued" ||
+        wakeAppr.autoApproval === "replay") &&
+      wakeAppr.nextStageId
+    ) {
+      roadmap = wakeAppr.roadmap;
+      decision = {
+        action: "START_APPROVED_STAGE",
+        stageId: wakeAppr.nextStageId,
+        detail: `Wake auto-approval ${wakeAppr.autoApproval} (${wakeAppr.approvalId || "n/a"}) → start ${wakeAppr.nextStageId}`,
+      };
+      lines.push(
+        `resume decision (after wake auto-approval): ${decision.action} — ${decision.detail}`,
+      );
+      // fall through to START_APPROVED_STAGE execution
+    } else {
+      const detail =
+        wakeAppr.evaluated && wakeAppr.autoApproval === "denied"
+          ? `NO_WORK after wake auto-approval denied for ${wakeAppr.nextStageId || "next"}: ${wakeAppr.reasons[0] || wakeAppr.blockingGates.join(",")}`
+          : decision.detail;
+      automation = {
+        ...automation,
+        state: "IDLE",
+        nextRequiredAction: "NONE",
+        currentStageId: null,
+      };
+      return finish({
+        ok: true,
+        exitCode: 0,
+        decision: "NO_WORK",
+        detail,
+        automation,
+        freshness,
+        stagesRun: 0,
+      });
+    }
   }
 
   if (decision.action === "RESUME_OPENAI_REVIEW") {

@@ -10,7 +10,7 @@ import {
 } from "./auto-approval-policy";
 import { issueAutoApproval } from "./auto-approval";
 import type { BuildRoadmap, RoadmapStage, StopPacket } from "./contracts";
-import { loadStageSpec } from "./persistence";
+import { loadCheckpoint, loadStageSpec } from "./persistence";
 import { getStage, nextPlannedStage } from "./roadmap";
 import { notifyAutoApprovalDenied } from "./stage22-notify";
 import type { DiscordNotifier } from "./discord-notifier";
@@ -169,4 +169,121 @@ export async function trySafeAutoProgression(opts: {
 export function stageBranchName(stage: RoadmapStage, runId: string): string {
   const short = runId.replace(/^run_/, "").slice(0, 12);
   return `rick/dev/${stage.id}-${short}`.toLowerCase().replace(/[^a-z0-9/_-]/g, "-");
+}
+
+export type WakeAutoApprovalResult = ProgressionResult & {
+  priorStageId: string | null;
+  evaluated: boolean;
+};
+
+/**
+ * Wake-time safe auto-approval (Stage 2.3.1).
+ *
+ * When a wake has no APPROVED work / pending review / pending approval /
+ * recoverable resume, still inspect the exact next canonical PLANNED stage
+ * and apply the deterministic Stage 2.2 auto-approval policy before NO_WORK.
+ *
+ * Chat history is NOT evidence. Prior PASS + reviewApproved on the completed
+ * stage (checkpoint / roadmap) is the authority for prior review decision.
+ */
+export async function tryWakeAutoApproval(opts: {
+  roadmap: BuildRoadmap;
+  sourceCommit: string | null;
+  unexpectedDirty: boolean;
+  silentNotify?: boolean;
+  notifier?: DiscordNotifier;
+}): Promise<WakeAutoApprovalResult> {
+  const empty = (
+    partial: Partial<WakeAutoApprovalResult> &
+      Pick<WakeAutoApprovalResult, "autoApproval" | "reasons">,
+  ): WakeAutoApprovalResult => ({
+    nextStageId: null,
+    blockingGates: [],
+    approvalId: null,
+    roadmap: opts.roadmap,
+    mayAutoContinue: false,
+    priorStageId: null,
+    evaluated: false,
+    ...partial,
+  });
+
+  const checkpoint = await loadCheckpoint();
+  let prior: RoadmapStage | null = null;
+  if (checkpoint?.lastStage) {
+    const fromCp = getStage(opts.roadmap, checkpoint.lastStage);
+    if (
+      fromCp &&
+      (fromCp.status === "PASS" || fromCp.status === "COMPLETE") &&
+      (checkpoint.lastStatus === "PASS" ||
+        checkpoint.lastStatus === "COMPLETE" ||
+        checkpoint.lastStatus == null)
+    ) {
+      prior = fromCp;
+    }
+  }
+  if (!prior) {
+    const completed = opts.roadmap.stages
+      .filter((s) => s.status === "PASS" || s.status === "COMPLETE")
+      .sort((a, b) => b.sequence - a.sequence);
+    prior = completed[0] || null;
+  }
+  if (!prior) {
+    return empty({
+      autoApproval: "not_evaluated",
+      reasons: ["No prior PASS/COMPLETE stage for wake auto-approval"],
+    });
+  }
+
+  const next = nextPlannedStage(opts.roadmap, prior.id);
+  if (!next) {
+    return empty({
+      autoApproval: "not_evaluated",
+      reasons: [`No next PLANNED stage after ${prior.id}`],
+      priorStageId: prior.id,
+      evaluated: true,
+    });
+  }
+
+  const priorReviewDecision = prior.reviewApproved === true ? "APPROVE" : null;
+  if (priorReviewDecision !== "APPROVE") {
+    return empty({
+      nextStageId: next.id,
+      autoApproval: "denied",
+      reasons: [
+        `Prior stage ${prior.id} lacks reviewApproved=true — wake auto-approval refused`,
+      ],
+      blockingGates: ["PRIOR_REVIEW_NOT_APPROVE"],
+      priorStageId: prior.id,
+      evaluated: true,
+    });
+  }
+
+  const priorReviewId =
+    checkpoint?.lastRunId ||
+    extractReviewIdFromNotes(prior.notes) ||
+    `prior-pass:${prior.id}`;
+
+  const prog = await trySafeAutoProgression({
+    roadmap: opts.roadmap,
+    completedStageId: prior.id,
+    priorReviewDecision,
+    priorReviewId,
+    deterministicValidationStatus: "APPROVE",
+    sourceCommit: opts.sourceCommit,
+    unexpectedDirty: opts.unexpectedDirty,
+    silentNotify: opts.silentNotify,
+    notifier: opts.notifier,
+  });
+
+  return {
+    ...prog,
+    priorStageId: prior.id,
+    evaluated: true,
+  };
+}
+
+function extractReviewIdFromNotes(notes: string | undefined | null): string | null {
+  if (!notes) return null;
+  const m = notes.match(/\b(rev_[a-z0-9]+|review_[a-z0-9]+)\b/i);
+  return m ? m[1]! : null;
 }
