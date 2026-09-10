@@ -128,14 +128,6 @@ async function main() {
       console.log(r.text);
       break;
     }
-    case "retry": {
-      const id = rest.find((a) => !a.startsWith("--"));
-      if (!id) throw new Error("retry requires stageId");
-      const r = await applyResumeAction({ action: "retry", stageId: id });
-      console.log(r.text);
-      if (!r.ok) process.exit(1);
-      break;
-    }
     case "resume": {
       console.log(await formatAutomationStatus());
       console.log("\n" + (await orchestratorNext()));
@@ -207,7 +199,7 @@ async function main() {
       break;
     default:
       console.log(
-        "Usage: status|next|run|approve|reject|defer|retry|resume|stop-packet|pending-approval|init [--fixture] [--stage=id] [--max-stages=N] [--approval-id=id]",
+        "Usage: status|next|run|approve|reject|defer|resume|stop-packet|pending-approval|init [--fixture] [--stage=id] [--max-stages=N] [--approval-id=id]",
       );
       process.exit(cmd ? 1 : 0);
   }

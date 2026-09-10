@@ -4,15 +4,9 @@
  * defer/skip remain durable land helpers (explicit human canon edits).
  */
 import type { BuildRoadmap, StageStatus } from "./contracts";
-import {
-  emptyAutomationState,
-  loadAutomationState,
-  saveAutomationState,
-} from "./automation-state";
 import { loadRoadmap, saveRoadmap } from "./persistence";
 import { ensureCanonicalRoadmap, setStageStatus } from "./roadmap";
 import { approveStageForAutomation } from "./pending-approval";
-import { clearPendingReview } from "./pending-review";
 import {
   applyStageRuntimeOverlay,
   setStageRuntimeEntry,
@@ -51,37 +45,14 @@ export async function applyResumeAction(
       };
     }
     case "retry": {
-      // Bounded repair resume: re-APPROVE in STAGE_RUNTIME only.
-      // Clears HUMAN_REVIEW_REQUIRED / terminal NEEDS_REPAIR so automation
-      // can start a NEW run. Does not erase historical FAIL runs / stop packets.
-      // Does NOT mutate static roadmap status.
       const rt = await setStageRuntimeEntry(id, {
         status: "APPROVED",
         source: "resume",
-        reviewCompleted: false,
-        reviewApproved: false,
-        completedAt: null,
-        notes: `RETRY after repair — prior FAIL/NEEDS_REPAIR preserved in stage-runs; new bounded attempt authorized`,
       });
       roadmap = applyStageRuntimeOverlay(roadmap, rt);
-      await clearPendingReview();
-      const priorAuto = await loadAutomationState();
-      await saveAutomationState(
-        emptyAutomationState({
-          state: "IDLE",
-          currentStageId: id,
-          currentStageStatus: "APPROVED",
-          nextRequiredAction: "DETECT_WORK",
-          // Preserve completion markers for prior wakes/runs (idempotency history).
-          completionMarkers: priorAuto.completionMarkers,
-          lastSuccessfulRunId: priorAuto.lastSuccessfulRunId,
-          sourceCommit: priorAuto.sourceCommit,
-          sourceBranch: priorAuto.sourceBranch,
-        }),
-      );
       return {
         ok: true,
-        text: `Retry → STAGE_RUNTIME APPROVED for ${id}; automation IDLE; pending review cleared (static roadmap untouched; historical FAIL runs preserved)`,
+        text: `Retry → STAGE_RUNTIME APPROVED for ${id} (static roadmap untouched)`,
         roadmap,
       };
     }
