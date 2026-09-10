@@ -542,7 +542,197 @@ async function testPolicyMatrix(): Promise<void> {
     ]),
     "unknown",
   );
-  ok("VC17 content-factory cannot use Character Engine safe class");
+  ok("VC17 content-factory cannot use Character Engine core via wrong class inheritance alone");
+
+  // Character Engine class must not auto-merge Content Factory subtree.
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-character-engine", [
+      "src/lib/rick-virtual-creator/content-factory/brief.ts",
+    ]),
+    "unknown",
+  );
+  ok("VC18 Character Engine safe class excludes content-factory/ (CE core remains canonical)");
+
+  // --- virtual-creator-content-factory stage-bound safe class ---
+  const cfStage = baseStage({
+    id: "virtual-creator-content-factory",
+    name: "Virtual Creator — Content Factory",
+    lane: "virtual_creator",
+    status: "PLANNED",
+    sequence: 410,
+    autoApprovalEligible: true,
+    allowedAutoContinue: true,
+    autoMergeEligible: true,
+    automatedReviewAllowed: true,
+    requiresHumanReview: false,
+  });
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "src/lib/rick-virtual-creator/content-factory/brief.ts",
+    ]),
+    "virtual-creator-content-factory",
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+    }).eligible,
+    true,
+  );
+  ok("CF1 Content Factory in-scope code → eligible");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: [
+        "src/lib/rick-virtual-creator/content-factory/brief.test.ts",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("CF2 Content Factory focused test → eligible");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: [
+        "scripts/rick-virtual-creator-content-factory-smoke.ts",
+        "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md",
+        ".hermes/development/reports/virtual-creator-content-factory-audit.md",
+      ],
+    }).eligible,
+    true,
+  );
+  ok("CF3 Content Factory smoke/report/audit → eligible");
+
+  // Character Engine dependency remains read-only/canonical under Content Factory class.
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "src/lib/rick-virtual-creator/engine.ts",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/engine.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CF4 Character Engine core path → denied (read-only/canonical)");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-books/draft.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CF5 unrelated src path → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, { changedFiles: ["src/auth/session.ts"] }).eligible,
+    false,
+  );
+  ok("CF6 auth path → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/security/firewall.ts"],
+    }).eligible,
+    false,
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/network/proxy.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CF7 security/network path → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/secrets.ts"],
+    }).eligible,
+    false,
+  );
+  assert.equal(
+    mergeCtx(cfStage, {
+      secretDetected: true,
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+    }).eligible,
+    false,
+  );
+  ok("CF8 credential/secret change → denied");
+
+  for (const f of [
+    "src/meta/ads.ts",
+    "src/etsy/listings.ts",
+    "src/kdp/upload.ts",
+  ]) {
+    assert.equal(mergeCtx(cfStage, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("CF9 Meta/Etsy/KDP path → denied");
+
+  for (const f of ["src/publish/kdp.ts", "src/deploy/prod.ts"]) {
+    assert.equal(mergeCtx(cfStage, { changedFiles: [f] }).eligible, false, f);
+  }
+  ok("CF10 publishing/deploy path → denied");
+
+  assert.equal(
+    classifySafeAutoMergeClass("virtual-creator-content-factory", [
+      "package.json",
+    ]),
+    "unknown",
+  );
+  assert.equal(
+    mergeCtx(cfStage, { changedFiles: ["package.json"] }).eligible,
+    false,
+  );
+  ok("CF11 dependency/package change → denied");
+
+  const cfMixed = mergeCtx(cfStage, {
+    changedFiles: [
+      "src/lib/rick-virtual-creator/content-factory/brief.ts",
+      "src/lib/rick-books/draft.ts",
+    ],
+  });
+  assert.equal(cfMixed.eligible, false);
+  assert.ok(cfMixed.blockingGates.includes("SAFE_CLASS_UNKNOWN"));
+  ok("CF12 mixed safe + unsafe diff → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+      prDiffHash: "aaa",
+      reviewedDiffHash: "bbb",
+    }).eligible,
+    false,
+  );
+  ok("CF13 diff hash mismatch → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+      reviewDecision: "CHANGES_REQUESTED",
+    }).eligible,
+    false,
+  );
+  ok("CF14 OpenAI non-APPROVE → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+      deterministicValidation: "FAIL",
+    }).eligible,
+    false,
+  );
+  ok("CF15 deterministic validation fail → denied");
+
+  assert.equal(
+    mergeCtx(cfStage, {
+      changedFiles: ["src/lib/rick-virtual-creator/content-factory/brief.ts"],
+      repositoryMergePolicyAllows: false,
+    }).eligible,
+    false,
+  );
+  ok("CF16 repository protection remains authoritative");
 }
 
 async function handoffOpts(

@@ -856,16 +856,16 @@
         "virtual-creator-character-engine"
       ],
       "reviewAfter": true,
-      "allowedAutoContinue": false,
+      "allowedAutoContinue": true,
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false,
-      "autoApprovalEligible": false,
-      "autoMergeEligible": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
       "humanGate": false,
       "requiresHumanReview": false,
       "automatedReviewAllowed": true,
-      "notes": "PLANNED / NOT APPROVED \u2014 canonical stage spec PRESENT. Internal content-production infrastructure only. Consumes virtual-creator-character-engine bounded context. No live posting/account creation/spend/publish/deploy. autoApprovalEligible=false; autoMergeEligible=false; allowedAutoContinue=false; reviewAfter=true. Do not approve or execute until separately classified."
+      "notes": "PLANNED / NOT APPROVED \u2014 Stage 2.2 auto-approval classified (autoApprovalEligible=true; requiresHumanReview=false; allowedAutoContinue=true) + Stage 2.3 stage-bound safe class (autoMergeEligible=true; paths limited to content-factory subtree/scripts/reports). Status remains PLANNED until policy auto-approves or Michael approves. Do not execute in classification-only changes. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy."
     },
     {
       "smokeCommands": [],
