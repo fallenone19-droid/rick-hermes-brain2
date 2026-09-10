@@ -5,7 +5,7 @@
 - Last stage: virtual-creator-content-factory
 - Status: PASS
 - Next approved: None
-- Next planned: NONE (no remaining PLANNED roadmap stage)
+- Next planned: virtual-creator-consistency-system
 - Review required: True
 
 ## Safety
