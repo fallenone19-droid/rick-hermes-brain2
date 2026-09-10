@@ -159,14 +159,22 @@ async function main() {
   assert.ok(getStage(canon, "virtual-creator-consistency-system"));
   assert.equal(
     getStage(canon, "virtual-creator-consistency-system")?.status,
-    "PLANNED",
+    "PASS",
+  );
+  assert.equal(
+    getStage(canon, "virtual-creator-consistency-system")?.reviewCompleted,
+    true,
+  );
+  assert.equal(
+    getStage(canon, "virtual-creator-consistency-system")?.reviewApproved,
+    true,
   );
   assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
   assert.equal(nextApprovedStage(canon, null)?.id, "books-stage6");
   ok("canonical roadmap + books/learning/virtual/deferred");
 
-  // Never infer APPROVED from PLANNED (consistency-system is the live PLANNED probe)
+  // Never infer APPROVED from PLANNED (policy probe using Consistency System clone)
   const planned = {
     ...getStage(canon, "virtual-creator-consistency-system")!,
     status: "PLANNED" as const,
@@ -546,17 +554,17 @@ async function main() {
   assert.notEqual(getStage(final, "books-stage7")?.status, "APPROVED");
   assert.equal(
     getStage(final, "virtual-creator-consistency-system")?.status,
-    "PLANNED",
+    "PASS",
   );
   assert.equal(
     getStage(final, "virtual-creator-content-factory")?.status,
     "PASS",
   );
   const nextTxt = await orchestratorNext();
-  // Canonical next APPROVED remains books-stage6 (publishing prep); not Consistency System.
+  // Canonical next APPROVED remains books-stage6 (publishing prep); Consistency System is PASS.
   assert.match(nextTxt, /NEXT:\s*books-stage6/i);
   assert.doesNotMatch(nextTxt, /^NEXT:\s*books-stage3/m);
-  assert.doesNotMatch(nextTxt, /virtual-creator-consistency-system/i);
+  assert.doesNotMatch(nextTxt, /NEXT:\s*virtual-creator-consistency-system/i);
   assert.ok(!/canStart=true.*books-stage3/i.test(nextTxt));
   const { buildCheckpoint, writeHumanCheckpoint } = await import(
     "../src/lib/rick-dev-orchestrator/checkpoint"
@@ -575,7 +583,7 @@ async function main() {
   const cpFinal = await loadCheckpoint();
   assert.equal(cpFinal?.nextApprovedStage, "books-stage6");
   ok(
-    "post-correction: Books Stage 3 PASS; Stage 6 APPROVED next; Consistency System PLANNED",
+    "post-correction: Books Stage 3 PASS; Stage 6 APPROVED next; Consistency System PASS",
   );
   // Control deck route present after wiring — checked in audit if file updated
   assert.ok(existsSync("control-deck/server.js"));

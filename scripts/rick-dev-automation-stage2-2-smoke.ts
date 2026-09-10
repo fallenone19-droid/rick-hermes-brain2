@@ -934,7 +934,7 @@ async function main() {
     true,
   );
   assert.ok(
-    ["PLANNED", "APPROVED", "PASS"].includes(
+    ["PASS", "COMPLETE"].includes(
       getStage(real, "virtual-creator-consistency-system")?.status || "",
     ),
   );

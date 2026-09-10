@@ -2,10 +2,10 @@
 
 > Canonical: `.hermes/development/CURRENT_CHECKPOINT.json`
 
-- Last stage: virtual-creator-content-factory
+- Last stage: virtual-creator-consistency-system
 - Status: PASS
 - Next approved: None
-- Next planned: virtual-creator-consistency-system
+- Next planned: NONE (no remaining PLANNED roadmap stage)
 - Review required: True
 
 ## Safety

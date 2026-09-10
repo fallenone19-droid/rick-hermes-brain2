@@ -786,7 +786,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "virtual-creator-consistency-system",
       name: "Virtual Creator — Consistency System",
       lane: "virtual_creator",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 420,
       dependsOn: [
         "virtual-creator-character-engine",
@@ -801,12 +801,12 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       automatedReviewAllowed: true,
       autoApprovalEligible: true,
       autoMergeEligible: true,
-      reviewCompleted: false,
-      reviewApproved: false,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:virtual-creator-consistency-system"],
       auditCommands: ["npm run audit:virtual-creator-consistency-system"],
       notes:
-        "PLANNED — Consistency System Stage 1. Consumes Character Engine (canonical identity) + Content Factory packages. Detects/repairs drift across posts/prompts/scripts/captions/series/campaigns. No live posting/account creation/spend/publish/deploy. Stage-bound Stage 2.2 auto-approval + Stage 2.3 auto-merge class only — virtual_creator lane NOT mass-enabled.",
+        "PASS / COMPLETED — Consistency System infrastructure PASS (AUTO_POLICY auto_6b226e9133f14346; OpenAI review APPROVE rev_feba442113854101; successful run_virtual-creator-consistency-system_mtvqw6fq_0y46; PR handoff PR-69b7 MERGE_PENDING / auto-merge BLOCKED_BY_REPO_POLICY due to nested-smoke runtime pollution attribution (not implementation); implementation branch cursor/virtual-creator-consistency-system-6acd / PR #38; RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_REPORT.md / RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Do not rerun. Do not auto-approve again. Do not invent/start next Virtual Creator stage. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only.",
     }),
     stage({
       id: "dev-orchestrator-stage1",

@@ -1,7 +1,7 @@
 {
-  "lastStage": "virtual-creator-content-factory",
+  "lastStage": "virtual-creator-consistency-system",
   "lastStatus": "PASS",
-  "lastRunId": "historical-pass:pr-35+36/9afe5be/rev_2f250f84e2dd44af",
+  "lastRunId": "run_virtual-creator-consistency-system_mtvqw6fq_0y46",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -26,7 +26,7 @@
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-10T15:40:00.000Z",
+  "updatedAt": "2026-09-10T16:33:40.989562Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -34,5 +34,6 @@
     "productionDeployment": "DISABLED",
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
-  }
+  },
+  "nextPlannedStage": null
 }
