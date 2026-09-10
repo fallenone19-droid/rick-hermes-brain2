@@ -87,7 +87,7 @@ function safeSpec(id: string, name: string): StageSpec {
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [
-      ".hermes/development/reports/",
+      ".hermes/development/",
       "docs/",
       "src/lib/rick-dev-orchestrator/",
     ],

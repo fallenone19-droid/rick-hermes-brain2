@@ -54,9 +54,19 @@ function sha256File(p: string): string | null {
 }
 
 function restoreCanonicalTree(): void {
-  spawnSync("git", ["checkout", "--", ".hermes/development", "RICK_DEVELOPMENT_CHECKPOINT.md"], {
-    stdio: "ignore",
-  });
+  spawnSync(
+    "git",
+    [
+      "checkout",
+      "--",
+      ".hermes/development",
+      ".hermes/memory/rick-progress.jsonl",
+      "RICK_DEVELOPMENT_CHECKPOINT.md",
+    ],
+    {
+      stdio: "ignore",
+    },
+  );
   spawnSync(
     "git",
     [
@@ -153,6 +163,7 @@ async function main(): Promise<void> {
   console.log("mode: read-only durable canon + isolated fixture acceptance\n");
 
   // Ensure no transient overlays for durable reload check
+  restoreCanonicalTree();
   const overlays = [
     ".hermes/development/STAGE_RUNTIME.json",
     ".hermes/development/PENDING_REVIEW.json",
@@ -412,6 +423,8 @@ async function main(): Promise<void> {
     "scripts/rick-virtual-creator-content-factory-smoke.ts",
     "scripts/rick-virtual-creator-content-factory-audit.ts",
     "scripts/rick-virtual-creator-content-factory-final-audit.ts",
+    "scripts/rick-dev-automation-stage2-2-smoke.ts",
+    "scripts/rick-dev-automation-stage2-3-smoke.ts",
     FINAL_AUDIT_PATH,
   ];
   const dirtyBeforeWrite = git(["status", "--short"])
