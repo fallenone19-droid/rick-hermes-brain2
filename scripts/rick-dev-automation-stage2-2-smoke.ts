@@ -30,6 +30,7 @@ import {
   notifyMergeRequired,
   notifyAutoApprovalDenied,
 } from "../src/lib/rick-dev-orchestrator";
+import { withIsolatedRegressionState } from "../src/lib/rick-dev-orchestrator/test-isolation";
 import { forceHumanReview } from "../src/lib/rick-dev-review/review-policy";
 import type {
   BuildRoadmap,
@@ -37,12 +38,9 @@ import type {
   StageSpec,
 } from "../src/lib/rick-dev-orchestrator/contracts";
 import {
-  ROADMAP_PATH,
-  CHECKPOINT_PATH,
-  RUNS_PATH,
-  SCORECARD_PATH,
   saveRoadmap,
   saveStageSpec,
+  ROADMAP_PATH,
 } from "../src/lib/rick-dev-orchestrator/persistence";
 import { loadStageRuntime } from "../src/lib/rick-dev-orchestrator/stage-runtime";
 
@@ -141,33 +139,21 @@ function freshOk(commit = "abc123") {
 }
 
 async function withIsolatedStore(fn: () => Promise<void>): Promise<void> {
-  const snapshot: Record<string, string | null> = {};
-  for (const p of [ROADMAP_PATH, CHECKPOINT_PATH, RUNS_PATH, SCORECARD_PATH]) {
-    snapshot[p] = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : null;
-  }
-  process.env.RICK_REVIEW_FIXTURE = "1";
-  process.env.RICK_REVIEW_PROVIDER = "fixture";
+  const iso = await withIsolatedRegressionState(
+    { fixtureReview: true, label: "stage2-2-smoke" },
+    async () => {
+      await __resetAutomationStage2Store();
+      await __resetAutoApprovalLedger();
+      await fn();
+    },
+  );
   await __resetAutomationStage2Store();
   await __resetAutoApprovalLedger();
-  try {
-    await fn();
-  } finally {
-    await __resetAutomationStage2Store();
-    await __resetAutoApprovalLedger();
-    for (const [p, content] of Object.entries(snapshot)) {
-      if (content == null) {
-        try {
-          fs.unlinkSync(p);
-        } catch {
-          /* ok */
-        }
-      } else {
-        fs.mkdirSync(path.dirname(p), { recursive: true });
-        fs.writeFileSync(p, content);
-      }
-    }
-    delete process.env.RICK_REVIEW_FIXTURE;
-    delete process.env.RICK_REVIEW_PROVIDER;
+  if (!iso.ok || iso.status !== "PASS") {
+    throw new Error(
+      iso.error ||
+        `nested isolation failed: ${iso.status} diffs=${iso.diffs.join(",")}`,
+    );
   }
 }
 

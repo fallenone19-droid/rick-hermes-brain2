@@ -197,3 +197,21 @@ export {
   notifyAutoApprovalDenied,
   notifyMergeRequired,
 } from "./stage22-notify";
+export {
+  withIsolatedRegressionState,
+  runRegressionIsolated,
+  runNpmScriptIsolated,
+  captureProtectedStateFingerprint,
+  fingerprintDiffs,
+  isProtectedRelPath,
+  NESTED_TEST_STATE_POLLUTION,
+  ISOLATION_RESTORE_FAILED,
+  ISOLATION_ENV_MARKER,
+  PROTECTED_EXACT_REL_PATHS,
+  PROTECTED_DIR_PREFIXES,
+} from "./test-isolation";
+export type {
+  StateFingerprint,
+  IsolationRunResult,
+  IsolationStatus,
+} from "./test-isolation";

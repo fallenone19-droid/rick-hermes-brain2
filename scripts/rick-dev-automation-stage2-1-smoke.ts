@@ -27,6 +27,7 @@ import {
   MANAGED_STATE_EXACT_REL_PATHS,
   STATIC_CANONICAL_REL_PATHS,
 } from "../src/lib/rick-dev-orchestrator";
+import { withIsolatedRegressionState } from "../src/lib/rick-dev-orchestrator/test-isolation";
 import { notifyApprovalRequired } from "../src/lib/rick-dev-orchestrator/approval-notify";
 import type { BuildRoadmap, RoadmapStage } from "../src/lib/rick-dev-orchestrator/contracts";
 import {
@@ -35,6 +36,7 @@ import {
   CHECKPOINT_PATH,
   RUNS_PATH,
   SCORECARD_PATH,
+  HUMAN_CHECKPOINT,
   saveRoadmap,
   saveStageSpec,
 } from "../src/lib/rick-dev-orchestrator/persistence";
@@ -230,8 +232,30 @@ async function assertIsoUnexpectedBlocks(
 
 async function main() {
   console.log("=== smoke:dev-automation-stage2-1 ===");
+  const iso = await withIsolatedRegressionState(
+    { fixtureReview: true, label: "stage2-1-smoke" },
+    async () => {
+      await runStage21Body();
+    },
+  );
+  if (!iso.ok || iso.status !== "PASS") {
+    throw new Error(
+      iso.error ||
+        `nested isolation failed: ${iso.status} diffs=${iso.diffs.join(",")}`,
+    );
+  }
+}
+
+async function runStage21Body() {
   const backupDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-a21-backup-"));
-  for (const f of [ROADMAP_PATH, CHECKPOINT_PATH, RUNS_PATH, SCORECARD_PATH]) {
+  for (const f of [
+    ROADMAP_PATH,
+    CHECKPOINT_PATH,
+    RUNS_PATH,
+    SCORECARD_PATH,
+    HUMAN_CHECKPOINT,
+    path.join(process.cwd(), ".hermes/memory/rick-progress.jsonl"),
+  ]) {
     backupFile(f, backupDir);
   }
   backupFile(path.join(DEV_ROOT, "stages", "books-stage7.json"), backupDir);
@@ -253,7 +277,14 @@ async function main() {
   }
 
   const restoreAll = () => {
-    for (const f of [ROADMAP_PATH, CHECKPOINT_PATH, RUNS_PATH, SCORECARD_PATH]) {
+    for (const f of [
+      ROADMAP_PATH,
+      CHECKPOINT_PATH,
+      RUNS_PATH,
+      SCORECARD_PATH,
+      HUMAN_CHECKPOINT,
+      path.join(process.cwd(), ".hermes/memory/rick-progress.jsonl"),
+    ]) {
       restoreFile(f, backupDir);
     }
     restoreFile(path.join(DEV_ROOT, "stages", "books-stage7.json"), backupDir);
