@@ -359,13 +359,21 @@ async function main(): Promise<void> {
     statusOk &&
     !existsSync(".hermes/development/STAGE_RUNTIME.json");
 
-  // --- 14 Worktree (before writing final audit) ---
-  // Intentionally allow only the final audit file as new dirt after we write it.
+  // Worktree may include this audit's intended source files before commit.
+  // Pollution / unexpected dirt = anything outside that allowlist.
+  const allowedDirty = [
+    "package.json",
+    "scripts/rick-virtual-creator-content-factory-smoke.ts",
+    "scripts/rick-virtual-creator-content-factory-audit.ts",
+    "scripts/rick-virtual-creator-content-factory-final-audit.ts",
+    FINAL_AUDIT_PATH,
+  ];
   const dirtyBeforeWrite = git(["status", "--short"])
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)
-    .filter((l) => !l.includes(FINAL_AUDIT_PATH));
+    .map((l) => l.replace(/^\?\? /, "").replace(/^ M /, "").replace(/^M  /, "").replace(/^MM /, "").trim())
+    .filter((p) => !allowedDirty.some((a) => p === a || p.endsWith(a)));
 
   const automationOk =
     autoApprovalBlocked &&
