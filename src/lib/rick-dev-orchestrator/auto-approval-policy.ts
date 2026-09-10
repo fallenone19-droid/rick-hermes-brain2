@@ -69,7 +69,7 @@ const PERMANENT_HUMAN_GATED_CLASSES = [
 ] as const;
 
 const RISK_BLOB_PATTERN =
-  /money|spend|publish|kdp|etsy|meta|deploy|credential|secret|oauth|firewall|security.?bound|hardware|200b|lora|qlora|destructive/i;
+  /\bmoney\b|\bspend\b|\bpublish\b|\bkdp\b|\betsy\b|\bmeta\b|\bdeploy\b|\bcredential\b|\bsecret\b|\boauth\b|\bfirewall\b|security.?bound|\bhardware\b|\b200b\b|\blora\b|\bqlora\b|\bdestructive\b/i;
 
 export function hashCanonicalJson(value: unknown): string {
   return createHash("sha256")

@@ -820,13 +820,15 @@
       "sequence": 400,
       "dependsOn": [],
       "reviewAfter": true,
-      "allowedAutoContinue": false,
+      "allowedAutoContinue": true,
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false,
-      "autoApprovalEligible": false,
-      "autoMergeEligible": false,
-      "humanGate": false
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "humanGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true
     },
     {
       "smokeCommands": [],

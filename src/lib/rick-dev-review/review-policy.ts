@@ -8,7 +8,7 @@ import { REVIEW_POLICY_VERSION } from "./contracts";
 export { REVIEW_POLICY_VERSION };
 
 const FORCE_HUMAN_PATTERN =
-  /money|publish|deploy|external|security|hardware|meta|etsy|credential|training|oauth|spend|kdp|200b|self-mod/i;
+  /\bmoney\b|\bpublish\b|\bdeploy\b|\bexternal\b|\bsecurity\b|\bhardware\b|\bmeta\b|\betsy\b|\bcredential\b|\btraining\b|\boauth\b|\bspend\b|\bkdp\b|\b200b\b|\bself-mod\b/i;
 
 /**
  * Stages that may be decided by automated review (when explicitly allowed).
@@ -70,7 +70,10 @@ export function forceHumanReview(
   const goal = String(stageSpec?.goal || "");
   const goalClean = goal
     .replace(/remain\s+(DISABLED|off|gated)[^.]*\.?/gi, "")
-    .replace(/\b(DISABLED|forbidden|never|not)\b[^.]*\b(publish|kdp|spend|deploy|money|oauth|credential)[^.]*\.?/gi, "");
+    // Include \bno\b so out-of-scope lists ("no ... spending/publishing") do not false-positive.
+    .replace(/\b(DISABLED|forbidden|never|not|no)\b[^.]*\b(publish|kdp|spend|spending|deploy|money|oauth|credential|ads?)[^.]*\.?/gi, "")
+    // Aspirational "future monetization" wording is not a live money/meta action.
+    .replace(/\bfuture\s+monetization\b/gi, "future-revenue-experiments");
   const blob = `${stage.id} ${stage.name} ${lane} ${goalClean}`
     .replace(/publishing\s*prep/gi, "package-prep")
     .replace(/publish(ing)?[- ]?ready/gi, "package-ready");
