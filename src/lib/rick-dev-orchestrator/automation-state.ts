@@ -5,6 +5,7 @@
 import path from "node:path";
 import { writeAtomicJson } from "./atomic";
 import { DEV_ROOT, readJson } from "./persistence";
+import type { PersistedSourceBaseline } from "./source-baseline";
 
 export const AUTOMATION_STATE_PATH = path.join(DEV_ROOT, "AUTOMATION_STATE.json");
 
@@ -54,6 +55,8 @@ export type AutomationState = {
     staleDetected: boolean;
     dirtyWorktree: boolean;
   };
+  /** Per-run source-output baseline — never inherit merged prior PR diffs. */
+  sourceBaseline?: PersistedSourceBaseline | null;
 };
 
 export function emptyAutomationState(
@@ -79,6 +82,7 @@ export function emptyAutomationState(
     workingTreeExpectedClean: true,
     lastSuccessfulRunId: null,
     completionMarkers: {},
+    sourceBaseline: null,
     ...partial,
   };
 }

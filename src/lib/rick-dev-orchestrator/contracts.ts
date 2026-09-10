@@ -174,6 +174,11 @@ export type StageRun = {
   completedAt: string | null;
   gitCommitBefore: string | null;
   gitCommitAfter: string | null;
+  /** Per-run source baseline commit (HEAD before stage mutation). */
+  sourceBaseCommit?: string | null;
+  sourceBaseTreeHash?: string | null;
+  sourceFinalCommit?: string | null;
+  sourceDiffHash?: string | null;
   branch: string | null;
   filesChanged: string[];
   commandsRun: CommandResult[];

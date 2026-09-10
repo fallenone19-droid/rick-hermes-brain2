@@ -50,6 +50,22 @@ import {
   upsertRun,
 } from "./stage-state";
 import { isBlockedReason, packetStatus } from "./stop-gates";
+import {
+  applyBaselineToAutomationState,
+  applyBaselineToDevelopmentOutput,
+  attributeSourceChangesSinceBaseline,
+  captureSourceBaseline,
+  toPersistedSourceBaseline,
+} from "./source-baseline";
+import {
+  loadAutomationState,
+  saveAutomationState,
+} from "./automation-state";
+import {
+  emptyDevelopmentOutput,
+  loadDevelopmentOutput,
+  saveDevelopmentOutput,
+} from "./development-output";
 
 /** Persist STOP packet then best-effort notify (never breaks the runner). */
 async function persistStopAndNotify(
@@ -470,7 +486,48 @@ async function runOneStage(
     currentStageId: stage.id,
     lastRunId: run.runId,
   });
+
+  // Capture source baseline at run start — exact HEAD before stage mutation.
+  // Retries use current checkout HEAD (not a prior merged PR's parent).
+  const sourceBaseline = captureSourceBaseline({
+    runId: run.runId,
+    stageId: stage.id,
+    branch: run.branch,
+    startedAt: run.startedAt,
+  });
+  run.gitCommitBefore = sourceBaseline.baseCommit;
+  run.sourceBaseCommit = sourceBaseline.baseCommit;
+  run.sourceBaseTreeHash = sourceBaseline.baseTreeHash;
   await upsertRun(run);
+
+  try {
+    const auto = await loadAutomationState();
+    await saveAutomationState(
+      applyBaselineToAutomationState(auto, sourceBaseline),
+    );
+    const devOut = await loadDevelopmentOutput();
+    await saveDevelopmentOutput(
+      applyBaselineToDevelopmentOutput(
+        emptyDevelopmentOutput({
+          ...devOut,
+          status: "CAPTURED",
+          createdAt: devOut.createdAt || new Date().toISOString(),
+        }),
+        {
+          baseline: sourceBaseline,
+          sourceFinalCommit: sourceBaseline.baseCommit,
+          sourceFinalTreeHash: sourceBaseline.baseTreeHash,
+          changedFiles: [],
+          addedFiles: [],
+          deletedFiles: [],
+          sourceDiffHash: "",
+          usedHeadTildeFallback: false,
+        },
+      ),
+    );
+  } catch {
+    // Baseline persistence must not abort an otherwise valid stage run.
+  }
 
   const spec = await loadStageSpec(stage.id);
   const smokeCmds = stage.smokeCommands.length
@@ -645,13 +702,33 @@ async function runOneStage(
     };
   }
 
-  run.filesChanged =
-    opts.fixtureOverrides?.filesChanged ||
-    // Committed range only — do not include unstaged regression side-effects.
-    (git("diff --name-only HEAD~1 HEAD") || "")
-      .split("\n")
-      .filter(Boolean)
-      .slice(0, 80);
+  if (opts.fixtureOverrides?.filesChanged) {
+    run.filesChanged = opts.fixtureOverrides.filesChanged;
+  } else {
+    // Attribute only changes since this run's captured source baseline.
+    const attribution = attributeSourceChangesSinceBaseline({
+      baseline: sourceBaseline,
+    });
+    run.filesChanged = attribution.changedFiles.slice(0, 80);
+    run.sourceFinalCommit = attribution.sourceFinalCommit;
+    run.sourceDiffHash = attribution.sourceDiffHash;
+    run.gitCommitAfter = attribution.sourceFinalCommit;
+    try {
+      const auto = await loadAutomationState();
+      await saveAutomationState(
+        applyBaselineToAutomationState(
+          auto,
+          toPersistedSourceBaseline(attribution),
+        ),
+      );
+      const devOut = await loadDevelopmentOutput();
+      await saveDevelopmentOutput(
+        applyBaselineToDevelopmentOutput(devOut, attribution),
+      );
+    } catch {
+      /* persistence best-effort */
+    }
+  }
 
   run.scopeCreepFlags = detectScopeCreep(run.filesChanged, spec);
   if (run.scopeCreepFlags.length) {
