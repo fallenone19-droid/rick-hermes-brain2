@@ -18,6 +18,7 @@ export type SafeAutoMergeClass =
   | "synthetic-automation-stage"
   | "virtual-creator-character-engine"
   | "virtual-creator-content-factory"
+  | "virtual-creator-consistency-system"
   | "unknown";
 
 export type AutoMergeContext = {
@@ -134,11 +135,11 @@ export const VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID =
   "virtual-creator-content-factory";
 
 const VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE =
-  /^(src\/lib\/rick-virtual-creator\/(?!content-factory\/)|scripts\/rick-virtual-creator-character-engine|RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE|\.hermes\/development\/(stages\/virtual-creator-character-engine\.json|reports\/.*virtual.?creator.?character.?engine)|vault\/RICK\/Virtual Creator\/)/i;
+  /^(src\/lib\/rick-virtual-creator\/(?!content-factory\/|consistency-system\/)|scripts\/rick-virtual-creator-character-engine|RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE|\.hermes\/development\/(stages\/virtual-creator-character-engine\.json|reports\/.*virtual.?creator.?character.?engine)|vault\/RICK\/Virtual Creator\/)/i;
 
-/** Package/lockfile + Content Factory subtree are never part of Character Engine safe class. */
+/** Package/lockfile + Content Factory / Consistency System subtrees are never part of Character Engine safe class. */
 const VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE =
-  /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$|content-factory\//i;
+  /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$|(content-factory|consistency-system)\//i;
 
 /**
  * Content Factory stage-bound paths only — Character Engine core remains read-only/canonical.
@@ -176,6 +177,42 @@ const VIRTUAL_CREATOR_CONTENT_FACTORY_PLUMBING_ALLOW = new Set([
   "scripts/rick-dev-automation-stage2-3-smoke.ts",
 ]);
 
+/** Bound ONLY to virtual-creator-consistency-system — not the virtual_creator lane. */
+export const VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID =
+  "virtual-creator-consistency-system";
+
+/**
+ * Consistency System stage-bound paths only — Character Engine + Content Factory
+ * remain read-only/canonical under this class (consume, do not mutate cores).
+ */
+const VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_PATH_RE =
+  /^(src\/lib\/rick-virtual-creator\/consistency-system\/|scripts\/rick-virtual-creator-consistency-system|RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM|\.hermes\/development\/(stages\/virtual-creator-consistency-system\.json|reports\/.*consistency.?system)|vault\/RICK\/Virtual Creator\/)/i;
+
+const VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_LOCKFILE_RE =
+  /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i;
+
+export const CONSISTENCY_SYSTEM_ALLOWED_PACKAGE_SCRIPTS = [
+  "smoke:virtual-creator-consistency-system",
+  "audit:virtual-creator-consistency-system",
+] as const;
+
+const VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_PLUMBING_ALLOW = new Set([
+  "scripts/rick-virtual-creator-character-engine-smoke.ts",
+  "scripts/rick-virtual-creator-character-engine-audit.ts",
+  "scripts/rick-virtual-creator-content-factory-smoke.ts",
+  "scripts/rick-virtual-creator-content-factory-audit.ts",
+  "src/lib/rick-dev-orchestrator/merge-policy.ts",
+  "src/lib/rick-dev-orchestrator/roadmap.ts",
+  "src/lib/rick-dev-orchestrator/automation-status.ts",
+  "src/lib/rick-dev-orchestrator/stage-runner.ts",
+  "src/lib/rick-dev-orchestrator/pr-handoff.ts",
+  "src/lib/rick-dev-orchestrator/index.ts",
+  "scripts/rick-dev-automation-stage2-2-smoke.ts",
+  "scripts/rick-dev-automation-stage2-3-smoke.ts",
+  "scripts/rick-dev-orchestrator-stage1-smoke.ts",
+  "rick/ACTIVE-PHASE.md",
+]);
+
 export function isVirtualCreatorCharacterEngineSafePath(file: string): boolean {
   return (
     VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE.test(file) &&
@@ -188,6 +225,116 @@ export function isVirtualCreatorContentFactorySafePath(file: string): boolean {
   if (PACKAGE_JSON_RE.test(file)) return false;
   if (VIRTUAL_CREATOR_CONTENT_FACTORY_PLUMBING_ALLOW.has(file)) return true;
   return VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE.test(file);
+}
+
+export function isVirtualCreatorConsistencySystemSafePath(file: string): boolean {
+  if (VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_LOCKFILE_RE.test(file)) return false;
+  if (PACKAGE_JSON_RE.test(file)) return false;
+  if (VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_PLUMBING_ALLOW.has(file)) return true;
+  return VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_PATH_RE.test(file);
+}
+
+/**
+ * Deterministic Consistency System package.json script-only rule.
+ * PASS only when top-level fields other than `scripts` are identical and the
+ * only script key adds/updates are the Consistency System smoke/audit keys.
+ */
+export function isConsistencySystemPackageJsonScriptOnlyChange(opts: {
+  before: Record<string, unknown> | null | undefined;
+  after: Record<string, unknown> | null | undefined;
+}): { ok: boolean; detail: string } {
+  const before = opts.before && typeof opts.before === "object" ? opts.before : null;
+  const after = opts.after && typeof opts.after === "object" ? opts.after : null;
+  if (!before || !after) {
+    return {
+      ok: false,
+      detail: "package.json before/after required for script-only check",
+    };
+  }
+
+  const beforeKeys = Object.keys(before).sort();
+  const afterKeys = Object.keys(after).sort();
+  if (beforeKeys.join("|") !== afterKeys.join("|")) {
+    return {
+      ok: false,
+      detail: `package.json top-level keys changed: ${beforeKeys.join(",")} → ${afterKeys.join(",")}`,
+    };
+  }
+
+  for (const key of beforeKeys) {
+    if (key === "scripts") continue;
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      return {
+        ok: false,
+        detail: `package.json field '${key}' changed (only scripts allowed)`,
+      };
+    }
+  }
+
+  const beforeScripts =
+    before.scripts && typeof before.scripts === "object" && !Array.isArray(before.scripts)
+      ? (before.scripts as Record<string, unknown>)
+      : {};
+  const afterScripts =
+    after.scripts && typeof after.scripts === "object" && !Array.isArray(after.scripts)
+      ? (after.scripts as Record<string, unknown>)
+      : {};
+
+  const beforeScriptKeys = Object.keys(beforeScripts).sort();
+  const afterScriptKeys = Object.keys(afterScripts).sort();
+  const allowed = new Set<string>(CONSISTENCY_SYSTEM_ALLOWED_PACKAGE_SCRIPTS);
+
+  for (const key of afterScriptKeys) {
+    const prior = beforeScripts[key];
+    const next = afterScripts[key];
+    if (prior === undefined) {
+      if (!allowed.has(key)) {
+        return {
+          ok: false,
+          detail: `package.json scripts added disallowed key '${key}'`,
+        };
+      }
+      continue;
+    }
+    if (JSON.stringify(prior) !== JSON.stringify(next)) {
+      if (!allowed.has(key)) {
+        return {
+          ok: false,
+          detail: `package.json scripts modified disallowed key '${key}'`,
+        };
+      }
+    }
+  }
+
+  for (const key of beforeScriptKeys) {
+    if (!(key in afterScripts)) {
+      return {
+        ok: false,
+        detail: `package.json scripts removed key '${key}' (removals not allowed)`,
+      };
+    }
+  }
+
+  const changedScriptKeys = afterScriptKeys.filter(
+    (k) => JSON.stringify(beforeScripts[k]) !== JSON.stringify(afterScripts[k]),
+  );
+  if (changedScriptKeys.length === 0) {
+    return {
+      ok: false,
+      detail: "package.json listed but scripts are unchanged",
+    };
+  }
+  if (!changedScriptKeys.every((k) => allowed.has(k))) {
+    return {
+      ok: false,
+      detail: `package.json script changes not limited to Consistency System keys: ${changedScriptKeys.join(",")}`,
+    };
+  }
+
+  return {
+    ok: true,
+    detail: `script-only Consistency System keys: ${changedScriptKeys.join(",")}`,
+  };
 }
 
 /**
@@ -314,6 +461,19 @@ export function classifySafeAutoMergeClass(
     if (rest.length === 0 && packageJsonFiles.length === 0) return "unknown";
     return "virtual-creator-content-factory";
   }
+  if (stageId === VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID) {
+    if (files.some((f) => VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_LOCKFILE_RE.test(f))) {
+      return "unknown";
+    }
+    const packageJsonFiles = files.filter((f) => PACKAGE_JSON_RE.test(f));
+    if (packageJsonFiles.length > 1) return "unknown";
+    const rest = files.filter((f) => !PACKAGE_JSON_RE.test(f));
+    if (!rest.every(isVirtualCreatorConsistencySystemSafePath)) {
+      return "unknown";
+    }
+    if (rest.length === 0 && packageJsonFiles.length === 0) return "unknown";
+    return "virtual-creator-consistency-system";
+  }
   if (SYNTHETIC_STAGE_RE.test(stageId)) {
     const ok = files.every(
       (f) =>
@@ -422,6 +582,31 @@ export function evaluateAutoMergeEligibility(
     changedFiles.some((f) => VIRTUAL_CREATOR_CONTENT_FACTORY_LOCKFILE_RE.test(f))
   ) {
     deny("LOCKFILE_DENIED", "Content Factory auto-merge denies lockfile changes");
+  }
+
+  if (
+    ctx.stage.id === VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID &&
+    changedFiles.some((f) => PACKAGE_JSON_RE.test(f))
+  ) {
+    const pkgCheck = isConsistencySystemPackageJsonScriptOnlyChange({
+      before: ctx.packageJsonBefore,
+      after: ctx.packageJsonAfter,
+    });
+    if (!pkgCheck.ok) {
+      deny("PACKAGE_JSON_NOT_SCRIPT_ONLY", pkgCheck.detail);
+    } else {
+      reasons.push(`package.json script-only: ${pkgCheck.detail}`);
+    }
+  }
+
+  if (
+    ctx.stage.id === VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID &&
+    changedFiles.some((f) => VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_LOCKFILE_RE.test(f))
+  ) {
+    deny(
+      "LOCKFILE_DENIED",
+      "Consistency System auto-merge denies lockfile changes",
+    );
   }
 
   for (const f of changedFiles) {

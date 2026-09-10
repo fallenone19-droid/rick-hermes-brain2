@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-10T15:40:00Z",
+  "updatedAt": "2026-09-10T16:19:11.949773Z",
   "currentStageId": "virtual-creator-content-factory",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -868,6 +868,39 @@
       "notes": "PASS / COMPLETED \u2014 Content Factory infrastructure PASS (PR #35 a2154c0 + PR #36 9afe5be; AUTO_POLICY auto_e893c4126c9b4b6c; OpenAI review APPROVE rev_2f250f84e2dd44af; successful run_virtual-creator-content-factory_mtvnzym7_sys7; failed history preserved run_virtual-creator-content-factory_mtvntux6_hr20 AUDIT_FAILED/MODULE_NOT_FOUND; RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md / RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Source-output revalidation RUNTIME_STATE_ONLY (PR #36). Unexpected source change: NO. Do not rerun. Do not auto-approve again. Do not invent/start next Virtual Creator stage. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only.",
       "reviewCompleted": true,
       "reviewApproved": true
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:virtual-creator-consistency-system"
+      ],
+      "auditCommands": [
+        "npm run audit:virtual-creator-consistency-system"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": ".hermes/development/stages/virtual-creator-consistency-system.json",
+      "notes": "PLANNED \u2014 Consistency System Stage 1. Consumes Character Engine (canonical identity) + Content Factory packages. Detects/repairs drift across posts/prompts/scripts/captions/series/campaigns. No live posting/account creation/spend/publish/deploy. Stage-bound Stage 2.2 auto-approval + Stage 2.3 auto-merge class only \u2014 virtual_creator lane NOT mass-enabled.",
+      "reviewCompleted": false,
+      "reviewApproved": false,
+      "id": "virtual-creator-consistency-system",
+      "name": "Virtual Creator \u2014 Consistency System",
+      "lane": "virtual_creator",
+      "status": "PLANNED",
+      "sequence": 420,
+      "dependsOn": [
+        "virtual-creator-character-engine",
+        "virtual-creator-content-factory"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "humanGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true
     },
     {
       "smokeCommands": [],

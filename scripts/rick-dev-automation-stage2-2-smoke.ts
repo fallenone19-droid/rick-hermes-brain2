@@ -860,10 +860,12 @@ async function main() {
   // - synthetic automation-safe-* fixtures
   // - explicitly Stage-2.2-classified virtual-creator-character-engine
   // - explicitly Stage-2.2-classified virtual-creator-content-factory
+  // - explicitly Stage-2.2-classified virtual-creator-consistency-system
   const real = JSON.parse(fs.readFileSync(ROADMAP_PATH, "utf8")) as BuildRoadmap;
   const autoApprovalAllowlist = new Set([
     "virtual-creator-character-engine",
     "virtual-creator-content-factory",
+    "virtual-creator-consistency-system",
   ]);
   for (const s of real.stages) {
     if (s.id.startsWith("automation-safe-")) continue;
@@ -886,16 +888,16 @@ async function main() {
       `${s.id} must not be mass-enabled`,
     );
   }
-  // Lane must not be mass-enabled — only the classified Character Engine + Content Factory stages.
+  // Lane must not be mass-enabled — only classified VC stages.
   const vcLane = real.stages.filter((s) => s.lane === "virtual_creator");
-  assert.ok(vcLane.length >= 2);
+  assert.ok(vcLane.length >= 3);
   assert.equal(
     vcLane
       .filter((s) => s.autoApprovalEligible === true)
       .map((s) => s.id)
       .sort()
       .join(","),
-    "virtual-creator-character-engine,virtual-creator-content-factory",
+    "virtual-creator-character-engine,virtual-creator-consistency-system,virtual-creator-content-factory",
   );
   assert.equal(getStage(real, "learning-system-phase-a")?.status, "PASS");
   assert.equal(getStage(real, "books-stage7")?.status, "PASS");
@@ -923,8 +925,21 @@ async function main() {
     getStage(real, "virtual-creator-content-factory")?.reviewApproved,
     true,
   );
+  assert.equal(
+    getStage(real, "virtual-creator-consistency-system")?.autoApprovalEligible,
+    true,
+  );
+  assert.equal(
+    getStage(real, "virtual-creator-consistency-system")?.autoMergeEligible,
+    true,
+  );
+  assert.ok(
+    ["PLANNED", "APPROVED", "PASS"].includes(
+      getStage(real, "virtual-creator-consistency-system")?.status || "",
+    ),
+  );
   ok(
-    "mass-enable guard: only synthetic fixtures + classified virtual-creator-character-engine + virtual-creator-content-factory autoApprovalEligible",
+    "mass-enable guard: only synthetic fixtures + classified virtual-creator-character-engine + virtual-creator-content-factory + virtual-creator-consistency-system autoApprovalEligible",
   );
 
   console.log("\nSMOKE PASS — Stage 2.2");

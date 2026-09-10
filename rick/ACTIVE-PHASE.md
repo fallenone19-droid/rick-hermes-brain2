@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Virtual Creator Content Factory — PASS / COMPLETED (content-production infrastructure)** — reviewAfter STOP; next planned **NONE** (no further Virtual Creator stage invented)  
+**Current:** **Virtual Creator Consistency System — PLANNED (Stage 1)** — depends on Character Engine + Content Factory PASS; reviewAfter STOP after execution; do not invent further stages  
 **Updated:** 2026-09-10
 
 ## Books status (canonical)
@@ -24,9 +24,14 @@
   - Successful run: `run_virtual-creator-content-factory_mtvnzym7_sys7`
   - Failed history preserved: `run_virtual-creator-content-factory_mtvntux6_hr20` (AUDIT_FAILED / MODULE_NOT_FOUND)
   - Deterministic validation: **PASS** · Security: **PASS** · Autonomy: **PASS** · Source-output revalidation: **RUNTIME_STATE_ONLY** (PR #36)
-  - Do **not** rerun · Do **not** re-auto-approve · Do **not** invent/start next Virtual Creator stage
-- **NEXT APPROVED STAGE: NONE**
-- **AUTO-CONTINUE: NO** (real stages; reviewAfter=true)
+  - Do **not** rerun · Do **not** re-auto-approve
+- Virtual Creator Consistency System: **PLANNED** — consistency infrastructure only (Stage 1)
+  - Depends on: Character Engine PASS + Content Factory PASS
+  - Consumes Character Engine (canonical identity) + Content Factory (packages); does not replace either
+  - No live posting / account creation / spend / publish / deploy
+  - Stage-bound auto-approval + auto-merge class only — `virtual_creator` lane NOT mass-enabled
+- **NEXT APPROVED STAGE: NONE** (Consistency System remains PLANNED until auto-approval / explicit approve)
+- **AUTO-CONTINUE: NO** until Consistency System is APPROVED (reviewAfter=true after PASS)
 
 ## Development automation
 - Stage 2: **PASS** — persistent unattended loop
@@ -37,9 +42,9 @@
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Last completed real stage: **virtual-creator-content-factory**
-- Next planned real stage: **NONE** (no remaining PLANNED roadmap stage; deferred stages stay DEFERRED)
-- Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or invent a new Virtual Creator stage
+- Next planned real stage: **virtual-creator-consistency-system**
+- Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or invent additional Virtual Creator stages beyond Consistency System Stage 1
 
-**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no inventing next Virtual Creator stage · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Content Factory.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no inventing stages beyond Consistency System Stage 1 · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Consistency System.
 
 OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).
