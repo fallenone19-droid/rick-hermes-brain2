@@ -44,6 +44,12 @@ export type AutoMergeContext = {
   changedFiles?: string[] | null;
   stageCanonical?: boolean;
   internalDevelopmentOnly?: boolean;
+  /**
+   * Content Factory stage-bound package.json script-only validation inputs.
+   * Required (fail closed) when changedFiles includes package.json for that stage.
+   */
+  packageJsonBefore?: Record<string, unknown> | null;
+  packageJsonAfter?: Record<string, unknown> | null;
 };
 
 export type AutoMergeEligibilityResult = {
@@ -141,9 +147,32 @@ const VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE =
 const VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE =
   /^(src\/lib\/rick-virtual-creator\/content-factory\/|scripts\/rick-virtual-creator-content-factory|RICK_VIRTUAL_CREATOR_CONTENT_FACTORY|\.hermes\/development\/(stages\/virtual-creator-content-factory\.json|reports\/.*content.?factory)|vault\/RICK\/Virtual Creator\/)/i;
 
-/** Package/lockfile changes are never part of this stage-bound safe class. */
-const VIRTUAL_CREATOR_CONTENT_FACTORY_DENY_RE =
-  /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i;
+/** Lockfiles are never auto-merge eligible for Content Factory. */
+const VIRTUAL_CREATOR_CONTENT_FACTORY_LOCKFILE_RE =
+  /(^|\/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i;
+
+const PACKAGE_JSON_RE = /(^|\/)package\.json$/i;
+
+/**
+ * Exact npm script keys Content Factory may add/update via package.json.
+ * No other package.json field may change.
+ */
+export const CONTENT_FACTORY_ALLOWED_PACKAGE_SCRIPTS = [
+  "smoke:virtual-creator-content-factory",
+  "audit:virtual-creator-content-factory",
+] as const;
+
+/**
+ * Stage-bound plumbing paths allowed with Content Factory handoff repair only.
+ * Exact set — not a broad orchestrator / Character Engine core allow.
+ */
+const VIRTUAL_CREATOR_CONTENT_FACTORY_PLUMBING_ALLOW = new Set([
+  "scripts/rick-virtual-creator-character-engine-smoke.ts",
+  "scripts/rick-virtual-creator-character-engine-audit.ts",
+  "src/lib/rick-dev-orchestrator/merge-policy.ts",
+  "src/lib/rick-dev-orchestrator/stage-runner.ts",
+  "scripts/rick-dev-automation-stage2-3-smoke.ts",
+]);
 
 export function isVirtualCreatorCharacterEngineSafePath(file: string): boolean {
   return (
@@ -153,10 +182,110 @@ export function isVirtualCreatorCharacterEngineSafePath(file: string): boolean {
 }
 
 export function isVirtualCreatorContentFactorySafePath(file: string): boolean {
-  return (
-    VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE.test(file) &&
-    !VIRTUAL_CREATOR_CONTENT_FACTORY_DENY_RE.test(file)
+  if (VIRTUAL_CREATOR_CONTENT_FACTORY_LOCKFILE_RE.test(file)) return false;
+  if (PACKAGE_JSON_RE.test(file)) return false;
+  if (VIRTUAL_CREATOR_CONTENT_FACTORY_PLUMBING_ALLOW.has(file)) return true;
+  return VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE.test(file);
+}
+
+/**
+ * Deterministic Content Factory package.json script-only rule.
+ * PASS only when top-level fields other than `scripts` are identical and the
+ * only script key adds/updates are the two Content Factory smoke/audit keys.
+ */
+export function isContentFactoryPackageJsonScriptOnlyChange(opts: {
+  before: Record<string, unknown> | null | undefined;
+  after: Record<string, unknown> | null | undefined;
+}): { ok: boolean; detail: string } {
+  const before = opts.before && typeof opts.before === "object" ? opts.before : null;
+  const after = opts.after && typeof opts.after === "object" ? opts.after : null;
+  if (!before || !after) {
+    return { ok: false, detail: "package.json before/after required for script-only check" };
+  }
+
+  const beforeKeys = Object.keys(before).sort();
+  const afterKeys = Object.keys(after).sort();
+  if (beforeKeys.join("|") !== afterKeys.join("|")) {
+    return {
+      ok: false,
+      detail: `package.json top-level keys changed: ${beforeKeys.join(",")} → ${afterKeys.join(",")}`,
+    };
+  }
+
+  for (const key of beforeKeys) {
+    if (key === "scripts") continue;
+    if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) {
+      return {
+        ok: false,
+        detail: `package.json field '${key}' changed (only scripts allowed)`,
+      };
+    }
+  }
+
+  const beforeScripts =
+    before.scripts && typeof before.scripts === "object" && !Array.isArray(before.scripts)
+      ? (before.scripts as Record<string, unknown>)
+      : {};
+  const afterScripts =
+    after.scripts && typeof after.scripts === "object" && !Array.isArray(after.scripts)
+      ? (after.scripts as Record<string, unknown>)
+      : {};
+
+  const beforeScriptKeys = Object.keys(beforeScripts).sort();
+  const afterScriptKeys = Object.keys(afterScripts).sort();
+  const allowed = new Set<string>(CONTENT_FACTORY_ALLOWED_PACKAGE_SCRIPTS);
+
+  for (const key of afterScriptKeys) {
+    const prior = beforeScripts[key];
+    const next = afterScripts[key];
+    if (prior === undefined) {
+      if (!allowed.has(key)) {
+        return {
+          ok: false,
+          detail: `package.json scripts added disallowed key '${key}'`,
+        };
+      }
+      continue;
+    }
+    if (JSON.stringify(prior) !== JSON.stringify(next)) {
+      if (!allowed.has(key)) {
+        return {
+          ok: false,
+          detail: `package.json scripts modified disallowed key '${key}'`,
+        };
+      }
+    }
+  }
+
+  for (const key of beforeScriptKeys) {
+    if (!(key in afterScripts)) {
+      return {
+        ok: false,
+        detail: `package.json scripts removed key '${key}' (removals not allowed)`,
+      };
+    }
+  }
+
+  const changedScriptKeys = afterScriptKeys.filter(
+    (k) => JSON.stringify(beforeScripts[k]) !== JSON.stringify(afterScripts[k]),
   );
+  if (changedScriptKeys.length === 0) {
+    return {
+      ok: false,
+      detail: "package.json listed but scripts are unchanged",
+    };
+  }
+  if (!changedScriptKeys.every((k) => allowed.has(k))) {
+    return {
+      ok: false,
+      detail: `package.json script changes not limited to Content Factory keys: ${changedScriptKeys.join(",")}`,
+    };
+  }
+
+  return {
+    ok: true,
+    detail: `script-only Content Factory keys: ${changedScriptKeys.join(",")}`,
+  };
 }
 
 export function classifySafeAutoMergeClass(
@@ -170,9 +299,18 @@ export function classifySafeAutoMergeClass(
       : "unknown";
   }
   if (stageId === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID) {
-    return files.every(isVirtualCreatorContentFactorySafePath)
-      ? "virtual-creator-content-factory"
-      : "unknown";
+    if (files.some((f) => VIRTUAL_CREATOR_CONTENT_FACTORY_LOCKFILE_RE.test(f))) {
+      return "unknown";
+    }
+    const packageJsonFiles = files.filter((f) => PACKAGE_JSON_RE.test(f));
+    if (packageJsonFiles.length > 1) return "unknown";
+    const rest = files.filter((f) => !PACKAGE_JSON_RE.test(f));
+    if (!rest.every(isVirtualCreatorContentFactorySafePath)) {
+      return "unknown";
+    }
+    // package.json may accompany CF files; content validated in evaluateAutoMergeEligibility.
+    if (rest.length === 0 && packageJsonFiles.length === 0) return "unknown";
+    return "virtual-creator-content-factory";
   }
   if (SYNTHETIC_STAGE_RE.test(stageId)) {
     const ok = files.every(
@@ -260,6 +398,28 @@ export function evaluateAutoMergeEligibility(
       "SAFE_CLASS_UNKNOWN",
       "Changed files are not in an allowed safe auto-merge class",
     );
+  }
+
+  if (
+    ctx.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+    changedFiles.some((f) => PACKAGE_JSON_RE.test(f))
+  ) {
+    const pkgCheck = isContentFactoryPackageJsonScriptOnlyChange({
+      before: ctx.packageJsonBefore,
+      after: ctx.packageJsonAfter,
+    });
+    if (!pkgCheck.ok) {
+      deny("PACKAGE_JSON_NOT_SCRIPT_ONLY", pkgCheck.detail);
+    } else {
+      reasons.push(`package.json script-only: ${pkgCheck.detail}`);
+    }
+  }
+
+  if (
+    ctx.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+    changedFiles.some((f) => VIRTUAL_CREATOR_CONTENT_FACTORY_LOCKFILE_RE.test(f))
+  ) {
+    deny("LOCKFILE_DENIED", "Content Factory auto-merge denies lockfile changes");
   }
 
   for (const f of changedFiles) {
