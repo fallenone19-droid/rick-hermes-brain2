@@ -9,8 +9,9 @@
 - Historical land: PR #31 (`1cf34fd`) — durable static reconcile (no re-execution)
 - Run: `run_virtual-creator-character-engine_mtutiu16_t2sg`
 - Evidence: `RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md`, `RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_AUDIT.md`
-- Content factory started: **NO**
-- Next planned: `virtual-creator-content-factory` (**PLANNED / NOT APPROVED**)
+- Content factory started: **YES** — now **PASS / COMPLETED** (historical; do not re-execute)
+- Next planned after Character Engine (historical): `virtual-creator-content-factory` — now **PASS / COMPLETED**
+- Current next planned: **NONE**
 - Next approved: **NONE**
 
 ## Safety (unchanged)

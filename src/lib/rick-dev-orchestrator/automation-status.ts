@@ -264,6 +264,14 @@ export async function formatAutomationStatus(opts?: {
         : "NOT EXECUTED"
     }`,
     "",
+    "VIRTUAL CREATOR CONTENT FACTORY:",
+    `  ${getStage(roadmap, "virtual-creator-content-factory")?.status || "missing"} / ${
+      getStage(roadmap, "virtual-creator-content-factory")?.status === "PASS" ||
+      getStage(roadmap, "virtual-creator-content-factory")?.status === "COMPLETE"
+        ? "COMPLETED"
+        : "NOT EXECUTED"
+    }`,
+    "",
     "SAFETY:",
     "  platform writes: DISABLED",
     "  spend: DISABLED",

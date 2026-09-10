@@ -1,11 +1,11 @@
-# Development Checkpoint
+# Current Checkpoint
 
 > Canonical: `.hermes/development/CURRENT_CHECKPOINT.json`
 
-- Last stage: virtual-creator-character-engine
+- Last stage: virtual-creator-content-factory
 - Status: PASS
 - Next approved: None
-- Next planned: virtual-creator-content-factory (PLANNED / NOT APPROVED)
+- Next planned: NONE (no remaining PLANNED roadmap stage)
 - Review required: True
 
 ## Safety
@@ -13,3 +13,5 @@
 - Spend: DISABLED
 - Publish: DISABLED
 - Deploy: DISABLED
+- Money gate: NOT_CLEARED
+- Hardware: NOT_CLEARED
