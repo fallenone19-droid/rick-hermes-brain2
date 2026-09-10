@@ -143,6 +143,21 @@ export {
 } from "./source-output";
 export type { SourceOutputClass } from "./source-output";
 export {
+  captureSourceBaseline,
+  attributeSourceChangesSinceBaseline,
+  baselineFromKnownCommit,
+  hashSourceBaseline,
+  collectorForbidsHeadTildeFallback,
+  applyBaselineToAutomationState,
+  applyBaselineToDevelopmentOutput,
+  toPersistedSourceBaseline,
+} from "./source-baseline";
+export type {
+  SourceRunBaseline,
+  SourceAttributionResult,
+  PersistedSourceBaseline,
+} from "./source-baseline";
+export {
   loadDevelopmentOutput,
   saveDevelopmentOutput,
   emptyDevelopmentOutput,

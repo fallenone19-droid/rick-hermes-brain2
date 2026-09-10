@@ -31,6 +31,11 @@ export type DevelopmentOutputManifest = {
   runId: string | null;
   stageId: string | null;
   baseCommit: string | null;
+  /** Explicit source-output baseline (same as baseCommit when captured at run start). */
+  sourceBaseCommit: string | null;
+  sourceBaseTreeHash: string | null;
+  sourceFinalCommit: string | null;
+  sourceDiffHash: string | null;
   branch: string | null;
   targetBranch: string;
   changedFiles: string[];
@@ -73,6 +78,10 @@ export function emptyDevelopmentOutput(
     runId: null,
     stageId: null,
     baseCommit: null,
+    sourceBaseCommit: null,
+    sourceBaseTreeHash: null,
+    sourceFinalCommit: null,
+    sourceDiffHash: null,
     branch: null,
     targetBranch: "main",
     changedFiles: [],

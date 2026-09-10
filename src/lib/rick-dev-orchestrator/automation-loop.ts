@@ -41,7 +41,17 @@ import { hashStopPacket } from "./notifications";
 import {
   clearDevelopmentOutputIfMerged,
   loadDevelopmentOutput,
+  saveDevelopmentOutput,
 } from "./development-output";
+import {
+  applyBaselineToAutomationState,
+  applyBaselineToDevelopmentOutput,
+  attributeSourceChangesSinceBaseline,
+  baselineFromKnownCommit,
+  toPersistedSourceBaseline,
+  readHeadCommit,
+} from "./source-baseline";
+import { upsertRun } from "./stage-state";
 import {
   FixturePrHandoffDriver,
   prepareDevelopmentPrHandoff,
@@ -215,6 +225,295 @@ async function tryNotify(opts: {
   }
 }
 
+/**
+ * Re-attribute source output for an existing PASS run using its run baseline
+ * (gitCommitBefore / sourceBaseCommit). Does not re-execute the stage.
+ */
+async function tryContinueAfterSourceBaselineRepair(opts: {
+  automation: AutomationState;
+  stageId: string;
+  freshness: RepoFreshnessResult;
+  fixtureFilesChanged?: string[];
+  expectSourceChanges?: boolean;
+  silentNotify?: boolean;
+  prDriver?: PrHandoffDriver | null;
+}): Promise<{
+  handled: boolean;
+  ok: boolean;
+  exitCode: number;
+  decision: string;
+  detail: string;
+  automation: AutomationState;
+  extraLines: string[];
+}> {
+  const extraLines: string[] = [];
+  const runs = await loadRuns();
+  const last =
+    runs.find(
+      (r) =>
+        r.stageId === opts.stageId &&
+        r.stageResult === "PASS" &&
+        (r.status === "PASS" ||
+          r.status === "REVIEW_REQUIRED" ||
+          r.status === "COMPLETE"),
+    ) || runs.find((r) => r.stageId === opts.stageId && r.stageResult === "PASS");
+
+  if (!last) {
+    return {
+      handled: false,
+      ok: false,
+      exitCode: 1,
+      decision: "STOP_BLOCKED",
+      detail: "No PASS run to re-attribute",
+      automation: opts.automation,
+      extraLines,
+    };
+  }
+
+  const pending = await loadPendingReview();
+  if (
+    pending.stageId === opts.stageId &&
+    pending.status !== "APPLIED" &&
+    pending.status !== "APPROVED"
+  ) {
+    return {
+      handled: false,
+      ok: false,
+      exitCode: 1,
+      decision: "STOP_BLOCKED",
+      detail: `Pending review not APPROVE/APPLIED (${pending.status})`,
+      automation: opts.automation,
+      extraLines,
+    };
+  }
+
+  // Retry baseline = current checkout HEAD (prior CF implementation already on main).
+  // Do not inherit the historical run's pre-merge parent commit.
+  const baseCommit =
+    readHeadCommit() ||
+    opts.freshness.finalBaseCommit ||
+    last.sourceBaseCommit ||
+    last.gitCommitBefore;
+
+  if (!baseCommit) {
+    return {
+      handled: false,
+      ok: false,
+      exitCode: 1,
+      decision: "STOP_BLOCKED",
+      detail: "Missing source baseline commit on PASS run",
+      automation: opts.automation,
+      extraLines,
+    };
+  }
+
+  const baseline = baselineFromKnownCommit({
+    runId: last.runId,
+    stageId: last.stageId,
+    baseCommit,
+    branch: last.branch,
+    startedAt: new Date().toISOString(),
+  });
+  extraLines.push(
+    `retry baseline from current HEAD: ${baseCommit.slice(0, 8)} (not historical parent)`,
+  );
+
+  const liveAttr = attributeSourceChangesSinceBaseline({ baseline });
+  const changedForClass =
+    opts.fixtureFilesChanged !== undefined
+      ? opts.fixtureFilesChanged
+      : liveAttr.changedFiles;
+
+  const finalAttr = {
+    ...liveAttr,
+    changedFiles: changedForClass,
+  };
+
+  last.filesChanged = changedForClass;
+  last.sourceBaseCommit = baseline.baseCommit;
+  last.sourceBaseTreeHash = baseline.baseTreeHash;
+  last.sourceFinalCommit = liveAttr.sourceFinalCommit;
+  last.sourceDiffHash = liveAttr.sourceDiffHash;
+  await upsertRun(last);
+
+  let automation = applyBaselineToAutomationState(
+    opts.automation,
+    toPersistedSourceBaseline(finalAttr),
+  );
+
+  const stageSpec = await loadStageSpec(opts.stageId);
+
+  const sourceClass = classifySourceOutput({
+    changedFiles: changedForClass,
+    stageSpec,
+    expectsSourceChanges:
+      opts.expectSourceChanges === true ||
+      Boolean(stageSpec?.scopeAllowPrefixes?.length) ||
+      changedForClass.length === 0,
+  });
+
+  extraLines.push(
+    `source baseline repair: base=${baseline.baseCommit.slice(0, 8)} files=${changedForClass.length} class=${sourceClass.classification} blocked=${sourceClass.blocked}`,
+  );
+
+  automation = applyBaselineToAutomationState(
+    automation,
+    toPersistedSourceBaseline(finalAttr),
+  );
+  await saveDevelopmentOutput(
+    applyBaselineToDevelopmentOutput(await loadDevelopmentOutput(), finalAttr),
+  );
+
+  if (sourceClass.blocked) {
+    automation = {
+      ...automation,
+      state: "BLOCKED",
+      pausedReason: "UNEXPECTED_SOURCE_CHANGE",
+      nextRequiredAction: "INSPECT_SOURCE_OUTPUT",
+      currentStageId: opts.stageId,
+    };
+    extraLines.push(
+      `STOP — source output still blocked after baseline repair: ${sourceClass.reasons.join("; ")}`,
+    );
+    return {
+      handled: true,
+      ok: true,
+      exitCode: 0,
+      decision: "STOP_BLOCKED",
+      detail: sourceClass.reasons.join("; "),
+      automation,
+      extraLines,
+    };
+  }
+
+  // Clear block — continue handoff / progression without re-running stage
+  const roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
+  const stage = getStage(roadmap, opts.stageId);
+  if (!stage) {
+    return {
+      handled: true,
+      ok: false,
+      exitCode: 1,
+      decision: "STOP_BLOCKED",
+      detail: `Stage not found: ${opts.stageId}`,
+      automation,
+      extraLines,
+    };
+  }
+
+  const reviewDecision = "APPROVE";
+  const prog = await trySafeAutoProgression({
+    roadmap,
+    completedStageId: opts.stageId,
+    priorReviewDecision: reviewDecision,
+    priorReviewId: pending.reviewId,
+    deterministicValidationStatus: reviewDecision,
+    sourceCommit: opts.freshness.finalBaseCommit,
+    unexpectedDirty: Boolean(
+      opts.freshness.unexpectedDirtyFiles &&
+        opts.freshness.unexpectedDirtyFiles.length > 0,
+    ),
+    silentNotify: opts.silentNotify,
+  });
+  extraLines.push(
+    `auto-progression: ${prog.autoApproval} next=${prog.nextStageId} gates=${prog.blockingGates.join(",") || "none"} continue=${prog.mayAutoContinue}`,
+  );
+
+  if (
+    sourceClass.classification === "SOURCE_CHANGE_EXPECTED" &&
+    changedForClass.length > 0
+  ) {
+    const handoff = await prepareDevelopmentPrHandoff({
+      runId: last.runId,
+      stage,
+      stageSpec,
+      baseCommit: baseline.baseCommit,
+      branch: stageBranchName(stage, last.runId),
+      changedFiles: changedForClass,
+      verifiedFiles: changedForClass.filter((f) =>
+        sourceClass.changedFiles.includes(f),
+      ),
+      testResults: last.smokeResults.map((r) => ({
+        command: r.command,
+        result: r.ok ? "PASS" : "FAIL",
+      })),
+      auditResults: last.auditResults.map((a) => ({
+        command: a.command,
+        result: a.ok ? "PASS" : "FAIL",
+      })),
+      reviewDecision,
+      deterministicValidation: reviewDecision,
+      policyValidation: "PASS",
+      sourceClassification: sourceClass.classification,
+      nextPlannedStage: prog.nextStageId,
+      autoApprovalDecision: `${prog.autoApproval}:${prog.nextStageId || "none"}`,
+      driver: opts.prDriver || undefined,
+    });
+    extraLines.push(
+      `PR handoff: ok=${handoff.ok} status=${handoff.manifest.status} pr=${handoff.manifest.prId || "none"}`,
+    );
+    if (handoff.waitingMerge) {
+      automation = {
+        ...automation,
+        state: "WAITING_MERGE",
+        pausedReason: null,
+        nextRequiredAction: "WAIT_FOR_MERGE",
+        currentStageId: opts.stageId,
+        resumePoint: "WAITING_MERGE",
+      };
+      return {
+        handled: true,
+        ok: true,
+        exitCode: 0,
+        decision: "WAIT_FOR_MERGE",
+        detail: "PR handoff waiting merge after baseline repair",
+        automation,
+        extraLines,
+      };
+    }
+  } else {
+    extraLines.push(
+      `PR handoff: NOT REQUIRED (source=${sourceClass.classification} files=${changedForClass.length})`,
+    );
+  }
+
+  automation = markCompletion(
+    {
+      ...automation,
+      state: "COMPLETE",
+      pausedReason: null,
+      resumePoint: null,
+      nextRequiredAction: prog.mayAutoContinue
+        ? "AUTO_CONTINUE_NEXT"
+        : "NONE",
+      currentStageId: opts.stageId,
+      lastSuccessfulRunId: last.runId,
+    },
+    buildIdempotencyKey({
+      runId: last.runId,
+      stageId: opts.stageId,
+      operation: "source_baseline_repair_complete",
+    }),
+  );
+  extraLines.push("STOP — no preauthorized auto-continue (baseline repair).");
+  extraLines.push("NEXT STAGE STARTED: NO");
+
+  return {
+    handled: true,
+    ok: true,
+    exitCode: 0,
+    decision: "SOURCE_BASELINE_REPAIR",
+    detail: `source=${sourceClass.classification}; PR ${
+      sourceClass.classification === "SOURCE_CHANGE_EXPECTED" &&
+      changedForClass.length > 0
+        ? "attempted"
+        : "NOT REQUIRED"
+    }`,
+    automation,
+    extraLines,
+  };
+}
+
 export async function runAutomationLoop(
   opts: AutomationLoopOptions = {},
 ): Promise<AutomationLoopResult> {
@@ -313,6 +612,77 @@ export async function runAutomationLoop(
     else roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
   }
 
+  // Source-output baseline repair — before resume decision so IDLE+pausedReason
+  // or BLOCKED UNEXPECTED_SOURCE_CHANGE both re-attribute without re-running.
+  const sourceBlockStageId =
+    automation.currentStageId ||
+    (await loadPendingReview()).stageId ||
+    automation.sourceBaseline?.stageId ||
+    null;
+  if (
+    automation.pausedReason === "UNEXPECTED_SOURCE_CHANGE" &&
+    sourceBlockStageId &&
+    (automation.state === "BLOCKED" ||
+      automation.state === "IDLE" ||
+      automation.state === "FAILED" ||
+      automation.state === "COMPLETE")
+  ) {
+    const repaired = await tryContinueAfterSourceBaselineRepair({
+      automation: {
+        ...automation,
+        currentStageId: sourceBlockStageId,
+      },
+      stageId: sourceBlockStageId,
+      freshness,
+      fixtureFilesChanged: opts.fixtureFilesChanged,
+      expectSourceChanges: opts.expectSourceChanges,
+      silentNotify: opts.silentNotify,
+      prDriver:
+        opts.prDriver ||
+        (opts.fixtureMode ? new FixturePrHandoffDriver() : null),
+    });
+    lines.push(...repaired.extraLines);
+    if (repaired.handled) {
+      const last: AutomationLastRun = {
+        wakeId,
+        startedAt: automation.updatedAt,
+        completedAt: new Date().toISOString(),
+        result: repaired.decision,
+        state: repaired.automation.state,
+        stageId: repaired.automation.currentStageId,
+        decision: repaired.decision,
+        sourceCommit: freshness.finalBaseCommit,
+        originMainCommit: freshness.originMainHead,
+        detail: repaired.detail.slice(0, 500),
+        booksStage7Executed: false,
+        sourceBaseCommit:
+          repaired.automation.sourceBaseline?.baseCommit ?? null,
+        sourceBaseTreeHash:
+          repaired.automation.sourceBaseline?.baseTreeHash ?? null,
+        sourceFinalCommit:
+          repaired.automation.sourceBaseline?.sourceFinalCommit ?? null,
+        sourceDiffHash:
+          repaired.automation.sourceBaseline?.sourceDiffHash ?? null,
+        changedFiles: repaired.automation.sourceBaseline?.changedFiles ?? [],
+      };
+      await recordAutomationWake(last);
+      await saveAutomationState(repaired.automation);
+      return {
+        ok: repaired.ok,
+        exitCode: repaired.exitCode,
+        decision: repaired.decision,
+        detail: [...lines].join("\n"),
+        wakeId,
+        automation: repaired.automation,
+        freshness,
+        stagesRun: 0,
+        booksStage7Executed: false,
+        text: [...lines].join("\n"),
+      };
+    }
+    automation = repaired.automation;
+  }
+
   // Quota resume
   const resume = await loadResumeState();
   if (resume) {
@@ -403,6 +773,13 @@ export async function runAutomationLoop(
       originMainCommit: freshness.originMainHead,
       detail: result.detail.slice(0, 500),
       booksStage7Executed: false,
+      sourceBaseCommit: result.automation.sourceBaseline?.baseCommit ?? null,
+      sourceBaseTreeHash:
+        result.automation.sourceBaseline?.baseTreeHash ?? null,
+      sourceFinalCommit:
+        result.automation.sourceBaseline?.sourceFinalCommit ?? null,
+      sourceDiffHash: result.automation.sourceBaseline?.sourceDiffHash ?? null,
+      changedFiles: result.automation.sourceBaseline?.changedFiles ?? [],
     };
     await recordAutomationWake(last);
     await saveAutomationState(result.automation);
@@ -415,6 +792,37 @@ export async function runAutomationLoop(
   };
 
   if (decision.action === "STOP_BLOCKED") {
+    const isSourceAttrBlock =
+      (automation.pausedReason === "UNEXPECTED_SOURCE_CHANGE" ||
+        decision.reason === "UNEXPECTED_SOURCE_CHANGE") &&
+      Boolean(automation.currentStageId);
+
+    if (isSourceAttrBlock && automation.currentStageId) {
+      const repaired = await tryContinueAfterSourceBaselineRepair({
+        automation,
+        stageId: automation.currentStageId,
+        freshness,
+        fixtureFilesChanged: opts.fixtureFilesChanged,
+        expectSourceChanges: opts.expectSourceChanges,
+        silentNotify: opts.silentNotify,
+        prDriver:
+          opts.prDriver ||
+          (opts.fixtureMode ? new FixturePrHandoffDriver() : null),
+      });
+      lines.push(...repaired.extraLines);
+      if (repaired.handled) {
+        return finish({
+          ok: repaired.ok,
+          exitCode: repaired.exitCode,
+          decision: repaired.decision,
+          detail: repaired.detail,
+          automation: repaired.automation,
+          freshness,
+          stagesRun: 0,
+        });
+      }
+    }
+
     automation = {
       ...automation,
       state: "BLOCKED",
@@ -1155,10 +1563,53 @@ export async function runAutomationLoop(
 
     // Stage 2.2 — source output classification + optional PR handoff
     const stageSpec = await loadStageSpec(last.stageId);
-    const filesChanged =
+    let filesChanged =
       opts.fixtureFilesChanged ||
       last.filesChanged ||
       [];
+    let sourceBaseCommit =
+      last.sourceBaseCommit ||
+      last.gitCommitBefore ||
+      automation.sourceBaseline?.baseCommit ||
+      freshness.finalBaseCommit ||
+      null;
+
+    // Re-attribute from run baseline when present (never HEAD~1).
+    if (!opts.fixtureFilesChanged && sourceBaseCommit) {
+      try {
+        const baseline = baselineFromKnownCommit({
+          runId: last.runId,
+          stageId: last.stageId,
+          baseCommit: sourceBaseCommit,
+          branch: last.branch,
+          startedAt: last.startedAt,
+        });
+        const attr = attributeSourceChangesSinceBaseline({ baseline });
+        filesChanged = attr.changedFiles;
+        last.filesChanged = filesChanged;
+        last.sourceBaseCommit = baseline.baseCommit;
+        last.sourceBaseTreeHash = baseline.baseTreeHash;
+        last.sourceFinalCommit = attr.sourceFinalCommit;
+        last.sourceDiffHash = attr.sourceDiffHash;
+        await upsertRun(last);
+        automation = applyBaselineToAutomationState(
+          automation,
+          toPersistedSourceBaseline(attr),
+        );
+        await saveDevelopmentOutput(
+          applyBaselineToDevelopmentOutput(
+            await loadDevelopmentOutput(),
+            attr,
+          ),
+        );
+        sourceBaseCommit = baseline.baseCommit;
+      } catch (e) {
+        lines.push(
+          `source baseline attribution failed: ${e instanceof Error ? e.message : "unknown"}`,
+        );
+      }
+    }
+
     const sourceClass = classifySourceOutput({
       changedFiles: filesChanged,
       stageSpec,
@@ -1168,7 +1619,7 @@ export async function runAutomationLoop(
         filesChanged.length === 0,
     });
     lines.push(
-      `source output: ${sourceClass.classification} blocked=${sourceClass.blocked}`,
+      `source output: ${sourceClass.classification} blocked=${sourceClass.blocked} base=${(sourceBaseCommit || "none").slice(0, 8)} files=${filesChanged.length}`,
     );
 
     if (sourceClass.blocked) {
@@ -1215,7 +1666,7 @@ export async function runAutomationLoop(
         runId: last.runId,
         stage,
         stageSpec,
-        baseCommit: freshness.finalBaseCommit || "unknown",
+        baseCommit: sourceBaseCommit || freshness.finalBaseCommit || "unknown",
         branch: stageBranchName(stage, last.runId),
         changedFiles: filesChanged,
         verifiedFiles: filesChanged.filter((f) =>

@@ -21,6 +21,12 @@ export type AutomationLastRun = {
   originMainCommit: string | null;
   detail: string;
   booksStage7Executed: false;
+  /** Mirrored source-output baseline for fresh-process reconstruction. */
+  sourceBaseCommit?: string | null;
+  sourceBaseTreeHash?: string | null;
+  sourceFinalCommit?: string | null;
+  sourceDiffHash?: string | null;
+  changedFiles?: string[];
 };
 
 export async function loadLastRun(): Promise<AutomationLastRun | null> {
