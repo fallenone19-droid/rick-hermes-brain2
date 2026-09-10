@@ -23,7 +23,7 @@ PASS
 ## Baseline
 
 Branch: `cursor/nested-smoke-isolation-9e33`  
-HEAD: `a2956102e46ac52ebfa827561065db83167b1047`  
+HEAD: `8261384880f964de759264e358482e127514d209`  
 Last roadmap PASS: `virtual-creator-consistency-system`  
 Next planned: NONE  
 Next approved: NONE  
