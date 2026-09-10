@@ -17,7 +17,9 @@ import path from "node:path";
 
 function run(label: string, cmd: string, args: string[]): number {
   console.log(`\n--- ${label} ---`);
-  const r = spawnSync(cmd, args, { stdio: "inherit", shell: false });
+  // Never let durable-report opt-in pollute nested CE/CF/automation smokes.
+  const env = { ...process.env, RICK_WRITE_DURABLE_REPORT: "0" };
+  const r = spawnSync(cmd, args, { stdio: "inherit", shell: false, env });
   return r.status ?? 1;
 }
 
