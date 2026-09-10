@@ -838,8 +838,12 @@
       "notes": "PASS / COMPLETED \u2014 Character-system infrastructure PASS (PR #31 1cf34fd; AUTO_POLICY auto_69306a820b554ff1; OpenAI review APPROVE rev_03fbba48ffcb4c7d; run_virtual-creator-character-engine_mtutiu16_t2sg; RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_REPORT.md / RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE_AUDIT.md). Deterministic validation PASS. Security PASS. Autonomy PASS. Smoke/audit PASS. Do not rerun. Do not auto-approve again. Do not start virtual-creator-content-factory. Publishing/spend/deploy DISABLED. reviewAfter=true STOP. Stage 2.2+2.3 classification retained (autoApprovalEligible / stage-bound autoMergeEligible) for audit history only."
     },
     {
-      "smokeCommands": [],
-      "auditCommands": [],
+      "smokeCommands": [
+        "npm run smoke:virtual-creator-content-factory"
+      ],
+      "auditCommands": [
+        "npm run audit:virtual-creator-content-factory"
+      ],
       "regressionCommands": [],
       "stopConditions": [],
       "stageSpecRef": "stages/virtual-creator-content-factory.json",
@@ -852,13 +856,16 @@
         "virtual-creator-character-engine"
       ],
       "reviewAfter": true,
-      "allowedAutoContinue": false,
+      "allowedAutoContinue": true,
       "hardwareGate": false,
       "externalSetupGate": false,
       "moneyGate": false,
-      "autoApprovalEligible": false,
-      "autoMergeEligible": false,
-      "humanGate": false
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "humanGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "notes": "PLANNED / NOT APPROVED \u2014 Stage 2.2 auto-approval classified (autoApprovalEligible=true; requiresHumanReview=false; allowedAutoContinue=true) + Stage 2.3 stage-bound safe class (autoMergeEligible=true; paths limited to content-factory subtree/scripts/reports). Status remains PLANNED until policy auto-approves or Michael approves. Do not execute in classification-only changes. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy."
     },
     {
       "smokeCommands": [],

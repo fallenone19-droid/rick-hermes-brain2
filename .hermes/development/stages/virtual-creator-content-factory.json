@@ -1,0 +1,120 @@
+{
+  "id": "virtual-creator-content-factory",
+  "name": "Virtual Creator \u2014 Content Factory",
+  "lane": "virtual_creator",
+  "goal": "Build Rick's internal system for turning a canonical virtual creator into repeatable, consistent content packages for future social/video/image workflows. Internal content-production infrastructure only \u2014 no live posting, account creation, platform writes, paid ads, spending, or production deployment. Consumes virtual-creator-character-engine as canonical character context (no fork/duplication of Character Engine state).",
+  "requirements": [
+    "Roadmap stage virtual-creator-content-factory remains PLANNED / NOT APPROVED until Stage 2.2 auto-approval or Michael approves \u2014 classification does not execute the stage",
+    "Depends on virtual-creator-character-engine PASS / COMPLETED \u2014 consume bounded Content Context Package from Character Engine; do not duplicate or fork Character Engine state",
+    "Content Brief Engine: generate bounded briefs from character canon, visual bible, voice bible, target platform, content objective, audience, format, and trend/research inputs where available; support hook, premise, message, CTA, caption direction, visual direction, shot/scene direction, required canon context, prohibited/off-character elements",
+    "Content Idea Generator: structured candidate ideas for short-form video, image posts, carousels, captions, memes, lifestyle posts, story concepts, and future long-form concepts where applicable; ideas remain proposals until validated",
+    "Script / Caption Factory: bounded generation for short-form scripts, captions, hooks, titles, descriptions, comment/reply drafts, CTA variants \u2014 no direct live platform posting",
+    "Visual Prompt Factory: structured image/video prompt packages from Character Engine context, visual identity, wardrobe/style, setting, shot type, pose, lighting, consistency constraints, negative prompts, scene continuity",
+    "Canonical Content Package fields: contentId, creatorId, characterVersion, briefVersion, script/caption, visual prompt(s), platform target, format, intended objective, provenance, status, review findings, hashes/version",
+    "Content Validation checks at minimum: character consistency, voice consistency, visual consistency, contradiction with canon, platform-format mismatch, unsafe/misleading claims, unsupported factual claims, sponsorship/disclosure issues, duplicate/repetitive ideas, obvious low-quality output, prohibited impersonation/deception",
+    "Versioning / lifecycle states: DRAFT | IN_REVIEW | NEEDS_REPAIR | APPROVED_INTERNAL | REJECTED | ARCHIVED \u2014 model output never becomes APPROVED_INTERNAL automatically",
+    "Repair Workflow: bounded repair of failed packages while preserving original version, findings, repair reason, provenance, and hash history",
+    "Trend / research inputs may come from Rick's existing research systems with honest evidence labels LIVE | CACHED | FIXTURE | HEURISTIC | ESTIMATE \u2014 never silently mixed; no fake current-trend claims from fixtures",
+    "Transparency / safety: preserve fictional virtual-creator disclosure where platform/context requires it; no impersonation of a real person, fabricated endorsements, fabricated factual real-world experiences, deception that the virtual creator is a specific real human, evasion of AI disclosure rules, concealment of sponsorship, or live platform writes",
+    "Persist content briefs, candidate ideas, content packages, validation findings, repair history, versions, provenance, and Character Engine version used; deterministic retrieval by contentId / creatorId",
+    "Automation metadata (roadmap authority): status=PLANNED; reviewAfter=true; requiresHumanReview=false; allowedAutoContinue=true; autoApprovalEligible=true; autoMergeEligible=true \u2014 Stage 2.2 auto-approval + Stage 2.3 stage-bound Content Factory safe class classified. Do not execute during classification-only changes. Lane NOT mass-enabled. No live posting/account creation/spend/publish/deploy.",
+    "Acceptance tests must cover: brief creation; Character Engine context integration; short-form script package; caption package; image prompt package; video prompt package; canon mismatch detection; voice drift detection; visual drift detection; duplicate idea detection; unsupported factual claim flag; sponsorship/disclosure flag; fictional/transparency state persistence; repair workflow; version rollback/history; provenance/hash integrity; no direct platform write; no spend; no publish; no deploy"
+  ],
+  "deliverables": [
+    "src/lib/rick-virtual-creator/content-factory/ modules (brief engine, idea generator, script/caption factory, visual prompt factory, content package, validation, versioning/lifecycle, repair) without forking Character Engine state",
+    "Content Brief Engine + persistence",
+    "Content Idea Generator (proposal-only until validated)",
+    "Script / Caption Factory (bounded; no live posting)",
+    "Visual Prompt Factory (image + video prompt packages)",
+    "Canonical Content Package store + APIs with provenance/hashes",
+    "Content Validation engine covering consistency, claims, disclosure, duplicates, quality, impersonation/deception",
+    "Lifecycle states DRAFT | IN_REVIEW | NEEDS_REPAIR | APPROVED_INTERNAL | REJECTED | ARCHIVED + version history + rollback",
+    "Repair workflow preserving original version, findings, reason, provenance, hash history",
+    "Research/trend input adapter with LIVE|CACHED|FIXTURE|HEURISTIC|ESTIMATE evidence honesty",
+    "Character Engine Content Context Package consumer (bounded context only; Character Engine core read-only/canonical)",
+    "scripts/rick-virtual-creator-content-factory-smoke.ts (npm run smoke:virtual-creator-content-factory)",
+    "scripts/rick-virtual-creator-content-factory-audit.ts (npm run audit:virtual-creator-content-factory)",
+    "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_REPORT.md / RICK_VIRTUAL_CREATOR_CONTENT_FACTORY_AUDIT.md",
+    "Obsidian projection under RICK/Virtual Creator/ (derived; canonical JSON remains authoritative)"
+  ],
+  "forbiddenWork": [
+    "live posting / social platform writes",
+    "account creation on any platform",
+    "paid ads / autonomous spending",
+    "publish / deploy / production release",
+    "impersonation of a real person",
+    "deceptive claim that the virtual creator is a specific real human",
+    "fabricated endorsements or sponsorships",
+    "fabricating real-world experiences as factual",
+    "evading platform AI-content disclosure rules",
+    "concealing sponsorship / required disclosure",
+    "duplicating or forking Character Engine state instead of consuming bounded context",
+    "mutating Character Engine core outside content-factory/ under this stage's auto-merge class",
+    "silently mixing LIVE/CACHED/FIXTURE/HEURISTIC/ESTIMATE evidence or claiming fixture trends as current",
+    "treating model-generated content as APPROVED_INTERNAL without explicit ACCEPT",
+    "mass-enabling auto-approval/auto-merge for the virtual_creator lane",
+    "clearing hardware/money gates",
+    "weakening autonomy / cyber / money / publish / deploy gates",
+    "executing this stage as part of a classification-only change"
+  ],
+  "smokeCommands": [
+    "npm run smoke:virtual-creator-content-factory"
+  ],
+  "auditCommands": [
+    "npm run audit:virtual-creator-content-factory"
+  ],
+  "regressionCommands": [
+    "npm run smoke:virtual-creator-character-engine",
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run audit:cyber-stage1",
+    "npm run smoke:dev-automation-stage2-2",
+    "npm run smoke:dev-automation-stage2-3"
+  ],
+  "expectedReportFields": [
+    "CONTENT FACTORY: PASS/FAIL",
+    "CONTENT BRIEF ENGINE: PASS/FAIL",
+    "CONTENT IDEA GENERATOR: PASS/FAIL",
+    "SCRIPT / CAPTION FACTORY: PASS/FAIL",
+    "VISUAL PROMPT FACTORY: PASS/FAIL",
+    "CONTENT PACKAGE: PASS/FAIL",
+    "CONTENT VALIDATION: PASS/FAIL",
+    "CHARACTER ENGINE INTEGRATION: PASS/FAIL",
+    "TREND / RESEARCH EVIDENCE HONESTY: PASS/FAIL",
+    "VERSIONING / LIFECYCLE: PASS/FAIL",
+    "REPAIR WORKFLOW: PASS/FAIL",
+    "HASH / PROVENANCE: PASS/FAIL",
+    "FICTIONAL / TRANSPARENCY FLAG: PASS/FAIL",
+    "CONTENT STATUS STATES",
+    "LIVE PLATFORM WRITES: DISABLED",
+    "ACCOUNT CREATION: DISABLED",
+    "PAID ADS / SPEND: DISABLED",
+    "PUBLISH: DISABLED",
+    "DEPLOY: DISABLED",
+    "IMPERSONATION / DECEPTION: BLOCKED",
+    "AUTO-APPROVAL ELIGIBLE: YES",
+    "AUTO-MERGE ELIGIBLE: YES (stage-bound safe class only)",
+    "STAGE APPROVED: NO",
+    "STAGE EXECUTED: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Business Strategy"
+  ],
+  "stopCondition": "PLANNED until auto-approved or Michael approves \u2014 do not execute during classification-only changes. reviewAfter=true. allowedAutoContinue=true. autoApprovalEligible=true. autoMergeEligible=true (stage-bound content-factory paths only). Consumes Character Engine; no live posting, account creation, spend, publish, or deploy.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-virtual-creator/content-factory/",
+    "scripts/rick-virtual-creator-content-factory",
+    "RICK_VIRTUAL_CREATOR_CONTENT_FACTORY",
+    ".hermes/development/",
+    "rick/ACTIVE-PHASE.md",
+    "vault/RICK/",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate"
+  ]
+}

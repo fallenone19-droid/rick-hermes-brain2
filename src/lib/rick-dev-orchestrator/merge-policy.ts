@@ -17,6 +17,7 @@ export type SafeAutoMergeClass =
   | "orchestrator-plumbing"
   | "synthetic-automation-stage"
   | "virtual-creator-character-engine"
+  | "virtual-creator-content-factory"
   | "unknown";
 
 export type AutoMergeContext = {
@@ -122,17 +123,39 @@ const SYNTHETIC_STAGE_RE = /^automation-safe-/i;
 export const VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID =
   "virtual-creator-character-engine";
 
+/** Bound ONLY to virtual-creator-content-factory — not the virtual_creator lane. */
+export const VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID =
+  "virtual-creator-content-factory";
+
 const VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE =
-  /^(src\/lib\/rick-virtual-creator\/|scripts\/rick-virtual-creator-character-engine|RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE|\.hermes\/development\/(stages\/virtual-creator-character-engine\.json|reports\/.*virtual.?creator.?character.?engine)|vault\/RICK\/Virtual Creator\/)/i;
+  /^(src\/lib\/rick-virtual-creator\/(?!content-factory\/)|scripts\/rick-virtual-creator-character-engine|RICK_VIRTUAL_CREATOR_CHARACTER_ENGINE|\.hermes\/development\/(stages\/virtual-creator-character-engine\.json|reports\/.*virtual.?creator.?character.?engine)|vault\/RICK\/Virtual Creator\/)/i;
+
+/** Package/lockfile + Content Factory subtree are never part of Character Engine safe class. */
+const VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE =
+  /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$|content-factory\//i;
+
+/**
+ * Content Factory stage-bound paths only — Character Engine core remains read-only/canonical.
+ * Does NOT broadly allow src/lib/rick-virtual-creator/ outside content-factory/.
+ */
+const VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE =
+  /^(src\/lib\/rick-virtual-creator\/content-factory\/|scripts\/rick-virtual-creator-content-factory|RICK_VIRTUAL_CREATOR_CONTENT_FACTORY|\.hermes\/development\/(stages\/virtual-creator-content-factory\.json|reports\/.*content.?factory)|vault\/RICK\/Virtual Creator\/)/i;
 
 /** Package/lockfile changes are never part of this stage-bound safe class. */
-const VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE =
+const VIRTUAL_CREATOR_CONTENT_FACTORY_DENY_RE =
   /(^|\/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i;
 
 export function isVirtualCreatorCharacterEngineSafePath(file: string): boolean {
   return (
     VIRTUAL_CREATOR_CHARACTER_ENGINE_PATH_RE.test(file) &&
     !VIRTUAL_CREATOR_CHARACTER_ENGINE_DENY_RE.test(file)
+  );
+}
+
+export function isVirtualCreatorContentFactorySafePath(file: string): boolean {
+  return (
+    VIRTUAL_CREATOR_CONTENT_FACTORY_PATH_RE.test(file) &&
+    !VIRTUAL_CREATOR_CONTENT_FACTORY_DENY_RE.test(file)
   );
 }
 
@@ -144,6 +167,11 @@ export function classifySafeAutoMergeClass(
   if (stageId === VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID) {
     return files.every(isVirtualCreatorCharacterEngineSafePath)
       ? "virtual-creator-character-engine"
+      : "unknown";
+  }
+  if (stageId === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID) {
+    return files.every(isVirtualCreatorContentFactorySafePath)
+      ? "virtual-creator-content-factory"
       : "unknown";
   }
   if (SYNTHETIC_STAGE_RE.test(stageId)) {

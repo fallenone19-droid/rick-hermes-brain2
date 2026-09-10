@@ -158,7 +158,9 @@ export {
   AUTO_MERGE_POLICY_VERSION,
   classifySafeAutoMergeClass,
   VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID,
+  VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID,
   isVirtualCreatorCharacterEngineSafePath,
+  isVirtualCreatorContentFactorySafePath,
 } from "./merge-policy";
 export {
   prepareDevelopmentPrHandoff,
