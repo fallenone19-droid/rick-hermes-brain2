@@ -117,6 +117,8 @@
     "smoke:dev-automation-stage2-2": "npx tsx scripts/rick-dev-automation-stage2-2-smoke.ts",
     "audit:dev-automation-stage2-2": "npx tsx scripts/rick-dev-automation-stage2-2-audit.ts",
     "smoke:source-output-baseline": "npx tsx scripts/rick-source-output-baseline-smoke.ts",
+    "smoke:nested-smoke-isolation": "npx tsx scripts/rick-nested-smoke-isolation-smoke.ts",
+    "audit:nested-smoke-isolation": "npx tsx scripts/rick-nested-smoke-isolation-audit.ts",
     "smoke:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-smoke.ts",
     "audit:dev-orchestrator-notifications-stage1": "npx tsx scripts/rick-dev-orchestrator-notifications-stage1-audit.ts",
     "smoke:dev-orchestrator-notifications-stage2": "npx tsx scripts/rick-dev-orchestrator-notifications-stage2-smoke.ts",

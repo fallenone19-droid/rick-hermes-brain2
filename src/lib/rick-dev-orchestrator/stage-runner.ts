@@ -44,6 +44,11 @@ import {
   resolveRepairAttempts,
 } from "./stage-policy";
 import {
+  ISOLATION_RESTORE_FAILED,
+  NESTED_TEST_STATE_POLLUTION,
+  runNpmScriptIsolated,
+} from "./test-isolation";
+import {
   emptyRun,
   ensureNoDuplicateActive,
   newRunId,
@@ -125,11 +130,45 @@ function parseCommand(line: string): { command: string; args: string[] } {
 
 function runCommand(
   line: string,
-  opts?: { timeoutMs?: number; fixture?: CommandResult },
+  opts?: {
+    timeoutMs?: number;
+    fixture?: CommandResult;
+    /** Isolate nested smoke/audit/regression so durable state is restored. */
+    isolate?: boolean;
+  },
 ): CommandResult {
   if (opts?.fixture) return opts.fixture;
-  const { command, args } = parseCommand(line);
   const started = Date.now();
+
+  // Nested automation smokes must not pollute durable tracked state.
+  if (opts?.isolate !== false) {
+    const iso = runNpmScriptIsolated(line, {
+      timeoutMs: opts?.timeoutMs ?? 600_000,
+      fixtureReview: true,
+      label: line,
+    });
+    const out = `${iso.stdout || ""}\n${iso.stderr || ""}`;
+    const isolationFailed =
+      iso.status === NESTED_TEST_STATE_POLLUTION ||
+      iso.status === ISOLATION_RESTORE_FAILED;
+    const exitCode = isolationFailed
+      ? 1
+      : (iso.exitCode ?? (iso.ok ? 0 : 1));
+    const summaryBase = summarizeOutput(out);
+    const summary = isolationFailed
+      ? `${iso.status}: ${iso.error || summaryBase}`
+      : summaryBase;
+    return {
+      command: line,
+      args: parseCommand(line).args,
+      exitCode,
+      durationMs: Date.now() - started,
+      summary: redactSecretsInText(summary),
+      ok: exitCode === 0 && !isolationFailed,
+    };
+  }
+
+  const { command, args } = parseCommand(line);
   const r = spawnSync(command, args, {
     encoding: "utf8",
     timeout: opts?.timeoutMs ?? 600_000,
@@ -194,7 +233,13 @@ async function executeCommandList(
       results.push(fixtureResult(line, true));
       continue;
     }
-    results.push(runCommand(line, { timeoutMs: opts.stageTimeoutMs }));
+    results.push(
+      runCommand(line, {
+        timeoutMs: opts.stageTimeoutMs,
+        // Isolate all real nested smoke/audit/regression executions.
+        isolate: true,
+      }),
+    );
   }
   return results;
 }

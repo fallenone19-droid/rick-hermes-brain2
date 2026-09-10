@@ -68,6 +68,8 @@ next-env.d.ts
 .hermes/development/RUN_HISTORY.jsonl
 .hermes/development/resume-state.json
 .hermes/development/STAGE_RUNTIME.json
+.hermes/development/DEVELOPMENT_OUTPUT.json
+.hermes/development/AUTO_APPROVAL_LEDGER.jsonl
 RICK_DEVELOPMENT_CHECKPOINT.md
 .hermes/memory/rick-progress.jsonl
 .hermes/sandbox-work/
