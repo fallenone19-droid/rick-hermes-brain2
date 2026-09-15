@@ -583,22 +583,13 @@ export async function runAutomationLoop(
     stageId: automation.currentStageId,
     detail: wakeRecord.detail,
   });
+  // Duplicate wake must not spawn a *new* Cursor run, but must still
+  // resume WAIT_FOR_MERGE / RECONCILE / review / recoverable work.
   if (wakeRecord.suppressed) {
-    lines.push("duplicate wake suppressed — no new Cursor work");
-    return {
-      ok: true,
-      exitCode: 0,
-      decision: "NO_WORK",
-      detail: `Duplicate wake suppressed (duplicateOf=${wakeRecord.duplicateOf})`,
-      wakeId,
-      automation,
-      freshness: null,
-      stagesRun: 0,
-      booksStage7Executed: false,
-      text: lines.join("\n"),
-    };
+    lines.push(
+      `duplicate wake noted (duplicateOf=${wakeRecord.duplicateOf}) — resume-first continues; new Cursor spawn blocked`,
+    );
   }
-
 
   const prDriver: PrHandoffDriver =
     opts.prDriver || new FixturePrHandoffDriver();
@@ -816,7 +807,10 @@ export async function runAutomationLoop(
   });
   lines.push(`resume decision: ${decision.action} — ${decision.detail}`);
 
-  const spawnDecision = decideCursorSpawn({ resume: decision });
+  const spawnDecision = decideCursorSpawn({
+    resume: decision,
+    wakeSuppressed: wakeRecord.suppressed,
+  });
   lines.push(
     `cursorSpawn: spawnNew=${spawnDecision.spawnNewCursorAgent} reason=${spawnDecision.reason} — ${spawnDecision.detail}`,
   );
@@ -1434,6 +1428,27 @@ export async function runAutomationLoop(
   }
 
   // START / RESUME stage
+  // Duplicate wake may still *resume*, but must not start a new implementation run.
+  if (
+    decision.action === "START_APPROVED_STAGE" &&
+    !spawnDecision.spawnNewCursorAgent
+  ) {
+    automation = {
+      ...automation,
+      state: "IDLE",
+      nextRequiredAction: "NONE",
+    };
+    return finish({
+      ok: true,
+      exitCode: 0,
+      decision: "NO_WORK",
+      detail: `New Cursor spawn blocked (${spawnDecision.reason}): ${spawnDecision.detail}`,
+      automation,
+      freshness,
+      stagesRun: 0,
+    });
+  }
+
   const stageId =
     decision.action === "START_APPROVED_STAGE" ||
     decision.action === "RESUME_RUNNING_STAGE" ||

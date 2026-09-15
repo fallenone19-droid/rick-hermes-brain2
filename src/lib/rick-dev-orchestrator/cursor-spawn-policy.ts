@@ -25,15 +25,10 @@ export function decideCursorSpawn(opts: {
   resume: ResumeDecision;
   wakeSuppressed?: boolean;
 }): CursorSpawnDecision {
-  if (opts.wakeSuppressed) {
-    return {
-      spawnNewCursorAgent: false,
-      reason: "DUPLICATE_WAKE_SUPPRESSED",
-      detail: "Identical wake already recorded — do not duplicate Cursor work",
-    };
-  }
-
   const a = opts.resume.action;
+
+  // Resume / wait / reconcile always continue — even on duplicate wake.
+  // Duplicate suppression only blocks spawning a *new* Cursor implementation run.
   if (
     a === "RESUME_RUNNING_STAGE" ||
     a === "RESUME_VERIFICATION" ||
@@ -70,12 +65,28 @@ export function decideCursorSpawn(opts: {
   }
 
   if (a === "START_APPROVED_STAGE") {
+    if (opts.wakeSuppressed) {
+      return {
+        spawnNewCursorAgent: false,
+        reason: "DUPLICATE_WAKE_SUPPRESSED",
+        detail:
+          "Identical wake already recorded — do not start a duplicate Cursor implementation run",
+      };
+    }
     const stageId =
       "stageId" in opts.resume ? String(opts.resume.stageId) : "";
     return {
       spawnNewCursorAgent: true,
       reason: "NO_SAFE_RESUMABLE_STATE",
       detail: `No resumable in-flight work — start approved stage ${stageId}`,
+    };
+  }
+
+  if (opts.wakeSuppressed) {
+    return {
+      spawnNewCursorAgent: false,
+      reason: "DUPLICATE_WAKE_SUPPRESSED",
+      detail: "Identical wake already recorded — do not duplicate Cursor work",
     };
   }
 
