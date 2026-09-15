@@ -37,6 +37,7 @@ export const MANAGED_STATE_EXACT_REL_PATHS = [
 export const MANAGED_STATE_DIR_PREFIXES = [
   ".hermes/development/reports/",
   ".hermes/development/reviews/",
+  ".hermes/development/supervisor/",
 ] as const;
 
 /** Explicitly NOT managed — documented for tests / audits. */
@@ -189,6 +190,19 @@ export async function validateManagedStateFile(
       }
     }
     return { ok: true, detail: "review ok" };
+  }
+
+  if (p.startsWith(".hermes/development/supervisor/")) {
+    const text = await readText(abs);
+    if (text === null) return { ok: true, detail: "missing supervisor ok" };
+    if (p.endsWith(".json")) {
+      try {
+        JSON.parse(text);
+      } catch {
+        return { ok: false, detail: `${p}: invalid JSON` };
+      }
+    }
+    return { ok: true, detail: "supervisor ok" };
   }
 
   const text = await readText(abs);
