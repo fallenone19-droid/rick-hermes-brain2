@@ -1,0 +1,11 @@
+{
+  "policyVersion": "instruction-precedence/v1",
+  "outcome": null,
+  "reason": null,
+  "winnerId": null,
+  "loserId": null,
+  "usedRecency": false,
+  "escalated": false,
+  "summary": "Module installed; no live conflict receipt yet",
+  "note": "Read-only. Precedence resolves conflicts; it does not expand authority. Recency requires same authorityClass AND same policyClass."
+}

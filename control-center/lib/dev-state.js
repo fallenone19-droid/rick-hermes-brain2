@@ -134,6 +134,9 @@ export function loadDevelopmentSnapshot() {
   }
 
   const askQueue = loadAuditAskQueue();
+  const precedence = readJson(
+    ".hermes/development/INSTRUCTION_PRECEDENCE_LAST.json",
+  );
 
   const c = controllerFull.data || {};
   const controller = controllerFull.data
@@ -247,6 +250,31 @@ export function loadDevelopmentSnapshot() {
     linear,
     audits,
     askQueue: askQueue.items || [],
+    instructionPrecedence: precedence.data
+      ? {
+          policyVersion: precedence.data.policyVersion || null,
+          outcome: precedence.data.outcome || null,
+          reason: precedence.data.reason || null,
+          winnerId: precedence.data.winnerId || null,
+          loserId: precedence.data.loserId || null,
+          usedRecency: Boolean(precedence.data.usedRecency),
+          escalated: Boolean(precedence.data.escalated),
+          summary: precedence.data.summary || null,
+          note:
+            precedence.data.note ||
+            "Read-only. Precedence resolves conflicts; it does not expand authority.",
+        }
+      : {
+          policyVersion: "instruction-precedence/v1",
+          outcome: null,
+          reason: null,
+          winnerId: null,
+          loserId: null,
+          usedRecency: false,
+          escalated: false,
+          summary: null,
+          note: "No resolution receipt yet. Module: rick-instruction-precedence (read-only display).",
+        },
     controller,
     escalation: escalation.data || null,
     humanAttentionRequired: humanAttention,

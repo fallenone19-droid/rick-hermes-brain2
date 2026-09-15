@@ -502,6 +502,18 @@ function statusPage(req, res) {
        ["Deploy", SAFETY.deploy],
        ["BUSINESS_OPERATIONS_GATE", String(SAFETY.businessOperationsGate)],
      ])}
+     <h2>Instruction precedence (read-only)</h2>
+     <p class="note">Resolves conflicts deterministically. Does not expand authority. Recency only when same authorityClass AND same policyClass. Gates remain non-overridable.</p>
+     ${kvTable([
+       ["Policy", snap.instructionPrecedence?.policyVersion],
+       ["Last outcome", snap.instructionPrecedence?.outcome],
+       ["Reason", snap.instructionPrecedence?.reason],
+       ["Winner", snap.instructionPrecedence?.winnerId],
+       ["Loser (superseded, not live)", snap.instructionPrecedence?.loserId],
+       ["Used recency", snap.instructionPrecedence?.usedRecency ? "yes" : "no"],
+       ["Escalated", snap.instructionPrecedence?.escalated ? "WAITING_HUMAN" : "no"],
+       ["Note", snap.instructionPrecedence?.note],
+     ])}
      <h2>Linear fallback / bridge</h2>
      ${
        snap.linear?.length

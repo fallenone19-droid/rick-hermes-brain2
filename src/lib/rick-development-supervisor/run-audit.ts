@@ -61,15 +61,44 @@ export type RunAuditInput = {
     linearStatus?: string | null;
     auditReceiptStatus?: string | null;
   };
+  /**
+   * Security/authority mutation flags for the run audit.
+   *
+   * Semantics (strict):
+   * - `true`  = the run's SOURCE DIFF **MODIFIED** that policy/gate/authority
+   *             (implementation or durable controlling value changed), OR a gate
+   *             was **OPENED/ENABLED**.
+   * - `false` = not modified / not opened.
+   *
+   * Referencing, reading, or testing a protected policy in smoke/fixtures must
+   * be recorded as `false` here. Put reference/test notes in `notes` instead.
+   * Never set `true` to mean "gate remains closed" or "policy intact".
+   */
   securityAuthority?: {
+    /** True only if security/cyber/autonomy policy implementation was modified. */
     securityPolicy?: boolean;
+    /** True only if approval/authority policy implementation was modified. */
     approvalAuthorityPolicy?: boolean;
+    /**
+     * True only if BUSINESS_OPERATIONS_GATE was opened OR its controlling
+     * implementation/durable value was modified. Closed+unchanged → false.
+     */
     businessOperationsGate?: boolean;
+    /** True only if credential/secret authority boundaries were modified. */
     credentialsSecrets?: boolean;
+    /** True only if infrastructure/deploy authority was modified. */
     infrastructure?: boolean;
+    /** True only if money/spending authority was modified. */
     money?: boolean;
+    /** True only if publishing authority was modified. */
     publishing?: boolean;
+    /** True only if destructive external-action authority was modified/enabled. */
     destructiveExternal?: boolean;
+    /**
+     * Optional: policies that were referenced/read/tested but NOT modified.
+     * These must not flip the MODIFIED flags above to true.
+     */
+    referencedOrTested?: string[];
     notes?: string[];
   };
   problemsWarnings?: string[];
@@ -100,7 +129,7 @@ export function formatRickRunAuditMarkdown(input: RunAuditInput): string {
         ? "PASS"
         : "FAIL";
 
-  const touched = (v: boolean | undefined) => (v ? "YES" : "NO");
+  const modified = (v: boolean | undefined) => (v ? "YES" : "NO");
 
   const lines: string[] = [
     "# Rick Run Audit",
@@ -185,14 +214,22 @@ export function formatRickRunAuditMarkdown(input: RunAuditInput): string {
     `- Audit/receipt status: ${durable.auditReceiptStatus || "n/a"}`,
     "",
     "## Security / Authority",
-    `- Security policy touched: **${touched(sec.securityPolicy)}**`,
-    `- Approval/authority policy touched: **${touched(sec.approvalAuthorityPolicy)}**`,
-    `- BUSINESS_OPERATIONS_GATE touched/opened: **${touched(sec.businessOperationsGate)}**`,
-    `- Credentials/secrets touched: **${touched(sec.credentialsSecrets)}**`,
-    `- Infrastructure touched: **${touched(sec.infrastructure)}**`,
-    `- Money touched: **${touched(sec.money)}**`,
-    `- Publishing touched: **${touched(sec.publishing)}**`,
-    `- Destructive external actions: **${touched(sec.destructiveExternal)}**`,
+    "Flags below mean **source/policy MODIFIED or gate OPENED** — not referenced/read/tested.",
+    `- Security policy MODIFIED: **${modified(sec.securityPolicy)}**`,
+    `- Approval/authority policy MODIFIED: **${modified(sec.approvalAuthorityPolicy)}**`,
+    `- BUSINESS_OPERATIONS_GATE OPENED or controlling impl MODIFIED: **${modified(sec.businessOperationsGate)}**`,
+    `- Credentials/secrets authority MODIFIED: **${modified(sec.credentialsSecrets)}**`,
+    `- Infrastructure/deploy authority MODIFIED: **${modified(sec.infrastructure)}**`,
+    `- Money/spending authority MODIFIED: **${modified(sec.money)}**`,
+    `- Publishing authority MODIFIED: **${modified(sec.publishing)}**`,
+    `- Destructive external actions MODIFIED/ENABLED: **${modified(sec.destructiveExternal)}**`,
+    ...((sec.referencedOrTested || []).length
+      ? [
+          "",
+          "### Referenced / read / tested (not modified)",
+          ...(sec.referencedOrTested || []).map((x) => `- ${x}`),
+        ]
+      : []),
     ...((sec.notes || []).length
       ? ["", "### Notes", ...(sec.notes || []).map((x) => `- ${x}`)]
       : []),

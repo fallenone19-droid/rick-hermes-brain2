@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **ordinary continuous queue PASS** (PR #55) — next `rick-instruction-precedence-stage1` WAITING_HUMAN (do not auto-start); hourly polling OFF
+**Current:** **implementing** `rick-instruction-precedence-stage1` under Michael APPROVE — deterministic resolver only; NO auto-merge; READY_FOR_HUMAN_MERGE; hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
