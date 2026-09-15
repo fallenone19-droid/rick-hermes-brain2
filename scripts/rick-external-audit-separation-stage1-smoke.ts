@@ -11,7 +11,6 @@ import {
   labelOpenAiIndependentReview,
   externalPassRequiresIndependent,
 } from "../src/lib/rick-external-audit";
-} from "../src/lib/rick-external-audit/stage1";
 
 function main(): void {
   console.log("=== Rick External Audit Separation Stage 1 smoke ===\n");
