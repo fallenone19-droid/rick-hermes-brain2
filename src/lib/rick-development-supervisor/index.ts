@@ -14,6 +14,7 @@ export {
   saveSupervisorReceipt,
   saveSupervisorReviewRecord,
   __resetSupervisorStore,
+  __setSupervisorRootForTests,
 } from "./persistence";
 export {
   hashExactDiff,

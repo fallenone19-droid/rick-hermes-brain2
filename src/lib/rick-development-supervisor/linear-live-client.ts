@@ -150,6 +150,59 @@ function stageMarker(stageId: string): string {
   return `rickStageId:${stageId}`;
 }
 
+/** Embed stable stage marker so later upserts can reuse the same issue. */
+export function withStageMarker(description: string, stageId: string): string {
+  const marker = stageMarker(stageId);
+  if (description.includes(marker)) return description;
+  return `${description.trimEnd()}\n\n---\n${marker}\n`;
+}
+
+function descriptionMentionsStageId(
+  description: string | null | undefined,
+  stageId: string,
+): boolean {
+  const d = description || "";
+  if (!d) return false;
+  if (d.includes(stageMarker(stageId))) return true;
+  // Existing hand-authored issues use "stageId: self-coding-stage2"
+  if (new RegExp(`stageId\\s*:\\s*${escapeRegExp(stageId)}\\b`, "i").test(d)) {
+    return true;
+  }
+  return d.toLowerCase().includes(stageId.toLowerCase());
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function titlesLikelySame(a: string, b: string): boolean {
+  const na = a.trim().toLowerCase();
+  const nb = b.trim().toLowerCase();
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.includes(nb) || nb.includes(na)) return true;
+  // Prefix overlap: "Rick Self-Coding Engine — Stage 2" vs long roadmap name
+  const short = na.length <= nb.length ? na : nb;
+  const long = na.length <= nb.length ? nb : na;
+  if (short.length >= 24 && long.startsWith(short)) return true;
+  return false;
+}
+
+function fuzzyStageTitleMatch(title: string, stageId: string): boolean {
+  const t = title.toLowerCase();
+  const id = stageId.toLowerCase();
+  if (t.includes(id)) return true;
+  // self-coding-stage2 ↔ "Self-Coding Engine — Stage 2"
+  if (id.includes("self-coding") && /self[-\s]?coding/.test(t)) {
+    const m = id.match(/stage(\d+)/);
+    if (m) {
+      return new RegExp(`stage\\s*${m[1]}\\b`).test(t);
+    }
+    return true;
+  }
+  return false;
+}
+
 function parseIssueNode(node: {
   id: string;
   identifier: string;
@@ -171,7 +224,9 @@ function parseIssueNode(node: {
 
 /**
  * Find an existing Linear issue for a canonical stageId.
- * Search order: description marker → title contains stageId → title fuzzy match.
+ * Search order: description marker → stageId in description → title contains
+ * stageId → bidirectional title hint → fuzzy self-coding title match.
+ * Never create a duplicate when a real issue already exists.
  */
 export async function findLiveLinearIssueByStageId(
   stageId: string,
@@ -213,6 +268,16 @@ export async function findLiveLinearIssueByStageId(
       detail: `Found by stage marker ${marker}`,
     };
   }
+  const byDescStageId = nodes.find((n) =>
+    descriptionMentionsStageId(n.description, stageId),
+  );
+  if (byDescStageId) {
+    return {
+      ok: true,
+      value: parseIssueNode(byDescStageId),
+      detail: "Found by stageId in description",
+    };
+  }
   const byIdInTitle = nodes.find((n) =>
     n.title.toLowerCase().includes(stageId.toLowerCase()),
   );
@@ -224,8 +289,7 @@ export async function findLiveLinearIssueByStageId(
     };
   }
   if (titleHint) {
-    const hint = titleHint.toLowerCase();
-    const byTitle = nodes.find((n) => n.title.toLowerCase().includes(hint));
+    const byTitle = nodes.find((n) => titlesLikelySame(n.title, titleHint));
     if (byTitle) {
       return {
         ok: true,
@@ -233,6 +297,14 @@ export async function findLiveLinearIssueByStageId(
         detail: "Found by title hint",
       };
     }
+  }
+  const byFuzzy = nodes.find((n) => fuzzyStageTitleMatch(n.title, stageId));
+  if (byFuzzy) {
+    return {
+      ok: true,
+      value: parseIssueNode(byFuzzy),
+      detail: "Found by fuzzy stage title match",
+    };
   }
   return { ok: true, value: null, detail: "No matching Linear issue" };
 }
@@ -322,7 +394,7 @@ export async function createLiveLinearIssue(opts: {
     if (!st.ok) return st;
     stateId = st.value;
   }
-  const desc = `${opts.description}\n\n---\n${stageMarker(opts.stageId)}\n`;
+  const desc = withStageMarker(opts.description, opts.stageId);
   const created = await linearGraphql<{
     issueCreate: {
       success: boolean;

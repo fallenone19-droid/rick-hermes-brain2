@@ -11,16 +11,36 @@ import {
   type SupervisorReceipt,
 } from "./types";
 
-export const SUPERVISOR_ROOT = path.join(
-  process.cwd(),
-  ".hermes",
-  "development",
-  "supervisor",
-);
-export const SUPERVISOR_STATE_PATH = path.join(SUPERVISOR_ROOT, "STATE.json");
-export const SUPERVISOR_RECEIPTS_DIR = path.join(SUPERVISOR_ROOT, "receipts");
-export const SUPERVISOR_LINEAR_DIR = path.join(SUPERVISOR_ROOT, "linear");
-export const SUPERVISOR_REVIEWS_DIR = path.join(SUPERVISOR_ROOT, "reviews");
+function resolveSupervisorRoot(): string {
+  const override = process.env.RICK_SUPERVISOR_ROOT?.trim();
+  if (override) return path.resolve(override);
+  return path.join(process.cwd(), ".hermes", "development", "supervisor");
+}
+
+/** Mutable root so fixture smoke can isolate without wiping production closeout state. */
+export let SUPERVISOR_ROOT = resolveSupervisorRoot();
+export let SUPERVISOR_STATE_PATH = path.join(SUPERVISOR_ROOT, "STATE.json");
+export let SUPERVISOR_RECEIPTS_DIR = path.join(SUPERVISOR_ROOT, "receipts");
+export let SUPERVISOR_LINEAR_DIR = path.join(SUPERVISOR_ROOT, "linear");
+export let SUPERVISOR_REVIEWS_DIR = path.join(SUPERVISOR_ROOT, "reviews");
+
+function refreshSupervisorPaths(): void {
+  SUPERVISOR_ROOT = resolveSupervisorRoot();
+  SUPERVISOR_STATE_PATH = path.join(SUPERVISOR_ROOT, "STATE.json");
+  SUPERVISOR_RECEIPTS_DIR = path.join(SUPERVISOR_ROOT, "receipts");
+  SUPERVISOR_LINEAR_DIR = path.join(SUPERVISOR_ROOT, "linear");
+  SUPERVISOR_REVIEWS_DIR = path.join(SUPERVISOR_ROOT, "reviews");
+}
+
+/** Test-only: redirect supervisor store (does not touch production path). */
+export function __setSupervisorRootForTests(root: string | null): void {
+  if (root) {
+    process.env.RICK_SUPERVISOR_ROOT = root;
+  } else {
+    delete process.env.RICK_SUPERVISOR_ROOT;
+  }
+  refreshSupervisorPaths();
+}
 
 export function emptySupervisorState(
   partial?: Partial<SupervisorPersistedState>,

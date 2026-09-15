@@ -20,6 +20,7 @@ import {
   mapLinearStateToStatus,
   probeLinearLive,
   updateLiveLinearIssue,
+  withStageMarker,
 } from "./linear-live-client";
 import { SUPERVISOR_LINEAR_DIR } from "./persistence";
 import type {
@@ -285,15 +286,18 @@ export async function upsertLinearStageIssue(opts: {
   ];
   const requiredCapabilities = (spec?.deliverables || []).slice(0, 20);
   const forbiddenScope = (spec?.forbiddenWork || []).slice(0, 40);
-  const description = buildIssueBody({
-    selection: opts.selection,
-    previousStageSummary: opts.previousStageSummary,
-    openAIReviewId: opts.openAIReviewId,
-    goal,
-    acceptanceCriteria,
-    requiredCapabilities,
-    forbiddenScope,
-  });
+  const description = withStageMarker(
+    buildIssueBody({
+      selection: opts.selection,
+      previousStageSummary: opts.previousStageSummary,
+      openAIReviewId: opts.openAIReviewId,
+      goal,
+      acceptanceCriteria,
+      requiredCapabilities,
+      forbiddenScope,
+    }),
+    stageId,
+  );
 
   const found = await findLiveLinearIssueByStageId(stageId, title);
   if (!found.ok) {
