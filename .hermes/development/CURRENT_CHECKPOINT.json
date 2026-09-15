@@ -35,5 +35,5 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": null
+  "nextPlannedStage": "self-coding-stage2"
 }

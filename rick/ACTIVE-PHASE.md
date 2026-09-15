@@ -1,7 +1,7 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **Virtual Creator Consistency System — PASS / COMPLETED (consistency infrastructure)** — reviewAfter STOP; next planned **NONE** (no further Virtual Creator stage invented)  
-**Updated:** 2026-09-10
+**Current:** **Virtual Creator Consistency System — PASS / COMPLETED (consistency infrastructure)** — reviewAfter STOP; next planned **self-coding-stage2** (PLANNED; human approval required; not approved; not started; not a Virtual Creator stage)  
+**Updated:** 2026-09-15
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)
@@ -44,9 +44,9 @@
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Last completed real stage: **virtual-creator-consistency-system**
-- Next planned real stage: **NONE** (no remaining PLANNED roadmap stage; deferred stages stay DEFERRED)
+- Next planned real stage: **self-coding-stage2** (PLANNED; human approval required to begin; not approved; not started; autoApprovalEligible=false; autoMergeEligible=false)
 - Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or invent a new Virtual Creator stage
 
-**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no Consistency System rerun · no inventing next Virtual Creator stage · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Consistency System.
+**STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no Consistency System rerun · no inventing next Virtual Creator stage · no implementing/approving/starting self-coding-stage2 until human approval · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after Consistency System.
 
 OpenAI ↔ Cursor Bridge Stage 1 remains **PASS** (do not rerun).

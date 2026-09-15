@@ -18,6 +18,7 @@ import {
   loadEffectiveRoadmap,
   loadRuns,
   nextApprovedStage,
+  nextPlannedStage,
   orchestratorNext,
   orchestratorStatus,
   runOrchestrator,
@@ -169,6 +170,19 @@ async function main() {
     getStage(canon, "virtual-creator-consistency-system")?.reviewApproved,
     true,
   );
+  const selfCoding = getStage(canon, "self-coding-stage2");
+  assert.ok(selfCoding);
+  assert.equal(selfCoding?.status, "PLANNED");
+  assert.equal(selfCoding?.autoApprovalEligible, false);
+  assert.equal(selfCoding?.autoMergeEligible, false);
+  assert.equal(selfCoding?.humanGate, true);
+  assert.equal(selfCoding?.allowedAutoContinue, false);
+  assert.equal(
+    nextPlannedStage(canon, "virtual-creator-consistency-system")?.id,
+    "self-coding-stage2",
+  );
+  assert.equal(canStartStage(canon, selfCoding!).ok, false);
+  assert.equal(canStartStage(canon, selfCoding!).reason, "STAGE_NOT_APPROVED");
   assert.equal(canon.currentStageId, null);
   assert.equal(getStage(canon, "books-stage3")?.allowedAutoContinue, false);
   assert.equal(nextApprovedStage(canon, null)?.id, "books-stage6");

@@ -1,0 +1,101 @@
+{
+  "id": "self-coding-stage2",
+  "name": "Rick Self-Coding Engine — Stage 2 — Normal Roadmap Implementation",
+  "lane": "development",
+  "goal": "Expand Rick from small isolated self-edits to implementation of normal, bounded Rick roadmap stages across multiple related files. Rick must complete at least one real normal multi-file roadmap implementation through the Self-Coding Engine rather than Cursor manually implementing it. Registration only until human approval — do not auto-approve, auto-start, or implement this stage from a PLANNED status.",
+  "requirements": [
+    "Canonical status remains PLANNED until Michael explicitly approves",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false initially",
+    "humanGate=true — human approval required to begin",
+    "Do not start coding this stage while PLANNED",
+    "Multi-file bounded changes",
+    "Improved repository context selection",
+    "Dependency/import/reference awareness",
+    "Change-impact analysis",
+    "Precise patch/edit operations",
+    "Controlled terminal/build/test/lint/typecheck execution",
+    "Targeted test selection",
+    "Bounded repair loops",
+    "Persistent development memory",
+    "Exact source baseline + diff hashing",
+    "Scope enforcement",
+    "Independent live OpenAI review",
+    "Deterministic validation",
+    "PR creation",
+    "Protected safe merge where eligible",
+    "Fresh-process resume",
+    "Durable PASS"
+  ],
+  "deliverables": [
+    "Self-Coding Engine Stage 2 capable of bounded multi-file roadmap implementation",
+    "Repository context selection with dependency/import/reference awareness",
+    "Change-impact analysis + precise patch/edit operations",
+    "Controlled terminal/build/test/lint/typecheck execution + targeted tests",
+    "Bounded repair loops + persistent development memory",
+    "Exact source baseline + diff hashing + scope enforcement",
+    "Independent live OpenAI review + deterministic validation",
+    "PR creation + protected safe merge where eligible",
+    "Fresh-process resume + durable PASS",
+    "Evidence that at least one real normal multi-file roadmap implementation completed through the Self-Coding Engine"
+  ],
+  "forbiddenWork": [
+    "autonomous changes to security policy",
+    "authority/approval semantics changes",
+    "BUSINESS_OPERATIONS_GATE changes",
+    "credential/secrets policy changes",
+    "self-coding authority/scope expansion",
+    "reviewer bypass",
+    "merge-protection weakening",
+    "infrastructure/publishing/money actions",
+    "auto-approving this stage",
+    "auto-starting this stage while PLANNED",
+    "implementing this stage in the registration change"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "SELF-CODING STAGE 2: PASS/FAIL",
+    "MULTI-FILE BOUNDED CHANGE: PASS/FAIL",
+    "SCOPE ENFORCEMENT: PASS/FAIL",
+    "SOURCE BASELINE / DIFF HASH: PASS/FAIL",
+    "OPENAI REVIEW: PASS/FAIL",
+    "DETERMINISTIC VALIDATION: PASS/FAIL",
+    "PR CREATED: YES/NO",
+    "SAFE MERGE: ELIGIBLE/BLOCKED/NOT_EVALUATED",
+    "STAGE APPROVED: NO",
+    "STAGE EXECUTED: NO",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED",
+    "SECURITY POLICY: UNCHANGED",
+    "APPROVAL SEMANTICS: UNCHANGED",
+    "MERGE PROTECTIONS: UNCHANGED",
+    "SPEND: DISABLED",
+    "PUBLISH: DISABLED",
+    "DEPLOY: DISABLED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PLANNED — not approved, not started. Human approval required to begin. reviewAfter=true STOP after eventual execution. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-self-coding/",
+    "scripts/rick-self-coding",
+    ".hermes/development/",
+    "rick/ACTIVE-PHASE.md",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate",
+    "src/lib/rick-dev-orchestrator/pending-approval.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

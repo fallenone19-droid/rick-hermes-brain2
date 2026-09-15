@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-10T16:33:40.989562Z",
+  "updatedAt": "2026-09-15T15:16:00.000000Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -901,6 +901,36 @@
       "humanGate": false,
       "requiresHumanReview": false,
       "automatedReviewAllowed": true
+    },
+    {
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/self-coding-stage2.json",
+      "notes": "PLANNED \u2014 not approved, not started. Human approval required to begin. Expand Rick from small isolated self-edits to bounded multi-file roadmap implementation through the Self-Coding Engine. Do not auto-approve. Do not auto-merge. Do not implement until explicitly APPROVED. BUSINESS_OPERATIONS_GATE / security / approval / merge protections unchanged.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": true,
+      "id": "self-coding-stage2",
+      "name": "Rick Self-Coding Engine \u2014 Stage 2 \u2014 Normal Roadmap Implementation",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 430,
+      "dependsOn": [
+        "virtual-creator-consistency-system"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
     },
     {
       "smokeCommands": [],
