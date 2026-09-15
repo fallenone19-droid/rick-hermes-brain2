@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **implementing** `rick-instruction-precedence-stage1` under Michael APPROVE — deterministic resolver only; NO auto-merge; READY_FOR_HUMAN_MERGE; hourly polling OFF
+**Current:** **`rick-instruction-precedence-stage1` PASS** (PR #56 human-merged) — ROADMAP_EXHAUSTED; hourly polling OFF; awaiting Michael strategic direction / next registered stage
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

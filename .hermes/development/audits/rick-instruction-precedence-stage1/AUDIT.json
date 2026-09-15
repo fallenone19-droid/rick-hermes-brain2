@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "auditId": "786755d5cd385746",
+  "stageId": "rick-instruction-precedence-stage1",
+  "title": "Rick Instruction Precedence & Conflict Resolution \u2014 Stage 1",
+  "startedAt": null,
+  "completedAt": "2026-09-15T22:20:51.001Z",
+  "sourceBaseline": "e0c953a100268576008768bcbb1dd91b18119d4a",
+  "pr": 56,
+  "mergeCommit": "60ea4c140129f997e8c8071f65b8b4c406e688b8",
+  "changedFiles": [
+    ".hermes/development/INSTRUCTION_PRECEDENCE_LAST.json",
+    ".hermes/development/RICK_BUILD_ROADMAP.json",
+    ".hermes/development/stages/rick-instruction-precedence-stage1.json",
+    "control-center/lib/dev-state.js",
+    "control-center/server.js",
+    "package.json",
+    "rick/ACTIVE-PHASE.md",
+    "scripts/rick-emit-run-audit-instruction-precedence.ts",
+    "scripts/rick-instruction-precedence-stage1-audit.ts",
+    "scripts/rick-instruction-precedence-stage1-smoke.ts",
+    "src/lib/rick-development-supervisor/run-audit.ts",
+    "src/lib/rick-instruction-precedence/fixtures.ts",
+    "src/lib/rick-instruction-precedence/index.ts"
+  ],
+  "testResults": {
+    "smoke:rick-instruction-precedence-stage1": "PASS",
+    "audit:rick-instruction-precedence-stage1": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "security:regression": "PASS",
+    "development-supervisor:smoke": "PASS",
+    "openai:final-live": "APPROVE sup_ce263451fe95d557 provider=openai model=gpt-4.1-mini-2025-04-14 hash=01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+    "forbidden-scope": "PASS",
+    "hash-bind": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_ce263451fe95d557",
+    "sup_1ae9cdb5694173f5"
+  ],
+  "revisionCycles": [],
+  "issuesFound": [],
+  "repairsMade": [
+    "run-audit MODIFIED vs referenced/tested label clarification (pre-merge)"
+  ],
+  "reviewedDiffHash": "01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+  "finalDiffHash": "01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE CLOSED unchanged",
+    "standing-authority / approval / merge / cyber policy files untouched",
+    "No spend/publish/deploy enabled"
+  ],
+  "authorityImpact": [
+    "No authority expansion",
+    "Instruction conflict resolution deterministic only",
+    "Human merge required; auto-merge never used for this stage"
+  ],
+  "knownLimitations": [
+    "Hourly polling remains OFF",
+    "No auto-registration of next stages",
+    "Human-merged PR #56 \u2014 not auto-merged",
+    "Canonical roadmap has no further PLANNED ordinary stages after this PASS"
+  ],
+  "receipts": [
+    "pr=56",
+    "merge=60ea4c140129f997e8c8071f65b8b4c406e688b8",
+    "review=sup_ce263451fe95d557",
+    "hash=01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+    "provider=openai",
+    "model=gpt-4.1-mini-2025-04-14"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 2,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=60ea4c140129f997e8c8071f65b8b4c406e688b8",
+    "review=sup_ce263451fe95d557,sup_1ae9cdb5694173f5",
+    "hash=01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": "ROADMAP_EXHAUSTED",
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}

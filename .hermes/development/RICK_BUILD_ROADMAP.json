@@ -1259,7 +1259,7 @@
       "id": "rick-instruction-precedence-stage1",
       "name": "Rick Instruction Precedence & Conflict Resolution — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 500,
       "dependsOn": [
         "rick-external-audit-separation-stage1"
@@ -1274,7 +1274,9 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "HUMAN APPROVED TO IMPLEMENT — instruction/authority semantics resolver only (no authority expansion). humanGate=true; autoApproval/autoMerge false; DO NOT AUTO-MERGE; READY_FOR_HUMAN_MERGE after OpenAI APPROVE + hash bind."
+      "notes": "PASS / COMPLETED — human-merged PR #56 (60ea4c140129f997e8c8071f65b8b4c406e688b8); live OpenAI Development Supervisor APPROVE sup_ce263451fe95d557 (prior sup_1ae9cdb5694173f5); final diff hash 01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34; post-merge verify PASS; BUSINESS_OPERATIONS_GATE/security/standing-authority/approval/merge/cyber unchanged; no authority expansion. Do not rerun. Do not invent next stage.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

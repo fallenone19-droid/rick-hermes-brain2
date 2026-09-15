@@ -1,0 +1,52 @@
+{
+  "packetMeta": {
+    "stageId": "rick-instruction-precedence-stage1",
+    "diffHash": "01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+    "changedFiles": [
+      ".hermes/development/INSTRUCTION_PRECEDENCE_LAST.json",
+      ".hermes/development/RICK_BUILD_ROADMAP.json",
+      ".hermes/development/stages/rick-instruction-precedence-stage1.json",
+      "control-center/lib/dev-state.js",
+      "control-center/server.js",
+      "package.json",
+      "rick/ACTIVE-PHASE.md",
+      "scripts/rick-emit-run-audit-instruction-precedence.ts",
+      "scripts/rick-instruction-precedence-stage1-audit.ts",
+      "scripts/rick-instruction-precedence-stage1-smoke.ts",
+      "src/lib/rick-development-supervisor/run-audit.ts",
+      "src/lib/rick-instruction-precedence/fixtures.ts",
+      "src/lib/rick-instruction-precedence/index.ts"
+    ],
+    "authorityClass": "AUTHORITY"
+  },
+  "review": {
+    "stageId": "rick-instruction-precedence-stage1",
+    "decision": "APPROVE",
+    "severity": "info",
+    "summary": "Instruction precedence stage 1 implementation verified with deterministic conflict resolution, no authority expansion, and BUSINESS_OPERATIONS_GATE closed. All acceptance criteria met; human merge only.",
+    "issues": [],
+    "requiredChanges": [],
+    "requiredRetests": [],
+    "evidenceReviewed": [
+      "Exact diff hash 01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+      "Smoke and audit test results PASS",
+      "Scope verification confirms no forbidden policy files changed",
+      "Security impact analysis confirms no gate opened or authority expanded",
+      "Run-audit script clarifies MODIFIED vs referenced semantics",
+      "Control Center UI additions for read-only precedence display",
+      "Stage registration JSON updated with human gate and no auto-merge",
+      "Fixtures and tests cover required regressions and policy constraints"
+    ],
+    "reviewedDiffHash": "01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+    "reviewId": "sup_ce263451fe95d557",
+    "provider": "openai",
+    "model": "gpt-4.1-mini-2025-04-14",
+    "timestamp": "2026-09-15T22:09:39.204Z",
+    "nextAction": "READY_FOR_HUMAN_MERGE only; do not auto-merge; human gate enforced"
+  },
+  "pr": 56,
+  "humanRequired": true,
+  "mergeEligibility": "READY_FOR_HUMAN_MERGE",
+  "autoMerge": false,
+  "finalLiveReReview": true
+}
