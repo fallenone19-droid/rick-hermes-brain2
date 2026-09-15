@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **rick-control-center-stage1 — PASS / COMPLETED** — merged PR #53 (`9e31d52390fbfa58a42c0ba09dc796d196330ed5`); OpenAI APPROVE `sup_66da5a5b06ad74ad`; hash `e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012`; continuous controller ROADMAP_EXHAUSTED (no next ordinary stage)
+**Current:** **roadmap queue registered** — next ordinary `rick-control-center-stage2` (auto-start if ORDINARY_DEVELOPMENT); human-gated `rick-instruction-precedence-stage1` WAITING_HUMAN when reached; continuous controller event-driven; hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

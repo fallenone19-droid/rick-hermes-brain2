@@ -133,3 +133,33 @@ table.kv td { padding: 0.35rem 0; font-size: 0.9rem; word-break: break-word; }
 .ok { color: var(--ok); }
 .warn { color: var(--warn); }
 .bad { color: var(--danger); }
+.attention {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  background: rgba(251, 113, 133, 0.16);
+  border-bottom: 2px solid var(--danger);
+}
+.attention strong {
+  display: block;
+  letter-spacing: 0.04em;
+  font-size: 0.95rem;
+}
+.attention p { margin: 0.35rem 0 0; }
+.attention a { color: var(--accent); }
+#live-stamp { font-family: ui-monospace, monospace; font-size: 0.8rem; }
+@media (max-width: 640px) {
+  .top { flex-direction: column; align-items: flex-start; }
+  .nav {
+    gap: 0.25rem 0.55rem;
+    padding: 0.45rem 0.75rem;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav a { white-space: nowrap; font-size: 0.82rem; }
+  .main { padding: 0.85rem 0.75rem 5rem; }
+  .pill { font-size: 0.65rem; }
+}
+@supports (padding: env(safe-area-inset-bottom)) {
+  .main { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
+}

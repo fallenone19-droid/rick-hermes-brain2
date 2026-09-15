@@ -1,0 +1,59 @@
+{
+  "id": "rick-mutation-scope-stage1",
+  "name": "Rick Mutation Scope — Stage 1 — Diagnose vs Mutate",
+  "lane": "development",
+  "goal": "Make diagnosis and mutation separate authorities: diagnosis alone never grants mutation; mutations require explicit authorization, exact scope, and unexpected-mutation detection.",
+  "requirements": [
+    "explicit diagnosis result",
+    "explicit mutation authorization check",
+    "exact mutation scope",
+    "allowed-files/targets binding",
+    "unexpected mutation detection",
+    "rollback/stop behavior",
+    "receipts",
+    "deterministic regression fixtures",
+    "Preserve all existing authority and business gates",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "diagnose vs mutate module + fixtures",
+    "receipts for diagnosis and mutation decisions",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not clear closed gates via diagnosis alone"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-mutation-scope-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-mutation-scope-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "MUTATION SCOPE STAGE 1: PASS/FAIL",
+    "DIAGNOSE != MUTATE: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS → continue ordinary queue",
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-mutation-scope/",
+    "scripts/rick-mutation-scope-stage1",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

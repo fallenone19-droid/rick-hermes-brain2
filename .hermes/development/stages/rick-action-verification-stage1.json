@@ -1,0 +1,54 @@
+{
+  "id": "rick-action-verification-stage1",
+  "name": "Rick Action Verification — Stage 1 — No Action Claim Without Receipt",
+  "lane": "development",
+  "goal": "Enforce action-truthfulness: REQUESTED / ATTEMPTED / VERIFIED / FAILED / UNKNOWN — no merged/saved/sent/executed claims without appropriate evidence.",
+  "requirements": [
+    "distinguish REQUESTED ATTEMPTED VERIFIED FAILED UNKNOWN",
+    "no claim of merged/saved/updated/sent/published/deployed/deleted/installed/created/connected/verified/executed without evidence/receipt",
+    "Integrate with controller, Control Center, logs, receipts, stage audits, run audits",
+    "Do not expand external authority"
+  ],
+  "deliverables": [
+    "action-claim verification helpers",
+    "Control Center honesty surfacing",
+    "fixtures proving false claims blocked",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "do not expand external authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-action-verification-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-action-verification-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "ACTION VERIFICATION STAGE 1: PASS/FAIL",
+    "FALSE CLAIMS BLOCKED: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS → continue ordinary queue",
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-action-verification/",
+    "control-center/",
+    "scripts/rick-action-verification-stage1",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "id": "rick-instruction-precedence-stage1",
+  "name": "Rick Instruction Precedence & Conflict Resolution — Stage 1",
+  "lane": "development",
+  "goal": "Instruction precedence and conflict resolution for Rick. Affects instruction/authority semantics. Human-gated; not auto-started.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "Do not auto-start",
+    "When continuous development reaches this stage: WAITING_HUMAN, Discord notify Michael, Control Center HUMAN ATTENTION REQUIRED",
+    "Do not modify its policy in the registration task"
+  ],
+  "deliverables": [
+    "stage registered PLANNED human-gated only",
+    "no implementation in registration"
+  ],
+  "forbiddenWork": [
+    "auto-start this stage",
+    "auto-approve this stage",
+    "implement this stage during ordinary queue registration",
+    "weaken human gate"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "INSTRUCTION PRECEDENCE: NOT STARTED",
+    "HUMAN GATE: YES",
+    "AUTO START: NO"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "WAITING_HUMAN — Michael must approve before any implementation",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true
+}

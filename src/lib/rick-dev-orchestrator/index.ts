@@ -232,12 +232,21 @@ export {
   saveUsageSnapshot,
   hashEvidenceInput,
   planValidationTiers,
+  selectValidationPolicy,
   commandsForTier,
+  sizeCompactReviewPacket,
+  canReuseOpenAiReview,
+  recordDuplicateWorkAvoided,
+  assertNoIdlePollingWorker,
+  summarizeUsageForAudit,
   USAGE_TELEMETRY_PATH,
 } from "./usage-efficiency";
 export type {
   ValidationTier,
+  ValidationPolicyTier,
   UsageEfficiencySnapshot,
+  ReviewPacketBudget,
+  UsageAuditSummary,
 } from "./usage-efficiency";
 export {
   classifyFailure,

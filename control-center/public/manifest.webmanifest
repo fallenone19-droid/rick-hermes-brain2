@@ -1,11 +1,12 @@
 {
   "name": "Rick Control Center",
   "short_name": "Rick CC",
-  "description": "Rick development Control Center — tasks, queue, approvals, status",
-  "start_url": "/",
+  "description": "Rick development Control Center — live ops, tasks, queue, approvals, audits, status",
+  "start_url": "/ops",
   "display": "standalone",
   "background_color": "#0b1220",
   "theme_color": "#0b1220",
+  "orientation": "any",
   "icons": [
     {
       "src": "/icons/icon.svg",

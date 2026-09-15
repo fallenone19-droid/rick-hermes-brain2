@@ -6,6 +6,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import {
+  summarizeUsageForAudit,
+  type UsageAuditSummary,
+} from "@/lib/rick-dev-orchestrator/usage-efficiency";
 
 export const AUDITS_ROOT = path.join(
   process.cwd(),
@@ -42,6 +46,7 @@ export type MajorStageAudit = {
   knownLimitations: string[];
   receipts: string[];
   usageTelemetry: Record<string, number | string | boolean | null>;
+  usageSummary?: UsageAuditSummary;
   finalPassEvidence: string[];
   nextStageId: string | null;
   nextStageOutcome: string | null;
@@ -117,6 +122,10 @@ export function formatAuditMarkdown(a: MajorStageAudit): string {
     "## Known limitations",
     ...(a.knownLimitations || []).map((x) => `- ${x}`),
     "",
+    "## Usage summary",
+    ...Object.entries(a.usageSummary || summarizeUsageForAudit(a.usageTelemetry))
+      .map(([key, value]) => `- ${key}: ${value}`),
+    "",
     "## Final PASS evidence",
     ...(a.finalPassEvidence || []).map((x) => `- ${x}`),
     "",
@@ -142,6 +151,8 @@ export async function writeMajorStageAudit(
     schemaVersion: 1,
     auditId: id,
     ...input,
+    usageSummary:
+      input.usageSummary || summarizeUsageForAudit(input.usageTelemetry),
   };
   const dir = auditDir(audit.stageId);
   await fs.mkdir(dir, { recursive: true });

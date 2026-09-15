@@ -1,8 +1,10 @@
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
+import { loadDevelopmentSnapshot } from "./dev-state.js";
 
 const NAV = [
   ["/", "Home"],
+  ["/ops", "Live Ops"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],
   ["/jobs", "Active Jobs"],
@@ -16,7 +18,15 @@ const NAV = [
   ["/settings", "Settings"],
 ];
 
-export function layout({ title, body, csrf = "", authed = false, flash = "", pathName = "/" }) {
+export function layout({
+  title,
+  body,
+  csrf = "",
+  authed = false,
+  flash = "",
+  pathName = "/",
+  refreshSeconds = 0,
+}) {
   const nav = authed
     ? `<nav class="nav" aria-label="Primary">
         ${NAV.map(
@@ -34,25 +44,58 @@ export function layout({ title, body, csrf = "", authed = false, flash = "", pat
     ? `<div class="banner" role="status">${escapeHtml(flash)}</div>`
     : "";
 
+  let attentionHtml = "";
+  if (authed) {
+    try {
+      const snap = loadDevelopmentSnapshot();
+      if (snap.humanAttentionRequired) {
+        const why =
+          snap.controller?.interruption?.detail ||
+          snap.escalation?.why ||
+          snap.escalation?.whatStopped ||
+          `Controller phase ${snap.controller?.phase || "unknown"}`;
+        attentionHtml = `<aside class="attention" role="alert">
+          <strong>HUMAN ATTENTION REQUIRED</strong>
+          <p>${escapeHtml(why)}</p>
+          <p class="note"><a href="/ops">Open Live Ops</a> for escalation details.</p>
+        </aside>`;
+      }
+    } catch {
+      /* never break page render for banner */
+    }
+  }
+
+  const refreshMeta =
+    refreshSeconds > 0
+      ? `<meta http-equiv="refresh" content="${Number(refreshSeconds)}"/>`
+      : "";
+  const liveScript =
+    pathName === "/ops" || pathName.startsWith("/ops")
+      ? `<script src="/live-refresh.js" defer></script>`
+      : "";
+
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
   <meta name="theme-color" content="#0b1220"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  ${refreshMeta}
   <title>${escapeHtml(title)} · Rick Control Center</title>
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" href="/icons/icon.svg"/>
   <link rel="apple-touch-icon" href="/icons/icon.svg"/>
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
+  ${liveScript}
 </head>
 <body>
   <header class="top">
     <div class="brand-block">
       <p class="brand">Rick Control Center</p>
-      <p class="tag">Stage 1 · desktop + phone/PWA · development only</p>
+      <p class="tag">Stage 2 · live ops + audits · development only</p>
     </div>
     <div class="meta">
       <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
@@ -61,6 +104,7 @@ export function layout({ title, body, csrf = "", authed = false, flash = "", pat
     </div>
   </header>
   ${nav}
+  ${attentionHtml}
   ${flashHtml}
   <main class="main">
     ${body}
