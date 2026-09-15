@@ -1,7 +1,7 @@
 {
-  "lastStage": "self-coding-stage2",
-  "lastStatus": "PASS",
-  "lastRunId": "postmerge_self-coding-stage2_966b01d1",
+  "lastStage": "rick-control-center-stage1",
+  "lastStatus": "REVIEW_REQUIRED",
+  "lastRunId": "run_rick-control-center-stage1_mu31pxd4_18ee",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -24,8 +24,8 @@
     "Infrastructure money gate not cleared"
   ],
   "nextApprovedStage": null,
-  "reviewRequired": false,
-  "updatedAt": "2026-09-15T18:24:49.071Z",
+  "reviewRequired": true,
+  "updatedAt": "2026-09-15T19:10:00.977Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -33,15 +33,5 @@
     "productionDeployment": "DISABLED",
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
-  },
-  "nextPlannedStage": null,
-  "lastCompletedEvidence": {
-    "stageId": "self-coding-stage2",
-    "status": "PASS",
-    "mergedPr": 45,
-    "mergeCommit": "966b01d129e1e0e9cb76b2f68b336c77227f03df",
-    "openAIReviewId": "sup_6a95c8ff6b5d5df8",
-    "finalDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88",
-    "postMergeVerification": "PASS"
   }
 }

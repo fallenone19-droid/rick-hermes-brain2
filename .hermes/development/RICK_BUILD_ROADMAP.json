@@ -935,6 +935,40 @@
       "reviewApproved": true
     },
     {
+      "smokeCommands": [
+        "npm run smoke:rick-control-center-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-control-center-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run audit:cyber-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-control-center-stage1.json",
+      "notes": "PLANNED — not approved in static roadmap. Human Linear APPROVED (RIC-7) required to begin. Responsive desktop + phone/PWA Control Center core only. Do not auto-approve. Do not auto-merge. Do not open BUSINESS_OPERATIONS_GATE. Do not add money/spend/publish/deploy/hardware/voice. BUSINESS_OPERATIONS_GATE / security / approval / merge protections unchanged.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "humanGate": true,
+      "id": "rick-control-center-stage1",
+      "name": "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 440,
+      "dependsOn": [
+        "self-coding-stage2"
+      ],
+      "reviewAfter": true,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false
+    },
+    {
       "smokeCommands": [],
       "auditCommands": [],
       "regressionCommands": [],

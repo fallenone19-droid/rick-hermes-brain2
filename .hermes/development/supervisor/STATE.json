@@ -1,36 +1,36 @@
 {
   "schemaVersion": 1,
   "policyVersion": "rick-development-supervisor/stage1/v1",
-  "currentStageId": "self-coding-stage2",
+  "currentStageId": "rick-control-center-stage1",
   "executionStatus": "COMPLETE",
-  "supervisorStatus": "APPROVED",
-  "externalStageStatus": "PASS",
+  "supervisorStatus": "PENDING_REVIEW",
+  "externalStageStatus": "WAITING_HUMAN",
   "reviewCycle": 0,
   "maxRevisionCycles": 3,
-  "latestReviewId": "sup_6a95c8ff6b5d5df8",
-  "latestReviewedDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88",
-  "latestDecision": "APPROVE",
+  "latestReviewId": "rev_8b167b83efca4b3a",
+  "latestReviewedDiffHash": "5b11a15a8e04b3dd5ed6137560b6f58a1e21639cd113ae2c2a268aa4c9242f53",
+  "latestDecision": null,
   "revisionInstructions": null,
   "nextStage": {
-    "nextStageId": null,
-    "nextStageTitle": null,
-    "nextStageStatus": null,
-    "humanGate": false,
-    "riskClass": "LOW",
-    "reason": "No further PLANNED canonical stages",
-    "outcome": "NO_NEXT_STAGE"
+    "nextStageId": "rick-control-center-stage1",
+    "nextStageTitle": "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
+    "nextStageStatus": "PLANNED",
+    "humanGate": true,
+    "riskClass": "MEDIUM",
+    "reason": "Linear RIC-7 APPROVED — persist then wake consume",
+    "outcome": "NEXT_STAGE"
   },
-  "linearIssueId": "dc942a83-cb22-4bed-9af6-597a24ed6631",
-  "linearIssueUrl": "https://linear.app/rick-development/issue/RIC-6/rick-self-coding-engine-stage-2-normal-roadmap-implementation",
+  "linearIssueId": "dc5ed57b-064c-4099-a466-8bf3244eb790",
+  "linearIssueUrl": "https://linear.app/rick-development/issue/RIC-7/rick-control-center-stage-1-responsive-desktop-phonepwa-core",
   "linearProvider": "live",
   "latestReviewProvider": "openai",
   "latestReviewModel": "gpt-4.1-mini-2025-04-14",
   "approvalState": {
     "status": "CONSUMED",
-    "stageId": "self-coding-stage2",
-    "approvalId": null,
-    "approvedAt": null,
-    "consumedAt": "2026-09-15T18:24:49.071Z"
+    "stageId": "rick-control-center-stage1",
+    "approvalId": "appr_linear_ric7_dc5ed57b",
+    "approvedAt": "2026-09-15T19:06:11.335Z",
+    "consumedAt": "2026-09-15T19:09:27.602Z"
   },
   "notificationState": {
     "lastDeliveryKeys": [
@@ -41,8 +41,9 @@
     "self-coding-stage2 durable PASS recorded post-merge",
     "merged PR #45 / 966b01d129e1e0e9cb76b2f68b336c77227f03df / sup_6a95c8ff6b5d5df8",
     "PR #46 SUPERSEDED / REJECTED — do not merge",
-    "No further PLANNED canonical roadmap stages after self-coding-stage2",
-    "productionCloseout evidence preserved"
+    "productionCloseout evidence preserved",
+    "RIC-7 Linear APPROVED persisted; static roadmap remains PLANNED until wake consume",
+    "autoApprovalEligible=false autoMergeEligible=false humanGate=true"
   ],
   "productionCloseout": {
     "productionSupervisorStatus": "PASS",
@@ -68,5 +69,5 @@
     "approvalEventPathVerified": true,
     "detail": "OpenAI=PASS; Linear=PASS; Discord=PASS; stage2Started=false"
   },
-  "updatedAt": "2026-09-15T18:24:57.083Z"
+  "updatedAt": "2026-09-15T19:06:11.339Z"
 }

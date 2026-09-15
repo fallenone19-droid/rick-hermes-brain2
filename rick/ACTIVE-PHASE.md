@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **self-coding-stage2 — PASS / COMPLETED** — merged PR #45 (`966b01d129e1e0e9cb76b2f68b336c77227f03df`); OpenAI Development Supervisor APPROVE `sup_6a95c8ff6b5d5df8`; final diff hash `8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88`; post-merge verification PASS; RIC-6 Done  
+**Current:** **rick-control-center-stage1 — REVIEW_REQUIRED** — run `run_rick-control-center-stage1_mu31pxd4_18ee`; smoke/audit/security/autonomy PASS; OpenAI `rev_8b167b83efca4b3a` HUMAN_REVIEW_REQUIRED (humanGate); static roadmap still PLANNED; no durable canon PASS; auto-merge BLOCKED  
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
@@ -32,7 +32,8 @@
   - PR handoff: `PR-69b7` · Auto-merge: **BLOCKED_BY_REPO_POLICY** (nested-smoke runtime pollution attribution — not implementation)
   - Implementation: branch `cursor/virtual-creator-consistency-system-6acd` / PR #38
   - Do **not** rerun · Do **not** re-auto-approve · Do **not** invent/start next Virtual Creator stage
-- **NEXT APPROVED STAGE: NONE** (no further PLANNED canonical roadmap stages after self-coding-stage2 — do not invent)
+- **NEXT PLANNED / IN REVIEW: rick-control-center-stage1** (humanGate=true; autoApprovalEligible=false; autoMergeEligible=false)
+- **Durable canon PASS: NOT recorded** (reviewAfter STOP / HUMAN_REVIEW_REQUIRED)
 - **AUTO-CONTINUE: NO**
 
 ## Development automation
@@ -45,7 +46,8 @@
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Development Supervisor Stage 1: **PASS** — production closeout verified; live OpenAI/Linear/Discord
 - Last completed real stage: **self-coding-stage2**
-- Current real stage: **NONE** — self-coding-stage2 PASS / COMPLETED
+- Current real stage: **rick-control-center-stage1** — implementation verification PASS; OpenAI HUMAN_REVIEW_REQUIRED `rev_8b167b83efca4b3a`; Linear RIC-7 consumed `appr_109739b5b6644605`; do not auto-merge; do not record durable PASS
+- Last completed real stage remains: **self-coding-stage2**
   - Merged PR: **#45** · Merge commit: `966b01d129e1e0e9cb76b2f68b336c77227f03df`
   - OpenAI Development Supervisor: **APPROVE** (`sup_6a95c8ff6b5d5df8`)
   - Final diff hash: `8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88`
@@ -53,7 +55,7 @@
   - Linear RIC-6: **Done**
   - PR #46: **SUPERSEDED / REJECTED** (non-canonical — do not merge)
   - autoApprovalEligible=false · autoMergeEligible=false
-- Durable canon PASS: **recorded**
+- Durable canon PASS: **not recorded** (human gate / reviewAfter STOP)
 - Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or invent a new Virtual Creator / Opportunity / next self-coding stage without explicit human approval + Linear READY FOR APPROVAL
 
 **STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no Consistency System rerun · no inventing next Virtual Creator stage · no inventing next roadmap stage · no self-coding authority/approval/merge-protection expansion · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · self-coding-stage2 COMPLETE — do not rerun · do not start next stage.
