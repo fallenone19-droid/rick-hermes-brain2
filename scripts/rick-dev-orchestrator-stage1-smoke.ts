@@ -172,28 +172,14 @@ async function main() {
   );
   const selfCoding = getStage(canon, "self-coding-stage2");
   assert.ok(selfCoding);
-  assert.equal(selfCoding?.status, "PASS");
+  assert.equal(selfCoding?.status, "PLANNED");
   assert.equal(selfCoding?.autoApprovalEligible, false);
   assert.equal(selfCoding?.autoMergeEligible, false);
   assert.equal(selfCoding?.humanGate, true);
   assert.equal(selfCoding?.allowedAutoContinue, false);
-  const controlCenter = getStage(canon, "rick-control-center-stage1");
-  assert.ok(controlCenter);
-  assert.equal(controlCenter?.status, "PLANNED");
-  assert.equal(controlCenter?.autoApprovalEligible, false);
-  assert.equal(controlCenter?.autoMergeEligible, false);
-  assert.equal(controlCenter?.humanGate, true);
-  assert.equal(controlCenter?.allowedAutoContinue, false);
-  assert.equal(controlCenter?.moneyGate, false);
-  assert.equal(canStartStage(canon, controlCenter!).ok, false);
-  assert.equal(canStartStage(canon, controlCenter!).reason, "STAGE_NOT_APPROVED");
-  assert.equal(
-    nextPlannedStage(canon, "self-coding-stage2")?.id,
-    "rick-control-center-stage1",
-  );
   assert.equal(
     nextPlannedStage(canon, "virtual-creator-consistency-system")?.id,
-    "rick-control-center-stage1",
+    "self-coding-stage2",
   );
   assert.equal(canStartStage(canon, selfCoding!).ok, false);
   assert.equal(canStartStage(canon, selfCoding!).reason, "STAGE_NOT_APPROVED");

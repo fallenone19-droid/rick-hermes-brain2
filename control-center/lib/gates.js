@@ -2,7 +2,42 @@
  * Control Center must never open business/money/publish/deploy gates
  * and must not bypass existing approval / supervisor semantics.
  */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { rickRoot } from "./env.js";
+
 export const BUSINESS_OPERATIONS_GATE = true;
+
+export function loadCanonicalStage(stageId) {
+  const id = String(stageId || "").trim();
+  if (!id) return null;
+  const p = path.join(rickRoot(), ".hermes/development/RICK_BUILD_ROADMAP.json");
+  if (!existsSync(p)) return null;
+  try {
+    const data = JSON.parse(readFileSync(p, "utf8"));
+    const stages = Array.isArray(data.stages) ? data.stages : [];
+    return stages.find((s) => s && s.id === id) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Prefer canonical roadmap flags; never invent money/hardware as false when the stage is gated. */
+export function stageFlagsForApprove(stageId, fallback = {}) {
+  const canon = loadCanonicalStage(stageId);
+  if (canon) {
+    return {
+      id: canon.id,
+      moneyGate: Boolean(canon.moneyGate),
+      hardwareGate: Boolean(canon.hardwareGate),
+    };
+  }
+  return {
+    id: String(stageId || fallback.id || "").trim(),
+    moneyGate: Boolean(fallback.moneyGate),
+    hardwareGate: Boolean(fallback.hardwareGate),
+  };
+}
 
 export const SAFETY = {
   businessOperationsGate: BUSINESS_OPERATIONS_GATE,

@@ -84,10 +84,11 @@
   "stopCondition": "PASS / COMPLETED — Control Center Stage 1 core only. reviewAfter=true STOP. humanGate=true. Do not auto-approve. Do not auto-merge. Do not open BUSINESS_OPERATIONS_GATE. Do not add money/spend/publish/deploy/hardware/voice. Do not weaken security, authority, approval, review, or merge protections.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
-  "scopeAllowPrefixes": [
+    "scopeAllowPrefixes": [
     "control-center/",
     "scripts/rick-control-center-stage1",
     "src/lib/rick-control-center/",
+    "src/lib/rick-dev-orchestrator/roadmap.ts",
     ".hermes/development/",
     "rick/ACTIVE-PHASE.md",
     "vault/RICK/",

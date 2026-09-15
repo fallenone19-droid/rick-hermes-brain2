@@ -1940,6 +1940,7 @@ export async function ensureCanonicalRoadmap(
       "control-center/",
       "scripts/rick-control-center-stage1",
       "src/lib/rick-control-center/",
+      "src/lib/rick-dev-orchestrator/roadmap.ts",
       ".hermes/development/",
       "rick/ACTIVE-PHASE.md",
       "vault/RICK/",

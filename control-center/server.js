@@ -36,7 +36,7 @@ import {
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
 import { loadDevelopmentSnapshot } from "./lib/dev-state.js";
-import { SAFETY } from "./lib/gates.js";
+import { SAFETY, stageFlagsForApprove } from "./lib/gates.js";
 
 loadEnvFile();
 runMigrations();
@@ -552,7 +552,13 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
     const t = updateTaskStatus(body.task_id, "queued");
-    queuePage(req, res, t ? `Queued ${t.id}` : "Task not found");
+    writeAudit({
+      actor: "michael",
+      action: "TASK_QUEUE",
+      target: t?.id || body.task_id,
+      ip: clientIp(req),
+    });
+    redirect(res, t ? "/queue" : "/inbox");
     return;
   }
   if (p === "/queue" && method === "GET") return queuePage(req, res);
@@ -560,7 +566,13 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
     const t = updateTaskStatus(body.task_id, "active");
-    jobsPage(req, res);
+    writeAudit({
+      actor: "michael",
+      action: "TASK_ACTIVATE",
+      target: t?.id || body.task_id,
+      ip: clientIp(req),
+    });
+    redirect(res, t ? "/jobs" : "/queue");
     return;
   }
   if (p === "/jobs" && method === "GET") return jobsPage(req, res);
@@ -574,7 +586,7 @@ const server = http.createServer(async (req, res) => {
       boundApprovalId: body.approval_id,
       actor: "michael",
       ip: clientIp(req),
-      stage: { id: String(body.stage_id || "").trim(), moneyGate: false, hardwareGate: false },
+      stage: stageFlagsForApprove(body.stage_id),
     });
     const flash = result.ok
       ? `APPROVE consumed (${result.receipt?.id}) requested/attempted/verified`

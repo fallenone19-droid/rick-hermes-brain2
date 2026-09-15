@@ -70,6 +70,13 @@ export function loadDevelopmentSnapshot() {
 
   const sup = supervisor.data || {};
   const cp = checkpoint.data || {};
+  const out = developmentOutput.data || {};
+  const pendingRev = pendingReview.data || null;
+  const currentStageId =
+    sup.currentStageId || lastRun.data?.stageId || cp.lastStage || null;
+  const pendingMatches =
+    Boolean(pendingRev) &&
+    (!pendingRev.stageId || !currentStageId || pendingRev.stageId === currentStageId);
 
   return {
     leaked:
@@ -77,13 +84,29 @@ export function loadDevelopmentSnapshot() {
       supervisor.leaked ||
       pendingApproval.leaked ||
       pendingReview.leaked,
-    currentStageId: sup.currentStageId || cp.lastStage || null,
-    executionStatus: sup.executionStatus || cp.lastStatus || null,
+    currentStageId,
+    executionStatus: sup.executionStatus || cp.lastStatus || lastRun.data?.result || null,
     supervisorStatus: sup.supervisorStatus || null,
-    externalStageStatus: sup.externalStageStatus || null,
-    latestDecision: sup.latestDecision || null,
-    latestReviewId: sup.latestReviewId || null,
-    latestReviewedDiffHash: sup.latestReviewedDiffHash || null,
+    externalStageStatus:
+      (pendingMatches && pendingRev.status) ||
+      lastRun.data?.state ||
+      sup.externalStageStatus ||
+      null,
+    latestDecision:
+      (pendingMatches && pendingRev.status) ||
+      lastRun.data?.state ||
+      sup.latestDecision ||
+      null,
+    latestReviewId:
+      (pendingMatches && pendingRev.reviewId) ||
+      sup.latestReviewId ||
+      null,
+    latestReviewedDiffHash:
+      (pendingMatches && pendingRev.stopPacketHash) ||
+      out.reviewedDiffHash ||
+      out.diffHash ||
+      sup.latestReviewedDiffHash ||
+      null,
     nextPlannedStage: cp.nextPlannedStage || null,
     nextApprovedStage: cp.nextApprovedStage || null,
     approvalState: sup.approvalState || pendingApproval.data || null,
