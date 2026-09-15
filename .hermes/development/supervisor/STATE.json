@@ -26,11 +26,11 @@
   "latestReviewProvider": "openai",
   "latestReviewModel": "gpt-4.1-mini-2025-04-14",
   "approvalState": {
-    "status": "APPROVED",
+    "status": "CONSUMED",
     "stageId": "rick-control-center-stage1",
     "approvalId": "appr_linear_ric7_dc5ed57b",
     "approvedAt": "2026-09-15T19:06:11.335Z",
-    "consumedAt": null
+    "consumedAt": "2026-09-15T19:09:27.602Z"
   },
   "notificationState": {
     "lastDeliveryKeys": [
