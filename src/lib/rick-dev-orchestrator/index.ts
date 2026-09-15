@@ -215,3 +215,67 @@ export type {
   IsolationRunResult,
   IsolationStatus,
 } from "./test-isolation";
+
+export {
+  recordWake,
+  loadLastWake,
+  parseWakeReason,
+  WAKE_LEDGER_PATH,
+  LAST_WAKE_PATH,
+} from "./wake-ledger";
+export type { WakeReason, WakeRecord } from "./wake-ledger";
+export { decideCursorSpawn } from "./cursor-spawn-policy";
+export type { CursorSpawnDecision } from "./cursor-spawn-policy";
+export {
+  emptyUsageSnapshot,
+  loadUsageSnapshot,
+  saveUsageSnapshot,
+  hashEvidenceInput,
+  planValidationTiers,
+  commandsForTier,
+  USAGE_TELEMETRY_PATH,
+} from "./usage-efficiency";
+export type {
+  ValidationTier,
+  UsageEfficiencySnapshot,
+} from "./usage-efficiency";
+export {
+  classifyFailure,
+  isHumanGatedFailure,
+  openRepairLedger,
+  recordRepairAttempt,
+  resolveMaxRepairAttempts,
+  REPAIR_LEDGER_PATH,
+  DEFAULT_MAX_REPAIR_ATTEMPTS,
+  HARD_MAX_REPAIR_ATTEMPTS,
+} from "./bounded-repair";
+export type {
+  FailureClass,
+  RepairAttempt,
+  RepairLedger,
+} from "./bounded-repair";
+export {
+  buildSlimReviewPacket,
+  estimateReviewPacketBytes,
+} from "./slim-review-packet";
+export type { SlimReviewPacket } from "./slim-review-packet";
+export {
+  escalationKindFromFailure,
+  formatEscalationMessage,
+  loadEscalationState,
+  raiseHumanEscalation,
+  ESCALATION_STATE_PATH,
+} from "./human-escalation";
+export type { EscalationKind, HumanEscalation } from "./human-escalation";
+export {
+  loadSoakSummary,
+  recordSoakEvent,
+  SOAK_EVENTS_PATH,
+  SOAK_SUMMARY_PATH,
+} from "./soak-telemetry";
+export type { SoakEventType, SoakEvent, SoakSummary } from "./soak-telemetry";
+export { runUnattendedAcceptance } from "./unattended-acceptance";
+export type {
+  UnattendedAcceptanceCheck,
+  UnattendedAcceptanceResult,
+} from "./unattended-acceptance";

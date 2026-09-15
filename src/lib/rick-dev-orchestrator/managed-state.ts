@@ -24,6 +24,13 @@ export const MANAGED_STATE_EXACT_REL_PATHS = [
   ".hermes/development/STAGE_RUNTIME.json",
   "RICK_DEVELOPMENT_CHECKPOINT.md",
   ".hermes/memory/rick-progress.jsonl",
+  ".hermes/development/WAKE_LEDGER.jsonl",
+  ".hermes/development/LAST_WAKE.json",
+  ".hermes/development/USAGE_EFFICIENCY.json",
+  ".hermes/development/REPAIR_LEDGER.json",
+  ".hermes/development/HUMAN_ESCALATION.json",
+  ".hermes/development/SOAK_EVENTS.jsonl",
+  ".hermes/development/SOAK_SUMMARY.json",
 ] as const;
 
 /** Repo-relative directory prefixes (trailing slash) — files underneath only. */

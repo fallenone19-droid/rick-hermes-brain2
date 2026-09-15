@@ -48,6 +48,13 @@ export const PROTECTED_EXACT_REL_PATHS = [
   "RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_REPORT.md",
   "RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_AUDIT.md",
   "RICK_VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_FINAL_AUDIT.md",
+  ".hermes/development/WAKE_LEDGER.jsonl",
+  ".hermes/development/LAST_WAKE.json",
+  ".hermes/development/USAGE_EFFICIENCY.json",
+  ".hermes/development/REPAIR_LEDGER.json",
+  ".hermes/development/HUMAN_ESCALATION.json",
+  ".hermes/development/SOAK_EVENTS.jsonl",
+  ".hermes/development/SOAK_SUMMARY.json",
 ] as const;
 
 /** Directory prefixes — every file underneath is protected. */
