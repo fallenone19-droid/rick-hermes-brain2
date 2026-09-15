@@ -8,6 +8,7 @@ const NAV = [
   ["/jobs", "Active Jobs"],
   ["/approvals", "Approvals"],
   ["/review", "OpenAI Review"],
+  ["/audits", "Audits"],
   ["/projects", "Projects"],
   ["/status", "Status"],
   ["/logs", "Logs"],

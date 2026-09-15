@@ -68,6 +68,32 @@ export function loadDevelopmentSnapshot() {
       });
   }
 
+  const auditsDir = path.join(rickRoot(), ".hermes/development/audits");
+  let audits = [];
+  if (existsSync(auditsDir)) {
+    audits = readdirSync(auditsDir)
+      .filter((n) => existsSync(path.join(auditsDir, n, "AUDIT.json")))
+      .map((n) => {
+        const j = readJson(`.hermes/development/audits/${n}/AUDIT.json`);
+        const d = j.data || {};
+        return {
+          stageId: d.stageId || n,
+          auditId: d.auditId || null,
+          title: d.title || n,
+          completedAt: d.completedAt || null,
+          mergeCommit: d.mergeCommit || null,
+          openAIReviewIds: d.openAIReviewIds || [],
+          reviewedDiffHash: d.reviewedDiffHash || null,
+          finalDiffHash: d.finalDiffHash || null,
+          knownLimitations: d.knownLimitations || [],
+          revisionCycles: d.revisionCycles || [],
+          testResults: d.testResults || {},
+        };
+      });
+  }
+
+  const controller = readJson(".hermes/development/AUTONOMOUS_CONTROLLER.json");
+
   const sup = supervisor.data || {};
   const cp = checkpoint.data || {};
   const out = developmentOutput.data || {};
@@ -130,6 +156,17 @@ export function loadDevelopmentSnapshot() {
       : null,
     reviews,
     linear,
+    audits,
+    controller: controller.data
+      ? {
+          phase: controller.data.phase,
+          activeStageId: controller.data.activeStageId,
+          lastPassStageId: controller.data.lastPassStageId,
+          lastReviewId: controller.data.lastReviewId,
+          interruption: controller.data.interruption,
+          usage: controller.data.usage,
+        }
+      : null,
     safety: cp.safety || {
       platformWrites: "DISABLED",
       autonomousSpending: "DISABLED",

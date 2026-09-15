@@ -1,0 +1,636 @@
+/**
+ * Rick Autonomous Development Controller — continuous mode.
+ * Event-driven permanent loop for ordinary stages; human interrupt only on
+ * BLOCK / ESCALATE / sensitive gates / roadmap exhausted.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import {
+  createDiscordNotifier,
+  type DiscordNotifier,
+} from "@/lib/rick-dev-orchestrator/discord-notifier";
+import {
+  raiseHumanEscalation,
+  type EscalationKind,
+} from "@/lib/rick-dev-orchestrator/human-escalation";
+import {
+  ensureCanonicalRoadmap,
+  getStage,
+} from "@/lib/rick-dev-orchestrator/roadmap";
+import { loadStageSpec } from "@/lib/rick-dev-orchestrator/persistence";
+import { DEV_ROOT } from "@/lib/rick-dev-orchestrator/persistence";
+import { selectNextCanonicalStage } from "./next-stage";
+import {
+  classifyStandingAuthority,
+  ownerApprovedMergeOverrideAllowed,
+} from "./standing-authority";
+import {
+  loadMajorStageAudit,
+  writeMajorStageAudit,
+  type MajorStageAudit,
+} from "./stage-audit";
+import type { NextStageSelection } from "./types";
+
+export const CONTROLLER_STATE_PATH = path.join(
+  DEV_ROOT,
+  "AUTONOMOUS_CONTROLLER.json",
+);
+
+export const CONTROLLER_POLICY_VERSION = "continuous/v1";
+export const MAX_AUTO_REVISION_CYCLES = 3;
+
+export type ControllerPhase =
+  | "IDLE"
+  | "SELECT_NEXT"
+  | "START_STAGE"
+  | "IMPLEMENT"
+  | "VALIDATE"
+  | "OPENAI_REVIEW"
+  | "AUTO_REPAIR"
+  | "AUTO_MERGE"
+  | "POST_MERGE_VERIFY"
+  | "RECORD_PASS"
+  | "WRITE_AUDIT"
+  | "ADVANCE"
+  | "WAITING_HUMAN"
+  | "ROADMAP_EXHAUSTED"
+  | "STOPPED_BLOCK"
+  | "STOPPED_ESCALATE";
+
+export type ControllerPersistedState = {
+  schemaVersion: 1;
+  policyVersion: string;
+  phase: ControllerPhase;
+  activeStageId: string | null;
+  activeRunId: string | null;
+  activeBranch: string | null;
+  activePr: string | number | null;
+  lastReviewId: string | null;
+  lastReviewedDiffHash: string | null;
+  lastDecision: string | null;
+  revisionCycle: number;
+  maxRevisionCycles: number;
+  duplicateKeys: string[];
+  reviewedHashCache: string[];
+  usage: {
+    cursorRuns: number;
+    openAIReviews: number;
+    repairCycles: number;
+    tests: number;
+    duplicatesAvoided: number;
+    resumes: number;
+    spawns: number;
+  };
+  lastAuditId: string | null;
+  lastPassStageId: string | null;
+  nextStageId: string | null;
+  interruption: null | {
+    kind: string;
+    detail: string;
+    at: string;
+  };
+  knownLimitations: string[];
+  updatedAt: string;
+};
+
+export type ContinuousTickResult = {
+  ok: boolean;
+  phase: ControllerPhase;
+  detail: string;
+  selection: NextStageSelection | null;
+  audit: MajorStageAudit | null;
+  interrupted: boolean;
+  continued: boolean;
+  duplicateAvoided: boolean;
+};
+
+function emptyState(
+  partial?: Partial<ControllerPersistedState>,
+): ControllerPersistedState {
+  return {
+    schemaVersion: 1,
+    policyVersion: CONTROLLER_POLICY_VERSION,
+    phase: "IDLE",
+    activeStageId: null,
+    activeRunId: null,
+    activeBranch: null,
+    activePr: null,
+    lastReviewId: null,
+    lastReviewedDiffHash: null,
+    lastDecision: null,
+    revisionCycle: 0,
+    maxRevisionCycles: MAX_AUTO_REVISION_CYCLES,
+    duplicateKeys: [],
+    reviewedHashCache: [],
+    usage: {
+      cursorRuns: 0,
+      openAIReviews: 0,
+      repairCycles: 0,
+      tests: 0,
+      duplicatesAvoided: 0,
+      resumes: 0,
+      spawns: 0,
+    },
+    lastAuditId: null,
+    lastPassStageId: null,
+    nextStageId: null,
+    interruption: null,
+    knownLimitations: [],
+    updatedAt: new Date().toISOString(),
+    ...partial,
+  };
+}
+
+export async function loadControllerState(): Promise<ControllerPersistedState> {
+  try {
+    const raw = await fs.readFile(CONTROLLER_STATE_PATH, "utf8");
+    return emptyState(JSON.parse(raw) as ControllerPersistedState);
+  } catch {
+    return emptyState();
+  }
+}
+
+export async function saveControllerState(
+  state: ControllerPersistedState,
+): Promise<void> {
+  await writeAtomicJson(CONTROLLER_STATE_PATH, {
+    ...state,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+function deliveryKey(parts: string[]): string {
+  return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 24);
+}
+
+export async function notifyRoadmapExhausted(opts: {
+  notifier?: DiscordNotifier;
+  lastPassStageId: string | null;
+}): Promise<{ sent: boolean; deduped: boolean; detail: string }> {
+  const state = await loadControllerState();
+  const key = deliveryKey([
+    "roadmap-exhausted",
+    opts.lastPassStageId || "none",
+  ]);
+  if (state.duplicateKeys.includes(key)) {
+    return { sent: false, deduped: true, detail: "DEDUPED roadmap exhausted" };
+  }
+  const notifier = opts.notifier || createDiscordNotifier();
+  const body = [
+    "ROADMAP_EXHAUSTED",
+    "No next canonical ordinary development stage.",
+    `Last PASS: ${opts.lastPassStageId || "n/a"}`,
+    "Waiting for Michael strategic direction.",
+    "Do not invent random work.",
+  ].join("\n");
+  const res = await notifier.send(body);
+  state.duplicateKeys = [...state.duplicateKeys, key].slice(-40);
+  state.phase = "ROADMAP_EXHAUSTED";
+  await saveControllerState(state);
+  return {
+    sent: Boolean(res.ok),
+    deduped: false,
+    detail: res.detail || (res.ok ? "sent" : "not sent"),
+  };
+}
+
+export async function interruptForHuman(opts: {
+  kind: EscalationKind | "BLOCK" | "ESCALATE" | "HUMAN_REQUIRED";
+  stageId: string | null;
+  detail: string;
+  whatStopped: string;
+  notifier?: DiscordNotifier;
+}): Promise<void> {
+  const state = await loadControllerState();
+  if (opts.kind === "BLOCK") state.phase = "STOPPED_BLOCK";
+  else if (opts.kind === "HUMAN_REQUIRED") state.phase = "WAITING_HUMAN";
+  else state.phase = "STOPPED_ESCALATE";
+  state.interruption = {
+    kind: opts.kind,
+    detail: opts.detail,
+    at: new Date().toISOString(),
+  };
+  await saveControllerState(state);
+
+  const escKind: EscalationKind =
+    opts.kind === "BLOCK" || opts.kind === "ESCALATE"
+      ? "OPENAI_ESCALATE"
+      : opts.kind === "HUMAN_REQUIRED"
+        ? "AMBIGUOUS_HUMAN_DECISION"
+        : opts.kind;
+
+  const notifier = opts.notifier || createDiscordNotifier();
+  await raiseHumanEscalation({
+    kind: escKind,
+    stageId: opts.stageId,
+    whatStopped: opts.whatStopped,
+    why: opts.detail,
+    alreadyTried: [],
+    repositoryChanged: false,
+    decisionNeeded: "Michael action required — continuous development paused",
+    send: async (message) => {
+      await notifier.send(message);
+    },
+  });
+}
+
+/**
+ * Duplicate-prevention gate before spawn/PR/review.
+ */
+export function shouldResumeInsteadOfSpawn(opts: {
+  state: ControllerPersistedState;
+  stageId: string;
+  diffHash?: string | null;
+}): { resume: boolean; reason: string } {
+  if (
+    opts.state.activeStageId === opts.stageId &&
+    opts.state.activeRunId &&
+    (opts.state.phase === "IMPLEMENT" ||
+      opts.state.phase === "VALIDATE" ||
+      opts.state.phase === "OPENAI_REVIEW" ||
+      opts.state.phase === "AUTO_REPAIR" ||
+      opts.state.phase === "AUTO_MERGE" ||
+      opts.state.phase === "POST_MERGE_VERIFY")
+  ) {
+    return { resume: true, reason: "active resumable run" };
+  }
+  if (
+    opts.diffHash &&
+    opts.state.reviewedHashCache.includes(opts.diffHash) &&
+    opts.state.lastDecision === "APPROVE"
+  ) {
+    return { resume: true, reason: "same diff already APPROVE-reviewed" };
+  }
+  if (opts.state.activePr && opts.state.activeStageId === opts.stageId) {
+    return { resume: true, reason: "existing PR for stage" };
+  }
+  return { resume: false, reason: "no duplicate" };
+}
+
+/**
+ * Apply OpenAI supervisor decision inside continuous loop.
+ */
+export async function applySupervisorDecision(opts: {
+  decision: "APPROVE" | "REVISE" | "BLOCK" | "ESCALATE";
+  reviewId: string;
+  diffHash: string;
+  stageId: string;
+  revisionInstructions?: string | null;
+}): Promise<ContinuousTickResult> {
+  const state = await loadControllerState();
+  state.lastDecision = opts.decision;
+  state.lastReviewId = opts.reviewId;
+  state.lastReviewedDiffHash = opts.diffHash;
+  state.usage.openAIReviews += 1;
+
+  if (
+    opts.diffHash &&
+    state.reviewedHashCache.includes(opts.diffHash) &&
+    opts.decision === "APPROVE"
+  ) {
+    state.usage.duplicatesAvoided += 1;
+    await saveControllerState(state);
+    return {
+      ok: true,
+      phase: state.phase,
+      detail: "same diff — skipped duplicate OpenAI review application",
+      selection: null,
+      audit: null,
+      interrupted: false,
+      continued: true,
+      duplicateAvoided: true,
+    };
+  }
+  if (opts.diffHash && !state.reviewedHashCache.includes(opts.diffHash)) {
+    state.reviewedHashCache = [...state.reviewedHashCache, opts.diffHash].slice(
+      -40,
+    );
+  }
+
+  if (opts.decision === "BLOCK" || opts.decision === "ESCALATE") {
+    await saveControllerState(state);
+    await interruptForHuman({
+      kind: opts.decision,
+      stageId: opts.stageId,
+      detail: `${opts.decision} ${opts.reviewId}`,
+      whatStopped: `OpenAI ${opts.decision}`,
+    });
+    return {
+      ok: false,
+      phase: opts.decision === "BLOCK" ? "STOPPED_BLOCK" : "STOPPED_ESCALATE",
+      detail: `Interrupted on ${opts.decision}`,
+      selection: null,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+    };
+  }
+
+  if (opts.decision === "REVISE") {
+    state.revisionCycle += 1;
+    state.usage.repairCycles += 1;
+    if (state.revisionCycle > state.maxRevisionCycles) {
+      state.phase = "STOPPED_ESCALATE";
+      await saveControllerState(state);
+      await interruptForHuman({
+        kind: "ESCALATE",
+        stageId: opts.stageId,
+        detail: `Repair budget exhausted after ${state.maxRevisionCycles} cycles`,
+        whatStopped: "REVISE budget exhausted",
+      });
+      return {
+        ok: false,
+        phase: "STOPPED_ESCALATE",
+        detail: "Repair budget exhausted → ESCALATE",
+        selection: null,
+        audit: null,
+        interrupted: true,
+        continued: false,
+        duplicateAvoided: false,
+      };
+    }
+    state.phase = "AUTO_REPAIR";
+    await saveControllerState(state);
+    return {
+      ok: true,
+      phase: "AUTO_REPAIR",
+      detail: `REVISE cycle ${state.revisionCycle}/${state.maxRevisionCycles}: ${opts.revisionInstructions || "repair same candidate"}`,
+      selection: null,
+      audit: null,
+      interrupted: false,
+      continued: true,
+      duplicateAvoided: false,
+    };
+  }
+
+  // APPROVE
+  state.phase = "AUTO_MERGE";
+  await saveControllerState(state);
+  return {
+    ok: true,
+    phase: "AUTO_MERGE",
+    detail: `APPROVE ${opts.reviewId} — proceed auto-merge when policy allows`,
+    selection: null,
+    audit: null,
+    interrupted: false,
+    continued: true,
+    duplicateAvoided: false,
+  };
+}
+
+/**
+ * After durable PASS: select next stage and either auto-start ordinary,
+ * WAITING_HUMAN for sensitive, or ROADMAP_EXHAUSTED.
+ */
+export async function advanceAfterPass(opts: {
+  lastPassStageId: string;
+  notifier?: DiscordNotifier;
+}): Promise<ContinuousTickResult> {
+  const selection = await selectNextCanonicalStage({
+    afterStageId: opts.lastPassStageId,
+  });
+  const state = await loadControllerState();
+  state.lastPassStageId = opts.lastPassStageId;
+  state.nextStageId = selection.nextStageId;
+  state.revisionCycle = 0;
+
+  if (selection.outcome === "NO_NEXT_STAGE" || !selection.nextStageId) {
+    state.phase = "ROADMAP_EXHAUSTED";
+    await saveControllerState(state);
+    const n = await notifyRoadmapExhausted({
+      notifier: opts.notifier,
+      lastPassStageId: opts.lastPassStageId,
+    });
+    return {
+      ok: true,
+      phase: "ROADMAP_EXHAUSTED",
+      detail: `No next stage — ${n.detail}`,
+      selection,
+      audit: null,
+      interrupted: false,
+      continued: false,
+      duplicateAvoided: n.deduped,
+    };
+  }
+
+  const roadmap = await ensureCanonicalRoadmap();
+  const staged = getStage(roadmap, selection.nextStageId);
+  const spec = await loadStageSpec(selection.nextStageId);
+  if (!staged) {
+    state.phase = "WAITING_HUMAN";
+    await saveControllerState(state);
+    return {
+      ok: false,
+      phase: "WAITING_HUMAN",
+      detail: `Next stage ${selection.nextStageId} missing from roadmap`,
+      selection,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+    };
+  }
+
+  const authority = classifyStandingAuthority({ stage: staged, stageSpec: spec });
+  if (
+    authority.class !== "ORDINARY_DEVELOPMENT" ||
+    !authority.autoContinueEligible
+  ) {
+    state.phase = "WAITING_HUMAN";
+    state.interruption = {
+      kind: "HUMAN_REQUIRED",
+      detail: `Next stage ${selection.nextStageId} is ${authority.class}: ${authority.blockers.join("; ")}`,
+      at: new Date().toISOString(),
+    };
+    await saveControllerState(state);
+    await interruptForHuman({
+      kind: "HUMAN_REQUIRED",
+      stageId: selection.nextStageId,
+      detail: state.interruption.detail,
+      whatStopped: "Sensitive / human-gated next stage",
+      notifier: opts.notifier,
+    });
+    return {
+      ok: true,
+      phase: "WAITING_HUMAN",
+      detail: state.interruption.detail,
+      selection,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+    };
+  }
+
+  // Ordinary — start automatically (event: stage start). Does not invent work.
+  const resume = shouldResumeInsteadOfSpawn({
+    state,
+    stageId: selection.nextStageId,
+  });
+  if (resume.resume) {
+    state.usage.resumes += 1;
+    state.usage.duplicatesAvoided += 1;
+    state.phase = "START_STAGE";
+    state.activeStageId = selection.nextStageId;
+    await saveControllerState(state);
+    return {
+      ok: true,
+      phase: "START_STAGE",
+      detail: `Resume existing work for ${selection.nextStageId}: ${resume.reason}`,
+      selection,
+      audit: null,
+      interrupted: false,
+      continued: true,
+      duplicateAvoided: true,
+    };
+  }
+
+  state.usage.spawns += 1;
+  state.phase = "START_STAGE";
+  state.activeStageId = selection.nextStageId;
+  state.activeRunId = `run_${selection.nextStageId}_${Date.now().toString(36)}`;
+  await saveControllerState(state);
+  return {
+    ok: true,
+    phase: "START_STAGE",
+    detail: `Auto-started ordinary stage ${selection.nextStageId}`,
+    selection,
+    audit: null,
+    interrupted: false,
+    continued: true,
+    duplicateAvoided: false,
+  };
+}
+
+export async function recordStagePassAndAudit(opts: {
+  stageId: string;
+  title: string;
+  mergeCommit: string;
+  pr: number | string | null;
+  openAIReviewIds: string[];
+  reviewedDiffHash: string;
+  finalDiffHash: string;
+  changedFiles: string[];
+  testResults: Record<string, string>;
+  revisionCycles: MajorStageAudit["revisionCycles"];
+  issuesFound: string[];
+  repairsMade: string[];
+  knownLimitations: string[];
+  securityImpact?: string[];
+  authorityImpact?: string[];
+  receipts?: string[];
+  usageTelemetry?: MajorStageAudit["usageTelemetry"];
+  sourceBaseline?: string | null;
+  startedAt?: string | null;
+  notifier?: DiscordNotifier;
+}): Promise<ContinuousTickResult> {
+  if (opts.reviewedDiffHash !== opts.finalDiffHash) {
+    await interruptForHuman({
+      kind: "ESCALATE",
+      stageId: opts.stageId,
+      detail: "reviewed hash != final hash — refuse PASS",
+      whatStopped: "hash mismatch at PASS",
+      notifier: opts.notifier,
+    });
+    return {
+      ok: false,
+      phase: "STOPPED_ESCALATE",
+      detail: "hash mismatch",
+      selection: null,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+    };
+  }
+
+  const existing = await loadMajorStageAudit(opts.stageId);
+  if (
+    existing &&
+    existing.mergeCommit === opts.mergeCommit &&
+    existing.finalDiffHash === opts.finalDiffHash
+  ) {
+    const state = await loadControllerState();
+    state.usage.duplicatesAvoided += 1;
+    state.lastAuditId = existing.auditId;
+    state.lastPassStageId = opts.stageId;
+    state.phase = "ADVANCE";
+    await saveControllerState(state);
+    const advanced = await advanceAfterPass({
+      lastPassStageId: opts.stageId,
+      notifier: opts.notifier,
+    });
+    return {
+      ...advanced,
+      audit: existing,
+      duplicateAvoided: true,
+      detail: `Duplicate audit avoided; ${advanced.detail}`,
+    };
+  }
+
+  const written = await writeMajorStageAudit({
+    stageId: opts.stageId,
+    title: opts.title,
+    startedAt: opts.startedAt ?? null,
+    completedAt: new Date().toISOString(),
+    sourceBaseline: opts.sourceBaseline ?? null,
+    pr: opts.pr,
+    mergeCommit: opts.mergeCommit,
+    changedFiles: opts.changedFiles,
+    testResults: opts.testResults,
+    openAIReviewIds: opts.openAIReviewIds,
+    revisionCycles: opts.revisionCycles,
+    issuesFound: opts.issuesFound,
+    repairsMade: opts.repairsMade,
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    securityImpact: opts.securityImpact || [
+      "BUSINESS_OPERATIONS_GATE unchanged",
+      "No spend/publish/deploy enabled",
+    ],
+    authorityImpact: opts.authorityImpact || [
+      "Standing development authority continuous mode",
+    ],
+    knownLimitations: opts.knownLimitations,
+    receipts: opts.receipts || [],
+    usageTelemetry: opts.usageTelemetry || {},
+    finalPassEvidence: [
+      `mergeCommit=${opts.mergeCommit}`,
+      `review=${opts.openAIReviewIds.join(",")}`,
+      `hash=${opts.finalDiffHash}`,
+    ],
+    nextStageId: null,
+    nextStageOutcome: null,
+  });
+
+  const state = await loadControllerState();
+  state.phase = "WRITE_AUDIT";
+  state.lastAuditId = written.audit.auditId;
+  state.lastPassStageId = opts.stageId;
+  state.activeStageId = null;
+  state.activeRunId = null;
+  await saveControllerState(state);
+
+  const advanced = await advanceAfterPass({
+    lastPassStageId: opts.stageId,
+    notifier: opts.notifier,
+  });
+
+  // Patch audit with next stage outcome (non-blocking).
+  await writeMajorStageAudit({
+    ...written.audit,
+    nextStageId: advanced.selection?.nextStageId ?? null,
+    nextStageOutcome: advanced.selection?.outcome ?? advanced.phase,
+  });
+
+  return {
+    ...advanced,
+    audit: written.audit,
+    detail: `PASS+audit(${written.created ? "created" : "deduped"}); ${advanced.detail}`,
+  };
+}
+
+export { ownerApprovedMergeOverrideAllowed, classifyStandingAuthority };

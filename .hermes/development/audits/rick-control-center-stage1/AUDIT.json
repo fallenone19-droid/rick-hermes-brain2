@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "auditId": "cbc84845cc4bde13",
+  "stageId": "rick-control-center-stage1",
+  "title": "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
+  "startedAt": null,
+  "completedAt": "2026-09-15T20:32:13.085Z",
+  "sourceBaseline": "f9f989a40250b6a50517288368b727ac1ce52370",
+  "pr": 53,
+  "mergeCommit": "9e31d52390fbfa58a42c0ba09dc796d196330ed5",
+  "changedFiles": [
+    ".hermes/development/CURRENT_CHECKPOINT.json",
+    ".hermes/development/RICK_BUILD_ROADMAP.json",
+    ".hermes/development/stages/rick-control-center-stage1.json",
+    ".hermes/development/supervisor/STATE.json",
+    ".hermes/development/supervisor/linear/rick-control-center-stage1.json",
+    ".hermes/development/supervisor/receipts/rick-control-center-stage1__rcpt_99c70874-dd3.json",
+    "control-center/.gitignore",
+    "control-center/README.md",
+    "control-center/SECURITY.md",
+    "control-center/lib/approvals.js",
+    "control-center/lib/audit.js",
+    "control-center/lib/auth.js",
+    "control-center/lib/db.js",
+    "control-center/lib/dev-state.js",
+    "control-center/lib/env.js",
+    "control-center/lib/gates.js",
+    "control-center/lib/html.js",
+    "control-center/lib/http.js",
+    "control-center/lib/layout.js",
+    "control-center/lib/security.js",
+    "control-center/lib/tasks.js",
+    "control-center/migrations/index.js",
+    "control-center/package.json",
+    "control-center/public/icons/icon.svg",
+    "control-center/public/manifest.webmanifest",
+    "control-center/public/pwa-register.js",
+    "control-center/public/styles.css",
+    "control-center/public/sw.js",
+    "control-center/server.js",
+    "control-center/test/approvals.test.js",
+    "control-center/test/auth.test.js",
+    "control-center/test/helpers.js",
+    "control-center/test/honesty.test.js",
+    "control-center/test/smoke.test.js",
+    "control-center/test/tasks.test.js",
+    "package.json",
+    "rick/ACTIVE-PHASE.md",
+    "scripts/rick-control-center-stage1-audit.ts",
+    "scripts/rick-control-center-stage1-persist-linear.ts",
+    "scripts/rick-control-center-stage1-smoke.ts",
+    "src/lib/rick-control-center/acceptance.ts",
+    "src/lib/rick-dev-orchestrator/roadmap.ts",
+    "vault/RICK/Development/Roadmap.md"
+  ],
+  "testResults": {
+    "smoke:rick-control-center-stage1": "PASS",
+    "audit:rick-control-center-stage1": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "security:regression": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_4307d46432bac616",
+    "sup_66da5a5b06ad74ad"
+  ],
+  "revisionCycles": [
+    {
+      "cycle": 0,
+      "decision": "REVISE",
+      "reviewId": "sup_4307d46432bac616",
+      "diffHash": "4c892ae3_prior"
+    },
+    {
+      "cycle": 1,
+      "decision": "APPROVE",
+      "reviewId": "sup_66da5a5b06ad74ad",
+      "diffHash": "e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012"
+    }
+  ],
+  "issuesFound": [
+    "Supervisor REVISE: scope/gates/review ID surfacing (sup_4307d46432bac616)"
+  ],
+  "repairsMade": [
+    "85329af fix(control-center): supervisor REVISE — scope, gates, review IDs, PRG"
+  ],
+  "reviewedDiffHash": "e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012",
+  "finalDiffHash": "e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE unchanged",
+    "No spend/publish/deploy enabled"
+  ],
+  "authorityImpact": [
+    "Standing development authority continuous mode"
+  ],
+  "knownLimitations": [
+    "No further PLANNED ordinary roadmap stages after Control Center Stage 1",
+    "Origin forge merge token not scoped — merge landed via git to main",
+    "Audits/OpenAI discussion UI is observational and does not pause development"
+  ],
+  "receipts": [
+    ".hermes/development/supervisor/receipts/rick-control-center-stage1__rcpt_99c70874-dd3.json"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 2,
+    "repairCycles": 1,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=9e31d52390fbfa58a42c0ba09dc796d196330ed5",
+    "review=sup_4307d46432bac616,sup_66da5a5b06ad74ad",
+    "hash=e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null
+}

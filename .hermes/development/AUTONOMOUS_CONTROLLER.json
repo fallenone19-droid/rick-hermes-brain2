@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "policyVersion": "continuous/v1",
+  "phase": "ROADMAP_EXHAUSTED",
+  "activeStageId": null,
+  "activeRunId": null,
+  "activeBranch": null,
+  "activePr": null,
+  "lastReviewId": null,
+  "lastReviewedDiffHash": null,
+  "lastDecision": null,
+  "revisionCycle": 0,
+  "maxRevisionCycles": 3,
+  "duplicateKeys": [
+    "8ff2dcaab1f28470ac41e10c"
+  ],
+  "reviewedHashCache": [],
+  "usage": {
+    "cursorRuns": 0,
+    "openAIReviews": 0,
+    "repairCycles": 0,
+    "tests": 0,
+    "duplicatesAvoided": 0,
+    "resumes": 0,
+    "spawns": 0
+  },
+  "lastAuditId": "cbc84845cc4bde13",
+  "lastPassStageId": "rick-control-center-stage1",
+  "nextStageId": null,
+  "interruption": null,
+  "knownLimitations": [
+    "Continuous mode enabled",
+    "No hourly polling",
+    "PASS+audit(created); No next stage — Webhook accepted"
+  ],
+  "updatedAt": "2026-09-15T20:32:13.404Z"
+}

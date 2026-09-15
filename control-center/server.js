@@ -268,6 +268,81 @@ function reviewPage(req, res) {
   );
 }
 
+function auditsPage(req, res) {
+  const snap = loadDevelopmentSnapshot();
+  const audits = snap.audits || [];
+  page(
+    req,
+    res,
+    "Audits",
+    `<h1>Major-stage audits</h1>
+     <p class="lede">Permanent audits after major stages. Observational — does not pause continuous development.</p>
+     ${kvTable([
+       ["Controller phase", snap.controller?.phase],
+       ["Last PASS stage", snap.controller?.lastPassStageId],
+       ["Active stage", snap.controller?.activeStageId],
+     ])}
+     ${
+       audits.length
+         ? `<div class="list">${audits
+             .map(
+               (a) =>
+                 `<article class="item"><div class="id">${escapeHtml(a.stageId)}</div><strong>${escapeHtml(a.title || a.stageId)}</strong><p class="note">${escapeHtml(a.completedAt || "")} · audit ${escapeHtml(a.auditId || "")}</p><p><a href="/audits/${encodeURIComponent(a.stageId)}">Open detail</a></p></article>`,
+             )
+             .join("")}</div>`
+         : emptyState("No major-stage audits yet.")
+     }`,
+  );
+}
+
+function auditDetailPage(req, res, stageId) {
+  const snap = loadDevelopmentSnapshot();
+  const audit = (snap.audits || []).find((a) => a.stageId === stageId);
+  if (!audit) {
+    page(req, res, "Audit", `<h1>Audit not found</h1>${emptyState(stageId)}`);
+    return;
+  }
+  const cycles = (audit.revisionCycles || [])
+    .map(
+      (c) =>
+        `<li>cycle ${escapeHtml(String(c.cycle))}: ${escapeHtml(c.decision)} · ${escapeHtml(c.reviewId)}</li>`,
+    )
+    .join("");
+  const tests = Object.entries(audit.testResults || {})
+    .map(([k, v]) => `<li>${escapeHtml(k)}: <strong>${escapeHtml(String(v))}</strong></li>`)
+    .join("");
+  page(
+    req,
+    res,
+    `Audit ${stageId}`,
+    `<h1>${escapeHtml(audit.title || stageId)}</h1>
+     <p class="lede"><a href="/audits">← Audits</a></p>
+     ${kvTable([
+       ["Audit ID", audit.auditId],
+       ["Completed", audit.completedAt],
+       ["Merge commit", audit.mergeCommit],
+       ["Reviewed hash", audit.reviewedDiffHash],
+       ["Final hash", audit.finalDiffHash],
+       ["OpenAI reviews", (audit.openAIReviewIds || []).join(", ")],
+     ])}
+     <h2>Revision / repair history</h2>
+     ${cycles ? `<ul>${cycles}</ul>` : emptyState("No revision cycles recorded.")}
+     <h2>Test evidence</h2>
+     ${tests ? `<ul>${tests}</ul>` : emptyState("No tests recorded.")}
+     <h2>Known limitations</h2>
+     ${(audit.knownLimitations || []).length
+       ? `<ul>${(audit.knownLimitations || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
+       : emptyState("None")}
+     <h2>Ask OpenAI about this audit</h2>
+     <p class="note">Observational discussion only. Does not pause continuous development or change roadmap direction unless Michael explicitly does so.</p>
+     <form method="post" action="/audits/${encodeURIComponent(stageId)}/ask" class="form">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <label>Question <textarea name="question" rows="3" required maxlength="2000" placeholder="What should I know about this audit?"></textarea></label>
+       <button class="primary" type="submit">Ask OpenAI (queued / observational)</button>
+     </form>`,
+  );
+}
+
 function projectsPage(req, res, flash) {
   const projects = listProjects();
   page(
@@ -595,6 +670,36 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/review" && method === "GET") return reviewPage(req, res);
+  if (p === "/audits" && method === "GET") return auditsPage(req, res);
+  if (p.startsWith("/audits/") && method === "GET") {
+    const stageId = decodeURIComponent(p.slice("/audits/".length).split("/")[0] || "");
+    return auditDetailPage(req, res, stageId);
+  }
+  if (p.startsWith("/audits/") && p.endsWith("/ask") && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const stageId = decodeURIComponent(
+      p.slice("/audits/".length).replace(/\/ask$/, ""),
+    );
+    writeAudit({
+      actor: "michael",
+      action: "AUDIT_ASK_OPENAI",
+      target: stageId,
+      detail: String(body.question || "").slice(0, 500),
+      ip: clientIp(req),
+    });
+    insertSystemEvent(
+      "AUDIT_ASK",
+      `stage=${stageId} q=${String(body.question || "").slice(0, 120)}`,
+    );
+    page(
+      req,
+      res,
+      `Audit ${stageId}`,
+      `<h1>Ask queued</h1><p class="lede">Observational OpenAI discussion request recorded for <code>${escapeHtml(stageId)}</code>. Continuous development is not paused.</p><p><a href="/audits/${encodeURIComponent(stageId)}">Back to audit</a></p>`,
+    );
+    return;
+  }
   if (p === "/projects" && method === "GET") return projectsPage(req, res);
   if (p === "/projects" && method === "POST") {
     const body = await readBody(req);

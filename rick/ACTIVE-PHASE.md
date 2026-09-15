@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **rick-control-center-stage1 — REVIEW_REQUIRED** — run `run_rick-control-center-stage1_mu31pxd4_18ee`; smoke/audit/security/autonomy PASS; OpenAI `rev_8b167b83efca4b3a` HUMAN_REVIEW_REQUIRED (humanGate); static roadmap still PLANNED; no durable canon PASS; auto-merge BLOCKED  
+**Current:** **rick-control-center-stage1 — PASS / COMPLETED** — merged PR #53 (`9e31d52390fbfa58a42c0ba09dc796d196330ed5`); OpenAI APPROVE `sup_66da5a5b06ad74ad`; hash `e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012`; continuous controller ROADMAP_EXHAUSTED (no next ordinary stage)
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
