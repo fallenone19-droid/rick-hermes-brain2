@@ -40,6 +40,10 @@ export function emptySupervisorState(
     revisionInstructions: null,
     nextStage: null,
     linearIssueId: null,
+    linearIssueUrl: null,
+    linearProvider: null,
+    latestReviewProvider: null,
+    latestReviewModel: null,
     approvalState: {
       status: "NONE",
       stageId: null,
@@ -49,6 +53,7 @@ export function emptySupervisorState(
     },
     notificationState: { lastDeliveryKeys: [] },
     knownLimitations: [],
+    productionCloseout: null,
     updatedAt: new Date().toISOString(),
     ...partial,
   };

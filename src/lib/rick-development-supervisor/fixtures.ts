@@ -244,7 +244,11 @@ export async function fixtureH_linearReady(): Promise<{
   const { issue } = await upsertLinearStageIssue({
     selection: sel,
     openAIReviewId: "fixture_review_h",
+    forceFile: true,
   });
+  if (!issue) {
+    throw new Error("fixture H expected file Linear issue");
+  }
   return {
     status: issue.status,
     issueId: issue.issueId,
@@ -264,11 +268,16 @@ export async function fixtureI_duplicateLinear(): Promise<{
   const a = await upsertLinearStageIssue({
     selection: sel,
     openAIReviewId: "fixture_review_i1",
+    forceFile: true,
   });
   const b = await upsertLinearStageIssue({
     selection: sel,
     openAIReviewId: "fixture_review_i2",
+    forceFile: true,
   });
+  if (!a.issue || !b.issue) {
+    throw new Error("fixture I expected file Linear issues");
+  }
   return {
     firstId: a.issue.issueId,
     secondId: b.issue.issueId,
@@ -416,6 +425,7 @@ export async function fixtureReal_selfCodingHandoff(discord: FixtureDiscordNotif
     previousStageId: packet.stageId,
     openAIReviewId: review.reviewId,
     notifier: discord,
+    forceFile: true,
   });
   const second = handoff.issue
     ? await notifyNextStageReady({

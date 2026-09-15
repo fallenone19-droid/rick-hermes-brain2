@@ -64,3 +64,4 @@ export {
   prepareSelfCodingStage2Handoff,
   type SupervisorEngineResult,
 } from "./engine";
+export { runProductionSupervisorCloseout } from "./production-closeout";

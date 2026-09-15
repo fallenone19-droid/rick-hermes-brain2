@@ -123,6 +123,8 @@ export type NextStageSelection = {
   outcome: "NEXT_STAGE" | "NO_NEXT_STAGE";
 };
 
+export type LinearProviderMode = "live" | "file";
+
 export type LinearStageIssue = {
   issueId: string;
   stageId: string;
@@ -140,6 +142,38 @@ export type LinearStageIssue = {
   updatedAt: string;
   createdAt: string;
   completionEvidence?: Record<string, unknown>;
+  /** Live Linear identifier e.g. RICK-123 when provider=live */
+  identifier?: string | null;
+  /** Public Linear URL when provider=live */
+  issueUrl?: string | null;
+  provider?: LinearProviderMode;
+};
+
+export type IntegrationStatus =
+  | "PASS"
+  | "BLOCKED_EXTERNAL_INTEGRATION"
+  | "NOT_CONFIGURED"
+  | "FIXTURE"
+  | "SKIPPED";
+
+export type ProductionCloseoutResult = {
+  productionSupervisorStatus: "PASS" | "PARTIAL" | "FAIL";
+  liveOpenAIStatus: IntegrationStatus;
+  openAIReviewId: string | null;
+  openAIProvider: string | null;
+  openAIModel: string | null;
+  liveLinearStatus: IntegrationStatus;
+  linearIssueId: string | null;
+  linearIssueUrl: string | null;
+  linearStatus: LinearIssueStatus | null;
+  linearProvider: LinearProviderMode | null;
+  duplicateCheck: "PASS" | "FAIL" | "SKIPPED";
+  liveDiscordStatus: IntegrationStatus;
+  stage2CanonicalStatus: string | null;
+  stage2Started: false;
+  knownLimitations: string[];
+  approvalEventPathVerified: boolean;
+  detail: string;
 };
 
 export type ExternalPassVerdict = {
@@ -170,6 +204,10 @@ export type SupervisorPersistedState = {
   } | null;
   nextStage: NextStageSelection | null;
   linearIssueId: string | null;
+  linearIssueUrl: string | null;
+  linearProvider: LinearProviderMode | null;
+  latestReviewProvider: string | null;
+  latestReviewModel: string | null;
   approvalState: {
     status: "NONE" | "READY_FOR_APPROVAL" | "APPROVED" | "CONSUMED";
     stageId: string | null;
@@ -179,6 +217,7 @@ export type SupervisorPersistedState = {
   };
   notificationState: { lastDeliveryKeys: string[] };
   knownLimitations: string[];
+  productionCloseout?: ProductionCloseoutResult | null;
   updatedAt: string;
 };
 

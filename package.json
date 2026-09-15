@@ -186,7 +186,8 @@
     "dev-orchestrator:wake:fixture": "npx tsx scripts/rick-dev-orchestrator-automation.ts --wake-reason=SCHEDULED --fixture",
     "development-supervisor:status": "npx tsx scripts/rick-development-supervisor-cli.ts",
     "development-supervisor:smoke": "npx tsx scripts/rick-development-supervisor-smoke.ts",
-    "development-supervisor:audit": "npx tsx scripts/rick-development-supervisor-audit.ts"
+    "development-supervisor:audit": "npx tsx scripts/rick-development-supervisor-audit.ts",
+    "development-supervisor:production-closeout": "npx tsx scripts/rick-development-supervisor-production-closeout.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

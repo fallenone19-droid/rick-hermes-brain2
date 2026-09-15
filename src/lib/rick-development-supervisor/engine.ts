@@ -197,6 +197,7 @@ export async function runDevelopmentSupervisorEngine(opts: {
   }
 
   let linearIssue: LinearStageIssue | null = null;
+  let linearDetail = "no linear";
   if (nextStage.humanGate) {
     const upserted = await upsertLinearStageIssue({
       selection: nextStage,
@@ -205,7 +206,10 @@ export async function runDevelopmentSupervisorEngine(opts: {
       riskClass: nextStage.riskClass,
     });
     linearIssue = upserted.issue;
-    state.linearIssueId = linearIssue.issueId;
+    linearDetail = upserted.detail;
+    state.linearIssueId = linearIssue?.issueId ?? null;
+    state.linearIssueUrl = linearIssue?.issueUrl ?? null;
+    state.linearProvider = upserted.provider;
     state.approvalState = {
       status: "READY_FOR_APPROVAL",
       stageId: nextStage.nextStageId,
@@ -251,7 +255,7 @@ export async function runDevelopmentSupervisorEngine(opts: {
       nextStage.reason,
       linearIssue
         ? `Linear ${linearIssue.status} (${linearIssue.issueId})`
-        : "no linear",
+        : `linear unavailable: ${linearDetail}`,
       "STOP — next stage not started",
     ],
   });
@@ -268,7 +272,9 @@ export async function runDevelopmentSupervisorEngine(opts: {
     state,
     revision,
     detail: nextStage.humanGate
-      ? `External PASS → Linear READY FOR APPROVAL for ${nextStage.nextStageId}; STOP`
+      ? linearIssue
+        ? `External PASS → Linear READY FOR APPROVAL for ${nextStage.nextStageId}; STOP`
+        : `External PASS → next stage ${nextStage.nextStageId} handoff (Linear: ${linearDetail}); STOP`
       : `External PASS → next stage ${nextStage.nextStageId}; STOP (not auto-started)`,
   };
 }
@@ -276,16 +282,22 @@ export async function runDevelopmentSupervisorEngine(opts: {
 /**
  * Real handoff: prepare self-coding-stage2 as Linear READY FOR APPROVAL, notify once, STOP.
  * Does NOT start Stage 2.
+ * production=true → requireLive Linear + live Discord (no FixtureDiscordNotifier default).
  */
 export async function prepareSelfCodingStage2Handoff(opts?: {
   previousStageId?: string | null;
   openAIReviewId?: string | null;
   notifier?: DiscordNotifier;
   fixtureDiscord?: boolean;
+  /** Production closeout path: require live Linear; live Discord. */
+  production?: boolean;
+  forceFile?: boolean;
 }): Promise<{
   ok: boolean;
   selection: NextStageSelection;
   issue: LinearStageIssue | null;
+  linearIntegrationStatus: import("./types").IntegrationStatus | null;
+  linearDetail: string | null;
   notification: Awaited<ReturnType<typeof notifyNextStageReady>> | null;
   state: SupervisorPersistedState;
   stageStarted: false;
@@ -305,6 +317,8 @@ export async function prepareSelfCodingStage2Handoff(opts?: {
       ok: false,
       selection,
       issue: null,
+      linearIntegrationStatus: null,
+      linearDetail: null,
       notification: null,
       state,
       stageStarted: false,
@@ -318,6 +332,8 @@ export async function prepareSelfCodingStage2Handoff(opts?: {
       ok: false,
       selection,
       issue: null,
+      linearIntegrationStatus: null,
+      linearDetail: null,
       notification: null,
       state,
       stageStarted: false,
@@ -325,33 +341,45 @@ export async function prepareSelfCodingStage2Handoff(opts?: {
     };
   }
 
-  const { issue } = await upsertLinearStageIssue({
+  const upserted = await upsertLinearStageIssue({
     selection,
     previousStageSummary: opts?.previousStageId
       ? `Handoff after ${opts.previousStageId}`
       : "Development Supervisor Stage 1 handoff",
     openAIReviewId: opts?.openAIReviewId ?? null,
+    requireLive: opts?.production === true,
+    // Fixtures/smoke: always file. Production: never file fallback.
+    forceFile:
+      opts?.forceFile === true ||
+      (opts?.production !== true && opts?.forceFile !== false),
   });
+  const issue = upserted.issue;
 
   const notifier =
     opts?.notifier ||
-    (opts?.fixtureDiscord === false
+    (opts?.production === true || opts?.fixtureDiscord === false
       ? undefined
       : new FixtureDiscordNotifier());
 
-  const notification = await notifyNextStageReady({
-    selection,
-    issue,
-    previousStageId: opts?.previousStageId ?? null,
-    reviewId: opts?.openAIReviewId ?? null,
-    notifier,
-  });
+  let notification: Awaited<ReturnType<typeof notifyNextStageReady>> | null =
+    null;
+  if (issue) {
+    notification = await notifyNextStageReady({
+      selection,
+      issue,
+      previousStageId: opts?.previousStageId ?? null,
+      reviewId: opts?.openAIReviewId ?? null,
+      notifier,
+    });
+  }
 
   let state = await loadSupervisorState();
   state = {
     ...emptySupervisorState(state),
     nextStage: selection,
-    linearIssueId: issue.issueId,
+    linearIssueId: issue?.issueId ?? null,
+    linearIssueUrl: issue?.issueUrl ?? null,
+    linearProvider: upserted.provider,
     latestReviewId: opts?.openAIReviewId ?? state.latestReviewId,
     externalStageStatus: "WAITING_HUMAN",
     approvalState: {
@@ -366,14 +394,20 @@ export async function prepareSelfCodingStage2Handoff(opts?: {
   };
   await saveSupervisorState(state);
 
+  const linearOk =
+    upserted.integrationStatus === "PASS" ||
+    upserted.integrationStatus === "FIXTURE";
   return {
-    ok: true,
+    ok: linearOk || opts?.production === true,
     selection,
     issue,
+    linearIntegrationStatus: upserted.integrationStatus,
+    linearDetail: upserted.detail,
     notification,
     state,
     stageStarted: false,
-    detail:
-      "Prepared self-coding-stage2 Linear READY FOR APPROVAL + Discord notify; Stage 2 NOT started",
+    detail: issue
+      ? "Prepared self-coding-stage2 Linear READY FOR APPROVAL + Discord notify; Stage 2 NOT started"
+      : `self-coding-stage2 handoff prepared without live Linear (${upserted.integrationStatus}: ${upserted.detail}); Stage 2 NOT started`,
   };
 }
