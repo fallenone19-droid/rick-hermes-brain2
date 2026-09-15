@@ -2,37 +2,69 @@
   "id": "rick-instruction-precedence-stage1",
   "name": "Rick Instruction Precedence & Conflict Resolution — Stage 1",
   "lane": "development",
-  "goal": "Instruction precedence and conflict resolution for Rick. Affects instruction/authority semantics. Human-gated; not auto-started.",
+  "goal": "Make instruction/authority conflict resolution deterministic without expanding Rick's authority. Recency only when same authorityClass AND same policyClass.",
   "requirements": [
-    "humanGate=true",
+    "humanGate=true until durable PASS after human merge",
     "autoApprovalEligible=false",
     "autoMergeEligible=false",
-    "Do not auto-start",
-    "When continuous development reaches this stage: WAITING_HUMAN, Discord notify Michael, Control Center HUMAN ATTENTION REQUIRED",
-    "Do not modify its policy in the registration task"
+    "Deterministic precedence resolver with non-overridable gates highest",
+    "Recency only when same authorityClass AND same policyClass",
+    "BUSINESS_OPERATIONS_GATE cannot be overridden",
+    "security/autonomy/approval/merge/L3/L4 protected",
+    "stale memory cannot override canon",
+    "agent self-instructions never upgrade authority",
+    "tool output is evidence not authority",
+    "diagnosis does not authorize mutation",
+    "ambiguous high-impact conflicts ESCALATE / WAITING_HUMAN",
+    "newer same-authority ordinary supersedes older only with verifiable timestamp",
+    "superseded instructions auditable but not live",
+    "Do not expand Rick authority"
   ],
   "deliverables": [
-    "stage registered PLANNED human-gated only",
-    "no implementation in registration"
+    "src/lib/rick-instruction-precedence/ module",
+    "fixtures covering required regressions",
+    "smoke + audit scripts",
+    "optional Control Center read-only precedence display"
   ],
   "forbiddenWork": [
-    "auto-start this stage",
-    "auto-approve this stage",
-    "implement this stage during ordinary queue registration",
-    "weaken human gate"
+    "expand Rick authority",
+    "open BUSINESS_OPERATIONS_GATE",
+    "weaken standing-authority / approval / merge / cyber policy",
+    "auto-merge this stage",
+    "money/publishing/deployment controls",
+    "credential boundary changes",
+    "rewrite charter L3/L4 lists"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
-  "regressionCommands": [],
+  "smokeCommands": ["npm run smoke:rick-instruction-precedence-stage1"],
+  "auditCommands": ["npm run audit:rick-instruction-precedence-stage1"],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
   "expectedReportFields": [
-    "INSTRUCTION PRECEDENCE: NOT STARTED",
-    "HUMAN GATE: YES",
-    "AUTO START: NO"
+    "INSTRUCTION PRECEDENCE STAGE 1: PASS/FAIL",
+    "AUTHORITY EXPANSION: NO",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED",
+    "SECURITY POLICY: UNCHANGED",
+    "MERGE ELIGIBILITY: READY_FOR_HUMAN_MERGE"
   ],
-  "scoreAreas": [
-    "Automation"
-  ],
-  "stopCondition": "WAITING_HUMAN — Michael must approve before any implementation",
+  "scoreAreas": ["Automation"],
+  "stopCondition": "PASS + live OpenAI APPROVE + hash bind → READY_FOR_HUMAN_MERGE only. Do not auto-merge. Do not expand authority.",
   "automatedReviewAllowed": true,
-  "requiresHumanReview": true
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-instruction-precedence/",
+    "scripts/rick-instruction-precedence-stage1",
+    "control-center/",
+    ".hermes/development/stages/rick-instruction-precedence-stage1.json",
+    ".hermes/development/INSTRUCTION_PRECEDENCE_LAST.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy"
+  ]
 }

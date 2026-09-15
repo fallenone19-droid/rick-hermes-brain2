@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-15T21:03:34.837Z",
+  "updatedAt": "2026-09-15T21:34:46.553Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -1274,7 +1274,7 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED HUMAN_REQUIRED — instruction/authority semantics. Do NOT auto-start. When reached: WAITING_HUMAN + Discord + Control Center HUMAN ATTENTION REQUIRED. Do not modify its policy in registration."
+      "notes": "HUMAN APPROVED TO IMPLEMENT — instruction/authority semantics resolver only (no authority expansion). humanGate=true; autoApproval/autoMerge false; DO NOT AUTO-MERGE; READY_FOR_HUMAN_MERGE after OpenAI APPROVE + hash bind."
     },
     {
       "smokeCommands": [],

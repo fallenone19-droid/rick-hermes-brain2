@@ -209,7 +209,9 @@
     "smoke:rick-action-verification-stage1": "npx tsx scripts/rick-action-verification-stage1-smoke.ts",
     "audit:rick-action-verification-stage1": "npx tsx scripts/rick-action-verification-stage1-audit.ts",
     "smoke:rick-external-audit-separation-stage1": "npx tsx scripts/rick-external-audit-separation-stage1-smoke.ts",
-    "audit:rick-external-audit-separation-stage1": "npx tsx scripts/rick-external-audit-separation-stage1-audit.ts"
+    "audit:rick-external-audit-separation-stage1": "npx tsx scripts/rick-external-audit-separation-stage1-audit.ts",
+    "smoke:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-smoke.ts",
+    "audit:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
