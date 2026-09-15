@@ -187,7 +187,9 @@
     "development-supervisor:status": "npx tsx scripts/rick-development-supervisor-cli.ts",
     "development-supervisor:smoke": "npx tsx scripts/rick-development-supervisor-smoke.ts",
     "development-supervisor:audit": "npx tsx scripts/rick-development-supervisor-audit.ts",
-    "development-supervisor:production-closeout": "npx tsx scripts/rick-development-supervisor-production-closeout.ts"
+    "development-supervisor:production-closeout": "npx tsx scripts/rick-development-supervisor-production-closeout.ts",
+    "smoke:self-coding-stage2": "npx tsx scripts/rick-self-coding-stage2-smoke.ts",
+    "audit:self-coding-stage2": "npx tsx scripts/rick-self-coding-stage2-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

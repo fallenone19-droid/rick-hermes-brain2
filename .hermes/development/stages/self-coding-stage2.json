@@ -52,8 +52,12 @@
     "auto-starting this stage while PLANNED",
     "implementing this stage in the registration change"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
+  "smokeCommands": [
+    "npm run smoke:self-coding-stage2"
+  ],
+  "auditCommands": [
+    "npm run audit:self-coding-stage2"
+  ],
   "regressionCommands": [
     "npm run smoke:autonomy-enforcement",
     "npm run security:regression",
@@ -68,8 +72,8 @@
     "DETERMINISTIC VALIDATION: PASS/FAIL",
     "PR CREATED: YES/NO",
     "SAFE MERGE: ELIGIBLE/BLOCKED/NOT_EVALUATED",
-    "STAGE APPROVED: NO",
-    "STAGE EXECUTED: NO",
+    "STAGE APPROVED: YES",
+    "STAGE EXECUTED: YES",
     "BUSINESS_OPERATIONS_GATE: UNCHANGED",
     "SECURITY POLICY: UNCHANGED",
     "APPROVAL SEMANTICS: UNCHANGED",
@@ -81,7 +85,7 @@
   "scoreAreas": [
     "Automation"
   ],
-  "stopCondition": "PLANNED — not approved, not started. Human approval required to begin. reviewAfter=true STOP after eventual execution. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections.",
+  "stopCondition": "Human-approved via RIC-6. reviewAfter=true STOP after execution. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [
