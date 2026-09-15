@@ -31,6 +31,10 @@ import {
   writeMajorStageAudit,
   type MajorStageAudit,
 } from "./stage-audit";
+import {
+  writeRickRunAudit,
+  type RunAuditInput,
+} from "./run-audit";
 import type { NextStageSelection } from "./types";
 
 export const CONTROLLER_STATE_PATH = path.join(
@@ -104,7 +108,38 @@ export type ContinuousTickResult = {
   interrupted: boolean;
   continued: boolean;
   duplicateAvoided: boolean;
+  runAuditPath?: string | null;
 };
+
+/** Best-effort per-run Markdown audit — never throws; never stops the controller. */
+export async function emitObservationalRunAudit(
+  partial: Partial<RunAuditInput> &
+    Pick<
+      RunAuditInput,
+      | "runId"
+      | "stageId"
+      | "stageTitle"
+      | "askedToDo"
+      | "actuallyDid"
+      | "currentState"
+      | "nextAction"
+      | "humanAttentionRequired"
+    >,
+): Promise<string | null> {
+  try {
+    const written = await writeRickRunAudit({
+      branch: partial.branch || "unknown",
+      baseCommit: partial.baseCommit ?? null,
+      finalCommit: partial.finalCommit ?? null,
+      filesChanged: partial.filesChanged || [],
+      tests: partial.tests || [],
+      ...partial,
+    });
+    return written.path;
+  } catch {
+    return null;
+  }
+}
 
 function emptyState(
   partial?: Partial<ControllerPersistedState>,
@@ -233,6 +268,21 @@ export async function interruptForHuman(opts: {
     send: async (message) => {
       await notifier.send(message);
     },
+  });
+
+  await emitObservationalRunAudit({
+    runId: `interrupt_${Date.now().toString(36)}`,
+    stageId: opts.stageId || "unknown",
+    stageTitle: opts.stageId || "unknown",
+    branch: "unknown",
+    askedToDo: "Continue autonomous development",
+    actuallyDid: `Interrupted: ${opts.kind} — ${opts.whatStopped}`,
+    currentState: `Controller stopped (${opts.kind})`,
+    nextAction: "Await Michael decision",
+    humanAttentionRequired: true,
+    humanAttentionDetail: opts.detail,
+    problemsWarnings: [opts.detail],
+    extraNotes: ["Hourly polling remains OFF"],
   });
 }
 
@@ -626,10 +676,85 @@ export async function recordStagePassAndAudit(opts: {
     nextStageOutcome: advanced.selection?.outcome ?? advanced.phase,
   });
 
+  const runAuditPath = await emitObservationalRunAudit({
+    runId: `pass_${opts.stageId}_${opts.mergeCommit.slice(0, 8)}`,
+    stageId: opts.stageId,
+    stageTitle: opts.title,
+    branch: "main",
+    baseCommit: opts.sourceBaseline ?? null,
+    finalCommit: opts.mergeCommit,
+    prNumber: opts.pr,
+    askedToDo: `Complete stage ${opts.stageId} under continuous autonomous development.`,
+    actuallyDid: `Recorded durable PASS, major-stage audit, and advanced continuous controller (${advanced.phase}).`,
+    filesChanged: opts.changedFiles,
+    tests: Object.entries(opts.testResults).map(([name, result]) => ({
+      name,
+      result,
+    })),
+    openAI: {
+      decision: "APPROVE",
+      reviewId: opts.openAIReviewIds[opts.openAIReviewIds.length - 1] || null,
+      finalDecision: "APPROVE",
+      issuesFound: opts.issuesFound,
+      revisionCycles: opts.revisionCycles.map((c) => ({
+        cycle: c.cycle,
+        decision: c.decision,
+        reviewId: c.reviewId,
+      })),
+    },
+    repairsMade: opts.repairsMade,
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    hashMatch: opts.reviewedDiffHash === opts.finalDiffHash,
+    merge: {
+      prStatus: "merged",
+      mergeDecision: "auto-merge / standing authority",
+      mergeCommit: opts.mergeCommit,
+      postMergeVerification: "PASS",
+    },
+    durableState: {
+      stageStatus: "PASS",
+      checkpointStatus: "PASS recorded",
+      auditReceiptStatus: written.audit.auditId,
+    },
+    securityAuthority: {
+      securityPolicy: false,
+      approvalAuthorityPolicy: false,
+      businessOperationsGate: false,
+      credentialsSecrets: false,
+      infrastructure: false,
+      money: false,
+      publishing: false,
+      destructiveExternal: false,
+      notes: opts.securityImpact,
+    },
+    problemsWarnings: opts.knownLimitations,
+    currentState: `Stage ${opts.stageId} PASS; controller phase ${advanced.phase}`,
+    nextAction: advanced.detail,
+    humanAttentionRequired:
+      advanced.interrupted || advanced.phase === "ROADMAP_EXHAUSTED"
+        ? advanced.phase === "ROADMAP_EXHAUSTED"
+          ? true
+          : advanced.interrupted
+        : false,
+    humanAttentionDetail:
+      advanced.phase === "ROADMAP_EXHAUSTED"
+        ? "No next ordinary roadmap stage. Provide strategic direction / register next stage when ready."
+        : advanced.interrupted
+          ? advanced.detail
+          : null,
+    extraNotes: [
+      "Major-stage durable audit kept separately under .hermes/development/audits/",
+      "This RICK_RUN_AUDIT.md is observational and does not pause ordinary continuous development",
+      "Hourly polling remains OFF",
+    ],
+  });
+
   return {
     ...advanced,
     audit: written.audit,
     detail: `PASS+audit(${written.created ? "created" : "deduped"}); ${advanced.detail}`,
+    runAuditPath,
   };
 }
 

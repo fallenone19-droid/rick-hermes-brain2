@@ -88,8 +88,16 @@ export {
   shouldResumeInsteadOfSpawn,
   notifyRoadmapExhausted,
   interruptForHuman,
+  emitObservationalRunAudit,
   CONTROLLER_POLICY_VERSION,
   MAX_AUTO_REVISION_CYCLES,
   type ControllerPhase,
   type ContinuousTickResult,
 } from "./continuous-controller";
+export {
+  writeRickRunAudit,
+  formatRickRunAuditMarkdown,
+  formatRunCompleteBanner,
+  DEFAULT_RUN_AUDIT_ARTIFACT_PATH,
+  type RunAuditInput,
+} from "./run-audit";

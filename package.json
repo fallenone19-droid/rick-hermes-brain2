@@ -194,7 +194,8 @@
     "audit:rick-control-center-stage1": "npx tsx scripts/rick-control-center-stage1-audit.ts",
     "postmerge:rick-control-center-stage1": "npx tsx scripts/rick-control-center-stage1-postmerge-pass.ts",
     "acceptance:autonomous-controller": "npx tsx scripts/rick-autonomous-controller-acceptance.ts",
-    "autonomous-controller:tick": "npx tsx scripts/rick-autonomous-controller-cli.ts"
+    "autonomous-controller:tick": "npx tsx scripts/rick-autonomous-controller-cli.ts",
+    "run-audit:emit": "npx tsx scripts/rick-emit-run-audit-autonomous-controller.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
