@@ -1,0 +1,154 @@
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export function tempDataDir() {
+  return mkdtempSync(path.join(tmpdir(), "cc-test-"));
+}
+
+export function cleanupDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
+}
+
+export function httpRequest(base, method, urlPath, { headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(urlPath, base);
+    const req = http.request(u, { method, headers }, (res) => {
+      let raw = "";
+      res.on("data", (c) => (raw += c));
+      res.on("end", () => {
+        let json = null;
+        try {
+          json = JSON.parse(raw);
+        } catch {
+          /* text */
+        }
+        resolve({ status: res.statusCode, headers: res.headers, body: raw, json });
+      });
+    });
+    req.on("error", reject);
+    if (body) req.write(typeof body === "string" ? body : JSON.stringify(body));
+    req.end();
+  });
+}
+
+export function cookieHeader(setCookie) {
+  const raw = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  return raw.map((c) => String(c).split(";")[0]).join("; ");
+}
+
+export function extractCsrf(html) {
+  const m = String(html).match(/name="csrf" value="([^"]+)"/);
+  return m ? m[1] : "";
+}
+
+async function waitForHealth(base, attempts = 40) {
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await httpRequest(base, "GET", "/api/health");
+      if (res.status === 200) return;
+    } catch {
+      /* retry */
+    }
+    await new Promise((r) => setTimeout(r, 80));
+  }
+  throw new Error("control-center did not boot");
+}
+
+export async function withTestServer(fn, opts = {}) {
+  const dataDir = tempDataDir();
+  const rickRoot = opts.rickRoot || path.join(dataDir, "rick");
+  mkdirSync(path.join(rickRoot, ".hermes/development/supervisor"), { recursive: true });
+  writeFileSync(
+    path.join(rickRoot, ".hermes/development/CURRENT_CHECKPOINT.json"),
+    JSON.stringify({
+      lastStage: "self-coding-stage2",
+      lastStatus: "PASS",
+      nextPlannedStage: "rick-control-center-stage1",
+      nextApprovedStage: null,
+      safety: {
+        platformWrites: "DISABLED",
+        autonomousSpending: "DISABLED",
+        autonomousPublishing: "DISABLED",
+        productionDeployment: "DISABLED",
+      },
+    }),
+    "utf8",
+  );
+
+  const port = 4700 + Math.floor(Math.random() * 400);
+  const setupFile = path.join(dataDir, "_setup.mjs");
+  writeFileSync(
+    setupFile,
+    `
+    import { pathToFileURL } from 'node:url';
+    process.env.CONTROL_CENTER_DATA_DIR = ${JSON.stringify(dataDir)};
+    const root = ${JSON.stringify(ROOT)};
+    const { runMigrations, settingSet, closeDb } = await import(pathToFileURL(root + '/lib/db.js').href);
+    const { hashPassword } = await import(pathToFileURL(root + '/lib/security.js').href);
+    runMigrations();
+    settingSet('dashboard_password_hash', hashPassword('test-password-ok'));
+    settingSet('session_secret', 'session_secret_test_value_32chars!!');
+    settingSet('setup_state', 'READY');
+    closeDb();
+    `,
+  );
+
+  await new Promise((resolve, reject) => {
+    const p = spawn(process.execPath, [setupFile], {
+      cwd: ROOT,
+      env: { ...process.env, CONTROL_CENTER_DATA_DIR: dataDir },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let err = "";
+    p.stderr.on("data", (d) => (err += d));
+    p.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(err || `setup ${code}`))));
+  });
+
+  const child = spawn(process.execPath, ["--no-warnings", "server.js"], {
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      PORT: String(port),
+      HOST: "127.0.0.1",
+      CONTROL_CENTER_DATA_DIR: dataDir,
+      RICK_ROOT: rickRoot,
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderr = "";
+  child.stderr.on("data", (d) => (stderr += d));
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    await waitForHealth(base);
+    await fn({ base, dataDir, rickRoot, port });
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((r) => setTimeout(r, 120));
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      /* */
+    }
+    cleanupDir(dataDir);
+    if (stderr && process.env.CC_TEST_DEBUG) console.error(stderr);
+  }
+}
+
+export async function login(base) {
+  const res = await httpRequest(base, "POST", "/login", {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "password=test-password-ok",
+  });
+  const cookie = cookieHeader(res.headers["set-cookie"]);
+  return { cookie, status: res.status };
+}

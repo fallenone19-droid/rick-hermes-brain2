@@ -1,0 +1,103 @@
+{
+  "id": "rick-control-center-stage1",
+  "name": "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
+  "lane": "development",
+  "goal": "Build the first production-ready responsive Rick Control Center that works on desktop and phone/PWA and gives Michael one place to create tasks, view queued/active work, approve human-gated stages, see OpenAI review status, inspect logs/receipts, and monitor Rick without needing Cursor directly.",
+  "requirements": [
+    "Canonical status remains PLANNED until Michael explicitly approves",
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "Do not start coding this stage while PLANNED",
+    "Responsive web UI for desktop, phone browser, and installable PWA where practical",
+    "Core views: Task Inbox, Queue, Active Jobs, Approvals, OpenAI Review, Projects, Status, Logs, Receipts, Settings",
+    "Task creation with durable persistence, canonical ID, and queue appearance",
+    "Approval center with explicit APPROVE bound to exact stage/task; no replay of consumed approvals",
+    "Approval must not bypass security/authority/business gates",
+    "Development status: current stage/run, PASS/FAIL/BLOCKED/REVIEW_REQUIRED, OpenAI decision, review ID, diff hash",
+    "Logs and receipts: durable receipts; no false action claims; distinguish requested/attempted/verified",
+    "Remote-access foundation: auth required, HTTPS-ready, no raw secrets, session/device controls, remote signout planned, audit trail",
+    "Integrate existing Rick development state, Development Supervisor, and approval semantics",
+    "Use Linear only as fallback/bridge where still needed — no second conflicting source of truth"
+  ],
+  "deliverables": [
+    "Responsive Control Center shell (desktop + phone/PWA)",
+    "Task Inbox + Queue + Active Jobs views backed by durable task store",
+    "Approvals view with explicit bound APPROVE / consume semantics",
+    "OpenAI Review + Status views reading supervisor/orchestrator state",
+    "Logs + Receipts views with requested/attempted/verified distinction",
+    "Projects + Settings views",
+    "Auth / session foundation (HTTPS-ready; no secrets exposed)",
+    "Audit trail for approvals and privileged actions",
+    "smoke/audit for Control Center Stage 1"
+  ],
+  "forbiddenWork": [
+    "open BUSINESS_OPERATIONS_GATE",
+    "add money/spending capability",
+    "add publishing capability",
+    "weaken approval semantics",
+    "weaken security/authority controls",
+    "expose secrets",
+    "create unrestricted shell access from UI",
+    "add infrastructure deployment",
+    "add hardware control",
+    "start voice/camera/native wrapper yet",
+    "bypass OpenAI Development Supervisor",
+    "remove Linear trigger before native approval path is proven",
+    "auto-approve this stage",
+    "auto-start this stage while PLANNED",
+    "implement this stage in the registration change"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-control-center-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-control-center-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run audit:cyber-stage1"
+  ],
+  "expectedReportFields": [
+    "CONTROL CENTER STAGE 1: PASS/FAIL",
+    "RESPONSIVE SHELL / PWA: PASS/FAIL",
+    "TASK STORE DURABLE: PASS/FAIL",
+    "APPROVAL BIND/CONSUME: PASS/FAIL",
+    "NO APPROVAL REPLAY: PASS/FAIL",
+    "GATES UNCHANGED: PASS/FAIL",
+    "SECRETS EXPOSED: NO",
+    "RECEIPTS HONEST: PASS/FAIL",
+    "AUTH / SESSION: PASS/FAIL",
+    "AUDIT TRAIL: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED",
+    "SECURITY POLICY: UNCHANGED",
+    "APPROVAL SEMANTICS: UNCHANGED",
+    "MERGE PROTECTIONS: UNCHANGED",
+    "SPEND: DISABLED",
+    "PUBLISH: DISABLED",
+    "DEPLOY: DISABLED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS / COMPLETED — Control Center Stage 1 core only. reviewAfter=true STOP. humanGate=true. Do not auto-approve. Do not auto-merge. Do not open BUSINESS_OPERATIONS_GATE. Do not add money/spend/publish/deploy/hardware/voice. Do not weaken security, authority, approval, review, or merge protections.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "control-center/",
+    "scripts/rick-control-center-stage1",
+    "src/lib/rick-control-center/",
+    ".hermes/development/",
+    "rick/ACTIVE-PHASE.md",
+    "vault/RICK/",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate",
+    "src/lib/rick-dev-orchestrator/pending-approval.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

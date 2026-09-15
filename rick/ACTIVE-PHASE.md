@@ -32,7 +32,8 @@
   - PR handoff: `PR-69b7` · Auto-merge: **BLOCKED_BY_REPO_POLICY** (nested-smoke runtime pollution attribution — not implementation)
   - Implementation: branch `cursor/virtual-creator-consistency-system-6acd` / PR #38
   - Do **not** rerun · Do **not** re-auto-approve · Do **not** invent/start next Virtual Creator stage
-- **NEXT APPROVED STAGE: NONE** (no further PLANNED canonical roadmap stages after self-coding-stage2 — do not invent)
+- **NEXT PLANNED STAGE: rick-control-center-stage1** (humanGate=true; autoApprovalEligible=false; autoMergeEligible=false; static status PLANNED until consumed Linear/orchestrator approval)
+- **NEXT APPROVED STAGE: NONE** until Linear RIC-7 approval is consumed into STAGE_RUNTIME (do not infer APPROVED from PLANNED)
 - **AUTO-CONTINUE: NO**
 
 ## Development automation
@@ -45,7 +46,8 @@
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Development Supervisor Stage 1: **PASS** — production closeout verified; live OpenAI/Linear/Discord
 - Last completed real stage: **self-coding-stage2**
-- Current real stage: **NONE** — self-coding-stage2 PASS / COMPLETED
+- Current real stage: **rick-control-center-stage1** — PLANNED in static roadmap; Linear RIC-7 APPROVED (do not auto-start; persist+wake consume required)
+- Last completed real stage remains: **self-coding-stage2**
   - Merged PR: **#45** · Merge commit: `966b01d129e1e0e9cb76b2f68b336c77227f03df`
   - OpenAI Development Supervisor: **APPROVE** (`sup_6a95c8ff6b5d5df8`)
   - Final diff hash: `8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88`

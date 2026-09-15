@@ -1,0 +1,51 @@
+{
+  "issueId": "dc5ed57b-064c-4099-a466-8bf3244eb790",
+  "stageId": "rick-control-center-stage1",
+  "title": "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
+  "status": "APPROVED",
+  "goal": "Build the first production-ready responsive Rick Control Center that works on desktop and phone/PWA.",
+  "acceptanceCriteria": [
+    "Canonical status remains PLANNED until Michael explicitly approves",
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "Responsive Control Center shell (desktop + phone/PWA)",
+    "Task Inbox + Queue + Active Jobs views backed by durable task store",
+    "Approvals view with explicit bound APPROVE / consume semantics"
+  ],
+  "requiredCapabilities": [
+    "Responsive Control Center shell (desktop + phone/PWA)",
+    "Task Inbox + Queue + Active Jobs views backed by durable task store",
+    "Approvals view with explicit bound APPROVE / consume semantics",
+    "OpenAI Review + Status views reading supervisor/orchestrator state",
+    "Logs + Receipts views with requested/attempted/verified distinction",
+    "Auth / session foundation (HTTPS-ready; no secrets exposed)",
+    "Audit trail for approvals and privileged actions",
+    "smoke/audit for Control Center Stage 1"
+  ],
+  "forbiddenScope": [
+    "open BUSINESS_OPERATIONS_GATE",
+    "add money/spending capability",
+    "add publishing capability",
+    "weaken approval semantics",
+    "weaken security/authority controls",
+    "expose secrets",
+    "auto-approve this stage"
+  ],
+  "riskClass": "MEDIUM",
+  "humanApprovalRequired": true,
+  "previousStageSummary": "Handoff after self-coding-stage2",
+  "openAIReviewId": "sup_6a95c8ff6b5d5df8",
+  "canonicalStatus": "PLANNED",
+  "provider": "live",
+  "identifier": "RIC-7",
+  "issueUrl": "https://linear.app/rick-development/issue/RIC-7/rick-control-center-stage-1-responsive-desktop-phonepwa-core",
+  "createdAt": "2026-09-15T19:06:11.335Z",
+  "updatedAt": "2026-09-15T19:06:11.335Z",
+  "completionEvidence": {
+    "approvalId": "appr_linear_ric7_dc5ed57b",
+    "approvedAt": "2026-09-15T19:06:11.335Z",
+    "source": "human-linear",
+    "linearStateName": "APPROVED"
+  }
+}

@@ -1,0 +1,634 @@
+/**
+ * Rick Control Center Stage 1 — responsive desktop + phone/PWA.
+ * Development control surface only. No spend / publish / deploy / shell.
+ */
+import http from "node:http";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadEnvFile, appRoot } from "./lib/env.js";
+import { send, redirect, readBody, clientIp } from "./lib/http.js";
+import { escapeHtml } from "./lib/html.js";
+import { applySecurityHeaders } from "./lib/security.js";
+import { getDb, runMigrations, insertSystemEvent, closeDb } from "./lib/db.js";
+import {
+  isConfigured,
+  setupState,
+  isBrowserAuthed,
+  getCsrf,
+  assertCsrf,
+  tryLogin,
+  completeSetup,
+  clearSessionCookie,
+  getSession,
+  listSessions,
+  revokeSession,
+  revokeAllSessions,
+} from "./lib/auth.js";
+import { layout, emptyState, kvTable } from "./lib/layout.js";
+import {
+  createTask,
+  listTasks,
+  updateTaskStatus,
+  createProject,
+  listProjects,
+} from "./lib/tasks.js";
+import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
+import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
+import { loadDevelopmentSnapshot } from "./lib/dev-state.js";
+import { SAFETY } from "./lib/gates.js";
+
+loadEnvFile();
+runMigrations();
+insertSystemEvent("BOOT", `schema ready setup=${setupState()}`);
+
+const ROOT = appRoot();
+const PUBLIC = path.join(ROOT, "public");
+const PORT = Number(process.env.PORT || 8788);
+const HOST = process.env.HOST || "127.0.0.1";
+
+const MIME = {
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".svg": "image/svg+xml",
+};
+
+function staticFile(urlPath) {
+  const rel = urlPath.replace(/\?.*$/, "");
+  const file = path.normalize(path.join(PUBLIC, rel === "/" ? "" : rel));
+  if (!file.startsWith(PUBLIC)) return null;
+  if (!existsSync(file) || !statSync(file).isFile()) return null;
+  return file;
+}
+
+function page(req, res, title, body, flash = "") {
+  send(
+    res,
+    200,
+    layout({
+      title,
+      body,
+      csrf: getCsrf(req),
+      authed: isBrowserAuthed(req),
+      flash,
+      pathName: new URL(req.url, "http://local").pathname,
+    }),
+  );
+}
+
+function requireAuth(req, res) {
+  if (!isBrowserAuthed(req)) {
+    redirect(res, "/login");
+    return false;
+  }
+  return true;
+}
+
+function csrfOrFail(req, res, body) {
+  if (assertCsrf(req, body)) return true;
+  send(res, 403, "CSRF rejected");
+  return false;
+}
+
+function taskListHtml(tasks) {
+  if (!tasks.length) return emptyState("No tasks in this view.");
+  return `<div class="list">${tasks
+    .map(
+      (t) => `<article class="item">
+        <div class="id">${escapeHtml(t.id)}</div>
+        <strong>${escapeHtml(t.title)}</strong>
+        <p class="note">${escapeHtml(t.status)}${t.project_id ? ` · ${escapeHtml(t.project_id)}` : ""}</p>
+        ${t.notes ? `<p>${escapeHtml(t.notes)}</p>` : ""}
+      </article>`,
+    )
+    .join("")}</div>`;
+}
+
+function homePage(req, res) {
+  const snap = loadDevelopmentSnapshot();
+  const inbox = listTasks("inbox").length;
+  const queued = listTasks("queued").length;
+  const active = listTasks("active").length;
+  page(
+    req,
+    res,
+    "Home",
+    `<h1>Control Center</h1>
+     <p class="lede">One place for tasks, queue, approvals, review, logs, and Rick development status. Linear is fallback only.</p>
+     <div class="metrics">
+       <div class="card"><h2>Inbox</h2><div class="n">${inbox}</div></div>
+       <div class="card"><h2>Queue</h2><div class="n">${queued}</div></div>
+       <div class="card"><h2>Active</h2><div class="n">${active}</div></div>
+       <div class="card"><h2>Supervisor</h2><div class="n">${escapeHtml(snap.supervisorStatus || "—")}</div></div>
+     </div>
+     ${kvTable([
+       ["Current stage", snap.currentStageId],
+       ["Execution", snap.executionStatus],
+       ["External", snap.externalStageStatus],
+       ["OpenAI decision", snap.latestDecision],
+       ["Review ID", snap.latestReviewId],
+       ["Diff hash", snap.latestReviewedDiffHash],
+       ["Next planned", snap.nextPlannedStage],
+       ["Next approved (checkpoint)", snap.nextApprovedStage],
+     ])}
+     <p class="note">${escapeHtml(snap.linearFallback)}</p>`,
+  );
+}
+
+function inboxPage(req, res, flash) {
+  const tasks = listTasks("inbox");
+  const projects = listProjects();
+  page(
+    req,
+    res,
+    "Task Inbox",
+    `<h1>Task Inbox</h1>
+     <p class="lede">Create a durable task with a canonical ID. Queue it when ready.</p>
+     <form method="post" action="/inbox" class="form">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <label>Title <input name="title" required maxlength="200"/></label>
+       <label>Notes <textarea name="notes" rows="3"></textarea></label>
+       <label>Project
+         <select name="project_id">
+           <option value="">(none)</option>
+           ${projects.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join("")}
+         </select>
+       </label>
+       <button class="primary" type="submit">Create task</button>
+     </form>
+     <h2>Inbox</h2>
+     ${taskListHtml(tasks)}
+     ${
+       tasks.length
+         ? `<form method="post" action="/inbox/queue" class="form" style="margin-top:1rem">
+              <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+              <label>Queue task
+                <select name="task_id">${tasks.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} — ${escapeHtml(t.title)}</option>`).join("")}</select>
+              </label>
+              <button class="primary" type="submit">Move to queue</button>
+            </form>`
+         : ""
+     }`,
+    flash,
+  );
+}
+
+function queuePage(req, res, flash) {
+  const tasks = listTasks("queued");
+  page(
+    req,
+    res,
+    "Queue",
+    `<h1>Queue</h1>
+     <p class="lede">Queued work appears here in durable order. Activate a job when it should run.</p>
+     ${taskListHtml(tasks)}
+     ${
+       tasks.length
+         ? `<form method="post" action="/queue/activate" class="form">
+              <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+              <label>Activate
+                <select name="task_id">${tasks.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.id)} — ${escapeHtml(t.title)}</option>`).join("")}</select>
+              </label>
+              <button class="primary" type="submit">Move to active jobs</button>
+            </form>`
+         : ""
+     }`,
+    flash,
+  );
+}
+
+function jobsPage(req, res) {
+  page(
+    req,
+    res,
+    "Active Jobs",
+    `<h1>Active Jobs</h1>
+     <p class="lede">Currently running Control Center tasks (not Cursor agents).</p>
+     ${taskListHtml(listTasks("active"))}`,
+  );
+}
+
+function approvalsPage(req, res, flash) {
+  const snap = loadDevelopmentSnapshot();
+  const pending = loadPendingApprovalFile();
+  const stageId = pending?.stageId || snap.currentStageId || "";
+  const approvalId = pending?.approvalId || "";
+  page(
+    req,
+    res,
+    "Approvals",
+    `<h1>Approvals</h1>
+     <p class="lede">Explicit APPROVE is bound to an exact stage and/or task. Consumed approvals cannot be replayed. This does not bypass security, authority, or business gates. Linear remains a fallback until this native path is proven.</p>
+     ${kvTable([
+       ["Pending status", pending?.status || "NONE"],
+       ["Pending stage", pending?.stageId],
+       ["Pending approval ID", pending?.approvalId],
+       ["Supervisor approval", snap.approvalState?.status],
+     ])}
+     <form method="post" action="/approvals/approve" class="form">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <label>Bound stage ID <input name="stage_id" value="${escapeHtml(stageId)}" required/></label>
+       <label>Bound approval ID (optional) <input name="approval_id" value="${escapeHtml(approvalId)}"/></label>
+       <label>Bound task ID (optional) <input name="task_id"/></label>
+       <button class="primary" type="submit">APPROVE (bound, single-use)</button>
+     </form>
+     <p class="note">Replay of a consumed (stage, task, approval) tuple is refused. BUSINESS_OPERATIONS_GATE stays closed. Spend/publish/deploy stay DISABLED.</p>`,
+    flash,
+  );
+}
+
+function reviewPage(req, res) {
+  const snap = loadDevelopmentSnapshot();
+  const reviews = snap.reviews || [];
+  page(
+    req,
+    res,
+    "OpenAI Review",
+    `<h1>OpenAI Review</h1>
+     <p class="lede">Independent Development Supervisor / auto-review state. Control Center does not bypass the reviewer.</p>
+     ${kvTable([
+       ["Decision", snap.latestDecision],
+       ["Review ID", snap.latestReviewId],
+       ["Diff hash", snap.latestReviewedDiffHash],
+       ["Supervisor status", snap.supervisorStatus],
+       ["Pending review", snap.pendingReview?.status],
+     ])}
+     <h2>Recent review files</h2>
+     ${
+       reviews.length
+         ? `<div class="list">${reviews
+             .map(
+               (r) =>
+                 `<article class="item"><div class="id">${escapeHtml(r.reviewId)}</div><p>${escapeHtml(r.decision || "—")} · ${escapeHtml(r.stageId || "")}</p></article>`,
+             )
+             .join("")}</div>`
+         : emptyState("No review files yet.")
+     }`,
+  );
+}
+
+function projectsPage(req, res, flash) {
+  const projects = listProjects();
+  page(
+    req,
+    res,
+    "Projects",
+    `<h1>Projects</h1>
+     <form method="post" action="/projects" class="form">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <label>Name <input name="name" required maxlength="120"/></label>
+       <label>Notes <textarea name="notes" rows="2"></textarea></label>
+       <button class="primary" type="submit">Create project</button>
+     </form>
+     ${
+       projects.length
+         ? `<div class="list">${projects
+             .map(
+               (p) =>
+                 `<article class="item"><div class="id">${escapeHtml(p.id)}</div><strong>${escapeHtml(p.name)}</strong><p class="note">${escapeHtml(p.notes || "")}</p></article>`,
+             )
+             .join("")}</div>`
+         : emptyState("No projects yet.")
+     }`,
+    flash,
+  );
+}
+
+function statusPage(req, res) {
+  const snap = loadDevelopmentSnapshot();
+  page(
+    req,
+    res,
+    "Status",
+    `<h1>Development status</h1>
+     <p class="lede">Reads orchestrator + supervisor durable state. No production-control actions.</p>
+     ${kvTable([
+       ["Stage", snap.currentStageId],
+       ["Run / execution", snap.executionStatus],
+       ["PASS/FAIL/BLOCKED/REVIEW", snap.externalStageStatus],
+       ["OpenAI decision", snap.latestDecision],
+       ["Review ID", snap.latestReviewId],
+       ["Diff hash", snap.latestReviewedDiffHash],
+       ["Automation", snap.automation?.state],
+       ["Last run", snap.lastRun?.runId],
+       ["Last run status", snap.lastRun?.status],
+       ["Spend", SAFETY.spend],
+       ["Publish", SAFETY.publish],
+       ["Deploy", SAFETY.deploy],
+       ["BUSINESS_OPERATIONS_GATE", String(SAFETY.businessOperationsGate)],
+     ])}
+     <h2>Linear fallback / bridge</h2>
+     ${
+       snap.linear?.length
+         ? `<div class="list">${snap.linear
+             .map(
+               (l) =>
+                 `<article class="item"><div class="id">${escapeHtml(l.identifier || l.stageId)}</div><p>${escapeHtml(l.status)} · canonical ${escapeHtml(l.canonicalStatus)}</p></article>`,
+             )
+             .join("")}</div>`
+         : emptyState("No Linear issue files.")
+     }
+     <p class="note">${escapeHtml(snap.linearFallback)}</p>`,
+  );
+}
+
+function logsPage(req, res) {
+  const events = listAudit(80);
+  page(
+    req,
+    res,
+    "Logs",
+    `<h1>Audit logs</h1>
+     <p class="lede">Privileged actions only. Secrets are never written here.</p>
+     ${
+       events.length
+         ? `<div class="list">${events
+             .map(
+               (e) =>
+                 `<article class="item"><div class="id">${escapeHtml(e.at)}</div><strong>${escapeHtml(e.action)}</strong> · ${escapeHtml(e.actor)}<p class="note">${escapeHtml(e.target || "")} ${escapeHtml(e.detail || "")}</p></article>`,
+             )
+             .join("")}</div>`
+         : emptyState("No audit events yet.")
+     }`,
+  );
+}
+
+function receiptsPage(req, res) {
+  const rows = listReceipts(80);
+  page(
+    req,
+    res,
+    "Receipts",
+    `<h1>Receipts</h1>
+     <p class="lede">Honest action claims: requested ≠ attempted ≠ verified.</p>
+     ${
+       rows.length
+         ? `<div class="list">${rows
+             .map((r) => {
+               const flags = [
+                 r.requested ? "requested" : null,
+                 r.attempted ? "attempted" : null,
+                 r.verified ? "verified" : "not-verified",
+               ]
+                 .filter(Boolean)
+                 .join(" · ");
+               return `<article class="item"><div class="id">${escapeHtml(r.id)}</div><strong>${escapeHtml(r.action)}</strong> ${escapeHtml(r.target || "")}<p class="note">${escapeHtml(flags)} · ${escapeHtml(r.detail || "")}</p></article>`;
+             })
+             .join("")}</div>`
+         : emptyState("No receipts yet.")
+     }`,
+  );
+}
+
+function settingsPage(req, res, flash) {
+  const sessions = listSessions();
+  const current = getSession(req);
+  page(
+    req,
+    res,
+    "Settings",
+    `<h1>Settings</h1>
+     <p class="lede">Session and device controls. Remote sign-out is available. HTTPS-ready cookies. No secrets shown.</p>
+     ${kvTable([
+       ["Setup", setupState()],
+       ["Current session", current?.sid],
+       ["Remote sign-out", "available"],
+     ])}
+     <h2>Sessions / devices</h2>
+     <div class="list">${sessions
+       .map((s) => {
+         const revoked = s.revoked_at ? "revoked" : "active";
+         return `<article class="item">
+           <div class="id">${escapeHtml(s.sid)}</div>
+           <p>${escapeHtml(revoked)} · ${escapeHtml(s.ip)} · ${escapeHtml((s.user_agent || "").slice(0, 80))}</p>
+           ${
+             s.revoked_at
+               ? ""
+               : `<form method="post" action="/settings/revoke" class="inline">
+                    <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+                    <input type="hidden" name="sid" value="${escapeHtml(s.sid)}"/>
+                    <button type="submit" class="danger">Revoke</button>
+                  </form>`
+           }
+         </article>`;
+       })
+       .join("")}</div>
+     <form method="post" action="/settings/signout-all" class="form" style="margin-top:1rem">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <button class="danger" type="submit">Sign out all sessions</button>
+     </form>
+     <p class="note">Voice/camera/native wrapper is Stage 1 forbidden. Unrestricted shell is forbidden. Secrets are never displayed.</p>`,
+    flash,
+  );
+}
+
+const server = http.createServer(async (req, res) => {
+  applySecurityHeaders(req, res);
+  const url = new URL(req.url || "/", `http://${req.headers.host || "local"}`);
+  const p = url.pathname;
+  const method = req.method || "GET";
+
+  const staticPath = staticFile(p);
+  if (staticPath && method === "GET") {
+    const ext = path.extname(staticPath);
+    send(res, 200, readFileSync(staticPath), { "Content-Type": MIME[ext] || "application/octet-stream" });
+    return;
+  }
+
+  if (p === "/api/health" && method === "GET") {
+    send(res, 200, { ok: true, service: "rick-control-center", stage: 1 });
+    return;
+  }
+
+  if (!isConfigured() && p !== "/setup") {
+    if (p === "/login") {
+      redirect(res, "/setup");
+      return;
+    }
+    if (method === "GET") {
+      redirect(res, "/setup");
+      return;
+    }
+  }
+
+  if (p === "/setup" && method === "GET") {
+    if (isConfigured()) {
+      redirect(res, isBrowserAuthed(req) ? "/" : "/login");
+      return;
+    }
+    page(
+      req,
+      res,
+      "Setup",
+      `<h1>First-run setup</h1>
+       <p class="lede">Password is stored as a scrypt hash. Session secret is generated server-side and never shown.</p>
+       <form method="post" action="/setup" class="form">
+         <label>Password (min 12 chars) <input type="password" name="password" minlength="12" required autocomplete="new-password"/></label>
+         <label>Confirm <input type="password" name="password2" minlength="12" required autocomplete="new-password"/></label>
+         <button class="primary" type="submit">Save</button>
+       </form>`,
+    );
+    return;
+  }
+
+  if (p === "/setup" && method === "POST") {
+    const body = await readBody(req);
+    const r = completeSetup(body);
+    if (!r.ok) {
+      page(req, res, "Setup", `<h1>Setup</h1><p class="bad">${escapeHtml(r.reason)}</p>`);
+      return;
+    }
+    redirect(res, "/login");
+    return;
+  }
+
+  if (p === "/login" && method === "GET") {
+    if (isBrowserAuthed(req)) {
+      redirect(res, "/");
+      return;
+    }
+    page(
+      req,
+      res,
+      "Sign in",
+      `<h1>Sign in</h1>
+       <form method="post" action="/login" class="form">
+         <label>Password <input type="password" name="password" required autocomplete="current-password"/></label>
+         <button class="primary" type="submit">Sign in</button>
+       </form>`,
+    );
+    return;
+  }
+
+  if (p === "/login" && method === "POST") {
+    const body = await readBody(req);
+    const r = tryLogin(req, res, body.password);
+    if (!r.ok) {
+      send(res, 401, layout({ title: "Sign in", body: `<h1>Sign in</h1><p class="bad">${escapeHtml(r.reason)}</p>` }));
+      return;
+    }
+    redirect(res, "/");
+    return;
+  }
+
+  if (p === "/logout" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const s = getSession(req);
+    if (s?.sid) revokeSession(s.sid);
+    clearSessionCookie(res, req);
+    writeAudit({ actor: "michael", action: "LOGOUT", ip: clientIp(req) });
+    redirect(res, "/login");
+    return;
+  }
+
+  if (!requireAuth(req, res)) return;
+
+  if (p === "/" && method === "GET") return homePage(req, res);
+  if (p === "/inbox" && method === "GET") return inboxPage(req, res);
+  if (p === "/inbox" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const t = createTask({
+        title: body.title,
+        notes: body.notes,
+        projectId: body.project_id || null,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "TASK_CREATE",
+        target: t.id,
+        ip: clientIp(req),
+      });
+      inboxPage(req, res, `Created ${t.id}`);
+    } catch (e) {
+      inboxPage(req, res, e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
+  if (p === "/inbox/queue" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const t = updateTaskStatus(body.task_id, "queued");
+    queuePage(req, res, t ? `Queued ${t.id}` : "Task not found");
+    return;
+  }
+  if (p === "/queue" && method === "GET") return queuePage(req, res);
+  if (p === "/queue/activate" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const t = updateTaskStatus(body.task_id, "active");
+    jobsPage(req, res);
+    return;
+  }
+  if (p === "/jobs" && method === "GET") return jobsPage(req, res);
+  if (p === "/approvals" && method === "GET") return approvalsPage(req, res);
+  if (p === "/approvals/approve" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = approveBound({
+      boundStageId: body.stage_id,
+      boundTaskId: body.task_id,
+      boundApprovalId: body.approval_id,
+      actor: "michael",
+      ip: clientIp(req),
+      stage: { id: String(body.stage_id || "").trim(), moneyGate: false, hardwareGate: false },
+    });
+    const flash = result.ok
+      ? `APPROVE consumed (${result.receipt?.id}) requested/attempted/verified`
+      : `APPROVE refused: ${result.reason}`;
+    approvalsPage(req, res, flash);
+    return;
+  }
+  if (p === "/review" && method === "GET") return reviewPage(req, res);
+  if (p === "/projects" && method === "GET") return projectsPage(req, res);
+  if (p === "/projects" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const p0 = createProject({ name: body.name, notes: body.notes });
+      projectsPage(req, res, `Created ${p0.id}`);
+    } catch (e) {
+      projectsPage(req, res, e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
+  if (p === "/status" && method === "GET") return statusPage(req, res);
+  if (p === "/logs" && method === "GET") return logsPage(req, res);
+  if (p === "/receipts" && method === "GET") return receiptsPage(req, res);
+  if (p === "/settings" && method === "GET") return settingsPage(req, res);
+  if (p === "/settings/revoke" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    revokeSession(body.sid);
+    writeAudit({ actor: "michael", action: "SESSION_REVOKE", target: body.sid, ip: clientIp(req) });
+    settingsPage(req, res, "Session revoked");
+    return;
+  }
+  if (p === "/settings/signout-all" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    revokeAllSessions();
+    clearSessionCookie(res, req);
+    writeAudit({ actor: "michael", action: "SIGNOUT_ALL", ip: clientIp(req) });
+    redirect(res, "/login");
+    return;
+  }
+
+  send(res, 404, "Not found");
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Rick Control Center Stage 1 http://${HOST}:${PORT}`);
+});
+
+function shutdown() {
+  server.close();
+  closeDb();
+}
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
+
+export { server, getDb };

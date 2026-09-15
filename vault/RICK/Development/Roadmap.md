@@ -36,5 +36,7 @@
 - [DEFERRED] learning-system-phase-b — Rick Learning System Phase B — heavy LoRA/QLoRA / 200B (seq 310)
 - [PASS] virtual-creator-character-engine — Virtual Creator — Character Engine (seq 400)
 - [PASS] virtual-creator-content-factory — Virtual Creator — Content Factory (seq 410)
+- [PASS] self-coding-stage2 — Rick Self-Coding Engine Stage 2 (seq 430)
+- [PLANNED] rick-control-center-stage1 — Rick Control Center Stage 1 (seq 440)
 - [DEFERRED] etsy-stage2-2 — Etsy Stage 2.2 — Live Acceptance (seq 900)
 - [DEFERRED] meta-live-acceptance — Meta live acceptance (seq 910)

@@ -24,6 +24,7 @@
     "Infrastructure money gate not cleared"
   ],
   "nextApprovedStage": null,
+  "nextPlannedStage": "rick-control-center-stage1",
   "reviewRequired": false,
   "updatedAt": "2026-09-15T18:24:49.071Z",
   "safety": {
@@ -34,7 +35,7 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": null,
+  "nextPlannedStage": "rick-control-center-stage1",
   "lastCompletedEvidence": {
     "stageId": "self-coding-stage2",
     "status": "PASS",

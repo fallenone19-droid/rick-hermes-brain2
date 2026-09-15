@@ -1,0 +1,18 @@
+{
+  "receiptId": "rcpt_99c70874-dd3",
+  "stageId": "rick-control-center-stage1",
+  "at": "2026-09-15T19:06:11.350Z",
+  "executionStatus": "PENDING",
+  "supervisorStatus": "APPROVED",
+  "externalStageStatus": "WAITING_HUMAN",
+  "reviewId": "sup_6a95c8ff6b5d5df8",
+  "reviewedDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88",
+  "decision": "APPROVE",
+  "nextStageId": "rick-control-center-stage1",
+  "linearIssueId": "dc5ed57b-064c-4099-a466-8bf3244eb790",
+  "evidence": [
+    "Linear APPROVED ingested (appr_linear_ric7_dc5ed57b)",
+    "Pending approval appr_109739b5b6644605 APPROVED for rick-control-center-stage1 (roadmap not mutated; wake will consume)",
+    "Wake not invoked by persist script"
+  ]
+}
