@@ -87,7 +87,7 @@ export function validateSupervisorDecision(opts: {
   model: string;
   reviewId?: string;
 }): DecisionValidation {
-  const { stageId, reviewedDiffHash, provider, model } = opts;
+  const { stageId, reviewedDiffHash, provider, model, raw } = opts;
   if (!raw || typeof raw !== "object") {
     const fc = failClosed(stageId, reviewedDiffHash, "Missing decision object");
     return { ok: false, error: fc.summary, failClosed: fc };
