@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-15T21:34:46.553Z",
+  "updatedAt": "2026-09-15T22:49:17.908Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -1277,6 +1277,40 @@
       "notes": "PASS / COMPLETED — human-merged PR #56 (60ea4c140129f997e8c8071f65b8b4c406e688b8); live OpenAI Development Supervisor APPROVE sup_ce263451fe95d557 (prior sup_1ae9cdb5694173f5); final diff hash 01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34; post-merge verify PASS; BUSINESS_OPERATIONS_GATE/security/standing-authority/approval/merge/cyber unchanged; no authority expansion. Do not rerun. Do not invent next stage.",
       "reviewCompleted": true,
       "reviewApproved": true
+    },
+    {
+      "id": "rick-approval-gate-ordering-stage1",
+      "name": "Rick Approval Gate Ordering & Authorization Semantics — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 510,
+      "dependsOn": [
+        "rick-instruction-precedence-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-approval-gate-ordering-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-approval-gate-ordering-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-instruction-precedence-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-approval-gate-ordering-stage1.json",
+      "notes": "PLANNED HUMAN_REQUIRED — approval/authorization semantics ordering. SENSITIVE. Do NOT auto-start. Do NOT implement until Michael APPROVES. Do NOT auto-merge. BUSINESS_OPERATIONS_GATE stays CLOSED. No authority expansion."
     },
     {
       "smokeCommands": [],

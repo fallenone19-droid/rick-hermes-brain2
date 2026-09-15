@@ -1,0 +1,76 @@
+{
+  "id": "rick-approval-gate-ordering-stage1",
+  "name": "Rick Approval Gate Ordering & Authorization Semantics — Stage 1",
+  "lane": "development",
+  "goal": "Make approval and authorization processing deterministic, ordered, non-replayable, auditable, and compatible with Instruction Precedence — without expanding Rick's authority.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "allowedAutoContinue=false",
+    "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
+    "Do not auto-start implementation",
+    "Do not auto-merge",
+    "Clarify what requires approval, who may approve, binding, consume, expiry, stale invalidation, conflicts",
+    "Compatible with Instruction Precedence (precedence does not manufacture approval)",
+    "Preserve BUSINESS_OPERATIONS_GATE, standing-authority fail-closed, merge/mutation/action-verification, L3/L4",
+    "No authority expansion"
+  ],
+  "deliverables": [
+    "Human review packet before any policy change",
+    "Deterministic approval-gate ordering module (future implementation only)",
+    "Fixtures + smoke/audit for binding/consume/stale/conflict regressions (future)"
+  ],
+  "forbiddenWork": [
+    "auto-start this stage",
+    "auto-approve this stage",
+    "auto-merge this stage",
+    "open BUSINESS_OPERATIONS_GATE",
+    "expand standing authority",
+    "weaken security/approval/merge protections",
+    "change Charter L3/L4 lists",
+    "enable money/publishing/deployment",
+    "credential or customer-data boundary changes",
+    "implement during registration-only run"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-approval-gate-ordering-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-approval-gate-ordering-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-instruction-precedence-stage1"
+  ],
+  "expectedReportFields": [
+    "APPROVAL GATE ORDERING STAGE 1: NOT STARTED / PASS/FAIL",
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "AUTHORITY EXPANSION: NO",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "AUTO START: NO"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "WAITING_HUMAN — Michael must approve human review packet before any implementation",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-approval-gate-ordering/",
+    "scripts/rick-approval-gate-ordering-stage1",
+    ".hermes/development/stages/rick-approval-gate-ordering-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md",
+    "control-center/"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}
