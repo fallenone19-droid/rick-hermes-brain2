@@ -50,12 +50,38 @@ function main(): void {
   console.log("PASS standing-authority present (not rewritten)");
 
   run("smoke:rick-approval-gate-ordering-stage1");
+  run("smoke:rick-approval-gate-ordering-integration");
   run("smoke:rick-instruction-precedence-stage1");
   run("smoke:rick-mutation-scope-stage1");
   run("smoke:rick-action-verification-stage1");
   run("smoke:autonomy-enforcement");
   run("security:regression");
   run("development-supervisor:smoke");
+
+  // Integration wire presence (fail if any path drops the hook)
+  const wires: Array<[string, string]> = [
+    ["src/lib/rick-autonomy/enforcement.ts", "hookBeforeConsequentialToolExecution"],
+    ["src/lib/rick-dev-orchestrator/pending-approval.ts", "hookStageApprovalConsume"],
+    ["src/lib/rick-dev-orchestrator/auto-approval.ts", "hookAutoPolicyProgressionIssued"],
+    ["src/lib/rick-mutation-scope/index.ts", "hookMutationExecute"],
+    ["src/lib/rick-action-verification/index.ts", "hookActionVerifiedClaim"],
+    ["src/lib/rick-dev-orchestrator/merge-policy.ts", "hookMergeEligibility"],
+    [
+      "src/lib/rick-development-supervisor/approval-ingest.ts",
+      "hookControlCenterOrLinearApprove",
+    ],
+    [
+      "src/lib/rick-development-supervisor/continuous-controller.ts",
+      "hookContinuousControllerSensitive",
+    ],
+    ["control-center/lib/gates.js", "evaluateOrderedApproveHook"],
+    ["control-center/lib/ordered-approval-bridge.js", "evaluateOrderedApproveHook"],
+  ];
+  for (const [file, needle] of wires) {
+    const src = fs.readFileSync(file, "utf8");
+    assert.match(src, new RegExp(needle), `missing ${needle} in ${file}`);
+    console.log(`PASS integration-wire:${file}`);
+  }
 
   console.log("\nAPPROVAL GATE ORDERING: PASS");
   console.log("SECURITY POLICY: UNCHANGED");

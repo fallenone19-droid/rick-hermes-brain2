@@ -5,6 +5,7 @@
  */
 import type { RoadmapStage, StageSpec } from "./contracts";
 import type { DevelopmentOutputManifest } from "./development-output";
+import { hookMergeEligibility } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export const AUTO_MERGE_POLICY_VERSION = "2.3.0";
 
@@ -554,6 +555,18 @@ export function evaluateAutoMergeEligibility(
     ctx.stage.humanGate
   ) {
     deny("HUMAN_OR_SAFETY_GATE", "money/hardware/external/human gate set");
+  }
+
+  const orderedMerge = hookMergeEligibility({
+    stageId: ctx.stage.id,
+    moneyGate: Boolean(ctx.stage.moneyGate),
+    lane: String(ctx.stage.lane || ""),
+  });
+  if (!orderedMerge.allow) {
+    deny(
+      "ORDERED_PIPELINE_MERGE",
+      `${orderedMerge.reason} (${orderedMerge.step})`,
+    );
   }
 
   if (changedFiles.length > 0 && safeClass === "unknown") {

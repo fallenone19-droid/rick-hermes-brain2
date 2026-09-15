@@ -14,6 +14,7 @@ import {
 } from "./persistence";
 import { persistSupervisorReceipt } from "./receipts";
 import type { SupervisorPersistedState } from "./types";
+import { hookControlCenterOrLinearApprove } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export type WakeResult = {
   ok: boolean;
@@ -122,6 +123,25 @@ export async function ingestLinearApproval(opts: {
         ?.approvalId || "",
     ) ||
     `appr_${randomUUID().slice(0, 12)}`;
+
+  const ordered = hookControlCenterOrLinearApprove({
+    stageId,
+    openBusinessOperations: false,
+    bypassAttempt: false,
+    moneyGate: false,
+  });
+  if (!ordered.allow) {
+    const stateBlocked = await loadSupervisorState();
+    return {
+      ok: false,
+      duplicate: false,
+      woke: false,
+      approvalId,
+      stageId,
+      state: stateBlocked,
+      detail: `ORDERED_PIPELINE_${ordered.outcome}: ${ordered.reason}`,
+    };
+  }
 
   let state = await loadSupervisorState();
 

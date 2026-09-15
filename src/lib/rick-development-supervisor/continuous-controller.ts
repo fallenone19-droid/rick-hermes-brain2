@@ -36,6 +36,7 @@ import {
   type RunAuditInput,
 } from "./run-audit";
 import type { NextStageSelection } from "./types";
+import { hookContinuousControllerSensitive } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export const CONTROLLER_STATE_PATH = path.join(
   DEV_ROOT,
@@ -485,14 +486,26 @@ export async function advanceAfterPass(opts: {
   }
 
   const authority = classifyStandingAuthority({ stage: staged, stageSpec: spec });
-  if (
+  const sensitive =
     authority.class !== "ORDINARY_DEVELOPMENT" ||
-    !authority.autoContinueEligible
+    !authority.autoContinueEligible;
+  const orderedCtrl = hookContinuousControllerSensitive({
+    stageId: selection.nextStageId,
+    sensitive,
+  });
+  if (
+    sensitive ||
+    !orderedCtrl.allow ||
+    orderedCtrl.outcome === "ESCALATE"
   ) {
     state.phase = "WAITING_HUMAN";
     state.interruption = {
       kind: "HUMAN_REQUIRED",
-      detail: `Next stage ${selection.nextStageId} is ${authority.class}: ${authority.blockers.join("; ")}`,
+      detail: `Next stage ${selection.nextStageId} is ${authority.class}: ${authority.blockers.join("; ")}${
+        orderedCtrl.pipelineInvoked
+          ? ` | ordered=${orderedCtrl.outcome}:${orderedCtrl.reason}`
+          : ""
+      }`,
       at: new Date().toISOString(),
     };
     await saveControllerState(state);

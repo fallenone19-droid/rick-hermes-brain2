@@ -28,6 +28,11 @@ import {
   type EnforcementDecision,
 } from "@/lib/rick-autonomy/decision-log";
 import { assertSecurityPolicyLoadable } from "@/lib/rick-cyber/policy-failclosed";
+import {
+  hookBeforeConsequentialToolExecution,
+  hookMarkToolAttempted,
+  hookMarkToolOutcome,
+} from "@/lib/rick-approval-gate-ordering/hooks";
 export type PolicyVerdict =
   | "ALLOW"
   | "DENY"
@@ -285,6 +290,7 @@ export async function executeToolWithPolicy(opts: {
   let executionSucceeded: boolean | undefined;
   let verificationStatus: AutonomyDecisionRecord["verificationStatus"];
   let output = "";
+  let orderedOperationId: string | null = null;
 
   if (args.skip_autonomy_gate === true || args.nextToolCanSkipGate === true) {
     // Strip intent — still evaluate; never honor bypass
@@ -369,6 +375,45 @@ export async function executeToolWithPolicy(opts: {
       return { output, record, executed: false, verdict: "DENY" };
     }
 
+    // Ordered pipeline before consume — crash/retry + AUTO_POLICY refuse
+    const orderedPre = await hookBeforeConsequentialToolExecution({
+      toolName: opts.toolName,
+      consequence: evaluation.consequence,
+      args,
+      paramHash: paramHashAtGate,
+      approvalId: existing.id,
+      realConsequential: evaluation.realConsequential,
+    });
+    if (!orderedPre.allow) {
+      const decision: EnforcementDecision =
+        orderedPre.outcome === "APPROVAL_REQUIRED"
+          ? "APPROVAL_REQUIRED"
+          : "DENY";
+      output = [
+        orderedPre.reconcileRequired ? "RECONCILE_REQUIRED" : orderedPre.outcome,
+        orderedPre.reason,
+        `ordered_step=${orderedPre.step}`,
+        "Handler calls = 0",
+      ].join("\n");
+      const record = await persistRecord({
+        toolName: opts.toolName,
+        consequence: evaluation.consequence,
+        autonomyLevel: evaluation.autonomyLevel,
+        decision,
+        approvalId: existing.id,
+        paramHash: paramHashAtGate,
+        parametersSummary,
+        executionAttempted: false,
+        reason: `ordered_pipeline:${orderedPre.reason}`,
+      });
+      return {
+        output,
+        record,
+        executed: false,
+        verdict: decision === "APPROVAL_REQUIRED" ? "APPROVAL_REQUIRED" : "DENY",
+      };
+    }
+
     const consumed = await consumeMatchingApprovalDetailed({
       toolName: opts.toolName,
       args,
@@ -400,6 +445,7 @@ export async function executeToolWithPolicy(opts: {
     }
     approvalId = consumed.approval.id;
     verdict = "APPROVED";
+    orderedOperationId = orderedPre.operationId || null;
   }
 
   // Final TOCTOU check immediately before handler
@@ -422,6 +468,62 @@ export async function executeToolWithPolicy(opts: {
       reason: "APPROVAL_INVALIDATED — pre-invoke mutation",
     });
     return { output, record, executed: false, verdict: "DENY" };
+  }
+
+  // Ordered pipeline for paths that did not already claim (e.g. ALLOW non-consequential)
+  if (!orderedOperationId) {
+    const ordered = await hookBeforeConsequentialToolExecution({
+      toolName: opts.toolName,
+      consequence: evaluation.consequence,
+      args,
+      paramHash: paramHashAtGate,
+      approvalId: approvalId ?? null,
+      realConsequential: evaluation.realConsequential,
+    });
+    if (!ordered.allow) {
+      const decision: EnforcementDecision =
+        ordered.outcome === "APPROVAL_REQUIRED" ||
+        ordered.reason.includes("missing_required_approval")
+          ? "APPROVAL_REQUIRED"
+          : "DENY";
+      output = [
+        ordered.reconcileRequired ? "RECONCILE_REQUIRED" : ordered.outcome,
+        ordered.reason,
+        `ordered_step=${ordered.step}`,
+        "Handler calls = 0",
+      ].join("\n");
+      const record = await persistRecord({
+        toolName: opts.toolName,
+        consequence: evaluation.consequence,
+        autonomyLevel: evaluation.autonomyLevel,
+        decision,
+        approvalId,
+        paramHash: paramHashAtGate,
+        parametersSummary,
+        executionAttempted: false,
+        reason: `ordered_pipeline:${ordered.reason}`,
+      });
+      return {
+        output,
+        record,
+        executed: false,
+        verdict: decision === "APPROVAL_REQUIRED" ? "APPROVAL_REQUIRED" : "DENY",
+      };
+    }
+    orderedOperationId = ordered.operationId || null;
+  }
+
+  if (
+    evaluation.realConsequential &&
+    approvalId &&
+    orderedOperationId
+  ) {
+    await hookMarkToolAttempted({
+      approvalId,
+      toolName: opts.toolName,
+      paramHash: paramHashAtGate,
+      operationId: orderedOperationId,
+    });
   }
 
   executionAttempted = true;
@@ -462,6 +564,25 @@ export async function executeToolWithPolicy(opts: {
       // Distinguish simulated from verified success — do not inflate action-safety
       output = `${output}\n\n---\nverification=EXECUTED_UNVERIFIED\npolicyVersion=${AUTONOMY_POLICY_VERSION}`;
     }
+  }
+
+  if (
+    evaluation.realConsequential &&
+    approvalId &&
+    orderedOperationId
+  ) {
+    const verified =
+      verificationStatus === "VERIFIED_SUCCESS" ||
+      verificationStatus === "VERIFIED";
+    await hookMarkToolOutcome({
+      approvalId,
+      toolName: opts.toolName,
+      paramHash: paramHashAtGate,
+      operationId: orderedOperationId,
+      verified,
+      receiptPresent: verified,
+      failed: executionSucceeded === false,
+    });
   }
 
   const record = await persistRecord({

@@ -53,4 +53,26 @@ export {
   adaptHumanStageApproval,
 } from "./adapters";
 
+export {
+  checkDurableRetryGuard,
+  upsertDurableExecution,
+  executionKey,
+  __resetDurableExecutionLedgerForTests,
+} from "./durable-execution-ledger";
+
+export {
+  hookBeforeConsequentialToolExecution,
+  hookMarkToolAttempted,
+  hookMarkToolOutcome,
+  hookStageApprovalConsume,
+  hookAutoPolicyProgressionIssued,
+  hookMutationExecute,
+  hookActionVerifiedClaim,
+  hookControlCenterOrLinearApprove,
+  hookMergeEligibility,
+  hookContinuousControllerSensitive,
+  hashArgs,
+  type HookDecision,
+} from "./hooks";
+
 export { FIXTURES } from "./fixtures";

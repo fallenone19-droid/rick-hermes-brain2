@@ -3,6 +3,7 @@
  */
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { hookMutationExecute } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export type DiagnosisSeverity = "info" | "warn" | "error" | "blocker";
 
@@ -177,6 +178,21 @@ export function executeScopedMutation(input: {
       ...base,
       stopped: true,
       detail: `mutation_refused:${input.authorization.reason}`,
+    };
+  }
+
+  const ordered = hookMutationExecute({
+    authorized: input.authorization.authorized,
+    diagnosisId: input.authorization.diagnosisId,
+    authorizationId: input.authorization.authorizationId,
+    allowedFiles: input.authorization.scope.allowedFiles,
+    attemptedFiles: input.attemptedFiles,
+  });
+  if (!ordered.allow) {
+    return {
+      ...base,
+      stopped: true,
+      detail: `ordered_pipeline_${ordered.outcome}:${ordered.reason}`,
     };
   }
 

@@ -3,6 +3,8 @@
  * the action completed; completion words require a bound, evidence-bearing receipt.
  */
 
+import { hookActionVerifiedClaim } from "@/lib/rick-approval-gate-ordering/hooks";
+
 export const ACTION_CLAIM_STATES = [
   "REQUESTED",
   "ATTEMPTED",
@@ -106,11 +108,18 @@ export function evaluateActionClaim(claim: ActionClaim): ActionClaimDecision {
   }
 
   if (claim.state === "VERIFIED" && !receiptBound) {
+    const ordered = hookActionVerifiedClaim({
+      state: claim.state,
+      hasReceipt: false,
+      action,
+    });
     return {
       allowed: false,
       state: "UNKNOWN",
       action,
-      reason: "Verified claim blocked — verification requires a bound evidence receipt",
+      reason: ordered.allow
+        ? "Verified claim blocked — verification requires a bound evidence receipt"
+        : `ordered_pipeline:${ordered.reason}`,
       receiptId: null,
     };
   }
