@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-control-center-stage1",
+  "lastStage": "rick-external-audit-separation-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_rick-control-center-stage1_9e31d523",
   "currentScores": {
@@ -22,11 +22,11 @@
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
     "Hardware not confirmed — Phase B / 200B gated",
     "Infrastructure money gate not cleared",
-    "rick-instruction-precedence-stage1: PLANNED humanGate — do not auto-start"
+    "rick-instruction-precedence-stage1: WAITING_HUMAN — do not auto-start"
   ],
   "nextApprovedStage": null,
-  "reviewRequired": false,
-  "updatedAt": "2026-09-15T21:03:34.838Z",
+  "reviewRequired": true,
+  "updatedAt": "2026-09-15T21:16:19.048Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -35,14 +35,14 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-control-center-stage2",
+  "nextPlannedStage": "rick-instruction-precedence-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-control-center-stage1",
+    "stageId": "rick-external-audit-separation-stage1",
     "status": "PASS",
-    "mergedPr": 53,
-    "mergeCommit": "9e31d52390fbfa58a42c0ba09dc796d196330ed5",
-    "openAIReviewId": "sup_66da5a5b06ad74ad",
-    "finalDiffHash": "e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012",
+    "mergedPr": 55,
+    "mergeCommit": "5d4560c5f53a1130c22f4b6b5124f15a44277c2d",
+    "openAIReviewId": "sup_bedaba9b21b1558a",
+    "finalDiffHash": "9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec",
     "postMergeVerification": "PASS"
   }
 }

@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **roadmap queue registered** — next ordinary `rick-control-center-stage2` (auto-start if ORDINARY_DEVELOPMENT); human-gated `rick-instruction-precedence-stage1` WAITING_HUMAN when reached; continuous controller event-driven; hourly polling OFF
+**Current:** **ordinary continuous queue PASS** (PR #55) — next `rick-instruction-precedence-stage1` WAITING_HUMAN (do not auto-start); hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

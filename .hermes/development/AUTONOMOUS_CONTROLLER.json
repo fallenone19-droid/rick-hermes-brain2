@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "START_STAGE",
-  "activeStageId": "rick-control-center-stage2",
-  "activeRunId": "run_rick-control-center-stage2_mu35xq63",
+  "phase": "WAITING_HUMAN",
+  "activeStageId": null,
+  "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
   "lastReviewId": null,
@@ -22,16 +22,20 @@
     "tests": 0,
     "duplicatesAvoided": 0,
     "resumes": 0,
-    "spawns": 1
+    "spawns": 5
   },
-  "lastAuditId": "cbc84845cc4bde13",
-  "lastPassStageId": "rick-control-center-stage1",
-  "nextStageId": "rick-control-center-stage2",
-  "interruption": null,
+  "lastAuditId": "c01ec744f4ba5ed2",
+  "lastPassStageId": "rick-external-audit-separation-stage1",
+  "nextStageId": "rick-instruction-precedence-stage1",
+  "interruption": {
+    "kind": "HUMAN_REQUIRED",
+    "detail": "Next stage rick-instruction-precedence-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true without explicit auto-eligibility flags",
+    "at": "2026-09-15T21:16:17.426Z"
+  },
   "knownLimitations": [
-    "Roadmap queue registered after PR #54 merge",
+    "PR #55 ordinary queue PASS on main",
     "Hourly polling remains OFF",
-    "Instruction precedence remains human-gated"
+    "Next stage rick-instruction-precedence-stage1 is HUMAN_REQUIRED"
   ],
-  "updatedAt": "2026-09-15T21:07:30.363Z"
+  "updatedAt": "2026-09-15T21:16:19.049Z"
 }

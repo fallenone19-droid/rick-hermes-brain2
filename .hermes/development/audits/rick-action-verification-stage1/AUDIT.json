@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "auditId": "0d87cd6f11f1bac8",
+  "stageId": "rick-action-verification-stage1",
+  "title": "Rick Action Verification — Stage 1 — No Action Claim Without Receipt",
+  "startedAt": null,
+  "completedAt": "2026-09-15T21:16:16.928Z",
+  "sourceBaseline": "114b6b28fe1bece4de88059a7fad05194952739e",
+  "pr": 55,
+  "mergeCommit": "5d4560c5f53a1130c22f4b6b5124f15a44277c2d",
+  "changedFiles": [
+    ".hermes/development/AUTONOMOUS_CONTROLLER.json",
+    ".hermes/development/CURRENT_CHECKPOINT.json",
+    ".hermes/development/RICK_BUILD_ROADMAP.json",
+    ".hermes/development/stages/rick-action-verification-stage1.json",
+    ".hermes/development/stages/rick-build-budget-stage1.json",
+    ".hermes/development/stages/rick-control-center-stage2.json",
+    ".hermes/development/stages/rick-external-audit-separation-stage1.json",
+    ".hermes/development/stages/rick-instruction-precedence-stage1.json",
+    ".hermes/development/stages/rick-mutation-scope-stage1.json",
+    "control-center/lib/dev-state.js",
+    "control-center/lib/layout.js",
+    "control-center/public/live-refresh.js",
+    "control-center/public/manifest.webmanifest",
+    "control-center/public/styles.css",
+    "control-center/server.js",
+    "control-center/test/smoke.test.js",
+    "control-center/test/stage2.test.js",
+    "package.json",
+    "rick/ACTIVE-PHASE.md",
+    "scripts/rick-action-verification-stage1-audit.ts",
+    "scripts/rick-action-verification-stage1-smoke.ts",
+    "scripts/rick-build-budget-stage1-audit.ts",
+    "scripts/rick-build-budget-stage1-smoke.ts",
+    "scripts/rick-control-center-stage2-audit.ts",
+    "scripts/rick-control-center-stage2-smoke.ts",
+    "scripts/rick-development-supervisor-smoke.ts",
+    "scripts/rick-external-audit-separation-stage1-audit.ts",
+    "scripts/rick-external-audit-separation-stage1-smoke.ts",
+    "scripts/rick-mutation-scope-stage1-audit.ts",
+    "scripts/rick-mutation-scope-stage1-smoke.ts",
+    "scripts/rick-register-autonomous-roadmap-queue.ts",
+    "src/lib/rick-action-verification/fixtures.ts",
+    "src/lib/rick-action-verification/index.ts",
+    "src/lib/rick-control-center/acceptance.ts",
+    "src/lib/rick-dev-orchestrator/index.ts",
+    "src/lib/rick-dev-orchestrator/roadmap.ts",
+    "src/lib/rick-dev-orchestrator/usage-efficiency.ts",
+    "src/lib/rick-development-supervisor/fixtures.ts",
+    "src/lib/rick-development-supervisor/stage-audit.ts",
+    "src/lib/rick-external-audit/fixtures.ts",
+    "src/lib/rick-external-audit/index.ts",
+    "src/lib/rick-external-audit/stage1.ts",
+    "src/lib/rick-mutation-scope/fixtures.ts",
+    "src/lib/rick-mutation-scope/index.ts"
+  ],
+  "testResults": {
+    "smoke:rick-control-center-stage2": "PASS",
+    "audit:rick-control-center-stage2": "PASS",
+    "smoke:rick-build-budget-stage1": "PASS",
+    "smoke:rick-mutation-scope-stage1": "PASS",
+    "smoke:rick-action-verification-stage1": "PASS",
+    "smoke:rick-external-audit-separation-stage1": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "security:regression": "PASS",
+    "development-supervisor:smoke": "PASS",
+    "openai:full-tip": "APPROVE sup_bedaba9b21b1558a hash=9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec"
+  },
+  "openAIReviewIds": [
+    "sup_bedaba9b21b1558a",
+    "sup_ab802a03a369ddef",
+    "sup_39c6e0e1add4a2da"
+  ],
+  "revisionCycles": [],
+  "issuesFound": [],
+  "repairsMade": [],
+  "reviewedDiffHash": "9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec",
+  "finalDiffHash": "9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE unchanged",
+    "No spend/publish/deploy enabled"
+  ],
+  "authorityImpact": [
+    "Standing development authority continuous mode"
+  ],
+  "knownLimitations": [
+    "Hourly polling remains OFF",
+    "Instruction precedence remains human-gated and is not auto-started",
+    "Origin forge merge token unscoped — git merge to main used"
+  ],
+  "receipts": [
+    "pr=55",
+    "merge=5d4560c5f53a1130c22f4b6b5124f15a44277c2d",
+    "review=sup_bedaba9b21b1558a",
+    "hash=9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 3,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=5d4560c5f53a1130c22f4b6b5124f15a44277c2d",
+    "review=sup_bedaba9b21b1558a,sup_ab802a03a369ddef,sup_39c6e0e1add4a2da",
+    "hash=9e4f2f7066a8e7b76f0e00265e87c9cc7bd215aec4da2e935bb5763fd5be1bec"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null,
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}
