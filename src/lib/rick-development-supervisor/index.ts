@@ -67,3 +67,37 @@ export {
   type SupervisorEngineResult,
 } from "./engine";
 export { runProductionSupervisorCloseout } from "./production-closeout";
+export {
+  classifyStandingAuthority,
+  ownerApprovedMergeOverrideAllowed,
+  STANDING_AUTHORITY_POLICY_VERSION,
+} from "./standing-authority";
+export {
+  writeMajorStageAudit,
+  loadMajorStageAudit,
+  listMajorStageAudits,
+  formatAuditMarkdown,
+  type MajorStageAudit,
+} from "./stage-audit";
+export {
+  loadControllerState,
+  saveControllerState,
+  applySupervisorDecision,
+  advanceAfterPass,
+  recordStagePassAndAudit,
+  shouldResumeInsteadOfSpawn,
+  notifyRoadmapExhausted,
+  interruptForHuman,
+  emitObservationalRunAudit,
+  CONTROLLER_POLICY_VERSION,
+  MAX_AUTO_REVISION_CYCLES,
+  type ControllerPhase,
+  type ContinuousTickResult,
+} from "./continuous-controller";
+export {
+  writeRickRunAudit,
+  formatRickRunAuditMarkdown,
+  formatRunCompleteBanner,
+  DEFAULT_RUN_AUDIT_ARTIFACT_PATH,
+  type RunAuditInput,
+} from "./run-audit";

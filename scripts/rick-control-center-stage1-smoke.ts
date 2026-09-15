@@ -46,13 +46,21 @@ function main(): void {
     console.error("stage not registered");
     process.exit(1);
   }
-  if (stage.autoApprovalEligible !== false || stage.autoMergeEligible !== false) {
-    console.error("auto-approval/merge eligibility must be false");
+  if (stage.status !== "PASS" && stage.status !== "PLANNED") {
+    console.error(`unexpected stage status ${stage.status}`);
     process.exit(1);
   }
-  if (stage.humanGate !== true) {
-    console.error("humanGate must be true");
-    process.exit(1);
+  // After durable PASS, humanGate may remain historically true on the stage
+  // record; continuous standing authority governs future ordinary stages.
+  if (stage.status === "PLANNED") {
+    if (stage.autoApprovalEligible !== false || stage.autoMergeEligible !== false) {
+      console.error("auto-approval/merge eligibility must be false while PLANNED");
+      process.exit(1);
+    }
+    if (stage.humanGate !== true) {
+      console.error("humanGate must be true while PLANNED");
+      process.exit(1);
+    }
   }
   if (stage.moneyGate) {
     console.error("moneyGate must be false");

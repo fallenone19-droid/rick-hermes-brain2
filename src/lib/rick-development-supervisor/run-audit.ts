@@ -1,0 +1,267 @@
+/**
+ * Per-run human-readable Markdown audit for Michael.
+ * Writes to Cursor artifacts (/opt/cursor/artifacts/RICK_RUN_AUDIT.md) by default.
+ * Never intended as part of a reviewed source diff — observational only.
+ * Does not replace durable major-stage audits under .hermes/development/audits/.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+
+export const DEFAULT_RUN_AUDIT_ARTIFACT_PATH =
+  "/opt/cursor/artifacts/RICK_RUN_AUDIT.md";
+
+export type RunAuditTestResult = {
+  name: string;
+  result: "PASS" | "FAIL" | "SKIP" | string;
+  detail?: string;
+};
+
+export type RunAuditInput = {
+  dateTime?: string;
+  runId: string;
+  stageId: string;
+  stageTitle: string;
+  branch: string;
+  baseCommit: string | null;
+  finalCommit: string | null;
+  prNumber?: number | string | null;
+  prUrl?: string | null;
+  askedToDo: string;
+  actuallyDid: string;
+  filesChanged: string[];
+  tests: RunAuditTestResult[];
+  openAI?: {
+    decision?: string | null;
+    reviewId?: string | null;
+    model?: string | null;
+    provider?: string | null;
+    issuesFound?: string[];
+    requiredFixes?: string[];
+    revisionCycles?: Array<{
+      cycle: number;
+      decision: string;
+      reviewId: string;
+      note?: string;
+    }>;
+    finalDecision?: string | null;
+  };
+  repairsMade?: string[];
+  reviewedDiffHash?: string | null;
+  finalDiffHash?: string | null;
+  hashMatch?: boolean | null;
+  merge?: {
+    prStatus?: string | null;
+    mergeDecision?: string | null;
+    mergeCommit?: string | null;
+    postMergeVerification?: string | null;
+  };
+  durableState?: {
+    stageStatus?: string | null;
+    checkpointStatus?: string | null;
+    linearStatus?: string | null;
+    auditReceiptStatus?: string | null;
+  };
+  securityAuthority?: {
+    securityPolicy?: boolean;
+    approvalAuthorityPolicy?: boolean;
+    businessOperationsGate?: boolean;
+    credentialsSecrets?: boolean;
+    infrastructure?: boolean;
+    money?: boolean;
+    publishing?: boolean;
+    destructiveExternal?: boolean;
+    notes?: string[];
+  };
+  problemsWarnings?: string[];
+  currentState: string;
+  nextAction: string;
+  humanAttentionRequired: boolean;
+  humanAttentionDetail?: string | null;
+  /** Extra notes (polling off, roadmap exhausted, etc.) */
+  extraNotes?: string[];
+};
+
+export function formatRickRunAuditMarkdown(input: RunAuditInput): string {
+  const at = input.dateTime || new Date().toISOString();
+  const oa = input.openAI || {};
+  const merge = input.merge || {};
+  const durable = input.durableState || {};
+  const sec = input.securityAuthority || {};
+  const hashMatch =
+    input.hashMatch == null
+      ? input.reviewedDiffHash &&
+        input.finalDiffHash &&
+        input.reviewedDiffHash === input.finalDiffHash
+        ? "PASS"
+        : input.reviewedDiffHash || input.finalDiffHash
+          ? "FAIL"
+          : "n/a"
+      : input.hashMatch
+        ? "PASS"
+        : "FAIL";
+
+  const touched = (v: boolean | undefined) => (v ? "YES" : "NO");
+
+  const lines: string[] = [
+    "# Rick Run Audit",
+    "",
+    "## Run Identity",
+    `- Date/time: ${at}`,
+    `- Run ID: \`${input.runId}\``,
+    `- Stage ID: \`${input.stageId}\``,
+    `- Stage title: ${input.stageTitle}`,
+    `- Branch: \`${input.branch}\``,
+    `- Base commit: \`${input.baseCommit || "n/a"}\``,
+    `- Final commit: \`${input.finalCommit || "n/a"}\``,
+    `- PR: ${
+      input.prNumber != null
+        ? `#${input.prNumber}${input.prUrl ? ` (${input.prUrl})` : ""}`
+        : "n/a"
+    }`,
+    "",
+    "## What Rick Was Asked To Do",
+    input.askedToDo.trim(),
+    "",
+    "## What Rick Actually Did",
+    input.actuallyDid.trim(),
+    "",
+    "## Files Changed",
+    ...(input.filesChanged.length
+      ? input.filesChanged.map((f) => `- \`${f}\``)
+      : ["- (none listed)"]),
+    "",
+    "## Tests / Validation",
+    ...(input.tests.length
+      ? input.tests.map(
+          (t) =>
+            `- \`${t.name}\`: **${t.result}**${t.detail ? ` — ${t.detail}` : ""}`,
+        )
+      : ["- (none recorded)"]),
+    "",
+    "## OpenAI Supervisor",
+    `- Decision: **${oa.decision || oa.finalDecision || "n/a"}**`,
+    `- Review ID: \`${oa.reviewId || "n/a"}\``,
+    `- Provider/model: ${oa.provider || "n/a"} / ${oa.model || "n/a"}`,
+    `- Final decision: **${oa.finalDecision || oa.decision || "n/a"}**`,
+    "",
+    "### Issues found",
+    ...((oa.issuesFound || []).length
+      ? (oa.issuesFound || []).map((x) => `- ${x}`)
+      : ["- none"]),
+    "",
+    "### Required fixes",
+    ...((oa.requiredFixes || []).length
+      ? (oa.requiredFixes || []).map((x) => `- ${x}`)
+      : ["- none"]),
+    "",
+    "### Revision cycles",
+    ...((oa.revisionCycles || []).length
+      ? (oa.revisionCycles || []).map(
+          (c) =>
+            `- cycle ${c.cycle}: ${c.decision} \`${c.reviewId}\`${c.note ? ` — ${c.note}` : ""}`,
+        )
+      : ["- none"]),
+    "",
+    "## Repairs Made",
+    ...((input.repairsMade || []).length
+      ? (input.repairsMade || []).map((x) => `- ${x}`)
+      : ["- none"]),
+    "",
+    "## Diff / Hash Verification",
+    `- Reviewed diff hash: \`${input.reviewedDiffHash || "n/a"}\``,
+    `- Final diff hash: \`${input.finalDiffHash || "n/a"}\``,
+    `- Hash match: **${hashMatch}**`,
+    "",
+    "## Merge",
+    `- PR status: ${merge.prStatus || "n/a"}`,
+    `- Merge decision: ${merge.mergeDecision || "n/a"}`,
+    `- Merge commit: \`${merge.mergeCommit || "n/a"}\``,
+    `- Post-merge verification: **${merge.postMergeVerification || "n/a"}**`,
+    "",
+    "## Durable State",
+    `- Stage status: **${durable.stageStatus || "n/a"}**`,
+    `- Checkpoint status: ${durable.checkpointStatus || "n/a"}`,
+    `- Linear status: ${durable.linearStatus || "n/a"}`,
+    `- Audit/receipt status: ${durable.auditReceiptStatus || "n/a"}`,
+    "",
+    "## Security / Authority",
+    `- Security policy touched: **${touched(sec.securityPolicy)}**`,
+    `- Approval/authority policy touched: **${touched(sec.approvalAuthorityPolicy)}**`,
+    `- BUSINESS_OPERATIONS_GATE touched/opened: **${touched(sec.businessOperationsGate)}**`,
+    `- Credentials/secrets touched: **${touched(sec.credentialsSecrets)}**`,
+    `- Infrastructure touched: **${touched(sec.infrastructure)}**`,
+    `- Money touched: **${touched(sec.money)}**`,
+    `- Publishing touched: **${touched(sec.publishing)}**`,
+    `- Destructive external actions: **${touched(sec.destructiveExternal)}**`,
+    ...((sec.notes || []).length
+      ? ["", "### Notes", ...(sec.notes || []).map((x) => `- ${x}`)]
+      : []),
+    "",
+    "## Problems / Warnings",
+    ...((input.problemsWarnings || []).length
+      ? (input.problemsWarnings || []).map((x) => `- ${x}`)
+      : ["- none"]),
+    "",
+    "## Current State",
+    input.currentState.trim(),
+    "",
+    "## Next Action",
+    input.nextAction.trim(),
+    "",
+    input.humanAttentionRequired
+      ? [
+          "HUMAN ATTENTION REQUIRED: YES",
+          "",
+          input.humanAttentionDetail?.trim() ||
+            "Michael must intervene before continuous development can safely continue.",
+        ].join("\n")
+      : "HUMAN ATTENTION REQUIRED: NO",
+    "",
+    ...((input.extraNotes || []).length
+      ? ["## Extra notes", ...(input.extraNotes || []).map((x) => `- ${x}`), ""]
+      : []),
+  ];
+
+  return lines.join("\n");
+}
+
+export type WriteRunAuditResult = {
+  path: string;
+  markdown: string;
+  humanAttentionRequired: boolean;
+};
+
+/**
+ * Write RICK_RUN_AUDIT.md to the Cursor artifacts directory (or override path).
+ * Never writes into the git working tree by default.
+ */
+export async function writeRickRunAudit(
+  input: RunAuditInput,
+  opts?: { artifactPath?: string },
+): Promise<WriteRunAuditResult> {
+  const artifactPath = opts?.artifactPath || DEFAULT_RUN_AUDIT_ARTIFACT_PATH;
+  const markdown = formatRickRunAuditMarkdown(input);
+  await fs.mkdir(path.dirname(artifactPath), { recursive: true });
+  await fs.writeFile(artifactPath, markdown, "utf8");
+  return {
+    path: artifactPath,
+    markdown,
+    humanAttentionRequired: input.humanAttentionRequired,
+  };
+}
+
+export function formatRunCompleteBanner(opts: {
+  humanAttentionRequired: boolean;
+  stageId: string;
+  stageStatus: string;
+  nextAction: string;
+  auditPath?: string;
+}): string {
+  return [
+    "RUN COMPLETE",
+    `Audit: ${opts.auditPath || "RICK_RUN_AUDIT.md"}`,
+    `Human attention required: ${opts.humanAttentionRequired ? "YES" : "NO"}`,
+    `Current stage: ${opts.stageId}/${opts.stageStatus}`,
+    `Next action: ${opts.nextAction}`,
+  ].join("\n");
+}

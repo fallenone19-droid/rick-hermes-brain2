@@ -205,8 +205,11 @@ export type Checkpoint = {
   currentScores: Record<string, number>;
   knownBlockers: string[];
   nextApprovedStage: string | null;
+  /** Next PLANNED stage awaiting start/approval (optional durable pointer). */
+  nextPlannedStage?: string | null;
   reviewRequired: boolean;
   updatedAt: string;
+  lastCompletedEvidence?: Record<string, unknown>;
   safety: {
     platformWrites: "DISABLED";
     autonomousSpending: "DISABLED";

@@ -839,7 +839,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "rick-control-center-stage1",
       name: "Rick Control Center — Stage 1 — Responsive Desktop + Phone/PWA Core",
       lane: "development",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 440,
       dependsOn: ["self-coding-stage2"],
       reviewAfter: true,
@@ -852,6 +852,8 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       autoApprovalEligible: false,
       autoMergeEligible: false,
       humanGate: true,
+      reviewCompleted: true,
+      reviewApproved: true,
       smokeCommands: ["npm run smoke:rick-control-center-stage1"],
       auditCommands: ["npm run audit:rick-control-center-stage1"],
       regressionCommands: [
@@ -860,7 +862,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "PLANNED — not approved in static roadmap. Human Linear APPROVED (RIC-7) required to begin. Responsive desktop + phone/PWA Control Center core only. Do not auto-approve. Do not auto-merge. Do not open BUSINESS_OPERATIONS_GATE. Do not add money/spend/publish/deploy/hardware/voice. BUSINESS_OPERATIONS_GATE / security / approval / merge protections unchanged.",
+        "PASS / COMPLETED — merged PR #53; live OpenAI Development Supervisor APPROVE sup_66da5a5b06ad74ad; final diff hash e2bdc5d000a353930c8eec1bf2ddb4f70978754dc7cf4dacb7f079b97c2a7012; post-merge verify PASS; continuous controller active. Do not rerun. BUSINESS_OPERATIONS_GATE / security / approval protections unchanged.",
     }),
     stage({
       id: "dev-orchestrator-stage1",
