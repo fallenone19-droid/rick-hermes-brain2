@@ -182,7 +182,8 @@
     "audit:virtual-creator-consistency-system-final": "npx tsx scripts/rick-virtual-creator-consistency-system-final-audit.ts",
     "smoke:dev-unattended-automation": "npx tsx scripts/rick-dev-unattended-automation-smoke.ts",
     "audit:dev-unattended-automation": "npx tsx scripts/rick-dev-unattended-automation-audit.ts",
-    "dev-orchestrator:wake": "npx tsx scripts/rick-dev-orchestrator-automation.ts --wake-reason=SCHEDULED --fixture"
+    "dev-orchestrator:wake": "npx tsx scripts/rick-dev-orchestrator-automation.ts --wake-reason=SCHEDULED",
+    "dev-orchestrator:wake:fixture": "npx tsx scripts/rick-dev-orchestrator-automation.ts --wake-reason=SCHEDULED --fixture"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
