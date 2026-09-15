@@ -252,6 +252,8 @@ export function hookStageApprovalConsume(opts: {
     issuedAt: new Date().toISOString(),
     status: "APPROVED",
   });
+  // Pending stage consume promotes roadmap progression; not a tool side-effect claim.
+  approval.isProgressionDecision = true;
   const r = authorize({
     requestId: `stage_${opts.stageId}`,
     stageId: opts.stageId,
@@ -477,6 +479,8 @@ export function hookControlCenterOrLinearApprove(opts: {
     issuer: "michael",
     issuedAt: new Date().toISOString(),
   });
+  // Stage approve is progression (wake/continue), not consequential tool execution.
+  approval.isProgressionDecision = true;
   const r = authorize({
     requestId: `cc_${opts.stageId}`,
     stageId: opts.stageId,

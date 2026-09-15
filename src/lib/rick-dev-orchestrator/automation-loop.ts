@@ -807,7 +807,7 @@ export async function runAutomationLoop(
   });
   lines.push(`resume decision: ${decision.action} — ${decision.detail}`);
 
-  const spawnDecision = decideCursorSpawn({
+  let spawnDecision = decideCursorSpawn({
     resume: decision,
     wakeSuppressed: wakeRecord.suppressed,
   });
@@ -1281,6 +1281,14 @@ export async function runAutomationLoop(
       };
       lines.push(
         `resume decision (after wake auto-approval): ${decision.action} — ${decision.detail}`,
+      );
+      // Spawn was computed under NO_WORK; re-evaluate for the newly approved stage.
+      spawnDecision = decideCursorSpawn({
+        resume: decision,
+        wakeSuppressed: wakeRecord.suppressed,
+      });
+      lines.push(
+        `cursorSpawn (after wake auto-approval): spawnNew=${spawnDecision.spawnNewCursorAgent} reason=${spawnDecision.reason} — ${spawnDecision.detail}`,
       );
       // fall through to START_APPROVED_STAGE execution
     } else {

@@ -4,13 +4,18 @@
  */
 import { spawnSync } from "node:child_process";
 import path from "node:path";
-import { rickRoot } from "./env.js";
+import { appRoot } from "./env.js";
+
+/** Repo root (parent of control-center/), not test-overridden RICK_ROOT. */
+function repoRoot() {
+  return path.resolve(appRoot(), "..");
+}
 
 /**
  * @param {{ stageId: string, openBusinessOperations?: boolean, bypassAttempt?: boolean, moneyGate?: boolean }} opts
  */
 export function evaluateOrderedApproveHook(opts) {
-  const root = rickRoot();
+  const root = repoRoot();
   const script = path.join(root, "scripts/rick-cc-ordered-approve-check.ts");
   const payload = JSON.stringify({
     stageId: opts.stageId || "",
