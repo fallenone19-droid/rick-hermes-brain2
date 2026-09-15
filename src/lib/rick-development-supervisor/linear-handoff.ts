@@ -216,7 +216,7 @@ export async function upsertLinearStageIssue(opts: {
         issue: null,
         created: false,
         provider: null,
-        integrationStatus: "NOT_CONFIGURED",
+        integrationStatus: "BLOCKED_EXTERNAL_INTEGRATION",
         detail: "LINEAR_API_KEY absent — live Linear required",
         duplicateAvoided: false,
       };
@@ -250,8 +250,12 @@ export async function upsertLinearStageIssue(opts: {
       issue: null,
       created: false,
       provider: null,
-      integrationStatus: "NOT_CONFIGURED",
-      detail: probe.detail,
+      integrationStatus: opts.requireLive
+        ? "BLOCKED_EXTERNAL_INTEGRATION"
+        : "NOT_CONFIGURED",
+      detail: opts.requireLive
+        ? `Live Linear required but not configured: ${probe.detail}`
+        : probe.detail,
       duplicateAvoided: false,
     };
   }
