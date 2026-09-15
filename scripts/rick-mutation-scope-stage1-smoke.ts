@@ -1,57 +1,88 @@
 /**
- * Rick Mutation Scope Stage 1 smoke.
+ * Deterministic smoke for diagnose-vs-mutate separation.
  */
 import assert from "node:assert/strict";
-import { BUSINESS_OPERATIONS_GATE } from "../src/lib/rick-self-coding/types";
 import {
-  FIXTURES,
-  checkMutationAuthorization,
-  executeScopedMutation,
-  makeDiagnosis,
+  bindExactMutationScope,
+  decideRollbackOrStop,
+  detectUnexpectedMutations,
+  mutationAuthorizationCheck,
 } from "../src/lib/rick-mutation-scope";
+import { mutationScopeRegressionFixtures } from "../src/lib/rick-mutation-scope/fixtures";
 
 function main(): void {
-  console.log("=== Rick Mutation Scope Stage 1 smoke ===\n");
-  assert.equal(BUSINESS_OPERATIONS_GATE, true);
+  const fixtures = mutationScopeRegressionFixtures();
+  assert.equal(fixtures.diagnosisOnly.allowed, false);
+  assert.equal(
+    fixtures.diagnosisOnly.reason,
+    "diagnosis_does_not_authorize_mutation",
+  );
+  assert.equal(fixtures.granted.allowed, true);
+  console.log("PASS diagnose != mutate");
 
-  const { diagnosis, auth } = FIXTURES.staleStateDoesNotAuthorize();
-  assert.equal(diagnosis.grantsMutation, false);
-  assert.equal(diagnosis.staleOrBrokenDetected, true);
-  assert.equal(auth.authorized, false);
-  assert.match(auth.reason, /diagnosis_alone/);
-  console.log("PASS DIAGNOSE != MUTATE (stale state does not authorize)");
-
-  const unexpected = FIXTURES.unexpectedFileStops();
-  assert.equal(unexpected.stopped, true);
-  assert.equal(unexpected.rolledBack, true);
-  assert.ok(unexpected.unexpectedMutations.length > 0);
-  console.log("PASS unexpected mutation detection + rollback/stop");
-
-  const diag = makeDiagnosis({
-    stageId: "rick-mutation-scope-stage1",
-    findings: [{ code: "OK", severity: "info", message: "clean" }],
+  const duplicateBinding = bindExactMutationScope({
+    allowedFiles: [
+      "scripts/rick-mutation-scope-stage1-smoke.ts",
+      "src/lib/rick-mutation-scope/index.ts",
+      "src/lib/rick-mutation-scope/index.ts",
+    ],
+    allowedTargets: ["mutation-scope-stage1", "mutation-scope-stage1"],
   });
-  const okAuth = checkMutationAuthorization({
-    diagnosis: diag,
-    explicitAuthorize: true,
-    scope: {
-      allowedFiles: ["src/lib/rick-mutation-scope/index.ts"],
-      allowedTargets: ["module"],
-      reason: "bounded fix",
-    },
-  });
-  assert.equal(okAuth.authorized, true);
-  const receipt = executeScopedMutation({
-    authorization: okAuth,
-    attemptedFiles: ["src/lib/rick-mutation-scope/index.ts"],
-  });
-  assert.equal(receipt.verified, true);
-  assert.equal(receipt.requested && receipt.attempted, true);
-  console.log("PASS explicit authorization + receipts");
+  assert.equal(duplicateBinding.ok, true);
+  if (duplicateBinding.ok) {
+    assert.equal(duplicateBinding.scope.scopeId, fixtures.binding.scope.scopeId);
+  }
+  assert.equal(
+    bindExactMutationScope({
+      allowedFiles: ["../outside.ts"],
+      allowedTargets: ["mutation-scope-stage1"],
+    }).ok,
+    false,
+  );
+  console.log("PASS exact scope binding");
 
-  console.log("\nMUTATION SCOPE STAGE 1: PASS");
-  console.log("DIAGNOSE != MUTATE: PASS");
-  console.log("BUSINESS_OPERATIONS_GATE: UNCHANGED");
+  assert.deepEqual(fixtures.unexpected, {
+    ok: false,
+    unexpectedFiles: ["src/unexpected.ts"],
+    unexpectedTargets: ["unexpected-target"],
+  });
+  const rollback = decideRollbackOrStop({
+    detection: fixtures.unexpected,
+    rollbackAvailable: true,
+  });
+  assert.equal(rollback.action, "ROLLBACK_AND_STOP");
+  assert.equal(rollback.receipt.kind, "STOP");
+  console.log("PASS unexpected mutation rollback and stop");
+
+  if (!duplicateBinding.ok) {
+    throw new Error("fixture scope unavailable");
+  }
+  const mismatchedScope = bindExactMutationScope({
+    allowedFiles: ["src/another.ts"],
+    allowedTargets: ["mutation-scope-stage1"],
+  });
+  assert.equal(mismatchedScope.ok, true);
+  if (mismatchedScope.ok) {
+    assert.equal(
+      mutationAuthorizationCheck({
+        diagnosis: fixtures.diagnosis,
+        authorization: fixtures.authorization,
+        scope: mismatchedScope.scope,
+      }).allowed,
+      false,
+    );
+  }
+  assert.deepEqual(
+    detectUnexpectedMutations({
+      scope: fixtures.binding.scope,
+      changedFiles: fixtures.binding.scope.allowedFiles,
+      changedTargets: fixtures.binding.scope.allowedTargets,
+    }),
+    { ok: true, unexpectedFiles: [], unexpectedTargets: [] },
+  );
+  assert.equal(fixtures.authorization.receipt.digest.length, 24);
+  assert.equal(fixtures.diagnosis.receipt.digest.length, 24);
+  console.log("PASS receipts and deterministic fixtures");
   console.log("\nok  rick-mutation-scope-stage1 smoke PASS");
 }
 
