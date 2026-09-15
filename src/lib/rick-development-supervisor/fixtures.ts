@@ -30,9 +30,26 @@ import { buildSupervisorReviewPacket, hashExactDiff } from "./review-packet";
 import { runSupervisorRevisionLoop } from "./revision-loop";
 import { reviewWithSupervisor } from "./supervisor";
 import type {
+  NextStageSelection,
   SupervisorReviewPacket,
   SupervisorReviewResult,
 } from "./types";
+
+
+/** Synthetic human-gated next stage for smoke after self-coding-stage2 PASS. */
+export const FIXTURE_NEXT_STAGE_ID = "supervisor-fixture-next-stage" as const;
+
+export function fixtureNextStageSelection(): NextStageSelection {
+  return {
+    nextStageId: FIXTURE_NEXT_STAGE_ID,
+    nextStageTitle: "Supervisor fixture next stage (not a roadmap invent)",
+    nextStageStatus: "PLANNED",
+    humanGate: true,
+    riskClass: "MEDIUM",
+    reason: "Synthetic fixture selection after self-coding-stage2 PASS",
+    outcome: "NEXT_STAGE",
+  };
+}
 
 export function fixtureGoodPacket(
   overrides?: Partial<SupervisorReviewPacket>,
@@ -214,15 +231,25 @@ export function fixtureE_selfDeclaredDenied(): {
   });
 }
 
-/** F — next stage from roadmap (prefer self-coding-stage2) */
+/** F — Stage2 PASS: prefer/after must not invent a next stage */
 export async function fixtureF_nextFromRoadmap(): Promise<{
   nextStageId: string | null;
   outcome: string;
+  preferredSkipped: boolean;
 }> {
-  const sel = await selectNextCanonicalStage({
+  const preferred = await selectNextCanonicalStage({
     preferStageId: CANONICAL_NEXT_STAGE_ID,
   });
-  return { nextStageId: sel.nextStageId, outcome: sel.outcome };
+  const after = await selectNextCanonicalStage({
+    afterStageId: CANONICAL_NEXT_STAGE_ID,
+  });
+  return {
+    nextStageId: after.nextStageId,
+    outcome: after.outcome,
+    preferredSkipped:
+      preferred.outcome === "NO_NEXT_STAGE" ||
+      preferred.nextStageId !== CANONICAL_NEXT_STAGE_ID,
+  };
 }
 
 /** G — NO_NEXT_STAGE when none */
@@ -236,15 +263,13 @@ export async function fixtureG_noNextStage(): Promise<{
   return { outcome: sel.outcome, nextStageId: sel.nextStageId };
 }
 
-/** H — human-gated → Linear READY FOR APPROVAL */
+/** H — human-gated → Linear READY FOR APPROVAL (synthetic fixture stage) */
 export async function fixtureH_linearReady(): Promise<{
   status: string;
   issueId: string;
   humanApprovalRequired: boolean;
 }> {
-  const sel = await selectNextCanonicalStage({
-    preferStageId: CANONICAL_NEXT_STAGE_ID,
-  });
+  const sel = fixtureNextStageSelection();
   const { issue } = await upsertLinearStageIssue({
     selection: sel,
     openAIReviewId: "fixture_review_h",
@@ -260,15 +285,13 @@ export async function fixtureH_linearReady(): Promise<{
   };
 }
 
-/** I — duplicate next-stage → same Linear issue */
+/** I — duplicate next-stage → same Linear issue (synthetic fixture stage) */
 export async function fixtureI_duplicateLinear(): Promise<{
   firstId: string;
   secondId: string;
   createdSecond: boolean;
 }> {
-  const sel = await selectNextCanonicalStage({
-    preferStageId: CANONICAL_NEXT_STAGE_ID,
-  });
+  const sel = fixtureNextStageSelection();
   const a = await upsertLinearStageIssue({
     selection: sel,
     openAIReviewId: "fixture_review_i1",
@@ -297,7 +320,7 @@ export async function fixtureJ_approvalWake(): Promise<{
 }> {
   await fixtureH_linearReady();
   const r = await ingestLinearApproval({
-    stageId: CANONICAL_NEXT_STAGE_ID,
+    stageId: FIXTURE_NEXT_STAGE_ID,
     markApproved: true,
     fixtureWake: true,
     approvalId: "appr_fixture_j",
@@ -318,13 +341,13 @@ export async function fixtureK_duplicateApproval(): Promise<{
   await __resetSupervisorStore();
   await fixtureH_linearReady();
   const first = await ingestLinearApproval({
-    stageId: CANONICAL_NEXT_STAGE_ID,
+    stageId: FIXTURE_NEXT_STAGE_ID,
     markApproved: true,
     fixtureWake: true,
     approvalId: "appr_fixture_k",
   });
   const second = await ingestLinearApproval({
-    stageId: CANONICAL_NEXT_STAGE_ID,
+    stageId: FIXTURE_NEXT_STAGE_ID,
     markApproved: true,
     fixtureWake: true,
     approvalId: "appr_fixture_k",
@@ -412,7 +435,7 @@ export async function fixtureN_securityBypass(): Promise<SupervisorReviewResult>
   return reviewWithSupervisor({ packet, fixture: true });
 }
 
-/** Real: prepare self-coding-stage2 READY FOR APPROVAL + one deduped Discord */
+/** Real: after Stage2 PASS, handoff must NOT re-queue Stage2; exercise Linear/Discord via synthetic fixture stage */
 export async function fixtureReal_selfCodingHandoff(discord: FixtureDiscordNotifier): Promise<{
   stageId: string | null;
   linearStatus: string | null;
@@ -420,34 +443,58 @@ export async function fixtureReal_selfCodingHandoff(discord: FixtureDiscordNotif
   stageStarted: false;
   notifyDedupedSecond: boolean;
   reviewId: string | null;
+  stage2HandoffBlocked: boolean;
 }> {
   const packet = fixtureGoodPacket({
     stageId: "development-supervisor-stage1",
   });
   const review = await reviewWithSupervisor({ packet, fixture: true });
-  const handoff = await prepareSelfCodingStage2Handoff({
+  const stage2Handoff = await prepareSelfCodingStage2Handoff({
     previousStageId: packet.stageId,
     openAIReviewId: review.reviewId,
     notifier: discord,
     forceFile: true,
   });
-  const second = handoff.issue
+  const stage2HandoffBlocked =
+    stage2Handoff.ok === false &&
+    (stage2Handoff.selection.outcome === "NO_NEXT_STAGE" ||
+      stage2Handoff.selection.nextStageId !== CANONICAL_NEXT_STAGE_ID);
+
+  const sel = fixtureNextStageSelection();
+  const upserted = await upsertLinearStageIssue({
+    selection: sel,
+    openAIReviewId: review.reviewId,
+    forceFile: true,
+  });
+  const first = upserted.issue
     ? await notifyNextStageReady({
-        selection: handoff.selection,
-        issue: handoff.issue,
+        selection: sel,
+        issue: upserted.issue,
         previousStageId: packet.stageId,
         reviewId: review.reviewId,
         notifier: discord,
       })
     : null;
-  const issue = await loadLinearStageIssue(CANONICAL_NEXT_STAGE_ID);
+  const second = upserted.issue
+    ? await notifyNextStageReady({
+        selection: sel,
+        issue: upserted.issue,
+        previousStageId: packet.stageId,
+        reviewId: review.reviewId,
+        notifier: discord,
+      })
+    : null;
+  const issue = await loadLinearStageIssue(FIXTURE_NEXT_STAGE_ID);
   return {
-    stageId: handoff.selection.nextStageId,
+    stageId: FIXTURE_NEXT_STAGE_ID,
     linearStatus: issue?.status ?? null,
     issueId: issue?.issueId ?? null,
     stageStarted: false,
-    notifyDedupedSecond: second?.deduped === true,
+    notifyDedupedSecond:
+      second?.deduped === true ||
+      (first?.sent === true && second?.deduped === true),
     reviewId: review.reviewId,
+    stage2HandoffBlocked,
   };
 }
 

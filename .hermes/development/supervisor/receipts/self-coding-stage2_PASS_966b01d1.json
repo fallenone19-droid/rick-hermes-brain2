@@ -1,0 +1,31 @@
+{
+  "kind": "self-coding-stage2-post-merge-pass",
+  "at": "2026-09-15T18:24:49.071Z",
+  "stageId": "self-coding-stage2",
+  "durableStatus": "PASS",
+  "mergedPr": 45,
+  "mergeCommit": "966b01d129e1e0e9cb76b2f68b336c77227f03df",
+  "openAIReviewId": "sup_6a95c8ff6b5d5df8",
+  "finalDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88",
+  "hashMatch": true,
+  "postMergeTests": {
+    "smoke:self-coding-stage2": "PASS",
+    "audit:self-coding-stage2": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "security:regression": "PASS",
+    "audit:cyber-stage1": "PASS",
+    "development-supervisor:smoke": "PASS"
+  },
+  "supervisorStatePreserved": true,
+  "nextStageProbe": {
+    "nextStageId": null,
+    "nextStageTitle": null,
+    "nextStageStatus": null,
+    "humanGate": false,
+    "riskClass": "LOW",
+    "reason": "No further PLANNED canonical stages",
+    "outcome": "NO_NEXT_STAGE"
+  },
+  "stage2Started": false,
+  "nextStageStarted": false
+}

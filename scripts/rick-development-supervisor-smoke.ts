@@ -19,9 +19,9 @@ import {
   fixtureM_openaiUnavailable,
   fixtureN_securityBypass,
   fixtureReal_selfCodingHandoff,
+  FIXTURE_NEXT_STAGE_ID,
   isolateSupervisorFixtureEnv,
 } from "../src/lib/rick-development-supervisor/fixtures";
-import { CANONICAL_NEXT_STAGE_ID } from "../src/lib/rick-development-supervisor";
 import { __resetSupervisorStore } from "../src/lib/rick-development-supervisor/persistence";
 
 function ok(label: string) {
@@ -77,12 +77,13 @@ async function main() {
     ok(`E self-declared PASS denied (${e.reason.slice(0, 60)})`);
   }
 
-  // F
+  // F — Stage2 PASS: selector must not invent a next stage
   {
     const f = await fixtureF_nextFromRoadmap();
-    assert.equal(f.outcome, "NEXT_STAGE");
-    assert.equal(f.nextStageId, CANONICAL_NEXT_STAGE_ID);
-    ok(`F next stage from roadmap (${f.nextStageId})`);
+    assert.equal(f.preferredSkipped, true);
+    assert.equal(f.outcome, "NO_NEXT_STAGE");
+    assert.equal(f.nextStageId, null);
+    ok("F next-stage selector skips completed Stage2; NO_NEXT_STAGE (no invent)");
   }
 
   // G
@@ -158,12 +159,13 @@ async function main() {
     ok(`N security/authority bypass → BLOCK (${n.reviewId})`);
   }
 
-  // Real handoff
+  // Real handoff — Stage2 PASS: must not re-queue Stage2; fixture stage exercises Linear/Discord
   {
     await __resetSupervisorStore();
     discord.sent.length = 0;
     const real = await fixtureReal_selfCodingHandoff(discord);
-    assert.equal(real.stageId, CANONICAL_NEXT_STAGE_ID);
+    assert.equal(real.stage2HandoffBlocked, true);
+    assert.equal(real.stageId, FIXTURE_NEXT_STAGE_ID);
     assert.equal(real.linearStatus, "READY FOR APPROVAL");
     assert.ok(real.issueId);
     assert.equal(real.stageStarted, false);
@@ -172,7 +174,7 @@ async function main() {
     assert.ok(discord.sent[0]!.includes("NEXT STAGE READY"));
     assert.ok(!discord.sent.some((m) => /STAGE 2 STARTED|STARTED STAGE 2/i.test(m)));
     ok(
-      `REAL self-coding-stage2 READY FOR APPROVAL (${real.issueId}); Discord deduped; Stage 2 NOT started; review=${real.reviewId}`,
+      `REAL Stage2 handoff blocked (PASS); fixture Linear READY FOR APPROVAL (${real.issueId}); Discord deduped; Stage 2 NOT started; review=${real.reviewId}`,
     );
   }
 

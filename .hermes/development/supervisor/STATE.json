@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "policyVersion": "rick-development-supervisor/stage1/v1",
-  "currentStageId": "development-supervisor-stage1",
+  "currentStageId": "self-coding-stage2",
   "executionStatus": "COMPLETE",
   "supervisorStatus": "APPROVED",
-  "externalStageStatus": "WAITING_HUMAN",
+  "externalStageStatus": "PASS",
   "reviewCycle": 0,
   "maxRevisionCycles": 3,
-  "latestReviewId": "sup_d905f2838055270c",
-  "latestReviewedDiffHash": "409a3dd3b4c594b67e9d32ebe7c45d329cc210164da8f324578bd4b660f0afe0",
+  "latestReviewId": "sup_6a95c8ff6b5d5df8",
+  "latestReviewedDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88",
   "latestDecision": "APPROVE",
   "revisionInstructions": null,
   "nextStage": {
-    "nextStageId": "self-coding-stage2",
-    "nextStageTitle": "Rick Self-Coding Engine — Stage 2 — Normal Roadmap Implementation",
-    "nextStageStatus": "PLANNED",
-    "humanGate": true,
-    "riskClass": "MEDIUM",
-    "reason": "Preferred canonical stage self-coding-stage2 is PLANNED",
-    "outcome": "NEXT_STAGE"
+    "nextStageId": null,
+    "nextStageTitle": null,
+    "nextStageStatus": null,
+    "humanGate": false,
+    "riskClass": "LOW",
+    "reason": "No further PLANNED canonical stages",
+    "outcome": "NO_NEXT_STAGE"
   },
   "linearIssueId": "dc942a83-cb22-4bed-9af6-597a24ed6631",
   "linearIssueUrl": "https://linear.app/rick-development/issue/RIC-6/rick-self-coding-engine-stage-2-normal-roadmap-implementation",
@@ -26,11 +26,11 @@
   "latestReviewProvider": "openai",
   "latestReviewModel": "gpt-4.1-mini-2025-04-14",
   "approvalState": {
-    "status": "READY_FOR_APPROVAL",
+    "status": "CONSUMED",
     "stageId": "self-coding-stage2",
     "approvalId": null,
     "approvedAt": null,
-    "consumedAt": null
+    "consumedAt": "2026-09-15T18:24:49.071Z"
   },
   "notificationState": {
     "lastDeliveryKeys": [
@@ -38,10 +38,11 @@
     ]
   },
   "knownLimitations": [
-    "READY FOR APPROVAL → APPROVED via approval-ingest/wake; supervisor does not change Linear status",
-    "Stage 2 NOT started",
-    "Discord: Webhook accepted",
-    "Persisted after smoke reset without re-notify"
+    "self-coding-stage2 durable PASS recorded post-merge",
+    "merged PR #45 / 966b01d129e1e0e9cb76b2f68b336c77227f03df / sup_6a95c8ff6b5d5df8",
+    "PR #46 SUPERSEDED / REJECTED — do not merge",
+    "No further PLANNED canonical roadmap stages after self-coding-stage2",
+    "productionCloseout evidence preserved"
   ],
   "productionCloseout": {
     "productionSupervisorStatus": "PASS",
@@ -67,5 +68,5 @@
     "approvalEventPathVerified": true,
     "detail": "OpenAI=PASS; Linear=PASS; Discord=PASS; stage2Started=false"
   },
-  "updatedAt": "2026-09-15T17:36:20.264Z"
+  "updatedAt": "2026-09-15T18:24:57.083Z"
 }

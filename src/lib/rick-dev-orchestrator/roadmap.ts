@@ -812,7 +812,7 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       id: "self-coding-stage2",
       name: "Rick Self-Coding Engine — Stage 2 — Normal Roadmap Implementation",
       lane: "development",
-      status: "PLANNED",
+      status: "PASS",
       sequence: 430,
       dependsOn: ["virtual-creator-consistency-system"],
       reviewAfter: true,
@@ -825,13 +825,15 @@ export function buildDefaultRoadmap(): BuildRoadmap {
       autoApprovalEligible: false,
       autoMergeEligible: false,
       humanGate: true,
+      reviewCompleted: true,
+      reviewApproved: true,
       regressionCommands: [
         "npm run smoke:autonomy-enforcement",
         "npm run security:regression",
         "npm run audit:cyber-stage1",
       ],
       notes:
-        "PLANNED — not approved, not started. Human approval required to begin. Expand Rick from small isolated self-edits to bounded multi-file roadmap implementation through the Self-Coding Engine. Do not auto-approve. Do not auto-merge. Do not implement until explicitly APPROVED. BUSINESS_OPERATIONS_GATE / security / approval / merge protections unchanged.",
+        "PASS / COMPLETED — merged PR #45 (966b01d129e1e0e9cb76b2f68b336c77227f03df); live OpenAI Development Supervisor APPROVE sup_6a95c8ff6b5d5df8; final diff hash 8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88; post-merge verification PASS. Do not rerun. Do not invent next stage. BUSINESS_OPERATIONS_GATE / security / approval / merge protections unchanged.",
     }),
     stage({
       id: "dev-orchestrator-stage1",
@@ -1593,8 +1595,8 @@ export async function ensureCanonicalRoadmap(
       "IMPERSONATION / DECEPTION: BLOCKED",
       "AUTO-APPROVAL ELIGIBLE: YES",
       "AUTO-MERGE ELIGIBLE: YES (stage-bound safe class only)",
-      "STAGE APPROVED: NO",
-      "STAGE EXECUTED: NO",
+      "STAGE APPROVED: YES",
+      "STAGE EXECUTED: YES",
     ],
     scoreAreas: ["Automation", "Business Strategy"],
     stopCondition:
@@ -1807,7 +1809,7 @@ export async function ensureCanonicalRoadmap(
     ],
     scoreAreas: ["Automation"],
     stopCondition:
-      "PLANNED — not approved, not started. Human approval required to begin. reviewAfter=true STOP after eventual execution. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections.",
+      "PASS / COMPLETED via PR #45 merge 966b01d129e1e0e9cb76b2f68b336c77227f03df. OpenAI review sup_6a95c8ff6b5d5df8. Diff hash 8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88. reviewAfter=true STOP. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections. Do not start next stage without human approval.",
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     scopeAllowPrefixes: [
