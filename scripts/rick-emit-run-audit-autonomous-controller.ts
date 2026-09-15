@@ -35,7 +35,7 @@ async function main() {
       "Added Control Center Audits view + observational Ask OpenAI about audit.",
       "Post-merge verified Control Center Stage 1; recorded durable PASS; marked Linear RIC-7 Done; wrote major-stage audit cbc84845cc4bde13.",
       "Advanced continuous controller → ROADMAP_EXHAUSTED (no next ordinary PLANNED stage); Discord ROADMAP_EXHAUSTED sent.",
-      "Installed permanent RICK_RUN_AUDIT.md emitter (this file).",
+      "Installed permanent RICK_RUN_AUDIT.md emitter and generated this run audit.",
     ].join("\n"),
     filesChanged: [
       "src/lib/rick-development-supervisor/continuous-controller.ts",
