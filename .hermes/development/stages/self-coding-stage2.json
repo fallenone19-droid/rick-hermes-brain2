@@ -85,7 +85,7 @@
   "scoreAreas": [
     "Automation"
   ],
-  "stopCondition": "Human-approved via RIC-6. reviewAfter=true STOP after execution. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections.",
+  "stopCondition": "PASS / COMPLETED via PR #45 merge 966b01d129e1e0e9cb76b2f68b336c77227f03df. OpenAI review sup_6a95c8ff6b5d5df8. Diff hash 8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88. reviewAfter=true STOP. Do not auto-approve. Do not auto-merge. Do not weaken BUSINESS_OPERATIONS_GATE, security, authority, approval, review, or merge protections. Do not start next stage without human approval.",
   "automatedReviewAllowed": true,
   "requiresHumanReview": false,
   "scopeAllowPrefixes": [
@@ -101,5 +101,10 @@
     "src/lib/rick-dev-orchestrator/pending-approval.ts",
     "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
     "src/lib/rick-dev-orchestrator/merge-policy.ts"
-  ]
+  ],
+  "canonicalStatus": "PASS",
+  "mergedPr": 45,
+  "mergeCommit": "966b01d129e1e0e9cb76b2f68b336c77227f03df",
+  "openAIReviewId": "sup_6a95c8ff6b5d5df8",
+  "finalDiffHash": "8026f4bdae58ff099cbce3765f8c98164a05e91c037d6c65591769e054a67a88"
 }

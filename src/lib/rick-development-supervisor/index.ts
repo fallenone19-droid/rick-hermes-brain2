@@ -45,6 +45,7 @@ export {
   saveLinearStageIssue,
   upsertLinearStageIssue,
   markLinearIssueApproved,
+  markLinearIssueDone,
   listLinearStageIssues,
 } from "./linear-handoff";
 export {
