@@ -8,6 +8,7 @@ import { writeAtomicJson } from "./atomic";
 import type { BuildRoadmap } from "./contracts";
 import { DEV_ROOT, readJson } from "./persistence";
 import { getStage } from "./roadmap";
+import { hookStageApprovalConsume } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export const PENDING_APPROVAL_PATH = path.join(
   DEV_ROOT,
@@ -481,6 +482,20 @@ export async function consumeApprovedApproval(opts: {
     return {
       ok: false,
       detail: `INVALID_APPROVAL: allowed action=${allowedAction}`,
+      approval: pa,
+    };
+  }
+
+  const ordered = hookStageApprovalConsume({
+    approvalId: pa.approvalId,
+    stageId: pa.stageId,
+    sourceCommit: pa.sourceCommit,
+    issuerChannel: "CLI",
+  });
+  if (!ordered.allow) {
+    return {
+      ok: false,
+      detail: `ORDERED_PIPELINE_${ordered.outcome}: ${ordered.reason} (${ordered.step})`,
       approval: pa,
     };
   }

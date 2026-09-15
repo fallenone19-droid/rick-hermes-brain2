@@ -211,7 +211,10 @@
     "smoke:rick-external-audit-separation-stage1": "npx tsx scripts/rick-external-audit-separation-stage1-smoke.ts",
     "audit:rick-external-audit-separation-stage1": "npx tsx scripts/rick-external-audit-separation-stage1-audit.ts",
     "smoke:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-smoke.ts",
-    "audit:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-audit.ts"
+    "audit:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-audit.ts",
+    "smoke:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-smoke.ts",
+    "audit:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-audit.ts",
+    "smoke:rick-approval-gate-ordering-integration": "npx tsx scripts/rick-approval-gate-ordering-integration-smoke.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

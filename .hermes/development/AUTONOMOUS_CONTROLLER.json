@@ -12,7 +12,8 @@
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
   "duplicateKeys": [
-    "8ff2dcaab1f28470ac41e10c"
+    "8ff2dcaab1f28470ac41e10c",
+    "6d357ea859a87552d03e8ed3"
   ],
   "reviewedHashCache": [],
   "usage": {
@@ -24,18 +25,18 @@
     "resumes": 0,
     "spawns": 5
   },
-  "lastAuditId": "c01ec744f4ba5ed2",
-  "lastPassStageId": "rick-external-audit-separation-stage1",
-  "nextStageId": "rick-instruction-precedence-stage1",
+  "lastAuditId": "786755d5cd385746",
+  "lastPassStageId": "rick-instruction-precedence-stage1",
+  "nextStageId": "rick-approval-gate-ordering-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "Next stage rick-instruction-precedence-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true without explicit auto-eligibility flags",
-    "at": "2026-09-15T21:16:17.426Z"
+    "detail": "Next stage rick-approval-gate-ordering-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true without explicit auto-eligibility flags",
+    "at": "2026-09-15T22:49:18.462Z"
   },
   "knownLimitations": [
-    "PR #55 ordinary queue PASS on main",
     "Hourly polling remains OFF",
-    "Next stage rick-instruction-precedence-stage1 is HUMAN_REQUIRED"
+    "rick-instruction-precedence-stage1 PASS on main (PR #56)",
+    "rick-approval-gate-ordering-stage1 registered PLANNED — WAITING_HUMAN; do not auto-start; do not implement until Michael APPROVES human review packet"
   ],
-  "updatedAt": "2026-09-15T21:16:19.049Z"
+  "updatedAt": "2026-09-15T22:49:18.462Z"
 }

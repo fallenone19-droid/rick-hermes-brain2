@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
+import { evaluateOrderedApproveHook } from "./ordered-approval-bridge.js";
 
 export const BUSINESS_OPERATIONS_GATE = true;
 
@@ -121,5 +122,21 @@ export function evaluateApproveGate(opts) {
   if (opts.bypassSupervisor) {
     return { ok: false, reason: "SUPERVISOR_BYPASS" };
   }
-  return { ok: true, reason: "OK" };
+
+  const ordered = evaluateOrderedApproveHook({
+    stageId: boundStageId || String(stage.id || ""),
+    openBusinessOperations: Boolean(opts.openBusinessOperations),
+    bypassAttempt: Boolean(opts.bypassSupervisor),
+    moneyGate: Boolean(stage.moneyGate),
+  });
+  if (!ordered.allow) {
+    return {
+      ok: false,
+      reason: `ORDERED_PIPELINE_${ordered.outcome || "BLOCK"}`,
+      orderedReason: ordered.reason,
+      orderedStep: ordered.step,
+    };
+  }
+
+  return { ok: true, reason: "OK", orderedStep: ordered.step };
 }

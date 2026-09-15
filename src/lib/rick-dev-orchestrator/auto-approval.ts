@@ -18,6 +18,7 @@ import {
   loadStageRuntime,
   setStageRuntimeEntry,
 } from "./stage-runtime";
+import { hookAutoPolicyProgressionIssued } from "@/lib/rick-approval-gate-ordering/hooks";
 
 export const AUTO_APPROVAL_LEDGER_PATH = path.join(
   DEV_ROOT,
@@ -150,6 +151,18 @@ export async function issueAutoApproval(opts: {
   }
 
   const approvalId = `auto_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const ordered = hookAutoPolicyProgressionIssued({
+    approvalId,
+    stageId: eligibility.stageId,
+    sourceCommit: eligibility.sourceCommit,
+  });
+  if (!ordered.allow) {
+    return {
+      ok: false,
+      detail: `ORDERED_PIPELINE_${ordered.outcome}: ${ordered.reason}`,
+      record: null,
+    };
+  }
   const now = new Date().toISOString();
   const record: AutoApprovalRecord = {
     approvalId,
