@@ -31,11 +31,13 @@ describe("control-center smoke", () => {
 
       const views = [
         "/",
+        "/ops",
         "/inbox",
         "/queue",
         "/jobs",
         "/approvals",
         "/review",
+        "/audits",
         "/projects",
         "/status",
         "/logs",

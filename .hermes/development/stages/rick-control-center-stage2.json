@@ -1,0 +1,94 @@
+{
+  "id": "rick-control-center-stage2",
+  "name": "Rick Control Center — Stage 2 — Live Operations & Audit Experience",
+  "lane": "development",
+  "goal": "Turn Stage 1 Control Center into Michael's practical day-to-day window into Rick's autonomous development: live controller state, escalations, audits browser, improved Ask OpenAI about audits, mobile/PWA polish — without expanding authority.",
+  "requirements": [
+    "live/current controller state",
+    "current stage and lifecycle state",
+    "active job/run view",
+    "current OpenAI supervisor decision",
+    "current repair cycle",
+    "PR and merge status",
+    "post-merge verification status",
+    "HUMAN ATTENTION REQUIRED banner",
+    "escalation details",
+    "major-stage Audits browser",
+    "detailed audit view",
+    "OpenAI review history",
+    "repair history",
+    "test evidence",
+    "receipts",
+    "known limitations",
+    "improved Ask OpenAI about this audit flow",
+    "mobile/PWA usability improvements",
+    "refresh/update mechanism appropriate to existing architecture",
+    "no raw tokens or private keys in UI"
+  ],
+  "deliverables": [
+    "Live Operations view wired to AUTONOMOUS_CONTROLLER.json + supervisor/orchestrator state",
+    "HUMAN ATTENTION REQUIRED banner + escalation detail",
+    "Audits browser + detail with review/repair/test/receipts/limitations",
+    "Ask OpenAI about audit observational flow (does not pause development)",
+    "PWA/mobile polish for new views",
+    "smoke/audit for Control Center Stage 2",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "SPEND/PUBLISH/DEPLOY: DISABLED"
+  ],
+  "forbiddenWork": [
+    "unrestricted shell",
+    "commercial transaction controls",
+    "storefront upload controls",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "hosting/provisioning controls",
+    "native camera/voice work",
+    "do not expand Rick authority beyond ordinary development"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-control-center-stage2"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-control-center-stage2"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run development-supervisor:smoke"
+  ],
+  "expectedReportFields": [
+    "CONTROL CENTER STAGE 2: PASS/FAIL",
+    "LIVE OPS VIEW: PASS/FAIL",
+    "AUDITS BROWSER: PASS/FAIL",
+    "ASK OPENAI AUDIT: PASS/FAIL",
+    "SECRETS EXPOSED: NO",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED",
+    "SECURITY POLICY: UNCHANGED",
+    "AUTHORITY POLICY IMPLEMENTATION: UNCHANGED",
+    "SPEND: DISABLED",
+    "PUBLISH: DISABLED",
+    "DEPLOY: DISABLED"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Multi-Agent"
+  ],
+  "stopCondition": "PASS → continue continuous ordinary queue. Do not invent stages. Do not start instruction-precedence automatically.",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "control-center/",
+    "src/lib/rick-control-center/",
+    "scripts/rick-control-center-stage2",
+    ".hermes/development/stages/rick-control-center-stage2.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-cyber/policy",
+    "src/lib/rick-autonomy/gate",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-development-supervisor/standing-authority.ts"
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "id": "rick-build-budget-stage1",
+  "name": "Rick Build Budget — Stage 1 — Cursor Usage Efficiency",
+  "lane": "development",
+  "goal": "Reduce Cursor/OpenAI development cost and duplicate work while preserving quality: telemetry, evidence reuse, same-hash review reuse, targeted tests, compact packets, no idle polling workers.",
+  "requirements": [
+    "per-stage Cursor run count",
+    "OpenAI review-call count",
+    "repair-cycle count",
+    "resume-vs-new-worker count",
+    "duplicate-work avoided count",
+    "test execution counts",
+    "deterministic evidence reuse",
+    "same-hash OpenAI review reuse",
+    "targeted test selection",
+    "TIER1 / TIER2 / TIER3 validation policy",
+    "compact review packets",
+    "context budgeting",
+    "no unnecessary agent spawning",
+    "usage summary in major-stage audit",
+    "usage display in Control Center where appropriate",
+    "No polling agents merely to check idle/no-work"
+  ],
+  "deliverables": [
+    "usage telemetry module + persistence",
+    "tiered validation policy helper",
+    "Control Center usage summary surface",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "idle polling workers for no-work checks",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not expand Rick authority"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-build-budget-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-build-budget-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "BUILD BUDGET STAGE 1: PASS/FAIL",
+    "NO IDLE POLLING: PASS/FAIL",
+    "USAGE TELEMETRY: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS → continue ordinary queue",
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-development-supervisor/",
+    "src/lib/rick-dev-orchestrator/usage-efficiency.ts",
+    "control-center/",
+    "scripts/rick-build-budget-stage1",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { redactValue, jsonHasRawSecret } from "./gates.js";
@@ -19,6 +19,39 @@ function readJson(rel) {
   }
 }
 
+function askQueuePath() {
+  return path.join(rickRoot(), ".hermes/development/control-center/AUDIT_ASK_QUEUE.json");
+}
+
+export function loadAuditAskQueue() {
+  const p = askQueuePath();
+  if (!existsSync(p)) return { items: [] };
+  try {
+    const data = JSON.parse(readFileSync(p, "utf8"));
+    return { items: Array.isArray(data.items) ? data.items : [] };
+  } catch {
+    return { items: [] };
+  }
+}
+
+export function appendAuditAsk({ stageId, question, actor = "michael" }) {
+  const dir = path.dirname(askQueuePath());
+  mkdirSync(dir, { recursive: true });
+  const q = loadAuditAskQueue();
+  const item = {
+    id: `ask_${Date.now().toString(36)}_${Math.random().toString(16).slice(2, 8)}`,
+    stageId,
+    question: String(question || "").slice(0, 2000),
+    actor,
+    status: "QUEUED_OBSERVATIONAL",
+    pausesDevelopment: false,
+    createdAt: new Date().toISOString(),
+  };
+  q.items = [item, ...(q.items || [])].slice(0, 100);
+  writeFileSync(askQueuePath(), JSON.stringify(q, null, 2));
+  return item;
+}
+
 export function loadDevelopmentSnapshot() {
   const checkpoint = readJson(".hermes/development/CURRENT_CHECKPOINT.json");
   const supervisor = readJson(".hermes/development/supervisor/STATE.json");
@@ -28,6 +61,8 @@ export function loadDevelopmentSnapshot() {
   const automation = readJson(".hermes/development/AUTOMATION_STATE.json");
   const lastWake = readJson(".hermes/development/LAST_WAKE.json");
   const lastRun = readJson(".hermes/development/LAST_RUN.json");
+  const escalation = readJson(".hermes/development/HUMAN_ESCALATION.json");
+  const controllerFull = readJson(".hermes/development/AUTONOMOUS_CONTROLLER.json");
 
   const reviewDir = path.join(
     rickRoot(),
@@ -37,7 +72,7 @@ export function loadDevelopmentSnapshot() {
   if (existsSync(reviewDir)) {
     reviews = readdirSync(reviewDir)
       .filter((n) => n.endsWith(".json"))
-      .slice(0, 20)
+      .slice(0, 40)
       .map((n) => {
         const j = readJson(`.hermes/development/supervisor/reviews/${n}`);
         const d = j.data || {};
@@ -46,6 +81,8 @@ export function loadDevelopmentSnapshot() {
           reviewId: d.reviewId || d.id || n.replace(/\.json$/, ""),
           decision: d.decision || d.latestDecision || null,
           stageId: d.stageId || null,
+          diffHash: d.diffHash || d.reviewedDiffHash || d.stopPacketHash || null,
+          createdAt: d.createdAt || d.at || null,
         };
       });
   }
@@ -88,29 +125,78 @@ export function loadDevelopmentSnapshot() {
           knownLimitations: d.knownLimitations || [],
           revisionCycles: d.revisionCycles || [],
           testResults: d.testResults || {},
+          receipts: d.receipts || d.receiptIds || [],
+          prNumber: d.prNumber || d.mergedPr || null,
+          postMergeVerification: d.postMergeVerification || null,
+          evidenceOrigins: d.evidenceOrigins || null,
         };
       });
   }
 
-  const controller = readJson(".hermes/development/AUTONOMOUS_CONTROLLER.json");
+  const askQueue = loadAuditAskQueue();
+
+  const c = controllerFull.data || {};
+  const controller = controllerFull.data
+    ? {
+        phase: c.phase,
+        activeStageId: c.activeStageId,
+        activeRunId: c.activeRunId,
+        activeBranch: c.activeBranch,
+        activePr: c.activePr,
+        lastPassStageId: c.lastPassStageId,
+        nextStageId: c.nextStageId,
+        lastReviewId: c.lastReviewId,
+        lastReviewedDiffHash: c.lastReviewedDiffHash,
+        lastDecision: c.lastDecision,
+        revisionCycle: c.revisionCycle ?? 0,
+        maxRevisionCycles: c.maxRevisionCycles ?? 3,
+        interruption: c.interruption || null,
+        usage: c.usage || null,
+        knownLimitations: c.knownLimitations || [],
+        lastAuditId: c.lastAuditId || null,
+        updatedAt: c.updatedAt || null,
+        policyVersion: c.policyVersion || null,
+      }
+    : null;
 
   const sup = supervisor.data || {};
   const cp = checkpoint.data || {};
   const out = developmentOutput.data || {};
   const pendingRev = pendingReview.data || null;
   const currentStageId =
-    sup.currentStageId || lastRun.data?.stageId || cp.lastStage || null;
+    controller?.activeStageId ||
+    sup.currentStageId ||
+    lastRun.data?.stageId ||
+    cp.lastStage ||
+    null;
   const pendingMatches =
     Boolean(pendingRev) &&
     (!pendingRev.stageId || !currentStageId || pendingRev.stageId === currentStageId);
+
+  const evidence = cp.lastCompletedEvidence || out.lastCompletedEvidence || null;
+  const postMergeVerification =
+    evidence?.postMergeVerification ||
+    out.postMergeVerification ||
+    null;
+
+  const humanAttention =
+    Boolean(controller?.interruption) ||
+    ["WAITING_HUMAN", "ESCALATE", "BLOCK", "BLOCKED", "HUMAN_REQUIRED"].includes(
+      String(controller?.phase || ""),
+    ) ||
+    (Boolean(escalation.data) &&
+      String(escalation.data.stageId || "") !== "fixture-stage");
 
   return {
     leaked:
       checkpoint.leaked ||
       supervisor.leaked ||
       pendingApproval.leaked ||
-      pendingReview.leaked,
+      pendingReview.leaked ||
+      controllerFull.leaked ||
+      escalation.leaked,
     currentStageId,
+    lifecycleState: controller?.phase || sup.executionStatus || cp.lastStatus || null,
     executionStatus: sup.executionStatus || cp.lastStatus || lastRun.data?.result || null,
     supervisorStatus: sup.supervisorStatus || null,
     externalStageStatus:
@@ -119,21 +205,24 @@ export function loadDevelopmentSnapshot() {
       sup.externalStageStatus ||
       null,
     latestDecision:
+      controller?.lastDecision ||
       (pendingMatches && pendingRev.status) ||
       lastRun.data?.state ||
       sup.latestDecision ||
       null,
     latestReviewId:
+      controller?.lastReviewId ||
       (pendingMatches && pendingRev.reviewId) ||
       sup.latestReviewId ||
       null,
     latestReviewedDiffHash:
+      controller?.lastReviewedDiffHash ||
       (pendingMatches && pendingRev.stopPacketHash) ||
       out.reviewedDiffHash ||
       out.diffHash ||
       sup.latestReviewedDiffHash ||
       null,
-    nextPlannedStage: cp.nextPlannedStage || null,
+    nextPlannedStage: controller?.nextStageId || cp.nextPlannedStage || null,
     nextApprovedStage: cp.nextApprovedStage || null,
     approvalState: sup.approvalState || pendingApproval.data || null,
     pendingApproval: pendingApproval.data,
@@ -157,16 +246,18 @@ export function loadDevelopmentSnapshot() {
     reviews,
     linear,
     audits,
-    controller: controller.data
-      ? {
-          phase: controller.data.phase,
-          activeStageId: controller.data.activeStageId,
-          lastPassStageId: controller.data.lastPassStageId,
-          lastReviewId: controller.data.lastReviewId,
-          interruption: controller.data.interruption,
-          usage: controller.data.usage,
-        }
-      : null,
+    askQueue: askQueue.items || [],
+    controller,
+    escalation: escalation.data || null,
+    humanAttentionRequired: humanAttention,
+    prMergeStatus: {
+      activePr: controller?.activePr || null,
+      activeBranch: controller?.activeBranch || null,
+      mergedPr: evidence?.mergedPr || null,
+      mergeCommit: evidence?.mergeCommit || null,
+    },
+    postMergeVerification,
+    lastCompletedEvidence: evidence,
     safety: cp.safety || {
       platformWrites: "DISABLED",
       autonomousSpending: "DISABLED",
@@ -175,5 +266,35 @@ export function loadDevelopmentSnapshot() {
     },
     linearFallback:
       "Linear is a fallback/bridge only. Native Control Center approval is the intended path once proven. Do not treat Linear as a second source of truth.",
+  };
+}
+
+/** Compact live payload for refresh polling — no secrets. */
+export function loadLiveOpsPayload() {
+  const snap = loadDevelopmentSnapshot();
+  return {
+    ok: true,
+    service: "rick-control-center",
+    stage: 2,
+    refreshedAt: new Date().toISOString(),
+    humanAttentionRequired: snap.humanAttentionRequired,
+    controller: snap.controller,
+    currentStageId: snap.currentStageId,
+    lifecycleState: snap.lifecycleState,
+    latestDecision: snap.latestDecision,
+    latestReviewId: snap.latestReviewId,
+    revisionCycle: snap.controller?.revisionCycle ?? null,
+    prMergeStatus: snap.prMergeStatus,
+    postMergeVerification: snap.postMergeVerification,
+    escalation: snap.escalation
+      ? {
+          kind: snap.escalation.kind,
+          stageId: snap.escalation.stageId,
+          whatStopped: snap.escalation.whatStopped,
+          why: snap.escalation.why,
+          decisionNeeded: snap.escalation.decisionNeeded,
+        }
+      : null,
+    knownLimitations: snap.controller?.knownLimitations || [],
   };
 }

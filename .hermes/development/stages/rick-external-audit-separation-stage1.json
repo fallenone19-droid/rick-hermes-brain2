@@ -1,0 +1,61 @@
+{
+  "id": "rick-external-audit-separation-stage1",
+  "name": "Rick External Audit — Stage 1 — Self-Assessment vs Independent Verification",
+  "lane": "development",
+  "goal": "Permanently separate builder/self-assessment evidence from independent review; label origins clearly; never present fixture as live or Rick self-rating as external certification.",
+  "requirements": [
+    "builder result clearly labeled",
+    "deterministic validation clearly labeled",
+    "OpenAI independent review clearly labeled",
+    "external PASS requires independent evidence when policy requires it",
+    "no fixture evidence represented as live",
+    "no Rick self-rating represented as external certification",
+    "audit records preserve evidence origin",
+    "Control Center displays source of each verdict"
+  ],
+  "deliverables": [
+    "evidence-origin labeling helpers",
+    "Control Center verdict source display",
+    "fixtures for fixture-vs-live confusion",
+    "smoke/audit"
+  ],
+  "forbiddenWork": [
+    "do not present fixture evidence as live",
+    "do not present self-rating as external certification",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-external-audit-separation-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-external-audit-separation-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run development-supervisor:smoke"
+  ],
+  "expectedReportFields": [
+    "EXTERNAL AUDIT SEPARATION STAGE 1: PASS/FAIL",
+    "EVIDENCE ORIGIN LABELS: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS → next is human-gated instruction-precedence (WAITING_HUMAN; do not auto-start)",
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-external-audit/",
+    "control-center/",
+    "src/lib/rick-development-supervisor/",
+    "scripts/rick-external-audit-separation-stage1",
+    "package.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts"
+  ]
+}

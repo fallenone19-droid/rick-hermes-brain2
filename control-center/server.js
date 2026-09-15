@@ -1,5 +1,5 @@
 /**
- * Rick Control Center Stage 1 — responsive desktop + phone/PWA.
+ * Rick Control Center Stage 2 — live ops + audit experience on Stage 1 core.
  * Development control surface only. No spend / publish / deploy / shell.
  */
 import http from "node:http";
@@ -35,7 +35,11 @@ import {
 } from "./lib/tasks.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
-import { loadDevelopmentSnapshot } from "./lib/dev-state.js";
+import {
+  loadDevelopmentSnapshot,
+  loadLiveOpsPayload,
+  appendAuditAsk,
+} from "./lib/dev-state.js";
 import { SAFETY, stageFlagsForApprove } from "./lib/gates.js";
 
 loadEnvFile();
@@ -115,24 +119,88 @@ function homePage(req, res) {
     res,
     "Home",
     `<h1>Control Center</h1>
-     <p class="lede">One place for tasks, queue, approvals, review, logs, and Rick development status. Linear is fallback only.</p>
+     <p class="lede">Day-to-day window into Rick's autonomous development. Linear is fallback only.</p>
      <div class="metrics">
        <div class="card"><h2>Inbox</h2><div class="n">${inbox}</div></div>
        <div class="card"><h2>Queue</h2><div class="n">${queued}</div></div>
        <div class="card"><h2>Active</h2><div class="n">${active}</div></div>
-       <div class="card"><h2>Supervisor</h2><div class="n">${escapeHtml(snap.supervisorStatus || "—")}</div></div>
+       <div class="card"><h2>Controller</h2><div class="n">${escapeHtml(snap.controller?.phase || "—")}</div></div>
      </div>
      ${kvTable([
        ["Current stage", snap.currentStageId],
-       ["Execution", snap.executionStatus],
-       ["External", snap.externalStageStatus],
+       ["Lifecycle", snap.lifecycleState],
        ["OpenAI decision", snap.latestDecision],
-       ["Review ID", snap.latestReviewId],
-       ["Diff hash", snap.latestReviewedDiffHash],
+       ["Repair cycle", `${snap.controller?.revisionCycle ?? 0}/${snap.controller?.maxRevisionCycles ?? 3}`],
        ["Next planned", snap.nextPlannedStage],
-       ["Next approved (checkpoint)", snap.nextApprovedStage],
+       ["Post-merge verify", snap.postMergeVerification],
      ])}
+     <p class="note"><a href="/ops">Open Live Ops</a> · <a href="/audits">Audits browser</a></p>
      <p class="note">${escapeHtml(snap.linearFallback)}</p>`,
+  );
+}
+
+function liveOpsPage(req, res) {
+  const snap = loadDevelopmentSnapshot();
+  const esc = snap.escalation;
+  const usage = snap.controller?.usage || {};
+  const limits = snap.controller?.knownLimitations || [];
+  page(
+    req,
+    res,
+    "Live Ops",
+    `<h1>Live Operations</h1>
+     <p class="lede">Current autonomous controller state. Refreshes via <code>/api/live</code> (no agent spawn).</p>
+     <p class="note" id="live-stamp">Loading live stamp…</p>
+     <div class="metrics">
+       <div class="card"><h2>Phase</h2><div class="n">${escapeHtml(snap.controller?.phase || "—")}</div></div>
+       <div class="card"><h2>Stage</h2><div class="n">${escapeHtml(snap.currentStageId || "—")}</div></div>
+       <div class="card"><h2>Decision</h2><div class="n">${escapeHtml(String(snap.latestDecision || "—"))}</div></div>
+       <div class="card"><h2>Repair</h2><div class="n">${escapeHtml(String(snap.controller?.revisionCycle ?? 0))}/${escapeHtml(String(snap.controller?.maxRevisionCycles ?? 3))}</div></div>
+     </div>
+     ${kvTable([
+       ["Active run", snap.controller?.activeRunId],
+       ["Active branch", snap.controller?.activeBranch],
+       ["Active PR", snap.controller?.activePr],
+       ["Last PASS stage", snap.controller?.lastPassStageId],
+       ["Next stage", snap.controller?.nextStageId],
+       ["OpenAI review", snap.latestReviewId],
+       ["Diff hash", snap.latestReviewedDiffHash],
+       ["Merged PR (evidence)", snap.prMergeStatus?.mergedPr],
+       ["Merge commit", snap.prMergeStatus?.mergeCommit],
+       ["Post-merge verification", snap.postMergeVerification],
+       ["Controller updated", snap.controller?.updatedAt],
+       ["Policy", snap.controller?.policyVersion],
+     ])}
+     <h2>Escalation</h2>
+     ${
+       esc
+         ? kvTable([
+             ["Kind", esc.kind],
+             ["Stage", esc.stageId],
+             ["Stopped", esc.whatStopped],
+             ["Why", esc.why],
+             ["Decision needed", esc.decisionNeeded],
+             ["Last sent", esc.lastSentAt],
+           ])
+         : emptyState("No active escalation file.")
+     }
+     <h2>Usage (build-budget preview)</h2>
+     ${kvTable([
+       ["Cursor runs", usage.cursorRuns],
+       ["OpenAI reviews", usage.openAIReviews],
+       ["Repair cycles", usage.repairCycles],
+       ["Tests", usage.tests],
+       ["Duplicates avoided", usage.duplicatesAvoided],
+       ["Resumes", usage.resumes],
+       ["Spawns", usage.spawns],
+     ])}
+     <h2>Known limitations</h2>
+     ${
+       limits.length
+         ? `<ul>${limits.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
+         : emptyState("None recorded on controller.")
+     }
+     <p class="note">Hourly polling remains OFF. This page only reads durable JSON.</p>`,
   );
 }
 
@@ -295,7 +363,7 @@ function auditsPage(req, res) {
   );
 }
 
-function auditDetailPage(req, res, stageId) {
+function auditDetailPage(req, res, stageId, flash = "") {
   const snap = loadDevelopmentSnapshot();
   const audit = (snap.audits || []).find((a) => a.stageId === stageId);
   if (!audit) {
@@ -311,6 +379,30 @@ function auditDetailPage(req, res, stageId) {
   const tests = Object.entries(audit.testResults || {})
     .map(([k, v]) => `<li>${escapeHtml(k)}: <strong>${escapeHtml(String(v))}</strong></li>`)
     .join("");
+  const reviewHistory = (snap.reviews || [])
+    .filter((r) => !r.stageId || r.stageId === stageId)
+    .slice(0, 12)
+    .map(
+      (r) =>
+        `<li><code>${escapeHtml(r.reviewId)}</code> · ${escapeHtml(r.decision || "—")} · ${escapeHtml(r.diffHash || "")}</li>`,
+    )
+    .join("");
+  const asks = (snap.askQueue || [])
+    .filter((a) => a.stageId === stageId)
+    .slice(0, 10)
+    .map(
+      (a) =>
+        `<li><span class="id">${escapeHtml(a.id)}</span> · ${escapeHtml(a.status)} · ${escapeHtml(a.createdAt)}<br/>${escapeHtml(a.question)}</li>`,
+    )
+    .join("");
+  const receipts = listReceipts(40)
+    .filter((r) => String(r.target || "").includes(stageId) || String(r.detail || "").includes(stageId))
+    .slice(0, 12)
+    .map(
+      (r) =>
+        `<li><code>${escapeHtml(r.id)}</code> · ${escapeHtml(r.action)} · req=${r.requested ? "Y" : "N"} att=${r.attempted ? "Y" : "N"} ver=${r.verified ? "Y" : "N"}</li>`,
+    )
+    .join("");
   page(
     req,
     res,
@@ -320,26 +412,35 @@ function auditDetailPage(req, res, stageId) {
      ${kvTable([
        ["Audit ID", audit.auditId],
        ["Completed", audit.completedAt],
+       ["PR", audit.prNumber],
        ["Merge commit", audit.mergeCommit],
+       ["Post-merge verification", audit.postMergeVerification],
        ["Reviewed hash", audit.reviewedDiffHash],
        ["Final hash", audit.finalDiffHash],
        ["OpenAI reviews", (audit.openAIReviewIds || []).join(", ")],
      ])}
      <h2>Revision / repair history</h2>
      ${cycles ? `<ul>${cycles}</ul>` : emptyState("No revision cycles recorded.")}
+     <h2>OpenAI review history</h2>
+     ${reviewHistory ? `<ul>${reviewHistory}</ul>` : emptyState("No matching review files.")}
      <h2>Test evidence</h2>
      ${tests ? `<ul>${tests}</ul>` : emptyState("No tests recorded.")}
+     <h2>Receipts</h2>
+     ${receipts ? `<ul>${receipts}</ul>` : emptyState("No stage-linked receipts yet.")}
      <h2>Known limitations</h2>
      ${(audit.knownLimitations || []).length
        ? `<ul>${(audit.knownLimitations || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
        : emptyState("None")}
      <h2>Ask OpenAI about this audit</h2>
-     <p class="note">Observational discussion only. Does not pause continuous development or change roadmap direction unless Michael explicitly does so.</p>
+     <p class="note">Observational only — queued durably, does <strong>not</strong> pause continuous development, and does not change roadmap direction unless Michael explicitly does so.</p>
      <form method="post" action="/audits/${encodeURIComponent(stageId)}/ask" class="form">
        <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
        <label>Question <textarea name="question" rows="3" required maxlength="2000" placeholder="What should I know about this audit?"></textarea></label>
        <button class="primary" type="submit">Ask OpenAI (queued / observational)</button>
-     </form>`,
+     </form>
+     <h3>Prior asks for this audit</h3>
+     ${asks ? `<ul>${asks}</ul>` : emptyState("No prior observational asks.")}`,
+    flash,
   );
 }
 
@@ -512,7 +613,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/api/health" && method === "GET") {
-    send(res, 200, { ok: true, service: "rick-control-center", stage: 1 });
+    send(res, 200, { ok: true, service: "rick-control-center", stage: 2 });
+    return;
+  }
+
+  if (p === "/api/live" && method === "GET") {
+    if (!isBrowserAuthed(req)) {
+      send(res, 401, { ok: false, error: "auth_required" });
+      return;
+    }
+    send(res, 200, loadLiveOpsPayload());
     return;
   }
 
@@ -601,6 +711,7 @@ const server = http.createServer(async (req, res) => {
   if (!requireAuth(req, res)) return;
 
   if (p === "/" && method === "GET") return homePage(req, res);
+  if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
   if (p === "/inbox" && method === "GET") return inboxPage(req, res);
   if (p === "/inbox" && method === "POST") {
     const body = await readBody(req);
@@ -681,22 +792,27 @@ const server = http.createServer(async (req, res) => {
     const stageId = decodeURIComponent(
       p.slice("/audits/".length).replace(/\/ask$/, ""),
     );
+    const queued = appendAuditAsk({
+      stageId,
+      question: body.question,
+      actor: "michael",
+    });
     writeAudit({
       actor: "michael",
       action: "AUDIT_ASK_OPENAI",
       target: stageId,
-      detail: String(body.question || "").slice(0, 500),
+      detail: `${queued.id}: ${String(body.question || "").slice(0, 400)}`,
       ip: clientIp(req),
     });
     insertSystemEvent(
       "AUDIT_ASK",
-      `stage=${stageId} q=${String(body.question || "").slice(0, 120)}`,
+      `stage=${stageId} id=${queued.id} q=${String(body.question || "").slice(0, 120)}`,
     );
-    page(
+    auditDetailPage(
       req,
       res,
-      `Audit ${stageId}`,
-      `<h1>Ask queued</h1><p class="lede">Observational OpenAI discussion request recorded for <code>${escapeHtml(stageId)}</code>. Continuous development is not paused.</p><p><a href="/audits/${encodeURIComponent(stageId)}">Back to audit</a></p>`,
+      stageId,
+      `Observational ask ${queued.id} queued — continuous development not paused`,
     );
     return;
   }

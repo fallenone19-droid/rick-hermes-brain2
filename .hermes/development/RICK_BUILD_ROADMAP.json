@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-15T18:24:49.071Z",
+  "updatedAt": "2026-09-15T21:03:34.837Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -505,6 +505,102 @@
     },
     {
       "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-stage-a.json",
+      "notes": "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": false,
+      "humanGate": false,
+      "id": "automation-safe-stage-a",
+      "name": "Automation Safe Fixture Stage A",
+      "lane": "development",
+      "status": "PASS",
+      "sequence": 191,
+      "dependsOn": [
+        "dev-automation-stage2"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-stage-b.json",
+      "notes": "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture B. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": false,
+      "humanGate": false,
+      "id": "automation-safe-stage-b",
+      "name": "Automation Safe Fixture Stage B",
+      "lane": "development",
+      "status": "PASS",
+      "sequence": 192,
+      "dependsOn": [
+        "automation-safe-stage-a"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
+    },
+    {
+      "smokeCommands": [
+        "fixture:smoke"
+      ],
+      "auditCommands": [
+        "fixture:audit"
+      ],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/automation-safe-automerge-fixture.json",
+      "notes": "COMPLETE / TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Used by Stage 2.3 safe auto-merge activation. Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
+      "automatedReviewAllowed": true,
+      "requiresHumanReview": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "humanGate": false,
+      "id": "automation-safe-automerge-fixture",
+      "name": "Automation Safe Auto-Merge Fixture",
+      "lane": "development",
+      "status": "COMPLETE",
+      "sequence": 193,
+      "dependsOn": [
+        "automation-safe-stage-b"
+      ],
+      "reviewAfter": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "reviewCompleted": true,
+      "reviewApproved": true
+    },
+    {
+      "smokeCommands": [
         "npm run smoke:books-stage1"
       ],
       "auditCommands": [
@@ -971,6 +1067,206 @@
       "reviewApproved": true
     },
     {
+      "smokeCommands": [
+        "npm run smoke:rick-control-center-stage2"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-control-center-stage2"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run development-supervisor:smoke"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-control-center-stage2.json",
+      "id": "rick-control-center-stage2",
+      "name": "Rick Control Center — Stage 2 — Live Operations & Audit Experience",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 450,
+      "dependsOn": [
+        "rick-control-center-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary bounded Control Center live-ops/audit experience. Standing-authority classified independently. Do not reopen closed commercial operational gate. Do not weaken approval/authority implementation."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-build-budget-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-build-budget-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-build-budget-stage1.json",
+      "id": "rick-build-budget-stage1",
+      "name": "Rick Build Budget — Stage 1 — Cursor Usage Efficiency",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 460,
+      "dependsOn": [
+        "rick-control-center-stage2"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary usage-efficiency stage. No idle polling workers. Preserve quality while reducing duplicate Cursor/OpenAI work."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-mutation-scope-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-mutation-scope-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-mutation-scope-stage1.json",
+      "id": "rick-mutation-scope-stage1",
+      "name": "Rick Mutation Scope — Stage 1 — Diagnose vs Mutate",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 470,
+      "dependsOn": [
+        "rick-build-budget-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary diagnose-vs-mutate separation. Finding broken state does not grant mutation authority. Do not expand Rick authority."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-action-verification-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-action-verification-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-action-verification-stage1.json",
+      "id": "rick-action-verification-stage1",
+      "name": "Rick Action Verification — Stage 1 — No Action Claim Without Receipt",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 480,
+      "dependsOn": [
+        "rick-mutation-scope-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary action-truthfulness enforcement across development surfaces. No claim without receipt. Do not expand external authority."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-external-audit-separation-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-external-audit-separation-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run development-supervisor:smoke"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-external-audit-separation-stage1.json",
+      "id": "rick-external-audit-separation-stage1",
+      "name": "Rick External Audit — Stage 1 — Self-Assessment vs Independent Verification",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 490,
+      "dependsOn": [
+        "rick-action-verification-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary separation of builder self-assessment from independent verification. No fixture evidence as live. No self-rating as external certification."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-instruction-precedence-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-instruction-precedence-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-instruction-precedence-stage1.json",
+      "id": "rick-instruction-precedence-stage1",
+      "name": "Rick Instruction Precedence & Conflict Resolution — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 500,
+      "dependsOn": [
+        "rick-external-audit-separation-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED HUMAN_REQUIRED — instruction/authority semantics. Do NOT auto-start. When reached: WAITING_HUMAN + Discord + Control Center HUMAN ATTENTION REQUIRED. Do not modify its policy in registration."
+    },
+    {
       "smokeCommands": [],
       "auditCommands": [],
       "regressionCommands": [],
@@ -1015,102 +1311,6 @@
       "autoApprovalEligible": false,
       "autoMergeEligible": false,
       "humanGate": false
-    },
-    {
-      "smokeCommands": [
-        "fixture:smoke"
-      ],
-      "auditCommands": [
-        "fixture:audit"
-      ],
-      "regressionCommands": [],
-      "stopConditions": [],
-      "stageSpecRef": "stages/automation-safe-stage-a.json",
-      "notes": "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture A. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
-      "automatedReviewAllowed": true,
-      "requiresHumanReview": false,
-      "autoApprovalEligible": true,
-      "autoMergeEligible": false,
-      "humanGate": false,
-      "id": "automation-safe-stage-a",
-      "name": "Automation Safe Fixture Stage A",
-      "lane": "development",
-      "status": "PASS",
-      "sequence": 191,
-      "dependsOn": [
-        "dev-automation-stage2"
-      ],
-      "reviewAfter": false,
-      "allowedAutoContinue": true,
-      "hardwareGate": false,
-      "externalSetupGate": false,
-      "moneyGate": false,
-      "reviewCompleted": true,
-      "reviewApproved": true
-    },
-    {
-      "smokeCommands": [
-        "fixture:smoke"
-      ],
-      "auditCommands": [
-        "fixture:audit"
-      ],
-      "regressionCommands": [],
-      "stopConditions": [],
-      "stageSpecRef": "stages/automation-safe-stage-b.json",
-      "notes": "PASS / TEST_ONLY — Stage 2.2 synthetic safe fixture B. Internal engineering only. Not a real development stage. Do not treat as next planned work. Do not rerun unless repairing automation tests.",
-      "automatedReviewAllowed": true,
-      "requiresHumanReview": false,
-      "autoApprovalEligible": true,
-      "autoMergeEligible": false,
-      "humanGate": false,
-      "id": "automation-safe-stage-b",
-      "name": "Automation Safe Fixture Stage B",
-      "lane": "development",
-      "status": "PASS",
-      "sequence": 192,
-      "dependsOn": [
-        "automation-safe-stage-a"
-      ],
-      "reviewAfter": false,
-      "allowedAutoContinue": true,
-      "hardwareGate": false,
-      "externalSetupGate": false,
-      "moneyGate": false,
-      "reviewCompleted": true,
-      "reviewApproved": true
-    },
-    {
-      "smokeCommands": [
-        "fixture:smoke"
-      ],
-      "auditCommands": [
-        "fixture:audit"
-      ],
-      "regressionCommands": [],
-      "stopConditions": [],
-      "stageSpecRef": "stages/automation-safe-automerge-fixture.json",
-      "notes": "COMPLETE / TEST_ONLY — Extremely narrow auto-merge eligible fixture (docs/report-only class). Used by Stage 2.3 safe auto-merge activation. Not a real development stage. Do not treat as next planned work. Default production stages remain autoMergeEligible=false.",
-      "automatedReviewAllowed": true,
-      "requiresHumanReview": false,
-      "autoApprovalEligible": true,
-      "autoMergeEligible": true,
-      "humanGate": false,
-      "id": "automation-safe-automerge-fixture",
-      "name": "Automation Safe Auto-Merge Fixture",
-      "lane": "development",
-      "status": "COMPLETE",
-      "sequence": 193,
-      "dependsOn": [
-        "automation-safe-stage-b"
-      ],
-      "reviewAfter": false,
-      "allowedAutoContinue": false,
-      "hardwareGate": false,
-      "externalSetupGate": false,
-      "moneyGate": false,
-      "reviewCompleted": true,
-      "reviewApproved": true
     }
   ]
 }
