@@ -125,7 +125,7 @@ export function evaluateActionClaim(claim: ActionClaim): ActionClaimDecision {
         : receiptBound
           ? "Claim is bound to evidence receipt"
           : "No factual completion claim",
-    receiptId: receiptBound ? claim.receipt.receiptId : null,
+    receiptId: receiptBound && claim.receipt ? claim.receipt.receiptId : null,
   };
 }
 
