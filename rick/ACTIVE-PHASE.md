@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **self-coding-stage2 — APPROVED (RIC-6)** — implementation in progress; reviewAfter STOP after execution; autoApprovalEligible=false; autoMergeEligible=false  
+**Current:** **self-coding-stage2 — implementation PASS / REVIEW_REQUIRED** — RIC-6 consumed; OpenAI `rev_cbb88c9ed670481a` HUMAN_REVIEW_REQUIRED; reviewAfter STOP; autoApprovalEligible=false; autoMergeEligible=false  
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
@@ -32,7 +32,7 @@
   - PR handoff: `PR-69b7` · Auto-merge: **BLOCKED_BY_REPO_POLICY** (nested-smoke runtime pollution attribution — not implementation)
   - Implementation: branch `cursor/virtual-creator-consistency-system-6acd` / PR #38
   - Do **not** rerun · Do **not** re-auto-approve · Do **not** invent/start next Virtual Creator stage
-- **NEXT APPROVED STAGE: self-coding-stage2** (RIC-6 Linear APPROVED; PENDING_APPROVAL managed-state; autoApprovalEligible=false; autoMergeEligible=false)
+- **NEXT APPROVED STAGE: NONE** (self-coding-stage2 implementation PASS; waiting Michael/ChatGPT review — do not auto-continue)
 - **AUTO-CONTINUE: NO** (real stages; reviewAfter=true)
 
 ## Development automation
@@ -44,7 +44,8 @@
 - `automation-safe-stage-b`: **PASS / TEST_ONLY** (landed) — synthetic Stage 2.2 fixture; not next real work
 - `automation-safe-automerge-fixture`: **COMPLETE / TEST_ONLY** — narrow auto-merge fixture for Stage 2.3; not real roadmap work
 - Last completed real stage: **virtual-creator-consistency-system**
-- Next approved real stage: **self-coding-stage2** (RIC-6 APPROVED; humanGate consumed via PENDING_APPROVAL; autoApprovalEligible=false; autoMergeEligible=false)
+- Current real stage: **self-coding-stage2** — RIC-6 APPROVED + consumed (`appr_f47a43fc8c7d4cdd`); run `run_self-coding-stage2_mu2u1mmg_kfdn`; smoke/audit/security/autonomy PASS; OpenAI independent review HUMAN_REVIEW_REQUIRED (`rev_cbb88c9ed670481a`); autoApprovalEligible=false; autoMergeEligible=false
+- Durable canon PASS: **not recorded** until human review accepts (reviewAfter STOP)
 - Do **not** begin Books Stage 8 (does not exist), Learning System Phase B, or invent a new Virtual Creator stage
 
 **STOP rules:** No live KDP/upload/publish · no spend · no deploy · no Books Stage 8 · no Learning System Phase B · no Character Engine rerun · no Content Factory rerun · no Consistency System rerun · no inventing next Virtual Creator stage · no self-coding authority/approval/merge-protection expansion · no mass-enable auto-approval on real stages · no Stage 7 rerun · no clearing hardware/money gates · no autonomous self-promotion · reviewAfter STOP after self-coding-stage2.
