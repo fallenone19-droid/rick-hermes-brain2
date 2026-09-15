@@ -1,7 +1,7 @@
 {
-  "lastStage": "rick-instruction-precedence-stage1",
+  "lastStage": "rick-approval-gate-ordering-stage1",
   "lastStatus": "PASS",
-  "lastRunId": "postmerge_pr56_60ea4c14",
+  "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
     "Books Market Research": 78,
     "Books Planning": 72,
@@ -21,12 +21,11 @@
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
     "Hardware not confirmed — Phase B / 200B gated",
-    "Infrastructure money gate not cleared",
-    "rick-approval-gate-ordering-stage1: WAITING_HUMAN — do not auto-start; human review packet pending Michael APPROVE"
+    "Infrastructure money gate not cleared"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-15T22:49:18.463Z",
+  "updatedAt": "2026-09-15T23:45:32.079Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -35,14 +34,14 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-approval-gate-ordering-stage1",
+  "nextPlannedStage": null,
   "lastCompletedEvidence": {
-    "stageId": "rick-instruction-precedence-stage1",
+    "stageId": "rick-approval-gate-ordering-stage1",
     "status": "PASS",
-    "mergedPr": 56,
-    "mergeCommit": "60ea4c140129f997e8c8071f65b8b4c406e688b8",
-    "openAIReviewId": "sup_ce263451fe95d557",
-    "finalDiffHash": "01585cb8185f0cc01a559b17b1ff6f0618314157c4f1ff3bf789286835545b34",
+    "mergedPr": 60,
+    "mergeCommit": "fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428",
+    "openAIReviewId": "sup_a911679c4e76de02",
+    "finalDiffHash": "0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a",
     "postMergeVerification": "PASS"
   }
 }
