@@ -1,0 +1,8 @@
+{
+  "productionCloseout": true,
+  "restoredAfterSmoke": true,
+  "reviewId": "sup_d905f2838055270c",
+  "decision": "APPROVE",
+  "provider": "openai",
+  "model": "gpt-4.1-mini-2025-04-14"
+}

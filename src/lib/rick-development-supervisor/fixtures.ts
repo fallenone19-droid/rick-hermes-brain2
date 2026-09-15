@@ -20,6 +20,7 @@ import { selectNextCanonicalStage } from "./next-stage";
 import { notifyNextStageReady } from "./notifications";
 import {
   __resetSupervisorStore,
+  __setSupervisorRootForTests,
   emptySupervisorState,
   loadSupervisorState,
   saveSupervisorState,
@@ -85,6 +86,9 @@ export async function isolateSupervisorFixtureEnv(): Promise<{
   memoryDir: string;
   discord: FixtureDiscordNotifier;
 }> {
+  // Keep fixture smoke off the production supervisor store (closeout IDs/URLs).
+  const supervisorDir = mkdtempSync(path.join(tmpdir(), "rick-sup-store-"));
+  __setSupervisorRootForTests(supervisorDir);
   await __resetSupervisorStore();
   const memoryDir = mkdtempSync(path.join(tmpdir(), "rick-sup-mem-"));
   process.env.RICK_ORCH_MEMORY_DIR = memoryDir;
