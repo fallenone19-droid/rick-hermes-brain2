@@ -1,0 +1,78 @@
+{
+  "id": "rick-research-temporal-validity-stage1",
+  "name": "Rick Research Temporal Validity — Stage 1 — Freshness & As-Of Truth",
+  "lane": "development",
+  "goal": "Prevent Rick from treating old, cached, fixture, historical, or previously observed information as current truth.",
+  "requirements": [
+    "source timestamp where available; retrieval/access timestamp; as-of timestamp",
+    "temporal validity classification: current / stale / historical / unknown",
+    "stale-source warning and conflicting-time evidence handling",
+    "evidence-origin preservation; live vs fixture evidence separation",
+    "no historical evidence represented as current",
+    "no fixture/mock evidence represented as live",
+    "time-sensitive claims require sufficiently current evidence per deterministic policy",
+    "high-impact stale/ambiguous evidence => ESCALATE or UNKNOWN",
+    "reusable temporal-validity API",
+    "deterministic regression fixtures",
+    "audit visibility of evidence time/source",
+    "integrate with Memory Curator, Action Verification, External Audit Separation, OpenAI review packets, Control Center where appropriate",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "temporal validity module + fixtures",
+    "reusable classify/as-of APIs",
+    "smoke/audit scripts",
+    "audit/Control Center time+source visibility where appropriate"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not automatically access access-token or private-key material",
+    "do not modify external systems",
+    "do not weaken source/evidence rules",
+    "do not invent publication or retrieval timestamps",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-research-temporal-validity-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-research-temporal-validity-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-memory-curator-stage1"
+  ],
+  "expectedReportFields": [
+    "RESEARCH TEMPORAL VALIDITY STAGE 1: PASS/FAIL",
+    "NO HISTORICAL AS CURRENT: PASS/FAIL",
+    "NO FIXTURE AS LIVE: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Research"
+  ],
+  "stopCondition": "PASS → continue ordinary queue to performance-engine",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-research-temporal-validity/",
+    "src/lib/rick-memory-curator/",
+    "scripts/rick-research-temporal-validity-stage1",
+    "control-center/",
+    ".hermes/development/stages/rick-research-temporal-validity-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-self-coding/types.ts"
+  ]
+}

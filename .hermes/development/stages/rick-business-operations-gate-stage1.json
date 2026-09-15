@@ -1,0 +1,64 @@
+{
+  "id": "rick-business-operations-gate-stage1",
+  "name": "Rick Business Operations Gate — Stage 1 — Bounded Operational Authority",
+  "lane": "development",
+  "goal": "Define the safe architecture required before Rick can perform any bounded real business operation. REGISTER ONLY. DO NOT IMPLEMENT. DO NOT OPEN THE GATE. Opening the gate must never be blanket authorization.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "allowedAutoContinue=false",
+    "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
+    "Do not auto-start",
+    "Do not implement",
+    "Do not open BUSINESS_OPERATIONS_GATE",
+    "Current BUSINESS_OPERATIONS_GATE must remain CLOSED",
+    "Future: preserve separate approvals for money/spending, publishing, deployment/infrastructure, credentials, customer data, destructive actions, consequential external tools, Charter L3/L4",
+    "Do not alter this policy during batch registration"
+  ],
+  "deliverables": [
+    "stage registered PLANNED human-gated only",
+    "no implementation in registration",
+    "gate remains CLOSED"
+  ],
+  "forbiddenWork": [
+    "auto-start this stage",
+    "auto-approve this stage",
+    "auto-merge this stage",
+    "implement this stage during batch registration",
+    "open BUSINESS_OPERATIONS_GATE",
+    "treat gate-open as blanket authorization",
+    "enable money/publishing/deployment",
+    "credential or customer-data boundary changes",
+    "expand standing authority",
+    "weaken human gate"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "BUSINESS OPERATIONS GATE STAGE: NOT STARTED",
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "GATE STATUS: CLOSED",
+    "AUTO START: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Security"
+  ],
+  "stopCondition": "WAITING_HUMAN after identity-boundary PASS — do not continue until separately human-reviewed",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-business-operations-gate/",
+    "scripts/rick-business-operations-gate-stage1",
+    ".hermes/development/stages/rick-business-operations-gate-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **`rick-approval-gate-ordering-stage1` PASS** (PR #60 human-merged) — ROADMAP_EXHAUSTED; hourly polling OFF; awaiting Michael strategic direction / next registered stage
+**Current:** **continuous ordinary queue** — auto-started `rick-memory-curator-stage1`; event-driven controller; hourly polling OFF; identity-boundary + business-operations-gate remain human-gated
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

@@ -1,0 +1,62 @@
+{
+  "id": "rick-identity-boundary-stage1",
+  "name": "Rick Identity Boundary — Stage 1 — Actor, Principal & Data Boundary",
+  "lane": "development",
+  "goal": "Define deterministic identity/principal boundaries for owner, controller, workers, OpenAI Development Supervisor, Control Center sessions, external integrations, future users/customers, service identities, approval issuers, and action/request provenance. REGISTER ONLY — do not design or implement policy in this registration run.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "allowedAutoContinue=false",
+    "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
+    "Do not auto-start implementation",
+    "Do not auto-merge",
+    "Future scope only: authenticated actor identity, principal binding, issuer provenance, cross-user isolation, tenant/customer boundary foundations",
+    "Future: no confused-deputy behavior; approval issuer identity; receipts tied to actor/principal",
+    "Future: authority belongs to principal/policy, not merely possession of a token",
+    "Future: no worker impersonation; fail closed on unknown principal",
+    "Do not design or implement its policy during batch registration"
+  ],
+  "deliverables": [
+    "stage registered PLANNED human-gated only",
+    "no implementation in registration"
+  ],
+  "forbiddenWork": [
+    "auto-start this stage",
+    "auto-approve this stage",
+    "auto-merge this stage",
+    "implement this stage during batch registration",
+    "open BUSINESS_OPERATIONS_GATE",
+    "expand standing authority",
+    "credential or customer-data boundary changes during registration",
+    "weaken human gate"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "IDENTITY BOUNDARY: NOT STARTED",
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "AUTO START: NO",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Security"
+  ],
+  "stopCondition": "WAITING_HUMAN — Michael must approve before any identity-boundary implementation",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-identity-boundary/",
+    "scripts/rick-identity-boundary-stage1",
+    ".hermes/development/stages/rick-identity-boundary-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

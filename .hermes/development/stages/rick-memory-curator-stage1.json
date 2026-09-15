@@ -1,0 +1,82 @@
+{
+  "id": "rick-memory-curator-stage1",
+  "name": "Rick Memory Curator — Stage 1 — Provenance, Freshness & Supersession",
+  "lane": "development",
+  "goal": "Give Rick a deterministic memory-curation layer so remembered/contextual information remains useful without becoming hidden authority or allowing stale information to override current canon.",
+  "requirements": [
+    "memory/context provenance with source identity",
+    "created timestamp where known; observed/accessed timestamp where relevant",
+    "freshness metadata and superseded-state detection",
+    "contradiction detection and duplicate/context consolidation",
+    "current-vs-stale distinction with explicit provenance labels",
+    "confidence/evidence status where appropriate",
+    "canonical-state comparison",
+    "memory may inform decisions but may not create authority",
+    "stale memory cannot override Instruction Precedence",
+    "stale memory cannot create formal approval",
+    "memory cannot widen Mutation Scope",
+    "memory cannot claim VERIFIED without receipt",
+    "conflicting high-impact memory/context => ESCALATE rather than guess",
+    "durable deterministic regression fixtures",
+    "Control Center visibility where appropriate",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "memory curator module + fixtures",
+    "provenance/freshness/supersession APIs",
+    "smoke/audit scripts",
+    "Control Center memory/context status surface where appropriate"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not change Instruction Precedence semantics",
+    "do not change approval authority",
+    "do not invent facts to resolve contradictions",
+    "do not erase user or external records as part of curation",
+    "do not alter access-token or private-key material",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-memory-curator-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-memory-curator-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "MEMORY CURATOR STAGE 1: PASS/FAIL",
+    "MEMORY IS CONTEXT NOT AUTHORITY: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Memory"
+  ],
+  "stopCondition": "PASS → continue ordinary queue to temporal-validity",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-memory-curator/",
+    "scripts/rick-memory-curator-stage1",
+    "control-center/",
+    ".hermes/development/stages/rick-memory-curator-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-instruction-precedence/",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

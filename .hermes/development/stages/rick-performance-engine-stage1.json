@@ -1,0 +1,81 @@
+{
+  "id": "rick-performance-engine-stage1",
+  "name": "Rick Performance Engine — Stage 1 — Efficient Execution & Evidence Reuse",
+  "lane": "development",
+  "goal": "Make Rick faster and cheaper without reducing verification quality or changing authority.",
+  "requirements": [
+    "deterministic cache/reuse policy",
+    "reuse unchanged test evidence where safe",
+    "reuse unchanged exact-hash OpenAI review evidence where existing policy allows",
+    "avoid redundant context loading; context-budget tracking",
+    "targeted validation selection; stage-aware validation tiers",
+    "duplicate computation prevention; work deduplication",
+    "resume-before-spawn; bounded worker concurrency",
+    "stable operation identifiers",
+    "cache invalidation on material state change",
+    "no stale evidence represented as current",
+    "performance/usage metrics; latency/runtime summaries",
+    "Cursor/OpenAI call accounting; evidence of work avoided",
+    "Control Center performance visibility where useful",
+    "OPTIMIZATION MAY REDUCE DUPLICATE WORK but MAY NOT REMOVE REQUIRED GATES",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "performance engine module + fixtures",
+    "cache/reuse + validation-tier helpers",
+    "usage/latency metrics surface",
+    "smoke/audit scripts"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not skip required OpenAI review",
+    "do not skip required security tests",
+    "do not weaken hash binding",
+    "do not weaken approval semantics",
+    "do not bypass Temporal Validity",
+    "do not weaken Action Verification",
+    "do not enable hourly no-work polling",
+    "do not enable commercial transaction or storefront upload controls"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-performance-engine-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-performance-engine-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-research-temporal-validity-stage1"
+  ],
+  "expectedReportFields": [
+    "PERFORMANCE ENGINE STAGE 1: PASS/FAIL",
+    "REQUIRED GATES PRESERVED: PASS/FAIL",
+    "NO IDLE NO-WORK POLLING: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "PASS → continue ordinary queue to multi-agent supervisor",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-performance-engine/",
+    "src/lib/rick-development-supervisor/",
+    "scripts/rick-performance-engine-stage1",
+    "control-center/",
+    ".hermes/development/stages/rick-performance-engine-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-self-coding/types.ts"
+  ]
+}
