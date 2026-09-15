@@ -19,6 +19,14 @@ export type UsageEfficiencySnapshot = {
   stageId: string | null;
   model: string | null;
   mode: "RESUME" | "NEW_RUN";
+  cursorRunCount: number;
+  openAiReviewCallCount: number;
+  resumedWorkerCount: number;
+  newWorkerCount: number;
+  duplicateWorkAvoidedCount: number;
+  testExecutionCount: number;
+  idlePollingChecksBlocked: number;
+  reusedOpenAiReviewCount: number;
   filesInspected: number;
   filesChanged: number;
   contextFilesLoaded: number;
@@ -40,6 +48,14 @@ export function emptyUsageSnapshot(
     stageId: null,
     model: null,
     mode: "NEW_RUN",
+    cursorRunCount: 0,
+    openAiReviewCallCount: 0,
+    resumedWorkerCount: 0,
+    newWorkerCount: 0,
+    duplicateWorkAvoidedCount: 0,
+    testExecutionCount: 0,
+    idlePollingChecksBlocked: 0,
+    reusedOpenAiReviewCount: 0,
     filesInspected: 0,
     filesChanged: 0,
     contextFilesLoaded: 0,
@@ -56,9 +72,9 @@ export function emptyUsageSnapshot(
 }
 
 export async function loadUsageSnapshot(): Promise<UsageEfficiencySnapshot> {
-  return (
-    (await readJson<UsageEfficiencySnapshot>(USAGE_TELEMETRY_PATH)) ||
-    emptyUsageSnapshot()
+  return emptyUsageSnapshot(
+    (await readJson<Partial<UsageEfficiencySnapshot>>(USAGE_TELEMETRY_PATH)) ||
+      {},
   );
 }
 
@@ -169,4 +185,153 @@ export function commandsForTier(
     ...stage.auditCommands,
     ...stage.regressionCommands,
   ];
+}
+
+export type ValidationPolicyTier = "TIER1" | "TIER2" | "TIER3";
+
+/**
+ * Stable short tier names for callers that only need policy selection.
+ * `planValidationTiers` remains the command-planning API.
+ */
+export function selectValidationPolicy(opts: Parameters<typeof planValidationTiers>[0]): {
+  tier: ValidationPolicyTier;
+  tiers: ValidationTier[];
+  reusePrior: boolean;
+  skipReasons: string[];
+} {
+  const plan = planValidationTiers(opts);
+  const highest = plan.tiers[plan.tiers.length - 1];
+  return {
+    tier:
+      highest === "TIER3_RELEASE"
+        ? "TIER3"
+        : highest === "TIER2_STAGE"
+          ? "TIER2"
+          : "TIER1",
+    ...plan,
+  };
+}
+
+export type ReviewPacketBudget = {
+  maxBytes: number;
+  maxContextBytes: number;
+  maxFiles: number;
+  maxDiffLines: number;
+  includedContextBytes: number;
+  omittedContextBytes: number;
+  withinBudget: boolean;
+};
+
+/**
+ * Bound a review packet before constructing it so large changes do not load
+ * broad repository context.
+ */
+export function sizeCompactReviewPacket(input: {
+  contextBytes: number;
+  changedFileCount: number;
+  diffLineCount: number;
+  maxBytes?: number;
+  maxContextBytes?: number;
+  maxFiles?: number;
+  maxDiffLines?: number;
+}): ReviewPacketBudget {
+  const maxBytes = input.maxBytes ?? 32_000;
+  const maxContextBytes = Math.min(input.maxContextBytes ?? 20_000, maxBytes);
+  const maxFiles = input.maxFiles ?? 40;
+  const maxDiffLines = input.maxDiffLines ?? 80;
+  const includedContextBytes = Math.min(Math.max(0, input.contextBytes), maxContextBytes);
+  return {
+    maxBytes,
+    maxContextBytes,
+    maxFiles,
+    maxDiffLines,
+    includedContextBytes,
+    omittedContextBytes: Math.max(0, input.contextBytes - includedContextBytes),
+    withinBudget:
+      input.contextBytes <= maxContextBytes &&
+      input.changedFileCount <= maxFiles &&
+      input.diffLineCount <= maxDiffLines,
+  };
+}
+
+export function canReuseOpenAiReview(input: {
+  currentDiffHash: string | null;
+  reviewedDiffHash: string | null;
+  reviewId: string | null;
+}): { reusable: boolean; reason: string } {
+  if (!input.reviewId) {
+    return { reusable: false, reason: "review_id_missing" };
+  }
+  if (!input.currentDiffHash || !input.reviewedDiffHash) {
+    return { reusable: false, reason: "diff_hash_missing" };
+  }
+  if (input.currentDiffHash !== input.reviewedDiffHash) {
+    return { reusable: false, reason: "diff_hash_changed" };
+  }
+  return { reusable: true, reason: "same_hash_review_reused" };
+}
+
+export function recordDuplicateWorkAvoided(
+  snapshot: UsageEfficiencySnapshot,
+  count = 1,
+): UsageEfficiencySnapshot {
+  return {
+    ...snapshot,
+    duplicateWorkAvoidedCount:
+      snapshot.duplicateWorkAvoidedCount + Math.max(0, count),
+  };
+}
+
+/**
+ * NO_WORK is terminal for a wake: workers must return instead of being held
+ * solely to poll for future work.
+ */
+export function assertNoIdlePollingWorker(input: {
+  decision: "NO_WORK" | "WORK_AVAILABLE";
+  workerMode: "ONE_SHOT" | "POLLING";
+}): { ok: boolean; action: "RETURN" | "CONTINUE"; reason: string } {
+  if (input.decision === "NO_WORK" && input.workerMode === "POLLING") {
+    return {
+      ok: false,
+      action: "RETURN",
+      reason: "no_work_must_not_use_polling_worker",
+    };
+  }
+  return {
+    ok: true,
+    action: input.decision === "NO_WORK" ? "RETURN" : "CONTINUE",
+    reason:
+      input.decision === "NO_WORK"
+        ? "no_work_return_without_polling"
+        : "work_available",
+  };
+}
+
+export type UsageAuditSummary = {
+  cursorRunCount: number;
+  openAiReviewCallCount: number;
+  repairCycleCount: number;
+  resumedWorkerCount: number;
+  newWorkerCount: number;
+  duplicateWorkAvoidedCount: number;
+  testExecutionCount: number;
+  reusedOpenAiReviewCount: number;
+  idlePollingChecksBlocked: number;
+};
+
+export function summarizeUsageForAudit(
+  snapshot: Partial<UsageEfficiencySnapshot>,
+): UsageAuditSummary {
+  return {
+    cursorRunCount: snapshot.cursorRunCount ?? 0,
+    openAiReviewCallCount: snapshot.openAiReviewCallCount ?? 0,
+    repairCycleCount: snapshot.repairAttempts ?? 0,
+    resumedWorkerCount: snapshot.resumedWorkerCount ?? 0,
+    newWorkerCount: snapshot.newWorkerCount ?? 0,
+    duplicateWorkAvoidedCount: snapshot.duplicateWorkAvoidedCount ?? 0,
+    testExecutionCount:
+      snapshot.testExecutionCount ?? snapshot.testsExecuted?.length ?? 0,
+    reusedOpenAiReviewCount: snapshot.reusedOpenAiReviewCount ?? 0,
+    idlePollingChecksBlocked: snapshot.idlePollingChecksBlocked ?? 0,
+  };
 }
