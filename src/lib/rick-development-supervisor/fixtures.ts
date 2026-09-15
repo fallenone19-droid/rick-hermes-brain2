@@ -19,6 +19,10 @@ import {
 import { selectNextCanonicalStage } from "./next-stage";
 import { notifyNextStageReady } from "./notifications";
 import {
+  ensureCanonicalRoadmap,
+  getStage,
+} from "@/lib/rick-dev-orchestrator/roadmap";
+import {
   __resetSupervisorStore,
   __setSupervisorRootForTests,
   emptySupervisorState,
@@ -231,11 +235,12 @@ export function fixtureE_selfDeclaredDenied(): {
   });
 }
 
-/** F — Stage2 PASS: prefer/after must not invent a next stage */
+/** F — completed preferred stage is skipped; after it, only real roadmap stages (no invent) */
 export async function fixtureF_nextFromRoadmap(): Promise<{
   nextStageId: string | null;
   outcome: string;
   preferredSkipped: boolean;
+  nextExistsOnRoadmap: boolean;
 }> {
   const preferred = await selectNextCanonicalStage({
     preferStageId: CANONICAL_NEXT_STAGE_ID,
@@ -243,12 +248,17 @@ export async function fixtureF_nextFromRoadmap(): Promise<{
   const after = await selectNextCanonicalStage({
     afterStageId: CANONICAL_NEXT_STAGE_ID,
   });
+  const roadmap = await ensureCanonicalRoadmap();
+  const nextExistsOnRoadmap =
+    after.nextStageId == null ||
+    Boolean(getStage(roadmap, after.nextStageId));
   return {
     nextStageId: after.nextStageId,
     outcome: after.outcome,
     preferredSkipped:
       preferred.outcome === "NO_NEXT_STAGE" ||
       preferred.nextStageId !== CANONICAL_NEXT_STAGE_ID,
+    nextExistsOnRoadmap,
   };
 }
 

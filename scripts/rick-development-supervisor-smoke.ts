@@ -77,13 +77,23 @@ async function main() {
     ok(`E self-declared PASS denied (${e.reason.slice(0, 60)})`);
   }
 
-  // F — Stage2 PASS: selector must not invent a next stage
+  // F — completed Stage2 skipped; next must be real roadmap stage (or none) — never invent
   {
     const f = await fixtureF_nextFromRoadmap();
     assert.equal(f.preferredSkipped, true);
-    assert.equal(f.outcome, "NO_NEXT_STAGE");
-    assert.equal(f.nextStageId, null);
-    ok("F next-stage selector skips completed Stage2; NO_NEXT_STAGE (no invent)");
+    assert.equal(f.nextExistsOnRoadmap, true);
+    assert.ok(
+      f.outcome === "NO_NEXT_STAGE" || f.outcome === "NEXT_STAGE",
+      `unexpected outcome ${f.outcome}`,
+    );
+    if (f.outcome === "NO_NEXT_STAGE") {
+      assert.equal(f.nextStageId, null);
+    } else {
+      assert.ok(f.nextStageId, "NEXT_STAGE must name a real stage id");
+    }
+    ok(
+      `F next-stage selector skips completed Stage2; ${f.outcome}${f.nextStageId ? `=${f.nextStageId}` : ""} (no invent)`,
+    );
   }
 
   // G
