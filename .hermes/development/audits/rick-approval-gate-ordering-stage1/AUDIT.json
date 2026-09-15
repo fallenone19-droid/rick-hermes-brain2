@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "auditId": "f7aabb5df5dcd98f",
+  "stageId": "rick-approval-gate-ordering-stage1",
+  "title": "Rick Approval Gate Ordering & Authorization Semantics — Stage 1",
+  "startedAt": null,
+  "completedAt": "2026-09-15T23:45:31.314Z",
+  "sourceBaseline": "60ea4c140129f997e8c8071f65b8b4c406e688b8",
+  "pr": 60,
+  "mergeCommit": "fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428",
+  "changedFiles": [
+    ".hermes/development/AUTONOMOUS_CONTROLLER.json",
+    ".hermes/development/CURRENT_CHECKPOINT.json",
+    ".hermes/development/RICK_BUILD_ROADMAP.json",
+    ".hermes/development/audits/rick-instruction-precedence-stage1/AUDIT.json",
+    ".hermes/development/audits/rick-instruction-precedence-stage1/AUDIT.md",
+    ".hermes/development/reviews/rick-approval-gate-ordering-stage1-HUMAN-REVIEW-PACKET.md",
+    ".hermes/development/stages/rick-approval-gate-ordering-stage1.json",
+    ".hermes/development/supervisor/reviews/sup_1ae9cdb5694173f5.json",
+    ".hermes/development/supervisor/reviews/sup_ce263451fe95d557.json",
+    "control-center/lib/gates.js",
+    "control-center/lib/ordered-approval-bridge.js",
+    "package.json",
+    "rick/ACTIVE-PHASE.md",
+    "scripts/rick-approval-gate-ordering-integration-smoke.ts",
+    "scripts/rick-approval-gate-ordering-stage1-audit.ts",
+    "scripts/rick-approval-gate-ordering-stage1-smoke.ts",
+    "scripts/rick-cc-ordered-approve-check.ts",
+    "scripts/rick-pr56-postmerge-closeout.ts",
+    "scripts/rick-register-approval-gate-ordering-stage1.ts",
+    "src/lib/rick-action-verification/index.ts",
+    "src/lib/rick-approval-gate-ordering/adapters.ts",
+    "src/lib/rick-approval-gate-ordering/approvals.ts",
+    "src/lib/rick-approval-gate-ordering/domains.ts",
+    "src/lib/rick-approval-gate-ordering/durable-execution-ledger.ts",
+    "src/lib/rick-approval-gate-ordering/execution-state.ts",
+    "src/lib/rick-approval-gate-ordering/fixtures.ts",
+    "src/lib/rick-approval-gate-ordering/hooks.ts",
+    "src/lib/rick-approval-gate-ordering/index.ts",
+    "src/lib/rick-approval-gate-ordering/pipeline.ts",
+    "src/lib/rick-approval-gate-ordering/types.ts",
+    "src/lib/rick-autonomy/enforcement.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval.ts",
+    "src/lib/rick-dev-orchestrator/automation-loop.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-dev-orchestrator/pending-approval.ts",
+    "src/lib/rick-development-supervisor/approval-ingest.ts",
+    "src/lib/rick-development-supervisor/continuous-controller.ts",
+    "src/lib/rick-mutation-scope/index.ts"
+  ],
+  "testResults": {
+    "smoke:rick-approval-gate-ordering-stage1": "PASS",
+    "smoke:rick-approval-gate-ordering-integration": "PASS",
+    "audit:rick-approval-gate-ordering-stage1": "PASS",
+    "smoke:rick-instruction-precedence-stage1": "PASS",
+    "audit:rick-instruction-precedence-stage1": "PASS",
+    "smoke:rick-mutation-scope-stage1": "PASS",
+    "audit:rick-mutation-scope-stage1": "PASS",
+    "smoke:rick-action-verification-stage1": "PASS",
+    "audit:rick-action-verification-stage1": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "audit:autonomy-enforcement": "PASS",
+    "security:regression": "PASS",
+    "development-supervisor:smoke": "PASS",
+    "development-supervisor:audit": "PASS",
+    "smoke:dev-automation-stage2": "PASS",
+    "smoke:dev-automation-stage2-1": "PASS",
+    "smoke:dev-automation-stage2-3": "PASS",
+    "smoke:dev-automation-stage2-3-1": "PASS",
+    "smoke:rick-control-center-stage1": "PASS",
+    "smoke:rick-control-center-stage2": "PASS",
+    "acceptance:autonomous-controller": "PASS",
+    "openai:final-live": "APPROVE sup_a911679c4e76de02 provider=openai model=gpt-4.1-mini-2025-04-14 hash=0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a",
+    "forbidden-authority-rewrite": "PASS",
+    "hash-bind": "PASS",
+    "integration-wires": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_a911679c4e76de02",
+    "sup_c90f63d3b93d0184"
+  ],
+  "revisionCycles": [
+    {
+      "cycle": 1,
+      "decision": "REVISE",
+      "reviewId": "integration-incomplete-pre-merge",
+      "diffHash": "ce64b05ba06ad8a41a2a185ecfa25a5ed9490e810d0fc40c39bbd36e62ce88b4"
+    },
+    {
+      "cycle": 2,
+      "decision": "APPROVE",
+      "reviewId": "sup_a911679c4e76de02",
+      "diffHash": "0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a"
+    }
+  ],
+  "issuesFound": [
+    "Pre-merge: ordered pipeline existed as library/fixtures only (INTEGRATION_INCOMPLETE)",
+    "Stage progression hooks incorrectly took tool execution claims (fixed)",
+    "Wake AUTO_POLICY upgraded NO_WORK without recomputing cursor spawn (fixed)"
+  ],
+  "repairsMade": [
+    "Thin adapters into real execution paths",
+    "Durable crash/retry ledger RECONCILE_REQUIRED",
+    "CC bridge repo-root resolution independent of RICK_ROOT",
+    "Progression decisions skip execution claim",
+    "Recompute spawn after wake auto-approval"
+  ],
+  "reviewedDiffHash": "0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a",
+  "finalDiffHash": "0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE CLOSED unchanged",
+    "standing-authority / auto-approval-policy / cyber / charter / types untouched",
+    "No spend/publish/deploy enabled",
+    "AUTO_POLICY remains progression-only"
+  ],
+  "authorityImpact": [
+    "No authority expansion",
+    "Ordered authorize layer around existing mechanisms only",
+    "Human merge required; auto-merge never used for this stage"
+  ],
+  "knownLimitations": [
+    "Hourly polling remains OFF",
+    "No auto-registration of next stages",
+    "Human-merged PR #60 — not auto-merged",
+    "smoke:dev-automation-stage2-2 mass-enable roadmap assert is pre-existing on main (not part of this closeout gate)"
+  ],
+  "receipts": [
+    "pr=60",
+    "merge=fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428",
+    "review=sup_a911679c4e76de02",
+    "hash=0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a",
+    "provider=openai",
+    "model=gpt-4.1-mini-2025-04-14",
+    "integration=operational"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 2,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428",
+    "review=sup_a911679c4e76de02,sup_c90f63d3b93d0184",
+    "hash=0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null,
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}

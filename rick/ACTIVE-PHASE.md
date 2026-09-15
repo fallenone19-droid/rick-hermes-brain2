@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **implementing** `rick-approval-gate-ordering-stage1` under Michael APPROVE — ordered authorize pipeline; NO auto-merge; READY_FOR_HUMAN_MERGE; BOG CLOSED; hourly polling OFF
+**Current:** **`rick-approval-gate-ordering-stage1` PASS** (PR #60 human-merged) — ROADMAP_EXHAUSTED; hourly polling OFF; awaiting Michael strategic direction / next registered stage
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

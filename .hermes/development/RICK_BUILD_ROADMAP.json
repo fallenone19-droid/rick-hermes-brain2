@@ -1282,7 +1282,7 @@
       "id": "rick-approval-gate-ordering-stage1",
       "name": "Rick Approval Gate Ordering & Authorization Semantics — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 510,
       "dependsOn": [
         "rick-instruction-precedence-stage1"
@@ -1310,7 +1310,9 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-approval-gate-ordering-stage1.json",
-      "notes": "PLANNED HUMAN_REQUIRED — approval/authorization semantics ordering. SENSITIVE. Do NOT auto-start. Do NOT implement until Michael APPROVES. Do NOT auto-merge. BUSINESS_OPERATIONS_GATE stays CLOSED. No authority expansion."
+      "notes": "PASS / COMPLETED — human-merged PR #60 (fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428); live OpenAI Development Supervisor APPROVE sup_a911679c4e76de02 (prior sup_c90f63d3b93d0184); final diff hash 0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a; post-merge verify PASS; operational integration on real paths; BUSINESS_OPERATIONS_GATE/security/standing-authority/charter unchanged; no authority expansion. Do not rerun. Do not invent next stage.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],
