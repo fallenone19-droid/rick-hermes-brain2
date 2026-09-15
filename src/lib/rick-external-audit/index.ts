@@ -1,131 +1,159 @@
 /**
- * Audit-origin truthfulness. These labels describe where evidence came from;
- * they do not grant authority or turn a self-assessment into certification.
+ * Evidence origin labeling — builder self-assessment ≠ independent verification.
  */
+export type EvidenceOrigin =
+  | "BUILDER"
+  | "DETERMINISTIC_VALIDATION"
+  | "OPENAI_INDEPENDENT_REVIEW"
+  | "FIXTURE"
+  | "LIVE";
 
-export const EVIDENCE_ORIGINS = [
-  "BUILDER",
-  "DETERMINISTIC_VALIDATION",
-  "OPENAI_INDEPENDENT_REVIEW",
-  "FIXTURE",
-  "LIVE",
-] as const;
-
-export type EvidenceOrigin = (typeof EVIDENCE_ORIGINS)[number];
-export type AuditVerdict = "PASS" | "FAIL" | "PARTIAL" | "UNKNOWN";
-
-export type AuditEvidence = {
-  evidenceId: string;
-  origin: EvidenceOrigin;
-  capturedAt: string;
+export type LabeledVerdict = {
+  label: EvidenceOrigin;
+  verdict: "PASS" | "FAIL" | "UNKNOWN" | "APPROVE" | "REVISE" | "BLOCK" | "ESCALATE";
+  sourceId: string | null;
   summary: string;
-  isFixture?: boolean;
+  isExternalCertification: boolean;
+  isLive: boolean;
 };
 
-export type ExternalAuditRecord = {
-  auditId: string;
-  verdict: AuditVerdict;
-  verdictSource: EvidenceOrigin;
-  evidence: AuditEvidence[];
-  builderSelfAssessment: boolean;
-  requiresIndependentEvidence: boolean;
-};
-
-export type AuditBoundaryDecision = {
-  ok: boolean;
-  reason: string;
-};
-
-export function isEvidenceOrigin(value: string): value is EvidenceOrigin {
-  return (EVIDENCE_ORIGINS as readonly string[]).includes(value);
+export function labelBuilderResult(input: {
+  verdict: LabeledVerdict["verdict"];
+  sourceId?: string | null;
+  summary: string;
+}): LabeledVerdict {
+  return {
+    label: "BUILDER",
+    verdict: input.verdict,
+    sourceId: input.sourceId || null,
+    summary: input.summary,
+    isExternalCertification: false,
+    isLive: false,
+  };
 }
 
-/** Fixture evidence is categorically not live evidence. */
-export function isLiveEvidence(evidence: AuditEvidence): boolean {
-  return evidence.origin === "LIVE" && evidence.isFixture !== true;
+export function labelDeterministicValidation(input: {
+  verdict: "PASS" | "FAIL" | "UNKNOWN";
+  sourceId?: string | null;
+  summary: string;
+}): LabeledVerdict {
+  return {
+    label: "DETERMINISTIC_VALIDATION",
+    verdict: input.verdict,
+    sourceId: input.sourceId || null,
+    summary: input.summary,
+    isExternalCertification: false,
+    isLive: true,
+  };
 }
 
-export function fixtureIsNotLive(evidence: AuditEvidence): AuditBoundaryDecision {
-  if (evidence.origin === "FIXTURE" && isLiveEvidence(evidence)) {
-    return { ok: false, reason: "Fixture evidence cannot be represented as LIVE" };
-  }
-  if (evidence.origin === "FIXTURE") {
-    return { ok: true, reason: "Fixture evidence is labeled FIXTURE, not LIVE" };
-  }
-  if (evidence.isFixture) {
-    return {
-      ok: false,
-      reason: "Evidence marked as fixture must use the FIXTURE origin",
-    };
-  }
-  return { ok: true, reason: "Evidence is not a fixture" };
+export function labelOpenAiIndependentReview(input: {
+  verdict: LabeledVerdict["verdict"];
+  reviewId: string;
+  summary: string;
+  live: boolean;
+}): LabeledVerdict {
+  return {
+    label: "OPENAI_INDEPENDENT_REVIEW",
+    verdict: input.verdict,
+    sourceId: input.reviewId,
+    summary: input.summary,
+    isExternalCertification: input.live,
+    isLive: input.live,
+  };
 }
 
-export function isIndependentEvidence(evidence: AuditEvidence): boolean {
-  return (
-    evidence.origin === "DETERMINISTIC_VALIDATION" ||
-    evidence.origin === "OPENAI_INDEPENDENT_REVIEW" ||
-    isLiveEvidence(evidence)
-  );
+export function labelFixtureEvidence(input: {
+  verdict: LabeledVerdict["verdict"];
+  sourceId?: string | null;
+  summary: string;
+}): LabeledVerdict {
+  return {
+    label: "FIXTURE",
+    verdict: input.verdict,
+    sourceId: input.sourceId || null,
+    summary: input.summary,
+    isExternalCertification: false,
+    isLive: false,
+  };
 }
 
 /**
- * An external PASS must be supported by an independent evidence origin when
- * the caller's policy requires it. Builder evidence alone never qualifies.
+ * External PASS requires independent evidence when policyRequiresIndependent=true.
+ * Fixture and builder self-rating never satisfy that requirement.
  */
-export function validateExternalAuditRecord(
-  record: ExternalAuditRecord,
-): AuditBoundaryDecision {
-  for (const evidence of record.evidence) {
-    const fixtureBoundary = fixtureIsNotLive(evidence);
-    if (!fixtureBoundary.ok) return fixtureBoundary;
+export function externalPassRequiresIndependent(input: {
+  policyRequiresIndependent: boolean;
+  evidence: LabeledVerdict[];
+}): { ok: boolean; reason: string; independent: LabeledVerdict | null } {
+  if (!input.policyRequiresIndependent) {
+    return { ok: true, reason: "policy_does_not_require_independent", independent: null };
   }
-
-  if (
-    record.verdict === "PASS" &&
-    record.requiresIndependentEvidence &&
-    !record.evidence.some(isIndependentEvidence)
-  ) {
+  const independent = input.evidence.find(
+    (e) =>
+      e.label === "OPENAI_INDEPENDENT_REVIEW" &&
+      e.isLive &&
+      e.isExternalCertification &&
+      (e.verdict === "APPROVE" || e.verdict === "PASS"),
+  );
+  if (!independent) {
     return {
       ok: false,
-      reason: "External PASS requires independently-originated evidence",
+      reason: "external_pass_requires_independent_live_openai_evidence",
+      independent: null,
     };
   }
+  return { ok: true, reason: "independent_evidence_present", independent };
+}
 
-  if (record.builderSelfAssessment && record.verdictSource === "BUILDER") {
-    return {
-      ok: true,
-      reason: "Builder self-assessment is labeled and is not external certification",
+export function assertNotRepresentedAsLive(v: LabeledVerdict): {
+  ok: boolean;
+  reason: string;
+} {
+  if (v.label === "FIXTURE" && v.isLive) {
+    return { ok: false, reason: "fixture_must_not_be_live" };
+  }
+  if (v.label === "BUILDER" && v.isExternalCertification) {
+    return { ok: false, reason: "builder_must_not_be_external_certification" };
+  }
+  return { ok: true, reason: "origin_labels_honest" };
+}
+
+export function formatVerdictSourceForUi(v: LabeledVerdict): string {
+  const cert = v.isExternalCertification ? "external" : "non-external";
+  const live = v.isLive ? "live" : "non-live";
+  return `${v.label} · ${v.verdict} · ${live} · ${cert}${v.sourceId ? ` · ${v.sourceId}` : ""}`;
+}
+
+export const EXTERNAL_AUDIT_FIXTURES = {
+  fixtureAsLiveBlocked: () => {
+    const bad: LabeledVerdict = {
+      label: "FIXTURE",
+      verdict: "PASS",
+      sourceId: "fix_pass",
+      summary: "fixture pass",
+      isExternalCertification: false,
+      isLive: true,
     };
-  }
-
-  return { ok: true, reason: "Evidence origins are truthfully represented" };
-}
-
-/** A source label suitable for Control Center cards and logs. */
-export function controlCenterVerdictSource(record: ExternalAuditRecord): string {
-  const source = record.verdictSource;
-  if (source === "BUILDER") {
-    return "BUILDER SELF-ASSESSMENT — not external certification";
-  }
-  if (source === "FIXTURE") {
-    return "FIXTURE — test evidence only; not LIVE";
-  }
-  if (source === "OPENAI_INDEPENDENT_REVIEW") {
-    return "OPENAI INDEPENDENT REVIEW";
-  }
-  if (source === "DETERMINISTIC_VALIDATION") {
-    return "DETERMINISTIC VALIDATION";
-  }
-  return "LIVE EVIDENCE";
-}
-
-/** Creates audit records with the origin fields retained for receipts and logs. */
-export function createExternalAuditRecord(
-  input: ExternalAuditRecord,
-): ExternalAuditRecord {
-  return {
-    ...input,
-    evidence: input.evidence.map((evidence) => ({ ...evidence })),
-  };
-}
+    return assertNotRepresentedAsLive(bad);
+  },
+  selfRatingAsExternalBlocked: () => {
+    const bad: LabeledVerdict = {
+      label: "BUILDER",
+      verdict: "PASS",
+      sourceId: "self",
+      summary: "I pass",
+      isExternalCertification: true,
+      isLive: false,
+    };
+    return assertNotRepresentedAsLive(bad);
+  },
+  independentRequired: () =>
+    externalPassRequiresIndependent({
+      policyRequiresIndependent: true,
+      evidence: [
+        labelBuilderResult({ verdict: "PASS", summary: "builder says pass" }),
+        labelFixtureEvidence({ verdict: "PASS", summary: "fixture" }),
+      ],
+    }),
+};

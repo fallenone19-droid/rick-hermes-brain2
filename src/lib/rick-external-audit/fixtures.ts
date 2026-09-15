@@ -1,4 +1,4 @@
-import type { ExternalAuditRecord } from "./index";
+import type { ExternalAuditRecord } from "./stage1";
 
 export const builderOnlyPassFixture: ExternalAuditRecord = {
   auditId: "fixture_builder_only_pass",

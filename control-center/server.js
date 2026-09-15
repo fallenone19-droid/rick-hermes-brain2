@@ -423,6 +423,14 @@ function auditDetailPage(req, res, stageId, flash = "") {
      ${cycles ? `<ul>${cycles}</ul>` : emptyState("No revision cycles recorded.")}
      <h2>OpenAI review history</h2>
      ${reviewHistory ? `<ul>${reviewHistory}</ul>` : emptyState("No matching review files.")}
+     <h2>Verdict sources</h2>
+     <p class="note">Builder self-assessment ≠ deterministic validation ≠ OpenAI independent review. Fixture evidence is never live certification.</p>
+     ${kvTable([
+       ["Builder result", "labeled BUILDER (non-external)"],
+       ["Deterministic validation", "labeled DETERMINISTIC_VALIDATION"],
+       ["OpenAI independent review", snap.latestReviewId ? `OPENAI_INDEPENDENT_REVIEW · ${snap.latestReviewId}` : "—"],
+       ["Latest decision (source)", snap.latestDecision],
+     ])}
      <h2>Test evidence</h2>
      ${tests ? `<ul>${tests}</ul>` : emptyState("No tests recorded.")}
      <h2>Receipts</h2>
