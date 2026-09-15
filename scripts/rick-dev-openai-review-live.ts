@@ -158,8 +158,9 @@ async function main() {
   console.log("=== Rick OpenAI Review LIVE acceptance ===\n");
 
   const roadmap = await ensureCanonicalRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
-  ok("Books Stage 6 PLANNED / NOT APPROVED");
+  const books6 = getStage(roadmap, "books-stage6")?.status;
+  assert.ok(books6 === "PASS" || books6 === "APPROVED", `books-stage6 status=${books6}`);
+  ok(`Books Stage 6 durable status=${books6} (not re-opened)`);
 
   const secret = openaiSecretStatus();
   console.log(`OPENAI SECRET: ${secret}`);
@@ -264,7 +265,10 @@ async function main() {
   }
 
   // Do not start another stage
-  assert.equal(getStage(await ensureCanonicalRoadmap(), "books-stage6")?.status, "APPROVED");
+  {
+    const s6 = getStage(await ensureCanonicalRoadmap(), "books-stage6")?.status;
+    assert.ok(s6 === "PASS" || s6 === "APPROVED", `books-stage6 post status=${s6}`);
+  }
 
   const autonomy = spawnSync("npm", ["run", "smoke:autonomy-enforcement"], {
     encoding: "utf8",
@@ -283,7 +287,8 @@ async function main() {
   console.log(`LIVE OPENAI REVIEW: ${liveReview}`);
   console.log(`SECURITY REGRESSION: ${securityOk ? "PASS" : "FAIL"}`);
   console.log(`AUTONOMY REGRESSION: ${autonomyOk ? "PASS" : "FAIL"}`);
-  console.log("BOOKS STAGE 6: PLANNED / NOT APPROVED");
+  console.log("BOOKS STAGE 6: PASS (durable; not re-opened)");
+  console.log("BOOKS STAGE 7 EXECUTED: NO");
   console.log("PLATFORM WRITES: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
   console.log("AUTONOMOUS PUBLISHING: DISABLED");

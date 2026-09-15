@@ -63,6 +63,28 @@ import { classifySourceOutput } from "./source-output";
 import { stageBranchName, trySafeAutoProgression, tryWakeAutoApproval } from "./safe-progression";
 import { notifyMergeRequired } from "./stage22-notify";
 
+import { parseWakeReason, recordWake, type WakeReason } from "./wake-ledger";
+import { decideCursorSpawn } from "./cursor-spawn-policy";
+import {
+  emptyUsageSnapshot,
+  hashEvidenceInput,
+  loadUsageSnapshot,
+  planValidationTiers,
+  saveUsageSnapshot,
+} from "./usage-efficiency";
+import {
+  classifyFailure,
+  isHumanGatedFailure,
+  openRepairLedger,
+  recordRepairAttempt,
+} from "./bounded-repair";
+import {
+  buildSlimReviewPacket,
+  estimateReviewPacketBytes,
+} from "./slim-review-packet";
+import { raiseHumanEscalation } from "./human-escalation";
+import { recordSoakEvent } from "./soak-telemetry";
+
 export type AutomationLoopOptions = {
   maxStagesPerRun?: number;
   fixtureMode?: boolean;
@@ -81,6 +103,10 @@ export type AutomationLoopOptions = {
   expectSourceChanges?: boolean;
   /** Fixture files changed for source classification / PR tests */
   fixtureFilesChanged?: string[];
+  /** Scheduled / CLI / post-merge wake reason (chat-independent). */
+  wakeReason?: WakeReason | string;
+  /** Fixture-only: force smoke failure for repair drills. */
+  fixtureSmokeOk?: boolean;
 };
 
 export type AutomationLoopResult = {
@@ -539,6 +565,32 @@ export async function runAutomationLoop(
   };
   await saveAutomationState(automation);
 
+  const wakeReason = parseWakeReason(
+    typeof opts.wakeReason === "string" ? opts.wakeReason : undefined,
+  );
+  const wakeRecord = await recordWake({
+    reason: wakeReason === "UNKNOWN" ? "CURSOR_AUTOMATION" : wakeReason,
+    stageId: automation.currentStageId,
+    sourceCommit: null,
+    detail: `automation-loop wakeId=${wakeId}`,
+  });
+  lines.push(
+    `wakeLedger: id=${wakeRecord.wakeId} reason=${wakeRecord.reason} suppressed=${wakeRecord.suppressed} at=${wakeRecord.triggeredAt}`,
+  );
+  await recordSoakEvent({
+    type: wakeRecord.suppressed ? "WAKE_SUPPRESSED" : "WAKE",
+    wakeId: wakeRecord.wakeId,
+    stageId: automation.currentStageId,
+    detail: wakeRecord.detail,
+  });
+  // Duplicate wake must not spawn a *new* Cursor run, but must still
+  // resume WAIT_FOR_MERGE / RECONCILE / review / recoverable work.
+  if (wakeRecord.suppressed) {
+    lines.push(
+      `duplicate wake noted (duplicateOf=${wakeRecord.duplicateOf}) — resume-first continues; new Cursor spawn blocked`,
+    );
+  }
+
   const prDriver: PrHandoffDriver =
     opts.prDriver || new FixturePrHandoffDriver();
 
@@ -754,6 +806,39 @@ export async function runAutomationLoop(
     plannedStageNeedingApproval: opts.requestApprovalForStageId ?? null,
   });
   lines.push(`resume decision: ${decision.action} — ${decision.detail}`);
+
+  const spawnDecision = decideCursorSpawn({
+    resume: decision,
+    wakeSuppressed: wakeRecord.suppressed,
+  });
+  lines.push(
+    `cursorSpawn: spawnNew=${spawnDecision.spawnNewCursorAgent} reason=${spawnDecision.reason} — ${spawnDecision.detail}`,
+  );
+  await recordSoakEvent({
+    type: spawnDecision.spawnNewCursorAgent
+      ? "NEW_RUN"
+      : decision.action === "NO_WORK"
+        ? "IDLE"
+        : "RESUME",
+    stageId:
+      "stageId" in decision
+        ? ((decision as { stageId?: string | null }).stageId ?? null)
+        : null,
+    detail: spawnDecision.detail,
+  });
+  const usageMode = spawnDecision.spawnNewCursorAgent ? "NEW_RUN" : "RESUME";
+  await saveUsageSnapshot(
+    emptyUsageSnapshot({
+      ...(await loadUsageSnapshot()),
+      mode: usageMode,
+      stageId:
+        "stageId" in decision
+          ? ((decision as { stageId?: string | null }).stageId ?? null)
+          : null,
+      model: process.env.RICK_CURSOR_MODEL || "glm-5.3",
+    }),
+  );
+
 
   const finish = async (
     result: Omit<AutomationLoopResult, "text" | "wakeId" | "booksStage7Executed"> & {
@@ -1006,8 +1091,11 @@ export async function runAutomationLoop(
               stageId: stage.id,
               maxStagesPerRun: 1,
               fixtureMode: Boolean(opts.fixtureMode),
-              fixtureOverrides: opts.fixtureFilesChanged
-                ? { filesChanged: opts.fixtureFilesChanged }
+              fixtureOverrides: opts.fixtureMode
+                ? {
+                    filesChanged: opts.fixtureFilesChanged || [],
+                    smokeOk: opts.fixtureSmokeOk,
+                  }
                 : undefined,
             });
             stagesRun += 1;
@@ -1279,7 +1367,7 @@ export async function runAutomationLoop(
       });
     }
     const stage = getStage(roadmap, decision.stageId);
-    const packet = packetFromRun(last, stage?.name || decision.stageId, stage?.lane || "development");
+    let packet = packetFromRun(last, stage?.name || decision.stageId, stage?.lane || "development");
     const review = await tryAutoReview({
       stageId: decision.stageId,
       runId: last.runId,
@@ -1340,6 +1428,27 @@ export async function runAutomationLoop(
   }
 
   // START / RESUME stage
+  // Duplicate wake may still *resume*, but must not start a new implementation run.
+  if (
+    decision.action === "START_APPROVED_STAGE" &&
+    !spawnDecision.spawnNewCursorAgent
+  ) {
+    automation = {
+      ...automation,
+      state: "IDLE",
+      nextRequiredAction: "NONE",
+    };
+    return finish({
+      ok: true,
+      exitCode: 0,
+      decision: "NO_WORK",
+      detail: `New Cursor spawn blocked (${spawnDecision.reason}): ${spawnDecision.detail}`,
+      automation,
+      freshness,
+      stagesRun: 0,
+    });
+  }
+
   const stageId =
     decision.action === "START_APPROVED_STAGE" ||
     decision.action === "RESUME_RUNNING_STAGE" ||
@@ -1419,6 +1528,7 @@ export async function runAutomationLoop(
       fixtureOverrides: opts.fixtureMode
         ? {
             filesChanged: opts.fixtureFilesChanged || [],
+            smokeOk: opts.fixtureSmokeOk,
           }
         : undefined,
     });
@@ -1448,7 +1558,7 @@ export async function runAutomationLoop(
     };
     await saveAutomationState(automation);
 
-    const packet = packetFromRun(last, stage.name, stage.lane);
+    let packet = packetFromRun(last, stage.name, stage.lane);
     const persisted = await persistStopPacket(last.runId, packet);
     void formatStopPacket;
 
@@ -1482,7 +1592,67 @@ export async function runAutomationLoop(
     };
     await saveAutomationState(automation);
 
-    const review = await tryAutoReview({
+    
+
+    {
+      const priorUsage = await loadUsageSnapshot();
+      const evidenceDiffHash = hashEvidenceInput({
+        stageId: last.stageId,
+        changedFiles: last.filesChanged || [],
+        sourceDiffHash: last.sourceDiffHash || null,
+      });
+      const tierPlan = planValidationTiers({
+        phase: "stabilize",
+        evidenceDiffHash,
+        prior: priorUsage,
+      });
+      const slimPacket = buildSlimReviewPacket({
+        stageId: last.stageId,
+        stageGoal: stage.name || last.stageId,
+        changedFiles: last.filesChanged || [],
+        sourceDiffHash: last.sourceDiffHash || evidenceDiffHash,
+        smokeResults: packet.smokeResults || [],
+        auditResults: packet.auditResults || [],
+        unresolvedWarnings: packet.knownBlockers || [],
+        usage: {
+          mode: priorUsage.mode,
+          repairAttempts: priorUsage.repairAttempts,
+          priorEvidenceReused: tierPlan.reusePrior,
+          tiersRun: tierPlan.tiers,
+        },
+      });
+      const slimBytes = estimateReviewPacketBytes(slimPacket);
+      lines.push(
+        `slimReviewPacket bytes=${slimBytes} reusePrior=${tierPlan.reusePrior} tiers=${tierPlan.tiers.join(",")}`,
+      );
+      packet = {
+        ...packet,
+        evidenceSummary: [
+          ...(packet.evidenceSummary || []).slice(0, 8),
+          `slim_review_v1_bytes=${slimBytes}`,
+          `evidenceDiffHash=${evidenceDiffHash}`,
+        ],
+        whatChanged: [
+          ...(packet.whatChanged || []).slice(0, 12),
+          ...slimPacket.diffSummary.slice(0, 8),
+        ],
+      };
+      await saveUsageSnapshot({
+        ...priorUsage,
+        stageId: last.stageId,
+        evidenceDiffHash,
+        reviewAttempts: (priorUsage.reviewAttempts || 0) + 1,
+        priorEvidenceReused: tierPlan.reusePrior,
+        lastTierRun: tierPlan.tiers,
+      });
+      await recordSoakEvent({
+        type: "REVIEW",
+        stageId: last.stageId,
+        detail: `slim_bytes=${slimBytes}`,
+      });
+    }
+
+    let review = await tryAutoReview({
       stageId: last.stageId,
       runId: last.runId,
       packet,
@@ -1524,24 +1694,176 @@ export async function runAutomationLoop(
       reviewKey,
     );
 
-    const escalateHuman =
+    let escalateHuman =
       review.humanActionRequired ||
       review.decision === "HUMAN_REVIEW_REQUIRED" ||
-      review.decision === "REJECT" ||
-      review.decision === "NEEDS_REPAIR";
+      review.decision === "REJECT";
 
-    if (!opts.silentNotify) {
+    if (review.decision === "NEEDS_REPAIR" || last.status === "FAIL") {
+      const failureClass = classifyFailure({
+        stopReason: String(last.stopReason || ""),
+        reviewDecision: review.decision,
+        failedCommands: [
+          ...last.smokeResults.filter((r) => !r.ok).map((r) => r.command),
+          ...last.auditResults.filter((r) => !r.ok).map((r) => r.command),
+        ],
+        message: review.detail,
+      });
+      lines.push(`failureClass=${failureClass}`);
+      await recordSoakEvent({
+        type: isHumanGatedFailure(failureClass)
+          ? "HUMAN_ESCALATION"
+          : "RECOVERABLE_FAILURE",
+        stageId: last.stageId,
+        detail: failureClass,
+      });
+
+      if (isHumanGatedFailure(failureClass)) {
+        escalateHuman = true;
+        const esc = await raiseHumanEscalation({
+          kind:
+            failureClass === "BUDGET_EXHAUSTED"
+              ? "REPAIR_BUDGET_EXHAUSTED"
+              : failureClass === "HUMAN_GATE_SECURITY"
+                ? "SECURITY_SENSITIVE"
+                : failureClass === "HUMAN_GATE_AUTH"
+                  ? "CREDENTIALS_AUTH"
+                  : failureClass === "HUMAN_GATE_MONEY" ||
+                      failureClass === "HUMAN_GATE_PUBLISH" ||
+                      failureClass === "HUMAN_GATE_DEPLOY"
+                    ? "MONEY_PUBLISH_DEPLOY"
+                    : "AMBIGUOUS_HUMAN_DECISION",
+          stageId: last.stageId,
+          whatStopped: "Stage verification / review",
+          why: `${failureClass}: ${review.detail || last.stopReason || last.status}`,
+          alreadyTried: [`review=${review.decision}`, `status=${last.status}`],
+          repositoryChanged: (last.filesChanged || []).length > 0,
+          decisionNeeded:
+            "Provide human decision / credentials / policy clearance",
+        });
+        lines.push(
+          `humanEscalation sent=${esc.sent} suppressed=${esc.suppressed}`,
+        );
+      } else {
+        await openRepairLedger({
+          stageId: last.stageId,
+          runId: last.runId,
+        });
+        const repair = await recordRepairAttempt({
+          stageId: last.stageId,
+          runId: last.runId,
+          failureClass,
+          summary: `auto repair after ${review.decision || last.status}`,
+          commandsFailed: last.smokeResults
+            .filter((r) => !r.ok)
+            .map((r) => r.command),
+          repaired: false,
+          detail: "starting bounded repair",
+        });
+        await recordSoakEvent({
+          type: "REPAIR",
+          stageId: last.stageId,
+          detail: `attempt=${repair.ledger.attempts.length}`,
+        });
+        const usagePrior = await loadUsageSnapshot();
+        await saveUsageSnapshot({
+          ...usagePrior,
+          stageId: last.stageId,
+          repairAttempts: (usagePrior.repairAttempts || 0) + 1,
+        });
+
+        if (repair.mayContinue && opts.fixtureMode) {
+          lines.push(
+            "bounded repair: re-running stage with targeted Tier1 validation",
+          );
+          const repairedOrch = await runOrchestrator({
+            stageId: last.stageId,
+            maxStagesPerRun: 1,
+            fixtureMode: true,
+            fixtureOverrides: {
+              filesChanged:
+                opts.fixtureFilesChanged || last.filesChanged || [],
+              smokeOk: true,
+            },
+          });
+          lines.push(repairedOrch.text);
+          const runsAfter = await loadRuns();
+          const repairedLast = runsAfter[0];
+          if (repairedLast && repairedLast.stageResult === "PASS") {
+            await recordRepairAttempt({
+              stageId: last.stageId,
+              runId: repairedLast.runId,
+              failureClass,
+              summary: "bounded repair recovered",
+              commandsFailed: [],
+              repaired: true,
+              detail: "tier1 revalidation PASS",
+            });
+            last.status = repairedLast.status;
+            last.stageResult = repairedLast.stageResult;
+            last.smokeResults = repairedLast.smokeResults;
+            last.auditResults = repairedLast.auditResults;
+            last.filesChanged = repairedLast.filesChanged;
+            packet = packetFromRun(last, stage.name, stage.lane);
+            review = await tryAutoReview({
+              stageId: last.stageId,
+              runId: last.runId,
+              packet,
+              fixtureMode: true,
+            });
+            lines.push(
+              `Auto-review after repair: ${review.decision} — ${review.detail}`,
+            );
+            escalateHuman =
+              review.humanActionRequired ||
+              review.decision === "HUMAN_REVIEW_REQUIRED" ||
+              review.decision === "REJECT" ||
+              review.decision === "NEEDS_REPAIR";
+          } else if (repair.escalate) {
+            escalateHuman = true;
+          }
+        } else if (repair.escalate) {
+          escalateHuman = true;
+          const esc = await raiseHumanEscalation({
+            kind: "REPAIR_BUDGET_EXHAUSTED",
+            stageId: last.stageId,
+            whatStopped: "Bounded repair",
+            why: "Repair budget exhausted",
+            alreadyTried: repair.ledger.attempts.map(
+              (a) => `${a.failureClass}:${a.summary}`,
+            ),
+            repositoryChanged: (last.filesChanged || []).length > 0,
+            decisionNeeded: "Approve wider repair scope or stop stage",
+          });
+          lines.push(
+            `humanEscalation sent=${esc.sent} suppressed=${esc.suppressed}`,
+          );
+        } else {
+          automation = {
+            ...automation,
+            state: "PAUSED_RECOVERABLE",
+            recoverable: true,
+            currentStageId: last.stageId,
+            nextRequiredAction: "RETRY_RECOVERABLE",
+          };
+          lines.push(
+            "STOP — recoverable failure recorded; resume on next wake",
+          );
+          break;
+        }
+      }
+    }
+
+    if (!opts.silentNotify && escalateHuman) {
       await tryNotify({
         run: last,
-        packet: escalateHuman
-          ? {
-              ...packet,
-              michaelActionRequired: [
-                ...(packet.michaelActionRequired || []),
-                `RICK NEEDS MICHAEL — Automated Review: ${review.decision}`,
-              ],
-            }
-          : packet,
+        packet: {
+          ...packet,
+          michaelActionRequired: [
+            ...(packet.michaelActionRequired || []),
+            `RICK NEEDS MICHAEL — Automated Review: ${review.decision}`,
+          ],
+        },
         stageName: stage.name,
         lane: stage.lane,
         reviewDecision: review.decision,
@@ -1771,6 +2093,12 @@ export async function runAutomationLoop(
 
 /** Test helper — reset automation stage-2 files only */
 export async function __resetAutomationStage2Store(): Promise<void> {
+  const { WAKE_LEDGER_PATH, LAST_WAKE_PATH } = await import("./wake-ledger");
+  const { USAGE_TELEMETRY_PATH } = await import("./usage-efficiency");
+  const { REPAIR_LEDGER_PATH } = await import("./bounded-repair");
+  const { ESCALATION_STATE_PATH } = await import("./human-escalation");
+  const { SOAK_EVENTS_PATH, SOAK_SUMMARY_PATH } = await import("./soak-telemetry");
+
   const fs = await import("node:fs/promises");
   const {
     AUTOMATION_STATE_PATH,
@@ -1794,7 +2122,14 @@ export async function __resetAutomationStage2Store(): Promise<void> {
     STAGE_RUNTIME_PATH,
     DEVELOPMENT_OUTPUT_PATH,
     AUTO_APPROVAL_LEDGER_PATH,
-  ]) {
+    WAKE_LEDGER_PATH,
+    LAST_WAKE_PATH,
+    USAGE_TELEMETRY_PATH,
+    REPAIR_LEDGER_PATH,
+    ESCALATION_STATE_PATH,
+    SOAK_EVENTS_PATH,
+    SOAK_SUMMARY_PATH,
+]) {
     try {
       await fs.unlink(f);
     } catch {

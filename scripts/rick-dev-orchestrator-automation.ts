@@ -27,6 +27,7 @@ async function main() {
     argv.includes("--reset-to-main") ||
     process.env.RICK_AUTOMATION_RESET_TO_MAIN === "1" ||
     process.env.RICK_DEV_AUTOMATION === "1";
+  const wakeReason = argv.find((a) => a.startsWith("--wake-reason="))?.slice("--wake-reason=".length);
   const requestApprovalFor = argv
     .find((a) => a.startsWith("--request-approval="))
     ?.slice("--request-approval=".length);
@@ -38,6 +39,7 @@ async function main() {
     forceResetToOriginMain: forceReset ? true : undefined,
     capacityAvailable: !argv.includes("--no-capacity"),
     requestApprovalForStageId: requestApprovalFor || null,
+    wakeReason: wakeReason || (fixtureMode ? "ACCEPTANCE_FIXTURE" : "MANUAL_CLI"),
   });
 
   console.log(result.text);
