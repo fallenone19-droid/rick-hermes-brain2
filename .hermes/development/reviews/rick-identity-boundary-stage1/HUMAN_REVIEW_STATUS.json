@@ -1,0 +1,16 @@
+{
+  "HUMAN_REVIEW_STATUS": "WAITING_HUMAN",
+  "stageId": "rick-identity-boundary-stage1",
+  "classification": "SENSITIVE_HUMAN_REQUIRED",
+  "packetPath": ".hermes/development/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_PACKET.md",
+  "IMPLEMENTATION_STARTED": false,
+  "IMPLEMENTATION_PR": null,
+  "AUTHORITY_IMPACT": "NO_EXPANSION",
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "HOURLY_POLLING_STATUS": "OFF",
+  "CONTROLLER_STATUS": "WAITING_HUMAN",
+  "NEXT_CANONICAL_STAGE": "rick-identity-boundary-stage1",
+  "RECOMMENDED_HUMAN_DECISION": "APPROVE_PACKET_OR_REQUEST_REVISIONS",
+  "DO_NOT_IMPLEMENT": true,
+  "DO_NOT_START_BUSINESS_OPERATIONS_GATE_STAGE": true
+}
