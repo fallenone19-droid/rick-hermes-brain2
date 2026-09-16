@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "auditId": "947712e5be3f62d1",
+  "stageId": "fixture-pass-stage",
+  "title": "Fixture PASS",
+  "startedAt": null,
+  "completedAt": "2026-09-16T13:49:45.619Z",
+  "sourceBaseline": null,
+  "pr": 99,
+  "mergeCommit": "deadbeef",
+  "changedFiles": [],
+  "testResults": {
+    "t": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_pass"
+  ],
+  "revisionCycles": [],
+  "issuesFound": [],
+  "repairsMade": [],
+  "reviewedDiffHash": "hh",
+  "finalDiffHash": "hh",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE unchanged",
+    "No spend/publish/deploy enabled"
+  ],
+  "authorityImpact": [
+    "Standing development authority continuous mode"
+  ],
+  "knownLimitations": [],
+  "receipts": [],
+  "usageTelemetry": {},
+  "finalPassEvidence": [
+    "mergeCommit=deadbeef",
+    "review=sup_pass",
+    "hash=hh"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null,
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}

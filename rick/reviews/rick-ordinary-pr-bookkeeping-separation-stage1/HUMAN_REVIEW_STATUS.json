@@ -1,5 +1,5 @@
 {
-  "HUMAN_REVIEW_STATUS": "APPROVED_IMPLEMENTING",
+  "HUMAN_REVIEW_STATUS": "PASS",
   "PACKET_REVISION": 2,
   "stageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
   "classification": "SENSITIVE_HUMAN_REQUIRED",
@@ -16,5 +16,11 @@
   "HOURLY_POLLING_STATUS": "OFF",
   "DO_NOT_START_AGENT_COLLABORATION": true,
   "DO_NOT_START_BUSINESS_OPERATIONS_GATE": true,
-  "NEXT_AFTER_THIS_STAGE_PASS": "rick-agent-collaboration-stage1"
+  "NEXT_AFTER_THIS_STAGE_PASS": "rick-agent-collaboration-stage1",
+  "POST_MERGE_STATUS": "PASS",
+  "MERGE_COMMIT": "764d4bffe348065f517968ee9f316b01d57cbee2",
+  "OPENAI_REVIEW_ID": "sup_f77658c5ec9374d0",
+  "FINAL_DIFF_HASH": "d3b21a4092fd18d1a51ab61f443af5508a1e8a9458ed753157920ae2bcc485b8",
+  "NEXT_CANONICAL_STAGE": "rick-agent-collaboration-stage1",
+  "AUTHORITY_EXPANSION": "NO"
 }

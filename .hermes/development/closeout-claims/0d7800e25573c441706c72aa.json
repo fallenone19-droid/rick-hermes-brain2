@@ -1,0 +1,16 @@
+{
+  "claimId": "cclaim_89b1d384af3bbd7a",
+  "stageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
+  "implementationPr": "75",
+  "implementationMergeCommit": "764d4bffe348065f517968ee9f316b01d57cbee2",
+  "implementationReviewedDiffHash": "d3b21a4092fd18d1a51ab61f443af5508a1e8a9458ed753157920ae2bcc485b8",
+  "openAiReviewId": "sup_f77658c5ec9374d0",
+  "expectedBaseCommit": "764d4bffe348065f517968ee9f316b01d57cbee2",
+  "expectedDurableStateHash": "2d1ac3b440a9e758bbebcb983c8d237705fcb65e3fb4d8a64ee2f0698281dd87",
+  "validatorVersion": "1.0.0",
+  "claimantRunId": "postmerge_pr75_178842",
+  "claimedAt": "2026-09-16T13:52:04.425Z",
+  "expiresAt": "2026-09-16T14:07:04.425Z",
+  "status": "CONSUMED",
+  "lifecycle": "CLOSEOUT_VERIFIED"
+}
