@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-business-operations-gate-stage1 = PASS
-Updated: decisionC=KEEP_CLOSED roadmap=R3_REVISED waiting=LIVE_OPS_PREREQUISITES_REGISTRATION_DECISION_REQUIRED merge=b939bbf76b83dacdd4b30e621b338ec7536c97a4
+Current: live-ops-prerequisites = REGISTERED
+Updated: next=rick-host-perimeter-attestation-stage1 waiting=HUMAN_REVIEW_BEFORE_IMPLEMENT bog=CLOSED decisionC=KEEP_CLOSED
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-business-operations-gate-stage1` (PR #81) — Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; live-ops roadmap R3 revised (classifications locked); WAITING_HUMAN: registration decision; hourly polling OFF
+**Current:** **REGISTERED** — live-ops prerequisites 580→605; next `rick-host-perimeter-attestation-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (do not implement); Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

@@ -1,0 +1,66 @@
+{
+  "id": "rick-cloud-local-secure-transport-stage1",
+  "name": "Rick Cloud Local Secure Transport — Stage 1",
+  "lane": "development",
+  "goal": "Define and later verify Cloud↔Local secure transport contract. Registration only.",
+  "requirements": [
+    "SENSITIVE_HUMAN_REQUIRED — human review before implementation",
+    "Cloud↔Local secure transport contract + verification model",
+    "no always-on daemon without separate approval when implemented",
+    "BUSINESS_OPERATIONS_GATE remains CLOSED",
+    "registration does not authorize implementation"
+  ],
+  "deliverables": [
+    "stage registered PLANNED only"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not grant Decision D live authority",
+    "do not enable commercial transaction controls",
+    "do not enable production rollout controls",
+    "do not alter standing-authority classification policy",
+    "do not alter Charter L3/L4 lists",
+    "do not perform real commercial actions",
+    "do not implement beyond registration unless separately authorized",
+    "do not open BUSINESS_OPERATIONS_GATE",
+    "do not perform real business operations",
+    "do not auto-start this stage",
+    "do not implement this stage in the registration PR"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-cloud-local-secure-transport-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-cloud-local-secure-transport-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "REGISTRATION_ONLY: YES",
+    "BUSINESS_OPERATIONS_GATE: CLOSED"
+  ],
+  "scoreAreas": [
+    "Security",
+    "Automation"
+  ],
+  "stopCondition": "WAITING_HUMAN before implementation",
+  "requiresHumanReview": true,
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-cloud-local-secure-transport/",
+    "scripts/rick-cloud-local-secure-transport",
+    ".hermes/development/stages/rick-cloud-local-secure-transport-stage1.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-business-operations-gate/gate-state.ts",
+    "rick/CHARTER.md"
+  ]
+}

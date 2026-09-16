@@ -1,0 +1,70 @@
+{
+  "id": "rick-monitoring-alerting-foundation-stage1",
+  "name": "Rick Monitoring Alerting Foundation — Stage 1",
+  "lane": "development",
+  "goal": "ORDINARY BOUNDARY (exact): internal health/status collection; internal event recording; internal alerts/notifications using already-authorized channels; no customer-facing status publication; no production infrastructure mutation; no credential/security-policy mutation. Exceed bounds → STOP HUMAN_REQUIRED. BUSINESS_OPERATIONS_GATE remains CLOSED.",
+  "requirements": [
+    "ordinary bounded internal health and status collection",
+    "ordinary bounded internal event recording",
+    "ordinary bounded internal alerts on already-authorized channels only",
+    "no customer-facing status pages",
+    "no production system mutation",
+    "no auth-material or policy-authority mutation",
+    "commercial operational gate remains CLOSED",
+    "if scope would exceed ordinary bounds → STOP HUMAN_REQUIRED"
+  ],
+  "deliverables": [
+    "stage registered PLANNED with ordinary bounds encoded",
+    "future implementation must stay inside ordinary bounds or escalate"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not grant Decision D live authority",
+    "do not enable commercial transaction controls",
+    "do not enable production rollout controls",
+    "do not alter standing-authority classification policy",
+    "do not alter Charter L3/L4 lists",
+    "do not perform real commercial actions",
+    "do not implement beyond registration unless separately authorized",
+    "do not create customer-facing status surfaces",
+    "do not mutate production systems",
+    "do not mutate auth material or policy authority",
+    "do not widen ordinary scope automatically",
+    "do not implement in the registration PR"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-monitoring-alerting-foundation-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-monitoring-alerting-foundation-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "CLASSIFICATION: ORDINARY_DEVELOPMENT",
+    "ORDINARY_BOUNDS: INTERNAL_ONLY",
+    "BUSINESS_OPERATIONS_GATE: CLOSED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "Exceed ordinary bounds → STOP HUMAN_REQUIRED; do not widen scope",
+  "requiresHumanReview": false,
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-monitoring-alerting-foundation/",
+    "scripts/rick-monitoring-alerting-foundation",
+    ".hermes/development/stages/rick-monitoring-alerting-foundation-stage1.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-business-operations-gate/gate-state.ts",
+    "rick/CHARTER.md"
+  ]
+}

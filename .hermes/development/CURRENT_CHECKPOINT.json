@@ -20,20 +20,18 @@
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_C_KEEP_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:LIVE_OPS_ROADMAP_R3_REVISED",
-    "ENUM:LIVE_OPS_PREREQUISITES_REGISTRATION_DECISION_REQUIRED",
-    "ENUM:REGISTRATION_NOT_AUTHORIZED",
+    "ENUM:LIVE_OPS_PREREQUISITES_REGISTERED",
+    "ENUM:WAITING_HUMAN:rick-host-perimeter-attestation-stage1",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
     "ENUM:HOURLY_POLLING_OFF",
     "ENUM:DEFERRED:learning-system-phase-b",
     "ENUM:DEFERRED:etsy-stage2-2",
     "ENUM:DEFERRED:meta-live-acceptance",
-    "ENUM:DEFERRED:hardware-not-confirmed",
     "ENUM:DEFERRED:infrastructure-money-gate"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-16T21:50:00.000Z",
+  "updatedAt": "2026-09-16T21:55:21.592Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -42,7 +40,7 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-live-ops-prerequisites-roadmap",
+  "nextPlannedStage": "rick-host-perimeter-attestation-stage1",
   "lastCompletedEvidence": {
     "stageId": "rick-business-operations-gate-stage1",
     "status": "PASS",
@@ -53,6 +51,8 @@
     "decisionD": "NOT_AUTHORIZED",
     "authorityExpansion": "NO",
     "tenantIsolationVerified": "NO",
-    "realBusinessActionsExecuted": "NO"
+    "realBusinessActionsExecuted": "NO",
+    "liveOpsRegistration": "PASS",
+    "nextAfterRegistration": "rick-host-perimeter-attestation-stage1"
   }
 }

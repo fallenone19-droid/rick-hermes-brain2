@@ -1,12 +1,14 @@
 # ROADMAP PROPOSAL — Live-Ops Prerequisites (REVISED — R3)
 
-**Status:** WAITING_HUMAN — revised packet; **do not register yet**  
+**Status:** REGISTRATION AUTHORIZED (REG-1) — stages registered PLANNED; implementation NOT authorized for sensitive stages
 **Revision:** OPTION R3 — REVISE (Michael 2026-09-16)  
 **Trigger:** Decision C = **KEEP_CLOSED**  
 **Constraint:** `BUSINESS_OPERATIONS_GATE` stays **CLOSED**; Decision D stays **NOT_AUTHORIZED**  
 
 ```
-ROADMAP_REVISION_STATUS = WAITING_HUMAN
+ROADMAP_REVISION_STATUS = REGISTERED
+REGISTRATION_STATUS = PASS
+IMPLEMENTATION_STATUS = NOT_AUTHORIZED (sensitive); ordinary later within bounds only
 DIRECTION_IN_PRINCIPLE = APPROVED
 REGISTRATION = NOT_AUTHORIZED
 IMPLEMENTATION = NOT_AUTHORIZED

@@ -1,0 +1,39 @@
+{
+  "ROADMAP_REGISTRATION_STATUS": "PASS",
+  "REGISTERED_STAGE_IDS": [
+    "rick-host-perimeter-attestation-stage1",
+    "rick-worker-sandbox-isolation-stage1",
+    "rick-cloud-local-secure-transport-stage1",
+    "rick-monitoring-alerting-foundation-stage1",
+    "rick-recovery-validation-stage1",
+    "rick-tenant-isolation-verification-stage1"
+  ],
+  "STAGE_ORDER": [
+    "rick-host-perimeter-attestation-stage1",
+    "rick-worker-sandbox-isolation-stage1",
+    "rick-cloud-local-secure-transport-stage1",
+    "rick-monitoring-alerting-foundation-stage1",
+    "rick-recovery-validation-stage1",
+    "rick-tenant-isolation-verification-stage1"
+  ],
+  "DEPENDENCY_CHAIN": "580→585→590→595→600→605",
+  "STAGE_CLASSIFICATIONS": {
+    "rick-host-perimeter-attestation-stage1": "SENSITIVE_HUMAN_REQUIRED",
+    "rick-worker-sandbox-isolation-stage1": "SENSITIVE_HUMAN_REQUIRED",
+    "rick-cloud-local-secure-transport-stage1": "SENSITIVE_HUMAN_REQUIRED",
+    "rick-monitoring-alerting-foundation-stage1": "ORDINARY_DEVELOPMENT",
+    "rick-recovery-validation-stage1": "ORDINARY_DEVELOPMENT",
+    "rick-tenant-isolation-verification-stage1": "SENSITIVE_HUMAN_REQUIRED"
+  },
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "GATE_OPEN_DECISION_C": "KEEP_CLOSED",
+  "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
+  "AUTHORITY_EXPANSION": "NO",
+  "TENANT_ISOLATION_VERIFIED": "NO",
+  "NEXT_STAGE_AFTER_MERGE": "rick-host-perimeter-attestation-stage1",
+  "NEXT_STAGE_CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
+  "IMPLEMENTATION_STARTED": false,
+  "MERGE_ELIGIBILITY": "READY_FOR_HUMAN_MERGE",
+  "AUTO_MERGE": false,
+  "updatedAt": "2026-09-16T21:55:21.592Z"
+}

@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T13:08:10.927Z",
-  "currentStageId": "rick-business-operations-gate-stage1",
+  "updatedAt": "2026-09-16T21:55:20.381Z",
+  "currentStageId": "rick-host-perimeter-attestation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1754,9 +1754,212 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PASS / COMPLETED — human-merged PR #81 (b939bbf76b83dacdd4b30e621b338ec7536c97a4); Stage 1 foundation PASS; CANONICAL_GATE_STATE=CLOSED; GATE_OPEN_DECISION_C=KEEP_CLOSED (Michael human decision 2026-09-16); LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO; TENANT_ISOLATION_VERIFIED=NO; REAL_BUSINESS_ACTIONS_EXECUTED=NO. Do not open BOG. Do not grant live business authority. Next human decision: live-ops prerequisites roadmap proposal (rick/reviews/rick-live-ops-prerequisites/ROADMAP_PROPOSAL.md).",
+      "notes": "PASS / COMPLETED — PR #81 foundation; CANONICAL_GATE_STATE=CLOSED; GATE_OPEN_DECISION_C=KEEP_CLOSED; LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO; TENANT_ISOLATION_VERIFIED=NO. Do not open BOG. Live-ops prerequisites registered after this stage.",
       "completedAt": "2026-09-16T21:20:00.000Z",
       "reviewApproved": true
+    },
+    {
+      "id": "rick-host-perimeter-attestation-stage1",
+      "name": "Rick Host Perimeter Attestation — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 580,
+      "dependsOn": [
+        "rick-business-operations-gate-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-host-perimeter-attestation-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-host-perimeter-attestation-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-host-perimeter-attestation-stage1.json",
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Host perimeter / firewall attestation. Do NOT auto-start. Do NOT implement until separate human review APPROVES. BUSINESS_OPERATIONS_GATE stays CLOSED. Decision D NOT_AUTHORIZED."
+    },
+    {
+      "id": "rick-worker-sandbox-isolation-stage1",
+      "name": "Rick Worker Sandbox Isolation — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 585,
+      "dependsOn": [
+        "rick-host-perimeter-attestation-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-worker-sandbox-isolation-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-worker-sandbox-isolation-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-host-perimeter-attestation-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-worker-sandbox-isolation-stage1.json",
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Worker sandbox isolation boundary. Do NOT implement until separate human review. BOG CLOSED."
+    },
+    {
+      "id": "rick-cloud-local-secure-transport-stage1",
+      "name": "Rick Cloud Local Secure Transport — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 590,
+      "dependsOn": [
+        "rick-worker-sandbox-isolation-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-cloud-local-secure-transport-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-cloud-local-secure-transport-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-worker-sandbox-isolation-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-cloud-local-secure-transport-stage1.json",
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Cloud↔Local secure transport. Do NOT implement until separate human review. BOG CLOSED."
+    },
+    {
+      "id": "rick-monitoring-alerting-foundation-stage1",
+      "name": "Rick Monitoring Alerting Foundation — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 595,
+      "dependsOn": [
+        "rick-cloud-local-secure-transport-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-monitoring-alerting-foundation-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-monitoring-alerting-foundation-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-cloud-local-secure-transport-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-monitoring-alerting-foundation-stage1.json",
+      "notes": "PLANNED ORDINARY_DEVELOPMENT — bounded internal monitoring/alerting foundation. Registration only in this PR. Later autonomous work only within approved ordinary bounds. Gate stays CLOSED."
+    },
+    {
+      "id": "rick-recovery-validation-stage1",
+      "name": "Rick Recovery Validation — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 600,
+      "dependsOn": [
+        "rick-monitoring-alerting-foundation-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-recovery-validation-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-recovery-validation-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-monitoring-alerting-foundation-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-recovery-validation-stage1.json",
+      "notes": "PLANNED ORDINARY_DEVELOPMENT — fixture/sandbox recovery validation only. Registration only in this PR. Live overwrite paths require HUMAN_REQUIRED. Gate stays CLOSED."
+    },
+    {
+      "id": "rick-tenant-isolation-verification-stage1",
+      "name": "Rick Tenant Isolation Verification — Stage 1",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 605,
+      "dependsOn": [
+        "rick-recovery-validation-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-tenant-isolation-verification-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-tenant-isolation-verification-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-recovery-validation-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-tenant-isolation-verification-stage1.json",
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Tenant isolation verification. TENANT_ISOLATION_VERIFIED stays NO until evidence + human acceptance. Do NOT implement until separate human review. BOG CLOSED."
     },
     {
       "smokeCommands": [],
