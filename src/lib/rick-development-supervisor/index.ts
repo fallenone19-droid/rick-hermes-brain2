@@ -101,3 +101,14 @@ export {
   DEFAULT_RUN_AUDIT_ARTIFACT_PATH,
   type RunAuditInput,
 } from "./run-audit";
+export {
+  writeRickRunHandoff,
+  formatRickRunHandoffMarkdown,
+  formatHandoffEndBanner,
+  buildHandoffArtifactPath,
+  ARTIFACTS_DIR,
+  LATEST_HANDOFF_POINTER_PATH,
+  type RickRunHandoffInput,
+  type HandoffCurrentResult,
+  type WriteHandoffResult,
+} from "./run-handoff";

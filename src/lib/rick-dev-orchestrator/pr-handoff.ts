@@ -20,6 +20,7 @@ import {
   VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID,
 } from "./merge-policy";
 import type { StageSpec } from "./contracts";
+import { tryAcquireMergeClaim } from "@/lib/rick-auto-merge-safe-class";
 
 function readPackageJsonAt(ref: string | null): Record<string, unknown> | null {
   try {
@@ -663,6 +664,38 @@ export async function attemptSafeAutoMerge(opts: {
   }
 
   const policy = buildPolicy();
+
+  // Safe Class Stage 1: durable single-winner merge claim before forge merge.
+  if (policy.eligible && existing.prId && existing.reviewedDiffHash) {
+    const claim = tryAcquireMergeClaim({
+      stageId: opts.stage.id,
+      prId: String(existing.prId),
+      reviewedDiffHash: String(existing.reviewedDiffHash),
+      headCommit: String(opts.sourceCommit || existing.baseCommit || "unknown"),
+      claimantRunId: `run_${opts.stage.id}_${process.pid}`,
+    });
+    if (!claim.won) {
+      const next: DevelopmentOutputManifest = {
+        ...existing,
+        status: "MERGE_PENDING",
+        mergeEligible: false,
+        mergeDecision: "HUMAN",
+        mergeReason: `MERGE_CLAIM_LOST: ${claim.reason}`,
+        mergeState: "WAITING",
+        autoMergeEnabled: false,
+        blockedReasons: [...existing.blockedReasons, "MERGE_CLAIM_LOST"],
+      };
+      await saveDevelopmentOutput(next);
+      return {
+        ok: false,
+        detail: `AUTO-MERGE DENIED: merge claim lost (${claim.reason})`,
+        manifest: next,
+        autoMerged: false,
+        policy,
+      };
+    }
+  }
+
   if (!policy.eligible) {
     const next: DevelopmentOutputManifest = {
       ...existing,

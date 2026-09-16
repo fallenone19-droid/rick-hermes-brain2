@@ -193,8 +193,8 @@ function mergeCtx(
 
 async function testPolicyMatrix(): Promise<void> {
   console.log("\n--- Auto-merge policy matrix ---");
-  assert.equal(AUTO_MERGE_POLICY_VERSION, "2.3.0");
-  ok("policy version 2.3.0");
+  assert.equal(AUTO_MERGE_POLICY_VERSION, "2.4.0");
+  ok("policy version 2.4.0");
 
   const safe = baseStage({
     id: "automation-safe-automerge-fixture",

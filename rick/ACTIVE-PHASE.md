@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **READY_FOR_HUMAN_MERGE** — `rick-identity-boundary-stage1` PR #66; OpenAI APPROVE (`sup_b0a089e31cfcb0da`); HASH_MATCH PASS; DO NOT AUTO-MERGE; BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
+**Current:** **WAITING_HUMAN** — `rick-auto-merge-safe-class-stage1` human review packet ready (SENSITIVE; do not implement until Michael APPROVES packet); `rick-business-operations-gate-stage1` REGISTER ONLY (do not start); BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

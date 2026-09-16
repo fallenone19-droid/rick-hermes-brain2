@@ -1,15 +1,23 @@
 /**
- * Auto-merge policy (Stage 2.3) — fail closed, extremely restrictive.
+ * Auto-merge policy (Stage 2.3 + Safe Class Stage 1) — fail closed, extremely restrictive.
  * PR creation may be automated; PR merge is separately gated by this policy.
  * OpenAI APPROVE cannot override permanent human-merge classes.
+ * AUTO-MERGE is merge transport only — never grants stage authority.
  */
 import type { RoadmapStage, StageSpec } from "./contracts";
 import type { DevelopmentOutputManifest } from "./development-output";
 import { hookMergeEligibility } from "@/lib/rick-approval-gate-ordering/hooks";
+import {
+  classifyChangedFilesForOrdinarySafeClass,
+  multiStagePrRequiresHuman,
+  staleReviewCannotMerge,
+  ALWAYS_HUMAN_SENSITIVE_PATH_RES,
+  type BookkeepingEvidence,
+} from "@/lib/rick-auto-merge-safe-class";
 
-export const AUTO_MERGE_POLICY_VERSION = "2.3.0";
+export const AUTO_MERGE_POLICY_VERSION = "2.4.0";
 
-/** Safe initial auto-merge classes. Broad application-code auto-merge is NOT enabled. */
+/** Safe auto-merge classes. Ordinary bounded development added in Safe Class Stage 1. */
 export type SafeAutoMergeClass =
   | "docs-only"
   | "report-only"
@@ -20,6 +28,7 @@ export type SafeAutoMergeClass =
   | "virtual-creator-character-engine"
   | "virtual-creator-content-factory"
   | "virtual-creator-consistency-system"
+  | "ordinary-bounded-development"
   | "unknown";
 
 export type AutoMergeContext = {
@@ -52,6 +61,24 @@ export type AutoMergeContext = {
    */
   packageJsonBefore?: Record<string, unknown> | null;
   packageJsonAfter?: Record<string, unknown> | null;
+  /** Safe Class Stage 1: optional file contents for semantic classification. */
+  fileContents?: Record<string, string> | null;
+  /** Safe Class Stage 1: verified mechanical bookkeeping evidence. */
+  bookkeepingEvidence?: BookkeepingEvidence | null;
+  /** Safe Class Stage 1: multi-stage PR included stage ids. */
+  includedStageIds?: string[] | null;
+  includedStageMeta?: Record<
+    string,
+    { ordinary: boolean; autoMergeEligible: boolean; humanGate: boolean }
+  > | null;
+  /** Safe Class Stage 1: LIVE_INDEPENDENT_OPENAI_REVIEW evidence flags. */
+  liveIndependentOpenAi?: boolean | null;
+  openAiProvider?: string | null;
+  openAiReviewId?: string | null;
+  openAiModel?: string | null;
+  /** Head still binds reviewed material. */
+  reviewedHeadCommit?: string | null;
+  currentHeadCommit?: string | null;
 };
 
 export type AutoMergeEligibilityResult = {
@@ -113,9 +140,16 @@ const FORBIDDEN_PATH_PATTERNS: Array<{ gate: string; re: RegExp }> = [
   },
   {
     gate: "POLICY_CANON_PATH",
-    re: /(LOCKED-PLAN|ACTIVE-PHASE|branch.?protection|CODEOWNERS)/i,
+    re: /(LOCKED-PLAN|branch.?protection|CODEOWNERS)/i,
   },
+  /**
+   * ACTIVE-PHASE is handled separately in evaluateAutoMergeEligibility:
+   * mechanical bookkeeping may qualify; semantic policy changes remain human.
+   */
 ];
+
+/** ACTIVE-PHASE / durable bookkeeping path — not blanket-safe. */
+const ACTIVE_PHASE_BOOKKEEPING_RE = /ACTIVE-PHASE/i;
 
 const DOCS_ONLY_RE = /^(docs\/|rick\/.*\.md$)/i;
 const REPORT_ONLY_RE =
@@ -498,9 +532,59 @@ export function classifySafeAutoMergeClass(
     return "deterministic-projection";
   }
   if (files.every((f) => ORCH_PLUMBING_RE.test(f))) {
+    // merge-policy.ts and other always-human surfaces inside orchestrator remain unknown
+    if (files.some((f) => ALWAYS_HUMAN_SENSITIVE_PATH_RES.some((re) => re.test(f)))) {
+      return "unknown";
+    }
     return "orchestrator-plumbing";
   }
+
+  // Safe Class Stage 1: ordinary bounded development via dual path+semantic classifier.
+  // Never apply to Virtual Creator stage-bound classes (those fail → unknown above).
+  if (
+    stageId !== VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID &&
+    stageId !== VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
+    stageId !== VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID
+  ) {
+    const ordinary = classifyChangedFilesForOrdinarySafeClass({
+      files,
+      fileContents: null,
+      bookkeepingEvidence: null,
+    });
+    if (ordinary.ok) {
+      return "ordinary-bounded-development";
+    }
+  }
+
   return "unknown";
+}
+
+/**
+ * Classify with optional semantic content + bookkeeping evidence (Stage 1).
+ */
+export function classifySafeAutoMergeClassWithEvidence(
+  stageId: string,
+  files: string[],
+  opts?: {
+    fileContents?: Record<string, string> | null;
+    bookkeepingEvidence?: BookkeepingEvidence | null;
+  },
+): SafeAutoMergeClass {
+  const base = classifySafeAutoMergeClass(stageId, files);
+  if (base !== "unknown") return base;
+  if (
+    stageId === VIRTUAL_CREATOR_CHARACTER_ENGINE_STAGE_ID ||
+    stageId === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID ||
+    stageId === VIRTUAL_CREATOR_CONSISTENCY_SYSTEM_STAGE_ID
+  ) {
+    return "unknown";
+  }
+  const ordinary = classifyChangedFilesForOrdinarySafeClass({
+    files,
+    fileContents: opts?.fileContents ?? null,
+    bookkeepingEvidence: opts?.bookkeepingEvidence ?? null,
+  });
+  return ordinary.ok ? "ordinary-bounded-development" : "unknown";
 }
 
 /**
@@ -518,7 +602,14 @@ export function evaluateAutoMergeEligibility(
   };
 
   const changedFiles = ctx.changedFiles || ctx.manifest.changedFiles || [];
-  const safeClass = classifySafeAutoMergeClass(ctx.stage.id, changedFiles);
+  const safeClass = classifySafeAutoMergeClassWithEvidence(
+    ctx.stage.id,
+    changedFiles,
+    {
+      fileContents: ctx.fileContents,
+      bookkeepingEvidence: ctx.bookkeepingEvidence,
+    },
+  );
   const reviewedDiffHash = ctx.reviewedDiffHash || "";
   const currentDiffHash = ctx.prDiffHash || "";
   const sourceCommit = ctx.sourceCommit || ctx.manifest.baseCommit || "";
@@ -624,11 +715,71 @@ export function evaluateAutoMergeEligibility(
   }
 
   for (const f of changedFiles) {
+    // Always-human sensitive surfaces — OpenAI APPROVE cannot override.
+    if (ALWAYS_HUMAN_SENSITIVE_PATH_RES.some((re) => re.test(f))) {
+      deny(
+        "ALWAYS_HUMAN_SENSITIVE_PATH",
+        `Permanent human-merge surface: ${f}`,
+      );
+    }
     for (const { gate, re } of FORBIDDEN_PATH_PATTERNS) {
       if (re.test(f)) {
         deny(gate, `Forbidden path for auto-merge: ${f}`);
         break;
       }
+    }
+    // ACTIVE-PHASE: mechanical bookkeeping may qualify; semantic change remains human.
+    if (ACTIVE_PHASE_BOOKKEEPING_RE.test(f)) {
+      const ordinary = classifyChangedFilesForOrdinarySafeClass({
+        files: [f],
+        fileContents: ctx.fileContents,
+        bookkeepingEvidence: ctx.bookkeepingEvidence,
+      });
+      if (!ordinary.ok) {
+        deny(
+          "POLICY_CANON_PATH",
+          `Forbidden path for auto-merge (ACTIVE-PHASE not verified bookkeeping): ${f}`,
+        );
+      }
+    }
+  }
+
+  // Multi-stage PR: any sensitive included stage ⇒ entire PR human
+  if (ctx.includedStageIds && ctx.includedStageIds.length > 1) {
+    const multi = multiStagePrRequiresHuman({
+      includedStageIds: ctx.includedStageIds,
+      stageMeta: ctx.includedStageMeta || {},
+    });
+    if (!multi.allowAuto) {
+      deny("MULTI_STAGE_SENSITIVE", `Multi-stage PR requires human: ${multi.reason}`);
+    }
+  }
+
+  // LIVE independent OpenAI evidence (when provided on context)
+  if (ctx.liveIndependentOpenAi === false) {
+    deny(
+      "OPENAI_NOT_LIVE_INDEPENDENT",
+      "LIVE_INDEPENDENT_OPENAI_REVIEW required for auto-merge",
+    );
+  }
+  if (ctx.openAiProvider != null && ctx.openAiProvider !== "openai") {
+    deny("OPENAI_PROVIDER", `provider=${ctx.openAiProvider}`);
+  }
+  if (ctx.openAiReviewId != null && !String(ctx.openAiReviewId).trim()) {
+    deny("OPENAI_REVIEW_ID_MISSING", "reviewId required");
+  }
+  if (ctx.openAiModel != null && !String(ctx.openAiModel).trim()) {
+    deny("OPENAI_MODEL_MISSING", "model required");
+  }
+  if (ctx.reviewedHeadCommit && ctx.currentHeadCommit) {
+    const bind = staleReviewCannotMerge({
+      reviewedDiffHash: reviewedDiffHash,
+      currentHeadDiffHash: currentDiffHash,
+      reviewedHeadCommit: ctx.reviewedHeadCommit,
+      currentHeadCommit: ctx.currentHeadCommit,
+    });
+    if (!bind.ok) {
+      deny("STALE_REVIEW_HEAD", bind.reason);
     }
   }
 

@@ -270,20 +270,64 @@ export type WriteRunAuditResult = {
 
 /**
  * Write RICK_RUN_AUDIT.md to the Cursor artifacts directory (or override path).
+ * Also emits a UNIQUE immutable RICK_HANDOFF__*.md (permanent requirement).
  * Never writes into the git working tree by default.
+ * Artifact generation must NOT alter reviewed source diff/hash.
  */
 export async function writeRickRunAudit(
   input: RunAuditInput,
-  opts?: { artifactPath?: string },
-): Promise<WriteRunAuditResult> {
+  opts?: {
+    artifactPath?: string;
+    /** Skip unique handoff emission (tests only). Default: emit handoff. */
+    skipHandoff?: boolean;
+    handoffCurrentResult?:
+      | "PASS"
+      | "PARTIAL"
+      | "BLOCKED"
+      | "ESCALATED"
+      | "WAITING_HUMAN"
+      | "FAILED"
+      | "ROADMAP_EXHAUSTED";
+  },
+): Promise<WriteRunAuditResult & { handoffPath?: string | null; banner?: string }> {
   const artifactPath = opts?.artifactPath || DEFAULT_RUN_AUDIT_ARTIFACT_PATH;
   const markdown = formatRickRunAuditMarkdown(input);
   await fs.mkdir(path.dirname(artifactPath), { recursive: true });
   await fs.writeFile(artifactPath, markdown, "utf8");
+
+  let handoffPath: string | null = null;
+  let banner: string | undefined;
+  if (!opts?.skipHandoff) {
+    const { writeRickRunHandoff } = await import("./run-handoff");
+    const inferredResult =
+      opts?.handoffCurrentResult ||
+      (input.humanAttentionRequired
+        ? "WAITING_HUMAN"
+        : input.merge?.postMergeVerification === "PASS"
+          ? "PASS"
+          : "PARTIAL");
+    const handoff = await writeRickRunHandoff({
+      ...input,
+      currentResult: inferredResult,
+      controllerLifecycle: input.currentState,
+      businessOperationsGateClosed: !(
+        input.securityAuthority?.businessOperationsGate === true
+      ),
+      authorityExpansion: false,
+      whyOpenAiNotUsed: input.openAI?.reviewId
+        ? null
+        : "OpenAI Development Supervisor was not invoked for this observational audit write.",
+    });
+    handoffPath = handoff.path;
+    banner = handoff.banner;
+  }
+
   return {
     path: artifactPath,
     markdown,
     humanAttentionRequired: input.humanAttentionRequired,
+    handoffPath,
+    banner,
   };
 }
 
@@ -293,12 +337,14 @@ export function formatRunCompleteBanner(opts: {
   stageStatus: string;
   nextAction: string;
   auditPath?: string;
+  handoffPath?: string;
 }): string {
   return [
     "RUN COMPLETE",
+    `HANDOFF FILE: ${opts.handoffPath || "n/a"}`,
     `Audit: ${opts.auditPath || "RICK_RUN_AUDIT.md"}`,
-    `Human attention required: ${opts.humanAttentionRequired ? "YES" : "NO"}`,
-    `Current stage: ${opts.stageId}/${opts.stageStatus}`,
-    `Next action: ${opts.nextAction}`,
+    `HUMAN ATTENTION REQUIRED: ${opts.humanAttentionRequired ? "YES" : "NO"}`,
+    `CURRENT STAGE: ${opts.stageId}/${opts.stageStatus}`,
+    `NEXT ACTION: ${opts.nextAction}`,
   ].join("\n");
 }

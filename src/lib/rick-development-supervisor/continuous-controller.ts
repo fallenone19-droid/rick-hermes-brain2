@@ -112,7 +112,7 @@ export type ContinuousTickResult = {
   runAuditPath?: string | null;
 };
 
-/** Best-effort per-run Markdown audit — never throws; never stops the controller. */
+/** Best-effort per-run Markdown audit + unique handoff — never throws; never stops the controller. */
 export async function emitObservationalRunAudit(
   partial: Partial<RunAuditInput> &
     Pick<
@@ -136,7 +136,8 @@ export async function emitObservationalRunAudit(
       tests: partial.tests || [],
       ...partial,
     });
-    return written.path;
+    // Prefer unique handoff path for Michael; fall back to audit path.
+    return written.handoffPath || written.path;
   } catch {
     return null;
   }

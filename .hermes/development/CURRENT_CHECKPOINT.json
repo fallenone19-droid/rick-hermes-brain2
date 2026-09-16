@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-permanent-multi-agent-supervisor-stage1",
+  "lastStage": "rick-identity-boundary-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -20,14 +20,15 @@
     "learning-system-phase-b: DEFERRED (HARDWARE_NOT_CONFIRMED) priority=HARDWARE",
     "etsy-stage2-2: DEFERRED (NO_ACTIVE_ETSY_SHOP) priority=LAST",
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
-    "Hardware not confirmed — Phase B / 200B gated",
+    "Hardware not confirmed \u2014 Phase B / 200B gated",
     "Infrastructure money gate not cleared",
-    "rick-identity-boundary-stage1: READY_FOR_HUMAN_MERGE (PR #66; OpenAI APPROVE sup_b0a089e31cfcb0da) — DO NOT AUTO-MERGE",
-    "rick-business-operations-gate-stage1: REGISTER ONLY — gate stays CLOSED"
+    "BUSINESS_OPERATIONS_GATE remains CLOSED",
+    "rick-auto-merge-safe-class-stage1: WAITING_HUMAN \u2014 do not auto-start; do not implement until packet APPROVED",
+    "rick-business-operations-gate-stage1: REGISTER ONLY \u2014 gate stays CLOSED; do not start"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-16T01:07:11.863Z",
+  "updatedAt": "2026-09-16T12:04:26.902Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -36,14 +37,14 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-identity-boundary-stage1",
+  "nextPlannedStage": "rick-auto-merge-safe-class-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-permanent-multi-agent-supervisor-stage1",
+    "stageId": "rick-identity-boundary-stage1",
     "status": "PASS",
-    "mergedPr": 63,
-    "mergeCommit": "b4649eb79ccab5de0e610dba1a2c18e3ce07f042",
-    "openAIReviewId": "sup_31cc817958e95222",
-    "finalDiffHash": "39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1",
+    "mergedPr": 66,
+    "mergeCommit": "045370aea126d44ad7fa4dda0d451d1a423e2ede",
+    "openAIReviewId": "sup_896c8ea84eb6f211",
+    "finalDiffHash": "a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f",
     "postMergeVerification": "PASS"
   }
 }
