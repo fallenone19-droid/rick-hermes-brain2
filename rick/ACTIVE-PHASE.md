@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-multi-ai-runtime-stage1` (PR #72) — continuous ordinary queue auto-started `rick-permanent-agent-team-stage1`; then collaboration → CC stage3; `rick-business-operations-gate-stage1` WAITING_HUMAN; commercial operational gate CLOSED; hourly polling OFF
+**Current:** **PASS** — `rick-permanent-agent-team-stage1` (PR #73) — next `rick-ordinary-pr-bookkeeping-separation-stage1` WAITING_HUMAN (review packet only; do not implement; do not start Agent Collaboration); commercial operational gate CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

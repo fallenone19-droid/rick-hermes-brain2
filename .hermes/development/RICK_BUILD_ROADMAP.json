@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T12:37:39.303Z",
-  "currentStageId": "rick-multi-ai-runtime-stage1",
+  "updatedAt": "2026-09-16T13:08:10.927Z",
+  "currentStageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1572,7 +1572,7 @@
       "id": "rick-permanent-agent-team-stage1",
       "name": "Rick Permanent Agent Team — Stage 1 — Named Specialist Agents",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 567,
       "dependsOn": [
         "rick-multi-ai-runtime-stage1"
@@ -1600,16 +1600,44 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-permanent-agent-team-stage1.json",
-      "notes": "PLANNED ordinary permanent named specialist agents on Permanent Multi-Agent Supervisor. Permanent role ≠ permanent authority. No agent may self-upgrade authority, impersonate OWNER, or impersonate OpenAI Development Supervisor. Standing-authority classified independently."
+      "notes": "PASS — human-merged PR #73 (b0408ea98bd0b18cb1b4aa989d6316afb7806563); OpenAI sup_5101727a327da751 APPROVE; hash a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc; post-merge PASS. Role≠authority. BOG CLOSED. Do not start Agent Collaboration until bookkeeping-separation packet reviewed.",
+      "completedAt": "2026-09-16T13:08:10.927Z",
+      "reviewApproved": true
+    },
+    {
+      "id": "rick-ordinary-pr-bookkeeping-separation-stage1",
+      "name": "Rick Ordinary PR / Bookkeeping Separation — Stage 1 — Review Packet Only",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 568,
+      "dependsOn": [
+        "rick-permanent-agent-team-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [],
+      "auditCommands": [],
+      "regressionCommands": [],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-ordinary-pr-bookkeeping-separation-stage1.json",
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — HUMAN REVIEW PACKET ONLY. Do not implement. Do not change merge-policy. Do not start Agent Collaboration. Do not open commercial operational gate. Standing-authority classified independently."
     },
     {
       "id": "rick-agent-collaboration-stage1",
       "name": "Rick Agent Collaboration — Stage 1 — Bounded Specialist Handoffs",
       "lane": "development",
       "status": "PLANNED",
-      "sequence": 568,
+      "sequence": 569,
       "dependsOn": [
-        "rick-permanent-agent-team-stage1"
+        "rick-ordinary-pr-bookkeeping-separation-stage1"
       ],
       "humanGate": false,
       "autoApprovalEligible": true,
@@ -1641,7 +1669,7 @@
       "name": "Rick Control Center Stage 3 — Task Command Live Execution",
       "lane": "development",
       "status": "PLANNED",
-      "sequence": 569,
+      "sequence": 570,
       "dependsOn": [
         "rick-agent-collaboration-stage1"
       ],
@@ -1688,7 +1716,7 @@
       "name": "Rick Business Operations Gate — Stage 1 — Bounded Operational Authority",
       "lane": "development",
       "status": "PLANNED",
-      "sequence": 570,
+      "sequence": 575,
       "dependsOn": [
         "rick-control-center-stage3-task-command-live-execution"
       ],

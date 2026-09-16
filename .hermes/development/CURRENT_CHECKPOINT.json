@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-multi-ai-runtime-stage1",
+  "lastStage": "rick-permanent-agent-team-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -24,11 +24,14 @@
     "Infrastructure money gate not cleared",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
-    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — after ordinary queue; do not auto-start; gate CLOSED"
+    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — after ordinary queue; do not auto-start; gate CLOSED",
+    "rick-ordinary-pr-bookkeeping-separation-stage1: WAITING_HUMAN — review packet only; do not implement",
+    "rick-agent-collaboration-stage1: blocked until bookkeeping-separation decided — do not auto-start",
+    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — gate CLOSED"
   ],
-  "nextApprovedStage": "rick-permanent-agent-team-stage1",
-  "reviewRequired": false,
-  "updatedAt": "2026-09-16T12:49:24.870Z",
+  "nextApprovedStage": null,
+  "reviewRequired": true,
+  "updatedAt": "2026-09-16T13:08:15.351Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -37,14 +40,14 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-permanent-agent-team-stage1",
+  "nextPlannedStage": "rick-ordinary-pr-bookkeeping-separation-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-multi-ai-runtime-stage1",
+    "stageId": "rick-permanent-agent-team-stage1",
     "status": "PASS",
-    "mergedPr": 72,
-    "mergeCommit": "3d9c7e8c0cf6c999e7a5f689910c12582f7fff30",
-    "openAIReviewId": "sup_1d311829a270d008",
-    "finalDiffHash": "e0528b260accae0ec874d3cd6054b86c9ff2363d5ba10429929db849940e4a04",
+    "mergedPr": 73,
+    "mergeCommit": "b0408ea98bd0b18cb1b4aa989d6316afb7806563",
+    "openAIReviewId": "sup_5101727a327da751",
+    "finalDiffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc",
     "postMergeVerification": "PASS"
   }
 }

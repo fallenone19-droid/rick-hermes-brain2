@@ -1,0 +1,20 @@
+{
+  "HUMAN_REVIEW_STATUS": "WAITING_HUMAN",
+  "stageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
+  "classification": "SENSITIVE_HUMAN_REQUIRED",
+  "packetPath": "rick/reviews/rick-ordinary-pr-bookkeeping-separation-stage1/HUMAN_REVIEW_PACKET.md",
+  "IMPLEMENTATION_STARTED": false,
+  "DO_NOT_IMPLEMENT": true,
+  "DO_NOT_CHANGE_MERGE_POLICY": true,
+  "DO_NOT_START_AGENT_COLLABORATION": true,
+  "DO_NOT_START_BUSINESS_OPERATIONS_GATE": true,
+  "AUTHORITY_IMPACT": "NO_EXPANSION",
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "HOURLY_POLLING_STATUS": "OFF",
+  "CONTROLLER_STATUS": "WAITING_HUMAN",
+  "NEXT_AFTER_PACKET": "rick-agent-collaboration-stage1",
+  "RECOMMENDED_HUMAN_DECISION": "APPROVE_PACKET_OR_REQUEST_REVISIONS",
+  "PR73_BLOCKER_ROOT_CAUSE": "impl tip bundled post-merge controller/roadmap/audit/ACTIVE-PHASE bookkeeping; Safe Class semantic_sensitive_policy / POLICY_CANON_PATH fail-closed",
+  "DO_NOT_AUTO_MERGE": true,
+  "MERGE_ELIGIBILITY": "N/A_PACKET_ONLY"
+}

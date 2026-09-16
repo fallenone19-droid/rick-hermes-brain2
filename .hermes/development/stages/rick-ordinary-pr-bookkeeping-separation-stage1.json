@@ -1,0 +1,62 @@
+{
+  "id": "rick-ordinary-pr-bookkeeping-separation-stage1",
+  "name": "Rick Ordinary PR / Bookkeeping Separation — Stage 1 — Review Packet Only",
+  "lane": "development",
+  "goal": "HUMAN REVIEW ONLY: define a workflow that separates ordinary implementation PRs from durable controller/roadmap/audit closeout so Safe Class can auto-merge ordinary work without weakening the classifier.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "allowedAutoContinue=false",
+    "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
+    "Do not auto-start implementation",
+    "Do not change merge-policy.ts in this registration",
+    "Do not broadly whitelist .hermes / roadmap / ACTIVE-PHASE / audits",
+    "Do not weaken Safe Class, hash binding, live OpenAI, Identity Boundary, AGO, IP, Mutation Scope, Action Verification",
+    "Do not start Agent Collaboration during this packet",
+    "Do not open commercial operational gate"
+  ],
+  "deliverables": [
+    "HUMAN_REVIEW_PACKET.md WAITING_HUMAN",
+    "stage registered PLANNED human-gated only",
+    "no merge-policy implementation in this registration"
+  ],
+  "forbiddenWork": [
+    "auto-start this stage",
+    "implement separation fix during registration",
+    "change merge-policy semantics during registration",
+    "broadly whitelist .hermes or canon paths",
+    "weaken Safe Class or hash binding",
+    "start rick-agent-collaboration-stage1",
+    "open commercial operational gate",
+    "expand standing authority"
+  ],
+  "smokeCommands": [],
+  "auditCommands": [],
+  "regressionCommands": [],
+  "expectedReportFields": [
+    "HUMAN_REVIEW_STATUS: WAITING_HUMAN",
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "IMPLEMENTATION: NOT STARTED",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Security"
+  ],
+  "stopCondition": "WAITING_HUMAN — STOP; do not implement until Michael APPROVES packet; do not start Agent Collaboration",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "rick/reviews/rick-ordinary-pr-bookkeeping-separation-stage1/",
+    ".hermes/development/stages/rick-ordinary-pr-bookkeeping-separation-stage1.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

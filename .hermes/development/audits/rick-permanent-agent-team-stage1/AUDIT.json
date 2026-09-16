@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "auditId": "7d7ca085c2bcaa44",
+  "stageId": "rick-permanent-agent-team-stage1",
+  "title": "Rick Permanent Agent Team — Stage 1 — Named Specialist Agents",
+  "startedAt": null,
+  "completedAt": "2026-09-16T13:08:10.933Z",
+  "sourceBaseline": "3d9c7e8c0cf6c999e7a5f689910c12582f7fff30",
+  "pr": 73,
+  "mergeCommit": "b0408ea98bd0b18cb1b4aa989d6316afb7806563",
+  "changedFiles": [
+    "scripts/rick-permanent-agent-team-live-openai-review.ts",
+    "scripts/rick-permanent-agent-team-stage1-audit.ts",
+    "scripts/rick-permanent-agent-team-stage1-smoke.ts",
+    "src/lib/rick-permanent-agent-team/fixtures.ts",
+    "src/lib/rick-permanent-agent-team/index.ts",
+    "src/lib/rick-permanent-agent-team/team.ts",
+    "src/lib/rick-permanent-agent-team/types.ts"
+  ],
+  "testResults": {
+    "smoke:rick-permanent-agent-team-stage1": "PASS",
+    "audit:rick-permanent-agent-team-stage1": "PASS",
+    "smoke:rick-multi-ai-runtime-stage1": "PASS",
+    "smoke:rick-identity-boundary-stage1": "PASS",
+    "smoke:rick-approval-gate-ordering-stage1": "PASS",
+    "smoke:rick-mutation-scope-stage1": "PASS",
+    "smoke:rick-action-verification-stage1": "PASS",
+    "smoke:rick-permanent-multi-agent-supervisor-stage1": "PASS",
+    "smoke:rick-auto-merge-safe-class-stage1": "PASS",
+    "security:regression": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_5101727a327da751"
+  ],
+  "revisionCycles": [
+    {
+      "cycle": 1,
+      "decision": "APPROVE",
+      "reviewId": "sup_5101727a327da751",
+      "diffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc"
+    }
+  ],
+  "issuesFound": [],
+  "repairsMade": [],
+  "reviewedDiffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc",
+  "finalDiffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc",
+  "securityImpact": [
+    "BOG CLOSED",
+    "role≠authority"
+  ],
+  "authorityImpact": [
+    "No authority expansion",
+    "standing-authority unchanged"
+  ],
+  "knownLimitations": [
+    "Hourly polling OFF",
+    "Do NOT auto-start Agent Collaboration until ordinary-pr-bookkeeping-separation human packet is decided",
+    "rick-business-operations-gate-stage1 remains SENSITIVE — do not open"
+  ],
+  "receipts": [
+    "pr=73",
+    "merge=b0408ea98bd0b18cb1b4aa989d6316afb7806563",
+    "review=sup_5101727a327da751",
+    "hash=a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 1,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=b0408ea98bd0b18cb1b4aa989d6316afb7806563",
+    "review=sup_5101727a327da751",
+    "hash=a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null,
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}
