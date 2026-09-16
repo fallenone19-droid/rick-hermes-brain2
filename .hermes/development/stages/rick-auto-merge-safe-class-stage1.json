@@ -1,18 +1,18 @@
 {
   "id": "rick-auto-merge-safe-class-stage1",
-  "name": "Rick Auto-Merge Safe Class — Stage 1 — Ordinary Development Merge Automation",
+  "name": "Rick Auto-Merge Safe Class \u2014 Stage 1 \u2014 Ordinary Development Merge Automation",
   "lane": "development",
-  "goal": "Define a deterministic SAFE AUTO-MERGE CLASS for ordinary bounded development so safe PRs can auto-merge after LIVE OpenAI APPROVE + exact hash match — without weakening security, authority, review, or human gates. REGISTER ONLY — do not implement merge-policy changes in this registration run.",
+  "goal": "Implement deterministic SAFE AUTO-MERGE CLASS for ordinary bounded development (path+semantic). AUTO-MERGE is transport only. This stage remains SENSITIVE \u2014 READY_FOR_HUMAN_MERGE only.",
   "requirements": [
     "humanGate=true",
     "autoApprovalEligible=false",
     "autoMergeEligible=false",
     "allowedAutoContinue=false",
-    "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
+    "SENSITIVE_HUMAN_REQUIRED \u2014 do not classify as ordinary",
     "Do not auto-start implementation",
     "Do not auto-merge this stage",
     "Do not change merge-policy.ts until Michael APPROVES the human review packet",
-    "Auto-merge is a merge transport decision — never grants stage authority",
+    "Auto-merge is a merge transport decision \u2014 never grants stage authority",
     "Must not convert sensitive work to ordinary",
     "Must not bypass OpenAI review, exact hash binding, tests/audits, or post-merge verification",
     "Must not open BUSINESS_OPERATIONS_GATE",
@@ -37,8 +37,12 @@
     "start rick-business-operations-gate-stage1",
     "change Business Operations Gate semantics"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
+  "smokeCommands": [
+    "npm run smoke:rick-auto-merge-safe-class-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-auto-merge-safe-class-stage1"
+  ],
   "regressionCommands": [],
   "expectedReportFields": [
     "HUMAN_REVIEW_STATUS: WAITING_HUMAN",
@@ -52,7 +56,7 @@
     "Automation",
     "Security"
   ],
-  "stopCondition": "WAITING_HUMAN — Michael must approve human review packet before any auto-merge safe-class implementation",
+  "stopCondition": "READY_FOR_HUMAN_MERGE \u2014 STOP BEFORE MERGE; DO NOT AUTO-MERGE this sensitive stage",
   "automatedReviewAllowed": true,
   "requiresHumanReview": true,
   "scopeAllowPrefixes": [

@@ -1,11 +1,11 @@
 {
-  "HUMAN_REVIEW_STATUS": "WAITING_HUMAN",
+  "HUMAN_REVIEW_STATUS": "IMPLEMENTING",
   "stageId": "rick-auto-merge-safe-class-stage1",
   "classification": "SENSITIVE_HUMAN_REQUIRED",
   "packetPath": "rick/reviews/rick-auto-merge-safe-class-stage1/HUMAN_REVIEW_PACKET.md",
-  "IMPLEMENTATION_STARTED": false,
+  "IMPLEMENTATION_STARTED": true,
   "IMPLEMENTATION_PR": null,
-  "DO_NOT_IMPLEMENT": true,
+  "DO_NOT_IMPLEMENT": false,
   "DO_NOT_CHANGE_MERGE_POLICY": true,
   "DO_NOT_START_BUSINESS_OPERATIONS_GATE": true,
   "AUTHORITY_IMPACT": "NO_EXPANSION",
@@ -17,5 +17,7 @@
   "ROOT_CAUSES_DOCUMENTED": {
     "SAFE_CLASS_UNKNOWN": "narrow historical allowlist excludes ordinary app modules",
     "POLICY_CANON_PATH": "content-agnostic ACTIVE-PHASE/LOCKED-PLAN regex; no bookkeeping vs semantic split"
-  }
+  },
+  "DO_NOT_AUTO_MERGE": true,
+  "MERGE_ELIGIBILITY": "READY_FOR_HUMAN_MERGE_AFTER_OPENAI"
 }

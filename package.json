@@ -221,7 +221,9 @@
     "audit:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-audit.ts",
     "smoke:rick-identity-boundary-stage1": "npx tsx scripts/rick-identity-boundary-stage1-smoke.ts",
     "audit:rick-identity-boundary-stage1": "npx tsx scripts/rick-identity-boundary-stage1-audit.ts",
-    "smoke:rick-run-handoff": "npx tsx scripts/rick-run-handoff-smoke.ts"
+    "smoke:rick-run-handoff": "npx tsx scripts/rick-run-handoff-smoke.ts",
+    "smoke:rick-auto-merge-safe-class-stage1": "npx tsx scripts/rick-auto-merge-safe-class-stage1-smoke.ts",
+    "audit:rick-auto-merge-safe-class-stage1": "npx tsx scripts/rick-auto-merge-safe-class-stage1-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",
