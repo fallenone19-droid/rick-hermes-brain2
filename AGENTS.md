@@ -33,6 +33,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 - Status check: `scripts/rick-status.ps1`
 - Setup guide: `START.md`
 
+## Permanent run handoff (every Cursor/Rick run)
+
+Every run — PASS, WAITING_HUMAN, BLOCK, ESCALATE, provider failure, merge waiting, post-merge, registration, review-packet — must emit a **unique immutable** Markdown handoff under `/opt/cursor/artifacts/`:
+
+`RICK_HANDOFF__<stageId>__<runId>__<timestamp>.md`
+
+Use `writeRickRunHandoff` / `writeRickRunAudit` (reporting layer only). Do **not** rely only on fixed `RICK_RUN_AUDIT.md`. Artifact generation must **not** alter reviewed source diff/hash. End-of-run print:
+
+```
+HANDOFF FILE: <exact unique .md path>
+HUMAN ATTENTION REQUIRED: YES/NO
+CURRENT STAGE: <stageId/status>
+NEXT ACTION: <one-line next action>
+```
+
 ## Do not
 
 - Commit API keys or accept keys pasted in chat
