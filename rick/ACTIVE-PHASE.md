@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **ordinary batch PASS** (PR #63 human-merged) — next `rick-identity-boundary-stage1` WAITING_HUMAN (do not auto-start; do not implement); `rick-business-operations-gate-stage1` REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
+**Current:** **WAITING_HUMAN** — `rick-identity-boundary-stage1` human review packet ready (SENSITIVE; do not implement until Michael APPROVES packet); BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)

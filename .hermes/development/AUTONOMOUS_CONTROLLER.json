@@ -35,11 +35,11 @@
     "at": "2026-09-16T01:07:11.860Z"
   },
   "knownLimitations": [
-    "PR #63 ordinary batch PASS on main (human-merged)",
+    "PR #63 ordinary batch PASS (closeout on branch / PR #64)",
     "Hourly polling remains OFF",
-    "Four ordinary stages PASS with independent major-stage audits",
-    "Next: rick-identity-boundary-stage1 WAITING_HUMAN — do not auto-start; do not implement",
-    "rick-business-operations-gate-stage1 REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED"
+    "rick-identity-boundary-stage1 WAITING_HUMAN \u2014 HUMAN REVIEW PACKET ready; do not implement until Michael APPROVES packet",
+    "rick-business-operations-gate-stage1 REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED",
+    "No authority expansion; Identity Boundary answers WHO only"
   ],
-  "updatedAt": "2026-09-16T01:07:11.860Z"
+  "updatedAt": "2026-09-16T11:21:57.553509Z"
 }
