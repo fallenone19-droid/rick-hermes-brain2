@@ -3,18 +3,29 @@
   "classification": "SENSITIVE_HUMAN_REQUIRED",
   "designPacketPath": "rick/reviews/rick-business-operations-gate-stage1/HUMAN_REVIEW_PACKET.md",
   "implementationAuthorizationPacketPath": "rick/reviews/rick-business-operations-gate-stage1/IMPLEMENTATION_AUTHORIZATION_PACKET.md",
-  "updatedAt": "2026-09-16T20:35:00Z",
+  "decisionCPacketPath": "rick/reviews/rick-business-operations-gate-stage1/DECISION_C_OPEN_GATE_REVIEW_PACKET.md",
+  "updatedAt": "2026-09-16T21:05:00Z",
+  "DECISION_C_REVIEW_STATUS": "WAITING_HUMAN",
   "DESIGN_DECISION_A": "APPROVED",
   "IMPLEMENTATION_DECISION_B": "APPROVED",
   "GATE_OPEN_DECISION_C": "NOT_AUTHORIZED",
   "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
-  "BOG_STAGE1_IMPLEMENTATION_STATUS": "IN_PROGRESS",
+  "BOG_STAGE1_IMPLEMENTATION_STATUS": "PASS",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
   "BUSINESS_OPERATIONS_GATE_STATE": "CLOSED",
   "AUTHORITY_EXPANSION": "NO",
-  "IMPLEMENTATION": "IN_PROGRESS",
   "REAL_BUSINESS_ACTIONS_EXECUTED": "NO",
   "TENANT_ISOLATION_VERIFIED": "NO",
-  "MERGE_ELIGIBILITY": "READY_FOR_HUMAN_MERGE",
+  "recommendedHumanDecision": "OPTION_1_KEEP_CLOSED",
+  "options": [
+    "OPTION_1_KEEP_CLOSED",
+    "OPTION_2_AUTHORIZE_OPEN"
+  ],
+  "forbiddenInThisRun": [
+    "open_BUSINESS_OPERATIONS_GATE",
+    "authorize_decision_D",
+    "real_business_actions",
+    "source_authority_mutation"
+  ],
   "hourlyPolling": "OFF"
 }
