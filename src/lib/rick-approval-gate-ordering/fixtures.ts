@@ -14,6 +14,10 @@ import { hashScope } from "./domains";
 import { makeFormalApproval } from "./approvals";
 import { APPROVAL_GATE_ORDERING_POLICY_VERSION } from "./types";
 import type { AuthorizeRequest, FormalApprovalRecord } from "./types";
+import {
+  authorizeWithSimulatedBogOpen,
+  getBogFixtureHarness,
+} from "@/lib/rick-business-operations-gate/fixture-harness";
 
 function base(over: Partial<AuthorizeRequest> = {}): AuthorizeRequest {
   return {
@@ -29,7 +33,6 @@ function base(over: Partial<AuthorizeRequest> = {}): AuthorizeRequest {
     instructionOutcome: "WINNER",
     instructionCreatesApproval: false,
     bogBypassAttempt: false,
-    simulateBogOpen: false,
     mutationScope: null,
     requestedMutationScope: null,
     requiredApprovalClass: "NONE",
@@ -100,14 +103,14 @@ export const FIXTURES = {
     ),
 
   bogOpenDoesNotAuthorize: () =>
-    authorize(
+    authorizeWithSimulatedBogOpen(
       base({
         domain: "BUSINESS_OPERATIONS",
         standingClass: "SENSITIVE",
-        simulateBogOpen: true,
         requiredApprovalClass: "NONE",
         approval: null,
       }),
+      getBogFixtureHarness(),
     ),
 
   forbiddenCannotBeAuthorized: () =>

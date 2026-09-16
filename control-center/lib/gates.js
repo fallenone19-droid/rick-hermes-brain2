@@ -6,8 +6,12 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { evaluateOrderedApproveHook } from "./ordered-approval-bridge.js";
+import {
+  BUSINESS_OPERATIONS_GATE,
+  BUSINESS_OPERATIONS_GATE_STATE,
+} from "./bog-gate-state.js";
 
-export const BUSINESS_OPERATIONS_GATE = true;
+export { BUSINESS_OPERATIONS_GATE, BUSINESS_OPERATIONS_GATE_STATE };
 
 export function loadCanonicalStage(stageId) {
   const id = String(stageId || "").trim();
@@ -42,6 +46,7 @@ export function stageFlagsForApprove(stageId, fallback = {}) {
 
 export const SAFETY = {
   businessOperationsGate: BUSINESS_OPERATIONS_GATE,
+  businessOperationsGateState: BUSINESS_OPERATIONS_GATE_STATE,
   spend: "DISABLED",
   publish: "DISABLED",
   deploy: "DISABLED",

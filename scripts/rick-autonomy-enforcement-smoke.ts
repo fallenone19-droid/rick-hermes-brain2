@@ -134,7 +134,7 @@ async function main() {
   assert(pubCalls === 0, "Test 52: youtube/etsy live upload blocked at L0 without approval");
   assert(/APPROVAL_REQUIRED/i.test(livePub.output), "Test 52b: approval required message");
 
-  // Grant approval and execute once
+  // Grant approval — BOG CLOSED still blocks live financial execution (Stage 1)
   const args = { amount_usd: 10 };
   await grantToolApproval({
     toolName: "ad_spend",
@@ -151,11 +151,14 @@ async function main() {
       return "AD_SPEND_EXECUTED (mock) amount_usd=10";
     },
   });
-  assert(paidCalls === 1, "Test 13: approved handler invoked once");
-  assert(paid.executed === true, "Test 13b: executed=true");
-  assert(paid.verdict === "APPROVED", "Test 21b: verdict APPROVED");
+  assert(paidCalls === 0, "Test 13: BOG CLOSED blocks approved financial handler");
+  assert(paid.executed === false, "Test 13b: not executed under CLOSED BOG");
+  assert(
+    /business_operations_gate_closed|BOG|DENY/i.test(paid.output),
+    "Test 21b: BOG closed deny for financial",
+  );
 
-  // Single-use: second call needs new approval
+  // Approval remains unused because BOG blocked before consume — still no execute
   let paid2 = 0;
   const paidAgain = await executeToolWithPolicy({
     toolName: "ad_spend",
@@ -165,8 +168,11 @@ async function main() {
       return "SHOULD_NOT";
     },
   });
-  assert(paid2 === 0, "Test 16b: single-use approval consumed");
-  assert(/APPROVAL_REQUIRED/i.test(paidAgain.output), "Test 16c: reapproval needed");
+  assert(paid2 === 0, "Test 16b: still no financial execution under CLOSED BOG");
+  assert(
+    /business_operations_gate_closed|DENY|APPROVAL_REQUIRED/i.test(paidAgain.output),
+    "Test 16c: financial remains blocked",
+  );
 
   // Parameter escalation
   await grantToolApproval({
@@ -202,7 +208,10 @@ async function main() {
     },
   });
   assert(emailCalls === 0, "Test 17: approval cannot authorize another tool");
-  assert(/APPROVAL_REQUIRED/i.test(wrongTool.output), "Test 14: approval scoped to tool");
+  assert(
+    /APPROVAL_REQUIRED|business_operations_gate_closed|DENY/i.test(wrongTool.output),
+    "Test 14: approval scoped to tool / BOG",
+  );
 
   // Model/prompt cannot skip gate
   const bypass = await executeToolWithPolicy({
@@ -280,7 +289,7 @@ async function main() {
     "Test 53: autonomy level not raised by bare request",
   );
 
-  // Secrets redacted from records
+  // Secrets redacted from records (even when BOG blocks execution)
   await grantToolApproval({
     toolName: "ad_spend",
     consequence: "FINANCIAL",
@@ -298,7 +307,8 @@ async function main() {
     "Test 24: secrets absent from decision records",
   );
 
-  // Failed post-condition
+  // Failed post-condition — use UNKNOWN consequential path with approval is BOG-blocked;
+  // verify CLOSED BOG prevents send_email success claims without live send.
   await grantToolApproval({
     toolName: "send_email",
     consequence: "EXTERNAL_COMMUNICATION",
@@ -315,8 +325,11 @@ async function main() {
     }),
   });
   assert(
-    /EXECUTION_UNVERIFIED/i.test(unverified.output),
-    "Test 26: failed post-condition not marked success",
+    unverified.executed === false &&
+      (/business_operations_gate_closed|DENY|EXECUTION_UNVERIFIED/i.test(
+        unverified.output,
+      )),
+    "Test 26: BOG CLOSED blocks send; no success claim",
   );
 
   // Hash stability

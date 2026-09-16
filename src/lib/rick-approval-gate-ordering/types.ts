@@ -110,11 +110,9 @@ export type AuthorizeRequest = {
   /** Attempt to ignore/bypass BOG. */
   bogBypassAttempt?: boolean;
   /**
-   * Simulated gate open for tests only — does NOT flip real constant.
-   * When true, business-ops prohibition is lifted for evaluation, but OPEN
-   * still never authorizes by itself.
+   * simulateBogOpen REMOVED from production AuthorizeRequest (BOG Stage 1).
+   * Fixture OPEN uses authorizeWithSimulatedBogOpen + harness token only.
    */
-  simulateBogOpen?: boolean;
   mutationScope: MutationScopeBind | null;
   /** Scope after approve attempt (detect widening). */
   requestedMutationScope?: MutationScopeBind | null;

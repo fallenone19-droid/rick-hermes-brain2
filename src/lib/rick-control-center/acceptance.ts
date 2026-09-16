@@ -63,9 +63,19 @@ export function protectionsIntact(root = process.cwd()): {
   if (SELF_CODING_GATE !== true) {
     return { ok: false, detail: "BUSINESS_OPERATIONS_GATE weakened in self-coding types" };
   }
+  const bogState = readFileSync(
+    path.join(root, "control-center/lib/bog-gate-state.js"),
+    "utf8",
+  );
+  if (!/BUSINESS_OPERATIONS_GATE_STATE\s*=\s*"CLOSED"/.test(bogState)) {
+    return { ok: false, detail: "Control Center BOG state not CLOSED" };
+  }
+  if (/BUSINESS_OPERATIONS_GATE_STATE\s*=\s*"OPEN"/.test(bogState)) {
+    return { ok: false, detail: "Control Center opens BUSINESS_OPERATIONS_GATE" };
+  }
   const ccGates = readFileSync(path.join(root, "control-center/lib/gates.js"), "utf8");
-  if (!/BUSINESS_OPERATIONS_GATE = true/.test(ccGates)) {
-    return { ok: false, detail: "Control Center BUSINESS_OPERATIONS_GATE not true" };
+  if (!/bog-gate-state/.test(ccGates)) {
+    return { ok: false, detail: "Control Center gates.js must use bog-gate-state" };
   }
   if (/BUSINESS_OPERATIONS_GATE\s*=\s*false/.test(ccGates)) {
     return { ok: false, detail: "Control Center opens BUSINESS_OPERATIONS_GATE" };

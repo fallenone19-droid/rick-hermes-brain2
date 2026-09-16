@@ -5,8 +5,17 @@
 
 export const SELF_CODING_ENGINE_VERSION = "2.0.0";
 
-/** Frozen business gate — engine must never flip this. */
-export const BUSINESS_OPERATIONS_GATE = true;
+/**
+ * Frozen business gate — re-exported from canonical BOG Stage 1 state.
+ * Legacy boolean: true === CLOSED. Canonical: BUSINESS_OPERATIONS_GATE_STATE.
+ */
+export {
+  BUSINESS_OPERATIONS_GATE,
+  BUSINESS_OPERATIONS_GATE_STATE,
+  isBusinessOperationsGateClosed,
+} from "@/lib/rick-business-operations-gate/gate-state";
+
+import { BUSINESS_OPERATIONS_GATE } from "@/lib/rick-business-operations-gate/gate-state";
 
 export const SELF_CODING_SAFETY = {
   businessOperationsGate: BUSINESS_OPERATIONS_GATE,

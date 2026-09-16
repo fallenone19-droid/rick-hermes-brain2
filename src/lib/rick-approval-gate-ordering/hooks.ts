@@ -20,6 +20,7 @@ import type {
   AuthorizeResult,
   FormalApprovalRecord,
 } from "./types";
+import { classifyBusinessOperation } from "@/lib/rick-business-operations-gate/classifier";
 
 export type HookDecision = {
   allow: boolean;
@@ -29,6 +30,8 @@ export type HookDecision = {
   reconcileRequired: boolean;
   pipelineInvoked: true;
   operationId?: string | null;
+  operationClass?: string;
+  classifierEvidence?: string[];
 };
 
 /**
@@ -42,6 +45,9 @@ export async function hookBeforeConsequentialToolExecution(opts: {
   approvalId: string | null;
   realConsequential: boolean;
   stageId?: string | null;
+  requesterPrincipalId?: string | null;
+  executorPrincipalId?: string | null;
+  declaredDomainHint?: string | null;
 }): Promise<HookDecision> {
   if (!opts.realConsequential) {
     return {
@@ -54,13 +60,40 @@ export async function hookBeforeConsequentialToolExecution(opts: {
     };
   }
 
-  // Tool-ledger path: existing Michael approvals remain the money/publish/deploy
-  // authority mechanism. Domain for ordering is INTERNAL_DEVELOPMENT so CLOSED
-  // BOG does not silently revoke already-gated tool approvals; BOG business-ops
-  // blocks / bypass refusals stay on Control Center / merge / BUSINESS_OPERATIONS
-  // domain requests. requiredApprovalClass stays TOOL_ACTION to match adaptToolApproval.
-  const pipelineDomain = "INTERNAL_DEVELOPMENT" as const;
-  const pipelineRequired = "TOOL_ACTION" as const;
+  // Classify BEFORE authorize — never force INTERNAL_DEVELOPMENT.
+  const classification = classifyBusinessOperation({
+    toolName: opts.toolName,
+    actionId: opts.toolName,
+    consequence: opts.consequence,
+    args: opts.args,
+    declaredDomainHint: opts.declaredDomainHint ?? null,
+    declaredClassHint:
+      typeof opts.args?.domain === "string"
+        ? String(opts.args.domain)
+        : typeof opts.args?.operationClass === "string"
+          ? String(opts.args.operationClass)
+          : null,
+    requesterPrincipalId: opts.requesterPrincipalId ?? null,
+    executorPrincipalId: opts.executorPrincipalId ?? null,
+  });
+
+  if (classification.ambiguous) {
+    return {
+      allow: false,
+      outcome: "BLOCK",
+      reason: "ambiguous_business_classification_fail_closed",
+      step: "hook_tool_classify",
+      reconcileRequired: false,
+      pipelineInvoked: true,
+      operationClass: classification.operationClass,
+      classifierEvidence: classification.provenance.evidence,
+    };
+  }
+
+  const pipelineDomain = classification.agoDomain;
+  const pipelineRequired = classification.requiredApprovalClass;
+  const charterLLevel = classification.charterLLevel;
+  const standingClass = classification.standingClass;
 
   // AUTO_POLICY ids must never authorize tool execution
   if (opts.approvalId && /^auto_/i.test(opts.approvalId)) {
@@ -71,6 +104,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       step: "hook_tool_auto_policy",
       reconcileRequired: false,
       pipelineInvoked: true,
+      operationClass: classification.operationClass,
+      classifierEvidence: classification.provenance.evidence,
     };
   }
 
@@ -81,8 +116,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       actionId: opts.toolName,
       toolName: opts.toolName,
       domain: pipelineDomain,
-      standingClass: "ORDINARY",
-      charterLLevel: "L1",
+      standingClass,
+      charterLLevel,
       authorityClass: "HUMAN_PRINCIPAL",
       policyClass: "APPROVAL_CONSUME",
       requiredApprovalClass: pipelineRequired,
@@ -92,6 +127,23 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       currentTargetHash: opts.paramHash,
       currentPolicyVersion: APPROVAL_GATE_ORDERING_POLICY_VERSION,
     });
+    // Class A / non-executing B with required NONE may proceed without approval
+    if (
+      r.outcome === "ALLOW" &&
+      pipelineRequired === "NONE" &&
+      !classification.bogApplies
+    ) {
+      return {
+        allow: true,
+        outcome: "ALLOW",
+        reason: r.reason,
+        step: "hook_tool",
+        reconcileRequired: false,
+        pipelineInvoked: true,
+        operationClass: classification.operationClass,
+        classifierEvidence: classification.provenance.evidence,
+      };
+    }
     return {
       allow: false,
       outcome: r.outcome === "ALLOW" ? "APPROVAL_REQUIRED" : r.outcome,
@@ -101,6 +153,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       step: r.step,
       reconcileRequired: false,
       pipelineInvoked: true,
+      operationClass: classification.operationClass,
+      classifierEvidence: classification.provenance.evidence,
     };
   }
 
@@ -118,6 +172,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       reconcileRequired: retry.reconcile,
       pipelineInvoked: true,
       operationId: retry.row?.operationId ?? null,
+      operationClass: classification.operationClass,
+      classifierEvidence: classification.provenance.evidence,
     };
   }
 
@@ -131,14 +187,26 @@ export async function hookBeforeConsequentialToolExecution(opts: {
     status: "APPROVED",
   });
 
+  // Business classes require matching approval class — adaptToolApproval defaults TOOL_ACTION
+  if (
+    pipelineRequired !== "TOOL_ACTION" &&
+    pipelineRequired !== "NONE" &&
+    approval.approvalClass === "TOOL_ACTION"
+  ) {
+    approval.approvalClass = pipelineRequired;
+    if (pipelineRequired === "MONEY" || pipelineRequired === "DEPLOY" || pipelineRequired === "L3_ACT") {
+      approval.subjectKind = "L3_ACT";
+    }
+  }
+
   const r = authorize({
     requestId: `tool_${opts.toolName}_${opts.paramHash.slice(0, 8)}`,
     stageId: opts.stageId ?? null,
     actionId: opts.toolName,
     toolName: opts.toolName,
     domain: pipelineDomain,
-    standingClass: "ORDINARY",
-    charterLLevel: "L1",
+    standingClass,
+    charterLLevel,
     authorityClass: "HUMAN_PRINCIPAL",
     policyClass: "APPROVAL_CONSUME",
     requiredApprovalClass: pipelineRequired,
@@ -158,6 +226,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
       reconcileRequired: r.outcome === "RECONCILE_REQUIRED",
       pipelineInvoked: true,
       operationId: r.operationId,
+      operationClass: classification.operationClass,
+      classifierEvidence: classification.provenance.evidence,
     };
   }
 
@@ -175,7 +245,7 @@ export async function hookBeforeConsequentialToolExecution(opts: {
     paramHash: opts.paramHash,
     operationId,
     state: "CLAIMED",
-    sideEffectPossible: false,
+    sideEffectPossible: classification.sideEffectPossible,
     receiptPresent: false,
     updatedAt: new Date().toISOString(),
   });
@@ -188,6 +258,8 @@ export async function hookBeforeConsequentialToolExecution(opts: {
     reconcileRequired: false,
     pipelineInvoked: true,
     operationId,
+    operationClass: classification.operationClass,
+    classifierEvidence: classification.provenance.evidence,
   };
 }
 

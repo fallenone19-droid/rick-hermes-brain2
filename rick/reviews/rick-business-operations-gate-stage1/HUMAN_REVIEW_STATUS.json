@@ -3,35 +3,18 @@
   "classification": "SENSITIVE_HUMAN_REQUIRED",
   "designPacketPath": "rick/reviews/rick-business-operations-gate-stage1/HUMAN_REVIEW_PACKET.md",
   "implementationAuthorizationPacketPath": "rick/reviews/rick-business-operations-gate-stage1/IMPLEMENTATION_AUTHORIZATION_PACKET.md",
-  "updatedAt": "2026-09-16T19:50:00Z",
-  "baseCommit": "62de18a11caac5e265e0c16b784f44e619375776",
+  "updatedAt": "2026-09-16T20:35:00Z",
   "DESIGN_DECISION_A": "APPROVED",
-  "IMPLEMENTATION_DECISION_B": "WAITING_HUMAN",
+  "IMPLEMENTATION_DECISION_B": "APPROVED",
   "GATE_OPEN_DECISION_C": "NOT_AUTHORIZED",
   "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
-  "humanReviewStatus": "WAITING_HUMAN",
+  "BOG_STAGE1_IMPLEMENTATION_STATUS": "IN_PROGRESS",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "BUSINESS_OPERATIONS_GATE_STATE": "CLOSED",
   "AUTHORITY_EXPANSION": "NO",
-  "IMPLEMENTATION": "NOT_STARTED",
+  "IMPLEMENTATION": "IN_PROGRESS",
   "REAL_BUSINESS_ACTIONS_EXECUTED": "NO",
   "TENANT_ISOLATION_VERIFIED": "NO",
-  "hourlyPolling": "OFF",
-  "recommendedHumanDecision": "Approve or revise Decision B implementation authorization packet only; keep C/D unauthorized; do not implement until B approved; do not open BOG",
-  "requiredHumanDecisions": [
-    "B_GATE_IMPLEMENTATION_APPROVAL"
-  ],
-  "stillUnauthorized": [
-    "C_ACTUAL_GATE_OPEN_DECISION",
-    "D_FUTURE_LIVE_BUSINESS_EXECUTION_AUTHORITY"
-  ],
-  "forbiddenUntilB": [
-    "implement",
-    "open_BUSINESS_OPERATIONS_GATE",
-    "real_business_actions",
-    "spend",
-    "publish",
-    "deploy",
-    "credential_mutation",
-    "authority_expansion"
-  ]
+  "MERGE_ELIGIBILITY": "READY_FOR_HUMAN_MERGE",
+  "hourlyPolling": "OFF"
 }
