@@ -12,7 +12,7 @@ import {
 } from "./types";
 
 const ORDINARY_APP_RE =
-  /^(src\/lib\/rick-[a-z0-9-]+\/|scripts\/rick-[a-z0-9-]+|package\.json$)/i;
+  /^(src\/lib\/rick-[a-z0-9-]+\/|scripts\/rick-[a-z0-9-]+|control-center\/|package\.json$)/i;
 const BOOKKEEPING_PATH_RE =
   /(ACTIVE-PHASE\.md$|\.hermes\/development\/(AUTONOMOUS_CONTROLLER|CURRENT_CHECKPOINT|RICK_BUILD_ROADMAP)\.json$|\.hermes\/development\/audits\/|\.hermes\/development\/supervisor\/reviews\/|\.hermes\/development\/stages\/)/i;
 const TESTS_SCRIPTS_RE =
