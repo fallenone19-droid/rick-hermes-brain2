@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "auditId": "f8f014bad1cca6a5",
+  "stageId": "rick-worker-sandbox-isolation-stage1",
+  "title": "Rick Worker Sandbox Isolation — Stage 1 (WS-B)",
+  "startedAt": null,
+  "completedAt": "2026-09-16T23:55:28.387Z",
+  "sourceBaseline": "396c3ff90f8ac797e8417d15ad670697458fa2c8",
+  "pr": 89,
+  "mergeCommit": "45d8844c897324c567f3faafe67129b8673784d3",
+  "changedFiles": [
+    "src/lib/rick-worker-sandbox-isolation/",
+    "control-center/lib/worker-isolation-status.js",
+    "scripts/rick-worker-sandbox-isolation-stage1-smoke.ts",
+    "scripts/rick-worker-sandbox-isolation-stage1-audit.ts"
+  ],
+  "testResults": {
+    "smoke": "PASS",
+    "audit": "PASS",
+    "regressions": "PASS",
+    "autonomousController": "PASS_WHEN_FIXTURE_AUDITS_CLEANED"
+  },
+  "openAIReviewIds": [
+    "sup_e8f588579a1d03fd"
+  ],
+  "revisionCycles": [],
+  "issuesFound": [
+    "In-process workers remain NOT_ISOLATED for SECRET/PROCESS/NETWORK (truthful)",
+    "Filesystem isolation is POLICY_LEVEL_PATH_RESTRICTION not OS-enforced"
+  ],
+  "repairsMade": [],
+  "reviewedDiffHash": "3dff4062d9a4f5b4b49775df078031839e9fa1f68b7e10bf5c453cf4ebfe90d2",
+  "finalDiffHash": "3dff4062d9a4f5b4b49775df078031839e9fa1f68b7e10bf5c453cf4ebfe90d2",
+  "securityImpact": [
+    "WS-B verification tooling only — no runtime sandbox hardening",
+    "REAL_SANDBOX_MUTATIONS_EXECUTED=NO",
+    "WS-C/D/E remain NOT_AUTHORIZED"
+  ],
+  "authorityImpact": [
+    "AUTHORITY_EXPANSION=NO",
+    "BOG CLOSED",
+    "Decision D NOT_AUTHORIZED",
+    "TENANT_ISOLATION_VERIFIED=NO"
+  ],
+  "knownLimitations": [
+    "Verification PASS ≠ runtime isolation PASS",
+    "CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO (Stage 590)",
+    "autonomous-controller leftover fixture-audit pollution (preexisting)"
+  ],
+  "receipts": [
+    "PR #89 merge 45d8844c897324c567f3faafe67129b8673784d3",
+    "OpenAI sup_e8f588579a1d03fd APPROVE",
+    "hash 3dff4062d9a4f5b4b49775df078031839e9fa1f68b7e10bf5c453cf4ebfe90d2",
+    "MERGED_HASH_VERIFICATION=PASS",
+    "OPENAI_REVIEW_BINDING=PASS"
+  ],
+  "usageTelemetry": {},
+  "finalPassEvidence": [
+    "post-merge smoke+audit PASS",
+    "tree(reviewedTip)==tree(mergeCommit)",
+    "diff hash match"
+  ],
+  "nextStageId": "rick-cloud-local-secure-transport-stage1",
+  "nextStageOutcome": "WAITING_HUMAN",
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}

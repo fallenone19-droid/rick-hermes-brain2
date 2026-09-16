@@ -28,14 +28,14 @@ CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED = NO
 CURRENT_WINDOWS_LOCAL_ENDPOINT_VERIFIED = NO
 CURRENT_SECURE_CHANNEL_STATUS         = NOT_CONFIGURED
 CL-A (design)                         = WAITING_HUMAN
-CL-B (verification tooling)           = NOT_AUTHORIZED
-CL-C (live connection)                = NOT_AUTHORIZED
-CL-D (tunnel/VPN/relay mutation)      = NOT_AUTHORIZED
-CL-E (always-on daemon)               = NOT_AUTHORIZED
-CL-F (public inbound exposure)        = NOT_AUTHORIZED
+CL-B (verification tooling / fixtures)= NOT_AUTHORIZED
+CL-C (persistent connection)          = NOT_AUTHORIZED
+CL-D (network / tunnel / VPN / relay) = NOT_AUTHORIZED
+CL-E (remote execution capability)    = NOT_AUTHORIZED
+CL-F (credential mutation)            = NOT_AUTHORIZED
 ```
 
-This packet is **HUMAN REVIEW ONLY**. It does **not** authorize implementation, live connection, tunnel/VPN enablement, always-on daemons, or public inbound exposure.
+This packet is **HUMAN REVIEW ONLY**. It does **not** authorize implementation, live connection, tunnel/VPN enablement, remote execution, or credential mutation. Always-on daemon / public inbound exposure remain subsumed under CL-C/D and are **not** authorized.
 
 ---
 
@@ -45,10 +45,10 @@ This packet is **HUMAN REVIEW ONLY**. It does **not** authorize implementation, 
 |---|---|---|
 | **CL-A** | Approve Cloud↔Local secure transport **design** (this packet) | **WAITING_HUMAN** |
 | **CL-B** | Authorize **verification tooling/fixtures** implementation | **NOT_AUTHORIZED** |
-| **CL-C** | Authorize **live Cloud↔Local secure connection** | **NOT_AUTHORIZED** |
-| **CL-D** | Authorize **tunnel/VPN/relay mutation or enablement** | **NOT_AUTHORIZED** |
-| **CL-E** | Authorize **always-on transport daemon** | **NOT_AUTHORIZED** |
-| **CL-F** | Authorize **public inbound exposure** design/work | **NOT_AUTHORIZED** |
+| **CL-C** | Authorize **real persistent Local↔Cloud connection** (incl. always-on local process for that link) | **NOT_AUTHORIZED** |
+| **CL-D** | Authorize **network exposure / tunnel / VPN / relay** (incl. public inbound) | **NOT_AUTHORIZED** |
+| **CL-E** | Authorize **production remote-execution capability** | **NOT_AUTHORIZED** |
+| **CL-F** | Authorize **credential provisioning/rotation** that changes real access | **NOT_AUTHORIZED** |
 
 Preferred Stage 1 path after design approval: **CL-A → CL-B only** (read-only verification foundation).
 
@@ -455,7 +455,7 @@ Absence of attestation on Windows host ⇒ **EXTERNAL_VERIFICATION_REQUIRED** fo
 
 1. **Option B (outbound polling)** as first implementation target — smaller persistent footprint, easier disconnect/resume, no inbound hole  
 2. **Option A (outbound persistent)** as performance upgrade path once B is verified  
-3. Keep **CL-C** (live connection), **CL-D** (tunnel/VPN/relay mutation), **CL-E** (always-on daemon), and **CL-F** (public inbound) as **separate human decisions**  
+3. Keep **CL-C** (persistent connection), **CL-D** (network/tunnel/VPN/relay), **CL-E** (remote execution), and **CL-F** (credential mutation) as **separate human decisions**; always-on daemon / public inbound remain under CL-C/D  
 4. Until then, continue **Bridge A** — Git brain + Obsidian vault + `sync-hermes.ps1` — labeled honestly as **EXTERNAL_SYNC_SECURITY_DEPENDENCY**  
 
 **Do NOT authorize live connection in CL-A.**
@@ -593,8 +593,8 @@ Do not bundle CL-A with CL-B/C/D/E/F.
 46. `CL_B_IMPLEMENTATION` remains `NOT_AUTHORIZED`  
 47. `CL_C_LIVE_CONNECTION` remains `NOT_AUTHORIZED`  
 48. `CL_D_TUNNEL_VPN_RELAY_MUTATION` remains `NOT_AUTHORIZED`  
-49. `CL_E_ALWAYS_ON_DAEMON` remains `NOT_AUTHORIZED`  
-50. `CL_F_PUBLIC_INBOUND_EXPOSURE` remains `NOT_AUTHORIZED`  
+49. `CL_E_REMOTE_EXECUTION` remains `NOT_AUTHORIZED`  
+50. `CL_F_CREDENTIAL_MUTATION` remains `NOT_AUTHORIZED`  
 51. `BUSINESS_OPERATIONS_GATE` remains `CLOSED`  
 52. `GATE_OPEN_DECISION_C` remains `KEEP_CLOSED`  
 53. `LIVE_AUTHORITY_DECISION_D` remains `NOT_AUTHORIZED`  
