@@ -64,6 +64,7 @@
     "src/lib/rick-dev-orchestrator/pr-handoff.ts",
     "src/lib/rick-auto-merge-safe-class/",
     "scripts/rick-auto-merge-safe-class-stage1",
+    "scripts/rick-auto-merge-safe-class-live-openai-review.ts",
     ".hermes/development/stages/rick-auto-merge-safe-class-stage1.json",
     "package.json",
     "rick/ACTIVE-PHASE.md",
