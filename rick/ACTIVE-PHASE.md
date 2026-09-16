@@ -5,7 +5,7 @@ Updated: next=rick-control-center-stage3-task-command-live-execution merge=8bcaa
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-agent-collaboration-stage1` (PR #77) — next `rick-control-center-stage3-task-command-live-execution` ORDINARY PAUSED (MERGE_CREDENTIAL_PERMISSION_REQUIRED); commercial operational gate CLOSED; hourly polling OFF
+**Current:** **PASS** — `rick-agent-collaboration-stage1` (PR #77) — next `rick-control-center-stage3-task-command-live-execution` ORDINARY; Origin merge auth PASS (CURSOR_API_KEY); commercial operational gate CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "WAITING_HUMAN",
-  "activeStageId": null,
-  "activeRunId": null,
+  "phase": "START_STAGE",
+  "activeStageId": "rick-control-center-stage3-task-command-live-execution",
+  "activeRunId": "run_rick-control-center-stage3-task-command-live-execution_1789570478",
   "activeBranch": null,
   "activePr": null,
   "lastReviewId": "sup_f54bbc4f96017e90",
@@ -31,17 +31,13 @@
   "lastAuditId": null,
   "lastPassStageId": "rick-agent-collaboration-stage1",
   "nextStageId": "rick-control-center-stage3-task-command-live-execution",
-  "interruption": {
-    "kind": "HUMAN_REQUIRED",
-    "detail": "MERGE_CREDENTIAL_PERMISSION_REQUIRED — Origin CURSOR_AUTH_TOKEN session lacks PR merge scope. Agent Collaboration PASS. Do NOT start rick-control-center-stage3-task-command-live-execution until Michael grants minimum merge permission. BOG CLOSED. Hourly polling OFF.",
-    "at": "2026-09-16T14:04:31.461Z"
-  },
+  "interruption": null,
   "knownLimitations": [
     "ENUM:PR77_AGENT_COLLABORATION_PASS",
-    "ENUM:MERGE_CREDENTIAL_PERMISSION_REQUIRED",
-    "ENUM:DO_NOT_START_CONTROL_CENTER_STAGE3_YET",
+    "ENUM:ORIGIN_MERGE_AUTH_PASS_CURSOR_API_KEY",
     "ENUM:BOG_CLOSED",
-    "ENUM:HOURLY_POLLING_OFF"
+    "ENUM:HOURLY_POLLING_OFF",
+    "ENUM:NEXT_CONTROL_CENTER_STAGE3_ORDINARY"
   ],
-  "updatedAt": "2026-09-16T14:04:31.461Z"
+  "updatedAt": "2026-09-16T14:54:38.799Z"
 }

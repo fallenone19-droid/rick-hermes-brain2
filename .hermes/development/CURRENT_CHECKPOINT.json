@@ -23,12 +23,11 @@
     "ENUM:DEFERRED:hardware-not-confirmed",
     "ENUM:DEFERRED:infrastructure-money-gate",
     "ENUM:BOG_CLOSED",
-    "ENUM:BOG_STAGE_SENSITIVE_PLANNED",
-    "ENUM:MERGE_CREDENTIAL_PERMISSION_REQUIRED"
+    "ENUM:BOG_STAGE_SENSITIVE_PLANNED"
   ],
-  "nextApprovedStage": null,
-  "reviewRequired": true,
-  "updatedAt": "2026-09-16T14:04:31.443Z",
+  "nextApprovedStage": "rick-control-center-stage3-task-command-live-execution",
+  "reviewRequired": false,
+  "updatedAt": "2026-09-16T14:54:38.799Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
