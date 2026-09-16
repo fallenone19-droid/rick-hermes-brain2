@@ -30,19 +30,19 @@
   },
   "lastAuditId": "c865ede03a6d491a",
   "lastPassStageId": "rick-identity-boundary-stage1",
-  "nextStageId": "rick-business-operations-gate-stage1",
+  "nextStageId": "rick-auto-merge-safe-class-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "Next stage rick-business-operations-gate-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true; auto flags false. Do not auto-start. Do not implement. Do not open BUSINESS_OPERATIONS_GATE. Opening the gate is never blanket authorization.",
-    "at": "2026-09-16T11:49:03.053Z"
+    "detail": "Next stage rick-auto-merge-safe-class-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true; auto flags false. HUMAN REVIEW PACKET ready. Do not auto-start. Do not implement. Do not change merge-policy until Michael APPROVES packet. Do not start rick-business-operations-gate-stage1. Do not open BUSINESS_OPERATIONS_GATE.",
+    "at": "2026-09-16T12:04:26.902Z"
   },
   "knownLimitations": [
     "PR #66 Identity Boundary Stage 1 PASS on main (human-merged)",
     "Hourly polling remains OFF",
-    "AUTO_POLICY is decisionSource only — never PrincipalType",
-    "tenantId foundation only — TENANT_ISOLATION not verified",
-    "Next: rick-business-operations-gate-stage1 WAITING_HUMAN — do not auto-start; do not implement; gate stays CLOSED",
-    "BUSINESS_OPERATIONS_GATE CLOSED; no authority expansion"
+    "rick-auto-merge-safe-class-stage1 WAITING_HUMAN \u2014 HUMAN REVIEW PACKET ready; do not implement until Michael APPROVES packet",
+    "rick-business-operations-gate-stage1 REGISTER ONLY; depends on rick-auto-merge-safe-class-stage1; do not start; BUSINESS_OPERATIONS_GATE CLOSED",
+    "SAFE_CLASS_UNKNOWN + POLICY_CANON_PATH currently force human merge for ordinary app PRs",
+    "No authority expansion; auto-merge is merge transport only"
   ],
-  "updatedAt": "2026-09-16T11:49:03.053Z"
+  "updatedAt": "2026-09-16T12:04:26.902Z"
 }
