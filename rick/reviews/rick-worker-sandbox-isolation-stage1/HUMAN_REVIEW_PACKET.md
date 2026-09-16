@@ -1,6 +1,6 @@
 # HUMAN REVIEW PACKET — rick-worker-sandbox-isolation-stage1
 
-**Status:** WAITING_HUMAN — review/design only; do **not** implement  
+**Status:** WS-A **APPROVED** — design locked; WS-B authorization packet WAITING_HUMAN; do **not** implement  
 **Stage:** Rick Worker Sandbox Isolation — Stage 1 (sequence 585)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
 **Prepared:** 2026-09-16  
@@ -20,7 +20,7 @@
 
 | Decision | Subject | Status |
 |---|---|---|
-| **WS-A** | Approve worker sandbox isolation **design** (this packet) | **WAITING_HUMAN** |
+| **WS-A** | Approve worker sandbox isolation **design** (this packet) | **APPROVED** |
 | **WS-B** | Authorize **verification tooling/fixtures** implementation | **NOT_AUTHORIZED** |
 | **WS-C** | Authorize real **runtime sandbox hardening** changes | **NOT_AUTHORIZED** |
 | **WS-D** | Authorize **host/container security reconfiguration** | **NOT_AUTHORIZED** |

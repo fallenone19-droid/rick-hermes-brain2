@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-host-perimeter-attestation-stage1 = PASS
-Updated: next=rick-worker-sandbox-isolation-stage1 waiting=HUMAN_REVIEW_PACKET merge=396c3ff90f8ac797e8417d15ad670697458fa2c8 review=sup_453dbe3b4b507aea
+Current: rick-worker-sandbox-isolation-stage1 = WS_A_APPROVED
+Updated: waiting=WS_B_IMPLEMENTATION_AUTHORIZATION_REQUIRED bog=CLOSED
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-host-perimeter-attestation-stage1` HP-B (PR #86) — next `rick-worker-sandbox-isolation-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (HUMAN_REVIEW_PACKET only; do not implement); HP-C/D/E **NOT_AUTHORIZED**; Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; hourly polling OFF; REAL_NETWORK_MUTATIONS_EXECUTED **NO**
+**Current:** **WAITING_HUMAN** — `rick-worker-sandbox-isolation-stage1` WS-A **APPROVED**; WS-B implementation authorization packet WAITING_HUMAN (do not implement); WS-C/D/E **NOT_AUTHORIZED**; HP-C/D/E **NOT_AUTHORIZED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; TENANT_ISOLATION_VERIFIED **NO**; hourly polling OFF; REAL_SANDBOX_MUTATIONS_EXECUTED **NO**
 **Updated:** 2026-09-16
 
 ## Books status (canonical)
