@@ -38,7 +38,6 @@ import {
 import {
   createTaskCommand,
   listTaskCommands,
-  getTaskCommand,
   advanceTaskCommand,
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
