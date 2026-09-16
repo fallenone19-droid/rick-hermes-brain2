@@ -1,23 +1,30 @@
 {
   "stageId": "rick-business-operations-gate-stage1",
-  "humanReviewStatus": "WAITING_HUMAN",
   "classification": "SENSITIVE_HUMAN_REQUIRED",
-  "packetPath": "rick/reviews/rick-business-operations-gate-stage1/HUMAN_REVIEW_PACKET.md",
-  "preparedAt": "2026-09-16T19:03:37Z",
+  "designPacketPath": "rick/reviews/rick-business-operations-gate-stage1/HUMAN_REVIEW_PACKET.md",
+  "implementationAuthorizationPacketPath": "rick/reviews/rick-business-operations-gate-stage1/IMPLEMENTATION_AUTHORIZATION_PACKET.md",
+  "updatedAt": "2026-09-16T19:50:00Z",
   "baseCommit": "62de18a11caac5e265e0c16b784f44e619375776",
+  "DESIGN_DECISION_A": "APPROVED",
+  "IMPLEMENTATION_DECISION_B": "WAITING_HUMAN",
+  "GATE_OPEN_DECISION_C": "NOT_AUTHORIZED",
+  "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
+  "humanReviewStatus": "WAITING_HUMAN",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
   "AUTHORITY_EXPANSION": "NO",
   "IMPLEMENTATION": "NOT_STARTED",
   "REAL_BUSINESS_ACTIONS_EXECUTED": "NO",
+  "TENANT_ISOLATION_VERIFIED": "NO",
   "hourlyPolling": "OFF",
-  "recommendedHumanDecision": "Approve design packet (A) only; keep B/C/D separate; do not open gate; do not implement in this run",
+  "recommendedHumanDecision": "Approve or revise Decision B implementation authorization packet only; keep C/D unauthorized; do not implement until B approved; do not open BOG",
   "requiredHumanDecisions": [
-    "A_DESIGN_APPROVAL",
-    "B_GATE_IMPLEMENTATION_APPROVAL",
+    "B_GATE_IMPLEMENTATION_APPROVAL"
+  ],
+  "stillUnauthorized": [
     "C_ACTUAL_GATE_OPEN_DECISION",
     "D_FUTURE_LIVE_BUSINESS_EXECUTION_AUTHORITY"
   ],
-  "forbiddenInThisRun": [
+  "forbiddenUntilB": [
     "implement",
     "open_BUSINESS_OPERATIONS_GATE",
     "real_business_actions",
