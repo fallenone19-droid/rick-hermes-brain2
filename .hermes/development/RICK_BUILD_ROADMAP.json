@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T22:13:43.508Z",
-  "currentStageId": "rick-host-perimeter-attestation-stage1",
+  "updatedAt": "2026-09-16T22:57:48.440Z",
+  "currentStageId": "rick-worker-sandbox-isolation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1762,7 +1762,7 @@
       "id": "rick-host-perimeter-attestation-stage1",
       "name": "Rick Host Perimeter Attestation — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 580,
       "dependsOn": [
         "rick-business-operations-gate-stage1"
@@ -1789,7 +1789,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-host-perimeter-attestation-stage1.json",
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Host perimeter / firewall attestation. Do NOT auto-start. Do NOT implement until separate human review APPROVES. BUSINESS_OPERATIONS_GATE stays CLOSED. Decision D NOT_AUTHORIZED."
+      "notes": "PASS / COMPLETED — PR #86 HP-B read-only attestation; merge=396c3ff90f8ac797e8417d15ad670697458fa2c8; reviewedTip=6908581555f2340c5b0e8ba96397f31cd30b4272; review=sup_453dbe3b4b507aea; hash=a2f8760129125a1a6b817cda147890f85d77146bf0b534c821a86d8213de733f; MERGED_HASH_VERIFICATION=PASS; OPENAI_REVIEW_BINDING=PASS; HP_C/D/E NOT_AUTHORIZED; BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED; REAL_NETWORK_MUTATIONS_EXECUTED=NO; NEXT=rick-worker-sandbox-isolation-stage1 WAITING_HUMAN (do not implement)."
     },
     {
       "id": "rick-worker-sandbox-isolation-stage1",
@@ -1823,7 +1823,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-worker-sandbox-isolation-stage1.json",
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Worker sandbox isolation boundary. Do NOT implement until separate human review. BOG CLOSED."
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Worker sandbox isolation boundary. Do NOT implement until separate human review. BOG CLOSED. | After PR#86 HP-B PASS — WAITING_HUMAN HUMAN_REVIEW_PACKET only; do NOT implement Stage 585; WS-B/C/D/E NOT_AUTHORIZED; BOG CLOSED."
     },
     {
       "id": "rick-cloud-local-secure-transport-stage1",

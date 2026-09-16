@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-live-ops-prerequisites-registration",
+  "lastStage": "rick-host-perimeter-attestation-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -20,21 +20,22 @@
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_C_KEEP_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:HP_A_DESIGN_APPROVED",
-    "ENUM:HP_B_WAITING_HUMAN",
+    "ENUM:PR86_POST_MERGE_PASS",
+    "ENUM:HP_B_DURABLE_PASS",
     "ENUM:HP_C_NOT_AUTHORIZED",
     "ENUM:HP_D_NOT_AUTHORIZED",
     "ENUM:HP_E_NOT_AUTHORIZED",
-    "ENUM:DO_NOT_IMPLEMENT_STAGE_580",
+    "ENUM:WAITING_HUMAN:rick-worker-sandbox-isolation-stage1",
+    "ENUM:DO_NOT_IMPLEMENT_STAGE_585",
+    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
     "ENUM:WINDOWS_LOCAL_HOST_NOT_VERIFIED",
     "ENUM:EXTERNAL_OPS_VERIFICATION_REQUIRED",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:PR84_POST_MERGE_PASS",
-    "ENUM:ROADMAP_REGISTRATION_PASS"
+    "ENUM:AUTONOMOUS_CONTROLLER_PREEXISTING_FLAKE"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-16T22:21:22.000Z",
+  "updatedAt": "2026-09-16T22:57:48.440Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -43,20 +44,25 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-host-perimeter-attestation-stage1",
+  "nextPlannedStage": "rick-worker-sandbox-isolation-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-live-ops-prerequisites-registration",
+    "stageId": "rick-host-perimeter-attestation-stage1",
     "status": "PASS",
-    "mergedPr": 84,
-    "mergeCommit": "24b6ddbc190f083b5f0112da81ed8f5a36119a55",
-    "openAIReviewId": "sup_1ed01e1f3fade1a5",
-    "approvedDiffHash": "f5c847a37879eaa9b350e9f78b59372ed17e4c9e99ba20b87d483b730e9b65fc",
+    "mergedPr": 86,
+    "mergeCommit": "396c3ff90f8ac797e8417d15ad670697458fa2c8",
+    "reviewedTip": "6908581555f2340c5b0e8ba96397f31cd30b4272",
+    "openAIReviewId": "sup_453dbe3b4b507aea",
+    "approvedDiffHash": "a2f8760129125a1a6b817cda147890f85d77146bf0b534c821a86d8213de733f",
     "mergedHashVerification": "PASS",
     "openaiReviewBinding": "PASS",
-    "nextStage": "rick-host-perimeter-attestation-stage1",
+    "nextStage": "rick-worker-sandbox-isolation-stage1",
     "implementationStarted": false,
     "decisionC": "KEEP_CLOSED",
     "decisionD": "NOT_AUTHORIZED",
-    "businessOperationsGate": "CLOSED"
+    "businessOperationsGate": "CLOSED",
+    "hpC": "NOT_AUTHORIZED",
+    "hpD": "NOT_AUTHORIZED",
+    "hpE": "NOT_AUTHORIZED",
+    "realNetworkMutationsExecuted": "NO"
   }
 }
