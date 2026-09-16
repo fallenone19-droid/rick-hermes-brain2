@@ -29,19 +29,23 @@
     "spawns": 14
   },
   "lastAuditId": null,
-  "lastPassStageId": "rick-control-center-stage3-task-command-live-execution",
-  "nextStageId": "rick-business-operations-gate-stage1",
+  "lastPassStageId": "rick-business-operations-gate-stage1",
+  "nextStageId": null,
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "NEXT_STAGE_SENSITIVE — rick-business-operations-gate-stage1 WAITING_HUMAN. Do NOT open BUSINESS_OPERATIONS_GATE.",
-    "at": "2026-09-16T15:35:53.796Z"
+    "detail": "DECISION_C=KEEP_CLOSED \u2014 BUSINESS_OPERATIONS_GATE remains CLOSED. LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED. NEXT: review rick/reviews/rick-live-ops-prerequisites/ROADMAP_PROPOSAL.md (LIVE_OPS_PREREQUISITES_ROADMAP_DECISION_REQUIRED). Do NOT open BOG. Hourly polling OFF.",
+    "at": "2026-09-16T21:20:00.000Z"
   },
   "knownLimitations": [
-    "ENUM:PR79_CONTROL_CENTER_STAGE3_PASS",
+    "ENUM:PR81_BOG_STAGE1_PASS",
     "ENUM:BOG_CLOSED",
+    "ENUM:DECISION_C_KEEP_CLOSED",
+    "ENUM:DECISION_D_NOT_AUTHORIZED",
+    "ENUM:LIVE_OPS_PREREQUISITES_ROADMAP_DECISION_REQUIRED",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:NEXT_BOG_WAITING_HUMAN",
-    "ENUM:DO_NOT_OPEN_BUSINESS_OPERATIONS_GATE"
+    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
+    "ENUM:REAL_BUSINESS_ACTIONS_EXECUTED_NO",
+    "ENUM:NO_REGISTERED_NEXT_ORDINARY_STAGE"
   ],
-  "updatedAt": "2026-09-16T15:35:54.821Z"
+  "updatedAt": "2026-09-16T21:20:00.000Z"
 }

@@ -1739,7 +1739,7 @@
       "id": "rick-business-operations-gate-stage1",
       "name": "Rick Business Operations Gate — Stage 1 — Bounded Operational Authority",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 575,
       "dependsOn": [
         "rick-control-center-stage3-task-command-live-execution"
@@ -1754,7 +1754,9 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. DO NOT IMPLEMENT. DO NOT OPEN THE GATE. Current commercial operational gate remains CLOSED. Opening the gate is never blanket authorization. Depends on control-center-stage3 (ordinary queue). Do not auto-start."
+      "notes": "PASS / COMPLETED — human-merged PR #81 (b939bbf76b83dacdd4b30e621b338ec7536c97a4); Stage 1 foundation PASS; CANONICAL_GATE_STATE=CLOSED; GATE_OPEN_DECISION_C=KEEP_CLOSED (Michael human decision 2026-09-16); LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO; TENANT_ISOLATION_VERIFIED=NO; REAL_BUSINESS_ACTIONS_EXECUTED=NO. Do not open BOG. Do not grant live business authority. Next human decision: live-ops prerequisites roadmap proposal (rick/reviews/rick-live-ops-prerequisites/ROADMAP_PROPOSAL.md).",
+      "completedAt": "2026-09-16T21:20:00.000Z",
+      "reviewApproved": true
     },
     {
       "smokeCommands": [],

@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-control-center-stage3-task-command-live-execution = PASS
-Updated: next=rick-business-operations-gate-stage1 merge=fa83bc19157e9b711aaea79da1f48a9fde1df273 review=sup_14979161d6f0b633
+Current: rick-business-operations-gate-stage1 = PASS
+Updated: decisionC=KEEP_CLOSED waiting=LIVE_OPS_PREREQUISITES_ROADMAP_DECISION_REQUIRED merge=b939bbf76b83dacdd4b30e621b338ec7536c97a4
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-control-center-stage3-task-command-live-execution` (PR #79) — next `rick-business-operations-gate-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (do not open BOG); commercial operational gate CLOSED; hourly polling OFF
+**Current:** **PASS** — `rick-business-operations-gate-stage1` (PR #81) — Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; WAITING_HUMAN: live-ops prerequisites roadmap proposal; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

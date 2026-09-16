@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-control-center-stage3-task-command-live-execution",
+  "lastStage": "rick-business-operations-gate-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -17,18 +17,21 @@
     "Ad Intelligence": 70
   },
   "knownBlockers": [
+    "ENUM:BOG_CLOSED",
+    "ENUM:DECISION_C_KEEP_CLOSED",
+    "ENUM:DECISION_D_NOT_AUTHORIZED",
+    "ENUM:LIVE_OPS_PREREQUISITES_ROADMAP_DECISION_REQUIRED",
+    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
     "ENUM:DEFERRED:learning-system-phase-b",
     "ENUM:DEFERRED:etsy-stage2-2",
     "ENUM:DEFERRED:meta-live-acceptance",
     "ENUM:DEFERRED:hardware-not-confirmed",
     "ENUM:DEFERRED:infrastructure-money-gate",
-    "ENUM:BOG_CLOSED",
-    "ENUM:BOG_STAGE_SENSITIVE_PLANNED",
-    "ENUM:DO_NOT_OPEN_BUSINESS_OPERATIONS_GATE"
+    "ENUM:HOURLY_POLLING_OFF"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-16T15:35:53.796Z",
+  "updatedAt": "2026-09-16T21:20:00.000Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -37,15 +40,17 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-business-operations-gate-stage1",
+  "nextPlannedStage": "rick-live-ops-prerequisites-roadmap",
   "lastCompletedEvidence": {
-    "stageId": "rick-control-center-stage3-task-command-live-execution",
+    "stageId": "rick-business-operations-gate-stage1",
     "status": "PASS",
-    "mergedPr": 79,
-    "mergeCommit": "fa83bc19157e9b711aaea79da1f48a9fde1df273",
-    "openAIReviewId": "sup_14979161d6f0b633",
-    "finalDiffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
-    "postMergeVerification": "PASS",
-    "mechanicalCloseoutPatchHash": "5bca1d53c4bfe10f7de36be0d2b1795527e77d7fe84ac01bc991c7e8ca631599"
+    "mergedPr": 81,
+    "mergeCommit": "b939bbf76b83dacdd4b30e621b338ec7536c97a4",
+    "canonicalGateState": "CLOSED",
+    "decisionC": "KEEP_CLOSED",
+    "decisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "tenantIsolationVerified": "NO",
+    "realBusinessActionsExecuted": "NO"
   }
 }
