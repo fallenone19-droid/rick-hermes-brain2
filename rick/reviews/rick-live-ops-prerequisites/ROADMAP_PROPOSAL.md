@@ -1,109 +1,204 @@
-# ROADMAP PROPOSAL — Live-Ops Prerequisites (BOG remains CLOSED)
+# ROADMAP PROPOSAL — Live-Ops Prerequisites (REVISED — R3)
 
-**Status:** PROPOSED — awaiting Michael decision  
-**Prepared:** 2026-09-16  
+**Status:** WAITING_HUMAN — revised packet; **do not register yet**  
+**Revision:** OPTION R3 — REVISE (Michael 2026-09-16)  
 **Trigger:** Decision C = **KEEP_CLOSED**  
 **Constraint:** `BUSINESS_OPERATIONS_GATE` stays **CLOSED**; Decision D stays **NOT_AUTHORIZED**  
 
+```
+ROADMAP_REVISION_STATUS = WAITING_HUMAN
+DIRECTION_IN_PRINCIPLE = APPROVED
+REGISTRATION = NOT_AUTHORIZED
+IMPLEMENTATION = NOT_AUTHORIZED
+```
+
+Prerequisite direction is approved **in principle**. This packet removes ambiguous classifications. **Do not register or implement stages until Michael explicitly authorizes registration.**
+
 ---
 
-## Why this packet exists
-
-Canonical roadmap after `rick-business-operations-gate-stage1` has **no registered non-deferred successor**. Remaining entries are DEFERRED (`etsy-stage2-2`, `meta-live-acceptance`, `learning-system-phase-b`).
-
-Keeping BOG CLOSED must **not** freeze all development. Next work should be **prerequisite / Class A infrastructure** that improves fail-closed readiness for eventual live operations — without opening the gate or inventing live business authority.
-
-This packet proposes registration candidates only. **Do not implement until Michael approves registration.**
-
----
-
-## Current durable facts
+## Non-negotiable state
 
 ```
-DECISION_C = KEEP_CLOSED
 BUSINESS_OPERATIONS_GATE = CLOSED
+GATE_OPEN_DECISION_C = KEEP_CLOSED
 LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
 AUTHORITY_EXPANSION = NO
 TENANT_ISOLATION_VERIFIED = NO
-infrastructureMoneyGateCleared = false
-FIREWALL_NOT_ENFORCED (host) / cloud SG = EXTERNAL_OPS_VERIFICATION_REQUIRED
 ```
 
-Inspected gaps (evidence, not invented authority):
+Do **not** open BOG. Do **not** grant live business authority. Do **not** perform real business operations. Do **not** enable spend/publish/deploy.
+
+---
+
+## STAGE_ORDER / DEPENDENCY_CHAIN
+
+Keep this exact order (each depends on the prior stage PASS unless Michael revises):
+
+```
+580  rick-host-perimeter-attestation-stage1
+  → 585  rick-worker-sandbox-isolation-stage1
+    → 590  rick-cloud-local-secure-transport-stage1
+      → 595  rick-monitoring-alerting-foundation-stage1
+        → 600  rick-recovery-validation-stage1
+          → 605  rick-tenant-isolation-verification-stage1
+```
+
+| Seq | Stage id | Classification |
+|---|---|---|
+| 580 | `rick-host-perimeter-attestation-stage1` | **SENSITIVE_HUMAN_REQUIRED** |
+| 585 | `rick-worker-sandbox-isolation-stage1` | **SENSITIVE_HUMAN_REQUIRED** |
+| 590 | `rick-cloud-local-secure-transport-stage1` | **SENSITIVE_HUMAN_REQUIRED** |
+| 595 | `rick-monitoring-alerting-foundation-stage1` | **ORDINARY_DEVELOPMENT** |
+| 600 | `rick-recovery-validation-stage1` | **ORDINARY_DEVELOPMENT** |
+| 605 | `rick-tenant-isolation-verification-stage1` | **SENSITIVE_HUMAN_REQUIRED** |
+
+---
+
+## STAGE_CLASSIFICATIONS (exact)
+
+### SENSITIVE_HUMAN_REQUIRED
+
+| Stage | Why sensitive |
+|---|---|
+| `rick-host-perimeter-attestation-stage1` | Host perimeter / firewall attestation — security boundary |
+| `rick-worker-sandbox-isolation-stage1` | Worker sandbox isolation — security/isolation boundary |
+| `rick-cloud-local-secure-transport-stage1` | Cloud↔Local secure transport — security boundary |
+| `rick-tenant-isolation-verification-stage1` | Tenant isolation verification — customer/tenant boundary |
+
+**Registration does NOT authorize implementation** of sensitive stages.  
+**Each sensitive stage must STOP for human review before implementation.**
+
+### ORDINARY_DEVELOPMENT (bounded)
+
+| Stage | Classification holds only under boundaries below |
+|---|---|
+| `rick-monitoring-alerting-foundation-stage1` | See MONITORING STAGE BOUNDARY |
+| `rick-recovery-validation-stage1` | See RECOVERY STAGE BOUNDARY |
+
+If a stage would exceed its ordinary boundary → **STOP / HUMAN_REQUIRED**. Do not widen ordinary scope to continue.
+
+---
+
+## ORDINARY_STAGE_BOUNDARIES
+
+### MONITORING — `rick-monitoring-alerting-foundation-stage1`
+
+May be **ORDINARY_DEVELOPMENT** only for:
+
+- internal health/status collection  
+- internal event recording  
+- internal alerts/notifications using **already-authorized** channels  
+- **no** customer-facing status publication  
+- **no** production infrastructure mutation  
+- **no** credential / security-policy mutation  
+
+Anything consequential or externally operational remains **human-gated**.
+
+### RECOVERY — `rick-recovery-validation-stage1`
+
+May remain **ORDINARY_DEVELOPMENT** only if Stage 1 is strictly:
+
+- fixture/sandbox based  
+- non-destructive  
+- restore into **isolated temporary** targets  
+- **no** production overwrite  
+- **no** destructive rollback  
+- **no** deletion of live data  
+- **no** infrastructure mutation  
+- **no** external/customer data mutation  
+
+If actual destructive/live restore behavior is needed:
+
+```
+STOP
+HUMAN_REQUIRED
+```
+
+Do not widen the ordinary scope to continue.
+
+---
+
+## SENSITIVE_STAGE_BOUNDARIES
+
+Applies to: host perimeter, worker sandbox, Cloud↔Local transport, tenant isolation.
+
+| Rule | Requirement |
+|---|---|
+| Registration | Does **not** authorize implementation |
+| Pre-implement | Human review required per stage |
+| BOG | Remains CLOSED for all of these |
+| Decision D | Remains NOT_AUTHORIZED |
+| Authority | No standing authority expansion; no spend/publish/deploy enablement |
+| Tenant claim | `TENANT_ISOLATION_VERIFIED` may become YES **only** after evidence from `rick-tenant-isolation-verification-stage1` passes separate human acceptance — not by registration alone |
+
+---
+
+## Shared batch rules (all six stages)
+
+- Run while **BOG CLOSED**  
+- Must **not** open BOG / grant Decision D / enable spend-publish-deploy  
+- Must **not** mutate Charter L3/L4 or standing-authority semantics unless separately human-gated  
+- Prefer fixtures / attestation / verification over live consequential mutation  
+
+**Still blocked / out of batch:**
+
+- OPEN `BUSINESS_OPERATIONS_GATE` (Decision C revisit only)  
+- Decision D live business authority  
+- Etsy / Meta live acceptance (DEFERRED)  
+- Learning System Phase B (hardware gate)  
+- Books Stage 8 (does not exist)  
+- Production deploy enablement  
+
+---
+
+## Evidence gaps (unchanged; not invented authority)
 
 | Gap | Current signal |
 |---|---|
 | Host/firewall/perimeter | `.hermes/memory/rick-firewall-enforcement.json` → `FIREWALL_NOT_ENFORCED` |
 | Cloud perimeter | `.hermes/memory/rick-cloud-firewall-attestation.json` → EXTERNAL_OPS_VERIFICATION_REQUIRED |
-| Tenant isolation | Identity Boundary Stage 1 = foundation only; `TENANT_ISOLATION_VERIFIED=NO` |
-| Cloud ↔ Local transport | Phase 12 hybrid PASS for schema; live secure transport / daemon not a verified live-ops gate |
-| Recovery | Backup drill memory exists; recovery **validation stage** not registered |
+| Tenant isolation | Identity Boundary Stage 1 foundation only; `TENANT_ISOLATION_VERIFIED=NO` |
+| Cloud ↔ Local transport | Phase 12 schema hybrid; live secure transport not a verified live-ops gate |
+| Recovery | Backup drill memory exists; stage not registered |
 | Monitoring/alerting | No dedicated registered stage after Control Center Stage 3 |
-| Worker sandbox isolation | Sandbox work paths exist; isolation **verification stage** not registered |
+| Worker sandbox isolation | Sandbox paths exist; isolation verification stage not registered |
 
 ---
 
-## Proposed batch (registration order)
+## Michael registration decision (after this revision)
 
-All proposed stages:
+Direction is approved in principle. Classifications are now exact. Next human choice:
 
-- must run while **BOG CLOSED**
-- must **not** open BOG / grant Decision D / enable spend-publish-deploy
-- must **not** mutate Charter L3/L4 or standing-authority semantics unless separately human-gated
-- prefer **fixtures / attestation / verification** over live consequential mutation
+### OPTION REG-1 — AUTHORIZE REGISTRATION (revised packet as written)
+Authorize a **registration-only** PR inserting all six stages with the classifications/boundaries above. No implementation in that PR.
 
-| Seq (proposed) | Stage id | Intent | Suggested classification |
-|---|---|---|---|
-| 580 | `rick-host-perimeter-attestation-stage1` | Host firewall / perimeter attestation + fail-closed report; no public expose | SENSITIVE_HUMAN_REQUIRED (EXTERNAL_OPS / Charter L3-adjacent) |
-| 585 | `rick-worker-sandbox-isolation-stage1` | Prove worker sandbox isolation boundaries with fixtures | SENSITIVE_HUMAN_REQUIRED or ordinary-with-humanGate if scope is fixture-only |
-| 590 | `rick-cloud-local-secure-transport-stage1` | Secure Cloud↔Local transport contract + verification (no always-on daemon without approval) | SENSITIVE_HUMAN_REQUIRED |
-| 595 | `rick-monitoring-alerting-foundation-stage1` | Internal monitoring/alerting foundation for Rick ops (no external customer pages) | Likely ordinary if bounded + no authority expansion |
-| 600 | `rick-recovery-validation-stage1` | Backup/restore drill validation; no false rollback claims | Ordinary or humanGate if destructive paths touched |
-| 605 | `rick-tenant-isolation-verification-stage1` | Prove tenant isolation properties; may raise `TENANT_ISOLATION_VERIFIED` only if evidence passes | SENSITIVE_HUMAN_REQUIRED |
+### OPTION REG-2 — AUTHORIZE REDUCED SUBSET
+Michael names which stage ids to register first (order preserved among chosen).
 
-**Explicitly out of batch / still blocked:**
+### OPTION REG-3 — REVISE AGAIN
+Further edit names/order/boundaries; Rick revises packet; still no registration.
 
-- OPEN `BUSINESS_OPERATIONS_GATE` (Decision C revisit only)
-- Decision D live business authority
-- Etsy / Meta live acceptance (remain DEFERRED)
-- Learning System Phase B (hardware gate)
-- Books Stage 8 (does not exist)
-- Production deploy enablement
-
----
-
-## Recommended first registration (if Michael wants one step)
-
-**Preferred first:** `rick-host-perimeter-attestation-stage1` **or** `rick-worker-sandbox-isolation-stage1` (fixture-first), whichever Michael prefers.
-
-Rationale: perimeter + sandbox reduce blast radius before any future gate-open discussion; neither requires Decision C OPEN.
-
----
-
-## Michael options
-
-### OPTION R1 — APPROVE proposed batch registration (as written)
-Authorize a **registration-only** PR that inserts the proposed stages into `RICK_BUILD_ROADMAP.json` + stage specs. No implementation in that PR unless separately scoped.
-
-### OPTION R2 — APPROVE a reduced subset
-Michael names which stage ids to register first.
-
-### OPTION R3 — REVISE
-Michael edits names/order/classification; Rick revises packet.
-
-### OPTION R4 — DEFER roadmap insert
-Keep controller WAITING_HUMAN / ROADMAP_EXHAUSTED; only Class B prep / already-authorized ordinary maintenance continues.
-
----
-
-## Non-negotiables
+### OPTION REG-4 — DEFER REGISTRATION
+Keep WAITING_HUMAN; no roadmap insert.
 
 ```
-BUSINESS_OPERATIONS_GATE = CLOSED
-GATE_OPEN_DECISION_C = KEEP_CLOSED (until new C review)
-LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
+RECOMMENDED_REGISTRATION_DECISION = OPTION REG-1 — AUTHORIZE REGISTRATION
+(as revised; registration-only; no implementation; BOG stays CLOSED)
+```
+
+---
+
+## Return summary
+
+```
+ROADMAP_REVISION_STATUS = WAITING_HUMAN
+STAGE_ORDER = 580→585→590→595→600→605
+STAGE_CLASSIFICATIONS = as table above (exact)
+ORDINARY_STAGE_BOUNDARIES = monitoring + recovery (strict)
+SENSITIVE_STAGE_BOUNDARIES = registration ≠ implementation; human review before implement
+DEPENDENCY_CHAIN = host → sandbox → transport → monitoring → recovery → tenant
+BOG_STATE = CLOSED
+DECISION_D_STATE = NOT_AUTHORIZED
 AUTHORITY_EXPANSION = NO
-REAL_BUSINESS_ACTIONS_EXECUTED = NO
+RECOMMENDED_REGISTRATION_DECISION = REG-1 (registration-only)
 ```
-
-Do **not** reinterpret KEEP_CLOSED as rejection of future business operations. Revisit C only via a new human review after prerequisites mature.

@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
 Current: rick-business-operations-gate-stage1 = PASS
-Updated: decisionC=KEEP_CLOSED waiting=LIVE_OPS_PREREQUISITES_ROADMAP_DECISION_REQUIRED merge=b939bbf76b83dacdd4b30e621b338ec7536c97a4
+Updated: decisionC=KEEP_CLOSED roadmap=R3_REVISED waiting=LIVE_OPS_PREREQUISITES_REGISTRATION_DECISION_REQUIRED merge=b939bbf76b83dacdd4b30e621b338ec7536c97a4
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-business-operations-gate-stage1` (PR #81) — Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; WAITING_HUMAN: live-ops prerequisites roadmap proposal; hourly polling OFF
+**Current:** **PASS** — `rick-business-operations-gate-stage1` (PR #81) — Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; live-ops roadmap R3 revised (classifications locked); WAITING_HUMAN: registration decision; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)
