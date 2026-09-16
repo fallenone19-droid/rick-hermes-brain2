@@ -1,0 +1,86 @@
+{
+  "id": "rick-permanent-multi-agent-supervisor-stage1",
+  "name": "Rick Permanent Multi-Agent Supervisor — Stage 1 — Worker Coordination",
+  "lane": "development",
+  "goal": "Create a durable coordination layer for multiple Rick development workers without allowing workers to grant themselves authority.",
+  "requirements": [
+    "canonical worker identity; one canonical owner/controller per stage",
+    "worker registration and lifecycle; parent/child run relationship",
+    "bounded concurrency; leases/ownership where appropriate",
+    "duplicate-worker / duplicate-branch / duplicate-PR / duplicate-repair prevention",
+    "resume-before-spawn",
+    "task assignment receipts; worker result provenance",
+    "deterministic conflict resolution",
+    "worker failure isolation; timeout/stale-worker handling",
+    "durable supervisor state",
+    "compact worker-status view in Control Center",
+    "per-worker usage accounting",
+    "no worker self-certification as independent review",
+    "OpenAI Development Supervisor remains independent where required",
+    "A worker may possess CAPABILITY without possessing AUTHORITY",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "multi-agent supervisor coordination module + fixtures",
+    "worker registry/lifecycle/lease helpers",
+    "Control Center compact worker-status view",
+    "smoke/audit scripts"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not allow worker self-upgrade of authority",
+    "do not allow workers to manufacture approval",
+    "do not allow workers to bypass Approval Gate Ordering",
+    "do not allow workers to bypass Mutation Scope",
+    "do not allow workers to bypass Instruction Precedence",
+    "do not represent worker self-review as independent OpenAI review",
+    "do not enable unlimited agent spawning",
+    "do not enable hourly no-work polling",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls",
+    "do not alter customer-isolation boundaries"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-permanent-multi-agent-supervisor-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-permanent-multi-agent-supervisor-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-performance-engine-stage1"
+  ],
+  "expectedReportFields": [
+    "PERMANENT MULTI-AGENT SUPERVISOR STAGE 1: PASS/FAIL",
+    "WORKER CAPABILITY != AUTHORITY: PASS/FAIL",
+    "NO WORKER SELF-CERTIFICATION: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Multi-Agent"
+  ],
+  "stopCondition": "PASS → next is human-gated identity-boundary (WAITING_HUMAN; do not auto-start)",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-permanent-multi-agent-supervisor/",
+    "src/lib/rick-development-supervisor/",
+    "scripts/rick-permanent-multi-agent-supervisor-stage1",
+    "control-center/",
+    ".hermes/development/stages/rick-permanent-multi-agent-supervisor-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

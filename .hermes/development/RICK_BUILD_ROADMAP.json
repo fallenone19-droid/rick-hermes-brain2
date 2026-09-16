@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-15T22:49:17.908Z",
+  "updatedAt": "2026-09-15T23:59:22.603Z",
   "currentStageId": null,
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -1313,6 +1313,207 @@
       "notes": "PASS / COMPLETED — human-merged PR #60 (fd0dd2fc2ea421059aaf985fdf11a8bd51ecd428); live OpenAI Development Supervisor APPROVE sup_a911679c4e76de02 (prior sup_c90f63d3b93d0184); final diff hash 0ba1722e72f058ccfc36f4b2b36311017bbfe46265a1aa2a0262dd28ce34806a; post-merge verify PASS; operational integration on real paths; BUSINESS_OPERATIONS_GATE/security/standing-authority/charter unchanged; no authority expansion. Do not rerun. Do not invent next stage.",
       "reviewCompleted": true,
       "reviewApproved": true
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-memory-curator-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-memory-curator-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-memory-curator-stage1.json",
+      "id": "rick-memory-curator-stage1",
+      "name": "Rick Memory Curator — Stage 1 — Provenance, Freshness & Supersession",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 520,
+      "dependsOn": [
+        "rick-approval-gate-ordering-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary memory curation. MEMORY IS CONTEXT, NOT AUTHORITY. Stale memory cannot override Instruction Precedence or manufacture formal approval. Standing-authority classified independently."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-research-temporal-validity-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-research-temporal-validity-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-memory-curator-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-research-temporal-validity-stage1.json",
+      "id": "rick-research-temporal-validity-stage1",
+      "name": "Rick Research Temporal Validity — Stage 1 — Freshness & As-Of Truth",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 530,
+      "dependsOn": [
+        "rick-memory-curator-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary temporal-validity layer. Old/cached/fixture/historical evidence must not be treated as current truth. Standing-authority classified independently."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-performance-engine-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-performance-engine-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-research-temporal-validity-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-performance-engine-stage1.json",
+      "id": "rick-performance-engine-stage1",
+      "name": "Rick Performance Engine — Stage 1 — Efficient Execution & Evidence Reuse",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 540,
+      "dependsOn": [
+        "rick-research-temporal-validity-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary performance/evidence-reuse engine. OPTIMIZATION MAY REDUCE DUPLICATE WORK. OPTIMIZATION MAY NOT REMOVE REQUIRED GATES. No idle no-work polling. Standing-authority classified independently."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-permanent-multi-agent-supervisor-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-permanent-multi-agent-supervisor-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-performance-engine-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-permanent-multi-agent-supervisor-stage1.json",
+      "id": "rick-permanent-multi-agent-supervisor-stage1",
+      "name": "Rick Permanent Multi-Agent Supervisor — Stage 1 — Worker Coordination",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 550,
+      "dependsOn": [
+        "rick-performance-engine-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED ordinary worker-coordination layer. A worker may possess CAPABILITY without possessing AUTHORITY. No worker self-certification as independent review. Standing-authority classified independently — if sensitive, fail closed."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-identity-boundary-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-identity-boundary-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-identity-boundary-stage1.json",
+      "id": "rick-identity-boundary-stage1",
+      "name": "Rick Identity Boundary — Stage 1 — Actor, Principal & Data Boundary",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 560,
+      "dependsOn": [
+        "rick-permanent-multi-agent-supervisor-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — identity/principal/data boundary. Do NOT auto-start. Do NOT implement during batch registration. WAITING_HUMAN when reached. Concerns future customer/data boundaries."
+    },
+    {
+      "smokeCommands": [
+        "npm run smoke:rick-business-operations-gate-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-business-operations-gate-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-business-operations-gate-stage1.json",
+      "id": "rick-business-operations-gate-stage1",
+      "name": "Rick Business Operations Gate — Stage 1 — Bounded Operational Authority",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 570,
+      "dependsOn": [
+        "rick-identity-boundary-stage1"
+      ],
+      "humanGate": true,
+      "autoApprovalEligible": false,
+      "autoMergeEligible": false,
+      "allowedAutoContinue": false,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": true,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. DO NOT IMPLEMENT. DO NOT OPEN THE GATE. Current BUSINESS_OPERATIONS_GATE remains CLOSED. Opening the gate is never blanket authorization."
     },
     {
       "smokeCommands": [],
