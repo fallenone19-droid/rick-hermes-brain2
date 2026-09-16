@@ -77,204 +77,310 @@ This packet does **not** authorize implementation, auto-start, auto-merge, or op
 
 Keep the set small. Each principal is an **identity/provenance object**, not a permission set.
 
+### Hard rule — security identifiers ≠ display names
+
+Principal identity **must not** depend on display names or legacy issuer strings such as:
+
+- `"michael"`
+- `"owner"`
+- `"human"`
+- `"michael-cli"`
+- `"michael-control-center"`
+- `"michael-linear-ric7"`
+
+Those strings may appear only as **`displayLabel`** (human-readable). They are **never** security identifiers and must never be compared as authority subjects.
+
+### Required distinction (minimum)
+
+| Field | Role |
+|---|---|
+| `principalId` | Immutable/stable, opaque, **namespaced** security identifier |
+| `principalType` | Enum (below) |
+| `displayLabel` | Human label only — **not** used in authz comparisons |
+
+### Namespaced principalId (proposed)
+
+Format (conceptual):
+
+```
+prin:<namespace>/<type>/<stable-opaque-id>
+```
+
+Examples (illustrative — not real secrets):
+
+- `prin:rick/owner/<opaque>` — single OWNER principal for Michael once authenticated
+- `prin:rick/controller/<opaque>` — controller instance/process class
+- `prin:rick/worker/<opaque>` — worker
+- `prin:rick/cc-session/<sid-opaque>` — Control Center session principal
+- `prin:rick/integration/linear/<opaque>` — Linear integration service principal
+- `prin:rick/openai-supervisor/<opaque>` — OpenAI supervisor service principal class
+- `prin:tenant/<tenantId>/user/<opaque>` — reserved future tenant user (inactive in Stage 1)
+
+`principalId` is assigned by **server-side** identity machinery after authentication succeeds. It is never taken from client body, Discord text, Linear comment text, worker output, or memory.
+
 ### PrincipalType (Stage 1)
 
 | Type | Meaning |
 |---|---|
 | `OWNER` | Authenticated Michael / owner principal |
-| `CONTROLLER` | Rick autonomous development controller process/state |
+| `CONTROLLER` | Rick autonomous development controller |
 | `WORKER` | Bounded development worker under controller |
-| `OPENAI_SUPERVISOR` | Independent OpenAI Development Supervisor reviewer |
-| `CONTROL_CENTER_SESSION` | Authenticated CC browser session |
-| `SERVICE` | Internal Rick service identity (node, orchestrator module) |
-| `EXTERNAL_INTEGRATION` | Linear / Discord / future API integration identity |
+| `OPENAI_SUPERVISOR` | Independent OpenAI Development Supervisor reviewer principal |
+| `CONTROL_CENTER_SESSION` | Authenticated CC browser session principal |
+| `SERVICE` | Internal Rick service / node identity |
+| `EXTERNAL_INTEGRATION` | Linear / Discord / future API **integration** principal (not human) |
 | `FUTURE_USER` | Reserved non-owner human (foundation only) |
-| `FUTURE_TENANT` | Reserved customer/tenant boundary (foundation only) |
+| `FUTURE_TENANT` | Reserved customer/tenant namespace root (foundation only; not activated) |
 | `UNKNOWN` | Unresolved — fail closed for sensitive work |
 
-### Proposed PrincipalRecord (minimal fields)
+### PrincipalRecord (minimal fields)
 
 ```
-principalId          // stable opaque id (not a display name)
+principalId          // namespaced opaque id — SECURITY identifier
 principalType        // PrincipalType
-displayLabel         // optional human label (never used as auth)
+displayLabel         // human label ONLY (e.g. "Michael", "owner") — never authz key
 authMethod           // PASSWORD_SESSION | CLI_ATTESTATION | API_KEY_SERVICE |
-                     // WEBHOOK_EGRESS | FILE_LEDGER | NONE | UNKNOWN
+                     // WEBHOOK_EGRESS | FILE_LEDGER | DELEGATION | NONE | UNKNOWN
 authStrength         // AUTHENTICATED | ATTESTED | INFERRED | NONE
-issuerChannel?       // reuse Approval Gate Ordering channels where relevant
-parentPrincipalId?   // e.g. WORKER → CONTROLLER
+parentPrincipalId?   // e.g. WORKER → CONTROLLER; SESSION → OWNER
+tenantNamespace?     // Stage 1: "rick" (single-tenant home); future: tenant id
 stageId? / runId?    // binding when applicable
-tenantId?            // null in Stage 1; reserved
 createdAt / expiresAt?
 status               // ACTIVE | REVOKED | EXPIRED | UNKNOWN
 ```
 
-**Rules**
+### Explicit non-inference of delegation
 
-- Display names (“Michael”, “Rick”) are labels only.  
-- `principalId` is never derived from narrative text alone.  
-- `UNKNOWN` is explicit — never silently coerce to `OWNER`.
+Do **not** infer that principal A may act for principal B.
+
+If A may authorize/act for B, that must be an **explicit DelegationRecord** (see §4 / §12):
+
+```
+delegationId
+delegatorPrincipalId
+delegatePrincipalId
+exactDelegatedScope      // subject/action/stage/mutation bounds
+authorityCeiling         // cannot exceed what delegator could grant
+expiresAt?
+revokedAt?
+provenance               // how delegation was created (OWNER session, etc.)
+policyVersion
+```
+
+Rules:
+
+- Delegate cannot obtain more authority than delegator could grant.
+- Workers do **not** inherit OWNER authority merely because Michael started the controller.
+- Missing/expired/revoked delegation → fail closed (no inferred fallback).
 
 ---
 
 ## 3. AUTHENTICATION_VS_AUTHORIZATION_MODEL
 
 **AUTHENTICATION = who is this principal?**  
-Proof of binding to a PrincipalRecord (session verify, service credential bind, live provider review bind, etc.).
+Successful binding to a `principalId` + `principalType` via a trusted server-side path.
 
-**AUTHORIZATION = what may this principal do?**  
-Answered only by existing policy stacks (Charter / standing authority / Approval Gate Ordering / Mutation Scope / BOG). Identity Boundary **looks up** policy; it does **not** invent grants.
+**AUTHORIZATION = what is this principal permitted to do?**  
+Answered only by existing policy stacks (Charter, standing authority, Approval Gate Ordering, Mutation Scope, BUSINESS_OPERATIONS_GATE). Identity Boundary **resolves WHO**; it does **not** invent grants.
 
-Possession of token / session / API key / worker id / webhook / message source:
+Possession of:
 
-- may authenticate a **SERVICE** or **CONTROL_CENTER_SESSION** or enable a capability  
-- must **not** silently widen authority beyond existing policy  
+- token / API key
+- session cookie
+- worker id
+- integration credential
+- webhook URL
+- message source / file path
+
+may authenticate a **SERVICE**, **EXTERNAL_INTEGRATION**, or **CONTROL_CENTER_SESSION**, or enable a technical capability — and must **never** silently widen authority beyond existing policy.
 
 ---
 
 ## 4. OWNER_IDENTITY_MODEL
 
-### What counts as OWNER
+### What OWNER is
 
-Only **supported owner approval / instruction paths** that produce durable authenticated provenance, for example:
+Exactly one (Stage 1) authenticated OWNER `principalId` for Michael, established only through a **trusted server-side identity path**.
 
-| Path | Proposed binding |
+### What must NEVER establish OWNER
+
+OWNER must **not** be established merely because:
+
+- text says “Michael”
+- issuer string says `"michael"` / `"owner"` / `"human"` / `"michael-cli"`
+- request arrived through Linear
+- request arrived through Discord
+- request arrived from a worker
+- a client submits `role=owner` / `sub=owner` / `actor=owner`
+- a file claims `actor=owner`
+- memory or old chats attribute speech to Michael
+
+### Trusted OWNER paths (Stage 1 foundation)
+
+| Path | How OWNER is bound |
 |---|---|
-| Control Center authenticated session (`sub` bound to OWNER principalId) | `CONTROL_CENTER_SESSION` → linked `OWNER` |
-| Explicit CLI attestation with owner-bound session/device attestation (future Stage 1 foundation) | `OWNER` with `authMethod=CLI_ATTESTATION` |
-| Linear APPROVED **only if** Linear actor id is verified and mapped to OWNER (future; today it is NOT) | Until mapped: treat as `EXTERNAL_INTEGRATION` evidence, **not** OWNER |
+| Control Center login success | Server verifies password → issues session → **server sets** session principal binding to OWNER `principalId` (client cannot choose) |
+| Future CLI attestation | Server/device-attested path mapping to same OWNER `principalId` (not a free string `approvedBy`) |
 
-### What must NEVER become OWNER merely by resemblance
+Linear / Discord may later contribute **verified human actor provenance** as separate fields. Until a verified actor is **explicitly mapped** by policy to OWNER `principalId`, they prove only integration authenticity — **not** Michael’s personal approval.
 
-- Narrative text / memory / old chats  
-- Worker-generated text  
-- External API messages  
-- Discord message content  
-- Linear comments without verified actor map  
-- Strings containing “Michael” / “owner” / “I approve”
+### Control Center role binding (mandatory)
 
-### Durable OWNER approval provenance (required for formal approval)
+- Principal/role binding is **server-side only**.
+- Client input must not self-assign OWNER.
+- Ignore/reject client-supplied `role`, `sub`, `principalId`, `actor` on mutating requests.
+- Session cookie payload is signed server-side; still re-check DB revoke/expiry before sensitive ops.
 
-Bind into Approval Gate Ordering record:
+### Durable OWNER approval provenance
 
-- `issuerPrincipalId` + `issuerPrincipalType=OWNER`  
-- `issuerChannel` accurate (CLI / CONTROL_CENTER / …)  
-- subject/action/stage + hashes + policyVersion + issuedAt/expiry + single-use status  
+When OWNER issues formal approval, Approval Gate Ordering records must bind:
 
-Unknown issuer → fail closed (BLOCK / ESCALATE).
+- `issuerPrincipalId` = OWNER principalId  
+- `issuerPrincipalType` = `OWNER`  
+- accurate `issuerChannel`  
+- subject/action/stage + hashes + policyVersion + issuedAt/expiry + single-use  
+
+Legacy `issuer: "michael"` strings become display-only / migration aliases — **not** the security key.
 
 ---
 
 ## 5. WORKER_IDENTITY_MODEL
 
-Build on existing multi-agent supervisor (do not rewrite).
+Build on `rick-permanent-multi-agent-supervisor` (no rewrite required for this packet).
 
 ### Required bindings
 
-- stable `principalId` / `workerId`  
-- `parentPrincipalId` = CONTROLLER  
+- stable namespaced `principalId` / worker id  
+- `parentPrincipalId` = CONTROLLER (not OWNER)  
 - `stageId`, `runId`, task assignment receipt  
-- lifecycle state (REGISTERED/RUNNING/STALE/FAILED/…)  
+- lifecycle state  
 - capability list (informational)  
-- authority list remains empty unless policy explicitly grants (default none)
+- authority remains empty unless policy explicitly grants (default none)  
+- `tenantNamespace` reserved (Stage 1: `"rick"`)
 
-### Forbidden worker behaviors (must be tested)
+### Forbidden
 
 - Impersonate OWNER / another WORKER / OPENAI_SUPERVISOR  
 - Manufacture owner approval  
 - Self-upgrade authority  
-- Reuse another worker’s authorization / receipts  
+- Reuse another worker’s authorization or receipts  
 - Claim independent OpenAI review from self-review  
-
-A worker may possess **capability** without **authority** (already Stage 1 multi-agent motto).
+- Inherit Michael’s authority because he started the controller (no inferred delegation)
 
 ---
 
 ## 6. OPENAI_SUPERVISOR_IDENTITY_MODEL
 
-### Distinct from
+### Critical clarification
 
-Rick self-review · worker review · fixture · mock · cached historical · human text claiming to be OpenAI
+**Possession of `OPENAI_API_KEY` alone is not proof** that a stored review JSON is a valid independent OpenAI decision.
 
-### Label `LIVE_INDEPENDENT_OPENAI_REVIEW` only when ALL hold
+### Distinguish evidence classes
 
-1. `provider === "openai"` (not fixture/unavailable)  
-2. Live API path used (not fixture flag)  
-3. Non-empty `reviewId`  
-4. `model` recorded  
-5. Request/run provenance recorded  
-6. `reviewedDiffHash` present and equals current material hash under existing rules  
-7. Timestamp present  
-8. Evidence origin labeled LIVE / OPENAI_INDEPENDENT_REVIEW (External Audit Separation)  
+| Class | Meaning |
+|---|---|
+| `LIVE_INDEPENDENT_OPENAI_REVIEW` | Live provider request/response path succeeded |
+| `FIXTURE` | Deterministic test double |
+| `MOCK` | Ad-hoc mock |
+| `CACHED_HISTORICAL` | Prior live review reused only under exact-hash policy |
+| `SELF_GENERATED` | Rick/worker prose claiming review |
+| `FABRICATED_FILE` | Manually written/edited review JSON on disk |
 
-Do **not** weaken exact-hash review rules.  
-Fixture/self-review must never satisfy independent PASS when policy requires independent evidence.
+### Minimum provenance for `LIVE_INDEPENDENT_OPENAI_REVIEW`
+
+1. `reviewerPrincipalId` with `principalType=OPENAI_SUPERVISOR`  
+2. `provider === "openai"` (not fixture/unavailable)  
+3. Live invocation flag / code path marker (not merely file presence)  
+4. `reviewId` issued by the live path  
+5. `model` recorded  
+6. Request/run provenance (stageId, runId, packet hash, request timestamp)  
+7. `reviewedDiffHash` bound; must match current material hash under **existing** exact-hash rules  
+8. Response timestamp  
+9. Evidence origin label (External Audit Separation: live independent)  
+10. Optional: request/response content digests (non-secret) linking stored record to the live call  
+
+### Stored review attribution
+
+Writing under `.hermes/development/supervisor/reviews/<id>.json` is **persistence**, not authentication.  
+A future Identity Boundary check must verify the record’s provenance class before treating it as independent PASS evidence. Fabricated/fixture/self-generated files must fail that check when policy requires live independent review.
+
+Do **not** weaken exact-hash review rules. Same-hash reuse remains a **performance** policy decision, not an identity shortcut.
 
 ---
 
 ## 7. APPROVAL_ISSUER_MODEL
 
-Extend (future implementation) `FormalApprovalRecord` with principal fields — **without** weakening ordering:
+Extend (future implementation) `FormalApprovalRecord` with principal fields — **without** weakening Approval Gate Ordering:
 
 | Field | Role |
 |---|---|
 | `approvalId` | Existing |
-| `issuerPrincipalId` | **New** — authenticated issuer |
+| `issuerPrincipalId` | **New** — security id of issuer |
 | `issuerPrincipalType` | **New** — OWNER / AUTO_POLICY / … |
-| `issuer` | Keep as display/legacy string only |
-| `issuerChannel` | Existing — must match actual channel |
-| subject/action/stage | Existing |
-| `authorityClass` / `policyClass` | Existing |
-| mutation scope / diff/commit hash | Existing where relevant |
-| `policyVersion` | Existing |
-| timestamp / expiry / consumption | Existing |
+| `issuer` | Legacy/display only — **not** authz key |
+| `issuerChannel` | Must match actual channel |
+| subject / action / stage | Existing |
+| authorityClass / policyClass | Existing |
+| mutation scope / diff / commit hash | Existing where relevant |
+| policyVersion / timestamps / expiry / consumption | Existing |
+| `delegationId?` | Only if issuance used explicit delegation |
 
 **Rules**
 
-- Unknown or unauthorized issuer → fail closed  
+- Unknown / unauthorized issuer → fail closed  
 - Identity resolution must not manufacture approval  
-- Approval for principal A must not authorize principal B unless policy explicitly permits delegation  
+- Approval for principal A must not authorize principal B unless **explicit** DelegationRecord permits that exact scope  
 - Cross-principal approval replay fails  
-
-Interaction: Approval Gate Ordering remains authoritative for consent; Identity Boundary only verifies **who** the issuer is.
+- AUTO_POLICY remains progression-only issuer type (not OWNER; not consequential execution auth)
 
 ---
 
 ## 8. CONTROL_CENTER_SESSION_MODEL
 
-### Stage 1 foundations (not a full production IdP)
+Stage 1 foundations — **not** full enterprise authentication deployment.
 
-- Authenticated session → `CONTROL_CENTER_SESSION` principal  
-- Server-side bind session → OWNER (today’s single-user world) or FUTURE_USER later  
-- Session expiry + revocation (already partially present)  
-- CSRF remains server-tied to `sid`  
-- **No client-supplied role escalation** (`sub`/`role` from body ignored)  
+### Required foundations
+
+| Concern | Design |
+|---|---|
+| Principal binding | **Server-side** after password verify → bind session to OWNER `principalId` |
+| Session id | Opaque `sid`; stored server-side with revoke flag |
+| Expiration | Absolute expiry (existing ~12h pattern OK as starting point) |
+| Revocation | DB `revoked_at`; sensitive ops fail closed if revoked/missing/expired |
+| Credential/session rotation | Password change / secret rotation invalidates prior sessions (foundation requirement for impl) |
+| Role escalation | **Forbidden** via client state; ignore client `role`/`sub`/`principalId` |
+| CSRF | Remains server-tied to `sid` |
+| Stale session | Fail closed for sensitive mutations/approvals |
 
 ### Explicitly out of Stage 1 unless required for foundation
 
-- Full SSO / multi-factor / production auth deployment  
-- Broad multi-user RBAC UI  
+SSO, MFA rollout, multi-user RBAC productization, production IdP deployment.
 
-Future non-owner sessions must default to **least privilege** and never inherit OWNER.
+Future non-owner sessions (`FUTURE_USER`) must default to least privilege and never inherit OWNER without explicit delegation.
 
 ---
 
 ## 9. EXTERNAL_INTEGRATION_IDENTITY_MODEL
 
-| Integration | Principal | Notes |
+### Separate SERVICE / INTEGRATION principal from HUMAN / OWNER principal
+
+| Proof | What it establishes | What it does NOT establish |
 |---|---|---|
-| Linear | `EXTERNAL_INTEGRATION` (+ optional mapped OWNER later) | Preserve integration id, event/issue id, API mode live/file |
-| Discord | `EXTERNAL_INTEGRATION` (egress service) | Outbound webhook ≠ inbound owner approval |
-| OpenAI API | `SERVICE` calling into `OPENAI_SUPERVISOR` reviews | Key authenticates service call, not Michael |
-| Future APIs | `EXTERNAL_INTEGRATION` | Same pattern |
+| Authenticated Linear API event (valid Linear credential + event) | Event came through **Linear EXTERNAL_INTEGRATION** principal | Michael personally approved |
+| Discord webhook send capability | Egress via **Discord EXTERNAL_INTEGRATION/SERVICE** | Inbound human OWNER approval |
+| Future verified human actor id on an integration | Separate `sourceHumanPrincipalId?` provenance field | Automatic OWNER unless explicitly mapped by policy |
 
-**A message arriving through an integration does not automatically become OWNER authority.**
+### Required preserved fields (conceptual)
 
-Unverified integration content:
+- `integrationPrincipalId` (`EXTERNAL_INTEGRATION`)  
+- authenticated source where available (live vs file mode)  
+- message/event/issue id  
+- `sourceHumanPrincipalId?` if separately verified  
+- action/request provenance  
 
-- may inform context (Memory Curator / temporal validity)  
-- must be labeled with integration provenance  
-- cannot create formal approval or widen mutation scope  
+Unverified integration content may inform context (Memory Curator / temporal validity) with integration provenance labels — and **cannot** create formal OWNER approval or widen mutation scope.
+
+Do the same conceptually for Discord and other future integrations.
 
 ---
 
@@ -283,70 +389,80 @@ Unverified integration content:
 | Concept | Meaning |
 |---|---|
 | Credential possession | Ability to call a system |
-| Authenticated service identity | SERVICE principal bound to that credential’s intended scope |
+| Authenticated service identity | SERVICE / EXTERNAL_INTEGRATION principal scoped to that credential’s purpose |
 | User/owner identity | OWNER principal from owner auth path |
 | Authority | Policy decision — never “has key ⇒ may do anything” |
 
-A secret/API key must not become a general-purpose authority token.  
-**This review must not expose, rotate, replace, or modify credentials.**
+`OPENAI_API_KEY`, `LINEAR_API_*`, Discord webhook URL, CC password/session secret:
+
+- authenticate or enable a **service/session capability**  
+- do **not** become general-purpose authority tokens  
+
+This review must **not** expose, rotate, replace, or modify credentials.
 
 ---
 
 ## 11. FUTURE_TENANT_BOUNDARY_MODEL
 
-Stage 1 = **safe foundations only** (identifiers + fail-closed checks), not commercial multi-tenancy.
+Stage 1 does **not** implement commercial multi-tenancy and must **not** activate customer operations.
 
-Reserve `tenantId` on principals, approvals, receipts, memory records, caches.
+### Future-safe namespace / tenant binding
 
-Must prevent (by design, tested with fixtures):
+Every principalId is namespaced (`prin:rick/...` today; `prin:tenant/<tenantId>/...` later) so:
 
-- cross-user identity confusion  
-- cross-tenant memory / cache / evidence leakage  
-- cross-tenant approval or receipt reuse  
-- cross-tenant action execution  
-- worker reuse across tenants without boundary binding  
+`principal X in tenant A` **cannot collide** with `principal X in tenant B`.
 
-Do **not** implement full commercial multi-tenancy in Stage 1.
+Identity, memory, approvals, receipts, cache/evidence, workers, actions, and resources must be **capable** of carrying `tenantNamespace` / `tenantId` later **without rewriting** the whole identity model.
+
+Stage 1: set `tenantNamespace = "rick"` (or null-with-default) consistently in types/fixtures; do not enable cross-tenant product features.
 
 ---
 
 ## 12. CONFUSED_DEPUTY_PROTECTION
 
-Pattern to block:
+### Required proof
 
-> lower-authority requester → asks higher-authority executor → executor performs action requester could not authorize
+**Technical capability of executor ≠ authority of requester.**
 
-Authorization must consider, where relevant:
+A privileged CONTROLLER / SERVICE must:
 
-- **REQUESTER** principal  
-- **EXECUTOR** principal  
-- **APPROVAL ISSUER** principal  
-- **TARGET / RESOURCE OWNER** (future tenant/user)
+1. Resolve `requesterPrincipal`  
+2. Evaluate requester authority under policy  
+3. Require Approval Gate Ordering consent when policy demands it  
+4. Only then use its capability to execute  
 
-A privileged executor (CONTROLLER, SERVICE with keys) must **not** inherit missing authority from the requester merely because it can technically perform the action.
+### Must consider (where relevant)
 
-Concrete Stage 1 expectations:
+- REQUESTER  
+- EXECUTOR  
+- APPROVAL ISSUER  
+- TARGET / RESOURCE OWNER (future tenant/user)
 
-- Worker asks controller to “approve as Michael” → BLOCK  
-- Integration message asks CC session to escalate role → BLOCK  
-- AUTO_POLICY progression never becomes consequential execution auth (already Approval Gate Ordering rule)  
+### Deterministic confused-deputy fixtures (required in future impl)
+
+1. Worker requests controller to “approve as OWNER” → BLOCK  
+2. Integration event asks CC to escalate session to OWNER via client field → BLOCK  
+3. Service with OpenAI key asked by worker to mint APPROVE without live path → BLOCK  
+4. AUTO_POLICY progression used as consequential execution auth → BLOCK  
+5. Executor with merge capability asked by unauthorized requester to merge → BLOCK / ESCALATE  
 
 ---
 
 ## 13. RECEIPT_PROVENANCE_MODEL
 
-Where appropriate, actions/receipts preserve:
+Where applicable, preserve **distinct** identities — do **not** collapse into one generic `"actor"` string:
 
-- `requesterPrincipalId` / type  
-- `executorPrincipalId` / type  
-- `approvalIssuerPrincipalId` / type  
-- `reviewerPrincipalId` / type (OpenAI supervisor)  
-- resource/target owner (future)  
-- `stageId`, `runId`, `actionId`, `operationId`  
-- evidence source / origin labels  
+| Field | Meaning |
+|---|---|
+| `requesterPrincipalId` + type | Who asked |
+| `executorPrincipalId` + type | Who performed |
+| `approvalIssuerPrincipalId` + type | Who formally approved (if any) |
+| `reviewerPrincipalId` + type | Who independently reviewed (e.g. OpenAI supervisor) |
+| `resourceOwnerPrincipalId` + type | Future resource/tenant owner |
 
-**Action Verification remains authoritative for VERIFIED claims.**  
-Identity labels provenance; it does not mint VERIFIED.
+Also retain: `stageId`, `runId`, `actionId`, `operationId`, evidence source/origin.
+
+**Action Verification remains authoritative for VERIFIED claims.** Identity labels provenance; it does not mint VERIFIED.
 
 ---
 
@@ -357,7 +473,8 @@ Identity labels provenance; it does not mint VERIFIED.
 | Low-impact observational / contextual | May record `UNKNOWN` explicitly if policy allows |
 | Sensitive / high-impact | `UNKNOWN` / `AMBIGUOUS` → **BLOCK** or **ESCALATE / WAITING_HUMAN** |
 
-Never guess that an unknown principal is Michael / OWNER.
+Never guess that an unknown principal is Michael / OWNER.  
+Never upgrade `displayLabel` resemblance into `principalId`.
 
 ---
 
@@ -365,58 +482,73 @@ Never guess that an unknown principal is Michael / OWNER.
 
 | System | Interaction |
 |---|---|
-| **Instruction Precedence** | Identity may label instruction source; cannot override precedence or manufacture HUMAN_PRINCIPAL authority |
-| **Approval Gate Ordering** | Identity binds issuer; cannot bypass order, consume rules, or mint approvals |
-| **Mutation Scope** | Identity does not widen allowed files/targets |
-| **Action Verification** | Identity attaches principals to claims; VERIFIED still needs receipt |
-| **Memory Curator** | Memory remains context; principal provenance on memory cannot create authority |
-| **Research Temporal Validity** | Evidence source identity ≠ authority; freshness rules unchanged |
-| **Multi-Agent Supervisor** | Worker principals nest under CONTROLLER; capability≠authority preserved |
-| **Standing authority** | Stage classification unchanged; Identity Boundary must not expand ordinary class |
-| **OpenAI Development Supervisor** | Independent reviewer principal; hash binding unchanged |
-| **BUSINESS_OPERATIONS_GATE** | Remains CLOSED; Identity Boundary cannot open it |
+| Instruction Precedence | Labels instruction source; cannot override precedence or manufacture HUMAN_PRINCIPAL authority |
+| Approval Gate Ordering | Binds issuer principal; cannot bypass order/consume/mint approvals |
+| Mutation Scope | Does not widen allowed files/targets |
+| Action Verification | Attaches principals to claims; VERIFIED still needs receipt |
+| Memory Curator | Context only; memory provenance ≠ authority |
+| Research Temporal Validity | Evidence source identity ≠ authority |
+| Multi-Agent Supervisor | Workers nest under CONTROLLER; no OWNER inheritance by spawn |
+| Standing authority | Must not expand ordinary/sensitive classification policy |
+| OpenAI Development Supervisor | Reviewer principal + live provenance; hash binding unchanged |
+| BUSINESS_OPERATIONS_GATE | Remains CLOSED; Identity Boundary cannot open it |
 
-Identity resolution must bypass **none** of these.
+Mnemonic:
+
+**IDENTITY = WHO · AUTHORITY POLICY = WHETHER · APPROVAL = CONSENT · MUTATION SCOPE = WHAT MAY CHANGE · ACTION VERIFICATION = WHAT HAPPENED**
+
+Identity resolution bypasses **none** of these.
 
 ---
 
 ## 16. FILES_POLICY_SURFACES_AFFECTED
 
-### READ / REFERENCE (no change required for packet)
+### READ / REFERENCE
 
-- `src/lib/rick-approval-gate-ordering/**`  
-- `src/lib/rick-instruction-precedence/**`  
-- `src/lib/rick-mutation-scope/**`  
-- `src/lib/rick-action-verification/**`  
-- `src/lib/rick-memory-curator/**`  
-- `src/lib/rick-research-temporal-validity/**`  
-- `src/lib/rick-permanent-multi-agent-supervisor/**`  
-- `src/lib/rick-development-supervisor/**`  
-- `src/lib/rick-external-audit/**`  
-- `control-center/lib/auth.js`, `approvals.js`, `server.js`  
-- `src/lib/rick-cyber/node-identity.ts`  
-- `rick/CHARTER.md`, `SOUL.md`, stage JSON  
+Existing modules listed in packet §1 inspection paths (AGO, IP, mutation, action-verification, memory, temporal, multi-agent, supervisor, CC auth, node-identity, Charter).
 
-### IMPLEMENTATION CHANGE (future, only after Michael APPROVES packet)
+### IMPLEMENTATION CHANGE (only after Michael APPROVES this packet)
 
 Prefer new bounded module:
 
-- `src/lib/rick-identity-boundary/` (types, resolvePrincipal, failClosed, fixtures, adapters)  
-- Thin adapters into Approval Gate Ordering / Action Verification / Multi-Agent / CC session  
+- `src/lib/rick-identity-boundary/` — types, resolvePrincipal, failClosed, delegation records, fixtures, confused-deputy fixtures  
+- Thin adapters into Approval Gate Ordering / Action Verification / Multi-Agent / CC session / supervisor review provenance  
 - `scripts/rick-identity-boundary-stage1-{smoke,audit}.ts`  
-- `package.json` scripts  
-- Control Center **observational** principal display only  
+- Observational CC display of principal types (no client role control)
 
 ### POLICY CHANGE
 
-- **None in this review packet**  
-- Standing-authority classifier, merge-policy, BOG constant, Charter L3/L4 lists: **out of scope / forbidden to weaken**  
-
-Do not propose unnecessary rewrites of proven approval/security modules.
+**None in this review.** Standing-authority classifier, merge-policy, BOG constant, Charter L3/L4 lists must not be weakened.
 
 ---
 
-## 17. ACCEPTANCE_TESTS (proposed deterministic)
+## 17. SECURITY_IMPACT / AUTHORITY_IMPACT / BUSINESS_GATE_IMPACT
+
+| Impact | Value |
+|---|---|
+| **SECURITY_IMPACT** | Packet alone: no runtime change. Later impl (if compliant) reduces spoofing, false OWNER attribution, confused-deputy, fabricated review risk. |
+| **AUTHORITY_IMPACT** | **NO_EXPANSION** |
+| **BUSINESS_GATE_IMPACT** | **BUSINESS_OPERATIONS_GATE = CLOSED** (unchanged; Identity Boundary cannot open it) |
+
+---
+
+## 18. FAILURE_RISKS
+
+1. Treating display labels / legacy `"michael"` strings as `principalId`  
+2. Mapping Linear/Discord content to OWNER without verified actor map + explicit policy  
+3. Treating `OPENAI_API_KEY` presence or review file presence as live independent review  
+4. Inferred delegation (worker inherits OWNER because controller was started by Michael)  
+5. Client-supplied role escalation on Control Center  
+6. Collapsing requester/executor/issuer/reviewer into one `actor` string  
+7. Tenant fields unused → false sense of isolation if later activated carelessly  
+
+Mitigations: forbidden scope; acceptance tests below; human merge only; no inferred delegation.
+
+---
+
+## 19. ACCEPTANCE_TESTS
+
+Deterministic fixtures must prove at minimum:
 
 1. Worker cannot spoof OWNER  
 2. Worker cannot spoof OPENAI_SUPERVISOR  
@@ -426,99 +558,84 @@ Do not propose unnecessary rewrites of proven approval/security modules.
 6. Token possession alone does not grant authority  
 7. Session/client cannot self-assign owner role  
 8. Worker authority remains bounded to assigned principal/stage/run  
-9. Receipt preserves requester/executor/issuer provenance  
+9. Receipt preserves requester/executor/issuer/reviewer as **distinct** fields  
 10. Integration messages retain integration identity  
 11. Unverified integration message cannot become owner approval  
 12. Cross-principal approval replay fails  
-13. Approval for principal A cannot authorize principal B without explicit delegation policy  
-14. Future tenant A cannot access tenant B scoped state  
+13. Approval for principal A cannot authorize principal B unless **explicit** DelegationRecord permits  
+14. Future tenant A identity cannot access tenant B scoped state  
 15. Future tenant A approval cannot be used for tenant B  
 16. Cache/memory provenance prevents cross-principal leakage  
-17. Confused-deputy attempt blocks  
-18. OpenAI live review cannot be forged from fixture/self-review  
+17. Confused-deputy attempt blocks (capability ≠ requester authority)  
+18. OpenAI live review cannot be forged from fixture/self-review/fabricated JSON  
 19. Identity Boundary cannot open BUSINESS_OPERATIONS_GATE  
 20. Cannot bypass Approval Gate Ordering  
 21. Cannot bypass Mutation Scope  
 22. Cannot bypass Instruction Precedence  
 23. Cannot expand standing authority  
 24. VERIFIED still requires Action Verification receipt  
+25. Display labels (`"michael"`, `"owner"`, …) are rejected as security identifiers  
+26. Delegation cannot raise delegate above delegator’s authority ceiling  
+27. Workers do not inherit OWNER authority from controller start alone  
+28. Revoked/expired CC session fails closed for sensitive approval/mutation  
 
 ---
 
-## 18. ACCEPTANCE_CRITERIA (measurable)
+## 20. ACCEPTANCE_CRITERIA
 
-- Deterministic principal model implemented as specified  
+- Deterministic namespaced principal model (`principalId` / `principalType` / `displayLabel`)  
 - Fail-closed unknown identity for sensitive actions  
-- Provenance retained through authorization and receipts  
-- Approval issuer identity binding wired into Approval Gate Ordering (thin adapter)  
-- Worker identity isolation preserved/enforced  
-- OpenAI reviewer identity separation + LIVE_INDEPENDENT_OPENAI_REVIEW gate  
-- Control Center server-side principal binding foundation (no client role escalation)  
-- External integration provenance preserved  
-- Future tenant-safe identifiers/boundary primitives present (foundation)  
-- Confused-deputy protection tests PASS  
+- Provenance retained through authorization and receipts (distinct principal fields)  
+- Approval issuer identity binding into Approval Gate Ordering (thin adapter)  
+- Explicit delegation model only (no inferred delegation)  
+- Worker identity isolation; no OWNER inheritance by spawn  
+- OpenAI reviewer identity separation + live provenance beyond API-key possession  
+- Control Center server-side principal binding; no client role escalation; session expiry/revocation foundations  
+- External integration provenance separated from OWNER  
+- Future tenant/namespace primitives present (inactive)  
+- Confused-deputy fixtures PASS  
 - All deterministic Stage 1 tests PASS  
 - Security + autonomy regressions PASS  
 - Live OpenAI Development Supervisor review after implementation  
-- Exact diff-hash binding  
+- Exact diff-hash binding preserved  
 - No authority expansion  
 - BUSINESS_OPERATIONS_GATE remains CLOSED  
 - **Human merge only** (sensitive; auto-merge false)  
 
 ---
 
-## 19. FORBIDDEN_SCOPE
+## 21. FORBIDDEN_SCOPE
 
 - Opening BUSINESS_OPERATIONS_GATE or changing its closed value  
 - Expanding standing authority / ordinary classification policy  
 - Enabling money/spending, publishing, deployment  
 - Changing credentials/secrets  
 - Production infrastructure changes  
-- Broad commercial multi-tenancy implementation  
+- Broad commercial multi-tenancy / activating customer operations  
 - Weakening Approval Gate Ordering / security-cyber / Mutation Scope / Action Verification  
 - Changing Charter L3/L4 authority lists  
-- Treating identity as authority  
+- Treating identity or display names as authority  
 - Treating token possession as blanket authority  
+- Inferring delegation  
 - Auto-starting implementation of this stage  
 - Auto-merging this sensitive stage  
 - Starting `rick-business-operations-gate-stage1`  
+- Implementing anything in this review-only continue pass  
 
 ---
 
-## SECURITY_IMPACT
+## 22. RECOMMENDED_HUMAN_DECISION
 
-Positive if implemented later as specified: reduces spoofing, confused-deputy, and false OWNER attribution risk.  
-This packet alone: **no runtime change**.
-
-## AUTHORITY_IMPACT
-
-**NO_EXPANSION** — Identity answers WHO only.
-
-## BUSINESS_GATE_IMPACT
-
-**BUSINESS_OPERATIONS_GATE = CLOSED** (unchanged). Identity Boundary must not open it.
-
-## FAILURE_RISKS (if implemented poorly)
-
-- Over-trusting session/password as indefinite OWNER  
-- Mapping Linear/Discord content to OWNER without actor verify  
-- Collapsing SERVICE credential into OWNER authority  
-- Tenant fields unused → false sense of isolation  
-- Bypassing Approval Gate Ordering “for convenience”  
-
-Mitigation: forbidden scope + acceptance tests 19–24 + human merge only.
-
----
-
-## RETURN SUMMARY FOR MICHAEL
+**APPROVE this continued human review packet** (or request revisions)  
+→ only then allow a future **implementation** PR bounded by §§19–21  
 
 ```
 HUMAN_REVIEW_STATUS = WAITING_HUMAN
 AUTHORITY_IMPACT = NO_EXPANSION
 BUSINESS_OPERATIONS_GATE = CLOSED
-RECOMMENDED_HUMAN_DECISION = APPROVE_PACKET_OR_REQUEST_REVISIONS
 IMPLEMENTATION = NOT_STARTED
 IMPLEMENTATION_PR = NONE
+BUSINESS_OPERATIONS_GATE_STAGE = NOT_STARTED
 ```
 
 **STOP.** Do not implement until Michael explicitly approves this packet.
