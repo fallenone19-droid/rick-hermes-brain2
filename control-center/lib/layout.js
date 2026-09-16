@@ -5,6 +5,7 @@ import { loadDevelopmentSnapshot } from "./dev-state.js";
 const NAV = [
   ["/", "Home"],
   ["/ops", "Live Ops"],
+  ["/perimeter", "Perimeter"],
   ["/tasks/command", "Task Command"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],

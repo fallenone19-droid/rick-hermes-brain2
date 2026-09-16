@@ -48,6 +48,11 @@ import {
   appendAuditAsk,
 } from "./lib/dev-state.js";
 import { SAFETY, stageFlagsForApprove } from "./lib/gates.js";
+import {
+  buildExternalOpsPlaceholderReport,
+  buildPerimeterStatusView,
+  renderPerimeterStatusSection,
+} from "./lib/perimeter-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -620,6 +625,18 @@ function statusPage(req, res) {
   );
 }
 
+function perimeterPage(req, res) {
+  const report = buildExternalOpsPlaceholderReport();
+  const vm = buildPerimeterStatusView(report);
+  page(
+    req,
+    res,
+    "HOST PERIMETER STATUS",
+    `${renderPerimeterStatusSection(vm)}
+     <p class="note">GET-only. No Fix Firewall / Open Port / Apply Remediation actions. HP-C/D/E NOT_AUTHORIZED.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -832,6 +849,11 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
+  if (p === "/perimeter" && method === "GET") return perimeterPage(req, res);
+  if (p === "/perimeter" && method !== "GET") {
+    send(res, 405, "HOST PERIMETER STATUS is read-only — mutation methods not allowed");
+    return;
+  }
   if (p === "/tasks/command" && method === "GET") return taskCommandPage(req, res);
   if (p === "/tasks/command" && method === "POST") {
     const body = await readBody(req);

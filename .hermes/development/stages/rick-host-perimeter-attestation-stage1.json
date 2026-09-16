@@ -2,34 +2,41 @@
   "id": "rick-host-perimeter-attestation-stage1",
   "name": "Rick Host Perimeter Attestation — Stage 1",
   "lane": "development",
-  "goal": "Attest host perimeter / firewall posture with fail-closed reporting. Registration only in this PR — no implementation.",
+  "goal": "HP-B read-only host/perimeter attestation foundation. Fail-closed reporting. No firewall/network mutation. No HP-C/D/E. BOG CLOSED.",
   "requirements": [
-    "SENSITIVE_HUMAN_REQUIRED — human review before implementation",
-    "host perimeter / firewall attestation evidence model",
-    "fail-closed when attestation unknown",
-    "no public port exposure as part of this stage",
+    "SENSITIVE_HUMAN_REQUIRED — human merge required",
+    "canonical host/perimeter attestation types + status model",
+    "host identity binding segregating Cursor / Windows / Linux / cloud",
+    "read-only listener, host-firewall, and cloud inspection adapters",
+    "scope-local evidence precedence + composite fail-closed",
+    "inert remediation proposals only",
+    "Control Center read-only HOST PERIMETER STATUS presentation",
+    "deterministic acceptance tests 1–60",
+    "no public port exposure mutation",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
     "Decision D remains NOT_AUTHORIZED",
-    "registration does not authorize implementation"
+    "no HP-C/D/E mutation authority"
   ],
   "deliverables": [
-    "stage registered PLANNED only",
-    "future implementation under separate human review"
+    "src/lib/rick-host-perimeter-attestation/**",
+    "scripts/rick-host-perimeter-attestation-stage1-smoke.ts",
+    "scripts/rick-host-perimeter-attestation-stage1-audit.ts",
+    "control-center/lib/perimeter-status.js + GET /perimeter"
   ],
   "forbiddenWork": [
+    "do not mutate host firewall",
+    "do not mutate cloud SG/NSG",
+    "do not open/close ports",
+    "do not create tunnels or remote access",
     "do not expand Rick authority",
     "do not grant Decision D live authority",
-    "do not enable commercial transaction controls",
-    "do not enable production rollout controls",
+    "do not open BUSINESS_OPERATIONS_GATE",
+    "do not authorize HP-C/D/E",
     "do not alter standing-authority classification policy",
     "do not alter Charter L3/L4 lists",
-    "do not perform real commercial actions",
-    "do not implement beyond registration unless separately authorized",
-    "do not open BUSINESS_OPERATIONS_GATE",
-    "do not perform real business operations",
-    "do not auto-start this stage",
-    "do not implement this stage in the registration PR",
-    "do not claim TENANT_ISOLATION_VERIFIED"
+    "do not alter firewall-manager mutation semantics",
+    "do not claim TENANT_ISOLATION_VERIFIED",
+    "do not auto-merge"
   ],
   "smokeCommands": [
     "npm run smoke:rick-host-perimeter-attestation-stage1"
@@ -39,33 +46,47 @@
   ],
   "regressionCommands": [
     "npm run smoke:autonomy-enforcement",
-    "npm run security:regression"
+    "npm run security:regression",
+    "npm run smoke:rick-approval-gate-ordering-stage1",
+    "npm run smoke:rick-identity-boundary-stage1",
+    "npm run smoke:rick-mutation-scope-stage1",
+    "npm run smoke:rick-action-verification-stage1",
+    "npm run smoke:rick-business-operations-gate-stage1",
+    "npm run smoke:rick-control-center-stage3-task-command-live-execution",
+    "npm run smoke:rick-run-handoff",
+    "npm run acceptance:autonomous-controller"
   ],
   "expectedReportFields": [
     "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
-    "REGISTRATION_ONLY: YES",
+    "HP_B_IMPLEMENTATION_STATUS: PASS",
     "BUSINESS_OPERATIONS_GATE: CLOSED",
-    "IMPLEMENTATION: NOT_STARTED"
+    "REAL_NETWORK_MUTATIONS_EXECUTED: NO",
+    "MERGE_ELIGIBILITY: READY_FOR_HUMAN_MERGE"
   ],
   "scoreAreas": [
     "Security",
     "Automation"
   ],
-  "stopCondition": "WAITING_HUMAN before implementation — registration does not authorize implement",
+  "stopCondition": "READY_FOR_HUMAN_MERGE — STOP BEFORE MERGE; SENSITIVE_HUMAN_REQUIRED",
   "requiresHumanReview": true,
   "automatedReviewAllowed": true,
   "scopeAllowPrefixes": [
     "src/lib/rick-host-perimeter-attestation/",
     "scripts/rick-host-perimeter-attestation",
+    "control-center/lib/perimeter-status.js",
+    "control-center/lib/layout.js",
+    "control-center/server.js",
     ".hermes/development/stages/rick-host-perimeter-attestation-stage1.json",
     "package.json",
-    "rick/ACTIVE-PHASE.md"
+    "rick/ACTIVE-PHASE.md",
+    "rick/reviews/rick-host-perimeter-attestation-stage1/"
   ],
   "scopeDenyPrefixes": [
     "src/lib/rick-development-supervisor/standing-authority.ts",
     "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
     "src/lib/rick-dev-orchestrator/merge-policy.ts",
     "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-cyber/firewall-manager.ts",
     "src/lib/rick-self-coding/types.ts",
     "src/lib/rick-business-operations-gate/gate-state.ts",
     "rick/CHARTER.md"
