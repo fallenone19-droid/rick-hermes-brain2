@@ -1,0 +1,16 @@
+{
+  "claimId": "cclaim_cb0fdcf01aae6b76",
+  "stageId": "rick-agent-collaboration-stage1",
+  "implementationPr": "77",
+  "implementationMergeCommit": "8bcaacefab6537172e24a92b79431adc02b02c06",
+  "implementationReviewedDiffHash": "deb9e0ce13a85ddd74ec4d4b7526e56475351405a99c1816d00bedd0b72ad19c",
+  "openAiReviewId": "sup_f54bbc4f96017e90",
+  "expectedBaseCommit": "8bcaacefab6537172e24a92b79431adc02b02c06",
+  "expectedDurableStateHash": "f194ba57d0b3b482c458ca2cbd5fda5e2f0d7547320a06863c5b4083ac54706a",
+  "validatorVersion": "1.0.0",
+  "claimantRunId": "postmerge_pr77_184859",
+  "claimedAt": "2026-09-16T14:04:31.444Z",
+  "expiresAt": "2026-09-16T14:19:31.444Z",
+  "status": "CONSUMED",
+  "lifecycle": "CLOSEOUT_VERIFIED"
+}

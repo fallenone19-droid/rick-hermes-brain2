@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
   "phase": "START_STAGE",
-  "activeStageId": "rick-agent-collaboration-stage1",
-  "activeRunId": "run_rick-agent-collaboration-stage1_mu45tlxt",
+  "activeStageId": "rick-control-center-stage3-task-command-live-execution",
+  "activeRunId": "run_rick-control-center-stage3-task-command-live-execution_1789570478",
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_f77658c5ec9374d0",
-  "lastReviewedDiffHash": "d3b21a4092fd18d1a51ab61f443af5508a1e8a9458ed753157920ae2bcc485b8",
+  "lastReviewId": "sup_f54bbc4f96017e90",
+  "lastReviewedDiffHash": "deb9e0ce13a85ddd74ec4d4b7526e56475351405a99c1816d00bedd0b72ad19c",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -24,19 +24,20 @@
     "openAIReviews": 1,
     "repairCycles": 0,
     "tests": 0,
-    "duplicatesAvoided": 1,
+    "duplicatesAvoided": 2,
     "resumes": 0,
-    "spawns": 13
+    "spawns": 14
   },
   "lastAuditId": null,
-  "lastPassStageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
-  "nextStageId": "rick-agent-collaboration-stage1",
+  "lastPassStageId": "rick-agent-collaboration-stage1",
+  "nextStageId": "rick-control-center-stage3-task-command-live-execution",
   "interruption": null,
   "knownLimitations": [
-    "ENUM:PR75_BOOKKEEPING_SEPARATION_PASS",
+    "ENUM:PR77_AGENT_COLLABORATION_PASS",
+    "ENUM:ORIGIN_MERGE_AUTH_PASS_CURSOR_API_KEY",
     "ENUM:BOG_CLOSED",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:NEXT_AGENT_COLLABORATION_ORDINARY"
+    "ENUM:NEXT_CONTROL_CENTER_STAGE3_ORDINARY"
   ],
-  "updatedAt": "2026-09-16T13:52:04.438Z"
+  "updatedAt": "2026-09-16T14:54:38.799Z"
 }
