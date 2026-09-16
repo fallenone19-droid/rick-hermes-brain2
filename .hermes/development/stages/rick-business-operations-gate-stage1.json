@@ -33,14 +33,28 @@
     "expand standing authority",
     "weaken human gate"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
-  "regressionCommands": [],
+  "smokeCommands": [
+    "npm run smoke:rick-business-operations-gate-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-business-operations-gate-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:rick-approval-gate-ordering-stage1",
+    "npm run smoke:rick-instruction-precedence-stage1",
+    "npm run smoke:rick-identity-boundary-stage1",
+    "npm run smoke:rick-mutation-scope-stage1",
+    "npm run smoke:rick-action-verification-stage1",
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
   "expectedReportFields": [
-    "BUSINESS OPERATIONS GATE STAGE: NOT STARTED",
+    "BOG STAGE1 IMPLEMENTATION: PASS",
+    "CANONICAL_GATE_STATE: CLOSED",
     "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
     "GATE STATUS: CLOSED",
-    "AUTO START: NO"
+    "TENANT_ISOLATION_VERIFIED: NO",
+    "GATE_OPEN_DECISION_C: NOT_AUTHORIZED"
   ],
   "scoreAreas": [
     "Automation",

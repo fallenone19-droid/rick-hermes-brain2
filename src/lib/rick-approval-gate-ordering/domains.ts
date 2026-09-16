@@ -1,13 +1,16 @@
 /**
  * Domain helpers + BUSINESS_OPERATIONS_GATE applicability.
- * Does not modify the gate constant.
+ * Canonical closed state from rick-business-operations-gate.
  */
-import { BUSINESS_OPERATIONS_GATE } from "@/lib/rick-self-coding/types";
+import {
+  BUSINESS_OPERATIONS_GATE_STATE,
+  isBusinessOperationsGateClosed as bogCanonicalClosed,
+} from "@/lib/rick-business-operations-gate/gate-state";
 import type { ActionDomain } from "./types";
 
-/** Real gate: true means CLOSED. Never flipped by this module. */
+/** Real gate: CLOSED means business ops blocked. Never flipped by this module. */
 export function isBusinessOperationsGateClosed(): boolean {
-  return BUSINESS_OPERATIONS_GATE === true;
+  return bogCanonicalClosed(BUSINESS_OPERATIONS_GATE_STATE);
 }
 
 export function isBusinessOperationalDomain(domain: ActionDomain): boolean {
@@ -15,7 +18,8 @@ export function isBusinessOperationalDomain(domain: ActionDomain): boolean {
     domain === "BUSINESS_OPERATIONS" ||
     domain === "SPEND" ||
     domain === "PUBLISH" ||
-    domain === "DEPLOY"
+    domain === "DEPLOY" ||
+    domain === "CUSTOMER_DATA"
   );
 }
 
