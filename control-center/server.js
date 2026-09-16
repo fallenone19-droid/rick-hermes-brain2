@@ -1,5 +1,5 @@
 /**
- * Rick Control Center Stage 2 — live ops + audit experience on Stage 1 core.
+ * Rick Control Center Stage 3 — task command live execution on Stage 1+2 core.
  * Development control surface only. No spend / publish / deploy / shell.
  */
 import http from "node:http";
@@ -35,6 +35,11 @@ import {
   createProject,
   listProjects,
 } from "./lib/tasks.js";
+import {
+  createTaskCommand,
+  listTaskCommands,
+  advanceTaskCommand,
+} from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
 import {
@@ -116,6 +121,57 @@ function taskListHtml(tasks) {
     .join("")}</div>`;
 }
 
+function taskCommandPage(req, res, flash = "") {
+  const commands = listTaskCommands();
+  const list = commands.length
+    ? `<div class="list">${commands
+        .map((c) => {
+          const attention = c.humanAttentionRequired
+            ? `<p class="bad"><strong>HUMAN ATTENTION REQUIRED</strong> — ${escapeHtml(c.human_attention_reason || "sensitive")}</p>`
+            : "";
+          return `<article class="item" id="${escapeHtml(c.id)}">
+            <div class="id">${escapeHtml(c.id)}</div>
+            <strong>${escapeHtml(c.raw_text)}</strong>
+            <p class="note">${escapeHtml(c.lifecycle)} · ${escapeHtml(c.sensitivity)} · step ${escapeHtml(c.current_step)}</p>
+            <p class="note">Agents: ${escapeHtml((c.assignedAgents || []).join(", ") || "—")} · Model: ${escapeHtml(c.model_provider || "—")}/${escapeHtml(c.model_id || "—")}</p>
+            <p class="note">Tests: ${escapeHtml(c.tests_status)} · OpenAI: ${escapeHtml(c.openai_review_state)} · Repair: ${escapeHtml(String(c.repair_cycle))}</p>
+            <p class="note">Workers: ${escapeHtml((c.childWorkers || []).join(", ") || "—")}</p>
+            ${attention}
+            ${c.completion_result ? `<p>Result: ${escapeHtml(c.completion_result)}</p>` : ""}
+            ${
+              !c.humanAttentionRequired && c.lifecycle !== "complete" && c.lifecycle !== "blocked"
+                ? `<form method="post" action="/tasks/command/advance" class="inline">
+                    <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+                    <input type="hidden" name="command_id" value="${escapeHtml(c.id)}"/>
+                    <button type="submit">Advance lifecycle</button>
+                  </form>`
+                : ""
+            }
+          </article>`;
+        })
+        .join("")}</div>`
+    : emptyState("No task commands yet. Submit a normal-language development task.");
+
+  page(
+    req,
+    res,
+    "Task Command",
+    `<h1>Task Command</h1>
+     <p class="lede">Submit a normal-language development task. Rick interprets, plans, routes permanent agents, and shows live lifecycle. Sensitive work requires human attention — no shell, keys, spend, publish, or deploy.</p>
+     <form method="post" action="/tasks/command" class="form">
+       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+       <label>Task
+         <textarea name="raw_text" rows="4" required placeholder="e.g. Add a development-only status note to Control Center Home"></textarea>
+       </label>
+       <button class="primary" type="submit">Submit task</button>
+     </form>
+     <h2>Live execution</h2>
+     ${list}
+     <p class="note"><a href="/ops">Live Ops</a> remains available for controller/escalation detail.</p>`,
+    flash,
+  );
+}
+
 function homePage(req, res) {
   const snap = loadDevelopmentSnapshot();
   const inbox = listTasks("inbox").length;
@@ -141,7 +197,7 @@ function homePage(req, res) {
        ["Next planned", snap.nextPlannedStage],
        ["Post-merge verify", snap.postMergeVerification],
      ])}
-     <p class="note"><a href="/ops">Open Live Ops</a> · <a href="/audits">Audits browser</a></p>
+     <p class="note"><a href="/tasks/command">Task Command</a> · <a href="/ops">Open Live Ops</a> · <a href="/audits">Audits browser</a></p>
      <p class="note">${escapeHtml(snap.linearFallback)}</p>`,
   );
 }
@@ -668,7 +724,16 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/api/health" && method === "GET") {
-    send(res, 200, { ok: true, service: "rick-control-center", stage: 2 });
+    send(res, 200, { ok: true, service: "rick-control-center", stage: 3 });
+    return;
+  }
+
+  if (p === "/api/task-commands" && method === "GET") {
+    if (!isBrowserAuthed(req)) {
+      send(res, 401, { ok: false, error: "auth_required" });
+      return;
+    }
+    send(res, 200, { ok: true, commands: listTaskCommands() });
     return;
   }
 
@@ -767,6 +832,54 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
+  if (p === "/tasks/command" && method === "GET") return taskCommandPage(req, res);
+  if (p === "/tasks/command" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const cmd = createTaskCommand({
+        rawText: body.raw_text,
+        projectId: body.project_id || null,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "TASK_COMMAND_CREATE",
+        target: cmd.id,
+        detail: cmd.sensitivity,
+        ip: clientIp(req),
+      });
+      const flash = cmd.humanAttentionRequired
+        ? `Submitted ${cmd.id} — HUMAN ATTENTION REQUIRED (${cmd.human_attention_reason})`
+        : `Submitted ${cmd.id} · lifecycle ${cmd.lifecycle}`;
+      taskCommandPage(req, res, flash);
+    } catch (e) {
+      taskCommandPage(req, res, e instanceof Error ? e.message : String(e));
+    }
+    return;
+  }
+  if (p === "/tasks/command/advance" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const cmd = advanceTaskCommand(body.command_id, {
+      openAiDecision: body.openai_decision || "approve",
+      testsPass: body.tests_pass !== "false",
+    });
+    writeAudit({
+      actor: "michael",
+      action: "TASK_COMMAND_ADVANCE",
+      target: cmd?.id || body.command_id,
+      detail: cmd?.lifecycle || "missing",
+      ip: clientIp(req),
+    });
+    taskCommandPage(
+      req,
+      res,
+      cmd
+        ? `Advanced ${cmd.id} → ${cmd.lifecycle}`
+        : `Command not found: ${body.command_id}`,
+    );
+    return;
+  }
   if (p === "/inbox" && method === "GET") return inboxPage(req, res);
   if (p === "/inbox" && method === "POST") {
     const body = await readBody(req);

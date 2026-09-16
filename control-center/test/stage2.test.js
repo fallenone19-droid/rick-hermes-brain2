@@ -60,7 +60,7 @@ describe("control-center stage2 live ops + audits", () => {
 
       const health = await httpRequest(base, "GET", "/api/health");
       assert.equal(health.status, 200);
-      assert.equal(health.json.stage, 2);
+      assert.ok(health.json.stage >= 2);
 
       const ops = await httpRequest(base, "GET", "/ops", { headers: { cookie } });
       assert.equal(ops.status, 200);
