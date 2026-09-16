@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "START_STAGE",
-  "activeStageId": "rick-permanent-agent-team-stage1",
-  "activeRunId": "run_rick-permanent-agent-team-stage1_mu43l11g",
+  "phase": "WAITING_HUMAN",
+  "activeStageId": null,
+  "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_1d311829a270d008",
-  "lastReviewedDiffHash": "e0528b260accae0ec874d3cd6054b86c9ff2363d5ba10429929db849940e4a04",
+  "lastReviewId": "sup_5101727a327da751",
+  "lastReviewedDiffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -28,20 +28,20 @@
     "resumes": 0,
     "spawns": 12
   },
-  "lastAuditId": "20d1cf85fb00e6a8",
-  "lastPassStageId": "rick-multi-ai-runtime-stage1",
-  "nextStageId": "rick-permanent-agent-team-stage1",
+  "lastAuditId": "7d7ca085c2bcaa44",
+  "lastPassStageId": "rick-permanent-agent-team-stage1",
+  "nextStageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "Next stage rick-business-operations-gate-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true; auto flags false. Do not auto-start. Do not implement. Do not open BUSINESS_OPERATIONS_GATE. Opening the gate is never blanket authorization.",
-    "at": "2026-09-16T12:28:45.309Z"
+    "detail": "Next stage rick-ordinary-pr-bookkeeping-separation-stage1 is SENSITIVE_HUMAN_REQUIRED: HUMAN REVIEW PACKET ready. Do not auto-start. Do not implement. Do not change merge-policy until Michael APPROVES packet. Do not start Agent Collaboration. Do not open BUSINESS_OPERATIONS_GATE.",
+    "at": "2026-09-16T13:08:15.349Z"
   },
   "knownLimitations": [
-    "PR #72 Multi-AI Runtime Stage 1 PASS on main (human-merged)",
-    "Next ordinary: rick-permanent-agent-team-stage1",
-    "rick-business-operations-gate-stage1 remains SENSITIVE_HUMAN_REQUIRED — do not auto-start; gate CLOSED",
-    "Hourly polling remains OFF",
-    "BUSINESS_OPERATIONS_GATE CLOSED; no authority expansion"
+    "PR #73 Permanent Agent Team Stage 1 PASS on main (human-merged)",
+    "HUMAN REVIEW PACKET waiting for ordinary-PR / bookkeeping separation",
+    "Do NOT start Agent Collaboration until packet decided",
+    "rick-business-operations-gate-stage1 remains SENSITIVE — gate CLOSED",
+    "Hourly polling OFF"
   ],
-  "updatedAt": "2026-09-16T12:49:24.869Z"
+  "updatedAt": "2026-09-16T13:08:15.349Z"
 }

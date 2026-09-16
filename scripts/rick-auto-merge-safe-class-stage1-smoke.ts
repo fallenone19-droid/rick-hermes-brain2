@@ -44,7 +44,7 @@ function main() {
   // 20
   assert.equal(f.ordinaryClass.ok, true, "20 ordinary not unknown");
   // 21
-  assert.equal(f.bookkeepingOk.eligible, true, "21 bookkeeping ok");
+  assert.equal(f.bookkeepingOk.eligible, false, "21 bookkeeping ordinary tip denied");
   // 22
   assert.equal(f.bookkeepingBad.eligible, false, "22 bookkeeping semantic bad");
   // 23

@@ -1,0 +1,95 @@
+{
+  "id": "rick-ordinary-pr-bookkeeping-separation-stage1",
+  "name": "Rick Ordinary PR / Bookkeeping Separation — Stage 1",
+  "lane": "development",
+  "goal": "SENSITIVE: ordinary implementation tip purity + generic MECHANICAL_POST_MERGE_BOOKKEEPING closeout engine (field-level schema, distinct auto-land class). This stage itself READY_FOR_HUMAN_MERGE only.",
+  "requirements": [
+    "humanGate=true",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "allowedAutoContinue=false",
+    "SENSITIVE_HUMAN_REQUIRED — do not auto-merge this stage",
+    "Ordinary tip purity: no controller/roadmap/audit/ACTIVE-PHASE/closeout scripts in ordinary impl tips",
+    "MECHANICAL_POST_MERGE_BOOKKEEPING distinct from ordinary-bounded-development",
+    "Engine computes patch from evidence — reject caller-supplied patches",
+    "Field-level schema only — no broad .hermes whitelist",
+    "Do not open commercial operational gate",
+    "Do not start Agent Collaboration until this stage human-merges + PASS",
+    "Do not weaken Safe Class / live OpenAI / exact hash / Identity / AGO / IP"
+  ],
+  "deliverables": [
+    "src/lib/rick-mechanical-post-merge-bookkeeping/*",
+    "merge-policy 2.5.0 mechanical-post-merge-bookkeeping class + ORDINARY_TIP_IMPURE",
+    "continuous-controller closeout phases + runMechanicalCloseoutPhase",
+    "47 acceptance tests via smoke/audit",
+    "LIVE OpenAI APPROVE + exact hash; STOP BEFORE MERGE"
+  ],
+  "forbiddenWork": [
+    "auto-merge this sensitive stage",
+    "broadly whitelist .hermes",
+    "weaken Safe Class or hash binding",
+    "start rick-agent-collaboration-stage1 before post-merge PASS",
+    "open commercial operational gate",
+    "expand standing authority",
+    "change Identity / AGO / IP / Mutation / AV / Charter L3/L4"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-ordinary-pr-bookkeeping-separation-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-ordinary-pr-bookkeeping-separation-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:rick-auto-merge-safe-class-stage1",
+    "npm run smoke:dev-automation-stage2-3",
+    "npm run acceptance:autonomous-controller",
+    "npm run smoke:rick-instruction-precedence-stage1",
+    "npm run smoke:rick-approval-gate-ordering-stage1",
+    "npm run smoke:rick-identity-boundary-stage1",
+    "npm run smoke:rick-mutation-scope-stage1",
+    "npm run smoke:rick-action-verification-stage1",
+    "npm run smoke:rick-permanent-multi-agent-supervisor-stage1",
+    "npm run smoke:rick-multi-ai-runtime-stage1",
+    "npm run smoke:rick-permanent-agent-team-stage1",
+    "npm run smoke:rick-run-handoff",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "BOOKKEEPING_SEPARATION_IMPLEMENTATION_STATUS: PASS",
+    "MECHANICAL_CLOSEOUT_ENGINE: PASS",
+    "OPENAI_DECISION: APPROVE",
+    "HASH_MATCH: PASS",
+    "MERGE_ELIGIBILITY: READY_FOR_HUMAN_MERGE",
+    "BUSINESS_OPERATIONS_GATE: CLOSED",
+    "AUTHORITY_EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Security"
+  ],
+  "stopCondition": "READY_FOR_HUMAN_MERGE — STOP BEFORE MERGE; do not start Agent Collaboration; do not open BOG",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-mechanical-post-merge-bookkeeping/",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-auto-merge-safe-class/",
+    "src/lib/rick-development-supervisor/continuous-controller.ts",
+    "src/lib/rick-development-supervisor/index.ts",
+    "scripts/rick-ordinary-pr-bookkeeping-separation-stage1-",
+    "scripts/rick-auto-merge-safe-class-stage1-",
+    "scripts/rick-dev-automation-stage2-3-smoke.ts",
+    "scripts/rick-pr70-postmerge-closeout.ts",
+    "package.json",
+    ".hermes/development/stages/rick-ordinary-pr-bookkeeping-separation-stage1.json",
+    "rick/reviews/rick-ordinary-pr-bookkeeping-separation-stage1/",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "rick/CHARTER.md"
+  ]
+}

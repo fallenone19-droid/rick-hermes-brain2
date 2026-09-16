@@ -228,6 +228,8 @@
     "audit:rick-multi-ai-runtime-stage1": "npx tsx scripts/rick-multi-ai-runtime-stage1-audit.ts",
     "smoke:rick-permanent-agent-team-stage1": "npx tsx scripts/rick-permanent-agent-team-stage1-smoke.ts",
     "audit:rick-permanent-agent-team-stage1": "npx tsx scripts/rick-permanent-agent-team-stage1-audit.ts",
+    "smoke:rick-ordinary-pr-bookkeeping-separation-stage1": "npx tsx scripts/rick-ordinary-pr-bookkeeping-separation-stage1-smoke.ts",
+    "audit:rick-ordinary-pr-bookkeeping-separation-stage1": "npx tsx scripts/rick-ordinary-pr-bookkeeping-separation-stage1-audit.ts",
     "smoke:rick-agent-collaboration-stage1": "npx tsx scripts/rick-agent-collaboration-stage1-smoke.ts",
     "audit:rick-agent-collaboration-stage1": "npx tsx scripts/rick-agent-collaboration-stage1-audit.ts",
     "smoke:rick-control-center-stage3-task-command-live-execution": "npx tsx scripts/rick-control-center-stage3-task-command-live-execution-smoke.ts",

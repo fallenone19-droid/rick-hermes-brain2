@@ -89,6 +89,7 @@ export {
   notifyRoadmapExhausted,
   interruptForHuman,
   emitObservationalRunAudit,
+  runMechanicalCloseoutPhase,
   CONTROLLER_POLICY_VERSION,
   MAX_AUTO_REVISION_CYCLES,
   type ControllerPhase,

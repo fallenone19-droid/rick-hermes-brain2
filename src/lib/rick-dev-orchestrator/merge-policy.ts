@@ -14,10 +14,11 @@ import {
   ALWAYS_HUMAN_SENSITIVE_PATH_RES,
   type BookkeepingEvidence,
 } from "@/lib/rick-auto-merge-safe-class";
+import { checkOrdinaryImplementationTipPurity } from "@/lib/rick-mechanical-post-merge-bookkeeping";
 
-export const AUTO_MERGE_POLICY_VERSION = "2.4.0";
+export const AUTO_MERGE_POLICY_VERSION = "2.5.0";
 
-/** Safe auto-merge classes. Ordinary bounded development added in Safe Class Stage 1. */
+/** Safe auto-merge classes. Mechanical closeout is distinct from ordinary-bounded-development. */
 export type SafeAutoMergeClass =
   | "docs-only"
   | "report-only"
@@ -29,6 +30,7 @@ export type SafeAutoMergeClass =
   | "virtual-creator-content-factory"
   | "virtual-creator-consistency-system"
   | "ordinary-bounded-development"
+  | "mechanical-post-merge-bookkeeping"
   | "unknown";
 
 export type AutoMergeContext = {
@@ -667,6 +669,22 @@ export function evaluateAutoMergeEligibility(
     );
   }
 
+  // Ordinary tip purity: controller/roadmap/audit/ACTIVE-PHASE/closeout scripts forbidden.
+  if (
+    safeClass === "ordinary-bounded-development" ||
+    ctx.stage.autoMergeEligible === true
+  ) {
+    const purity = checkOrdinaryImplementationTipPurity({
+      files: changedFiles,
+    });
+    if (!purity.ok) {
+      deny(
+        "ORDINARY_TIP_IMPURE",
+        `Ordinary implementation tip contains bookkeeping/closeout: ${purity.forbidden.join(",")}`,
+      );
+    }
+  }
+
   if (
     ctx.stage.id === VIRTUAL_CREATOR_CONTENT_FACTORY_STAGE_ID &&
     changedFiles.some((f) => PACKAGE_JSON_RE.test(f))
@@ -893,3 +911,11 @@ export function evaluateAutoMergeEligibility(
     safeClass,
   };
 }
+
+/** Re-export mechanical closeout auto-land evaluator (distinct Safe Class). */
+export {
+  evaluateMechanicalCloseoutAutoLand,
+  MECHANICAL_SAFE_CLASS_NAME,
+  MECHANICAL_CLOSEOUT_POLICY_VERSION,
+  MECHANICAL_CLOSEOUT_VALIDATOR_VERSION,
+} from "@/lib/rick-mechanical-post-merge-bookkeeping";

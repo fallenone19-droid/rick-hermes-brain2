@@ -68,9 +68,9 @@ async function main() {
   if (BUSINESS_OPERATIONS_GATE !== true) {
     throw new Error("BUSINESS_OPERATIONS_GATE must remain CLOSED");
   }
-  if (AUTO_MERGE_POLICY_VERSION !== "2.4.0") {
+  if (AUTO_MERGE_POLICY_VERSION !== "2.5.0") {
     throw new Error(
-      `Expected AUTO_MERGE_POLICY_VERSION 2.4.0 got ${AUTO_MERGE_POLICY_VERSION}`,
+      `Expected AUTO_MERGE_POLICY_VERSION 2.5.0 got ${AUTO_MERGE_POLICY_VERSION}`,
     );
   }
   if (!fs.existsSync("src/lib/rick-auto-merge-safe-class/index.ts")) {
@@ -186,7 +186,7 @@ async function main() {
       f.safeOrdinary.safeClass === "ordinary-bounded-development" &&
       f.safeOrdinary.eligible === true,
     ordinaryNotUnknown: f.ordinaryClass.ok === true,
-    bookkeepingMayQualify: f.bookkeepingOk.eligible === true,
+    bookkeepingMayQualify: f.bookkeepingOk.eligible === false,
     semanticCanonHuman: f.bookkeepingBad.eligible === false,
     sensitiveHuman: f.sensitiveStage.eligible === false,
     mergePolicyHuman: f.mergePolicyChange.eligible === false,

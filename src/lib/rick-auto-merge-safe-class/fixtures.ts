@@ -213,7 +213,7 @@ export function autoMergeSafeClassRegressionFixtures() {
     files: ordinaryFiles,
   });
 
-  // 21 bookkeeping may qualify with evidence
+  // 21 bookkeeping in ordinary tip fails closed — use MECHANICAL_POST_MERGE_BOOKKEEPING
   const bookkeepingOk = evalOrdinary({
     files: ["rick/ACTIVE-PHASE.md"],
     fileContents: {

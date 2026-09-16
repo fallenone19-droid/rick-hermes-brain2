@@ -56,6 +56,10 @@ export type ControllerPhase =
   | "AUTO_REPAIR"
   | "AUTO_MERGE"
   | "POST_MERGE_VERIFY"
+  | "CLOSEOUT_PENDING"
+  | "CLOSEOUT_CLAIMED"
+  | "CLOSEOUT_WRITING"
+  | "CLOSEOUT_VERIFIED"
   | "RECORD_PASS"
   | "WRITE_AUDIT"
   | "ADVANCE"
@@ -773,3 +777,163 @@ export async function recordStagePassAndAudit(opts: {
 }
 
 export { ownerApprovedMergeOverrideAllowed, classifyStandingAuthority };
+
+/**
+ * After ordinary implementation post-merge verify PASS: run generic mechanical
+ * closeout (not stage-specific scripts). Resume-before-spawn; never reimplement.
+ */
+export async function runMechanicalCloseoutPhase(opts: {
+  evidence: import("@/lib/rick-mechanical-post-merge-bookkeeping").CloseoutEvidence;
+  stateSnapshot: import("@/lib/rick-mechanical-post-merge-bookkeeping").DurableStateSnapshot;
+  successor: import("@/lib/rick-mechanical-post-merge-bookkeeping").SuccessorSelection;
+  claimantRunId: string;
+  observedBaseCommit: string;
+  observedDurableStateHash: string;
+  claimsDir?: string;
+  land?: import("@/lib/rick-mechanical-post-merge-bookkeeping").LandCloseoutFn;
+  existingAudit?: {
+    stageId: string;
+    mergeCommit: string;
+    pr: string | number;
+    finalDiffHash: string;
+  } | null;
+  notifier?: DiscordNotifier;
+}): Promise<
+  ContinuousTickResult & {
+    closeout: import("@/lib/rick-mechanical-post-merge-bookkeeping").CloseoutEngineResult;
+  }
+> {
+  const {
+    runMechanicalCloseout,
+    resumeAfterImplementationMerge,
+  } = await import("@/lib/rick-mechanical-post-merge-bookkeeping");
+
+  const resume = resumeAfterImplementationMerge({
+    implementationMerged: true,
+    closeoutComplete: Boolean(opts.existingAudit),
+    hasImplementationPr: true,
+  });
+  if (resume.action === "BLOCK") {
+    await interruptForHuman({
+      kind: "BLOCK",
+      stageId: opts.evidence.stageId,
+      detail: resume.reason,
+      whatStopped: "mechanical closeout resume blocked",
+      notifier: opts.notifier,
+    });
+    const closeout = {
+      ok: false,
+      lifecycle: "BLOCK" as const,
+      patch: null,
+      patchHash: null,
+      receipt: null,
+      claim: null,
+      failure: {
+        markStagePass: false as const,
+        beginNextStage: false as const,
+        controllerOutcome: "BLOCK" as const,
+        notifyMichael: true as const,
+        preserveReceipts: true as const,
+        silentRetryDestructive: false as const,
+        autoDestructiveRollback: false as const,
+        reason: resume.reason,
+      },
+      detail: resume.reason,
+      successorStageId: null,
+    };
+    return {
+      ok: false,
+      phase: "STOPPED_BLOCK",
+      detail: resume.reason,
+      selection: null,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+      closeout,
+    };
+  }
+
+  const ctrl = await loadControllerState();
+  ctrl.phase = "CLOSEOUT_PENDING";
+  await saveControllerState(ctrl);
+
+  const closeout = await runMechanicalCloseout({
+    evidence: opts.evidence,
+    state: opts.stateSnapshot,
+    successor: opts.successor,
+    claimantRunId: opts.claimantRunId,
+    observedBaseCommit: opts.observedBaseCommit,
+    observedDurableStateHash: opts.observedDurableStateHash,
+    claimsDir: opts.claimsDir,
+    land: opts.land,
+    existingAudit: opts.existingAudit,
+  });
+
+  const after = await loadControllerState();
+  if (!closeout.ok) {
+    after.phase =
+      closeout.lifecycle === "ESCALATE" ? "STOPPED_ESCALATE" : "STOPPED_BLOCK";
+    after.interruption = {
+      kind: closeout.lifecycle === "ESCALATE" ? "ESCALATE" : "BLOCK",
+      detail: closeout.detail,
+      at: new Date().toISOString(),
+    };
+    await saveControllerState(after);
+    await interruptForHuman({
+      kind: closeout.lifecycle === "ESCALATE" ? "ESCALATE" : "BLOCK",
+      stageId: opts.evidence.stageId,
+      detail: closeout.detail,
+      whatStopped: "mechanical closeout failed",
+      notifier: opts.notifier,
+    });
+    return {
+      ok: false,
+      phase: after.phase,
+      detail: closeout.detail,
+      selection: null,
+      audit: null,
+      interrupted: true,
+      continued: false,
+      duplicateAvoided: false,
+      closeout,
+    };
+  }
+
+  // Map engine lifecycle onto controller phases; PASS only after verified.
+  if (closeout.lifecycle === "PASS") {
+    after.phase = "CLOSEOUT_VERIFIED";
+    after.lastPassStageId = opts.evidence.stageId;
+    after.nextStageId = closeout.successorStageId;
+    after.interruption = null;
+    await saveControllerState(after);
+    const advanced = await advanceAfterPass({
+      lastPassStageId: opts.evidence.stageId,
+      notifier: opts.notifier,
+    });
+    return {
+      ...advanced,
+      detail: `mechanical closeout PASS; ${advanced.detail}`,
+      closeout,
+    };
+  }
+
+  after.phase =
+    closeout.lifecycle === "CLOSEOUT_WRITING"
+      ? "CLOSEOUT_WRITING"
+      : closeout.lifecycle === "CLOSEOUT_CLAIMED"
+        ? "CLOSEOUT_CLAIMED"
+        : "CLOSEOUT_PENDING";
+  await saveControllerState(after);
+  return {
+    ok: true,
+    phase: after.phase,
+    detail: closeout.detail,
+    selection: null,
+    audit: null,
+    interrupted: false,
+    continued: true,
+    duplicateAvoided: closeout.detail === "duplicate_closeout_idempotent",
+    closeout,
+  };
+}
