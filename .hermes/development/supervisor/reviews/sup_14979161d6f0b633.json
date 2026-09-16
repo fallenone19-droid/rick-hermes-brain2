@@ -1,0 +1,59 @@
+{
+  "packetMeta": {
+    "stageId": "rick-control-center-stage3-task-command-live-execution",
+    "diffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
+    "changedFiles": [
+      "control-center/lib/layout.js",
+      "control-center/lib/task-command.js",
+      "control-center/migrations/index.js",
+      "control-center/server.js",
+      "control-center/test/stage2.test.js",
+      "control-center/test/stage3.test.js",
+      "scripts/rick-control-center-stage3-task-command-live-execution-audit.ts",
+      "scripts/rick-control-center-stage3-task-command-live-execution-live-openai-review.ts",
+      "scripts/rick-control-center-stage3-task-command-live-execution-smoke.ts",
+      "src/lib/rick-auto-merge-safe-class/classifier.ts",
+      "src/lib/rick-control-center-task-command/fixtures.ts",
+      "src/lib/rick-control-center-task-command/index.ts",
+      "src/lib/rick-control-center-task-command/task-command.ts",
+      "src/lib/rick-control-center-task-command/types.ts"
+    ],
+    "authorityClass": "ORDINARY"
+  },
+  "review": {
+    "stageId": "rick-control-center-stage3-task-command-live-execution",
+    "decision": "APPROVE",
+    "severity": "info",
+    "summary": "Adds Stage 3 task command live execution feature with UI, API, lifecycle management, sensitivity classification, and tests. No security or authority bypass. Passes all audits and regressions.",
+    "issues": [],
+    "requiredChanges": [],
+    "requiredRetests": [
+      "smoke",
+      "audit",
+      "tip-purity",
+      "forbidden",
+      "BOG"
+    ],
+    "evidenceReviewed": [
+      "diff 2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
+      "control-center/lib/task-command.js new module with task command lifecycle and sensitivity",
+      "control-center/server.js new routes and UI for task command",
+      "control-center/migrations/index.js new migration for task_commands table",
+      "control-center/test/stage3.test.js new tests for task command lifecycle and sensitivity",
+      "scripts/rick-control-center-stage3-task-command-live-execution-audit.ts audit script",
+      "tests and audits pass with no unresolved warnings",
+      "scope verification confirms only task-command module and control-center wiring changed",
+      "security impact confirms no shell/key/commerce UI and BOG closed",
+      "authority impact confirms no authority expansion and sensitive path requires human attention"
+    ],
+    "reviewedDiffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
+    "reviewId": "sup_14979161d6f0b633",
+    "provider": "openai",
+    "model": "gpt-4.1-mini-2025-04-14",
+    "timestamp": "2026-09-16T15:02:51.443Z",
+    "nextAction": "merge and deploy to development environment for further integration testing"
+  },
+  "humanRequired": false,
+  "mergeEligibility": "AUTO_MERGE_ELIGIBLE",
+  "autoMerge": true
+}
