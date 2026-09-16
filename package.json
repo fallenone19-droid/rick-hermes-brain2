@@ -236,6 +236,8 @@
     "audit:rick-control-center-stage3-task-command-live-execution": "npx tsx scripts/rick-control-center-stage3-task-command-live-execution-audit.ts",
     "smoke:rick-business-operations-gate-stage1": "npx tsx scripts/rick-business-operations-gate-stage1-smoke.ts",
     "audit:rick-business-operations-gate-stage1": "npx tsx scripts/rick-business-operations-gate-stage1-audit.ts",
+    "smoke:rick-host-perimeter-attestation-stage1": "npx tsx scripts/rick-host-perimeter-attestation-stage1-smoke.ts",
+    "audit:rick-host-perimeter-attestation-stage1": "npx tsx scripts/rick-host-perimeter-attestation-stage1-audit.ts",
     "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts"
   },
   "dependencies": {
