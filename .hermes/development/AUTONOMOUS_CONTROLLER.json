@@ -33,8 +33,8 @@
   "nextStageId": "rick-host-perimeter-attestation-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "PR#84 post-merge PASS. ROADMAP_REGISTRATION_STATUS=PASS. NEXT=rick-host-perimeter-attestation-stage1 SENSITIVE_HUMAN_REQUIRED — HUMAN_REVIEW_PACKET only; do NOT implement; do NOT mutate firewall/network. BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED.",
-    "at": "2026-09-16T22:13:43.508Z"
+    "detail": "HP_A_DESIGN=APPROVED. HP_B_IMPLEMENTATION=WAITING_HUMAN \u2014 review IMPLEMENTATION_AUTHORIZATION_PACKET.md. HP-C/D/E NOT_AUTHORIZED. Do NOT implement. Do NOT mutate firewall/network. BOG CLOSED; Decision D NOT_AUTHORIZED.",
+    "at": "2026-09-16T22:21:22.000Z"
   },
   "knownLimitations": [
     "ENUM:PR84_POST_MERGE_PASS",
@@ -47,7 +47,12 @@
     "ENUM:DO_NOT_IMPLEMENT_STAGE_580",
     "ENUM:HOURLY_POLLING_OFF",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:EXTERNAL_OPS_VERIFICATION_REQUIRED"
+    "ENUM:EXTERNAL_OPS_VERIFICATION_REQUIRED",
+    "ENUM:HP_A_DESIGN_APPROVED",
+    "ENUM:HP_B_WAITING_HUMAN",
+    "ENUM:HP_C_NOT_AUTHORIZED",
+    "ENUM:HP_D_NOT_AUTHORIZED",
+    "ENUM:HP_E_NOT_AUTHORIZED"
   ],
-  "updatedAt": "2026-09-16T22:13:43.510Z"
+  "updatedAt": "2026-09-16T22:21:22.000Z"
 }

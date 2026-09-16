@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-live-ops-prerequisites-registration = PASS
-Updated: next=rick-host-perimeter-attestation-stage1 waiting=HUMAN_REVIEW_PACKET merge=24b6ddbc190f083b5f0112da81ed8f5a36119a55 review=sup_1ed01e1f3fade1a5
+Current: rick-host-perimeter-attestation-stage1 = HP_A_APPROVED
+Updated: waiting=HP_B_IMPLEMENTATION_AUTHORIZATION_REQUIRED bog=CLOSED
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — live-ops prerequisites registration (PR #84) — next `rick-host-perimeter-attestation-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (HUMAN_REVIEW_PACKET only; do not implement); Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; hourly polling OFF
+**Current:** **WAITING_HUMAN** — `rick-host-perimeter-attestation-stage1` HP-A **APPROVED**; HP-B implementation authorization packet WAITING_HUMAN (do not implement); HP-C/D/E NOT_AUTHORIZED; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)
