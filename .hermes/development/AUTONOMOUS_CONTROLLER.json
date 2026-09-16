@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
   "phase": "START_STAGE",
-  "activeStageId": "rick-multi-ai-runtime-stage1",
-  "activeRunId": "run_rick-multi-ai-runtime-stage1_mu435wmk",
+  "activeStageId": "rick-permanent-agent-team-stage1",
+  "activeRunId": "run_rick-permanent-agent-team-stage1_mu43l11g",
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_682310fed31d5714",
-  "lastReviewedDiffHash": "93e098399e70e41afa7f5bc47ad6ed46867136f0d63acb9b4653f3dbd1f6a42a",
+  "lastReviewId": "sup_1d311829a270d008",
+  "lastReviewedDiffHash": "e0528b260accae0ec874d3cd6054b86c9ff2363d5ba10429929db849940e4a04",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -26,22 +26,22 @@
     "tests": 0,
     "duplicatesAvoided": 0,
     "resumes": 0,
-    "spawns": 10
+    "spawns": 12
   },
-  "lastAuditId": "0321177cd0e996b3",
-  "lastPassStageId": "rick-auto-merge-safe-class-stage1",
-  "nextStageId": "rick-multi-ai-runtime-stage1",
+  "lastAuditId": "20d1cf85fb00e6a8",
+  "lastPassStageId": "rick-multi-ai-runtime-stage1",
+  "nextStageId": "rick-permanent-agent-team-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
     "detail": "Next stage rick-business-operations-gate-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true; auto flags false. Do not auto-start. Do not implement. Do not open BUSINESS_OPERATIONS_GATE. Opening the gate is never blanket authorization.",
     "at": "2026-09-16T12:28:45.309Z"
   },
   "knownLimitations": [
+    "PR #72 Multi-AI Runtime Stage 1 PASS on main (human-merged)",
+    "Next ordinary: rick-permanent-agent-team-stage1",
+    "rick-business-operations-gate-stage1 remains SENSITIVE_HUMAN_REQUIRED — do not auto-start; gate CLOSED",
     "Hourly polling remains OFF",
-    "rick-auto-merge-safe-class-stage1 PASS on main (PR #70 human-merged)",
-    "Ordinary queue registered: rick-multi-ai-runtime-stage1 → rick-permanent-agent-team-stage1 → rick-agent-collaboration-stage1 → rick-control-center-stage3-task-command-live-execution",
-    "rick-business-operations-gate-stage1 remains SENSITIVE_HUMAN_REQUIRED / PLANNED — do not auto-start; do not implement; gate stays CLOSED",
-    "BUSINESS_OPERATIONS_GATE remains CLOSED; no authority expansion"
+    "BUSINESS_OPERATIONS_GATE CLOSED; no authority expansion"
   ],
-  "updatedAt": "2026-09-16T12:37:39.308Z"
+  "updatedAt": "2026-09-16T12:49:24.869Z"
 }

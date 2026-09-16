@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-auto-merge-safe-class-stage1",
+  "lastStage": "rick-multi-ai-runtime-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -24,11 +24,11 @@
     "Infrastructure money gate not cleared",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
-    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — WAITING_HUMAN after ordinary queue; do not auto-start; do not implement; gate stays CLOSED"
+    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — after ordinary queue; do not auto-start; gate CLOSED"
   ],
-  "nextApprovedStage": null,
+  "nextApprovedStage": "rick-permanent-agent-team-stage1",
   "reviewRequired": false,
-  "updatedAt": "2026-09-16T12:37:39.305Z",
+  "updatedAt": "2026-09-16T12:49:24.870Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -37,14 +37,14 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-multi-ai-runtime-stage1",
+  "nextPlannedStage": "rick-permanent-agent-team-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-auto-merge-safe-class-stage1",
+    "stageId": "rick-multi-ai-runtime-stage1",
     "status": "PASS",
-    "mergedPr": 70,
-    "mergeCommit": "9c0c835b2a55dc8346140b7a5403ba14c5ef5a24",
-    "openAIReviewId": "sup_682310fed31d5714",
-    "finalDiffHash": "93e098399e70e41afa7f5bc47ad6ed46867136f0d63acb9b4653f3dbd1f6a42a",
+    "mergedPr": 72,
+    "mergeCommit": "3d9c7e8c0cf6c999e7a5f689910c12582f7fff30",
+    "openAIReviewId": "sup_1d311829a270d008",
+    "finalDiffHash": "e0528b260accae0ec874d3cd6054b86c9ff2363d5ba10429929db849940e4a04",
     "postMergeVerification": "PASS"
   }
 }
