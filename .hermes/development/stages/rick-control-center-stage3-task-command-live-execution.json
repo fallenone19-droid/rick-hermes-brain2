@@ -1,0 +1,91 @@
+{
+  "id": "rick-control-center-stage3-task-command-live-execution",
+  "name": "Rick Control Center Stage 3 — Task Command Live Execution",
+  "lane": "development",
+  "goal": "Build first-class Control Center task command: Michael submits normal-language task → Rick interprets/plans → routes to permanent agent(s) → queued/running/verifying → OpenAI review where required → repair/retry when allowed → complete, with full lifecycle display.",
+  "requirements": [
+    "Michael can submit a normal-language task in Control Center",
+    "Rick interprets, plans, routes to appropriate permanent agent(s)",
+    "lifecycle: queued → running → verifying → review/repair when required → complete",
+    "display: task, project, assigned agent, lifecycle, step, elapsed time, child workers",
+    "display: model/provider used, tests, OpenAI review state, repair cycle, artifacts, receipts, warnings, completion result",
+    "sensitive work shows HUMAN ATTENTION REQUIRED with approval/reject workflow",
+    "OpenAI Development Supervisor remains independent where development review is required",
+    "no unrestricted shell UI",
+    "no key-material viewing UI",
+    "no automatic commercial transaction controls",
+    "no unrestricted storefront upload controls",
+    "no unrestricted hosting or provisioning controls",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "Control Center task-command live execution surfaces",
+    "src/lib/rick-control-center-task-command/ or control-center wiring",
+    "smoke/audit scripts"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not alter Approval Gate Ordering policy",
+    "do not alter Instruction Precedence policy",
+    "do not alter Identity Boundary policy",
+    "do not alter merge-policy semantics",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls",
+    "do not alter customer-isolation boundaries",
+    "do not enable hourly no-work polling",
+    "do not add unrestricted shell UI",
+    "do not add key-material viewing UI",
+    "do not add automatic commercial transaction controls",
+    "do not add unrestricted storefront upload controls",
+    "do not add unrestricted hosting or provisioning controls",
+    "do not bypass closed commercial operational gate"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-control-center-stage3-task-command-live-execution"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-control-center-stage3-task-command-live-execution"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-agent-collaboration-stage1",
+    "npm run smoke:rick-control-center-stage2"
+  ],
+  "expectedReportFields": [
+    "CONTROL CENTER STAGE 3: PASS/FAIL",
+    "TASK COMMAND LIVE EXECUTION: PASS/FAIL",
+    "SENSITIVE → HUMAN ATTENTION REQUIRED: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Control Center",
+    "Automation"
+  ],
+  "stopCondition": "PASS → next rick-business-operations-gate-stage1 is SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (do not auto-start; do not open the gate)",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "control-center/",
+    "src/lib/rick-control-center-task-command/",
+    "src/lib/rick-agent-collaboration/",
+    "src/lib/rick-permanent-agent-team/",
+    "src/lib/rick-multi-ai-runtime/",
+    "scripts/rick-control-center-stage3",
+    ".hermes/development/stages/rick-control-center-stage3-task-command-live-execution.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

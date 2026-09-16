@@ -1,0 +1,84 @@
+{
+  "id": "rick-agent-collaboration-stage1",
+  "name": "Rick Agent Collaboration — Stage 1 — Bounded Specialist Handoffs",
+  "lane": "development",
+  "goal": "Build bounded collaboration: task decomposition, specialist assignment, parent/child jobs, parallel work, deterministic handoff packets, QA workflows, duplicate-work prevention, resume-before-spawn, failure isolation, and collaboration receipts — with one owner/controller per stage.",
+  "requirements": [
+    "Rick/controller task decomposition",
+    "specialist assignment; parent/child jobs; bounded parallel work",
+    "deterministic handoff packets; shared task context with provenance",
+    "independent QA handoff; developer → QA workflow",
+    "research → writer/developer handoff; planner → specialist delegation",
+    "duplicate-work prevention; resume-before-spawn",
+    "failure isolation; stale-worker detection; retry/recovery rules",
+    "per-agent usage accounting; collaboration receipts; final-result provenance",
+    "one owner/controller per canonical stage remains required",
+    "no uncontrolled agent spawning",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "src/lib/rick-agent-collaboration/ module + fixtures",
+    "smoke/audit scripts"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not alter Approval Gate Ordering policy",
+    "do not alter Instruction Precedence policy",
+    "do not alter Identity Boundary policy",
+    "do not alter merge-policy semantics",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls",
+    "do not alter customer-isolation boundaries",
+    "do not enable hourly no-work polling",
+    "do not enable uncontrolled agent spawning",
+    "do not allow multiple owners for one canonical stage",
+    "do not allow collaboration to bypass Approval Gate Ordering",
+    "do not allow collaboration to bypass Action Verification"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-agent-collaboration-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-agent-collaboration-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-permanent-agent-team-stage1"
+  ],
+  "expectedReportFields": [
+    "AGENT COLLABORATION STAGE 1: PASS/FAIL",
+    "ONE OWNER PER STAGE: PASS/FAIL",
+    "NO UNCONTROLLED SPAWNING: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Multi-Agent"
+  ],
+  "stopCondition": "PASS → auto-continue rick-control-center-stage3-task-command-live-execution",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-agent-collaboration/",
+    "src/lib/rick-permanent-agent-team/",
+    "src/lib/rick-permanent-multi-agent-supervisor/",
+    "src/lib/rick-multi-ai-runtime/",
+    "scripts/rick-agent-collaboration-stage1",
+    ".hermes/development/stages/rick-agent-collaboration-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **WAITING_HUMAN** — `rick-auto-merge-safe-class-stage1` human review packet ready (SENSITIVE; do not implement until Michael APPROVES packet); `rick-business-operations-gate-stage1` REGISTER ONLY (do not start); BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
+**Current:** **continuous ordinary queue** — auto-started `rick-multi-ai-runtime-stage1` (multi-ai → agent-team → collaboration → CC stage3); then `rick-business-operations-gate-stage1` WAITING_HUMAN; commercial operational gate CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)
