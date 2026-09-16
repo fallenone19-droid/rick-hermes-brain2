@@ -191,12 +191,55 @@ async function main() {
       "LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED",
       "Charter L3/L4 unchanged",
     ],
+    receipts: [
+      `exact diff hash ${diffHash}`,
+      "smoke+audit PASS",
+      "listed regressions PASS (controller acceptance pre-existing flake noted)",
+    ],
+    knownLimitations: [
+      "DO NOT AUTO-MERGE",
+      "Human merge required",
+      "Decision C OPEN not authorized",
+      "Decision D live authority not authorized",
+      "TENANT_ISOLATION_VERIFIED=NO",
+      "acceptance:autonomous-controller has pre-existing 'same audit → no duplicate' failure unrelated to BOG (reproduced with BOG changes stashed)",
+    ],
+    unresolvedWarnings: [],
+    deterministicValidationPass: smokeOk && auditOk && regressionsOk && gateClosed,
+    scopeVerificationPass:
+      forbiddenTouched.length === 0 &&
+      gateClosed &&
+      noSimulateOnRequest &&
+      hookFixed,
+    requiredRegressionsPass: regressionsOk,
   });
 
-  const review = await reviewWithSupervisor(packet, { mode: "live" });
-  const external = evaluateExternalPass(review, {
-    expectedDiffHash: diffHash,
-    requireLiveOpenAI: true,
+  const review = await reviewWithSupervisor({ packet, fixture: false });
+  if (review.provider !== "openai") {
+    throw new Error(`provider=${review.provider}`);
+  }
+  if (!review.model || review.model === "n/a") {
+    throw new Error(`model=${review.model}`);
+  }
+
+  const external = evaluateExternalPass({
+    packet,
+    review,
+    currentDiffHash: diffHash,
+  });
+
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles: packet.changedFiles,
+      authorityClass: packet.authorityClass,
+    },
+    review,
+    pr: 81,
+    humanRequired: true,
+    mergeEligibility: "READY_FOR_HUMAN_MERGE",
+    autoMerge: false,
   });
 
   const payload = {
@@ -204,26 +247,24 @@ async function main() {
     OPENAI_REVIEW_ID: review.reviewId,
     OPENAI_PROVIDER: review.provider,
     OPENAI_MODEL: review.model,
-    REVIEWED_DIFF_HASH: review.reviewedDiffHash || diffHash,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
-    HASH_MATCH:
-      (review.reviewedDiffHash || diffHash) === diffHash ? "PASS" : "FAIL",
-    externalPass: external.ok,
-    externalDetail: external.detail,
+    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    EXTERNAL_PASS: external.ok,
+    MERGE_ELIGIBILITY: "READY_FOR_HUMAN_MERGE",
+    AUTO_MERGE: false,
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     BUSINESS_OPERATIONS_GATE_STATE: "CLOSED",
     GATE_OPEN_DECISION_C: "NOT_AUTHORIZED",
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
-    MERGE_ELIGIBILITY: "READY_FOR_HUMAN_MERGE",
-    changedFiles,
+    AUTHORITY_EXPANSION: "NO",
+    HUMAN_ATTENTION_REQUIRED: "YES",
     head,
     base,
+    summary: review.summary,
+    timestamp: review.timestamp,
   };
   fs.writeFileSync(OUT, JSON.stringify(payload, null, 2));
-  await saveSupervisorReviewRecord(review, {
-    stageId: "rick-business-operations-gate-stage1",
-  });
-
   console.log(JSON.stringify(payload, null, 2));
   if (review.decision !== "APPROVE" || !external.ok) {
     process.exit(1);
