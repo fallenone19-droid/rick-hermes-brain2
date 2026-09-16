@@ -104,12 +104,13 @@ export function classifyFileForAutoMerge(opts: {
       reason: "semantic_ambiguous_fail_closed",
     };
   }
+  // Bookkeeping lands only via MECHANICAL_POST_MERGE_BOOKKEEPING — not ordinary Safe Class.
   if (semantic === "MECHANICAL_BOOKKEEPING") {
     return {
       pathSurface,
       semantic,
-      autoMergePathAllowed: true,
-      reason: "mechanical_bookkeeping_verified",
+      autoMergePathAllowed: false,
+      reason: "use_mechanical_post_merge_bookkeeping_class",
     };
   }
   return {
@@ -147,7 +148,7 @@ export function classifyChangedFilesForOrdinarySafeClass(opts: {
       classifications,
     };
   }
-  return { ok: true, reason: "all_files_ordinary_or_bookkeeping", classifications };
+  return { ok: true, reason: "all_files_ordinary_implementation", classifications };
 }
 
 /** Multi-stage: any sensitive included stage ⇒ whole PR human. */

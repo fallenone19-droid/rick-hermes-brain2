@@ -23,7 +23,8 @@ function main() {
     "utf8",
   );
   assert.ok(mergePolicy.includes("ordinary-bounded-development"));
-  assert.ok(mergePolicy.includes('AUTO_MERGE_POLICY_VERSION = "2.4.0"'));
+  assert.ok(mergePolicy.includes("mechanical-post-merge-bookkeeping"));
+  assert.ok(mergePolicy.includes('AUTO_MERGE_POLICY_VERSION = "2.5.0"'));
   assert.equal(BUSINESS_OPERATIONS_GATE, true);
 
   // This stage itself remains sensitive — must not claim auto-merge for its own impl
