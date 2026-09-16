@@ -222,7 +222,9 @@
     "smoke:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-smoke.ts",
     "audit:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-audit.ts",
     "smoke:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-smoke.ts",
-    "audit:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-audit.ts"
+    "audit:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-audit.ts",
+    "smoke:rick-identity-boundary-stage1": "npx tsx scripts/rick-identity-boundary-stage1-smoke.ts",
+    "audit:rick-identity-boundary-stage1": "npx tsx scripts/rick-identity-boundary-stage1-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

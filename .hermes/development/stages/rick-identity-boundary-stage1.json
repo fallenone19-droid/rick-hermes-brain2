@@ -2,61 +2,112 @@
   "id": "rick-identity-boundary-stage1",
   "name": "Rick Identity Boundary — Stage 1 — Actor, Principal & Data Boundary",
   "lane": "development",
-  "goal": "Define deterministic identity/principal boundaries for owner, controller, workers, OpenAI Development Supervisor, Control Center sessions, external integrations, future users/customers, service identities, approval issuers, and action/request provenance. REGISTER ONLY — do not design or implement policy in this registration run.",
+  "goal": "Define deterministic identity/principal boundaries for owner, controller, workers, OpenAI Development Supervisor, Control Center sessions, external integrations, future users/customers, service identities, approval issuers, and action/request provenance. IDENTITY answers WHO; identity never creates authority. AUTO_POLICY is decisionSource only — never PrincipalType. tenantId is foundation only — presence ≠ verified isolation.",
   "requirements": [
     "humanGate=true",
     "autoApprovalEligible=false",
     "autoMergeEligible=false",
     "allowedAutoContinue=false",
     "SENSITIVE_HUMAN_REQUIRED — do not classify as ordinary",
-    "Do not auto-start implementation",
     "Do not auto-merge",
-    "Future scope only: authenticated actor identity, principal binding, issuer provenance, cross-user isolation, tenant/customer boundary foundations",
-    "Future: no confused-deputy behavior; approval issuer identity; receipts tied to actor/principal",
-    "Future: authority belongs to principal/policy, not merely possession of a token",
-    "Future: no worker impersonation; fail closed on unknown principal",
-    "Do not design or implement its policy during batch registration"
+    "Opaque namespaced principalIds; display labels never security identifiers",
+    "OWNER only via trusted authenticated owner path (server-side CC binding)",
+    "AUTO_POLICY is progression-only decisionSource — never issuerPrincipalType",
+    "tenantId/namespace foundation only — TENANT_ISOLATION not verified in Stage 1",
+    "authStrength distinct from provenance/source labels",
+    "Confused-deputy protection; receipt requester/executor/issuer provenance",
+    "Identity cannot open BUSINESS_OPERATIONS_GATE or expand standing authority",
+    "READY_FOR_HUMAN_MERGE only — STOP BEFORE MERGE"
   ],
   "deliverables": [
-    "stage registered PLANNED human-gated only",
-    "no implementation in registration"
+    "src/lib/rick-identity-boundary/ module (types, resolution, fixtures, thin adapters)",
+    "Thin AGO issuerPrincipalId/Type + decisionSource wiring",
+    "Control Center server-side OWNER principal binding + client role escalation reject",
+    "smoke/audit scripts covering 30 acceptance cases",
+    "LIVE OpenAI Development Supervisor review; no auto-merge"
   ],
   "forbiddenWork": [
-    "auto-start this stage",
-    "auto-approve this stage",
     "auto-merge this stage",
-    "implement this stage during batch registration",
     "open BUSINESS_OPERATIONS_GATE",
     "expand standing authority",
-    "credential or customer-data boundary changes during registration",
-    "weaken human gate"
+    "treat AUTO_POLICY as PrincipalType",
+    "claim TENANT_ISOLATION=VERIFIED from tenantId presence alone",
+    "enable money/publishing/deployment",
+    "credential or production infrastructure changes",
+    "broad commercial multi-tenancy",
+    "weaken Approval Gate Ordering / Mutation Scope / Action Verification / Instruction Precedence",
+    "change Charter L3/L4 lists",
+    "start rick-business-operations-gate-stage1"
   ],
-  "smokeCommands": [],
-  "auditCommands": [],
-  "regressionCommands": [],
+  "smokeCommands": [
+    "npm run smoke:rick-identity-boundary-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-identity-boundary-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:rick-instruction-precedence-stage1",
+    "npm run smoke:rick-approval-gate-ordering-stage1",
+    "npm run smoke:rick-mutation-scope-stage1",
+    "npm run smoke:rick-action-verification-stage1",
+    "npm run smoke:rick-memory-curator-stage1",
+    "npm run smoke:rick-research-temporal-validity-stage1",
+    "npm run smoke:rick-permanent-multi-agent-supervisor-stage1",
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run development-supervisor:smoke",
+    "npm run acceptance:autonomous-controller",
+    "npm run smoke:rick-control-center-stage1"
+  ],
   "expectedReportFields": [
-    "IDENTITY BOUNDARY: NOT STARTED",
-    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
-    "AUTO START: NO",
-    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED"
+    "IDENTITY_BOUNDARY_IMPLEMENTATION_STATUS",
+    "TEST_RESULTS",
+    "PRINCIPAL_MODEL_RESULT",
+    "OWNER_IDENTITY_RESULT",
+    "WORKER_IDENTITY_RESULT",
+    "OPENAI_SUPERVISOR_IDENTITY_RESULT",
+    "APPROVAL_ISSUER_RESULT",
+    "CONTROL_CENTER_SESSION_RESULT",
+    "EXTERNAL_INTEGRATION_RESULT",
+    "CONFUSED_DEPUTY_RESULT",
+    "RECEIPT_PROVENANCE_RESULT",
+    "TENANT_FOUNDATION_RESULT",
+    "AUTO_POLICY_IDENTITY_RESULT",
+    "BUSINESS_OPERATIONS_GATE",
+    "AUTHORITY_EXPANSION",
+    "SECURITY_RESULT",
+    "OPENAI_DECISION",
+    "HASH_MATCH",
+    "MERGE_ELIGIBILITY",
+    "HUMAN_ATTENTION_REQUIRED"
   ],
   "scoreAreas": [
     "Automation",
     "Security"
   ],
-  "stopCondition": "WAITING_HUMAN — Michael must approve before any identity-boundary implementation",
+  "stopCondition": "READY_FOR_HUMAN_MERGE — STOP BEFORE MERGE; DO NOT AUTO-MERGE",
   "automatedReviewAllowed": true,
   "requiresHumanReview": true,
   "scopeAllowPrefixes": [
     "src/lib/rick-identity-boundary/",
     "scripts/rick-identity-boundary-stage1",
+    "scripts/rick-identity-boundary-live-openai-review.ts",
     ".hermes/development/stages/rick-identity-boundary-stage1.json",
+    "src/lib/rick-approval-gate-ordering/types.ts",
+    "src/lib/rick-approval-gate-ordering/adapters.ts",
+    "control-center/lib/auth.js",
+    "control-center/server.js",
+    "control-center/test/auth.test.js",
     "package.json",
-    "rick/ACTIVE-PHASE.md"
+    "rick/ACTIVE-PHASE.md",
+    "rick/reviews/rick-identity-boundary-stage1/",
+    ".hermes/development/AUTONOMOUS_CONTROLLER.json",
+    ".hermes/development/CURRENT_CHECKPOINT.json"
   ],
   "scopeDenyPrefixes": [
     "src/lib/rick-development-supervisor/standing-authority.ts",
     "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-cyber/policy.ts",
     "rick/CHARTER.md"
   ]
 }

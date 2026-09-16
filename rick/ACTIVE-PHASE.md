@@ -1,7 +1,7 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **ordinary batch implementation** — `rick-memory-curator-stage1` → `rick-research-temporal-validity-stage1` → `rick-performance-engine-stage1` → `rick-permanent-multi-agent-supervisor-stage1` in progress; identity-boundary + business-operations-gate remain human-gated; hourly polling OFF
-**Updated:** 2026-09-15
+**Current:** **READY_FOR_HUMAN_MERGE** — `rick-identity-boundary-stage1` PR #66; OpenAI APPROVE (`sup_b0a089e31cfcb0da`); HASH_MATCH PASS; DO NOT AUTO-MERGE; BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
+**Updated:** 2026-09-16
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)

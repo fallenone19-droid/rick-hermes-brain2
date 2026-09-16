@@ -15,6 +15,27 @@ const SESSION_COOKIE = "cc_session";
 const MAX_FAILURES = 8;
 const LOCK_MS = 15 * 60 * 1000;
 
+/**
+ * Identity Boundary Stage 1 — server-side OWNER principal id.
+ * Opaque namespaced id — NEVER use display labels ("michael"/"owner") as security ids.
+ * Bound only after successful password authentication on the server.
+ */
+export const CANONICAL_OWNER_PRINCIPAL_ID =
+  "prin:rick/owner/canonical-owner-cc-stage1";
+
+/** Reject client-supplied role/sub/principalId/actor escalation attempts. */
+export function rejectClientRoleEscalation(body) {
+  const fields = [body?.role, body?.sub, body?.principalId, body?.actor, body?.principal_type]
+    .filter((v) => v != null && String(v).length > 0)
+    .map((v) => String(v));
+  for (const f of fields) {
+    if (/owner|admin|michael|prin:rick\/owner/i.test(f)) {
+      return { ok: false, reason: "client_role_escalation_rejected" };
+    }
+  }
+  return { ok: true, reason: "ok" };
+}
+
 export function setupState() {
   const hash = settingGet("dashboard_password_hash");
   const secret = settingGet("session_secret") || process.env.SESSION_SECRET;
@@ -65,7 +86,17 @@ export function assertCsrf(req, body) {
 export function issueSession(res, req) {
   const sid = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const exp = Date.now() + 12 * 60 * 60 * 1000;
-  const token = signSession({ sub: "owner", sid, exp }, sessionSecret());
+  // Server-side principal binding only — client cannot choose OWNER principalId.
+  const token = signSession(
+    {
+      sub: "owner",
+      sid,
+      exp,
+      principalId: CANONICAL_OWNER_PRINCIPAL_ID,
+      principalType: "OWNER",
+    },
+    sessionSecret(),
+  );
   const now = new Date().toISOString();
   getDb()
     .prepare(
@@ -85,7 +116,12 @@ export function issueSession(res, req) {
     sameSite: "Lax",
     maxAge: 12 * 60 * 60,
   });
-  return { sid, csrf: csrfToken(sid, sessionSecret()) };
+  return {
+    sid,
+    csrf: csrfToken(sid, sessionSecret()),
+    principalId: CANONICAL_OWNER_PRINCIPAL_ID,
+    principalType: "OWNER",
+  };
 }
 
 export function clearSessionCookie(res, req) {
