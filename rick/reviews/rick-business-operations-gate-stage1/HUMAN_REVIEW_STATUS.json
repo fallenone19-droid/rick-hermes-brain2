@@ -1,0 +1,30 @@
+{
+  "stageId": "rick-business-operations-gate-stage1",
+  "humanReviewStatus": "WAITING_HUMAN",
+  "classification": "SENSITIVE_HUMAN_REQUIRED",
+  "packetPath": "rick/reviews/rick-business-operations-gate-stage1/HUMAN_REVIEW_PACKET.md",
+  "preparedAt": "2026-09-16T19:03:37Z",
+  "baseCommit": "62de18a11caac5e265e0c16b784f44e619375776",
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "AUTHORITY_EXPANSION": "NO",
+  "IMPLEMENTATION": "NOT_STARTED",
+  "REAL_BUSINESS_ACTIONS_EXECUTED": "NO",
+  "hourlyPolling": "OFF",
+  "recommendedHumanDecision": "Approve design packet (A) only; keep B/C/D separate; do not open gate; do not implement in this run",
+  "requiredHumanDecisions": [
+    "A_DESIGN_APPROVAL",
+    "B_GATE_IMPLEMENTATION_APPROVAL",
+    "C_ACTUAL_GATE_OPEN_DECISION",
+    "D_FUTURE_LIVE_BUSINESS_EXECUTION_AUTHORITY"
+  ],
+  "forbiddenInThisRun": [
+    "implement",
+    "open_BUSINESS_OPERATIONS_GATE",
+    "real_business_actions",
+    "spend",
+    "publish",
+    "deploy",
+    "credential_mutation",
+    "authority_expansion"
+  ]
+}
