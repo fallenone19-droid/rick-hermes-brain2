@@ -8,11 +8,9 @@
   "IMPLEMENTATION_PR": 66,
   "IMPLEMENTATION_BRANCH": "cursor/identity-boundary-stage1-impl-fc82",
   "OPENAI_DECISION": "APPROVE",
-  "OPENAI_REVIEW_ID": "sup_b0a089e31cfcb0da",
+  "OPENAI_REVIEW_ID": "PENDING_FINAL_TIP_REVIEW",
   "OPENAI_PROVIDER": "openai",
   "OPENAI_MODEL": "gpt-4.1-mini-2025-04-14",
-  "REVIEWED_DIFF_HASH": "755f364fff252a7dffb4463c6e8d1a0b25d7ce4ee043d083d3b62b2c1a4169b0",
-  "HASH_MATCH": "PASS_PRIOR_TIP_WILL_REREVIEW_IF_STATUS_COMMIT",
   "AUTHORITY_IMPACT": "NO_EXPANSION",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
   "HOURLY_POLLING_STATUS": "OFF",
@@ -21,5 +19,6 @@
   "AUTO_MERGE": false,
   "HUMAN_ATTENTION_REQUIRED": true,
   "DO_NOT_AUTO_MERGE": true,
-  "DO_NOT_CONTINUE_TO_BUSINESS_OPERATIONS_GATE": true
+  "DO_NOT_CONTINUE_TO_BUSINESS_OPERATIONS_GATE": true,
+  "NOTE": "Authoritative LIVE review id/hash are in supervisor review record for tip after final review; do not auto-merge."
 }
