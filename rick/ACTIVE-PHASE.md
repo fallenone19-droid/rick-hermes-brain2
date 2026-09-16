@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-agent-collaboration-stage1 = PASS
-Updated: next=rick-control-center-stage3-task-command-live-execution merge=8bcaacefab6537172e24a92b79431adc02b02c06 review=sup_f54bbc4f96017e90
+Current: rick-control-center-stage3-task-command-live-execution = PASS
+Updated: next=rick-business-operations-gate-stage1 merge=fa83bc19157e9b711aaea79da1f48a9fde1df273 review=sup_14979161d6f0b633
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-agent-collaboration-stage1` (PR #77) — next `rick-control-center-stage3-task-command-live-execution` ORDINARY; Origin merge auth PASS (CURSOR_API_KEY); commercial operational gate CLOSED; hourly polling OFF
+**Current:** **PASS** — `rick-control-center-stage3-task-command-live-execution` (PR #79) — next `rick-business-operations-gate-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (do not open BOG); commercial operational gate CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

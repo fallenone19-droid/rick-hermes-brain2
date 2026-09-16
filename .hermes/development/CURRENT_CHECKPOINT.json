@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-agent-collaboration-stage1",
+  "lastStage": "rick-control-center-stage3-task-command-live-execution",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -23,11 +23,12 @@
     "ENUM:DEFERRED:hardware-not-confirmed",
     "ENUM:DEFERRED:infrastructure-money-gate",
     "ENUM:BOG_CLOSED",
-    "ENUM:BOG_STAGE_SENSITIVE_PLANNED"
+    "ENUM:BOG_STAGE_SENSITIVE_PLANNED",
+    "ENUM:DO_NOT_OPEN_BUSINESS_OPERATIONS_GATE"
   ],
-  "nextApprovedStage": "rick-control-center-stage3-task-command-live-execution",
-  "reviewRequired": false,
-  "updatedAt": "2026-09-16T14:54:38.799Z",
+  "nextApprovedStage": null,
+  "reviewRequired": true,
+  "updatedAt": "2026-09-16T15:35:53.796Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -36,15 +37,15 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-control-center-stage3-task-command-live-execution",
+  "nextPlannedStage": "rick-business-operations-gate-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-agent-collaboration-stage1",
+    "stageId": "rick-control-center-stage3-task-command-live-execution",
     "status": "PASS",
-    "mergedPr": 77,
-    "mergeCommit": "8bcaacefab6537172e24a92b79431adc02b02c06",
-    "openAIReviewId": "sup_f54bbc4f96017e90",
-    "finalDiffHash": "deb9e0ce13a85ddd74ec4d4b7526e56475351405a99c1816d00bedd0b72ad19c",
+    "mergedPr": 79,
+    "mergeCommit": "fa83bc19157e9b711aaea79da1f48a9fde1df273",
+    "openAIReviewId": "sup_14979161d6f0b633",
+    "finalDiffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
     "postMergeVerification": "PASS",
-    "mechanicalCloseoutPatchHash": "f1e4e052f7698c1e542e248cfd27471ee51207a2910a09ae157c2109c1f6954a"
+    "mechanicalCloseoutPatchHash": "5bca1d53c4bfe10f7de36be0d2b1795527e77d7fe84ac01bc991c7e8ca631599"
   }
 }

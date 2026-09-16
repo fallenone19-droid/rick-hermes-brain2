@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "START_STAGE",
-  "activeStageId": "rick-control-center-stage3-task-command-live-execution",
-  "activeRunId": "run_rick-control-center-stage3-task-command-live-execution_1789570478",
+  "phase": "WAITING_HUMAN",
+  "activeStageId": null,
+  "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_f54bbc4f96017e90",
-  "lastReviewedDiffHash": "deb9e0ce13a85ddd74ec4d4b7526e56475351405a99c1816d00bedd0b72ad19c",
+  "lastReviewId": "sup_14979161d6f0b633",
+  "lastReviewedDiffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -24,20 +24,24 @@
     "openAIReviews": 1,
     "repairCycles": 0,
     "tests": 0,
-    "duplicatesAvoided": 2,
+    "duplicatesAvoided": 3,
     "resumes": 0,
     "spawns": 14
   },
   "lastAuditId": null,
-  "lastPassStageId": "rick-agent-collaboration-stage1",
-  "nextStageId": "rick-control-center-stage3-task-command-live-execution",
-  "interruption": null,
+  "lastPassStageId": "rick-control-center-stage3-task-command-live-execution",
+  "nextStageId": "rick-business-operations-gate-stage1",
+  "interruption": {
+    "kind": "HUMAN_REQUIRED",
+    "detail": "NEXT_STAGE_SENSITIVE — rick-business-operations-gate-stage1 WAITING_HUMAN. Do NOT open BUSINESS_OPERATIONS_GATE.",
+    "at": "2026-09-16T15:35:53.796Z"
+  },
   "knownLimitations": [
-    "ENUM:PR77_AGENT_COLLABORATION_PASS",
-    "ENUM:ORIGIN_MERGE_AUTH_PASS_CURSOR_API_KEY",
+    "ENUM:PR79_CONTROL_CENTER_STAGE3_PASS",
     "ENUM:BOG_CLOSED",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:NEXT_CONTROL_CENTER_STAGE3_ORDINARY"
+    "ENUM:NEXT_BOG_WAITING_HUMAN",
+    "ENUM:DO_NOT_OPEN_BUSINESS_OPERATIONS_GATE"
   ],
-  "updatedAt": "2026-09-16T14:54:38.799Z"
+  "updatedAt": "2026-09-16T15:35:54.821Z"
 }
