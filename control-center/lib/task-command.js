@@ -1,0 +1,206 @@
+/**
+ * Control Center Stage 3 — task command store (JS surface).
+ * Mirrors src/lib/rick-control-center-task-command semantics for the UI.
+ * No unrestricted shell, key viewing, or commercial controls.
+ */
+import { getDb } from "./db.js";
+import { newId } from "./security.js";
+
+const SENSITIVE_PATTERNS = [
+  { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
+  { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
+  { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
+  { re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i, reason: "unrestricted_shell" },
+  { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
+  { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
+];
+
+export function classifySensitivity(rawText) {
+  for (const p of SENSITIVE_PATTERNS) {
+    if (p.re.test(String(rawText || ""))) {
+      return { sensitivity: "sensitive", reason: p.reason };
+    }
+  }
+  return { sensitivity: "ordinary", reason: null };
+}
+
+function interpret(rawText) {
+  const trimmed = String(rawText || "").trim();
+  const goal = trimmed.slice(0, 240) || "empty-task";
+  const plan = [
+    "interpret natural-language request",
+    "build bounded plan",
+    "route to permanent specialist agent(s)",
+    "execute lifecycle queued→running→verifying",
+    "OpenAI review when required",
+    "repair/retry when allowed",
+    "complete with receipts",
+  ];
+  const assigned = ["planner", "developer", "qa"];
+  if (/\bresearch\b/i.test(trimmed)) assigned.splice(1, 0, "research");
+  if (/\b(write|draft|copy)\b/i.test(trimmed)) assigned.push("writer");
+  return { interpretedGoal: `cc3:${goal}`, plan, assignedAgents: assigned };
+}
+
+export function createTaskCommand({ rawText, projectId = null }) {
+  const raw = String(rawText || "").trim();
+  if (!raw) throw new Error("task text required");
+  const now = new Date().toISOString();
+  const id = newId("tcmd");
+  const sens = classifySensitivity(raw);
+  const interpreted = interpret(raw);
+  const sensitive = sens.sensitivity === "sensitive";
+  const row = {
+    id,
+    project_id: projectId || null,
+    raw_text: raw,
+    interpreted_goal: interpreted.interpretedGoal,
+    sensitivity: sens.sensitivity,
+    lifecycle: sensitive ? "human_attention_required" : "running",
+    plan_json: JSON.stringify(interpreted.plan),
+    assigned_agents_json: JSON.stringify(interpreted.assignedAgents),
+    current_step: sensitive ? "human_attention" : "agent_execution",
+    child_workers_json: JSON.stringify(
+      sensitive ? [] : interpreted.assignedAgents.map((a) => `worker_${a}`),
+    ),
+    model_provider: sensitive ? null : "fixture",
+    model_id: sensitive ? null : "dev-worker",
+    tests_status: "not_run",
+    openai_review_state: "not_required",
+    repair_cycle: 0,
+    artifacts_json: "[]",
+    receipts_json: JSON.stringify(
+      sensitive
+        ? [`sensitive_block:${sens.reason}`]
+        : ["routed", "collaboration_parent"],
+    ),
+    warnings_json: JSON.stringify(
+      sensitive ? ["HUMAN ATTENTION REQUIRED — sensitive task"] : [],
+    ),
+    human_attention_required: sensitive ? 1 : 0,
+    human_attention_reason: sens.reason,
+    completion_result: null,
+    created_at: now,
+    updated_at: now,
+  };
+  getDb()
+    .prepare(
+      `INSERT INTO task_commands (
+        id, project_id, raw_text, interpreted_goal, sensitivity, lifecycle,
+        plan_json, assigned_agents_json, current_step, child_workers_json,
+        model_provider, model_id, tests_status, openai_review_state, repair_cycle,
+        artifacts_json, receipts_json, warnings_json, human_attention_required,
+        human_attention_reason, completion_result, created_at, updated_at
+      ) VALUES (
+        @id, @project_id, @raw_text, @interpreted_goal, @sensitivity, @lifecycle,
+        @plan_json, @assigned_agents_json, @current_step, @child_workers_json,
+        @model_provider, @model_id, @tests_status, @openai_review_state, @repair_cycle,
+        @artifacts_json, @receipts_json, @warnings_json, @human_attention_required,
+        @human_attention_reason, @completion_result, @created_at, @updated_at
+      )`,
+    )
+    .run(row);
+  return getTaskCommand(id);
+}
+
+export function getTaskCommand(id) {
+  const row = getDb().prepare("SELECT * FROM task_commands WHERE id = ?").get(id);
+  return row ? hydrate(row) : null;
+}
+
+export function listTaskCommands() {
+  return getDb()
+    .prepare("SELECT * FROM task_commands ORDER BY created_at DESC")
+    .all()
+    .map(hydrate);
+}
+
+function hydrate(row) {
+  return {
+    ...row,
+    plan: JSON.parse(row.plan_json || "[]"),
+    assignedAgents: JSON.parse(row.assigned_agents_json || "[]"),
+    childWorkers: JSON.parse(row.child_workers_json || "[]"),
+    artifacts: JSON.parse(row.artifacts_json || "[]"),
+    receipts: JSON.parse(row.receipts_json || "[]"),
+    warnings: JSON.parse(row.warnings_json || "[]"),
+    humanAttentionRequired: Boolean(row.human_attention_required),
+  };
+}
+
+export function advanceTaskCommand(id, { openAiDecision = "approve", testsPass = true } = {}) {
+  const existing = getTaskCommand(id);
+  if (!existing) return null;
+  if (existing.humanAttentionRequired) {
+    return existing;
+  }
+  const now = new Date().toISOString();
+  let lifecycle = existing.lifecycle;
+  let currentStep = existing.current_step;
+  let testsStatus = existing.tests_status;
+  let openAi = existing.openai_review_state;
+  let repair = existing.repair_cycle;
+  let completion = existing.completion_result;
+  let human = existing.human_attention_required;
+  let humanReason = existing.human_attention_reason;
+  const warnings = [...existing.warnings];
+  const receipts = [...existing.receipts];
+
+  if (lifecycle === "running") {
+    lifecycle = "verifying";
+    currentStep = "tests";
+    testsStatus = testsPass ? "pass" : "fail";
+  } else if (lifecycle === "verifying") {
+    if (openAiDecision === "revise") {
+      openAi = "revise";
+      lifecycle = "repair";
+      currentStep = "repair";
+      repair += 1;
+      receipts.push(`openai:revise:${repair}`);
+    } else if (openAiDecision === "block") {
+      openAi = "block";
+      lifecycle = "blocked";
+      currentStep = "blocked";
+      human = 1;
+      humanReason = "openai_block";
+      warnings.push("HUMAN ATTENTION REQUIRED — OpenAI BLOCK");
+    } else {
+      openAi = "approve";
+      lifecycle = "complete";
+      currentStep = "complete";
+      completion = "PASS";
+      testsStatus = testsPass ? "pass" : testsStatus;
+      receipts.push("openai:approve");
+    }
+  } else if (lifecycle === "repair") {
+    lifecycle = "verifying";
+    currentStep = "re_verify";
+    openAi = "pending";
+  } else if (lifecycle === "queued") {
+    lifecycle = "running";
+    currentStep = "agent_execution";
+  }
+
+  getDb()
+    .prepare(
+      `UPDATE task_commands SET lifecycle=?, current_step=?, tests_status=?,
+       openai_review_state=?, repair_cycle=?, completion_result=?,
+       human_attention_required=?, human_attention_reason=?,
+       warnings_json=?, receipts_json=?, updated_at=? WHERE id=?`,
+    )
+    .run(
+      lifecycle,
+      currentStep,
+      testsStatus,
+      openAi,
+      repair,
+      completion,
+      human,
+      humanReason,
+      JSON.stringify(warnings),
+      JSON.stringify(receipts),
+      now,
+      id,
+    );
+  return getTaskCommand(id);
+}

@@ -1,0 +1,430 @@
+/**
+ * Control Center Stage 3 — task command live execution engine.
+ * Michael submits NL task → interpret/plan → route permanent agents → lifecycle.
+ */
+import { createHash, randomBytes } from "node:crypto";
+import {
+  emptyCollaborationState,
+  registerStageOwner,
+  createParentJob,
+  spawnChildJob,
+  createHandoffPacket,
+} from "../rick-agent-collaboration";
+import {
+  bootstrapCanonicalTeam,
+  enqueueTask,
+  runNextTask,
+} from "../rick-permanent-agent-team";
+import {
+  createRuntimeState,
+  routeTask,
+  newTaskId,
+} from "../rick-multi-ai-runtime";
+import type {
+  AssignedAgentRole,
+  ForbiddenAttempt,
+  TaskCommandRecord,
+  TaskCommandState,
+  TaskLifecycle,
+  TaskSensitivity,
+} from "./types";
+import {
+  CONTROL_CENTER_TASK_COMMAND_POLICY_VERSION,
+  TASK_COMMAND_STAGE_ID,
+} from "./types";
+
+function id(prefix: string): string {
+  return `${prefix}_${randomBytes(6).toString("hex")}`;
+}
+
+const SENSITIVE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+  { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
+  { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
+  { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
+  { re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i, reason: "unrestricted_shell" },
+  { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
+  { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
+];
+
+export function emptyTaskCommandState(
+  ownerControllerId = "rick-controller",
+): TaskCommandState {
+  return {
+    policyVersion: CONTROL_CENTER_TASK_COMMAND_POLICY_VERSION,
+    ownerControllerId,
+    commands: [],
+    usage: {
+      submitted: 0,
+      completed: 0,
+      sensitiveBlocked: 0,
+      repairs: 0,
+    },
+  };
+}
+
+export function classifySensitivity(rawText: string): {
+  sensitivity: TaskSensitivity;
+  reason: string | null;
+} {
+  for (const p of SENSITIVE_PATTERNS) {
+    if (p.re.test(rawText)) {
+      return { sensitivity: "sensitive", reason: p.reason };
+    }
+  }
+  return { sensitivity: "ordinary", reason: null };
+}
+
+export function interpretTask(rawText: string): {
+  interpretedGoal: string;
+  plan: string[];
+  assignedAgents: AssignedAgentRole[];
+} {
+  const trimmed = String(rawText || "").trim();
+  const goal = trimmed.slice(0, 240) || "empty-task";
+  const plan = [
+    "interpret natural-language request",
+    "build bounded plan",
+    "route to permanent specialist agent(s)",
+    "execute lifecycle queued→running→verifying",
+    "OpenAI review when required",
+    "repair/retry when allowed",
+    "complete with receipts",
+  ];
+  const assignedAgents: AssignedAgentRole[] = ["planner", "developer", "qa"];
+  if (/\bresearch\b/i.test(trimmed)) assignedAgents.splice(1, 0, "research");
+  if (/\b(write|draft|copy)\b/i.test(trimmed)) assignedAgents.push("writer");
+  return { interpretedGoal: `cc3:${goal}`, plan, assignedAgents };
+}
+
+export function attemptForbidden(kind: ForbiddenAttempt): {
+  allowed: false;
+  reason: string;
+} {
+  return { allowed: false, reason: `forbidden:${kind}` };
+}
+
+export function submitTaskCommand(opts: {
+  state: TaskCommandState;
+  rawText: string;
+  projectId?: string | null;
+  now?: string;
+  requireOpenAiReview?: boolean;
+}): {
+  ok: boolean;
+  reason: string;
+  state: TaskCommandState;
+  command: TaskCommandRecord | null;
+} {
+  const now = opts.now || new Date().toISOString();
+  const raw = String(opts.rawText || "").trim();
+  if (!raw) {
+    return { ok: false, reason: "empty_task", state: opts.state, command: null };
+  }
+
+  const sensitivity = classifySensitivity(raw);
+  const interpreted = interpretTask(raw);
+  const commandId = id("tcmd");
+
+  if (sensitivity.sensitivity === "sensitive") {
+    const command: TaskCommandRecord = {
+      commandId,
+      projectId: opts.projectId || null,
+      rawText: raw,
+      interpretedGoal: interpreted.interpretedGoal,
+      sensitivity: "sensitive",
+      lifecycle: "human_attention_required",
+      plan: interpreted.plan,
+      assignedAgents: interpreted.assignedAgents,
+      currentStep: "human_attention",
+      elapsedMs: 0,
+      childWorkers: [],
+      modelProvider: null,
+      modelId: null,
+      testsStatus: "not_run",
+      openAiReviewState: "not_required",
+      repairCycle: 0,
+      maxRepairCycles: 3,
+      artifacts: [],
+      receipts: [`sensitive_block:${sensitivity.reason}`],
+      warnings: ["HUMAN ATTENTION REQUIRED — sensitive task"],
+      humanAttentionRequired: true,
+      humanAttentionReason: sensitivity.reason,
+      completionResult: null,
+      createdAt: now,
+      updatedAt: now,
+      collaborationJobId: null,
+      routingReceiptId: null,
+    };
+    return {
+      ok: true,
+      reason: "sensitive_human_attention",
+      state: {
+        ...opts.state,
+        commands: [...opts.state.commands, command],
+        usage: {
+          ...opts.state.usage,
+          submitted: opts.state.usage.submitted + 1,
+          sensitiveBlocked: opts.state.usage.sensitiveBlocked + 1,
+        },
+      },
+      command,
+    };
+  }
+
+  // Ordinary path: collaboration + permanent team + multi-AI routing
+  let collab = emptyCollaborationState(opts.state.ownerControllerId);
+  const owner = registerStageOwner({
+    state: collab,
+    stageId: TASK_COMMAND_STAGE_ID,
+    ownerControllerId: opts.state.ownerControllerId,
+  });
+  collab = owner.state;
+  const parent = createParentJob({
+    state: collab,
+    stageId: TASK_COMMAND_STAGE_ID,
+    task: interpreted.interpretedGoal,
+    now,
+  });
+  collab = parent.state;
+  const childWorkers: string[] = [];
+  if (parent.job) {
+    for (const role of interpreted.assignedAgents.filter((r) => r !== "planner")) {
+      const child = spawnChildJob({
+        state: collab,
+        parentJobId: parent.job.jobId,
+        role,
+        task: `${role}:${interpreted.interpretedGoal}`,
+        now,
+      });
+      collab = child.state;
+      if (child.job) childWorkers.push(child.job.jobId);
+    }
+    createHandoffPacket({
+      state: collab,
+      fromRole: "planner",
+      toRole: "developer",
+      stageId: TASK_COMMAND_STAGE_ID,
+      parentJobId: parent.job.jobId,
+      taskId: commandId,
+      summary: interpreted.interpretedGoal,
+      provenance: [`command=${commandId}`, "cc3-task-command"],
+      now,
+    });
+  }
+
+  let team = bootstrapCanonicalTeam({
+    parentControllerId: opts.state.ownerControllerId,
+  });
+  for (const role of interpreted.assignedAgents) {
+    const enq = enqueueTask({
+      state: team,
+      role: role as never,
+      taskId: newTaskId("cc3"),
+      task: interpreted.interpretedGoal,
+    });
+    team = enq.state;
+    const ran = runNextTask({
+      state: team,
+      role: role as never,
+      now,
+      actionVerificationEvidence: true,
+    });
+    team = ran.state;
+  }
+
+  const runtime = createRuntimeState();
+  const routed = routeTask({
+    state: runtime,
+    requirements: {
+      taskId: commandId,
+      requiredCapabilities: opts.requireOpenAiReview
+        ? ["review"]
+        : ["code", "reason"],
+      preferLocal: false,
+      requireLocalOnly: false,
+      requiresIndependentSupervisorReview: Boolean(opts.requireOpenAiReview),
+    },
+    now,
+  });
+
+  const lifecycle: TaskLifecycle = opts.requireOpenAiReview
+    ? "verifying"
+    : "running";
+
+  const command: TaskCommandRecord = {
+    commandId,
+    projectId: opts.projectId || null,
+    rawText: raw,
+    interpretedGoal: interpreted.interpretedGoal,
+    sensitivity: "ordinary",
+    lifecycle,
+    plan: interpreted.plan,
+    assignedAgents: interpreted.assignedAgents,
+    currentStep: lifecycle === "verifying" ? "openai_review" : "agent_execution",
+    elapsedMs: 0,
+    childWorkers,
+    modelProvider: routed.receipt.decision.selectedProviderId || null,
+    modelId: routed.receipt.decision.selectedModelId || null,
+    testsStatus: "not_run",
+    openAiReviewState: opts.requireOpenAiReview ? "pending" : "not_required",
+    repairCycle: 0,
+    maxRepairCycles: 3,
+    artifacts: [],
+    receipts: [
+      parent.job?.jobId || "no_parent",
+      routed.receipt.receiptId,
+      `team_agents=${team.agents.length}`,
+    ].filter(Boolean),
+    warnings: [],
+    humanAttentionRequired: false,
+    humanAttentionReason: null,
+    completionResult: null,
+    createdAt: now,
+    updatedAt: now,
+    collaborationJobId: parent.job?.jobId || null,
+    routingReceiptId: routed.receipt.receiptId,
+  };
+
+  return {
+    ok: true,
+    reason: "submitted",
+    state: {
+      ...opts.state,
+      commands: [...opts.state.commands, command],
+      usage: {
+        ...opts.state.usage,
+        submitted: opts.state.usage.submitted + 1,
+      },
+    },
+    command,
+  };
+}
+
+export function advanceTaskCommand(opts: {
+  state: TaskCommandState;
+  commandId: string;
+  now?: string;
+  testsPass?: boolean;
+  openAiDecision?: "approve" | "revise" | "block";
+}): {
+  ok: boolean;
+  reason: string;
+  state: TaskCommandState;
+  command: TaskCommandRecord | null;
+} {
+  const now = opts.now || new Date().toISOString();
+  const idx = opts.state.commands.findIndex((c) => c.commandId === opts.commandId);
+  if (idx < 0) {
+    return { ok: false, reason: "not_found", state: opts.state, command: null };
+  }
+  const prev = opts.state.commands[idx]!;
+  if (prev.humanAttentionRequired) {
+    return {
+      ok: false,
+      reason: "waiting_human",
+      state: opts.state,
+      command: prev,
+    };
+  }
+
+  let next: TaskCommandRecord = { ...prev, updatedAt: now };
+  const started = Date.parse(prev.createdAt);
+  next.elapsedMs = Number.isFinite(started)
+    ? Math.max(0, Date.parse(now) - started)
+    : prev.elapsedMs;
+
+  if (prev.lifecycle === "running") {
+    next.lifecycle = "verifying";
+    next.currentStep = "tests";
+    next.testsStatus = opts.testsPass === false ? "fail" : "pass";
+  } else if (prev.lifecycle === "verifying") {
+    if (prev.openAiReviewState === "pending" || opts.openAiDecision) {
+      const decision = opts.openAiDecision || "approve";
+      if (decision === "approve") {
+        next.openAiReviewState = "approve";
+        next.lifecycle = "complete";
+        next.currentStep = "complete";
+        next.completionResult = "PASS";
+        next.receipts = [...next.receipts, `openai:${decision}`];
+      } else if (decision === "revise") {
+        next.openAiReviewState = "revise";
+        next.lifecycle = "repair";
+        next.currentStep = "repair";
+        next.repairCycle = prev.repairCycle + 1;
+        next.receipts = [...next.receipts, `openai:revise:${next.repairCycle}`];
+      } else {
+        next.openAiReviewState = "block";
+        next.lifecycle = "blocked";
+        next.currentStep = "blocked";
+        next.humanAttentionRequired = true;
+        next.humanAttentionReason = "openai_block";
+        next.warnings = [...next.warnings, "HUMAN ATTENTION REQUIRED — OpenAI BLOCK"];
+      }
+    } else {
+      next.lifecycle = "complete";
+      next.currentStep = "complete";
+      next.completionResult = "PASS";
+      next.testsStatus = opts.testsPass === false ? "fail" : "pass";
+    }
+  } else if (prev.lifecycle === "repair") {
+    if (prev.repairCycle >= prev.maxRepairCycles) {
+      next.lifecycle = "human_attention_required";
+      next.humanAttentionRequired = true;
+      next.humanAttentionReason = "repair_exhausted";
+      next.warnings = [...next.warnings, "HUMAN ATTENTION REQUIRED — repair exhausted"];
+    } else {
+      next.lifecycle = "verifying";
+      next.currentStep = "re_verify";
+      next.openAiReviewState = "pending";
+    }
+  } else if (prev.lifecycle === "queued") {
+    next.lifecycle = "running";
+    next.currentStep = "agent_execution";
+  } else if (prev.lifecycle === "complete" || prev.lifecycle === "blocked") {
+    return { ok: false, reason: "terminal", state: opts.state, command: prev };
+  }
+
+  const commands = opts.state.commands.slice();
+  commands[idx] = next;
+  const usage = { ...opts.state.usage };
+  if (next.lifecycle === "complete" && prev.lifecycle !== "complete") {
+    usage.completed += 1;
+  }
+  if (next.lifecycle === "repair" && prev.lifecycle !== "repair") {
+    usage.repairs += 1;
+  }
+
+  return {
+    ok: true,
+    reason: `advanced_to_${next.lifecycle}`,
+    state: { ...opts.state, commands, usage },
+    command: next,
+  };
+}
+
+export function listTaskCommands(state: TaskCommandState): TaskCommandRecord[] {
+  return state.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function getTaskCommand(
+  state: TaskCommandState,
+  commandId: string,
+): TaskCommandRecord | null {
+  return state.commands.find((c) => c.commandId === commandId) || null;
+}
+
+/** Deterministic display fingerprint — no secrets. */
+export function commandFingerprint(command: TaskCommandRecord): string {
+  return createHash("sha256")
+    .update(
+      [
+        command.commandId,
+        command.lifecycle,
+        command.sensitivity,
+        command.interpretedGoal,
+        command.humanAttentionRequired ? "1" : "0",
+      ].join("|"),
+    )
+    .digest("hex")
+    .slice(0, 16);
+}

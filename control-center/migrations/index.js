@@ -85,4 +85,37 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 2,
+    name: "002_task_commands",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS task_commands (
+          id TEXT PRIMARY KEY,
+          project_id TEXT,
+          raw_text TEXT NOT NULL,
+          interpreted_goal TEXT NOT NULL,
+          sensitivity TEXT NOT NULL,
+          lifecycle TEXT NOT NULL,
+          plan_json TEXT NOT NULL,
+          assigned_agents_json TEXT NOT NULL,
+          current_step TEXT NOT NULL,
+          child_workers_json TEXT NOT NULL,
+          model_provider TEXT,
+          model_id TEXT,
+          tests_status TEXT NOT NULL,
+          openai_review_state TEXT NOT NULL,
+          repair_cycle INTEGER NOT NULL DEFAULT 0,
+          artifacts_json TEXT NOT NULL,
+          receipts_json TEXT NOT NULL,
+          warnings_json TEXT NOT NULL,
+          human_attention_required INTEGER NOT NULL DEFAULT 0,
+          human_attention_reason TEXT,
+          completion_result TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];

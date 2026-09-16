@@ -5,6 +5,7 @@ import { loadDevelopmentSnapshot } from "./dev-state.js";
 const NAV = [
   ["/", "Home"],
   ["/ops", "Live Ops"],
+  ["/tasks/command", "Task Command"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],
   ["/jobs", "Active Jobs"],
@@ -95,7 +96,7 @@ export function layout({
   <header class="top">
     <div class="brand-block">
       <p class="brand">Rick Control Center</p>
-      <p class="tag">Stage 2 · live ops + audits · development only</p>
+      <p class="tag">Stage 3 · task command live execution · development only</p>
     </div>
     <div class="meta">
       <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
