@@ -1,7 +1,7 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **WAITING_HUMAN** — `rick-identity-boundary-stage1` human review packet ready (SENSITIVE; do not implement until Michael APPROVES packet); BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
-**Updated:** 2026-09-15
+**Current:** **IMPLEMENTING** — `rick-identity-boundary-stage1` (Michael APPROVED packet with corrections: AUTO_POLICY≠principal; tenantId≠isolation; auth≠provenance); READY_FOR_HUMAN_MERGE only — DO NOT AUTO-MERGE; BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
+**Updated:** 2026-09-16
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)

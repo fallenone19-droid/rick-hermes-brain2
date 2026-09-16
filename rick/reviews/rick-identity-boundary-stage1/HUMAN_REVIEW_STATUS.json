@@ -1,16 +1,36 @@
 {
-  "HUMAN_REVIEW_STATUS": "WAITING_HUMAN",
+  "HUMAN_REVIEW_STATUS": "IMPLEMENTATION_APPROVED",
   "stageId": "rick-identity-boundary-stage1",
   "classification": "SENSITIVE_HUMAN_REQUIRED",
   "packetPath": "rick/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_PACKET.md",
   "packetContinued": true,
   "continuationFrom": "Section 2 PROPOSED_PRINCIPAL_MODEL",
-  "IMPLEMENTATION_STARTED": false,
+  "MICHAEL_APPROVAL": "APPROVED_WITH_CORRECTIONS",
+  "APPROVAL_CORRECTIONS": [
+    "AUTO_POLICY is not a PrincipalType — use CONTROLLER/SERVICE issuer + decisionSource=AUTO_POLICY",
+    "tenantId is foundation only — do not claim TENANT_ISOLATION=VERIFIED",
+    "authStrength distinct from provenance/source labels"
+  ],
+  "IMPLEMENTATION_STARTED": true,
   "IMPLEMENTATION_PR": null,
   "AUTHORITY_IMPACT": "NO_EXPANSION",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
   "HOURLY_POLLING_STATUS": "OFF",
-  "CONTROLLER_STATUS": "WAITING_HUMAN",
-  "RECOMMENDED_HUMAN_DECISION": "APPROVE_PACKET_OR_REQUEST_REVISIONS",
-  "DO_NOT_IMPLEMENT": true
+  "CONTROLLER_STATUS": "IMPLEMENTING",
+  "RECOMMENDED_HUMAN_DECISION": "READY_FOR_HUMAN_MERGE_AFTER_OPENAI_APPROVE",
+  "DO_NOT_IMPLEMENT": false,
+  "DO_NOT_AUTO_MERGE": true,
+  "FORBIDDEN": [
+    "authority expansion",
+    "open BUSINESS_OPERATIONS_GATE",
+    "business operations",
+    "money/spending",
+    "publishing",
+    "deployment",
+    "credential changes",
+    "production infrastructure changes",
+    "broad commercial multi-tenancy",
+    "auto-merge",
+    "start rick-business-operations-gate-stage1"
+  ]
 }

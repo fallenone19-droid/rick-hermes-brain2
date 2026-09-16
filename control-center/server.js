@@ -24,6 +24,8 @@ import {
   listSessions,
   revokeSession,
   revokeAllSessions,
+  rejectClientRoleEscalation,
+  CANONICAL_OWNER_PRINCIPAL_ID,
 } from "./lib/auth.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
 import {
@@ -90,6 +92,11 @@ function requireAuth(req, res) {
 }
 
 function csrfOrFail(req, res, body) {
+  const escalate = rejectClientRoleEscalation(body || {});
+  if (!escalate.ok) {
+    send(res, 403, `Identity Boundary: ${escalate.reason}`);
+    return false;
+  }
   if (assertCsrf(req, body)) return true;
   send(res, 403, "CSRF rejected");
   return false;

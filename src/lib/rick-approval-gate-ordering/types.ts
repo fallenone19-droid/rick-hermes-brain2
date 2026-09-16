@@ -70,6 +70,15 @@ export type FormalApprovalRecord = {
   policyVersion: string;
   issuer: string;
   issuerChannel: "CLI" | "CONTROL_CENTER" | "LINEAR" | "AUTO_POLICY" | "TOOL_LEDGER" | "OTHER";
+  /** Identity Boundary: opaque principal id — never display label. */
+  issuerPrincipalId?: string | null;
+  /** Identity Boundary: OWNER | CONTROLLER | SERVICE | … — never AUTO_POLICY. */
+  issuerPrincipalType?: string | null;
+  /**
+   * Identity Boundary: policy/progression source separate from identity.
+   * AUTO_POLICY belongs here — not as issuerPrincipalType.
+   */
+  decisionSource?: string | null;
   issuedAt: string;
   expiresAt: string | null;
   singleUse: true;

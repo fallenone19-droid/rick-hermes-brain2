@@ -5,7 +5,10 @@ import type { FormalApprovalRecord } from "./types";
 import { makeFormalApproval } from "./approvals";
 import { APPROVAL_GATE_ORDERING_POLICY_VERSION } from "./types";
 
-/** Map AUTO_POLICY ledger semantics → progression decision (not execution auth). */
+/** Map AUTO_POLICY ledger semantics → progression decision (not execution auth).
+ * Identity Boundary: issuerPrincipalType is CONTROLLER (never AUTO_POLICY).
+ * decisionSource = AUTO_POLICY separately.
+ */
 export function adaptAutoPolicyProgression(input: {
   approvalId: string;
   stageId: string;
@@ -14,6 +17,8 @@ export function adaptAutoPolicyProgression(input: {
   sourceCommit: string;
   policyVersion?: string;
   issuedAt: string;
+  /** Optional Identity Boundary controller principal id. */
+  issuerPrincipalId?: string | null;
 }): FormalApprovalRecord {
   return makeFormalApproval({
     approvalId: input.approvalId,
@@ -31,6 +36,9 @@ export function adaptAutoPolicyProgression(input: {
     policyVersion: input.policyVersion || APPROVAL_GATE_ORDERING_POLICY_VERSION,
     issuer: "auto_policy",
     issuerChannel: "AUTO_POLICY",
+    issuerPrincipalId: input.issuerPrincipalId ?? null,
+    issuerPrincipalType: "CONTROLLER",
+    decisionSource: "AUTO_POLICY",
     issuedAt: input.issuedAt,
     expiresAt: null,
     status: "CONSUMED",

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "WAITING_HUMAN",
-  "activeStageId": null,
+  "phase": "IMPLEMENTING",
+  "activeStageId": "rick-identity-boundary-stage1",
   "activeRunId": null,
-  "activeBranch": null,
+  "activeBranch": "cursor/identity-boundary-stage1-impl-fc82",
   "activePr": null,
   "lastReviewId": "sup_31cc817958e95222",
   "lastReviewedDiffHash": "39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1",
@@ -30,16 +30,19 @@
   "lastPassStageId": "rick-permanent-multi-agent-supervisor-stage1",
   "nextStageId": "rick-identity-boundary-stage1",
   "interruption": {
-    "kind": "HUMAN_REQUIRED",
-    "detail": "Next stage rick-identity-boundary-stage1 is SENSITIVE_HUMAN_REQUIRED: humanGate=true; auto flags false. Do not auto-start. Do not implement. Do not continue to business-operations-gate.",
-    "at": "2026-09-16T01:07:11.860Z"
+    "kind": "NONE",
+    "detail": "Michael APPROVED rick-identity-boundary-stage1 with corrections. Implementing Stage 1. DO NOT AUTO-MERGE. DO NOT open BUSINESS_OPERATIONS_GATE. DO NOT start business-operations-gate.",
+    "at": "2026-09-16T11:35:00.000Z"
   },
   "knownLimitations": [
     "PR #63 ordinary batch PASS (closeout on branch / PR #64)",
     "Hourly polling remains OFF",
-    "rick-identity-boundary-stage1 WAITING_HUMAN \u2014 HUMAN REVIEW PACKET ready; do not implement until Michael APPROVES packet",
+    "rick-identity-boundary-stage1 IMPLEMENTING under Michael APPROVED packet + corrections",
+    "AUTO_POLICY is decisionSource only — never PrincipalType",
+    "tenantId foundation only — TENANT_ISOLATION not verified",
+    "READY_FOR_HUMAN_MERGE only — DO NOT AUTO-MERGE",
     "rick-business-operations-gate-stage1 REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED",
     "No authority expansion; Identity Boundary answers WHO only"
   ],
-  "updatedAt": "2026-09-16T11:21:57.553509Z"
+  "updatedAt": "2026-09-16T11:35:00.000Z"
 }
