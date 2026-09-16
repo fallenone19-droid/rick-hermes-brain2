@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-host-perimeter-attestation-stage1 = HP_B_IMPLEMENTATION_READY_FOR_HUMAN_MERGE
-Updated: waiting=HUMAN_MERGE bog=CLOSED mutations=NO
+Current: rick-worker-sandbox-isolation-stage1 = WS_A_APPROVED
+Updated: waiting=WS_B_IMPLEMENTATION_AUTHORIZATION_REQUIRED bog=CLOSED
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **WAITING_HUMAN** — `rick-host-perimeter-attestation-stage1` HP-A **APPROVED**; HP-B implementation **READY_FOR_HUMAN_MERGE** (STOP BEFORE MERGE); HP-C/D/E **NOT_AUTHORIZED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; hourly polling OFF; REAL_NETWORK_MUTATIONS_EXECUTED **NO**
+**Current:** **WAITING_HUMAN** — `rick-worker-sandbox-isolation-stage1` WS-A **APPROVED**; WS-B implementation authorization packet WAITING_HUMAN (do not implement); WS-C/D/E **NOT_AUTHORIZED**; HP-C/D/E **NOT_AUTHORIZED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; TENANT_ISOLATION_VERIFIED **NO**; hourly polling OFF; REAL_SANDBOX_MUTATIONS_EXECUTED **NO**
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

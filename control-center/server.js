@@ -53,6 +53,11 @@ import {
   buildPerimeterStatusView,
   renderPerimeterStatusSection,
 } from "./lib/perimeter-status.js";
+import {
+  buildWorkerIsolationPlaceholderReport,
+  buildWorkerIsolationStatusView,
+  renderWorkerIsolationStatusSection,
+} from "./lib/worker-isolation-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -637,6 +642,18 @@ function perimeterPage(req, res) {
   );
 }
 
+function workerIsolationPage(req, res) {
+  const report = buildWorkerIsolationPlaceholderReport();
+  const vm = buildWorkerIsolationStatusView(report);
+  page(
+    req,
+    res,
+    "WORKER ISOLATION STATUS",
+    `${renderWorkerIsolationStatusSection(vm)}
+     <p class="note">GET-only. No Increase Worker Access / Enable Shell / Apply Sandbox Hardening. WS-C/D/E NOT_AUTHORIZED. TENANT_ISOLATION_VERIFIED=NO.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -852,6 +869,11 @@ const server = http.createServer(async (req, res) => {
   if (p === "/perimeter" && method === "GET") return perimeterPage(req, res);
   if (p === "/perimeter" && method !== "GET") {
     send(res, 405, "HOST PERIMETER STATUS is read-only — mutation methods not allowed");
+    return;
+  }
+  if (p === "/worker-isolation" && method === "GET") return workerIsolationPage(req, res);
+  if (p === "/worker-isolation" && method !== "GET") {
+    send(res, 405, "WORKER ISOLATION STATUS is read-only — mutation methods not allowed");
     return;
   }
   if (p === "/tasks/command" && method === "GET") return taskCommandPage(req, res);

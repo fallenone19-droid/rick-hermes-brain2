@@ -1,11 +1,11 @@
 {
   "stageId": "rick-host-perimeter-attestation-stage1",
   "classification": "SENSITIVE_HUMAN_REQUIRED",
-  "updatedAt": "2026-09-16T22:45:00Z",
+  "updatedAt": "2026-09-16T22:57:48.440Z",
   "humanReviewPacketPath": "rick/reviews/rick-host-perimeter-attestation-stage1/HUMAN_REVIEW_PACKET.md",
   "hpAApprovedPath": "rick/reviews/rick-host-perimeter-attestation-stage1/HP_A_APPROVED.md",
   "implementationAuthorizationPacketPath": "rick/reviews/rick-host-perimeter-attestation-stage1/IMPLEMENTATION_AUTHORIZATION_PACKET.md",
-  "HOST_PERIMETER_REVIEW_STATUS": "HP_B_IMPLEMENTATION_READY_FOR_HUMAN_MERGE",
+  "HOST_PERIMETER_REVIEW_STATUS": "HP_B_PASS_MERGED",
   "HP_A_DESIGN": "APPROVED",
   "HP_B_IMPLEMENTATION": "APPROVED",
   "HP_C_HOST_FIREWALL_MUTATION": "NOT_AUTHORIZED",
@@ -29,10 +29,10 @@
   "CLOUD_FIREWALL_MUTATION_AUTHORITY": "NOT_AUTHORIZED",
   "PUBLIC_EXPOSURE_AUTHORITY": "NOT_AUTHORIZED",
   "TENANT_ISOLATION_VERIFIED": "NO",
-  "MERGE_ELIGIBILITY": "READY_FOR_HUMAN_MERGE",
+  "MERGE_ELIGIBILITY": "MERGED",
   "AUTO_MERGE": false,
   "HUMAN_ATTENTION_REQUIRED": "YES",
-  "WAITING_REASON": "SENSITIVE_HUMAN_REQUIRED_MERGE",
+  "WAITING_REASON": "NEXT_STAGE_HUMAN_REVIEW_PACKET",
   "options": [
     "OPTION_1_HUMAN_MERGE_HP_B_PR",
     "OPTION_2_REJECT_OR_REVISE",
@@ -52,5 +52,16 @@
     "authorize_HP_C",
     "authorize_HP_D",
     "authorize_HP_E"
-  ]
+  ],
+  "PR_86_POST_MERGE": "PASS",
+  "PR_86_MERGE_COMMIT": "396c3ff90f8ac797e8417d15ad670697458fa2c8",
+  "MERGED_HASH_VERIFICATION": "PASS",
+  "OPENAI_REVIEW_BINDING": "PASS",
+  "OPENAI_REVIEW_ID": "sup_453dbe3b4b507aea",
+  "OPENAI_PROVIDER": "openai",
+  "OPENAI_MODEL": "gpt-4.1-mini-2025-04-14",
+  "APPROVED_DIFF_HASH": "a2f8760129125a1a6b817cda147890f85d77146bf0b534c821a86d8213de733f",
+  "REVIEWED_TIP": "6908581555f2340c5b0e8ba96397f31cd30b4272",
+  "NEXT_STAGE": "rick-worker-sandbox-isolation-stage1",
+  "NEXT_STAGE_CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED"
 }
