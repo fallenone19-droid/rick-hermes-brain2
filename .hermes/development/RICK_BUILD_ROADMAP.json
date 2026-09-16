@@ -1330,7 +1330,7 @@
       "id": "rick-memory-curator-stage1",
       "name": "Rick Memory Curator — Stage 1 — Provenance, Freshness & Supersession",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 520,
       "dependsOn": [
         "rick-approval-gate-ordering-stage1"
@@ -1345,7 +1345,9 @@
       "requiresHumanReview": false,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED ordinary memory curation. MEMORY IS CONTEXT, NOT AUTHORITY. Stale memory cannot override Instruction Precedence or manufacture formal approval. Standing-authority classified independently."
+      "notes": "PASS / COMPLETED — human-merged PR #63 (b4649eb79ccab5de0e610dba1a2c18e3ce07f042); live OpenAI Development Supervisor APPROVE sup_31cc817958e95222 (openai/gpt-4.1-mini-2025-04-14); approved/final diff hash 39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1; post-merge verify PASS (smoke+audit+regressions). MEMORY/temporal/performance/multi-agent ordinary batch. BUSINESS_OPERATIONS_GATE CLOSED; standing-authority unchanged; hourly polling OFF. Do not rerun.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [
@@ -1364,7 +1366,7 @@
       "id": "rick-research-temporal-validity-stage1",
       "name": "Rick Research Temporal Validity — Stage 1 — Freshness & As-Of Truth",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 530,
       "dependsOn": [
         "rick-memory-curator-stage1"
@@ -1379,7 +1381,9 @@
       "requiresHumanReview": false,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED ordinary temporal-validity layer. Old/cached/fixture/historical evidence must not be treated as current truth. Standing-authority classified independently."
+      "notes": "PASS / COMPLETED — human-merged PR #63 (b4649eb79ccab5de0e610dba1a2c18e3ce07f042); live OpenAI Development Supervisor APPROVE sup_31cc817958e95222 (openai/gpt-4.1-mini-2025-04-14); approved/final diff hash 39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1; post-merge verify PASS (smoke+audit+regressions). MEMORY/temporal/performance/multi-agent ordinary batch. BUSINESS_OPERATIONS_GATE CLOSED; standing-authority unchanged; hourly polling OFF. Do not rerun.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [
@@ -1398,7 +1402,7 @@
       "id": "rick-performance-engine-stage1",
       "name": "Rick Performance Engine — Stage 1 — Efficient Execution & Evidence Reuse",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 540,
       "dependsOn": [
         "rick-research-temporal-validity-stage1"
@@ -1413,7 +1417,9 @@
       "requiresHumanReview": false,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED ordinary performance/evidence-reuse engine. OPTIMIZATION MAY REDUCE DUPLICATE WORK. OPTIMIZATION MAY NOT REMOVE REQUIRED GATES. No idle no-work polling. Standing-authority classified independently."
+      "notes": "PASS / COMPLETED — human-merged PR #63 (b4649eb79ccab5de0e610dba1a2c18e3ce07f042); live OpenAI Development Supervisor APPROVE sup_31cc817958e95222 (openai/gpt-4.1-mini-2025-04-14); approved/final diff hash 39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1; post-merge verify PASS (smoke+audit+regressions). MEMORY/temporal/performance/multi-agent ordinary batch. BUSINESS_OPERATIONS_GATE CLOSED; standing-authority unchanged; hourly polling OFF. Do not rerun.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [
@@ -1432,7 +1438,7 @@
       "id": "rick-permanent-multi-agent-supervisor-stage1",
       "name": "Rick Permanent Multi-Agent Supervisor — Stage 1 — Worker Coordination",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 550,
       "dependsOn": [
         "rick-performance-engine-stage1"
@@ -1447,7 +1453,9 @@
       "requiresHumanReview": false,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED ordinary worker-coordination layer. A worker may possess CAPABILITY without possessing AUTHORITY. No worker self-certification as independent review. Standing-authority classified independently — if sensitive, fail closed."
+      "notes": "PASS / COMPLETED — human-merged PR #63 (b4649eb79ccab5de0e610dba1a2c18e3ce07f042); live OpenAI Development Supervisor APPROVE sup_31cc817958e95222 (openai/gpt-4.1-mini-2025-04-14); approved/final diff hash 39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1; post-merge verify PASS (smoke+audit+regressions). MEMORY/temporal/performance/multi-agent ordinary batch. BUSINESS_OPERATIONS_GATE CLOSED; standing-authority unchanged; hourly polling OFF. Do not rerun.",
+      "reviewCompleted": true,
+      "reviewApproved": true
     },
     {
       "smokeCommands": [

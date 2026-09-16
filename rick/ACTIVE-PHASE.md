@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **ordinary batch implementation** — `rick-memory-curator-stage1` → `rick-research-temporal-validity-stage1` → `rick-performance-engine-stage1` → `rick-permanent-multi-agent-supervisor-stage1` in progress; identity-boundary + business-operations-gate remain human-gated; hourly polling OFF
+**Current:** **ordinary batch PASS** (PR #63 human-merged) — next `rick-identity-boundary-stage1` WAITING_HUMAN (do not auto-start; do not implement); `rick-business-operations-gate-stage1` REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED; hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
