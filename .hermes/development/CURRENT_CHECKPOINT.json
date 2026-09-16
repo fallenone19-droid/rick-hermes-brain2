@@ -22,7 +22,7 @@
     "meta-live-acceptance: DEFERRED (BUSINESS_RESTRICTION) priority=VERY_LAST",
     "Hardware not confirmed — Phase B / 200B gated",
     "Infrastructure money gate not cleared",
-    "rick-identity-boundary-stage1: IMPLEMENTING (Michael APPROVED with corrections) — READY_FOR_HUMAN_MERGE only; DO NOT AUTO-MERGE",
+    "rick-identity-boundary-stage1: READY_FOR_HUMAN_MERGE (PR #66; OpenAI APPROVE sup_b0a089e31cfcb0da) — DO NOT AUTO-MERGE",
     "rick-business-operations-gate-stage1: REGISTER ONLY — gate stays CLOSED"
   ],
   "nextApprovedStage": null,

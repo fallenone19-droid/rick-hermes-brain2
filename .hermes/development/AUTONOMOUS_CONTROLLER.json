@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "IMPLEMENTING",
+  "phase": "WAITING_HUMAN",
   "activeStageId": "rick-identity-boundary-stage1",
   "activeRunId": null,
   "activeBranch": "cursor/identity-boundary-stage1-impl-fc82",
-  "activePr": null,
-  "lastReviewId": "sup_31cc817958e95222",
-  "lastReviewedDiffHash": "39fe3af1877560fb391866591c1e987315690f3a8084d0a6a9c55b3d9e9721b1",
+  "activePr": 66,
+  "lastReviewId": "sup_b0a089e31cfcb0da",
+  "lastReviewedDiffHash": "755f364fff252a7dffb4463c6e8d1a0b25d7ce4ee043d083d3b62b2c1a4169b0",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -16,10 +16,12 @@
     "6d357ea859a87552d03e8ed3",
     "2aafbc3eab2b80ad44b28cec"
   ],
-  "reviewedHashCache": [],
+  "reviewedHashCache": [
+    "755f364fff252a7dffb4463c6e8d1a0b25d7ce4ee043d083d3b62b2c1a4169b0"
+  ],
   "usage": {
     "cursorRuns": 0,
-    "openAIReviews": 0,
+    "openAIReviews": 1,
     "repairCycles": 0,
     "tests": 0,
     "duplicatesAvoided": 0,
@@ -30,19 +32,19 @@
   "lastPassStageId": "rick-permanent-multi-agent-supervisor-stage1",
   "nextStageId": "rick-identity-boundary-stage1",
   "interruption": {
-    "kind": "NONE",
-    "detail": "Michael APPROVED rick-identity-boundary-stage1 with corrections. Implementing Stage 1. DO NOT AUTO-MERGE. DO NOT open BUSINESS_OPERATIONS_GATE. DO NOT start business-operations-gate.",
-    "at": "2026-09-16T11:35:00.000Z"
+    "kind": "HUMAN_REQUIRED",
+    "detail": "rick-identity-boundary-stage1 READY_FOR_HUMAN_MERGE (PR #66). OpenAI APPROVE sup_b0a089e31cfcb0da. DO NOT AUTO-MERGE. DO NOT open BUSINESS_OPERATIONS_GATE. DO NOT start business-operations-gate.",
+    "at": "2026-09-16T11:39:30.000Z"
   },
   "knownLimitations": [
     "PR #63 ordinary batch PASS (closeout on branch / PR #64)",
     "Hourly polling remains OFF",
-    "rick-identity-boundary-stage1 IMPLEMENTING under Michael APPROVED packet + corrections",
+    "rick-identity-boundary-stage1 READY_FOR_HUMAN_MERGE — PR #66; human merge only",
     "AUTO_POLICY is decisionSource only — never PrincipalType",
     "tenantId foundation only — TENANT_ISOLATION not verified",
-    "READY_FOR_HUMAN_MERGE only — DO NOT AUTO-MERGE",
+    "OpenAI APPROVE sup_b0a089e31cfcb0da; DO NOT AUTO-MERGE",
     "rick-business-operations-gate-stage1 REGISTER ONLY; BUSINESS_OPERATIONS_GATE CLOSED",
     "No authority expansion; Identity Boundary answers WHO only"
   ],
-  "updatedAt": "2026-09-16T11:35:00.000Z"
+  "updatedAt": "2026-09-16T11:39:30.000Z"
 }
