@@ -534,10 +534,10 @@ CC may **display** status; it must not **mutate** transport or authority.
 |---|---|---|
 | **CL-A** | Approve transport verification **design** (this packet) | **WAITING_HUMAN** |
 | **CL-B** | Authorize read-only verification tooling/fixtures (`src/lib/rick-cloud-local-secure-transport/`) | **NOT_AUTHORIZED** |
-| **CL-C** | Authorize **live** secure Cloud↔Local connection | **NOT_AUTHORIZED** |
-| **CL-D** | Authorize tunnel/VPN/relay **enablement or mutation** | **NOT_AUTHORIZED** |
-| **CL-E** | Authorize **always-on transport daemon** on Local Rick | **NOT_AUTHORIZED** |
-| **CL-F** | Authorize **public inbound exposure** design/work | **NOT_AUTHORIZED** |
+| **CL-C** | Authorize **real persistent Local↔Cloud connection** (incl. always-on local process for that link) | **NOT_AUTHORIZED** |
+| **CL-D** | Authorize **network exposure / tunnel / VPN / relay** (incl. public inbound) | **NOT_AUTHORIZED** |
+| **CL-E** | Authorize **production remote-execution capability** over the transport | **NOT_AUTHORIZED** |
+| **CL-F** | Authorize **credential provisioning/rotation** that changes real access | **NOT_AUTHORIZED** |
 
 Do not bundle CL-A with CL-B/C/D/E/F.
 
