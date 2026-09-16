@@ -194,6 +194,34 @@ function liveOpsPage(req, res) {
        ["Resumes", usage.resumes],
        ["Spawns", usage.spawns],
      ])}
+     <h2>Memory curator (context, not authority)</h2>
+     <p class="note">Remembered/contextual information may inform decisions but never creates authority, overrides Instruction Precedence, manufactures approval, or widens Mutation Scope. Stale or conflicting high-impact memory escalates.</p>
+     ${kvTable([
+       ["Policy", "memory-curator/stage1"],
+       ["Motto", "MEMORY IS CONTEXT, NOT AUTHORITY"],
+       ["Controller stage", snap.controller?.activeStageId || snap.controller?.nextStageId || "—"],
+     ])}
+     <h2>Temporal validity</h2>
+     <p class="note">Historical/fixture/cached evidence is never current live truth. Time-sensitive claims need sufficiently current evidence; high-impact stale/ambiguous evidence escalates.</p>
+     ${kvTable([
+       ["Policy", "research-temporal-validity/stage1"],
+       ["Rule", "no historical as current · no fixture as live"],
+     ])}
+     <h2>Performance engine</h2>
+     <p class="note">Optimization may reduce duplicate work; it may not remove required gates (OpenAI review, security tests, hash binding, temporal validity, action verification).</p>
+     ${kvTable([
+       ["Policy", "performance-engine/stage1"],
+       ["Duplicates avoided", usage.duplicatesAvoided],
+       ["Resumes", usage.resumes],
+       ["Spawns", usage.spawns],
+     ])}
+     <h2>Multi-agent workers</h2>
+     <p class="note">Workers may have capability without authority. No worker self-certifies as independent OpenAI review. Bounded concurrency; resume before spawn.</p>
+     ${kvTable([
+       ["Policy", "permanent-multi-agent-supervisor/stage1"],
+       ["Motto", "CAPABILITY WITHOUT AUTHORITY"],
+       ["Active run", snap.controller?.activeRunId || "—"],
+     ])}
      <h2>Known limitations</h2>
      ${
        limits.length

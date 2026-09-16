@@ -214,7 +214,15 @@
     "audit:rick-instruction-precedence-stage1": "npx tsx scripts/rick-instruction-precedence-stage1-audit.ts",
     "smoke:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-smoke.ts",
     "audit:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-audit.ts",
-    "smoke:rick-approval-gate-ordering-integration": "npx tsx scripts/rick-approval-gate-ordering-integration-smoke.ts"
+    "smoke:rick-approval-gate-ordering-integration": "npx tsx scripts/rick-approval-gate-ordering-integration-smoke.ts",
+    "smoke:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-smoke.ts",
+    "audit:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-audit.ts",
+    "smoke:rick-research-temporal-validity-stage1": "npx tsx scripts/rick-research-temporal-validity-stage1-smoke.ts",
+    "audit:rick-research-temporal-validity-stage1": "npx tsx scripts/rick-research-temporal-validity-stage1-audit.ts",
+    "smoke:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-smoke.ts",
+    "audit:rick-performance-engine-stage1": "npx tsx scripts/rick-performance-engine-stage1-audit.ts",
+    "smoke:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-smoke.ts",
+    "audit:rick-permanent-multi-agent-supervisor-stage1": "npx tsx scripts/rick-permanent-multi-agent-supervisor-stage1-audit.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

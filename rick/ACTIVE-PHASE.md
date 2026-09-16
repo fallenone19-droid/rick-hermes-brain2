@@ -1,6 +1,6 @@
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **continuous ordinary queue** — auto-started `rick-memory-curator-stage1`; event-driven controller; hourly polling OFF; identity-boundary + business-operations-gate remain human-gated
+**Current:** **ordinary batch implementation** — `rick-memory-curator-stage1` → `rick-research-temporal-validity-stage1` → `rick-performance-engine-stage1` → `rick-permanent-multi-agent-supervisor-stage1` in progress; identity-boundary + business-operations-gate remain human-gated; hourly polling OFF
 **Updated:** 2026-09-15
 
 ## Books status (canonical)
