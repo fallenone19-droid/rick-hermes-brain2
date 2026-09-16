@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "auditId": "c865ede03a6d491a",
+  "stageId": "rick-identity-boundary-stage1",
+  "title": "Rick Identity Boundary — Stage 1 — Actor, Principal & Data Boundary",
+  "startedAt": null,
+  "completedAt": "2026-09-16T11:49:02.009Z",
+  "sourceBaseline": "b4649eb79ccab5de0e610dba1a2c18e3ce07f042",
+  "pr": 66,
+  "mergeCommit": "045370aea126d44ad7fa4dda0d451d1a423e2ede",
+  "changedFiles": [
+    ".hermes/development/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_PACKET.md",
+    ".hermes/development/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_STATUS.json",
+    ".hermes/development/stages/rick-identity-boundary-stage1.json",
+    "control-center/lib/auth.js",
+    "control-center/server.js",
+    "control-center/test/auth.test.js",
+    "package.json",
+    "rick/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_PACKET.md",
+    "rick/reviews/rick-identity-boundary-stage1/HUMAN_REVIEW_STATUS.json",
+    "scripts/rick-identity-boundary-live-openai-review.ts",
+    "scripts/rick-identity-boundary-stage1-audit.ts",
+    "scripts/rick-identity-boundary-stage1-smoke.ts",
+    "src/lib/rick-approval-gate-ordering/adapters.ts",
+    "src/lib/rick-approval-gate-ordering/types.ts",
+    "src/lib/rick-identity-boundary/adapters.ts",
+    "src/lib/rick-identity-boundary/fixtures.ts",
+    "src/lib/rick-identity-boundary/index.ts",
+    "src/lib/rick-identity-boundary/types.ts"
+  ],
+  "testResults": {
+    "smoke:rick-identity-boundary-stage1": "PASS",
+    "audit:rick-identity-boundary-stage1": "PASS",
+    "smoke:rick-instruction-precedence-stage1": "PASS",
+    "smoke:rick-approval-gate-ordering-stage1": "PASS",
+    "smoke:rick-mutation-scope-stage1": "PASS",
+    "smoke:rick-action-verification-stage1": "PASS",
+    "smoke:rick-memory-curator-stage1": "PASS",
+    "smoke:rick-research-temporal-validity-stage1": "PASS",
+    "smoke:rick-permanent-multi-agent-supervisor-stage1": "PASS",
+    "smoke:autonomy-enforcement": "PASS",
+    "security:regression": "PASS",
+    "development-supervisor:smoke": "PASS",
+    "acceptance:autonomous-controller": "PASS",
+    "smoke:rick-control-center-stage1": "PASS",
+    "control-center:auth-session": "PASS",
+    "openai:pr66": "APPROVE sup_896c8ea84eb6f211 hash=a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f"
+  },
+  "openAIReviewIds": [
+    "sup_896c8ea84eb6f211"
+  ],
+  "revisionCycles": [
+    {
+      "cycle": 1,
+      "decision": "APPROVE",
+      "reviewId": "sup_896c8ea84eb6f211",
+      "diffHash": "a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f"
+    }
+  ],
+  "issuesFound": [],
+  "repairsMade": [],
+  "reviewedDiffHash": "a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f",
+  "finalDiffHash": "a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f",
+  "securityImpact": [
+    "BUSINESS_OPERATIONS_GATE unchanged CLOSED",
+    "No spend/publish/deploy enabled",
+    "No credentials/secrets changes",
+    "Identity never creates authority",
+    "AUTO_POLICY remains progression-only (not PrincipalType)"
+  ],
+  "authorityImpact": [
+    "Standing-authority classifier unchanged",
+    "No authority expansion",
+    "Charter L3/L4 unchanged",
+    "Approval Gate Ordering preserved except thin issuer principal binding"
+  ],
+  "knownLimitations": [
+    "Hourly polling remains OFF",
+    "TENANT_ISOLATION not verified in Stage 1 — foundation only",
+    "Next sensitive checkpoint rick-business-operations-gate-stage1 is WAITING_HUMAN — do not auto-start; do not implement; do not open the gate",
+    "BUSINESS_OPERATIONS_GATE remains CLOSED"
+  ],
+  "receipts": [
+    "pr=66",
+    "merge=045370aea126d44ad7fa4dda0d451d1a423e2ede",
+    "review=sup_896c8ea84eb6f211",
+    "hash=a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f",
+    "smoke=smoke:rick-identity-boundary-stage1",
+    "audit=audit:rick-identity-boundary-stage1"
+  ],
+  "usageTelemetry": {
+    "openAIReviews": 1,
+    "cursorRuns": 1,
+    "duplicatesAvoided": 0
+  },
+  "finalPassEvidence": [
+    "mergeCommit=045370aea126d44ad7fa4dda0d451d1a423e2ede",
+    "review=sup_896c8ea84eb6f211",
+    "hash=a08d3289efbf9d92fc2eb10262a545a587dda91ad9ce7cb10f7a5736131b9d8f"
+  ],
+  "nextStageId": null,
+  "nextStageOutcome": null,
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}
