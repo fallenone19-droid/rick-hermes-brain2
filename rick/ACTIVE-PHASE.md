@@ -1,6 +1,11 @@
+<!-- MECHANICAL_STATUS_PROJECTION -->
+Current: rick-ordinary-pr-bookkeeping-separation-stage1 = PASS
+Updated: next=rick-agent-collaboration-stage1 merge=764d4bffe348065f517968ee9f316b01d57cbee2 review=sup_f77658c5ec9374d0
+<!-- /MECHANICAL_STATUS_PROJECTION -->
+
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-permanent-agent-team-stage1` (PR #73) — next `rick-ordinary-pr-bookkeeping-separation-stage1` WAITING_HUMAN (review packet only; do not implement; do not start Agent Collaboration); commercial operational gate CLOSED; hourly polling OFF
+**Current:** **PASS** — `rick-ordinary-pr-bookkeeping-separation-stage1` (PR #75) — next `rick-agent-collaboration-stage1` ORDINARY; commercial operational gate CLOSED; hourly polling OFF
 **Updated:** 2026-09-16
 
 ## Books status (canonical)

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "WAITING_HUMAN",
-  "activeStageId": null,
-  "activeRunId": null,
+  "phase": "START_STAGE",
+  "activeStageId": "rick-agent-collaboration-stage1",
+  "activeRunId": "run_rick-agent-collaboration-stage1_mu45tlxt",
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_5101727a327da751",
-  "lastReviewedDiffHash": "a6f2770c73ec9179a1723da385a5349007d99b164635514755eb2d3044d8e6dc",
+  "lastReviewId": "sup_f77658c5ec9374d0",
+  "lastReviewedDiffHash": "d3b21a4092fd18d1a51ab61f443af5508a1e8a9458ed753157920ae2bcc485b8",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -24,24 +24,19 @@
     "openAIReviews": 1,
     "repairCycles": 0,
     "tests": 0,
-    "duplicatesAvoided": 0,
+    "duplicatesAvoided": 1,
     "resumes": 0,
-    "spawns": 12
+    "spawns": 13
   },
-  "lastAuditId": "7d7ca085c2bcaa44",
-  "lastPassStageId": "rick-permanent-agent-team-stage1",
-  "nextStageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
-  "interruption": {
-    "kind": "HUMAN_REQUIRED",
-    "detail": "Next stage rick-ordinary-pr-bookkeeping-separation-stage1 is SENSITIVE_HUMAN_REQUIRED: HUMAN REVIEW PACKET ready. Do not auto-start. Do not implement. Do not change merge-policy until Michael APPROVES packet. Do not start Agent Collaboration. Do not open BUSINESS_OPERATIONS_GATE.",
-    "at": "2026-09-16T13:08:15.349Z"
-  },
+  "lastAuditId": null,
+  "lastPassStageId": "rick-ordinary-pr-bookkeeping-separation-stage1",
+  "nextStageId": "rick-agent-collaboration-stage1",
+  "interruption": null,
   "knownLimitations": [
-    "PR #73 Permanent Agent Team Stage 1 PASS on main (human-merged)",
-    "HUMAN REVIEW PACKET waiting for ordinary-PR / bookkeeping separation",
-    "Do NOT start Agent Collaboration until packet decided",
-    "rick-business-operations-gate-stage1 remains SENSITIVE — gate CLOSED",
-    "Hourly polling OFF"
+    "ENUM:PR75_BOOKKEEPING_SEPARATION_PASS",
+    "ENUM:BOG_CLOSED",
+    "ENUM:HOURLY_POLLING_OFF",
+    "ENUM:NEXT_AGENT_COLLABORATION_ORDINARY"
   ],
-  "updatedAt": "2026-09-16T13:08:15.349Z"
+  "updatedAt": "2026-09-16T13:52:04.438Z"
 }
