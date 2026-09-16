@@ -29,19 +29,23 @@
     "spawns": 14
   },
   "lastAuditId": null,
-  "lastPassStageId": "rick-control-center-stage3-task-command-live-execution",
-  "nextStageId": "rick-business-operations-gate-stage1",
+  "lastPassStageId": "rick-business-operations-gate-stage1",
+  "nextStageId": "rick-host-perimeter-attestation-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "NEXT_STAGE_SENSITIVE — rick-business-operations-gate-stage1 WAITING_HUMAN. Do NOT open BUSINESS_OPERATIONS_GATE.",
-    "at": "2026-09-16T15:35:53.796Z"
+    "detail": "NEXT=rick-host-perimeter-attestation-stage1 SENSITIVE_HUMAN_REQUIRED — registration complete; STOP before implementation; human review packet required. BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED.",
+    "at": "2026-09-16T21:55:21.591Z"
   },
   "knownLimitations": [
-    "ENUM:PR79_CONTROL_CENTER_STAGE3_PASS",
+    "ENUM:LIVE_OPS_PREREQUISITES_REGISTERED",
     "ENUM:BOG_CLOSED",
+    "ENUM:DECISION_C_KEEP_CLOSED",
+    "ENUM:DECISION_D_NOT_AUTHORIZED",
+    "ENUM:NEXT_HOST_PERIMETER_WAITING_HUMAN",
+    "ENUM:DO_NOT_AUTO_IMPLEMENT_SENSITIVE",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:NEXT_BOG_WAITING_HUMAN",
-    "ENUM:DO_NOT_OPEN_BUSINESS_OPERATIONS_GATE"
+    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
+    "ENUM:REGISTRATION_ONLY_NO_IMPLEMENTATION"
   ],
-  "updatedAt": "2026-09-16T15:35:54.821Z"
+  "updatedAt": "2026-09-16T21:55:21.591Z"
 }

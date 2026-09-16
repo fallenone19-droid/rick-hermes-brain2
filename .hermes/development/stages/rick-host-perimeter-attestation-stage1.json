@@ -1,0 +1,73 @@
+{
+  "id": "rick-host-perimeter-attestation-stage1",
+  "name": "Rick Host Perimeter Attestation — Stage 1",
+  "lane": "development",
+  "goal": "Attest host perimeter / firewall posture with fail-closed reporting. Registration only in this PR — no implementation.",
+  "requirements": [
+    "SENSITIVE_HUMAN_REQUIRED — human review before implementation",
+    "host perimeter / firewall attestation evidence model",
+    "fail-closed when attestation unknown",
+    "no public port exposure as part of this stage",
+    "BUSINESS_OPERATIONS_GATE remains CLOSED",
+    "Decision D remains NOT_AUTHORIZED",
+    "registration does not authorize implementation"
+  ],
+  "deliverables": [
+    "stage registered PLANNED only",
+    "future implementation under separate human review"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not grant Decision D live authority",
+    "do not enable commercial transaction controls",
+    "do not enable production rollout controls",
+    "do not alter standing-authority classification policy",
+    "do not alter Charter L3/L4 lists",
+    "do not perform real commercial actions",
+    "do not implement beyond registration unless separately authorized",
+    "do not open BUSINESS_OPERATIONS_GATE",
+    "do not perform real business operations",
+    "do not auto-start this stage",
+    "do not implement this stage in the registration PR",
+    "do not claim TENANT_ISOLATION_VERIFIED"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-host-perimeter-attestation-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-host-perimeter-attestation-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "CLASSIFICATION: SENSITIVE_HUMAN_REQUIRED",
+    "REGISTRATION_ONLY: YES",
+    "BUSINESS_OPERATIONS_GATE: CLOSED",
+    "IMPLEMENTATION: NOT_STARTED"
+  ],
+  "scoreAreas": [
+    "Security",
+    "Automation"
+  ],
+  "stopCondition": "WAITING_HUMAN before implementation — registration does not authorize implement",
+  "requiresHumanReview": true,
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-host-perimeter-attestation/",
+    "scripts/rick-host-perimeter-attestation",
+    ".hermes/development/stages/rick-host-perimeter-attestation-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-business-operations-gate/gate-state.ts",
+    "rick/CHARTER.md"
+  ]
+}

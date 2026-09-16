@@ -1,0 +1,71 @@
+{
+  "id": "rick-recovery-validation-stage1",
+  "name": "Rick Recovery Validation — Stage 1",
+  "lane": "development",
+  "goal": "ORDINARY BOUNDARY (exact): fixture/sandbox based; restore into isolated temporary targets; no production overwrite; no destructive rollback; no deletion of live data; no infrastructure mutation; no external/customer data mutation. If live/destructive restore needed → STOP HUMAN_REQUIRED. BUSINESS_OPERATIONS_GATE remains CLOSED.",
+  "requirements": [
+    "fixture and sandbox recovery validation only",
+    "restore only into isolated temporary targets",
+    "no production overwrite",
+    "no live-data deletion",
+    "no production system mutation",
+    "no external or customer data mutation",
+    "commercial operational gate remains CLOSED",
+    "if live or harmful restore behavior is needed → STOP HUMAN_REQUIRED"
+  ],
+  "deliverables": [
+    "stage registered PLANNED with ordinary recovery bounds encoded",
+    "future implementation must stay inside ordinary bounds or escalate"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not grant Decision D live authority",
+    "do not enable commercial transaction controls",
+    "do not enable production rollout controls",
+    "do not alter standing-authority classification policy",
+    "do not alter Charter L3/L4 lists",
+    "do not perform real commercial actions",
+    "do not implement beyond registration unless separately authorized",
+    "do not overwrite production targets",
+    "do not delete live data",
+    "do not mutate production systems",
+    "do not mutate external or customer data",
+    "do not widen ordinary scope automatically",
+    "do not implement in the registration PR"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-recovery-validation-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-recovery-validation-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression"
+  ],
+  "expectedReportFields": [
+    "CLASSIFICATION: ORDINARY_DEVELOPMENT",
+    "ORDINARY_BOUNDS: FIXTURE_SANDBOX_ONLY",
+    "BUSINESS_OPERATIONS_GATE: CLOSED"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "Live/harmful restore needed → STOP HUMAN_REQUIRED; do not widen ordinary scope",
+  "requiresHumanReview": false,
+  "automatedReviewAllowed": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-recovery-validation/",
+    "scripts/rick-recovery-validation",
+    ".hermes/development/stages/rick-recovery-validation-stage1.json"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "src/lib/rick-business-operations-gate/gate-state.ts",
+    "rick/CHARTER.md"
+  ]
+}
