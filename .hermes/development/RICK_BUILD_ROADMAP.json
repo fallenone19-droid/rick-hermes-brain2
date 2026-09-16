@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T12:02:14.796Z",
-  "currentStageId": null,
+  "updatedAt": "2026-09-16T12:37:39.303Z",
+  "currentStageId": "rick-multi-ai-runtime-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1533,6 +1533,143 @@
       "reviewApproved": true
     },
     {
+      "id": "rick-multi-ai-runtime-stage1",
+      "name": "Rick Multi-AI Runtime — Stage 1 — Provider/Model Orchestration Foundation",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 566,
+      "dependsOn": [
+        "rick-auto-merge-safe-class-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-multi-ai-runtime-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-multi-ai-runtime-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-auto-merge-safe-class-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-multi-ai-runtime-stage1.json",
+      "notes": "PLANNED ordinary provider/model orchestration foundation. Model access does NOT grant authority. Routing must not bypass Approval Gate Ordering, Identity Boundary, Mutation Scope, or Action Verification. OpenAI Development Supervisor remains the independent reviewer. Standing-authority classified independently."
+    },
+    {
+      "id": "rick-permanent-agent-team-stage1",
+      "name": "Rick Permanent Agent Team — Stage 1 — Named Specialist Agents",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 567,
+      "dependsOn": [
+        "rick-multi-ai-runtime-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-permanent-agent-team-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-permanent-agent-team-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-multi-ai-runtime-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-permanent-agent-team-stage1.json",
+      "notes": "PLANNED ordinary permanent named specialist agents on Permanent Multi-Agent Supervisor. Permanent role ≠ permanent authority. No agent may self-upgrade authority, impersonate OWNER, or impersonate OpenAI Development Supervisor. Standing-authority classified independently."
+    },
+    {
+      "id": "rick-agent-collaboration-stage1",
+      "name": "Rick Agent Collaboration — Stage 1 — Bounded Specialist Handoffs",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 568,
+      "dependsOn": [
+        "rick-permanent-agent-team-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-agent-collaboration-stage1"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-agent-collaboration-stage1"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-permanent-agent-team-stage1"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-agent-collaboration-stage1.json",
+      "notes": "PLANNED ordinary bounded collaboration between permanent agents. One owner/controller per canonical stage. No uncontrolled agent spawning. Standing-authority classified independently."
+    },
+    {
+      "id": "rick-control-center-stage3-task-command-live-execution",
+      "name": "Rick Control Center Stage 3 — Task Command Live Execution",
+      "lane": "development",
+      "status": "PLANNED",
+      "sequence": 569,
+      "dependsOn": [
+        "rick-agent-collaboration-stage1"
+      ],
+      "humanGate": false,
+      "autoApprovalEligible": true,
+      "autoMergeEligible": true,
+      "allowedAutoContinue": true,
+      "hardwareGate": false,
+      "externalSetupGate": false,
+      "moneyGate": false,
+      "requiresHumanReview": false,
+      "automatedReviewAllowed": true,
+      "reviewAfter": true,
+      "smokeCommands": [
+        "npm run smoke:rick-control-center-stage3-task-command-live-execution"
+      ],
+      "auditCommands": [
+        "npm run audit:rick-control-center-stage3-task-command-live-execution"
+      ],
+      "regressionCommands": [
+        "npm run smoke:autonomy-enforcement",
+        "npm run security:regression",
+        "npm run smoke:rick-agent-collaboration-stage1",
+        "npm run smoke:rick-control-center-stage2"
+      ],
+      "stopConditions": [],
+      "stageSpecRef": "stages/rick-control-center-stage3-task-command-live-execution.json",
+      "notes": "PLANNED ordinary Control Center task-command live execution UI/workflow. Sensitive work must show HUMAN ATTENTION REQUIRED. No unrestricted shell UI; no key-material viewing; no automatic commercial transactions. Standing-authority classified independently."
+    },
+    {
       "smokeCommands": [
         "npm run smoke:rick-business-operations-gate-stage1"
       ],
@@ -1551,7 +1688,7 @@
       "status": "PLANNED",
       "sequence": 570,
       "dependsOn": [
-        "rick-auto-merge-safe-class-stage1"
+        "rick-control-center-stage3-task-command-live-execution"
       ],
       "humanGate": true,
       "autoApprovalEligible": false,
@@ -1563,7 +1700,7 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. DO NOT IMPLEMENT. DO NOT OPEN THE GATE. Current BUSINESS_OPERATIONS_GATE remains CLOSED. Opening the gate is never blanket authorization. Depends on rick-auto-merge-safe-class-stage1 (REGISTER ONLY; do not start BOG)."
+      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. DO NOT IMPLEMENT. DO NOT OPEN THE GATE. Current commercial operational gate remains CLOSED. Opening the gate is never blanket authorization. Depends on control-center-stage3 (ordinary queue). Do not auto-start."
     },
     {
       "smokeCommands": [],

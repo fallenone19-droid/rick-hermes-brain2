@@ -1,0 +1,96 @@
+{
+  "id": "rick-multi-ai-runtime-stage1",
+  "name": "Rick Multi-AI Runtime — Stage 1 — Provider/Model Orchestration Foundation",
+  "lane": "development",
+  "goal": "Build the provider/model orchestration foundation: registries, capability metadata, task→model routing, local/cloud execution abstraction, health/fallback, usage/token/call accounting, privacy/local-only constraints, and deterministic routing/selection provenance — without granting authority.",
+  "requirements": [
+    "canonical provider registry",
+    "canonical model registry",
+    "model capability metadata",
+    "task → model routing with capability matching",
+    "local/cloud execution abstraction",
+    "provider health state and model availability state",
+    "fallback routing with failure/fallback provenance",
+    "usage accounting; token/call accounting where available",
+    "cost estimation/accounting where available (estimate only — no purchasing)",
+    "privacy/local-only routing constraints",
+    "task requirements vs model capabilities",
+    "deterministic routing receipts and model-selection provenance",
+    "model/provider access does NOT grant authority",
+    "model routing does NOT bypass Approval Gate Ordering",
+    "model routing does NOT bypass Identity Boundary",
+    "model routing does NOT bypass Mutation Scope",
+    "model routing does NOT bypass Action Verification",
+    "no key material values in source or audits",
+    "no new paid subscription activation",
+    "OpenAI Development Supervisor remains independent reviewer — not replaced by a worker model",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "src/lib/rick-multi-ai-runtime/ module + fixtures",
+    "smoke/audit scripts",
+    "routing receipt + provenance types"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not alter Approval Gate Ordering policy",
+    "do not alter Instruction Precedence policy",
+    "do not alter Identity Boundary policy",
+    "do not alter merge-policy semantics",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls",
+    "do not alter customer-isolation boundaries",
+    "do not enable hourly no-work polling",
+    "do not place key material values in source or audits",
+    "do not replace OpenAI Development Supervisor with a worker model",
+    "do not bypass Approval Gate Ordering via model routing",
+    "do not bypass Identity Boundary via model routing",
+    "do not bypass Mutation Scope via model routing",
+    "do not bypass Action Verification via model routing",
+    "do not activate new paid subscriptions"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-multi-ai-runtime-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-multi-ai-runtime-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-auto-merge-safe-class-stage1"
+  ],
+  "expectedReportFields": [
+    "MULTI_AI_RUNTIME STAGE 1: PASS/FAIL",
+    "MODEL ACCESS != AUTHORITY: PASS/FAIL",
+    "OPENAI SUPERVISOR INDEPENDENT: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Models"
+  ],
+  "stopCondition": "PASS → auto-continue rick-permanent-agent-team-stage1",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-multi-ai-runtime/",
+    "src/lib/rick-models/",
+    "scripts/rick-multi-ai-runtime-stage1",
+    ".hermes/development/stages/rick-multi-ai-runtime-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

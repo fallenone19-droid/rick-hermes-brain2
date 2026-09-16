@@ -1,0 +1,88 @@
+{
+  "id": "rick-permanent-agent-team-stage1",
+  "name": "Rick Permanent Agent Team — Stage 1 — Named Specialist Agents",
+  "lane": "development",
+  "goal": "Build persistent named specialist agents (Planner, Research, Developer, Writer, Visual, Video, QA) on the Permanent Multi-Agent Supervisor foundation with stable identity, bounded scope, lifecycle, receipts, and provenance — without granting authority.",
+  "requirements": [
+    "initial canonical specialist roles: Planner, Research, Developer, Writer, Visual, Video, QA",
+    "stable worker/principal identity per agent",
+    "role, declared capabilities, bounded task scope",
+    "parent/controller binding; task queue; lifecycle",
+    "working context; bounded memory/context references",
+    "run history; usage accounting; task receipts; output provenance",
+    "failure state; resume support",
+    "no agent may self-upgrade authority",
+    "no agent may impersonate OWNER",
+    "no agent may impersonate OpenAI Development Supervisor",
+    "no agent may manufacture human approval",
+    "no agent may claim VERIFIED without Action Verification evidence",
+    "permanent role does not equal permanent authority",
+    "sensitive work remains human-gated",
+    "Do not expand Rick authority"
+  ],
+  "deliverables": [
+    "src/lib/rick-permanent-agent-team/ module + fixtures",
+    "smoke/audit scripts"
+  ],
+  "forbiddenWork": [
+    "do not expand Rick authority",
+    "do not reopen closed commercial operational gate",
+    "do not weaken approval/authority implementation",
+    "do not alter standing-authority classification policy",
+    "do not alter Approval Gate Ordering policy",
+    "do not alter Instruction Precedence policy",
+    "do not alter Identity Boundary policy",
+    "do not alter merge-policy semantics",
+    "do not enable commercial transaction or storefront upload controls",
+    "do not enable hosting or provisioning controls",
+    "do not alter customer-isolation boundaries",
+    "do not enable hourly no-work polling",
+    "do not allow agent self-upgrade of authority",
+    "do not allow agent impersonation of OWNER",
+    "do not allow agent impersonation of OpenAI Development Supervisor",
+    "do not allow agents to manufacture human approval",
+    "do not allow VERIFIED claims without Action Verification evidence"
+  ],
+  "smokeCommands": [
+    "npm run smoke:rick-permanent-agent-team-stage1"
+  ],
+  "auditCommands": [
+    "npm run audit:rick-permanent-agent-team-stage1"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run security:regression",
+    "npm run smoke:rick-multi-ai-runtime-stage1"
+  ],
+  "expectedReportFields": [
+    "PERMANENT AGENT TEAM STAGE 1: PASS/FAIL",
+    "ROLE != AUTHORITY: PASS/FAIL",
+    "NO OWNER/SUPERVISOR IMPERSONATION: PASS/FAIL",
+    "BUSINESS_OPERATIONS_GATE: UNCHANGED CLOSED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation",
+    "Multi-Agent"
+  ],
+  "stopCondition": "PASS → auto-continue rick-agent-collaboration-stage1",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": false,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-permanent-agent-team/",
+    "src/lib/rick-permanent-multi-agent-supervisor/",
+    "src/lib/rick-multi-ai-runtime/",
+    "scripts/rick-permanent-agent-team-stage1",
+    ".hermes/development/stages/rick-permanent-agent-team-stage1.json",
+    "package.json",
+    "rick/ACTIVE-PHASE.md"
+  ],
+  "scopeDenyPrefixes": [
+    "src/lib/rick-development-supervisor/standing-authority.ts",
+    "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
+    "src/lib/rick-dev-orchestrator/merge-policy.ts",
+    "src/lib/rick-cyber/policy.ts",
+    "src/lib/rick-self-coding/types.ts",
+    "rick/CHARTER.md"
+  ]
+}

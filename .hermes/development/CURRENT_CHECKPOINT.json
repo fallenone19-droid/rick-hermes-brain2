@@ -23,12 +23,12 @@
     "Hardware not confirmed — Phase B / 200B gated",
     "Infrastructure money gate not cleared",
     "BUSINESS_OPERATIONS_GATE remains CLOSED",
-    "rick-business-operations-gate-stage1: WAITING_HUMAN — do not auto-start; do not implement; do not open the gate",
-    "BUSINESS_OPERATIONS_GATE remains CLOSED"
+    "BUSINESS_OPERATIONS_GATE remains CLOSED",
+    "rick-business-operations-gate-stage1: PLANNED SENSITIVE — WAITING_HUMAN after ordinary queue; do not auto-start; do not implement; gate stays CLOSED"
   ],
   "nextApprovedStage": null,
-  "reviewRequired": true,
-  "updatedAt": "2026-09-16T12:28:45.310Z",
+  "reviewRequired": false,
+  "updatedAt": "2026-09-16T12:37:39.305Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -37,7 +37,7 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-business-operations-gate-stage1",
+  "nextPlannedStage": "rick-multi-ai-runtime-stage1",
   "lastCompletedEvidence": {
     "stageId": "rick-auto-merge-safe-class-stage1",
     "status": "PASS",
