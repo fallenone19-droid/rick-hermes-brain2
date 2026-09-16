@@ -1,6 +1,6 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T21:55:20.381Z",
+  "updatedAt": "2026-09-16T22:13:43.508Z",
   "currentStageId": "rick-host-perimeter-attestation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
@@ -1754,7 +1754,7 @@
       "requiresHumanReview": true,
       "automatedReviewAllowed": true,
       "reviewAfter": true,
-      "notes": "PASS / COMPLETED — PR #81 foundation; CANONICAL_GATE_STATE=CLOSED; GATE_OPEN_DECISION_C=KEEP_CLOSED; LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO; TENANT_ISOLATION_VERIFIED=NO. Do not open BOG. Live-ops prerequisites registered after this stage.",
+      "notes": "PASS / COMPLETED — PR #81 foundation; CANONICAL_GATE_STATE=CLOSED; GATE_OPEN_DECISION_C=KEEP_CLOSED; LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO; TENANT_ISOLATION_VERIFIED=NO. Do not open BOG. Live-ops prerequisites registered after this stage. | PR#84 post-merge PASS merge=24b6ddbc190f083b5f0112da81ed8f5a36119a55 review=sup_1ed01e1f3fade1a5 hash=f5c847a37879eaa9b350e9f78b59372ed17e4c9e99ba20b87d483b730e9b65fc NEXT=rick-host-perimeter-attestation-stage1 WAITING_HUMAN (do not implement).",
       "completedAt": "2026-09-16T21:20:00.000Z",
       "reviewApproved": true
     },

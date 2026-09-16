@@ -6,8 +6,8 @@
   "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_14979161d6f0b633",
-  "lastReviewedDiffHash": "2ca1bc82f4f1b3162445df73c9701ad7f722a2890e2d8189018ec5e7a5b07ae4",
+  "lastReviewId": "sup_1ed01e1f3fade1a5",
+  "lastReviewedDiffHash": "f5c847a37879eaa9b350e9f78b59372ed17e4c9e99ba20b87d483b730e9b65fc",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -33,19 +33,21 @@
   "nextStageId": "rick-host-perimeter-attestation-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "detail": "NEXT=rick-host-perimeter-attestation-stage1 SENSITIVE_HUMAN_REQUIRED — registration complete; STOP before implementation; human review packet required. BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED.",
-    "at": "2026-09-16T21:55:21.591Z"
+    "detail": "PR#84 post-merge PASS. ROADMAP_REGISTRATION_STATUS=PASS. NEXT=rick-host-perimeter-attestation-stage1 SENSITIVE_HUMAN_REQUIRED — HUMAN_REVIEW_PACKET only; do NOT implement; do NOT mutate firewall/network. BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED.",
+    "at": "2026-09-16T22:13:43.508Z"
   },
   "knownLimitations": [
+    "ENUM:PR84_POST_MERGE_PASS",
     "ENUM:LIVE_OPS_PREREQUISITES_REGISTERED",
+    "ENUM:ROADMAP_REGISTRATION_PASS",
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_C_KEEP_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
     "ENUM:NEXT_HOST_PERIMETER_WAITING_HUMAN",
-    "ENUM:DO_NOT_AUTO_IMPLEMENT_SENSITIVE",
+    "ENUM:DO_NOT_IMPLEMENT_STAGE_580",
     "ENUM:HOURLY_POLLING_OFF",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:REGISTRATION_ONLY_NO_IMPLEMENTATION"
+    "ENUM:EXTERNAL_OPS_VERIFICATION_REQUIRED"
   ],
-  "updatedAt": "2026-09-16T21:55:21.591Z"
+  "updatedAt": "2026-09-16T22:13:43.510Z"
 }

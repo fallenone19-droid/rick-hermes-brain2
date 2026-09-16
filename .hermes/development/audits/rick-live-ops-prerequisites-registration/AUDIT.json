@@ -1,0 +1,13 @@
+{
+  "stageId": "rick-live-ops-prerequisites-registration",
+  "status": "PASS",
+  "pr": 84,
+  "mergeCommit": "24b6ddbc190f083b5f0112da81ed8f5a36119a55",
+  "openAIReviewId": "sup_1ed01e1f3fade1a5",
+  "approvedDiffHash": "f5c847a37879eaa9b350e9f78b59372ed17e4c9e99ba20b87d483b730e9b65fc",
+  "mergedHashVerification": "PASS",
+  "openaiReviewBinding": "PASS",
+  "nextStage": "rick-host-perimeter-attestation-stage1",
+  "businessOperationsGate": "CLOSED",
+  "completedAt": "2026-09-16T22:13:43.508Z"
+}

@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-business-operations-gate-stage1",
+  "lastStage": "rick-live-ops-prerequisites-registration",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -20,18 +20,17 @@
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_C_KEEP_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:LIVE_OPS_PREREQUISITES_REGISTERED",
+    "ENUM:PR84_POST_MERGE_PASS",
+    "ENUM:ROADMAP_REGISTRATION_PASS",
     "ENUM:WAITING_HUMAN:rick-host-perimeter-attestation-stage1",
+    "ENUM:DO_NOT_IMPLEMENT_STAGE_580",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:DEFERRED:learning-system-phase-b",
-    "ENUM:DEFERRED:etsy-stage2-2",
-    "ENUM:DEFERRED:meta-live-acceptance",
-    "ENUM:DEFERRED:infrastructure-money-gate"
+    "ENUM:EXTERNAL_OPS_VERIFICATION_REQUIRED",
+    "ENUM:HOURLY_POLLING_OFF"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-16T21:55:21.592Z",
+  "updatedAt": "2026-09-16T22:13:43.508Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -42,17 +41,18 @@
   },
   "nextPlannedStage": "rick-host-perimeter-attestation-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-business-operations-gate-stage1",
+    "stageId": "rick-live-ops-prerequisites-registration",
     "status": "PASS",
-    "mergedPr": 81,
-    "mergeCommit": "b939bbf76b83dacdd4b30e621b338ec7536c97a4",
-    "canonicalGateState": "CLOSED",
+    "mergedPr": 84,
+    "mergeCommit": "24b6ddbc190f083b5f0112da81ed8f5a36119a55",
+    "openAIReviewId": "sup_1ed01e1f3fade1a5",
+    "approvedDiffHash": "f5c847a37879eaa9b350e9f78b59372ed17e4c9e99ba20b87d483b730e9b65fc",
+    "mergedHashVerification": "PASS",
+    "openaiReviewBinding": "PASS",
+    "nextStage": "rick-host-perimeter-attestation-stage1",
+    "implementationStarted": false,
     "decisionC": "KEEP_CLOSED",
     "decisionD": "NOT_AUTHORIZED",
-    "authorityExpansion": "NO",
-    "tenantIsolationVerified": "NO",
-    "realBusinessActionsExecuted": "NO",
-    "liveOpsRegistration": "PASS",
-    "nextAfterRegistration": "rick-host-perimeter-attestation-stage1"
+    "businessOperationsGate": "CLOSED"
   }
 }
