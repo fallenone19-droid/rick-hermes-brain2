@@ -214,40 +214,33 @@ export function createSingleOperatorContext(
 }
 
 /**
- * Trusted multi-tenant (or fixture) context constructor.
- * Mode is taken from resolveTenancyMode() unless explicitly constructing fixtures
- * under test with allowOnlyFixtures — still does NOT self-enable process MT mode.
- * When process mode is SINGLE_OPERATOR, MT contexts are only allowed for fixtures
- * in tests (TEST_FIXTURE provenance); production MT requires trusted mode already set.
+ * Production tenant-context constructor.
+ * CONTEXT_CONSTRUCTION ≠ TENANCY_MODE_ACTIVATION.
+ * Does not accept force flags. Requires process tenancyMode already
+ * MULTI_TENANT_ENFORCEMENT (C1 never wires production MT activation).
  */
 export function createTenantContext(
-  input: ContextConstructionInput & {
-    /** If true, construct under MULTI_TENANT_ENFORCEMENT for fixture tests without enabling process mode. */
-    forceMultiTenantForFixtureTest?: boolean;
-  },
+  input: ContextConstructionInput,
 ): ContextValidationResult {
-  const processMode = resolveTenancyMode();
-  let mode: TenancyMode = processMode;
-
-  if (input.forceMultiTenantForFixtureTest) {
-    if (input.allowOnlyFixtures !== true) {
-      return denyDetail(
-        "TENANCY_MODE_INVALID",
-        "forceMultiTenantForFixtureTest requires allowOnlyFixtures",
-      );
-    }
-    mode = "MULTI_TENANT_ENFORCEMENT";
-  } else if (processMode !== "MULTI_TENANT_ENFORCEMENT") {
-    // Do not silently construct MT context under SINGLE_OPERATOR without fixture force
+  const smuggledForce = (input as { forceMultiTenantForFixtureTest?: unknown })
+    .forceMultiTenantForFixtureTest;
+  if (smuggledForce != null) {
     return denyDetail(
       "TENANCY_MODE_INVALID",
-      "MULTI_TENANT_ENFORCEMENT not enabled; use createSingleOperatorContext or fixture force",
+      "forceMultiTenantForFixtureTest is not accepted on production createTenantContext",
     );
   }
 
-  // Caller-supplied tenancyMode field (if smuggled on input) is ignored
+  const processMode = resolveTenancyMode();
+  if (processMode !== "MULTI_TENANT_ENFORCEMENT") {
+    return denyDetail(
+      "TENANCY_MODE_INVALID",
+      "MULTI_TENANT_ENFORCEMENT not enabled; C1 does not activate MT mode",
+    );
+  }
+
   const smuggled = (input as { tenancyMode?: unknown }).tenancyMode;
-  if (smuggled != null && smuggled !== mode) {
+  if (smuggled != null && smuggled !== "MULTI_TENANT_ENFORCEMENT") {
     return denyDetail(
       "TENANCY_MODE_INVALID",
       "caller-supplied tenancyMode cannot activate or override mode",
@@ -259,7 +252,7 @@ export function createTenantContext(
   }
 
   return buildValidated(
-    mode,
+    "MULTI_TENANT_ENFORCEMENT",
     { ...input, allowOnlyFixtures: input.allowOnlyFixtures ?? true },
     input.allowOnlyFixtures === false
       ? "TRUSTED_INTERNAL_TENANT"
@@ -271,12 +264,11 @@ export function createTenantContext(
 
 /**
  * Replace context: requires NEW validation; may record parentContextId.
- * Cannot change tenant without explicit new validation of new tenantId.
+ * No force-flag path. MT replacement requires process MT mode already set.
  */
 export function replaceTenantContext(
   prior: TrustedTenantSecurityContext,
   nextInput: ContextConstructionInput,
-  opts?: { forceMultiTenantForFixtureTest?: boolean },
 ): ContextValidationResult {
   if (!isTrustedTenantContext(prior)) {
     return denyDetail("UNTRUSTED_CONTEXT", "prior context not trusted");
@@ -285,13 +277,46 @@ export function replaceTenantContext(
     ...nextInput,
     parentContextId: prior.contextId,
   };
-  if (prior.tenancyMode === "SINGLE_OPERATOR" && !opts?.forceMultiTenantForFixtureTest) {
+  if (prior.tenancyMode === "SINGLE_OPERATOR") {
     return createSingleOperatorContext(withParent);
   }
   return createTenantContext({
     ...withParent,
-    forceMultiTenantForFixtureTest: opts?.forceMultiTenantForFixtureTest,
     allowOnlyFixtures: nextInput.allowOnlyFixtures,
+  });
+}
+
+/**
+ * @internal Test-only — import via `./testing`, never from production index/facade.
+ * Builds MULTI_TENANT_ENFORCEMENT fixture context without flipping process mode.
+ */
+export function createMultiTenantFixtureContextForTests(
+  input: ContextConstructionInput,
+): ContextValidationResult {
+  if (!input.tenantId?.trim()) {
+    return denyDetail("TENANT_CONTEXT_MISSING", "tenantId required");
+  }
+  return buildValidated(
+    "MULTI_TENANT_ENFORCEMENT",
+    { ...input, allowOnlyFixtures: true },
+    "TEST_FIXTURE",
+    "createFixtureMultiTenantContext",
+    "TEST_ONLY",
+  );
+}
+
+/** @internal Test-only replacement with parentContextId. */
+export function replaceWithMultiTenantFixtureContextForTests(
+  prior: TrustedTenantSecurityContext,
+  nextInput: ContextConstructionInput,
+): ContextValidationResult {
+  if (!isTrustedTenantContext(prior)) {
+    return denyDetail("UNTRUSTED_CONTEXT", "prior context not trusted");
+  }
+  return createMultiTenantFixtureContextForTests({
+    ...nextInput,
+    parentContextId: prior.contextId,
+    allowOnlyFixtures: true,
   });
 }
 

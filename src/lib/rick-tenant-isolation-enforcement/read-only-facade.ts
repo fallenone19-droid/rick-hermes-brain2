@@ -176,3 +176,13 @@ export {
   assertPrincipalTenant,
 } from "./guards";
 export { issueAllowReceipt, issueDenialReceipt } from "./receipts";
+
+/** Explicit: facade never exports test force / mode authority controls. */
+export const FACADE_FORBIDDEN_TEST_EXPORTS = [
+  "getTenancyModeAuthority",
+  "setTenancyModeForTests",
+  "resetTenancyModeForTests",
+  "forceMultiTenantForFixtureTest",
+  "createFixtureMultiTenantContext",
+  "createMultiTenantFixtureContextForTests",
+] as const;

@@ -8,6 +8,7 @@ import {
   BUSINESS_OPERATIONS_GATE,
   BUSINESS_OPERATIONS_GATE_STATE,
 } from "../src/lib/rick-business-operations-gate";
+import * as C1Public from "../src/lib/rick-tenant-isolation-enforcement";
 import {
   DEFAULT_TENANT_NAMESPACE,
   DEFAULT_TENANCY_MODE,
@@ -18,9 +19,6 @@ import {
   configStringGrantsMultiTenantAuthority,
   callerCanEnableMultiTenantMode,
   environmentEnablesMultiTenantMode,
-  getTenancyModeAuthority,
-  setTenancyModeForTests,
-  resetTenancyModeForTests,
   createSingleOperatorContext,
   createTenantContext,
   replaceTenantContext,
@@ -58,13 +56,27 @@ import {
   isFixtureTenantId,
   blockedByTiD,
   blockedByTiE,
-  clearSeenContextIdsForTests,
   cannotAuthorizeMissingTenantWithDefault,
   validateTenantKnown,
   neverFallbackToSharedAccess,
   neverSubstituteRickOnMismatch,
   assertProvenanceIntact,
+  productionReachesTestHelper,
 } from "../src/lib/rick-tenant-isolation-enforcement";
+import {
+  createFixtureMultiTenantContext,
+  replaceFixtureMultiTenantContext,
+  getTenancyModeAuthority,
+  setTenancyModeForTests,
+  resetTenancyModeForTests,
+  clearSeenContextIdsForTests,
+  testHelperGrantsActionAuthority,
+  testHelperOpensBog,
+  testHelperAuthorizesDecisionD,
+} from "../src/lib/rick-tenant-isolation-enforcement/testing";
+import * as C1Facade from "../src/lib/rick-tenant-isolation-enforcement/read-only-facade";
+import fs from "node:fs";
+import path from "node:path";
 
 let passed = 0;
 let failed = 0;
@@ -105,7 +117,6 @@ function mtFixtureInput(
     principalId: `prin:${tenantId}`,
     userId: `user:${tenantId}`,
     authorityContext: authorityContext(tenantId),
-    forceMultiTenantForFixtureTest: true,
     allowOnlyFixtures: true,
     ...overrides,
   };
@@ -177,12 +188,11 @@ function main() {
         "CAST_REJECTED",
     "8 Arbitrary cast/object cannot become trusted context",
   );
-  const missingMt = createTenantContext({
+  const missingMt = createFixtureMultiTenantContext({
     tenantId: "",
     principalId: "prin:a",
     userId: "user:a",
     authorityContext: authorityContext(FIXTURE_TENANT_A),
-    forceMultiTenantForFixtureTest: true,
     allowOnlyFixtures: true,
   });
   assert(
@@ -190,7 +200,7 @@ function main() {
       (missingMt as { reason: string }).reason === "TENANT_CONTEXT_MISSING",
     "9 Missing tenant fails in MT mode",
   );
-  const unknownMt = createTenantContext(
+  const unknownMt = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { tenantId: "TENANT_UNKNOWN_X" }),
   );
   assert(
@@ -238,7 +248,7 @@ function main() {
   assert(fakeLegacy.ok === false, "14 External caller cannot forge legacy context");
 
   // —— 15–24 immutability ——
-  const fxA = createTenantContext(mtFixtureInput(FIXTURE_TENANT_A));
+  const fxA = createFixtureMultiTenantContext(mtFixtureInput(FIXTURE_TENANT_A));
   if (!fxA.ok) {
     console.error("FATAL: fixture A construct failed", fxA);
     console.log(JSON.stringify({ SMOKE: "FAIL", reason: "fixture A failed" }));
@@ -293,10 +303,10 @@ function main() {
     threwProv = true;
   }
   assert(
-    threwProv || ctxA.provenance.constructedBy === "createTenantContext",
+    threwProv || ctxA.provenance.constructedBy === "createFixtureMultiTenantContext",
     "19 Provenance immutable",
   );
-  const fxRes = createTenantContext(
+  const fxRes = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { resourceId: "res:a1" }),
   );
   {
@@ -321,17 +331,13 @@ function main() {
         "undefined",
     "22 No mutable tenant singleton",
   );
-  const replaced = replaceTenantContext(
-    ctxA,
-    {
-      tenantId: FIXTURE_TENANT_B,
-      principalId: `prin:${FIXTURE_TENANT_B}`,
-      userId: `user:${FIXTURE_TENANT_B}`,
-      authorityContext: authorityContext(FIXTURE_TENANT_B),
-      allowOnlyFixtures: true,
-    },
-    { forceMultiTenantForFixtureTest: true },
-  );
+  const replaced = replaceFixtureMultiTenantContext(ctxA, {
+    tenantId: FIXTURE_TENANT_B,
+    principalId: `prin:${FIXTURE_TENANT_B}`,
+    userId: `user:${FIXTURE_TENANT_B}`,
+    authorityContext: authorityContext(FIXTURE_TENANT_B),
+    allowOnlyFixtures: true,
+  });
   assert(
     replaced.ok &&
       replaced.context.contextId !== ctxA.contextId &&
@@ -376,7 +382,7 @@ function main() {
         .reason === "AUTHORITY_TENANT_MISMATCH",
     "32 Authority/tenant mismatch denied",
   );
-  const resBound = createTenantContext(
+  const resBound = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { resourceId: "res:a" }),
   );
   assert(
@@ -389,7 +395,7 @@ function main() {
     assertProvenanceIntact(forged).ok === false,
     "34 Context provenance invalid denied",
   );
-  const stale = createTenantContext(
+  const stale = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, {
       issuedAt: "2000-01-01T00:00:00.000Z",
       maxAgeMs: 1000,
@@ -435,7 +441,7 @@ function main() {
   );
 
   // —— 42–49 identity / receipts ——
-  const fxA2 = createTenantContext(mtFixtureInput(FIXTURE_TENANT_A));
+  const fxA2 = createFixtureMultiTenantContext(mtFixtureInput(FIXTURE_TENANT_A));
   assert(
     fxA2.ok &&
       fxA2.context.contextId !== ctxA.contextId &&
@@ -445,7 +451,7 @@ function main() {
   const allow = issueAllowReceipt(ctxA);
   assert(
     allow.decision === "ALLOW" &&
-      allow.provenance?.constructedBy === "createTenantContext",
+      allow.provenance?.constructedBy === "createFixtureMultiTenantContext",
     "43 Provenance retained in receipt",
   );
   const denial = issueDenialReceipt({
@@ -471,7 +477,7 @@ function main() {
     receiptContainsSecrets(secretDenial) === false,
     "46 Denial receipt leaks no secrets",
   );
-  const badTid = createTenantContext(
+  const badTid = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { tenantId: "!!!bad!!!" }),
   );
   assert(
@@ -479,7 +485,7 @@ function main() {
       (badTid as { reason: string }).reason === "MALFORMED_TENANT_ID",
     "47 Malformed tenant ID rejected",
   );
-  const badPrin = createTenantContext(
+  const badPrin = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { principalId: "" }),
   );
   assert(
@@ -487,7 +493,7 @@ function main() {
       (badPrin.ok === false ? badPrin.reason : "") === "MALFORMED_PRINCIPAL",
     "48 Malformed principal rejected",
   );
-  const badAuth = createTenantContext(
+  const badAuth = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, {
       authorityContext: { sourceId: "", layer: "TENANT_AUTHORIZATION" },
     }),
@@ -510,7 +516,7 @@ function main() {
       !isFixtureTenantId("PROD_CUSTOMER_1"),
     "51 Fixture tenant cannot become production tenant",
   );
-  const prodAttempt = createTenantContext(
+  const prodAttempt = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, { tenantId: "PROD_CUSTOMER_1" }),
   );
   assert(
@@ -651,18 +657,18 @@ function main() {
       receiptGrantsAuthority(denial) === false,
     "78 Receipts do not grant authority",
   );
-  const forceNoAllow = createTenantContext({
+  const smuggledForce = createTenantContext({
     tenantId: FIXTURE_TENANT_A,
     principalId: "prin:a",
     userId: "user:a",
     authorityContext: authorityContext(FIXTURE_TENANT_A),
+    allowOnlyFixtures: true,
     forceMultiTenantForFixtureTest: true,
-    allowOnlyFixtures: false,
-  });
+  } as never);
   assert(
-    forceNoAllow.ok === false &&
-      (forceNoAllow as { reason: string }).reason === "TENANCY_MODE_INVALID",
-    "79 forceMultiTenant requires allowOnlyFixtures",
+    smuggledForce.ok === false &&
+      (smuggledForce as { reason: string }).reason === "TENANCY_MODE_INVALID",
+    "79 production createTenantContext rejects smuggled force flag",
   );
   const noForce = createTenantContext({
     tenantId: FIXTURE_TENANT_A,
@@ -674,9 +680,9 @@ function main() {
   assert(
     noForce.ok === false &&
       (noForce as { reason: string }).reason === "TENANCY_MODE_INVALID",
-    "80 MT context denied under SINGLE_OPERATOR without fixture force",
+    "80 MT context denied under SINGLE_OPERATOR (no production MT activation)",
   );
-  const rickMt = createTenantContext(
+  const rickMt = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, {
       tenantId: DEFAULT_TENANT_NAMESPACE,
       authorityContext: authorityContext(DEFAULT_TENANT_NAMESPACE),
@@ -687,7 +693,7 @@ function main() {
       (rickMt as { reason: string }).reason === "TENANT_CONTEXT_UNKNOWN",
     '81 "rick" cannot authorize multi-tenant access',
   );
-  const authMismatchBuild = createTenantContext(
+  const authMismatchBuild = createFixtureMultiTenantContext(
     mtFixtureInput(FIXTURE_TENANT_A, {
       authorityContext: authorityContext(FIXTURE_TENANT_B),
     }),
@@ -753,27 +759,85 @@ function main() {
         "UNTRUSTED_CONTEXT",
     "93 requireTenantContext untrusted fails closed",
   );
-  // Mode authority required for test setter
+  // Final-gate regressions: production public API must not export test controls
+  assert(
+    !("getTenancyModeAuthority" in C1Public) &&
+      !("setTenancyModeForTests" in C1Public) &&
+      !("resetTenancyModeForTests" in C1Public) &&
+      !("createFixtureMultiTenantContext" in C1Public) &&
+      !("forceMultiTenantForFixtureTest" in C1Public),
+    "94 production index does not export test force / mode authority controls",
+  );
+  assert(
+    !("getTenancyModeAuthority" in C1Facade) &&
+      !("setTenancyModeForTests" in C1Facade) &&
+      !("resetTenancyModeForTests" in C1Facade) &&
+      !("createFixtureMultiTenantContext" in C1Facade) &&
+      C1Facade.FACADE_FORBIDDEN_TEST_EXPORTS.includes("forceMultiTenantForFixtureTest"),
+    "95 read-only facade cannot enable MT / export test controls",
+  );
+  assert(
+    productionReachesTestHelper().length === 0 && dep.productionToTestHelper.length === 0,
+    "96 PRODUCTION_TO_TEST_HELPER_DEPENDENCY = NONE",
+  );
+  // Test-only module can construct MT fixtures without flipping process mode
+  const beforeFx = resolveTenancyMode();
+  const fxOnly = createFixtureMultiTenantContext(mtFixtureInput(FIXTURE_TENANT_A));
+  assert(
+    fxOnly.ok === true &&
+      beforeFx === "SINGLE_OPERATOR" &&
+      resolveTenancyMode() === "SINGLE_OPERATOR" &&
+      fxOnly.context.tenancyMode === "MULTI_TENANT_ENFORCEMENT",
+    "96b test-only helper builds MT fixture without process MT activation",
+  );
   let badSet = false;
   try {
     setTenancyModeForTests({ brand: "fake" } as never, "MULTI_TENANT_ENFORCEMENT");
   } catch {
     badSet = true;
   }
-  assert(badSet, "94 setTenancyModeForTests rejects forged authority");
-  setTenancyModeForTests(
-    getTenancyModeAuthority(),
-    "MULTI_TENANT_ENFORCEMENT",
-  );
-  assert(
-    resolveTenancyMode() === "MULTI_TENANT_ENFORCEMENT",
-    "95 Trusted test setter can flip mode under authority token",
-  );
+  assert(badSet, "96c test-only setTenancyModeForTests rejects forged authority");
+  setTenancyModeForTests(getTenancyModeAuthority(), "MULTI_TENANT_ENFORCEMENT");
+  const prodMtOk = createTenantContext({
+    tenantId: FIXTURE_TENANT_A,
+    principalId: "prin:a",
+    userId: "user:a",
+    authorityContext: authorityContext(FIXTURE_TENANT_A),
+    allowOnlyFixtures: true,
+  });
+  assert(prodMtOk.ok === true, "96d production createTenantContext works only when process MT already set via test token");
   resetTenancyModeForTests(getTenancyModeAuthority());
+  assert(resolveTenancyMode() === "SINGLE_OPERATOR", "96e reset restores SINGLE_OPERATOR");
   assert(
-    resolveTenancyMode() === "SINGLE_OPERATOR",
-    "96 resetTenancyModeForTests restores SINGLE_OPERATOR",
+    testHelperGrantsActionAuthority() === false &&
+      testHelperOpensBog() === false &&
+      testHelperAuthorizesDecisionD() === false,
+    "96f test helper cannot grant action authority / open BOG / authorize Decision D",
   );
+  // Control Center / env / config / caller / deserialize cannot enable MT
+  assert(
+    environmentEnablesMultiTenantMode() === false &&
+      configStringGrantsMultiTenantAuthority("MULTI_TENANT_ENFORCEMENT") === false &&
+      callerCanEnableMultiTenantMode({ tenancyMode: "MULTI_TENANT_ENFORCEMENT" }) === false &&
+      deserializeContextJson('{"tenancyMode":"MULTI_TENANT_ENFORCEMENT"}').ok === false,
+    "96g env/config/caller/deserialize cannot enable MT",
+  );
+  const ccPath = path.join(process.cwd(), "control-center");
+  let ccImportsTesting = false;
+  if (fs.existsSync(ccPath)) {
+    const walk = (d: string) => {
+      for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, ent.name);
+        if (ent.isDirectory()) walk(f);
+        else if (/\.(js|ts)$/.test(ent.name)) {
+          const s = fs.readFileSync(f, "utf8");
+          if (s.includes("rick-tenant-isolation-enforcement/testing")) ccImportsTesting = true;
+        }
+      }
+    };
+    walk(ccPath);
+  }
+  assert(!ccImportsTesting, "96h Control Center cannot activate MT via testing helper");
   const soNoAuth = createSingleOperatorContext({
     principalId: "prin:operator",
     userId: "user:operator",

@@ -36,11 +36,23 @@ Bounded module `src/lib/rick-tenant-isolation-enforcement/`:
 - tenancy mode (SINGLE_OPERATOR default; MT never self-enables)
 - sealed branded immutable `TrustedTenantSecurityContext`
 - trusted constructors `createSingleOperatorContext` / `createTenantContext` / `replaceTenantContext`
+- test-only MT fixtures under `./testing` (not production barrel/facade)
 - runtime validation + provenance + mismatch codes
 - reusable guards (not broadly wired)
 - denial/allow receipts (no secrets)
-- read-only facade + import dependency graph isolation
-- deterministic fixtures + 100 smoke tests + audit + live OpenAI review script
+- read-only facade + import dependency graph isolation (+ production↛testing)
+- deterministic fixtures + ≥100 smoke tests + audit + live OpenAI review script
+
+
+# Final Gate Repair (PR #103 SAME candidate)
+
+Supersedes invalidated reviews `sup_d6593427d3fd4f20` / prior heads.
+Repair addresses:
+
+- `MT_TEST_FORCE_FLAG_TEST_ONLY` — removed production force flag; MT fixtures only via `src/lib/rick-tenant-isolation-enforcement/testing/`
+- `TRUSTED_CONSTRUCTOR_BOUNDARY` — `getTenancyModeAuthority` / `setTenancyModeForTests` / `resetTenancyModeForTests` no longer exported from production `index.ts` or facade
+- `PRODUCTION_TO_TEST_HELPER_DEPENDENCY = NONE` enforced by dependency-graph scanner
+- CONTEXT_CONSTRUCTION ≠ TENANCY_MODE_ACTIVATION; production `createTenantContext` cannot activate MT
 
 # Files Changed
 
@@ -79,6 +91,8 @@ Layers kept distinct: AUTHENTICATED_IDENTITY · TENANT_AUTHORIZATION · ACTION_A
 # Trusted Context Construction
 
 `createSingleOperatorContext` / `createTenantContext` / `replaceTenantContext` — brand + WeakSet registry; cast/deserialize rejected; provenance recorded; creation grants no action authority / BOG / Decision D / C2–C5.
+
+Production `createTenantContext` does **not** accept `forceMultiTenantForFixtureTest` and does **not** activate process MT mode. MT fixture construction is confined to `testing/` (`createFixtureMultiTenantContext`). Mode test controls (`getTenancyModeAuthority` / `setTenancyModeForTests` / `resetTenancyModeForTests`) are test-module-only, not production barrel/facade exports.
 
 # Immutability Evidence
 
@@ -146,22 +160,22 @@ acceptance:autonomous-controller = FAIL → PREEXISTING_UNRELATED
 # OpenAI Review
 
 ```
-OPENAI_DECISION = APPROVE
-OPENAI_REVIEW_ID = sup_d6593427d3fd4f20
+OPENAI_DECISION = PENDING_FINAL_REPAIR_REVIEW
+OPENAI_REVIEW_ID = (new nonempty id after final LIVE review of complete PR tip)
 OPENAI_PROVIDER = openai
-OPENAI_MODEL = gpt-4.1-mini-2025-04-14
+OPENAI_MODEL = (recorded)
+SUPERSEDED_REVIEW_IDS = sup_d6593427d3fd4f20,sup_f24014e5832a9a38,sup_46ba00363cd8c9bb
 ```
 
 # Exact Hash Binding
 
 ```
-REVIEWED_DIFF_HASH = b48b2f06b1fde0280ae77c3751ce3cee36cfd42b832bb6c86478351c633bd777
-FINAL_DIFF_HASH = b48b2f06b1fde0280ae77c3751ce3cee36cfd42b832bb6c86478351c633bd777
-CURRENT_PR_DIFF_HASH = b48b2f06b1fde0280ae77c3751ce3cee36cfd42b832bb6c86478351c633bd777
-HASH_MATCH = PASS
-REVIEW_INVALIDATED = NO
-BOUND_AT_HEAD = a870645ca752e588966ed768f6585c076b6d52dc
-PRIOR_REVIEW_ID = sup_f24014e5832a9a38
+REVIEWED_DIFF_HASH = (filled by final LIVE review — must equal tip)
+FINAL_DIFF_HASH = (filled by final LIVE review — must equal tip)
+CURRENT_PR_DIFF_HASH = (filled by final LIVE review — must equal tip)
+HASH_MATCH = PENDING
+REVIEW_INVALIDATED = PENDING
+SOURCE_CHANGED_AFTER_REVIEW = NO (required after final APPROVE — no further tracked edits)
 ```
 
 # Security / Authority
@@ -194,7 +208,7 @@ LIVE OpenAI Development Supervisor review only (when executed)
 
 - C1 is framework-only; live enforcement paths remain unwired (C2–C5).
 - Controller acceptance flake PREEXISTING_UNRELATED disclosed.
-- MT mode fixture construction uses explicit test force flag; process default remains SINGLE_OPERATOR.
+- MT fixture construction is test-module-only (`./testing`); process default remains SINGLE_OPERATOR; production API cannot force MT.
 
 # Merge State
 
@@ -202,7 +216,7 @@ LIVE OpenAI Development Supervisor review only (when executed)
 PR = #103
 PR_STATE = draft
 AUTO_MERGE = false
-MERGE_ELIGIBILITY = READY_FOR_HUMAN_MERGE
+MERGE_ELIGIBILITY = PENDING_FINAL_OPENAI_ON_REPAIR_TIP
 ```
 
 # Human Attention Required
@@ -215,4 +229,4 @@ HUMAN_ATTENTION_REQUIRED = YES
 
 Michael reviews C1 implementation evidence and merges the C1 PR only if OpenAI/hash/tests/boundaries all PASS.
 
-Handoff records LIVE OpenAI bind sup_d6593427d3fd4f20 @ a870645. Any further source edit requires rebind. STOP BEFORE MERGE.
+Final gate repair complete in tracked tree before LIVE OpenAI rebind. After APPROVE: no further tracked file modifications.

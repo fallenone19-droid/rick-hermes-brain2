@@ -138,7 +138,8 @@ export function assertParentDoesNotInheritSiblingTenant(
   if (
     child.tenantId !== parent.tenantId &&
     child.provenance.constructedBy !== "createTenantContext" &&
-    child.provenance.constructedBy !== "createSingleOperatorContext"
+    child.provenance.constructedBy !== "createSingleOperatorContext" &&
+    child.provenance.constructedBy !== "createFixtureMultiTenantContext"
   ) {
     return denyDetail(
       "TENANT_CONTEXT_MISMATCH",

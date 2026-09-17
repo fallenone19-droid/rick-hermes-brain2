@@ -106,6 +106,11 @@ function main() {
   if (!dep.ok) {
     failures.push(`dependency graph: ${JSON.stringify(dep)}`);
   }
+  if (dep.productionToTestHelper && dep.productionToTestHelper.length > 0) {
+    failures.push(
+      `PRODUCTION_TO_TEST_HELPER_DEPENDENCY=${dep.productionToTestHelper.join(",")}`,
+    );
+  }
   for (const denied of MUTATION_MODULE_DENYLIST) {
     if (dep.reachableMutationModules.includes(denied)) {
       failures.push(`reachable ${denied}`);
@@ -113,6 +118,49 @@ function main() {
   }
   if (dep.reachableC2C5Surfaces.length > 0) {
     failures.push(`reachable C2-C5: ${dep.reachableC2C5Surfaces.join(",")}`);
+  }
+
+  // Production barrel must not re-export test-only controls
+  const indexSrc = fs.readFileSync(path.join(ROOT, "index.ts"), "utf8");
+  for (const forbidden of [
+    "getTenancyModeAuthority",
+    "setTenancyModeForTests",
+    "resetTenancyModeForTests",
+    "createFixtureMultiTenantContext",
+    "forceMultiTenantForFixtureTest",
+    "./testing",
+  ]) {
+    if (
+      forbidden === "./testing"
+        ? /from\s+['"]\.\/testing['"]/.test(indexSrc)
+        : new RegExp(`\\bexport\\b[\\s\\S]*\\b${forbidden}\\b`).test(indexSrc) ||
+          (forbidden.startsWith("get") || forbidden.startsWith("set") || forbidden.startsWith("reset") || forbidden.startsWith("create") || forbidden.startsWith("force")
+            ? new RegExp(`\\b${forbidden}\\b`).test(indexSrc) &&
+              !indexSrc.includes(`// ${forbidden}`)
+            : false)
+    ) {
+      // Stricter: index must not mention these symbols at all
+      if (indexSrc.includes(forbidden)) {
+        failures.push(`index.ts must not reference ${forbidden}`);
+      }
+    }
+  }
+  const trustedSrc = fs.readFileSync(path.join(ROOT, "trusted-context.ts"), "utf8");
+  const createFn = trustedSrc.match(
+    /export function createTenantContext\(([\s\S]*?)\): ContextValidationResult/,
+  );
+  if (createFn && createFn[1].includes("forceMultiTenantForFixtureTest")) {
+    failures.push(
+      "production createTenantContext signature still accepts forceMultiTenantForFixtureTest",
+    );
+  }
+  const facadeSrc = fs.readFileSync(path.join(ROOT, "read-only-facade.ts"), "utf8");
+  if (
+    /export\s*\{[^}]*getTenancyModeAuthority/.test(facadeSrc) ||
+    /export\s*\{[^}]*setTenancyModeForTests/.test(facadeSrc) ||
+    /from\s+['"]\.\/testing['"]/.test(facadeSrc)
+  ) {
+    failures.push("facade exports test controls");
   }
 
   // Defense-in-depth: no denylisted module imports from C1 sources

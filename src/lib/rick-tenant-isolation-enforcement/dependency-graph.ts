@@ -122,23 +122,74 @@ export function facadeReachesCreateOnReadHelpers(): boolean {
   return false;
 }
 
+const TESTING_ROOT = path.join(C1_ROOT, "testing");
+
+/**
+ * Production C1 modules (everything under the package except testing/)
+ * must not import the test-only helper.
+ */
+export function productionReachesTestHelper(): string[] {
+  const hits: string[] = [];
+  if (!fs.existsSync(C1_ROOT)) return ["missing_c1_root"];
+  const stack = [C1_ROOT];
+  while (stack.length) {
+    const dir = stack.pop()!;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        if (path.normalize(full) === path.normalize(TESTING_ROOT)) continue;
+        stack.push(full);
+        continue;
+      }
+      if (!ent.name.endsWith(".ts")) continue;
+      const src = fs.readFileSync(full, "utf8");
+      // Only real import/require of testing/ — not documentation or self-scanners.
+      if (
+        /(?:from\s+|require\s*\(\s*)['"](?:\.\.?\/)+testing(?:\/[^'"]*)?['"]/.test(
+          src,
+        ) ||
+        /(?:from\s+|require\s*\(\s*)['"]@\/lib\/rick-tenant-isolation-enforcement\/testing(?:\/[^'"]*)?['"]/.test(
+          src,
+        )
+      ) {
+        hits.push(path.relative(process.cwd(), full).replace(/\\/g, "/"));
+      }
+    }
+  }
+  return hits;
+}
+
 export function assertDependencyGraphIsolated(): {
   ok: boolean;
   reachableMutationModules: string[];
   reachableC2C5Surfaces: string[];
   facadeReachesCreateOnRead: boolean;
+  productionToTestHelper: string[];
 } {
   const reachableMutationModules = mutationModulesReachableFromC1();
   const reachableC2C5Surfaces = c2c5SurfacesReachableFromC1();
   const facadeReachesCreateOnRead = facadeReachesCreateOnReadHelpers();
+  const productionToTestHelper = productionReachesTestHelper();
+
+  // Public graph must also not reach testing/
+  const reachable = collectReachableModules();
+  for (const abs of reachable) {
+    const rel = path.relative(process.cwd(), abs).replace(/\\/g, "/");
+    if (rel.includes("/rick-tenant-isolation-enforcement/testing/")) {
+      productionToTestHelper.push(rel);
+    }
+  }
+
   return {
     ok:
       reachableMutationModules.length === 0 &&
       reachableC2C5Surfaces.length === 0 &&
-      !facadeReachesCreateOnRead,
+      !facadeReachesCreateOnRead &&
+      productionToTestHelper.length === 0,
     reachableMutationModules,
     reachableC2C5Surfaces,
     facadeReachesCreateOnRead,
+    productionToTestHelper,
   };
 }
 
