@@ -192,6 +192,23 @@ export {
   buildPrBody,
 } from "./pr-handoff";
 export type { PrHandoffDriver } from "./pr-handoff";
+export {
+  buildOriginMergeChildEnv,
+  selectOriginMergeAuthSource,
+  probeOriginMergeSecretPresence,
+  ambientTokenWouldOverrideApiKey,
+  assertParentEnvUnchanged,
+  mergeReceiptContainsSecrets,
+  dryOriginMergeAuthCapability,
+  runOriginPrMergeAuthorized,
+  OriginCliPrHandoffDriver,
+  createOrdinaryOriginMergeDriver,
+} from "./origin-merge-auth";
+export type {
+  OriginMergeAuthSource,
+  OriginMergeChildEnvResult,
+  OriginMergeReceipt,
+} from "./origin-merge-auth";
 export { trySafeAutoProgression, tryWakeAutoApproval, stageBranchName } from "./safe-progression";
 export {
   notifyAutoApprovalDenied,
