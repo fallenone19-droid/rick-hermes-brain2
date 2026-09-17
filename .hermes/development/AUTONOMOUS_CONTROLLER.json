@@ -6,8 +6,8 @@
   "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_eb4290994bafb01b",
-  "lastReviewedDiffHash": "136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
+  "lastReviewId": "sup_5fef9c9a0f572f2f",
+  "lastReviewedDiffHash": "17ca8fb12bcc9f9e0f0d7412f83a0052a4307e144023213e68ab23c0a36d46e3",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -33,21 +33,24 @@
   "nextStageId": "rick-tenant-isolation-verification-stage1",
   "interruption": {
     "kind": "HUMAN_REQUIRED",
-    "reason": "STAGE_605_TENANT_ISOLATION_SENSITIVE_REVIEW_REQUIRED",
-    "at": "2026-09-17T12:15:58.941Z"
+    "reason": "STAGE_605_TI_B_PASS_TI_C_DECISION_REQUIRED",
+    "at": "2026-09-17T19:12:24.000Z"
   },
   "knownLimitations": [
-    "ENUM:PR96_POST_MERGE_PASS",
-    "ENUM:STAGE_600_RECOVERY_DURABLE_PASS",
-    "ENUM:LIVE_RECOVERY_VERIFIED_NO",
-    "ENUM:LIVE_RECOVERY_AUTHORIZED_NO",
+    "ENUM:PR99_TI_B_POST_MERGE_PASS",
+    "ENUM:TI_B_IMPLEMENTATION_PASS",
+    "ENUM:STAGE_605_WAITING_HUMAN",
+    "ENUM:TI_C_NOT_AUTHORIZED",
+    "ENUM:TI_D_NOT_AUTHORIZED",
+    "ENUM:TI_E_NOT_AUTHORIZED",
+    "ENUM:TI_F_NOT_AUTHORIZED",
+    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:STAGE_605_WAITING_HUMAN",
-    "ENUM:DO_NOT_IMPLEMENT_STAGE_605",
+    "ENUM:DO_NOT_IMPLEMENT_TI_C",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:AMBIENT_TOKEN_PRECEDENCE_REPAIRED"
+    "ENUM:PHASE12_PREEXISTING_UNRELATED",
+    "ENUM:CONTROLLER_ACCEPTANCE_PREEXISTING_FLAKE"
   ],
-  "updatedAt": "2026-09-17T12:15:58.946Z"
+  "updatedAt": "2026-09-17T19:12:24.000Z"
 }
