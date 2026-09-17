@@ -253,6 +253,8 @@
     "audit:rick-tenant-isolation-enforcement-c1": "npx tsx scripts/rick-tenant-isolation-enforcement-c1-audit.ts",
     "smoke:rick-tenant-isolation-enforcement-c2a": "npx tsx scripts/rick-tenant-isolation-enforcement-c2a-smoke.ts",
     "audit:rick-tenant-isolation-enforcement-c2a": "npx tsx scripts/rick-tenant-isolation-enforcement-c2a-audit.ts",
+    "smoke:rick-tenant-data-migration-d1": "npx tsx scripts/rick-tenant-data-migration-d1-smoke.ts",
+    "audit:rick-tenant-data-migration-d1": "npx tsx scripts/rick-tenant-data-migration-d1-audit.ts",
     "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts"
   },
   "dependencies": {
