@@ -146,20 +146,20 @@ acceptance:autonomous-controller = FAIL → PREEXISTING_UNRELATED
 # OpenAI Review
 
 ```
-OPENAI_DECISION = PENDING_LIVE_REVIEW
-OPENAI_REVIEW_ID = (filled after live review)
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_f24014e5832a9a38
 OPENAI_PROVIDER = openai
-OPENAI_MODEL = (filled after live review)
+OPENAI_MODEL = gpt-4.1-mini-2025-04-14
 ```
 
 # Exact Hash Binding
 
 ```
-REVIEWED_DIFF_HASH = (filled after live review)
-FINAL_DIFF_HASH = (filled after live review)
-CURRENT_PR_DIFF_HASH = (filled after live review)
-HASH_MATCH = (filled after live review)
-REVIEW_INVALIDATED = (filled after live review)
+REVIEWED_DIFF_HASH = ba2ba841ee83c8c53a050def6459beb8b6f23e10cb1dec049dc8272c5289f952
+FINAL_DIFF_HASH = (rebind after this handoff update)
+CURRENT_PR_DIFF_HASH = (rebind after this handoff update)
+HASH_MATCH = PENDING_REBIND
+REVIEW_INVALIDATED = YES_UNTIL_REBIND
 ```
 
 # Security / Authority
@@ -200,7 +200,7 @@ LIVE OpenAI Development Supervisor review only (when executed)
 PR = #103
 PR_STATE = draft
 AUTO_MERGE = false
-MERGE_ELIGIBILITY = PENDING_OPENAI_HASH_BIND
+MERGE_ELIGIBILITY = PENDING_REBIND_AFTER_HANDOFF_UPDATE
 ```
 
 # Human Attention Required
@@ -212,3 +212,5 @@ HUMAN_ATTENTION_REQUIRED = YES
 # Exact Next Action
 
 Michael reviews C1 implementation evidence and merges the C1 PR only if OpenAI/hash/tests/boundaries all PASS.
+
+OpenAI first-pass APPROVE recorded; handoff update invalidates prior hash — final LIVE rebind required before READY_FOR_HUMAN_MERGE.
