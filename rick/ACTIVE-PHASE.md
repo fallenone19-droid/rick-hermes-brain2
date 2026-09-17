@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-recovery-validation-stage1 = PASS
-Updated: next=rick-tenant-isolation-verification-stage1 SENSITIVE WAITING_HUMAN bog=CLOSED liveRecovery=NO
+Current: rick-tenant-isolation-verification-stage1 TI-B=PASS STAGE_605=WAITING_HUMAN
+Updated: next=TI-C decision packet SENSITIVE WAITING_HUMAN bog=CLOSED tenantIsolation=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-recovery-validation-stage1` merged (PR #96 / 0aa1a7d875efa1ec5251bbde7e1e07c390f3d205); LIVE_RECOVERY_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-tenant-isolation-verification-stage1` **SENSITIVE_HUMAN_REQUIRED** (**WAITING_HUMAN** — do not implement)
+**Current:** Stage 605 `rick-tenant-isolation-verification-stage1` — **TI-B PASS** (PR #99 / `76f5de2ff2bdb4312469339b6580b5970582e1c1`); `TENANT_ISOLATION_VERIFIED` **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; **STAGE_605_STATUS=WAITING_HUMAN** for **TI-C** decision (do **not** implement TI-C/D/E/F)
 **Updated:** 2026-09-17
 
 ## Books status (canonical)

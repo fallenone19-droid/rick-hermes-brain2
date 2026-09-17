@@ -18,16 +18,17 @@
   },
   "knownBlockers": [
     "ENUM:STAGE_605_WAITING_HUMAN",
+    "ENUM:TI_C_DECISION_REQUIRED",
     "ENUM:TENANT_ISOLATION_SENSITIVE",
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:DO_NOT_IMPLEMENT_STAGE_605",
+    "ENUM:DO_NOT_IMPLEMENT_TI_C",
     "ENUM:HOURLY_POLLING_OFF"
   ],
   "nextApprovedStage": null,
   "reviewRequired": true,
-  "updatedAt": "2026-09-17T12:15:58.941Z",
+  "updatedAt": "2026-09-17T19:12:24.000Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -53,6 +54,22 @@
     "liveRecoveryVerified": "NO",
     "liveRecoveryAuthorized": "NO",
     "businessOperationsGate": "CLOSED",
-    "tenantIsolationVerified": "NO"
+    "tenantIsolationVerified": "NO",
+    "tiBPass": {
+      "stageId": "rick-tenant-isolation-verification-stage1",
+      "letter": "TI-B",
+      "status": "PASS",
+      "mergedPr": 99,
+      "mergeCommit": "76f5de2ff2bdb4312469339b6580b5970582e1c1",
+      "reviewedTip": "56e73fc784854804a3667a9e2b188fdad8f136c0",
+      "openAIReviewId": "sup_5fef9c9a0f572f2f",
+      "approvedDiffHash": "17ca8fb12bcc9f9e0f0d7412f83a0052a4307e144023213e68ab23c0a36d46e3",
+      "mergedHashVerification": "PASS",
+      "openaiReviewBinding": "PASS",
+      "tenantIsolationVerified": "NO",
+      "stage605Status": "WAITING_HUMAN",
+      "nextLetter": "TI-C",
+      "nextClassification": "SENSITIVE_HUMAN_REQUIRED"
+    }
   }
 }
