@@ -1,12 +1,12 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-worker-sandbox-isolation-stage1 = PASS
-Updated: next=rick-cloud-local-secure-transport-stage1 waiting=HUMAN_REVIEW_PACKET merge=45d8844c897324c567f3faafe67129b8673784d3 review=sup_e8f588579a1d03fd
+Current: rick-cloud-local-secure-transport-stage1 = CL_A_APPROVED
+Updated: waiting=CL_B_IMPLEMENTATION_AUTHORIZATION_REQUIRED bog=CLOSED liveTransport=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-worker-sandbox-isolation-stage1` WS-B (PR #89) — next `rick-cloud-local-secure-transport-stage1` SENSITIVE_HUMAN_REQUIRED / WAITING_HUMAN (HUMAN_REVIEW_PACKET only; do not implement Stage 590); WS-C/D/E **NOT_AUTHORIZED**; Decision C **KEEP_CLOSED**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; TENANT_ISOLATION_VERIFIED **NO**; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED **NO**; hourly polling OFF; REAL_SANDBOX_MUTATIONS_EXECUTED **NO**
-**Updated:** 2026-09-16
+**Current:** **WAITING_HUMAN** — `rick-cloud-local-secure-transport-stage1` CL-A **APPROVED**; CL-B implementation authorization packet WAITING_HUMAN (do not implement); CL-C/D/E/F **NOT_AUTHORIZED**; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; TENANT_ISOLATION_VERIFIED **NO**; hourly polling OFF; REAL_TRANSPORT_MUTATIONS_EXECUTED **NO**
+**Updated:** 2026-09-17
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)

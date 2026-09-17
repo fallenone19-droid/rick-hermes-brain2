@@ -1,9 +1,10 @@
 # HUMAN REVIEW PACKET — rick-cloud-local-secure-transport-stage1
 
-**Status:** WAITING_HUMAN — design/review only; do **not** implement  
+**Status:** CL-A **APPROVED** (2026-09-17) — design locked; CL-B authorization packet WAITING_HUMAN (do **not** implement)  
 **Stage:** Rick Cloud Local Secure Transport — Stage 1 (sequence 590)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
-**Prepared:** 2026-09-16  
+**Prepared:** 2026-09-16 · **CL-A approved:** 2026-09-17 (after label revision)  
+**See also:** `CL_A_APPROVED.md` · `IMPLEMENTATION_AUTHORIZATION_PACKET.md` (CL-B)  
 **Controller:** WAITING_HUMAN · next=`rick-cloud-local-secure-transport-stage1` · activeStageId=`null`  
 **Prerequisite:** PR #89 WS-B post-merge **PASS** (`rick-worker-sandbox-isolation-stage1`, merge `45d8844`); Stage 585 **PASS**  
 **BUSINESS_OPERATIONS_GATE:** CLOSED  
@@ -12,6 +13,16 @@
 **TENANT_ISOLATION_VERIFIED:** NO  
 **Hourly polling:** OFF  
 **Authority expansion in this packet:** NO  
+
+```
+CL_A_DESIGN = APPROVED
+CL_B_IMPLEMENTATION = WAITING_HUMAN
+CL_C_PERSISTENT_CONNECTION = NOT_AUTHORIZED
+CL_D_NETWORK_TUNNEL_RELAY = NOT_AUTHORIZED
+CL_E_REMOTE_EXECUTION = NOT_AUTHORIZED
+CL_F_CREDENTIAL_MUTATION = NOT_AUTHORIZED
+CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED = NO
+```
 
 ---
 
@@ -27,8 +38,8 @@ REAL_TRANSPORT_MUTATIONS_EXECUTED     = NO
 CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED = NO
 CURRENT_WINDOWS_LOCAL_ENDPOINT_VERIFIED = NO
 CURRENT_SECURE_CHANNEL_STATUS         = NOT_CONFIGURED
-CL-A (design)                         = WAITING_HUMAN
-CL-B (verification tooling / fixtures)= NOT_AUTHORIZED
+CL-A (design)                         = APPROVED
+CL-B (verification tooling / fixtures)= WAITING_HUMAN
 CL-C (persistent connection)          = NOT_AUTHORIZED
 CL-D (network / tunnel / VPN / relay) = NOT_AUTHORIZED
 CL-E (remote execution capability)    = NOT_AUTHORIZED
@@ -674,13 +685,14 @@ Charter L3 consequential actions (network exposure, spend, publish, etc.) remain
 
 ## 26. HUMAN OPTIONS
 
-1. **APPROVE CL-A** (design) — locks verification model; then separately decide CL-B implementation authorization  
-2. **REJECT / REVISE** design  
-3. **DEFER**  
+1. ~~APPROVE CL-A~~ — **DONE** (2026-09-17)  
+2. **APPROVE CL-B** implementation authorization — see `IMPLEMENTATION_AUTHORIZATION_PACKET.md`  
+3. **REJECT / REVISE** CL-B packet  
+4. **DEFER**  
 
-Do **not** approve CL-B/C/D/E/F in the same decision as CL-A.
+Do **not** approve CL-C/D/E/F in the same decision as CL-B.
 
-**Exact next action:** Reply with CL-A decision on this design packet.
+**Exact next action:** Review `IMPLEMENTATION_AUTHORIZATION_PACKET.md` and decide CL-B only.
 
 ---
 
