@@ -68,6 +68,11 @@ import {
   buildMonitoringStatusView,
   renderMonitoringStatusSection,
 } from "./lib/monitoring-status.js";
+import {
+  buildRecoveryPlaceholderReport,
+  buildRecoveryStatusView,
+  renderRecoveryStatusSection,
+} from "./lib/recovery-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -688,6 +693,18 @@ function monitoringPage(req, res) {
   );
 }
 
+function recoveryPage(req, res) {
+  const report = buildRecoveryPlaceholderReport();
+  const vm = buildRecoveryStatusView(report);
+  page(
+    req,
+    res,
+    "RECOVERY STATUS",
+    `${renderRecoveryStatusSection(vm)}
+     <p class="note">GET-only. No Restore Production / Restore Local Rick / Delete Current State / Reset Server / Rollback Production / Restore Credentials / Force Recovery. FIXTURE placeholders never certify live recovery. LIVE_RECOVERY_AUTHORIZED=NO. BUSINESS_OPERATIONS_GATE=CLOSED.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -927,6 +944,15 @@ const server = http.createServer(async (req, res) => {
       res,
       405,
       "MONITORING STATUS is read-only — mutation methods not allowed",
+    );
+    return;
+  }
+  if (p === "/recovery" && method === "GET") return recoveryPage(req, res);
+  if (p === "/recovery" && method !== "GET") {
+    send(
+      res,
+      405,
+      "RECOVERY STATUS is read-only — mutation methods not allowed",
     );
     return;
   }
