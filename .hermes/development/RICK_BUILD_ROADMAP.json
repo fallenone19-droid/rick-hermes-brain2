@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-17T11:24:11.201Z",
-  "currentStageId": "rick-monitoring-alerting-foundation-stage1",
+  "updatedAt": "2026-09-17T12:13:08.168Z",
+  "currentStageId": "rick-recovery-validation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1863,7 +1863,7 @@
       "id": "rick-monitoring-alerting-foundation-stage1",
       "name": "Rick Monitoring Alerting Foundation — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 595,
       "dependsOn": [
         "rick-cloud-local-secure-transport-stage1"
@@ -1891,7 +1891,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-monitoring-alerting-foundation-stage1.json",
-      "notes": "PLANNED ORDINARY_DEVELOPMENT — bounded internal monitoring/alerting foundation. Registration only in this PR. Later autonomous work only within approved ordinary bounds. Gate stays CLOSED. | After PR#91 Stage 590 PASS — next ordinary stage ready; CL-C/D/E/F remain NOT_AUTHORIZED; BOG CLOSED; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO."
+      "notes": "PASS / COMPLETED — PR #92 monitoring/alerting foundation; merge=95e2504f9a817e1686d00a41b6ce9b5f283be104; reviewedTip=f3cdb5c455151de4ee39a127b2e334137d6db056; review=sup_bee46ada82eae676; hash=5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5; MERGED_HASH_VERIFICATION=PASS; OPENAI_REVIEW_BINDING=PASS; TREE_MATCH=PASS; INTERNAL_ONLY; LIVE_HEALTH_CERTIFIED_FROM_FIXTURE=NO; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED=NO; AUTHORITY_EXPANSION=NO; CL-C/D/E/F NOT_AUTHORIZED; PHASE12_PREEXISTING_UNRELATED; NEXT=rick-recovery-validation-stage1 ORDINARY_DEVELOPMENT (autonomous continue)."
     },
     {
       "id": "rick-recovery-validation-stage1",
@@ -1925,7 +1925,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-recovery-validation-stage1.json",
-      "notes": "PLANNED ORDINARY_DEVELOPMENT — fixture/sandbox recovery validation only. Registration only in this PR. Live overwrite paths require HUMAN_REQUIRED. Gate stays CLOSED."
+      "notes": "PLANNED ORDINARY_DEVELOPMENT — fixture/sandbox recovery validation only. Registration only in this PR. Live overwrite paths require HUMAN_REQUIRED. Gate stays CLOSED. | After PR#92 Stage 595 PASS — next ordinary stage ready; fixture/sandbox/non-destructive only; BOG CLOSED."
     },
     {
       "id": "rick-tenant-isolation-verification-stage1",
