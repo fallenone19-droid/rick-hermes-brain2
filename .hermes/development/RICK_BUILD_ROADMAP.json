@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-16T23:55:28.387Z",
-  "currentStageId": "rick-cloud-local-secure-transport-stage1",
+  "updatedAt": "2026-09-17T11:24:11.201Z",
+  "currentStageId": "rick-monitoring-alerting-foundation-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1829,7 +1829,7 @@
       "id": "rick-cloud-local-secure-transport-stage1",
       "name": "Rick Cloud Local Secure Transport — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 590,
       "dependsOn": [
         "rick-worker-sandbox-isolation-stage1"
@@ -1857,7 +1857,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-cloud-local-secure-transport-stage1.json",
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Cloud↔Local secure transport. Do NOT implement until separate human review. BOG CLOSED. | After PR#89 WS-B PASS — WAITING_HUMAN HUMAN_REVIEW_PACKET only; do NOT implement Stage 590; CL-B/C/D/E/F NOT_AUTHORIZED; BOG CLOSED; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO."
+      "notes": "PASS / COMPLETED — PR #91 CL-B verification tooling/fixtures; merge=be80177cc7ab42553a850bb11707c047cf44d3ac; reviewedTip=947611faf83fcb824ff4feacbe801e0c395f6cda; review=sup_faeda91c411f060a; hash=5f41bf0504cf1e18899aff214ead17a0c55b1e66293adf7605e7dd640037f59f; MERGED_HASH_VERIFICATION=PASS; OPENAI_REVIEW_BINDING=PASS; TREE_MATCH=PASS; CL_A=APPROVED; CL_B=APPROVED; CL_C/D/E/F NOT_AUTHORIZED; BOG CLOSED; Decision C KEEP_CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED=NO; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO; CURRENT_WINDOWS_LOCAL_ENDPOINT_VERIFIED=NO; REAL_TRANSPORT_MUTATIONS_EXECUTED=NO; PHASE12_PREEXISTING_UNRELATED; NEXT=rick-monitoring-alerting-foundation-stage1 ORDINARY_DEVELOPMENT (autonomous continue)."
     },
     {
       "id": "rick-monitoring-alerting-foundation-stage1",
@@ -1891,7 +1891,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-monitoring-alerting-foundation-stage1.json",
-      "notes": "PLANNED ORDINARY_DEVELOPMENT — bounded internal monitoring/alerting foundation. Registration only in this PR. Later autonomous work only within approved ordinary bounds. Gate stays CLOSED."
+      "notes": "PLANNED ORDINARY_DEVELOPMENT — bounded internal monitoring/alerting foundation. Registration only in this PR. Later autonomous work only within approved ordinary bounds. Gate stays CLOSED. | After PR#91 Stage 590 PASS — next ordinary stage ready; CL-C/D/E/F remain NOT_AUTHORIZED; BOG CLOSED; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO."
     },
     {
       "id": "rick-recovery-validation-stage1",

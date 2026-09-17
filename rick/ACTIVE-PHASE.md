@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-cloud-local-secure-transport-stage1 = CL_B_READY_FOR_HUMAN_MERGE
-Updated: waiting=HUMAN_MERGE_REQUIRED_SENSITIVE bog=CLOSED liveTransport=NO
+Current: rick-cloud-local-secure-transport-stage1 = PASS
+Updated: next=rick-monitoring-alerting-foundation-stage1 ordinary bog=CLOSED liveTransport=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **WAITING_HUMAN** — `rick-cloud-local-secure-transport-stage1` CL-A **APPROVED**; CL-B **APPROVED** implementation PR ready for human merge (SENSITIVE; AUTO_MERGE=false); CL-C/D/E/F **NOT_AUTHORIZED**; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision C **KEEP_CLOSED**; Decision D **NOT_AUTHORIZED**; TENANT_ISOLATION_VERIFIED **NO**; hourly polling OFF; REAL_TRANSPORT_MUTATIONS_EXECUTED **NO**
+**Current:** **PASS** — `rick-cloud-local-secure-transport-stage1` CL-B merged (PR #91 / be80177cc7ab42553a850bb11707c047cf44d3ac); CL-C/D/E/F **NOT_AUTHORIZED**; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-monitoring-alerting-foundation-stage1` **ORDINARY_DEVELOPMENT** (autonomous continue)
 **Updated:** 2026-09-17
 
 ## Books status (canonical)
