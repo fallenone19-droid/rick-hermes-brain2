@@ -1,14 +1,17 @@
-# TI-C2 HUMAN DECISION PACKET — REQUEST / JOB / TASK / SESSION PROPAGATION
+# TI-C2 HUMAN DECISION PACKET — C2A EPHEMERAL / C2B DURABLE SPLIT
 
-**Status:** WAITING_HUMAN — inventory + decision packet only — **do not implement**  
+**Status:** WAITING_HUMAN — revised inventory + decision packet only — **do not implement**  
 **Stage:** `rick-tenant-isolation-verification-stage1` (sequence 605)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
-**Prepared:** 2026-09-17 (post TI-C1 framework merge / PR #103)  
-**Prerequisite:** TI-A APPROVED · TI-B PASS · TI-C1 APPROVED + post-merge PASS (PR #103) · `TENANT_ISOLATION_VERIFIED=NO`
+**Prepared:** 2026-09-17 (Michael REVISE BEFORE APPROVAL — split SAFE EPHEMERAL from DURABLE TENANT BINDING)  
+**Prerequisite:** TI-A APPROVED · TI-B PASS · TI-C1 APPROVED + post-merge PASS (PR #103) · `TENANT_ISOLATION_VERIFIED=NO`  
+**Prior packet:** monolithic TI-C2 inventory (PR #104) — superseded by this C2A/C2B revision  
 
 ```
 TI_C1_CONTEXT_FRAMEWORK            = APPROVED
-TI_C2_PROPAGATION                  = NOT_AUTHORIZED
+TI_C1_IMPLEMENTATION_RESULT        = PASS
+TI_C2A_EPHEMERAL_PROPAGATION       = WAITING_HUMAN
+TI_C2B_DURABLE_PROPAGATION         = NOT_AUTHORIZED
 TI_C3_WORKER_TOOL_AUTHORIZATION    = NOT_AUTHORIZED
 TI_C4_RESOURCE_ACCESS_WRAPPERS     = NOT_AUTHORIZED
 TI_C5_CONTROL_CENTER_TENANT_VIEWS  = NOT_AUTHORIZED
@@ -20,45 +23,154 @@ BUSINESS_OPERATIONS_GATE           = CLOSED
 GATE_OPEN_DECISION_C               = KEEP_CLOSED
 LIVE_AUTHORITY_DECISION_D          = NOT_AUTHORIZED
 AUTHORITY_EXPANSION                = NO
+REAL_TENANT_MUTATIONS_EXECUTED     = NO
+IMPLEMENTATION_STARTED             = NO
+HUMAN_ATTENTION_REQUIRED           = YES
 ```
 
-Approving this packet later would authorize **design/implementation of C2 context propagation** only after explicit Michael APPROVE. This file does **not** authorize C2 implementation, C3–C5, TI-D/E/F, BOG open, or Decision D.
+**Authority note:** Approving **C2A only** later would authorize ephemeral / request-scoped propagation design/implementation. This file does **not** authorize C2A implementation, C2B, C3–C5, TI-D/E/F, BOG open, or Decision D. Silent all-of-C / all-of-C2 forbidden.
 
 ---
 
-## 1. What C1 provides (and C2 must consume)
+## 0. Michael decision that forced this revision
+
+```
+DECISION = REVISE BEFORE APPROVAL
+DO_NOT_IMPLEMENT_C2   = YES
+DO_NOT_IMPLEMENT_C3C5 = YES
+DO_NOT_IMPLEMENT_TIDF = YES
+REQUIRED_SPLIT        = SAFE EPHEMERAL PROPAGATION (C2A) vs DURABLE TENANT BINDING (C2B)
+```
+
+Directionally strong prior inventory retained; hard wall added so C2 cannot produce mixed-trust durable stores or silent legacy `"rick"` assignment.
+
+---
+
+## 1. What C1 provides (and C2A/C2B must consume)
 
 C1 module: `src/lib/rick-tenant-isolation-enforcement/`
 
 | Lock | Value |
 |---|---|
 | Default mode | `SINGLE_OPERATOR` |
-| Legacy namespace | `DEFAULT_TENANT_NAMESPACE = "rick"` — trusted SO constructor only; never MT fallback |
+| Legacy namespace | `DEFAULT_TENANT_NAMESPACE = "rick"` — trusted SO constructor only; never MT fallback; never silent historical rewrite |
 | Process global | **No** `currentTenant` / AsyncLocalStorage / process-global tenant |
 | Trust model | Sealed brand + WeakSet registry; JSON deserialize → `DESERIALIZED_UNTRUSTED` |
 | Context replace | New sealed context with `parentContextId` (immutable fields) |
 
-C2 wires **propagation** of that context across request → session → task → job → collaboration → worker handoff boundaries. C2 does **not** own tool/AGO authorization (C3), CRUD/FS wrappers (C4), or CC tenant views (C5).
+- **C2A** wires **ephemeral / request-scoped** propagation of sealed context across in-memory request → task-command → collaboration → permanent-agent queue → multi-AI correlation → worker handoff **boundary**.  
+- **C2B** covers **durable persistence adapters** that would write tenant/context identity into shared stores.  
+- Neither owns tool/AGO authorization (C3), CRUD/FS wrappers (C4), or CC tenant views (C5).
 
 ---
 
-## 2. Design invariants for any future C2 implementation
+## 2. Split definition
+
+### TI-C2A — EPHEMERAL / REQUEST-SCOPED PROPAGATION
+
+C2A **may** cover (design only until APPROVE naming C2A only):
+
+- Authenticated request ingress binder
+- Sealed request-scoped tenant context carrier
+- In-memory task-command propagation (TS orchestration path)
+- Collaboration parent/child propagation + `parentContextId` lineage
+- Permanent-agent **in-memory** queue enqueue/dequeue propagation
+- Multi-AI route correlation (no authz grant)
+- Worker handoff **propagation boundary** (in-memory context carry only)
+- Retry/replay/resume **metadata** only where **no durable shared-state mutation** is required
+- Explicit argument passing (never process-global)
+- Serialization as **UNTRUSTED** data requiring trusted-constructor revalidation
+- Fail-closed mismatch behavior
+
+C2A **must NOT**:
+
+- Require schema migration
+- Rewrite shared historical durable state
+- Persist tenant/context into `app.db` / `.hermes` worker store / durable ledgers
+- Silently assign `tenantId = "rick"` to historical unbound records
+- Produce mixed-trust durable stores (new bound + old silently trusted)
+
+### TI-C2B — DURABLE PROPAGATION / PERSISTENCE ADAPTERS
+
+C2B covers any path that **persists** tenant/context identity into durable stores, including:
+
+- `control-center` `app.db`
+- `sessions` / `tasks` / `task_commands` / `audit_events` tables
+- `.hermes/memory/workers/store.json`
+- Worker event logs
+- Durable retry/replay ledgers
+- Durable idempotency state
+- Recovery durable state
+- Any shared historical record set
+
+For each durable surface: classify **`C2B_SAFE_WITHOUT_TI_D = YES|NO`**.  
+If **NO** → **`BLOCKED_BY_TI_D`**.  
+If historical/shared records cannot be honestly tenant-bound without schema/backfill/repartition → **DO NOT MODIFY THAT DURABLE SURFACE UNDER C2** (neither C2A nor C2B until TI-D).
+
+**Current gate:** `TI_C2B_DURABLE_PROPAGATION = NOT_AUTHORIZED`.
+
+---
+
+## 3. Design invariants (apply to C2A; C2B inherits + durable rules)
 
 1. Bind trusted context at **authenticated ingress** only (`createSingleOperatorContext` today; MT only if mode + known tenant + human MT authority exist).
 2. Propagate via **explicit arguments / sealed request-scoped carriers** — never process-global `currentTenant`.
-3. Queue / job / resume / retry / replay / idempotency keys must carry or re-bind `contextId` + `tenantId` and fail closed on mismatch.
-4. JSON / DB / `.hermes` payload fields holding context are **untrusted on load** until trusted-constructor revalidation (`DESERIALIZED_UNTRUSTED` / `CAST_REJECTED` / `UNTRUSTED_CONTEXT`).
+3. Ephemeral queue / job / resume / retry / replay metadata must carry or re-bind `contextId` + `tenantId` and fail closed on mismatch — **without rewriting durable shared keys**.
+4. JSON / DB / `.hermes` / cookie payload fields holding context are **untrusted on load** until trusted-constructor revalidation.
 5. Missing tenant in MT → deny; never silent `"rick"` substitute.
-6. Discovery that live MT enforcement requires column backfill / historical rewrite / `.hermes` repartition → stop with **`BLOCKED_BY_TI_D`** (do not smuggle migration into C2).
-7. Worker **authorization** (tool scope, spawn policy) remains **C3** — C2 only propagates context to the handoff boundary.
+6. Discovery that honest durable binding requires column backfill / historical rewrite / `.hermes` repartition → **`BLOCKED_BY_TI_D`** (do not smuggle migration into C2A or unauthorized C2B).
+7. Worker **authorization** (tool scope, spawn policy) remains **C3** — C2A only propagates context to the handoff boundary.
+8. **Legacy unbound durable record ≠ proven tenant-bound record** (see §4).
 
 ---
 
-## 3. Fail-closed mismatch codes (from C1 — apply at C2 bind points)
+## 4. Legacy / unbound durable record semantics
 
-Primary codes C2 surfaces would emit:
+**Required rule:** Do **NOT** silently assign `tenantId = "rick"` to historical durable records merely because current Rick is `SINGLE_OPERATOR`.
 
-| Code | Typical C2 trigger |
+| Status | Meaning | Use when |
+|---|---|---|
+| `LEGACY_UNBOUND` | Durable record predates tenant binding; has no proven tenant field | Default classification for unscoped historical rows/items |
+| `TENANT_BINDING_UNKNOWN` | Record exists but binding cannot be proven from stored data | Ambiguous / partial / corrupted durable identity |
+| `BLOCKED_BY_TI_D` | Honest tenant-binding of this surface/record set requires schema/backfill/repartition | Any attempt to treat unbound history as tenant-trusted for MT or mixed-trust stores |
+| `RECONCILE_REQUIRED` | Cross-tenant or retry/idempotency ambiguity; cannot adopt sibling context | Durable or ephemeral key collision / mismatch |
+
+**Canonical rule for this packet:**
+
+- Unscoped historical durable rows/items → classify as **`LEGACY_UNBOUND`** (primary).
+- If binding cannot even be classified as unbound vs partial → **`TENANT_BINDING_UNKNOWN`**.
+- Any design that would **trust** those rows as the current SO tenant without TI-D backfill → **`BLOCKED_BY_TI_D`**.
+- Cross-tenant / dual-candidate ambiguity on keys → **`RECONCILE_REQUIRED`** (never silent adoption).
+
+**No historical record may become tenant-trusted merely because it predates C2.**
+
+---
+
+## 5. No mixed-trust durable store
+
+C2 must **not** produce a durable store where:
+
+- new rows/items are tenant-bound, **and**
+- old rows/items remain silently treated as the same trusted tenant,
+
+unless that behavior is **explicitly proven safe for SINGLE_OPERATOR** **and** cannot later be mistaken for multi-tenant isolation.
+
+**Handling required by this packet:**
+
+| Approach | Allowed under |
+|---|---|
+| Leave durable store untouched; propagate only in memory (C2A) | C2A |
+| Read durable rows as `LEGACY_UNBOUND` / `TENANT_BINDING_UNKNOWN`; never elevate to sealed context | C2A read-only checks only |
+| Persist new tenant-bound durable fields alongside unbound history as equally trusted | **FORBIDDEN** without TI-D proof |
+| Schema + backfill / repartition so all rows are honestly bound or partitioned | TI-D (then possibly C2B) → until then **`BLOCKED_BY_TI_D`** |
+
+If honest handling requires backfill or partition → **`BLOCKED_BY_TI_D`**. Do not modify that durable surface under C2.
+
+---
+
+## 6. Fail-closed mismatch codes (from C1 — apply at C2A/C2B bind points)
+
+| Code | Typical trigger |
 |---|---|
 | `TENANT_CONTEXT_MISSING` | Authed path proceeds without sealed context |
 | `TENANT_CONTEXT_UNKNOWN` | Bound tenant not in known set (MT) |
@@ -69,77 +181,110 @@ Primary codes C2 surfaces would emit:
 | `AUTHORITY_TENANT_MISMATCH` | Authority bind vs context tenant |
 | `RESOURCE_TENANT_MISMATCH` | Task/job/session row bind vs context |
 | `CONTEXT_PROVENANCE_INVALID` | Forged / wrong provenance on resume |
-| `CONTEXT_STALE` | Expired issuedAt on long-lived queue item |
-| `RECONCILE_REQUIRED` | Idempotency / crash-retry ambiguity |
+| `CONTEXT_STALE` | Expired issuedAt on long-lived ephemeral item |
+| `RECONCILE_REQUIRED` | Idempotency / crash-retry / cross-tenant ambiguity |
+| `LEGACY_UNBOUND` | Durable record has no proven tenant binding |
+| `TENANT_BINDING_UNKNOWN` | Durable binding cannot be proven |
 | `UNTRUSTED_CONTEXT` / `CAST_REJECTED` / `DESERIALIZED_UNTRUSTED` | Payload / JSON / cookie rehydration |
 | `PARTIAL_CONTEXT_REJECTED` | Incomplete bind fields on enqueue |
 | `FORGED_CONTEXT_ID` / `FORGED_PROVENANCE` | Client-supplied contextId/provenance |
-| `BLOCKED_BY_TI_D` | Durable schema/backfill required for honest MT |
+| `BLOCKED_BY_TI_D` | Durable schema/backfill/repartition required |
 | `BLOCKED_BY_TI_E` | Credential/secret plane (out of C2 — escalate) |
 
-Never shared-access fallback. Never silent `"rick"` substitute on mismatch.
+Never shared-access fallback. Never silent `"rick"` substitute on mismatch or legacy load.
 
 ---
 
-## 4. TI_D risk legend (for matrix)
+## 7. Session boundary
 
-| Risk | Meaning |
-|---|---|
-| **NO** | Request/in-memory only; SO trusted bind without durable tenant columns |
-| **CONDITIONAL** | Durable store exists unscoped; SO bind OK without migration; **MT live enforcement on historical rows → `BLOCKED_BY_TI_D`** |
-| **YES** | Honest MT (or durable tenant bind of existing data) **requires** schema/backfill/repartition → stop `BLOCKED_BY_TI_D` until TI-D |
-
----
-
-## 5. Propagation surface inventory (table-ready matrix)
-
-Inspected on workspace with TI-C1 present. **CURRENT** = live code today (no C1 wiring into these paths). **C2_PROPAGATION_DESIGN** = design-only — not authorized to implement.
-
-| COMPONENT | PATH | CURRENT | C2_PROPAGATION_DESIGN | TI_D_RISK | NOTES |
-|---|---|---|---|---|---|
-| CC HTTP ingress gate | `control-center/server.js` | `requireAuth` / `isBrowserAuthed` only; no tenant context; task create/advance pass raw body | After auth: construct sealed SO context; attach `requestId`/`sessionId`/`principalId`; deny if missing (`TENANT_CONTEXT_MISSING`) | NO (SO) / CONDITIONAL (MT) | Entry binder for all CC mutations; `/api/health` stays unbound |
-| CSRF + escalation gate | `control-center/server.js` (`csrfOrFail`) | CSRF + `rejectClientRoleEscalation`; rejects client principal/role forge | Also reject client `tenantId`/`contextId`/`tenancyMode` forge → `FORGED_*` / `UNTRUSTED_CONTEXT` | NO | Caller must not enable MT or supply context |
-| Session auth / issue | `control-center/lib/auth.js` | Cookie session: `sub`/`sid`/`principalId=prin:rick/owner/...`; DB `sessions` has no tenant column | On `issueSession`/`getSession`: bind SO context (`tenantId=rick`, principal from session); resume must match `sid` | CONDITIONAL | MT needs `sessions.tenant_id` (+backfill) → `BLOCKED_BY_TI_D` |
-| Session token codec | `control-center/lib/security.js` | `signSession`/`verifySession` JSON+HMAC; no tenant fields | Optional signed `tenantId`/`contextId` claims still require constructor revalidation on load (`DESERIALIZED_UNTRUSTED` if treated as sealed) | NO | Cookie payload ≠ trusted context |
-| Task CRUD / queue | `control-center/lib/tasks.js` | `createTask`/`updateTaskStatus`/`listTasks` unscoped SQLite `tasks` | Require sealed context; stamp `taskId` via `replaceTenantContext`; queue/list fail closed on mismatch | YES (MT) | Schema has no `tenant_id`; MT list isolation needs migration |
-| Task command store (JS) | `control-center/lib/task-command.js` | `createTaskCommand`/`advanceTaskCommand`; JSON columns for plan/agents/receipts; no tenant | Bind context at create; advance/repair must assert same `contextId`/`tenantId`; JSON hydrate untrusted | YES (MT) | `task_commands` table unscoped; repair_cycle = resume path |
-| Task command engine (TS) | `src/lib/rick-control-center-task-command/task-command.ts` | `submitTaskCommand` fans out collab parent/child + `enqueueTask` + `routeTask`; in-memory state | Propagate sealed context into parent/child/enqueue/route opts; child inherits `parentContextId` | NO (memory) / CONDITIONAL if later durable | Primary C2 orchestration hub |
-| Permanent agent enqueue | `src/lib/rick-permanent-agent-team/team.ts` | `enqueueTask`/`runNextTask`/`resumeAgent`; queue strings `taskId:task`; no tenant | Enqueue requires context; dequeue re-asserts match; resume-after-fail keeps same tenant | NO | In-memory team state today |
-| Collaboration parent/child | `src/lib/rick-agent-collaboration/collaboration.ts` | `createParentJob`/`spawnChildJob`/`createHandoffPacket`/`resumeBeforeSpawn`/`resumeFailedJob`; `resumeKey` hash only | Parent seals tenant; child/handoff must match parent tenant; resumeKey scoped by tenant or mismatch → `TENANT_CONTEXT_MISMATCH` | NO | Handoff packet grantsAuthority=false; C2 bind ≠ C3 authz |
-| Collaboration types | `src/lib/rick-agent-collaboration/types.ts` | Jobs/packets/receipts lack tenant/context fields | Design fields: `tenantId`, `contextId`, `parentContextId` (in-memory first) | NO until persisted | Persistence would raise TI_D |
-| Worker create/assign/idempotency | `src/lib/rick-workers/engine.ts` | `createAndAssignWorkerTask` + `idempotencyKey`/`parentTaskId`/`resumeWorkerAssignments`; no tenant | Bind context on create; parent/child depth inherit; idempotency key must be tenant-scoped or deny `RESOURCE_TENANT_MISMATCH` | CONDITIONAL | Replay/retry mismatch → `RECONCILE_REQUIRED` |
-| Worker durable store | `src/lib/rick-workers/persistence.ts` | `.hermes/memory/workers/store.json` SHARED_UNSCOPED; `processedKeys` global | Persist `tenantId`/`contextId` on tasks; load → revalidate; cross-tenant key hit deny | YES (MT) | Honest MT partition of store → `BLOCKED_BY_TI_D` |
-| Worker events append | `src/lib/rick-workers/events.ts` | Append-only JSONL event log; no tenant | Stamp tenant/context on events; never trust replayed event as sealed context | CONDITIONAL | Historical unscoped events = TI_D for MT reads |
-| Multi-AI route | `src/lib/rick-multi-ai-runtime/router.ts` | `routeTask` selects provider/model; receipts without tenant | Carry context into routing receipt correlation; no provider self-select of tenant | NO | Routing ≠ authority grant |
-| CC DB schema | `control-center/migrations/index.js` | `tasks`/`sessions`/`task_commands`/`audit_events` — no tenant columns | C2 must not silently migrate; if MT durable bind required → `BLOCKED_BY_TI_D` | YES | TI-D owns column + backfill |
-| Shared app.db handle | `control-center/lib/db.js` | Single `app.db`; no tenant connection scoping | C2 may pass context into callers only; DB-level isolation is C4/TI-D | YES (MT) | Connection pooling by tenant out of C2 |
-| Ask-queue / async JSON | `control-center/lib/dev-state.js` | `AUDIT_ASK_QUEUE.json` serialize/append; observational; no tenant | If C2 observes queue items spanning tenants, bind or deny; deserialize untrusted | CONDITIONAL | Not a job executor; still async payload surface |
-| AGO durable claims | `src/lib/rick-approval-gate-ordering/durable-execution-ledger.ts` | Crash/retry ledger JSON; keys approval\|tool\|paramHash; no tenant | C2: if retry path carries job context, key must include tenant or fail `RECONCILE_REQUIRED`; **tool authz = C3** | CONDITIONAL | Boundary note — do not implement C3 in C2 |
-| Recovery idempotency | `src/lib/rick-recovery-validation/idempotency.ts` | Key = recoveryId+source+target; conflict → `RECONCILE_REQUIRED` | Design: tenant must participate in key or assert match; else `RESOURCE_TENANT_MISMATCH`/`RECONCILE_REQUIRED` | CONDITIONAL | Recovery targets may force TI_D if partitioned |
-| C1 deserialize wall | `src/lib/rick-tenant-isolation-enforcement/trusted-context.ts` | `deserializeContextJson` always untrusted; no `currentTenant` | C2 must re-enter via constructors at every async boundary; never WeakSet-smuggle via JSON | NO | Framework dependency — already shipped |
-
-**Row count:** 20 real surfaces.
+| Layer | Lane | Rule |
+|---|---|---|
+| Authenticated SO request/session → sealed C1 context **in memory** | **C2A** | Allowed (design): bind after auth via trusted constructor |
+| Durable `sessions` table `tenant_id` / historical row binding | **C2B** | Likely **`C2B_SAFE_WITHOUT_TI_D=NO`** → **`BLOCKED_BY_TI_D`** |
+| Signed cookie / session claims | — | Remain **UNTRUSTED** until validated; **cookie claims do not become sealed context merely because they are signed** |
 
 ---
 
-## 6. Recommended C2 implementation order (only after APPROVE)
+## 8. Task / task-command boundary
 
-1. Ingress binder in `control-center/server.js` + `auth.js` (SO trusted context).  
-2. Pass context into `tasks.js` / `task-command.js` create/advance (fail closed; **no schema change** in first SO slice).  
-3. Propagate through `rick-control-center-task-command` → collaboration → permanent-agent enqueue → multi-AI route.  
-4. Worker handoff bind in `createAndAssignWorkerTask` + tenant-scope idempotency keys (in-memory/new fields only).  
-5. Stop and emit `BLOCKED_BY_TI_D` before any `app.db` column migration, historical backfill, or `.hermes/memory/workers` repartition for MT.
+| Layer | Lane | Rule |
+|---|---|---|
+| In-memory execution propagation (TS task-command → collab → enqueue → route) | **C2A** | May propagate sealed context |
+| Durable `tasks` / `task_commands` rows remain unscoped | — | Do **not** claim durable tenant binding |
+| create/advance/list correctness requiring tenant identity **stored with the row** | **C2B** | If DB schema/backfill required → **`BLOCKED_BY_TI_D`** |
 
 ---
 
-## 7. Explicitly out of C2
+## 9. Worker store / idempotency boundary
+
+| Layer | Lane | Rule |
+|---|---|---|
+| Carry context to worker handoff **in memory** | **C2A** | Allowed (design) |
+| `.hermes/memory/workers/store.json` SHARED_UNSCOPED | **C2B** | Must **not** become partially tenant-aware while old items remain unbound |
+| Durable task entries / `processedKeys` tenant partitioning | **C2B** | Likely **`BLOCKED_BY_TI_D`** |
+| In-memory / new ephemeral idempotency keys tenant-scoped | **C2A** | Allowed (design) |
+| Durable existing keys/ledgers rewrite or reinterpret | **C2B** | Do **not** rewrite under C2A; cross-tenant ambiguity → **`RECONCILE_REQUIRED`** |
+
+---
+
+## 10. Propagation surface inventory (C2A vs C2B)
+
+Inspected with TI-C1 present. **CURRENT** = live code today. Design-only — **not authorized to implement**.
+
+| COMPONENT | PATH | CURRENT | LANE | C2_DESIGN | C2B_SAFE_WITHOUT_TI_D | NOTES |
+|---|---|---|---|---|---|---|
+| CC HTTP ingress gate | `control-center/server.js` | Auth only; no tenant context | **C2A** | After auth: sealed SO context; attach request/session/principal ids; deny if missing | N/A (ephemeral) | Entry binder; `/api/health` stays unbound |
+| CSRF + escalation gate | `control-center/server.js` (`csrfOrFail`) | Rejects client principal/role forge | **C2A** | Also reject client `tenantId`/`contextId`/`tenancyMode` forge | N/A | Caller cannot enable MT or supply sealed context |
+| Session auth — in-memory bind | `control-center/lib/auth.js` | Cookie session; DB `sessions` unscoped | **C2A** | Bind sealed SO context in memory on authenticated request | N/A | Does **not** write `tenant_id` |
+| Session durable rows | `sessions` table via auth/db | No `tenant_id` | **C2B** | Historical rows = `LEGACY_UNBOUND` | **NO** → `BLOCKED_BY_TI_D` | Do not modify under C2 |
+| Session token codec | `control-center/lib/security.js` | JSON+HMAC; no tenant fields | **C2A** | Signed claims still require constructor revalidation (`DESERIALIZED_UNTRUSTED`) | N/A | Cookie ≠ sealed context |
+| Task CRUD durable | `control-center/lib/tasks.js` + `tasks` table | Unscoped SQLite | **C2B** | No durable tenant claim under C2A | **NO** → `BLOCKED_BY_TI_D` | Schema/backfill for honest bind |
+| Task-command store (JS) durable | `control-center/lib/task-command.js` | Unscoped `task_commands` | **C2B** | create/advance that requires row-stored tenant = C2B | **NO** → `BLOCKED_BY_TI_D` | Repair_cycle durable resume = C2B |
+| Task-command engine (TS) in-memory | `src/lib/rick-control-center-task-command/task-command.ts` | In-memory fan-out | **C2A** | Propagate sealed context into parent/child/enqueue/route; `parentContextId` | N/A | Primary C2A orchestration hub |
+| Permanent agent enqueue (memory) | `src/lib/rick-permanent-agent-team/team.ts` | In-memory queue | **C2A** | Enqueue requires context; dequeue re-asserts match | N/A | No durable rewrite |
+| Collaboration parent/child | `src/lib/rick-agent-collaboration/collaboration.ts` | In-memory jobs/packets | **C2A** | Parent seals tenant; child/handoff match; resumeKey ephemeral scope or mismatch | N/A | Persistence would raise C2B/TI-D |
+| Collaboration types | `src/lib/rick-agent-collaboration/types.ts` | No tenant fields | **C2A** | In-memory design fields only | N/A until persisted | Persistence → C2B |
+| Worker create/assign (memory path) | `src/lib/rick-workers/engine.ts` | In-memory assign + keys | **C2A** | Handoff context boundary; ephemeral tenant-scoped keys only | N/A | Durable key rewrite = C2B |
+| Worker durable store | `src/lib/rick-workers/persistence.ts` | SHARED_UNSCOPED `store.json` | **C2B** | Do not partially tenant-bind | **NO** → `BLOCKED_BY_TI_D` | Old items remain `LEGACY_UNBOUND` |
+| Worker events append | `src/lib/rick-workers/events.ts` | Unscoped JSONL | **C2B** | Historical unscoped = `LEGACY_UNBOUND` | **NO** (for honest MT reads) | No mixed-trust append pretending isolation |
+| Multi-AI route | `src/lib/rick-multi-ai-runtime/router.ts` | Receipts without tenant | **C2A** | Carry context for correlation only | N/A | Routing ≠ authority grant |
+| CC DB schema | `control-center/migrations/index.js` | No tenant columns | **C2B** / TI-D | No silent migrate under C2 | **NO** → `BLOCKED_BY_TI_D` | TI-D owns columns + backfill |
+| Shared `app.db` handle | `control-center/lib/db.js` | Single DB | **C2B** / C4 / TI-D | C2A may pass context to callers only | **NO** (MT isolation) | Connection pooling by tenant out of C2A |
+| Ask-queue / async JSON | `control-center/lib/dev-state.js` | Observational JSON | **C2A** read / **C2B** if durable tenant stamp | Deserialize untrusted; no silent bind | **NO** if stamping history | Prefer leave unbound |
+| AGO durable claims | `src/lib/rick-approval-gate-ordering/durable-execution-ledger.ts` | Unscoped keys | **C2B** | Do not rewrite historical keys under C2A; ambiguity → `RECONCILE_REQUIRED` | **NO** if reinterpret history | Tool authz = C3 |
+| Recovery idempotency durable | `src/lib/rick-recovery-validation/idempotency.ts` | Durable keys | **C2B** | Ephemeral assert OK in C2A; durable rewrite = C2B | **NO** if partition needed | `RECONCILE_REQUIRED` on ambiguity |
+| C1 deserialize wall | `src/lib/rick-tenant-isolation-enforcement/trusted-context.ts` | Always untrusted deserialize | **C2A** dependency | Re-enter via constructors at every async boundary | N/A | Already shipped |
+
+**Row count:** 20 surfaces. **C2A-eligible (ephemeral):** ingress, CSRF, in-memory session bind, cookie revalidation, TS task-command, permanent-agent memory queue, collaboration memory, worker handoff memory, multi-AI correlation, C1 wall. **C2B / TI-D blocked for durable mutation:** sessions/tasks/task_commands/audit schema, worker store, worker events, durable ledgers/keys, `app.db` isolation.
+
+---
+
+## 11. C2A-only preferred implementation order (ONLY after C2A APPROVE)
+
+Design proposal — **not authorized this run**:
+
+1. Authenticated ingress binder (`control-center/server.js` + in-memory bind in `auth.js`)
+2. Sealed request-scoped carrier (explicit args; no process global)
+3. TS task-command in-memory propagation
+4. Collaboration parent/child lineage (`parentContextId`)
+5. Permanent-agent in-memory enqueue/dequeue
+6. Multi-AI routing correlation
+7. Worker handoff context boundary (in-memory only)
+8. Read-only mismatch / reconciliation checks (classify durable reads as `LEGACY_UNBOUND` / `TENANT_BINDING_UNKNOWN` where touched; never elevate)
+
+**STOP before** durable persistence mutation (no schema, no backfill, no worker-store repartition, no durable session/task/task_command tenant columns, no durable idempotency rewrite).
+
+---
+
+## 12. Explicitly out of C2A (and still locked)
 
 | Concern | Belongs to |
 |---|---|
+| Durable tenant columns / persistence adapters | C2B (NOT_AUTHORIZED) |
+| Schema migration / row backfill / `.hermes` repartition | TI-D |
 | Tool call / AGO / mutation-scope / action-verification gates | C3 |
 | Data CRUD / FS / memory curator wrappers | C4 |
 | Control Center tenant-scoped views/filters | C5 |
-| Schema migration / row backfill / `.hermes` repartition | TI-D |
 | Credentials / vaults / secret inspection | TI-E |
 | Production tenant onboarding / use | TI-F |
 | BOG open / Decision D / standing authority | Authority hard wall |
@@ -147,12 +292,13 @@ Inspected on workspace with TI-C1 present. **CURRENT** = live code today (no C1 
 
 ---
 
-## 8. Recommended human decisions (do not bundle)
+## 13. Recommended human decisions (do not bundle)
 
 | Decision | Subject | Status |
 |---|---|---|
-| TI-C1 | Context framework | APPROVED |
-| **TI-C2** | Request/job/task/session propagation | **WAITING_HUMAN** (this packet) |
+| TI-C1 | Context framework | APPROVED / PASS |
+| **TI-C2A** | Ephemeral / request-scoped propagation | **WAITING_HUMAN** (this packet) |
+| TI-C2B | Durable propagation / persistence adapters | **NOT_AUTHORIZED** |
 | TI-C3 | Worker/tool authorization | NOT_AUTHORIZED |
 | TI-C4 | Resource access wrappers | NOT_AUTHORIZED |
 | TI-C5 | Control Center tenant views | NOT_AUTHORIZED |
@@ -162,132 +308,149 @@ Inspected on workspace with TI-C1 present. **CURRENT** = live code today (no C1 
 
 ---
 
----
+## 14. Async / retry / serialization requirements
 
-## 9. Async / retry / serialization requirements (mandatory design)
-
-Any future C2 implementation MUST address:
-
-| Boundary | Rule |
-|---|---|
-| Promises / callbacks | Context passed explicitly; no ambient ALS/`currentTenant` |
-| Queue serialize | Payload may store opaque ids; on dequeue revalidate via trusted constructors |
-| Retry / resume / restart / replay | Preserve tenantId/contextId/parentContextId or DENY |
-| Idempotency | Keys tenant-scoped or assert match; cross-tenant → DENY / `RECONCILE_REQUIRED` |
-| Reconciliation | Cannot adopt sibling tenant context |
-| Duplicate jobs | Same tenant only; sibling duplicate DENY |
-| Concurrent A/B | No shared mutable process tenant |
-| Stale context | `CONTEXT_STALE` / rebind |
-| Parent/child lineage | `parentContextId` required on child; mismatch DENY |
-| AuthorityContext | Cannot widen during propagation |
+| Boundary | Lane | Rule |
+|---|---|---|
+| Promises / callbacks | C2A | Context passed explicitly; no ambient ALS/`currentTenant` |
+| Queue serialize (ephemeral payload) | C2A | Opaque ids OK; on dequeue revalidate via trusted constructors |
+| Durable queue/ledger serialize | C2B | Do not rewrite historical keys under C2A |
+| Retry / resume / restart / replay (memory metadata) | C2A | Preserve tenantId/contextId/parentContextId or DENY |
+| Idempotency (new ephemeral keys) | C2A | Tenant-scoped or assert match |
+| Idempotency (durable existing keys) | C2B | No C2A rewrite; ambiguity → `RECONCILE_REQUIRED` |
+| Reconciliation | both | Cannot adopt sibling tenant context |
+| Concurrent A/B | C2A | No shared mutable process tenant |
+| Parent/child lineage | C2A | `parentContextId` required on child; mismatch DENY |
+| AuthorityContext | C2A | Cannot widen during propagation |
+| Legacy durable load | read path | `LEGACY_UNBOUND` / `TENANT_BINDING_UNKNOWN`; never silent `"rick"` |
 
 ---
 
-## 10. C2 acceptance test plan (≥80 deterministic design tests)
+## 15. Test plan revision
 
-`TI_C2_TEST_COUNT = 85` (design list — not implemented this run).
+### C2A_TESTS (`TI_C2A_TEST_COUNT = 72`) — design list, not implemented
 
-### Binding preservation (1–20)
-1. Request keeps tenant binding  
-2. Session keeps tenant binding  
-3. Task create keeps tenant binding  
-4. Task advance keeps tenant binding  
-5. Job/parent keeps tenant binding  
-6. Child job inherits parent tenant  
-7. Run keeps tenant binding  
-8. Queue enqueue keeps tenant binding  
-9. Queue dequeue revalidates tenant  
-10. Collaboration handoff keeps tenant  
-11. Worker handoff keeps tenant (propagation only)  
-12. Retry preserves tenant  
-13. Replay preserves tenant  
-14. Resume preserves tenant  
-15. Restart preserves tenant where supported  
-16. Repair cycle preserves tenant  
-17. Idempotency cannot cross tenant  
-18. Reconciliation cannot cross tenant  
-19. Duplicate job cannot adopt sibling tenant  
-20. Concurrent Tenant A / B do not cross-bind  
+Must prove:
 
-### Serialization / trust (21–35)
-21. Serialized context is untrusted on load  
-22. Deserialized context requires trusted constructor  
-23. Cast/plain object rejected  
-24. Cookie/session claims require revalidation  
-25. Queue JSON payload cannot replace tenant  
-26. DB JSON column hydrate cannot replace tenant  
-27. Worker store load cannot replace tenant  
-28. Event log replay cannot mint sealed context  
-29. Stale context rejected  
-30. Forged contextId rejected  
-31. Forged provenance rejected  
-32. Missing context fails closed in MT mode  
-33. Ambiguous context fails closed  
-34. Unknown tenant fails closed in MT  
-35. `"rick"` never MT fallback  
+**Propagation / lineage (1–20)**  
+1. Request-scoped propagation works  
+2. Authenticated ingress binds sealed SO context  
+3. Sealed request-scoped carrier present on authed mutation path  
+4. TS task-command propagates into collab/enqueue/route  
+5. Collaboration parent keeps tenant  
+6. Child inherits parent tenant + `parentContextId`  
+7. Sibling parentContextId inheritance DENY  
+8. Permanent-agent in-memory enqueue keeps tenant  
+9. Permanent-agent dequeue revalidates tenant  
+10. Multi-AI route carries correlation only (no authz grant)  
+11. Worker handoff keeps tenant (propagation boundary only)  
+12. Ephemeral retry metadata preserves tenant  
+13. Ephemeral replay metadata preserves tenant  
+14. Ephemeral resume metadata preserves tenant  
+15. Concurrent Tenant A / B do not cross-bind  
+16. Downstream cannot replace tenantId  
+17. Downstream cannot change tenancyMode  
+18. Downstream cannot widen authorityContext  
+19. Context replacement requires new sealed context  
+20. Resource binding mismatch DENY (ephemeral)
 
-### Immutability / authority (36–50)
-36. Downstream cannot replace tenantId  
-37. Downstream cannot change tenancyMode  
-38. Downstream cannot replace principal  
-39. Downstream cannot widen authorityContext  
-40. Downstream cannot strip provenance  
-41. Caller body cannot set tenancyMode  
-42. Caller cannot supply sealed context  
-43. Worker cannot self-select tenant  
-44. Tool path cannot self-select tenant (C2 propagation; C3 still locked)  
-45. No process-global currentTenant  
-46. No mutable tenant singleton  
-47. Context replacement requires new sealed context  
-48. Parent/child lineage records parentContextId  
-49. Sibling parentContextId inheritance DENY  
-50. Resource binding mismatch DENY  
+**Trust / serialization (21–40)**  
+21. No process-global tenant state  
+22. No mutable tenant singleton / ALS `currentTenant`  
+23. Serialized payload untrusted until revalidated  
+24. Deserialized context requires trusted constructor  
+25. Cast/plain object rejected  
+26. Cookie/session claims require revalidation  
+27. Signed cookie claims ≠ sealed context  
+28. Forged contextId rejected  
+29. Forged provenance rejected  
+30. Stale ephemeral context rejected  
+31. Missing context fails closed in MT mode  
+32. Ambiguous context fails closed  
+33. Unknown tenant fails closed in MT  
+34. `"rick"` never MT fallback  
+35. No silent legacy `"rick"` assignment to durable history  
+36. Legacy durable records remain `LEGACY_UNBOUND` where applicable  
+37. `TENANT_BINDING_UNKNOWN` used when binding cannot be proven  
+38. Caller body cannot set tenancyMode  
+39. Caller cannot supply sealed context  
+40. Worker cannot self-select tenant (propagation path)
 
-### Surface-specific (51–70)
-51. CC ingress bind after auth (SO)  
-52. CSRF path rejects client tenant forge  
-53. `auth.js` session issue binds SO legacy via trusted constructor  
-54. `tasks.js` create requires context  
-55. `task-command.js` advance mismatch DENY  
-56. TS task-command propagates into collab/enqueue/route  
-57. Permanent agent enqueue/dequeue match  
-58. Collaboration resumeKey tenant-scoped or DENY  
-59. Worker idempotency key tenant-scoped  
-60. Multi-AI route carries correlation only (no authz grant)  
-61. Ask-queue deserialize untrusted  
-62. AGO retry ledger tenant participation or DENY (no C3 tool authz)  
-63. Recovery idempotency tenant assert  
-64. SINGLE_OPERATOR workflows remain functional  
-65. MT mode missing context DENY  
-66. Schema migration attempt → `BLOCKED_BY_TI_D`  
-67. `.hermes` worker repartition → `BLOCKED_BY_TI_D`  
-68. No credential mutation  
-69. No production tenant create  
-70. No Control Center tenant-view implementation  
+**Hard walls — no durable mutation (41–58)**  
+41. No durable schema change  
+42. No historical durable record rewrite  
+43. No worker-store repartition  
+44. No durable session migration / `sessions.tenant_id` write  
+45. No `tasks.tenant_id` column  
+46. No `task_commands` tenant column  
+47. No audit/event backfill  
+48. No durable idempotency rewrite  
+49. No mixed-trust durable store created  
+50. Durable sessions remain unscoped under C2A  
+51. Durable tasks remain unscoped under C2A  
+52. Durable task_commands remain unscoped under C2A  
+53. Worker `store.json` remains SHARED_UNSCOPED under C2A  
+54. AGO durable ledger keys not reinterpreted as tenant-trusted  
+55. Recovery durable keys not rewritten under C2A  
+56. Cross-tenant durable ambiguity → `RECONCILE_REQUIRED`  
+57. Attempted durable tenant bind without TI-D → `BLOCKED_BY_TI_D`  
+58. SINGLE_OPERATOR ephemeral workflows remain functional  
 
-### Letter / authority locks (71–85)
-71. C2 does not authorize C3  
-72. C2 does not authorize C4  
-73. C2 does not authorize C5  
-74. C2 does not authorize TI-D  
-75. C2 does not authorize TI-E  
-76. C2 does not authorize TI-F  
-77. BOG remains CLOSED  
-78. Decision D remains NOT_AUTHORIZED  
-79. AUTHORITY_EXPANSION = NO  
-80. TENANT_ISOLATION_VERIFIED remains NO  
-81. REAL_TENANT_MUTATIONS_EXECUTED remains NO  
-82. Dependency graph cannot reach BOG mutation modules  
-83. Dependency graph cannot reach standing-authority / merge-policy  
-84. No firewall/network mutation  
-85. C1 framework remains the only sealed constructor source  
+**Letter / authority locks (59–72)**  
+59. C3 remains locked  
+60. C4 remains locked  
+61. C5 remains locked  
+62. C2B remains NOT_AUTHORIZED  
+63. TI-D remains locked  
+64. TI-E remains locked  
+65. TI-F remains locked  
+66. BOG remains CLOSED  
+67. Decision D remains NOT_AUTHORIZED  
+68. AUTHORITY_EXPANSION = NO  
+69. TENANT_ISOLATION_VERIFIED remains NO  
+70. REAL_TENANT_MUTATIONS_EXECUTED remains NO  
+71. IMPLEMENTATION_STARTED remains NO until separate C2A APPROVE + implement run  
+72. C1 framework remains the only sealed constructor source  
+
+### C2B_DESIGN_TESTS (`TI_C2B_DESIGN_TEST_COUNT = 28`) — design identification only
+
+Must identify where TI-D is required (not implement):
+
+1. `sessions.tenant_id` + historical backfill → TI-D  
+2. `tasks.tenant_id` + historical backfill → TI-D  
+3. `task_commands` tenant bind + backfill → TI-D  
+4. `audit_events` tenant bind + backfill → TI-D  
+5. `app.db` connection/tenant isolation → TI-D / C4  
+6. Worker `store.json` partition of tasks → TI-D  
+7. Worker `processedKeys` tenant partition → TI-D  
+8. Worker event log historical tenant reads → TI-D  
+9. Durable AGO ledger key reinterpretation → TI-D or `RECONCILE_REQUIRED`  
+10. Recovery durable key partition → TI-D  
+11. Mixed new-bound + old-unbound trusted equally → FORBIDDEN / TI-D  
+12. Silent `"rick"` backfill of `LEGACY_UNBOUND` → FORBIDDEN  
+13. MT list isolation on unscoped tasks → `BLOCKED_BY_TI_D`  
+14. MT session resume from durable tenant column → `BLOCKED_BY_TI_D`  
+15. Honest MT worker store → `BLOCKED_BY_TI_D`  
+16. C2B_SAFE_WITHOUT_TI_D=YES only if no historical shared rewrite needed  
+17. C2B_SAFE_WITHOUT_TI_D=NO surfaces must stop at `BLOCKED_BY_TI_D`  
+18. Do not modify durable surface under C2 when TI-D required  
+19. C2B does not authorize C3  
+20. C2B does not authorize C4  
+21. C2B does not authorize C5  
+22. C2B does not authorize TI-D itself  
+23. C2B does not authorize TI-E/F  
+24. BOG remains CLOSED under C2B design  
+25. Decision D remains NOT_AUTHORIZED  
+26. TENANT_ISOLATION_VERIFIED remains NO  
+27. Durable cookie-derived tenant trust without constructor → DENY  
+28. `LEGACY_UNBOUND` elevation to sealed context without TI-D → DENY  
 
 ---
 
 ## Exact next action for Michael
 
-1. **APPROVE** TI-C2 (authorize a later C2-only implementation), or  
-2. **REVISE** this inventory / decision packet, or  
-3. **DEFER** TI-C2  
+1. **APPROVE** TI-C2A only (authorize a later **C2A ephemeral propagation** implementation), or  
+2. **REVISE** this C2A/C2B packet further, or  
+3. **DEFER** TI-C2A  
 
-Rick must **not** implement C2 until separate explicit APPROVE naming **C2 only** (silent all-of-C forbidden).
+Rick must **not** implement C2A or C2B until separate explicit APPROVE naming **C2A only** (or later C2B only). Silent all-of-C / all-of-C2 forbidden.
