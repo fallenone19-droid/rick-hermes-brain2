@@ -59,6 +59,7 @@ import {
   attemptSafeAutoMerge,
   type PrHandoffDriver,
 } from "./pr-handoff";
+import { createOrdinaryOriginMergeDriver } from "./origin-merge-auth";
 import { classifySourceOutput } from "./source-output";
 import { stageBranchName, trySafeAutoProgression, tryWakeAutoApproval } from "./safe-progression";
 import { notifyMergeRequired } from "./stage22-notify";
@@ -591,8 +592,13 @@ export async function runAutomationLoop(
     );
   }
 
+  // Ordinary AUTO merge: prefer Origin API-key child-env driver when present.
+  // Fixture mode / explicit driver / missing CURSOR_API_KEY → fixture driver.
   const prDriver: PrHandoffDriver =
-    opts.prDriver || new FixturePrHandoffDriver();
+    opts.prDriver ||
+    (opts.fixtureMode
+      ? new FixturePrHandoffDriver()
+      : createOrdinaryOriginMergeDriver() || new FixturePrHandoffDriver());
 
   // Stage 2.2 — if waiting on merge, allow reconcile even when verified source dirt remains
   const earlyDevOut = await loadDevelopmentOutput();
@@ -1008,12 +1014,14 @@ export async function runAutomationLoop(
         (pendingOut.stageId && getStage(roadmap, pendingOut.stageId)) ||
         null;
       if (stageForMerge) {
+        const driverAllowsMerge = Boolean(
+          (prDriver as { allowAutoMerge?: boolean }).allowAutoMerge,
+        );
         const auto = await attemptSafeAutoMerge({
           driver: prDriver,
           stage: stageForMerge,
           repositoryMergePolicyAllows: Boolean(
-            stageForMerge.autoMergeEligible &&
-              Boolean((prDriver as FixturePrHandoffDriver).allowAutoMerge),
+            stageForMerge.autoMergeEligible && driverAllowsMerge,
           ),
           sourceCommit: freshness.finalBaseCommit,
         });
@@ -2019,7 +2027,7 @@ export async function runAutomationLoop(
         driver: prDriver,
         repositoryMergePolicyAllows: Boolean(
           stage.autoMergeEligible &&
-            (prDriver as FixturePrHandoffDriver).allowAutoMerge,
+            (prDriver as { allowAutoMerge?: boolean }).allowAutoMerge,
         ),
       });
       lines.push(
