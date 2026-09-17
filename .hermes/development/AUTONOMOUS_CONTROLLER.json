@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "policyVersion": "continuous/v1",
-  "phase": "IDLE",
+  "phase": "WAITING_HUMAN",
   "activeStageId": null,
   "activeRunId": null,
   "activeBranch": null,
   "activePr": null,
-  "lastReviewId": "sup_bee46ada82eae676",
-  "lastReviewedDiffHash": "5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5",
+  "lastReviewId": "sup_eb4290994bafb01b",
+  "lastReviewedDiffHash": "136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
   "lastDecision": "APPROVE",
   "revisionCycle": 0,
   "maxRevisionCycles": 3,
@@ -29,25 +29,25 @@
     "spawns": 14
   },
   "lastAuditId": null,
-  "lastPassStageId": "rick-monitoring-alerting-foundation-stage1",
-  "nextStageId": "rick-recovery-validation-stage1",
-  "interruption": null,
+  "lastPassStageId": "rick-recovery-validation-stage1",
+  "nextStageId": "rick-tenant-isolation-verification-stage1",
+  "interruption": {
+    "kind": "HUMAN_REQUIRED",
+    "reason": "STAGE_605_TENANT_ISOLATION_SENSITIVE_REVIEW_REQUIRED",
+    "at": "2026-09-17T12:15:58.941Z"
+  },
   "knownLimitations": [
-    "ENUM:PR92_POST_MERGE_PASS",
-    "ENUM:STAGE_595_MONITORING_DURABLE_PASS",
-    "ENUM:MONITORING_INTERNAL_ONLY",
-    "ENUM:LIVE_HEALTH_CERTIFIED_FROM_FIXTURE_NO",
+    "ENUM:PR96_POST_MERGE_PASS",
+    "ENUM:STAGE_600_RECOVERY_DURABLE_PASS",
+    "ENUM:LIVE_RECOVERY_VERIFIED_NO",
+    "ENUM:LIVE_RECOVERY_AUTHORIZED_NO",
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:CL_C_NOT_AUTHORIZED",
-    "ENUM:CL_D_NOT_AUTHORIZED",
-    "ENUM:CL_E_NOT_AUTHORIZED",
-    "ENUM:CL_F_NOT_AUTHORIZED",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:PHASE12_PREEXISTING_UNRELATED",
-    "ENUM:NEXT_RECOVERY_VALIDATION_ORDINARY",
+    "ENUM:STAGE_605_WAITING_HUMAN",
+    "ENUM:DO_NOT_IMPLEMENT_STAGE_605",
     "ENUM:HOURLY_POLLING_OFF",
-    "ENUM:AMBIENT_TOKEN_PRECEDENCE_REPAIRED_PR94"
+    "ENUM:AMBIENT_TOKEN_PRECEDENCE_REPAIRED"
   ],
-  "updatedAt": "2026-09-17T12:13:08.174Z"
+  "updatedAt": "2026-09-17T12:15:58.946Z"
 }

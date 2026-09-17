@@ -1,7 +1,7 @@
 {
   "roadmapVersion": 1,
-  "updatedAt": "2026-09-17T12:13:08.168Z",
-  "currentStageId": "rick-recovery-validation-stage1",
+  "updatedAt": "2026-09-17T12:15:58.941Z",
+  "currentStageId": "rick-tenant-isolation-verification-stage1",
   "hardwareConfirmed": false,
   "infrastructureMoneyGateCleared": false,
   "maxStagesPerRunDefault": 1,
@@ -1897,7 +1897,7 @@
       "id": "rick-recovery-validation-stage1",
       "name": "Rick Recovery Validation — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "PASS",
       "sequence": 600,
       "dependsOn": [
         "rick-monitoring-alerting-foundation-stage1"
@@ -1925,13 +1925,13 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-recovery-validation-stage1.json",
-      "notes": "PLANNED ORDINARY_DEVELOPMENT — fixture/sandbox recovery validation only. Registration only in this PR. Live overwrite paths require HUMAN_REQUIRED. Gate stays CLOSED. | After PR#92 Stage 595 PASS — next ordinary stage ready; fixture/sandbox/non-destructive only; BOG CLOSED."
+      "notes": "PASS / COMPLETED — PR #96 fixture/sandbox recovery validation; merge=0aa1a7d875efa1ec5251bbde7e1e07c390f3d205; reviewedTip=6c9bb4f766f2bfaa63b878748c3ed0e01c5997ba; review=sup_eb4290994bafb01b; hash=136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad; MERGED_HASH_VERIFICATION=PASS; OPENAI_REVIEW_BINDING=PASS; AUTO_MERGED via CURSOR_API_KEY child-env; LIVE_RECOVERY_VERIFIED=NO; LIVE_RECOVERY_AUTHORIZED=NO; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED=NO; NEXT=rick-tenant-isolation-verification-stage1 SENSITIVE_HUMAN_REQUIRED (WAITING_HUMAN — do not implement)."
     },
     {
       "id": "rick-tenant-isolation-verification-stage1",
       "name": "Rick Tenant Isolation Verification — Stage 1",
       "lane": "development",
-      "status": "PLANNED",
+      "status": "WAITING_HUMAN",
       "sequence": 605,
       "dependsOn": [
         "rick-recovery-validation-stage1"
@@ -1959,7 +1959,7 @@
       ],
       "stopConditions": [],
       "stageSpecRef": "stages/rick-tenant-isolation-verification-stage1.json",
-      "notes": "PLANNED SENSITIVE_HUMAN_REQUIRED — REGISTER ONLY. Tenant isolation verification. TENANT_ISOLATION_VERIFIED stays NO until evidence + human acceptance. Do NOT implement until separate human review. BOG CLOSED."
+      "notes": "WAITING_HUMAN — SENSITIVE_HUMAN_REQUIRED. Human review/design packet only. Do NOT implement. TENANT_ISOLATION_VERIFIED remains NO until evidence + human acceptance. BOG CLOSED. Decision D NOT_AUTHORIZED. After Stage 600 PASS (0aa1a7d875efa1ec5251bbde7e1e07c390f3d205)."
     },
     {
       "smokeCommands": [],
