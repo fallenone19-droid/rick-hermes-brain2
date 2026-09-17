@@ -7,6 +7,7 @@ const NAV = [
   ["/ops", "Live Ops"],
   ["/perimeter", "Perimeter"],
   ["/worker-isolation", "Worker Isolation"],
+  ["/cloud-local-transport", "Cloud↔Local Transport"],
   ["/tasks/command", "Task Command"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],

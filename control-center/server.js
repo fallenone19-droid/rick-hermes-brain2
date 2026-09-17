@@ -58,6 +58,11 @@ import {
   buildWorkerIsolationStatusView,
   renderWorkerIsolationStatusSection,
 } from "./lib/worker-isolation-status.js";
+import {
+  buildCloudLocalTransportPlaceholderReport,
+  buildCloudLocalTransportStatusView,
+  renderCloudLocalTransportStatusSection,
+} from "./lib/cloud-local-transport-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -654,6 +659,18 @@ function workerIsolationPage(req, res) {
   );
 }
 
+function cloudLocalTransportPage(req, res) {
+  const report = buildCloudLocalTransportPlaceholderReport();
+  const vm = buildCloudLocalTransportStatusView(report);
+  page(
+    req,
+    res,
+    "CLOUD ↔ LOCAL TRANSPORT STATUS",
+    `${renderCloudLocalTransportStatusSection(vm)}
+     <p class="note">GET-only. No Enable Live Transport / Connect Now / Create Tunnel / Provision Credential. CL-C/D/E/F NOT_AUTHORIZED. CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED=NO.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -874,6 +891,17 @@ const server = http.createServer(async (req, res) => {
   if (p === "/worker-isolation" && method === "GET") return workerIsolationPage(req, res);
   if (p === "/worker-isolation" && method !== "GET") {
     send(res, 405, "WORKER ISOLATION STATUS is read-only — mutation methods not allowed");
+    return;
+  }
+  if (p === "/cloud-local-transport" && method === "GET") {
+    return cloudLocalTransportPage(req, res);
+  }
+  if (p === "/cloud-local-transport" && method !== "GET") {
+    send(
+      res,
+      405,
+      "CLOUD ↔ LOCAL TRANSPORT STATUS is read-only — mutation methods not allowed",
+    );
     return;
   }
   if (p === "/tasks/command" && method === "GET") return taskCommandPage(req, res);
