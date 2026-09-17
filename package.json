@@ -251,6 +251,8 @@
     "audit:rick-tenant-isolation-verification-stage1": "npx tsx scripts/rick-tenant-isolation-verification-stage1-audit.ts",
     "smoke:rick-tenant-isolation-enforcement-c1": "npx tsx scripts/rick-tenant-isolation-enforcement-c1-smoke.ts",
     "audit:rick-tenant-isolation-enforcement-c1": "npx tsx scripts/rick-tenant-isolation-enforcement-c1-audit.ts",
+    "smoke:rick-tenant-isolation-enforcement-c2a": "npx tsx scripts/rick-tenant-isolation-enforcement-c2a-smoke.ts",
+    "audit:rick-tenant-isolation-enforcement-c2a": "npx tsx scripts/rick-tenant-isolation-enforcement-c2a-audit.ts",
     "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts"
   },
   "dependencies": {

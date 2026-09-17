@@ -1,0 +1,25 @@
+# TI-C2A APPROVED — EPHEMERAL / REQUEST-SCOPED PROPAGATION
+
+**Status:** APPROVED (Michael human decision)  
+**Stage:** `rick-tenant-isolation-verification-stage1` (sequence 605)  
+**Classification:** SENSITIVE_HUMAN_REQUIRED  
+**Recorded:** 2026-09-17 (post PR #105 merge)
+
+```
+TI_C2A_EPHEMERAL_PROPAGATION       = APPROVED
+TI_C2B_DURABLE_PROPAGATION         = NOT_AUTHORIZED
+TI_C3_WORKER_TOOL_AUTHORIZATION    = NOT_AUTHORIZED
+TI_C4_RESOURCE_ACCESS_WRAPPERS     = NOT_AUTHORIZED
+TI_C5_CONTROL_CENTER_TENANT_VIEWS  = NOT_AUTHORIZED
+TI_D_DATA_MIGRATION                = NOT_AUTHORIZED
+TI_E_CREDENTIAL_CHANGES            = NOT_AUTHORIZED
+TI_F_PRODUCTION_TENANT_USE         = NOT_AUTHORIZED
+TENANT_ISOLATION_VERIFIED          = NO
+BUSINESS_OPERATIONS_GATE           = CLOSED
+LIVE_AUTHORITY_DECISION_D          = NOT_AUTHORIZED
+AUTHORITY_EXPANSION                = NO
+REAL_TENANT_MUTATIONS_EXECUTED     = NO
+```
+
+Authorization scope: **C2A ONLY** — ephemeral / request-scoped sealed C1 context propagation.  
+Does **not** authorize C2B durable binding, C3–C5, TI-D/E/F, BOG open, or Decision D.

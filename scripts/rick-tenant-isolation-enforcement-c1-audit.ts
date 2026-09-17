@@ -232,8 +232,9 @@ function main() {
     }
   }
 
-  // C2–C5 module dirs must not exist yet under this PR scope expectation
+  // C2–C5 module dirs: C2A propagation may exist; C3–C5 / TI-D/E must not
   for (const prefix of C2_C5_SURFACE_DENYLIST) {
+    if (prefix.includes("propagation")) continue; // C2A authorized
     const abs = path.join(process.cwd(), prefix);
     if (fs.existsSync(abs)) {
       failures.push(`C2-C5 module dir exists: ${prefix}`);

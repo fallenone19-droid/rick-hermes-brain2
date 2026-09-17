@@ -1,4 +1,10 @@
 import { createHash } from "node:crypto";
+import type { TrustedTenantSecurityContext } from "../rick-tenant-isolation-enforcement";
+import {
+  ephemeralDequeue,
+  ephemeralEnqueue,
+  requirePropagationContext,
+} from "../rick-tenant-isolation-propagation";
 import type {
   AgentTaskReceipt,
   AgentTeamState,
@@ -114,7 +120,29 @@ export function enqueueTask(opts: {
   role: SpecialistRole;
   taskId: string;
   task: string;
+  tenantContext?: TrustedTenantSecurityContext;
 }): { ok: boolean; reason: string; state: AgentTeamState } {
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${req.code}`,
+        state: opts.state,
+      };
+    }
+    const enq = ephemeralEnqueue(opts.tenantContext, {
+      taskId: opts.taskId,
+      task: opts.task,
+    });
+    if (!enq.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${enq.code}`,
+        state: opts.state,
+      };
+    }
+  }
   const agent = opts.state.agents.find((a) => a.role === opts.role);
   if (!agent) return { ok: false, reason: "unknown_role", state: opts.state };
   if (agent.lifecycle === "FAILED") {
@@ -142,6 +170,7 @@ export function runNextTask(opts: {
   role: SpecialistRole;
   now?: string;
   actionVerificationEvidence?: boolean;
+  tenantContext?: TrustedTenantSecurityContext;
 }): {
   ok: boolean;
   reason: string;
@@ -158,6 +187,32 @@ export function runNextTask(opts: {
   }
   const [taskId, ...rest] = next.split(":");
   const task = rest.join(":") || next;
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${req.code}`,
+        state: opts.state,
+        receipt: null,
+      };
+    }
+    const deq = ephemeralDequeue(opts.tenantContext, {
+      taskId: taskId || "",
+      task,
+      tenantId: opts.tenantContext.tenantId,
+      contextId: opts.tenantContext.contextId,
+      parentContextId: opts.tenantContext.parentContextId,
+    });
+    if (!deq.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${deq.code}`,
+        state: opts.state,
+        receipt: null,
+      };
+    }
+  }
   const now = opts.now || new Date().toISOString();
   const receiptId = `atr_${digest([agent.agentId, taskId || "", now])}`;
   const receipt: AgentTaskReceipt = {
@@ -174,6 +229,9 @@ export function runNextTask(opts: {
       `role=${agent.role}`,
       `parent=${agent.parentControllerId}`,
       "grantsAuthority=false",
+      opts.tenantContext
+        ? `tenantContextId=${opts.tenantContext.contextId}`
+        : "tenantContext=none",
     ],
     verifiedClaim: opts.actionVerificationEvidence
       ? "REQUIRES_ACTION_VERIFICATION_EVIDENCE"

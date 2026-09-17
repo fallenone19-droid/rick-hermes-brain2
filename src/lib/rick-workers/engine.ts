@@ -8,6 +8,12 @@ import {
   processFeedback,
 } from "@/lib/rick-feedback";
 import { modelRoute } from "@/lib/rick-models";
+import type { TrustedTenantSecurityContext } from "@/lib/rick-tenant-isolation-enforcement";
+import {
+  refuseDurableTenantPersist,
+  requirePropagationContext,
+  workerHandoffPropagation,
+} from "@/lib/rick-tenant-isolation-propagation";
 import {
   canStartTask,
   countChildren,
@@ -68,6 +74,10 @@ export type CreateWorkerTaskInput = {
   assignToWorkerId?: string;
   skipAutoStart?: boolean;
   limits?: ConcurrencyLimits;
+  /** C2A: sealed context at handoff boundary only — not persisted. */
+  tenantContext?: TrustedTenantSecurityContext;
+  /** C2A hard wall: requesting durable tenant bind is blocked. */
+  persistTenantIdentity?: boolean;
 };
 
 function now() {
@@ -85,7 +95,39 @@ export async function createAndAssignWorkerTask(
   result?: WorkerResult;
   text: string;
   code?: string;
+  /** Ephemeral handoff only — not written to durable worker store. */
+  tenantHandoffContextId?: string;
 }> {
+  if (input.persistTenantIdentity) {
+    const blocked = refuseDurableTenantPersist({
+      surface: ".hermes/memory/workers/store.json",
+      requiresMigrationOrBackfill: true,
+    });
+    return {
+      task: null,
+      text: `${blocked.code}: ${blocked.detail}`,
+      code: blocked.code,
+    };
+  }
+  if (input.tenantContext !== undefined) {
+    const req = requirePropagationContext(input.tenantContext);
+    if (!req.ok) {
+      return {
+        task: null,
+        text: `tenant_context:${req.code}`,
+        code: req.code,
+      };
+    }
+    const handoff = workerHandoffPropagation(input.tenantContext);
+    if (!handoff.ok) {
+      return {
+        task: null,
+        text: `tenant_context:${handoff.code}`,
+        code: handoff.code,
+      };
+    }
+    // Propagation only — no tool authority, no durable tenant field write.
+  }
   if (input.idempotencyKey && (await wasProcessed(input.idempotencyKey))) {
     const existing = (await listTasks()).find(
       (t) => t.idempotencyKey === input.idempotencyKey,
@@ -258,17 +300,23 @@ export async function createAndAssignWorkerTask(
 
   if (input.idempotencyKey) await markProcessed(input.idempotencyKey);
 
+  const handoffMeta = input.tenantContext
+    ? { tenantHandoffContextId: input.tenantContext.contextId }
+    : {};
+
   if (input.skipAutoStart) {
     return {
       task,
       text: `Queued ${task.id} → ${worker.id} (not started)`,
+      ...handoffMeta,
     };
   }
 
-  return runWorkerTask(task.id, {
+  const ran = await runWorkerTask(task.id, {
     simulate: input.simulate,
     limits,
   });
+  return { ...ran, ...handoffMeta };
 }
 
 export async function runWorkerTask(
