@@ -73,6 +73,11 @@ import {
   buildRecoveryStatusView,
   renderRecoveryStatusSection,
 } from "./lib/recovery-status.js";
+import {
+  buildTenantIsolationPlaceholderReport,
+  buildTenantIsolationStatusView,
+  renderTenantIsolationStatusSection,
+} from "./lib/tenant-isolation-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -705,6 +710,18 @@ function recoveryPage(req, res) {
   );
 }
 
+function tenantIsolationPage(req, res) {
+  const report = buildTenantIsolationPlaceholderReport();
+  const vm = buildTenantIsolationStatusView(report);
+  page(
+    req,
+    res,
+    "TENANT ISOLATION STATUS",
+    `${renderTenantIsolationStatusSection(vm)}
+     <p class="note">GET-only. No Create Tenant / Migrate Tenant / Grant Cross-Tenant Access / Disable Isolation / Merge Tenant Data / Impersonate Tenant / Move Credential / Force Cross-Tenant Restore / Approve Production Tenant Use. FIXTURE placeholders never certify live tenant isolation. TENANT_ISOLATION_VERIFIED=NO. BUSINESS_OPERATIONS_GATE=CLOSED.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -953,6 +970,17 @@ const server = http.createServer(async (req, res) => {
       res,
       405,
       "RECOVERY STATUS is read-only — mutation methods not allowed",
+    );
+    return;
+  }
+  if (p === "/tenant-isolation" && method === "GET") {
+    return tenantIsolationPage(req, res);
+  }
+  if (p === "/tenant-isolation" && method !== "GET") {
+    send(
+      res,
+      405,
+      "TENANT ISOLATION STATUS is read-only — mutation methods not allowed",
     );
     return;
   }

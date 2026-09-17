@@ -10,6 +10,7 @@ const NAV = [
   ["/cloud-local-transport", "Cloud↔Local Transport"],
   ["/monitoring", "Monitoring"],
   ["/recovery", "Recovery"],
+  ["/tenant-isolation", "Tenant Isolation"],
   ["/tasks/command", "Task Command"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],
