@@ -63,6 +63,11 @@ import {
   buildCloudLocalTransportStatusView,
   renderCloudLocalTransportStatusSection,
 } from "./lib/cloud-local-transport-status.js";
+import {
+  buildMonitoringPlaceholderReport,
+  buildMonitoringStatusView,
+  renderMonitoringStatusSection,
+} from "./lib/monitoring-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -671,6 +676,18 @@ function cloudLocalTransportPage(req, res) {
   );
 }
 
+function monitoringPage(req, res) {
+  const report = buildMonitoringPlaceholderReport();
+  const vm = buildMonitoringStatusView(report);
+  page(
+    req,
+    res,
+    "MONITORING STATUS",
+    `${renderMonitoringStatusSection(vm)}
+     <p class="note">GET-only. No Open BOG / Bypass Approval / Publish Customer Status. FIXTURE placeholders never certify live health. BUSINESS_OPERATIONS_GATE=CLOSED.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAudit(80);
   page(
@@ -901,6 +918,15 @@ const server = http.createServer(async (req, res) => {
       res,
       405,
       "CLOUD ↔ LOCAL TRANSPORT STATUS is read-only — mutation methods not allowed",
+    );
+    return;
+  }
+  if (p === "/monitoring" && method === "GET") return monitoringPage(req, res);
+  if (p === "/monitoring" && method !== "GET") {
+    send(
+      res,
+      405,
+      "MONITORING STATUS is read-only — mutation methods not allowed",
     );
     return;
   }
