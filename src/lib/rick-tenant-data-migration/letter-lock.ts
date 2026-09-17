@@ -1,12 +1,19 @@
 /**
- * TI-D1 letter locks — D1 APPROVED; D2–D6 / C2B / C3–C5 / E/F locked.
+ * Letter locks — TI-D1 + TI-D2 APPROVED; D3–D6 / C2B / C3–C5 / E/F locked.
  */
 import type { LetterLockStamp } from "./types";
 
 export function d1LetterLockStamp(): LetterLockStamp {
+  return d2LetterLockStamp();
+}
+
+/** Canonical authority stamp after TI-D2 human APPROVE (schema design only). */
+export function d2LetterLockStamp(): LetterLockStamp {
   return Object.freeze({
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED" as const,
-    TI_D2_APP_DB_SCHEMA_DESIGN: "NOT_AUTHORIZED" as const,
+    TI_D1_IMPLEMENTATION_RESULT: "PASS" as const,
+    TI_D1_CLOSEOUT_STATUS: "PASS" as const,
+    TI_D2_APP_DB_SCHEMA_DESIGN: "APPROVED" as const,
     TI_D3_HERMES_PARTITION_DESIGN: "NOT_AUTHORIZED" as const,
     TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "NOT_AUTHORIZED" as const,
     TI_D5_HISTORICAL_RECONCILIATION: "NOT_AUTHORIZED" as const,
@@ -30,6 +37,35 @@ export function d1Authorizes(phase: string): boolean {
   return phase === "TI-D1" || phase === "D1";
 }
 
+export function d2Authorizes(phase: string): boolean {
+  return (
+    phase === "TI-D2" ||
+    phase === "D2" ||
+    phase === "TI-D1" ||
+    phase === "D1"
+  );
+}
+
 export function d1ReopensC2B(): false {
+  return false;
+}
+
+export function d2ReopensC2B(): false {
+  return false;
+}
+
+export function d2AuthorizesD3(): false {
+  return false;
+}
+
+export function d2AuthorizesD4(): false {
+  return false;
+}
+
+export function d2AuthorizesD5(): false {
+  return false;
+}
+
+export function d2AuthorizesD6(): false {
   return false;
 }

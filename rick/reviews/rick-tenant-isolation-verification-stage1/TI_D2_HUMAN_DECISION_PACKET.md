@@ -1,16 +1,17 @@
 # TI-D2 HUMAN DECISION PACKET — CONTROL CENTER APP.DB TENANT SCHEMA MIGRATION DESIGN
 
-**Status:** WAITING_HUMAN — schema **design** packet only — **do not implement**  
+**Status:** APPROVED (Michael human decision) — implementation PR in flight — **schema design / fixtures only**  
 **Stage:** `rick-tenant-isolation-verification-stage1` (sequence 605)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
 **Prepared:** 2026-09-17 (post TI-D1 PASS / PR #109 merge)  
+**Authorized:** 2026-09-17 — APPROVE TI-D2 APP.DB SCHEMA DESIGN ONLY (Pattern A + E)  
 **Prerequisite:** TI-A APPROVED · TI-B PASS · TI-C1 PASS · TI-C2A PASS · TI-C2B = `DEFERRED_BLOCKED_BY_TI_D` · TI-D1 PASS · `TENANT_ISOLATION_VERIFIED=NO`
 
 ```
 TI_D1_MIGRATION_ARCHITECTURE       = APPROVED
 TI_D1_IMPLEMENTATION_RESULT        = PASS
 TI_D1_CLOSEOUT_STATUS              = PASS
-TI_D2_APP_DB_SCHEMA_DESIGN         = NOT_AUTHORIZED
+TI_D2_APP_DB_SCHEMA_DESIGN         = APPROVED
 TI_D3_HERMES_PARTITION_DESIGN      = NOT_AUTHORIZED
 TI_D4_LEDGER_IDEMPOTENCY_DESIGN    = NOT_AUTHORIZED
 TI_D5_HISTORICAL_RECONCILIATION    = NOT_AUTHORIZED
@@ -32,7 +33,7 @@ HUMAN_ATTENTION_REQUIRED           = YES
 AUTO_MERGE                         = false
 ```
 
-**Authority note:** This packet does **not** authorize TI-D2 implementation, DDL execution, app.db mutation, historical backfill, C2B, C3–C5, TI-D3–D6, TI-E/F, BOG open, or Decision D. Approving D2 later would authorize **schema design artifacts / synthetic fixtures only** — **not** real DDL. Actual schema mutation remains **TI-D6**.
+**Authority note:** Michael APPROVED TI-D2 schema **design / synthetic fixtures only**. This does **not** authorize DDL execution, app.db mutation, historical backfill, C2B, C3–C5, TI-D3–D6, TI-E/F, BOG open, or Decision D. Actual schema mutation remains **TI-D6**.
 
 ---
 
