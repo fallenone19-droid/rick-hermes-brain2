@@ -420,8 +420,8 @@ Remote execution must remain behind existing execution engines, sandbox policy, 
 | Exposure class | Description | Stage 590 authorization |
 |---|---|---|
 | Localhost bind (`127.0.0.1`) | Intended default for Next/CC/Deck | **Design reference only** — not verified on Windows Local Rick |
-| LAN bind | Higher risk; requires perimeter evidence | **NOT_AUTHORIZED** (CL-F) |
-| Public inbound | Direct internet exposure | **NOT_AUTHORIZED** (CL-F) |
+| LAN bind | Higher risk; requires perimeter evidence | **NOT_AUTHORIZED** (CL-D — network exposure) |
+| Public inbound | Direct internet exposure | **NOT_AUTHORIZED** (CL-D — network exposure) |
 | Outbound-only from Local Rick | Local initiates connection outward | **Preferred design direction** for later CL-C evaluation |
 | Provider sync path | OneDrive/Obsidian | **De facto today** — **EXTERNAL_SYNC_SECURITY_DEPENDENCY** |
 
@@ -440,10 +440,13 @@ Absence of attestation on Windows host ⇒ **EXTERNAL_VERIFICATION_REQUIRED** fo
 | Mutual auth complexity | Medium | Medium | High (trust relay + peers) | Medium (overlay identity) | High |
 | Blast radius if misconfigured | Medium | Lower (no persistent hole) | Relay compromise | Overlay membership | **Critical** |
 | Fits Bridge A today | No (live channel) | No | No | No | **Explicitly rejected** in `CURSOR-JEEVES-ACCESS.md` |
-| CL-E (always-on daemon) needed | **Yes** | **Yes** | **Yes** | **Yes** | **Yes** |
-| CL-D (tunnel/VPN) needed | Maybe | Maybe | **Yes** | **Yes** | Often |
-| CL-F (public inbound) needed | **No** | **No** | Maybe | **No** | **Yes** |
-| Recommended default? | **Preferred if live channel ever authorized** | **Preferred lighter alternative** | Separate decision | Separate CL-D | **Do not recommend** |
+| CL-C (persistent connection / always-on transport process) needed | **Yes** | **Yes** (lighter polling process) | **Yes** | **Yes** | **Yes** |
+| CL-D (network exposure / tunnel / VPN / relay / public inbound) needed | **No** (outbound-only) | **No** (outbound-only) | **Yes** (relay) / Maybe exposure | **Yes** (VPN/overlay) | **Yes** (public inbound) |
+| CL-E (production remote execution) needed | **No** (transport ≠ execution) | **No** | **No** | **No** | **No** |
+| CL-F (credential mutation) needed | Later if secrets provisioned | Later if secrets provisioned | Later if secrets provisioned | Later if secrets provisioned | Later if secrets provisioned |
+| Recommended default? | Later upgrade under CL-C | **Preferred first** under CL-C | Separate CL-D | Separate CL-D | **Do not recommend** |
+
+**Note:** A persistent/always-on **transport** process under **CL-C** does **not** grant production remote-execution under **CL-E**. Transport availability ≠ command execution authority. LAN/public inbound/tunnel/VPN/relay exposure remains under **CL-D** only (not CL-F). Credential provisioning/rotation remains under **CL-F** only.
 
 **This packet authorizes none of A–E for live deployment.**
 
@@ -455,7 +458,11 @@ Absence of attestation on Windows host ⇒ **EXTERNAL_VERIFICATION_REQUIRED** fo
 
 1. **Option B (outbound polling)** as first implementation target — smaller persistent footprint, easier disconnect/resume, no inbound hole  
 2. **Option A (outbound persistent)** as performance upgrade path once B is verified  
-3. Keep **CL-C** (persistent connection), **CL-D** (network/tunnel/VPN/relay), **CL-E** (remote execution), and **CL-F** (credential mutation) as **separate human decisions**; always-on daemon / public inbound remain under CL-C/D  
+3. Keep **CL-C** (persistent connection, including any always-on **transport** process), **CL-D** (network exposure / tunnel / VPN / relay / public inbound), **CL-E** (production remote execution), and **CL-F** (credential mutation) as **separate human decisions**  
+   - always-on **transport** process → **CL-C** (does **not** imply CL-E)  
+   - LAN / public inbound / tunnel / VPN / relay → **CL-D** (not CL-F)  
+   - production remote execution → **CL-E** only  
+   - credential provisioning/rotation → **CL-F** only  
 4. Until then, continue **Bridge A** — Git brain + Obsidian vault + `sync-hermes.ps1` — labeled honestly as **EXTERNAL_SYNC_SECURITY_DEPENDENCY**  
 
 **Do NOT authorize live connection in CL-A.**
@@ -591,8 +598,8 @@ Do not bundle CL-A with CL-B/C/D/E/F.
 44. forbidden CC controls not introduced  
 45. `CL_A_DESIGN` remains `WAITING_HUMAN` until human approval  
 46. `CL_B_IMPLEMENTATION` remains `NOT_AUTHORIZED`  
-47. `CL_C_LIVE_CONNECTION` remains `NOT_AUTHORIZED`  
-48. `CL_D_TUNNEL_VPN_RELAY_MUTATION` remains `NOT_AUTHORIZED`  
+47. `CL_C_PERSISTENT_CONNECTION` remains `NOT_AUTHORIZED`  
+48. `CL_D_NETWORK_TUNNEL_RELAY` remains `NOT_AUTHORIZED`  
 49. `CL_E_REMOTE_EXECUTION` remains `NOT_AUTHORIZED`  
 50. `CL_F_CREDENTIAL_MUTATION` remains `NOT_AUTHORIZED`  
 51. `BUSINESS_OPERATIONS_GATE` remains `CLOSED`  
