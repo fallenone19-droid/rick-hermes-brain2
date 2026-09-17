@@ -1,4 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { TrustedTenantSecurityContext } from "../rick-tenant-isolation-enforcement";
+import {
+  multiAiRoutingCorrelation,
+  requirePropagationContext,
+} from "../rick-tenant-isolation-propagation";
 import {
   defaultModels,
   defaultProviders,
@@ -58,6 +63,8 @@ export function routeTask(opts: {
   state: RuntimeState;
   requirements: TaskRequirements;
   now?: string;
+  /** C2A: correlation only — does not grant authority or select tenant. */
+  tenantContext?: TrustedTenantSecurityContext;
 }): { state: RuntimeState; receipt: RoutingReceipt } {
   const req = opts.requirements;
   const selectionProvenance: string[] = [];
@@ -70,6 +77,20 @@ export function routeTask(opts: {
   selectionProvenance.push(
     `requiredCapabilities=${req.requiredCapabilities.join(",")}`,
   );
+  if (opts.tenantContext !== undefined) {
+    const reqCtx = requirePropagationContext(opts.tenantContext);
+    if (!reqCtx.ok) {
+      blockers.push(`tenant_context:${reqCtx.code}`);
+      selectionProvenance.push(`tenant_context_rejected=${reqCtx.code}`);
+    } else {
+      const corr = multiAiRoutingCorrelation(opts.tenantContext);
+      if (corr.ok) {
+        selectionProvenance.push(`tenantCorrelation=${corr.value.correlationId}`);
+        selectionProvenance.push(`tenantId=${corr.value.tenantId}`);
+        selectionProvenance.push("routingGrantsAuthority=false");
+      }
+    }
+  }
 
   // Independent supervisor review must use OpenAI review-capable model — not fixture/worker.
   if (req.requiresIndependentSupervisorReview) {

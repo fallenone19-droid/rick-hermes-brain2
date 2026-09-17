@@ -2,6 +2,11 @@
  * Bounded collaboration engine — Stage 1.
  */
 import { createHash, randomBytes } from "node:crypto";
+import type { TrustedTenantSecurityContext } from "../rick-tenant-isolation-enforcement";
+import {
+  collaborationHandoffDoesNotGrantAuthority,
+  requirePropagationContext,
+} from "../rick-tenant-isolation-propagation";
 import type {
   CollaborationJob,
   CollaborationReceipt,
@@ -90,7 +95,19 @@ export function createParentJob(opts: {
   stageId: string;
   task: string;
   now: string;
+  tenantContext?: TrustedTenantSecurityContext;
 }): { ok: boolean; state: CollaborationState; job: CollaborationJob | null; reason: string } {
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        state: opts.state,
+        job: null,
+        reason: `tenant_context:${req.code}`,
+      };
+    }
+  }
   const owner = opts.state.stageOwners[opts.stageId] || opts.state.ownerControllerId;
   if (!opts.state.stageOwners[opts.stageId]) {
     return { ok: false, state: opts.state, job: null, reason: "no_stage_owner" };
@@ -147,7 +164,41 @@ export function spawnChildJob(opts: {
   role: SpecialistRole;
   task: string;
   now: string;
+  tenantContext?: TrustedTenantSecurityContext;
+  parentTenantContext?: TrustedTenantSecurityContext;
 }): { ok: boolean; state: CollaborationState; job: CollaborationJob | null; reason: string } {
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        state: opts.state,
+        job: null,
+        reason: `tenant_context:${req.code}`,
+      };
+    }
+  }
+  if (opts.parentTenantContext && opts.tenantContext) {
+    if (opts.parentTenantContext.tenantId !== opts.tenantContext.tenantId) {
+      return {
+        ok: false,
+        state: opts.state,
+        job: null,
+        reason: "tenant_context:TENANT_CONTEXT_MISMATCH",
+      };
+    }
+    if (
+      opts.tenantContext.parentContextId &&
+      opts.tenantContext.parentContextId !== opts.parentTenantContext.contextId
+    ) {
+      return {
+        ok: false,
+        state: opts.state,
+        job: null,
+        reason: "tenant_context:RECONCILE_REQUIRED",
+      };
+    }
+  }
   const parent = opts.state.jobs.find((j) => j.jobId === opts.parentJobId);
   if (!parent) {
     return { ok: false, state: opts.state, job: null, reason: "parent_missing" };
@@ -208,7 +259,18 @@ export function resumeBeforeSpawn(opts: {
   stageId: string;
   role: SpecialistRole;
   task: string;
+  tenantContext?: TrustedTenantSecurityContext;
+  priorTenantContext?: TrustedTenantSecurityContext;
 }): { resume: boolean; job: CollaborationJob | null; reason: string } {
+  if (opts.tenantContext && opts.priorTenantContext) {
+    if (opts.tenantContext.tenantId !== opts.priorTenantContext.tenantId) {
+      return {
+        resume: false,
+        job: null,
+        reason: "tenant_context:TENANT_CONTEXT_MISMATCH",
+      };
+    }
+  }
   const key = workKey(opts);
   const existing = opts.state.jobs.find(
     (j) =>
@@ -231,7 +293,21 @@ export function createHandoffPacket(opts: {
   summary: string;
   provenance: string[];
   now: string;
+  tenantContext?: TrustedTenantSecurityContext;
 }): { ok: boolean; state: CollaborationState; packet: HandoffPacket | null; reason: string } {
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        state: opts.state,
+        packet: null,
+        reason: `tenant_context:${req.code}`,
+      };
+    }
+  }
+  // Propagation ≠ authorization
+  void collaborationHandoffDoesNotGrantAuthority();
   const owner = opts.state.stageOwners[opts.stageId];
   if (!owner) {
     return { ok: false, state: opts.state, packet: null, reason: "no_stage_owner" };
@@ -295,7 +371,18 @@ export function resumeFailedJob(opts: {
   state: CollaborationState;
   jobId: string;
   now: string;
+  tenantContext?: TrustedTenantSecurityContext;
+  priorTenantContext?: TrustedTenantSecurityContext;
 }): { ok: boolean; state: CollaborationState; reason: string } {
+  if (opts.tenantContext && opts.priorTenantContext) {
+    if (opts.tenantContext.tenantId !== opts.priorTenantContext.tenantId) {
+      return {
+        ok: false,
+        state: opts.state,
+        reason: "tenant_context:TENANT_CONTEXT_MISMATCH",
+      };
+    }
+  }
   const job = opts.state.jobs.find((j) => j.jobId === opts.jobId);
   if (!job) return { ok: false, state: opts.state, reason: "job_missing" };
   if (job.status !== "FAILED") {

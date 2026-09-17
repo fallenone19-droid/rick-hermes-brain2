@@ -36,6 +36,54 @@ export function rejectClientRoleEscalation(body) {
   return { ok: true, reason: "ok" };
 }
 
+/**
+ * TI-C2A — reject client tenant/context/tenancyMode forge attempts.
+ * Sealed context is constructed only after authentication via trusted binder (TS path).
+ * Cookie claims never become sealed context merely because they are signed.
+ */
+export function rejectClientTenantForge(body) {
+  if (!body || typeof body !== "object") return { ok: true, reason: "ok" };
+  const keys = [
+    "tenantId",
+    "tenant_id",
+    "contextId",
+    "context_id",
+    "tenancyMode",
+    "tenancy_mode",
+    "parentContextId",
+    "authorityContext",
+    "__brand",
+  ];
+  for (const key of keys) {
+    if (
+      Object.prototype.hasOwnProperty.call(body, key) &&
+      body[key] != null &&
+      String(body[key]).length > 0
+    ) {
+      return { ok: false, reason: `client_tenant_forge_rejected:${key}` };
+    }
+  }
+  return { ok: true, reason: "ok" };
+}
+
+/**
+ * Ephemeral ingress metadata after auth — NOT a sealed C1 context.
+ * Sealed bind happens in TS C2A binder (bindAuthenticatedIngress) when entering
+ * in-memory orchestration. Durable session rows remain LEGACY_UNBOUND (C2B/TI-D).
+ */
+export function buildAuthenticatedIngressIdentity(req) {
+  const s = getSession(req);
+  if (!s || s.sub !== "owner") return null;
+  return {
+    authenticated: true,
+    principalId: s.principalId || CANONICAL_OWNER_PRINCIPAL_ID,
+    userId: "rick-owner",
+    sessionId: s.sid,
+    sealedContext: false,
+    notes: "UNTRUSTED_UNTIL_C2A_BINDER",
+  };
+}
+
 export function setupState() {
   const hash = settingGet("dashboard_password_hash");
   const secret = settingGet("session_secret") || process.env.SESSION_SECRET;

@@ -25,6 +25,8 @@ import {
   revokeSession,
   revokeAllSessions,
   rejectClientRoleEscalation,
+  rejectClientTenantForge,
+  buildAuthenticatedIngressIdentity,
   CANONICAL_OWNER_PRINCIPAL_ID,
 } from "./lib/auth.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
@@ -123,6 +125,10 @@ function requireAuth(req, res) {
     redirect(res, "/login");
     return false;
   }
+  // C2A: attach ephemeral authenticated ingress identity (not sealed context).
+  // Sealed bind occurs via bindAuthenticatedIngress in TS orchestration.
+  // /api/health is handled before requireAuth and stays unbound.
+  req.rickC2aIngress = buildAuthenticatedIngressIdentity(req);
   return true;
 }
 
@@ -130,6 +136,11 @@ function csrfOrFail(req, res, body) {
   const escalate = rejectClientRoleEscalation(body || {});
   if (!escalate.ok) {
     send(res, 403, `Identity Boundary: ${escalate.reason}`);
+    return false;
+  }
+  const tenantForge = rejectClientTenantForge(body || {});
+  if (!tenantForge.ok) {
+    send(res, 403, `Tenant Isolation C2A: ${tenantForge.reason}`);
     return false;
   }
   if (assertCsrf(req, body)) return true;

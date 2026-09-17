@@ -20,6 +20,13 @@ import {
   routeTask,
   newTaskId,
 } from "../rick-multi-ai-runtime";
+import type { TrustedTenantSecurityContext } from "../rick-tenant-isolation-enforcement";
+import {
+  multiAiRoutingCorrelation,
+  requirePropagationContext,
+  spawnChildContext,
+  workerHandoffPropagation,
+} from "../rick-tenant-isolation-propagation";
 import type {
   AssignedAgentRole,
   ForbiddenAttempt,
@@ -109,16 +116,33 @@ export function submitTaskCommand(opts: {
   projectId?: string | null;
   now?: string;
   requireOpenAiReview?: boolean;
+  /** C2A: optional sealed request-scoped tenant context (ephemeral only). */
+  tenantContext?: TrustedTenantSecurityContext;
 }): {
   ok: boolean;
   reason: string;
   state: TaskCommandState;
   command: TaskCommandRecord | null;
+  tenantContext?: TrustedTenantSecurityContext;
 } {
   const now = opts.now || new Date().toISOString();
   const raw = String(opts.rawText || "").trim();
   if (!raw) {
     return { ok: false, reason: "empty_task", state: opts.state, command: null };
+  }
+
+  let activeContext: TrustedTenantSecurityContext | undefined = opts.tenantContext;
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${req.code}`,
+        state: opts.state,
+        command: null,
+      };
+    }
+    activeContext = req.value;
   }
 
   const sensitivity = classifySensitivity(raw);
@@ -168,6 +192,7 @@ export function submitTaskCommand(opts: {
         },
       },
       command,
+      tenantContext: activeContext,
     };
   }
 
@@ -184,18 +209,50 @@ export function submitTaskCommand(opts: {
     stageId: TASK_COMMAND_STAGE_ID,
     task: interpreted.interpretedGoal,
     now,
+    tenantContext: activeContext,
   });
+  if (!parent.ok && parent.reason.startsWith("tenant_context:")) {
+    return {
+      ok: false,
+      reason: parent.reason,
+      state: opts.state,
+      command: null,
+    };
+  }
   collab = parent.state;
   const childWorkers: string[] = [];
+  let childContext = activeContext;
   if (parent.job) {
     for (const role of interpreted.assignedAgents.filter((r) => r !== "planner")) {
+      if (activeContext) {
+        const spawned = spawnChildContext(activeContext, { taskId: commandId });
+        if (!spawned.ok) {
+          return {
+            ok: false,
+            reason: `tenant_context:${spawned.code}`,
+            state: opts.state,
+            command: null,
+          };
+        }
+        childContext = spawned.value;
+      }
       const child = spawnChildJob({
         state: collab,
         parentJobId: parent.job.jobId,
         role,
         task: `${role}:${interpreted.interpretedGoal}`,
         now,
+        tenantContext: childContext,
+        parentTenantContext: activeContext,
       });
+      if (!child.ok && child.reason.startsWith("tenant_context:")) {
+        return {
+          ok: false,
+          reason: child.reason,
+          state: opts.state,
+          command: null,
+        };
+      }
       collab = child.state;
       if (child.job) childWorkers.push(child.job.jobId);
     }
@@ -209,6 +266,7 @@ export function submitTaskCommand(opts: {
       summary: interpreted.interpretedGoal,
       provenance: [`command=${commandId}`, "cc3-task-command"],
       now,
+      tenantContext: activeContext,
     });
   }
 
@@ -221,18 +279,56 @@ export function submitTaskCommand(opts: {
       role: role as never,
       taskId: newTaskId("cc3"),
       task: interpreted.interpretedGoal,
+      tenantContext: activeContext,
     });
+    if (!enq.ok && enq.reason.startsWith("tenant_context:")) {
+      return {
+        ok: false,
+        reason: enq.reason,
+        state: opts.state,
+        command: null,
+      };
+    }
     team = enq.state;
     const ran = runNextTask({
       state: team,
       role: role as never,
       now,
       actionVerificationEvidence: true,
+      tenantContext: activeContext,
     });
+    if (!ran.ok && ran.reason.startsWith("tenant_context:")) {
+      return {
+        ok: false,
+        reason: ran.reason,
+        state: opts.state,
+        command: null,
+      };
+    }
     team = ran.state;
   }
 
   const runtime = createRuntimeState();
+  if (activeContext) {
+    const corr = multiAiRoutingCorrelation(activeContext);
+    if (!corr.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${corr.code}`,
+        state: opts.state,
+        command: null,
+      };
+    }
+    const handoff = workerHandoffPropagation(activeContext);
+    if (!handoff.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${handoff.code}`,
+        state: opts.state,
+        command: null,
+      };
+    }
+  }
   const routed = routeTask({
     state: runtime,
     requirements: {
@@ -245,6 +341,7 @@ export function submitTaskCommand(opts: {
       requiresIndependentSupervisorReview: Boolean(opts.requireOpenAiReview),
     },
     now,
+    tenantContext: activeContext,
   });
 
   const lifecycle: TaskLifecycle = opts.requireOpenAiReview
@@ -297,6 +394,7 @@ export function submitTaskCommand(opts: {
       },
     },
     command,
+    tenantContext: activeContext,
   };
 }
 
@@ -306,12 +404,37 @@ export function advanceTaskCommand(opts: {
   now?: string;
   testsPass?: boolean;
   openAiDecision?: "approve" | "revise" | "block";
+  /** C2A: same sealed lineage required when provided at submit. */
+  tenantContext?: TrustedTenantSecurityContext;
+  /** Prior context from submit — mismatch fails closed. */
+  priorTenantContext?: TrustedTenantSecurityContext;
 }): {
   ok: boolean;
   reason: string;
   state: TaskCommandState;
   command: TaskCommandRecord | null;
 } {
+  if (opts.tenantContext !== undefined) {
+    const req = requirePropagationContext(opts.tenantContext);
+    if (!req.ok) {
+      return {
+        ok: false,
+        reason: `tenant_context:${req.code}`,
+        state: opts.state,
+        command: null,
+      };
+    }
+    if (opts.priorTenantContext) {
+      if (opts.priorTenantContext.tenantId !== opts.tenantContext.tenantId) {
+        return {
+          ok: false,
+          reason: "tenant_context:TENANT_CONTEXT_MISMATCH",
+          state: opts.state,
+          command: null,
+        };
+      }
+    }
+  }
   const now = opts.now || new Date().toISOString();
   const idx = opts.state.commands.findIndex((c) => c.commandId === opts.commandId);
   if (idx < 0) {
