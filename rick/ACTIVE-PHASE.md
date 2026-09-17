@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-cloud-local-secure-transport-stage1 = PASS
-Updated: next=rick-monitoring-alerting-foundation-stage1 ordinary bog=CLOSED liveTransport=NO
+Current: rick-monitoring-alerting-foundation-stage1 = PASS
+Updated: next=rick-recovery-validation-stage1 ordinary bog=CLOSED monitoring=INTERNAL_ONLY
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-cloud-local-secure-transport-stage1` CL-B merged (PR #91 / be80177cc7ab42553a850bb11707c047cf44d3ac); CL-C/D/E/F **NOT_AUTHORIZED**; CURRENT_LIVE_SECURE_TRANSPORT_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-monitoring-alerting-foundation-stage1` **ORDINARY_DEVELOPMENT** (autonomous continue)
+**Current:** **PASS** — `rick-monitoring-alerting-foundation-stage1` merged (PR #92 / 95e2504f9a817e1686d00a41b6ce9b5f283be104); monitoring INTERNAL_ONLY; LIVE_HEALTH_CERTIFIED_FROM_FIXTURE **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-recovery-validation-stage1` **ORDINARY_DEVELOPMENT** (autonomous continue)
 **Updated:** 2026-09-17
 
 ## Books status (canonical)

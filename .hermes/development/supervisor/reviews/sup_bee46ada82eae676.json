@@ -1,0 +1,60 @@
+{
+  "packetMeta": {
+    "stageId": "rick-monitoring-alerting-foundation-stage1",
+    "diffHash": "5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5",
+    "changedFiles": [
+      "control-center/lib/layout.js",
+      "control-center/lib/monitoring-status.js",
+      "control-center/server.js",
+      "package.json",
+      "scripts/rick-monitoring-alerting-foundation-stage1-audit.ts",
+      "scripts/rick-monitoring-alerting-foundation-stage1-live-openai-review.ts",
+      "scripts/rick-monitoring-alerting-foundation-stage1-smoke.ts",
+      "src/lib/rick-monitoring-alerting-foundation/alerts.ts",
+      "src/lib/rick-monitoring-alerting-foundation/authority-boundary.ts",
+      "src/lib/rick-monitoring-alerting-foundation/dedupe.ts",
+      "src/lib/rick-monitoring-alerting-foundation/events.ts",
+      "src/lib/rick-monitoring-alerting-foundation/evidence.ts",
+      "src/lib/rick-monitoring-alerting-foundation/fixtures.ts",
+      "src/lib/rick-monitoring-alerting-foundation/health.ts",
+      "src/lib/rick-monitoring-alerting-foundation/history.ts",
+      "src/lib/rick-monitoring-alerting-foundation/index.ts",
+      "src/lib/rick-monitoring-alerting-foundation/notify-boundary.ts",
+      "src/lib/rick-monitoring-alerting-foundation/read-only-facade.ts",
+      "src/lib/rick-monitoring-alerting-foundation/report.ts",
+      "src/lib/rick-monitoring-alerting-foundation/severity.ts",
+      "src/lib/rick-monitoring-alerting-foundation/types.ts"
+    ],
+    "authorityClass": "ORDINARY"
+  },
+  "review": {
+    "stageId": "rick-monitoring-alerting-foundation-stage1",
+    "decision": "APPROVE",
+    "severity": "info",
+    "summary": "The change introduces a new internal monitoring/alerting foundation stage with read-only Control Center monitoring status, fixture-only health certification, and strict authority boundaries. All acceptance criteria, audits, and smoke tests pass with no security or authority violations. The change respects the BOG CLOSED state, denies mutation methods on monitoring endpoints, and avoids forbidden imports and calls. It is an AUTO_MERGE candidate when policy allows.",
+    "issues": [],
+    "requiredChanges": [],
+    "requiredRetests": [
+      "smoke:rick-monitoring-alerting-foundation-stage1",
+      "audit:rick-monitoring-alerting-foundation-stage1"
+    ],
+    "evidenceReviewed": [
+      "Control Center monitoring-status.js read-only implementation",
+      "server.js routing for /monitoring GET-only with 405 on mutations",
+      "layout.js navigation addition for Monitoring",
+      "Audit script verifying denylist, BOG CLOSED, no live transport, no secrets",
+      "Live OpenAI review script confirming policy compliance and test passes",
+      "Smoke and audit test results indicating PASS",
+      "Diff hash 5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5"
+    ],
+    "reviewedDiffHash": "5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5",
+    "reviewId": "sup_bee46ada82eae676",
+    "provider": "openai",
+    "model": "gpt-4.1-mini-2025-04-14",
+    "timestamp": "2026-09-17T11:21:50.751Z",
+    "nextAction": "Proceed with merge when repository merge policy allows; no manual merge by review script."
+  },
+  "humanRequired": false,
+  "mergeEligibility": "AUTO_MERGE_ELIGIBLE",
+  "autoMerge": false
+}

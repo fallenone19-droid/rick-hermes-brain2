@@ -1,0 +1,44 @@
+{
+  "packetMeta": {
+    "stageId": "rick-origin-merge-auth-precedence-repair",
+    "diffHash": "ca53d77c16d8e8ae6d043627745d446bc0235cc954df96075ab2c92958ea428a",
+    "changedFiles": [
+      "package.json",
+      "scripts/rick-origin-merge-auth-live-openai-review.ts",
+      "scripts/rick-origin-merge-auth-smoke.ts",
+      "src/lib/rick-dev-orchestrator/automation-loop.ts",
+      "src/lib/rick-dev-orchestrator/index.ts",
+      "src/lib/rick-dev-orchestrator/origin-merge-auth.ts"
+    ],
+    "authorityClass": "ORDINARY"
+  },
+  "review": {
+    "stageId": "rick-origin-merge-auth-precedence-repair",
+    "decision": "APPROVE",
+    "severity": "info",
+    "summary": "The change implements an ordinary repair for Origin merge auth precedence, ensuring CURSOR_API_KEY is preferred over ambient CURSOR_AUTH_TOKEN in the merge child process environment only. It does not mutate parent environment or broaden credentials, and passes all smoke, tip-purity, forbidden, and BOG state tests. The scope is verified, no security or authority expansions occur, and no regressions are detected.",
+    "issues": [],
+    "requiredChanges": [],
+    "requiredRetests": [],
+    "evidenceReviewed": [
+      "Full diff ca53d77c16d8e8ae6d043627745d446bc0235cc954df96075ab2c92958ea428a",
+      "Smoke test results: PASS",
+      "Tip purity test results: PASS",
+      "Forbidden test results: PASS",
+      "BOG state: CLOSED",
+      "Audit safe-class preview: ordinary-bounded-development/BLOCKED",
+      "Scope verification: origin-merge-auth module + smoke; policy/CHARTER/gate-state untouched",
+      "Security impact: AMBIENT_TOKEN_PRECEDENCE repair only, no credential rotation/broaden, BOG CLOSED",
+      "Authority impact: AUTHORITY_EXPANSION=NO, credential choice orthogonal to safe-class"
+    ],
+    "reviewedDiffHash": "ca53d77c16d8e8ae6d043627745d446bc0235cc954df96075ab2c92958ea428a",
+    "reviewId": "sup_44e824cf0e445a2c",
+    "provider": "openai",
+    "model": "gpt-4.1-mini-2025-04-14",
+    "timestamp": "2026-09-17T12:11:39.951Z",
+    "nextAction": "merge"
+  },
+  "humanRequired": true,
+  "mergeEligibility": "HUMAN",
+  "autoMerge": false
+}
