@@ -1,5 +1,5 @@
 {
-  "lastStage": "rick-monitoring-alerting-foundation-stage1",
+  "lastStage": "rick-recovery-validation-stage1",
   "lastStatus": "PASS",
   "lastRunId": "postmerge_pr60_fd0dd2fc",
   "currentScores": {
@@ -17,21 +17,17 @@
     "Ad Intelligence": 70
   },
   "knownBlockers": [
+    "ENUM:STAGE_605_WAITING_HUMAN",
+    "ENUM:TENANT_ISOLATION_SENSITIVE",
     "ENUM:BOG_CLOSED",
     "ENUM:DECISION_D_NOT_AUTHORIZED",
-    "ENUM:PR92_POST_MERGE_PASS",
-    "ENUM:STAGE_595_MONITORING_DURABLE_PASS",
-    "ENUM:CL_C_NOT_AUTHORIZED",
-    "ENUM:CL_D_NOT_AUTHORIZED",
-    "ENUM:CL_E_NOT_AUTHORIZED",
-    "ENUM:CL_F_NOT_AUTHORIZED",
     "ENUM:TENANT_ISOLATION_NOT_VERIFIED",
-    "ENUM:PHASE12_PREEXISTING_UNRELATED",
+    "ENUM:DO_NOT_IMPLEMENT_STAGE_605",
     "ENUM:HOURLY_POLLING_OFF"
   ],
-  "nextApprovedStage": "rick-recovery-validation-stage1",
-  "reviewRequired": false,
-  "updatedAt": "2026-09-17T12:13:08.168Z",
+  "nextApprovedStage": null,
+  "reviewRequired": true,
+  "updatedAt": "2026-09-17T12:15:58.941Z",
   "safety": {
     "platformWrites": "DISABLED",
     "autonomousSpending": "DISABLED",
@@ -40,23 +36,23 @@
     "moneyGate": "NOT_CLEARED",
     "hardwareConfirmed": false
   },
-  "nextPlannedStage": "rick-recovery-validation-stage1",
+  "nextPlannedStage": "rick-tenant-isolation-verification-stage1",
   "lastCompletedEvidence": {
-    "stageId": "rick-monitoring-alerting-foundation-stage1",
+    "stageId": "rick-recovery-validation-stage1",
     "status": "PASS",
-    "mergedPr": 92,
-    "mergeCommit": "95e2504f9a817e1686d00a41b6ce9b5f283be104",
-    "reviewedTip": "f3cdb5c455151de4ee39a127b2e334137d6db056",
-    "openAIReviewId": "sup_bee46ada82eae676",
-    "approvedDiffHash": "5a48426eab55a00f5db40ba249886e9297439b84109b368b249f21755aa374b5",
+    "mergedPr": 96,
+    "mergeCommit": "0aa1a7d875efa1ec5251bbde7e1e07c390f3d205",
+    "reviewedTip": "6c9bb4f766f2bfaa63b878748c3ed0e01c5997ba",
+    "openAIReviewId": "sup_eb4290994bafb01b",
+    "approvedDiffHash": "136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
     "mergedHashVerification": "PASS",
     "openaiReviewBinding": "PASS",
-    "nextStage": "rick-recovery-validation-stage1",
-    "nextClassification": "ORDINARY_DEVELOPMENT",
-    "decisionD": "NOT_AUTHORIZED",
+    "autoMerged": true,
+    "nextStage": "rick-tenant-isolation-verification-stage1",
+    "nextClassification": "SENSITIVE_HUMAN_REQUIRED",
+    "liveRecoveryVerified": "NO",
+    "liveRecoveryAuthorized": "NO",
     "businessOperationsGate": "CLOSED",
-    "monitoringInternalOnly": "YES",
-    "liveHealthCertifiedFromFixture": "NO",
-    "phase12": "PREEXISTING_UNRELATED"
+    "tenantIsolationVerified": "NO"
   }
 }

@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "auditId": "e365ac8af2725e77",
+  "stageId": "rick-recovery-validation-stage1",
+  "title": "Rick Recovery Validation — Stage 1",
+  "startedAt": null,
+  "completedAt": "2026-09-17T12:15:58.941Z",
+  "sourceBaseline": "25c323b5aeef813818be381d72ceb1b21545c8f1",
+  "pr": 96,
+  "mergeCommit": "0aa1a7d875efa1ec5251bbde7e1e07c390f3d205",
+  "changedFiles": [
+    "src/lib/rick-recovery-validation/",
+    "control-center/lib/recovery-status.js",
+    "scripts/rick-recovery-validation-stage1-smoke.ts",
+    "scripts/rick-recovery-validation-stage1-audit.ts"
+  ],
+  "testResults": {
+    "smoke": "PASS",
+    "audit": "PASS",
+    "postMergeSmoke": "PASS",
+    "postMergeAudit": "PASS"
+  },
+  "openAIReviewIds": [
+    "sup_eb4290994bafb01b"
+  ],
+  "revisionCycles": [],
+  "issuesFound": [
+    "Fixture recovery PASS never certifies live recovery",
+    "Live targets rejected fail-closed"
+  ],
+  "repairsMade": [],
+  "reviewedDiffHash": "136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
+  "finalDiffHash": "136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
+  "securityImpact": [
+    "Fixture/sandbox/temp targets only",
+    "LIVE_RECOVERY_VERIFIED=NO",
+    "No production restore / credential mutation"
+  ],
+  "authorityImpact": [
+    "AUTHORITY_EXPANSION=NO",
+    "BOG CLOSED",
+    "Decision D NOT_AUTHORIZED",
+    "TENANT_ISOLATION_VERIFIED=NO"
+  ],
+  "knownLimitations": [
+    "LIVE_RECOVERY_AUTHORIZED=NO",
+    "Stage 605 not implemented"
+  ],
+  "receipts": [
+    "PR #96 merge 0aa1a7d875efa1ec5251bbde7e1e07c390f3d205",
+    "OpenAI sup_eb4290994bafb01b APPROVE",
+    "hash 136ed36be885b71999fe3486cbfe6cc30c266d2dfb137123390a6a863b76ecad",
+    "AUTO_MERGED via CURSOR_API_KEY child-env"
+  ],
+  "usageTelemetry": {},
+  "finalPassEvidence": [
+    "post-merge smoke+audit PASS",
+    "tree match + hash match",
+    "auto-merge PASS"
+  ],
+  "nextStageId": "rick-tenant-isolation-verification-stage1",
+  "nextStageOutcome": "WAITING_HUMAN_SENSITIVE",
+  "usageSummary": {
+    "cursorRunCount": 0,
+    "openAiReviewCallCount": 0,
+    "repairCycleCount": 0,
+    "resumedWorkerCount": 0,
+    "newWorkerCount": 0,
+    "duplicateWorkAvoidedCount": 0,
+    "testExecutionCount": 0,
+    "reusedOpenAiReviewCount": 0,
+    "idlePollingChecksBlocked": 0
+  }
+}

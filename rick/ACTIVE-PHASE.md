@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-monitoring-alerting-foundation-stage1 = PASS
-Updated: next=rick-recovery-validation-stage1 ordinary bog=CLOSED monitoring=INTERNAL_ONLY
+Current: rick-recovery-validation-stage1 = PASS
+Updated: next=rick-tenant-isolation-verification-stage1 SENSITIVE WAITING_HUMAN bog=CLOSED liveRecovery=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** **PASS** — `rick-monitoring-alerting-foundation-stage1` merged (PR #92 / 95e2504f9a817e1686d00a41b6ce9b5f283be104); monitoring INTERNAL_ONLY; LIVE_HEALTH_CERTIFIED_FROM_FIXTURE **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-recovery-validation-stage1` **ORDINARY_DEVELOPMENT** (autonomous continue)
+**Current:** **PASS** — `rick-recovery-validation-stage1` merged (PR #96 / 0aa1a7d875efa1ec5251bbde7e1e07c390f3d205); LIVE_RECOVERY_VERIFIED **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; NEXT=`rick-tenant-isolation-verification-stage1` **SENSITIVE_HUMAN_REQUIRED** (**WAITING_HUMAN** — do not implement)
 **Updated:** 2026-09-17
 
 ## Books status (canonical)
