@@ -448,7 +448,7 @@ async function main() {
       recommendation: "t",
       warnings: [],
     },
-  } as ResearchRun;
+  } as unknown as ResearchRun;
   const fromRun = observationsFromResearchRun(fakeRun, "AI tools");
   assert(fromRun.length >= 1);
   ok("extra. observations from ResearchRun");

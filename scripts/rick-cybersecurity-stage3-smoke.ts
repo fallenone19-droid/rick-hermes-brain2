@@ -157,7 +157,7 @@ LISTEN 0 511 127.0.0.1:3847 0.0.0.0:* users:(("next-server",pid=3,fd=1))
     OPENAI_API_KEY: "sk-test",
     HTTP_PROXY: "http://user:pass@proxy:8080",
     HOME: "/home/ubuntu",
-  });
+  } as unknown as NodeJS.ProcessEnv);
   assert(
     !filtered.env.BRAVE_SEARCH_API_KEY && !filtered.env.OPENAI_API_KEY,
     "16. child env filtering strips provider secrets",
@@ -206,7 +206,7 @@ LISTEN 0 511 127.0.0.1:3847 0.0.0.0:* users:(("next-server",pid=3,fd=1))
   );
 
   // Proxy / TLS
-  const proxy = auditProxyEnvironment({});
+  const proxy = auditProxyEnvironment({} as NodeJS.ProcessEnv);
   assert(proxy.severity === "INFO", "23. proxy env audited (clean)");
   assert(assertTlsSecure().ok, "24. TLS secure (no NODE_TLS_REJECT_UNAUTHORIZED=0)");
 

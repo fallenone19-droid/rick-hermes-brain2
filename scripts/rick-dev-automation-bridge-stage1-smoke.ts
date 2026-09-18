@@ -382,7 +382,7 @@ async function main() {
       {
         ...getStage(rm2, "future-planned")!,
         sequence: 3.5 as unknown as number,
-        status: "APPROVED",
+        status: "APPROVED" as const,
         allowedAutoContinue: true,
         automatedReviewAllowed: true,
         reviewAfter: false,
@@ -393,7 +393,7 @@ async function main() {
       s.id === "future-planned"
         ? { ...s, sequence: 4, status: "APPROVED" as const }
         : s,
-    ),
+    ) as typeof rm2.stages,
   };
   // Simpler MODE B assert via applyReviewDecision directly
   const applied = await applyReviewDecision({

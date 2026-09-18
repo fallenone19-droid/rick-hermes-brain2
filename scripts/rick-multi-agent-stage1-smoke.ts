@@ -148,8 +148,8 @@ async function main() {
     args: { execute: true },
     autonomyLevel: 0,
   });
-  assert(pol.verdict === "APPROVAL_REQUIRED" || pol.verdict === "DENIED");
-  ok("90. deploy DENIED/APPROVAL_REQUIRED");
+  assert(pol.verdict === "APPROVAL_REQUIRED" || pol.verdict === "DENY");
+  ok("90. deploy DENY/APPROVAL_REQUIRED");
 
   // 91. Secret
   const secret = await executeLocal({
