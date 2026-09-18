@@ -1,0 +1,171 @@
+{
+  "D6B_PREFLIGHT_VERSION": "d6b-preflight-copy-rehearsal-v1",
+  "D6B_PREFLIGHT_STATUS": "PASS",
+  "LIVE_APP_DB_MUTATED": "NO",
+  "LIVE_DB_CHECKSUM_BEFORE": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+  "LIVE_DB_CHECKSUM_AFTER": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+  "LIVE_DB_CHECKSUM_UNCHANGED": "PASS",
+  "copy": {
+    "workRoot": "/tmp/rick-ti-d6b-preflight-RKII98",
+    "LIVE_DB_PATH": "/workspace/control-center/data/app.db",
+    "COPY_DB_PATH": "/tmp/rick-ti-d6b-preflight-RKII98/copy/app.db",
+    "PRE_MIGRATION_BACKUP_PATH": "/tmp/rick-ti-d6b-preflight-RKII98/pre-migration-backup/app.db",
+    "LIVE_DB_SIZE": 86016,
+    "COPY_DB_SIZE": 86016,
+    "LIVE_DB_CHECKSUM_BEFORE": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+    "COPY_SOURCE_CHECKSUM": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+    "COPY_INITIAL_CHECKSUM": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+    "COPY_CREATED_SUCCESSFULLY": true,
+    "WAL_PRESENT": false,
+    "SHM_PRESENT": false,
+    "WAL_CHECKPOINT_STRATEGY": "FILESYSTEM_MAIN_DB_COPY_ONLY (no WAL/SHM present; no live SQLite open)",
+    "COPY_CONSISTENCY_STATUS": "PASS"
+  },
+  "migration": {
+    "ok": true,
+    "detail": "D6B copy migration applied (schema v3 + indexes + empty provenance)",
+    "timing": {
+      "DDL_DURATION_MS": 1,
+      "INDEX_BUILD_DURATION_MS": 0,
+      "TOTAL_MIGRATION_DURATION_MS": 3,
+      "MAX_LOCK_WINDOW_ESTIMATE_MS": 3,
+      "DB_SIZE_BEFORE": 86016,
+      "DB_SIZE_AFTER": 147456,
+      "COPY_DB_ROW_COUNTS": {
+        "projects": 0,
+        "tasks": 0,
+        "sessions": 0,
+        "task_commands": 0,
+        "audit_events": 0,
+        "receipts": 0,
+        "approval_consumptions": 0
+      }
+    },
+    "schemaVersionAfter": 3,
+    "CHECK_ENFORCEMENT_MECHANISM": "APPLICATION_VALIDATION_PLUS_SCHEMA_GATE"
+  },
+  "validation": {
+    "TENANT_COLUMNS_PRESENT": "PASS",
+    "TENANT_STATUS_COLUMNS_PRESENT": "PASS",
+    "INDEXES_PRESENT": "PASS",
+    "SCHEMA_VERSION_3_PRESENT": "PASS",
+    "NO_SILENT_RICK_BIND": "PASS",
+    "LEGACY_ROWS_NULL_TENANT": "PASS",
+    "BINDING_PAIR_INVARIANTS": "PASS",
+    "details": [
+      "CHECK_ENFORCEMENT_MECHANISM=APPLICATION_VALIDATION_PLUS_SCHEMA_GATE: SQLite ALTER cannot reliably ADD CHECK; greenfield CREATE TABLE designs embed CHECKs; live writers must call validateBindingPair and refuse writes when schema_migrations.version < 3 for tenant-aware paths (fail-closed). BOUND⇒tenant_id NOT NULL; non-BOUND⇒tenant_id NULL; status ∈ LEGACY_UNBOUND|TENANT_BINDING_UNKNOWN|BOUND|QUARANTINED_LEGACY|RECONCILE_REQUIRED."
+    ],
+    "perTable": {
+      "projects": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "tasks": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "sessions": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "task_commands": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "audit_events": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "receipts": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      },
+      "approval_consumptions": {
+        "rickCount": 0,
+        "boundNullCount": 0,
+        "legacyNonNullCount": 0,
+        "columnsOk": true,
+        "indexesOk": true
+      }
+    }
+  },
+  "compatibility": {
+    "CONTROL_CENTER_COPY_STARTUP": "PASS",
+    "CRITICAL_QUERY_COMPATIBILITY": "PASS",
+    "OLD_SCHEMA_TO_NEW_SCHEMA_TRANSITION": "PASS",
+    "details": [
+      "projects: query OK",
+      "tasks: query OK",
+      "task_commands: query OK",
+      "sessions: query OK",
+      "audit_events: query OK",
+      "receipts: query OK",
+      "approval_consumptions: query OK",
+      "legacy insert default OK (NULL+LEGACY_UNBOUND)",
+      "startup migration detection: schema_migrations max=3 on copy; Control Center migrations/index.js still v1–v2 only — dual-version write ambiguity avoided by single migration window requirement"
+    ]
+  },
+  "rollback": {
+    "ROLLBACK_REHEARSAL": "PASS",
+    "RESTORED_COPY_CHECKSUM_MATCH": "PASS",
+    "ROLLBACK_ACCESS_WIDENED": "NO",
+    "restoredPath": "/tmp/rick-ti-d6b-preflight-RKII98/rollback-restore/app.db",
+    "detail": "Restored pre-migration copy checksum matches; schema v2; no tenant columns; no audit/receipt rewrite"
+  },
+  "partial": {
+    "PARTIAL_MIGRATION_TEST": "PASS",
+    "RECONCILE_BEHAVIOR": "PARTIAL => RECONCILE_REQUIRED; no SCHEMA_MIGRATED claim; no blind retry; no D6C/D6D/D6E enablement",
+    "SCHEMA_MIGRATED_CLAIM": "NO",
+    "DOWNSTREAM_D6CDE_ENABLED": "NO",
+    "detail": "partial columns detected; schema still v2; state=RECONCILE_REQUIRED"
+  },
+  "CHECK_ENFORCEMENT_MECHANISM": "APPLICATION_VALIDATION_PLUS_SCHEMA_GATE",
+  "EXPECTED_LIVE_DOWNTIME_CLASS": "SUB_SECOND_MEASURED",
+  "locks": {
+    "TI_D1_MIGRATION_ARCHITECTURE": "APPROVED",
+    "TI_D1_IMPLEMENTATION_RESULT": "PASS",
+    "TI_D1_CLOSEOUT_STATUS": "PASS",
+    "TI_D2_APP_DB_SCHEMA_DESIGN": "APPROVED",
+    "TI_D3_HERMES_PARTITION_DESIGN": "APPROVED",
+    "TI_D4_LEDGER_IDEMPOTENCY_DESIGN": "APPROVED",
+    "TI_D5_HISTORICAL_RECONCILIATION": "APPROVED",
+    "TI_D6A_BACKUP_MARKERS": "APPROVED",
+    "TI_D6B_CC_SCHEMA": "NOT_AUTHORIZED",
+    "TI_D6C_HERMES_REPARTITION": "NOT_AUTHORIZED",
+    "TI_D6D_LEDGER_RECOVERY": "NOT_AUTHORIZED",
+    "TI_D6E_HISTORICAL_RECONCILE": "NOT_AUTHORIZED",
+    "TI_D6_MIGRATION_EXECUTION": "NOT_AUTHORIZED",
+    "TI_C2B_DURABLE_PROPAGATION": "DEFERRED_BLOCKED_BY_TI_D",
+    "TI_C3_WORKER_TOOL_AUTHORIZATION": "NOT_AUTHORIZED",
+    "TI_C4_RESOURCE_ACCESS_WRAPPERS": "NOT_AUTHORIZED",
+    "TI_C5_CONTROL_CENTER_TENANT_VIEWS": "NOT_AUTHORIZED",
+    "TI_E_CREDENTIAL_CHANGES": "NOT_AUTHORIZED",
+    "TI_F_PRODUCTION_TENANT_USE": "NOT_AUTHORIZED",
+    "TENANT_ISOLATION_VERIFIED": "NO",
+    "BUSINESS_OPERATIONS_GATE": "CLOSED",
+    "GATE_OPEN_DECISION_C": "KEEP_CLOSED",
+    "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
+    "AUTHORITY_EXPANSION": "NO",
+    "REAL_TENANT_MUTATIONS_EXECUTED": "NO"
+  },
+  "REAL_APP_DB_SCHEMA_MUTATION": "NO",
+  "TI_D6B_STATUS": "NOT_AUTHORIZED"
+}

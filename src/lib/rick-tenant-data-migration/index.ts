@@ -671,3 +671,26 @@ export {
 } from "./d6a-facade";
 
 export { auditD6AScope } from "./d6a-dependency-audit";
+
+export {
+  D6B_PREFLIGHT_VERSION,
+  CHECK_ENFORCEMENT_MECHANISM,
+  readLiveAppDbMetadataReadonly,
+  createIsolatedLiveDbCopy,
+  applyD6BMigrationToIsolatedCopy,
+  validateMigratedCopy,
+  testControlCenterCompatibilityOnCopy,
+  rehearseRollbackFromPreMigrationBackup,
+  rehearsePartialMigration,
+  classifyDowntime,
+  runD6BCopyOnlyPreflight,
+  explainCheckEnforcementMechanism,
+  type CheckEnforcementMechanism,
+  type D6BPreflightReport,
+  type CopyRehearsalBundle,
+  type MigrationApplyResult,
+  type ValidationReport,
+  type CompatibilityReport,
+  type RollbackReport,
+  type PartialReport,
+} from "./d6b-preflight";
