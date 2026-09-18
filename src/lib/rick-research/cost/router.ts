@@ -103,13 +103,18 @@ export async function planResearchAccess(
           warnings: [],
           card: {
             niche: opts.question.slice(0, 80),
+            dimensions: [],
             longTermScore: 0,
             longTermScoreBasis: {
+              value: 0,
               basis: "HEURISTIC",
               explanation: "cost-router stub",
             },
             recommendation: "pending",
+            confidence: "low",
+            sources: [],
             warnings: [],
+            createdAt: nowIso(),
           },
         };
         const applied = applyHistoricalReuseToRun(stub, reusable);
@@ -272,7 +277,7 @@ export async function planResearchAccess(
         accounting.braveRequestsAvoided += 1;
         needDiscovery = false;
       }
-    } else if (!skipBrave && mode !== "DISCOVERY") {
+    } else if (!skipBrave) {
       decisions.push(
         decision({
           mode,
