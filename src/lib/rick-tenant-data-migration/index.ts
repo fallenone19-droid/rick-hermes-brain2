@@ -1,16 +1,17 @@
 /**
- * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3 + TI-D4 + TI-D5
+ * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3 + TI-D4 + TI-D5 + TI-D6A
  *
  * TI-D1: migration architecture + fixture tooling + version markers + non-mutating dry-run.
  * TI-D2: app.db schema DESIGN + synthetic fixtures + compatibility/rollback design.
  * TI-D3: Hermes JSON/JSONL partition DESIGN + synthetic fixtures + dry-run/rollback/reconcile models.
  * TI-D4: Durable ledger / idempotency / claims / processedKeys / recovery DESIGN + fixtures.
  * TI-D5: Historical reconciliation DESIGN + evidence model + fixture dry-run (no live migration).
+ * TI-D6A: Backup / checksum / restore-to-copy / marker infrastructure (APPROVED_BACKUP_MARKERS_ONLY).
  *
- * Does NOT implement D6, C2B, C3–C5, TI-E/F.
- * Does NOT mutate live durable stores / real app.db / live .hermes / live ledgers.
- * Does NOT expose production executeMigration / applyMigration / backfill / repartition / reconcile.
- * Deny stubs throw BLOCKED_BY_TI_D6 only.
+ * Does NOT implement D6B–E, C2B, C3–C5, TI-E/F.
+ * Does NOT mutate live schema / Hermes repartition / ledger rewrite / historical bind.
+ * D6A may copy sources into protected backups and write D6A markers; restore only to isolated copies.
+ * Deny stubs throw BLOCKED_BY_TI_D6 / D6B–E.
  */
 export type * from "./types";
 
@@ -90,16 +91,19 @@ export {
   d3LetterLockStamp,
   d4LetterLockStamp,
   d5LetterLockStamp,
+  d6aLetterLockStamp,
   d1Authorizes,
   d2Authorizes,
   d3Authorizes,
   d4Authorizes,
   d5Authorizes,
+  d6aAuthorizes,
   d1ReopensC2B,
   d2ReopensC2B,
   d3ReopensC2B,
   d4ReopensC2B,
   d5ReopensC2B,
+  d6aReopensC2B,
   d2AuthorizesD3,
   d2AuthorizesD4,
   d2AuthorizesD5,
@@ -110,6 +114,10 @@ export {
   d4AuthorizesD5,
   d4AuthorizesD6,
   d5AuthorizesD6,
+  d6aAuthorizesD6B,
+  d6aAuthorizesD6C,
+  d6aAuthorizesD6D,
+  d6aAuthorizesD6E,
 } from "./letter-lock";
 export { getTenantDataMigrationStatusReadonly } from "./read-only-facade";
 export { assertWithinRoot, rejectPathTraversal } from "./path-guard";
@@ -556,3 +564,110 @@ export {
 } from "./d5-facade";
 
 export { auditD5Scope } from "./d5-dependency-audit";
+
+// —— TI-D6A backup / markers ——
+export {
+  D6A_MIGRATION_VERSION,
+  D6A_SCHEMA_VERSION,
+  D6A_MARKER_FILENAME,
+  D6A_MANIFEST_FILENAME,
+  D6A_CHECKSUM_ALGORITHM,
+  FORBIDDEN_DEFAULT_TENANT_ID as D6A_FORBIDDEN_DEFAULT_TENANT_ID,
+  D6A_MARKER_STATES,
+  FORBIDDEN_D6A_MARKER_IMPLICATIONS,
+  D6A_BACKUP_SURFACES,
+  D6A_FIXTURE_SURFACE_LAYOUT,
+  BACKUP_RECORD_FIELDS,
+  ACCESS_CLASSES,
+  RESTORE_POLICY,
+  PARTIAL_STATE_BEHAVIOR,
+  RECONCILE_BEHAVIOR,
+  DATA_PROTECTION_POLICY,
+  D6A_BOUNDARY,
+  listD6ASurfaces,
+  isAllowedD6AMarkerState,
+  isForbiddenD6AMarkerImplication,
+  rejectsSilentRickDefault as d6aRejectsSilentRickDefault,
+  defaultTenantIdForBackup,
+  inferTenantFromDefaultNamespace as d6aInferTenantFromDefaultNamespace,
+  type D6AMarkerState,
+  type ForbiddenD6AMarkerImplication,
+  type D6ABackupSurfaceId,
+  type AccessClass,
+} from "./backup-design";
+
+export {
+  hashFileSha256,
+  fileAccessClass,
+  resolveBackupCandidates,
+  requiredBackupSurfaceIds,
+  createProtectedBackups,
+  validateBackupCompleteness,
+  isForbiddenLiveRestoreTarget,
+  restoreBackupToIsolatedCopy,
+  detectPartialBackup,
+  mayAuthorizeDownstreamMutation,
+  mayUploadBackupExternally,
+  mayPublishBackup,
+  mayBroadenBackupAccess,
+  dataProtectionPolicy,
+  type BackupRecord,
+  type BackupManifest,
+  type BackupResult,
+  type RestoreTestResult,
+} from "./backup-ops";
+
+export {
+  createD6AMarker,
+  validateMarkerPayload,
+  writeD6AMarker,
+  readD6AMarker,
+  partialStateTriggersReconcile,
+  markerStateAllowsDownstream,
+  d6aMarkerFilename,
+  allowedMarkerStates,
+  forbiddenMarkerImplications,
+  type D6AMarker,
+  type MarkerWriteResult,
+} from "./backup-markers";
+
+export {
+  createD6ASyntheticFixtures,
+  destroyD6AFixtures,
+  d6aFixtureContainsSecrets,
+  hashD6AFile,
+  isForbiddenLiveBackupMutationPath,
+  assertHarnessForbidsLiveMutation,
+  fixtureSourceUnchanged,
+  type D6AFixtureBundle,
+} from "./backup-fixtures";
+
+export {
+  getD6ABackupMarkersStatusReadonly,
+  executeD6BSchemaMigration,
+  applyControlCenterSchemaMigration,
+  executeD6CHermesRepartition,
+  applyHermesLiveRepartition,
+  executeD6DLedgerMigration,
+  migrateProcessedKeysLive,
+  migrateRecoveryStateLive,
+  executeD6EHistoricalReconcile,
+  applyHistoricalBindingsLive,
+  bindLegacyHistoryToRickLive,
+  rewriteAuditProvenanceInD6A,
+  rewriteReceiptProvenanceInD6A,
+  inferTenantRickInD6A,
+  d6aPublicApiCanCallD6B,
+  d6aPublicApiCanCallD6C,
+  d6aPublicApiCanCallD6D,
+  d6aPublicApiCanCallD6E,
+  d6aAuthorizesD6B as d6aFacadeAuthorizesD6B,
+  d6aAuthorizesD6C as d6aFacadeAuthorizesD6C,
+  d6aAuthorizesD6D as d6aFacadeAuthorizesD6D,
+  d6aAuthorizesD6E as d6aFacadeAuthorizesD6E,
+  d6aReopensC2B as d6aFacadeReopensC2B,
+  d6aSetsTenantIsolationVerified,
+  d6aOpensBusinessOperationsGate,
+} from "./d6a-facade";
+
+export { auditD6AScope } from "./d6a-dependency-audit";

@@ -29,7 +29,14 @@ export type HistoricalDisposition =
   | "SINGLE_OPERATOR_LEGACY_PARTITION"
   | "RECONCILE_REQUIRED";
 
-export type DesignPhase = "TI-D1" | "TI-D2" | "TI-D3" | "TI-D4" | "TI-D5" | "TI-D6";
+export type DesignPhase =
+  | "TI-D1"
+  | "TI-D2"
+  | "TI-D3"
+  | "TI-D4"
+  | "TI-D5"
+  | "TI-D6"
+  | "TI-D6A";
 
 export type RiskClass = "LOW" | "MED" | "HIGH" | "CRITICAL";
 
@@ -151,6 +158,13 @@ export type LetterLockStamp = {
   TI_D3_HERMES_PARTITION_DESIGN: "APPROVED" | "NOT_AUTHORIZED";
   TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED" | "NOT_AUTHORIZED";
   TI_D5_HISTORICAL_RECONCILIATION: "APPROVED" | "NOT_AUTHORIZED";
+  /** D6A backup/markers segment only — does not authorize D6B–E. */
+  TI_D6A_BACKUP_MARKERS?: "APPROVED" | "NOT_AUTHORIZED";
+  TI_D6B_CC_SCHEMA?: "NOT_AUTHORIZED";
+  TI_D6C_HERMES_REPARTITION?: "NOT_AUTHORIZED";
+  TI_D6D_LEDGER_RECOVERY?: "NOT_AUTHORIZED";
+  TI_D6E_HISTORICAL_RECONCILE?: "NOT_AUTHORIZED";
+  /** Full / unscoped D6 migration execution remains locked even when D6A is APPROVED. */
   TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED";
   TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D";
   TI_C3_WORKER_TOOL_AUTHORIZATION: "NOT_AUTHORIZED";

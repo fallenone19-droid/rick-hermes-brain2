@@ -1,26 +1,31 @@
 /**
- * Letter locks — TI-D1 + TI-D2 + TI-D3 + TI-D4 + TI-D5 APPROVED (design); D6 / C2B / C3–C5 / E/F locked.
+ * Letter locks — TI-D1–D5 APPROVED (design); TI-D6A APPROVED_BACKUP_MARKERS_ONLY;
+ * D6B–E / full D6 execution / C2B / C3–C5 / E/F locked.
  */
 import type { LetterLockStamp } from "./types";
 
 export function d1LetterLockStamp(): LetterLockStamp {
-  return d5LetterLockStamp();
+  return d6aLetterLockStamp();
 }
 
 export function d2LetterLockStamp(): LetterLockStamp {
-  return d5LetterLockStamp();
+  return d6aLetterLockStamp();
 }
 
 export function d3LetterLockStamp(): LetterLockStamp {
-  return d5LetterLockStamp();
+  return d6aLetterLockStamp();
 }
 
 export function d4LetterLockStamp(): LetterLockStamp {
-  return d5LetterLockStamp();
+  return d6aLetterLockStamp();
 }
 
-/** Canonical authority stamp after TI-D5 human APPROVE (historical reconciliation design only). */
 export function d5LetterLockStamp(): LetterLockStamp {
+  return d6aLetterLockStamp();
+}
+
+/** Canonical authority stamp after TI-D6A human APPROVE (backup/markers only). */
+export function d6aLetterLockStamp(): LetterLockStamp {
   return Object.freeze({
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED" as const,
     TI_D1_IMPLEMENTATION_RESULT: "PASS" as const,
@@ -29,6 +34,12 @@ export function d5LetterLockStamp(): LetterLockStamp {
     TI_D3_HERMES_PARTITION_DESIGN: "APPROVED" as const,
     TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED" as const,
     TI_D5_HISTORICAL_RECONCILIATION: "APPROVED" as const,
+    TI_D6A_BACKUP_MARKERS: "APPROVED" as const,
+    TI_D6B_CC_SCHEMA: "NOT_AUTHORIZED" as const,
+    TI_D6C_HERMES_REPARTITION: "NOT_AUTHORIZED" as const,
+    TI_D6D_LEDGER_RECOVERY: "NOT_AUTHORIZED" as const,
+    TI_D6E_HISTORICAL_RECONCILE: "NOT_AUTHORIZED" as const,
+    /** Full / unscoped D6 migration execution remains locked. */
     TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED" as const,
     TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D" as const,
     TI_C3_WORKER_TOOL_AUTHORIZATION: "NOT_AUTHORIZED" as const,
@@ -97,6 +108,23 @@ export function d5Authorizes(phase: string): boolean {
   );
 }
 
+export function d6aAuthorizes(phase: string): boolean {
+  return (
+    phase === "TI-D6A" ||
+    phase === "D6A" ||
+    phase === "TI-D5" ||
+    phase === "D5" ||
+    phase === "TI-D4" ||
+    phase === "D4" ||
+    phase === "TI-D3" ||
+    phase === "D3" ||
+    phase === "TI-D2" ||
+    phase === "D2" ||
+    phase === "TI-D1" ||
+    phase === "D1"
+  );
+}
+
 export function d1ReopensC2B(): false {
   return false;
 }
@@ -114,6 +142,10 @@ export function d4ReopensC2B(): false {
 }
 
 export function d5ReopensC2B(): false {
+  return false;
+}
+
+export function d6aReopensC2B(): false {
   return false;
 }
 
@@ -154,5 +186,21 @@ export function d4AuthorizesD6(): false {
 }
 
 export function d5AuthorizesD6(): false {
+  return false;
+}
+
+export function d6aAuthorizesD6B(): false {
+  return false;
+}
+
+export function d6aAuthorizesD6C(): false {
+  return false;
+}
+
+export function d6aAuthorizesD6D(): false {
+  return false;
+}
+
+export function d6aAuthorizesD6E(): false {
   return false;
 }
