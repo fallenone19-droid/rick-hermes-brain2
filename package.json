@@ -225,6 +225,7 @@
     "smoke:rick-night-shift-discovery-guard": "npx tsx scripts/rick-night-shift-discovery-guard-smoke.ts",
     "smoke:rick-night-shift-controller": "npx tsx scripts/rick-night-shift-controller-smoke.ts",
     "smoke:rick-night-shift-failure-fixtures": "npx tsx scripts/rick-night-shift-failure-fixtures-smoke.ts",
+    "smoke:rick-night-shift-failure-session-recovery": "npx tsx scripts/rick-night-shift-failure-session-recovery-smoke.ts",
     "smoke:rick-night-shift-hash-obs": "npx tsx scripts/rick-night-shift-hash-obs-smoke.ts",
     "smoke:rick-night-shift-pipeline-perf": "npx tsx scripts/rick-night-shift-pipeline-perf-smoke.ts",
     "smoke:rick-night-shift-fixture-hygiene": "npx tsx scripts/rick-night-shift-fixture-hygiene-smoke.ts",
