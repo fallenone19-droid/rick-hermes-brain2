@@ -613,6 +613,42 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "openaiReviewId": "sup_0ac31e98339b7ee8",
       "reviewedDiffHash": "9a715a0eaf87c57ac3e8a65dd1542efedcdbc27a085182d5040b58403753ded0",
       "notes": "DESIGN_ONLY: TENANT_PREFIXED_KEY_NAMESPACE_PLUS_LEGACY_UNBOUND_BUCKET. No live ledger/.hermes rewrite. TI-D5/D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+    },
+    {
+      "fingerprintId": "fp-pr-153",
+      "kind": "SENSITIVE_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 153,
+      "mergeCommit": "0d9762e33c1fb068d07c4bff724c1d9c205d85a4",
+      "title": "TI-D5: historical reconciliation design-only (Stage 605) (#153)",
+      "taskIds": [
+        "TI-D5"
+      ],
+      "stageId": "rick-tenant-isolation-verification-stage1",
+      "nightShiftBacklogIds": [
+        "TI-D5"
+      ],
+      "remediationClass": "design_only",
+      "rootCauseSignature": "historical_unbound_reconcile_disposition_evidence_design",
+      "problemSignature": "stage605:ti-d5-historical-reconciliation-design",
+      "affectedFiles": [
+        "src/lib/rick-tenant-data-migration/reconcile-design.ts",
+        "src/lib/rick-tenant-data-migration/evidence-model.ts",
+        "src/lib/rick-tenant-data-migration/reconcile-ops.ts",
+        "src/lib/rick-tenant-data-migration/d5-facade.ts"
+      ],
+      "diagnostics": [
+        "LEGACY_UNBOUND default leave unbound",
+        "evidence model no silent rick",
+        "TI-D5 design-only"
+      ],
+      "openaiReviewId": "sup_9e39d10227479b8a",
+      "reviewedDiffHash": "384691f72107fcd928e61baf684112c50b36a8c65565b419523fe39ae22f2fea",
+      "notes": "DESIGN_ONLY: d5-historical-reconciliation-design-v1. No live app.db/.hermes/ledger mutation. TI-D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     }
   ],
   "investigations": [
@@ -647,7 +683,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     }
   ],
   "parkedHumanRefs": [
-    "TI-D5",
+    "TI-D6",
     "TI-C2B",
     "PR-65",
     "NS-P2-004",
@@ -672,7 +708,8 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     143,
     146,
     149,
-    151
+    151,
+    153
   ],
   "supersededPrs": [
     {
@@ -684,7 +721,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #151 TI-D4 DESIGN-ONLY COMPLETED (fp-pr-151). PARKED_HUMAN: TI-D4 removed; TI-D5 added as next Stage 605 human wall; TI-D3 fp-pr-149 preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
+  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #153 TI-D5 DESIGN-ONLY COMPLETED (fp-pr-153). PARKED_HUMAN: TI-D5 removed; TI-D6 added as next Stage 605 human wall; TI-D3 fp-pr-149 + TI-D4 fp-pr-151 preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {
