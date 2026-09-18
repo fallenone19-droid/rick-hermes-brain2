@@ -13,6 +13,8 @@ import {
   runOrdinaryPipelineHappyPath,
 } from "../src/lib/rick-night-shift/pipeline";
 import {
+  __resetTaskIdFingerprintIndexForTests,
+  buildTaskIdFingerprintIndex,
   createNightShiftSession,
   seedRunningTaskForRecovery,
 } from "../src/lib/rick-night-shift";
@@ -178,6 +180,15 @@ function main() {
   assert.equal(bridged.action, "HALT_RETRY");
   assert.equal(bridged.blindRetry, false);
   ok("pipeline failure bridges to session recovery (hash_mismatch→stale_hash)");
+
+  // Memoized fingerprint index hygiene (NS-P45)
+  __resetTaskIdFingerprintIndexForTests();
+  const idxA = buildTaskIdFingerprintIndex();
+  assert.ok(idxA.get("TI-D6B"));
+  __resetTaskIdFingerprintIndexForTests();
+  const idxB = buildTaskIdFingerprintIndex();
+  assert.equal(idxA.get("TI-D6B"), idxB.get("TI-D6B"));
+  ok("fingerprint index reset helper rebuilds equivalent map");
 
   assert.ok(registrySize() >= 19);
   const bench = benchDiscoveryGuard(1500);
