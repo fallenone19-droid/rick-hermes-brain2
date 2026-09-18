@@ -7,8 +7,8 @@ import {
   assertNoLivePersonClaim,
   buildContentContextPackage,
   getCharacter,
-  type ContentContextPackage,
 } from "../engine";
+import type { ContentContextPackage } from "../types";
 import type {
   CaptionPackage,
   ContentBrief,

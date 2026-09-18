@@ -6,7 +6,7 @@ import {
   APPROVED_PORTS,
   analyzeSockets,
   parseSsListen,
-  scanLocalServiceExposure,
+  scanLocalListeners,
   type ListeningSocket,
   type ExposureScanReport,
   type PortFinding,
@@ -36,7 +36,7 @@ export {
 
 /** Read-only listener scan — local sockets only. */
 export async function scanListenersReadOnly(): Promise<ExposureScanReport> {
-  return scanLocalServiceExposure();
+  return scanLocalListeners();
 }
 
 export async function detectHostEnvironmentReadOnly(): Promise<HostEnvironmentReport> {
