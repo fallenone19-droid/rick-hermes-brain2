@@ -568,11 +568,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P43-001
 DESCRIPTION                      = mapPipelineFailureToFixtureKind + bridgePipelineFailureToSession; runbook WithLeases/reclaim_before_admit
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-pipeline-failure-bridge-8b32
+PR                               = 185
+HEAD                             = af6433ffc03e31e16916f9e6570f58676e68d298
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_c2969387f98cb8c4
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = d5283ff27a6c0eaa0b7b30af74679aec8ed1ceb2b6eda862f147912bc61e6275
+FINAL_DIFF_HASH                  = d5283ff27a6c0eaa0b7b30af74679aec8ed1ceb2b6eda862f147912bc61e6275
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (13) + runbook-recovery-docs PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P44-001 — Hermes↔session mirror consistency (Phase 14)
+
+```
+TASK_ID                          = NS-P44-001
+DESCRIPTION                      = Sync RICK_NIGHT_SHIFT_STATE + Hermes backlog mirrors; remove NS-P13-001 rediscovery
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-hermes-session-mirror-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (13) + runbook-recovery-docs PASS
+TESTS                            = smoke:rick-night-shift-hermes-session-mirror PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
