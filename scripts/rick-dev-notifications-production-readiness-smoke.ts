@@ -13,7 +13,7 @@
  * 9. Security regression
  * 10. Autonomy regression
  *
- * Books Stage 6 remains PLANNED / NOT APPROVED.
+ * Books Stage 6 is PASS in durable roadmap (publishing prep complete; no live KDP).
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -421,10 +421,10 @@ async function main() {
   });
   assert.equal(k1, preview.deliveryKey);
 
-  // Books Stage 6
+  // Books Stage 6 — durable PASS (prep complete; live publish still disabled)
   const roadmap = await ensureCanonicalRoadmap();
-  assert.equal(getStage(roadmap, "books-stage6")?.status, "APPROVED");
-  ok("Books Stage 6 PLANNED / NOT APPROVED");
+  assert.equal(getStage(roadmap, "books-stage6")?.status, "PASS");
+  ok("Books Stage 6 durable PASS (no live publish authority)");
 
   // --- Tests 9–10: regressions ---
   const autonomy = spawnSync("npm", ["run", "smoke:autonomy-enforcement"], {
@@ -464,7 +464,7 @@ async function main() {
   console.log(`AUTONOMY REGRESSION: ${autonomyOk ? "PASS" : "FAIL"}`);
   console.log(`AUTOMATION RETRY DEDUPE: ${retryDedupe}`);
   console.log(`NEW GENUINE RUN ALERT: ${newRunAllowed}`);
-  console.log("BOOKS STAGE 6: PLANNED / NOT APPROVED");
+  console.log("BOOKS STAGE 6: PASS (prep complete; live KDP DISABLED)");
   console.log("PLATFORM WRITES: DISABLED");
   console.log("AUTONOMOUS SPENDING: DISABLED");
   console.log("AUTONOMOUS PUBLISHING: DISABLED");
