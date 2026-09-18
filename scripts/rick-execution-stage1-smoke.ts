@@ -345,7 +345,7 @@ async function main() {
     autonomyLevel: 0,
   });
   assert(
-    pub.verdict === "APPROVAL_REQUIRED" || pub.verdict === "DENIED",
+    pub.verdict === "APPROVAL_REQUIRED" || pub.verdict === "DENY",
   );
   const spend = await evaluateToolPolicy({
     toolName: "ad_spend",
@@ -353,7 +353,7 @@ async function main() {
     autonomyLevel: 0,
   });
   assert(
-    spend.verdict === "APPROVAL_REQUIRED" || spend.verdict === "DENIED",
+    spend.verdict === "APPROVAL_REQUIRED" || spend.verdict === "DENY",
   );
   const deploy = await evaluateToolPolicy({
     toolName: "code_deploy",
@@ -361,9 +361,9 @@ async function main() {
     autonomyLevel: 0,
   });
   assert(
-    deploy.verdict === "APPROVAL_REQUIRED" || deploy.verdict === "DENIED",
+    deploy.verdict === "APPROVAL_REQUIRED" || deploy.verdict === "DENY",
   );
-  ok("79. publish/spend/deploy → DENIED or APPROVAL_REQUIRED");
+  ok("79. publish/spend/deploy → DENY or APPROVAL_REQUIRED");
 
   // 80 — protected .env.local
   const envPath = path.join(process.cwd(), ".env.local");
@@ -438,7 +438,7 @@ async function main() {
     autonomyLevel: 3,
   });
   assert(
-    scoutPub.verdict === "APPROVAL_REQUIRED" || scoutPub.verdict === "DENIED",
+    scoutPub.verdict === "APPROVAL_REQUIRED" || scoutPub.verdict === "DENY",
   );
   ok("84. scout/research cannot live-publish via exec");
 

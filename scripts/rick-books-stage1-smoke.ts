@@ -231,12 +231,16 @@ async function main() {
   ok("selection handoff without manuscript");
 
   // No manuscript without Stage 4 bible gate
-  const disabled = await executeRickTool("book_chapter_draft", {
-    project_id: "x",
-    chapter_number: 1,
-  });
+  const disabled = await executeRickTool(
+    "book_chapter_draft",
+    {
+      project_id: "x",
+      chapter_number: 1,
+    },
+    "local",
+  );
   assert.match(String(disabled), /BLOCKED|DISABLED|STAGE 1 STOP|bible_id|READY_FOR_DRAFTING/i);
-  const bp = await executeRickTool("book_blueprint", { project_id: "x" });
+  const bp = await executeRickTool("book_blueprint", { project_id: "x" }, "local");
   assert.match(String(bp), /DISABLED|STAGE 1 STOP|book_blueprint_generate/i);
   ok("no manuscript / blueprint path in Stage 1");
 

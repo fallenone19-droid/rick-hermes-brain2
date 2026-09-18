@@ -205,7 +205,7 @@ async function main() {
     force: true,
   });
   const pkg = clean.pkg;
-  assert.ok(pkg.metadataComplete || pkg.verificationSummary.metadataComplete);
+  assert.ok(pkg.verificationSummary.metadataComplete);
   assert.ok(pkg.metadata.description.length > 20);
   assert.ok(pkg.keywords.length >= 2);
   assert.ok(pkg.categories.length >= 1);

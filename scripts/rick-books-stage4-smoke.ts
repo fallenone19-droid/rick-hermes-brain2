@@ -442,6 +442,7 @@ async function main() {
     qualitativeResult: "scene_draft_accepted",
     taskId: accepted.sceneDraft!.id,
     limitations: ["Stage 4 smoke fixture"],
+    sourceRefs: [],
     idempotencyKey: `books-stage4-smoke:${accepted.sceneDraft!.id}`,
   });
   ok("Feedback Loop integration");
