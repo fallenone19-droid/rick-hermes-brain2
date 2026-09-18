@@ -101,6 +101,7 @@ export type { NightShiftStatusSnapshot } from "./status";
 export {
   createPipelineState,
   advancePipeline,
+  resumePipelineAfterRepair,
   runOrdinaryPipelineHappyPath,
 } from "./pipeline";
 export type {

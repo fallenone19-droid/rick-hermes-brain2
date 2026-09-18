@@ -194,11 +194,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P26-001
 DESCRIPTION                      = Map failure-mode fixtures onto real session/lease recovery (crash, lost worker, repair, reconcile, duplicate, stale hash)
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-failure-recovery-integration-8b32
+PR                               = 168
+HEAD                             = df699ab51d84b9ba91bbe04b7e63859891c62064
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_a70fcc3dcd0fd4f5
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 803390d11e13a79dc819996bfa16bca2347d9153d879d5d927b3dfbf58f9b4a7
+FINAL_DIFF_HASH                  = 803390d11e13a79dc819996bfa16bca2347d9153d879d5d927b3dfbf58f9b4a7
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (7)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P27-001 — Pipeline repair→retest→re-review resume (Phase 6)
+
+```
+TASK_ID                          = NS-P27-001
+DESCRIPTION                      = resumePipelineAfterRepair drives same-candidate retest/re-review to DONE
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-pipeline-repair-resume-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (7)
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (11)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   advancePipeline,
   createPipelineState,
+  resumePipelineAfterRepair,
   runOrdinaryPipelineHappyPath,
 } from "../src/lib/rick-night-shift/pipeline";
 import {
@@ -108,6 +109,27 @@ function main() {
   assert.equal(pmFail.ok, false);
   assert.equal(pmFail.reason, "postmerge_fail");
   ok("postmerge_fail blocks fingerprint");
+
+  // Repair → retest → re-review → DONE (same candidate)
+  state = createPipelineState();
+  state = advancePipeline(state).state; // TEST
+  const failThen = advancePipeline(state, { failure: "test_fail" });
+  assert.equal(failThen.state.phase, "REPAIR");
+  const resumed = resumePipelineAfterRepair(failThen.state, {
+    reviewedHash: "fixed",
+    tipHash: "fixed",
+    decision: "APPROVE",
+    fingerprintId: "fp-pr-repair",
+  });
+  assert.equal(resumed.ok, true, resumed.reason);
+  assert.equal(resumed.state.step, "DONE");
+  assert.equal(resumed.state.fingerprintId, "fp-pr-repair");
+  ok("repair resume → retest/re-review → DONE");
+
+  const notRepair = resumePipelineAfterRepair(createPipelineState());
+  assert.equal(notRepair.ok, false);
+  assert.equal(notRepair.reason, "not_in_repair");
+  ok("resumePipelineAfterRepair requires REPAIR phase");
 
   assert.ok(registrySize() >= 19);
   const bench = benchDiscoveryGuard(1500);
