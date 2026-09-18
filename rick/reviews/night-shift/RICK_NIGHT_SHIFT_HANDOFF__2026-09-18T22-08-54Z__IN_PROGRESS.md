@@ -304,11 +304,32 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P31-001
 DESCRIPTION                      = partial_write recovery discards temp file then beginRepair same candidate
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-partial-write-recovery-8b32
+PR                               = 173
+HEAD                             = 6a552bb1aeab081edca0d08fe45a33b53ad7085f
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_e56af9f4f97d6b80
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = f2b6fde9a2b45f1ae79bdb207757b4c35927c11d82095eed8b38a8ce25e3ee8e
+FINAL_DIFF_HASH                  = f2b6fde9a2b45f1ae79bdb207757b4c35927c11d82095eed8b38a8ce25e3ee8e
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (8)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P32-001 — Runbook recovery docs accuracy (Phase 13)
+
+```
+TASK_ID                          = NS-P32-001
+DESCRIPTION                      = Update NIGHT_SHIFT_RUNBOOK.md to match implemented recovery/persist/pipeline APIs
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-runbook-recovery-docs-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (8)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
