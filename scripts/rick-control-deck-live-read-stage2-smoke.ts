@@ -16,6 +16,10 @@ function ok(label: string) {
   console.log(`ok  ${label}`);
 }
 
+type AnalyticsMetricsPayload = {
+  metrics?: Array<{ upstream?: { source?: string } }>;
+};
+
 function httpGet(url: string, headers: Record<string, string> = {}) {
   return new Promise<{ status: number; body: string; json: unknown }>((resolve, reject) => {
     const req = http.request(url, { method: "GET", headers }, (res) => {
@@ -131,8 +135,9 @@ async function main() {
       Authorization: `Bearer ${token}`,
     });
     assert.equal(metrics.status, 200);
-    assert.ok((metrics.json.metrics || []).length >= 1);
-    for (const m of metrics.json.metrics) {
+    const metricsPayload = metrics.json as AnalyticsMetricsPayload | null;
+    assert.ok((metricsPayload?.metrics || []).length >= 1);
+    for (const m of metricsPayload!.metrics!) {
       assert.notEqual(m.upstream?.source, "LIVE_PLATFORM_DATA");
     }
     ok("analytics metrics — no LIVE_PLATFORM_DATA contamination from fixtures");
