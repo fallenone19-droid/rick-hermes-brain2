@@ -80,7 +80,8 @@ DESCRIPTION                      = Hash-binding hardening + CC/Night Shift read-
 STARTING_STATE                   = READY
 FINAL_STATE                      = RUNNING
 BRANCH                           = cursor/night-shift-hash-obs-hardening-8b32
-PR                               = (pending)
+PR                               = 162
+FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
 ```
 
 ## NON-ACTIONS (session-wide)
