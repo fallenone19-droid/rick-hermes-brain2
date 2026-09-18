@@ -850,7 +850,8 @@ function main() {
         status.realDurableMutation === "NO" &&
         (status.phase === "TI-D1" ||
           status.phase === "TI-D2" ||
-          status.phase === "TI-D3"),
+          status.phase === "TI-D3" ||
+          status.phase === "TI-D4"),
       "112 Read-only facade is observational only",
     );
 
