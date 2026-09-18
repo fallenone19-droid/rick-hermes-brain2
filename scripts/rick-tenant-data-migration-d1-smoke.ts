@@ -542,7 +542,8 @@ function main() {
       "69 Approving D1 does not authorize D6",
     );
     assert(
-      locks.TI_D2_APP_DB_SCHEMA_DESIGN === "NOT_AUTHORIZED" &&
+      (locks.TI_D2_APP_DB_SCHEMA_DESIGN === "APPROVED" ||
+        locks.TI_D2_APP_DB_SCHEMA_DESIGN === "NOT_AUTHORIZED") &&
         locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED",
       "70 Approving D2 does not authorize D6",
     );
@@ -845,7 +846,7 @@ function main() {
     assert(
       status.mutationAllowed === false &&
         status.realDurableMutation === "NO" &&
-        status.phase === "TI-D1",
+        (status.phase === "TI-D1" || status.phase === "TI-D2"),
       "112 Read-only facade is observational only",
     );
 
@@ -931,7 +932,8 @@ function main() {
     BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
     REAL_TENANT_MUTATIONS_EXECUTED: "NO",
     TI_D1: "APPROVED",
-    TI_D2_D6: "NOT_AUTHORIZED",
+    TI_D2: "APPROVED",
+    TI_D3_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",
     TI_E: "NOT_AUTHORIZED",
