@@ -24,6 +24,8 @@ import {
   acquireTaskLease,
   reclaimStaleLease,
   markLeaseExpired,
+  heartbeatLease,
+  releaseLease,
   makeWorkerId,
 } from "../src/lib/rick-night-shift";
 
@@ -186,6 +188,42 @@ function main() {
   session = reenter.state;
   assert.equal(reenter.ok, true);
   ok("same owner reentrant lease renew");
+
+  // Heartbeat + non-owner release
+  const leaseNow = session.leases.find((l) => l.taskId === "NS-P19-001");
+  assert.ok(leaseNow);
+  const hb = heartbeatLease({
+    lease: leaseNow!,
+    ownerWorkerId: workerId,
+    nowMs: Date.parse("2026-09-18T22:11:00.000Z"),
+    leaseMs: 60_000,
+    event: "progress_implement",
+    phase: "IMPLEMENT",
+  });
+  assert.equal(hb.ok, true);
+  assert.equal(hb.reason, "heartbeat_ok");
+  ok("heartbeatLease renews owner lease");
+  const hbOther = heartbeatLease({
+    lease: hb.lease,
+    ownerWorkerId: makeWorkerId("intruder"),
+    nowMs: Date.parse("2026-09-18T22:11:10.000Z"),
+  });
+  assert.equal(hbOther.ok, false);
+  assert.equal(hbOther.reason, "not_lease_owner");
+  ok("heartbeat rejects non-owner");
+  const relOther = releaseLease({
+    lease: hb.lease,
+    ownerWorkerId: makeWorkerId("intruder2"),
+  });
+  assert.equal(relOther.ok, false);
+  assert.equal(relOther.reason, "not_lease_owner");
+  ok("releaseLease rejects non-owner");
+  session = {
+    ...session,
+    leases: session.leases.map((l) =>
+      l.taskId === "NS-P19-001" ? hb.lease : l,
+    ),
+  };
 
   // Repair same candidate
   session = beginRepair(session, {

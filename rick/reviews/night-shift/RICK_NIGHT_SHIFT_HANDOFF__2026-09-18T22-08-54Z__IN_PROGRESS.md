@@ -260,11 +260,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P29-001
 DESCRIPTION                      = saveSessionFile + reloadSessionAndReclaim durable crash recovery across process boundary
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-session-persist-reclaim-8b32
+PR                               = 171
+HEAD                             = 7a110b234908788cabf3b9d563b8e4b086ab17b8
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_68e4f091efccb1dd
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = acacd7af29e53465c90ea2243f4eb94e120883b5d9ea9f0f47aba90b6cdfb7a3
+FINAL_DIFF_HASH                  = acacd7af29e53465c90ea2243f4eb94e120883b5d9ea9f0f47aba90b6cdfb7a3
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-session-persist-reclaim PASS (5)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P30-001 — Lease heartbeat + non-owner release guards (Phase 3)
+
+```
+TASK_ID                          = NS-P30-001
+DESCRIPTION                      = Prove heartbeatLease renews owner; rejects non-owner heartbeat/release
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-lease-heartbeat-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-session-persist-reclaim PASS (5)
+TESTS                            = smoke:rick-night-shift-controller PASS (32)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
