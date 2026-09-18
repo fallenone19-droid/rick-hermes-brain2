@@ -68,3 +68,23 @@ export {
   fixtureDigest,
 } from "./failure-fixtures";
 export type { FailureModeKind, FailureModeFixture } from "./failure-fixtures";
+
+export {
+  evaluateHashBinding,
+  detectSourceChangedAfterReview,
+  advanceReviseLoop,
+  hashBindingDigest,
+} from "./hash-binding";
+export type {
+  HashBindingInput,
+  HashBindingVerdict,
+  ReviseLoopState,
+} from "./hash-binding";
+
+export {
+  buildStatusFromSession,
+  loadSessionFile,
+  findCanonicalHandoff,
+  loadNightShiftStatus,
+} from "./status";
+export type { NightShiftStatusSnapshot } from "./status";

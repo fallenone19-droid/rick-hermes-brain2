@@ -50,29 +50,38 @@ MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 TASK_ID                          = NS-P19-001
 DESCRIPTION                      = Session controller + spawn gate + worker leases + failure-mode library
 STARTING_STATE                   = READY
-FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token lacks merge scope)
 PHASE_TARGETS                    = Phase 1–3 + Phase 4/8 fixtures
 BRANCH                           = cursor/night-shift-controller-hardening-8b32
 PR                               = 161
+HEAD                             = 01a4f5c37deca51eb9a23483ae015f05e66a043c
 WORKER                           = night-shift-primary
-OPENAI_REVIEW_ID                 = (pending live review)
+OPENAI_REVIEW_ID                 = sup_9a776668a4a7bb3d
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 0be2cc7ca077dd79215d2f31d856e5b7c7f07d728dcc968a31b33eaab32bebfd
+FINAL_DIFF_HASH                  = 0be2cc7ca077dd79215d2f31d856e5b7c7f07d728dcc968a31b33eaab32bebfd
+HASH_MATCH                       = PASS
+SAFE_CLASS                       = ordinary-bounded-development
+AUTO_MERGE_ELIGIBLE              = true
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+HUMAN_DECISION_REQUESTED         = Merge PR #161 to main
+SUBSCRIPTION                     = origin PR #161 (keepWatchingAfterClose)
 TESTS                            = smoke:rick-night-shift-controller PASS (26)
                                  + smoke:rick-night-shift-failure-fixtures PASS (15)
                                  + discovery-guard PASS
-                                 + auto-merge / collaboration / multi-agent / run-handoff / approval / mutation / BOG PASS
+                                 + regressions PASS
 ```
 
-Files:
-- `src/lib/rick-night-shift/task-types.ts`
-- `src/lib/rick-night-shift/worker-lease.ts`
-- `src/lib/rick-night-shift/spawn-gate.ts`
-- `src/lib/rick-night-shift/session-controller.ts`
-- `src/lib/rick-night-shift/failure-fixtures.ts`
-- `src/lib/rick-night-shift/index.ts`
-- `scripts/rick-night-shift-controller-smoke.ts`
-- `scripts/rick-night-shift-failure-fixtures-smoke.ts`
-- `package.json`
-- `rick/reviews/night-shift/*` (handoff + backlog)
+### NS-P20-001 — Hash binding + Night Shift observability (Phases 5 / 11)
+
+```
+TASK_ID                          = NS-P20-001
+DESCRIPTION                      = Hash-binding hardening + CC/Night Shift read-only observability
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-hash-obs-hardening-8b32
+PR                               = (pending)
+```
 
 ## NON-ACTIONS (session-wide)
 
