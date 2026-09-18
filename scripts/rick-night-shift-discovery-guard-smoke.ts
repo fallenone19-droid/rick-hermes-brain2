@@ -20,17 +20,17 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 17);
-  ok("registry loads 17 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151, #153)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 18);
+  ok("registry loads 18 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151, #153, #155)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
   );
   assert.deepEqual(prs, [
     129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 146, 149,
-    151, 153,
+    151, 153, 155,
   ]);
-  ok("completed PRs include 143, 146, 149, 151, and 153");
+  ok("completed PRs include 143, 146, 149, 151, 153, and 155");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -128,6 +128,8 @@ function main() {
   assert.ok(!parked.includes("TI-D3"));
   assert.ok(!parked.includes("TI-D4"));
   assert.ok(!parked.includes("TI-D5"));
+  assert.ok(!parked.includes("TI-D6A"));
+  assert.ok(!parked.includes("TI-D6"));
   assert.deepEqual(
     [...parked].sort(),
     [
@@ -138,10 +140,10 @@ function main() {
       "NS-P9-004",
       "PR-65",
       "TI-C2B",
-      "TI-D6",
+      "TI-D6B",
     ].sort(),
   );
-  ok("canonical PARKED_HUMAN: TI-D5 completed; TI-D6 next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
+  ok("canonical PARKED_HUMAN: TI-D6A completed; TI-D6B next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
 
   const tiD3 = matchDiscoveryAgainstCompleted({
     taskId: "TI-D3",
@@ -175,6 +177,17 @@ function main() {
   assert.equal(tiD5.disposition, "ALREADY_COMPLETED");
   assert.equal(tiD5.matchedFingerprintId, "fp-pr-153");
   ok("TI-D5 historical reconciliation design → ALREADY_COMPLETED (#153)");
+
+  const tiD6a = matchDiscoveryAgainstCompleted({
+    taskId: "TI-D6A",
+    problemSignature: "stage605:ti-d6a-backup-markers",
+    rootCauseSignature: "ti_d6a_backup_checksum_restore_copy_marker_infrastructure",
+    affectedFiles: ["src/lib/rick-tenant-data-migration/backup-design.ts"],
+    diagnostics: ["BACKUP_VERIFIED checksum match"],
+  });
+  assert.equal(tiD6a.disposition, "ALREADY_COMPLETED");
+  assert.equal(tiD6a.matchedFingerprintId, "fp-pr-155");
+  ok("TI-D6A backup/markers → ALREADY_COMPLETED (#155)");
 
   const superseded = COMPLETED_FINGERPRINT_REGISTRY.supersededPrs?.[0];
   assert.ok(superseded);
@@ -239,9 +252,11 @@ function main() {
   console.log("PR149_COMPLETION_FINGERPRINT = fp-pr-149");
   console.log("PR151_COMPLETION_FINGERPRINT = fp-pr-151");
   console.log("PR153_COMPLETION_FINGERPRINT = fp-pr-153");
+  console.log("PR155_COMPLETION_FINGERPRINT = fp-pr-155");
   console.log("TI_D3_STATUS = COMPLETED");
   console.log("TI_D4_STATUS = COMPLETED");
   console.log("TI_D5_STATUS = COMPLETED");
+  console.log("TI_D6A_STATUS = COMPLETED");
   console.log("BOOKKEEPING_ONLY_RULE = ACTIVE");
 }
 
