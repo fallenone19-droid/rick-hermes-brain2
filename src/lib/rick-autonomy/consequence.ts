@@ -91,6 +91,15 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
       consequence: "SYSTEM_META",
     },
 
+    // Phase 0/11 legacy alias — delegates to Model Manager (same family as model_route)
+    route_model: {
+      name: "route_model",
+      consequence: "LOCAL_REVERSIBLE_WRITE",
+      semantics: "PLAN",
+      actionSummary:
+        "Legacy route_model alias → Model Manager (not forever-lock; not publish/spend)",
+    },
+
     // Cyber Stage 2 — host inspection (read) / firewall mutation (account change)
     cyber_host_env: { name: "cyber_host_env", consequence: "READ_ONLY" },
     cyber_port_scan: { name: "cyber_port_scan", consequence: "READ_ONLY" },
