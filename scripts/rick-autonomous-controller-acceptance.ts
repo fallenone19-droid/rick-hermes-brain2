@@ -15,13 +15,23 @@ import {
   shouldResumeInsteadOfSpawn,
   CONTROLLER_STATE_PATH,
 } from "../src/lib/rick-development-supervisor/continuous-controller";
-import { writeMajorStageAudit, loadMajorStageAudit } from "../src/lib/rick-development-supervisor/stage-audit";
+import {
+  writeMajorStageAudit,
+  loadMajorStageAudit,
+  AUDITS_ROOT,
+} from "../src/lib/rick-development-supervisor/stage-audit";
 import { classifyStandingAuthority } from "../src/lib/rick-development-supervisor/standing-authority";
+import { cleanupLeftoverFixtureDirs } from "../src/lib/rick-night-shift/fixture-hygiene";
 import type { RoadmapStage } from "../src/lib/rick-dev-orchestrator/contracts";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error(msg);
   console.log(`ok  ${msg}`);
+}
+
+function scrubAcceptanceFixtureAudits() {
+  // Fixed stageIds write under real AUDITS_ROOT; scrub only known leftovers.
+  cleanupLeftoverFixtureDirs({ auditsRoot: AUDITS_ROOT });
 }
 
 async function withTempDevRoot(fn: () => Promise<void>) {
@@ -32,9 +42,11 @@ async function withTempDevRoot(fn: () => Promise<void>) {
   const backup = fs.existsSync(CONTROLLER_STATE_PATH)
     ? fs.readFileSync(CONTROLLER_STATE_PATH, "utf8")
     : null;
+  scrubAcceptanceFixtureAudits();
   try {
     await fn();
   } finally {
+    scrubAcceptanceFixtureAudits();
     if (backup) fs.writeFileSync(CONTROLLER_STATE_PATH, backup);
     else if (fs.existsSync(CONTROLLER_STATE_PATH)) fs.unlinkSync(CONTROLLER_STATE_PATH);
     if (prev === undefined) delete process.env.RICK_DEV_ROOT;

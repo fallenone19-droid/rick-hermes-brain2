@@ -90,6 +90,7 @@ export {
   interruptForHuman,
   emitObservationalRunAudit,
   runMechanicalCloseoutPhase,
+  consultNightShiftDiscoveryForStage,
   CONTROLLER_POLICY_VERSION,
   MAX_AUTO_REVISION_CYCLES,
   type ControllerPhase,
