@@ -7,7 +7,6 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import http from "node:http";
 
 const RICK_ROOT = process.cwd();
@@ -18,7 +17,7 @@ function ok(label: string) {
 }
 
 function httpGet(url: string, headers: Record<string, string> = {}) {
-  return new Promise<{ status: number; body: string; json: any }>((resolve, reject) => {
+  return new Promise<{ status: number; body: string; json: unknown }>((resolve, reject) => {
     const req = http.request(url, { method: "GET", headers }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));

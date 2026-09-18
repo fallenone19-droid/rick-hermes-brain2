@@ -2,7 +2,7 @@
  * Development Orchestrator Stage 1 smoke — fixture mode (no huge suites).
  */
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   __resetDevOrchestratorStore,
@@ -22,11 +22,9 @@ import {
   orchestratorNext,
   orchestratorStatus,
   runOrchestrator,
-  setStageStatus,
 } from "../src/lib/rick-dev-orchestrator";
 import { saveRoadmap, saveStageSpec, ROADMAP_PATH, REPORTS_DIR } from "../src/lib/rick-dev-orchestrator/persistence";
 import type { BuildRoadmap, RoadmapStage, StopPacket } from "../src/lib/rick-dev-orchestrator/contracts";
-import { buildDefaultRoadmap } from "../src/lib/rick-dev-orchestrator/roadmap";
 
 function ok(msg: string) {
   console.log(`ok  ${msg}`);
