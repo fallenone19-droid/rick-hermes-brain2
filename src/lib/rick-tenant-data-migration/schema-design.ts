@@ -581,7 +581,7 @@ export const TARGET_TABLE_DESIGNS: Record<string, TableSchemaDesign> = {
     legacyBehavior:
       "Keep opaque token PK; LEGACY_UNBOUND; dual-namespace until D4/D5",
     futureBoundBehavior:
-      "APPROVAL_KEY_SCHEMA_SHAPE=DESIGNED_IN_D2; SEMANTICS=DEFERRED_TO_TI_D4; RECONCILIATION=DEFERRED_TO_TI_D5",
+      "APPROVAL_KEY_SCHEMA_SHAPE=DESIGNED_IN_D2; SEMANTICS=DESIGNED_IN_D4; RECONCILIATION=DEFERRED_TO_TI_D5",
     mixedVersionBehavior:
       "Do NOT treat UNIQUE(tenant_id,...) as final auth/idempotency under D2 alone",
     rollbackDesign: "Preserve old token namespace; no key rewrite",
@@ -649,7 +649,7 @@ export const SCHEMA_VERSION_DESIGN = Object.freeze({
 
 export const APPROVAL_KEY_WALL = Object.freeze({
   APPROVAL_KEY_SCHEMA_SHAPE: "DESIGNED_IN_D2" as const,
-  APPROVAL_KEY_SEMANTICS: "DEFERRED_TO_TI_D4" as const,
+  APPROVAL_KEY_SEMANTICS: "DESIGNED_IN_D4" as const,
   LEGACY_KEY_RECONCILIATION: "DEFERRED_TO_TI_D5" as const,
 });
 

@@ -8,6 +8,7 @@ import type { DesignPhase, VersionMarker } from "./types";
 
 const LIVE_DENY_SUBSTRINGS = [
   "control-center/data/",
+  ".hermes/memory/",
   ".hermes/memory/workers/store.json",
   ".hermes/memory/workers/events.jsonl",
   ".hermes/memory/execution/store.json",

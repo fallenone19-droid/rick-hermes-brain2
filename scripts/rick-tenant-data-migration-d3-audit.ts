@@ -61,7 +61,9 @@ function main() {
   const scope = auditD3Scope();
   if (!scope.ok) failures.push(`auditD3Scope: ${scope.failures.join(";")}`);
   if (scope.D3_ONLY_BOUNDARY !== "PASS") failures.push("D3_ONLY_BOUNDARY FAIL");
-  if (scope.D4_D6_BOUNDARY !== "PASS") failures.push("D4_D6_BOUNDARY FAIL");
+  if (scope.D4_D6_BOUNDARY !== "PASS" && scope.D5_D6_BOUNDARY !== "PASS") {
+    failures.push("D5_D6_BOUNDARY FAIL");
+  }
   if (scope.C2B_BOUNDARY !== "PASS") failures.push("C2B_BOUNDARY FAIL");
   if (scope.REAL_HERMES_MUTATION !== "NO") failures.push("REAL_HERMES_MUTATION");
   if (scope.TENANT_ISOLATION_VERIFIED !== "NO") {
@@ -73,7 +75,7 @@ function main() {
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED",
     TI_D2_APP_DB_SCHEMA_DESIGN: "APPROVED",
     TI_D3_HERMES_PARTITION_DESIGN: "APPROVED",
-    TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "NOT_AUTHORIZED",
+    TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED",
     TI_D5_HISTORICAL_RECONCILIATION: "NOT_AUTHORIZED",
     TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED",
     TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D",

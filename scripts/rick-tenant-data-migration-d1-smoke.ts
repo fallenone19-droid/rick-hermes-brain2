@@ -553,7 +553,8 @@ function main() {
       "71 Approving D3 does not authorize D6",
     );
     assert(
-      locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN === "NOT_AUTHORIZED",
+      locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN === "APPROVED" &&
+        locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED",
       "72 Approving D4 does not authorize D6",
     );
     assert(
@@ -937,7 +938,8 @@ function main() {
     TI_D1: "APPROVED",
     TI_D2: "APPROVED",
     TI_D3: "APPROVED",
-    TI_D4_D6: "NOT_AUTHORIZED",
+    TI_D4: "APPROVED",
+    TI_D5_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",
     TI_E: "NOT_AUTHORIZED",

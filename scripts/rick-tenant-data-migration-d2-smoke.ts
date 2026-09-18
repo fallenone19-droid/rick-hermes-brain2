@@ -415,7 +415,7 @@ function main() {
       "46 Approval consumptions dual-namespace shape designed",
     );
     assert(
-      APPROVAL_KEY_WALL.APPROVAL_KEY_SEMANTICS === "DEFERRED_TO_TI_D4",
+      APPROVAL_KEY_WALL.APPROVAL_KEY_SEMANTICS === "DESIGNED_IN_D4",
       "47 Composite key semantics not finalized in D2",
     );
     assert(
@@ -781,7 +781,7 @@ function main() {
       "125 provenance side-table fixture cannot bind history (empty)",
     );
     assert(
-      APPROVAL_KEY_WALL.APPROVAL_KEY_SEMANTICS === "DEFERRED_TO_TI_D4",
+      APPROVAL_KEY_WALL.APPROVAL_KEY_SEMANTICS === "DESIGNED_IN_D4",
       "126 approval key semantics remain D4-locked",
     );
     assert(
