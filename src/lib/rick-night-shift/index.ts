@@ -124,8 +124,10 @@ export {
   benchTaskIdIndex,
   quickTaskLookup,
   registrySize,
+  capturePerfBaseline,
+  comparePerfBaseline,
 } from "./perf";
-export type { PerfSample } from "./perf";
+export type { PerfSample, NightShiftPerfBaseline } from "./perf";
 
 export {
   listLeftoverFixtureDirs,

@@ -794,11 +794,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P53-001
 DESCRIPTION                      = Add crash_after_approve / crash_before_fingerprint / crash_during_handoff fixtures + recovery
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-crash-checkpoint-fixtures-8b32
+PR                               = #195
+HEAD                             = bd4451737dba36fb29efa56a3db0507b8b11bc2e
+BASE                             = cursor/night-shift-runbook-fingerprint-range-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_0df65e336fed958d
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = c8c6a7f4c72d67921b6a6c5ce355d45c0fd663f131eff45738399195c2322ddc
+FINAL_DIFF_HASH                  = c8c6a7f4c72d67921b6a6c5ce355d45c0fd663f131eff45738399195c2322ddc
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-failure-fixtures + failure-session-recovery PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P54-001 — Durable perf baseline artifact (Phase 9)
+
+```
+TASK_ID                          = NS-P54-001
+DESCRIPTION                      = capturePerfBaseline + soft regression gate + NIGHT_SHIFT_PERF_BASELINE.json
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-perf-baseline-artifact-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-failure-fixtures + failure-session-recovery PASS
+TESTS                            = smoke:rick-night-shift-perf-baseline PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

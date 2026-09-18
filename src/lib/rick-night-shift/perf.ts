@@ -99,3 +99,61 @@ export function benchTaskIdIndex(iterations = 5000): {
     speedup: scan.avgMs / Math.max(indexed.avgMs, 1e-9),
   };
 }
+
+export type NightShiftPerfBaseline = {
+  schema: "rick.night-shift.perf-baseline.v1";
+  updatedAt: string;
+  fingerprintCount: number;
+  discoveryGuard: PerfSample;
+  taskIdIndex: {
+    scan: PerfSample;
+    indexed: PerfSample;
+    speedup: number;
+  };
+};
+
+/** Capture a durable measurement snapshot (no spending / no provider calls). */
+export function capturePerfBaseline(opts?: {
+  discoveryIterations?: number;
+  indexIterations?: number;
+  nowIso?: string;
+}): NightShiftPerfBaseline {
+  return {
+    schema: "rick.night-shift.perf-baseline.v1",
+    updatedAt: opts?.nowIso || new Date().toISOString(),
+    fingerprintCount: registrySize(),
+    discoveryGuard: benchDiscoveryGuard(opts?.discoveryIterations ?? 1500),
+    taskIdIndex: benchTaskIdIndex(opts?.indexIterations ?? 3000),
+  };
+}
+
+/**
+ * Soft regression gate vs a prior baseline.
+ * Fails only on severe regressions (behavior-equivalent path still required).
+ */
+export function comparePerfBaseline(
+  current: NightShiftPerfBaseline,
+  prior: NightShiftPerfBaseline,
+  opts?: { maxAvgMsMultiplier?: number; minSpeedup?: number },
+): { ok: boolean; reasons: string[] } {
+  const maxMult = opts?.maxAvgMsMultiplier ?? 25;
+  const minSpeedup = opts?.minSpeedup ?? 1;
+  const reasons: string[] = [];
+  if (current.discoveryGuard.avgMs > prior.discoveryGuard.avgMs * maxMult) {
+    reasons.push(
+      `discovery_avgMs_regression ${current.discoveryGuard.avgMs} > ${prior.discoveryGuard.avgMs}*${maxMult}`,
+    );
+  }
+  if (current.taskIdIndex.speedup < minSpeedup) {
+    reasons.push(`taskId_index_speedup ${current.taskIdIndex.speedup} < ${minSpeedup}`);
+  }
+  if (
+    current.taskIdIndex.indexed.avgMs >
+    prior.taskIdIndex.indexed.avgMs * maxMult
+  ) {
+    reasons.push(
+      `index_avgMs_regression ${current.taskIdIndex.indexed.avgMs} > ${prior.taskIdIndex.indexed.avgMs}*${maxMult}`,
+    );
+  }
+  return { ok: reasons.length === 0, reasons };
+}

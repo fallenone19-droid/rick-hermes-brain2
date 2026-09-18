@@ -1,0 +1,29 @@
+{
+  "schema": "rick.night-shift.perf-baseline.v1",
+  "updatedAt": "2026-09-18T23:36:00.000Z",
+  "fingerprintCount": 19,
+  "discoveryGuard": {
+    "label": "matchDiscoveryAgainstCompleted",
+    "iterations": 1500,
+    "totalMs": 12.678998000000007,
+    "avgMs": 0.008452665333333338,
+    "opsPerSec": 118305.87874530772
+  },
+  "taskIdIndex": {
+    "scan": {
+      "label": "full_match_by_taskId",
+      "iterations": 3000,
+      "totalMs": 4.206110000000024,
+      "avgMs": 0.0014020366666666745,
+      "opsPerSec": 713248.1081093892
+    },
+    "indexed": {
+      "label": "taskId_index_lookup",
+      "iterations": 3000,
+      "totalMs": 0.16100000000000136,
+      "avgMs": 0.00005366666666666712,
+      "opsPerSec": 18633540.37267065
+    },
+    "speedup": 26.124906832298063
+  }
+}
