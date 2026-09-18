@@ -28,6 +28,7 @@ import {
   releaseLease,
   makeWorkerId,
   evaluateSpawnGateWithLeases,
+  transitionLeaseState,
 } from "../src/lib/rick-night-shift";
 
 let passed = 0;
@@ -319,6 +320,25 @@ function main() {
   assert.equal(direct.reclaimed, true);
   assert.equal(direct.lease.leaseState, "RECLAIMED");
   ok("stale lease reclaim (single call ACTIVE→RECLAIMED)");
+
+  // transitionLeaseState explicit EXPIRED
+  const acq2 = acquireTaskLease({
+    taskId: "NS-TRANS",
+    ownerWorkerId: "nsw_trans",
+    phase: "TEST",
+    nowMs: Date.parse("2026-09-18T20:00:00.000Z"),
+    leaseMs: 60_000,
+  });
+  assert.ok(acq2.lease);
+  const expiredOnly = transitionLeaseState(acq2.lease!, "EXPIRED");
+  assert.equal(expiredOnly.leaseState, "EXPIRED");
+  const fromExpired = reclaimStaleLease({
+    lease: expiredOnly,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(fromExpired.reclaimed, true);
+  assert.equal(fromExpired.lease.leaseState, "RECLAIMED");
+  ok("transitionLeaseState EXPIRED → reclaim RECLAIMED");
 
   // Duplicate event / callback idempotency
   const beforeDup = session.events.length;

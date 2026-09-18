@@ -392,10 +392,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P35-001
 DESCRIPTION                      = One-call reclaim + durable saveSessionFile for crash restart hooks
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-reclaim-persist-hook-8b32
+PR                               = 177
+HEAD                             = ec1914005fc1b646f356cb13e3e2402f0180666a
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_7858e7fdf07e9f83
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = eeaa98aa11735634755b9e2fb09582571989dedbb3454fb3b13d7c85c2369919
+FINAL_DIFF_HASH                  = eeaa98aa11735634755b9e2fb09582571989dedbb3454fb3b13d7c85c2369919
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-session-persist-reclaim PASS (7)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P36-001 — transitionLeaseState EXPIRED reclaim path (Phase 3)
+
+```
+TASK_ID                          = NS-P36-001
+DESCRIPTION                      = Prove transitionLeaseState(EXPIRED) then reclaimStaleLease → RECLAIMED
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-transition-lease-state-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-night-shift-controller PASS (34)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
