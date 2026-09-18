@@ -105,15 +105,17 @@ HASH_MATCH                       = PASS
 PERF                             = discovery ~0.011ms/op; taskId index ~54x vs full match
 ```
 
-### NS-P22-001 — Tooling/state consistency + D6C packet read-only (Phases 10 / 14 / 15)
+### NS-P22-001 — Tooling/state consistency + fixture hygiene + D6C read-only (Phases 7/10/14/15)
 
 ```
 TASK_ID                          = NS-P22-001
-DESCRIPTION                      = Sync fingerprint mirrors; state consistency audit; D6C packet completeness read-only
+DESCRIPTION                      = Fingerprint mirrors + state audit + leftover fixture-dir cleanup + D6C packet read-only
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
 BRANCH                           = cursor/night-shift-tooling-state-hygiene-8b32
+PR                               = 164
 D6C_PACKET_READONLY_AUDIT        = PASS (all completeness checks)
+FLAKE_CLEANUP_FIXTURE_DIRS       = PASS
 ```
 
 ## NON-ACTIONS (session-wide)
