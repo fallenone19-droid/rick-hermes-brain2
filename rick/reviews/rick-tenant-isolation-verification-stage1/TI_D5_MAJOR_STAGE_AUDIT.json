@@ -1,0 +1,46 @@
+{
+  "stageId": "rick-tenant-isolation-verification-stage1",
+  "auditId": "ti-d5-closeout-0d9762e",
+  "completedAt": "2026-09-18T15:20:00.000Z",
+  "pr": 153,
+  "mergeCommit": "0d9762e33c1fb068d07c4bff724c1d9c205d85a4",
+  "reviewedHead": "011e29fb5c56f0a746bd463dadc3bb086533b144",
+  "openAIReviewIds": ["sup_9e39d10227479b8a"],
+  "reviewedDiffHash": "384691f72107fcd928e61baf684112c50b36a8c65565b419523fe39ae22f2fea",
+  "finalDiffHash": "384691f72107fcd928e61baf684112c50b36a8c65565b419523fe39ae22f2fea",
+  "hashMatch": "PASS",
+  "TI_D5_STATUS": "PASS",
+  "TI_D5_CLOSEOUT_STATUS": "PASS",
+  "TI_D5_AUTHORIZATION": "APPROVED_DESIGN_ONLY",
+  "TI_D6_STATUS": "NOT_AUTHORIZED",
+  "TI_C2B_STATUS": "DEFERRED_BLOCKED_BY_TI_D",
+  "TENANT_ISOLATION_VERIFIED": "NO",
+  "REAL_APP_DB_MUTATION": "NO",
+  "REAL_HERMES_MUTATION": "NO",
+  "REAL_LEDGER_REWRITE": "NO",
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "securityImpact": [
+    "BOG CLOSED",
+    "no live app.db/.hermes/ledger mutation",
+    "LEGACY_UNBOUND preserved",
+    "TENANT_ISOLATION_VERIFIED=NO"
+  ],
+  "authorityImpact": [
+    "TI_D5 PASS design-only",
+    "TI_D1–D4 PASS preserved",
+    "TI_D6 NOT_AUTHORIZED",
+    "C2B DEFERRED_BLOCKED_BY_TI_D"
+  ],
+  "knownLimitations": [
+    "design/fixtures only",
+    "live migration deferred to TI-D6"
+  ],
+  "finalPassEvidence": [
+    "PR153 MERGED",
+    "MERGED_HASH_VERIFICATION PASS",
+    "OPENAI_REVIEW_BINDING PASS",
+    "POSTMERGE smoke/audit/regressions PASS",
+    "TI_D5_CLOSEOUT PASS"
+  ],
+  "nextStageOutcome": "WAITING_HUMAN_TI_D6"
+}

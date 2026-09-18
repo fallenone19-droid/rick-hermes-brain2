@@ -20,17 +20,17 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 16);
-  ok("registry loads 16 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 17);
+  ok("registry loads 17 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151, #153)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
   );
   assert.deepEqual(prs, [
     129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 146, 149,
-    151,
+    151, 153,
   ]);
-  ok("completed PRs include 143, 146, 149, and 151");
+  ok("completed PRs include 143, 146, 149, 151, and 153");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -127,6 +127,7 @@ function main() {
   assert.ok(!parked.includes("NS-P13-001"));
   assert.ok(!parked.includes("TI-D3"));
   assert.ok(!parked.includes("TI-D4"));
+  assert.ok(!parked.includes("TI-D5"));
   assert.deepEqual(
     [...parked].sort(),
     [
@@ -137,10 +138,10 @@ function main() {
       "NS-P9-004",
       "PR-65",
       "TI-C2B",
-      "TI-D5",
+      "TI-D6",
     ].sort(),
   );
-  ok("canonical PARKED_HUMAN: TI-D4 completed; TI-D5 next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
+  ok("canonical PARKED_HUMAN: TI-D5 completed; TI-D6 next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
 
   const tiD3 = matchDiscoveryAgainstCompleted({
     taskId: "TI-D3",
@@ -163,6 +164,17 @@ function main() {
   assert.equal(tiD4.disposition, "ALREADY_COMPLETED");
   assert.equal(tiD4.matchedFingerprintId, "fp-pr-151");
   ok("TI-D4 ledger/idempotency design → ALREADY_COMPLETED (#151)");
+
+  const tiD5 = matchDiscoveryAgainstCompleted({
+    taskId: "TI-D5",
+    problemSignature: "stage605:ti-d5-historical-reconciliation-design",
+    rootCauseSignature: "historical_unbound_reconcile_disposition_evidence_design",
+    affectedFiles: ["src/lib/rick-tenant-data-migration/reconcile-design.ts"],
+    diagnostics: ["TI-D5 design-only"],
+  });
+  assert.equal(tiD5.disposition, "ALREADY_COMPLETED");
+  assert.equal(tiD5.matchedFingerprintId, "fp-pr-153");
+  ok("TI-D5 historical reconciliation design → ALREADY_COMPLETED (#153)");
 
   const superseded = COMPLETED_FINGERPRINT_REGISTRY.supersededPrs?.[0];
   assert.ok(superseded);
@@ -226,8 +238,10 @@ function main() {
   console.log("PR146_COMPLETION_FINGERPRINT = fp-pr-146");
   console.log("PR149_COMPLETION_FINGERPRINT = fp-pr-149");
   console.log("PR151_COMPLETION_FINGERPRINT = fp-pr-151");
+  console.log("PR153_COMPLETION_FINGERPRINT = fp-pr-153");
   console.log("TI_D3_STATUS = COMPLETED");
   console.log("TI_D4_STATUS = COMPLETED");
+  console.log("TI_D5_STATUS = COMPLETED");
   console.log("BOOKKEEPING_ONLY_RULE = ACTIVE");
 }
 
