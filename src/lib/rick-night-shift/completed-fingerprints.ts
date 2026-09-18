@@ -1,0 +1,587 @@
+/**
+ * Durable Night Shift completed-work fingerprints.
+ * Discovery MUST consult this registry before creating new ordinary tasks.
+ * Do not delete entries — mark COMPLETED only.
+ */
+import type {
+  CompletedFingerprintRegistry,
+  DiscoveryCandidateInput,
+  DiscoveryDisposition,
+} from "./types";
+
+export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
+  {
+  "schema": "rick.night-shift.completed-fingerprints.v1",
+  "updatedAt": "2026-09-18T11:55:00.000Z",
+  "sourceSession": "night-shift__2026-09-18T02-04-03Z",
+  "completedPrRange": [
+    129,
+    138
+  ],
+  "fingerprints": [
+    {
+      "fingerprintId": "fp-pr-129",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 129,
+      "mergeCommit": "18e5601f5657245210924d3b458b6b8d97aea6e3",
+      "title": "fix(types): ordinary tsc hygiene (pr-handoff, pen-tests, supervisor fixtures) (#129)",
+      "taskIds": [
+        "NS-PR-129"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-129"
+      ],
+      "remediationClass": "tsc_hygiene",
+      "rootCauseSignature": "tsc:pr-handoff-emptyDevelopmentOutput+pen-tests-discriminant+supervisor-fixture-dedupe",
+      "problemSignature": "ordinary_tsc_hygiene:pr_handoff_pen_tests_supervisor_fixtures",
+      "affectedFiles": [
+        "src/lib/rick-cyber/pen-tests.ts",
+        "src/lib/rick-dev-orchestrator/pr-handoff.ts",
+        "src/lib/rick-development-supervisor/fixtures.ts"
+      ],
+      "diagnostics": [
+        "TS2740 DevelopmentOutputManifest",
+        "TS2339 pen-tests reason",
+        "fixture narrowing"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-130",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 130,
+      "mergeCommit": "59b80826abba960b5992f8ee6487876343b294d7",
+      "title": "fix(types): ordinary tsc hygiene (books/exec/bridge smokes) (#130)",
+      "taskIds": [
+        "NS-PR-130"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-130"
+      ],
+      "remediationClass": "tsc_hygiene",
+      "rootCauseSignature": "tsc:books_exec_bridge_smoke_arg_counts_and_types",
+      "problemSignature": "ordinary_tsc_hygiene:books_exec_bridge_smokes",
+      "affectedFiles": [
+        "scripts/rick-books-stage1-smoke.ts",
+        "scripts/rick-books-stage2-smoke.ts",
+        "scripts/rick-books-stage4-smoke.ts",
+        "scripts/rick-books-stage5-smoke.ts",
+        "scripts/rick-books-stage6-smoke.ts",
+        "scripts/rick-dev-openai-cursor-bridge-stage1-smoke.ts",
+        "scripts/rick-execution-stage1-smoke.ts",
+        "src/lib/rick-dev-review/index.ts"
+      ],
+      "diagnostics": [
+        "TS2554 Expected 3 arguments",
+        "TS2345 RickOutcome",
+        "TS2339 PublishingPackage"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-131",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 131,
+      "mergeCommit": "fffda5c5993807d5ea75e80ddf4ca316e07a83de",
+      "title": "fix(types): ordinary tsc hygiene (smokes + money-negative) (#131)",
+      "taskIds": [
+        "NS-PR-131"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-131"
+      ],
+      "remediationClass": "tsc_hygiene",
+      "rootCauseSignature": "tsc:ordinary_smokes_and_money_negative_comparisons",
+      "problemSignature": "ordinary_tsc_hygiene:smokes_money_negative",
+      "affectedFiles": [
+        "scripts/rick-brave-live-acceptance.ts",
+        "scripts/rick-cybersecurity-stage3-smoke.ts",
+        "scripts/rick-dev-automation-bridge-stage1-smoke.ts",
+        "scripts/rick-dev-automation-money-negative.ts",
+        "scripts/rick-multi-agent-stage1-smoke.ts",
+        "scripts/rick-software-factory-stage1-smoke.ts",
+        "scripts/rick-software-verification-stage2-smoke.ts",
+        "scripts/rick-trend-stage1-smoke.ts",
+        "scripts/rick-virtual-creator-character-engine-audit.ts",
+        "scripts/rick-virtual-creator-content-factory-final-audit.ts"
+      ],
+      "diagnostics": [
+        "TS2367 BLOCKED comparison",
+        "TS2345 ProcessEnv",
+        "RoadmapStage status"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-132",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 132,
+      "mergeCommit": "7a8f1df1e806d380fed758348390ba7502b4c444",
+      "title": "fix(test): align orchestrator smoke + ordinary lint hygiene (#132)",
+      "taskIds": [
+        "NS-PR-132"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-132"
+      ],
+      "remediationClass": "smoke_assert_and_lint_hygiene",
+      "rootCauseSignature": "orch_smoke_assert_align+control_deck_audit_lint",
+      "problemSignature": "ordinary_hygiene:orchestrator_smoke_lint",
+      "affectedFiles": [
+        "scripts/rick-control-deck-live-acceptance-stage21-audit.ts",
+        "scripts/rick-control-deck-live-acceptance-stage21-smoke.ts",
+        "scripts/rick-dev-orchestrator-stage1-smoke.ts",
+        "scripts/rick-virtual-creator-character-engine-audit.ts"
+      ],
+      "diagnostics": [
+        "orchestrator smoke assert drift",
+        "unused/lint in VC/control-deck audits"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-133",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 133,
+      "mergeCommit": "7d9fffb10b869465d778d2b3aedfb0055b3d81ac",
+      "title": "fix(lint): ordinary control-deck/orch smoke hygiene (#133)",
+      "taskIds": [
+        "NS-PR-133"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-133"
+      ],
+      "remediationClass": "lint_hygiene",
+      "rootCauseSignature": "eslint:control_deck_orch_smoke_unused",
+      "problemSignature": "ordinary_lint_hygiene:control_deck_orch_smokes",
+      "affectedFiles": [
+        "scripts/rick-control-deck-live-acceptance-stage21-smoke.ts",
+        "scripts/rick-control-deck-live-read-stage2-smoke.ts",
+        "scripts/rick-dev-orchestrator-stage1-smoke.ts"
+      ],
+      "diagnostics": [
+        "@typescript-eslint/no-unused-vars"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-134",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 134,
+      "mergeCommit": "ff83e02e1033ea7783270bbe9365b46a7d409255",
+      "title": "chore(hygiene): drop dead VC audit script + ordinary unused cleanup (#134)",
+      "taskIds": [
+        "NS-PR-134"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PR-134"
+      ],
+      "remediationClass": "dead_script_and_unused_cleanup",
+      "rootCauseSignature": "package_script_dead_vc_audit+ordinary_unused",
+      "problemSignature": "ordinary_hygiene:dead_vc_audit_script_unused",
+      "affectedFiles": [
+        "control-center/lib/db.js",
+        "package.json",
+        "scripts/rick-nested-smoke-isolation-smoke.ts",
+        "scripts/rick-virtual-creator-content-factory-final-audit.ts",
+        "src/lib/rick-dev-orchestrator/automation-loop.ts",
+        "src/lib/rick-research/pipeline.ts",
+        "src/lib/rick-software-factory/planning.ts"
+      ],
+      "diagnostics": [
+        "dead package script VC audit",
+        "unused vars"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-135",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 135,
+      "mergeCommit": "dc295f18ebc388b28e88936d261a761161b3f72f",
+      "title": "fix(types): Control Deck live-read stage2 smoke metrics.json narrowing (#135)",
+      "taskIds": [
+        "NS-P9-001"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P9-001"
+      ],
+      "remediationClass": "tsc_narrowing",
+      "rootCauseSignature": "tsc:TS18046:metrics.json unknown in live-read-stage2-smoke",
+      "problemSignature": "ordinary_tsc:control_deck_live_read_metrics_json_unknown",
+      "affectedFiles": [
+        "scripts/rick-control-deck-live-read-stage2-smoke.ts"
+      ],
+      "diagnostics": [
+        "TS18046 metrics.json unknown"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-136",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 136,
+      "mergeCommit": "4a4f88e43d6480f67ea2e7768026c2837f8e9540",
+      "title": "chore(lint): ordinary unused-vars hygiene (smokes + libs) (#136)",
+      "taskIds": [
+        "NS-P9-005"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P9-005"
+      ],
+      "remediationClass": "eslint_unused_vars",
+      "rootCauseSignature": "eslint:no-unused-vars batch smokes_libs",
+      "problemSignature": "ordinary_lint:unused_vars_batch_smokes_libs",
+      "affectedFiles": [
+        "scripts/rick-autonomy-enforcement-smoke.ts",
+        "scripts/rick-books-stage4-smoke.ts",
+        "scripts/rick-brave-stage1-smoke.ts",
+        "scripts/rick-control-deck-analytics-stage1-smoke.ts",
+        "scripts/rick-cybersecurity-stage2-smoke.ts",
+        "scripts/rick-cybersecurity-stage5-smoke.ts",
+        "scripts/rick-dev-automation-bridge-stage1-smoke.ts",
+        "scripts/rick-dev-automation-stage2-1-unattended-smoke.ts",
+        "scripts/rick-dev-automation-stage2-smoke.ts",
+        "scripts/rick-dev-orchestrator-cli.ts",
+        "scripts/rick-eyes-opportunity-integration-smoke.ts",
+        "scripts/rick-eyes-stage5-capability-audit.ts",
+        "scripts/rick-eyes-stage7-capability-audit.ts",
+        "scripts/rick-eyes-stage7-smoke.ts",
+        "scripts/rick-multi-agent-stage1-smoke.ts",
+        "scripts/rick-nested-smoke-isolation-audit.ts",
+        "scripts/rick-opportunity-scout-stage1-smoke.ts",
+        "scripts/rick-trend-stage1-smoke.ts",
+        "src/lib/rick-autonomy/enforcement.ts",
+        "src/lib/rick-books/pipeline.ts",
+        "src/lib/rick-books/publishing-prep.ts",
+        "src/lib/rick-books/stage2-contracts.ts",
+        "src/lib/rick-control-deck-analytics/adapter.ts",
+        "src/lib/rick-core/tools.ts",
+        "src/lib/rick-cyber/alerting.ts",
+        "src/lib/rick-cyber/api-guard.ts",
+        "src/lib/rick-cyber/node-identity.ts",
+        "src/lib/rick-cyber/security95-readiness.ts",
+        "src/lib/rick-dev-orchestrator/discord-notifier.ts",
+        "src/lib/rick-dev-review/review-provider.ts",
+        "src/lib/rick-dev-review/review-request.ts",
+        "src/lib/rick-development-supervisor/fixtures.ts",
+        "src/lib/rick-execution/engine.ts",
+        "src/lib/rick-feedback/engine.ts",
+        "src/lib/rick-mechanical-post-merge-bookkeeping/patch-compute.ts",
+        "src/lib/rick-opportunity/workflow.ts",
+        "src/lib/rick-research/adapters/page-fetch.ts",
+        "src/lib/rick-research/assess-credibility.ts",
+        "src/lib/rick-research/assess-evidence-quality.ts",
+        "src/lib/rick-research/conflict/compare.ts",
+        "src/lib/rick-research/conflict/resolve.ts",
+        "src/lib/rick-research/cost/accounting.ts",
+        "src/lib/rick-research/registry.ts",
+        "src/lib/rick-research/research-history.ts",
+        "src/lib/rick-research/research-vault-sync.ts",
+        "src/lib/rick-scout/engine.ts",
+        "src/lib/rick-software-factory/planning.ts"
+      ],
+      "diagnostics": [
+        "@typescript-eslint/no-unused-vars"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-137",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 137,
+      "mergeCommit": "345c9791cef25ae0d5e2ee20994c83638aa3ec05",
+      "title": "chore(lint): ordinary unused-vars (CC/CD tests, monitoring, recovery) (#137)",
+      "taskIds": [
+        "NS-P9-006"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P9-006"
+      ],
+      "remediationClass": "eslint_unused_vars",
+      "rootCauseSignature": "eslint:no-unused-vars batch cc_cd_monitoring_recovery",
+      "problemSignature": "ordinary_lint:unused_vars_batch_cc_cd_monitoring_recovery",
+      "affectedFiles": [
+        "control-center/lib/perimeter-status.js",
+        "control-center/public/live-refresh.js",
+        "control-center/server.js",
+        "control-deck/test/connectors-stage2.test.js",
+        "control-deck/test/first-run.test.js",
+        "control-deck/test/migration.test.js",
+        "src/lib/rick-monitoring-alerting-foundation/alerts.ts",
+        "src/lib/rick-monitoring-alerting-foundation/evidence.ts",
+        "src/lib/rick-monitoring-alerting-foundation/notify-boundary.ts",
+        "src/lib/rick-monitoring-alerting-foundation/severity.ts",
+        "src/lib/rick-recovery-validation/execute-fixture.ts",
+        "src/lib/rick-recovery-validation/fixtures.ts",
+        "src/lib/rick-recovery-validation/plan.ts",
+        "src/lib/rick-recovery-validation/receipts.ts",
+        "src/lib/rick-recovery-validation/targets.ts"
+      ],
+      "diagnostics": [
+        "@typescript-eslint/no-unused-vars"
+      ]
+    },
+    {
+      "fingerprintId": "fp-pr-138",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 138,
+      "mergeCommit": "a8a260bab66bda8f3288b08726244c336355cae5",
+      "title": "fix(test): align unattended + notifications books-stage assertions (#138)",
+      "taskIds": [
+        "NS-P17-001",
+        "NS-P17-002"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P17-001",
+        "NS-P17-002"
+      ],
+      "remediationClass": "smoke_assert_align",
+      "rootCauseSignature": "assert:books-stage6/7 status drift vs durable/fixture",
+      "problemSignature": "ordinary_assert:unattended_notifications_books_stage_status",
+      "affectedFiles": [
+        "scripts/rick-dev-automation-stage2-1-unattended-smoke.ts",
+        "scripts/rick-dev-notifications-production-readiness-smoke.ts"
+      ],
+      "diagnostics": [
+        "books-stage7 expected PASS vs fixture PLANNED",
+        "books-stage6 expected APPROVED vs durable PASS"
+      ]
+    }
+  ],
+  "investigations": [
+    {
+      "fingerprintId": "fp-phase12-investigation",
+      "kind": "INVESTIGATION_ONLY",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "taskIds": [
+        "NS-P9-003-INVESTIGATION"
+      ],
+      "problemSignature": "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
+      "rootCauseSignature": "FACTORY_STRAY_RE skip-to-phase still STRAY; smoke asserted non-STRAY",
+      "remediationClass": "investigation",
+      "affectedFiles": [
+        "scripts/phase12-hybrid-smoke.ts",
+        "scripts/phase13-autonomy-smoke.ts",
+        "scripts/phase14-learn-smoke.ts",
+        "scripts/phase14-capability-audit.ts",
+        "scripts/phase15-command-smoke.ts"
+      ],
+      "diagnostics": [
+        "smoke:phase12 FAIL skip-to-phase",
+        "smoke:phase15 FAIL skip-to-phase"
+      ],
+      "fixStatus": "WAITING_HUMAN_PR_114",
+      "relatedPr": 114,
+      "notes": "Investigation completed; fix not completed until PR #114 human-merged."
+    }
+  ],
+  "parkedHumanRefs": [
+    "PR-114",
+    "TI-D3",
+    "TI-C2B",
+    "PR-65",
+    "NS-P2-004",
+    "NS-P9-002",
+    "NS-P9-003",
+    "NS-P9-004",
+    "NS-P13-001",
+    "NS-P17-003",
+    "NS-P18-002"
+  ]
+} as CompletedFingerprintRegistry;
+
+function norm(s: string): string {
+  return s.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function filesOverlap(a: string[] | undefined, b: string[] | undefined): boolean {
+  if (!a?.length || !b?.length) return false;
+  const set = new Set(a.map(norm));
+  return b.some((f) => set.has(norm(f)));
+}
+
+function signatureHit(
+  candidate: string | undefined,
+  fingerprint: string | undefined,
+): boolean {
+  if (!candidate || !fingerprint) return false;
+  const c = norm(candidate);
+  const f = norm(fingerprint);
+  return c === f || c.includes(f) || f.includes(c);
+}
+
+/** Match a discovery finding against completed fingerprints + investigations. */
+export function matchDiscoveryAgainstCompleted(
+  input: DiscoveryCandidateInput,
+): DiscoveryDisposition {
+  const parked = COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || [];
+  if (input.taskId && parked.includes(input.taskId)) {
+    return {
+      disposition: "PARKED_HUMAN",
+      matchedFingerprintId: null,
+      detail: `taskId ${input.taskId} is parked human`,
+    };
+  }
+  if (input.relatedPr && parked.includes(`PR-${input.relatedPr}`)) {
+    return {
+      disposition: "PARKED_HUMAN",
+      matchedFingerprintId: null,
+      detail: `PR ${input.relatedPr} is parked human`,
+    };
+  }
+
+  for (const inv of COMPLETED_FINGERPRINT_REGISTRY.investigations || []) {
+    const sig =
+      signatureHit(input.problemSignature, inv.problemSignature) ||
+      signatureHit(input.rootCauseSignature, inv.rootCauseSignature) ||
+      (input.diagnostics || []).some((d) =>
+        (inv.diagnostics || []).some((x) => signatureHit(d, x)),
+      ) ||
+      filesOverlap(input.affectedFiles, inv.affectedFiles);
+    if (sig) {
+      if (inv.fixStatus && inv.fixStatus !== "COMPLETED") {
+        return {
+          disposition: "PARKED_HUMAN",
+          matchedFingerprintId: inv.fingerprintId,
+          detail: `Investigation completed; fix status=${inv.fixStatus}`,
+          originalCompletedTask: inv.taskIds?.[0] || inv.fingerprintId,
+        };
+      }
+      return {
+        disposition: "ALREADY_COMPLETED",
+        matchedFingerprintId: inv.fingerprintId,
+        detail: "Investigation already completed",
+        originalCompletedTask: inv.taskIds?.[0] || inv.fingerprintId,
+      };
+    }
+  }
+
+  for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
+    if (fp.ELIGIBLE_FOR_REDISCOVERY === true) continue;
+    const bySig =
+      signatureHit(input.problemSignature, fp.problemSignature) ||
+      signatureHit(input.rootCauseSignature, fp.rootCauseSignature);
+    const byDiag = (input.diagnostics || []).some((d) =>
+      (fp.diagnostics || []).some((x) => signatureHit(d, x)),
+    );
+    const byFiles = filesOverlap(input.affectedFiles, fp.affectedFiles);
+    const byTask =
+      !!input.taskId && (fp.taskIds || []).includes(input.taskId);
+    const byPr = !!input.relatedPr && fp.pr === input.relatedPr;
+
+    if (!(bySig || byDiag || (byFiles && (bySig || byDiag || byTask)) || byTask || byPr)) {
+      continue;
+    }
+
+    if (input.provesRegression === true) {
+      return {
+        disposition: "REAL_REGRESSION",
+        matchedFingerprintId: fp.fingerprintId,
+        detail: "Completed fingerprint matched but current evidence proves regression",
+        originalCompletedTask: fp.taskIds?.[0] || `PR-${fp.pr}`,
+        recurrenceReason: input.recurrenceReason || "unspecified",
+        currentEvidence: input.currentEvidence || null,
+      };
+    }
+
+    return {
+      disposition: "ALREADY_COMPLETED",
+      matchedFingerprintId: fp.fingerprintId,
+      detail: `Matched completed PR #${fp.pr} (${fp.mergeCommit?.slice(0, 12)})`,
+      originalCompletedTask: fp.taskIds?.[0] || `PR-${fp.pr}`,
+    };
+  }
+
+  if (input.alreadyActiveTaskId) {
+    return {
+      disposition: "ALREADY_ACTIVE",
+      matchedFingerprintId: null,
+      detail: `Already active as ${input.alreadyActiveTaskId}`,
+    };
+  }
+
+  if (!input.problemSignature && !input.rootCauseSignature && !input.affectedFiles?.length) {
+    return { disposition: "NO_ACTION", matchedFingerprintId: null, detail: "empty candidate" };
+  }
+
+  return {
+    disposition: "NEW_ORDINARY_CANDIDATE",
+    matchedFingerprintId: null,
+    detail: "No completed fingerprint match",
+  };
+}
+
+export function listActiveOrdinaryBacklogIds(
+  items: Array<{ taskId: string; status: string; classification?: string }>,
+): string[] {
+  const terminal = new Set([
+    "COMPLETE",
+    "COMPLETED",
+    "PASS",
+    "CLOSED_OUT",
+    "MERGED",
+    "DONE",
+  ]);
+  return items
+    .filter((i) => !terminal.has(String(i.status).toUpperCase()))
+    .filter((i) => String(i.classification || "").toUpperCase() === "ORDINARY_DEVELOPMENT")
+    .filter((i) => String(i.status).toUpperCase() !== "PARKED")
+    .map((i) => i.taskId);
+}
