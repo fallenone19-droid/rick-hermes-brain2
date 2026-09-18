@@ -56,6 +56,8 @@ export {
   UnconfiguredReviewProvider,
   OpenAIReviewProvider,
   createReviewProvider,
+  type ReviewProvider,
+  type GetReviewProviderOptions,
 } from "./review-provider";
 export {
   openaiSecretStatus,

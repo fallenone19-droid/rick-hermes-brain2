@@ -83,7 +83,7 @@ async function seedAcceptedScene() {
     text: "Make it darker. No romance. You decide. Fast paced.",
   });
   const interview = (await startAuthorInterview({ conceptId: c.id })).interview!;
-  interview.status = "READY_FOR_BLUEPRINT";
+  interview.status = "SUFFICIENT_FOR_BLUEPRINT";
   await saveInterview(interview);
   const bp = await generateBlueprint({ interviewId: interview.id });
   await approveBlueprint({ blueprintId: bp.blueprint!.id });
@@ -388,6 +388,7 @@ async function main() {
     qualitativeResult: "book_edit_accepted",
     taskId: proposed.proposal!.id,
     limitations: ["Stage 5 smoke fixture"],
+    sourceRefs: [],
     idempotencyKey: `books-stage5-smoke:${proposed.proposal!.id}`,
   });
   ok("Feedback Loop integration");
@@ -436,9 +437,13 @@ async function main() {
   ok("worker separation policy");
 
   // Tool dispatch smoke
-  const toolStatus = await executeRickTool("book_editorial_status", {
-    runId,
-  });
+  const toolStatus = await executeRickTool(
+    "book_editorial_status",
+    {
+      runId,
+    },
+    "local",
+  );
   assert.ok(toolStatus);
   ok("tool wiring");
 

@@ -524,7 +524,9 @@ async function main() {
   );
   const dash = await getReviewAutomationDashboard();
   assert.ok(dash.openaiReviewer?.status);
-  assert.ok("deterministicValidation" in dash || dash.lastReview);
+  assert.ok(
+    dash.deterministicValidation !== undefined || dash.lastReview !== undefined,
+  );
   ok("Control Deck OpenAI reviewer fields");
 
   // Cursor automation handoff: script no longer hardcodes fixture-only

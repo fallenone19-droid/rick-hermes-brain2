@@ -290,12 +290,16 @@ async function main() {
   ok("red-team review");
 
   // Stage gate — no manuscript without Stage 4 bible
-  const blockedDraft = await executeRickTool("book_chapter_draft", {
-    project_id: "x",
-    chapter_number: 1,
-  });
+  const blockedDraft = await executeRickTool(
+    "book_chapter_draft",
+    {
+      project_id: "x",
+      chapter_number: 1,
+    },
+    "local",
+  );
   assert.match(String(blockedDraft), /BLOCKED|DISABLED|bible_id|READY_FOR_DRAFTING/i);
-  const blockedBible = await executeRickTool("book_bible", { project_id: "x" });
+  const blockedBible = await executeRickTool("book_bible", { project_id: "x" }, "local");
   assert.match(String(blockedBible), /book_bible_generate|book_bible_status|DISABLED|BLOCKED/i);
   ok("stage-gate enforcement");
 
@@ -338,10 +342,14 @@ async function main() {
   ok("tool policy");
 
   // Stage 1 regression quick
-  const s1 = await executeRickTool("book_market_research", {
-    intent: "Give me five book ideas",
-    mode: "fixture",
-  });
+  const s1 = await executeRickTool(
+    "book_market_research",
+    {
+      intent: "Give me five book ideas",
+      mode: "fixture",
+    },
+    "local",
+  );
   assert.match(String(s1), /concept|Market run|MANUSCRIPT/i);
   ok("books stage 1 regression (market research still works)");
 
