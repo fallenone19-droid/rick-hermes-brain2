@@ -49,7 +49,7 @@ async function main() {
     read("/opt/cursor/artifacts/ns_p22_fixture_hygiene_smoke.log"),
   );
   const d6c = JSON.parse(
-    read("/opt/cursor/artifacts/ns_p22_d6c_packet_readonly_audit.json") || "{}",',
+    read("/opt/cursor/artifacts/ns_p22_d6c_packet_readonly_audit.json") || "{}",
   );
   const d6cOk = Object.values(d6c).every(Boolean);
   const bogClosed =
