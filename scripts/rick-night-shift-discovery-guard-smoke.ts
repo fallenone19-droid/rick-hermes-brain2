@@ -20,16 +20,17 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 15);
-  ok("registry loads 15 completed fingerprints (#129–#138, #140, #141, #143, #146, #149)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 16);
+  ok("registry loads 16 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
   );
   assert.deepEqual(prs, [
     129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 146, 149,
+    151,
   ]);
-  ok("completed PRs include 143, 146, and 149");
+  ok("completed PRs include 143, 146, 149, and 151");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -125,6 +126,7 @@ function main() {
   assert.ok(!parked.includes("NS-P9-003"));
   assert.ok(!parked.includes("NS-P13-001"));
   assert.ok(!parked.includes("TI-D3"));
+  assert.ok(!parked.includes("TI-D4"));
   assert.deepEqual(
     [...parked].sort(),
     [
@@ -135,10 +137,10 @@ function main() {
       "NS-P9-004",
       "PR-65",
       "TI-C2B",
-      "TI-D4",
+      "TI-D5",
     ].sort(),
   );
-  ok("canonical PARKED_HUMAN: TI-D3 completed; TI-D4 next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
+  ok("canonical PARKED_HUMAN: TI-D4 completed; TI-D5 next wall; excludes PR-114 / NS-P9-003 / NS-P13-001");
 
   const tiD3 = matchDiscoveryAgainstCompleted({
     taskId: "TI-D3",
@@ -150,6 +152,17 @@ function main() {
   assert.equal(tiD3.disposition, "ALREADY_COMPLETED");
   assert.equal(tiD3.matchedFingerprintId, "fp-pr-149");
   ok("TI-D3 hermes partition design → ALREADY_COMPLETED (#149)");
+
+  const tiD4 = matchDiscoveryAgainstCompleted({
+    taskId: "TI-D4",
+    problemSignature: "stage605:ti-d4-ledger-idempotency-design",
+    rootCauseSignature: "shared_unscoped_durable_ledger_idempotency_partition_design",
+    affectedFiles: ["src/lib/rick-tenant-data-migration/ledger-design.ts"],
+    diagnostics: ["TI-D4 design-only"],
+  });
+  assert.equal(tiD4.disposition, "ALREADY_COMPLETED");
+  assert.equal(tiD4.matchedFingerprintId, "fp-pr-151");
+  ok("TI-D4 ledger/idempotency design → ALREADY_COMPLETED (#151)");
 
   const superseded = COMPLETED_FINGERPRINT_REGISTRY.supersededPrs?.[0];
   assert.ok(superseded);
@@ -212,7 +225,9 @@ function main() {
   console.log("PR143_COMPLETION_FINGERPRINT = fp-pr-143");
   console.log("PR146_COMPLETION_FINGERPRINT = fp-pr-146");
   console.log("PR149_COMPLETION_FINGERPRINT = fp-pr-149");
+  console.log("PR151_COMPLETION_FINGERPRINT = fp-pr-151");
   console.log("TI_D3_STATUS = COMPLETED");
+  console.log("TI_D4_STATUS = COMPLETED");
   console.log("BOOKKEEPING_ONLY_RULE = ACTIVE");
 }
 
