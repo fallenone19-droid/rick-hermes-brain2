@@ -96,7 +96,7 @@ DESCRIPTION                      = Ordinary merge pipeline failure transitions +
 STARTING_STATE                   = READY
 FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
 BRANCH                           = cursor/night-shift-pipeline-perf-hygiene-8b32
-PR                               = (pending create)
+PR                               = 163
 PERF                             = discovery ~0.011ms/op; taskId index ~54x vs full match
 ```
 
