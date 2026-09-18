@@ -18,12 +18,14 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 10);
-  ok("registry loads 10 completed fingerprints (#129–#138)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 12);
+  ok("registry loads 12 completed fingerprints (#129–#138, #140, #141)");
 
-  const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort();
-  assert.deepEqual(prs, [129, 130, 131, 132, 133, 134, 135, 136, 137, 138]);
-  ok("PR range 129–138 present");
+  const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
+    (a, b) => (a || 0) - (b || 0),
+  );
+  assert.deepEqual(prs, [129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141]);
+  ok("completed PRs include 129–138 plus 140–141");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -60,6 +62,24 @@ function main() {
   assert.equal(unused.disposition, "ALREADY_COMPLETED");
   assert.equal(unused.matchedFingerprintId, "fp-pr-136");
   ok("unused-vars batch → ALREADY_COMPLETED (#136)");
+
+  const stage231 = matchDiscoveryAgainstCompleted({
+    problemSignature: "ordinary_typing:stage2_3_1_baseStage_any_to_RoadmapStage",
+    diagnostics: ["@typescript-eslint/no-explicit-any", "baseStage(): any"],
+    affectedFiles: ["scripts/rick-dev-automation-stage2-3-1-smoke.ts"],
+  });
+  assert.equal(stage231.disposition, "ALREADY_COMPLETED");
+  assert.equal(stage231.matchedFingerprintId, "fp-pr-140");
+  ok("stage2-3-1 RoadmapStage typing → ALREADY_COMPLETED (#140)");
+
+  const guard = matchDiscoveryAgainstCompleted({
+    problemSignature:
+      "ordinary_bookkeeping:night_shift_completed_fingerprint_registry_and_discovery_guard",
+    affectedFiles: ["src/lib/rick-night-shift/completed-fingerprints.ts"],
+  });
+  assert.equal(guard.disposition, "ALREADY_COMPLETED");
+  assert.equal(guard.matchedFingerprintId, "fp-pr-141");
+  ok("duplicate-discovery guard → ALREADY_COMPLETED (#141)");
 
   const phase12 = matchDiscoveryAgainstCompleted({
     problemSignature: "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
