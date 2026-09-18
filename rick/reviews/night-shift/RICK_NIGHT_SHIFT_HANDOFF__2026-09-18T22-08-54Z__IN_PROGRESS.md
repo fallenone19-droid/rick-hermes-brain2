@@ -771,11 +771,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P52-001
 DESCRIPTION                      = Expose completedPrRange in status/CC; recordActiveWorkMs; runbook accuracy
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-runbook-fingerprint-range-8b32
+PR                               = #194
+HEAD                             = 408534caf7681cb4d308de41827f38c8932a743c
+BASE                             = cursor/night-shift-consequence-registry-audit-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_04bab66ff0d15a57
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 4ea7e4645119cb870d0e3c0906c7060fe0b976e02879c2d133001e911a163c6d
+FINAL_DIFF_HASH                  = 4ea7e4645119cb870d0e3c0906c7060fe0b976e02879c2d133001e911a163c6d
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-status-pr-range + CC night-shift-obs PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P53-001 — Crash checkpoint failure fixtures (Phases 4/8)
+
+```
+TASK_ID                          = NS-P53-001
+DESCRIPTION                      = Add crash_after_approve / crash_before_fingerprint / crash_during_handoff fixtures + recovery
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-crash-checkpoint-fixtures-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-status-pr-range + CC night-shift-obs PASS
+TESTS                            = smoke:rick-night-shift-failure-fixtures + failure-session-recovery PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

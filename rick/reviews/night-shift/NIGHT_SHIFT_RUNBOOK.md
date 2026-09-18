@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P52 status `completedPrRange` + `recordActiveWorkMs`)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P53 crash checkpoint fixtures)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -68,6 +68,9 @@ Use `evaluateHashBinding` (session `hashesMatch` delegates to it; `bindingVerdic
 | Kind | Session action |
 |------|----------------|
 | crash_after_claim | RESUME same owner |
+| crash_after_approve | RESUME AUTO_MERGE (no re-review / no tip mutation) |
+| crash_before_fingerprint | RESUME FINGERPRINT (no duplicate merge) |
+| crash_during_handoff | REPAIR partial handoff rewrite |
 | lost_worker | reclaim → READY |
 | merge_conflict / partial_write | REPAIR (partial deletes `os.tmpdir()` temp) |
 | unknown_effect / corrupted_state / reconcile_required | RECONCILE_REQUIRED + FAILED_REQUIRES_HUMAN |

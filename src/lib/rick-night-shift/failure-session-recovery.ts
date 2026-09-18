@@ -248,7 +248,12 @@ export function applyFailureFixtureToSession(
   }
 
   if (policy.action === "RESUME") {
-    if (fixture.kind === "lost_worker" || fixture.kind === "crash_after_claim") {
+    if (
+      fixture.kind === "lost_worker" ||
+      fixture.kind === "crash_after_claim" ||
+      fixture.kind === "crash_after_approve" ||
+      fixture.kind === "crash_before_fingerprint"
+    ) {
       const lease = state.leases.find((l) => l.taskId === fixture.taskId);
       if (!lease) {
         return {
@@ -260,7 +265,7 @@ export function applyFailureFixtureToSession(
           reconcileRequired: false,
         };
       }
-      // Force expiry then reclaim for lost_worker; crash_after_claim resumes same lease if still valid
+      // Force expiry then reclaim for lost_worker; crash_* resumes same lease if still valid
       if (fixture.kind === "lost_worker") {
         const expired = markLeaseExpired({
           lease: {
@@ -296,11 +301,17 @@ export function applyFailureFixtureToSession(
           reconcileRequired: false,
         };
       }
-      // crash_after_claim: resume same owner without duplicate spawn
+      // crash_* resume: same owner without duplicate spawn
+      const resumePhase =
+        fixture.kind === "crash_after_approve"
+          ? ("AUTO_MERGE" as const)
+          : fixture.kind === "crash_before_fingerprint"
+            ? ("FINGERPRINT" as const)
+            : ("IMPLEMENT" as const);
       const same = acquireTaskLease({
         taskId: fixture.taskId,
         ownerWorkerId: lease.ownerWorkerId,
-        phase: "IMPLEMENT",
+        phase: resumePhase,
         existing: lease,
         nowMs,
         leaseMs: 60_000,
@@ -308,12 +319,21 @@ export function applyFailureFixtureToSession(
       const leases = state.leases.map((l) =>
         l.taskId === fixture.taskId && same.lease ? same.lease : l,
       );
+      const tasks = state.tasks.map((t) =>
+        t.taskId === fixture.taskId
+          ? {
+              ...t,
+              phase: resumePhase,
+              updatedAt: new Date(nowMs).toISOString(),
+            }
+          : t,
+      );
       return {
-        state: { ...state, leases, status: "ACTIVE" },
+        state: { ...state, leases, tasks, status: "ACTIVE" },
         action: "RESUME",
         blindRetry: false,
         ok: same.ok,
-        detail: same.reason,
+        detail: `${fixture.kind}:${same.reason}`,
         reconcileRequired: false,
       };
     }
