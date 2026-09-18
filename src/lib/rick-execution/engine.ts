@@ -151,7 +151,7 @@ export async function executeLocal(opts: ExecuteOpts): Promise<ExecutionResult> 
   let exitCode: number | undefined;
   let stdoutSummary = "";
   let stderrSummary = "";
-  let status: ExecutionResult["status"] = "FAILED";
+  const status: ExecutionResult["status"] = "FAILED";
   let errorCategory: ExecutionResult["errorCategory"];
   let blockedReason: string | undefined;
   let commandRisk: ExecutionResult["commandRisk"];

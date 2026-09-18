@@ -60,7 +60,7 @@ export function issueDenialReceipt(input: {
   tenancyMode?: TrustedTenantSecurityContext["tenancyMode"];
 }): C1Receipt {
   // Never embed raw secret-looking detail; sanitize
-  let safeReason = input.reasonCode;
+  const safeReason = input.reasonCode;
   let safeDetail = input.detail.slice(0, 200);
   for (const re of SECRET_PATTERNS) {
     safeDetail = safeDetail.replace(re, "[REDACTED]");

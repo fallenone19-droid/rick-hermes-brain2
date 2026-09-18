@@ -77,7 +77,7 @@ export function parseSsListen(output: string): ListeningSocket[] {
       m ??
       line.match(/\s(\d{1,3}(?:\.\d{1,3}){3}|\[?[\da-f:]+\]?|\*|::):(\d+)\s+/i);
     if (!m2) continue;
-    let localAddress = m2[1]!.replace(/^\[|\]$/g, "");
+    const localAddress = m2[1]!.replace(/^\[|\]$/g, "");
     const port = Number(m2[2]);
     if (!Number.isFinite(port)) continue;
     const proc =

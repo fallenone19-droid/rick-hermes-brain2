@@ -150,7 +150,7 @@ function inspectJson(
   const data = JSON.parse(raw) as Record<string, unknown>;
   let recordItemCount = 0;
   let duplicateKeyCount = 0;
-  let collisionCount = 0;
+  const collisionCount = 0;
   if (Array.isArray(data.tasks)) recordItemCount += data.tasks.length;
   if (Array.isArray(data.jobs)) recordItemCount += data.jobs.length;
   if (Array.isArray(data.items)) recordItemCount += data.items.length;

@@ -1383,7 +1383,7 @@ export async function runAutomationLoop(
       });
     }
     const stage = getStage(roadmap, decision.stageId);
-    let packet = packetFromRun(last, stage?.name || decision.stageId, stage?.lane || "development");
+    const packet = packetFromRun(last, stage?.name || decision.stageId, stage?.lane || "development");
     const review = await tryAutoReview({
       stageId: decision.stageId,
       runId: last.runId,

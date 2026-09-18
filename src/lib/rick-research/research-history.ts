@@ -239,7 +239,7 @@ export async function saveResearchRun(
     // Update derived index (canonical file wins on drift)
     const summary = summarizeResearchRun(prepared);
     summary.derivedStatus = deriveStatus(prepared);
-    let index = await readIndex(root);
+    const index = await readIndex(root);
     if (!index) {
       await rebuildResearchIndex(root);
       return prepared;

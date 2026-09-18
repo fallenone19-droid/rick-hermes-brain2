@@ -447,7 +447,7 @@ async function main() {
   }
 
   // Optional live Discord (webhook present) — does not invent PASS if absent
-  let liveDiscord: "PASS" | "FAIL" | "NOT_VERIFIED" = webhookWasPresent
+  const liveDiscord: "PASS" | "FAIL" | "NOT_VERIFIED" = webhookWasPresent
     ? "PASS"
     : "NOT_VERIFIED";
   void liveDiscord;
