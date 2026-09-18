@@ -77,7 +77,7 @@ export function acceptResearchFact(
       verification,
       credibility: verification === "VERIFIED" ? "HIGH" : "MEDIUM",
       confidence: verification === "VERIFIED" ? "HIGH" : "MEDIUM",
-      source: "RESEARCH",
+      source: "DERIVED",
     };
   }
   return { ...fact, verification: "UNVERIFIED", credibility: "UNKNOWN" };

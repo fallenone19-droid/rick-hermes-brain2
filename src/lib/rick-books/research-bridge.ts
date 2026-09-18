@@ -41,8 +41,8 @@ export async function bridgeBookResearch(opts: {
       mode,
       researchRunId: run.id,
       summary:
-        run.card?.summary ||
-        run.card?.headline ||
+        run.card?.niche ||
+        run.card?.recommendation ||
         `Research run ${run.id} completed (${mode})`,
       longTermScore: run.card?.longTermScore,
       provenance: [

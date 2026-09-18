@@ -634,7 +634,7 @@ export async function runStage7Acceptance(
     const { pkg } = await assemblePublishingPackage({
       input: {
         bookId: bookId || bible.bookId,
-        title: concept.title || "The Buried Pattern",
+        title: concept.workingTitle || "The Buried Pattern",
         subtitle: "Stage 7 Acceptance",
         authorName: "Michael Falle",
         penName: "M. Falle",

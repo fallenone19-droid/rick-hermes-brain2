@@ -2,7 +2,7 @@
  * Continuity contradiction / leak / timeline / thread / payoff checks.
  * Detect + explain + propose fix. Never silent autofix.
  */
-import type { BookBible, ContinuityIssue } from "./stage3-contracts";
+import type { BookBible, ContinuityIssue, ContinuityMeta } from "./stage3-contracts";
 import { baseMeta } from "./continuity";
 import { isDroppedThreadCandidate } from "./plot-thread-state";
 import { markMissedPayoffs } from "./setup-payoff";
@@ -15,11 +15,20 @@ function issue(
   bible: BookBible,
   partial: Omit<
     ContinuityIssue,
-    | keyof ReturnType<typeof baseMeta>
+    | keyof ContinuityMeta
     | "autoFixed"
     | "issueStatus"
+    | "requiresApproval"
   > &
-    Partial<Pick<ContinuityIssue, "issueStatus" | "requiresApproval">>,
+    Partial<
+      Pick<
+        ContinuityIssue,
+        | "issueStatus"
+        | "requiresApproval"
+        | "affectedChapters"
+        | "affectedScenes"
+      >
+    >,
 ): ContinuityIssue {
   return {
     ...baseMeta({
@@ -27,6 +36,7 @@ function issue(
       bookId: bible.bookId,
       blueprintId: bible.blueprintId,
       affectedChapters: partial.affectedChapters,
+      affectedScenes: partial.affectedScenes,
     }),
     code: partial.code,
     severity: partial.severity,
