@@ -1,8 +1,11 @@
 {
   "schema": "rick.night-shift.multi-agent-inventory.v1",
-  "generatedAt": "2026-09-18T22:26:33.819Z",
+  "generatedAt": "2026-09-18T23:14:10.000Z",
+  "refreshTaskId": "NS-P47-001",
   "IMPLEMENTATION_STARTED": "NO",
   "STAGE_605_COMPLETE": false,
+  "STAGE_605_STATUS": "PARKED_HUMAN",
+  "TI_D6C_STATUS": "NOT_AUTHORIZED",
   "modules": [
     {
       "root": "src/lib/rick-permanent-multi-agent-supervisor",
@@ -10,10 +13,7 @@
       "hasLeaseOwner": true,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": [
-        "fixtures.ts",
-        "index.ts"
-      ]
+      "exportsSample": ["fixtures.ts", "index.ts"]
     },
     {
       "root": "src/lib/rick-agent-collaboration",
@@ -21,12 +21,7 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": true,
       "hasAuthorityGrant": false,
-      "exportsSample": [
-        "collaboration.ts",
-        "fixtures.ts",
-        "index.ts",
-        "types.ts"
-      ]
+      "exportsSample": ["collaboration.ts", "fixtures.ts", "index.ts", "types.ts"]
     },
     {
       "root": "src/lib/rick-workers",
@@ -34,16 +29,7 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": [
-        "concurrency.ts",
-        "engine.ts",
-        "events.ts",
-        "handlers.ts",
-        "ids.ts",
-        "index.ts",
-        "obsidian.ts",
-        "persistence.ts"
-      ]
+      "exportsSample": ["concurrency.ts", "engine.ts", "events.ts", "handlers.ts", "ids.ts", "index.ts", "obsidian.ts", "persistence.ts"]
     },
     {
       "root": "src/lib/rick-permanent-agent-team",
@@ -51,12 +37,7 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": [
-        "fixtures.ts",
-        "index.ts",
-        "team.ts",
-        "types.ts"
-      ]
+      "exportsSample": ["fixtures.ts", "index.ts", "team.ts", "types.ts"]
     },
     {
       "root": "src/lib/rick-multi-ai-runtime",
@@ -64,35 +45,32 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": [
-        "fixtures.ts",
-        "index.ts",
-        "registry.ts",
-        "router.ts",
-        "types.ts"
-      ]
+      "exportsSample": ["fixtures.ts", "index.ts", "registry.ts", "router.ts", "types.ts"]
     },
     {
       "root": "src/lib/rick-night-shift",
-      "fileCount": 13,
-      "hasLeaseOwner": false,
+      "fileCount": 14,
+      "hasLeaseOwner": true,
       "hasResumeBeforeSpawn": true,
-      "hasAuthorityGrant": true,
+      "hasAuthorityGrant": false,
+      "leaseModel": "OWNER_WORKER_ID via worker-lease.ts",
+      "resumeBeforeSpawn": "evaluateSpawnGateWithLeases + reclaim_before_admit",
       "exportsSample": [
         "completed-fingerprints.ts",
         "failure-fixtures.ts",
-        "fixture-hygiene.ts",
+        "failure-session-recovery.ts",
         "hash-binding.ts",
-        "index.ts",
-        "perf.ts",
         "pipeline.ts",
-        "session-controller.ts"
+        "session-controller.ts",
+        "spawn-gate.ts",
+        "status.ts",
+        "worker-lease.ts"
       ]
     }
   ],
   "duplicateCapabilityNotes": [
-    "resume-before-spawn exists in collaboration, continuous-controller, mechanical bookkeeping, performance-engine, and night-shift spawn-gate — NS-P19 composed Night Shift gate without deleting others",
-    "leaseOwner boolean on permanent multi-agent supervisor; Night Shift uses worker-lease.ts OWNER_WORKER model"
+    "resume-before-spawn exists in collaboration, continuous-controller, and night-shift spawn-gate — composed, not deleted",
+    "leaseOwner boolean on permanent multi-agent supervisor; Night Shift uses worker-lease OWNER_WORKER_ID (no authority grant)"
   ],
   "missingSpecialistOwnership": [
     "No permanent Night Shift specialist agent role yet (procedural Cursor agent owns session)",
@@ -102,5 +80,10 @@
     "rick-agent-collaboration handoff packets (no authority)",
     "permanent-multi-agent-supervisor worker registration",
     "night-shift session-controller event-driven queue"
+  ],
+  "correctionsThisRefresh": [
+    "night-shift hasLeaseOwner false→true",
+    "night-shift hasAuthorityGrant true→false (was incorrect)",
+    "night-shift fileCount 13→14"
   ]
 }

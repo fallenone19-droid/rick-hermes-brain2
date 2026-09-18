@@ -634,14 +634,37 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P46-001
 DESCRIPTION                      = Improve D6C decision packet clarity + test/rollback/risk sections; completeness audit
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-d6c-packet-readonly-audit-8b32
-PR                               = (pending)
+PR                               = 188
+HEAD                             = d99c3a3772fcd367e1c753c1002e84bb336163fb
 WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_3c675217d2fcb392
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = bd6ecaae819ec634d9574bd8ce80591776c3d519fe5f51e8f7aaf5a3b5af5634
+FINAL_DIFF_HASH                  = bd6ecaae819ec634d9574bd8ce80591776c3d519fe5f51e8f7aaf5a3b5af5634
+HASH_MATCH                       = PASS
 TESTS                            = smoke:rick-ti-d6c-packet-completeness PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 NOTE                             = NO D6C implementation / authorization
+```
+
+### NS-P47-001 — Multi-Agent inventory refresh (Phase 16 read-only)
+
+```
+TASK_ID                          = NS-P47-001
+DESCRIPTION                      = Correct night-shift leaseOwner/authority flags; refresh inventory post stack #188
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-multi-agent-inventory-refresh-8b32
+PR                               = (pending)
+WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-night-shift-multi-agent-inventory PASS
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+NOTE                             = IMPLEMENTATION_STARTED = NO
 ```
 
 ## NON-ACTIONS (session-wide)
