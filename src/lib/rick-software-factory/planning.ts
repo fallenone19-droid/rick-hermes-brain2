@@ -162,8 +162,8 @@ export function generateRequirements(idea: string): {
 }
 
 export function generateArchitecture(
-  projectType: SoftwareProjectType,
-  name: string,
+  _projectType: SoftwareProjectType,
+  _name: string,
 ): ArchitecturePlan {
   return {
     stack: ["Node.js", "CommonJS", "assert (built-in)", "local JSON file"],

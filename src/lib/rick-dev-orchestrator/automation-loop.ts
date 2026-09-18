@@ -14,7 +14,7 @@ import {
 } from "./automation-state";
 import { formatStopPacket, persistStopPacket } from "./audit-packet";
 import { notifyApprovalRequired } from "./approval-notify";
-import type { BuildRoadmap, StopPacket } from "./contracts";
+import type { StopPacket } from "./contracts";
 import {
   consumeApprovedApproval,
   loadPendingApproval,

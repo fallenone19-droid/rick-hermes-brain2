@@ -574,7 +574,9 @@ export async function runResearch(
       docs = [...docs, ...evidenceToDocs(knownFetch.evidence)];
       for (const ev of knownFetch.evidence) {
         const text = ev.rawEvidence ?? ev.excerpt ?? "";
-        costAccounting && (costAccounting.rawTextCharacters += text.length);
+        if (costAccounting) {
+          costAccounting.rawTextCharacters += text.length;
+        }
         const prev = ev.url ? await getSourceCacheEntry(ev.url) : null;
         const change = classifyContentChange({
           oldRaw: prev?.cleanText,
