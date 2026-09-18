@@ -172,15 +172,16 @@ async function main() {
   );
   const selfCoding = getStage(canon, "self-coding-stage2");
   assert.ok(selfCoding);
-  assert.equal(selfCoding?.status, "PLANNED");
+  assert.equal(selfCoding?.status, "PASS");
   assert.equal(selfCoding?.autoApprovalEligible, false);
   assert.equal(selfCoding?.autoMergeEligible, false);
   assert.equal(selfCoding?.humanGate, true);
   assert.equal(selfCoding?.allowedAutoContinue, false);
   assert.equal(
     nextPlannedStage(canon, "virtual-creator-consistency-system")?.id,
-    "self-coding-stage2",
+    "rick-control-center-stage2",
   );
+  // PASS (completed) is still not startable — only APPROVED may start
   assert.equal(canStartStage(canon, selfCoding!).ok, false);
   assert.equal(canStartStage(canon, selfCoding!).reason, "STAGE_NOT_APPROVED");
   assert.equal(canon.currentStageId, null);

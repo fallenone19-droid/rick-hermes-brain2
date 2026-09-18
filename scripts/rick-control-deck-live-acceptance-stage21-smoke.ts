@@ -19,7 +19,7 @@ function ok(label: string) {
 }
 
 function httpGet(url: string, headers: Record<string, string> = {}) {
-  return new Promise<{ status: number; body: string; json: any }>((resolve, reject) => {
+  return new Promise<{ status: number; body: string; json: unknown }>((resolve, reject) => {
     const req = http.request(url, { method: "GET", headers }, (res) => {
       let body = "";
       res.on("data", (c) => (body += c));
