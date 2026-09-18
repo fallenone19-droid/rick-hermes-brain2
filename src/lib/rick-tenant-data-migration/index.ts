@@ -1,13 +1,14 @@
 /**
- * Rick Tenant Data Migration — TI-D1 + TI-D2
+ * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3
  *
  * TI-D1: migration architecture + fixture tooling + version markers + non-mutating dry-run.
  * TI-D2: app.db schema DESIGN + synthetic fixtures + compatibility/rollback design.
+ * TI-D3: Hermes JSON/JSONL partition DESIGN + synthetic fixtures + dry-run/rollback/reconcile models.
  *
- * Does NOT implement D3–D6, C2B, C3–C5, TI-E/F.
- * Does NOT mutate live durable stores / real app.db.
+ * Does NOT implement D4–D6, C2B, C3–C5, TI-E/F.
+ * Does NOT mutate live durable stores / real app.db / live .hermes.
  * Does NOT expose production executeMigration / applyMigration / backfill / repartition.
- * D2 deny stubs (executeDDL, etc.) throw BLOCKED_BY_TI_D6 only.
+ * Deny stubs throw BLOCKED_BY_TI_D6 only.
  */
 export type * from "./types";
 
@@ -84,14 +85,20 @@ export { auditD1Scope } from "./dependency-audit";
 export {
   d1LetterLockStamp,
   d2LetterLockStamp,
+  d3LetterLockStamp,
   d1Authorizes,
   d2Authorizes,
+  d3Authorizes,
   d1ReopensC2B,
   d2ReopensC2B,
+  d3ReopensC2B,
   d2AuthorizesD3,
   d2AuthorizesD4,
   d2AuthorizesD5,
   d2AuthorizesD6,
+  d3AuthorizesD4,
+  d3AuthorizesD5,
+  d3AuthorizesD6,
 } from "./letter-lock";
 export { getTenantDataMigrationStatusReadonly } from "./read-only-facade";
 export { assertWithinRoot, rejectPathTraversal } from "./path-guard";
@@ -196,3 +203,121 @@ export {
 } from "./d2-facade";
 
 export { auditD2Scope } from "./d2-dependency-audit";
+
+// —— TI-D3 Hermes partition design ——
+export {
+  D3_MIGRATION_VERSION,
+  D3_SCHEMA_VERSION,
+  SELECTED_PARTITION_PATTERN,
+  FORBIDDEN_DEFAULT_TENANT_ID as D3_FORBIDDEN_DEFAULT_TENANT_ID,
+  TENANT_BINDING_STATUSES as D3_TENANT_BINDING_STATUSES,
+  DEFAULT_LEGACY_BINDING_STATUS as D3_DEFAULT_LEGACY_BINDING_STATUS,
+  D3_SURFACE_COMPONENTS,
+  LIVE_HERMES_PATHS,
+  PARTITION_LAYOUT,
+  PARTITION_PATH_SPECS,
+  LEGACY_UNBOUND_POLICY,
+  JSON_PARTITION_STRATEGY,
+  JSONL_PARTITION_STRATEGY,
+  VERSIONING_DESIGN,
+  DRY_RUN_DESIGN,
+  VALIDATION_DESIGN,
+  ROLLBACK_DESIGN,
+  RECONCILE_STATES,
+  BACKUP_REQUIREMENTS,
+  IDEMPOTENCE_DESIGN,
+  AUDIT_EVIDENCE_DESIGN,
+  TI_D6_PREREQUISITES,
+  D3_BOUNDARY,
+  getPartitionSpec,
+  listD3Surfaces,
+  isAllowedHermesBindingStatus,
+  validateHermesBindingPair,
+  rejectsSilentRickDefault as d3RejectsSilentRickDefault,
+  defaultTenantIdForLegacyHermes,
+  inferTenantFromDefaultNamespace,
+} from "./partition-design";
+
+export {
+  normalizeTenantId,
+  rejectSilentRickBind,
+  tenantPartitionDir,
+  legacyPartitionDir,
+  designedTenantStorePath,
+  designedLegacyStorePath,
+  tenantLayoutsAlias,
+  assertTenantsDoNotAlias,
+} from "./partition-paths";
+
+export {
+  planJsonPartition,
+  writeSimulatedJsonPartition,
+  hashJsonContent,
+  jsonPartitionStrategyId,
+  type JsonPartitionPlan,
+  type JsonRecordEnvelope,
+} from "./json-partition";
+
+export {
+  planJsonlPartition,
+  planJsonlPartitionFromFile,
+  writeSimulatedJsonlPartition,
+  verifyJsonlOrdering,
+  jsonlPartitionStrategyId,
+  hashJsonlSourceFile,
+  type JsonlPartitionPlan,
+  type JsonlLinePlan,
+} from "./jsonl-partition";
+
+export {
+  dryRunJsonPartition,
+  dryRunJsonlPartition,
+  dryRunIsIdempotent,
+  validateTenantContext,
+  validatePartitionPlan,
+  detectVersionMismatchFailClosed,
+  designHermesRollbackPlan,
+  validateHermesRollbackPlan,
+  simulateFixtureRollback,
+  detectD3MigrationState,
+  partialMigrationDisposition,
+  resetD3ReplayGuard,
+  claimDryRunProcessingKey,
+  d3DryRunDesign,
+  d3ValidationDesign,
+  d3RollbackDesign,
+  d3VersioningDesign,
+  d3SchemaVersion,
+  type D3DryRunReport,
+  type D3ValidationResult,
+  type D3RollbackPlan,
+  type D3ReconcileState,
+} from "./partition-ops";
+
+export {
+  createD3SyntheticFixtures,
+  destroyD3Fixtures,
+  d3FixtureContainsSecrets,
+  hashFile as hashD3File,
+  isForbiddenLiveHermesPath,
+  assertHarnessForbidsLiveHermes,
+  type D3FixtureBundle,
+} from "./hermes-fixtures";
+
+export {
+  getD3PartitionDesignStatusReadonly,
+  executeHermesRepartition,
+  applyHermesPartition,
+  migrateHermesStore,
+  backfillHermesTenant,
+  rewriteLiveHermesStore,
+  bindLegacyToRick,
+  d3PublicApiCanExecuteRepartition,
+  d3PublicApiCanMigrateHermes,
+  d3PublicApiCanBackfill,
+  d3PublicApiCanRewriteLive,
+  d3AuthorizesD6 as d3FacadeAuthorizesD6,
+  d3ReopensC2B as d3FacadeReopensC2B,
+} from "./d3-facade";
+
+export { auditD3Scope } from "./d3-dependency-audit";

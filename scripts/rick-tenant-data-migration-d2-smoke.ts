@@ -682,8 +682,9 @@ function main() {
     assert(d2Authorizes("TI-D6") === false, "106 Real DDL blocked until D6");
     assert(d2Authorizes("TI-D5") === false, "107 Historical ownership blocked until D5");
     assert(
-      locks.TI_D3_HERMES_PARTITION_DESIGN === "NOT_AUTHORIZED",
-      "108 .hermes repartition out of D2 (D3)",
+      locks.TI_D3_HERMES_PARTITION_DESIGN === "APPROVED" &&
+        locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED",
+      "108 D3 design may be APPROVED; live .hermes repartition still D6",
     );
 
     // —— Extra explicit checks from decision (beyond 108) ——

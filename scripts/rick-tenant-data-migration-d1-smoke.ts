@@ -548,7 +548,8 @@ function main() {
       "70 Approving D2 does not authorize D6",
     );
     assert(
-      locks.TI_D3_HERMES_PARTITION_DESIGN === "NOT_AUTHORIZED",
+      locks.TI_D3_HERMES_PARTITION_DESIGN === "APPROVED" &&
+        locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED",
       "71 Approving D3 does not authorize D6",
     );
     assert(
@@ -846,7 +847,9 @@ function main() {
     assert(
       status.mutationAllowed === false &&
         status.realDurableMutation === "NO" &&
-        (status.phase === "TI-D1" || status.phase === "TI-D2"),
+        (status.phase === "TI-D1" ||
+          status.phase === "TI-D2" ||
+          status.phase === "TI-D3"),
       "112 Read-only facade is observational only",
     );
 
@@ -933,7 +936,8 @@ function main() {
     REAL_TENANT_MUTATIONS_EXECUTED: "NO",
     TI_D1: "APPROVED",
     TI_D2: "APPROVED",
-    TI_D3_D6: "NOT_AUTHORIZED",
+    TI_D3: "APPROVED",
+    TI_D4_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",
     TI_E: "NOT_AUTHORIZED",
