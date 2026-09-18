@@ -60,7 +60,6 @@ function toolApproval(
       ? over.approvalId
       : `appr_tool_${Math.random().toString(16).slice(2, 10)}`;
   return makeFormalApproval({
-    approvalId: id,
     approvalClass: "TOOL_ACTION",
     subjectKind: "TOOL_ACTION",
     stageId: "stage_demo",
