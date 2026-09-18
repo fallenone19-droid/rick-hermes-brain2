@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P32 recovery docs)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P43 pipeline↔failure bridge)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -15,21 +15,22 @@
 
 ## Resume-before-spawn
 
-Use `evaluateSpawnGate` before creating workers/PRs/reviews:
+Use `evaluateSpawnGateWithLeases` (preferred) or `evaluateSpawnGate` before creating workers/PRs/reviews:
 
 - `SKIP_ALREADY_DONE` / `PARK_HUMAN` / `RESUME` / `SPAWN`
 - Prefer existing worker, branch, PR, review, fingerprint, or active lease
+- `admitCandidate` runs `reclaimAbandonedWorkers` first (`reclaim_before_admit`) so time-expired ACTIVE leases cannot leave a stale mutation owner while SPAWN proceeds
 - Duplicate queue/callback events are idempotent-ignored (`duplicate_event_ignored`)
 
 ## Worker ownership
 
-`acquireTaskLease` / `heartbeatLease` / `markLeaseExpired` / `reclaimStaleLease` / `releaseLease`:
+`acquireTaskLease` / `heartbeatLease` / `markLeaseExpired` / `reclaimStaleLease` / `releaseLease` / `transitionLeaseState`:
 
 - One ACTIVE owner per task
 - Collision → `lease_held_by_other_worker`
 - Non-owner heartbeat/release → `not_lease_owner`
 - Expired path: ACTIVE → EXPIRED → RECLAIMED → task returns READY
-- Durable crash recovery: `saveSessionFile` + `reloadSessionAndReclaim`
+- Durable crash recovery: `saveSessionFile` + `reloadSessionAndReclaim` / `reclaimAbandonedWorkersAndPersist`
 
 ## OpenAI review + exact hash
 
@@ -37,7 +38,7 @@ Require identical:
 
 `REVIEWED_DIFF_HASH` = `FINAL_DIFF_HASH` = `CURRENT_PR_DIFF_HASH`
 
-Use `evaluateHashBinding` (session `hashesMatch` delegates to it). Reject stale approvals and source-changed-after-review. Finalize handoff **before** review when handoff is in the PR tip.
+Use `evaluateHashBinding` (session `hashesMatch` delegates to it; `bindingVerdictReceiptDigest` for provenance). Reject stale approvals and source-changed-after-review. Finalize handoff **before** review when handoff is in the PR tip.
 
 ## Ordinary pipeline
 
@@ -45,7 +46,19 @@ Use `evaluateHashBinding` (session `hashesMatch` delegates to it). Reject stale 
 
 - Failures at test/review/hash/merge/postmerge → REPAIR (or halt)
 - `resumePipelineAfterRepair` returns to TEST and completes retest/re-review → DONE (same candidate)
-- Sensitive classes never auto-merge
+- Sensitive classes never auto-merge (`sensitive_human_only` also blocks repair-resume)
+
+### Pipeline ↔ failure-fixture bridge
+
+`mapPipelineFailureToFixtureKind` / `bridgePipelineFailureToSession` / `mapFixtureKindToPipelineFailure`:
+
+| PipelineFailureKind | FailureModeKind | Session action |
+|---------------------|-----------------|----------------|
+| test_fail | api_timeout | RESUME |
+| review_revise | openai_timeout | RESUME |
+| hash_mismatch | stale_hash | HALT_RETRY |
+| merge_conflict | merge_conflict | REPAIR |
+| postmerge_fail | unknown_effect | RECONCILE_REQUIRED |
 
 ## Failure → session recovery
 
@@ -55,11 +68,11 @@ Use `evaluateHashBinding` (session `hashesMatch` delegates to it). Reject stale 
 |------|----------------|
 | crash_after_claim | RESUME same owner |
 | lost_worker | reclaim → READY |
-| merge_conflict / partial_write | REPAIR (partial deletes temp) |
+| merge_conflict / partial_write | REPAIR (partial deletes `os.tmpdir()` temp) |
 | unknown_effect / corrupted_state / reconcile_required | RECONCILE_REQUIRED + FAILED_REQUIRES_HUMAN |
 | duplicate_event | idempotent ignore |
 | stale_hash / invalid_receipt | HALT_RETRY |
-| openai_timeout / api_timeout | RESUME |
+| openai_timeout / api_timeout | RESUME (durable event receipt) |
 
 Always `blindRetry=false`.
 
@@ -82,6 +95,12 @@ One Night Shift session handoff file. Supporting `*_AUDIT` / packets / closeouts
 ## RECONCILE_REQUIRED
 
 Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no blind retry (`failure-fixtures` + `failure-session-recovery`).
+
+## Observability
+
+- `loadNightShiftStatus` / CC `loadNightShiftObservability` — read-only
+- `queueDepthParkedHuman` unions task PARKED + `parkedHumanTaskIds`
+- Fingerprint count/refs from `NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json`
 
 ## Walls (this era)
 
@@ -109,13 +128,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 | Module | Role |
 |--------|------|
-| `session-controller.ts` | Queue / park-and-continue / events / duplicate-event ignore |
-| `spawn-gate.ts` | Resume-before-spawn + discovery admission |
+| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit |
+| `spawn-gate.ts` | `evaluateSpawnGateWithLeases` resume-before-spawn |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
-| `hash-binding.ts` | Exact-hash gate |
+| `hash-binding.ts` | Exact-hash gate + receipt digest |
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |
 | `failure-session-recovery.ts` | Fixtures → real session/lease recovery |
-| `pipeline.ts` | Ordinary merge pipeline + repair resume |
+| `pipeline.ts` | Ordinary merge pipeline + repair resume + failure bridge |
 | `perf.ts` / `completed-fingerprints.ts` | Discovery guard + taskId index |
 | `status.ts` + CC `/night-shift` | Persist/reclaim + read-only observability |
 | `continuous-controller.ts` | `consultNightShiftDiscoveryForStage` park-continue wire |

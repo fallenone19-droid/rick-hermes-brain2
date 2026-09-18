@@ -3,7 +3,15 @@
  * Exercises transition failures without mutating live remotes.
  */
 import { evaluateHashBinding } from "./hash-binding";
-import type { NightShiftPhase } from "./task-types";
+import {
+  buildFailureFixture,
+  type FailureModeKind,
+} from "./failure-fixtures";
+import {
+  applyFailureFixtureToSession,
+  type SessionRecoveryResult,
+} from "./failure-session-recovery";
+import type { NightShiftPhase, NightShiftSessionState } from "./task-types";
 
 export type PipelineStep =
   | "IMPLEMENT"
@@ -243,4 +251,67 @@ export function runOrdinaryPipelineHappyPath(): PipelineState {
     if (state.step === "DONE") break;
   }
   return state;
+}
+
+/**
+ * Bridge PipelineFailureKind → FailureModeKind so operators share one recovery story.
+ */
+export function mapPipelineFailureToFixtureKind(
+  kind: Exclude<PipelineFailureKind, "none">,
+): FailureModeKind {
+  switch (kind) {
+    case "test_fail":
+      return "api_timeout";
+    case "review_revise":
+      return "openai_timeout";
+    case "hash_mismatch":
+      return "stale_hash";
+    case "merge_conflict":
+      return "merge_conflict";
+    case "postmerge_fail":
+      return "unknown_effect";
+    default: {
+      const _exhaustive: never = kind;
+      throw new Error(`unmapped pipeline failure: ${_exhaustive}`);
+    }
+  }
+}
+
+/**
+ * Apply a pipeline failure through the session recovery path (same candidate).
+ */
+export function bridgePipelineFailureToSession(
+  state: NightShiftSessionState,
+  taskId: string,
+  pipelineFailure: Exclude<PipelineFailureKind, "none">,
+  opts?: { nowMs?: number },
+): SessionRecoveryResult & { fixtureKind: FailureModeKind } {
+  const fixtureKind = mapPipelineFailureToFixtureKind(pipelineFailure);
+  const fixture = buildFailureFixture(fixtureKind, taskId);
+  const result = applyFailureFixtureToSession(state, fixture, opts);
+  return { ...result, fixtureKind };
+}
+
+/**
+ * Map a failure-mode kind back onto an in-memory pipeline transition (inverse bridge).
+ */
+export function mapFixtureKindToPipelineFailure(
+  kind: FailureModeKind,
+): PipelineFailureKind | null {
+  switch (kind) {
+    case "api_timeout":
+      return "test_fail";
+    case "openai_timeout":
+      return "review_revise";
+    case "stale_hash":
+      return "hash_mismatch";
+    case "merge_conflict":
+      return "merge_conflict";
+    case "unknown_effect":
+    case "reconcile_required":
+    case "corrupted_state":
+      return "postmerge_fail";
+    default:
+      return null;
+  }
 }

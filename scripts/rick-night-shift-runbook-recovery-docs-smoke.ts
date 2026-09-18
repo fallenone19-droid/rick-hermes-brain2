@@ -15,6 +15,10 @@ const required = [
   "failure-session-recovery.ts",
   "ACTIVE → EXPIRED → RECLAIMED",
   "duplicate_event_ignored",
+  "evaluateSpawnGateWithLeases",
+  "reclaim_before_admit",
+  "bridgePipelineFailureToSession",
+  "mapPipelineFailureToFixtureKind",
   "MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO",
   "HOURLY_POLLING = OFF",
 ];
