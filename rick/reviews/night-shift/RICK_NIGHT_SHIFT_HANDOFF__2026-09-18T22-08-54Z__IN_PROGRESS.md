@@ -436,11 +436,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P37-001
 DESCRIPTION                      = Stable receipt digest for hash-binding verdicts (uses hashBindingDigest)
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-hash-binding-digest-8b32
+PR                               = 179
+HEAD                             = fbb534bb87a403611a2f808a13351cb75c8aef23
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_c815848e8047b376
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 8f1cec282da47014eba4153ffbc76b5e105e52dac22f8546f48e041db32d57f6
+FINAL_DIFF_HASH                  = 8f1cec282da47014eba4153ffbc76b5e105e52dac22f8546f48e041db32d57f6
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-hash-obs PASS (14)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P38-001 — Sensitive class blocks repair-resume (Phase 6)
+
+```
+TASK_ID                          = NS-P38-001
+DESCRIPTION                      = resumePipelineAfterRepair rejects sensitiveClass (human-only)
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-sensitive-repair-guard-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-hash-obs PASS (14)
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (12)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

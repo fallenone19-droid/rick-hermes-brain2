@@ -186,6 +186,13 @@ export function resumePipelineAfterRepair(
       reason: "not_in_repair",
     };
   }
+  if (state.sensitiveClass) {
+    return {
+      state,
+      ok: false,
+      reason: "sensitive_human_only",
+    };
+  }
   // Return to TEST step for same-candidate retest/re-review.
   let next: PipelineState = {
     ...state,
