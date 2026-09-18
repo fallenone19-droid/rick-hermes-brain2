@@ -96,7 +96,7 @@ function main() {
     TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED",
     TI_D5_HISTORICAL_RECONCILIATION: "APPROVED",
     TI_D6A_BACKUP_MARKERS: "APPROVED",
-    TI_D6B_CC_SCHEMA: "NOT_AUTHORIZED",
+    TI_D6B_CC_SCHEMA: "APPROVED",
     TI_D6C_HERMES_REPARTITION: "NOT_AUTHORIZED",
     TI_D6D_LEDGER_RECOVERY: "NOT_AUTHORIZED",
     TI_D6E_HISTORICAL_RECONCILE: "NOT_AUTHORIZED",
@@ -132,8 +132,12 @@ function main() {
   if (D6A_BOUNDARY.TI_D6A_AUTHORIZATION !== "APPROVED_BACKUP_MARKERS_ONLY") {
     failures.push("TI_D6A_AUTHORIZATION must be APPROVED_BACKUP_MARKERS_ONLY");
   }
+  // D6A boundary stamp still asserts D6A alone does not authorize D6B
   if (D6A_BOUNDARY.TI_D6B_STATUS !== "NOT_AUTHORIZED") {
-    failures.push("TI_D6B must stay NOT_AUTHORIZED");
+    failures.push("D6A_BOUNDARY.TI_D6B_STATUS must remain NOT_AUTHORIZED (D6A alone)");
+  }
+  if (locks.TI_D6B_CC_SCHEMA !== "APPROVED") {
+    failures.push("letter lock TI_D6B_CC_SCHEMA must be APPROVED after named APPROVE");
   }
   if (D6A_BOUNDARY.TI_D6C_STATUS !== "NOT_AUTHORIZED") {
     failures.push("TI_D6C must stay NOT_AUTHORIZED");
@@ -154,15 +158,26 @@ function main() {
     failures.push("AUTO_MERGE must be false");
   }
 
+  const liveRefuse = executeD6BSchemaMigration("control-center/data");
+  if (liveRefuse.ok !== false || liveRefuse.mode !== "REFUSED_LIVE") {
+    failures.push("executeD6BSchemaMigration must refuse live path");
+  }
+  try {
+    applyControlCenterSchemaMigration(
+      path.resolve("control-center/data/app.db"),
+    );
+    failures.push("applyControlCenterSchemaMigration live did not throw");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!/D6B_LIVE_PATH_REFUSED|D6B_PREFLIGHT_REFUSED/.test(msg)) {
+      failures.push(`applyControlCenterSchemaMigration unexpected: ${msg}`);
+    }
+  }
+
   const deniers: Array<[string, () => never]> = [
-    ["executeD6BSchemaMigration", () => executeD6BSchemaMigration("x")],
     ["executeD6CHermesRepartition", () => executeD6CHermesRepartition("x")],
     ["executeD6DLedgerMigration", () => executeD6DLedgerMigration("x")],
     ["executeD6EHistoricalReconcile", () => executeD6EHistoricalReconcile("x")],
-    [
-      "applyControlCenterSchemaMigration",
-      () => applyControlCenterSchemaMigration("x"),
-    ],
     ["applyHermesLiveRepartition", () => applyHermesLiveRepartition("x")],
     ["migrateProcessedKeysLive", () => migrateProcessedKeysLive("x")],
     ["migrateRecoveryStateLive", () => migrateRecoveryStateLive("x")],

@@ -1,7 +1,14 @@
-import { getDb } from "./db.js";
+import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 
 export const TASK_STATUSES = ["inbox", "queued", "active", "done", "blocked"];
+
+function legacyBindingDefaults() {
+  // When schema >= 3, SQLite DEFAULT handles columns; still validate pair for explicit writes.
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+  }
+}
 
 export function createTask({ title, notes = "", projectId = null, status = "inbox" }) {
   const trimmed = String(title || "").trim();
@@ -9,6 +16,7 @@ export function createTask({ title, notes = "", projectId = null, status = "inbo
   const st = TASK_STATUSES.includes(status) ? status : "inbox";
   const id = newId("cc_task");
   const now = new Date().toISOString();
+  legacyBindingDefaults();
   const maxPos = getDb()
     .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
     .get().m;
@@ -62,6 +70,7 @@ export function createProject({ name, notes = "" }) {
   if (!trimmed) throw new Error("name required");
   const id = newId("cc_proj");
   const now = new Date().toISOString();
+  legacyBindingDefaults();
   getDb()
     .prepare("INSERT INTO projects (id, name, notes, created_at) VALUES (?, ?, ?, ?)")
     .run(id, trimmed, notes, now);

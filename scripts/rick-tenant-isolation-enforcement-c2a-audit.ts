@@ -157,8 +157,14 @@ function main() {
     }
   }
 
-  // No tenant_id column migrations under control-center/migrations
+  // No tenant_id column migrations under C2A itself; TI-D6B gated 003 allowed when APPROVED
   const migDir = path.join(process.cwd(), "control-center/migrations");
+  const d6bApproved = /TI_D6B_CC_SCHEMA:\s*"APPROVED"/.test(
+    fs.readFileSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-data-migration/letter-lock.ts"),
+      "utf8",
+    ),
+  );
   if (fs.existsSync(migDir)) {
     const walk = (d: string) => {
       for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
@@ -166,7 +172,7 @@ function main() {
         if (ent.isDirectory()) walk(f);
         else if (/\.(js|ts|sql)$/.test(ent.name)) {
           const s = fs.readFileSync(f, "utf8");
-          if (/\btenant_id\b/i.test(s)) {
+          if (/\btenant_id\b/i.test(s) && !d6bApproved) {
             failures.push(
               `tenant_id found in migration: ${path.relative(process.cwd(), f)}`,
             );

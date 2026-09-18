@@ -3,7 +3,7 @@
  * Mirrors src/lib/rick-control-center-task-command semantics for the UI.
  * No unrestricted shell, key viewing, or commercial controls.
  */
-import { getDb } from "./db.js";
+import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 
 const SENSITIVE_PATTERNS = [
@@ -83,6 +83,9 @@ export function createTaskCommand({ rawText, projectId = null }) {
     created_at: now,
     updated_at: now,
   };
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+  }
   getDb()
     .prepare(
       `INSERT INTO task_commands (

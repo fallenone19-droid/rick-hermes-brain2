@@ -6,6 +6,33 @@ import { migrations } from "../migrations/index.js";
 
 let db;
 
+const ALLOWED_BINDING_STATUSES = new Set([
+  "LEGACY_UNBOUND",
+  "TENANT_BINDING_UNKNOWN",
+  "BOUND",
+  "QUARANTINED_LEGACY",
+  "RECONCILE_REQUIRED",
+]);
+
+/**
+ * APPLICATION_VALIDATION_PLUS_SCHEMA_GATE — fail-closed binding pair check.
+ * BOUND => tenant_id NOT NULL; non-BOUND => tenant_id NULL.
+ */
+export function assertWritableBindingPair(tenantId, status) {
+  if (!ALLOWED_BINDING_STATUSES.has(status)) {
+    throw new Error(`TENANT_BINDING_REJECTED: unknown_binding_status=${status}`);
+  }
+  if (status === "BOUND") {
+    if (tenantId == null || tenantId === "") {
+      throw new Error("TENANT_BINDING_REJECTED: BOUND_requires_non_null_tenant_id");
+    }
+    return;
+  }
+  if (tenantId != null && tenantId !== "") {
+    throw new Error("TENANT_BINDING_REJECTED: non_BOUND_requires_null_tenant_id");
+  }
+}
+
 export function getDb() {
   if (db) return db;
   const dir = dataDir();
@@ -37,10 +64,21 @@ export function getSchemaVersion() {
   return row?.v ?? 0;
 }
 
-export function runMigrations() {
+/**
+ * @param {{ allowTenantSchemaV3?: boolean }} [opts]
+ * TI-D6B v3 is gated: default boot does NOT apply 003 to live app.db.
+ * Set RICK_TI_D6B_LIVE_DDL=1 or opts.allowTenantSchemaV3=true to apply.
+ */
+export function runMigrations(opts = {}) {
   const d = getDb();
   const current = getSchemaVersion();
-  const pending = migrations.filter((m) => m.version > current);
+  const allowV3 =
+    opts.allowTenantSchemaV3 === true || process.env.RICK_TI_D6B_LIVE_DDL === "1";
+  const pending = migrations.filter((m) => {
+    if (m.version <= current) return false;
+    if (m.version >= 3 && !allowV3) return false;
+    return true;
+  });
   for (const m of pending) {
     d.exec("BEGIN");
     try {
@@ -55,6 +93,15 @@ export function runMigrations() {
     }
   }
   return { from: current, to: getSchemaVersion(), applied: pending.map((m) => m.name) };
+}
+
+export function assertTenantSchemaReadyForBindingWrites() {
+  const v = getSchemaVersion();
+  if (v < 3) {
+    throw new Error(
+      "TENANT_SCHEMA_GATE: schema_migrations.version < 3 — tenant-aware binding writes refused",
+    );
+  }
 }
 
 export function settingGet(key, fallback = null) {

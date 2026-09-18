@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
-import { getDb } from "./db.js";
+import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { evaluateApproveGate } from "./gates.js";
 import { createReceipt, markAttempted, markVerified, getReceipt } from "./audit.js";
 import { writeAudit } from "./audit.js";
@@ -34,6 +34,9 @@ export function isConsumed(opts) {
 
 export function recordConsumption(opts) {
   const token = consumptionKey(opts);
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+  }
   getDb()
     .prepare(
       `INSERT INTO approval_consumptions (token, stage_id, task_id, approval_id, consumed_at, actor)

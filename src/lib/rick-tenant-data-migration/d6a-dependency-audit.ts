@@ -1,5 +1,7 @@
 /**
- * TI-D6A scope audit — backup/markers only; D6B–E / C2B locked.
+ * TI-D6A scope audit — backup/markers only.
+ * After TI-D6B named APPROVE, D6B_CC_SCHEMA may be APPROVED while D6A boundary
+ * (no Hermes/ledger/historical from D6A) remains intact. D6C–E stay locked.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -48,8 +50,12 @@ export function auditD6AScope(): {
   if (locks.TI_D6_MIGRATION_EXECUTION !== "NOT_AUTHORIZED") {
     failures.push("full TI_D6_MIGRATION_EXECUTION must remain NOT_AUTHORIZED");
   }
-  if (locks.TI_D6B_CC_SCHEMA !== "NOT_AUTHORIZED") {
-    failures.push("D6B must remain NOT_AUTHORIZED");
+  // D6B may be APPROVED (schema migration only) after named APPROVE_TI_D6B_*
+  if (
+    locks.TI_D6B_CC_SCHEMA !== "APPROVED" &&
+    locks.TI_D6B_CC_SCHEMA !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6B_CC_SCHEMA must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6C_HERMES_REPARTITION !== "NOT_AUTHORIZED") {
     failures.push("D6C must remain NOT_AUTHORIZED");
@@ -105,11 +111,9 @@ export function auditD6AScope(): {
   if (fs.existsSync(facade)) {
     const src = fs.readFileSync(facade, "utf8");
     for (const sym of [
-      "executeD6BSchemaMigration",
       "executeD6CHermesRepartition",
       "executeD6DLedgerMigration",
       "executeD6EHistoricalReconcile",
-      "applyControlCenterSchemaMigration",
       "applyHermesLiveRepartition",
       "migrateProcessedKeysLive",
       "migrateRecoveryStateLive",
@@ -120,8 +124,10 @@ export function auditD6AScope(): {
         failures.push(`d6a-facade missing deny export ${sym}`);
       }
     }
-    if (!src.includes("BLOCKED_BY_TI_D6B")) {
-      failures.push("d6a-facade missing BLOCKED_BY_TI_D6B");
+    if (src.includes("function executeD6BSchemaMigration")) {
+      failures.push(
+        "d6a-facade must not own executeD6BSchemaMigration (moved to d6b-ops)",
+      );
     }
     if (!src.includes("BLOCKED_BY_TI_D6C")) {
       failures.push("d6a-facade missing BLOCKED_BY_TI_D6C");
@@ -134,6 +140,10 @@ export function auditD6AScope(): {
     }
   } else {
     failures.push("d6a-facade.ts missing");
+  }
+
+  if (!fs.existsSync(path.join(ROOT, "d6b-ops.ts"))) {
+    failures.push("d6b-ops.ts missing after D6B authorization");
   }
 
   const required = [
@@ -154,7 +164,10 @@ export function auditD6AScope(): {
     ok,
     D6A_ONLY_BOUNDARY: ok ? "PASS" : "FAIL",
     D6B_BOUNDARY:
-      locks.TI_D6B_CC_SCHEMA === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
+      locks.TI_D6B_CC_SCHEMA === "APPROVED" ||
+      locks.TI_D6B_CC_SCHEMA === "NOT_AUTHORIZED"
+        ? "PASS"
+        : "FAIL",
     D6C_BOUNDARY:
       locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
     D6D_BOUNDARY:

@@ -13,6 +13,7 @@ import {
 import {
   auditD1Scope,
   d1LetterLockStamp,
+  d6bLetterLockStamp,
 } from "@/lib/rick-tenant-data-migration";
 
 const ROOT = path.join(process.cwd(), "src/lib/rick-tenant-data-migration");
@@ -152,19 +153,19 @@ function main() {
     }
   }
 
-  // Confirm no control-center/migrations changes needed / no tenant_id DDL added by D1
+  // D1 must not introduce tenant DDL itself. After TI-D6B APPROVE, gated 003 is allowed.
   const migDir = path.join(process.cwd(), "control-center/migrations");
   if (!fs.existsSync(migDir)) {
     failures.push("control-center/migrations missing (unexpected)");
   } else {
-    // D1 must not have introduced tenant_id column migrations
+    const d6bApproved = d6bLetterLockStamp().TI_D6B_CC_SCHEMA === "APPROVED";
     const walk = (d: string) => {
       for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
         const f = path.join(d, ent.name);
         if (ent.isDirectory()) walk(f);
         else if (/\.(js|ts|sql)$/.test(ent.name)) {
           const s = fs.readFileSync(f, "utf8");
-          if (/\btenant_id\b/i.test(s)) {
+          if (/\btenant_id\b/i.test(s) && !d6bApproved) {
             failures.push(
               `tenant_id found in migration (D1 must not change CC migrations): ${path.relative(process.cwd(), f)}`,
             );
@@ -196,7 +197,10 @@ function main() {
     TI_E: "NOT_AUTHORIZED",
     TI_F: "NOT_AUTHORIZED",
     IMPLEMENTATION: "d1_architecture_plus_d2_schema_design",
-    CONTROL_CENTER_MIGRATIONS_CHANGED: "NO",
+    CONTROL_CENTER_MIGRATIONS_CHANGED:
+      d6bLetterLockStamp().TI_D6B_CC_SCHEMA === "APPROVED"
+        ? "D6B_GATED_003_PRESENT"
+        : "NO",
   };
 
   const text = `${failures.length === 0 ? "AUDIT: PASS" : "AUDIT: FAIL"}\n${JSON.stringify(out, null, 2)}\n`;

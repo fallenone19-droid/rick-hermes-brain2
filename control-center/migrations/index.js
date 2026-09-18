@@ -118,4 +118,79 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 3,
+    name: "003_tenant_schema_design",
+    /**
+     * TI-D6B — tenant columns/indexes/empty provenance.
+     * Boot apply is GATED: requires RICK_TI_D6B_LIVE_DDL=1 or explicit
+     * runMigrations({ allowTenantSchemaV3: true }) for fixture/copy runners.
+     * Default Control Center boot MUST NOT auto-apply v3 to live app.db.
+     */
+    up(db) {
+      const tables = [
+        "projects",
+        "tasks",
+        "sessions",
+        "task_commands",
+        "audit_events",
+        "receipts",
+        "approval_consumptions",
+      ];
+      for (const t of tables) {
+        db.exec(`ALTER TABLE ${t} ADD COLUMN tenant_id TEXT;`);
+        db.exec(
+          `ALTER TABLE ${t} ADD COLUMN tenant_binding_status TEXT NOT NULL DEFAULT 'LEGACY_UNBOUND';`,
+        );
+      }
+      db.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_tenant_id ON projects (tenant_id, id);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_projects_tenant_name ON projects (tenant_id, name);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_tasks_tenant_status_queue ON tasks (tenant_id, status, queue_position);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_tasks_tenant_project ON tasks (tenant_id, project_id);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_sessions_tenant_last_seen ON sessions (tenant_id, last_seen_at);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_task_commands_tenant_lifecycle ON task_commands (tenant_id, lifecycle);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_task_commands_tenant_project ON task_commands (tenant_id, project_id);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_audit_events_tenant_at ON audit_events (tenant_id, at);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_audit_events_tenant_action ON audit_events (tenant_id, action);`,
+      );
+      db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_receipts_tenant_at ON receipts (tenant_id, at);`,
+      );
+      db.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_approval_consumptions_tenant_key_candidate ON approval_consumptions (tenant_id, stage_id, task_id, approval_id);`,
+      );
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS tenant_row_provenance (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source_table TEXT NOT NULL,
+          source_row_id TEXT NOT NULL,
+          tenant_id TEXT,
+          tenant_binding_status TEXT NOT NULL DEFAULT 'LEGACY_UNBOUND',
+          evidence_ref TEXT,
+          recorded_at TEXT NOT NULL,
+          populated_under_phase TEXT NOT NULL DEFAULT 'TI-D5'
+        );
+      `);
+      db.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_provenance_source ON tenant_row_provenance (source_table, source_row_id);`,
+      );
+    },
+  },
 ];

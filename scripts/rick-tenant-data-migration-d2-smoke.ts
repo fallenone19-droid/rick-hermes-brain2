@@ -645,9 +645,12 @@ function main() {
       assert(migText.includes(t), `96 inventory has ${t}`);
     }
     // collapse multi-assert into single numbered by checking all
+    // Pre-D6B: migrations had no tenant indexes. After D6B APPROVE, 003 adds gated indexes.
     assert(
-      !/CREATE\s+(UNIQUE\s+)?INDEX/i.test(migText),
-      "97 No assumed indexes beyond PK (current migrations)",
+      locks.TI_D6B_CC_SCHEMA === "APPROVED"
+        ? /CREATE\s+(UNIQUE\s+)?INDEX/i.test(migText)
+        : !/CREATE\s+(UNIQUE\s+)?INDEX/i.test(migText),
+      "97 No assumed indexes beyond PK (current migrations) / D6B gated indexes when APPROVED",
     );
     assert(
       !/FOREIGN\s+KEY/i.test(migText),
