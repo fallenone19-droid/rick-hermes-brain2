@@ -113,7 +113,7 @@ export async function generateBlueprint(opts: {
     return { ok: false, text: gate.blockedReason || "BLOCKED" };
   }
 
-  let interview =
+  const interview =
     (opts.interviewId ? await getInterview(opts.interviewId) : null) ||
     (await getInterviewByConcept(gate.selected.conceptId));
   if (!interview) {
@@ -227,7 +227,7 @@ export async function generateBlueprint(opts: {
     opts.unfairTwist ? false : true,
   );
 
-  let blueprint: BookBlueprint = {
+  const blueprint: BookBlueprint = {
     id,
     bookConceptId: interview.bookConceptId,
     version: 1,

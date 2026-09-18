@@ -38,7 +38,7 @@ export async function runSupervisorRevisionLoop(opts: {
   }) => Promise<SupervisorReviewPacket> | SupervisorReviewPacket;
   reviewOpts?: Omit<ReviewWithSupervisorOpts, "packet">;
 }): Promise<RevisionLoopResult> {
-  let state = { ...opts.state };
+  const state = { ...opts.state };
   let packet = opts.initialPacket;
   const history: SupervisorReviewResult[] = [];
   const max = state.maxRevisionCycles;

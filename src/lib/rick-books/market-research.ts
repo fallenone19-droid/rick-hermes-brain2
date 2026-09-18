@@ -187,7 +187,7 @@ export async function runBookMarketResearch(
   const freshness: BookMarketRun["freshness"] =
     mode === "fixture" ? "CURRENT" : "CURRENT";
 
-  let run: BookMarketRun = {
+  const run: BookMarketRun = {
     id: runId,
     createdAt: started,
     updatedAt: nowIso(),

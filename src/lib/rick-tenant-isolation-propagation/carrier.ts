@@ -14,7 +14,7 @@ export type RequestScopedTenantCarrier = Readonly<{
 }>;
 
 /** Process-global probe — must always be undefined under C2A. */
-let _forbiddenCurrentTenant: undefined = undefined;
+const _forbiddenCurrentTenant: undefined = undefined;
 
 export function getCurrentTenantGlobal(): undefined {
   return _forbiddenCurrentTenant;

@@ -393,7 +393,7 @@ export async function runSoftwareVerification(
 
   // Fixture mode for smoke/acceptance
   let port = 43127 + Math.floor(Math.random() * 100);
-  let startCmd = "node";
+  const startCmd = "node";
   let startArgs: string[] = [];
   let cwd = "";
   let healthPath = "/";

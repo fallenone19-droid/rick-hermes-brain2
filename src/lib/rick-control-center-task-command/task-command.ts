@@ -450,7 +450,7 @@ export function advanceTaskCommand(opts: {
     };
   }
 
-  let next: TaskCommandRecord = { ...prev, updatedAt: now };
+  const next: TaskCommandRecord = { ...prev, updatedAt: now };
   const started = Date.parse(prev.createdAt);
   next.elapsedMs = Number.isFinite(started)
     ? Math.max(0, Date.parse(now) - started)
