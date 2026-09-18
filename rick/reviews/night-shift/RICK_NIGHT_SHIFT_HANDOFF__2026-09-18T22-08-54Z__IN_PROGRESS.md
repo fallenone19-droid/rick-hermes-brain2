@@ -326,8 +326,52 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P32-001
 DESCRIPTION                      = Update NIGHT_SHIFT_RUNBOOK.md to match implemented recovery/persist/pipeline APIs
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-runbook-recovery-docs-8b32
+PR                               = 174
+HEAD                             = f45996483fd74914c518a52b5c56cebb5fda0721
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_811b3f141f9b70a6
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = ad698c02edd35ebcb40697bd06db9168453cfefd4f3c0c27cd0931d84a637285
+FINAL_DIFF_HASH                  = ad698c02edd35ebcb40697bd06db9168453cfefd4f3c0c27cd0931d84a637285
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-runbook-recovery-docs PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P33-001 — Wire admitCandidate to evaluateSpawnGateWithLeases (Phases 2/3)
+
+```
+TASK_ID                          = NS-P33-001
+DESCRIPTION                      = admitCandidate uses evaluateSpawnGateWithLeases; smoke proves ACTIVE lease → RESUME
+STARTING_STATE                   = READY
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
+BRANCH                           = cursor/night-shift-spawn-gate-leases-smoke-8b32
+PR                               = 175
+HEAD                             = 4a562aa3c2eedba97ec0084264e48a06a4318a49
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_4605104f6672b71b
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 218787438fea289637f279e7dbedbde5e13b646cf15956a0ef8967bfe1f43633
+FINAL_DIFF_HASH                  = 218787438fea289637f279e7dbedbde5e13b646cf15956a0ef8967bfe1f43633
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (33)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P34-001 — Drop unused evaluateSpawnGate import + ledger closeout (Phase 12)
+
+```
+TASK_ID                          = NS-P34-001
+DESCRIPTION                      = Remove unused evaluateSpawnGate import after WithLeases wire; ledger NS-P32/P33 closeout
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-ledger-p33-closeout-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
 SAFE_CLASS                       = ordinary-bounded-development
