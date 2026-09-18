@@ -648,7 +648,7 @@ function main() {
     TI_D2: "APPROVED",
     TI_D3: "APPROVED",
     TI_D4: "APPROVED",
-    TI_D5_D6: "NOT_AUTHORIZED",
+    TI_D5: "APPROVED",
     TI_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",

@@ -34,8 +34,11 @@ export function auditD4Scope(): {
   if (locks.TI_D3_HERMES_PARTITION_DESIGN !== "APPROVED") {
     failures.push("TI_D3 must remain APPROVED");
   }
-  if (locks.TI_D5_HISTORICAL_RECONCILIATION !== "NOT_AUTHORIZED") {
-    failures.push("D5 must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D5_HISTORICAL_RECONCILIATION !== "APPROVED" &&
+    locks.TI_D5_HISTORICAL_RECONCILIATION !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("D5 lock invalid");
   }
   if (locks.TI_D6_MIGRATION_EXECUTION !== "NOT_AUTHORIZED") {
     failures.push("D6 must remain NOT_AUTHORIZED");
@@ -68,8 +71,8 @@ export function auditD4Scope(): {
   if (D4_BOUNDARY.REPLAY_PROTECTION_WEAKENED !== "NO") {
     failures.push("replay protection must not be weakened");
   }
-  if (D4_BOUNDARY.TI_D5_STATUS !== "NOT_AUTHORIZED") {
-    failures.push("D4 boundary TI_D5 must stay NOT_AUTHORIZED");
+  if (D4_BOUNDARY.TI_D5_STATUS !== "APPROVED_DESIGN_ONLY") {
+    failures.push("D4 boundary TI_D5 must reflect APPROVED_DESIGN_ONLY");
   }
   if (D4_BOUNDARY.TI_D6_STATUS !== "NOT_AUTHORIZED") {
     failures.push("D4 boundary TI_D6 must stay NOT_AUTHORIZED");
@@ -116,14 +119,15 @@ export function auditD4Scope(): {
   }
 
   const d5d6Pass =
-    locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" &&
+    (locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" ||
+      locks.TI_D5_HISTORICAL_RECONCILIATION === "APPROVED") &&
     locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED";
 
   const ok = failures.length === 0;
   return {
     ok,
     D4_ONLY_BOUNDARY: ok ? "PASS" : "FAIL",
-    D5_D6_BOUNDARY: d5d6Pass ? "PASS" : "FAIL",
+    D5_D6_BOUNDARY: d5d6Pass && locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
     C2B_BOUNDARY:
       locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D"
         ? "PASS"

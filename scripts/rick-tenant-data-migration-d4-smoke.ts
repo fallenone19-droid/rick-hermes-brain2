@@ -180,8 +180,8 @@ function main() {
       "13 APPROVAL_KEY_WALL semantics DESIGNED_IN_D4",
     );
     assert(
-      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DEFERRED_TO_TI_D5",
-      "14 legacy key reconciliation still D5",
+      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DESIGNED_IN_D5",
+      "14 legacy key reconciliation designed in D5",
     );
     assert(listD4Surfaces().length === 4, "15 four D4 surfaces");
     assert(
@@ -539,7 +539,7 @@ function main() {
     assert(locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN === "APPROVED", "108 TI-D4 APPROVED (design)");
     assert(locks.TI_D3_HERMES_PARTITION_DESIGN === "APPROVED", "109 TI-D3 remains APPROVED");
     assert(locks.TI_D3_HERMES_PARTITION_DESIGN === "APPROVED", "110 TI-D3 closeout preserved");
-    assert(locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED", "111 TI-D5 NOT_AUTHORIZED");
+    assert(locks.TI_D5_HISTORICAL_RECONCILIATION === "APPROVED", "111 TI-D5 APPROVED (design)");
     assert(locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED", "112 TI-D6 NOT_AUTHORIZED");
     assert(
       locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D",
@@ -555,7 +555,7 @@ function main() {
     assert(d4AuthorizesD6() === false, "121 D4 does not authorize D6");
     assert(d4ReopensC2B() === false, "122 D4 does not reopen C2B");
     assert(D4_TI_D6_PREREQUISITES.executablePathAuthorizedUnderD4 === false, "123 D6 exec blocked under D4");
-    assert(D4_BOUNDARY.TI_D5_STATUS === "NOT_AUTHORIZED", "124 boundary D5 locked");
+    assert(D4_BOUNDARY.TI_D5_STATUS === "APPROVED_DESIGN_ONLY", "124 boundary D5 design approved");
     assert(D4_BOUNDARY.TI_D6_STATUS === "NOT_AUTHORIZED", "125 boundary D6 locked");
     assert(D4_BOUNDARY.TI_C2B_STATUS === "DEFERRED_BLOCKED_BY_TI_D", "126 boundary C2B deferred");
     assert(D4_BOUNDARY.REAL_HERMES_MUTATION === "NO", "127 REAL_HERMES_MUTATION NO");
@@ -622,7 +622,7 @@ function main() {
     TI_D3_STATUS: "PASS",
     TI_D3_CLOSEOUT_STATUS: "PASS",
     TI_D4: "APPROVED",
-    TI_D5: "NOT_AUTHORIZED",
+    TI_D5: "APPROVED",
     TI_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",

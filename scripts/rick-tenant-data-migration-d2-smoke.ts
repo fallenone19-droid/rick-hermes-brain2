@@ -419,7 +419,7 @@ function main() {
       "47 Composite key semantics not finalized in D2",
     );
     assert(
-      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DEFERRED_TO_TI_D5",
+      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DESIGNED_IN_D5",
       "48 Approval collision reconciliation → D5",
     );
     assert(
@@ -785,7 +785,7 @@ function main() {
       "126 approval key semantics remain D4-locked",
     );
     assert(
-      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DEFERRED_TO_TI_D5",
+      APPROVAL_KEY_WALL.LEGACY_KEY_RECONCILIATION === "DESIGNED_IN_D5",
       "127 approval reconciliation remains D5-locked",
     );
     assert(

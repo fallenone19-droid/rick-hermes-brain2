@@ -100,7 +100,7 @@ export const RECOVERY_NAMESPACE_DESIGN = Object.freeze({
 export const APPROVAL_KEY_SEMANTICS_DESIGN = Object.freeze({
   APPROVAL_KEY_SCHEMA_SHAPE: "DESIGNED_IN_D2" as const,
   APPROVAL_KEY_SEMANTICS: "DESIGNED_IN_D4" as const,
-  LEGACY_KEY_RECONCILIATION: "DEFERRED_TO_TI_D5" as const,
+  LEGACY_KEY_RECONCILIATION: "DESIGNED_IN_D5" as const,
   dualNamespaceUntilReconcile: true as const,
   opaqueTokenPkPreserved: true as const,
   tenantCompositeCandidate:
@@ -170,7 +170,7 @@ export const BACKUP_REQUIREMENTS = Object.freeze({
 
 export const TI_D6_PREREQUISITES = Object.freeze({
   TI_D4_DESIGN_APPROVED: true,
-  TI_D5_HISTORICAL_RECONCILIATION: "REQUIRED_BEFORE_BINDING_LEGACY_KEYS" as const,
+  TI_D5_HISTORICAL_RECONCILIATION: "DESIGNED_REQUIRED_BEFORE_D6" as const,
   HUMAN_APPROVE_TI_D6: "REQUIRED" as const,
   BACKUP_COMPLETE: "REQUIRED" as const,
   DRY_RUN_PASS_ON_BACKUP_COPY: "REQUIRED" as const,
@@ -188,7 +188,7 @@ export const D4_BOUNDARY = Object.freeze({
   REAL_HISTORICAL_BACKFILL: "NO" as const,
   SELECTED_LEDGER_PATTERN,
   TENANT_ISOLATION_VERIFIED_FROM_D4: "NO" as const,
-  TI_D5_STATUS: "NOT_AUTHORIZED" as const,
+  TI_D5_STATUS: "APPROVED_DESIGN_ONLY" as const,
   TI_D6_STATUS: "NOT_AUTHORIZED" as const,
   TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D" as const,
   REPLAY_PROTECTION_WEAKENED: "NO" as const,

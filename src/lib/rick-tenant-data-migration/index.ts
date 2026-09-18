@@ -1,14 +1,15 @@
 /**
- * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3 + TI-D4
+ * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3 + TI-D4 + TI-D5
  *
  * TI-D1: migration architecture + fixture tooling + version markers + non-mutating dry-run.
  * TI-D2: app.db schema DESIGN + synthetic fixtures + compatibility/rollback design.
  * TI-D3: Hermes JSON/JSONL partition DESIGN + synthetic fixtures + dry-run/rollback/reconcile models.
  * TI-D4: Durable ledger / idempotency / claims / processedKeys / recovery DESIGN + fixtures.
+ * TI-D5: Historical reconciliation DESIGN + evidence model + fixture dry-run (no live migration).
  *
- * Does NOT implement D5–D6, C2B, C3–C5, TI-E/F.
- * Does NOT mutate live durable stores / real app.db / live .hermes.
- * Does NOT expose production executeMigration / applyMigration / backfill / repartition.
+ * Does NOT implement D6, C2B, C3–C5, TI-E/F.
+ * Does NOT mutate live durable stores / real app.db / live .hermes / live ledgers.
+ * Does NOT expose production executeMigration / applyMigration / backfill / repartition / reconcile.
  * Deny stubs throw BLOCKED_BY_TI_D6 only.
  */
 export type * from "./types";
@@ -88,14 +89,17 @@ export {
   d2LetterLockStamp,
   d3LetterLockStamp,
   d4LetterLockStamp,
+  d5LetterLockStamp,
   d1Authorizes,
   d2Authorizes,
   d3Authorizes,
   d4Authorizes,
+  d5Authorizes,
   d1ReopensC2B,
   d2ReopensC2B,
   d3ReopensC2B,
   d4ReopensC2B,
+  d5ReopensC2B,
   d2AuthorizesD3,
   d2AuthorizesD4,
   d2AuthorizesD5,
@@ -105,6 +109,7 @@ export {
   d3AuthorizesD6,
   d4AuthorizesD5,
   d4AuthorizesD6,
+  d5AuthorizesD6,
 } from "./letter-lock";
 export { getTenantDataMigrationStatusReadonly } from "./read-only-facade";
 export { assertWithinRoot, rejectPathTraversal } from "./path-guard";
@@ -432,3 +437,122 @@ export {
 } from "./d4-facade";
 
 export { auditD4Scope } from "./d4-dependency-audit";
+
+// —— TI-D5 historical reconciliation design ——
+export {
+  D5_MIGRATION_VERSION,
+  D5_SCHEMA_VERSION,
+  D5_RECONCILE_PLAN_MARKER,
+  FORBIDDEN_DEFAULT_TENANT_ID as D5_FORBIDDEN_DEFAULT_TENANT_ID,
+  HISTORICAL_DISPOSITIONS,
+  DEFAULT_LEGACY_DISPOSITION,
+  D5_SURFACE_COMPONENTS,
+  LIVE_RECONCILE_PATHS,
+  INSUFFICIENT_EVIDENCE_CLASSES,
+  PROVEN_BOUND_EVIDENCE_CLASSES,
+  EVIDENCE_FIELD_REQUIREMENTS,
+  LEGACY_UNBOUND_POLICY as D5_LEGACY_UNBOUND_POLICY,
+  AUDIT_RECEIPT_IMMUTABILITY,
+  MIXED_TRUST_POLICY,
+  CROSS_TENANT_REFERENCE_POLICY,
+  LEDGER_RECONCILIATION_POLICY,
+  REPLAY_PROTECTION_DESIGN as D5_REPLAY_PROTECTION_DESIGN,
+  PARTIAL_RECONCILIATION_DESIGN,
+  VERSIONING_DESIGN as D5_VERSIONING_DESIGN,
+  DRY_RUN_DESIGN as D5_DRY_RUN_DESIGN,
+  ROLLBACK_ACCESS_DESIGN,
+  ASK_QUEUE_HUMAN_DECISION,
+  TI_D6_PREREQUISITES as D5_TI_D6_PREREQUISITES,
+  D5_BOUNDARY,
+  listD5Surfaces,
+  isAllowedReconcileDisposition,
+  rejectsSilentRickDefault as d5RejectsSilentRickDefault,
+  defaultTenantIdForLegacyHistory,
+  inferTenantFromDefaultNamespace as d5InferTenantFromDefaultNamespace,
+  inferTenantFromCurrentOperator,
+  singleOperatorHistoryProvesTenant,
+  type HistoricalReconcileDisposition,
+  type InsufficientEvidenceClass,
+  type ProvenBoundEvidenceClass,
+  type D5SurfaceComponent,
+} from "./reconcile-design";
+
+export {
+  buildProvenBoundEvidence,
+  classifyHistoricalRecord,
+  issueAssociationReceipt,
+  rewriteOriginalAuditProvenance,
+  rewriteOriginalReceiptProvenance,
+  silentlyCopyLegacyKeyToTenantNamespace,
+  legacyKeySuppressesTenantKey,
+  isInsufficientEvidenceClass,
+  isProvenBoundEvidenceClass,
+  type BindingEvidenceRecord,
+  type ClassificationInput,
+  type ClassificationResult,
+  type ReconciliationAssociationReceipt,
+  type EvidenceTrustClass,
+} from "./evidence-model";
+
+export {
+  reconcileLedgerHistoricalKey,
+  sameRawKeyDistinctAcrossTenants,
+  legacyClaimCanSuppressTenant,
+  detectDurableKeyCollision,
+  replayProtectionWeakened as d5ReplayProtectionWeakened,
+  tenantBoundMayAliasLegacyUnbound,
+  type LedgerKeyReconcileInput,
+  type LedgerKeyReconcileResult,
+} from "./reconcile-ledger";
+
+export {
+  dryRunHistoricalReconcile,
+  dryRunIsIdempotent as d5DryRunIsIdempotent,
+  validateReconcileDryRun,
+  detectVersionMismatchFailClosed as d5DetectVersionMismatchFailClosed,
+  detectD5ReconcileState,
+  partialReconcileDisposition,
+  claimCompleteWhilePartial,
+  restartDeterministicReconcile,
+  resetD5ReplayGuard,
+  claimDryRunProcessingKey as d5ClaimDryRunProcessingKey,
+  writeSimulatedReconcilePlan,
+  d5DryRunDesign,
+  d5VersioningDesign,
+  d5RollbackAccessDesign,
+  type D5DryRunReport,
+  type D5ReconcileState,
+} from "./reconcile-ops";
+
+export {
+  createD5SyntheticFixtures,
+  destroyD5Fixtures,
+  d5FixtureContainsSecrets,
+  hashD5File,
+  isForbiddenLiveReconcilePath,
+  assertHarnessForbidsLiveReconcile,
+  fixtureClassificationInputs,
+  fixtureLedgerKeys,
+  type D5FixtureBundle,
+} from "./reconcile-fixtures";
+
+export {
+  getD5ReconcileDesignStatusReadonly,
+  executeHistoricalReconcile,
+  applyReconcilePlan,
+  migrateHistoricalBindings,
+  backfillHistoricalTenant,
+  rewriteLiveHistory,
+  bindLegacyHistoryToRick,
+  rewriteAuditProvenanceLive,
+  rewriteReceiptProvenanceLive,
+  copyLegacyKeyIntoTenantSet,
+  d5PublicApiCanExecuteReconcile,
+  d5PublicApiCanMigrateHistory,
+  d5PublicApiCanBackfill,
+  d5PublicApiCanRewriteLive,
+  d5AuthorizesD6 as d5FacadeAuthorizesD6,
+  d5ReopensC2B as d5FacadeReopensC2B,
+} from "./d5-facade";
+
+export { auditD5Scope } from "./d5-dependency-audit";
