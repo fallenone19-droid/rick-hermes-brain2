@@ -56,8 +56,11 @@ export function buildStatusFromSession(
     (t) => t.state === "RUNNING" || t.state === "REPAIRING",
   );
   const ready = session?.tasks.filter((t) => t.state === "READY") || [];
-  const parked =
-    session?.tasks.filter((t) => t.state === "PARKED_HUMAN") || [];
+  const parkedFromTasks =
+    session?.tasks.filter((t) => t.state === "PARKED_HUMAN").map((t) => t.taskId) ||
+    [];
+  const parkedIds = session?.parkedHumanTaskIds ?? [];
+  const parkedUnion = [...new Set([...parkedFromTasks, ...parkedIds])];
   const blocked =
     session?.tasks.filter(
       (t) =>
@@ -80,10 +83,10 @@ export function buildStatusFromSession(
     openaiReviewId: running?.openaiReviewId ?? null,
     openaiDecision: running?.openaiDecision ?? null,
     queueDepthReady: ready.length,
-    queueDepthParkedHuman: parked.length,
+    queueDepthParkedHuman: parkedUnion.length,
     queueDepthBlocked: blocked.length,
     completedTaskCount: session?.completedTaskIds.length ?? 0,
-    parkedHumanTaskIds: session?.parkedHumanTaskIds ?? [],
+    parkedHumanTaskIds: parkedIds,
     blockReasons: blocked
       .map((t) => t.blockReason)
       .filter((x): x is string => Boolean(x)),

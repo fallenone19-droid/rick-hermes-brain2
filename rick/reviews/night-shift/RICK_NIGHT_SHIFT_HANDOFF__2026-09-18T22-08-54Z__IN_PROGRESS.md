@@ -502,11 +502,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P40-001
 DESCRIPTION                      = admitCandidate reclaimAbandonedWorkers before spawn-gate (no stale ACTIVE owner)
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-reclaim-before-admit-8b32
+PR                               = 182
+HEAD                             = 5ff8d5ad3189f80f4a7c2d23299026684bf5af5f
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_be787fcdc2eabb76
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 2e3907fd81fd12eb5068208a9b7ccc14a9b15c08f38dd09d5235fd6577baad67
+FINAL_DIFF_HASH                  = 2e3907fd81fd12eb5068208a9b7ccc14a9b15c08f38dd09d5235fd6577baad67
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (35)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P41-001 — Control Center Night Shift obs parity (Phase 11)
+
+```
+TASK_ID                          = NS-P41-001
+DESCRIPTION                      = CC /night-shift reads fingerprint mirror + parked union + leases; status.ts parked count fix
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-cc-obs-parity-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-controller PASS (35)
+TESTS                            = control-center night-shift-obs.test PASS + hash-obs + obs-sync
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
