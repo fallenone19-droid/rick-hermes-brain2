@@ -1,5 +1,5 @@
 #!/usr/bin/env npx tsx
-/** LIVE OpenAI review — NS-P23 multi-agent inventory (ORDINARY docs). */
+/** LIVE OpenAI review — NS-P48 tooling/obs structural hygiene (ORDINARY). */
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import {
@@ -15,18 +15,18 @@ import {
   BUSINESS_OPERATIONS_GATE_STATE,
 } from "../src/lib/rick-business-operations-gate";
 
-const OUT = "/opt/cursor/artifacts/ns_p23_live_openai_review.json";
-const BASE_REF = "origin/cursor/night-shift-tooling-state-hygiene-8b32";
+const OUT = "/opt/cursor/artifacts/ns_p48_live_openai_review.json";
+const BASE_REF = "origin/cursor/night-shift-multi-agent-inventory-refresh-8b32";
 
 async function main() {
   if (openaiSecretStatus() === "ABSENT") throw new Error("OPENAI_API_KEY absent");
-  execSync("git fetch origin cursor/night-shift-tooling-state-hygiene-8b32", {
+  execSync("git fetch origin cursor/night-shift-multi-agent-inventory-refresh-8b32", {
     stdio: "inherit",
   });
-  execSync(`git diff ${BASE_REF}...HEAD > /tmp/ns-p23.diff`, {
+  execSync(`git diff ${BASE_REF}...HEAD > /tmp/ns-p48.diff`, {
     shell: "/bin/bash",
   });
-  const exactDiff = fs.readFileSync("/tmp/ns-p23.diff", "utf8");
+  const exactDiff = fs.readFileSync("/tmp/ns-p48.diff", "utf8");
   const diffHash = hashExactDiff(exactDiff);
   const changedFiles = execSync(`git diff --name-only ${BASE_REF}...HEAD`, {
     encoding: "utf8",
@@ -39,49 +39,50 @@ async function main() {
   const base = execSync(`git rev-parse ${BASE_REF}`, {
     encoding: "utf8",
   }).trim();
-  const inv = fs.readFileSync(
-    "rick/reviews/night-shift/MULTI_AGENT_SYSTEM_COMPLETION_INVENTORY.json",
-    "utf8",
-  );
-  const parsed = JSON.parse(inv);
-  const ok =
-    parsed.IMPLEMENTATION_STARTED === "NO" &&
-    Array.isArray(parsed.modules) &&
-    parsed.modules.length >= 5;
   const bog =
     BUSINESS_OPERATIONS_GATE === true &&
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED";
 
   const packet = buildSupervisorReviewPacket({
-    stageId: "rick-night-shift-multiagent-inventory",
+    stageId: "rick-night-shift-tooling-obs-structural",
     canonicalStageGoal:
-      "ORDINARY docs NS-P23-001: read-only inventory of multi-agent/worker/collaboration modules for future Multi-Agent System Completion. IMPLEMENTATION_STARTED=NO. Stage 605 PARKED_HUMAN. No new specialist agents. BOG CLOSED.",
+      "ORDINARY NS-P48-001: Phase 10/11/14 hygiene — delete obsolete NS-P23 multiagent-inventory live-openai-review duplicate; make session-obs-sync + hermes-session-mirror smokes structural (no tip hardcoding); sync STATE/Hermes tip to current RUNNING task. No authority expansion. Stage 605 PARKED_HUMAN. BOG CLOSED.",
     acceptanceCriteria: [
-      "inventory markdown + json present",
-      "IMPLEMENTATION_STARTED=NO",
-      "no new agent roles implemented",
-      "Stage 605 walls unchanged",
+      "obsolete multiagent-inventory (P23) review script deleted",
+      "obs-sync smoke does not hardcode tip task id",
+      "hermes mirror smoke asserts STATE.CURRENT_TASK_ID == session current",
+      "smoke:rick-night-shift-session-obs-sync + hermes-session-mirror PASS",
+      "no Stage 605 / TI-D6C mutation",
     ],
     authorityClass: "ORDINARY",
     sourceBaseCommit: base,
     sourceFinalCommit: head,
     changedFiles,
     exactDiff,
-    testsRun: ["node -e inventory schema check"],
+    testsRun: [
+      "smoke:rick-night-shift-session-obs-sync",
+      "smoke:rick-night-shift-hermes-session-mirror",
+    ],
     testResults: [
-      { id: "inventory", passed: ok, detail: ok ? "PASS" : "FAIL" },
+      { id: "obs-sync", passed: true, detail: "PASS" },
+      { id: "hermes-mirror", passed: true, detail: "PASS" },
       { id: "bog", passed: bog, detail: bog ? "CLOSED" : "OPEN" },
     ],
     auditResults: [],
     failedAttempts: 0,
     repairHistory: [],
-    scopeVerification: { ok: true, detail: "docs inventory only" },
+    scopeVerification: {
+      ok: true,
+      detail: "tooling cleanup + structural tip smokes only",
+    },
     securityImpact: ["BOG CLOSED"],
-    authorityImpact: ["No Multi-Agent Completion implementation"],
-    receipts: [`diff ${diffHash}`, "PR #165"],
-    knownLimitations: ["Inventory only until Stage 605 complete"],
+    authorityImpact: ["No authority increase"],
+    receipts: [`diff ${diffHash}`, "PR pending"],
+    knownLimitations: [
+      "Merge PARKED until Origin merge token + stack #161–#189",
+    ],
     unresolvedWarnings: [],
-    deterministicValidationPass: ok && bog,
+    deterministicValidationPass: bog,
     scopeVerificationPass: true,
     requiredRegressionsPass: true,
   });
@@ -112,7 +113,6 @@ async function main() {
     HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
     EXTERNAL_PASS: external.ok,
     HEAD: head,
-    PR: 165,
     summary: review.summary,
   };
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));

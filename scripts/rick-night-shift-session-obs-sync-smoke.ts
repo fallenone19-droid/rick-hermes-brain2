@@ -1,5 +1,8 @@
 #!/usr/bin/env npx tsx
-/** NS-P47: session/backlog observability sync check. */
+/**
+ * Night Shift session/backlog observability sync — structural (no tip hardcoding).
+ * Asserts RUNNING task, parked stack, DONE removals, walls.
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
@@ -7,27 +10,42 @@ import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
 assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
-assert.ok(
-  s.parkedHumanTaskIds.includes("NS-P46-001") ||
-    s.currentTaskId === "NS-P47-001",
-  "session reflects current stack",
-);
 assert.equal(s.sessionStatus, "PARKED_HUMAN_CONTINUE");
-assert.equal(s.currentTaskId, "NS-P47-001");
+assert.ok(s.currentTaskId, "must have RUNNING/REPAIRING current task");
+assert.match(String(s.currentTaskId), /^NS-P\d+/);
+assert.ok(s.queueDepthParkedHuman >= 1, "parked union non-empty while stack waits merge");
+assert.ok(s.completedFingerprintCount >= 19);
 
 const backlog = fs.readFileSync(
   "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
   "utf8",
 );
-assert.match(backlog, /NS-P47/);
-assert.match(backlog, /#188/);
+assert.match(backlog, new RegExp(String(s.currentTaskId).replace(/-001$/, "")));
 assert.match(backlog, /fp-pr-146/);
+assert.match(backlog, /NS-P13-001 \| fp-pr-146/);
+assert.match(backlog, /PARKED_HUMAN \(merge token\)|#16[1-9]|#1[7-9]\d/);
+assert.doesNotMatch(backlog, /NS-P13-001 \| Control Deck/);
 
-console.log("ok  session status reflects NS-P47 RUNNING + parked stack");
-console.log("ok  ACTIVE_BACKLOG lists through NS-P46 / #188");
+const session = JSON.parse(
+  fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json", "utf8"),
+);
+const running = (session.tasks || []).find(
+  (t: { state: string }) => t.state === "RUNNING" || t.state === "REPAIRING",
+);
+assert.ok(running);
+assert.equal(running.taskId, s.currentTaskId);
+
+console.log("ok  structural session/backlog obs sync");
 console.log("\n=== night-shift session/backlog obs sync PASS ===");
-console.log(JSON.stringify({
-  sessionStatus: s.sessionStatus,
-  currentTaskId: s.currentTaskId,
-  queueDepthParkedHuman: s.queueDepthParkedHuman,
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      sessionStatus: s.sessionStatus,
+      currentTaskId: s.currentTaskId,
+      queueDepthParkedHuman: s.queueDepthParkedHuman,
+      completedFingerprintCount: s.completedFingerprintCount,
+    },
+    null,
+    2,
+  ),
+);

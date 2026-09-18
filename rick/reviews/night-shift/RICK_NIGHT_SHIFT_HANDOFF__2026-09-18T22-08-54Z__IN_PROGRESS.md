@@ -657,14 +657,36 @@ NOTE                             = NO D6C implementation / authorization
 TASK_ID                          = NS-P47-001
 DESCRIPTION                      = Correct night-shift leaseOwner/authority flags; refresh inventory post stack #188
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-multi-agent-inventory-refresh-8b32
-PR                               = (pending)
+PR                               = 189
+HEAD                             = e50b5c9a0cb6b38a5316891e3fd357d829bc7ecb
 WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_ec7bb449fbbf7460
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = a93341340b2bdea1bcb3069d3ef9a8b6995f00a1e3591a26c8488b43a2d1b742
+FINAL_DIFF_HASH                  = a93341340b2bdea1bcb3069d3ef9a8b6995f00a1e3591a26c8488b43a2d1b742
+HASH_MATCH                       = PASS
 TESTS                            = smoke:rick-night-shift-multi-agent-inventory PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 NOTE                             = IMPLEMENTATION_STARTED = NO
+```
+
+### NS-P48-001 — Tooling/obs structural hygiene (Phases 10/11/14)
+
+```
+TASK_ID                          = NS-P48-001
+DESCRIPTION                      = Delete obsolete NS-P23 multiagent review script; structural obs/hermes tip smokes; STATE tip sync
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-tooling-obs-structural-8b32
+PR                               = (pending)
+WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-night-shift-session-obs-sync + hermes-session-mirror PASS
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
 ```
 
 ## NON-ACTIONS (session-wide)
