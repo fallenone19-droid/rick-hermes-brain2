@@ -225,38 +225,53 @@ export function executeD6BLiveSchemaMigrationAfterMerge(): {
   const live = pre.LIVE_DB_PATH;
   const started = new Date().toISOString();
   const t0 = Date.now();
-  const db = new DatabaseSync(live);
-  try {
-    db.exec("PRAGMA foreign_keys = ON;");
-    db.exec("BEGIN");
-    applyD6BSchemaDdlOnOpenDb(db);
-    db.exec("COMMIT");
-    db.close();
-  } catch (e) {
+
+  // Idempotent: if v3 already applied (e.g. prior live run that failed only on
+  // post-validate), skip DDL and validate — never blind-retry ALTER.
+  let schemaBefore: number | null = null;
+  {
+    const probe = new DatabaseSync(live);
     try {
-      db.exec("ROLLBACK");
-    } catch {
-      /* ignore */
+      schemaBefore = (
+        probe
+          .prepare(`SELECT MAX(version) AS v FROM schema_migrations`)
+          .get() as { v: number | null }
+      ).v;
+    } finally {
+      probe.close();
     }
+  }
+
+  if (schemaBefore !== TARGET_SCHEMA_VERSION) {
+    const db = new DatabaseSync(live);
     try {
+      db.exec("PRAGMA foreign_keys = ON;");
+      db.exec("BEGIN");
+      applyD6BSchemaDdlOnOpenDb(db);
+      db.exec("COMMIT");
       db.close();
-    } catch {
-      /* ignore */
+    } catch (e) {
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        /* ignore */
+      }
+      try {
+        db.close();
+      } catch {
+        /* ignore */
+      }
+      return {
+        ok: false,
+        LIVE_APP_DB_SCHEMA_MUTATION: "NO",
+        status: "RECONCILE_REQUIRED",
+        detail: e instanceof Error ? e.message : String(e),
+      };
     }
-    return {
-      ok: false,
-      LIVE_APP_DB_SCHEMA_MUTATION: "NO",
-      status: "RECONCILE_REQUIRED",
-      detail: e instanceof Error ? e.message : String(e),
-    };
   }
 
   const finished = new Date().toISOString();
-  const validation = validateMigratedCopy(live);
-  // NOTE: validateMigratedCopy refuses live paths — need live validation helper
-  // Actually validateMigratedCopy calls assertNotLiveDbPath. So for live we validate inline.
-  void validation;
-
+  // Live path must use validateLiveMigratedDb — validateMigratedCopy refuses live.
   const liveValidation = validateLiveMigratedDb(live);
   const ok = liveValidation.ok;
 
@@ -269,13 +284,14 @@ export function executeD6BLiveSchemaMigrationAfterMerge(): {
       LIVE_DB_PATH: live,
       PRE_MIGRATION_CHECKSUM: pre.PRE_MIGRATION_CHECKSUM,
       POST_MIGRATION_CHECKSUM: hashFileSha256(live),
-      SCHEMA_VERSION_BEFORE: CURRENT_SCHEMA_VERSION,
+      SCHEMA_VERSION_BEFORE: schemaBefore ?? CURRENT_SCHEMA_VERSION,
       SCHEMA_VERSION_AFTER: TARGET_SCHEMA_VERSION,
       MIGRATION_STARTED_AT: started,
       MIGRATION_FINISHED_AT: finished,
       ACTUAL_DOWNTIME_MS: Date.now() - t0,
       ROW_CONTENT_REWRITE: "NO",
       HISTORICAL_TENANT_BINDING: "NO",
+      DDL_SKIPPED_ALREADY_V3: schemaBefore === TARGET_SCHEMA_VERSION ? "YES" : "NO",
       CHECK_ENFORCEMENT_MECHANISM,
       ...liveValidation.flags,
     },
