@@ -8,7 +8,6 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import http from "node:http";
 
 const RICK_ROOT = process.cwd();
@@ -217,7 +216,7 @@ async function main() {
 
   // Login + connections page must not leak fake secret
   const loginPage = await httpGet(`${base}/login`);
-  const csrfMatch = loginPage.body.match(/name="csrf" value="([^"]+)"/);
+  assert.equal(secretLeakScan(loginPage.body, [fakeSecret, token]), 0);
   // login form may not have csrf — check tryLogin flow with cookie jar manually via form
   // Use cookie from set-cookie after POST
   const loginRes = await new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>(
