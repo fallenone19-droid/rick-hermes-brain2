@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
@@ -39,10 +38,6 @@ function sha(p: string): string | null {
   return createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 }
 
-function git(args: string[], cwd = ROOT): string {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return (r.stdout || "").trim();
-}
 
 function readEnvMarker(): string | undefined {
   return process.env[ISOLATION_ENV_MARKER];

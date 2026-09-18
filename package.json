@@ -179,7 +179,6 @@
     "audit:virtual-creator-content-factory-final": "npx tsx scripts/rick-virtual-creator-content-factory-final-audit.ts",
     "smoke:virtual-creator-consistency-system": "npx tsx scripts/rick-virtual-creator-consistency-system-smoke.ts",
     "audit:virtual-creator-consistency-system": "npx tsx scripts/rick-virtual-creator-consistency-system-audit.ts",
-    "audit:virtual-creator-consistency-system-final": "npx tsx scripts/rick-virtual-creator-consistency-system-final-audit.ts",
     "smoke:dev-unattended-automation": "npx tsx scripts/rick-dev-unattended-automation-smoke.ts",
     "audit:dev-unattended-automation": "npx tsx scripts/rick-dev-unattended-automation-audit.ts",
     "dev-orchestrator:wake": "npx tsx scripts/rick-dev-orchestrator-automation.ts --wake-reason=SCHEDULED",

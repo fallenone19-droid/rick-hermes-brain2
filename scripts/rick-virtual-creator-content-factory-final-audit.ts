@@ -18,7 +18,6 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import path from "node:path";
 import {
   ensureCanonicalRoadmap,
   getStage,
