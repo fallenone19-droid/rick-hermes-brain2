@@ -40,6 +40,18 @@ export type CompletedFingerprint = {
   diagnostics?: string[];
   fixStatus?: string;
   relatedPr?: number;
+  openaiReviewId?: string;
+  reviewedDiffHash?: string;
+  notes?: string;
+};
+
+/** Historical PRs closed as superseded (do not delete; discovery → ALREADY_COMPLETED). */
+export type SupersededPrRecord = {
+  pr: number;
+  status: "SUPERSEDED" | string;
+  REPLACED_BY: number;
+  CLOSED_SUPERSEDED_BY?: number;
+  title?: string;
   notes?: string;
 };
 
@@ -51,6 +63,9 @@ export type CompletedFingerprintRegistry = {
   fingerprints: CompletedFingerprint[];
   investigations?: CompletedFingerprint[];
   parkedHumanRefs?: string[];
+  completedPrs?: number[];
+  supersededPrs?: SupersededPrRecord[];
+  reconciliationNote?: string;
 };
 
 export type DiscoveryDispositionKind =

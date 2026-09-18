@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T12:03:41Z",
+  "updatedAt": "2026-09-18T13:00:00Z",
   "sourceSession": "night-shift__2026-09-18T02-04-03Z",
   "completedPrRange": [
     129,
-    141
+    146
   ],
   "fingerprints": [
     {
@@ -467,6 +467,80 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "openaiReviewId": "sup_307d7e078ff1a2fe",
       "reviewedDiffHash": "62db662cc6cdf996f4dfb0ad4e2239c08a69cfb2af99728d059affcd2126d894",
       "notes": "Do not rebuild the same duplicate-discovery guard as new work."
+    },
+    {
+      "fingerprintId": "fp-pr-143",
+      "kind": "TEST_ONLY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 143,
+      "mergeCommit": "9c6fd4197dfc17952c56029b2a4887cb717a171e",
+      "title": "fix(test): align phase12–15 skip-to-phase smoke with STRAY lock (#143)",
+      "taskIds": [
+        "NS-P9-003",
+        "PHASE12_FIX",
+        "PHASE15_ASSERTION_FIX"
+      ],
+      "stageId": "phase12-phase15-postmerge-closeout",
+      "nightShiftBacklogIds": [
+        "NS-P9-003"
+      ],
+      "remediationClass": "smoke_assert_align",
+      "rootCauseSignature": "FACTORY_STRAY_RE skip-to-phase still STRAY; smoke asserted non-STRAY",
+      "problemSignature": "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
+      "affectedFiles": [
+        "scripts/phase12-hybrid-smoke.ts",
+        "scripts/phase13-autonomy-smoke.ts",
+        "scripts/phase14-learn-smoke.ts",
+        "scripts/phase14-capability-audit.ts",
+        "scripts/phase15-command-smoke.ts",
+        "rick/reviews/phase12/RICK_HANDOFF__phase12-phase15-test-only-replacement__phase12-15-test-only-replacement__2026-09-18T12-20-36Z.md"
+      ],
+      "diagnostics": [
+        "smoke:phase12 FAIL skip-to-phase",
+        "smoke:phase15 FAIL skip-to-phase",
+        "stale !isFactoryStray(skip to phase N) assertions"
+      ],
+      "openaiReviewId": "sup_03fe60ee60706fc6",
+      "reviewedDiffHash": "717873a53026f7db496f390dc1d842915f2c771fced4fb48d98f288d42cd2fc0",
+      "notes": "TEST_ONLY replacement for MIXED PR #114. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+    },
+    {
+      "fingerprintId": "fp-pr-146",
+      "kind": "ORDINARY_BOUNDED_RELIABILITY_FIX",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 146,
+      "mergeCommit": "626c0ab741aae0fe2175176639fa323c93904c02",
+      "title": "fix(control-deck): migrate before OAuth env hydrate on first-run (NS-P13-001) (#146)",
+      "taskIds": [
+        "NS-P13-001"
+      ],
+      "stageId": "control-deck-first-run-fix",
+      "nightShiftBacklogIds": [
+        "NS-P13-001"
+      ],
+      "remediationClass": "startup_order_only",
+      "rootCauseSignature": "applyOAuthEnvFromStore invoked before runMigrations",
+      "problemSignature": "control_deck:first_run_fresh_db_no_such_table_settings",
+      "affectedFiles": [
+        "control-deck/server.js",
+        "control-deck/test/first-run.test.js"
+      ],
+      "diagnostics": [
+        "no such table: settings",
+        "applyOAuthEnvFromStore before runMigrations",
+        "control-deck first-run FAIL"
+      ],
+      "openaiReviewId": "sup_a4b36d71fe65ebf8",
+      "reviewedDiffHash": "b32eeaf4a084b4f150f6497ac2435c5fef133b5242e5969162aea92ba657ab45",
+      "notes": "STARTUP_ORDER_ONLY: removed module-top applyOAuthEnvFromStore; retained post-migration hydrate in boot(). Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION."
     }
   ],
   "investigations": [
@@ -495,21 +569,18 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
         "smoke:phase12 FAIL skip-to-phase",
         "smoke:phase15 FAIL skip-to-phase"
       ],
-      "fixStatus": "WAITING_HUMAN_PR_114",
-      "relatedPr": 114,
-      "notes": "Investigation completed; fix not completed until PR #114 human-merged."
+      "fixStatus": "COMPLETED",
+      "relatedPr": 143,
+      "notes": "Investigation completed; fix completed via PR #143 (PR #114 SUPERSEDED / REPLACED_BY=143)."
     }
   ],
   "parkedHumanRefs": [
-    "PR-114",
     "TI-D3",
     "TI-C2B",
     "PR-65",
     "NS-P2-004",
     "NS-P9-002",
-    "NS-P9-003",
     "NS-P9-004",
-    "NS-P13-001",
     "NS-P17-003",
     "NS-P18-002"
   ],
@@ -525,9 +596,21 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     137,
     138,
     140,
-    141
+    141,
+    143,
+    146
   ],
-  "reconciliationNote": "Added #140 (stage2-3-1 RoadmapStage typing) and #141 (fingerprint/discovery-guard). #139 not a Night Shift ordinary merge."
+  "supersededPrs": [
+    {
+      "pr": 114,
+      "status": "SUPERSEDED",
+      "REPLACED_BY": 143,
+      "CLOSED_SUPERSEDED_BY": 143,
+      "title": "fix(night-shift): align phase12–15 skip-to-phase smoke with STRAY lock (#114)",
+      "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
+    }
+  ],
+  "reconciliationNote": "DAYTIME BOOKKEEPING RECONCILIATION: PR #143 Phase12/15 COMPLETED (fp-pr-143; PR-114 SUPERSEDED); PR #146 NS-P13-001 COMPLETED (fp-pr-146). PARKED_HUMAN excludes PR-114, NS-P9-003, NS-P13-001. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint this reconciliation PR."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {
@@ -570,6 +653,19 @@ export function matchDiscoveryAgainstCompleted(
     };
   }
 
+  const superseded = COMPLETED_FINGERPRINT_REGISTRY.supersededPrs || [];
+  if (input.relatedPr && input.provesRegression !== true) {
+    const sup = superseded.find((s) => s.pr === input.relatedPr);
+    if (sup) {
+      return {
+        disposition: "ALREADY_COMPLETED",
+        matchedFingerprintId: `fp-pr-${sup.REPLACED_BY}`,
+        detail: `PR #${sup.pr} SUPERSEDED / REPLACED_BY=${sup.REPLACED_BY}`,
+        originalCompletedTask: `PR-${sup.REPLACED_BY}`,
+      };
+    }
+  }
+
   for (const inv of COMPLETED_FINGERPRINT_REGISTRY.investigations || []) {
     const sig =
       signatureHit(input.problemSignature, inv.problemSignature) ||
@@ -585,6 +681,25 @@ export function matchDiscoveryAgainstCompleted(
           matchedFingerprintId: inv.fingerprintId,
           detail: `Investigation completed; fix status=${inv.fixStatus}`,
           originalCompletedTask: inv.taskIds?.[0] || inv.fingerprintId,
+        };
+      }
+      // Fix completed — prefer merged fingerprint (supports REAL_REGRESSION).
+      if (input.provesRegression === true) {
+        continue;
+      }
+      const replacement = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.find(
+        (f) =>
+          f.pr &&
+          (signatureHit(input.problemSignature, f.problemSignature) ||
+            signatureHit(input.rootCauseSignature, f.rootCauseSignature) ||
+            filesOverlap(input.affectedFiles, f.affectedFiles)),
+      );
+      if (replacement) {
+        return {
+          disposition: "ALREADY_COMPLETED",
+          matchedFingerprintId: replacement.fingerprintId,
+          detail: `Matched completed PR #${replacement.pr} (investigation closed)`,
+          originalCompletedTask: replacement.taskIds?.[0] || `PR-${replacement.pr}`,
         };
       }
       return {
