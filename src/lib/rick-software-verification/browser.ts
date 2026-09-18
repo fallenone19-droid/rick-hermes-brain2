@@ -5,6 +5,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { redactSecretsInText, scrubKnownEnvSecrets } from "@/lib/rick-cyber/redact";
@@ -24,8 +25,7 @@ export function detectChrome(): BrowserAvailability {
   ].filter(Boolean) as string[];
   for (const p of candidates) {
     try {
-      // sync access via require fs
-      require("fs").accessSync(p);
+      fsSync.accessSync(p);
       return { ok: true, chromePath: p };
     } catch {
       /* next */

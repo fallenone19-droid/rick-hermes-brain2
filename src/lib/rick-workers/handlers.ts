@@ -58,7 +58,6 @@ async function writeArtifact(
 export async function runResearchHandler(
   ctx: HandlerContext,
 ): Promise<WorkerResult> {
-  const t0 = Date.now();
   const runRef = newWorkerId("rr_worker");
   const body = [
     `# Research Worker Result`,

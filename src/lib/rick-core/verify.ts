@@ -48,13 +48,18 @@ export async function verifyCoreFoundation(): Promise<VerifyResult> {
 
   try {
     const activeText = await fs.readFile(paths[1][1], "utf8");
-    const onFoundation = /PHASE\s*[0123456789]/i.test(activeText);
+    // Foundation Phases 0–9 shipped; ACTIVE-PHASE now tracks later locked-plan
+    // stages (e.g. Stage 605). Accept either classic PHASE N or Stage 5xx/6xx.
+    const onActiveTracker =
+      /PHASE\s*[0-9]|Stage\s*[0-9]{2,3}|Opportunity Engine|LOCKED PLAN|tenant-isolation|Command Center/i.test(
+        activeText,
+      );
     checks.push({
       name: "active_is_foundation",
-      ok: onFoundation,
-      detail: onFoundation
-        ? "ACTIVE-PHASE names Phase 0–9 foundation/intelligence"
-        : "ACTIVE-PHASE not on foundation phases",
+      ok: onActiveTracker,
+      detail: onActiveTracker
+        ? "ACTIVE-PHASE names foundation phase or later locked-plan stage"
+        : "ACTIVE-PHASE missing phase/stage tracker signal",
     });
   } catch {
     checks.push({

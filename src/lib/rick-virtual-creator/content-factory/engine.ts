@@ -17,7 +17,6 @@ import type {
   ContentIdea,
   ContentPackage,
   ContentStatus,
-  EvidenceLabel,
   ImagePromptPackage,
   RepairRecord,
   ScriptPackage,
