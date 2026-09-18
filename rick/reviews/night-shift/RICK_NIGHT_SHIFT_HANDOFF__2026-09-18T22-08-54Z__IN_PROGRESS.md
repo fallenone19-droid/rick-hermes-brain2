@@ -132,6 +132,7 @@ DESCRIPTION                      = Read-only inventory of worker/collaboration/m
 STARTING_STATE                   = READY
 FINAL_STATE                      = RUNNING
 BRANCH                           = cursor/night-shift-multiagent-inventory-8b32
+PR                               = 165
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
 
