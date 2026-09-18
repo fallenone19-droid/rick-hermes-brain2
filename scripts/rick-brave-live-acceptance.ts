@@ -220,7 +220,7 @@ async function main() {
       `page_content=${pages.length}`,
       `freshness=${run.freshnessAssessments?.length ?? 0}`,
       `conflicts=${run.conflicts?.length ?? 0}`,
-      `verification=${run.verification?.readinessStatus ?? "none"}`,
+      `verification=${run.verification?.status ?? "none"}`,
     ].join(" ");
 
     // 3) Opportunity live

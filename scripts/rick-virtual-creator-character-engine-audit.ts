@@ -9,7 +9,7 @@ function run(
   label: string,
   cmd: string,
   args: string[],
-  env?: NodeJS.ProcessEnv,
+  env?: Record<string, string>,
 ): number {
   console.log(`\n--- ${label} ---`);
   const r = spawnSync(cmd, args, {

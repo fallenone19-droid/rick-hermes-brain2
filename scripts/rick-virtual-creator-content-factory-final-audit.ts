@@ -104,7 +104,7 @@ function restoreCanonicalTree(): void {
 function runNpm(
   label: string,
   script: string,
-  env: NodeJS.ProcessEnv = {},
+  env: NodeJS.ProcessEnv = process.env,
 ): { ok: boolean; detail: string } {
   console.log(`\n=== regression: ${label} (${script}) ===`);
   const r = spawnSync("npm", ["run", script], {

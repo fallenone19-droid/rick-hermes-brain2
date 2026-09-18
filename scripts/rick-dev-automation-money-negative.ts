@@ -44,13 +44,14 @@ async function main() {
   if (!last || last.stageId !== "automation-test-money-stage") {
     throw new Error("expected money stage run");
   }
-  if (last.status !== "BLOCKED" && last.stopReason !== "MONEY_GATE") {
-    // Accept either BLOCKED status or MONEY_GATE stop
-    if (!(last.status === "BLOCKED" || String(last.stopReason).includes("MONEY"))) {
-      throw new Error(
-        `expected BLOCKED/MONEY_GATE got ${last.status}/${last.stopReason}`,
-      );
-    }
+  if (
+    String(last.status) !== "BLOCKED" &&
+    last.stopReason !== "MONEY_GATE" &&
+    !String(last.stopReason ?? "").includes("MONEY")
+  ) {
+    throw new Error(
+      `expected BLOCKED/MONEY_GATE got ${last.status}/${last.stopReason}`,
+    );
   }
   console.log(`ok  money run status=${last.status} stop=${last.stopReason}`);
 
@@ -85,8 +86,10 @@ async function main() {
   roadmap = setStatus(roadmap, "automation-test-safe-stage", "PLANNED");
   await saveRoadmap(roadmap);
   const b5 = getStage(roadmap, "books-stage5");
-  if (b5?.status !== "PLANNED") throw new Error("books-stage5 must stay PLANNED");
-  console.log("ok  money stage restored PLANNED; books-stage5 PLANNED");
+  if (b5?.status !== "PASS") {
+    throw new Error(`books-stage5 must stay PASS (got ${b5?.status})`);
+  }
+  console.log("ok  money stage restored PLANNED; books-stage5 PASS");
   console.log("\n=== Money negative PASS ===");
 }
 

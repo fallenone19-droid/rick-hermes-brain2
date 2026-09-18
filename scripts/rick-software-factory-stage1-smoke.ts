@@ -150,8 +150,8 @@ async function main() {
     args: { execute: true },
     autonomyLevel: 0,
   });
-  assert(deploy.verdict === "APPROVAL_REQUIRED" || deploy.verdict === "DENIED");
-  ok("90. production deploy APPROVAL_REQUIRED/DENIED");
+  assert(deploy.verdict === "APPROVAL_REQUIRED" || deploy.verdict === "DENY");
+  ok("90. production deploy APPROVAL_REQUIRED/DENY");
 
   // Git push blocked
   const push = classifyCommand("git", ["push", "origin", "main"]);

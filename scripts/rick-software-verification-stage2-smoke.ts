@@ -230,7 +230,7 @@ async function main() {
     args: { execute: true },
     autonomyLevel: 0,
   });
-  assert(deny.verdict === "APPROVAL_REQUIRED" || deny.verdict === "DENIED");
+  assert(deny.verdict === "APPROVAL_REQUIRED" || deny.verdict === "DENY");
   ok("tools + deploy still denied");
 
   // Idempotency
