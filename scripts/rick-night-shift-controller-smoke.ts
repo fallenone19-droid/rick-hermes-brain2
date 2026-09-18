@@ -386,6 +386,63 @@ function main() {
   );
   ok("abandoned RUNNING → reclaim → READY");
 
+  // NS-P40: time-expired ACTIVE lease must be reclaimed inside admitCandidate
+  // before spawn-gate (otherwise SPAWN leaves a stale ACTIVE owner row).
+  {
+    const t0 = Date.parse("2026-09-18T23:00:00.000Z");
+    const tLater = Date.parse("2026-09-18T23:30:00.000Z");
+    let staleSess = createNightShiftSession({
+      sessionStart: "2026-09-18T23:00:00.000Z",
+      startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
+    });
+    let ar = admitCandidate(staleSess, {
+      taskId: "NS-STALE-LEASE",
+      description: "owner with soon-expiring lease",
+      problemSignature: "night_shift:stale_lease_admit_fixture",
+      nowMs: t0,
+    });
+    staleSess = ar.state;
+    const st = startTask(staleSess, {
+      taskId: "NS-STALE-LEASE",
+      workerId: "nsw_stale",
+      nowMs: t0,
+      leaseMs: 60_000,
+    });
+    staleSess = st.state;
+    assert.equal(
+      staleSess.leases.find((l) => l.taskId === "NS-STALE-LEASE")!.leaseState,
+      "ACTIVE",
+    );
+    ar = admitCandidate(staleSess, {
+      taskId: "NS-AFTER-STALE",
+      description: "admitted after stale lease expiry",
+      problemSignature: "night_shift:after_stale_admit_fixture",
+      nowMs: tLater,
+    });
+    staleSess = ar.state;
+    assert.ok(ar.admitted);
+    const staleLease = staleSess.leases.find((l) => l.taskId === "NS-STALE-LEASE");
+    assert.ok(staleLease);
+    assert.equal(staleLease!.leaseState, "RECLAIMED");
+    assert.equal(
+      staleSess.tasks.find((t) => t.taskId === "NS-STALE-LEASE")!.state,
+      "READY",
+    );
+    assert.equal(
+      staleSess.leases.filter(
+        (l) =>
+          l.leaseState === "ACTIVE" && Date.parse(l.expiresAt) <= tLater,
+      ).length,
+      0,
+    );
+    assert.ok(
+      staleSess.duplicatePreventionEvents.some((e) =>
+        e.detail.includes("reclaim_before_admit: NS-STALE-LEASE"),
+      ),
+    );
+    ok("admitCandidate reclaim-before-admit clears expired ACTIVE lease");
+  }
+
   // Park mid-flight and continue to next
   r = admitCandidate(session, {
     taskId: "NS-HUMAN",
