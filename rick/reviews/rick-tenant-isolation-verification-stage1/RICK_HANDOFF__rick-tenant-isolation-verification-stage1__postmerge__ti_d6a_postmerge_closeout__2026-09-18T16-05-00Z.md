@@ -235,3 +235,41 @@ HANDOFF_VISIBLE_IN_FILES_CHANGED = YES
 CURRENT_STAGE                    = rick-tenant-isolation-verification-stage1/WAITING_HUMAN
 NEXT_ACTION                      = Michael decides TI-D6B via packet; no D6B impl without named APPROVE
 ```
+
+---
+
+# Handoff-dedup reclassification (same run — no second handoff)
+
+```
+CURRENT_PR                       = #156
+CURRENT_BRANCH                   = cursor/pr155-postmerge-ti-d6a-closeout-8b32
+CHANGE_CLASS                     = MECHANICAL_POST_MERGE_CLOSEOUT_PLUS_WORKFLOW_DOC_COMMENT
+IS_BOOKKEEPING_ONLY              = NO
+  reason: run-handoff.ts + AGENTS.md touched (workflow path / agent policy).
+  note: run-handoff.ts delta is COMMENT-ONLY — no executable semantics changed.
+ORDINARY_SOURCE_CHANGED          = NO
+WORKFLOW_SOURCE_CHANGED          = YES (comment-only; CONFIRM_COMMENT_ONLY=YES)
+SECURITY_POLICY_CHANGED          = NO
+AUTHORITY_POLICY_CHANGED         = NO
+OPENAI_REVIEW_REQUIRED           = YES (Stage 605 tip includes src/lib supervisor path)
+TESTS_REQUIRED                   = YES
+AUTO_MERGE_ELIGIBLE              = false
+HUMAN_MERGE_REQUIRED             = YES
+```
+
+## Dedup validation evidence
+
+```
+EXACTLY_ONE_CANONICAL            = PASS (count=1)
+NO_GENERIC_REPO_DUP              = PASS
+ARTIFACT_MIRROR_DOES_NOT_ADD_REPO_HANDOFF = PASS
+smoke:rick-run-handoff           = PASS (still artifacts-only writer)
+smoke:rick-night-shift-discovery-guard = PASS
+NIGHT_SHIFT_PATH_DOC             = PASS (AGENTS.md)
+smoke:rick-business-operations-gate-stage1 = PASS
+TI_D6A_STATUS                    = PASS
+TI_D6B–E                         = NOT_AUTHORIZED
+TI_C2B                           = DEFERRED_BLOCKED_BY_TI_D
+TENANT_ISOLATION_VERIFIED        = NO
+BUSINESS_OPERATIONS_GATE         = CLOSED
+```
