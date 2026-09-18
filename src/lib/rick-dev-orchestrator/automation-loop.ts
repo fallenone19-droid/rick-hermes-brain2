@@ -1107,7 +1107,9 @@ export async function runAutomationLoop(
                 : undefined,
             });
             stagesRun += 1;
-            lines.push(`post-merge stage run: ${stage.id} ok=${orch.ok}`);
+            lines.push(
+              `post-merge stage run: ${stage.id} packets=${orch.packets?.length ?? 0} runs=${orch.runs?.length ?? 0}`,
+            );
             roadmap = await loadEffectiveRoadmap(await ensureCanonicalRoadmap());
             const runs = await loadRuns();
             const last = runs[0];

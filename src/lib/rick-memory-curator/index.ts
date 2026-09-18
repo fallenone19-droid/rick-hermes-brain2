@@ -206,9 +206,6 @@ export function evaluateMemoryAuthority(
       reason: "memory_cannot_claim_verified_without_receipt",
     };
   }
-  if (record.authorityClaim === "VERIFIED_WITHOUT_RECEIPT" || !record.receiptId) {
-    // Explicit VERIFIED path only with receipt — already handled above for claim.
-  }
   if (
     record.freshness === "STALE" &&
     record.authorityClaim !== "NONE" &&

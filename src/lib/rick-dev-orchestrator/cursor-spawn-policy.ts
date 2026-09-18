@@ -90,9 +90,10 @@ export function decideCursorSpawn(opts: {
     };
   }
 
+  // All ResumeDecision variants handled above; keep fail-closed NO_WORK.
   return {
     spawnNewCursorAgent: false,
     reason: "NO_WORK",
-    detail: opts.resume.detail,
+    detail: "No Cursor spawn path for resume action",
   };
 }

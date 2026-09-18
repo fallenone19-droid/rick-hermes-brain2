@@ -36,7 +36,7 @@ export async function oppLiveResearch(opts: {
   const question =
     opts.question?.trim() ||
     `Current market activity and customer evidence for: ${
-      candidate?.title ?? candidate?.niche ?? project.seedQuestion
+      candidate?.title ?? project.seedQuestion
     }`;
 
   const status = await getBraveProviderStatus({
@@ -105,7 +105,7 @@ export async function oppLiveResearch(opts: {
   }
 
   const liveCount = research.evidence.filter((e) => e.dataKind === "LIVE").length;
-  const verification = research.verification?.readinessStatus ?? "n/a";
+  const verification = research.verification?.status ?? "n/a";
 
   return {
     research,

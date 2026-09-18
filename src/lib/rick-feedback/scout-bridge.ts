@@ -51,11 +51,7 @@ export async function scoutFeedbackCaution(
     blockBlindPromote = true;
     reasons.push("KILL_RECOMMENDED on record");
   }
-  if (
-    profile.latestAction === "REVISIT_RECOMMENDED" ||
-    (profile.validationStatus === "FAILED_VALIDATION" &&
-      profile.latestAction === "REVISIT_RECOMMENDED")
-  ) {
+  if (profile.latestAction === "REVISIT_RECOMMENDED") {
     reopenEligible = true;
     reasons.push("REVISIT_RECOMMENDED — meaningful new evidence path");
   }

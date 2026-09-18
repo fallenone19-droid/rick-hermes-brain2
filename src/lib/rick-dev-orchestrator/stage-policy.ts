@@ -132,7 +132,7 @@ export function canAutoContinue(opts: {
   if (next.moneyGate && !roadmap.infrastructureMoneyGateCleared) {
     return { ok: false, reason: "INFRASTRUCTURE_MONEY_GATE_NOT_CLEARED" };
   }
-  if (["etsy", "meta"].includes(next.lane) || next.status === "DEFERRED") {
+  if (["etsy", "meta"].includes(next.lane)) {
     return {
       ok: false,
       reason:
