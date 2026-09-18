@@ -2,7 +2,7 @@
  * Virtual Creator Character Engine audit — smoke + required regressions.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 function run(
@@ -59,7 +59,7 @@ function main(): void {
   }
 
   const pkg = JSON.parse(
-    require("node:fs").readFileSync(path.join(root, "package.json"), "utf8"),
+    readFileSync(path.join(root, "package.json"), "utf8"),
   ) as { scripts?: Record<string, string> };
   const scriptsOk =
     typeof pkg.scripts?.["smoke:virtual-creator-character-engine"] === "string" &&

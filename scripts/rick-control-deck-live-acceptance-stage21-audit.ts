@@ -36,10 +36,18 @@ const liveProbe = spawnSync(
   ],
   { cwd: process.cwd(), encoding: "utf8" },
 );
-let liveState: any = {};
+type LiveProbeState = {
+  YouTube?: string;
+  Facebook?: string;
+  TikTok?: string;
+  Etsy?: string;
+  any?: boolean;
+  rickBridge?: boolean;
+};
+let liveState: LiveProbeState = {};
 try {
   const line = (liveProbe.stdout || "").trim().split("\n").filter(Boolean).pop();
-  liveState = line ? JSON.parse(line) : {};
+  liveState = line ? (JSON.parse(line) as LiveProbeState) : {};
 } catch {
   liveState = {};
 }
