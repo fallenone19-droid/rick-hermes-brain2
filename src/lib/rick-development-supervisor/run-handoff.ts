@@ -1,6 +1,12 @@
 /**
- * Permanent Rick run handoff — unique immutable Markdown artifact for Michael.
- * Written ONLY under /opt/cursor/artifacts (never into reviewed source tree by default).
+ * Permanent Rick run handoff — unique immutable Markdown for Michael.
+ *
+ * CANONICAL RULE: exactly ONE handoff per run.
+ * Prefer repository-tracked:
+ *   rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__<runId>__<timestamp>.md
+ *   (post-merge: ...__postmerge__<runId>__...)
+ * Optional: mirror that SAME file under /opt/cursor/artifacts.
+ * Do NOT also write a second generic "Rick Run Handoff" for the same run.
  * Artifact generation must NOT alter reviewed source diff/hash.
  */
 import fs from "node:fs/promises";

@@ -35,11 +35,21 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 ## Permanent run handoff (every Cursor/Rick run)
 
-Every run — PASS, WAITING_HUMAN, BLOCK, ESCALATE, provider failure, merge waiting, post-merge, registration, review-packet — must emit a **unique immutable** Markdown handoff under `/opt/cursor/artifacts/`:
+Every run — PASS, WAITING_HUMAN, BLOCK, ESCALATE, provider failure, merge waiting, post-merge, registration, review-packet — must emit **exactly one** canonical repository-tracked Markdown handoff:
 
-`RICK_HANDOFF__<stageId>__<runId>__<timestamp>.md`
+`rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__<runId>__<timestamp>.md`
 
-Use `writeRickRunHandoff` / `writeRickRunAudit` (reporting layer only). Do **not** rely only on fixed `RICK_RUN_AUDIT.md`. Artifact generation must **not** alter reviewed source diff/hash. End-of-run print:
+Post-merge closeout naming:
+
+`rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__postmerge__<runId>__<timestamp>.md`
+
+Night Shift naming:
+
+`rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__<sessionStart>__<sessionEnd>.md`
+
+**One handoff per run.** Do **not** also create a second generic “Rick Run Handoff” for the same run. Supporting docs (`*_HUMAN_DECISION_PACKET.md`, `*_CLOSEOUT.md`, `*_AUDIT.*`, design docs, test evidence) are allowed and are **not** handoffs.
+
+An `/opt/cursor/artifacts/` copy of that **same** canonical file is optional. Artifact generation must **not** alter reviewed source diff/hash. Prefer `writeRickRunHandoff` / `writeRickRunAudit` only when they write/mirror the single canonical handoff — never a parallel second handoff. End-of-run print:
 
 ```
 HANDOFF FILE: <exact unique .md path>
@@ -47,7 +57,6 @@ HUMAN ATTENTION REQUIRED: YES/NO
 CURRENT STAGE: <stageId/status>
 NEXT ACTION: <one-line next action>
 ```
-
 ## Do not
 
 - Commit API keys or accept keys pasted in chat
