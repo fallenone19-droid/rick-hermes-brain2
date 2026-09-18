@@ -17,7 +17,7 @@ BRANCH = cursor/pr153-postmerge-ti-d5-closeout-8b32
 PR = https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/154
 PR_STATE = OPEN_DRAFT
 BASE_COMMIT = 0d9762e33c1fb068d07c4bff724c1d9c205d85a4
-HEAD_COMMIT = (this bookkeeping PR tip — updated when this handoff commits)
+HEAD_COMMIT = 12e6b3e9205dc153c49991a38535fca8f9a92a54
 ```
 
 ---
