@@ -97,7 +97,12 @@ export class FixtureReviewProvider implements ReviewProvider {
     let scoreChangesAccepted = true;
     let mayAutoApproveNextStage = false;
     let humanActionRequired = false;
-    const issues = [...parsed.evidence]
+    const issues: Array<{
+      code: string;
+      severity: "info" | "warn" | "error" | "blocker";
+      message: string;
+      evidence?: string[];
+    }> = [...parsed.evidence]
       .filter((e) => e.result === "FAIL")
       .map((e) => ({
         code: "EVIDENCE_FAIL",
