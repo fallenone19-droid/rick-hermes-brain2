@@ -32,8 +32,11 @@ LIVE_EXECUTION_COMMIT            = 249d9269ad8066a258e71376bed5a40d4c6b7c70
 LIVE_EXECUTION_TREE              = ab3b3ac0efaeb183b53df5225af4faf149b94a55
 LIVE_EXECUTION_BRANCH            = cursor/pr158-postmerge-ti-d6b-closeout-8b32 (checkout of main@dcecfa7; repair not yet committed)
 LIVE_EXECUTION_OCCURRED_BEFORE_OR_AFTER_REPAIR = BEFORE_REPAIR
-REPAIR_COMMIT                    = (this PR tip — see HEAD after commit)
-REPAIR_FILES_CHANGED             = d6b-ops.ts, d6b-preflight.ts (+ repair smoke, closeout docs)
+REPAIR_COMMIT                    = fd1a3d989f5dd9a75af3efca1b7e050db6a02ea2 (source) / tip 2a506d840f5dde39b42d38de053bd8192be78268 (recon docs+smoke)
+REPAIR_FILES_CHANGED             = d6b-ops.ts, d6b-preflight.ts, d6b-repair-smoke.ts, package.json, closeout/handoff docs
+CURRENT_PR                       = 159
+CURRENT_HEAD                     = 2a506d840f5dde39b42d38de053bd8192be78268
+CURRENT_BASE                     = dcecfa78922c20b49d7cae2d49aa8eb229e48879
 
 DID_LIVE_D6B_EXECUTE_USING_PR158_REVIEWED_CODE = YES
 DID_LIVE_D6B_EXECUTE_USING_POSTMERGE_REPAIR_CODE = NO
