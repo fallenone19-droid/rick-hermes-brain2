@@ -10,13 +10,13 @@ import type {
 } from "./types";
 
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
-  {
+{
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T11:55:00.000Z",
+  "updatedAt": "2026-09-18T12:03:41Z",
   "sourceSession": "night-shift__2026-09-18T02-04-03Z",
   "completedPrRange": [
     129,
-    138
+    141
   ],
   "fingerprints": [
     {
@@ -399,6 +399,74 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
         "books-stage7 expected PASS vs fixture PLANNED",
         "books-stage6 expected APPROVED vs durable PASS"
       ]
+    },
+    {
+      "fingerprintId": "fp-pr-140",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 140,
+      "mergeCommit": "e9ca21f882264982bfebefc178294ef7dd0bc556",
+      "title": "chore(lint): prefer-const + RoadmapStage typing in ordinary scripts (#140)",
+      "taskIds": [
+        "NS-P18-001"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P18-001"
+      ],
+      "remediationClass": "tsc_typing",
+      "rootCauseSignature": "eslint:no-explicit-any baseStage return in stage2-3-1-smoke",
+      "problemSignature": "ordinary_typing:stage2_3_1_baseStage_any_to_RoadmapStage",
+      "affectedFiles": [
+        "scripts/rick-dev-automation-stage2-3-1-smoke.ts"
+      ],
+      "diagnostics": [
+        "@typescript-eslint/no-explicit-any",
+        "baseStage(): any"
+      ],
+      "openaiReviewId": "sup_e292dacdb11d1581",
+      "reviewedDiffHash": "8767f289137495afbba9d3fbe42059548259383530f0573c642e44403b77482b"
+    },
+    {
+      "fingerprintId": "fp-pr-141",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 141,
+      "mergeCommit": "cf7a884e8b1511b75eb7d226f68d8b46d6a01a37",
+      "title": "chore(night-shift): retire #129\u2013#138 from active plan; add discovery guard (#141)",
+      "taskIds": [
+        "NS-PLAN-CLEANUP-129-138"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-PLAN-CLEANUP-129-138"
+      ],
+      "remediationClass": "duplicate_discovery_guard",
+      "rootCauseSignature": "night-shift:missing_completed_fingerprints_for_merged_ordinary_prs",
+      "problemSignature": "ordinary_bookkeeping:night_shift_completed_fingerprint_registry_and_discovery_guard",
+      "affectedFiles": [
+        "package.json",
+        "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
+        "scripts/rick-night-shift-discovery-guard-smoke.ts",
+        "src/lib/rick-night-shift/completed-fingerprints.ts",
+        "src/lib/rick-night-shift/index.ts",
+        "src/lib/rick-night-shift/types.ts"
+      ],
+      "diagnostics": [
+        "active plan still listed completed #129-#138",
+        "rediscovery recreating equivalent ordinary tasks"
+      ],
+      "openaiReviewId": "sup_307d7e078ff1a2fe",
+      "reviewedDiffHash": "62db662cc6cdf996f4dfb0ad4e2239c08a69cfb2af99728d059affcd2126d894",
+      "notes": "Do not rebuild the same duplicate-discovery guard as new work."
     }
   ],
   "investigations": [
@@ -444,7 +512,22 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     "NS-P13-001",
     "NS-P17-003",
     "NS-P18-002"
-  ]
+  ],
+  "completedPrs": [
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    140,
+    141
+  ],
+  "reconciliationNote": "Added #140 (stage2-3-1 RoadmapStage typing) and #141 (fingerprint/discovery-guard). #139 not a Night Shift ordinary merge."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {
