@@ -94,10 +94,26 @@ HASH_MATCH                       = PASS
 TASK_ID                          = NS-P21-001
 DESCRIPTION                      = Ordinary merge pipeline failure transitions + discovery perf + runbook
 STARTING_STATE                   = READY
-FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
+FINAL_STATE                      = PARKED_HUMAN (waiting stack merge + token)
 BRANCH                           = cursor/night-shift-pipeline-perf-hygiene-8b32
 PR                               = 163
+HEAD                             = b6b3759a7c5008d7d39ac4474c2c5dd019acfcb8
+OPENAI_REVIEW_ID                 = sup_1dc3619b536567af
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = c73b9699ff6988e5c0df29bdc027042389caadfd45d5e9acda2bde8dca891e2b
+HASH_MATCH                       = PASS
 PERF                             = discovery ~0.011ms/op; taskId index ~54x vs full match
+```
+
+### NS-P22-001 — Tooling/state consistency + D6C packet read-only (Phases 10 / 14 / 15)
+
+```
+TASK_ID                          = NS-P22-001
+DESCRIPTION                      = Sync fingerprint mirrors; state consistency audit; D6C packet completeness read-only
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-tooling-state-hygiene-8b32
+D6C_PACKET_READONLY_AUDIT        = PASS (all completeness checks)
 ```
 
 ## NON-ACTIONS (session-wide)
