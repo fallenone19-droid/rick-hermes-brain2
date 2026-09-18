@@ -63,7 +63,8 @@ import { tiktokAuthorizeUrl, tiktokHandleCallback, tiktokOAuthReady } from "./li
 import { attemptLiveAcceptance, runLiveAcceptanceSweep } from "./lib/live-acceptance.js";
 
 loadEnvFile();
-applyOAuthEnvFromStore();
+// NS-P13-001: do NOT call applyOAuthEnvFromStore() here — settings table does not
+// exist until boot() → runMigrations(). Premature top-level hydrate crashes fresh installs.
 
 const ROOT = appRoot();
 const PUBLIC = path.join(ROOT, "public");
