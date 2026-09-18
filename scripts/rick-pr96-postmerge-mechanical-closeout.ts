@@ -121,7 +121,7 @@ async function main() {
 
   await saveRoadmap(roadmap);
 
-  const ctrl = await loadControllerState();
+  let ctrl = await loadControllerState();
   ctrl.phase = "WAITING_HUMAN";
   ctrl.activeStageId = null;
   ctrl.activeRunId = null;

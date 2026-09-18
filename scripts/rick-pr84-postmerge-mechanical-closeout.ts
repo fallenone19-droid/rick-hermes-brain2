@@ -89,7 +89,7 @@ async function main() {
   bog.notes = `${bog.notes || ""} | PR#84 post-merge PASS merge=${MERGE_COMMIT} review=${REVIEW_ID} hash=${APPROVED_HASH} NEXT=${NEXT} WAITING_HUMAN (do not implement).`;
   await saveRoadmap(roadmap);
 
-  const ctrl = await loadControllerState();
+  let ctrl = await loadControllerState();
   ctrl.phase = "WAITING_HUMAN";
   ctrl.activeStageId = null;
   ctrl.activeRunId = null;
