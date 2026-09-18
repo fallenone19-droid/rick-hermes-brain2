@@ -188,6 +188,44 @@ export function reloadSessionAndReclaim(opts: {
   };
 }
 
+/**
+ * In-memory reclaim then optional durable persist (for crash-restart hooks).
+ */
+export function reclaimAbandonedWorkersAndPersist(opts: {
+  session: NightShiftSessionState;
+  filePath?: string | null;
+  nowMs?: number;
+}): {
+  session: NightShiftSessionState;
+  reclaimed: string[];
+  saved: boolean;
+  reason: string;
+} {
+  const { state, reclaimed } = reclaimAbandonedWorkers(
+    opts.session,
+    opts.nowMs,
+  );
+  if (!opts.filePath) {
+    return {
+      session: state,
+      reclaimed,
+      saved: false,
+      reason: reclaimed.length ? "reclaimed_memory_only" : "no_stale_memory_only",
+    };
+  }
+  const saved = saveSessionFile(opts.filePath, state);
+  return {
+    session: state,
+    reclaimed,
+    saved: saved.ok,
+    reason: saved.ok
+      ? reclaimed.length
+        ? "reclaimed_and_saved"
+        : "saved_no_stale"
+      : `reclaim_ok_save_failed:${saved.reason}`,
+  };
+}
+
 export function findCanonicalHandoff(repoRoot: string): string | null {
   const dir = path.join(repoRoot, "rick/reviews/night-shift");
   if (!fs.existsSync(dir)) return null;

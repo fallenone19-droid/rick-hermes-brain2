@@ -370,8 +370,30 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P34-001
 DESCRIPTION                      = Remove unused evaluateSpawnGate import after WithLeases wire; ledger NS-P32/P33 closeout
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-ledger-p33-closeout-8b32
+PR                               = 176
+HEAD                             = 4994e7be3cd432d5e3ac58d4f34dab12cce8bfe4
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_bfe1139f3a2e80fc
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 5a284eeec4764238825669044fd2e96af70bb313fe39401b133cd5c1f84baa7e
+FINAL_DIFF_HASH                  = 5a284eeec4764238825669044fd2e96af70bb313fe39401b133cd5c1f84baa7e
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (33)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P35-001 — reclaimAbandonedWorkersAndPersist helper (Phases 3/4)
+
+```
+TASK_ID                          = NS-P35-001
+DESCRIPTION                      = One-call reclaim + durable saveSessionFile for crash restart hooks
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-reclaim-persist-hook-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
 SAFE_CLASS                       = ordinary-bounded-development

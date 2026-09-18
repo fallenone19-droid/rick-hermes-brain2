@@ -95,6 +95,7 @@ export {
   loadSessionFile,
   saveSessionFile,
   reloadSessionAndReclaim,
+  reclaimAbandonedWorkersAndPersist,
   findCanonicalHandoff,
   loadNightShiftStatus,
 } from "./status";
