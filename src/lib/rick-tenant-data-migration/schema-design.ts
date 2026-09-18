@@ -650,7 +650,7 @@ export const SCHEMA_VERSION_DESIGN = Object.freeze({
 export const APPROVAL_KEY_WALL = Object.freeze({
   APPROVAL_KEY_SCHEMA_SHAPE: "DESIGNED_IN_D2" as const,
   APPROVAL_KEY_SEMANTICS: "DESIGNED_IN_D4" as const,
-  LEGACY_KEY_RECONCILIATION: "DEFERRED_TO_TI_D5" as const,
+  LEGACY_KEY_RECONCILIATION: "DESIGNED_IN_D5" as const,
 });
 
 export const AUDIT_IMMUTABILITY = Object.freeze({

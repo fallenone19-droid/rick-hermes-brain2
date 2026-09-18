@@ -60,8 +60,11 @@ export function auditD2Scope(): {
   ) {
     failures.push("D4 lock invalid");
   }
-  if (locks.TI_D5_HISTORICAL_RECONCILIATION !== "NOT_AUTHORIZED") {
-    failures.push("D5 must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D5_HISTORICAL_RECONCILIATION !== "APPROVED" &&
+    locks.TI_D5_HISTORICAL_RECONCILIATION !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("D5 lock invalid");
   }
   if (locks.TI_D6_MIGRATION_EXECUTION !== "NOT_AUTHORIZED") {
     failures.push("D6 must remain NOT_AUTHORIZED");
@@ -116,7 +119,8 @@ export function auditD2Scope(): {
   }
 
   const d5d6Pass =
-    locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" &&
+    (locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" ||
+      locks.TI_D5_HISTORICAL_RECONCILIATION === "APPROVED") &&
     locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED";
 
   const ok = failures.length === 0;
