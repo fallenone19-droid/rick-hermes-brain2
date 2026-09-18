@@ -269,6 +269,7 @@
     "audit:rick-tenant-data-migration-d6b-preflight": "npx tsx scripts/rick-tenant-data-migration-d6b-preflight-audit.ts",
     "smoke:rick-tenant-data-migration-d6b": "npx tsx scripts/rick-tenant-data-migration-d6b-smoke.ts",
     "audit:rick-tenant-data-migration-d6b": "npx tsx scripts/rick-tenant-data-migration-d6b-audit.ts",
+    "smoke:rick-tenant-data-migration-d6b-repair": "npx tsx scripts/rick-tenant-data-migration-d6b-repair-smoke.ts",
     "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts"
   },
   "dependencies": {

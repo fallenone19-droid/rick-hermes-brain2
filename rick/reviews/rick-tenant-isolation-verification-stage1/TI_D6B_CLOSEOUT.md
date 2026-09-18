@@ -1,9 +1,10 @@
 # TI-D6B CLOSEOUT — CONTROL CENTER app.db SCHEMA MIGRATION
 
-**Status:** PASS  
+**Status:** LIVE PASS · CLOSEOUT PENDING_REPAIR_RECONCILIATION  
 **Stage:** `rick-tenant-isolation-verification-stage1` (sequence 605)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
-**Closed:** 2026-09-18 (post PR #158 human merge + live DDL)
+**Live DDL:** 2026-09-18 (post PR #158 human merge)  
+**Repair reconciliation:** awaiting human merge of executor repair (PR #159)
 
 ```
 TI_D1_STATUS                       = PASS
@@ -14,8 +15,8 @@ TI_D5_STATUS                       = PASS
 TI_D6A_STATUS                      = PASS
 TI_D6A_CLOSEOUT_STATUS             = PASS
 TI_D6B_AUTHORIZATION               = APPROVED_SCHEMA_MIGRATION_ONLY
-TI_D6B_STATUS                      = PASS
-TI_D6B_CLOSEOUT_STATUS             = PASS
+TI_D6B_LIVE_EXECUTION_STATUS       = PASS
+TI_D6B_CLOSEOUT_STATUS             = PENDING_REPAIR_RECONCILIATION
 TI_D6B_VERSION                     = d6b-schema-migration-v1
 CHECK_ENFORCEMENT_MECHANISM        = APPLICATION_VALIDATION_PLUS_SCHEMA_GATE
 TI_D6C_STATUS                      = NOT_AUTHORIZED
@@ -38,6 +39,17 @@ REAL_HISTORICAL_BACKFILL           = NO
 STAGE_605_STATUS                   = WAITING_HUMAN
 ```
 
+## Live-execution code identity
+
+```
+DID_LIVE_D6B_EXECUTE_USING_PR158_REVIEWED_CODE = YES
+DID_LIVE_D6B_EXECUTE_USING_POSTMERGE_REPAIR_CODE = NO
+LIVE_EXECUTION_COMMIT            = 249d9269ad8066a258e71376bed5a40d4c6b7c70
+LIVE_EXECUTION_TREE              = ab3b3ac0efaeb183b53df5225af4faf149b94a55
+LIVE_EXECUTION_OCCURRED_BEFORE_OR_AFTER_REPAIR = BEFORE_REPAIR
+```
+
+Live DDL applied under PR #158 reviewed `d6b-ops` (which called `validateMigratedCopy(live)` after COMMIT and threw). Repair removes that call and adds idempotent v3 skip + preflight v2-seed. Repair must be OpenAI-reviewed and human-merged before closeout is complete.
 ## PR #158 merge verification
 
 ```
@@ -124,9 +136,12 @@ Includes D6B (+preflight) smoke/audit, D1–D6A, security, autonomy, approval, m
 TI_D6B_COMPLETION_FINGERPRINT = fp-pr-158
 TI_D6B_PR                     = 158
 TI_D6B_MERGE_COMMIT           = dcecfa78922c20b49d7cae2d49aa8eb229e48879
+TI_D6B_CLOSEOUT_STATUS        = PENDING_REPAIR_RECONCILIATION
 ```
 
 ## Next
 
-Prepare `TI_D6C_HUMAN_DECISION_PACKET.md` (PACKET / REVIEW ONLY).  
-Do **not** implement TI-D6C without a new named APPROVE.
+Human-merge executor repair PR #159 after OpenAI APPROVE + exact hash.  
+Post-merge verify repair tip.  
+Only then mark `TI_D6B_CLOSEOUT_STATUS=PASS`.  
+`TI_D6C_HUMAN_DECISION_PACKET.md` remains PACKET ONLY — do **not** implement TI-D6C.
