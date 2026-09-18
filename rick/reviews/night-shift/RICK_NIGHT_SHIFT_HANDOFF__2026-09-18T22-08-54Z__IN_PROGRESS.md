@@ -216,11 +216,32 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P27-001
 DESCRIPTION                      = resumePipelineAfterRepair drives same-candidate retest/re-review to DONE
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-pipeline-repair-resume-8b32
+PR                               = 169
+HEAD                             = 9c9f921258be56b905495bf8f7da4085c9b4c358
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_045b7936833fdd73
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 9d9d0203e8ac32babddfc25f9cec606649c6993e086465ec69776d9d9481110b
+FINAL_DIFF_HASH                  = 9d9d0203e8ac32babddfc25f9cec606649c6993e086465ec69776d9d9481110b
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (11)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P28-001 — Session/backlog observability sync (Phases 11/14)
+
+```
+TASK_ID                          = NS-P28-001
+DESCRIPTION                      = Sync RICK_NIGHT_SHIFT_SESSION.json + ACTIVE_BACKLOG to stack #161–#169; remove NS-P13-001 from rediscovery
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-backlog-mirror-hygiene-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (11)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
