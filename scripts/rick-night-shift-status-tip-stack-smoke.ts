@@ -1,0 +1,23 @@
+#!/usr/bin/env npx tsx
+/** NS-P56: status/CC expose tipStackPr + mergeStackParked from STATE.json */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
+
+const st = JSON.parse(
+  fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
+);
+assert.equal(typeof st.TIP_STACK_PR, "number");
+assert.equal(typeof st.TIP_STACK_HEAD, "string");
+assert.equal(typeof st.MERGE_STACK_PARKED, "string");
+
+const snap = loadNightShiftStatus();
+assert.equal(snap.tipStackPr, st.TIP_STACK_PR);
+assert.equal(snap.tipStackHead, st.TIP_STACK_HEAD);
+assert.equal(snap.mergeStackParked, st.MERGE_STACK_PARKED);
+assert.ok(snap.tipStackPr! >= 161);
+console.log(
+  `ok  tipStackPr=#${snap.tipStackPr} head=${String(snap.tipStackHead).slice(0, 8)} parked=${snap.mergeStackParked}`,
+);
+
+console.log("\n=== night-shift status tip-stack smoke PASS ===");

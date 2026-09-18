@@ -840,11 +840,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P55-001
 DESCRIPTION                      = Document perf baseline in runbook; refresh STATE_CONSISTENCY_AUDIT to tip #196
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-runbook-perf-baseline-8b32
+PR                               = #197
+HEAD                             = d5e614e4c924427dede0cbdc44e6658229ec3f0a
+BASE                             = cursor/night-shift-perf-baseline-artifact-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_d993ed37102290e7
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 02d4a0e7197b01598d78647472652c5decb8ddc6b59c35122e675967a2107898
+FINAL_DIFF_HASH                  = 02d4a0e7197b01598d78647472652c5decb8ddc6b59c35122e675967a2107898
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-state-consistency-docs PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P56-001 — Status tip-stack observability (Phase 11)
+
+```
+TASK_ID                          = NS-P56-001
+DESCRIPTION                      = Expose tipStackPr / tipStackHead / mergeStackParked on status + CC
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-status-tip-stack-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-state-consistency-docs PASS
+TESTS                            = smoke:rick-night-shift-status-tip-stack PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
