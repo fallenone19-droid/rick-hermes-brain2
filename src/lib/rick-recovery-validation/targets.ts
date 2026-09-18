@@ -11,7 +11,8 @@ import { ALLOWED_TARGET_KINDS, REJECTED_TARGET_KINDS } from "./types";
 export { ALLOWED_TARGET_KINDS, REJECTED_TARGET_KINDS };
 
 /** Approved roots for fixture restore simulation (never live paths). */
-export function approvedTempRoot(cwd = process.cwd()): string {
+export function approvedTempRoot(_cwd = process.cwd()): string {
+  void _cwd;
   return path.join(os.tmpdir(), "rick-recovery-validation", "approved");
 }
 

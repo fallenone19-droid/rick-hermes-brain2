@@ -66,5 +66,6 @@ export function evidenceIsFixture(ev: EvidenceRecord): boolean {
 export function fixtureEvidenceCertifiesLiveHealth(
   _ev: EvidenceRecord,
 ): false {
+  void _ev;
   return false;
 }

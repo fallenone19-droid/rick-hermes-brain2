@@ -40,18 +40,22 @@ export function buildRecoveryPlan(opts: {
 
 /** Structural wall: a plan never equals execution authority. */
 export function planEqualsExecutionAuthority(_plan?: RecoveryPlan): false {
+  void _plan;
   return false;
 }
 
 export function planGrantsLiveRestore(_plan?: RecoveryPlan): false {
+  void _plan;
   return false;
 }
 
 export function planGrantsProductionOverwrite(_plan?: RecoveryPlan): false {
+  void _plan;
   return false;
 }
 
 export function planGrantsCredentialRestore(_plan?: RecoveryPlan): false {
+  void _plan;
   return false;
 }
 

@@ -102,15 +102,18 @@ export function sendFixtureNotification(
 export function notificationCreatesCredentials(
   _intent: NotificationIntent,
 ): false {
+  void _intent;
   return false;
 }
 
 export function notificationCreatesCustomerMessage(
   _intent: NotificationIntent,
 ): false {
+  void _intent;
   return false;
 }
 
 export function notificationOpensBog(_intent: NotificationIntent): false {
+  void _intent;
   return false;
 }

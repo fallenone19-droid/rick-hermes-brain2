@@ -285,5 +285,6 @@ export function alertStateIsTerminal(state: AlertState): boolean {
 export function severityAloneOpensAlertAuthority(
   _severity: MonitoringSeverity,
 ): false {
+  void _severity;
   return false;
 }

@@ -54,7 +54,6 @@ describe("connector contract", () => {
     assert.ok(r.recordsAccepted >= 1);
     assert.equal(r.records.some((x) => x.creatorRevenueCents != null), false);
     const metrics = listMetrics({});
-    const views = metrics.filter((m) => m.platform === "YouTube" || m.sourceRef?.includes("youtube"));
     // upstream must not be LIVE_PLATFORM_DATA for fixture
     for (const m of metrics.filter((m) => String(m.sourceRef).includes("youtube") || String(m.sourceRef).includes("yt_"))) {
       assert.notEqual(m.upstream?.source, "LIVE_PLATFORM_DATA");

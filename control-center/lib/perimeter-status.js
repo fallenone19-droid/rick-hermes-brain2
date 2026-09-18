@@ -17,6 +17,7 @@ export const PERIMETER_MUTATION_CONTROLS_FORBIDDEN = [
 
 /** Always deny — HP-B has no mutation path. */
 export function perimeterMutationActionAllowed(_action) {
+  void _action;
   return false;
 }
 
