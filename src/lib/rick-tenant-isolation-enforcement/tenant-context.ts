@@ -9,7 +9,6 @@ import type {
 import { DEFAULT_TENANT_NAMESPACE } from "./types";
 import { denyDetail } from "./mismatch";
 import { isTrustedTenantContext } from "./trusted-context";
-import { validateTenantKnown } from "./validation";
 
 export {
   DEFAULT_TENANT_NAMESPACE,

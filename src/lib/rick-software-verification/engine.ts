@@ -140,8 +140,9 @@ async function runBrowserStep(
   browser: LocalBrowserSession,
   baseUrl: string,
   step: VerificationStep,
-  app: AppHandle | null,
+  _app: AppHandle | null,
 ): Promise<StepResult> {
+  void _app;
   const t0 = Date.now();
   try {
     switch (step.type) {

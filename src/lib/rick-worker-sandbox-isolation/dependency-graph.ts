@@ -39,14 +39,6 @@ function resolveImport(
   return null;
 }
 
-function listWsBSources(): string[] {
-  if (!fs.existsSync(WS_B_ROOT)) return [];
-  return fs
-    .readdirSync(WS_B_ROOT)
-    .filter((f) => f.endsWith(".ts"))
-    .map((f) => path.join(WS_B_ROOT, f));
-}
-
 /**
  * BFS import graph from WS-B public entry (index.ts + read-only-facade.ts).
  * Does NOT follow into node_modules. Caps depth for safety.
