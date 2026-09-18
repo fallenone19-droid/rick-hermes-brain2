@@ -1,6 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
- * Night Shift discovery-guard smoke — duplicate prevention for completed #129–#138.
+ * Night Shift discovery-guard smoke — durable completed fingerprints.
+ * Reconciled for PR #143 (Phase12/15) + PR #146 (NS-P13-001).
+ * BOOKKEEPING_ONLY closeouts are NOT fingerprinted as new engineering.
  */
 import assert from "node:assert/strict";
 import {
@@ -18,14 +20,16 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 12);
-  ok("registry loads 12 completed fingerprints (#129–#138, #140, #141)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 14);
+  ok("registry loads 14 completed fingerprints (#129–#138, #140, #141, #143, #146)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
   );
-  assert.deepEqual(prs, [129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141]);
-  ok("completed PRs include 129–138 plus 140–141");
+  assert.deepEqual(prs, [
+    129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 146,
+  ]);
+  ok("completed PRs include 143 and 146");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -85,14 +89,62 @@ function main() {
     problemSignature: "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
     relatedPr: 114,
   });
-  assert.equal(phase12.disposition, "PARKED_HUMAN");
-  ok("Phase12/PR #114 → PARKED_HUMAN (investigation done, fix waiting)");
+  assert.equal(phase12.disposition, "ALREADY_COMPLETED");
+  assert.equal(phase12.matchedFingerprintId, "fp-pr-143");
+  ok("Phase12/PR #114 superseded → ALREADY_COMPLETED (#143)");
+
+  const phase12Sig = matchDiscoveryAgainstCompleted({
+    problemSignature: "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
+    affectedFiles: [
+      "scripts/phase12-hybrid-smoke.ts",
+      "scripts/phase15-command-smoke.ts",
+    ],
+  });
+  assert.equal(phase12Sig.disposition, "ALREADY_COMPLETED");
+  ok("Phase12/15 stale assertion signature → ALREADY_COMPLETED");
 
   const inv = COMPLETED_FINGERPRINT_REGISTRY.investigations?.[0];
   assert.ok(inv);
   assert.equal(inv?.fingerprintId, "fp-phase12-investigation");
-  assert.equal(inv?.fixStatus, "WAITING_HUMAN_PR_114");
-  ok("PHASE12_INVESTIGATION completed; PHASE12_FIX waiting PR #114");
+  assert.equal(inv?.fixStatus, "COMPLETED");
+  ok("PHASE12_INVESTIGATION + PHASE12_FIX COMPLETED via #143");
+
+  const nsP13 = matchDiscoveryAgainstCompleted({
+    taskId: "NS-P13-001",
+    problemSignature: "control_deck:first_run_fresh_db_no_such_table_settings",
+    rootCauseSignature: "applyOAuthEnvFromStore invoked before runMigrations",
+    affectedFiles: ["control-deck/server.js"],
+    diagnostics: ["no such table: settings"],
+  });
+  assert.equal(nsP13.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP13.matchedFingerprintId, "fp-pr-146");
+  ok("NS-P13-001 first-run crash → ALREADY_COMPLETED (#146)");
+
+  const parked = COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || [];
+  assert.ok(!parked.includes("PR-114"));
+  assert.ok(!parked.includes("NS-P9-003"));
+  assert.ok(!parked.includes("NS-P13-001"));
+  assert.deepEqual(
+    [...parked].sort(),
+    [
+      "NS-P17-003",
+      "NS-P18-002",
+      "NS-P2-004",
+      "NS-P9-002",
+      "NS-P9-004",
+      "PR-65",
+      "TI-C2B",
+      "TI-D3",
+    ].sort(),
+  );
+  ok("canonical PARKED_HUMAN excludes PR-114 / NS-P9-003 / NS-P13-001");
+
+  const superseded = COMPLETED_FINGERPRINT_REGISTRY.supersededPrs?.[0];
+  assert.ok(superseded);
+  assert.equal(superseded?.pr, 114);
+  assert.equal(superseded?.status, "SUPERSEDED");
+  assert.equal(superseded?.REPLACED_BY, 143);
+  ok("PR #114 history retained as SUPERSEDED / REPLACED_BY=143");
 
   const regression = matchDiscoveryAgainstCompleted({
     problemSignature: "ordinary_tsc:control_deck_live_read_metrics_json_unknown",
@@ -102,7 +154,27 @@ function main() {
   });
   assert.equal(regression.disposition, "REAL_REGRESSION");
   assert.equal(regression.matchedFingerprintId, "fp-pr-135");
-  ok("proven regression → REAL_REGRESSION (allowed new task)");
+  ok("proven regression → REAL_REGRESSION");
+
+  const phase12Regression = matchDiscoveryAgainstCompleted({
+    problemSignature: "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
+    provesRegression: true,
+    recurrenceReason: "smoke:phase12 skip-to-phase failing again after #143",
+    currentEvidence: "npm run smoke:phase12 FAIL",
+  });
+  assert.equal(phase12Regression.disposition, "REAL_REGRESSION");
+  assert.equal(phase12Regression.matchedFingerprintId, "fp-pr-143");
+  ok("Phase12 proven regression after #143 → REAL_REGRESSION");
+
+  const nsP13Regression = matchDiscoveryAgainstCompleted({
+    problemSignature: "control_deck:first_run_fresh_db_no_such_table_settings",
+    provesRegression: true,
+    recurrenceReason: "fresh CONTROL_DECK_DATA_DIR crashes again after #146",
+    currentEvidence: "no such table: settings on server.js start",
+  });
+  assert.equal(nsP13Regression.disposition, "REAL_REGRESSION");
+  assert.equal(nsP13Regression.matchedFingerprintId, "fp-pr-146");
+  ok("NS-P13-001 proven regression after #146 → REAL_REGRESSION");
 
   const novel = matchDiscoveryAgainstCompleted({
     problemSignature: "ordinary_tsc:brand_new_widget_type_error_xyz",
@@ -122,8 +194,12 @@ function main() {
 
   console.log("\n=== night-shift discovery-guard smoke PASS ===");
   console.log("DUPLICATE_DISCOVERY_GUARD = PASS");
-  console.log("PHASE12_INVESTIGATION = COMPLETED");
-  console.log("PHASE12_FIX = WAITING_HUMAN_PR_114");
+  console.log("PHASE12_FIX = COMPLETED");
+  console.log("PHASE15_ASSERTION_FIX = COMPLETED");
+  console.log("NS_P13_001_STATUS = COMPLETED");
+  console.log("PR143_COMPLETION_FINGERPRINT = fp-pr-143");
+  console.log("PR146_COMPLETION_FINGERPRINT = fp-pr-146");
+  console.log("BOOKKEEPING_ONLY_RULE = ACTIVE");
 }
 
 main();

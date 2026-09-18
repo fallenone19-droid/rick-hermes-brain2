@@ -12,4 +12,5 @@ export type {
   DiscoveryCandidateInput,
   DiscoveryDisposition,
   DiscoveryDispositionKind,
+  SupersededPrRecord,
 } from "./types";
