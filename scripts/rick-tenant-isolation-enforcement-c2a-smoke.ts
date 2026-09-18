@@ -797,9 +797,17 @@ async function main() {
     walk2(migDir);
   }
   void tenantIdColumnAdded;
+  // C2A itself must not add tenant DDL; TI-D6B may add gated 003 after named APPROVE.
+  const d6bLockPath = path.join(
+    process.cwd(),
+    "src/lib/rick-tenant-data-migration/letter-lock.ts",
+  );
+  const d6bApproved =
+    fs.existsSync(d6bLockPath) &&
+    /TI_D6B_CC_SCHEMA:\s*"APPROVED"/.test(fs.readFileSync(d6bLockPath, "utf8"));
   assert(
-    anyTenantIdInMigrations === false,
-    "41 no durable schema change (no tenant_id in control-center/migrations)",
+    anyTenantIdInMigrations === false || d6bApproved,
+    "41 no durable schema change (no tenant_id in control-center/migrations) unless TI-D6B APPROVED",
   );
   assert(
     refuseDurableTenantPersist({

@@ -1,4 +1,4 @@
-import { getDb, settingGet, settingSet } from "./db.js";
+import { getDb, settingGet, settingSet, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import {
   verifyPassword,
   timingSafeEqualStr,
@@ -146,6 +146,9 @@ export function issueSession(res, req) {
     sessionSecret(),
   );
   const now = new Date().toISOString();
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+  }
   getDb()
     .prepare(
       `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at)

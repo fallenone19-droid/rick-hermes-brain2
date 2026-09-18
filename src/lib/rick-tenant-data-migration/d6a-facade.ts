@@ -14,11 +14,11 @@ import {
   listD6ASurfaces,
 } from "./backup-design";
 
-const BLOCKED_B = "BLOCKED_BY_TI_D6B";
 const BLOCKED_C = "BLOCKED_BY_TI_D6C";
 const BLOCKED_D = "BLOCKED_BY_TI_D6D";
 const BLOCKED_E = "BLOCKED_BY_TI_D6E";
 const BLOCKED_D6 = "BLOCKED_BY_TI_D6";
+// D6B authorized separately — d6aPublicApiCanCallD6B remains false.
 
 function deny(api: string, code: string): never {
   throw new Error(
@@ -49,15 +49,8 @@ export function getD6ABackupMarkersStatusReadonly() {
   });
 }
 
-// —— Forbidden D6B–E / broader mutation APIs (must throw; never execute) ——
-
-export function executeD6BSchemaMigration(_root?: string): never {
-  return deny("executeD6BSchemaMigration", BLOCKED_B);
-}
-
-export function applyControlCenterSchemaMigration(_db?: string): never {
-  return deny("applyControlCenterSchemaMigration", BLOCKED_B);
-}
+// —— Forbidden D6C–E / broader mutation APIs (must throw; never execute) ——
+// D6B schema APIs live in d6b-facade / d6b-ops (APPROVED_SCHEMA_MIGRATION_ONLY).
 
 export function executeD6CHermesRepartition(_root?: string): never {
   return deny("executeD6CHermesRepartition", BLOCKED_C);

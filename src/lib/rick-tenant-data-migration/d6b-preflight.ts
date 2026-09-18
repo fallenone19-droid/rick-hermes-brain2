@@ -700,7 +700,7 @@ export type D6BPreflightReport = {
   EXPECTED_LIVE_DOWNTIME_CLASS: DowntimeClass;
   locks: ReturnType<typeof d6aLetterLockStamp>;
   REAL_APP_DB_SCHEMA_MUTATION: "NO";
-  TI_D6B_STATUS: "NOT_AUTHORIZED";
+  TI_D6B_STATUS: "AUTHORIZED_SCHEMA_ONLY_LIVE_NOT_EXECUTED";
 };
 
 /** Full preflight orchestration — never mutates live app.db. */
@@ -770,7 +770,7 @@ export function runD6BCopyOnlyPreflight(opts?: {
       EXPECTED_LIVE_DOWNTIME_CLASS: "UNKNOWN_NEEDS_LARGER_COPY",
       locks: d6aLetterLockStamp(),
       REAL_APP_DB_SCHEMA_MUTATION: "NO",
-      TI_D6B_STATUS: "NOT_AUTHORIZED",
+      TI_D6B_STATUS: "AUTHORIZED_SCHEMA_ONLY_LIVE_NOT_EXECUTED",
     };
   }
 
@@ -823,7 +823,7 @@ export function runD6BCopyOnlyPreflight(opts?: {
     ),
     locks: d6aLetterLockStamp(),
     REAL_APP_DB_SCHEMA_MUTATION: "NO",
-    TI_D6B_STATUS: "NOT_AUTHORIZED",
+    TI_D6B_STATUS: "AUTHORIZED_SCHEMA_ONLY_LIVE_NOT_EXECUTED",
   };
 }
 

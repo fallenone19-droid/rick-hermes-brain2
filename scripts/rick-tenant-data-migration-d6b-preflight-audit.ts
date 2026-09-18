@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * TI-D6B PREFLIGHT audit — scope walls for copy-only rehearsal.
+ * TI-D6B PREFLIGHT audit — walls after D6B authorization (preflight module still valid).
  */
 import {
   BUSINESS_OPERATIONS_GATE_STATE,
@@ -12,12 +12,12 @@ import {
   d6aAuthorizesD6C,
   d6aAuthorizesD6D,
   d6aAuthorizesD6E,
-  d6aLetterLockStamp,
+  d6bLetterLockStamp,
   d6aReopensC2B,
   explainCheckEnforcementMechanism,
 } from "@/lib/rick-tenant-data-migration";
 
-const locks = d6aLetterLockStamp();
+const locks = d6bLetterLockStamp();
 const issues: string[] = [];
 
 function req(cond: boolean, msg: string) {
@@ -25,7 +25,7 @@ function req(cond: boolean, msg: string) {
 }
 
 req(locks.TI_D6A_BACKUP_MARKERS === "APPROVED", "D6A must remain APPROVED");
-req(locks.TI_D6B_CC_SCHEMA === "NOT_AUTHORIZED", "D6B must stay NOT_AUTHORIZED");
+req(locks.TI_D6B_CC_SCHEMA === "APPROVED", "D6B must be APPROVED");
 req(locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED", "D6C locked");
 req(locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED", "D6D locked");
 req(locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED", "D6E locked");

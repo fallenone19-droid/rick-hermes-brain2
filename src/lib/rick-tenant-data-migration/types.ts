@@ -160,11 +160,12 @@ export type LetterLockStamp = {
   TI_D5_HISTORICAL_RECONCILIATION: "APPROVED" | "NOT_AUTHORIZED";
   /** D6A backup/markers segment only — does not authorize D6B–E. */
   TI_D6A_BACKUP_MARKERS?: "APPROVED" | "NOT_AUTHORIZED";
-  TI_D6B_CC_SCHEMA?: "NOT_AUTHORIZED";
+  /** D6B Control Center schema migration only (APPROVED after named APPROVE_TI_D6B_*). */
+  TI_D6B_CC_SCHEMA?: "APPROVED" | "NOT_AUTHORIZED";
   TI_D6C_HERMES_REPARTITION?: "NOT_AUTHORIZED";
   TI_D6D_LEDGER_RECOVERY?: "NOT_AUTHORIZED";
   TI_D6E_HISTORICAL_RECONCILE?: "NOT_AUTHORIZED";
-  /** Full / unscoped D6 migration execution remains locked even when D6A is APPROVED. */
+  /** Full / unscoped D6 migration execution remains locked even when D6A/D6B segments are APPROVED. */
   TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED";
   TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D";
   TI_C3_WORKER_TOOL_AUTHORIZATION: "NOT_AUTHORIZED";

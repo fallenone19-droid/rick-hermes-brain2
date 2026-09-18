@@ -644,8 +644,6 @@ export {
 
 export {
   getD6ABackupMarkersStatusReadonly,
-  executeD6BSchemaMigration,
-  applyControlCenterSchemaMigration,
   executeD6CHermesRepartition,
   applyHermesLiveRepartition,
   executeD6DLedgerMigration,
@@ -672,6 +670,39 @@ export {
 
 export { auditD6AScope } from "./d6a-dependency-audit";
 
+export { auditD6BScope } from "./d6b-dependency-audit";
+
+export {
+  getD6BSchemaMigrationStatusReadonly,
+  applyControlCenterSchemaMigration,
+  executeD6BSchemaMigration,
+  executeD6BLiveSchemaMigrationAfterMerge,
+  precheckLiveD6BSafety,
+  runD6BFixtureMigrationSuite,
+  assertWritableBindingPair,
+  d6bPublicApiCanCallD6C,
+  d6bPublicApiCanCallD6D,
+  d6bPublicApiCanCallD6E,
+  d6bAuthorizesD6C,
+  d6bAuthorizesD6D,
+  d6bAuthorizesD6E,
+  d6bReopensC2B,
+  d6bSetsTenantIsolationVerified,
+  d6bOpensBusinessOperationsGate,
+  d6bAuthorizesLiveAppDbMutationByDefault,
+} from "./d6b-facade";
+
+export {
+  D6B_AUTHORIZATION,
+  D6B_VERSION,
+  CHECK_ENFORCEMENT_MECHANISM as D6B_CHECK_ENFORCEMENT_MECHANISM,
+  assertNotLiveAppDbPath,
+  liveDdlExplicitlyEnabled,
+  applyD6BSchemaDdlOnOpenDb,
+  expectedTenantIndexNames,
+  validateLiveMigratedDb,
+} from "./d6b-ops";
+
 export {
   D6B_PREFLIGHT_VERSION,
   CHECK_ENFORCEMENT_MECHANISM,
@@ -694,3 +725,12 @@ export {
   type RollbackReport,
   type PartialReport,
 } from "./d6b-preflight";
+
+export {
+  d6bLetterLockStamp,
+  d6bAuthorizes,
+  d6bAuthorizesD6C as d6bLetterAuthorizesD6C,
+  d6bAuthorizesD6D as d6bLetterAuthorizesD6D,
+  d6bAuthorizesD6E as d6bLetterAuthorizesD6E,
+  d6bReopensC2B as d6bLetterReopensC2B,
+} from "./letter-lock";

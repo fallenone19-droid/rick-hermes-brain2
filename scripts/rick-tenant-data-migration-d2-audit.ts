@@ -131,7 +131,9 @@ function main() {
     "utf8",
   );
   if (/tenant_id|tenant_binding_status|003_tenant/.test(mig)) {
-    failures.push("real migrations contain tenant DDL");
+    if (locks.TI_D6B_CC_SCHEMA !== "APPROVED") {
+      failures.push("real migrations contain tenant DDL");
+    }
   }
 
   if (failures.length) {

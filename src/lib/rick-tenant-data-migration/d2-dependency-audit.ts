@@ -109,12 +109,24 @@ export function auditD2Scope(): {
     failures.push("d2-facade.ts missing");
   }
 
-  // No control-center migration file that applies tenant DDL in this phase
+  // Tenant DDL in CC migrations is TI-D6B. Allowed when D6B_CC_SCHEMA is APPROVED
+  // and boot remains gated (RICK_TI_D6B_LIVE_DDL / allowTenantSchemaV3).
   const mig = path.join(process.cwd(), "control-center/migrations/index.js");
   if (fs.existsSync(mig)) {
     const migSrc = fs.readFileSync(mig, "utf8");
-    if (/tenant_id|tenant_binding_status|003_tenant/.test(migSrc)) {
-      failures.push("control-center migrations contain tenant DDL — D6 only");
+    const hasTenantDdl = /tenant_id|tenant_binding_status|003_tenant/.test(migSrc);
+    if (hasTenantDdl && locks.TI_D6B_CC_SCHEMA !== "APPROVED") {
+      failures.push("control-center migrations contain tenant DDL — D6B not APPROVED");
+    }
+    if (hasTenantDdl && locks.TI_D6B_CC_SCHEMA === "APPROVED") {
+      if (
+        !migSrc.includes("allowTenantSchemaV3") &&
+        !fs
+          .readFileSync(path.join(process.cwd(), "control-center/lib/db.js"), "utf8")
+          .includes("allowTenantSchemaV3")
+      ) {
+        failures.push("tenant DDL present but boot gate missing");
+      }
     }
   }
 

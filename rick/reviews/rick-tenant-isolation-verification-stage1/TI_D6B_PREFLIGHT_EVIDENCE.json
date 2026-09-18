@@ -6,10 +6,10 @@
   "LIVE_DB_CHECKSUM_AFTER": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
   "LIVE_DB_CHECKSUM_UNCHANGED": "PASS",
   "copy": {
-    "workRoot": "/tmp/rick-ti-d6b-preflight-RKII98",
+    "workRoot": "/tmp/rick-ti-d6b-preflight-1twAu9",
     "LIVE_DB_PATH": "/workspace/control-center/data/app.db",
-    "COPY_DB_PATH": "/tmp/rick-ti-d6b-preflight-RKII98/copy/app.db",
-    "PRE_MIGRATION_BACKUP_PATH": "/tmp/rick-ti-d6b-preflight-RKII98/pre-migration-backup/app.db",
+    "COPY_DB_PATH": "/tmp/rick-ti-d6b-preflight-1twAu9/copy/app.db",
+    "PRE_MIGRATION_BACKUP_PATH": "/tmp/rick-ti-d6b-preflight-1twAu9/pre-migration-backup/app.db",
     "LIVE_DB_SIZE": 86016,
     "COPY_DB_SIZE": 86016,
     "LIVE_DB_CHECKSUM_BEFORE": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
@@ -27,8 +27,8 @@
     "timing": {
       "DDL_DURATION_MS": 1,
       "INDEX_BUILD_DURATION_MS": 0,
-      "TOTAL_MIGRATION_DURATION_MS": 3,
-      "MAX_LOCK_WINDOW_ESTIMATE_MS": 3,
+      "TOTAL_MIGRATION_DURATION_MS": 4,
+      "MAX_LOCK_WINDOW_ESTIMATE_MS": 4,
       "DB_SIZE_BEFORE": 86016,
       "DB_SIZE_AFTER": 147456,
       "COPY_DB_ROW_COUNTS": {
@@ -127,7 +127,7 @@
     "ROLLBACK_REHEARSAL": "PASS",
     "RESTORED_COPY_CHECKSUM_MATCH": "PASS",
     "ROLLBACK_ACCESS_WIDENED": "NO",
-    "restoredPath": "/tmp/rick-ti-d6b-preflight-RKII98/rollback-restore/app.db",
+    "restoredPath": "/tmp/rick-ti-d6b-preflight-1twAu9/rollback-restore/app.db",
     "detail": "Restored pre-migration copy checksum matches; schema v2; no tenant columns; no audit/receipt rewrite"
   },
   "partial": {
@@ -148,7 +148,7 @@
     "TI_D4_LEDGER_IDEMPOTENCY_DESIGN": "APPROVED",
     "TI_D5_HISTORICAL_RECONCILIATION": "APPROVED",
     "TI_D6A_BACKUP_MARKERS": "APPROVED",
-    "TI_D6B_CC_SCHEMA": "NOT_AUTHORIZED",
+    "TI_D6B_CC_SCHEMA": "APPROVED",
     "TI_D6C_HERMES_REPARTITION": "NOT_AUTHORIZED",
     "TI_D6D_LEDGER_RECOVERY": "NOT_AUTHORIZED",
     "TI_D6E_HISTORICAL_RECONCILE": "NOT_AUTHORIZED",
@@ -167,5 +167,5 @@
     "REAL_TENANT_MUTATIONS_EXECUTED": "NO"
   },
   "REAL_APP_DB_SCHEMA_MUTATION": "NO",
-  "TI_D6B_STATUS": "NOT_AUTHORIZED"
+  "TI_D6B_STATUS": "AUTHORIZED_SCHEMA_ONLY_LIVE_NOT_EXECUTED"
 }

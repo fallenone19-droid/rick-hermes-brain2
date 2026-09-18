@@ -1,7 +1,14 @@
-import { getDb } from "./db.js";
+import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 
+function legacyBindingDefaults() {
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+  }
+}
+
 export function writeAudit({ actor, action, target = "", detail = "", ip = "" }) {
+  legacyBindingDefaults();
   getDb()
     .prepare(
       "INSERT INTO audit_events (at, actor, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)",
@@ -23,6 +30,7 @@ export function listAudit(limit = 100) {
  */
 export function createReceipt({ action, target = "", detail = "" }) {
   const id = newId("rcpt");
+  legacyBindingDefaults();
   getDb()
     .prepare(
       `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail)

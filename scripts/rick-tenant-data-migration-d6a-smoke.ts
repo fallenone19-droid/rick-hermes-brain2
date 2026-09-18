@@ -296,11 +296,11 @@ function main() {
     );
     assert(pw.ok === true, "12c PARTIAL marker writable");
 
-    // 13–16 D6A cannot call D6B–E executors
-    throws(
-      () => executeD6BSchemaMigration("x"),
-      "13 D6A cannot call D6B executor",
-      "BLOCKED_BY_TI_D6B",
+    // 13–16 D6A cannot authorize D6B–E; D6B copy executor is separate from D6A
+    const d6bLiveRefuse = executeD6BSchemaMigration("control-center/data");
+    assert(
+      d6bLiveRefuse.ok === false && d6bLiveRefuse.mode === "REFUSED_LIVE",
+      "13 D6B live path refused (post-merge gate)",
     );
     throws(
       () => executeD6CHermesRepartition("x"),
@@ -322,11 +322,11 @@ function main() {
     assert(d6aPublicApiCanCallD6D() === false, "15b canCallD6D=false");
     assert(d6aPublicApiCanCallD6E() === false, "16b canCallD6E=false");
 
-    // 17 no app.db schema DDL
+    // 17 live app.db schema DDL still refused via apply helper
     throws(
-      () => applyControlCenterSchemaMigration("x"),
-      "17 no app.db schema DDL",
-      "BLOCKED_BY_TI_D6B",
+      () => applyControlCenterSchemaMigration(path.resolve("control-center/data/app.db")),
+      "17 live app.db schema DDL refused",
+      "D6B_LIVE_PATH_REFUSED",
     );
     assert(
       D6A_BOUNDARY.REAL_APP_DB_SCHEMA_MUTATION === "NO",
@@ -499,7 +499,7 @@ function main() {
       locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED",
       "33b full D6 execution NOT_AUTHORIZED",
     );
-    assert(locks.TI_D6B_CC_SCHEMA === "NOT_AUTHORIZED", "33c D6B locked");
+    assert(locks.TI_D6B_CC_SCHEMA === "APPROVED", "33c D6B APPROVED schema-only");
     assert(
       locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED",
       "33d D6C locked",

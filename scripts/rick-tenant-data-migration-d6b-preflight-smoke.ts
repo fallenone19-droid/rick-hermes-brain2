@@ -129,9 +129,9 @@ assert(
   report.partial.DOWNSTREAM_D6CDE_ENABLED === "NO",
   "no_downstream_enable",
 );
-assert(report.TI_D6B_STATUS === "NOT_AUTHORIZED", "d6b_still_not_authorized");
+assert(report.TI_D6B_STATUS === "AUTHORIZED_SCHEMA_ONLY_LIVE_NOT_EXECUTED", "d6b_auth_status");
 assert(report.REAL_APP_DB_SCHEMA_MUTATION === "NO", "no_real_schema_mutation");
-assert(report.locks.TI_D6B_CC_SCHEMA === "NOT_AUTHORIZED", "letter_lock_d6b");
+assert(report.locks.TI_D6B_CC_SCHEMA === "APPROVED", "letter_lock_d6b");
 assert(
   report.locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D",
   "c2b_deferred",
@@ -146,15 +146,12 @@ assert(BUSINESS_OPERATIONS_GATE === true, "bog_bool_closed");
 assert(TENANT_ISOLATION_VERIFIED === false, "ti_verified_bool");
 assert(d6aAuthorizesD6B() === false, "d6a_does_not_authorize_d6b");
 
-throws(
-  () => executeD6BSchemaMigration("control-center/data"),
-  "live_executor_still_denied",
-  "BLOCKED_BY_TI_D6B",
-);
+const liveRefuse = executeD6BSchemaMigration("control-center/data");
+assert(liveRefuse.ok === false && liveRefuse.mode === "REFUSED_LIVE", "live_executor_refused");
 throws(
   () => applyControlCenterSchemaMigration(livePath),
-  "apply_cc_schema_still_denied",
-  "BLOCKED_BY_TI_D6B",
+  "apply_cc_schema_refuses_live",
+  "D6B_LIVE_PATH_REFUSED",
 );
 
 assert(validateBindingPair(null, "BOUND").ok === false, "bound_requires_id");

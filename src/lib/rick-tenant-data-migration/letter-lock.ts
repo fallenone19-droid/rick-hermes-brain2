@@ -1,31 +1,36 @@
 /**
  * Letter locks — TI-D1–D5 APPROVED (design); TI-D6A APPROVED_BACKUP_MARKERS_ONLY;
- * D6B–E / full D6 execution / C2B / C3–C5 / E/F locked.
+ * TI-D6B APPROVED_SCHEMA_MIGRATION_ONLY; D6C–E / full D6 / C2B / C3–C5 / E/F locked.
  */
 import type { LetterLockStamp } from "./types";
 
 export function d1LetterLockStamp(): LetterLockStamp {
-  return d6aLetterLockStamp();
+  return d6bLetterLockStamp();
 }
 
 export function d2LetterLockStamp(): LetterLockStamp {
-  return d6aLetterLockStamp();
+  return d6bLetterLockStamp();
 }
 
 export function d3LetterLockStamp(): LetterLockStamp {
-  return d6aLetterLockStamp();
+  return d6bLetterLockStamp();
 }
 
 export function d4LetterLockStamp(): LetterLockStamp {
-  return d6aLetterLockStamp();
+  return d6bLetterLockStamp();
 }
 
 export function d5LetterLockStamp(): LetterLockStamp {
-  return d6aLetterLockStamp();
+  return d6bLetterLockStamp();
 }
 
-/** Canonical authority stamp after TI-D6A human APPROVE (backup/markers only). */
+/** Alias — D6A stamp now reflects cumulative authorized segments through D6B. */
 export function d6aLetterLockStamp(): LetterLockStamp {
+  return d6bLetterLockStamp();
+}
+
+/** Canonical authority stamp after TI-D6B named APPROVE_TI_D6B_SCHEMA_MIGRATION_ONLY. */
+export function d6bLetterLockStamp(): LetterLockStamp {
   return Object.freeze({
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED" as const,
     TI_D1_IMPLEMENTATION_RESULT: "PASS" as const,
@@ -35,7 +40,7 @@ export function d6aLetterLockStamp(): LetterLockStamp {
     TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED" as const,
     TI_D5_HISTORICAL_RECONCILIATION: "APPROVED" as const,
     TI_D6A_BACKUP_MARKERS: "APPROVED" as const,
-    TI_D6B_CC_SCHEMA: "NOT_AUTHORIZED" as const,
+    TI_D6B_CC_SCHEMA: "APPROVED" as const,
     TI_D6C_HERMES_REPARTITION: "NOT_AUTHORIZED" as const,
     TI_D6D_LEDGER_RECOVERY: "NOT_AUTHORIZED" as const,
     TI_D6E_HISTORICAL_RECONCILE: "NOT_AUTHORIZED" as const,
@@ -189,6 +194,7 @@ export function d5AuthorizesD6(): false {
   return false;
 }
 
+/** D6A alone never unlocks D6B. */
 export function d6aAuthorizesD6B(): false {
   return false;
 }
@@ -202,5 +208,29 @@ export function d6aAuthorizesD6D(): false {
 }
 
 export function d6aAuthorizesD6E(): false {
+  return false;
+}
+
+export function d6bAuthorizes(phase: string): boolean {
+  return (
+    phase === "TI-D6B" ||
+    phase === "D6B" ||
+    d6aAuthorizes(phase)
+  );
+}
+
+export function d6bAuthorizesD6C(): false {
+  return false;
+}
+
+export function d6bAuthorizesD6D(): false {
+  return false;
+}
+
+export function d6bAuthorizesD6E(): false {
+  return false;
+}
+
+export function d6bReopensC2B(): false {
   return false;
 }
