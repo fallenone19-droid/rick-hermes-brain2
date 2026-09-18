@@ -581,7 +581,7 @@ function main() {
 
     const scope = auditD3Scope();
     assert(scope.ok && scope.D3_ONLY_BOUNDARY === "PASS", "109 D3 scope audit PASS");
-    assert(scope.D4_D6_BOUNDARY === "PASS", "110 D4–D6 boundary PASS");
+    assert(scope.D4_D6_BOUNDARY === "PASS", "110 D5–D6 boundary PASS (D4 design may be APPROVED)");
     assert(scope.C2B_BOUNDARY === "PASS", "111 C2B boundary PASS");
 
     const status = getD3PartitionDesignStatusReadonly();
@@ -647,7 +647,8 @@ function main() {
     TI_D1: "APPROVED",
     TI_D2: "APPROVED",
     TI_D3: "APPROVED",
-    TI_D4_D6: "NOT_AUTHORIZED",
+    TI_D4: "APPROVED",
+    TI_D5_D6: "NOT_AUTHORIZED",
     TI_D6: "NOT_AUTHORIZED",
     TI_C2B: "DEFERRED_BLOCKED_BY_TI_D",
     "C3-C5": "NOT_AUTHORIZED",

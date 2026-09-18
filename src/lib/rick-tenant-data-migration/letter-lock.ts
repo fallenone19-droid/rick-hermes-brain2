@@ -1,25 +1,29 @@
 /**
- * Letter locks — TI-D1 + TI-D2 + TI-D3 APPROVED (design); D4–D6 / C2B / C3–C5 / E/F locked.
+ * Letter locks — TI-D1 + TI-D2 + TI-D3 + TI-D4 APPROVED (design); D5–D6 / C2B / C3–C5 / E/F locked.
  */
 import type { LetterLockStamp } from "./types";
 
 export function d1LetterLockStamp(): LetterLockStamp {
-  return d3LetterLockStamp();
+  return d4LetterLockStamp();
 }
 
 export function d2LetterLockStamp(): LetterLockStamp {
-  return d3LetterLockStamp();
+  return d4LetterLockStamp();
 }
 
-/** Canonical authority stamp after TI-D3 human APPROVE (hermes partition design only). */
 export function d3LetterLockStamp(): LetterLockStamp {
+  return d4LetterLockStamp();
+}
+
+/** Canonical authority stamp after TI-D4 human APPROVE (ledger/idempotency design only). */
+export function d4LetterLockStamp(): LetterLockStamp {
   return Object.freeze({
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED" as const,
     TI_D1_IMPLEMENTATION_RESULT: "PASS" as const,
     TI_D1_CLOSEOUT_STATUS: "PASS" as const,
     TI_D2_APP_DB_SCHEMA_DESIGN: "APPROVED" as const,
     TI_D3_HERMES_PARTITION_DESIGN: "APPROVED" as const,
-    TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "NOT_AUTHORIZED" as const,
+    TI_D4_LEDGER_IDEMPOTENCY_DESIGN: "APPROVED" as const,
     TI_D5_HISTORICAL_RECONCILIATION: "NOT_AUTHORIZED" as const,
     TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED" as const,
     TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D" as const,
@@ -61,6 +65,19 @@ export function d3Authorizes(phase: string): boolean {
   );
 }
 
+export function d4Authorizes(phase: string): boolean {
+  return (
+    phase === "TI-D4" ||
+    phase === "D4" ||
+    phase === "TI-D3" ||
+    phase === "D3" ||
+    phase === "TI-D2" ||
+    phase === "D2" ||
+    phase === "TI-D1" ||
+    phase === "D1"
+  );
+}
+
 export function d1ReopensC2B(): false {
   return false;
 }
@@ -70,6 +87,10 @@ export function d2ReopensC2B(): false {
 }
 
 export function d3ReopensC2B(): false {
+  return false;
+}
+
+export function d4ReopensC2B(): false {
   return false;
 }
 
@@ -98,5 +119,13 @@ export function d3AuthorizesD5(): false {
 }
 
 export function d3AuthorizesD6(): false {
+  return false;
+}
+
+export function d4AuthorizesD5(): false {
+  return false;
+}
+
+export function d4AuthorizesD6(): false {
   return false;
 }

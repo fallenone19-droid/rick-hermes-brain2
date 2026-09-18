@@ -1,11 +1,12 @@
 /**
- * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3
+ * Rick Tenant Data Migration — TI-D1 + TI-D2 + TI-D3 + TI-D4
  *
  * TI-D1: migration architecture + fixture tooling + version markers + non-mutating dry-run.
  * TI-D2: app.db schema DESIGN + synthetic fixtures + compatibility/rollback design.
  * TI-D3: Hermes JSON/JSONL partition DESIGN + synthetic fixtures + dry-run/rollback/reconcile models.
+ * TI-D4: Durable ledger / idempotency / claims / processedKeys / recovery DESIGN + fixtures.
  *
- * Does NOT implement D4–D6, C2B, C3–C5, TI-E/F.
+ * Does NOT implement D5–D6, C2B, C3–C5, TI-E/F.
  * Does NOT mutate live durable stores / real app.db / live .hermes.
  * Does NOT expose production executeMigration / applyMigration / backfill / repartition.
  * Deny stubs throw BLOCKED_BY_TI_D6 only.
@@ -86,12 +87,15 @@ export {
   d1LetterLockStamp,
   d2LetterLockStamp,
   d3LetterLockStamp,
+  d4LetterLockStamp,
   d1Authorizes,
   d2Authorizes,
   d3Authorizes,
+  d4Authorizes,
   d1ReopensC2B,
   d2ReopensC2B,
   d3ReopensC2B,
+  d4ReopensC2B,
   d2AuthorizesD3,
   d2AuthorizesD4,
   d2AuthorizesD5,
@@ -99,6 +103,8 @@ export {
   d3AuthorizesD4,
   d3AuthorizesD5,
   d3AuthorizesD6,
+  d4AuthorizesD5,
+  d4AuthorizesD6,
 } from "./letter-lock";
 export { getTenantDataMigrationStatusReadonly } from "./read-only-facade";
 export { assertWithinRoot, rejectPathTraversal } from "./path-guard";
@@ -321,3 +327,108 @@ export {
 } from "./d3-facade";
 
 export { auditD3Scope } from "./d3-dependency-audit";
+
+// —— TI-D4 ledger / idempotency design ——
+export {
+  D4_MIGRATION_VERSION,
+  D4_SCHEMA_VERSION,
+  SELECTED_LEDGER_PATTERN,
+  FORBIDDEN_DEFAULT_TENANT_ID as D4_FORBIDDEN_DEFAULT_TENANT_ID,
+  LEDGER_BINDING_STATUSES,
+  DEFAULT_LEGACY_BINDING_STATUS as D4_DEFAULT_LEGACY_BINDING_STATUS,
+  D4_SURFACE_COMPONENTS,
+  LIVE_LEDGER_PATHS,
+  KEY_NAMESPACE_DESIGN,
+  CLAIM_OWNERSHIP_DESIGN,
+  PROCESSED_KEYS_DESIGN,
+  RECOVERY_NAMESPACE_DESIGN,
+  APPROVAL_KEY_SEMANTICS_DESIGN,
+  LEGACY_UNBOUND_POLICY as D4_LEGACY_UNBOUND_POLICY,
+  REPLAY_PROTECTION_DESIGN,
+  VERSIONING_DESIGN as D4_VERSIONING_DESIGN,
+  DRY_RUN_DESIGN as D4_DRY_RUN_DESIGN,
+  ROLLBACK_DESIGN as D4_ROLLBACK_DESIGN,
+  RECONCILE_STATES as D4_RECONCILE_STATES,
+  BACKUP_REQUIREMENTS as D4_BACKUP_REQUIREMENTS,
+  TI_D6_PREREQUISITES as D4_TI_D6_PREREQUISITES,
+  D4_BOUNDARY,
+  listD4Surfaces,
+  isAllowedLedgerBindingStatus,
+  validateLedgerBindingPair,
+  rejectsSilentRickDefault as d4RejectsSilentRickDefault,
+  defaultTenantIdForLegacyLedger,
+  inferTenantFromDefaultNamespace as d4InferTenantFromDefaultNamespace,
+} from "./ledger-design";
+
+export {
+  deriveBoundDurableKey,
+  deriveLegacyUnboundDurableKey,
+  classifyLedgerRawKey,
+  tenantKeysCollide,
+  assertTenantsDoNotCollideOnRawKey,
+  hashDurableKey,
+  designClaimRecord,
+  handleStaleClaim,
+  handleCrashAfterClaim,
+  mayBlindReplayAfterCrash,
+  crashAfterClaimDisposition,
+  type DurableKeyIdentity,
+  type ClaimRecord,
+} from "./claim-namespace";
+
+export {
+  dryRunLedgerPartition,
+  dryRunIsIdempotent as d4DryRunIsIdempotent,
+  validateTenantContext as d4ValidateTenantContext,
+  validateLedgerDryRun,
+  detectVersionMismatchFailClosed as d4DetectVersionMismatchFailClosed,
+  designLedgerRollbackPlan,
+  validateLedgerRollbackPlan,
+  simulateFixtureRollback as d4SimulateFixtureRollback,
+  detectD4MigrationState,
+  partialMigrationDisposition as d4PartialMigrationDisposition,
+  evaluateCrashAfterClaim,
+  resetD4ReplayGuard,
+  claimDryRunProcessingKey as d4ClaimDryRunProcessingKey,
+  writeSimulatedLedgerPartition,
+  d4DryRunDesign,
+  d4RollbackDesign,
+  d4VersioningDesign,
+  type LedgerDryRunReport,
+  type D4RollbackPlan,
+  type D4ReconcileState,
+} from "./ledger-ops";
+
+export {
+  createD4SyntheticFixtures,
+  destroyD4Fixtures,
+  d4FixtureContainsSecrets,
+  hashD4File,
+  isForbiddenLiveLedgerPath,
+  assertHarnessForbidsLiveLedger,
+  fixtureRawKeysFromClaims,
+  fixtureRawKeysFromProcessed,
+  fixtureRawKeysFromRecovery,
+  type D4FixtureBundle,
+} from "./ledger-fixtures";
+
+export {
+  getD4LedgerDesignStatusReadonly,
+  executeLedgerMigration,
+  applyLedgerPartition,
+  migrateLedgerStore,
+  backfillLedgerTenant,
+  rewriteLiveLedger,
+  bindLegacyLedgerToRick,
+  repartitionProcessedKeys,
+  rewriteRecoveryHistory,
+  d4PublicApiCanExecuteMigration,
+  d4PublicApiCanMigrateLedger,
+  d4PublicApiCanBackfill,
+  d4PublicApiCanRewriteLive,
+  d4AuthorizesD5 as d4FacadeAuthorizesD5,
+  d4AuthorizesD6 as d4FacadeAuthorizesD6,
+  d4ReopensC2B as d4FacadeReopensC2B,
+} from "./d4-facade";
+
+export { auditD4Scope } from "./d4-dependency-audit";

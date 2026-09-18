@@ -1,5 +1,6 @@
 /**
  * TI-D3 scope audit — design/fixtures only; no live hermes mutation executors.
+ * After TI-D4 approval, D4 is APPROVED (design); D5–D6 remain locked.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +12,8 @@ const ROOT = path.join(process.cwd(), "src/lib/rick-tenant-data-migration");
 export function auditD3Scope(): {
   ok: boolean;
   D3_ONLY_BOUNDARY: "PASS" | "FAIL";
+  D5_D6_BOUNDARY: "PASS" | "FAIL";
+  /** @deprecated alias — D4 design may be APPROVED; execution still D6 */
   D4_D6_BOUNDARY: "PASS" | "FAIL";
   C2B_BOUNDARY: "PASS" | "FAIL";
   REAL_HERMES_MUTATION: "NO" | "YES";
@@ -29,8 +32,11 @@ export function auditD3Scope(): {
   if (locks.TI_D2_APP_DB_SCHEMA_DESIGN !== "APPROVED") {
     failures.push("TI_D2 must remain APPROVED");
   }
-  if (locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN !== "NOT_AUTHORIZED") {
-    failures.push("D4 must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN !== "APPROVED" &&
+    locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("D4 lock invalid");
   }
   if (locks.TI_D5_HISTORICAL_RECONCILIATION !== "NOT_AUTHORIZED") {
     failures.push("D5 must remain NOT_AUTHORIZED");
@@ -98,16 +104,16 @@ export function auditD3Scope(): {
     }
   }
 
+  const d5d6Pass =
+    locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" &&
+    locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED";
+
   const ok = failures.length === 0;
   return {
     ok,
     D3_ONLY_BOUNDARY: ok ? "PASS" : "FAIL",
-    D4_D6_BOUNDARY:
-      locks.TI_D4_LEDGER_IDEMPOTENCY_DESIGN === "NOT_AUTHORIZED" &&
-      locks.TI_D5_HISTORICAL_RECONCILIATION === "NOT_AUTHORIZED" &&
-      locks.TI_D6_MIGRATION_EXECUTION === "NOT_AUTHORIZED"
-        ? "PASS"
-        : "FAIL",
+    D5_D6_BOUNDARY: d5d6Pass ? "PASS" : "FAIL",
+    D4_D6_BOUNDARY: d5d6Pass ? "PASS" : "FAIL",
     C2B_BOUNDARY:
       locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D"
         ? "PASS"
