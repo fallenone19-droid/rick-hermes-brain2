@@ -1,0 +1,106 @@
+{
+  "schema": "rick.night-shift.multi-agent-inventory.v1",
+  "generatedAt": "2026-09-18T22:26:33.819Z",
+  "IMPLEMENTATION_STARTED": "NO",
+  "STAGE_605_COMPLETE": false,
+  "modules": [
+    {
+      "root": "src/lib/rick-permanent-multi-agent-supervisor",
+      "fileCount": 2,
+      "hasLeaseOwner": true,
+      "hasResumeBeforeSpawn": false,
+      "hasAuthorityGrant": false,
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts"
+      ]
+    },
+    {
+      "root": "src/lib/rick-agent-collaboration",
+      "fileCount": 4,
+      "hasLeaseOwner": false,
+      "hasResumeBeforeSpawn": true,
+      "hasAuthorityGrant": false,
+      "exportsSample": [
+        "collaboration.ts",
+        "fixtures.ts",
+        "index.ts",
+        "types.ts"
+      ]
+    },
+    {
+      "root": "src/lib/rick-workers",
+      "fileCount": 13,
+      "hasLeaseOwner": false,
+      "hasResumeBeforeSpawn": false,
+      "hasAuthorityGrant": false,
+      "exportsSample": [
+        "concurrency.ts",
+        "engine.ts",
+        "events.ts",
+        "handlers.ts",
+        "ids.ts",
+        "index.ts",
+        "obsidian.ts",
+        "persistence.ts"
+      ]
+    },
+    {
+      "root": "src/lib/rick-permanent-agent-team",
+      "fileCount": 4,
+      "hasLeaseOwner": false,
+      "hasResumeBeforeSpawn": false,
+      "hasAuthorityGrant": false,
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts",
+        "team.ts",
+        "types.ts"
+      ]
+    },
+    {
+      "root": "src/lib/rick-multi-ai-runtime",
+      "fileCount": 5,
+      "hasLeaseOwner": false,
+      "hasResumeBeforeSpawn": false,
+      "hasAuthorityGrant": false,
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts",
+        "registry.ts",
+        "router.ts",
+        "types.ts"
+      ]
+    },
+    {
+      "root": "src/lib/rick-night-shift",
+      "fileCount": 13,
+      "hasLeaseOwner": false,
+      "hasResumeBeforeSpawn": true,
+      "hasAuthorityGrant": true,
+      "exportsSample": [
+        "completed-fingerprints.ts",
+        "failure-fixtures.ts",
+        "fixture-hygiene.ts",
+        "hash-binding.ts",
+        "index.ts",
+        "perf.ts",
+        "pipeline.ts",
+        "session-controller.ts"
+      ]
+    }
+  ],
+  "duplicateCapabilityNotes": [
+    "resume-before-spawn exists in collaboration, continuous-controller, mechanical bookkeeping, performance-engine, and night-shift spawn-gate — NS-P19 composed Night Shift gate without deleting others",
+    "leaseOwner boolean on permanent multi-agent supervisor; Night Shift uses worker-lease.ts OWNER_WORKER model"
+  ],
+  "missingSpecialistOwnership": [
+    "No permanent Night Shift specialist agent role yet (procedural Cursor agent owns session)",
+    "Toolmaster / Multi-Agent System Completion not started (blocked until Stage 605 complete)"
+  ],
+  "collaborationPaths": [
+    "rick-agent-collaboration handoff packets (no authority)",
+    "permanent-multi-agent-supervisor worker registration",
+    "night-shift session-controller event-driven queue"
+  ]
+}
