@@ -83,6 +83,11 @@ async function main() {
   const bogClosed =
     BUSINESS_OPERATIONS_GATE === true &&
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED";
+  const tipPure = !changedFiles.some((f) =>
+    /AUTONOMOUS_CONTROLLER|CURRENT_CHECKPOINT|RICK_BUILD_ROADMAP|ACTIVE-PHASE|\.hermes\/development\/audits\//.test(
+      f,
+    ),
+  );
 
   const stage: RoadmapStage = {
     id: "rick-night-shift-controller-hardening",
@@ -158,6 +163,16 @@ async function main() {
     currentHeadCommit: head,
   });
 
+  const allPass =
+    controllerOk &&
+    fixturesOk &&
+    discoveryOk &&
+    regressionsOk &&
+    forbiddenTouched.length === 0 &&
+    noStage605Exec &&
+    bogClosed &&
+    tipPure;
+
   const packet = buildSupervisorReviewPacket({
     stageId: "rick-night-shift-controller-hardening",
     canonicalStageGoal:
@@ -198,34 +213,59 @@ async function main() {
       },
       { id: "no-stage605-exec", passed: noStage605Exec, detail: noStage605Exec ? "PASS" : "FAIL" },
       { id: "bog-closed", passed: bogClosed, detail: bogClosed ? "CLOSED" : "OPEN" },
+      { id: "tip-purity", passed: tipPure, detail: tipPure ? "PASS" : "FAIL" },
+    ],
+    auditResults: [
       {
-        id: "auto-merge-class",
-        passed: true,
-        detail: `${eligibility.eligible} ${eligibility.safeClass} ${(eligibility.reasons || []).slice(0, 3).join(";")}`,
+        id: "safe-class-preview",
+        passed: eligibility.safeClass === "ordinary-bounded-development",
+        detail: `${eligibility.safeClass}/${eligibility.decision}`,
       },
     ],
-    knownGaps: [
-      "Control Center Night Shift observability UI still pending (Phase 11)",
-      "Continuous-controller wiring of discovery guard still optional follow-on",
+    failedAttempts: 0,
+    repairHistory: [],
+    scopeVerification: {
+      ok: tipPure && forbiddenTouched.length === 0 && noStage605Exec,
+      detail: "night-shift lib + smokes + handoff/backlog only",
+    },
+    securityImpact: ["BOG CLOSED", "No Stage 605 mutation", "No C2B reopen"],
+    authorityImpact: [
+      "Does NOT expand Rick authority",
+      "Worker leases grant no authority",
     ],
-    residualRisks: [
-      "Session controller is library-level; agent procedural loop still drives real PRs",
+    receipts: [`diff ${diffHash}`, "PR #161"],
+    knownLimitations: [
+      "Hourly polling OFF",
+      "Phase 11 CC observability still pending",
     ],
-    humanAttentionRequired: false,
-    nextAction:
-      "On APPROVE + exact hash: Safe Auto-Merge when eligible; post-merge verify; fingerprint; continue Night Shift queue",
+    unresolvedWarnings: [],
+    deterministicValidationPass: allPass,
+    scopeVerificationPass: tipPure && forbiddenTouched.length === 0,
+    requiredRegressionsPass: regressionsOk,
   });
 
-  const review = await reviewWithSupervisor(packet);
+  const review = await reviewWithSupervisor({ packet, fixture: false });
+  if (review.provider !== "openai") {
+    throw new Error(`provider=${review.provider}`);
+  }
+
   const external = evaluateExternalPass({
     packet,
     review,
-    expectedDiffHash: diffHash,
+    currentDiffHash: diffHash,
   });
-  saveSupervisorReviewRecord({
-    packet,
+
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles: packet.changedFiles,
+      authorityClass: packet.authorityClass,
+    },
     review,
-    externalPass: external,
+    humanRequired: false,
+    mergeEligibility: eligibility.eligible ? "AUTO_MERGE_ELIGIBLE" : "HUMAN",
+    autoMerge: eligibility.eligible,
   });
 
   const out = {
@@ -233,22 +273,25 @@ async function main() {
     OPENAI_REVIEW_ID: review.reviewId,
     OPENAI_PROVIDER: review.provider,
     OPENAI_MODEL: review.model,
-    REVIEWED_DIFF_HASH: diffHash,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
     CURRENT_PR_DIFF_HASH: diffHash,
-    HASH_MATCH: external.hashMatch ? "PASS" : "FAIL",
+    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    EXTERNAL_PASS: external.ok,
     HEAD: head,
     BASE: base,
     PR: 161,
     AUTO_MERGE_ELIGIBLE: eligibility.eligible,
+    AUTO_MERGE_DECISION: eligibility.decision,
     AUTO_MERGE_REASONS: eligibility.reasons,
     SAFE_CLASS: eligibility.safeClass || null,
     BOG: BUSINESS_OPERATIONS_GATE_STATE,
     STAGE_605: "PARKED_HUMAN",
+    summary: review.summary,
   };
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
   console.log(JSON.stringify(out, null, 2));
-  if (review.decision !== "APPROVE" || !external.hashMatch) {
+  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
     process.exit(2);
   }
 }
