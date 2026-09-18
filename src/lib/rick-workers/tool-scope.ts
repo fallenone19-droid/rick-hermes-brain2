@@ -37,10 +37,14 @@ export async function workerMayInvokeTool(opts: {
   if (!scope.allowed) {
     return { allowed: false, reason: scope.reason, policyVerdict: "SCOPE_BLOCK" };
   }
+  const rawLevel = opts.autonomyLevel ?? 0;
+  const autonomyLevel = (
+    rawLevel >= 0 && rawLevel <= 5 ? rawLevel : 0
+  ) as import("@/lib/rick-autonomy/types").AutonomyLevelId;
   const policy = await evaluateToolPolicy({
     toolName: opts.toolName,
     args: opts.args ?? {},
-    autonomyLevel: opts.autonomyLevel ?? 0,
+    autonomyLevel,
   });
   const verdict = String(policy.verdict ?? "");
   if (verdict === "DENIED" || verdict === "APPROVAL_REQUIRED") {

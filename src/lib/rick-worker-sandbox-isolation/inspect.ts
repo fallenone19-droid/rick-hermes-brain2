@@ -299,7 +299,7 @@ export function inspectSecretEnvironment(
   const liveKeyNames = Object.keys(process.env).filter((k) =>
     /SECRET|TOKEN|PASSWORD|API_KEY|CREDENTIAL/i.test(k),
   );
-  const filtered = filterWorkerEnv(sourceEnv, {
+  const filtered = filterWorkerEnv(sourceEnv as NodeJS.ProcessEnv, {
     allowKeys: ["PATH", "HOME", "LANG"],
     stripProxy: true,
   });

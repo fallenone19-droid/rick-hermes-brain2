@@ -510,10 +510,13 @@ export function advanceTaskCommand(opts: {
   const commands = opts.state.commands.slice();
   commands[idx] = next;
   const usage = { ...opts.state.usage };
-  if (next.lifecycle === "complete" && prev.lifecycle !== "complete") {
+  // String compare avoids false-positive TS2367 after lifecycle control-flow narrows.
+  const nextLife = String(next.lifecycle);
+  const prevLife = String(prev.lifecycle);
+  if (nextLife === "complete" && prevLife !== "complete") {
     usage.completed += 1;
   }
-  if (next.lifecycle === "repair" && prev.lifecycle !== "repair") {
+  if (nextLife === "repair" && prevLife !== "repair") {
     usage.repairs += 1;
   }
 
