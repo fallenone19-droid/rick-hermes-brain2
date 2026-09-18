@@ -3,6 +3,8 @@
  * Failure fixtures → session recovery integration smoke (Phase 4/8).
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   allFailureModeKinds,
   applyFailureFixtureToSession,
@@ -79,17 +81,38 @@ function main() {
   );
   ok("merge_conflict → REPAIR same candidate");
 
+  // partial_write → discard temp + REPAIR
+  session = seedRunningTaskForRecovery(mc.state, {
+    taskId: "NS-PW",
+    workerId: "nsw_pw1",
+    nowMs,
+  });
+  const pwFixture = buildFailureFixture("partial_write", "NS-PW");
+  const tempPath = String(pwFixture.checkpoint.tempPath);
+  fs.mkdirSync(path.dirname(tempPath), { recursive: true });
+  fs.writeFileSync(tempPath, "partial", "utf8");
+  assert.ok(fs.existsSync(tempPath));
+  const pw = applyFailureFixtureToSession(session, pwFixture, { nowMs });
+  assert.equal(pw.action, "REPAIR");
+  assert.equal(pw.ok, true);
+  assert.equal(fs.existsSync(tempPath), false);
+  assert.equal(
+    pw.state.tasks.find((t) => t.taskId === "NS-PW")?.state,
+    "REPAIRING",
+  );
+  ok("partial_write → discard temp + REPAIR");
+
   // unknown_effect → RECONCILE_REQUIRED (no blind retry)
   const unk = applyFailureFixtureToSession(
-    mc.state,
-    buildFailureFixture("unknown_effect", "NS-MC"),
+    pw.state,
+    buildFailureFixture("unknown_effect", "NS-PW"),
     { nowMs },
   );
   assert.equal(unk.action, "RECONCILE_REQUIRED");
   assert.equal(unk.reconcileRequired, true);
   assert.equal(unk.blindRetry, false);
   assert.equal(
-    unk.state.tasks.find((t) => t.taskId === "NS-MC")?.state,
+    unk.state.tasks.find((t) => t.taskId === "NS-PW")?.state,
     "FAILED_REQUIRES_HUMAN",
   );
   ok("unknown_effect → RECONCILE_REQUIRED (no blind retry)");
