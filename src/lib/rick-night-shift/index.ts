@@ -60,6 +60,7 @@ export {
   reclaimAbandonedWorkers,
   resumeSession,
   endSession,
+  recordActiveWorkMs,
   hashesMatch,
   isForbiddenNightShiftMutation,
 } from "./session-controller";

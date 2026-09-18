@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P43 pipeline↔failure bridge)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P52 status `completedPrRange` + `recordActiveWorkMs`)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -11,7 +11,8 @@
 3. Remove DONE work via `matchDiscoveryAgainstCompleted` before queueing (taskId index fast path is on).
 4. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
 5. On HUMAN_REQUIRED: `parkHumanAndContinue` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-6. End session only when queue exhausted safely or unsafe stop; rename handoff end timestamp; write morning summary block.
+6. Accrue wall-excluded active work with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked waiting does not count).
+7. End session only when queue exhausted safely or unsafe stop; rename handoff end timestamp; write morning summary block.
 
 ## Resume-before-spawn
 
@@ -88,6 +89,15 @@ If Origin token lacks merge scope → PARK merge, subscribe, continue.
 Verify tip on main; add completion fingerprint only for ordinary engineering PRs.  
 BOOKKEEPING_ONLY fingerprint PRs are forbidden (`NIGHT_SHIFT_BOOKKEEPING_ONLY_RULE`).
 
+`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,158]` including `fp-pr-158`). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range.
+
+## Tool-name hygiene (ordinary)
+
+- Worker `allowedTools` and consequence registry must use live `tools.ts` names.
+- Vault write tool is `vault_propose_write` (not stale `vault_write`).
+- Trend tool is `trend_analyze` (not stale `trend_run`).
+- Stale names fail closed (`UNKNOWN` consequence / allowlist smoke FAIL).
+
 ## One-handoff rule
 
 One Night Shift session handoff file. Supporting `*_AUDIT` / packets / closeouts are not handoffs. Optional `/opt/cursor/artifacts` mirror only.
@@ -100,7 +110,8 @@ Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no bl
 
 - `loadNightShiftStatus` / CC `loadNightShiftObservability` — read-only
 - `queueDepthParkedHuman` unions task PARKED + `parkedHumanTaskIds`
-- Fingerprint count/refs from `NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json`
+- Fingerprint count + `completedPrRange` from fingerprint registry / mirror
+- `activeWorkMs` from session (accrued via `recordActiveWorkMs`)
 
 ## Walls (this era)
 
@@ -128,13 +139,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 | Module | Role |
 |--------|------|
-| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit |
+| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` |
 | `spawn-gate.ts` | `evaluateSpawnGateWithLeases` resume-before-spawn |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
 | `hash-binding.ts` | Exact-hash gate + receipt digest |
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |
 | `failure-session-recovery.ts` | Fixtures → real session/lease recovery |
 | `pipeline.ts` | Ordinary merge pipeline + repair resume + failure bridge |
-| `perf.ts` / `completed-fingerprints.ts` | Discovery guard + taskId index |
+| `perf.ts` / `completed-fingerprints.ts` | Discovery guard + taskId index + `completedPrRange` |
 | `status.ts` + CC `/night-shift` | Persist/reclaim + read-only observability |
 | `continuous-controller.ts` | `consultNightShiftDiscoveryForStage` park-continue wire |

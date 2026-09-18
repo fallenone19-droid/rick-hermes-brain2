@@ -748,11 +748,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P51-001
 DESCRIPTION                      = Fix completedPrRange 149→158; lock fingerprint mirrors + consequence hygiene smoke
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-consequence-registry-audit-8b32
+PR                               = #193
+HEAD                             = 936b066d6b085b3627c9dcdb2f2c8ddbb3cd076e
+BASE                             = cursor/night-shift-consequence-tool-names-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_ae6ec851905a9268
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = b4f9a27b09fdaa8d1670c7e27990b7acbd47c8fd56e3b7d92229b6a3872b5f83
+FINAL_DIFF_HASH                  = b4f9a27b09fdaa8d1670c7e27990b7acbd47c8fd56e3b7d92229b6a3872b5f83
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-fingerprint-range-hygiene PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P52-001 — Status completedPrRange + recordActiveWorkMs + runbook (Phases 11/13)
+
+```
+TASK_ID                          = NS-P52-001
+DESCRIPTION                      = Expose completedPrRange in status/CC; recordActiveWorkMs; runbook accuracy
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-runbook-fingerprint-range-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-fingerprint-range-hygiene PASS
+TESTS                            = smoke:rick-night-shift-status-pr-range + CC night-shift-obs PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

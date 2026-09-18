@@ -683,6 +683,21 @@ export function endSession(
   return pushEvent(s, "SESSION_END", opts.reason || "SESSION_COMPLETE");
 }
 
+/**
+ * Accrue active work time (excludes blocked/waiting). Ordinary bookkeeping only.
+ * Negative / non-finite deltas are ignored (no authority change).
+ */
+export function recordActiveWorkMs(
+  state: NightShiftSessionState,
+  deltaMs: number,
+): NightShiftSessionState {
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return state;
+  return {
+    ...state,
+    activeWorkMs: state.activeWorkMs + Math.floor(deltaMs),
+  };
+}
+
 /** Exact-hash gate used before merge eligibility (delegates to evaluateHashBinding). */
 export function hashesMatch(opts: {
   reviewedDiffHash: string | null | undefined;

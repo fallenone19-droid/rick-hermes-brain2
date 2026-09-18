@@ -88,6 +88,11 @@ export function loadNightShiftObservability() {
       : Array.isArray(fp.completedPrs)
         ? fp.completedPrs.length
         : null;
+  const completedPrRange = Array.isArray(fp.completedPrRange)
+    ? fp.completedPrRange
+    : Array.isArray(fp.completedPrs) && fp.completedPrs.length
+      ? [Math.min(...fp.completedPrs), Math.max(...fp.completedPrs)]
+      : null;
   const parkedHumanRefs = Array.isArray(fp.parkedHumanRefs)
     ? fp.parkedHumanRefs
     : [];
@@ -127,6 +132,7 @@ export function loadNightShiftObservability() {
       .map((t) => `${t.taskId}:${t.blockReason || t.state}`)
       .slice(0, 20),
     completedFingerprintCount,
+    completedPrRange,
     parkedHumanRefs,
     activeLeaseCount: activeLeases.length,
     currentLeaseExpiresAt: activeLeases[0]?.expiresAt || null,

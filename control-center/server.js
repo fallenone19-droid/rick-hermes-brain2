@@ -357,6 +357,7 @@ function nightShiftPage(req, res) {
        ["Session start", ns.sessionStart],
        ["Generated at", ns.generatedAt],
        ["Active work ms", ns.activeWorkMs],
+       ["Fingerprint PR range", Array.isArray(ns.completedPrRange) ? ns.completedPrRange.join("–") : null],
        ["Current task", ns.currentTaskId],
        ["Current phase", ns.currentPhase],
        ["Active worker", ns.activeWorkerId],
