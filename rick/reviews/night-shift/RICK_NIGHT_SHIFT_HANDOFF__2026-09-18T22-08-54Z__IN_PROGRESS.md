@@ -612,13 +612,36 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P45-001
 DESCRIPTION                      = Remove deprecated buildTaskIdIndex; export __resetTaskIdFingerprintIndexForTests
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-perf-index-cleanup-8b32
-PR                               = (pending)
+PR                               = 187
+HEAD                             = 6b65a0729b21bacfbd36bfb9bca5e7a8f4392585
 WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_822e5876187f3959
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = d22b854147d0ce8acd9e41ec97fc05efa5ac4435b5b73a9573447dbabae3f54e
+FINAL_DIFF_HASH                  = d22b854147d0ce8acd9e41ec97fc05efa5ac4435b5b73a9573447dbabae3f54e
+HASH_MATCH                       = PASS
 TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (14)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P46-001 — TI-D6C packet read-only completeness (Phase 15)
+
+```
+TASK_ID                          = NS-P46-001
+DESCRIPTION                      = Improve D6C decision packet clarity + test/rollback/risk sections; completeness audit
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-d6c-packet-readonly-audit-8b32
+PR                               = (pending)
+WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-ti-d6c-packet-completeness PASS
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+NOTE                             = NO D6C implementation / authorization
 ```
 
 ## NON-ACTIONS (session-wide)
