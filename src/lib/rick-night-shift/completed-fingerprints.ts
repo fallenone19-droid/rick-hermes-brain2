@@ -685,6 +685,43 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "openaiReviewId": "sup_4c8e069150ea0ddb",
       "reviewedDiffHash": "60599dc043b05e0baec6e171c5c9472a2eb0a2d88adf13ebfe0cdbbd30fd226c",
       "notes": "APPROVED_BACKUP_MARKERS_ONLY: d6a-backup-markers-v1. No schema DDL / Hermes repartition / ledger rewrite / historical bind. TI-D6B–E and C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+    },
+    {
+      "fingerprintId": "fp-pr-158",
+      "kind": "SENSITIVE_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 158,
+      "mergeCommit": "dcecfa78922c20b49d7cae2d49aa8eb229e48879",
+      "title": "TI-D6B: Control Center schema migration only (Stage 605) (#158)",
+      "taskIds": [
+        "TI-D6B"
+      ],
+      "stageId": "rick-tenant-isolation-verification-stage1",
+      "nightShiftBacklogIds": [
+        "TI-D6B"
+      ],
+      "remediationClass": "schema_migration_only",
+      "rootCauseSignature": "ti_d6b_cc_app_db_schema_v2_to_v3_tenant_columns",
+      "problemSignature": "stage605:ti-d6b-cc-schema",
+      "affectedFiles": [
+        "src/lib/rick-tenant-data-migration/d6b-ops.ts",
+        "src/lib/rick-tenant-data-migration/d6b-facade.ts",
+        "src/lib/rick-tenant-data-migration/d6b-preflight.ts",
+        "control-center/migrations/index.js",
+        "control-center/lib/db.js"
+      ],
+      "diagnostics": [
+        "SCHEMA_VERSION_3_PRESENT",
+        "NO_SILENT_RICK_BIND",
+        "APPLICATION_VALIDATION_PLUS_SCHEMA_GATE"
+      ],
+      "openaiReviewId": "sup_50292945fdb39080",
+      "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5",
+      "notes": "APPROVED_SCHEMA_MIGRATION_ONLY: d6b-schema-migration-v1. Live app.db v2→v3 executed post-merge. No Hermes repartition / ledger rewrite / historical bind. TI-D6C–E and C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     }
   ],
   "investigations": [
@@ -719,7 +756,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     }
   ],
   "parkedHumanRefs": [
-    "TI-D6B",
+    "TI-D6C",
     "TI-C2B",
     "PR-65",
     "NS-P2-004",
@@ -746,7 +783,8 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     149,
     151,
     153,
-    155
+    155,
+    158
   ],
   "supersededPrs": [
     {
@@ -758,7 +796,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #155 TI-D6A BACKUP/MARKERS COMPLETED (fp-pr-155). PARKED_HUMAN: TI-D6 replaced by TI-D6B as next Stage 605 human wall; TI-D6C/D/E remain NOT_AUTHORIZED; TI-D3–D5 + D6A fingerprints preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
+  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #158 TI-D6B CC SCHEMA MIGRATION COMPLETED (fp-pr-158; live v2→v3). PARKED_HUMAN: TI-D6B replaced by TI-D6C as next Stage 605 human wall; TI-D6C/D/E remain NOT_AUTHORIZED until named APPROVE; TI-D3–D6B fingerprints preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {

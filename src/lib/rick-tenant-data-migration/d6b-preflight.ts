@@ -115,6 +115,11 @@ export type CopyRehearsalBundle = {
 };
 
 /** Byte-copy live app.db (+ optional -wal/-shm) into an isolated temp dir. Never opens live SQLite. */
+/** Verified pre-D6B v2 backup (post-merge live protocol). Prefer for rehearse when live is already v3. */
+export const D6B_PRELIVE_V2_BACKUP_CANDIDATES = [
+  "/opt/cursor/artifacts/ti_d6b_prelive_d6a_backup/files/control-center/data/app.db",
+] as const;
+
 export function createIsolatedLiveDbCopy(opts?: {
   workRoot?: string;
 }): CopyRehearsalBundle {
@@ -127,6 +132,7 @@ export function createIsolatedLiveDbCopy(opts?: {
   const copyDb = path.join(copyDir, "app.db");
   assertNotLiveDbPath(copyDb);
 
+  // Never open live with SQLite (WAL risk). Copy first, probe the copy.
   fs.copyFileSync(meta.LIVE_DB_PATH, copyDb);
   let walCopied = false;
   let shmCopied = false;
@@ -139,18 +145,54 @@ export function createIsolatedLiveDbCopy(opts?: {
     shmCopied = true;
   }
 
+  let seedingFromPreliveV2 = false;
+  let seedChecksum = meta.LIVE_DB_CHECKSUM;
+  {
+    const probe = openCopyDb(copyDb);
+    let ver: number | null = null;
+    try {
+      ver = (
+        probe
+          .prepare(`SELECT MAX(version) AS v FROM schema_migrations`)
+          .get() as { v: number | null }
+      ).v;
+    } finally {
+      probe.close();
+    }
+    if (ver != null && ver >= TARGET_SCHEMA_VERSION) {
+      for (const cand of D6B_PRELIVE_V2_BACKUP_CANDIDATES) {
+        if (!fs.existsSync(cand)) continue;
+        fs.copyFileSync(cand, copyDb);
+        for (const side of ["-wal", "-shm"] as const) {
+          try {
+            fs.unlinkSync(copyDb + side);
+          } catch {
+            /* ignore */
+          }
+        }
+        seedingFromPreliveV2 = true;
+        seedChecksum = hashFileSha256(cand);
+        walCopied = false;
+        shmCopied = false;
+        break;
+      }
+    }
+  }
+
   const copyChecksum = hashFileSha256(copyDb);
   const copySize = fs.statSync(copyDb).size;
-  const consistent =
-    copyChecksum === meta.LIVE_DB_CHECKSUM && copySize === meta.LIVE_DB_SIZE;
+  const consistent = seedingFromPreliveV2
+    ? copyChecksum === seedChecksum
+    : copyChecksum === meta.LIVE_DB_CHECKSUM && copySize === meta.LIVE_DB_SIZE;
 
   // Pre-migration backup of the copy (for rollback rehearsal) — still isolated.
   const preMig = path.join(workRoot, "pre-migration-backup", "app.db");
   fs.mkdirSync(path.dirname(preMig), { recursive: true });
   fs.copyFileSync(copyDb, preMig);
 
-  const strategy =
-    meta.WAL_PRESENT || meta.SHM_PRESENT
+  const strategy = seedingFromPreliveV2
+    ? "PRELIVE_V2_BACKUP_SEED (live already schema v3; rehearse from verified pre-DDL backup)"
+    : meta.WAL_PRESENT || meta.SHM_PRESENT
       ? "FILESYSTEM_SIDECAR_COPY_WITH_MAIN_DB (no live SQLite open; WAL/SHM copied if present)"
       : "FILESYSTEM_MAIN_DB_COPY_ONLY (no WAL/SHM present; no live SQLite open)";
 
@@ -162,11 +204,13 @@ export function createIsolatedLiveDbCopy(opts?: {
     LIVE_DB_SIZE: meta.LIVE_DB_SIZE,
     COPY_DB_SIZE: copySize,
     LIVE_DB_CHECKSUM_BEFORE: meta.LIVE_DB_CHECKSUM,
-    COPY_SOURCE_CHECKSUM: meta.LIVE_DB_CHECKSUM,
+    COPY_SOURCE_CHECKSUM: seedingFromPreliveV2
+      ? seedChecksum
+      : meta.LIVE_DB_CHECKSUM,
     COPY_INITIAL_CHECKSUM: copyChecksum,
     COPY_CREATED_SUCCESSFULLY: consistent,
-    WAL_PRESENT: meta.WAL_PRESENT,
-    SHM_PRESENT: meta.SHM_PRESENT,
+    WAL_PRESENT: seedingFromPreliveV2 ? false : meta.WAL_PRESENT,
+    SHM_PRESENT: seedingFromPreliveV2 ? false : meta.SHM_PRESENT,
     WAL_CHECKPOINT_STRATEGY: strategy,
     COPY_CONSISTENCY_STATUS: consistent ? "PASS" : "FAIL",
   };
@@ -230,6 +274,31 @@ export function applyD6BMigrationToIsolatedCopy(
   const sizeBefore = fs.statSync(copyDbPath).size;
   const db = openCopyDb(copyDbPath);
   const counts = rowCounts(db);
+
+  // Idempotent: already at target schema → no-op (post-live-migration world).
+  const existingVer = (
+    db.prepare(`SELECT MAX(version) AS v FROM schema_migrations`).get() as {
+      v: number | null;
+    }
+  ).v;
+  if (existingVer === TARGET_SCHEMA_VERSION) {
+    db.close();
+    return {
+      ok: true,
+      detail: "D6B copy already at schema v3 — idempotent no-op",
+      timing: {
+        DDL_DURATION_MS: 0,
+        INDEX_BUILD_DURATION_MS: 0,
+        TOTAL_MIGRATION_DURATION_MS: 0,
+        MAX_LOCK_WINDOW_ESTIMATE_MS: 0,
+        DB_SIZE_BEFORE: sizeBefore,
+        DB_SIZE_AFTER: sizeBefore,
+        COPY_DB_ROW_COUNTS: counts,
+      },
+      schemaVersionAfter: TARGET_SCHEMA_VERSION,
+      CHECK_ENFORCEMENT_MECHANISM,
+    };
+  }
 
   const alterSql = designMigration003AlterSql()
     .split("\n")

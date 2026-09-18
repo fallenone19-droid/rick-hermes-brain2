@@ -2,23 +2,23 @@
   "D6B_PREFLIGHT_VERSION": "d6b-preflight-copy-rehearsal-v1",
   "D6B_PREFLIGHT_STATUS": "PASS",
   "LIVE_APP_DB_MUTATED": "NO",
-  "LIVE_DB_CHECKSUM_BEFORE": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
-  "LIVE_DB_CHECKSUM_AFTER": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+  "LIVE_DB_CHECKSUM_BEFORE": "204ef52192cc3e05476670cd418792e1b30bdc3905e0ea29ca8e57cab32e8123",
+  "LIVE_DB_CHECKSUM_AFTER": "204ef52192cc3e05476670cd418792e1b30bdc3905e0ea29ca8e57cab32e8123",
   "LIVE_DB_CHECKSUM_UNCHANGED": "PASS",
   "copy": {
-    "workRoot": "/tmp/rick-ti-d6b-preflight-1twAu9",
+    "workRoot": "/tmp/rick-ti-d6b-preflight-dxKvkz",
     "LIVE_DB_PATH": "/workspace/control-center/data/app.db",
-    "COPY_DB_PATH": "/tmp/rick-ti-d6b-preflight-1twAu9/copy/app.db",
-    "PRE_MIGRATION_BACKUP_PATH": "/tmp/rick-ti-d6b-preflight-1twAu9/pre-migration-backup/app.db",
-    "LIVE_DB_SIZE": 86016,
+    "COPY_DB_PATH": "/tmp/rick-ti-d6b-preflight-dxKvkz/copy/app.db",
+    "PRE_MIGRATION_BACKUP_PATH": "/tmp/rick-ti-d6b-preflight-dxKvkz/pre-migration-backup/app.db",
+    "LIVE_DB_SIZE": 147456,
     "COPY_DB_SIZE": 86016,
-    "LIVE_DB_CHECKSUM_BEFORE": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
+    "LIVE_DB_CHECKSUM_BEFORE": "204ef52192cc3e05476670cd418792e1b30bdc3905e0ea29ca8e57cab32e8123",
     "COPY_SOURCE_CHECKSUM": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
     "COPY_INITIAL_CHECKSUM": "456758db4e63a0e504f8576abd7f33c9822d7fd02dfe516a24a162a6d7d06f13",
     "COPY_CREATED_SUCCESSFULLY": true,
     "WAL_PRESENT": false,
     "SHM_PRESENT": false,
-    "WAL_CHECKPOINT_STRATEGY": "FILESYSTEM_MAIN_DB_COPY_ONLY (no WAL/SHM present; no live SQLite open)",
+    "WAL_CHECKPOINT_STRATEGY": "PRELIVE_V2_BACKUP_SEED (live already schema v3; rehearse from verified pre-DDL backup)",
     "COPY_CONSISTENCY_STATUS": "PASS"
   },
   "migration": {
@@ -27,8 +27,8 @@
     "timing": {
       "DDL_DURATION_MS": 1,
       "INDEX_BUILD_DURATION_MS": 0,
-      "TOTAL_MIGRATION_DURATION_MS": 4,
-      "MAX_LOCK_WINDOW_ESTIMATE_MS": 4,
+      "TOTAL_MIGRATION_DURATION_MS": 7,
+      "MAX_LOCK_WINDOW_ESTIMATE_MS": 7,
       "DB_SIZE_BEFORE": 86016,
       "DB_SIZE_AFTER": 147456,
       "COPY_DB_ROW_COUNTS": {
@@ -127,7 +127,7 @@
     "ROLLBACK_REHEARSAL": "PASS",
     "RESTORED_COPY_CHECKSUM_MATCH": "PASS",
     "ROLLBACK_ACCESS_WIDENED": "NO",
-    "restoredPath": "/tmp/rick-ti-d6b-preflight-1twAu9/rollback-restore/app.db",
+    "restoredPath": "/tmp/rick-ti-d6b-preflight-dxKvkz/rollback-restore/app.db",
     "detail": "Restored pre-migration copy checksum matches; schema v2; no tenant columns; no audit/receipt rewrite"
   },
   "partial": {
