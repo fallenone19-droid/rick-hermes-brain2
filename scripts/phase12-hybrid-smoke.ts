@@ -27,8 +27,8 @@ async function main() {
     "hybrid_route ask is not STRAY",
   );
   assert(
-    !isFactoryStray("skip to phase 12"),
-    "phase 12 mention is not STRAY now",
+    isFactoryStray("skip to phase 12"),
+    "skip to phase 12 remains STRAY (skip-ahead lock)",
   );
   assert(
     /PHASE 13|Autonomy/i.test(strayReply("skip to phase 14")),

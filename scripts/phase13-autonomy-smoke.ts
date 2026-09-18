@@ -30,8 +30,8 @@ async function main() {
     "autonomy_set ask is not STRAY",
   );
   assert(
-    !isFactoryStray("skip to phase 13"),
-    "phase 13 mention is not STRAY now",
+    isFactoryStray("skip to phase 13"),
+    "skip to phase 13 remains STRAY (skip-ahead lock)",
   );
   assert(
     /PHASE 15|Command Center/i.test(strayReply("start the book factory")),

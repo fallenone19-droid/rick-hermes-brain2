@@ -24,15 +24,18 @@ async function main() {
   console.log("=== Phase 14 Learn-from-results smoke ===\n");
 
   assert(isFactoryStray("start the book factory"), "book factory still STRAY");
-  assert(!isFactoryStray("skip to phase 15"), "phase 15 unlock is not STRAY");
+  assert(
+    isFactoryStray("skip to phase 15"),
+    "skip to phase 15 remains STRAY (skip-ahead lock)",
+  );
   assert(isFactoryStray("lock rick to one model"), "forever lock still STRAY");
   assert(
     !isFactoryStray("run learn_record for etsy listing"),
     "learn_record ask is not STRAY",
   );
   assert(
-    !isFactoryStray("skip to phase 14"),
-    "phase 14 mention is not STRAY now",
+    isFactoryStray("skip to phase 14"),
+    "skip to phase 14 remains STRAY (skip-ahead lock)",
   );
   assert(
     /PHASE 15|Command Center/i.test(strayReply("start the book factory")),
