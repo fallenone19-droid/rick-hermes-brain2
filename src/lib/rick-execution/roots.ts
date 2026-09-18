@@ -195,6 +195,14 @@ export async function resolveExecutionPath(
     };
   }
 
+  if (!root) {
+    return {
+      ok: false,
+      reason: "PATH_OUTSIDE_ALLOWED_ROOTS",
+      category: "DENIED",
+    };
+  }
+
   const rel = path.relative(root, candidate);
   return { ok: true, abs: candidate, root, rel };
 }

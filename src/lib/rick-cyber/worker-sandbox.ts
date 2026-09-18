@@ -214,6 +214,7 @@ function buildWorkerEnv(policy: WorkerSandboxPolicy): NodeJS.ProcessEnv {
     PATH: "/usr/bin:/bin",
     LANG: "C.UTF-8",
     HOME: policy.filesystem.root,
+    NODE_ENV: process.env.NODE_ENV || "production",
   };
   for (const key of policy.allowedEnvironmentVariables) {
     if (filtered.env[key] !== undefined) env[key] = filtered.env[key];

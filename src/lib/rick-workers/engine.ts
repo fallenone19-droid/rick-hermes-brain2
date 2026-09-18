@@ -105,7 +105,7 @@ export async function createAndAssignWorkerTask(
     });
     return {
       task: null,
-      text: `${blocked.code}: ${blocked.detail}`,
+      text: `${blocked.code}: ${!blocked.ok ? blocked.detail : "refused"}`,
       code: blocked.code,
     };
   }
@@ -514,7 +514,7 @@ export async function runWorkerTask(
   if (result.idempotencyKey && (await wasProcessed(result.idempotencyKey))) {
     const prior = (await listTasks()).find((t) => t.id === task.id);
     return {
-      task: prior,
+      task: prior ?? null,
       text: "Idempotent result replay — no duplicate",
     };
   }
@@ -596,7 +596,7 @@ export async function acceptWorkerResult(opts: {
           confidence: "MEDIUM",
         });
         await new Promise((r) => setTimeout(r, 5));
-        await ingestOutcome({
+        const ingested = await ingestOutcome({
           expectationId: exp.id,
           opportunityId: task.opportunityId ?? `worker_${task.id}`,
           metricName: "worker_verification_pass",
@@ -604,7 +604,11 @@ export async function acceptWorkerResult(opts: {
           qualitativeResult: `REJECTED: ${opts.reason ?? "verification failed"}`,
           source: "MANUAL_INPUT",
         });
-        await processFeedback({ opportunityId: task.opportunityId ?? `worker_${task.id}` });
+        await processFeedback({
+          expectationId: exp.id,
+          outcomeId: ingested.outcome.id,
+          opportunityTitle: task.opportunityId ?? `worker_${task.id}`,
+        });
       } catch {
         /* feedback optional */
       }
