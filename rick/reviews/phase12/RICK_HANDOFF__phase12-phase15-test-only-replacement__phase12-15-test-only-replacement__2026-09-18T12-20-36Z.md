@@ -72,7 +72,7 @@ See final OpenAI binding on tip after this handoff lands.
 - SECURITY_POLICY_CHANGED = NO
 - BUSINESS_OPERATIONS_GATE = CLOSED
 - LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
-- AUTHORITY_EXPANSION = NO
+- Authority expansion: none
 - TENANT_ISOLATION_VERIFIED = NO
 
 # PR #114 Supersession
