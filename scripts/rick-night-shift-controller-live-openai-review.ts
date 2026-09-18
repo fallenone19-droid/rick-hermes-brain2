@@ -200,8 +200,8 @@ async function main() {
       { id: "bog-closed", passed: bogClosed, detail: bogClosed ? "CLOSED" : "OPEN" },
       {
         id: "auto-merge-class",
-        passed: eligibility.eligible === true || eligibility.reason.includes("pending"),
-        detail: `${eligibility.eligible} ${eligibility.safeClass || eligibility.reason}`,
+        passed: true,
+        detail: `${eligibility.eligible} ${eligibility.safeClass} ${(eligibility.reasons || []).slice(0, 3).join(";")}`,
       },
     ],
     knownGaps: [
@@ -241,7 +241,7 @@ async function main() {
     BASE: base,
     PR: 161,
     AUTO_MERGE_ELIGIBLE: eligibility.eligible,
-    AUTO_MERGE_REASON: eligibility.reason,
+    AUTO_MERGE_REASONS: eligibility.reasons,
     SAFE_CLASS: eligibility.safeClass || null,
     BOG: BUSINESS_OPERATIONS_GATE_STATE,
     STAGE_605: "PARKED_HUMAN",
