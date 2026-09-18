@@ -1,0 +1,350 @@
+#!/usr/bin/env npx tsx
+/**
+ * Night Shift controller hardening smoke (Phases 1–3).
+ * Deterministic: queue, park-and-continue, resume-before-spawn, leases, reclaim.
+ * No live mutation. No Stage 605 / BOG / C2B.
+ */
+import assert from "node:assert/strict";
+import {
+  COMPLETED_FINGERPRINT_REGISTRY,
+  admitCandidate,
+  advanceOnEvent,
+  beginRepair,
+  completeTask,
+  createNightShiftSession,
+  endSession,
+  evaluateSpawnGate,
+  hashesMatch,
+  isForbiddenNightShiftMutation,
+  parkHumanAndContinue,
+  reclaimAbandonedWorkers,
+  resumeSession,
+  selectNextTask,
+  startTask,
+  acquireTaskLease,
+  reclaimStaleLease,
+  makeWorkerId,
+} from "../src/lib/rick-night-shift";
+
+let passed = 0;
+function ok(msg: string) {
+  passed++;
+  console.log(`ok  ${msg}`);
+}
+
+function main() {
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.hourlyPolling, undefined);
+  ok("registry intact");
+
+  // --- Spawn gate: already done / parked / new ---
+  const done = evaluateSpawnGate({
+    taskId: "TI-D6B",
+    problemSignature: "stage605:ti-d6b-cc-schema",
+    rootCauseSignature: "ti_d6b_cc_app_db_schema_v2_to_v3_tenant_columns",
+    affectedFiles: ["src/lib/rick-tenant-data-migration/d6b-ops.ts"],
+  });
+  assert.equal(done.action, "SKIP_ALREADY_DONE");
+  assert.equal(done.matchedFingerprintId, "fp-pr-158");
+  ok("TI-D6B rediscovery → SKIP_ALREADY_DONE (fp-pr-158)");
+
+  const parked = evaluateSpawnGate({ taskId: "TI-D6C" });
+  assert.equal(parked.action, "PARK_HUMAN");
+  ok("TI-D6C → PARK_HUMAN (continue, do not implement)");
+
+  const c2b = evaluateSpawnGate({ taskId: "TI-C2B" });
+  assert.equal(c2b.action, "PARK_HUMAN");
+  ok("TI-C2B → PARK_HUMAN");
+
+  const novel = evaluateSpawnGate({
+    taskId: "NS-P19-001",
+    problemSignature: "night_shift:controller_hardening_session_v1",
+    affectedFiles: ["src/lib/rick-night-shift/session-controller.ts"],
+  });
+  assert.equal(novel.action, "SPAWN");
+  ok("novel ordinary → SPAWN");
+
+  const resumeWorker = evaluateSpawnGate({
+    taskId: "NS-P19-001b",
+    problemSignature: "night_shift:controller_hardening_resume",
+    existingWorkerId: "nsw_abc123",
+  });
+  assert.equal(resumeWorker.action, "RESUME");
+  assert.equal(resumeWorker.resumeWorkerId, "nsw_abc123");
+  ok("existing worker → RESUME before spawn");
+
+  const resumePr = evaluateSpawnGate({
+    taskId: "NS-P19-001c",
+    problemSignature: "night_shift:controller_hardening_pr",
+    existingPr: 999,
+    existingBranch: "cursor/night-shift-controller-hardening-8b32",
+  });
+  assert.equal(resumePr.action, "RESUME");
+  ok("existing PR/branch → RESUME");
+
+  // --- Session lifecycle ---
+  let session = createNightShiftSession({
+    sessionId: "ns_test_controller",
+    sessionStart: "2026-09-18T22:08:54.000Z",
+    startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
+  });
+  assert.equal(session.hourlyPolling, "OFF");
+  assert.equal(session.walls.STAGE_605_STATUS, "PARKED_HUMAN");
+  assert.equal(session.walls.BUSINESS_OPERATIONS_GATE, "CLOSED");
+  ok("session created with walls + HOURLY_POLLING=OFF");
+
+  // Skip already-done candidate
+  let r = admitCandidate(session, {
+    taskId: "TI-D6B",
+    description: "must not rediscover D6B",
+    problemSignature: "stage605:ti-d6b-cc-schema",
+    rootCauseSignature: "ti_d6b_cc_app_db_schema_v2_to_v3_tenant_columns",
+  });
+  session = r.state;
+  assert.equal(r.admitted, false);
+  assert.equal(r.action, "SKIP_ALREADY_DONE");
+  assert.equal(session.skippedAlreadyDone.length, 1);
+  ok("admitCandidate skips ALREADY_COMPLETED");
+
+  // Park human and continue
+  r = admitCandidate(session, {
+    taskId: "TI-D6C",
+    description: "Hermes repartition — not authorized",
+    humanDecisionRequested: "APPROVE_TI_D6C_* named decision",
+  });
+  session = r.state;
+  assert.equal(r.admitted, true);
+  assert.equal(r.action, "PARK_HUMAN");
+  assert.equal(session.status, "PARKED_HUMAN_CONTINUE");
+  assert.ok(session.parkedHumanTaskIds.includes("TI-D6C"));
+  ok("park human does not stop session (PARKED_HUMAN_CONTINUE)");
+
+  // Admit ordinary work and keep going
+  r = admitCandidate(session, {
+    taskId: "NS-P19-001",
+    description: "Night Shift controller hardening",
+    problemSignature: "night_shift:controller_hardening_session_v1",
+    affectedFiles: ["src/lib/rick-night-shift/session-controller.ts"],
+  });
+  session = r.state;
+  assert.equal(r.admitted, true);
+  assert.ok(["SPAWN", "RESUME"].includes(r.action));
+  ok("ordinary candidate admitted while parked human exists");
+
+  // Duplicate admission prevented
+  r = admitCandidate(session, {
+    taskId: "NS-P19-001",
+    description: "duplicate",
+    problemSignature: "night_shift:controller_hardening_session_v1",
+  });
+  session = r.state;
+  assert.equal(r.admitted, false);
+  assert.equal(r.action, "RESUME");
+  assert.ok(session.duplicatePreventionEvents.length >= 1);
+  ok("duplicate task admission prevented");
+
+  // Select next — skips parked
+  let sel = selectNextTask(session);
+  assert.ok(sel.task);
+  assert.equal(sel.task!.taskId, "NS-P19-001");
+  ok("selectNextTask skips PARKED_HUMAN");
+
+  // Start under lease
+  const started = startTask(session, {
+    taskId: "NS-P19-001",
+    branch: "cursor/night-shift-controller-hardening-8b32",
+    nowMs: Date.parse("2026-09-18T22:10:00.000Z"),
+    leaseMs: 60_000,
+  });
+  session = started.state;
+  assert.equal(started.ok, true);
+  assert.ok(started.workerId);
+  const workerId = started.workerId!;
+  const running = session.tasks.find((t) => t.taskId === "NS-P19-001");
+  assert.equal(running!.state, "RUNNING");
+  assert.equal(running!.ownerWorkerId, workerId);
+  ok("startTask acquires single-owner lease");
+
+  // Second worker collision
+  const collide = startTask(session, {
+    taskId: "NS-P19-001",
+    workerId: makeWorkerId("other"),
+    nowMs: Date.parse("2026-09-18T22:10:30.000Z"),
+    leaseMs: 60_000,
+  });
+  assert.equal(collide.ok, false);
+  assert.equal(collide.reason, "lease_held_by_other_worker");
+  ok("second worker cannot steal active lease");
+
+  // Same owner reentrant OK
+  const reenter = startTask(session, {
+    taskId: "NS-P19-001",
+    workerId,
+    nowMs: Date.parse("2026-09-18T22:10:45.000Z"),
+    leaseMs: 60_000,
+  });
+  session = reenter.state;
+  assert.equal(reenter.ok, true);
+  ok("same owner reentrant lease renew");
+
+  // Repair same candidate
+  session = beginRepair(session, {
+    taskId: "NS-P19-001",
+    workerId,
+    detail: "fix smoke flake",
+  });
+  assert.equal(
+    session.tasks.find((t) => t.taskId === "NS-P19-001")!.state,
+    "REPAIRING",
+  );
+  assert.equal(
+    session.tasks.find((t) => t.taskId === "NS-P19-001")!.repairCount,
+    1,
+  );
+  ok("repair stays on same candidate (no duplicate spawn)");
+
+  // Complete
+  session = completeTask(session, {
+    taskId: "NS-P19-001",
+    workerId,
+    mergeCommit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    fingerprintId: "fp-pr-test",
+    reviewedDiffHash: "abc",
+    finalDiffHash: "abc",
+    openaiReviewId: "sup_test",
+    openaiDecision: "APPROVE",
+    pr: 160,
+    activeWorkMsDelta: 3_600_000,
+  });
+  assert.equal(
+    session.tasks.find((t) => t.taskId === "NS-P19-001")!.state,
+    "DONE",
+  );
+  assert.equal(session.activeWorkMs, 3_600_000);
+  ok("completeTask → DONE + active work accounting");
+
+  // Event-driven advance
+  const adv = advanceOnEvent(session, "TASK_COMPLETED", "next", {
+    taskId: "NS-P19-001",
+  });
+  session = adv.state;
+  assert.equal(adv.continued, true);
+  ok("advanceOnEvent continues without polling");
+
+  // Stale lease reclaim
+  const leaseAcq = acquireTaskLease({
+    taskId: "NS-STALE",
+    ownerWorkerId: "nsw_stale",
+    phase: "IMPLEMENT",
+    nowMs: Date.parse("2026-09-18T20:00:00.000Z"),
+    leaseMs: 1_000,
+  });
+  assert.ok(leaseAcq.lease);
+  const reclaimed = reclaimStaleLease({
+    lease: leaseAcq.lease!,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(reclaimed.reclaimed, true);
+  assert.equal(reclaimed.lease.leaseState, "RECLAIMED");
+  ok("stale lease reclaim");
+
+  // Abandoned worker recovery on session
+  r = admitCandidate(session, {
+    taskId: "NS-CRASH",
+    description: "crash recovery fixture",
+    problemSignature: "night_shift:crash_reclaim_fixture",
+  });
+  session = r.state;
+  const crashStart = startTask(session, {
+    taskId: "NS-CRASH",
+    workerId: "nsw_crash",
+    nowMs: Date.parse("2026-09-18T21:00:00.000Z"),
+    leaseMs: 1_000,
+  });
+  session = crashStart.state;
+  const { state: afterReclaim, reclaimed: ids } = reclaimAbandonedWorkers(
+    session,
+    Date.parse("2026-09-18T22:00:00.000Z"),
+  );
+  session = afterReclaim;
+  assert.ok(ids.includes("NS-CRASH"));
+  assert.equal(
+    session.tasks.find((t) => t.taskId === "NS-CRASH")!.state,
+    "READY",
+  );
+  ok("abandoned RUNNING → reclaim → READY");
+
+  // Park mid-flight and continue to next
+  r = admitCandidate(session, {
+    taskId: "NS-HUMAN",
+    description: "needs michael",
+    problemSignature: "night_shift:needs_human_fixture",
+  });
+  session = r.state;
+  const hs = startTask(session, {
+    taskId: "NS-HUMAN",
+    workerId: "nsw_h",
+    nowMs: Date.parse("2026-09-18T22:20:00.000Z"),
+  });
+  session = hs.state;
+  session = parkHumanAndContinue(session, {
+    taskId: "NS-HUMAN",
+    workerId: "nsw_h",
+    reason: "SENSITIVE_HUMAN_REQUIRED",
+    humanDecisionRequested: "Michael review PR",
+  });
+  assert.equal(session.status, "PARKED_HUMAN_CONTINUE");
+  sel = selectNextTask(session);
+  // NS-CRASH should be READY after reclaim
+  assert.ok(sel.task);
+  assert.equal(sel.task!.taskId, "NS-CRASH");
+  ok("park-human-and-continue selects next eligible task");
+
+  // Hash binding
+  assert.equal(
+    hashesMatch({
+      reviewedDiffHash: "aaa",
+      finalDiffHash: "aaa",
+      currentPrDiffHash: "aaa",
+    }).ok,
+    true,
+  );
+  assert.equal(
+    hashesMatch({
+      reviewedDiffHash: "aaa",
+      finalDiffHash: "bbb",
+      currentPrDiffHash: "aaa",
+    }).ok,
+    false,
+  );
+  ok("exact hash triple equality gate");
+
+  // Forbidden mutations
+  assert.equal(isForbiddenNightShiftMutation("TI-D6C"), true);
+  assert.equal(isForbiddenNightShiftMutation("NS-P19-001"), false);
+  ok("Stage 605 / C2B forbidden mutation guard");
+
+  // Resume + end
+  session = resumeSession(session);
+  assert.equal(session.status, "ACTIVE");
+  assert.equal(session.hourlyPolling, "OFF");
+  ok("session resume");
+
+  session = endSession(session, {
+    endingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
+    sessionEnd: "2026-09-18T22:30:00.000Z",
+  });
+  assert.equal(session.status, "SESSION_COMPLETE");
+  ok("session end");
+
+  console.log(`\n=== night-shift controller smoke PASS (${passed}) ===`);
+  console.log("NIGHT_SHIFT_CONTROLLER_HARDENING = PASS");
+  console.log("HOURLY_POLLING = OFF");
+  console.log("RESUME_BEFORE_SPAWN = PASS");
+  console.log("WORKER_LEASE = PASS");
+  console.log("PARK_HUMAN_AND_CONTINUE = PASS");
+  console.log("DUPLICATE_PREVENTION = PASS");
+  console.log("STAGE_605_STATUS = PARKED_HUMAN");
+  console.log("BUSINESS_OPERATIONS_GATE = CLOSED");
+}
+
+main();
