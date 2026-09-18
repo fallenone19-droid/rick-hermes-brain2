@@ -120,6 +120,9 @@ export async function executeResearchPlan(
   const primaryQuery =
     queries[0]?.query ?? opts.question ?? frozenPlan.normalizedGoal;
 
+  const credibilityPurpose =
+    frozenPlan.purpose === "HISTORICAL" ? "GENERAL" : frozenPlan.purpose;
+
   const run = await runResearch({
     question: frozenPlan.goal,
     lane: opts.lane,
@@ -129,7 +132,7 @@ export async function executeResearchPlan(
     maxResults: opts.maxResults,
     maxPages: Math.min(opts.maxPages ?? pageBudget, pageBudget),
     fetchPages: opts.fetchPages,
-    credibilityPurpose: frozenPlan.purpose,
+    credibilityPurpose,
     braveDeps: opts.braveDeps,
     pageFetchDeps: opts.pageFetchDeps,
     researchPlan: frozenPlan,
@@ -163,7 +166,7 @@ export async function executeResearchPlan(
       runId: run.id,
       query: frozenPlan.subquestions.find((s) => s.id === c.subquestionId)
         ?.question,
-      purpose: frozenPlan.purpose,
+      purpose: credibilityPurpose,
       mode: run.mode,
       evidence: run.evidence,
       sourceCredibility: run.sourceCredibilityAssessments,
