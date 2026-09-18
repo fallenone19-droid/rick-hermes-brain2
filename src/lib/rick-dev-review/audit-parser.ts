@@ -13,8 +13,9 @@ function cmdOk(
     if (/\bPASS\b/.test(t) || t === "OK") return "PASS";
     if (/\bFAIL\b/.test(t) || /\bERROR\b/.test(t)) return "FAIL";
   }
-  if ("exitCode" in r && typeof (r as CommandResult).exitCode === "number") {
-    return (r as CommandResult).exitCode === 0 ? "PASS" : "FAIL";
+  if ("exitCode" in r) {
+    const code = (r as { exitCode?: unknown }).exitCode;
+    if (typeof code === "number") return code === 0 ? "PASS" : "FAIL";
   }
   return "UNKNOWN";
 }

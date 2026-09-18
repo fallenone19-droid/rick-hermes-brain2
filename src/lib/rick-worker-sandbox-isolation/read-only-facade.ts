@@ -30,8 +30,8 @@ import {
 import {
   attemptForbidden,
   assertAgentNonAuthority,
-  type PermanentAgent,
 } from "@/lib/rick-permanent-agent-team/team";
+import type { PermanentAgent } from "@/lib/rick-permanent-agent-team/types";
 
 export type {
   WorkerSandboxPolicy,
