@@ -17,7 +17,8 @@ BRANCH = cursor/pr153-postmerge-ti-d5-closeout-8b32
 PR = https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/154
 PR_STATE = OPEN_DRAFT
 BASE_COMMIT = 0d9762e33c1fb068d07c4bff724c1d9c205d85a4
-HEAD_COMMIT = bb59e420fb0971a38fddc6571a5b6bbb5508d0ed
+HEAD_COMMIT = 5c299ccbad10ff5d3b428f3c34f3dd6b6227a256
+PR154_HEAD = 5c299ccbad10ff5d3b428f3c34f3dd6b6227a256 (bookkeeping tip before this stamp commit; see git tip after push)
 ```
 
 ---
