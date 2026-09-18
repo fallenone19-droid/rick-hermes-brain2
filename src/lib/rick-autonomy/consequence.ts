@@ -271,7 +271,7 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     verify_run: {
       name: "verify_run",
       consequence: "LOCAL_REVERSIBLE_WRITE",
-      semantics: "SIMULATED_OR_LOCAL",
+      semantics: "PLAN",
       actionSummary: "Local UI/workflow verification",
     },
     verify_status: { name: "verify_status", consequence: "READ_ONLY" },
@@ -280,7 +280,7 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     workers_assign: {
       name: "workers_assign",
       consequence: "LOCAL_REVERSIBLE_WRITE",
-      semantics: "SIMULATED_OR_LOCAL",
+      semantics: "PLAN",
       actionSummary: "Assign bounded WorkerTask via Rick manager",
     },
     workers_status: { name: "workers_status", consequence: "READ_ONLY" },
@@ -300,7 +300,7 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     analytics_record: {
       name: "analytics_record",
       consequence: "LOCAL_REVERSIBLE_WRITE",
-      semantics: "SIMULATED_OR_LOCAL",
+      semantics: "PLAN",
       actionSummary: "Ingest MetricObservation with mandatory provenance",
     },
     analytics_snapshot: {
@@ -315,7 +315,7 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     control_deck_sync: {
       name: "control_deck_sync",
       consequence: "LOCAL_REVERSIBLE_WRITE",
-      semantics: "SIMULATED_OR_LOCAL",
+      semantics: "PLAN",
       actionSummary:
         "Read-only Control Deck fetch → Analytics ingest (no publish/spend)",
     },
