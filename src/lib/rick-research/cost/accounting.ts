@@ -90,7 +90,6 @@ export async function getCostDashboardSnapshot(): Promise<CostDashboardSnapshot>
   const pages = sum((a) => a.pageFetches);
   const avoided = sum((a) => a.braveRequestsAvoided);
   const clean = sum((a) => a.cleanTextCharacters);
-  const sent = sum((a) => a.chunksSentToModel); // approx chars not chunks — use clean-selected via estimated
   const modelFacingChars = sum((a) =>
     a.estimatedTokensSaved != null
       ? Math.max(0, a.cleanTextCharacters - a.estimatedTokensSaved * 4)

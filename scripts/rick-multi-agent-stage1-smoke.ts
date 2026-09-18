@@ -227,7 +227,7 @@ async function main() {
     idempotencyKey: "smoke:ma:retry-base",
   });
   assert.equal(failTask.task?.status, "FAILED");
-  const retried = await retryWorkerTask({
+  await retryWorkerTask({
     taskId: failTask.task!.id,
     reason: "transient fixture cleared — retry without fail fixture",
   });

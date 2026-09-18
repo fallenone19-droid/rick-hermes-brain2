@@ -23,7 +23,6 @@ const REGION_RE =
   /\b(US|USA|United States|UK|United Kingdom|EU|Europe|Canada|Australia|India|global|worldwide)\b/i;
 const TIER_RE =
   /\b(basic|pro|premium|enterprise|free|starter|plus|standard|business)\b/i;
-const CURRENCY_RE = /\$|€|£|\bUSD\b|\bEUR\b|\bGBP\b/i;
 const MONTH_RE = /\b(per\s+month|\/\s*mo(?:nth)?|monthly)\b/i;
 const YEAR_RE = /\b(per\s+year|\/\s*yr|annually|yearly|\/\s*year)\b/i;
 const YEAR_NUM_RE = /\b(20\d{2})\b/;

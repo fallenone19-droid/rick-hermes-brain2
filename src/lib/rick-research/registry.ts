@@ -313,6 +313,8 @@ export function listLegacySources(): ResearchSource[] {
  */
 export const SOURCE_REGISTRY: ResearchSource[] = new Proxy([] as ResearchSource[], {
   get(_target, prop, _receiver) {
+    void _target;
+    void _receiver;
     const fresh = listLegacySources();
     if (prop === "length") return fresh.length;
     if (typeof prop === "string" && /^\d+$/.test(prop)) {

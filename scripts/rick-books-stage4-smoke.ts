@@ -37,7 +37,6 @@ import {
   assembleChapter,
   draftChapter,
   verifyChapter,
-  repairChapter,
   acceptChapter,
 } from "../src/lib/rick-books/chapter-draft";
 import {

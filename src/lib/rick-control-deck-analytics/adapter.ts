@@ -203,8 +203,6 @@ export function createFixtureAdapter(opts?: {
   /** Simulate correction of prior sourceRef */
   correctedOrders?: number;
 }): ControlDeckAnalyticsAdapter {
-  const periodEnd = new Date().toISOString();
-  const periodStart = new Date(Date.now() - 30 * 86400000).toISOString();
   const disconnected = new Set(opts?.disconnectedPlatforms ?? []);
 
   const businesses: ControlDeckBusiness[] = [

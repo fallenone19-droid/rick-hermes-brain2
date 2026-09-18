@@ -29,7 +29,6 @@ import {
   recordReliability,
   saveRequest,
   saveResult,
-  updateResult,
   wasProcessed,
 } from "./persistence";
 import { ensureExecutionDirs, executionWorkRoot } from "./roots";
@@ -96,7 +95,6 @@ export async function executeLocal(opts: ExecuteOpts): Promise<ExecutionResult> 
   if (opts.idempotencyKey && (await wasProcessed(opts.idempotencyKey))) {
     const existing = (await import("./persistence")).listResults;
     const all = await existing({ taskId });
-    const hit = all.find((r) => r.requestId.includes("idem"));
     // Return last successful-ish result for this key via processed marker only
     const last = all.sort((a, b) => b.completedAt.localeCompare(a.completedAt))[0];
     if (last) {

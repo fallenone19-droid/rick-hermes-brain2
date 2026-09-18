@@ -46,8 +46,6 @@ function ok(label: string) {
   console.log(`ok  ${label}`);
 }
 
-const P = resolveWindow("LAST_30_DAYS");
-
 async function main() {
   console.log("=== Control Deck Analytics Bridge Stage 1 smoke ===\n");
 
@@ -90,7 +88,7 @@ async function main() {
     skipMinInterval: true,
   });
   assert(runDisc.ok);
-  const statusDisc = await getControlDeckStatus({ forceFixture: true });
+  await getControlDeckStatus({ forceFixture: true });
   // Note: status uses resolveAdapter without fixture unless force — check via sync health
   const yt = (await listObservations({ entityId: "biz_creator_youtube", activeOnly: true })).find(
     (o) => o.metricName === "views",

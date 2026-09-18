@@ -27,6 +27,7 @@ function envPresent(name: string): boolean {
 export class UnconfiguredReviewProvider implements ReviewProvider {
   readonly name = "unconfigured";
   async review(_req: ReviewRequest): Promise<ReviewProviderRawResult> {
+    void _req;
     return {
       ok: false,
       status: REVIEW_PROVIDER_NOT_CONFIGURED,

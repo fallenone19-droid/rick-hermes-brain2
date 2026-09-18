@@ -4,7 +4,8 @@
 import { checkRateLimit, API_RATE_LIMITS, MAX_JSON_BODY_BYTES } from "@/lib/rick-cyber/rate-limit";
 import { safeErrorMessage } from "@/lib/rick-cyber/redact";
 
-export function clientKeyFromRequest(req: Request): string {
+export function clientKeyFromRequest(_req: Request): string {
+  void _req;
   // Prefer loopback identity; X-Forwarded-For ignored for security (not trusted)
   return "local";
 }

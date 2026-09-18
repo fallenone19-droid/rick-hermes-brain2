@@ -5,7 +5,6 @@
 import type {
   CredibilityBand,
   CredibilityContext,
-  CredibilityPurpose,
   EvidenceQualityAssessment,
   EvidenceScore,
   ResearchEvidence,

@@ -26,7 +26,6 @@ import { emitFeedbackEvent, raiseFeedbackAttention } from "./events";
 import { queueBoundedResearchRefresh } from "./refresh";
 import type {
   ConfidenceBand,
-  FeedbackAction,
   OpportunityFeedbackProfile,
   ProcessFeedbackResult,
   RickExpectation,

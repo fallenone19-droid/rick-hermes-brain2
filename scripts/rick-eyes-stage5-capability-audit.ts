@@ -61,13 +61,6 @@ async function main() {
     gap("Phase 2 credibility.ts retained", "missing");
   }
 
-  const company = ev({
-    id: "c1",
-    url: "https://acme.example.com/pricing",
-    sourceName: "acme.example.com",
-    rawEvidence: "Plan costs $29/month.",
-    metadata: { evidenceKind: "PAGE_CONTENT" },
-  });
   // .example.com may be UNKNOWN or COMPANY - use productx.com
   const company2 = ev({
     id: "c2",

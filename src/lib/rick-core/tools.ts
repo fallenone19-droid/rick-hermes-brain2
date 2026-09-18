@@ -24,8 +24,6 @@ import {
 } from "@/lib/rick-core/projects";
 import {
   RickError,
-  formatRickError,
-  isRickError,
 } from "@/lib/rick-core/errors";
 import {
   readFoundationGate,

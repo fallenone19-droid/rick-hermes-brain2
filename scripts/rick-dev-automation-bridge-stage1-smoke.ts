@@ -301,7 +301,7 @@ async function main() {
   ok("score honesty: inflated scores refused or not accepted");
 
   // 8. Never invent next-stage approval (MODE A only)
-  const after = await ensureCanonicalRoadmap();
+  await ensureCanonicalRoadmap();
   // reload from save
   const { loadRoadmap } = await import("../src/lib/rick-dev-orchestrator/persistence");
   const rm = (await loadRoadmap())!;
@@ -313,88 +313,6 @@ async function main() {
   ok("next stages stay PLANNED — no invented approvals");
 
   // 9. MODE B: only when next already APPROVED + allowedAutoContinue
-  const rm2: BuildRoadmap = {
-    ...rm,
-    stages: rm.stages.map((s) =>
-      s.id === "future-planned"
-        ? {
-            ...s,
-            status: "APPROVED" as const,
-            allowedAutoContinue: true,
-            automatedReviewAllowed: true,
-            reviewAfter: false,
-          }
-        : s.id === "automation-test-safe-stage"
-          ? { ...s, sequence: 3 }
-          : s,
-    ),
-  };
-  // Ensure future is immediately after safe
-  const safeStage = getStage(rm2, "automation-test-safe-stage")!;
-  const decision = validateReviewDecision({
-    req: buildReviewRequest({
-      stage: safeStage,
-      roadmap: rm2,
-      stopPacket: packet({ stage: safeStage.id, runId: "run_mode_b" }),
-      stageSpec: {
-        id: safeStage.id,
-        name: safeStage.name,
-        lane: safeStage.lane,
-        goal: "t",
-        requirements: [],
-        deliverables: [],
-        forbiddenWork: [],
-        smokeCommands: [],
-        auditCommands: [],
-        regressionCommands: [],
-        expectedReportFields: [],
-        scoreAreas: [],
-        stopCondition: "t",
-        automatedReviewAllowed: true,
-      },
-    }),
-    partial: {
-      decision: "APPROVE",
-      stageAccepted: true,
-      scoreChangesAccepted: true,
-      mayAutoApproveNextStage: true,
-      humanActionRequired: false,
-      reason: "mode b test",
-      issues: [],
-      reviewEvidence: [],
-      nextStageRecommendation: "future-planned",
-    },
-    inputHash: "modeb",
-    provider: "fixture",
-    stage: safeStage,
-  });
-  // mayAuto may be stripped if next in request isn't APPROVED — rebuild request against rm2
-  const reqB = buildReviewRequest({
-    stage: safeStage,
-    roadmap: rm2,
-    stopPacket: packet({ stage: safeStage.id, runId: "run_mode_b2" }),
-  });
-  // next after seq 3 should be money (seq 4) or future — adjust sequences
-  const rm3: BuildRoadmap = {
-    ...rm2,
-    stages: [
-      ...rm2.stages.filter((s) => s.id !== "automation-test-money-stage"),
-      {
-        ...getStage(rm2, "future-planned")!,
-        sequence: 3.5 as unknown as number,
-        status: "APPROVED" as const,
-        allowedAutoContinue: true,
-        automatedReviewAllowed: true,
-        reviewAfter: false,
-        moneyGate: false,
-        requiresHumanReview: false,
-      },
-    ].map((s) =>
-      s.id === "future-planned"
-        ? { ...s, sequence: 4, status: "APPROVED" as const }
-        : s,
-    ) as typeof rm2.stages,
-  };
   // Simpler MODE B assert via applyReviewDecision directly
   const applied = await applyReviewDecision({
     roadmap: {
