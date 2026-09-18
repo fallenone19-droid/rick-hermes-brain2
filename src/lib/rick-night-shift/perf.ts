@@ -6,6 +6,7 @@ import { performance } from "node:perf_hooks";
 import {
   COMPLETED_FINGERPRINT_REGISTRY,
   matchDiscoveryAgainstCompleted,
+  buildTaskIdFingerprintIndex,
 } from "./completed-fingerprints";
 
 export type PerfSample = {
@@ -51,21 +52,9 @@ export function registrySize(): number {
   return COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length;
 }
 
-/**
- * Avoid duplicate full-registry scans when checking many candidates:
- * precompute taskId → fingerprintId map (behavior equivalent).
- */
+/** @deprecated Prefer buildTaskIdFingerprintIndex from completed-fingerprints. */
 export function buildTaskIdIndex(): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
-    for (const id of fp.taskIds || []) {
-      if (!map.has(id)) map.set(id, fp.fingerprintId);
-    }
-  }
-  for (const ref of COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || []) {
-    if (!map.has(ref)) map.set(ref, `parked:${ref}`);
-  }
-  return map;
+  return buildTaskIdFingerprintIndex();
 }
 
 export function quickTaskLookup(

@@ -295,7 +295,7 @@ export async function interruptForHuman(opts: {
 
 /**
  * Night Shift discovery-guard consult before stage spawn.
- * Does not expand authority. PARK_HUMAN → wait; SKIP_ALREADY_DONE → avoid duplicate.
+ * Does not expand authority. PARK_HUMAN → continue (do not stop); SKIP_ALREADY_DONE → avoid duplicate.
  */
 export function consultNightShiftDiscoveryForStage(opts: {
   stageId: string;
@@ -332,6 +332,42 @@ export function consultNightShiftDiscoveryForStage(opts: {
     parkHuman: false,
     reason: gate.reason,
     action: gate.action,
+  };
+}
+
+/**
+ * Pure disposition for Night Shift discovery consult.
+ * PARK_HUMAN never interrupts the continuous controller (park-and-continue).
+ */
+export function nightShiftDiscoveryDisposition(nsConsult: {
+  skip: boolean;
+  parkHuman: boolean;
+  reason: string;
+  action: string;
+}): {
+  skipSpawn: boolean;
+  interrupted: boolean;
+  continued: boolean;
+  recordParkLimitation: boolean;
+  detail: string;
+} {
+  if (!nsConsult.skip) {
+    return {
+      skipSpawn: false,
+      interrupted: false,
+      continued: true,
+      recordParkLimitation: false,
+      detail: "",
+    };
+  }
+  return {
+    skipSpawn: true,
+    interrupted: false,
+    continued: true,
+    recordParkLimitation: nsConsult.parkHuman,
+    detail: nsConsult.parkHuman
+      ? `Night Shift PARK_HUMAN (continue): ${nsConsult.reason}`
+      : `Night Shift SKIP_ALREADY_DONE: ${nsConsult.reason}`,
   };
 }
 
@@ -599,42 +635,29 @@ export async function advanceAfterPass(opts: {
     };
   }
 
-  // Night Shift discovery guard — avoid redoing completed / parked human work
+  // Night Shift discovery guard — avoid redoing completed / parked human work.
+  // PARK_HUMAN must NOT stop the controller (park-and-continue).
   const nsConsult = consultNightShiftDiscoveryForStage({
     stageId: selection.nextStageId,
   });
-  if (nsConsult.skip) {
+  const nsDisp = nightShiftDiscoveryDisposition(nsConsult);
+  if (nsDisp.skipSpawn) {
     state.usage.duplicatesAvoided += 1;
-    if (nsConsult.parkHuman) {
-      state.phase = "WAITING_HUMAN";
-      await saveControllerState(state);
-      await interruptForHuman({
-        kind: "HUMAN_REQUIRED",
-        stageId: selection.nextStageId,
-        detail: `Night Shift PARK_HUMAN: ${nsConsult.reason}`,
-        whatStopped: "Night Shift parked human discovery disposition",
-        notifier: opts.notifier,
-      });
-      return {
-        ok: true,
-        phase: "WAITING_HUMAN",
-        detail: nsConsult.reason,
-        selection,
-        audit: null,
-        interrupted: true,
-        continued: false,
-        duplicateAvoided: true,
-      };
+    if (nsDisp.recordParkLimitation) {
+      state.knownLimitations = [
+        ...state.knownLimitations,
+        `PARK_HUMAN_CONTINUE ${selection.nextStageId}: ${nsConsult.reason}`,
+      ].slice(-50);
     }
     await saveControllerState(state);
     return {
       ok: true,
       phase: state.phase,
-      detail: `Night Shift SKIP_ALREADY_DONE: ${nsConsult.reason}`,
+      detail: nsDisp.detail,
       selection,
       audit: null,
-      interrupted: false,
-      continued: true,
+      interrupted: nsDisp.interrupted,
+      continued: nsDisp.continued,
       duplicateAvoided: true,
     };
   }

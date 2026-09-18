@@ -59,6 +59,36 @@ function main() {
   assert.equal(stale.allowMerge, false);
   ok("stale approval for different hash rejected");
 
+  const priorSame = evaluateHashBinding({
+    reviewedDiffHash: "same",
+    finalDiffHash: "same",
+    currentPrDiffHash: "same",
+    openaiDecision: "APPROVE",
+    priorApprovedHash: "same",
+  });
+  assert.equal(priorSame.allowMerge, true);
+  ok("priorApprovedHash==reviewed still allows merge");
+
+  const missing = evaluateHashBinding({
+    reviewedDiffHash: null,
+    finalDiffHash: "x",
+    currentPrDiffHash: "x",
+    openaiDecision: "APPROVE",
+  });
+  assert.equal(missing.reason, "missing_hash");
+  assert.equal(missing.allowMerge, false);
+  ok("missing_hash rejected");
+
+  const notApprove = evaluateHashBinding({
+    reviewedDiffHash: "z",
+    finalDiffHash: "z",
+    currentPrDiffHash: "z",
+    openaiDecision: "BLOCK",
+  });
+  assert.equal(notApprove.reason, "decision_not_approve:BLOCK");
+  assert.equal(notApprove.allowMerge, false);
+  ok("decision_not_approve rejected");
+
   const mutated = evaluateHashBinding({
     reviewedDiffHash: "ddd",
     finalDiffHash: "ddd",
@@ -75,6 +105,14 @@ function main() {
   });
   assert.equal(det.changed, true);
   ok("tip≠reviewed → source changed");
+
+  const detMissing = detectSourceChangedAfterReview({
+    reviewedDiffHash: "",
+    currentTipDiffHash: "fff",
+  });
+  assert.equal(detMissing.changed, true);
+  assert.equal(detMissing.reason, "missing_hash_for_comparison");
+  ok("detectSourceChanged missing hash → changed");
 
   let loop = { cycle: 0, maxCycles: 2, lastDecision: null as string | null, lastReviewedHash: null as string | null };
   let adv = advanceReviseLoop(loop, "REVISE", "h1");

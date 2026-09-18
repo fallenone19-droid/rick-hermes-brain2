@@ -121,8 +121,38 @@ export function releaseLease(opts: {
 }
 
 /**
- * Crash recovery: expired ACTIVE leases become RECLAIMED and free for a new owner.
+ * Crash recovery: expired ACTIVE leases become EXPIRED then RECLAIMED
+ * (single call ends RECLAIMED). Already-EXPIRED leases reclaim to RECLAIMED.
  */
+export function markLeaseExpired(opts: {
+  lease: NightShiftWorkerLease;
+  nowMs?: number;
+}): {
+  changed: boolean;
+  lease: NightShiftWorkerLease;
+  reason: string;
+} {
+  const now = opts.nowMs ?? Date.now();
+  if (opts.lease.leaseState === "EXPIRED") {
+    return { changed: false, lease: opts.lease, reason: "already_expired" };
+  }
+  if (opts.lease.leaseState !== "ACTIVE") {
+    return { changed: false, lease: opts.lease, reason: "not_active" };
+  }
+  if (Date.parse(opts.lease.expiresAt) > now) {
+    return { changed: false, lease: opts.lease, reason: "lease_still_valid" };
+  }
+  return {
+    changed: true,
+    lease: {
+      ...opts.lease,
+      leaseState: "EXPIRED",
+      lastProgressEvent: `expired_at_${new Date(now).toISOString()}`,
+    },
+    reason: "marked_expired",
+  };
+}
+
 export function reclaimStaleLease(opts: {
   lease: NightShiftWorkerLease;
   nowMs?: number;
@@ -132,26 +162,31 @@ export function reclaimStaleLease(opts: {
   reason: string;
 } {
   const now = opts.nowMs ?? Date.now();
-  if (opts.lease.leaseState !== "ACTIVE") {
+  let lease = opts.lease;
+  if (lease.leaseState === "ACTIVE") {
+    const marked = markLeaseExpired({ lease, nowMs: now });
+    if (!marked.changed) {
+      return {
+        reclaimed: false,
+        lease: marked.lease,
+        reason: marked.reason,
+      };
+    }
+    lease = marked.lease;
+  }
+  if (lease.leaseState !== "EXPIRED") {
     return {
       reclaimed: false,
-      lease: opts.lease,
-      reason: "not_active",
+      lease,
+      reason: "not_expired",
     };
   }
-  if (Date.parse(opts.lease.expiresAt) > now) {
-    return {
-      reclaimed: false,
-      lease: opts.lease,
-      reason: "lease_still_valid",
-    };
-  }
-  const lease: NightShiftWorkerLease = {
-    ...opts.lease,
+  const reclaimed: NightShiftWorkerLease = {
+    ...lease,
     leaseState: "RECLAIMED",
     lastProgressEvent: `reclaimed_at_${new Date(now).toISOString()}`,
   };
-  return { reclaimed: true, lease, reason: "stale_lease_reclaimed" };
+  return { reclaimed: true, lease: reclaimed, reason: "stale_lease_reclaimed" };
 }
 
 export function findActiveLeaseForTask(

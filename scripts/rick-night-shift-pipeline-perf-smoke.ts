@@ -93,6 +93,22 @@ function main() {
   assert.equal(conflict.reason, "merge_conflict");
   ok("merge conflict → repair");
 
+  state = createPipelineState();
+  for (let i = 0; i < 5; i++) {
+    const r = advancePipeline(state, {
+      decision: "APPROVE",
+      reviewedHash: "pm1",
+      tipHash: "pm1",
+    });
+    assert.equal(r.ok, true, r.reason);
+    state = r.state;
+  }
+  assert.equal(state.step, "POST_MERGE_VERIFY");
+  const pmFail = advancePipeline(state, { failure: "postmerge_fail" });
+  assert.equal(pmFail.ok, false);
+  assert.equal(pmFail.reason, "postmerge_fail");
+  ok("postmerge_fail blocks fingerprint");
+
   assert.ok(registrySize() >= 19);
   const bench = benchDiscoveryGuard(1500);
   assert.ok(bench.avgMs < 5, `avgMs too high: ${bench.avgMs}`);

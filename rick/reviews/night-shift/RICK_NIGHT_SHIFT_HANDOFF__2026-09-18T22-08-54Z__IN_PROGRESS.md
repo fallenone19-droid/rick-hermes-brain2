@@ -147,14 +147,36 @@ MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 TASK_ID                          = NS-P24-001
 DESCRIPTION                      = Wire evaluateSpawnGate consult into advanceAfterPass; export consultNightShiftDiscoveryForStage; scrub leftover fixture-audit dirs in acceptance
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 PHASE_TARGETS                    = Phase 1 (controller) + Phase 2 (resume/dup) + Phase 7 (flake)
 BRANCH                           = cursor/night-shift-controller-discovery-wire-8b32
-PR                               = (pending)
+PR                               = 166
+HEAD                             = c51d90b3de3f89e2d38676976070a792c3f80406
 WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_ed630345604a84f9
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 11a5d0e2cfa65aeb92f79e636152098d78ce6569a5e7f707558258f3eee9977a
+FINAL_DIFF_HASH                  = 11a5d0e2cfa65aeb92f79e636152098d78ce6569a5e7f707558258f3eee9977a
+HASH_MATCH                       = PASS
 TESTS                            = smoke:rick-night-shift-controller-discovery-wire PASS
                                  + acceptance:autonomous-controller PASS (fixture scrub)
 APPLY_IN_CODE_DISCOVERY_GUARD    = PASS
+SAFE_CLASS                       = ordinary-bounded-development
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+HUMAN_DECISION_REQUESTED         = Merge PR stack #161–#166 when Origin merge token available
+```
+
+### NS-P25-001 — Park-continue wire + reliability companions (Phases 1–7/9/11/13)
+
+```
+TASK_ID                          = NS-P25-001
+DESCRIPTION                      = Fix PARK_HUMAN stopping controller; lease EXPIRED path; duplicate event idempotency; hash edge cases; postmerge_fail; taskId index on hot path; CC field parity; runbook
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-park-continue-wire-8b32
+PR                               = (pending)
+WORKER                           = night-shift-primary
+TESTS                            = controller / discovery-wire / pipeline-perf / hash-obs / failure-fixtures / acceptance PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
