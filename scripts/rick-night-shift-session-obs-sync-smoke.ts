@@ -15,6 +15,17 @@ assert.ok(s.currentTaskId, "must have RUNNING/REPAIRING current task");
 assert.match(String(s.currentTaskId), /^NS-P\d+/);
 assert.ok(s.queueDepthParkedHuman >= 1, "parked union non-empty while stack waits merge");
 assert.ok(s.completedFingerprintCount >= 19);
+assert.deepEqual(s.completedPrRange, [129, 158]);
+assert.equal(typeof s.tipStackPr, "number");
+assert.ok(s.tipStackPr! >= 161);
+assert.ok(typeof s.tipStackHead === "string" && s.tipStackHead.length >= 7);
+assert.ok(
+  typeof s.mergeStackParked === "string" &&
+    s.mergeStackParked.includes("#161"),
+);
+console.log(
+  `ok  tip-stack obs tip=#${s.tipStackPr} range=${JSON.stringify(s.completedPrRange)}`,
+);
 
 const backlog = fs.readFileSync(
   "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
@@ -44,6 +55,9 @@ console.log(
       currentTaskId: s.currentTaskId,
       queueDepthParkedHuman: s.queueDepthParkedHuman,
       completedFingerprintCount: s.completedFingerprintCount,
+      completedPrRange: s.completedPrRange,
+      tipStackPr: s.tipStackPr,
+      mergeStackParked: s.mergeStackParked,
     },
     null,
     2,
