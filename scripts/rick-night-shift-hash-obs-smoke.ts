@@ -7,6 +7,8 @@ import {
   advanceReviseLoop,
   detectSourceChangedAfterReview,
   evaluateHashBinding,
+  bindingVerdictReceiptDigest,
+  hashBindingDigest,
 } from "../src/lib/rick-night-shift/hash-binding";
 import {
   buildStatusFromSession,
@@ -36,6 +38,36 @@ function main() {
     true,
   );
   ok("exact triple + APPROVE → allowMerge");
+
+  const approveVerdict = evaluateHashBinding({
+    reviewedDiffHash: "aaa",
+    finalDiffHash: "aaa",
+    currentPrDiffHash: "aaa",
+    openaiDecision: "APPROVE",
+  });
+  const d1 = bindingVerdictReceiptDigest(
+    {
+      reviewedDiffHash: "aaa",
+      finalDiffHash: "aaa",
+      currentPrDiffHash: "aaa",
+      openaiDecision: "APPROVE",
+    },
+    approveVerdict,
+  );
+  const d2 = bindingVerdictReceiptDigest(
+    {
+      reviewedDiffHash: "aaa",
+      finalDiffHash: "aaa",
+      currentPrDiffHash: "aaa",
+      openaiDecision: "APPROVE",
+    },
+    approveVerdict,
+  );
+  assert.equal(d1, d2);
+  assert.equal(d1.length, 64);
+  assert.equal(hashBindingDigest(["a", "b"]), hashBindingDigest(["a", "b"]));
+  assert.notEqual(hashBindingDigest(["a"]), hashBindingDigest(["b"]));
+  ok("bindingVerdictReceiptDigest deterministic");
 
   const mismatch = evaluateHashBinding({
     reviewedDiffHash: "aaa",
