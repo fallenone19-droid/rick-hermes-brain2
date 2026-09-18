@@ -132,7 +132,7 @@ async function main() {
 
   await saveRoadmap(roadmap);
 
-  let ctrl = await loadControllerState();
+  const ctrl = await loadControllerState();
   ctrl.phase = "IDLE";
   ctrl.activeStageId = null;
   ctrl.activeRunId = null;

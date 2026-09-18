@@ -24,6 +24,7 @@ import {
   savePendingReview,
   saveResumeState,
 } from "../src/lib/rick-dev-orchestrator";
+import type { RoadmapStage } from "../src/lib/rick-dev-orchestrator/contracts";
 import { withIsolatedRegressionState } from "../src/lib/rick-dev-orchestrator/test-isolation";
 import {
   saveRoadmap,
@@ -37,7 +38,7 @@ function ok(msg: string) {
   console.log(`PASS — ${msg}`);
 }
 
-function baseStage(partial: Record<string, unknown>): any {
+function baseStage(partial: Record<string, unknown>): RoadmapStage {
   return {
     lane: "development",
     dependsOn: [],
@@ -57,7 +58,7 @@ function baseStage(partial: Record<string, unknown>): any {
     automatedReviewAllowed: true,
     requiresHumanReview: false,
     ...partial,
-  };
+  } as RoadmapStage;
 }
 
 function safeSpec(id: string, name: string) {
