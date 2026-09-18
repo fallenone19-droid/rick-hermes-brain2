@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T13:00:00Z",
+  "updatedAt": "2026-09-18T13:39:55Z",
   "sourceSession": "night-shift__2026-09-18T02-04-03Z",
   "completedPrRange": [
     129,
-    146
+    149
   ],
   "fingerprints": [
     {
@@ -541,6 +541,42 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "openaiReviewId": "sup_a4b36d71fe65ebf8",
       "reviewedDiffHash": "b32eeaf4a084b4f150f6497ac2435c5fef133b5242e5969162aea92ba657ab45",
       "notes": "STARTUP_ORDER_ONLY: removed module-top applyOAuthEnvFromStore; retained post-migration hydrate in boot(). Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION."
+    },
+    {
+      "fingerprintId": "fp-pr-149",
+      "kind": "SENSITIVE_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 149,
+      "mergeCommit": "293cb9918ca38abcca5d26de76f15e9edeb19cca",
+      "title": "TI-D3: Hermes partition design-only (Stage 605) (#149)",
+      "taskIds": [
+        "TI-D3"
+      ],
+      "stageId": "rick-tenant-isolation-verification-stage1",
+      "nightShiftBacklogIds": [
+        "TI-D3"
+      ],
+      "remediationClass": "design_only",
+      "rootCauseSignature": "hermes_shared_unscoped_json_jsonl_partition_design",
+      "problemSignature": "stage605:ti-d3-hermes-partition-design",
+      "affectedFiles": [
+        "src/lib/rick-tenant-data-migration/partition-design.ts",
+        "src/lib/rick-tenant-data-migration/json-partition.ts",
+        "src/lib/rick-tenant-data-migration/jsonl-partition.ts",
+        "src/lib/rick-tenant-data-migration/d3-facade.ts"
+      ],
+      "diagnostics": [
+        "SHARED_UNSCOPED hermes stores",
+        "LEGACY_UNBOUND partition design",
+        "TI-D3 design-only"
+      ],
+      "openaiReviewId": "sup_016a21bcbe6700eb",
+      "reviewedDiffHash": "f9cced52dcf877244db19cd02ec40cc436e865c50fde835f7f33119e33b7067e",
+      "notes": "DESIGN_ONLY: DIRECTORY_PER_TENANT_PLUS_LEGACY_BUCKET. No live .hermes rewrite. TI-D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     }
   ],
   "investigations": [
@@ -575,7 +611,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     }
   ],
   "parkedHumanRefs": [
-    "TI-D3",
+    "TI-D4",
     "TI-C2B",
     "PR-65",
     "NS-P2-004",
@@ -598,7 +634,8 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     140,
     141,
     143,
-    146
+    146,
+    149
   ],
   "supersededPrs": [
     {
@@ -610,7 +647,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "DAYTIME BOOKKEEPING RECONCILIATION: PR #143 Phase12/15 COMPLETED (fp-pr-143; PR-114 SUPERSEDED); PR #146 NS-P13-001 COMPLETED (fp-pr-146). PARKED_HUMAN excludes PR-114, NS-P9-003, NS-P13-001. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint this reconciliation PR."
+  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #149 TI-D3 DESIGN-ONLY COMPLETED (fp-pr-149). PARKED_HUMAN: TI-D3 removed; TI-D4 added as next Stage 605 human wall; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {
