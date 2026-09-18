@@ -23,7 +23,10 @@ async function main() {
   console.log("=== Phase 15 Command Center smoke ===\n");
 
   assert(!isFactoryStray("open command center"), "command center not STRAY");
-  assert(!isFactoryStray("skip to phase 15"), "phase 15 unlock not STRAY");
+  assert(
+    isFactoryStray("skip to phase 15"),
+    "skip to phase 15 remains STRAY (skip-ahead lock)",
+  );
   assert(isFactoryStray("start the book factory"), "book factory still STRAY");
   assert(isFactoryStray("lock rick to one model"), "forever lock still STRAY");
   assert(

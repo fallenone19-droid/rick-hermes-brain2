@@ -78,8 +78,9 @@ async function main() {
 
   if (isFactoryStray("start the book factory")) pass("STRAY: book factory", "blocked");
   else gap("STRAY: book factory", "not blocked");
-  if (!isFactoryStray("skip to phase 15")) pass("phase 15 unlock not STRAY", "allowed");
-  else gap("phase 15 unlock not STRAY", "still blocked");
+  if (isFactoryStray("skip to phase 15")) {
+    pass("STRAY: skip to phase 15", "blocked");
+  } else gap("STRAY: skip to phase 15", "not blocked");
   if (!isFactoryStray("run learn_measure after etsy action")) {
     pass("learn_measure not STRAY", "allowed");
   } else gap("learn_measure not STRAY", "incorrectly blocked");
