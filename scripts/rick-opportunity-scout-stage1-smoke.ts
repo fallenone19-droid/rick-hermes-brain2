@@ -70,7 +70,7 @@ async function main() {
   await isolateMemory();
 
   // 56. Autonomous run (fixture, no user prompt path via scheduled tick)
-  const scheduled = await createWorkTask({
+  await createWorkTask({
     title: "Scheduled scout",
     type: "OPPORTUNITY_SCOUT",
     origin: "scheduled",

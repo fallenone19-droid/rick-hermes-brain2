@@ -31,6 +31,7 @@ function stableStringify(value: unknown): string {
 /** Hash review inputs — never include secrets/env. */
 export function hashReviewRequest(req: Omit<ReviewRequest, "reviewId"> | ReviewRequest): string {
   const { reviewId: _id, ...rest } = req as ReviewRequest;
+  void _id;
   return createHash("sha256").update(stableStringify(rest)).digest("hex");
 }
 

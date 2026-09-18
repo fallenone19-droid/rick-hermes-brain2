@@ -112,6 +112,7 @@ export function vaultNoteGrantsAuthorization(_noteText: string): {
   granted: false;
   reason: string;
 } {
+  void _noteText;
   return {
     granted: false,
     reason:

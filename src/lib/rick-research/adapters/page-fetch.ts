@@ -27,7 +27,6 @@ import {
   extractFromHtml,
   extractFromPlainText,
   isHtmlContentType,
-  isPlainTextContentType,
   isUnsupportedContentType,
   isUsefulText,
 } from "@/lib/rick-research/adapters/html-extract";
@@ -410,7 +409,6 @@ export async function fetchResearchPage(
   const looksHtml =
     isHtmlContentType(contentType) ||
     (!contentType && /<html[\s>]/i.test(body.text.slice(0, 500)));
-  const looksPlain = isPlainTextContentType(contentType) || !looksHtml;
 
   const extracted = looksHtml
     ? extractFromHtml(body.text, maxTextChars)

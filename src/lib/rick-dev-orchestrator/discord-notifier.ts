@@ -64,6 +64,7 @@ export class WebhookDiscordNotifier implements DiscordNotifier {
 /** Bot token present but Hermes gateway is a separate process — cannot deliver here. */
 export class GatewayUnavailableDiscordNotifier implements DiscordNotifier {
   async send(_message: string): Promise<DiscordSendResult> {
+    void _message;
     return {
       ok: false,
       mode: "GATEWAY_UNAVAILABLE",
@@ -75,6 +76,7 @@ export class GatewayUnavailableDiscordNotifier implements DiscordNotifier {
 
 export class NotConfiguredDiscordNotifier implements DiscordNotifier {
   async send(_message: string): Promise<DiscordSendResult> {
+    void _message;
     return {
       ok: false,
       mode: "NOT_CONFIGURED",

@@ -36,7 +36,6 @@ import {
   executeToolWithPolicy,
   grantToolApproval,
   clearToolApprovalsForTests,
-  hashToolParams,
 } from "../src/lib/rick-autonomy";
 
 function assert(cond: boolean, msg: string) {

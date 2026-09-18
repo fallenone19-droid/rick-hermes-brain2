@@ -122,12 +122,16 @@ export class PersistentQueueAlertSink implements SecurityAlertSink {
 
 export class FutureEmailAlertSink implements SecurityAlertSink {
   name = "email_future";
-  async send(_event: SecurityEvent): Promise<void> {}
+  async send(_event: SecurityEvent): Promise<void> {
+    void _event;
+  }
 }
 
 export class FutureSlackAlertSink implements SecurityAlertSink {
   name = "slack_future";
-  async send(_event: SecurityEvent): Promise<void> {}
+  async send(_event: SecurityEvent): Promise<void> {
+    void _event;
+  }
 }
 
 const defaultSinks: SecurityAlertSink[] = [

@@ -286,7 +286,6 @@ export async function executeToolWithPolicy(opts: {
 
   let verdict: EnforcementDecision = evaluation.verdict;
   let approvalId: string | undefined;
-  let executionAttempted = false;
   let executionSucceeded: boolean | undefined;
   let verificationStatus: AutonomyDecisionRecord["verificationStatus"];
   let output = "";
@@ -526,7 +525,6 @@ export async function executeToolWithPolicy(opts: {
     });
   }
 
-  executionAttempted = true;
   try {
     output = await opts.invoke();
     executionSucceeded = true;

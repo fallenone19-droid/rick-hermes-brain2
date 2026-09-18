@@ -5,12 +5,9 @@
 
 import type {
   BookType,
-  ConfidenceBand,
   EvidenceClass,
-  LengthFeasibility,
   ProvenanceRef,
   SelectedBookConcept,
-  SeriesPotential,
 } from "./contracts";
 
 export type InterviewStatus =

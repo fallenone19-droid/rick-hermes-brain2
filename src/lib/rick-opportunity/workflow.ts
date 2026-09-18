@@ -154,7 +154,6 @@ export function buildRank(project: OpportunityProject): OpportunityProject {
 
 export function buildChallenge(project: OpportunityProject): OpportunityProject {
   if (!project.ranked?.length) throw new Error("Run opp_rank before opp_challenge.");
-  const top = project.ranked[0];
   const challenge: OppChallenge = {
     risks: [
       "Fixture confidence is low — live research required before spend",

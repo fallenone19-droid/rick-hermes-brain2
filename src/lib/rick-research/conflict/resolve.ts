@@ -4,7 +4,6 @@
 import type {
   ConflictResolution,
   ConflictStatus,
-  CorroborationLevel,
   FreshnessAssessment,
   ResearchClaim,
   ResearchConflict,
@@ -19,7 +18,6 @@ import { detectConflicts } from "@/lib/rick-research/conflict/detect";
 import { compareClaims, extractNumericValue } from "@/lib/rick-research/conflict/compare";
 import {
   classifySource,
-  isCommunityClass,
   officialPlatformIdForHost,
   hostFromEvidence,
 } from "@/lib/rick-research/source-classify";
@@ -146,7 +144,6 @@ export function resolveConflict(
   conflict: ResearchConflict,
   context: ConflictResolutionContext,
 ): ConflictResolution {
-  const claimsById = new Map(context.claims.map((c) => [c.id, c]));
   const evidenceById = new Map(context.evidence.map((e) => [e.id, e]));
   const freshById = new Map(
     (context.freshness ?? []).map((f) => [f.evidenceId, f]),

@@ -6,7 +6,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   executeRickTool,
-  executeRickToolHandler,
 } from "../src/lib/rick-core/tools";
 import {
   clearEnforcementRecordsForTests,

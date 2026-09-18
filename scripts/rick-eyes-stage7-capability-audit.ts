@@ -26,6 +26,7 @@ function gap(item: string, evidence: string) {
 
 function ev(id: string, text: string, extra: Partial<ResearchEvidence> = {}): ResearchEvidence {
   const { id: _id, metadata: metaIn, ...rest } = extra;
+  void _id;
   return {
     runId: "rr_a",
     query: "q",

@@ -165,6 +165,8 @@ export function generateArchitecture(
   _projectType: SoftwareProjectType,
   _name: string,
 ): ArchitecturePlan {
+  void _projectType;
+  void _name;
   return {
     stack: ["Node.js", "CommonJS", "assert (built-in)", "local JSON file"],
     components: [

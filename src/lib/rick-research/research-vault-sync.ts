@@ -347,6 +347,7 @@ export async function discoverVaultResearchProjections(): Promise<
  * This helper exists to document/enforce the one-way boundary.
  */
 export function importVaultNoteIntoResearchRun(_markdown: string): never {
+  void _markdown;
   throw new Error(
     "MANUAL_EDIT_NOT_IMPORTED: Obsidian research projections are one-way. " +
       RESEARCH_VAULT_MANUAL_EDIT_POLICY,

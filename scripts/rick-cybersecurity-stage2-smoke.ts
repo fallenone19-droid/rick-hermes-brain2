@@ -10,8 +10,6 @@ import {
   analyzeSockets,
   proposeFirewallPlan,
   validateFirewallPlan,
-  approveFirewallPlan,
-  applyFirewallPlan,
   verifyFirewallPlan,
   rollbackFirewallPlan,
   clearFirewallPlansForTests,

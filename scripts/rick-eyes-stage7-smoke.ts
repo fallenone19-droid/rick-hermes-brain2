@@ -28,6 +28,8 @@ function ev(
   const text = opts.text ?? opts.rawEvidence ?? "";
   const { text: _t, metadata: metaIn, id: _id, rawEvidence: rawIn, ...rest } =
     opts;
+  void _t;
+  void _id;
   return {
     runId: "rr_s7",
     query: "q",
@@ -53,6 +55,9 @@ function claim(
   extra: Partial<ResearchClaim> = {},
 ): ResearchClaim {
   const { id: _i, text: _t, evidenceIds: _e, ...rest } = extra;
+  void _i;
+  void _t;
+  void _e;
   return {
     runId: "rr_s7",
     kind: "reported",

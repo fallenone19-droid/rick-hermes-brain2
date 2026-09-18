@@ -321,7 +321,11 @@ export async function runOpportunityScout(
     consume(usage, "candidatesConsidered", capped.length);
 
     const withNovelty = dedupeCandidateBatch(
-      capped.map(({ _hints, ...rest }) => rest),
+      capped.map((c) => {
+        const { _hints, ...rest } = c;
+        void _hints;
+        return rest;
+      }),
       memory,
     );
 

@@ -9,7 +9,6 @@ import type {
   EvidenceScore,
   ResearchEvidence,
   SourceCredibilityAssessment,
-  SourceClass,
 } from "@/lib/rick-research/types";
 import { newResearchId, nowIso } from "@/lib/rick-research/ids";
 import {

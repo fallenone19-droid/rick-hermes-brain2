@@ -476,15 +476,15 @@ export async function fixtureReal_selfCodingHandoff(discord: FixtureDiscordNotif
     openAIReviewId: review.reviewId,
     forceFile: true,
   });
-  const first = upserted.issue
-    ? await notifyNextStageReady({
-        selection: sel,
-        issue: upserted.issue,
-        previousStageId: packet.stageId,
-        reviewId: review.reviewId,
-        notifier: discord,
-      })
-    : null;
+  if (upserted.issue) {
+    await notifyNextStageReady({
+      selection: sel,
+      issue: upserted.issue,
+      previousStageId: packet.stageId,
+      reviewId: review.reviewId,
+      notifier: discord,
+    });
+  }
   const second = upserted.issue
     ? await notifyNextStageReady({
         selection: sel,

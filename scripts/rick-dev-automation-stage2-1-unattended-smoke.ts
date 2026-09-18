@@ -4,14 +4,13 @@
  * Two-wake acceptance helpers used by smoke + live acceptance.
  */
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
   approveStageForAutomation,
   classifyDirtyWorktree,
-  ensureRepoFreshness,
   getStage,
   inspectWorktreeDirty,
   isManagedStatePath,
@@ -118,13 +117,6 @@ function freshOk() {
     managedDirtyFiles: [],
     unexpectedDirtyFiles: [],
   };
-}
-
-function roadmapPorcelainDirty(): boolean {
-  const out = execFileSync("git", ["status", "--porcelain", "--", ROADMAP_PATH], {
-    encoding: "utf8",
-  }).trim();
-  return out.length > 0;
 }
 
 function backupFile(p: string, dir: string): void {

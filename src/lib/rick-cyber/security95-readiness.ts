@@ -138,12 +138,6 @@ export async function computeSecurity95Readiness(opts?: {
     actionNotes.push("Regression invariants failing — capped");
   }
 
-  const readyForProviderActivation =
-    blocking.length === 0 &&
-    opts?.securityRegressionPassed === true &&
-    openCrit.length === 0 &&
-    health.criticalCount === 0;
-
   return {
     networkHostScore,
     actionSafetyScore,

@@ -20,7 +20,6 @@ import {
   noteBraveRequestOutcome,
   resolveAlert,
   listOpenCriticalAlerts,
-  runSecurityHealthCheck,
   type SecurityHealthReport,
 } from "../src/lib/rick-cyber";
 import { projectResearchRun } from "../src/lib/rick-research/obsidian-research";

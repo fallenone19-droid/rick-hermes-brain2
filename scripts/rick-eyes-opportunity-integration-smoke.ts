@@ -9,7 +9,6 @@ import {
   RESEARCH_RUN_SCHEMA_VERSION,
   attachVerification,
   saveResearchRun,
-  verifyResearchRun,
 } from "../src/lib/rick-research";
 import type {
   ResearchClaim,

@@ -190,6 +190,7 @@ export async function bookChallenge(opts: {
 export async function bookBlueprint(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
+  void _opts;
   throw new Error(
     "Use `book_blueprint_generate` (Stage 2). Legacy book_blueprint project path is retired.",
   );
@@ -198,6 +199,7 @@ export async function bookBlueprint(_opts: {
 export async function bookBible(_opts?: {
   projectId?: string;
 }): Promise<{ text: string }> {
+  void _opts;
   const status = await bookBibleStatus();
   return {
     text: [
@@ -237,6 +239,7 @@ export async function bookEditorial(_opts: {
   projectId: string;
   chapterNumber?: number;
 }): Promise<{ text: string }> {
+  void _opts;
   return {
     text: [
       "Legacy `book_editorial` is retired — Books Stage 5 Editorial System is live.",
@@ -253,12 +256,14 @@ export async function bookEditorial(_opts: {
 export async function bookPublishPackage(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
+  void _opts;
   throw new Error(stage4PublishDisabledMessage("book_publish_package"));
 }
 
 export async function bookCompliance(_opts: {
   projectId: string;
 }): Promise<BookPipelineResult> {
+  void _opts;
   throw new Error(stage4PublishDisabledMessage("book_compliance"));
 }
 

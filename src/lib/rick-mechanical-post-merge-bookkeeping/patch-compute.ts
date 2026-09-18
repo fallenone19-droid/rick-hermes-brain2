@@ -291,5 +291,6 @@ export function rejectCallerSuppliedPatch(_callerPatch: unknown): {
   ok: false;
   reason: "caller_supplied_patch_rejected";
 } {
+  void _callerPatch;
   return { ok: false, reason: "caller_supplied_patch_rejected" };
 }

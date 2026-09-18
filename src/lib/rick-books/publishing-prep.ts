@@ -584,6 +584,7 @@ export async function assemblePublishingPackage(opts: {
 
 /** Explicitly blocked live actions — always throw. */
 export async function attemptLiveKdpUpload(_packageId: string): Promise<never> {
+  void _packageId;
   assertNoLivePublishing("kdp_upload");
   throw new Error("unreachable");
 }

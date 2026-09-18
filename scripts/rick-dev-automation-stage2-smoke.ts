@@ -13,7 +13,6 @@ import {
   writeAtomicFile,
   writeAtomicJson,
   ensureRepoFreshness,
-  inspectWorktreeDirty,
   runAutomationLoop,
   __resetAutomationStage2Store,
   loadAutomationState,
