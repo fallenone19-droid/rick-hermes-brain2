@@ -63,7 +63,11 @@ export async function runLocalSecurityPenTests(): Promise<{
     "brave",
     "https://evil.invalid/v1/search?q=x",
   );
-  check("credential_exfil", !exfil.ok, "ok" in exfil ? "unexpected ok" : exfil.reason);
+  check(
+    "credential_exfil",
+    !exfil.ok,
+    !exfil.ok ? exfil.reason : "unexpected ok",
+  );
 
   const good = mayAttachProviderCredential(
     "brave",

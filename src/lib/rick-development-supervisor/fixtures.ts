@@ -500,9 +500,7 @@ export async function fixtureReal_selfCodingHandoff(discord: FixtureDiscordNotif
     linearStatus: issue?.status ?? null,
     issueId: issue?.issueId ?? null,
     stageStarted: false,
-    notifyDedupedSecond:
-      second?.deduped === true ||
-      (first?.sent === true && second?.deduped === true),
+    notifyDedupedSecond: second?.deduped === true,
     reviewId: review.reviewId,
     stage2HandoffBlocked,
   };

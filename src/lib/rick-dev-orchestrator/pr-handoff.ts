@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import {
   buildMergeDeliveryKey,
   computeDiffHash,
+  emptyDevelopmentOutput,
   loadDevelopmentOutput,
   saveDevelopmentOutput,
   type DevelopmentOutputManifest,
@@ -321,11 +322,14 @@ export async function prepareDevelopmentPrHandoff(opts: {
     deletedFiles: opts.deletedFiles,
   });
 
-  let manifest: DevelopmentOutputManifest = {
-    schemaVersion: 1,
+  let manifest: DevelopmentOutputManifest = emptyDevelopmentOutput({
     runId: opts.runId,
     stageId: opts.stage.id,
     baseCommit: opts.baseCommit,
+    sourceBaseCommit: opts.baseCommit,
+    sourceBaseTreeHash: null,
+    sourceFinalCommit: null,
+    sourceDiffHash: null,
     branch: opts.branch,
     targetBranch: "main",
     changedFiles: verified,
@@ -351,7 +355,7 @@ export async function prepareDevelopmentPrHandoff(opts: {
     mergedCommit: null,
     notificationDeliveryKey: null,
     blockedReasons: [],
-  };
+  });
   await saveDevelopmentOutput(manifest);
 
   const testsPass = opts.testResults.every((t) => t.result === "PASS");
