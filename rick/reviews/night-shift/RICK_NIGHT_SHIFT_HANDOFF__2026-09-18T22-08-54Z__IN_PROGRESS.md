@@ -524,11 +524,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P41-001
 DESCRIPTION                      = CC /night-shift reads fingerprint mirror + parked union + leases; status.ts parked count fix
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-cc-obs-parity-8b32
+PR                               = 183
+HEAD                             = 66604e8cc7989d9206533c3034faa15b5d8c2155
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_d4a84b720bd31d86
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 4bb053fa500035b6754f4f445371ad24acbe062777913a3942e258f0586e7e3f
+FINAL_DIFF_HASH                  = 4bb053fa500035b6754f4f445371ad24acbe062777913a3942e258f0586e7e3f
+HASH_MATCH                       = PASS
+TESTS                            = control-center night-shift-obs.test PASS + hash-obs + obs-sync
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P42-001 — Failure-mode harden (Phases 4/7/8)
+
+```
+TASK_ID                          = NS-P42-001
+DESCRIPTION                      = Portable partial_write path; deep asserts for soft kinds; invalid_receipt diagnostics
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-failure-mode-harden-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = control-center night-shift-obs.test PASS + hash-obs + obs-sync
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (14)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

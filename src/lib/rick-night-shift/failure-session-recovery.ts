@@ -163,6 +163,37 @@ export function applyFailureFixtureToSession(
         reconcileRequired: false,
       };
     }
+    if (fixture.kind === "invalid_receipt") {
+      const task = findTask(state, fixture.taskId);
+      let tasks = state.tasks;
+      if (task) {
+        tasks = state.tasks.map((t) =>
+          t.taskId === fixture.taskId
+            ? {
+                ...t,
+                diagnostics: [
+                  ...(Array.isArray(t.diagnostics) ? t.diagnostics : []),
+                  `invalid_receipt:${String(fixture.checkpoint.receiptId || "unknown")}`,
+                ],
+                openaiDecision:
+                  t.openaiDecision === "APPROVE" ? null : t.openaiDecision,
+                updatedAt: new Date(nowMs).toISOString(),
+              }
+            : t,
+        );
+      }
+      const notPass =
+        !tasks.find((t) => t.taskId === fixture.taskId) ||
+        tasks.find((t) => t.taskId === fixture.taskId)?.state !== "COMPLETED";
+      return {
+        state: { ...state, tasks },
+        action: "HALT_RETRY",
+        blindRetry: false,
+        ok: notPass && fixture.checkpoint.verified === false,
+        detail: "invalid_receipt_rejected_not_pass",
+        reconcileRequired: false,
+      };
+    }
     return {
       state,
       action: "HALT_RETRY",
@@ -286,9 +317,17 @@ export function applyFailureFixtureToSession(
         reconcileRequired: false,
       };
     }
-    // openai_timeout / api_timeout — resume session without new spawn
+    // openai_timeout / api_timeout — resume from durable checkpoint; no new spawn
+    const resumed = advanceOnEvent(
+      { ...state, status: "ACTIVE" },
+      fixture.kind === "openai_timeout"
+        ? "OPENAI_REVIEW_COMPLETED"
+        : "TEST_COMPLETED",
+      `resume_after_${fixture.kind}`,
+      { taskId: fixture.taskId },
+    );
     return {
-      state: { ...state, status: "ACTIVE" },
+      state: resumed.state,
       action: "RESUME",
       blindRetry: false,
       ok: true,
