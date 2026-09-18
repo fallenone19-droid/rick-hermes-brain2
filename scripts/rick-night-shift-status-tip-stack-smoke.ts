@@ -20,4 +20,12 @@ console.log(
   `ok  tipStackPr=#${snap.tipStackPr} head=${String(snap.tipStackHead).slice(0, 8)} parked=${snap.mergeStackParked}`,
 );
 
+const runbook = fs.readFileSync(
+  "rick/reviews/night-shift/NIGHT_SHIFT_RUNBOOK.md",
+  "utf8",
+);
+assert.match(runbook, /tipStackPr/);
+assert.match(runbook, /mergeStackParked/);
+console.log("ok  runbook documents tip-stack observability fields");
+
 console.log("\n=== night-shift status tip-stack smoke PASS ===");

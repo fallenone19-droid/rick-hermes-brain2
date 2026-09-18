@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P55 perf baseline runbook)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P57 tip-stack observability docs)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -115,6 +115,7 @@ Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no bl
 - `queueDepthParkedHuman` unions task PARKED + `parkedHumanTaskIds`
 - Fingerprint count + `completedPrRange` from fingerprint registry / mirror
 - `activeWorkMs` from session (accrued via `recordActiveWorkMs`)
+- Tip stack from `RICK_NIGHT_SHIFT_STATE.json`: `tipStackPr`, `tipStackHead`, `mergeStackParked` (also shown on CC `/night-shift`)
 
 ## Walls (this era)
 
