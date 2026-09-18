@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { NightShiftSessionState } from "./task-types";
 import { COMPLETED_FINGERPRINT_REGISTRY } from "./completed-fingerprints";
+import { reclaimAbandonedWorkers } from "./session-controller";
 
 export type NightShiftStatusSnapshot = {
   schema: "rick.night-shift.status.v1";
@@ -110,6 +111,81 @@ export function loadSessionFile(
   } catch {
     return null;
   }
+}
+
+/**
+ * Persist session JSON atomically (temp + rename). Ordinary durable checkpoint.
+ * Does not expand authority.
+ */
+export function saveSessionFile(
+  filePath: string,
+  session: NightShiftSessionState,
+): { ok: boolean; path: string; reason: string } {
+  if (session.schema !== "rick.night-shift.session.v1") {
+    return { ok: false, path: filePath, reason: "invalid_schema" };
+  }
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(session, null, 2) + "\n", "utf8");
+    fs.renameSync(tmp, filePath);
+    return { ok: true, path: filePath, reason: "saved" };
+  } catch (e) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+    return {
+      ok: false,
+      path: filePath,
+      reason: e instanceof Error ? e.message : "save_failed",
+    };
+  }
+}
+
+/**
+ * Crash recovery across process boundary:
+ * load durable session → reclaim abandoned leases → save.
+ */
+export function reloadSessionAndReclaim(opts: {
+  filePath: string;
+  nowMs?: number;
+}): {
+  ok: boolean;
+  session: NightShiftSessionState | null;
+  reclaimed: string[];
+  reason: string;
+} {
+  const loaded = loadSessionFile(opts.filePath);
+  if (!loaded) {
+    return {
+      ok: false,
+      session: null,
+      reclaimed: [],
+      reason: "session_missing_or_corrupt",
+    };
+  }
+  const { state, reclaimed } = reclaimAbandonedWorkers(
+    loaded,
+    opts.nowMs ?? Date.now(),
+  );
+  const saved = saveSessionFile(opts.filePath, state);
+  if (!saved.ok) {
+    return {
+      ok: false,
+      session: state,
+      reclaimed,
+      reason: `reclaim_ok_save_failed:${saved.reason}`,
+    };
+  }
+  return {
+    ok: true,
+    session: state,
+    reclaimed,
+    reason: reclaimed.length ? "reclaimed_and_saved" : "loaded_no_stale",
+  };
 }
 
 export function findCanonicalHandoff(repoRoot: string): string | null {

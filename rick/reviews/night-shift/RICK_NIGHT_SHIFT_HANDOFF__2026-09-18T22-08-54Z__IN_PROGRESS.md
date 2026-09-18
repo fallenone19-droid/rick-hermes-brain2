@@ -238,10 +238,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P28-001
 DESCRIPTION                      = Sync RICK_NIGHT_SHIFT_SESSION.json + ACTIVE_BACKLOG to stack #161–#169; remove NS-P13-001 from rediscovery
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-backlog-mirror-hygiene-8b32
+PR                               = 170
+HEAD                             = 3477f43c9a15d7758c6c1fb148c0f2cdb69e8641
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_102af210b60ae944
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 3202d1f0e4632c3b871b6eb7cb15b88a3aa6969d6126c15e6c2349bd8cc0647f
+FINAL_DIFF_HASH                  = 3202d1f0e4632c3b871b6eb7cb15b88a3aa6969d6126c15e6c2349bd8cc0647f
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-session-obs-sync PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P29-001 — Session persist + cross-process reclaim (Phases 3/4)
+
+```
+TASK_ID                          = NS-P29-001
+DESCRIPTION                      = saveSessionFile + reloadSessionAndReclaim durable crash recovery across process boundary
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-session-persist-reclaim-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-night-shift-session-persist-reclaim PASS (5)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
