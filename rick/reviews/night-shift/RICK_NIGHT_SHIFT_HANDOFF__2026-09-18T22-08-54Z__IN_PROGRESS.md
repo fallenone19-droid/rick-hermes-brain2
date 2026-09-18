@@ -53,12 +53,13 @@ STARTING_STATE                   = READY
 FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
 PHASE_TARGETS                    = Phase 1–3 + Phase 4/8 fixtures
 BRANCH                           = cursor/night-shift-controller-hardening-8b32
-PR                               = (pending create)
+PR                               = 161
 WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = (pending live review)
 TESTS                            = smoke:rick-night-shift-controller PASS (26)
                                  + smoke:rick-night-shift-failure-fixtures PASS (15)
                                  + discovery-guard PASS
-                                 + auto-merge / collaboration / multi-agent / run-handoff PASS
+                                 + auto-merge / collaboration / multi-agent / run-handoff / approval / mutation / BOG PASS
 ```
 
 Files:
