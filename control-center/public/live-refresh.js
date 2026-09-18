@@ -24,7 +24,8 @@
       } else {
         stamp.classList.remove("bad");
       }
-    } catch (e) {
+    } catch (_e) {
+      void _e;
       stamp.textContent = "Live refresh error (network)";
     }
   }

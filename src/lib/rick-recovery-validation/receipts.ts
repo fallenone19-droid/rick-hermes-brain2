@@ -76,5 +76,6 @@ export function receiptBindsRequiredFields(receipt: RecoveryReceipt): boolean {
 }
 
 export function receiptClaimsLiveRecovery(_receipt?: RecoveryReceipt): false {
+  void _receipt;
   return false;
 }

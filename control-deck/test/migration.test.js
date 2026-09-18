@@ -12,17 +12,6 @@ describe("migrations", () => {
   it("upgrades empty schema and backs up before migrate when pending", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "cd-mig2-"));
     try {
-      const script = `
-        process.env.CONTROL_DECK_DATA_DIR = ${JSON.stringify(dir)};
-        import { getDb, runMigrations, getSchemaVersion, closeDb } from ${JSON.stringify(pathToFileURL(path.join(ROOT, "lib/db.js")).href)};
-        import { readdirSync } from 'node:fs';
-        const d = getDb();
-        // simulate old empty marker
-        d.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
-        closeDb();
-        // reopen and migrate — version 0 => apply v1 (tables IF NOT EXISTS)
-        const { runMigrations: rm, getSchemaVersion: gv, closeDb: cd, getDb: gdb } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, "lib/db.js")).href + "?x=1")});
-      `;
       // Simpler path: just run migrate twice via migrate.js style
       const simple = `
         process.env.CONTROL_DECK_DATA_DIR = ${JSON.stringify(dir)};

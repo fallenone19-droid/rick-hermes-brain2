@@ -42,5 +42,6 @@ export function maxSeverity(
 export function severityGrantsActionAuthority(
   _severity: MonitoringSeverity,
 ): false {
+  void _severity;
   return false;
 }

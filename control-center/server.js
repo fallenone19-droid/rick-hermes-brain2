@@ -5,7 +5,6 @@
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadEnvFile, appRoot } from "./lib/env.js";
 import { send, redirect, readBody, clientIp } from "./lib/http.js";
 import { escapeHtml } from "./lib/html.js";
@@ -27,7 +26,6 @@ import {
   rejectClientRoleEscalation,
   rejectClientTenantForge,
   buildAuthenticatedIngressIdentity,
-  CANONICAL_OWNER_PRINCIPAL_ID,
 } from "./lib/auth.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
 import {

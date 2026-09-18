@@ -13,7 +13,6 @@ import type {
 import {
   CURRENT_SCHEMA_VERSION,
   FIXTURE_LABELS,
-  STAGE_ID,
 } from "./types";
 import { checksumContent } from "./integrity";
 import { buildRecoveryPlan } from "./plan";

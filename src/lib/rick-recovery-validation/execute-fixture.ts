@@ -3,9 +3,7 @@
  * Never mutates source artifacts. Always cleans up unless keepTemp requested for tests.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import type {
   FixtureLabel,
   RecoveryRecord,
