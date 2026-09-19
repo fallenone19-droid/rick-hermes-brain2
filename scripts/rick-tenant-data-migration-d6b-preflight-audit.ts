@@ -36,7 +36,11 @@ req(
     locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
   "D6D locked or APPROVED",
 );
-req(locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED", "D6E locked");
+req(
+  locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ||
+    locks.TI_D6E_HISTORICAL_RECONCILE === "APPROVED",
+  "D6E locked or APPROVED",
+);
 req(
   locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D",
   "C2B deferred",

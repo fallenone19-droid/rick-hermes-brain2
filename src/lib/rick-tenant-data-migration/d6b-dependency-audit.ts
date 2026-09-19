@@ -38,8 +38,11 @@ export function auditD6BScope(): {
   ) {
     failures.push("TI_D6D_LEDGER_RECOVERY must be APPROVED or NOT_AUTHORIZED");
   }
-  if (locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED") {
-    failures.push("D6E must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D6E_HISTORICAL_RECONCILE !== "APPROVED" &&
+    locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6E_HISTORICAL_RECONCILE must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6_MIGRATION_EXECUTION !== "NOT_AUTHORIZED") {
     failures.push("full D6 execution must remain NOT_AUTHORIZED");

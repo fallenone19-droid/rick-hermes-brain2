@@ -71,8 +71,11 @@ export function auditD6AScope(): {
   ) {
     failures.push("TI_D6D_LEDGER_RECOVERY must be APPROVED or NOT_AUTHORIZED");
   }
-  if (locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED") {
-    failures.push("D6E must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D6E_HISTORICAL_RECONCILE !== "APPROVED" &&
+    locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6E_HISTORICAL_RECONCILE must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_C2B_DURABLE_PROPAGATION !== "DEFERRED_BLOCKED_BY_TI_D") {
     failures.push("C2B must remain DEFERRED_BLOCKED_BY_TI_D");
@@ -187,7 +190,10 @@ export function auditD6AScope(): {
         ? "PASS"
         : "FAIL",
     D6E_BOUNDARY:
-      locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
+      locks.TI_D6E_HISTORICAL_RECONCILE === "APPROVED" ||
+      locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED"
+        ? "PASS"
+        : "FAIL",
     C2B_BOUNDARY:
       locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D"
         ? "PASS"

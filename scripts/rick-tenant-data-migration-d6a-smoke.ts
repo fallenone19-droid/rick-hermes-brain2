@@ -511,8 +511,9 @@ function main() {
       "33e D6D locked or APPROVED (post live)",
     );
     assert(
-      locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED",
-      "33f D6E locked",
+      locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ||
+        locks.TI_D6E_HISTORICAL_RECONCILE === "APPROVED",
+      "33f D6E locked or APPROVED (post live)",
     );
     assert(locks.TI_D1_IMPLEMENTATION_RESULT === "PASS", "34 D1 PASS preserved");
     assert(
