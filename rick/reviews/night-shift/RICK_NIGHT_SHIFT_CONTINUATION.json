@@ -153,6 +153,17 @@
       "status": "ACCEPTED",
       "acceptedAt": "2026-09-19T13:20:02.926Z",
       "detail": "trigger_accepted"
+    },
+    {
+      "schema": "rick.night-shift.trigger-receipt.v1",
+      "receiptId": "nsrc_e7bd95021a6e",
+      "eventId": "nsev_137889c17b05",
+      "sessionId": "night-shift__2026-09-19T12-12-38Z",
+      "continuationGeneration": 6,
+      "triggerMechanism": "cursor_subscribe_timer",
+      "status": "DUPLICATE_IGNORED",
+      "acceptedAt": null,
+      "detail": "already_claimed_by:nsrc_b33fa55ba500"
     }
   ],
   "claimedByEventId": {
@@ -169,6 +180,6 @@
     "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|5|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001": "nsev_d57005a148fa",
     "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|6|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001": "nsev_137889c17b05"
   },
-  "armedMechanism": "cursor_subscribe_timer",
-  "updatedAt": "2026-09-19T13:20:02.927Z"
+  "armedMechanism": null,
+  "updatedAt": "2026-09-19T13:23:03.862Z"
 }

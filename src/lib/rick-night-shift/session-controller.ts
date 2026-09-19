@@ -623,33 +623,106 @@ export function beginRepair(
 ): NightShiftSessionState {
   const task = state.tasks.find((t) => t.taskId === opts.taskId);
   if (!task) return state;
-  let leases = state.leases;
-  const lease = leases.find(
-    (l) => l.taskId === opts.taskId && l.ownerWorkerId === opts.workerId,
-  );
-  if (lease) {
-    const hb = heartbeatLease({
-      lease,
-      ownerWorkerId: opts.workerId,
-      phase: "REPAIR",
-      event: opts.detail,
-    });
-    if (hb.ok) {
-      leases = leases.map((l) => (l === lease ? hb.lease : l));
-    }
-  }
+  // NS-P80: heartbeat via shared progress path before REPAIR transition.
+  const progressed = recordTaskProgress(state, {
+    taskId: opts.taskId,
+    workerId: opts.workerId,
+    phase: "REPAIR",
+    event: opts.detail,
+  });
+  state = progressed.ok ? progressed.state : state;
   state = {
     ...updateTask(state, opts.taskId, {
       state: "REPAIRING",
       phase: "REPAIR",
       repairCount: task.repairCount + 1,
     }),
-    leases,
   };
   return pushEvent(state, "REPAIR_COMPLETED", opts.detail, {
     taskId: opts.taskId,
     workerId: opts.workerId,
   });
+}
+
+/**
+ * NS-P80: heartbeat the ACTIVE lease for a RUNNING/REPAIRING task.
+ * Extends expiresAt so long IMPLEMENT work does not get reclaimed mid-task.
+ * Idempotent for wrong owner / missing lease (returns ok:false, state unchanged).
+ * Does not expand authority. HOURLY_POLLING remains OFF.
+ */
+export function recordTaskProgress(
+  state: NightShiftSessionState,
+  opts: {
+    taskId: string;
+    workerId: string;
+    phase?: NightShiftPhase;
+    event?: string;
+    nowMs?: number;
+    leaseMs?: number;
+  },
+): {
+  state: NightShiftSessionState;
+  ok: boolean;
+  reason: string;
+  expiresAt: string | null;
+} {
+  const task = state.tasks.find((t) => t.taskId === opts.taskId);
+  if (!task) {
+    return { state, ok: false, reason: "task_not_found", expiresAt: null };
+  }
+  if (task.state !== "RUNNING" && task.state !== "REPAIRING") {
+    return {
+      state,
+      ok: false,
+      reason: `task_not_progressable:${task.state}`,
+      expiresAt: null,
+    };
+  }
+  const lease = state.leases.find(
+    (l) =>
+      l.taskId === opts.taskId &&
+      l.ownerWorkerId === opts.workerId &&
+      l.leaseState === "ACTIVE",
+  );
+  if (!lease) {
+    return { state, ok: false, reason: "no_active_lease", expiresAt: null };
+  }
+  const hb = heartbeatLease({
+    lease,
+    ownerWorkerId: opts.workerId,
+    phase: opts.phase ?? (task.state === "REPAIRING" ? "REPAIR" : task.phase),
+    nowMs: opts.nowMs,
+    leaseMs: opts.leaseMs,
+    event: opts.event || `progress:${opts.taskId}`,
+  });
+  if (!hb.ok) {
+    return { state, ok: false, reason: hb.reason, expiresAt: null };
+  }
+  let next: NightShiftSessionState = {
+    ...state,
+    leases: state.leases.map((l) => (l === lease ? hb.lease : l)),
+  };
+  if (opts.phase && opts.phase !== task.phase) {
+    next = updateTask(next, opts.taskId, { phase: opts.phase });
+  } else {
+    next = updateTask(next, opts.taskId, {});
+  }
+  next = pushEvent(
+    next,
+    "QUEUE_MUTATED",
+    opts.event || `progress ${opts.taskId}`,
+    {
+      taskId: opts.taskId,
+      workerId: opts.workerId,
+      dedupeKey: `progress|${opts.taskId}|${opts.workerId}|${hb.lease.expiresAt}`,
+    },
+  );
+  return {
+    state: next,
+    ok: true,
+    reason: "progress_heartbeat_ok",
+    expiresAt: hb.lease.expiresAt,
+  };
 }
 
 /**
@@ -776,12 +849,22 @@ export function advanceOnEvent(
   state: NightShiftSessionState,
   kind: NightShiftSessionEventKind,
   detail: string,
-  opts?: { taskId?: string; workerId?: string },
+  opts?: { taskId?: string; workerId?: string; nowMs?: number },
 ): {
   state: NightShiftSessionState;
   nextTask: NightShiftTask | null;
   continued: boolean;
 } {
+  // NS-P80: live progress heartbeats when a worker reports an event on its task.
+  if (opts?.taskId && opts?.workerId) {
+    const progressed = recordTaskProgress(state, {
+      taskId: opts.taskId,
+      workerId: opts.workerId,
+      event: `${kind}:${detail}`,
+      nowMs: opts.nowMs,
+    });
+    if (progressed.ok) state = progressed.state;
+  }
   state = pushEvent(state, kind, detail, opts);
   const { task } = selectNextTask(state);
   return {
