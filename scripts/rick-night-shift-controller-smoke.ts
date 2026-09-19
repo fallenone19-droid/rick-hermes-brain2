@@ -17,6 +17,7 @@ import {
   hashesMatch,
   isForbiddenNightShiftMutation,
   parkHumanAndContinue,
+  parkHumanAndContinueWithFallback,
   reclaimAbandonedWorkers,
   resumeSession,
   selectNextTask,
@@ -468,6 +469,48 @@ function main() {
   assert.ok(sel.task);
   assert.equal(sel.task!.taskId, "NS-CRASH");
   ok("park-human-and-continue selects next eligible task");
+
+  // NO-IDLE: park merge-blocked tip work → same-tick non-stack fallback
+  {
+    let idleSess = createNightShiftSession({
+      sessionId: "night-shift__no-idle-test",
+      startingMainCommit: "maindeadbeef",
+      nowMs: Date.parse("2026-09-19T02:00:00.000Z"),
+    });
+    idleSess = admitCandidate(idleSess, {
+      taskId: "NS-P58-TIP",
+      description: "tip-stack deepen while merge parked",
+      problemSignature: "night_shift:tip_stack_deepen",
+    }).state;
+    idleSess = admitCandidate(idleSess, {
+      taskId: "NS-AUDIT-FALLBACK",
+      description: "safe non-stack audit",
+      problemSignature: "night_shift:non_stack_audit",
+    }).state;
+    const tipStart = startTask(idleSess, {
+      taskId: "NS-P58-TIP",
+      workerId: "nsw_tip",
+      nowMs: Date.parse("2026-09-19T02:00:01.000Z"),
+    });
+    idleSess = tipStart.state;
+    const parked = parkHumanAndContinueWithFallback(idleSess, {
+      taskId: "NS-P58-TIP",
+      workerId: "nsw_tip",
+      reason: "PARKED_MERGE_CAPABILITY",
+      humanDecisionRequested: "Restore Origin merge capability",
+      sourcePrCreationParked: true,
+    });
+    idleSess = parked.state;
+    assert.equal(parked.idleGapMs, 0);
+    assert.equal(idleSess.status, "PARKED_HUMAN_CONTINUE");
+    assert.ok(parked.nextTask);
+    assert.equal(parked.nextTask!.taskId, "NS-AUDIT-FALLBACK");
+    assert.equal(parked.needsNonStackDiscovery, false);
+    assert.ok(
+      idleSess.events.some((e) => e.detail.includes("fallback_selected NS-AUDIT-FALLBACK")),
+    );
+    ok("NO-IDLE: park merge-blocked tip selects non-stack fallback same tick");
+  }
 
   // Hash binding
   assert.equal(

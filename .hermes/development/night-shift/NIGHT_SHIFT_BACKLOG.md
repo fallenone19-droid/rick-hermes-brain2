@@ -10,7 +10,7 @@
 | Task | State | Branch / PR |
 |------|-------|-------------|
 | NS-P19…P57 stack | PARKED_HUMAN (merge token) | #161–#199 · APPROVE |
-| NS-P58 session-obs tip-stack asserts | RUNNING | this branch |
+| NS-P58 session-obs tip-stack asserts | COMPLETED | #200 merged |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -39,3 +39,5 @@ TENANT_ISOLATION_VERIFIED = NO
 HOURLY_POLLING = OFF
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
+
+| NS-P59 NO-IDLE park→fallback | IN_PROGRESS | post-stack |

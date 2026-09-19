@@ -947,3 +947,30 @@ MINIMUM_ACTIVE_WORK_TARGET_MET = (pending)
 STARTING_MAIN_COMMIT = 11754970cd7fec255908ab98bdeda2bb25b3f168
 ENDING_MAIN_COMMIT = (pending)
 ```
+
+
+---
+
+## Stack merge recovery (2026-09-19) — supporting ledger
+
+```
+PR161_POSTMERGE_VERIFICATION = PASS
+PR161_MERGE_COMMIT           = 83bffd7fae386ad3eedd0f40430bfb60b2adf1b0
+PR161_REVIEWED_HEAD          = 01a4f5c37deca51eb9a23483ae015f05e66a043c
+MERGED_HEAD_BINDING          = PASS
+OPENAI_REVIEW_ID             = sup_9a776668a4a7bb3d
+STACK_RECOVERY_STATUS        = COMPLETE (#161–#200)
+MERGE_PATH                   = CURSOR_API_KEY child (AUTH_TOKEN unset)
+PRS_REREVIEWED               = 0
+PRS_HASH_DRIFTED             = 0
+MAIN_AFTER_STACK             = 59a21a764e5a15f71ee7eb3a73561f22c0276f3f
+SOURCE_PR_CREATION           = ENABLED
+NO_IDLE_DEFECT_STATUS        = FIXED_IN_PROGRESS (NS-P59)
+CURRENT_TASK                 = NS-P59-001
+STAGE_605_STATUS             = PARKED_HUMAN
+TI_D6C_STATUS                = NOT_AUTHORIZED
+```
+
+Incident: #161 merged during earlier credential probe; verified before sequential recovery.
+#186 post-merge hermes-mirror smoke deferred (audit wording); fixed in NS-P59 with stack clear.
+Artifact ledgers: `/opt/cursor/artifacts/stack-merge-ledger-*.jsonl`

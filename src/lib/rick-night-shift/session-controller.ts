@@ -454,6 +454,10 @@ export function startTask(
 /**
  * Park a running/ready task for human decision and CONTINUE the session.
  * Does NOT stop Night Shift.
+ *
+ * Prefer {@link parkHumanAndContinueWithFallback} when SOURCE_PR_CREATION /
+ * merge capability is blocked so the controller never idles waiting for the
+ * parked merge-dependent task.
  */
 export function parkHumanAndContinue(
   state: NightShiftSessionState,
@@ -464,8 +468,44 @@ export function parkHumanAndContinue(
     workerId?: string;
   },
 ): NightShiftSessionState {
+  return parkHumanAndContinueWithFallback(state, opts).state;
+}
+
+/**
+ * Park merge-/human-blocked work then **immediately** select the next safe
+ * non-parked READY task in the same tick (idleGapMs = 0).
+ *
+ * Required Night Shift behavior when merge capability is unavailable or
+ * SOURCE_PR_CREATION is PARKED_MERGE_CAPABILITY:
+ * park merge-dependent task → select non-stack fallback → no idle gap.
+ */
+export function parkHumanAndContinueWithFallback(
+  state: NightShiftSessionState,
+  opts: {
+    taskId: string;
+    reason: string;
+    humanDecisionRequested: string;
+    workerId?: string;
+    /** When true, skip tasks whose signatures look like stacked SOURCE_PR deepeners. */
+    sourcePrCreationParked?: boolean;
+  },
+): {
+  state: NightShiftSessionState;
+  nextTask: NightShiftTask | null;
+  idleGapMs: 0;
+  needsNonStackDiscovery: boolean;
+  reason: string;
+} {
   const task = state.tasks.find((t) => t.taskId === opts.taskId);
-  if (!task) return state;
+  if (!task) {
+    return {
+      state,
+      nextTask: null,
+      idleGapMs: 0,
+      needsNonStackDiscovery: false,
+      reason: "task_not_found",
+    };
+  }
 
   let leases = state.leases;
   if (opts.workerId) {
@@ -491,12 +531,81 @@ export function parkHumanAndContinue(
       : [...state.parkedHumanTaskIds, opts.taskId],
     status: "PARKED_HUMAN_CONTINUE",
   };
-  return pushEvent(
+  state = pushEvent(
     state,
     "QUEUE_MUTATED",
     `PARKED_HUMAN ${opts.taskId}; session continues`,
     { taskId: opts.taskId, workerId: opts.workerId },
   );
+
+  const selected = opts.sourcePrCreationParked
+    ? selectNonStackFallbackTask(state)
+    : selectNextTask(state);
+
+  state = pushEvent(
+    state,
+    "QUEUE_MUTATED",
+    selected.task
+      ? `fallback_selected ${selected.task.taskId} idleGapMs=0`
+      : `fallback_none needs_non_stack_discovery idleGapMs=0`,
+    { taskId: selected.task?.taskId },
+  );
+
+  return {
+    state,
+    nextTask: selected.task,
+    idleGapMs: 0,
+    needsNonStackDiscovery: !selected.task,
+    reason: selected.reason,
+  };
+}
+
+/** Heuristic: stacked SOURCE_PR / tip-deepening work — skip while merge parked. */
+function looksLikeStackedSourcePrTask(task: NightShiftTask): boolean {
+  const blob = `${task.taskId} ${task.description || ""} ${task.problemSignature || ""}`.toLowerCase();
+  return (
+    blob.includes("tip-stack") ||
+    blob.includes("tip_stack") ||
+    blob.includes("stack deepen") ||
+    blob.includes("source_pr") ||
+    /ns-p5[0-9]/.test(blob) // late stacked tip tasks NS-P50+
+  );
+}
+
+/**
+ * Like selectNextTask, but when merge/SOURCE_PR is parked, prefer READY tasks
+ * that are not stacked tip-deepening work.
+ */
+export function selectNonStackFallbackTask(state: NightShiftSessionState): {
+  task: NightShiftTask | null;
+  reason: string;
+} {
+  const { task: first } = selectNextTask(state);
+  if (!first) return { task: null, reason: "no_ready_tasks" };
+  if (!looksLikeStackedSourcePrTask(first)) {
+    return { task: first, reason: "selected_non_stack_ready" };
+  }
+  const forbidden = [
+    "TI-D6C",
+    "TI-D6D",
+    "TI-D6E",
+    "TI-C2B",
+    "BOG",
+    "DECISION-C",
+    "DECISION-D",
+  ];
+  const ready = state.tasks.filter((t) => {
+    if (t.state !== "READY") return false;
+    if (forbidden.some((f) => t.taskId.includes(f) || (t.description || "").includes(f))) {
+      return false;
+    }
+    if (looksLikeStackedSourcePrTask(t)) return false;
+    return true;
+  });
+  if (ready.length === 0) {
+    return { task: null, reason: "no_non_stack_ready_needs_discovery" };
+  }
+  return { task: ready[0], reason: "selected_non_stack_ready" };
 }
 
 /**

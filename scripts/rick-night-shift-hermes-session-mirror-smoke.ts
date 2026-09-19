@@ -10,7 +10,10 @@ import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
 assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
-assert.equal(s.sessionStatus, "PARKED_HUMAN_CONTINUE");
+assert.ok(
+  s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
+  `sessionStatus must be ACTIVE or PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
+);
 assert.ok(s.currentTaskId);
 
 const stateRick = JSON.parse(
@@ -23,7 +26,10 @@ const stateHermes = JSON.parse(
   ),
 );
 assert.equal(stateRick.runId, "night-shift__2026-09-18T22-08-54Z");
-assert.equal(stateRick.NIGHT_SHIFT_STATE, "PARKED_HUMAN_CONTINUE");
+assert.ok(
+  stateRick.NIGHT_SHIFT_STATE === "ACTIVE" ||
+    stateRick.NIGHT_SHIFT_STATE === "PARKED_HUMAN_CONTINUE",
+);
 assert.equal(stateRick.NIGHT_SHIFT_ACTIVE, "YES");
 assert.equal(stateRick.HOURLY_POLLING, "OFF");
 assert.equal(stateRick.TI_D6C_STATUS, "NOT_AUTHORIZED");
