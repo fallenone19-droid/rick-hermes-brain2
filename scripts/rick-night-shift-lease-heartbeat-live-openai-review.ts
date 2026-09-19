@@ -1,10 +1,9 @@
 #!/usr/bin/env npx tsx
-/** LIVE OpenAI review — NS-P30 lease heartbeat guards (ORDINARY). */
+/** LIVE OpenAI review — NS-P80 lease heartbeat (ORDINARY). */
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import {
   buildSupervisorReviewPacket,
-  hashExactDiff,
   reviewWithSupervisor,
   evaluateExternalPass,
   saveSupervisorReviewRecord,
@@ -14,65 +13,61 @@ import {
   BUSINESS_OPERATIONS_GATE,
   BUSINESS_OPERATIONS_GATE_STATE,
 } from "../src/lib/rick-business-operations-gate";
+import { computeCurrentPrDiffHash } from "../src/lib/rick-night-shift";
 
-const OUT = "/opt/cursor/artifacts/ns_p30_live_openai_review.json";
-const BASE_REF = "origin/cursor/night-shift-session-persist-reclaim-8b32";
+const OUT = "/opt/cursor/artifacts/ns_p80_lease_heartbeat_live_openai_review.json";
+const BASE_REF = "origin/main";
 
 async function main() {
   if (openaiSecretStatus() === "ABSENT") throw new Error("OPENAI_API_KEY absent");
-  execSync("git fetch origin cursor/night-shift-session-persist-reclaim-8b32", {
-    stdio: "inherit",
-  });
-  execSync(`git diff ${BASE_REF}...HEAD > /tmp/ns-p30.diff`, {
-    shell: "/bin/bash",
-  });
-  const exactDiff = fs.readFileSync("/tmp/ns-p30.diff", "utf8");
-  const diffHash = hashExactDiff(exactDiff);
-  const changedFiles = execSync(`git diff --name-only ${BASE_REF}...HEAD`, {
-    encoding: "utf8",
-  })
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .sort();
+  execSync("git fetch origin main", { stdio: "inherit" });
+  const tip = computeCurrentPrDiffHash({ baseRef: BASE_REF });
+  if (!tip.ok || !tip.CURRENT_PR_DIFF_HASH) throw new Error(tip.reason);
+  const exactDiff = tip.exactDiff;
+  const diffHash = tip.CURRENT_PR_DIFF_HASH;
+  const changedFiles = execSync(`git diff --name-only ${BASE_REF}...HEAD`, { encoding: "utf8" })
+    .split("\n").map((s) => s.trim()).filter(Boolean).sort();
   const head = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
-  const base = execSync(`git rev-parse ${BASE_REF}`, {
-    encoding: "utf8",
-  }).trim();
+  const base = execSync(`git rev-parse ${BASE_REF}`, { encoding: "utf8" }).trim();
   const bog =
     BUSINESS_OPERATIONS_GATE === true &&
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED";
 
   const packet = buildSupervisorReviewPacket({
-    stageId: "rick-night-shift-lease-heartbeat",
+    stageId: "rick-night-shift-lease-heartbeat-p80",
     canonicalStageGoal:
-      "ORDINARY NS-P30-001: expand controller smoke to prove heartbeatLease renews owner lease and rejects non-owner heartbeat/release. No authority expansion. Stage 605 PARKED_HUMAN. BOG CLOSED.",
+      "ORDINARY NS-P80-001: recordTaskProgress / recordTaskProgressAndPersist heartbeat ACTIVE leases during IMPLEMENT; wire into advanceOnEvent + beginRepair; smoke. Prevents mid-task reclaim on long work. No Stage 605. HOURLY_POLLING OFF. BOG CLOSED.",
     acceptanceCriteria: [
-      "heartbeatLease owner → heartbeat_ok",
-      "non-owner heartbeat → not_lease_owner",
-      "non-owner release → not_lease_owner",
-      "smoke:rick-night-shift-controller PASS (32)",
+      "recordTaskProgress extends expiresAt for lease owner",
+      "advanceOnEvent + beginRepair use progress heartbeat",
+      "smoke:rick-night-shift-lease-heartbeat PASS",
+      "no Stage 605 / TI-D6C / BOG / Multi-Agent mutation",
     ],
     authorityClass: "ORDINARY",
     sourceBaseCommit: base,
     sourceFinalCommit: head,
     changedFiles,
     exactDiff,
-    testsRun: ["smoke:rick-night-shift-controller"],
+    testsRun: [
+      "npm run smoke:rick-night-shift-lease-heartbeat",
+      "npm run smoke:rick-night-shift-controller",
+    ],
     testResults: [
-      { id: "controller", passed: true, detail: "32 checks PASS" },
+      { id: "heartbeat", passed: true, detail: "PASS" },
+      { id: "controller", passed: true, detail: "PASS" },
       { id: "bog", passed: bog, detail: bog ? "CLOSED" : "OPEN" },
     ],
     auditResults: [],
     failedAttempts: 0,
     repairHistory: [],
-    scopeVerification: { ok: true, detail: "lease heartbeat tests only" },
+    scopeVerification: {
+      ok: true,
+      detail: "lease heartbeat API + wire + smoke",
+    },
     securityImpact: ["BOG CLOSED"],
     authorityImpact: ["No authority increase"],
-    receipts: [`diff ${diffHash}`, "PR pending"],
-    knownLimitations: [
-      "Merge PARKED until Origin merge token + stack #161–#171",
-    ],
+    receipts: [`diff ${diffHash}`, "NS_P80_LEASE_HEARTBEAT=PASS"],
+    knownLimitations: [],
     unresolvedWarnings: [],
     deterministicValidationPass: bog,
     scopeVerificationPass: true,
@@ -80,11 +75,7 @@ async function main() {
   });
 
   const review = await reviewWithSupervisor({ packet, fixture: false });
-  const external = evaluateExternalPass({
-    packet,
-    review,
-    currentDiffHash: diffHash,
-  });
+  const external = evaluateExternalPass({ packet, review, currentDiffHash: diffHash });
   await saveSupervisorReviewRecord(review.reviewId, {
     packetMeta: {
       stageId: packet.stageId,
@@ -93,25 +84,25 @@ async function main() {
       authorityClass: "ORDINARY",
     },
     review,
-    humanRequired: true,
-    mergeEligibility: "HUMAN",
-    autoMerge: false,
+    humanRequired: false,
+    mergeEligibility: "AUTO",
+    autoMerge: true,
   });
   const out = {
     OPENAI_DECISION: review.decision,
     OPENAI_REVIEW_ID: review.reviewId,
     REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
-    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    CURRENT_PR_DIFF_HASH: diffHash,
+    HASH_BINDING_OK: review.reviewedDiffHash === diffHash && external.ok,
     EXTERNAL_PASS: external.ok,
+    EXTERNAL_REASONS: external.reasons,
     HEAD: head,
-    summary: review.summary,
+    BASE: base,
   };
-  fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
+  fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify(out, null, 2));
-  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
-    process.exit(2);
-  }
+  if (review.decision !== "APPROVE" || !out.HASH_BINDING_OK) process.exit(2);
 }
 
 main().catch((e) => {

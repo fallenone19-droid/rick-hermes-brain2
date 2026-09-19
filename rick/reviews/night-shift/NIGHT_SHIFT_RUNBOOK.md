@@ -69,6 +69,7 @@ Use `evaluateSpawnGateWithLeases` (preferred) or `evaluateSpawnGate` before crea
 - Hermes SESSION mirror (NS-P67): canonical `rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `saveSessionFile` auto-mirrors to `.hermes/development/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `syncHermesSessionMirror` for explicit refresh; `scripts/sync-hermes.ps1` documents both paths
 - Session hygiene (NS-P78): `normalizeSessionHygiene` fixes DONE `phase≠DONE`, releases stray ACTIVE leases on DONE tasks, repairs RUNNING/REPAIRING without an ACTIVE lease, and restores `currentTaskId` from RUNNING when null. Applied on `loadSessionFile` (in-memory) and inside `reconcileActiveSession`. Smoke: `smoke:rick-night-shift-session-hygiene`.
 - Continuation wire (NS-P79): `completeTaskAndPersist` calls `persistTaskCompletedContinuation` to commit idempotent `TASK_COMPLETED` events into `RICK_NIGHT_SHIFT_CONTINUATION.json` (canonical + Hermes mirror). Does **not** arm timers / PROCESS_RESTART_TRIGGER. Smoke: `smoke:rick-night-shift-continuation-wire`.
+- Lease heartbeat (NS-P80): `recordTaskProgress` / `recordTaskProgressAndPersist` extend ACTIVE `expiresAt` during long IMPLEMENT/REPAIR; `advanceOnEvent` heartbeats when `taskId`+`workerId` are set; `beginRepair` uses the shared path. Smoke: `smoke:rick-night-shift-lease-heartbeat`.
 
 ## OpenAI review + exact hash
 
@@ -194,8 +195,7 @@ Durable measurement only — no spending authority, no provider-policy changes.
 
 | Module | Role |
 |--------|------|
-| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` / `currentTaskId` sync (NS-P75) / `normalizeSessionHygiene` (NS-P78) |
-| `spawn-gate.ts` | `evaluateSpawnGateWithLeases` resume-before-spawn |
+| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` / `currentTaskId` sync (NS-P75) / `normalizeSessionHygiene` (NS-P78) / `recordTaskProgress` (NS-P80) |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
 | `hash-binding.ts` | Exact-hash gate + tip helper (`computeCurrentPrDiffHash`) + receipt digest |
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |

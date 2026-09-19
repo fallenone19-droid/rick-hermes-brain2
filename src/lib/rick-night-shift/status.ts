@@ -11,6 +11,7 @@ import {
   normalizeSessionHygiene,
   reclaimAbandonedWorkers,
   reconcileActiveSession,
+  recordTaskProgress,
   type FallbackCandidate,
 } from "./session-controller";
 import { persistTaskCompletedContinuation } from "./continuation-trigger";
@@ -532,6 +533,53 @@ export function completeTaskAndPersist(opts: {
       : `completed_save_failed:${saved.reason}`,
     continuationEventId,
     continuationCommitReason,
+  };
+}
+
+/**
+ * Live agent write path: heartbeat ACTIVE lease during long IMPLEMENT/REPAIR.
+ * Persists session so process-boundary resume keeps a fresh expiresAt.
+ */
+export function recordTaskProgressAndPersist(opts: {
+  filePath: string;
+  session: NightShiftSessionState;
+  taskId: string;
+  workerId: string;
+  phase?: import("./task-types").NightShiftPhase;
+  event?: string;
+  nowMs?: number;
+  leaseMs?: number;
+}): {
+  session: NightShiftSessionState;
+  saved: boolean;
+  ok: boolean;
+  reason: string;
+  expiresAt: string | null;
+} {
+  const progressed = recordTaskProgress(opts.session, {
+    taskId: opts.taskId,
+    workerId: opts.workerId,
+    phase: opts.phase,
+    event: opts.event,
+    nowMs: opts.nowMs,
+    leaseMs: opts.leaseMs,
+  });
+  if (!progressed.ok) {
+    return {
+      session: opts.session,
+      saved: false,
+      ok: false,
+      reason: progressed.reason,
+      expiresAt: null,
+    };
+  }
+  const saved = saveSessionFile(opts.filePath, progressed.state);
+  return {
+    session: progressed.state,
+    saved: saved.ok,
+    ok: true,
+    reason: saved.ok ? "progress_persisted" : `progress_save_failed:${saved.reason}`,
+    expiresAt: progressed.expiresAt,
   };
 }
 

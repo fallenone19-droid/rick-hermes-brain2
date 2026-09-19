@@ -404,7 +404,7 @@
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
       "createdAt": "2026-09-19T13:19:37.577Z",
-      "updatedAt": "2026-09-19T13:19:37.577Z",
+      "updatedAt": "2026-09-19T13:24:39.323Z",
       "startedAt": "2026-09-19T13:19:37.577Z",
       "completedAt": null,
       "repairCount": 0,
@@ -573,9 +573,9 @@
       "ownerWorkerId": "nsw_p80",
       "leaseState": "ACTIVE",
       "startedAt": "2026-09-19T13:19:37.577Z",
-      "lastProgressEvent": "2026-09-19T13:19:37.577Z",
-      "heartbeatAt": "2026-09-19T13:19:37.577Z",
-      "expiresAt": "2026-09-19T13:49:37.577Z",
+      "lastProgressEvent": "ns-p80-implement-progress",
+      "heartbeatAt": "2026-09-19T13:24:39.323Z",
+      "expiresAt": "2026-09-19T13:54:39.323Z",
       "currentBranch": "cursor/night-shift-ns-p80-lease-heartbeat-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
@@ -898,6 +898,14 @@
       "taskId": "NS-P80-001",
       "workerId": "nsw_p80",
       "detail": "started NS-P80-001"
+    },
+    {
+      "eventId": "evt_04c2bc122a9d",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T13:24:39.323Z",
+      "taskId": "NS-P80-001",
+      "workerId": "nsw_p80",
+      "detail": "ns-p80-implement-progress"
     }
   ],
   "parkedHumanTaskIds": [
@@ -966,6 +974,10 @@
     {
       "at": "2026-09-19T13:00:17.371Z",
       "detail": "duplicate_event_ignored:IDLE_RECONCILED|||reconcileActiveSession"
+    },
+    {
+      "at": "2026-09-19T13:23:03.859Z",
+      "detail": "duplicate_event_ignored:IDLE_RECONCILED|||reconcileActiveSession"
     }
   ],
   "walls": {
@@ -979,6 +991,6 @@
     "AUTHORITY_EXPANSION": "NO"
   },
   "updatedAt": "2026-09-19T13:03:14.265Z",
-  "lastProgressAt": "2026-09-19T13:19:37.577Z",
+  "lastProgressAt": "2026-09-19T13:23:03.863Z",
   "currentTaskId": "NS-P80-001"
 }
