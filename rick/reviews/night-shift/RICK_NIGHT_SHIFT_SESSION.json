@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 11780818,
+  "activeWorkMs": 11918527,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -359,12 +359,39 @@
     {
       "taskId": "NS-P79-001",
       "description": "Wire commitContinuationEvent into completeTaskAndPersist / reconcile path",
-      "state": "RUNNING",
-      "phase": "IMPLEMENT",
+      "state": "DONE",
+      "phase": "DONE",
       "problemSignature": "night_shift:ns-p79-001-continuation-wire",
       "rootCauseSignature": "night_shift:continuation-store-orphaned-from-controller",
       "ownerWorkerId": "nsw_p79",
       "currentBranch": "cursor/night-shift-ns-p79-continuation-wire-8b32",
+      "currentPr": 223,
+      "headCommit": null,
+      "openaiReviewId": "sup_4a7e972d2416ce09",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": "c8ffaa115572ca795fae22a0caccbf6e537a2197a3ee9317cd65a1999eba09c2",
+      "finalDiffHash": "c8ffaa115572ca795fae22a0caccbf6e537a2197a3ee9317cd65a1999eba09c2",
+      "mergeCommit": "d88ae43f92ab3b46f59eaff317c90addb6162857",
+      "completionFingerprint": null,
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T13:17:19.864Z",
+      "updatedAt": "2026-09-19T13:19:37.575Z",
+      "startedAt": "2026-09-19T13:17:19.865Z",
+      "completedAt": "2026-09-19T13:19:37.574Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P80-001",
+      "description": "Lease heartbeat on live progress path (recordProgress / IMPLEMENT)",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p80-001-lease-heartbeat",
+      "rootCauseSignature": "night_shift:heartbeat-only-on-beginRepair",
+      "ownerWorkerId": "nsw_p80",
+      "currentBranch": "cursor/night-shift-ns-p80-lease-heartbeat-8b32",
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -376,9 +403,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T13:17:19.864Z",
-      "updatedAt": "2026-09-19T13:17:19.865Z",
-      "startedAt": "2026-09-19T13:17:19.865Z",
+      "createdAt": "2026-09-19T13:19:37.577Z",
+      "updatedAt": "2026-09-19T13:19:37.577Z",
+      "startedAt": "2026-09-19T13:19:37.577Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -532,12 +559,24 @@
     {
       "taskId": "NS-P79-001",
       "ownerWorkerId": "nsw_p79",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T13:17:19.865Z",
       "lastProgressEvent": "2026-09-19T13:17:19.865Z",
       "heartbeatAt": "2026-09-19T13:17:19.865Z",
       "expiresAt": "2026-09-19T13:47:19.865Z",
       "currentBranch": "cursor/night-shift-ns-p79-continuation-wire-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P80-001",
+      "ownerWorkerId": "nsw_p80",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T13:19:37.577Z",
+      "lastProgressEvent": "2026-09-19T13:19:37.577Z",
+      "heartbeatAt": "2026-09-19T13:19:37.577Z",
+      "expiresAt": "2026-09-19T13:49:37.577Z",
+      "currentBranch": "cursor/night-shift-ns-p80-lease-heartbeat-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -829,6 +868,36 @@
       "taskId": "NS-P79-001",
       "workerId": "nsw_p79",
       "detail": "started NS-P79-001"
+    },
+    {
+      "eventId": "evt_68cc66ca985c",
+      "kind": "TASK_COMPLETED",
+      "at": "2026-09-19T13:19:37.575Z",
+      "taskId": "NS-P79-001",
+      "workerId": "nsw_p79",
+      "detail": "DONE NS-P79-001"
+    },
+    {
+      "eventId": "evt_d674c051a694",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T13:19:37.575Z",
+      "taskId": "NS-P79-001",
+      "detail": "select next after completion"
+    },
+    {
+      "eventId": "evt_9c5285876110",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T13:19:37.577Z",
+      "taskId": "NS-P80-001",
+      "detail": "SPAWN admitted NS-P80-001"
+    },
+    {
+      "eventId": "evt_f38862f707b7",
+      "kind": "WORKER_COMPLETED",
+      "at": "2026-09-19T13:19:37.577Z",
+      "taskId": "NS-P80-001",
+      "workerId": "nsw_p80",
+      "detail": "started NS-P80-001"
     }
   ],
   "parkedHumanTaskIds": [
@@ -850,7 +919,8 @@
     "NS-P75-001",
     "NS-P76-001",
     "NS-P77-001",
-    "NS-P78-001"
+    "NS-P78-001",
+    "NS-P79-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -909,6 +979,6 @@
     "AUTHORITY_EXPANSION": "NO"
   },
   "updatedAt": "2026-09-19T13:03:14.265Z",
-  "lastProgressAt": "2026-09-19T13:03:14.265Z",
-  "currentTaskId": "NS-P79-001"
+  "lastProgressAt": "2026-09-19T13:19:37.577Z",
+  "currentTaskId": "NS-P80-001"
 }

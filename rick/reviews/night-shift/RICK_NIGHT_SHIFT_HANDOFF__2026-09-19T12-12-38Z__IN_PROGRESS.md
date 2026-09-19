@@ -13,11 +13,11 @@ NIGHT_SHIFT_HANDOFF_COUNT        = 1
 MINIMUM_ACTIVE_WORK_TARGET       = 10 HOURS
 PROCESS_RESTART_TRIGGER          = PASS (one-shot timers authorized THIS session only)
 SESSION_CONTINUATION_TIMER_AUTH  = APPROVED_THIS_SESSION_ONE_SHOT_ONLY
-NIGHT_SHIFT_TIMER_ARMED          = NO (consumed nsrc_4de36cd84649)
+NIGHT_SHIFT_TIMER_ARMED          = YES (nsrc_b33fa55ba500 / nsev_137889c17b05 gen=7)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P79-001
+CURRENT_TASK                     = NS-P80-001
 ```
 
 ## Walls (immutable this session)
@@ -52,7 +52,7 @@ NEEDS_WORK:
 DONE_THIS_SESSION:
   NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218), NS-P75 (#219), NS-P76 (#220)
 
-CURRENT_TASK = NS-P79-001
+CURRENT_TASK = NS-P80-001
 PRS_161_220_FINGERPRINTED = YES (do not rediscover #161–#220 unless REAL_REGRESSION)
 ```
 
@@ -319,4 +319,25 @@ NIGHT_SHIFT_TIMER_ARMED          = YES (one-shot authorize THIS session)
 CONTINUATION_RECEIPT             = nsrc_268dcca50377 ACCEPTED
 PROCESS_EXIT_HANDOFF             = /opt/cursor/artifacts/ns_process_exit_handoff.json
 ENDING_MAIN_AT_CHECKPOINT        = ad75098af9754d5a07b2cf0a7a21c86bee788545
+```
+
+
+### NS-P79-001 — Continuation wire — DONE
+
+```
+PR = 223
+MERGE_COMMIT = d88ae43f92ab3b46f59eaff317c90addb6162857
+OPENAI_REVIEW_ID = sup_4a7e972d2416ce09
+OPENAI_DECISION = APPROVE
+AUTOMERGED = YES
+```
+
+### NS-P80-001 — Lease heartbeat — READY/RUNNING (next after process boundary)
+
+```
+TASK_ID = NS-P80-001
+BRANCH = cursor/night-shift-ns-p80-lease-heartbeat-8b32
+CONTINUATION_RECEIPT = nsrc_b33fa55ba500
+CONTINUATION_EVENT = nsev_137889c17b05
+CONTINUATION_GENERATION = 7
 ```
