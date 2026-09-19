@@ -59,6 +59,8 @@ describe("night-shift observability parity", () => {
         JSON.stringify({
           schema: "rick.night-shift.completed-fingerprints.v1",
           fingerprintCount: 19,
+          completedPrRange: [129, 158],
+          completedPrs: [129, 158],
           parkedHumanRefs: ["TI-D6C", "TI-C2B", "PR-65"],
         }),
         "utf8",
@@ -85,6 +87,7 @@ describe("night-shift observability parity", () => {
       }
 
       assert.equal(ns.completedFingerprintCount, 19);
+      assert.deepEqual(ns.completedPrRange, [129, 158]);
       assert.deepEqual(ns.parkedHumanRefs, ["TI-D6C", "TI-C2B", "PR-65"]);
       assert.equal(ns.queueDepthParkedHuman, 3);
       assert.equal(ns.activeLeaseCount, 1);

@@ -31,6 +31,7 @@ export type NightShiftStatusSnapshot = {
   blockReasons: string[];
   nextSelectedTaskId: string | null;
   completedFingerprintCount: number;
+  completedPrRange: [number, number] | null;
   parkedHumanRefs: string[];
   walls: NightShiftSessionState["walls"] | null;
   handoffPath: string | null;
@@ -93,6 +94,7 @@ export function buildStatusFromSession(
     nextSelectedTaskId: ready[0]?.taskId ?? null,
     completedFingerprintCount:
       COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length,
+    completedPrRange: COMPLETED_FINGERPRINT_REGISTRY.completedPrRange ?? null,
     parkedHumanRefs: [
       ...(COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || []),
     ],
