@@ -76,6 +76,8 @@ Require identical:
 
 Use `evaluateHashBinding` (session `hashesMatch` delegates to it; `bindingVerdictReceiptDigest` for provenance). Reject stale approvals and source-changed-after-review. Finalize handoff **before** review when handoff is in the PR tip.
 
+Live tip hash (NS-P69): `computeCurrentPrDiffHash` / `hashExactDiffBytes` capture `git diff <base>...HEAD` (or injected `exactDiff`) with **no `.trim()`** — byte-identical to Development Supervisor `hashExactDiff`. Prefer `validateHashBindingAgainstTip` / `hashesMatchAgainstTip` over ad-hoc `execSync` in review scripts. Pipeline `advancePipeline(..., { exactDiff })` wires tip computation into `HASH_VALIDATE`. Smoke: `smoke:rick-night-shift-tip-hash-helper`.
+
 ## Ordinary pipeline
 
 `advancePipeline` + `resumePipelineAfterRepair`:
@@ -193,7 +195,7 @@ Durable measurement only — no spending authority, no provider-policy changes.
 | `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` |
 | `spawn-gate.ts` | `evaluateSpawnGateWithLeases` resume-before-spawn |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
-| `hash-binding.ts` | Exact-hash gate + receipt digest |
+| `hash-binding.ts` | Exact-hash gate + tip helper (`computeCurrentPrDiffHash`) + receipt digest |
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |
 | `failure-session-recovery.ts` | Fixtures → real session/lease recovery |
 | `pipeline.ts` | Ordinary merge pipeline + repair resume + failure bridge |

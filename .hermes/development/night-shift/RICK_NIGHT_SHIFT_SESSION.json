@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 1079990,
+  "activeWorkMs": 3366877,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -44,7 +44,7 @@
     },
     {
       "taskId": "NS-P65-001",
-      "description": "Fingerprint rediscovery guard for #161–#208",
+      "description": "Fingerprint rediscovery guard for #161\u2013#208",
       "state": "DONE",
       "phase": "DONE",
       "problemSignature": "night_shift:ns-p65-001",
@@ -97,11 +97,37 @@
     {
       "taskId": "NS-P68-001",
       "description": "CC /night-shift continuity observability",
-      "state": "RUNNING",
-      "phase": "IMPLEMENT",
+      "state": "DONE",
+      "phase": "DONE",
       "problemSignature": "night_shift:ns-p68-001",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-ns-p68-cc-continuity-obs-8b32",
+      "currentPr": 211,
+      "headCommit": null,
+      "openaiReviewId": "sup_05d5343302c8b361",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": "ad75098af9754d5a07b2cf0a7a21c86bee788545",
+      "completionFingerprint": "fp-pr-211",
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T12:30:37.997Z",
+      "updatedAt": "2026-09-19T12:33:44.885Z",
+      "startedAt": "2026-09-19T12:30:37.998Z",
+      "completedAt": "2026-09-19T12:33:44.885Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P69-001",
+      "description": "Live tip-hash helper for OpenAI hash-binding",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p69-001",
+      "ownerWorkerId": "nsw_fd55ee3e26fc",
+      "currentBranch": null,
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -113,9 +139,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T12:30:37.997Z",
-      "updatedAt": "2026-09-19T12:30:37.998Z",
-      "startedAt": "2026-09-19T12:30:37.998Z",
+      "createdAt": "2026-09-19T12:33:44.887Z",
+      "updatedAt": "2026-09-19T12:36:25.402Z",
+      "startedAt": "2026-09-19T12:36:25.402Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -161,12 +187,24 @@
     {
       "taskId": "NS-P68-001",
       "ownerWorkerId": "night-shift-primary",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T12:30:37.998Z",
       "lastProgressEvent": "2026-09-19T12:30:37.998Z",
       "heartbeatAt": "2026-09-19T12:30:37.998Z",
       "expiresAt": "2026-09-19T13:00:37.998Z",
       "currentBranch": "cursor/night-shift-ns-p68-cc-continuity-obs-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P69-001",
+      "ownerWorkerId": "nsw_fd55ee3e26fc",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T12:36:25.402Z",
+      "lastProgressEvent": "2026-09-19T12:36:25.402Z",
+      "heartbeatAt": "2026-09-19T12:36:25.402Z",
+      "expiresAt": "2026-09-19T13:06:25.402Z",
+      "currentBranch": null,
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -272,6 +310,50 @@
       "taskId": "NS-P68-001",
       "workerId": "night-shift-primary",
       "detail": "started NS-P68-001"
+    },
+    {
+      "eventId": "evt_8ee84f0334b4",
+      "kind": "TASK_COMPLETED",
+      "at": "2026-09-19T12:33:44.885Z",
+      "taskId": "NS-P68-001",
+      "workerId": "night-shift-primary",
+      "detail": "DONE NS-P68-001"
+    },
+    {
+      "eventId": "evt_e855308ab119",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T12:33:44.885Z",
+      "taskId": "NS-P68-001",
+      "detail": "select next after completion"
+    },
+    {
+      "eventId": "evt_7edabfc4448f",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T12:33:44.887Z",
+      "taskId": "NS-P69-001",
+      "detail": "SPAWN admitted NS-P69-001"
+    },
+    {
+      "eventId": "evt_dc3df91cd83b",
+      "kind": "IDLE_RECONCILED",
+      "at": "2026-09-19T12:36:25.401Z",
+      "detail": "reconcileActiveSession"
+    },
+    {
+      "eventId": "evt_404a9b3dc7ef",
+      "kind": "WORKER_COMPLETED",
+      "at": "2026-09-19T12:36:25.402Z",
+      "taskId": "NS-P69-001",
+      "workerId": "nsw_fd55ee3e26fc",
+      "detail": "started NS-P69-001"
+    },
+    {
+      "eventId": "evt_9e1626ae273a",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T12:36:25.402Z",
+      "taskId": "NS-P69-001",
+      "workerId": "nsw_fd55ee3e26fc",
+      "detail": "IDLE_RECONCILED: started NS-P69-001"
     }
   ],
   "parkedHumanTaskIds": [
@@ -283,7 +365,8 @@
   "completedTaskIds": [
     "NS-P63-001",
     "NS-P65-001",
-    "NS-P67-001"
+    "NS-P67-001",
+    "NS-P68-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -324,7 +407,7 @@
     },
     {
       "at": "2026-09-19T12:12:38.000Z",
-      "detail": "SKIP_ALREADY_DONE NS-P62/P64/P66/P71 — queue revalidation DONE"
+      "detail": "SKIP_ALREADY_DONE NS-P62/P64/P66/P71 \u2014 queue revalidation DONE"
     }
   ],
   "walls": {
@@ -337,5 +420,7 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T12:12:38.000Z"
+  "updatedAt": "2026-09-19T12:39:57Z",
+  "lastProgressAt": "2026-09-19T12:39:57Z",
+  "currentTaskId": "NS-P69-001"
 }

@@ -2,7 +2,10 @@
  * Ordinary Night Shift auto-merge pipeline reliability (Phase 6).
  * Exercises transition failures without mutating live remotes.
  */
-import { evaluateHashBinding } from "./hash-binding";
+import {
+  evaluateHashBinding,
+  validateHashBindingAgainstTip,
+} from "./hash-binding";
 import {
   buildFailureFixture,
   type FailureModeKind,
@@ -114,6 +117,14 @@ export function advancePipeline(
     fingerprintId?: string;
     /** Accrue on successful advance only (not on failure/repair). */
     activeWorkMsDelta?: number;
+    /**
+     * When set (NS-P69), HASH_VALIDATE computes CURRENT_PR_DIFF_HASH via
+     * validateHashBindingAgainstTip (exact bytes; no trim). tipHash ignored
+     * unless compute fails and tipHash is provided as fallback — prefer exactDiff.
+     */
+    exactDiff?: string;
+    baseRef?: string;
+    cwd?: string;
   },
 ): { state: PipelineState; ok: boolean; reason: string } {
   const failure = opts?.failure || "none";
@@ -142,10 +153,34 @@ export function advancePipeline(
   }
 
   if (next.step === "HASH_VALIDATE") {
-    next.hashes.final = opts?.tipHash || next.hashes.reviewed;
-    next.hashes.current = opts?.tipHash || next.hashes.reviewed;
-    if (failure === "hash_mismatch") {
-      next.hashes.current = "hash_other";
+    if (opts?.exactDiff !== undefined) {
+      const tip = validateHashBindingAgainstTip({
+        reviewedDiffHash: next.hashes.reviewed,
+        finalDiffHash: next.hashes.reviewed,
+        openaiDecision: next.openaiDecision,
+        exactDiff: opts.exactDiff,
+        baseRef: opts.baseRef,
+        cwd: opts.cwd,
+      }).tip;
+      if (!tip.ok || !tip.CURRENT_PR_DIFF_HASH) {
+        next.failures.push(`tip_compute_failed:${tip.reason}`);
+        next.mergeEligible = false;
+        return {
+          state: next,
+          ok: false,
+          reason: `tip_compute_failed:${tip.reason}`,
+        };
+      }
+      const tipHash = tip.CURRENT_PR_DIFF_HASH;
+      next.hashes.final = opts?.tipHash || tipHash;
+      next.hashes.current =
+        failure === "hash_mismatch" ? "hash_other" : tipHash;
+    } else {
+      next.hashes.final = opts?.tipHash || next.hashes.reviewed;
+      next.hashes.current = opts?.tipHash || next.hashes.reviewed;
+      if (failure === "hash_mismatch") {
+        next.hashes.current = "hash_other";
+      }
     }
     const bind = evaluateHashBinding({
       reviewedDiffHash: next.hashes.reviewed,

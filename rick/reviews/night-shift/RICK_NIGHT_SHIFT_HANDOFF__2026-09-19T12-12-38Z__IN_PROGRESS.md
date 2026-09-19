@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P65-001
+CURRENT_TASK                     = NS-P69-001
 ```
 
 ## Walls (immutable this session)
@@ -49,7 +49,7 @@ DONE:
 NEEDS_WORK:
   NS-P63, NS-P65, NS-P67, NS-P68, NS-P69, NS-P70, NS-P72, NS-P73
 
-CURRENT_TASK = NS-P65-001
+CURRENT_TASK = NS-P69-001
 PRS_161_207_DONE = YES (do not rediscover #161–#207 unless REAL_REGRESSION)
 ```
 
@@ -129,15 +129,16 @@ DEPENDENCIES                     = nicer after P63
 AUTOMERGE_ELIGIBLE               = YES
 ```
 
-### NS-P69-001 — Live tip-hash helper for OpenAI hash-binding — READY
+### NS-P69-001 — Live tip-hash helper for OpenAI hash-binding — IMPLEMENTING
 
 ```
 TASK_ID                          = NS-P69-001
 DESCRIPTION                      = computeCurrentPrDiffHash wrapping git exact diff; wire into hash-validate path; smoke
 STARTING_STATE                   = READY
-FINAL_STATE                      = READY
+FINAL_STATE                      = IMPLEMENTING (branch cursor/night-shift-ns-p69-tip-hash-helper-8b32)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTOMERGE_ELIGIBLE               = YES
+IMPLEMENTATION                   = hashExactDiffBytes + computeCurrentPrDiffHash + validateHashBindingAgainstTip; hashesMatchAgainstTip; pipeline HASH_VALIDATE exactDiff; smoke:rick-night-shift-tip-hash-helper PASS (8)
 ```
 
 ### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — READY
@@ -204,7 +205,19 @@ MINIMUM_ACTIVE_WORK_TARGET = 10 HOURS
 MINIMUM_ACTIVE_WORK_TARGET_MET = (pending)
 STARTING_MAIN_COMMIT = 286fea766768a0599d6b3cd5d73b43e79c7ccf70
 ENDING_MAIN_COMMIT = (pending)
-CURRENT_TASK = NS-P65-001
+CURRENT_TASK = NS-P69-001
 PROCESS_RESTART_TRIGGER = PASS
 PRS_161_207_DONE = YES
+```
+
+## Session progress checkpoint (process boundary)
+
+```
+ACTIVE_WORK_MS                   = 1266877 (~21m / 10h)
+TASKS_COMPLETED_THIS_SESSION     = NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211)
+NEXT_ELIGIBLE_TASK               = NS-P69-001 READY
+NIGHT_SHIFT_TIMER_ARMED          = YES (one-shot authorize THIS session)
+CONTINUATION_RECEIPT             = nsrc_268dcca50377 ACCEPTED
+PROCESS_EXIT_HANDOFF             = /opt/cursor/artifacts/ns_process_exit_handoff.json
+ENDING_MAIN_AT_CHECKPOINT        = ad75098af9754d5a07b2cf0a7a21c86bee788545
 ```

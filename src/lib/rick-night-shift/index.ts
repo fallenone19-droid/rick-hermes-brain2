@@ -66,6 +66,7 @@ export {
   endSession,
   recordActiveWorkMs,
   hashesMatch,
+  hashesMatchAgainstTip,
   isForbiddenNightShiftMutation,
   resolveBlockAndContinue,
   reconcileActiveSession,
@@ -97,6 +98,9 @@ export type { SessionRecoveryResult } from "./failure-session-recovery";
 
 export {
   evaluateHashBinding,
+  hashExactDiffBytes,
+  computeCurrentPrDiffHash,
+  validateHashBindingAgainstTip,
   detectSourceChangedAfterReview,
   advanceReviseLoop,
   hashBindingDigest,
@@ -106,6 +110,8 @@ export type {
   HashBindingInput,
   HashBindingVerdict,
   ReviseLoopState,
+  ComputeCurrentPrDiffHashOpts,
+  ComputeCurrentPrDiffHashResult,
 } from "./hash-binding";
 
 export {

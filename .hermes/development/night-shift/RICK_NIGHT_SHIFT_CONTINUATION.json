@@ -1,42 +1,51 @@
 {
   "schema": "rick.night-shift.continuation-store.v1",
-  "sessionId": {
-    "sessionId": "night-shift__2026-09-19T12-12-38Z",
-    "continuationGeneration": 1
-  },
-  "continuationGeneration": 1,
+  "sessionId": "night-shift__2026-09-19T12-12-38Z",
+  "continuationGeneration": 2,
   "events": [
     {
       "schema": "rick.night-shift.continuation-event.v1",
-      "eventId": "nsev_589709492338",
+      "eventId": "nsev_821a38adf907",
       "sessionId": "night-shift__2026-09-19T12-12-38Z",
-      "kind": "PROCESS_RESTART_REQUIRED",
-      "taskId": "NS-P68-001",
-      "workerLeaseId": "night-shift-primary",
+      "kind": "WORKER_EXITED_WITH_RESUMABLE_STATE",
+      "taskId": "NS-P69-001",
+      "workerLeaseId": null,
       "continuationGeneration": 1,
-      "createdAt": "2026-09-19T12:30:37.998Z",
-      "detail": "ACTIVE under 10h; process boundary continuation authorized this session",
-      "idempotencyKey": "night-shift__2026-09-19T12-12-38Z|PROCESS_RESTART_REQUIRED|NS-P68-001|1|ACTIVE under 10h; process boundary continuation authorized this session"
+      "createdAt": "2026-09-19T12:33:44.887Z",
+      "detail": "ACTIVE under 10h; one-shot timer continuation authorized this session",
+      "idempotencyKey": "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P69-001|1|ACTIVE under 10h; one-shot timer continuation authorized this session"
     }
   ],
   "receipts": [
     {
       "schema": "rick.night-shift.trigger-receipt.v1",
-      "receiptId": "nsrc_0440937cd292",
-      "sessionId": {
-        "sessionId": "night-shift__2026-09-19T12-12-38Z",
-        "continuationGeneration": 1
-      },
+      "receiptId": "nsrc_268dcca50377",
+      "eventId": "nsev_821a38adf907",
+      "sessionId": "night-shift__2026-09-19T12-12-38Z",
       "continuationGeneration": 1,
-      "status": "REJECTED",
+      "triggerMechanism": "cursor_subscribe_timer",
+      "status": "ACCEPTED",
+      "acceptedAt": "2026-09-19T12:33:44.887Z",
+      "detail": "trigger_accepted"
+    },
+    {
+      "schema": "rick.night-shift.trigger-receipt.v1",
+      "receiptId": "nsrc_5eb8820f8cd5",
+      "eventId": "nsev_821a38adf907",
+      "sessionId": "night-shift__2026-09-19T12-12-38Z",
+      "continuationGeneration": 1,
+      "triggerMechanism": "cursor_subscribe_timer",
+      "status": "DUPLICATE_IGNORED",
       "acceptedAt": null,
-      "detail": "event_not_found"
+      "detail": "already_claimed_by:nsrc_268dcca50377"
     }
   ],
-  "claimedByEventId": {},
-  "eventByIdempotencyKey": {
-    "night-shift__2026-09-19T12-12-38Z|PROCESS_RESTART_REQUIRED|NS-P68-001|1|ACTIVE under 10h; process boundary continuation authorized this session": "nsev_589709492338"
+  "claimedByEventId": {
+    "nsev_821a38adf907": "nsrc_268dcca50377"
   },
-  "armedMechanism": null,
-  "updatedAt": "2026-09-19T12:30:37.998Z"
+  "eventByIdempotencyKey": {
+    "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P69-001|1|ACTIVE under 10h; one-shot timer continuation authorized this session": "nsev_821a38adf907"
+  },
+  "armedMechanism": "cursor_subscribe_timer",
+  "updatedAt": "2026-09-19T12:36:25.403Z"
 }

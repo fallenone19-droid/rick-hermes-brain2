@@ -4,6 +4,7 @@
  * Does not alter authority policy.
  */
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 
 export type HashBindingInput = {
   reviewedDiffHash: string | null | undefined;
@@ -21,6 +22,99 @@ export type HashBindingVerdict = {
   allowMerge: boolean;
   requireReReview: boolean;
 };
+
+/** Exact SHA-256 of a raw diff string (no trim — byte-identical binding). */
+export function hashExactDiffBytes(exactDiff: string): string {
+  return createHash("sha256").update(exactDiff, "utf8").digest("hex");
+}
+
+export type ComputeCurrentPrDiffHashOpts = {
+  /** Git base ref (default origin/main). */
+  baseRef?: string;
+  /** Working directory for git (default process.cwd()). */
+  cwd?: string;
+  /** Optional pre-captured exact diff; when set, skips git. */
+  exactDiff?: string;
+};
+
+export type ComputeCurrentPrDiffHashResult = {
+  ok: boolean;
+  CURRENT_PR_DIFF_HASH: string | null;
+  exactDiff: string;
+  baseRef: string;
+  reason: string;
+};
+
+/**
+ * Live tip-hash helper for OpenAI hash-binding (NS-P69).
+ * Captures `git diff <baseRef>...HEAD` (exact bytes) and hashes with SHA-256.
+ * No `.trim()` — matches Development Supervisor `hashExactDiff` contract.
+ */
+export function computeCurrentPrDiffHash(
+  opts: ComputeCurrentPrDiffHashOpts = {},
+): ComputeCurrentPrDiffHashResult {
+  const baseRef = opts.baseRef || "origin/main";
+  const cwd = opts.cwd || process.cwd();
+  try {
+    let exactDiff = opts.exactDiff;
+    if (exactDiff === undefined) {
+      exactDiff = execFileSync("git", ["diff", `${baseRef}...HEAD`], {
+        cwd,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    }
+    const hash = hashExactDiffBytes(exactDiff);
+    return {
+      ok: true,
+      CURRENT_PR_DIFF_HASH: hash,
+      exactDiff,
+      baseRef,
+      reason: "computed",
+    };
+  } catch (e) {
+    return {
+      ok: false,
+      CURRENT_PR_DIFF_HASH: null,
+      exactDiff: "",
+      baseRef,
+      reason: e instanceof Error ? e.message : "git_diff_failed",
+    };
+  }
+}
+
+/**
+ * Validate merge eligibility using a freshly computed tip hash.
+ * Wires computeCurrentPrDiffHash into evaluateHashBinding.
+ */
+export function validateHashBindingAgainstTip(opts: {
+  reviewedDiffHash: string | null | undefined;
+  finalDiffHash: string | null | undefined;
+  openaiDecision: string | null | undefined;
+  baseRef?: string;
+  cwd?: string;
+  exactDiff?: string;
+  sourceChangedAfterReview?: boolean;
+  priorApprovedHash?: string | null;
+}): {
+  binding: HashBindingVerdict;
+  tip: ComputeCurrentPrDiffHashResult;
+} {
+  const tip = computeCurrentPrDiffHash({
+    baseRef: opts.baseRef,
+    cwd: opts.cwd,
+    exactDiff: opts.exactDiff,
+  });
+  const binding = evaluateHashBinding({
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    currentPrDiffHash: tip.CURRENT_PR_DIFF_HASH,
+    openaiDecision: opts.openaiDecision,
+    sourceChangedAfterReview: opts.sourceChangedAfterReview,
+    priorApprovedHash: opts.priorApprovedHash,
+  });
+  return { binding, tip };
+}
 
 export function evaluateHashBinding(input: HashBindingInput): HashBindingVerdict {
   const reviewed = input.reviewedDiffHash || "";
