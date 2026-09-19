@@ -263,7 +263,7 @@ function main() {
   );
   ok("repair stays on same candidate (no duplicate spawn)");
 
-  // Complete
+  // Complete — 1h real elapsed from start (22:10 → 23:10)
   session = completeTask(session, {
     taskId: "NS-CTRL-SMOKE-001",
     workerId,
@@ -274,7 +274,7 @@ function main() {
     openaiReviewId: "sup_test",
     openaiDecision: "APPROVE",
     pr: 160,
-    activeWorkMsDelta: 3_600_000,
+    nowMs: Date.parse("2026-09-18T23:10:00.000Z"),
   });
   assert.equal(
     session.tasks.find((t) => t.taskId === "NS-CTRL-SMOKE-001")!.state,

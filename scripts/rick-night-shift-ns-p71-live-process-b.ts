@@ -61,10 +61,11 @@ if (running[0].currentPr) throw new Error("unexpected PR on fixture task");
 if (running[0].openaiReviewId) throw new Error("unexpected review on fixture task");
 
 // Complete B to prove advance (fixture only — no real PR)
+const tB = Date.parse("2026-09-19T15:00:00.000Z");
 s = completeTask(s, {
   taskId: "NS-P71-LIVE-B",
   workerId: "nsw_p71_b",
-  activeWorkMsDelta: 10 * 60 * 1000,
+  nowMs: tB + 10 * 60 * 1000,
   fingerprintId: "fp-ns-p71-live-b",
   openaiDecision: "APPROVE",
 });

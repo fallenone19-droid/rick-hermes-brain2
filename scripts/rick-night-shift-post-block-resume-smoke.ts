@@ -90,7 +90,7 @@ session = completeTask(session, {
   taskId: "NS-FALLBACK-001",
   workerId: "nsw_fb",
   mergeCommit: "fbdeadbeef",
-  activeWorkMsDelta: 60_000,
+  nowMs: t0 + 3000 + 60_000,
 });
 ok("fallback worker finishes");
 
@@ -276,7 +276,9 @@ ok("BLOCK_RESOLVED auto-selects and starts next ordinary task (no human)");
 // --- 10h gate: refuse silent complete below minimum ---
 {
   let s8 = createNightShiftSession({ startingMainCommit: "main8" });
-  s8 = recordActiveWorkMs(s8, 2 * 60 * 60 * 1000); // 2h
+  // Fabricated deltas rejected — real activeWorkMs stays 0 (< 10h)
+  s8 = recordActiveWorkMs(s8, 2 * 60 * 60 * 1000);
+  assert.equal(s8.activeWorkMs, 0, "fabricated recordActiveWorkMs rejected");
   const gate = evaluateSessionCompletionGate(s8);
   assert.equal(gate.mayComplete, false);
   assert.equal(gate.minimumMet, false);
@@ -293,7 +295,7 @@ ok("BLOCK_RESOLVED auto-selects and starts next ordinary task (no human)");
 // --- early stop only with explicit NO_SAFE_WORK ---
 {
   let s9 = createNightShiftSession({ startingMainCommit: "main9" });
-  s9 = recordActiveWorkMs(s9, 90 * 60 * 1000);
+  s9 = recordActiveWorkMs(s9, 90 * 60 * 1000); // rejected; still below 10h
   const ended = endSession(s9, {
     endingMainCommit: "y",
     earlyStopReason: "NO_SAFE_USEFUL_WORK_REMAINS",
@@ -306,7 +308,7 @@ ok("BLOCK_RESOLVED auto-selects and starts next ordinary task (no human)");
 // --- HUMAN_ENDED_FOR_MORNING allowed below 10h when no RUNNING ---
 {
   let sMorning = createNightShiftSession({ startingMainCommit: "mainMorning" });
-  sMorning = recordActiveWorkMs(sMorning, 90 * 60 * 1000);
+  sMorning = recordActiveWorkMs(sMorning, 90 * 60 * 1000); // rejected; still below 10h
   const refusedWhileRunning = (() => {
     let s = admitCandidate(sMorning, {
       taskId: "NS-MORNING-RUN",

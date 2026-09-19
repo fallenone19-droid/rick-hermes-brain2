@@ -66,7 +66,6 @@ function main() {
   session = completeTask(session, {
     taskId: "NS-P78-SMOKE-RUN",
     workerId: "nsw_p78_smoke",
-    activeWorkMsDelta: 500,
     nowMs: t0 + 3000,
   });
   // Force drift: DONE but phase IMPLEMENT; re-inject ACTIVE lease

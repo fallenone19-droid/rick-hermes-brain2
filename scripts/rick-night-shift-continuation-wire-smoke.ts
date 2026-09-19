@@ -75,7 +75,6 @@ function main() {
     session,
     taskId: "NS-P79-SMOKE-001",
     workerId: "nsw_p79_smoke",
-    activeWorkMsDelta: 2500,
     nowMs: t0 + 2500,
     continuationStorePath: storePath2,
   });
@@ -108,7 +107,7 @@ function main() {
     session,
     taskId: "NS-P79-SMOKE-002",
     workerId: "nsw_p79_smoke2",
-    activeWorkMsDelta: 100,
+    nowMs: t0 + 100,
     skipContinuationCommit: true,
     continuationStorePath: path.join(dir, "should-not-exist.json"),
   });

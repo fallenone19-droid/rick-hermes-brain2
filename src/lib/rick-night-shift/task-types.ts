@@ -105,6 +105,19 @@ export type NightShiftSessionEvent = {
   detail: string;
 };
 
+/**
+ * Durable active-execution interval (RUNNING/REPAIRING).
+ * Session activeWorkMs is the union of these intervals, capped by wall clock.
+ */
+export type ActiveExecutionInterval = {
+  intervalId: string;
+  taskId: string;
+  workerId: string | null;
+  startAt: string;
+  endAt: string | null;
+  closedReason: string | null;
+};
+
 export type NightShiftSessionState = {
   schema: "rick.night-shift.session.v1";
   sessionId: string;
@@ -113,7 +126,22 @@ export type NightShiftSessionState = {
   status: "ACTIVE" | "PARKED_HUMAN_CONTINUE" | "SESSION_COMPLETE" | "UNSAFE_STOP";
   startingMainCommit: string;
   endingMainCommit: string | null;
+  /**
+   * Real non-idle elapsed session work (interval-union), never fabricated
+   * round-number deltas or overlapping worker-hour sums.
+   * Invariant: activeWorkMs <= session wall clock.
+   */
   activeWorkMs: number;
+  /**
+   * Durable execution intervals used to recompute activeWorkMs.
+   * Prevents restart double-count and parallel over-count.
+   */
+  activeExecutionIntervals: ActiveExecutionInterval[];
+  /**
+   * Optional: preserved inflated/original counter from pre-repair sessions
+   * (audit only — never used for the 10h gate after intervals exist).
+   */
+  activeWorkMsOriginal?: number;
   hourlyPolling: "OFF";
   autonomousDiscovery: "OFF" | "EVENT_DRIVEN";
   /**

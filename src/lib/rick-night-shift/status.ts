@@ -148,6 +148,10 @@ export function loadSessionFile(
     if (data?.schema !== "rick.night-shift.session.v1") return null;
     // NS-P75: older sessions may omit currentTaskId — normalize to null.
     if (data.currentTaskId === undefined) data.currentTaskId = null;
+    // Active-work intervals: older sessions omit the array — normalize empty.
+    if (!Array.isArray(data.activeExecutionIntervals)) {
+      data.activeExecutionIntervals = [];
+    }
     // NS-P78: DONE phase + RUNNING↔lease hygiene (in-memory; caller may persist).
     return normalizeSessionHygiene(data as NightShiftSessionState).state;
   } catch {
@@ -458,11 +462,10 @@ export function reclaimAbandonedWorkersAndPersist(opts: {
 }
 
 /**
- * Live agent write path: complete a RUNNING/REPAIRING task, auto-accrue
- * activeWorkMs from startedAt (unless explicit delta), and persist session JSON.
+ * Live agent write path: complete a RUNNING/REPAIRING task, accrue activeWorkMs
+ * via durable interval-union (never fabricated deltas), and persist session JSON.
  *
- * This is the API Night Shift agents must use so completed work cannot leave
- * durable `activeWorkMs=0`.
+ * Explicit `activeWorkMsDelta` is accepted for API compat but REJECTED for accrual.
  */
 export function completeTaskAndPersist(opts: {
   filePath: string;
@@ -476,7 +479,7 @@ export function completeTaskAndPersist(opts: {
   openaiReviewId?: string | null;
   openaiDecision?: string | null;
   pr?: number | null;
-  /** Explicit accrual; when omitted, accrues from task.startedAt. */
+  /** @deprecated Rejected — fabricated deltas do not accrue. */
   activeWorkMsDelta?: number;
   nowMs?: number;
   /** Skip durable continuation commit (tests). Default: commit. */
@@ -501,8 +504,7 @@ export function completeTaskAndPersist(opts: {
     openaiReviewId: opts.openaiReviewId,
     openaiDecision: opts.openaiDecision,
     pr: opts.pr,
-    activeWorkMsDelta: opts.activeWorkMsDelta,
-    accrueFromStartedAt: opts.activeWorkMsDelta === undefined,
+    // Fabricated deltas intentionally omitted — interval-union only.
     nowMs: opts.nowMs,
   });
   const delta = next.activeWorkMs - before;

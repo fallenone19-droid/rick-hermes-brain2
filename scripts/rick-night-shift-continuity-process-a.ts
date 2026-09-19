@@ -55,7 +55,7 @@ const ACTIVE_DELTA = 45 * 60 * 1000; // 45 min active work only
 s = completeTask(s, {
   taskId: "NS-CONT-A",
   workerId: "nsw_proc_a",
-  activeWorkMsDelta: ACTIVE_DELTA,
+  nowMs: t0 + ACTIVE_DELTA,
   fingerprintId: "fp-cont-a",
   openaiDecision: "APPROVE",
 });
