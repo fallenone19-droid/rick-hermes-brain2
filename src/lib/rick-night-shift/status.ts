@@ -138,8 +138,79 @@ export function loadSessionFile(
 /**
  * Persist session JSON atomically (temp + rename). Ordinary durable checkpoint.
  * Does not expand authority.
+ *
+ * When writing the canonical rick session path, also mirrors to
+ * `.hermes/development/night-shift/RICK_NIGHT_SHIFT_SESSION.json` (NS-P67).
  */
 export function saveSessionFile(
+  filePath: string,
+  session: NightShiftSessionState,
+): { ok: boolean; path: string; reason: string; hermesMirror?: string | null } {
+  if (session.schema !== "rick.night-shift.session.v1") {
+    return { ok: false, path: filePath, reason: "invalid_schema" };
+  }
+  const dir = path.dirname(filePath);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(session, null, 2) + "\n", "utf8");
+    fs.renameSync(tmp, filePath);
+    const hermesMirror = maybeMirrorSessionToHermes(filePath, session);
+    return {
+      ok: true,
+      path: filePath,
+      reason: hermesMirror ? "saved_with_hermes_mirror" : "saved",
+      hermesMirror,
+    };
+  } catch (e) {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+    return {
+      ok: false,
+      path: filePath,
+      reason: e instanceof Error ? e.message : "save_failed",
+    };
+  }
+}
+
+/**
+ * Canonical Night Shift session lives under rick/reviews/night-shift/.
+ * Hermes gets a byte-equivalent mirror for Windows sync visibility (NS-P67).
+ * No second source of truth — rick path remains authoritative.
+ */
+export function hermesSessionMirrorPath(repoRoot: string): string {
+  return path.join(
+    repoRoot,
+    ".hermes/development/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+  );
+}
+
+export function isCanonicalNightShiftSessionPath(filePath: string): boolean {
+  const norm = filePath.replace(/\\/g, "/");
+  return (
+    norm.endsWith("rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json") ||
+    norm.endsWith("rick\\reviews\\night-shift\\RICK_NIGHT_SHIFT_SESSION.json")
+  );
+}
+
+function maybeMirrorSessionToHermes(
+  filePath: string,
+  session: NightShiftSessionState,
+): string | null {
+  if (!isCanonicalNightShiftSessionPath(filePath)) return null;
+  // Resolve repo root as two levels above rick/reviews/night-shift
+  const abs = path.resolve(filePath);
+  const repoRoot = path.resolve(path.dirname(abs), "../../..");
+  const mirrorPath = hermesSessionMirrorPath(repoRoot);
+  const mirrored = saveSessionFileRaw(mirrorPath, session);
+  return mirrored.ok ? mirrorPath : null;
+}
+
+/** Internal write without re-entering hermes mirror recursion. */
+function saveSessionFileRaw(
   filePath: string,
   session: NightShiftSessionState,
 ): { ok: boolean; path: string; reason: string } {
@@ -165,6 +236,33 @@ export function saveSessionFile(
       reason: e instanceof Error ? e.message : "save_failed",
     };
   }
+}
+
+/** Explicit sync helper for operators / Windows sync scripts. */
+export function syncHermesSessionMirror(opts: {
+  repoRoot?: string;
+  session?: NightShiftSessionState | null;
+}): { ok: boolean; path: string; reason: string } {
+  const root = opts.repoRoot || process.cwd();
+  const canonical = path.join(
+    root,
+    "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+  );
+  const session = opts.session ?? loadSessionFile(canonical);
+  if (!session) {
+    return {
+      ok: false,
+      path: hermesSessionMirrorPath(root),
+      reason: "canonical_session_missing",
+    };
+  }
+  const mirrorPath = hermesSessionMirrorPath(root);
+  const saved = saveSessionFileRaw(mirrorPath, session);
+  return {
+    ok: saved.ok,
+    path: mirrorPath,
+    reason: saved.ok ? "hermes_session_mirrored" : saved.reason,
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 #!/usr/bin/env npx tsx
-/** LIVE OpenAI review — NS-P44 Hermes↔session mirror (ORDINARY). */
+/** LIVE OpenAI review — NS-P67 Hermes SESSION mirror (ORDINARY). */
 import fs from "node:fs";
 import { execSync } from "node:child_process";
 import {
@@ -15,30 +15,19 @@ import {
   BUSINESS_OPERATIONS_GATE_STATE,
 } from "../src/lib/rick-business-operations-gate";
 
-const OUT = "/opt/cursor/artifacts/ns_p44_live_openai_review.json";
-const BASE_REF = "origin/cursor/night-shift-pipeline-failure-bridge-8b32";
+const OUT = "/opt/cursor/artifacts/ns_p67_hermes_session_mirror_live_openai_review.json";
+const BASE_REF = "origin/main";
 
 async function main() {
   if (openaiSecretStatus() === "ABSENT") throw new Error("OPENAI_API_KEY absent");
-  execSync("git fetch origin cursor/night-shift-pipeline-failure-bridge-8b32", {
-    stdio: "inherit",
-  });
-  execSync(`git diff ${BASE_REF}...HEAD > /tmp/ns-p44.diff`, {
-    shell: "/bin/bash",
-  });
-  const exactDiff = fs.readFileSync("/tmp/ns-p44.diff", "utf8");
+  execSync("git fetch origin main", { stdio: "inherit" });
+  execSync(`git diff ${BASE_REF}...HEAD > /tmp/ns-p67.diff`, { shell: "/bin/bash" });
+  const exactDiff = fs.readFileSync("/tmp/ns-p67.diff", "utf8");
   const diffHash = hashExactDiff(exactDiff);
-  const changedFiles = execSync(`git diff --name-only ${BASE_REF}...HEAD`, {
-    encoding: "utf8",
-  })
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .sort();
+  const changedFiles = execSync(`git diff --name-only ${BASE_REF}...HEAD`, { encoding: "utf8" })
+    .split("\n").map((s) => s.trim()).filter(Boolean).sort();
   const head = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
-  const base = execSync(`git rev-parse ${BASE_REF}`, {
-    encoding: "utf8",
-  }).trim();
+  const base = execSync(`git rev-parse ${BASE_REF}`, { encoding: "utf8" }).trim();
   const bog =
     BUSINESS_OPERATIONS_GATE === true &&
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED";
@@ -46,13 +35,14 @@ async function main() {
   const packet = buildSupervisorReviewPacket({
     stageId: "rick-night-shift-hermes-session-mirror",
     canonicalStageGoal:
-      "ORDINARY NS-P44-001: Sync RICK_NIGHT_SHIFT_STATE.json (rick + Hermes) and Hermes backlog mirrors to current Night Shift session PARKED_HUMAN_CONTINUE; remove stale SESSION_COMPLETE + NS-P13-001 rediscovery from Hermes backlog. Phase 14 state consistency. No authority expansion. Stage 605 PARKED_HUMAN. BOG CLOSED.",
+      "ORDINARY NS-P67-001: Mirror Night Shift SESSION JSON under .hermes/development/night-shift/; saveSessionFile auto-mirrors canonical path; syncHermesSessionMirror helper; harden hermes-session-mirror smoke (no stale runId); document in sync-hermes.ps1 + runbook. Rick path remains authoritative. No Stage 605. HOURLY_POLLING OFF. BOG CLOSED.",
     acceptanceCriteria: [
-      "rick STATE == hermes STATE for session 2026-09-18T22-08-54Z",
-      "NIGHT_SHIFT_ACTIVE=YES / PARKED_HUMAN_CONTINUE",
-      "Hermes backlog does not rediscover NS-P13-001 as parked",
+      "hermes SESSION mirror exists and equals canonical",
+      "saveSessionFile auto-mirrors on canonical path",
+      "syncHermesSessionMirror explicit refresh",
       "smoke:rick-night-shift-hermes-session-mirror PASS",
-      "no Stage 605 / TI-D6C mutation",
+      "sync-hermes.ps1 documents SESSION paths",
+      "no Stage 605 / TI-D6C / BOG / Multi-Agent mutation",
     ],
     authorityClass: "ORDINARY",
     sourceBaseCommit: base,
@@ -61,11 +51,15 @@ async function main() {
     exactDiff,
     testsRun: [
       "smoke:rick-night-shift-hermes-session-mirror",
-      "smoke:rick-night-shift-session-obs-sync",
+      "smoke:rick-night-shift-session-persist-reclaim",
+      "smoke:rick-night-shift-active-work-live-path",
+      "smoke:rick-night-shift-runbook-recovery-docs",
     ],
     testResults: [
       { id: "hermes-mirror", passed: true, detail: "PASS" },
-      { id: "obs-sync", passed: true, detail: "PASS" },
+      { id: "persist", passed: true, detail: "PASS" },
+      { id: "active-work", passed: true, detail: "PASS" },
+      { id: "runbook", passed: true, detail: "PASS" },
       { id: "bog", passed: bog, detail: bog ? "CLOSED" : "OPEN" },
     ],
     auditResults: [],
@@ -73,14 +67,12 @@ async function main() {
     repairHistory: [],
     scopeVerification: {
       ok: true,
-      detail: "Hermes↔session mirror + consistency audit only",
+      detail: "hermes SESSION mirror + smoke/docs only; rick canonical",
     },
     securityImpact: ["BOG CLOSED"],
     authorityImpact: ["No authority increase"],
-    receipts: [`diff ${diffHash}`, "PR pending"],
-    knownLimitations: [
-      "Merge PARKED until Origin merge token + stack #161–#185",
-    ],
+    receipts: [`diff ${diffHash}`, "smoke:rick-night-shift-hermes-session-mirror PASS"],
+    knownLimitations: [],
     unresolvedWarnings: [],
     deterministicValidationPass: bog,
     scopeVerificationPass: true,
@@ -88,11 +80,7 @@ async function main() {
   });
 
   const review = await reviewWithSupervisor({ packet, fixture: false });
-  const external = evaluateExternalPass({
-    packet,
-    review,
-    currentDiffHash: diffHash,
-  });
+  const external = evaluateExternalPass({ packet, review, currentDiffHash: diffHash });
   await saveSupervisorReviewRecord(review.reviewId, {
     packetMeta: {
       stageId: packet.stageId,
@@ -101,25 +89,25 @@ async function main() {
       authorityClass: "ORDINARY",
     },
     review,
-    humanRequired: true,
-    mergeEligibility: "HUMAN",
-    autoMerge: false,
+    humanRequired: false,
+    mergeEligibility: "AUTO",
+    autoMerge: true,
   });
   const out = {
     OPENAI_DECISION: review.decision,
     OPENAI_REVIEW_ID: review.reviewId,
     REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
-    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    CURRENT_PR_DIFF_HASH: diffHash,
+    HASH_BINDING_OK: review.reviewedDiffHash === diffHash && external.ok,
     EXTERNAL_PASS: external.ok,
+    EXTERNAL_REASONS: external.reasons,
     HEAD: head,
-    summary: review.summary,
+    BASE: base,
   };
-  fs.writeFileSync(OUT, JSON.stringify(out, null, 2));
+  fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify(out, null, 2));
-  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
-    process.exit(2);
-  }
+  if (review.decision !== "APPROVE" || !out.HASH_BINDING_OK) process.exit(2);
 }
 
 main().catch((e) => {

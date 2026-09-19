@@ -60,19 +60,20 @@
       "NS-P18-002"
     ],
     "REMOVED_AS_DONE": [
-      "TI-D1\u2026D6B",
+      "TI-D1…D6B",
       "NS-P13-001",
-      "PR #129\u2013#141",
+      "PR #129–#141",
       "PR #143",
-      "PR #161\u2013#207",
-      "NS-P19\u2026P61",
+      "PR #161–#207",
+      "NS-P19…P61",
       "NS-P62",
       "NS-P64",
       "NS-P66",
       "NS-P71 / PR #207"
     ],
     "CURRENT_TASK_ID": "NS-P65-001",
-    "PRS_161_207_DONE": "YES"
+    "PRS_161_207_DONE": "YES",
+    "runId": "night-shift__2026-09-19T12-12-38Z"
   },
   "SOURCE_PR_CREATION": "ENABLED",
   "NO_IDLE_DEFECT_STATUS": "FIXED",
