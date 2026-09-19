@@ -111,6 +111,7 @@ export {
   loadSessionFile,
   saveSessionFile,
   reloadSessionAndReclaim,
+  bootResumeNightShiftFromDurableState,
   reclaimAbandonedWorkersAndPersist,
   findCanonicalHandoff,
   loadNightShiftStatus,

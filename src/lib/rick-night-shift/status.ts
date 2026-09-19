@@ -6,7 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { NightShiftSessionState } from "./task-types";
 import { COMPLETED_FINGERPRINT_REGISTRY } from "./completed-fingerprints";
-import { reclaimAbandonedWorkers } from "./session-controller";
+import {
+  reclaimAbandonedWorkers,
+  reconcileActiveSession,
+  type FallbackCandidate,
+} from "./session-controller";
 
 export type NightShiftStatusSnapshot = {
   schema: "rick.night-shift.status.v1";
@@ -202,6 +206,97 @@ export function reloadSessionAndReclaim(opts: {
     session: state,
     reclaimed,
     reason: reclaimed.length ? "reclaimed_and_saved" : "loaded_no_stale",
+  };
+}
+
+/**
+ * Fresh-process Night Shift boot resume (event-driven — NOT hourly polling).
+ *
+ * Contract for a NEW OS process / agent execution context:
+ *   load durable session → reclaim → reconcileActiveSession → persist.
+ *
+ * This is the library entrypoint a restarting controller MUST call.
+ * It does NOT itself schedule or relaunch processes — see runbook
+ * CONTINUATION_MECHANISM / PROCESS_RESTART_TRIGGER.
+ */
+export function bootResumeNightShiftFromDurableState(opts: {
+  filePath: string;
+  nowMs?: number;
+  fallbackCandidates?: FallbackCandidate[];
+  workerId?: string;
+}): {
+  ok: boolean;
+  session: NightShiftSessionState | null;
+  reclaimed: string[];
+  nextTaskId: string | null;
+  started: boolean;
+  workerId: string | null;
+  idleViolationFixed: boolean;
+  noSafeWorkRemains: boolean;
+  reason: string;
+} {
+  const reloaded = reloadSessionAndReclaim({
+    filePath: opts.filePath,
+    nowMs: opts.nowMs,
+  });
+  if (!reloaded.ok || !reloaded.session) {
+    return {
+      ok: false,
+      session: reloaded.session,
+      reclaimed: reloaded.reclaimed,
+      nextTaskId: null,
+      started: false,
+      workerId: null,
+      idleViolationFixed: false,
+      noSafeWorkRemains: false,
+      reason: reloaded.reason,
+    };
+  }
+
+  const status = reloaded.session.status;
+  if (status !== "ACTIVE" && status !== "PARKED_HUMAN_CONTINUE") {
+    return {
+      ok: true,
+      session: reloaded.session,
+      reclaimed: reloaded.reclaimed,
+      nextTaskId: null,
+      started: false,
+      workerId: null,
+      idleViolationFixed: false,
+      noSafeWorkRemains: false,
+      reason: `session_not_active:${status}`,
+    };
+  }
+
+  const reconciled = reconcileActiveSession(reloaded.session, {
+    nowMs: opts.nowMs,
+    fallbackCandidates: opts.fallbackCandidates,
+    workerId: opts.workerId,
+  });
+  const saved = saveSessionFile(opts.filePath, reconciled.state);
+  if (!saved.ok) {
+    return {
+      ok: false,
+      session: reconciled.state,
+      reclaimed: reloaded.reclaimed,
+      nextTaskId: reconciled.nextTask?.taskId ?? null,
+      started: reconciled.started,
+      workerId: reconciled.workerId,
+      idleViolationFixed: reconciled.idleViolationFixed,
+      noSafeWorkRemains: reconciled.noSafeWorkRemains,
+      reason: `reconcile_ok_save_failed:${saved.reason}`,
+    };
+  }
+  return {
+    ok: true,
+    session: reconciled.state,
+    reclaimed: reloaded.reclaimed,
+    nextTaskId: reconciled.nextTask?.taskId ?? null,
+    started: reconciled.started,
+    workerId: reconciled.workerId,
+    idleViolationFixed: reconciled.idleViolationFixed,
+    noSafeWorkRemains: reconciled.noSafeWorkRemains,
+    reason: reconciled.reason,
   };
 }
 

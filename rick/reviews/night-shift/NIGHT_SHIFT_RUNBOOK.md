@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P57 tip-stack observability docs)  
+**Updated:** 2026-09-19 (clean reset + cross-process continuity; session `2026-09-18T22:08:54Z`)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -8,14 +8,39 @@
 
 1. Start with explicit Michael instruction (`BEGIN RICK NIGHT SHIFT`).
 2. Create **exactly one** canonical handoff under `rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__<start>__IN_PROGRESS.md`.
-3. Remove DONE work via `matchDiscoveryAgainstCompleted` before queueing (taskId index fast path is on).
-4. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
-5. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-6. Accrue **active** work only with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked/idle waiting does **not** count). Wall-clock is not active work.
-7. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
-8. If `ACTIVE`/`PARKED_HUMAN_CONTINUE` with no running task: call `reconcileActiveSession` (event-driven idle reconcile — **not** hourly polling). Invariant: `ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK`.
-9. `endSession` is gated by `evaluateSessionCompletionGate`: `MINIMUM_ACTIVE_WORK_MS` = 10 hours. Below minimum, completion is refused unless `NO_SAFE_USEFUL_WORK_REMAINS` or `UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN`. Never silent early stop.
-10. End session only when gate allows; rename handoff end timestamp; write morning summary block.
+3. Remove DONE work via `matchDiscoveryAgainstCompleted` before queueing (taskId index fast path is on). **PRS_161_203_DONE=YES** — do not rediscover #161–#203 unless REAL_REGRESSION.
+4. On every fresh process / agent turn that continues an ACTIVE session: call `bootResumeNightShiftFromDurableState` (or CLI `scripts/rick-night-shift-boot-resume.ts`) **before** admitting new work.
+5. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
+6. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
+7. Accrue **active** work only with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked/idle waiting does **not** count). Wall-clock is not active work. Persist via `saveSessionFile`.
+8. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
+9. If `ACTIVE`/`PARKED_HUMAN_CONTINUE` with no running task: call `reconcileActiveSession` (event-driven idle reconcile — **not** hourly polling). Invariant: `ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK`.
+10. `endSession` is gated by `evaluateSessionCompletionGate`: `MINIMUM_ACTIVE_WORK_MS` = 10 hours. Below minimum, completion is refused unless `NO_SAFE_USEFUL_WORK_REMAINS` or `UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN`. Never silent early stop.
+11. End session only when gate allows; rename handoff end timestamp; write morning summary block.
+
+## Continuation mechanism (cross-turn / cross-process)
+
+```
+CONTINUATION_MECHANISM =
+  Durable session JSON (saveSessionFile) + fresh-process bootResumeNightShiftFromDurableState
+  (reload → reclaimAbandonedWorkers → reconcileActiveSession → save).
+  In-process events: BLOCK_RESOLVED / IDLE_RECONCILED / QUEUE_MUTATED / TASK_COMPLETED.
+EVENT_SOURCE =
+  Session controller events + explicit boot-resume on new process start.
+  HOURLY_POLLING = OFF (never used for continuation).
+PROCESS_RESTART_TRIGGER =
+  NONE (as of 2026-09-19). Cloud-agent / Cursor turn exit does not auto-relaunch
+  Night Shift. NIGHT_SHIFT_TIMER_ARMED = NO. No Hermes/Windows daemon owns NS.
+WHY_NO_HUMAN_MESSAGE_IS_REQUIRED =
+  Once a fresh process invokes bootResume / reconcile / resolveBlockAndContinue,
+  next eligible ordinary task is selected and started without a human prompt.
+  A human (or approved automation) is still required to *create* that fresh process
+  until PROCESS_RESTART_TRIGGER is implemented and armed (NS-P71, HUMAN_GATE).
+```
+
+**Readiness rule:** Persisted `status=ACTIVE` alone does **not** mean execution continues. Without a real PROCESS_RESTART_TRIGGER, `NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = NO`.
+
+Cross-process proof smoke: `npm run smoke:rick-night-shift-cross-process-continuity`.
 
 ## Resume-before-spawn
 
@@ -35,6 +60,7 @@ Use `evaluateSpawnGateWithLeases` (preferred) or `evaluateSpawnGate` before crea
 - Non-owner heartbeat/release → `not_lease_owner`
 - Expired path: ACTIVE → EXPIRED → RECLAIMED → task returns READY
 - Durable crash recovery: `saveSessionFile` + `reloadSessionAndReclaim` / `reclaimAbandonedWorkersAndPersist`
+- Fresh-process resume: `bootResumeNightShiftFromDurableState`
 
 ## OpenAI review + exact hash
 
