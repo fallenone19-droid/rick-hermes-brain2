@@ -5,6 +5,7 @@
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
 **Prepared:** 2026-09-18 (post TI-D6B PASS / PR #158 merge + live schema)  
 **Clarity refresh:** 2026-09-18 Night Shift NS-P46 (read-only packet completeness; **no D6C authorization**)  
+**Tip refresh:** 2026-09-19 Night Shift NS-P72 (read-only; tip `7004d84…` / PR #214; **no D6C authorization**)  
 **Prerequisite:** TI-A APPROVED · TI-B PASS · TI-C1 PASS · TI-C2A PASS · TI-C2B = `DEFERRED_BLOCKED_BY_TI_D` · TI-D1–D5 PASS · TI-D6A PASS · **TI-D6B PASS** · `TENANT_ISOLATION_VERIFIED=NO`
 
 ```
