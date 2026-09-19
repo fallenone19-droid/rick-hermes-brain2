@@ -3,7 +3,7 @@
 **At:** 2026-09-19T16:20:00Z  
 **Class:** Stage 605 final human decision packet — **NO D6C implementation / authorization / live mutation**  
 **Packet:** `rick/reviews/rick-tenant-isolation-verification-stage1/TI_D6C_HUMAN_DECISION_PACKET.md`  
-**Tip:** `origin/main` = `69da4c3c10d5aa0cb4134f464d9e58cc9b92e820` (PR #230 docs tip; Night Shift engineering DONE)  
+**Tip:** analysis base `69da4c3c10d5aa0cb4134f464d9e58cc9b92e820` (PR #230); docs packet merge tip `c779eb1a60e79ec1d20ee57771df68762a5e8dff` (PR #231)  
 **Dry-run:** `scripts/rick-ti-d6c-final-decision-readonly-dry-run.ts` → `/opt/cursor/artifacts/ti_d6c_final_decision_dry_run.json`
 
 ## Completeness checklist
@@ -56,8 +56,8 @@ TI_D6C_PACKET_COMPLETENESS = PASS (final decision packet)
 TI_D6C_STATUS              = NOT_AUTHORIZED
 STAGE_605_STATUS           = PARKED_HUMAN
 IMPLEMENTATION_STARTED     = NO
-TIP_MAIN                   = 69da4c3c10d5aa0cb4134f464d9e58cc9b92e820
-TIP_PR                     = 230
+TIP_MAIN                   = 69da4c3c10d5aa0cb4134f464d9e58cc9b92e820 (analysis) / c779eb1a60e79ec1d20ee57771df68762a5e8dff (docs #231)
+TIP_PR                     = 230 analysis / 231 packet
 FINAL_DECISION_PACKET      = YES
 NS_P72_READONLY_REFRESH    = SUPERSEDED_BY_FINAL_PACKET
 ```
