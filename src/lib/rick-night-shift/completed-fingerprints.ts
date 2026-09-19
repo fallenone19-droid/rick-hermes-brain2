@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-19T12:50:00Z",
+  "updatedAt": "2026-09-19T13:25:00Z",
   "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    213
+    216
   ],
   "fingerprints": [
     {
@@ -2176,6 +2176,93 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
         "merged_pr_213"
       ],
       "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+    },
+    {
+      "fingerprintId": "fp-pr-214",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 214,
+      "mergeCommit": "7004d841aadcfdb97b19fc85bd2eab9406e39f2f",
+      "title": "feat(night-shift): NS-P70 state consistency audit + fingerprint catch-up (#214)",
+      "taskIds": [
+        "NS-P70-001",
+        "NS-PR-214"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P70-001",
+        "NS-PR-214"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-214",
+      "problemSignature": "night_shift:ns-p70-001-state-consistency",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_214"
+      ],
+      "notes": "NS-P74 fingerprint catch-up #214–#216"
+    },
+    {
+      "fingerprintId": "fp-pr-215",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 215,
+      "mergeCommit": "a21854051f54b0f39000ecb40d95f494cb82a9a7",
+      "title": "docs(night-shift): NS-P72 Stage 605 read-only TI-D6C prep refresh (#215)",
+      "taskIds": [
+        "NS-P72-001",
+        "NS-PR-215"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P72-001",
+        "NS-PR-215"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-215",
+      "problemSignature": "night_shift:ns-p72-001-stage605-readonly",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_215"
+      ],
+      "notes": "NS-P74 fingerprint catch-up #214–#216"
+    },
+    {
+      "fingerprintId": "fp-pr-216",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 216,
+      "mergeCommit": "7a92d2c20e2e520dec04cf77ed76f9e809703112",
+      "title": "docs(night-shift): NS-P73 Multi-Agent read-only inventory refresh (#216)",
+      "taskIds": [
+        "NS-P73-001",
+        "NS-PR-216"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P73-001",
+        "NS-PR-216"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-216",
+      "problemSignature": "night_shift:ns-p73-001-multiagent-inventory",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_216"
+      ],
+      "notes": "NS-P74 fingerprint catch-up #214–#216"
     }
   ],
 
@@ -2289,7 +2376,10 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     209,
     210,
     211,
-    213
+    213,
+    214,
+    215,
+    216
   ],
   "supersededPrs": [
     {
@@ -2301,7 +2391,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "NS-P70: catch-up fingerprints #209–#213 (P65/P67/P68/P69; #212 skipped if absent). completedPrRange=[129,213]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
+  "reconciliationNote": "NS-P74: catch-up fingerprints #214–#216 (P70/P72/P73). completedPrRange=[129,216]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {

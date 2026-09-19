@@ -14,8 +14,8 @@ assert.ok(
   s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
   `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
 );
-assert.ok(s.completedFingerprintCount >= 69);
-assert.deepEqual(s.completedPrRange, [129, 213]);
+assert.ok(s.completedFingerprintCount >= 72);
+assert.deepEqual(s.completedPrRange, [129, 216]);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
