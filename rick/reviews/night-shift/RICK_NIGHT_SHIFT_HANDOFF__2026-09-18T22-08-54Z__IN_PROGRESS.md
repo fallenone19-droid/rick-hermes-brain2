@@ -817,11 +817,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P54-001
 DESCRIPTION                      = capturePerfBaseline + soft regression gate + NIGHT_SHIFT_PERF_BASELINE.json
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-perf-baseline-artifact-8b32
+PR                               = #196
+HEAD                             = 9e39e830ace5e4c7efd4f5224867e0922e4880bc
+BASE                             = cursor/night-shift-crash-checkpoint-fixtures-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_8399d5311e70cdab
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 716a41535a5eb99785198f87efee5e00329a1be19c2dc21c3aee6dadc89f57a2
+FINAL_DIFF_HASH                  = 716a41535a5eb99785198f87efee5e00329a1be19c2dc21c3aee6dadc89f57a2
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-perf-baseline + pipeline-perf PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P55-001 — Runbook perf + state consistency audit refresh (Phases 13/14)
+
+```
+TASK_ID                          = NS-P55-001
+DESCRIPTION                      = Document perf baseline in runbook; refresh STATE_CONSISTENCY_AUDIT to tip #196
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-runbook-perf-baseline-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-perf-baseline PASS
+TESTS                            = smoke:rick-night-shift-state-consistency-docs PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

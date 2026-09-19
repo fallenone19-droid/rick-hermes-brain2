@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P53 crash checkpoint fixtures)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P55 perf baseline runbook)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -138,6 +138,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
 
+## Performance baseline (Phase 9)
+
+Durable measurement only — no spending authority, no provider-policy changes.
+
+- Helpers: `capturePerfBaseline` / `comparePerfBaseline` (`perf.ts`)
+- Artifact: `rick/reviews/night-shift/NIGHT_SHIFT_PERF_BASELINE.json` (`schema: rick.night-shift.perf-baseline.v1`)
+- Smoke: `smoke:rick-night-shift-perf-baseline` — soft regression gate (avgMs ×25 ceiling; index speedup > 1)
+- Existing `smoke:rick-night-shift-pipeline-perf` still benches discovery guard + taskId index in-process
+
 ## Modules
 
 | Module | Role |
@@ -149,6 +158,6 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |
 | `failure-session-recovery.ts` | Fixtures → real session/lease recovery |
 | `pipeline.ts` | Ordinary merge pipeline + repair resume + failure bridge |
-| `perf.ts` / `completed-fingerprints.ts` | Discovery guard + taskId index + `completedPrRange` |
+| `perf.ts` / `completed-fingerprints.ts` | Discovery guard + taskId index + `completedPrRange` + perf baseline |
 | `status.ts` + CC `/night-shift` | Persist/reclaim + read-only observability |
 | `continuous-controller.ts` | `consultNightShiftDiscoveryForStage` park-continue wire |

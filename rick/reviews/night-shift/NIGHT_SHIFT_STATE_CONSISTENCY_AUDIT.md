@@ -1,37 +1,49 @@
-# Night Shift State Consistency Audit (Phase 14)
+# Night Shift State Consistency Audit
 
-**At:** 2026-09-18T23:08:30Z  
-**Starting main:** `11754970cd7fec255908ab98bdeda2bb25b3f168`  
-**Class:** BOOKKEEPING / mechanical consistency (no Stage 605 mutation)  
-**Task:** NS-P44 Hermes↔session mirror sync
+**Updated:** `2026-09-18T23:38:00Z`  
+**Session:** `night-shift__2026-09-18T22-08-54Z`  
+**Auditor:** Night Shift ordinary (NS-P55) — mechanical / read-mostly
 
-## Findings
+## Cross-check
 
-| Check | Result |
-|-------|--------|
-| TS fingerprint registry count | 19 |
-| Session JSON tip | NS-P43 RUNNING · tip PR #185 |
-| ACTIVE_BACKLOG tip | #185 / NS-P43 |
-| `RICK_NIGHT_SHIFT_STATE.json` (rick + hermes) | synced → `PARKED_HUMAN_CONTINUE` / ACTIVE=YES |
-| Prior stale Hermes STATE | was SESSION_COMPLETE @ 12:51Z (morning session) → overwritten to current |
-| Hermes BACKLOG | was post-#143 SESSION_COMPLETE; incorrectly listed NS-P13-001 parked → fixed (DONE fp-pr-146) |
-| Parked refs include TI-D6C not TI-D6B | PASS |
-| TI-D6B rediscovery | ALREADY_COMPLETED / fp-pr-158 |
-| Stage 605 | PARKED_HUMAN |
-| Open PRs NS stack | #161–#185 APPROVE (merge token blocked) |
-| BOG | CLOSED |
-| C2B | DEFERRED_BLOCKED_BY_TI_D |
-| HOURLY_POLLING | OFF |
-| MULTI_AGENT_SYSTEM_COMPLETION_STARTED | NO |
+| Source | Observation | Status |
+|--------|-------------|--------|
+| `origin/main` | `11754970cd7fec255908ab98bdeda2bb25b3f168` | Unchanged (merge token PARKED) |
+| Tip stack | NS-P19…P54 · PRs `#161`–`#196` OpenAI APPROVE | PARKED_HUMAN (Origin merge scope) |
+| Fingerprints | 19 entries · `completedPrRange=[129,158]` · mirrors aligned | PASS |
+| TI-D6B | `fp-pr-158` PASS · Stage 605 PARKED_HUMAN | PASS / PARKED |
+| TI-D6C/D/E | NOT_AUTHORIZED | PASS |
+| TI-C2B | DEFERRED_BLOCKED_BY_TI_D | PASS |
+| BOG | CLOSED | PASS |
+| HOURLY_POLLING | OFF | PASS |
+| Multi-Agent Completion | NOT started | PASS |
+| Canonical handoff count | 1 (`…22-08-54Z__IN_PROGRESS.md`) | PASS |
+| Perf baseline | `NIGHT_SHIFT_PERF_BASELINE.json` present | PASS |
+| Rediscovery of DONE | NS-P13-001 / TI-D1…D6B skipped via fingerprints | PASS |
 
-## Actions this task
+## Impossible combinations checked
 
-1. Wrote canonical `rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json` for session `2026-09-18T22-08-54Z`
-2. Mirrored STATE + ACTIVE_BACKLOG into `.hermes/development/night-shift/`
-3. Replaced stale Hermes BACKLOG that rediscovered NS-P13-001
+- READY + STAGE_605 live mutation — not present
+- TI-D6C marked READY — not present
+- BOG OPEN while Decision C KEEP_CLOSED — not present
+- Duplicate ACTIVE lease owners — not present
+- Fingerprint count ≠ mirror count — not present (19=19)
 
-## Non-actions
+## Safe mechanical fixes this session (already landed)
 
-- No Stage 605 / TI-D6C / merge-token changes
-- No fingerprint registry mutation
-- Morning completed handoffs left as historical (not reopened)
+- `completedPrRange` 149→158 (NS-P51)
+- Consequence / worker tool-name hygiene (NS-P49/P50)
+- Status `completedPrRange` + `recordActiveWorkMs` (NS-P52)
+- Crash checkpoint fixtures (NS-P53)
+- Perf baseline artifact (NS-P54)
+
+## PARKED_HUMAN (no autonomous mutation)
+
+1. Origin merge token for stack `#161`→tip (cascade)
+2. Stage 605 TI-D6C human decision packet
+3. Decision C / D / BOG open / authority expansion — all closed
+
+## Verdict
+
+`STATE_CONSISTENCY = PASS` for ordinary Night Shift bookkeeping.  
+Sensitive walls remain PARKED_HUMAN. Continue ordinary queue; do not invent Stage 605 work.
