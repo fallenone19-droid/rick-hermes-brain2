@@ -19,8 +19,8 @@ function ok(msg: string) {
 
 function main() {
   const kinds = allFailureModeKinds();
-  assert.equal(kinds.length, 12);
-  ok("12 failure-mode kinds registered");
+  assert.equal(kinds.length, 15);
+  ok("15 failure-mode kinds registered");
 
   for (const kind of kinds) {
     const f = buildFailureFixture(kind, "NS-FM-TEST");
@@ -31,6 +31,21 @@ function main() {
     assert.ok(fixtureDigest(f).length === 16);
     ok(`${kind} → ${rec.action}`);
   }
+
+  const afterApprove = buildFailureFixture("crash_after_approve", "NS-FM-AA");
+  assert.equal(afterApprove.recovery, "RESUME");
+  assert.equal(afterApprove.checkpoint.mergeAttempted, false);
+  ok("crash_after_approve → RESUME (no re-review / no merge yet)");
+
+  const beforeFp = buildFailureFixture("crash_before_fingerprint", "NS-FM-BF");
+  assert.equal(beforeFp.recovery, "RESUME");
+  assert.equal(beforeFp.checkpoint.fingerprintWritten, false);
+  ok("crash_before_fingerprint → RESUME fingerprint only");
+
+  const duringHandoff = buildFailureFixture("crash_during_handoff", "NS-FM-CH");
+  assert.equal(duringHandoff.recovery, "REPAIR");
+  assert.equal(duringHandoff.checkpoint.handoffPartialWrite, true);
+  ok("crash_during_handoff → REPAIR partial handoff");
 
   const unknown = buildFailureFixture("unknown_effect", "NS-FM-UNK");
   assert.equal(unknown.recovery, "RECONCILE_REQUIRED");

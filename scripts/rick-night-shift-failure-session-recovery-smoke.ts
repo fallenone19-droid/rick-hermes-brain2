@@ -241,7 +241,7 @@ function main() {
   });
   assert.equal(matrix.allOk, true);
   assert.equal(matrix.anyReconcile, true);
-  assert.equal(matrix.results.length, 12);
+  assert.equal(matrix.results.length, 15);
   for (const r of matrix.results) {
     assert.equal(r.result.blindRetry, false, r.kind);
   }
@@ -253,7 +253,10 @@ function main() {
   assert.equal(byKind.api_timeout, "RESUME");
   assert.equal(byKind.corrupted_state, "RECONCILE_REQUIRED");
   assert.equal(byKind.reconcile_required, "RECONCILE_REQUIRED");
-  ok("12-kind recovery matrix — deep action assertions");
+  assert.equal(byKind.crash_after_approve, "RESUME");
+  assert.equal(byKind.crash_before_fingerprint, "RESUME");
+  assert.equal(byKind.crash_during_handoff, "REPAIR");
+  ok("15-kind recovery matrix — deep action assertions");
 
   console.log(`\n=== night-shift failure-session-recovery smoke PASS (${passed}) ===`);
   console.log("FAILURE_SESSION_RECOVERY = PASS");

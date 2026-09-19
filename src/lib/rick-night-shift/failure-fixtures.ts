@@ -8,6 +8,9 @@ import path from "node:path";
 
 export type FailureModeKind =
   | "crash_after_claim"
+  | "crash_after_approve"
+  | "crash_before_fingerprint"
+  | "crash_during_handoff"
   | "partial_write"
   | "stale_hash"
   | "openai_timeout"
@@ -53,6 +56,51 @@ export function buildFailureFixture(
         },
         recovery: "RESUME",
         detail: "lease held; no mutation yet — resume same owner",
+      };
+    case "crash_after_approve":
+      return {
+        ...base,
+        kind,
+        checkpoint: {
+          leaseState: "ACTIVE",
+          phase: "APPROVE",
+          openaiDecision: "APPROVE",
+          reviewedDiffHash: "reviewed_hash_fixed",
+          finalDiffHash: "reviewed_hash_fixed",
+          mergeAttempted: false,
+        },
+        recovery: "RESUME",
+        detail:
+          "APPROVE receipt durable — resume merge/hash validation; do not re-review or mutate reviewed tip",
+      };
+    case "crash_before_fingerprint":
+      return {
+        ...base,
+        kind,
+        checkpoint: {
+          leaseState: "ACTIVE",
+          phase: "POSTMERGE",
+          mergeCommit: "merge_commit_sha",
+          fingerprintWritten: false,
+        },
+        recovery: "RESUME",
+        detail:
+          "merge durable — resume fingerprint write only; no duplicate merge",
+      };
+    case "crash_during_handoff":
+      return {
+        ...base,
+        kind,
+        checkpoint: {
+          leaseState: "ACTIVE",
+          phase: "HANDOFF",
+          handoffPartialWrite: true,
+          handoffCanonicalPath:
+            "rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__IN_PROGRESS.md",
+        },
+        recovery: "REPAIR",
+        detail:
+          "discard partial handoff temp; rewrite from durable checkpoint without falsifying reviewed hashes",
       };
     case "partial_write":
       return {
@@ -179,6 +227,9 @@ export function buildFailureFixture(
 export function allFailureModeKinds(): FailureModeKind[] {
   return [
     "crash_after_claim",
+    "crash_after_approve",
+    "crash_before_fingerprint",
+    "crash_during_handoff",
     "partial_write",
     "stale_hash",
     "openai_timeout",
