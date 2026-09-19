@@ -4,7 +4,7 @@
   "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    220
+    225
   ],
   "fingerprints": [
     {
@@ -2367,6 +2367,35 @@
         "merged_pr_220"
       ],
       "notes": "NS-P77 fingerprint catch-up #220"
+    },
+    {
+      "fingerprintId": "fp-pr-225",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 225,
+      "mergeCommit": "94a35e6c8fc15a7339282de9b7ddb5a145e8d1a8",
+      "title": "feat(night-shift): NS-P80 lease heartbeat on live progress path (#225)",
+      "taskIds": [
+        "NS-P80-001",
+        "NS-PR-225"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P80-001",
+        "NS-PR-225"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-225",
+      "problemSignature": "night_shift:ns-p80-001-lease-heartbeat",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_225"
+      ],
+      "notes": "Morning closeout durable fingerprint for current task NS-P80; #221–#224 catch-up deferred to morning restart"
     }
   ],
   "investigations": [
@@ -2486,7 +2515,8 @@
     217,
     218,
     219,
-    220
+    220,
+    225
   ],
   "supersededPrs": [
     {
@@ -2498,5 +2528,5 @@
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "NS-P77: catch-up fingerprint #220 (P76). completedPrRange=[129,220]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
+  "reconciliationNote": "Morning closeout: fp-pr-225 for NS-P80 (#225). completedPrRange=[129,225]. Fingerprints #221–#224 deferred to morning restart. Closeout stamps #202/#204 unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO. EARLY_STOP=HUMAN_ENDED_FOR_MORNING."
 }

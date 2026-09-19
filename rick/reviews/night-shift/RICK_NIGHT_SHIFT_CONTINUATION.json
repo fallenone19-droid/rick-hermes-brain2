@@ -74,6 +74,18 @@
       "createdAt": "2026-09-19T13:20:02.926Z",
       "detail": "ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001",
       "idempotencyKey": "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|6|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001"
+    },
+    {
+      "schema": "rick.night-shift.continuation-event.v1",
+      "eventId": "nsev_00028082db4c",
+      "sessionId": "night-shift__2026-09-19T12-12-38Z",
+      "kind": "TASK_COMPLETED",
+      "taskId": "NS-P80-001",
+      "workerLeaseId": "nsw_p80",
+      "continuationGeneration": 7,
+      "createdAt": "2026-09-19T13:27:02.146Z",
+      "detail": "TASK_COMPLETED NS-P80-001",
+      "idempotencyKey": "night-shift__2026-09-19T12-12-38Z|TASK_COMPLETED|NS-P80-001|7|TASK_COMPLETED NS-P80-001"
     }
   ],
   "receipts": [
@@ -178,8 +190,9 @@
     "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P75-001|3|ACTIVE under 10h after P74; one-shot timer continuation authorized this session; next=NS-P75-001": "nsev_778e167da92d",
     "night-shift__2026-09-19T12-12-38Z|TASK_COMPLETED|NS-P79-001|4|TASK_COMPLETED NS-P79-001": "nsev_53b6d7c21bb4",
     "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|5|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001": "nsev_d57005a148fa",
-    "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|6|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001": "nsev_137889c17b05"
+    "night-shift__2026-09-19T12-12-38Z|WORKER_EXITED_WITH_RESUMABLE_STATE|NS-P80-001|6|ACTIVE under 10h after P79; one-shot timer continuation authorized this session; next=NS-P80-001": "nsev_137889c17b05",
+    "night-shift__2026-09-19T12-12-38Z|TASK_COMPLETED|NS-P80-001|7|TASK_COMPLETED NS-P80-001": "nsev_00028082db4c"
   },
   "armedMechanism": null,
-  "updatedAt": "2026-09-19T13:23:03.862Z"
+  "updatedAt": "2026-09-19T13:27:02.146Z"
 }
