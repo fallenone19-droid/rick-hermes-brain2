@@ -121,8 +121,115 @@ if (-not (Test-Path $DotEnvPath)) {
   Write-Host "==> Keeping existing .env (keys untouched)"
 }
 
+# ---------------------------------------------------------------------------
+# Control Center → Windows Rick runtime (Desktop sync folder)
+# Desktop is NOT a Git checkout. This copies runtime files into it.
+# Does NOT copy: secrets, .env, node_modules, data/, tests, logs, *.db*
+# Preserves existing control-center\data\ (password / app.db) on destination.
+# ---------------------------------------------------------------------------
+function Resolve-ControlCenterSource {
+  param([string]$RepoRoot)
+
+  $candidates = @()
+  if ($env:RICK_CANONICAL_REPO) {
+    $candidates += $env:RICK_CANONICAL_REPO
+  }
+  $candidates += $RepoRoot
+  $candidates += @(
+    "\\wsl$\Ubuntu\home\falle\rick-hermes-brain2",
+    "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2",
+    "\\wsl$\Ubuntu\root\rick-hermes-brain2"
+  )
+
+  foreach ($c in $candidates) {
+    if (-not $c) { continue }
+    $server = Join-Path $c "control-center\server.js"
+    if (Test-Path $server) {
+      return $c
+    }
+  }
+  return $null
+}
+
+function Sync-ControlCenterRuntime {
+  param(
+    [string]$SourceRoot,
+    [string]$DestRuntime
+  )
+
+  $srcCc = Join-Path $SourceRoot "control-center"
+  $dstCc = Join-Path $DestRuntime "control-center"
+  $srcServer = Join-Path $srcCc "server.js"
+  if (-not (Test-Path $srcServer)) {
+    throw "Control Center source missing: $srcServer"
+  }
+
+  New-Item -ItemType Directory -Force -Path $dstCc | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $DestRuntime "scripts") | Out-Null
+
+  # Top-level runtime files
+  foreach ($name in @("server.js", "package.json", "README.md", "SECURITY.md", ".gitignore")) {
+    $s = Join-Path $srcCc $name
+    if (Test-Path $s) {
+      Copy-Item $s (Join-Path $dstCc $name) -Force
+    }
+  }
+
+  # Directories (exclude node_modules / data / test via selective copy)
+  foreach ($dirName in @("lib", "migrations", "public")) {
+    $sDir = Join-Path $srcCc $dirName
+    $dDir = Join-Path $dstCc $dirName
+    if (-not (Test-Path $sDir)) { continue }
+    if (Test-Path $dDir) {
+      Remove-Item -Path $dDir -Recurse -Force
+    }
+    Copy-Item -Path $sDir -Destination $dDir -Recurse -Force
+  }
+
+  # Ensure data dir exists on dest but NEVER overwrite local DB/secrets from source
+  $dstData = Join-Path $dstCc "data"
+  New-Item -ItemType Directory -Force -Path $dstData | Out-Null
+  # Explicitly do not copy source data/, .env, node_modules, test/, *.db*
+
+  # Launchers / sync scripts into Windows runtime scripts\
+  $dstScripts = Join-Path $DestRuntime "scripts"
+  foreach ($scriptName in @("sync-hermes.ps1", "start-control-center.ps1", "rick-status.ps1", "verify-ollama.ps1")) {
+    $sScript = Join-Path $SourceRoot "scripts\$scriptName"
+    if (Test-Path $sScript) {
+      Copy-Item $sScript (Join-Path $dstScripts $scriptName) -Force
+      Write-Host "==> Synced scripts\$scriptName → Windows runtime"
+    }
+  }
+
+  Write-Host "==> Control Center runtime synced → $dstCc"
+  Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
+}
+
+$WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
+  $env:RICK_WINDOWS_RUNTIME
+} else {
+  "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+}
+
+$CcSourceRoot = Resolve-ControlCenterSource -RepoRoot $Root
+if ($CcSourceRoot) {
+  Write-Host "==> Control Center source: $CcSourceRoot"
+  try {
+    Sync-ControlCenterRuntime -SourceRoot $CcSourceRoot -DestRuntime $WindowsRuntime
+    Write-Host "==> WINDOWS_CONTROL_CENTER_PATH = $(Join-Path $WindowsRuntime 'control-center')"
+    Write-Host "==> Launch: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\start-control-center.ps1')`""
+  } catch {
+    Write-Host "ERROR: Control Center sync failed: $_"
+    exit 1
+  }
+} else {
+  Write-Host "==> Control Center NOT synced — no source with control-center\server.js found."
+  Write-Host "    Set RICK_CANONICAL_REPO to your Origin/WSL clone of michael-hall/rick-hermes-brain2,"
+  Write-Host "    or run this script from that clone (e.g. \\\\wsl`$\\Ubuntu\\home\\...\\rick-hermes-brain2)."
+}
+
 Write-Host ""
-Write-Host "Done. Re-run after git pull when Cursor updates the brain."
+Write-Host "Done. Desktop folder is sync-only — not a Git checkout (do not git pull there)."
 Write-Host ""
 Write-Host "Night Shift session (canonical + Hermes mirror):"
 Write-Host "  canonical: rick\reviews\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
