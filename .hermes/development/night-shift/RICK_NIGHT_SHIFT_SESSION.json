@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 6435226,
+  "activeWorkMs": 7635226,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -201,11 +201,37 @@
     {
       "taskId": "NS-P73-001",
       "description": "Multi-Agent read-only inventory refresh (no completion start)",
-      "state": "RUNNING",
+      "state": "DONE",
       "phase": "IMPLEMENT",
       "problemSignature": "night_shift:ns-p73-001-multiagent-inventory",
       "ownerWorkerId": "nsw_p73",
       "currentBranch": "cursor/night-shift-ns-p73-multiagent-inventory-8b32",
+      "currentPr": 216,
+      "headCommit": null,
+      "openaiReviewId": "sup_b14468e229ca8b15",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": "7a92d2c20e2e520dec04cf77ed76f9e809703112",
+      "completionFingerprint": "fp-pr-216",
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T12:50:33.296Z",
+      "updatedAt": "2026-09-19T12:52:31.001Z",
+      "startedAt": "2026-09-19T12:50:33.296Z",
+      "completedAt": "2026-09-19T12:52:31.001Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P74-001",
+      "description": "Fingerprint catch-up #214\u2013#216 + range hygiene",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p74-001-fingerprint-catchup",
+      "ownerWorkerId": "nsw_p74",
+      "currentBranch": "cursor/night-shift-ns-p74-fingerprint-catchup-8b32",
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -217,9 +243,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T12:50:33.296Z",
-      "updatedAt": "2026-09-19T12:50:33.296Z",
-      "startedAt": "2026-09-19T12:50:33.296Z",
+      "createdAt": "2026-09-19T12:52:31.001Z",
+      "updatedAt": "2026-09-19T12:52:31.001Z",
+      "startedAt": "2026-09-19T12:52:31.001Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -313,12 +339,24 @@
     {
       "taskId": "NS-P73-001",
       "ownerWorkerId": "nsw_p73",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T12:50:33.296Z",
       "lastProgressEvent": "2026-09-19T12:50:33.296Z",
       "heartbeatAt": "2026-09-19T12:50:33.296Z",
       "expiresAt": "2026-09-19T12:50:33.296Z",
       "currentBranch": "cursor/night-shift-ns-p73-multiagent-inventory-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P74-001",
+      "ownerWorkerId": "nsw_p74",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T12:52:31.001Z",
+      "lastProgressEvent": "2026-09-19T12:52:31.001Z",
+      "heartbeatAt": "2026-09-19T12:52:31.001Z",
+      "expiresAt": "2026-09-19T12:52:31.001Z",
+      "currentBranch": "cursor/night-shift-ns-p74-fingerprint-catchup-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -513,7 +551,8 @@
     "NS-P68-001",
     "NS-P69-001",
     "NS-P70-001",
-    "NS-P72-001"
+    "NS-P72-001",
+    "NS-P73-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -567,7 +606,7 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T12:50:33.296Z",
-  "lastProgressAt": "2026-09-19T12:50:33.296Z",
-  "currentTaskId": "NS-P73-001"
+  "updatedAt": "2026-09-19T12:52:31.001Z",
+  "lastProgressAt": "2026-09-19T12:52:31.001Z",
+  "currentTaskId": "NS-P74-001"
 }

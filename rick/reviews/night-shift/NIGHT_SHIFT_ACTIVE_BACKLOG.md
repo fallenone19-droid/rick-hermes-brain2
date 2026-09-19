@@ -1,30 +1,24 @@
 # Night Shift Active Backlog (session 2026-09-19T12:12:38Z)
 
-**Updated:** `2026-09-19T12:12:38Z`  
+**Updated:** `2026-09-19T13:25:00Z`  
 **Session:** `night-shift__2026-09-19T12-12-38Z`  
 **Starting main:** `286fea766768a0599d6b3cd5d73b43e79c7ccf70`  
-**Current main:** `286fea766768a0599d6b3cd5d73b43e79c7ccf70`  
+**Current main:** `7a92d2c20e2e520dec04cf77ed76f9e809703112`  
 **PRIOR_SESSION:** `night-shift__2026-09-18T22-08-54Z`  
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
 **SOURCE_PR_CREATION:** ENABLED · **POST_BLOCK_RESUME:** FIXED · **NO_IDLE:** FIXED  
-**PRS_161_207_DONE:** YES · **DUPLICATE_ACTIVE_TASKS:** 0  
+**PRS_161_216_FINGERPRINTED:** YES · **DUPLICATE_ACTIVE_TASKS:** 0  
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P65-001`
+**CURRENT_TASK_ID:** `NS-P74-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P65-001** | **RUNNING** | Fingerprint rediscovery guard #161–#208 — tip |
-| NS-P65-001 | READY | Fingerprint / rediscovery guard for #161–#207 |
-| NS-P67-001 | READY | Hermes SESSION mirror + smoke harden |
-| NS-P68-001 | READY | CC `/night-shift` continuity observability |
-| NS-P69-001 | READY | Live tip-hash helper for OpenAI hash-binding |
-| NS-P70-001 | READY | Docs/smoke accuracy (state consistency audit) |
-| NS-P72-001 | READY | Stage 605 read-only prep packet refresh (no migration) |
-| NS-P73-001 | READY | Multi-Agent read-only inventory refresh (STARTED=NO) |
+| **NS-P74-001** | **RUNNING** | Fingerprint catch-up #214–#216 + range hygiene |
+| (fallback ladder) | READY | TEST_COVERAGE → RELIABILITY → … after P74 |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -33,11 +27,19 @@
 | TI-D1…D6B | fp-pr-149…158 |
 | NS-P13-001 | fp-pr-146 |
 | PR #129–#141, #143 ordinary NS | fingerprints |
-| **PR #161–#207** (NS-P19…P61 + P62/P64/P66/P71) | stack + continuity + NS-P71 live proof — **DONE** |
+| **PR #161–#216** (NS-P19…P73) | fingerprints through fp-pr-216 — **DONE** |
 | NS-P62 | bootResume shipped |
+| NS-P63 | #208 · fp-pr-208 |
 | NS-P64 | cross-process smoke |
+| NS-P65 | #209 · fp-pr-209 |
 | NS-P66 | hygiene |
-| NS-P71 / PR #207 | live proof PASS @ `286fea7` |
+| NS-P67 | #210 · fp-pr-210 |
+| NS-P68 | #211 · fp-pr-211 |
+| NS-P69 | #213 · fp-pr-213 |
+| NS-P70 | #214 · fp-pr-214 |
+| NS-P71 / PR #207 | live proof PASS |
+| NS-P72 | #215 · fp-pr-215 |
+| NS-P73 | #216 · fp-pr-216 |
 
 ## PARKED_HUMAN (walls — no autonomous mutation)
 
