@@ -147,3 +147,37 @@ NOTES =
 ---
 
 **Packet only. No arming in this PR.**
+
+---
+
+## LIVE DECISION RECORDED
+
+```
+DECISION = APPROVE_NS_P71_ARM_CURSOR_SUBSCRIBE_TIMER_ONCE
+SIGNED = Michael (chat authorization 2026-09-19)
+DATE = 2026-09-19T11:58Z
+SCOPE = ONE live one-shot cursor_subscribe_timer for NS-P71 process-restart proof ONLY
+NOTES = No recurring timer; no 10h start; walls unchanged
+```
+
+
+
+---
+
+## LIVE PROOF RESULT (2026-09-19T12:00Z)
+
+```
+TIMER_ARM_STATUS = FIRED_AND_CONSUMED
+TIMER_RECEIPT = sub_a3ac71a0-a3bb-4266-ac7a-36c6508cac07
+TIMER_MODE = ONE_SHOT
+PROCESS_A_EXITED = YES
+PROCESS_B_STARTED_AUTONOMOUSLY = YES
+HUMAN_MESSAGE_REQUIRED = NO
+PROCESS_RESTART_TRIGGER = PASS
+READY_BLOCKER = CLEARED
+NIGHT_SHIFT_TIMER_ARMED = NO (post-consume)
+RECURRING_TIMER_REMAINS = NO
+HOURLY_POLLING = OFF
+```
+
+Artifact: `/opt/cursor/artifacts/ns-p71-live-proof/LIVE_PROOF_RETURN.json`
