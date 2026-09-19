@@ -75,6 +75,35 @@ PRS_161_220_FINGERPRINTED = YES (do not rediscover #161–#220 unless REAL_REGRE
 
 ## Ordered task ledger
 
+### NS-P76-001 — Fingerprint catch-up #217–#219 — DONE
+
+```
+TASK_ID                          = NS-P76-001
+DESCRIPTION                      = Fingerprint catch-up #217–#219; completedPrRange=[129,219]
+STARTING_STATE                   = READY
+FINAL_STATE                      = DONE
+PR                               = 220
+MERGE_COMMIT                     = 39bad352f35ba962a57d23d12a2e1f42d49f0a76
+OPENAI_REVIEW_ID                 = sup_85d3ac2676d79785
+OPENAI_DECISION                  = APPROVE
+HASH_BINDING                     = PASS
+AUTOMERGED                       = YES
+```
+
+### NS-P77-001 — Fingerprint catch-up #220 + smoke soften — RUNNING
+
+```
+TASK_ID                          = NS-P77-001
+DESCRIPTION                      = Fingerprint #220; completedPrRange=[129,220]; soften session-obs to live registry range
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+PHASE                            = IMPLEMENT
+WORKER                           = nsw_p77
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+BRANCH                           = cursor/night-shift-ns-p77-postmerge-fp-catchup-8b32
+```
+
 ### NS-P63-001 — Wire `activeWorkMs` into live agent/pipeline write path — DONE
 
 ```
