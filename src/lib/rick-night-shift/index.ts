@@ -54,6 +54,8 @@ export {
   selectNextTask,
   startTask,
   parkHumanAndContinue,
+  parkHumanAndContinueWithFallback,
+  selectNonStackFallbackTask,
   beginRepair,
   completeTask,
   advanceOnEvent,

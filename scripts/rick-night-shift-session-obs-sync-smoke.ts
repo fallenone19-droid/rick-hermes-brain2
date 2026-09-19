@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
  * Night Shift session/backlog observability sync — structural (no tip hardcoding).
- * Asserts RUNNING task, parked stack, DONE removals, walls.
+ * Post-stack: ACTIVE session with current task; tip-stack fields optional when cleared.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,22 +10,32 @@ import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
 assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
-assert.equal(s.sessionStatus, "PARKED_HUMAN_CONTINUE");
+assert.ok(
+  s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
+  `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
+);
 assert.ok(s.currentTaskId, "must have RUNNING/REPAIRING current task");
 assert.match(String(s.currentTaskId), /^NS-P\d+/);
-assert.ok(s.queueDepthParkedHuman >= 1, "parked union non-empty while stack waits merge");
 assert.ok(s.completedFingerprintCount >= 19);
 assert.deepEqual(s.completedPrRange, [129, 158]);
-assert.equal(typeof s.tipStackPr, "number");
-assert.ok(s.tipStackPr! >= 161);
-assert.ok(typeof s.tipStackHead === "string" && s.tipStackHead.length >= 7);
-assert.ok(
-  typeof s.mergeStackParked === "string" &&
-    s.mergeStackParked.includes("#161"),
-);
-console.log(
-  `ok  tip-stack obs tip=#${s.tipStackPr} range=${JSON.stringify(s.completedPrRange)}`,
-);
+
+// Tip-stack obs: either parked merge stack OR cleared after #161–#200 recovery
+if (s.mergeStackParked) {
+  assert.ok(s.queueDepthParkedHuman >= 1, "parked union non-empty while stack waits merge");
+  assert.equal(typeof s.tipStackPr, "number");
+  assert.ok(s.tipStackPr! >= 161);
+  assert.ok(typeof s.tipStackHead === "string" && s.tipStackHead.length >= 7);
+  assert.ok(s.mergeStackParked.includes("#161"));
+  console.log(
+    `ok  tip-stack obs tip=#${s.tipStackPr} range=${JSON.stringify(s.completedPrRange)}`,
+  );
+} else {
+  assert.equal(s.tipStackPr, null);
+  assert.equal(s.mergeStackParked, null);
+  console.log(
+    `ok  tip-stack cleared after merge recovery; range=${JSON.stringify(s.completedPrRange)}`,
+  );
+}
 
 const backlog = fs.readFileSync(
   "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
@@ -34,7 +44,6 @@ const backlog = fs.readFileSync(
 assert.match(backlog, new RegExp(String(s.currentTaskId).replace(/-001$/, "")));
 assert.match(backlog, /fp-pr-146/);
 assert.match(backlog, /NS-P13-001 \| fp-pr-146/);
-assert.match(backlog, /PARKED_HUMAN \(merge token\)|#16[1-9]|#1[7-9]\d/);
 assert.doesNotMatch(backlog, /NS-P13-001 \| Control Deck/);
 
 const session = JSON.parse(

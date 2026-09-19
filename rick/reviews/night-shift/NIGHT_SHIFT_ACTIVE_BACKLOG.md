@@ -39,3 +39,8 @@ TENANT_ISOLATION_VERIFIED = NO
 HOURLY_POLLING = OFF
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
+
+
+## Active now
+
+- NS-P59-001 — NO-IDLE park→fallback + hermes mirror consistency (post #161–#200 stack clear)
