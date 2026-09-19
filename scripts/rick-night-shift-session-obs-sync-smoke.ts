@@ -12,8 +12,10 @@ const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
 assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
 assert.ok(
-  s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
-  `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
+  s.sessionStatus === "ACTIVE" ||
+    s.sessionStatus === "PARKED_HUMAN_CONTINUE" ||
+    s.sessionStatus === "SESSION_COMPLETE",
+  `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE|SESSION_COMPLETE, got ${s.sessionStatus}`,
 );
 assert.ok(
   s.completedFingerprintCount >= COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length,
@@ -22,7 +24,7 @@ assert.deepEqual(
   s.completedPrRange,
   COMPLETED_FINGERPRINT_REGISTRY.completedPrRange,
 );
-assert.ok(s.completedPrRange[1]! >= 220);
+assert.ok(s.completedPrRange[1]! >= 225);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
@@ -74,11 +76,16 @@ if (running) {
   assert.equal(running.taskId, s.currentTaskId);
   assert.match(backlog, new RegExp(String(s.currentTaskId).replace(/-001$/, "")));
 } else {
-  // Intentional STOP / between-tasks: tip cleared only when post-block resume is FIXED.
+  // Intentional STOP / between-tasks / SESSION_COMPLETE morning closeout.
   assert.equal(s.currentTaskId, null);
-  assert.ok(postBlockFixed, "ACTIVE with no tip requires POST_BLOCK_RESUME_DEFECT_STATUS=FIXED");
-  assert.match(backlog, /fp-pr-203|NS-P61/);
-  console.log("ok  tip cleared post-#203 COMPLETED; post-block FIXED (STOP before next run)");
+  assert.ok(postBlockFixed, "no tip requires POST_BLOCK_RESUME_DEFECT_STATUS=FIXED");
+  if (s.sessionStatus === "SESSION_COMPLETE") {
+    assert.match(backlog, /SESSION_COMPLETE|HUMAN_ENDED_FOR_MORNING|NORMAL_DEVELOPMENT/);
+    console.log("ok  SESSION_COMPLETE morning closeout; no current task");
+  } else {
+    assert.match(backlog, /fp-pr-203|NS-P61/);
+    console.log("ok  tip cleared post-#203 COMPLETED; post-block FIXED (STOP before next run)");
+  }
 }
 
 console.log("ok  structural session/backlog obs sync");

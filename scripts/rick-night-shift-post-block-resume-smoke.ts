@@ -303,6 +303,33 @@ ok("BLOCK_RESOLVED auto-selects and starts next ordinary task (no human)");
   ok("early stop allowed only with NO_SAFE_USEFUL_WORK_REMAINS");
 }
 
+// --- HUMAN_ENDED_FOR_MORNING allowed below 10h when no RUNNING ---
+{
+  let sMorning = createNightShiftSession({ startingMainCommit: "mainMorning" });
+  sMorning = recordActiveWorkMs(sMorning, 90 * 60 * 1000);
+  const refusedWhileRunning = (() => {
+    let s = admitCandidate(sMorning, {
+      taskId: "NS-MORNING-RUN",
+      description: "still running",
+      problemSignature: "night_shift:morning-run",
+    }).state;
+    s = startTask(s, { taskId: "NS-MORNING-RUN", workerId: "wM" }).state;
+    return endSession(s, {
+      endingMainCommit: "z",
+      earlyStopReason: "HUMAN_ENDED_FOR_MORNING",
+    });
+  })();
+  assert.equal(refusedWhileRunning.ok, false);
+  const morningEnd = endSession(sMorning, {
+    endingMainCommit: "z",
+    earlyStopReason: "HUMAN_ENDED_FOR_MORNING",
+  });
+  assert.equal(morningEnd.ok, true);
+  assert.equal(morningEnd.state.status, "SESSION_COMPLETE");
+  assert.equal(morningEnd.gate.earlyStopReason, "HUMAN_ENDED_FOR_MORNING");
+  ok("HUMAN_ENDED_FOR_MORNING allowed below 10h when no RUNNING task");
+}
+
 // --- expired lease reclaim then continue ---
 {
   let s10 = createNightShiftSession({ startingMainCommit: "main10" });

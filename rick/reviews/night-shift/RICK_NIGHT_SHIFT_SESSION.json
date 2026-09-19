@@ -2,11 +2,11 @@
   "schema": "rick.night-shift.session.v1",
   "sessionId": "night-shift__2026-09-19T12-12-38Z",
   "sessionStart": "2026-09-19T12:12:38.000Z",
-  "sessionEnd": null,
-  "status": "ACTIVE",
+  "sessionEnd": "2026-09-19T13:27:02.144Z",
+  "status": "SESSION_COMPLETE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
-  "endingMainCommit": null,
-  "activeWorkMs": 11918527,
+  "endingMainCommit": "94a35e6c8fc15a7339282de9b7ddb5a145e8d1a8",
+  "activeWorkMs": 12363095,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -386,27 +386,27 @@
     {
       "taskId": "NS-P80-001",
       "description": "Lease heartbeat on live progress path (recordProgress / IMPLEMENT)",
-      "state": "RUNNING",
-      "phase": "IMPLEMENT",
+      "state": "DONE",
+      "phase": "DONE",
       "problemSignature": "night_shift:ns-p80-001-lease-heartbeat",
       "rootCauseSignature": "night_shift:heartbeat-only-on-beginRepair",
       "ownerWorkerId": "nsw_p80",
       "currentBranch": "cursor/night-shift-ns-p80-lease-heartbeat-8b32",
-      "currentPr": null,
+      "currentPr": 225,
       "headCommit": null,
-      "openaiReviewId": null,
-      "openaiDecision": null,
-      "reviewedDiffHash": null,
-      "finalDiffHash": null,
-      "mergeCommit": null,
-      "completionFingerprint": null,
+      "openaiReviewId": "sup_fe622582bda045c3",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": "fd691400727ef95eb52eabb664dcc5f0f6b950718ac494fd3ca6ade70383264f",
+      "finalDiffHash": "fd691400727ef95eb52eabb664dcc5f0f6b950718ac494fd3ca6ade70383264f",
+      "mergeCommit": "94a35e6c8fc15a7339282de9b7ddb5a145e8d1a8",
+      "completionFingerprint": "fp-pr-225",
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
       "createdAt": "2026-09-19T13:19:37.577Z",
-      "updatedAt": "2026-09-19T13:24:39.323Z",
+      "updatedAt": "2026-09-19T13:27:02.145Z",
       "startedAt": "2026-09-19T13:19:37.577Z",
-      "completedAt": null,
+      "completedAt": "2026-09-19T13:27:02.145Z",
       "repairCount": 0,
       "humanDecisionRequested": null
     }
@@ -571,7 +571,7 @@
     {
       "taskId": "NS-P80-001",
       "ownerWorkerId": "nsw_p80",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T13:19:37.577Z",
       "lastProgressEvent": "ns-p80-implement-progress",
       "heartbeatAt": "2026-09-19T13:24:39.323Z",
@@ -906,6 +906,27 @@
       "taskId": "NS-P80-001",
       "workerId": "nsw_p80",
       "detail": "ns-p80-implement-progress"
+    },
+    {
+      "eventId": "evt_70d53ff56a8c",
+      "kind": "TASK_COMPLETED",
+      "at": "2026-09-19T13:27:02.145Z",
+      "taskId": "NS-P80-001",
+      "workerId": "nsw_p80",
+      "detail": "DONE NS-P80-001"
+    },
+    {
+      "eventId": "evt_e89091e960d3",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T13:27:02.145Z",
+      "taskId": "NS-P80-001",
+      "detail": "select next after completion"
+    },
+    {
+      "eventId": "evt_4a951860359f",
+      "kind": "SESSION_END",
+      "at": "2026-09-19T13:27:02.147Z",
+      "detail": "SESSION_COMPLETE"
     }
   ],
   "parkedHumanTaskIds": [
@@ -928,7 +949,8 @@
     "NS-P76-001",
     "NS-P77-001",
     "NS-P78-001",
-    "NS-P79-001"
+    "NS-P79-001",
+    "NS-P80-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -992,5 +1014,5 @@
   },
   "updatedAt": "2026-09-19T13:03:14.265Z",
   "lastProgressAt": "2026-09-19T13:23:03.863Z",
-  "currentTaskId": "NS-P80-001"
+  "currentTaskId": null
 }

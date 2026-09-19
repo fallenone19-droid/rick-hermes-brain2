@@ -1068,7 +1068,9 @@ export const MINIMUM_ACTIVE_WORK_MS = 10 * 60 * 60 * 1000;
 
 export type EarlyStopReason =
   | "NO_SAFE_USEFUL_WORK_REMAINS"
-  | "UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN";
+  | "UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN"
+  /** Explicit human end-of-session (e.g. morning stop). Not a controller failure. */
+  | "HUMAN_ENDED_FOR_MORNING";
 
 export type SessionCompletionGate = {
   mayComplete: boolean;
@@ -1133,6 +1135,19 @@ export function evaluateSessionCompletionGate(
     return {
       mayComplete: true,
       reason: "early_stop_unsafe_requires_human",
+      activeWorkMs,
+      minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+      minimumMet: false,
+      earlyStopReason: early,
+      hasRunningOrRepairing,
+      hasReadyEligible,
+    };
+  }
+  // Explicit human morning stop: allowed below 10h once no RUNNING/REPAIRING remains.
+  if (early === "HUMAN_ENDED_FOR_MORNING" && !hasRunningOrRepairing) {
+    return {
+      mayComplete: true,
+      reason: "early_stop_human_ended_for_morning",
       activeWorkMs,
       minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
       minimumMet: false,
