@@ -19,7 +19,6 @@ const ROOT = path.join(
 );
 
 const FORBIDDEN_DIRS = [
-  "src/lib/rick-tenant-isolation-worker-authz",
   "src/lib/rick-tenant-isolation-resource-wrappers",
   "src/lib/rick-tenant-isolation-cc-views",
   "src/lib/rick-tenant-isolation-migration",
@@ -107,7 +106,7 @@ function main() {
     TI_C1_CONTEXT_FRAMEWORK: "APPROVED",
     TI_C2A_EPHEMERAL_PROPAGATION: "APPROVED",
     TI_C2B_DURABLE_PROPAGATION: "APPROVED",
-    TI_C3_WORKER_TOOL_AUTHORIZATION: "NOT_AUTHORIZED",
+    TI_C3_WORKER_TOOL_AUTHORIZATION: "APPROVED",
     TI_C4_RESOURCE_ACCESS_WRAPPERS: "NOT_AUTHORIZED",
     TI_C5_CONTROL_CENTER_TENANT_VIEWS: "NOT_AUTHORIZED",
     TI_D_DATA_MIGRATION: "PASS",
@@ -118,7 +117,7 @@ function main() {
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
     AUTHORITY_EXPANSION: "NO",
     REAL_TENANT_MUTATIONS_EXECUTED: "NO",
-    IMPLEMENTATION_AUTHORIZED_SCOPE: "C2A_AND_C2B",
+    IMPLEMENTATION_AUTHORIZED_SCOPE: "C2A_AND_C2B_AND_C3",
   };
   for (const [k, v] of Object.entries(expectedLocks)) {
     if ((locks as Record<string, string>)[k] !== v) {
@@ -209,11 +208,12 @@ function main() {
     REAL_TENANT_MUTATIONS_EXECUTED: "NO",
     TI_C2A: "APPROVED",
     TI_C2B: "APPROVED",
-    "C3-C5": "NOT_AUTHORIZED",
+    TI_C3: "APPROVED",
+    "C4-C5": "NOT_AUTHORIZED",
     TI_D: "PASS",
     TI_E: "NOT_AUTHORIZED",
     TI_F: "NOT_AUTHORIZED",
-    IMPLEMENTATION: "c2a_ephemeral_plus_c2b_durable_new_writes",
+    IMPLEMENTATION: "c2a_ephemeral_plus_c2b_durable_plus_c3_worker_tool_authz",
   };
   console.log(JSON.stringify(out, null, 2));
   console.log(

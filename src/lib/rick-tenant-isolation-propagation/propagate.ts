@@ -11,6 +11,11 @@ import {
 } from "@/lib/rick-tenant-isolation-enforcement";
 import type { C2AResult, EphemeralQueueItem } from "./types";
 import { C2A_AUTHORITY_WALL } from "./letter-lock";
+import {
+  getGrant,
+  issueTenantAuthzGrant,
+  narrowChildGrant,
+} from "@/lib/rick-tenant-isolation-worker-authz";
 
 export function requirePropagationContext(
   ctx: unknown,
@@ -42,7 +47,14 @@ export function assertSameTenantLineage(
 
 export function spawnChildContext(
   parent: TrustedTenantSecurityContext,
-  opts?: { taskId?: string; workerId?: string; runId?: string },
+  opts?: {
+    taskId?: string;
+    workerId?: string;
+    runId?: string;
+    /** TI-C3: child tools ⊆ parent grant ∩ workerAllowlist */
+    allowedTools?: readonly string[];
+    workerAllowlist?: readonly string[];
+  },
 ): C2AResult<TrustedTenantSecurityContext> {
   const req = requirePropagationContext(parent);
   if (!req.ok) return req;
@@ -65,7 +77,39 @@ export function spawnChildContext(
   if (!next.ok) {
     return { ok: false, code: "PARTIAL_CONTEXT_REJECTED", detail: next.detail };
   }
-  return assertSameTenantLineage(parent, next.context);
+  const lineage = assertSameTenantLineage(parent, next.context);
+  if (!lineage.ok) return lineage;
+
+  // TI-C3: narrow authority — never expand via spawn
+  let parentGrant = getGrant(parent.contextId);
+  if (!parentGrant) {
+    const issued = issueTenantAuthzGrant({
+      context: parent,
+      allowedTools: ["*"],
+    });
+    if (!issued.ok) {
+      return {
+        ok: false,
+        code: "TENANT_CONTEXT_MISMATCH",
+        detail: issued.detail,
+      };
+    }
+    parentGrant = issued.value!;
+  }
+  const narrowed = narrowChildGrant({
+    parent: parentGrant,
+    childContext: next.context,
+    allowedTools: opts?.allowedTools,
+    workerAllowlist: opts?.workerAllowlist,
+  });
+  if (!narrowed.ok) {
+    return {
+      ok: false,
+      code: "TENANT_CONTEXT_MISMATCH",
+      detail: `C3_AUTHORITY_EXPANSION:${narrowed.detail}`,
+    };
+  }
+  return { ok: true, code: "OK", value: next.context };
 }
 
 export function assertRetryPreservesTenant(

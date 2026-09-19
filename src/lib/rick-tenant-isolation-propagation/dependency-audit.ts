@@ -16,7 +16,6 @@ const REACH_DENYLIST = [
   "src/lib/rick-business-operations-gate/gate-state.ts",
   "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
   "src/lib/rick-dev-orchestrator/merge-policy.ts",
-  "src/lib/rick-tenant-isolation-worker-authz/",
   "src/lib/rick-tenant-isolation-resource-wrappers/",
   "src/lib/rick-tenant-isolation-cc-views/",
   "src/lib/rick-tenant-isolation-migration/",
@@ -116,9 +115,8 @@ export function auditC2aScope(): {
     }
   }
 
-  // C3–C5 / TI-D/E dirs must still not exist
+  // C4–C5 / TI-E dirs must still not exist (C3 worker-authz is APPROVED)
   for (const d of [
-    "src/lib/rick-tenant-isolation-worker-authz",
     "src/lib/rick-tenant-isolation-resource-wrappers",
     "src/lib/rick-tenant-isolation-cc-views",
     "src/lib/rick-tenant-isolation-migration",

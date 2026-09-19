@@ -248,6 +248,13 @@ export async function executeToolWithPolicy(opts: {
   verifier?: PostConditionVerifier;
   /** Test hook: force autonomy level */
   autonomyLevel?: AutonomyLevelId;
+  /**
+   * TI-C3: sealed trusted tenant context for TENANT AUTHORIZATION.
+   * Under MULTI_TENANT_ENFORCEMENT, required unless allowLegacyUnbound.
+   */
+  tenantContext?: import("@/lib/rick-tenant-isolation-enforcement").TrustedTenantSecurityContext;
+  /** Explicit safe-unbound path for surfaces that permit LEGACY_UNBOUND. */
+  allowLegacyUnbound?: boolean;
 }): Promise<ExecuteToolWithPolicyResult> {
   // Live args reference — rehash at consume/invoke detects TOCTOU mutations
   const args = opts.args ?? {};
@@ -272,6 +279,53 @@ export async function executeToolWithPolicy(opts: {
     });
     return { output, record, executed: false, verdict: "DENY" };
   }
+
+  // —— TI-C3 TENANT AUTHORIZATION (before policy/approval/execute) ——
+  const {
+    requireTenantAuthorization,
+    issueTenantBoundReceipt,
+  } = await import("@/lib/rick-tenant-isolation-worker-authz");
+  const { resolveTenancyMode } = await import(
+    "@/lib/rick-tenant-isolation-enforcement"
+  );
+  // SO control-plane without sealed context = explicit safe-unbound path.
+  // MULTI_TENANT_ENFORCEMENT never silently unbound.
+  const allowUnbound =
+    opts.allowLegacyUnbound === true ||
+    (opts.tenantContext == null &&
+      resolveTenancyMode() === "SINGLE_OPERATOR");
+  const tenantAuth = requireTenantAuthorization({
+    context: opts.tenantContext,
+    surface: `tool:${opts.toolName}`,
+    toolName: opts.toolName,
+    allowLegacyUnbound: allowUnbound,
+  });
+  if (!tenantAuth.ok) {
+    const output = [
+      "TENANT_AUTHORIZATION_DENIED",
+      tenantAuth.code,
+      tenantAuth.detail,
+      "Tool execution denied (TI-C3 fail closed).",
+    ].join("\n");
+    const record = await persistRecord({
+      toolName: opts.toolName,
+      consequence: "UNKNOWN",
+      autonomyLevel: opts.autonomyLevel ?? (await getCurrentLevel()),
+      decision: "DENY",
+      paramHash: paramHashAtGate,
+      parametersSummary: summarizeParams(args),
+      executionAttempted: false,
+      reason: `TI_C3:${tenantAuth.code}`,
+    });
+    return { output, record, executed: false, verdict: "DENY" };
+  }
+  const c3Receipt = issueTenantBoundReceipt({
+    toolName: opts.toolName,
+    tenantId: tenantAuth.value!.tenantId,
+    binding: tenantAuth.value!.binding,
+    contextId: opts.tenantContext?.contextId,
+  });
+  void c3Receipt;
 
   const evaluation = await evaluateToolPolicy({
     toolName: opts.toolName,

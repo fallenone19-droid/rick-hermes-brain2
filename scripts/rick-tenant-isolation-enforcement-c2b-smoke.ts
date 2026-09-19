@@ -727,14 +727,14 @@ async function main() {
       c2bSetsTenantIsolationVerified() === false &&
       c2bOpensBusinessOperationsGate() === false &&
       c2bAuthorizesC3() === false &&
-      locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "NOT_AUTHORIZED" &&
+      locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "APPROVED" &&
       locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
       BUSINESS_OPERATIONS_GATE_STATE === "CLOSED" &&
       locks.AUTHORITY_EXPANSION === "NO" &&
       refuse.ok === false,
-    "23 no authority expansion / C3 locked / TI verified NO",
+    "23 no authority expansion / C3 APPROVED via letter / C2B does not grant C3 / TI verified NO",
   );
 
   // SO context may still bind as rick when sealed (proven) — not a silent default

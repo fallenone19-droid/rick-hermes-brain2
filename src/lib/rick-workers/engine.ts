@@ -78,6 +78,8 @@ export type CreateWorkerTaskInput = {
   tenantContext?: TrustedTenantSecurityContext;
   /** C2A hard wall: requesting durable tenant bind is blocked. */
   persistTenantIdentity?: boolean;
+  /** TI-C3: explicit safe-unbound when context omitted (SO compat / allowed surfaces). */
+  allowLegacyUnbound?: boolean;
 };
 
 function now() {
@@ -108,6 +110,37 @@ export async function createAndAssignWorkerTask(
       text: `${blocked.code}: ${!blocked.ok ? blocked.detail : "refused"}`,
       code: blocked.code,
     };
+  }
+  // TI-C3: tenant authorization on create/assign
+  {
+    const { requireTenantAuthorization, issueTenantAuthzGrant } = await import(
+      "@/lib/rick-tenant-isolation-worker-authz"
+    );
+    const { resolveTenancyMode } = await import(
+      "@/lib/rick-tenant-isolation-enforcement"
+    );
+    const allowUnbound =
+      input.allowLegacyUnbound === true ||
+      (input.tenantContext == null &&
+        resolveTenancyMode() === "SINGLE_OPERATOR");
+    const auth = requireTenantAuthorization({
+      context: input.tenantContext,
+      surface: "worker_create_assign",
+      allowLegacyUnbound: allowUnbound,
+    });
+    if (!auth.ok) {
+      return {
+        task: null,
+        text: `TI_C3:${auth.code}:${auth.detail}`,
+        code: auth.code,
+      };
+    }
+    if (input.tenantContext) {
+      issueTenantAuthzGrant({
+        context: input.tenantContext,
+        allowedTools: ["*"],
+      });
+    }
   }
   if (input.tenantContext !== undefined) {
     const req = requirePropagationContext(input.tenantContext);
@@ -315,6 +348,8 @@ export async function createAndAssignWorkerTask(
   const ran = await runWorkerTask(task.id, {
     simulate: input.simulate,
     limits,
+    tenantContext: input.tenantContext,
+    allowLegacyUnbound: input.allowLegacyUnbound,
   });
   return { ...ran, ...handoffMeta };
 }
@@ -324,6 +359,8 @@ export async function runWorkerTask(
   opts?: {
     simulate?: CreateWorkerTaskInput["simulate"];
     limits?: ConcurrencyLimits;
+    tenantContext?: TrustedTenantSecurityContext;
+    allowLegacyUnbound?: boolean;
   },
 ): Promise<{
   task: WorkerTask | null;
@@ -337,6 +374,46 @@ export async function runWorkerTask(
   const worker = workers.find((w) => w.id === task.assignedWorkerId);
   if (!worker) {
     return { task, text: "NO_CAPABLE_WORKER", code: "NO_CAPABLE_WORKER" };
+  }
+
+  // TI-C3: tenant auth + workerMayInvokeTool on production run path
+  {
+    const { requireTenantAuthorization } = await import(
+      "@/lib/rick-tenant-isolation-worker-authz"
+    );
+    const { resolveTenancyMode } = await import(
+      "@/lib/rick-tenant-isolation-enforcement"
+    );
+    const allowUnbound =
+      opts?.allowLegacyUnbound === true ||
+      (opts?.tenantContext == null &&
+        resolveTenancyMode() === "SINGLE_OPERATOR");
+    const auth = requireTenantAuthorization({
+      context: opts?.tenantContext,
+      surface: "worker_run",
+      workerId: worker.id,
+      allowLegacyUnbound: allowUnbound,
+    });
+    if (!auth.ok) {
+      return {
+        task,
+        text: `TI_C3:${auth.code}:${auth.detail}`,
+        code: auth.code,
+      };
+    }
+    const scopeOk = await workerMayInvokeTool({
+      worker,
+      toolName: "worker.execute",
+      tenantContext: opts?.tenantContext,
+      allowLegacyUnbound: allowUnbound,
+    });
+    if (!scopeOk.allowed) {
+      return {
+        task,
+        text: `TI_C3:WORKER_TOOL_DENIED:${scopeOk.reason}`,
+        code: "WORKER_TOOL_DENIED",
+      };
+    }
   }
 
   const all = await listTasks();
@@ -386,6 +463,7 @@ export async function runWorkerTask(
       worker,
       task,
       simulate: opts?.simulate,
+      tenantContext: opts?.tenantContext,
     });
     const timed = await Promise.race([
       work,

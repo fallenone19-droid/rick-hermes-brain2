@@ -4828,12 +4828,19 @@ export async function executeRickTool(
   name: string,
   args: Record<string, unknown>,
   mode: ProviderMode,
+  opts?: {
+    tenantContext?: import("@/lib/rick-tenant-isolation-enforcement").TrustedTenantSecurityContext;
+    allowLegacyUnbound?: boolean;
+  },
 ): Promise<string> {
   // Canonical autonomy enforcement — LLM cannot skip this path.
+  // TI-C3 tenant authorization runs inside executeToolWithPolicy before invoke.
   const gated = await executeToolWithPolicy({
     toolName: name,
     args: args ?? {},
-    invoke: () => executeRickToolHandler(name, args ?? {}, mode),
+    invoke: () => executeRickToolHandler(name, args ?? {}, mode, opts),
+    tenantContext: opts?.tenantContext,
+    allowLegacyUnbound: opts?.allowLegacyUnbound,
   });
   return gated.output;
 }
@@ -4846,7 +4853,15 @@ export async function executeRickToolHandler(
   name: string,
   args: Record<string, unknown>,
   mode: ProviderMode,
+  opts?: {
+    tenantContext?: import("@/lib/rick-tenant-isolation-enforcement").TrustedTenantSecurityContext;
+    allowLegacyUnbound?: boolean;
+  },
 ): Promise<string> {
+  const memoryTenantOpts = {
+    tenantId: opts?.tenantContext?.tenantId ?? null,
+    allowLegacyUnbound: opts?.allowLegacyUnbound === true,
+  };
   switch (name) {
     case "classify_intent":
       return JSON.stringify(classifyIntent(String(args.text ?? "")), null, 2);
@@ -4859,6 +4874,7 @@ export async function executeRickToolHandler(
             (args.scope as "user" | "project" | "fact" | "session") ?? "fact",
           projectId:
             args.project_id != null ? String(args.project_id) : undefined,
+          ...memoryTenantOpts,
         }),
         null,
         2,
@@ -4873,6 +4889,7 @@ export async function executeRickToolHandler(
             | "fact"
             | "session"
             | undefined,
+          ...memoryTenantOpts,
         }),
         null,
         2,

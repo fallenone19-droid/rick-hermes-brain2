@@ -18,6 +18,8 @@ export type HandlerContext = {
   task: WorkerTask;
   /** Simulate stall/timeout/fail for tests */
   simulate?: "stall" | "timeout" | "fail_once" | "always_fail";
+  /** TI-C3 sealed tenant context for run-path authorization */
+  tenantContext?: import("@/lib/rick-tenant-isolation-enforcement").TrustedTenantSecurityContext;
 };
 
 async function writeArtifact(

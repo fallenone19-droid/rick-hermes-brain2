@@ -92,8 +92,11 @@ function main() {
   if (locks.TI_C2B_DURABLE_PROPAGATION !== "APPROVED") {
     failures.push("letter lock C2B not APPROVED");
   }
-  if (locks.TI_C3_WORKER_TOOL_AUTHORIZATION !== "NOT_AUTHORIZED") {
-    failures.push("C3 must remain NOT_AUTHORIZED");
+  if (locks.TI_C3_WORKER_TOOL_AUTHORIZATION !== "APPROVED") {
+    failures.push("C3 must be APPROVED under TI-C3 implementation");
+  }
+  if (locks.TI_C4_RESOURCE_ACCESS_WRAPPERS !== "NOT_AUTHORIZED") {
+    failures.push("C4 must remain NOT_AUTHORIZED");
   }
   if (locks.TENANT_ISOLATION_VERIFIED !== "NO") {
     failures.push("TENANT_ISOLATION_VERIFIED must be NO");
@@ -150,7 +153,7 @@ function main() {
     C2B_TEST_STATUS: "see smoke:rick-tenant-isolation-enforcement-c2b",
     MISSING_TESTS: 0,
     TI_C2B: "APPROVED",
-    TI_C3: "NOT_AUTHORIZED",
+    TI_C3: "APPROVED",
     TENANT_ISOLATION_VERIFIED: "NO",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     AUTHORITY_EXPANSION: "NO",

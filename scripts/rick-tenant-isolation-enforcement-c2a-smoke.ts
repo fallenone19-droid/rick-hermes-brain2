@@ -541,7 +541,7 @@ async function main() {
   const locks = c2aLetterLockStamp();
   assert(
     locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED" &&
-      locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "NOT_AUTHORIZED" &&
+      locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "APPROVED" &&
       locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED" &&
       locks.TI_D_DATA_MIGRATION === "PASS" &&
@@ -553,7 +553,7 @@ async function main() {
       locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.REAL_TENANT_MUTATIONS_EXECUTED === "NO",
-    "18 letter locks: C2B APPROVED; C3/C4/C5/E/F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
+    "18 letter locks: C2B+C3 APPROVED; C4/C5/E/F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
   );
 
   // —— 19 signed cookie claims ——
@@ -905,8 +905,8 @@ async function main() {
 
   // —— 59–72 letter / authority / constructor walls ——
   assert(
-    locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "NOT_AUTHORIZED",
-    "59 C3 remains locked",
+    locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "APPROVED",
+    "59 C3 APPROVED (worker/tool tenant authorization)",
   );
   assert(
     locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED",
@@ -962,7 +962,6 @@ async function main() {
 
   // —— 73–75 extras (user-required / hardening) ——
   for (const d of [
-    "src/lib/rick-tenant-isolation-worker-authz",
     "src/lib/rick-tenant-isolation-resource-wrappers",
     "src/lib/rick-tenant-isolation-cc-views",
     "src/lib/rick-tenant-isolation-migration",
@@ -973,6 +972,12 @@ async function main() {
       `73 forbidden module dir absent: ${d}`,
     );
   }
+  assert(
+    fs.existsSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-isolation-worker-authz"),
+    ),
+    "73b C3 worker-authz module present (APPROVED)",
+  );
   assert(
     scope.DURABLE_MUTATION_EXECUTED === "NO" &&
       scope.C2B_BOUNDARY === "PASS",
@@ -999,7 +1004,8 @@ async function main() {
         TENANT_ISOLATION_VERIFIED: "NO",
         C2A_ONLY_BOUNDARY: scope.C2A_ONLY_BOUNDARY,
         C2B: "APPROVED",
-        "C3-C5": "NOT_AUTHORIZED",
+        C3: "APPROVED",
+        "C4-C5": "NOT_AUTHORIZED",
         BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
         REAL_TENANT_MUTATIONS_EXECUTED: "NO",
         TI_D: "PASS",
