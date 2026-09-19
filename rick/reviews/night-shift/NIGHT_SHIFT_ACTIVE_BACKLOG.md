@@ -1,16 +1,16 @@
 # Night Shift Active Backlog (session 2026-09-18T22:08:54Z)
 
-**Updated:** `2026-09-18T23:40:00Z`  
+**Updated:** `2026-09-18T23:41:30Z`  
 **Starting main:** `11754970cd7fec255908ab98bdeda2bb25b3f168`  
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
-**Tip stack head:** `d5e614e` (NS-P55) · main still `1175497` (merge token PARKED)
+**Tip stack head:** `be89885` (NS-P56) · main still `1175497` (merge token PARKED)
 
 ## Active ordinary queue
 
 | Task | State | Branch / PR |
 |------|-------|-------------|
-| NS-P19…P55 stack | PARKED_HUMAN (merge token) | #161–#197 · APPROVE |
-| NS-P56 status tip-stack fields | RUNNING | this branch |
+| NS-P19…P56 stack | PARKED_HUMAN (merge token) | #161–#198 · APPROVE |
+| NS-P57 runbook tip-stack docs | RUNNING | this branch |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -22,7 +22,7 @@
 
 ## PARKED_HUMAN (session / walls)
 
-- Merge stack #161–#197 (Origin token lacks merge scope) — subscribed #161
+- Merge stack #161–#198 (Origin token lacks merge scope) — subscribed #161
 - TI-D6C · TI-D6D · TI-D6E · TI-C2B · PR-65 · NS-P2-004 · NS-P9-002/004 · NS-P17-003 · NS-P18-002
 
 ## Walls

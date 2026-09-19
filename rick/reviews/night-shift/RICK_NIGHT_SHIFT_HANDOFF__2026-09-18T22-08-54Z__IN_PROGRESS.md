@@ -863,8 +863,31 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P56-001
 DESCRIPTION                      = Expose tipStackPr / tipStackHead / mergeStackParked on status + CC
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-status-tip-stack-8b32
+PR                               = #198
+HEAD                             = be898852703fd7f0f291539f8065b0455a8cf5cf
+BASE                             = cursor/night-shift-runbook-perf-baseline-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_01c31bd0eae4e6c5
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = fdba0144800cc3cd3dc467024db53c37a3c250fbbe53637f924e377dded3c3b8
+FINAL_DIFF_HASH                  = fdba0144800cc3cd3dc467024db53c37a3c250fbbe53637f924e377dded3c3b8
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-status-tip-stack + CC obs PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P57-001 — Runbook tip-stack observability docs (Phase 13)
+
+```
+TASK_ID                          = NS-P57-001
+DESCRIPTION                      = Document tipStackPr/tipStackHead/mergeStackParked in Night Shift runbook
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-runbook-tip-stack-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
 TESTS                            = smoke:rick-night-shift-status-tip-stack PASS
