@@ -5,9 +5,15 @@
 import {
   readC2bHermesText,
   writeC2bHermesText,
-  type C2bHermesWriteOpts,
 } from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import type { FactoryEvent, Milestone, SoftwareProject } from "./types";
+import {
+  getFactoryDurableTenantOpts,
+  resetFactoryDurableTenantOpts,
+  setFactoryDurableTenantOpts,
+} from "./c2b-opts";
+
+export { setFactoryDurableTenantOpts };
 
 const REL = "software-factory/store.json";
 const COMPONENT = "software_factory_store" as const;
@@ -21,14 +27,9 @@ type Store = {
   factoryRunsByDay: Record<string, number>;
 };
 
-let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
-
-export function setFactoryDurableTenantOpts(opts: C2bHermesWriteOpts): void {
-  activeOpts = opts;
-}
-
 async function load(): Promise<Store> {
-  const hit = await readC2bHermesText(REL, COMPONENT, activeOpts);
+  const opts = getFactoryDurableTenantOpts();
+  const hit = await readC2bHermesText(REL, COMPONENT, opts);
   if (!hit) {
     return {
       version: 1,
@@ -62,11 +63,12 @@ async function load(): Promise<Store> {
 }
 
 async function save(store: Store): Promise<void> {
+  const opts = getFactoryDurableTenantOpts();
   await writeC2bHermesText(
     REL,
     COMPONENT,
     `${JSON.stringify(store, null, 2)}\n`,
-    activeOpts,
+    opts,
   );
 }
 
@@ -177,7 +179,7 @@ export async function consumeScoutPrototype(
 }
 
 export async function __resetFactoryStore(): Promise<void> {
-  activeOpts = { allowLegacyUnbound: true };
+  resetFactoryDurableTenantOpts();
   await save({
     version: 1,
     projects: [],

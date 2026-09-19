@@ -72,6 +72,10 @@ import {
   saveProject,
 } from "@/lib/rick-software-factory/persistence";
 import {
+  emitFactoryEvent,
+  __resetFactoryEvents,
+} from "@/lib/rick-software-factory/events";
+import {
   namespacedExecutionKey,
   upsertDurableExecution,
   __resetDurableExecutionLedgerForTests,
@@ -369,6 +373,15 @@ async function main() {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   } as never);
+  // Factory events share store binding — bound context must not hit flat shared.
+  setFactoryDurableTenantOpts({ context: ctxA, cwd: hermesCwd });
+  await __resetFactoryEvents();
+  setFactoryDurableTenantOpts({ context: ctxA, cwd: hermesCwd });
+  await emitFactoryEvent({
+    kind: "SOFTWARE_PROJECT_CREATED",
+    message: "c2b factory event",
+    projectId: "proj_c2b",
+  });
   const wePath = resolveC2bHermesPath("workers/events.jsonl", "worker_events", {
     context: ctxA,
     cwd: hermesCwd,
@@ -387,15 +400,36 @@ async function main() {
     "software_factory_store",
     { context: ctxA, cwd: hermesCwd },
   );
+  const sfePath = resolveC2bHermesPath(
+    "software-factory/events.jsonl",
+    "software_factory_store",
+    {
+      context: ctxA,
+      cwd: hermesCwd,
+      surface: "software_factory_events",
+    },
+  );
+  const flatFactoryEvents = path.join(
+    hermesCwd,
+    ".hermes",
+    "memory",
+    "software-factory",
+    "events.jsonl",
+  );
   assert(
     fs.existsSync(wePath.absPath) &&
       fs.existsSync(exPath.absPath) &&
       fs.existsSync(eePath.absPath) &&
       fs.existsSync(sfPath.absPath) &&
+      fs.existsSync(sfePath.absPath) &&
       wePath.absPath.includes(`tenants/${idA}/`) &&
       exPath.absPath.includes(`tenants/${idB}/`) &&
+      sfePath.absPath.includes(`tenants/${idA}/`) &&
+      sfePath.absPath.includes("software-factory/events.jsonl") &&
+      path.resolve(sfePath.absPath) !== path.resolve(flatFactoryEvents) &&
+      !fs.existsSync(flatFactoryEvents) &&
       wePath.absPath.includes("tenants/"),
-    "8 Hermes write propagation",
+    "8 Hermes write propagation (incl. factory events tenant-scoped, not flat)",
   );
 
   // —— 9 ledger propagation ——
