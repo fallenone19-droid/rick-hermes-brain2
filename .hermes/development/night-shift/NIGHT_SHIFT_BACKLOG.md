@@ -1,11 +1,12 @@
 # Night Shift Backlog (Hermes mirror)
 
-**Updated:** 2026-09-19T10:30:00Z
+**Updated:** 2026-09-19T11:20:00Z
 
 | Task | State | Notes |
 |------|-------|-------|
-| NS-P61 / #203 | DONE | fp-pr-203 · POST_BLOCK_RESUME FIXED |
-| NS-P19…P58 / #161–#200 | DONE | stack recovery COMPLETE |
+| NS-P62…P73 fresh queue | NEEDS_WORK | see NIGHT_SHIFT_FRESH_QUEUE.md |
+| PR #161–#203 | DONE | PRS_161_203_DONE=YES |
+| NS-P61 / #203 | DONE | fp-pr-203 |
 | NS-P59 / #201 | DONE | NO-IDLE FIXED |
 | NS-P60 / #202 | DONE | bookkeeping |
 
@@ -15,7 +16,7 @@
 |----|----------|
 | NS-P13-001 | fp-pr-146 |
 | NS-P61-001 | fp-pr-203 |
+| PR #161–#203 | stack + post-block FIXED |
 | TI-D1…D6B | fingerprints |
-| PR #129–#141, #143 | fingerprints |
 
-Walls: STAGE_605 PARKED_HUMAN · TI-D6C NOT_AUTHORIZED · BOG CLOSED · HOURLY_POLLING OFF
+Walls: STAGE_605 PARKED_HUMAN · TI-D6C NOT_AUTHORIZED · BOG CLOSED · HOURLY_POLLING OFF · PROCESS_RESTART_TRIGGER NONE · READY_FOR_UNATTENDED_10H NO

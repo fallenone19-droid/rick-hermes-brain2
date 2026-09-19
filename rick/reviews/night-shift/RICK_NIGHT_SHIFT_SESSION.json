@@ -13,7 +13,7 @@
     {
       "taskId": "NS-P48-001",
       "description": "tooling hygiene: drop obsolete P23 review; structural obs smokes",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-tooling-obs-structural-8b32",
@@ -44,7 +44,7 @@
     {
       "taskId": "NS-P49-001",
       "description": "worker registry allowedTools name hygiene",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-worker-registry-tool-names-8b32",
@@ -75,7 +75,7 @@
     {
       "taskId": "NS-P50-001",
       "description": "consequence registry vault_write\u2192vault_propose_write",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-consequence-tool-names-8b32",
@@ -106,7 +106,7 @@
     {
       "taskId": "NS-P51-001",
       "description": "fingerprint completedPrRange 149\u2192158 + hygiene smoke",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-consequence-registry-audit-8b32",
@@ -137,7 +137,7 @@
     {
       "taskId": "NS-P52-001",
       "description": "status completedPrRange + recordActiveWorkMs + runbook",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-runbook-fingerprint-range-8b32",
@@ -169,7 +169,7 @@
     {
       "taskId": "NS-P53-001",
       "description": "crash checkpoint failure fixtures (approve/fingerprint/handoff)",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-crash-checkpoint-fixtures-8b32",
@@ -200,7 +200,7 @@
     {
       "taskId": "NS-P54-001",
       "description": "durable perf baseline + soft regression gate",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-perf-baseline-artifact-8b32",
@@ -231,7 +231,7 @@
     {
       "taskId": "NS-P55-001",
       "description": "runbook perf baseline + state consistency audit refresh",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-runbook-perf-baseline-8b32",
@@ -262,7 +262,7 @@
     {
       "taskId": "NS-P56-001",
       "description": "status tipStackPr/mergeStackParked observability",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-status-tip-stack-8b32",
@@ -293,7 +293,7 @@
     {
       "taskId": "NS-P57-001",
       "description": "runbook tip-stack observability docs",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-runbook-tip-stack-8b32",
@@ -324,7 +324,7 @@
     {
       "taskId": "NS-P58-001",
       "description": "session-obs-sync asserts tipStackPr + completedPrRange",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": null,
       "currentBranch": "cursor/night-shift-obs-tip-stack-smoke-8b32",
@@ -355,7 +355,7 @@
     {
       "taskId": "NS-P59-001",
       "description": "NO-IDLE park\u2192fallback + hermes mirror consistency after stack clear",
-      "state": "COMPLETED",
+      "state": "DONE",
       "phase": "DONE",
       "ownerWorkerId": null,
       "currentBranch": "cursor/night-shift-no-idle-fallback-8b32",
@@ -388,25 +388,25 @@
     {
       "taskId": "NS-P61-001",
       "description": "post-block resume + 10h active-work gate + no-idle invariant",
-      "state": "COMPLETED",
-      "phase": "IMPLEMENT",
-      "ownerWorkerId": "night-shift-primary",
+      "state": "DONE",
+      "phase": "DONE",
+      "ownerWorkerId": null,
       "currentBranch": "cursor/night-shift-post-block-resume-8b32",
       "currentPr": 203,
       "openaiReviewId": "sup_ba7652a26c43d734",
-      "openaiDecision": null,
+      "openaiDecision": "APPROVE",
       "parkReason": null,
       "humanDecisionRequested": null,
       "createdAt": "2026-09-19T10:25:00.000Z",
       "updatedAt": "2026-09-19T10:25:00.000Z",
       "startedAt": "2026-09-19T10:25:00.000Z",
-      "completedAt": "2026-09-19T10:30:00.000Z",
+      "completedAt": "2026-09-19T11:20:00.000Z",
       "repairCount": 0,
       "headCommit": null,
       "reviewedDiffHash": "60a24458fbda3b661854e66a2ff893b0d224d8adc47e3827eaca210627cf7eb5",
-      "finalDiffHash": null,
+      "finalDiffHash": "60a24458fbda3b661854e66a2ff893b0d224d8adc47e3827eaca210627cf7eb5",
       "mergeCommit": "1873e43eaca3d5bd1c894999e281b4e856cbf91e",
-      "completionFingerprint": null,
+      "completionFingerprint": "fp-pr-203",
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
       "problemSignature": "night_shift:post_block_resume",
@@ -418,26 +418,18 @@
       "diagnostics": null
     }
   ],
-  "leases": [
-    {
-      "taskId": "NS-P61-001",
-      "ownerWorkerId": "night-shift-primary",
-      "leaseState": "ACTIVE",
-      "startedAt": "2026-09-19T10:25:00.000Z",
-      "lastProgressEvent": "post_block_resume_impl",
-      "currentBranch": "cursor/night-shift-post-block-resume-8b32",
-      "currentPr": null,
-      "currentPhase": "IMPLEMENT",
-      "expiresAt": "2026-09-19T16:25:00.000Z",
-      "heartbeatAt": "2026-09-19T10:25:00.000Z"
-    }
-  ],
+  "leases": [],
   "events": [
     {
       "at": "2026-09-19T10:30:00.000Z",
       "kind": "TASK_COMPLETED",
       "taskId": "NS-P61-001",
       "detail": "POST_BLOCK_RESUME FIXED via PR #203; fp-pr-203; STOP before next 10h run"
+    },
+    {
+      "at": "2026-09-19T11:20:00.000Z",
+      "kind": "QUEUE_MUTATED",
+      "detail": "PRS_161_203_DONE mechanical clean-reset; DUPLICATE_ACTIVE_TASKS=0"
     }
   ],
   "parkedHumanTaskIds": [
@@ -447,7 +439,17 @@
   "completedTaskIds": [
     "NS-P58-001",
     "NS-P59-001",
-    "NS-P61-001"
+    "NS-P61-001",
+    "NS-P48-001",
+    "NS-P49-001",
+    "NS-P50-001",
+    "NS-P51-001",
+    "NS-P52-001",
+    "NS-P53-001",
+    "NS-P54-001",
+    "NS-P55-001",
+    "NS-P56-001",
+    "NS-P57-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -482,5 +484,5 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T10:30:00.000Z"
+  "updatedAt": "2026-09-19T11:20:00.000Z"
 }
