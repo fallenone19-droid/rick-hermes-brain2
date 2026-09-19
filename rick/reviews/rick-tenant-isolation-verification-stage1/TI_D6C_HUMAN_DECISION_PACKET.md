@@ -5,7 +5,8 @@
 **Classification:** `SENSITIVE_HUMAN_REQUIRED`  
 **Packet class:** FINAL DECISION PACKET (authorization / review only)  
 **Prepared:** 2026-09-19 daytime (post Night Shift engineering DONE; tip refresh against CURRENT MAIN)  
-**CURRENT_MAIN:** `69da4c3c10d5aa0cb4134f464d9e58cc9b92e820` (#230 tip)  
+**CURRENT_MAIN (analysis base):** `69da4c3c10d5aa0cb4134f464d9e58cc9b92e820` (#230)  
+**DOCS_PACKET_MERGE:** `c779eb1a60e79ec1d20ee57771df68762a5e8dff` (#231)  
 **Dry-run artifact:** `/opt/cursor/artifacts/ti_d6c_final_decision_dry_run.json`  
 **Dry-run script:** `scripts/rick-ti-d6c-final-decision-readonly-dry-run.ts`
 

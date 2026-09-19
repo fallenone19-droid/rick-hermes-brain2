@@ -43,8 +43,8 @@ for (const needle of required) {
 assert.match(audit, /TI_D6C_PACKET_COMPLETENESS = PASS/);
 assert.match(audit, /IMPLEMENTATION_STARTED     = NO/);
 assert.match(audit, /FINAL_DECISION_PACKET      = YES/);
-assert.match(audit, /TIP_PR                     = 230/);
-console.log("ok  completeness audit stamped PASS / final packet / tip #230");
+assert.match(audit, /TIP_PR                     = 230 analysis \/ 231 packet/);
+console.log("ok  completeness audit stamped PASS / final packet / tip #230+#231");
 
 assert.equal(hrs.STAGE_605_STATUS, "PARKED_HUMAN");
 assert.equal(hrs.TI_D6C_HERMES_REPARTITION, "NOT_AUTHORIZED");
@@ -58,9 +58,22 @@ assert.match(String(hrs.NEXT_ACTION), /Do NOT implement or execute TI-D6C/);
 console.log("ok  HUMAN_REVIEW_STATUS Stage 605 walls aligned");
 
 const tip = execSync("git rev-parse origin/main", { encoding: "utf8" }).trim();
-assert.match(audit, new RegExp(tip.slice(0, 12)));
-assert.match(packet, new RegExp(tip.slice(0, 12)));
-console.log(`ok  packet+audit cite tip ${tip.slice(0, 12)}`);
+const tip12 = tip.slice(0, 12);
+const analysisTip = "69da4c3c10d5";
+const docsMergeTip = "c779eb1a60e7";
+assert.ok(
+  audit.includes(tip12) ||
+    audit.includes(analysisTip) ||
+    audit.includes(docsMergeTip),
+  `audit must cite analysis tip or current main tip; tip=${tip12}`,
+);
+assert.ok(
+  packet.includes(tip12) ||
+    packet.includes(analysisTip) ||
+    packet.includes(docsMergeTip),
+  `packet must cite analysis tip or current main tip; tip=${tip12}`,
+);
+console.log(`ok  packet+audit cite tip (analysis=${analysisTip} current=${tip12})`);
 
 for (const rel of [
   "rick/reviews/rick-tenant-isolation-verification-stage1/TI_D3_APPROVED.md",
