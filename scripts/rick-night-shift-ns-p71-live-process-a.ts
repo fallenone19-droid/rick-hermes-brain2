@@ -45,7 +45,7 @@ s = startTask(s, {
 s = completeTask(s, {
   taskId: "NS-P71-LIVE-A",
   workerId: "nsw_p71_a",
-  activeWorkMsDelta: 25 * 60 * 1000,
+  nowMs: t0 + 25 * 60 * 1000,
   fingerprintId: "fp-ns-p71-live-a",
   openaiDecision: "APPROVE",
 });

@@ -12,12 +12,13 @@
 4. On every fresh process / agent turn that continues an ACTIVE session: call `bootResumeNightShiftFromDurableState` (or CLI `scripts/rick-night-shift-boot-resume.ts`) **before** admitting new work.
 5. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
 6. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-7. Accrue **active** work on real task boundaries via the live write path:
-   - Prefer `completeTaskAndPersist` (auto-accrues from `task.startedAt` when delta omitted, then `saveSessionFile`).
-   - Or `completeTask({ accrueFromStartedAt: true })` / explicit `activeWorkMsDelta`.
-   - Pipeline: `accruePipelineActiveWork` / `advancePipeline({ activeWorkMsDelta })` then `applyPipelineDoneToSession`.
-   - `recordActiveWorkMs` remains for mid-task bookkeeping.
-   Blocked/idle waiting does **not** count. Never leave durable `activeWorkMs=0` after COMPLETED/DONE work.
+7. Accrue **active** work via durable **interval-union** semantics (real elapsed RUNNING/REPAIRING):
+   - Prefer `completeTaskAndPersist` / `completeTask` — closes the open execution interval and recomputes `activeWorkMs = union(intervals)` capped by session wall clock.
+   - `startTask` / `beginRepair` open intervals; `parkHuman` / lease reclaim / process exit seal them (idle/blocked/PARKED waiting does **not** count).
+   - Parallel workers use union, not sum — overlapping work cannot exceed wall clock.
+   - Fabricated / guessed `activeWorkMsDelta` and `recordActiveWorkMs(n)` numeric deltas are **rejected** (cannot satisfy the 10h gate).
+   - Pipeline `activeWorkMs` stays diagnostic-only; `applyPipelineDoneToSession` does **not** transfer fabricated pipeline sums.
+   - Hard invariant: `ACTIVE_WORK_MS <= SESSION_WALL_CLOCK_MS`. Never leave durable `activeWorkMs=0` after COMPLETED/DONE work that had a real interval.
 8. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
 9. If `ACTIVE`/`PARKED_HUMAN_CONTINUE` with no running task: call `reconcileActiveSession` (event-driven idle reconcile — **not** hourly polling). Invariant: `ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK`.
 10. `endSession` is gated by `evaluateSessionCompletionGate`: `MINIMUM_ACTIVE_WORK_MS` = 10 hours. Below minimum, completion is refused unless `NO_SAFE_USEFUL_WORK_REMAINS` or `UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN`. Never silent early stop.
@@ -88,8 +89,8 @@ Live tip hash (NS-P69): `computeCurrentPrDiffHash` / `hashExactDiffBytes` captur
 - Failures at test/review/hash/merge/postmerge → REPAIR (or halt)
 - `resumePipelineAfterRepair` returns to TEST and completes retest/re-review → DONE (same candidate)
 - Sensitive classes never auto-merge (`sensitive_human_only` also blocks repair-resume)
-- `PipelineState.activeWorkMs` accrues on successful advances via `activeWorkMsDelta` / `accruePipelineActiveWork` (failures do not accrue)
-- Live completion: `applyPipelineDoneToSession` → session `completeTask` + session `activeWorkMs`
+- `PipelineState.activeWorkMs` accrues diagnostically on successful advances via `activeWorkMsDelta` / `accruePipelineActiveWork` (failures do not accrue) — **not transferred to session**
+- Live completion: `applyPipelineDoneToSession` → session `completeTask` (interval-union only)
 - Smoke: `smoke:rick-night-shift-active-work-live-path`
 
 ### Pipeline ↔ failure-fixture bridge
@@ -157,7 +158,7 @@ Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no bl
 - `loadNightShiftStatus` / CC `loadNightShiftObservability` — read-only
 - `queueDepthParkedHuman` unions task PARKED + `parkedHumanTaskIds`
 - Fingerprint count + `completedPrRange` from fingerprint registry / mirror
-- `activeWorkMs` from session (accrued via `completeTaskAndPersist` / `recordActiveWorkMs` / pipeline bridge)
+- `activeWorkMs` from session (interval-union via `completeTaskAndPersist` / start-complete; fabricated `recordActiveWorkMs` rejected)
 - Tip stack from `RICK_NIGHT_SHIFT_STATE.json`: `tipStackPr`, `tipStackHead`, `mergeStackParked` (also shown on CC `/night-shift`)
 
 ## Walls (this era)
@@ -195,7 +196,8 @@ Durable measurement only — no spending authority, no provider-policy changes.
 
 | Module | Role |
 |--------|------|
-| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` / `currentTaskId` sync (NS-P75) / `normalizeSessionHygiene` (NS-P78) / `recordTaskProgress` (NS-P80) |
+| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / interval-union active work / `currentTaskId` sync (NS-P75) / `normalizeSessionHygiene` (NS-P78) / `recordTaskProgress` (NS-P80) |
+| `active-work-accounting.ts` | Durable execution intervals + union recompute; `ACTIVE_WORK_MS <= WALL` |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
 | `hash-binding.ts` | Exact-hash gate + tip helper (`computeCurrentPrDiffHash`) + receipt digest |
 | `failure-fixtures.ts` | Crash/unknown-effect policy library |

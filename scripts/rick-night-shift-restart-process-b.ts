@@ -80,7 +80,7 @@ if (running.length !== 1 || running[0].ownerWorkerId !== trigger.workerId) {
 s = completeTask(s, {
   taskId: "NS-RST-B",
   workerId: trigger.workerId,
-  activeWorkMsDelta: 15 * 60 * 1000,
+  nowMs: Date.parse("2026-09-19T15:00:00.000Z") + 15 * 60 * 1000,
 });
 saveSessionFile(trigger.sessionPath, s);
 

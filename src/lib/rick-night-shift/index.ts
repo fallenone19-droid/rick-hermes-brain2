@@ -27,6 +27,7 @@ export type {
   NightShiftWorkerLease,
   NightShiftSessionEvent,
   NightShiftSessionState,
+  ActiveExecutionInterval,
   SpawnGateInput,
   SpawnGateResult,
 } from "./task-types";
@@ -49,6 +50,18 @@ export {
 } from "./worker-lease";
 
 export {
+  unionIntervalDurationMs,
+  sessionWallClockMs,
+  recomputeActiveWorkMsFromIntervals,
+  syncActiveWorkMsFromIntervals,
+  openActiveExecutionInterval,
+  closeActiveExecutionInterval,
+  closeAllOpenActiveExecutionIntervals,
+  assertActiveWorkWithinWallClock,
+  isFabricatedActiveWorkDeltaRejected,
+} from "./active-work-accounting";
+
+export {
   createNightShiftSession,
   admitCandidate,
   selectNextTask,
@@ -66,6 +79,7 @@ export {
   resumeSession,
   endSession,
   recordActiveWorkMs,
+  checkpointActiveWorkOnProcessExit,
   hashesMatch,
   hashesMatchAgainstTip,
   isForbiddenNightShiftMutation,

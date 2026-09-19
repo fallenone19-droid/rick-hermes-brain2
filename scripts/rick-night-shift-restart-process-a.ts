@@ -51,7 +51,7 @@ s = startTask(s, {
 s = completeTask(s, {
   taskId: "NS-RST-A",
   workerId: "nsw_a",
-  activeWorkMsDelta: 20 * 60 * 1000,
+  nowMs: t0 + 20 * 60 * 1000,
 });
 s = admitCandidate(s, {
   taskId: "NS-RST-B",

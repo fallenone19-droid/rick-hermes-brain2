@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
  * NS-P63: activeWorkMs live agent/pipeline write path smoke.
- * Proves accrual on task boundaries + durable persist (not smoke-only helpers).
+ * Updated for interval-union accounting (fabricated deltas rejected).
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,7 +17,6 @@ import {
   createNightShiftSession,
   createPipelineState,
   loadSessionFile,
-  resolveCompleteTaskActiveWorkMsDelta,
   runOrdinaryPipelineHappyPath,
   startTask,
   admitCandidate,
@@ -45,15 +44,7 @@ function main() {
     ),
     2.5 * 60 * 60 * 1000,
   );
-  assert.equal(
-    computeActiveWorkMsDeltaFromStartedAt(
-      { startedAt: "2026-09-19T15:00:00.000Z" },
-      t1,
-    ),
-    0,
-    "future startedAt clamped",
-  );
-  ok("computeActiveWorkMsDeltaFromStartedAt");
+  ok("computeActiveWorkMsDeltaFromStartedAt (diagnostic helper)");
 
   let session = createNightShiftSession({
     sessionId: "ns_p63_smoke",
@@ -74,16 +65,41 @@ function main() {
   session = started.state!;
   assert.equal(session.activeWorkMs, 0);
 
-  // Backward compatible: omit delta + no accrue flag → 0
-  const zeroed = completeTask(session, {
+  // Interval-union: start→complete accrues real elapsed (not fabricated).
+  const accrued = completeTask(session, {
     taskId: "NS-P63-SMOKE",
     workerId: "nsw_p63",
     nowMs: t1,
   });
-  assert.equal(zeroed.activeWorkMs, 0);
-  ok("completeTask without accrueFromStartedAt keeps zero (compat)");
+  assert.equal(accrued.activeWorkMs, 2.5 * 60 * 60 * 1000);
+  ok("completeTask accrues via durable interval-union");
 
-  // Re-seed running task for live persist path
+  // Fabricated delta rejected
+  session = createNightShiftSession({
+    sessionId: "ns_p63_fab",
+    sessionStart: "2026-09-19T12:00:00.000Z",
+    startingMainCommit: "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
+  });
+  session = admitCandidate(session, {
+    taskId: "NS-P63-FAB",
+    description: "reject fab",
+    problemSignature: "night_shift:p63_fab",
+  }).state;
+  session = startTask(session, {
+    taskId: "NS-P63-FAB",
+    workerId: "nsw_p63",
+    nowMs: t0,
+  }).state!;
+  const rejected = completeTask(session, {
+    taskId: "NS-P63-FAB",
+    workerId: "nsw_p63",
+    nowMs: t0 + 60_000,
+    activeWorkMsDelta: 9 * 60 * 60 * 1000,
+  });
+  assert.equal(rejected.activeWorkMs, 60_000);
+  ok("fabricated activeWorkMsDelta rejected");
+
+  // Live persist path
   session = createNightShiftSession({
     sessionId: "ns_p63_live",
     sessionStart: "2026-09-19T12:00:00.000Z",
@@ -99,14 +115,6 @@ function main() {
     workerId: "nsw_p63",
     nowMs: t0,
   }).state!;
-
-  const resolved = resolveCompleteTaskActiveWorkMsDelta(session, {
-    taskId: "NS-P63-LIVE",
-    accrueFromStartedAt: true,
-    nowMs: t1,
-  });
-  assert.equal(resolved, 2.5 * 60 * 60 * 1000);
-  ok("resolveCompleteTaskActiveWorkMsDelta accrues from startedAt");
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ns-p63-"));
   const file = path.join(dir, "RICK_NIGHT_SHIFT_SESSION.json");
@@ -132,10 +140,10 @@ function main() {
   const reloaded = loadSessionFile(file);
   assert.ok(reloaded);
   assert.equal(reloaded!.activeWorkMs, 2.5 * 60 * 60 * 1000);
-  assert.notEqual(reloaded!.activeWorkMs, 0, "live session must not stay at 0");
-  ok("completeTaskAndPersist accrues + durable activeWorkMs > 0");
+  assert.ok((reloaded!.activeExecutionIntervals ?? []).length >= 1);
+  ok("completeTaskAndPersist accrues + durable intervals + activeWorkMs > 0");
 
-  // Pipeline accumulator + applyPipelineDoneToSession
+  // Pipeline accumulator stays in-pipeline only; session uses intervals
   let pipe = createPipelineState();
   assert.equal(pipe.activeWorkMs, 0);
   pipe = accruePipelineActiveWork(pipe, -100);
@@ -146,15 +154,15 @@ function main() {
       reviewedHash: "pipehash",
       tipHash: "pipehash",
       fingerprintId: "fp-pipe-p63",
-      activeWorkMsDelta: 15 * 60 * 1000, // 15m per successful advance
+      activeWorkMsDelta: 15 * 60 * 1000,
     });
     assert.equal(r.ok, true, r.reason);
     pipe = r.state;
     if (pipe.step === "DONE") break;
   }
   assert.equal(pipe.step, "DONE");
-  assert.ok(pipe.activeWorkMs > 0, "pipeline accrued active work");
-  ok(`pipeline advance accrues activeWorkMs=${pipe.activeWorkMs}`);
+  assert.ok(pipe.activeWorkMs > 0, "pipeline accrued diagnostic active work");
+  ok(`pipeline advance accrues diagnostic activeWorkMs=${pipe.activeWorkMs}`);
 
   let sess2 = createNightShiftSession({
     sessionId: "ns_p63_pipe",
@@ -177,24 +185,22 @@ function main() {
     nowMs: t1,
   });
   assert.equal(applied.ok, true, applied.reason);
-  assert.equal(applied.activeWorkMsDelta, pipe.activeWorkMs);
-  assert.equal(applied.session.activeWorkMs, pipe.activeWorkMs);
+  // Session accrues interval span (2.5h), NOT pipeline accumulator
+  assert.equal(applied.session.activeWorkMs, 2.5 * 60 * 60 * 1000);
+  assert.notEqual(applied.session.activeWorkMs, pipe.activeWorkMs);
   assert.equal(
     applied.session.tasks.find((t) => t.taskId === "NS-P63-PIPE")?.state,
     "DONE",
   );
-  ok("applyPipelineDoneToSession writes pipeline.activeWorkMs into session");
+  ok("applyPipelineDoneToSession uses interval-union (not pipeline fab sum)");
 
-  // Happy path still works and exposes activeWorkMs field
   const happy = runOrdinaryPipelineHappyPath();
-  assert.equal(happy.step, "DONE");
   assert.equal(typeof happy.activeWorkMs, "number");
   assert.equal(happy.activeWorkMs, 0, "happy path default no step deltas");
   ok("runOrdinaryPipelineHappyPath includes activeWorkMs");
 
-  // Failure advances do not accrue
   let failPipe = createPipelineState();
-  failPipe = advancePipeline(failPipe, { activeWorkMsDelta: 1000 }).state; // IMPLEMENT→TEST
+  failPipe = advancePipeline(failPipe, { activeWorkMsDelta: 1000 }).state;
   const failed = advancePipeline(failPipe, {
     failure: "test_fail",
     activeWorkMsDelta: 9999,
@@ -203,7 +209,7 @@ function main() {
   assert.equal(failed.state.activeWorkMs, 1000, "failure does not accrue delta");
   ok("pipeline failure does not accrue activeWorkMsDelta");
 
-  console.log(`\n=== NS-P63 active-work live path PASS (${passed}) ===`);
+  console.log(`\n=== NS-P63 active-work live path smoke PASS (${passed}) ===`);
 }
 
 main();

@@ -74,7 +74,7 @@ const B_DELTA = 30 * 60 * 1000;
 s = completeTask(s, {
   taskId: "NS-CONT-B",
   workerId: "nsw_proc_b",
-  activeWorkMsDelta: B_DELTA,
+  nowMs: t1 + B_DELTA,
   fingerprintId: "fp-cont-b",
   openaiDecision: "APPROVE",
 });

@@ -47,10 +47,11 @@ function main() {
   assert.equal(snap.activeWorkerId, "nsw_p75_smoke");
   ok("startTask sets session.currentTaskId == status.currentTaskId");
 
+  const tDone = Date.now();
   session = completeTask(session, {
     taskId: "NS-P75-SMOKE-001",
     workerId: "nsw_p75_smoke",
-    activeWorkMsDelta: 1000,
+    nowMs: tDone,
     fingerprintId: "fp-p75-smoke",
   });
   assert.equal(session.currentTaskId, null);

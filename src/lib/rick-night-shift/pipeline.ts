@@ -404,8 +404,8 @@ export function applyPipelineDoneToSession(
     pr?: number | null;
     nowMs?: number;
     /**
-     * When true (default), if pipeline.activeWorkMs is 0, accrue from task.startedAt.
-     * When false, only the pipeline accumulator is applied (may be 0).
+     * @deprecated Pipeline accumulator is never transferred to session.
+     * Session activeWorkMs uses durable interval-union only.
      */
     fallbackAccrueFromStartedAt?: boolean;
   },
@@ -424,13 +424,10 @@ export function applyPipelineDoneToSession(
     };
   }
   const before = session.activeWorkMs;
-  const useFallback = opts.fallbackAccrueFromStartedAt !== false;
-  const explicitDelta =
-    pipeline.activeWorkMs > 0
-      ? pipeline.activeWorkMs
-      : useFallback
-        ? undefined
-        : 0;
+  // Fabricated pipeline.activeWorkMs must NOT transfer to session.
+  // completeTask closes the durable interval and recomputes union.
+  void opts.fallbackAccrueFromStartedAt;
+  void pipeline.activeWorkMs;
   const next = completeTask(session, {
     taskId: opts.taskId,
     workerId: opts.workerId,
@@ -441,9 +438,6 @@ export function applyPipelineDoneToSession(
     openaiReviewId: opts.openaiReviewId ?? null,
     openaiDecision: pipeline.openaiDecision,
     pr: opts.pr ?? null,
-    activeWorkMsDelta: explicitDelta,
-    accrueFromStartedAt:
-      explicitDelta === undefined && useFallback ? true : undefined,
     nowMs: opts.nowMs,
   });
   return {

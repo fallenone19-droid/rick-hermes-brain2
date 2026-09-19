@@ -8,6 +8,14 @@
  * HOURLY_POLLING remains OFF. No authority expansion.
  */
 import { createHash, randomBytes } from "node:crypto";
+import {
+  assertActiveWorkWithinWallClock,
+  closeActiveExecutionInterval,
+  closeAllOpenActiveExecutionIntervals,
+  openActiveExecutionInterval,
+  recomputeActiveWorkMsFromIntervals,
+  syncActiveWorkMsFromIntervals,
+} from "./active-work-accounting";
 import { evaluateSpawnGateWithLeases } from "./spawn-gate";
 import {
   evaluateHashBinding,
@@ -67,6 +75,7 @@ export function createNightShiftSession(opts: {
     startingMainCommit: opts.startingMainCommit,
     endingMainCommit: null,
     activeWorkMs: 0,
+    activeExecutionIntervals: [],
     hourlyPolling: "OFF",
     autonomousDiscovery: "EVENT_DRIVEN",
     currentTaskId: null,
@@ -450,6 +459,13 @@ export function startTask(
     leases,
     currentTaskId: opts.taskId,
   };
+  // Open a NEW execution interval at start/resume time (not original startedAt)
+  // so process-boundary resume cannot re-count prior persisted spans.
+  state = openActiveExecutionInterval(state, {
+    taskId: opts.taskId,
+    workerId,
+    nowMs: opts.nowMs,
+  });
   state = pushEvent(state, "WORKER_COMPLETED", `started ${opts.taskId}`, {
     taskId: opts.taskId,
     workerId,
@@ -472,6 +488,7 @@ export function parkHumanAndContinue(
     reason: string;
     humanDecisionRequested: string;
     workerId?: string;
+    nowMs?: number;
   },
 ): NightShiftSessionState {
   return parkHumanAndContinueWithFallback(state, opts).state;
@@ -492,6 +509,7 @@ export function parkHumanAndContinueWithFallback(
     reason: string;
     humanDecisionRequested: string;
     workerId?: string;
+    nowMs?: number;
     /** When true, skip tasks whose signatures look like stacked SOURCE_PR deepeners. */
     sourcePrCreationParked?: boolean;
   },
@@ -537,6 +555,12 @@ export function parkHumanAndContinueWithFallback(
       : [...state.parkedHumanTaskIds, opts.taskId],
     status: "PARKED_HUMAN_CONTINUE",
   };
+  // PARKED_HUMAN waiting must not accrue active work.
+  state = closeActiveExecutionInterval(state, {
+    taskId: opts.taskId,
+    nowMs: opts.nowMs,
+    reason: "parked_human",
+  });
   state = pushEvent(
     state,
     "QUEUE_MUTATED",
@@ -638,6 +662,11 @@ export function beginRepair(
       repairCount: task.repairCount + 1,
     }),
   };
+  // Repair is still active execution — ensure an open interval exists.
+  state = openActiveExecutionInterval(state, {
+    taskId: opts.taskId,
+    workerId: opts.workerId,
+  });
   return pushEvent(state, "REPAIR_COMPLETED", opts.detail, {
     taskId: opts.taskId,
     workerId: opts.workerId,
@@ -727,8 +756,9 @@ export function recordTaskProgress(
 
 /**
  * Active-work delta from task.startedAt → now.
- * Missing/invalid startedAt → 0. Negative clamped to 0.
- * Idle/blocked waiting must NOT call this path — only RUNNING/REPAIRING task boundaries.
+ * @deprecated Prefer durable activeExecutionIntervals + union recompute.
+ * Kept for diagnostics / migration helpers only — live complete path ignores this
+ * when intervals are present.
  */
 export function computeActiveWorkMsDeltaFromStartedAt(
   task: { startedAt: string | null } | null | undefined,
@@ -743,8 +773,12 @@ export function computeActiveWorkMsDeltaFromStartedAt(
 
 /**
  * Resolve how much active work to accrue on completion.
- * Explicit `activeWorkMsDelta` always wins (including 0).
- * Otherwise, when `accrueFromStartedAt` is true, derive from startedAt.
+ *
+ * LIVE PATH (default): fabricated `activeWorkMsDelta` is REJECTED.
+ * Accrual comes solely from closing the durable execution interval and
+ * recomputing the interval-union (capped by wall clock).
+ *
+ * Legacy `accrueFromStartedAt` is ignored when intervals exist.
  */
 export function resolveCompleteTaskActiveWorkMsDelta(
   state: NightShiftSessionState,
@@ -755,25 +789,28 @@ export function resolveCompleteTaskActiveWorkMsDelta(
     nowMs?: number;
   },
 ): number {
-  if (opts.activeWorkMsDelta !== undefined) {
-    if (!Number.isFinite(opts.activeWorkMsDelta) || opts.activeWorkMsDelta <= 0) {
-      return 0;
-    }
-    return Math.floor(opts.activeWorkMsDelta);
-  }
-  if (!opts.accrueFromStartedAt) return 0;
-  const task = state.tasks.find((t) => t.taskId === opts.taskId);
-  return computeActiveWorkMsDeltaFromStartedAt(task, opts.nowMs ?? Date.now());
+  // Fabricated / guessed explicit deltas are never applied on the live path.
+  void opts.activeWorkMsDelta;
+  void opts.accrueFromStartedAt;
+  const before = state.activeWorkMs || 0;
+  // Caller closes interval then syncs; this helper reports projected union delta
+  // for observability only when intervals already closed.
+  const projected = recomputeActiveWorkMsFromIntervals(
+    state,
+    opts.nowMs ?? Date.now(),
+  );
+  const delta = projected - before;
+  return delta > 0 ? delta : 0;
 }
 
 /**
  * Complete a task → DONE + fingerprint slot. Advances queue via event.
  *
- * Active-work accounting:
- * - Pass `activeWorkMsDelta` for an explicit accrual (tests / known spans).
- * - Pass `accrueFromStartedAt: true` (live path default via completeTaskAndPersist)
- *   to accrue from task.startedAt when delta is omitted.
- * - Omitting both keeps backward-compatible zero accrual.
+ * Active-work accounting (interval-union):
+ * - Closes the open execution interval for this task at nowMs.
+ * - Recomputes activeWorkMs as union(intervals) capped by wall clock.
+ * - Explicit `activeWorkMsDelta` is REJECTED (fabricated deltas removed).
+ * - Duplicate completion is idempotent (no additional active time).
  */
 export function completeTask(
   state: NightShiftSessionState,
@@ -787,12 +824,25 @@ export function completeTask(
     openaiReviewId?: string | null;
     openaiDecision?: string | null;
     pr?: number | null;
+    /** @deprecated Rejected — fabricated deltas no longer accrue. */
     activeWorkMsDelta?: number;
-    /** When true and activeWorkMsDelta omitted, accrue from task.startedAt. */
+    /** @deprecated Prefer durable intervals; ignored when intervals present. */
     accrueFromStartedAt?: boolean;
     nowMs?: number;
   },
 ): NightShiftSessionState {
+  const task = state.tasks.find((t) => t.taskId === opts.taskId);
+  if (!task) return state;
+
+  // Duplicate completion / replayed continuation — no additional active time.
+  if (
+    task.state === "DONE" ||
+    task.state === "COMPLETED" ||
+    state.completedTaskIds.includes(opts.taskId)
+  ) {
+    return state;
+  }
+
   let leases = state.leases;
   const lease = leases.find(
     (l) => l.taskId === opts.taskId && l.ownerWorkerId === opts.workerId,
@@ -802,14 +852,11 @@ export function completeTask(
     leases = leases.map((l) => (l === lease ? rel.lease : l));
   }
 
-  const delta = resolveCompleteTaskActiveWorkMsDelta(state, {
-    taskId: opts.taskId,
-    activeWorkMsDelta: opts.activeWorkMsDelta,
-    accrueFromStartedAt: opts.accrueFromStartedAt,
-    nowMs: opts.nowMs,
-  });
+  // Reject fabricated deltas — close interval and recompute union instead.
+  void opts.activeWorkMsDelta;
+  void opts.accrueFromStartedAt;
 
-  state = {
+  let next: NightShiftSessionState = {
     ...updateTask(state, opts.taskId, {
       state: "DONE",
       phase: "DONE",
@@ -826,17 +873,41 @@ export function completeTask(
     completedTaskIds: state.completedTaskIds.includes(opts.taskId)
       ? state.completedTaskIds
       : [...state.completedTaskIds, opts.taskId],
-    activeWorkMs: state.activeWorkMs + delta,
     status: "ACTIVE",
-    // Clear pointer when the completed task was current (NS-P75).
     currentTaskId:
       state.currentTaskId === opts.taskId ? null : state.currentTaskId ?? null,
   };
-  state = pushEvent(state, "TASK_COMPLETED", `DONE ${opts.taskId}`, {
+
+  next = closeActiveExecutionInterval(next, {
+    taskId: opts.taskId,
+    nowMs: opts.nowMs,
+    reason: "task_completed",
+  });
+  // If no interval was open (legacy path), open+close from startedAt→now once
+  // so real elapsed task time still counts without accepting fabricated deltas.
+  const hadInterval = (state.activeExecutionIntervals ?? []).some(
+    (i) => i.taskId === opts.taskId,
+  );
+  if (!hadInterval && task.startedAt) {
+    next = openActiveExecutionInterval(next, {
+      taskId: opts.taskId,
+      workerId: opts.workerId,
+      startAt: task.startedAt,
+      nowMs: opts.nowMs,
+    });
+    next = closeActiveExecutionInterval(next, {
+      taskId: opts.taskId,
+      nowMs: opts.nowMs,
+      reason: "task_completed_legacy_startedAt",
+    });
+  }
+  next = syncActiveWorkMsFromIntervals(next, opts.nowMs ?? Date.now());
+
+  next = pushEvent(next, "TASK_COMPLETED", `DONE ${opts.taskId}`, {
     taskId: opts.taskId,
     workerId: opts.workerId,
   });
-  return pushEvent(state, "QUEUE_MUTATED", "select next after completion", {
+  return pushEvent(next, "QUEUE_MUTATED", "select next after completion", {
     taskId: opts.taskId,
   });
 }
@@ -900,6 +971,12 @@ export function reclaimAbandonedWorkers(
         phase: "SELECT",
         ownerWorkerId: null,
       });
+      // Seal active interval at reclaim time — crash downtime does not accrue.
+      next = closeActiveExecutionInterval(next, {
+        taskId,
+        nowMs,
+        reason: "lease_reclaim",
+      });
       next = pushEvent(next, "CRASH_RECLAIM", `reclaimed stale lease for ${taskId}`, {
         taskId,
       });
@@ -909,17 +986,37 @@ export function reclaimAbandonedWorkers(
 }
 
 /**
- * Session resume: load existing session, reclaim stales, continue.
+ * Session resume: load existing session, seal open intervals at last progress,
+ * reclaim stales, continue. Prevents restart double-count of open spans.
  */
 export function resumeSession(
   state: NightShiftSessionState,
   nowMs?: number,
 ): NightShiftSessionState {
-  const { state: next } = reclaimAbandonedWorkers(state, nowMs);
+  const t = nowMs ?? Date.now();
+  // Seal any open intervals BEFORE reclaim so a fresh process cannot re-count
+  // the same open span from the original start through crash downtime.
+  let sealed = closeAllOpenActiveExecutionIntervals(state, {
+    nowMs: t,
+    reason: "process_resume_seal",
+  });
+  const { state: next } = reclaimAbandonedWorkers(sealed, t);
   let s = pushEvent(next, "SESSION_RESUME", "session resumed", {
-    at: nowIso(nowMs),
+    at: nowIso(t),
   });
   s = { ...s, status: "ACTIVE", hourlyPolling: "OFF" };
+  // Re-open intervals for tasks that remain RUNNING/REPAIRING after reclaim —
+  // fresh segment only (prior sealed span already counted).
+  for (const task of s.tasks) {
+    if (task.state === "RUNNING" || task.state === "REPAIRING") {
+      s = openActiveExecutionInterval(s, {
+        taskId: task.taskId,
+        workerId: task.ownerWorkerId,
+        nowMs: t,
+      });
+    }
+  }
+  s = syncActiveWorkMsFromIntervals(s, t);
   return s;
 }
 
@@ -968,18 +1065,32 @@ export function endSession(
 }
 
 /**
- * Accrue active work time (excludes blocked/waiting). Ordinary bookkeeping only.
- * Negative / non-finite deltas are ignored (no authority change).
+ * Accrue active work time — FABRICATED NUMERIC DELTAS ARE REJECTED.
+ *
+ * Use startTask / completeTask / park / reclaim interval open-close instead.
+ * Passing a positive deltaMs is a no-op (returns state unchanged) so guessed
+ * round-number values cannot satisfy the 10h gate.
  */
 export function recordActiveWorkMs(
   state: NightShiftSessionState,
   deltaMs: number,
 ): NightShiftSessionState {
-  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return state;
-  return {
-    ...state,
-    activeWorkMs: state.activeWorkMs + Math.floor(deltaMs),
-  };
+  void deltaMs;
+  return state;
+}
+
+/**
+ * Checkpoint open intervals at process exit (persist before dying).
+ * Call from live process-exit hooks so resume does not invent time.
+ */
+export function checkpointActiveWorkOnProcessExit(
+  state: NightShiftSessionState,
+  opts?: { nowMs?: number },
+): NightShiftSessionState {
+  return closeAllOpenActiveExecutionIntervals(state, {
+    nowMs: opts?.nowMs,
+    reason: "process_exit_checkpoint",
+  });
 }
 
 /** Exact-hash gate used before merge eligibility (delegates to evaluateHashBinding). */
@@ -1096,10 +1207,22 @@ export type FallbackCandidate = {
  */
 export function evaluateSessionCompletionGate(
   state: NightShiftSessionState,
-  opts?: { earlyStopReason?: EarlyStopReason | null },
+  opts?: { earlyStopReason?: EarlyStopReason | null; nowMs?: number },
 ): SessionCompletionGate {
-  const activeWorkMs = state.activeWorkMs || 0;
-  const minimumMet = activeWorkMs >= MINIMUM_ACTIVE_WORK_MS;
+  const nowMs = opts?.nowMs ?? Date.now();
+  // Prefer interval-union recompute when intervals exist (never trust inflated legacy alone).
+  const intervals = state.activeExecutionIntervals ?? [];
+  const activeWorkMs =
+    intervals.length > 0
+      ? recomputeActiveWorkMsFromIntervals(state, nowMs)
+      : state.activeWorkMs || 0;
+  const wall = assertActiveWorkWithinWallClock(
+    { ...state, activeWorkMs },
+    nowMs,
+  );
+  // Hard invariant: never allow active > wall for gate decisions.
+  const gatedActive = wall.ok ? activeWorkMs : Math.min(activeWorkMs, wall.wallClockMs);
+  const minimumMet = gatedActive >= MINIMUM_ACTIVE_WORK_MS;
   const hasRunningOrRepairing = state.tasks.some(
     (t) => t.state === "RUNNING" || t.state === "REPAIRING",
   );
@@ -1111,7 +1234,7 @@ export function evaluateSessionCompletionGate(
     return {
       mayComplete: true,
       reason: "minimum_active_work_met",
-      activeWorkMs,
+      activeWorkMs: gatedActive,
       minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
       minimumMet: true,
       earlyStopReason: null,
@@ -1123,7 +1246,7 @@ export function evaluateSessionCompletionGate(
     return {
       mayComplete: true,
       reason: "early_stop_no_safe_useful_work",
-      activeWorkMs,
+      activeWorkMs: gatedActive,
       minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
       minimumMet: false,
       earlyStopReason: early,
@@ -1135,7 +1258,7 @@ export function evaluateSessionCompletionGate(
     return {
       mayComplete: true,
       reason: "early_stop_unsafe_requires_human",
-      activeWorkMs,
+      activeWorkMs: gatedActive,
       minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
       minimumMet: false,
       earlyStopReason: early,
@@ -1148,7 +1271,7 @@ export function evaluateSessionCompletionGate(
     return {
       mayComplete: true,
       reason: "early_stop_human_ended_for_morning",
-      activeWorkMs,
+      activeWorkMs: gatedActive,
       minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
       minimumMet: false,
       earlyStopReason: early,
@@ -1159,7 +1282,7 @@ export function evaluateSessionCompletionGate(
   return {
     mayComplete: false,
     reason: "below_minimum_active_work_must_continue",
-    activeWorkMs,
+    activeWorkMs: gatedActive,
     minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
     minimumMet: false,
     earlyStopReason: null,
