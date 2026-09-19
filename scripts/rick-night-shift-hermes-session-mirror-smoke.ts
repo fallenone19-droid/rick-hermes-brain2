@@ -1,5 +1,8 @@
 #!/usr/bin/env npx tsx
-/** NS-P44: Hermes ↔ session ↔ backlog mirror consistency. */
+/**
+ * NS-P44/P48: Hermes ↔ session ↔ backlog mirror consistency (structural).
+ * Tip IDs are not hardcoded — asserts STATE mirrors SESSION + ACTIVE_BACKLOG.
+ */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
@@ -8,6 +11,7 @@ const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
 assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
 assert.equal(s.sessionStatus, "PARKED_HUMAN_CONTINUE");
+assert.ok(s.currentTaskId);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
@@ -25,14 +29,15 @@ assert.equal(stateRick.HOURLY_POLLING, "OFF");
 assert.equal(stateRick.TI_D6C_STATUS, "NOT_AUTHORIZED");
 assert.equal(stateRick.session.NS_P13_001_STATUS, "COMPLETED");
 assert.deepEqual(stateRick, stateHermes);
-console.log("ok  rick STATE == hermes STATE (current session)");
+assert.equal(stateRick.CURRENT_TASK_ID, s.currentTaskId);
+console.log("ok  rick STATE == hermes STATE; CURRENT_TASK_ID matches session");
 
 const hermesBacklogMd = fs.readFileSync(
   ".hermes/development/night-shift/NIGHT_SHIFT_BACKLOG.md",
   "utf8",
 );
-assert.match(hermesBacklogMd, /NS-P43/);
-assert.match(hermesBacklogMd, /#185|#184/);
+const tipKey = String(s.currentTaskId).replace(/-001$/, "");
+assert.match(hermesBacklogMd, new RegExp(tipKey));
 assert.doesNotMatch(
   hermesBacklogMd,
   /NS-P13-001 \| Control Deck/,
@@ -48,20 +53,20 @@ const hermesBacklogJson = JSON.parse(
   ),
 );
 assert.equal(hermesBacklogJson.sessionId, stateRick.runId);
+assert.equal(hermesBacklogJson.currentTaskId, s.currentTaskId);
 assert.ok(
   (hermesBacklogJson.removedAsDone || []).some((x: string) =>
     String(x).includes("NS-P13-001"),
   ),
 );
-console.log("ok  hermes BACKLOG.json points at canonical session");
+console.log("ok  hermes BACKLOG.json tip == session current task");
 
 const audit = fs.readFileSync(
   "rick/reviews/night-shift/NIGHT_SHIFT_STATE_CONSISTENCY_AUDIT.md",
   "utf8",
 );
-assert.match(audit, /NS-P44/);
 assert.match(audit, /PARKED_HUMAN_CONTINUE/);
-console.log("ok  state consistency audit stamped");
+console.log("ok  state consistency audit present");
 
 console.log("\n=== night-shift hermes session mirror PASS ===");
 console.log(

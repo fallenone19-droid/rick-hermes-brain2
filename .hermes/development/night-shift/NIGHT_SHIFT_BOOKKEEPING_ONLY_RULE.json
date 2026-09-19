@@ -1,0 +1,28 @@
+{
+  "schema": "rick.night-shift.bookkeeping-fingerprint-rule.v1",
+  "recordedAt": "2026-09-18T12:09:36Z",
+  "BOOKKEEPING_ONLY_RULE": "ACTIVE",
+  "EXCLUDE_FROM_ORDINARY_DISCOVERY": [
+    "completed-work registries",
+    "Night Shift fingerprint reconciliation",
+    "Night Shift bookkeeping",
+    "Night Shift handoff bookkeeping"
+  ],
+  "PREVENT_RECURSIVE_LOOP": [
+    "#141 cleanup \u2192 #142 reconcile \u2192 #143 reconcile #142 \u2192 \u2026"
+  ],
+  "DISPOSITIONS_DO_NOT_ACT": [
+    "ALREADY_COMPLETED",
+    "ALREADY_ACTIVE",
+    "PARKED_HUMAN",
+    "BOOKKEEPING_ONLY",
+    "NO_ACTION"
+  ],
+  "DISPOSITIONS_ACT": [
+    "NEW_ORDINARY_CANDIDATE",
+    "REAL_REGRESSION"
+  ],
+  "APPLY_IN_CODE": "NEXT_NORMAL_NIGHT_SHIFT_STATE_OR_UPDATE_OPPORTUNITY",
+  "NO_PR_SOLELY_FOR_THIS_INSTRUCTION": true,
+  "notes": "PRs whose sole purpose is maintaining completed-work registries / fingerprint reconciliation / NS bookkeeping / handoff bookkeeping are BOOKKEEPING_ONLY. They may remain in Git/PR history but must not generate another fingerprint-maintenance PR merely because they themselves merged. Do not fingerprint PR #142 as a new ordinary task."
+}
