@@ -12,6 +12,7 @@ import {
   saveSessionFile,
   loadSessionFile,
   seedRunningTaskForRecovery,
+  reclaimAbandonedWorkersAndPersist,
 } from "../src/lib/rick-night-shift";
 
 let passed = 0;
@@ -80,6 +81,41 @@ function main() {
   fs.writeFileSync(bad, "{not json", "utf8");
   assert.equal(loadSessionFile(bad), null);
   ok("corrupt JSON → null (no throw)");
+
+  // reclaimAbandonedWorkersAndPersist memory + file
+  let s2 = createNightShiftSession({
+    sessionId: "ns_persist2",
+    sessionStart: "2026-09-18T22:08:54.000Z",
+    startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
+  });
+  s2 = seedRunningTaskForRecovery(s2, {
+    taskId: "NS-HOOK",
+    workerId: "nsw_hook",
+    nowMs,
+    leaseMs: 1_000,
+  });
+  const file2 = path.join(dir, "hook.json");
+  const memOnly = reclaimAbandonedWorkersAndPersist({
+    session: s2,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(memOnly.saved, false);
+  assert.ok(memOnly.reclaimed.includes("NS-HOOK"));
+  ok("reclaimAbandonedWorkersAndPersist memory-only");
+
+  saveSessionFile(file2, s2);
+  const withFile = reclaimAbandonedWorkersAndPersist({
+    session: s2,
+    filePath: file2,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(withFile.saved, true);
+  assert.ok(withFile.reclaimed.includes("NS-HOOK"));
+  assert.equal(
+    loadSessionFile(file2)!.tasks.find((t) => t.taskId === "NS-HOOK")?.state,
+    "READY",
+  );
+  ok("reclaimAbandonedWorkersAndPersist saves READY");
 
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(`\n=== night-shift session-persist-reclaim smoke PASS (${passed}) ===`);
