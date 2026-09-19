@@ -355,24 +355,24 @@
     {
       "taskId": "NS-P59-001",
       "description": "NO-IDLE park\u2192fallback + hermes mirror consistency after stack clear",
-      "state": "RUNNING",
-      "phase": "IMPLEMENT",
-      "ownerWorkerId": "night-shift-primary",
+      "state": "COMPLETED",
+      "phase": "DONE",
+      "ownerWorkerId": null,
       "currentBranch": "cursor/night-shift-no-idle-fallback-8b32",
-      "currentPr": null,
-      "openaiReviewId": null,
-      "openaiDecision": null,
+      "currentPr": 201,
+      "openaiReviewId": "sup_db916e8c1d92499b",
+      "openaiDecision": "APPROVE",
       "parkReason": null,
       "humanDecisionRequested": null,
       "createdAt": "2026-09-19T01:52:00.000Z",
-      "updatedAt": "2026-09-19T01:52:00.000Z",
+      "updatedAt": "2026-09-19T01:48:46.000Z",
       "startedAt": "2026-09-19T01:52:00.000Z",
-      "completedAt": null,
+      "completedAt": "2026-09-19T01:48:46.000Z",
       "repairCount": 0,
-      "headCommit": null,
-      "reviewedDiffHash": null,
-      "finalDiffHash": null,
-      "mergeCommit": null,
+      "headCommit": "c36a0716507e8741bb5e0fde7c61ac6dde411bec",
+      "reviewedDiffHash": "09e4f3e6e9f3f017d6c4b146565b9506306d7161bf31b33cd6d748f34b4625f0",
+      "finalDiffHash": "09e4f3e6e9f3f017d6c4b146565b9506306d7161bf31b33cd6d748f34b4625f0",
+      "mergeCommit": "9afb3afec664627fcaea5941dfe343bff52d34ab",
       "completionFingerprint": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
@@ -386,27 +386,15 @@
       "diagnostics": null
     }
   ],
-  "leases": [
-    {
-      "taskId": "NS-P59-001",
-      "ownerWorkerId": "night-shift-primary",
-      "leaseState": "ACTIVE",
-      "startedAt": "2026-09-19T01:52:00.000Z",
-      "lastProgressEvent": "no_idle_fix",
-      "currentBranch": "cursor/night-shift-no-idle-fallback-8b32",
-      "currentPr": null,
-      "currentPhase": "IMPLEMENT",
-      "expiresAt": "2026-09-19T07:52:00.000Z",
-      "heartbeatAt": "2026-09-19T01:52:00.000Z"
-    }
-  ],
+  "leases": [],
   "events": [],
   "parkedHumanTaskIds": [
     "TI-D6C",
     "TI-C2B"
   ],
   "completedTaskIds": [
-    "NS-P58-001"
+    "NS-P58-001",
+    "NS-P59-001"
   ],
   "skippedAlreadyDone": [
     {
