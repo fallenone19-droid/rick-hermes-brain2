@@ -165,6 +165,62 @@ export function advancePipeline(
   return { state: next, ok: true, reason: `advanced_to_${next.step}` };
 }
 
+/**
+ * Resume ordinary pipeline after REPAIR: retest → re-review → hash → …
+ * Same candidate — no duplicate spawn. Sensitive classes remain human-only.
+ */
+export function resumePipelineAfterRepair(
+  state: PipelineState,
+  opts?: {
+    reviewedHash?: string;
+    tipHash?: string;
+    decision?: string;
+    fingerprintId?: string;
+    failure?: PipelineFailureKind;
+  },
+): { state: PipelineState; ok: boolean; reason: string } {
+  if (state.phase !== "REPAIR") {
+    return {
+      state,
+      ok: false,
+      reason: "not_in_repair",
+    };
+  }
+  // Return to TEST step for same-candidate retest/re-review.
+  let next: PipelineState = {
+    ...state,
+    step: "TEST",
+    phase: "TEST",
+    hashes: { ...state.hashes },
+    failures: [...state.failures],
+    openaiDecision: null,
+    mergeEligible: false,
+  };
+  // Drive from TEST through remaining steps unless a new failure is injected.
+  for (let i = 0; i < ORDER.length; i++) {
+    if (next.step === "DONE" || next.phase === "DONE") break;
+    if (next.phase === "REPAIR") {
+      return { state: next, ok: false, reason: next.failures.slice(-1)[0] || "repair_again" };
+    }
+    const r = advancePipeline(next, {
+      reviewedHash: opts?.reviewedHash || "repaired_hash",
+      tipHash: opts?.tipHash || opts?.reviewedHash || "repaired_hash",
+      decision: opts?.decision || "APPROVE",
+      fingerprintId: opts?.fingerprintId || "fp-pr-repaired",
+      failure: opts?.failure,
+    });
+    next = r.state;
+    if (!r.ok) {
+      return { state: next, ok: false, reason: r.reason };
+    }
+  }
+  return {
+    state: next,
+    ok: next.step === "DONE" && next.phase === "DONE",
+    reason: next.step === "DONE" ? "repair_resume_done" : `stopped_at_${next.step}`,
+  };
+}
+
 /** Run happy-path ordinary pipeline to DONE. */
 export function runOrdinaryPipelineHappyPath(): PipelineState {
   let state = createPipelineState();
