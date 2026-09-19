@@ -11,13 +11,13 @@
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P75-001`
+**CURRENT_TASK_ID:** `NS-P76-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P75-001** | **RUNNING** | Session `currentTaskId` sync on startTask/completeTask |
+| **NS-P76-001** | **RUNNING** | Session `currentTaskId` sync on startTask/completeTask |
 | (fallback ladder) | READY | TEST_COVERAGE → RELIABILITY → … after P75 |
 
 ## Removed as already DONE (do not rediscover)

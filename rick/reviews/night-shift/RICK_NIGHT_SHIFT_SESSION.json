@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 9435226,
+  "activeWorkMs": 10935226,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -44,7 +44,7 @@
     },
     {
       "taskId": "NS-P65-001",
-      "description": "Fingerprint rediscovery guard for #161–#208",
+      "description": "Fingerprint rediscovery guard for #161\u2013#208",
       "state": "DONE",
       "phase": "DONE",
       "problemSignature": "night_shift:ns-p65-001",
@@ -226,7 +226,7 @@
     },
     {
       "taskId": "NS-P74-001",
-      "description": "Fingerprint catch-up #214–#216 + range hygiene",
+      "description": "Fingerprint catch-up #214\u2013#216 + range hygiene",
       "state": "DONE",
       "phase": "IMPLEMENT",
       "problemSignature": "night_shift:ns-p74-001-fingerprint-catchup",
@@ -253,11 +253,37 @@
     {
       "taskId": "NS-P75-001",
       "description": "Session currentTaskId sync on startTask/completeTask (status+STATE parity)",
-      "state": "RUNNING",
+      "state": "DONE",
       "phase": "IMPLEMENT",
       "problemSignature": "night_shift:ns-p75-001-current-taskid-sync",
       "ownerWorkerId": "nsw_p75",
       "currentBranch": null,
+      "currentPr": 219,
+      "headCommit": null,
+      "openaiReviewId": "sup_151b70f955e19b67",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": "f803d754e775ad0bbcf8609cfbf61b85c9b8c89a",
+      "completionFingerprint": "fp-pr-219",
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T12:55:18.374Z",
+      "updatedAt": "2026-09-19T13:03:14.265Z",
+      "startedAt": "2026-09-19T13:00:17.371Z",
+      "completedAt": "2026-09-19T13:03:14.265Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P76-001",
+      "description": "Fingerprint catch-up #217\u2013#219 + range hygiene",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p76-001-fingerprint-catchup",
+      "ownerWorkerId": "nsw_p76",
+      "currentBranch": "cursor/night-shift-ns-p76-fingerprint-catchup-8b32",
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -269,9 +295,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T12:55:18.374Z",
-      "updatedAt": "2026-09-19T13:00:17.373Z",
-      "startedAt": "2026-09-19T13:00:17.371Z",
+      "createdAt": "2026-09-19T13:03:14.265Z",
+      "updatedAt": "2026-09-19T13:03:14.265Z",
+      "startedAt": "2026-09-19T13:03:14.265Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -389,7 +415,7 @@
     {
       "taskId": "NS-P75-001",
       "ownerWorkerId": "nsw_p75",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T13:00:17.371Z",
       "lastProgressEvent": "2026-09-19T13:00:17.371Z",
       "heartbeatAt": "2026-09-19T13:00:17.371Z",
@@ -607,7 +633,8 @@
     "NS-P70-001",
     "NS-P72-001",
     "NS-P73-001",
-    "NS-P74-001"
+    "NS-P74-001",
+    "NS-P75-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -648,7 +675,7 @@
     },
     {
       "at": "2026-09-19T12:12:38.000Z",
-      "detail": "SKIP_ALREADY_DONE NS-P62/P64/P66/P71 — queue revalidation DONE"
+      "detail": "SKIP_ALREADY_DONE NS-P62/P64/P66/P71 \u2014 queue revalidation DONE"
     },
     {
       "at": "2026-09-19T13:00:17.371Z",
@@ -665,7 +692,7 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T12:55:23.763Z",
-  "lastProgressAt": "2026-09-19T12:55:23.763Z",
-  "currentTaskId": "NS-P75-001"
+  "updatedAt": "2026-09-19T13:03:14.265Z",
+  "lastProgressAt": "2026-09-19T13:03:14.265Z",
+  "currentTaskId": "NS-P76-001"
 }

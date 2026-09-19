@@ -17,7 +17,7 @@ import {
 const range = COMPLETED_FINGERPRINT_REGISTRY.completedPrRange;
 assert.ok(range);
 assert.equal(range[0], 129);
-assert.ok(range[1]! >= 216);
+assert.ok(range[1]! >= 219);
 console.log(`ok  registry completedPrRange=[${range[0]},${range[1]}]`);
 
 let session = createNightShiftSession({
@@ -41,7 +41,7 @@ console.log("ok  buildStatusFromSession exposes completedPrRange + activeWorkMs"
 
 const disk = loadNightShiftStatus();
 assert.deepEqual(disk.completedPrRange, range);
-assert.ok(disk.completedFingerprintCount >= 72);
+assert.ok(disk.completedFingerprintCount >= 75);
 console.log("ok  loadNightShiftStatus completedPrRange from registry");
 
 const runbook = fs.readFileSync(
