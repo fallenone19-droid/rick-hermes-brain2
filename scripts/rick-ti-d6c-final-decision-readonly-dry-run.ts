@@ -272,7 +272,12 @@ function main() {
   const preconditions = {
     TI_D6B_STATUS: hrs.TI_D6B_STATUS === "PASS" ? "PASS" : "FAIL",
     TI_D6B_FINGERPRINT: hrs.TI_D6B_COMPLETION_FINGERPRINT === "fp-pr-158" ? "PASS" : "FAIL",
-    LETTER_LOCK_D6C: locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
+    // Pre-APPROVE: NOT_AUTHORIZED. Post named APPROVE_TI_D6C_LIVE_EXECUTION: APPROVED.
+    LETTER_LOCK_D6C:
+      locks.TI_D6C_HERMES_REPARTITION === "APPROVED" ||
+      locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED"
+        ? "PASS"
+        : "FAIL",
     D6B_DOES_NOT_AUTHORIZE_D6C: d6bAuthorizesD6C() === false ? "PASS" : "FAIL",
     NO_D6C_ALREADY_EXECUTED: !d6cAlreadyExecuted ? "PASS" : "FAIL",
     NO_TENANTS_DIR_YET: !fs.existsSync(resolveLive(".hermes/memory/tenants"))
@@ -300,6 +305,7 @@ function main() {
       hrs.STAGE_605_STATUS === "PARKED_HUMAN"
         ? "PASS"
         : "FAIL",
+    // Pre-execution dry-run requires HRS/state still NOT_AUTHORIZED (letter lock may be APPROVED).
     TI_D6C_NOT_AUTHORIZED:
       state.TI_D6C_STATUS === "NOT_AUTHORIZED" &&
       hrs.TI_D6C_STATUS === "NOT_AUTHORIZED"
