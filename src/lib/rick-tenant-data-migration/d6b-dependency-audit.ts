@@ -32,8 +32,11 @@ export function auditD6BScope(): {
   ) {
     failures.push("TI_D6C_HERMES_REPARTITION must be APPROVED or NOT_AUTHORIZED");
   }
-  if (locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED") {
-    failures.push("D6D must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D6D_LEDGER_RECOVERY !== "APPROVED" &&
+    locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6D_LEDGER_RECOVERY must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED") {
     failures.push("D6E must remain NOT_AUTHORIZED");
