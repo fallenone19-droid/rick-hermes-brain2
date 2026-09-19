@@ -1,7 +1,7 @@
 {
   "stageId": "rick-tenant-isolation-verification-stage1",
   "sequence": 605,
-  "updatedAt": "2026-09-19T17:28:26.827Z",
+  "updatedAt": "2026-09-19T17:34:58.003Z",
   "CONTROLLER_STATUS": "PARKED_HUMAN",
   "CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
   "HUMAN_ATTENTION_REQUIRED": "YES",
@@ -129,7 +129,7 @@
   "BOOKKEEPING_ONLY_RULE": "ACTIVE",
   "MULTI_AGENT_SYSTEM_COMPLETION_STARTED": "NO",
   "AUTO_MERGE": false,
-  "NEXT_ACTION": "TI-D6E PASS (0 tenant binds). Do NOT reopen TI-C2B until separate human review. STAGE_605 remains PARKED_HUMAN. BOG CLOSED. TENANT_ISOLATION_VERIFIED=NO.",
+  "NEXT_ACTION": "TI-D6E PASS (fp-pr-240). Fingerprint recorded. Do NOT reopen TI-C2B. STAGE_605 remains PARKED_HUMAN. BOG CLOSED. TENANT_ISOLATION_VERIFIED=NO.",
   "TI_D6C_STATUS": "PASS",
   "TI_D": "D6E_PASS_C2B_DEFERRED",
   "FINAL_DECISION_PACKET_TIP_MAIN": "69da4c3c10d5aa0cb4134f464d9e58cc9b92e820",
@@ -180,5 +180,8 @@
   "TI_D6E_MIGRATION_VERSION": "d6e-historical-reconcile-v1",
   "TI_D6E_COMPLETION_RECEIPT": "/opt/cursor/artifacts/ti_d6e_live_execution_receipt.json",
   "TENANT_BIND_MUTATIONS": 0,
-  "OWNERSHIP_GUESSING": "NO"
+  "OWNERSHIP_GUESSING": "NO",
+  "TI_D6E_COMPLETION_FINGERPRINT": "fp-pr-240",
+  "TI_D6E_LIVE_EXECUTOR_PR": 240,
+  "TI_D6E_EXECUTION_MAIN": "66a721125168cd71258705efa6a4f891ee59c7a1"
 }

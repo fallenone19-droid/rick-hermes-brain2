@@ -1,7 +1,7 @@
 {
   "schema": "rick.night-shift.state.v1",
   "runId": "night-shift__2026-09-19T12-12-38Z",
-  "updatedAt": "2026-09-19T17:28:26.828Z",
+  "updatedAt": "2026-09-19T17:34:58.003Z",
   "NIGHT_SHIFT_STATE": "SESSION_COMPLETE",
   "NIGHT_SHIFT_ACTIVE": "NO",
   "CONTINUE_ORDINARY_NIGHT_SHIFT": "NO",
@@ -60,12 +60,12 @@
       "NS-P18-002"
     ],
     "REMOVED_AS_DONE": [
-      "TI-D1…D6B",
+      "TI-D1\u2026D6B",
       "NS-P13-001",
-      "PR #129–#141",
+      "PR #129\u2013#141",
       "PR #143",
-      "PR #161–#207",
-      "NS-P19…P61",
+      "PR #161\u2013#207",
+      "NS-P19\u2026P61",
       "NS-P62",
       "NS-P64",
       "NS-P66",
@@ -99,5 +99,6 @@
   "MINIMUM_ACTIVE_WORK_TARGET_MET": "NO",
   "TI_D6D_DECISION_REQUIRED": "NO",
   "WAITING_REASON": "STAGE_605_D6_COMPLETE_C2B_STILL_DEFERRED",
-  "TI_D6E_DECISION_REQUIRED": "YES"
+  "TI_D6E_DECISION_REQUIRED": "YES",
+  "TI_D6E_COMPLETION_FINGERPRINT": "fp-pr-240"
 }
