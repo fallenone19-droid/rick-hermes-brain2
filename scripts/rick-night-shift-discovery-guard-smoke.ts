@@ -317,7 +317,7 @@ function main() {
   console.log("PR158_COMPLETION_FINGERPRINT = fp-pr-158");
   console.log("PR208_COMPLETION_FINGERPRINT = fp-pr-208");
   console.log("PR213_COMPLETION_FINGERPRINT = fp-pr-213");
-  console.log("COMPLETED_PR_RANGE = [129,225]");
+  console.log("COMPLETED_PR_RANGE = [129,228]");
   console.log("TI_D3_STATUS = COMPLETED");
   console.log("TI_D4_STATUS = COMPLETED");
   console.log("TI_D5_STATUS = COMPLETED");
