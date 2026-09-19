@@ -70,6 +70,20 @@ export function buildStatusFromSession(
   const running = session?.tasks.find(
     (t) => t.state === "RUNNING" || t.state === "REPAIRING",
   );
+  // Prefer live RUNNING/REPAIRING task; fall back to durable session.currentTaskId
+  // when present (NS-P75) so process-boundary STATUS matches SESSION/STATE.
+  const currentTaskId =
+    running?.taskId ??
+    (session?.currentTaskId &&
+    session.tasks.some(
+      (t) =>
+        t.taskId === session.currentTaskId &&
+        (t.state === "RUNNING" ||
+          t.state === "REPAIRING" ||
+          t.state === "READY"),
+    )
+      ? session.currentTaskId
+      : null);
   const ready = session?.tasks.filter((t) => t.state === "READY") || [];
   const parkedFromTasks =
     session?.tasks.filter((t) => t.state === "PARKED_HUMAN").map((t) => t.taskId) ||
@@ -90,7 +104,7 @@ export function buildStatusFromSession(
     sessionStart: session?.sessionStart ?? null,
     activeWorkMs: session?.activeWorkMs ?? null,
     hourlyPolling: "OFF",
-    currentTaskId: running?.taskId ?? null,
+    currentTaskId,
     currentPhase: running?.phase ?? null,
     currentBranch: running?.currentBranch ?? null,
     currentPr: running?.currentPr ?? null,
@@ -129,6 +143,8 @@ export function loadSessionFile(
   try {
     const data = JSON.parse(fs.readFileSync(filePath, "utf8"));
     if (data?.schema !== "rick.night-shift.session.v1") return null;
+    // NS-P75: older sessions may omit currentTaskId — normalize to null.
+    if (data.currentTaskId === undefined) data.currentTaskId = null;
     return data as NightShiftSessionState;
   } catch {
     return null;

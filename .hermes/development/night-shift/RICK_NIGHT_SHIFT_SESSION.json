@@ -253,10 +253,10 @@
     {
       "taskId": "NS-P75-001",
       "description": "Session currentTaskId sync on startTask/completeTask (status+STATE parity)",
-      "state": "READY",
-      "phase": "SELECT",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
       "problemSignature": "night_shift:ns-p75-001-current-taskid-sync",
-      "ownerWorkerId": null,
+      "ownerWorkerId": "nsw_p75",
       "currentBranch": null,
       "currentPr": null,
       "headCommit": null,
@@ -270,8 +270,8 @@
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
       "createdAt": "2026-09-19T12:55:18.374Z",
-      "updatedAt": "2026-09-19T12:55:18.374Z",
-      "startedAt": null,
+      "updatedAt": "2026-09-19T13:00:17.373Z",
+      "startedAt": "2026-09-19T13:00:17.371Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -383,6 +383,18 @@
       "heartbeatAt": "2026-09-19T12:52:31.001Z",
       "expiresAt": "2026-09-19T12:52:31.001Z",
       "currentBranch": "cursor/night-shift-ns-p74-fingerprint-catchup-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P75-001",
+      "ownerWorkerId": "nsw_p75",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T13:00:17.371Z",
+      "lastProgressEvent": "2026-09-19T13:00:17.371Z",
+      "heartbeatAt": "2026-09-19T13:00:17.371Z",
+      "expiresAt": "2026-09-19T13:30:17.371Z",
+      "currentBranch": null,
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -562,6 +574,22 @@
       "taskId": "NS-P70-001",
       "workerId": "nsw_p70",
       "detail": "started NS-P70-001"
+    },
+    {
+      "eventId": "evt_0ea1a5db2419",
+      "kind": "WORKER_COMPLETED",
+      "at": "2026-09-19T13:00:17.373Z",
+      "taskId": "NS-P75-001",
+      "workerId": "nsw_p75",
+      "detail": "started NS-P75-001"
+    },
+    {
+      "eventId": "evt_025d36c9f1e6",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T13:00:17.373Z",
+      "taskId": "NS-P75-001",
+      "workerId": "nsw_p75",
+      "detail": "IDLE_RECONCILED: started NS-P75-001"
     }
   ],
   "parkedHumanTaskIds": [
@@ -621,6 +649,10 @@
     {
       "at": "2026-09-19T12:12:38.000Z",
       "detail": "SKIP_ALREADY_DONE NS-P62/P64/P66/P71 — queue revalidation DONE"
+    },
+    {
+      "at": "2026-09-19T13:00:17.371Z",
+      "detail": "duplicate_event_ignored:IDLE_RECONCILED|||reconcileActiveSession"
     }
   ],
   "walls": {
