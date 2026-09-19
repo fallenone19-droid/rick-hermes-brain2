@@ -172,11 +172,33 @@ HUMAN_DECISION_REQUESTED         = Merge PR stack #161–#166 when Origin merge 
 TASK_ID                          = NS-P25-001
 DESCRIPTION                      = Fix PARK_HUMAN stopping controller; lease EXPIRED path; duplicate event idempotency; hash edge cases; postmerge_fail; taskId index on hot path; CC field parity; runbook
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-park-continue-wire-8b32
+PR                               = 167
+HEAD                             = be6534306dac40712b4ef0ece3768f4450dd62ab
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_a64a2cbaf79f86fa
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = d333181d3f559ec63d2dd7d2a4eba9ef1a088aa4a03050ee3c23987a0bf5221d
+FINAL_DIFF_HASH                  = d333181d3f559ec63d2dd7d2a4eba9ef1a088aa4a03050ee3c23987a0bf5221d
+HASH_MATCH                       = PASS
+TESTS                            = controller / discovery-wire / pipeline-perf / hash-obs / failure-fixtures / acceptance PASS
+SAFE_CLASS                       = ordinary-bounded-development
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P26-001 — Failure fixtures → session recovery integration (Phases 4/8)
+
+```
+TASK_ID                          = NS-P26-001
+DESCRIPTION                      = Map failure-mode fixtures onto real session/lease recovery (crash, lost worker, repair, reconcile, duplicate, stale hash)
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-failure-recovery-integration-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = controller / discovery-wire / pipeline-perf / hash-obs / failure-fixtures / acceptance PASS
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (7)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

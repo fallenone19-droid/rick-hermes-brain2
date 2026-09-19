@@ -72,6 +72,13 @@ export {
 export type { FailureModeKind, FailureModeFixture } from "./failure-fixtures";
 
 export {
+  seedRunningTaskForRecovery,
+  applyFailureFixtureToSession,
+  runFailureRecoveryMatrix,
+} from "./failure-session-recovery";
+export type { SessionRecoveryResult } from "./failure-session-recovery";
+
+export {
   evaluateHashBinding,
   detectSourceChangedAfterReview,
   advanceReviseLoop,
