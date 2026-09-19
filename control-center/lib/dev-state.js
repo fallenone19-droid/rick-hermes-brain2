@@ -36,6 +36,7 @@ function readText(rel) {
 
 /**
  * Read-only Night Shift observability (no authority changes).
+ * Parity with src/lib/rick-night-shift/status.ts fields where durable JSON allows.
  */
 export function loadNightShiftObservability() {
   const session = readJson(
@@ -43,6 +44,9 @@ export function loadNightShiftObservability() {
   );
   const backlog = readText(
     "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
+  );
+  const fingerprints = readJson(
+    "rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json",
   );
   const nsDir = path.join(rickRoot(), "rick/reviews/night-shift");
   let handoffPath = null;
@@ -63,11 +67,30 @@ export function loadNightShiftObservability() {
   }
   const s = session.data || {};
   const tasks = Array.isArray(s.tasks) ? s.tasks : [];
+  const leases = Array.isArray(s.leases) ? s.leases : [];
   const running = tasks.find(
     (t) => t && (t.state === "RUNNING" || t.state === "REPAIRING"),
   );
   const ready = tasks.filter((t) => t && t.state === "READY");
-  const parked = tasks.filter((t) => t && t.state === "PARKED_HUMAN");
+  const parkedFromTasks = tasks
+    .filter((t) => t && t.state === "PARKED_HUMAN")
+    .map((t) => t.taskId)
+    .filter(Boolean);
+  const parkedIds = Array.isArray(s.parkedHumanTaskIds)
+    ? s.parkedHumanTaskIds
+    : [];
+  const parkedUnion = [...new Set([...parkedFromTasks, ...parkedIds])];
+  const activeLeases = leases.filter((l) => l && l.leaseState === "ACTIVE");
+  const fp = fingerprints.data || {};
+  const completedFingerprintCount =
+    typeof fp.fingerprintCount === "number"
+      ? fp.fingerprintCount
+      : Array.isArray(fp.completedPrs)
+        ? fp.completedPrs.length
+        : null;
+  const parkedHumanRefs = Array.isArray(fp.parkedHumanRefs)
+    ? fp.parkedHumanRefs
+    : [];
   return {
     schema: "rick.night-shift.status.v1",
     hourlyPolling: "OFF",
@@ -83,7 +106,7 @@ export function loadNightShiftObservability() {
     openaiReviewId: running?.openaiReviewId || null,
     openaiDecision: running?.openaiDecision || null,
     queueDepthReady: ready.length,
-    queueDepthParkedHuman: parked.length,
+    queueDepthParkedHuman: parkedUnion.length,
     queueDepthBlocked: tasks.filter(
       (t) =>
         t &&
@@ -92,9 +115,7 @@ export function loadNightShiftObservability() {
     completedTaskCount: Array.isArray(s.completedTaskIds)
       ? s.completedTaskIds.length
       : 0,
-    parkedHumanTaskIds: Array.isArray(s.parkedHumanTaskIds)
-      ? s.parkedHumanTaskIds
-      : [],
+    parkedHumanTaskIds: parkedIds,
     blockReasons: tasks
       .filter(
         (t) =>
@@ -105,10 +126,11 @@ export function loadNightShiftObservability() {
       )
       .map((t) => `${t.taskId}:${t.blockReason || t.state}`)
       .slice(0, 20),
-    completedFingerprintCount: null,
-    parkedHumanRefs: Array.isArray(s.walls?.parkedHumanRefs)
-      ? s.walls.parkedHumanRefs
-      : [],
+    completedFingerprintCount,
+    parkedHumanRefs,
+    activeLeaseCount: activeLeases.length,
+    currentLeaseExpiresAt: activeLeases[0]?.expiresAt || null,
+    currentLeasePhase: activeLeases[0]?.currentPhase || null,
     generatedAt: new Date().toISOString(),
     nextSelectedTaskId: ready[0]?.taskId || null,
     walls: s.walls || {
@@ -125,6 +147,7 @@ export function loadNightShiftObservability() {
     handoffPreview,
     backlogPresent: backlog.present,
     backlogPath: backlog.path,
+    fingerprintsMirrorPresent: fingerprints.present,
     note: "Read-only Night Shift observability. HOURLY_POLLING=OFF. No authority expansion.",
   };
 }

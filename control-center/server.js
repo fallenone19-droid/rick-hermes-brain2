@@ -350,6 +350,7 @@ function nightShiftPage(req, res) {
        <div class="card"><h2>Parked</h2><div class="n">${escapeHtml(String(ns.queueDepthParkedHuman ?? 0))}</div></div>
        <div class="card"><h2>Blocked</h2><div class="n">${escapeHtml(String(ns.queueDepthBlocked ?? 0))}</div></div>
        <div class="card"><h2>Done</h2><div class="n">${escapeHtml(String(ns.completedTaskCount ?? 0))}</div></div>
+       <div class="card"><h2>Fingerprints</h2><div class="n">${escapeHtml(String(ns.completedFingerprintCount ?? "—"))}</div></div>
      </div>
      ${kvTable([
        ["Session ID", ns.sessionId],
@@ -363,11 +364,17 @@ function nightShiftPage(req, res) {
        ["PR", ns.currentPr],
        ["OpenAI review", ns.openaiReviewId],
        ["OpenAI decision", ns.openaiDecision],
+       ["Active leases", ns.activeLeaseCount],
+       ["Lease expires", ns.currentLeaseExpiresAt],
+       ["Lease phase", ns.currentLeasePhase],
        ["Next selected", ns.nextSelectedTaskId],
+       ["Parked task ids", (ns.parkedHumanTaskIds || []).join(", ") || "—"],
+       ["Parked registry refs", (ns.parkedHumanRefs || []).join(", ") || "—"],
        ["Block reasons", (ns.blockReasons || []).join("; ") || "—"],
        ["HOURLY_POLLING", ns.hourlyPolling],
        ["Handoff", ns.handoffPath],
        ["Backlog present", ns.backlogPresent ? "YES" : "NO"],
+       ["Fingerprints mirror", ns.fingerprintsMirrorPresent ? "YES" : "NO"],
      ])}
      <h2>Walls</h2>
      ${kvTable([
