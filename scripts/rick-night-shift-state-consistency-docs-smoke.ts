@@ -34,7 +34,7 @@ console.log("ok  durable perf baseline present");
 const range = COMPLETED_FINGERPRINT_REGISTRY.completedPrRange;
 assert.ok(Array.isArray(range) && range.length === 2);
 assert.equal(range[0], 129);
-assert.ok(range[1]! >= 219, `completedPrRange hi ${range[1]} must be >= 219`);
+assert.ok(range[1]! >= 220, `completedPrRange hi ${range[1]} must be >= 220`);
 const fpCount = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length;
 assert.ok(fpCount >= 75, `fingerprint count ${fpCount}`);
 console.log(`ok  live registry completedPrRange=[${range[0]},${range[1]}] count=${fpCount}`);

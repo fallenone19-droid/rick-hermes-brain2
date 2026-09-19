@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO (consumed nsrc_4de36cd84649)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P76-001
+CURRENT_TASK                     = NS-P77-001
 ```
 
 ## Walls (immutable this session)
@@ -47,13 +47,13 @@ DONE:
   NS-P71 — live proof PASS (PROCESS_RESTART_TRIGGER=PASS; #207)
 
 NEEDS_WORK:
-  NS-P75 (IMPLEMENTING) + fallback ladder
+  NS-P77 (IMPLEMENTING) + fallback ladder (P78+)
 
 DONE_THIS_SESSION:
-  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218)
+  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218), NS-P75 (#219), NS-P76 (#220)
 
-CURRENT_TASK = NS-P75-001
-PRS_161_213_FINGERPRINTED = YES (do not rediscover #161–#213 unless REAL_REGRESSION)
+CURRENT_TASK = NS-P77-001
+PRS_161_220_FINGERPRINTED = YES (do not rediscover #161–#220 unless REAL_REGRESSION)
 ```
 
 ## Pre-queue DONE removal
@@ -74,6 +74,35 @@ PRS_161_213_FINGERPRINTED = YES (do not rediscover #161–#213 unless REAL_REGRE
 | PR-65, NS-P2-004, NS-P9-002/004, NS-P17-003, NS-P18-002 | PARKED_HUMAN | registry |
 
 ## Ordered task ledger
+
+### NS-P76-001 — Fingerprint catch-up #217–#219 — DONE
+
+```
+TASK_ID                          = NS-P76-001
+DESCRIPTION                      = Fingerprint catch-up #217–#219; completedPrRange=[129,219]
+STARTING_STATE                   = READY
+FINAL_STATE                      = DONE
+PR                               = 220
+MERGE_COMMIT                     = 39bad352f35ba962a57d23d12a2e1f42d49f0a76
+OPENAI_REVIEW_ID                 = sup_85d3ac2676d79785
+OPENAI_DECISION                  = APPROVE
+HASH_BINDING                     = PASS
+AUTOMERGED                       = YES
+```
+
+### NS-P77-001 — Fingerprint catch-up #220 + smoke soften — RUNNING
+
+```
+TASK_ID                          = NS-P77-001
+DESCRIPTION                      = Fingerprint #220; completedPrRange=[129,220]; soften session-obs to live registry range
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+PHASE                            = IMPLEMENT
+WORKER                           = nsw_p77
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+BRANCH                           = cursor/night-shift-ns-p77-postmerge-fp-catchup-8b32
+```
 
 ### NS-P63-001 — Wire `activeWorkMs` into live agent/pipeline write path — DONE
 
