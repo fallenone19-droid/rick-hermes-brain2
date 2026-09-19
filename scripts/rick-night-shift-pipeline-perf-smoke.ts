@@ -131,6 +131,19 @@ function main() {
   assert.equal(notRepair.reason, "not_in_repair");
   ok("resumePipelineAfterRepair requires REPAIR phase");
 
+  state = createPipelineState();
+  state.sensitiveClass = true;
+  state = advancePipeline(state).state;
+  const sensFail = advancePipeline(state, { failure: "test_fail" });
+  assert.equal(sensFail.state.phase, "REPAIR");
+  const sensResume = resumePipelineAfterRepair(sensFail.state, {
+    reviewedHash: "nope",
+    tipHash: "nope",
+  });
+  assert.equal(sensResume.ok, false);
+  assert.equal(sensResume.reason, "sensitive_human_only");
+  ok("sensitive class cannot resumePipelineAfterRepair");
+
   assert.ok(registrySize() >= 19);
   const bench = benchDiscoveryGuard(1500);
   assert.ok(bench.avgMs < 5, `avgMs too high: ${bench.avgMs}`);
