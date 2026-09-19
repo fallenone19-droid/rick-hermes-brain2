@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 1010829,
+  "activeWorkMs": 1079990,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -71,11 +71,37 @@
     {
       "taskId": "NS-P67-001",
       "description": "Hermes SESSION mirror",
-      "state": "RUNNING",
-      "phase": "IMPLEMENT",
+      "state": "DONE",
+      "phase": "DONE",
       "problemSignature": "night_shift:ns-p67-001",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-ns-p67-hermes-session-mirror-8b32",
+      "currentPr": 210,
+      "headCommit": null,
+      "openaiReviewId": "sup_f4a56b17559f0f0d",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": "0e2f28771da26ffbff1a12c5c2fe2d023d561025",
+      "completionFingerprint": "fp-pr-210",
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T12:29:28.833Z",
+      "updatedAt": "2026-09-19T12:30:37.995Z",
+      "startedAt": "2026-09-19T12:29:28.834Z",
+      "completedAt": "2026-09-19T12:30:37.995Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P68-001",
+      "description": "CC /night-shift continuity observability",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p68-001",
+      "ownerWorkerId": "night-shift-primary",
+      "currentBranch": "cursor/night-shift-ns-p68-cc-continuity-obs-8b32",
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -87,9 +113,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T12:29:28.833Z",
-      "updatedAt": "2026-09-19T12:29:28.834Z",
-      "startedAt": "2026-09-19T12:29:28.834Z",
+      "createdAt": "2026-09-19T12:30:37.997Z",
+      "updatedAt": "2026-09-19T12:30:37.998Z",
+      "startedAt": "2026-09-19T12:30:37.998Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -123,12 +149,24 @@
     {
       "taskId": "NS-P67-001",
       "ownerWorkerId": "night-shift-primary",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T12:29:28.834Z",
       "lastProgressEvent": "2026-09-19T12:29:28.834Z",
       "heartbeatAt": "2026-09-19T12:29:28.834Z",
       "expiresAt": "2026-09-19T12:59:28.834Z",
       "currentBranch": "cursor/night-shift-ns-p67-hermes-session-mirror-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P68-001",
+      "ownerWorkerId": "night-shift-primary",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T12:30:37.998Z",
+      "lastProgressEvent": "2026-09-19T12:30:37.998Z",
+      "heartbeatAt": "2026-09-19T12:30:37.998Z",
+      "expiresAt": "2026-09-19T13:00:37.998Z",
+      "currentBranch": "cursor/night-shift-ns-p68-cc-continuity-obs-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -204,6 +242,36 @@
       "taskId": "NS-P67-001",
       "workerId": "night-shift-primary",
       "detail": "started NS-P67-001"
+    },
+    {
+      "eventId": "evt_1ef824977110",
+      "kind": "TASK_COMPLETED",
+      "at": "2026-09-19T12:30:37.996Z",
+      "taskId": "NS-P67-001",
+      "workerId": "night-shift-primary",
+      "detail": "DONE NS-P67-001"
+    },
+    {
+      "eventId": "evt_1de24fa689c0",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T12:30:37.996Z",
+      "taskId": "NS-P67-001",
+      "detail": "select next after completion"
+    },
+    {
+      "eventId": "evt_8f04a2b673c8",
+      "kind": "QUEUE_MUTATED",
+      "at": "2026-09-19T12:30:37.997Z",
+      "taskId": "NS-P68-001",
+      "detail": "SPAWN admitted NS-P68-001"
+    },
+    {
+      "eventId": "evt_dfe7037f7f6d",
+      "kind": "WORKER_COMPLETED",
+      "at": "2026-09-19T12:30:37.998Z",
+      "taskId": "NS-P68-001",
+      "workerId": "night-shift-primary",
+      "detail": "started NS-P68-001"
     }
   ],
   "parkedHumanTaskIds": [
@@ -214,7 +282,8 @@
   ],
   "completedTaskIds": [
     "NS-P63-001",
-    "NS-P65-001"
+    "NS-P65-001",
+    "NS-P67-001"
   ],
   "skippedAlreadyDone": [
     {

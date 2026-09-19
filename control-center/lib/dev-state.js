@@ -97,13 +97,32 @@ export function loadNightShiftObservability() {
   const parkedHumanRefs = Array.isArray(fp.parkedHumanRefs)
     ? fp.parkedHumanRefs
     : [];
+  const MINIMUM_ACTIVE_WORK_MS = 10 * 60 * 60 * 1000;
+  const activeWorkMs =
+    typeof s.activeWorkMs === "number" ? s.activeWorkMs : null;
+  const activeWorkProgressPct =
+    activeWorkMs == null
+      ? null
+      : Math.min(
+          100,
+          Math.round((activeWorkMs / MINIMUM_ACTIVE_WORK_MS) * 1000) / 10,
+        );
+  const leaseWithoutRunningWarning =
+    activeLeases.length > 0 && !running
+      ? "ACTIVE_LEASE_WITHOUT_RUNNING_TASK"
+      : null;
+  const st = nsState.data || {};
   return {
     schema: "rick.night-shift.status.v1",
     hourlyPolling: "OFF",
     sessionId: s.sessionId || null,
     sessionStatus: s.status || null,
     sessionStart: s.sessionStart || null,
-    activeWorkMs: typeof s.activeWorkMs === "number" ? s.activeWorkMs : null,
+    activeWorkMs,
+    minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+    activeWorkProgressPct,
+    minimumActiveWorkMet:
+      activeWorkMs == null ? null : activeWorkMs >= MINIMUM_ACTIVE_WORK_MS,
     currentTaskId: running?.taskId || null,
     currentPhase: running?.phase || null,
     currentBranch: running?.currentBranch || null,
@@ -135,17 +154,38 @@ export function loadNightShiftObservability() {
     completedFingerprintCount,
     completedPrRange,
     tipStackPr:
-      typeof nsState.data?.TIP_STACK_PR === "number"
-        ? nsState.data.TIP_STACK_PR
-        : null,
+      typeof st.TIP_STACK_PR === "number" ? st.TIP_STACK_PR : null,
     tipStackHead:
-      typeof nsState.data?.TIP_STACK_HEAD === "string"
-        ? nsState.data.TIP_STACK_HEAD
-        : null,
+      typeof st.TIP_STACK_HEAD === "string" ? st.TIP_STACK_HEAD : null,
     mergeStackParked:
-      typeof nsState.data?.MERGE_STACK_PARKED === "string"
-        ? nsState.data.MERGE_STACK_PARKED
+      typeof st.MERGE_STACK_PARKED === "string" ? st.MERGE_STACK_PARKED : null,
+    sourcePrCreation:
+      typeof st.SOURCE_PR_CREATION === "string" ? st.SOURCE_PR_CREATION : null,
+    timerArmed:
+      typeof st.NIGHT_SHIFT_TIMER_ARMED === "string"
+        ? st.NIGHT_SHIFT_TIMER_ARMED
         : null,
+    sessionContinuationTimerAuth:
+      typeof st.SESSION_CONTINUATION_TIMER_AUTH === "string"
+        ? st.SESSION_CONTINUATION_TIMER_AUTH
+        : null,
+    processRestartTrigger:
+      typeof st.PROCESS_RESTART_TRIGGER === "string"
+        ? st.PROCESS_RESTART_TRIGGER
+        : null,
+    nightShiftReadyForUnattended10h:
+      typeof st.NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN === "string"
+        ? st.NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN
+        : null,
+    noIdleDefectStatus:
+      typeof st.NO_IDLE_DEFECT_STATUS === "string"
+        ? st.NO_IDLE_DEFECT_STATUS
+        : null,
+    postBlockResumeDefectStatus:
+      typeof st.POST_BLOCK_RESUME_DEFECT_STATUS === "string"
+        ? st.POST_BLOCK_RESUME_DEFECT_STATUS
+        : null,
+    leaseWithoutRunningWarning,
     parkedHumanRefs,
     activeLeaseCount: activeLeases.length,
     currentLeaseExpiresAt: activeLeases[0]?.expiresAt || null,
