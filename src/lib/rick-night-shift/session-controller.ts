@@ -8,7 +8,7 @@
  * HOURLY_POLLING remains OFF. No authority expansion.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { evaluateSpawnGate, evaluateSpawnGateWithLeases } from "./spawn-gate";
+import { evaluateSpawnGateWithLeases } from "./spawn-gate";
 import { evaluateHashBinding } from "./hash-binding";
 import {
   acquireTaskLease,
