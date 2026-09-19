@@ -226,6 +226,7 @@
     "smoke:rick-night-shift-controller": "npx tsx scripts/rick-night-shift-controller-smoke.ts",
     "smoke:rick-night-shift-post-block-resume": "npx tsx scripts/rick-night-shift-post-block-resume-smoke.ts",
     "smoke:rick-night-shift-cross-process-continuity": "npx tsx scripts/rick-night-shift-cross-process-continuity-smoke.ts",
+    "smoke:rick-night-shift-process-restart-trigger": "npx tsx scripts/rick-night-shift-process-restart-trigger-smoke.ts",
     "smoke:rick-night-shift-failure-fixtures": "npx tsx scripts/rick-night-shift-failure-fixtures-smoke.ts",
     "smoke:rick-night-shift-failure-session-recovery": "npx tsx scripts/rick-night-shift-failure-session-recovery-smoke.ts",
     "smoke:rick-night-shift-hash-obs": "npx tsx scripts/rick-night-shift-hash-obs-smoke.ts",

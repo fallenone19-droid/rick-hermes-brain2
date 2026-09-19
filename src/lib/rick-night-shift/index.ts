@@ -119,6 +119,30 @@ export {
 export type { NightShiftStatusSnapshot } from "./status";
 
 export {
+  RESTART_TRIGGER_CAPABILITY_INVENTORY,
+  makeContinuationEvent,
+  createContinuationStore,
+  loadContinuationStore,
+  saveContinuationStore,
+  commitContinuationEvent,
+  claimContinuationTrigger,
+  buildProcessExitHandoff,
+  needsProcessRestart,
+  bestExistingTrigger,
+  newInfraRequiredForProductionRestart,
+} from "./continuation-trigger";
+export type {
+  ContinuationEventKind,
+  ContinuationEvent,
+  TriggerReceipt,
+  TriggerReceiptStatus,
+  ProcessExitHandoff,
+  RestartTriggerMechanismId,
+  RestartTriggerCapability,
+  ContinuationStore,
+} from "./continuation-trigger";
+
+export {
   createPipelineState,
   advancePipeline,
   resumePipelineAfterRepair,
