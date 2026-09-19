@@ -3,6 +3,8 @@
  * Prefer reusable infrastructure over one-off tests.
  */
 import { createHash } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 
 export type FailureModeKind =
   | "crash_after_claim"
@@ -57,7 +59,8 @@ export function buildFailureFixture(
         ...base,
         kind,
         checkpoint: {
-          tempPath: `/tmp/ns_${taskId}.partial`,
+          // Portable across Linux cloud + Windows Hermes host
+          tempPath: path.join(os.tmpdir(), `ns_${taskId}.partial`),
           durablePath: null,
           bytesWritten: 12,
           expectedBytes: 100,

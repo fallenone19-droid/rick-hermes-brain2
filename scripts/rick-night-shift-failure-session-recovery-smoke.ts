@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   allFailureModeKinds,
@@ -142,6 +143,92 @@ function main() {
   assert.equal(stale.ok, true);
   ok("stale_hash → HALT_RETRY (hash gate fails)");
 
+  // Soft-path kinds that previously only rode the matrix
+  session = seedRunningTaskForRecovery(stale.state, {
+    taskId: "NS-IR",
+    workerId: "nsw_ir1",
+    nowMs,
+  });
+  const ir = applyFailureFixtureToSession(
+    session,
+    buildFailureFixture("invalid_receipt", "NS-IR"),
+    { nowMs },
+  );
+  assert.equal(ir.action, "HALT_RETRY");
+  assert.equal(ir.ok, true);
+  assert.equal(ir.blindRetry, false);
+  assert.match(
+    String(
+      ir.state.tasks.find((t) => t.taskId === "NS-IR")?.diagnostics?.join(",") ||
+        "",
+    ),
+    /invalid_receipt:bad/,
+  );
+  ok("invalid_receipt → HALT_RETRY + diagnostics (not PASS)");
+
+  session = seedRunningTaskForRecovery(ir.state, {
+    taskId: "NS-OAI",
+    workerId: "nsw_oai1",
+    nowMs,
+  });
+  const oai = applyFailureFixtureToSession(
+    session,
+    buildFailureFixture("openai_timeout", "NS-OAI"),
+    { nowMs },
+  );
+  assert.equal(oai.action, "RESUME");
+  assert.equal(oai.ok, true);
+  assert.ok(
+    oai.state.events.some((e) => e.detail.includes("resume_after_openai_timeout")),
+  );
+  ok("openai_timeout → RESUME from review checkpoint (no spawn)");
+
+  session = seedRunningTaskForRecovery(oai.state, {
+    taskId: "NS-API",
+    workerId: "nsw_api1",
+    nowMs,
+  });
+  const api = applyFailureFixtureToSession(
+    session,
+    buildFailureFixture("api_timeout", "NS-API"),
+    { nowMs },
+  );
+  assert.equal(api.action, "RESUME");
+  assert.ok(
+    api.state.events.some((e) => e.detail.includes("resume_after_api_timeout")),
+  );
+  ok("api_timeout → RESUME from last durable event");
+
+  const corr = applyFailureFixtureToSession(
+    api.state,
+    buildFailureFixture("corrupted_state", "NS-API"),
+    { nowMs },
+  );
+  assert.equal(corr.action, "RECONCILE_REQUIRED");
+  assert.equal(corr.reconcileRequired, true);
+  assert.equal(
+    corr.state.tasks.find((t) => t.taskId === "NS-API")?.state,
+    "FAILED_REQUIRES_HUMAN",
+  );
+  ok("corrupted_state → RECONCILE_REQUIRED");
+
+  const rec = applyFailureFixtureToSession(
+    corr.state,
+    buildFailureFixture("reconcile_required", "NS-REC"),
+    { nowMs },
+  );
+  assert.equal(rec.action, "RECONCILE_REQUIRED");
+  assert.equal(rec.blindRetry, false);
+  ok("reconcile_required → stop autonomous mutation");
+
+  // Portable partial path uses os.tmpdir()
+  const pwPortable = buildFailureFixture("partial_write", "NS-PW-PORT");
+  assert.equal(
+    String(pwPortable.checkpoint.tempPath),
+    path.join(os.tmpdir(), "ns_NS-PW-PORT.partial"),
+  );
+  ok("partial_write tempPath uses os.tmpdir (portable)");
+
   // Full matrix — no blind retries
   const fresh = createNightShiftSession({
     sessionId: "ns_failure_matrix",
@@ -158,7 +245,15 @@ function main() {
   for (const r of matrix.results) {
     assert.equal(r.result.blindRetry, false, r.kind);
   }
-  ok("12-kind recovery matrix — no blind retries");
+  const byKind = Object.fromEntries(
+    matrix.results.map((r) => [r.kind, r.result.action]),
+  );
+  assert.equal(byKind.invalid_receipt, "HALT_RETRY");
+  assert.equal(byKind.openai_timeout, "RESUME");
+  assert.equal(byKind.api_timeout, "RESUME");
+  assert.equal(byKind.corrupted_state, "RECONCILE_REQUIRED");
+  assert.equal(byKind.reconcile_required, "RECONCILE_REQUIRED");
+  ok("12-kind recovery matrix — deep action assertions");
 
   console.log(`\n=== night-shift failure-session-recovery smoke PASS (${passed}) ===`);
   console.log("FAILURE_SESSION_RECOVERY = PASS");
