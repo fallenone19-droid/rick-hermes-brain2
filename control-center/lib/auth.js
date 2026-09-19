@@ -259,7 +259,7 @@ export function clearLoginFailures(ip) {
   getDbInternal().prepare("DELETE FROM login_attempts WHERE ip = ?").run(ip);
 }
 
-export function tryLogin(req, res, password) {
+export function tryLogin(req, res, password, opts = {}) {
   const ip = clientIp(req);
   if (!loginAllowed(ip)) {
     writeAudit({ actor: "anonymous", action: "LOGIN_LOCKED", ip });
@@ -272,7 +272,13 @@ export function tryLogin(req, res, password) {
     return { ok: false, reason: "INVALID" };
   }
   clearLoginFailures(ip);
-  issueSession(res, req);
+  // TI-C5: tenant bind only via server opts (never body). Default LEGACY_UNBOUND.
+  issueSession(res, req, {
+    tenantContext: opts.tenantContext,
+    allowLegacyUnbound:
+      opts.allowLegacyUnbound === true ||
+      (opts.tenantContext == null && opts.allowLegacyUnbound !== false),
+  });
   writeAudit({ actor: "michael", action: "LOGIN_OK", ip });
   return { ok: true, reason: "OK" };
 }

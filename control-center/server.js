@@ -20,9 +20,7 @@ import {
   completeSetup,
   clearSessionCookie,
   getSession,
-  listSessions,
   revokeSession,
-  revokeAllSessions,
   rejectClientRoleEscalation,
   rejectClientTenantForge,
   buildAuthenticatedIngressIdentity,
@@ -30,18 +28,32 @@ import {
 import { layout, emptyState, kvTable } from "./lib/layout.js";
 import {
   createTask,
-  listTasks,
-  updateTaskStatus,
   createProject,
-  listProjects,
 } from "./lib/tasks.js";
 import {
   createTaskCommand,
-  listTaskCommands,
   advanceTaskCommand,
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
-import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
+import { writeAudit } from "./lib/audit.js";
+import {
+  listTasksForTenant,
+  listProjectsForTenant,
+  listTaskCommandsForTenant,
+  requireTaskCommandForTenant,
+  updateTaskStatusForTenant,
+  listAuditForTenant,
+  listReceiptsForTenant,
+  listReceiptsForTenantFiltered,
+  listSessionsForTenant,
+  revokeSessionForTenant,
+  revokeAllSessionsForTenant,
+} from "./lib/c4-access.js";
+import {
+  bindCcRequestTenant,
+  buildLoginTenantContext,
+  sanitizeCcErrorMessage,
+} from "./lib/c5-tenant-context.js";
 import {
   loadDevelopmentSnapshot,
   loadLiveOpsPayload,
@@ -125,9 +137,40 @@ function requireAuth(req, res) {
     return false;
   }
   // C2A: attach ephemeral authenticated ingress identity (not sealed context).
-  // Sealed bind occurs via bindAuthenticatedIngress in TS orchestration.
-  // /api/health is handled before requireAuth and stays unbound.
   req.rickC2aIngress = buildAuthenticatedIngressIdentity(req);
+  // TI-C5: sealed tenant bind for CC visibility — never from body/query.
+  const bound = bindCcRequestTenant(req);
+  if (!bound.ok) {
+    send(res, 403, `Tenant Isolation C5: ${bound.code}`);
+    return false;
+  }
+  req.rickC5 = bound;
+  return true;
+}
+
+function c5Opts(req) {
+  return req.rickC5?.opts || { tenantId: null, binding: "LEGACY_UNBOUND", tenantContext: null };
+}
+
+function c5Context(req) {
+  return req.rickC5?.context || null;
+}
+
+function c5AllowLegacy(req) {
+  return req.rickC5?.allowLegacyUnbound === true;
+}
+
+function attachC5Api(req, res) {
+  if (!isBrowserAuthed(req)) {
+    send(res, 401, { ok: false, error: "auth_required" });
+    return false;
+  }
+  const bound = bindCcRequestTenant(req);
+  if (!bound.ok) {
+    send(res, 403, { ok: false, error: "tenant_context_required", code: bound.code });
+    return false;
+  }
+  req.rickC5 = bound;
   return true;
 }
 
@@ -162,7 +205,7 @@ function taskListHtml(tasks) {
 }
 
 function taskCommandPage(req, res, flash = "") {
-  const commands = listTaskCommands();
+  const commands = listTaskCommandsForTenant(c5Opts(req));
   const list = commands.length
     ? `<div class="list">${commands
         .map((c) => {
@@ -214,9 +257,10 @@ function taskCommandPage(req, res, flash = "") {
 
 function homePage(req, res) {
   const snap = loadDevelopmentSnapshot();
-  const inbox = listTasks("inbox").length;
-  const queued = listTasks("queued").length;
-  const active = listTasks("active").length;
+  const opts = c5Opts(req);
+  const inbox = listTasksForTenant({ ...opts, status: "inbox" }).length;
+  const queued = listTasksForTenant({ ...opts, status: "queued" }).length;
+  const active = listTasksForTenant({ ...opts, status: "active" }).length;
   page(
     req,
     res,
@@ -412,8 +456,9 @@ function nightShiftPage(req, res) {
 }
 
 function inboxPage(req, res, flash) {
-  const tasks = listTasks("inbox");
-  const projects = listProjects();
+  const opts = c5Opts(req);
+  const tasks = listTasksForTenant({ ...opts, status: "inbox" });
+  const projects = listProjectsForTenant(opts);
   page(
     req,
     res,
@@ -450,7 +495,7 @@ function inboxPage(req, res, flash) {
 }
 
 function queuePage(req, res, flash) {
-  const tasks = listTasks("queued");
+  const tasks = listTasksForTenant({ ...c5Opts(req), status: "queued" });
   page(
     req,
     res,
@@ -480,7 +525,7 @@ function jobsPage(req, res) {
     "Active Jobs",
     `<h1>Active Jobs</h1>
      <p class="lede">Currently running Control Center tasks (not Cursor agents).</p>
-     ${taskListHtml(listTasks("active"))}`,
+     ${taskListHtml(listTasksForTenant({ ...c5Opts(req), status: "active" }))}`,
   );
 }
 
@@ -602,9 +647,11 @@ function auditDetailPage(req, res, stageId, flash = "") {
         `<li><span class="id">${escapeHtml(a.id)}</span> · ${escapeHtml(a.status)} · ${escapeHtml(a.createdAt)}<br/>${escapeHtml(a.question)}</li>`,
     )
     .join("");
-  const receipts = listReceipts(40)
-    .filter((r) => String(r.target || "").includes(stageId) || String(r.detail || "").includes(stageId))
-    .slice(0, 12)
+  const receipts = listReceiptsForTenantFiltered({
+    ...c5Opts(req),
+    stageId,
+    limit: 12,
+  })
     .map(
       (r) =>
         `<li><code>${escapeHtml(r.id)}</code> · ${escapeHtml(r.action)} · req=${r.requested ? "Y" : "N"} att=${r.attempted ? "Y" : "N"} ver=${r.verified ? "Y" : "N"}</li>`,
@@ -660,7 +707,7 @@ function auditDetailPage(req, res, stageId, flash = "") {
 }
 
 function projectsPage(req, res, flash) {
-  const projects = listProjects();
+  const projects = listProjectsForTenant(c5Opts(req));
   page(
     req,
     res,
@@ -809,7 +856,7 @@ function tenantIsolationPage(req, res) {
 }
 
 function logsPage(req, res) {
-  const events = listAudit(80);
+  const events = listAuditForTenant({ ...c5Opts(req), limit: 80 });
   page(
     req,
     res,
@@ -830,7 +877,7 @@ function logsPage(req, res) {
 }
 
 function receiptsPage(req, res) {
-  const rows = listReceipts(80);
+  const rows = listReceiptsForTenant({ ...c5Opts(req) }).slice(0, 80);
   page(
     req,
     res,
@@ -857,7 +904,7 @@ function receiptsPage(req, res) {
 }
 
 function settingsPage(req, res, flash) {
-  const sessions = listSessions();
+  const sessions = listSessionsForTenant(c5Opts(req));
   const current = getSession(req);
   page(
     req,
@@ -917,20 +964,21 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/api/task-commands" && method === "GET") {
-    if (!isBrowserAuthed(req)) {
-      send(res, 401, { ok: false, error: "auth_required" });
-      return;
-    }
-    send(res, 200, { ok: true, commands: listTaskCommands() });
+    if (!attachC5Api(req, res)) return;
+    send(res, 200, { ok: true, commands: listTaskCommandsForTenant(c5Opts(req)) });
     return;
   }
 
   if (p === "/api/live" && method === "GET") {
-    if (!isBrowserAuthed(req)) {
-      send(res, 401, { ok: false, error: "auth_required" });
-      return;
-    }
-    send(res, 200, loadLiveOpsPayload());
+    if (!attachC5Api(req, res)) return;
+    // Host-ops snapshot only — no tenant DB dump (C5-T22).
+    const payload = loadLiveOpsPayload();
+    send(res, 200, {
+      ...payload,
+      tenantMode: req.rickC5.mode,
+      tenantScoped: true,
+      // never include cross-tenant task/receipt lists here
+    });
     return;
   }
 
@@ -996,7 +1044,20 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/login" && method === "POST") {
     const body = await readBody(req);
-    const r = tryLogin(req, res, body.password);
+    // C2A forge reject on login body (tenant keys)
+    const forge = rejectClientTenantForge(body || {});
+    if (!forge.ok) {
+      send(res, 403, `Tenant Isolation C2A: ${forge.reason}`);
+      return;
+    }
+    let loginOpts;
+    try {
+      loginOpts = buildLoginTenantContext();
+    } catch (e) {
+      send(res, 403, sanitizeCcErrorMessage(e));
+      return;
+    }
+    const r = tryLogin(req, res, body.password, loginOpts);
     if (!r.ok) {
       send(res, 401, layout({ title: "Sign in", body: `<h1>Sign in</h1><p class="bad">${escapeHtml(r.reason)}</p>` }));
       return;
@@ -1083,6 +1144,8 @@ const server = http.createServer(async (req, res) => {
       const cmd = createTaskCommand({
         rawText: body.raw_text,
         projectId: body.project_id || null,
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
       });
       writeAudit({
         actor: "michael",
@@ -1090,36 +1153,41 @@ const server = http.createServer(async (req, res) => {
         target: cmd.id,
         detail: cmd.sensitivity,
         ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
       });
       const flash = cmd.humanAttentionRequired
         ? `Submitted ${cmd.id} — HUMAN ATTENTION REQUIRED (${cmd.human_attention_reason})`
         : `Submitted ${cmd.id} · lifecycle ${cmd.lifecycle}`;
       taskCommandPage(req, res, flash);
     } catch (e) {
-      taskCommandPage(req, res, e instanceof Error ? e.message : String(e));
+      taskCommandPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
     }
     return;
   }
   if (p === "/tasks/command/advance" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const cmd = advanceTaskCommand(body.command_id, {
-      openAiDecision: body.openai_decision || "approve",
-      testsPass: body.tests_pass !== "false",
-    });
+    const gated = requireTaskCommandForTenant(body.command_id, c5Opts(req));
+    const cmd = gated
+      ? advanceTaskCommand(body.command_id, {
+          openAiDecision: body.openai_decision || "approve",
+          testsPass: body.tests_pass !== "false",
+        })
+      : null;
     writeAudit({
       actor: "michael",
       action: "TASK_COMMAND_ADVANCE",
-      target: cmd?.id || body.command_id,
-      detail: cmd?.lifecycle || "missing",
+      target: cmd?.id || "denied",
+      detail: cmd?.lifecycle || "not_found",
       ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
     });
     taskCommandPage(
       req,
       res,
-      cmd
-        ? `Advanced ${cmd.id} → ${cmd.lifecycle}`
-        : `Command not found: ${body.command_id}`,
+      cmd ? `Advanced ${cmd.id} → ${cmd.lifecycle}` : "Not found",
     );
     return;
   }
@@ -1132,28 +1200,34 @@ const server = http.createServer(async (req, res) => {
         title: body.title,
         notes: body.notes,
         projectId: body.project_id || null,
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
       });
       writeAudit({
         actor: "michael",
         action: "TASK_CREATE",
         target: t.id,
         ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
       });
       inboxPage(req, res, `Created ${t.id}`);
     } catch (e) {
-      inboxPage(req, res, e instanceof Error ? e.message : String(e));
+      inboxPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
     }
     return;
   }
   if (p === "/inbox/queue" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const t = updateTaskStatus(body.task_id, "queued");
+    const t = updateTaskStatusForTenant(body.task_id, "queued", c5Opts(req));
     writeAudit({
       actor: "michael",
       action: "TASK_QUEUE",
-      target: t?.id || body.task_id,
+      target: t?.id || "denied",
       ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
     });
     redirect(res, t ? "/queue" : "/inbox");
     return;
@@ -1162,12 +1236,14 @@ const server = http.createServer(async (req, res) => {
   if (p === "/queue/activate" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const t = updateTaskStatus(body.task_id, "active");
+    const t = updateTaskStatusForTenant(body.task_id, "active", c5Opts(req));
     writeAudit({
       actor: "michael",
       action: "TASK_ACTIVATE",
-      target: t?.id || body.task_id,
+      target: t?.id || "denied",
       ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
     });
     redirect(res, t ? "/jobs" : "/queue");
     return;
@@ -1184,6 +1260,8 @@ const server = http.createServer(async (req, res) => {
       actor: "michael",
       ip: clientIp(req),
       stage: stageFlagsForApprove(body.stage_id),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
     });
     const flash = result.ok
       ? `APPROVE consumed (${result.receipt?.id}) requested/attempted/verified`
@@ -1232,10 +1310,15 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
     try {
-      const p0 = createProject({ name: body.name, notes: body.notes });
+      const p0 = createProject({
+        name: body.name,
+        notes: body.notes,
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
       projectsPage(req, res, `Created ${p0.id}`);
     } catch (e) {
-      projectsPage(req, res, e instanceof Error ? e.message : String(e));
+      projectsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
     }
     return;
   }
@@ -1246,17 +1329,31 @@ const server = http.createServer(async (req, res) => {
   if (p === "/settings/revoke" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    revokeSession(body.sid);
-    writeAudit({ actor: "michael", action: "SESSION_REVOKE", target: body.sid, ip: clientIp(req) });
-    settingsPage(req, res, "Session revoked");
+    const ok = revokeSessionForTenant(body.sid, c5Opts(req));
+    writeAudit({
+      actor: "michael",
+      action: "SESSION_REVOKE",
+      target: ok ? body.sid : "denied",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    settingsPage(req, res, ok ? "Session revoked" : "Not found");
     return;
   }
   if (p === "/settings/signout-all" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    revokeAllSessions();
+    const scope = revokeAllSessionsForTenant(c5Opts(req));
     clearSessionCookie(res, req);
-    writeAudit({ actor: "michael", action: "SIGNOUT_ALL", ip: clientIp(req) });
+    writeAudit({
+      actor: "michael",
+      action: "SIGNOUT_ALL",
+      detail: scope.revokedScope,
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
     redirect(res, "/login");
     return;
   }

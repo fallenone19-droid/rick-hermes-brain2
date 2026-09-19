@@ -543,7 +543,7 @@ async function main() {
     locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED" &&
       locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "APPROVED" &&
       locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED" &&
-      locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED" &&
+      locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
       locks.TI_D_DATA_MIGRATION === "PASS" &&
       locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
       locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
@@ -913,7 +913,7 @@ async function main() {
     "60 C4 APPROVED (resource access wrappers)",
   );
   assert(
-    locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED",
+    locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED",
     "61 C5 remains locked",
   );
   assert(
