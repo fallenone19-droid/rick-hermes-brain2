@@ -107,6 +107,9 @@ export {
   advancePipeline,
   resumePipelineAfterRepair,
   runOrdinaryPipelineHappyPath,
+  mapPipelineFailureToFixtureKind,
+  bridgePipelineFailureToSession,
+  mapFixtureKindToPipelineFailure,
 } from "./pipeline";
 export type {
   PipelineStep,

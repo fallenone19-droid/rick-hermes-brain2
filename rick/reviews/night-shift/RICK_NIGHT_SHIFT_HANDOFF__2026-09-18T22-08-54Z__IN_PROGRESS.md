@@ -546,11 +546,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P42-001
 DESCRIPTION                      = Portable partial_write path; deep asserts for soft kinds; invalid_receipt diagnostics
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-failure-mode-harden-8b32
+PR                               = 184
+HEAD                             = 589bc75212c139d06d5aff87a29dc4b53d5ab658
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_85b6330673aa6810
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 1c8ec093f397cb5d127ffe69d661e6266ac457b9d2aaf93ac937ac592bb5af10
+FINAL_DIFF_HASH                  = 1c8ec093f397cb5d127ffe69d661e6266ac457b9d2aaf93ac937ac592bb5af10
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (14)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P43-001 — Pipeline↔failure-fixture bridge + runbook (Phases 6/8/13)
+
+```
+TASK_ID                          = NS-P43-001
+DESCRIPTION                      = mapPipelineFailureToFixtureKind + bridgePipelineFailureToSession; runbook WithLeases/reclaim_before_admit
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-pipeline-failure-bridge-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (14)
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (13) + runbook-recovery-docs PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

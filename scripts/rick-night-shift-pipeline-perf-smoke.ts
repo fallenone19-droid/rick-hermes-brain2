@@ -5,10 +5,17 @@
 import assert from "node:assert/strict";
 import {
   advancePipeline,
+  bridgePipelineFailureToSession,
   createPipelineState,
+  mapFixtureKindToPipelineFailure,
+  mapPipelineFailureToFixtureKind,
   resumePipelineAfterRepair,
   runOrdinaryPipelineHappyPath,
 } from "../src/lib/rick-night-shift/pipeline";
+import {
+  createNightShiftSession,
+  seedRunningTaskForRecovery,
+} from "../src/lib/rick-night-shift";
 import {
   benchDiscoveryGuard,
   benchTaskIdIndex,
@@ -143,6 +150,34 @@ function main() {
   assert.equal(sensResume.ok, false);
   assert.equal(sensResume.reason, "sensitive_human_only");
   ok("sensitive class cannot resumePipelineAfterRepair");
+
+  // Pipeline ↔ failure-fixture bridge (single recovery story)
+  assert.equal(mapPipelineFailureToFixtureKind("hash_mismatch"), "stale_hash");
+  assert.equal(mapPipelineFailureToFixtureKind("merge_conflict"), "merge_conflict");
+  assert.equal(mapPipelineFailureToFixtureKind("postmerge_fail"), "unknown_effect");
+  assert.equal(mapFixtureKindToPipelineFailure("stale_hash"), "hash_mismatch");
+  assert.equal(mapFixtureKindToPipelineFailure("partial_write"), null);
+  let sess = createNightShiftSession({
+    sessionId: "ns_pipe_bridge",
+    sessionStart: "2026-09-18T22:08:54.000Z",
+    startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
+  });
+  const nowMs = Date.parse("2026-09-18T23:10:00.000Z");
+  sess = seedRunningTaskForRecovery(sess, {
+    taskId: "NS-BRIDGE",
+    workerId: "nsw_br",
+    nowMs,
+  });
+  const bridged = bridgePipelineFailureToSession(
+    sess,
+    "NS-BRIDGE",
+    "hash_mismatch",
+    { nowMs },
+  );
+  assert.equal(bridged.fixtureKind, "stale_hash");
+  assert.equal(bridged.action, "HALT_RETRY");
+  assert.equal(bridged.blindRetry, false);
+  ok("pipeline failure bridges to session recovery (hash_mismatch→stale_hash)");
 
   assert.ok(registrySize() >= 19);
   const bench = benchDiscoveryGuard(1500);
