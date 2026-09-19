@@ -1,6 +1,6 @@
 # Night Shift Active Backlog (session 2026-09-19T12:12:38Z)
 
-**Updated:** `2026-09-19T13:15:00Z`  
+**Updated:** `2026-09-19T13:25:00Z`  
 **Session:** `night-shift__2026-09-19T12-12-38Z`  
 **Starting main:** `286fea766768a0599d6b3cd5d73b43e79c7ccf70`  
 **Current main:** `39bad352f35ba962a57d23d12a2e1f42d49f0a76`  
@@ -11,14 +11,14 @@
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P77-001`
+**CURRENT_TASK_ID:** `NS-P78-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P77-001** | **RUNNING** | Fingerprint catch-up #220 + soften brittle range smokes |
-| (fallback) | READY | P78 session hygiene → P79 continuation wire → … |
+| **NS-P78-001** | **RUNNING** | Session hygiene: DONE phase + RUNNING↔lease |
+| (fallback) | READY | P79 continuation wire → P80 lease heartbeat → … |
 
 ## Removed as already DONE (do not rediscover)
 
