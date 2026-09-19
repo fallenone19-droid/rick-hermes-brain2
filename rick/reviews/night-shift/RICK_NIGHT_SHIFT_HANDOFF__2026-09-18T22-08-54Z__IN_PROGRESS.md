@@ -282,11 +282,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P30-001
 DESCRIPTION                      = Prove heartbeatLease renews owner; rejects non-owner heartbeat/release
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-lease-heartbeat-8b32
+PR                               = 172
+HEAD                             = 1f74a1970e056ba08b15c3c6bb7740603ecfefaf
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_548c348c6a9dd4f3
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = c95089ac1e8affcb7ad20b403c9821397cc8913fcd89f007df5db11ed462d022
+FINAL_DIFF_HASH                  = c95089ac1e8affcb7ad20b403c9821397cc8913fcd89f007df5db11ed462d022
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (32)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P31-001 — Partial-write discard + repair integration (Phases 4/8)
+
+```
+TASK_ID                          = NS-P31-001
+DESCRIPTION                      = partial_write recovery discards temp file then beginRepair same candidate
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-partial-write-recovery-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-controller PASS (32)
+TESTS                            = smoke:rick-night-shift-failure-session-recovery PASS (8)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

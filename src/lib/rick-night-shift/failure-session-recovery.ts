@@ -2,6 +2,7 @@
  * Map failure-mode fixtures onto real Night Shift session/lease recovery.
  * Never blind-retries unknown effects. No live remote mutation.
  */
+import fs from "node:fs";
 import {
   applyFailureRecovery,
   buildFailureFixture,
@@ -185,6 +186,16 @@ export function applyFailureFixtureToSession(
         reconcileRequired: false,
       };
     }
+    if (fixture.kind === "partial_write") {
+      const tempPath = String(fixture.checkpoint.tempPath || "");
+      if (tempPath && fs.existsSync(tempPath)) {
+        try {
+          fs.unlinkSync(tempPath);
+        } catch {
+          /* best-effort discard */
+        }
+      }
+    }
     const repaired = beginRepair(state, {
       taskId: fixture.taskId,
       workerId,
@@ -197,7 +208,10 @@ export function applyFailureFixtureToSession(
       ok:
         repaired.tasks.find((t) => t.taskId === fixture.taskId)?.state ===
         "REPAIRING",
-      detail: fixture.detail,
+      detail:
+        fixture.kind === "partial_write"
+          ? "discarded partial temp; same-candidate repair"
+          : fixture.detail,
       reconcileRequired: false,
     };
   }
