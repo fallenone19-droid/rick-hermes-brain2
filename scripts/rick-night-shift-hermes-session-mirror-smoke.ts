@@ -14,7 +14,6 @@ assert.ok(
   s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
   `sessionStatus must be ACTIVE or PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
 );
-assert.ok(s.currentTaskId);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
@@ -42,15 +41,20 @@ const hermesBacklogMd = fs.readFileSync(
   ".hermes/development/night-shift/NIGHT_SHIFT_BACKLOG.md",
   "utf8",
 );
-const tipKey = String(s.currentTaskId).replace(/-001$/, "");
-assert.match(hermesBacklogMd, new RegExp(tipKey));
 assert.doesNotMatch(
   hermesBacklogMd,
   /NS-P13-001 \| Control Deck/,
   "must not rediscover NS-P13-001 as parked",
 );
 assert.match(hermesBacklogMd, /fp-pr-146/);
-console.log("ok  hermes BACKLOG mirrors ACTIVE tip; NS-P13-001 not rediscovered");
+if (s.currentTaskId) {
+  const tipKey = String(s.currentTaskId).replace(/-001$/, "");
+  assert.match(hermesBacklogMd, new RegExp(tipKey));
+} else {
+  assert.equal(stateRick.POST_BLOCK_RESUME_DEFECT_STATUS, "FIXED");
+  assert.match(hermesBacklogMd, /fp-pr-203|NS-P61/);
+}
+console.log("ok  hermes BACKLOG mirrors tip or post-#203 FIXED closeout; NS-P13-001 not rediscovered");
 
 const hermesBacklogJson = JSON.parse(
   fs.readFileSync(
