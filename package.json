@@ -246,6 +246,8 @@
     "smoke:rick-night-shift-lease-heartbeat": "npx tsx scripts/rick-night-shift-lease-heartbeat-smoke.ts",
     "smoke:rick-ti-d6c-packet-completeness": "npx tsx scripts/rick-ti-d6c-packet-completeness-smoke.ts",
     "smoke:rick-ti-d6d-packet-completeness": "npx tsx scripts/rick-ti-d6d-packet-completeness-smoke.ts",
+    "smoke:rick-ti-d6e-packet-completeness": "npx tsx scripts/rick-ti-d6e-packet-completeness-smoke.ts",
+    "rick:ti-d6e-final-decision-readonly-dry-run": "npx tsx scripts/rick-ti-d6e-final-decision-readonly-dry-run.ts",
     "smoke:rick-ti-d6c-live": "npx tsx scripts/rick-ti-d6c-live-smoke.ts",
     "smoke:rick-ti-d6d-live": "npx tsx scripts/rick-ti-d6d-live-smoke.ts",
     "rick:ti-d6d-live-execution": "npx tsx scripts/rick-ti-d6d-live-execution.ts",
