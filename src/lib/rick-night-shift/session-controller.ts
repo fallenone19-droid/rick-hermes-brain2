@@ -144,6 +144,26 @@ export function admitCandidate(
   action: string;
   task: NightShiftTask | null;
 } {
+  // Reclaim time-expired ACTIVE leases BEFORE spawn-gate evaluation.
+  // Without this, findActiveLeaseForTask returns null (expired) while the
+  // lease row stays ACTIVE → SPAWN can create a second mutation owner.
+  {
+    const reclaimed = reclaimAbandonedWorkers(state, candidate.nowMs);
+    state = reclaimed.state;
+    if (reclaimed.reclaimed.length > 0) {
+      state = {
+        ...state,
+        duplicatePreventionEvents: [
+          ...state.duplicatePreventionEvents,
+          {
+            at: nowIso(candidate.nowMs),
+            detail: `reclaim_before_admit: ${reclaimed.reclaimed.join(",")}`,
+          },
+        ],
+      };
+    }
+  }
+
   const existing = state.tasks.find((t) => t.taskId === candidate.taskId);
   if (existing && existing.state !== "DONE" && existing.state !== "COMPLETED") {
     state = {

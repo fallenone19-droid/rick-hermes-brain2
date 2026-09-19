@@ -480,11 +480,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P39-001
 DESCRIPTION                      = Sync SESSION.json + ACTIVE_BACKLOG to tip #180; obs-sync smoke asserts NS-P39
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-backlog-stack-sync-8b32
+PR                               = 181
+HEAD                             = b135b579f281b6eb9262d3a58ba4e8beca14f1cf
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_8126f59a57cdb2ac
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 93fa131ccd9f9e65e7ee69aeae21d5d6088be0407eddcdf5093054023545c37f
+FINAL_DIFF_HASH                  = 93fa131ccd9f9e65e7ee69aeae21d5d6088be0407eddcdf5093054023545c37f
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-session-obs-sync PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P40-001 — Reclaim-before-admit expired ACTIVE lease (Phases 2–3)
+
+```
+TASK_ID                          = NS-P40-001
+DESCRIPTION                      = admitCandidate reclaimAbandonedWorkers before spawn-gate (no stale ACTIVE owner)
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-reclaim-before-admit-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-session-obs-sync PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (35)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
