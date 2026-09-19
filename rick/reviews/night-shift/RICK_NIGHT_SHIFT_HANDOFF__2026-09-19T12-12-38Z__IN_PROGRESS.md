@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO (consumed nsrc_4de36cd84649)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P78-001
+CURRENT_TASK                     = NS-P79-001
 ```
 
 ## Walls (immutable this session)
@@ -52,7 +52,7 @@ NEEDS_WORK:
 DONE_THIS_SESSION:
   NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218), NS-P75 (#219), NS-P76 (#220)
 
-CURRENT_TASK = NS-P78-001
+CURRENT_TASK = NS-P79-001
 PRS_161_220_FINGERPRINTED = YES (do not rediscover #161–#220 unless REAL_REGRESSION)
 ```
 
@@ -103,7 +103,29 @@ HASH_BINDING = PASS
 AUTOMERGED = YES
 ```
 
-### NS-P78-001 — Session hygiene (DONE phase + RUNNING↔lease) — RUNNING
+### NS-P78-001 — Session hygiene (DONE phase + RUNNING↔lease) — DONE
+
+```
+TASK_ID = NS-P78-001
+FINAL_STATE = DONE
+PR = 222
+MERGE_COMMIT = ace511d0b4f629c7cba46f7fa21d1049ae50af06
+OPENAI_REVIEW_ID = sup_150d9b392b2fcd5b
+OPENAI_DECISION = APPROVE
+HASH_BINDING = PASS
+AUTOMERGED = YES
+```
+
+### NS-P79-001 — Continuation wire (TASK_COMPLETED → store) — RUNNING
+
+```
+TASK_ID = NS-P79-001
+DESCRIPTION = persistTaskCompletedContinuation into completeTaskAndPersist
+FINAL_STATE = RUNNING
+BRANCH = cursor/night-shift-ns-p79-continuation-wire-8b32
+AUTOMERGE_ELIGIBLE = YES
+```
+
 
 ```
 TASK_ID                          = NS-P78-001

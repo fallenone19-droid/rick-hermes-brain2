@@ -120,6 +120,7 @@ function main() {
     reviewedDiffHash: "abc",
     finalDiffHash: "abc",
     nowMs: t1,
+    continuationStorePath: path.join(dir, "RICK_NIGHT_SHIFT_CONTINUATION.json"),
   });
   assert.equal(persisted.saved, true, persisted.reason);
   assert.equal(persisted.activeWorkMsDelta, 2.5 * 60 * 60 * 1000);

@@ -249,6 +249,82 @@ export function createContinuationStore(sessionId: string): ContinuationStore {
   };
 }
 
+/** Canonical + Hermes mirror paths for the durable continuation store. */
+export function defaultContinuationStorePaths(repoRoot = process.cwd()): {
+  canonical: string;
+  hermesMirror: string;
+} {
+  return {
+    canonical: path.join(
+      repoRoot,
+      "rick/reviews/night-shift/RICK_NIGHT_SHIFT_CONTINUATION.json",
+    ),
+    hermesMirror: path.join(
+      repoRoot,
+      ".hermes/development/night-shift/RICK_NIGHT_SHIFT_CONTINUATION.json",
+    ),
+  };
+}
+
+/**
+ * NS-P79: commit TASK_COMPLETED into the durable continuation store.
+ * Does NOT arm PROCESS_RESTART_TRIGGER / timers. Idempotent by key.
+ */
+export function persistTaskCompletedContinuation(opts: {
+  session: NightShiftSessionState;
+  taskId: string;
+  workerId?: string | null;
+  storePath?: string;
+  repoRoot?: string;
+}): {
+  ok: boolean;
+  duplicate: boolean;
+  eventId: string | null;
+  reason: string;
+  path: string;
+} {
+  const paths = defaultContinuationStorePaths(opts.repoRoot);
+  const storePath = opts.storePath || paths.canonical;
+  let store =
+    loadContinuationStore(storePath) ||
+    loadContinuationStore(paths.hermesMirror) ||
+    createContinuationStore(opts.session.sessionId);
+
+  if (store.sessionId !== opts.session.sessionId) {
+    store = createContinuationStore(opts.session.sessionId);
+  }
+
+  const event = makeContinuationEvent({
+    sessionId: opts.session.sessionId,
+    kind: "TASK_COMPLETED",
+    continuationGeneration: store.continuationGeneration,
+    taskId: opts.taskId,
+    workerLeaseId: opts.workerId ?? null,
+    detail: `TASK_COMPLETED ${opts.taskId}`,
+  });
+  const committed = commitContinuationEvent(store, event);
+  const saved = saveContinuationStore(storePath, committed.store);
+  if (saved.ok) {
+    // Best-effort mirror when writing canonical
+    if (storePath === paths.canonical) {
+      saveContinuationStore(paths.hermesMirror, committed.store);
+    } else if (storePath === paths.hermesMirror) {
+      saveContinuationStore(paths.canonical, committed.store);
+    }
+  }
+  return {
+    ok: saved.ok,
+    duplicate: committed.duplicate,
+    eventId: committed.event.eventId,
+    reason: saved.ok
+      ? committed.duplicate
+        ? "duplicate_committed"
+        : "committed"
+      : saved.reason,
+    path: storePath,
+  };
+}
+
 export function loadContinuationStore(filePath: string): ContinuationStore | null {
   if (!fs.existsSync(filePath)) return null;
   try {

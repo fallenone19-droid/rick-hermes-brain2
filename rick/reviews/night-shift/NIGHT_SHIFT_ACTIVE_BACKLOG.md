@@ -11,14 +11,14 @@
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P78-001`
+**CURRENT_TASK_ID:** `NS-P79-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P78-001** | **RUNNING** | Session hygiene: DONE phase + RUNNING↔lease |
-| (fallback) | READY | P79 continuation wire → P80 lease heartbeat → … |
+| **NS-P79-001** | **RUNNING** | Continuation wire: TASK_COMPLETED → durable store |
+| (fallback) | READY | P80 lease heartbeat → P81 CC parity → … → … |
 
 ## Removed as already DONE (do not rediscover)
 

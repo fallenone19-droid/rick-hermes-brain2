@@ -13,6 +13,7 @@ import {
   reconcileActiveSession,
   type FallbackCandidate,
 } from "./session-controller";
+import { persistTaskCompletedContinuation } from "./continuation-trigger";
 
 export type NightShiftStatusSnapshot = {
   schema: "rick.night-shift.status.v1";
@@ -477,11 +478,16 @@ export function completeTaskAndPersist(opts: {
   /** Explicit accrual; when omitted, accrues from task.startedAt. */
   activeWorkMsDelta?: number;
   nowMs?: number;
+  /** Skip durable continuation commit (tests). Default: commit. */
+  skipContinuationCommit?: boolean;
+  continuationStorePath?: string;
 }): {
   session: NightShiftSessionState;
   saved: boolean;
   activeWorkMsDelta: number;
   reason: string;
+  continuationEventId: string | null;
+  continuationCommitReason: string | null;
 } {
   const before = opts.session.activeWorkMs;
   const next = completeTask(opts.session, {
@@ -500,6 +506,21 @@ export function completeTaskAndPersist(opts: {
   });
   const delta = next.activeWorkMs - before;
   const saved = saveSessionFile(opts.filePath, next);
+
+  let continuationEventId: string | null = null;
+  let continuationCommitReason: string | null = null;
+  if (!opts.skipContinuationCommit) {
+    const cont = persistTaskCompletedContinuation({
+      session: next,
+      taskId: opts.taskId,
+      workerId: opts.workerId,
+      storePath: opts.continuationStorePath,
+      repoRoot: process.cwd(),
+    });
+    continuationEventId = cont.eventId;
+    continuationCommitReason = cont.reason;
+  }
+
   return {
     session: next,
     saved: saved.ok,
@@ -509,6 +530,8 @@ export function completeTaskAndPersist(opts: {
         ? "completed_accrued_persisted"
         : "completed_zero_delta_persisted"
       : `completed_save_failed:${saved.reason}`,
+    continuationEventId,
+    continuationCommitReason,
   };
 }
 
