@@ -1,0 +1,201 @@
+{
+  "schema": "rick.night-shift.completed-fingerprints.v1",
+  "updatedAt": "2026-09-18T22:24:35.673Z",
+  "source": "src/lib/rick-night-shift/completed-fingerprints.ts",
+  "fingerprintCount": 19,
+  "completedPrs": [
+    129,
+    130,
+    131,
+    132,
+    133,
+    134,
+    135,
+    136,
+    137,
+    138,
+    140,
+    141,
+    143,
+    146,
+    149,
+    151,
+    153,
+    155,
+    158
+  ],
+  "parkedHumanRefs": [
+    "TI-D6C",
+    "TI-C2B",
+    "PR-65",
+    "NS-P2-004",
+    "NS-P9-002",
+    "NS-P9-004",
+    "NS-P17-003",
+    "NS-P18-002"
+  ],
+  "supersededPrs": [
+    {
+      "pr": 114,
+      "status": "SUPERSEDED",
+      "REPLACED_BY": 143,
+      "CLOSED_SUPERSEDED_BY": 143,
+      "title": "fix(night-shift): align phase12–15 skip-to-phase smoke with STRAY lock (#114)",
+      "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
+    }
+  ],
+  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #158 TI-D6B CC SCHEMA MIGRATION COMPLETED (fp-pr-158; live v2→v3). PARKED_HUMAN: TI-D6B replaced by TI-D6C as next Stage 605 human wall; TI-D6C/D/E remain NOT_AUTHORIZED until named APPROVE; TI-D3–D6B fingerprints preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs.",
+  "fingerprints": [
+    {
+      "fingerprintId": "fp-pr-129",
+      "pr": 129,
+      "mergeCommit": "18e5601f5657245210924d3b458b6b8d97aea6e3",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_tsc_hygiene:pr_handoff_pen_tests_supervisor_fixtures"
+    },
+    {
+      "fingerprintId": "fp-pr-130",
+      "pr": 130,
+      "mergeCommit": "59b80826abba960b5992f8ee6487876343b294d7",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_tsc_hygiene:books_exec_bridge_smokes"
+    },
+    {
+      "fingerprintId": "fp-pr-131",
+      "pr": 131,
+      "mergeCommit": "fffda5c5993807d5ea75e80ddf4ca316e07a83de",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_tsc_hygiene:smokes_money_negative"
+    },
+    {
+      "fingerprintId": "fp-pr-132",
+      "pr": 132,
+      "mergeCommit": "7a8f1df1e806d380fed758348390ba7502b4c444",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_hygiene:orchestrator_smoke_lint"
+    },
+    {
+      "fingerprintId": "fp-pr-133",
+      "pr": 133,
+      "mergeCommit": "7d9fffb10b869465d778d2b3aedfb0055b3d81ac",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_lint_hygiene:control_deck_orch_smokes"
+    },
+    {
+      "fingerprintId": "fp-pr-134",
+      "pr": 134,
+      "mergeCommit": "ff83e02e1033ea7783270bbe9365b46a7d409255",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_hygiene:dead_vc_audit_script_unused"
+    },
+    {
+      "fingerprintId": "fp-pr-135",
+      "pr": 135,
+      "mergeCommit": "dc295f18ebc388b28e88936d261a761161b3f72f",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_tsc:control_deck_live_read_metrics_json_unknown"
+    },
+    {
+      "fingerprintId": "fp-pr-136",
+      "pr": 136,
+      "mergeCommit": "4a4f88e43d6480f67ea2e7768026c2837f8e9540",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_lint:unused_vars_batch_smokes_libs"
+    },
+    {
+      "fingerprintId": "fp-pr-137",
+      "pr": 137,
+      "mergeCommit": "345c9791cef25ae0d5e2ee20994c83638aa3ec05",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_lint:unused_vars_batch_cc_cd_monitoring_recovery"
+    },
+    {
+      "fingerprintId": "fp-pr-138",
+      "pr": 138,
+      "mergeCommit": "a8a260bab66bda8f3288b08726244c336355cae5",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_assert:unattended_notifications_books_stage_status"
+    },
+    {
+      "fingerprintId": "fp-pr-140",
+      "pr": 140,
+      "mergeCommit": "e9ca21f882264982bfebefc178294ef7dd0bc556",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_typing:stage2_3_1_baseStage_any_to_RoadmapStage",
+      "openaiReviewId": "sup_e292dacdb11d1581",
+      "reviewedDiffHash": "8767f289137495afbba9d3fbe42059548259383530f0573c642e44403b77482b"
+    },
+    {
+      "fingerprintId": "fp-pr-141",
+      "pr": 141,
+      "mergeCommit": "cf7a884e8b1511b75eb7d226f68d8b46d6a01a37",
+      "status": "COMPLETED",
+      "problemSignature": "ordinary_bookkeeping:night_shift_completed_fingerprint_registry_and_discovery_guard",
+      "openaiReviewId": "sup_307d7e078ff1a2fe",
+      "reviewedDiffHash": "62db662cc6cdf996f4dfb0ad4e2239c08a69cfb2af99728d059affcd2126d894"
+    },
+    {
+      "fingerprintId": "fp-pr-143",
+      "pr": 143,
+      "mergeCommit": "9c6fd4197dfc17952c56029b2a4887cb717a171e",
+      "status": "COMPLETED",
+      "problemSignature": "stray_smoke:phase12_15_skip_to_phase_outdated_assertions",
+      "openaiReviewId": "sup_03fe60ee60706fc6",
+      "reviewedDiffHash": "717873a53026f7db496f390dc1d842915f2c771fced4fb48d98f288d42cd2fc0"
+    },
+    {
+      "fingerprintId": "fp-pr-146",
+      "pr": 146,
+      "mergeCommit": "626c0ab741aae0fe2175176639fa323c93904c02",
+      "status": "COMPLETED",
+      "problemSignature": "control_deck:first_run_fresh_db_no_such_table_settings",
+      "openaiReviewId": "sup_a4b36d71fe65ebf8",
+      "reviewedDiffHash": "b32eeaf4a084b4f150f6497ac2435c5fef133b5242e5969162aea92ba657ab45"
+    },
+    {
+      "fingerprintId": "fp-pr-149",
+      "pr": 149,
+      "mergeCommit": "293cb9918ca38abcca5d26de76f15e9edeb19cca",
+      "status": "COMPLETED",
+      "problemSignature": "stage605:ti-d3-hermes-partition-design",
+      "openaiReviewId": "sup_016a21bcbe6700eb",
+      "reviewedDiffHash": "f9cced52dcf877244db19cd02ec40cc436e865c50fde835f7f33119e33b7067e"
+    },
+    {
+      "fingerprintId": "fp-pr-151",
+      "pr": 151,
+      "mergeCommit": "172af89f8a741a8119d4c4aa0fffc11c27f4571a",
+      "status": "COMPLETED",
+      "problemSignature": "stage605:ti-d4-ledger-idempotency-design",
+      "openaiReviewId": "sup_0ac31e98339b7ee8",
+      "reviewedDiffHash": "9a715a0eaf87c57ac3e8a65dd1542efedcdbc27a085182d5040b58403753ded0"
+    },
+    {
+      "fingerprintId": "fp-pr-153",
+      "pr": 153,
+      "mergeCommit": "0d9762e33c1fb068d07c4bff724c1d9c205d85a4",
+      "status": "COMPLETED",
+      "problemSignature": "stage605:ti-d5-historical-reconciliation-design",
+      "openaiReviewId": "sup_9e39d10227479b8a",
+      "reviewedDiffHash": "384691f72107fcd928e61baf684112c50b36a8c65565b419523fe39ae22f2fea"
+    },
+    {
+      "fingerprintId": "fp-pr-155",
+      "pr": 155,
+      "mergeCommit": "acca61fe91d074c72b3ac8e3cb895f9389f01f60",
+      "status": "COMPLETED",
+      "problemSignature": "stage605:ti-d6a-backup-markers",
+      "openaiReviewId": "sup_4c8e069150ea0ddb",
+      "reviewedDiffHash": "60599dc043b05e0baec6e171c5c9472a2eb0a2d88adf13ebfe0cdbbd30fd226c"
+    },
+    {
+      "fingerprintId": "fp-pr-158",
+      "pr": 158,
+      "mergeCommit": "dcecfa78922c20b49d7cae2d49aa8eb229e48879",
+      "status": "COMPLETED",
+      "problemSignature": "stage605:ti-d6b-cc-schema",
+      "openaiReviewId": "sup_50292945fdb39080",
+      "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5"
+    }
+  ]
+}

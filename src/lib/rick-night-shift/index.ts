@@ -108,3 +108,9 @@ export {
   registrySize,
 } from "./perf";
 export type { PerfSample } from "./perf";
+
+export {
+  listLeftoverFixtureDirs,
+  cleanupLeftoverFixtureDirs,
+  LEFTOVER_FIXTURE_DIR_NAMES,
+} from "./fixture-hygiene";
