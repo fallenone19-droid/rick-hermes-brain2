@@ -27,6 +27,7 @@ import {
   heartbeatLease,
   releaseLease,
   makeWorkerId,
+  evaluateSpawnGateWithLeases,
 } from "../src/lib/rick-night-shift";
 
 let passed = 0;
@@ -83,6 +84,25 @@ function main() {
   });
   assert.equal(resumePr.action, "RESUME");
   ok("existing PR/branch → RESUME");
+
+  // evaluateSpawnGateWithLeases resolves ACTIVE lease → RESUME
+  const leaseForGate = acquireTaskLease({
+    taskId: "NS-LEASE-GATE",
+    ownerWorkerId: "nsw_gate",
+    phase: "IMPLEMENT",
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+    leaseMs: 60_000,
+  });
+  assert.ok(leaseForGate.lease);
+  const withLease = evaluateSpawnGateWithLeases({
+    taskId: "NS-LEASE-GATE",
+    problemSignature: "night_shift:spawn_gate_with_leases",
+    leases: [leaseForGate.lease!],
+    nowMs: Date.parse("2026-09-18T22:00:30.000Z"),
+  });
+  assert.equal(withLease.action, "RESUME");
+  assert.equal(withLease.resumeWorkerId, "nsw_gate");
+  ok("evaluateSpawnGateWithLeases → RESUME active owner");
 
   // --- Session lifecycle ---
   let session = createNightShiftSession({

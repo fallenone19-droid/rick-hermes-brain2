@@ -8,7 +8,7 @@
  * HOURLY_POLLING remains OFF. No authority expansion.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { evaluateSpawnGate } from "./spawn-gate";
+import { evaluateSpawnGate, evaluateSpawnGateWithLeases } from "./spawn-gate";
 import { evaluateHashBinding } from "./hash-binding";
 import {
   acquireTaskLease,
@@ -170,12 +170,10 @@ export function admitCandidate(
     };
   }
 
-  const activeLease = state.leases.find(
-    (l) => l.taskId === candidate.taskId && l.leaseState === "ACTIVE",
-  );
-  const gate = evaluateSpawnGate({
+  const gate = evaluateSpawnGateWithLeases({
     ...candidate,
-    activeLease: activeLease || null,
+    leases: state.leases,
+    nowMs: candidate.nowMs,
   });
 
   if (gate.action === "SKIP_ALREADY_DONE") {
