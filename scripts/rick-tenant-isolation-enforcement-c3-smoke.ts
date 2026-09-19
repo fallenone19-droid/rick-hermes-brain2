@@ -414,6 +414,21 @@ async function main() {
     context: ctxA,
     surface: "reclaim",
   });
+  const {
+    reclaimAbandonedWorkers,
+    createNightShiftSession,
+  } = await import("@/lib/rick-night-shift/session-controller");
+  const nsState = createNightShiftSession({
+    sessionId: "c3-ns-reclaim",
+    startingMainCommit: "deadbeef",
+  });
+  const nsOk = reclaimAbandonedWorkers(nsState, Date.now(), {
+    tenantContext: ctxA,
+  });
+  const nsDenied = reclaimAbandonedWorkers(nsState, Date.now(), {
+    tenantContext: null,
+    allowLegacyUnbound: false,
+  });
   assert(
     reclaim1.ok === true &&
       reclaim2.ok === true &&
@@ -421,7 +436,8 @@ async function main() {
       reclaim2.ok &&
       reclaim1.value?.tenantId === reclaim2.value?.tenantId &&
       reclaim1.value?.tenantId === idA &&
-      ctxA.contextId === ctxA.contextId,
+      !nsOk.tenantAuthDenied &&
+      Boolean(nsDenied.tenantAuthDenied),
     "13 reclaim preserves tenant",
   );
 
@@ -641,7 +657,7 @@ async function main() {
     { id: "P11", final: "PARTIAL", note: "CC write bind C2B; authz on worker/tool paths" },
     { id: "P12", final: "JUSTIFIED_NON_TENANT", note: "session/OWNER auth ≠ tenant authz" },
     { id: "P13", final: "PARTIAL", note: "correlation grantsAuthority:false; C3 on tool path" },
-    { id: "P14", final: "PARTIAL", note: "NS reclaim simulated via requireTenantAuthorization" },
+    { id: "P14", final: "FULLY_ENFORCED", note: "NS reclaim/resume requireTenantAuthorization SO unbound/MT fail-closed" },
     { id: "P15", final: "PARTIAL", note: "factory C2B partition; C3 on tools" },
     { id: "P16", final: "FULLY_ENFORCED", note: "remember/recall tenantMemoryKey" },
     { id: "P17", final: "JUSTIFIED_NON_TENANT", note: "sandbox inspect ≠ tenant isolation" },

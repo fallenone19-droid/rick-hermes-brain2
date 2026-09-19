@@ -38,6 +38,9 @@ import type {
   NightShiftTaskState,
   SpawnGateInput,
 } from "./task-types";
+import type { TrustedTenantSecurityContext } from "@/lib/rick-tenant-isolation-enforcement";
+import { resolveTenancyMode } from "@/lib/rick-tenant-isolation-enforcement";
+import { requireTenantAuthorization } from "@/lib/rick-tenant-isolation-worker-authz";
 
 function id(prefix: string): string {
   return `${prefix}_${createHash("sha256")
@@ -947,14 +950,37 @@ export function advanceOnEvent(
 
 /**
  * Detect stale RUNNING tasks whose lease expired → reclaim + READY for retry.
+ * TI-C3: tenant auth required under MULTI_TENANT; SO uses explicit LEGACY_UNBOUND.
  */
 export function reclaimAbandonedWorkers(
   state: NightShiftSessionState,
   nowMs?: number,
+  opts?: {
+    tenantContext?: TrustedTenantSecurityContext | null;
+    allowLegacyUnbound?: boolean;
+  },
 ): {
   state: NightShiftSessionState;
   reclaimed: string[];
+  tenantAuthDenied?: string;
 } {
+  const allowUnbound =
+    opts?.allowLegacyUnbound === true ||
+    (opts?.tenantContext == null &&
+      resolveTenancyMode() === "SINGLE_OPERATOR");
+  const auth = requireTenantAuthorization({
+    context: opts?.tenantContext ?? null,
+    surface: "night_shift_reclaim",
+    allowLegacyUnbound: allowUnbound,
+  });
+  if (!auth.ok) {
+    return {
+      state,
+      reclaimed: [],
+      tenantAuthDenied: `TI_C3:${auth.code}:${auth.detail}`,
+    };
+  }
+
   const reclaimed: string[] = [];
   let leases = state.leases.map((l) => {
     const r = reclaimStaleLease({ lease: l, nowMs });
@@ -988,10 +1014,15 @@ export function reclaimAbandonedWorkers(
 /**
  * Session resume: load existing session, seal open intervals at last progress,
  * reclaim stales, continue. Prevents restart double-count of open spans.
+ * TI-C3: same tenant policy as reclaim (SO unbound / MT fail-closed).
  */
 export function resumeSession(
   state: NightShiftSessionState,
   nowMs?: number,
+  opts?: {
+    tenantContext?: TrustedTenantSecurityContext | null;
+    allowLegacyUnbound?: boolean;
+  },
 ): NightShiftSessionState {
   const t = nowMs ?? Date.now();
   // Seal any open intervals BEFORE reclaim so a fresh process cannot re-count
@@ -1000,7 +1031,22 @@ export function resumeSession(
     nowMs: t,
     reason: "process_resume_seal",
   });
-  const { state: next } = reclaimAbandonedWorkers(sealed, t);
+  const { state: next, tenantAuthDenied } = reclaimAbandonedWorkers(
+    sealed,
+    t,
+    opts,
+  );
+  if (tenantAuthDenied) {
+    // Fail closed: do not resume workers under denied tenant policy.
+    return pushEvent(
+      sealed,
+      "SESSION_RESUME",
+      `TI_C3_DENIED:${tenantAuthDenied}`,
+      {
+        at: nowIso(t),
+      },
+    );
+  }
   let s = pushEvent(next, "SESSION_RESUME", "session resumed", {
     at: nowIso(t),
   });
