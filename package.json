@@ -223,6 +223,8 @@
     "smoke:rick-run-handoff": "npx tsx scripts/rick-run-handoff-smoke.ts",
     "smoke:rick-origin-merge-auth": "npx tsx scripts/rick-origin-merge-auth-smoke.ts",
     "smoke:rick-night-shift-discovery-guard": "npx tsx scripts/rick-night-shift-discovery-guard-smoke.ts",
+    "smoke:rick-night-shift-controller": "npx tsx scripts/rick-night-shift-controller-smoke.ts",
+    "smoke:rick-night-shift-failure-fixtures": "npx tsx scripts/rick-night-shift-failure-fixtures-smoke.ts",
     "smoke:rick-auto-merge-safe-class-stage1": "npx tsx scripts/rick-auto-merge-safe-class-stage1-smoke.ts",
     "audit:rick-auto-merge-safe-class-stage1": "npx tsx scripts/rick-auto-merge-safe-class-stage1-audit.ts",
     "smoke:rick-multi-ai-runtime-stage1": "npx tsx scripts/rick-multi-ai-runtime-stage1-smoke.ts",

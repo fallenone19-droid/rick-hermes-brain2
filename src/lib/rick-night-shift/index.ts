@@ -1,5 +1,6 @@
 /**
  * Night Shift discovery guard — consult completed fingerprints before new tasks.
+ * Also exports session controller / spawn gate / worker lease (Phases 1–3).
  */
 export {
   COMPLETED_FINGERPRINT_REGISTRY,
@@ -14,3 +15,56 @@ export type {
   DiscoveryDispositionKind,
   SupersededPrRecord,
 } from "./types";
+
+export type {
+  NightShiftTaskState,
+  NightShiftPhase,
+  NightShiftSessionEventKind,
+  LeaseState,
+  NightShiftTask,
+  NightShiftWorkerLease,
+  NightShiftSessionEvent,
+  NightShiftSessionState,
+  SpawnGateInput,
+  SpawnGateResult,
+} from "./task-types";
+
+export {
+  evaluateSpawnGate,
+  evaluateSpawnGateWithLeases,
+} from "./spawn-gate";
+
+export {
+  DEFAULT_LEASE_MS,
+  makeWorkerId,
+  acquireTaskLease,
+  heartbeatLease,
+  releaseLease,
+  reclaimStaleLease,
+  findActiveLeaseForTask,
+  transitionLeaseState,
+} from "./worker-lease";
+
+export {
+  createNightShiftSession,
+  admitCandidate,
+  selectNextTask,
+  startTask,
+  parkHumanAndContinue,
+  beginRepair,
+  completeTask,
+  advanceOnEvent,
+  reclaimAbandonedWorkers,
+  resumeSession,
+  endSession,
+  hashesMatch,
+  isForbiddenNightShiftMutation,
+} from "./session-controller";
+
+export {
+  buildFailureFixture,
+  allFailureModeKinds,
+  applyFailureRecovery,
+  fixtureDigest,
+} from "./failure-fixtures";
+export type { FailureModeKind, FailureModeFixture } from "./failure-fixtures";
