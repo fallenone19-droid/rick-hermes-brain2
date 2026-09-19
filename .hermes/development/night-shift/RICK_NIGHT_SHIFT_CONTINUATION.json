@@ -1,0 +1,42 @@
+{
+  "schema": "rick.night-shift.continuation-store.v1",
+  "sessionId": {
+    "sessionId": "night-shift__2026-09-19T12-12-38Z",
+    "continuationGeneration": 1
+  },
+  "continuationGeneration": 1,
+  "events": [
+    {
+      "schema": "rick.night-shift.continuation-event.v1",
+      "eventId": "nsev_589709492338",
+      "sessionId": "night-shift__2026-09-19T12-12-38Z",
+      "kind": "PROCESS_RESTART_REQUIRED",
+      "taskId": "NS-P68-001",
+      "workerLeaseId": "night-shift-primary",
+      "continuationGeneration": 1,
+      "createdAt": "2026-09-19T12:30:37.998Z",
+      "detail": "ACTIVE under 10h; process boundary continuation authorized this session",
+      "idempotencyKey": "night-shift__2026-09-19T12-12-38Z|PROCESS_RESTART_REQUIRED|NS-P68-001|1|ACTIVE under 10h; process boundary continuation authorized this session"
+    }
+  ],
+  "receipts": [
+    {
+      "schema": "rick.night-shift.trigger-receipt.v1",
+      "receiptId": "nsrc_0440937cd292",
+      "sessionId": {
+        "sessionId": "night-shift__2026-09-19T12-12-38Z",
+        "continuationGeneration": 1
+      },
+      "continuationGeneration": 1,
+      "status": "REJECTED",
+      "acceptedAt": null,
+      "detail": "event_not_found"
+    }
+  ],
+  "claimedByEventId": {},
+  "eventByIdempotencyKey": {
+    "night-shift__2026-09-19T12-12-38Z|PROCESS_RESTART_REQUIRED|NS-P68-001|1|ACTIVE under 10h; process boundary continuation authorized this session": "nsev_589709492338"
+  },
+  "armedMechanism": null,
+  "updatedAt": "2026-09-19T12:30:37.998Z"
+}
