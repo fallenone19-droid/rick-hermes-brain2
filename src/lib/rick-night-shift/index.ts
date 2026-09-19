@@ -143,6 +143,8 @@ export {
   needsProcessRestart,
   bestExistingTrigger,
   newInfraRequiredForProductionRestart,
+  defaultContinuationStorePaths,
+  persistTaskCompletedContinuation,
 } from "./continuation-trigger";
 export type {
   ContinuationEventKind,
