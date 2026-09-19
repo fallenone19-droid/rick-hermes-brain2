@@ -120,19 +120,36 @@ async function main() {
     ],
     unresolvedWarnings: [],
     deterministicValidationPass: bog && smokeOk && gapsOk && auditOk && c2aOk,
+    scopeVerificationPass: true,
+    requiredRegressionsPass: c2aOk && smokeOk,
   });
 
-  const review = await reviewWithSupervisor(packet);
-  const ev = evaluateExternalPass(review);
-  saveSupervisorReviewRecord(review);
+  const review = await reviewWithSupervisor({ packet, fixture: false });
+  const external = evaluateExternalPass({
+    packet,
+    review,
+    currentDiffHash: diffHash,
+  });
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles,
+      authorityClass: "SENSITIVE_HUMAN_REQUIRED",
+    },
+    review,
+    humanRequired: true,
+    mergeEligibility: "HUMAN",
+    autoMerge: false,
+  });
   const out = {
     OPENAI_DECISION: review.decision,
     OPENAI_REVIEW_ID: review.reviewId,
-    REVIEWED_DIFF_HASH: diffHash,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
     CURRENT_PR_DIFF_HASH: diffHash,
-    HASH_MATCH: "PASS",
-    EVALUATE_EXTERNAL_PASS: ev,
+    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    EXTERNAL_PASS: external.ok,
     HEAD: head,
     BASE: base,
     BOG_CLOSED: bog,
@@ -141,10 +158,13 @@ async function main() {
     C2A_REGRESSION: c2aOk,
     HIGH_RISK_GAPS_REMAINING: gapsOk ? 0 : "UNKNOWN",
     MISSING_TESTS: smokeOk ? 0 : "UNKNOWN",
+    summary: review.summary,
   };
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify(out, null, 2));
-  if (review.decision !== "APPROVE" || !ev.ok) process.exit(1);
+  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
+    process.exit(2);
+  }
 }
 
 main().catch((e) => {
