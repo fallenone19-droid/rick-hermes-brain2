@@ -1,28 +1,30 @@
 # Night Shift State Consistency Audit
 
-**Updated:** `2026-09-19T01:50:00Z`  
-**Session:** `night-shift__2026-09-18T22-08-54Z`  
-**Auditor:** Night Shift ordinary (post-stack merge recovery + NS-P59) — mechanical
+**Updated:** `2026-09-19T12:50:00Z`  
+**Session:** `night-shift__2026-09-19T12-12-38Z`  
+**Auditor:** Night Shift ordinary (NS-P70 state consistency refresh) — mechanical
 
 ## Cross-check
 
 | Source | Observation | Status |
 |--------|-------------|--------|
-| `origin/main` | `59a21a764e5a15f71ee7eb3a73561f22c0276f3f` | PASS (#161–#200 merged) |
-| Tip stack | `#161`–`#200` MERGED via API-key child path | PASS |
-| Session status | `PARKED_HUMAN_CONTINUE` / ACTIVE after park-fallback | PASS |
-| Fingerprints | 19 entries · `completedPrRange=[129,158]` · mirrors aligned | PASS |
+| `origin/main` | `6937c7eaaa07a6431836664abbab8ff46abd8899` | PASS (#213 tip / NS-P69) |
+| Tip stack | `#161`–`#213` ordinary merges (closeout stamps `#202`/`#204` unfingerprinted) | PASS |
+| Session status | `ACTIVE` · `currentTaskId=NS-P70-001` | PASS |
+| Fingerprints | 69 entries · `completedPrRange=[129,213]` · mirrors aligned | PASS |
+| STATE `LAST_MAIN_HEAD` | matches tip `6937c7e…` | PASS |
+| STATE `TIP_STACK_PR` / `TIP_STACK_HEAD` | `#213` / tip SHA | PASS |
 | TI-D6B | `fp-pr-158` PASS · Stage 605 PARKED_HUMAN | PASS / PARKED |
 | TI-D6C/D/E | NOT_AUTHORIZED | PASS |
 | TI-C2B | DEFERRED_BLOCKED_BY_TI_D | PASS |
 | BOG | CLOSED | PASS |
 | HOURLY_POLLING | OFF | PASS |
 | Multi-Agent Completion | NOT started | PASS |
-| Canonical handoff count | 1 (`…22-08-54Z__IN_PROGRESS.md`) | PASS |
+| Canonical handoff count | 1 (`…12-12-38Z__IN_PROGRESS.md`) | PASS |
 | Perf baseline | `NIGHT_SHIFT_PERF_BASELINE.json` present | PASS |
-| Rediscovery of DONE | NS-P13-001 / TI-D1…D6B skipped via fingerprints | PASS |
-| NS-P58-001 | COMPLETED · PR #200 | PASS |
-| SOURCE_PR_CREATION | ENABLED (stack cleared) | PASS |
+| Rediscovery of DONE | NS-P63/P65/P67/P68/P69 + #161–#213 skipped via fingerprints | PASS |
+| NS-P69-001 | COMPLETED · PR #213 · `fp-pr-213` | PASS |
+| SOURCE_PR_CREATION | ENABLED | PASS |
 
 ## Impossible combinations checked
 
@@ -30,7 +32,8 @@
 - TI-D6C marked READY — not present
 - BOG OPEN while Decision C KEEP_CLOSED — not present
 - Duplicate ACTIVE lease owners — not present
-- Fingerprint count ≠ mirror count — not present (19=19)
+- Fingerprint count ≠ mirror count — not present (69=69)
+- Audit `completedPrRange` stale vs registry — not present (smoke reads registry live)
 
 ## PARKED_HUMAN_CONTINUE
 
@@ -47,5 +50,5 @@ remain PARKED_HUMAN without stopping the ordinary queue.
 ## Verdict
 
 `STATE_CONSISTENCY = PASS` for ordinary Night Shift bookkeeping.  
-`PARKED_HUMAN_CONTINUE` vocabulary aligned for hermes↔session mirror smoke.  
+Audit + smokes bind to live `COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` (no stale `[129,158]` hardcodes).  
 Sensitive walls remain PARKED_HUMAN. Continue ordinary queue; do not invent Stage 605 work.

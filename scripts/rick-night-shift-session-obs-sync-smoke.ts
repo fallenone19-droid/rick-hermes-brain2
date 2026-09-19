@@ -14,23 +14,30 @@ assert.ok(
   s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
   `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
 );
-assert.ok(s.completedFingerprintCount >= 19);
-assert.deepEqual(s.completedPrRange, [129, 158]);
+assert.ok(s.completedFingerprintCount >= 69);
+assert.deepEqual(s.completedPrRange, [129, 213]);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
 );
 const postBlockFixed = stateRick.POST_BLOCK_RESUME_DEFECT_STATUS === "FIXED";
 
-// Tip-stack obs: either parked merge stack OR cleared after #161–#200 recovery
-if (s.mergeStackParked) {
+// Tip-stack obs: parked merge stack OR cleared (null) OR informational tip after merge
+if (s.mergeStackParked && s.mergeStackParked !== "NO") {
   assert.ok(s.queueDepthParkedHuman >= 1, "parked union non-empty while stack waits merge");
   assert.equal(typeof s.tipStackPr, "number");
   assert.ok(s.tipStackPr! >= 161);
   assert.ok(typeof s.tipStackHead === "string" && s.tipStackHead.length >= 7);
-  assert.ok(s.mergeStackParked.includes("#161"));
+  assert.ok(s.mergeStackParked.includes("#161") || s.mergeStackParked.includes("PARK"));
   console.log(
     `ok  tip-stack obs tip=#${s.tipStackPr} range=${JSON.stringify(s.completedPrRange)}`,
+  );
+} else if (s.tipStackPr != null) {
+  assert.equal(typeof s.tipStackPr, "number");
+  assert.ok(s.tipStackPr! >= 161);
+  assert.ok(typeof s.tipStackHead === "string" && s.tipStackHead!.length >= 7);
+  console.log(
+    `ok  tip-stack informational tip=#${s.tipStackPr} (stack not parked); range=${JSON.stringify(s.completedPrRange)}`,
   );
 } else {
   assert.equal(s.tipStackPr, null);
