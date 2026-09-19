@@ -88,3 +88,23 @@ export {
   loadNightShiftStatus,
 } from "./status";
 export type { NightShiftStatusSnapshot } from "./status";
+
+export {
+  createPipelineState,
+  advancePipeline,
+  runOrdinaryPipelineHappyPath,
+} from "./pipeline";
+export type {
+  PipelineStep,
+  PipelineFailureKind,
+  PipelineState,
+} from "./pipeline";
+
+export {
+  benchDiscoveryGuard,
+  benchTaskIdIndex,
+  buildTaskIdIndex,
+  quickTaskLookup,
+  registrySize,
+} from "./perf";
+export type { PerfSample } from "./perf";

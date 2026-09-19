@@ -78,10 +78,26 @@ TESTS                            = smoke:rick-night-shift-controller PASS (26)
 TASK_ID                          = NS-P20-001
 DESCRIPTION                      = Hash-binding hardening + CC/Night Shift read-only observability
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (waiting #161 + token; SAFE_CLASS unknown)
 BRANCH                           = cursor/night-shift-hash-obs-hardening-8b32
 PR                               = 162
+HEAD                             = 3d4799551a09ee6919776bf5d4f104646c27a063
+OPENAI_REVIEW_ID                 = sup_d9930a28f19b1769
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 0f6054b7e934138154dfb130f98005456379a75b53b80d7224e74f8e88b7f2a9
+HASH_MATCH                       = PASS
+```
+
+### NS-P21-001 — Pipeline reliability + performance + runbook (Phases 6 / 9 / 13)
+
+```
+TASK_ID                          = NS-P21-001
+DESCRIPTION                      = Ordinary merge pipeline failure transitions + discovery perf + runbook
+STARTING_STATE                   = READY
 FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
+BRANCH                           = cursor/night-shift-pipeline-perf-hygiene-8b32
+PR                               = 163
+PERF                             = discovery ~0.011ms/op; taskId index ~54x vs full match
 ```
 
 ## NON-ACTIONS (session-wide)
