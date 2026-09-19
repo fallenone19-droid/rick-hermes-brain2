@@ -12,7 +12,12 @@
 4. On every fresh process / agent turn that continues an ACTIVE session: call `bootResumeNightShiftFromDurableState` (or CLI `scripts/rick-night-shift-boot-resume.ts`) **before** admitting new work.
 5. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
 6. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-7. Accrue **active** work only with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked/idle waiting does **not** count). Wall-clock is not active work. Persist via `saveSessionFile`.
+7. Accrue **active** work on real task boundaries via the live write path:
+   - Prefer `completeTaskAndPersist` (auto-accrues from `task.startedAt` when delta omitted, then `saveSessionFile`).
+   - Or `completeTask({ accrueFromStartedAt: true })` / explicit `activeWorkMsDelta`.
+   - Pipeline: `accruePipelineActiveWork` / `advancePipeline({ activeWorkMsDelta })` then `applyPipelineDoneToSession`.
+   - `recordActiveWorkMs` remains for mid-task bookkeeping.
+   Blocked/idle waiting does **not** count. Never leave durable `activeWorkMs=0` after COMPLETED/DONE work.
 8. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
 9. If `ACTIVE`/`PARKED_HUMAN_CONTINUE` with no running task: call `reconcileActiveSession` (event-driven idle reconcile — **not** hourly polling). Invariant: `ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK`.
 10. `endSession` is gated by `evaluateSessionCompletionGate`: `MINIMUM_ACTIVE_WORK_MS` = 10 hours. Below minimum, completion is refused unless `NO_SAFE_USEFUL_WORK_REMAINS` or `UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN`. Never silent early stop.
@@ -77,6 +82,9 @@ Use `evaluateHashBinding` (session `hashesMatch` delegates to it; `bindingVerdic
 - Failures at test/review/hash/merge/postmerge → REPAIR (or halt)
 - `resumePipelineAfterRepair` returns to TEST and completes retest/re-review → DONE (same candidate)
 - Sensitive classes never auto-merge (`sensitive_human_only` also blocks repair-resume)
+- `PipelineState.activeWorkMs` accrues on successful advances via `activeWorkMsDelta` / `accruePipelineActiveWork` (failures do not accrue)
+- Live completion: `applyPipelineDoneToSession` → session `completeTask` + session `activeWorkMs`
+- Smoke: `smoke:rick-night-shift-active-work-live-path`
 
 ### Pipeline ↔ failure-fixture bridge
 
@@ -143,7 +151,7 @@ Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no bl
 - `loadNightShiftStatus` / CC `loadNightShiftObservability` — read-only
 - `queueDepthParkedHuman` unions task PARKED + `parkedHumanTaskIds`
 - Fingerprint count + `completedPrRange` from fingerprint registry / mirror
-- `activeWorkMs` from session (accrued via `recordActiveWorkMs`)
+- `activeWorkMs` from session (accrued via `completeTaskAndPersist` / `recordActiveWorkMs` / pipeline bridge)
 - Tip stack from `RICK_NIGHT_SHIFT_STATE.json`: `tipStackPr`, `tipStackHead`, `mergeStackParked` (also shown on CC `/night-shift`)
 
 ## Walls (this era)

@@ -1,3 +1,5 @@
+> **SESSION SUPERSEDED** — superseded by new session `night-shift__2026-09-19T12-12-38Z` (SESSION_START 2026-09-19T12:12:38Z). This ledger is retained for audit; do not continue from it.
+
 # RICK NIGHT SHIFT HANDOFF — SESSION LEDGER (CANONICAL — EXACTLY ONE)
 
 ```

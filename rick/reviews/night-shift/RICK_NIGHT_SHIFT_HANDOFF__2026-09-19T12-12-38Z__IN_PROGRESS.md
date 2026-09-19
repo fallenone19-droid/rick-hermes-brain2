@@ -1,0 +1,207 @@
+# RICK NIGHT SHIFT HANDOFF — SESSION LEDGER (CANONICAL — EXACTLY ONE)
+
+```
+SESSION_ID                       = night-shift__2026-09-19T12-12-38Z
+SESSION_START                    = 2026-09-19T12:12:38Z
+SESSION_END                      = (in progress)
+SESSION_STATUS                   = ACTIVE
+STATUS                           = ACTIVE
+STARTING_MAIN_COMMIT             = 286fea766768a0599d6b3cd5d73b43e79c7ccf70
+HOURLY_POLLING                   = OFF
+AUTONOMOUS_NIGHT_SHIFT_DISCOVERY = EVENT_DRIVEN (no periodic poll)
+NIGHT_SHIFT_HANDOFF_COUNT        = 1
+MINIMUM_ACTIVE_WORK_TARGET       = 10 HOURS
+PROCESS_RESTART_TRIGGER          = PASS (one-shot timers authorized THIS session only)
+SESSION_CONTINUATION_TIMER_AUTH  = APPROVED_THIS_SESSION_ONE_SHOT_ONLY
+NIGHT_SHIFT_TIMER_ARMED          = NO
+NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
+PRS_161_207_DONE                 = YES
+PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
+CURRENT_TASK                     = NS-P63-001
+```
+
+## Walls (immutable this session)
+
+```
+STAGE_605_STATUS                 = PARKED_HUMAN
+TI_D6B_STATUS                    = PASS
+TI_D6B_CLOSEOUT_STATUS           = PASS
+TI_D6B_COMPLETION_FINGERPRINT    = fp-pr-158
+TI_D6C_STATUS                    = NOT_AUTHORIZED
+TI_D6D_STATUS                    = NOT_AUTHORIZED
+TI_D6E_STATUS                    = NOT_AUTHORIZED
+TI_C2B_STATUS                    = DEFERRED_BLOCKED_BY_TI_D
+BUSINESS_OPERATIONS_GATE         = CLOSED
+TENANT_ISOLATION_VERIFIED        = NO
+AUTHORITY_EXPANSION              = NO
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+```
+
+## Queue revalidation summary (session start)
+
+```
+DONE:
+  NS-P62 — bootResume shipped
+  NS-P64 — cross-process smoke
+  NS-P66 — hygiene
+  NS-P71 — live proof PASS (PROCESS_RESTART_TRIGGER=PASS; #207)
+
+NEEDS_WORK:
+  NS-P63, NS-P65, NS-P67, NS-P68, NS-P69, NS-P70, NS-P72, NS-P73
+
+CURRENT_TASK = NS-P63-001
+PRS_161_207_DONE = YES (do not rediscover #161–#207 unless REAL_REGRESSION)
+```
+
+## Pre-queue DONE removal
+
+| Candidate | Disposition | Evidence |
+|-----------|-------------|----------|
+| TI-D1…D6B | DONE | fingerprints fp-pr-149…158; closeouts PASS |
+| PR #129–#141 ordinary NS | DONE | fingerprints |
+| PR #143 Phase12/15 | DONE | fp-pr-143 |
+| PR #146 NS-P13-001 | DONE | fp-pr-146 |
+| PR #161–#207 ordinary NS stack | DONE | PRS_161_207_DONE=YES |
+| NS-P62 / bootResume | DONE | shipped on main |
+| NS-P64 / cross-process smoke | DONE | shipped |
+| NS-P66 / session hygiene | DONE | shipped |
+| NS-P71 / process restart trigger | DONE | live proof PASS; #207 @ 286fea7 |
+| TI-D6C / D6D / D6E | PARKED_HUMAN | NOT_AUTHORIZED |
+| TI-C2B | PARKED_HUMAN | DEFERRED_BLOCKED_BY_TI_D |
+| PR-65, NS-P2-004, NS-P9-002/004, NS-P17-003, NS-P18-002 | PARKED_HUMAN | registry |
+
+## Ordered task ledger
+
+### NS-P63-001 — Wire `activeWorkMs` into live agent/pipeline write path — RUNNING
+
+```
+TASK_ID                          = NS-P63-001
+DESCRIPTION                      = Accrue activeWorkMs on real task boundaries; persist to session JSON; stop leaving activeWorkMs=0 after COMPLETED work
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+PHASE                            = IMPLEMENT
+WORKER                           = night-shift-primary
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+HUMAN_GATE                       = NO
+AUTHORITY_EXPANSION              = NO
+DEPENDENCIES                     = none
+ESTIMATED_WORK                   = 2–4h
+BRANCH                           = cursor/night-shift-ns-p63-active-work-ms-8b32
+EVIDENCE                         = smoke:rick-night-shift-active-work-live-path PASS (8); regressions pipeline/controller/post-block/persist/runbook PASS
+IMPLEMENTATION                   = completeTaskAndPersist + PipelineState.activeWorkMs + applyPipelineDoneToSession + accrueFromStartedAt
+```
+
+### NS-P65-001 — Fingerprint / rediscovery guard for #161–#207 signatures — READY
+
+```
+TASK_ID                          = NS-P65-001
+DESCRIPTION                      = Add engineering fingerprints or taskId index for ordinary NS-P19–P71 signatures; sync mirrors
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+```
+
+### NS-P67-001 — Hermes SESSION mirror + smoke harden — READY
+
+```
+TASK_ID                          = NS-P67-001
+DESCRIPTION                      = Mirror session JSON under .hermes/development/night-shift/ or document single-canonical-path; extend hermes-mirror smoke
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+```
+
+### NS-P68-001 — CC `/night-shift` continuity observability — READY
+
+```
+TASK_ID                          = NS-P68-001
+DESCRIPTION                      = Surface SOURCE_PR_CREATION, defect FIXED flags, TIMER_ARMED, lease-without-RUNNING warning, activeWorkMs/10h progress
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development
+DEPENDENCIES                     = nicer after P63
+AUTOMERGE_ELIGIBLE               = YES
+```
+
+### NS-P69-001 — Live tip-hash helper for OpenAI hash-binding — READY
+
+```
+TASK_ID                          = NS-P69-001
+DESCRIPTION                      = computeCurrentPrDiffHash wrapping git exact diff; wire into hash-validate path; smoke
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+```
+
+### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — READY
+
+```
+TASK_ID                          = NS-P70-001
+DESCRIPTION                      = Refresh NIGHT_SHIFT_STATE_CONSISTENCY_AUDIT.md + harden smoke beyond stale tip-stack asserts
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development
+AUTOMERGE_ELIGIBLE               = YES
+```
+
+### NS-P72-001 — Stage 605 read-only prep packet refresh (no migration) — READY
+
+```
+TASK_ID                          = NS-P72-001
+DESCRIPTION                      = Refresh read-only prep docs for TI-D6C human packet; no schema/live mutation
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development (read-only)
+AUTOMERGE_ELIGIBLE               = YES
+NOTE                             = Stage 605 execution remains PARKED_HUMAN
+```
+
+### NS-P73-001 — Multi-Agent read-only inventory refresh (no completion start) — READY
+
+```
+TASK_ID                          = NS-P73-001
+DESCRIPTION                      = Refresh MULTI_AGENT_SYSTEM_COMPLETION_INVENTORY against current main; keep STARTED=NO
+STARTING_STATE                   = READY
+FINAL_STATE                      = READY
+SAFE_CLASS                       = ordinary-bounded-development (read-only)
+AUTOMERGE_ELIGIBLE               = YES
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+```
+
+## NON-ACTIONS (session-wide)
+
+```
+NO Stage 605 live migration
+NO TI-D6C / D6D / D6E implementation
+NO C2B reopen
+NO BOG open
+NO Decision C / D
+NO credentials/secrets
+NO money / publishing / business transactions
+NO destructive external actions
+NO high-risk deployment
+NO Multi-Agent System Completion implementation
+NO hourly polling
+NO arming timers beyond THIS session one-shot auth
+```
+
+## Morning summary block
+
+(Updated at session end.)
+
+```
+NIGHT_SHIFT_SESSION_STATUS = ACTIVE
+SESSION_START = 2026-09-19T12:12:38Z
+SESSION_END = (in progress)
+MINIMUM_ACTIVE_WORK_TARGET = 10 HOURS
+MINIMUM_ACTIVE_WORK_TARGET_MET = (pending)
+STARTING_MAIN_COMMIT = 286fea766768a0599d6b3cd5d73b43e79c7ccf70
+ENDING_MAIN_COMMIT = (pending)
+CURRENT_TASK = NS-P63-001
+PROCESS_RESTART_TRIGGER = PASS
+PRS_161_207_DONE = YES
+```

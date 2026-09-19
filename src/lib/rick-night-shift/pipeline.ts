@@ -11,6 +11,7 @@ import {
   applyFailureFixtureToSession,
   type SessionRecoveryResult,
 } from "./failure-session-recovery";
+import { completeTask } from "./session-controller";
 import type { NightShiftPhase, NightShiftSessionState } from "./task-types";
 
 export type PipelineStep =
@@ -44,6 +45,8 @@ export type PipelineState = {
   openaiDecision: string | null;
   mergeEligible: boolean;
   fingerprintId: string | null;
+  /** Active work accrued across successful pipeline advances (excludes blocked/idle). */
+  activeWorkMs: number;
 };
 
 const ORDER: PipelineStep[] = [
@@ -67,6 +70,22 @@ export function createPipelineState(): PipelineState {
     openaiDecision: null,
     mergeEligible: false,
     fingerprintId: null,
+    activeWorkMs: 0,
+  };
+}
+
+/**
+ * Accrue active work on the in-memory pipeline candidate.
+ * Negative / non-finite deltas ignored (same contract as recordActiveWorkMs).
+ */
+export function accruePipelineActiveWork(
+  state: PipelineState,
+  deltaMs: number,
+): PipelineState {
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return state;
+  return {
+    ...state,
+    activeWorkMs: state.activeWorkMs + Math.floor(deltaMs),
   };
 }
 
@@ -93,10 +112,17 @@ export function advancePipeline(
     tipHash?: string;
     decision?: string;
     fingerprintId?: string;
+    /** Accrue on successful advance only (not on failure/repair). */
+    activeWorkMsDelta?: number;
   },
 ): { state: PipelineState; ok: boolean; reason: string } {
   const failure = opts?.failure || "none";
-  let next = { ...state, hashes: { ...state.hashes }, failures: [...state.failures] };
+  let next = {
+    ...state,
+    hashes: { ...state.hashes },
+    failures: [...state.failures],
+    activeWorkMs: state.activeWorkMs,
+  };
 
   if (next.step === "TEST" && failure === "test_fail") {
     next.failures.push("test_fail");
@@ -166,10 +192,16 @@ export function advancePipeline(
   if (idx < 0 || idx >= ORDER.length - 1) {
     next.step = "DONE";
     next.phase = "DONE";
+    if (opts?.activeWorkMsDelta !== undefined) {
+      next = accruePipelineActiveWork(next, opts.activeWorkMsDelta);
+    }
     return { state: next, ok: true, reason: "already_done" };
   }
   next.step = ORDER[idx + 1];
   next.phase = stepToPhase(next.step);
+  if (opts?.activeWorkMsDelta !== undefined) {
+    next = accruePipelineActiveWork(next, opts.activeWorkMsDelta);
+  }
   return { state: next, ok: true, reason: `advanced_to_${next.step}` };
 }
 
@@ -185,6 +217,7 @@ export function resumePipelineAfterRepair(
     decision?: string;
     fingerprintId?: string;
     failure?: PipelineFailureKind;
+    activeWorkMsDelta?: number;
   },
 ): { state: PipelineState; ok: boolean; reason: string } {
   if (state.phase !== "REPAIR") {
@@ -210,6 +243,7 @@ export function resumePipelineAfterRepair(
     failures: [...state.failures],
     openaiDecision: null,
     mergeEligible: false,
+    activeWorkMs: state.activeWorkMs,
   };
   // Drive from TEST through remaining steps unless a new failure is injected.
   for (let i = 0; i < ORDER.length; i++) {
@@ -223,6 +257,7 @@ export function resumePipelineAfterRepair(
       decision: opts?.decision || "APPROVE",
       fingerprintId: opts?.fingerprintId || "fp-pr-repaired",
       failure: opts?.failure,
+      activeWorkMsDelta: opts?.activeWorkMsDelta,
     });
     next = r.state;
     if (!r.ok) {
@@ -314,4 +349,72 @@ export function mapFixtureKindToPipelineFailure(
     default:
       return null;
   }
+}
+
+/**
+ * Live write path: when pipeline reaches DONE, complete the session task and
+ * accrue pipeline.activeWorkMs onto session.activeWorkMs.
+ *
+ * Prefer this over hand-editing session JSON so completed work never leaves
+ * activeWorkMs stuck at 0.
+ */
+export function applyPipelineDoneToSession(
+  session: NightShiftSessionState,
+  pipeline: PipelineState,
+  opts: {
+    taskId: string;
+    workerId: string;
+    mergeCommit?: string | null;
+    openaiReviewId?: string | null;
+    pr?: number | null;
+    nowMs?: number;
+    /**
+     * When true (default), if pipeline.activeWorkMs is 0, accrue from task.startedAt.
+     * When false, only the pipeline accumulator is applied (may be 0).
+     */
+    fallbackAccrueFromStartedAt?: boolean;
+  },
+): {
+  session: NightShiftSessionState;
+  ok: boolean;
+  reason: string;
+  activeWorkMsDelta: number;
+} {
+  if (pipeline.step !== "DONE" || pipeline.phase !== "DONE") {
+    return {
+      session,
+      ok: false,
+      reason: "pipeline_not_done",
+      activeWorkMsDelta: 0,
+    };
+  }
+  const before = session.activeWorkMs;
+  const useFallback = opts.fallbackAccrueFromStartedAt !== false;
+  const explicitDelta =
+    pipeline.activeWorkMs > 0
+      ? pipeline.activeWorkMs
+      : useFallback
+        ? undefined
+        : 0;
+  const next = completeTask(session, {
+    taskId: opts.taskId,
+    workerId: opts.workerId,
+    mergeCommit: opts.mergeCommit ?? null,
+    fingerprintId: pipeline.fingerprintId,
+    reviewedDiffHash: pipeline.hashes.reviewed,
+    finalDiffHash: pipeline.hashes.final,
+    openaiReviewId: opts.openaiReviewId ?? null,
+    openaiDecision: pipeline.openaiDecision,
+    pr: opts.pr ?? null,
+    activeWorkMsDelta: explicitDelta,
+    accrueFromStartedAt:
+      explicitDelta === undefined && useFallback ? true : undefined,
+    nowMs: opts.nowMs,
+  });
+  return {
+    session: next,
+    ok: true,
+    reason: "pipeline_done_applied",
+    activeWorkMsDelta: next.activeWorkMs - before,
+  };
 }
