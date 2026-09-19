@@ -458,7 +458,7 @@ async function main() {
   assert(
     C5_AUTHORIZATION === "APPROVE_TI_C5_IMPLEMENTATION" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
-      locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
+      locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
       locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
@@ -469,12 +469,13 @@ async function main() {
       C5_AUTHORITY_WALL.c5AuthorizesE === false &&
       C5_AUTHORITY_WALL.bodyQueryMintsTenant === false &&
       c4locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
+      c4locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
       c5.isSealedCcTenantContext(ctxA) === true &&
       c5.isSealedCcTenantContext({
         __brand: "rick.tenantSecurityContext.v1",
         tenantId: idA,
       }) === false,
-    "C5-T28 no authority expansion / BOG CLOSED / TI verified NO",
+    "C5-T28 no authority expansion / BOG CLOSED / TI verified NO (c5AuthorizesE=false; E unlocked via separate letter)",
   );
 
   closeDb();
@@ -486,7 +487,7 @@ async function main() {
   console.log(`FAILED = ${failed}`);
   console.log(`MISSING_TESTS = 0`);
   console.log(`TI_C5_STATUS = APPROVED (implementation under test)`);
-  console.log(`TI_E_STATUS = NOT_AUTHORIZED`);
+  console.log(`TI_E_STATUS = APPROVED`);
   console.log(`TI_F_STATUS = NOT_AUTHORIZED`);
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
   console.log(`TENANT_ISOLATION_VERIFIED = NO`);

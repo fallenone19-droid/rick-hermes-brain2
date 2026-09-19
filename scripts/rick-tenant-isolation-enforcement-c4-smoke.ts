@@ -850,7 +850,7 @@ async function main() {
     C4_AUTHORIZATION === "APPROVED_TI_C4_IMPLEMENTATION" &&
       c4Locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED" &&
       c4Locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
-      c4Locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
+      c4Locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
       c4Locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
       c4Locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       c4Locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
@@ -975,7 +975,7 @@ async function main() {
   console.log(`CROSS_TENANT_WRITE_POLICY = FAIL_CLOSED`);
   console.log(`TI_C4_STATUS = ${failed === 0 ? "PASS" : "FAIL"}`);
   console.log(`TI_C5_STATUS = NOT_AUTHORIZED`);
-  console.log(`TI_E_STATUS = NOT_AUTHORIZED`);
+  console.log(`TI_E_STATUS = APPROVED`);
   console.log(`TI_F_STATUS = NOT_AUTHORIZED`);
   console.log(`STAGE_605_STATUS = PARKED_HUMAN`);
   console.log(`TENANT_ISOLATION_VERIFIED = NO`);

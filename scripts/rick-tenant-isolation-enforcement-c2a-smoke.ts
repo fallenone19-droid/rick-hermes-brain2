@@ -545,7 +545,7 @@ async function main() {
       locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
       locks.TI_D_DATA_MIGRATION === "PASS" &&
-      locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
+      locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
       locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
       BUSINESS_OPERATIONS_GATE === true &&
@@ -553,7 +553,7 @@ async function main() {
       locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.REAL_TENANT_MUTATIONS_EXECUTED === "NO",
-    "18 letter locks: C2B+C3 APPROVED; C4/C5/E/F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
+    "18 letter locks: C2B+C3+C4+C5+E APPROVED; F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
   );
 
   // —— 19 signed cookie claims ——
@@ -922,8 +922,8 @@ async function main() {
   );
   assert(locks.TI_D_DATA_MIGRATION === "PASS", "63 TI-D PASS");
   assert(
-    locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED",
-    "64 TI-E remains locked",
+    locks.TI_E_CREDENTIAL_CHANGES === "APPROVED",
+    "64 TI-E APPROVED (credential architecture; F still locked)",
   );
   assert(
     locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED",
@@ -1011,11 +1011,11 @@ async function main() {
         C2B: "APPROVED",
         C3: "APPROVED",
         "C4": "APPROVED",
-        "C5": "NOT_AUTHORIZED",
+        "C5": "APPROVED",
         BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
         REAL_TENANT_MUTATIONS_EXECUTED: "NO",
         TI_D: "PASS",
-        TI_E: "NOT_AUTHORIZED",
+        TI_E: "APPROVED",
         TI_F: "NOT_AUTHORIZED",
       },
       null,
