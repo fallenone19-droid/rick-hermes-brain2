@@ -458,11 +458,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P38-001
 DESCRIPTION                      = resumePipelineAfterRepair rejects sensitiveClass (human-only)
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-sensitive-repair-guard-8b32
+PR                               = 180
+HEAD                             = cbd0ded7160a4bb9e8875229592a494ecf988c2c
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_baae22ab4d5437c1
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 226902c19a3dbbe0a41ca32234a03fa44be2b9ac0e95b68f23bb16b2a6e574dd
+FINAL_DIFF_HASH                  = 226902c19a3dbbe0a41ca32234a03fa44be2b9ac0e95b68f23bb16b2a6e574dd
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (12)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P39-001 — Backlog/session stack sync through NS-P38 (Phase 11 / 14)
+
+```
+TASK_ID                          = NS-P39-001
+DESCRIPTION                      = Sync SESSION.json + ACTIVE_BACKLOG to tip #180; obs-sync smoke asserts NS-P39
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-backlog-stack-sync-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (12)
+TESTS                            = smoke:rick-night-shift-session-obs-sync PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
