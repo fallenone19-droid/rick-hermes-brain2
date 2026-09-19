@@ -1,8 +1,9 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-19 (clean reset + cross-process continuity; session `2026-09-18T22:08:54Z`)  
+**Updated:** 2026-09-19 (daytime docs: PROCESS_RESTART capability vs armed; fingerprint catch-up; accounting semantics)  
 **Audience:** Rick / Cursor Night Shift agents  
-**Authority:** Ordinary internal engineering only
+**Authority:** Ordinary internal engineering only  
+**Current mode:** `RICK_MODE=NORMAL_DEVELOPMENT` · `NIGHT_SHIFT_ACTIVE=NO` · `NIGHT_SHIFT_TIMER_ARMED=NO`
 
 ## Lifecycle
 
@@ -12,11 +13,12 @@
 4. On every fresh process / agent turn that continues an ACTIVE session: call `bootResumeNightShiftFromDurableState` (or CLI `scripts/rick-night-shift-boot-resume.ts`) **before** admitting new work.
 5. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
 6. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-7. Accrue **active** work via durable **interval-union** semantics (real elapsed RUNNING/REPAIRING):
+7. Accrue **active** work via durable **interval-union** semantics (real elapsed RUNNING/REPAIRING only — #228/`fp-pr-228`):
    - Prefer `completeTaskAndPersist` / `completeTask` — closes the open execution interval and recomputes `activeWorkMs = union(intervals)` capped by session wall clock.
-   - `startTask` / `beginRepair` open intervals; `parkHuman` / lease reclaim / process exit seal them (idle/blocked/PARKED waiting does **not** count).
-   - Parallel workers use union, not sum — overlapping work cannot exceed wall clock.
+   - `startTask` / `beginRepair` open intervals; `parkHuman` / lease reclaim / process exit seal them (idle / blocked / `PARKED_HUMAN` waiting does **not** count).
+   - Parallel workers use **union, not sum** — overlapping work cannot exceed wall clock (e.g. 20m∪20m overlap → 30m, not 40m).
    - Fabricated / guessed `activeWorkMsDelta` and `recordActiveWorkMs(n)` numeric deltas are **rejected** (cannot satisfy the 10h gate).
+   - Process restart / resume must **not** double-count sealed intervals — persisted union + fresh segment only.
    - Pipeline `activeWorkMs` stays diagnostic-only; `applyPipelineDoneToSession` does **not** transfer fabricated pipeline sums.
    - Hard invariant: `ACTIVE_WORK_MS <= SESSION_WALL_CLOCK_MS`. Never leave durable `activeWorkMs=0` after COMPLETED/DONE work that had a real interval.
 8. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
@@ -33,18 +35,42 @@ CONTINUATION_MECHANISM =
   In-process events: BLOCK_RESOLVED / IDLE_RECONCILED / QUEUE_MUTATED / TASK_COMPLETED.
 EVENT_SOURCE =
   Session controller events + explicit boot-resume on new process start.
-  HOURLY_POLLING = OFF (never used for continuation).
-PROCESS_RESTART_TRIGGER =
-  NONE (as of 2026-09-19). Cloud-agent / Cursor turn exit does not auto-relaunch
-  Night Shift. NIGHT_SHIFT_TIMER_ARMED = NO. No Hermes/Windows daemon owns NS.
+  HOURLY_POLLING = OFF (never used for continuation). No permanent scheduler.
+PROCESS_RESTART_CAPABILITY =
+  cursor_subscribe_timer (live-proven). Distinct from currently-armed state.
+PROCESS_RESTART_TRIGGER (capability status) =
+  PASS — NS-P71 live one-shot proof PASS; PROCESS_B autonomous wake PASS;
+  SESSION_RELOAD PASS; AUTO_RECONCILE_AFTER_RELOAD PASS.
+DEFAULT_TIMER_ARMED_STATE =
+  NO — a Night Shift does NOT keep a timer permanently armed.
+NIGHT_SHIFT_TIMER_ARMED (current) =
+  NO (outside an authorized session; timer consumed/disarmed after firing).
+SESSION_SCOPED_ONE_SHOT_RULES =
+  Explicit Michael BEGIN for Night Shift.
+  Timer authorization scoped to THAT session only.
+  once=true — no recurring timer; no hourly polling; no permanent scheduler.
+  Timer consumed/disarmed after firing; stale generation rejected;
+  at most one valid continuation trigger per generation.
 WHY_NO_HUMAN_MESSAGE_IS_REQUIRED =
   Once a fresh process invokes bootResume / reconcile / resolveBlockAndContinue,
   next eligible ordinary task is selected and started without a human prompt.
-  A human (or approved automation) is still required to *create* that fresh process
-  until PROCESS_RESTART_TRIGGER is implemented and armed (NS-P71, HUMAN_GATE).
+  Creating that fresh process across a cloud-agent exit uses an authorized
+  one-shot cursor_subscribe_timer continuation (when armed for the session),
+  not a standing daemon.
 ```
 
-**Readiness rule:** Persisted `status=ACTIVE` alone does **not** mean execution continues. Without a real PROCESS_RESTART_TRIGGER, `NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = NO`.
+**Capability vs armed (important):**
+
+| Concept | Current |
+|---------|---------|
+| `PROCESS_RESTART_CAPABILITY` | `cursor_subscribe_timer` exists and is live-proven |
+| `PROCESS_RESTART_TRIGGER` (capability) | `PASS` (NS-P71) |
+| `DEFAULT_TIMER_ARMED_STATE` | `NO` |
+| `NIGHT_SHIFT_TIMER_ARMED` (now) | `NO` — do **not** claim a timer is currently armed |
+| `NIGHT_SHIFT_ACTIVE` | `NO` |
+| `RICK_MODE` | `NORMAL_DEVELOPMENT` |
+
+**Readiness rule:** Persisted `status=ACTIVE` alone does **not** mean execution continues. Unattended continuation requires an **authorized one-shot restart trigger** for that session. The `cursor_subscribe_timer` path has been live-proven. If no trigger is armed when process-boundary continuation is required, Night Shift must **preserve durable state** and **report the missing wake path** — never pretend execution will continue.
 
 Cross-process proof smoke: `npm run smoke:rick-night-shift-cross-process-continuity`.
 
@@ -69,7 +95,7 @@ Use `evaluateSpawnGateWithLeases` (preferred) or `evaluateSpawnGate` before crea
 - Fresh-process resume: `bootResumeNightShiftFromDurableState`
 - Hermes SESSION mirror (NS-P67): canonical `rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `saveSessionFile` auto-mirrors to `.hermes/development/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `syncHermesSessionMirror` for explicit refresh; `scripts/sync-hermes.ps1` documents both paths
 - Session hygiene (NS-P78): `normalizeSessionHygiene` fixes DONE `phase≠DONE`, releases stray ACTIVE leases on DONE tasks, repairs RUNNING/REPAIRING without an ACTIVE lease, and restores `currentTaskId` from RUNNING when null. Applied on `loadSessionFile` (in-memory) and inside `reconcileActiveSession`. Smoke: `smoke:rick-night-shift-session-hygiene`.
-- Continuation wire (NS-P79): `completeTaskAndPersist` calls `persistTaskCompletedContinuation` to commit idempotent `TASK_COMPLETED` events into `RICK_NIGHT_SHIFT_CONTINUATION.json` (canonical + Hermes mirror). Does **not** arm timers / PROCESS_RESTART_TRIGGER. Smoke: `smoke:rick-night-shift-continuation-wire`.
+- Continuation wire (NS-P79): `completeTaskAndPersist` calls `persistTaskCompletedContinuation` to commit idempotent `TASK_COMPLETED` events into `RICK_NIGHT_SHIFT_CONTINUATION.json` (canonical + Hermes mirror). Commits receipts only — does **not** by itself arm a timer. Session-scoped one-shot arming (when authorized) is separate. Smoke: `smoke:rick-night-shift-continuation-wire`.
 - Lease heartbeat (NS-P80): `recordTaskProgress` / `recordTaskProgressAndPersist` extend ACTIVE `expiresAt` during long IMPLEMENT/REPAIR; `advanceOnEvent` heartbeats when `taskId`+`workerId` are set; `beginRepair` uses the shared path. Smoke: `smoke:rick-night-shift-lease-heartbeat`.
 
 ## OpenAI review + exact hash
@@ -136,7 +162,7 @@ If Origin token lacks merge scope → PARK merge, subscribe, continue.
 Verify tip on main; add completion fingerprint only for ordinary engineering PRs.  
 BOOKKEEPING_ONLY fingerprint PRs are forbidden (`NIGHT_SHIFT_BOOKKEEPING_ONLY_RULE`).
 
-`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,228]` including `fp-pr-228` active-work accounting repair). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set. Fingerprints `#221`–`#224` may lag until a catch-up PR.
+`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,228]` including `fp-pr-228` active-work accounting repair). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set. Morning reconciliation: `#221`–`#224` merges are DONE/reconciled — fingerprint catch-up complete; do **not** invent fingerprints for bookkeeping-only PRs.
 
 ## Tool-name hygiene (ordinary)
 

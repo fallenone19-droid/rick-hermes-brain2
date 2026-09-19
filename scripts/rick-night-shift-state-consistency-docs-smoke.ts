@@ -52,7 +52,35 @@ assert.match(audit, /TI-D6C\/D\/E \| NOT_AUTHORIZED/);
 assert.doesNotMatch(audit, /completedPrRange=\[129,158\]/);
 assert.match(audit, /LAST_MAIN_HEAD/);
 assert.match(audit, /TIP_STACK_PR/);
+assert.doesNotMatch(audit, /#221[–-]#224 may lag/);
+assert.match(audit, /catch-up complete|#221[–-]#224 DONE/);
 console.log("ok  state consistency audit matches live range + walls intact");
+
+// Runbook: capability vs currently-armed (no stale NS-P71 / NONE language)
+assert.match(runbook, /PROCESS_RESTART_CAPABILITY/);
+assert.match(runbook, /cursor_subscribe_timer/);
+assert.match(runbook, /DEFAULT_TIMER_ARMED_STATE/);
+assert.match(runbook, /NIGHT_SHIFT_TIMER_ARMED \(current\)/);
+assert.match(runbook, /ACTIVE_WORK_MS <= SESSION_WALL_CLOCK_MS/);
+assert.match(runbook, /interval-union/);
+assert.match(runbook, /\*\*union, not sum\*\*/);
+assert.match(runbook, /fabricated|Fabricated/);
+assert.match(runbook, /double-count/);
+assert.match(runbook, /completedPrRange.*\[129,228\]|currently `\[129,228\]`/);
+assert.doesNotMatch(
+  runbook,
+  /PROCESS_RESTART_TRIGGER =\s*\n\s*NONE/,
+);
+assert.doesNotMatch(
+  runbook,
+  /until PROCESS_RESTART_TRIGGER is implemented and armed/,
+);
+assert.doesNotMatch(runbook, /Fingerprints `#221`[–-]`#224` may lag/);
+assert.doesNotMatch(
+  runbook,
+  /Without a real PROCESS_RESTART_TRIGGER, `NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = NO`/,
+);
+console.log("ok  runbook PROCESS_RESTART capability vs armed + accounting + fingerprints");
 
 const st = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
