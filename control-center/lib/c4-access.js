@@ -154,7 +154,7 @@ export function listAuditForTenant(opts = {}) {
   if (getSchemaVersion() < 3) {
     return d
       .prepare(
-        "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events ORDER BY id DESC LIMIT ?",
+        "SELECT id, at, actor, action, target, detail, ip FROM audit_events ORDER BY id DESC LIMIT ?",
       )
       .all(limit);
   }
@@ -212,6 +212,7 @@ export function isApprovalConsumedForTenant(token, opts = {}) {
       .get(token);
   }
   const want = normalizeTenantId(opts.tenantId);
+  void want;
   // Token may be namespaced tenant/{id}::raw
   const row = d
     .prepare("SELECT * FROM approval_consumptions WHERE token = ?")
@@ -219,6 +220,147 @@ export function isApprovalConsumedForTenant(token, opts = {}) {
   if (!row) return false;
   const check = assertRowTenantAccess(row, opts);
   return check.ok;
+}
+
+export function getProjectForTenant(id, opts = {}) {
+  const row = getDbInternal()
+    .prepare("SELECT * FROM projects WHERE id = ?")
+    .get(id);
+  if (!row) return null;
+  if (getSchemaVersion() < 3) return row;
+  const check = assertRowTenantAccess(row, opts);
+  if (!check.ok) return null;
+  return row;
+}
+
+export function listProjectsForTenant(opts = {}) {
+  const d = getDbInternal();
+  if (getSchemaVersion() < 3) {
+    return d.prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    return d
+      .prepare(
+        "SELECT * FROM projects WHERE tenant_id IS NULL ORDER BY created_at DESC",
+      )
+      .all();
+  }
+  return d
+    .prepare(
+      "SELECT * FROM projects WHERE lower(tenant_id) = ? ORDER BY created_at DESC",
+    )
+    .all(want);
+}
+
+function hydrateTaskCommand(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    plan: JSON.parse(row.plan_json || "[]"),
+    assignedAgents: JSON.parse(row.assigned_agents_json || "[]"),
+    childWorkers: JSON.parse(row.child_workers_json || "[]"),
+    artifacts: JSON.parse(row.artifacts_json || "[]"),
+    receipts: JSON.parse(row.receipts_json || "[]"),
+    warnings: JSON.parse(row.warnings_json || "[]"),
+    humanAttentionRequired: Boolean(row.human_attention_required),
+  };
+}
+
+export function getTaskCommandForTenant(id, opts = {}) {
+  const row = getDbInternal()
+    .prepare("SELECT * FROM task_commands WHERE id = ?")
+    .get(id);
+  if (!row) return null;
+  if (getSchemaVersion() < 3) return hydrateTaskCommand(row);
+  const check = assertRowTenantAccess(row, opts);
+  if (!check.ok) return null;
+  return hydrateTaskCommand(row);
+}
+
+export function listTaskCommandsForTenant(opts = {}) {
+  const d = getDbInternal();
+  let rows;
+  if (getSchemaVersion() < 3) {
+    rows = d
+      .prepare("SELECT * FROM task_commands ORDER BY created_at DESC")
+      .all();
+  } else {
+    const want = normalizeTenantId(opts.tenantId);
+    if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+      rows = d
+        .prepare(
+          "SELECT * FROM task_commands WHERE tenant_id IS NULL ORDER BY created_at DESC",
+        )
+        .all();
+    } else {
+      rows = d
+        .prepare(
+          "SELECT * FROM task_commands WHERE lower(tenant_id) = ? ORDER BY created_at DESC",
+        )
+        .all(want);
+    }
+  }
+  return rows.map(hydrateTaskCommand);
+}
+
+/**
+ * Gate: return command only if tenant may see it. Caller then advances via
+ * advanceTaskCommand(id) — never advance without this gate first.
+ */
+export function requireTaskCommandForTenant(id, opts = {}) {
+  return getTaskCommandForTenant(id, opts);
+}
+
+export function revokeSessionForTenant(sid, opts = {}) {
+  const row = getSessionForTenant(sid, opts);
+  if (!row) return false;
+  getDbInternal()
+    .prepare(
+      "UPDATE sessions SET revoked_at = ? WHERE sid = ? AND revoked_at IS NULL",
+    )
+    .run(new Date().toISOString(), sid);
+  return true;
+}
+
+/**
+ * Under BOUND: revoke only same-tenant sessions.
+ * Under LEGACY_UNBOUND: revoke only null-tenant sessions.
+ */
+export function revokeAllSessionsForTenant(opts = {}) {
+  const d = getDbInternal();
+  const now = new Date().toISOString();
+  if (getSchemaVersion() < 3) {
+    d.prepare("UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL").run(
+      now,
+    );
+    return { revokedScope: "ALL_PRE_V3" };
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    d.prepare(
+      "UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL AND tenant_id IS NULL",
+    ).run(now);
+    return { revokedScope: "LEGACY_UNBOUND_ONLY" };
+  }
+  d.prepare(
+    "UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL AND lower(tenant_id) = ?",
+  ).run(now, want);
+  return { revokedScope: "TENANT_ONLY", tenantId: want };
+}
+
+export function listReceiptsForTenantFiltered(opts = {}) {
+  const limit = opts.limit ?? 100;
+  const stageId = opts.stageId || null;
+  let rows = listReceiptsForTenant({ ...opts });
+  if (stageId) {
+    rows = rows.filter(
+      (r) =>
+        String(r.target || "").includes(stageId) ||
+        String(r.detail || "").includes(stageId),
+    );
+  }
+  return rows.slice(0, limit);
 }
 
 /** Resolve tenant opts from sealed context for CC helpers. */

@@ -110,6 +110,7 @@ export function approveBound(opts) {
     stageId: boundStageId,
     taskId: boundTaskId,
     approvalId: boundApprovalId || pending?.approvalId,
+    tenantId: opts.tenantContext?.tenantId || null,
   });
   const gate = evaluateApproveGate({
     stage: opts.stage || { id: boundStageId },
@@ -125,6 +126,8 @@ export function approveBound(opts) {
     action: "APPROVE",
     target: boundStageId || boundTaskId,
     detail: `requested bound APPROVE stage=${boundStageId} task=${boundTaskId}`,
+    tenantContext: opts.tenantContext,
+    allowLegacyUnbound: opts.allowLegacyUnbound,
   });
 
   if (!gate.ok) {
@@ -135,6 +138,8 @@ export function approveBound(opts) {
       target: boundStageId || boundTaskId,
       detail: gate.reason,
       ip: opts.ip || "",
+      tenantContext: opts.tenantContext,
+      allowLegacyUnbound: opts.allowLegacyUnbound,
     });
     return {
       ok: false,
@@ -152,6 +157,8 @@ export function approveBound(opts) {
       taskId: boundTaskId,
       approvalId: boundApprovalId || pending?.approvalId || `cc_${boundStageId}`,
       actor: opts.actor || "michael",
+      tenantContext: opts.tenantContext,
+      allowLegacyUnbound: opts.allowLegacyUnbound,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -190,6 +197,7 @@ export function approveBound(opts) {
     stageId: boundStageId,
     taskId: boundTaskId,
     approvalId: boundApprovalId || pending?.approvalId || `cc_${boundStageId}`,
+    tenantId: opts.tenantContext?.tenantId || null,
   });
   markVerified(
     receipt.id,
@@ -202,6 +210,8 @@ export function approveBound(opts) {
     target: boundStageId || boundTaskId,
     detail: verified ? "consumed" : "unverified",
     ip: opts.ip || "",
+    tenantContext: opts.tenantContext,
+    allowLegacyUnbound: opts.allowLegacyUnbound,
   });
   return {
     ok: verified,
