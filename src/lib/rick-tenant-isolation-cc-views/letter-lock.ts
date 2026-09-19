@@ -1,5 +1,6 @@
 /**
- * TI-C5 letter locks — C5 APPROVED; E / F / BOG / TI-verified locked.
+ * TI-C5 letter locks — C5 APPROVED; cumulative E APPROVED after APPROVE_TI_E;
+ * F / BOG / TI-verified locked. c5AuthorizesE remains false (E is separate letter).
  */
 import {
   C2A_AUTHORITY_WALL,
@@ -18,7 +19,7 @@ export function c5LetterLockStamp() {
     TI_C4_RESOURCE_ACCESS_WRAPPERS: "APPROVED" as const,
     TI_C5_CONTROL_CENTER_TENANT_VIEWS: "APPROVED" as const,
     TI_D_DATA_MIGRATION: "PASS" as const,
-    TI_E_CREDENTIAL_CHANGES: "NOT_AUTHORIZED" as const,
+    TI_E_CREDENTIAL_CHANGES: "APPROVED" as const,
     TI_F_PRODUCTION_TENANT_USE: "NOT_AUTHORIZED" as const,
     TENANT_ISOLATION_VERIFIED: "NO" as const,
     BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
@@ -28,7 +29,7 @@ export function c5LetterLockStamp() {
     REAL_TENANT_MUTATIONS_EXECUTED: "NO" as const,
     IMPLEMENTATION_STARTED: "YES" as const,
     IMPLEMENTATION_AUTHORIZED_SCOPE:
-      "C2A_AND_C2B_AND_C3_AND_C4_AND_C5" as const,
+      "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E" as const,
   });
 }
 
