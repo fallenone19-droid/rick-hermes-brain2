@@ -886,11 +886,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P57-001
 DESCRIPTION                      = Document tipStackPr/tipStackHead/mergeStackParked in Night Shift runbook
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-runbook-tip-stack-8b32
+PR                               = #199
+HEAD                             = 44c1084aff99de146f16206d4098913c1dc36496
+BASE                             = cursor/night-shift-status-tip-stack-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_a353b410184bacad
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = edb6a948b5f286b4edcc2b2ea145679162440c42e387336c051e9f08dcffe0d0
+FINAL_DIFF_HASH                  = edb6a948b5f286b4edcc2b2ea145679162440c42e387336c051e9f08dcffe0d0
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-status-tip-stack PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P58-001 — Session obs sync asserts tip-stack fields (Phase 11)
+
+```
+TASK_ID                          = NS-P58-001
+DESCRIPTION                      = Structural session-obs-sync smoke asserts tipStackPr + completedPrRange
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-obs-tip-stack-smoke-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-status-tip-stack PASS
+TESTS                            = smoke:rick-night-shift-session-obs-sync PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
