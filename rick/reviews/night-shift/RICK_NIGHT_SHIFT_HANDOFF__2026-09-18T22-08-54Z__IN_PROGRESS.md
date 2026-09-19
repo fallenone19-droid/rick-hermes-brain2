@@ -702,11 +702,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P49-001
 DESCRIPTION                      = Fix stale allowedTools trend_run→trend_analyze, vault_write→vault_propose_write
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-worker-registry-tool-names-8b32
+PR                               = #191
+HEAD                             = b7d0734d8d91353cee675d2dd133d05c4451bd88
+BASE                             = cursor/night-shift-tooling-obs-structural-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_f0a803926b831eb7
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = be2cdea5a686aa68d49acd7ee250c28bbd12699a45cad145a7fb0ad4956bf66a
+FINAL_DIFF_HASH                  = be2cdea5a686aa68d49acd7ee250c28bbd12699a45cad145a7fb0ad4956bf66a
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-worker-registry-tool-names PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P50-001 — Consequence registry tool-name hygiene (Phase 10)
+
+```
+TASK_ID                          = NS-P50-001
+DESCRIPTION                      = Align consequence vault_write→vault_propose_write (exact + domain heuristic)
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-consequence-tool-names-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-worker-registry-tool-names PASS
+TESTS                            = smoke:rick-consequence-tool-names PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

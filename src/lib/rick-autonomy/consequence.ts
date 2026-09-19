@@ -337,8 +337,8 @@ export const TOOL_CONSEQUENCE_REGISTRY: Record<string, ToolConsequenceDescriptor
     task_list: { name: "task_list", consequence: "READ_ONLY" },
 
     // Vault — propose is reversible; apply still needs approved flag in handler
-    vault_write: {
-      name: "vault_write",
+    vault_propose_write: {
+      name: "vault_propose_write",
       consequence: "LOCAL_REVERSIBLE_WRITE",
       semantics: "PLAN",
     },
@@ -731,7 +731,7 @@ export function getToolConsequenceDescriptor(
   // Known domain prefixes for existing Phase tools — prepare/local by default
   // (not a blank check for brand-new tools outside these families)
   if (
-    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|analytics_|control_deck_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_write|web_)/i.test(
+    /^(research_|opp_|scout_|trend_|feedback_|exec_|factory_|verify_|workers_|analytics_|control_deck_|book_|video_|etsy_|site_|code_|ailab_|repurpose_|model_|hybrid_|learn_|command_|phase|task_|remember|vault_propose_write|web_)/i.test(
       toolName,
     )
   ) {
