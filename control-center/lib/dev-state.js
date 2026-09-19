@@ -48,6 +48,7 @@ export function loadNightShiftObservability() {
   const fingerprints = readJson(
     "rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json",
   );
+  const nsState = readJson("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json");
   const nsDir = path.join(rickRoot(), "rick/reviews/night-shift");
   let handoffPath = null;
   let handoffPreview = null;
@@ -133,6 +134,18 @@ export function loadNightShiftObservability() {
       .slice(0, 20),
     completedFingerprintCount,
     completedPrRange,
+    tipStackPr:
+      typeof nsState.data?.TIP_STACK_PR === "number"
+        ? nsState.data.TIP_STACK_PR
+        : null,
+    tipStackHead:
+      typeof nsState.data?.TIP_STACK_HEAD === "string"
+        ? nsState.data.TIP_STACK_HEAD
+        : null,
+    mergeStackParked:
+      typeof nsState.data?.MERGE_STACK_PARKED === "string"
+        ? nsState.data.MERGE_STACK_PARKED
+        : null,
     parkedHumanRefs,
     activeLeaseCount: activeLeases.length,
     currentLeaseExpiresAt: activeLeases[0]?.expiresAt || null,

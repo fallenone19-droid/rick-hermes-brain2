@@ -32,6 +32,9 @@ export type NightShiftStatusSnapshot = {
   nextSelectedTaskId: string | null;
   completedFingerprintCount: number;
   completedPrRange: [number, number] | null;
+  tipStackPr: number | null;
+  tipStackHead: string | null;
+  mergeStackParked: string | null;
   parkedHumanRefs: string[];
   walls: NightShiftSessionState["walls"] | null;
   handoffPath: string | null;
@@ -51,7 +54,13 @@ const DEFAULT_WALLS = {
 
 export function buildStatusFromSession(
   session: NightShiftSessionState | null,
-  opts?: { handoffPath?: string | null; backlogPath?: string | null },
+  opts?: {
+    handoffPath?: string | null;
+    backlogPath?: string | null;
+    tipStackPr?: number | null;
+    tipStackHead?: string | null;
+    mergeStackParked?: string | null;
+  },
 ): NightShiftStatusSnapshot {
   const running = session?.tasks.find(
     (t) => t.state === "RUNNING" || t.state === "REPAIRING",
@@ -95,6 +104,9 @@ export function buildStatusFromSession(
     completedFingerprintCount:
       COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length,
     completedPrRange: COMPLETED_FINGERPRINT_REGISTRY.completedPrRange ?? null,
+    tipStackPr: opts?.tipStackPr ?? null,
+    tipStackHead: opts?.tipStackHead ?? null,
+    mergeStackParked: opts?.mergeStackParked ?? null,
     parkedHumanRefs: [
       ...(COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || []),
     ],
@@ -258,8 +270,30 @@ export function loadNightShiftStatus(repoRoot = process.cwd()): NightShiftStatus
     repoRoot,
     "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
   );
+  const statePath = path.join(
+    repoRoot,
+    "rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json",
+  );
+  let tipStackPr: number | null = null;
+  let tipStackHead: string | null = null;
+  let mergeStackParked: string | null = null;
+  if (fs.existsSync(statePath)) {
+    try {
+      const st = JSON.parse(fs.readFileSync(statePath, "utf8"));
+      if (typeof st.TIP_STACK_PR === "number") tipStackPr = st.TIP_STACK_PR;
+      if (typeof st.TIP_STACK_HEAD === "string") tipStackHead = st.TIP_STACK_HEAD;
+      if (typeof st.MERGE_STACK_PARKED === "string") {
+        mergeStackParked = st.MERGE_STACK_PARKED;
+      }
+    } catch {
+      /* ignore corrupt state — status remains read-only best-effort */
+    }
+  }
   return buildStatusFromSession(session, {
     handoffPath,
     backlogPath: fs.existsSync(backlogPath) ? backlogPath : null,
+    tipStackPr,
+    tipStackHead,
+    mergeStackParked,
   });
 }
