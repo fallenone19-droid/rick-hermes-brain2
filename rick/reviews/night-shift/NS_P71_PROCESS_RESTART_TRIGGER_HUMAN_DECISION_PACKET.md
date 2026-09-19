@@ -147,3 +147,16 @@ NOTES =
 ---
 
 **Packet only. No arming in this PR.**
+
+---
+
+## LIVE DECISION RECORDED
+
+```
+DECISION = APPROVE_NS_P71_ARM_CURSOR_SUBSCRIBE_TIMER_ONCE
+SIGNED = Michael (chat authorization 2026-09-19)
+DATE = 2026-09-19T11:58Z
+SCOPE = ONE live one-shot cursor_subscribe_timer for NS-P71 process-restart proof ONLY
+NOTES = No recurring timer; no 10h start; walls unchanged
+```
+
