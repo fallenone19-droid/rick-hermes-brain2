@@ -680,11 +680,33 @@ NOTE                             = IMPLEMENTATION_STARTED = NO
 TASK_ID                          = NS-P48-001
 DESCRIPTION                      = Delete obsolete NS-P23 multiagent review script; structural obs/hermes tip smokes; STATE tip sync
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-tooling-obs-structural-8b32
+PR                               = 190
+HEAD                             = 27f13af7ca827b74c5408c89b026b51d50261764
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_e3ad89159ac3453f
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = dc15ff2e3e643f84d680d18ea62f207afab65a031f853e1cd92bef3ea2533fca
+FINAL_DIFF_HASH                  = dc15ff2e3e643f84d680d18ea62f207afab65a031f853e1cd92bef3ea2533fca
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-session-obs-sync + hermes-session-mirror PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P49-001 — Worker registry tool-name hygiene (Phase 10)
+
+```
+TASK_ID                          = NS-P49-001
+DESCRIPTION                      = Fix stale allowedTools trend_run→trend_analyze, vault_write→vault_propose_write
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-worker-registry-tool-names-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-session-obs-sync + hermes-session-mirror PASS
+TESTS                            = smoke:rick-worker-registry-tool-names PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

@@ -11,51 +11,51 @@
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
     {
-      "taskId": "NS-P47-001",
-      "description": "Multi-Agent inventory refresh (read-only Phase 16)",
+      "taskId": "NS-P48-001",
+      "description": "tooling hygiene: drop obsolete P23 review; structural obs smokes",
       "state": "PARKED_HUMAN",
       "phase": "PARKED",
       "ownerWorkerId": "night-shift-primary",
-      "currentBranch": "cursor/night-shift-multi-agent-inventory-refresh-8b32",
-      "currentPr": 189,
-      "openaiReviewId": "sup_ec7bb449fbbf7460",
+      "currentBranch": "cursor/night-shift-tooling-obs-structural-8b32",
+      "currentPr": 190,
+      "openaiReviewId": "sup_e3ad89159ac3453f",
       "openaiDecision": "APPROVE",
-      "parkReason": "Origin merge token lacks merge scope; waiting stack #161\u2013#189",
-      "humanDecisionRequested": "Merge PR stack #161\u2013#189 when Origin merge token available",
-      "createdAt": "2026-09-18T23:14:40.000Z",
-      "updatedAt": "2026-09-18T23:19:20.000Z",
-      "startedAt": "2026-09-18T23:14:40.000Z",
+      "parkReason": "Origin merge token lacks merge scope; waiting stack #161\u2013#190",
+      "humanDecisionRequested": "Merge PR stack #161\u2013#190 when Origin merge token available",
+      "createdAt": "2026-09-18T23:19:20.000Z",
+      "updatedAt": "2026-09-18T23:22:00.000Z",
+      "startedAt": "2026-09-18T23:19:20.000Z",
       "completedAt": null,
       "repairCount": 0,
-      "headCommit": "e50b5c9a0cb6b38a5316891e3fd357d829bc7ecb",
-      "reviewedDiffHash": "a93341340b2bdea1bcb3069d3ef9a8b6995f00a1e3591a26c8488b43a2d1b742",
-      "finalDiffHash": "a93341340b2bdea1bcb3069d3ef9a8b6995f00a1e3591a26c8488b43a2d1b742",
+      "headCommit": "27f13af7ca827b74c5408c89b026b51d50261764",
+      "reviewedDiffHash": "dc15ff2e3e643f84d680d18ea62f207afab65a031f853e1cd92bef3ea2533fca",
+      "finalDiffHash": "dc15ff2e3e643f84d680d18ea62f207afab65a031f853e1cd92bef3ea2533fca",
       "mergeCommit": null,
       "completionFingerprint": null,
       "blockReason": null,
       "discoveryDisposition": null,
-      "problemSignature": "night_shift:multi_agent_inventory_refresh",
+      "problemSignature": "night_shift:tooling_obs_structural",
       "rootCauseSignature": null,
       "affectedFiles": [
-        "rick/reviews/night-shift/MULTI_AGENT_SYSTEM_COMPLETION_INVENTORY.json"
+        "scripts/rick-night-shift-session-obs-sync-smoke.ts"
       ],
       "diagnostics": null
     },
     {
-      "taskId": "NS-P48-001",
-      "description": "tooling hygiene: drop obsolete P23 review; structural obs smokes",
+      "taskId": "NS-P49-001",
+      "description": "worker registry allowedTools name hygiene",
       "state": "RUNNING",
       "phase": "IMPLEMENT",
       "ownerWorkerId": "night-shift-primary",
-      "currentBranch": "cursor/night-shift-tooling-obs-structural-8b32",
+      "currentBranch": "cursor/night-shift-worker-registry-tool-names-8b32",
       "currentPr": null,
       "openaiReviewId": null,
       "openaiDecision": null,
       "parkReason": null,
       "humanDecisionRequested": null,
-      "createdAt": "2026-09-18T23:19:20.000Z",
-      "updatedAt": "2026-09-18T23:19:20.000Z",
-      "startedAt": "2026-09-18T23:19:20.000Z",
+      "createdAt": "2026-09-18T23:22:10.000Z",
+      "updatedAt": "2026-09-18T23:22:10.000Z",
+      "startedAt": "2026-09-18T23:22:10.000Z",
       "completedAt": null,
       "repairCount": 0,
       "headCommit": null,
@@ -65,27 +65,26 @@
       "completionFingerprint": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "problemSignature": "night_shift:tooling_obs_structural",
+      "problemSignature": "night_shift:worker_registry_tool_names",
       "rootCauseSignature": null,
       "affectedFiles": [
-        "scripts/rick-night-shift-session-obs-sync-smoke.ts",
-        "scripts/rick-night-shift-hermes-session-mirror-smoke.ts"
+        "src/lib/rick-workers/registry.ts"
       ],
       "diagnostics": null
     }
   ],
   "leases": [
     {
-      "taskId": "NS-P48-001",
+      "taskId": "NS-P49-001",
       "ownerWorkerId": "night-shift-primary",
       "leaseState": "ACTIVE",
-      "startedAt": "2026-09-18T23:19:20.000Z",
-      "lastProgressEvent": "tooling_obs_structural_impl",
-      "currentBranch": "cursor/night-shift-tooling-obs-structural-8b32",
+      "startedAt": "2026-09-18T23:22:10.000Z",
+      "lastProgressEvent": "worker_registry_tool_names_impl",
+      "currentBranch": "cursor/night-shift-worker-registry-tool-names-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT",
-      "expiresAt": "2026-09-19T05:19:20.000Z",
-      "heartbeatAt": "2026-09-18T23:19:20.000Z"
+      "expiresAt": "2026-09-19T05:22:10.000Z",
+      "heartbeatAt": "2026-09-18T23:22:10.000Z"
     }
   ],
   "events": [],
@@ -104,7 +103,8 @@
     "NS-P46-001",
     "NS-P47-001",
     "TI-D6C",
-    "TI-C2B"
+    "TI-C2B",
+    "NS-P48-001"
   ],
   "completedTaskIds": [],
   "skippedAlreadyDone": [

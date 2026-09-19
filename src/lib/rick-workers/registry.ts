@@ -34,7 +34,7 @@ export const DEFAULT_WORKERS: WorkerDefinition[] = [
       "research_compare",
       "opp_scan",
       "opp_status",
-      "trend_run",
+      "trend_analyze",
       "scout_status",
       "book_market_research",
       "book_canon_query",
@@ -223,7 +223,7 @@ export const DEFAULT_WORKERS: WorkerDefinition[] = [
       "report_draft",
     ],
     allowedTools: [
-      "vault_write",
+      "vault_propose_write",
       "remember",
       "task_add",
       "book_concept_generate",
