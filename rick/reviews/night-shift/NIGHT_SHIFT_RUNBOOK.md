@@ -132,7 +132,7 @@ If Origin token lacks merge scope → PARK merge, subscribe, continue.
 Verify tip on main; add completion fingerprint only for ordinary engineering PRs.  
 BOOKKEEPING_ONLY fingerprint PRs are forbidden (`NIGHT_SHIFT_BOOKKEEPING_ONLY_RULE`).
 
-`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,216]` including `fp-pr-216` / NS-P73). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set.
+`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,219]` including `fp-pr-219` / NS-P75). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set.
 
 ## Tool-name hygiene (ordinary)
 

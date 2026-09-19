@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO (consumed nsrc_4de36cd84649)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P75-001
+CURRENT_TASK                     = NS-P76-001
 ```
 
 ## Walls (immutable this session)

@@ -20,8 +20,8 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 72);
-  ok("registry loads 69 completed fingerprints (#129–#158 prior + #161–#216 NS ordinary)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 75);
+  ok("registry loads 69 completed fingerprints (#129–#158 prior + #161–#219 NS ordinary)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
@@ -38,10 +38,13 @@ function main() {
   assert.ok(prs.includes(214));
   assert.ok(prs.includes(215));
   assert.ok(prs.includes(216));
+  assert.ok(prs.includes(217));
+  assert.ok(prs.includes(218));
+  assert.ok(prs.includes(219));
   assert.equal(prs.includes(202), false, "closeout stamp #202 not fingerprinted");
   assert.equal(prs.includes(204), false, "closeout stamp #204 not fingerprinted");
-  assert.deepEqual(COMPLETED_FINGERPRINT_REGISTRY.completedPrRange, [129, 216]);
-  ok("completed PRs include NS stack through #216; range=[129,216]; stamps excluded");
+  assert.deepEqual(COMPLETED_FINGERPRINT_REGISTRY.completedPrRange, [129, 219]);
+  ok("completed PRs include NS stack through #219; range=[129,219]; stamps excluded");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -311,7 +314,7 @@ function main() {
   console.log("PR158_COMPLETION_FINGERPRINT = fp-pr-158");
   console.log("PR208_COMPLETION_FINGERPRINT = fp-pr-208");
   console.log("PR213_COMPLETION_FINGERPRINT = fp-pr-213");
-  console.log("COMPLETED_PR_RANGE = [129,216]");
+  console.log("COMPLETED_PR_RANGE = [129,219]");
   console.log("TI_D3_STATUS = COMPLETED");
   console.log("TI_D4_STATUS = COMPLETED");
   console.log("TI_D5_STATUS = COMPLETED");

@@ -1,7 +1,7 @@
 {
   "schema": "rick.night-shift.state.v1",
   "runId": "night-shift__2026-09-19T12-12-38Z",
-  "updatedAt": "2026-09-19T13:00:17.374Z",
+  "updatedAt": "2026-09-19T13:03:14.265Z",
   "NIGHT_SHIFT_STATE": "ACTIVE",
   "NIGHT_SHIFT_ACTIVE": "YES",
   "CONTINUE_ORDINARY_NIGHT_SHIFT": "YES",
@@ -11,10 +11,10 @@
   "RICK_MODE": "NIGHT_SHIFT",
   "ACTIVE_DUPLICATE_WORKERS": 0,
   "ORDINARY_QUEUE_COUNT": 8,
-  "CURRENT_TASK_ID": "NS-P75-001",
-  "TIP_STACK_PR": 217,
-  "TIP_STACK_HEAD": "5e406300689b44ddb589d13394b41d6fad97b4e7",
-  "LAST_MAIN_HEAD": "5e406300689b44ddb589d13394b41d6fad97b4e7",
+  "CURRENT_TASK_ID": "NS-P76-001",
+  "TIP_STACK_PR": 219,
+  "TIP_STACK_HEAD": "f803d754e775ad0bbcf8609cfbf61b85c9b8c89a",
+  "LAST_MAIN_HEAD": "f803d754e775ad0bbcf8609cfbf61b85c9b8c89a",
   "MERGE_STACK_PARKED": null,
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
   "GATE_OPEN_DECISION_C": "KEEP_CLOSED",
@@ -60,18 +60,18 @@
       "NS-P18-002"
     ],
     "REMOVED_AS_DONE": [
-      "TI-D1…D6B",
+      "TI-D1\u2026D6B",
       "NS-P13-001",
-      "PR #129–#141",
+      "PR #129\u2013#141",
       "PR #143",
-      "PR #161–#207",
-      "NS-P19…P61",
+      "PR #161\u2013#207",
+      "NS-P19\u2026P61",
       "NS-P62",
       "NS-P64",
       "NS-P66",
       "NS-P71 / PR #207"
     ],
-    "CURRENT_TASK_ID": "NS-P75-001",
+    "CURRENT_TASK_ID": "NS-P76-001",
     "PRS_161_207_DONE": "YES",
     "runId": "night-shift__2026-09-19T12-12-38Z"
   },
@@ -93,5 +93,5 @@
   "NS_P71_TIMER_SUBSCRIPTION_ID": "sub_93f3557e-91f3-4c64-ba2e-ecbc67642ba3",
   "LAST_CONTINUATION_RECEIPT": "nsrc_4de36cd84649",
   "LAST_CONTINUATION_EVENT": "nsev_778e167da92d",
-  "NEXT_ELIGIBLE_TASK": "NS-P75-001"
+  "NEXT_ELIGIBLE_TASK": "NS-P76-001"
 }
