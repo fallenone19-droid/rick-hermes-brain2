@@ -801,4 +801,39 @@ export {
   d6dAuthorizes,
   d6dAuthorizesD6E as d6dLetterAuthorizesD6E,
   d6dReopensC2B as d6dLetterReopensC2B,
+  d6eLetterLockStamp,
+  d6eAuthorizes,
+  d6eReopensC2B as d6eLetterReopensC2B,
+  d6eSetsTenantIsolationVerified as d6eLetterSetsTenantIsolationVerified,
 } from "./letter-lock";
+
+export {
+  getD6EStatusReadonly,
+  executeD6ELiveReconciliation,
+  createD6EReconcileBackup,
+  restoreD6EBackupToIsolatedCopy,
+  inventoryD6ECandidates,
+  d6ePublicApiCanCallC2B,
+  d6eReopensC2B,
+  d6eSetsTenantIsolationVerified,
+  d6eOpensBusinessOperationsGate,
+  d6eAuthorizesMultiAgentCompletion,
+  D6E_AUTHORIZATION,
+  D6E_MIGRATION_VERSION,
+} from "./d6e-facade";
+
+export {
+  D6E_ARM_ENV,
+  D6E_EXPECTED_TOTAL,
+  D6E_EXPECTED_PROVEN,
+  D6E_EXPECTED_LEGACY,
+  D6E_EXPECTED_UNKNOWN,
+  D6E_EXPECTED_AUTO_BINDABLE,
+  isD6EArmed,
+  buildIdempotentKey as buildD6EIdempotentKey,
+  type D6EExecutionReceipt,
+  type D6EBackupManifest,
+  type D6ESimulateHook,
+  type D6EInventory,
+  type D6EClass,
+} from "./d6e-ops";

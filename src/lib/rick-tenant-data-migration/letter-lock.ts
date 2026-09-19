@@ -1,7 +1,8 @@
 /**
  * Letter locks — TI-D1–D5 APPROVED (design); TI-D6A APPROVED_BACKUP_MARKERS_ONLY;
  * TI-D6B APPROVED_SCHEMA_MIGRATION_ONLY; TI-D6C APPROVED_TI_D6C_LIVE_EXECUTION;
- * TI-D6D APPROVED_TI_D6D_LIVE_EXECUTION; D6E / full D6 / C2B / C3–C5 / E/F locked.
+ * TI-D6D APPROVED_TI_D6D_LIVE_EXECUTION; TI-D6E APPROVED_TI_D6E_LIVE_EXECUTION;
+ * full D6 / C2B / C3–C5 / E/F locked.
  */
 import type { LetterLockStamp } from "./types";
 
@@ -30,7 +31,7 @@ export function d6aLetterLockStamp(): LetterLockStamp {
   return d6bLetterLockStamp();
 }
 
-/** Canonical authority stamp after TI-D6D named APPROVE_TI_D6D_LIVE_EXECUTION. */
+/** Canonical authority stamp after TI-D6E named APPROVE_TI_D6E_LIVE_EXECUTION. */
 export function d6bLetterLockStamp(): LetterLockStamp {
   return Object.freeze({
     TI_D1_MIGRATION_ARCHITECTURE: "APPROVED" as const,
@@ -44,7 +45,7 @@ export function d6bLetterLockStamp(): LetterLockStamp {
     TI_D6B_CC_SCHEMA: "APPROVED" as const,
     TI_D6C_HERMES_REPARTITION: "APPROVED" as const,
     TI_D6D_LEDGER_RECOVERY: "APPROVED" as const,
-    TI_D6E_HISTORICAL_RECONCILE: "NOT_AUTHORIZED" as const,
+    TI_D6E_HISTORICAL_RECONCILE: "APPROVED" as const,
     /** Full / unscoped D6 migration execution remains locked. */
     TI_D6_MIGRATION_EXECUTION: "NOT_AUTHORIZED" as const,
     TI_C2B_DURABLE_PROPAGATION: "DEFERRED_BLOCKED_BY_TI_D" as const,
@@ -85,6 +86,26 @@ export function d6dAuthorizesD6E(): false {
 }
 
 export function d6dReopensC2B(): false {
+  return false;
+}
+
+export function d6eLetterLockStamp(): LetterLockStamp {
+  return d6bLetterLockStamp();
+}
+
+export function d6eAuthorizes(phase: string): boolean {
+  return (
+    phase === "TI-D6E" ||
+    phase === "D6E" ||
+    d6dAuthorizes(phase)
+  );
+}
+
+export function d6eReopensC2B(): false {
+  return false;
+}
+
+export function d6eSetsTenantIsolationVerified(): false {
   return false;
 }
 

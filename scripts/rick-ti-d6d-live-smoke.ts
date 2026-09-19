@@ -75,7 +75,10 @@ function main() {
   assert.equal(D6D_AUTHORIZATION, "APPROVED_TI_D6D_LIVE_EXECUTION");
   const locks = d6dLetterLockStamp();
   assert.equal(locks.TI_D6D_LEDGER_RECOVERY, "APPROVED");
-  assert.equal(locks.TI_D6E_HISTORICAL_RECONCILE, "NOT_AUTHORIZED");
+  assert.ok(
+    locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ||
+      locks.TI_D6E_HISTORICAL_RECONCILE === "APPROVED",
+  );
   assert.equal(locks.TENANT_ISOLATION_VERIFIED, "NO");
   assert.equal(d6dAuthorizesD6E(), false);
   assert.equal(d6dSetsTenantIsolationVerified(), false);
@@ -320,16 +323,30 @@ function main() {
   assert.equal(first.APPROVAL_CONSUMPTIONS_MUTATED, "NO");
   ok("23 zero-row approval_consumptions no row mutation");
 
-  // live tree untouched by harness
+  // live tree untouched by harness (post-D6D-live: complete marker may already exist)
   assert.equal(readAgoSourceHash(), D6D_EXPECTED_AGO_HASH);
-  assert.equal(
-    fs.existsSync(".hermes/memory/_migration/d6d-complete.json"),
-    false,
+  const d6dAlreadyLive = fs.existsSync(
+    ".hermes/memory/_migration/d6d-complete.json",
   );
-  assert.equal(
-    fs.existsSync(".hermes/memory/legacy-unbound/rick-ordered-execution-claims.json"),
-    false,
-  );
+  if (!d6dAlreadyLive) {
+    assert.equal(
+      fs.existsSync(".hermes/memory/_migration/d6d-complete.json"),
+      false,
+    );
+    assert.equal(
+      fs.existsSync(
+        ".hermes/memory/legacy-unbound/rick-ordered-execution-claims.json",
+      ),
+      false,
+    );
+  } else {
+    // Post live: harness must not invent D6E complete on live tree
+    assert.equal(
+      fs.existsSync(".hermes/memory/_migration/d6e-complete.json"),
+      false,
+      "smoke must not create live d6e-complete",
+    );
+  }
   ok("24 live hermes untouched by harness");
 
   const required = [

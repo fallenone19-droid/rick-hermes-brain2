@@ -82,7 +82,11 @@ check(
     locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
   "d6d_locked_or_approved",
 );
-check(locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED", "d6e_locked");
+check(
+  locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ||
+    locks.TI_D6E_HISTORICAL_RECONCILE === "APPROVED",
+  "d6e_locked_or_approved",
+);
 check(locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D", "c2b_deferred");
 check(locks.TENANT_ISOLATION_VERIFIED === "NO", "ti_no");
 check(BUSINESS_OPERATIONS_GATE_STATE === "CLOSED", "bog_closed");
