@@ -8,6 +8,7 @@ import type { NightShiftSessionState } from "./task-types";
 import { COMPLETED_FINGERPRINT_REGISTRY } from "./completed-fingerprints";
 import {
   completeTask,
+  normalizeSessionHygiene,
   reclaimAbandonedWorkers,
   reconcileActiveSession,
   type FallbackCandidate,
@@ -145,7 +146,8 @@ export function loadSessionFile(
     if (data?.schema !== "rick.night-shift.session.v1") return null;
     // NS-P75: older sessions may omit currentTaskId — normalize to null.
     if (data.currentTaskId === undefined) data.currentTaskId = null;
-    return data as NightShiftSessionState;
+    // NS-P78: DONE phase + RUNNING↔lease hygiene (in-memory; caller may persist).
+    return normalizeSessionHygiene(data as NightShiftSessionState).state;
   } catch {
     return null;
   }

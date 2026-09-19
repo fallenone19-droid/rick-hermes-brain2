@@ -70,6 +70,7 @@ export {
   isForbiddenNightShiftMutation,
   resolveBlockAndContinue,
   reconcileActiveSession,
+  normalizeSessionHygiene,
   evaluateSessionCompletionGate,
   assertActiveSessionHasTaskOrEligibleWork,
   MINIMUM_ACTIVE_WORK_MS,

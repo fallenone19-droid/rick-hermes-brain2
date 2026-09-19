@@ -67,6 +67,7 @@ Use `evaluateSpawnGateWithLeases` (preferred) or `evaluateSpawnGate` before crea
 - Durable crash recovery: `saveSessionFile` + `reloadSessionAndReclaim` / `reclaimAbandonedWorkersAndPersist`
 - Fresh-process resume: `bootResumeNightShiftFromDurableState`
 - Hermes SESSION mirror (NS-P67): canonical `rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `saveSessionFile` auto-mirrors to `.hermes/development/night-shift/RICK_NIGHT_SHIFT_SESSION.json`; `syncHermesSessionMirror` for explicit refresh; `scripts/sync-hermes.ps1` documents both paths
+- Session hygiene (NS-P78): `normalizeSessionHygiene` fixes DONE `phase≠DONE`, releases stray ACTIVE leases on DONE tasks, repairs RUNNING/REPAIRING without an ACTIVE lease, and restores `currentTaskId` from RUNNING when null. Applied on `loadSessionFile` (in-memory) and inside `reconcileActiveSession`. Smoke: `smoke:rick-night-shift-session-hygiene`.
 
 ## OpenAI review + exact hash
 

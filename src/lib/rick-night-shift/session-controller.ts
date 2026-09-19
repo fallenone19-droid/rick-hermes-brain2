@@ -15,6 +15,7 @@ import {
 } from "./hash-binding";
 import {
   acquireTaskLease,
+  findActiveLeaseForTask,
   heartbeatLease,
   makeWorkerId,
   reclaimStaleLease,
@@ -1146,6 +1147,127 @@ export function resolveBlockAndContinue(
 }
 
 /**
+ * Session hygiene (NS-P78):
+ * - DONE/COMPLETED tasks must have phase=DONE; release stray ACTIVE leases on them
+ * - RUNNING/REPAIRING without a non-expired ACTIVE lease get a repaired lease
+ * - currentTaskId restored from RUNNING when null
+ *
+ * Idempotent. Does not expand authority. HOURLY_POLLING remains OFF.
+ */
+export function normalizeSessionHygiene(
+  state: NightShiftSessionState,
+  opts?: { nowMs?: number },
+): {
+  state: NightShiftSessionState;
+  donePhaseFixed: string[];
+  leasesRepaired: string[];
+  staleLeasesOnDoneReleased: string[];
+  reason: string;
+} {
+  const nowMs = opts?.nowMs ?? Date.now();
+  let s = state;
+  const donePhaseFixed: string[] = [];
+  const leasesRepaired: string[] = [];
+  const staleLeasesOnDoneReleased: string[] = [];
+
+  for (const t of s.tasks) {
+    if (t.state !== "DONE" && t.state !== "COMPLETED") continue;
+    if (t.phase !== "DONE") {
+      s = updateTask(s, t.taskId, { phase: "DONE" });
+      donePhaseFixed.push(t.taskId);
+    }
+    const active = s.leases.find(
+      (l) => l.taskId === t.taskId && l.leaseState === "ACTIVE",
+    );
+    if (active) {
+      const rel = releaseLease({
+        lease: active,
+        ownerWorkerId: active.ownerWorkerId,
+      });
+      s = {
+        ...s,
+        leases: s.leases.map((l) => (l === active ? rel.lease : l)),
+      };
+      staleLeasesOnDoneReleased.push(t.taskId);
+    }
+  }
+
+  for (const t of s.tasks) {
+    if (t.state !== "RUNNING" && t.state !== "REPAIRING") continue;
+    if (findActiveLeaseForTask(s.leases, t.taskId, nowMs)) continue;
+
+    const workerId =
+      t.ownerWorkerId || makeWorkerId(`${t.taskId}:hygiene:${nowMs}`);
+    const workPhase: NightShiftPhase =
+      t.state === "REPAIRING"
+        ? "REPAIR"
+        : t.phase === "DONE" ||
+            t.phase === "PARKED" ||
+            t.phase === "SELECT" ||
+            !t.phase
+          ? "IMPLEMENT"
+          : t.phase;
+
+    const acq = acquireTaskLease({
+      taskId: t.taskId,
+      ownerWorkerId: workerId,
+      phase: workPhase,
+      branch: t.currentBranch,
+      pr: t.currentPr,
+      nowMs,
+    });
+    if (!acq.ok || !acq.lease) continue;
+
+    s = {
+      ...updateTask(s, t.taskId, {
+        ownerWorkerId: workerId,
+        phase: workPhase,
+      }),
+      leases: [
+        ...s.leases.filter(
+          (l) => !(l.taskId === t.taskId && l.leaseState === "ACTIVE"),
+        ),
+        acq.lease,
+      ],
+    };
+    leasesRepaired.push(t.taskId);
+  }
+
+  if (!s.currentTaskId) {
+    const running = s.tasks.find(
+      (t) => t.state === "RUNNING" || t.state === "REPAIRING",
+    );
+    if (running) {
+      s = { ...s, currentTaskId: running.taskId };
+    }
+  }
+
+  const changed =
+    donePhaseFixed.length +
+      leasesRepaired.length +
+      staleLeasesOnDoneReleased.length >
+    0;
+  if (changed) {
+    s = pushEvent(
+      s,
+      "QUEUE_MUTATED",
+      `normalizeSessionHygiene phase=${donePhaseFixed.length} lease=${leasesRepaired.length} doneLease=${staleLeasesOnDoneReleased.length}`,
+      {
+        dedupeKey: `hygiene|${nowMs}|${donePhaseFixed.join(",")}|${leasesRepaired.join(",")}`,
+      },
+    );
+  }
+
+  return {
+    state: s,
+    donePhaseFixed,
+    leasesRepaired,
+    staleLeasesOnDoneReleased,
+    reason: changed ? "hygiene_applied" : "hygiene_clean",
+  };
+}
+
+/**
  * Event-driven reconcile (not hourly polling): if ACTIVE/PARKED_HUMAN_CONTINUE
  * and below 10h with no running task, must select/start or admit fallback or
  * record NO_SAFE_WORK_REMAINS.
@@ -1168,6 +1290,8 @@ export function reconcileActiveSession(
 } {
   const { state: reclaimed } = reclaimAbandonedWorkers(state, opts?.nowMs);
   let s = reclaimed;
+  const hyg = normalizeSessionHygiene(s, { nowMs: opts?.nowMs });
+  s = hyg.state;
   s = pushEvent(s, "IDLE_RECONCILED", "reconcileActiveSession", {
     at: nowIso(opts?.nowMs),
   });
@@ -1180,9 +1304,12 @@ export function reconcileActiveSession(
       nextTask: running,
       started: true,
       workerId: running.ownerWorkerId,
-      idleViolationFixed: false,
+      idleViolationFixed: hyg.reason === "hygiene_applied",
       noSafeWorkRemains: false,
-      reason: "already_has_active_task",
+      reason:
+        hyg.reason === "hygiene_applied"
+          ? "already_has_active_task_hygiene_repaired"
+          : "already_has_active_task",
     };
   }
 
