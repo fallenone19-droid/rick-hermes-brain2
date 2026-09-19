@@ -1,11 +1,17 @@
 {
   "schema": "rick.night-shift.multi-agent-inventory.v1",
   "generatedAt": "2026-09-18T23:14:10.000Z",
-  "refreshTaskId": "NS-P47-001",
+  "refreshedAt": "2026-09-19T13:15:00.000Z",
+  "refreshTaskId": "NS-P73-001",
+  "priorRefreshTaskId": "NS-P47-001",
+  "TIP_MAIN": "a21854051f54b0f39000ecb40d95f494cb82a9a7",
+  "TIP_PR": 215,
   "IMPLEMENTATION_STARTED": "NO",
   "STAGE_605_COMPLETE": false,
   "STAGE_605_STATUS": "PARKED_HUMAN",
   "TI_D6C_STATUS": "NOT_AUTHORIZED",
+  "BUSINESS_OPERATIONS_GATE": "CLOSED",
+  "TENANT_ISOLATION_VERIFIED": "NO",
   "modules": [
     {
       "root": "src/lib/rick-permanent-multi-agent-supervisor",
@@ -49,7 +55,7 @@
     },
     {
       "root": "src/lib/rick-night-shift",
-      "fileCount": 14,
+      "fileCount": 15,
       "hasLeaseOwner": true,
       "hasResumeBeforeSpawn": true,
       "hasAuthorityGrant": false,
@@ -57,6 +63,7 @@
       "resumeBeforeSpawn": "evaluateSpawnGateWithLeases + reclaim_before_admit",
       "exportsSample": [
         "completed-fingerprints.ts",
+        "continuation-trigger.ts",
         "failure-fixtures.ts",
         "failure-session-recovery.ts",
         "hash-binding.ts",
@@ -82,8 +89,8 @@
     "night-shift session-controller event-driven queue"
   ],
   "correctionsThisRefresh": [
-    "night-shift hasLeaseOwner false→true",
-    "night-shift hasAuthorityGrant true→false (was incorrect)",
-    "night-shift fileCount 13→14"
+    "NS-P73: tip refresh to #215 / a218540…",
+    "night-shift fileCount 14→15 (continuation-trigger + fixture-hygiene/perf present)",
+    "walls unchanged: IMPLEMENTATION_STARTED=NO, STAGE_605=PARKED_HUMAN, TI_D6C=NOT_AUTHORIZED"
   ]
 }
