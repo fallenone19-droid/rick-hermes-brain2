@@ -83,6 +83,7 @@ export {
   detectSourceChangedAfterReview,
   advanceReviseLoop,
   hashBindingDigest,
+  bindingVerdictReceiptDigest,
 } from "./hash-binding";
 export type {
   HashBindingInput,

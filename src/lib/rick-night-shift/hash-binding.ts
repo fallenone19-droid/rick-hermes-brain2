@@ -150,3 +150,19 @@ export function advanceReviseLoop(
 export function hashBindingDigest(parts: string[]): string {
   return createHash("sha256").update(parts.join("|")).digest("hex");
 }
+
+/** Stable receipt digest for a binding verdict (provenance / audits). */
+export function bindingVerdictReceiptDigest(
+  input: HashBindingInput,
+  verdict: HashBindingVerdict,
+): string {
+  return hashBindingDigest([
+    input.reviewedDiffHash || "",
+    input.finalDiffHash || "",
+    input.currentPrDiffHash || "",
+    input.openaiDecision || "",
+    verdict.reason,
+    verdict.HASH_MATCH,
+    verdict.allowMerge ? "1" : "0",
+  ]);
+}

@@ -414,11 +414,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P36-001
 DESCRIPTION                      = Prove transitionLeaseState(EXPIRED) then reclaimStaleLease → RECLAIMED
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-transition-lease-state-8b32
+PR                               = 178
+HEAD                             = ece23c5de1b833b71a3b9ade0761216c3caa8092
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_c67c6d88ced9f67d
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = ee3927bdbf7e0f845e4aa5b1ff77880497710df0ab563313faee06bcfe1105f9
+FINAL_DIFF_HASH                  = ee3927bdbf7e0f845e4aa5b1ff77880497710df0ab563313faee06bcfe1105f9
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-controller PASS (34)
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P37-001 — bindingVerdictReceiptDigest provenance helper (Phase 5)
+
+```
+TASK_ID                          = NS-P37-001
+DESCRIPTION                      = Stable receipt digest for hash-binding verdicts (uses hashBindingDigest)
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-hash-binding-digest-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-controller PASS (34)
+TESTS                            = smoke:rick-night-shift-hash-obs PASS (14)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
