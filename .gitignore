@@ -54,6 +54,9 @@ next-env.d.ts
 .hermes/memory/software-factory/
 .hermes/memory/software-verification/
 .hermes/memory/workers/
+.hermes/memory/tenants/
+.hermes/memory/legacy-unbound/
+.hermes/memory/_migration/
 .hermes/memory/analytics/
 .hermes/memory/control-deck-analytics/
 .hermes/memory/books/
