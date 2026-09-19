@@ -7,6 +7,7 @@ export {
   matchDiscoveryAgainstCompleted,
   listActiveOrdinaryBacklogIds,
   buildTaskIdFingerprintIndex,
+  __resetTaskIdFingerprintIndexForTests,
 } from "./completed-fingerprints";
 export type {
   CompletedFingerprint,
@@ -120,7 +121,6 @@ export type {
 export {
   benchDiscoveryGuard,
   benchTaskIdIndex,
-  buildTaskIdIndex,
   quickTaskLookup,
   registrySize,
 } from "./perf";

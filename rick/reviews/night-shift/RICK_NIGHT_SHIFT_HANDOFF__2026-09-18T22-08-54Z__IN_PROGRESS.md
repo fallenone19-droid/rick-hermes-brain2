@@ -590,11 +590,33 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P44-001
 DESCRIPTION                      = Sync RICK_NIGHT_SHIFT_STATE + Hermes backlog mirrors; remove NS-P13-001 rediscovery
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (merge blocked: Origin token + stack)
 BRANCH                           = cursor/night-shift-hermes-session-mirror-8b32
+PR                               = 186
+HEAD                             = a3eaf17bbfa4163158151fb8fab2c3290e560ccc
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_ae79d9229667bf5f
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 5192c2ad4642cb604b2607e921b6edec373d77f04cf9bba27dc8d4964257ecd8
+FINAL_DIFF_HASH                  = 5192c2ad4642cb604b2607e921b6edec373d77f04cf9bba27dc8d4964257ecd8
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-night-shift-hermes-session-mirror PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P45-001 — Perf index cleanup (Phases 9/12)
+
+```
+TASK_ID                          = NS-P45-001
+DESCRIPTION                      = Remove deprecated buildTaskIdIndex; export __resetTaskIdFingerprintIndexForTests
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-perf-index-cleanup-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-night-shift-hermes-session-mirror PASS
+TESTS                            = smoke:rick-night-shift-pipeline-perf PASS (14)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```

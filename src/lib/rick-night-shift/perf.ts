@@ -52,11 +52,6 @@ export function registrySize(): number {
   return COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length;
 }
 
-/** @deprecated Prefer buildTaskIdFingerprintIndex from completed-fingerprints. */
-export function buildTaskIdIndex(): Map<string, string> {
-  return buildTaskIdFingerprintIndex();
-}
-
 export function quickTaskLookup(
   index: Map<string, string>,
   taskId: string,
@@ -69,7 +64,7 @@ export function benchTaskIdIndex(iterations = 5000): {
   indexed: PerfSample;
   speedup: number;
 } {
-  const index = buildTaskIdIndex();
+  const index = buildTaskIdFingerprintIndex();
   const ids = ["TI-D6B", "TI-D6C", "TI-D3", "NS-MISSING"];
 
   const t0 = performance.now();
