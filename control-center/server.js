@@ -45,6 +45,7 @@ import { listAudit, listReceipts, writeAudit } from "./lib/audit.js";
 import {
   loadDevelopmentSnapshot,
   loadLiveOpsPayload,
+  loadNightShiftObservability,
   appendAuditAsk,
 } from "./lib/dev-state.js";
 import { SAFETY, stageFlagsForApprove } from "./lib/gates.js";
@@ -331,6 +332,55 @@ function liveOpsPage(req, res) {
          : emptyState("None recorded on controller.")
      }
      <p class="note">Hourly polling remains OFF. This page only reads durable JSON.</p>`,
+  );
+}
+
+function nightShiftPage(req, res) {
+  const ns = loadNightShiftObservability();
+  const walls = ns.walls || {};
+  page(
+    req,
+    res,
+    "Night Shift",
+    `<h1>Night Shift</h1>
+     <p class="lede">Read-only observability for the autonomous Night Shift session. Does not start workers or change authority.</p>
+     <div class="metrics">
+       <div class="card"><h2>Status</h2><div class="n">${escapeHtml(ns.sessionStatus || "—")}</div></div>
+       <div class="card"><h2>Ready</h2><div class="n">${escapeHtml(String(ns.queueDepthReady ?? 0))}</div></div>
+       <div class="card"><h2>Parked</h2><div class="n">${escapeHtml(String(ns.queueDepthParkedHuman ?? 0))}</div></div>
+       <div class="card"><h2>Done</h2><div class="n">${escapeHtml(String(ns.completedTaskCount ?? 0))}</div></div>
+     </div>
+     ${kvTable([
+       ["Session ID", ns.sessionId],
+       ["Session start", ns.sessionStart],
+       ["Active work ms", ns.activeWorkMs],
+       ["Current task", ns.currentTaskId],
+       ["Current phase", ns.currentPhase],
+       ["Active worker", ns.activeWorkerId],
+       ["Branch", ns.currentBranch],
+       ["PR", ns.currentPr],
+       ["OpenAI review", ns.openaiReviewId],
+       ["OpenAI decision", ns.openaiDecision],
+       ["Next selected", ns.nextSelectedTaskId],
+       ["HOURLY_POLLING", ns.hourlyPolling],
+       ["Handoff", ns.handoffPath],
+       ["Backlog present", ns.backlogPresent ? "YES" : "NO"],
+     ])}
+     <h2>Walls</h2>
+     ${kvTable([
+       ["STAGE_605_STATUS", walls.STAGE_605_STATUS],
+       ["TI_D6C_STATUS", walls.TI_D6C_STATUS],
+       ["TI_C2B_STATUS", walls.TI_C2B_STATUS],
+       ["BUSINESS_OPERATIONS_GATE", walls.BUSINESS_OPERATIONS_GATE],
+       ["TENANT_ISOLATION_VERIFIED", walls.TENANT_ISOLATION_VERIFIED],
+     ])}
+     <h2>Handoff preview</h2>
+     ${
+       ns.handoffPreview
+         ? `<pre class="note">${escapeHtml(ns.handoffPreview)}</pre>`
+         : emptyState("No Night Shift handoff found.")
+     }
+     <p class="note">${escapeHtml(ns.note || "")}</p>`,
   );
 }
 
@@ -943,6 +993,11 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
+  if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
+  if (p === "/night-shift" && method !== "GET") {
+    send(res, 405, "NIGHT SHIFT STATUS is read-only — mutation methods not allowed");
+    return;
+  }
   if (p === "/perimeter" && method === "GET") return perimeterPage(req, res);
   if (p === "/perimeter" && method !== "GET") {
     send(res, 405, "HOST PERIMETER STATUS is read-only — mutation methods not allowed");

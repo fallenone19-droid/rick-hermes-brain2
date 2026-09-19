@@ -19,6 +19,93 @@ function readJson(rel) {
   }
 }
 
+function readText(rel) {
+  const p = path.join(rickRoot(), rel);
+  if (!existsSync(p)) return { present: false, text: null, path: rel };
+  try {
+    return { present: true, text: readFileSync(p, "utf8"), path: rel };
+  } catch (e) {
+    return {
+      present: false,
+      text: null,
+      path: rel,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+/**
+ * Read-only Night Shift observability (no authority changes).
+ */
+export function loadNightShiftObservability() {
+  const session = readJson(
+    "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+  );
+  const backlog = readText(
+    "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
+  );
+  const nsDir = path.join(rickRoot(), "rick/reviews/night-shift");
+  let handoffPath = null;
+  let handoffPreview = null;
+  if (existsSync(nsDir)) {
+    const files = readdirSync(nsDir)
+      .filter((n) => n.startsWith("RICK_NIGHT_SHIFT_HANDOFF__"))
+      .sort();
+    const active =
+      files.find((f) => f.includes("IN_PROGRESS")) ||
+      files[files.length - 1] ||
+      null;
+    if (active) {
+      handoffPath = `rick/reviews/night-shift/${active}`;
+      const t = readText(handoffPath);
+      handoffPreview = t.text ? String(t.text).slice(0, 1200) : null;
+    }
+  }
+  const s = session.data || {};
+  const tasks = Array.isArray(s.tasks) ? s.tasks : [];
+  const running = tasks.find(
+    (t) => t && (t.state === "RUNNING" || t.state === "REPAIRING"),
+  );
+  const ready = tasks.filter((t) => t && t.state === "READY");
+  const parked = tasks.filter((t) => t && t.state === "PARKED_HUMAN");
+  return {
+    schema: "rick.night-shift.status.v1",
+    hourlyPolling: "OFF",
+    sessionId: s.sessionId || null,
+    sessionStatus: s.status || null,
+    sessionStart: s.sessionStart || null,
+    activeWorkMs: typeof s.activeWorkMs === "number" ? s.activeWorkMs : null,
+    currentTaskId: running?.taskId || null,
+    currentPhase: running?.phase || null,
+    currentBranch: running?.currentBranch || null,
+    currentPr: running?.currentPr || null,
+    activeWorkerId: running?.ownerWorkerId || null,
+    openaiReviewId: running?.openaiReviewId || null,
+    openaiDecision: running?.openaiDecision || null,
+    queueDepthReady: ready.length,
+    queueDepthParkedHuman: parked.length,
+    completedTaskCount: Array.isArray(s.completedTaskIds)
+      ? s.completedTaskIds.length
+      : 0,
+    parkedHumanTaskIds: Array.isArray(s.parkedHumanTaskIds)
+      ? s.parkedHumanTaskIds
+      : [],
+    nextSelectedTaskId: ready[0]?.taskId || null,
+    walls: s.walls || {
+      STAGE_605_STATUS: "PARKED_HUMAN",
+      TI_D6C_STATUS: "NOT_AUTHORIZED",
+      BUSINESS_OPERATIONS_GATE: "CLOSED",
+      TENANT_ISOLATION_VERIFIED: "NO",
+    },
+    handoffPath,
+    handoffPreview,
+    backlogPresent: backlog.present,
+    backlogPath: backlog.path,
+    note: "Read-only Night Shift observability. HOURLY_POLLING=OFF. No authority expansion.",
+  };
+}
+
+
 function askQueuePath() {
   return path.join(rickRoot(), ".hermes/development/control-center/AUDIT_ASK_QUEUE.json");
 }
@@ -278,6 +365,7 @@ export function loadDevelopmentSnapshot() {
     controller,
     escalation: escalation.data || null,
     humanAttentionRequired: humanAttention,
+    nightShift: loadNightShiftObservability(),
     prMergeStatus: {
       activePr: controller?.activePr || null,
       activeBranch: controller?.activeBranch || null,
