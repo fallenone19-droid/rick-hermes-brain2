@@ -1,4 +1,4 @@
-import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 import {
   resolveCcWriteBinding,
@@ -41,12 +41,12 @@ export function createTask({
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
   }
 
-  const maxPos = getDb()
+  const maxPos = getDbInternal()
     .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
     .get().m;
 
   if (getSchemaVersion() >= 3) {
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at, tenant_id, tenant_binding_status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -64,7 +64,7 @@ export function createTask({
         pair.tenant_binding_status,
       );
   } else {
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -84,18 +84,18 @@ export function createTask({
 }
 
 export function getTask(id) {
-  return getDb().prepare("SELECT * FROM tasks WHERE id = ?").get(id) || null;
+  return getDbInternal().prepare("SELECT * FROM tasks WHERE id = ?").get(id) || null;
 }
 
 export function listTasks(status) {
   if (status) {
-    return getDb()
+    return getDbInternal()
       .prepare(
         "SELECT * FROM tasks WHERE status = ? ORDER BY queue_position ASC, created_at DESC",
       )
       .all(status);
   }
-  return getDb()
+  return getDbInternal()
     .prepare("SELECT * FROM tasks ORDER BY created_at DESC")
     .all();
 }
@@ -108,11 +108,11 @@ export function updateTaskStatus(id, status) {
   let pos = existing.queue_position;
   if (status === "queued" && pos == null) {
     pos =
-      getDb().prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks").get()
+      getDbInternal().prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks").get()
         .m + 1;
   }
   // C2B: do not rewrite historical tenant_id on status updates
-  getDb()
+  getDbInternal()
     .prepare(
       "UPDATE tasks SET status = ?, queue_position = ?, updated_at = ? WHERE id = ?",
     )
@@ -143,19 +143,19 @@ export function createProject({
 
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         "INSERT INTO projects (id, name, notes, created_at, tenant_id, tenant_binding_status) VALUES (?, ?, ?, ?, ?, ?)",
       )
       .run(id, trimmed, notes, now, pair.tenant_id, pair.tenant_binding_status);
   } else {
-    getDb()
+    getDbInternal()
       .prepare("INSERT INTO projects (id, name, notes, created_at) VALUES (?, ?, ?, ?)")
       .run(id, trimmed, notes, now);
   }
-  return getDb().prepare("SELECT * FROM projects WHERE id = ?").get(id);
+  return getDbInternal().prepare("SELECT * FROM projects WHERE id = ?").get(id);
 }
 
 export function listProjects() {
-  return getDb().prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
+  return getDbInternal().prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
 }

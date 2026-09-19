@@ -75,18 +75,27 @@ export function resolveC2bHermesPath(
   };
 }
 
-/** Read partitioned NEW path first; fall back to historical flat (no rewrite). */
+/** Read partitioned NEW path; C4: no silent historical flat for BOUND without special access. */
 export async function readC2bHermesText(
   relativeFile: string,
   component: D3SurfaceComponent,
-  opts?: C2bHermesWriteOpts,
+  opts?: C2bHermesWriteOpts & {
+    /** TI-C4: allow historical flat fallback (legacy special / ops) */
+    allowHistoricalFlatFallback?: boolean;
+  },
 ): Promise<{ text: string; from: "partitioned" | "historical_flat" } | null> {
   const resolved = resolveC2bHermesPath(relativeFile, component, opts);
   try {
     const text = await fs.readFile(resolved.absPath, "utf8");
     return { text, from: "partitioned" };
   } catch {
-    /* try historical */
+    /* try historical only when explicitly allowed or LEGACY_UNBOUND binding */
+  }
+  const allowFlat =
+    opts?.allowHistoricalFlatFallback === true ||
+    resolved.binding.status === "LEGACY_UNBOUND";
+  if (!allowFlat) {
+    return null;
   }
   try {
     const text = await fs.readFile(resolved.historicalFlatAbs, "utf8");

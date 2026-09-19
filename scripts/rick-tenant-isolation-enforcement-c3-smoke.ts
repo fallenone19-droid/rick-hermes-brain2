@@ -629,7 +629,7 @@ async function main() {
   // —— 25 no authority expansion ——
   const c3Locks = c3LetterLockStamp();
   assert(
-    c3Locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED" &&
+    c3Locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED" &&
       c3Locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       c3Locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
       c3Locks.AUTHORITY_EXPANSION === "NO" &&

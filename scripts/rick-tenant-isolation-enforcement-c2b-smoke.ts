@@ -265,9 +265,8 @@ async function main() {
   const { resolveCcWriteBinding } = await import(
     pathToFileURL(path.join(ccRoot, "c2b-binding.js")).href
   );
-  const { getDb, assertWritableBindingPair, getSchemaVersion } = await import(
-    pathToFileURL(path.join(ccRoot, "db.js")).href
-  );
+  const { getDbInternal: getDb, assertWritableBindingPair, getSchemaVersion } =
+    await import(pathToFileURL(path.join(ccRoot, "db.js")).href);
   const sessPair = resolveCcWriteBinding({
     surface: "sessions",
     context: ctxA,

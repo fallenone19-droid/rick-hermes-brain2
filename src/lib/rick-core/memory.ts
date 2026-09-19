@@ -1,5 +1,3 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import type { MemoryEntry, MemoryScope } from "@/lib/rick-core/types";
 import { resolveTenancyMode } from "@/lib/rick-tenant-isolation-enforcement";
 import {
@@ -7,15 +5,16 @@ import {
   memoryKeyVisibleToTenant,
   parseTenantMemoryKey,
 } from "@/lib/rick-tenant-isolation-worker-authz";
+import {
+  loadCoreMemoryInternal,
+  saveCoreMemoryInternal,
+  bucketInternal,
+  type CoreMemoryStoreInternal,
+} from "@/lib/rick-tenant-isolation-resource-wrappers/memory-internal";
 
-const CORE_MEMORY_PATH = path.join(
-  process.cwd(),
-  ".hermes",
-  "memory",
-  "rick-core.json",
-);
+export type CoreMemoryStore = CoreMemoryStoreInternal;
 
-/** TI-C3: MT requires tenant; SO missing context = explicit LEGACY_UNBOUND. */
+/** TI-C3/C4: MT requires tenant; SO missing context = explicit LEGACY_UNBOUND. */
 function resolveMemoryTenant(opts: {
   tenantId?: string | null;
   allowLegacyUnbound?: boolean;
@@ -32,63 +31,40 @@ function resolveMemoryTenant(opts: {
   return null;
 }
 
-export type CoreMemoryStore = {
-  version: 1;
-  userPreferences: Record<string, MemoryEntry>;
-  projects: Record<string, MemoryEntry>;
-  facts: Record<string, MemoryEntry>;
-  session: Record<string, MemoryEntry>;
-};
-
-function emptyStore(): CoreMemoryStore {
-  return {
-    version: 1,
-    userPreferences: {},
-    projects: {},
-    facts: {},
-    session: {},
-  };
-}
-
 function bucket(
   store: CoreMemoryStore,
   scope: MemoryScope,
 ): Record<string, MemoryEntry> {
-  switch (scope) {
-    case "user":
-      return store.userPreferences;
-    case "project":
-      return store.projects;
-    case "fact":
-      return store.facts;
-    case "session":
-      return store.session;
-  }
+  return bucketInternal(store, scope);
 }
 
+/**
+ * TI-C4: public loadCoreMemory is sealed.
+ * Production must use loadCoreMemoryForTenant / c4LoadCoreMemory.
+ * Ops/test: set RICK_C4_ALLOW_RAW_CORE_MEMORY=1.
+ */
 export async function loadCoreMemory(): Promise<CoreMemoryStore> {
-  try {
-    const raw = await fs.readFile(CORE_MEMORY_PATH, "utf8");
-    const parsed = JSON.parse(raw) as Partial<CoreMemoryStore>;
-    return {
-      version: 1,
-      userPreferences: parsed.userPreferences ?? {},
-      projects: parsed.projects ?? {},
-      facts: parsed.facts ?? {},
-      session: parsed.session ?? {},
-    };
-  } catch {
-    return emptyStore();
+  if (process.env.RICK_C4_ALLOW_RAW_CORE_MEMORY === "1") {
+    return loadCoreMemoryInternal();
   }
+  if (resolveTenancyMode() === "MULTI_TENANT_ENFORCEMENT") {
+    throw new Error(
+      "TI_C4_RAW_CORE_MEMORY_DENIED: use loadCoreMemoryForTenant or c4LoadCoreMemory",
+    );
+  }
+  // SO: return only legacy-unbound visible keys (never full multi-tenant dump)
+  const raw = await loadCoreMemoryInternal();
+  return filterStoreForTenant(raw, null);
 }
 
-async function save(store: CoreMemoryStore): Promise<void> {
-  await fs.mkdir(path.dirname(CORE_MEMORY_PATH), { recursive: true });
-  await fs.writeFile(
-    CORE_MEMORY_PATH,
-    `${JSON.stringify(store, null, 2)}\n`,
-    "utf8",
-  );
+/** Tenant-filtered load — preferred production API. */
+export async function loadCoreMemoryForTenant(opts: {
+  tenantId?: string | null;
+  allowLegacyUnbound?: boolean;
+}): Promise<CoreMemoryStore> {
+  const tenantId = resolveMemoryTenant(opts);
+  const raw = await loadCoreMemoryInternal();
+  return filterStoreForTenant(raw, tenantId);
 }
 
 function filterBucketForTenant(
@@ -105,9 +81,25 @@ function filterBucketForTenant(
   return out;
 }
 
+function filterStoreForTenant(
+  store: CoreMemoryStore,
+  tenantId: string | null,
+): CoreMemoryStore {
+  return {
+    version: 1,
+    userPreferences: filterBucketForTenant(store.userPreferences, tenantId),
+    projects: filterBucketForTenant(store.projects, tenantId),
+    facts: filterBucketForTenant(store.facts, tenantId),
+    session: filterBucketForTenant(store.session, tenantId),
+  };
+}
+
+async function save(store: CoreMemoryStore): Promise<void> {
+  await saveCoreMemoryInternal(store);
+}
+
 /**
- * TI-C3: remember is tenant-partitioned via key namespace.
- * Cross-tenant recall is impossible for BOUND keys.
+ * TI-C3/C4: remember is tenant-partitioned via key namespace.
  */
 export async function remember(opts: {
   key: string;
@@ -119,7 +111,8 @@ export async function remember(opts: {
 }): Promise<MemoryEntry> {
   const scope = opts.scope ?? "fact";
   const tenantId = resolveMemoryTenant(opts);
-  const store = await loadCoreMemory();
+  // Load raw store for write (keyed partition), not filtered view
+  const store = await loadCoreMemoryInternal();
   const storedKey = tenantMemoryKey(tenantId, opts.key);
   const entry: MemoryEntry = {
     key: opts.key,
@@ -143,18 +136,12 @@ export async function recall(opts?: {
     tenantId: opts?.tenantId,
     allowLegacyUnbound: opts?.allowLegacyUnbound,
   });
-  const store = await loadCoreMemory();
+  const store = await loadCoreMemoryInternal();
   if (!opts?.key) {
     if (opts?.scope) {
       return filterBucketForTenant(bucket(store, opts.scope), tenantId);
     }
-    return {
-      version: 1,
-      userPreferences: filterBucketForTenant(store.userPreferences, tenantId),
-      projects: filterBucketForTenant(store.projects, tenantId),
-      facts: filterBucketForTenant(store.facts, tenantId),
-      session: filterBucketForTenant(store.session, tenantId),
-    };
+    return filterStoreForTenant(store, tenantId);
   }
   const storedKey = tenantMemoryKey(tenantId, opts.key);
   if (opts.scope) {

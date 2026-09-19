@@ -1,0 +1,243 @@
+/**
+ * TI-C4 Control Center access helpers (ESM).
+ * Tenant-scoped get/list/update. Raw getDb sealed for request paths.
+ */
+import { getDbInternal, getSchemaVersion } from "./db.js";
+import { resolveCcWriteBinding } from "./c2b-binding.js";
+
+function normalizeTenantId(tenantId) {
+  if (tenantId == null || tenantId === "") return null;
+  return String(tenantId).toLowerCase();
+}
+
+/**
+ * Assert C4 row access: BOUND requires matching tenant_id;
+ * LEGACY_UNBOUND special sees only null tenant_id rows.
+ */
+export function assertRowTenantAccess(row, opts = {}) {
+  if (!row) return { ok: false, code: "NOT_FOUND", detail: "row missing" };
+  const want = normalizeTenantId(opts.tenantId);
+  const rowTid = normalizeTenantId(row.tenant_id);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    if (rowTid != null) {
+      return {
+        ok: false,
+        code: "CROSS_TENANT_DENIED",
+        detail: "legacy/special cannot read BOUND row",
+      };
+    }
+    return { ok: true };
+  }
+  if (rowTid == null || rowTid !== want) {
+    return {
+      ok: false,
+      code: "RESOURCE_TENANT_MISMATCH",
+      detail: `row tenant ${rowTid} != ${want}`,
+    };
+  }
+  return { ok: true };
+}
+
+export function getTaskForTenant(id, opts = {}) {
+  const row = getDbInternal().prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+  if (!row) return null;
+  if (getSchemaVersion() < 3) return row;
+  const check = assertRowTenantAccess(row, opts);
+  if (!check.ok) return null;
+  return row;
+}
+
+export function listTasksForTenant(opts = {}) {
+  const d = getDbInternal();
+  if (getSchemaVersion() < 3) {
+    if (opts.status) {
+      return d
+        .prepare(
+          "SELECT * FROM tasks WHERE status = ? ORDER BY queue_position ASC, created_at DESC",
+        )
+        .all(opts.status);
+    }
+    return d.prepare("SELECT * FROM tasks ORDER BY created_at DESC").all();
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    if (opts.status) {
+      return d
+        .prepare(
+          "SELECT * FROM tasks WHERE status = ? AND tenant_id IS NULL ORDER BY queue_position ASC, created_at DESC",
+        )
+        .all(opts.status);
+    }
+    return d
+      .prepare(
+        "SELECT * FROM tasks WHERE tenant_id IS NULL ORDER BY created_at DESC",
+      )
+      .all();
+  }
+  if (opts.status) {
+    return d
+      .prepare(
+        "SELECT * FROM tasks WHERE status = ? AND lower(tenant_id) = ? ORDER BY queue_position ASC, created_at DESC",
+      )
+      .all(opts.status, want);
+  }
+  return d
+    .prepare(
+      "SELECT * FROM tasks WHERE lower(tenant_id) = ? ORDER BY created_at DESC",
+    )
+    .all(want);
+}
+
+export function updateTaskStatusForTenant(id, status, opts = {}) {
+  const existing = getTaskForTenant(id, opts);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  let pos = existing.queue_position;
+  if (status === "queued" && pos == null) {
+    pos =
+      getDbInternal()
+        .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
+        .get().m + 1;
+  }
+  if (getSchemaVersion() >= 3 && opts.tenantId) {
+    const want = normalizeTenantId(opts.tenantId);
+    const r = getDbInternal()
+      .prepare(
+        "UPDATE tasks SET status = ?, queue_position = ?, updated_at = ? WHERE id = ? AND lower(tenant_id) = ?",
+      )
+      .run(status, pos, now, id, want);
+    if (r.changes === 0) return null;
+  } else {
+    getDbInternal()
+      .prepare(
+        "UPDATE tasks SET status = ?, queue_position = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(status, pos, now, id);
+  }
+  return getTaskForTenant(id, opts);
+}
+
+export function getSessionForTenant(sid, opts = {}) {
+  const row = getDbInternal()
+    .prepare("SELECT * FROM sessions WHERE sid = ?")
+    .get(sid);
+  if (!row) return null;
+  if (getSchemaVersion() < 3) return row;
+  const check = assertRowTenantAccess(row, opts);
+  if (!check.ok) return null;
+  return row;
+}
+
+export function listSessionsForTenant(opts = {}) {
+  const d = getDbInternal();
+  if (getSchemaVersion() < 3) {
+    return d.prepare("SELECT * FROM sessions ORDER BY created_at DESC").all();
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    return d
+      .prepare(
+        "SELECT * FROM sessions WHERE tenant_id IS NULL ORDER BY created_at DESC",
+      )
+      .all();
+  }
+  return d
+    .prepare(
+      "SELECT * FROM sessions WHERE lower(tenant_id) = ? ORDER BY created_at DESC",
+    )
+    .all(want);
+}
+
+export function listAuditForTenant(opts = {}) {
+  const d = getDbInternal();
+  const limit = opts.limit ?? 100;
+  if (getSchemaVersion() < 3) {
+    return d
+      .prepare(
+        "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events ORDER BY id DESC LIMIT ?",
+      )
+      .all(limit);
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    return d
+      .prepare(
+        "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events WHERE tenant_id IS NULL ORDER BY id DESC LIMIT ?",
+      )
+      .all(limit);
+  }
+  return d
+    .prepare(
+      "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events WHERE lower(tenant_id) = ? ORDER BY id DESC LIMIT ?",
+    )
+    .all(want, limit);
+}
+
+export function getReceiptForTenant(id, opts = {}) {
+  const row = getDbInternal()
+    .prepare("SELECT * FROM receipts WHERE id = ?")
+    .get(id);
+  if (!row) return null;
+  if (getSchemaVersion() < 3) return row;
+  const check = assertRowTenantAccess(row, opts);
+  if (!check.ok) return null;
+  return row;
+}
+
+export function listReceiptsForTenant(opts = {}) {
+  const d = getDbInternal();
+  if (getSchemaVersion() < 3) {
+    return d.prepare("SELECT * FROM receipts ORDER BY at DESC").all();
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  if (opts.binding === "LEGACY_UNBOUND" || want == null) {
+    return d
+      .prepare(
+        "SELECT * FROM receipts WHERE tenant_id IS NULL ORDER BY at DESC",
+      )
+      .all();
+  }
+  return d
+    .prepare(
+      "SELECT * FROM receipts WHERE lower(tenant_id) = ? ORDER BY at DESC",
+    )
+    .all(want);
+}
+
+export function isApprovalConsumedForTenant(token, opts = {}) {
+  const d = getDbInternal();
+  if (getSchemaVersion() < 3) {
+    return !!d
+      .prepare("SELECT 1 FROM approval_consumptions WHERE token = ?")
+      .get(token);
+  }
+  const want = normalizeTenantId(opts.tenantId);
+  // Token may be namespaced tenant/{id}::raw
+  const row = d
+    .prepare("SELECT * FROM approval_consumptions WHERE token = ?")
+    .get(token);
+  if (!row) return false;
+  const check = assertRowTenantAccess(row, opts);
+  return check.ok;
+}
+
+/** Resolve tenant opts from sealed context for CC helpers. */
+export function tenantOptsFromContext(tenantContext, allowLegacyUnbound) {
+  if (tenantContext != null && tenantContext.tenantId) {
+    return {
+      tenantId: String(tenantContext.tenantId).toLowerCase(),
+      binding: "BOUND",
+      tenantContext,
+    };
+  }
+  if (allowLegacyUnbound === true || tenantContext == null) {
+    return {
+      tenantId: null,
+      binding: "LEGACY_UNBOUND",
+      tenantContext: null,
+    };
+  }
+  throw new Error("TI_C4_TENANT_CONTEXT_REQUIRED");
+}
+
+export { resolveCcWriteBinding };

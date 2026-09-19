@@ -7,7 +7,6 @@ import {
 import {
   remember,
   recall,
-  loadCoreMemory,
   memoryContextBlock,
 } from "@/lib/rick-core/memory";
 import {
@@ -4779,8 +4778,18 @@ export const RICK_CORE_TOOLS = [
 
 export async function buildRickSystemPrompt(
   mode: ProviderMode,
+  opts?: {
+    tenantId?: string | null;
+    allowLegacyUnbound?: boolean;
+  },
 ): Promise<string> {
-  const store = await loadCoreMemory();
+  // TI-C4: never inject cross-tenant memory into prompts
+  const { loadCoreMemoryForTenant } = await import("@/lib/rick-core/memory");
+  const store = await loadCoreMemoryForTenant({
+    tenantId: opts?.tenantId,
+    allowLegacyUnbound:
+      opts?.allowLegacyUnbound === true || opts?.tenantId == null,
+  });
   const tasks = await listTasks();
   const pending = await listPendingApprovals();
   return [

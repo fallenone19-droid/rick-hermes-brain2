@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
-import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { evaluateApproveGate } from "./gates.js";
 import { createReceipt, markAttempted, markVerified, getReceipt } from "./audit.js";
 import { writeAudit } from "./audit.js";
@@ -29,7 +29,7 @@ export function consumptionKey({ stageId, taskId, approvalId, tenantId = null })
 
 export function isConsumed(opts) {
   const token = consumptionKey(opts);
-  const row = getDb()
+  const row = getDbInternal()
     .prepare("SELECT token FROM approval_consumptions WHERE token = ?")
     .get(token);
   if (row) return true;
@@ -37,7 +37,7 @@ export function isConsumed(opts) {
   const raw = [opts.stageId || "", opts.taskId || "", opts.approvalId || ""].join(
     "|",
   );
-  const hist = getDb()
+  const hist = getDbInternal()
     .prepare("SELECT token FROM approval_consumptions WHERE token = ?")
     .get(raw);
   return Boolean(hist);
@@ -64,7 +64,7 @@ export function recordConsumption(opts) {
   });
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO approval_consumptions (token, stage_id, task_id, approval_id, consumed_at, actor, tenant_id, tenant_binding_status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -81,7 +81,7 @@ export function recordConsumption(opts) {
       );
     return;
   }
-  getDb()
+  getDbInternal()
     .prepare(
       `INSERT INTO approval_consumptions (token, stage_id, task_id, approval_id, consumed_at, actor)
        VALUES (?, ?, ?, ?, ?, ?)`,

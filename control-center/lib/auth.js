@@ -1,4 +1,4 @@
-import { getDb, settingGet, settingSet, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, settingGet, settingSet, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import {
   verifyPassword,
   timingSafeEqualStr,
@@ -107,11 +107,11 @@ export function getSession(req) {
   const cookies = parseCookies(req);
   const payload = verifySession(cookies[SESSION_COOKIE], sessionSecret());
   if (!payload) return null;
-  const row = getDb()
+  const row = getDbInternal()
     .prepare("SELECT sid, revoked_at FROM sessions WHERE sid = ?")
     .get(payload.sid);
   if (!row || row.revoked_at) return null;
-  getDb()
+  getDbInternal()
     .prepare("UPDATE sessions SET last_seen_at = ? WHERE sid = ?")
     .run(new Date().toISOString(), payload.sid);
   return payload;
@@ -164,7 +164,7 @@ export function issueSession(res, req, opts = {}) {
       : defaultLegacyCcBinding("sessions");
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at, tenant_id, tenant_binding_status)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -179,7 +179,7 @@ export function issueSession(res, req, opts = {}) {
         pair.tenant_binding_status,
       );
   } else {
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at)
          VALUES (?, ?, ?, ?, ?)`,
@@ -216,19 +216,19 @@ export function clearSessionCookie(res, req) {
 }
 
 export function revokeSession(sid) {
-  getDb()
+  getDbInternal()
     .prepare("UPDATE sessions SET revoked_at = ? WHERE sid = ? AND revoked_at IS NULL")
     .run(new Date().toISOString(), sid);
 }
 
 export function revokeAllSessions() {
-  getDb()
+  getDbInternal()
     .prepare("UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL")
     .run(new Date().toISOString());
 }
 
 export function listSessions() {
-  return getDb()
+  return getDbInternal()
     .prepare(
       "SELECT sid, user_agent, ip, created_at, last_seen_at, revoked_at FROM sessions ORDER BY created_at DESC",
     )
@@ -236,18 +236,18 @@ export function listSessions() {
 }
 
 export function loginAllowed(ip) {
-  const row = getDb().prepare("SELECT * FROM login_attempts WHERE ip = ?").get(ip);
+  const row = getDbInternal().prepare("SELECT * FROM login_attempts WHERE ip = ?").get(ip);
   if (!row) return true;
   if (row.locked_until && Date.parse(row.locked_until) > Date.now()) return false;
   return true;
 }
 
 export function recordLoginFailure(ip) {
-  const row = getDb().prepare("SELECT * FROM login_attempts WHERE ip = ?").get(ip);
+  const row = getDbInternal().prepare("SELECT * FROM login_attempts WHERE ip = ?").get(ip);
   const failures = (row?.failures || 0) + 1;
   const locked =
     failures >= MAX_FAILURES ? new Date(Date.now() + LOCK_MS).toISOString() : null;
-  getDb()
+  getDbInternal()
     .prepare(
       `INSERT INTO login_attempts (ip, failures, locked_until) VALUES (?, ?, ?)
        ON CONFLICT(ip) DO UPDATE SET failures = excluded.failures, locked_until = excluded.locked_until`,
@@ -256,7 +256,7 @@ export function recordLoginFailure(ip) {
 }
 
 export function clearLoginFailures(ip) {
-  getDb().prepare("DELETE FROM login_attempts WHERE ip = ?").run(ip);
+  getDbInternal().prepare("DELETE FROM login_attempts WHERE ip = ?").run(ip);
 }
 
 export function tryLogin(req, res, password) {

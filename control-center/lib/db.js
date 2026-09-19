@@ -33,7 +33,11 @@ export function assertWritableBindingPair(tenantId, status) {
   }
 }
 
-export function getDb() {
+/**
+ * Internal DB handle for CC repositories / migrations / ops.
+ * Trusted modules only (c4-access, auth/tasks writes, migrations).
+ */
+export function getDbInternal() {
   if (db) return db;
   const dir = dataDir();
   mkdirSync(dir, { recursive: true });
@@ -44,6 +48,20 @@ export function getDb() {
   return db;
 }
 
+/**
+ * TI-C4: raw getDb is sealed for production tenant request paths.
+ * Use tenant-scoped helpers in c4-access.js / *ForTenant APIs.
+ * Ops/migrations/tests: RICK_C4_ALLOW_RAW_GETDB=1 or import getDbInternal from trusted modules.
+ */
+export function getDb() {
+  if (process.env.RICK_C4_ALLOW_RAW_GETDB === "1") {
+    return getDbInternal();
+  }
+  throw new Error(
+    "TI_C4_RAW_GETDB_DENIED: use tenant-scoped repositories (c4-access) or set RICK_C4_ALLOW_RAW_GETDB=1 for ops/tests",
+  );
+}
+
 export function closeDb() {
   if (db) {
     db.close();
@@ -52,7 +70,7 @@ export function closeDb() {
 }
 
 export function getSchemaVersion() {
-  const d = getDb();
+  const d = getDbInternal();
   d.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       version INTEGER PRIMARY KEY,
@@ -70,7 +88,7 @@ export function getSchemaVersion() {
  * Set RICK_TI_D6B_LIVE_DDL=1 or opts.allowTenantSchemaV3=true to apply.
  */
 export function runMigrations(opts = {}) {
-  const d = getDb();
+  const d = getDbInternal();
   const current = getSchemaVersion();
   const allowV3 =
     opts.allowTenantSchemaV3 === true || process.env.RICK_TI_D6B_LIVE_DDL === "1";
@@ -105,12 +123,12 @@ export function assertTenantSchemaReadyForBindingWrites() {
 }
 
 export function settingGet(key, fallback = null) {
-  const row = getDb().prepare("SELECT value FROM settings WHERE key = ?").get(key);
+  const row = getDbInternal().prepare("SELECT value FROM settings WHERE key = ?").get(key);
   return row ? row.value : fallback;
 }
 
 export function settingSet(key, value) {
-  getDb()
+  getDbInternal()
     .prepare(
       `INSERT INTO settings (key, value) VALUES (?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -119,7 +137,7 @@ export function settingSet(key, value) {
 }
 
 export function insertSystemEvent(kind, detail = "") {
-  getDb()
+  getDbInternal()
     .prepare("INSERT INTO system_events (kind, detail, at) VALUES (?, ?, ?)")
     .run(kind, detail, new Date().toISOString());
 }

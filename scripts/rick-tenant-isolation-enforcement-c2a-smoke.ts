@@ -542,7 +542,7 @@ async function main() {
   assert(
     locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED" &&
       locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "APPROVED" &&
-      locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED" &&
+      locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED" &&
       locks.TI_D_DATA_MIGRATION === "PASS" &&
       locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
@@ -909,8 +909,8 @@ async function main() {
     "59 C3 APPROVED (worker/tool tenant authorization)",
   );
   assert(
-    locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED",
-    "60 C4 remains locked",
+    locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "APPROVED",
+    "60 C4 APPROVED (resource access wrappers)",
   );
   assert(
     locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED",
@@ -949,7 +949,7 @@ async function main() {
   );
   assert(
     locks.TI_C2A_EPHEMERAL_PROPAGATION === "APPROVED" &&
-      locks.IMPLEMENTATION_AUTHORIZED_SCOPE === "C2A_AND_C2B_AND_C3" &&
+      locks.IMPLEMENTATION_AUTHORIZED_SCOPE === "C2A_AND_C2B_AND_C3_AND_C4" &&
       locks.IMPLEMENTATION_STARTED === "YES",
     "71 C2A APPROVED / IMPLEMENTATION_STARTED YES / scope C2A_AND_C2B_AND_C3",
   );
@@ -962,7 +962,6 @@ async function main() {
 
   // —— 73–75 extras (user-required / hardening) ——
   for (const d of [
-    "src/lib/rick-tenant-isolation-resource-wrappers",
     "src/lib/rick-tenant-isolation-cc-views",
     "src/lib/rick-tenant-isolation-migration",
     "src/lib/rick-tenant-isolation-credentials",
@@ -977,6 +976,12 @@ async function main() {
       path.join(process.cwd(), "src/lib/rick-tenant-isolation-worker-authz"),
     ),
     "73b C3 worker-authz module present (APPROVED)",
+  );
+  assert(
+    fs.existsSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-isolation-resource-wrappers"),
+    ),
+    "73c C4 resource-wrappers module present (APPROVED)",
   );
   assert(
     scope.DURABLE_MUTATION_EXECUTED === "NO" &&
@@ -1005,7 +1010,8 @@ async function main() {
         C2A_ONLY_BOUNDARY: scope.C2A_ONLY_BOUNDARY,
         C2B: "APPROVED",
         C3: "APPROVED",
-        "C4-C5": "NOT_AUTHORIZED",
+        "C4": "APPROVED",
+        "C5": "NOT_AUTHORIZED",
         BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
         REAL_TENANT_MUTATIONS_EXECUTED: "NO",
         TI_D: "PASS",

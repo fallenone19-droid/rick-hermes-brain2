@@ -3,7 +3,7 @@
  * Mirrors src/lib/rick-control-center-task-command semantics for the UI.
  * No unrestricted shell, key viewing, or commercial controls.
  */
-import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
 
@@ -103,7 +103,7 @@ export function createTaskCommand({
   };
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO task_commands (
         id, project_id, raw_text, interpreted_goal, sensitivity, lifecycle,
@@ -127,7 +127,7 @@ export function createTaskCommand({
         tenant_binding_status: pair.tenant_binding_status,
       });
   } else {
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO task_commands (
         id, project_id, raw_text, interpreted_goal, sensitivity, lifecycle,
@@ -149,12 +149,12 @@ export function createTaskCommand({
 }
 
 export function getTaskCommand(id) {
-  const row = getDb().prepare("SELECT * FROM task_commands WHERE id = ?").get(id);
+  const row = getDbInternal().prepare("SELECT * FROM task_commands WHERE id = ?").get(id);
   return row ? hydrate(row) : null;
 }
 
 export function listTaskCommands() {
-  return getDb()
+  return getDbInternal()
     .prepare("SELECT * FROM task_commands ORDER BY created_at DESC")
     .all()
     .map(hydrate);
@@ -227,7 +227,7 @@ export function advanceTaskCommand(id, { openAiDecision = "approve", testsPass =
   }
 
   // C2B: do not rewrite historical tenant_id on repair/resume advances
-  getDb()
+  getDbInternal()
     .prepare(
       `UPDATE task_commands SET lifecycle=?, current_step=?, tests_status=?,
        openai_review_state=?, repair_cycle=?, completion_result=?,

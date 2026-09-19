@@ -1,4 +1,4 @@
-import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
 import {
   resolveCcWriteBinding,
@@ -37,7 +37,7 @@ export function writeAudit({
   });
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -54,7 +54,7 @@ export function writeAudit({
       );
     return;
   }
-  getDb()
+  getDbInternal()
     .prepare(
       "INSERT INTO audit_events (at, actor, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)",
     )
@@ -63,13 +63,13 @@ export function writeAudit({
 
 export function listAudit(limit = 100) {
   if (getSchemaVersion() >= 3) {
-    return getDb()
+    return getDbInternal()
       .prepare(
         "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events ORDER BY id DESC LIMIT ?",
       )
       .all(limit);
   }
-  return getDb()
+  return getDbInternal()
     .prepare(
       "SELECT id, at, actor, action, target, detail, ip FROM audit_events ORDER BY id DESC LIMIT ?",
     )
@@ -95,7 +95,7 @@ export function createReceipt({
   });
   if (getSchemaVersion() >= 3) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail, tenant_id, tenant_binding_status)
          VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?, ?)`,
@@ -110,7 +110,7 @@ export function createReceipt({
         pair.tenant_binding_status,
       );
   } else {
-    getDb()
+    getDbInternal()
       .prepare(
         `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail)
          VALUES (?, ?, ?, ?, 1, 0, 0, ?)`,
@@ -121,7 +121,7 @@ export function createReceipt({
 }
 
 export function markAttempted(id, detail) {
-  const q = getDb().prepare(
+  const q = getDbInternal().prepare(
     "UPDATE receipts SET attempted = 1, detail = COALESCE(?, detail) WHERE id = ?",
   );
   q.run(detail ?? null, id);
@@ -129,12 +129,12 @@ export function markAttempted(id, detail) {
 
 export function markVerified(id, ok, detail) {
   if (!ok) {
-    getDb()
+    getDbInternal()
       .prepare("UPDATE receipts SET verified = 0, detail = COALESCE(?, detail) WHERE id = ?")
       .run(detail ?? null, id);
     return;
   }
-  getDb()
+  getDbInternal()
     .prepare(
       "UPDATE receipts SET verified = 1, verified_at = ?, detail = COALESCE(?, detail) WHERE id = ?",
     )
@@ -142,11 +142,11 @@ export function markVerified(id, ok, detail) {
 }
 
 export function getReceipt(id) {
-  return getDb().prepare("SELECT * FROM receipts WHERE id = ?").get(id) || null;
+  return getDbInternal().prepare("SELECT * FROM receipts WHERE id = ?").get(id) || null;
 }
 
 export function listReceipts(limit = 100) {
-  return getDb()
+  return getDbInternal()
     .prepare("SELECT * FROM receipts ORDER BY at DESC LIMIT ?")
     .all(limit);
 }

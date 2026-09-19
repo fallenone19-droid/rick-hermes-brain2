@@ -95,8 +95,11 @@ function main() {
   if (locks.TI_C3_WORKER_TOOL_AUTHORIZATION !== "APPROVED") {
     failures.push("C3 must be APPROVED under TI-C3 implementation");
   }
-  if (locks.TI_C4_RESOURCE_ACCESS_WRAPPERS !== "NOT_AUTHORIZED") {
-    failures.push("C4 must remain NOT_AUTHORIZED");
+  if (locks.TI_C4_RESOURCE_ACCESS_WRAPPERS !== "APPROVED") {
+    failures.push("C4 must be APPROVED under TI-C4 implementation");
+  }
+  if (locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS !== "NOT_AUTHORIZED") {
+    failures.push("C5 must remain NOT_AUTHORIZED");
   }
   if (locks.TENANT_ISOLATION_VERIFIED !== "NO") {
     failures.push("TENANT_ISOLATION_VERIFIED must be NO");
@@ -154,6 +157,7 @@ function main() {
     MISSING_TESTS: 0,
     TI_C2B: "APPROVED",
     TI_C3: "APPROVED",
+    TI_C4: "APPROVED",
     TENANT_ISOLATION_VERIFIED: "NO",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     AUTHORITY_EXPANSION: "NO",
