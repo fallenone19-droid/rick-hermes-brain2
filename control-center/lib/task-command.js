@@ -5,6 +5,7 @@
  */
 import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
+import { resolveCcWriteBinding } from "./c2b-binding.js";
 
 const SENSITIVE_PATTERNS = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
@@ -42,7 +43,12 @@ function interpret(rawText) {
   return { interpretedGoal: `cc3:${goal}`, plan, assignedAgents: assigned };
 }
 
-export function createTaskCommand({ rawText, projectId = null }) {
+export function createTaskCommand({
+  rawText,
+  projectId = null,
+  tenantContext = undefined,
+  allowLegacyUnbound = undefined,
+}) {
   const raw = String(rawText || "").trim();
   if (!raw) throw new Error("task text required");
   const now = new Date().toISOString();
@@ -50,6 +56,18 @@ export function createTaskCommand({ rawText, projectId = null }) {
   const sens = classifySensitivity(raw);
   const interpreted = interpret(raw);
   const sensitive = sens.sensitivity === "sensitive";
+  const pair =
+    getSchemaVersion() >= 3
+      ? resolveCcWriteBinding({
+          surface: "task_commands",
+          context: tenantContext,
+          allowLegacyUnbound:
+            allowLegacyUnbound === true ||
+            (tenantContext == null && allowLegacyUnbound !== false),
+          failClosedIfMissing:
+            tenantContext == null && allowLegacyUnbound === false,
+        })
+      : { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
   const row = {
     id,
     project_id: projectId || null,
@@ -84,11 +102,34 @@ export function createTaskCommand({ rawText, projectId = null }) {
     updated_at: now,
   };
   if (getSchemaVersion() >= 3) {
-    assertWritableBindingPair(null, "LEGACY_UNBOUND");
-  }
-  getDb()
-    .prepare(
-      `INSERT INTO task_commands (
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        `INSERT INTO task_commands (
+        id, project_id, raw_text, interpreted_goal, sensitivity, lifecycle,
+        plan_json, assigned_agents_json, current_step, child_workers_json,
+        model_provider, model_id, tests_status, openai_review_state, repair_cycle,
+        artifacts_json, receipts_json, warnings_json, human_attention_required,
+        human_attention_reason, completion_result, created_at, updated_at,
+        tenant_id, tenant_binding_status
+      ) VALUES (
+        @id, @project_id, @raw_text, @interpreted_goal, @sensitivity, @lifecycle,
+        @plan_json, @assigned_agents_json, @current_step, @child_workers_json,
+        @model_provider, @model_id, @tests_status, @openai_review_state, @repair_cycle,
+        @artifacts_json, @receipts_json, @warnings_json, @human_attention_required,
+        @human_attention_reason, @completion_result, @created_at, @updated_at,
+        @tenant_id, @tenant_binding_status
+      )`,
+      )
+      .run({
+        ...row,
+        tenant_id: pair.tenant_id,
+        tenant_binding_status: pair.tenant_binding_status,
+      });
+  } else {
+    getDb()
+      .prepare(
+        `INSERT INTO task_commands (
         id, project_id, raw_text, interpreted_goal, sensitivity, lifecycle,
         plan_json, assigned_agents_json, current_step, child_workers_json,
         model_provider, model_id, tests_status, openai_review_state, repair_cycle,
@@ -101,8 +142,9 @@ export function createTaskCommand({ rawText, projectId = null }) {
         @artifacts_json, @receipts_json, @warnings_json, @human_attention_required,
         @human_attention_reason, @completion_result, @created_at, @updated_at
       )`,
-    )
-    .run(row);
+      )
+      .run(row);
+  }
   return getTaskCommand(id);
 }
 
@@ -184,6 +226,7 @@ export function advanceTaskCommand(id, { openAiDecision = "approve", testsPass =
     currentStep = "agent_execution";
   }
 
+  // C2B: do not rewrite historical tenant_id on repair/resume advances
   getDb()
     .prepare(
       `UPDATE task_commands SET lifecycle=?, current_step=?, tests_status=?,

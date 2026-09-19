@@ -1,31 +1,85 @@
 import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
+import {
+  resolveCcWriteBinding,
+  defaultLegacyCcBinding,
+} from "./c2b-binding.js";
 
 export const TASK_STATUSES = ["inbox", "queued", "active", "done", "blocked"];
 
-function legacyBindingDefaults() {
-  // When schema >= 3, SQLite DEFAULT handles columns; still validate pair for explicit writes.
-  if (getSchemaVersion() >= 3) {
-    assertWritableBindingPair(null, "LEGACY_UNBOUND");
-  }
-}
-
-export function createTask({ title, notes = "", projectId = null, status = "inbox" }) {
+/**
+ * NEW task write. Pass sealed tenantContext for BOUND; omit for LEGACY_UNBOUND.
+ * Never invents tenant "rick". Does not rewrite historical rows.
+ */
+export function createTask({
+  title,
+  notes = "",
+  projectId = null,
+  status = "inbox",
+  tenantContext = undefined,
+  allowLegacyUnbound = undefined,
+}) {
   const trimmed = String(title || "").trim();
   if (!trimmed) throw new Error("title required");
   const st = TASK_STATUSES.includes(status) ? status : "inbox";
   const id = newId("cc_task");
   const now = new Date().toISOString();
-  legacyBindingDefaults();
+
+  const pair =
+    getSchemaVersion() >= 3
+      ? resolveCcWriteBinding({
+          surface: "tasks",
+          context: tenantContext,
+          allowLegacyUnbound:
+            allowLegacyUnbound === true ||
+            (tenantContext == null && allowLegacyUnbound !== false),
+          failClosedIfMissing: tenantContext == null && allowLegacyUnbound === false,
+        })
+      : { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
+
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+  }
+
   const maxPos = getDb()
     .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
     .get().m;
-  getDb()
-    .prepare(
-      `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, trimmed, notes, projectId || null, st, st === "queued" ? maxPos + 1 : null, now, now);
+
+  if (getSchemaVersion() >= 3) {
+    getDb()
+      .prepare(
+        `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        trimmed,
+        notes,
+        projectId || null,
+        st,
+        st === "queued" ? maxPos + 1 : null,
+        now,
+        now,
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+  } else {
+    getDb()
+      .prepare(
+        `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        trimmed,
+        notes,
+        projectId || null,
+        st,
+        st === "queued" ? maxPos + 1 : null,
+        now,
+        now,
+      );
+  }
   return getTask(id);
 }
 
@@ -57,6 +111,7 @@ export function updateTaskStatus(id, status) {
       getDb().prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks").get()
         .m + 1;
   }
+  // C2B: do not rewrite historical tenant_id on status updates
   getDb()
     .prepare(
       "UPDATE tasks SET status = ?, queue_position = ?, updated_at = ? WHERE id = ?",
@@ -65,22 +120,42 @@ export function updateTaskStatus(id, status) {
   return getTask(id);
 }
 
-export function createProject({ name, notes = "" }) {
+export function createProject({
+  name,
+  notes = "",
+  tenantContext = undefined,
+  allowLegacyUnbound = undefined,
+}) {
   const trimmed = String(name || "").trim();
   if (!trimmed) throw new Error("name required");
   const id = newId("cc_proj");
   const now = new Date().toISOString();
-  legacyBindingDefaults();
-  getDb()
-    .prepare("INSERT INTO projects (id, name, notes, created_at) VALUES (?, ?, ?, ?)")
-    .run(id, trimmed, notes, now);
+  const pair =
+    getSchemaVersion() >= 3
+      ? resolveCcWriteBinding({
+          surface: "tasks",
+          context: tenantContext,
+          allowLegacyUnbound:
+            allowLegacyUnbound === true ||
+            (tenantContext == null && allowLegacyUnbound !== false),
+        })
+      : defaultLegacyCcBinding("tasks");
+
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        "INSERT INTO projects (id, name, notes, created_at, tenant_id, tenant_binding_status) VALUES (?, ?, ?, ?, ?, ?)",
+      )
+      .run(id, trimmed, notes, now, pair.tenant_id, pair.tenant_binding_status);
+  } else {
+    getDb()
+      .prepare("INSERT INTO projects (id, name, notes, created_at) VALUES (?, ?, ?, ?)")
+      .run(id, trimmed, notes, now);
+  }
   return getDb().prepare("SELECT * FROM projects WHERE id = ?").get(id);
 }
 
 export function listProjects() {
   return getDb().prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
-}
-
-export function getProject(id) {
-  return getDb().prepare("SELECT * FROM projects WHERE id = ?").get(id) || null;
 }

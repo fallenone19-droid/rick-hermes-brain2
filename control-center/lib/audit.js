@@ -1,14 +1,59 @@
 import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { newId } from "./security.js";
+import {
+  resolveCcWriteBinding,
+  defaultLegacyCcBinding,
+} from "./c2b-binding.js";
 
-function legacyBindingDefaults() {
-  if (getSchemaVersion() >= 3) {
-    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+function resolveAuditPair(opts = {}) {
+  if (getSchemaVersion() < 3) {
+    return { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
   }
+  const { tenantContext, allowLegacyUnbound } = opts;
+  return resolveCcWriteBinding({
+    surface: opts.surface || "audit_events",
+    context: tenantContext,
+    allowLegacyUnbound:
+      allowLegacyUnbound === true ||
+      (tenantContext == null && allowLegacyUnbound !== false),
+    failClosedIfMissing:
+      tenantContext == null && allowLegacyUnbound === false,
+  });
 }
 
-export function writeAudit({ actor, action, target = "", detail = "", ip = "" }) {
-  legacyBindingDefaults();
+export function writeAudit({
+  actor,
+  action,
+  target = "",
+  detail = "",
+  ip = "",
+  tenantContext = undefined,
+  allowLegacyUnbound = undefined,
+}) {
+  const pair = resolveAuditPair({
+    surface: "audit_events",
+    tenantContext,
+    allowLegacyUnbound,
+  });
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        new Date().toISOString(),
+        actor,
+        action,
+        target,
+        detail,
+        ip,
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+    return;
+  }
   getDb()
     .prepare(
       "INSERT INTO audit_events (at, actor, action, target, detail, ip) VALUES (?, ?, ?, ?, ?, ?)",
@@ -17,6 +62,13 @@ export function writeAudit({ actor, action, target = "", detail = "", ip = "" })
 }
 
 export function listAudit(limit = 100) {
+  if (getSchemaVersion() >= 3) {
+    return getDb()
+      .prepare(
+        "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events ORDER BY id DESC LIMIT ?",
+      )
+      .all(limit);
+  }
   return getDb()
     .prepare(
       "SELECT id, at, actor, action, target, detail, ip FROM audit_events ORDER BY id DESC LIMIT ?",
@@ -28,15 +80,43 @@ export function listAudit(limit = 100) {
  * Honest receipt: requested/attempted/verified are independent flags.
  * verified is only set after a follow-up read confirms persistence.
  */
-export function createReceipt({ action, target = "", detail = "" }) {
+export function createReceipt({
+  action,
+  target = "",
+  detail = "",
+  tenantContext = undefined,
+  allowLegacyUnbound = undefined,
+}) {
   const id = newId("rcpt");
-  legacyBindingDefaults();
-  getDb()
-    .prepare(
-      `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail)
-       VALUES (?, ?, ?, ?, 1, 0, 0, ?)`,
-    )
-    .run(id, new Date().toISOString(), action, target, detail);
+  const pair = resolveAuditPair({
+    surface: "receipts",
+    tenantContext,
+    allowLegacyUnbound,
+  });
+  if (getSchemaVersion() >= 3) {
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, 1, 0, 0, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        new Date().toISOString(),
+        action,
+        target,
+        detail,
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+  } else {
+    getDb()
+      .prepare(
+        `INSERT INTO receipts (id, at, action, target, requested, attempted, verified, detail)
+         VALUES (?, ?, ?, ?, 1, 0, 0, ?)`,
+      )
+      .run(id, new Date().toISOString(), action, target, detail);
+  }
   return { id, requested: true, attempted: false, verified: false };
 }
 
@@ -70,3 +150,5 @@ export function listReceipts(limit = 100) {
     .prepare("SELECT * FROM receipts ORDER BY at DESC LIMIT ?")
     .all(limit);
 }
+
+void defaultLegacyCcBinding;

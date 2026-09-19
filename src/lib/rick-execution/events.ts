@@ -1,20 +1,29 @@
 /**
  * Execution Control Deck events.
+ * TI-C2B: NEW emits go to tenants/{id}/ or legacy-unbound/ — never flat shared.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import {
+  appendC2bHermesLine,
+  readC2bHermesText,
+  writeC2bHermesText,
+  type C2bHermesWriteOpts,
+} from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import { redactSecretsInText, scrubKnownEnvSecrets } from "@/lib/rick-cyber/redact";
 import { reportProgress } from "@/lib/rick-core/progress";
 import { newExecId } from "./persistence";
 import type { ExecutionEvent, ExecutionEventKind } from "./types";
 
-const EVENTS_PATH = path.join(
-  process.cwd(),
-  ".hermes",
-  "memory",
-  "execution",
-  "events.jsonl",
-);
+const REL = "execution/events.jsonl";
+/** execution_events shares execution_store partition component */
+const COMPONENT = "execution_store" as const;
+
+let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
+
+export function setExecutionEventsDurableTenantOpts(
+  opts: C2bHermesWriteOpts,
+): void {
+  activeOpts = opts;
+}
 
 export async function emitExecutionEvent(input: {
   kind: ExecutionEventKind;
@@ -34,8 +43,12 @@ export async function emitExecutionEvent(input: {
     message: scrubKnownEnvSecrets(redactSecretsInText(input.message)),
     significance: input.significance ?? "routine",
   };
-  await fs.mkdir(path.dirname(EVENTS_PATH), { recursive: true });
-  await fs.appendFile(EVENTS_PATH, `${JSON.stringify(event)}\n`, "utf8");
+  await appendC2bHermesLine(
+    REL,
+    COMPONENT,
+    `${JSON.stringify(event)}\n`,
+    { ...activeOpts, surface: "execution_events" },
+  );
   if (event.significance !== "routine") {
     await reportProgress(event.message, { phase: "EXECUTION" });
   }
@@ -46,8 +59,12 @@ export async function listExecutionEvents(
   limit = 50,
 ): Promise<ExecutionEvent[]> {
   try {
-    const raw = await fs.readFile(EVENTS_PATH, "utf8");
-    return raw
+    const hit = await readC2bHermesText(REL, COMPONENT, {
+      ...activeOpts,
+      surface: "execution_events",
+    });
+    if (!hit) return [];
+    return hit.text
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean)
@@ -59,6 +76,9 @@ export async function listExecutionEvents(
 }
 
 export async function __resetExecutionEvents(): Promise<void> {
-  await fs.mkdir(path.dirname(EVENTS_PATH), { recursive: true });
-  await fs.writeFile(EVENTS_PATH, "", "utf8");
+  activeOpts = { allowLegacyUnbound: true };
+  await writeC2bHermesText(REL, COMPONENT, "", {
+    ...activeOpts,
+    surface: "execution_events",
+  });
 }

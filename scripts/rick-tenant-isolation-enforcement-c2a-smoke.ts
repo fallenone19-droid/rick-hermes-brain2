@@ -540,11 +540,11 @@ async function main() {
   // —— 18 letter locks ——
   const locks = c2aLetterLockStamp();
   assert(
-    locks.TI_C2B_DURABLE_PROPAGATION === "NOT_AUTHORIZED" &&
+    locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED" &&
       locks.TI_C3_WORKER_TOOL_AUTHORIZATION === "NOT_AUTHORIZED" &&
       locks.TI_C4_RESOURCE_ACCESS_WRAPPERS === "NOT_AUTHORIZED" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "NOT_AUTHORIZED" &&
-      locks.TI_D_DATA_MIGRATION === "NOT_AUTHORIZED" &&
+      locks.TI_D_DATA_MIGRATION === "PASS" &&
       locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED" &&
       locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
@@ -553,7 +553,7 @@ async function main() {
       locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.REAL_TENANT_MUTATIONS_EXECUTED === "NO",
-    "18 letter locks: C2B/C3/C4/C5/TI-D/E/F NOT_AUTHORIZED; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
+    "18 letter locks: C2B APPROVED; C3/C4/C5/E/F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
   );
 
   // —— 19 signed cookie claims ——
@@ -917,10 +917,10 @@ async function main() {
     "61 C5 remains locked",
   );
   assert(
-    locks.TI_C2B_DURABLE_PROPAGATION === "NOT_AUTHORIZED",
-    "62 C2B remains NOT_AUTHORIZED",
+    locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED",
+    "62 C2B APPROVED (durable propagation authorized; C2A smoke preserves walls)",
   );
-  assert(locks.TI_D_DATA_MIGRATION === "NOT_AUTHORIZED", "63 TI-D remains locked");
+  assert(locks.TI_D_DATA_MIGRATION === "PASS", "63 TI-D PASS");
   assert(
     locks.TI_E_CREDENTIAL_CHANGES === "NOT_AUTHORIZED",
     "64 TI-E remains locked",
@@ -949,9 +949,9 @@ async function main() {
   );
   assert(
     locks.TI_C2A_EPHEMERAL_PROPAGATION === "APPROVED" &&
-      locks.IMPLEMENTATION_AUTHORIZED_SCOPE === "C2A_ONLY" &&
+      locks.IMPLEMENTATION_AUTHORIZED_SCOPE === "C2A_AND_C2B" &&
       locks.IMPLEMENTATION_STARTED === "YES",
-    "71 C2A APPROVED / IMPLEMENTATION_STARTED YES / scope C2A_ONLY",
+    "71 C2A APPROVED / IMPLEMENTATION_STARTED YES / scope C2A_AND_C2B",
   );
   assert(
     locks.TI_C1_CONTEXT_FRAMEWORK === "APPROVED" &&
@@ -998,11 +998,11 @@ async function main() {
         TI_C2A_IMPLEMENTATION_STATUS: failed === 0 ? "PASS" : "FAIL",
         TENANT_ISOLATION_VERIFIED: "NO",
         C2A_ONLY_BOUNDARY: scope.C2A_ONLY_BOUNDARY,
-        C2B: "NOT_AUTHORIZED",
+        C2B: "APPROVED",
         "C3-C5": "NOT_AUTHORIZED",
         BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
         REAL_TENANT_MUTATIONS_EXECUTED: "NO",
-        TI_D: "NOT_AUTHORIZED",
+        TI_D: "PASS",
         TI_E: "NOT_AUTHORIZED",
         TI_F: "NOT_AUTHORIZED",
       },
