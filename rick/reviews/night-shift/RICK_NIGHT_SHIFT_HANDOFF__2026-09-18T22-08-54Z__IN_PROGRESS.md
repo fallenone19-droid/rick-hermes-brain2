@@ -111,11 +111,29 @@ PERF                             = discovery ~0.011ms/op; taskId index ~54x vs f
 TASK_ID                          = NS-P22-001
 DESCRIPTION                      = Fingerprint mirrors + state audit + leftover fixture-dir cleanup + D6C packet read-only
 STARTING_STATE                   = READY
-FINAL_STATE                      = IMPLEMENT_COMPLETE_PENDING_REVIEW
+FINAL_STATE                      = PARKED_HUMAN (stack merge + token)
 BRANCH                           = cursor/night-shift-tooling-state-hygiene-8b32
 PR                               = 164
+HEAD                             = 41f758d2f95549519c4a568e4c64f387e095af6f
+OPENAI_REVIEW_ID                 = sup_4a812a5ccf74941f
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 6c06491dcc24fedb458afbcf80b14c538dd76016a510b7eae8456d4b6e2c0475
+HASH_MATCH                       = PASS
 D6C_PACKET_READONLY_AUDIT        = PASS (all completeness checks)
 FLAKE_CLEANUP_FIXTURE_DIRS       = PASS
+```
+
+
+### NS-P23-001 — Multi-Agent System Completion inventory ONLY (Phase 16)
+
+```
+TASK_ID                          = NS-P23-001
+DESCRIPTION                      = Read-only inventory of worker/collaboration/multi-agent modules
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-multiagent-inventory-8b32
+PR                               = 165
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
 
 ## NON-ACTIONS (session-wide)
