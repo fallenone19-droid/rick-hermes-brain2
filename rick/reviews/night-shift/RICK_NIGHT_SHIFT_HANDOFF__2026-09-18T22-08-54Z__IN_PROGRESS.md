@@ -966,7 +966,11 @@ PRS_HASH_DRIFTED             = 0
 MAIN_AFTER_STACK             = 59a21a764e5a15f71ee7eb3a73561f22c0276f3f
 SOURCE_PR_CREATION           = ENABLED
 NO_IDLE_DEFECT_STATUS        = FIXED (#201)
-CURRENT_TASK                 = NS-P59-001
+POST_BLOCK_RESUME_DEFECT_STATUS = FIXED (#203 / fp-pr-203)
+CURRENT_TASK                 = (none — tip cleared; STOP before next 10h)
+LAST_COMPLETED_TASK          = NS-P61-001
+LAST_PR                      = #203
+LAST_MAIN_HEAD               = 1873e43eaca3d5bd1c894999e281b4e856cbf91e
 STAGE_605_STATUS             = PARKED_HUMAN
 TI_D6C_STATUS                = NOT_AUTHORIZED
 ```
@@ -980,7 +984,14 @@ Artifact ledgers: `/opt/cursor/artifacts/stack-merge-ledger-*.jsonl`
 
 ```
 DEFECT_ID = NIGHT_SHIFT_POST_BLOCK_RESUME
+DEFECT_STATUS = FIXED
 ROOT_CAUSE = POST_BLOCK_NO_CONTINUE_EVENT (SOURCE_PR enabled; no BLOCK_RESOLVED → select/start; agent turn exited)
 ACTIVE_WORK_AT_STOP = 2:01:45
 FIX = resolveBlockAndContinue + reconcileActiveSession + 10h endSession gate
+PR = #203
+MERGE_COMMIT = 1873e43eaca3d5bd1c894999e281b4e856cbf91e
+OPENAI_REVIEW_ID = sup_ba7652a26c43d734
+REVIEWED_DIFF_HASH = 60a24458fbda3b661854e66a2ff893b0d224d8adc47e3827eaca210627cf7eb5
+COMPLETION_FINGERPRINT = fp-pr-203
+NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES (do not auto-start; await explicit BEGIN)
 ```

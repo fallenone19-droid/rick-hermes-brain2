@@ -1,16 +1,16 @@
 # Night Shift Active Backlog (session 2026-09-18T22:08:54Z)
 
-**Updated:** `2026-09-19T10:25:00Z`  
+**Updated:** `2026-09-19T10:30:00Z`  
 **Starting main:** `11754970cd7fec255908ab98bdeda2bb25b3f168`  
-**Current main (post stack + NO-IDLE + bookkeeping):** see `LAST_MAIN_HEAD` in STATE  
+**Current main:** `1873e43eaca3d5bd1c894999e281b4e856cbf91e` (#203 post-block resume)  
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
-**SOURCE_PR_CREATION:** ENABLED · **NO_IDLE / POST_BLOCK_RESUME:** fix in progress (NS-P61)
+**SOURCE_PR_CREATION:** ENABLED · **POST_BLOCK_RESUME:** FIXED · **NO_IDLE:** FIXED  
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| NS-P61-001 post-block resume + 10h gate | RUNNING / this PR | NIGHT_SHIFT_POST_BLOCK_RESUME |
+| _(none — tip cleared; STOP before next 10h run)_ | — | next run must `reconcileActiveSession` |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -22,6 +22,7 @@
 | NS-P19…P58 / PR #161–#200 | stack merge recovery COMPLETE on main |
 | NS-P59 / PR #201 | NO-IDLE park→fallback FIXED |
 | NS-P60 / PR #202 | post-#201 bookkeeping COMPLETED |
+| NS-P61 / PR #203 | fp-pr-203 · POST_BLOCK_RESUME FIXED |
 
 ## PARKED_HUMAN (walls — no autonomous mutation)
 

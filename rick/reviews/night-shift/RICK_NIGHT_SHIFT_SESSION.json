@@ -388,24 +388,24 @@
     {
       "taskId": "NS-P61-001",
       "description": "post-block resume + 10h active-work gate + no-idle invariant",
-      "state": "RUNNING",
+      "state": "COMPLETED",
       "phase": "IMPLEMENT",
       "ownerWorkerId": "night-shift-primary",
       "currentBranch": "cursor/night-shift-post-block-resume-8b32",
-      "currentPr": null,
-      "openaiReviewId": null,
+      "currentPr": 203,
+      "openaiReviewId": "sup_ba7652a26c43d734",
       "openaiDecision": null,
       "parkReason": null,
       "humanDecisionRequested": null,
       "createdAt": "2026-09-19T10:25:00.000Z",
       "updatedAt": "2026-09-19T10:25:00.000Z",
       "startedAt": "2026-09-19T10:25:00.000Z",
-      "completedAt": null,
+      "completedAt": "2026-09-19T10:30:00.000Z",
       "repairCount": 0,
       "headCommit": null,
-      "reviewedDiffHash": null,
+      "reviewedDiffHash": "60a24458fbda3b661854e66a2ff893b0d224d8adc47e3827eaca210627cf7eb5",
       "finalDiffHash": null,
-      "mergeCommit": null,
+      "mergeCommit": "1873e43eaca3d5bd1c894999e281b4e856cbf91e",
       "completionFingerprint": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
@@ -432,14 +432,22 @@
       "heartbeatAt": "2026-09-19T10:25:00.000Z"
     }
   ],
-  "events": [],
+  "events": [
+    {
+      "at": "2026-09-19T10:30:00.000Z",
+      "kind": "TASK_COMPLETED",
+      "taskId": "NS-P61-001",
+      "detail": "POST_BLOCK_RESUME FIXED via PR #203; fp-pr-203; STOP before next 10h run"
+    }
+  ],
   "parkedHumanTaskIds": [
     "TI-D6C",
     "TI-C2B"
   ],
   "completedTaskIds": [
     "NS-P58-001",
-    "NS-P59-001"
+    "NS-P59-001",
+    "NS-P61-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -451,6 +459,11 @@
       "taskId": "TI-D6B",
       "fingerprintId": "fp-pr-158",
       "reason": "ALREADY_COMPLETED"
+    },
+    {
+      "at": "2026-09-19T10:30:00.000Z",
+      "fingerprintId": "fp-pr-203",
+      "detail": "NS-P61-001 COMPLETED fp-pr-203"
     }
   ],
   "duplicatePreventionEvents": [
@@ -469,5 +482,5 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T01:50:00.000Z"
+  "updatedAt": "2026-09-19T10:30:00.000Z"
 }
