@@ -113,10 +113,9 @@ async function main() {
     REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     FINAL_DIFF_HASH: diffHash,
     CURRENT_PR_DIFF_HASH: diffHash,
-    HASH_BINDING_OK:
-      review.reviewedDiffHash === diffHash && external.externalPass,
-    EXTERNAL_PASS: external.externalPass,
-    EXTERNAL_REASON: external.reason,
+    HASH_BINDING_OK: review.reviewedDiffHash === diffHash && external.ok,
+    EXTERNAL_PASS: external.ok,
+    EXTERNAL_REASONS: external.reasons,
     HEAD: head,
     BASE: base,
   };
