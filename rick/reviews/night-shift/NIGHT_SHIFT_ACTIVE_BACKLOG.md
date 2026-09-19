@@ -1,24 +1,24 @@
 # Night Shift Active Backlog (session 2026-09-19T12:12:38Z)
 
-**Updated:** `2026-09-19T13:25:00Z`  
+**Updated:** `2026-09-19T13:00:00Z`  
 **Session:** `night-shift__2026-09-19T12-12-38Z`  
 **Starting main:** `286fea766768a0599d6b3cd5d73b43e79c7ccf70`  
-**Current main:** `7a92d2c20e2e520dec04cf77ed76f9e809703112`  
+**Current main:** `d7930fbaea5898570a56b3b34f4627a6a44d12e8`  
 **PRIOR_SESSION:** `night-shift__2026-09-18T22-08-54Z`  
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
 **SOURCE_PR_CREATION:** ENABLED · **POST_BLOCK_RESUME:** FIXED · **NO_IDLE:** FIXED  
-**PRS_161_216_FINGERPRINTED:** YES · **DUPLICATE_ACTIVE_TASKS:** 0  
+**PRS_161_218_DONE:** YES · **DUPLICATE_ACTIVE_TASKS:** 0  
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P74-001`
+**CURRENT_TASK_ID:** `NS-P75-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P74-001** | **RUNNING** | Fingerprint catch-up #214–#216 + range hygiene |
-| (fallback ladder) | READY | TEST_COVERAGE → RELIABILITY → … after P74 |
+| **NS-P75-001** | **RUNNING** | Session `currentTaskId` sync on startTask/completeTask |
+| (fallback ladder) | READY | TEST_COVERAGE → RELIABILITY → … after P75 |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -26,20 +26,8 @@
 |----|----------|
 | TI-D1…D6B | fp-pr-149…158 |
 | NS-P13-001 | fp-pr-146 |
-| PR #129–#141, #143 ordinary NS | fingerprints |
-| **PR #161–#216** (NS-P19…P73) | fingerprints through fp-pr-216 — **DONE** |
-| NS-P62 | bootResume shipped |
-| NS-P63 | #208 · fp-pr-208 |
-| NS-P64 | cross-process smoke |
-| NS-P65 | #209 · fp-pr-209 |
-| NS-P66 | hygiene |
-| NS-P67 | #210 · fp-pr-210 |
-| NS-P68 | #211 · fp-pr-211 |
-| NS-P69 | #213 · fp-pr-213 |
-| NS-P70 | #214 · fp-pr-214 |
-| NS-P71 / PR #207 | live proof PASS |
-| NS-P72 | #215 · fp-pr-215 |
-| NS-P73 | #216 · fp-pr-216 |
+| **PR #161–#218** | fingerprints through #217 + continue #218 — **DONE** |
+| NS-P62…P74 | shipped this session / prior |
 
 ## PARKED_HUMAN (walls — no autonomous mutation)
 

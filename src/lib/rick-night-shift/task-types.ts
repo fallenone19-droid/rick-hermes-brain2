@@ -116,6 +116,12 @@ export type NightShiftSessionState = {
   activeWorkMs: number;
   hourlyPolling: "OFF";
   autonomousDiscovery: "OFF" | "EVENT_DRIVEN";
+  /**
+   * Durable pointer to the RUNNING/REPAIRING task (NS-P75).
+   * Kept in sync by startTask / completeTask so STATUS/STATE writers do not
+   * drift from the task list after process boundaries.
+   */
+  currentTaskId: string | null;
   tasks: NightShiftTask[];
   leases: NightShiftWorkerLease[];
   events: NightShiftSessionEvent[];

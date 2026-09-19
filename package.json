@@ -239,6 +239,7 @@
     "smoke:rick-night-shift-session-persist-reclaim": "npx tsx scripts/rick-night-shift-session-persist-reclaim-smoke.ts",
     "smoke:rick-night-shift-runbook-recovery-docs": "npx tsx scripts/rick-night-shift-runbook-recovery-docs-smoke.ts",
     "smoke:rick-night-shift-hermes-session-mirror": "npx tsx scripts/rick-night-shift-hermes-session-mirror-smoke.ts",
+    "smoke:rick-night-shift-current-taskid-sync": "npx tsx scripts/rick-night-shift-current-taskid-sync-smoke.ts",
     "smoke:rick-ti-d6c-packet-completeness": "npx tsx scripts/rick-ti-d6c-packet-completeness-smoke.ts",
     "smoke:rick-night-shift-multi-agent-inventory": "npx tsx scripts/rick-night-shift-multi-agent-inventory-smoke.ts",
     "smoke:rick-worker-registry-tool-names": "npx tsx scripts/rick-worker-registry-tool-names-smoke.ts",

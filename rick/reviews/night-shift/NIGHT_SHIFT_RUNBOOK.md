@@ -192,7 +192,7 @@ Durable measurement only — no spending authority, no provider-policy changes.
 
 | Module | Role |
 |--------|------|
-| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` |
+| `session-controller.ts` | Queue / park-and-continue / events / reclaim_before_admit / `recordActiveWorkMs` / `currentTaskId` sync (NS-P75) |
 | `spawn-gate.ts` | `evaluateSpawnGateWithLeases` resume-before-spawn |
 | `worker-lease.ts` | Ownership / heartbeat / EXPIRED / reclaim |
 | `hash-binding.ts` | Exact-hash gate + tip helper (`computeCurrentPrDiffHash`) + receipt digest |

@@ -68,6 +68,7 @@ export function createNightShiftSession(opts: {
     activeWorkMs: 0,
     hourlyPolling: "OFF",
     autonomousDiscovery: "EVENT_DRIVEN",
+    currentTaskId: null,
     tasks: [],
     leases: [],
     events: [],
@@ -446,6 +447,7 @@ export function startTask(
       startedAt: task.startedAt || nowIso(opts.nowMs),
     }),
     leases,
+    currentTaskId: opts.taskId,
   };
   state = pushEvent(state, "WORKER_COMPLETED", `started ${opts.taskId}`, {
     taskId: opts.taskId,
@@ -752,6 +754,9 @@ export function completeTask(
       : [...state.completedTaskIds, opts.taskId],
     activeWorkMs: state.activeWorkMs + delta,
     status: "ACTIVE",
+    // Clear pointer when the completed task was current (NS-P75).
+    currentTaskId:
+      state.currentTaskId === opts.taskId ? null : state.currentTaskId ?? null,
   };
   state = pushEvent(state, "TASK_COMPLETED", `DONE ${opts.taskId}`, {
     taskId: opts.taskId,
