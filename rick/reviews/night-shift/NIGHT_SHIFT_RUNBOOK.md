@@ -10,9 +10,12 @@
 2. Create **exactly one** canonical handoff under `rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__<start>__IN_PROGRESS.md`.
 3. Remove DONE work via `matchDiscoveryAgainstCompleted` before queueing (taskId index fast path is on).
 4. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
-5. On HUMAN_REQUIRED: `parkHumanAndContinue` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
-6. Accrue wall-excluded active work with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked waiting does not count).
-7. End session only when queue exhausted safely or unsafe stop; rename handoff end timestamp; write morning summary block.
+5. On HUMAN_REQUIRED: `parkHumanAndContinue` / `parkHumanAndContinueWithFallback` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
+6. Accrue **active** work only with `recordActiveWorkMs` / `completeTask({ activeWorkMsDelta })` (blocked/idle waiting does **not** count). Wall-clock is not active work.
+7. When any park/block/merge-capability resolves: call `resolveBlockAndContinue` (emits `BLOCK_RESOLVED`) then select → resume-before-spawn → admit/start — **no human message required**.
+8. If `ACTIVE`/`PARKED_HUMAN_CONTINUE` with no running task: call `reconcileActiveSession` (event-driven idle reconcile — **not** hourly polling). Invariant: `ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK`.
+9. `endSession` is gated by `evaluateSessionCompletionGate`: `MINIMUM_ACTIVE_WORK_MS` = 10 hours. Below minimum, completion is refused unless `NO_SAFE_USEFUL_WORK_REMAINS` or `UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN`. Never silent early stop.
+10. End session only when gate allows; rename handoff end timestamp; write morning summary block.
 
 ## Resume-before-spawn
 

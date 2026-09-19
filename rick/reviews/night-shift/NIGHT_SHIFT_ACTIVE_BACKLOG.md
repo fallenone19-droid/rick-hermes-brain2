@@ -1,16 +1,16 @@
 # Night Shift Active Backlog (session 2026-09-18T22:08:54Z)
 
-**Updated:** `2026-09-18T23:43:00Z`  
+**Updated:** `2026-09-19T10:25:00Z`  
 **Starting main:** `11754970cd7fec255908ab98bdeda2bb25b3f168`  
+**Current main (post stack + NO-IDLE + bookkeeping):** see `LAST_MAIN_HEAD` in STATE  
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
-**Tip stack head:** `44c1084` (NS-P57) · main still `1175497` (merge token PARKED)
+**SOURCE_PR_CREATION:** ENABLED · **NO_IDLE / POST_BLOCK_RESUME:** fix in progress (NS-P61)
 
 ## Active ordinary queue
 
-| Task | State | Branch / PR |
-|------|-------|-------------|
-| NS-P19…P57 stack | PARKED_HUMAN (merge token) | #161–#199 · APPROVE |
-| NS-P58 session-obs tip-stack asserts | RUNNING | this branch |
+| Task | State | Notes |
+|------|-------|-------|
+| NS-P61-001 post-block resume + 10h gate | RUNNING / this PR | NIGHT_SHIFT_POST_BLOCK_RESUME |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -19,11 +19,14 @@
 | TI-D1…D6B | fp-pr-149…158 |
 | NS-P13-001 | fp-pr-146 |
 | PR #129–#141, #143 ordinary NS | fingerprints |
+| NS-P19…P58 / PR #161–#200 | stack merge recovery COMPLETE on main |
+| NS-P59 / PR #201 | NO-IDLE park→fallback FIXED |
+| NS-P60 / PR #202 | post-#201 bookkeeping COMPLETED |
 
-## PARKED_HUMAN (session / walls)
+## PARKED_HUMAN (walls — no autonomous mutation)
 
-- Merge stack #161–#199 (Origin token lacks merge scope) — subscribed #161
-- TI-D6C · TI-D6D · TI-D6E · TI-C2B · PR-65 · NS-P2-004 · NS-P9-002/004 · NS-P17-003 · NS-P18-002
+- TI-D6C · TI-D6D · TI-D6E · TI-C2B
+- PR-65 · NS-P2-004 · NS-P9-002/004 · NS-P17-003 · NS-P18-002
 
 ## Walls
 
@@ -39,8 +42,3 @@ TENANT_ISOLATION_VERIFIED = NO
 HOURLY_POLLING = OFF
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
-
-
-## Active now
-
-- NS-P59-001 — NO-IDLE park→fallback + hermes mirror consistency (post #161–#200 stack clear)

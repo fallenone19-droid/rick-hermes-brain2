@@ -550,10 +550,13 @@ function main() {
   assert.equal(session.hourlyPolling, "OFF");
   ok("session resume");
 
-  session = endSession(session, {
+  const ended = endSession(session, {
     endingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
     sessionEnd: "2026-09-18T22:30:00.000Z",
+    force: true, // pre-minimum fixture; gate covered in post-block-resume smoke
   });
+  session = ended.state;
+  assert.equal(ended.ok, true);
   assert.equal(session.status, "SESSION_COMPLETE");
   ok("session end");
 

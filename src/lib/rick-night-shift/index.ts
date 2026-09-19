@@ -65,6 +65,17 @@ export {
   recordActiveWorkMs,
   hashesMatch,
   isForbiddenNightShiftMutation,
+  resolveBlockAndContinue,
+  reconcileActiveSession,
+  evaluateSessionCompletionGate,
+  assertActiveSessionHasTaskOrEligibleWork,
+  MINIMUM_ACTIVE_WORK_MS,
+} from "./session-controller";
+export type {
+  EarlyStopReason,
+  SessionCompletionGate,
+  FallbackCandidate,
+  ResolveBlockKind,
 } from "./session-controller";
 
 export {
