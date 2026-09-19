@@ -1,6 +1,6 @@
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T22:24:35.673Z",
+  "updatedAt": "2026-09-18T23:26:00.000Z",
   "source": "src/lib/rick-night-shift/completed-fingerprints.ts",
   "fingerprintCount": 19,
   "completedPrs": [
@@ -197,5 +197,9 @@
       "openaiReviewId": "sup_50292945fdb39080",
       "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5"
     }
+  ],
+  "completedPrRange": [
+    129,
+    158
   ]
 }

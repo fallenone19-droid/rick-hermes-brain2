@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T13:39:55Z",
+  "updatedAt": "2026-09-18T23:26:00Z",
   "sourceSession": "night-shift__2026-09-18T02-04-03Z",
   "completedPrRange": [
     129,
-    149
+    158
   ],
   "fingerprints": [
     {

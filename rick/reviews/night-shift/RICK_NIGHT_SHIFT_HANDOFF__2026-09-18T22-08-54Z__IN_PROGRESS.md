@@ -725,11 +725,34 @@ AUTHORITY_EXPANSION              = NO
 TASK_ID                          = NS-P50-001
 DESCRIPTION                      = Align consequence vault_write→vault_propose_write (exact + domain heuristic)
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN
 BRANCH                           = cursor/night-shift-consequence-tool-names-8b32
+PR                               = #192
+HEAD                             = 3fd313d94b5a02bdce5e1b3cef3790f1f989d62c
+BASE                             = cursor/night-shift-worker-registry-tool-names-8b32
+WORKER                           = night-shift-primary
+OPENAI_REVIEW_ID                 = sup_24be50bd1d01e5bd
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 9cc1159116e9782e9bf727bddbb4977dbd361a5fb28b1423e6e2c5560dc27449
+FINAL_DIFF_HASH                  = 9cc1159116e9782e9bf727bddbb4977dbd361a5fb28b1423e6e2c5560dc27449
+HASH_MATCH                       = PASS
+TESTS                            = smoke:rick-consequence-tool-names + smoke:autonomy-enforcement PASS
+MERGE_STATUS                     = PARKED_HUMAN (token_not_scoped_for_merge)
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
+```
+
+### NS-P51-001 — Fingerprint completedPrRange + registry hygiene (Phase 14/10)
+
+```
+TASK_ID                          = NS-P51-001
+DESCRIPTION                      = Fix completedPrRange 149→158; lock fingerprint mirrors + consequence hygiene smoke
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+BRANCH                           = cursor/night-shift-consequence-registry-audit-8b32
 PR                               = (pending)
 WORKER                           = night-shift-primary
-TESTS                            = smoke:rick-consequence-tool-names PASS
+TESTS                            = smoke:rick-night-shift-fingerprint-range-hygiene PASS
 SAFE_CLASS                       = ordinary-bounded-development
 AUTHORITY_EXPANSION              = NO
 ```
