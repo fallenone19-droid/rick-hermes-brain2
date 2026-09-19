@@ -1,16 +1,19 @@
-# TI-C5 APPROVED
+# TI-C5 APPROVED (POSTMERGE)
 
 ```
-TI_C5_STATUS                       = PASS (implementation complete; awaiting human merge)
+TI_C5_STATUS                       = PASS / DONE
 AUTHORIZATION                      = APPROVE_TI_C5_IMPLEMENTATION
 IMPLEMENTATION_PR                  = #256
-IMPLEMENTATION_HEAD                = 3ee18e482a4c86ec47d0bf8d546c0fdf64e8f35d
+AUTHORIZED_TIP                     = 0419def14986512cde467ab276a7818b97d8d5d8
+MERGE_COMMIT                       = 36d2157b55b57c4e8f6597140b3345b9be4b6357
 OPENAI_DECISION                    = APPROVE
-OPENAI_REVIEW_ID                   = sup_4fad24e0b3a1e135
-REVIEWED_DIFF_HASH                 = 4946c44de663e43083260f6578237493b04757b85b1dfc29e8689d43d6d3b131
+OPENAI_REVIEW_ID                   = sup_9b4a323b63766486
+REVIEWED_DIFF_HASH                 = 950666136096eb3db3723f51d31693f62518bf9bb22d12b2a17f18feb0487430
 HASH_MATCH                         = PASS
 C5_TEST_STATUS                     = PASS
 MISSING_TESTS                      = 0
+POSTMERGE_VERIFICATION             = PASS
+COMPLETION_FINGERPRINT             = fp-pr-256
 C4_WRAPPERS_WIRED_INTO_CC_HTTP     = YES
 
 TI_E_STATUS                        = NOT_AUTHORIZED

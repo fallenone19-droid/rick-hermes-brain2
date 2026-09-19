@@ -1,26 +1,33 @@
-# TI-C5 CLOSEOUT
+# TI-C5 CLOSEOUT (POSTMERGE)
 
 **Stage:** rick-tenant-isolation-verification-stage1 (605)  
 **Authorization:** `APPROVE_TI_C5_IMPLEMENTATION`  
-**Implementation PR:** #256 @ `3ee18e482a4c86ec47d0bf8d546c0fdf64e8f35d`  
-**OpenAI:** `sup_4fad24e0b3a1e135` APPROVE · hash `4946c44de663e43083260f6578237493b04757b85b1dfc29e8689d43d6d3b131` MATCH
+**Implementation PR:** #256 @ authorized tip `0419def14986512cde467ab276a7818b97d8d5d8`  
+**Merge commit:** `36d2157b55b57c4e8f6597140b3345b9be4b6357` (on canonical `main`)  
+**OpenAI:** `sup_9b4a323b63766486` APPROVE · hash `950666136096eb3db3723f51d31693f62518bf9bb22d12b2a17f18feb0487430` MATCH  
+**Completion fingerprint:** `fp-pr-256`
 
-## Delivered
+## Delivered (on main)
 
 1. `control-center/lib/c5-tenant-context.js` — sealed CC request tenant bind (never body/query)
 2. Extended `c4-access.js` — projects / task_commands ForTenant, revoke*ForTenant, receipt filtered list
-3. Wired `server.js` — all tenant-sensitive reads/writes through C4 helpers + sealed context
+3. Wired `server.js` — tenant-sensitive reads/writes through C4 helpers + sealed context
 4. Approvals consume path carries tenantContext
 5. Letter locks: C5 APPROVED; E/F/BOG/TI-verified locked
-6. Smoke: 28 required tests PASS (`smoke:rick-tenant-isolation-enforcement-c5`)
-7. CC regression: smoke/tasks/auth/approvals/stage2/stage3 PASS
+6. Smoke: 28 required tests PASS postmerge
+7. CC regression: smoke/tasks/auth/approvals/stage2/stage3 PASS postmerge
 
-## Policy
+## Postmerge verification
 
-| Mode | Visibility | Writes |
-|---|---|---|
-| SINGLE_OPERATOR (default) | LEGACY_UNBOUND (null tenant_id only) | allowLegacyUnbound |
-| MULTI (`RICK_CC_C5_ENFORCE=1` + `RICK_CC_TENANCY_MODE=MULTI_TENANT_ENFORCEMENT`) | BOUND session tenant | sealed context; login requires `RICK_CC_OPERATOR_TENANT_ID` |
+```
+MERGED_HEAD_VERIFIED               = YES
+AUTHORIZED_TIP_ANCESTOR            = YES
+IMPL_TREE_MATCH_AUTHORIZED_TIP     = YES
+C5_TEST_STATUS                     = PASS
+MISSING_TESTS                      = 0
+CC_REGRESSION                      = PASS
+POSTMERGE_VERIFICATION             = PASS
+```
 
 ## Walls held
 
@@ -35,8 +42,11 @@ AUTHORITY_EXPANSION                = NO
 
 ## Next
 
-Human merge of #256 → postmerge fingerprint closeout. Do **not** start TI-E.
+STAGE_605 remains PARKED_HUMAN. Do **not** start TI-E / TI-F / Multi-Agent. Keep BOG CLOSED.
 
 ```
+TI_C5_STATUS                       = PASS / DONE
+TI_C5_CLOSEOUT_STATUS              = PASS
+TI_C5_COMPLETION_FINGERPRINT       = fp-pr-256
 STAGE_605_STATUS                   = PARKED_HUMAN
 ```
