@@ -130,10 +130,33 @@ FLAKE_CLEANUP_FIXTURE_DIRS       = PASS
 TASK_ID                          = NS-P23-001
 DESCRIPTION                      = Read-only inventory of worker/collaboration/multi-agent modules
 STARTING_STATE                   = READY
-FINAL_STATE                      = RUNNING
+FINAL_STATE                      = PARKED_HUMAN (stack merge + token)
 BRANCH                           = cursor/night-shift-multiagent-inventory-8b32
 PR                               = 165
+HEAD                             = adddd9a5bbaf3c497d61f5e9888f6d69b0b85d7b
+OPENAI_REVIEW_ID                 = sup_571789e32443426c
+OPENAI_DECISION                  = APPROVE
+REVIEWED_DIFF_HASH               = 6b00739ded18f49a984ef43c6969b6172b5ed223539d70e7414d8119ebb63725
+HASH_MATCH                       = PASS
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+```
+
+### NS-P24-001 — Continuous-controller discovery-guard wire + AC fixture scrub (Phases 1/2/7)
+
+```
+TASK_ID                          = NS-P24-001
+DESCRIPTION                      = Wire evaluateSpawnGate consult into advanceAfterPass; export consultNightShiftDiscoveryForStage; scrub leftover fixture-audit dirs in acceptance
+STARTING_STATE                   = READY
+FINAL_STATE                      = RUNNING
+PHASE_TARGETS                    = Phase 1 (controller) + Phase 2 (resume/dup) + Phase 7 (flake)
+BRANCH                           = cursor/night-shift-controller-discovery-wire-8b32
+PR                               = (pending)
+WORKER                           = night-shift-primary
+TESTS                            = smoke:rick-night-shift-controller-discovery-wire PASS
+                                 + acceptance:autonomous-controller PASS (fixture scrub)
+APPLY_IN_CODE_DISCOVERY_GUARD    = PASS
+SAFE_CLASS                       = ordinary-bounded-development
+AUTHORITY_EXPANSION              = NO
 ```
 
 ## NON-ACTIONS (session-wide)
