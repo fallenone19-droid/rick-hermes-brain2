@@ -109,7 +109,7 @@ async function main() {
   assert(
     E_AUTHORIZATION === "APPROVE_TI_E_IMPLEMENTATION" &&
       locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
-      locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
+      locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED" &&
       locks.CREDENTIAL_POSSESSION_IS_NOT_AUTHORITY === "YES",
     "E-T01 letter lock E APPROVED only after named authorize",
   );
@@ -390,11 +390,11 @@ async function main() {
     "E-T22 TENANT_ISOLATION_VERIFIED remains NO after E",
   );
 
-  // E-T23 TI-F still NOT_AUTHORIZED after E
+  // E-T23 TI-F APPROVED after F letter (YES acceptance still locked)
   assert(
-    locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
+    locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED" &&
       E_AUTHORITY_WALL.eAuthorizesF === false,
-    "E-T23 TI-F still NOT_AUTHORIZED after E",
+    "E-T23 TI-F APPROVED after F letter (YES acceptance still locked)",
   );
 
   // E-T24 no Multi-Agent start / no Decision D
@@ -416,7 +416,7 @@ async function main() {
   console.log(`MISSING_TESTS = ${Math.max(0, 24 - passed - failed)}`);
   console.log(`REQUIRED_TESTS = 24`);
   console.log(`TI_E_STATUS = APPROVED`);
-  console.log(`TI_F_STATUS = NOT_AUTHORIZED`);
+  console.log(`TI_F_STATUS = APPROVED`);
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
   console.log(`TENANT_ISOLATION_VERIFIED = NO`);
   console.log(`MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO`);
