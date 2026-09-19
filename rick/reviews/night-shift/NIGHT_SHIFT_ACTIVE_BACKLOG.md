@@ -20,13 +20,14 @@
 |----|----------|
 | NS-P13-001 | fp-pr-146 |
 | TI-D1…D6B | fp-pr-149…158 |
-| **PR #161–#220 + #225** | fingerprints through #220 + fp-pr-225 (NS-P80) |
+| **PR #161–#225 + #228** | fingerprints through #225 + fp-pr-228; `#221`–`#224` merges DONE/reconciled |
 | NS-P62…P80 | shipped this session |
+| activeWork accounting repair | #228 / fp-pr-228 |
 
-## Deferred to morning (not admitted)
+## Deferred (not admitted — daytime walls)
 
-- Fingerprint catch-up #221–#224
 - Fallback ladder P81+ (CC parity, smoke soften, review harness, perf baseline, …)
+- Stage 605 / TI-D6C human decision (do **not** auto-start)
 
 ## PARKED_HUMAN (walls)
 
