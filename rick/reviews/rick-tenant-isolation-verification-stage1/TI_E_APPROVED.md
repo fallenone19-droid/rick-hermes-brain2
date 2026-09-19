@@ -4,6 +4,12 @@
 TI_E_STATUS                       = APPROVED (implementation under review)
 AUTHORIZATION                     = APPROVE_TI_E_IMPLEMENTATION
 IMPLEMENTATION_BRANCH             = cursor/ti-e-implementation-8b32
+IMPLEMENTATION_PR                 = #261
+AUTHORIZED_TIP                    = 7328f4b1bcb5f2b43d579b127473eca20744ff65
+OPENAI_DECISION                   = APPROVE
+OPENAI_REVIEW_ID                  = sup_f810ed278d11928c
+REVIEWED_DIFF_HASH                = 64be09053c131fc28d76af80fdc26734614513287533bc9914deb5b54f26d191
+HASH_MATCH                        = PASS
 E_TEST_STATUS                     = PASS
 MISSING_TESTS                     = 0
 REQUIRED_TESTS                    = 24
