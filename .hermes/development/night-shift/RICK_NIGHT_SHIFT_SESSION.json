@@ -6,7 +6,7 @@
   "status": "ACTIVE",
   "startingMainCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
   "endingMainCommit": null,
-  "activeWorkMs": 3735226,
+  "activeWorkMs": 5235226,
   "hourlyPolling": "OFF",
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
@@ -149,11 +149,37 @@
     {
       "taskId": "NS-P70-001",
       "description": "Docs/smoke accuracy (state consistency audit refresh)",
-      "state": "RUNNING",
+      "state": "DONE",
       "phase": "IMPLEMENT",
       "problemSignature": "night_shift:ns-p70-001-state-consistency",
       "ownerWorkerId": "nsw_p70",
       "currentBranch": "cursor/night-shift-ns-p70-state-consistency-8b32",
+      "currentPr": 214,
+      "headCommit": null,
+      "openaiReviewId": "sup_4dd2578b773d2a53",
+      "openaiDecision": "APPROVE",
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": "7004d841aadcfdb97b19fc85bd2eab9406e39f2f",
+      "completionFingerprint": "fp-pr-214",
+      "parkReason": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "createdAt": "2026-09-19T12:42:33.753Z",
+      "updatedAt": "2026-09-19T12:47:03.593Z",
+      "startedAt": "2026-09-19T12:42:33.753Z",
+      "completedAt": "2026-09-19T12:47:03.593Z",
+      "repairCount": 0,
+      "humanDecisionRequested": null
+    },
+    {
+      "taskId": "NS-P72-001",
+      "description": "Stage 605 read-only prep packet refresh (no migration)",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "problemSignature": "night_shift:ns-p72-001-stage605-readonly",
+      "ownerWorkerId": "nsw_p72",
+      "currentBranch": "cursor/night-shift-ns-p72-stage605-readonly-prep-8b32",
       "currentPr": null,
       "headCommit": null,
       "openaiReviewId": null,
@@ -165,9 +191,9 @@
       "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-19T12:42:33.753Z",
-      "updatedAt": "2026-09-19T12:42:33.753Z",
-      "startedAt": "2026-09-19T12:42:33.753Z",
+      "createdAt": "2026-09-19T12:47:03.593Z",
+      "updatedAt": "2026-09-19T12:47:03.593Z",
+      "startedAt": "2026-09-19T12:47:03.593Z",
       "completedAt": null,
       "repairCount": 0,
       "humanDecisionRequested": null
@@ -237,12 +263,24 @@
     {
       "taskId": "NS-P70-001",
       "ownerWorkerId": "nsw_p70",
-      "leaseState": "ACTIVE",
+      "leaseState": "RELEASED",
       "startedAt": "2026-09-19T12:42:33.753Z",
       "lastProgressEvent": "2026-09-19T12:42:33.753Z",
       "heartbeatAt": "2026-09-19T12:42:33.753Z",
       "expiresAt": "2026-09-19T13:12:33.753Z",
       "currentBranch": "cursor/night-shift-ns-p70-state-consistency-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT"
+    },
+    {
+      "taskId": "NS-P72-001",
+      "ownerWorkerId": "nsw_p72",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T12:47:03.593Z",
+      "lastProgressEvent": "2026-09-19T12:47:03.593Z",
+      "heartbeatAt": "2026-09-19T12:47:03.593Z",
+      "expiresAt": "2026-09-19T12:47:03.594Z",
+      "currentBranch": "cursor/night-shift-ns-p72-stage605-readonly-prep-8b32",
       "currentPr": null,
       "currentPhase": "IMPLEMENT"
     }
@@ -435,7 +473,8 @@
     "NS-P65-001",
     "NS-P67-001",
     "NS-P68-001",
-    "NS-P69-001"
+    "NS-P69-001",
+    "NS-P70-001"
   ],
   "skippedAlreadyDone": [
     {
@@ -489,7 +528,7 @@
     "TENANT_ISOLATION_VERIFIED": "NO",
     "AUTHORITY_EXPANSION": "NO"
   },
-  "updatedAt": "2026-09-19T12:42:52.849Z",
-  "lastProgressAt": "2026-09-19T12:42:52.849Z",
-  "currentTaskId": "NS-P70-001"
+  "updatedAt": "2026-09-19T12:47:03.593Z",
+  "lastProgressAt": "2026-09-19T12:47:03.593Z",
+  "currentTaskId": "NS-P72-001"
 }

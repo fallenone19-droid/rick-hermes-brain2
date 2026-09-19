@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P70-001
+CURRENT_TASK                     = NS-P72-001
 ```
 
 ## Walls (immutable this session)
@@ -47,12 +47,12 @@ DONE:
   NS-P71 — live proof PASS (PROCESS_RESTART_TRIGGER=PASS; #207)
 
 NEEDS_WORK:
-  NS-P70 (IMPLEMENTING), NS-P72, NS-P73
+  NS-P72 (IMPLEMENTING), NS-P73
 
 DONE_THIS_SESSION:
-  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213)
+  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214)
 
-CURRENT_TASK = NS-P70-001
+CURRENT_TASK = NS-P72-001
 PRS_161_213_FINGERPRINTED = YES (do not rediscover #161–#213 unless REAL_REGRESSION)
 ```
 
@@ -147,16 +147,30 @@ OPENAI_REVIEW                    = APPROVE sup_1a56cfc32a84c506
 FINGERPRINT                      = fp-pr-213
 ```
 
-### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — IMPLEMENTING
+### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — DONE
 
 ```
 TASK_ID                          = NS-P70-001
 DESCRIPTION                      = Refresh NIGHT_SHIFT_STATE_CONSISTENCY_AUDIT.md + harden smoke beyond stale tip-stack asserts
 STARTING_STATE                   = READY
-FINAL_STATE                      = IMPLEMENTING (branch cursor/night-shift-ns-p70-state-consistency-8b32)
+FINAL_STATE                      = DONE
+PR                               = #214
+MERGE_COMMIT                     = 7004d841aadcfdb97b19fc85bd2eab9406e39f2f
+OPENAI_REVIEW                    = APPROVE sup_4dd2578b773d2a53
 SAFE_CLASS                       = ordinary-bounded-development
 AUTOMERGE_ELIGIBLE               = YES
-IMPLEMENTATION                   = audit refresh to tip #213; fingerprints #209–#213; smokes bind live completedPrRange; tip-stack null-safe
+```
+
+### NS-P72-001 — Stage 605 read-only prep packet refresh — IMPLEMENTING
+
+```
+TASK_ID                          = NS-P72-001
+DESCRIPTION                      = Refresh TI-D6C packet/audit + HUMAN_REVIEW_STATUS walls; no migration
+STARTING_STATE                   = READY
+FINAL_STATE                      = IMPLEMENTING
+SAFE_CLASS                       = ordinary-bounded-development (read-only)
+AUTOMERGE_ELIGIBLE               = YES
+NOTE                             = TI_D6C remains NOT_AUTHORIZED; STAGE_605 PARKED_HUMAN
 ```
 
 ### NS-P72-001 — Stage 605 read-only prep packet refresh (no migration) — READY
