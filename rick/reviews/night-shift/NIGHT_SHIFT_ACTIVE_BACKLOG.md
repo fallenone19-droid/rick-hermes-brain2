@@ -11,13 +11,13 @@
 **PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P63-001`
+**CURRENT_TASK_ID:** `NS-P65-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P63-001** | **RUNNING** | Wire `activeWorkMs` into live agent/pipeline write path — tip |
+| **NS-P65-001** | **RUNNING** | Fingerprint rediscovery guard #161–#208 — tip |
 | NS-P65-001 | READY | Fingerprint / rediscovery guard for #161–#207 |
 | NS-P67-001 | READY | Hermes SESSION mirror + smoke harden |
 | NS-P68-001 | READY | CC `/night-shift` continuity observability |

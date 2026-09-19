@@ -16,8 +16,8 @@ import {
 
 const range = COMPLETED_FINGERPRINT_REGISTRY.completedPrRange;
 assert.ok(range);
-assert.deepEqual(range, [129, 158]);
-console.log("ok  registry completedPrRange=[129,158]");
+assert.deepEqual(range, [129, 208]);
+console.log("ok  registry completedPrRange=[129,208]");
 
 let session = createNightShiftSession({
   sessionId: "night-shift__ns-p52-test",
@@ -34,13 +34,13 @@ assert.equal(session.activeWorkMs, 1500, "NaN ignored");
 console.log("ok  recordActiveWorkMs accrues / ignores bad deltas");
 
 const snap = buildStatusFromSession(session);
-assert.deepEqual(snap.completedPrRange, [129, 158]);
+assert.deepEqual(snap.completedPrRange, [129, 208]);
 assert.equal(snap.activeWorkMs, 1500);
 console.log("ok  buildStatusFromSession exposes completedPrRange + activeWorkMs");
 
 const disk = loadNightShiftStatus();
-assert.deepEqual(disk.completedPrRange, [129, 158]);
-assert.ok(disk.completedFingerprintCount >= 19);
+assert.deepEqual(disk.completedPrRange, [129, 208]);
+assert.ok(disk.completedFingerprintCount >= 65);
 console.log("ok  loadNightShiftStatus completedPrRange from registry");
 
 const runbook = fs.readFileSync(
@@ -50,7 +50,7 @@ const runbook = fs.readFileSync(
 assert.match(runbook, /completedPrRange/);
 assert.match(runbook, /vault_propose_write/);
 assert.match(runbook, /recordActiveWorkMs/);
-assert.match(runbook, /\[129,158\]/);
+assert.match(runbook, /\[129,208\]/);
 console.log("ok  runbook documents range + vault_propose_write + recordActiveWorkMs");
 
 console.log("\n=== NS-P52 status/range/activeWork PASS ===");

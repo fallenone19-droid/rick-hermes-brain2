@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P63-001
+CURRENT_TASK                     = NS-P65-001
 ```
 
 ## Walls (immutable this session)
@@ -49,7 +49,7 @@ DONE:
 NEEDS_WORK:
   NS-P63, NS-P65, NS-P67, NS-P68, NS-P69, NS-P70, NS-P72, NS-P73
 
-CURRENT_TASK = NS-P63-001
+CURRENT_TASK = NS-P65-001
 PRS_161_207_DONE = YES (do not rediscover #161–#207 unless REAL_REGRESSION)
 ```
 
@@ -72,36 +72,39 @@ PRS_161_207_DONE = YES (do not rediscover #161–#207 unless REAL_REGRESSION)
 
 ## Ordered task ledger
 
-### NS-P63-001 — Wire `activeWorkMs` into live agent/pipeline write path — RUNNING
+### NS-P63-001 — Wire `activeWorkMs` into live agent/pipeline write path — DONE
 
 ```
 TASK_ID                          = NS-P63-001
 DESCRIPTION                      = Accrue activeWorkMs on real task boundaries; persist to session JSON; stop leaving activeWorkMs=0 after COMPLETED work
+STARTING_STATE                   = READY
+FINAL_STATE                      = DONE
+PHASE                            = DONE
+WORKER                           = night-shift-primary
+PR                               = 208
+MERGE_COMMIT                     = ef31b461eb3c54455403f1cb432af26bad4d2328
+FINGERPRINT                      = fp-pr-208
+OPENAI_REVIEW_ID                 = sup_a112bf35864e2e7b
+OPENAI_DECISION                  = APPROVE
+HASH_BINDING                     = PASS
+AUTOMERGED                       = YES
+```
+
+### NS-P65-001 — Fingerprint / rediscovery guard for #161–#208 signatures — RUNNING
+
+```
+TASK_ID                          = NS-P65-001
+DESCRIPTION                      = Add engineering fingerprints for ordinary NS #161–#208; sync mirrors; discovery → ALREADY_COMPLETED
 STARTING_STATE                   = READY
 FINAL_STATE                      = RUNNING
 PHASE                            = IMPLEMENT
 WORKER                           = night-shift-primary
 SAFE_CLASS                       = ordinary-bounded-development
 AUTOMERGE_ELIGIBLE               = YES
-HUMAN_GATE                       = NO
-AUTHORITY_EXPANSION              = NO
-DEPENDENCIES                     = none
-ESTIMATED_WORK                   = 2–4h
-BRANCH                           = cursor/night-shift-ns-p63-active-work-ms-8b32
-EVIDENCE                         = smoke:rick-night-shift-active-work-live-path PASS (8); regressions pipeline/controller/post-block/persist/runbook PASS
-IMPLEMENTATION                   = completeTaskAndPersist + PipelineState.activeWorkMs + applyPipelineDoneToSession + accrueFromStartedAt
+BRANCH                           = cursor/night-shift-ns-p65-fingerprint-guard-8b32
 ```
 
-### NS-P65-001 — Fingerprint / rediscovery guard for #161–#207 signatures — READY
 
-```
-TASK_ID                          = NS-P65-001
-DESCRIPTION                      = Add engineering fingerprints or taskId index for ordinary NS-P19–P71 signatures; sync mirrors
-STARTING_STATE                   = READY
-FINAL_STATE                      = READY
-SAFE_CLASS                       = ordinary-bounded-development
-AUTOMERGE_ELIGIBLE               = YES
-```
 
 ### NS-P67-001 — Hermes SESSION mirror + smoke harden — READY
 
@@ -201,7 +204,7 @@ MINIMUM_ACTIVE_WORK_TARGET = 10 HOURS
 MINIMUM_ACTIVE_WORK_TARGET_MET = (pending)
 STARTING_MAIN_COMMIT = 286fea766768a0599d6b3cd5d73b43e79c7ccf70
 ENDING_MAIN_COMMIT = (pending)
-CURRENT_TASK = NS-P63-001
+CURRENT_TASK = NS-P65-001
 PROCESS_RESTART_TRIGGER = PASS
 PRS_161_207_DONE = YES
 ```

@@ -62,7 +62,7 @@ function main() {
   ok("TI-C2B → PARK_HUMAN");
 
   const novel = evaluateSpawnGate({
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     problemSignature: "night_shift:controller_hardening_session_v1",
     affectedFiles: ["src/lib/rick-night-shift/session-controller.ts"],
   });
@@ -70,7 +70,7 @@ function main() {
   ok("novel ordinary → SPAWN");
 
   const resumeWorker = evaluateSpawnGate({
-    taskId: "NS-P19-001b",
+    taskId: "NS-CTRL-SMOKE-001b",
     problemSignature: "night_shift:controller_hardening_resume",
     existingWorkerId: "nsw_abc123",
   });
@@ -79,7 +79,7 @@ function main() {
   ok("existing worker → RESUME before spawn");
 
   const resumePr = evaluateSpawnGate({
-    taskId: "NS-P19-001c",
+    taskId: "NS-CTRL-SMOKE-001c",
     problemSignature: "night_shift:controller_hardening_pr",
     existingPr: 999,
     existingBranch: "cursor/night-shift-controller-hardening-8b32",
@@ -145,7 +145,7 @@ function main() {
 
   // Admit ordinary work and keep going
   r = admitCandidate(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     description: "Night Shift controller hardening",
     problemSignature: "night_shift:controller_hardening_session_v1",
     affectedFiles: ["src/lib/rick-night-shift/session-controller.ts"],
@@ -157,7 +157,7 @@ function main() {
 
   // Duplicate admission prevented
   r = admitCandidate(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     description: "duplicate",
     problemSignature: "night_shift:controller_hardening_session_v1",
   });
@@ -170,12 +170,12 @@ function main() {
   // Select next — skips parked
   let sel = selectNextTask(session);
   assert.ok(sel.task);
-  assert.equal(sel.task!.taskId, "NS-P19-001");
+  assert.equal(sel.task!.taskId, "NS-CTRL-SMOKE-001");
   ok("selectNextTask skips PARKED_HUMAN");
 
   // Start under lease
   const started = startTask(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     branch: "cursor/night-shift-controller-hardening-8b32",
     nowMs: Date.parse("2026-09-18T22:10:00.000Z"),
     leaseMs: 60_000,
@@ -184,14 +184,14 @@ function main() {
   assert.equal(started.ok, true);
   assert.ok(started.workerId);
   const workerId = started.workerId!;
-  const running = session.tasks.find((t) => t.taskId === "NS-P19-001");
+  const running = session.tasks.find((t) => t.taskId === "NS-CTRL-SMOKE-001");
   assert.equal(running!.state, "RUNNING");
   assert.equal(running!.ownerWorkerId, workerId);
   ok("startTask acquires single-owner lease");
 
   // Second worker collision
   const collide = startTask(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     workerId: makeWorkerId("other"),
     nowMs: Date.parse("2026-09-18T22:10:30.000Z"),
     leaseMs: 60_000,
@@ -202,7 +202,7 @@ function main() {
 
   // Same owner reentrant OK
   const reenter = startTask(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     workerId,
     nowMs: Date.parse("2026-09-18T22:10:45.000Z"),
     leaseMs: 60_000,
@@ -212,7 +212,7 @@ function main() {
   ok("same owner reentrant lease renew");
 
   // Heartbeat + non-owner release
-  const leaseNow = session.leases.find((l) => l.taskId === "NS-P19-001");
+  const leaseNow = session.leases.find((l) => l.taskId === "NS-CTRL-SMOKE-001");
   assert.ok(leaseNow);
   const hb = heartbeatLease({
     lease: leaseNow!,
@@ -243,29 +243,29 @@ function main() {
   session = {
     ...session,
     leases: session.leases.map((l) =>
-      l.taskId === "NS-P19-001" ? hb.lease : l,
+      l.taskId === "NS-CTRL-SMOKE-001" ? hb.lease : l,
     ),
   };
 
   // Repair same candidate
   session = beginRepair(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     workerId,
     detail: "fix smoke flake",
   });
   assert.equal(
-    session.tasks.find((t) => t.taskId === "NS-P19-001")!.state,
+    session.tasks.find((t) => t.taskId === "NS-CTRL-SMOKE-001")!.state,
     "REPAIRING",
   );
   assert.equal(
-    session.tasks.find((t) => t.taskId === "NS-P19-001")!.repairCount,
+    session.tasks.find((t) => t.taskId === "NS-CTRL-SMOKE-001")!.repairCount,
     1,
   );
   ok("repair stays on same candidate (no duplicate spawn)");
 
   // Complete
   session = completeTask(session, {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
     workerId,
     mergeCommit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     fingerprintId: "fp-pr-test",
@@ -277,7 +277,7 @@ function main() {
     activeWorkMsDelta: 3_600_000,
   });
   assert.equal(
-    session.tasks.find((t) => t.taskId === "NS-P19-001")!.state,
+    session.tasks.find((t) => t.taskId === "NS-CTRL-SMOKE-001")!.state,
     "DONE",
   );
   assert.equal(session.activeWorkMs, 3_600_000);
@@ -285,7 +285,7 @@ function main() {
 
   // Event-driven advance
   const adv = advanceOnEvent(session, "TASK_COMPLETED", "next", {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
   });
   session = adv.state;
   assert.equal(adv.continued, true);
@@ -344,12 +344,12 @@ function main() {
   // Duplicate event / callback idempotency
   const beforeDup = session.events.length;
   const dup1 = advanceOnEvent(session, "QUEUE_MUTATED", "same_callback", {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
   });
   session = dup1.state;
   const afterFirst = session.events.length;
   const dup2 = advanceOnEvent(session, "QUEUE_MUTATED", "same_callback", {
-    taskId: "NS-P19-001",
+    taskId: "NS-CTRL-SMOKE-001",
   });
   session = dup2.state;
   assert.equal(session.events.length, afterFirst);
@@ -541,7 +541,7 @@ function main() {
 
   // Forbidden mutations
   assert.equal(isForbiddenNightShiftMutation("TI-D6C"), true);
-  assert.equal(isForbiddenNightShiftMutation("NS-P19-001"), false);
+  assert.equal(isForbiddenNightShiftMutation("NS-CTRL-SMOKE-001"), false);
   ok("Stage 605 / C2B forbidden mutation guard");
 
   // Resume + end
