@@ -3,7 +3,7 @@
   "sessionId": "night-shift__2026-09-18T22-08-54Z",
   "sessionStart": "2026-09-18T22:08:54.000Z",
   "sessionEnd": null,
-  "status": "ACTIVE",
+  "status": "PARKED_HUMAN_CONTINUE",
   "startingMainCommit": "11754970cd7fec255908ab98bdeda2bb25b3f168",
   "endingMainCommit": null,
   "activeWorkMs": 0,
@@ -11,163 +11,114 @@
   "autonomousDiscovery": "EVENT_DRIVEN",
   "tasks": [
     {
-      "taskId": "TI-D6C",
-      "description": "parked",
+      "taskId": "NS-P27-001",
+      "description": "pipeline repair resume to DONE",
       "state": "PARKED_HUMAN",
       "phase": "PARKED",
-      "ownerWorkerId": null,
-      "currentBranch": null,
-      "currentPr": null,
-      "headCommit": null,
-      "openaiReviewId": null,
-      "openaiDecision": null,
-      "reviewedDiffHash": null,
-      "finalDiffHash": null,
-      "mergeCommit": null,
-      "completionFingerprint": null,
-      "parkReason": "taskId TI-D6C is parked human",
-      "blockReason": null,
-      "discoveryDisposition": "PARKED_HUMAN",
-      "createdAt": "2026-09-18T22:20:24.060Z",
-      "updatedAt": "2026-09-18T22:20:24.060Z",
-      "startedAt": null,
+      "ownerWorkerId": "night-shift-primary",
+      "currentBranch": "cursor/night-shift-pipeline-repair-resume-8b32",
+      "currentPr": 169,
+      "openaiReviewId": "sup_045b7936833fdd73",
+      "openaiDecision": "APPROVE",
+      "parkReason": "Origin merge token lacks merge scope; waiting stack #161–#169",
+      "humanDecisionRequested": "Merge PR stack #161–#169 when Origin merge token available",
+      "createdAt": "2026-09-18T22:40:00.000Z",
+      "updatedAt": "2026-09-18T22:42:00.000Z",
+      "startedAt": "2026-09-18T22:40:00.000Z",
       "completedAt": null,
       "repairCount": 0,
-      "humanDecisionRequested": "APPROVE_TI_D6C_*"
-    },
-    {
-      "taskId": "NS-P19-001",
-      "description": "controller",
-      "state": "PARKED_HUMAN",
-      "phase": "PARKED",
-      "problemSignature": "night_shift:controller_hardening_session_v1",
-      "ownerWorkerId": "nsw_primary",
-      "currentBranch": "cursor/night-shift-controller-hardening-8b32",
-      "currentPr": null,
-      "headCommit": null,
-      "openaiReviewId": null,
-      "openaiDecision": null,
-      "reviewedDiffHash": null,
-      "finalDiffHash": null,
+      "headCommit": "9c9f921258be56b905495bf8f7da4085c9b4c358",
+      "reviewedDiffHash": "9d9d0203e8ac32babddfc25f9cec606649c6993e086465ec69776d9d9481110b",
+      "finalDiffHash": "9d9d0203e8ac32babddfc25f9cec606649c6993e086465ec69776d9d9481110b",
       "mergeCommit": null,
       "completionFingerprint": null,
-      "parkReason": "token_not_scoped_for_merge",
       "blockReason": null,
-      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-18T22:20:24.061Z",
-      "updatedAt": "2026-09-18T22:20:24.061Z",
-      "startedAt": "2026-09-18T22:10:00.000Z",
-      "completedAt": null,
-      "repairCount": 0,
-      "humanDecisionRequested": "Merge PR #161"
+      "discoveryDisposition": null,
+      "problemSignature": "night_shift:pipeline_repair_resume",
+      "rootCauseSignature": null,
+      "affectedFiles": ["src/lib/rick-night-shift/pipeline.ts"],
+      "diagnostics": null
     },
     {
-      "taskId": "NS-P20-001",
-      "description": "hash+obs",
+      "taskId": "NS-P28-001",
+      "description": "session/backlog observability sync for CC Night Shift",
       "state": "RUNNING",
       "phase": "IMPLEMENT",
-      "problemSignature": "night_shift:hash_obs_hardening",
-      "ownerWorkerId": "nsw_primary",
-      "currentBranch": "cursor/night-shift-hash-obs-hardening-8b32",
+      "ownerWorkerId": "night-shift-primary",
+      "currentBranch": "cursor/night-shift-backlog-mirror-hygiene-8b32",
       "currentPr": null,
-      "headCommit": null,
       "openaiReviewId": null,
       "openaiDecision": null,
+      "parkReason": null,
+      "humanDecisionRequested": null,
+      "createdAt": "2026-09-18T22:42:00.000Z",
+      "updatedAt": "2026-09-18T22:42:00.000Z",
+      "startedAt": "2026-09-18T22:42:00.000Z",
+      "completedAt": null,
+      "repairCount": 0,
+      "headCommit": null,
       "reviewedDiffHash": null,
       "finalDiffHash": null,
       "mergeCommit": null,
       "completionFingerprint": null,
-      "parkReason": null,
       "blockReason": null,
       "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
-      "createdAt": "2026-09-18T22:20:24.061Z",
-      "updatedAt": "2026-09-18T22:20:24.062Z",
-      "startedAt": "2026-09-18T22:20:24.062Z",
-      "completedAt": null,
-      "repairCount": 0,
-      "humanDecisionRequested": null
+      "problemSignature": "night_shift:session_backlog_obs_sync",
+      "rootCauseSignature": null,
+      "affectedFiles": [
+        "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+        "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md"
+      ],
+      "diagnostics": null
     }
   ],
   "leases": [
     {
-      "taskId": "NS-P19-001",
-      "ownerWorkerId": "nsw_primary",
-      "leaseState": "RELEASED",
-      "startedAt": "2026-09-18T22:10:00.000Z",
-      "lastProgressEvent": "2026-09-18T22:10:00.000Z",
-      "heartbeatAt": "2026-09-18T22:10:00.000Z",
-      "expiresAt": "2026-09-18T22:40:00.000Z",
-      "currentBranch": "cursor/night-shift-controller-hardening-8b32",
-      "currentPr": null,
-      "currentPhase": "IMPLEMENT"
-    },
-    {
-      "taskId": "NS-P20-001",
-      "ownerWorkerId": "nsw_primary",
+      "taskId": "NS-P28-001",
+      "ownerWorkerId": "night-shift-primary",
       "leaseState": "ACTIVE",
-      "startedAt": "2026-09-18T22:20:24.062Z",
-      "lastProgressEvent": "2026-09-18T22:20:24.062Z",
-      "heartbeatAt": "2026-09-18T22:20:24.062Z",
-      "expiresAt": "2026-09-18T22:50:24.062Z",
-      "currentBranch": "cursor/night-shift-hash-obs-hardening-8b32",
+      "startedAt": "2026-09-18T22:42:00.000Z",
+      "lastProgressEvent": "session_backlog_sync",
+      "currentBranch": "cursor/night-shift-backlog-mirror-hygiene-8b32",
       "currentPr": null,
-      "currentPhase": "IMPLEMENT"
+      "currentPhase": "IMPLEMENT",
+      "expiresAt": "2026-09-19T04:42:00.000Z",
+      "heartbeatAt": "2026-09-18T22:42:00.000Z"
     }
   ],
-  "events": [
-    {
-      "eventId": "evt_39c0f30fc11e",
-      "kind": "QUEUE_MUTATED",
-      "at": "2026-09-18T22:20:24.061Z",
-      "taskId": "TI-D6C",
-      "detail": "parked human TI-D6C; continue"
-    },
-    {
-      "eventId": "evt_8815dbd5d4dd",
-      "kind": "QUEUE_MUTATED",
-      "at": "2026-09-18T22:20:24.061Z",
-      "taskId": "NS-P19-001",
-      "detail": "SPAWN admitted NS-P19-001"
-    },
-    {
-      "eventId": "evt_6702e36a8291",
-      "kind": "WORKER_COMPLETED",
-      "at": "2026-09-18T22:20:24.061Z",
-      "taskId": "NS-P19-001",
-      "workerId": "nsw_primary",
-      "detail": "started NS-P19-001"
-    },
-    {
-      "eventId": "evt_a6f54fe06a58",
-      "kind": "QUEUE_MUTATED",
-      "at": "2026-09-18T22:20:24.061Z",
-      "taskId": "NS-P19-001",
-      "workerId": "nsw_primary",
-      "detail": "PARKED_HUMAN NS-P19-001; session continues"
-    },
-    {
-      "eventId": "evt_e0009ba5b8fd",
-      "kind": "QUEUE_MUTATED",
-      "at": "2026-09-18T22:20:24.061Z",
-      "taskId": "NS-P20-001",
-      "detail": "SPAWN admitted NS-P20-001"
-    },
-    {
-      "eventId": "evt_6984ba8a3ecf",
-      "kind": "WORKER_COMPLETED",
-      "at": "2026-09-18T22:20:24.062Z",
-      "taskId": "NS-P20-001",
-      "workerId": "nsw_primary",
-      "detail": "started NS-P20-001"
-    }
-  ],
+  "events": [],
   "parkedHumanTaskIds": [
+    "NS-P19-001",
+    "NS-P20-001",
+    "NS-P21-001",
+    "NS-P22-001",
+    "NS-P23-001",
+    "NS-P24-001",
+    "NS-P25-001",
+    "NS-P26-001",
+    "NS-P27-001",
     "TI-D6C",
-    "NS-P19-001"
+    "TI-C2B"
   ],
   "completedTaskIds": [],
-  "skippedAlreadyDone": [],
-  "duplicatePreventionEvents": [],
+  "skippedAlreadyDone": [
+    {
+      "taskId": "NS-P13-001",
+      "fingerprintId": "fp-pr-146",
+      "reason": "ALREADY_COMPLETED — remove from parked rediscovery"
+    },
+    {
+      "taskId": "TI-D6B",
+      "fingerprintId": "fp-pr-158",
+      "reason": "ALREADY_COMPLETED"
+    }
+  ],
+  "duplicatePreventionEvents": [
+    {
+      "at": "2026-09-18T22:42:00.000Z",
+      "detail": "SKIP_ALREADY_DONE NS-P13-001: fp-pr-146"
+    }
+  ],
   "walls": {
     "STAGE_605_STATUS": "PARKED_HUMAN",
     "TI_D6C_STATUS": "NOT_AUTHORIZED",
