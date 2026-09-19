@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-19T12:30:00Z",
+  "updatedAt": "2026-09-19T12:50:00Z",
   "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    208
+    213
   ],
   "fingerprints": [
     {
@@ -2060,8 +2060,125 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
         "merged_pr_208"
       ],
       "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-209",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 209,
+      "mergeCommit": "132754ea5960694d0c8050013bb94409157e2653",
+      "title": "feat(night-shift): NS-P65 fingerprint rediscovery guard #161–#208 (#209)",
+      "taskIds": [
+        "NS-P65-001",
+        "NS-PR-209"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P65-001",
+        "NS-PR-209"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-209",
+      "problemSignature": "night_shift:ns-p65-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_209"
+      ],
+      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+    },
+    {
+      "fingerprintId": "fp-pr-210",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 210,
+      "mergeCommit": "0e2f28771da26ffbff1a12c5c2fe2d023d561025",
+      "title": "feat(night-shift): NS-P67 Hermes SESSION mirror + smoke harden (#210)",
+      "taskIds": [
+        "NS-P67-001",
+        "NS-PR-210"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P67-001",
+        "NS-PR-210"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-210",
+      "problemSignature": "night_shift:ns-p67-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_210"
+      ],
+      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+    },
+    {
+      "fingerprintId": "fp-pr-211",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 211,
+      "mergeCommit": "ad75098af9754d5a07b2cf0a7a21c86bee788545",
+      "title": "feat(night-shift): NS-P68 CC continuity observability (#211)",
+      "taskIds": [
+        "NS-P68-001",
+        "NS-PR-211"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P68-001",
+        "NS-PR-211"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-211",
+      "problemSignature": "night_shift:ns-p68-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_211"
+      ],
+      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+    },
+    {
+      "fingerprintId": "fp-pr-213",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 213,
+      "mergeCommit": "6937c7eaaa07a6431836664abbab8ff46abd8899",
+      "title": "feat(night-shift): NS-P69 tip-hash helper for OpenAI hash-binding (#213)",
+      "taskIds": [
+        "NS-P69-001",
+        "NS-PR-213"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P69-001",
+        "NS-PR-213"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-213",
+      "problemSignature": "night_shift:ns-p69-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_213"
+      ],
+      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
     }
   ],
+
   "investigations": [
     {
       "fingerprintId": "fp-phase12-investigation",
@@ -2168,7 +2285,11 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     205,
     206,
     207,
-    208
+    208,
+    209,
+    210,
+    211,
+    213
   ],
   "supersededPrs": [
     {
@@ -2180,7 +2301,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "NS-P65: ordinary Night Shift fingerprints #161–#208 added (closeout stamps #202/#204 excluded per BOOKKEEPING_ONLY). PRS_161_207_DONE + #208 (NS-P63). completedPrRange=[129,208]. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
+  "reconciliationNote": "NS-P70: catch-up fingerprints #209–#213 (P65/P67/P68/P69; #212 skipped if absent). completedPrRange=[129,213]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {

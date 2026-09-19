@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P69-001
+CURRENT_TASK                     = NS-P70-001
 ```
 
 ## Walls (immutable this session)
@@ -47,10 +47,13 @@ DONE:
   NS-P71 — live proof PASS (PROCESS_RESTART_TRIGGER=PASS; #207)
 
 NEEDS_WORK:
-  NS-P63, NS-P65, NS-P67, NS-P68, NS-P69, NS-P70, NS-P72, NS-P73
+  NS-P70 (IMPLEMENTING), NS-P72, NS-P73
 
-CURRENT_TASK = NS-P69-001
-PRS_161_207_DONE = YES (do not rediscover #161–#207 unless REAL_REGRESSION)
+DONE_THIS_SESSION:
+  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213)
+
+CURRENT_TASK = NS-P70-001
+PRS_161_213_FINGERPRINTED = YES (do not rediscover #161–#213 unless REAL_REGRESSION)
 ```
 
 ## Pre-queue DONE removal
@@ -129,27 +132,31 @@ DEPENDENCIES                     = nicer after P63
 AUTOMERGE_ELIGIBLE               = YES
 ```
 
-### NS-P69-001 — Live tip-hash helper for OpenAI hash-binding — IMPLEMENTING
+### NS-P69-001 — Live tip-hash helper for OpenAI hash-binding — DONE
 
 ```
 TASK_ID                          = NS-P69-001
 DESCRIPTION                      = computeCurrentPrDiffHash wrapping git exact diff; wire into hash-validate path; smoke
 STARTING_STATE                   = READY
-FINAL_STATE                      = IMPLEMENTING (branch cursor/night-shift-ns-p69-tip-hash-helper-8b32)
+FINAL_STATE                      = DONE
 SAFE_CLASS                       = ordinary-bounded-development
 AUTOMERGE_ELIGIBLE               = YES
-IMPLEMENTATION                   = hashExactDiffBytes + computeCurrentPrDiffHash + validateHashBindingAgainstTip; hashesMatchAgainstTip; pipeline HASH_VALIDATE exactDiff; smoke:rick-night-shift-tip-hash-helper PASS (8)
+PR                               = #213
+MERGE_COMMIT                     = 6937c7eaaa07a6431836664abbab8ff46abd8899
+OPENAI_REVIEW                    = APPROVE sup_1a56cfc32a84c506
+FINGERPRINT                      = fp-pr-213
 ```
 
-### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — READY
+### NS-P70-001 — Docs/smoke accuracy (state consistency audit refresh) — IMPLEMENTING
 
 ```
 TASK_ID                          = NS-P70-001
 DESCRIPTION                      = Refresh NIGHT_SHIFT_STATE_CONSISTENCY_AUDIT.md + harden smoke beyond stale tip-stack asserts
 STARTING_STATE                   = READY
-FINAL_STATE                      = READY
+FINAL_STATE                      = IMPLEMENTING (branch cursor/night-shift-ns-p70-state-consistency-8b32)
 SAFE_CLASS                       = ordinary-bounded-development
 AUTOMERGE_ELIGIBLE               = YES
+IMPLEMENTATION                   = audit refresh to tip #213; fingerprints #209–#213; smokes bind live completedPrRange; tip-stack null-safe
 ```
 
 ### NS-P72-001 — Stage 605 read-only prep packet refresh (no migration) — READY

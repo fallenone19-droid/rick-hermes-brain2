@@ -170,13 +170,13 @@ function main() {
     startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
   });
   let r = admitCandidate(session, {
-    taskId: "NS-P20-001",
+    taskId: "NS-HASH-OBS-SMOKE-001",
     description: "hash+obs",
-    problemSignature: "night_shift:hash_obs_hardening",
+    problemSignature: "night_shift:hash_obs_hardening_smoke_isolated",
   });
   session = r.state;
   const started = startTask(session, {
-    taskId: "NS-P20-001",
+    taskId: "NS-HASH-OBS-SMOKE-001",
     workerId: "nsw_obs",
     branch: "cursor/night-shift-hash-obs-hardening-8b32",
   });
@@ -192,7 +192,7 @@ function main() {
   });
   assert.equal(snap.schema, "rick.night-shift.status.v1");
   assert.equal(snap.hourlyPolling, "OFF");
-  assert.equal(snap.currentTaskId, "NS-P20-001");
+  assert.equal(snap.currentTaskId, "NS-HASH-OBS-SMOKE-001");
   assert.equal(snap.activeWorkerId, "nsw_obs");
   assert.equal(snap.currentBranch, "cursor/night-shift-hash-obs-hardening-8b32");
   assert.ok(snap.queueDepthParkedHuman >= 1);
