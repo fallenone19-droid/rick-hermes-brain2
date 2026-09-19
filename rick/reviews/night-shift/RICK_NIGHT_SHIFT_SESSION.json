@@ -384,9 +384,54 @@
         "rick/reviews/night-shift/NIGHT_SHIFT_STATE_CONSISTENCY_AUDIT.md"
       ],
       "diagnostics": null
+    },
+    {
+      "taskId": "NS-P61-001",
+      "description": "post-block resume + 10h active-work gate + no-idle invariant",
+      "state": "RUNNING",
+      "phase": "IMPLEMENT",
+      "ownerWorkerId": "night-shift-primary",
+      "currentBranch": "cursor/night-shift-post-block-resume-8b32",
+      "currentPr": null,
+      "openaiReviewId": null,
+      "openaiDecision": null,
+      "parkReason": null,
+      "humanDecisionRequested": null,
+      "createdAt": "2026-09-19T10:25:00.000Z",
+      "updatedAt": "2026-09-19T10:25:00.000Z",
+      "startedAt": "2026-09-19T10:25:00.000Z",
+      "completedAt": null,
+      "repairCount": 0,
+      "headCommit": null,
+      "reviewedDiffHash": null,
+      "finalDiffHash": null,
+      "mergeCommit": null,
+      "completionFingerprint": null,
+      "blockReason": null,
+      "discoveryDisposition": "NEW_ORDINARY_CANDIDATE",
+      "problemSignature": "night_shift:post_block_resume",
+      "rootCauseSignature": "POST_BLOCK_NO_CONTINUE_EVENT",
+      "affectedFiles": [
+        "src/lib/rick-night-shift/session-controller.ts",
+        "scripts/rick-night-shift-post-block-resume-smoke.ts"
+      ],
+      "diagnostics": null
     }
   ],
-  "leases": [],
+  "leases": [
+    {
+      "taskId": "NS-P61-001",
+      "ownerWorkerId": "night-shift-primary",
+      "leaseState": "ACTIVE",
+      "startedAt": "2026-09-19T10:25:00.000Z",
+      "lastProgressEvent": "post_block_resume_impl",
+      "currentBranch": "cursor/night-shift-post-block-resume-8b32",
+      "currentPr": null,
+      "currentPhase": "IMPLEMENT",
+      "expiresAt": "2026-09-19T16:25:00.000Z",
+      "heartbeatAt": "2026-09-19T10:25:00.000Z"
+    }
+  ],
   "events": [],
   "parkedHumanTaskIds": [
     "TI-D6C",

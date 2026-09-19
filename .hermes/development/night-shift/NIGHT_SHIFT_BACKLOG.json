@@ -1,16 +1,19 @@
 {
   "schema": "rick.night-shift.backlog.v1",
-  "updatedAt": "2026-09-19T01:50:00Z",
+  "updatedAt": "2026-09-19T10:25:00Z",
   "canonicalMarkdown": "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
   "sessionId": "night-shift__2026-09-18T22-08-54Z",
   "tipStackPr": 199,
-  "currentTaskId": "NS-P59-001",
+  "currentTaskId": "NS-P61-001",
   "mergeStackParked": "#161-#199",
   "removedAsDone": [
     "TI-D1\u2026D6B",
     "NS-P13-001",
     "PR#129-#141",
-    "PR#143"
+    "PR#143",
+    "NS-P19\u2026P58 / PR #161\u2013#200",
+    "NS-P59 / PR #201",
+    "NS-P60 / PR #202"
   ],
   "note": "Hermes mirror"
 }

@@ -780,8 +780,33 @@ export function endSession(
     endingMainCommit: string;
     sessionEnd?: string;
     reason?: "SESSION_COMPLETE" | "UNSAFE_STOP";
+    /** Explicit early-stop justification when below minimum active work. */
+    earlyStopReason?: EarlyStopReason;
+    /** When true, skip minimum-active gate (tests only). */
+    force?: boolean;
   },
-): NightShiftSessionState {
+): {
+  state: NightShiftSessionState;
+  ok: boolean;
+  reason: string;
+  gate: SessionCompletionGate;
+} {
+  const gate = evaluateSessionCompletionGate(state, {
+    earlyStopReason: opts.earlyStopReason,
+  });
+  if (!opts.force && !gate.mayComplete) {
+    const blocked = pushEvent(
+      state,
+      "MINIMUM_ACTIVE_WORK_CHECK",
+      `endSession_refused: ${gate.reason}`,
+    );
+    return {
+      state: blocked,
+      ok: false,
+      reason: gate.reason,
+      gate,
+    };
+  }
   let s = {
     ...state,
     sessionEnd: opts.sessionEnd || nowIso(),
@@ -789,7 +814,8 @@ export function endSession(
     status: opts.reason || ("SESSION_COMPLETE" as const),
     hourlyPolling: "OFF" as const,
   };
-  return pushEvent(s, "SESSION_END", opts.reason || "SESSION_COMPLETE");
+  s = pushEvent(s, "SESSION_END", opts.reason || "SESSION_COMPLETE");
+  return { state: s, ok: true, reason: "ended", gate };
 }
 
 /**
@@ -841,4 +867,331 @@ export function isForbiddenNightShiftMutation(taskId: string, description = ""):
     "MULTI_AGENT_SYSTEM_COMPLETION",
   ];
   return needles.some((n) => blob.includes(n));
+}
+
+/** 10-hour minimum active work (excludes blocked/idle). Not wall-clock. */
+export const MINIMUM_ACTIVE_WORK_MS = 10 * 60 * 60 * 1000;
+
+export type EarlyStopReason =
+  | "NO_SAFE_USEFUL_WORK_REMAINS"
+  | "UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN";
+
+export type SessionCompletionGate = {
+  mayComplete: boolean;
+  reason: string;
+  activeWorkMs: number;
+  minimumActiveWorkMs: number;
+  minimumMet: boolean;
+  earlyStopReason: EarlyStopReason | null;
+  hasRunningOrRepairing: boolean;
+  hasReadyEligible: boolean;
+};
+
+export type FallbackCandidate = {
+  taskId: string;
+  description: string;
+  problemSignature: string;
+  affectedFiles?: string[];
+};
+
+/**
+ * Enforce: cannot SESSION_COMPLETE below 10h active unless explicitly
+ * NO_SAFE_USEFUL_WORK_REMAINS or UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN.
+ */
+export function evaluateSessionCompletionGate(
+  state: NightShiftSessionState,
+  opts?: { earlyStopReason?: EarlyStopReason | null },
+): SessionCompletionGate {
+  const activeWorkMs = state.activeWorkMs || 0;
+  const minimumMet = activeWorkMs >= MINIMUM_ACTIVE_WORK_MS;
+  const hasRunningOrRepairing = state.tasks.some(
+    (t) => t.state === "RUNNING" || t.state === "REPAIRING",
+  );
+  const { task: ready } = selectNextTask(state);
+  const hasReadyEligible = Boolean(ready);
+  const early = opts?.earlyStopReason ?? null;
+
+  if (minimumMet) {
+    return {
+      mayComplete: true,
+      reason: "minimum_active_work_met",
+      activeWorkMs,
+      minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+      minimumMet: true,
+      earlyStopReason: null,
+      hasRunningOrRepairing,
+      hasReadyEligible,
+    };
+  }
+  if (early === "NO_SAFE_USEFUL_WORK_REMAINS" && !hasReadyEligible && !hasRunningOrRepairing) {
+    return {
+      mayComplete: true,
+      reason: "early_stop_no_safe_useful_work",
+      activeWorkMs,
+      minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+      minimumMet: false,
+      earlyStopReason: early,
+      hasRunningOrRepairing,
+      hasReadyEligible,
+    };
+  }
+  if (early === "UNSAFE_SYSTEM_STATE_REQUIRES_HUMAN") {
+    return {
+      mayComplete: true,
+      reason: "early_stop_unsafe_requires_human",
+      activeWorkMs,
+      minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+      minimumMet: false,
+      earlyStopReason: early,
+      hasRunningOrRepairing,
+      hasReadyEligible,
+    };
+  }
+  return {
+    mayComplete: false,
+    reason: "below_minimum_active_work_must_continue",
+    activeWorkMs,
+    minimumActiveWorkMs: MINIMUM_ACTIVE_WORK_MS,
+    minimumMet: false,
+    earlyStopReason: null,
+    hasRunningOrRepairing,
+    hasReadyEligible,
+  };
+}
+
+/**
+ * Invariant: ACTIVE session with eligible work cannot have no active task.
+ */
+export function assertActiveSessionHasTaskOrEligibleWork(
+  state: NightShiftSessionState,
+): {
+  ok: boolean;
+  violation: string | null;
+  hasActiveTask: boolean;
+  hasEligibleReady: boolean;
+} {
+  if (state.status !== "ACTIVE" && state.status !== "PARKED_HUMAN_CONTINUE") {
+    return { ok: true, violation: null, hasActiveTask: false, hasEligibleReady: false };
+  }
+  const hasActiveTask = state.tasks.some(
+    (t) => t.state === "RUNNING" || t.state === "REPAIRING",
+  );
+  const { task } = selectNextTask(state);
+  const hasEligibleReady = Boolean(task);
+  if (hasActiveTask) {
+    return { ok: true, violation: null, hasActiveTask: true, hasEligibleReady };
+  }
+  if (hasEligibleReady) {
+    return {
+      ok: false,
+      violation: "ACTIVE_SESSION_WITH_ELIGIBLE_WORK_CANNOT_HAVE_NO_ACTIVE_TASK",
+      hasActiveTask: false,
+      hasEligibleReady: true,
+    };
+  }
+  return { ok: true, violation: null, hasActiveTask: false, hasEligibleReady: false };
+}
+
+export type ResolveBlockKind =
+  | "PARKED_HUMAN_CONTINUE"
+  | "BLOCKED_DEPENDENCY"
+  | "BLOCKED_EXTERNAL"
+  | "MERGE_CAPABILITY_BLOCKED";
+
+/**
+ * ANY resolution of park/block/merge-capability MUST emit BLOCK_RESOLVED and
+ * immediately reevaluate → select → resume-before-spawn → admit/start path.
+ * No human message required.
+ */
+export function resolveBlockAndContinue(
+  state: NightShiftSessionState,
+  opts: {
+    blockKind: ResolveBlockKind;
+    detail: string;
+    /** Optional merge-parked task ids to leave PARKED_HUMAN (walls) untouched. */
+    nowMs?: number;
+    fallbackCandidates?: FallbackCandidate[];
+    workerId?: string;
+  },
+): {
+  state: NightShiftSessionState;
+  nextTask: NightShiftTask | null;
+  started: boolean;
+  workerId: string | null;
+  needsNonStackDiscovery: boolean;
+  noSafeWorkRemains: boolean;
+  reason: string;
+} {
+  let s = pushEvent(state, "BLOCK_RESOLVED", `${opts.blockKind}: ${opts.detail}`, {
+    at: nowIso(opts.nowMs),
+  });
+  s = { ...s, status: "ACTIVE", hourlyPolling: "OFF" };
+
+  return continueAfterBlockResolved(s, {
+    nowMs: opts.nowMs,
+    fallbackCandidates: opts.fallbackCandidates,
+    workerId: opts.workerId,
+    trigger: "BLOCK_RESOLVED",
+  });
+}
+
+/**
+ * Event-driven reconcile (not hourly polling): if ACTIVE/PARKED_HUMAN_CONTINUE
+ * and below 10h with no running task, must select/start or admit fallback or
+ * record NO_SAFE_WORK_REMAINS.
+ */
+export function reconcileActiveSession(
+  state: NightShiftSessionState,
+  opts?: {
+    nowMs?: number;
+    fallbackCandidates?: FallbackCandidate[];
+    workerId?: string;
+  },
+): {
+  state: NightShiftSessionState;
+  nextTask: NightShiftTask | null;
+  started: boolean;
+  workerId: string | null;
+  idleViolationFixed: boolean;
+  noSafeWorkRemains: boolean;
+  reason: string;
+} {
+  const { state: reclaimed } = reclaimAbandonedWorkers(state, opts?.nowMs);
+  let s = reclaimed;
+  s = pushEvent(s, "IDLE_RECONCILED", "reconcileActiveSession", {
+    at: nowIso(opts?.nowMs),
+  });
+
+  const inv = assertActiveSessionHasTaskOrEligibleWork(s);
+  if (inv.hasActiveTask) {
+    const running = s.tasks.find((t) => t.state === "RUNNING" || t.state === "REPAIRING")!;
+    return {
+      state: s,
+      nextTask: running,
+      started: true,
+      workerId: running.ownerWorkerId,
+      idleViolationFixed: false,
+      noSafeWorkRemains: false,
+      reason: "already_has_active_task",
+    };
+  }
+
+  const continued = continueAfterBlockResolved(s, {
+    nowMs: opts?.nowMs,
+    fallbackCandidates: opts?.fallbackCandidates,
+    workerId: opts?.workerId,
+    trigger: "IDLE_RECONCILED",
+  });
+  return {
+    ...continued,
+    idleViolationFixed: inv.violation !== null || continued.started,
+  };
+}
+
+function continueAfterBlockResolved(
+  state: NightShiftSessionState,
+  opts: {
+    nowMs?: number;
+    fallbackCandidates?: FallbackCandidate[];
+    workerId?: string;
+    trigger: string;
+  },
+): {
+  state: NightShiftSessionState;
+  nextTask: NightShiftTask | null;
+  started: boolean;
+  workerId: string | null;
+  needsNonStackDiscovery: boolean;
+  noSafeWorkRemains: boolean;
+  reason: string;
+} {
+  let s = state;
+
+  // 1) Prefer existing READY (resume-before-spawn via select)
+  let selected = selectNonStackFallbackTask(s);
+  if (!selected.task) {
+    selected = selectNextTask(s);
+  }
+
+  // 2) If empty, admit fallback ladder candidates (ordinary only)
+  if (!selected.task && opts.fallbackCandidates && opts.fallbackCandidates.length > 0) {
+    for (const c of opts.fallbackCandidates) {
+      if (isForbiddenNightShiftMutation(c.taskId, c.description)) continue;
+      const adm = admitCandidate(s, {
+        taskId: c.taskId,
+        description: c.description,
+        problemSignature: c.problemSignature,
+        affectedFiles: c.affectedFiles,
+        nowMs: opts.nowMs,
+      });
+      s = adm.state;
+      if (adm.admitted || (adm.task && adm.task.state === "READY")) {
+        selected = { task: adm.task, reason: "fallback_ladder_admitted" };
+        if (selected.task?.state === "READY") break;
+      }
+    }
+    if (!selected.task || selected.task.state !== "READY") {
+      selected = selectNextTask(s);
+    }
+  }
+
+  if (!selected.task || selected.task.state !== "READY") {
+    const gate = evaluateSessionCompletionGate(s);
+    if (!gate.minimumMet) {
+      s = pushEvent(
+        s,
+        "NO_SAFE_WORK_REMAINS",
+        `${opts.trigger}: no eligible READY after fallback; below minimum`,
+        { at: nowIso(opts.nowMs) },
+      );
+      return {
+        state: s,
+        nextTask: null,
+        started: false,
+        workerId: null,
+        needsNonStackDiscovery: true,
+        noSafeWorkRemains: true,
+        reason: "no_safe_work_remains_below_minimum",
+      };
+    }
+    s = pushEvent(
+      s,
+      "NO_SAFE_WORK_REMAINS",
+      `${opts.trigger}: no eligible READY; minimum already met`,
+      { at: nowIso(opts.nowMs) },
+    );
+    return {
+      state: s,
+      nextTask: null,
+      started: false,
+      workerId: null,
+      needsNonStackDiscovery: false,
+      noSafeWorkRemains: true,
+      reason: "no_safe_work_remains",
+    };
+  }
+
+  // 3) Start selected READY task (single-owner lease)
+  const started = startTask(s, {
+    taskId: selected.task.taskId,
+    workerId: opts.workerId,
+    nowMs: opts.nowMs,
+  });
+  s = started.state;
+  s = pushEvent(
+    s,
+    "QUEUE_MUTATED",
+    `${opts.trigger}: started ${selected.task.taskId}`,
+    { taskId: selected.task.taskId, workerId: started.workerId || undefined },
+  );
+
+  return {
+    state: s,
+    nextTask: s.tasks.find((t) => t.taskId === selected.task!.taskId) || null,
+    started: started.ok,
+    workerId: started.workerId,
+    needsNonStackDiscovery: false,
+    noSafeWorkRemains: false,
+    reason: started.ok ? "started_next_eligible" : started.reason,
+  };
 }

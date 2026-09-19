@@ -974,3 +974,13 @@ TI_D6C_STATUS                = NOT_AUTHORIZED
 Incident: #161 merged during earlier credential probe; verified before sequential recovery.
 #186 post-merge hermes-mirror smoke deferred (audit wording); fixed in NS-P59 with stack clear.
 Artifact ledgers: `/opt/cursor/artifacts/stack-merge-ledger-*.jsonl`
+
+
+## DEFECT NIGHT_SHIFT_POST_BLOCK_RESUME (NS-P61)
+
+```
+DEFECT_ID = NIGHT_SHIFT_POST_BLOCK_RESUME
+ROOT_CAUSE = POST_BLOCK_NO_CONTINUE_EVENT (SOURCE_PR enabled; no BLOCK_RESOLVED → select/start; agent turn exited)
+ACTIVE_WORK_AT_STOP = 2:01:45
+FIX = resolveBlockAndContinue + reconcileActiveSession + 10h endSession gate
+```
