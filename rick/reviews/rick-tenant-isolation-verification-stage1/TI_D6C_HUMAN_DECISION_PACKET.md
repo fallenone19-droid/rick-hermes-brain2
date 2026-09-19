@@ -1,9 +1,10 @@
 # TI-D6C HUMAN DECISION PACKET — HERMES REPARTITION ONLY
 
-**Status:** WAITING_HUMAN  
+**Status:** PARKED_HUMAN (awaiting named Michael decision)  
 **Stage:** `rick-tenant-isolation-verification-stage1` (sequence 605)  
 **Classification:** SENSITIVE_HUMAN_REQUIRED  
 **Prepared:** 2026-09-18 (post TI-D6B PASS / PR #158 merge + live schema)  
+**Clarity refresh:** 2026-09-18 Night Shift NS-P46 (read-only packet completeness; **no D6C authorization**)  
 **Prerequisite:** TI-A APPROVED · TI-B PASS · TI-C1 PASS · TI-C2A PASS · TI-C2B = `DEFERRED_BLOCKED_BY_TI_D` · TI-D1–D5 PASS · TI-D6A PASS · **TI-D6B PASS** · `TENANT_ISOLATION_VERIFIED=NO`
 
 ```
@@ -15,6 +16,7 @@ TI_D5_STATUS                       = PASS
 TI_D6A_STATUS                      = PASS
 TI_D6B_STATUS                      = PASS
 TI_D6B_CLOSEOUT_STATUS             = PASS
+TI_D6B_COMPLETION_FINGERPRINT      = fp-pr-158
 TI_D6B_AUTHORIZATION               = APPROVED_SCHEMA_MIGRATION_ONLY
 TI_D6C_STATUS                      = NOT_AUTHORIZED
 TI_D6D_STATUS                      = NOT_AUTHORIZED
@@ -29,7 +31,7 @@ AUTHORITY_EXPANSION                = NO
 REAL_HERMES_REPARTITION            = would become YES only under authorized D6C
 REAL_LEDGER_MIGRATION              = NO (D6D)
 REAL_HISTORICAL_BACKFILL           = NO (D6E)
-STAGE_605_STATUS                   = WAITING_HUMAN
+STAGE_605_STATUS                   = PARKED_HUMAN
 HUMAN_ATTENTION_REQUIRED           = YES
 AUTO_MERGE                         = false
 ```
@@ -62,6 +64,16 @@ Approving D6B did **not** authorize D6C.
 
 Control Center `app.db` is **out of scope** for D6C (already migrated under D6B).
 
+### Prerequisite evidence (read-only links)
+
+| Artifact | Path |
+|---|---|
+| TI-D3 approved design | `rick/reviews/rick-tenant-isolation-verification-stage1/TI_D3_APPROVED.md` |
+| TI-D3 closeout | `rick/reviews/rick-tenant-isolation-verification-stage1/TI_D3_CLOSEOUT.md` |
+| TI-D6A backup/verify pattern | `rick/reviews/rick-tenant-isolation-verification-stage1/TI_D6A_APPROVED.md` |
+| TI-D6A closeout | `rick/reviews/rick-tenant-isolation-verification-stage1/TI_D6A_CLOSEOUT.md` |
+| TI-D6B completion fingerprint | `fp-pr-158` in `src/lib/rick-night-shift/completed-fingerprints.ts` |
+
 ---
 
 ## 2. What D6C would do (if later APPROVED)
@@ -90,7 +102,7 @@ authority/security policy rewrite
 ## 4. Preconditions before any future D6C implementation
 
 1. Named `APPROVE_TI_D6C_*` from Michael  
-2. Fresh backup/verify of Hermes surfaces  
+2. Fresh backup/verify of Hermes surfaces (D6A-style)  
 3. Writers quiesced; no uncertain WAL/state  
 4. Live OpenAI exact-hash APPROVE on the D6C implementation PR  
 5. STOP BEFORE MERGE until human merge of that PR  
@@ -118,8 +130,41 @@ TENANT_ISOLATION_VERIFIED=YES    = FORBIDDEN
 | Option | Effect |
 |---|---|
 | `APPROVE_TI_D6C_HERMES_REPARTITION_ONLY` | Authorize D6C implementation PR (Hermes repartition only) |
-| `DEFER_TI_D6C` | Keep NOT_AUTHORIZED; remain WAITING_HUMAN |
+| `DEFER_TI_D6C` | Keep NOT_AUTHORIZED; remain PARKED_HUMAN |
 | `REJECT_TI_D6C` | Record rejection; do not implement |
+
+---
+
+## 7. Prepared test plan (NOT authorized to run live)
+
+Read-only / dry-run only until `APPROVE_TI_D6C_*`:
+
+1. Inventory Hermes memory paths vs TI-D3 design roots  
+2. Prove backup/verify checksums for each surface (D6A pattern)  
+3. Fixture: empty / LEGACY_UNBOUND / mixed tenant_id samples  
+4. Dry-run repartition into temp directory — assert no source mutation  
+5. Exact-hash OpenAI review on implementation PR before any merge  
+
+---
+
+## 8. Prepared rollback plan (NOT authorized to execute)
+
+1. Keep pre-D6C D6A-style backup untouched until post-D6C verify PASS  
+2. On failure: restore from backup; leave `TI_D6C_STATUS=NOT_AUTHORIZED` until re-reviewed  
+3. Never claim `TENANT_ISOLATION_VERIFIED=YES` from a failed or partial D6C  
+4. Record RECONCILE_REQUIRED if external effect is unknown  
+
+---
+
+## 9. Risk analysis (read-only)
+
+| Risk | Why it matters | Mitigation (if later authorized) |
+|---|---|---|
+| Wrong partition root | Silent data loss / duplicate identity | TI-D3 path inventory + dry-run |
+| Writer concurrent mutation | Corrupt mid-repartition | Quiesce + WAL check |
+| Inferring `tenant_id="rick"` | Authority / isolation violation | Forbidden; LEGACY_UNBOUND until D6E |
+| Scope creep into D6D/D6E | Ledger/history mutation | Hard walls in this packet |
+| Treating packet as execute grant | Unauthorized live change | Status remains NOT_AUTHORIZED |
 
 ---
 
