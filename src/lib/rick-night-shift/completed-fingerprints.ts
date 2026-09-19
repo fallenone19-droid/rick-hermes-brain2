@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T23:26:00Z",
-  "sourceSession": "night-shift__2026-09-18T02-04-03Z",
+  "updatedAt": "2026-09-19T12:30:00Z",
+  "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    158
+    208
   ],
   "fingerprints": [
     {
@@ -722,6 +722,1344 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "openaiReviewId": "sup_50292945fdb39080",
       "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5",
       "notes": "APPROVED_SCHEMA_MIGRATION_ONLY: d6b-schema-migration-v1. Live app.db v2→v3 executed post-merge. No Hermes repartition / ledger rewrite / historical bind. TI-D6C–E and C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+    },
+    {
+      "fingerprintId": "fp-pr-161",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 161,
+      "mergeCommit": "83bffd7fae386ad3eedd0f40430bfb60b2adf1b0",
+      "title": "feat(night-shift): session controller, spawn gate, leases, failure fixtures (NS-P19-001) (#161)",
+      "taskIds": [
+        "NS-P19-001",
+        "NS-PR-161"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P19-001",
+        "NS-PR-161"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-161",
+      "problemSignature": "night_shift:ns-p19-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_161"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-162",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 162,
+      "mergeCommit": "646262afca9c070a53117d50ccb7a1ba6daac57c",
+      "title": "feat(night-shift): hash-binding + CC Night Shift observability (NS-P20-001) (#162)",
+      "taskIds": [
+        "NS-P20-001",
+        "NS-PR-162"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P20-001",
+        "NS-PR-162"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-162",
+      "problemSignature": "night_shift:ns-p20-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_162"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-163",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 163,
+      "mergeCommit": "33a0b72ff5c0c59f55278b444ef2b01db6f89c5c",
+      "title": "feat(night-shift): pipeline reliability, discovery perf, runbook (NS-P21-001) (#163)",
+      "taskIds": [
+        "NS-P21-001",
+        "NS-PR-163"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P21-001",
+        "NS-PR-163"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-163",
+      "problemSignature": "night_shift:ns-p21-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_163"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-164",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 164,
+      "mergeCommit": "9eb2b478a167d742e1e0b651637b52bd546ac1eb",
+      "title": "chore(night-shift): fingerprint mirror sync + state consistency audit (NS-P22-001) (#164)",
+      "taskIds": [
+        "NS-P22-001",
+        "NS-PR-164"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P22-001",
+        "NS-PR-164"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-164",
+      "problemSignature": "night_shift:ns-p22-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_164"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-165",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 165,
+      "mergeCommit": "80c9f2046c6a180003fde0704cd48e8f060581be",
+      "title": "docs(night-shift): Multi-Agent System Completion read-only inventory (NS-P23-001) (#165)",
+      "taskIds": [
+        "NS-P23-001",
+        "NS-PR-165"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P23-001",
+        "NS-PR-165"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-165",
+      "problemSignature": "night_shift:ns-p23-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_165"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-166",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 166,
+      "mergeCommit": "9d444db148c7c92cbd20427eaafa0a4ccb2452bd",
+      "title": "feat(night-shift): wire discovery guard into continuous controller (NS-P24) (#166)",
+      "taskIds": [
+        "NS-P24-001",
+        "NS-PR-166"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P24-001",
+        "NS-PR-166"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-166",
+      "problemSignature": "night_shift:ns-p24-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_166"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-167",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 167,
+      "mergeCommit": "467a1d99bb6117b9bb41ede316e31e957fb7156a",
+      "title": "fix(night-shift): park-continue + reliability hardening (NS-P25) (#167)",
+      "taskIds": [
+        "NS-P25-001",
+        "NS-PR-167"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P25-001",
+        "NS-PR-167"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-167",
+      "problemSignature": "night_shift:ns-p25-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_167"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-168",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 168,
+      "mergeCommit": "7a5cc1c97233a16b93aab5fb671e974b5aa93d5c",
+      "title": "feat(night-shift): wire failure fixtures to session recovery (NS-P26) (#168)",
+      "taskIds": [
+        "NS-P26-001",
+        "NS-PR-168"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P26-001",
+        "NS-PR-168"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-168",
+      "problemSignature": "night_shift:ns-p26-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_168"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-169",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 169,
+      "mergeCommit": "8952f44bd16c584d71a7caba2dd39671069fb1fe",
+      "title": "feat(night-shift): pipeline repair resume to DONE (NS-P27) (#169)",
+      "taskIds": [
+        "NS-P27-001",
+        "NS-PR-169"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P27-001",
+        "NS-PR-169"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-169",
+      "problemSignature": "night_shift:ns-p27-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_169"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-170",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 170,
+      "mergeCommit": "e40eed64bb0860804a231ad97d3848cd5fcd672e",
+      "title": "chore(night-shift): sync session/backlog observability (NS-P28) (#170)",
+      "taskIds": [
+        "NS-P28-001",
+        "NS-PR-170"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P28-001",
+        "NS-PR-170"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-170",
+      "problemSignature": "night_shift:ns-p28-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_170"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-171",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 171,
+      "mergeCommit": "ae270508ea3f7b6c112d95877cee692b12863b96",
+      "title": "feat(night-shift): durable session persist + crash reclaim (NS-P29) (#171)",
+      "taskIds": [
+        "NS-P29-001",
+        "NS-PR-171"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P29-001",
+        "NS-PR-171"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-171",
+      "problemSignature": "night_shift:ns-p29-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_171"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-172",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 172,
+      "mergeCommit": "0bd7680bbed0a5cab0b7fce65c8d327586990ecb",
+      "title": "test(night-shift): lease heartbeat + non-owner release guards (NS-P30) (#172)",
+      "taskIds": [
+        "NS-P30-001",
+        "NS-PR-172"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P30-001",
+        "NS-PR-172"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-172",
+      "problemSignature": "night_shift:ns-p30-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_172"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-173",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 173,
+      "mergeCommit": "e19c7e39cd0d2d313247c3795dbb70782f416f2d",
+      "title": "fix(night-shift): discard partial temp on write failure (NS-P31) (#173)",
+      "taskIds": [
+        "NS-P31-001",
+        "NS-PR-173"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P31-001",
+        "NS-PR-173"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-173",
+      "problemSignature": "night_shift:ns-p31-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_173"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-174",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 174,
+      "mergeCommit": "662090d151348754ca7f1b053975e063726c1936",
+      "title": "docs(night-shift): runbook recovery/persist/pipeline accuracy (NS-P32) (#174)",
+      "taskIds": [
+        "NS-P32-001",
+        "NS-PR-174"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P32-001",
+        "NS-PR-174"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-174",
+      "problemSignature": "night_shift:ns-p32-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_174"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-175",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 175,
+      "mergeCommit": "4b8093f042f8cb45f6fe6182efe999face873558",
+      "title": "fix(night-shift): admitCandidate uses spawn-gate-with-leases (NS-P33) (#175)",
+      "taskIds": [
+        "NS-P33-001",
+        "NS-PR-175"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P33-001",
+        "NS-PR-175"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-175",
+      "problemSignature": "night_shift:ns-p33-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_175"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-176",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 176,
+      "mergeCommit": "e54b370371c6350a4d3854cbd0ecf7db759bb149",
+      "title": "chore(night-shift): drop unused spawn-gate import + ledger (NS-P34) (#176)",
+      "taskIds": [
+        "NS-P34-001",
+        "NS-PR-176"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P34-001",
+        "NS-PR-176"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-176",
+      "problemSignature": "night_shift:ns-p34-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_176"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-177",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 177,
+      "mergeCommit": "81f1fdded636f4c430368dd490b7776aa63b7bdc",
+      "title": "feat(night-shift): reclaimAbandonedWorkersAndPersist hook (NS-P35) (#177)",
+      "taskIds": [
+        "NS-P35-001",
+        "NS-PR-177"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P35-001",
+        "NS-PR-177"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-177",
+      "problemSignature": "night_shift:ns-p35-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_177"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-178",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 178,
+      "mergeCommit": "6c5147dcc5faaba8b72cc64732eef8f972c8af0f",
+      "title": "test(night-shift): transitionLeaseState EXPIRED reclaim path (NS-P36) (#178)",
+      "taskIds": [
+        "NS-P36-001",
+        "NS-PR-178"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P36-001",
+        "NS-PR-178"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-178",
+      "problemSignature": "night_shift:ns-p36-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_178"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-179",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 179,
+      "mergeCommit": "952a2fce6d01e8e2e114be4236dc6b1ec1c5249f",
+      "title": "feat(night-shift): bindingVerdictReceiptDigest provenance helper (NS-P37) (#179)",
+      "taskIds": [
+        "NS-P37-001",
+        "NS-PR-179"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P37-001",
+        "NS-PR-179"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-179",
+      "problemSignature": "night_shift:ns-p37-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_179"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-180",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 180,
+      "mergeCommit": "2b37434d650cac1549c1c877dd6173fd708858bb",
+      "title": "fix(night-shift): block sensitive repair-resume auto path (NS-P38) (#180)",
+      "taskIds": [
+        "NS-P38-001",
+        "NS-PR-180"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P38-001",
+        "NS-PR-180"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-180",
+      "problemSignature": "night_shift:ns-p38-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_180"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-181",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 181,
+      "mergeCommit": "74b5fd9cf90e8ece0a41943576066a760e1cef1c",
+      "title": "chore(night-shift): sync backlog/session through NS-P38 (NS-P39) (#181)",
+      "taskIds": [
+        "NS-P38-001",
+        "NS-PR-181"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P38-001",
+        "NS-PR-181"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-181",
+      "problemSignature": "night_shift:ns-p38-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_181"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-182",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 182,
+      "mergeCommit": "8a3cd62de7dfeb85dba81984f4f85b7e0718bdb7",
+      "title": "fix(night-shift): reclaim expired leases before admit (NS-P40) (#182)",
+      "taskIds": [
+        "NS-P40-001",
+        "NS-PR-182"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P40-001",
+        "NS-PR-182"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-182",
+      "problemSignature": "night_shift:ns-p40-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_182"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-183",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 183,
+      "mergeCommit": "68617d87ea9e1238435825a563cd131fff5fe619",
+      "title": "fix(night-shift): Control Center obs parity with status model (NS-P41) (#183)",
+      "taskIds": [
+        "NS-P41-001",
+        "NS-PR-183"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P41-001",
+        "NS-PR-183"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-183",
+      "problemSignature": "night_shift:ns-p41-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_183"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-184",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 184,
+      "mergeCommit": "faa2f9847ffdd9fd3696f2c9d9ac0dc73e78743b",
+      "title": "fix(night-shift): harden failure-mode recovery soft paths (NS-P42) (#184)",
+      "taskIds": [
+        "NS-P42-001",
+        "NS-PR-184"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P42-001",
+        "NS-PR-184"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-184",
+      "problemSignature": "night_shift:ns-p42-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_184"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-185",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 185,
+      "mergeCommit": "9081e32b529df56692651011549aad09418d9854",
+      "title": "feat(night-shift): bridge pipeline failures to session recovery (NS-P43) (#185)",
+      "taskIds": [
+        "NS-P43-001",
+        "NS-PR-185"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P43-001",
+        "NS-PR-185"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-185",
+      "problemSignature": "night_shift:ns-p43-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_185"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-186",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 186,
+      "mergeCommit": "9ade4dbcc9455801aff4729b0cc3090379c21efd",
+      "title": "fix(night-shift): sync Hermes↔session state mirrors (NS-P44) (#186)",
+      "taskIds": [
+        "NS-P44-001",
+        "NS-PR-186"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P44-001",
+        "NS-PR-186"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-186",
+      "problemSignature": "night_shift:ns-p44-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_186"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-187",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 187,
+      "mergeCommit": "71f67f1e57fc1e948aa8db46fbff9cae5e9f98cc",
+      "title": "refactor(night-shift): drop deprecated buildTaskIdIndex (NS-P45) (#187)",
+      "taskIds": [
+        "NS-P45-001",
+        "NS-PR-187"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P45-001",
+        "NS-PR-187"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-187",
+      "problemSignature": "night_shift:ns-p45-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_187"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-188",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 188,
+      "mergeCommit": "2a8296ec252ac761b26bab4d1f9104c5d2698781",
+      "title": "docs(stage605): TI-D6C packet completeness read-only audit (NS-P46) (#188)",
+      "taskIds": [
+        "NS-P46-001",
+        "NS-PR-188"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P46-001",
+        "NS-PR-188"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-188",
+      "problemSignature": "night_shift:ns-p46-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_188"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-189",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 189,
+      "mergeCommit": "c89bc193aff62d44b8b452b3381da9c84f68e912",
+      "title": "docs(night-shift): refresh Multi-Agent inventory flags (NS-P47) (#189)",
+      "taskIds": [
+        "NS-P47-001",
+        "NS-PR-189"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P47-001",
+        "NS-PR-189"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-189",
+      "problemSignature": "night_shift:ns-p47-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_189"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-190",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 190,
+      "mergeCommit": "a0cd019282e86bf2f89ecd55cc7419a24a0bc858",
+      "title": "chore(night-shift): structural obs smokes + drop obsolete P23 review (NS-P48) (#190)",
+      "taskIds": [
+        "NS-P48-001",
+        "NS-PR-190"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P48-001",
+        "NS-PR-190"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-190",
+      "problemSignature": "night_shift:ns-p48-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_190"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-191",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 191,
+      "mergeCommit": "86064209d1be4ecf50dc2f433b61cc2a6692a23f",
+      "title": "fix(workers): align registry allowedTools with tools.ts names (NS-P49) (#191)",
+      "taskIds": [
+        "NS-P49-001",
+        "NS-PR-191"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P49-001",
+        "NS-PR-191"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-191",
+      "problemSignature": "night_shift:ns-p49-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_191"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-192",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 192,
+      "mergeCommit": "c816d50049ce916559875384ea34141e8725bbe7",
+      "title": "fix(autonomy): align consequence vault tool name with tools.ts (NS-P50) (#192)",
+      "taskIds": [
+        "NS-P50-001",
+        "NS-PR-192"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P50-001",
+        "NS-PR-192"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-192",
+      "problemSignature": "night_shift:ns-p50-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_192"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-193",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 193,
+      "mergeCommit": "5fd79cf9848a833b23358af9027cd73e0359bbe5",
+      "title": "fix(night-shift): align completedPrRange with fp-pr-158 (NS-P51) (#193)",
+      "taskIds": [
+        "NS-P51-001",
+        "NS-PR-193"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P51-001",
+        "NS-PR-193"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-193",
+      "problemSignature": "night_shift:ns-p51-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_193"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-194",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 194,
+      "mergeCommit": "d1526fcad33fecdaa2178b8c3819d5656b354628",
+      "title": "feat(night-shift): expose completedPrRange + recordActiveWorkMs (NS-P52) (#194)",
+      "taskIds": [
+        "NS-P52-001",
+        "NS-PR-194"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P52-001",
+        "NS-PR-194"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-194",
+      "problemSignature": "night_shift:ns-p52-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_194"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-195",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 195,
+      "mergeCommit": "0f46ef65e6d1a4ac33b97614d8c1af61f2264ea6",
+      "title": "feat(night-shift): crash checkpoint failure fixtures (NS-P53) (#195)",
+      "taskIds": [
+        "NS-P53-001",
+        "NS-PR-195"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P53-001",
+        "NS-PR-195"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-195",
+      "problemSignature": "night_shift:ns-p53-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_195"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-196",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 196,
+      "mergeCommit": "9ab40a600708b491102da7a8e9eb58c1c3ab9215",
+      "title": "feat(night-shift): durable discovery-guard perf baseline (NS-P54) (#196)",
+      "taskIds": [
+        "NS-P54-001",
+        "NS-PR-196"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P54-001",
+        "NS-PR-196"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-196",
+      "problemSignature": "night_shift:ns-p54-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_196"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-197",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 197,
+      "mergeCommit": "651448fed9b0b14506a2e59d1169630bea9951e6",
+      "title": "docs(night-shift): perf baseline runbook + state consistency audit (NS-P55) (#197)",
+      "taskIds": [
+        "NS-P55-001",
+        "NS-PR-197"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P55-001",
+        "NS-PR-197"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-197",
+      "problemSignature": "night_shift:ns-p55-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_197"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-198",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 198,
+      "mergeCommit": "98134e7a91b05b61a9a1122f26ea959efff3e8c9",
+      "title": "feat(night-shift): expose tip-stack fields on status + CC (NS-P56) (#198)",
+      "taskIds": [
+        "NS-P56-001",
+        "NS-PR-198"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P56-001",
+        "NS-PR-198"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-198",
+      "problemSignature": "night_shift:ns-p56-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_198"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-199",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 199,
+      "mergeCommit": "feca8c183c6a3dd529e814829b8d41759aaccff2",
+      "title": "docs(night-shift): tip-stack fields in runbook observability (NS-P57) (#199)",
+      "taskIds": [
+        "NS-P57-001",
+        "NS-PR-199"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P57-001",
+        "NS-PR-199"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-199",
+      "problemSignature": "night_shift:ns-p57-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_199"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-200",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 200,
+      "mergeCommit": "59a21a764e5a15f71ee7eb3a73561f22c0276f3f",
+      "title": "test(night-shift): session-obs-sync asserts tip-stack fields (NS-P58) (#200)",
+      "taskIds": [
+        "NS-P58-001",
+        "NS-PR-200"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P58-001",
+        "NS-PR-200"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-200",
+      "problemSignature": "night_shift:ns-p58-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_200"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-201",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 201,
+      "mergeCommit": "9afb3afec664627fcaea5941dfe343bff52d34ab",
+      "title": "fix(night-shift): NO-IDLE park→fallback + hermes mirror after stack clear (NS-P59) (#201)",
+      "taskIds": [
+        "NS-P59-001",
+        "NS-PR-201"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P59-001",
+        "NS-PR-201"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-201",
+      "problemSignature": "night_shift:ns-p59-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_201"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-203",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 203,
+      "mergeCommit": "1873e43eaca3d5bd1c894999e281b4e856cbf91e",
+      "title": "fix(night-shift): post-block auto-resume + 10h gate (NS-P61) (#203)",
+      "taskIds": [
+        "NS-P61-001",
+        "NS-PR-203"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P61-001",
+        "NS-PR-203"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-203",
+      "problemSignature": "night_shift:ns-p61-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_203"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-205",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 205,
+      "mergeCommit": "a6cf1863482ed71051d1f1b720254e4c65d23901",
+      "title": "test(night-shift): clean reset + cross-process continuity proof (#205)",
+      "taskIds": [
+        "NS-P64-001",
+        "NS-P62-001",
+        "NS-P66-001",
+        "NS-PR-205"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P64-001",
+        "NS-P62-001",
+        "NS-P66-001",
+        "NS-PR-205"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-205",
+      "problemSignature": "night_shift:ns-p64-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_205"
+      ],
+      "notes": "NS-P65 guard: clean reset + cross-process continuity (#205) covers NS-P62/P64/P66 shipped work"
+    },
+    {
+      "fingerprintId": "fp-pr-206",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 206,
+      "mergeCommit": "48c3e45412454b8cba4b0345d5a0c47134a284cb",
+      "title": "docs(night-shift): NS-P71 restart-trigger inventory + DISARMED continuation receipts (#206)",
+      "taskIds": [
+        "NS-P71-PREP-001",
+        "NS-PR-206"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P71-PREP-001",
+        "NS-PR-206"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-206",
+      "problemSignature": "night_shift:ns-p71-prep-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_206"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-207",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 207,
+      "mergeCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
+      "title": "feat(night-shift): NS-P71 one-shot timer arm scripts + APPROVE stamp (#207)",
+      "taskIds": [
+        "NS-P71-001",
+        "NS-PR-207"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P71-001",
+        "NS-PR-207"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-207",
+      "problemSignature": "night_shift:ns-p71-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_207"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+    },
+    {
+      "fingerprintId": "fp-pr-208",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 208,
+      "mergeCommit": "ef31b461eb3c54455403f1cb432af26bad4d2328",
+      "title": "feat(night-shift): NS-P63 activeWorkMs live agent/pipeline write path (#208)",
+      "taskIds": [
+        "NS-P63-001",
+        "NS-PR-208"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-P63-001",
+        "NS-PR-208"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-208",
+      "problemSignature": "night_shift:ns-p63-001",
+      "affectedFiles": [],
+      "diagnostics": [
+        "merged_pr_208"
+      ],
+      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
     }
   ],
   "investigations": [
@@ -784,7 +2122,53 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     151,
     153,
     155,
-    158
+    158,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    203,
+    205,
+    206,
+    207,
+    208
   ],
   "supersededPrs": [
     {
@@ -796,7 +2180,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #158 TI-D6B CC SCHEMA MIGRATION COMPLETED (fp-pr-158; live v2→v3). PARKED_HUMAN: TI-D6B replaced by TI-D6C as next Stage 605 human wall; TI-D6C/D/E remain NOT_AUTHORIZED until named APPROVE; TI-D3–D6B fingerprints preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs."
+  "reconciliationNote": "NS-P65: ordinary Night Shift fingerprints #161–#208 added (closeout stamps #202/#204 excluded per BOOKKEEPING_ONLY). PRS_161_207_DONE + #208 (NS-P63). completedPrRange=[129,208]. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {

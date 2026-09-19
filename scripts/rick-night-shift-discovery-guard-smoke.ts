@@ -20,17 +20,21 @@ function main() {
     COMPLETED_FINGERPRINT_REGISTRY.schema,
     "rick.night-shift.completed-fingerprints.v1",
   );
-  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 19);
-  ok("registry loads 19 completed fingerprints (#129–#138, #140, #141, #143, #146, #149, #151, #153, #155, #158)");
+  assert.equal(COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length, 65);
+  ok("registry loads 65 completed fingerprints (#129–#158 prior + #161–#208 NS ordinary)");
 
   const prs = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.map((f) => f.pr).sort(
     (a, b) => (a || 0) - (b || 0),
   );
-  assert.deepEqual(prs, [
-    129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 140, 141, 143, 146, 149,
-    151, 153, 155, 158,
-  ]);
-  ok("completed PRs include 143, 146, 149, 151, 153, 155, and 158");
+  assert.ok(prs.includes(158));
+  assert.ok(prs.includes(161));
+  assert.ok(prs.includes(203));
+  assert.ok(prs.includes(207));
+  assert.ok(prs.includes(208));
+  assert.equal(prs.includes(202), false, "closeout stamp #202 not fingerprinted");
+  assert.equal(prs.includes(204), false, "closeout stamp #204 not fingerprinted");
+  assert.deepEqual(COMPLETED_FINGERPRINT_REGISTRY.completedPrRange, [129, 208]);
+  ok("completed PRs include NS stack through #208; range=[129,208]; stamps excluded");
 
   for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
     assert.equal(fp.status, "COMPLETED");
@@ -238,6 +242,37 @@ function main() {
   assert.equal(nsP13Regression.matchedFingerprintId, "fp-pr-146");
   ok("NS-P13-001 proven regression after #146 → REAL_REGRESSION");
 
+  // NS-P65 rediscovery guard for #161–#208
+  const nsP19 = matchDiscoveryAgainstCompleted({ taskId: "NS-P19-001" });
+  assert.equal(nsP19.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP19.matchedFingerprintId, "fp-pr-161");
+  ok("NS-P19-001 taskId → ALREADY_COMPLETED (#161)");
+
+  const nsP61 = matchDiscoveryAgainstCompleted({ taskId: "NS-P61-001" });
+  assert.equal(nsP61.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP61.matchedFingerprintId, "fp-pr-203");
+  ok("NS-P61-001 taskId → ALREADY_COMPLETED (#203)");
+
+  const nsP71 = matchDiscoveryAgainstCompleted({ taskId: "NS-P71-001" });
+  assert.equal(nsP71.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP71.matchedFingerprintId, "fp-pr-207");
+  ok("NS-P71-001 taskId → ALREADY_COMPLETED (#207)");
+
+  const nsP63 = matchDiscoveryAgainstCompleted({ taskId: "NS-P63-001" });
+  assert.equal(nsP63.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP63.matchedFingerprintId, "fp-pr-208");
+  ok("NS-P63-001 taskId → ALREADY_COMPLETED (#208)");
+
+  const nsP64 = matchDiscoveryAgainstCompleted({ taskId: "NS-P64-001" });
+  assert.equal(nsP64.disposition, "ALREADY_COMPLETED");
+  assert.equal(nsP64.matchedFingerprintId, "fp-pr-205");
+  ok("NS-P64-001 (clean-reset continuity) → ALREADY_COMPLETED (#205)");
+
+  const pr207 = matchDiscoveryAgainstCompleted({ relatedPr: 207 });
+  assert.equal(pr207.disposition, "ALREADY_COMPLETED");
+  assert.equal(pr207.matchedFingerprintId, "fp-pr-207");
+  ok("relatedPr #207 → ALREADY_COMPLETED");
+
   const novel = matchDiscoveryAgainstCompleted({
     problemSignature: "ordinary_tsc:brand_new_widget_type_error_xyz",
     affectedFiles: ["scripts/rick-brand-new-widget-smoke.ts"],
@@ -256,6 +291,7 @@ function main() {
 
   console.log("\n=== night-shift discovery-guard smoke PASS ===");
   console.log("DUPLICATE_DISCOVERY_GUARD = PASS");
+  console.log("NS_P65_REDISCOVERY_GUARD = PASS");
   console.log("PHASE12_FIX = COMPLETED");
   console.log("PHASE15_ASSERTION_FIX = COMPLETED");
   console.log("NS_P13_001_STATUS = COMPLETED");
@@ -266,6 +302,8 @@ function main() {
   console.log("PR153_COMPLETION_FINGERPRINT = fp-pr-153");
   console.log("PR155_COMPLETION_FINGERPRINT = fp-pr-155");
   console.log("PR158_COMPLETION_FINGERPRINT = fp-pr-158");
+  console.log("PR208_COMPLETION_FINGERPRINT = fp-pr-208");
+  console.log("COMPLETED_PR_RANGE = [129,208]");
   console.log("TI_D3_STATUS = COMPLETED");
   console.log("TI_D4_STATUS = COMPLETED");
   console.log("TI_D5_STATUS = COMPLETED");

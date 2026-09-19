@@ -1,8 +1,8 @@
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-18T23:26:00.000Z",
+  "updatedAt": "2026-09-19T12:30:00.000Z",
   "source": "src/lib/rick-night-shift/completed-fingerprints.ts",
-  "fingerprintCount": 19,
+  "fingerprintCount": 65,
   "completedPrs": [
     129,
     130,
@@ -22,7 +22,53 @@
     151,
     153,
     155,
-    158
+    158,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    168,
+    169,
+    170,
+    171,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    178,
+    179,
+    180,
+    181,
+    182,
+    183,
+    184,
+    185,
+    186,
+    187,
+    188,
+    189,
+    190,
+    191,
+    192,
+    193,
+    194,
+    195,
+    196,
+    197,
+    198,
+    199,
+    200,
+    201,
+    203,
+    205,
+    206,
+    207,
+    208
   ],
   "parkedHumanRefs": [
     "TI-D6C",
@@ -44,7 +90,7 @@
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "DAYTIME BOOKKEEPING: PR #158 TI-D6B CC SCHEMA MIGRATION COMPLETED (fp-pr-158; live v2→v3). PARKED_HUMAN: TI-D6B replaced by TI-D6C as next Stage 605 human wall; TI-D6C/D/E remain NOT_AUTHORIZED until named APPROVE; TI-D3–D6B fingerprints preserved; TI-C2B remains deferred. BOOKKEEPING_ONLY_RULE ACTIVE — do not fingerprint closeout-only bookkeeping PRs.",
+  "reconciliationNote": "NS-P65: ordinary Night Shift fingerprints #161–#208 added (closeout stamps #202/#204 excluded per BOOKKEEPING_ONLY). PRS_161_207_DONE + #208 (NS-P63). completedPrRange=[129,208]. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO.",
   "fingerprints": [
     {
       "fingerprintId": "fp-pr-129",
@@ -196,10 +242,332 @@
       "problemSignature": "stage605:ti-d6b-cc-schema",
       "openaiReviewId": "sup_50292945fdb39080",
       "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5"
+    },
+    {
+      "fingerprintId": "fp-pr-161",
+      "pr": 161,
+      "mergeCommit": "83bffd7fae386ad3eedd0f40430bfb60b2adf1b0",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p19-001"
+    },
+    {
+      "fingerprintId": "fp-pr-162",
+      "pr": 162,
+      "mergeCommit": "646262afca9c070a53117d50ccb7a1ba6daac57c",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p20-001"
+    },
+    {
+      "fingerprintId": "fp-pr-163",
+      "pr": 163,
+      "mergeCommit": "33a0b72ff5c0c59f55278b444ef2b01db6f89c5c",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p21-001"
+    },
+    {
+      "fingerprintId": "fp-pr-164",
+      "pr": 164,
+      "mergeCommit": "9eb2b478a167d742e1e0b651637b52bd546ac1eb",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p22-001"
+    },
+    {
+      "fingerprintId": "fp-pr-165",
+      "pr": 165,
+      "mergeCommit": "80c9f2046c6a180003fde0704cd48e8f060581be",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p23-001"
+    },
+    {
+      "fingerprintId": "fp-pr-166",
+      "pr": 166,
+      "mergeCommit": "9d444db148c7c92cbd20427eaafa0a4ccb2452bd",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p24-001"
+    },
+    {
+      "fingerprintId": "fp-pr-167",
+      "pr": 167,
+      "mergeCommit": "467a1d99bb6117b9bb41ede316e31e957fb7156a",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p25-001"
+    },
+    {
+      "fingerprintId": "fp-pr-168",
+      "pr": 168,
+      "mergeCommit": "7a5cc1c97233a16b93aab5fb671e974b5aa93d5c",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p26-001"
+    },
+    {
+      "fingerprintId": "fp-pr-169",
+      "pr": 169,
+      "mergeCommit": "8952f44bd16c584d71a7caba2dd39671069fb1fe",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p27-001"
+    },
+    {
+      "fingerprintId": "fp-pr-170",
+      "pr": 170,
+      "mergeCommit": "e40eed64bb0860804a231ad97d3848cd5fcd672e",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p28-001"
+    },
+    {
+      "fingerprintId": "fp-pr-171",
+      "pr": 171,
+      "mergeCommit": "ae270508ea3f7b6c112d95877cee692b12863b96",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p29-001"
+    },
+    {
+      "fingerprintId": "fp-pr-172",
+      "pr": 172,
+      "mergeCommit": "0bd7680bbed0a5cab0b7fce65c8d327586990ecb",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p30-001"
+    },
+    {
+      "fingerprintId": "fp-pr-173",
+      "pr": 173,
+      "mergeCommit": "e19c7e39cd0d2d313247c3795dbb70782f416f2d",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p31-001"
+    },
+    {
+      "fingerprintId": "fp-pr-174",
+      "pr": 174,
+      "mergeCommit": "662090d151348754ca7f1b053975e063726c1936",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p32-001"
+    },
+    {
+      "fingerprintId": "fp-pr-175",
+      "pr": 175,
+      "mergeCommit": "4b8093f042f8cb45f6fe6182efe999face873558",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p33-001"
+    },
+    {
+      "fingerprintId": "fp-pr-176",
+      "pr": 176,
+      "mergeCommit": "e54b370371c6350a4d3854cbd0ecf7db759bb149",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p34-001"
+    },
+    {
+      "fingerprintId": "fp-pr-177",
+      "pr": 177,
+      "mergeCommit": "81f1fdded636f4c430368dd490b7776aa63b7bdc",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p35-001"
+    },
+    {
+      "fingerprintId": "fp-pr-178",
+      "pr": 178,
+      "mergeCommit": "6c5147dcc5faaba8b72cc64732eef8f972c8af0f",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p36-001"
+    },
+    {
+      "fingerprintId": "fp-pr-179",
+      "pr": 179,
+      "mergeCommit": "952a2fce6d01e8e2e114be4236dc6b1ec1c5249f",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p37-001"
+    },
+    {
+      "fingerprintId": "fp-pr-180",
+      "pr": 180,
+      "mergeCommit": "2b37434d650cac1549c1c877dd6173fd708858bb",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p38-001"
+    },
+    {
+      "fingerprintId": "fp-pr-181",
+      "pr": 181,
+      "mergeCommit": "74b5fd9cf90e8ece0a41943576066a760e1cef1c",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p38-001"
+    },
+    {
+      "fingerprintId": "fp-pr-182",
+      "pr": 182,
+      "mergeCommit": "8a3cd62de7dfeb85dba81984f4f85b7e0718bdb7",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p40-001"
+    },
+    {
+      "fingerprintId": "fp-pr-183",
+      "pr": 183,
+      "mergeCommit": "68617d87ea9e1238435825a563cd131fff5fe619",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p41-001"
+    },
+    {
+      "fingerprintId": "fp-pr-184",
+      "pr": 184,
+      "mergeCommit": "faa2f9847ffdd9fd3696f2c9d9ac0dc73e78743b",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p42-001"
+    },
+    {
+      "fingerprintId": "fp-pr-185",
+      "pr": 185,
+      "mergeCommit": "9081e32b529df56692651011549aad09418d9854",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p43-001"
+    },
+    {
+      "fingerprintId": "fp-pr-186",
+      "pr": 186,
+      "mergeCommit": "9ade4dbcc9455801aff4729b0cc3090379c21efd",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p44-001"
+    },
+    {
+      "fingerprintId": "fp-pr-187",
+      "pr": 187,
+      "mergeCommit": "71f67f1e57fc1e948aa8db46fbff9cae5e9f98cc",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p45-001"
+    },
+    {
+      "fingerprintId": "fp-pr-188",
+      "pr": 188,
+      "mergeCommit": "2a8296ec252ac761b26bab4d1f9104c5d2698781",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p46-001"
+    },
+    {
+      "fingerprintId": "fp-pr-189",
+      "pr": 189,
+      "mergeCommit": "c89bc193aff62d44b8b452b3381da9c84f68e912",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p47-001"
+    },
+    {
+      "fingerprintId": "fp-pr-190",
+      "pr": 190,
+      "mergeCommit": "a0cd019282e86bf2f89ecd55cc7419a24a0bc858",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p48-001"
+    },
+    {
+      "fingerprintId": "fp-pr-191",
+      "pr": 191,
+      "mergeCommit": "86064209d1be4ecf50dc2f433b61cc2a6692a23f",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p49-001"
+    },
+    {
+      "fingerprintId": "fp-pr-192",
+      "pr": 192,
+      "mergeCommit": "c816d50049ce916559875384ea34141e8725bbe7",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p50-001"
+    },
+    {
+      "fingerprintId": "fp-pr-193",
+      "pr": 193,
+      "mergeCommit": "5fd79cf9848a833b23358af9027cd73e0359bbe5",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p51-001"
+    },
+    {
+      "fingerprintId": "fp-pr-194",
+      "pr": 194,
+      "mergeCommit": "d1526fcad33fecdaa2178b8c3819d5656b354628",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p52-001"
+    },
+    {
+      "fingerprintId": "fp-pr-195",
+      "pr": 195,
+      "mergeCommit": "0f46ef65e6d1a4ac33b97614d8c1af61f2264ea6",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p53-001"
+    },
+    {
+      "fingerprintId": "fp-pr-196",
+      "pr": 196,
+      "mergeCommit": "9ab40a600708b491102da7a8e9eb58c1c3ab9215",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p54-001"
+    },
+    {
+      "fingerprintId": "fp-pr-197",
+      "pr": 197,
+      "mergeCommit": "651448fed9b0b14506a2e59d1169630bea9951e6",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p55-001"
+    },
+    {
+      "fingerprintId": "fp-pr-198",
+      "pr": 198,
+      "mergeCommit": "98134e7a91b05b61a9a1122f26ea959efff3e8c9",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p56-001"
+    },
+    {
+      "fingerprintId": "fp-pr-199",
+      "pr": 199,
+      "mergeCommit": "feca8c183c6a3dd529e814829b8d41759aaccff2",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p57-001"
+    },
+    {
+      "fingerprintId": "fp-pr-200",
+      "pr": 200,
+      "mergeCommit": "59a21a764e5a15f71ee7eb3a73561f22c0276f3f",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p58-001"
+    },
+    {
+      "fingerprintId": "fp-pr-201",
+      "pr": 201,
+      "mergeCommit": "9afb3afec664627fcaea5941dfe343bff52d34ab",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p59-001"
+    },
+    {
+      "fingerprintId": "fp-pr-203",
+      "pr": 203,
+      "mergeCommit": "1873e43eaca3d5bd1c894999e281b4e856cbf91e",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p61-001"
+    },
+    {
+      "fingerprintId": "fp-pr-205",
+      "pr": 205,
+      "mergeCommit": "a6cf1863482ed71051d1f1b720254e4c65d23901",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p64-001"
+    },
+    {
+      "fingerprintId": "fp-pr-206",
+      "pr": 206,
+      "mergeCommit": "48c3e45412454b8cba4b0345d5a0c47134a284cb",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p71-prep-001"
+    },
+    {
+      "fingerprintId": "fp-pr-207",
+      "pr": 207,
+      "mergeCommit": "286fea766768a0599d6b3cd5d73b43e79c7ccf70",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p71-001"
+    },
+    {
+      "fingerprintId": "fp-pr-208",
+      "pr": 208,
+      "mergeCommit": "ef31b461eb3c54455403f1cb432af26bad4d2328",
+      "status": "COMPLETED",
+      "problemSignature": "night_shift:ns-p63-001"
     }
   ],
   "completedPrRange": [
     129,
-    158
+    208
   ]
 }

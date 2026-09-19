@@ -4,8 +4,8 @@
   "canonicalMarkdown": "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
   "sessionId": "night-shift__2026-09-19T12-12-38Z",
   "tipStackPr": null,
-  "currentTaskId": "NS-P63-001",
-  "tipTaskId": "NS-P63-001",
+  "currentTaskId": "NS-P65-001",
+  "tipTaskId": "NS-P65-001",
   "mergeStackParked": null,
   "PRS_161_207_DONE": "YES",
   "DUPLICATE_ACTIVE_TASKS": 0,
@@ -14,7 +14,7 @@
     "fp-pr-146"
   ],
   "activeQueue": [
-    "NS-P63-001",
+    "NS-P65-001",
     "NS-P65-001",
     "NS-P67-001",
     "NS-P68-001",
@@ -24,16 +24,16 @@
     "NS-P73-001"
   ],
   "removedAsDone": [
-    "TI-D1…D6B",
+    "TI-D1\u2026D6B",
     "NS-P13-001",
     "PR#129-#141",
     "PR#143",
-    "PR #161–#207",
-    "NS-P19…P61",
+    "PR #161\u2013#207",
+    "NS-P19\u2026P61",
     "NS-P62",
     "NS-P64",
     "NS-P66",
     "NS-P71 / PR #207"
   ],
-  "note": "Hermes mirror — new session tip NS-P63; fp-pr-146 kept; PROCESS_RESTART_TRIGGER=PASS"
+  "note": "Hermes mirror \u2014 new session tip NS-P63; fp-pr-146 kept; PROCESS_RESTART_TRIGGER=PASS"
 }

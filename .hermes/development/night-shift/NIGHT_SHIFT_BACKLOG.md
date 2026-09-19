@@ -2,12 +2,12 @@
 
 **Updated:** 2026-09-19T12:12:38Z  
 **Session:** night-shift__2026-09-19T12-12-38Z  
-**Tip:** NS-P63-001 (RUNNING)  
+**Tip:** NS-P65-001 (RUNNING)  
 **fp-pr-146:** kept (NS-P13-001 ALREADY_COMPLETED)
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P63-001** | **RUNNING** | tip — activeWorkMs live path |
+| **NS-P65-001** | **RUNNING** | tip — fingerprint rediscovery guard #161–#208 |
 | NS-P65 | READY | fingerprint guard #161–#207 |
 | NS-P67 | READY | Hermes SESSION mirror |
 | NS-P68 | READY | CC continuity obs |
