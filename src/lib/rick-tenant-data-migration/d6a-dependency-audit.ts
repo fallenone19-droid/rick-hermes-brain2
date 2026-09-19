@@ -57,8 +57,12 @@ export function auditD6AScope(): {
   ) {
     failures.push("TI_D6B_CC_SCHEMA must be APPROVED or NOT_AUTHORIZED");
   }
-  if (locks.TI_D6C_HERMES_REPARTITION !== "NOT_AUTHORIZED") {
-    failures.push("D6C must remain NOT_AUTHORIZED");
+  // D6C may be APPROVED (Hermes repartition only) after named APPROVE_TI_D6C_*
+  if (
+    locks.TI_D6C_HERMES_REPARTITION !== "APPROVED" &&
+    locks.TI_D6C_HERMES_REPARTITION !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6C_HERMES_REPARTITION must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED") {
     failures.push("D6D must remain NOT_AUTHORIZED");
@@ -169,7 +173,10 @@ export function auditD6AScope(): {
         ? "PASS"
         : "FAIL",
     D6C_BOUNDARY:
-      locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
+      locks.TI_D6C_HERMES_REPARTITION === "APPROVED" ||
+      locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED"
+        ? "PASS"
+        : "FAIL",
     D6D_BOUNDARY:
       locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
     D6E_BOUNDARY:

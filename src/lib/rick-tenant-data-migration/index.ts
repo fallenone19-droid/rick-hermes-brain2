@@ -728,9 +728,37 @@ export {
 
 export {
   d6bLetterLockStamp,
+  d6cLetterLockStamp,
   d6bAuthorizes,
   d6bAuthorizesD6C as d6bLetterAuthorizesD6C,
   d6bAuthorizesD6D as d6bLetterAuthorizesD6D,
   d6bAuthorizesD6E as d6bLetterAuthorizesD6E,
   d6bReopensC2B as d6bLetterReopensC2B,
 } from "./letter-lock";
+
+export {
+  getD6CStatusReadonly,
+  executeD6CLiveHermesRepartition,
+  createD6CHermesBackup,
+  restoreD6CBackupToIsolatedCopy,
+  d6cPublicApiCanCallD6D,
+  d6cPublicApiCanCallD6E,
+  d6cAuthorizesD6D,
+  d6cAuthorizesD6E,
+  d6cReopensC2B,
+  d6cSetsTenantIsolationVerified,
+  d6cOpensBusinessOperationsGate,
+  D6C_AUTHORIZATION,
+  D6C_MIGRATION_VERSION,
+} from "./d6c-facade";
+
+export {
+  D6C_ARM_ENV,
+  D6C_EXPECTED_SOURCE_HASHES,
+  D6C_LIVE_SURFACES,
+  readCurrentSourceHashes,
+  verifySourceHashesMatchExpected,
+  isD6CArmed,
+  type D6CExecutionReceipt,
+  type D6CBackupManifest,
+} from "./d6c-ops";

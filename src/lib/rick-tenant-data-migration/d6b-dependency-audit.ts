@@ -26,8 +26,11 @@ export function auditD6BScope(): {
   if (CHECK_ENFORCEMENT_MECHANISM !== "APPLICATION_VALIDATION_PLUS_SCHEMA_GATE") {
     failures.push("CHECK_ENFORCEMENT_MECHANISM mismatch");
   }
-  if (locks.TI_D6C_HERMES_REPARTITION !== "NOT_AUTHORIZED") {
-    failures.push("D6C must remain NOT_AUTHORIZED");
+  if (
+    locks.TI_D6C_HERMES_REPARTITION !== "APPROVED" &&
+    locks.TI_D6C_HERMES_REPARTITION !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6C_HERMES_REPARTITION must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED") {
     failures.push("D6D must remain NOT_AUTHORIZED");
