@@ -16,7 +16,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
   "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    219
+    220
   ],
   "fingerprints": [
     {
@@ -2326,6 +2326,27 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "affectedFiles": [],
       "diagnostics": ["merged_pr_219"],
       "notes": "NS-P76 fingerprint catch-up #217–#219"
+    },
+    {
+      "fingerprintId": "fp-pr-220",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 220,
+      "mergeCommit": "39bad352f35ba962a57d23d12a2e1f42d49f0a76",
+      "title": "feat(night-shift): NS-P76 fingerprint catch-up #217–#219 (#220)",
+      "taskIds": ["NS-P76-001", "NS-PR-220"],
+      "stageId": null,
+      "nightShiftBacklogIds": ["NS-P76-001", "NS-PR-220"],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-220",
+      "problemSignature": "night_shift:ns-p76-001-fingerprint-catchup",
+      "affectedFiles": [],
+      "diagnostics": ["merged_pr_220"],
+      "notes": "NS-P77 fingerprint catch-up #220"
     }
   ],
 
@@ -2445,7 +2466,8 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     216,
     217,
     218,
-    219
+    219,
+    220
   ],
   "supersededPrs": [
     {
@@ -2457,7 +2479,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "NS-P76: catch-up fingerprints #217–#219 (P74/continue/P75). completedPrRange=[129,219]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
+  "reconciliationNote": "NS-P77: catch-up fingerprint #220 (P76). completedPrRange=[129,220]. Closeout stamps #202/#204 remain unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {

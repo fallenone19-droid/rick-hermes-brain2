@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
+import { COMPLETED_FINGERPRINT_REGISTRY } from "../src/lib/rick-night-shift";
 
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
@@ -14,8 +15,14 @@ assert.ok(
   s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
   `sessionStatus ACTIVE|PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
 );
-assert.ok(s.completedFingerprintCount >= 75);
-assert.deepEqual(s.completedPrRange, [129, 219]);
+assert.ok(
+  s.completedFingerprintCount >= COMPLETED_FINGERPRINT_REGISTRY.fingerprints.length,
+);
+assert.deepEqual(
+  s.completedPrRange,
+  COMPLETED_FINGERPRINT_REGISTRY.completedPrRange,
+);
+assert.ok(s.completedPrRange[1]! >= 220);
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),

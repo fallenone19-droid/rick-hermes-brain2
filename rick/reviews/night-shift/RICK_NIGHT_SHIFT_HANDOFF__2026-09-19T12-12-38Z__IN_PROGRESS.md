@@ -17,7 +17,7 @@ NIGHT_SHIFT_TIMER_ARMED          = NO (consumed nsrc_4de36cd84649)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P76-001
+CURRENT_TASK                     = NS-P77-001
 ```
 
 ## Walls (immutable this session)
@@ -47,13 +47,13 @@ DONE:
   NS-P71 — live proof PASS (PROCESS_RESTART_TRIGGER=PASS; #207)
 
 NEEDS_WORK:
-  NS-P75 (IMPLEMENTING) + fallback ladder
+  NS-P77 (IMPLEMENTING) + fallback ladder (P78+)
 
 DONE_THIS_SESSION:
-  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218)
+  NS-P63 (#208), NS-P65 (#209), NS-P67 (#210), NS-P68 (#211), NS-P69 (#213), NS-P70 (#214), NS-P72 (#215), NS-P73 (#216), NS-P74 (#217), continue (#218), NS-P75 (#219), NS-P76 (#220)
 
-CURRENT_TASK = NS-P75-001
-PRS_161_213_FINGERPRINTED = YES (do not rediscover #161–#213 unless REAL_REGRESSION)
+CURRENT_TASK = NS-P77-001
+PRS_161_220_FINGERPRINTED = YES (do not rediscover #161–#220 unless REAL_REGRESSION)
 ```
 
 ## Pre-queue DONE removal
