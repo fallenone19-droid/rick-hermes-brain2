@@ -7,6 +7,7 @@ import path from "node:path";
 import type { NightShiftSessionState } from "./task-types";
 import { COMPLETED_FINGERPRINT_REGISTRY } from "./completed-fingerprints";
 import {
+  completeTask,
   reclaimAbandonedWorkers,
   reconcileActiveSession,
   type FallbackCandidate,
@@ -335,6 +336,63 @@ export function reclaimAbandonedWorkersAndPersist(opts: {
         ? "reclaimed_and_saved"
         : "saved_no_stale"
       : `reclaim_ok_save_failed:${saved.reason}`,
+  };
+}
+
+/**
+ * Live agent write path: complete a RUNNING/REPAIRING task, auto-accrue
+ * activeWorkMs from startedAt (unless explicit delta), and persist session JSON.
+ *
+ * This is the API Night Shift agents must use so completed work cannot leave
+ * durable `activeWorkMs=0`.
+ */
+export function completeTaskAndPersist(opts: {
+  filePath: string;
+  session: NightShiftSessionState;
+  taskId: string;
+  workerId: string;
+  mergeCommit?: string | null;
+  fingerprintId?: string | null;
+  reviewedDiffHash?: string | null;
+  finalDiffHash?: string | null;
+  openaiReviewId?: string | null;
+  openaiDecision?: string | null;
+  pr?: number | null;
+  /** Explicit accrual; when omitted, accrues from task.startedAt. */
+  activeWorkMsDelta?: number;
+  nowMs?: number;
+}): {
+  session: NightShiftSessionState;
+  saved: boolean;
+  activeWorkMsDelta: number;
+  reason: string;
+} {
+  const before = opts.session.activeWorkMs;
+  const next = completeTask(opts.session, {
+    taskId: opts.taskId,
+    workerId: opts.workerId,
+    mergeCommit: opts.mergeCommit,
+    fingerprintId: opts.fingerprintId,
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    openaiReviewId: opts.openaiReviewId,
+    openaiDecision: opts.openaiDecision,
+    pr: opts.pr,
+    activeWorkMsDelta: opts.activeWorkMsDelta,
+    accrueFromStartedAt: opts.activeWorkMsDelta === undefined,
+    nowMs: opts.nowMs,
+  });
+  const delta = next.activeWorkMs - before;
+  const saved = saveSessionFile(opts.filePath, next);
+  return {
+    session: next,
+    saved: saved.ok,
+    activeWorkMsDelta: delta,
+    reason: saved.ok
+      ? delta > 0
+        ? "completed_accrued_persisted"
+        : "completed_zero_delta_persisted"
+      : `completed_save_failed:${saved.reason}`,
   };
 }
 

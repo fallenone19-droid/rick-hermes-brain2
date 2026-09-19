@@ -1,0 +1,51 @@
+{
+  "packetMeta": {
+    "stageId": "rick-night-shift-active-work-live-path",
+    "diffHash": "80a93543447389de713b889a8b3eaeead2562741354ff3d3f2665e89c40b2ade",
+    "changedFiles": [
+      ".hermes/development/night-shift/NIGHT_SHIFT_BACKLOG.json",
+      ".hermes/development/night-shift/NIGHT_SHIFT_BACKLOG.md",
+      ".hermes/development/night-shift/RICK_NIGHT_SHIFT_STATE.json",
+      "package.json",
+      "rick/reviews/night-shift/NIGHT_SHIFT_ACTIVE_BACKLOG.md",
+      "rick/reviews/night-shift/NIGHT_SHIFT_RUNBOOK.md",
+      "rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__2026-09-18T22-08-54Z__SESSION_SUPERSEDED_2026-09-19T12-12-38Z.md",
+      "rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__2026-09-19T12-12-38Z__IN_PROGRESS.md",
+      "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+      "rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json",
+      "scripts/rick-night-shift-active-work-live-openai-review.ts",
+      "scripts/rick-night-shift-active-work-live-path-smoke.ts",
+      "src/lib/rick-night-shift/index.ts",
+      "src/lib/rick-night-shift/pipeline.ts",
+      "src/lib/rick-night-shift/session-controller.ts",
+      "src/lib/rick-night-shift/status.ts"
+    ],
+    "authorityClass": "ORDINARY"
+  },
+  "review": {
+    "stageId": "rick-night-shift-active-work-live-path",
+    "decision": "APPROVE",
+    "severity": "info",
+    "summary": "Change implements activeWorkMs live write path with completeTaskAndPersist and pipeline bridge; passes all smoke tests and runbook; no security or authority impact; scope verified.",
+    "issues": [],
+    "requiredChanges": [],
+    "requiredRetests": [],
+    "evidenceReviewed": [
+      "diff 80a93543447389de713b889a8b3eaeead2562741354ff3d3f2665e89c40b2ade",
+      "smoke:rick-night-shift-active-work-live-path PASS",
+      "scope verification detail: activeWorkMs live write path + pipeline bridge + smoke/runbook only",
+      "security impact: BOG CLOSED",
+      "authority impact: No authority increase",
+      "test results: all passed including active-work-live, pipeline-perf, controller, post-block, persist, runbook, bog"
+    ],
+    "reviewedDiffHash": "80a93543447389de713b889a8b3eaeead2562741354ff3d3f2665e89c40b2ade",
+    "reviewId": "sup_cce56479f5a9c5a0",
+    "provider": "openai",
+    "model": "gpt-4.1-mini-2025-04-14",
+    "timestamp": "2026-09-19T12:20:45.467Z",
+    "nextAction": "merge"
+  },
+  "humanRequired": false,
+  "mergeEligibility": "AUTO",
+  "autoMerge": true
+}

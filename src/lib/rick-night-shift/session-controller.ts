@@ -647,7 +647,54 @@ export function beginRepair(
 }
 
 /**
+ * Active-work delta from task.startedAt → now.
+ * Missing/invalid startedAt → 0. Negative clamped to 0.
+ * Idle/blocked waiting must NOT call this path — only RUNNING/REPAIRING task boundaries.
+ */
+export function computeActiveWorkMsDeltaFromStartedAt(
+  task: { startedAt: string | null } | null | undefined,
+  nowMs: number = Date.now(),
+): number {
+  if (!task?.startedAt) return 0;
+  const start = Date.parse(task.startedAt);
+  if (!Number.isFinite(start)) return 0;
+  const delta = Math.floor(nowMs - start);
+  return delta > 0 ? delta : 0;
+}
+
+/**
+ * Resolve how much active work to accrue on completion.
+ * Explicit `activeWorkMsDelta` always wins (including 0).
+ * Otherwise, when `accrueFromStartedAt` is true, derive from startedAt.
+ */
+export function resolveCompleteTaskActiveWorkMsDelta(
+  state: NightShiftSessionState,
+  opts: {
+    taskId: string;
+    activeWorkMsDelta?: number;
+    accrueFromStartedAt?: boolean;
+    nowMs?: number;
+  },
+): number {
+  if (opts.activeWorkMsDelta !== undefined) {
+    if (!Number.isFinite(opts.activeWorkMsDelta) || opts.activeWorkMsDelta <= 0) {
+      return 0;
+    }
+    return Math.floor(opts.activeWorkMsDelta);
+  }
+  if (!opts.accrueFromStartedAt) return 0;
+  const task = state.tasks.find((t) => t.taskId === opts.taskId);
+  return computeActiveWorkMsDeltaFromStartedAt(task, opts.nowMs ?? Date.now());
+}
+
+/**
  * Complete a task → DONE + fingerprint slot. Advances queue via event.
+ *
+ * Active-work accounting:
+ * - Pass `activeWorkMsDelta` for an explicit accrual (tests / known spans).
+ * - Pass `accrueFromStartedAt: true` (live path default via completeTaskAndPersist)
+ *   to accrue from task.startedAt when delta is omitted.
+ * - Omitting both keeps backward-compatible zero accrual.
  */
 export function completeTask(
   state: NightShiftSessionState,
@@ -662,6 +709,9 @@ export function completeTask(
     openaiDecision?: string | null;
     pr?: number | null;
     activeWorkMsDelta?: number;
+    /** When true and activeWorkMsDelta omitted, accrue from task.startedAt. */
+    accrueFromStartedAt?: boolean;
+    nowMs?: number;
   },
 ): NightShiftSessionState {
   let leases = state.leases;
@@ -672,6 +722,13 @@ export function completeTask(
     const rel = releaseLease({ lease, ownerWorkerId: opts.workerId });
     leases = leases.map((l) => (l === lease ? rel.lease : l));
   }
+
+  const delta = resolveCompleteTaskActiveWorkMsDelta(state, {
+    taskId: opts.taskId,
+    activeWorkMsDelta: opts.activeWorkMsDelta,
+    accrueFromStartedAt: opts.accrueFromStartedAt,
+    nowMs: opts.nowMs,
+  });
 
   state = {
     ...updateTask(state, opts.taskId, {
@@ -684,13 +741,13 @@ export function completeTask(
       openaiReviewId: opts.openaiReviewId ?? null,
       openaiDecision: opts.openaiDecision ?? null,
       currentPr: opts.pr ?? null,
-      completedAt: nowIso(),
+      completedAt: nowIso(opts.nowMs),
     }),
     leases,
     completedTaskIds: state.completedTaskIds.includes(opts.taskId)
       ? state.completedTaskIds
       : [...state.completedTaskIds, opts.taskId],
-    activeWorkMs: state.activeWorkMs + (opts.activeWorkMsDelta || 0),
+    activeWorkMs: state.activeWorkMs + delta,
     status: "ACTIVE",
   };
   state = pushEvent(state, "TASK_COMPLETED", `DONE ${opts.taskId}`, {
