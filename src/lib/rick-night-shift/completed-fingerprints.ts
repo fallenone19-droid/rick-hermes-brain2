@@ -12,11 +12,11 @@ import type {
 export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
 {
   "schema": "rick.night-shift.completed-fingerprints.v1",
-  "updatedAt": "2026-09-19T13:10:00Z",
+  "updatedAt": "2026-09-19T16:05:00.000Z",
   "sourceSession": "night-shift__2026-09-19T12-12-38Z",
   "completedPrRange": [
     129,
-    225
+    228
   ],
   "fingerprints": [
     {
@@ -478,7 +478,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 143,
       "mergeCommit": "9c6fd4197dfc17952c56029b2a4887cb717a171e",
-      "title": "fix(test): align phase12–15 skip-to-phase smoke with STRAY lock (#143)",
+      "title": "fix(test): align phase12\u201315 skip-to-phase smoke with STRAY lock (#143)",
       "taskIds": [
         "NS-P9-003",
         "PHASE12_FIX",
@@ -506,7 +506,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_03fe60ee60706fc6",
       "reviewedDiffHash": "717873a53026f7db496f390dc1d842915f2c771fced4fb48d98f288d42cd2fc0",
-      "notes": "TEST_ONLY replacement for MIXED PR #114. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "TEST_ONLY replacement for MIXED PR #114. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-146",
@@ -540,7 +540,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_a4b36d71fe65ebf8",
       "reviewedDiffHash": "b32eeaf4a084b4f150f6497ac2435c5fef133b5242e5969162aea92ba657ab45",
-      "notes": "STARTUP_ORDER_ONLY: removed module-top applyOAuthEnvFromStore; retained post-migration hydrate in boot(). Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION."
+      "notes": "STARTUP_ORDER_ONLY: removed module-top applyOAuthEnvFromStore; retained post-migration hydrate in boot(). Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION."
     },
     {
       "fingerprintId": "fp-pr-149",
@@ -576,7 +576,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_016a21bcbe6700eb",
       "reviewedDiffHash": "f9cced52dcf877244db19cd02ec40cc436e865c50fde835f7f33119e33b7067e",
-      "notes": "DESIGN_ONLY: DIRECTORY_PER_TENANT_PLUS_LEGACY_BUCKET. No live .hermes rewrite. TI-D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "DESIGN_ONLY: DIRECTORY_PER_TENANT_PLUS_LEGACY_BUCKET. No live .hermes rewrite. TI-D6/C2B remain locked. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-151",
@@ -612,7 +612,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_0ac31e98339b7ee8",
       "reviewedDiffHash": "9a715a0eaf87c57ac3e8a65dd1542efedcdbc27a085182d5040b58403753ded0",
-      "notes": "DESIGN_ONLY: TENANT_PREFIXED_KEY_NAMESPACE_PLUS_LEGACY_UNBOUND_BUCKET. No live ledger/.hermes rewrite. TI-D5/D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "DESIGN_ONLY: TENANT_PREFIXED_KEY_NAMESPACE_PLUS_LEGACY_UNBOUND_BUCKET. No live ledger/.hermes rewrite. TI-D5/D6/C2B remain locked. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-153",
@@ -648,7 +648,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_9e39d10227479b8a",
       "reviewedDiffHash": "384691f72107fcd928e61baf684112c50b36a8c65565b419523fe39ae22f2fea",
-      "notes": "DESIGN_ONLY: d5-historical-reconciliation-design-v1. No live app.db/.hermes/ledger mutation. TI-D6/C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "DESIGN_ONLY: d5-historical-reconciliation-design-v1. No live app.db/.hermes/ledger mutation. TI-D6/C2B remain locked. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-155",
@@ -680,11 +680,11 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "BACKUP_VERIFIED checksum match",
         "RESTORE_TARGET_IS_LIVE=NO",
-        "D6B–E deny stubs"
+        "D6B\u2013E deny stubs"
       ],
       "openaiReviewId": "sup_4c8e069150ea0ddb",
       "reviewedDiffHash": "60599dc043b05e0baec6e171c5c9472a2eb0a2d88adf13ebfe0cdbbd30fd226c",
-      "notes": "APPROVED_BACKUP_MARKERS_ONLY: d6a-backup-markers-v1. No schema DDL / Hermes repartition / ledger rewrite / historical bind. TI-D6B–E and C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "APPROVED_BACKUP_MARKERS_ONLY: d6a-backup-markers-v1. No schema DDL / Hermes repartition / ledger rewrite / historical bind. TI-D6B\u2013E and C2B remain locked. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-158",
@@ -721,7 +721,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       ],
       "openaiReviewId": "sup_50292945fdb39080",
       "reviewedDiffHash": "bb0bb427bb6d4a8c7c1db867651bcdd09d9add00643da11aed4fb344809299b5",
-      "notes": "APPROVED_SCHEMA_MIGRATION_ONLY: d6b-schema-migration-v1. Live app.db v2→v3 executed post-merge. No Hermes repartition / ledger rewrite / historical bind. TI-D6C–E and C2B remain locked. Future rediscovery → ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
+      "notes": "APPROVED_SCHEMA_MIGRATION_ONLY: d6b-schema-migration-v1. Live app.db v2\u2192v3 executed post-merge. No Hermes repartition / ledger rewrite / historical bind. TI-D6C\u2013E and C2B remain locked. Future rediscovery \u2192 ALREADY_COMPLETED unless REAL_REGRESSION with fresh failing smoke evidence."
     },
     {
       "fingerprintId": "fp-pr-161",
@@ -750,7 +750,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_161"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-162",
@@ -779,7 +779,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_162"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-163",
@@ -808,7 +808,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_163"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-164",
@@ -837,7 +837,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_164"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-165",
@@ -866,7 +866,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_165"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-166",
@@ -895,7 +895,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_166"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-167",
@@ -924,7 +924,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_167"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-168",
@@ -953,7 +953,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_168"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-169",
@@ -982,7 +982,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_169"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-170",
@@ -1011,7 +1011,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_170"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-171",
@@ -1040,7 +1040,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_171"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-172",
@@ -1069,7 +1069,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_172"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-173",
@@ -1098,7 +1098,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_173"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-174",
@@ -1127,7 +1127,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_174"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-175",
@@ -1156,7 +1156,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_175"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-176",
@@ -1185,7 +1185,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_176"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-177",
@@ -1214,7 +1214,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_177"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-178",
@@ -1243,7 +1243,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_178"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-179",
@@ -1272,7 +1272,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_179"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-180",
@@ -1301,7 +1301,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_180"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-181",
@@ -1330,7 +1330,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_181"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-182",
@@ -1359,7 +1359,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_182"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-183",
@@ -1388,7 +1388,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_183"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-184",
@@ -1417,7 +1417,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_184"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-185",
@@ -1446,7 +1446,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_185"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-186",
@@ -1458,7 +1458,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 186,
       "mergeCommit": "9ade4dbcc9455801aff4729b0cc3090379c21efd",
-      "title": "fix(night-shift): sync Hermes↔session state mirrors (NS-P44) (#186)",
+      "title": "fix(night-shift): sync Hermes\u2194session state mirrors (NS-P44) (#186)",
       "taskIds": [
         "NS-P44-001",
         "NS-PR-186"
@@ -1475,7 +1475,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_186"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-187",
@@ -1504,7 +1504,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_187"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-188",
@@ -1533,7 +1533,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_188"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-189",
@@ -1562,7 +1562,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_189"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-190",
@@ -1591,7 +1591,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_190"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-191",
@@ -1620,7 +1620,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_191"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-192",
@@ -1649,7 +1649,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_192"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-193",
@@ -1678,7 +1678,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_193"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-194",
@@ -1707,7 +1707,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_194"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-195",
@@ -1736,7 +1736,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_195"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-196",
@@ -1765,7 +1765,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_196"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-197",
@@ -1794,7 +1794,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_197"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-198",
@@ -1823,7 +1823,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_198"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-199",
@@ -1852,7 +1852,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_199"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-200",
@@ -1881,7 +1881,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_200"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-201",
@@ -1893,7 +1893,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 201,
       "mergeCommit": "9afb3afec664627fcaea5941dfe343bff52d34ab",
-      "title": "fix(night-shift): NO-IDLE park→fallback + hermes mirror after stack clear (NS-P59) (#201)",
+      "title": "fix(night-shift): NO-IDLE park\u2192fallback + hermes mirror after stack clear (NS-P59) (#201)",
       "taskIds": [
         "NS-P59-001",
         "NS-PR-201"
@@ -1910,7 +1910,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_201"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-203",
@@ -1939,7 +1939,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_203"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-205",
@@ -2001,7 +2001,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_206"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-207",
@@ -2030,7 +2030,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_207"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-208",
@@ -2059,7 +2059,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_208"
       ],
-      "notes": "NS-P65 rediscovery guard — ordinary Night Shift #161–#208 (closeout stamps #202/#204 excluded)"
+      "notes": "NS-P65 rediscovery guard \u2014 ordinary Night Shift #161\u2013#208 (closeout stamps #202/#204 excluded)"
     },
     {
       "fingerprintId": "fp-pr-209",
@@ -2071,7 +2071,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 209,
       "mergeCommit": "132754ea5960694d0c8050013bb94409157e2653",
-      "title": "feat(night-shift): NS-P65 fingerprint rediscovery guard #161–#208 (#209)",
+      "title": "feat(night-shift): NS-P65 fingerprint rediscovery guard #161\u2013#208 (#209)",
       "taskIds": [
         "NS-P65-001",
         "NS-PR-209"
@@ -2088,7 +2088,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_209"
       ],
-      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+      "notes": "NS-P70 fingerprint catch-up after session merges #209\u2013#213"
     },
     {
       "fingerprintId": "fp-pr-210",
@@ -2117,7 +2117,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_210"
       ],
-      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+      "notes": "NS-P70 fingerprint catch-up after session merges #209\u2013#213"
     },
     {
       "fingerprintId": "fp-pr-211",
@@ -2146,7 +2146,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_211"
       ],
-      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+      "notes": "NS-P70 fingerprint catch-up after session merges #209\u2013#213"
     },
     {
       "fingerprintId": "fp-pr-213",
@@ -2175,7 +2175,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_213"
       ],
-      "notes": "NS-P70 fingerprint catch-up after session merges #209–#213"
+      "notes": "NS-P70 fingerprint catch-up after session merges #209\u2013#213"
     },
     {
       "fingerprintId": "fp-pr-214",
@@ -2204,7 +2204,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_214"
       ],
-      "notes": "NS-P74 fingerprint catch-up #214–#216"
+      "notes": "NS-P74 fingerprint catch-up #214\u2013#216"
     },
     {
       "fingerprintId": "fp-pr-215",
@@ -2233,7 +2233,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_215"
       ],
-      "notes": "NS-P74 fingerprint catch-up #214–#216"
+      "notes": "NS-P74 fingerprint catch-up #214\u2013#216"
     },
     {
       "fingerprintId": "fp-pr-216",
@@ -2262,7 +2262,7 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "diagnostics": [
         "merged_pr_216"
       ],
-            "notes": "NS-P74 fingerprint catch-up #214–#216"
+      "notes": "NS-P74 fingerprint catch-up #214\u2013#216"
     },
     {
       "fingerprintId": "fp-pr-217",
@@ -2274,16 +2274,24 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 217,
       "mergeCommit": "5e406300689b44ddb589d13394b41d6fad97b4e7",
-      "title": "feat(night-shift): NS-P74 fingerprint catch-up #214–#216 (#217)",
-      "taskIds": ["NS-P74-001", "NS-PR-217"],
+      "title": "feat(night-shift): NS-P74 fingerprint catch-up #214\u2013#216 (#217)",
+      "taskIds": [
+        "NS-P74-001",
+        "NS-PR-217"
+      ],
       "stageId": null,
-      "nightShiftBacklogIds": ["NS-P74-001", "NS-PR-217"],
+      "nightShiftBacklogIds": [
+        "NS-P74-001",
+        "NS-PR-217"
+      ],
       "remediationClass": "night_shift_ordinary",
       "rootCauseSignature": "night_shift:pr-217",
       "problemSignature": "night_shift:ns-p74-001-fingerprint-catchup",
       "affectedFiles": [],
-      "diagnostics": ["merged_pr_217"],
-      "notes": "NS-P76 fingerprint catch-up #217–#219"
+      "diagnostics": [
+        "merged_pr_217"
+      ],
+      "notes": "NS-P76 fingerprint catch-up #217\u2013#219"
     },
     {
       "fingerprintId": "fp-pr-218",
@@ -2296,15 +2304,23 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "pr": 218,
       "mergeCommit": "d7930fbaea5898570a56b3b34f4627a6a44d12e8",
       "title": "chore(night-shift): persist session + one-shot continuation for NS-P75 (#218)",
-      "taskIds": ["NS-CONTINUE-P75", "NS-PR-218"],
+      "taskIds": [
+        "NS-CONTINUE-P75",
+        "NS-PR-218"
+      ],
       "stageId": null,
-      "nightShiftBacklogIds": ["NS-CONTINUE-P75", "NS-PR-218"],
+      "nightShiftBacklogIds": [
+        "NS-CONTINUE-P75",
+        "NS-PR-218"
+      ],
       "remediationClass": "night_shift_ordinary",
       "rootCauseSignature": "night_shift:pr-218",
       "problemSignature": "night_shift:session-continue-p75",
       "affectedFiles": [],
-      "diagnostics": ["merged_pr_218"],
-      "notes": "NS-P76 fingerprint catch-up #217–#219"
+      "diagnostics": [
+        "merged_pr_218"
+      ],
+      "notes": "NS-P76 fingerprint catch-up #217\u2013#219"
     },
     {
       "fingerprintId": "fp-pr-219",
@@ -2317,15 +2333,23 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "pr": 219,
       "mergeCommit": "f803d754e775ad0bbcf8609cfbf61b85c9b8c89a",
       "title": "feat(night-shift): NS-P75 session currentTaskId sync on start/complete (#219)",
-      "taskIds": ["NS-P75-001", "NS-PR-219"],
+      "taskIds": [
+        "NS-P75-001",
+        "NS-PR-219"
+      ],
       "stageId": null,
-      "nightShiftBacklogIds": ["NS-P75-001", "NS-PR-219"],
+      "nightShiftBacklogIds": [
+        "NS-P75-001",
+        "NS-PR-219"
+      ],
       "remediationClass": "night_shift_ordinary",
       "rootCauseSignature": "night_shift:pr-219",
       "problemSignature": "night_shift:ns-p75-001-current-taskid-sync",
       "affectedFiles": [],
-      "diagnostics": ["merged_pr_219"],
-      "notes": "NS-P76 fingerprint catch-up #217–#219"
+      "diagnostics": [
+        "merged_pr_219"
+      ],
+      "notes": "NS-P76 fingerprint catch-up #217\u2013#219"
     },
     {
       "fingerprintId": "fp-pr-220",
@@ -2337,15 +2361,23 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "ELIGIBLE_FOR_REEXECUTION": false,
       "pr": 220,
       "mergeCommit": "39bad352f35ba962a57d23d12a2e1f42d49f0a76",
-      "title": "feat(night-shift): NS-P76 fingerprint catch-up #217–#219 (#220)",
-      "taskIds": ["NS-P76-001", "NS-PR-220"],
+      "title": "feat(night-shift): NS-P76 fingerprint catch-up #217\u2013#219 (#220)",
+      "taskIds": [
+        "NS-P76-001",
+        "NS-PR-220"
+      ],
       "stageId": null,
-      "nightShiftBacklogIds": ["NS-P76-001", "NS-PR-220"],
+      "nightShiftBacklogIds": [
+        "NS-P76-001",
+        "NS-PR-220"
+      ],
       "remediationClass": "night_shift_ordinary",
       "rootCauseSignature": "night_shift:pr-220",
       "problemSignature": "night_shift:ns-p76-001-fingerprint-catchup",
       "affectedFiles": [],
-      "diagnostics": ["merged_pr_220"],
+      "diagnostics": [
+        "merged_pr_220"
+      ],
       "notes": "NS-P77 fingerprint catch-up #220"
     },
     {
@@ -2359,18 +2391,58 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "pr": 225,
       "mergeCommit": "94a35e6c8fc15a7339282de9b7ddb5a145e8d1a8",
       "title": "feat(night-shift): NS-P80 lease heartbeat on live progress path (#225)",
-      "taskIds": ["NS-P80-001", "NS-PR-225"],
+      "taskIds": [
+        "NS-P80-001",
+        "NS-PR-225"
+      ],
       "stageId": null,
-      "nightShiftBacklogIds": ["NS-P80-001", "NS-PR-225"],
+      "nightShiftBacklogIds": [
+        "NS-P80-001",
+        "NS-PR-225"
+      ],
       "remediationClass": "night_shift_ordinary",
       "rootCauseSignature": "night_shift:pr-225",
       "problemSignature": "night_shift:ns-p80-001-lease-heartbeat",
       "affectedFiles": [],
-      "diagnostics": ["merged_pr_225"],
-      "notes": "Morning closeout durable fingerprint for current task NS-P80; #221–#224 catch-up deferred to morning restart"
+      "diagnostics": [
+        "merged_pr_225"
+      ],
+      "notes": "Morning closeout durable fingerprint for current task NS-P80; #221\u2013#224 catch-up deferred to morning restart"
+    },
+    {
+      "fingerprintId": "fp-pr-228",
+      "kind": "ORDINARY_MERGED",
+      "status": "COMPLETED",
+      "DURABLE_CLOSEOUT": "PASS",
+      "ACTIVE_PLAN": false,
+      "ELIGIBLE_FOR_REDISCOVERY": false,
+      "ELIGIBLE_FOR_REEXECUTION": false,
+      "pr": 228,
+      "mergeCommit": "80d6c80b0aefdf64a68589ff445e8edb66b52db0",
+      "title": "fix(night-shift): interval-union activeWorkMs; reject fabricated deltas (#228)",
+      "taskIds": [
+        "NS-AW-ACCOUNTING-REPAIR",
+        "NS-PR-228"
+      ],
+      "stageId": null,
+      "nightShiftBacklogIds": [
+        "NS-AW-ACCOUNTING-REPAIR",
+        "NS-PR-228"
+      ],
+      "remediationClass": "night_shift_ordinary",
+      "rootCauseSignature": "night_shift:pr-228",
+      "problemSignature": "night_shift:active-work-interval-union-accounting-repair",
+      "affectedFiles": [
+        "src/lib/rick-night-shift/active-work-accounting.ts",
+        "src/lib/rick-night-shift/session-controller.ts"
+      ],
+      "diagnostics": [
+        "merged_pr_228",
+        "openai_sup_98e96dabf0cd7e96"
+      ],
+      "notes": "Daytime repair: interval-union activeWorkMs; fabricated deltas rejected; historical ORIGINAL preserved"
     }
   ],
-
   "investigations": [
     {
       "fingerprintId": "fp-phase12-investigation",
@@ -2489,7 +2561,8 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
     218,
     219,
     220,
-    225
+    225,
+    228
   ],
   "supersededPrs": [
     {
@@ -2497,11 +2570,11 @@ export const COMPLETED_FINGERPRINT_REGISTRY: CompletedFingerprintRegistry =
       "status": "SUPERSEDED",
       "REPLACED_BY": 143,
       "CLOSED_SUPERSEDED_BY": 143,
-      "title": "fix(night-shift): align phase12–15 skip-to-phase smoke with STRAY lock (#114)",
+      "title": "fix(night-shift): align phase12\u201315 skip-to-phase smoke with STRAY lock (#114)",
       "notes": "MIXED draft closed superseded by TEST_ONLY PR #143. History retained; do not rediscover as new work."
     }
   ],
-  "reconciliationNote": "Morning closeout: fp-pr-225 for NS-P80 (#225). completedPrRange=[129,225]. Fingerprints #221–#224 deferred to morning restart. Closeout stamps #202/#204 unfingerprinted. Stage 605 / TI-D6C–E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO. EARLY_STOP=HUMAN_ENDED_FOR_MORNING."
+  "reconciliationNote": "Post-merge #228: fp-pr-228 interval-union activeWork accounting repair. completedPrRange=[129,228]. Historical session ORIGINAL activeWorkMs preserved. Stage 605 / TI-D6C\u2013E / C2B / BOG walls unchanged. MULTI_AGENT_SYSTEM_COMPLETION_STARTED=NO. RICK_MODE=NORMAL_DEVELOPMENT. NIGHT_SHIFT_ACTIVE=NO. DAYTIME_RESTART=Stage 605 / TI-D6C human decision."
 } as CompletedFingerprintRegistry;
 
 function norm(s: string): string {
