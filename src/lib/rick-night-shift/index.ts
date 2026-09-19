@@ -116,6 +116,9 @@ export {
   bootResumeNightShiftFromDurableState,
   reclaimAbandonedWorkersAndPersist,
   completeTaskAndPersist,
+  hermesSessionMirrorPath,
+  syncHermesSessionMirror,
+  isCanonicalNightShiftSessionPath,
   findCanonicalHandoff,
   loadNightShiftStatus,
 } from "./status";

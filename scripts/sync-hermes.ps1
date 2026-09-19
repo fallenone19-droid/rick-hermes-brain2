@@ -123,3 +123,9 @@ if (-not (Test-Path $DotEnvPath)) {
 
 Write-Host ""
 Write-Host "Done. Re-run after git pull when Cursor updates the brain."
+Write-Host ""
+Write-Host "Night Shift session (canonical + Hermes mirror):"
+Write-Host "  canonical: rick\reviews\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
+Write-Host "  hermes mirror (repo): .hermes\development\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
+Write-Host "  syncHermesSessionMirror / saveSessionFile keeps the hermes mirror updated (NS-P67)."
+Write-Host "  Do NOT treat Desktop sync folder as Git source checkout."

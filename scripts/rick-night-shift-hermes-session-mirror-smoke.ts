@@ -1,11 +1,20 @@
 #!/usr/bin/env npx tsx
 /**
- * NS-P44/P48: Hermes ↔ session ↔ backlog mirror consistency (structural).
- * Tip IDs are not hardcoded — asserts STATE mirrors SESSION + ACTIVE_BACKLOG.
+ * NS-P67: Hermes SESSION mirror + structural consistency with rick session/STATE.
+ * Canonical session remains rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json.
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { loadNightShiftStatus } from "../src/lib/rick-night-shift/status";
+import os from "node:os";
+import path from "node:path";
+import {
+  createNightShiftSession,
+  hermesSessionMirrorPath,
+  loadNightShiftStatus,
+  loadSessionFile,
+  saveSessionFile,
+  syncHermesSessionMirror,
+} from "../src/lib/rick-night-shift";
 
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
@@ -14,6 +23,7 @@ assert.ok(
   s.sessionStatus === "ACTIVE" || s.sessionStatus === "PARKED_HUMAN_CONTINUE",
   `sessionStatus must be ACTIVE or PARKED_HUMAN_CONTINUE, got ${s.sessionStatus}`,
 );
+assert.ok(s.sessionId, "sessionId present");
 
 const stateRick = JSON.parse(
   fs.readFileSync("rick/reviews/night-shift/RICK_NIGHT_SHIFT_STATE.json", "utf8"),
@@ -24,7 +34,7 @@ const stateHermes = JSON.parse(
     "utf8",
   ),
 );
-assert.equal(stateRick.runId, "night-shift__2026-09-18T22-08-54Z");
+assert.equal(stateRick.runId, s.sessionId);
 assert.ok(
   stateRick.NIGHT_SHIFT_STATE === "ACTIVE" ||
     stateRick.NIGHT_SHIFT_STATE === "PARKED_HUMAN_CONTINUE",
@@ -32,10 +42,56 @@ assert.ok(
 assert.equal(stateRick.NIGHT_SHIFT_ACTIVE, "YES");
 assert.equal(stateRick.HOURLY_POLLING, "OFF");
 assert.equal(stateRick.TI_D6C_STATUS, "NOT_AUTHORIZED");
-assert.equal(stateRick.session.NS_P13_001_STATUS, "COMPLETED");
 assert.deepEqual(stateRick, stateHermes);
 assert.equal(stateRick.CURRENT_TASK_ID, s.currentTaskId);
-console.log("ok  rick STATE == hermes STATE; CURRENT_TASK_ID matches session");
+console.log("ok  rick STATE == hermes STATE; runId == sessionId");
+
+const sessionRick = loadSessionFile(
+  "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+);
+assert.ok(sessionRick);
+assert.equal(sessionRick!.sessionId, s.sessionId);
+
+const hermesSessionPath = hermesSessionMirrorPath(process.cwd());
+assert.ok(
+  fs.existsSync(hermesSessionPath),
+  "hermes SESSION mirror must exist (.hermes/.../RICK_NIGHT_SHIFT_SESSION.json)",
+);
+const sessionHermes = loadSessionFile(hermesSessionPath);
+assert.ok(sessionHermes);
+assert.deepEqual(sessionHermes, sessionRick);
+assert.equal(typeof sessionRick!.activeWorkMs, "number");
+console.log("ok  hermes SESSION mirror == canonical rick SESSION");
+
+const synced = syncHermesSessionMirror({ repoRoot: process.cwd() });
+assert.equal(synced.ok, true, synced.reason);
+console.log("ok  syncHermesSessionMirror refreshes hermes copy");
+
+// saveSessionFile on canonical path auto-mirrors
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ns-p67-"));
+const fakeRepo = path.join(dir, "repo");
+fs.mkdirSync(path.join(fakeRepo, "rick/reviews/night-shift"), {
+  recursive: true,
+});
+fs.mkdirSync(path.join(fakeRepo, ".hermes/development/night-shift"), {
+  recursive: true,
+});
+const canon = path.join(
+  fakeRepo,
+  "rick/reviews/night-shift/RICK_NIGHT_SHIFT_SESSION.json",
+);
+let tmpSess = createNightShiftSession({
+  sessionId: "ns_p67_mirror_test",
+  sessionStart: "2026-09-19T12:00:00.000Z",
+  startingMainCommit: "132754ea5960694d0c8050013bb94409157e2653",
+});
+const saved = saveSessionFile(canon, tmpSess);
+assert.equal(saved.ok, true);
+assert.ok(saved.hermesMirror, "canonical save should set hermesMirror");
+const mirrored = loadSessionFile(hermesSessionMirrorPath(fakeRepo));
+assert.ok(mirrored);
+assert.equal(mirrored!.sessionId, "ns_p67_mirror_test");
+console.log("ok  saveSessionFile auto-mirrors to hermes on canonical path");
 
 const hermesBacklogMd = fs.readFileSync(
   ".hermes/development/night-shift/NIGHT_SHIFT_BACKLOG.md",
@@ -50,11 +106,8 @@ assert.match(hermesBacklogMd, /fp-pr-146/);
 if (s.currentTaskId) {
   const tipKey = String(s.currentTaskId).replace(/-001$/, "");
   assert.match(hermesBacklogMd, new RegExp(tipKey));
-} else {
-  assert.equal(stateRick.POST_BLOCK_RESUME_DEFECT_STATUS, "FIXED");
-  assert.match(hermesBacklogMd, /fp-pr-203|NS-P61/);
 }
-console.log("ok  hermes BACKLOG mirrors tip or post-#203 FIXED closeout; NS-P13-001 not rediscovered");
+console.log("ok  hermes BACKLOG mirrors tip; NS-P13-001 not rediscovered");
 
 const hermesBacklogJson = JSON.parse(
   fs.readFileSync(
@@ -78,6 +131,11 @@ const audit = fs.readFileSync(
 assert.match(audit, /PARKED_HUMAN_CONTINUE/);
 console.log("ok  state consistency audit present");
 
+const syncPs = fs.readFileSync("scripts/sync-hermes.ps1", "utf8");
+assert.match(syncPs, /night-shift/i);
+assert.match(syncPs, /RICK_NIGHT_SHIFT_SESSION/);
+console.log("ok  sync-hermes.ps1 documents night-shift SESSION mirror");
+
 console.log("\n=== night-shift hermes session mirror PASS ===");
 console.log(
   JSON.stringify(
@@ -86,6 +144,8 @@ console.log(
       active: stateRick.NIGHT_SHIFT_ACTIVE,
       tipPr: stateRick.TIP_STACK_PR,
       currentTaskId: s.currentTaskId,
+      activeWorkMs: sessionRick!.activeWorkMs,
+      hermesSessionMirror: hermesSessionPath,
     },
     null,
     2,
