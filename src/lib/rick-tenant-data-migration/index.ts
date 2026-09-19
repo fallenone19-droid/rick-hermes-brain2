@@ -762,3 +762,43 @@ export {
   type D6CExecutionReceipt,
   type D6CBackupManifest,
 } from "./d6c-ops";
+
+export {
+  getD6DStatusReadonly,
+  executeD6DLiveLedgerMigration,
+  createD6DLedgerBackup,
+  restoreD6DBackupToIsolatedCopy,
+  d6dPublicApiCanCallD6E,
+  d6dAuthorizesD6E,
+  d6dReopensC2B,
+  d6dSetsTenantIsolationVerified,
+  d6dOpensBusinessOperationsGate,
+  D6D_AUTHORIZATION,
+  D6D_MIGRATION_VERSION,
+} from "./d6d-facade";
+
+export {
+  D6D_ARM_ENV,
+  D6D_EXPECTED_AGO_HASH,
+  D6D_EXPECTED_AGO_ROWS,
+  D6D_EXPECTED_UNKNOWN_ROWS,
+  D6D_AGO_LIVE_PATH,
+  D6D_AGO_LEGACY_OUT,
+  D6D_APP_DB_PATH,
+  readAgoSourceHash,
+  analyzeAgoDoc,
+  planAgoLedgerMigration,
+  isD6DArmed,
+  isStaleIdempotentKey,
+  buildIdempotentKey,
+  type D6DExecutionReceipt,
+  type D6DBackupManifest,
+  type D6DSimulateHook,
+} from "./d6d-ops";
+
+export {
+  d6dLetterLockStamp,
+  d6dAuthorizes,
+  d6dAuthorizesD6E as d6dLetterAuthorizesD6E,
+  d6dReopensC2B as d6dLetterReopensC2B,
+} from "./letter-lock";

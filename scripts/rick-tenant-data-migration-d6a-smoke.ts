@@ -501,12 +501,14 @@ function main() {
     );
     assert(locks.TI_D6B_CC_SCHEMA === "APPROVED", "33c D6B APPROVED schema-only");
     assert(
-      locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED",
-      "33d D6C locked",
+      locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ||
+        locks.TI_D6C_HERMES_REPARTITION === "APPROVED",
+      "33d D6C locked or APPROVED (post live)",
     );
     assert(
-      locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED",
-      "33e D6D locked",
+      locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ||
+        locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
+      "33e D6D locked or APPROVED (post live)",
     );
     assert(
       locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED",

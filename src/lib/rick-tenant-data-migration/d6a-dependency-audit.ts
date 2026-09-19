@@ -64,8 +64,12 @@ export function auditD6AScope(): {
   ) {
     failures.push("TI_D6C_HERMES_REPARTITION must be APPROVED or NOT_AUTHORIZED");
   }
-  if (locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED") {
-    failures.push("D6D must remain NOT_AUTHORIZED");
+  // D6D may be APPROVED (ledger/idempotency only) after named APPROVE_TI_D6D_*
+  if (
+    locks.TI_D6D_LEDGER_RECOVERY !== "APPROVED" &&
+    locks.TI_D6D_LEDGER_RECOVERY !== "NOT_AUTHORIZED"
+  ) {
+    failures.push("TI_D6D_LEDGER_RECOVERY must be APPROVED or NOT_AUTHORIZED");
   }
   if (locks.TI_D6E_HISTORICAL_RECONCILE !== "NOT_AUTHORIZED") {
     failures.push("D6E must remain NOT_AUTHORIZED");
@@ -178,7 +182,10 @@ export function auditD6AScope(): {
         ? "PASS"
         : "FAIL",
     D6D_BOUNDARY:
-      locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
+      locks.TI_D6D_LEDGER_RECOVERY === "APPROVED" ||
+      locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED"
+        ? "PASS"
+        : "FAIL",
     D6E_BOUNDARY:
       locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED" ? "PASS" : "FAIL",
     C2B_BOUNDARY:

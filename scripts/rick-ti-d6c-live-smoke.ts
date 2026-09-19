@@ -33,7 +33,10 @@ function main() {
   assert.equal(D6C_AUTHORIZATION, "APPROVED_TI_D6C_LIVE_EXECUTION");
   const locks = d6cLetterLockStamp();
   assert.equal(locks.TI_D6C_HERMES_REPARTITION, "APPROVED");
-  assert.equal(locks.TI_D6D_LEDGER_RECOVERY, "NOT_AUTHORIZED");
+  assert.ok(
+    locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ||
+      locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
+  );
   assert.equal(locks.TI_D6E_HISTORICAL_RECONCILE, "NOT_AUTHORIZED");
   assert.equal(locks.TENANT_ISOLATION_VERIFIED, "NO");
   assert.equal(d6cAuthorizesD6D(), false);
@@ -124,19 +127,33 @@ function main() {
   assert.equal(second.status, "ALREADY_COMPLETE");
   ok("fixture idempotent second pass ALREADY_COMPLETE");
 
-  // Prove live tree still untouched by smoke
+  // Prove live tree still untouched by smoke (post-D6C-live: legacy-unbound may already exist)
   const afterLive = readCurrentSourceHashes();
   assert.deepEqual(afterLive, cur);
-  assert.equal(
-    fs.existsSync(".hermes/memory/legacy-unbound"),
-    false,
-    "smoke must not create live legacy-unbound",
+  const d6cAlreadyLive = fs.existsSync(
+    ".hermes/memory/_migration/d6c-complete.json",
   );
-  assert.equal(
-    fs.existsSync(".hermes/memory/_migration/d6c-complete.json"),
-    false,
-    "smoke must not create live complete marker",
-  );
+  if (!d6cAlreadyLive) {
+    assert.equal(
+      fs.existsSync(".hermes/memory/legacy-unbound"),
+      false,
+      "smoke must not create live legacy-unbound",
+    );
+  } else {
+    // Post live D6C: smoke must not invent D6D artifacts on live tree
+    assert.equal(
+      fs.existsSync(".hermes/memory/_migration/d6d-complete.json"),
+      false,
+      "smoke must not create live d6d-complete",
+    );
+    assert.equal(
+      fs.existsSync(
+        ".hermes/memory/legacy-unbound/rick-ordered-execution-claims.json",
+      ),
+      false,
+      "smoke must not create live D6D AGO output",
+    );
+  }
   ok("live hermes untouched by smoke");
 
   console.log(`\n=== TI-D6C smoke PASS (${passed}) ===`);

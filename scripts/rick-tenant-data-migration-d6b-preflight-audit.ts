@@ -26,8 +26,16 @@ function req(cond: boolean, msg: string) {
 
 req(locks.TI_D6A_BACKUP_MARKERS === "APPROVED", "D6A must remain APPROVED");
 req(locks.TI_D6B_CC_SCHEMA === "APPROVED", "D6B must be APPROVED");
-req(locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED", "D6C locked");
-req(locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED", "D6D locked");
+req(
+  locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ||
+    locks.TI_D6C_HERMES_REPARTITION === "APPROVED",
+  "D6C locked or APPROVED",
+);
+req(
+  locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ||
+    locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
+  "D6D locked or APPROVED",
+);
 req(locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED", "D6E locked");
 req(
   locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D",

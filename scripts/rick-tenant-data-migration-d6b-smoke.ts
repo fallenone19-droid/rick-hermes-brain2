@@ -55,8 +55,16 @@ assert(
   CHECK_ENFORCEMENT_MECHANISM === "APPLICATION_VALIDATION_PLUS_SCHEMA_GATE",
   "check_mechanism",
 );
-assert(locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED", "d6c_locked");
-assert(locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED", "d6d_locked");
+assert(
+  locks.TI_D6C_HERMES_REPARTITION === "NOT_AUTHORIZED" ||
+    locks.TI_D6C_HERMES_REPARTITION === "APPROVED",
+  "d6c_locked_or_approved",
+);
+assert(
+  locks.TI_D6D_LEDGER_RECOVERY === "NOT_AUTHORIZED" ||
+    locks.TI_D6D_LEDGER_RECOVERY === "APPROVED",
+  "d6d_locked_or_approved",
+);
 assert(locks.TI_D6E_HISTORICAL_RECONCILE === "NOT_AUTHORIZED", "d6e_locked");
 assert(
   locks.TI_C2B_DURABLE_PROPAGATION === "DEFERRED_BLOCKED_BY_TI_D",
