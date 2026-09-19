@@ -1,11 +1,16 @@
 /**
  * Software Factory persistence — survives restart for resume.
+ * TI-C2B: NEW writes go to tenants/{id}/ or legacy-unbound/ — never flat shared.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import {
+  readC2bHermesText,
+  writeC2bHermesText,
+  type C2bHermesWriteOpts,
+} from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import type { FactoryEvent, Milestone, SoftwareProject } from "./types";
 
-const DIR = path.join(process.cwd(), ".hermes", "memory", "software-factory");
+const REL = "software-factory/store.json";
+const COMPONENT = "software_factory_store" as const;
 
 type Store = {
   version: 1;
@@ -16,14 +21,26 @@ type Store = {
   factoryRunsByDay: Record<string, number>;
 };
 
-function storePath() {
-  return path.join(DIR, "store.json");
+let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
+
+export function setFactoryDurableTenantOpts(opts: C2bHermesWriteOpts): void {
+  activeOpts = opts;
 }
 
 async function load(): Promise<Store> {
+  const hit = await readC2bHermesText(REL, COMPONENT, activeOpts);
+  if (!hit) {
+    return {
+      version: 1,
+      projects: [],
+      milestones: [],
+      processedKeys: [],
+      scoutPrototypeCounts: {},
+      factoryRunsByDay: {},
+    };
+  }
   try {
-    const raw = await fs.readFile(storePath(), "utf8");
-    const p = JSON.parse(raw) as Store;
+    const p = JSON.parse(hit.text) as Store;
     return {
       version: 1,
       projects: p.projects ?? [],
@@ -45,8 +62,12 @@ async function load(): Promise<Store> {
 }
 
 async function save(store: Store): Promise<void> {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(storePath(), `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await writeC2bHermesText(
+    REL,
+    COMPONENT,
+    `${JSON.stringify(store, null, 2)}\n`,
+    activeOpts,
+  );
 }
 
 export function newFactoryId(prefix: string): string {
@@ -156,6 +177,7 @@ export async function consumeScoutPrototype(
 }
 
 export async function __resetFactoryStore(): Promise<void> {
+  activeOpts = { allowLegacyUnbound: true };
   await save({
     version: 1,
     projects: [],

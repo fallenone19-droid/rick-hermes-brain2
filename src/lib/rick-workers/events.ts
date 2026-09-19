@@ -1,8 +1,13 @@
 /**
  * Control Deck worker events.
+ * TI-C2B: NEW emits go to tenants/{id}/ or legacy-unbound/ — never flat shared.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import {
+  appendC2bHermesLine,
+  readC2bHermesText,
+  writeC2bHermesText,
+  type C2bHermesWriteOpts,
+} from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import { redactSecretsInText } from "@/lib/rick-cyber/redact";
 import { reportProgress } from "@/lib/rick-core/progress";
 import { newWorkerId } from "./ids";
@@ -32,13 +37,16 @@ export type WorkerEvent = {
   significance: "routine" | "notable" | "important";
 };
 
-const EVENTS_PATH = path.join(
-  process.cwd(),
-  ".hermes",
-  "memory",
-  "workers",
-  "events.jsonl",
-);
+const REL = "workers/events.jsonl";
+const COMPONENT = "worker_events" as const;
+
+let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
+
+export function setWorkerEventsDurableTenantOpts(
+  opts: C2bHermesWriteOpts,
+): void {
+  activeOpts = opts;
+}
 
 export async function emitWorkerEvent(input: {
   kind: WorkerEventKind;
@@ -56,8 +64,12 @@ export async function emitWorkerEvent(input: {
     message: redactSecretsInText(input.message),
     significance: input.significance ?? "routine",
   };
-  await fs.mkdir(path.dirname(EVENTS_PATH), { recursive: true });
-  await fs.appendFile(EVENTS_PATH, `${JSON.stringify(event)}\n`, "utf8");
+  await appendC2bHermesLine(
+    REL,
+    COMPONENT,
+    `${JSON.stringify(event)}\n`,
+    activeOpts,
+  );
   if (event.significance !== "routine") {
     await reportProgress(event.message, { phase: "MULTI_AGENT_WORKERS" });
   }
@@ -66,8 +78,9 @@ export async function emitWorkerEvent(input: {
 
 export async function listWorkerEvents(limit = 50): Promise<WorkerEvent[]> {
   try {
-    const raw = await fs.readFile(EVENTS_PATH, "utf8");
-    return raw
+    const hit = await readC2bHermesText(REL, COMPONENT, activeOpts);
+    if (!hit) return [];
+    return hit.text
       .split("\n")
       .map((l) => l.trim())
       .filter(Boolean)
@@ -79,6 +92,6 @@ export async function listWorkerEvents(limit = 50): Promise<WorkerEvent[]> {
 }
 
 export async function __resetWorkerEvents(): Promise<void> {
-  await fs.mkdir(path.dirname(EVENTS_PATH), { recursive: true });
-  await fs.writeFile(EVENTS_PATH, "", "utf8");
+  activeOpts = { allowLegacyUnbound: true };
+  await writeC2bHermesText(REL, COMPONENT, "", activeOpts);
 }

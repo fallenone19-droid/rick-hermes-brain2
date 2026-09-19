@@ -5,6 +5,7 @@ import { getDb, getSchemaVersion, assertWritableBindingPair } from "./db.js";
 import { evaluateApproveGate } from "./gates.js";
 import { createReceipt, markAttempted, markVerified, getReceipt } from "./audit.js";
 import { writeAudit } from "./audit.js";
+import { resolveCcWriteBinding } from "./c2b-binding.js";
 
 function pendingPath() {
   return path.join(rickRoot(), ".hermes/development/PENDING_APPROVAL.json");
@@ -20,8 +21,10 @@ export function loadPendingApprovalFile() {
   }
 }
 
-export function consumptionKey({ stageId, taskId, approvalId }) {
-  return [stageId || "", taskId || "", approvalId || ""].join("|");
+export function consumptionKey({ stageId, taskId, approvalId, tenantId = null }) {
+  const base = [stageId || "", taskId || "", approvalId || ""].join("|");
+  if (tenantId) return `tenant/${String(tenantId).toLowerCase()}::${base}`;
+  return `legacy-unbound::${base}`;
 }
 
 export function isConsumed(opts) {
@@ -29,13 +32,54 @@ export function isConsumed(opts) {
   const row = getDb()
     .prepare("SELECT token FROM approval_consumptions WHERE token = ?")
     .get(token);
-  return Boolean(row);
+  if (row) return true;
+  // Historical raw tokens (pre-C2B) — read only, no rewrite
+  const raw = [opts.stageId || "", opts.taskId || "", opts.approvalId || ""].join(
+    "|",
+  );
+  const hist = getDb()
+    .prepare("SELECT token FROM approval_consumptions WHERE token = ?")
+    .get(raw);
+  return Boolean(hist);
 }
 
 export function recordConsumption(opts) {
-  const token = consumptionKey(opts);
+  const pair =
+    getSchemaVersion() >= 3
+      ? resolveCcWriteBinding({
+          surface: "approval_consumptions",
+          context: opts.tenantContext,
+          allowLegacyUnbound:
+            opts.allowLegacyUnbound === true ||
+            (opts.tenantContext == null && opts.allowLegacyUnbound !== false),
+          failClosedIfMissing:
+            opts.tenantContext == null && opts.allowLegacyUnbound === false,
+        })
+      : { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
+  const token = consumptionKey({
+    stageId: opts.stageId,
+    taskId: opts.taskId,
+    approvalId: opts.approvalId,
+    tenantId: pair.tenant_id,
+  });
   if (getSchemaVersion() >= 3) {
-    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        `INSERT INTO approval_consumptions (token, stage_id, task_id, approval_id, consumed_at, actor, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        token,
+        opts.stageId || "",
+        opts.taskId || "",
+        opts.approvalId || "",
+        new Date().toISOString(),
+        opts.actor || "michael",
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+    return;
   }
   getDb()
     .prepare(

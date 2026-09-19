@@ -1,8 +1,12 @@
 /**
  * Execution persistence — survives restart.
+ * TI-C2B: NEW writes go to tenants/{id}/ or legacy-unbound/ — never flat shared.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import {
+  readC2bHermesText,
+  writeC2bHermesText,
+  type C2bHermesWriteOpts,
+} from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import type {
   ArtifactRecord,
   ExecutionRequest,
@@ -11,7 +15,8 @@ import type {
   ToolReliabilityStat,
 } from "./types";
 
-const DIR = path.join(process.cwd(), ".hermes", "memory", "execution");
+const REL = "execution/store.json";
+const COMPONENT = "execution_store" as const;
 
 type Store = {
   version: 1;
@@ -24,14 +29,28 @@ type Store = {
   orphanRecoveries: Array<{ resultId: string; at: string; action: string }>;
 };
 
-function storePath() {
-  return path.join(DIR, "store.json");
+let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
+
+export function setExecutionDurableTenantOpts(opts: C2bHermesWriteOpts): void {
+  activeOpts = opts;
 }
 
 async function load(): Promise<Store> {
+  const hit = await readC2bHermesText(REL, COMPONENT, activeOpts);
+  if (!hit) {
+    return {
+      version: 1,
+      requests: [],
+      results: [],
+      fileChanges: [],
+      artifacts: [],
+      reliability: [],
+      processedKeys: [],
+      orphanRecoveries: [],
+    };
+  }
   try {
-    const raw = await fs.readFile(storePath(), "utf8");
-    const p = JSON.parse(raw) as Store;
+    const p = JSON.parse(hit.text) as Store;
     return {
       version: 1,
       requests: p.requests ?? [],
@@ -57,8 +76,12 @@ async function load(): Promise<Store> {
 }
 
 async function save(store: Store): Promise<void> {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(storePath(), `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await writeC2bHermesText(
+    REL,
+    COMPONENT,
+    `${JSON.stringify(store, null, 2)}\n`,
+    activeOpts,
+  );
 }
 
 export function newExecId(prefix: string): string {
@@ -271,6 +294,7 @@ export async function recoverOrphanedExecutions(): Promise<{
 
 /** Test helper */
 export async function __resetExecutionStore(): Promise<void> {
+  activeOpts = { allowLegacyUnbound: true };
   await save({
     version: 1,
     requests: [],

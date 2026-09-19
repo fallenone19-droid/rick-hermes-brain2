@@ -10,6 +10,10 @@ import {
 } from "./security.js";
 import { parseCookies, setCookie, clientIp, wantsHttps } from "./http.js";
 import { writeAudit } from "./audit.js";
+import {
+  resolveCcWriteBinding,
+  defaultLegacyCcBinding,
+} from "./c2b-binding.js";
 
 const SESSION_COOKIE = "cc_session";
 const MAX_FAILURES = 8;
@@ -131,7 +135,7 @@ export function assertCsrf(req, body) {
   return timingSafeEqualStr(String(body?.csrf || ""), expect);
 }
 
-export function issueSession(res, req) {
+export function issueSession(res, req, opts = {}) {
   const sid = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
   const exp = Date.now() + 12 * 60 * 60 * 1000;
   // Server-side principal binding only — client cannot choose OWNER principalId.
@@ -146,21 +150,48 @@ export function issueSession(res, req) {
     sessionSecret(),
   );
   const now = new Date().toISOString();
+  const pair =
+    getSchemaVersion() >= 3
+      ? resolveCcWriteBinding({
+          surface: "sessions",
+          context: opts.tenantContext,
+          allowLegacyUnbound:
+            opts.allowLegacyUnbound === true ||
+            (opts.tenantContext == null && opts.allowLegacyUnbound !== false),
+          failClosedIfMissing:
+            opts.tenantContext == null && opts.allowLegacyUnbound === false,
+        })
+      : defaultLegacyCcBinding("sessions");
   if (getSchemaVersion() >= 3) {
-    assertWritableBindingPair(null, "LEGACY_UNBOUND");
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDb()
+      .prepare(
+        `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sid,
+        String(req.headers["user-agent"] || "").slice(0, 240),
+        clientIp(req),
+        now,
+        now,
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+  } else {
+    getDb()
+      .prepare(
+        `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sid,
+        String(req.headers["user-agent"] || "").slice(0, 240),
+        clientIp(req),
+        now,
+        now,
+      );
   }
-  getDb()
-    .prepare(
-      `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at)
-       VALUES (?, ?, ?, ?, ?)`,
-    )
-    .run(
-      sid,
-      String(req.headers["user-agent"] || "").slice(0, 240),
-      clientIp(req),
-      now,
-      now,
-    );
   setCookie(res, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: wantsHttps(req),
@@ -172,6 +203,8 @@ export function issueSession(res, req) {
     csrf: csrfToken(sid, sessionSecret()),
     principalId: CANONICAL_OWNER_PRINCIPAL_ID,
     principalType: "OWNER",
+    tenant_id: pair.tenant_id,
+    tenant_binding_status: pair.tenant_binding_status,
   };
 }
 

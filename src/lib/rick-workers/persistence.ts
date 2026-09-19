@@ -1,8 +1,12 @@
 /**
  * Worker persistence + crash recovery.
+ * TI-C2B: NEW writes go to tenants/{id}/ or legacy-unbound/ — never flat shared.
  */
-import fs from "node:fs/promises";
-import path from "node:path";
+import {
+  readC2bHermesText,
+  writeC2bHermesText,
+  type C2bHermesWriteOpts,
+} from "@/lib/rick-tenant-isolation-propagation/c2b-hermes-io";
 import { cloneDefaultWorkers } from "./registry";
 import type {
   ManagerPauseState,
@@ -13,7 +17,8 @@ import type {
   WorkerTask,
 } from "./types";
 
-const DIR = path.join(process.cwd(), ".hermes", "memory", "workers");
+const REL = "workers/store.json";
+const COMPONENT = "worker_store" as const;
 
 type Store = {
   version: 1;
@@ -26,8 +31,15 @@ type Store = {
   routingPrefs: Record<string, string>; // taskKind -> preferred workerId
 };
 
-function storePath() {
-  return path.join(DIR, "store.json");
+/** Active C2B binding for this module (default: explicit legacy-unbound NEW writes). */
+let activeOpts: C2bHermesWriteOpts = { allowLegacyUnbound: true };
+
+export function setWorkersDurableTenantOpts(opts: C2bHermesWriteOpts): void {
+  activeOpts = opts;
+}
+
+export function getWorkersDurableTenantOpts(): C2bHermesWriteOpts {
+  return activeOpts;
 }
 
 function emptyCost(): WorkerCost {
@@ -35,9 +47,21 @@ function emptyCost(): WorkerCost {
 }
 
 async function load(): Promise<Store> {
+  const hit = await readC2bHermesText(REL, COMPONENT, activeOpts);
+  if (!hit) {
+    return {
+      version: 1,
+      workers: cloneDefaultWorkers(),
+      tasks: [],
+      results: [],
+      reliability: [],
+      processedKeys: [],
+      pause: { paused: false, updatedAt: new Date().toISOString() },
+      routingPrefs: {},
+    };
+  }
   try {
-    const raw = await fs.readFile(storePath(), "utf8");
-    const p = JSON.parse(raw) as Store;
+    const p = JSON.parse(hit.text) as Store;
     return {
       version: 1,
       workers: p.workers?.length ? p.workers : cloneDefaultWorkers(),
@@ -63,8 +87,12 @@ async function load(): Promise<Store> {
 }
 
 async function save(store: Store): Promise<void> {
-  await fs.mkdir(DIR, { recursive: true });
-  await fs.writeFile(storePath(), `${JSON.stringify(store, null, 2)}\n`, "utf8");
+  await writeC2bHermesText(
+    REL,
+    COMPONENT,
+    `${JSON.stringify(store, null, 2)}\n`,
+    activeOpts,
+  );
 }
 
 export { emptyCost };
@@ -191,9 +219,7 @@ export async function recordReliabilityEvent(opts: {
 }): Promise<WorkerReliabilitySample> {
   const store = await load();
   let sample = store.reliability.find(
-    (r) =>
-      r.workerId === opts.workerId &&
-      r.taskKind === opts.taskKind,
+    (r) => r.workerId === opts.workerId && r.taskKind === opts.taskKind,
   );
   if (!sample) {
     sample = {
@@ -224,7 +250,9 @@ export async function recordReliabilityEvent(opts: {
   return sample;
 }
 
-export async function recoverOrphanedWorkerTasks(): Promise<{ recovered: number }> {
+export async function recoverOrphanedWorkerTasks(): Promise<{
+  recovered: number;
+}> {
   const store = await load();
   let recovered = 0;
   for (const t of store.tasks) {
@@ -243,6 +271,7 @@ export async function recoverOrphanedWorkerTasks(): Promise<{ recovered: number 
 }
 
 export async function __resetWorkersStore(): Promise<void> {
+  activeOpts = { allowLegacyUnbound: true };
   await save({
     version: 1,
     workers: cloneDefaultWorkers(),
