@@ -348,11 +348,13 @@ function nightShiftPage(req, res) {
        <div class="card"><h2>Status</h2><div class="n">${escapeHtml(ns.sessionStatus || "—")}</div></div>
        <div class="card"><h2>Ready</h2><div class="n">${escapeHtml(String(ns.queueDepthReady ?? 0))}</div></div>
        <div class="card"><h2>Parked</h2><div class="n">${escapeHtml(String(ns.queueDepthParkedHuman ?? 0))}</div></div>
+       <div class="card"><h2>Blocked</h2><div class="n">${escapeHtml(String(ns.queueDepthBlocked ?? 0))}</div></div>
        <div class="card"><h2>Done</h2><div class="n">${escapeHtml(String(ns.completedTaskCount ?? 0))}</div></div>
      </div>
      ${kvTable([
        ["Session ID", ns.sessionId],
        ["Session start", ns.sessionStart],
+       ["Generated at", ns.generatedAt],
        ["Active work ms", ns.activeWorkMs],
        ["Current task", ns.currentTaskId],
        ["Current phase", ns.currentPhase],
@@ -362,6 +364,7 @@ function nightShiftPage(req, res) {
        ["OpenAI review", ns.openaiReviewId],
        ["OpenAI decision", ns.openaiDecision],
        ["Next selected", ns.nextSelectedTaskId],
+       ["Block reasons", (ns.blockReasons || []).join("; ") || "—"],
        ["HOURLY_POLLING", ns.hourlyPolling],
        ["Handoff", ns.handoffPath],
        ["Backlog present", ns.backlogPresent ? "YES" : "NO"],
@@ -370,9 +373,12 @@ function nightShiftPage(req, res) {
      ${kvTable([
        ["STAGE_605_STATUS", walls.STAGE_605_STATUS],
        ["TI_D6C_STATUS", walls.TI_D6C_STATUS],
+       ["TI_D6D_STATUS", walls.TI_D6D_STATUS],
+       ["TI_D6E_STATUS", walls.TI_D6E_STATUS],
        ["TI_C2B_STATUS", walls.TI_C2B_STATUS],
        ["BUSINESS_OPERATIONS_GATE", walls.BUSINESS_OPERATIONS_GATE],
        ["TENANT_ISOLATION_VERIFIED", walls.TENANT_ISOLATION_VERIFIED],
+       ["AUTHORITY_EXPANSION", walls.AUTHORITY_EXPANSION],
      ])}
      <h2>Handoff preview</h2>
      ${

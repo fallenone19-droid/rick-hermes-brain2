@@ -6,6 +6,7 @@ export {
   COMPLETED_FINGERPRINT_REGISTRY,
   matchDiscoveryAgainstCompleted,
   listActiveOrdinaryBacklogIds,
+  buildTaskIdFingerprintIndex,
 } from "./completed-fingerprints";
 export type {
   CompletedFingerprint,
@@ -41,6 +42,7 @@ export {
   heartbeatLease,
   releaseLease,
   reclaimStaleLease,
+  markLeaseExpired,
   findActiveLeaseForTask,
   transitionLeaseState,
 } from "./worker-lease";

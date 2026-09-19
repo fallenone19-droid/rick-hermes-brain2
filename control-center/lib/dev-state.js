@@ -84,18 +84,42 @@ export function loadNightShiftObservability() {
     openaiDecision: running?.openaiDecision || null,
     queueDepthReady: ready.length,
     queueDepthParkedHuman: parked.length,
+    queueDepthBlocked: tasks.filter(
+      (t) =>
+        t &&
+        (t.state === "BLOCKED_DEPENDENCY" || t.state === "BLOCKED_EXTERNAL"),
+    ).length,
     completedTaskCount: Array.isArray(s.completedTaskIds)
       ? s.completedTaskIds.length
       : 0,
     parkedHumanTaskIds: Array.isArray(s.parkedHumanTaskIds)
       ? s.parkedHumanTaskIds
       : [],
+    blockReasons: tasks
+      .filter(
+        (t) =>
+          t &&
+          (t.state === "BLOCKED_DEPENDENCY" ||
+            t.state === "BLOCKED_EXTERNAL" ||
+            t.blockReason),
+      )
+      .map((t) => `${t.taskId}:${t.blockReason || t.state}`)
+      .slice(0, 20),
+    completedFingerprintCount: null,
+    parkedHumanRefs: Array.isArray(s.walls?.parkedHumanRefs)
+      ? s.walls.parkedHumanRefs
+      : [],
+    generatedAt: new Date().toISOString(),
     nextSelectedTaskId: ready[0]?.taskId || null,
     walls: s.walls || {
       STAGE_605_STATUS: "PARKED_HUMAN",
       TI_D6C_STATUS: "NOT_AUTHORIZED",
+      TI_D6D_STATUS: "NOT_AUTHORIZED",
+      TI_D6E_STATUS: "NOT_AUTHORIZED",
+      TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D",
       BUSINESS_OPERATIONS_GATE: "CLOSED",
       TENANT_ISOLATION_VERIFIED: "NO",
+      AUTHORITY_EXPANSION: "NO",
     },
     handoffPath,
     handoffPreview,

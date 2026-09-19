@@ -9,6 +9,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { evaluateSpawnGate } from "./spawn-gate";
+import { evaluateHashBinding } from "./hash-binding";
 import {
   acquireTaskLease,
   heartbeatLease,
@@ -79,8 +80,28 @@ function pushEvent(
   state: NightShiftSessionState,
   kind: NightShiftSessionEventKind,
   detail: string,
-  extra?: { taskId?: string; workerId?: string; at?: string },
+  extra?: { taskId?: string; workerId?: string; at?: string; dedupeKey?: string },
 ): NightShiftSessionState {
+  const key =
+    extra?.dedupeKey ||
+    `${kind}|${extra?.taskId || ""}|${extra?.workerId || ""}|${detail}`;
+  const recent = state.events.slice(-80);
+  if (recent.some((e) => {
+    const ek = `${e.kind}|${e.taskId || ""}|${e.workerId || ""}|${e.detail}`;
+    return ek === key;
+  })) {
+    // Duplicate callback / queue event — idempotent ignore
+    return {
+      ...state,
+      duplicatePreventionEvents: [
+        ...state.duplicatePreventionEvents,
+        {
+          at: extra?.at || nowIso(),
+          detail: `duplicate_event_ignored:${key}`,
+        },
+      ],
+    };
+  }
   const event: NightShiftSessionEvent = {
     eventId: id("evt"),
     kind,
@@ -644,22 +665,20 @@ export function endSession(
   return pushEvent(s, "SESSION_END", opts.reason || "SESSION_COMPLETE");
 }
 
-/** Exact-hash gate used before merge eligibility. */
+/** Exact-hash gate used before merge eligibility (delegates to evaluateHashBinding). */
 export function hashesMatch(opts: {
   reviewedDiffHash: string | null | undefined;
   finalDiffHash: string | null | undefined;
   currentPrDiffHash: string | null | undefined;
+  openaiDecision?: string | null;
 }): { ok: boolean; reason: string } {
-  const a = opts.reviewedDiffHash || "";
-  const b = opts.finalDiffHash || "";
-  const c = opts.currentPrDiffHash || "";
-  if (!a || !b || !c) {
-    return { ok: false, reason: "missing_hash" };
-  }
-  if (a !== b || b !== c) {
-    return { ok: false, reason: "hash_mismatch" };
-  }
-  return { ok: true, reason: "hash_match" };
+  const bind = evaluateHashBinding({
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    currentPrDiffHash: opts.currentPrDiffHash,
+    openaiDecision: opts.openaiDecision ?? "APPROVE",
+  });
+  return { ok: bind.ok, reason: bind.reason };
 }
 
 /**

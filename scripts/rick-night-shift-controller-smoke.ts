@@ -23,6 +23,7 @@ import {
   startTask,
   acquireTaskLease,
   reclaimStaleLease,
+  markLeaseExpired,
   makeWorkerId,
 } from "../src/lib/rick-night-shift";
 
@@ -230,7 +231,7 @@ function main() {
   assert.equal(adv.continued, true);
   ok("advanceOnEvent continues without polling");
 
-  // Stale lease reclaim
+  // Stale lease reclaim (ACTIVE → EXPIRED → RECLAIMED)
   const leaseAcq = acquireTaskLease({
     taskId: "NS-STALE",
     ownerWorkerId: "nsw_stale",
@@ -239,13 +240,47 @@ function main() {
     leaseMs: 1_000,
   });
   assert.ok(leaseAcq.lease);
-  const reclaimed = reclaimStaleLease({
+  const expired = markLeaseExpired({
     lease: leaseAcq.lease!,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(expired.changed, true);
+  assert.equal(expired.lease.leaseState, "EXPIRED");
+  ok("stale ACTIVE → EXPIRED");
+  const reclaimed = reclaimStaleLease({
+    lease: expired.lease,
     nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
   });
   assert.equal(reclaimed.reclaimed, true);
   assert.equal(reclaimed.lease.leaseState, "RECLAIMED");
-  ok("stale lease reclaim");
+  ok("EXPIRED → RECLAIMED");
+  const direct = reclaimStaleLease({
+    lease: leaseAcq.lease!,
+    nowMs: Date.parse("2026-09-18T22:00:00.000Z"),
+  });
+  assert.equal(direct.reclaimed, true);
+  assert.equal(direct.lease.leaseState, "RECLAIMED");
+  ok("stale lease reclaim (single call ACTIVE→RECLAIMED)");
+
+  // Duplicate event / callback idempotency
+  const beforeDup = session.events.length;
+  const dup1 = advanceOnEvent(session, "QUEUE_MUTATED", "same_callback", {
+    taskId: "NS-P19-001",
+  });
+  session = dup1.state;
+  const afterFirst = session.events.length;
+  const dup2 = advanceOnEvent(session, "QUEUE_MUTATED", "same_callback", {
+    taskId: "NS-P19-001",
+  });
+  session = dup2.state;
+  assert.equal(session.events.length, afterFirst);
+  assert.ok(
+    session.duplicatePreventionEvents.some((e) =>
+      e.detail.includes("duplicate_event_ignored"),
+    ),
+  );
+  assert.ok(afterFirst > beforeDup);
+  ok("duplicate queue event ignored (idempotent)");
 
   // Abandoned worker recovery on session
   r = admitCandidate(session, {
@@ -315,6 +350,14 @@ function main() {
       currentPrDiffHash: "aaa",
     }).ok,
     false,
+  );
+  assert.equal(
+    hashesMatch({
+      reviewedDiffHash: null,
+      finalDiffHash: "aaa",
+      currentPrDiffHash: "aaa",
+    }).reason,
+    "missing_hash",
   );
   ok("exact hash triple equality gate");
 

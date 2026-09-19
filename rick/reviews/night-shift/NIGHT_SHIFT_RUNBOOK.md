@@ -1,6 +1,6 @@
 # Night Shift Runbook (implementation-accurate)
 
-**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`)  
+**Updated:** 2026-09-18 (session `2026-09-18T22:08:54Z`, NS-P25 park-continue)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only
 
@@ -10,7 +10,7 @@
 2. Create **exactly one** canonical handoff under `rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__<start>__IN_PROGRESS.md`.
 3. Remove DONE work via `matchDiscoveryAgainstCompleted` before queueing.
 4. Event-driven loop (no hourly polling): admit → select → lease → implement → test → review → hash → merge → postmerge → fingerprint → next.
-5. On HUMAN_REQUIRED: `parkHumanAndContinue` — do **not** stop the session.
+5. On HUMAN_REQUIRED: `parkHumanAndContinue` — do **not** stop the session. Continuous-controller discovery consult (`consultNightShiftDiscoveryForStage` / `nightShiftDiscoveryDisposition`) also park-and-continue — never `WAITING_HUMAN` interrupt for discovery PARK_HUMAN.
 6. End session only when queue exhausted safely or unsafe stop; rename handoff end timestamp; write morning summary block.
 
 ## Resume-before-spawn
@@ -19,14 +19,15 @@ Use `evaluateSpawnGate` before creating workers/PRs/reviews:
 
 - `SKIP_ALREADY_DONE` / `PARK_HUMAN` / `RESUME` / `SPAWN`
 - Prefer existing worker, branch, PR, review, fingerprint, or active lease
+- Duplicate queue/callback events are idempotent-ignored (`duplicate_event_ignored`)
 
 ## Worker ownership
 
-`acquireTaskLease` / `heartbeatLease` / `reclaimStaleLease`:
+`acquireTaskLease` / `heartbeatLease` / `markLeaseExpired` / `reclaimStaleLease`:
 
 - One ACTIVE owner per task
 - Collision → `lease_held_by_other_worker`
-- Expired → RECLAIMED → task returns READY
+- Expired path: ACTIVE → EXPIRED → RECLAIMED → task returns READY
 
 ## OpenAI review + exact hash
 
@@ -34,7 +35,7 @@ Require identical:
 
 `REVIEWED_DIFF_HASH` = `FINAL_DIFF_HASH` = `CURRENT_PR_DIFF_HASH`
 
-Use `evaluateHashBinding`. Reject stale approvals and source-changed-after-review. Finalize handoff **before** review when handoff is in the PR tip.
+Use `evaluateHashBinding` (session `hashesMatch` delegates to it). Reject stale approvals and source-changed-after-review. Finalize handoff **before** review when handoff is in the PR tip.
 
 ## Merge behavior
 

@@ -852,6 +852,24 @@ export function matchDiscoveryAgainstCompleted(
     }
   }
 
+  // Fast path: taskId index (behavior-equivalent when not proving regression)
+  if (input.taskId && input.provesRegression !== true) {
+    const hit = taskIdIndex().get(input.taskId);
+    if (hit && !hit.startsWith("parked:")) {
+      const fp = COMPLETED_FINGERPRINT_REGISTRY.fingerprints.find(
+        (f) => f.fingerprintId === hit,
+      );
+      if (fp && fp.ELIGIBLE_FOR_REDISCOVERY !== true) {
+        return {
+          disposition: "ALREADY_COMPLETED",
+          matchedFingerprintId: fp.fingerprintId,
+          detail: `Matched completed PR #${fp.pr} via taskId index (${fp.mergeCommit?.slice(0, 12)})`,
+          originalCompletedTask: fp.taskIds?.[0] || `PR-${fp.pr}`,
+        };
+      }
+    }
+  }
+
   for (const inv of COMPLETED_FINGERPRINT_REGISTRY.investigations || []) {
     const sig =
       signatureHit(input.problemSignature, inv.problemSignature) ||
@@ -968,4 +986,34 @@ export function listActiveOrdinaryBacklogIds(
     .filter((i) => String(i.classification || "").toUpperCase() === "ORDINARY_DEVELOPMENT")
     .filter((i) => String(i.status).toUpperCase() !== "PARKED")
     .map((i) => i.taskId);
+}
+
+/**
+ * Precompute taskId → fingerprintId (behavior-equivalent fast path).
+ * Parked refs map to `parked:<ref>`.
+ */
+export function buildTaskIdFingerprintIndex(): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const fp of COMPLETED_FINGERPRINT_REGISTRY.fingerprints) {
+    if (fp.ELIGIBLE_FOR_REDISCOVERY === true) continue;
+    for (const id of fp.taskIds || []) {
+      if (!map.has(id)) map.set(id, fp.fingerprintId);
+    }
+  }
+  for (const ref of COMPLETED_FINGERPRINT_REGISTRY.parkedHumanRefs || []) {
+    if (!map.has(ref)) map.set(ref, `parked:${ref}`);
+  }
+  return map;
+}
+
+let _taskIdIndex: Map<string, string> | null = null;
+
+function taskIdIndex(): Map<string, string> {
+  if (!_taskIdIndex) _taskIdIndex = buildTaskIdFingerprintIndex();
+  return _taskIdIndex;
+}
+
+/** Test helper — clear memoized index after registry mutations in fixtures. */
+export function __resetTaskIdFingerprintIndexForTests(): void {
+  _taskIdIndex = null;
 }
