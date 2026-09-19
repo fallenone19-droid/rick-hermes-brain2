@@ -1,6 +1,6 @@
 # Night Shift State Consistency Audit
 
-**Updated:** `2026-09-19T13:27:02Z`  
+**Updated:** `2026-09-19T16:05:00Z`  
 **Session:** `night-shift__2026-09-19T12-12-38Z` → SESSION_COMPLETE  
 **Auditor:** Morning closeout (HUMAN_ENDED_FOR_MORNING)
 
@@ -8,12 +8,12 @@
 
 | Source | Observation | Status |
 |--------|-------------|--------|
-| `origin/main` | `94a35e6c8fc15a7339282de9b7ddb5a145e8d1a8` | PASS (#225 tip / NS-P80) |
-| Tip stack | `#161`–`#225` ordinary merges (closeout `#202`/`#204` unfingerprinted; `#212` skipped; `#221`–`#224` fingerprint deferred) | PASS |
+| `origin/main` | `80d6c80b0aefdf64a68589ff445e8edb66b52db0` | PASS (#228 tip / active-work accounting repair) |
+| Tip stack | `#161`–`#225` ordinary merges (closeout `#202`/`#204` unfingerprinted; `#212` skipped; `#221`–`#224` may lag; `#228` fingerprinted) | PASS |
 | Session status | `SESSION_COMPLETE` · `currentTaskId=null` | PASS |
-| Fingerprints | 77 entries · `completedPrRange=[129,225]` · mirrors aligned · `fp-pr-225` | PASS |
-| STATE `LAST_MAIN_HEAD` | tip `94a35e6…` | PASS |
-| STATE `TIP_STACK_PR` / `TIP_STACK_HEAD` | `#225` / tip SHA | PASS |
+| Fingerprints | 78 entries · `completedPrRange=[129,228]` · mirrors aligned · `fp-pr-228` | PASS |
+| STATE `LAST_MAIN_HEAD` | tip `80d6c80…` | PASS |
+| STATE `TIP_STACK_PR` / `TIP_STACK_HEAD` | `#228` / tip SHA | PASS |
 | TI-D6B | `fp-pr-158` PASS · Stage 605 PARKED_HUMAN | PASS / PARKED |
 | TI-D6C/D/E | NOT_AUTHORIZED | PASS |
 | TI-C2B | DEFERRED_BLOCKED_BY_TI_D | PASS |
@@ -37,7 +37,7 @@
 ## Verdict
 
 `STATE_CONSISTENCY = PASS` at morning closeout.  
-`completedPrRange=[129,225]` after NS-P80 durable fingerprint.  
+`completedPrRange=[129,228]` after #228 active-work accounting repair fingerprint.  
 Sensitive walls remain PARKED_HUMAN / NOT_AUTHORIZED.  
 `EARLY_STOP_REASON = HUMAN_ENDED_FOR_MORNING`.  
 `RICK_MODE = NORMAL_DEVELOPMENT`.
