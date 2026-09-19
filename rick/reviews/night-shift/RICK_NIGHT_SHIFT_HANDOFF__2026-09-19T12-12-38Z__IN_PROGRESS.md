@@ -13,11 +13,11 @@ NIGHT_SHIFT_HANDOFF_COUNT        = 1
 MINIMUM_ACTIVE_WORK_TARGET       = 10 HOURS
 PROCESS_RESTART_TRIGGER          = PASS (one-shot timers authorized THIS session only)
 SESSION_CONTINUATION_TIMER_AUTH  = APPROVED_THIS_SESSION_ONE_SHOT_ONLY
-NIGHT_SHIFT_TIMER_ARMED          = NO
+NIGHT_SHIFT_TIMER_ARMED          = YES (one-shot armed for P75)
 NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN = YES
 PRS_161_207_DONE                 = YES
 PRIOR_SESSION                    = night-shift__2026-09-18T22-08-54Z
-CURRENT_TASK                     = NS-P74-001
+CURRENT_TASK                     = NS-P75-001 (READY; timer continue)
 ```
 
 ## Walls (immutable this session)
