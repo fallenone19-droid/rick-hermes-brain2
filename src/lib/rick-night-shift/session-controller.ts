@@ -9,7 +9,10 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { evaluateSpawnGateWithLeases } from "./spawn-gate";
-import { evaluateHashBinding } from "./hash-binding";
+import {
+  evaluateHashBinding,
+  validateHashBindingAgainstTip,
+} from "./hash-binding";
 import {
   acquireTaskLease,
   heartbeatLease,
@@ -904,6 +907,51 @@ export function hashesMatch(opts: {
     openaiDecision: opts.openaiDecision ?? "APPROVE",
   });
   return { ok: bind.ok, reason: bind.reason };
+}
+
+/**
+ * Exact-hash gate that computes CURRENT_PR_DIFF_HASH from live tip (NS-P69).
+ * Prefer this over injecting tip hashes by hand when a git workspace is available.
+ */
+export function hashesMatchAgainstTip(opts: {
+  reviewedDiffHash: string | null | undefined;
+  finalDiffHash: string | null | undefined;
+  openaiDecision?: string | null;
+  baseRef?: string;
+  cwd?: string;
+  exactDiff?: string;
+  sourceChangedAfterReview?: boolean;
+  priorApprovedHash?: string | null;
+}): {
+  ok: boolean;
+  reason: string;
+  CURRENT_PR_DIFF_HASH: string | null;
+  tipOk: boolean;
+} {
+  const { binding, tip } = validateHashBindingAgainstTip({
+    reviewedDiffHash: opts.reviewedDiffHash,
+    finalDiffHash: opts.finalDiffHash,
+    openaiDecision: opts.openaiDecision ?? "APPROVE",
+    baseRef: opts.baseRef,
+    cwd: opts.cwd,
+    exactDiff: opts.exactDiff,
+    sourceChangedAfterReview: opts.sourceChangedAfterReview,
+    priorApprovedHash: opts.priorApprovedHash,
+  });
+  if (!tip.ok) {
+    return {
+      ok: false,
+      reason: `tip_compute_failed:${tip.reason}`,
+      CURRENT_PR_DIFF_HASH: null,
+      tipOk: false,
+    };
+  }
+  return {
+    ok: binding.ok,
+    reason: binding.reason,
+    CURRENT_PR_DIFF_HASH: tip.CURRENT_PR_DIFF_HASH,
+    tipOk: true,
+  };
 }
 
 /**
