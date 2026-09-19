@@ -8,16 +8,16 @@
 **HOURLY_POLLING:** OFF · **BOG:** CLOSED · **Stage 605:** PARKED_HUMAN  
 **SOURCE_PR_CREATION:** ENABLED · **POST_BLOCK_RESUME:** FIXED · **NO_IDLE:** FIXED  
 **PRS_161_220_DONE:** YES · **DUPLICATE_ACTIVE_TASKS:** 0  
-**PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** NO  
+**PROCESS_RESTART_TRIGGER:** PASS · **TIMER_ARMED:** YES (one-shot; receipt nsrc_b33fa55ba500)  
 **SESSION_CONTINUATION_TIMER_AUTH:** APPROVED_THIS_SESSION_ONE_SHOT_ONLY  
 **NIGHT_SHIFT_READY_FOR_UNATTENDED_10H_RUN:** YES  
-**CURRENT_TASK_ID:** `NS-P79-001`
+**CURRENT_TASK_ID:** `NS-P80-001`
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| **NS-P79-001** | **RUNNING** | Continuation wire: TASK_COMPLETED → durable store |
+| **NS-P80-001** | **RUNNING** | Lease heartbeat on live progress path |
 | (fallback) | READY | P80 lease heartbeat → P81 CC parity → … → … |
 
 ## Removed as already DONE (do not rediscover)
