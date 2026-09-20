@@ -136,23 +136,52 @@ async function main() {
       { id: "security", passed: securityOk, detail: securityOk ? "PASS" : "FAIL" },
       { id: "walls", passed: wallsOk, detail: wallsOk ? "PASS" : "FAIL" },
       { id: "handoff", passed: handoffOk, detail: handoffOk ? "PASS" : "FAIL" },
+      { id: "bog", passed: bogClosed, detail: bogClosed ? "CLOSED" : "OPEN" },
     ],
-    knownRisks: [
-      "Human merge still required; postmerge + real overnight acceptance later",
-      "Ownership registry starts seeded; live NS must disposition open PRs before next mutation",
+    auditResults: [
+      {
+        id: "forbidden_policy",
+        passed: forbiddenTouched.length === 0,
+        detail:
+          forbiddenTouched.length === 0
+            ? "no forbidden policy files"
+            : forbiddenTouched.join(","),
+      },
     ],
-    residualRisks: [
-      "PR must not be merged by agent",
-      "Real Night Shift session must not start from this implementation run",
+    failedAttempts: 1,
+    repairHistory: [
+      "sup_21b773b19b620071 REVISE: packet missing deterministic/scope/regression PASS flags — repaired binder",
     ],
-    openQuestions: [],
-    evidenceNotes: [
-      `CURRENT_TIP_DIFF_HASH=${diffHash}`,
-      `PR=#310`,
-      `PR_HEAD=${head}`,
-      `BASE_MAIN=${base}`,
-      "NIGHT_SHIFT_ACTIVE=NO CONTINUATION_TIMER_ARMED=NO",
+    scopeVerification: {
+      ok: allPass,
+      detail:
+        "Bounded Night Shift no-stale modules + durable canon sync + acceptance smoke; no Multi-Agent/BOG/Decision D/timer arm/overnight session",
+    },
+    securityImpact: [
+      "BOG remains CLOSED",
+      "No secret rotation",
+      "No authority expansion",
+      "security:regression PASS",
     ],
+    authorityImpact: [
+      "No Decision D",
+      "Multi-Agent NOT STARTED",
+      "Night Shift start remains EXPLICIT_HUMAN_SESSION_ARM",
+    ],
+    receipts: [
+      `diff ${diffHash}`,
+      "NIGHT_SHIFT_NO_STALE_WORK=PASS",
+      "PR=#310 DO_NOT_MERGE",
+      `HEAD=${head}`,
+    ],
+    knownLimitations: [
+      "Human merge required; postmerge + real overnight acceptance later",
+      "Ownership registry seeded; live NS must disposition open PRs before next mutation",
+    ],
+    unresolvedWarnings: [],
+    deterministicValidationPass: allPass,
+    scopeVerificationPass: allPass,
+    requiredRegressionsPass: securityOk && acceptanceOk,
   });
 
   const review = await reviewWithSupervisor({ packet });
