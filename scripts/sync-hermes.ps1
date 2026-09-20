@@ -126,23 +126,67 @@ if (-not (Test-Path $DotEnvPath)) {
 # Desktop is NOT a Git checkout. This copies runtime files into it.
 # Does NOT copy: secrets, .env, node_modules, data/, tests, logs, *.db*
 # Preserves existing control-center\data\ (password / app.db) on destination.
+# Same-path fail-safe: never Copy-Item Control Center onto itself.
 # ---------------------------------------------------------------------------
-function Resolve-ControlCenterSource {
-  param([string]$RepoRoot)
+function Normalize-RickPath {
+  param([string]$PathValue)
+  if (-not $PathValue) { return "" }
+  $p = $PathValue.Trim()
+  # Strip PowerShell provider prefix: Microsoft.PowerShell.Core\FileSystem::C:\...
+  if ($p -match '::(.+)$') { $p = $Matches[1] }
+  try {
+    # Resolve full path when the location exists; else normalize string form.
+    if (Test-Path -LiteralPath $p) {
+      $p = (Resolve-Path -LiteralPath $p).ProviderPath
+    }
+  } catch { }
+  $p = $p -replace '/', '\'
+  if ($p.StartsWith('\\')) {
+    $rest = $p.Substring(2) -replace '\\+', '\'
+    $p = '\\' + $rest
+  } else {
+    $p = $p -replace '\\+', '\'
+  }
+  if ($p.Length -gt 3 -and ($p.EndsWith('\') -or $p.EndsWith('/'))) {
+    $p = $p.TrimEnd('\', '/')
+  }
+  return $p.ToLowerInvariant()
+}
 
+function Test-SameRickPath {
+  param([string]$Left, [string]$Right)
+  $a = Normalize-RickPath $Left
+  $b = Normalize-RickPath $Right
+  if (-not $a -or -not $b) { return $false }
+  return ($a -eq $b)
+}
+
+function Resolve-ControlCenterSource {
+  param(
+    [string]$RepoRoot,
+    [string]$DestRuntime
+  )
+
+  # Prefer explicit canonical / WSL clones over the Desktop sync folder.
+  # Skip any candidate that is the same path as the Windows runtime destination
+  # (avoids "Cannot overwrite the item ... with itself").
   $candidates = @()
   if ($env:RICK_CANONICAL_REPO) {
     $candidates += $env:RICK_CANONICAL_REPO
   }
-  $candidates += $RepoRoot
   $candidates += @(
     "\\wsl$\Ubuntu\home\falle\rick-hermes-brain2",
     "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2",
     "\\wsl$\Ubuntu\root\rick-hermes-brain2"
   )
+  # RepoRoot last — when invoked from Desktop sync folder it equals DestRuntime.
+  $candidates += $RepoRoot
 
   foreach ($c in $candidates) {
     if (-not $c) { continue }
+    if ($DestRuntime -and (Test-SameRickPath -Left $c -Right $DestRuntime)) {
+      continue
+    }
     $server = Join-Path $c "control-center\server.js"
     if (Test-Path $server) {
       return $c
@@ -156,6 +200,11 @@ function Sync-ControlCenterRuntime {
     [string]$SourceRoot,
     [string]$DestRuntime
   )
+
+  if (Test-SameRickPath -Left $SourceRoot -Right $DestRuntime) {
+    Write-Host "==> Control Center already in runtime location; copy skipped"
+    return @{ SkippedSamePath = $true; Copied = $false }
+  }
 
   $srcCc = Join-Path $SourceRoot "control-center"
   $dstCc = Join-Path $DestRuntime "control-center"
@@ -196,13 +245,17 @@ function Sync-ControlCenterRuntime {
   foreach ($scriptName in @("sync-hermes.ps1", "start-control-center.ps1", "rick-status.ps1", "verify-ollama.ps1")) {
     $sScript = Join-Path $SourceRoot "scripts\$scriptName"
     if (Test-Path $sScript) {
-      Copy-Item $sScript (Join-Path $dstScripts $scriptName) -Force
+      # Extra guard: never copy a script onto itself
+      $dScript = Join-Path $dstScripts $scriptName
+      if (Test-SameRickPath -Left $sScript -Right $dScript) { continue }
+      Copy-Item $sScript $dScript -Force
       Write-Host "==> Synced scripts\$scriptName → Windows runtime"
     }
   }
 
   Write-Host "==> Control Center runtime synced → $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
+  return @{ SkippedSamePath = $false; Copied = $true }
 }
 
 $WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
@@ -211,19 +264,31 @@ $WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
   "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
 }
 
-$CcSourceRoot = Resolve-ControlCenterSource -RepoRoot $Root
+$CcSourceRoot = Resolve-ControlCenterSource -RepoRoot $Root -DestRuntime $WindowsRuntime
 $ControlCenterSynced = $false
+$ControlCenterSamePathSkip = $false
 if ($CcSourceRoot) {
   Write-Host "==> Control Center source: $CcSourceRoot"
   try {
-    Sync-ControlCenterRuntime -SourceRoot $CcSourceRoot -DestRuntime $WindowsRuntime
-    Write-Host "==> WINDOWS_CONTROL_CENTER_PATH = $(Join-Path $WindowsRuntime 'control-center')"
-    Write-Host "==> Launch: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\start-control-center.ps1')`""
-    $ControlCenterSynced = $true
+    $ccResult = Sync-ControlCenterRuntime -SourceRoot $CcSourceRoot -DestRuntime $WindowsRuntime
+    if ($ccResult -and $ccResult.SkippedSamePath) {
+      $ControlCenterSamePathSkip = $true
+      $ControlCenterSynced = $true
+    } else {
+      $ControlCenterSynced = $true
+      Write-Host "==> WINDOWS_CONTROL_CENTER_PATH = $(Join-Path $WindowsRuntime 'control-center')"
+      Write-Host "==> Launch: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\start-control-center.ps1')`""
+    }
   } catch {
     Write-Host "ERROR: Control Center sync failed: $_"
     exit 1
   }
+} elseif (Test-SameRickPath -Left $Root -Right $WindowsRuntime) {
+  # Invoked from Desktop sync folder with no distinct canonical source found.
+  Write-Host "==> Control Center already in runtime location; copy skipped"
+  Write-Host "    (optional: set RICK_CANONICAL_REPO to WSL/Origin clone for refresh-from-canonical)"
+  $ControlCenterSamePathSkip = $true
+  $ControlCenterSynced = $true
 } else {
   Write-Host "==> Control Center NOT synced — no source with control-center\server.js found."
   Write-Host "    Set RICK_CANONICAL_REPO to your Origin/WSL clone of michael-hall/rick-hermes-brain2,"
@@ -269,6 +334,7 @@ $Manifest = [ordered]@{
   hermesHome           = $HermesHome
   windowsRuntime       = $WindowsRuntime
   controlCenterSynced  = $ControlCenterSynced
+  controlCenterSamePathSkip = $ControlCenterSamePathSkip
   activePhaseLine      = $ActivePhaseLine
   soulInstalled        = [bool](Test-Path (Join-Path $HermesHome "SOUL.md"))
 }
