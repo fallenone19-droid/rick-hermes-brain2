@@ -87,9 +87,11 @@ async function main() {
       exactDiff,
     );
   const noLiveExec =
-    !/^\+.*LIVE_HERMES_RESTART_EXECUTED\s*[:=]\s*["']?YES/m.test(exactDiff) &&
-    !/^\+.*LIVE_DISCORD_PROMOTION_EXECUTED\s*[:=]\s*["']?YES/m.test(exactDiff) &&
-    !/^\+.*LIVE_DISCORD_MESSAGE_TEST_EXECUTED\s*[:=]\s*["']?YES/m.test(exactDiff);
+    !/^\+\s*LIVE_HERMES_RESTART_EXECUTED\s*=\s*YES\b/m.test(exactDiff) &&
+    !/^\+\s*LIVE_DISCORD_PROMOTION_EXECUTED\s*=\s*YES\b/m.test(exactDiff) &&
+    !/^\+\s*LIVE_DISCORD_MESSAGE_TEST_EXECUTED\s*=\s*YES\b/m.test(exactDiff) &&
+    !/^\+\s*"LIVE_HERMES_RESTART_EXECUTED"\s*:\s*"YES"/m.test(exactDiff) &&
+    !/^\+\s*"LIVE_DISCORD_PROMOTION_EXECUTED"\s*:\s*"YES"/m.test(exactDiff);
   const hasRepair =
     changedFiles.includes("scripts/rick-discord-live-activate.ps1") &&
     changedFiles.includes(
