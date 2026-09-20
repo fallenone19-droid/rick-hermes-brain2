@@ -22,6 +22,8 @@ import {
   pathsReferToSameLocation,
   decideControlCenterSyncAction,
   normalizeFsPathForCompare,
+  checkSyncHermesPs51File,
+  checkWindowsPowerShell51Compat,
 } from "../src/lib/rick-canonical-repo-runtime";
 import { createRequire } from "node:module";
 
@@ -338,6 +340,40 @@ function main() {
       ),
     "T18b path normalize stable across repeats",
   );
+
+  // —— Windows PowerShell 5.1 parser compatibility ——
+  const ps51 = checkSyncHermesPs51File();
+  assert(ps51.ok && ps51.asciiOnly, "T19 PS5.1 static compat PASS (ASCII + braces)");
+  assert(ps51.requiresPs51, "T19b #Requires -Version 5.1 present");
+  assert(
+    !/→|—|â†/.test(syncPs1) &&
+      [...syncPs1].every((c) => c.charCodeAt(0) <= 127),
+    "T20 ASCII-safe output / no Unicode arrows or em-dashes",
+  );
+  assert(
+    /wsl[^\n]*bash\s+-lc\s+'[^']*'/.test(syncPs1) &&
+      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1),
+    "T21 WSL -lc uses single-quoted bash payload (no PS-visible &&)",
+  );
+  assert(
+    syncPs1.includes("Control Center already in runtime location; copy skipped") &&
+      syncPs1.includes("RICK_RUNTIME_SYNC_MANIFEST.json"),
+    "T22 PR284 same-path skip + manifest path preserved",
+  );
+  // Negative fixture: Unicode arrow must fail static check
+  const bad = checkWindowsPowerShell51Compat(
+    '#Requires -Version 5.1\nWrite-Host "hi → there"\n',
+  );
+  assert(!bad.ok && bad.findings.some((f) => f.code === "NON_ASCII"), "T23 Unicode fixture fails closed");
+  const badAnd = checkWindowsPowerShell51Compat(
+    '#Requires -Version 5.1\nif ($true && $false) { }\n',
+  );
+  assert(
+    !badAnd.ok && badAnd.findings.some((f) => f.code === "PS7_STATEMENT_SEPARATOR"),
+    "T24 PS7 && fixture fails closed",
+  );
+  console.log(`WINDOWS_PS51_COMPAT_TEST_STATUS = ${ps51.ok ? "PASS" : "FAIL"}`);
+  console.log(`PS51_LIMITATION = ${ps51.limitation}`);
 
   console.log(`\nSLICE_A_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"} (${passed}/${passed + failed})`);
   if (failed > 0) process.exit(1);
