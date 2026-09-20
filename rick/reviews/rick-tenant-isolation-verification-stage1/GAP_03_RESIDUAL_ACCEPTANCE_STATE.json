@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-09-20T12:59:12.746Z",
+  "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH+DEFER_GAP_03_RESIDUAL_NOT_CONFIGURED",
+  "reason": "Michael min-live ACCEPT batch + NOT_CONFIGURED DEFER (hermes_tree remains pending)",
+  "acceptedIds": [
+    "tool_registries",
+    "transport_metadata",
+    "hermes_host_runtime",
+    "audit_logs",
+    "hermes_flat_historical_residue"
+  ],
+  "deferredNotConfiguredIds": [
+    "monitoring_history",
+    "recovery_artifacts"
+  ],
+  "records": [
+    {
+      "componentId": "tool_registries",
+      "residualClass": "C",
+      "channelImplemented": true,
+      "humanAccepted": true,
+      "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH",
+      "reason": "Michael ACCEPT_GAP_03_RESIDUAL_BATCH minimum live blockers (2026-09-20)",
+      "acceptedAt": "2026-09-20T12:59:12.745Z"
+    },
+    {
+      "componentId": "transport_metadata",
+      "residualClass": "C",
+      "channelImplemented": true,
+      "humanAccepted": true,
+      "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH",
+      "reason": "Michael ACCEPT_GAP_03_RESIDUAL_BATCH minimum live blockers (2026-09-20)",
+      "acceptedAt": "2026-09-20T12:59:12.745Z"
+    },
+    {
+      "componentId": "hermes_host_runtime",
+      "residualClass": "C",
+      "channelImplemented": true,
+      "humanAccepted": true,
+      "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH",
+      "reason": "Michael ACCEPT_GAP_03_RESIDUAL_BATCH minimum live blockers (2026-09-20)",
+      "acceptedAt": "2026-09-20T12:59:12.745Z"
+    },
+    {
+      "componentId": "audit_logs",
+      "residualClass": "D",
+      "channelImplemented": true,
+      "humanAccepted": true,
+      "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH",
+      "reason": "Michael ACCEPT_GAP_03_RESIDUAL_BATCH minimum live blockers (2026-09-20)",
+      "acceptedAt": "2026-09-20T12:59:12.745Z"
+    },
+    {
+      "componentId": "hermes_flat_historical_residue",
+      "residualClass": "D",
+      "channelImplemented": true,
+      "humanAccepted": true,
+      "authorization": "ACCEPT_GAP_03_RESIDUAL_BATCH",
+      "reason": "Michael ACCEPT_GAP_03_RESIDUAL_BATCH minimum live blockers (2026-09-20)",
+      "acceptedAt": "2026-09-20T12:59:12.745Z"
+    }
+  ],
+  "walls": {
+    "TENANT_ISOLATION_VERIFIED": "NO",
+    "ACCEPT_TENANT_ISOLATION_VERIFIED": "NOT_AUTHORIZED",
+    "BUSINESS_OPERATIONS_GATE": "CLOSED",
+    "GAP_04_STARTED": "NO"
+  }
+}

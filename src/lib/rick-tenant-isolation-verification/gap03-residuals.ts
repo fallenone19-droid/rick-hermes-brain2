@@ -9,15 +9,24 @@
  *   ACCEPT_GAP_03_RESIDUAL_<id>
  *   or ACCEPT_GAP_03_RESIDUAL_BATCH listing exact residual ids.
  *
+ * Durable acceptances hydrate from:
+ *   rick/reviews/rick-tenant-isolation-verification-stage1/GAP_03_RESIDUAL_ACCEPTANCE_STATE.json
+ *
  * Does NOT set TENANT_ISOLATION_VERIFIED=YES / ACCEPT_TENANT_ISOLATION_VERIFIED.
  */
+import fs from "node:fs";
+import path from "node:path";
 import type { SharedComponentClass } from "./types";
 
 export const GAP_03_AUTHORIZATION = "APPROVE_GAP_03_COMPOSITE_LIVE_PATH" as const;
 
-/** Separate residual-acceptance batch token (not issued in this run). */
+/** Separate residual-acceptance batch token. */
 export const GAP_03_RESIDUAL_BATCH_ACCEPT =
   "ACCEPT_GAP_03_RESIDUAL_BATCH" as const;
+
+/** Defer token for NOT_CONFIGURED residuals (non-blocking bookkeeping). */
+export const GAP_03_RESIDUAL_NOT_CONFIGURED_DEFER =
+  "DEFER_GAP_03_RESIDUAL_NOT_CONFIGURED" as const;
 
 /** Host-global by design (packet class C). Still needs named residual accept. */
 export const GAP_03_RESIDUAL_C_IDS = [
@@ -56,10 +65,160 @@ export type Gap03ResidualRecord = {
   acceptedAt: string | null;
 };
 
+export type Gap03ResidualDurableState = {
+  schemaVersion: 1;
+  updatedAt: string;
+  authorization: string | null;
+  reason: string | null;
+  acceptedIds: Gap03ResidualId[];
+  deferredNotConfiguredIds: Gap03ResidualId[];
+  records: Gap03ResidualRecord[];
+  walls: {
+    TENANT_ISOLATION_VERIFIED: "NO";
+    ACCEPT_TENANT_ISOLATION_VERIFIED: "NOT_AUTHORIZED";
+    BUSINESS_OPERATIONS_GATE: "CLOSED";
+    GAP_04_STARTED: "NO";
+  };
+};
+
 const residualStore = new Map<string, Gap03ResidualRecord>();
+const deferredNotConfigured = new Set<string>();
 
 let gap03Authorized = false;
 let residualChannelImplemented = false;
+let durableHydrated = false;
+
+export function gap03ResidualAcceptanceStatePath(cwd = process.cwd()): string {
+  return path.join(
+    cwd,
+    "rick/reviews/rick-tenant-isolation-verification-stage1/GAP_03_RESIDUAL_ACCEPTANCE_STATE.json",
+  );
+}
+
+function emptyDurableState(
+  now = new Date().toISOString(),
+): Gap03ResidualDurableState {
+  return {
+    schemaVersion: 1,
+    updatedAt: now,
+    authorization: null,
+    reason: null,
+    acceptedIds: [],
+    deferredNotConfiguredIds: [],
+    records: [],
+    walls: {
+      TENANT_ISOLATION_VERIFIED: "NO",
+      ACCEPT_TENANT_ISOLATION_VERIFIED: "NOT_AUTHORIZED",
+      BUSINESS_OPERATIONS_GATE: "CLOSED",
+      GAP_04_STARTED: "NO",
+    },
+  };
+}
+
+/** READ durable residual acceptance state (no create-on-read). */
+export function readGap03ResidualDurableState(
+  cwd = process.cwd(),
+): Gap03ResidualDurableState | null {
+  const p = gap03ResidualAcceptanceStatePath(cwd);
+  try {
+    if (!fs.existsSync(p)) return null;
+    const raw = JSON.parse(
+      fs.readFileSync(p, "utf8"),
+    ) as Gap03ResidualDurableState;
+    if (raw?.schemaVersion !== 1) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function applyDurableStateToMemory(state: Gap03ResidualDurableState): void {
+  for (const rec of state.records ?? []) {
+    if (!(GAP_03_RESIDUAL_IDS as readonly string[]).includes(rec.componentId)) {
+      continue;
+    }
+    residualStore.set(rec.componentId, {
+      ...rec,
+      channelImplemented: true,
+    });
+  }
+  deferredNotConfigured.clear();
+  for (const id of state.deferredNotConfiguredIds ?? []) {
+    if ((GAP_03_RESIDUAL_IDS as readonly string[]).includes(id)) {
+      deferredNotConfigured.add(id);
+    }
+  }
+  if ((state.acceptedIds?.length ?? 0) > 0 || (state.records?.length ?? 0) > 0) {
+    residualChannelImplemented = true;
+  }
+}
+
+/** Hydrate in-memory residual store from durable receipt (idempotent). */
+export function hydrateGap03ResidualDurableState(cwd = process.cwd()): {
+  hydrated: boolean;
+  acceptedCount: number;
+  deferredCount: number;
+} {
+  const state = readGap03ResidualDurableState(cwd);
+  if (!state) {
+    durableHydrated = true;
+    return { hydrated: false, acceptedCount: 0, deferredCount: 0 };
+  }
+  applyDurableStateToMemory(state);
+  durableHydrated = true;
+  return {
+    hydrated: true,
+    acceptedCount: state.acceptedIds.length,
+    deferredCount: state.deferredNotConfiguredIds.length,
+  };
+}
+
+function buildDurableSnapshot(opts: {
+  authorization: string | null;
+  reason: string | null;
+}): Gap03ResidualDurableState {
+  const acceptedIds = GAP_03_RESIDUAL_IDS.filter((id) =>
+    isGap03ResidualAccepted(id),
+  );
+  const records = acceptedIds.map((id) => {
+    const rec = residualStore.get(id)!;
+    return { ...rec };
+  });
+  return {
+    schemaVersion: 1,
+    updatedAt: new Date().toISOString(),
+    authorization: opts.authorization,
+    reason: opts.reason,
+    acceptedIds,
+    deferredNotConfiguredIds: GAP_03_RESIDUAL_IDS.filter((id) =>
+      deferredNotConfigured.has(id),
+    ),
+    records,
+    walls: {
+      TENANT_ISOLATION_VERIFIED: "NO",
+      ACCEPT_TENANT_ISOLATION_VERIFIED: "NOT_AUTHORIZED",
+      BUSINESS_OPERATIONS_GATE: "CLOSED",
+      GAP_04_STARTED: "NO",
+    },
+  };
+}
+
+/** Persist current accepts + deferred NOT_CONFIGURED ids. */
+export function persistGap03ResidualDurableState(opts: {
+  authorization: string | null;
+  reason: string | null;
+  cwd?: string;
+}): Gap03ResidualDurableState {
+  const cwd = opts.cwd ?? process.cwd();
+  const state = buildDurableSnapshot({
+    authorization: opts.authorization,
+    reason: opts.reason,
+  });
+  const p = gap03ResidualAcceptanceStatePath(cwd);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify(state, null, 2) + "\n", "utf8");
+  return state;
+}
 
 export function authorizeGap03CompositeLivePath(
   token: typeof GAP_03_AUTHORIZATION,
@@ -83,6 +242,13 @@ export function gap03ResidualHumanAcceptanceIssued(): boolean {
   );
 }
 
+/** True when any id has been human-accepted under ACCEPT_* (partial OK). */
+export function gap03ResidualAcceptanceExecuted(): boolean {
+  return GAP_03_RESIDUAL_IDS.some(
+    (id) => residualStore.get(id)?.humanAccepted === true,
+  );
+}
+
 export function acceptGap03ResidualTokenFor(
   id: Gap03ResidualId,
 ): `ACCEPT_GAP_03_RESIDUAL_${Gap03ResidualId}` {
@@ -93,30 +259,39 @@ export function residualClassFor(id: Gap03ResidualId): Gap03ResidualClass {
   return (GAP_03_RESIDUAL_C_IDS as readonly string[]).includes(id) ? "C" : "D";
 }
 
-/** Test/reset only — does not expand authority. */
+/** Test/reset only — does not expand authority. Does not delete durable file. */
 export function resetGap03AuthorizationForTests(): void {
   gap03Authorized = false;
   residualChannelImplemented = false;
   residualStore.clear();
+  deferredNotConfigured.clear();
+  durableHydrated = false;
 }
 
 /**
  * Implement residual channel under APPROVE only.
- * Leaves every C/D residual PENDING (humanAccepted=false).
- * Does NOT mark RESIDUAL_ACCEPTED / human acceptance.
+ * Hydrates durable accepts first; leaves non-accepted residuals PENDING.
+ * Does NOT mark new RESIDUAL_ACCEPTED without ACCEPT_*.
  */
-export function implementGap03ResidualChannel(): {
-  ok: true;
-  channelImplemented: true;
-  pending: Gap03ResidualId[];
-  humanAccepted: false;
-} | { ok: false; code: string } {
+export function implementGap03ResidualChannel(opts?: {
+  cwd?: string;
+  skipDurableHydrate?: boolean;
+}):
+  | {
+      ok: true;
+      channelImplemented: true;
+      pending: Gap03ResidualId[];
+      humanAccepted: false;
+    }
+  | { ok: false; code: string } {
   if (!gap03Authorized) return { ok: false, code: "GAP_03_NOT_AUTHORIZED" };
+  if (!opts?.skipDurableHydrate && !durableHydrated) {
+    hydrateGap03ResidualDurableState(opts?.cwd ?? process.cwd());
+  }
   const pending: Gap03ResidualId[] = [];
   for (const id of GAP_03_RESIDUAL_IDS) {
     const existing = residualStore.get(id);
     if (existing?.humanAccepted === true) {
-      // Preserve prior explicit acceptances (if any); still mark channel.
       continue;
     }
     residualStore.set(id, {
@@ -165,6 +340,8 @@ export function recordGap03ResidualAcceptances(
     reason: string;
     /** Required when authorization is ACCEPT_GAP_03_RESIDUAL_BATCH. */
     acceptedIds?: readonly Gap03ResidualId[];
+    cwd?: string;
+    persist?: boolean;
   },
 ): { ok: true; recorded: Gap03ResidualId[] } | { ok: false; code: string } {
   if (!residualChannelImplemented && !gap03Authorized) {
@@ -187,7 +364,10 @@ export function recordGap03ResidualAcceptances(
     }
     const batchSet = new Set(batch);
     const idSet = new Set(ids);
-    if (batchSet.size !== idSet.size || [...idSet].some((i) => !batchSet.has(i))) {
+    if (
+      batchSet.size !== idSet.size ||
+      [...idSet].some((i) => !batchSet.has(i))
+    ) {
       return { ok: false, code: "BATCH_IDS_MUST_EXACTLY_MATCH" };
     }
     for (const id of ids) {
@@ -203,13 +383,20 @@ export function recordGap03ResidualAcceptances(
         reason: opts.reason,
         acceptedAt: now,
       });
+      deferredNotConfigured.delete(id);
       recorded.push(id);
     }
     residualChannelImplemented = true;
+    if (opts.persist !== false) {
+      persistGap03ResidualDurableState({
+        authorization: GAP_03_RESIDUAL_BATCH_ACCEPT,
+        reason: opts.reason,
+        cwd: opts.cwd,
+      });
+    }
     return { ok: true, recorded };
   }
 
-  // Per-id mode: exactly one id whose ACCEPT_GAP_03_RESIDUAL_<id> matches.
   if (ids.length !== 1) {
     return {
       ok: false,
@@ -236,9 +423,67 @@ export function recordGap03ResidualAcceptances(
     reason: opts.reason,
     acceptedAt: now,
   });
+  deferredNotConfigured.delete(id);
   recorded.push(id);
   residualChannelImplemented = true;
+  if (opts.persist !== false) {
+    persistGap03ResidualDurableState({
+      authorization: opts.authorization,
+      reason: opts.reason,
+      cwd: opts.cwd,
+    });
+  }
   return { ok: true, recorded };
+}
+
+/**
+ * Record DEFER_GAP_03_RESIDUAL_NOT_CONFIGURED for absent residuals.
+ * Does NOT accept residual risk (humanAccepted stays false).
+ */
+export function deferGap03ResidualNotConfigured(
+  ids: readonly Gap03ResidualId[],
+  opts: {
+    authorization: string;
+    reason: string;
+    cwd?: string;
+    persist?: boolean;
+  },
+): { ok: true; deferred: Gap03ResidualId[] } | { ok: false; code: string } {
+  if (opts.authorization !== GAP_03_RESIDUAL_NOT_CONFIGURED_DEFER) {
+    return { ok: false, code: "DEFER_TOKEN_MISMATCH" };
+  }
+  if (!gap03Authorized && !residualChannelImplemented) {
+    return { ok: false, code: "GAP_03_RESIDUAL_CHANNEL_NOT_IMPLEMENTED" };
+  }
+  const deferred: Gap03ResidualId[] = [];
+  for (const id of ids) {
+    if (!(GAP_03_RESIDUAL_IDS as readonly string[]).includes(id)) {
+      return { ok: false, code: `UNKNOWN_RESIDUAL_ID:${id}` };
+    }
+    if (isGap03ResidualAccepted(id)) {
+      return { ok: false, code: `CANNOT_DEFER_ALREADY_ACCEPTED:${id}` };
+    }
+    deferredNotConfigured.add(id);
+    deferred.push(id);
+  }
+  if (opts.persist !== false) {
+    persistGap03ResidualDurableState({
+      authorization: opts.authorization,
+      reason: opts.reason,
+      cwd: opts.cwd,
+    });
+  }
+  return { ok: true, deferred };
+}
+
+export function isGap03ResidualDeferredNotConfigured(
+  componentId: string,
+): boolean {
+  return deferredNotConfigured.has(componentId);
+}
+
+export function listGap03DeferredNotConfiguredIds(): Gap03ResidualId[] {
+  return GAP_03_RESIDUAL_IDS.filter((id) => deferredNotConfigured.has(id));
 }
 
 export function isGap03ResidualAccepted(componentId: string): boolean {
@@ -253,20 +498,35 @@ export function gap03ResidualDisposition(id: Gap03ResidualId): {
   residualClass: Gap03ResidualClass;
   channelImplemented: boolean;
   humanAccepted: boolean;
+  deferredNotConfigured: boolean;
   acceptanceStatus:
     | "ACCEPTED"
+    | "DEFERRED_NOT_CONFIGURED"
     | "PENDING_HUMAN_DECISION"
     | "CHANNEL_NOT_IMPLEMENTED";
   hostGlobalByDesign: boolean;
 } {
   const rec = residualStore.get(id);
   const residualClass = residualClassFor(id);
+  const deferred = deferredNotConfigured.has(id);
   if (rec?.humanAccepted === true) {
     return {
       residualClass,
       channelImplemented: true,
       humanAccepted: true,
+      deferredNotConfigured: false,
       acceptanceStatus: "ACCEPTED",
+      hostGlobalByDesign: residualClass === "C",
+    };
+  }
+  if (deferred) {
+    return {
+      residualClass,
+      channelImplemented:
+        residualChannelImplemented || rec?.channelImplemented === true,
+      humanAccepted: false,
+      deferredNotConfigured: true,
+      acceptanceStatus: "DEFERRED_NOT_CONFIGURED",
       hostGlobalByDesign: residualClass === "C",
     };
   }
@@ -275,6 +535,7 @@ export function gap03ResidualDisposition(id: Gap03ResidualId): {
       residualClass,
       channelImplemented: true,
       humanAccepted: false,
+      deferredNotConfigured: false,
       acceptanceStatus: "PENDING_HUMAN_DECISION",
       hostGlobalByDesign: residualClass === "C",
     };
@@ -283,6 +544,7 @@ export function gap03ResidualDisposition(id: Gap03ResidualId): {
     residualClass,
     channelImplemented: false,
     humanAccepted: false,
+    deferredNotConfigured: false,
     acceptanceStatus: "CHANNEL_NOT_IMPLEMENTED",
     hostGlobalByDesign: residualClass === "C",
   };
@@ -309,7 +571,9 @@ export function residualClassificationFor(
   componentId: string,
 ): SharedComponentClass | null {
   if (isGap03ResidualAccepted(componentId)) return "RESIDUAL_ACCEPTED";
-  for (const [parent, successors] of Object.entries(GAP_03_RESIDUAL_SUCCESSORS)) {
+  for (const [parent, successors] of Object.entries(
+    GAP_03_RESIDUAL_SUCCESSORS,
+  )) {
     if (
       successors.includes(componentId) &&
       isGap03ResidualAccepted(parent)
@@ -328,6 +592,7 @@ export function pendingGap03ResidualIds(): Gap03ResidualId[] {
 
 export function gap03LetterLockStamp() {
   const pending = pendingGap03ResidualIds();
+  const deferred = listGap03DeferredNotConfiguredIds();
   return Object.freeze({
     GAP_03_COMPOSITE_LIVE_PATH: gap03Authorized
       ? ("APPROVED" as const)
@@ -340,6 +605,9 @@ export function gap03LetterLockStamp() {
       residualChannelImplemented && pending.length > 0
         ? ("YES" as const)
         : ("NO" as const),
+    RESIDUAL_ACCEPTANCE_EXECUTED: gap03ResidualAcceptanceExecuted()
+      ? ("YES" as const)
+      : ("NO" as const),
     RESIDUAL_HUMAN_ACCEPTANCE_ISSUED: gap03ResidualHumanAcceptanceIssued()
       ? ("YES" as const)
       : ("NO" as const),
@@ -347,11 +615,13 @@ export function gap03LetterLockStamp() {
       ? ("YES" as const)
       : ("NO" as const),
     PENDING_RESIDUAL_IDS: pending.join(",") || "NONE",
+    DEFERRED_NOT_CONFIGURED_IDS: deferred.join(",") || "NONE",
     TENANT_ISOLATION_VERIFIED: "NO" as const,
     ACCEPT_TENANT_ISOLATION_VERIFIED: "NOT_AUTHORIZED" as const,
     BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED" as const,
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO" as const,
+    GAP_04_STARTED: "NO" as const,
     AUTHORITY_EXPANSION: "NO" as const,
     LIVE_SECRET_ROTATION: "NO" as const,
     RESIDUAL_ACCEPTED_COUNT: GAP_03_RESIDUAL_IDS.filter((id) =>
@@ -359,4 +629,9 @@ export function gap03LetterLockStamp() {
     ).length,
     RESIDUAL_PENDING_COUNT: pending.length,
   });
+}
+
+/** Test helper — empty durable snapshot shape. */
+export function emptyGap03ResidualDurableStateForTests(): Gap03ResidualDurableState {
+  return emptyDurableState();
 }
