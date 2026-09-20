@@ -1,6 +1,6 @@
 {
   "schema": "rick.night-shift.ownership-registry.v1",
-  "updatedAt": "2026-09-20T23:18:14.095Z",
+  "updatedAt": "2026-09-20T23:20:46.916Z",
   "openPrDispositions": [
     {
       "pr": 254,
@@ -92,6 +92,15 @@
       "evidence": "Night Shift current-canon audit docs packet (already dispositioned)",
       "updatedAt": "2026-09-20T23:18:14.095Z",
       "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 313,
+      "disposition": "ACTIVE_OWNED_MUTATION",
+      "taskId": "NS-P81-001",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z",
+      "mutationUnitId": "mu__night-shift__2026-09-20T23-17-27Z__NS-P81-001",
+      "evidence": "OpenAI APPROVE sup_8f8efbffd13ff357; awaiting merge (token no merge scope)",
+      "updatedAt": "2026-09-20T23:20:46.916Z"
     }
   ],
   "branchWorktrees": []
