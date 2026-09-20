@@ -22,7 +22,8 @@ RECONCILE_REQUIRED = NO
 merge commit `392e397…`.
 
 Bounded repair: refresh inventory TIP_MAIN / markdown tip + stamp
-`NIGHT_SHIFT_NO_STALE_WORK_HARDENING_POSTMERGE=PASS` on durable STATE.
+`NIGHT_SHIFT_NO_STALE_WORK_HARDENING_POSTMERGE=PASS` on durable STATE
+(follow-up PR **#311**).
 No Night Shift arm. No Multi-Agent start. No BOG / Decision D.
 
 ## Acceptance on merge tip (re-run after tip refresh)
