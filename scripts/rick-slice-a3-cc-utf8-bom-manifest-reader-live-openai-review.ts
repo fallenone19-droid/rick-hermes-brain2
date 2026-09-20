@@ -94,9 +94,14 @@ async function main() {
   const noBootstrapperChange = !changedFiles.includes(
     "scripts/rick-canonical-sync.ps1",
   );
+  const ccOnlyDiff = execSync(
+    `git diff ${BASE_REF}...HEAD -- control-center/lib/runtime-sync-status.js`,
+    { encoding: "utf8" },
+  );
   const noPathOrderChange =
-    !/^\+.*runtimeSyncManifestCandidates/m.test(exactDiff) &&
-    !/^\-.*LOCALAPPDATA/m.test(exactDiff);
+    !/runtimeSyncManifestCandidates/.test(ccOnlyDiff) &&
+    !/LOCALAPPDATA/.test(ccOnlyDiff) &&
+    !/RICK_WINDOWS_RUNTIME/.test(ccOnlyDiff);
   const allowedPrefixes = [
     "control-center/lib/runtime-sync-status.js",
     "scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts",
