@@ -1,3 +1,4 @@
+Current: canonical-repo-runtime-integration DISCORD_IDENTITY_SYNC_IMPL waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
 Current: canonical-repo-runtime-integration SLICE_A3=TENANT_CERT_RUNTIME_DISPLAY_REPAIR tenantIsolation=YES bog=CLOSED
 Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A3_CERT_DISPLAY_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO

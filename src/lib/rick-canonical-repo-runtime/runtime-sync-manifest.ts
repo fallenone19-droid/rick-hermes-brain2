@@ -13,6 +13,10 @@ export type RuntimeComponentStatus = {
   commit: string;
   current: "YES" | "NO" | "UNKNOWN";
   path?: string;
+  /** Optional reason (e.g. INSTALLED_PENDING_GATEWAY_VERIFICATION for Discord). */
+  reason?: string;
+  /** Optional Discord activationState mirror. */
+  activationState?: string;
 };
 
 export type RuntimeSyncManifest = {
@@ -93,10 +97,18 @@ export function isValidRuntimeSyncManifest(
 function isComponentStatus(v: unknown): v is RuntimeComponentStatus {
   if (!v || typeof v !== "object") return false;
   const c = v as Record<string, unknown>;
-  return (
-    typeof c.commit === "string" &&
-    (c.current === "YES" || c.current === "NO" || c.current === "UNKNOWN")
-  );
+  if (typeof c.commit !== "string") return false;
+  if (!(c.current === "YES" || c.current === "NO" || c.current === "UNKNOWN")) {
+    return false;
+  }
+  if (c.reason !== undefined && typeof c.reason !== "string") return false;
+  if (
+    c.activationState !== undefined &&
+    typeof c.activationState !== "string"
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function isValidRuntimeSyncManifestV2(

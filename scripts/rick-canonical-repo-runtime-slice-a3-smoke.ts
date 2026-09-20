@@ -292,10 +292,16 @@ function main() {
   );
   assert(hrs.DISCORD_AUTO_UPDATE === "NO", "T14e Discord auto-update NO");
   assert(hrs.SLICE_A3_STARTED === "YES", "T14f SLICE_A3_STARTED YES");
+  // A3 auth remains valid; Discord identity/sync successor auth is allowed once
+  // A3 is on main (A3_ON_MAIN) without re-stamping the A3 token as current stage.
   assert(
     hrs.AUTHORIZATION === SLICE_A3_AUTH ||
       hrs.AUTHORIZATION ===
-        "APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI",
+        "APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI" ||
+      (hrs.AUTHORIZATION ===
+        "APPROVE_CANONICAL_REPO_RUNTIME_DISCORD_IDENTITY_AND_SYNC_IMPLEMENTATION" &&
+        hrs.A3_ON_MAIN === "YES" &&
+        hrs.SLICE_A3_STARTED === "YES"),
     "T14g A3 authorization stamped",
   );
 

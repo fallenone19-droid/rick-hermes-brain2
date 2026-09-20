@@ -207,6 +207,15 @@ export function buildRuntimeSyncStatusView(opts = {}) {
     canonicalCommit: m?.canonicalCommit ?? null,
     observedCanonicalCommit: freshness.observedCanonicalCommit ?? observed,
     componentCurrents: freshness.componentCurrents || null,
+    discordStatusDetail: m?.discordStatus
+      ? {
+          current: m.discordStatus.current || null,
+          commit: m.discordStatus.commit || null,
+          path: m.discordStatus.path || null,
+          reason: m.discordStatus.reason || null,
+          activationState: m.discordStatus.activationState || null,
+        }
+      : null,
     walls: m?.walls || {
       BUSINESS_OPERATIONS_GATE: BUSINESS_OPERATIONS_GATE_STATE,
       LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
@@ -253,6 +262,16 @@ export function renderRuntimeSyncStatusSection(vm) {
     <tr><td>controlCenter</td><td>${esc(comps.controlCenter || "n/a")}</td></tr>
     <tr><td>discord</td><td>${esc(comps.discord || "n/a")}</td></tr>
   </tbody></table>
+  <h2>Discord identity (display only)</h2>
+  <ul>
+    <li>discord.current = ${esc((vm.discordStatusDetail && vm.discordStatusDetail.current) || comps.discord || "n/a")}</li>
+    <li>discord.commit = ${esc((vm.discordStatusDetail && vm.discordStatusDetail.commit) || "n/a")}</li>
+    <li>discord.reason = ${esc((vm.discordStatusDetail && vm.discordStatusDetail.reason) || "n/a")}</li>
+    <li>discord.activationState = ${esc((vm.discordStatusDetail && vm.discordStatusDetail.activationState) || "n/a")}</li>
+    <li>discord.path = ${esc((vm.discordStatusDetail && vm.discordStatusDetail.path) || "n/a")}</li>
+    <li>SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = NO</li>
+    <li>DISCORD_AUTO_UPDATE = ${esc(vm.DISCORD_AUTO_UPDATE || "NO")}</li>
+  </ul>
   <h2>Walls (display)</h2>
   <ul>
     <li>BUSINESS_OPERATIONS_GATE = ${esc(walls.BUSINESS_OPERATIONS_GATE || "CLOSED")}</li>

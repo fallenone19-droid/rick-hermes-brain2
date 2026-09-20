@@ -223,6 +223,72 @@ if (-not (Test-Path $DotEnvPath)) {
 }
 
 # ---------------------------------------------------------------------------
+# Discord Rick identity - INSTALLED_PENDING_VERIFICATION only (NOT CURRENT).
+# Atomic write + prior backup. Never restarts gateway. Never touches tokens.
+# ---------------------------------------------------------------------------
+function Write-DiscordRickIdentityInstalledAtomic {
+  param(
+    [Parameter(Mandatory = $true)][string]$HermesHomePath,
+    [Parameter(Mandatory = $true)][string]$InstalledCommit
+  )
+  $idPath = Join-Path $HermesHomePath "DISCORD_RICK_IDENTITY.json"
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $backupPath = $null
+  if (Test-Path -LiteralPath $idPath) {
+    $backupPath = "$idPath.bak.$stamp"
+    Copy-Item -LiteralPath $idPath -Destination $backupPath -Force
+  }
+  $now = (Get-Date).ToUniversalTime().ToString("o")
+  $identity = [ordered]@{
+    schemaVersion = 2
+    kind = "discord_rick_identity"
+    installedCommit = $InstalledCommit
+    commit = $InstalledCommit
+    installedAt = $now
+    identityRoot = $HermesHomePath
+    model = "glm-5.3"
+    provider = "ollama-cloud"
+    activationState = "INSTALLED_PENDING_VERIFICATION"
+    verifiedCommit = $null
+    verifiedAt = $null
+    gatewayVerification = $null
+    source = "sync_hermes_install"
+    autoUpdateAttempted = $false
+    priorIdentityBackupPath = $backupPath
+    updatedAt = $now
+  }
+  $json = ($identity | ConvertTo-Json -Depth 6)
+  $tmp = "$idPath.tmp.$PID.$stamp"
+  try {
+    Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+    Move-Item -LiteralPath $tmp -Destination $idPath -Force
+  } catch {
+    if (Test-Path -LiteralPath $tmp) {
+      Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+    throw $_
+  }
+  return [pscustomobject]@{
+    Path = $idPath
+    BackupPath = $backupPath
+    ActivationState = "INSTALLED_PENDING_VERIFICATION"
+    InstalledCommit = $InstalledCommit
+  }
+}
+
+$DiscordIdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+$DiscordIdentityWrite = $null
+try {
+  $DiscordIdentityWrite = Write-DiscordRickIdentityInstalledAtomic -HermesHomePath $HermesHome -InstalledCommit $CanonicalCommit
+  Write-Host "==> Discord identity installed PENDING (NOT CURRENT) -> $($DiscordIdentityWrite.Path)"
+  Write-Host "    activationState = INSTALLED_PENDING_VERIFICATION"
+  Write-Host "    SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = NO"
+  Write-Host "    AUTO_GATEWAY_RESTART = NO"
+} catch {
+  Write-RickBlocked -Reason "DISCORD_IDENTITY_WRITE_FAILED" -Detail "$_"
+}
+
+# ---------------------------------------------------------------------------
 # Control Center + scripts -> Windows runtime (destination only)
 # Same-path fail-safe preserved: never copy staging onto itself as dest.
 # ---------------------------------------------------------------------------
@@ -269,7 +335,15 @@ function Sync-ControlCenterFromStaging {
   New-Item -ItemType Directory -Force -Path $dstData | Out-Null
 
   $dstScripts = Join-Path $DestRuntime "scripts"
-  foreach ($scriptName in @("sync-hermes.ps1", "rick-canonical-sync.ps1", "start-control-center.ps1", "rick-status.ps1", "verify-ollama.ps1")) {
+  foreach ($scriptName in @(
+      "sync-hermes.ps1",
+      "rick-canonical-sync.ps1",
+      "start-control-center.ps1",
+      "rick-status.ps1",
+      "verify-ollama.ps1",
+      "rick-discord-version-verify.ps1",
+      "rick-discord-version-verify.ts"
+    )) {
     $sScript = Join-Path $SourceRoot "scripts\$scriptName"
     if (Test-Path $sScript) {
       $dScript = Join-Path $dstScripts $scriptName
@@ -386,7 +460,14 @@ $Manifest = [ordered]@{
   windowsRuntimeStatus = @{ commit = $CanonicalCommit; current = $compCurrent; path = $WindowsRuntime }
   hermesStatus         = @{ commit = $CanonicalCommit; current = $compCurrent; path = $HermesHome }
   controlCenterStatus  = @{ commit = $CanonicalCommit; current = $(if ($ccOk) { "YES" } else { "NO" }); path = (Join-Path $WindowsRuntime "control-center") }
-  discordStatus        = @{ commit = "UNKNOWN"; current = "UNKNOWN"; path = (Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json") }
+  # Discord: installed commit may be known; current stays UNKNOWN until live gateway verification.
+  discordStatus        = @{
+    commit = $(if ($DiscordIdentityWrite) { $DiscordIdentityWrite.InstalledCommit } else { "UNKNOWN" })
+    current = "UNKNOWN"
+    path = $DiscordIdentityPath
+    reason = "INSTALLED_PENDING_GATEWAY_VERIFICATION"
+    activationState = "INSTALLED_PENDING_VERIFICATION"
+  }
   tenantIsolationCertificationRef = "rick/reviews/rick-tenant-isolation-verification-stage1"
   walls = @{
     BUSINESS_OPERATIONS_GATE = "CLOSED"
@@ -418,5 +499,9 @@ Write-Host "CANONICAL_COMMIT = $CanonicalCommit"
 Write-Host "Done. Desktop folder is DESTINATION only - not a Git checkout (do not git pull there)."
 Write-Host "Future syncs: powershell -ExecutionPolicy Bypass -File `"$env:LOCALAPPDATA\Rick\rick-canonical-sync.ps1`""
 Write-Host ""
-Write-Host "Discord Rick version verify (fail-closed; no auto-update in Slice A2):"
-Write-Host "  npx tsx scripts/rick-discord-version-verify.ts --identity-root `"$HermesHome`""
+Write-Host "Discord Rick identity: INSTALLED_PENDING_VERIFICATION (NOT CURRENT)"
+Write-Host "Discord Rick version verify (fail-closed; no auto-update): PENDING != CURRENT"
+Write-Host "Discord auto-update = NO | gateway restart = NO | live activation = NOT_THIS_RUN"
+Write-Host "Windows-safe verifier (no git checkout required):"
+Write-Host "  powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\rick-discord-version-verify.ps1')`""
+Write-Host "  (or from Desktop scripts/) - reads manifest expected commit + Hermes identity"

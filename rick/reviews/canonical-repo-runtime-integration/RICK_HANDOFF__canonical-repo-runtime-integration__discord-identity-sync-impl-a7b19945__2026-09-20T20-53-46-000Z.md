@@ -1,0 +1,149 @@
+# RICK HANDOFF — Discord identity + canonical sync implementation
+
+**Classification:** FINAL_PREMERGE_OPENAI_HASH_BIND / WAITING_HUMAN  
+**Stage:** `canonical-repo-runtime-integration`  
+**Substage:** `DISCORD_IDENTITY_AND_SYNC_IMPLEMENTATION`  
+**Canonical handoff for this run (exactly one).**  
+**Artifact mirror:** `/opt/cursor/artifacts/RICK_HANDOFF__canonical-repo-runtime-integration__discord-identity-sync-impl-a7b19945__2026-09-20T20-53-46-000Z.md`
+
+---
+
+# Run Identity
+
+```
+STAGE_ID = canonical-repo-runtime-integration
+SUBSTAGE = DISCORD_IDENTITY_AND_SYNC_IMPLEMENTATION
+RUN_ID = discord-identity-sync-impl-a7b19945
+TIMESTAMP = 2026-09-20T20-53-46-000Z
+AUTHORIZATION = APPROVE_CANONICAL_REPO_RUNTIME_DISCORD_IDENTITY_AND_SYNC_IMPLEMENTATION
+CANONICAL_REPO = michael-hall/rick-hermes-brain2
+CURRENT_MAIN = 7463d6b45e2db645cba83e2bfa18ef730d111579
+PR_BRANCH = cursor/discord-identity-and-sync-impl-d930
+```
+
+No live Discord update / gateway restart / token access / Stage 605 re-ACCEPT.  
+**DO NOT MERGE from agent.**
+
+---
+
+# Design
+
+```
+DISCORD_IDENTITY_SCHEMA_VERSION = 2
+DISCORD_IDENTITY_PATH = %LOCALAPPDATA%\hermes\DISCORD_RICK_IDENTITY.json
+DISCORD_IDENTITY_INSTALLED_STATE = INSTALLED_PENDING_VERIFICATION
+DISCORD_IDENTITY_ACTIVE_STATE = ACTIVE_VERIFIED_CURRENT (future promotion only)
+DISCORD_IDENTITY_WRITE_ATOMIC = YES
+
+SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = NO
+DISCORD_MANIFEST_PENDING_STATE_SUPPORTED = YES
+
+WINDOWS_DISCORD_VERIFIER_INSTALLED = YES (rick-discord-version-verify.ps1 + .ts via sync-hermes)
+WINDOWS_DISCORD_VERIFIER_REQUIRES_GIT_CHECKOUT = NO
+WINDOWS_DISCORD_VERIFIER_REQUIRES_TOKEN = NO
+WINDOWS_DISCORD_VERIFIER_NETWORK_REQUIRED = NO
+
+MISSING_IDENTITY_FAIL_CLOSED = YES
+INVALID_IDENTITY_FAIL_CLOSED = YES
+COMMIT_MISMATCH_FAIL_CLOSED = YES
+PENDING_ACTIVATION_NOT_CURRENT = YES
+CURRENT_REQUIRES_LIVE_VERIFICATION_EVIDENCE = YES
+
+BLIND_CURRENT_STAMP_ALLOWED = NO
+CURRENT_PROMOTION_REQUIRES_VERIFICATION = YES
+LIVE_ACTIVATION_EXECUTED_THIS_RUN = NO
+
+DISCORD_SYNC_SOURCE = origin/main via A2 bootstrapper -> sync-hermes
+DISCORD_SYNC_DESTINATION = %LOCALAPPDATA%\hermes (+ Desktop scripts verifier)
+DISCORD_SYNC_TRANSPORT = rick-canonical-sync.ps1 -> sync-hermes.ps1
+DISCORD_SYNC_ATOMIC = YES (identity temp+rename; prior .bak)
+DISCORD_SYNC_ROLLBACK_SUPPORTED = YES (priorIdentityBackupPath / .bak.<stamp>)
+DISCORD_SYNC_RESTART_REQUIRED = NO_THIS_RUN (future live activation likely YES)
+DISCORD_SYNC_POSTVERIFY = rick-discord-version-verify.ps1 + future gateway evidence promote
+
+RICK_CANONICAL_SYNC_BOOTSTRAPPER_CHANGED = NO
+A2_BOOTSTRAPPER_MANUAL_RESEED_REQUIRED = NO
+```
+
+---
+
+# Suites
+
+```
+WINDOWS_PS51_COMPAT_TEST_STATUS = PASS
+SLICE_A3_ANTI_STALE_STATUS_CI_TEST_STATUS = PASS
+SLICE_A2_WSL_NATIVE_WRAPPER_TEST_STATUS = PASS
+SLICE_A2_WSL_TRANSPORT_TEST_STATUS = PASS
+SLICE_A2_REPO_DETECTION_TEST_STATUS = PASS
+SLICE_A2_BOOTSTRAP_RUNTIME_TEST_STATUS = PASS
+SLICE_A2_ANTI_STALE_CORE_TEST_STATUS = PASS
+A2_BOOTSTRAPPER_TRANSPORT_REGRESSION = PASS
+DISCORD_IDENTITY_SYNC_TEST_STATUS = PASS
+DISCORD_FAIL_CLOSED_TEST_STATUS = PASS
+DISCORD_WINDOWS_VERIFIER_TEST_STATUS = PASS
+DISCORD_ROLLBACK_TEST_STATUS = PASS
+SLICE_A_TEST_STATUS = PASS
+FINAL_SECURITY_REGRESSION_STATUS = PASS
+```
+
+---
+
+# Walls / non-actions
+
+```
+TENANT_ISOLATION_VERIFIED = YES
+BUSINESS_OPERATIONS_GATE = CLOSED
+LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+AUTHORITY_EXPANSION = NO
+LIVE_SECRET_ROTATION = NO
+DISCORD_AUTO_UPDATE = NO
+LIVE_DISCORD_UPDATE_STARTED = NO
+AUTO_GATEWAY_RESTART = NO
+AUTO_DISCORD_MESSAGE_TEST = NO
+CONTROL_CENTER_RUNTIME_SYNC_MUTATION = NO
+CONTROL_CENTER_RUNTIME_SYNC_ENDPOINT_READ_ONLY = YES
+RUNTIME_SYNC_AUTH_GATE_PRESERVED = YES
+```
+
+---
+
+# OpenAI exact-tip bind
+
+(Filled after fresh review on final tip including this handoff.)
+
+```
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_63cf11ddfa6b2bac
+REVIEWED_DIFF_HASH = 4e8e3206880ddbae1233dbf81512b98d5845ef611fc4b0dce4437f7b0c756fb8
+CURRENT_TIP_DIFF_HASH = 4e8e3206880ddbae1233dbf81512b98d5845ef611fc4b0dce4437f7b0c756fb8
+HASH_MATCH = PASS
+HEAD = dffb2c440a72f144f88390070651db82b441bbc5
+BASE = 7463d6b45e2db645cba83e2bfa18ef730d111579
+HUMAN_MERGE_REQUIRED = YES
+PR_MERGED = NO
+```
+
+If a subsequent bind-doc commit advances PR_HEAD, a fresh exact-tip rebind is obtained for that tip (artifact-only; no further bind-doc commit).
+
+---
+
+# Postmerge plan (DO NOT EXECUTE this run)
+
+1. Human merge  
+2. Postmerge verify  
+3. Stable LocalAppData sync once (NO reseed)  
+4. Identity installed PENDING/UNKNOWN — NOT CURRENT  
+5. Inspect identity + manifest on Windows  
+6. Separate authorization for LIVE DISCORD ACTIVATION  
+7. Controlled gateway restart if required  
+8. Promote to CURRENT only with evidence  
+9. Optional later message regression  
+
+---
+
+# NEXT_ACTION
+
+```
+NEXT_ACTION = Human merge Discord identity/sync PR after OpenAI APPROVE+HASH_MATCH; then postmerge verify + stable sync (PENDING only). Do NOT live-activate Discord / BOG / D / Multi-Agent without separate auth.
+```
