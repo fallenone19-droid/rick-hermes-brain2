@@ -1,7 +1,7 @@
 {
   "stageId": "canonical-repo-runtime-integration",
-  "sequence": 620,
-  "updatedAt": "2026-09-20T20:16:00.000Z",
+  "sequence": 621,
+  "updatedAt": "2026-09-20T20:17:30.000Z",
   "CONTROLLER_STATUS": "SLICE_A3_TENANT_CERT_RUNTIME_DISPLAY_REPAIR_WAITING_HUMAN_MERGE",
   "CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
   "HUMAN_ATTENTION_REQUIRED": "YES",
@@ -38,7 +38,7 @@
   "RE_ACCEPT_EXECUTED": "NO",
   "HUMAN_MERGE_REQUIRED": "YES",
   "PR_MERGED": "NO",
-  "NEXT_ACTION": "Human merge PR #302 at OpenAI-bound tip; then stable LocalAppData sync once (NO reseed); restart CC; confirm TENANT_ISOLATION_VERIFIED=YES on /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent.",
+  "NEXT_ACTION": "Human merge PR #302 at OpenAI-bound tip c9e3adb (sup_dd42fc9024b51566 HASH_MATCH); then stable LocalAppData sync once (NO reseed); restart CC; confirm TENANT_ISOLATION_VERIFIED=YES on /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent.",
   "PR": "#302",
   "PR_HEAD_PRE_HANDOFF": "79641104fcb7939936e57b152a101242b420f8f2",
   "CANONICAL_GAP04_EXISTS": "YES",
@@ -53,9 +53,10 @@
   "MALFORMED_CERT_FAIL_CLOSED": "YES",
   "INCOMPLETE_CERT_FAIL_CLOSED": "YES",
   "OPENAI_DECISION": "APPROVE",
-  "OPENAI_REVIEW_ID": "sup_063c3cce815b5380",
-  "REVIEWED_DIFF_HASH": "9fc4f65530205c14ce3b069d2a0abb46449d461412665938c0bfc1535d8960bc",
-  "CURRENT_TIP_DIFF_HASH": "9fc4f65530205c14ce3b069d2a0abb46449d461412665938c0bfc1535d8960bc",
+  "OPENAI_REVIEW_ID": "sup_dd42fc9024b51566",
+  "REVIEWED_DIFF_HASH": "9a2f4bc4114cbadac112f57e677f7e4d4a11d57084eade0ea6fc9ff3ff0d700e",
+  "CURRENT_TIP_DIFF_HASH": "9a2f4bc4114cbadac112f57e677f7e4d4a11d57084eade0ea6fc9ff3ff0d700e",
   "HASH_MATCH": "PASS",
-  "HANDOFF_FILE": "rick/reviews/canonical-repo-runtime-integration/RICK_HANDOFF__canonical-repo-runtime-integration__a3-tenant-cert-runtime-display-79641104__2026-09-20T20-16-00-000Z.md"
+  "HANDOFF_FILE": "rick/reviews/canonical-repo-runtime-integration/RICK_HANDOFF__canonical-repo-runtime-integration__a3-tenant-cert-runtime-display-79641104__2026-09-20T20-16-00-000Z.md",
+  "PR_HEAD": "c9e3adb8af1da25d38eb40e5b370e922faaf2d33"
 }

@@ -19,7 +19,7 @@ CANONICAL_REPO = michael-hall/rick-hermes-brain2
 CURRENT_MAIN = ef19bcf57f6991c5ee54fdef4d2d66fadb09e528
 PR = #302
 PR_URL = https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/302
-PR_HEAD = (see OpenAI bind section — final tip after this handoff commit)
+PR_HEAD = c9e3adb8af1da25d38eb40e5b370e922faaf2d33
 ```
 
 ---
@@ -158,26 +158,21 @@ LIVE_DISCORD_UPDATE_STARTED = NO
 
 ---
 
-# OpenAI exact-tip bind
-
-Implementation tip before this handoff commit:
+# OpenAI exact-tip bind (final tip including this handoff)
 
 ```
 OPENAI_DECISION = APPROVE
-OPENAI_REVIEW_ID = sup_063c3cce815b5380
-REVIEWED_DIFF_HASH = 9fc4f65530205c14ce3b069d2a0abb46449d461412665938c0bfc1535d8960bc
-CURRENT_TIP_DIFF_HASH = 9fc4f65530205c14ce3b069d2a0abb46449d461412665938c0bfc1535d8960bc
+OPENAI_REVIEW_ID = sup_dd42fc9024b51566
+REVIEWED_DIFF_HASH = 9a2f4bc4114cbadac112f57e677f7e4d4a11d57084eade0ea6fc9ff3ff0d700e
+CURRENT_TIP_DIFF_HASH = 9a2f4bc4114cbadac112f57e677f7e4d4a11d57084eade0ea6fc9ff3ff0d700e
 HASH_MATCH = PASS
-HEAD = 79641104fcb7939936e57b152a101242b420f8f2
+HEAD = c9e3adb8af1da25d38eb40e5b370e922faaf2d33
 BASE = ef19bcf57f6991c5ee54fdef4d2d66fadb09e528
-```
-
-If this handoff commit advances PR_HEAD, a fresh exact-tip rebind is obtained for the final tip in the same run (required: APPROVE + HASH_MATCH).
-
-```
 HUMAN_MERGE_REQUIRED = YES
 PR_MERGED = NO
 ```
+
+If a subsequent bind-doc commit advances PR_HEAD, a fresh exact-tip rebind is obtained for that tip in the same run (required: APPROVE + HASH_MATCH).
 
 ---
 
