@@ -18,8 +18,8 @@ const ROOT = path.join(
   "src/lib/rick-tenant-isolation-propagation",
 );
 
+/** Misnamed / unapproved shells only — C5/E/F modules may exist after APPROVE. */
 const FORBIDDEN_DIRS = [
-  "src/lib/rick-tenant-isolation-cc-views",
   "src/lib/rick-tenant-isolation-migration",
   "src/lib/rick-tenant-isolation-credentials",
 ] as const;
@@ -208,12 +208,13 @@ function main() {
     TI_C2A: "APPROVED",
     TI_C2B: "APPROVED",
     TI_C3: "APPROVED",
-    "TI_C4": "APPROVED",
-    "C5": "NOT_AUTHORIZED",
+    TI_C4: "APPROVED",
+    C5: "APPROVED",
     TI_D: "PASS",
-    TI_E: "NOT_AUTHORIZED",
+    TI_E: "APPROVED",
     TI_F: "APPROVED",
-    IMPLEMENTATION: "c2a_ephemeral_plus_c2b_durable_plus_c3_plus_c4",
+    IMPLEMENTATION:
+      "c2a_ephemeral_plus_c2b_durable_plus_c3_plus_c4_plus_c5_plus_e_plus_f",
   };
   console.log(JSON.stringify(out, null, 2));
   console.log(

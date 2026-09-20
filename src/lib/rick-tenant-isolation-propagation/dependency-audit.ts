@@ -16,9 +16,12 @@ const REACH_DENYLIST = [
   "src/lib/rick-business-operations-gate/gate-state.ts",
   "src/lib/rick-dev-orchestrator/auto-approval-policy.ts",
   "src/lib/rick-dev-orchestrator/merge-policy.ts",
+  // Later letters may exist on disk after APPROVE; C2A must still not import them.
   "src/lib/rick-tenant-isolation-cc-views/",
-  "src/lib/rick-tenant-isolation-migration/",
+  "src/lib/rick-tenant-isolation-credential/",
   "src/lib/rick-tenant-isolation-credentials/",
+  "src/lib/rick-tenant-isolation-production/",
+  "src/lib/rick-tenant-isolation-migration/",
   "control-center/migrations/",
 ] as const;
 
@@ -114,9 +117,9 @@ export function auditC2aScope(): {
     }
   }
 
-  // C5 / TI-E dirs must still not exist (C3/C4 APPROVED)
+  // Post C5/E/F APPROVE: those modules MAY exist. Still forbid misnamed / unapproved shells.
+  // C2A isolation is enforced via REACH_DENYLIST (no import reach), not by absent later letters.
   for (const d of [
-    "src/lib/rick-tenant-isolation-cc-views",
     "src/lib/rick-tenant-isolation-migration",
     "src/lib/rick-tenant-isolation-credentials",
   ]) {
@@ -129,6 +132,7 @@ export function auditC2aScope(): {
   return {
     ok,
     C2A_ONLY_BOUNDARY: ok ? "PASS" : "FAIL",
+    // C2B boundary = C2A did not execute durable mutation / illegal reach (same graph).
     C2B_BOUNDARY: ok ? "PASS" : "FAIL",
     DURABLE_MUTATION_EXECUTED: "NO",
     failures,

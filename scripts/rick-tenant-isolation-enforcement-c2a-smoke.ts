@@ -553,7 +553,7 @@ async function main() {
       locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.REAL_TENANT_MUTATIONS_EXECUTED === "NO",
-    "18 letter locks: C2B+C3+C4+C5+E APPROVED; F NOT_AUTHORIZED; TI-D PASS; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
+    "18 letter locks: C2B+C3+C4+C5+E+F APPROVED; BOG CLOSED; Decision D NOT_AUTHORIZED; TENANT_ISOLATION_VERIFIED NO; REAL_TENANT_MUTATIONS NO",
   );
 
   // —— 19 signed cookie claims ——
@@ -914,7 +914,7 @@ async function main() {
   );
   assert(
     locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED",
-    "61 C5 remains locked",
+    "61 C5 APPROVED (Control Center tenant views)",
   );
   assert(
     locks.TI_C2B_DURABLE_PROPAGATION === "APPROVED",
@@ -949,9 +949,10 @@ async function main() {
   );
   assert(
     locks.TI_C2A_EPHEMERAL_PROPAGATION === "APPROVED" &&
-      locks.IMPLEMENTATION_AUTHORIZED_SCOPE === "C2A_AND_C2B_AND_C3_AND_C4" &&
+      locks.IMPLEMENTATION_AUTHORIZED_SCOPE ===
+        "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E_AND_F" &&
       locks.IMPLEMENTATION_STARTED === "YES",
-    "71 C2A APPROVED / IMPLEMENTATION_STARTED YES / scope C2A_AND_C2B_AND_C3",
+    "71 C2A APPROVED / IMPLEMENTATION_STARTED YES / scope C2A..F cumulative",
   );
   assert(
     locks.TI_C1_CONTEXT_FRAMEWORK === "APPROVED" &&
@@ -961,8 +962,8 @@ async function main() {
   );
 
   // —— 73–75 extras (user-required / hardening) ——
+  // Misnamed / unapproved shells must stay absent. Approved later letters MAY exist.
   for (const d of [
-    "src/lib/rick-tenant-isolation-cc-views",
     "src/lib/rick-tenant-isolation-migration",
     "src/lib/rick-tenant-isolation-credentials",
   ]) {
@@ -982,6 +983,24 @@ async function main() {
       path.join(process.cwd(), "src/lib/rick-tenant-isolation-resource-wrappers"),
     ),
     "73c C4 resource-wrappers module present (APPROVED)",
+  );
+  assert(
+    fs.existsSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-isolation-cc-views"),
+    ),
+    "73d C5 cc-views module present (APPROVED)",
+  );
+  assert(
+    fs.existsSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-isolation-credential"),
+    ),
+    "73e E credential module present (APPROVED)",
+  );
+  assert(
+    fs.existsSync(
+      path.join(process.cwd(), "src/lib/rick-tenant-isolation-production"),
+    ),
+    "73f F production module present (APPROVED)",
   );
   assert(
     scope.DURABLE_MUTATION_EXECUTED === "NO" &&
