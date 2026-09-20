@@ -22,7 +22,7 @@ export function parseStrictCanonicalCommit(raw: string | null | undefined): Pars
     return {
       ok: false,
       blocked: true,
-      reason: "MALFORMED_CANONICAL_COMMIT",
+      reason: "CANONICAL_COMMIT_INVALID",
       raw: String(raw ?? ""),
     };
   }
@@ -32,7 +32,7 @@ export function parseStrictCanonicalCommit(raw: string | null | undefined): Pars
     return {
       ok: false,
       blocked: true,
-      reason: "MALFORMED_CANONICAL_COMMIT",
+      reason: "CANONICAL_COMMIT_INVALID",
       raw: String(raw ?? ""),
     };
   }
@@ -59,13 +59,13 @@ export function parseIndependentOriginRemote(
     .replace(/[\r\n]+/g, "")
     .trim();
   if (!remote) {
-    return { ok: false, blocked: true, reason: "ORIGIN_REMOTE_EMPTY", raw: String(raw ?? "") };
+    return { ok: false, blocked: true, reason: "CANONICAL_REMOTE_INVALID", raw: String(raw ?? "") };
   }
   if (/^[0-9a-f]{40}/i.test(remote)) {
     return {
       ok: false,
       blocked: true,
-      reason: "ORIGIN_REMOTE_CONTAMINATED_WITH_SHA",
+      reason: "CANONICAL_REMOTE_INVALID",
       raw: remote,
     };
   }
@@ -75,7 +75,7 @@ export function parseIndependentOriginRemote(
     return {
       ok: false,
       blocked: true,
-      reason: "CANONICAL_REPO_REMOTE_MISMATCH",
+      reason: "CANONICAL_REMOTE_INVALID",
       raw: remote,
     };
   }
@@ -127,15 +127,15 @@ export function bootstrapRepairMarkers(src: string): {
   missing: string[];
 } {
   const required = [
-    "MALFORMED_CANONICAL_COMMIT",
-    "ORIGIN_REMOTE_EMPTY",
+    "CANONICAL_COMMIT_INVALID",
+    "CANONICAL_REMOTE_INVALID",
     "Test-RickExactCommitSha",
     "Invoke-WslText",
     "RedirectStandardOutput",
     "git -c core.quotepath=false archive",
     "CANONICAL_COMMIT =",
     "ORIGIN_REMOTE",
-    "2.0.1-a2",
+    "2.0.2-a2",
     "BLOCKED",
   ];
   const missing = required.filter((m) => !src.includes(m));
@@ -147,8 +147,8 @@ export function separateMetadataCallsPresent(src: string): boolean {
   const hasCombinedPrintf =
     /printf\s+"%s\\n%s\\n"/.test(src) || /printf\s+'%s\\n%s\\n'/.test(src);
   const hasSeparateShaAndRemote =
-    src.includes("MALFORMED_CANONICAL_COMMIT") &&
-    src.includes("ORIGIN_REMOTE_EMPTY") &&
+    src.includes("CANONICAL_COMMIT_INVALID") &&
+    src.includes("CANONICAL_REMOTE_INVALID") &&
     (src.match(/Invoke-WslText/g) || []).length >= 3;
   return hasSeparateShaAndRemote && !hasCombinedPrintf;
 }
