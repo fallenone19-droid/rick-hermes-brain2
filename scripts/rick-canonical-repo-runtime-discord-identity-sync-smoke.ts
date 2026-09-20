@@ -202,7 +202,10 @@ function main() {
     /rick-discord-version-verify\.ps1/.test(syncPs1) &&
       /Write-DiscordRickIdentityInstalledAtomic/.test(syncPs1) &&
       /INSTALLED_PENDING_VERIFICATION/.test(syncPs1) &&
-      /INSTALLED_PENDING_GATEWAY_VERIFICATION/.test(syncPs1),
+      /INSTALLED_PENDING_GATEWAY_VERIFICATION/.test(syncPs1) &&
+      /DISCORD_VERIFIER_PACKAGING_MISSING/.test(syncPs1) &&
+      /VERIFIER_INSTALL_EXISTENCE_CHECK = YES/.test(syncPs1) &&
+      /control-center\\lib\\rick-discord-version-verify\.ps1/.test(syncPs1),
     "T9 sync-hermes installs identity pending + Windows verifier script",
   );
   assert(

@@ -315,6 +315,7 @@
     "smoke:rick-canonical-repo-runtime-slice-a2-wsl-native-wrapper": "npx tsx scripts/rick-canonical-repo-runtime-slice-a2-wsl-native-wrapper-smoke.ts",
     "smoke:rick-canonical-repo-runtime-slice-a3": "npx tsx scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts",
     "smoke:rick-canonical-repo-runtime-discord-identity-sync": "npx tsx scripts/rick-canonical-repo-runtime-discord-identity-sync-smoke.ts",
+    "smoke:rick-canonical-repo-runtime-discord-verifier-packaging": "npx tsx scripts/rick-canonical-repo-runtime-discord-verifier-packaging-smoke.ts",
     "rick:discord-version-verify": "npx tsx scripts/rick-discord-version-verify.ts",
     "rick:ti-c2b-implementation-live-openai-review": "npx tsx scripts/rick-ti-c2b-implementation-live-openai-review.ts",
     "rick:ti-c4-implementation-live-openai-review": "npx tsx scripts/rick-ti-c4-implementation-live-openai-review.ts",
