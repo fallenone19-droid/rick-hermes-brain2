@@ -444,14 +444,7 @@ export function resetGap04AcceptanceForTests(opts?: {
   unlinkDurable?: boolean;
   cwd?: string;
 }): void {
-  implementationAuthorized = false;
-  acceptStatus = "NOT_AUTHORIZED";
-  finalAcceptance = "NOT_ISSUED";
-  tenantIsolationVerifiedFlag = false;
-  issuedAt = null;
-  lastReason = null;
-  durableHydrated = false;
-  syncExternalStamps();
+  // Unlink first so ensureHydrate/sync cannot revive ACCEPT from cwd durable.
   if (opts?.unlinkDurable) {
     const p = gap04AcceptanceStatePath(opts.cwd ?? process.cwd());
     try {
@@ -460,6 +453,15 @@ export function resetGap04AcceptanceForTests(opts?: {
       /* ignore */
     }
   }
+  implementationAuthorized = false;
+  acceptStatus = "NOT_AUTHORIZED";
+  finalAcceptance = "NOT_ISSUED";
+  tenantIsolationVerifiedFlag = false;
+  issuedAt = null;
+  lastReason = null;
+  // Mark hydrated-empty so sync/getters do not re-read a restored cwd file mid-test.
+  durableHydrated = true;
+  syncExternalStamps();
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const residuals = require("./gap03-residuals") as {

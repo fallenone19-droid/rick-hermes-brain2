@@ -68,6 +68,11 @@ import {
   recoveryRollbackTenantSafe,
   monitoringAlertNoCrossTenantLeak,
 } from "@/lib/rick-tenant-isolation-production";
+import {
+  gap04AcceptIssued,
+  hydrateGap04AcceptanceDurableState,
+  isTenantIsolationVerified,
+} from "@/lib/rick-tenant-isolation-verification/gap04-acceptance";
 
 let passed = 0;
 let failed = 0;
@@ -127,13 +132,17 @@ async function main() {
   resetTenancyModeForTests(getTenancyModeAuthority());
   setTenancyModeForTests(getTenancyModeAuthority(), "MULTI_TENANT_ENFORCEMENT");
 
+  hydrateGap04AcceptanceDurableState();
   const locks = fLetterLockStamp();
+  const gap04Yes = gap04AcceptIssued() && isTenantIsolationVerified();
 
-  // F-T01
+  // F-T01 — F letter approved; ACCEPT may be APPROVED after GAP-04
   assert(
     F_AUTHORIZATION === "APPROVE_TI_F_IMPLEMENTATION" &&
       locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED" &&
-      locks.ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED",
+      (gap04Yes
+        ? locks.ACCEPT_TENANT_ISOLATION_VERIFIED === "APPROVED"
+        : locks.ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED"),
     "F-T01 letter lock F APPROVED only after named authorize",
   );
 
@@ -153,12 +162,19 @@ async function main() {
     "F-T03 E fingerprint present (fp-pr-261)",
   );
 
-  // F-T04
+  // F-T04 — F alone does not invent YES; after GAP-04 ACCEPT, YES is expected
   assert(
-    tenantIsolationVerifiedRemainsNo() &&
-      TENANT_ISOLATION_VERIFIED === false &&
-      locks.TENANT_ISOLATION_VERIFIED === "NO",
-    "F-T04 TENANT_ISOLATION_VERIFIED remains NO after F APPROVE alone",
+    gap04Yes
+      ? TENANT_ISOLATION_VERIFIED === true &&
+          locks.TENANT_ISOLATION_VERIFIED === "YES" &&
+          acceptTenantIsolationVerifiedIssued() === true &&
+          fAutoSetsTenantIsolationVerified() === false
+      : tenantIsolationVerifiedRemainsNo() &&
+          TENANT_ISOLATION_VERIFIED === false &&
+          locks.TENANT_ISOLATION_VERIFIED === "NO",
+    gap04Yes
+      ? "F-T04 TENANT_ISOLATION_VERIFIED YES after GAP-04 ACCEPT (F still cannot auto-set)"
+      : "F-T04 TENANT_ISOLATION_VERIFIED remains NO after F APPROVE alone",
   );
 
   // F-T05
@@ -364,23 +380,35 @@ async function main() {
     "F-T23 monitoring/alerting no cross-tenant leak",
   );
 
-  // F-T24 composite evaluator still cannot auto-set YES without acceptance
+  // F-T24 — F never auto-sets YES; composite reflects ACCEPT if issued
   const composite = runFCompositeCheck();
   assert(
-    composite.tenantIsolationVerified === false &&
-      composite.canAutoSetYes === false &&
-      acceptTenantIsolationVerifiedIssued() === false,
-    "F-T24 composite evaluator still cannot auto-set YES without acceptance",
+    composite.canAutoSetYes === false &&
+      fAutoSetsTenantIsolationVerified() === false &&
+      (gap04Yes
+        ? composite.tenantIsolationVerified === true &&
+            acceptTenantIsolationVerifiedIssued() === true
+        : composite.tenantIsolationVerified === false &&
+            acceptTenantIsolationVerifiedIssued() === false),
+    gap04Yes
+      ? "F-T24 composite reflects YES after ACCEPT; F still cannot auto-set"
+      : "F-T24 composite evaluator still cannot auto-set YES without acceptance",
   );
 
-  // F-T25 ACCEPT_TENANT_ISOLATION_VERIFIED absent ⇒ YES forbidden
+  // F-T25 — without ACCEPT, YES forbidden; with ACCEPT, issued path allows confirm
   const yesAttempt = attemptSetTenantIsolationVerifiedYes();
   assert(
-    ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED" &&
-      yesAttempt.ok === false &&
-      yesAttempt.code === "YES_ACCEPTANCE_REQUIRED" &&
-      fAutoSetsTenantIsolationVerified() === false,
-    "F-T25 ACCEPT_TENANT_ISOLATION_VERIFIED absent ⇒ YES forbidden",
+    gap04Yes
+      ? ACCEPT_TENANT_ISOLATION_VERIFIED === "APPROVED" &&
+          yesAttempt.ok === true &&
+          fAutoSetsTenantIsolationVerified() === false
+      : ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED" &&
+          yesAttempt.ok === false &&
+          yesAttempt.code === "YES_ACCEPTANCE_REQUIRED" &&
+          fAutoSetsTenantIsolationVerified() === false,
+    gap04Yes
+      ? "F-T25 ACCEPT issued ⇒ YES confirm allowed; F still no auto-set"
+      : "F-T25 ACCEPT_TENANT_ISOLATION_VERIFIED absent ⇒ YES forbidden",
   );
 
   // F-T26 no live secret rotation without explicit ops
@@ -420,6 +448,8 @@ async function main() {
   clearFStateForTests();
   resetTenancyModeForTests(getTenancyModeAuthority());
 
+  hydrateGap04AcceptanceDurableState();
+  const endLocks = fLetterLockStamp();
   const status = failed === 0 ? "PASS" : "FAIL";
   console.log(`\nF_TEST_STATUS = ${status}`);
   console.log(`PASSED = ${passed}`);
@@ -427,13 +457,22 @@ async function main() {
   console.log(`MISSING_TESTS = ${Math.max(0, 28 - passed - failed)}`);
   console.log(`REQUIRED_TESTS = 28`);
   console.log(`TI_F_STATUS = APPROVED`);
-  console.log(`TENANT_ISOLATION_VERIFIED = NO`);
-  console.log(`ACCEPT_TENANT_ISOLATION_VERIFIED = NOT_AUTHORIZED`);
+  console.log(
+    `TENANT_ISOLATION_VERIFIED = ${isTenantIsolationVerified() ? "YES" : "NO"}`,
+  );
+  console.log(
+    `ACCEPT_TENANT_ISOLATION_VERIFIED = ${ACCEPT_TENANT_ISOLATION_VERIFIED}`,
+  );
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
-  console.log(`LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED`);
-  console.log(`MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO`);
+  console.log(
+    `LIVE_AUTHORITY_DECISION_D = ${endLocks.LIVE_AUTHORITY_DECISION_D}`,
+  );
+  console.log(
+    `MULTI_AGENT_SYSTEM_COMPLETION_STARTED = ${endLocks.MULTI_AGENT_SYSTEM_COMPLETION_STARTED}`,
+  );
   console.log(`LIVE_SECRET_ROTATION = NO`);
   console.log(`AUTHORITY_EXPANSION = NO`);
+  console.log(`GAP_04_ACCEPT_ISSUED = ${gap04AcceptIssued() ? "YES" : "NO"}`);
 
   if (failed > 0 || passed < 28) process.exit(1);
 }
