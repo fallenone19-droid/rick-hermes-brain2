@@ -154,3 +154,13 @@ MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 ```
 NEXT_ACTION = STOP. Stage 1 COMPLETE. Next project priority is Night Shift — do NOT start Night Shift or Multi-Agent in this closeout run. BOG CLOSED. Decision D NOT_AUTHORIZED.
 ```
+
+## Closeout docs PR / OpenAI (pre-bind tip 6e2652f)
+
+```
+CLOSEOUT_PR                        = #308
+OPENAI_DECISION                    = APPROVE
+OPENAI_REVIEW_ID                   = sup_c7da531b7963cdce
+REVIEWED_DIFF_HASH                 = 8f21a6516a096284b3a489455e3a078df890c9a926bf658868c5fcb939cdaf32
+HASH_MATCH                         = PASS
+```

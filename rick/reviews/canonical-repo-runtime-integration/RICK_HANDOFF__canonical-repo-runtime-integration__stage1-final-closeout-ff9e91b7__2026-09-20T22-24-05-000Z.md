@@ -103,3 +103,20 @@ NEXT_ACTION = STOP. Stage 1 COMPLETE. Await separate authorization to start Nigh
 ```
 
 Supporting receipt: `rick/reviews/canonical-repo-runtime-integration/STAGE_1_FINAL_CLOSEOUT.md`
+
+---
+
+## Exact-tip OpenAI bind (tip 6e2652f)
+
+```
+PR = #308
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_c7da531b7963cdce
+REVIEWED_DIFF_HASH = 8f21a6516a096284b3a489455e3a078df890c9a926bf658868c5fcb939cdaf32
+CURRENT_TIP_DIFF_HASH = 8f21a6516a096284b3a489455e3a078df890c9a926bf658868c5fcb939cdaf32
+HASH_MATCH = PASS
+HUMAN_MERGE_REQUIRED = YES
+PR_MERGED = NO
+```
+
+If tip advances after this bind, re-run OpenAI exact-tip review before merge.
