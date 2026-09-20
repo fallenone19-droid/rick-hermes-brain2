@@ -3,7 +3,7 @@
 **Updated:** 2026-09-19 (daytime docs: PROCESS_RESTART capability vs armed; fingerprint catch-up; accounting semantics)  
 **Audience:** Rick / Cursor Night Shift agents  
 **Authority:** Ordinary internal engineering only  
-**Current mode:** `RICK_MODE=NORMAL_DEVELOPMENT` · `NIGHT_SHIFT_ACTIVE=NO` · `NIGHT_SHIFT_TIMER_ARMED=NO`
+**Current mode:** `RICK_MODE=NIGHT_SHIFT` · `NIGHT_SHIFT_ACTIVE=YES` · `NIGHT_SHIFT_TIMER_ARMED=YES` (one-shot session-scoped; HOURLY_POLLING=OFF)
 
 ## Lifecycle
 
@@ -162,7 +162,7 @@ If Origin token lacks merge scope → PARK merge, subscribe, continue.
 Verify tip on main; add completion fingerprint only for ordinary engineering PRs.  
 BOOKKEEPING_ONLY fingerprint PRs are forbidden (`NIGHT_SHIFT_BOOKKEEPING_ONLY_RULE`).
 
-`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,228]` including `fp-pr-228` active-work accounting repair). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set. Morning reconciliation: `#221`–`#224` merges are DONE/reconciled — fingerprint catch-up complete; do **not** invent fingerprints for bookkeeping-only PRs.
+`COMPLETED_FINGERPRINT_REGISTRY.completedPrRange` must equal `[min(fingerprint.pr), max(fingerprint.pr)]` (currently `[129,312]` including `fp-pr-312` inventory tip-ancestor repair). Mirrors under `rick/reviews/night-shift/NIGHT_SHIFT_COMPLETED_FINGERPRINTS.mirror.json` and `.hermes/.../NIGHT_SHIFT_COMPLETED_FINGERPRINTS.json` carry the same range. Closeout-only stamps `#202`/`#204` stay unfingerprinted (BOOKKEEPING_ONLY). `#212` was a continue-branch PR and is not in the fingerprint set. `#309` audit packet remains unfingerprinted (NOT_NS_WORK / open). Live acceptance NS-P81 catch-up fingerprinted `#304`–`#308` + `#310`–`#312`; do **not** invent fingerprints for bookkeeping-only PRs.
 
 ## Tool-name hygiene (ordinary)
 

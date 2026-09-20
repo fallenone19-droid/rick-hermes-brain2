@@ -1,18 +1,97 @@
 {
   "schema": "rick.night-shift.ownership-registry.v1",
-  "updatedAt": "2026-09-20T22:41:36.000Z",
+  "updatedAt": "2026-09-20T23:18:14.095Z",
   "openPrDispositions": [
     {
       "pr": 254,
       "disposition": "NOT_NS_WORK",
-      "evidence": "superseded Windows CC sync by Slice A/A2/A3",
-      "updatedAt": "2026-09-20T22:41:36.000Z"
+      "evidence": "Windows CC sync superseded by Slice A/A2/A3; not NS mutation",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 253,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C4 postmerge docs — do not resurrect Stage 605",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 252,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C4 implementation — wall COMPLETE; PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 248,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C3 decision packet — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 247,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C2B postmerge — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 246,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C2B residual — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 245,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C2B closeout — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 244,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Stage 605 TI-C2B impl — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 98,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "TI-A/B authorization packet — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 65,
+      "disposition": "PARKED_HUMAN",
+      "evidence": "Identity-boundary Stage 1 human review — PARKED_HUMAN",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 64,
+      "disposition": "NOT_NS_WORK",
+      "evidence": "Historical PR #63 closeout chore; not active NS mutation",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
+    },
+    {
+      "pr": 55,
+      "disposition": "NOT_NS_WORK",
+      "evidence": "Autonomous roadmap queue register; Control Center Stage 2 not this NS session",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
     },
     {
       "pr": 309,
       "disposition": "NOT_NS_WORK",
-      "evidence": "docs audit packet branch",
-      "updatedAt": "2026-09-20T22:41:36.000Z"
+      "evidence": "Night Shift current-canon audit docs packet (already dispositioned)",
+      "updatedAt": "2026-09-20T23:18:14.095Z",
+      "sessionId": "night-shift__2026-09-20T23-17-27Z"
     }
   ],
   "branchWorktrees": []
