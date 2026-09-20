@@ -20,6 +20,7 @@ export const APPROVED_FACADE_EXPORTS = [
   "runGap03LiveComposite",
   "gap03LiveCompositePassWithoutYes",
   "authorizeGap03CompositeLivePath",
+  "authorizeGap03ResidualRemediation",
   "assertDependencyGraphIsolated",
   "auditTenantIsolationVerification",
 ] as const;

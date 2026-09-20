@@ -102,6 +102,8 @@ function main() {
   );
 
   // G3-T06 C/D remain SHARED_UNSCOPED (or NOT_CONFIGURED) — NOT RESIDUAL_ACCEPTED
+  // After hermes_tree remediation: rollup is SHARED_BUT_SCOPED; host/flat successors
+  // remain SHARED_UNSCOPED. audit_logs remains SHARED_UNSCOPED.
   for (const id of GAP_03_RESIDUAL_IDS) {
     const c = byId[id];
     const disp = gap03ResidualDisposition(id);
@@ -111,6 +113,15 @@ function main() {
         disp.channelImplemented === true,
       `G3-T06a ${id} disposition PENDING (not human-accepted)`,
     );
+    if (id === "hermes_tree") {
+      assert(
+        !c ||
+          c.classification === "SHARED_BUT_SCOPED" ||
+          c.classification === "NOT_CONFIGURED",
+        `G3-T06b hermes_tree rollup SHARED_BUT_SCOPED after remediation`,
+      );
+      continue;
+    }
     if (!c || c.classification === "NOT_CONFIGURED") {
       assert(true, `G3-T06b ${id} NOT_CONFIGURED ok`);
     } else {
@@ -121,6 +132,21 @@ function main() {
       assert(
         c.classification !== "RESIDUAL_ACCEPTED",
         `G3-T06c ${id} not RESIDUAL_ACCEPTED under APPROVE`,
+      );
+    }
+  }
+  // Successors still unscoped
+  for (const id of [
+    "hermes_host_runtime",
+    "hermes_flat_historical_residue",
+  ] as const) {
+    const c = byId[id];
+    if (!c || c.classification === "NOT_CONFIGURED") {
+      assert(true, `G3-T06d ${id} NOT_CONFIGURED ok`);
+    } else {
+      assert(
+        c.classification === "SHARED_UNSCOPED",
+        `G3-T06d ${id} SHARED_UNSCOPED pending hermes_tree residual`,
       );
     }
   }
@@ -239,13 +265,19 @@ function main() {
   const unscopedResidual = inspectAllSharedComponents().filter(
     (c) =>
       c.classification === "SHARED_UNSCOPED" &&
-      (GAP_03_RESIDUAL_IDS as readonly string[]).includes(c.componentId),
+      ([
+        ...GAP_03_RESIDUAL_IDS,
+        "hermes_host_runtime",
+        "hermes_flat_historical_residue",
+      ] as readonly string[]).includes(c.componentId),
   );
   assert(
     unscopedResidual.length >= 1 ||
       GAP_03_RESIDUAL_IDS.every(
         (id) =>
-          !byId[id] || byId[id]!.classification === "NOT_CONFIGURED",
+          id === "hermes_tree" ||
+          !byId[id] ||
+          byId[id]!.classification === "NOT_CONFIGURED",
       ),
     `G3-T16 residual SHARED_UNSCOPED preserved pending accept (count=${unscopedResidual.length})`,
   );

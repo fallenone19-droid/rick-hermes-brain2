@@ -3,6 +3,9 @@
  * Never mkdir/write/migrate/init/create-on-read.
  * GAP-03: B items → SHARED_BUT_SCOPED; C/D → RESIDUAL_ACCEPTED only after
  * named ACCEPT_GAP_03_RESIDUAL_* (APPROVE alone leaves SHARED_UNSCOPED).
+ * Remediation (APPROVE_GAP_03_RESIDUAL_REMEDIATION_HERMES_TREE_AUDIT_LOGS):
+ * hermes_tree split into managed/legacy/host/flat buckets; audit_logs = hermes
+ * development audits only (CC audits remain under control_center_app_db B).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -13,6 +16,10 @@ import type { SharedComponentInspection, SharedComponentClass } from "./types";
 export const SHARED_COMPONENT_IDS = [
   "control_center_app_db",
   "hermes_tree",
+  "hermes_managed_tenant_memory",
+  "hermes_legacy_unbound",
+  "hermes_host_runtime",
+  "hermes_flat_historical_residue",
   "jobs_task_queues",
   "worker_registries",
   "monitoring_history",
@@ -52,13 +59,26 @@ function readExistingPath(
 export function resolveSharedComponentCandidates(
   cwd = process.cwd(),
 ): Record<SharedComponentId, string[]> {
+  const hermes = path.join(cwd, ".hermes");
   return {
     control_center_app_db: [
       path.join(cwd, "control-center", "data", "app.db"),
       path.join(cwd, "control-center", "app.db"),
       path.join(cwd, ".hermes", "control-center", "app.db"),
     ],
-    hermes_tree: [path.join(cwd, ".hermes")],
+    hermes_tree: [hermes],
+    hermes_managed_tenant_memory: [path.join(hermes, "memory", "tenants")],
+    hermes_legacy_unbound: [path.join(hermes, "memory", "legacy-unbound")],
+    hermes_host_runtime: [
+      path.join(hermes, "skills"),
+      path.join(hermes, "development"),
+      path.join(hermes, "sandbox-work"),
+    ],
+    hermes_flat_historical_residue: [
+      // Prefer a known flat historical workers path when present
+      path.join(hermes, "memory", "workers"),
+      path.join(hermes, "memory", "rick-core.json"),
+    ],
     jobs_task_queues: [
       path.join(cwd, ".hermes", "jobs"),
       path.join(cwd, ".hermes", "queue"),
@@ -78,8 +98,8 @@ export function resolveSharedComponentCandidates(
       path.join(cwd, ".hermes", "recovery"),
     ],
     audit_logs: [
+      // Hermes development audits ONLY — CC DB audits are B via control_center_app_db
       path.join(cwd, ".hermes", "development", "audits"),
-      path.join(cwd, "control-center", "data", "audit.jsonl"),
     ],
     caches: [path.join(cwd, ".hermes", "cache"), path.join(cwd, ".cache")],
     temp_workdirs: [path.join(cwd, ".hermes", "tmp"), path.join(cwd, "tmp")],
@@ -105,6 +125,7 @@ export function resolveSharedComponentCandidates(
  * Base classification by id when path exists.
  * B (stale): SHARED_BUT_SCOPED — logical tenant gates exist (C2B/C3/C4/C5).
  * C/D default: SHARED_UNSCOPED until human residual ACCEPT → RESIDUAL_ACCEPTED.
+ * Remediation split: managed/legacy scoped; host/flat remain unscoped until ACCEPT.
  */
 function classifyExisting(
   id: SharedComponentId,
@@ -119,11 +140,17 @@ function classifyExisting(
     case "control_center_app_db":
     case "memory_stores":
     case "worker_registries":
-      // Packet class B — logically scoped access planes.
+    case "hermes_managed_tenant_memory":
+    case "hermes_legacy_unbound":
+      return "SHARED_BUT_SCOPED";
+    case "hermes_tree":
+      // Rollup only after remediation — not the sole inaccurate catch-all blocker.
+      // Remaining risk lives in hermes_host_runtime + hermes_flat_historical_residue.
       return "SHARED_BUT_SCOPED";
     case "credentials_secrets":
       return "EXTERNAL_VERIFICATION_REQUIRED";
-    case "hermes_tree":
+    case "hermes_host_runtime":
+    case "hermes_flat_historical_residue":
     case "monitoring_history":
     case "recovery_artifacts":
     case "audit_logs":
@@ -139,6 +166,42 @@ function classifyExisting(
     default:
       return "UNKNOWN";
   }
+}
+
+function notesFor(
+  id: SharedComponentId,
+  exists: boolean,
+  classification: SharedComponentClass,
+): string[] {
+  const notes: string[] = [
+    exists
+      ? "READ_EXISTING_STATE only — no create-on-read"
+      : "path absent — returned NOT_CONFIGURED / UNKNOWN without creating",
+  ];
+  if (classification === "SHARED_BUT_SCOPED") {
+    if (id === "hermes_tree") {
+      notes.push(
+        "GAP-03 remediation: hermes_tree is rollup only; see hermes_* bucket components",
+      );
+    } else {
+      notes.push(
+        "GAP-03 B/remediation: logically tenant-scoped (C2B/C3/C4/C5); physical store may be shared",
+      );
+    }
+  } else if (classification === "RESIDUAL_ACCEPTED") {
+    notes.push(
+      "GAP-03 residual accepted under ACCEPT_GAP_03_RESIDUAL_* (not APPROVE alone)",
+    );
+  } else if (id === "audit_logs") {
+    notes.push(
+      "Hermes development audits only — CC audit_events remain under control_center_app_db (B)",
+    );
+  } else if (id === "hermes_host_runtime" || id === "hermes_flat_historical_residue") {
+    notes.push(
+      "GAP-03 remediation split from hermes_tree; residual pending until ACCEPT_GAP_03_RESIDUAL_hermes_tree",
+    );
+  }
+  return notes.filter(Boolean);
 }
 
 export function inspectSharedComponent(
@@ -162,16 +225,7 @@ export function inspectSharedComponent(
     pathOrName: foundPath || candidates[0]!,
     classification,
     sideEffectFree: true,
-    notes: [
-      exists
-        ? "READ_EXISTING_STATE only — no create-on-read"
-        : "path absent — returned NOT_CONFIGURED / UNKNOWN without creating",
-      classification === "SHARED_BUT_SCOPED"
-        ? "GAP-03 B: logically tenant-scoped (C2B/C3/C4/C5); physical store may be shared"
-        : classification === "RESIDUAL_ACCEPTED"
-          ? "GAP-03 residual accepted under ACCEPT_GAP_03_RESIDUAL_* (not APPROVE alone)"
-          : "",
-    ].filter(Boolean),
+    notes: notesFor(id, exists, classification),
     evidence: [
       buildEvidence({
         dimension: "DATA_STORAGE",
