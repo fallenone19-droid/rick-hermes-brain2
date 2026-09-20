@@ -99,6 +99,7 @@ async function main() {
     "scripts/rick-discord-version-verify.ps1",
     "scripts/rick-canonical-repo-runtime-discord-identity-sync-smoke.ts",
     "scripts/rick-canonical-repo-runtime-slice-a-smoke.ts",
+    "scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts",
     "scripts/rick-discord-identity-sync-live-openai-review.ts",
     "control-center/lib/runtime-sync-status.js",
     "package.json",
