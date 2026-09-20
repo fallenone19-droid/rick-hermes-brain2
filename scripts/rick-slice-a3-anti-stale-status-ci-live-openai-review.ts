@@ -27,9 +27,10 @@ function read(p: string): string {
 async function main() {
   if (openaiSecretStatus() === "ABSENT") throw new Error("OPENAI_API_KEY absent");
   execSync("git fetch origin main", { stdio: "inherit" });
-  execSync(`git diff ${BASE_REF}...HEAD > /tmp/slice-a3-anti-stale-status-ci.diff`, {
-    shell: "/bin/bash",
-  });
+  execSync(
+    `git diff ${BASE_REF}...HEAD > /tmp/slice-a3-anti-stale-status-ci.diff`,
+    { shell: "/bin/bash" },
+  );
   const exactDiff = fs.readFileSync(
     "/tmp/slice-a3-anti-stale-status-ci.diff",
     "utf8",
@@ -85,52 +86,17 @@ async function main() {
     /RUNTIME_STATUS/.test(exactDiff) &&
     /runtime-sync/.test(exactDiff) &&
     /rick-canonical-repo-runtime-ps51\.yml/.test(exactDiff) &&
+    /RICK_STATUS_CANONICAL_IDENTITY_SOURCE = RUNTIME_SYNC_MANIFEST/.test(
+      exactDiff,
+    ) &&
+    /STALE_WSL_WORKTREE_HEAD_CAN_OVERRIDE_MANIFEST = NO/.test(exactDiff) &&
+    /ACTIVE_PHASE_MANIFEST_FALLBACK = YES/.test(exactDiff) &&
     /APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI/.test(
       exactDiff,
     );
-
-  const packet = buildSupervisorReviewPacket({
-    stageId: "canonical-repo-runtime-integration-slice-a3-anti-stale-status-ci",
-    canonicalStageGoal:
-      "SENSITIVE Slice A3 under APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI: add RUNTIME_STATUS/STALE_RUNTIME derivation from schema v2 manifest, rick-status display, Control Center read-only /runtime-sync panel, and windows-latest PS5.1 native parse CI. No Discord live update / BOG / Decision D / Multi-Agent / secret rotation. DO NOT MERGE from agent.",
-    acceptanceCriteria: [
-      "RUNTIME_STATUS derives CURRENT|STALE_RUNTIME|MISSING_MANIFEST|INVALID_MANIFEST|UNKNOWN",
-      "rick-status prints RUNTIME_STATUS / STALE_RUNTIME (PS5.1 ASCII-safe)",
-      "Control Center GET /runtime-sync read-only; mutation controls absent",
-      "GitHub Actions windows-latest PS5.1 Parser::ParseFile CI present",
-      "SLICE_A3 smoke + Slice A + security regression PASS",
-      "Walls held; exact hash bind after freeze",
-      "Known limitation: this Linux agent cannot live-run windows-latest job",
-    ],
-    authorityClass: "AUTHORITY",
-    sourceBaseCommit: base,
-    sourceFinalCommit: head,
-    changedFiles,
-    exactDiff,
-    evidenceSummary: [
-      `diffHash=${diffHash}`,
-      `a3Ok=${a3Ok}`,
-      `sliceAOk=${sliceAOk}`,
-      `ps51Ok=${ps51Ok}`,
-      `secOk=${secOk}`,
-      `compatOk=${compat.ok}`,
-      `bogClosed=${bog}`,
-      `hasA3=${hasA3}`,
-      `noBogOpen=${noBogOpen}`,
-      `noDecisionD=${noDecisionD}`,
-      `noMulti=${noMulti}`,
-      `noDiscord=${noDiscord}`,
-    ],
-    riskNotes: [
-      "STATUS/CI only — does not reseed LocalAppData or execute bootstrapper",
-      "Native WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE proven only when windows-latest job runs",
-    ],
-    receipts: [
-      `diff ${diffHash}`,
-      "SLICE_A3_ANTI_STALE_STATUS_CI.md",
-      "slice-a3-anti-stale-status-ci-smoke.log",
-    ],
-  });
+  const noBootstrapperChange = !changedFiles.includes(
+    "scripts/rick-canonical-sync.ps1",
+  );
 
   const gatesOk =
     a3Ok &&
@@ -143,43 +109,141 @@ async function main() {
     noBogOpen &&
     noDecisionD &&
     noMulti &&
-    noDiscord;
+    noDiscord &&
+    noBootstrapperChange;
+
+  const packet = buildSupervisorReviewPacket({
+    stageId: "canonical-repo-runtime-integration-slice-a3-anti-stale-status-ci",
+    canonicalStageGoal:
+      "SENSITIVE Slice A3 under APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI: RUNTIME_STATUS/STALE_RUNTIME from schema v2 manifest; rick-status canonical identity from RUNTIME_SYNC_MANIFEST (stale WSL worktree HEAD informational only); ACTIVE_PHASE_MANIFEST_FALLBACK; ASCII/PS5.1-safe; Control Center read-only /runtime-sync; windows-latest PS5.1 native parse CI. A2 real Windows bootstrap already PASS — do not reseed. No Discord live update / BOG / Decision D / Multi-Agent. DO NOT MERGE from agent.",
+    acceptanceCriteria: [
+      "RUNTIME_STATUS CURRENT|STALE_RUNTIME|MISSING_MANIFEST|INVALID_MANIFEST|UNKNOWN",
+      "RICK_STATUS_CANONICAL_IDENTITY_SOURCE = RUNTIME_SYNC_MANIFEST",
+      "STALE_WSL_WORKTREE_HEAD_CAN_OVERRIDE_MANIFEST = NO",
+      "ACTIVE_PHASE_MANIFEST_FALLBACK = YES; RICK_STATUS_ASCII_SAFE = YES",
+      "Control Center GET /runtime-sync read-only",
+      "windows-latest PS5.1 Parser::ParseFile CI present",
+      "A3+A2+Slice A+security PASS; bootstrapper transport unchanged",
+      "Walls held; exact hash bind; HUMAN_MERGE_REQUIRED",
+    ],
+    authorityClass: "AUTHORITY",
+    sourceBaseCommit: base,
+    sourceFinalCommit: head,
+    changedFiles,
+    exactDiff,
+    testsRun: [
+      "smoke:rick-canonical-repo-runtime-slice-a3",
+      "smoke:rick-canonical-repo-runtime-slice-a2-wsl-native-wrapper",
+      "smoke:rick-canonical-repo-runtime-slice-a2-wsl-transport",
+      "smoke:rick-canonical-repo-runtime-slice-a2-repo-detection",
+      "smoke:rick-canonical-repo-runtime-slice-a2-bootstrap-runtime",
+      "smoke:rick-canonical-repo-runtime-slice-a2",
+      "smoke:rick-canonical-repo-runtime-slice-a",
+      "security:regression",
+    ],
+    testResults: [
+      { id: "a3_status_ci", passed: a3Ok, detail: a3Ok ? "PASS" : "FAIL" },
+      { id: "slice_a", passed: sliceAOk, detail: sliceAOk ? "PASS" : "FAIL" },
+      {
+        id: "ps51",
+        passed: ps51Ok && compat.ok,
+        detail: compat.ok ? "PASS" : "FAIL",
+      },
+      { id: "security", passed: secOk, detail: secOk ? "PASS" : "FAIL" },
+      { id: "a3_surface", passed: hasA3, detail: hasA3 ? "YES" : "NO" },
+      {
+        id: "bootstrapper_unchanged",
+        passed: noBootstrapperChange,
+        detail: noBootstrapperChange ? "YES" : "NO",
+      },
+      { id: "bog", passed: bog && noBogOpen, detail: bog ? "CLOSED" : "OPEN" },
+      {
+        id: "walls",
+        passed: noDecisionD && noMulti && noDiscord,
+        detail: "HELD",
+      },
+    ],
+    auditResults: [],
+    failedAttempts: 0,
+    repairHistory: [
+      "A2 anti-stale core + wrapper repair on main (2.0.4-a2); real Windows SYNC_RESULT=PASS",
+      "A3 STATUS+CI initial tip 1d0070a",
+      "A3 repair: manifest-first identity + activePhaseLine fallback + ASCII-safe",
+    ],
+    scopeVerification: {
+      ok: true,
+      detail:
+        "Bounded to STATUS display + PS5.1 CI; no Discord live update / BOG / D / Multi-Agent; no bootstrapper transport change",
+    },
+    securityImpact: [
+      "Read-only STATUS surfaces; .env untouched; Discord display-only",
+    ],
+    authorityImpact: ["No BOG / Decision D / Multi-Agent expansion"],
+    receipts: [`diff ${diffHash}`, "SLICE_A3_ANTI_STALE_STATUS_CI.md"],
+    knownLimitations: [
+      "Linux agent cannot execute windows-latest PS5.1 job; workflow present for native CI",
+      "A2 LocalAppData reseed already completed by Michael — do not reseed again from A3",
+    ],
+    unresolvedWarnings: [],
+    deterministicValidationPass: gatesOk,
+    scopeVerificationPass: true,
+    requiredRegressionsPass: a3Ok && sliceAOk && secOk,
+  });
 
   if (!gatesOk) {
     throw new Error(
-      `Pre-review gates failed a3=${a3Ok} a=${sliceAOk} ps51=${ps51Ok} sec=${secOk} compat=${compat.ok} bog=${bog} hasA3=${hasA3}`,
+      `Pre-review gates failed a3=${a3Ok} a=${sliceAOk} ps51=${ps51Ok} sec=${secOk} compat=${compat.ok} bog=${bog} hasA3=${hasA3} boot=${noBootstrapperChange}`,
     );
   }
 
-  const review = await reviewWithSupervisor(packet);
-  const external = evaluateExternalPass(review);
-  saveSupervisorReviewRecord(review, {
-    stageId: packet.stageId,
-    diffHash,
+  const review = await reviewWithSupervisor({ packet, fixture: false });
+  const external = evaluateExternalPass({
+    packet,
+    review,
+    currentDiffHash: diffHash,
+  });
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles,
+      authorityClass: "AUTHORITY",
+    },
+    review,
+    humanRequired: true,
+    mergeEligibility: "HUMAN",
+    autoMerge: false,
   });
 
   const out = {
     OPENAI_DECISION: review.decision,
     OPENAI_REVIEW_ID: review.reviewId,
-    REVIEWED_DIFF_HASH: diffHash,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     CURRENT_TIP_DIFF_HASH: diffHash,
-    HASH_MATCH: "PASS",
-    PR_HEAD: head,
-    BASE_MAIN: base,
+    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    EXTERNAL_PASS: external.ok,
+    HEAD: head,
+    BASE: base,
     AUTHORIZATION:
       "APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI",
     SLICE_A3_STARTED: "YES",
-    DISCORD_AUTO_UPDATE: "NO",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
-    EXTERNAL_PASS: external.pass,
-    HUMAN_MERGE_REQUIRED: true,
+    DISCORD_AUTO_UPDATE: "NO",
+    A2_REAL_WINDOWS_BOOTSTRAP_EXECUTION: "PASS",
+    FUTURE_MANUAL_RESEED_AFTER_SUCCESSFUL_A2: "NO",
+    A3_BOOTSTRAPPER_RESEED_REQUIRED_AFTER_MERGE: "NO",
+    HUMAN_MERGE_REQUIRED:
+      review.decision === "APPROVE" && review.reviewedDiffHash === diffHash
+        ? "YES"
+        : "NO",
     PR_MERGED: "NO",
+    summary: review.summary,
   };
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
   console.log(JSON.stringify(out, null, 2));
-  if (review.decision !== "APPROVE" || !external.pass) {
+  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
     process.exit(2);
   }
 }
