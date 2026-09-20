@@ -19,6 +19,9 @@ import {
   verifyDiscordRickVersion,
   writeDiscordRickIdentity,
   discordRickIdentityPath,
+  pathsReferToSameLocation,
+  decideControlCenterSyncAction,
+  normalizeFsPathForCompare,
 } from "../src/lib/rick-canonical-repo-runtime";
 import { createRequire } from "node:module";
 
@@ -228,6 +231,112 @@ function main() {
   assert(
     hrs.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO",
     "T12d Multi-Agent NO",
+  );
+
+  // —— Windows sync self-copy repair (Slice A bounded) ——
+
+  // T13 / T1 — source == destination → safe skip
+  const same = decideControlCenterSyncAction({
+    sourceRoot: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    destRuntime: "C:/Users/falle/OneDrive/Desktop/rick-hermes-brain/",
+  });
+  assert(
+    same.action === "SKIP_SAME_PATH" &&
+      pathsReferToSameLocation(
+        "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+        "c:\\users\\falle\\onedrive\\desktop\\rick-hermes-brain",
+      ),
+    "T13 source==dest → SKIP_SAME_PATH (case/slash normalize)",
+  );
+  assert(
+    syncPs1.includes("Control Center already in runtime location; copy skipped"),
+    "T13b sync-hermes.ps1 emits same-path skip message",
+  );
+  assert(
+    syncPs1.includes("Test-SameRickPath") &&
+      syncPs1.includes("Normalize-RickPath"),
+    "T13c sync-hermes.ps1 has robust path compare",
+  );
+
+  // T14 / T2 — source != destination → COPY preserved
+  const diffPaths = decideControlCenterSyncAction({
+    sourceRoot: "\\\\wsl$\\Ubuntu\\home\\omni\\rick-hermes-brain2",
+    destRuntime: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+  });
+  assert(
+    diffPaths.action === "COPY",
+    "T14 source!=dest → COPY path preserved",
+  );
+  assert(
+    syncPs1.includes("Copy-Item") &&
+      syncPs1.includes("Control Center runtime synced"),
+    "T14b different-path copy path still present in sync-hermes.ps1",
+  );
+
+  // T15 / T3 — .env untouched semantics remain
+  assert(
+    /Keeping existing \.env \(keys untouched\)/.test(syncPs1) &&
+      !/Set-Content.*\.env/.test(syncPs1) &&
+      !/DISCORD_BOT_TOKEN\s*=/.test(syncPs1),
+    "T15 .env untouched / no Discord token write in sync-hermes",
+  );
+
+  // T16 / T4 — authority walls unchanged by repair
+  assert(
+    cert.TENANT_ISOLATION_VERIFIED === "YES" &&
+      hrs.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
+      hrs.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
+      hrs.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO",
+    "T16 walls/cert unchanged",
+  );
+  assert(
+    !/BUSINESS_OPERATIONS_GATE\s*=\s*OPEN/.test(syncPs1) &&
+      !/LIVE_AUTHORITY_DECISION_D\s*=\s*AUTHORIZED/.test(syncPs1) &&
+      !/executeAcceptTenantIsolationVerified/.test(syncPs1),
+    "T16b sync-hermes does not open BOG / D / re-ACCEPT",
+  );
+
+  // T17 / T5 — manifest still written after same-path skip (script order)
+  const skipIdx = syncPs1.indexOf(
+    "Control Center already in runtime location; copy skipped",
+  );
+  const manifestIdx = syncPs1.indexOf("RICK_RUNTIME_SYNC_MANIFEST.json");
+  assert(
+    skipIdx >= 0 && manifestIdx > skipIdx,
+    "T17 manifest write remains after Control Center skip",
+  );
+  // Simulate post-skip manifest write still works
+  const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-manifest-skip-"));
+  const m2 = writeRuntimeSyncManifest(tmp2, {
+    syncedAt: new Date().toISOString(),
+    repoRoot: process.cwd(),
+    brainHead: brainHead.length >= 7 ? brainHead : "1234567abcdef",
+    hermesHome: tmp2,
+    windowsRuntime: tmp2,
+    controlCenterSynced: true,
+    activePhaseLine: current!,
+    soulInstalled: true,
+  });
+  assert(!!readRuntimeSyncManifest(tmp2), "T17b manifest writable after skip semantics");
+  assert(m2.controlCenterSynced === true, "T17c controlCenterSynced true on skip-in-place");
+
+  // T18 / T6 — repeated sync decision remains idempotent
+  const again = decideControlCenterSyncAction({
+    sourceRoot: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    destRuntime: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+  });
+  assert(
+    again.action === "SKIP_SAME_PATH" && again.action === same.action,
+    "T18 repeated same-path decision idempotent",
+  );
+  assert(
+    normalizeFsPathForCompare(
+      "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\",
+    ) ===
+      normalizeFsPathForCompare(
+        "c:/users/falle/onedrive/desktop/rick-hermes-brain",
+      ),
+    "T18b path normalize stable across repeats",
   );
 
   console.log(`\nSLICE_A_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"} (${passed}/${passed + failed})`);
