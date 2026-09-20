@@ -306,6 +306,7 @@
     "smoke:rick-tenant-isolation-enforcement-f": "npx tsx scripts/rick-tenant-isolation-enforcement-f-smoke.ts",
     "smoke:rick-tenant-isolation-gap03-composite-live": "npx tsx scripts/rick-tenant-isolation-gap03-composite-live-smoke.ts",
     "smoke:rick-tenant-isolation-gap03-residual-remediation": "npx tsx scripts/rick-tenant-isolation-gap03-residual-remediation-smoke.ts",
+    "smoke:rick-tenant-isolation-gap04-accept-yes": "npx tsx scripts/rick-tenant-isolation-gap04-accept-yes-smoke.ts",
     "rick:ti-c2b-implementation-live-openai-review": "npx tsx scripts/rick-ti-c2b-implementation-live-openai-review.ts",
     "rick:ti-c4-implementation-live-openai-review": "npx tsx scripts/rick-ti-c4-implementation-live-openai-review.ts",
     "rick:ti-c5-implementation-live-openai-review": "npx tsx scripts/rick-ti-c5-implementation-live-openai-review.ts",

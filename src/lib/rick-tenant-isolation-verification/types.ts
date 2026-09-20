@@ -180,7 +180,8 @@ export type SecretMetadata = {
 
 export type CompositeEvaluation = {
   result: CompositeResult;
-  tenantIsolationVerified: false;
+  /** false until GAP-04 ACCEPT; true only after durable ACCEPT issued. */
+  tenantIsolationVerified: boolean;
   blockingReasons: string[];
   dimensions: DimensionAttestation[];
   sharedComponents: SharedComponentInspection[];

@@ -40,7 +40,15 @@ import {
   F_AUTHORITY_WALL,
   fLetterLockStamp,
   ACCEPT_TENANT_ISOLATION_VERIFIED,
+  refreshAcceptTenantIsolationVerifiedExport,
 } from "./letter-lock";
+import {
+  executeAcceptTenantIsolationVerified,
+  gap04AcceptIssued,
+  getAcceptTenantIsolationVerifiedStatus,
+  hydrateGap04AcceptanceDurableState,
+  ACCEPT_TENANT_ISOLATION_VERIFIED_TOKEN,
+} from "@/lib/rick-tenant-isolation-verification/gap04-acceptance";
 
 export type FDenyCode =
   | "F_NOT_AUTHORIZED"
@@ -240,18 +248,38 @@ export function roleIsNotAuthorityStamp(): true {
   return roleIsNotAuthority();
 }
 
-/** ACCEPT_TENANT_ISOLATION_VERIFIED not issued under F alone. */
-export function acceptTenantIsolationVerifiedIssued(): false {
-  return ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED"
-    ? false
-    : false;
+/** ACCEPT_TENANT_ISOLATION_VERIFIED issued only after GAP-04 durable ACCEPT. */
+export function acceptTenantIsolationVerifiedIssued(): boolean {
+  hydrateGap04AcceptanceDurableState();
+  refreshAcceptTenantIsolationVerifiedExport();
+  return getAcceptTenantIsolationVerifiedStatus() === "APPROVED";
 }
 
 /**
- * Attempt to set YES — always denied without separate acceptance.
+ * Attempt to set YES — denied unless ACCEPT_TENANT_ISOLATION_VERIFIED already
+ * issued (or passed as token via executeAcceptTenantIsolationVerified).
+ * F alone cannot set YES.
  */
-export function attemptSetTenantIsolationVerifiedYes(): FResult {
-  if (ACCEPT_TENANT_ISOLATION_VERIFIED !== "APPROVED") {
+export function attemptSetTenantIsolationVerifiedYes(opts?: {
+  acceptToken?: string;
+}): FResult {
+  hydrateGap04AcceptanceDurableState();
+  refreshAcceptTenantIsolationVerifiedExport();
+  if (opts?.acceptToken) {
+    const exec = executeAcceptTenantIsolationVerified(opts.acceptToken, {
+      persist: false,
+      skipLiveComposite: false,
+    });
+    if (!exec.ok) {
+      return {
+        ok: false,
+        code: "YES_ACCEPTANCE_REQUIRED",
+        detail: `${exec.code}:${exec.detail}`,
+      };
+    }
+    return { ok: true };
+  }
+  if (!gap04AcceptIssued() && ACCEPT_TENANT_ISOLATION_VERIFIED !== "APPROVED") {
     return {
       ok: false,
       code: "YES_ACCEPTANCE_REQUIRED",
@@ -259,17 +287,18 @@ export function attemptSetTenantIsolationVerifiedYes(): FResult {
         "ACCEPT_TENANT_ISOLATION_VERIFIED not issued; F cannot set TENANT_ISOLATION_VERIFIED=YES",
     };
   }
-  // Even if somehow authorized string appeared, TI-B hard wall + const remain false.
-  const refused = setTenantIsolationVerifiedYes(true);
-  if (refused === false) {
+  const confirmed = setTenantIsolationVerifiedYes(true);
+  if (!confirmed) {
     return {
       ok: false,
       code: "YES_ACCEPTANCE_REQUIRED",
       detail: "composite/API refuse YES",
     };
   }
-  return { ok: false, code: "YES_ACCEPTANCE_REQUIRED", detail: "unreachable" };
+  return { ok: true };
 }
+
+void ACCEPT_TENANT_ISOLATION_VERIFIED_TOKEN;
 
 export function assertBogClosed(): FResult {
   if (BUSINESS_OPERATIONS_GATE_STATE !== "CLOSED") {
@@ -615,26 +644,30 @@ export function currentTenancyMode(): string {
 // —— Certification / composite ——
 
 export function runFCompositeCheck(): {
-  tenantIsolationVerified: false;
-  canAutoSetYes: false;
+  tenantIsolationVerified: boolean;
+  canAutoSetYes: boolean;
   result: string;
 } {
+  hydrateGap04AcceptanceDurableState();
   const evalResult = evaluateComposite({
     dimensions: dimensionMapFromStatuses({}),
-    notes: ["TI-F certification check — cannot auto-set YES"],
+    notes: ["TI-F certification check — cannot auto-set YES without ACCEPT"],
   });
   return {
-    tenantIsolationVerified: false,
+    tenantIsolationVerified: evalResult.tenantIsolationVerified === true,
     canAutoSetYes: false,
     result: String(evalResult.result),
   };
 }
 
 export function tenantIsolationVerifiedRemainsNo(): boolean {
+  hydrateGap04AcceptanceDurableState();
+  refreshAcceptTenantIsolationVerifiedExport();
   return (
     TENANT_ISOLATION_VERIFIED === false &&
     fLetterLockStamp().TENANT_ISOLATION_VERIFIED === "NO" &&
-    fAutoSetsTenantIsolationVerified() === false
+    fAutoSetsTenantIsolationVerified() === false &&
+    !gap04AcceptIssued()
   );
 }
 

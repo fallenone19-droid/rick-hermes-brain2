@@ -120,6 +120,16 @@ export function enforceBusinessOperationGate(
   };
 }
 
-export function tenantIsolationVerified(): false {
-  return false;
+export function tenantIsolationVerified(): boolean {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const gap04 = require("@/lib/rick-tenant-isolation-verification/gap04-acceptance") as {
+      isTenantIsolationVerified?: () => boolean;
+      hydrateGap04AcceptanceDurableState?: () => void;
+    };
+    gap04.hydrateGap04AcceptanceDurableState?.();
+    return gap04.isTenantIsolationVerified?.() === true;
+  } catch {
+    return false;
+  }
 }

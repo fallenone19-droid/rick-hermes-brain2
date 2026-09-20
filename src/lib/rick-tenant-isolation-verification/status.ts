@@ -1,7 +1,11 @@
 /**
- * Status helpers — TI-B never yields live TENANT_ISOLATION_VERIFIED=YES.
+ * Status helpers — TENANT_ISOLATION_VERIFIED stays false until GAP-04 ACCEPT.
  */
 import type { TenantDimensionStatus } from "./types";
+import {
+  hydrateGap04AcceptanceDurableState,
+  isTenantIsolationVerified,
+} from "./gap04-acceptance";
 
 export const COMPOSITE_BLOCKING_STATUSES: ReadonlySet<TenantDimensionStatus> =
   new Set([
@@ -43,11 +47,21 @@ export function fixturePassCannotCertifyLive(
   );
 }
 
-/** Public API hard wall — always false. */
-export function tenantIsolationVerifiedAlwaysNo(): false {
-  return false;
+/**
+ * Historical name: returns `false` while YES is not issued.
+ * After GAP-04 ACCEPT, returns `true` (verified) so callers checking
+ * `AlwaysNo() === false` correctly detect that YES is no longer forced.
+ */
+export function tenantIsolationVerifiedAlwaysNo(): boolean {
+  hydrateGap04AcceptanceDurableState();
+  return isTenantIsolationVerified();
 }
 
-export function cannotSetTenantIsolationVerifiedYes(_attempt?: unknown): false {
-  return false;
+export function cannotSetTenantIsolationVerifiedYes(_attempt?: unknown): boolean {
+  void _attempt;
+  hydrateGap04AcceptanceDurableState();
+  // Public refuse unless acceptance already issued (executor owns the flip).
+  return isTenantIsolationVerified();
 }
+
+export { isTenantIsolationVerified };

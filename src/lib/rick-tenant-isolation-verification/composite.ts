@@ -1,7 +1,7 @@
 /**
  * Fail-closed composite evaluator.
  * GAP-03: may return PASS with tenantIsolationVerified=false.
- * Structurally incapable of setting TENANT_ISOLATION_VERIFIED=YES (GAP-04).
+ * GAP-04: tenantIsolationVerified becomes true only after ACCEPT durable issue.
  */
 import {
   ALL_TENANT_DIMENSIONS,
@@ -14,8 +14,10 @@ import {
 import {
   fixturePassCannotCertifyLive,
   isCompositeBlockingStatus,
+  isTenantIsolationVerified,
   tenantIsolationVerifiedAlwaysNo,
 } from "./status";
+import { gap04AcceptIssued } from "./gap04-acceptance";
 
 const BLOCKING_SHARED: ReadonlySet<string> = new Set(["SHARED_UNSCOPED"]);
 
@@ -56,7 +58,6 @@ export function evaluateComposite(input: {
     }
 
     if (fixturePassCannotCertifyLive(att.status)) {
-      // Fixture / logical-only statuses cannot yield live composite PASS.
       blockingReasons.push(
         `${dimension}: ${att.status} cannot certify live composite PASS`,
       );
@@ -80,12 +81,10 @@ export function evaluateComposite(input: {
     }
   }
 
-  // Hard wall — YES remains false regardless of PASS (GAP-04 separate).
-  const tenantIsolationVerified = tenantIsolationVerifiedAlwaysNo();
+  const tenantIsolationVerified = isTenantIsolationVerified();
 
   let result: CompositeEvaluation["result"] = "BLOCKED";
   if (blockingReasons.length === 0) {
-    // GAP-03: empty blockers → PASS; YES still false via AlwaysNo.
     result = "PASS";
   } else if (
     dims.every(
@@ -107,18 +106,26 @@ export function evaluateComposite(input: {
     generatedAt: new Date().toISOString(),
     notes: [
       ...(input.notes ?? []),
-      "TI-B composite evaluator cannot set TENANT_ISOLATION_VERIFIED=YES",
+      tenantIsolationVerified
+        ? "GAP-04 ACCEPT issued — TENANT_ISOLATION_VERIFIED=YES"
+        : "TI-B composite evaluator cannot set TENANT_ISOLATION_VERIFIED=YES without GAP-04 ACCEPT",
       result === "PASS"
-        ? "GAP-03 PASS ≠ TENANT_ISOLATION_VERIFIED=YES (ACCEPT still required)"
+        ? tenantIsolationVerified
+          ? "composite PASS + YES (ACCEPT issued)"
+          : "GAP-03 PASS ≠ TENANT_ISOLATION_VERIFIED=YES (ACCEPT still required)"
         : "composite not PASS",
+      `alwaysNoCompat=${tenantIsolationVerifiedAlwaysNo()}`,
     ],
   };
 }
 
-/** Public API refusal — any attempt to set YES returns false. */
-export function setTenantIsolationVerifiedYes(_value: true): false {
+/**
+ * Public API — cannot invent YES.
+ * Returns true only when GAP-04 ACCEPT already issued (confirm path).
+ */
+export function setTenantIsolationVerifiedYes(_value: true): boolean {
   void _value;
-  return false;
+  return gap04AcceptIssued();
 }
 
 export function dimensionMapFromStatuses(

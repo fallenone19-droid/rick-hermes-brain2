@@ -24,6 +24,7 @@ export * from "./gap03-hermes-read-guard";
 export * from "./gap03-audit-remediation";
 export * from "./gap03-flat-historical-auth";
 export * from "./gap03-flat-historical-remediation";
+export * from "./gap04-acceptance";
 export {
   buildTenantIsolationReport,
   reportContainsSecrets,
