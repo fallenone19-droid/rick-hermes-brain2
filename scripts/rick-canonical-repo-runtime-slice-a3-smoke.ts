@@ -307,6 +307,148 @@ function main() {
       server.includes("RUNTIME SYNC STATUS is read-only"),
     "T16 CC runtime-sync read-only",
   );
+  assert(
+    /postActionEndpoints:\s*\[\s*\]/.test(cc),
+    "T16b runtime-sync postActionEndpoints empty in source",
+  );
+  // Auth gate: /runtime-sync is behind requireAuth (no public bypass)
+  assert(
+    /if \(!requireAuth\(req, res\)\) return;/.test(server) &&
+      server.indexOf("if (!requireAuth(req, res)) return;") <
+        server.indexOf('p === "/runtime-sync"'),
+    "T16c RUNTIME_SYNC_AUTH_GATE_PRESERVED",
+  );
+  console.log("RUNTIME_SYNC_AUTH_GATE_PRESERVED = YES");
+  console.log("RUNTIME_SYNC_POST_ACTION_ENDPOINTS = NONE");
+
+  // T16d–T16g: UTF-8 BOM tolerance (Windows PowerShell EF BB BF + '{')
+  // ROOT_CAUSE = UTF8_BOM_FROM_WINDOWS_POWERSHELL_MANIFEST_CAUSES_NODE_JSON_PARSE_FAILURE
+  const {
+    loadRuntimeSyncManifest,
+    runtimeSyncManifestCandidates,
+    RUNTIME_SYNC_MANIFEST_FILENAME,
+  } = require("../control-center/lib/runtime-sync-status.js");
+  const bomTmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-a3-bom-"));
+  const bomManifestPath = path.join(bomTmp, RUNTIME_SYNC_MANIFEST_FILENAME);
+  const validBody = {
+    schemaVersion: 2,
+    stage: "CANONICAL_REPO_RUNTIME_INTEGRATION",
+    ...sampleV2(commitA),
+  };
+  const validJson = JSON.stringify(validBody, null, 2);
+  // Exact Windows-observed first bytes: EF BB BF 7B
+  const bomPrefix = Buffer.from([0xef, 0xbb, 0xbf]);
+  fs.writeFileSync(
+    bomManifestPath,
+    Buffer.concat([bomPrefix, Buffer.from(validJson, "utf8")]),
+  );
+  const first4 = [...fs.readFileSync(bomManifestPath).subarray(0, 4)];
+  assert(
+    first4[0] === 239 &&
+      first4[1] === 187 &&
+      first4[2] === 191 &&
+      first4[3] === 123,
+    "T16d BOM fixture first bytes EF BB BF 7B",
+  );
+  // Prove naive JSON.parse still fails on BOM text (root-cause still real)
+  let naiveFails = false;
+  try {
+    JSON.parse(fs.readFileSync(bomManifestPath, "utf8"));
+  } catch {
+    naiveFails = true;
+  }
+  assert(naiveFails, "T16d2 naive JSON.parse fails on BOM (root cause intact)");
+
+  const prevLocal = process.env.LOCALAPPDATA;
+  const prevWinRt = process.env.RICK_WINDOWS_RUNTIME;
+  delete process.env.LOCALAPPDATA;
+  delete process.env.RICK_WINDOWS_RUNTIME;
+  const bomLoaded = loadRuntimeSyncManifest({ rickRoot: bomTmp });
+  const bomOk =
+    bomLoaded.path === bomManifestPath &&
+    bomLoaded.manifest?.schemaVersion === 2 &&
+    bomLoaded.manifest?.canonicalCommit === commitA;
+  assert(
+    bomOk,
+    "T16e RUNTIME_SYNC_MANIFEST_UTF8_BOM_ACCEPTED / BOM_MANIFEST_LOADER_FOUND",
+  );
+  console.log(
+    `RUNTIME_SYNC_MANIFEST_UTF8_BOM_ACCEPTED = ${bomOk ? "YES" : "NO"}`,
+  );
+  console.log(`BOM_MANIFEST_LOADER_FOUND = ${bomOk ? "YES" : "NO"}`);
+
+  // Place normal file as the only candidate by using a fresh empty root
+  const normalTmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-a3-bom-n-"));
+  fs.writeFileSync(
+    path.join(normalTmp, RUNTIME_SYNC_MANIFEST_FILENAME),
+    validJson,
+    "utf8",
+  );
+  const normalLoaded = loadRuntimeSyncManifest({ rickRoot: normalTmp });
+  const normalOk =
+    normalLoaded.manifest?.schemaVersion === 2 &&
+    normalLoaded.manifest?.canonicalCommit === commitA;
+  assert(normalOk, "T16f RUNTIME_SYNC_MANIFEST_NORMAL_UTF8_ACCEPTED");
+  console.log(
+    `RUNTIME_SYNC_MANIFEST_NORMAL_UTF8_ACCEPTED = ${normalOk ? "YES" : "NO"}`,
+  );
+
+  const badTmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-a3-bom-bad-"));
+  fs.writeFileSync(
+    path.join(badTmp, RUNTIME_SYNC_MANIFEST_FILENAME),
+    Buffer.concat([bomPrefix, Buffer.from("{not-json", "utf8")]),
+  );
+  const badLoaded = loadRuntimeSyncManifest({ rickRoot: badTmp });
+  const badOk = badLoaded.path === null && badLoaded.manifest === null;
+  assert(badOk, "T16g RUNTIME_SYNC_MANIFEST_MALFORMED_JSON_NOT_ACCEPTED");
+  console.log(
+    `RUNTIME_SYNC_MANIFEST_MALFORMED_JSON_NOT_ACCEPTED = ${badOk ? "YES" : "NO"}`,
+  );
+
+  // Candidate order / LocalAppData + Windows runtime paths preserved
+  process.env.LOCALAPPDATA = "C:\\Users\\falle\\AppData\\Local";
+  process.env.RICK_WINDOWS_RUNTIME =
+    "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain";
+  const cands = runtimeSyncManifestCandidates({ rickRoot: "/tmp/rick-root" });
+  const hermesCand = path.join(
+    process.env.LOCALAPPDATA,
+    "hermes",
+  );
+  assert(
+    cands.some((c) => c.replace(/\\/g, "/").endsWith("/hermes") || c === hermesCand),
+    "T16h LOCALAPPDATA_HERMES_MANIFEST_CANDIDATE",
+  );
+  assert(
+    cands.includes(path.resolve(process.env.RICK_WINDOWS_RUNTIME)),
+    "T16i RICK_WINDOWS_RUNTIME_MANIFEST_CANDIDATE",
+  );
+  const idxWin = cands.findIndex(
+    (c) => c === path.resolve(process.env.RICK_WINDOWS_RUNTIME),
+  );
+  const idxHermes = cands.findIndex(
+    (c) =>
+      c === hermesCand ||
+      c.replace(/\\/g, "/").endsWith("/AppData/Local/hermes"),
+  );
+  assert(
+    idxWin >= 0 && idxHermes >= 0 && idxWin < idxHermes,
+    "T16j MANIFEST_CANDIDATE_ORDER_REGRESSION",
+  );
+  console.log("LOCALAPPDATA_HERMES_MANIFEST_CANDIDATE = YES");
+  console.log("RICK_WINDOWS_RUNTIME_MANIFEST_CANDIDATE = YES");
+  console.log("MANIFEST_CANDIDATE_ORDER_REGRESSION = PASS");
+  if (prevLocal === undefined) delete process.env.LOCALAPPDATA;
+  else process.env.LOCALAPPDATA = prevLocal;
+  if (prevWinRt === undefined) delete process.env.RICK_WINDOWS_RUNTIME;
+  else process.env.RICK_WINDOWS_RUNTIME = prevWinRt;
+  // cleanup temp dirs (best-effort)
+  try {
+    fs.rmSync(bomTmp, { recursive: true, force: true });
+    fs.rmSync(normalTmp, { recursive: true, force: true });
+    fs.rmSync(badTmp, { recursive: true, force: true });
+  } catch {
+    /* ignore */
+  }
 
   // T17 bootstrapper transport untouched vs main
   const bootDiff = execSync(

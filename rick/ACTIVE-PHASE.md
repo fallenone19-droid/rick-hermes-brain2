@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration SLICE_A3=CC_LAUNCHER_SQLITE_SMOKE_REPAIR tenantIsolation=YES bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A3_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
+Current: canonical-repo-runtime-integration SLICE_A3=CC_UTF8_BOM_MANIFEST_READER_REPAIR tenantIsolation=YES bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A3_BOM_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A3 CC launcher sqlite smoke repair** (missing `)` in `start-control-center.ps1` node:sqlite check); A3 STATUS already merged (PR #296 / `da30dbe`); Windows rick-status CURRENT proven; Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
+**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A3 CC UTF-8 BOM manifest reader repair** (PowerShell EF BB BF causes Node JSON.parse MISSING_MANIFEST on `/runtime-sync`); launcher sqlite fix already on main (PR #298 / `3a235ac`); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
 **Updated:** 2026-09-20
 
 ## Books status (canonical)

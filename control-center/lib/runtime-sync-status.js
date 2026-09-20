@@ -26,7 +26,10 @@ export const RUNTIME_SYNC_MUTATION_CONTROLS_FORBIDDEN = [
 function tryReadJson(filePath) {
   try {
     if (!fs.existsSync(filePath)) return null;
-    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+    // Windows PowerShell writers may emit UTF-8 BOM (EF BB BF).
+    // Node JSON.parse rejects a leading U+FEFF - strip exactly one leading BOM.
+    const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+    return JSON.parse(raw);
   } catch {
     return null;
   }
