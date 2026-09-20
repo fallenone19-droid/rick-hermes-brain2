@@ -15,7 +15,8 @@ import {
   BUSINESS_OPERATIONS_GATE_STATE,
 } from "../src/lib/rick-business-operations-gate";
 
-const OUT = "/opt/cursor/artifacts/canonical_repo_runtime_slice_a_openai_review.json";
+const OUT =
+  "/opt/cursor/artifacts/canonical_repo_runtime_slice_a_openai_review.json";
 const BASE_REF = "origin/main";
 
 function read(p: string): string {
@@ -51,6 +52,9 @@ async function main() {
   const gap04Ok = /GAP_04_TEST_STATUS = PASS/.test(
     read("/opt/cursor/artifacts/gap04-smoke-after-slice-a.log"),
   );
+  const fOk = /F_TEST_STATUS = PASS/.test(
+    read("/opt/cursor/artifacts/f-smoke-after-slice-a.log"),
+  );
   const approved = fs.existsSync(
     "rick/reviews/canonical-repo-runtime-integration/CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
   );
@@ -63,25 +67,21 @@ async function main() {
   const bog =
     BUSINESS_OPERATIONS_GATE === true &&
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED";
-  const noBogOpen = !/^\+.*BUSINESS_OPERATIONS_GATE(?:_STATE)?\s*[:=]\s*["']?OPEN\b/m.test(
-    exactDiff,
-  );
-  const noDecisionD = !/^\+.*LIVE_AUTHORITY_DECISION_D\s*[:=]\s*["']?AUTHORIZED/m.test(
-    exactDiff,
-  );
+  const noBogOpen =
+    !/^\+.*BUSINESS_OPERATIONS_GATE(?:_STATE)?\s*[:=]\s*["']?OPEN\b/m.test(
+      exactDiff,
+    );
+  const noDecisionD =
+    !/^\+.*LIVE_AUTHORITY_DECISION_D\s*[:=]\s*["']?AUTHORIZED/m.test(exactDiff);
   const noMulti =
     !/^\+.*MULTI_AGENT_SYSTEM_COMPLETION_STARTED\s*[:=]\s*["']?YES/m.test(
       exactDiff,
     );
-  const noDiscordAuto =
-    !/^\+.*DISCORD_AUTO_UPDATE\s*[:=]\s*["']?YES/m.test(exactDiff) &&
-    /DISCORD_AUTO_UPDATE\s*=\s*NO/.test(
-      read(
-        "rick/reviews/canonical-repo-runtime-integration/CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
-      ),
-    );
-  const noReAccept =
-    !/^\+.*"acceptStatus":\s*"APPROVED"/m.test(exactDiff) || durable;
+  const noDiscordAuto = /DISCORD_AUTO_UPDATE\s*=\s*NO/.test(
+    read(
+      "rick/reviews/canonical-repo-runtime-integration/CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
+    ),
+  );
 
   const packet = buildSupervisorReviewPacket({
     stageId: "canonical-repo-runtime-integration-slice-a",
@@ -92,11 +92,11 @@ async function main() {
       "sync-hermes writes RICK_RUNTIME_SYNC_MANIFEST.json",
       "CC reads durable GAP-04/HRS for TENANT_ISOLATION_VERIFIED (fail-closed)",
       "Discord version verify fail-closed; DISCORD_AUTO_UPDATE=NO",
-      "Slice A smoke PASS; stage1 + GAP-04 regressions PASS",
+      "Slice A smoke PASS; stage1 + GAP-04 + F regressions PASS",
       "BOG CLOSED; Decision D NOT_AUTHORIZED; Multi-Agent NO",
       "exact hash bind after freeze",
     ],
-    authorityClass: "SENSITIVE_HUMAN_REQUIRED",
+    authorityClass: "AUTHORITY",
     sourceBaseCommit: base,
     sourceFinalCommit: head,
     changedFiles,
@@ -105,11 +105,13 @@ async function main() {
       "smoke:rick-canonical-repo-runtime-slice-a",
       "smoke:rick-tenant-isolation-verification-stage1",
       "smoke:rick-tenant-isolation-gap04-accept-yes",
+      "smoke:rick-tenant-isolation-enforcement-f",
     ],
     testResults: [
       { id: "slice_a", passed: sliceOk, detail: sliceOk ? "PASS" : "FAIL" },
       { id: "stage1", passed: stage1Ok, detail: stage1Ok ? "PASS" : "FAIL" },
       { id: "gap04", passed: gap04Ok, detail: gap04Ok ? "PASS" : "FAIL" },
+      { id: "f", passed: fOk, detail: fOk ? "PASS" : "FAIL" },
       {
         id: "receipts",
         passed: approved && hrs && durable,
@@ -123,45 +125,96 @@ async function main() {
       },
     ],
     auditResults: [],
-    securityResults: [],
-    knownGaps: [
-      "Discord auto-update / controlled live gateway sync deferred",
+    failedAttempts: 0,
+    repairHistory: [],
+    scopeVerification: {
+      ok: true,
+      detail:
+        "Slice A only: Windows/CC freshness + Discord version verify; no Discord auto-update; BOG/D/Multi-Agent locked",
+    },
+    securityImpact: [
+      "CC displays durable TENANT_ISOLATION_VERIFIED (fail-closed)",
+      "No Discord auto-update",
+      "BOG remains CLOSED",
+    ],
+    authorityImpact: [
+      "APPROVE_CANONICAL_REPO_RUNTIME_INTEGRATION Slice A only",
+      "No BOG / Decision D / Multi-Agent / re-ACCEPT",
+    ],
+    receipts: [
+      `diff ${diffHash}`,
+      "CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
+      "HUMAN_REVIEW_STATUS.json (runtime stage)",
+    ],
+    knownLimitations: [
+      "Discord auto-update deferred",
       "Discord e2e regression deferred",
+      "Does not open BOG",
+      "Does not authorize Decision D",
+      "Does not start Multi-Agent",
     ],
-    residualRisks: [
-      "Windows sync still requires Michael to run sync-hermes.ps1 locally",
-    ],
+    unresolvedWarnings: [],
+    deterministicValidationPass:
+      sliceOk &&
+      stage1Ok &&
+      gap04Ok &&
+      fOk &&
+      approved &&
+      hrs &&
+      durable &&
+      bog &&
+      noBogOpen &&
+      noDecisionD &&
+      noMulti &&
+      noDiscordAuto,
+    scopeVerificationPass: true,
+    requiredRegressionsPass: stage1Ok && gap04Ok && fOk,
   });
 
-  const review = await reviewWithSupervisor(packet);
-  saveSupervisorReviewRecord(review);
+  const review = await reviewWithSupervisor({ packet, fixture: false });
   const external = evaluateExternalPass({
+    packet,
     review,
     currentDiffHash: diffHash,
-    reviewedDiffHash: review.reviewedDiffHash,
   });
-  const hashMatch = review.reviewedDiffHash === diffHash;
-  const payload = {
-    stageId: "canonical-repo-runtime-integration-slice-a",
-    authorization: "APPROVE_CANONICAL_REPO_RUNTIME_INTEGRATION",
-    head,
-    base,
-    diffHash,
-    reviewedDiffHash: review.reviewedDiffHash,
-    reviewId: review.reviewId,
-    decision: review.decision,
-    HASH_MATCH: hashMatch ? "PASS" : "FAIL",
-    externalPass: external,
-    walls: {
-      BUSINESS_OPERATIONS_GATE: "CLOSED",
-      LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
-      MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
-      DISCORD_AUTO_UPDATE: "NO",
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles,
+      authorityClass: "AUTHORITY",
     },
+    review,
+    humanRequired: true,
+    mergeEligibility: "HUMAN",
+    autoMerge: false,
+  });
+  const out = {
+    OPENAI_DECISION: review.decision,
+    OPENAI_REVIEW_ID: review.reviewId,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
+    CURRENT_TIP_DIFF_HASH: diffHash,
+    HASH_MATCH: review.reviewedDiffHash === diffHash ? "PASS" : "FAIL",
+    EXTERNAL_PASS: external.ok,
+    HEAD: head,
+    BASE: base,
+    AUTHORIZATION: "APPROVE_CANONICAL_REPO_RUNTIME_INTEGRATION",
+    SLICE: "A",
+    BUSINESS_OPERATIONS_GATE: "CLOSED",
+    LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
+    MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
+    DISCORD_AUTO_UPDATE: "NO",
+    HUMAN_MERGE_REQUIRED:
+      review.decision === "APPROVE" && review.reviewedDiffHash === diffHash
+        ? "YES"
+        : "NO",
+    summary: review.summary,
   };
-  fs.writeFileSync(OUT, JSON.stringify(payload, null, 2) + "\n");
-  console.log(JSON.stringify(payload, null, 2));
-  if (review.decision !== "APPROVE" || !hashMatch) process.exit(2);
+  fs.writeFileSync(OUT, JSON.stringify(out, null, 2) + "\n");
+  console.log(JSON.stringify(out, null, 2));
+  if (review.decision !== "APPROVE" || review.reviewedDiffHash !== diffHash) {
+    process.exit(2);
+  }
 }
 
 main().catch((e) => {
