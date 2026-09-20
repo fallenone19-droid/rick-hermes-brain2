@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-09-20T13:42:07.925Z",
+  "issuedAt": "2026-09-20T13:42:07.925Z",
+  "authorization": "ACCEPT_TENANT_ISOLATION_VERIFIED",
+  "reason": "Michael ACCEPT_TENANT_ISOLATION_VERIFIED",
+  "acceptStatus": "APPROVED",
+  "finalAcceptance": "ISSUED",
+  "tenantIsolationVerified": "YES",
+  "preconditions": {
+    "C1": "PASS",
+    "C2A": "PASS",
+    "C2B": "PASS",
+    "C3": "PASS",
+    "C4": "PASS",
+    "C5": "PASS_DONE",
+    "D6": "PASS_CLOSED",
+    "E": "PASS_DONE",
+    "F": "PASS_DONE",
+    "GAP_01": "CLOSED",
+    "GAP_02": "CLOSED",
+    "GAP_03_COMPOSITE": "PASS",
+    "LIVE_COMPOSITE_EVIDENCE": "PASS",
+    "LIVE_SHARED_UNSCOPED_BLOCKERS": "NONE",
+    "SECURITY_REGRESSION": "PASS"
+  },
+  "walls": {
+    "BUSINESS_OPERATIONS_GATE": "CLOSED",
+    "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
+    "MULTI_AGENT_SYSTEM_COMPLETION_STARTED": "NO",
+    "AUTHORITY_EXPANSION": "NO",
+    "LIVE_SECRET_ROTATION": "NO",
+    "GAP_04_IMPLEMENTATION_AUTHORIZED": "YES"
+  }
+}

@@ -29,6 +29,12 @@ import {
   BUSINESS_OPERATIONS_GATE_STATE,
   TENANT_ISOLATION_VERIFIED,
 } from "../src/lib/rick-business-operations-gate";
+import {
+  gap04AcceptIssued,
+  hydrateGap04AcceptanceDurableState,
+  isTenantIsolationVerified,
+} from "../src/lib/rick-tenant-isolation-verification/gap04-acceptance";
+import { ACCEPT_TENANT_ISOLATION_VERIFIED } from "../src/lib/rick-tenant-isolation-production/letter-lock";
 
 let passed = 0;
 let failed = 0;
@@ -228,19 +234,34 @@ function main() {
     live.evaluation.result === "PASS",
     "G3-T09b evaluation.result PASS after min-live residual ACCEPT",
   );
+  hydrateGap04AcceptanceDurableState();
+  const gap04Yes = gap04AcceptIssued() && isTenantIsolationVerified();
   assert(
-    live.evaluation.tenantIsolationVerified === false,
-    "G3-T10 tenantIsolationVerified false",
+    gap04Yes
+      ? live.evaluation.tenantIsolationVerified === true
+      : live.evaluation.tenantIsolationVerified === false,
+    gap04Yes
+      ? "G3-T10 tenantIsolationVerified true after GAP-04 ACCEPT"
+      : "G3-T10 tenantIsolationVerified false",
   );
   assert(
-    TENANT_ISOLATION_VERIFIED === false &&
-      live.walls.TENANT_ISOLATION_VERIFIED === "NO",
-    "G3-T11 TENANT_ISOLATION_VERIFIED const NO",
+    gap04Yes
+      ? TENANT_ISOLATION_VERIFIED === true &&
+          isTenantIsolationVerified() === true
+      : TENANT_ISOLATION_VERIFIED === false &&
+          live.walls.TENANT_ISOLATION_VERIFIED === "NO",
+    gap04Yes
+      ? "G3-T11 TENANT_ISOLATION_VERIFIED YES after GAP-04 ACCEPT"
+      : "G3-T11 TENANT_ISOLATION_VERIFIED const NO",
   );
   assert(
-    setTenantIsolationVerifiedYes(true) === false &&
-      live.walls.setYesRefused === true,
-    "G3-T12 setYes refused",
+    gap04Yes
+      ? setTenantIsolationVerifiedYes(true) === true
+      : setTenantIsolationVerifiedYes(true) === false &&
+          live.walls.setYesRefused === true,
+    gap04Yes
+      ? "G3-T12 setYes confirms after GAP-04 ACCEPT"
+      : "G3-T12 setYes refused",
   );
   assert(
     BUSINESS_OPERATIONS_GATE_STATE === "CLOSED" &&
@@ -248,8 +269,12 @@ function main() {
     "G3-T13 BOG CLOSED",
   );
   assert(
-    live.walls.ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED",
-    "G3-T14 ACCEPT still NOT_AUTHORIZED",
+    gap04Yes
+      ? ACCEPT_TENANT_ISOLATION_VERIFIED === "APPROVED"
+      : live.walls.ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED",
+    gap04Yes
+      ? "G3-T14 ACCEPT APPROVED after GAP-04 ACCEPT"
+      : "G3-T14 ACCEPT still NOT_AUTHORIZED",
   );
   const locks = gap03LetterLockStamp();
   assert(
@@ -304,10 +329,16 @@ function main() {
   console.log(`RESIDUAL_ACCEPTANCE_EXECUTED = YES`);
   console.log(`RESIDUAL_HUMAN_ACCEPTANCE_ISSUED = NO`);
   console.log(`RESIDUAL_ACCEPTANCE_PENDING = YES`);
-  console.log(`TENANT_ISOLATION_VERIFIED = NO`);
-  console.log(`ACCEPT_TENANT_ISOLATION_VERIFIED = NOT_AUTHORIZED`);
+  hydrateGap04AcceptanceDurableState();
+  const yesNow = isTenantIsolationVerified();
+  console.log(
+    `TENANT_ISOLATION_VERIFIED = ${yesNow ? "YES" : "NO"}`,
+  );
+  console.log(
+    `ACCEPT_TENANT_ISOLATION_VERIFIED = ${ACCEPT_TENANT_ISOLATION_VERIFIED}`,
+  );
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
-  console.log(`GAP_04_STARTED = NO`);
+  console.log(`GAP_04_ACCEPT_ISSUED = ${gap04AcceptIssued() ? "YES" : "NO"}`);
   console.log(`GAP_03_AUTHORIZATION = ${GAP_03_AUTHORIZATION}`);
   if (failed > 0) process.exit(1);
 }
