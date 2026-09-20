@@ -108,7 +108,7 @@ function main() {
   assert(
     !transport.unsafe &&
       boot.includes("Invoke-WslNative") &&
-      boot.includes("RedirectStandardOutput") &&
+      boot.includes("$LASTEXITCODE") &&
       /archive[\s\S]{0,200}--output=/.test(boot),
     `T7 archive/export is binary-safe (${transport.findings.join(",")})`,
   );

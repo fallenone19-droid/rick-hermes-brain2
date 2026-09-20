@@ -111,7 +111,10 @@ export function detectUnsafeArchiveTransport(scriptSrc: string): {
     /archive[^\n|;]*\|[^\n]*tar\s+-xf/.test(scriptSrc);
   const hasSafeStatusCapture =
     (/Invoke-WslNative/.test(scriptSrc) || /Invoke-WslText/.test(scriptSrc)) &&
-    /RedirectStandardOutput/.test(scriptSrc);
+    (/RedirectStandardOutput/.test(scriptSrc) ||
+      (/1>\s*\$stdoutFile/.test(scriptSrc) &&
+        /2>\s*\$stderrFile/.test(scriptSrc) &&
+        /\$LASTEXITCODE/.test(scriptSrc)));
   if (!hasOutputFile && !hasInWslPipe) {
     findings.push("MISSING_SAFE_ARCHIVE_EXPORT");
   }
@@ -140,12 +143,13 @@ export function bootstrapRepairMarkers(src: string): {
     "CANONICAL_REMOTE_INVALID",
     "Test-RickExactCommitSha",
     "Invoke-WslNative",
-    "RedirectStandardOutput",
+    "NativeArgs",
+    "$LASTEXITCODE",
     "archive",
     "--output=",
     "CANONICAL_COMMIT =",
     "ORIGIN_REMOTE",
-    "2.0.3-a2",
+    "2.0.4-a2",
     "BLOCKED",
   ];
   const missing = required.filter((m) => !src.includes(m));
