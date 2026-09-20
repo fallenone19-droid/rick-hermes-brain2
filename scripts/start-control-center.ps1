@@ -4,7 +4,7 @@
 
   powershell -ExecutionPolicy Bypass -File .\scripts\start-control-center.ps1
 
-  Binds HOST=127.0.0.1 PORT=8788 — never 0.0.0.0 / LAN / public.
+  Binds HOST=127.0.0.1 PORT=8788 -- never 0.0.0.0 / LAN / public.
 #>
 $ErrorActionPreference = "Stop"
 
@@ -60,7 +60,7 @@ Write-Host "    node:    $nodeVer ($($node.Source))"
 # Smoke-check node:sqlite (bundled; no npm install required for Control Center)
 $sqliteOk = $false
 try {
-  $null = & node --input-type=module -e "import('node:sqlite').then(()=>process.exit(0)).catch(()=>process.exit(2)"
+  $null = & node --input-type=module -e "import('node:sqlite').then(()=>process.exit(0)).catch(()=>process.exit(2))"
   if ($LASTEXITCODE -eq 0) { $sqliteOk = $true }
 } catch { }
 if (-not $sqliteOk) {
@@ -78,7 +78,7 @@ $env:HOST = $HostBind
 $env:PORT = "$Port"
 # Never allow raw getDb seal bypass by default on Windows launcher
 if (-not $env:RICK_C4_ALLOW_RAW_GETDB) {
-  # leave unset — production seal stays closed
+  # leave unset -- production seal stays closed
 }
 
 Write-Host ""

@@ -315,6 +315,91 @@ function main() {
   ).trim();
   assert(bootDiff.length === 0, "T17 A2 bootstrapper transport unchanged vs main");
 
+  // T18 start-control-center.ps1 node:sqlite smoke JS must be syntactically complete
+  // Regression: missing final ')' after .catch(()=>process.exit(2) caused SyntaxError on Windows.
+  const launcherPs1 = fs.readFileSync("scripts/start-control-center.ps1", "utf8");
+  const sqliteSmokeMatch = launcherPs1.match(
+    /-e\s+"(import\('node:sqlite'\)\.then\(\(\)=>process\.exit\(0\)\)\.catch\(\(\)=>process\.exit\(2\)\))"/,
+  );
+  const sqliteSmokeJs = sqliteSmokeMatch?.[1] ?? "";
+  const malformedTruncated =
+    /\.catch\(\(\)=>process\.exit\(2\)(?!\))/.test(launcherPs1) ||
+    /catch\(\(\)=>process\.exit\(2\)"/.test(launcherPs1);
+  const balancedParens = (() => {
+    let n = 0;
+    for (const ch of sqliteSmokeJs) {
+      if (ch === "(") n++;
+      if (ch === ")") n--;
+      if (n < 0) return false;
+    }
+    return n === 0 && sqliteSmokeJs.length > 0;
+  })();
+  assert(
+    Boolean(sqliteSmokeMatch) &&
+      balancedParens &&
+      !malformedTruncated &&
+      sqliteSmokeJs.endsWith("))"),
+    "T18 start-control-center sqlite smoke syntax valid",
+  );
+  console.log(
+    `START_CONTROL_CENTER_SQLITE_SMOKE_SYNTAX_VALID = ${
+      Boolean(sqliteSmokeMatch) && balancedParens && !malformedTruncated
+        ? "YES"
+        : "NO"
+    }`,
+  );
+
+  // T18b execute the exact JS smoke when node:sqlite is available (Linux Node 22+)
+  let sqliteExecOk = false;
+  let sqliteExecDetail = "SKIPPED";
+  if (sqliteSmokeJs) {
+    try {
+      execSync(`node --input-type=module -e ${JSON.stringify(sqliteSmokeJs)}`, {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      sqliteExecOk = true;
+      sqliteExecDetail = "PASS";
+    } catch (e) {
+      const err = e as { status?: number; message?: string };
+      sqliteExecDetail = `FAIL exit=${err.status ?? "?"} ${err.message ?? ""}`.slice(
+        0,
+        120,
+      );
+      // Still require syntax validity above; availability may differ on older Node.
+      // On this agent (Node 22+), require successful execution when syntax matched.
+      const nodeMajor = Number(process.versions.node.split(".")[0] || "0");
+      if (nodeMajor >= 22) {
+        assert(false, `T18b node:sqlite smoke executes on Node ${process.versions.node}`);
+      } else {
+        assert(true, `T18b node:sqlite smoke skipped (Node ${process.versions.node} < 22)`);
+      }
+    }
+  } else {
+    assert(false, "T18b node:sqlite smoke expression extractable");
+  }
+  if (sqliteExecOk) {
+    assert(true, "T18b node:sqlite smoke executes on compatible Node");
+  }
+  console.log(`NODE_SQLITE_SMOKE_EXEC = ${sqliteExecDetail}`);
+
+  // T18c launcher still requires node:sqlite + localhost-only bind
+  assert(
+    /node:sqlite unavailable/.test(launcherPs1) &&
+      /localhost-only/.test(launcherPs1) &&
+      /\$HostBind = "127\.0\.0\.1"/.test(launcherPs1) &&
+      /\$Port = 8788/.test(launcherPs1),
+    "T18c node:sqlite check + localhost:8788 preserved",
+  );
+  const ps51Launcher = checkWindowsPowerShell51Compat(launcherPs1, {
+    path: "scripts/start-control-center.ps1",
+    role: "launcher",
+  });
+  assert(
+    ps51Launcher.ok && ps51Launcher.asciiOnly,
+    `T18d start-control-center PS51 (${ps51Launcher.findings.map((f) => f.code).join(",")})`,
+  );
+
   const nativeAvailable =
     process.env.WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE === "YES" ||
     process.platform === "win32";
@@ -323,7 +408,11 @@ function main() {
     `\nSLICE_A3_ANTI_STALE_STATUS_CI_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"} (${passed}/${passed + failed})`,
   );
   console.log(
-    `WINDOWS_PS51_COMPAT_TEST_STATUS = ${ps51Status.ok && ps51Native.ok && ps51Sync.ok ? "PASS" : "FAIL"}`,
+    `WINDOWS_PS51_COMPAT_TEST_STATUS = ${
+      ps51Status.ok && ps51Native.ok && ps51Sync.ok && ps51Launcher.ok
+        ? "PASS"
+        : "FAIL"
+    }`,
   );
   console.log(
     `WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE = ${nativeAvailable ? "YES" : "NO"}`,
