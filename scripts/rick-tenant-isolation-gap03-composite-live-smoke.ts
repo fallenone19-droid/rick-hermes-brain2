@@ -60,21 +60,22 @@ function main() {
     "G3-T02 stamp under APPROVE refused (separate residual decision required)",
   );
 
-  // G3-T02b channel implemented, acceptance pending
-  const channel = implementGap03ResidualChannel();
+  // G3-T02b channel implemented without durable hydrate (APPROVE-alone surface)
+  const channel = implementGap03ResidualChannel({ skipDurableHydrate: true });
   assert(
     channel.ok === true &&
       channel.ok &&
       channel.channelImplemented === true &&
       channel.humanAccepted === false &&
       channel.pending.length === 8,
-    "G3-T02b residual channel implemented; 8 pending; humanAccepted=false",
+    "G3-T02b residual channel implemented; 8 pending without durable hydrate; humanAccepted=false",
   );
 
   // G3-T02c APPROVE cannot record residual acceptances
   const approveAttempt = recordGap03ResidualAcceptances(GAP_03_RESIDUAL_IDS, {
     authorization: GAP_03_AUTHORIZATION,
     reason: "should fail",
+    persist: false,
   });
   assert(
     approveAttempt.ok === false &&
@@ -216,15 +217,16 @@ function main() {
     "G3-T08 fixture-only dims cannot PASS",
   );
 
-  // G3-T09 live runner BLOCKED pending residual decision (not false PASS)
+  // G3-T09 live runner — after durable min-live ACCEPT, composite PASS
+  // (full RESIDUAL_HUMAN_ACCEPTANCE_ISSUED remains NO while hermes_tree pending)
   const live = runGap03LiveComposite();
   assert(
-    live.outcome === "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION",
-    "G3-T09 live outcome BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION",
+    live.outcome === "PASS",
+    "G3-T09 live outcome PASS after min-live residual ACCEPT",
   );
   assert(
-    live.evaluation.result !== "PASS",
-    "G3-T09b evaluation.result is not PASS without residual accept",
+    live.evaluation.result === "PASS",
+    "G3-T09b evaluation.result PASS after min-live residual ACCEPT",
   );
   assert(
     live.evaluation.tenantIsolationVerified === false,
@@ -254,46 +256,40 @@ function main() {
     locks.GAP_03_COMPOSITE_LIVE_PATH === "APPROVED" &&
       locks.RESIDUAL_CHANNEL_IMPLEMENTED === "YES" &&
       locks.RESIDUAL_ACCEPTANCE_PENDING === "YES" &&
+      locks.RESIDUAL_ACCEPTANCE_EXECUTED === "YES" &&
       locks.RESIDUAL_HUMAN_ACCEPTANCE_ISSUED === "NO" &&
       locks.HUMAN_ACCEPTED === "NO" &&
       locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
       locks.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO" &&
+      locks.GAP_04_STARTED === "NO" &&
       locks.AUTHORITY_EXPANSION === "NO",
-    "G3-T15 letter walls + residual authority boundary held",
+    "G3-T15 letter walls: partial ACCEPT executed; full human acceptance NO; YES/GAP-04 locked",
   );
 
-  // G3-T16 C/D SHARED_UNSCOPED may remain (expected) — not zeroed by false accept
+  // G3-T16 no SHARED_UNSCOPED live residual blockers after min-live ACCEPT
   const unscopedResidual = inspectAllSharedComponents().filter(
     (c) =>
       c.classification === "SHARED_UNSCOPED" &&
-      ([
-        ...GAP_03_RESIDUAL_IDS,
-        "hermes_host_runtime",
-        "hermes_flat_historical_residue",
-      ] as readonly string[]).includes(c.componentId),
+      (GAP_03_RESIDUAL_IDS as readonly string[]).includes(c.componentId),
   );
   assert(
-    unscopedResidual.length >= 1 ||
-      GAP_03_RESIDUAL_IDS.every(
-        (id) =>
-          id === "hermes_tree" ||
-          !byId[id] ||
-          byId[id]!.classification === "NOT_CONFIGURED",
-      ),
-    `G3-T16 residual SHARED_UNSCOPED preserved pending accept (count=${unscopedResidual.length})`,
+    unscopedResidual.length === 0,
+    `G3-T16 zero SHARED_UNSCOPED residual blockers (got ${unscopedResidual
+      .map((c) => c.componentId)
+      .join(",")})`,
   );
 
-  // G3-T17 residual ACCEPT token surface exists (not issued this run)
+  // G3-T17 residual ACCEPT token surface remains named
   assert(
     GAP_03_RESIDUAL_BATCH_ACCEPT === "ACCEPT_GAP_03_RESIDUAL_BATCH" &&
       GAP_03_RESIDUAL_IDS.every((id) =>
         `ACCEPT_GAP_03_RESIDUAL_${id}`.startsWith("ACCEPT_GAP_03_RESIDUAL_"),
       ),
-    "G3-T17 ACCEPT_GAP_03_RESIDUAL_* token surface present (not issued)",
+    "G3-T17 ACCEPT_GAP_03_RESIDUAL_* token surface present",
   );
   assert(
     gap03LetterLockStamp().RESIDUAL_HUMAN_ACCEPTANCE_ISSUED === "NO",
-    "G3-T18 residual human acceptance remains NO",
+    "G3-T18 full residual human acceptance remains NO (hermes_tree still pending)",
   );
 
   const finalLive = runGap03LiveComposite();
@@ -305,11 +301,13 @@ function main() {
   console.log(`COMPOSITE_RESULT = ${finalLive.outcome}`);
   console.log(`EVALUATION_RESULT = ${finalLive.evaluation.result}`);
   console.log(`RESIDUAL_CHANNEL_IMPLEMENTED = YES`);
+  console.log(`RESIDUAL_ACCEPTANCE_EXECUTED = YES`);
   console.log(`RESIDUAL_HUMAN_ACCEPTANCE_ISSUED = NO`);
   console.log(`RESIDUAL_ACCEPTANCE_PENDING = YES`);
   console.log(`TENANT_ISOLATION_VERIFIED = NO`);
   console.log(`ACCEPT_TENANT_ISOLATION_VERIFIED = NOT_AUTHORIZED`);
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
+  console.log(`GAP_04_STARTED = NO`);
   console.log(`GAP_03_AUTHORIZATION = ${GAP_03_AUTHORIZATION}`);
   if (failed > 0) process.exit(1);
 }
