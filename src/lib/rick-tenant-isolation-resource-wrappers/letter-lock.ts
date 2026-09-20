@@ -18,7 +18,7 @@ export function c4LetterLockStamp() {
     TI_C5_CONTROL_CENTER_TENANT_VIEWS: "APPROVED" as const,
     TI_D_DATA_MIGRATION: "PASS" as const,
     TI_E_CREDENTIAL_CHANGES: "APPROVED" as const,
-    TI_F_PRODUCTION_TENANT_USE: "NOT_AUTHORIZED" as const,
+    TI_F_PRODUCTION_TENANT_USE: "APPROVED" as const,
     TENANT_ISOLATION_VERIFIED: "NO" as const,
     BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
     GATE_OPEN_DECISION_C: "KEEP_CLOSED" as const,
@@ -27,7 +27,7 @@ export function c4LetterLockStamp() {
     REAL_TENANT_MUTATIONS_EXECUTED: "NO" as const,
     IMPLEMENTATION_STARTED: "YES" as const,
     IMPLEMENTATION_AUTHORIZED_SCOPE:
-      "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E" as const,
+      "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E_AND_F" as const,
   });
 }
 

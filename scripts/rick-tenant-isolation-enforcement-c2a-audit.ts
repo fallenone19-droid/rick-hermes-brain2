@@ -110,13 +110,13 @@ function main() {
     TI_C5_CONTROL_CENTER_TENANT_VIEWS: "APPROVED",
     TI_D_DATA_MIGRATION: "PASS",
     TI_E_CREDENTIAL_CHANGES: "APPROVED",
-    TI_F_PRODUCTION_TENANT_USE: "NOT_AUTHORIZED",
+    TI_F_PRODUCTION_TENANT_USE: "APPROVED",
     TENANT_ISOLATION_VERIFIED: "NO",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
     AUTHORITY_EXPANSION: "NO",
     REAL_TENANT_MUTATIONS_EXECUTED: "NO",
-    IMPLEMENTATION_AUTHORIZED_SCOPE: "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E",
+    IMPLEMENTATION_AUTHORIZED_SCOPE: "C2A_AND_C2B_AND_C3_AND_C4_AND_C5_AND_E_AND_F",
   };
   for (const [k, v] of Object.entries(expectedLocks)) {
     if ((locks as Record<string, string>)[k] !== v) {
@@ -212,7 +212,7 @@ function main() {
     "C5": "NOT_AUTHORIZED",
     TI_D: "PASS",
     TI_E: "NOT_AUTHORIZED",
-    TI_F: "NOT_AUTHORIZED",
+    TI_F: "APPROVED",
     IMPLEMENTATION: "c2a_ephemeral_plus_c2b_durable_plus_c3_plus_c4",
   };
   console.log(JSON.stringify(out, null, 2));

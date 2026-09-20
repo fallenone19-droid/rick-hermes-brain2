@@ -546,7 +546,7 @@ async function main() {
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
       locks.TI_D_DATA_MIGRATION === "PASS" &&
       locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
-      locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
+      locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
       BUSINESS_OPERATIONS_GATE === true &&
       BUSINESS_OPERATIONS_GATE_STATE === "CLOSED" &&
@@ -926,8 +926,8 @@ async function main() {
     "64 TI-E APPROVED (credential architecture; F still locked)",
   );
   assert(
-    locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED",
-    "65 TI-F remains locked",
+    locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED",
+    "65 TI-F APPROVED (production tenant use; YES acceptance still locked)",
   );
   assert(
     locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
@@ -1016,7 +1016,7 @@ async function main() {
         REAL_TENANT_MUTATIONS_EXECUTED: "NO",
         TI_D: "PASS",
         TI_E: "APPROVED",
-        TI_F: "NOT_AUTHORIZED",
+        TI_F: "APPROVED",
       },
       null,
       2,

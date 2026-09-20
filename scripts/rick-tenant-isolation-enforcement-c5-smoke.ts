@@ -459,7 +459,7 @@ async function main() {
     C5_AUTHORIZATION === "APPROVE_TI_C5_IMPLEMENTATION" &&
       locks.TI_C5_CONTROL_CENTER_TENANT_VIEWS === "APPROVED" &&
       locks.TI_E_CREDENTIAL_CHANGES === "APPROVED" &&
-      locks.TI_F_PRODUCTION_TENANT_USE === "NOT_AUTHORIZED" &&
+      locks.TI_F_PRODUCTION_TENANT_USE === "APPROVED" &&
       locks.TENANT_ISOLATION_VERIFIED === "NO" &&
       locks.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
       BUSINESS_OPERATIONS_GATE_STATE === "CLOSED" &&
@@ -488,7 +488,7 @@ async function main() {
   console.log(`MISSING_TESTS = 0`);
   console.log(`TI_C5_STATUS = APPROVED (implementation under test)`);
   console.log(`TI_E_STATUS = APPROVED`);
-  console.log(`TI_F_STATUS = NOT_AUTHORIZED`);
+  console.log(`TI_F_STATUS = APPROVED`);
   console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
   console.log(`TENANT_ISOLATION_VERIFIED = NO`);
   console.log(`MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO`);
