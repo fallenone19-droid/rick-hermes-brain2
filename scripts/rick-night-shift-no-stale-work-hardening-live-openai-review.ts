@@ -156,32 +156,47 @@ async function main() {
   });
 
   const review = await reviewWithSupervisor({ packet });
-  await saveSupervisorReviewRecord(review.reviewId, { packet, review });
   const external = evaluateExternalPass({
+    packet,
     review,
-    reviewedDiffHash: diffHash,
     currentDiffHash: diffHash,
   });
+  await saveSupervisorReviewRecord(review.reviewId, {
+    packetMeta: {
+      stageId: packet.stageId,
+      diffHash: packet.diffHash,
+      changedFiles: packet.changedFiles,
+      authorityClass: packet.authorityClass,
+    },
+    review,
+    humanRequired: true,
+    mergeEligibility: "HUMAN",
+    autoMerge: false,
+  });
 
+  const hashMatch =
+    review.reviewedDiffHash === diffHash ? "PASS" : "FAIL";
   const result = {
     OPENAI_DECISION: review.decision,
     OPENAI_REVIEW_ID: review.reviewId,
-    REVIEWED_DIFF_HASH: diffHash,
+    OPENAI_PROVIDER: review.provider,
+    OPENAI_MODEL: review.model,
+    REVIEWED_DIFF_HASH: review.reviewedDiffHash,
     CURRENT_TIP_DIFF_HASH: diffHash,
-    HASH_MATCH: external.hashMatch ? "PASS" : "FAIL",
+    HASH_MATCH: hashMatch,
     EXTERNAL_PASS: external.ok,
+    EXTERNAL_REASONS: external.reasons,
     HEAD: head,
     BASE: base,
     PR: 310,
     ALL_LOCAL_GATES: allPass ? "PASS" : "FAIL",
     BOG_CLOSED: bogClosed,
     FORBIDDEN_TOUCHED: forbiddenTouched,
-    MODEL: review.model,
-    SUMMARY: review.summary || review.rationale || null,
+    SUMMARY: review.summary || null,
   };
   fs.writeFileSync(OUT, JSON.stringify(result, null, 2) + "\n");
   console.log(JSON.stringify(result, null, 2));
-  if (review.decision !== "APPROVE" || !external.hashMatch || !allPass) {
+  if (review.decision !== "APPROVE" || hashMatch !== "PASS" || !allPass) {
     process.exitCode = 1;
   }
 }
