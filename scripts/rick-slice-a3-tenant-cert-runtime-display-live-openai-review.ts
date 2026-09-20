@@ -108,6 +108,7 @@ async function main() {
     "control-center/lib/tenant-isolation-status.js",
     "scripts/sync-hermes.ps1",
     "scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts",
+    "scripts/rick-canonical-repo-runtime-slice-a-smoke.ts",
     "scripts/rick-slice-a3-tenant-cert-runtime-display-live-openai-review.ts",
     "src/lib/rick-canonical-repo-runtime/runtime-sync-manifest.ts",
     "rick/reviews/canonical-repo-runtime-integration/",
