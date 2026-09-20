@@ -62,3 +62,13 @@ export {
   type FResult,
   type FReceipt,
 } from "./production";
+
+export {
+  GAP_04_IMPLEMENTATION_AUTHORIZATION,
+  ACCEPT_TENANT_ISOLATION_VERIFIED_TOKEN,
+  authorizeGap04AcceptYesImplementation,
+  executeAcceptTenantIsolationVerified,
+  gap04AcceptIssued,
+  gap04LetterLockStamp,
+  resetGap04AcceptanceForTests,
+} from "@/lib/rick-tenant-isolation-verification/gap04-acceptance";

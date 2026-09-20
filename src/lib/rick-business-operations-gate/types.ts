@@ -19,7 +19,16 @@ export type BusinessOperationClass =
   | "F_CUSTOMER_DATA_ACTION"
   | "G_DESTRUCTIVE_IRREVERSIBLE";
 
-export const TENANT_ISOLATION_VERIFIED = false as const;
+/**
+ * Certification flag — default false until GAP-04 ACCEPT durable issue.
+ * Mutable so GAP-04 executor can sync without opening BOG.
+ */
+export let TENANT_ISOLATION_VERIFIED: boolean = false;
+
+/** Called from GAP-04 acceptance module only. */
+export function syncTenantIsolationVerifiedFromGap04(verified: boolean): void {
+  TENANT_ISOLATION_VERIFIED = verified === true;
+}
 
 export type ClassifyBusinessOperationInput = {
   toolName?: string | null;
