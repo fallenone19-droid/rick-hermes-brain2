@@ -1,7 +1,8 @@
+#Requires -Version 5.1
 # Sync this repo into Hermes on Windows (PowerShell)
 # Run from the repo root:
 #   powershell -ExecutionPolicy Bypass -File ./scripts/sync-hermes.ps1
-# Prefer forward slashes (./scripts/...) — bash-like shells mangle .\scripts\...
+# Prefer forward slashes (./scripts/...) - bash-like shells mangle .\scripts\...
 
 $ErrorActionPreference = "Stop"
 
@@ -27,7 +28,7 @@ function Get-RepoRoot {
 
 $Root = Get-RepoRoot
 
-# Hermes on Windows uses %LOCALAPPDATA%\hermes — NOT $HOME\.hermes
+# Hermes on Windows uses %LOCALAPPDATA%\hermes - NOT $HOME\.hermes
 $HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
 $SkillsSrc = Join-Path $Root ".hermes\skills"
 $SoulSrc = Join-Path $Root "rick\SOUL.md"
@@ -122,7 +123,7 @@ if (-not (Test-Path $DotEnvPath)) {
 }
 
 # ---------------------------------------------------------------------------
-# Control Center → Windows Rick runtime (Desktop sync folder)
+# Control Center -> Windows Rick runtime (Desktop sync folder)
 # Desktop is NOT a Git checkout. This copies runtime files into it.
 # Does NOT copy: secrets, .env, node_modules, data/, tests, logs, *.db*
 # Preserves existing control-center\data\ (password / app.db) on destination.
@@ -179,7 +180,7 @@ function Resolve-ControlCenterSource {
     "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2",
     "\\wsl$\Ubuntu\root\rick-hermes-brain2"
   )
-  # RepoRoot last — when invoked from Desktop sync folder it equals DestRuntime.
+  # RepoRoot last - when invoked from Desktop sync folder it equals DestRuntime.
   $candidates += $RepoRoot
 
   foreach ($c in $candidates) {
@@ -249,11 +250,11 @@ function Sync-ControlCenterRuntime {
       $dScript = Join-Path $dstScripts $scriptName
       if (Test-SameRickPath -Left $sScript -Right $dScript) { continue }
       Copy-Item $sScript $dScript -Force
-      Write-Host "==> Synced scripts\$scriptName → Windows runtime"
+      Write-Host "==> Synced scripts\$scriptName -> Windows runtime"
     }
   }
 
-  Write-Host "==> Control Center runtime synced → $dstCc"
+  Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return @{ SkippedSamePath = $false; Copied = $true }
 }
@@ -290,7 +291,7 @@ if ($CcSourceRoot) {
   $ControlCenterSamePathSkip = $true
   $ControlCenterSynced = $true
 } else {
-  Write-Host "==> Control Center NOT synced — no source with control-center\server.js found."
+  Write-Host "==> Control Center NOT synced - no source with control-center\server.js found."
   Write-Host "    Set RICK_CANONICAL_REPO to your Origin/WSL clone of michael-hall/rick-hermes-brain2,"
   Write-Host "    or run this script from that clone (e.g. \\\\wsl`$\\Ubuntu\\home\\...\\rick-hermes-brain2)."
 }
@@ -308,7 +309,7 @@ function Get-BrainHeadSha {
   } catch { }
   finally { Pop-Location }
   try {
-    $sha = (wsl -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && git rev-parse HEAD")
+    $sha = (wsl -d Ubuntu -e bash -lc 'cd /home/omni/rick-hermes-brain2; git rev-parse HEAD')
     if ($LASTEXITCODE -eq 0 -and $sha) { return ($sha -join "").Trim() }
   } catch { }
   return "unknown"
@@ -344,14 +345,14 @@ foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
     New-Item -ItemType Directory -Force -Path $manifestDest | Out-Null
     $manifestPath = Join-Path $manifestDest "RICK_RUNTIME_SYNC_MANIFEST.json"
     Set-Content -Path $manifestPath -Value $ManifestJson -Encoding UTF8
-    Write-Host "==> Wrote runtime sync manifest → $manifestPath"
+    Write-Host "==> Wrote runtime sync manifest -> $manifestPath"
   } catch {
     Write-Host "WARN: could not write runtime sync manifest to $manifestDest : $_"
   }
 }
 
 Write-Host ""
-Write-Host "Done. Desktop folder is sync-only — not a Git checkout (do not git pull there)."
+Write-Host "Done. Desktop folder is sync-only - not a Git checkout (do not git pull there)."
 Write-Host ""
 Write-Host "Night Shift session (canonical + Hermes mirror):"
 Write-Host "  canonical: rick\reviews\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
