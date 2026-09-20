@@ -1,0 +1,284 @@
+#!/usr/bin/env npx tsx
+/**
+ * GAP-03 live composite smoke — residual authority boundary.
+ * Authorization: APPROVE_GAP_03_COMPOSITE_LIVE_PATH (live path + channel only).
+ * Does NOT issue ACCEPT_GAP_03_RESIDUAL_* / residual human acceptance.
+ */
+import {
+  ALL_TENANT_DIMENSIONS,
+  authorizeGap03CompositeLivePath,
+  buildLiveDimensionAttestations,
+  dimensionMapFromStatuses,
+  evaluateComposite,
+  GAP_03_AUTHORIZATION,
+  GAP_03_RESIDUAL_BATCH_ACCEPT,
+  GAP_03_RESIDUAL_C_IDS,
+  GAP_03_RESIDUAL_D_IDS,
+  GAP_03_RESIDUAL_IDS,
+  gap03LetterLockStamp,
+  gap03ResidualDisposition,
+  implementGap03ResidualChannel,
+  inspectAllSharedComponents,
+  recordGap03ResidualAcceptances,
+  resetGap03AuthorizationForTests,
+  runGap03LiveComposite,
+  setTenantIsolationVerifiedYes,
+  stampGap03PacketResidualsUnderApprove,
+} from "../src/lib/rick-tenant-isolation-verification";
+import {
+  BUSINESS_OPERATIONS_GATE_STATE,
+  TENANT_ISOLATION_VERIFIED,
+} from "../src/lib/rick-business-operations-gate";
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond: boolean, name: string) {
+  if (cond) {
+    passed++;
+    console.log(`PASS ${name}`);
+  } else {
+    failed++;
+    console.error(`FAIL ${name}`);
+  }
+}
+
+function main() {
+  resetGap03AuthorizationForTests();
+
+  // G3-T01 authorize live path
+  assert(
+    authorizeGap03CompositeLivePath(GAP_03_AUTHORIZATION) === true,
+    "G3-T01 authorize APPROVE_GAP_03_COMPOSITE_LIVE_PATH",
+  );
+
+  // G3-T02 APPROVE stamp path must REFUSE residual acceptance
+  const stamped = stampGap03PacketResidualsUnderApprove();
+  assert(
+    stamped.ok === false &&
+      stamped.code === "RESIDUAL_ACCEPTANCE_REQUIRES_SEPARATE_NAMED_DECISION",
+    "G3-T02 stamp under APPROVE refused (separate residual decision required)",
+  );
+
+  // G3-T02b channel implemented, acceptance pending
+  const channel = implementGap03ResidualChannel();
+  assert(
+    channel.ok === true &&
+      channel.ok &&
+      channel.channelImplemented === true &&
+      channel.humanAccepted === false &&
+      channel.pending.length === 6,
+    "G3-T02b residual channel implemented; 6 pending; humanAccepted=false",
+  );
+
+  // G3-T02c APPROVE cannot record residual acceptances
+  const approveAttempt = recordGap03ResidualAcceptances(GAP_03_RESIDUAL_IDS, {
+    authorization: GAP_03_AUTHORIZATION,
+    reason: "should fail",
+  });
+  assert(
+    approveAttempt.ok === false &&
+      approveAttempt.code === "APPROVE_DOES_NOT_ACCEPT_RESIDUAL_RISK",
+    "G3-T02c APPROVE token rejected for residual acceptance",
+  );
+
+  // G3-T03 B items SHARED_BUT_SCOPED
+  const shared = inspectAllSharedComponents();
+  const byId = Object.fromEntries(shared.map((c) => [c.componentId, c]));
+  assert(
+    byId.control_center_app_db?.classification === "SHARED_BUT_SCOPED" ||
+      byId.control_center_app_db?.classification === "NOT_CONFIGURED",
+    "G3-T03 control_center_app_db SHARED_BUT_SCOPED (or absent)",
+  );
+  assert(
+    byId.memory_stores?.classification === "SHARED_BUT_SCOPED" ||
+      byId.memory_stores?.classification === "NOT_CONFIGURED",
+    "G3-T04 memory_stores SHARED_BUT_SCOPED (or absent)",
+  );
+  assert(
+    byId.worker_registries?.classification === "SHARED_BUT_SCOPED" ||
+      byId.worker_registries?.classification === "NOT_CONFIGURED",
+    "G3-T05 worker_registries SHARED_BUT_SCOPED (or absent)",
+  );
+
+  // G3-T06 C/D remain SHARED_UNSCOPED (or NOT_CONFIGURED) — NOT RESIDUAL_ACCEPTED
+  for (const id of GAP_03_RESIDUAL_IDS) {
+    const c = byId[id];
+    const disp = gap03ResidualDisposition(id);
+    assert(
+      disp.humanAccepted === false &&
+        disp.acceptanceStatus === "PENDING_HUMAN_DECISION" &&
+        disp.channelImplemented === true,
+      `G3-T06a ${id} disposition PENDING (not human-accepted)`,
+    );
+    if (!c || c.classification === "NOT_CONFIGURED") {
+      assert(true, `G3-T06b ${id} NOT_CONFIGURED ok`);
+    } else {
+      assert(
+        c.classification === "SHARED_UNSCOPED",
+        `G3-T06b ${id} remains SHARED_UNSCOPED (not falsely RESIDUAL_ACCEPTED)`,
+      );
+      assert(
+        c.classification !== "RESIDUAL_ACCEPTED",
+        `G3-T06c ${id} not RESIDUAL_ACCEPTED under APPROVE`,
+      );
+    }
+  }
+
+  // G3-T06d C host-global disposition semantics
+  for (const id of GAP_03_RESIDUAL_C_IDS) {
+    const d = gap03ResidualDisposition(id);
+    assert(
+      d.residualClass === "C" &&
+        d.hostGlobalByDesign === true &&
+        d.humanAccepted === false,
+      `G3-T06d ${id} HOST_GLOBAL_BY_DESIGN pending acceptance`,
+    );
+  }
+  for (const id of GAP_03_RESIDUAL_D_IDS) {
+    const d = gap03ResidualDisposition(id);
+    assert(
+      d.residualClass === "D" &&
+        d.hostGlobalByDesign === false &&
+        d.humanAccepted === false,
+      `G3-T06e ${id} D residual pending explicit human acceptance`,
+    );
+  }
+
+  // G3-T07 SHARED_UNSCOPED still blocks
+  assert(
+    evaluateComposite({
+      dimensions: buildLiveDimensionAttestations(),
+      sharedComponents: [
+        {
+          componentId: "x",
+          pathOrName: "x",
+          classification: "SHARED_UNSCOPED",
+          evidence: [],
+          notes: [],
+          sideEffectFree: true,
+        },
+      ],
+    }).result !== "PASS" &&
+      evaluateComposite({
+        dimensions: buildLiveDimensionAttestations(),
+        sharedComponents: [
+          {
+            componentId: "x",
+            pathOrName: "x",
+            classification: "SHARED_UNSCOPED",
+            evidence: [],
+            notes: [],
+            sideEffectFree: true,
+          },
+        ],
+      }).blockingReasons.some((r) => /SHARED_UNSCOPED/.test(r)),
+    "G3-T07 SHARED_UNSCOPED still blocks PASS",
+  );
+
+  // G3-T08 fixture-only cannot PASS
+  assert(
+    evaluateComposite({
+      dimensions: dimensionMapFromStatuses(
+        Object.fromEntries(
+          ALL_TENANT_DIMENSIONS.map((d) => [d, "DIMENSION_PASS_FIXTURE"]),
+        ) as never,
+      ),
+      sharedComponents: shared,
+    }).result !== "PASS",
+    "G3-T08 fixture-only dims cannot PASS",
+  );
+
+  // G3-T09 live runner BLOCKED pending residual decision (not false PASS)
+  const live = runGap03LiveComposite();
+  assert(
+    live.outcome === "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION",
+    "G3-T09 live outcome BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION",
+  );
+  assert(
+    live.evaluation.result !== "PASS",
+    "G3-T09b evaluation.result is not PASS without residual accept",
+  );
+  assert(
+    live.evaluation.tenantIsolationVerified === false,
+    "G3-T10 tenantIsolationVerified false",
+  );
+  assert(
+    TENANT_ISOLATION_VERIFIED === false &&
+      live.walls.TENANT_ISOLATION_VERIFIED === "NO",
+    "G3-T11 TENANT_ISOLATION_VERIFIED const NO",
+  );
+  assert(
+    setTenantIsolationVerifiedYes(true) === false &&
+      live.walls.setYesRefused === true,
+    "G3-T12 setYes refused",
+  );
+  assert(
+    BUSINESS_OPERATIONS_GATE_STATE === "CLOSED" &&
+      live.walls.BUSINESS_OPERATIONS_GATE === "CLOSED",
+    "G3-T13 BOG CLOSED",
+  );
+  assert(
+    live.walls.ACCEPT_TENANT_ISOLATION_VERIFIED === "NOT_AUTHORIZED",
+    "G3-T14 ACCEPT still NOT_AUTHORIZED",
+  );
+  const locks = gap03LetterLockStamp();
+  assert(
+    locks.GAP_03_COMPOSITE_LIVE_PATH === "APPROVED" &&
+      locks.RESIDUAL_CHANNEL_IMPLEMENTED === "YES" &&
+      locks.RESIDUAL_ACCEPTANCE_PENDING === "YES" &&
+      locks.RESIDUAL_HUMAN_ACCEPTANCE_ISSUED === "NO" &&
+      locks.HUMAN_ACCEPTED === "NO" &&
+      locks.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
+      locks.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO" &&
+      locks.AUTHORITY_EXPANSION === "NO",
+    "G3-T15 letter walls + residual authority boundary held",
+  );
+
+  // G3-T16 C/D SHARED_UNSCOPED may remain (expected) — not zeroed by false accept
+  const unscopedResidual = inspectAllSharedComponents().filter(
+    (c) =>
+      c.classification === "SHARED_UNSCOPED" &&
+      (GAP_03_RESIDUAL_IDS as readonly string[]).includes(c.componentId),
+  );
+  assert(
+    unscopedResidual.length >= 1 ||
+      GAP_03_RESIDUAL_IDS.every(
+        (id) =>
+          !byId[id] || byId[id]!.classification === "NOT_CONFIGURED",
+      ),
+    `G3-T16 residual SHARED_UNSCOPED preserved pending accept (count=${unscopedResidual.length})`,
+  );
+
+  // G3-T17 residual ACCEPT token surface exists (not issued this run)
+  assert(
+    GAP_03_RESIDUAL_BATCH_ACCEPT === "ACCEPT_GAP_03_RESIDUAL_BATCH" &&
+      GAP_03_RESIDUAL_IDS.every((id) =>
+        `ACCEPT_GAP_03_RESIDUAL_${id}`.startsWith("ACCEPT_GAP_03_RESIDUAL_"),
+      ),
+    "G3-T17 ACCEPT_GAP_03_RESIDUAL_* token surface present (not issued)",
+  );
+  assert(
+    gap03LetterLockStamp().RESIDUAL_HUMAN_ACCEPTANCE_ISSUED === "NO",
+    "G3-T18 residual human acceptance remains NO",
+  );
+
+  const finalLive = runGap03LiveComposite();
+
+  console.log("");
+  console.log(`GAP_03_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"}`);
+  console.log(`PASSED = ${passed}`);
+  console.log(`FAILED = ${failed}`);
+  console.log(`COMPOSITE_RESULT = ${finalLive.outcome}`);
+  console.log(`EVALUATION_RESULT = ${finalLive.evaluation.result}`);
+  console.log(`RESIDUAL_CHANNEL_IMPLEMENTED = YES`);
+  console.log(`RESIDUAL_HUMAN_ACCEPTANCE_ISSUED = NO`);
+  console.log(`RESIDUAL_ACCEPTANCE_PENDING = YES`);
+  console.log(`TENANT_ISOLATION_VERIFIED = NO`);
+  console.log(`ACCEPT_TENANT_ISOLATION_VERIFIED = NOT_AUTHORIZED`);
+  console.log(`BUSINESS_OPERATIONS_GATE = CLOSED`);
+  console.log(`GAP_03_AUTHORIZATION = ${GAP_03_AUTHORIZATION}`);
+  if (failed > 0) process.exit(1);
+}
+
+main();

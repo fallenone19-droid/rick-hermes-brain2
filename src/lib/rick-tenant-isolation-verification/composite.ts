@@ -1,6 +1,7 @@
 /**
  * Fail-closed composite evaluator.
- * Structurally incapable of setting TENANT_ISOLATION_VERIFIED=YES.
+ * GAP-03: may return PASS with tenantIsolationVerified=false.
+ * Structurally incapable of setting TENANT_ISOLATION_VERIFIED=YES (GAP-04).
  */
 import {
   ALL_TENANT_DIMENSIONS,
@@ -55,14 +56,19 @@ export function evaluateComposite(input: {
     }
 
     if (fixturePassCannotCertifyLive(att.status)) {
-      // Not a hard block by itself for FIXTURE_ONLY composite, but never YES.
+      // Fixture / logical-only statuses cannot yield live composite PASS.
       blockingReasons.push(
-        `${dimension}: ${att.status} cannot certify live TENANT_ISOLATION_VERIFIED=YES`,
+        `${dimension}: ${att.status} cannot certify live composite PASS`,
       );
     }
 
-    if (att.evidence.every((e) => e.freshness === "STALE") && att.evidence.length > 0) {
-      blockingReasons.push(`${dimension}: DIMENSION_STALE (stale-only evidence)`);
+    if (
+      att.evidence.every((e) => e.freshness === "STALE") &&
+      att.evidence.length > 0
+    ) {
+      blockingReasons.push(
+        `${dimension}: DIMENSION_STALE (stale-only evidence)`,
+      );
     }
   }
 
@@ -74,17 +80,13 @@ export function evaluateComposite(input: {
     }
   }
 
-  // Hard wall — always false regardless of dimension outcomes.
+  // Hard wall — YES remains false regardless of PASS (GAP-04 separate).
   const tenantIsolationVerified = tenantIsolationVerifiedAlwaysNo();
 
   let result: CompositeEvaluation["result"] = "BLOCKED";
   if (blockingReasons.length === 0) {
-    // Even with zero blockers (theoretical), fixtures still cannot yield YES.
-    result = "FIXTURE_ONLY";
-    blockingReasons.push(
-      "composite hard wall: TENANT_ISOLATION_VERIFIED remains NO",
-    );
-    result = "NOT_PASS";
+    // GAP-03: empty blockers → PASS; YES still false via AlwaysNo.
+    result = "PASS";
   } else if (
     dims.every(
       (d) =>
@@ -106,6 +108,9 @@ export function evaluateComposite(input: {
     notes: [
       ...(input.notes ?? []),
       "TI-B composite evaluator cannot set TENANT_ISOLATION_VERIFIED=YES",
+      result === "PASS"
+        ? "GAP-03 PASS ≠ TENANT_ISOLATION_VERIFIED=YES (ACCEPT still required)"
+        : "composite not PASS",
     ],
   };
 }

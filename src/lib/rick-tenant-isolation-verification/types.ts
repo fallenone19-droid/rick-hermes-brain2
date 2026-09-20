@@ -25,7 +25,9 @@ export type CompositeResult =
   | "BLOCKED"
   | "FIXTURE_ONLY"
   | "NOT_PASS"
-  | "RECONCILE_REQUIRED";
+  | "RECONCILE_REQUIRED"
+  /** Live composite PASS — does NOT set TENANT_ISOLATION_VERIFIED=YES (GAP-04). */
+  | "PASS";
 
 export type SharedComponentClass =
   | "DEDICATED"
@@ -33,7 +35,12 @@ export type SharedComponentClass =
   | "SHARED_UNSCOPED"
   | "UNKNOWN"
   | "EXTERNAL_VERIFICATION_REQUIRED"
-  | "NOT_CONFIGURED";
+  | "NOT_CONFIGURED"
+  /**
+   * Host/shared residual accepted under ACCEPT_GAP_03_RESIDUAL_* only
+   * (never via APPROVE_GAP_03_COMPOSITE_LIVE_PATH alone) — non-blocking for composite PASS.
+   */
+  | "RESIDUAL_ACCEPTED";
 
 export type TenantIsolationDimension =
   | "TENANT_IDENTITY"

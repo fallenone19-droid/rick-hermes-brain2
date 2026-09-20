@@ -16,6 +16,8 @@ export * from "./authority-boundary";
 export * from "./monitoring-recovery-fixtures";
 export * from "./not-applicable";
 export * from "./composite";
+export * from "./gap03-residuals";
+export * from "./gap03-live-composite";
 export {
   buildTenantIsolationReport,
   reportContainsSecrets,

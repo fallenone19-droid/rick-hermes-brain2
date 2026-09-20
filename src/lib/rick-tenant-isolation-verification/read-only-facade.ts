@@ -17,6 +17,9 @@ export const APPROVED_FACADE_EXPORTS = [
   "buildTenantIsolationReport",
   "evaluateComposite",
   "setTenantIsolationVerifiedYes",
+  "runGap03LiveComposite",
+  "gap03LiveCompositePassWithoutYes",
+  "authorizeGap03CompositeLivePath",
   "assertDependencyGraphIsolated",
   "auditTenantIsolationVerification",
 ] as const;

@@ -292,7 +292,16 @@ function main() {
           ALL_TENANT_DIMENSIONS.map((d) => [d, "FIXTURE_ONLY"]),
         ) as never,
       ),
-      sharedComponents: shared,
+      sharedComponents: [
+        {
+          componentId: "synthetic_unscoped",
+          pathOrName: "synthetic",
+          classification: "SHARED_UNSCOPED",
+          evidence: [],
+          notes: ["GAP-03: synthetic — live inspect may have zero SHARED_UNSCOPED"],
+          sideEffectFree: true,
+        },
+      ],
     }).blockingReasons.some((r) => /SHARED_UNSCOPED/.test(r)),
     "65 shared-unscoped blocks",
   );
