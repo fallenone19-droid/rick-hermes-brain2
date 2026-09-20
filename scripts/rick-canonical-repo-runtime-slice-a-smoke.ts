@@ -193,14 +193,19 @@ function main() {
     "T09 Discord verify COMMIT_MISMATCH",
   );
 
-  // T10 — match PASS
+  // T10 — installed commit match → PENDING (not CURRENT); sync alone cannot CURRENT
   writeDiscordRickIdentity(discordRickIdentityPath(idRoot), "abcdef1234567890");
   const match = verifyDiscordRickVersion({
     expectedCommit: "abcdef1234567890",
     identityRoot: idRoot,
   });
-  assert(match.ok && match.status === "PASS", "T10 Discord verify PASS on match");
-
+  assert(
+    !match.ok &&
+      match.status === "PENDING" &&
+      match.state === "INSTALLED_PENDING_VERIFICATION" &&
+      match.isCurrent === false,
+    "T10 Discord verify PENDING when installed matches (not CURRENT)",
+  );
   // T11 — walls held in APPROVED receipt
   const approved = fs.readFileSync(
     "rick/reviews/canonical-repo-runtime-integration/CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
