@@ -5,9 +5,25 @@
 
 ## Delivered
 
-1. Live composite PASS path without YES
-2. Classifier reconciliation (B scoped; C/D residual-accepted under APPROVE)
-3. Smoke G3-T01…T16 PASS; TI-B + C2A–F regressions PASS
+1. Live composite path without YES (PASS available when blockers empty)
+2. Classifier reconciliation (B scoped)
+3. Residual **channel** for C/D under APPROVE; **human acceptance PENDING**
+4. Live outcome under APPROVE alone: `BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION`
+5. Smoke authority-boundary assertions; TI-B + C2A–F regressions
+
+## Residual authority
+
+```
+RESIDUAL_CHANNEL_IMPLEMENTED       = YES
+RESIDUAL_ACCEPTANCE_PENDING        = YES
+RESIDUAL_HUMAN_ACCEPTANCE_ISSUED   = NO
+HERMES_TREE_ACCEPTANCE             = PENDING
+MONITORING_HISTORY_ACCEPTANCE      = PENDING
+RECOVERY_ARTIFACTS_ACCEPTANCE      = PENDING
+AUDIT_LOGS_ACCEPTANCE              = PENDING
+TOOL_REGISTRIES_DISPOSITION        = HOST_GLOBAL_BY_DESIGN_PENDING_ACCEPTANCE
+TRANSPORT_METADATA_DISPOSITION     = HOST_GLOBAL_BY_DESIGN_PENDING_ACCEPTANCE
+```
 
 ## Walls
 
@@ -21,4 +37,4 @@ MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
 
 ## Next
 
-Human merge after OpenAI hash bind. GAP-04 / ACCEPT still separate.
+Human merge after OpenAI hash bind. Separate named residual ACCEPT still required before composite PASS can clear C/D SHARED_UNSCOPED blockers. GAP-04 / ACCEPT_TENANT_ISOLATION_VERIFIED still separate.

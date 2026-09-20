@@ -36,7 +36,10 @@ export type SharedComponentClass =
   | "UNKNOWN"
   | "EXTERNAL_VERIFICATION_REQUIRED"
   | "NOT_CONFIGURED"
-  /** Host/shared residual accepted under APPROVE_GAP_03 — non-blocking for composite PASS. */
+  /**
+   * Host/shared residual accepted under ACCEPT_GAP_03_RESIDUAL_* only
+   * (never via APPROVE_GAP_03_COMPOSITE_LIVE_PATH alone) — non-blocking for composite PASS.
+   */
   | "RESIDUAL_ACCEPTED";
 
 export type TenantIsolationDimension =

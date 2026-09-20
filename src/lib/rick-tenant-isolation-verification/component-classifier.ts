@@ -1,7 +1,8 @@
 /**
  * Shared-component inspection — READ_EXISTING_STATE only.
  * Never mkdir/write/migrate/init/create-on-read.
- * GAP-03: B items → SHARED_BUT_SCOPED; C/D → RESIDUAL_ACCEPTED when stamped.
+ * GAP-03: B items → SHARED_BUT_SCOPED; C/D → RESIDUAL_ACCEPTED only after
+ * named ACCEPT_GAP_03_RESIDUAL_* (APPROVE alone leaves SHARED_UNSCOPED).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -103,7 +104,7 @@ export function resolveSharedComponentCandidates(
 /**
  * Base classification by id when path exists.
  * B (stale): SHARED_BUT_SCOPED — logical tenant gates exist (C2B/C3/C4/C5).
- * C/D default: SHARED_UNSCOPED until residual stamped → RESIDUAL_ACCEPTED.
+ * C/D default: SHARED_UNSCOPED until human residual ACCEPT → RESIDUAL_ACCEPTED.
  */
 function classifyExisting(
   id: SharedComponentId,
@@ -168,7 +169,7 @@ export function inspectSharedComponent(
       classification === "SHARED_BUT_SCOPED"
         ? "GAP-03 B: logically tenant-scoped (C2B/C3/C4/C5); physical store may be shared"
         : classification === "RESIDUAL_ACCEPTED"
-          ? "GAP-03 residual accepted under APPROVE_GAP_03_COMPOSITE_LIVE_PATH"
+          ? "GAP-03 residual accepted under ACCEPT_GAP_03_RESIDUAL_* (not APPROVE alone)"
           : "",
     ].filter(Boolean),
     evidence: [
