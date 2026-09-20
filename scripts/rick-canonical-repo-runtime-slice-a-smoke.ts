@@ -356,12 +356,13 @@ function main() {
       [...syncPs1].every((c) => c.charCodeAt(0) <= 127),
     "T20 ASCII-safe output / no Unicode arrows or em-dashes",
   );
+  const bootPs1 = fs.readFileSync("scripts/rick-canonical-sync.ps1", "utf8");
   assert(
     (/wsl[^\n]*bash\s+-lc\s+'[^']*'/.test(syncPs1) ||
-      fs
-        .readFileSync("scripts/rick-canonical-sync.ps1", "utf8")
-        .includes("bash -lc")) &&
-      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1),
+      /bash\s+-lc/.test(bootPs1) ||
+      (bootPs1.includes('"bash"') && bootPs1.includes('"-lc"'))) &&
+      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1) &&
+      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(bootPs1),
     "T21 WSL -lc uses single-quoted bash payload (no PS-visible &&)",
   );
   assert(

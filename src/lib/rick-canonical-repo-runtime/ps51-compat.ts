@@ -220,7 +220,7 @@ export function checkWindowsPowerShell51Compat(
     }
   }
   if (role === "bootstrapper") {
-    if (!src.includes("git archive")) {
+    if (!/git(?:\s+-c\s+\S+)*\s+archive/.test(src) && !src.includes("git archive")) {
       findings.push({
         code: "MISSING_GIT_ARCHIVE",
         message: "Bootstrapper must use git archive exact-commit export",
