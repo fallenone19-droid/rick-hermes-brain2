@@ -386,6 +386,39 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    verifierPath = $verifierDest"
   $script:DiscordVerifierInstalledPath = $verifierDest
 
+  # Discord live activation tool is REQUIRED (Windows-safe promote path).
+  $activateDest = Join-Path $dstScripts "rick-discord-live-activate.ps1"
+  $activateCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-live-activate.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-live-activate.ps1")
+  )
+  $activateSrc = $null
+  foreach ($cand in $activateCandidates) {
+    if (Test-Path -LiteralPath $cand) {
+      $activateSrc = $cand
+      break
+    }
+  }
+  if (-not $activateSrc) {
+    Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_PACKAGING_MISSING" -Detail "rick-discord-live-activate.ps1 absent from staging (scripts/ and control-center/lib/)"
+  }
+  if (-not (Test-SameRickPath -Left $activateSrc -Right $activateDest)) {
+    Copy-Item -LiteralPath $activateSrc -Destination $activateDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $activateDest)) {
+    Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_FAILED" -Detail ("missing after copy: " + $activateDest)
+  }
+  $activateRaw = Get-Content -LiteralPath $activateDest -Raw -ErrorAction Stop
+  if ($activateRaw -notmatch 'REQUIRES_GIT = NO' -or $activateRaw -notmatch 'REQUIRES_TOKEN = NO' -or $activateRaw -notmatch 'SENDS_MESSAGES = NO' -or $activateRaw -notmatch 'hermes gateway restart' -or $activateRaw -notmatch 'RAW_PROCESS_KILL_NORMAL_PATH = NO') {
+    Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_INVALID" -Detail $activateDest
+  }
+  Write-Host "==> Synced scripts\rick-discord-live-activate.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_LIVE_ACTIVATION_TOOL_INSTALLED = YES"
+  Write-Host "    LIVE_ACTIVATION_TOOL_EXISTENCE_CHECK = YES"
+  Write-Host "    activateSource = $activateSrc"
+  Write-Host "    activatePath = $activateDest"
+  $script:DiscordLiveActivateInstalledPath = $activateDest
+
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return $true
@@ -530,6 +563,10 @@ $DiscordVerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-v
 if (-not (Test-Path -LiteralPath $DiscordVerifierPath)) {
   Write-RickBlocked -Reason "DISCORD_VERIFIER_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordVerifierPath + " MISSING_REQUIRED_VERIFIER_FAILS_SYNC = YES")
 }
+$DiscordLiveActivatePath = Join-Path $WindowsRuntime "scripts\rick-discord-live-activate.ps1"
+if (-not (Test-Path -LiteralPath $DiscordLiveActivatePath)) {
+  Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordLiveActivatePath)
+}
 
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
@@ -543,6 +580,10 @@ Write-Host "Discord auto-update = NO | gateway restart = NO | live activation = 
 Write-Host "WINDOWS_DISCORD_VERIFIER_INSTALLED = YES"
 Write-Host "VERIFIER_INSTALL_EXISTENCE_CHECK = YES"
 Write-Host "FALSE_VERIFIER_INSTALL_SUCCESS_ALLOWED = NO"
+Write-Host "WINDOWS_LIVE_ACTIVATION_TOOL_INSTALLED = YES"
 Write-Host "Windows-safe verifier (no git checkout required; file verified present):"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordVerifierPath`""
 Write-Host "  reads manifest expected commit + Hermes identity (no token / no network)"
+Write-Host "Windows live activation (SEPARATE authorization; do not run unless authorized):"
+Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordLiveActivatePath`""
+Write-Host "  controlled hermes gateway restart + evidence-backed CURRENT promotion (no Discord messages)"

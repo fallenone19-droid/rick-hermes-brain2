@@ -1,7 +1,7 @@
-Current: canonical-repo-runtime-integration DISCORD_VERIFIER_PACKAGING_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
+Current: canonical-repo-runtime-integration DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration DISCORD_VERIFIER_PACKAGING_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION DISCORD_VERIFIER_PACKAGING_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
+Current: canonical-repo-runtime-integration DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
