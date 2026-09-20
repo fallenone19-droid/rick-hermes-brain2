@@ -86,7 +86,12 @@ async function main() {
   const sliceAOk = /SLICE_A_TEST_STATUS = PASS/.test(aLog);
   const a2Ok =
     /SLICE_A2_WSL_NATIVE_WRAPPER_TEST_STATUS = PASS/.test(a2Log) &&
-    /A2_BOOTSTRAPPER_TRANSPORT_REGRESSION = PASS/.test(a2Log);
+    /SLICE_A2_WSL_TRANSPORT_TEST_STATUS = PASS/.test(a2Log) &&
+    /SLICE_A2_REPO_DETECTION_TEST_STATUS = PASS/.test(a2Log) &&
+    /SLICE_A2_BOOTSTRAP_RUNTIME_TEST_STATUS = PASS/.test(a2Log) &&
+    /SLICE_A2_ANTI_STALE_CORE_TEST_STATUS = PASS/.test(a2Log);
+  const transportOk =
+    /PASS T17 A2 bootstrapper transport unchanged vs main/.test(a3Log);
   const ps51Ok = /WINDOWS_PS51_COMPAT_TEST_STATUS = PASS/.test(a3Log);
   const secOk = /=== security:regression PASS ===/.test(secLog);
   const compat = checkSyncHermesPs51File();
@@ -147,6 +152,7 @@ async function main() {
     discordOk &&
     sliceAOk &&
     a2Ok &&
+    transportOk &&
     ps51Ok &&
     secOk &&
     compat.ok &&
@@ -196,6 +202,11 @@ async function main() {
         detail: discordOk ? "PASS" : "FAIL",
       },
       { id: "slice_a2", passed: a2Ok, detail: a2Ok ? "PASS" : "FAIL" },
+      {
+        id: "a2_transport",
+        passed: transportOk,
+        detail: transportOk ? "PASS" : "FAIL",
+      },
       { id: "slice_a", passed: sliceAOk, detail: sliceAOk ? "PASS" : "FAIL" },
       {
         id: "ps51",
@@ -254,12 +265,19 @@ async function main() {
     deterministicValidationPass: gatesOk,
     scopeVerificationPass: scopeOk,
     requiredRegressionsPass:
-      a3Ok && actOk && packOk && discordOk && a2Ok && sliceAOk && secOk,
+      a3Ok &&
+      actOk &&
+      packOk &&
+      discordOk &&
+      a2Ok &&
+      transportOk &&
+      sliceAOk &&
+      secOk,
   });
 
   if (!gatesOk) {
     throw new Error(
-      `Pre-review gates failed a3=${a3Ok} act=${actOk} pack=${packOk} discord=${discordOk} a2=${a2Ok} a=${sliceAOk} ps51=${ps51Ok} sec=${secOk} compat=${compat.ok} bog=${bog} repair=${hasRepair} tool=${noActivationTool} scope=${scopeOk} boot=${noBootstrapper} unexpected=${unexpected.join(",")}`,
+      `Pre-review gates failed a3=${a3Ok} act=${actOk} pack=${packOk} discord=${discordOk} a2=${a2Ok} transport=${transportOk} a=${sliceAOk} ps51=${ps51Ok} sec=${secOk} compat=${compat.ok} bog=${bog} repair=${hasRepair} tool=${noActivationTool} scope=${scopeOk} boot=${noBootstrapper} unexpected=${unexpected.join(",")}`,
     );
   }
 
