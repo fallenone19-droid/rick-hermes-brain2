@@ -72,7 +72,11 @@ async function main() {
   const noYesLeak =
     !/^\+.*"TENANT_ISOLATION_VERIFIED"\s*:\s*"YES"/m.test(exactDiff) &&
     !/^\+.*TENANT_ISOLATION_VERIFIED\s*=\s*true\s*;/m.test(exactDiff);
-  const noBogOpen = !/^\+.*BUSINESS_OPERATIONS_GATE.*=.*OPEN/m.test(exactDiff);
+  // Require assignment/colon form (GATE[_STATE] = OPEN / : "OPEN"). Do not match this
+  // script's own regex source (…GATE.*=.*OPEN) — that false-failed deterministicValidationPass.
+  const noBogOpen = !/^\+.*BUSINESS_OPERATIONS_GATE(?:_STATE)?\s*[:=]\s*["']?OPEN\b/m.test(
+    exactDiff,
+  );
 
   const packet = buildSupervisorReviewPacket({
     stageId: "rick-gap04-accept-yes-implementation",
