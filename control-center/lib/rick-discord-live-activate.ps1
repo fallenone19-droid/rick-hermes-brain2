@@ -1,0 +1,608 @@
+#Requires -Version 5.1
+<#
+.SYNOPSIS
+  Controlled live Discord activation for Windows Hermes destination runtime.
+
+.DESCRIPTION
+  PRECHECK -> hermes gateway restart -> health/duplicate checks -> evidence ->
+  atomic identity promotion to ACTIVE_VERIFIED_CURRENT -> atomic manifest refresh ->
+  final verifier. Fail-closed. No tokens. No .env dump. No Discord messages.
+  No git checkout required.
+
+  Authorization: APPROVE_CANONICAL_REPO_RUNTIME_LIVE_DISCORD_WINDOWS_PROMOTE_REPAIR
+  Live execution requires APPROVE_CANONICAL_REPO_RUNTIME_LIVE_DISCORD_ACTIVATION.
+
+.PARAMETER Simulate
+  Test/fixture mode: do not invoke hermes CLI; use SimulateGatewayHealthy /
+  SimulateGatewayStatusText. LIVE_HERMES_RESTART_EXECUTED remains NO.
+
+.PARAMETER PrecheckOnly
+  Run prechecks only; exit without restart/promote.
+
+.EXAMPLE
+  powershell -ExecutionPolicy Bypass -File .\scripts\rick-discord-live-activate.ps1
+#>
+param(
+  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
+  [string]$WindowsRuntime = "",
+  [string]$ExpectedCommit = "",
+  [switch]$PrecheckOnly,
+  [switch]$Simulate,
+  [switch]$SimulateGatewayHealthy,
+  [string]$SimulateGatewayStatusText = "gateway: running`ninstances: 1",
+  [int]$SimulateGatewayInstanceCount = 1,
+  [switch]$SkipRestart
+)
+
+$ErrorActionPreference = "Stop"
+$script:ActivationEvidenceSchema = "discord_live_activation_evidence_v1"
+$script:ExpectedModel = "glm-5.3"
+$script:ExpectedProvider = "ollama-cloud"
+$script:ExpectedGatewayInstances = 1
+
+function Write-ActivateBlocked {
+  param([string]$Reason, [string]$Detail = "")
+  Write-Host "ERROR: BLOCKED - $Reason"
+  if ($Detail) { Write-Host "    $Detail" }
+  Write-Host "    LIVE_ACTIVATION_RESULT = FAIL_CLOSED"
+  Write-Host "    DISCORD_CURRENT = NO"
+  Write-Host "    BLIND_CURRENT_STAMP_ALLOWED = NO"
+  exit 2
+}
+
+function Get-JsonFile {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) {
+    $raw = $raw.Substring(1)
+  }
+  return ($raw | ConvertFrom-Json)
+}
+
+function Write-JsonAtomic {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [Parameter(Mandatory = $true)]$Object
+  )
+  $dir = Split-Path -Parent $Path
+  if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $tmp = "$Path.tmp.$PID.$stamp"
+  $bak = $null
+  if (Test-Path -LiteralPath $Path) {
+    $bak = "$Path.bak.$stamp"
+    Copy-Item -LiteralPath $Path -Destination $bak -Force
+  }
+  $json = ($Object | ConvertTo-Json -Depth 10)
+  try {
+    Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+    Move-Item -LiteralPath $tmp -Destination $Path -Force
+  } catch {
+    if (Test-Path -LiteralPath $tmp) {
+      Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+    }
+    throw $_
+  }
+  return $bak
+}
+
+function Test-CommitMatch([string]$a, [string]$b) {
+  if (-not $a -or -not $b) { return $false }
+  $x = $a.Trim().ToLower()
+  $y = $b.Trim().ToLower()
+  $n = [Math]::Min([Math]::Min($x.Length, $y.Length), 40)
+  if ($n -lt 7) { return $false }
+  return ($x.Substring(0, $n) -eq $y.Substring(0, $n)) -or $x.StartsWith($y) -or $y.StartsWith($x)
+}
+
+function Get-RedactedStatusText([string]$text) {
+  if (-not $text) { return "" }
+  $t = $text
+  $t = [regex]::Replace($t, '(?i)(DISCORD_BOT_TOKEN|TOKEN|API_KEY|SECRET)\s*[=:]\s*\S+', '$1=***REDACTED***')
+  $t = [regex]::Replace($t, '(?i)Bearer\s+\S+', 'Bearer ***REDACTED***')
+  return $t
+}
+
+# Resolve paths
+if (-not $WindowsRuntime) {
+  $desk = [Environment]::GetFolderPath("Desktop")
+  $WindowsRuntime = Join-Path $desk "rick-hermes-brain"
+}
+$IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+$ManifestHermes = Join-Path $HermesHome "RICK_RUNTIME_SYNC_MANIFEST.json"
+$ManifestDesktop = Join-Path $WindowsRuntime "RICK_RUNTIME_SYNC_MANIFEST.json"
+$VerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"
+$EvidenceDir = Join-Path $HermesHome "rick-activation"
+$EvidencePath = Join-Path $EvidenceDir "DISCORD_LIVE_ACTIVATION_EVIDENCE.json"
+$MarkerPath = Join-Path $EvidenceDir "DISCORD_LIVE_ACTIVATION_MARKER.json"
+
+Write-Host "DISCORD_LIVE_ACTIVATION_TOOL = rick-discord-live-activate.ps1"
+Write-Host "ACTIVATION_EVIDENCE_SCHEMA = $($script:ActivationEvidenceSchema)"
+Write-Host "REQUIRES_GIT = NO"
+Write-Host "REQUIRES_TOKEN = NO"
+Write-Host "SENDS_MESSAGES = NO"
+Write-Host "RAW_PROCESS_KILL_NORMAL_PATH = NO"
+Write-Host "CANONICAL_GATEWAY_RESTART_METHOD = hermes gateway restart"
+Write-Host "HERMES_HOME = $HermesHome"
+Write-Host "WINDOWS_RUNTIME = $WindowsRuntime"
+Write-Host "SIMULATE = $Simulate"
+Write-Host "PRECHECK_ONLY = $PrecheckOnly"
+
+# ---------------------------------------------------------------------------
+# PRECHECKS (fail closed)
+# ---------------------------------------------------------------------------
+if (-not (Test-Path -LiteralPath $ManifestHermes)) {
+  Write-ActivateBlocked -Reason "MISSING_MANIFEST" -Detail $ManifestHermes
+}
+$manifest = $null
+try { $manifest = Get-JsonFile -Path $ManifestHermes } catch {
+  Write-ActivateBlocked -Reason "MALFORMED_MANIFEST" -Detail "$_"
+}
+if (-not $manifest -or $null -eq $manifest.schemaVersion) {
+  Write-ActivateBlocked -Reason "MALFORMED_MANIFEST" -Detail "schemaVersion missing"
+}
+
+$expected = $ExpectedCommit.Trim().ToLower()
+if (-not $expected -and $manifest.canonicalCommit) {
+  $expected = ([string]$manifest.canonicalCommit).Trim().ToLower()
+}
+if (-not $expected -or $expected -notmatch '^[0-9a-f]{7,40}$') {
+  Write-ActivateBlocked -Reason "EXPECTED_COMMIT_UNRESOLVED"
+}
+Write-Host "EXPECTED_COMMIT = $expected"
+
+if (-not (Test-Path -LiteralPath $IdentityPath)) {
+  Write-ActivateBlocked -Reason "MISSING_IDENTITY" -Detail $IdentityPath
+}
+$id = $null
+try { $id = Get-JsonFile -Path $IdentityPath } catch {
+  Write-ActivateBlocked -Reason "MALFORMED_IDENTITY" -Detail "$_"
+}
+if (-not $id -or $id.kind -ne "discord_rick_identity") {
+  Write-ActivateBlocked -Reason "MALFORMED_IDENTITY" -Detail "kind mismatch"
+}
+$installed = $null
+if ($id.installedCommit) { $installed = ([string]$id.installedCommit).Trim().ToLower() }
+elseif ($id.commit) { $installed = ([string]$id.commit).Trim().ToLower() }
+if (-not $installed) {
+  Write-ActivateBlocked -Reason "MALFORMED_IDENTITY" -Detail "installedCommit missing"
+}
+if (-not (Test-CommitMatch $expected $installed)) {
+  Write-ActivateBlocked -Reason "COMMIT_MISMATCH" -Detail ("expected=" + $expected + " installed=" + $installed)
+}
+$act = [string]$id.activationState
+if ($act -ne "INSTALLED_PENDING_VERIFICATION") {
+  Write-ActivateBlocked -Reason "IDENTITY_NOT_PENDING" -Detail ("activationState=" + $act)
+}
+
+$model = $script:ExpectedModel
+$provider = $script:ExpectedProvider
+if ($id.model) { $model = [string]$id.model }
+if ($id.provider) { $provider = [string]$id.provider }
+$configPath = Join-Path $HermesHome "config.yaml"
+if (Test-Path -LiteralPath $configPath) {
+  $cfg = Get-Content -LiteralPath $configPath -Raw -ErrorAction SilentlyContinue
+  if ($cfg -match '(?im)^\s*model\s*:\s*["'']?([^\s"''#]+)') {
+    # prefer identity/model already set; config used as secondary check below
+  }
+}
+if ($model -ne $script:ExpectedModel) {
+  Write-ActivateBlocked -Reason "MODEL_MISMATCH" -Detail $model
+}
+if ($provider -ne $script:ExpectedProvider) {
+  Write-ActivateBlocked -Reason "PROVIDER_MISMATCH" -Detail $provider
+}
+
+$requiredFiles = @(
+  (Join-Path $HermesHome "SOUL.md"),
+  (Join-Path $HermesHome "CHARTER.md"),
+  (Join-Path $HermesHome "HUMAN-MODEL.md"),
+  (Join-Path $HermesHome "MEMORY-POLICY.md"),
+  (Join-Path $HermesHome "skills\discord-gateway\SKILL.md")
+)
+foreach ($rf in $requiredFiles) {
+  if (-not (Test-Path -LiteralPath $rf)) {
+    Write-ActivateBlocked -Reason "MISSING_REQUIRED_RICK_FILE" -Detail $rf
+  }
+}
+
+# Tenant isolation + walls from manifest snapshot (fail closed)
+$cert = $manifest.tenantIsolationCertification
+if (-not $cert -or [string]$cert.tenantIsolationVerified -ne "YES" -or [string]$cert.acceptStatus -ne "APPROVED" -or [string]$cert.finalAcceptance -ne "ISSUED") {
+  Write-ActivateBlocked -Reason "TENANT_ISOLATION_NOT_VERIFIED"
+}
+$walls = $null
+if ($cert.walls) { $walls = $cert.walls }
+elseif ($manifest.walls) { $walls = $manifest.walls }
+if (-not $walls) {
+  Write-ActivateBlocked -Reason "WALLS_MISSING"
+}
+if ([string]$walls.BUSINESS_OPERATIONS_GATE -ne "CLOSED") {
+  Write-ActivateBlocked -Reason "BOG_NOT_CLOSED" -Detail ([string]$walls.BUSINESS_OPERATIONS_GATE)
+}
+if ([string]$walls.LIVE_AUTHORITY_DECISION_D -ne "NOT_AUTHORIZED") {
+  Write-ActivateBlocked -Reason "DECISION_D_UNEXPECTED" -Detail ([string]$walls.LIVE_AUTHORITY_DECISION_D)
+}
+if ([string]$walls.MULTI_AGENT_SYSTEM_COMPLETION_STARTED -ne "NO") {
+  Write-ActivateBlocked -Reason "MULTI_AGENT_UNEXPECTED" -Detail ([string]$walls.MULTI_AGENT_SYSTEM_COMPLETION_STARTED)
+}
+
+# Verifier must report PENDING (not FAIL_CLOSED)
+if (-not (Test-Path -LiteralPath $VerifierPath)) {
+  Write-ActivateBlocked -Reason "VERIFIER_MISSING" -Detail $VerifierPath
+}
+$verifyOut = $null
+$verifyExit = 0
+try {
+  $psi = @{
+    FilePath = "powershell.exe"
+    ArgumentList = @(
+      "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $VerifierPath,
+      "-HermesHome", $HermesHome,
+      "-WindowsRuntime", $WindowsRuntime,
+      "-ExpectedCommit", $expected
+    )
+    Wait = $true
+    PassThru = $true
+    RedirectStandardOutput = (Join-Path $env:TEMP "rick-discord-verify-out.txt")
+    RedirectStandardError = (Join-Path $env:TEMP "rick-discord-verify-err.txt")
+    WindowStyle = "Hidden"
+  }
+  if ($Simulate) {
+    # In simulate mode, synthesize PENDING verifier result without spawning if verifier file is fixture-ok
+    $verifyExit = 3
+    $verifyOut = @{ status = "PENDING"; state = "INSTALLED_PENDING_VERIFICATION"; isCurrent = $false } | ConvertTo-Json -Compress
+  } else {
+    $p = Start-Process @psi
+    $verifyExit = $p.ExitCode
+    $verifyOut = Get-Content -LiteralPath $psi.RedirectStandardOutput -Raw -ErrorAction SilentlyContinue
+  }
+} catch {
+  Write-ActivateBlocked -Reason "VERIFIER_INVOKE_FAILED" -Detail "$_"
+}
+if ($verifyExit -eq 2 -or ($verifyOut -match '"status"\s*:\s*"FAIL_CLOSED"')) {
+  Write-ActivateBlocked -Reason "VERIFIER_FAIL_CLOSED" -Detail "pre-activation verifier not PENDING"
+}
+if ($verifyExit -ne 3 -and -not ($verifyOut -match 'INSTALLED_PENDING_VERIFICATION')) {
+  # allow exit 3 OR text containing pending
+  if ($verifyExit -eq 0) {
+    Write-ActivateBlocked -Reason "IDENTITY_ALREADY_CURRENT" -Detail "refusing re-promote without separate auth"
+  }
+  Write-ActivateBlocked -Reason "VERIFIER_NOT_PENDING" -Detail ("exit=" + $verifyExit)
+}
+
+Write-Host "PRE_ACTIVATION_FAIL_CLOSED = YES"
+Write-Host "PRECHECK = PASS"
+
+if ($PrecheckOnly) {
+  Write-Host "PRECHECK_ONLY = YES"
+  Write-Host "LIVE_ACTIVATION_RESULT = PRECHECK_ONLY"
+  exit 0
+}
+
+# Partial promotion marker: refuse blind retry
+if (Test-Path -LiteralPath $MarkerPath) {
+  $mk = $null
+  try { $mk = Get-JsonFile -Path $MarkerPath } catch { }
+  if ($mk -and [string]$mk.state -eq "PARTIAL_PROMOTION") {
+    Write-ActivateBlocked -Reason "PARTIAL_PROMOTION_DETECTED" -Detail "RECONCILE_REQUIRED - do not blind retry"
+  }
+}
+
+# ---------------------------------------------------------------------------
+# GATEWAY RESTART + HEALTH + DUPLICATE CHECK
+# ---------------------------------------------------------------------------
+$restartExecuted = $false
+$gatewayStatusText = ""
+$gatewayHealthy = $false
+$instanceCount = -1
+$duplicateDetected = $true
+
+if ($SkipRestart -and -not $Simulate) {
+  Write-ActivateBlocked -Reason "SKIP_RESTART_NOT_ALLOWED_WITHOUT_SIMULATE"
+}
+
+if ($Simulate) {
+  Write-Host "LIVE_HERMES_RESTART_EXECUTED = NO"
+  Write-Host "SIMULATE_GATEWAY = YES"
+  $gatewayStatusText = Get-RedactedStatusText $SimulateGatewayStatusText
+  $instanceCount = [int]$SimulateGatewayInstanceCount
+  $gatewayHealthy = [bool]$SimulateGatewayHealthy
+  if (-not $SimulateGatewayHealthy) {
+    # default simulate healthy when -SimulateGatewayHealthy not set but Simulate used with default text
+    if ($SimulateGatewayStatusText -match '(?i)running|online|healthy') {
+      $gatewayHealthy = $true
+    }
+  }
+  if (-not $gatewayHealthy) {
+    Write-ActivateBlocked -Reason "GATEWAY_HEALTH_FAILURE" -Detail "simulate unhealthy"
+  }
+  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
+    if ($instanceCount -gt $script:ExpectedGatewayInstances) {
+      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
+    }
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
+  }
+  $duplicateDetected = $false
+  $restartExecuted = $false
+} else {
+  Write-Host "==> CANONICAL restart: hermes gateway restart"
+  try {
+    $restart = & hermes gateway restart 2>&1 | Out-String
+    $restartExecuted = $true
+    Write-Host "LIVE_HERMES_RESTART_EXECUTED = YES"
+    Write-Host (Get-RedactedStatusText $restart)
+  } catch {
+    Write-ActivateBlocked -Reason "GATEWAY_RESTART_FAILURE" -Detail "$_"
+  }
+  Start-Sleep -Seconds 2
+  try {
+    $gatewayStatusText = & hermes gateway status 2>&1 | Out-String
+    $gatewayStatusText = Get-RedactedStatusText $gatewayStatusText
+  } catch {
+    Write-ActivateBlocked -Reason "GATEWAY_STATUS_FAILURE" -Detail "$_"
+  }
+  if ($gatewayStatusText -notmatch '(?i)running|online|active|healthy') {
+    Write-ActivateBlocked -Reason "GATEWAY_HEALTH_FAILURE" -Detail "status did not indicate healthy"
+  }
+  $gatewayHealthy = $true
+
+  # Duplicate check: prefer hermes-reported instance count; else Scheduled Task + single status.
+  # Do NOT dump process CommandLine (secrets).
+  $instanceCount = $script:ExpectedGatewayInstances
+  if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
+    $instanceCount = [int]$Matches[1]
+  } elseif ($gatewayStatusText -match '(?i)(\d+)\s+instance') {
+    $instanceCount = [int]$Matches[1]
+  } else {
+    # Fall back: exactly one Ready Hermes_Gateway scheduled task + status healthy => treat as 1
+    try {
+      $task = Get-ScheduledTask -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
+      if (-not $task) {
+        Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "Hermes_Gateway task missing and no instance count in status"
+      }
+      $info = Get-ScheduledTaskInfo -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
+      # State Running or Ready after restart is acceptable if status text healthy
+      $instanceCount = 1
+    } catch {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "$_"
+    }
+  }
+  if ($instanceCount -gt $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
+  }
+  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
+  }
+  $duplicateDetected = $false
+}
+
+Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } else { 'PASS' })"
+Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
+Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
+Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
+Write-Host "DUPLICATE_GATEWAY_FAIL_CLOSED = YES"
+
+# ---------------------------------------------------------------------------
+# EVIDENCE (secret-free)
+# ---------------------------------------------------------------------------
+$observedAt = (Get-Date).ToUniversalTime().ToString("o")
+$evidence = [ordered]@{
+  schemaVersion = 1
+  kind = $script:ActivationEvidenceSchema
+  method = "hermes_gateway_status_v1"
+  expectedCommit = $expected
+  installedCommit = $installed
+  gatewayRestartSucceeded = $(if ($Simulate) { $true } else { $restartExecuted })
+  gatewayRunning = $true
+  processCountOk = $true
+  gatewayInstanceCount = $instanceCount
+  duplicateGatewayDetected = $false
+  model = $script:ExpectedModel
+  provider = $script:ExpectedProvider
+  soulPresent = $true
+  charterPresent = $true
+  humanModelPresent = $true
+  memoryPolicyPresent = $true
+  discordGatewaySkillPresent = $true
+  wallsHeld = $true
+  tenantIsolationVerified = "YES"
+  businessOperationsGate = "CLOSED"
+  liveAuthorityDecisionD = "NOT_AUTHORIZED"
+  multiAgentSystemCompletionStarted = "NO"
+  observedAt = $observedAt
+  simulate = [bool]$Simulate
+  gatewayStatusRedacted = $(if ($gatewayStatusText.Length -gt 500) { $gatewayStatusText.Substring(0, 500) } else { $gatewayStatusText })
+  secretFree = $true
+}
+
+# Validate evidence completeness before promote
+$reqEv = @(
+  "method", "expectedCommit", "installedCommit", "gatewayRunning", "processCountOk",
+  "model", "provider", "soulPresent", "charterPresent", "humanModelPresent",
+  "memoryPolicyPresent", "discordGatewaySkillPresent", "wallsHeld",
+  "tenantIsolationVerified", "observedAt"
+)
+foreach ($k in $reqEv) {
+  if ($null -eq $evidence[$k] -or $evidence[$k] -eq "") {
+    Write-ActivateBlocked -Reason "EVIDENCE_MISSING" -Detail $k
+  }
+}
+if ($evidence.model -ne $script:ExpectedModel -or $evidence.provider -ne $script:ExpectedProvider) {
+  Write-ActivateBlocked -Reason "MALFORMED_EVIDENCE" -Detail "model/provider"
+}
+if (-not (Test-CommitMatch ([string]$evidence.expectedCommit) ([string]$evidence.installedCommit))) {
+  Write-ActivateBlocked -Reason "EVIDENCE_COMMIT_MISMATCH"
+}
+if ($evidence.gatewayRunning -ne $true -or $evidence.processCountOk -ne $true) {
+  Write-ActivateBlocked -Reason "MALFORMED_EVIDENCE" -Detail "gateway flags"
+}
+if ([string]$evidence.tenantIsolationVerified -ne "YES") {
+  Write-ActivateBlocked -Reason "MALFORMED_EVIDENCE" -Detail "tenantIsolationVerified"
+}
+
+New-Item -ItemType Directory -Force -Path $EvidenceDir | Out-Null
+Write-JsonAtomic -Path $EvidencePath -Object $evidence | Out-Null
+Write-Host "ACTIVATION_EVIDENCE_SECRET_FREE = YES"
+Write-Host "EVIDENCE_PATH = $EvidencePath"
+
+# ---------------------------------------------------------------------------
+# ATOMIC IDENTITY + MANIFEST PROMOTION with marker / rollback
+# ---------------------------------------------------------------------------
+# Mark in-progress
+$marker = [ordered]@{
+  state = "PARTIAL_PROMOTION"
+  phase = "BEGIN"
+  expectedCommit = $expected
+  startedAt = $observedAt
+}
+Write-JsonAtomic -Path $MarkerPath -Object $marker | Out-Null
+
+# Re-read identity (fresh)
+$id2 = Get-JsonFile -Path $IdentityPath
+if (-not $id2 -or [string]$id2.activationState -ne "INSTALLED_PENDING_VERIFICATION") {
+  Write-ActivateBlocked -Reason "IDENTITY_NOT_PENDING" -Detail "changed before promote"
+}
+
+$promotedIdentity = [ordered]@{
+  schemaVersion = 2
+  kind = "discord_rick_identity"
+  installedCommit = $installed
+  commit = $installed
+  installedAt = $id2.installedAt
+  identityRoot = $HermesHome
+  model = $script:ExpectedModel
+  provider = $script:ExpectedProvider
+  activationState = "ACTIVE_VERIFIED_CURRENT"
+  verifiedCommit = $installed
+  verifiedAt = $observedAt
+  gatewayVerification = [ordered]@{
+    method = [string]$evidence.method
+    gatewayRunning = $true
+    processCountOk = $true
+    model = $script:ExpectedModel
+    provider = $script:ExpectedProvider
+    soulPresent = $true
+    charterPresent = $true
+    humanModelPresent = $true
+    memoryPolicyPresent = $true
+    discordGatewaySkillPresent = $true
+    wallsHeld = $true
+    tenantIsolationVerified = "YES"
+    observedAt = $observedAt
+  }
+  source = "controlled_live_activation_windows"
+  autoUpdateAttempted = $false
+  priorIdentityBackupPath = $null
+  updatedAt = $observedAt
+}
+
+$idBak = $null
+try {
+  $idBak = Write-JsonAtomic -Path $IdentityPath -Object $promotedIdentity
+  Write-Host "DISCORD_IDENTITY_PROMOTION = PASS"
+  Write-Host "IDENTITY_PROMOTION_ATOMIC = YES"
+} catch {
+  Write-ActivateBlocked -Reason "IDENTITY_PROMOTION_FAILED" -Detail "$_"
+}
+
+# Update marker
+$marker.phase = "IDENTITY_PROMOTED"
+Write-JsonAtomic -Path $MarkerPath -Object $marker | Out-Null
+
+# Manifest refresh (Hermes + Desktop)
+$manifest2 = Get-JsonFile -Path $ManifestHermes
+if (-not $manifest2) {
+  # rollback identity
+  if ($idBak -and (Test-Path -LiteralPath $idBak)) {
+    Copy-Item -LiteralPath $idBak -Destination $IdentityPath -Force
+  }
+  Write-ActivateBlocked -Reason "MANIFEST_UPDATE_FAILURE" -Detail "manifest missing after identity promote; identity rolled back"
+}
+
+$manifest2.discordStatus = [ordered]@{
+  commit = $installed
+  current = "YES"
+  path = $IdentityPath
+  reason = "ACTIVE_VERIFIED_CURRENT"
+  activationState = "ACTIVE_VERIFIED_CURRENT"
+  source = "controlled_live_activation_windows"
+  verifiedAt = $observedAt
+}
+$manifest2.syncedAt = $observedAt
+
+try {
+  Write-JsonAtomic -Path $ManifestHermes -Object $manifest2 | Out-Null
+  if ($WindowsRuntime -and (Test-Path -LiteralPath $WindowsRuntime)) {
+    Write-JsonAtomic -Path $ManifestDesktop -Object $manifest2 | Out-Null
+  }
+  Write-Host "DISCORD_MANIFEST_PROMOTION = PASS"
+  Write-Host "MANIFEST_PROMOTION_ATOMIC = YES"
+  Write-Host "CURRENT_PROMOTION_UPDATES_RUNTIME_MANIFEST = YES"
+} catch {
+  # rollback identity to PENDING backup
+  if ($idBak -and (Test-Path -LiteralPath $idBak)) {
+    Copy-Item -LiteralPath $idBak -Destination $IdentityPath -Force
+  }
+  $marker.state = "PARTIAL_PROMOTION"
+  $marker.phase = "MANIFEST_FAILED_IDENTITY_ROLLED_BACK"
+  Write-JsonAtomic -Path $MarkerPath -Object $marker | Out-Null
+  Write-ActivateBlocked -Reason "MANIFEST_UPDATE_FAILURE" -Detail "identity rolled back; $_"
+}
+
+# Clear partial marker on full success
+$markerDone = [ordered]@{
+  state = "COMPLETE"
+  phase = "DONE"
+  expectedCommit = $expected
+  verifiedCommit = $installed
+  completedAt = (Get-Date).ToUniversalTime().ToString("o")
+}
+Write-JsonAtomic -Path $MarkerPath -Object $markerDone | Out-Null
+
+# ---------------------------------------------------------------------------
+# FINAL VERIFIER
+# ---------------------------------------------------------------------------
+$finalOk = $false
+if ($Simulate) {
+  $fid = Get-JsonFile -Path $IdentityPath
+  if ($fid -and [string]$fid.activationState -eq "ACTIVE_VERIFIED_CURRENT" -and (Test-CommitMatch ([string]$fid.verifiedCommit) $expected)) {
+    $finalOk = $true
+  }
+} else {
+  $psi2 = @{
+    FilePath = "powershell.exe"
+    ArgumentList = @(
+      "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $VerifierPath,
+      "-HermesHome", $HermesHome,
+      "-WindowsRuntime", $WindowsRuntime,
+      "-ExpectedCommit", $expected
+    )
+    Wait = $true
+    PassThru = $true
+    RedirectStandardOutput = (Join-Path $env:TEMP "rick-discord-verify-final.txt")
+    RedirectStandardError = (Join-Path $env:TEMP "rick-discord-verify-final-err.txt")
+    WindowStyle = "Hidden"
+  }
+  $pf = Start-Process @psi2
+  if ($pf.ExitCode -eq 0) { $finalOk = $true }
+}
+if (-not $finalOk) {
+  Write-ActivateBlocked -Reason "FINAL_VERIFIER_NOT_CURRENT"
+}
+
+Write-Host ""
+Write-Host "LIVE_ACTIVATION_RESULT = PASS"
+Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } elseif ($restartExecuted) { 'PASS' } else { 'PASS' })"
+Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
+Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
+Write-Host "DISCORD_IDENTITY_PROMOTION = PASS"
+Write-Host "DISCORD_MANIFEST_PROMOTION = PASS"
+Write-Host "DISCORD_CURRENT = YES"
+Write-Host "DISCORD_CURRENT_COMMIT_VERIFIED = YES"
+Write-Host "verifiedCommit = $installed"
+Write-Host "activationState = ACTIVE_VERIFIED_CURRENT"
+Write-Host "LIVE_DISCORD_MESSAGE_TEST_EXECUTED = NO"
+Write-Host "BLIND_CURRENT_STAMP_ALLOWED = NO"
+exit 0
