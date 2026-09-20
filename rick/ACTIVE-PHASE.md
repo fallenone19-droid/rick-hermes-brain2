@@ -1,12 +1,12 @@
-Current: canonical-repo-runtime-integration DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
+Current: canonical-repo-runtime-integration A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION DISCORD_LIVE_ACTIVATE_WINDOWS_PROMOTE_REPAIR waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
+Current: canonical-repo-runtime-integration A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A3 tenant isolation certification runtime display repair** (Windows /runtime-sync showed NO because GAP04/HRS absent under Desktop rickRoot; ship immutable Stage 605 snapshot + manifest embed; no re-ACCEPT); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
+**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **A3 T14g successor-auth allowlist** for `APPROVE_CANONICAL_REPO_RUNTIME_LIVE_DISCORD_WINDOWS_PROMOTE_REPAIR` (test-only; PR #306 activation unchanged); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
 **Updated:** 2026-09-20
 
 ## Books status (canonical)
