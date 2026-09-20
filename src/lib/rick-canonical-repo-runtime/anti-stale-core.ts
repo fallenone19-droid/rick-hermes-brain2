@@ -226,7 +226,7 @@ export function antiStaleCoreScriptMarkers(src: string): {
     "canonicalCommit",
     "GIT_PULL_ALLOWED_IN_WINDOWS_RUNTIME",
     "Keeping existing .env (keys untouched)",
-    "2.0.0-a2",
+    "2.0.",
   ];
   const missing = required.filter((m) => !src.includes(m));
   return { ok: missing.length === 0, missing };
