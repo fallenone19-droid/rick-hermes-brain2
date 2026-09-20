@@ -25,6 +25,8 @@ After #311 merged, main advanced to `93661d8…` while stamped TIP_MAIN remained
 
 ## Bounded repair (this follow-up)
 
+**Repair PR:** #312 — `cursor/night-shift-inventory-tip-ancestor-d930` @ `505dd261a6c38859cb8739cdbbc090d7f79773f7`
+
 1. Smoke accepts TIP_MAIN equal to **or ancestor of** `origin/main`, with floor at PR #310 merge.
 2. Refresh inventory TIP_MAIN to `93661d8…` + durable `PR_311_*` stamps.
 3. No Night Shift arm / Multi-Agent / BOG / Decision D.
@@ -82,10 +84,14 @@ REAL_OVERNIGHT_ACCEPTANCE = NOT_YET_RUN
 ```
 
 ```
-NEXT_ACTION = Human merge inventory tip-ancestor repair PR; then Michael may separately authorize live Night Shift — do not arm now
+PR_311_POSTMERGE_TIP_REFRESH = PASS
+NIGHT_SHIFT_NO_STALE_WORK_HARDENING_POSTMERGE = PASS
+RECONCILE_REQUIRED = NO
+ACTIVE_WORK_MAY_EXCEED_WALL_TIME = NO
+NEXT_ACTION = Human merge PR #312 (inventory tip-ancestor repair); then Michael may separately authorize live Night Shift — do not arm now
 ```
 
 HANDOFF FILE: rick/reviews/night-shift/RICK_HANDOFF__night-shift-no-stale-work-hardening__postmerge__pr311__2026-09-20T23-05-29Z.md  
 HUMAN ATTENTION REQUIRED: YES  
 CURRENT STAGE: NIGHT_SHIFT_NO_STALE_WORK_HARDENING / POSTMERGE_COMPLETE  
-NEXT ACTION: Human merge tip-ancestor repair; do not start Night Shift; do not arm continuation
+NEXT ACTION: Human merge PR #312; do not start Night Shift; do not arm continuation
