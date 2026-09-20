@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "canonicalLinuxRepo": "/home/omni/rick-hermes-brain2",
+  "wslDistro": "Ubuntu",
+  "expectedRemoteSubstrings": ["rick-hermes-brain2", "michael-hall"],
+  "windowsRuntimeDefault": "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+  "stagingDirName": "canonical-staging",
+  "syncToolVersion": "2.0.0-a2",
+  "gitPullAllowedInWindowsRuntime": false,
+  "exportPaths": [
+    "rick/SOUL.md",
+    "rick/CHARTER.md",
+    "rick/HUMAN-MODEL.md",
+    "rick/MEMORY-POLICY.md",
+    "rick/ACTIVE-PHASE.md",
+    "hermes/.env.example",
+    ".hermes/skills",
+    "control-center/server.js",
+    "control-center/package.json",
+    "control-center/README.md",
+    "control-center/SECURITY.md",
+    "control-center/.gitignore",
+    "control-center/lib",
+    "control-center/migrations",
+    "control-center/public",
+    "scripts/sync-hermes.ps1",
+    "scripts/rick-canonical-sync.ps1",
+    "scripts/start-control-center.ps1",
+    "scripts/rick-status.ps1",
+    "scripts/verify-ollama.ps1",
+    "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"
+  ],
+  "requiredStagingFiles": [
+    "rick/SOUL.md",
+    "control-center/server.js",
+    "scripts/sync-hermes.ps1",
+    "scripts/rick-canonical-sync.ps1"
+  ]
+}

@@ -144,7 +144,7 @@ export function assertBalancedBracesQuotes(src: string): Ps51CompatFinding[] {
 
 export function checkWindowsPowerShell51Compat(
   src: string,
-  opts?: { path?: string },
+  opts?: { path?: string; role?: "sync-installer" | "bootstrapper" | "generic" },
 ): Ps51CompatResult {
   const findings: Ps51CompatFinding[] = [];
   const asciiOnly = [...src].every((c) => c.charCodeAt(0) <= 127);
@@ -174,7 +174,6 @@ export function checkWindowsPowerShell51Compat(
   const andOr = /(?<![\w$-])(?:&&|\|\|)(?![\w$-])/g;
   let m: RegExpExecArray | null;
   while ((m = andOr.exec(stripped)) !== null) {
-    // Map stripped index roughly via counting - stripped preserves newlines
     findings.push({
       code: "PS7_STATEMENT_SEPARATOR",
       message: `PowerShell 7-only '${m[0]}' outside strings (PS 5.1 parser rejects)`,
@@ -184,7 +183,6 @@ export function checkWindowsPowerShell51Compat(
 
   findings.push(...assertBalancedBracesQuotes(src));
 
-  // WSL -lc should prefer single-quoted bash payload for PS 5.1 safety
   const wslDoubleAnd =
     /wsl[^\n]*bash\s+-lc\s+"[^"]*&&[^"]*"/gi;
   if (wslDoubleAnd.test(src)) {
@@ -195,24 +193,51 @@ export function checkWindowsPowerShell51Compat(
     });
   }
 
-  // Preserve same-path skip contract
-  if (!src.includes("Control Center already in runtime location; copy skipped")) {
-    findings.push({
-      code: "MISSING_SAME_PATH_SKIP",
-      message: "PR #284 same-path skip message missing",
-    });
+  const role = opts?.role || "sync-installer";
+  if (role === "sync-installer") {
+    const hasSamePathGuard =
+      src.includes("Control Center already in runtime location; copy skipped") ||
+      src.includes("SAME_PATH_COPY_REFUSED") ||
+      src.includes("DESKTOP_CANNOT_BE_CANONICAL_SOURCE") ||
+      src.includes("Test-SameRickPath");
+    if (!hasSamePathGuard) {
+      findings.push({
+        code: "MISSING_SAME_PATH_SKIP",
+        message: "Same-path / destination-only guard missing",
+      });
+    }
+    if (!src.includes("RICK_RUNTIME_SYNC_MANIFEST.json")) {
+      findings.push({
+        code: "MISSING_MANIFEST_WRITE",
+        message: "Manifest write path missing",
+      });
+    }
+    if (!/Keeping existing \.env \(keys untouched\)/.test(src)) {
+      findings.push({
+        code: "ENV_TOUCH_RISK",
+        message: ".env keep semantics missing",
+      });
+    }
   }
-  if (!src.includes("RICK_RUNTIME_SYNC_MANIFEST.json")) {
-    findings.push({
-      code: "MISSING_MANIFEST_WRITE",
-      message: "Manifest write path missing",
-    });
-  }
-  if (!/Keeping existing \.env \(keys untouched\)/.test(src)) {
-    findings.push({
-      code: "ENV_TOUCH_RISK",
-      message: ".env keep semantics missing",
-    });
+  if (role === "bootstrapper") {
+    if (!src.includes("git archive")) {
+      findings.push({
+        code: "MISSING_GIT_ARCHIVE",
+        message: "Bootstrapper must use git archive exact-commit export",
+      });
+    }
+    if (!src.includes("origin/main")) {
+      findings.push({
+        code: "MISSING_ORIGIN_MAIN",
+        message: "Bootstrapper must resolve origin/main",
+      });
+    }
+    if (!/BLOCKED/.test(src)) {
+      findings.push({
+        code: "MISSING_FAIL_CLOSED_BLOCKED",
+        message: "Fail-closed BLOCKED path missing",
+      });
+    }
   }
 
   return {
