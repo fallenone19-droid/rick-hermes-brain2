@@ -113,14 +113,18 @@ RUNTIME_SYNC_AUTH_GATE_PRESERVED = YES
 (Filled after fresh review on final tip including this handoff.)
 
 ```
-OPENAI_DECISION = (pending)
-OPENAI_REVIEW_ID = (pending)
-REVIEWED_DIFF_HASH = (pending)
-CURRENT_TIP_DIFF_HASH = (pending)
-HASH_MATCH = (pending)
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_b0f9581132f8ee9e
+REVIEWED_DIFF_HASH = f7b98f7f52af37953e843d4d5138ad38e46496ba65b9b88a76c23d80ab20cbed
+CURRENT_TIP_DIFF_HASH = f7b98f7f52af37953e843d4d5138ad38e46496ba65b9b88a76c23d80ab20cbed
+HASH_MATCH = PASS
+HEAD = 7e91f3854ed7d19f35901ef2bc9b8d79fe96e2b4
+BASE = 7463d6b45e2db645cba83e2bfa18ef730d111579
 HUMAN_MERGE_REQUIRED = YES
 PR_MERGED = NO
 ```
+
+If a subsequent bind-doc commit advances PR_HEAD, a fresh exact-tip rebind is obtained for that tip.
 
 ---
 
