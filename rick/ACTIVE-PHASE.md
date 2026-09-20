@@ -1,12 +1,12 @@
-Current: canonical-repo-runtime-integration A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
+Current: canonical-repo-runtime-integration STAGE_1_PASS_COMPLETE next=NIGHT_SHIFT(notStarted) discord=CURRENT bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge discord=PENDING_NOT_CURRENT bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION A3_T14G_PROMOTE_SUCCESSOR_AUTH waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
+Current: canonical-repo-runtime-integration STAGE_1_PASS_COMPLETE next=NIGHT_SHIFT(notStarted) discord=CURRENT bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION STAGE_1_PASS_COMPLETE waitingHumanMerge=YES(closeoutDocs) bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO nightShiftStarted=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **A3 T14g successor-auth allowlist** for `APPROVE_CANONICAL_REPO_RUNTIME_LIVE_DISCORD_WINDOWS_PROMOTE_REPAIR` (test-only; PR #306 activation unchanged); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
+**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **STAGE 1 PASS / COMPLETE** (Windows sync + Discord CURRENT @ `ff9e91b` + behavior regression PASS). Next project priority **Night Shift** (named only — **not started**). Multi-Agent **NO**. Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**
 **Updated:** 2026-09-20
 
 ## Books status (canonical)
