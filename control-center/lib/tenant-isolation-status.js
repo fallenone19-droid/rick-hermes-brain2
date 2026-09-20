@@ -28,7 +28,10 @@ export function buildTenantIsolationStatusView(report, opts = {}) {
   const composite = report?.composite || {};
   const dimensions = composite.dimensions || [];
   const shared = composite.sharedComponents || [];
-  const cert = resolveTenantIsolationCertification(opts.rickRoot);
+  const cert = resolveTenantIsolationCertification(opts.rickRoot, {
+    snapshotPath: opts.snapshotPath,
+    manifestCert: opts.manifestCert,
+  });
   const verifiedLabel = cert.TENANT_ISOLATION_VERIFIED;
 
   return {

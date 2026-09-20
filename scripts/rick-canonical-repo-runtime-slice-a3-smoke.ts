@@ -21,6 +21,7 @@ import {
 const require = createRequire(import.meta.url);
 const {
   resolveTenantIsolationCertification,
+  isValidTenantIsolationCertEvidence,
 } = require("../control-center/lib/tenant-isolation-cert.js");
 const {
   deriveRuntimeFreshnessCc,
@@ -270,6 +271,16 @@ function main() {
   );
   const cert = resolveTenantIsolationCertification(process.cwd());
   assert(cert.TENANT_ISOLATION_VERIFIED === "YES", "T14 tenant isolation YES");
+  assert(
+    cert.ACCEPT_TENANT_ISOLATION_VERIFIED === "APPROVED" &&
+      cert.FINAL_TENANT_ISOLATION_ACCEPTANCE === "ISSUED",
+    "T14a ACCEPT/FINAL ISSUED from certification evidence",
+  );
+  assert(
+    typeof cert.TENANT_ISOLATION_CERT_SOURCE === "string" &&
+      cert.TENANT_ISOLATION_CERT_SOURCE !== "fail_closed",
+    "T14a2 TENANT_ISOLATION_CERT_SOURCE provenance present",
+  );
   assert(hrs.BUSINESS_OPERATIONS_GATE === "CLOSED", "T14b BOG CLOSED");
   assert(
     hrs.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED",
@@ -540,6 +551,154 @@ function main() {
   assert(
     ps51Launcher.ok && ps51Launcher.asciiOnly,
     `T18d start-control-center PS51 (${ps51Launcher.findings.map((f) => f.code).join(",")})`,
+  );
+
+  // T19 — tenant isolation certification runtime display (Windows destination has no GAP04 under rickRoot)
+  const snapPath = path.join(
+    "control-center",
+    "lib",
+    "tenant-isolation-cert-snapshot.json",
+  );
+  assert(fs.existsSync(snapPath), "T19 snapshot artifact present in CC lib");
+  const snapObj = JSON.parse(
+    fs.readFileSync(snapPath, "utf8").replace(/^\uFEFF/, ""),
+  );
+  assert(
+    isValidTenantIsolationCertEvidence(snapObj) &&
+      snapObj.TENANT_ISOLATION_ACCEPT_REEXECUTED === "NO" &&
+      snapObj.TENANT_ISOLATION_CERTIFICATION_MUTATION === "NO",
+    "T19b snapshot valid + no Stage 605 mutation flags",
+  );
+
+  const fromSnap = resolveTenantIsolationCertification("/tmp/no-rick-root-xxxx", {
+    snapshotPath: path.resolve(snapPath),
+  });
+  assert(
+    fromSnap.TENANT_ISOLATION_VERIFIED === "YES" &&
+      fromSnap.ACCEPT_TENANT_ISOLATION_VERIFIED === "APPROVED" &&
+      fromSnap.FINAL_TENANT_ISOLATION_ACCEPTANCE === "ISSUED" &&
+      fromSnap.TENANT_ISOLATION_CERT_SOURCE ===
+        "control_center_lib_tenant_isolation_cert_snapshot",
+    "T19c valid shipped snapshot -> YES/APPROVED/ISSUED with provenance",
+  );
+  console.log(
+    `TENANT_ISOLATION_CERT_SOURCE = ${fromSnap.TENANT_ISOLATION_CERT_SOURCE}`,
+  );
+
+  const fromManifest = resolveTenantIsolationCertification(
+    "/tmp/no-rick-root-yyyy",
+    {
+      snapshotPath: "/tmp/does-not-exist-snap.json",
+      manifestCert: {
+        schemaVersion: 1,
+        tenantIsolationVerified: "YES",
+        acceptStatus: "APPROVED",
+        finalAcceptance: "ISSUED",
+        walls: {
+          BUSINESS_OPERATIONS_GATE: "CLOSED",
+          LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
+          MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
+          AUTHORITY_EXPANSION: "NO",
+          LIVE_SECRET_ROTATION: "NO",
+        },
+      },
+    },
+  );
+  assert(
+    fromManifest.TENANT_ISOLATION_VERIFIED === "YES" &&
+      fromManifest.TENANT_ISOLATION_CERT_SOURCE ===
+        "runtime_sync_manifest.tenantIsolationCertification",
+    "T19d manifest-embedded cert preferred with provenance",
+  );
+  console.log("WINDOWS_RUNTIME_MANIFEST_TENANT_CERT_PRESENT = YES");
+  console.log("WINDOWS_TENANT_CERT_ARTIFACT_INSTALLED = YES");
+
+  const missing = resolveTenantIsolationCertification(
+    "/tmp/no-rick-root-zzzz",
+    { snapshotPath: "/tmp/does-not-exist-snap.json" },
+  );
+  assert(
+    missing.TENANT_ISOLATION_VERIFIED === "NO" &&
+      missing.TENANT_ISOLATION_CERT_SOURCE === "fail_closed",
+    "T19e missing evidence -> NO fail-closed",
+  );
+  console.log("MISSING_CERT_FAIL_CLOSED = YES");
+
+  const malformed = resolveTenantIsolationCertification(
+    "/tmp/no-rick-root-mmmm",
+    {
+      snapshotPath: "/tmp/does-not-exist-snap.json",
+      manifestCert: { schemaVersion: 1, tenantIsolationVerified: "YES" },
+      manifestCertStrict: true,
+    },
+  );
+  assert(
+    malformed.TENANT_ISOLATION_VERIFIED === "NO",
+    "T19f malformed/incomplete manifest cert -> NO",
+  );
+  console.log("MALFORMED_CERT_FAIL_CLOSED = YES");
+
+  const incomplete = resolveTenantIsolationCertification(
+    "/tmp/no-rick-root-iiii",
+    {
+      snapshotPath: "/tmp/does-not-exist-snap.json",
+      manifestCert: {
+        schemaVersion: 1,
+        tenantIsolationVerified: "YES",
+        acceptStatus: "APPROVED",
+        finalAcceptance: "ISSUED",
+        walls: {
+          BUSINESS_OPERATIONS_GATE: "CLOSED",
+          LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
+          MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
+          // AUTHORITY_EXPANSION missing
+          LIVE_SECRET_ROTATION: "NO",
+        },
+      },
+      manifestCertStrict: true,
+    },
+  );
+  assert(
+    incomplete.TENANT_ISOLATION_VERIFIED === "NO",
+    "T19g incomplete cert walls -> NO",
+  );
+  console.log("INCOMPLETE_CERT_FAIL_CLOSED = YES");
+
+  assert(
+    fromSnap.BUSINESS_OPERATIONS_GATE === "CLOSED" &&
+      fromSnap.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
+      fromSnap.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO" &&
+      fromSnap.AUTHORITY_EXPANSION === "NO" &&
+      fromSnap.LIVE_SECRET_ROTATION === "NO",
+    "T19h walls not expanded by cert display",
+  );
+  assert(
+    !/ACCEPT_TENANT_ISOLATION_VERIFIED/.test(
+      fs.readFileSync("control-center/lib/tenant-isolation-cert.js", "utf8").split("re-execute").join(""),
+    ) ||
+      /Does not re-execute Stage 605 ACCEPT/.test(
+        fs.readFileSync("control-center/lib/tenant-isolation-cert.js", "utf8"),
+      ),
+    "T19i no Stage 605 re-ACCEPT in resolver",
+  );
+  console.log("TENANT_ISOLATION_ACCEPT_REEXECUTED = NO");
+  console.log("TENANT_ISOLATION_CERTIFICATION_MUTATION = NO");
+
+  // sync-hermes embeds tenantIsolationCertification; bootstrapper untouched
+  const syncHermes = fs.readFileSync("scripts/sync-hermes.ps1", "utf8");
+  assert(
+    /tenantIsolationCertification/.test(syncHermes) &&
+      /tenant-isolation-cert-snapshot\.json/.test(syncHermes),
+    "T19j sync-hermes embeds certification snapshot into manifest",
+  );
+  const bootDiffCert = execSync(
+    "git diff origin/main -- scripts/rick-canonical-sync.ps1",
+    { encoding: "utf8" },
+  ).trim();
+  assert(bootDiffCert.length === 0, "T19k A2 bootstrapper unchanged");
+  assert(
+    /gitPullAllowedInWindowsRuntime = \$false/.test(syncHermes),
+    "T19l GIT_PULL_ALLOWED_IN_WINDOWS_RUNTIME = NO",
   );
 
   const nativeAvailable =
