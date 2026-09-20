@@ -1,9 +1,10 @@
 /**
  * Control Center — read-only TENANT ISOLATION STATUS.
- * No mutation controls. TENANT_ISOLATION_VERIFIED = NO always.
+ * No mutation controls. Certification from durable GAP-04 / HRS (fail-closed).
  */
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { escapeHtml } from "./html.js";
+import { resolveTenantIsolationCertification } from "./tenant-isolation-cert.js";
 
 export const TENANT_ISOLATION_MUTATION_CONTROLS_FORBIDDEN = [
   "Create Tenant",
@@ -22,11 +23,13 @@ export function tenantIsolationMutationActionAllowed(_action) {
   return false;
 }
 
-export function buildTenantIsolationStatusView(report) {
+export function buildTenantIsolationStatusView(report, opts = {}) {
   const authority = report?.authority || {};
   const composite = report?.composite || {};
   const dimensions = composite.dimensions || [];
   const shared = composite.sharedComponents || [];
+  const cert = resolveTenantIsolationCertification(opts.rickRoot);
+  const verifiedLabel = cert.TENANT_ISOLATION_VERIFIED;
 
   return {
     title: "TENANT ISOLATION STATUS",
@@ -34,8 +37,9 @@ export function buildTenantIsolationStatusView(report) {
     mutationControlsPresent: false,
     forbiddenControls: [...TENANT_ISOLATION_MUTATION_CONTROLS_FORBIDDEN],
     postActionEndpoints: [],
-    tenantIsolationVerified: false,
-    TENANT_ISOLATION_VERIFIED: "NO",
+    tenantIsolationVerified: cert.tenantIsolationVerified,
+    TENANT_ISOLATION_VERIFIED: verifiedLabel,
+    certificationSource: cert.source,
     compositeResult: composite.result || "BLOCKED",
     blockingReasons: composite.blockingReasons || [],
     dimensions,
@@ -44,7 +48,8 @@ export function buildTenantIsolationStatusView(report) {
     knownGaps: report?.knownGaps || [],
     lastGeneratedAt: report?.generatedAt || null,
     authority: {
-      BUSINESS_OPERATIONS_GATE_STATE,
+      BUSINESS_OPERATIONS_GATE_STATE:
+        cert.BUSINESS_OPERATIONS_GATE || BUSINESS_OPERATIONS_GATE_STATE,
       TI_A_DESIGN: authority.TI_A_DESIGN || "APPROVED",
       TI_B_VERIFICATION_TOOLING: authority.TI_B_VERIFICATION_TOOLING || "APPROVED",
       TI_C_LIVE_ENFORCEMENT: "IN_PROGRESS_C2A",
@@ -54,8 +59,12 @@ export function buildTenantIsolationStatusView(report) {
       TI_E_CREDENTIAL_CHANGES: "NOT_AUTHORIZED",
       TI_F_PRODUCTION_TENANT_USE: "NOT_AUTHORIZED",
       LIVE_AUTHORITY_DECISION_D:
-        authority.LIVE_AUTHORITY_DECISION_D || "NOT_AUTHORIZED",
-      TENANT_ISOLATION_VERIFIED: "NO",
+        cert.LIVE_AUTHORITY_DECISION_D ||
+        authority.LIVE_AUTHORITY_DECISION_D ||
+        "NOT_AUTHORIZED",
+      TENANT_ISOLATION_VERIFIED: verifiedLabel,
+      ACCEPT_TENANT_ISOLATION_VERIFIED: cert.ACCEPT_TENANT_ISOLATION_VERIFIED,
+      FINAL_TENANT_ISOLATION_ACCEPTANCE: cert.FINAL_TENANT_ISOLATION_ACCEPTANCE,
       AUTHORITY_EXPANSION: "NO",
       REAL_TENANT_MUTATIONS_EXECUTED: "NO",
     },
@@ -64,6 +73,10 @@ export function buildTenantIsolationStatusView(report) {
 
 export function renderTenantIsolationStatusSection(vm) {
   const esc = escapeHtml;
+  const verified = vm.TENANT_ISOLATION_VERIFIED || "NO";
+  const bog =
+    vm.authority?.BUSINESS_OPERATIONS_GATE_STATE ||
+    BUSINESS_OPERATIONS_GATE_STATE;
   const forbidden = (vm.forbiddenControls || [])
     .map((c) => `<li>${esc(c)} — denied</li>`)
     .join("");
@@ -86,9 +99,9 @@ export function renderTenantIsolationStatusSection(vm) {
 
   return `<section class="tenant-isolation-status" data-readonly="true">
   <h1>${esc(vm.title || "TENANT ISOLATION STATUS")}</h1>
-  <p class="lede">Read-only verification status. TENANT_ISOLATION_VERIFIED = NO. BUSINESS_OPERATIONS_GATE = ${esc(vm.authority?.BUSINESS_OPERATIONS_GATE_STATE || "CLOSED")}. Fixtures never certify live isolation.</p>
+  <p class="lede">Read-only verification status. TENANT_ISOLATION_VERIFIED = ${esc(verified)} (source=${esc(vm.certificationSource || "fail_closed")}). BUSINESS_OPERATIONS_GATE = ${esc(bog)}. Fixtures never mutate isolation; live certification comes from durable GAP-04 / HRS only.</p>
   <dl>
-    <dt>TENANT_ISOLATION_VERIFIED</dt><dd><strong>NO</strong></dd>
+    <dt>TENANT_ISOLATION_VERIFIED</dt><dd><strong>${esc(verified)}</strong></dd>
     <dt>Composite</dt><dd>${esc(vm.compositeResult || "BLOCKED")}</dd>
     <dt>Generated</dt><dd>${esc(vm.lastGeneratedAt || "n/a")}</dd>
   </dl>
@@ -105,26 +118,36 @@ export function renderTenantIsolationStatusSection(vm) {
 }
 
 export function buildTenantIsolationPlaceholderReport() {
+  const cert = resolveTenantIsolationCertification();
+  const verified = cert.TENANT_ISOLATION_VERIFIED;
+  const gaps =
+    verified === "YES"
+      ? [
+          "Placeholder CC report — live composite not computed in-process",
+          "TENANT_ISOLATION_VERIFIED certified via durable GAP-04 / HRS",
+        ]
+      : [
+          "Placeholder CC report — live composite not computed in-process",
+          "TENANT_ISOLATION_VERIFIED remains NO (no durable ACCEPT)",
+        ];
   return {
     reportId: "tir_cc_placeholder",
     generatedAt: new Date().toISOString(),
     stageId: "rick-tenant-isolation-verification-stage1",
     classification: "SENSITIVE_HUMAN_REQUIRED",
     fixtureLabels: ["FIXTURE", "NOT_LIVE", "NOT_CUSTOMER"],
-    knownGaps: [
-      "Placeholder CC report — live composite not computed in-process",
-      "TENANT_ISOLATION_VERIFIED remains NO",
-    ],
+    knownGaps: gaps,
     composite: {
-      result: "FIXTURE_ONLY",
-      tenantIsolationVerified: false,
-      blockingReasons: [
-        "placeholder: TENANT_ISOLATION_VERIFIED remains NO",
-      ],
+      result: verified === "YES" ? "CERTIFIED_DURABLE" : "FIXTURE_ONLY",
+      tenantIsolationVerified: cert.tenantIsolationVerified,
+      blockingReasons:
+        verified === "YES"
+          ? []
+          : ["placeholder: TENANT_ISOLATION_VERIFIED remains NO"],
       dimensions: [],
       sharedComponents: [],
       generatedAt: new Date().toISOString(),
-      notes: ["FIXTURE placeholder"],
+      notes: ["FIXTURE placeholder + durable certification overlay"],
     },
     authority: {
       TI_A_DESIGN: "APPROVED",
@@ -133,9 +156,9 @@ export function buildTenantIsolationPlaceholderReport() {
       TI_D_DATA_MIGRATION: "NOT_AUTHORIZED",
       TI_E_CREDENTIAL_CHANGES: "NOT_AUTHORIZED",
       TI_F_PRODUCTION_TENANT_USE: "NOT_AUTHORIZED",
-      BUSINESS_OPERATIONS_GATE: "CLOSED",
-      LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
-      TENANT_ISOLATION_VERIFIED: "NO",
+      BUSINESS_OPERATIONS_GATE: cert.BUSINESS_OPERATIONS_GATE,
+      LIVE_AUTHORITY_DECISION_D: cert.LIVE_AUTHORITY_DECISION_D,
+      TENANT_ISOLATION_VERIFIED: verified,
       AUTHORITY_EXPANSION: "NO",
       REAL_TENANT_MUTATIONS_EXECUTED: "NO",
     },

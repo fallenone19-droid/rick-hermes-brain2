@@ -205,10 +205,17 @@ function main() {
   const ccVm = buildTenantIsolationStatusView(
     buildTenantIsolationPlaceholderReport(),
   );
+  // ACCEPT-aware: after durable GAP-04 YES, CC must surface YES (not stale NO).
+  // Without durable ACCEPT, fail-closed remains NO.
+  const ccCertYes =
+    ccVm.TENANT_ISOLATION_VERIFIED === "YES" &&
+    ccVm.tenantIsolationVerified === true;
+  const ccCertNo =
+    ccVm.TENANT_ISOLATION_VERIFIED === "NO" &&
+    ccVm.tenantIsolationVerified === false;
   assert(
-    ccVm.tenantIsolationVerified === false &&
-      ccVm.TENANT_ISOLATION_VERIFIED === "NO",
-    "54 CC cannot expose as verified / sibling cert",
+    (ccCertYes || ccCertNo) && ccVm.mutationControlsPresent === false,
+    "54 CC certification fail-closed or durable YES; no mutation controls",
   );
   assert(
     !authorizeTenantAction(prin, FIXTURE_TENANT_B, "by-id-only").ok,
