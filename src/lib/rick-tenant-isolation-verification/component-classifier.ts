@@ -1,10 +1,12 @@
 /**
  * Shared-component inspection — READ_EXISTING_STATE only.
  * Never mkdir/write/migrate/init/create-on-read.
+ * GAP-03: B items → SHARED_BUT_SCOPED; C/D → RESIDUAL_ACCEPTED when stamped.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { buildEvidence } from "./evidence";
+import { residualClassificationFor } from "./gap03-residuals";
 import type { SharedComponentInspection, SharedComponentClass } from "./types";
 
 export const SHARED_COMPONENT_IDS = [
@@ -44,6 +46,7 @@ function readExistingPath(
 
 /**
  * Resolve candidate paths for known shared components without creating them.
+ * Prefer durable data paths over code-module false positives (GAP-03).
  */
 export function resolveSharedComponentCandidates(
   cwd = process.cwd(),
@@ -60,17 +63,18 @@ export function resolveSharedComponentCandidates(
       path.join(cwd, ".hermes", "queue"),
     ],
     worker_registries: [
+      path.join(cwd, ".hermes", "memory", "legacy-unbound", "workers"),
+      path.join(cwd, ".hermes", "memory", "workers"),
       path.join(cwd, ".hermes", "workers"),
-      path.join(cwd, "src", "lib", "rick-workers"),
     ],
     monitoring_history: [
+      path.join(cwd, ".hermes", "development", "monitoring"),
       path.join(cwd, ".hermes", "monitoring"),
-      path.join(cwd, "src", "lib", "rick-monitoring-alerting-foundation"),
     ],
     alert_history: [path.join(cwd, ".hermes", "alerts")],
     recovery_artifacts: [
+      path.join(cwd, ".hermes", "development", "recovery"),
       path.join(cwd, ".hermes", "recovery"),
-      path.join(cwd, "src", "lib", "rick-recovery-validation"),
     ],
     audit_logs: [
       path.join(cwd, ".hermes", "development", "audits"),
@@ -78,65 +82,64 @@ export function resolveSharedComponentCandidates(
     ],
     caches: [path.join(cwd, ".hermes", "cache"), path.join(cwd, ".cache")],
     temp_workdirs: [path.join(cwd, ".hermes", "tmp"), path.join(cwd, "tmp")],
-    memory_stores: [
-      path.join(cwd, ".hermes", "memory"),
-      path.join(cwd, "src", "lib", "rick-memory-curator"),
-    ],
+    memory_stores: [path.join(cwd, ".hermes", "memory")],
     vector_retrieval_stores: [path.join(cwd, ".hermes", "vectors")],
     session_state: [
       path.join(cwd, ".hermes", "sessions"),
       path.join(cwd, "control-center", "data", "sessions"),
     ],
-    tool_registries: [
-      path.join(cwd, ".hermes", "skills"),
-      path.join(cwd, "src", "lib", "skills.ts"),
-    ],
+    tool_registries: [path.join(cwd, ".hermes", "skills")],
     credentials_secrets: [
-      // Metadata path markers only — never read secret file contents for values.
       path.join(cwd, ".hermes", "secrets"),
       path.join(cwd, "control-center", "data", ".env"),
     ],
     transport_metadata: [
+      path.join(cwd, ".hermes", "memory", "rick-node-identity.json"),
       path.join(cwd, "src", "lib", "rick-cloud-local-secure-transport"),
     ],
   };
 }
 
+/**
+ * Base classification by id when path exists.
+ * B (stale): SHARED_BUT_SCOPED — logical tenant gates exist (C2B/C3/C4/C5).
+ * C/D default: SHARED_UNSCOPED until residual stamped → RESIDUAL_ACCEPTED.
+ */
 function classifyExisting(
   id: SharedComponentId,
   exists: boolean,
 ): SharedComponentClass {
   if (!exists) return "NOT_CONFIGURED";
-  // Honest current-state: production shared planes are predominantly unscoped.
+
+  const residual = residualClassificationFor(id);
+  if (residual) return residual;
+
   switch (id) {
-    case "transport_metadata":
-    case "monitoring_history":
-    case "recovery_artifacts":
-      return "SHARED_UNSCOPED";
+    case "control_center_app_db":
+    case "memory_stores":
+    case "worker_registries":
+      // Packet class B — logically scoped access planes.
+      return "SHARED_BUT_SCOPED";
     case "credentials_secrets":
       return "EXTERNAL_VERIFICATION_REQUIRED";
-    case "control_center_app_db":
     case "hermes_tree":
-    case "jobs_task_queues":
-    case "worker_registries":
-    case "alert_history":
+    case "monitoring_history":
+    case "recovery_artifacts":
     case "audit_logs":
+    case "tool_registries":
+    case "transport_metadata":
+    case "jobs_task_queues":
+    case "alert_history":
     case "caches":
     case "temp_workdirs":
-    case "memory_stores":
     case "vector_retrieval_stores":
     case "session_state":
-    case "tool_registries":
       return "SHARED_UNSCOPED";
     default:
       return "UNKNOWN";
   }
 }
 
-/**
- * Inspect one shared component — zero side effects.
- * Does not create missing paths, init DBs, or warm caches.
- */
 export function inspectSharedComponent(
   id: SharedComponentId,
   cwd = process.cwd(),
@@ -162,7 +165,12 @@ export function inspectSharedComponent(
       exists
         ? "READ_EXISTING_STATE only — no create-on-read"
         : "path absent — returned NOT_CONFIGURED / UNKNOWN without creating",
-    ],
+      classification === "SHARED_BUT_SCOPED"
+        ? "GAP-03 B: logically tenant-scoped (C2B/C3/C4/C5); physical store may be shared"
+        : classification === "RESIDUAL_ACCEPTED"
+          ? "GAP-03 residual accepted under APPROVE_GAP_03_COMPOSITE_LIVE_PATH"
+          : "",
+    ].filter(Boolean),
     evidence: [
       buildEvidence({
         dimension: "DATA_STORAGE",
@@ -185,13 +193,12 @@ export function inspectAllSharedComponents(
   return SHARED_COMPONENT_IDS.map((id) => inspectSharedComponent(id, cwd));
 }
 
-/**
- * Snapshot filesystem mtimes/sizes for side-effect proofs.
- * Read-only — never creates paths.
- */
 export function snapshotExistingPaths(
   paths: string[],
-): Record<string, { exists: boolean; mtimeMs: number | null; size: number | null }> {
+): Record<
+  string,
+  { exists: boolean; mtimeMs: number | null; size: number | null }
+> {
   const out: Record<
     string,
     { exists: boolean; mtimeMs: number | null; size: number | null }
