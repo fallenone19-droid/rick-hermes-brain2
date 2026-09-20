@@ -7,3 +7,4 @@ export * from "./bootstrap-runtime-repair";
 export * from "./repo-detection-repair";
 export * from "./wsl-transport-repair";
 export * from "./wsl-native-wrapper-repair";
+export * from "./anti-stale-status";

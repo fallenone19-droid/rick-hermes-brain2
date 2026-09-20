@@ -1,16 +1,39 @@
-# Rick status — run anytime:
+#Requires -Version 5.1
+# Rick status - run anytime:
 #   powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+#
+# Slice A3 anti-stale STATUS display:
+#   Authorization: APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI
+#   Reads RICK_RUNTIME_SYNC_MANIFEST.json and prints RUNTIME_STATUS
+#   (CURRENT | STALE_RUNTIME | MISSING_MANIFEST | INVALID_MANIFEST | UNKNOWN).
+#   Does NOT mutate sync, Discord, BOG, Decision D, or Multi-Agent.
 $ErrorActionPreference = "Continue"
 $H = Join-Path $env:LOCALAPPDATA "hermes"
 Write-Host "=== Rick status ==="
-# Freshness stamp — run date/time with UTC offset, separates fresh run from scrollback.
+# Freshness stamp - run date/time with UTC offset, separates fresh run from scrollback.
 Write-Host "Checked:      $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')"
-# Freshness stamp — PowerShell engine version running this script.
+# Freshness stamp - PowerShell engine version running this script.
 Write-Host "PS version:   $($PSVersionTable.PSVersion.Major).$($PSVersionTable.PSVersion.Minor)"
-# Brain commit — short HEAD sha of the WSL git brain; soft-fails to 'unknown' if wsl/git unavailable.
-$HeadSha = (wsl -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && git rev-parse --short HEAD")
+# Brain commit - short HEAD sha of the WSL git brain; soft-fails to 'unknown' if wsl/git unavailable.
+$HeadSha = (wsl -d Ubuntu -e bash -lc 'cd /home/omni/rick-hermes-brain2; git rev-parse --short HEAD')
 if ($LASTEXITCODE -ne 0 -or -not $HeadSha) { $HeadSha = "unknown" } else { $HeadSha = ($HeadSha -join "").Trim() }
 Write-Host "Brain HEAD:   $HeadSha"
+
+# Observed origin/main (exact when available) - soft-fail; used for STALE_RUNTIME compare.
+$OriginMain = $null
+try {
+  $om = (wsl -d Ubuntu -e bash -lc 'cd /home/omni/rick-hermes-brain2; git rev-parse refs/remotes/origin/main')
+  if ($LASTEXITCODE -eq 0 -and $om) {
+    $OriginMain = (($om -join "").Trim() -replace '\s', '').ToLowerInvariant()
+    if ($OriginMain -notmatch '^[0-9a-f]{40}$') { $OriginMain = $null }
+  }
+} catch { $OriginMain = $null }
+if ($OriginMain) {
+  Write-Host "origin/main:  $OriginMain"
+} else {
+  Write-Host "origin/main:  unavailable"
+}
+
 Write-Host "Hermes home: $H"
 Write-Host "SOUL.md:     $(Test-Path (Join-Path $H 'SOUL.md'))"
 if (Test-Path (Join-Path $H 'SOUL.md')) {
@@ -44,7 +67,98 @@ try {
   }
 } catch { }
 Write-Host "Active phase: $ActivePhase"
-Write-Host "Foundation:   Phase 0–2 Research — factories STRAY until Phase 3+"
+Write-Host "Foundation:   Phase 0-2 Research - factories STRAY until Phase 3+"
+
+# ---------------------------------------------------------------------------
+# Slice A3 - RUNTIME_STATUS / STALE_RUNTIME display (read-only)
+# ---------------------------------------------------------------------------
+$RuntimeStatus = "MISSING_MANIFEST"
+$RuntimeReason = "RICK_RUNTIME_SYNC_MANIFEST.json not found"
+$ManifestPathUsed = $null
+$ManifestObj = $null
+
+$manifestCandidates = @()
+if ($env:RICK_WINDOWS_RUNTIME) {
+  $manifestCandidates += (Join-Path $env:RICK_WINDOWS_RUNTIME "RICK_RUNTIME_SYNC_MANIFEST.json")
+}
+$manifestCandidates += @(
+  (Join-Path $H "RICK_RUNTIME_SYNC_MANIFEST.json"),
+  (Join-Path "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain" "RICK_RUNTIME_SYNC_MANIFEST.json")
+)
+
+foreach ($mp in $manifestCandidates) {
+  if (-not (Test-Path -LiteralPath $mp)) { continue }
+  try {
+    $raw = Get-Content -LiteralPath $mp -Raw -ErrorAction Stop
+    $ManifestObj = $raw | ConvertFrom-Json
+    $ManifestPathUsed = $mp
+    break
+  } catch {
+    $RuntimeStatus = "INVALID_MANIFEST"
+    $RuntimeReason = "manifest present but JSON parse failed: $mp"
+    $ManifestObj = $null
+    $ManifestPathUsed = $mp
+  }
+}
+
+function Test-RickSha40 {
+  param([string]$Sha)
+  if (-not $Sha) { return $false }
+  return [bool]($Sha -match '^[0-9a-f]{40}$')
+}
+
+if ($ManifestObj) {
+  $schema = $null
+  try { $schema = [int]$ManifestObj.schemaVersion } catch { $schema = $null }
+  if ($schema -ne 2) {
+    $RuntimeStatus = "INVALID_MANIFEST"
+    $RuntimeReason = "schemaVersion=$schema; require schema v2"
+  } elseif (-not (Test-RickSha40 -Sha ([string]$ManifestObj.canonicalCommit))) {
+    $RuntimeStatus = "INVALID_MANIFEST"
+    $RuntimeReason = "canonicalCommit missing or not 40-hex"
+  } else {
+    $canon = ([string]$ManifestObj.canonicalCommit).ToLowerInvariant()
+    Write-Host "Manifest:     $ManifestPathUsed"
+    Write-Host "schema:       $($ManifestObj.schemaVersion)"
+    Write-Host "syncTool:     $($ManifestObj.syncToolVersion)"
+    Write-Host "syncedAt:     $($ManifestObj.syncedAt)"
+    Write-Host "canonical:    $canon"
+    Write-Host "winRuntime:   $($ManifestObj.windowsRuntimeStatus.current)"
+    Write-Host "hermes:       $($ManifestObj.hermesStatus.current)"
+    Write-Host "controlCtr:   $($ManifestObj.controlCenterStatus.current)"
+    Write-Host "discord:      $($ManifestObj.discordStatus.current) (auto-update=NO)"
+
+    $compStale = $false
+    if ($ManifestObj.windowsRuntimeStatus.current -eq "NO") { $compStale = $true }
+    if ($ManifestObj.hermesStatus.current -eq "NO") { $compStale = $true }
+    if ($ManifestObj.controlCenterStatus.current -eq "NO") { $compStale = $true }
+
+    if ($compStale) {
+      $RuntimeStatus = "STALE_RUNTIME"
+      $RuntimeReason = "one or more runtime components marked current=NO"
+    } elseif ($OriginMain) {
+      if ($canon -ne $OriginMain) {
+        $RuntimeStatus = "STALE_RUNTIME"
+        $RuntimeReason = "manifest canonicalCommit differs from observed origin/main"
+      } else {
+        $RuntimeStatus = "CURRENT"
+        $RuntimeReason = "manifest canonicalCommit matches observed origin/main"
+      }
+    } else {
+      $RuntimeStatus = "UNKNOWN"
+      $RuntimeReason = "manifest present but observed origin/main unavailable"
+    }
+  }
+} elseif ($RuntimeStatus -ne "INVALID_MANIFEST") {
+  Write-Host "Manifest:     missing"
+}
+
+Write-Host "RUNTIME_STATUS = $RuntimeStatus"
+Write-Host "RUNTIME_REASON = $RuntimeReason"
+Write-Host "Authorization: APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI"
+Write-Host "DISCORD_AUTO_UPDATE = NO"
+Write-Host "BUSINESS_OPERATIONS_GATE = CLOSED"
+
 $envPath = Join-Path $H ".env"
 $key = $null
 if (Test-Path $envPath) {

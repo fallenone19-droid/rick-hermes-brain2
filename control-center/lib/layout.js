@@ -12,6 +12,7 @@ const NAV = [
   ["/monitoring", "Monitoring"],
   ["/recovery", "Recovery"],
   ["/tenant-isolation", "Tenant Isolation"],
+  ["/runtime-sync", "Runtime Sync"],
   ["/tasks/command", "Task Command"],
   ["/inbox", "Inbox"],
   ["/queue", "Queue"],
