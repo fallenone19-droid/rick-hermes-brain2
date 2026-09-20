@@ -87,6 +87,9 @@ export {
   readC2bHermesText,
   writeC2bHermesText,
   appendC2bHermesLine,
+  allowHistoricalFlatRead,
+  isWorkersHistoricalRelative,
   type C2bHermesWriteOpts,
+  type C2bIsolationMode,
   type HermesPathResolution,
 } from "./c2b-hermes-io";

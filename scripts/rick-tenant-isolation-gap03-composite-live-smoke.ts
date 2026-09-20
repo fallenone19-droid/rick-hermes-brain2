@@ -67,8 +67,8 @@ function main() {
       channel.ok &&
       channel.channelImplemented === true &&
       channel.humanAccepted === false &&
-      channel.pending.length === 6,
-    "G3-T02b residual channel implemented; 6 pending; humanAccepted=false",
+      channel.pending.length === 8,
+    "G3-T02b residual channel implemented; 8 pending; humanAccepted=false",
   );
 
   // G3-T02c APPROVE cannot record residual acceptances
@@ -135,7 +135,8 @@ function main() {
       );
     }
   }
-  // Successors still unscoped
+  // hermes_host_runtime / hermes_flat_historical_residue are first-class residuals
+  // (not auto-cleared by ACCEPT_hermes_tree). Covered above via GAP_03_RESIDUAL_IDS.
   for (const id of [
     "hermes_host_runtime",
     "hermes_flat_historical_residue",
@@ -146,7 +147,7 @@ function main() {
     } else {
       assert(
         c.classification === "SHARED_UNSCOPED",
-        `G3-T06d ${id} SHARED_UNSCOPED pending hermes_tree residual`,
+        `G3-T06d ${id} SHARED_UNSCOPED pending own ACCEPT_* (not hermes_tree cascade)`,
       );
     }
   }

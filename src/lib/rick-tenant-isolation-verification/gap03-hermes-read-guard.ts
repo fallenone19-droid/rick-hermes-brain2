@@ -1,6 +1,7 @@
 /**
  * Fail-closed hermes managed-path read guard (GAP-03 remediation).
  * MULTI: refuse reading another tenant's partition via absolute path.
+ * MULTI: refuse historical flat workers residue (.hermes/memory/workers).
  * Does not rewrite history. Does not ACCEPT residuals.
  */
 import path from "node:path";
@@ -8,13 +9,20 @@ import path from "node:path";
 export type HermesReadGuardMode = "SO" | "MULTI";
 
 export type HermesReadGuardResult =
-  | { ok: true; disposition: "ALLOW_HOST_OPS" | "ALLOW_OWN_TENANT" | "ALLOW_LEGACY_UNBOUND" }
+  | {
+      ok: true;
+      disposition:
+        | "ALLOW_HOST_OPS"
+        | "ALLOW_OWN_TENANT"
+        | "ALLOW_LEGACY_UNBOUND";
+    }
   | {
       ok: false;
       code:
         | "CROSS_TENANT_HERMES_PATH_DENIED"
         | "MULTI_TENANT_REQUIRED"
-        | "UNSCOPED_MANAGED_ROOT_WALK_DENIED";
+        | "UNSCOPED_MANAGED_ROOT_WALK_DENIED"
+        | "FLAT_HISTORICAL_WORKERS_DENIED";
       detail: string;
     };
 
@@ -22,11 +30,16 @@ function norm(p: string): string {
   return path.resolve(p);
 }
 
+function isUnder(root: string, abs: string): boolean {
+  return abs === root || abs.startsWith(root + path.sep);
+}
+
 /**
  * Assert a filesystem path may be read under hermes remediation rules.
  * - SO: allow (single-operator host)
  * - MULTI: allow own tenants/{id}/, legacy-unbound/, and host-ops outside memory/tenants;
- *   deny other tenants/{other}/ and unscoped walk of memory/tenants root.
+ *   deny other tenants/{other}/, unscoped walk of memory/tenants root,
+ *   and historical flat .hermes/memory/workers/**.
  */
 export function assertHermesManagedPathReadable(input: {
   absPath: string;
@@ -38,10 +51,21 @@ export function assertHermesManagedPathReadable(input: {
   const abs = norm(input.absPath);
   const tenantsRoot = norm(path.join(cwd, ".hermes", "memory", "tenants"));
   const legacyRoot = norm(path.join(cwd, ".hermes", "memory", "legacy-unbound"));
+  const flatWorkersRoot = norm(path.join(cwd, ".hermes", "memory", "workers"));
   const hermesRoot = norm(path.join(cwd, ".hermes"));
 
   if (input.mode === "SO") {
     return { ok: true, disposition: "ALLOW_HOST_OPS" };
+  }
+
+  // MULTI — quarantine historical flat workers residue
+  if (isUnder(flatWorkersRoot, abs)) {
+    return {
+      ok: false,
+      code: "FLAT_HISTORICAL_WORKERS_DENIED",
+      detail:
+        "MULTI denies historical flat .hermes/memory/workers reads (GAP-03 quarantine)",
+    };
   }
 
   // MULTI

@@ -192,7 +192,7 @@ export function surveyHermesWholeTreeReadPaths(): HermesReadPathSurveyRow[] {
       module: "src/lib/rick-tenant-isolation-propagation/c2b-hermes-io.ts",
       symbol: "readC2bHermesText",
       disposition: "MUST_TENANT_SCOPE",
-      notes: "Partitioned read; flat fallback only LEGACY_UNBOUND or explicit allow",
+      notes: "Partitioned read; MULTI workers historical flat fail-closed; LEGACY_UNBOUND/SO may fall back unless MULTI",
     },
     {
       module: "src/lib/rick-tenant-isolation-propagation/c2b-hermes-io.ts",
