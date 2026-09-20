@@ -49,6 +49,16 @@ export type RuntimeSyncManifestV2 = {
   controlCenterStatus: RuntimeComponentStatus;
   discordStatus: RuntimeComponentStatus;
   tenantIsolationCertificationRef: string;
+  /** Optional Stage 605 display snapshot installed by Windows sync (fail-closed if absent/invalid). */
+  tenantIsolationCertification?: {
+    schemaVersion: 1;
+    tenantIsolationVerified: "YES";
+    acceptStatus: "APPROVED";
+    finalAcceptance: "ISSUED";
+    walls: RuntimeSyncManifestV2["walls"];
+    sourcePath?: string;
+    kind?: string;
+  };
   walls: {
     BUSINESS_OPERATIONS_GATE: string;
     LIVE_AUTHORITY_DECISION_D: string;

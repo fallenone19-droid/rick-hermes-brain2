@@ -178,8 +178,10 @@ export function loadRuntimeSyncManifest(opts = {}) {
 }
 
 export function buildRuntimeSyncStatusView(opts = {}) {
-  const cert = resolveTenantIsolationCertification(opts.rickRoot);
   const loaded = loadRuntimeSyncManifest(opts);
+  const cert = resolveTenantIsolationCertification(opts.rickRoot, {
+    manifestCert: loaded.manifest?.tenantIsolationCertification,
+  });
   const observed = opts.observedCanonicalCommit || null;
   const freshness = deriveRuntimeFreshnessCc({
     manifest: loaded.manifest,
@@ -213,6 +215,9 @@ export function buildRuntimeSyncStatusView(opts = {}) {
       LIVE_SECRET_ROTATION: "NO",
     },
     TENANT_ISOLATION_VERIFIED: cert.TENANT_ISOLATION_VERIFIED,
+    ACCEPT_TENANT_ISOLATION_VERIFIED: cert.ACCEPT_TENANT_ISOLATION_VERIFIED,
+    FINAL_TENANT_ISOLATION_ACCEPTANCE: cert.FINAL_TENANT_ISOLATION_ACCEPTANCE,
+    TENANT_ISOLATION_CERT_SOURCE: cert.TENANT_ISOLATION_CERT_SOURCE || cert.source,
     DISCORD_AUTO_UPDATE: "NO",
     SLICE_A3_STARTED: "YES",
   };
@@ -255,6 +260,9 @@ export function renderRuntimeSyncStatusSection(vm) {
     <li>MULTI_AGENT_SYSTEM_COMPLETION_STARTED = ${esc(walls.MULTI_AGENT_SYSTEM_COMPLETION_STARTED || "NO")}</li>
     <li>DISCORD_AUTO_UPDATE = ${esc(vm.DISCORD_AUTO_UPDATE || "NO")}</li>
     <li>TENANT_ISOLATION_VERIFIED = ${esc(vm.TENANT_ISOLATION_VERIFIED || "NO")}</li>
+    <li>ACCEPT_TENANT_ISOLATION_VERIFIED = ${esc(vm.ACCEPT_TENANT_ISOLATION_VERIFIED || "n/a")}</li>
+    <li>FINAL_TENANT_ISOLATION_ACCEPTANCE = ${esc(vm.FINAL_TENANT_ISOLATION_ACCEPTANCE || "n/a")}</li>
+    <li>TENANT_ISOLATION_CERT_SOURCE = ${esc(vm.TENANT_ISOLATION_CERT_SOURCE || "n/a")}</li>
   </ul>
   <h2>Forbidden mutation controls</h2>
   <ul>${forbidden}</ul>

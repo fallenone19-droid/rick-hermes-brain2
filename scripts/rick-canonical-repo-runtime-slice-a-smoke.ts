@@ -133,10 +133,12 @@ function main() {
   }
   assert(threw, "T05 refuse brainHead=unknown");
 
-  // T06 — CC cert from durable YES on real cwd
+  // T06 — CC cert YES from durable GAP-04 and/or shipped CC lib snapshot
   const cert = resolveTenantIsolationCertification(process.cwd());
   assert(
-    cert.TENANT_ISOLATION_VERIFIED === "YES" && cert.source === "gap04_durable",
+    cert.TENANT_ISOLATION_VERIFIED === "YES" &&
+      (cert.source === "gap04_durable" ||
+        cert.source === "control_center_lib_tenant_isolation_cert_snapshot"),
     "T06 CC certification YES from durable GAP-04",
   );
   const vm = buildTenantIsolationStatusView(
@@ -150,16 +152,19 @@ function main() {
   );
   assert(vm.mutationControlsPresent === false, "T06c mutation controls absent");
 
-  // T07 — fail-closed without durable
+  // T07 — fail-closed without durable/HRS/snapshot
   const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cc-cert-"));
-  const noCert = resolveTenantIsolationCertification(emptyRoot);
+  const noSnap = path.join(emptyRoot, "no-tenant-isolation-cert-snapshot.json");
+  const noCert = resolveTenantIsolationCertification(emptyRoot, {
+    snapshotPath: noSnap,
+  });
   assert(
     noCert.TENANT_ISOLATION_VERIFIED === "NO" && noCert.source === "fail_closed",
     "T07 fail-closed without durable/HRS",
   );
   const vmNo = buildTenantIsolationStatusView(
     { composite: { result: "FIXTURE_ONLY", blockingReasons: [] } },
-    { rickRoot: emptyRoot },
+    { rickRoot: emptyRoot, snapshotPath: noSnap },
   );
   assert(vmNo.TENANT_ISOLATION_VERIFIED === "NO", "T07b view NO without durable");
 

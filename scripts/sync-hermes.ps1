@@ -321,6 +321,51 @@ $ActivePhaseLine = Get-ActivePhaseCurrentLine -RepoRoot $Root
 $soulOk = [bool](Test-Path (Join-Path $HermesHome "SOUL.md"))
 $ccOk = [bool](Test-Path (Join-Path $WindowsRuntime "control-center\server.js"))
 
+# Immutable Stage 605 certification snapshot (display-only; no re-ACCEPT).
+# Prefer source snapshot shipped under control-center/lib (already in sync payload).
+$TenantCert = $null
+$tenantSnapCandidates = @(
+  (Join-Path $Root "control-center\lib\tenant-isolation-cert-snapshot.json"),
+  (Join-Path $Root "rick\reviews\rick-tenant-isolation-verification-stage1\GAP_04_TENANT_ISOLATION_ACCEPTANCE_STATE.json")
+)
+foreach ($snapCand in $tenantSnapCandidates) {
+  if (-not (Test-Path -LiteralPath $snapCand)) { continue }
+  try {
+    $rawSnap = Get-Content -LiteralPath $snapCand -Raw -Encoding UTF8
+    if ($rawSnap.Length -gt 0 -and [int][char]$rawSnap[0] -eq 0xFEFF) {
+      $rawSnap = $rawSnap.Substring(1)
+    }
+    $parsedSnap = $rawSnap | ConvertFrom-Json
+    $okSnap = $false
+    if ($parsedSnap.schemaVersion -eq 1 -and $parsedSnap.tenantIsolationVerified -eq "YES" -and $parsedSnap.acceptStatus -eq "APPROVED" -and $parsedSnap.finalAcceptance -eq "ISSUED") {
+      $okSnap = $true
+    }
+    if ($okSnap) {
+      $TenantCert = [ordered]@{
+        schemaVersion = 1
+        kind = "tenant_isolation_certification_snapshot"
+        sourcePath = "rick/reviews/rick-tenant-isolation-verification-stage1/GAP_04_TENANT_ISOLATION_ACCEPTANCE_STATE.json"
+        tenantIsolationVerified = "YES"
+        acceptStatus = "APPROVED"
+        finalAcceptance = "ISSUED"
+        walls = @{
+          BUSINESS_OPERATIONS_GATE = "CLOSED"
+          LIVE_AUTHORITY_DECISION_D = "NOT_AUTHORIZED"
+          MULTI_AGENT_SYSTEM_COMPLETION_STARTED = "NO"
+          AUTHORITY_EXPANSION = "NO"
+          LIVE_SECRET_ROTATION = "NO"
+        }
+        TENANT_ISOLATION_ACCEPT_REEXECUTED = "NO"
+        TENANT_ISOLATION_CERTIFICATION_MUTATION = "NO"
+      }
+      Write-Host "==> Embedded tenant isolation certification snapshot into runtime sync manifest"
+      break
+    }
+  } catch {
+    Write-Host "WARN: could not read tenant isolation certification candidate $snapCand : $_"
+  }
+}
+
 $compCurrent = "YES"
 $Manifest = [ordered]@{
   schemaVersion        = 2
@@ -351,6 +396,9 @@ $Manifest = [ordered]@{
     LIVE_SECRET_ROTATION = "NO"
   }
   gitPullAllowedInWindowsRuntime = $false
+}
+if ($null -ne $TenantCert) {
+  $Manifest["tenantIsolationCertification"] = $TenantCert
 }
 $ManifestJson = ($Manifest | ConvertTo-Json -Depth 6)
 foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
