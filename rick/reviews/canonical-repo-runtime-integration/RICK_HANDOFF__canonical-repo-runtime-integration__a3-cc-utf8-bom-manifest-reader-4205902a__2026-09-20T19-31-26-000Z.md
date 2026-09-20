@@ -1,0 +1,167 @@
+# RICK HANDOFF — Slice A3 Control Center UTF-8 BOM manifest reader repair
+
+**Classification:** FINAL_PREMERGE_OPENAI_HASH_BIND / WAITING_HUMAN  
+**Stage:** `canonical-repo-runtime-integration` (Slice A3 repair)  
+**Canonical handoff for this run (exactly one).**  
+**Artifact mirror:** `/opt/cursor/artifacts/RICK_HANDOFF__canonical-repo-runtime-integration__a3-cc-utf8-bom-manifest-reader-4205902a__2026-09-20T19-31-26-000Z.md`
+
+---
+
+# Run Identity
+
+```
+STAGE_ID = canonical-repo-runtime-integration
+SUBSTAGE = SLICE_A3_CC_UTF8_BOM_MANIFEST_READER_REPAIR
+RUN_ID = a3-cc-utf8-bom-manifest-reader-4205902a
+TIMESTAMP = 2026-09-20T19-31-26-000Z
+AUTHORIZATION = APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI
+CANONICAL_REPO = michael-hall/rick-hermes-brain2
+CURRENT_MAIN = 3a235ac476faf73aae2e15969c6aaa4b13f1071c
+PR = #300
+PR_URL = https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/300
+PR_HEAD = 4205902af3615f78a3aa2ea3a2b249c4722ff09b
+```
+
+---
+
+# Real Windows evidence (proven by Michael)
+
+```
+ROOT_CAUSE = UTF8_BOM_FROM_WINDOWS_POWERSHELL_MANIFEST_CAUSES_NODE_JSON_PARSE_FAILURE
+CONTROL_CENTER_RUNTIME_SYNC_MANIFEST_PATH_BUG = NO
+LOCALAPPDATA_PROPAGATION_BUG = NO
+MANIFEST_ACTUALLY_MISSING = NO
+UTF8_BOM_PRESENT = YES
+CONTROL_CENTER_BOM_TOLERANCE_BUG = YES
+NODE_JSON_PARSE_BOM_FAILURE = YES
+FIRST_4_BYTES = 239,187,191,123
+```
+
+Manifest present at `LocalAppData\hermes\RICK_RUNTIME_SYNC_MANIFEST.json`. Path candidates correct. Naive `JSON.parse` failed on leading U+FEFF.
+
+---
+
+# Repair
+
+```
+AUTHORIZED_SCOPE_ONLY = YES
+UNEXPECTED_CHANGES = NO
+REPAIR_IMPLEMENTED = YES
+RUNTIME_SYNC_MANIFEST_UTF8_BOM_ACCEPTED = YES
+RUNTIME_SYNC_MANIFEST_NORMAL_UTF8_ACCEPTED = YES
+RUNTIME_SYNC_MANIFEST_MALFORMED_JSON_NOT_ACCEPTED = YES
+BOM_MANIFEST_LOADER_FOUND = YES
+LOCALAPPDATA_HERMES_MANIFEST_CANDIDATE = YES
+RICK_WINDOWS_RUNTIME_MANIFEST_CANDIDATE = YES
+MANIFEST_CANDIDATE_ORDER_REGRESSION = PASS
+CONTROL_CENTER_RUNTIME_SYNC_MUTATION = NO
+CONTROL_CENTER_RUNTIME_SYNC_ENDPOINT_READ_ONLY = YES
+RUNTIME_SYNC_POST_ACTION_ENDPOINTS = NONE
+RUNTIME_SYNC_AUTH_GATE_PRESERVED = YES
+START_CONTROL_CENTER_SQLITE_SMOKE_SYNTAX_VALID = YES
+NODE_SQLITE_CHECK_PRESERVED = YES
+LOCALHOST_ONLY_BIND_PRESERVED = YES
+DEFAULT_CONTROL_CENTER_PORT = 8788
+```
+
+Reader change (semantic):
+
+```
+const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
+return JSON.parse(raw);
+```
+
+`scripts/rick-canonical-sync.ps1` unchanged.
+
+```
+A2_BOOTSTRAPPER_MANUAL_RESEED_REQUIRED = NO
+A3_BOOTSTRAPPER_RESEED_REQUIRED_AFTER_MERGE = NO
+```
+
+---
+
+# Suites
+
+```
+WINDOWS_PS51_COMPAT_TEST_STATUS = PASS
+SLICE_A3_ANTI_STALE_STATUS_CI_TEST_STATUS = PASS
+SLICE_A2_WSL_NATIVE_WRAPPER_TEST_STATUS = PASS
+SLICE_A2_WSL_TRANSPORT_TEST_STATUS = PASS
+SLICE_A2_REPO_DETECTION_TEST_STATUS = PASS
+SLICE_A2_BOOTSTRAP_RUNTIME_TEST_STATUS = PASS
+SLICE_A2_ANTI_STALE_CORE_TEST_STATUS = PASS
+A2_BOOTSTRAPPER_TRANSPORT_REGRESSION = PASS
+SLICE_A_TEST_STATUS = PASS
+FINAL_SECURITY_REGRESSION_STATUS = PASS
+```
+
+---
+
+# Invariants / walls
+
+```
+RICK_STATUS_CANONICAL_IDENTITY_SOURCE = RUNTIME_SYNC_MANIFEST
+STALE_WSL_WORKTREE_HEAD_CAN_OVERRIDE_MANIFEST = NO
+RICK_STATUS_ASCII_SAFE = YES
+ACTIVE_PHASE_MANIFEST_FALLBACK = YES
+TENANT_ISOLATION_VERIFIED = YES
+ACCEPT_TENANT_ISOLATION_VERIFIED = APPROVED
+FINAL_TENANT_ISOLATION_ACCEPTANCE = ISSUED
+BUSINESS_OPERATIONS_GATE = CLOSED
+LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+AUTHORITY_EXPANSION = NO
+LIVE_SECRET_ROTATION = NO
+DISCORD_AUTO_UPDATE = NO
+LIVE_DISCORD_UPDATE_STARTED = NO
+```
+
+---
+
+# OpenAI exact-tip bind (implementation tip before this handoff commit)
+
+```
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_ed9d5228ef3dec2e
+REVIEWED_DIFF_HASH = a9c96b074bfcdd3ea0201993d2f5fbf022c1172a63ad409d7d88c21731aa1791
+CURRENT_TIP_DIFF_HASH = a9c96b074bfcdd3ea0201993d2f5fbf022c1172a63ad409d7d88c21731aa1791
+HASH_MATCH = PASS
+HUMAN_MERGE_REQUIRED = YES
+PR_MERGED = NO
+```
+
+If this handoff commit advances PR_HEAD, a fresh exact-tip rebind is obtained for the final tip in the same run.
+
+---
+
+# Postmerge Windows sequence (after human merge only)
+
+```
+POSTMERGE_STABLE_BOOTSTRAPPER_SYNC_REQUIRED = YES
+POSTMERGE_MANUAL_BOOTSTRAPPER_RESEED_REQUIRED = NO
+```
+
+A. Stop currently running Control Center with Ctrl+C.  
+B. `powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Rick\rick-canonical-sync.ps1"` once (NO manual reseed).  
+C. Start synchronized `start-control-center.ps1`.  
+D. Sign in normally.  
+E. Open `http://127.0.0.1:8788/runtime-sync`.  
+F. Verify manifest found (not MISSING_MANIFEST).
+
+---
+
+# Explicit non-actions this run
+
+- DID NOT merge  
+- DID NOT manually patch Windows files  
+- DID NOT change manifest paths  
+- DID NOT reseed A2 bootstrapper  
+- DID NOT Discord / BOG / Decision D / Multi-Agent  
+
+---
+
+# NEXT_ACTION
+
+```
+NEXT_ACTION = Human merge PR #300 at OpenAI-bound tip; then stop CC, stable LocalAppData sync once (NO reseed), restart CC, sign in, open /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent.
+```

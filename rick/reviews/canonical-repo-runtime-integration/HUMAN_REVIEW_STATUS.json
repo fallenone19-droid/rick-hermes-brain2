@@ -1,8 +1,8 @@
 {
   "stageId": "canonical-repo-runtime-integration",
   "sequence": 617,
-  "updatedAt": "2026-09-20T19:30:00.000Z",
-  "CONTROLLER_STATUS": "SLICE_A3_CC_UTF8_BOM_MANIFEST_READER_REPAIR_WAITING_HUMAN_MERGE",
+  "updatedAt": "2026-09-20T19:31:26.000Z",
+  "CONTROLLER_STATUS": "SLICE_A3_CC_UTF8_BOM_MANIFEST_READER_OPENAI_HASH_BOUND",
   "CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
   "HUMAN_ATTENTION_REQUIRED": "YES",
   "WAITING_REASON": "HUMAN_MERGE_REQUIRED_AFTER_OPENAI_APPROVE",
@@ -45,5 +45,11 @@
   "STAGE_605_STATUS": "COMPLETE",
   "HUMAN_MERGE_REQUIRED": "YES",
   "PR_MERGED": "NO",
-  "NEXT_ACTION": "Human merge BOM reader repair PR after OpenAI APPROVE+HASH_MATCH; then stop CC, stable LocalAppData sync once (NO reseed), restart CC, sign in, open /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent."
+  "NEXT_ACTION": "Human merge BOM reader repair PR after OpenAI APPROVE+HASH_MATCH; then stop CC, stable LocalAppData sync once (NO reseed), restart CC, sign in, open /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent.",
+  "OPENAI_DECISION": "APPROVE",
+  "OPENAI_REVIEW_ID": "sup_ed9d5228ef3dec2e",
+  "REVIEWED_DIFF_HASH": "a9c96b074bfcdd3ea0201993d2f5fbf022c1172a63ad409d7d88c21731aa1791",
+  "HASH_MATCH": "PASS",
+  "PR": "#300",
+  "PR_HEAD": "4205902af3615f78a3aa2ea3a2b249c4722ff09b"
 }
