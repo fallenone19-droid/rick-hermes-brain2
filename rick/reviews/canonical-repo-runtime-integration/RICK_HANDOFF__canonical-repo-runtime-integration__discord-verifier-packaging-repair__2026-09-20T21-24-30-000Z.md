@@ -91,9 +91,18 @@ FINAL_SECURITY_REGRESSION_STATUS = PASS
 (Filled after fresh review on final tip including this handoff; if bind-doc advances tip, artifact-only rebind.)
 
 ```
-OPENAI_DECISION = (pending)
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_76e28a62f49929d0
+REVIEWED_DIFF_HASH = 8b2e55e9480e0347acaebbf82090834d936acf6725384dd5c6c365ecc46b87fb
+CURRENT_TIP_DIFF_HASH = 8b2e55e9480e0347acaebbf82090834d936acf6725384dd5c6c365ecc46b87fb
+HASH_MATCH = PASS
+HEAD = df7dfbff9731f43d80a69aa29e5a464d442c0fd7
+BASE = ec54cb893e89b9cae4fa961ec446651a1fbb7da2
+HUMAN_MERGE_REQUIRED = YES
+PR_MERGED = NO
 ```
 
+Exact-tip bind recorded in artifacts / PR body without a further bind-doc commit (avoids tip advance).
 ---
 
 # NEXT_ACTION
