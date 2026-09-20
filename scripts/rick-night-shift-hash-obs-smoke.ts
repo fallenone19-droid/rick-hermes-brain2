@@ -196,7 +196,7 @@ function main() {
   assert.equal(snap.activeWorkerId, "nsw_obs");
   assert.equal(snap.currentBranch, "cursor/night-shift-hash-obs-hardening-8b32");
   assert.ok(snap.queueDepthParkedHuman >= 1);
-  assert.equal(snap.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
+  assert.equal(snap.walls?.STAGE_605_STATUS, "COMPLETE");
   assert.equal(snap.walls?.BUSINESS_OPERATIONS_GATE, "CLOSED");
   assert.ok(snap.completedFingerprintCount >= 19);
   ok("status snapshot exposes task/queue/worker/walls");
@@ -210,7 +210,7 @@ function main() {
   console.log("HASH_BINDING_HARDENING = PASS");
   console.log("NIGHT_SHIFT_OBSERVABILITY = PASS");
   console.log("HOURLY_POLLING = OFF");
-  console.log("STAGE_605_STATUS = PARKED_HUMAN");
+  console.log("STAGE_605_STATUS = COMPLETE");
 }
 
 main();

@@ -15,6 +15,11 @@ import {
   type FallbackCandidate,
 } from "./session-controller";
 import { persistTaskCompletedContinuation } from "./continuation-trigger";
+import { countOpenOrdinaryMutationUnits } from "./mutation-unit";
+import {
+  DEFAULT_OWNERSHIP_REGISTRY_PATH,
+  loadOwnershipRegistry,
+} from "./ownership-registry";
 
 export type NightShiftStatusSnapshot = {
   schema: "rick.night-shift.status.v1";
@@ -47,17 +52,31 @@ export type NightShiftStatusSnapshot = {
   walls: NightShiftSessionState["walls"] | null;
   handoffPath: string | null;
   backlogPath: string | null;
+  /** No-stale-work observability (read-only). */
+  openMutationUnitId: string | null;
+  openMutationUnits: number;
+  undispositionedPrCount: number;
+  orphanBranchWorktreeCount: number;
+  staleOwnerCount: number;
+  staleLeaseCount: number;
+  postmergeVerifiedPrCount: number;
+  reconcileRequiredCount: number;
 };
 
 const DEFAULT_WALLS = {
-  STAGE_605_STATUS: "PARKED_HUMAN" as const,
+  STAGE_605_STATUS: "COMPLETE" as const,
   TI_D6C_STATUS: "NOT_AUTHORIZED" as const,
   TI_D6D_STATUS: "NOT_AUTHORIZED" as const,
   TI_D6E_STATUS: "NOT_AUTHORIZED" as const,
-  TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D" as const,
+  TI_C2B_STATUS: "CLOSED" as const,
   BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
-  TENANT_ISOLATION_VERIFIED: "NO" as const,
+  TENANT_ISOLATION_VERIFIED: "YES" as const,
   AUTHORITY_EXPANSION: "NO" as const,
+  CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE: "YES" as const,
+  STAGE_1_STATUS: "PASS" as const,
+  DISCORD_RUNTIME_STATUS: "CURRENT" as const,
+  LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED" as const,
+  MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO" as const,
 };
 
 export function buildStatusFromSession(
@@ -99,6 +118,48 @@ export function buildStatusFromSession(
         t.state === "BLOCKED_DEPENDENCY" || t.state === "BLOCKED_EXTERNAL",
     ) || [];
 
+  const ownership = loadOwnershipRegistry(DEFAULT_OWNERSHIP_REGISTRY_PATH);
+  const openMutationUnits = session
+    ? countOpenOrdinaryMutationUnits(session)
+    : 0;
+  const staleOwners =
+    session?.tasks.filter(
+      (t) =>
+        t.ownerWorkerId &&
+        (t.state === "DONE" ||
+          t.state === "COMPLETED" ||
+          t.state === "PARKED_HUMAN"),
+    ).length ?? 0;
+  const staleLeases =
+    session?.leases.filter((l) => {
+      if (l.leaseState !== "ACTIVE") return false;
+      const task = session.tasks.find((t) => t.taskId === l.taskId);
+      return !task || task.state === "DONE" || task.state === "COMPLETED";
+    }).length ?? 0;
+  const postmergeVerifiedPrCount =
+    session?.tasks.filter(
+      (t) =>
+        (t.state === "DONE" || t.state === "COMPLETED") &&
+        t.completionFingerprint &&
+        t.mergeCommit,
+    ).length ?? 0;
+  const reconcileRequiredCount =
+    session?.tasks.filter(
+      (t) =>
+        /RECONCILE/i.test(t.blockReason || "") ||
+        /RECONCILE/i.test(t.parkReason || ""),
+    ).length ?? 0;
+  const orphanBranchWorktreeCount = ownership.branchWorktrees.filter(
+    (b) => b.disposition === "UNKNOWN",
+  ).length;
+  // Undispositioned = relevant ACTIVE_OWNED without registry row is computed
+  // at mutation gate time; surface RECONCILE + ACTIVE owned as residue count.
+  const undispositionedPrCount = ownership.openPrDispositions.filter(
+    (d) =>
+      d.disposition === "RECONCILE_REQUIRED" ||
+      d.disposition === "ACTIVE_OWNED_MUTATION",
+  ).length;
+
   return {
     schema: "rick.night-shift.status.v1",
     generatedAt: new Date().toISOString(),
@@ -135,6 +196,14 @@ export function buildStatusFromSession(
     walls: session?.walls ?? { ...DEFAULT_WALLS },
     handoffPath: opts?.handoffPath ?? null,
     backlogPath: opts?.backlogPath ?? null,
+    openMutationUnitId: session?.openMutationUnitId ?? null,
+    openMutationUnits,
+    undispositionedPrCount,
+    orphanBranchWorktreeCount,
+    staleOwnerCount: staleOwners,
+    staleLeaseCount: staleLeases,
+    postmergeVerifiedPrCount,
+    reconcileRequiredCount,
   };
 }
 

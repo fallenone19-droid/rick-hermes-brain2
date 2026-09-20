@@ -1,12 +1,12 @@
-Current: canonical-repo-runtime-integration STAGE_1_PASS_COMPLETE next=NIGHT_SHIFT(notStarted) discord=CURRENT bog=CLOSED
+Current: night-shift-no-stale-work-hardening IMPLEMENTATION_PR next=HUMAN_MERGE_THEN_POSTMERGE bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration STAGE_1_PASS_COMPLETE next=NIGHT_SHIFT(notStarted) discord=CURRENT bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION STAGE_1_PASS_COMPLETE waitingHumanMerge=YES(closeoutDocs) bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO nightShiftStarted=NO
+Current: night-shift-no-stale-work-hardening IMPLEMENTATION_PR next=HUMAN_MERGE_THEN_POSTMERGE bog=CLOSED
+Updated: stage=NIGHT_SHIFT_NO_STALE_WORK_HARDENING IMPLEMENTATION waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO nightShiftStarted=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **STAGE 1 PASS / COMPLETE** (Windows sync + Discord CURRENT @ `ff9e91b` + behavior regression PASS). Next project priority **Night Shift** (named only — **not started**). Multi-Agent **NO**. Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**
+**Current:** `NIGHT_SHIFT_NO_STALE_WORK_HARDENING` — implementation PR (not a live overnight session). Stage 1 Canonical Repo / Runtime Integration **PASS / COMPLETE**. Stage 605 **COMPLETE**; `TENANT_ISOLATION_VERIFIED` **YES**; Discord **CURRENT**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**. Night Shift live arm = **NO** until Michael explicit ~7 PM session auth.
 **Updated:** 2026-09-20
 
 ## Books status (canonical)

@@ -187,17 +187,33 @@ Unknown external effect, corrupted durable state → `RECONCILE_REQUIRED`, no bl
 - `activeWorkMs` from session (interval-union via `completeTaskAndPersist` / start-complete; fabricated `recordActiveWorkMs` rejected)
 - Tip stack from `RICK_NIGHT_SHIFT_STATE.json`: `tipStackPr`, `tipStackHead`, `mergeStackParked` (also shown on CC `/night-shift`)
 
-## Walls (this era)
+## Walls (current canon)
 
 ```
-STAGE_605_STATUS = PARKED_HUMAN
-TI_D6C/D6D/D6E = NOT_AUTHORIZED
-TI_C2B = DEFERRED_BLOCKED_BY_TI_D
+STAGE_605_STATUS = COMPLETE
+TENANT_ISOLATION_VERIFIED = YES
+CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE = YES
+STAGE_1_STATUS = PASS
+DISCORD_RUNTIME_STATUS = CURRENT
 BUSINESS_OPERATIONS_GATE = CLOSED
-TENANT_ISOLATION_VERIFIED = NO
+LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
+TI_D6C/D6D/D6E = NOT_AUTHORIZED
 HOURLY_POLLING = OFF
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+NIGHT_SHIFT_START_MODE = EXPLICIT_HUMAN_SESSION_ARM
+NIGHT_SHIFT_STARTS_AUTOMATICALLY_AT_7PM = NO
 ```
+
+### No-stale-work hardening (P0–P4)
+
+- Global ordinary mutation serialization: `ONE_OPEN_ORDINARY_MUTATION_UNIT_MAX = 1` (`mutation-unit.ts`)
+- Open PR disposition gate + branch/worktree ownership registry (`ownership-registry.ts` / `NIGHT_SHIFT_OWNERSHIP_REGISTRY.json`)
+- Morning / session closeout ledger (`morning-ledger.ts` via `endSession`)
+- Acceptance: `smoke:rick-night-shift-no-stale-work-acceptance` (Scenarios A–H)
+- PARKED_HUMAN is not an active mutation unit; may continue other safe work
+- Merged-but-not-postmerge-verified is NOT DONE; fingerprint required on mutation closeout
+- Unknown external effect → RECONCILE_REQUIRED; no blind retry; no replacement PR before reconcile
+- Continuation remains one-shot `cursor_subscribe_timer` only — no hourly polling, no permanent 7 PM scheduler
 
 ## Windows sync (Michael)
 

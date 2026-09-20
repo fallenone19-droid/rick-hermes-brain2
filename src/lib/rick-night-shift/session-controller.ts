@@ -41,6 +41,16 @@ import type {
 import type { TrustedTenantSecurityContext } from "@/lib/rick-tenant-isolation-enforcement";
 import { resolveTenancyMode } from "@/lib/rick-tenant-isolation-enforcement";
 import { requireTenantAuthorization } from "@/lib/rick-tenant-isolation-worker-authz";
+import {
+  assertTaskCloseoutRequiresFingerprint,
+  evaluateMutationSerializationGate,
+  makeMutationUnitId,
+} from "./mutation-unit";
+import {
+  evaluatePreMutationOwnershipGates,
+  type OwnershipRegistry,
+} from "./ownership-registry";
+import { buildMorningLedger, type NightShiftMorningLedger } from "./morning-ledger";
 
 function id(prefix: string): string {
   return `${prefix}_${createHash("sha256")
@@ -54,14 +64,19 @@ function nowIso(ms?: number): string {
 }
 
 const WALLS = {
-  STAGE_605_STATUS: "PARKED_HUMAN" as const,
+  STAGE_605_STATUS: "COMPLETE" as const,
   TI_D6C_STATUS: "NOT_AUTHORIZED" as const,
   TI_D6D_STATUS: "NOT_AUTHORIZED" as const,
   TI_D6E_STATUS: "NOT_AUTHORIZED" as const,
-  TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D" as const,
+  TI_C2B_STATUS: "CLOSED" as const,
   BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
-  TENANT_ISOLATION_VERIFIED: "NO" as const,
+  TENANT_ISOLATION_VERIFIED: "YES" as const,
   AUTHORITY_EXPANSION: "NO" as const,
+  CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE: "YES" as const,
+  STAGE_1_STATUS: "PASS" as const,
+  DISCORD_RUNTIME_STATUS: "CURRENT" as const,
+  LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED" as const,
+  MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO" as const,
 };
 
 export function createNightShiftSession(opts: {
@@ -82,6 +97,7 @@ export function createNightShiftSession(opts: {
     hourlyPolling: "OFF",
     autonomousDiscovery: "EVENT_DRIVEN",
     currentTaskId: null,
+    openMutationUnitId: null,
     tasks: [],
     leases: [],
     events: [],
@@ -379,6 +395,12 @@ export function startTask(
     branch?: string;
     nowMs?: number;
     leaseMs?: number;
+    /** When set, open-PR + branch/worktree ownership gates apply before admit. */
+    ownership?: {
+      registry: OwnershipRegistry;
+      relevantOpenPrs?: number[];
+      candidateRefs?: string[];
+    };
   },
 ): {
   state: NightShiftSessionState;
@@ -397,6 +419,36 @@ export function startTask(
     task.state !== "RUNNING"
   ) {
     return { state, ok: false, reason: `task_not_startable:${task.state}`, workerId: null };
+  }
+
+  // Global ordinary mutation-unit serialization (no-stale-work).
+  // PARKED_HUMAN tasks are not counted as open mutation units.
+  const serialize = evaluateMutationSerializationGate(state, {
+    candidateTaskId: opts.taskId,
+  });
+  if (!serialize.ok) {
+    return {
+      state,
+      ok: false,
+      reason: serialize.reason,
+      workerId: null,
+    };
+  }
+
+  if (opts.ownership) {
+    const own = evaluatePreMutationOwnershipGates({
+      registry: opts.ownership.registry,
+      relevantOpenPrs: opts.ownership.relevantOpenPrs ?? [],
+      candidateRefs: opts.ownership.candidateRefs ?? [],
+    });
+    if (!own.ok) {
+      return {
+        state,
+        ok: false,
+        reason: own.reason,
+        workerId: null,
+      };
+    }
   }
 
   // Reclaim stale leases first
@@ -461,6 +513,7 @@ export function startTask(
     }),
     leases,
     currentTaskId: opts.taskId,
+    openMutationUnitId: makeMutationUnitId(opts.taskId, state.sessionId),
   };
   // Open a NEW execution interval at start/resume time (not original startedAt)
   // so process-boundary resume cannot re-count prior persisted spans.
@@ -545,18 +598,27 @@ export function parkHumanAndContinueWithFallback(
     }
   }
 
+  const parkedMuId = makeMutationUnitId(opts.taskId, state.sessionId);
   state = {
     ...updateTask(state, opts.taskId, {
       state: "PARKED_HUMAN",
       phase: "PARKED",
       parkReason: opts.reason,
       humanDecisionRequested: opts.humanDecisionRequested,
+      ownerWorkerId: null,
     }),
     leases,
     parkedHumanTaskIds: state.parkedHumanTaskIds.includes(opts.taskId)
       ? state.parkedHumanTaskIds
       : [...state.parkedHumanTaskIds, opts.taskId],
     status: "PARKED_HUMAN_CONTINUE",
+    currentTaskId:
+      state.currentTaskId === opts.taskId ? null : state.currentTaskId ?? null,
+    // PARKED_HUMAN is not an active ordinary mutation unit.
+    openMutationUnitId:
+      state.openMutationUnitId === parkedMuId
+        ? null
+        : state.openMutationUnitId ?? null,
   };
   // PARKED_HUMAN waiting must not accrue active work.
   state = closeActiveExecutionInterval(state, {
@@ -827,6 +889,8 @@ export function completeTask(
     openaiReviewId?: string | null;
     openaiDecision?: string | null;
     pr?: number | null;
+    /** When true, refuse DONE without completionFingerprint. */
+    requireFingerprint?: boolean;
     /** @deprecated Rejected — fabricated deltas no longer accrue. */
     activeWorkMsDelta?: number;
     /** @deprecated Prefer durable intervals; ignored when intervals present. */
@@ -846,6 +910,21 @@ export function completeTask(
     return state;
   }
 
+  const needsFingerprint =
+    Boolean(opts.mergeCommit) || opts.requireFingerprint === true;
+  if (needsFingerprint) {
+    const fpGate = assertTaskCloseoutRequiresFingerprint({
+      fingerprintId: opts.fingerprintId,
+    });
+    if (!fpGate.ok) {
+      return pushEvent(
+        state,
+        "QUEUE_MUTATED",
+        `complete_blocked:${fpGate.reason}:${opts.taskId}`,
+        { taskId: opts.taskId, workerId: opts.workerId },
+      );
+    }
+  }
   let leases = state.leases;
   const lease = leases.find(
     (l) => l.taskId === opts.taskId && l.ownerWorkerId === opts.workerId,
@@ -871,6 +950,7 @@ export function completeTask(
       openaiDecision: opts.openaiDecision ?? null,
       currentPr: opts.pr ?? null,
       completedAt: nowIso(opts.nowMs),
+      ownerWorkerId: null,
     }),
     leases,
     completedTaskIds: state.completedTaskIds.includes(opts.taskId)
@@ -879,6 +959,12 @@ export function completeTask(
     status: "ACTIVE",
     currentTaskId:
       state.currentTaskId === opts.taskId ? null : state.currentTaskId ?? null,
+    openMutationUnitId:
+      state.openMutationUnitId &&
+      state.openMutationUnitId ===
+        makeMutationUnitId(opts.taskId, state.sessionId)
+        ? null
+        : state.openMutationUnitId ?? null,
   };
 
   next = closeActiveExecutionInterval(next, {
@@ -1076,12 +1162,15 @@ export function endSession(
     earlyStopReason?: EarlyStopReason;
     /** When true, skip minimum-active gate (tests only). */
     force?: boolean;
+    ownership?: OwnershipRegistry | null;
+    timerArmed?: boolean;
   },
 ): {
   state: NightShiftSessionState;
   ok: boolean;
   reason: string;
   gate: SessionCompletionGate;
+  morningLedger: NightShiftMorningLedger | null;
 } {
   const gate = evaluateSessionCompletionGate(state, {
     earlyStopReason: opts.earlyStopReason,
@@ -1097,6 +1186,7 @@ export function endSession(
       ok: false,
       reason: gate.reason,
       gate,
+      morningLedger: null,
     };
   }
   let s = {
@@ -1107,7 +1197,104 @@ export function endSession(
     hourlyPolling: "OFF" as const,
   };
   s = pushEvent(s, "SESSION_END", opts.reason || "SESSION_COMPLETE");
-  return { state: s, ok: true, reason: "ended", gate };
+  const morningLedger = buildMorningLedger({
+    session: s,
+    ownership: opts.ownership ?? null,
+    timerArmed: opts.timerArmed === true,
+    liveAuthorityDecisionD: s.walls.LIVE_AUTHORITY_DECISION_D || "NOT_AUTHORIZED",
+    multiAgentStarted:
+      s.walls.MULTI_AGENT_SYSTEM_COMPLETION_STARTED || "NO",
+  });
+  return { state: s, ok: true, reason: "ended", gate, morningLedger };
+}
+
+/**
+ * After an ordinary mutation reaches DONE: require zero unresolved residue
+ * before the next eligible ordinary task may auto-start.
+ */
+export function evaluateNextMutationAutoStartGate(opts: {
+  session: NightShiftSessionState;
+  ownership?: OwnershipRegistry | null;
+  relevantOpenPrs?: number[];
+  candidateRefs?: string[];
+}): {
+  ok: boolean;
+  reason: string;
+  OPEN_MUTATION_UNITS: number;
+  OPEN_UNDISPOSITIONED_PRS: number;
+  ORPHAN_BRANCH_WORKTREES: number;
+  STALE_OWNERS: number;
+  STALE_LEASES: number;
+} {
+  const serialize = evaluateMutationSerializationGate(opts.session, {
+    candidateTaskId: "__next__",
+  });
+  const openMu = serialize.openMutationUnits;
+  let openUndisp = 0;
+  let orphans = 0;
+  if (opts.ownership) {
+    const own = evaluatePreMutationOwnershipGates({
+      registry: opts.ownership,
+      relevantOpenPrs: opts.relevantOpenPrs ?? [],
+      candidateRefs: opts.candidateRefs ?? [],
+    });
+    openUndisp = own.openPr.undispositioned.length;
+    orphans = own.branch.orphans.length;
+    if (!own.ok) {
+      return {
+        ok: false,
+        reason: own.reason,
+        OPEN_MUTATION_UNITS: openMu,
+        OPEN_UNDISPOSITIONED_PRS: openUndisp,
+        ORPHAN_BRANCH_WORKTREES: orphans,
+        STALE_OWNERS: 0,
+        STALE_LEASES: 0,
+      };
+    }
+  }
+  const staleOwners = opts.session.tasks.filter(
+    (t) =>
+      t.ownerWorkerId &&
+      (t.state === "DONE" ||
+        t.state === "COMPLETED" ||
+        t.state === "PARKED_HUMAN"),
+  ).length;
+  const staleLeases = opts.session.leases.filter((l) => {
+    if (l.leaseState !== "ACTIVE") return false;
+    const task = opts.session.tasks.find((t) => t.taskId === l.taskId);
+    return !task || task.state === "DONE" || task.state === "COMPLETED";
+  }).length;
+  if (openMu > 0) {
+    return {
+      ok: false,
+      reason: "open_mutation_units",
+      OPEN_MUTATION_UNITS: openMu,
+      OPEN_UNDISPOSITIONED_PRS: openUndisp,
+      ORPHAN_BRANCH_WORKTREES: orphans,
+      STALE_OWNERS: staleOwners,
+      STALE_LEASES: staleLeases,
+    };
+  }
+  if (staleOwners > 0 || staleLeases > 0) {
+    return {
+      ok: false,
+      reason: "stale_owner_or_lease",
+      OPEN_MUTATION_UNITS: openMu,
+      OPEN_UNDISPOSITIONED_PRS: openUndisp,
+      ORPHAN_BRANCH_WORKTREES: orphans,
+      STALE_OWNERS: staleOwners,
+      STALE_LEASES: staleLeases,
+    };
+  }
+  return {
+    ok: true,
+    reason: "next_eligible_task_auto_start_ok",
+    OPEN_MUTATION_UNITS: openMu,
+    OPEN_UNDISPOSITIONED_PRS: openUndisp,
+    ORPHAN_BRANCH_WORKTREES: orphans,
+    STALE_OWNERS: staleOwners,
+    STALE_LEASES: staleLeases,
+  };
 }
 
 /**

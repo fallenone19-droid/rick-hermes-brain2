@@ -78,6 +78,7 @@ export {
   reclaimAbandonedWorkers,
   resumeSession,
   endSession,
+  evaluateNextMutationAutoStartGate,
   recordActiveWorkMs,
   checkpointActiveWorkOnProcessExit,
   hashesMatch,
@@ -205,3 +206,41 @@ export {
   cleanupLeftoverFixtureDirs,
   LEFTOVER_FIXTURE_DIR_NAMES,
 } from "./fixture-hygiene";
+
+export {
+  ONE_OPEN_ORDINARY_MUTATION_UNIT_MAX,
+  isActiveOrdinaryMutationTask,
+  listOpenOrdinaryMutationTasks,
+  countOpenOrdinaryMutationUnits,
+  evaluateMutationSerializationGate,
+  makeMutationUnitId,
+  openMutationUnit,
+  closeMutationUnit,
+  isMergedButNotPostmergeVerified,
+  assertTaskCloseoutRequiresFingerprint,
+} from "./mutation-unit";
+export type {
+  MutationUnitLifecycle,
+  MutationUnitRecord,
+} from "./mutation-unit";
+
+export {
+  DEFAULT_OWNERSHIP_REGISTRY_PATH,
+  createEmptyOwnershipRegistry,
+  loadOwnershipRegistry,
+  saveOwnershipRegistry,
+  evaluateOpenPrDispositionGate,
+  evaluateBranchWorktreeOwnershipGate,
+  evaluatePreMutationOwnershipGates,
+  upsertOpenPrDisposition,
+  upsertBranchWorktreeOwnership,
+} from "./ownership-registry";
+export type {
+  OpenPrDispositionKind,
+  OpenPrDisposition,
+  BranchWorktreeOwnership,
+  OwnershipRegistry,
+} from "./ownership-registry";
+
+export { buildMorningLedger } from "./morning-ledger";
+export type { NightShiftMorningLedger } from "./morning-ledger";

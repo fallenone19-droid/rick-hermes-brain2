@@ -121,6 +121,11 @@ Write-Host "    canonicalRepo: $CanonicalRepo"
 Write-Host "    hermes:   $HermesHome"
 Write-Host "    windowsRuntime(dest): $WindowsRuntime"
 Write-Host "    GIT_PULL_ALLOWED_IN_WINDOWS_RUNTIME = NO"
+Write-Host "Night Shift session (canonical + Hermes mirror):"
+Write-Host "  canonical: rick\reviews\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
+Write-Host "  hermes mirror (repo): .hermes\development\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
+Write-Host "  syncHermesSessionMirror / saveSessionFile keeps the hermes mirror updated (NS-P67)."
+Write-Host "  Do NOT treat Desktop sync folder as Git source checkout."
 
 # Desktop must never be treated as canonical source
 if (Test-SameRickPath -Left $Root -Right $WindowsRuntime) {

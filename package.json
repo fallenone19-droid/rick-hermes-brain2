@@ -222,6 +222,7 @@
     "audit:rick-identity-boundary-stage1": "npx tsx scripts/rick-identity-boundary-stage1-audit.ts",
     "smoke:rick-run-handoff": "npx tsx scripts/rick-run-handoff-smoke.ts",
     "smoke:rick-origin-merge-auth": "npx tsx scripts/rick-origin-merge-auth-smoke.ts",
+    "smoke:rick-night-shift-no-stale-work-acceptance": "npx tsx scripts/rick-night-shift-no-stale-work-acceptance-smoke.ts",
     "smoke:rick-night-shift-discovery-guard": "npx tsx scripts/rick-night-shift-discovery-guard-smoke.ts",
     "smoke:rick-night-shift-controller": "npx tsx scripts/rick-night-shift-controller-smoke.ts",
     "smoke:rick-night-shift-post-block-resume": "npx tsx scripts/rick-night-shift-post-block-resume-smoke.ts",

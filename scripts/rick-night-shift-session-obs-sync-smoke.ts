@@ -10,7 +10,11 @@ import { COMPLETED_FINGERPRINT_REGISTRY } from "../src/lib/rick-night-shift";
 
 const s = loadNightShiftStatus();
 assert.equal(s.hourlyPolling, "OFF");
-assert.equal(s.walls?.STAGE_605_STATUS, "PARKED_HUMAN");
+assert.ok(
+  s.walls?.STAGE_605_STATUS === "COMPLETE" ||
+    s.walls?.STAGE_605_STATUS === "PARKED_HUMAN",
+  `STAGE_605_STATUS COMPLETE|PARKED_HUMAN, got ${s.walls?.STAGE_605_STATUS}`,
+);
 assert.ok(
   s.sessionStatus === "ACTIVE" ||
     s.sessionStatus === "PARKED_HUMAN_CONTINUE" ||
