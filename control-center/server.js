@@ -91,6 +91,10 @@ import {
   buildTenantIsolationStatusView,
   renderTenantIsolationStatusSection,
 } from "./lib/tenant-isolation-status.js";
+import {
+  buildRuntimeSyncStatusView,
+  renderRuntimeSyncStatusSection,
+} from "./lib/runtime-sync-status.js";
 
 loadEnvFile();
 runMigrations();
@@ -858,6 +862,18 @@ function tenantIsolationPage(req, res) {
   );
 }
 
+function runtimeSyncPage(req, res) {
+  const vm = buildRuntimeSyncStatusView();
+  const status = vm.RUNTIME_STATUS || "UNKNOWN";
+  page(
+    req,
+    res,
+    "RUNTIME SYNC STATUS",
+    `${renderRuntimeSyncStatusSection(vm)}
+     <p class="note">GET-only Slice A3 anti-stale STATUS. No Force Resync / Discord auto-update / BOG open / Decision D / Multi-Agent / secret rotation. RUNTIME_STATUS=${escapeHtml(status)}. DISCORD_AUTO_UPDATE=NO. BUSINESS_OPERATIONS_GATE=CLOSED.</p>`,
+  );
+}
+
 function logsPage(req, res) {
   const events = listAuditForTenant({ ...c5Opts(req), limit: 80 });
   page(
@@ -1136,6 +1152,17 @@ const server = http.createServer(async (req, res) => {
       res,
       405,
       "TENANT ISOLATION STATUS is read-only — mutation methods not allowed",
+    );
+    return;
+  }
+  if (p === "/runtime-sync" && method === "GET") {
+    return runtimeSyncPage(req, res);
+  }
+  if (p === "/runtime-sync" && method !== "GET") {
+    send(
+      res,
+      405,
+      "RUNTIME SYNC STATUS is read-only — mutation methods not allowed",
     );
     return;
   }

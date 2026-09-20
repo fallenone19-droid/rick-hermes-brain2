@@ -1,0 +1,337 @@
+#!/usr/bin/env npx tsx
+/**
+ * Slice A3 — anti-stale STATUS + PS5.1 CI smoke.
+ * Authorization: APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
+import {
+  deriveRuntimeFreshness,
+  formatRuntimeStatusLine,
+  antiStaleStatusMarkers,
+  writeRuntimeSyncManifestV2,
+  checkWindowsPowerShell51Compat,
+  checkSyncHermesPs51File,
+  SLICE_A3_AUTH,
+} from "../src/lib/rick-canonical-repo-runtime";
+
+const require = createRequire(import.meta.url);
+const {
+  resolveTenantIsolationCertification,
+} = require("../control-center/lib/tenant-isolation-cert.js");
+const {
+  deriveRuntimeFreshnessCc,
+  buildRuntimeSyncStatusView,
+  renderRuntimeSyncStatusSection,
+} = require("../control-center/lib/runtime-sync-status.js");
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond: boolean, name: string): void {
+  if (cond) {
+    passed++;
+    console.log(`PASS ${name}`);
+  } else {
+    failed++;
+    console.log(`FAIL ${name}`);
+  }
+}
+
+function sampleV2(commit: string, overrides: Record<string, unknown> = {}) {
+  const base = {
+    syncedAt: new Date().toISOString(),
+    syncToolVersion: "2.0.4-a2",
+    canonicalRepo: "/home/omni/rick-hermes-brain2",
+    canonicalCommit: commit,
+    brainHead: commit,
+    repoRoot: "/tmp/runtime",
+    hermesHome: "/tmp/hermes",
+    windowsRuntime: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    controlCenterSynced: true,
+    activePhaseLine: "**Current:** CANONICAL_REPO_RUNTIME_INTEGRATION",
+    soulInstalled: true,
+    payloadHashes: { "rick/SOUL.md": "abc" },
+    windowsRuntimeStatus: {
+      commit,
+      current: "YES" as const,
+      path: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    },
+    hermesStatus: { commit, current: "YES" as const },
+    controlCenterStatus: { commit, current: "YES" as const },
+    discordStatus: { commit, current: "UNKNOWN" as const },
+    tenantIsolationCertificationRef: "GAP_04",
+    walls: {
+      BUSINESS_OPERATIONS_GATE: "CLOSED",
+      LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
+      MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
+      AUTHORITY_EXPANSION: "NO",
+      LIVE_SECRET_ROTATION: "NO",
+    },
+    gitPullAllowedInWindowsRuntime: false as const,
+  };
+  return { ...base, ...overrides };
+}
+
+function main() {
+  const commitA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  const commitB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+  // T1 missing manifest
+  const t1 = deriveRuntimeFreshness({ manifest: null });
+  assert(
+    t1.status === "MISSING_MANIFEST" &&
+      formatRuntimeStatusLine(t1) === "RUNTIME_STATUS = MISSING_MANIFEST",
+    "T1 missing manifest -> MISSING_MANIFEST",
+  );
+
+  // T2 invalid / v1
+  const t2 = deriveRuntimeFreshness({
+    manifest: {
+      schemaVersion: 1,
+      stage: "CANONICAL_REPO_RUNTIME_INTEGRATION",
+      syncedAt: "x",
+      repoRoot: "r",
+      brainHead: commitA,
+      hermesHome: "h",
+      windowsRuntime: "w",
+      controlCenterSynced: true,
+      activePhaseLine: "p",
+      soulInstalled: true,
+    },
+  });
+  assert(t2.status === "INVALID_MANIFEST", "T2 schema v1 -> INVALID_MANIFEST");
+
+  // T3 CURRENT when matches observed
+  const v2 = {
+    schemaVersion: 2 as const,
+    stage: "CANONICAL_REPO_RUNTIME_INTEGRATION" as const,
+    ...sampleV2(commitA),
+  };
+  const t3 = deriveRuntimeFreshness({
+    manifest: v2,
+    observedCanonicalCommit: commitA,
+  });
+  assert(t3.status === "CURRENT", "T3 matching origin/main -> CURRENT");
+
+  // T4 STALE_RUNTIME when behind origin/main
+  const t4 = deriveRuntimeFreshness({
+    manifest: v2,
+    observedCanonicalCommit: commitB,
+  });
+  assert(t4.status === "STALE_RUNTIME", "T4 behind origin/main -> STALE_RUNTIME");
+
+  // T5 component current=NO -> STALE_RUNTIME
+  const staleComp = {
+    schemaVersion: 2 as const,
+    stage: "CANONICAL_REPO_RUNTIME_INTEGRATION" as const,
+    ...sampleV2(commitA, {
+      windowsRuntimeStatus: { commit: commitA, current: "NO" },
+    }),
+  };
+  const t5 = deriveRuntimeFreshness({
+    manifest: staleComp,
+    observedCanonicalCommit: commitA,
+  });
+  assert(t5.status === "STALE_RUNTIME", "T5 component NO -> STALE_RUNTIME");
+
+  // T6 UNKNOWN when no observation
+  const t6 = deriveRuntimeFreshness({ manifest: v2 });
+  assert(t6.status === "UNKNOWN", "T6 no observed SHA -> UNKNOWN");
+
+  // T7 maxAge gate
+  const old = {
+    schemaVersion: 2 as const,
+    stage: "CANONICAL_REPO_RUNTIME_INTEGRATION" as const,
+    ...sampleV2(commitA, {
+      syncedAt: new Date(Date.now() - 86_400_000 * 3).toISOString(),
+    }),
+  };
+  const t7 = deriveRuntimeFreshness({
+    manifest: old,
+    observedCanonicalCommit: commitA,
+    maxAgeMs: 86_400_000,
+  });
+  assert(t7.status === "STALE_RUNTIME", "T7 aged syncedAt -> STALE_RUNTIME");
+
+  // T8 write+read fixture + CC parity
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-a3-"));
+  writeRuntimeSyncManifestV2(tmp, sampleV2(commitA) as never);
+  const loaded = JSON.parse(
+    fs.readFileSync(path.join(tmp, "RICK_RUNTIME_SYNC_MANIFEST.json"), "utf8"),
+  );
+  const t8a = deriveRuntimeFreshness({
+    manifest: loaded,
+    observedCanonicalCommit: commitA,
+  });
+  const t8b = deriveRuntimeFreshnessCc({
+    manifest: loaded,
+    observedCanonicalCommit: commitA,
+  });
+  assert(
+    t8a.status === "CURRENT" && t8b.status === "CURRENT",
+    "T8 TS and CC derive CURRENT on same fixture",
+  );
+
+  // T9 CC view + render include STALE_RUNTIME vocabulary
+  process.env.RICK_WINDOWS_RUNTIME = tmp;
+  const vm = buildRuntimeSyncStatusView({
+    observedCanonicalCommit: commitB,
+  });
+  const html = renderRuntimeSyncStatusSection(vm);
+  assert(
+    vm.RUNTIME_STATUS === "STALE_RUNTIME" &&
+      html.includes("STALE_RUNTIME") &&
+      html.includes("RUNTIME SYNC STATUS") &&
+      vm.mutationControlsPresent === false &&
+      vm.DISCORD_AUTO_UPDATE === "NO",
+    "T9 CC panel STALE_RUNTIME read-only",
+  );
+
+  // T10 rick-status.ps1 markers
+  const statusPs1 = fs.readFileSync("scripts/rick-status.ps1", "utf8");
+  const markers = antiStaleStatusMarkers(statusPs1);
+  assert(markers.ok, `T10 rick-status markers (${markers.missing.join(",")})`);
+  assert(
+    statusPs1.includes(SLICE_A3_AUTH),
+    "T10b rick-status carries A3 authorization",
+  );
+  assert(
+    !/Brain HEAD:/.test(statusPs1) &&
+      /NOT canonical identity/.test(statusPs1) &&
+      /activePhaseLine/.test(statusPs1),
+    "T10c stale worktree HEAD is not canonical; activePhaseLine fallback present",
+  );
+  assert(
+    !/[^\x00-\x7F]/.test(statusPs1) && !/â€/.test(statusPs1),
+    "T10d rick-status ASCII-safe / no mojibake sequence",
+  );
+  // Known stale worktree SHA must not be hardcoded as canonical truth
+  assert(
+    !statusPs1.includes("4d094d3a6611dd30d9db035a72a516e5f5448dd1"),
+    "T10e known stale worktree SHA not hardcoded as identity",
+  );
+
+  // T11 server + layout wired
+  const server = fs.readFileSync("control-center/server.js", "utf8");
+  const layout = fs.readFileSync("control-center/lib/layout.js", "utf8");
+  assert(
+    server.includes("/runtime-sync") &&
+      server.includes("runtimeSyncPage") &&
+      layout.includes('"/runtime-sync"'),
+    "T11 CC route + nav wired",
+  );
+
+  // T12 PS5.1 static compat on status + native probe script
+  const ps51Status = checkWindowsPowerShell51Compat(statusPs1, {
+    path: "scripts/rick-status.ps1",
+    role: "status",
+  });
+  const nativePs1 = fs.readFileSync(
+    "scripts/rick-canonical-repo-runtime-ps51-native.ps1",
+    "utf8",
+  );
+  const ps51Native = checkWindowsPowerShell51Compat(nativePs1, {
+    path: "scripts/rick-canonical-repo-runtime-ps51-native.ps1",
+    role: "ci",
+  });
+  const ps51Sync = checkSyncHermesPs51File();
+  assert(
+    ps51Status.ok && ps51Status.asciiOnly,
+    `T12 rick-status PS51 (${ps51Status.findings.map((f) => f.code).join(",")})`,
+  );
+  assert(
+    ps51Native.ok && ps51Native.asciiOnly,
+    `T12b native probe PS51 (${ps51Native.findings.map((f) => f.code).join(",")})`,
+  );
+  assert(ps51Sync.ok, "T12c sync-hermes PS51 still PASS");
+
+  // T13 workflow present
+  const wf = fs.readFileSync(
+    ".github/workflows/rick-canonical-repo-runtime-ps51.yml",
+    "utf8",
+  );
+  assert(
+    wf.includes("windows-latest") &&
+      wf.includes("rick-canonical-repo-runtime-ps51-native.ps1") &&
+      wf.includes("powershell"),
+    "T13 Windows PS51 workflow present",
+  );
+
+  // T14 walls / tenant isolation preserved
+  const hrs = JSON.parse(
+    fs.readFileSync(
+      "rick/reviews/canonical-repo-runtime-integration/HUMAN_REVIEW_STATUS.json",
+      "utf8",
+    ),
+  );
+  const cert = resolveTenantIsolationCertification(process.cwd());
+  assert(cert.TENANT_ISOLATION_VERIFIED === "YES", "T14 tenant isolation YES");
+  assert(hrs.BUSINESS_OPERATIONS_GATE === "CLOSED", "T14b BOG CLOSED");
+  assert(
+    hrs.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED",
+    "T14c Decision D NOT_AUTHORIZED",
+  );
+  assert(
+    hrs.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO",
+    "T14d Multi-Agent NO",
+  );
+  assert(hrs.DISCORD_AUTO_UPDATE === "NO", "T14e Discord auto-update NO");
+  assert(hrs.SLICE_A3_STARTED === "YES", "T14f SLICE_A3_STARTED YES");
+  assert(
+    hrs.AUTHORIZATION === SLICE_A3_AUTH ||
+      hrs.AUTHORIZATION ===
+        "APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI",
+    "T14g A3 authorization stamped",
+  );
+
+  // T15 no Discord live update / no spend in A3 surface
+  assert(
+    /LIVE_DISCORD_UPDATE_STARTED = NO/.test(statusPs1) &&
+      /DISCORD_AUTO_UPDATE = NO/.test(statusPs1) &&
+      !/executeSpend|livePublish|liveDeploy/.test(statusPs1),
+    "T15 Discord display-only / no spend publish deploy",
+  );
+
+  // T16 CC mutation denied
+  const cc = fs.readFileSync(
+    "control-center/lib/runtime-sync-status.js",
+    "utf8",
+  );
+  assert(
+    cc.includes("mutationControlsPresent: false") &&
+      cc.includes("Force Resync") &&
+      server.includes("RUNTIME SYNC STATUS is read-only"),
+    "T16 CC runtime-sync read-only",
+  );
+
+  // T17 bootstrapper transport untouched vs main
+  const bootDiff = execSync(
+    "git diff origin/main -- scripts/rick-canonical-sync.ps1",
+    { encoding: "utf8" },
+  ).trim();
+  assert(bootDiff.length === 0, "T17 A2 bootstrapper transport unchanged vs main");
+
+  const nativeAvailable =
+    process.env.WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE === "YES" ||
+    process.platform === "win32";
+
+  console.log(
+    `\nSLICE_A3_ANTI_STALE_STATUS_CI_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"} (${passed}/${passed + failed})`,
+  );
+  console.log(
+    `WINDOWS_PS51_COMPAT_TEST_STATUS = ${ps51Status.ok && ps51Native.ok && ps51Sync.ok ? "PASS" : "FAIL"}`,
+  );
+  console.log(
+    `WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE = ${nativeAvailable ? "YES" : "NO"}`,
+  );
+  console.log(`AUTHORIZATION = ${SLICE_A3_AUTH}`);
+  console.log("DISCORD_AUTO_UPDATE = NO");
+  console.log("SLICE_A3_STARTED = YES");
+  if (failed > 0) process.exit(1);
+}
+
+main();

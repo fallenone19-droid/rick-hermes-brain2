@@ -1,11 +1,11 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: canonical-repo-runtime-integration SLICE_A=IMPLEMENTED tenantIsolation=YES bog=CLOSED
-Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
+Current: canonical-repo-runtime-integration SLICE_A3=ANTI_STALE_STATUS_CI tenantIsolation=YES bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A3 bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A IN PROGRESS** (Windows/CC freshness + Discord commit/version verify fail-closed); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
+**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A3 IN PROGRESS** (anti-stale STATUS display + Windows PS5.1 native CI); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
 **Updated:** 2026-09-20
 
 ## Books status (canonical)

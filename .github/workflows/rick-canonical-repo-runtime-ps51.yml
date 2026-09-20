@@ -1,0 +1,65 @@
+# Slice A3 — Windows PowerShell 5.1 native CI (parse + marker probe).
+# Authorization: APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI
+# Does NOT run live Discord update, bootstrapper sync, BOG, Decision D, or Multi-Agent.
+name: Rick canonical-repo-runtime PS5.1 native
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/rick-canonical-sync.ps1"
+      - "scripts/sync-hermes.ps1"
+      - "scripts/rick-status.ps1"
+      - "scripts/rick-canonical-repo-runtime-ps51-native.ps1"
+      - "scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts"
+      - "src/lib/rick-canonical-repo-runtime/**"
+      - ".github/workflows/rick-canonical-repo-runtime-ps51.yml"
+  pull_request:
+    paths:
+      - "scripts/rick-canonical-sync.ps1"
+      - "scripts/sync-hermes.ps1"
+      - "scripts/rick-status.ps1"
+      - "scripts/rick-canonical-repo-runtime-ps51-native.ps1"
+      - "scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts"
+      - "src/lib/rick-canonical-repo-runtime/**"
+      - ".github/workflows/rick-canonical-repo-runtime-ps51.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rick-ps51-native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ps51-native-parse:
+    name: Windows PS 5.1 native parse
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run PS5.1 native parse probe
+        shell: powershell
+        run: |
+          $PSVersionTable | Format-List | Out-String | Write-Host
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\rick-canonical-repo-runtime-ps51-native.ps1
+
+  a3-status-smoke-linux:
+    name: Slice A3 status smoke (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install deps
+        run: npm ci --ignore-scripts
+
+      - name: Slice A3 smoke
+        run: npm run smoke:rick-canonical-repo-runtime-slice-a3
