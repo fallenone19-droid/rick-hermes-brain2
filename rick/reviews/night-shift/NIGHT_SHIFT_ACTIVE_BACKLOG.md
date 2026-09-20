@@ -1,18 +1,18 @@
-# Night Shift Active Backlog — SESSION COMPLETE
+# Night Shift Active Backlog — SESSION COMPLETE (current-canon sync)
 
-**Updated:** `2026-09-19T13:27:02.144Z`  
+**Updated:** `2026-09-20T22:55:00.000Z`  
 **Session:** `night-shift__2026-09-19T12-12-38Z` → **SESSION_COMPLETE**  
-**EARLY_STOP_REASON:** `HUMAN_ENDED_FOR_MORNING`  
-**MINIMUM_ACTIVE_WORK_TARGET_MET:** NO (`activeWorkMs=12363095`)  
-**RICK_MODE:** NORMAL_DEVELOPMENT  
-**HOURLY_POLLING:** OFF · **TIMER_ARMED:** NO  
-**LAST_MERGED_PR:** #225 · **ENDING_MAIN:** `94a35e6c8fc1`
+**NIGHT_SHIFT_ACTIVE:** NO · **TIMER_ARMED:** NO · **HOURLY_POLLING:** OFF  
+**CURRENT_MAIN (hardening base):** `0928b8714d9dffe047be45f5882c325d2c4eef5e`  
+**STAGE1_CLOSEOUT_REFLECTED_IN_NIGHT_SHIFT:** YES  
+**STALE_STAGE605_QUEUE_ITEMS_ACTIVE:** NO  
+**NIGHT_SHIFT_DURABLE_CANON_CURRENT:** YES
 
 ## Active ordinary queue
 
 | Task | State | Notes |
 |------|-------|-------|
-| _(none)_ | — | Session closed; do not admit next Night Shift task |
+| _(none)_ | — | Session closed; no-stale-work hardening is a daytime implementation PR — not an armed Night Shift session |
 
 ## Removed as already DONE (do not rediscover)
 
@@ -20,24 +20,35 @@
 |----|----------|
 | NS-P13-001 | fp-pr-146 |
 | TI-D1…D6B | fp-pr-149…158 |
-| **PR #161–#225 + #228** | fingerprints through #225 + fp-pr-228; `#221`–`#224` merges DONE/reconciled |
-| NS-P62…P80 | shipped this session |
-| activeWork accounting repair | #228 / fp-pr-228 |
+| Stage 605 closeout / TI verified | COMPLETE / YES on main |
+| Stage 1 Canonical Repo / Runtime Integration | PASS (#308) |
+| **PR #161–#225 + #228** | fingerprints through #225 + fp-pr-228 |
+| NS-P62…P80 | prior session |
+| Discord live activate / packaging / Stage1 closeout | #304–#308 |
 
-## Deferred (not admitted — daytime walls)
+## Deferred (not admitted — daytime / human arm)
 
-- Fallback ladder P81+ (CC parity, smoke soften, review harness, perf baseline, …)
-- Stage 605 / TI-D6C human decision (do **not** auto-start)
+- Night Shift live overnight session — requires Michael `BEGIN RICK NIGHT SHIFT` / EXPLICIT_HUMAN_SESSION_ARM at ~7 PM
+- Fallback ladder P81+ (CC redesign later; not this hardening)
+- Multi-Agent System Completion — NOT STARTED
 
-## PARKED_HUMAN (walls)
+## PARKED_HUMAN (historical walls — do not resurrect Stage 605 work)
 
-- TI-D6C · TI-D6D · TI-D6E · TI-C2B · Stage 605
+- TI-D6C · TI-D6D · TI-D6E named decisions remain NOT_AUTHORIZED for further sensitive expansion
+- Prior PARKED_HUMAN queue rows (PR-65, NS-P2-004, …) remain parked evidence — not active mutation units
 
-## Walls
+## Walls (current canon)
 
 ```
-STAGE_605_STATUS = PARKED_HUMAN
-TI_D6C_STATUS = NOT_AUTHORIZED
+STAGE_605_STATUS = COMPLETE
+TENANT_ISOLATION_VERIFIED = YES
+CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE = YES
+STAGE_1_STATUS = PASS
+DISCORD_RUNTIME_STATUS = CURRENT / ACTIVE_VERIFIED_CURRENT
 BUSINESS_OPERATIONS_GATE = CLOSED
+LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+AUTHORITY_EXPANSION = NO
+HOURLY_POLLING = OFF
+NIGHT_SHIFT_START_MODE = EXPLICIT_HUMAN_SESSION_ARM
 ```

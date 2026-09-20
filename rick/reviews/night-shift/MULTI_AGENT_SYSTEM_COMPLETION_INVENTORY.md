@@ -2,17 +2,17 @@
 
 **Status:** INVENTORY ONLY — IMPLEMENTATION NOT STARTED  
 **Generated:** 2026-09-18T23:14:10.000Z  
-**Refresh:** NS-P73 (post Night Shift tip `#215` / `a218540…`; prior NS-P47 stack #161–#188)  
-**Gate:** Stage 605 must complete before permanent new specialist agents.
+**Refresh:** NS-NO-STALE-HARDENING (post Stage 1 PASS / tip `0928b871…`; prior NS-P73 `#215`)  
+**Gate:** Stage 605 is COMPLETE / TI YES — Multi-Agent completion still requires named Michael start (not this run).
 
 ```
 MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
-STAGE_605_STATUS                      = PARKED_HUMAN
+STAGE_605_STATUS                      = COMPLETE
 TI_D6C_STATUS                         = NOT_AUTHORIZED
 BUSINESS_OPERATIONS_GATE              = CLOSED
-TENANT_ISOLATION_VERIFIED             = NO
-TIP_MAIN                              = a21854051f54b0f39000ecb40d95f494cb82a9a7
-TIP_PR                                = 215
+TENANT_ISOLATION_VERIFIED             = YES
+STAGE_1_STATUS                        = PASS
+TIP_MAIN                              = 0928b8714d9dffe047be45f5882c325d2c4eef5e
 ```
 
 ## Modules scanned
@@ -24,15 +24,18 @@ TIP_PR                                = 215
 | `src/lib/rick-workers` | 13 | N | N | N |
 | `src/lib/rick-permanent-agent-team` | 4 | N | N | N |
 | `src/lib/rick-multi-ai-runtime` | 5 | N | N | N |
-| `src/lib/rick-night-shift` | 15 | Y (`worker-lease`) | Y (`evaluateSpawnGateWithLeases` + `reclaim_before_admit`) | **N** |
+| `src/lib/rick-night-shift` | 19 | Y (`worker-lease`) | Y (`evaluateSpawnGateWithLeases` + `reclaim_before_admit`) | **N** |
 
 ## Night Shift ownership (current)
 
 - `acquireTaskLease` / `heartbeatLease` / `reclaimStaleLease` / `transitionLeaseState`
 - `admitCandidate` reclaim-before-admit (NS-P40)
+- Ordinary mutation-unit serialization (`mutation-unit.ts`) — max 1 open ordinary unit
+- Open PR disposition + branch/worktree ownership registry (`ownership-registry.ts`)
+- Morning ledger closeout (`morning-ledger.ts`)
 - `bridgePipelineFailureToSession` (NS-P43)
 - Session persist: `saveSessionFile` / `reloadSessionAndReclaim` / Hermes SESSION mirror (NS-P67)
-- Observability: `loadNightShiftStatus` + CC `/night-shift` continuity fields (NS-P41/P68)
+- Observability: `loadNightShiftStatus` + CC `/night-shift` continuity fields (NS-P41/P68) + no-stale counters
 - Tip-hash helper: `computeCurrentPrDiffHash` / `validateHashBindingAgainstTip` (NS-P69)
 - Process continuation: `continuation-trigger.ts` + one-shot timer receipts (NS-P71)
 
@@ -44,7 +47,7 @@ TIP_PR                                = 215
 ## Missing specialist ownership
 
 - No permanent Night Shift specialist agent role yet (procedural Cursor agent owns session)
-- Toolmaster / Multi-Agent System Completion not started (blocked until Stage 605 complete)
+- Toolmaster / Multi-Agent System Completion not started (named start required; Stage 605 no longer blocks)
 
 ## Collaboration paths
 
@@ -57,5 +60,6 @@ TIP_PR                                = 215
 - No permanent new specialist agents created
 - No Multi-Agent System Completion implementation
 - No authority expansion
-- Stage 605 remains PARKED_HUMAN
-- TI-D6C remains NOT_AUTHORIZED
+- Stage 605 remains COMPLETE (do not resurrect)
+- TI-D6C remains NOT_AUTHORIZED for further sensitive expansion
+- No real Night Shift session armed in inventory refresh

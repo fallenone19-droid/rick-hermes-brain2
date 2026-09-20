@@ -1,0 +1,19 @@
+{
+  "schema": "rick.night-shift.ownership-registry.v1",
+  "updatedAt": "2026-09-20T22:41:36.000Z",
+  "openPrDispositions": [
+    {
+      "pr": 254,
+      "disposition": "NOT_NS_WORK",
+      "evidence": "superseded Windows CC sync by Slice A/A2/A3",
+      "updatedAt": "2026-09-20T22:41:36.000Z"
+    },
+    {
+      "pr": 309,
+      "disposition": "NOT_NS_WORK",
+      "evidence": "docs audit packet branch",
+      "updatedAt": "2026-09-20T22:41:36.000Z"
+    }
+  ],
+  "branchWorktrees": []
+}

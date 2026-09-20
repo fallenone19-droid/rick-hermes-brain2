@@ -161,7 +161,9 @@ function main() {
     ok("blocked gap excluded: 10+30blocked+10 => 20m active");
   }
 
-  // --- parallel workers: A 00:00-00:20, B 00:10-00:30 => 30m ---
+  // --- parallel ordinary mutations FORBIDDEN (no-stale serialization) ---
+  // Interval-union math still holds (unit-tested above); startTask must not
+  // admit a second ordinary mutation while one is RUNNING.
   {
     const t0 = ms("2026-09-19T12:00:00.000Z");
     let s = sessionAt("2026-09-19T12:00:00.000Z");
@@ -176,24 +178,42 @@ function main() {
       problemSignature: "night_shift:pb",
     }).state;
     s = startTask(s, { taskId: "T-PA", workerId: "wa", nowMs: t0 }).state!;
-    s = startTask(s, {
+    const blocked = startTask(s, {
       taskId: "T-PB",
       workerId: "wb",
       nowMs: t0 + 10 * 60_000,
-    }).state!;
+    });
+    assert.equal(blocked.ok, false);
+    assert.equal(blocked.reason, "ordinary_mutation_unit_busy");
+    // Union math still available at interval layer (not via dual startTask):
+    assert.equal(
+      unionIntervalDurationMs([
+        { startMs: t0, endMs: t0 + 20 * 60_000 },
+        { startMs: t0 + 10 * 60_000, endMs: t0 + 30 * 60_000 },
+      ]),
+      30 * 60_000,
+    );
     s = completeTask(s, {
       taskId: "T-PA",
       workerId: "wa",
       nowMs: t0 + 20 * 60_000,
     });
+    assert.equal(s.activeWorkMs, 20 * 60_000);
+    // After A closes, B may start (serialization released).
+    const bStart = startTask(s, {
+      taskId: "T-PB",
+      workerId: "wb",
+      nowMs: t0 + 20 * 60_000,
+    });
+    assert.equal(bStart.ok, true, bStart.reason);
+    s = bStart.state;
     s = completeTask(s, {
       taskId: "T-PB",
       workerId: "wb",
       nowMs: t0 + 30 * 60_000,
     });
-    assert.equal(s.activeWorkMs, 30 * 60_000, `got ${s.activeWorkMs}`);
-    assert.notEqual(s.activeWorkMs, 40 * 60_000);
-    ok("parallel workers union => 30m not 40m");
+    assert.equal(s.activeWorkMs, 30 * 60_000);
+    ok("parallel ordinary mutation blocked; sequential union via intervals");
   }
 
   // --- process restart: persisted 20m + fresh 10m => 30m not 50m ---

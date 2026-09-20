@@ -379,9 +379,25 @@ export function runFailureRecoveryMatrix(
     kind: FailureModeKind;
     result: SessionRecoveryResult;
   }> = [];
-  let s = state;
   for (const kind of kinds) {
     const taskId = `${opts.taskIdPrefix}-${kind}`;
+    // Fresh session per kind so ordinary mutation serialization (max 1 open)
+    // does not block matrix coverage of independent recovery paths.
+    let s: NightShiftSessionState = {
+      ...state,
+      sessionId: `${state.sessionId}_${kind}`,
+      tasks: [],
+      leases: [],
+      events: [],
+      parkedHumanTaskIds: [],
+      completedTaskIds: [],
+      currentTaskId: null,
+      openMutationUnitId: null,
+      duplicatePreventionEvents: [],
+      skippedAlreadyDone: [],
+      activeExecutionIntervals: [],
+      activeWorkMs: 0,
+    };
     s = seedRunningTaskForRecovery(s, {
       taskId,
       workerId: `nsw_${kind.slice(0, 8)}`,
@@ -392,7 +408,6 @@ export function runFailureRecoveryMatrix(
     const result = applyFailureFixtureToSession(s, fixture, {
       nowMs: opts.nowMs + 120_000,
     });
-    s = result.state;
     results.push({ kind, result });
   }
   return {

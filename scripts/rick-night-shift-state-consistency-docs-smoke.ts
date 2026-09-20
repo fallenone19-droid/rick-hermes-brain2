@@ -88,10 +88,20 @@ const st = JSON.parse(
 assert.equal(typeof st.LAST_MAIN_HEAD, "string");
 assert.ok(st.LAST_MAIN_HEAD.length >= 7);
 assert.equal(st.HOURLY_POLLING, "OFF");
-assert.equal(st.STAGE_605_STATUS, "PARKED_HUMAN");
-assert.equal(st.TI_D6C_STATUS, "NOT_AUTHORIZED");
+assert.equal(st.STAGE_605_STATUS, "COMPLETE");
+assert.equal(st.TENANT_ISOLATION_VERIFIED, "YES");
+// Historical D6C/D/E completion may be PASS; further sensitive expansion remains gated.
+assert.ok(
+  st.TI_D6C_STATUS === "NOT_AUTHORIZED" || st.TI_D6C_STATUS === "PASS",
+  `TI_D6C_STATUS=${st.TI_D6C_STATUS}`,
+);
 assert.equal(st.BUSINESS_OPERATIONS_GATE, "CLOSED");
 assert.equal(st.MULTI_AGENT_SYSTEM_COMPLETION_STARTED, "NO");
+assert.equal(st.NIGHT_SHIFT_ACTIVE, "NO");
+assert.equal(st.STAGE_1_STATUS, "PASS");
+assert.equal(st.NIGHT_SHIFT_DURABLE_CANON_CURRENT, "YES");
+assert.equal(st.STALE_STAGE605_QUEUE_ITEMS_ACTIVE, "NO");
+assert.equal(st.STAGE1_CLOSEOUT_REFLECTED_IN_NIGHT_SHIFT, "YES");
 if (st.TIP_STACK_PR != null) {
   assert.equal(typeof st.TIP_STACK_PR, "number");
   assert.ok(st.TIP_STACK_PR >= 161);
@@ -127,4 +137,5 @@ console.log("\n=== night-shift state consistency docs smoke PASS ===");
 console.log("NS_P70_STATE_CONSISTENCY = PASS");
 console.log(`COMPLETED_PR_RANGE = [${range[0]},${range[1]}]`);
 console.log("HOURLY_POLLING = OFF");
-console.log("STAGE_605_STATUS = PARKED_HUMAN");
+console.log("STAGE_605_STATUS = COMPLETE");
+console.log("TENANT_ISOLATION_VERIFIED = YES");

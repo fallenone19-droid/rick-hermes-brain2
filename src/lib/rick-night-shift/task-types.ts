@@ -158,15 +158,23 @@ export type NightShiftSessionState = {
   skippedAlreadyDone: Array<{ taskId: string; fingerprintId: string; reason: string }>;
   duplicatePreventionEvents: Array<{ at: string; detail: string }>;
   walls: {
-    STAGE_605_STATUS: "PARKED_HUMAN";
+    /** Current canon after Stage 605 closeout: COMPLETE. Legacy PARKED_HUMAN retained for old sessions. */
+    STAGE_605_STATUS: "COMPLETE" | "PARKED_HUMAN";
     TI_D6C_STATUS: "NOT_AUTHORIZED";
     TI_D6D_STATUS: "NOT_AUTHORIZED";
     TI_D6E_STATUS: "NOT_AUTHORIZED";
-    TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D";
+    TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D" | "PASS" | "CLOSED";
     BUSINESS_OPERATIONS_GATE: "CLOSED";
-    TENANT_ISOLATION_VERIFIED: "NO";
+    TENANT_ISOLATION_VERIFIED: "YES" | "NO";
     AUTHORITY_EXPANSION: "NO";
+    CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE?: "YES" | "NO";
+    STAGE_1_STATUS?: "PASS" | "IN_PROGRESS" | "NO";
+    DISCORD_RUNTIME_STATUS?: "CURRENT" | "PENDING" | "UNKNOWN";
+    LIVE_AUTHORITY_DECISION_D?: "NOT_AUTHORIZED";
+    MULTI_AGENT_SYSTEM_COMPLETION_STARTED?: "NO";
   };
+  /** Optional durable open ordinary mutation unit (no-stale-work). */
+  openMutationUnitId?: string | null;
 };
 
 export type SpawnGateInput = {

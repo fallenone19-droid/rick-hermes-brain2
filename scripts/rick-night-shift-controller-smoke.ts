@@ -113,7 +113,8 @@ function main() {
     startingMainCommit: "11754970cd7fec255908ab98bdeda2bb25b3f168",
   });
   assert.equal(session.hourlyPolling, "OFF");
-  assert.equal(session.walls.STAGE_605_STATUS, "PARKED_HUMAN");
+  assert.equal(session.walls.STAGE_605_STATUS, "COMPLETE");
+  assert.equal(session.walls.TENANT_ISOLATION_VERIFIED, "YES");
   assert.equal(session.walls.BUSINESS_OPERATIONS_GATE, "CLOSED");
   ok("session created with walls + HOURLY_POLLING=OFF");
 
@@ -567,7 +568,8 @@ function main() {
   console.log("WORKER_LEASE = PASS");
   console.log("PARK_HUMAN_AND_CONTINUE = PASS");
   console.log("DUPLICATE_PREVENTION = PASS");
-  console.log("STAGE_605_STATUS = PARKED_HUMAN");
+  console.log("STAGE_605_STATUS = COMPLETE");
+  console.log("TENANT_ISOLATION_VERIFIED = YES");
   console.log("BUSINESS_OPERATIONS_GATE = CLOSED");
 }
 

@@ -1,17 +1,17 @@
 {
   "schema": "rick.night-shift.multi-agent-inventory.v1",
   "generatedAt": "2026-09-18T23:14:10.000Z",
-  "refreshedAt": "2026-09-19T13:15:00.000Z",
-  "refreshTaskId": "NS-P73-001",
+  "refreshedAt": "2026-09-20T22:55:00.000Z",
+  "refreshTaskId": "NS-NO-STALE-HARDENING",
   "priorRefreshTaskId": "NS-P47-001",
-  "TIP_MAIN": "a21854051f54b0f39000ecb40d95f494cb82a9a7",
+  "TIP_MAIN": "0928b8714d9dffe047be45f5882c325d2c4eef5e",
   "TIP_PR": 215,
   "IMPLEMENTATION_STARTED": "NO",
-  "STAGE_605_COMPLETE": false,
-  "STAGE_605_STATUS": "PARKED_HUMAN",
+  "STAGE_605_COMPLETE": true,
+  "STAGE_605_STATUS": "COMPLETE",
   "TI_D6C_STATUS": "NOT_AUTHORIZED",
   "BUSINESS_OPERATIONS_GATE": "CLOSED",
-  "TENANT_ISOLATION_VERIFIED": "NO",
+  "TENANT_ISOLATION_VERIFIED": "YES",
   "modules": [
     {
       "root": "src/lib/rick-permanent-multi-agent-supervisor",
@@ -19,7 +19,10 @@
       "hasLeaseOwner": true,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": ["fixtures.ts", "index.ts"]
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts"
+      ]
     },
     {
       "root": "src/lib/rick-agent-collaboration",
@@ -27,7 +30,12 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": true,
       "hasAuthorityGrant": false,
-      "exportsSample": ["collaboration.ts", "fixtures.ts", "index.ts", "types.ts"]
+      "exportsSample": [
+        "collaboration.ts",
+        "fixtures.ts",
+        "index.ts",
+        "types.ts"
+      ]
     },
     {
       "root": "src/lib/rick-workers",
@@ -35,7 +43,16 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": ["concurrency.ts", "engine.ts", "events.ts", "handlers.ts", "ids.ts", "index.ts", "obsidian.ts", "persistence.ts"]
+      "exportsSample": [
+        "concurrency.ts",
+        "engine.ts",
+        "events.ts",
+        "handlers.ts",
+        "ids.ts",
+        "index.ts",
+        "obsidian.ts",
+        "persistence.ts"
+      ]
     },
     {
       "root": "src/lib/rick-permanent-agent-team",
@@ -43,7 +60,12 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": ["fixtures.ts", "index.ts", "team.ts", "types.ts"]
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts",
+        "team.ts",
+        "types.ts"
+      ]
     },
     {
       "root": "src/lib/rick-multi-ai-runtime",
@@ -51,11 +73,17 @@
       "hasLeaseOwner": false,
       "hasResumeBeforeSpawn": false,
       "hasAuthorityGrant": false,
-      "exportsSample": ["fixtures.ts", "index.ts", "registry.ts", "router.ts", "types.ts"]
+      "exportsSample": [
+        "fixtures.ts",
+        "index.ts",
+        "registry.ts",
+        "router.ts",
+        "types.ts"
+      ]
     },
     {
       "root": "src/lib/rick-night-shift",
-      "fileCount": 15,
+      "fileCount": 19,
       "hasLeaseOwner": true,
       "hasResumeBeforeSpawn": true,
       "hasAuthorityGrant": false,
@@ -67,6 +95,9 @@
         "failure-fixtures.ts",
         "failure-session-recovery.ts",
         "hash-binding.ts",
+        "morning-ledger.ts",
+        "mutation-unit.ts",
+        "ownership-registry.ts",
         "pipeline.ts",
         "session-controller.ts",
         "spawn-gate.ts",
@@ -76,7 +107,7 @@
     }
   ],
   "duplicateCapabilityNotes": [
-    "resume-before-spawn exists in collaboration, continuous-controller, and night-shift spawn-gate — composed, not deleted",
+    "resume-before-spawn exists in collaboration, continuous-controller, and night-shift spawn-gate \u2014 composed, not deleted",
     "leaseOwner boolean on permanent multi-agent supervisor; Night Shift uses worker-lease OWNER_WORKER_ID (no authority grant)"
   ],
   "missingSpecialistOwnership": [
@@ -89,8 +120,11 @@
     "night-shift session-controller event-driven queue"
   ],
   "correctionsThisRefresh": [
-    "NS-P73: tip refresh to #215 / a218540…",
-    "night-shift fileCount 14→15 (continuation-trigger + fixture-hygiene/perf present)",
-    "walls unchanged: IMPLEMENTATION_STARTED=NO, STAGE_605=PARKED_HUMAN, TI_D6C=NOT_AUTHORIZED"
-  ]
+    "NS-NO-STALE-HARDENING: Stage 605 COMPLETE / TI YES / Stage1 PASS reflected",
+    "night-shift fileCount 15\u219219 (mutation-unit + ownership-registry + morning-ledger)",
+    "walls: IMPLEMENTATION_STARTED=NO, STAGE_605=COMPLETE, TI=YES, BOG=CLOSED"
+  ],
+  "CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE": "YES",
+  "STAGE_1_STATUS": "PASS",
+  "MULTI_AGENT_SYSTEM_COMPLETION_STARTED": "NO"
 }
