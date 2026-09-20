@@ -113,3 +113,19 @@ AUTO_DISCORD_MESSAGE_TEST = NO
 ```
 NEXT_ACTION = Exact-tip OpenAI review; human merge PR #307 after APPROVE+HASH_MATCH; postmerge re-verify; then stable sync. Do not live-activate.
 ```
+
+---
+
+## Exact-tip OpenAI bind (pre-bind tip dd431d5)
+
+```
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_90ee7f16d1e1b8fe
+REVIEWED_DIFF_HASH = 346c7377ddbd63bd008aaf5c842ef09a3ae276a9c61616b7be9e665c0018df27
+CURRENT_TIP_DIFF_HASH = 346c7377ddbd63bd008aaf5c842ef09a3ae276a9c61616b7be9e665c0018df27
+HASH_MATCH = PASS
+HUMAN_MERGE_REQUIRED = YES
+PR_MERGED = NO
+```
+
+If tip advances after this bind commit, re-run OpenAI exact-tip review before merge.

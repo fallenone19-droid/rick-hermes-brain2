@@ -1,7 +1,7 @@
 {
   "stageId": "canonical-repo-runtime-integration",
-  "sequence": 633,
-  "updatedAt": "2026-09-20T22:06:00.000Z",
+  "sequence": 634,
+  "updatedAt": "2026-09-20T22:07:30.000Z",
   "CONTROLLER_STATUS": "A3_T14G_PROMOTE_SUCCESSOR_AUTH_WAITING_HUMAN_MERGE",
   "CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
   "HUMAN_ATTENTION_REQUIRED": "YES",
@@ -50,7 +50,7 @@
   "RE_ACCEPT_EXECUTED": "NO",
   "HUMAN_MERGE_REQUIRED": "YES",
   "PR_MERGED": "NO",
-  "NEXT_ACTION": "Human merge A3 T14g successor-auth PR after OpenAI APPROVE+HASH_MATCH; then postmerge re-verify; then stable sync. Do not live-activate.",
+  "NEXT_ACTION": "Human merge PR #307 after OpenAI APPROVE+HASH_MATCH; postmerge re-verify; then stable sync. Do not live-activate.",
   "PR": "#307",
   "CANONICAL_GAP04_EXISTS": "YES",
   "CANONICAL_HRS_EXISTS": "YES",
@@ -78,5 +78,11 @@
   "WINDOWS_STABLE_SYNC_READY": "NO",
   "SLICE_A3_ANTI_STALE_STATUS_CI_TEST_STATUS": "PASS",
   "A3_T14G_SUCCESSOR_AUTH_TEST": "PASS",
-  "HANDOFF_FILE": "rick/reviews/canonical-repo-runtime-integration/RICK_HANDOFF__canonical-repo-runtime-integration__a3-t14g-promote-successor-auth-8e3b2292__2026-09-20T22-05-53-000Z.md"
+  "HANDOFF_FILE": "rick/reviews/canonical-repo-runtime-integration/RICK_HANDOFF__canonical-repo-runtime-integration__a3-t14g-promote-successor-auth-8e3b2292__2026-09-20T22-05-53-000Z.md",
+  "OPENAI_DECISION": "APPROVE",
+  "OPENAI_REVIEW_ID": "sup_90ee7f16d1e1b8fe",
+  "REVIEWED_DIFF_HASH": "346c7377ddbd63bd008aaf5c842ef09a3ae276a9c61616b7be9e665c0018df27",
+  "CURRENT_TIP_DIFF_HASH": "346c7377ddbd63bd008aaf5c842ef09a3ae276a9c61616b7be9e665c0018df27",
+  "HASH_MATCH": "PASS",
+  "PR_HEAD": "dd431d575356d261b0e28d1393c98ecd122a671c"
 }
