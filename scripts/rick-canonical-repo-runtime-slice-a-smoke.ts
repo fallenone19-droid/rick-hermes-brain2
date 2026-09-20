@@ -1,0 +1,237 @@
+#!/usr/bin/env npx tsx
+/**
+ * CANONICAL_REPO_RUNTIME_INTEGRATION — Slice A smoke.
+ * Authorization: APPROVE_CANONICAL_REPO_RUNTIME_INTEGRATION
+ *
+ * Covers: Active-phase parse, runtime sync manifest, CC durable YES,
+ * Discord version verify fail-closed. Does NOT open BOG / Decision D / Multi-Agent.
+ * Does NOT auto-update Discord.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  activePhaseParseRegexSource,
+  parseActivePhaseCurrentLine,
+  writeRuntimeSyncManifest,
+  readRuntimeSyncManifest,
+  isValidRuntimeSyncManifest,
+  verifyDiscordRickVersion,
+  writeDiscordRickIdentity,
+  discordRickIdentityPath,
+} from "../src/lib/rick-canonical-repo-runtime";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const {
+  buildTenantIsolationStatusView,
+  buildTenantIsolationPlaceholderReport,
+} = require("../control-center/lib/tenant-isolation-status.js");
+const {
+  resolveTenantIsolationCertification,
+} = require("../control-center/lib/tenant-isolation-cert.js");
+
+let passed = 0;
+let failed = 0;
+
+function assert(cond: boolean, name: string): void {
+  if (cond) {
+    passed++;
+    console.log(`PASS ${name}`);
+  } else {
+    failed++;
+    console.log(`FAIL ${name}`);
+  }
+}
+
+function main() {
+  // T01 — rick-status.ps1 uses **Current:** regex
+  const ps1 = fs.readFileSync("scripts/rick-status.ps1", "utf8");
+  assert(
+    ps1.includes("Pattern '^\\*\\*Current:'") ||
+      ps1.includes('Pattern "^\\*\\*Current:"') ||
+      /Pattern\s+'?\^\\\*\\\*Current:/.test(ps1),
+    "T01 rick-status.ps1 matches **Current:**",
+  );
+  assert(
+    !/Pattern\s+'?\^\\\*\\\*Active(?!:)/.test(ps1),
+    "T01b rick-status.ps1 no longer uses **Active alone",
+  );
+
+  // T02 — ACTIVE-PHASE parse
+  const phaseMd = fs.readFileSync("rick/ACTIVE-PHASE.md", "utf8");
+  const current = parseActivePhaseCurrentLine(phaseMd);
+  assert(!!current && current.startsWith("**Current:"), "T02 parse **Current:** line");
+  assert(
+    new RegExp(activePhaseParseRegexSource()).test(current!),
+    "T02b regex parity",
+  );
+  assert(
+    /CANONICAL_REPO_RUNTIME_INTEGRATION/.test(current!),
+    "T02c Active phase names runtime stage",
+  );
+
+  // T03 — sync-hermes writes manifest
+  const syncPs1 = fs.readFileSync("scripts/sync-hermes.ps1", "utf8");
+  assert(
+    syncPs1.includes("RICK_RUNTIME_SYNC_MANIFEST.json"),
+    "T03 sync-hermes writes RICK_RUNTIME_SYNC_MANIFEST.json",
+  );
+  assert(
+    syncPs1.includes("CANONICAL_REPO_RUNTIME_INTEGRATION"),
+    "T03b sync-hermes stamps stage id",
+  );
+
+  // T04 — Node manifest writer/reader
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-manifest-"));
+  const head = fs
+    .readFileSync(".git/HEAD", "utf8")
+    .trim()
+    .replace(/^ref:\s+/, "");
+  let brainHead = "abcdef1";
+  try {
+    const refPath = path.join(".git", head);
+    if (fs.existsSync(refPath)) {
+      brainHead = fs.readFileSync(refPath, "utf8").trim().slice(0, 40);
+    }
+  } catch {
+    /* keep stub */
+  }
+  const written = writeRuntimeSyncManifest(tmp, {
+    syncedAt: new Date().toISOString(),
+    repoRoot: process.cwd(),
+    brainHead: brainHead.length >= 7 ? brainHead : "1234567abcdef",
+    hermesHome: tmp,
+    windowsRuntime: tmp,
+    controlCenterSynced: true,
+    activePhaseLine: current!,
+    soulInstalled: true,
+  });
+  assert(isValidRuntimeSyncManifest(written), "T04 write valid manifest");
+  assert(!!readRuntimeSyncManifest(tmp), "T04b read back manifest");
+
+  // T05 — invalid manifest rejected
+  let threw = false;
+  try {
+    writeRuntimeSyncManifest(tmp, {
+      syncedAt: new Date().toISOString(),
+      repoRoot: process.cwd(),
+      brainHead: "unknown",
+      hermesHome: tmp,
+      windowsRuntime: tmp,
+      controlCenterSynced: false,
+      activePhaseLine: "x",
+      soulInstalled: false,
+    });
+  } catch {
+    threw = true;
+  }
+  assert(threw, "T05 refuse brainHead=unknown");
+
+  // T06 — CC cert from durable YES on real cwd
+  const cert = resolveTenantIsolationCertification(process.cwd());
+  assert(
+    cert.TENANT_ISOLATION_VERIFIED === "YES" && cert.source === "gap04_durable",
+    "T06 CC certification YES from durable GAP-04",
+  );
+  const vm = buildTenantIsolationStatusView(
+    buildTenantIsolationPlaceholderReport(),
+    { rickRoot: process.cwd() },
+  );
+  assert(
+    vm.TENANT_ISOLATION_VERIFIED === "YES" &&
+      vm.tenantIsolationVerified === true,
+    "T06b CC status view shows YES",
+  );
+  assert(vm.mutationControlsPresent === false, "T06c mutation controls absent");
+
+  // T07 — fail-closed without durable
+  const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cc-cert-"));
+  const noCert = resolveTenantIsolationCertification(emptyRoot);
+  assert(
+    noCert.TENANT_ISOLATION_VERIFIED === "NO" && noCert.source === "fail_closed",
+    "T07 fail-closed without durable/HRS",
+  );
+  const vmNo = buildTenantIsolationStatusView(
+    { composite: { result: "FIXTURE_ONLY", blockingReasons: [] } },
+    { rickRoot: emptyRoot },
+  );
+  assert(vmNo.TENANT_ISOLATION_VERIFIED === "NO", "T07b view NO without durable");
+
+  // T08 — Discord version verify fail-closed missing identity
+  const idRoot = fs.mkdtempSync(path.join(os.tmpdir(), "discord-id-"));
+  const miss = verifyDiscordRickVersion({
+    expectedCommit: "abcdef1234567890",
+    identityRoot: idRoot,
+  });
+  assert(
+    !miss.ok &&
+      miss.status === "FAIL_CLOSED" &&
+      miss.reason === "IDENTITY_ABSENT_OR_INVALID" &&
+      miss.autoUpdateAttempted === false,
+    "T08 Discord verify fail-closed when identity absent",
+  );
+
+  // T09 — mismatch fail-closed
+  writeDiscordRickIdentity(discordRickIdentityPath(idRoot), "1111111111111111");
+  const mismatch = verifyDiscordRickVersion({
+    expectedCommit: "abcdef1234567890",
+    identityRoot: idRoot,
+  });
+  assert(
+    !mismatch.ok && mismatch.reason === "COMMIT_MISMATCH",
+    "T09 Discord verify COMMIT_MISMATCH",
+  );
+
+  // T10 — match PASS
+  writeDiscordRickIdentity(discordRickIdentityPath(idRoot), "abcdef1234567890");
+  const match = verifyDiscordRickVersion({
+    expectedCommit: "abcdef1234567890",
+    identityRoot: idRoot,
+  });
+  assert(match.ok && match.status === "PASS", "T10 Discord verify PASS on match");
+
+  // T11 — walls held in APPROVED receipt
+  const approved = fs.readFileSync(
+    "rick/reviews/canonical-repo-runtime-integration/CANONICAL_REPO_RUNTIME_INTEGRATION_APPROVED.md",
+    "utf8",
+  );
+  assert(
+    /BUSINESS_OPERATIONS_GATE\s*=\s*CLOSED/.test(approved) &&
+      /LIVE_AUTHORITY_DECISION_D\s*=\s*NOT_AUTHORIZED/.test(approved) &&
+      /MULTI_AGENT_SYSTEM_COMPLETION_STARTED\s*=\s*NO/.test(approved),
+    "T11 APPROVED receipt holds walls",
+  );
+  assert(
+    /DISCORD_AUTO_UPDATE\s*=\s*NO/.test(approved) ||
+      /Discord auto-update/.test(approved),
+    "T11b Discord auto-update not in Slice A",
+  );
+
+  // T12 — HRS stage started
+  const hrs = JSON.parse(
+    fs.readFileSync(
+      "rick/reviews/canonical-repo-runtime-integration/HUMAN_REVIEW_STATUS.json",
+      "utf8",
+    ),
+  );
+  assert(
+    hrs.STAGE_STATUS === "IN_PROGRESS_SLICE_A" ||
+      hrs.SLICE_A_STATUS === "IMPLEMENTED",
+    "T12 HRS Slice A stamped",
+  );
+  assert(hrs.BUSINESS_OPERATIONS_GATE === "CLOSED", "T12b BOG CLOSED");
+  assert(
+    hrs.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED",
+    "T12c Decision D NOT_AUTHORIZED",
+  );
+  assert(
+    hrs.MULTI_AGENT_SYSTEM_COMPLETION_STARTED === "NO",
+    "T12d Multi-Agent NO",
+  );
+
+  console.log(`\nSLICE_A_TEST_STATUS = ${failed === 0 ? "PASS" : "FAIL"} (${passed}/${passed + failed})`);
+  if (failed > 0) process.exit(1);
+}
+
+main();

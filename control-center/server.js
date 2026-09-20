@@ -846,12 +846,15 @@ function recoveryPage(req, res) {
 function tenantIsolationPage(req, res) {
   const report = buildTenantIsolationPlaceholderReport();
   const vm = buildTenantIsolationStatusView(report);
+  const verified = vm.TENANT_ISOLATION_VERIFIED || "NO";
+  const bog =
+    vm.authority?.BUSINESS_OPERATIONS_GATE_STATE || "CLOSED";
   page(
     req,
     res,
     "TENANT ISOLATION STATUS",
     `${renderTenantIsolationStatusSection(vm)}
-     <p class="note">GET-only. No Create Tenant / Migrate Tenant / Grant Cross-Tenant Access / Disable Isolation / Merge Tenant Data / Impersonate Tenant / Move Credential / Force Cross-Tenant Restore / Approve Production Tenant Use. FIXTURE placeholders never certify live tenant isolation. TENANT_ISOLATION_VERIFIED=NO. BUSINESS_OPERATIONS_GATE=CLOSED.</p>`,
+     <p class="note">GET-only. No Create Tenant / Migrate Tenant / Grant Cross-Tenant Access / Disable Isolation / Merge Tenant Data / Impersonate Tenant / Move Credential / Force Cross-Tenant Restore / Approve Production Tenant Use. Mutation controls denied. Live certification from durable GAP-04 / HRS only (fail-closed). TENANT_ISOLATION_VERIFIED=${escapeHtml(verified)}. BUSINESS_OPERATIONS_GATE=${escapeHtml(bog)}.</p>`,
   );
 }
 

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 
 import path from "node:path";
 import { rickRoot } from "./env.js";
 import { redactValue, jsonHasRawSecret } from "./gates.js";
+import { resolveTenantIsolationCertification } from "./tenant-isolation-cert.js";
 
 function readJson(rel) {
   const p = path.join(rickRoot(), rel);
@@ -192,16 +193,32 @@ export function loadNightShiftObservability() {
     currentLeasePhase: activeLeases[0]?.currentPhase || null,
     generatedAt: new Date().toISOString(),
     nextSelectedTaskId: ready[0]?.taskId || null,
-    walls: s.walls || {
-      STAGE_605_STATUS: "PARKED_HUMAN",
-      TI_D6C_STATUS: "NOT_AUTHORIZED",
-      TI_D6D_STATUS: "NOT_AUTHORIZED",
-      TI_D6E_STATUS: "NOT_AUTHORIZED",
-      TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D",
-      BUSINESS_OPERATIONS_GATE: "CLOSED",
-      TENANT_ISOLATION_VERIFIED: "NO",
-      AUTHORITY_EXPANSION: "NO",
-    },
+    walls: (() => {
+      const cert = resolveTenantIsolationCertification();
+      const defaults = {
+        STAGE_605_STATUS: "COMPLETE",
+        TI_D6C_STATUS: "NOT_AUTHORIZED",
+        TI_D6D_STATUS: "NOT_AUTHORIZED",
+        TI_D6E_STATUS: "NOT_AUTHORIZED",
+        TI_C2B_STATUS: "DEFERRED_BLOCKED_BY_TI_D",
+        BUSINESS_OPERATIONS_GATE: cert.BUSINESS_OPERATIONS_GATE || "CLOSED",
+        TENANT_ISOLATION_VERIFIED: cert.TENANT_ISOLATION_VERIFIED,
+        AUTHORITY_EXPANSION: "NO",
+      };
+      if (s.walls && typeof s.walls === "object") {
+        return {
+          ...defaults,
+          ...s.walls,
+          // Prefer durable/HRS over stale session wall for TI YES/NO.
+          TENANT_ISOLATION_VERIFIED: cert.TENANT_ISOLATION_VERIFIED,
+          BUSINESS_OPERATIONS_GATE:
+            cert.BUSINESS_OPERATIONS_GATE ||
+            s.walls.BUSINESS_OPERATIONS_GATE ||
+            "CLOSED",
+        };
+      }
+      return defaults;
+    })(),
     handoffPath,
     handoffPreview,
     backlogPresent: backlog.present,

@@ -24,10 +24,23 @@ Write-Host "obsidian-vault skill: $(Test-Path (Join-Path $H 'skills\obsidian-vau
 Write-Host "rick-research skill: $(Test-Path (Join-Path $H 'skills\rick-research\SKILL.md'))"
 $ActivePhase = "unknown"
 try {
-  $phasePath = "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\ACTIVE-PHASE.md"
-  if (Test-Path $phasePath) {
-    $hit = Select-String -Path $phasePath -Pattern '^\*\*Active' | Select-Object -First 1
-    if ($hit) { $ActivePhase = $hit.Line.Trim() }
+  # Prefer sync-folder / env override; fall back to known WSL brain paths.
+  $phaseCandidates = @()
+  if ($env:RICK_CANONICAL_REPO) {
+    $phaseCandidates += (Join-Path $env:RICK_CANONICAL_REPO "rick\ACTIVE-PHASE.md")
+  }
+  $phaseCandidates += @(
+    "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\rick\ACTIVE-PHASE.md",
+    "\\wsl$\Ubuntu\home\falle\rick-hermes-brain2\rick\ACTIVE-PHASE.md"
+  )
+  foreach ($phasePath in $phaseCandidates) {
+    if (-not (Test-Path $phasePath)) { continue }
+    # ACTIVE-PHASE.md uses **Current:** (not **Active)
+    $hit = Select-String -Path $phasePath -Pattern '^\*\*Current:' | Select-Object -First 1
+    if ($hit) {
+      $ActivePhase = $hit.Line.Trim()
+      break
+    }
   }
 } catch { }
 Write-Host "Active phase: $ActivePhase"

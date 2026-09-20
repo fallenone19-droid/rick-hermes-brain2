@@ -1,12 +1,12 @@
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: rick-tenant-isolation-verification-stage1 TI-B=PASS STAGE_605=WAITING_HUMAN
-Updated: next=TI-C decision packet SENSITIVE WAITING_HUMAN bog=CLOSED tenantIsolation=NO
+Current: canonical-repo-runtime-integration SLICE_A=IMPLEMENTED tenantIsolation=YES bog=CLOSED
+Updated: stage=CANONICAL_REPO_RUNTIME_INTEGRATION SLICE_A bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** Stage 605 `rick-tenant-isolation-verification-stage1` — **TI-B PASS** (PR #99 / `76f5de2ff2bdb4312469339b6580b5970582e1c1`); `TENANT_ISOLATION_VERIFIED` **NO**; BUSINESS_OPERATIONS_GATE **CLOSED**; **STAGE_605_STATUS=WAITING_HUMAN** for **TI-C** decision (do **not** implement TI-C/D/E/F)
-**Updated:** 2026-09-17
+**Current:** `CANONICAL_REPO_RUNTIME_INTEGRATION` — **Slice A IN PROGRESS** (Windows/CC freshness + Discord commit/version verify fail-closed); Stage 605 COMPLETE; `TENANT_ISOLATION_VERIFIED` **YES**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**
+**Updated:** 2026-09-20
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)

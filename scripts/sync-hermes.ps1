@@ -212,12 +212,14 @@ $WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
 }
 
 $CcSourceRoot = Resolve-ControlCenterSource -RepoRoot $Root
+$ControlCenterSynced = $false
 if ($CcSourceRoot) {
   Write-Host "==> Control Center source: $CcSourceRoot"
   try {
     Sync-ControlCenterRuntime -SourceRoot $CcSourceRoot -DestRuntime $WindowsRuntime
     Write-Host "==> WINDOWS_CONTROL_CENTER_PATH = $(Join-Path $WindowsRuntime 'control-center')"
     Write-Host "==> Launch: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\start-control-center.ps1')`""
+    $ControlCenterSynced = $true
   } catch {
     Write-Host "ERROR: Control Center sync failed: $_"
     exit 1
@@ -228,6 +230,60 @@ if ($CcSourceRoot) {
   Write-Host "    or run this script from that clone (e.g. \\\\wsl`$\\Ubuntu\\home\\...\\rick-hermes-brain2)."
 }
 
+# ---------------------------------------------------------------------------
+# Runtime sync manifest (CANONICAL_REPO_RUNTIME_INTEGRATION Slice A)
+# Written to Windows runtime + Hermes home. Not a Git checkout stamp.
+# ---------------------------------------------------------------------------
+function Get-BrainHeadSha {
+  param([string]$RepoRoot)
+  try {
+    Push-Location $RepoRoot
+    $sha = (git rev-parse HEAD 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $sha) { return ($sha | Out-String).Trim() }
+  } catch { }
+  finally { Pop-Location }
+  try {
+    $sha = (wsl -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && git rev-parse HEAD")
+    if ($LASTEXITCODE -eq 0 -and $sha) { return ($sha -join "").Trim() }
+  } catch { }
+  return "unknown"
+}
+
+function Get-ActivePhaseCurrentLine {
+  param([string]$RepoRoot)
+  $phasePath = Join-Path $RepoRoot "rick\ACTIVE-PHASE.md"
+  if (-not (Test-Path $phasePath)) { return "unknown" }
+  $hit = Select-String -Path $phasePath -Pattern '^\*\*Current:' | Select-Object -First 1
+  if ($hit) { return $hit.Line.Trim() }
+  return "unknown"
+}
+
+$BrainHead = Get-BrainHeadSha -RepoRoot $Root
+$ActivePhaseLine = Get-ActivePhaseCurrentLine -RepoRoot $Root
+$Manifest = [ordered]@{
+  schemaVersion        = 1
+  stage                = "CANONICAL_REPO_RUNTIME_INTEGRATION"
+  syncedAt             = (Get-Date).ToUniversalTime().ToString("o")
+  repoRoot             = $Root
+  brainHead            = $BrainHead
+  hermesHome           = $HermesHome
+  windowsRuntime       = $WindowsRuntime
+  controlCenterSynced  = $ControlCenterSynced
+  activePhaseLine      = $ActivePhaseLine
+  soulInstalled        = [bool](Test-Path (Join-Path $HermesHome "SOUL.md"))
+}
+$ManifestJson = ($Manifest | ConvertTo-Json -Depth 4)
+foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
+  try {
+    New-Item -ItemType Directory -Force -Path $manifestDest | Out-Null
+    $manifestPath = Join-Path $manifestDest "RICK_RUNTIME_SYNC_MANIFEST.json"
+    Set-Content -Path $manifestPath -Value $ManifestJson -Encoding UTF8
+    Write-Host "==> Wrote runtime sync manifest → $manifestPath"
+  } catch {
+    Write-Host "WARN: could not write runtime sync manifest to $manifestDest : $_"
+  }
+}
+
 Write-Host ""
 Write-Host "Done. Desktop folder is sync-only — not a Git checkout (do not git pull there)."
 Write-Host ""
@@ -236,3 +292,7 @@ Write-Host "  canonical: rick\reviews\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
 Write-Host "  hermes mirror (repo): .hermes\development\night-shift\RICK_NIGHT_SHIFT_SESSION.json"
 Write-Host "  syncHermesSessionMirror / saveSessionFile keeps the hermes mirror updated (NS-P67)."
 Write-Host "  Do NOT treat Desktop sync folder as Git source checkout."
+Write-Host ""
+Write-Host "Discord Rick version verify (fail-closed; no auto-update in Slice A):"
+Write-Host "  npx tsx scripts/rick-discord-version-verify.ts --identity-root `"$HermesHome`""
+Write-Host "  Identity file: $HermesHome\DISCORD_RICK_IDENTITY.json (commit must match brain HEAD)"
