@@ -23,6 +23,7 @@ export const GAP_03_RESIDUAL_BATCH_ACCEPT =
 export const GAP_03_RESIDUAL_C_IDS = [
   "tool_registries",
   "transport_metadata",
+  "hermes_host_runtime",
 ] as const;
 
 /** Explicit human residual (packet class D). */
@@ -31,6 +32,7 @@ export const GAP_03_RESIDUAL_D_IDS = [
   "monitoring_history",
   "recovery_artifacts",
   "audit_logs",
+  "hermes_flat_historical_residue",
 ] as const;
 
 export const GAP_03_RESIDUAL_IDS = [
@@ -288,14 +290,13 @@ export function gap03ResidualDisposition(id: Gap03ResidualId): {
 
 /**
  * Successor component ids cleared when parent residual id is human-accepted.
- * Remediation split hermes_tree → host_runtime + flat_historical (still D).
+ * Flat historical and host_runtime are NOT cleared by ACCEPT_hermes_tree —
+ * each requires its own ACCEPT_* (GAP-03 flat-historical remediation).
  */
 export const GAP_03_RESIDUAL_SUCCESSORS: Record<string, readonly string[]> = {
-  hermes_tree: [
-    "hermes_tree",
-    "hermes_host_runtime",
-    "hermes_flat_historical_residue",
-  ],
+  hermes_tree: ["hermes_tree"],
+  hermes_host_runtime: ["hermes_host_runtime"],
+  hermes_flat_historical_residue: ["hermes_flat_historical_residue"],
   audit_logs: ["audit_logs", "hermes_development_audits"],
   monitoring_history: ["monitoring_history"],
   recovery_artifacts: ["recovery_artifacts"],

@@ -196,9 +196,13 @@ function notesFor(
     notes.push(
       "Hermes development audits only — CC audit_events remain under control_center_app_db (B)",
     );
-  } else if (id === "hermes_host_runtime" || id === "hermes_flat_historical_residue") {
+  } else if (id === "hermes_host_runtime") {
     notes.push(
-      "GAP-03 remediation split from hermes_tree; residual pending until ACCEPT_GAP_03_RESIDUAL_hermes_tree",
+      "GAP-03 host runtime: HOST_GLOBAL_BY_DESIGN class C; pending ACCEPT_GAP_03_RESIDUAL_hermes_host_runtime (not cleared by ACCEPT_hermes_tree)",
+    );
+  } else if (id === "hermes_flat_historical_residue") {
+    notes.push(
+      "GAP-03 flat historical workers quarantined under MULTI; pending ACCEPT_GAP_03_RESIDUAL_hermes_flat_historical_residue (not cleared by ACCEPT_hermes_tree)",
     );
   }
   return notes.filter(Boolean);

@@ -26,12 +26,8 @@ import {
   type DimensionAttestation,
 } from "./types";
 
-/** Unscoped successors that still count as residual-pending blockers. */
-const RESIDUAL_RELATED_UNSCOPED_IDS = [
-  ...GAP_03_RESIDUAL_IDS,
-  "hermes_host_runtime",
-  "hermes_flat_historical_residue",
-] as const;
+/** Unscoped residuals that still count as residual-pending blockers. */
+const RESIDUAL_RELATED_UNSCOPED_IDS = [...GAP_03_RESIDUAL_IDS] as const;
 export type Gap03LiveCompositeOutcome =
   | "PASS"
   | "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION"
