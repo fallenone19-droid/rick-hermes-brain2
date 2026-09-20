@@ -129,3 +129,16 @@ PR_MERGED = NO
 ```
 
 If tip advances after this bind commit, re-run OpenAI exact-tip review before merge.
+
+---
+
+## Exact-tip OpenAI rebind (tip c977f74)
+
+```
+OPENAI_DECISION = APPROVE
+OPENAI_REVIEW_ID = sup_090aa893d140c4fb
+REVIEWED_DIFF_HASH = 7a9e6054d0862e1bb23355001095ddb3441c5fba705878d7caf0d36f3d9040b1
+CURRENT_TIP_DIFF_HASH = 7a9e6054d0862e1bb23355001095ddb3441c5fba705878d7caf0d36f3d9040b1
+HASH_MATCH = PASS
+PR_HEAD = c977f74e6746f97468ffeb4a04f9c5e53a65868f
+```
