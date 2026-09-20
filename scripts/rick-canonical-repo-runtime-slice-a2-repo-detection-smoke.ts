@@ -224,10 +224,11 @@ function main() {
   );
 
   // T10 harmless stderr does not become CANONICAL_REPO_MISSING if exit code is 0
-  // (Invoke-WslNative redirects stderr to discard file; probe gates on ExitCode only)
+  // (Invoke-WslNative separates stderr via 2> temp; probe gates on ExitCode only)
   assert(
-    boot.includes("RedirectStandardError") &&
-      boot.includes("RedirectStandardOutput") &&
+    /2>\s*\$stderrFile/.test(boot) &&
+      /1>\s*\$stdoutFile/.test(boot) &&
+      /\$LASTEXITCODE/.test(boot) &&
       /pathProbe\.ExitCode\s*-ne\s*0/.test(boot) &&
       !/pathProbe\.Output\s*-ne/.test(boot),
     "T10 harmless stderr does not become CANONICAL_REPO_MISSING if exit 0",

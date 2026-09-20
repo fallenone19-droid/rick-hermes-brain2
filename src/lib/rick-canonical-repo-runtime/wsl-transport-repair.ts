@@ -8,9 +8,10 @@
  *
  * Repair (2.0.3-a2): Invoke-WslNative with exe + args array; no bash -lc
  * on the critical sync path; git archive --output (no shell pipe).
+ * Follow-on (2.0.4-a2): call-operator splat (no Start-Process ArgumentList).
  */
 
-export const SYNC_TOOL_VERSION_A2_WSL_TRANSPORT = "2.0.3-a2";
+export const SYNC_TOOL_VERSION_A2_WSL_TRANSPORT = "2.0.4-a2";
 
 export const OBSERVED_BASH_EXECUTION_STRING = "set";
 
@@ -72,7 +73,8 @@ export function usesDirectWslNativeInvocation(scriptSrc: string): boolean {
     scriptSrc.includes("function Invoke-WslNative") &&
     scriptSrc.includes("DIRECT_WSL_NATIVE_INVOCATION = YES") &&
     scriptSrc.includes("CRITICAL_PATH_BASH_LC_REQUIRED = NO") &&
-    /"-e",\s*\$Exe/.test(scriptSrc)
+    (/("-e",\s*\$Exe)/.test(scriptSrc) ||
+      (/& wsl\.exe @wslArgs/.test(scriptSrc) && /\$Exe/.test(scriptSrc)))
   );
 }
 
@@ -118,11 +120,12 @@ export function wslTransportRepairMarkers(src: string): {
   missing: string[];
 } {
   const required = [
-    "2.0.3-a2",
+    "2.0.4-a2",
     "Invoke-WslNative",
     "CRITICAL_PATH_BASH_LC_REQUIRED = NO",
     "DIRECT_WSL_NATIVE_INVOCATION = YES",
     "PS51_WSL_BASH_LC_VARIABLE_ARGUMENT_SPLIT",
+    "PS51_INVOKE_WSL_NATIVE_START_PROCESS_ARGV_DIVERGENCE",
     "refs/remotes/origin/main",
     "remote",
     "get-url",
@@ -138,8 +141,9 @@ export function wslTransportRepairMarkers(src: string): {
     "REPO_PROBE_USES_EXIT_CODE = YES",
     "WORKTREE_HEAD_REQUIRED_TO_MATCH_ORIGIN_MAIN = NO",
     "EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA",
-    "RedirectStandardOutput",
-    "RedirectStandardError",
+    "& wsl.exe @wslArgs",
+    "$LASTEXITCODE",
+    "NativeArgs",
   ];
   const missing = required.filter((m) => !src.includes(m));
   return { ok: missing.length === 0, missing };
@@ -154,9 +158,15 @@ export function archiveUsesOutputFileNotPipe(src: string): boolean {
 }
 
 export function stdoutStderrSeparated(src: string): boolean {
-  return (
+  const legacyRedirect =
     src.includes("RedirectStandardOutput") &&
-    src.includes("RedirectStandardError") &&
+    src.includes("RedirectStandardError");
+  const callOpRedirect =
+    /1>\s*\$stdoutFile/.test(src) &&
+    /2>\s*\$stderrFile/.test(src) &&
+    /\$LASTEXITCODE/.test(src);
+  return (
+    (legacyRedirect || callOpRedirect) &&
     !/\$out\s*=\s*&?\s*wsl[\s\S]{0,80}2>&1/.test(src)
   );
 }

@@ -5,10 +5,16 @@
 # Stable install path:
 #   %LOCALAPPDATA%\Rick\rick-canonical-sync.ps1
 #
-# 2.0.3-a2: CRITICAL PATH uses Invoke-WslNative (wsl -e <exe> <args...>).
+# 2.0.4-a2: Invoke-WslNative uses call operator + argument-array splat
+#   (& wsl.exe @wslArgs) - same semantics as Michael's proven-good direct PS:
+#   & wsl.exe -d Ubuntu -e test -e /home/omni/rick-hermes-brain2
+# NEVER Start-Process -ArgumentList on the critical WSL path.
+# NEVER param name $Args (collides with automatic $args).
 # NEVER transport compound shell programs through bash -lc $variable.
-# ROOT_CAUSE fixed: PS51_WSL_BASH_LC_VARIABLE_ARGUMENT_SPLIT
-# (Start-Process ArgumentList split "set -e; ..." so BASH_EXECUTION_STRING=set).
+# ROOT_CAUSE fixed: PS51_INVOKE_WSL_NATIVE_START_PROCESS_ARGV_DIVERGENCE
+# (2.0.3-a2 Start-Process ArgumentList + $Args param -> path probe exit=1 while
+#  direct call-operator identical argv exits 0).
+# Prior: PS51_WSL_BASH_LC_VARIABLE_ARGUMENT_SPLIT (2.0.2-a2 bash -lc).
 #
 # Preserved: exit-code repo probes; distinct failure codes; separate SHA/remote;
 # strict ^[0-9a-f]{40}$; binary-safe git archive --output (no PS text of tar bytes);
@@ -17,7 +23,7 @@
 # CRITICAL_PATH_BASH_LC_REQUIRED = NO
 
 $ErrorActionPreference = "Stop"
-$SyncToolVersion = "2.0.3-a2"
+$SyncToolVersion = "2.0.4-a2"
 
 function Write-RickBlocked {
   param([string]$Reason, [string]$Detail = "")
@@ -70,14 +76,18 @@ function Get-RickCanonicalConfig {
   return $defaults
 }
 
-# Native WSL invocation: executable + args as separate ArgumentList entries.
-# NO bash -lc. NO compound shell command string. NO argv split of shell programs.
-# stdout/stderr redirected to separate files; ExitCode fail-closed on null.
+# Native WSL invocation: call operator + argument ARRAY splat (PS 5.1-safe).
+# Reproduces: & wsl.exe -d <distro> -e <exe> <nativeArgs...>
+# NO Start-Process. NO -ArgumentList. NO joined command-line string.
+# NO Invoke-Expression. NO bash -lc. NO compound shell command.
+# Param is NativeArgs - never $Args (automatic variable collision).
+# stdout/stderr TEXT ONLY via 1>/2> temps; $LASTEXITCODE captured IMMEDIATELY
+# after wsl.exe (before Get-Content / cleanup). Archive bytes never use these files.
 function Invoke-WslNative {
   param(
     [string]$Distro,
     [string]$Exe,
-    [string[]]$Args = @(),
+    [string[]]$NativeArgs = @(),
     [switch]$CaptureStdout
   )
   $prevEap = $ErrorActionPreference
@@ -85,14 +95,21 @@ function Invoke-WslNative {
   $stdoutFile = [System.IO.Path]::GetTempFileName()
   $stderrFile = [System.IO.Path]::GetTempFileName()
   try {
-    $argList = @("-d", $Distro, "-e", $Exe) + $Args
-    $p = Start-Process -FilePath "wsl.exe" `
-      -ArgumentList $argList `
-      -NoNewWindow -Wait -PassThru `
-      -RedirectStandardOutput $stdoutFile `
-      -RedirectStandardError $stderrFile
-    # Null ExitCode under PS 5.1 is fail-closed (treat as -1), never as success.
-    $code = if ($null -eq $p.ExitCode) { -1 } else { [int]$p.ExitCode }
+    $wslArgs = @(
+      "-d",
+      $Distro,
+      "-e",
+      $Exe
+    )
+    if ($null -ne $NativeArgs -and $NativeArgs.Count -gt 0) {
+      $wslArgs += @($NativeArgs)
+    }
+    # Exact call-operator semantics (do NOT join into one string).
+    & wsl.exe @wslArgs 1> $stdoutFile 2> $stderrFile
+    # Capture IMMEDIATELY - do not let Get-Content overwrite $LASTEXITCODE first.
+    # Null ExitCode / null $LASTEXITCODE under PS 5.1 is fail-closed (treat as -1).
+    $code = $LASTEXITCODE
+    if ($null -eq $code) { $code = -1 } else { $code = [int]$code }
     $text = ""
     if ($CaptureStdout -and (Test-Path -LiteralPath $stdoutFile)) {
       $text = [System.IO.File]::ReadAllText($stdoutFile).Trim()
@@ -145,25 +162,25 @@ if (-not $LinuxRepo -or $LinuxRepo -match '\\\\wsl\$') {
 # ---------------------------------------------------------------------------
 
 # A. PATH EXISTS
-$pathProbe = Invoke-WslNative -Distro $Distro -Exe "test" -Args @("-e", $LinuxRepo)
+$pathProbe = Invoke-WslNative -Distro $Distro -Exe "test" -NativeArgs @("-e", $LinuxRepo)
 if ($pathProbe.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_REPO_MISSING" -Detail ("path probe exit=" + $pathProbe.ExitCode + " path=" + $LinuxRepo)
 }
 
 # A2. GIT DIR
-$gitDirProbe = Invoke-WslNative -Distro $Distro -Exe "test" -Args @("-d", ($LinuxRepo + "/.git"))
+$gitDirProbe = Invoke-WslNative -Distro $Distro -Exe "test" -NativeArgs @("-d", ($LinuxRepo + "/.git"))
 if ($gitDirProbe.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_REPO_NOT_GIT" -Detail ("git dir probe exit=" + $gitDirProbe.ExitCode + " path=" + $LinuxRepo)
 }
 
 # A3. IS WORKTREE
-$gitProbe = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "rev-parse", "--is-inside-work-tree") -CaptureStdout
+$gitProbe = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "rev-parse", "--is-inside-work-tree") -CaptureStdout
 if ($gitProbe.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_REPO_NOT_GIT" -Detail ("git worktree probe exit=" + $gitProbe.ExitCode + " path=" + $LinuxRepo)
 }
 
 # B. REMOTE IDENTITY (independent direct git)
-$remoteRes = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "remote", "get-url", "origin") -CaptureStdout
+$remoteRes = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "remote", "get-url", "origin") -CaptureStdout
 $RemoteUrl = ($remoteRes.Output -replace '[\r\n]', '').Trim()
 if ($remoteRes.ExitCode -ne 0 -or -not $RemoteUrl) {
   Write-RickBlocked -Reason "CANONICAL_REMOTE_INVALID" -Detail ("exit=" + $remoteRes.ExitCode + " remote empty or unreachable")
@@ -180,13 +197,13 @@ if (-not $remoteOk) {
 }
 
 # C. fetch origin main (exit code only; stderr separated)
-$fetched = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "fetch", "origin", "main")
+$fetched = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "fetch", "origin", "main")
 if ($fetched.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_FETCH_FAILED" -Detail ("fetch exit=" + $fetched.ExitCode + " repo=" + $LinuxRepo)
 }
 
 # D+E. exact origin/main SHA via refs/remotes/origin/main (NEVER worktree HEAD)
-$shaRes = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "rev-parse", "refs/remotes/origin/main") -CaptureStdout
+$shaRes = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs @("-C", $LinuxRepo, "rev-parse", "refs/remotes/origin/main") -CaptureStdout
 $CanonicalCommit = ($shaRes.Output -replace '\s', '').ToLowerInvariant()
 if (Test-RickLooksLikeEnvDump -Raw $shaRes.Output) {
   Write-RickBlocked -Reason "CANONICAL_COMMIT_INVALID" -Detail "CANONICAL_COMMIT_OUTPUT_CONTAINS_ENV_DUMP=YES (bash transport bug)"
@@ -206,7 +223,7 @@ if (Test-Path -LiteralPath $StagingRoot) {
 New-Item -ItemType Directory -Force -Path $StagingRoot | Out-Null
 
 # Convert Windows staging path to WSL path (wslpath is a native exe; args separate)
-$wslPathRes = Invoke-WslNative -Distro $Distro -Exe "wslpath" -Args @("-a", $StagingRoot) -CaptureStdout
+$wslPathRes = Invoke-WslNative -Distro $Distro -Exe "wslpath" -NativeArgs @("-a", $StagingRoot) -CaptureStdout
 $wslStaging = $null
 if ($wslPathRes.ExitCode -eq 0 -and $wslPathRes.Output) {
   $wslStaging = ($wslPathRes.Output -replace '[\r\n]', '').Trim()
@@ -250,13 +267,13 @@ $archiveArgs = @(
   $CanonicalCommit
 ) + $archivePaths
 
-$archived = Invoke-WslNative -Distro $Distro -Exe "git" -Args $archiveArgs
+$archived = Invoke-WslNative -Distro $Distro -Exe "git" -NativeArgs $archiveArgs
 if ($archived.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("git archive --output failed for " + $CanonicalCommit + " exit=" + $archived.ExitCode)
 }
 
 # Validate tar listing (text stdout only; not binary tar bytes)
-$tarList = Invoke-WslNative -Distro $Distro -Exe "tar" -Args @("-tf", $wslTar) -CaptureStdout
+$tarList = Invoke-WslNative -Distro $Distro -Exe "tar" -NativeArgs @("-tf", $wslTar) -CaptureStdout
 if ($tarList.ExitCode -ne 0 -or -not $tarList.Output) {
   Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("tar -tf validation failed exit=" + $tarList.ExitCode)
 }
@@ -265,13 +282,13 @@ if ($tarList.Output -notmatch 'rick/SOUL\.md' -or $tarList.Output -notmatch 'scr
 }
 
 # Extract into staging (binary stays in WSL filesystem; never through PS variables)
-$extracted = Invoke-WslNative -Distro $Distro -Exe "tar" -Args @("-xf", $wslTar, "-C", $wslStaging)
+$extracted = Invoke-WslNative -Distro $Distro -Exe "tar" -NativeArgs @("-xf", $wslTar, "-C", $wslStaging)
 if ($extracted.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("tar -xf failed exit=" + $extracted.ExitCode)
 }
 
 # Remove tar after extract (best-effort)
-Invoke-WslNative -Distro $Distro -Exe "rm" -Args @("-f", $wslTar) | Out-Null
+Invoke-WslNative -Distro $Distro -Exe "rm" -NativeArgs @("-f", $wslTar) | Out-Null
 
 # Stamp export commit from Windows side (text stamp only; not tar bytes)
 $exportCommitFile = Join-Path $StagingRoot "RICK_EXPORT_COMMIT.txt"
