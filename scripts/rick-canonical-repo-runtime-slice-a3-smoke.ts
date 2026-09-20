@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execSync } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   deriveRuntimeFreshness,
@@ -198,6 +199,21 @@ function main() {
     statusPs1.includes(SLICE_A3_AUTH),
     "T10b rick-status carries A3 authorization",
   );
+  assert(
+    !/Brain HEAD:/.test(statusPs1) &&
+      /NOT canonical identity/.test(statusPs1) &&
+      /activePhaseLine/.test(statusPs1),
+    "T10c stale worktree HEAD is not canonical; activePhaseLine fallback present",
+  );
+  assert(
+    !/[^\x00-\x7F]/.test(statusPs1) && !/â€/.test(statusPs1),
+    "T10d rick-status ASCII-safe / no mojibake sequence",
+  );
+  // Known stale worktree SHA must not be hardcoded as canonical truth
+  assert(
+    !statusPs1.includes("4d094d3a6611dd30d9db035a72a516e5f5448dd1"),
+    "T10e known stale worktree SHA not hardcoded as identity",
+  );
 
   // T11 server + layout wired
   const server = fs.readFileSync("control-center/server.js", "utf8");
@@ -274,10 +290,30 @@ function main() {
 
   // T15 no Discord live update / no spend in A3 surface
   assert(
-    !/LIVE_DISCORD_UPDATE_STARTED\s*=\s*YES/.test(statusPs1 + server) &&
+    /LIVE_DISCORD_UPDATE_STARTED = NO/.test(statusPs1) &&
+      /DISCORD_AUTO_UPDATE = NO/.test(statusPs1) &&
       !/executeSpend|livePublish|liveDeploy/.test(statusPs1),
-    "T15 no live Discord / spend / publish / deploy",
+    "T15 Discord display-only / no spend publish deploy",
   );
+
+  // T16 CC mutation denied
+  const cc = fs.readFileSync(
+    "control-center/lib/runtime-sync-status.js",
+    "utf8",
+  );
+  assert(
+    cc.includes("mutationControlsPresent: false") &&
+      cc.includes("Force Resync") &&
+      server.includes("RUNTIME SYNC STATUS is read-only"),
+    "T16 CC runtime-sync read-only",
+  );
+
+  // T17 bootstrapper transport untouched vs main
+  const bootDiff = execSync(
+    "git diff origin/main -- scripts/rick-canonical-sync.ps1",
+    { encoding: "utf8" },
+  ).trim();
+  assert(bootDiff.length === 0, "T17 A2 bootstrapper transport unchanged vs main");
 
   const nativeAvailable =
     process.env.WINDOWS_PS51_NATIVE_EXECUTION_AVAILABLE === "YES" ||

@@ -24,11 +24,25 @@ TENANT_ISOLATION_VERIFIED = YES
 ## Delivered
 
 1. `src/lib/rick-canonical-repo-runtime/anti-stale-status.ts` — derive `RUNTIME_STATUS` from schema v2 manifest + observed origin/main
-2. `scripts/rick-status.ps1` — prints `RUNTIME_STATUS` / `STALE_RUNTIME` / manifest summary (read-only)
+2. `scripts/rick-status.ps1` — prints `RUNTIME_STATUS` / manifest-backed identities; WSL worktree HEAD informational only; `ACTIVE_PHASE_MANIFEST_FALLBACK`; ASCII / PS5.1-safe
 3. `control-center/lib/runtime-sync-status.js` + `/runtime-sync` page — read-only Control Center panel
 4. `.github/workflows/rick-canonical-repo-runtime-ps51.yml` — `windows-latest` PS 5.1 native parse CI
 5. `scripts/rick-canonical-repo-runtime-ps51-native.ps1` — native Parser::ParseFile probe
 6. `scripts/rick-canonical-repo-runtime-slice-a3-smoke.ts` + npm script
+
+## Identity contracts
+
+```
+RICK_STATUS_CANONICAL_IDENTITY_SOURCE = RUNTIME_SYNC_MANIFEST
+STALE_WSL_WORKTREE_HEAD_CAN_OVERRIDE_MANIFEST = NO
+ACTIVE_PHASE_MANIFEST_FALLBACK = YES
+RICK_STATUS_ASCII_SAFE = YES
+KNOWN_MOJIBAKE_SEQUENCE_REMOVED = YES
+CONTROL_CENTER_RUNTIME_SYNC_MUTATION = NO
+A2_REAL_WINDOWS_BOOTSTRAP_EXECUTION = PASS
+FUTURE_MANUAL_RESEED_AFTER_SUCCESSFUL_A2 = NO
+A3_BOOTSTRAPPER_RESEED_REQUIRED_AFTER_MERGE = NO
+```
 
 ## RUNTIME_STATUS values
 

@@ -196,6 +196,12 @@ export function antiStaleStatusMarkers(src: string): {
     "RICK_RUNTIME_SYNC_MANIFEST",
     "canonicalCommit",
     "APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A3_ANTI_STALE_STATUS_CI",
+    "RICK_STATUS_CANONICAL_IDENTITY_SOURCE = RUNTIME_SYNC_MANIFEST",
+    "STALE_WSL_WORKTREE_HEAD_CAN_OVERRIDE_MANIFEST = NO",
+    "ACTIVE_PHASE_MANIFEST_FALLBACK = YES",
+    "RICK_STATUS_ASCII_SAFE = YES",
+    "LIVE_DISCORD_UPDATE_STARTED = NO",
+    "NOT canonical identity",
   ];
   const missing = required.filter((m) => !src.includes(m));
   return { ok: missing.length === 0, missing };
