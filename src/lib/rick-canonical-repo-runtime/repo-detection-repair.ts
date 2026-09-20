@@ -8,7 +8,7 @@
  * worktree HEAD may lag origin/main (EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA).
  */
 
-export const SYNC_TOOL_VERSION_A2_REPO_DETECTION = "2.0.2-a2";
+export const SYNC_TOOL_VERSION_A2_REPO_DETECTION = "2.0.3-a2";
 
 export const REPO_DETECTION_FAILURE_CODES = [
   "CANONICAL_REPO_MISSING",
@@ -185,7 +185,7 @@ export function repoDetectionRepairMarkers(src: string): {
   missing: string[];
 } {
   const required = [
-    "2.0.2-a2",
+    "2.0.3-a2",
     "REPO_PROBE_USES_EXIT_CODE = YES",
     "WORKTREE_HEAD_REQUIRED_TO_MATCH_ORIGIN_MAIN = NO",
     "EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA",
@@ -195,12 +195,13 @@ export function repoDetectionRepairMarkers(src: string): {
     "CANONICAL_FETCH_FAILED",
     "CANONICAL_COMMIT_INVALID",
     "CANONICAL_EXPORT_FAILED",
-    "git rev-parse --is-inside-work-tree",
-    "git rev-parse origin/main",
+    "rev-parse",
+    "--is-inside-work-tree",
+    "refs/remotes/origin/main",
     "Test-RickExactCommitSha",
-    "Invoke-WslText",
+    "Invoke-WslNative",
     "RedirectStandardOutput",
-    "git -c core.quotepath=false archive",
+    "--output=",
   ];
   const missing = required.filter((m) => !src.includes(m));
   return { ok: missing.length === 0, missing };

@@ -357,13 +357,22 @@ function main() {
     "T20 ASCII-safe output / no Unicode arrows or em-dashes",
   );
   const bootPs1 = fs.readFileSync("scripts/rick-canonical-sync.ps1", "utf8");
-  assert(
+  // Prefer native wsl -e exe args (no bash -lc). If bash -lc remains elsewhere,
+  // it must not use double-quoted && payloads.
+  const nativeBoot =
+    bootPs1.includes("Invoke-WslNative") &&
+    bootPs1.includes("CRITICAL_PATH_BASH_LC_REQUIRED = NO") &&
+    !bootPs1.includes('"bash"') &&
+    !/"-lc"/.test(bootPs1);
+  const legacySafeLc =
     (/wsl[^\n]*bash\s+-lc\s+'[^']*'/.test(syncPs1) ||
       /bash\s+-lc/.test(bootPs1) ||
       (bootPs1.includes('"bash"') && bootPs1.includes('"-lc"'))) &&
-      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1) &&
-      !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(bootPs1),
-    "T21 WSL -lc uses single-quoted bash payload (no PS-visible &&)",
+    !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1) &&
+    !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(bootPs1);
+  assert(
+    nativeBoot || legacySafeLc,
+    "T21 WSL native invocation or safe single-quoted bash -lc (no PS-visible &&)",
   );
   assert(
     (syncPs1.includes("Control Center already in runtime location; copy skipped") ||

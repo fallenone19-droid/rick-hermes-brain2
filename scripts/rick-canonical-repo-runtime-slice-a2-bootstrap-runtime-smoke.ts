@@ -93,10 +93,12 @@ function main() {
     "T5 wrong repo identity -> BLOCKED",
   );
 
-  // T6 selected SHA is exact origin/main (script resolves origin/main only)
+  // T6 selected SHA is exact origin/main (script resolves refs/remotes/origin/main)
   assert(
-    /git rev-parse origin\/main/.test(boot) &&
-      boot.includes("git fetch origin main") &&
+    /refs\/remotes\/origin\/main/.test(boot) &&
+      boot.includes("fetch") &&
+      boot.includes("origin") &&
+      boot.includes("main") &&
       !/printf "%s\\n%s\\n"/.test(boot),
     "T6 selected SHA is exact origin/main",
   );
@@ -105,9 +107,9 @@ function main() {
   const transport = detectUnsafeArchiveTransport(boot);
   assert(
     !transport.unsafe &&
-      boot.includes("Invoke-WslText") &&
+      boot.includes("Invoke-WslNative") &&
       boot.includes("RedirectStandardOutput") &&
-      /archive[^\n]*\|[^\n]*tar\s+-xf/.test(boot),
+      /archive[\s\S]{0,200}--output=/.test(boot),
     `T7 archive/export is binary-safe (${transport.findings.join(",")})`,
   );
 
@@ -123,7 +125,8 @@ function main() {
   assert(
     !/Invoke-WslBashLc/.test(boot) &&
       !(/\$out\s*=\s*&?\s*wsl/.test(boot) && /2>&1/.test(boot)) &&
-      boot.includes("never through PowerShell text capture"),
+      boot.includes("--output=") &&
+      !/archive[^\n|;]*\|[^\n]*tar\s+-xf/.test(boot),
     "T9 raw archive bytes never travel through PowerShell text capture",
   );
 
@@ -156,8 +159,8 @@ function main() {
   // T13 no normal UNC dependency
   assert(
     syncHermesMustNotScanWslUnc(sync) &&
-      boot.includes("DIRECT") === false &&
-      !/"\\\\wsl\$\\Ubuntu\\home\\omni\\rick-hermes-brain2"/.test(boot + sync),
+      !/"\\\\wsl\$\\Ubuntu\\home\\omni\\rick-hermes-brain2"/.test(boot + sync) &&
+      boot.includes("INVALID_CANONICAL_REPO"),
     "T13 no normal UNC dependency",
   );
 
