@@ -1,20 +1,23 @@
 #Requires -Version 5.1
-# Rick permanent canonical sync bootstrapper (Slice A2 anti-stale + repo-detection repair).
+# Rick permanent canonical sync bootstrapper (Slice A2 WSL native transport).
 # Authorization: APPROVE_CANONICAL_REPO_RUNTIME_SLICE_A2_ANTI_STALE_CORE
 #
 # Stable install path:
 #   %LOCALAPPDATA%\Rick\rick-canonical-sync.ps1
 #
-# A2 fixes preserved: separate SHA/remote WSL calls; strict ^[0-9a-f]{40}$;
-# git archive|tar entirely inside WSL (never through PowerShell text capture).
+# 2.0.3-a2: CRITICAL PATH uses Invoke-WslNative (wsl -e <exe> <args...>).
+# NEVER transport compound shell programs through bash -lc $variable.
+# ROOT_CAUSE fixed: PS51_WSL_BASH_LC_VARIABLE_ARGUMENT_SPLIT
+# (Start-Process ArgumentList split "set -e; ..." so BASH_EXECUTION_STRING=set).
 #
-# Detection repair (2.0.2-a2): repo / phase probes gate on EXIT CODE only.
-# Magic stdout tokens (e.g. "ok") must NOT prove existence.
+# Preserved: exit-code repo probes; distinct failure codes; separate SHA/remote;
+# strict ^[0-9a-f]{40}$; binary-safe git archive --output (no PS text of tar bytes);
 # WORKTREE_HEAD_REQUIRED_TO_MATCH_ORIGIN_MAIN = NO
 # EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA
+# CRITICAL_PATH_BASH_LC_REQUIRED = NO
 
 $ErrorActionPreference = "Stop"
-$SyncToolVersion = "2.0.2-a2"
+$SyncToolVersion = "2.0.3-a2"
 
 function Write-RickBlocked {
   param([string]$Reason, [string]$Detail = "")
@@ -67,28 +70,31 @@ function Get-RickCanonicalConfig {
   return $defaults
 }
 
-# Text WSL helper. NEVER use for git-archive/tar binary streams.
-# Captures stdout (stderr discarded) to avoid ErrorRecord pollution under PS 5.1.
-# Existence / status probes MUST gate on ExitCode only - Output is informational.
-function Invoke-WslText {
+# Native WSL invocation: executable + args as separate ArgumentList entries.
+# NO bash -lc. NO compound shell command string. NO argv split of shell programs.
+# stdout/stderr redirected to separate files; ExitCode fail-closed on null.
+function Invoke-WslNative {
   param(
     [string]$Distro,
-    [string]$Lc
+    [string]$Exe,
+    [string[]]$Args = @(),
+    [switch]$CaptureStdout
   )
   $prevEap = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   $stdoutFile = [System.IO.Path]::GetTempFileName()
   $stderrFile = [System.IO.Path]::GetTempFileName()
   try {
+    $argList = @("-d", $Distro, "-e", $Exe) + $Args
     $p = Start-Process -FilePath "wsl.exe" `
-      -ArgumentList @("-d", $Distro, "-e", "bash", "-lc", $Lc) `
+      -ArgumentList $argList `
       -NoNewWindow -Wait -PassThru `
       -RedirectStandardOutput $stdoutFile `
       -RedirectStandardError $stderrFile
     # Null ExitCode under PS 5.1 is fail-closed (treat as -1), never as success.
     $code = if ($null -eq $p.ExitCode) { -1 } else { [int]$p.ExitCode }
     $text = ""
-    if (Test-Path -LiteralPath $stdoutFile) {
+    if ($CaptureStdout -and (Test-Path -LiteralPath $stdoutFile)) {
       $text = [System.IO.File]::ReadAllText($stdoutFile).Trim()
     }
     return @{ ExitCode = $code; Output = $text }
@@ -105,11 +111,21 @@ function Test-RickExactCommitSha {
   return [bool]($Sha -match '^[0-9a-f]{40}$')
 }
 
+function Test-RickLooksLikeEnvDump {
+  param([string]$Raw)
+  if (-not $Raw) { return $false }
+  if ($Raw -match 'BASH_ARGV|BASH_EXECUTION_STRING|BASH_VERSINFO') { return $true }
+  if ($Raw.Length -gt 80) { return $true }
+  return $false
+}
+
 Write-Host "==> Rick canonical sync bootstrap ($SyncToolVersion)"
 Write-Host "    GIT_PULL_ALLOWED_IN_WINDOWS_RUNTIME = NO"
 Write-Host "    WORKTREE_HEAD_REQUIRED_TO_MATCH_ORIGIN_MAIN = NO"
 Write-Host "    EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA"
 Write-Host "    REPO_PROBE_USES_EXIT_CODE = YES"
+Write-Host "    CRITICAL_PATH_BASH_LC_REQUIRED = NO"
+Write-Host "    DIRECT_WSL_NATIVE_INVOCATION = YES"
 
 $cfg = Get-RickCanonicalConfig
 $Distro = $cfg.wslDistro
@@ -125,31 +141,35 @@ if (-not $LinuxRepo -or $LinuxRepo -match '\\\\wsl\$') {
 }
 
 # ---------------------------------------------------------------------------
-# Phased verification - each phase fail-closed with its OWN error code.
-# Existence phases gate on ExitCode ONLY (no magic stdout token).
+# Phased verification via DIRECT wsl -e <exe> <args> (no bash -lc).
 # ---------------------------------------------------------------------------
 
-# A. PATH EXISTS (exit status only; stdout CR/LF/noise ignored)
-$pathLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; test -e "$REPO"'
-$pathProbe = Invoke-WslText -Distro $Distro -Lc $pathLc
+# A. PATH EXISTS
+$pathProbe = Invoke-WslNative -Distro $Distro -Exe "test" -Args @("-e", $LinuxRepo)
 if ($pathProbe.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_REPO_MISSING" -Detail ("path probe exit=" + $pathProbe.ExitCode + " path=" + $LinuxRepo)
 }
 
-# A2. GIT WORKTREE (cd + .git + rev-parse; exit status only)
-# Preferred contract: set -e; cd REPO; test -d .git; git rev-parse --is-inside-work-tree >/dev/null
-$gitLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; cd "$REPO"; test -d .git; git rev-parse --is-inside-work-tree >/dev/null'
-$gitProbe = Invoke-WslText -Distro $Distro -Lc $gitLc
-if ($gitProbe.ExitCode -ne 0) {
-  Write-RickBlocked -Reason "CANONICAL_REPO_NOT_GIT" -Detail ("git probe exit=" + $gitProbe.ExitCode + " path=" + $LinuxRepo)
+# A2. GIT DIR
+$gitDirProbe = Invoke-WslNative -Distro $Distro -Exe "test" -Args @("-d", ($LinuxRepo + "/.git"))
+if ($gitDirProbe.ExitCode -ne 0) {
+  Write-RickBlocked -Reason "CANONICAL_REPO_NOT_GIT" -Detail ("git dir probe exit=" + $gitDirProbe.ExitCode + " path=" + $LinuxRepo)
 }
 
-# B. REMOTE IDENTITY VALID (separate call; content needed for URL check)
-$remoteLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; cd "$REPO"; REMOTE=$(git remote get-url origin); test -n "$REMOTE"; printf %s "$REMOTE"'
-$remoteRes = Invoke-WslText -Distro $Distro -Lc $remoteLc
+# A3. IS WORKTREE
+$gitProbe = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "rev-parse", "--is-inside-work-tree") -CaptureStdout
+if ($gitProbe.ExitCode -ne 0) {
+  Write-RickBlocked -Reason "CANONICAL_REPO_NOT_GIT" -Detail ("git worktree probe exit=" + $gitProbe.ExitCode + " path=" + $LinuxRepo)
+}
+
+# B. REMOTE IDENTITY (independent direct git)
+$remoteRes = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "remote", "get-url", "origin") -CaptureStdout
 $RemoteUrl = ($remoteRes.Output -replace '[\r\n]', '').Trim()
 if ($remoteRes.ExitCode -ne 0 -or -not $RemoteUrl) {
   Write-RickBlocked -Reason "CANONICAL_REMOTE_INVALID" -Detail ("exit=" + $remoteRes.ExitCode + " remote empty or unreachable")
+}
+if (Test-RickLooksLikeEnvDump -Raw $RemoteUrl) {
+  Write-RickBlocked -Reason "CANONICAL_REMOTE_INVALID" -Detail "remote output looks like env dump (bash -lc transport bug)"
 }
 $remoteOk = $false
 foreach ($needle in @("rick-hermes-brain2", "michael-hall")) {
@@ -159,56 +179,103 @@ if (-not $remoteOk) {
   Write-RickBlocked -Reason "CANONICAL_REMOTE_INVALID" -Detail $RemoteUrl
 }
 
-# C. git fetch origin main (exit status only; harmless stderr discarded by helper)
-$fetchLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; cd "$REPO"; git fetch origin main >/dev/null'
-$fetched = Invoke-WslText -Distro $Distro -Lc $fetchLc
+# C. fetch origin main (exit code only; stderr separated)
+$fetched = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "fetch", "origin", "main")
 if ($fetched.ExitCode -ne 0) {
   Write-RickBlocked -Reason "CANONICAL_FETCH_FAILED" -Detail ("fetch exit=" + $fetched.ExitCode + " repo=" + $LinuxRepo)
 }
 
-# D+E. exact origin/main SHA (NEVER worktree HEAD) + ^[0-9a-f]{40}$
-# Worktree HEAD may lag origin/main; that is NOT a blocker.
-$shaLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; cd "$REPO"; SHA=$(git rev-parse origin/main 2>/dev/null || git rev-parse refs/remotes/origin/main); test -n "$SHA"; printf %s "$SHA"'
-$shaRes = Invoke-WslText -Distro $Distro -Lc $shaLc
+# D+E. exact origin/main SHA via refs/remotes/origin/main (NEVER worktree HEAD)
+$shaRes = Invoke-WslNative -Distro $Distro -Exe "git" -Args @("-C", $LinuxRepo, "rev-parse", "refs/remotes/origin/main") -CaptureStdout
 $CanonicalCommit = ($shaRes.Output -replace '\s', '').ToLowerInvariant()
+if (Test-RickLooksLikeEnvDump -Raw $shaRes.Output) {
+  Write-RickBlocked -Reason "CANONICAL_COMMIT_INVALID" -Detail "CANONICAL_COMMIT_OUTPUT_CONTAINS_ENV_DUMP=YES (bash transport bug)"
+}
 if ($shaRes.ExitCode -ne 0 -or -not (Test-RickExactCommitSha -Sha $CanonicalCommit)) {
-  Write-RickBlocked -Reason "CANONICAL_COMMIT_INVALID" -Detail ("got=[" + $shaRes.Output + "] exit=" + $shaRes.ExitCode + " require ^[0-9a-f]{40}$ from origin/main")
+  Write-RickBlocked -Reason "CANONICAL_COMMIT_INVALID" -Detail ("got=[" + $shaRes.Output + "] exit=" + $shaRes.ExitCode + " require ^[0-9a-f]{40}$ from refs/remotes/origin/main")
 }
 
 Write-Host "    CANONICAL_COMMIT = $CanonicalCommit"
 Write-Host "    ORIGIN_REMOTE    = $RemoteUrl"
 
-# F. Staging root under LocalAppData\Rick (Windows-accessible via /mnt/c)
+# F. Staging root under LocalAppData\Rick
 $StagingRoot = Join-Path $RickDir ("canonical-staging\" + $CanonicalCommit.Substring(0, 12))
 if (Test-Path -LiteralPath $StagingRoot) {
   Remove-Item -LiteralPath $StagingRoot -Recurse -Force -ErrorAction SilentlyContinue
 }
 New-Item -ItemType Directory -Force -Path $StagingRoot | Out-Null
 
+# Convert Windows staging path to WSL path (wslpath is a native exe; args separate)
+$wslPathRes = Invoke-WslNative -Distro $Distro -Exe "wslpath" -Args @("-a", $StagingRoot) -CaptureStdout
 $wslStaging = $null
-$wslPathLc = 'printf %s "$(wslpath -a ' + "'" + $StagingRoot + "'" + ')"'
-$wslPathRes = Invoke-WslText -Distro $Distro -Lc $wslPathLc
 if ($wslPathRes.ExitCode -eq 0 -and $wslPathRes.Output) {
-  $wslStaging = $wslPathRes.Output.Trim()
+  $wslStaging = ($wslPathRes.Output -replace '[\r\n]', '').Trim()
 }
 if (-not $wslStaging) {
   Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("WSLPATH_STAGING_FAILED " + $StagingRoot)
 }
 
-# BINARY-SAFE export: git archive | tar entirely inside WSL into DEST.
-# PowerShell gates on ExitCode only (no magic stdout required for success).
-# Do NOT use 2>&1 text capture of archive streams.
-$archiveLc = 'set -e; REPO=' + "'" + $LinuxRepo + "'" + '; SHA=' + "'" + $CanonicalCommit + "'" + '; DEST=' + "'" + $wslStaging + "'" + '; cd "$REPO"; echo "$SHA" | grep -E "^[0-9a-f]{40}$" >/dev/null; rm -rf "$DEST"; mkdir -p "$DEST"; git -c core.quotepath=false archive --format=tar "$SHA" rick/SOUL.md rick/CHARTER.md rick/HUMAN-MODEL.md rick/MEMORY-POLICY.md rick/ACTIVE-PHASE.md hermes/.env.example .hermes/skills control-center/server.js control-center/package.json control-center/README.md control-center/SECURITY.md control-center/.gitignore control-center/lib control-center/migrations control-center/public scripts/sync-hermes.ps1 scripts/rick-canonical-sync.ps1 scripts/start-control-center.ps1 scripts/rick-status.ps1 scripts/verify-ollama.ps1 rick/runtime/RICK_CANONICAL_SYNC.defaults.json | tar -xf - -C "$DEST"; test -f "$DEST/rick/SOUL.md"; test -f "$DEST/control-center/server.js"; test -f "$DEST/scripts/sync-hermes.ps1"; test -f "$DEST/scripts/rick-canonical-sync.ps1"; printf %s "$SHA" > "$DEST/RICK_EXPORT_COMMIT.txt"'
+# BINARY-SAFE export: git archive --output=<tar> then tar -xf (NO shell pipeline, NO PS text of tar)
+$wslTar = $wslStaging.TrimEnd('/') + "/RICK_EXPORT.tar"
+$archivePaths = @(
+  "rick/SOUL.md",
+  "rick/CHARTER.md",
+  "rick/HUMAN-MODEL.md",
+  "rick/MEMORY-POLICY.md",
+  "rick/ACTIVE-PHASE.md",
+  "hermes/.env.example",
+  ".hermes/skills",
+  "control-center/server.js",
+  "control-center/package.json",
+  "control-center/README.md",
+  "control-center/SECURITY.md",
+  "control-center/.gitignore",
+  "control-center/lib",
+  "control-center/migrations",
+  "control-center/public",
+  "scripts/sync-hermes.ps1",
+  "scripts/rick-canonical-sync.ps1",
+  "scripts/start-control-center.ps1",
+  "scripts/rick-status.ps1",
+  "scripts/verify-ollama.ps1",
+  "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"
+)
 
-$archived = Invoke-WslText -Distro $Distro -Lc $archiveLc
+$archiveArgs = @(
+  "-C", $LinuxRepo,
+  "-c", "core.quotepath=false",
+  "archive",
+  "--format=tar",
+  ("--output=" + $wslTar),
+  $CanonicalCommit
+) + $archivePaths
+
+$archived = Invoke-WslNative -Distro $Distro -Exe "git" -Args $archiveArgs
 if ($archived.ExitCode -ne 0) {
-  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("exact commit export failed for " + $CanonicalCommit + " exit=" + $archived.ExitCode)
+  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("git archive --output failed for " + $CanonicalCommit + " exit=" + $archived.ExitCode)
 }
 
-$exportCommitFile = Join-Path $StagingRoot "RICK_EXPORT_COMMIT.txt"
-if (-not (Test-Path -LiteralPath $exportCommitFile)) {
-  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail "EXPORT_COMMIT_STAMP_MISSING"
+# Validate tar listing (text stdout only; not binary tar bytes)
+$tarList = Invoke-WslNative -Distro $Distro -Exe "tar" -Args @("-tf", $wslTar) -CaptureStdout
+if ($tarList.ExitCode -ne 0 -or -not $tarList.Output) {
+  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("tar -tf validation failed exit=" + $tarList.ExitCode)
 }
+if ($tarList.Output -notmatch 'rick/SOUL\.md' -or $tarList.Output -notmatch 'scripts/rick-canonical-sync\.ps1') {
+  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail "tar listing missing required members"
+}
+
+# Extract into staging (binary stays in WSL filesystem; never through PS variables)
+$extracted = Invoke-WslNative -Distro $Distro -Exe "tar" -Args @("-xf", $wslTar, "-C", $wslStaging)
+if ($extracted.ExitCode -ne 0) {
+  Write-RickBlocked -Reason "CANONICAL_EXPORT_FAILED" -Detail ("tar -xf failed exit=" + $extracted.ExitCode)
+}
+
+# Remove tar after extract (best-effort)
+Invoke-WslNative -Distro $Distro -Exe "rm" -Args @("-f", $wslTar) | Out-Null
+
+# Stamp export commit from Windows side (text stamp only; not tar bytes)
+$exportCommitFile = Join-Path $StagingRoot "RICK_EXPORT_COMMIT.txt"
+Set-Content -LiteralPath $exportCommitFile -Value $CanonicalCommit -Encoding ASCII -NoNewline
 $exportCommit = ((Get-Content -LiteralPath $exportCommitFile -Raw) -replace '\s', '').ToLowerInvariant()
 if (-not (Test-RickExactCommitSha -Sha $exportCommit)) {
   Write-RickBlocked -Reason "CANONICAL_COMMIT_INVALID" -Detail ("export stamp " + $exportCommit)

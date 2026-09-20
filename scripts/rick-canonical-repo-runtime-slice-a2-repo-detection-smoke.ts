@@ -125,7 +125,7 @@ function main() {
     t4.ok === false &&
       t4.reason === "CANONICAL_REPO_NOT_GIT" &&
       boot.includes("CANONICAL_REPO_NOT_GIT") &&
-      boot.includes("git rev-parse --is-inside-work-tree"),
+      boot.includes("--is-inside-work-tree"),
     "T4 path exists but not Git -> CANONICAL_REPO_NOT_GIT",
   );
 
@@ -189,9 +189,9 @@ function main() {
   assert(
     t2.ok &&
       boot.includes("EXPORT_SOURCE = VERIFIED_ORIGIN_MAIN_SHA") &&
-      /git rev-parse origin\/main/.test(boot) &&
+      /refs\/remotes\/origin\/main/.test(boot) &&
       !/git rev-parse HEAD(?![\w-])/.test(
-        boot.replace(/git rev-parse --is-inside-work-tree/g, ""),
+        boot.replace(/--is-inside-work-tree/g, ""),
       ) &&
       boot.includes("RICK_EXPORT_COMMIT.txt") &&
       boot.includes("CANONICAL_EXPORT_FAILED"),
@@ -224,7 +224,7 @@ function main() {
   );
 
   // T10 harmless stderr does not become CANONICAL_REPO_MISSING if exit code is 0
-  // (Invoke-WslText redirects stderr to discard file; probe gates on ExitCode only)
+  // (Invoke-WslNative redirects stderr to discard file; probe gates on ExitCode only)
   assert(
     boot.includes("RedirectStandardError") &&
       boot.includes("RedirectStandardOutput") &&

@@ -105,20 +105,29 @@ export function detectUnsafeArchiveTransport(scriptSrc: string): {
   if (/git archive[\s\S]{0,120}\|[\s\S]{0,80}Out-String/.test(scriptSrc)) {
     findings.push("ARCHIVE_THROUGH_OUT_STRING");
   }
+  const hasOutputFile = /archive[\s\S]{0,200}--output=/.test(scriptSrc);
   const hasInWslPipe =
     /archive[^\n|;]*\|[^\n]*tar\s+-x/.test(scriptSrc) ||
     /archive[^\n|;]*\|[^\n]*tar\s+-xf/.test(scriptSrc);
   const hasSafeStatusCapture =
-    /Invoke-WslText/.test(scriptSrc) && /RedirectStandardOutput/.test(scriptSrc);
-  if (!hasInWslPipe) findings.push("MISSING_IN_WSL_ARCHIVE_TAR_PIPE");
+    (/Invoke-WslNative/.test(scriptSrc) || /Invoke-WslText/.test(scriptSrc)) &&
+    /RedirectStandardOutput/.test(scriptSrc);
+  if (!hasOutputFile && !hasInWslPipe) {
+    findings.push("MISSING_SAFE_ARCHIVE_EXPORT");
+  }
+  if (hasInWslPipe && !hasOutputFile) {
+    // Pipe still acceptable only if status capture is safe; prefer --output
+    findings.push("ARCHIVE_USES_SHELL_PIPE");
+  }
   if (!hasSafeStatusCapture) findings.push("MISSING_SAFE_STATUS_CAPTURE");
-  // Safe when in-WSL pipe + status-only capture and no legacy text helper on archive
   const unsafe =
     findings.includes("ARCHIVE_VIA_LEGACY_TEXT_HELPER") ||
     findings.includes("ARCHIVE_THROUGH_OUT_STRING") ||
     findings.includes("WSL_2AMP1_TEXT_CAPTURE_NEAR_ARCHIVE") ||
-    !hasInWslPipe ||
-    !hasSafeStatusCapture;
+    findings.includes("MISSING_SAFE_ARCHIVE_EXPORT") ||
+    !hasSafeStatusCapture ||
+    // Prefer --output; shell pipe alone is treated unsafe for 2.0.3+
+    (hasInWslPipe && !hasOutputFile);
   return { unsafe, findings };
 }
 
@@ -130,12 +139,13 @@ export function bootstrapRepairMarkers(src: string): {
     "CANONICAL_COMMIT_INVALID",
     "CANONICAL_REMOTE_INVALID",
     "Test-RickExactCommitSha",
-    "Invoke-WslText",
+    "Invoke-WslNative",
     "RedirectStandardOutput",
-    "git -c core.quotepath=false archive",
+    "archive",
+    "--output=",
     "CANONICAL_COMMIT =",
     "ORIGIN_REMOTE",
-    "2.0.2-a2",
+    "2.0.3-a2",
     "BLOCKED",
   ];
   const missing = required.filter((m) => !src.includes(m));
@@ -149,6 +159,8 @@ export function separateMetadataCallsPresent(src: string): boolean {
   const hasSeparateShaAndRemote =
     src.includes("CANONICAL_COMMIT_INVALID") &&
     src.includes("CANONICAL_REMOTE_INVALID") &&
-    (src.match(/Invoke-WslText/g) || []).length >= 3;
+    src.includes("rev-parse") &&
+    src.includes("get-url") &&
+    (src.match(/Invoke-WslNative/g) || []).length >= 3;
   return hasSeparateShaAndRemote && !hasCombinedPrintf;
 }
