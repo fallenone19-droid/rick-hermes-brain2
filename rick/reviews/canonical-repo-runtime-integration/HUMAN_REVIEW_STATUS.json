@@ -1,8 +1,8 @@
 {
   "stageId": "canonical-repo-runtime-integration",
   "sequence": 615,
-  "updatedAt": "2026-09-20T18:52:00.000Z",
-  "CONTROLLER_STATUS": "SLICE_A3_CC_LAUNCHER_SQLITE_SMOKE_REPAIR_WAITING_HUMAN_MERGE",
+  "updatedAt": "2026-09-20T18:53:17.000Z",
+  "CONTROLLER_STATUS": "SLICE_A3_CC_LAUNCHER_SQLITE_SMOKE_REPAIR_OPENAI_HASH_BOUND",
   "CLASSIFICATION": "SENSITIVE_HUMAN_REQUIRED",
   "HUMAN_ATTENTION_REQUIRED": "YES",
   "WAITING_REASON": "HUMAN_MERGE_REQUIRED_AFTER_OPENAI_APPROVE",
@@ -47,5 +47,11 @@
   "STAGE_605_STATUS": "COMPLETE",
   "HUMAN_MERGE_REQUIRED": "YES",
   "PR_MERGED": "NO",
-  "NEXT_ACTION": "Human merge repair PR after OpenAI APPROVE+HASH_MATCH; then stable LocalAppData sync once (NO reseed); then start-control-center.ps1 and GET /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent."
+  "NEXT_ACTION": "Human merge PR #298 at OpenAI-bound tip; then stable LocalAppData sync once (NO reseed); then start-control-center.ps1 and GET /runtime-sync. Do NOT Discord/BOG/D/Multi-Agent.",
+  "OPENAI_DECISION": "APPROVE",
+  "OPENAI_REVIEW_ID": "sup_1a375009fd814255",
+  "REVIEWED_DIFF_HASH": "1c4cf693d3657c5b71ab5a4db4e2df91b1f5765bff288bdad0aa10c363edb4b8",
+  "HASH_MATCH": "PASS",
+  "PR": "#298",
+  "PR_HEAD": "c6fa0862be5dd488bb017c73b992a4f68f612568"
 }
