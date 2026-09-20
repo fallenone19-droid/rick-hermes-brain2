@@ -1,10 +1,10 @@
 {
   "schema": "rick.night-shift.multi-agent-inventory.v1",
   "generatedAt": "2026-09-18T23:14:10.000Z",
-  "refreshedAt": "2026-09-20T22:56:08.000Z",
+  "refreshedAt": "2026-09-20T23:05:29.000Z",
   "refreshTaskId": "NS-NO-STALE-HARDENING",
   "priorRefreshTaskId": "NS-NO-STALE-HARDENING",
-  "TIP_MAIN": "392e397c48a185102172c1985fd8af39bb7a88cf",
+  "TIP_MAIN": "93661d8ec935f127314cd1c6596c24d1a5f9142f",
   "TIP_PR": 215,
   "IMPLEMENTATION_STARTED": "NO",
   "STAGE_605_COMPLETE": true,
@@ -123,10 +123,11 @@
     "NS-NO-STALE-HARDENING: Stage 605 COMPLETE / TI YES / Stage1 PASS reflected",
     "night-shift fileCount 15\u219219 (mutation-unit + ownership-registry + morning-ledger)",
     "walls: IMPLEMENTATION_STARTED=NO, STAGE_605=COMPLETE, TI=YES, BOG=CLOSED",
-    "NS-NO-STALE-POSTMERGE-310: TIP_MAIN refresh to merge commit 392e397\u2026 after PR #310 human merge"
+    "NS-NO-STALE-POSTMERGE-310: TIP_MAIN refresh to merge commit 392e397\u2026 after PR #310 human merge",
+    "NS-NO-STALE-POSTMERGE-311: TIP_MAIN\u219293661d8 after #311 merge; smoke accepts ancestor-or-equal to stop tip-refresh loops"
   ],
   "CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE": "YES",
   "STAGE_1_STATUS": "PASS",
   "MULTI_AGENT_SYSTEM_COMPLETION_STARTED": "NO",
-  "postmergeRefreshTaskId": "NS-NO-STALE-POSTMERGE-310"
+  "postmergeRefreshTaskId": "NS-NO-STALE-POSTMERGE-311"
 }

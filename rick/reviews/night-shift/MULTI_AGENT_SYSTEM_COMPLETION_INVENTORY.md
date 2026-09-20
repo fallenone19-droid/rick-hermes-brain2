@@ -2,7 +2,7 @@
 
 **Status:** INVENTORY ONLY — IMPLEMENTATION NOT STARTED  
 **Generated:** 2026-09-18T23:14:10.000Z  
-**Refresh:** NS-NO-STALE-POSTMERGE-310 (post PR #310 merge tip `392e397…`; prior NS-NO-STALE-HARDENING)  
+**Refresh:** NS-NO-STALE-POSTMERGE-311 (post PR #311 merge tip `93661d8…`; smoke ancestor-or-equal)  
 **Gate:** Stage 605 is COMPLETE / TI YES — Multi-Agent completion still requires named Michael start (not this run).
 
 ```
@@ -12,7 +12,7 @@ TI_D6C_STATUS                         = NOT_AUTHORIZED
 BUSINESS_OPERATIONS_GATE              = CLOSED
 TENANT_ISOLATION_VERIFIED             = YES
 STAGE_1_STATUS                        = PASS
-TIP_MAIN                              = 392e397c48a185102172c1985fd8af39bb7a88cf
+TIP_MAIN                              = 93661d8ec935f127314cd1c6596c24d1a5f9142f
 ```
 
 ## Modules scanned
