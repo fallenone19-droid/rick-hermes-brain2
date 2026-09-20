@@ -18,6 +18,10 @@ export * from "./not-applicable";
 export * from "./composite";
 export * from "./gap03-residuals";
 export * from "./gap03-live-composite";
+export * from "./gap03-remediation-auth";
+export * from "./gap03-hermes-remediation";
+export * from "./gap03-hermes-read-guard";
+export * from "./gap03-audit-remediation";
 export {
   buildTenantIsolationReport,
   reportContainsSecrets,

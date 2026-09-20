@@ -286,12 +286,37 @@ export function gap03ResidualDisposition(id: Gap03ResidualId): {
   };
 }
 
+/**
+ * Successor component ids cleared when parent residual id is human-accepted.
+ * Remediation split hermes_tree → host_runtime + flat_historical (still D).
+ */
+export const GAP_03_RESIDUAL_SUCCESSORS: Record<string, readonly string[]> = {
+  hermes_tree: [
+    "hermes_tree",
+    "hermes_host_runtime",
+    "hermes_flat_historical_residue",
+  ],
+  audit_logs: ["audit_logs", "hermes_development_audits"],
+  monitoring_history: ["monitoring_history"],
+  recovery_artifacts: ["recovery_artifacts"],
+  tool_registries: ["tool_registries"],
+  transport_metadata: ["transport_metadata"],
+};
+
 /** RESIDUAL_ACCEPTED only when humanAccepted=true under ACCEPT_* token. */
 export function residualClassificationFor(
   componentId: string,
 ): SharedComponentClass | null {
-  if (!isGap03ResidualAccepted(componentId)) return null;
-  return "RESIDUAL_ACCEPTED";
+  if (isGap03ResidualAccepted(componentId)) return "RESIDUAL_ACCEPTED";
+  for (const [parent, successors] of Object.entries(GAP_03_RESIDUAL_SUCCESSORS)) {
+    if (
+      successors.includes(componentId) &&
+      isGap03ResidualAccepted(parent)
+    ) {
+      return "RESIDUAL_ACCEPTED";
+    }
+  }
+  return null;
 }
 
 export function pendingGap03ResidualIds(): Gap03ResidualId[] {

@@ -26,6 +26,12 @@ import {
   type DimensionAttestation,
 } from "./types";
 
+/** Unscoped successors that still count as residual-pending blockers. */
+const RESIDUAL_RELATED_UNSCOPED_IDS = [
+  ...GAP_03_RESIDUAL_IDS,
+  "hermes_host_runtime",
+  "hermes_flat_historical_residue",
+] as const;
 export type Gap03LiveCompositeOutcome =
   | "PASS"
   | "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION"
@@ -60,14 +66,12 @@ function deriveLiveOutcome(
 ): Gap03LiveCompositeOutcome {
   if (evaluation.result === "PASS") return "PASS";
   const pending = pendingGap03ResidualIds();
-  const residualBlockers = evaluation.blockingReasons.filter((r) =>
-    GAP_03_RESIDUAL_IDS.some((id) => r.includes(id) && /SHARED_UNSCOPED/.test(r)),
-  );
+  const isResidualRelatedBlocker = (r: string) =>
+    /SHARED_UNSCOPED/.test(r) &&
+    RESIDUAL_RELATED_UNSCOPED_IDS.some((id) => r.includes(id));
+  const residualBlockers = evaluation.blockingReasons.filter(isResidualRelatedBlocker);
   const nonResidualBlockers = evaluation.blockingReasons.filter(
-    (r) =>
-      !GAP_03_RESIDUAL_IDS.some(
-        (id) => r.includes(id) && /SHARED_UNSCOPED/.test(r),
-      ),
+    (r) => !isResidualRelatedBlocker(r),
   );
   if (
     pending.length > 0 &&
@@ -76,15 +80,10 @@ function deriveLiveOutcome(
   ) {
     return "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION";
   }
-  // Also treat: only residual ids pending + any SHARED_UNSCOPED from those ids
   if (
     pending.length > 0 &&
-    evaluation.blockingReasons.every(
-      (r) =>
-        /SHARED_UNSCOPED/.test(r) &&
-        GAP_03_RESIDUAL_IDS.some((id) => r.includes(id)),
-    ) &&
-    evaluation.blockingReasons.length > 0
+    evaluation.blockingReasons.length > 0 &&
+    evaluation.blockingReasons.every(isResidualRelatedBlocker)
   ) {
     return "BLOCKED_PENDING_HUMAN_RESIDUAL_DECISION";
   }
