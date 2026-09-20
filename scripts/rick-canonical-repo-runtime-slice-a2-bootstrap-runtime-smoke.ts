@@ -63,7 +63,7 @@ function main() {
     !t2.ok &&
       t2.blocked &&
       isContaminatedCommitRemoteFraming(observed) &&
-      boot.includes("MALFORMED_CANONICAL_COMMIT"),
+      boot.includes("CANONICAL_COMMIT_INVALID"),
     "T2 SHA plus URL/newline contamination -> BLOCKED",
   );
 
@@ -80,7 +80,7 @@ function main() {
   // T4 empty remote -> BLOCKED
   const t4 = parseIndependentOriginRemote("");
   assert(
-    !t4.ok && t4.reason === "ORIGIN_REMOTE_EMPTY" && boot.includes("ORIGIN_REMOTE_EMPTY"),
+    !t4.ok && t4.reason === "CANONICAL_REMOTE_INVALID" && boot.includes("CANONICAL_REMOTE_INVALID"),
     "T4 empty remote -> BLOCKED",
   );
 
@@ -88,8 +88,8 @@ function main() {
   const t5 = parseIndependentOriginRemote("https://evil.example/other.git");
   assert(
     !t5.ok &&
-      t5.reason === "CANONICAL_REPO_REMOTE_MISMATCH" &&
-      boot.includes("CANONICAL_REPO_REMOTE_MISMATCH"),
+      t5.reason === "CANONICAL_REMOTE_INVALID" &&
+      boot.includes("CANONICAL_REMOTE_INVALID"),
     "T5 wrong repo identity -> BLOCKED",
   );
 
@@ -113,8 +113,8 @@ function main() {
 
   // T8 malformed tar/archive -> BLOCKED before install
   assert(
-    boot.includes("GIT_ARCHIVE_EXPORT_FAILED") &&
-      boot.indexOf("GIT_ARCHIVE_EXPORT_FAILED") <
+    boot.includes("CANONICAL_EXPORT_FAILED") &&
+      boot.indexOf("CANONICAL_EXPORT_FAILED") <
         boot.indexOf("Invoking staged sync-hermes.ps1"),
     "T8 malformed tar/archive -> BLOCKED before install",
   );
@@ -129,7 +129,7 @@ function main() {
 
   // T10 staging belongs to exact selected SHA
   assert(
-    boot.includes("EXPORT_COMMIT_MISMATCH") &&
+    boot.includes("CANONICAL_EXPORT_FAILED") &&
       boot.includes("RICK_EXPORT_COMMIT.txt") &&
       boot.includes("Test-RickExactCommitSha"),
     "T10 staging belongs to exact selected SHA",

@@ -86,7 +86,7 @@ export function resolveOriginMainCommit(opts: {
     return {
       ok: false,
       blocked: true,
-      reason: "GIT_FETCH_ORIGIN_MAIN_FAILED",
+      reason: "CANONICAL_FETCH_FAILED",
       canonicalRepo: opts.configuredRepo,
     };
   }
@@ -95,7 +95,7 @@ export function resolveOriginMainCommit(opts: {
     return {
       ok: false,
       blocked: true,
-      reason: "ORIGIN_MAIN_SHA_UNRESOLVED",
+      reason: "CANONICAL_COMMIT_INVALID",
       canonicalRepo: opts.configuredRepo,
     };
   }
@@ -109,7 +109,7 @@ export function resolveOriginMainCommit(opts: {
       return {
         ok: false,
         blocked: true,
-        reason: "CANONICAL_REPO_REMOTE_MISMATCH",
+        reason: "CANONICAL_REMOTE_INVALID",
         canonicalRepo: opts.configuredRepo,
       };
     }

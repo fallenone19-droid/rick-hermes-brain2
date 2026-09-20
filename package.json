@@ -310,6 +310,7 @@
     "smoke:rick-canonical-repo-runtime-slice-a": "npx tsx scripts/rick-canonical-repo-runtime-slice-a-smoke.ts",
     "smoke:rick-canonical-repo-runtime-slice-a2": "npx tsx scripts/rick-canonical-repo-runtime-slice-a2-smoke.ts",
     "smoke:rick-canonical-repo-runtime-slice-a2-bootstrap-runtime": "npx tsx scripts/rick-canonical-repo-runtime-slice-a2-bootstrap-runtime-smoke.ts",
+    "smoke:rick-canonical-repo-runtime-slice-a2-repo-detection": "npx tsx scripts/rick-canonical-repo-runtime-slice-a2-repo-detection-smoke.ts",
     "rick:discord-version-verify": "npx tsx scripts/rick-discord-version-verify.ts",
     "rick:ti-c2b-implementation-live-openai-review": "npx tsx scripts/rick-ti-c2b-implementation-live-openai-review.ts",
     "rick:ti-c4-implementation-live-openai-review": "npx tsx scripts/rick-ti-c4-implementation-live-openai-review.ts",

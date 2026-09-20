@@ -137,7 +137,7 @@ function main() {
         payloadCommit: "aa72bdaf46e052cf5dda5e823d7d70b989ba3225",
       }) &&
       boot.includes("RICK_EXPORT_COMMIT.txt") &&
-      boot.includes("EXPORT_COMMIT_MISMATCH"),
+      boot.includes("CANONICAL_EXPORT_FAILED"),
     "T5 export payload belongs to exact selected commit",
   );
 
