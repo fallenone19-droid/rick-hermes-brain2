@@ -340,9 +340,7 @@ function Sync-ControlCenterFromStaging {
       "rick-canonical-sync.ps1",
       "start-control-center.ps1",
       "rick-status.ps1",
-      "verify-ollama.ps1",
-      "rick-discord-version-verify.ps1",
-      "rick-discord-version-verify.ts"
+      "verify-ollama.ps1"
     )) {
     $sScript = Join-Path $SourceRoot "scripts\$scriptName"
     if (Test-Path $sScript) {
@@ -352,6 +350,41 @@ function Sync-ControlCenterFromStaging {
       Write-Host "==> Synced scripts\$scriptName -> Windows runtime"
     }
   }
+
+  # Discord Windows verifier is REQUIRED. Prefer scripts/ (if archived later);
+  # fall back to control-center/lib/ which is already in the A2 git archive allowlist.
+  # Do not silently skip. Do not advertise install before existence check passes.
+  $verifierDest = Join-Path $dstScripts "rick-discord-version-verify.ps1"
+  $verifierCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-version-verify.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-version-verify.ps1")
+  )
+  $verifierSrc = $null
+  foreach ($cand in $verifierCandidates) {
+    if (Test-Path -LiteralPath $cand) {
+      $verifierSrc = $cand
+      break
+    }
+  }
+  if (-not $verifierSrc) {
+    Write-RickBlocked -Reason "DISCORD_VERIFIER_PACKAGING_MISSING" -Detail "rick-discord-version-verify.ps1 absent from staging (scripts/ and control-center/lib/). FALSE_VERIFIER_INSTALL_SUCCESS_ALLOWED = NO"
+  }
+  if (-not (Test-SameRickPath -Left $verifierSrc -Right $verifierDest)) {
+    Copy-Item -LiteralPath $verifierSrc -Destination $verifierDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $verifierDest)) {
+    Write-RickBlocked -Reason "DISCORD_VERIFIER_INSTALL_FAILED" -Detail ("missing after copy: " + $verifierDest)
+  }
+  $verifierRaw = Get-Content -LiteralPath $verifierDest -Raw -ErrorAction Stop
+  if ($verifierRaw -notmatch 'REQUIRES_GIT_CHECKOUT = NO' -or $verifierRaw -notmatch 'REQUIRES_TOKEN = NO' -or $verifierRaw -notmatch 'NETWORK_REQUIRED = NO') {
+    Write-RickBlocked -Reason "DISCORD_VERIFIER_INSTALL_INVALID" -Detail $verifierDest
+  }
+  Write-Host "==> Synced scripts\rick-discord-version-verify.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_DISCORD_VERIFIER_INSTALLED = YES"
+  Write-Host "    VERIFIER_INSTALL_EXISTENCE_CHECK = YES"
+  Write-Host "    verifierSource = $verifierSrc"
+  Write-Host "    verifierPath = $verifierDest"
+  $script:DiscordVerifierInstalledPath = $verifierDest
 
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
@@ -493,6 +526,11 @@ foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
   }
 }
 
+$DiscordVerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"
+if (-not (Test-Path -LiteralPath $DiscordVerifierPath)) {
+  Write-RickBlocked -Reason "DISCORD_VERIFIER_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordVerifierPath + " MISSING_REQUIRED_VERIFIER_FAILS_SYNC = YES")
+}
+
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
 Write-Host "CANONICAL_COMMIT = $CanonicalCommit"
@@ -502,6 +540,9 @@ Write-Host ""
 Write-Host "Discord Rick identity: INSTALLED_PENDING_VERIFICATION (NOT CURRENT)"
 Write-Host "Discord Rick version verify (fail-closed; no auto-update): PENDING != CURRENT"
 Write-Host "Discord auto-update = NO | gateway restart = NO | live activation = NOT_THIS_RUN"
-Write-Host "Windows-safe verifier (no git checkout required):"
-Write-Host "  powershell -ExecutionPolicy Bypass -File `"$(Join-Path $WindowsRuntime 'scripts\rick-discord-version-verify.ps1')`""
-Write-Host "  (or from Desktop scripts/) - reads manifest expected commit + Hermes identity"
+Write-Host "WINDOWS_DISCORD_VERIFIER_INSTALLED = YES"
+Write-Host "VERIFIER_INSTALL_EXISTENCE_CHECK = YES"
+Write-Host "FALSE_VERIFIER_INSTALL_SUCCESS_ALLOWED = NO"
+Write-Host "Windows-safe verifier (no git checkout required; file verified present):"
+Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordVerifierPath`""
+Write-Host "  reads manifest expected commit + Hermes identity (no token / no network)"
