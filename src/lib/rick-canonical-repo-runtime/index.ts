@@ -2,3 +2,4 @@ export * from "./runtime-sync-manifest";
 export * from "./discord-version-verify";
 export * from "./path-compare";
 export * from "./ps51-compat";
+export * from "./anti-stale-core";

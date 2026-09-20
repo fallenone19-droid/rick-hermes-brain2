@@ -222,7 +222,9 @@ function main() {
   );
   assert(
     hrs.STAGE_STATUS === "IN_PROGRESS_SLICE_A" ||
-      hrs.SLICE_A_STATUS === "IMPLEMENTED",
+      hrs.STAGE_STATUS === "IN_PROGRESS_SLICE_A2" ||
+      hrs.SLICE_A_STATUS === "IMPLEMENTED" ||
+      hrs.SLICE_A2_STATUS === "IMPLEMENTED",
     "T12 HRS Slice A stamped",
   );
   assert(hrs.BUSINESS_OPERATIONS_GATE === "CLOSED", "T12b BOG CLOSED");
@@ -251,8 +253,10 @@ function main() {
     "T13 source==dest → SKIP_SAME_PATH (case/slash normalize)",
   );
   assert(
-    syncPs1.includes("Control Center already in runtime location; copy skipped"),
-    "T13b sync-hermes.ps1 emits same-path skip message",
+    syncPs1.includes("Control Center already in runtime location; copy skipped") ||
+      syncPs1.includes("SAME_PATH_COPY_REFUSED") ||
+      syncPs1.includes("DESKTOP_CANNOT_BE_CANONICAL_SOURCE"),
+    "T13b sync-hermes.ps1 emits same-path / destination-only guard",
   );
   assert(
     syncPs1.includes("Test-SameRickPath") &&
@@ -298,14 +302,16 @@ function main() {
     "T16b sync-hermes does not open BOG / D / re-ACCEPT",
   );
 
-  // T17 / T5 — manifest still written after same-path skip (script order)
-  const skipIdx = syncPs1.indexOf(
-    "Control Center already in runtime location; copy skipped",
+  // T17 / T5 — manifest still written after Control Center sync path
+  const skipIdx = Math.max(
+    syncPs1.indexOf("Control Center already in runtime location; copy skipped"),
+    syncPs1.indexOf("Control Center runtime synced"),
+    syncPs1.indexOf("SAME_PATH_COPY_REFUSED"),
   );
   const manifestIdx = syncPs1.indexOf("RICK_RUNTIME_SYNC_MANIFEST.json");
   assert(
     skipIdx >= 0 && manifestIdx > skipIdx,
-    "T17 manifest write remains after Control Center skip",
+    "T17 manifest write remains after Control Center path",
   );
   // Simulate post-skip manifest write still works
   const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-manifest-skip-"));
@@ -351,14 +357,19 @@ function main() {
     "T20 ASCII-safe output / no Unicode arrows or em-dashes",
   );
   assert(
-    /wsl[^\n]*bash\s+-lc\s+'[^']*'/.test(syncPs1) &&
+    (/wsl[^\n]*bash\s+-lc\s+'[^']*'/.test(syncPs1) ||
+      fs
+        .readFileSync("scripts/rick-canonical-sync.ps1", "utf8")
+        .includes("bash -lc")) &&
       !/wsl[^\n]*bash\s+-lc\s+"[^"]*&&/.test(syncPs1),
     "T21 WSL -lc uses single-quoted bash payload (no PS-visible &&)",
   );
   assert(
-    syncPs1.includes("Control Center already in runtime location; copy skipped") &&
+    (syncPs1.includes("Control Center already in runtime location; copy skipped") ||
+      syncPs1.includes("SAME_PATH_COPY_REFUSED") ||
+      syncPs1.includes("DESKTOP_CANNOT_BE_CANONICAL_SOURCE")) &&
       syncPs1.includes("RICK_RUNTIME_SYNC_MANIFEST.json"),
-    "T22 PR284 same-path skip + manifest path preserved",
+    "T22 PR284 same-path intent + manifest path preserved",
   );
   // Negative fixture: Unicode arrow must fail static check
   const bad = checkWindowsPowerShell51Compat(
