@@ -1,13 +1,13 @@
-Current: night-shift-no-stale-work-hardening IMPLEMENTATION_PR next=HUMAN_MERGE_THEN_POSTMERGE bog=CLOSED
+Current: night-shift-live-acceptance ACTIVE next=NS-P81-001 bog=CLOSED
 <!-- MECHANICAL_STATUS_PROJECTION -->
-Current: night-shift-no-stale-work-hardening IMPLEMENTATION_PR next=HUMAN_MERGE_THEN_POSTMERGE bog=CLOSED
-Updated: stage=NIGHT_SHIFT_NO_STALE_WORK_HARDENING IMPLEMENTATION waitingHumanMerge=YES bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO nightShiftStarted=NO
+Current: night-shift-live-acceptance ACTIVE next=NS-P81-001 bog=CLOSED
+Updated: stage=NIGHT_SHIFT_LIVE_ACCEPTANCE ACTIVE waitingHumanMerge=NO bog=CLOSED decisionD=NOT_AUTHORIZED multiAgent=NO nightShiftStarted=YES session=night-shift__2026-09-20T23-17-27Z
 <!-- /MECHANICAL_STATUS_PROJECTION -->
 
 # Active phase tracker — LOCKED PLAN
 
-**Current:** `NIGHT_SHIFT_NO_STALE_WORK_HARDENING` — implementation PR (not a live overnight session). Stage 1 Canonical Repo / Runtime Integration **PASS / COMPLETE**. Stage 605 **COMPLETE**; `TENANT_ISOLATION_VERIFIED` **YES**; Discord **CURRENT**; BUSINESS_OPERATIONS_GATE **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**. Night Shift live arm = **NO** until Michael explicit ~7 PM session auth.
-**Updated:** 2026-09-20
+**Current:** `NIGHT_SHIFT_LIVE_ACCEPTANCE` — session `night-shift__2026-09-20T23-17-27Z` ACTIVE under `APPROVE_REAL_NIGHT_SHIFT_ACCEPTANCE_SESSION`. Stage 1 **PASS**; Stage 605 **COMPLETE**; TI **YES**; Discord **CURRENT**; BOG **CLOSED**; Decision D **NOT_AUTHORIZED**; Multi-Agent **NO**. First task NS-P81-001 fingerprint catch-up #304–#312.
+**Updated:** 2026-09-20T23:20Z
 
 ## Books status (canonical)
 - Stage 1–5: **PASS** (do **not** rerun unless repairing)

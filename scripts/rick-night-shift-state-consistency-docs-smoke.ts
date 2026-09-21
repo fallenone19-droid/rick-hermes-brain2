@@ -66,7 +66,7 @@ assert.match(runbook, /interval-union/);
 assert.match(runbook, /\*\*union, not sum\*\*/);
 assert.match(runbook, /fabricated|Fabricated/);
 assert.match(runbook, /double-count/);
-assert.match(runbook, /completedPrRange.*\[129,228\]|currently `\[129,228\]`/);
+assert.match(runbook, /completedPrRange.*\[129,312\]|currently `\[129,312\]`/);
 assert.doesNotMatch(
   runbook,
   /PROCESS_RESTART_TRIGGER =\s*\n\s*NONE/,
@@ -97,7 +97,19 @@ assert.ok(
 );
 assert.equal(st.BUSINESS_OPERATIONS_GATE, "CLOSED");
 assert.equal(st.MULTI_AGENT_SYSTEM_COMPLETION_STARTED, "NO");
-assert.equal(st.NIGHT_SHIFT_ACTIVE, "NO");
+// Live acceptance may set NIGHT_SHIFT_ACTIVE=YES under explicit Michael session auth.
+assert.ok(
+  st.NIGHT_SHIFT_ACTIVE === "NO" || st.NIGHT_SHIFT_ACTIVE === "YES",
+  `NIGHT_SHIFT_ACTIVE=${st.NIGHT_SHIFT_ACTIVE}`,
+);
+if (st.NIGHT_SHIFT_ACTIVE === "YES") {
+  assert.equal(st.HOURLY_POLLING, "OFF");
+  assert.ok(
+    st.NIGHT_SHIFT_SESSION_AUTH === "APPROVE_REAL_NIGHT_SHIFT_ACCEPTANCE_SESSION" ||
+      st.NIGHT_SHIFT_SESSION_AUTHORIZED === "YES",
+    "ACTIVE session requires explicit session auth stamp",
+  );
+}
 assert.equal(st.STAGE_1_STATUS, "PASS");
 assert.equal(st.NIGHT_SHIFT_DURABLE_CANON_CURRENT, "YES");
 assert.equal(st.STALE_STAGE605_QUEUE_ITEMS_ACTIVE, "NO");
