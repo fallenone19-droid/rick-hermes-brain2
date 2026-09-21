@@ -25,6 +25,14 @@ import {
 import { listProviderHealth } from "./provider-payload.js";
 import { prepareNextStepForProject } from "./prepared-actions.js";
 import { getTaskExecutionReadiness } from "./task-readiness.js";
+import {
+  tryOpportunityChatAnswer,
+  buildHomeOpportunitySummary,
+  liveResearchStatus,
+  CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY,
+} from "./opportunity-engine.js";
+
+export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -33,7 +41,7 @@ export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
 export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
 export const RICK_CHAT_MODEL = "glm-5.3";
 export const RICK_CHAT_CONTEXT_SOURCE =
-  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports) + user message; no secrets";
+  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
 export const CHAT_CONTEXT_CONTAINS_RAW_SECRETS = false;
 export const RAW_PROVIDER_SECRETS_IN_CHAT_CONTEXT = false;
@@ -329,11 +337,20 @@ function buildContextSystem() {
     (t) => t.workflowState === "BLOCKED" || t.workflowState === "RECONCILE_REQUIRED",
   ).length;
 
+  let opportunityLine = "none";
+  try {
+    const opp = buildHomeOpportunitySummary();
+    opportunityLine = `total=${opp.total} new=${opp.newCount} promising=${opp.promising} needsValidation=${opp.needsValidation} liveResearch=${opp.liveResearch}${opp.heuristicOnly ? " HEURISTIC_ONLY" : ""}`;
+  } catch {
+    opportunityLine = `liveResearch=${liveResearchStatus()}`;
+  }
+
   return [
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
     "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, provider write, or deploy authority.",
     "CHAT_CAN_BYPASS_AUTHORITY = NO. CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = NO.",
+    "CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY = NO. Opportunity scores are not revenue forecasts.",
     "If Michael asks for sensitive work, require Approvals / human gate. Prepare ≠ execute.",
     "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED / NOT_AVAILABLE when unknown.",
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
@@ -351,6 +368,7 @@ function buildContextSystem() {
     `Active goal: ${goalLine}`,
     `Goal pace: ${paceLine}`,
     `Report summary: ${reportLine}`,
+    `Opportunities: ${opportunityLine}`,
     `Providers: ${providerLine}`,
     `Projects: ${projectLine}`,
     `System components: ${systemLine}`,
@@ -459,6 +477,30 @@ export async function sendRickChat(opts) {
         fabricated: false,
         grantsSensitiveAuthority: false,
         taskCreated: created.task.id,
+      };
+    }
+  }
+
+  // Phase 9: opportunity Q&A / convert (after task intent, before local report)
+  if (!CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY) {
+    const oppAnswer = tryOpportunityChatAnswer(text);
+    if (oppAnswer) {
+      const msg = insertMessage(threadId, "assistant", oppAnswer, {
+        opportunityLocal: true,
+        grantsAuthority: false,
+        executedSensitive: false,
+      });
+      recordActivity({
+        kind: "chat_opportunity_answer",
+        summary: "Rick answered an opportunity question without granting authority",
+      });
+      return {
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        opportunityLocal: true,
       };
     }
   }
