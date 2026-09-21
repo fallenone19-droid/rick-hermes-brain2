@@ -10,6 +10,7 @@ import {
   MULTI_AGENT_SLICE_B_AUTHORIZATION,
   MULTI_AGENT_SLICE_B_ID,
 } from "./slice-b-walls";
+import { MULTI_AGENT_SYSTEM_COMPLETION } from "./walls";
 import type { PermanentSpecialistId } from "./roster";
 import type { AuthorityClass } from "./authority";
 import type { ReceiptState } from "./policy";
@@ -118,7 +119,7 @@ export type CollaborationStore = {
   CANONICAL_COLLABORATION_STORE_COUNT: 1;
   authorization: typeof MULTI_AGENT_SLICE_B_AUTHORIZATION;
   sliceId: typeof MULTI_AGENT_SLICE_B_ID;
-  MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS";
+  MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS" | "COMPLETE";
   runs: CollaborationRun[];
   queueItems: CollaborationQueueItem[];
   receipts: CollaborationHandoffReceipt[];
@@ -138,7 +139,7 @@ function defaultStore(): CollaborationStore {
     CANONICAL_COLLABORATION_STORE_COUNT: 1,
     authorization: MULTI_AGENT_SLICE_B_AUTHORIZATION,
     sliceId: MULTI_AGENT_SLICE_B_ID,
-    MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+    MULTI_AGENT_SYSTEM_COMPLETION,
     runs: [],
     queueItems: [],
     receipts: [],
@@ -173,7 +174,7 @@ export function loadCollaborationStore(cwd = process.cwd()): CollaborationStore 
     return {
       ...emptyCollaborationStore(),
       ...raw,
-      MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+      MULTI_AGENT_SYSTEM_COMPLETION,
     };
   } catch {
     return emptyCollaborationStore();
@@ -191,7 +192,7 @@ export function persistCollaborationStore(
     ...store,
     storeId: "canonical_multi_agent_collaboration_store",
     CANONICAL_COLLABORATION_STORE_COUNT: 1,
-    MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+    MULTI_AGENT_SYSTEM_COMPLETION,
     updatedAt: new Date().toISOString(),
   };
   const p = collaborationStorePath(cwd);

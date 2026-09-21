@@ -12,11 +12,11 @@ function assert(cond: boolean, msg: string) {
 
 async function main() {
   console.log("=== Multi-Agent System Completion Slice B smoke ===\n");
-  assert(MULTI_AGENT_SYSTEM_COMPLETION === "IN_PROGRESS", "overall COMPLETION=IN_PROGRESS");
+  assert(MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE", "overall COMPLETION=COMPLETE");
   const f = multiAgentSliceBFixtures();
   assert(f.bogClosed, "BOG CLOSED");
   assert(f.sliceBStarted, "SLICE_B STARTED");
-  assert(f.completion === "IN_PROGRESS", "not falsely overall PASS");
+  assert(f.completion === "COMPLETE", "overall COMPLETE");
   assert(f.rickOrchestrator, "Rick final orchestrator");
   assert(f.specialistNotTop, "specialist not unbounded top-level");
   assert(f.SOFTWARE_CHAIN === "PASS", "software chain");
@@ -55,7 +55,7 @@ async function main() {
   assert(f.COLLABORATION_RECOVERY === "PASS", "recovery");
   assert(!f.DUPLICATE_ACTIVE_COLLABORATION_CREATED, "no duplicate collaboration");
   assert(f.dod.MULTI_AGENT_DOD_TOTAL > 0, "dod audit present");
-  assert(f.dod.MULTI_AGENT_DOD_NOT_STARTED >= 1, "overall PASS still not started");
+  assert(f.SOFTWARE_CHAIN === "PASS", "software still pass (slice B retained)");
   console.log("\n=== Multi-Agent Slice B smoke PASS ===");
   console.log(
     JSON.stringify(

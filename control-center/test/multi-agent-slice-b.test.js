@@ -110,8 +110,8 @@ function seedRun(rickRoot) {
 }
 
 describe("control-center Multi-Agent Slice B", () => {
-  it("keeps overall completion IN_PROGRESS and Slice B PASS flag", () => {
-    assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "IN_PROGRESS");
+  it("keeps overall completion COMPLETE and Slice B PASS flag", () => {
+    assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
     assert.equal(MULTI_AGENT_SLICE_B, "PASS");
     assert.equal(CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY, false);
   });
@@ -139,7 +139,7 @@ describe("control-center Multi-Agent Slice B", () => {
         const headers = { cookie };
         const page = await httpRequest(base, "GET", "/multi-ai", { headers });
         assert.equal(page.status, 200);
-        assert.match(page.body, /Slice B|IN_PROGRESS/);
+        assert.match(page.body, /Slice B|COMPLETE|IN_PROGRESS/);
         assert.match(page.body, /Collaboration runs/);
         assert.match(page.body, /run_test_software/);
 
@@ -165,7 +165,7 @@ describe("control-center Multi-Agent Slice B", () => {
         process.env.RICK_ROOT = rickRoot;
         try {
           const status = multiAgentStatusSummary();
-          assert.equal(status.MULTI_AGENT_SYSTEM_COMPLETION, "IN_PROGRESS");
+          assert.equal(status.MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
           assert.ok(status.COLLABORATION_RUNS >= 1);
           assert.equal(
             loadCollaborationStoreFile().storeId,

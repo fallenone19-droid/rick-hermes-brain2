@@ -53,7 +53,7 @@ function withTempRickRoot(fn) {
 describe("control-center Multi-Agent Slice A", () => {
   it("holds Slice A safety constants", () => {
     assert.equal(MULTI_AGENT_SYSTEM_COMPLETION_STARTED, true);
-    assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "IN_PROGRESS");
+    assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
     assert.equal(CANONICAL_AGENT_REGISTRY_COUNT, 1);
     assert.equal(MULTI_AI_RUNTIME_DUPLICATED, false);
     assert.equal(DUPLICATE_AGENT_RUNTIME_CREATED, false);
@@ -79,7 +79,7 @@ describe("control-center Multi-Agent Slice A", () => {
       assert.ok(getPermanentAgent("archivist"));
       assert.ok(getPermanentAgent("toolmaster"));
       const status = multiAgentStatusSummary();
-      assert.equal(status.MULTI_AGENT_SYSTEM_COMPLETION, "IN_PROGRESS");
+      assert.equal(status.MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
       assert.equal(status.PERMANENT_AGENT_COUNT, 32);
     });
   });
@@ -108,9 +108,9 @@ describe("control-center Multi-Agent Slice A", () => {
         const headers = { cookie };
         const page = await httpRequest(base, "GET", "/multi-ai", { headers });
         assert.equal(page.status, 200);
-        assert.match(page.body, /IN PROGRESS/);
+        assert.match(page.body, /COMPLETE — Finalization postmerge PASS/);
         assert.match(page.body, /MULTI_AGENT_SYSTEM_COMPLETION_STARTED<\/th><td>YES/);
-        assert.match(page.body, /IN_PROGRESS/);
+        assert.match(page.body, /MULTI_AGENT_SYSTEM_COMPLETION<\/th><td>COMPLETE/);
         assert.match(page.body, /Forge/);
         assert.doesNotMatch(page.body, /LOCKED \/ NOT STARTED/);
 

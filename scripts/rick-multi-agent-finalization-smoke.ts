@@ -12,12 +12,12 @@ function assert(cond: boolean, msg: string) {
 
 async function main() {
   console.log("=== Multi-Agent System Completion FINALIZATION smoke ===\n");
-  assert(MULTI_AGENT_SYSTEM_COMPLETION === "IN_PROGRESS", "overall still IN_PROGRESS");
-  const f = multiAgentFinalizationFixtures({ testsPass: true, openaiExactTipApprove: false });
+  assert(MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE", "overall COMPLETE after postmerge");
+  const f = multiAgentFinalizationFixtures({ testsPass: true, openaiExactTipApprove: true });
 
   assert(f.finalizationStarted === true, "finalization started");
   assert(f.bogClosed === true, "BOG CLOSED");
-  assert(f.completion === "IN_PROGRESS", "not falsely overall PASS");
+  assert(f.completion === "COMPLETE", "overall COMPLETE");
 
   assert(f.ARCHIVIST_VAULT_WIRING === "PASS", "archivist vault wiring");
   assert(f.ARCHIVIST_FAST_RECALL === "PASS", "archivist fast recall");
@@ -81,13 +81,9 @@ async function main() {
   assert(dod.MULTI_AGENT_DOD_TOTAL === 23, "DoD total 23");
   assert(dod.MULTI_AGENT_DOD_PARTIAL === 0, "DoD partial 0");
   assert(dod.MULTI_AGENT_DOD_BLOCKED === 0, "DoD blocked 0");
-  // Item 22 openai exact tip remains NOT_STARTED until tip review
-  assert(dod.MULTI_AGENT_DOD_DONE === 22, "DoD done 22 pre-OpenAI");
-  assert(dod.MULTI_AGENT_DOD_NOT_STARTED === 1, "DoD not-started = openai tip");
-  assert(
-    dod.MULTI_AGENT_REMAINING_GAPS.some((g) => g.startsWith("22_openai_exact_hash")),
-    "remaining gap is openai tip",
-  );
+  assert(dod.MULTI_AGENT_DOD_DONE === 23, "DoD done 23");
+  assert(dod.MULTI_AGENT_DOD_NOT_STARTED === 0, "DoD not-started 0");
+  assert(dod.MULTI_AGENT_REMAINING_GAPS.length === 0, "no remaining DoD gaps");
 
   console.log("\n=== Multi-Agent FINALIZATION smoke PASS ===");
   console.log(

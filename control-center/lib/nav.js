@@ -56,7 +56,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
         href: "/multi-ai",
         label: "Multi-AI",
         locked: false,
-        note: "IN PROGRESS — Slice A",
+        note: "COMPLETE — Finalization postmerge PASS",
       },
     ],
   },

@@ -1,6 +1,6 @@
 /**
  * Finalization fixtures — Archivist + Toolsmith + 32/32 + teamwork + DoD 23.
- * Overall MULTI_AGENT_SYSTEM_COMPLETION remains IN_PROGRESS (candidate only).
+ * Overall MULTI_AGENT_SYSTEM_COMPLETION = COMPLETE after postmerge verification.
  */
 import fs from "node:fs";
 import os from "node:os";

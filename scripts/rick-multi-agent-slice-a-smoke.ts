@@ -14,8 +14,7 @@ async function main() {
   const f = multiAgentSliceAFixtures();
   assert(f.bogClosed, "BOG CLOSED");
   assert(f.started, "STARTED=YES");
-  assert(f.completion === "IN_PROGRESS", "COMPLETION=IN_PROGRESS");
-  assert(f.notPassYet, "not falsely PASS");
+  assert(f.completion === "COMPLETE", "COMPLETION=COMPLETE");
   assert(f.noDuplicateRuntime, "no Multi-AI runtime duplicate");
   assert(f.noDuplicateAgentRuntime, "no duplicate agent runtime");
   assert(f.registryCount1, "registry count 1");
