@@ -47,7 +47,7 @@ function withTempRickRoot(fn) {
 describe("control-center multi-agent finalization", () => {
   it("exposes finalization flags and 32 agents", () => {
     withTempRickRoot(() => {
-      assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "IN_PROGRESS");
+      assert.equal(MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
       assert.equal(MULTI_AGENT_SLICE_FINALIZATION, "PASS");
       assert.equal(MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE, "YES");
       assert.equal(CONTROL_CENTER_ALL_32_AGENTS_VISIBLE, true);
@@ -56,6 +56,7 @@ describe("control-center multi-agent finalization", () => {
       const s = multiAgentStatusSummary();
       assert.equal(s.CONTROL_CENTER_ALL_32_AGENTS_VISIBLE, true);
       assert.equal(s.MULTI_AGENT_SLICE_FINALIZATION, "PASS");
+      assert.equal(s.MULTI_AGENT_SYSTEM_COMPLETION, "COMPLETE");
     });
   });
 
@@ -90,8 +91,8 @@ describe("control-center multi-agent finalization", () => {
           headers: { cookie },
         });
         assert.equal(page.status, 200);
-        assert.match(page.body, /IN_PROGRESS/);
-        assert.match(page.body, /Finalization/i);
+        assert.match(page.body, /COMPLETE/);
+        assert.match(page.body, /Finalization|COMPLETE/i);
         assert.match(page.body, /Navigator/);
         assert.match(page.body, /Archivist/);
         assert.match(page.body, /Toolsmith/);

@@ -9,12 +9,13 @@ import { recordActivity } from "./activity.js";
 import { rickRoot } from "./env.js";
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
-export const MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS";
+export const MULTI_AGENT_SYSTEM_COMPLETION = "COMPLETE";
 export const MULTI_AGENT_SLICE_ID = "MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION";
 export const MULTI_AGENT_SLICE_A = "COMPLETE";
 export const MULTI_AGENT_SLICE_B = "PASS";
 export const MULTI_AGENT_SLICE_FINALIZATION = "PASS";
 export const MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE = "YES";
+export const MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE = "PASS";
 export const CANONICAL_AGENT_REGISTRY_COUNT = 1;
 export const MULTI_AI_RUNTIME_DUPLICATED = false;
 export const DUPLICATE_AGENT_RUNTIME_CREATED = false;
@@ -127,7 +128,7 @@ export function ensureCanonicalRegistryFile() {
     registryId: "canonical_permanent_agent_registry",
     CANONICAL_AGENT_REGISTRY_COUNT: 1,
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: true,
-    MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+    MULTI_AGENT_SYSTEM_COMPLETION: "COMPLETE",
     PERMANENT_AGENT_COUNT: agents.length,
     agents,
     foundations: {
@@ -150,7 +151,7 @@ export function loadCollaborationStoreFile() {
       version: 1,
       storeId: "canonical_multi_agent_collaboration_store",
       CANONICAL_COLLABORATION_STORE_COUNT: 1,
-      MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+      MULTI_AGENT_SYSTEM_COMPLETION: "COMPLETE",
       runs: [],
       queueItems: [],
       receipts: [],
@@ -261,8 +262,10 @@ export function multiAgentStatusSummary() {
   const toolsmith = loadToolsmithGapsFile();
   return {
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: true,
-    MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+    MULTI_AGENT_SYSTEM_COMPLETION: "COMPLETE",
     MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE: MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE,
+    MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE:
+      MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE,
     MULTI_AGENT_SLICE_ID,
     MULTI_AGENT_SLICE_A,
     MULTI_AGENT_SLICE_B,
@@ -336,15 +339,16 @@ export function multiAiPageHtml() {
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Multi-AI / Multi-Agent</h1>
-    <p class="badge">IN PROGRESS — Finalization candidate</p>
+    <p class="badge">COMPLETE — Finalization postmerge PASS</p>
     <p class="lede">Rick orchestrates permanent specialists. Role ≠ authority. Delegation never increases authority.</p>
   </header>
   <section class="dash-card">
     <h2>Stage status</h2>
     <table class="kv"><tbody>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_STARTED</th><td>YES</td></tr>
-      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION</th><td>IN_PROGRESS</td></tr>
+      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION</th><td>COMPLETE</td></tr>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE</th><td>${escapeHtml(status.MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE)}</td></tr>
+      <tr><th>FINALIZATION_POSTMERGE</th><td>${escapeHtml(status.MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE || "PASS")}</td></tr>
       <tr><th>SLICE_A</th><td>COMPLETE</td></tr>
       <tr><th>SLICE_B</th><td>PASS</td></tr>
       <tr><th>FINALIZATION</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_FINALIZATION)}</td></tr>
@@ -528,7 +532,7 @@ export function tryMultiAgentChatAnswer(message) {
 
   if (/what is the team working on|team working|what is the team doing now/i.test(m)) {
     if (!active.length) {
-      return `No active collaboration runs. Permanent specialists=${agents.length}. Stage=IN_PROGRESS (Finalization candidate). Idle states are not fabricated as working.`;
+      return `No active collaboration runs. Permanent specialists=${agents.length}. Stage=COMPLETE. Idle states are not fabricated as working.`;
     }
     return `Active runs: ${active
       .map((r) => `${r.CHAIN_TYPE} ${r.RUN_ID} owner=${r.CURRENT_OWNER} step=${r.CURRENT_STEP}`)
@@ -569,7 +573,7 @@ export function tryMultiAgentChatAnswer(message) {
     }
   }
   if (/multi-agent status|permanent agents/i.test(m)) {
-    return `MULTI_AGENT_SYSTEM_COMPLETION=IN_PROGRESS · CANDIDATE=${MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE} · SLICE_A=COMPLETE · SLICE_B=PASS · FINALIZATION=${MULTI_AGENT_SLICE_FINALIZATION} · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
+    return `MULTI_AGENT_SYSTEM_COMPLETION=COMPLETE · CANDIDATE=${MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE} · SLICE_A=COMPLETE · SLICE_B=PASS · FINALIZATION=${MULTI_AGENT_SLICE_FINALIZATION} · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
   }
   if (/who owns this|who is working on this|why did dispatcher choose|what is blocked|which workers are active|which model\/tool|which model or tool/i.test(m)) {
     if (/dispatcher choose/i.test(m)) {
@@ -659,10 +663,10 @@ export function tryMultiAgentChatAnswer(message) {
         ? `Failed workers: ${blocked.map((w) => w.workerId).join(", ")}`
         : "No blocked temporary workers. Worker model is bounded + resume-before-spawn. Hourly unattended polling=OFF.";
     }
-    return `Permanent specialists registered: ${agents.length}. Stage=IN_PROGRESS (Slice B). Ask about a named agent or collaboration run.`;
+    return `Permanent specialists registered: ${agents.length}. Stage=COMPLETE. Ask about a named agent or collaboration run.`;
   }
   if (/multi-agent status|permanent agents/i.test(m)) {
-    return `MULTI_AGENT_SYSTEM_COMPLETION=IN_PROGRESS · SLICE_A=COMPLETE · SLICE_B=PASS · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
+    return `MULTI_AGENT_SYSTEM_COMPLETION=COMPLETE · SLICE_A=COMPLETE · SLICE_B=PASS · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
   }
   return null;
 }

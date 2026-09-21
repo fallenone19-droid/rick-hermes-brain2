@@ -2,8 +2,7 @@
  * Multi-Agent System Completion — FINALIZATION walls.
  * Authorization: APPROVE_MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION
  *
- * Overall MULTI_AGENT_SYSTEM_COMPLETION stays IN_PROGRESS until human merge
- * + postmerge prove 23/23. Candidate may be YES when readiness gates pass.
+ * Postmerge on main (PR #327): overall MULTI_AGENT_SYSTEM_COMPLETION = COMPLETE.
  */
 export const MULTI_AGENT_FINALIZATION_ID =
   "MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION" as const;
@@ -18,7 +17,7 @@ export const MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_STARTED = true;
  */
 export const MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_PASS_FLAG = true;
 
-/** Candidate for completion — still IN_PROGRESS until merge/postmerge. */
+/** Candidate retained historically; overall stage is COMPLETE after postmerge. */
 export const MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE = true;
 
 export const ARCHIVIST_HOURLY_POLLING = "OFF" as const;

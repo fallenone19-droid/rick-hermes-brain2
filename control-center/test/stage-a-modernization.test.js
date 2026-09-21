@@ -62,7 +62,7 @@ describe("control-center Stage A modernization", () => {
         ["/ads", /No real money spend/],
         ["/system", /Technical pages/],
         ["/system/sync", /Sync &amp; Repair|Sync & Repair/],
-        ["/multi-ai", /IN PROGRESS|IN_PROGRESS/],
+        ["/multi-ai", /COMPLETE|IN PROGRESS|IN_PROGRESS/],
         ["/night-shift", /PARKED_HUMAN/],
         ["/runtime-sync", /RUNTIME SYNC STATUS/],
         ["/ops", /Live Operations/],

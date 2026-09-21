@@ -12,10 +12,10 @@ export const MULTI_AGENT_AUTHORIZATION =
 /** Authorized start — Stage 605 no longer blocks. */
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 
-/** Full stage DoD not yet proven — Slice A foundations only. */
-export const MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS" as const;
+/** Full stage DoD proven on main via PR #327 finalization + postmerge verification. */
+export const MULTI_AGENT_SYSTEM_COMPLETION = "COMPLETE" as const;
 
-export const MULTI_AGENT_SYSTEM_COMPLETION_PASS = false;
+export const MULTI_AGENT_SYSTEM_COMPLETION_PASS = true;
 
 export const CANONICAL_AGENT_REGISTRY_COUNT = 1 as const;
 export const MULTI_AI_RUNTIME_DUPLICATED = false;
