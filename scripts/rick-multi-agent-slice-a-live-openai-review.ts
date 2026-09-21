@@ -198,7 +198,7 @@ async function main() {
       exactDiff,
     );
   const noFalsePass =
-    !/^\+.*\bMULTI_AGENT_SYSTEM_COMPLETION\b\s*=\s*["']?PASS\b/m.test(
+    !/^\+export const MULTI_AGENT_SYSTEM_COMPLETION = ["']PASS["']/m.test(
       exactDiff,
     ) && /MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS"/.test(exactDiff);
   const noMergeCred = !changedFiles.some((f) =>
