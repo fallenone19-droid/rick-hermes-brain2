@@ -1,9 +1,8 @@
 /**
- * Stage B/C Home dashboard — real available data; never fabricate green/current.
+ * Stage B/C/E Home dashboard — real available data; never fabricate green/current.
  */
 import { escapeHtml } from "./html.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
-import { listIncomeSources, aggregateIncome } from "./income-providers.js";
 import {
   listMoneyGoals,
   goalProgress,
@@ -24,6 +23,7 @@ import { chatConnectionStatus } from "./rick-chat.js";
 import { buildSyncRepairView } from "./sync-components.js";
 import { listProjectOverviews } from "./projects-view.js";
 import { computeGoalPace } from "./goal-pace.js";
+import { buildHomeBusinessSummary } from "./reporting-engine.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -35,6 +35,10 @@ function badge(status, kind = "neutral") {
           ? "badge bad"
           : "badge";
   return `<span class="${cls}">${escapeHtml(status)}</span>`;
+}
+
+function moneyCell(v) {
+  return v == null ? "NO DATA" : String(v);
 }
 
 function rickModeLabel(snap, chat) {
@@ -69,27 +73,46 @@ function systemHealth(view) {
   return { label: String(st || "UNKNOWN"), kind: "warn" };
 }
 
+function attentionBadgeKind(kind) {
+  if (kind === "provider_error" || kind === "blocked_task") return "bad";
+  if (kind === "stale_financial" || kind === "goal_below_pace" || kind === "waiting_approval")
+    return "warn";
+  return "neutral";
+}
+
+function attentionLabel(a) {
+  if (a.kind === "waiting_approval") return `Approvals (${a.count || 0})`;
+  if (a.kind === "provider_error") return `Provider error: ${a.id}`;
+  if (a.kind === "stale_financial") return `Stale: ${a.id}`;
+  if (a.kind === "goal_below_pace") return "Goal below pace";
+  if (a.kind === "blocked_task") return `Blocked: ${a.id}`;
+  return String(a.kind || "attention");
+}
+
 export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
   const syncView = buildSyncRepairView();
-  const incomeAgg = aggregateIncome(listIncomeSources());
+  const summary = buildHomeBusinessSummary();
   const goals = listMoneyGoals().filter((g) => g.status === "ACTIVE");
   const activeGoal = goals[0] || null;
   const chat = chatConnectionStatus();
   const rick = rickModeLabel(snap, chat);
   const health = systemHealth(syncView);
   const tasks = listManagedTasks({});
-  const working = tasks.filter((t) => t.workflowState === "WORKING").length;
-  const ready = tasks.filter((t) => t.workflowState === "READY").length;
-  const blocked = tasks.filter(
-    (t) =>
-      t.workflowState === "BLOCKED" || t.workflowState === "RECONCILE_REQUIRED",
-  ).length;
-  const waiting = tasks.filter(
-    (t) => t.workflowState === "WAITING_FOR_YOU" || t.approvalRequired,
-  ).length;
-  const approvalsPending = countWaitingApprovals();
+  const working = summary.tasks?.working ?? tasks.filter((t) => t.workflowState === "WORKING").length;
+  const ready = summary.tasks?.ready ?? tasks.filter((t) => t.workflowState === "READY").length;
+  const blocked =
+    summary.tasks?.blocked ??
+    tasks.filter(
+      (t) =>
+        t.workflowState === "BLOCKED" || t.workflowState === "RECONCILE_REQUIRED",
+    ).length;
+  const waiting =
+    summary.tasks?.waitingForMichael ??
+    tasks.filter((t) => t.workflowState === "WAITING_FOR_YOU" || t.approvalRequired)
+      .length;
+  const approvalsPending = summary.approvals ?? countWaitingApprovals();
   const attentionItems = listHumanAttentionItems();
   const topApproval =
     attentionItems.find(
@@ -103,33 +126,63 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const comps = syncView.components || [];
   const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
 
-  const moneyBody = incomeAgg.anyConnected
-    ? `<p class="card-line"><span>Settled</span><strong>${escapeHtml(String(incomeAgg.actualSettled))}</strong></p>
-       <p class="card-line"><span>Pending</span><strong>${escapeHtml(String(incomeAgg.pending))}</strong></p>
-       <p class="card-line"><span>Estimated</span><strong>${escapeHtml(String(incomeAgg.estimated))}</strong></p>
-       <p class="note">Estimated separate — never mixed into settled.</p>`
-    : `<p class="empty-state">NOT CONNECTED · NO DATA</p>
-       <p class="note"><a href="/income">Connect or add MANUAL income</a></p>`;
+  const moneyBody = `<p class="card-line"><span>Settled this month</span><strong>${escapeHtml(moneyCell(summary.settledThisMonth))}</strong></p>
+       <p class="card-line"><span>Pending</span><strong>${escapeHtml(moneyCell(summary.pending))}</strong></p>
+       <p class="card-line"><span>Estimated</span><strong>${escapeHtml(moneyCell(summary.estimated))}</strong></p>
+       <p class="card-line"><span>Net this month</span><strong>${escapeHtml(moneyCell(summary.net))}</strong></p>
+       <p class="note">Freshness: ${escapeHtml(summary.moneyFreshness || "UNKNOWN")} · Estimated separate — never mixed into settled.</p>
+       <p class="card-actions"><a href="/reports?period=TODAY">Today's Report</a> · <a href="/reports?period=THIS_MONTH">This Month</a></p>`;
 
-  const goalBody = activeGoal
-    ? (() => {
-        const p = goalProgress(activeGoal);
-        const pace = computeGoalPace(activeGoal);
-        return `<p class="card-line"><span>Target</span><strong>${escapeHtml(String(p.target))}</strong></p>
+  const goalBody = summary.activeGoal
+    ? `<p class="card-line"><span>Target</span><strong>${escapeHtml(String(summary.activeGoal.target))}</strong></p>
+          <p class="card-line"><span>Settled actual</span><strong>${escapeHtml(String(summary.activeGoal.settled))}</strong></p>
+          <p class="card-line"><span>Progress</span><strong>${escapeHtml(String(summary.activeGoal.progress))}%</strong></p>
+          <p class="card-line"><span>Pace</span><strong>${escapeHtml(summary.activeGoal.pace)}</strong></p>
+          <p class="note">${escapeHtml(summary.activeGoal.name)} · spend authority ${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"}</p>`
+    : activeGoal
+      ? (() => {
+          const p = goalProgress(activeGoal);
+          const pace = computeGoalPace(activeGoal);
+          return `<p class="card-line"><span>Target</span><strong>${escapeHtml(String(p.target))}</strong></p>
           <p class="card-line"><span>Settled actual</span><strong>${escapeHtml(String(p.actualSettled))}</strong></p>
           <p class="card-line"><span>Pending</span><strong>${escapeHtml(String(p.pending))}</strong></p>
           <p class="card-line"><span>Estimated</span><strong>${escapeHtml(String(p.estimated))}</strong></p>
           <p class="card-line"><span>Remaining</span><strong>${escapeHtml(String(p.remainingGap))}</strong></p>
           <p class="card-line"><span>Pace</span><strong>${escapeHtml(pace.paceStatus)}</strong></p>
           <p class="note">${escapeHtml(activeGoal.goalName)} · ${p.progressPct}% · spend authority ${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"}</p>`;
-      })()
-    : `<p class="empty-state">No active money goal</p>
+        })()
+      : `<p class="empty-state">No active money goal</p>
        <p class="note"><a href="/money-goals">Create a goal</a></p>`;
 
-  const workingTask = tasks.find((t) => t.workflowState === "WORKING");
+  const workingTask =
+    (summary.rickCurrentWork && summary.rickCurrentWork[0]) ||
+    tasks.find((t) => t.workflowState === "WORKING");
   const rickTaskLine = workingTask
     ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(workingTask.title)}</strong></p>`
     : `<p class="card-line"><span>Task</span><strong>none</strong></p>`;
+
+  const attentionBadges = (summary.attention || []).length
+    ? (summary.attention || [])
+        .slice(0, 8)
+        .map((a) => badge(attentionLabel(a), attentionBadgeKind(a.kind)))
+        .join(" ")
+    : `<span class="note">No attention badges</span>`;
+
+  const providerStrip = (summary.providerHealth || []).length
+    ? `<div class="provider-health-strip">${(summary.providerHealth || [])
+        .map((h) => {
+          const kind =
+            h.health === "HEALTHY" || h.health === "CONNECTED"
+              ? "ok"
+              : h.health === "ERROR" || h.health === "STALE"
+                ? "bad"
+                : h.health === "PARTIAL" || h.health === "WAITING_FOR_HUMAN"
+                  ? "warn"
+                  : "neutral";
+          return badge(`${h.providerId}: ${h.health}`, kind);
+        })
+        .join(" ")}</div>`
+    : `<p class="note">No provider health rows</p>`;
 
   const activity = listActivity(5);
   const activityHtml = activity.length
@@ -159,7 +212,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
 
   const topApprovalHtml = topApproval
     ? `<p class="card-line"><span>Top</span><strong>${escapeHtml(topApproval.what)}</strong></p>
-       <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}</p>`
+       <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}${topApproval.urgency ? ` · ${escapeHtml(topApproval.urgency)}` : ""}</p>`
     : `<p class="note">Nothing waiting</p>`;
 
   const checkTs = new Date().toISOString();
@@ -180,7 +233,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     <article class="dash-card">
       <h2>Goal</h2>
       ${goalBody}
-      <p class="card-actions"><a href="/money-goals">Goals</a></p>
+      <p class="card-actions"><a href="/money-goals">Goals</a> · <a href="/reports?period=THIS_MONTH&type=GOAL">Goal report</a></p>
     </article>
 
     <article class="dash-card">
@@ -226,6 +279,17 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="card-actions"><a href="/system">System</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
     </article>
   </div>
+
+  <section class="dash-card">
+    <h2>Attention</h2>
+    <p>${attentionBadges}</p>
+  </section>
+
+  <section class="dash-card">
+    <h2>Provider health</h2>
+    ${providerStrip}
+    <p class="card-actions"><a href="/income">Income providers</a></p>
+  </section>
 
   <section class="dash-card">
     <h2>Top projects</h2>

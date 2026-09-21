@@ -1,5 +1,5 @@
 /**
- * Control Center Stage B/C — Rick chat adapter.
+ * Control Center Stage B/C/E — Rick chat adapter.
  * Ollama Cloud glm-5.3. Chat ≠ sensitive authority. No raw secrets in context.
  */
 import { getDbInternal, getSchemaVersion } from "./db.js";
@@ -10,12 +10,21 @@ import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
 import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
-import { countWaitingApprovals } from "./approvals-inbox.js";
+import { countWaitingApprovals, listHumanAttentionItems } from "./approvals-inbox.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
 import { listActiveGoalPace, buildDeepGoalStrategy } from "./goal-pace.js";
 import { listProjectOverviews } from "./projects-view.js";
 import { buildSyncRepairView } from "./sync-components.js";
+import {
+  buildExecutiveReport,
+  buildGoalPerformanceReport,
+  buildProjectComparison,
+  buildHomeBusinessSummary,
+} from "./reporting-engine.js";
+import { listProviderHealth } from "./provider-payload.js";
+import { prepareNextStepForProject } from "./prepared-actions.js";
+import { getTaskExecutionReadiness } from "./task-readiness.js";
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -24,13 +33,14 @@ export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
 export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
 export const RICK_CHAT_MODEL = "glm-5.3";
 export const RICK_CHAT_CONTEXT_SOURCE =
-  "CC snapshot (tasks/projects/goals/approvals/income summary/NS) + user message; no secrets";
+  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
 export const CHAT_CONTEXT_CONTAINS_RAW_SECRETS = false;
 export const RAW_PROVIDER_SECRETS_IN_CHAT_CONTEXT = false;
 export const CHAT_TASK_CREATION_USES_CANONICAL_TASK_STORE = true;
 export const CHAT_TASK_CREATION_BYPASSES_AUTHORITY = false;
 export const CHAT_CAN_BYPASS_AUTHORITY = false;
+export const CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = false;
 
 const CLOUD_BASE = "https://ollama.com/v1";
 const DEFAULT_THREAD = "cc_chat_primary";
@@ -99,6 +109,168 @@ function insertMessage(threadId, role, content, meta = null) {
     .get(id);
 }
 
+function fmtMoney(v) {
+  return v == null ? "NO DATA" : String(v);
+}
+
+/**
+ * Deterministic local report answers — no LLM, no invented cash.
+ * @param {string} text
+ * @returns {string|null}
+ */
+export function tryLocalReportAnswer(text) {
+  const t = String(text || "").trim().toLowerCase();
+  if (!t) return null;
+
+  if (/prepare\s+(the\s+)?next\s+step/i.test(t) || /prepare next step/i.test(t)) {
+    if (CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION) {
+      throw new Error("CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION must be NO");
+    }
+    const projects = listProjectOverviews().projects || [];
+    const project = projects[0]?.projectKey || projects[0]?.projectId || null;
+    const tasks = listManagedTasks({});
+    const ready = tasks.find(
+      (x) => x.workflowState === "READY" && x.authorityClass !== "REQUIRES_APPROVAL",
+    );
+    const prepared = prepareNextStepForProject({
+      project: project || ready?.projectId || null,
+      taskId: ready?.id || null,
+      sensitive: false,
+    });
+    return (
+      `Prepared next ordinary step (NOT executed). ` +
+      `Packet ${prepared.packet.actionId} status=${prepared.packet.status} ` +
+      `type=${prepared.packet.actionType} target=${prepared.packet.target}. ` +
+      `CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION=NO — sensitive external actions are never executed from chat.`
+    );
+  }
+
+  if (
+    /today('?s)?\s+(business\s+)?report/i.test(t) ||
+    /business report\s+today/i.test(t) ||
+    /^today'?s report/.test(t)
+  ) {
+    const r = buildExecutiveReport("TODAY");
+    return [
+      `Today's business report (${r.bounds.start}):`,
+      `Settled: ${fmtMoney(r.actualSettledMoney)}`,
+      `Pending: ${fmtMoney(r.pending)}`,
+      `Estimated: ${fmtMoney(r.estimated)}`,
+      `Net: ${fmtMoney(r.netProfit)}`,
+      `Needs Michael: ${(r.needsMichael || []).map((n) => n.title).join("; ") || "none"}`,
+      `Providers: ${(r.providerHealth || []).map((h) => `${h.providerId}:${h.health}`).join(", ") || "—"}`,
+    ].join("\n");
+  }
+
+  if (
+    /this month('?s)?\s+(business\s+)?report/i.test(t) ||
+    /monthly\s+(business\s+)?report/i.test(t) ||
+    /business report\s+(for\s+)?this month/i.test(t)
+  ) {
+    const r = buildExecutiveReport("THIS_MONTH");
+    return [
+      `This month business report (${r.bounds.start} → ${r.bounds.end}):`,
+      `Settled: ${fmtMoney(r.actualSettledMoney)}`,
+      `Pending: ${fmtMoney(r.pending)}`,
+      `Estimated: ${fmtMoney(r.estimated)}`,
+      `Net: ${fmtMoney(r.netProfit)}`,
+      `Income label: ${r.incomeAggregateLabel}`,
+    ].join("\n");
+  }
+
+  if (/settled\s+(revenue|income|money).*(this\s+)?month|how much.*(settled|made).*(this\s+)?month/i.test(t)) {
+    const r = buildExecutiveReport("THIS_MONTH");
+    return `Settled revenue this month: ${fmtMoney(r.actualSettledMoney)} (pending/estimated not counted as settled).`;
+  }
+
+  if (/pending\s+(income|revenue|money)/i.test(t)) {
+    const home = buildHomeBusinessSummary();
+    return `Pending income: ${fmtMoney(home.pending)} (pending ≠ settled actual).`;
+  }
+
+  if (/project comparison|compare projects|which project.*(best|better)/i.test(t)) {
+    const cmp = buildProjectComparison("THIS_MONTH");
+    if (cmp.status === "INSUFFICIENT_DATA") {
+      return `INSUFFICIENT_DATA — ${cmp.reason}. No deceptive best-project score.`;
+    }
+    return [
+      "Project comparison (no ranked best-project score):",
+      ...(cmp.rows || []).map(
+        (row) =>
+          `${row.project}: settled=${row.settledRevenue} net=${row.netProfit ?? "—"} throughput=${row.taskThroughput ?? "—"}`,
+      ),
+    ].join("\n");
+  }
+
+  if (/goal pace|how('?s| is) (my |the )?goal|pace (status|of)/i.test(t)) {
+    const g = buildGoalPerformanceReport();
+    if (!(g.goals || []).length) return "No active money goals.";
+    return (g.goals || [])
+      .map(
+        (row) =>
+          `${row.goalName}: ${row.PACE_STATUS} settled=${fmtMoney(row.SETTLED_ACTUAL)}/${fmtMoney(row.TARGET)} required/day=${row.REQUIRED_PACE} actual/day=${row.ACTUAL_PACE}`,
+      )
+      .join("\n");
+  }
+
+  if (/what needs (my )?approval|what needs me|approvals? (waiting|needed|pending)/i.test(t)) {
+    const items = listHumanAttentionItems().filter(
+      (i) =>
+        i.status === "WAITING_FOR_YOU" ||
+        i.status === "PENDING" ||
+        i.status === "PARKED_HUMAN" ||
+        i.actions?.approve,
+    );
+    if (!items.length) return "Nothing currently needs your approval.";
+    return items
+      .slice(0, 8)
+      .map(
+        (i) =>
+          `• ${i.what} [${i.urgency || "LOW"}] — ${i.why} (bound: ${i.boundTarget || i.boundTo})`,
+      )
+      .join("\n");
+  }
+
+  if (/stale provider|provider.*(stale|error|health)|which providers/i.test(t)) {
+    const health = listProviderHealth();
+    const stale = health.filter(
+      (h) => h.health === "STALE" || h.health === "ERROR" || h.health === "WAITING_FOR_HUMAN",
+    );
+    if (!stale.length) {
+      return `Provider health: ${health.map((h) => `${h.providerId}:${h.health}`).join(", ") || "none"}`;
+    }
+    return stale
+      .map(
+        (h) =>
+          `${h.providerId}: ${h.health} freshness=${h.freshness} lastSuccess=${h.lastSuccessfulSync || "—"} error=${h.currentError || "none"}`,
+      )
+      .join("\n");
+  }
+
+  if (/next allowed (ordinary )?work|what can (i|rick) (do|work)|ordinary work/i.test(t)) {
+    const tasks = listManagedTasks({});
+    const lines = [];
+    for (const task of tasks.slice(0, 12)) {
+      try {
+        const r = getTaskExecutionReadiness(task.id);
+        if (
+          r.NEXT_ALLOWED_ACTION &&
+          r.NEXT_ALLOWED_ACTION !== "NONE" &&
+          r.NEXT_ALLOWED_ACTION !== "WAITING_FOR_MICHAEL"
+        ) {
+          lines.push(`${task.title}: ${r.NEXT_ALLOWED_ACTION}`);
+        }
+      } catch {
+        /* skip */
+      }
+    }
+    if (!lines.length) return "No ordinary next-allowed work found right now.";
+    return ["Next allowed ordinary work:", ...lines.slice(0, 8)].join("\n");
+  }
+
+  return null;
+}
+
 function buildContextSystem() {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
@@ -110,6 +282,7 @@ function buildContextSystem() {
   let providerLine = "—";
   let projectLine = "—";
   let systemLine = "UNKNOWN";
+  let reportLine = "—";
   try {
     tasks = listManagedTasks({}).slice(0, 8);
     const sources = listIncomeSources();
@@ -145,6 +318,8 @@ function buildContextSystem() {
     systemLine = (sync.components || [])
       .map((c) => `${c.id}:${c.state}`)
       .join(", ");
+    const exec = buildExecutiveReport("THIS_MONTH");
+    reportLine = `month settled=${fmtMoney(exec.actualSettledMoney)} pending=${fmtMoney(exec.pending)} net=${fmtMoney(exec.netProfit)} needsMichael=${(exec.needsMichael || []).length}`;
   } catch {
     /* schema mid-boot */
   }
@@ -158,7 +333,8 @@ function buildContextSystem() {
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
     "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, provider write, or deploy authority.",
-    "CHAT_CAN_BYPASS_AUTHORITY = NO. If Michael asks for sensitive work, require Approvals / human gate.",
+    "CHAT_CAN_BYPASS_AUTHORITY = NO. CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = NO.",
+    "If Michael asks for sensitive work, require Approvals / human gate. Prepare ≠ execute.",
     "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED / NOT_AVAILABLE when unknown.",
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
@@ -174,6 +350,7 @@ function buildContextSystem() {
     `Income summary: ${incomeLabel}`,
     `Active goal: ${goalLine}`,
     `Goal pace: ${paceLine}`,
+    `Report summary: ${reportLine}`,
     `Providers: ${providerLine}`,
     `Projects: ${projectLine}`,
     `System components: ${systemLine}`,
@@ -331,11 +508,34 @@ export async function sendRickChat(opts) {
     };
   }
 
+  // Stage E: answer report questions locally before LLM (and when Ollama unavailable)
+  const localAnswer = tryLocalReportAnswer(text);
+  if (localAnswer) {
+    const msg = insertMessage(threadId, "assistant", localAnswer, {
+      localReport: true,
+      grantsAuthority: false,
+      executedSensitive: false,
+    });
+    recordActivity({
+      kind: "chat_local_report",
+      summary: "Rick answered a local report/prepare question without LLM execution",
+    });
+    return {
+      ok: true,
+      connection: chatConnectionStatus().status,
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      localReport: true,
+    };
+  }
+
   const conn = chatConnectionStatus();
   if (conn.status !== "READY") {
     const reply =
       "RICK CONNECTION UNAVAILABLE — Ollama Cloud is not configured in this Control Center process. " +
-      "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat.";
+      "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat. " +
+      "For business numbers ask: today's report, this month report, settled revenue, pending income, goal pace, what needs approval, stale providers, or next allowed ordinary work.";
     const msg = insertMessage(threadId, "assistant", reply, {
       connectionUnavailable: true,
     });

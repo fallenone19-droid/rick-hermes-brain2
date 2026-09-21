@@ -1,5 +1,5 @@
 /**
- * Stage D read-only data export — authenticated routes only; no secrets.
+ * Stage D/E read-only data export — authenticated routes only; no secrets.
  */
 import { listIncomeSources, listManualIncomeEntries, aggregateIncome } from "./income-providers.js";
 import { listMoneyGoals } from "./money-goals.js";
@@ -7,6 +7,12 @@ import { listManagedTasks } from "./task-mgmt.js";
 import { listProjectAnalytics } from "./project-analytics.js";
 import { listActivity } from "./activity.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
+import {
+  buildExecutiveReport,
+  buildGoalPerformanceReport,
+  buildProjectPerformanceReport,
+  getReconciliationDetails,
+} from "./reporting-engine.js";
 
 export const DATA_EXPORT_AVAILABLE = true;
 export const DATA_EXPORT_CONTAINS_RAW_SECRETS = false;
@@ -19,6 +25,10 @@ const KINDS = new Set([
   "project_metrics",
   "activity",
   "provider_matrix",
+  "executive_report",
+  "goal_report",
+  "project_report",
+  "reconciliation",
 ]);
 
 function stripSecrets(obj) {
@@ -35,7 +45,7 @@ function stripSecrets(obj) {
   return obj;
 }
 
-export function buildExportPayload(kind) {
+export function buildExportPayload(kind, opts = {}) {
   if (!KINDS.has(kind)) throw new Error("unsupported export kind");
   let data;
   if (kind === "income_summary") {
@@ -97,6 +107,33 @@ export function buildExportPayload(kind) {
       generatedAt: new Date().toISOString(),
       events: listActivity({ limit: 200 }),
     };
+  } else if (kind === "executive_report") {
+    data = {
+      kind,
+      generatedAt: new Date().toISOString(),
+      report: buildExecutiveReport(opts.period || "THIS_MONTH"),
+    };
+  } else if (kind === "goal_report") {
+    data = {
+      kind,
+      generatedAt: new Date().toISOString(),
+      report: buildGoalPerformanceReport(opts.goalId),
+    };
+  } else if (kind === "project_report") {
+    data = {
+      kind,
+      generatedAt: new Date().toISOString(),
+      report: buildProjectPerformanceReport(
+        opts.projectKey || opts.project || "",
+        opts.period || "THIS_MONTH",
+      ),
+    };
+  } else if (kind === "reconciliation") {
+    data = {
+      kind,
+      generatedAt: new Date().toISOString(),
+      rows: getReconciliationDetails(),
+    };
   } else {
     data = {
       kind,
@@ -121,8 +158,8 @@ export function toCsv(rows, columns) {
   return [header, ...lines].join("\n");
 }
 
-export function exportAs(kind, format = "json") {
-  const payload = buildExportPayload(kind);
+export function exportAs(kind, format = "json", opts = {}) {
+  const payload = buildExportPayload(kind, opts);
   if (format === "json") {
     return {
       contentType: "application/json; charset=utf-8",
@@ -153,6 +190,27 @@ export function exportAs(kind, format = "json") {
       taskId: e.task_id || e.taskId,
     }));
     columns = ["eventId", "kind", "summary", "status", "createdAt", "projectId", "taskId"];
+  } else if (kind === "reconciliation") {
+    rows = (payload.rows || []).map((r) => ({
+      source: r.source,
+      period: r.period,
+      amount: r.amount,
+      dataClass: r.dataClass,
+      fetchedAt: r.fetchedAt,
+      isCurrent: r.isCurrent,
+      wasManual: r.wasManual,
+      revised: r.revised,
+    }));
+    columns = [
+      "source",
+      "period",
+      "amount",
+      "dataClass",
+      "fetchedAt",
+      "isCurrent",
+      "wasManual",
+      "revised",
+    ];
   } else {
     // flatten summary objects to single-row csv
     rows = [{ payload: JSON.stringify(payload) }];

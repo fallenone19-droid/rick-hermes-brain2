@@ -419,4 +419,64 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 7,
+    name: "007_stage_e_ops",
+    up(db) {
+      // Additive columns on prepared_action_packets for v2
+      for (const [col, typ] of [
+        ["authority_class", "TEXT"],
+        ["approval_requirements_json", "TEXT"],
+        ["bound_approval_ids_json", "TEXT"],
+        ["material_fingerprint", "TEXT"],
+      ]) {
+        try {
+          db.exec(`ALTER TABLE prepared_action_packets ADD COLUMN ${col} ${typ};`);
+        } catch {
+          /* exists */
+        }
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS provider_revenue_records (
+          record_id TEXT PRIMARY KEY,
+          provider_id TEXT NOT NULL,
+          stable_key TEXT NOT NULL,
+          period TEXT NOT NULL,
+          amount REAL,
+          currency TEXT,
+          data_class TEXT NOT NULL,
+          validation_status TEXT NOT NULL,
+          freshness TEXT NOT NULL,
+          fetched_at TEXT NOT NULL,
+          revised_at TEXT,
+          is_current INTEGER NOT NULL DEFAULT 1,
+          account_label TEXT,
+          detail_json TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_provider_rev_stable
+          ON provider_revenue_records (provider_id, stable_key);
+
+        CREATE INDEX IF NOT EXISTS idx_provider_rev_period
+          ON provider_revenue_records (provider_id, period, is_current);
+
+        CREATE TABLE IF NOT EXISTS report_snapshots (
+          snapshot_id TEXT PRIMARY KEY,
+          report_id TEXT NOT NULL,
+          report_type TEXT NOT NULL,
+          period TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          data_as_of TEXT NOT NULL,
+          source_summary_json TEXT,
+          result_json TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_report_snapshots_type
+          ON report_snapshots (report_type, created_at);
+      `);
+    },
+  },
 ];
