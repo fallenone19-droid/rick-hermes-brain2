@@ -1,5 +1,6 @@
 /**
- * Stage D task execution readiness — readiness ≠ authority.
+ * Stage D/E task execution readiness — readiness ≠ authority.
+ * Stage E: NEXT_ALLOWED_ACTION + packet linkage.
  */
 import { getManagedTask, listTaskTransitions } from "./task-mgmt.js";
 import { listBoundApprovals } from "./bound-approvals.js";
@@ -33,6 +34,7 @@ export function getTaskExecutionReadiness(taskId) {
       preconditions: [],
       prReview: null,
       nextStep: "Create or locate the task",
+      NEXT_ALLOWED_ACTION: "CREATE_OR_LOCATE",
       grantsAuthority: false,
     };
   }
@@ -61,9 +63,6 @@ export function getTaskExecutionReadiness(taskId) {
 
   const pendingApprovals = bound.filter((a) => a.status === "PENDING");
   const approved = bound.filter((a) => a.status === "APPROVED");
-  const stale = bound.filter(
-    (a) => a.status === "STALE" || a.status === "REAPPROVAL_REQUIRED" || a.status === "EXPIRED",
-  );
 
   let readiness = "READY";
   if (task.workflowState === "DONE" || task.workflowState === "CANCELLED") {
@@ -71,7 +70,8 @@ export function getTaskExecutionReadiness(taskId) {
   } else if (task.workflowState === "RECONCILE_REQUIRED") {
     readiness = "RECONCILE_REQUIRED";
   } else if (task.workflowState === "BLOCKED" || blockers.length) {
-    readiness = task.workflowState === "WAITING_FOR_YOU" ? "WAITING_FOR_APPROVAL" : "BLOCKED";
+    readiness =
+      task.workflowState === "WAITING_FOR_YOU" ? "WAITING_FOR_APPROVAL" : "BLOCKED";
   } else if (task.authorityClass === "REQUIRES_APPROVAL" && pendingApprovals.length) {
     readiness = "WAITING_FOR_APPROVAL";
   } else if (task.authorityClass === "REQUIRES_APPROVAL" && approved.length === 0) {
@@ -85,11 +85,39 @@ export function getTaskExecutionReadiness(taskId) {
   if (!READINESS.has(readiness)) readiness = "NOT_EXECUTABLE";
 
   let nextStep = "Continue ordinary allowed work";
-  if (readiness === "WAITING_FOR_APPROVAL") nextStep = "Michael reviews bound approval";
-  else if (readiness === "BLOCKED") nextStep = "Clear blocker or mark reconcile";
-  else if (readiness === "RECONCILE_REQUIRED") nextStep = "Reconcile before continuing";
-  else if (readiness === "COMPLETE") nextStep = "No further execution";
-  else if (readiness === "NOT_EXECUTABLE") nextStep = "Move to READY when authorized";
+  /** @type {string} */
+  let NEXT_ALLOWED_ACTION = "CONTINUE_ORDINARY_WORK";
+  if (task.workflowState === "WAITING_FOR_YOU" || readiness === "WAITING_FOR_APPROVAL") {
+    nextStep = "Michael reviews bound approval";
+    NEXT_ALLOWED_ACTION = "WAITING_FOR_MICHAEL";
+  } else if (readiness === "BLOCKED") {
+    nextStep = "Clear blocker or mark reconcile";
+    NEXT_ALLOWED_ACTION = "CLEAR_BLOCKER";
+  } else if (readiness === "RECONCILE_REQUIRED") {
+    nextStep = "Reconcile before continuing";
+    NEXT_ALLOWED_ACTION = "RECONCILE";
+  } else if (readiness === "COMPLETE") {
+    nextStep = "No further execution";
+    NEXT_ALLOWED_ACTION = "NONE";
+  } else if (readiness === "NOT_EXECUTABLE") {
+    nextStep = "Move to READY when authorized";
+    NEXT_ALLOWED_ACTION = "MOVE_TO_READY";
+  } else if (task.workflowState === "BACKLOG" || task.workflowState === "IDEA") {
+    NEXT_ALLOWED_ACTION = "MOVE_TO_READY";
+  } else if (task.workflowState === "READY") {
+    NEXT_ALLOWED_ACTION = "START_WORKING";
+  } else if (task.workflowState === "WORKING") {
+    NEXT_ALLOWED_ACTION = "SUBMIT_FOR_REVIEW";
+  } else if (task.workflowState === "REVIEW") {
+    NEXT_ALLOWED_ACTION = "MARK_DONE_OR_REWORK";
+  }
+
+  const packetLinkage = packets.map((p) => ({
+    actionId: p.actionId,
+    status: p.status,
+    actionType: p.actionType,
+    boundApprovalIds: p.boundApprovalIds || (p.approvalId ? [p.approvalId] : []),
+  }));
 
   return {
     taskId,
@@ -98,18 +126,19 @@ export function getTaskExecutionReadiness(taskId) {
     authorityClass: task.authorityClass,
     requiredApprovals:
       task.authorityClass === "REQUIRES_APPROVAL"
-        ? ["Bound approval for sensitive work"]
+        ? ["bound approval for sensitive work"]
         : [],
     currentApprovals: bound.map((a) => ({
       approvalId: a.approvalId,
       status: a.status,
       actionType: a.actionType,
     })),
-    preparedPackets: packets.map((p) => ({
-      actionId: p.actionId,
-      status: p.status,
-      actionType: p.actionType,
-    })),
+    preparedPackets: packetLinkage,
+    TASK_ACTION_APPROVAL_LINK: {
+      task: taskId,
+      preparedActions: packetLinkage.map((p) => p.actionId),
+      approvals: bound.map((a) => a.approvalId),
+    },
     blockers,
     preconditions: [
       `workflow=${task.workflowState}`,
@@ -125,6 +154,7 @@ export function getTaskExecutionReadiness(taskId) {
       reviewId: task.reviewId || "—",
     },
     nextStep,
+    NEXT_ALLOWED_ACTION,
     grantsAuthority: false,
     recentTransitions: (() => {
       try {

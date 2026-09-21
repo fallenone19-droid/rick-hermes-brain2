@@ -217,11 +217,24 @@ export async function syncProvider(sourceId, opts = {}) {
       });
       // Provenance rows (schema v6+) — amounts stay NOT_AVAILABLE when unknown
       if (getSchemaVersion() >= 6) {
-        for (const [fieldName, dataClass] of [
-          ["settledRevenue", "SETTLED"],
-          ["pendingRevenue", "PENDING"],
-          ["estimatedRevenue", "ESTIMATED"],
+        for (const [fieldName, dataClass, topLevel] of [
+          ["settledRevenue", "SETTLED", result.actualSettled],
+          ["pendingRevenue", "PENDING", result.pending],
+          ["estimatedRevenue", "ESTIMATED", result.estimated],
         ]) {
+          const metric = result.metrics?.[fieldName];
+          const amount =
+            metric && typeof metric.value === "number" && Number.isFinite(metric.value)
+              ? metric.value
+              : typeof topLevel === "number" && Number.isFinite(topLevel)
+                ? topLevel
+                : null;
+          const availability =
+            amount == null
+              ? metric?.availability === "NOT_AVAILABLE" || amount == null
+                ? "NOT_AVAILABLE"
+                : "AVAILABLE"
+              : "AVAILABLE";
           try {
             recordMetricProvenance({
               sourceProvider: sourceId,
@@ -232,8 +245,8 @@ export async function syncProvider(sourceId, opts = {}) {
               freshness: result.freshness || "FRESH",
               dataClass,
               fieldName,
-              amount: null,
-              availability: "NOT_AVAILABLE",
+              amount,
+              availability,
             });
           } catch {
             /* provenance optional if mid-migration */
@@ -241,6 +254,62 @@ export async function syncProvider(sourceId, opts = {}) {
         }
       }
     });
+
+    // Stage E: upsert provider revenue when schema>=7 and amounts are numeric.
+    // NOT_AVAILABLE stays null — never invent zeros. Dynamic import avoids cycle.
+    if (getSchemaVersion() >= 7) {
+      let upsertProviderRevenueRecord;
+      try {
+        ({ upsertProviderRevenueRecord } = await import("./provider-reconciliation.js"));
+      } catch (err) {
+        recordActivity({
+          kind: "provider_failure",
+          summary: `Provider reconciliation module load failed: ${sourceId}`,
+          detail: { syncId, sourceId, error: String(err.message || err).slice(0, 200) },
+        });
+      }
+      if (upsertProviderRevenueRecord) {
+        for (const [fieldName, dataClass, topLevel] of [
+          ["settledRevenue", "SETTLED", result.actualSettled],
+          ["pendingRevenue", "PENDING", result.pending],
+          ["estimatedRevenue", "ESTIMATED", result.estimated],
+        ]) {
+          const metric = result.metrics?.[fieldName];
+          let amount = null;
+          if (metric && typeof metric.value === "number" && Number.isFinite(metric.value)) {
+            amount = metric.value;
+          } else if (typeof topLevel === "number" && Number.isFinite(topLevel)) {
+            amount = topLevel;
+          }
+          if (amount == null) continue;
+          try {
+            upsertProviderRevenueRecord({
+              providerId: sourceId,
+              period: result.periodCovered || "THIS_MONTH",
+              fetchedAt: finishedAt,
+              amount,
+              currency: result.currency || ux.currency || "USD",
+              dataClass,
+              freshness: result.freshness || "FRESH",
+              availability: "AVAILABLE",
+              accountLabel: ux.accountLabel,
+              externalId: `${fieldName}:${result.periodCovered || "THIS_MONTH"}`,
+            });
+          } catch (err) {
+            recordActivity({
+              kind: "provider_failure",
+              summary: `Provider revenue upsert failed: ${sourceId} ${fieldName}`,
+              detail: {
+                syncId,
+                sourceId,
+                fieldName,
+                error: String(err.message || err).slice(0, 200),
+              },
+            });
+          }
+        }
+      }
+    }
     recordActivity({
       kind: "income_sync_succeeded",
       summary: `Provider sync succeeded: ${sourceId}${result.isDemo ? " (DEMO DATA)" : ""}`,
@@ -274,6 +343,11 @@ export async function syncProvider(sourceId, opts = {}) {
     recordActivity({
       kind: "income_sync_failed",
       summary: `Provider sync failed: ${sourceId}`,
+      detail: { syncId, sourceId, error: msg },
+    });
+    recordActivity({
+      kind: "provider_failure",
+      summary: `Provider sync failure: ${sourceId}`,
       detail: { syncId, sourceId, error: msg },
     });
     throw new Error(`PROVIDER SYNC FAILED: ${msg}`);

@@ -1,5 +1,5 @@
 /**
- * Stage B/C destination pages — chat/tasks/income/goals/approvals/activity/projects/sync.
+ * Stage B/C/E destination pages — chat/tasks/income/goals/approvals/activity/projects/sync/reports.
  */
 import { escapeHtml } from "./html.js";
 import { emptyState, kvTable } from "./layout.js";
@@ -53,6 +53,17 @@ import { computeGoalPace, buildDeepGoalStrategy, FORECAST_PRESENTED_AS_GUARANTEE
 import { getProjectAnalytics } from "./project-analytics.js";
 import { getTaskExecutionReadiness } from "./task-readiness.js";
 import { listBoundApprovals } from "./bound-approvals.js";
+import { listProviderHealth, freshnessLabel } from "./provider-payload.js";
+import {
+  buildExecutiveReport,
+  buildProjectPerformanceReport,
+  buildGoalPerformanceReport,
+  buildProjectComparison,
+  getReconciliationDetails,
+  REPORT_PERIODS,
+} from "./reporting-engine.js";
+import { listReportSnapshots } from "./report-snapshots.js";
+import { getSchemaVersion } from "./db.js";
 
 /** Friendly lifecycle button labels for ALLOWED_TRANSITIONS targets. */
 const TRANSITION_LABELS = {
@@ -168,17 +179,25 @@ export function tasksHubPageHtml(opts = {}) {
   ).join("");
   const list = tasks.length
     ? tasks
-        .map(
-          (t) => `<div class="item" id="${escapeHtml(t.id)}">
+        .map((t) => {
+          let nextAllowed = "—";
+          try {
+            const readiness = getTaskExecutionReadiness(t.id);
+            nextAllowed = readiness.NEXT_ALLOWED_ACTION || readiness.nextStep || "—";
+          } catch {
+            nextAllowed = "—";
+          }
+          return `<div class="item" id="${escapeHtml(t.id)}">
       <div class="id">${escapeHtml(t.id)}</div>
       <strong>${escapeHtml(t.title)}</strong>
       <p>${escapeHtml(t.workflowState)} · ${escapeHtml(t.priority)} · ${escapeHtml(t.authorityClass)}</p>
+      <p class="note">NEXT_ALLOWED_ACTION: <strong>${escapeHtml(nextAllowed)}</strong></p>
       <p class="note">${escapeHtml(t.description || t.notes || "").slice(0, 200)}</p>
       <p class="note">Created ${escapeHtml(t.createdAt)} · Updated ${escapeHtml(t.updatedAt)}
       ${t.approvalRequired ? " · <span class=\"warn\">WAITING FOR YOU</span>" : ""}</p>
       ${taskTransitionFormsHtml(t, csrf)}
-    </div>`,
-        )
+    </div>`;
+        })
         .join("")
     : emptyState("No tasks yet — create one below.");
 
@@ -304,6 +323,20 @@ export function incomePageHtml(opts = {}) {
   const sources = listIncomeSources();
   const agg = aggregateIncome(sources);
   const matrix = buildProviderCapabilityMatrix();
+  const healthRows = (() => {
+    try {
+      return listProviderHealth();
+    } catch {
+      return [];
+    }
+  })();
+  const reconciliation = (() => {
+    try {
+      return getReconciliationDetails();
+    } catch {
+      return [];
+    }
+  })();
   const csrf = opts.csrf || "";
   const flash = opts.flash
     ? `<div class="banner" role="status">${escapeHtml(opts.flash)}</div>`
@@ -312,7 +345,17 @@ export function incomePageHtml(opts = {}) {
   const rows = matrix
     .map((m) => {
       const s = sources.find((x) => x.sourceId === m.providerId) || {};
+      const h = healthRows.find((x) => x.providerId === m.providerId) || {};
       const actions = m.actions || {};
+      const healthStatus = h.health || m.status || "UNKNOWN";
+      const healthKind =
+        healthStatus === "HEALTHY" || healthStatus === "CONNECTED"
+          ? "ok"
+          : healthStatus === "ERROR" || healthStatus === "STALE"
+            ? "bad"
+            : healthStatus === "PARTIAL" || healthStatus === "WAITING_FOR_HUMAN"
+              ? "warn"
+              : "neutral";
       const setup =
         m.setupInstructions?.humanConfigurationRequired
           ? `<div class="warn" role="status">
@@ -339,15 +382,22 @@ export function incomePageHtml(opts = {}) {
         <p class="note">Manual fallback: ${m.manualFallbackAvailable ? "YES" : "NO"} · MANUAL≠provider-verified: ${MANUAL_COUNTS_AS_PROVIDER_VERIFIED ? "YES" : "NO"}</p>
         <p class="note">${escapeHtml(m.connectionNote || "")}</p>
       </details>`;
+      const freshness =
+        h.freshness ||
+        s.freshness ||
+        freshnessLabel(h.lastSuccessfulSync, {
+          connected: Boolean(h.connectionStatus === "CONNECTED" || s.connectionStatus === "CONNECTED"),
+        });
       return `<article class="item provider-card" aria-label="${escapeHtml(m.providerName)}">
       <div class="id">${escapeHtml(m.providerId)}</div>
       <strong>${escapeHtml(m.providerName)}</strong>
-      <p><span class="badge">${escapeHtml(m.status)}</span>
+      <p><span class="badge ${healthKind === "ok" ? "ok" : healthKind === "warn" ? "warn" : healthKind === "bad" ? "bad" : ""}">${escapeHtml(healthStatus)}</span>
          ${m.providerCategory === "manual" ? `<span class="badge ok">MANUAL</span>` : ""}</p>
-      <p class="card-line"><span>Account</span><strong>${escapeHtml(String(m.accountLabel || "—"))}</strong></p>
-      <p class="card-line"><span>Scopes</span><strong>${escapeHtml(m.scopeSummary || "—")}</strong></p>
+      <p class="card-line"><span>Account</span><strong>${escapeHtml(String(h.accountLabel || m.accountLabel || "—"))}</strong></p>
+      <p class="card-line"><span>Scopes</span><strong>${escapeHtml(h.scopeSummary || m.scopeSummary || "—")}</strong></p>
       <p class="note">Settled: ${escapeHtml(String(s.actualSettled ?? "NOT_AVAILABLE"))} · Pending: ${escapeHtml(String(s.pending ?? "NOT_AVAILABLE"))} · Estimated: ${escapeHtml(String(s.estimated ?? "NOT_AVAILABLE"))}</p>
-      <p class="note">Last sync: ${escapeHtml(String(s.lastSync || "—"))} · Freshness: ${escapeHtml(String(s.freshness || "UNKNOWN"))}</p>
+      <p class="note">Last sync attempt: ${escapeHtml(String(h.lastAttempt || s.lastSync || "—"))} · Last success: ${escapeHtml(String(h.lastSuccessfulSync || "—"))}</p>
+      <p class="note">Freshness: ${escapeHtml(String(freshness))} · Current error: ${escapeHtml(String(h.currentError || "none"))}</p>
       ${setup}
       <div class="btn-row">${connectBtn}${syncForm}</div>
       ${details}
@@ -362,6 +412,23 @@ export function incomePageHtml(opts = {}) {
         )
         .join("")
     : emptyState("No manual entries yet.");
+
+  const reconRows = reconciliation.length
+    ? reconciliation
+        .map(
+          (r) => `<tr>
+        <td>${escapeHtml(String(r.source))}</td>
+        <td>${escapeHtml(String(r.period))}</td>
+        <td>${escapeHtml(r.amount == null ? "NOT_AVAILABLE" : String(r.amount))}</td>
+        <td>${escapeHtml(String(r.dataClass))}</td>
+        <td>${escapeHtml(String(r.fetchedAt || "—"))}</td>
+        <td>${r.isCurrent ? "YES" : "NO"}</td>
+        <td>${r.wasManual ? "YES" : "NO"}</td>
+        <td>${r.revised ? `YES${r.revisedAt ? ` (${escapeHtml(String(r.revisedAt))})` : ""}` : "NO"}</td>
+      </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="8">${getSchemaVersion() < 7 ? "Schema &lt; 7 — reconciliation unavailable" : "No provider revenue records yet"}</td></tr>`;
 
   return `<div class="page-shell">
   ${flash}
@@ -383,8 +450,20 @@ export function incomePageHtml(opts = {}) {
           ])
         : ""
     }
+    <p class="card-actions"><a href="/reports?period=THIS_MONTH">This Month report</a> · <a href="/export?kind=reconciliation&format=json">Export reconciliation</a></p>
   </div>
   <div class="list" role="list">${rows}</div>
+  <section class="dash-card">
+    <h2>Provider reconciliation</h2>
+    <p class="note">Plain-English source of truth for provider revenue records. Estimated never counts as settled.</p>
+    <table class="kv">
+      <thead><tr>
+        <th>Source</th><th>Period</th><th>Amount</th><th>Class</th>
+        <th>Fetched</th><th>Current?</th><th>Manual?</th><th>Revised?</th>
+      </tr></thead>
+      <tbody>${reconRows}</tbody>
+    </table>
+  </section>
   <section class="dash-card">
     <h2>Add MANUAL income</h2>
     <form method="post" action="/income/manual" class="form">
@@ -402,7 +481,7 @@ export function incomePageHtml(opts = {}) {
     <p class="note">MANUAL entries are not provider-verified. Never paste provider secrets here.</p>
   </section>
   <section class="dash-card"><h2>Recent MANUAL entries</h2><div class="list">${entryList}</div></section>
-  <p class="card-actions"><a href="/export?kind=income_summary&format=json">Export income JSON</a> · <a href="/export?kind=manual_income&format=csv">Export MANUAL CSV</a></p>
+  <p class="card-actions"><a href="/export?kind=income_summary&format=json">Export income JSON</a> · <a href="/export?kind=manual_income&format=csv">Export MANUAL CSV</a> · <a href="/export?kind=executive_report&format=json">Export executive report</a></p>
 </div>`;
 }
 
@@ -627,7 +706,32 @@ export function multiAiLockedPageHtml() {
 }
 
 export function approvalsInboxPageHtml(opts = {}) {
-  const items = listHumanAttentionItems();
+  const filter = opts.filter || {};
+  let items = listHumanAttentionItems();
+  if (filter.project) {
+    items = items.filter(
+      (i) => String(i.project || "").toLowerCase() === String(filter.project).toLowerCase(),
+    );
+  }
+  if (filter.status) {
+    items = items.filter(
+      (i) => String(i.status || "").toUpperCase() === String(filter.status).toUpperCase(),
+    );
+  }
+  if (filter.authorityClass) {
+    items = items.filter(
+      (i) =>
+        String(i.authorityClass || "").toUpperCase() ===
+        String(filter.authorityClass).toUpperCase(),
+    );
+  }
+  if (filter.actionType) {
+    items = items.filter(
+      (i) =>
+        String(i.actionType || i.authorityClass || "").toUpperCase() ===
+        String(filter.actionType).toUpperCase(),
+    );
+  }
   const csrf = opts.csrf || "";
   const flash = opts.flash
     ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
@@ -668,24 +772,31 @@ export function approvalsInboxPageHtml(opts = {}) {
           } else {
             actionHtml = `<span class="note">No safe approve action for this item</span>`;
           }
-          return `<article class="dash-card">
-        <h2>${escapeHtml(i.what)}</h2>
-        <p><span class="badge warn">${escapeHtml(i.status)}</span></p>
+          const urgencyKind =
+            i.urgency === "HIGH" ? "bad" : i.urgency === "MEDIUM" ? "warn" : "neutral";
+          return `<article class="dash-card" id="${escapeHtml(i.id)}">
+        <h2>WHAT NEEDS ME: ${escapeHtml(i.what)}</h2>
+        <p><span class="badge warn">${escapeHtml(i.status)}</span>
+           <span class="badge ${urgencyKind === "bad" ? "bad" : urgencyKind === "warn" ? "warn" : ""}">${escapeHtml(i.urgency || "LOW")}</span>
+           ${i.stale ? `<span class="badge bad">STALE</span>` : ""}</p>
         ${kvTable([
-          ["Why", i.why],
-          ["What Rick wants", i.whatRickWants],
-          ["Bound to", i.boundTo],
-          ["Costs money", yesNo(i.costsMoney)],
-          ["Publishes", yesNo(i.publishes)],
-          ["Changes security", yesNo(i.changesSecurity)],
-          ["Reversible", yesNo(i.reversible)],
-          ["Requested by", i.requestedBy],
+          ["WHY", i.why],
+          ["Urgency", i.urgency],
           ["Project", i.project],
           ["Task", i.task],
+          ["Action", i.actionType || i.whatRickWants],
+          ["Bound to", i.boundTarget || i.boundTo],
+          ["Will happen", i.willHappen],
+          ["Will NOT", i.willNotHappen],
+          ["Spend?", yesNo(i.costsMoney)],
+          ["Publish?", yesNo(i.publishes)],
+          ["Security?", yesNo(i.changesSecurity)],
+          ["Stale?", yesNo(i.stale)],
+          ["What Rick wants", i.whatRickWants],
+          ["Requested by", i.requestedBy],
           ["Authority class", i.authorityClass],
           ["Risk", i.risk],
-          ["Will happen", i.willHappen],
-          ["Will NOT happen", i.willNotHappen],
+          ["Reversible", yesNo(i.reversible)],
           ["Blocker", i.blocker],
           ["Created", i.createdAt],
         ])}
@@ -696,13 +807,213 @@ export function approvalsInboxPageHtml(opts = {}) {
         .join("")
     : emptyState("Nothing needing Michael right now.");
 
+  const projectVal = escapeHtml(String(filter.project || ""));
+  const statusVal = escapeHtml(String(filter.status || ""));
+  const authVal = escapeHtml(String(filter.authorityClass || ""));
+  const actionVal = escapeHtml(String(filter.actionType || ""));
+
   return `<div class="page-shell">
   ${flash}
   <header class="page-hero">
     <h1>Approvals</h1>
     <p class="lede">Human-attention inbox. GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = NO. Approval ≠ authority.</p>
   </header>
+  <section class="dash-card">
+    <h2>Filter</h2>
+    <form method="get" action="/approvals" class="form inline">
+      <label>Project <input name="project" value="${projectVal}" maxlength="80"/></label>
+      <label>Status <input name="status" value="${statusVal}" maxlength="40" placeholder="PENDING / WAITING_FOR_YOU"/></label>
+      <label>Authority class <input name="authority_class" value="${authVal}" maxlength="60"/></label>
+      <label>Action type <input name="action_type" value="${actionVal}" maxlength="60"/></label>
+      <button type="submit">Apply</button>
+      <a class="btn" href="/approvals">Clear</a>
+    </form>
+  </section>
   <div class="dash-grid" style="grid-template-columns:1fr">${cards}</div>
+</div>`;
+}
+
+/**
+ * Stage E reports page — Today's / This Month / Project / Goal.
+ */
+export function reportsPageHtml(opts = {}) {
+  const csrf = opts.csrf || "";
+  const flash = opts.flash
+    ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
+    : "";
+  const rawPeriod = String(opts.period || "TODAY").toUpperCase();
+  const period = REPORT_PERIODS.includes(rawPeriod)
+    ? rawPeriod
+    : rawPeriod === "MONTH"
+      ? "THIS_MONTH"
+      : "TODAY";
+  const reportType = String(opts.type || opts.reportType || "EXECUTIVE").toUpperCase();
+  const projectKey = opts.projectKey || opts.project || "";
+  const goalId = opts.goalId || "";
+
+  let title = "Business Report";
+  let bodyHtml = "";
+  try {
+    if (reportType === "PROJECT" && projectKey) {
+      title = `Project Report · ${projectKey}`;
+      const r = buildProjectPerformanceReport(projectKey, period);
+      if (r.insufficientData || r.status === "NO_DATA") {
+        bodyHtml = emptyState(r.message || "NO DATA / INSUFFICIENT_DATA");
+      } else {
+        bodyHtml = kvTable([
+          ["Project", r.project],
+          ["Period", r.period],
+          ["Settled", r.settledRevenue == null ? "NO DATA" : String(r.settledRevenue)],
+          ["Pending", r.pending == null ? "NO DATA" : String(r.pending)],
+          ["Estimated", r.estimated == null ? "NO DATA" : String(r.estimated)],
+          ["Expenses", r.expenses == null ? "NO DATA" : String(r.expenses)],
+          ["Net", r.net == null ? "NO DATA" : String(r.net)],
+          ["Tasks working", String(r.tasksWorking ?? 0)],
+          ["Tasks blocked", String(r.tasksBlocked ?? 0)],
+          ["Goal pace", r.goalPace?.paceStatus || "—"],
+          ["Next allowed", (r.nextAllowedWork || []).map((a) => a.title || a).join("; ") || "—"],
+        ]);
+      }
+    } else if (reportType === "GOAL") {
+      title = "Goal Report";
+      const r = buildGoalPerformanceReport(goalId || undefined);
+      bodyHtml = (r.goals || []).length
+        ? `<div class="list">${r.goals
+            .map(
+              (g) => `<div class="item">
+            <strong>${escapeHtml(g.goalName)}</strong>
+            <p class="note">Target ${escapeHtml(String(g.TARGET))} · Settled ${escapeHtml(String(g.SETTLED_ACTUAL))} · Pace ${escapeHtml(g.PACE_STATUS)}</p>
+            <p class="note">Required/day ${escapeHtml(String(g.REQUIRED_PACE))} · Actual/day ${escapeHtml(String(g.ACTUAL_PACE))} · Days left ${escapeHtml(String(g.DAYS_REMAINING))}</p>
+          </div>`,
+            )
+            .join("")}</div>`
+        : emptyState("No active goals.");
+    } else if (reportType === "COMPARISON") {
+      title = "Project Comparison";
+      const r = buildProjectComparison(period);
+      if (r.status === "INSUFFICIENT_DATA") {
+        bodyHtml = `<p class="empty-state">INSUFFICIENT_DATA</p><p class="note">${escapeHtml(r.reason || "")}</p>`;
+      } else {
+        bodyHtml = `<table class="kv"><thead><tr><th>Project</th><th>Settled</th><th>Net</th><th>Throughput</th><th>Blocked</th></tr></thead><tbody>${(
+          r.rows || []
+        )
+          .map(
+            (row) => `<tr>
+            <td>${escapeHtml(row.project)}</td>
+            <td>${escapeHtml(String(row.settledRevenue))}</td>
+            <td>${escapeHtml(String(row.netProfit ?? "—"))}</td>
+            <td>${escapeHtml(String(row.taskThroughput ?? "—"))}</td>
+            <td>${escapeHtml(String(row.blockedWork ?? "—"))}</td>
+          </tr>`,
+          )
+          .join("")}</tbody></table>
+          <p class="note">${escapeHtml(r.note || "")}</p>`;
+      }
+    } else {
+      title = period === "TODAY" ? "Today's Report" : `Executive Report · ${period}`;
+      const r = buildExecutiveReport(period);
+      bodyHtml = kvTable([
+        ["Period", `${r.period} (${r.bounds.start} → ${r.bounds.end})`],
+        ["Settled", r.actualSettledMoney == null ? "NO DATA" : String(r.actualSettledMoney)],
+        ["Pending", r.pending == null ? "NO DATA" : String(r.pending)],
+        ["Estimated", r.estimated == null ? "NO DATA" : String(r.estimated)],
+        ["Expenses", r.knownExpenses == null ? "NO DATA" : String(r.knownExpenses)],
+        ["Net", r.netProfit == null ? "NO DATA" : String(r.netProfit)],
+        [
+          "Goals on pace",
+          (r.goalsOnPace || []).map((g) => `${g.goalName}:${g.paceStatus}`).join("; ") || "—",
+        ],
+        [
+          "Needs Michael",
+          (r.needsMichael || []).map((n) => n.title).join("; ") || "none",
+        ],
+        [
+          "Rick working on",
+          (r.rickWorkingOn || []).map((t) => t.title).join("; ") || "none",
+        ],
+        [
+          "Next allowed",
+          (r.nextAllowedActions || []).map((t) => t.title).join("; ") || "none",
+        ],
+        [
+          "Providers",
+          (r.providerHealth || []).map((h) => `${h.providerId}:${h.health}`).join("; ") || "—",
+        ],
+      ]);
+    }
+  } catch (e) {
+    bodyHtml = `<p class="warn">${escapeHtml(String(e.message || e))}</p>`;
+  }
+
+  let snapshots = [];
+  try {
+    if (getSchemaVersion() >= 7) snapshots = listReportSnapshots(null, 10);
+  } catch {
+    snapshots = [];
+  }
+  const snapList = snapshots.length
+    ? snapshots
+        .map(
+          (s) =>
+            `<div class="item"><strong>${escapeHtml(s.REPORT_TYPE)}</strong> · ${escapeHtml(s.PERIOD)} · ${escapeHtml(s.CREATED_AT)} <span class="note">${escapeHtml(s.snapshotId)}</span></div>`,
+        )
+        .join("")
+    : emptyState("No report snapshots yet (evidence only — never overrides live canon).");
+
+  const periodOpts = REPORT_PERIODS.filter((p) => p !== "CUSTOM")
+    .map(
+      (p) =>
+        `<option value="${p}"${p === period ? " selected" : ""}>${p.replace(/_/g, " ")}</option>`,
+    )
+    .join("");
+
+  return `<div class="page-shell">
+  ${flash}
+  <header class="page-hero">
+    <h1>${escapeHtml(title)}</h1>
+    <p class="lede">Derived from Control Center canon only. No fake financial data. Snapshots are evidence — they do not override live data.</p>
+  </header>
+  <section class="dash-card">
+    <h2>Choose report</h2>
+    <form method="get" action="/reports" class="form inline">
+      <label>Period <select name="period">${periodOpts}</select></label>
+      <label>Type
+        <select name="type">
+          <option value="EXECUTIVE"${reportType === "EXECUTIVE" ? " selected" : ""}>Executive</option>
+          <option value="GOAL"${reportType === "GOAL" ? " selected" : ""}>Goal</option>
+          <option value="PROJECT"${reportType === "PROJECT" ? " selected" : ""}>Project</option>
+          <option value="COMPARISON"${reportType === "COMPARISON" ? " selected" : ""}>Comparison</option>
+        </select>
+      </label>
+      <label>Project key <input name="project" value="${escapeHtml(projectKey)}" maxlength="80" placeholder="for PROJECT type"/></label>
+      <label>Goal id <input name="goal_id" value="${escapeHtml(goalId)}" maxlength="80" placeholder="optional"/></label>
+      <button type="submit">View</button>
+    </form>
+    <p class="card-actions">
+      <a href="/reports?period=TODAY">Today's Report</a> ·
+      <a href="/reports?period=THIS_MONTH">This Month</a> ·
+      <a href="/reports?period=THIS_MONTH&type=GOAL">Goals</a> ·
+      <a href="/reports?period=THIS_MONTH&type=COMPARISON">Compare projects</a>
+    </p>
+  </section>
+  <section class="dash-card">
+    <h2>Live report</h2>
+    ${bodyHtml}
+  </section>
+  <section class="dash-card">
+    <h2>Save snapshot</h2>
+    <form method="post" action="/reports/snapshot" class="form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="report_type" value="${escapeHtml(reportType === "COMPARISON" ? "COMPARISON" : reportType === "GOAL" ? "GOAL" : reportType === "PROJECT" ? "PROJECT" : "EXECUTIVE")}"/>
+      <input type="hidden" name="period" value="${escapeHtml(period)}"/>
+      <input type="hidden" name="project_key" value="${escapeHtml(projectKey)}"/>
+      <input type="hidden" name="goal_id" value="${escapeHtml(goalId)}"/>
+      <button class="primary" type="submit">Create report snapshot</button>
+    </form>
+    <p class="note">Snapshot is historical evidence only (REPORT_SNAPSHOT_OVERRIDES_LIVE_CANON = NO).</p>
+  </section>
+  <section class="dash-card"><h2>Recent snapshots</h2><div class="list">${snapList}</div></section>
+  <p class="card-actions"><a href="/export?kind=executive_report&format=json">Export executive JSON</a> · <a href="/income">Income</a> · <a href="/">Home</a></p>
 </div>`;
 }
 
@@ -750,7 +1061,11 @@ export function projectsHubPageHtml(opts = {}) {
 }
 
 export function projectDetailPageHtml(keyOrId, opts = {}) {
-  const p = getProjectOverview(keyOrId);
+  const key =
+    typeof keyOrId === "object" && keyOrId
+      ? keyOrId.projectKey || keyOrId.key || keyOrId.projectId || ""
+      : keyOrId;
+  const p = getProjectOverview(key);
   if (!p) {
     return `<div class="page-shell">
   <header class="page-hero"><h1>Project</h1></header>
@@ -792,6 +1107,8 @@ export function projectDetailPageHtml(keyOrId, opts = {}) {
         .join("")
     : emptyState("No approvals needed.");
 
+  const reportHref = `/reports?period=THIS_MONTH&type=PROJECT&project=${encodeURIComponent(p.projectKey || key || "")}`;
+
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>${escapeHtml(p.projectName)}</h1>
@@ -813,6 +1130,7 @@ export function projectDetailPageHtml(keyOrId, opts = {}) {
         ["Expenses", p.expenses != null ? String(p.expenses) : "—"],
         ["Net (settled)", p.net != null ? String(p.net) : "—"],
       ])}
+      <p class="card-actions"><a href="${reportHref}">Project report</a></p>
     </article>
     <article class="dash-card">
       <h2>Goal progress</h2>
@@ -829,7 +1147,7 @@ export function projectDetailPageHtml(keyOrId, opts = {}) {
     <h2>Recent activity</h2>
     <ul class="timeline">${activity}</ul>
   </section>
-  <p class="card-actions"><a href="/projects">All projects</a> · <a href="/tasks">Tasks</a> · <a href="/income">Income</a></p>
+  <p class="card-actions"><a href="/projects">All projects</a> · <a href="${reportHref}">Project report</a> · <a href="/tasks">Tasks</a> · <a href="/income">Income</a></p>
 </div>`;
 }
 

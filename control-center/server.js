@@ -111,6 +111,7 @@ import {
   approvalsInboxPageHtml,
   projectsHubPageHtml,
   projectDetailPageHtml,
+  reportsPageHtml,
 } from "./lib/stage-a-pages.js";
 import { sendRickChat } from "./lib/rick-chat.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
@@ -119,6 +120,12 @@ import { syncProvider } from "./lib/provider-sync.js";
 import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
 import { recordApprovalDecision } from "./lib/bound-approvals.js";
 import { exportAs } from "./lib/data-export.js";
+import { createReportSnapshot } from "./lib/report-snapshots.js";
+import {
+  buildExecutiveReport,
+  buildGoalPerformanceReport,
+  buildProjectPerformanceReport,
+} from "./lib/reporting-engine.js";
 
 loadEnvFile();
 runMigrations();
@@ -628,11 +635,38 @@ function jobsPage(req, res) {
 }
 
 function approvalsPage(req, res, flash) {
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   page(
     req,
     res,
     "Approvals",
-    approvalsInboxPageHtml({ csrf: getCsrf(req), flash }),
+    approvalsInboxPageHtml({
+      csrf: getCsrf(req),
+      flash,
+      filter: {
+        project: u.searchParams.get("project") || undefined,
+        status: u.searchParams.get("status") || undefined,
+        authorityClass: u.searchParams.get("authority_class") || undefined,
+        actionType: u.searchParams.get("action_type") || undefined,
+      },
+    }),
+  );
+}
+
+function reportsPage(req, res, flash) {
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  page(
+    req,
+    res,
+    "Reports",
+    reportsPageHtml({
+      csrf: getCsrf(req),
+      flash,
+      period: u.searchParams.get("period") || "TODAY",
+      type: u.searchParams.get("type") || "EXECUTIVE",
+      projectKey: u.searchParams.get("project") || "",
+      goalId: u.searchParams.get("goal_id") || "",
+    }),
   );
 }
 
@@ -646,7 +680,7 @@ function projectsHubPage(req, res, flash) {
 }
 
 function projectDetailPage(req, res, key) {
-  page(req, res, "Project", projectDetailPageHtml({ projectKey: key }));
+  page(req, res, "Project", projectDetailPageHtml(key));
 }
 
 function reviewPage(req, res) {
@@ -1291,13 +1325,99 @@ const server = http.createServer(async (req, res) => {
     try {
       const kind = String(url.searchParams.get("kind") || "income_summary");
       const format = String(url.searchParams.get("format") || "json");
-      const out = exportAs(kind, format);
+      const out = exportAs(kind, format, {
+        period: url.searchParams.get("period") || undefined,
+        projectKey: url.searchParams.get("project") || undefined,
+        goalId: url.searchParams.get("goal_id") || undefined,
+      });
       res.writeHead(200, {
         "Content-Type": out.contentType,
         "Content-Disposition": `attachment; filename="${out.filename}"`,
         "Cache-Control": "no-store",
       });
       res.end(out.body);
+    } catch (e) {
+      send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
+    }
+    return;
+  }
+  if (p === "/reports" && method === "GET") return reportsPage(req, res);
+  if (p === "/reports/snapshot" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const reportType = String(body.report_type || "EXECUTIVE").toUpperCase();
+      const period = body.period || "THIS_MONTH";
+      const snap = createReportSnapshot(reportType, {
+        period,
+        projectKey: body.project_key || undefined,
+        goalId: body.goal_id || undefined,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "REPORT_SNAPSHOT_CREATE",
+        target: snap.snapshotId,
+        detail: reportType,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      page(
+        req,
+        res,
+        "Reports",
+        reportsPageHtml({
+          csrf: getCsrf(req),
+          flash: `Snapshot ${snap.snapshotId} saved (evidence only)`,
+          period,
+          type: reportType,
+          projectKey: body.project_key || "",
+          goalId: body.goal_id || "",
+        }),
+      );
+    } catch (e) {
+      page(
+        req,
+        res,
+        "Reports",
+        reportsPageHtml({
+          csrf: getCsrf(req),
+          flash: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+          period: body.period || "THIS_MONTH",
+          type: body.report_type || "EXECUTIVE",
+          projectKey: body.project_key || "",
+          goalId: body.goal_id || "",
+        }),
+      );
+    }
+    return;
+  }
+  if (p === "/reports/executive" && method === "GET") {
+    try {
+      const period = String(url.searchParams.get("period") || "THIS_MONTH");
+      const report = buildExecutiveReport(period);
+      send(res, 200, "application/json; charset=utf-8", JSON.stringify(report, null, 2));
+    } catch (e) {
+      send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
+    }
+    return;
+  }
+  if (p === "/reports/goal" && method === "GET") {
+    try {
+      const report = buildGoalPerformanceReport(url.searchParams.get("goal_id") || undefined);
+      send(res, 200, "application/json; charset=utf-8", JSON.stringify(report, null, 2));
+    } catch (e) {
+      send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
+    }
+    return;
+  }
+  if (p === "/reports/project" && method === "GET") {
+    try {
+      const report = buildProjectPerformanceReport(
+        url.searchParams.get("project") || "",
+        url.searchParams.get("period") || "THIS_MONTH",
+      );
+      send(res, 200, "application/json; charset=utf-8", JSON.stringify(report, null, 2));
     } catch (e) {
       send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
     }
