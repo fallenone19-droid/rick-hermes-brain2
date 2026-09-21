@@ -198,8 +198,9 @@ async function main() {
       exactDiff,
     );
   const noFalsePass =
-    !/^\+.*MULTI_AGENT_SYSTEM_COMPLETION\s*=\s*["']?PASS\b/m.test(exactDiff) &&
-    /MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS"/.test(exactDiff);
+    !/^\+.*\bMULTI_AGENT_SYSTEM_COMPLETION\b\s*=\s*["']?PASS\b/m.test(
+      exactDiff,
+    ) && /MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS"/.test(exactDiff);
   const noMergeCred = !changedFiles.some((f) =>
     f.includes("origin-merge-auth"),
   );
