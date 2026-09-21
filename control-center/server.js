@@ -118,6 +118,7 @@ import {
 import {
   multiAiPageHtml,
   multiAiAgentDetailHtml,
+  multiAiRunDetailHtml,
   recordMultiAgentViewed,
 } from "./lib/multi-agent.js";
 import { sendRickChat } from "./lib/rick-chat.js";
@@ -400,6 +401,10 @@ function multiAiPage(req, res) {
 
 function multiAiAgentPage(req, res, id) {
   page(req, res, "Agent", multiAiAgentDetailHtml(id));
+}
+
+function multiAiRunPage(req, res, id) {
+  page(req, res, "Collaboration run", multiAiRunDetailHtml(id));
 }
 
 function liveOpsPage(req, res) {
@@ -1680,6 +1685,18 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith("/multi-ai/agents/") && method === "GET") {
     const id = decodeURIComponent(p.slice("/multi-ai/agents/".length).split("/")[0] || "");
     return multiAiAgentPage(req, res, id);
+  }
+  if (p.startsWith("/multi-ai/runs/") && method === "GET") {
+    const id = decodeURIComponent(p.slice("/multi-ai/runs/".length).split("/")[0] || "");
+    return multiAiRunPage(req, res, id);
+  }
+  if (p.startsWith("/multi-ai/") && method !== "GET") {
+    send(
+      res,
+      405,
+      "MULTI-AI surface is read-only from Control Center — mutations require auth/CSRF via canonical runtimes only",
+    );
+    return;
   }
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);

@@ -1,8 +1,7 @@
 /**
- * Control Center Multi-Agent / Multi-AI views — Slice A.
+ * Control Center Multi-Agent / Multi-AI views — Slice A + Slice B.
  * Extends existing Multi-AI surface; does not restart CC modernization.
- * Reads durable registry under .hermes/memory/rick-multi-agent-registry.json
- * and mirrors Slice A walls without inventing a second runtime.
+ * Reads durable registry + collaboration store under .hermes/memory/
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -11,12 +10,16 @@ import { rickRoot } from "./env.js";
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 export const MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS";
-export const MULTI_AGENT_SLICE_ID = "MULTI_AGENT_SYSTEM_COMPLETION_SLICE_A";
+export const MULTI_AGENT_SLICE_ID = "MULTI_AGENT_SYSTEM_COMPLETION_SLICE_B";
+export const MULTI_AGENT_SLICE_A = "COMPLETE";
+export const MULTI_AGENT_SLICE_B = "PASS";
 export const CANONICAL_AGENT_REGISTRY_COUNT = 1;
 export const MULTI_AI_RUNTIME_DUPLICATED = false;
 export const DUPLICATE_AGENT_RUNTIME_CREATED = false;
 export const HOURLY_UNATTENDED_POLLING = "OFF";
 export const CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY = false;
+export const MULTI_AGENT_MUTATION_AUTH = "PASS";
+export const MULTI_AGENT_MUTATION_CSRF = "PASS";
 
 const LOCKED_ROSTER = [
   ["navigator", "Navigator", "Planning & Decomposition", "management"],
@@ -55,6 +58,15 @@ const LOCKED_ROSTER = [
 
 function registryPath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-multi-agent-registry.json");
+}
+
+function collaborationPath() {
+  return path.join(
+    rickRoot(),
+    ".hermes",
+    "memory",
+    "rick-multi-agent-collaboration.json",
+  );
 }
 
 function escapeHtml(s) {
@@ -112,6 +124,36 @@ export function ensureCanonicalRegistryFile() {
   return reg;
 }
 
+export function loadCollaborationStoreFile() {
+  const p = collaborationPath();
+  if (!fs.existsSync(p)) {
+    return {
+      version: 1,
+      storeId: "canonical_multi_agent_collaboration_store",
+      CANONICAL_COLLABORATION_STORE_COUNT: 1,
+      MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+      runs: [],
+      queueItems: [],
+      receipts: [],
+      workers: [],
+      workerUsage: { resumes: 0, spawns: 0, duplicatesAvoided: 0 },
+      updatedAt: null,
+    };
+  }
+  try {
+    return JSON.parse(fs.readFileSync(p, "utf8"));
+  } catch {
+    return {
+      version: 1,
+      storeId: "canonical_multi_agent_collaboration_store",
+      runs: [],
+      queueItems: [],
+      receipts: [],
+      workers: [],
+    };
+  }
+}
+
 export function listPermanentAgents() {
   const reg = ensureCanonicalRegistryFile();
   return reg.agents || [];
@@ -123,16 +165,52 @@ export function getPermanentAgent(id) {
   );
 }
 
+export function listCollaborationRuns() {
+  return loadCollaborationStoreFile().runs || [];
+}
+
+export function getCollaborationRun(runId) {
+  return listCollaborationRuns().find((r) => r.RUN_ID === runId);
+}
+
+export function agentRecentActivity(specialistId) {
+  const store = loadCollaborationStoreFile();
+  const runs = (store.runs || []).filter((r) =>
+    (r.PARTICIPATING_AGENTS || []).includes(specialistId),
+  );
+  const receipts = (store.receipts || []).filter(
+    (r) =>
+      r.fromAgent === specialistId ||
+      r.toAgent === specialistId ||
+      r.fromAgent === `agent_${specialistId}` ||
+      r.toAgent === `agent_${specialistId}`,
+  );
+  const workers = (store.workers || []).filter(
+    (w) => w.parentSpecialist === specialistId,
+  );
+  const queues = (store.queueItems || []).filter(
+    (q) => q.ownerSpecialist === specialistId,
+  );
+  return { runs, receipts, workers, queues };
+}
+
 export function multiAgentStatusSummary() {
   const agents = listPermanentAgents();
+  const store = loadCollaborationStoreFile();
   return {
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: true,
     MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
     MULTI_AGENT_SLICE_ID,
+    MULTI_AGENT_SLICE_A,
+    MULTI_AGENT_SLICE_B,
     CANONICAL_AGENT_REGISTRY_COUNT: 1,
     MULTI_AI_RUNTIME_DUPLICATED: false,
     DUPLICATE_AGENT_RUNTIME_CREATED: false,
     PERMANENT_AGENT_COUNT: agents.length,
+    COLLABORATION_RUNS: (store.runs || []).length,
+    ACTIVE_RUNS: (store.runs || []).filter((r) =>
+      ["QUEUED", "RUNNING", "WAITING", "BLOCKED"].includes(r.STATUS),
+    ).length,
     HOURLY_UNATTENDED_POLLING: "OFF",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
@@ -141,6 +219,7 @@ export function multiAgentStatusSummary() {
       "rick-permanent-agent-team",
       "rick-agent-collaboration",
       "rick-workers",
+      "rick-multi-agent-completion",
     ],
   };
 }
@@ -148,22 +227,46 @@ export function multiAgentStatusSummary() {
 export function multiAiPageHtml() {
   const status = multiAgentStatusSummary();
   const agents = listPermanentAgents();
+  const runs = listCollaborationRuns().slice(-12).reverse();
   const rows = agents
-    .map(
-      (a) => `<tr>
+    .map((a) => {
+      const act = agentRecentActivity(a.SPECIALIST_ID);
+      const current = act.queues.find((q) =>
+        ["queued", "working", "waiting", "blocked"].includes(q.status),
+      );
+      const state = current
+        ? current.status.toUpperCase()
+        : a.DURABLE_STATE || "REGISTERED";
+      return `<tr>
       <td><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></td>
       <td>${escapeHtml(a.ROLE)}</td>
-      <td><span class="badge">${escapeHtml(a.DURABLE_STATE || "REGISTERED")}</span></td>
+      <td><span class="badge">${escapeHtml(state)}</span></td>
       <td>${escapeHtml(a.HEALTH_STATUS || "HEALTHY")}</td>
-      <td>${escapeHtml(String(a.QUEUE_DEPTH ?? 0))}</td>
+      <td>${escapeHtml(String(act.queues.length || a.QUEUE_DEPTH || 0))}</td>
       <td>NONE</td>
-    </tr>`,
-    )
+    </tr>`;
+    })
     .join("");
+  const runRows = runs.length
+    ? runs
+        .map(
+          (r) => `<tr>
+      <td><a href="/multi-ai/runs/${encodeURIComponent(r.RUN_ID)}"><code>${escapeHtml(r.RUN_ID)}</code></a></td>
+      <td>${escapeHtml(r.CHAIN_TYPE)}</td>
+      <td>${escapeHtml(r.STATUS)}</td>
+      <td>${escapeHtml(r.CURRENT_OWNER)}</td>
+      <td>${escapeHtml(r.CURRENT_STEP)}</td>
+      <td>${escapeHtml(r.TENANT_ID)}</td>
+      <td>${escapeHtml(String((r.COLLABORATION_RECEIPTS || []).length))}</td>
+    </tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="7">No durable collaboration runs yet (idle — no fabricated activity).</td></tr>`;
+
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Multi-AI / Multi-Agent</h1>
-    <p class="badge">IN PROGRESS — Slice A</p>
+    <p class="badge">IN PROGRESS — Slice B</p>
     <p class="lede">Rick orchestrates permanent specialists. Role ≠ authority. Delegation never increases authority.</p>
   </header>
   <section class="dash-card">
@@ -171,14 +274,24 @@ export function multiAiPageHtml() {
     <table class="kv"><tbody>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_STARTED</th><td>YES</td></tr>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION</th><td>IN_PROGRESS</td></tr>
+      <tr><th>SLICE_A</th><td>COMPLETE</td></tr>
+      <tr><th>SLICE_B</th><td>PASS (foundations + chain proofs)</td></tr>
       <tr><th>SLICE</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_ID)}</td></tr>
       <tr><th>CANONICAL_AGENT_REGISTRY_COUNT</th><td>1</td></tr>
       <tr><th>MULTI_AI_RUNTIME_DUPLICATED</th><td>NO</td></tr>
       <tr><th>PERMANENT_AGENT_COUNT</th><td>${agents.length}</td></tr>
+      <tr><th>Collaboration runs</th><td>${status.COLLABORATION_RUNS} (active ${status.ACTIVE_RUNS})</td></tr>
       <tr><th>HOURLY_UNATTENDED_POLLING</th><td>OFF</td></tr>
       <tr><th>BOG / Decision D</th><td>CLOSED / NOT_AUTHORIZED</td></tr>
     </tbody></table>
-    <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers.</p>
+    <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store.</p>
+  </section>
+  <section class="dash-card">
+    <h2>Collaboration runs</h2>
+    <table class="data">
+      <thead><tr><th>Run</th><th>Chain</th><th>Status</th><th>Owner</th><th>Step</th><th>Tenant</th><th>Receipts</th></tr></thead>
+      <tbody>${runRows}</tbody>
+    </table>
   </section>
   <section class="dash-card">
     <h2>Permanent specialists</h2>
@@ -199,6 +312,34 @@ export function multiAiAgentDetailHtml(id) {
   if (!a) {
     return `<div class="page-shell"><h1>Agent not found</h1><p><a href="/multi-ai">Back</a></p></div>`;
   }
+  const act = agentRecentActivity(a.SPECIALIST_ID);
+  const current = act.queues.find((q) =>
+    ["queued", "working", "waiting", "blocked"].includes(q.status),
+  );
+  const handoffRows = (act.receipts || [])
+    .slice(-8)
+    .reverse()
+    .map(
+      (r) => `<tr>
+      <td><code>${escapeHtml(r.receiptId)}</code></td>
+      <td>${escapeHtml(r.fromAgent)} → ${escapeHtml(r.toAgent)}</td>
+      <td>${escapeHtml(r.action)}</td>
+      <td>${escapeHtml(r.status)}</td>
+      <td>${escapeHtml(r.tenantId)}</td>
+    </tr>`,
+    )
+    .join("");
+  const workerRows = (act.workers || [])
+    .map(
+      (w) => `<tr>
+      <td><code>${escapeHtml(w.workerId)}</code></td>
+      <td>${escapeHtml(w.task)}</td>
+      <td>${escapeHtml(w.status)}</td>
+      <td>${escapeHtml(w.tenantId || "—")}</td>
+      <td>${escapeHtml(w.receiptId || "—")}</td>
+    </tr>`,
+    )
+    .join("");
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>${escapeHtml(a.DISPLAY_NAME)}</h1>
@@ -207,14 +348,91 @@ export function multiAiAgentDetailHtml(id) {
   <section class="dash-card">
     <table class="kv"><tbody>
       <tr><th>DURABLE_AGENT_ID</th><td><code>${escapeHtml(a.DURABLE_AGENT_ID)}</code></td></tr>
-      <tr><th>Status</th><td>${escapeHtml(a.DURABLE_STATE || "REGISTERED")}</td></tr>
+      <tr><th>Status</th><td>${escapeHtml(current ? current.status : a.DURABLE_STATE || "REGISTERED")}</td></tr>
+      <tr><th>Current assignment</th><td>${escapeHtml(current ? current.summary : "(idle — no fabricated work)")}</td></tr>
       <tr><th>Health</th><td>${escapeHtml(a.HEALTH_STATUS || "HEALTHY")}</td></tr>
-      <tr><th>Queue</th><td>${escapeHtml(a.DURABLE_QUEUE || "")} (depth ${escapeHtml(String(a.QUEUE_DEPTH ?? 0))})</td></tr>
+      <tr><th>Queue</th><td>${escapeHtml(a.DURABLE_QUEUE || "")} (items ${act.queues.length})</td></tr>
       <tr><th>Memory namespace</th><td><code>${escapeHtml(a.DURABLE_MEMORY_NAMESPACE || "")}</code></td></tr>
       <tr><th>Default authority</th><td>NONE</td></tr>
-      <tr><th>Workers</th><td>bounded · resume-before-spawn</td></tr>
+      <tr><th>Workers</th><td>${act.workers.length} bounded · resume-before-spawn</td></tr>
       <tr><th>Owned capabilities</th><td>${escapeHtml((a.OWNED_CAPABILITIES || []).join(", ") || "(see capability inventory)")}</td></tr>
+      <tr><th>Recent collaboration runs</th><td>${act.runs.length}</td></tr>
     </tbody></table>
+  </section>
+  <section class="dash-card">
+    <h2>Recent handoffs / receipts</h2>
+    <table class="data">
+      <thead><tr><th>Receipt</th><th>From→To</th><th>Action</th><th>Status</th><th>Tenant</th></tr></thead>
+      <tbody>${handoffRows || `<tr><td colspan="5">No receipts yet.</td></tr>`}</tbody>
+    </table>
+  </section>
+  <section class="dash-card">
+    <h2>Workers</h2>
+    <table class="data">
+      <thead><tr><th>Worker</th><th>Task</th><th>Status</th><th>Tenant</th><th>Receipt</th></tr></thead>
+      <tbody>${workerRows || `<tr><td colspan="5">No workers.</td></tr>`}</tbody>
+    </table>
+    <p class="card-actions"><a href="/multi-ai">Back to Multi-AI</a></p>
+  </section>
+</div>`;
+}
+
+export function multiAiRunDetailHtml(runId) {
+  const r = getCollaborationRun(runId);
+  if (!r) {
+    return `<div class="page-shell"><h1>Run not found</h1><p><a href="/multi-ai">Back</a></p></div>`;
+  }
+  const store = loadCollaborationStoreFile();
+  const receipts = (store.receipts || []).filter((x) => x.runId === r.RUN_ID);
+  const steps = (r.STEPS || [])
+    .map(
+      (s) =>
+        `<li><strong>${escapeHtml(s.step)}</strong> (${escapeHtml(s.agent)}) — ${escapeHtml(s.status)} — ${escapeHtml(s.note)}</li>`,
+    )
+    .join("");
+  const receiptRows = receipts
+    .map(
+      (x) => `<tr>
+      <td><code>${escapeHtml(x.receiptId)}</code></td>
+      <td>${escapeHtml(x.fromAgent)} → ${escapeHtml(x.toAgent)}</td>
+      <td>${escapeHtml(x.action)}</td>
+      <td>${escapeHtml(x.status)}</td>
+      <td>${escapeHtml(x.modelUsed || "—")}</td>
+      <td>${escapeHtml((x.toolsUsed || []).join(", ") || "—")}</td>
+    </tr>`,
+    )
+    .join("");
+  return `<div class="page-shell">
+  <header class="page-hero">
+    <h1>Collaboration run</h1>
+    <p class="lede"><code>${escapeHtml(r.RUN_ID)}</code> · ${escapeHtml(r.CHAIN_TYPE)} · ${escapeHtml(r.STATUS)}</p>
+  </header>
+  <section class="dash-card">
+    <table class="kv"><tbody>
+      <tr><th>Orchestrator</th><td>${escapeHtml(r.ORCHESTRATOR)}</td></tr>
+      <tr><th>Project / Task</th><td>${escapeHtml(r.PROJECT_ID)} / ${escapeHtml(r.TASK_ID)}</td></tr>
+      <tr><th>Tenant</th><td>${escapeHtml(r.TENANT_ID)}</td></tr>
+      <tr><th>Current owner / step</th><td>${escapeHtml(r.CURRENT_OWNER)} / ${escapeHtml(r.CURRENT_STEP)}</td></tr>
+      <tr><th>Authority</th><td>${escapeHtml(r.AUTHORITY_CONTEXT)} · approval ${escapeHtml(r.APPROVAL_STATE)}</td></tr>
+      <tr><th>Participants</th><td>${escapeHtml((r.PARTICIPATING_AGENTS || []).join(", "))}</td></tr>
+      <tr><th>Workers</th><td>${escapeHtml((r.WORKERS || []).join(", ") || "—")}</td></tr>
+      <tr><th>Model routing receipts</th><td>${escapeHtml(String((r.MODEL_ROUTING_RECEIPTS || []).length))}</td></tr>
+      <tr><th>Tool routing receipts</th><td>${escapeHtml(String((r.TOOL_ROUTING_RECEIPTS || []).length))}</td></tr>
+      <tr><th>Blockers / Errors</th><td>${escapeHtml((r.BLOCKERS || []).join("; ") || "—")} / ${escapeHtml((r.ERRORS || []).join("; ") || "—")}</td></tr>
+      <tr><th>Final result</th><td>${escapeHtml(r.FINAL_RESULT_STATE || "—")}</td></tr>
+      <tr><th>Artifacts</th><td>${escapeHtml((r.OUTPUT_ARTIFACTS || []).join(", ") || "—")}</td></tr>
+    </tbody></table>
+  </section>
+  <section class="dash-card">
+    <h2>Timeline</h2>
+    <ol>${steps || "<li>No steps.</li>"}</ol>
+  </section>
+  <section class="dash-card">
+    <h2>Receipts</h2>
+    <table class="data">
+      <thead><tr><th>ID</th><th>Handoff</th><th>Action</th><th>Status</th><th>Model</th><th>Tools</th></tr></thead>
+      <tbody>${receiptRows || `<tr><td colspan="6">No receipts.</td></tr>`}</tbody>
+    </table>
     <p class="card-actions"><a href="/multi-ai">Back to Multi-AI</a></p>
   </section>
 </div>`;
@@ -226,10 +444,70 @@ export function tryMultiAgentChatAnswer(message) {
   }
   const m = String(message || "");
   const agents = listPermanentAgents();
-  if (/who is working|what is .+ doing|blocked workers|need my approval|which agent owns|which model is|why did dispatcher/i.test(m)) {
+  const store = loadCollaborationStoreFile();
+  const runs = store.runs || [];
+  const active = runs.filter((r) =>
+    ["QUEUED", "RUNNING", "WAITING", "BLOCKED"].includes(r.STATUS),
+  );
+
+  if (/what is the team working on|team working/i.test(m)) {
+    if (!active.length) {
+      return `No active collaboration runs. Permanent specialists=${agents.length}. Stage=IN_PROGRESS (Slice B). Idle states are not fabricated as working.`;
+    }
+    return `Active runs: ${active
+      .map((r) => `${r.CHAIN_TYPE} ${r.RUN_ID} owner=${r.CURRENT_OWNER} step=${r.CURRENT_STEP}`)
+      .join("; ")}`;
+  }
+  if (/show the software chain/i.test(m)) {
+    const sw = runs.filter((r) => r.CHAIN_TYPE === "SOFTWARE").slice(-1)[0];
+    if (!sw) return "No software collaboration run in durable store yet.";
+    return `Software chain ${sw.RUN_ID}: Rick→${(sw.PARTICIPATING_AGENTS || []).join("→")}→Rick · status=${sw.STATUS} · receipts=${(sw.COLLABORATION_RECEIPTS || []).length} · authority=${sw.AUTHORITY_CONTEXT}`;
+  }
+  if (/who is waiting on whom|waiting on/i.test(m)) {
+    const blocked = runs.filter((r) => r.STATUS === "BLOCKED" || r.STATUS === "WAITING");
+    if (!blocked.length) return "No waiting/blocked collaboration runs.";
+    return blocked
+      .map((r) => `${r.RUN_ID}: owner=${r.CURRENT_OWNER} blockers=${(r.BLOCKERS || []).join(",") || "none"}`)
+      .join("; ");
+  }
+  if (/what workers are active|workers are active/i.test(m)) {
+    const w = (store.workers || []).filter((x) => x.status === "RUNNING" || x.status === "IDLE");
+    if (!w.length) return "No active temporary workers. Bounded resume-before-spawn model; hourly polling OFF.";
+    return w.map((x) => `${x.workerId} parent=${x.parentSpecialist} task=${x.task}`).join("; ");
+  }
+  if (/why was this task assigned to forge|assigned to forge/i.test(m)) {
+    return "Dispatcher assigns Forge for software implementation with one canonical owner per task. Authority remains NONE; model/tool access does not grant authority.";
+  }
+  if (/show receipts for this collaboration|receipts for/i.test(m)) {
+    const last = runs.slice(-1)[0];
+    if (!last) return "No collaboration receipts yet.";
+    return `Run ${last.RUN_ID} has ${(last.COLLABORATION_RECEIPTS || []).length} collaboration receipts · ${(last.MODEL_ROUTING_RECEIPTS || []).length} model · ${(last.TOOL_ROUTING_RECEIPTS || []).length} tool. Unverified actions cannot be claimed complete.`;
+  }
+  if (/which model did artist use|model did artist/i.test(m)) {
+    const artistRec = (store.receipts || [])
+      .filter((r) => /artist/i.test(r.toAgent) || /artist/i.test(r.fromAgent))
+      .slice(-1)[0];
+    if (!artistRec?.modelUsed) {
+      return "Modelsmith advises Artist via existing Multi-AI runtime. No Artist model receipt in durable store yet. Model access ≠ authority.";
+    }
+    return `Artist last model receipt: ${artistRec.modelUsed} (grantsAuthority=NO).`;
+  }
+  if (/did any action need my approval|need my approval|approval/i.test(m)) {
+    const needs = runs.filter((r) => r.APPROVAL_STATE === "APPROVAL_REQUIRED");
+    if (!needs.length) {
+      return "No collaboration runs currently APPROVAL_REQUIRED. Guardian classifies gates; Guardian never grants authority. BOG=CLOSED · Decision D=NOT_AUTHORIZED.";
+    }
+    return `Approval needed for: ${needs.map((r) => r.RUN_ID).join(", ")}`;
+  }
+
+  if (/who is working|what is .+ doing|blocked workers|which agent owns|which model is|why did dispatcher/i.test(m)) {
     if (/forge/i.test(m)) {
       const forge = getPermanentAgent("forge");
-      return `Forge (${forge?.DURABLE_AGENT_ID}) — Software Engineering. State=${forge?.DURABLE_STATE || "REGISTERED"}. Authority=NONE. Queue depth=${forge?.QUEUE_DEPTH ?? 0}. No spend/publish.`;
+      const act = agentRecentActivity("forge");
+      const cur = act.queues.find((q) =>
+        ["queued", "working", "waiting", "blocked"].includes(q.status),
+      );
+      return `Forge (${forge?.DURABLE_AGENT_ID}) — Software Engineering. State=${cur ? cur.status : forge?.DURABLE_STATE || "REGISTERED"}. Authority=NONE. Queue items=${act.queues.length}. No spend/publish.`;
     }
     if (/video editing|editor/i.test(m)) {
       return "Editor owns video editing (agent_editor). Producer coordinates the media chain. Authority=NONE.";
@@ -240,24 +518,24 @@ export function tryMultiAgentChatAnswer(message) {
     if (/model|artist/i.test(m)) {
       return "Modelsmith advises model/provider via the existing Multi-AI runtime (not duplicated). Model access does not grant authority. Artist preferred lane: visual.";
     }
-    if (/approval|need my/i.test(m)) {
-      return "Guardian classifies ALLOWED / APPROVAL_REQUIRED / BLOCKED / RECONCILE_REQUIRED. Guardian never grants itself authority. BOG=CLOSED · Decision D=NOT_AUTHORIZED.";
-    }
     if (/blocked workers/i.test(m)) {
-      return "No blocked temporary workers in Slice A durable registry yet. Worker model is bounded + resume-before-spawn. Hourly unattended polling=OFF.";
+      const blocked = (store.workers || []).filter((w) => w.status === "FAILED");
+      return blocked.length
+        ? `Failed workers: ${blocked.map((w) => w.workerId).join(", ")}`
+        : "No blocked temporary workers. Worker model is bounded + resume-before-spawn. Hourly unattended polling=OFF.";
     }
-    return `Permanent specialists registered: ${agents.length}. Stage=IN_PROGRESS (Slice A). Ask about a named agent (e.g. Forge, Scout, Archivist) for detail.`;
+    return `Permanent specialists registered: ${agents.length}. Stage=IN_PROGRESS (Slice B). Ask about a named agent or collaboration run.`;
   }
-  if (/what opportunities|multi-agent status|permanent agents/i.test(m) && /agent|multi/i.test(m)) {
-    return `MULTI_AGENT_SYSTEM_COMPLETION=IN_PROGRESS · STARTED=YES · agents=${agents.length} · registry=1 · runtime not duplicated.`;
+  if (/multi-agent status|permanent agents/i.test(m)) {
+    return `MULTI_AGENT_SYSTEM_COMPLETION=IN_PROGRESS · SLICE_A=COMPLETE · SLICE_B=PASS · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
   }
   return null;
 }
 
 export function recordMultiAgentViewed() {
   recordActivity({
-    kind: "multi_agent_slice_a_viewed",
-    summary: "Control Center Multi-AI Slice A view opened",
+    kind: "multi_agent_slice_b_viewed",
+    summary: "Control Center Multi-AI Slice B view opened",
     detail: { slice: MULTI_AGENT_SLICE_ID },
   });
 }
