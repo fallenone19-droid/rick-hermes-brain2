@@ -1,31 +1,7 @@
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
-
-const NAV = [
-  ["/", "Home"],
-  ["/ops", "Live Ops"],
-  ["/night-shift", "Night Shift"],
-  ["/perimeter", "Perimeter"],
-  ["/worker-isolation", "Worker Isolation"],
-  ["/cloud-local-transport", "Cloud↔Local Transport"],
-  ["/monitoring", "Monitoring"],
-  ["/recovery", "Recovery"],
-  ["/tenant-isolation", "Tenant Isolation"],
-  ["/runtime-sync", "Runtime Sync"],
-  ["/tasks/command", "Task Command"],
-  ["/inbox", "Inbox"],
-  ["/queue", "Queue"],
-  ["/jobs", "Active Jobs"],
-  ["/approvals", "Approvals"],
-  ["/review", "OpenAI Review"],
-  ["/audits", "Audits"],
-  ["/projects", "Projects"],
-  ["/status", "Status"],
-  ["/logs", "Logs"],
-  ["/receipts", "Receipts"],
-  ["/settings", "Settings"],
-];
+import { NAV_GROUPS, isNavActive } from "./nav.js";
 
 export function layout({
   title,
@@ -36,17 +12,31 @@ export function layout({
   pathName = "/",
   refreshSeconds = 0,
 }) {
-  const nav = authed
-    ? `<nav class="nav" aria-label="Primary">
-        ${NAV.map(
-          ([href, label]) =>
-            `<a href="${href}" class="${pathName === href || (href !== "/" && pathName.startsWith(href)) ? "active" : ""}">${label}</a>`,
+  const sidebar = authed
+    ? `<aside class="sidebar" id="sidebar" aria-label="Primary">
+        <div class="sidebar-brand">
+          <p class="brand">Rick</p>
+          <p class="tag">Control Center</p>
+        </div>
+        ${NAV_GROUPS.map(
+          (g) => `<div class="nav-group">
+            <p class="nav-group-label">${escapeHtml(g.label)}</p>
+            ${g.items
+              .map((item) => {
+                const active = isNavActive(pathName, item.href);
+                const locked = item.locked
+                  ? ` <span class="nav-lock">${escapeHtml(item.note || "Locked")}</span>`
+                  : "";
+                return `<a href="${item.href}" class="nav-link${active ? " active" : ""}${item.locked ? " locked" : ""}">${escapeHtml(item.label)}${locked}</a>`;
+              })
+              .join("")}
+          </div>`,
         ).join("")}
-        <form method="post" action="/logout" class="inline">
+        <form method="post" action="/logout" class="sidebar-signout">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <button type="submit" class="linkish">Sign out</button>
         </form>
-      </nav>`
+      </aside>`
     : "";
 
   const flashHtml = flash
@@ -66,7 +56,7 @@ export function layout({
         attentionHtml = `<aside class="attention" role="alert">
           <strong>HUMAN ATTENTION REQUIRED</strong>
           <p>${escapeHtml(why)}</p>
-          <p class="note"><a href="/ops">Open Live Ops</a> for escalation details.</p>
+          <p class="note"><a href="/ops">Open Live Ops</a> · <a href="/approvals">Approvals</a></p>
         </aside>`;
       }
     } catch {
@@ -82,6 +72,31 @@ export function layout({
     pathName === "/ops" || pathName.startsWith("/ops")
       ? `<script src="/live-refresh.js" defer></script>`
       : "";
+
+  const topBar = authed
+    ? `<header class="topbar">
+        <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
+        <div class="topbar-title">
+          <span class="topbar-page">${escapeHtml(title)}</span>
+          <span class="tag">Stage A · modern shell · development only</span>
+        </div>
+        <div class="meta">
+          <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
+          <span class="pill">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
+          <span class="pill">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+        </div>
+      </header>`
+    : `<header class="top">
+        <div class="brand-block">
+          <p class="brand">Rick Control Center</p>
+          <p class="tag">Stage 3 · task command live execution · development only</p>
+        </div>
+        <div class="meta">
+          <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
+          <span class="pill">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
+          <span class="pill">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+        </div>
+      </header>`;
 
   return `<!doctype html>
 <html lang="en">
@@ -100,24 +115,27 @@ export function layout({
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body>
-  <header class="top">
-    <div class="brand-block">
-      <p class="brand">Rick Control Center</p>
-      <p class="tag">Stage 3 · task command live execution · development only</p>
-    </div>
-    <div class="meta">
-      <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
-      <span class="pill">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
-      <span class="pill">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
-    </div>
-  </header>
-  ${nav}
-  ${attentionHtml}
-  ${flashHtml}
-  <main class="main">
-    ${body}
-  </main>
+<body class="${authed ? "app-shell" : "auth-shell"}">
+  ${sidebar}
+  <div class="app-main">
+    ${topBar}
+    ${attentionHtml}
+    ${flashHtml}
+    <main class="main">
+      ${body}
+    </main>
+  </div>
+  ${
+    authed
+      ? `<script>
+  (function(){
+    var t=document.getElementById('nav-toggle');
+    var s=document.getElementById('sidebar');
+    if(t&&s){t.addEventListener('click',function(){s.classList.toggle('open');document.body.classList.toggle('sidebar-open');});}
+  })();
+</script>`
+      : ""
+  }
 </body>
 </html>`;
 }

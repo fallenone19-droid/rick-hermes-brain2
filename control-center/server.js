@@ -1,6 +1,7 @@
 /**
- * Rick Control Center Stage 3 — task command live execution on Stage 1+2 core.
+ * Rick Control Center — Stage 3 core + Stage A modern shell modernization.
  * Development control surface only. No spend / publish / deploy / shell.
+ * Multi-Agent NOT STARTED. BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -95,6 +96,19 @@ import {
   buildRuntimeSyncStatusView,
   renderRuntimeSyncStatusSection,
 } from "./lib/runtime-sync-status.js";
+import { renderModernHome } from "./lib/modern-home.js";
+import {
+  chatWithRickPageHtml,
+  tasksHubPageHtml,
+  activityPageHtml,
+  incomePageHtml,
+  moneyGoalsPageHtml,
+  budgetPageHtml,
+  adsPageHtml,
+  systemHubPageHtml,
+  systemSyncPageHtml,
+  multiAiLockedPageHtml,
+} from "./lib/stage-a-pages.js";
 
 loadEnvFile();
 runMigrations();
@@ -260,34 +274,71 @@ function taskCommandPage(req, res, flash = "") {
 }
 
 function homePage(req, res) {
-  const snap = loadDevelopmentSnapshot();
   const opts = c5Opts(req);
   const inbox = listTasksForTenant({ ...opts, status: "inbox" }).length;
   const queued = listTasksForTenant({ ...opts, status: "queued" }).length;
   const active = listTasksForTenant({ ...opts, status: "active" }).length;
+  const pending = loadPendingApprovalFile();
+  const approvalsPending = pending ? 1 : 0;
   page(
     req,
     res,
     "Home",
-    `<h1>Control Center</h1>
-     <p class="lede">Day-to-day window into Rick's autonomous development. Linear is fallback only.</p>
-     <div class="metrics">
-       <div class="card"><h2>Inbox</h2><div class="n">${inbox}</div></div>
-       <div class="card"><h2>Queue</h2><div class="n">${queued}</div></div>
-       <div class="card"><h2>Active</h2><div class="n">${active}</div></div>
-       <div class="card"><h2>Controller</h2><div class="n">${escapeHtml(snap.controller?.phase || "—")}</div></div>
-     </div>
-     ${kvTable([
-       ["Current stage", snap.currentStageId],
-       ["Lifecycle", snap.lifecycleState],
-       ["OpenAI decision", snap.latestDecision],
-       ["Repair cycle", `${snap.controller?.revisionCycle ?? 0}/${snap.controller?.maxRevisionCycles ?? 3}`],
-       ["Next planned", snap.nextPlannedStage],
-       ["Post-merge verify", snap.postMergeVerification],
-     ])}
-     <p class="note"><a href="/tasks/command">Task Command</a> · <a href="/ops">Open Live Ops</a> · <a href="/audits">Audits browser</a></p>
-     <p class="note">${escapeHtml(snap.linearFallback)}</p>`,
+    renderModernHome(
+      { inbox, queued, active, waitingHuman: approvalsPending },
+      { approvalsPending },
+    ),
   );
+}
+
+function chatPage(req, res) {
+  page(req, res, "Chat with Rick", chatWithRickPageHtml());
+}
+
+function tasksHubPage(req, res) {
+  const opts = c5Opts(req);
+  page(
+    req,
+    res,
+    "Tasks",
+    tasksHubPageHtml({
+      inbox: listTasksForTenant({ ...opts, status: "inbox" }).length,
+      queued: listTasksForTenant({ ...opts, status: "queued" }).length,
+      active: listTasksForTenant({ ...opts, status: "active" }).length,
+    }),
+  );
+}
+
+function activityPage(req, res) {
+  page(req, res, "Rick Activity", activityPageHtml());
+}
+
+function incomePage(req, res) {
+  page(req, res, "Income", incomePageHtml());
+}
+
+function moneyGoalsPage(req, res) {
+  page(req, res, "Money Goals", moneyGoalsPageHtml());
+}
+
+function budgetPage(req, res) {
+  page(req, res, "Budget / Spending", budgetPageHtml());
+}
+
+function adsPage(req, res) {
+  page(req, res, "Ads", adsPageHtml());
+}
+
+function systemHubPage(req, res) {
+  page(req, res, "System", systemHubPageHtml());
+}
+
+function systemSyncPage(req, res) {
+  page(req, res, "Sync & Repair", systemSyncPageHtml());
+}
+
+function multiAiPage(req, res) {
+  page(req, res, "Multi-AI", multiAiLockedPageHtml());
 }
 
 function liveOpsPage(req, res) {
@@ -400,6 +451,12 @@ function nightShiftPage(req, res) {
        <div class="card"><h2>Done</h2><div class="n">${escapeHtml(String(ns.completedTaskCount ?? 0))}</div></div>
        <div class="card"><h2>Fingerprints</h2><div class="n">${escapeHtml(String(ns.completedFingerprintCount ?? "—"))}</div></div>
      </div>
+     <section class="dash-card">
+       <h2>Autonomous merge capability</h2>
+       <p><span class="badge warn">PARKED_HUMAN</span></p>
+       <p class="note">NIGHT_SHIFT_ACTIVE = NO · REAL_OVERNIGHT_ACCEPTANCE = BLOCKED · BLOCKER = ORIGIN_TOKEN_SCOPE</p>
+       <p class="note">Do not show PASS for merge capability while token scope remains blocked.</p>
+     </section>
      ${kvTable([
        ["Session ID", ns.sessionId],
        ["Session start", ns.sessionStart],
@@ -1099,6 +1156,24 @@ const server = http.createServer(async (req, res) => {
   if (!requireAuth(req, res)) return;
 
   if (p === "/" && method === "GET") return homePage(req, res);
+  if (p === "/chat" && method === "GET") return chatPage(req, res);
+  if (p === "/tasks" && method === "GET") return tasksHubPage(req, res);
+  if (p === "/activity" && method === "GET") return activityPage(req, res);
+  if (p === "/income" && method === "GET") return incomePage(req, res);
+  if (p === "/money-goals" && method === "GET") return moneyGoalsPage(req, res);
+  if (p === "/budget" && method === "GET") return budgetPage(req, res);
+  if (p === "/ads" && method === "GET") return adsPage(req, res);
+  if (p === "/system" && method === "GET") return systemHubPage(req, res);
+  if (p === "/system/sync" && method === "GET") return systemSyncPage(req, res);
+  if (p === "/system/sync" && method !== "GET") {
+    send(
+      res,
+      405,
+      "SYNC & REPAIR UI is read-only — mutation methods not allowed from Control Center",
+    );
+    return;
+  }
+  if (p === "/multi-ai" && method === "GET") return multiAiPage(req, res);
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
   if (p === "/night-shift" && method !== "GET") {
