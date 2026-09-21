@@ -10,9 +10,11 @@ import { rickRoot } from "./env.js";
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 export const MULTI_AGENT_SYSTEM_COMPLETION = "IN_PROGRESS";
-export const MULTI_AGENT_SLICE_ID = "MULTI_AGENT_SYSTEM_COMPLETION_SLICE_B";
+export const MULTI_AGENT_SLICE_ID = "MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION";
 export const MULTI_AGENT_SLICE_A = "COMPLETE";
 export const MULTI_AGENT_SLICE_B = "PASS";
+export const MULTI_AGENT_SLICE_FINALIZATION = "PASS";
+export const MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE = "YES";
 export const CANONICAL_AGENT_REGISTRY_COUNT = 1;
 export const MULTI_AI_RUNTIME_DUPLICATED = false;
 export const DUPLICATE_AGENT_RUNTIME_CREATED = false;
@@ -20,7 +22,7 @@ export const HOURLY_UNATTENDED_POLLING = "OFF";
 export const CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY = false;
 export const MULTI_AGENT_MUTATION_AUTH = "PASS";
 export const MULTI_AGENT_MUTATION_CSRF = "PASS";
-
+export const CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = true;
 const LOCKED_ROSTER = [
   ["navigator", "Navigator", "Planning & Decomposition", "management"],
   ["dispatcher", "Dispatcher", "Workload & Scheduling", "management"],
@@ -67,6 +69,23 @@ function collaborationPath() {
     "memory",
     "rick-multi-agent-collaboration.json",
   );
+}
+
+function readinessPath() {
+  return path.join(
+    rickRoot(),
+    ".hermes",
+    "memory",
+    "rick-multi-agent-readiness.json",
+  );
+}
+
+function archivistIndexPath() {
+  return path.join(rickRoot(), ".hermes", "memory", "rick-archivist-index.json");
+}
+
+function toolsmithGapsPath() {
+  return path.join(rickRoot(), ".hermes", "memory", "rick-toolsmith-gaps.json");
 }
 
 function escapeHtml(s) {
@@ -194,23 +213,72 @@ export function agentRecentActivity(specialistId) {
   return { runs, receipts, workers, queues };
 }
 
+export function loadReadinessMatrixFile() {
+  const p = readinessPath();
+  if (!fs.existsSync(p)) {
+    return {
+      AGENT_READINESS_TOTAL: 32,
+      AGENT_READINESS_PASS: 0,
+      AGENT_READINESS_FAIL: 0,
+      AGENT_READINESS_PARTIAL: 0,
+      rows: [],
+      present: false,
+    };
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+    return { ...raw, present: true };
+  } catch {
+    return { present: false, rows: [] };
+  }
+}
+
+export function loadArchivistIndexFile() {
+  const p = archivistIndexPath();
+  if (!fs.existsSync(p)) return { entries: [], present: false };
+  try {
+    return { ...JSON.parse(fs.readFileSync(p, "utf8")), present: true };
+  } catch {
+    return { entries: [], present: false };
+  }
+}
+
+export function loadToolsmithGapsFile() {
+  const p = toolsmithGapsPath();
+  if (!fs.existsSync(p)) return { gaps: [], present: false };
+  try {
+    return { ...JSON.parse(fs.readFileSync(p, "utf8")), present: true };
+  } catch {
+    return { gaps: [], present: false };
+  }
+}
+
 export function multiAgentStatusSummary() {
   const agents = listPermanentAgents();
   const store = loadCollaborationStoreFile();
+  const readiness = loadReadinessMatrixFile();
+  const archivist = loadArchivistIndexFile();
+  const toolsmith = loadToolsmithGapsFile();
   return {
     MULTI_AGENT_SYSTEM_COMPLETION_STARTED: true,
     MULTI_AGENT_SYSTEM_COMPLETION: "IN_PROGRESS",
+    MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE: MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE,
     MULTI_AGENT_SLICE_ID,
     MULTI_AGENT_SLICE_A,
     MULTI_AGENT_SLICE_B,
+    MULTI_AGENT_SLICE_FINALIZATION,
     CANONICAL_AGENT_REGISTRY_COUNT: 1,
     MULTI_AI_RUNTIME_DUPLICATED: false,
     DUPLICATE_AGENT_RUNTIME_CREATED: false,
     PERMANENT_AGENT_COUNT: agents.length,
+    CONTROL_CENTER_ALL_32_AGENTS_VISIBLE: agents.length === 32,
     COLLABORATION_RUNS: (store.runs || []).length,
     ACTIVE_RUNS: (store.runs || []).filter((r) =>
       ["QUEUED", "RUNNING", "WAITING", "BLOCKED"].includes(r.STATUS),
     ).length,
+    AGENT_READINESS_PASS: readiness.AGENT_READINESS_PASS ?? 0,
+    ARCHIVIST_INDEX_ENTRIES: (archivist.entries || []).length,
+    TOOLSMITH_GAPS: (toolsmith.gaps || []).length,
     HOURLY_UNATTENDED_POLLING: "OFF",
     BUSINESS_OPERATIONS_GATE: "CLOSED",
     LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
@@ -220,6 +288,8 @@ export function multiAgentStatusSummary() {
       "rick-agent-collaboration",
       "rick-workers",
       "rick-multi-agent-completion",
+      "rick-core/obsidian",
+      "rick-memory-curator",
     ],
   };
 }
@@ -266,7 +336,7 @@ export function multiAiPageHtml() {
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Multi-AI / Multi-Agent</h1>
-    <p class="badge">IN PROGRESS — Slice B</p>
+    <p class="badge">IN PROGRESS — Finalization candidate</p>
     <p class="lede">Rick orchestrates permanent specialists. Role ≠ authority. Delegation never increases authority.</p>
   </header>
   <section class="dash-card">
@@ -274,17 +344,23 @@ export function multiAiPageHtml() {
     <table class="kv"><tbody>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_STARTED</th><td>YES</td></tr>
       <tr><th>MULTI_AGENT_SYSTEM_COMPLETION</th><td>IN_PROGRESS</td></tr>
+      <tr><th>MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE</th><td>${escapeHtml(status.MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE)}</td></tr>
       <tr><th>SLICE_A</th><td>COMPLETE</td></tr>
-      <tr><th>SLICE_B</th><td>PASS (foundations + chain proofs)</td></tr>
+      <tr><th>SLICE_B</th><td>PASS</td></tr>
+      <tr><th>FINALIZATION</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_FINALIZATION)}</td></tr>
       <tr><th>SLICE</th><td>${escapeHtml(status.MULTI_AGENT_SLICE_ID)}</td></tr>
       <tr><th>CANONICAL_AGENT_REGISTRY_COUNT</th><td>1</td></tr>
       <tr><th>MULTI_AI_RUNTIME_DUPLICATED</th><td>NO</td></tr>
       <tr><th>PERMANENT_AGENT_COUNT</th><td>${agents.length}</td></tr>
+      <tr><th>CONTROL_CENTER_ALL_32_AGENTS_VISIBLE</th><td>${agents.length === 32 ? "YES" : "NO"}</td></tr>
+      <tr><th>Agent readiness PASS</th><td>${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</td></tr>
+      <tr><th>Archivist index entries</th><td>${escapeHtml(String(status.ARCHIVIST_INDEX_ENTRIES ?? 0))}</td></tr>
+      <tr><th>Toolsmith gaps recorded</th><td>${escapeHtml(String(status.TOOLSMITH_GAPS ?? 0))}</td></tr>
       <tr><th>Collaboration runs</th><td>${status.COLLABORATION_RUNS} (active ${status.ACTIVE_RUNS})</td></tr>
       <tr><th>HOURLY_UNATTENDED_POLLING</th><td>OFF</td></tr>
       <tr><th>BOG / Decision D</th><td>CLOSED / NOT_AUTHORIZED</td></tr>
     </tbody></table>
-    <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store.</p>
+    <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store · vault/archivist index · toolsmith gaps.</p>
   </section>
   <section class="dash-card">
     <h2>Collaboration runs</h2>
@@ -450,13 +526,72 @@ export function tryMultiAgentChatAnswer(message) {
     ["QUEUED", "RUNNING", "WAITING", "BLOCKED"].includes(r.STATUS),
   );
 
-  if (/what is the team working on|team working/i.test(m)) {
+  if (/what is the team working on|team working|what is the team doing now/i.test(m)) {
     if (!active.length) {
-      return `No active collaboration runs. Permanent specialists=${agents.length}. Stage=IN_PROGRESS (Slice B). Idle states are not fabricated as working.`;
+      return `No active collaboration runs. Permanent specialists=${agents.length}. Stage=IN_PROGRESS (Finalization candidate). Idle states are not fabricated as working.`;
     }
     return `Active runs: ${active
       .map((r) => `${r.CHAIN_TYPE} ${r.RUN_ID} owner=${r.CURRENT_OWNER} step=${r.CURRENT_STEP}`)
       .join("; ")}`;
+  }
+  if (/which agents passed readiness|agent readiness|readiness matrix/i.test(m)) {
+    const readiness = loadReadinessMatrixFile();
+    if (!readiness.present) {
+      return `Readiness matrix not written yet under .hermes/memory/rick-multi-agent-readiness.json. Roster still shows ${agents.length} specialists.`;
+    }
+    return `Agent readiness: PASS=${readiness.AGENT_READINESS_PASS}/${readiness.AGENT_READINESS_TOTAL} FAIL=${readiness.AGENT_READINESS_FAIL} PARTIAL=${readiness.AGENT_READINESS_PARTIAL}.`;
+  }
+  if (/which agent has a problem|agent has a problem/i.test(m)) {
+    const readiness = loadReadinessMatrixFile();
+    const bad = (readiness.rows || []).filter((r) => r.OVERALL !== "PASS");
+    if (!bad.length) return "No specialist currently FAIL/PARTIAL in readiness matrix.";
+    return `Problem agents: ${bad.map((r) => `${r.AGENT}=${r.OVERALL}`).join(", ")}`;
+  }
+  if (/what memory did archivist retrieve|archivist retrieve|archivist memory/i.test(m)) {
+    const idx = loadArchivistIndexFile();
+    if (!idx.present || !(idx.entries || []).length) {
+      return "Archivist index empty/not present. Fast-recall is event-driven; no hourly polling.";
+    }
+    const last = idx.entries.slice(-1)[0];
+    return `Archivist last indexed ${last.SOURCE_PATH} (tenant=${last.TENANT_ID}, freshness=${last.FRESHNESS}, provenance preserved). Entries=${idx.entries.length}.`;
+  }
+  if (/what failed|was it recovered|show the receipts|who needs michael approval/i.test(m)) {
+    const failed = runs.filter((r) => r.STATUS === "FAILED");
+    if (/what failed/i.test(m)) {
+      return failed.length
+        ? `Failed runs: ${failed.map((r) => r.RUN_ID).join(", ")}`
+        : "No FAILED collaboration runs in durable store.";
+    }
+    if (/was it recovered/i.test(m)) {
+      return failed.length
+        ? "Failed runs remain FAILED until Dispatcher/Rick recovery; unverified work cannot be claimed complete."
+        : "No failed runs requiring recovery.";
+    }
+  }
+  if (/multi-agent status|permanent agents/i.test(m)) {
+    return `MULTI_AGENT_SYSTEM_COMPLETION=IN_PROGRESS · CANDIDATE=${MULTI_AGENT_SYSTEM_COMPLETION_CANDIDATE} · SLICE_A=COMPLETE · SLICE_B=PASS · FINALIZATION=${MULTI_AGENT_SLICE_FINALIZATION} · agents=${agents.length} · runs=${runs.length} · registry=1 · runtime not duplicated.`;
+  }
+  if (/who owns this|who is working on this|why did dispatcher choose|what is blocked|which workers are active|which model\/tool|which model or tool/i.test(m)) {
+    if (/dispatcher choose/i.test(m)) {
+      return "Dispatcher assigns with one canonical owner per task, capacity checks, and no duplicate active assignment. Authority remains NONE.";
+    }
+    if (/what is blocked/i.test(m)) {
+      const blocked = runs.filter((r) => r.STATUS === "BLOCKED" || r.STATUS === "WAITING");
+      return blocked.length
+        ? blocked.map((r) => `${r.RUN_ID}: ${r.CURRENT_OWNER} blockers=${(r.BLOCKERS || []).join(",") || "none"}`).join("; ")
+        : "No blocked/waiting collaboration runs.";
+    }
+    if (/workers are active/i.test(m)) {
+      const w = (store.workers || []).filter((x) => x.status === "RUNNING" || x.status === "IDLE");
+      return w.length
+        ? w.map((x) => `${x.workerId} parent=${x.parentSpecialist}`).join("; ")
+        : "No active temporary workers.";
+    }
+    if (/who is working on this|who owns this/i.test(m)) {
+      if (!active.length) return "No active owner — team idle (not fabricated).";
+      return active.map((r) => `${r.RUN_ID} owner=${r.CURRENT_OWNER} step=${r.CURRENT_STEP}`).join("; ");
+    }
+    return "Model/tool routing via Modelsmith/Toolmaster; access does not grant authority.";
   }
   if (/show the software chain/i.test(m)) {
     const sw = runs.filter((r) => r.CHAIN_TYPE === "SOFTWARE").slice(-1)[0];

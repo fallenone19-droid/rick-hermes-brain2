@@ -133,6 +133,7 @@
     "smoke:phase9": "npx tsx scripts/phase9-opportunity-smoke.ts",
     "smoke:multi-agent-slice-a": "npx tsx scripts/rick-multi-agent-slice-a-smoke.ts",
     "smoke:multi-agent-slice-b": "npx tsx scripts/rick-multi-agent-slice-b-smoke.ts",
+    "smoke:multi-agent-finalization": "npx tsx scripts/rick-multi-agent-finalization-smoke.ts",
     "smoke:phase10": "npx tsx scripts/phase10-ailab-smoke.ts",
     "smoke:phase11": "npx tsx scripts/phase11-models-smoke.ts",
     "smoke:phase12": "npx tsx scripts/phase12-hybrid-smoke.ts",
