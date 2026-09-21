@@ -126,7 +126,18 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const comps = syncView.components || [];
   const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
 
-  const moneyBody = `<p class="card-line"><span>Settled this month</span><strong>${escapeHtml(moneyCell(summary.settledThisMonth))}</strong></p>
+  const moneyDisconnected =
+    summary.settledThisMonth == null &&
+    summary.pending == null &&
+    summary.estimated == null &&
+    summary.net == null;
+
+  const moneyBody = `${
+    moneyDisconnected
+      ? `<p class="empty-state">NOT CONNECTED · NO DATA</p>`
+      : ""
+  }
+       <p class="card-line"><span>Settled this month</span><strong>${escapeHtml(moneyCell(summary.settledThisMonth))}</strong></p>
        <p class="card-line"><span>Pending</span><strong>${escapeHtml(moneyCell(summary.pending))}</strong></p>
        <p class="card-line"><span>Estimated</span><strong>${escapeHtml(moneyCell(summary.estimated))}</strong></p>
        <p class="card-line"><span>Net this month</span><strong>${escapeHtml(moneyCell(summary.net))}</strong></p>
