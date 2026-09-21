@@ -1,5 +1,5 @@
 /**
- * Stage B destination pages — functional chat/tasks/income/goals/approvals/activity.
+ * Stage B/C destination pages — chat/tasks/income/goals/approvals/activity/projects/sync.
  */
 import { escapeHtml } from "./html.js";
 import { emptyState, kvTable } from "./layout.js";
@@ -26,7 +26,6 @@ import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
 } from "./nav.js";
-import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import {
@@ -40,10 +39,65 @@ import {
   listManagedTasks,
   AUTHORITY_CLASSES,
   WORKFLOW_STATES,
+  ALLOWED_TRANSITIONS,
+  assertTransitionAllowed,
 } from "./task-mgmt.js";
 import { listHumanAttentionItems } from "./approvals-inbox.js";
 import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
+import { buildSyncRepairView } from "./sync-components.js";
+import { listProjectOverviews, getProjectOverview } from "./projects-view.js";
+
+/** Friendly lifecycle button labels for ALLOWED_TRANSITIONS targets. */
+const TRANSITION_LABELS = {
+  READY: "Ready",
+  WORKING: "Working",
+  REVIEW: "Review",
+  BLOCKED: "Block",
+  WAITING_FOR_YOU: "Waiting",
+  DONE: "Done",
+  CANCELLED: "Cancel",
+  BACKLOG: "Reopen",
+  RECONCILE_REQUIRED: "Reconcile",
+};
+
+function taskTransitionFormsHtml(task, csrf) {
+  const from = task.workflowState;
+  const allowed = ALLOWED_TRANSITIONS[from];
+  if (!allowed || allowed.size === 0) return "";
+  const buttons = [...allowed]
+    .filter((to) => {
+      try {
+        assertTransitionAllowed(from, to);
+        return true;
+      } catch {
+        return false;
+      }
+    })
+    .map((to) => {
+      const label =
+        (from === "DONE" || from === "CANCELLED") &&
+        (to === "BACKLOG" || to === "READY")
+          ? to === "READY"
+            ? "Reopen"
+            : "Reopen Backlog"
+          : TRANSITION_LABELS[to] || to;
+      return `<form method="post" action="/tasks/transition" class="inline">
+        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="task_id" value="${escapeHtml(task.id)}"/>
+        <input type="hidden" name="to_state" value="${escapeHtml(to)}"/>
+        <button type="submit">${escapeHtml(label)}</button>
+      </form>`;
+    })
+    .join("");
+  return buttons
+    ? `<div class="btn-row task-transitions">${buttons}</div>`
+    : "";
+}
+
+function yesNo(v) {
+  return v ? "YES" : "NO";
+}
 
 export function chatWithRickPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
@@ -116,6 +170,7 @@ export function tasksHubPageHtml(opts = {}) {
       <p class="note">${escapeHtml(t.description || t.notes || "").slice(0, 200)}</p>
       <p class="note">Created ${escapeHtml(t.createdAt)} · Updated ${escapeHtml(t.updatedAt)}
       ${t.approvalRequired ? " · <span class=\"warn\">WAITING FOR YOU</span>" : ""}</p>
+      ${taskTransitionFormsHtml(t, csrf)}
     </div>`,
         )
         .join("")
@@ -125,7 +180,7 @@ export function tasksHubPageHtml(opts = {}) {
   ${flash}
   <header class="page-hero">
     <h1>Tasks</h1>
-    <p class="lede">Durable SQLite tasks (Stage 1 table + Stage B fields). No second authority system.</p>
+    <p class="lede">Durable SQLite tasks (Stage 1 table + Stage B/C fields). No second authority system.</p>
   </header>
   <div class="workflow-strip">${WORKFLOW_STATES.map((s) => `<span>${s}</span>`).join("")}</div>
   <section class="dash-card">
@@ -157,17 +212,48 @@ export function tasksHubPageHtml(opts = {}) {
 </div>`;
 }
 
-export function activityPageHtml() {
+export function activityPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
-  const events = listActivity(50);
+  const filter = opts.filter || {};
+  const events = listActivity({
+    limit: Number(filter.limit) || 50,
+    projectId: filter.project || filter.projectId || undefined,
+    taskId: filter.task || filter.taskId || undefined,
+    kind: filter.kind || undefined,
+  });
   const list = events.length
     ? events
-        .map(
-          (e) =>
-            `<div class="item"><strong>${escapeHtml(e.kind)}</strong><p>${escapeHtml(e.summary)}</p><p class="note">${escapeHtml(e.created_at)}</p></div>`,
-        )
+        .map((e) => {
+          let detail = e.detail_json;
+          if (detail && typeof detail === "string") {
+            try {
+              detail = JSON.parse(detail);
+            } catch {
+              /* keep string */
+            }
+          }
+          const detailBlock =
+            detail != null
+              ? `<details><summary>Advanced details</summary><pre class="note">${escapeHtml(
+                  typeof detail === "string" ? detail : JSON.stringify(detail, null, 2),
+                )}</pre></details>`
+              : "";
+          return `<div class="item">
+            <strong>${escapeHtml(e.kind)}</strong>
+            <p>${escapeHtml(e.summary)}</p>
+            <p class="note">${escapeHtml(e.created_at)}${
+              e.project_id ? ` · project ${escapeHtml(e.project_id)}` : ""
+            }${e.task_id ? ` · task ${escapeHtml(e.task_id)}` : ""}</p>
+            ${detailBlock}
+          </div>`;
+        })
         .join("")
     : emptyState("No Control Center activity events yet.");
+
+  const projectVal = escapeHtml(String(filter.project || filter.projectId || ""));
+  const taskVal = escapeHtml(String(filter.task || filter.taskId || ""));
+  const kindVal = escapeHtml(String(filter.kind || ""));
+
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Rick Activity</h1>
@@ -193,6 +279,16 @@ export function activityPageHtml() {
       ])}
     </article>
   </div>
+  <section class="dash-card">
+    <h2>Filter</h2>
+    <form method="get" action="/activity" class="form inline">
+      <label>Project <input name="project" value="${projectVal}" maxlength="80" placeholder="project id"/></label>
+      <label>Task <input name="task" value="${taskVal}" maxlength="80" placeholder="task id"/></label>
+      <label>Kind <input name="kind" value="${kindVal}" maxlength="80" placeholder="e.g. task_created"/></label>
+      <button type="submit">Apply</button>
+      <a class="btn" href="/activity">Clear</a>
+    </form>
+  </section>
   <section class="dash-card"><h2>Event feed</h2><div class="list">${list}</div></section>
   <p class="card-actions"><a href="/ops">Live Ops</a> · <a href="/receipts">Receipts</a></p>
 </div>`;
@@ -209,16 +305,39 @@ export function incomePageHtml(opts = {}) {
   const rows = sources
     .map((s) => {
       const connect = providerConnectStatus(s.sourceId);
-      const action =
-        s.sourceId === "manual"
-          ? `<span class="badge ok">MANUAL available</span>`
-          : `<span class="badge">${escapeHtml(connect.detail)}</span>`;
-      return `<div class="item">
+      const actions = s.actions || connect.actions || {};
+      const demo =
+        s.isDemo || s.connectionStatus === "DEMO"
+          ? `<span class="badge warn">DEMO</span>`
+          : "";
+      const manualBadge =
+        s.isManual || s.sourceId === "manual" || s.connectionStatus === "MANUAL_ONLY"
+          ? `<span class="badge ok">MANUAL</span>`
+          : "";
+      const freshnessNote =
+        s.freshness === "STALE" ||
+        (s.connectionNote && String(s.connectionNote).includes("STALE"))
+          ? `<p class="warn">STALE — ${escapeHtml(s.connectionNote || "last successful sync preserved; not treated as current")}</p>`
+          : s.freshness
+            ? `<p class="note">Freshness: ${escapeHtml(String(s.freshness))}</p>`
+            : "";
+      const syncForm = actions.syncNow
+        ? `<form method="post" action="/income/sync" class="inline">
+             <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+             <input type="hidden" name="source_id" value="${escapeHtml(s.sourceId)}"/>
+             <button type="submit">Sync Now</button>
+           </form>`
+        : "";
+      const statusBadge = `<span class="badge">${escapeHtml(s.connectionStatus)}</span>`;
+      return `<div class="item provider-card">
       <div class="id">${escapeHtml(s.sourceId)}</div>
       <strong>${escapeHtml(s.sourceName)}</strong>
-      <p>${escapeHtml(s.connectionStatus)} · ${escapeHtml(s.connectionNote || "")}</p>
+      <p>${statusBadge} ${manualBadge} ${demo}</p>
+      <p>${escapeHtml(s.connectionNote || connect.detail || "")}</p>
       <p class="note">Settled: ${escapeHtml(String(s.actualSettled ?? "—"))} · Pending: ${escapeHtml(String(s.pending ?? "—"))} · Estimated: ${escapeHtml(String(s.estimated ?? "—"))}</p>
-      ${action}
+      <p class="note">Last sync: ${escapeHtml(String(s.lastSync || "—"))} · Account: ${escapeHtml(String(s.accountLabel || "—"))}</p>
+      ${freshnessNote}
+      ${syncForm}
     </div>`;
     })
     .join("");
@@ -287,7 +406,7 @@ export function moneyGoalsPageHtml(opts = {}) {
           const p = goalProgress(g);
           return `<div class="item">
         <strong>${escapeHtml(g.goalName)}</strong> · ${escapeHtml(g.status)} · $${escapeHtml(String(g.targetAmount))}
-        <p class="note">Settled ${escapeHtml(String(p.actualSettled))} · Gap ${escapeHtml(String(p.remainingGap))} · ${p.progressPct}%</p>
+        <p class="note">Settled ${escapeHtml(String(p.actualSettled))} · Gap ${escapeHtml(String(p.remainingGap))} · ${p.progressPct}% · Pace ${escapeHtml(String(p.pace))}</p>
         <form method="post" action="/money-goals/status" class="inline">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <input type="hidden" name="goal_id" value="${escapeHtml(g.goalId)}"/>
@@ -402,16 +521,16 @@ export function systemHubPageHtml() {
 }
 
 export function systemSyncPageHtml() {
-  const vm = buildRuntimeSyncStatusView({});
-  const comps = vm.componentCurrents || {};
+  const view = buildSyncRepairView();
   const checkTs = new Date().toISOString();
-  const discord = vm.discordStatusDetail;
-  const needsAct =
-    discord &&
-    discord.current !== "YES" &&
-    (discord.activationState === "NEEDS_ACTIVATION" ||
-      discord.current === "NO" ||
-      discord.current === "UNKNOWN");
+  const comps = (view.components || [])
+    .map(
+      (c) =>
+        `<tr><th>${escapeHtml(c.label)}</th><td><span class="badge">${escapeHtml(c.state)}</span> ${escapeHtml(String(c.detail || ""))}</td></tr>`,
+    )
+    .join("");
+  const needsAct = (view.components || []).some((c) => c.state === "NEEDS_ACTIVATION");
+  const recovery = view.recovery || {};
 
   return `<div class="page-shell" data-readonly="true">
   <header class="page-hero">
@@ -422,11 +541,7 @@ export function systemSyncPageHtml() {
     <h2>SYSTEM SYNC</h2>
     <p class="note">Last checked: ${escapeHtml(checkTs)}</p>
     <table class="kv"><tbody>
-      <tr><th>Canonical Repo</th><td>${escapeHtml(String(vm.RUNTIME_STATUS || "—"))}</td></tr>
-      <tr><th>Windows Runtime</th><td>${escapeHtml(String(comps.windowsRuntime || "—"))}</td></tr>
-      <tr><th>Hermes</th><td>${escapeHtml(String(comps.hermes || "—"))}</td></tr>
-      <tr><th>Control Center</th><td>${escapeHtml(String(comps.controlCenter || "—"))}</td></tr>
-      <tr><th>Discord Rick</th><td>${escapeHtml(String(comps.discord || "—"))}</td></tr>
+      ${comps}
     </tbody></table>
     ${needsAct ? `<p class="warn">DISCORD NEEDS ACTIVATION</p>` : ""}
     <p class="note">SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = ${SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES}</p>
@@ -436,8 +551,14 @@ export function systemSyncPageHtml() {
     </div>
   </section>
   <section class="dash-card">
-    <h2>Safe Sync (Windows)</h2>
-    <p class="note">External recovery: <code>${escapeHtml(EXTERNAL_RECOVERY_BOOTSTRAPPER)}</code></p>
+    <h2>Recovery panel</h2>
+    ${kvTable([
+      ["What to run", recovery.whatToRun || recovery.path || EXTERNAL_RECOVERY_BOOTSTRAPPER],
+      ["What it repairs", recovery.whatItRepairs || "—"],
+      ["Last known status", recovery.lastKnownStatus || "—"],
+      ["Mutation allowed", String(view.mutationAllowed)],
+    ])}
+    <p class="note">External recovery: <code>${escapeHtml(String(recovery.path || EXTERNAL_RECOVERY_BOOTSTRAPPER))}</code></p>
     <p class="bad">Forbidden here: Force Resync mutation · Open BOG · Decision D · Multi-Agent · secret rotation · spend · publish</p>
   </section>
 </div>`;
@@ -465,23 +586,50 @@ export function approvalsInboxPageHtml(opts = {}) {
   const cards = items.length
     ? items
         .map((i) => {
-          const approveBtn =
-            i.actions?.approve && i.raw
-              ? `<form method="post" action="/approvals/approve" class="inline">
+          let actionHtml = "";
+          if (i.boundApproval && (i.actions?.approve || i.actions?.deny)) {
+            const id = i.boundApproval.approvalId || i.id;
+            const approve = i.actions?.approve
+              ? `<form method="post" action="/approvals/bound" class="inline">
+                   <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+                   <input type="hidden" name="approval_id" value="${escapeHtml(id)}"/>
+                   <input type="hidden" name="decision" value="APPROVE"/>
+                   <button class="primary" type="submit">Approve (bound)</button>
+                 </form>`
+              : "";
+            const deny = i.actions?.deny
+              ? `<form method="post" action="/approvals/bound" class="inline">
+                   <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+                   <input type="hidden" name="approval_id" value="${escapeHtml(id)}"/>
+                   <input type="hidden" name="decision" value="DENY"/>
+                   <button type="submit">Deny</button>
+                 </form>`
+              : "";
+            actionHtml = `<div class="btn-row">${approve}${deny}</div>`;
+          } else if (i.actions?.approve && i.raw) {
+            actionHtml = `<form method="post" action="/approvals/approve" class="inline">
                    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
                    <input type="hidden" name="stage_id" value="${escapeHtml(i.raw.stageId || "")}"/>
                    <input type="hidden" name="approval_id" value="${escapeHtml(i.raw.approvalId || "")}"/>
                    <input type="hidden" name="task_id" value="${escapeHtml(i.raw.taskId || "")}"/>
                    <button class="primary" type="submit">Approve (bound only)</button>
-                 </form>`
-              : i.actions?.approve
-                ? `<span class="note">Bound approval fields missing</span>`
-                : `<span class="note">No safe approve action for this item</span>`;
+                 </form>`;
+          } else if (i.actions?.approve) {
+            actionHtml = `<span class="note">Bound approval fields missing</span>`;
+          } else {
+            actionHtml = `<span class="note">No safe approve action for this item</span>`;
+          }
           return `<article class="dash-card">
         <h2>${escapeHtml(i.what)}</h2>
         <p><span class="badge warn">${escapeHtml(i.status)}</span></p>
         ${kvTable([
           ["Why", i.why],
+          ["What Rick wants", i.whatRickWants],
+          ["Bound to", i.boundTo],
+          ["Costs money", yesNo(i.costsMoney)],
+          ["Publishes", yesNo(i.publishes)],
+          ["Changes security", yesNo(i.changesSecurity)],
+          ["Reversible", yesNo(i.reversible)],
           ["Requested by", i.requestedBy],
           ["Project", i.project],
           ["Task", i.task],
@@ -493,7 +641,7 @@ export function approvalsInboxPageHtml(opts = {}) {
           ["Created", i.createdAt],
         ])}
         <p class="card-actions"><a href="${escapeHtml(i.actions?.reviewDetails || "/approvals")}">Review details</a></p>
-        ${approveBtn}
+        ${actionHtml}
       </article>`;
         })
         .join("")
@@ -506,6 +654,133 @@ export function approvalsInboxPageHtml(opts = {}) {
     <p class="lede">Human-attention inbox. GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = NO. Approval ≠ authority.</p>
   </header>
   <div class="dash-grid" style="grid-template-columns:1fr">${cards}</div>
+</div>`;
+}
+
+export function projectsHubPageHtml(opts = {}) {
+  const flash = opts.flash
+    ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
+    : "";
+  const csrf = opts.csrf || "";
+  const { projects, overallIncome } = listProjectOverviews();
+  const cards = projects.length
+    ? projects
+        .map((p) => {
+          const href = `/projects/${encodeURIComponent(p.projectKey || p.projectId || "")}`;
+          return `<article class="dash-card">
+        <h2><a href="${href}">${escapeHtml(p.projectName)}</a></h2>
+        <p><span class="badge">${escapeHtml(p.status)}</span> · ${escapeHtml(p.projectType)}</p>
+        <p class="note">Focus: ${escapeHtml(p.currentFocus || "—")}</p>
+        <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.settledRevenue ?? "—"))}</strong></p>
+        <p class="card-line"><span>Pending</span><strong>${escapeHtml(String(p.pendingRevenue ?? "—"))}</strong></p>
+        <p class="card-line"><span>Estimated</span><strong>${escapeHtml(String(p.estimatedRevenue ?? "—"))}</strong></p>
+        <p class="note">${escapeHtml((p.nextRecommendedActions || []).join(" · ") || "—")}</p>
+        <p class="card-actions"><a href="${href}">Open project</a></p>
+      </article>`;
+        })
+        .join("")
+    : emptyState("No project views yet.");
+
+  return `<div class="page-shell">
+  ${flash}
+  <header class="page-hero">
+    <h1>Projects</h1>
+    <p class="lede">Passive-income project views · overall ${escapeHtml(overallIncome?.label || "NOT CONNECTED · NO DATA")}</p>
+  </header>
+  <div class="dash-grid">${cards}</div>
+  <section class="dash-card">
+    <h2>Create SQLite project</h2>
+    <form method="post" action="/projects" class="form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label>Name <input name="name" required maxlength="120"/></label>
+      <label>Notes <textarea name="notes" rows="2"></textarea></label>
+      <button class="primary" type="submit">Create project</button>
+    </form>
+  </section>
+</div>`;
+}
+
+export function projectDetailPageHtml(keyOrId, opts = {}) {
+  const p = getProjectOverview(keyOrId);
+  if (!p) {
+    return `<div class="page-shell">
+  <header class="page-hero"><h1>Project</h1></header>
+  ${emptyState("Project not found.")}
+  <p class="card-actions"><a href="/projects">Back to Projects</a></p>
+</div>`;
+  }
+  const progress = p.progress
+    ? kvTable([
+        ["Target", String(p.progress.target)],
+        ["Settled", String(p.progress.actualSettled)],
+        ["Gap", String(p.progress.remainingGap)],
+        ["Pace", String(p.progress.pace)],
+        ["Progress %", String(p.progress.progressPct)],
+      ])
+    : emptyState("No active project goal.");
+  const blockers = (p.blockers || []).length
+    ? p.blockers
+        .map(
+          (t) =>
+            `<div class="item"><strong>${escapeHtml(t.title)}</strong> · ${escapeHtml(t.workflowState)}</div>`,
+        )
+        .join("")
+    : emptyState("No blockers.");
+  const activity = (p.recentActivity || []).length
+    ? p.recentActivity
+        .map(
+          (e) =>
+            `<li>${escapeHtml(e.summary)} <span class="note">${escapeHtml(e.created_at)}</span></li>`,
+        )
+        .join("")
+    : `<li>No recent activity</li>`;
+  const approvals = (p.approvalsNeeded || []).length
+    ? p.approvalsNeeded
+        .map(
+          (a) =>
+            `<div class="item">${escapeHtml(a.what || a.requestedAction || a.approvalId || "approval")}</div>`,
+        )
+        .join("")
+    : emptyState("No approvals needed.");
+
+  return `<div class="page-shell">
+  <header class="page-hero">
+    <h1>${escapeHtml(p.projectName)}</h1>
+    <p class="lede">${escapeHtml(p.projectType)} · <span class="badge">${escapeHtml(p.status)}</span></p>
+  </header>
+  <div class="dash-grid">
+    <article class="dash-card">
+      <h2>Focus</h2>
+      <p>${escapeHtml(p.currentFocus || "—")}</p>
+      <p class="note">${escapeHtml(p.strategy?.recommendation || "")}</p>
+      <p class="note">${escapeHtml(p.strategy?.authorizedAction || "")}</p>
+    </article>
+    <article class="dash-card">
+      <h2>Money</h2>
+      ${kvTable([
+        ["Settled", p.settledRevenue != null ? String(p.settledRevenue) : "—"],
+        ["Pending", p.pendingRevenue != null ? String(p.pendingRevenue) : "—"],
+        ["Estimated", p.estimatedRevenue != null ? String(p.estimatedRevenue) : "—"],
+        ["Expenses", p.expenses != null ? String(p.expenses) : "—"],
+        ["Net (settled)", p.net != null ? String(p.net) : "—"],
+      ])}
+    </article>
+    <article class="dash-card">
+      <h2>Goal progress</h2>
+      ${progress}
+    </article>
+  </div>
+  <section class="dash-card"><h2>Blockers</h2><div class="list">${blockers}</div></section>
+  <section class="dash-card"><h2>Approvals needed</h2><div class="list">${approvals}</div></section>
+  <section class="dash-card">
+    <h2>Next recommended</h2>
+    <ul>${(p.nextRecommendedActions || []).map((a) => `<li>${escapeHtml(a)}</li>`).join("")}</ul>
+  </section>
+  <section class="dash-card">
+    <h2>Recent activity</h2>
+    <ul class="timeline">${activity}</ul>
+  </section>
+  <p class="card-actions"><a href="/projects">All projects</a> · <a href="/tasks">Tasks</a> · <a href="/income">Income</a></p>
 </div>`;
 }
 

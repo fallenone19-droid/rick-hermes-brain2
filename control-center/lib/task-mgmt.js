@@ -10,9 +10,12 @@ import {
 } from "./db.js";
 import { recordActivity } from "./activity.js";
 import { classifySensitivity } from "./task-command.js";
+import { newId } from "./security.js";
 
 export const TASK_DUPLICATE_AUTHORITY_SYSTEM_CREATED = false;
 export const TASK_STORAGE_DURABLE = true;
+export const TASK_STATUS_CHANGE_GRANTS_AUTHORITY = false;
+export const TASK_TRANSITION_AUDIT_TRAIL = true;
 export { CONTROL_CENTER_USER_STATE_ATOMIC_WRITE };
 
 export const AUTHORITY_CLASSES = [
@@ -31,7 +34,29 @@ export const WORKFLOW_STATES = [
   "BLOCKED",
   "RECONCILE_REQUIRED",
   "DONE",
+  "CANCELLED",
 ];
+
+/** Allowed transitions: from → Set(to). Server-enforced. */
+export const ALLOWED_TRANSITIONS = {
+  BACKLOG: new Set(["READY", "WAITING_FOR_YOU", "CANCELLED", "BLOCKED"]),
+  READY: new Set(["WORKING", "BACKLOG", "WAITING_FOR_YOU", "BLOCKED", "CANCELLED"]),
+  WORKING: new Set([
+    "REVIEW",
+    "BLOCKED",
+    "WAITING_FOR_YOU",
+    "READY",
+    "DONE",
+    "CANCELLED",
+    "RECONCILE_REQUIRED",
+  ]),
+  REVIEW: new Set(["DONE", "WORKING", "WAITING_FOR_YOU", "BLOCKED", "RECONCILE_REQUIRED"]),
+  WAITING_FOR_YOU: new Set(["READY", "BACKLOG", "BLOCKED", "CANCELLED", "WORKING"]),
+  BLOCKED: new Set(["READY", "BACKLOG", "WAITING_FOR_YOU", "CANCELLED", "RECONCILE_REQUIRED"]),
+  RECONCILE_REQUIRED: new Set(["WAITING_FOR_YOU", "READY", "BLOCKED", "CANCELLED"]),
+  DONE: new Set(["BACKLOG", "READY"]), // reopen
+  CANCELLED: new Set(["BACKLOG", "READY"]), // reopen
+};
 
 const PRIORITIES = new Set(["low", "normal", "high", "urgent"]);
 
@@ -69,9 +94,44 @@ function mapWorkflowToStatus(workflow) {
       return "blocked";
     case "DONE":
       return "done";
+    case "CANCELLED":
+      return "done";
     default:
       return "inbox";
   }
+}
+
+function recordTransition(taskId, oldState, newState, actor, reason) {
+  if (getSchemaVersion() < 5) return null;
+  const id = newId("ttr");
+  const now = new Date().toISOString();
+  getDbInternal()
+    .prepare(
+      `INSERT INTO task_transitions
+       (transition_id, task_id, old_state, new_state, actor, reason, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(id, taskId, oldState, newState, actor || "michael", reason || null, now);
+  return id;
+}
+
+export function listTaskTransitions(taskId, limit = 40) {
+  if (getSchemaVersion() < 5) return [];
+  return getDbInternal()
+    .prepare(
+      "SELECT * FROM task_transitions WHERE task_id = ? ORDER BY created_at DESC LIMIT ?",
+    )
+    .all(taskId, limit);
+}
+
+export function assertTransitionAllowed(from, to) {
+  if (!WORKFLOW_STATES.includes(to)) throw new Error("TASK TRANSITION NOT ALLOWED: invalid state");
+  if (from === to) return true;
+  const allowed = ALLOWED_TRANSITIONS[from];
+  if (!allowed || !allowed.has(to)) {
+    throw new Error(`TASK TRANSITION NOT ALLOWED: ${from} → ${to}`);
+  }
+  return true;
 }
 
 /**
@@ -185,31 +245,94 @@ function enrichTask(t) {
     mergeStatus: "—",
     postmergeStatus: "—",
     approvalRequired: authorityClass === "REQUIRES_APPROVAL" || workflowState === "WAITING_FOR_YOU",
-    blocker: null,
-    finalResult: t.status === "done" ? "DONE" : null,
+    blocker: workflowState === "BLOCKED" ? "blocked" : null,
+    finalResult:
+      workflowState === "DONE" || t.status === "done"
+        ? "DONE"
+        : workflowState === "CANCELLED"
+          ? "CANCELLED"
+          : null,
+    cancelledAt: t.cancelled_at || null,
+    archivedAt: t.archived_at || null,
   };
 }
 
-export function setTaskWorkflow(id, workflow, tenantUpdateFn) {
-  if (!WORKFLOW_STATES.includes(workflow)) throw new Error("invalid workflow");
+/**
+ * Controlled lifecycle transition. Status change ≠ authority.
+ * @param {string} id
+ * @param {string} workflow
+ * @param {{ actor?: string, reason?: string, tenantUpdateFn?: Function }} [opts]
+ */
+export function transitionTask(id, workflow, opts = {}) {
+  if (!WORKFLOW_STATES.includes(workflow)) {
+    throw new Error("TASK TRANSITION NOT ALLOWED: invalid state");
+  }
+  const existing = getManagedTask(id);
+  if (!existing) throw new Error("task not found");
+  assertTransitionAllowed(existing.workflowState, workflow);
+
+  // Waiting_for_you → READY does NOT grant spend/publish authority
+  void TASK_STATUS_CHANGE_GRANTS_AUTHORITY;
+
   const status = mapWorkflowToStatus(workflow);
-  if (tenantUpdateFn) {
-    tenantUpdateFn(id, status);
-  } else {
-    updateTaskStatus(id, status);
-  }
-  if (getSchemaVersion() >= 4) {
-    getDbInternal()
-      .prepare(
-        "UPDATE tasks SET workflow_state=?, updated_at=? WHERE id=?",
-      )
-      .run(workflow, new Date().toISOString(), id);
-  }
+  const now = new Date().toISOString();
+  withUserStateTransaction(() => {
+    if (opts.tenantUpdateFn) {
+      opts.tenantUpdateFn(id, status);
+    } else {
+      updateTaskStatus(id, status);
+    }
+    if (getSchemaVersion() >= 4) {
+      getDbInternal()
+        .prepare(
+          "UPDATE tasks SET workflow_state=?, updated_at=? WHERE id=?",
+        )
+        .run(workflow, now, id);
+    }
+    if (getSchemaVersion() >= 5 && workflow === "CANCELLED") {
+      getDbInternal()
+        .prepare("UPDATE tasks SET cancelled_at=? WHERE id=?")
+        .run(now, id);
+    }
+    if (TASK_TRANSITION_AUDIT_TRAIL) {
+      recordTransition(
+        id,
+        existing.workflowState,
+        workflow,
+        opts.actor || "michael",
+        opts.reason,
+      );
+    }
+  });
+
+  const kind =
+    workflow === "DONE"
+      ? "task_completed"
+      : workflow === "CANCELLED"
+        ? "task_cancelled"
+        : workflow === "BLOCKED"
+          ? "task_blocked"
+          : workflow === "WORKING"
+            ? "task_started"
+            : "task_changed";
   recordActivity({
-    kind: "task_state",
-    summary: `Task ${id} → ${workflow}`,
+    kind,
+    summary: `Task ${existing.title} → ${workflow}`,
+    detail: {
+      taskId: id,
+      oldState: existing.workflowState,
+      newState: workflow,
+      authorityGranted: false,
+    },
+    taskId: id,
+    projectId: existing.projectId,
   });
   return getManagedTask(id);
+}
+
+/** @deprecated use transitionTask — kept for callers */
+export function setTaskWorkflow(id, workflow, tenantUpdateFn) {
+  return transitionTask(id, workflow, { tenantUpdateFn });
 }
 
 export { TASK_STATUSES };

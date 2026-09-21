@@ -275,4 +275,106 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 5,
+    name: "005_stage_c_ops",
+    up(db) {
+      // Additive task lifecycle columns
+      for (const [col, typ] of [
+        ["cancelled_at", "TEXT"],
+        ["archived_at", "TEXT"],
+      ]) {
+        try {
+          db.exec(`ALTER TABLE tasks ADD COLUMN ${col} ${typ};`);
+        } catch {
+          /* exists */
+        }
+      }
+
+      // Activity filter columns (nullable; older rows remain queryable by kind/created_at)
+      for (const [col, typ] of [
+        ["project_id", "TEXT"],
+        ["task_id", "TEXT"],
+        ["status", "TEXT"],
+      ]) {
+        try {
+          db.exec(`ALTER TABLE activity_events ADD COLUMN ${col} ${typ};`);
+        } catch {
+          /* exists */
+        }
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS provider_connection_meta (
+          source_id TEXT PRIMARY KEY,
+          connection_status TEXT NOT NULL,
+          account_label TEXT,
+          scope_summary TEXT,
+          last_sync_at TEXT,
+          last_success_at TEXT,
+          last_error TEXT,
+          freshness TEXT,
+          currency TEXT,
+          meta_json TEXT,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS provider_sync_runs (
+          sync_id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL,
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          result TEXT NOT NULL,
+          records_received INTEGER NOT NULL DEFAULT 0,
+          period_covered TEXT,
+          error_class TEXT,
+          detail_json TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS task_transitions (
+          transition_id TEXT PRIMARY KEY,
+          task_id TEXT NOT NULL,
+          old_state TEXT NOT NULL,
+          new_state TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          reason TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS bound_approvals (
+          approval_id TEXT PRIMARY KEY,
+          action_type TEXT NOT NULL,
+          resource_target TEXT NOT NULL,
+          project TEXT,
+          task_id TEXT,
+          requested_action TEXT NOT NULL,
+          authority_class TEXT NOT NULL,
+          requested_at TEXT NOT NULL,
+          requested_by TEXT NOT NULL,
+          expected_effect TEXT,
+          bounds_json TEXT NOT NULL,
+          expiration TEXT,
+          status TEXT NOT NULL,
+          decision TEXT,
+          decided_at TEXT,
+          decided_by TEXT,
+          pr_number TEXT,
+          pr_head TEXT,
+          diff_hash TEXT,
+          review_id TEXT,
+          costs_money INTEGER NOT NULL DEFAULT 0,
+          publishes INTEGER NOT NULL DEFAULT 0,
+          changes_security INTEGER NOT NULL DEFAULT 0,
+          reversible INTEGER NOT NULL DEFAULT 1,
+          detail_json TEXT
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_provider_sync_source ON provider_sync_runs (source_id, started_at);
+        CREATE INDEX IF NOT EXISTS idx_task_transitions_task ON task_transitions (task_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_bound_approvals_status ON bound_approvals (status, requested_at);
+        CREATE INDEX IF NOT EXISTS idx_activity_project ON activity_events (project_id);
+        CREATE INDEX IF NOT EXISTS idx_activity_task ON activity_events (task_id);
+      `);
+    },
+  },
 ];
