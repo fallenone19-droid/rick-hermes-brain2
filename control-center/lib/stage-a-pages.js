@@ -630,7 +630,7 @@ export function systemHubPageHtml() {
       ${kvTable([
         ["BUSINESS_OPERATIONS_GATE", BUSINESS_OPERATIONS_GATE_STATE],
         ["LIVE_AUTHORITY_DECISION_D", "NOT_AUTHORIZED"],
-        ["MULTI_AGENT_SYSTEM_COMPLETION_STARTED", "NO"],
+        ["MULTI_AGENT_SYSTEM_COMPLETION_STARTED", "YES (IN_PROGRESS)"],
         ["SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES", SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES],
       ])}
     </article>
@@ -703,15 +703,18 @@ export function systemSyncPageHtml() {
 </div>`;
 }
 
+/** @deprecated Slice A unlocked — prefer multiAiPageHtml from multi-agent.js */
 export function multiAiLockedPageHtml() {
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Multi-AI</h1>
-    <p class="badge warn">LOCKED / NOT STARTED</p>
+    <p class="badge">IN PROGRESS — Slice A</p>
   </header>
   <div class="dash-card">
-    <p>MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO</p>
-    <p class="note">Implementation begins only after separate Michael authorization.</p>
+    <p>MULTI_AGENT_SYSTEM_COMPLETION_STARTED = YES</p>
+    <p>MULTI_AGENT_SYSTEM_COMPLETION = IN_PROGRESS</p>
+    <p class="note">Authorized under APPROVE_MULTI_AGENT_SYSTEM_COMPLETION. Full DoD not yet proven.</p>
+    <p class="card-actions"><a href="/multi-ai">Open Multi-AI</a></p>
   </div>
 </div>`;
 }
