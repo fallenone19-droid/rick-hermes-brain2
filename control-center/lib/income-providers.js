@@ -1,13 +1,26 @@
 /**
- * Income / passive-revenue provider adapter architecture (Stage B).
- * Manual entries are durable; external providers remain NOT_CONNECTED until configured.
+ * Income / passive-revenue provider adapter architecture (Stage B + C).
+ * Manual entries durable; external providers read-only when configured.
  * ACTUAL never includes PENDING or ESTIMATED.
  */
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { newId } from "./security.js";
 import { recordActivity } from "./activity.js";
+import {
+  resolveProviderUx,
+  PROVIDER_POSTURE,
+  INCOME_PROVIDER_WRITE_AUTHORITY,
+  RAW_PROVIDER_SECRETS_IN_CONTROL_CENTER_DB,
+  RAW_PROVIDER_SECRETS_IN_LOGS,
+  RAW_PROVIDER_SECRETS_IN_CLIENT,
+  UNVERIFIED_CURRENCY_CONVERSION_ALLOWED,
+  STALE_PROVIDER_DATA_MARKED_STALE,
+  LIVE_SPEND_EXECUTION,
+  LIVE_PUBLISH_EXECUTION,
+} from "./provider-adapters.js";
+import { getProviderMeta } from "./provider-sync.js";
 
-/** @typedef {'NOT_CONNECTED' | 'CONNECTED' | 'ERROR' | 'SYNCING' | 'DEMO'} ConnectionStatus */
+/** @typedef {'NOT_CONNECTED' | 'CONNECTED' | 'ERROR' | 'SYNCING' | 'DEMO' | 'NOT_CONFIGURED' | 'AUTH_REQUIRED' | 'UNSUPPORTED' | 'MANUAL_ONLY' | 'WAITING_FOR_HUMAN_CONFIGURATION'} ConnectionStatus */
 
 export const INCOME_SOURCE_CATALOG = [
   { sourceId: "youtube_ads", sourceName: "YouTube / Ad revenue", sourceType: "ads" },
@@ -22,9 +35,20 @@ export const INCOME_SOURCE_CATALOG = [
 ];
 
 export const FAKE_FINANCIAL_DATA_USED = false;
-export const FINANCIAL_PROVIDER_ARCHITECTURE = "adapter-stage-b";
+export const FINANCIAL_PROVIDER_ARCHITECTURE = "adapter-stage-c";
 export const ESTIMATED_COUNTS_AS_ACTUAL = false;
 export const PENDING_COUNTS_AS_ACTUAL = false;
+export {
+  INCOME_PROVIDER_WRITE_AUTHORITY,
+  RAW_PROVIDER_SECRETS_IN_CONTROL_CENTER_DB,
+  RAW_PROVIDER_SECRETS_IN_LOGS,
+  RAW_PROVIDER_SECRETS_IN_CLIENT,
+  UNVERIFIED_CURRENCY_CONVERSION_ALLOWED,
+  STALE_PROVIDER_DATA_MARKED_STALE,
+  LIVE_SPEND_EXECUTION,
+  LIVE_PUBLISH_EXECUTION,
+  PROVIDER_POSTURE,
+};
 
 const KINDS = new Set(["settled", "pending", "estimated"]);
 
@@ -48,9 +72,6 @@ export function createManualIncomeEntry(input) {
   const amount = Number(input.amount);
   if (!Number.isFinite(amount) || amount === 0) {
     throw new Error("amount must be a non-zero number");
-  }
-  if (amount < 0 && input.revenueKind !== "settled") {
-    // allow negative expense via expense_amount instead
   }
   const revenueKind = String(input.revenueKind || "settled").toLowerCase();
   if (!KINDS.has(revenueKind)) throw new Error("invalid revenue kind");
@@ -104,9 +125,6 @@ function sumManualByKind(kind) {
   return { amount: row?.s || 0, expenses: row?.e || 0 };
 }
 
-/**
- * @returns {import('./income-providers.js').IncomeSourceAdapter[]}
- */
 export function listIncomeSources() {
   const manualReady = getSchemaVersion() >= 4;
   const settled = manualReady ? sumManualByKind("settled") : { amount: 0, expenses: 0 };
@@ -120,50 +138,75 @@ export function listIncomeSources() {
       settled.expenses !== 0);
 
   return INCOME_SOURCE_CATALOG.map((s) => {
+    const ux = resolveProviderUx(s.sourceId);
+    const meta = getSchemaVersion() >= 5 ? getProviderMeta(s.sourceId) : null;
+
     if (s.sourceId === "manual") {
       return {
         sourceId: s.sourceId,
         sourceName: s.sourceName,
         sourceType: s.sourceType,
-        connectionStatus: hasManual ? "CONNECTED" : "NOT_CONNECTED",
+        connectionStatus: hasManual ? "CONNECTED" : "MANUAL_ONLY",
         actualSettled: hasManual ? settled.amount : null,
         pending: hasManual ? pending.amount : null,
         estimated: hasManual ? estimated.amount : null,
-        expenses: hasManual ? settled.expenses + pending.expenses + estimated.expenses : null,
-        netProfit: hasManual
-          ? settled.amount - settled.expenses
+        expenses: hasManual
+          ? settled.expenses + pending.expenses + estimated.expenses
           : null,
+        netProfit: hasManual ? settled.amount - settled.expenses : null,
         lastSync: hasManual ? new Date().toISOString() : null,
+        lastSuccessAt: hasManual ? new Date().toISOString() : null,
         syncStatus: hasManual ? "OK" : "NONE",
         error: null,
+        freshness: hasManual ? "FRESH" : "UNKNOWN",
         isDemo: false,
         isManual: true,
+        currency: "USD",
+        accountLabel: ux.accountLabel,
+        scopeSummary: ux.scopeSummary,
+        actions: ux.actions,
         connectionNote: hasManual
           ? "MANUAL entries (not provider-verified)"
-          : "Available — Add Entry",
+          : ux.connectionNote,
       };
     }
+
+    const freshness = meta?.freshness || "UNKNOWN";
+    const statusFromMeta = meta?.connection_status;
+    const connectionStatus = statusFromMeta || ux.connectionStatus;
+    const stale =
+      STALE_PROVIDER_DATA_MARKED_STALE && freshness === "STALE"
+        ? "STALE — last successful sync preserved; not treated as current"
+        : null;
+
     return {
       sourceId: s.sourceId,
       sourceName: s.sourceName,
       sourceType: s.sourceType,
-      connectionStatus: "NOT_CONNECTED",
-      actualSettled: null,
+      connectionStatus,
+      actualSettled: null, // never invent
       pending: null,
       estimated: null,
       expenses: null,
       netProfit: null,
-      lastSync: null,
-      syncStatus: "NONE",
-      error: null,
+      lastSync: meta?.last_sync_at || null,
+      lastSuccessAt: meta?.last_success_at || null,
+      syncStatus: meta?.last_error ? "ERROR" : meta?.last_sync_at ? "OK" : "NONE",
+      error: meta?.last_error || null,
+      freshness,
       isDemo: false,
       isManual: false,
-      connectionNote: "CONNECTION NOT CONFIGURED — coming next",
+      currency: meta?.currency || "USD",
+      accountLabel: meta?.account_label || ux.accountLabel,
+      scopeSummary: ux.scopeSummary,
+      actions: ux.actions,
+      connectionNote: stale || meta?.last_error || ux.connectionNote,
     };
   });
 }
 
 export function aggregateIncome(sources) {
+  // Only CONNECTED sources with numeric settled count toward ACTUAL
   const connected = sources.filter((s) => s.connectionStatus === "CONNECTED");
   if (connected.length === 0) {
     return {
@@ -184,7 +227,6 @@ export function aggregateIncome(sources) {
     pending: sum("pending"),
     estimated: sum("estimated"),
     expenses: sum("expenses"),
-    // Net from settled only
     netProfit: sum("actualSettled") - sum("expenses"),
     label: "CONNECTED (includes MANUAL when present)",
   };
@@ -193,13 +235,28 @@ export function aggregateIncome(sources) {
 export function providerConnectStatus(sourceId) {
   const src = INCOME_SOURCE_CATALOG.find((s) => s.sourceId === sourceId);
   if (!src) return { ok: false, detail: "unknown source" };
-  if (sourceId === "manual") {
-    return { ok: true, detail: "MANUAL entry form available", configured: true };
-  }
+  const ux = resolveProviderUx(sourceId);
   return {
-    ok: false,
-    detail: "COMING NEXT / CONNECTION NOT CONFIGURED",
-    configured: false,
-    adapterReady: false,
+    ok: ux.configured || ux.actions.addEntry,
+    detail: ux.connectionNote,
+    configured: ux.configured,
+    adapterReady: ux.adapterReady,
+    connectionStatus: ux.connectionStatus,
+    actions: ux.actions,
+  };
+}
+
+export function providerCounts() {
+  const sources = listIncomeSources();
+  return {
+    connected: sources.filter((s) => s.connectionStatus === "CONNECTED").length,
+    waiting: sources.filter((s) =>
+      ["WAITING_FOR_HUMAN_CONFIGURATION", "AUTH_REQUIRED", "NOT_CONFIGURED"].includes(
+        s.connectionStatus,
+      ),
+    ).length,
+    unsupported: sources.filter((s) =>
+      ["UNSUPPORTED", "MANUAL_ONLY"].includes(s.connectionStatus),
+    ).length,
   };
 }
