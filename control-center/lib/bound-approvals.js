@@ -8,6 +8,8 @@ import { recordActivity } from "./activity.js";
 export const APPROVAL_BIND_REQUIRED = true;
 export const APPROVAL_CAN_AUTHORIZE_UNRELATED_ACTION = false;
 export const APPROVAL_DECISION_AND_EXECUTION_SEPARATED = true;
+export const STALE_APPROVAL_CAN_EXECUTE = false;
+export const GENERIC_APPROVAL_EXECUTOR = false;
 
 const STATUSES = new Set([
   "PENDING",
@@ -16,6 +18,8 @@ const STATUSES = new Set([
   "STALE",
   "REAPPROVAL_REQUIRED",
   "EXPIRED",
+  "CONSUMED",
+  "VALID",
 ]);
 
 function ensure() {
@@ -30,7 +34,7 @@ function rowToApproval(r) {
   } catch {
     bounds = {};
   }
-  return {
+  const base = {
     approvalId: r.approval_id,
     actionType: r.action_type,
     resourceTarget: r.resource_target,
@@ -56,6 +60,23 @@ function rowToApproval(r) {
     changesSecurity: Boolean(r.changes_security),
     reversible: Boolean(r.reversible),
   };
+  return { ...base, validityState: computeValidityState(base) };
+}
+
+/**
+ * Explicit validity: VALID | STALE | EXPIRED | DENIED | APPROVED | CONSUMED | REAPPROVAL_REQUIRED
+ */
+export function computeValidityState(a) {
+  if (!a) return "STALE";
+  if (a.status === "DENIED") return "DENIED";
+  if (a.status === "CONSUMED") return "CONSUMED";
+  if (a.status === "STALE") return "STALE";
+  if (a.status === "REAPPROVAL_REQUIRED") return "REAPPROVAL_REQUIRED";
+  if (a.status === "EXPIRED") return "EXPIRED";
+  if (a.expiration && a.expiration < new Date().toISOString()) return "EXPIRED";
+  if (a.status === "APPROVED") return "APPROVED";
+  if (a.status === "PENDING" || a.status === "VALID") return "VALID";
+  return a.status || "STALE";
 }
 
 export function createBoundApproval(input) {
@@ -144,7 +165,9 @@ export function markApprovalStale(approvalId, reason = "bound target changed") {
   ensure();
   const a = getBoundApproval(approvalId);
   if (!a) throw new Error("approval not found");
-  if (a.status !== "PENDING" && a.status !== "APPROVED") return a;
+  if (a.status !== "PENDING" && a.status !== "APPROVED" && a.status !== "VALID") {
+    return a;
+  }
   getDbInternal()
     .prepare(
       "UPDATE bound_approvals SET status=?, detail_json=? WHERE approval_id=?",
@@ -154,6 +177,91 @@ export function markApprovalStale(approvalId, reason = "bound target changed") {
       JSON.stringify({ staleReason: reason }),
       approvalId,
     );
+  return getBoundApproval(approvalId);
+}
+
+/**
+ * Material bind change → REAPPROVAL_REQUIRED (not silently reusable).
+ */
+export function markReapprovalRequired(approvalId, reason = "bound target changed") {
+  ensure();
+  const a = getBoundApproval(approvalId);
+  if (!a) throw new Error("approval not found");
+  getDbInternal()
+    .prepare(
+      "UPDATE bound_approvals SET status=?, detail_json=? WHERE approval_id=?",
+    )
+    .run(
+      "REAPPROVAL_REQUIRED",
+      JSON.stringify({ reapprovalReason: reason }),
+      approvalId,
+    );
+  return getBoundApproval(approvalId);
+}
+
+/**
+ * Revalidate immutable bind identity before APPROVE.
+ * @returns {{ ok: boolean, approval: object, reason?: string }}
+ */
+export function revalidateApprovalBind(approvalId, currentBind = {}) {
+  ensure();
+  const a = getBoundApproval(approvalId);
+  if (!a) return { ok: false, approval: null, reason: "not found" };
+  if (a.expiration && a.expiration < new Date().toISOString()) {
+    getDbInternal()
+      .prepare("UPDATE bound_approvals SET status='EXPIRED' WHERE approval_id=?")
+      .run(approvalId);
+    return { ok: false, approval: getBoundApproval(approvalId), reason: "EXPIRED" };
+  }
+  if (["STALE", "REAPPROVAL_REQUIRED", "EXPIRED", "CONSUMED", "DENIED"].includes(a.status)) {
+    return { ok: false, approval: a, reason: a.status };
+  }
+  const checks = [
+    ["actionType", a.actionType, currentBind.actionType],
+    ["resourceTarget", a.resourceTarget, currentBind.resourceTarget],
+    ["prHead", a.prHead, currentBind.prHead],
+    ["diffHash", a.diffHash, currentBind.diffHash],
+    ["reviewId", a.reviewId, currentBind.reviewId],
+  ];
+  for (const [name, expected, actual] of checks) {
+    if (actual != null && expected != null && String(actual) !== String(expected)) {
+      markReapprovalRequired(approvalId, `${name} changed`);
+      return {
+        ok: false,
+        approval: getBoundApproval(approvalId),
+        reason: "REAPPROVAL_REQUIRED",
+      };
+    }
+  }
+  return { ok: true, approval: a };
+}
+
+/**
+ * Mark APPROVED approval as CONSUMED after a legitimate bounded consume step.
+ * Does not execute arbitrary work (GENERIC_APPROVAL_EXECUTOR = NO).
+ */
+export function consumeBoundApproval(approvalId, opts = {}) {
+  ensure();
+  if (STALE_APPROVAL_CAN_EXECUTE) {
+    throw new Error("STALE_APPROVAL_CAN_EXECUTE must remain NO");
+  }
+  const a = getBoundApproval(approvalId);
+  if (!a) throw new Error("approval not found");
+  if (a.status !== "APPROVED") throw new Error(`cannot consume status ${a.status}`);
+  if (GENERIC_APPROVAL_EXECUTOR) throw new Error("GENERIC_APPROVAL_EXECUTOR must remain NO");
+  getDbInternal()
+    .prepare(
+      "UPDATE bound_approvals SET status='CONSUMED', detail_json=? WHERE approval_id=?",
+    )
+    .run(
+      JSON.stringify({ consumedAt: new Date().toISOString(), actor: opts.actor || "system" }),
+      approvalId,
+    );
+  recordActivity({
+    kind: "approval_consumed",
+    summary: `Approval consumed (bookkeeping only): ${a.requestedAction}`,
+    detail: { approvalId, executed: false },
+  });
   return getBoundApproval(approvalId);
 }
 
@@ -171,14 +279,17 @@ export function recordApprovalDecision(approvalId, decision, opts = {}) {
     throw new Error("APPROVAL IS STALE");
   }
   if (a.status === "EXPIRED") throw new Error("approval expired");
-  if (a.status !== "PENDING") throw new Error(`approval status is ${a.status}`);
+  if (a.status === "CONSUMED") throw new Error("approval already consumed");
+  if (a.status !== "PENDING" && a.status !== "VALID") {
+    throw new Error(`approval status is ${a.status}`);
+  }
   if (a.expiration && a.expiration < new Date().toISOString()) {
     getDbInternal()
       .prepare("UPDATE bound_approvals SET status='EXPIRED' WHERE approval_id=?")
       .run(approvalId);
     throw new Error("approval expired");
   }
-  // Bind check — reject unrelated action
+  // Bind check — reject unrelated action (before tip revalidation)
   if (
     opts.expectedActionType &&
     opts.expectedActionType !== a.actionType
@@ -190,6 +301,23 @@ export function recordApprovalDecision(approvalId, decision, opts = {}) {
     opts.expectedResourceTarget !== a.resourceTarget
   ) {
     throw new Error("APPROVAL_CAN_AUTHORIZE_UNRELATED_ACTION rejected");
+  }
+  // Before APPROVE: revalidate immutable tip identity when provided
+  if (decision === "APPROVE") {
+    const tipBind = {};
+    if (opts.prHead != null) tipBind.prHead = opts.prHead;
+    if (opts.diffHash != null) tipBind.diffHash = opts.diffHash;
+    if (opts.reviewId != null) tipBind.reviewId = opts.reviewId;
+    if (Object.keys(tipBind).length) {
+      const v = revalidateApprovalBind(approvalId, tipBind);
+      if (!v.ok) {
+        throw new Error(
+          v.reason === "REAPPROVAL_REQUIRED"
+            ? "REAPPROVAL_REQUIRED"
+            : `APPROVAL IS STALE (${v.reason})`,
+        );
+      }
+    }
   }
   const dec = decision === "APPROVE" ? "APPROVED" : "DENIED";
   if (decision !== "APPROVE" && decision !== "DENY") {

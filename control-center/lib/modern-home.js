@@ -23,6 +23,7 @@ import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { chatConnectionStatus } from "./rick-chat.js";
 import { buildSyncRepairView } from "./sync-components.js";
 import { listProjectOverviews } from "./projects-view.js";
+import { computeGoalPace } from "./goal-pace.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -47,19 +48,25 @@ function rickModeLabel(snap, chat) {
   return { label: phase || "Unknown", kind: "warn" };
 }
 
+export const UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY = false;
+
 function systemHealth(view) {
   const comps = view.components || [];
   if (comps.some((c) => c.state === "ERROR" || c.state === "STALE"))
     return { label: "Needs Repair", kind: "bad" };
   if (comps.some((c) => c.state === "NEEDS_ACTIVATION" || c.state === "NEEDS_HUMAN"))
     return { label: "Needs Attention", kind: "warn" };
+  if (comps.some((c) => c.state === "UNKNOWN"))
+    return { label: "UNKNOWN", kind: "warn" };
   if (comps.length && comps.every((c) => c.state === "CURRENT"))
     return { label: "Healthy", kind: "ok" };
   const st = view.raw?.RUNTIME_STATUS || "UNKNOWN";
-  if (st === "CURRENT") return { label: "Healthy", kind: "ok" };
+  if (st === "CURRENT" && !UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY)
+    return { label: "Healthy", kind: "ok" };
   if (st === "STALE_RUNTIME" || st === "MISSING_MANIFEST")
     return { label: "Needs Repair", kind: "bad" };
-  return { label: String(st), kind: "warn" };
+  // UNKNOWN must never count as healthy
+  return { label: String(st || "UNKNOWN"), kind: "warn" };
 }
 
 export function renderModernHome(_taskCountsIgnored, _extras = {}) {
@@ -107,14 +114,22 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const goalBody = activeGoal
     ? (() => {
         const p = goalProgress(activeGoal);
-        return `<p class="card-line"><span>Goal</span><strong>${escapeHtml(activeGoal.goalName)}</strong></p>
-          <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.actualSettled))}</strong> / ${escapeHtml(String(p.target))}</p>
-          <p class="card-line"><span>Gap</span><strong>${escapeHtml(String(p.remainingGap))}</strong></p>
-          <p class="card-line"><span>Pace</span><strong>${escapeHtml(String(p.pace))}</strong></p>
-          <p class="note">${p.progressPct}% · spend authority ${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"}</p>`;
+        const pace = computeGoalPace(activeGoal);
+        return `<p class="card-line"><span>Target</span><strong>${escapeHtml(String(p.target))}</strong></p>
+          <p class="card-line"><span>Settled actual</span><strong>${escapeHtml(String(p.actualSettled))}</strong></p>
+          <p class="card-line"><span>Pending</span><strong>${escapeHtml(String(p.pending))}</strong></p>
+          <p class="card-line"><span>Estimated</span><strong>${escapeHtml(String(p.estimated))}</strong></p>
+          <p class="card-line"><span>Remaining</span><strong>${escapeHtml(String(p.remainingGap))}</strong></p>
+          <p class="card-line"><span>Pace</span><strong>${escapeHtml(pace.paceStatus)}</strong></p>
+          <p class="note">${escapeHtml(activeGoal.goalName)} · ${p.progressPct}% · spend authority ${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"}</p>`;
       })()
     : `<p class="empty-state">No active money goal</p>
        <p class="note"><a href="/money-goals">Create a goal</a></p>`;
+
+  const workingTask = tasks.find((t) => t.workflowState === "WORKING");
+  const rickTaskLine = workingTask
+    ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(workingTask.title)}</strong></p>`
+    : `<p class="card-line"><span>Task</span><strong>none</strong></p>`;
 
   const activity = listActivity(5);
   const activityHtml = activity.length
@@ -159,8 +174,13 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     <article class="dash-card">
       <h2>Money</h2>
       ${moneyBody}
+      <p class="card-actions"><a href="/income">Income</a></p>
+    </article>
+
+    <article class="dash-card">
+      <h2>Goal</h2>
       ${goalBody}
-      <p class="card-actions"><a href="/income">Income</a> · <a href="/money-goals">Goals</a></p>
+      <p class="card-actions"><a href="/money-goals">Goals</a></p>
     </article>
 
     <article class="dash-card">
@@ -168,7 +188,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p>${badge(rick.label, rick.kind)}</p>
       <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
       <p class="card-line"><span>Mode</span><strong>${escapeHtml(String(snap.controller?.phase || "—"))}</strong></p>
-      <p class="card-line"><span>Stage</span><strong>${escapeHtml(String(snap.currentStageId || "—"))}</strong></p>
+      ${rickTaskLine}
       <p class="card-line"><span>Project</span><strong>${escapeHtml(String(snap.controller?.activeStageId || snap.nextPlannedStage || "—"))}</strong></p>
       <p class="card-actions"><a href="/activity">Activity</a> · <a href="/chat">Chat</a></p>
     </article>

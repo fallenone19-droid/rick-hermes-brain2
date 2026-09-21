@@ -12,6 +12,10 @@ import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { countWaitingApprovals } from "./approvals-inbox.js";
 import { createBoundApproval } from "./bound-approvals.js";
+import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
+import { listActiveGoalPace, buildDeepGoalStrategy } from "./goal-pace.js";
+import { listProjectOverviews } from "./projects-view.js";
+import { buildSyncRepairView } from "./sync-components.js";
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -23,8 +27,10 @@ export const RICK_CHAT_CONTEXT_SOURCE =
   "CC snapshot (tasks/projects/goals/approvals/income summary/NS) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
 export const CHAT_CONTEXT_CONTAINS_RAW_SECRETS = false;
+export const RAW_PROVIDER_SECRETS_IN_CHAT_CONTEXT = false;
 export const CHAT_TASK_CREATION_USES_CANONICAL_TASK_STORE = true;
 export const CHAT_TASK_CREATION_BYPASSES_AUTHORITY = false;
+export const CHAT_CAN_BYPASS_AUTHORITY = false;
 
 const CLOUD_BASE = "https://ollama.com/v1";
 const DEFAULT_THREAD = "cc_chat_primary";
@@ -99,33 +105,63 @@ function buildContextSystem() {
   let tasks = [];
   let incomeLabel = "UNKNOWN";
   let goalLine = "none";
+  let paceLine = "UNKNOWN";
   let approvals = 0;
+  let providerLine = "—";
+  let projectLine = "—";
+  let systemLine = "UNKNOWN";
   try {
     tasks = listManagedTasks({}).slice(0, 8);
-    const agg = aggregateIncome(listIncomeSources());
+    const sources = listIncomeSources();
+    const agg = aggregateIncome(sources);
     incomeLabel = agg.label;
     if (agg.anyConnected) {
-      incomeLabel = `settled=${agg.actualSettled} pending=${agg.pending} (estimated excluded)`;
+      incomeLabel = `settled=${agg.actualSettled} pending=${agg.pending} estimated=${agg.estimated} (pending/estimated ≠ actual)`;
     }
     const goals = listMoneyGoals().filter((g) => g.status === "ACTIVE");
     if (goals[0]) {
       const p = goalProgress(goals[0]);
       goalLine = `${goals[0].goalName}: settled ${p.actualSettled}/${p.target}`;
+      try {
+        const paces = listActiveGoalPace();
+        if (paces[0]) {
+          paceLine = `${paces[0].pace.paceStatus} required/day=${paces[0].pace.requiredDailyPace} actual/day=${paces[0].pace.actualDailyPace}`;
+        }
+      } catch {
+        /* pace module optional mid-boot */
+      }
     }
     approvals = countWaitingApprovals();
+    const matrix = buildProviderCapabilityMatrix();
+    providerLine = matrix
+      .map((m) => `${m.providerId}:${m.status}`)
+      .slice(0, 9)
+      .join(", ");
+    const projects = listProjectOverviews().projects || [];
+    projectLine = projects
+      .map((p) => `${p.projectName}=${p.status}`)
+      .join(", ");
+    const sync = buildSyncRepairView();
+    systemLine = (sync.components || [])
+      .map((c) => `${c.id}:${c.state}`)
+      .join(", ");
   } catch {
     /* schema mid-boot */
   }
   const working = tasks.find((t) => t.workflowState === "WORKING");
   const waiting = tasks.filter((t) => t.workflowState === "WAITING_FOR_YOU").length;
+  const blocked = tasks.filter(
+    (t) => t.workflowState === "BLOCKED" || t.workflowState === "RECONCILE_REQUIRED",
+  ).length;
 
   return [
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
-    "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, or deploy authority.",
-    "If Michael asks for sensitive work, explain Approvals / human gate is required.",
-    "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED when unknown.",
-    "Never ask for or repeat API keys or secrets.",
+    "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, provider write, or deploy authority.",
+    "CHAT_CAN_BYPASS_AUTHORITY = NO. If Michael asks for sensitive work, require Approvals / human gate.",
+    "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED / NOT_AVAILABLE when unknown.",
+    "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
+    "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
     `Current stage: ${snap.currentStageId || "—"}`,
     `OpenAI decision: ${snap.latestDecision || "—"}`,
@@ -133,9 +169,14 @@ function buildContextSystem() {
     `Night Shift session status (durable read): ${ns.sessionStatus || "—"}`,
     `Current task: ${working ? working.title : "none"}`,
     `Tasks waiting for Michael: ${waiting}`,
+    `Tasks blocked: ${blocked}`,
     `Approvals needing Michael: ${approvals}`,
     `Income summary: ${incomeLabel}`,
     `Active goal: ${goalLine}`,
+    `Goal pace: ${paceLine}`,
+    `Providers: ${providerLine}`,
+    `Projects: ${projectLine}`,
+    `System components: ${systemLine}`,
   ].join("\n");
 }
 

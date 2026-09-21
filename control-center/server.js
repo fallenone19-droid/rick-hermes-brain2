@@ -118,6 +118,7 @@ import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
 import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
 import { recordApprovalDecision } from "./lib/bound-approvals.js";
+import { exportAs } from "./lib/data-export.js";
 
 loadEnvFile();
 runMigrations();
@@ -1286,6 +1287,22 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/activity" && method === "GET") return activityPage(req, res);
+  if (p === "/export" && method === "GET") {
+    try {
+      const kind = String(url.searchParams.get("kind") || "income_summary");
+      const format = String(url.searchParams.get("format") || "json");
+      const out = exportAs(kind, format);
+      res.writeHead(200, {
+        "Content-Type": out.contentType,
+        "Content-Disposition": `attachment; filename="${out.filename}"`,
+        "Cache-Control": "no-store",
+      });
+      res.end(out.body);
+    } catch (e) {
+      send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
+    }
+    return;
+  }
   if (p === "/income" && method === "GET") return incomePage(req, res);
   if (p === "/income/sync" && method === "POST") {
     const body = await readBody(req);
