@@ -1,0 +1,72 @@
+# RICK HANDOFF — Control Center Modernization Stage D
+
+```
+HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center-modernization-stage-d__cc-stage-d__2026-09-21T17-30-00Z.md
+HUMAN ATTENTION REQUIRED: YES
+CURRENT STAGE: control-center-modernization-stage-d / IMPLEMENTATION / HUMAN_MERGE_REQUIRED
+NEXT ACTION: Exact-tip OpenAI bind (artifact-only) → Michael human-merges Stage D PR
+```
+
+## Tip bind
+
+Final exact-tip OpenAI bind is **artifact-only**:
+
+`/opt/cursor/artifacts/cc-stage-d-openai-result.json`
+
+| Field | Value |
+| --- | --- |
+| CURRENT_MAIN | `0d2d74ae48c02a345dda7085e58697af14ec0a59` |
+| PR_BASE | `main` |
+| CONTROL_CENTER_SCHEMA_VERSION | 6 |
+| HUMAN_MERGE_REQUIRED | YES |
+| PR_MERGED | NO |
+
+## Discovery
+
+```
+CURRENT_PROVIDER_ADAPTERS = youtube_ads, books_kdp, affiliate, merch_store, creator_brand, websites, sponsorships, digital_products, manual
+CURRENT_CONFIGURED_PROVIDERS = 0 (env OAuth absent)
+CURRENT_WAITING_PROVIDERS = youtube_ads, merch_store
+CURRENT_UNSUPPORTED_PROVIDERS = books_kdp + MANUAL_ONLY set (7)
+CONNECTED_PROVIDER_COUNT = 0
+WAITING_PROVIDER_COUNT = 2
+UNSUPPORTED_PROVIDER_COUNT = 7
+```
+
+## Acceptance (pre tip-bind)
+
+```
+CONTROL_CENTER_MODERNIZATION_STAGE_D = PASS (implemented; tip OpenAI pending this commit)
+PROVIDER_CAPABILITY_MATRIX = PASS
+LIVE_READ_ONLY_PROVIDER_DEPTH = PASS
+FINANCIAL_DATA_PROVENANCE = YES
+PROVIDER_SYNC_WRITE_ACTIONS = NO
+PROJECT_ANALYTICS = PASS
+GOAL_PACE_ANALYTICS = PASS
+GOAL_PROGRESS_USES_SETTLED_REVENUE = YES
+FORECAST_PRESENTED_AS_GUARANTEE = NO
+BOUND_APPROVAL_WORKFLOW = PASS
+STALE_APPROVAL_CAN_EXECUTE = NO
+GENERIC_APPROVAL_EXECUTOR = NO
+TASK_EXECUTION_READINESS = PASS
+TASK_READINESS_GRANTS_AUTHORITY = NO
+CHAT_BUSINESS_CONTEXT = PASS
+CHAT_CAN_BYPASS_AUTHORITY = NO
+HOME_DASHBOARD_POLISH = PASS
+UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY = NO
+SYNC_REPAIR_POLISH = PASS
+DATA_EXPORT = PASS (authenticated CSV/JSON)
+LIVE_SPEND_EXECUTION = NO
+LIVE_PUBLISH_EXECUTION = NO
+ALL_REQUIRED_TESTS_PASS = YES (32)
+FINAL_SECURITY_REGRESSION_STATUS = PASS
+NIGHT_SHIFT_AUTONOMOUS_MERGE_CAPABILITY = PARKED_HUMAN
+NIGHT_SHIFT_ACTIVE = NO
+BUSINESS_OPERATIONS_GATE = CLOSED
+LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
+MULTI_AGENT_SYSTEM_COMPLETION_STARTED = NO
+```
+
+## Next recommended stage
+
+Stage E (await authorization): verified live connector payloads where APIs+creds exist; deeper bound-execute under existing gates — still no Multi-Agent / no spend by default.
