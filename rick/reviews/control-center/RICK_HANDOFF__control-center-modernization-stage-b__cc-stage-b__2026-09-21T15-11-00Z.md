@@ -13,17 +13,17 @@ NEXT ACTION: Michael human-merges PR #317 (Origin token scope still blocks auton
 | --- | --- |
 | CURRENT_MAIN | `d5ba6a54c05caec8f3713d1aa15d27aeb25f7898` |
 | PR_NUMBER | **317** |
-| PR_HEAD | *(updated after bind commit — see OpenAI section)* |
 | PR_BASE | `main` |
+| PR_HEAD_AT_BIND | `f41ab1a6b55e6e42e75eb4d15d66a63f6dd5d8da` |
 | OPENAI_DECISION | APPROVE |
-| OPENAI_REVIEW_ID | `sup_52ea64f7f01e1ac4` |
-| REVIEWED_DIFF_HASH | `4912b03bee6a732f692c8a999ed6395e10b0705a5efeea358207b0bdf42e3ac4` |
-| IMPLEMENTATION_TIP | `ce90a25416d64bd07fcb3514585e3f918eaf289c` |
-| HASH_MATCH | PASS (implementation tip) |
+| OPENAI_REVIEW_ID | `sup_4092d8af7cc7572a` |
+| REVIEWED_DIFF_HASH | `93878e6e0ee701ddb0bb75e8f0e3d377035758851248e90796d873d83d2260b2` |
+| CURRENT_TIP_DIFF_HASH | `93878e6e0ee701ddb0bb75e8f0e3d377035758851248e90796d873d83d2260b2` |
+| HASH_MATCH | PASS |
 | HUMAN_MERGE_REQUIRED | YES |
 | PR_MERGED | NO |
 
-> After this handoff commit lands, a fresh exact-tip OpenAI rebind is required on the final tip before merge. Artifact: `/opt/cursor/artifacts/cc-stage-b-openai-result.json`.
+Prior implementation-only tip `ce90a25416d64bd07fcb3514585e3f918eaf289c` also APPROVE (`sup_52ea64f7f01e1ac4` / hash `4912b03b…`). If a later docs/receipt commit advances the tip, re-bind exact-tip OpenAI before merge (artifact-only preferred).
 
 ## Acceptance matrix
 
