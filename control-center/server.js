@@ -1,7 +1,7 @@
 /**
  * Rick Control Center — Stage 3 core + Stage A shell + Stage B usable day-to-day.
  * Development control surface only. No spend / publish / deploy / shell.
- * Multi-Agent NOT STARTED. BOG CLOSED. Decision D NOT_AUTHORIZED.
+ * Multi-Agent Slice A STARTED (IN_PROGRESS). BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
 import http from "node:http";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -115,6 +115,11 @@ import {
   opportunitiesPageHtml,
   opportunityDetailPageHtml,
 } from "./lib/stage-a-pages.js";
+import {
+  multiAiPageHtml,
+  multiAiAgentDetailHtml,
+  recordMultiAgentViewed,
+} from "./lib/multi-agent.js";
 import { sendRickChat } from "./lib/rick-chat.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
@@ -389,7 +394,12 @@ function systemSyncPage(req, res) {
 }
 
 function multiAiPage(req, res) {
-  page(req, res, "Multi-AI", multiAiLockedPageHtml());
+  recordMultiAgentViewed();
+  page(req, res, "Multi-AI", multiAiPageHtml());
+}
+
+function multiAiAgentPage(req, res, id) {
+  page(req, res, "Agent", multiAiAgentDetailHtml(id));
 }
 
 function liveOpsPage(req, res) {
@@ -1667,6 +1677,10 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/multi-ai" && method === "GET") return multiAiPage(req, res);
+  if (p.startsWith("/multi-ai/agents/") && method === "GET") {
+    const id = decodeURIComponent(p.slice("/multi-ai/agents/".length).split("/")[0] || "");
+    return multiAiAgentPage(req, res, id);
+  }
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
   if (p === "/night-shift" && method !== "GET") {

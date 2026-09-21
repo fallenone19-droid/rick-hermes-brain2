@@ -31,8 +31,14 @@ import {
   liveResearchStatus,
   CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY,
 } from "./opportunity-engine.js";
+import {
+  tryMultiAgentChatAnswer,
+  CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY,
+  multiAgentStatusSummary,
+} from "./multi-agent.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
+export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -41,7 +47,7 @@ export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
 export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
 export const RICK_CHAT_MODEL = "glm-5.3";
 export const RICK_CHAT_CONTEXT_SOURCE =
-  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities) + user message; no secrets";
+  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities/multi-agent) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
 export const CHAT_CONTEXT_CONTAINS_RAW_SECRETS = false;
 export const RAW_PROVIDER_SECRETS_IN_CHAT_CONTEXT = false;
@@ -501,6 +507,29 @@ export async function sendRickChat(opts) {
         fabricated: false,
         grantsSensitiveAuthority: false,
         opportunityLocal: true,
+      };
+    }
+  }
+
+  if (!CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY) {
+    const maAnswer = tryMultiAgentChatAnswer(text);
+    if (maAnswer) {
+      const msg = insertMessage(threadId, "assistant", maAnswer, {
+        multiAgentLocal: true,
+        grantsAuthority: false,
+        status: multiAgentStatusSummary(),
+      });
+      recordActivity({
+        kind: "chat_multi_agent_answer",
+        summary: "Rick answered a multi-agent question without granting authority",
+      });
+      return {
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        multiAgentLocal: true,
       };
     }
   }

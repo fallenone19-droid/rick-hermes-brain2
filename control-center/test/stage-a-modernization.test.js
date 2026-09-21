@@ -27,7 +27,11 @@ describe("control-center Stage A modernization", () => {
     assert.equal(strat.grantsSpendingAuthority, false);
     assert.equal(SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES, "NO");
     assert.match(EXTERNAL_RECOVERY_BOOTSTRAPPER, /rick-canonical-sync\.ps1/);
-    assert.ok(NAV_GROUPS.some((g) => g.items.some((i) => i.href === "/multi-ai" && i.locked)));
+    assert.ok(
+      NAV_GROUPS.some((g) =>
+        g.items.some((i) => i.href === "/multi-ai" && i.locked !== true),
+      ),
+    );
   });
 
   it("serves modern shell, home dashboard, and Stage A routes", async () => {
@@ -58,7 +62,7 @@ describe("control-center Stage A modernization", () => {
         ["/ads", /No real money spend/],
         ["/system", /Technical pages/],
         ["/system/sync", /Sync &amp; Repair|Sync & Repair/],
-        ["/multi-ai", /LOCKED \/ NOT STARTED/],
+        ["/multi-ai", /IN PROGRESS|IN_PROGRESS/],
         ["/night-shift", /PARKED_HUMAN/],
         ["/runtime-sync", /RUNTIME SYNC STATUS/],
         ["/ops", /Live Operations/],
