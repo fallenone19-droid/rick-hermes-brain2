@@ -4,7 +4,7 @@
 HANDOFF FILE: rick/reviews/multi-agent-system-completion/RICK_HANDOFF__multi-agent-system-completion__postmerge__pr327__2026-09-21T22-48-41Z.md
 HUMAN ATTENTION REQUIRED: NO
 CURRENT STAGE: multi-agent-system-completion / FINALIZATION POSTMERGE / OVERALL = COMPLETE
-NEXT ACTION: STOP — do not start AI Factory / Stage 2 / Night Shift; await Michael authorization for next first-roadmap stage
+NEXT ACTION: Human merge PR #328 COMPLETE-flip closeout; do not start Permission Boundary Verification / AI Factory / Stage 2 / Night Shift
 ```
 
 ## Kind
@@ -13,7 +13,7 @@ FINAL POSTMERGE VERIFICATION ONLY for human-merged PR #327. Completeness flip to
 
 ## Authorization
 
-Postmerge verify under prior `APPROVE_MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION` (implementation already merged). No new spend/publish/BOG/Decision D/Night Shift/AI Factory authorization.
+Postmerge verify under prior `APPROVE_MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION` (implementation already merged). No new spend/publish/BOG/Decision D/Night Shift/Permission Boundary/AI Factory authorization.
 
 ## Task A — Merge verify
 
@@ -225,22 +225,28 @@ MULTI_AGENT_SYSTEM_COMPLETION_FINALIZATION_POSTMERGE = PASS
 MULTI_AGENT_SYSTEM_COMPLETION = COMPLETE
 MULTI_AGENT_OPERATIONAL_READINESS = PASS
 MULTI_AGENT_NEXT_SLICE_REQUIRED = NO
-MULTI_AGENT_FOLLOWUP_PR_REQUIRED = NO
+MULTI_AGENT_FOLLOWUP_PR_REQUIRED = YES_UNTIL_PR_328_MERGED
 MULTI_AGENT_KNOWN_UNRESOLVED_BLOCKERS = NONE
 ```
+
+Reconciliation: operational DoD/readiness proved on merged #327 tip, but durable `MULTI_AGENT_SYSTEM_COMPLETION` constant on `origin/main` remains `IN_PROGRESS` until COMPLETE-flip PR #328 merges. Prior `FOLLOWUP_PR_REQUIRED=NO` was incorrect relative to that durable flip — corrected here.
 
 COMPLETE flip commits on branch `cursor/multi-agent-finalization-postmerge-verify-d930` (PR #328): walls/CC status/nav/chat + smoke/test expectation updates only.
 
 ## Roadmap transition assessment ONLY (not started)
 
 ```
-NEXT_FIRST_ROADMAP_STAGE = AI Factory (LOCKED-PLAN Stage 8 / Phase 10)
-NEXT_FIRST_ROADMAP_STAGE_REASON = First owner-locked Cursor build stages continue Opportunity Engine (Stage 7 / Phase 9) → AI Factory (Stage 8 / Phase 10). Multi-Agent System Completion is now COMPLETE; do not start AI Factory without separate Michael authorization.
+NEXT_FIRST_ROADMAP_STAGE = PERMISSION_BOUNDARY_VERIFICATION
+NEXT_FIRST_ROADMAP_STAGE_STARTED = NO
+AI_FACTORY_STARTED = NO
+STAGE_2_ROADMAP_STARTED = NO
+NEXT_FIRST_ROADMAP_STAGE_REASON = First owner-locked roadmap continues after Multi-Agent with Permission Boundary Verification. AI Factory belongs to Michael's later Stage 2 roadmap and must not start here.
 ```
 
 ## STOP
 
 DO NOT START THE NEXT ROADMAP STAGE.
+DO NOT START PERMISSION BOUNDARY VERIFICATION.
 DO NOT START AI FACTORY.
 DO NOT START STAGE 2 ROADMAP.
 DO NOT RESTART NIGHT SHIFT.
