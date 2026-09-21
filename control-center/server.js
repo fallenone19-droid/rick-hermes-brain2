@@ -109,11 +109,15 @@ import {
   systemSyncPageHtml,
   multiAiLockedPageHtml,
   approvalsInboxPageHtml,
+  projectsHubPageHtml,
+  projectDetailPageHtml,
 } from "./lib/stage-a-pages.js";
 import { sendRickChat } from "./lib/rick-chat.js";
-import { createManagedTask } from "./lib/task-mgmt.js";
+import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
+import { syncProvider } from "./lib/provider-sync.js";
 import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
+import { recordApprovalDecision } from "./lib/bound-approvals.js";
 
 loadEnvFile();
 runMigrations();
@@ -320,7 +324,19 @@ function tasksHubPage(req, res, flash) {
 }
 
 function activityPage(req, res) {
-  page(req, res, "Rick Activity", activityPageHtml());
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  page(
+    req,
+    res,
+    "Rick Activity",
+    activityPageHtml({
+      filter: {
+        projectId: u.searchParams.get("project") || undefined,
+        taskId: u.searchParams.get("task") || undefined,
+        kind: u.searchParams.get("kind") || undefined,
+      },
+    }),
+  );
 }
 
 function incomePage(req, res, flash) {
@@ -617,6 +633,19 @@ function approvalsPage(req, res, flash) {
     "Approvals",
     approvalsInboxPageHtml({ csrf: getCsrf(req), flash }),
   );
+}
+
+function projectsHubPage(req, res, flash) {
+  page(
+    req,
+    res,
+    "Projects",
+    projectsHubPageHtml({ csrf: getCsrf(req), flash }),
+  );
+}
+
+function projectDetailPage(req, res, key) {
+  page(req, res, "Project", projectDetailPageHtml({ projectKey: key }));
 }
 
 function reviewPage(req, res) {
@@ -1161,21 +1190,29 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
     try {
-      const result = await sendRickChat({ message: body.message });
+      const result = await sendRickChat({
+        message: body.message,
+        tenantOpts: {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
+      });
       writeAudit({
         actor: "michael",
         action: "CHAT_SEND",
-        target: result.reply?.message_id || "chat",
+        target: result.reply?.message_id || result.taskCreated || "chat",
         detail: result.connection,
         ip: clientIp(req),
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
       });
-      const flash = result.ok
-        ? "Message sent"
-        : result.connection === "UNAVAILABLE"
-          ? "RICK CONNECTION UNAVAILABLE"
-          : "Chat backend error";
+      const flash = result.taskCreated
+        ? `Task created ${result.taskCreated}`
+        : result.ok
+          ? "Message sent"
+          : result.connection === "UNAVAILABLE"
+            ? "RICK CONNECTION UNAVAILABLE"
+            : "Chat backend error";
       chatPage(req, res, flash);
     } catch (e) {
       chatPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
@@ -1225,8 +1262,59 @@ const server = http.createServer(async (req, res) => {
     }
     return;
   }
+  if (p === "/tasks/transition" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const t = transitionTask(body.task_id, body.to_state, {
+        actor: "michael",
+        reason: body.reason || null,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "TASK_TRANSITION",
+        target: t.id,
+        detail: t.workflowState,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      tasksHubPage(req, res, `Task ${t.id} → ${t.workflowState} (no authority granted)`);
+    } catch (e) {
+      tasksHubPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/activity" && method === "GET") return activityPage(req, res);
   if (p === "/income" && method === "GET") return incomePage(req, res);
+  if (p === "/income/sync" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const result = await syncProvider(body.source_id, {
+        allowFixture: process.env.RICK_CC_PROVIDER_FIXTURE === "1",
+      });
+      writeAudit({
+        actor: "michael",
+        action: "INCOME_PROVIDER_SYNC",
+        target: body.source_id,
+        detail: result.syncId,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      incomePage(
+        req,
+        res,
+        result.isDemo
+          ? `Synced ${body.source_id} (DEMO DATA) — not production settled`
+          : `Synced ${body.source_id} (read-only)`,
+      );
+    } catch (e) {
+      incomePage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/income/manual" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
@@ -1497,6 +1585,35 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === "/jobs" && method === "GET") return jobsPage(req, res);
   if (p === "/approvals" && method === "GET") return approvalsPage(req, res);
+  if (p === "/approvals/bound" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const decision = String(body.decision || "").toUpperCase();
+      const a = recordApprovalDecision(body.approval_id, decision, {
+        actor: "michael",
+        expectedActionType: body.expected_action_type || undefined,
+        expectedResourceTarget: body.expected_resource_target || undefined,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "BOUND_APPROVAL_DECISION",
+        target: a.approvalId,
+        detail: a.status,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      approvalsPage(
+        req,
+        res,
+        `Decision ${decision} recorded for ${a.approvalId} — execution NOT performed`,
+      );
+    } catch (e) {
+      approvalsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/approvals/approve" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
@@ -1552,7 +1669,11 @@ const server = http.createServer(async (req, res) => {
     );
     return;
   }
-  if (p === "/projects" && method === "GET") return projectsPage(req, res);
+  if (p === "/projects" && method === "GET") return projectsHubPage(req, res);
+  if (p.startsWith("/projects/") && method === "GET") {
+    const key = decodeURIComponent(p.slice("/projects/".length).split("/")[0] || "");
+    if (key) return projectDetailPage(req, res, key);
+  }
   if (p === "/projects" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
@@ -1563,9 +1684,9 @@ const server = http.createServer(async (req, res) => {
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
       });
-      projectsPage(req, res, `Created ${p0.id}`);
+      projectsHubPage(req, res, `Created ${p0.id}`);
     } catch (e) {
-      projectsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+      projectsHubPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
     }
     return;
   }
