@@ -1,9 +1,8 @@
 /**
- * Stage B Home dashboard — real available data; never fabricate green/current.
+ * Stage B/C Home dashboard — real available data; never fabricate green/current.
  */
 import { escapeHtml } from "./html.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
-import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
 import { listIncomeSources, aggregateIncome } from "./income-providers.js";
 import {
   listMoneyGoals,
@@ -11,7 +10,10 @@ import {
   GOAL_GRANTS_SPENDING_AUTHORITY,
 } from "./money-goals.js";
 import { listManagedTasks } from "./task-mgmt.js";
-import { countWaitingApprovals } from "./approvals-inbox.js";
+import {
+  countWaitingApprovals,
+  listHumanAttentionItems,
+} from "./approvals-inbox.js";
 import { listActivity } from "./activity.js";
 import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
@@ -19,6 +21,8 @@ import {
 } from "./nav.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { chatConnectionStatus } from "./rick-chat.js";
+import { buildSyncRepairView } from "./sync-components.js";
+import { listProjectOverviews } from "./projects-view.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -43,8 +47,15 @@ function rickModeLabel(snap, chat) {
   return { label: phase || "Unknown", kind: "warn" };
 }
 
-function systemHealth(vm) {
-  const st = vm.RUNTIME_STATUS || "UNKNOWN";
+function systemHealth(view) {
+  const comps = view.components || [];
+  if (comps.some((c) => c.state === "ERROR" || c.state === "STALE"))
+    return { label: "Needs Repair", kind: "bad" };
+  if (comps.some((c) => c.state === "NEEDS_ACTIVATION" || c.state === "NEEDS_HUMAN"))
+    return { label: "Needs Attention", kind: "warn" };
+  if (comps.length && comps.every((c) => c.state === "CURRENT"))
+    return { label: "Healthy", kind: "ok" };
+  const st = view.raw?.RUNTIME_STATUS || "UNKNOWN";
   if (st === "CURRENT") return { label: "Healthy", kind: "ok" };
   if (st === "STALE_RUNTIME" || st === "MISSING_MANIFEST")
     return { label: "Needs Repair", kind: "bad" };
@@ -54,36 +65,41 @@ function systemHealth(vm) {
 export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
-  const syncVm = buildRuntimeSyncStatusView({});
+  const syncView = buildSyncRepairView();
   const incomeAgg = aggregateIncome(listIncomeSources());
   const goals = listMoneyGoals().filter((g) => g.status === "ACTIVE");
   const activeGoal = goals[0] || null;
   const chat = chatConnectionStatus();
   const rick = rickModeLabel(snap, chat);
-  const health = systemHealth(syncVm);
+  const health = systemHealth(syncView);
   const tasks = listManagedTasks({});
-  const active = tasks.filter((t) => t.workflowState === "WORKING").length;
-  const queued = tasks.filter((t) => t.workflowState === "READY").length;
+  const working = tasks.filter((t) => t.workflowState === "WORKING").length;
+  const ready = tasks.filter((t) => t.workflowState === "READY").length;
+  const blocked = tasks.filter(
+    (t) =>
+      t.workflowState === "BLOCKED" || t.workflowState === "RECONCILE_REQUIRED",
+  ).length;
   const waiting = tasks.filter(
     (t) => t.workflowState === "WAITING_FOR_YOU" || t.approvalRequired,
   ).length;
-  const doneToday = tasks.filter((t) => {
-    if (t.workflowState !== "DONE" && t.status !== "done") return false;
-    return String(t.updatedAt || "").slice(0, 10) === new Date().toISOString().slice(0, 10);
-  }).length;
   const approvalsPending = countWaitingApprovals();
-  const comps = syncVm.componentCurrents || {};
-  const discordDetail = syncVm.discordStatusDetail;
-  const discordNeedsActivation =
-    discordDetail &&
-    discordDetail.current !== "YES" &&
-    (discordDetail.activationState === "NEEDS_ACTIVATION" ||
-      discordDetail.current === "NO" ||
-      discordDetail.current === "UNKNOWN");
+  const attentionItems = listHumanAttentionItems();
+  const topApproval =
+    attentionItems.find(
+      (i) =>
+        i.status === "WAITING_FOR_YOU" ||
+        i.status === "PENDING" ||
+        i.status === "PARKED_HUMAN" ||
+        i.actions?.approve,
+    ) || attentionItems[0] || null;
+  const projectViews = listProjectOverviews().projects.slice(0, 3);
+  const comps = syncView.components || [];
+  const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
 
   const moneyBody = incomeAgg.anyConnected
     ? `<p class="card-line"><span>Settled</span><strong>${escapeHtml(String(incomeAgg.actualSettled))}</strong></p>
        <p class="card-line"><span>Pending</span><strong>${escapeHtml(String(incomeAgg.pending))}</strong></p>
+       <p class="card-line"><span>Estimated</span><strong>${escapeHtml(String(incomeAgg.estimated))}</strong></p>
        <p class="note">Estimated separate — never mixed into settled.</p>`
     : `<p class="empty-state">NOT CONNECTED · NO DATA</p>
        <p class="note"><a href="/income">Connect or add MANUAL income</a></p>`;
@@ -94,28 +110,42 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
         return `<p class="card-line"><span>Goal</span><strong>${escapeHtml(activeGoal.goalName)}</strong></p>
           <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.actualSettled))}</strong> / ${escapeHtml(String(p.target))}</p>
           <p class="card-line"><span>Gap</span><strong>${escapeHtml(String(p.remainingGap))}</strong></p>
+          <p class="card-line"><span>Pace</span><strong>${escapeHtml(String(p.pace))}</strong></p>
           <p class="note">${p.progressPct}% · spend authority ${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"}</p>`;
       })()
     : `<p class="empty-state">No active money goal</p>
        <p class="note"><a href="/money-goals">Create a goal</a></p>`;
 
-  const activity = listActivity(8);
+  const activity = listActivity(5);
   const activityHtml = activity.length
     ? activity.map((a) => `<li>${escapeHtml(a.summary)} <span class="note">${escapeHtml(a.created_at)}</span></li>`).join("")
     : `<li>No recent Control Center activity recorded yet</li>`;
 
-  const syncRows = [
-    ["Canonical / runtime", syncVm.RUNTIME_STATUS || "UNKNOWN"],
-    ["Windows Runtime", comps.windowsRuntime || "—"],
-    ["Hermes", comps.hermes || "—"],
-    ["Control Center", comps.controlCenter || "—"],
-    ["Discord Rick", comps.discord || "—"],
-  ]
+  const syncRows = comps
     .map(
-      ([k, v]) =>
-        `<tr><th>${escapeHtml(k)}</th><td>${escapeHtml(String(v))}</td></tr>`,
+      (c) =>
+        `<tr><th>${escapeHtml(c.label)}</th><td>${escapeHtml(String(c.state))} · ${escapeHtml(String(c.detail || ""))}</td></tr>`,
     )
     .join("");
+
+  const projectCards = projectViews.length
+    ? projectViews
+        .map((p) => {
+          const href = `/projects/${encodeURIComponent(p.projectKey || p.projectId || "")}`;
+          return `<article class="dash-card">
+            <h2><a href="${href}">${escapeHtml(p.projectName)}</a></h2>
+            <p>${badge(p.status, p.status === "ACTIVE" ? "ok" : p.status === "BLOCKED" ? "warn" : "neutral")}</p>
+            <p class="note">${escapeHtml(p.currentFocus || "No current focus")}</p>
+            <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.settledRevenue ?? "—"))}</strong></p>
+          </article>`;
+        })
+        .join("")
+    : `<article class="dash-card"><p class="empty-state">No project data yet</p><p class="note"><a href="/projects">Open Projects</a></p></article>`;
+
+  const topApprovalHtml = topApproval
+    ? `<p class="card-line"><span>Top</span><strong>${escapeHtml(topApproval.what)}</strong></p>
+       <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}</p>`
+    : `<p class="note">Nothing waiting</p>`;
 
   const checkTs = new Date().toISOString();
 
@@ -145,10 +175,10 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
 
     <article class="dash-card">
       <h2>Tasks</h2>
-      <p class="card-line"><span>Active</span><strong>${active}</strong></p>
-      <p class="card-line"><span>Queued</span><strong>${queued}</strong></p>
-      <p class="card-line"><span>Waiting for you</span><strong>${waiting}</strong></p>
-      <p class="card-line"><span>Completed today</span><strong>${doneToday}</strong></p>
+      <p class="card-line"><span>Working</span><strong>${working}</strong></p>
+      <p class="card-line"><span>Ready</span><strong>${ready}</strong></p>
+      <p class="card-line"><span>Blocked</span><strong>${blocked}</strong></p>
+      <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
       <p class="card-actions"><a href="/tasks">Open Tasks</a></p>
     </article>
 
@@ -165,16 +195,23 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     <article class="dash-card">
       <h2>Approvals</h2>
       <p class="card-line"><span>Needs Michael</span><strong>${approvalsPending}</strong></p>
+      ${topApprovalHtml}
       <p class="card-actions"><a href="/approvals">Review inbox</a></p>
     </article>
 
     <article class="dash-card">
       <h2>System</h2>
       <p>${badge(health.label, health.kind)}</p>
-      <p class="note">Last sync stamp: ${escapeHtml(String(syncVm.syncedAt || "—"))}</p>
+      <p class="note">Components: ${comps.map((c) => escapeHtml(`${c.label}=${c.state}`)).join(" · ") || "—"}</p>
       <p class="card-actions"><a href="/system">System</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
     </article>
   </div>
+
+  <section class="dash-card">
+    <h2>Top projects</h2>
+    <div class="dash-grid">${projectCards}</div>
+    <p class="card-actions"><a href="/projects">All projects</a></p>
+  </section>
 
   <section class="dash-card sync-card" data-readonly="true">
     <h2>System Sync</h2>
