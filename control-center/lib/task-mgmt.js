@@ -213,10 +213,34 @@ export function getManagedTask(id) {
 
 export function listManagedTasks(filter = {}) {
   const rows = filter.status ? listTasks(filter.status) : listTasks();
-  return rows.map(enrichTask).filter((t) => {
+  let out = rows.map(enrichTask).filter((t) => {
     if (filter.workflow && t.workflowState !== filter.workflow) return false;
+    if (filter.priority && t.priority !== filter.priority) return false;
+    if (filter.projectId && t.projectId !== filter.projectId) return false;
+    if (filter.authorityClass && t.authorityClass !== filter.authorityClass) return false;
     return true;
   });
+  const sort = String(filter.sort || "updated").toLowerCase();
+  const dir = filter.dir === "asc" ? 1 : -1;
+  out.sort((a, b) => {
+    if (sort === "priority") {
+      const order = { urgent: 0, high: 1, normal: 2, low: 3 };
+      // urgent first by default; dir=-1 reverses
+      return (order[a.priority] - order[b.priority]) * (filter.dir === "desc" ? -1 : 1);
+    }
+    if (sort === "created") {
+      return a.createdAt < b.createdAt ? -dir : a.createdAt > b.createdAt ? dir : 0;
+    }
+    if (sort === "status" || sort === "workflow") {
+      return a.workflowState < b.workflowState
+        ? -dir
+        : a.workflowState > b.workflowState
+          ? dir
+          : 0;
+    }
+    return a.updatedAt < b.updatedAt ? -dir : a.updatedAt > b.updatedAt ? dir : 0;
+  });
+  return out;
 }
 
 function enrichTask(t) {

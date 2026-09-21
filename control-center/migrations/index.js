@@ -377,4 +377,46 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 6,
+    name: "006_stage_d_ops",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS prepared_action_packets (
+          action_id TEXT PRIMARY KEY,
+          action_type TEXT NOT NULL,
+          target TEXT NOT NULL,
+          project TEXT,
+          task_id TEXT,
+          approval_id TEXT,
+          preconditions_json TEXT,
+          expected_effect TEXT,
+          rollback_info TEXT,
+          status TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          detail_json TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS financial_metric_provenance (
+          metric_id TEXT PRIMARY KEY,
+          source_provider TEXT NOT NULL,
+          source_account_label TEXT,
+          data_period TEXT,
+          fetched_at TEXT NOT NULL,
+          last_successful_sync TEXT,
+          freshness TEXT NOT NULL,
+          data_class TEXT NOT NULL,
+          currency TEXT,
+          amount REAL,
+          field_name TEXT NOT NULL,
+          availability TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_prepared_actions_status ON prepared_action_packets (status, updated_at);
+        CREATE INDEX IF NOT EXISTS idx_fin_prov_provider ON financial_metric_provenance (source_provider, fetched_at);
+      `);
+    },
+  },
 ];

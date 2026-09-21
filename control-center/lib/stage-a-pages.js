@@ -47,6 +47,12 @@ import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
 import { buildSyncRepairView } from "./sync-components.js";
 import { listProjectOverviews, getProjectOverview } from "./projects-view.js";
+import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
+import { MANUAL_COUNTS_AS_PROVIDER_VERIFIED } from "./financial-provenance.js";
+import { computeGoalPace, buildDeepGoalStrategy, FORECAST_PRESENTED_AS_GUARANTEE } from "./goal-pace.js";
+import { getProjectAnalytics } from "./project-analytics.js";
+import { getTaskExecutionReadiness } from "./task-readiness.js";
+import { listBoundApprovals } from "./bound-approvals.js";
 
 /** Friendly lifecycle button labels for ALLOWED_TRANSITIONS targets. */
 const TRANSITION_LABELS = {
@@ -297,48 +303,55 @@ export function activityPageHtml(opts = {}) {
 export function incomePageHtml(opts = {}) {
   const sources = listIncomeSources();
   const agg = aggregateIncome(sources);
+  const matrix = buildProviderCapabilityMatrix();
   const csrf = opts.csrf || "";
   const flash = opts.flash
-    ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
+    ? `<div class="banner" role="status">${escapeHtml(opts.flash)}</div>`
     : "";
   const entries = listManualIncomeEntries(30);
-  const rows = sources
-    .map((s) => {
-      const connect = providerConnectStatus(s.sourceId);
-      const actions = s.actions || connect.actions || {};
-      const demo =
-        s.isDemo || s.connectionStatus === "DEMO"
-          ? `<span class="badge warn">DEMO</span>`
+  const rows = matrix
+    .map((m) => {
+      const s = sources.find((x) => x.sourceId === m.providerId) || {};
+      const actions = m.actions || {};
+      const setup =
+        m.setupInstructions?.humanConfigurationRequired
+          ? `<div class="warn" role="status">
+               <strong>HUMAN CONFIGURATION REQUIRED</strong>
+               <p>Required secret names (values never shown):</p>
+               <ul>${m.setupInstructions.secretNames.map((n) => `<li><code>${escapeHtml(n)}</code></li>`).join("")}</ul>
+               <p class="note">${escapeHtml(m.setupInstructions.note)}</p>
+             </div>`
           : "";
-      const manualBadge =
-        s.isManual || s.sourceId === "manual" || s.connectionStatus === "MANUAL_ONLY"
-          ? `<span class="badge ok">MANUAL</span>`
-          : "";
-      const freshnessNote =
-        s.freshness === "STALE" ||
-        (s.connectionNote && String(s.connectionNote).includes("STALE"))
-          ? `<p class="warn">STALE — ${escapeHtml(s.connectionNote || "last successful sync preserved; not treated as current")}</p>`
-          : s.freshness
-            ? `<p class="note">Freshness: ${escapeHtml(String(s.freshness))}</p>`
-            : "";
       const syncForm = actions.syncNow
         ? `<form method="post" action="/income/sync" class="inline">
              <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-             <input type="hidden" name="source_id" value="${escapeHtml(s.sourceId)}"/>
-             <button type="submit">Sync Now</button>
+             <input type="hidden" name="source_id" value="${escapeHtml(m.providerId)}"/>
+             <button type="submit" aria-label="Sync ${escapeHtml(m.providerName)} now">Sync Now</button>
            </form>`
         : "";
-      const statusBadge = `<span class="badge">${escapeHtml(s.connectionStatus)}</span>`;
-      return `<div class="item provider-card">
-      <div class="id">${escapeHtml(s.sourceId)}</div>
-      <strong>${escapeHtml(s.sourceName)}</strong>
-      <p>${statusBadge} ${manualBadge} ${demo}</p>
-      <p>${escapeHtml(s.connectionNote || connect.detail || "")}</p>
-      <p class="note">Settled: ${escapeHtml(String(s.actualSettled ?? "—"))} · Pending: ${escapeHtml(String(s.pending ?? "—"))} · Estimated: ${escapeHtml(String(s.estimated ?? "—"))}</p>
-      <p class="note">Last sync: ${escapeHtml(String(s.lastSync || "—"))} · Account: ${escapeHtml(String(s.accountLabel || "—"))}</p>
-      ${freshnessNote}
-      ${syncForm}
-    </div>`;
+      const connectBtn = actions.connect
+        ? `<button type="button" disabled title="Use environment secret configuration">Connect</button>`
+        : "";
+      const details = `<details>
+        <summary>View Details</summary>
+        <p class="note">Read-only API: ${m.readOnlyApiSupported ? "YES" : "NO"} · Revenue supported: ${m.revenueSupported ? "YES" : "NO"} · Analytics: ${m.analyticsSupported ? "YES" : "NO"}</p>
+        <p class="note">Scopes: ${escapeHtml((m.requiredScopes || []).join(", ") || "—")}</p>
+        <p class="note">Manual fallback: ${m.manualFallbackAvailable ? "YES" : "NO"} · MANUAL≠provider-verified: ${MANUAL_COUNTS_AS_PROVIDER_VERIFIED ? "YES" : "NO"}</p>
+        <p class="note">${escapeHtml(m.connectionNote || "")}</p>
+      </details>`;
+      return `<article class="item provider-card" aria-label="${escapeHtml(m.providerName)}">
+      <div class="id">${escapeHtml(m.providerId)}</div>
+      <strong>${escapeHtml(m.providerName)}</strong>
+      <p><span class="badge">${escapeHtml(m.status)}</span>
+         ${m.providerCategory === "manual" ? `<span class="badge ok">MANUAL</span>` : ""}</p>
+      <p class="card-line"><span>Account</span><strong>${escapeHtml(String(m.accountLabel || "—"))}</strong></p>
+      <p class="card-line"><span>Scopes</span><strong>${escapeHtml(m.scopeSummary || "—")}</strong></p>
+      <p class="note">Settled: ${escapeHtml(String(s.actualSettled ?? "NOT_AVAILABLE"))} · Pending: ${escapeHtml(String(s.pending ?? "NOT_AVAILABLE"))} · Estimated: ${escapeHtml(String(s.estimated ?? "NOT_AVAILABLE"))}</p>
+      <p class="note">Last sync: ${escapeHtml(String(s.lastSync || "—"))} · Freshness: ${escapeHtml(String(s.freshness || "UNKNOWN"))}</p>
+      ${setup}
+      <div class="btn-row">${connectBtn}${syncForm}</div>
+      ${details}
+    </article>`;
     })
     .join("");
   const entryList = entries.length
@@ -354,7 +367,7 @@ export function incomePageHtml(opts = {}) {
   ${flash}
   <header class="page-hero">
     <h1>Income</h1>
-    <p class="lede">Adapter framework · fake data = ${FAKE_FINANCIAL_DATA_USED ? "YES" : "NO"} · estimated→actual = ${ESTIMATED_COUNTS_AS_ACTUAL} · pending→actual = ${PENDING_COUNTS_AS_ACTUAL}</p>
+    <p class="lede">Provider capability matrix · fake data = ${FAKE_FINANCIAL_DATA_USED ? "YES" : "NO"} · estimated→actual = ${ESTIMATED_COUNTS_AS_ACTUAL} · pending→actual = ${PENDING_COUNTS_AS_ACTUAL} · MANUAL≠verified = ${MANUAL_COUNTS_AS_PROVIDER_VERIFIED ? "YES" : "NO"}</p>
   </header>
   <div class="dash-card">
     <h2>Combined</h2>
@@ -371,24 +384,25 @@ export function incomePageHtml(opts = {}) {
         : ""
     }
   </div>
-  <div class="list">${rows}</div>
+  <div class="list" role="list">${rows}</div>
   <section class="dash-card">
     <h2>Add MANUAL income</h2>
     <form method="post" action="/income/manual" class="form">
       <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-      <label>Source / project <input name="source_label" required maxlength="120"/></label>
+      <label>Source / project <input name="source_label" required maxlength="120" autocomplete="off"/></label>
       <label>Amount <input name="amount" type="number" step="0.01" required/></label>
       <label>Date <input name="entry_date" type="date" required/></label>
       <label>Type
-        <select name="revenue_kind"><option value="settled">settled</option><option value="pending">pending</option><option value="estimated">estimated</option></select>
+        <select name="revenue_kind" aria-label="Revenue kind"><option value="settled">settled</option><option value="pending">pending</option><option value="estimated">estimated</option></select>
       </label>
       <label>Expense <input name="expense_amount" type="number" step="0.01" min="0" value="0"/></label>
       <label>Notes <input name="notes" maxlength="500"/></label>
       <button class="primary" type="submit">Add MANUAL entry</button>
     </form>
-    <p class="note">MANUAL entries are not provider-verified.</p>
+    <p class="note">MANUAL entries are not provider-verified. Never paste provider secrets here.</p>
   </section>
   <section class="dash-card"><h2>Recent MANUAL entries</h2><div class="list">${entryList}</div></section>
+  <p class="card-actions"><a href="/export?kind=income_summary&format=json">Export income JSON</a> · <a href="/export?kind=manual_income&format=csv">Export MANUAL CSV</a></p>
 </div>`;
 }
 
@@ -399,18 +413,22 @@ export function moneyGoalsPageHtml(opts = {}) {
     ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
     : "";
   const active = goals.find((g) => g.status === "ACTIVE") || goals[0] || null;
-  const strategy = buildGoalStrategy(active);
+  const strategy = active ? buildDeepGoalStrategy(active.goalId) : buildGoalStrategy(active);
+  const pace = active ? computeGoalPace(active) : null;
   const list = goals.length
     ? goals
         .map((g) => {
           const p = goalProgress(g);
+          const gp = computeGoalPace(g);
           return `<div class="item">
         <strong>${escapeHtml(g.goalName)}</strong> · ${escapeHtml(g.status)} · $${escapeHtml(String(g.targetAmount))}
-        <p class="note">Settled ${escapeHtml(String(p.actualSettled))} · Gap ${escapeHtml(String(p.remainingGap))} · ${p.progressPct}% · Pace ${escapeHtml(String(p.pace))}</p>
+        <p class="note">Settled ${escapeHtml(String(p.actualSettled))} · Gap ${escapeHtml(String(p.remainingGap))} · ${p.progressPct}%</p>
+        <p class="note">Pace ${escapeHtml(gp.paceStatus)} · required/day $${escapeHtml(String(gp.requiredDailyPace))} · actual/day $${escapeHtml(String(gp.actualDailyPace))}</p>
+        <p class="note">${escapeHtml(gp.forecast.label)}: $${escapeHtml(String(gp.forecast.projectedSettledAtDeadline))} — ${escapeHtml(gp.forecast.note)}</p>
         <form method="post" action="/money-goals/status" class="inline">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <input type="hidden" name="goal_id" value="${escapeHtml(g.goalId)}"/>
-          <select name="status">
+          <select name="status" aria-label="Goal status">
             <option value="ACTIVE">ACTIVE</option>
             <option value="PAUSED">PAUSED</option>
             <option value="ACHIEVED">ACHIEVED</option>
@@ -448,14 +466,30 @@ export function moneyGoalsPageHtml(opts = {}) {
   <section class="dash-card"><h2>Goals</h2><div class="list">${list}</div></section>
   <section class="dash-card">
     <h2>Rick goal strategy</h2>
+    <p class="note">FORECAST_PRESENTED_AS_GUARANTEE = ${FORECAST_PRESENTED_AS_GUARANTEE ? "YES" : "NO"} · Distinguish RECOMMENDED vs AUTHORIZED</p>
     ${kvTable([
       ["Current focus", strategy.currentFocus],
-      ["Target", strategy.currentTarget != null ? String(strategy.currentTarget) : "—"],
-      ["Actual settled", strategy.actualProgress != null ? String(strategy.actualProgress) : "—"],
-      ["Remaining gap", strategy.remainingGap != null ? String(strategy.remainingGap) : "—"],
-      ["Time remaining", strategy.timeRemaining || "—"],
       ["Why", strategy.why],
-      ["Recommended", (strategy.recommendedTasks || []).join("; ")],
+      [
+        "Pace",
+        pace
+          ? `${pace.paceStatus} · required/day $${pace.requiredDailyPace} · actual/day $${pace.actualDailyPace}`
+          : "UNKNOWN",
+      ],
+      [
+        "RECOMMENDED",
+        (strategy.recommended || strategy.recommendedTasks || [])
+          .map((r) => (typeof r === "string" ? r : r.text || JSON.stringify(r)))
+          .join("; ") || "—",
+      ],
+      [
+        "AUTHORIZED",
+        (strategy.authorized || strategy.nextAllowedTasks || [])
+          .map((a) => (a.title ? a.title : String(a)))
+          .join("; ") || "—",
+      ],
+      ["Risks / blockers", (strategy.risksBlockers || []).join("; ") || "—"],
+      ["Approvals needed", (strategy.approvalsNeeded || []).join("; ") || "—"],
       ["Grants spend?", String(strategy.grantsSpendingAuthority)],
     ])}
   </section>
@@ -523,10 +557,23 @@ export function systemHubPageHtml() {
 export function systemSyncPageHtml() {
   const view = buildSyncRepairView();
   const checkTs = new Date().toISOString();
+  const explain = {
+    CURRENT: "Component matches expected current state.",
+    STALE: "Component is behind expected tip — refresh or repair externally.",
+    UNKNOWN: "Status could not be determined — UNKNOWN ≠ healthy.",
+    ERROR: "Component reported an error — needs attention.",
+    NEEDS_ACTIVATION: "Files may sync but process activation is still required.",
+    NEEDS_HUMAN: "Human action required before this can be CURRENT.",
+  };
   const comps = (view.components || [])
     .map(
       (c) =>
-        `<tr><th>${escapeHtml(c.label)}</th><td><span class="badge">${escapeHtml(c.state)}</span> ${escapeHtml(String(c.detail || ""))}</td></tr>`,
+        `<tr>
+          <th scope="row">${escapeHtml(c.label)}</th>
+          <td><span class="badge">${escapeHtml(c.state)}</span> ${escapeHtml(String(c.detail || ""))}
+            <p class="note">${escapeHtml(explain[c.state] || explain.UNKNOWN)}</p>
+          </td>
+        </tr>`,
     )
     .join("");
   const needsAct = (view.components || []).some((c) => c.state === "NEEDS_ACTIVATION");
@@ -535,7 +582,7 @@ export function systemSyncPageHtml() {
   return `<div class="page-shell" data-readonly="true">
   <header class="page-hero">
     <h1>Sync &amp; Repair</h1>
-    <p class="lede">Read-only. Check Again refreshes this page. No unsafe mutation.</p>
+    <p class="lede">Read-only. Check Again refreshes this page. No unsafe mutation. SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = ${SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES}</p>
   </header>
   <section class="dash-card">
     <h2>SYSTEM SYNC</h2>
@@ -543,8 +590,7 @@ export function systemSyncPageHtml() {
     <table class="kv"><tbody>
       ${comps}
     </tbody></table>
-    ${needsAct ? `<p class="warn">DISCORD NEEDS ACTIVATION</p>` : ""}
-    <p class="note">SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = ${SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES}</p>
+    ${needsAct ? `<p class="warn" role="status">DISCORD NEEDS ACTIVATION — sync alone cannot set ACTIVE_VERIFIED_CURRENT</p>` : ""}
     <div class="btn-row">
       <a class="btn" href="/system/sync?check=${encodeURIComponent(checkTs)}">Check Again</a>
       <a class="btn" href="/runtime-sync">Full Runtime Sync STATUS</a>
@@ -553,13 +599,16 @@ export function systemSyncPageHtml() {
   <section class="dash-card">
     <h2>Recovery panel</h2>
     ${kvTable([
+      ["WHEN TO USE", "When Windows runtime / Hermes / Discord activation is STALE, UNKNOWN, ERROR, or NEEDS_ACTIVATION"],
+      ["WHAT IT CHECKS", "Canonical checkout vs Windows runtime sync health (external bootstrapper)"],
+      ["WHAT IT REPAIRS", recovery.whatItRepairs || "Canonical Windows sync / runtime bootstrap"],
+      ["WHAT IT DOES NOT CHANGE", "Secrets, BOG, Decision D, Multi-Agent, Night Shift merge credentials, spend, publish"],
       ["What to run", recovery.whatToRun || recovery.path || EXTERNAL_RECOVERY_BOOTSTRAPPER],
-      ["What it repairs", recovery.whatItRepairs || "—"],
       ["Last known status", recovery.lastKnownStatus || "—"],
-      ["Mutation allowed", String(view.mutationAllowed)],
+      ["Mutation allowed in CC", String(view.mutationAllowed)],
     ])}
     <p class="note">External recovery: <code>${escapeHtml(String(recovery.path || EXTERNAL_RECOVERY_BOOTSTRAPPER))}</code></p>
-    <p class="bad">Forbidden here: Force Resync mutation · Open BOG · Decision D · Multi-Agent · secret rotation · spend · publish</p>
+    <p class="bad">Forbidden here: Force Resync mutation · Open BOG · Decision D · Multi-Agent · secret rotation · spend · publish · git pull in Windows runtime</p>
   </section>
 </div>`;
 }

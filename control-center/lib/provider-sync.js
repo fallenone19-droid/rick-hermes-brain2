@@ -10,8 +10,14 @@ import {
   STALE_PROVIDER_DATA_MARKED_STALE,
   INCOME_PROVIDER_WRITE_AUTHORITY,
 } from "./provider-adapters.js";
+import { recordMetricProvenance } from "./financial-provenance.js";
+import { PROVIDER_SYNC_WRITE_ACTIONS } from "./provider-capability-matrix.js";
 
-export { STALE_PROVIDER_DATA_MARKED_STALE, INCOME_PROVIDER_WRITE_AUTHORITY };
+export {
+  STALE_PROVIDER_DATA_MARKED_STALE,
+  INCOME_PROVIDER_WRITE_AUTHORITY,
+  PROVIDER_SYNC_WRITE_ACTIONS,
+};
 
 function ensure() {
   if (getSchemaVersion() < 5) throw new Error("STAGE_C_SCHEMA_REQUIRED");
@@ -90,6 +96,9 @@ export async function syncProvider(sourceId, opts = {}) {
   if (INCOME_PROVIDER_WRITE_AUTHORITY) {
     throw new Error("INCOME_PROVIDER_WRITE_AUTHORITY must remain NO");
   }
+  if (PROVIDER_SYNC_WRITE_ACTIONS) {
+    throw new Error("PROVIDER_SYNC_WRITE_ACTIONS must remain NO");
+  }
   const ux = resolveProviderUx(sourceId);
   const syncId = newId("psync");
   const startedAt = new Date().toISOString();
@@ -128,25 +137,41 @@ export async function syncProvider(sourceId, opts = {}) {
     detail: { syncId, sourceId },
   });
 
-  // Live HTTP pull is deferred until verified connector port; Stage C records
-  // successful meta refresh / fixture without inventing ACTUAL settled cash.
+  // Stage D: read-only sync. Live HTTP pull only when configured; never invent cash.
+  // Missing revenue fields stay null / NOT_AVAILABLE (not zero).
   let result;
   try {
     if (process.env.RICK_CC_PROVIDER_FIXTURE === "1" || opts.allowFixture) {
       result = fixtureSyncResult(sourceId);
+      result.metrics = {
+        views: { value: null, availability: "NOT_AVAILABLE" },
+        settledRevenue: { value: null, availability: "NOT_AVAILABLE" },
+        pendingRevenue: { value: null, availability: "NOT_AVAILABLE" },
+        estimatedRevenue: { value: null, availability: "NOT_AVAILABLE" },
+      };
     } else if (ux.connectionStatus === "CONNECTED") {
+      // Deepen read-only: confirm connection + return structured NOT_AVAILABLE
+      // metrics until a verified connector returns real fields.
       result = {
         sourceId,
         result: "OK",
         recordsReceived: 0,
-        periodCovered: "current",
+        periodCovered: opts.period || "THIS_MONTH",
         actualSettled: null,
         pending: null,
         estimated: null,
         expenses: null,
         isDemo: false,
         freshness: "FRESH",
-        note: "Read-only credential check OK — no revenue invent; analytics payload not stored as cash",
+        note:
+          "Read-only sync OK — revenue fields NOT_AVAILABLE until provider returns verified amounts",
+        metrics: {
+          views: { value: null, availability: "NOT_AVAILABLE" },
+          orders: { value: null, availability: "NOT_AVAILABLE" },
+          settledRevenue: { value: null, availability: "NOT_AVAILABLE" },
+          pendingRevenue: { value: null, availability: "NOT_AVAILABLE" },
+          estimatedRevenue: { value: null, availability: "NOT_AVAILABLE" },
+        },
       };
     } else {
       throw new Error("PROVIDER NOT CONFIGURED");
@@ -171,6 +196,7 @@ export async function syncProvider(sourceId, opts = {}) {
           JSON.stringify({
             note: result.note,
             isDemo: result.isDemo,
+            metrics: result.metrics || null,
             // never include env secrets
           }),
         );
@@ -186,8 +212,34 @@ export async function syncProvider(sourceId, opts = {}) {
           lastSyncId: syncId,
           isDemo: Boolean(result.isDemo),
           revenueUnknown: result.actualSettled == null,
+          metrics: result.metrics || null,
         },
       });
+      // Provenance rows (schema v6+) — amounts stay NOT_AVAILABLE when unknown
+      if (getSchemaVersion() >= 6) {
+        for (const [fieldName, dataClass] of [
+          ["settledRevenue", "SETTLED"],
+          ["pendingRevenue", "PENDING"],
+          ["estimatedRevenue", "ESTIMATED"],
+        ]) {
+          try {
+            recordMetricProvenance({
+              sourceProvider: sourceId,
+              sourceAccountLabel: ux.accountLabel,
+              dataPeriod: result.periodCovered,
+              fetchedAt: finishedAt,
+              lastSuccessfulSync: finishedAt,
+              freshness: result.freshness || "FRESH",
+              dataClass,
+              fieldName,
+              amount: null,
+              availability: "NOT_AVAILABLE",
+            });
+          } catch {
+            /* provenance optional if mid-migration */
+          }
+        }
+      }
     });
     recordActivity({
       kind: "income_sync_succeeded",
