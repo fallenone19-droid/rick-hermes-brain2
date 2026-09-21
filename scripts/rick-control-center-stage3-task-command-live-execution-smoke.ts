@@ -43,12 +43,18 @@ function main(): void {
 
   const server = readFileSync("control-center/server.js", "utf8");
   const layout = readFileSync("control-center/lib/layout.js", "utf8");
+  const nav = existsSync("control-center/lib/nav.js")
+    ? readFileSync("control-center/lib/nav.js", "utf8")
+    : "";
   const checks: Array<[string, boolean]> = [
     ["/tasks/command route", /\/tasks\/command/.test(server)],
     ["taskCommandPage", /function taskCommandPage/.test(server)],
     ["/api/task-commands", /\/api\/task-commands/.test(server)],
     ["stage 3 health", /stage:\s*3/.test(server)],
-    ["Task Command nav", /\/tasks\/command/.test(layout)],
+    [
+      "Task Command nav",
+      /\/tasks\/command/.test(layout) || /\/tasks\/command/.test(nav),
+    ],
     ["HUMAN ATTENTION", /HUMAN ATTENTION REQUIRED/.test(layout)],
     ["no shell UI", !/unrestricted.?shell.?enabled/i.test(server)],
   ];
