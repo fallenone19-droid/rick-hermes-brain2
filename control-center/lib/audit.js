@@ -1,4 +1,4 @@
-import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import { newId } from "./security.js";
 import {
   resolveCcWriteBinding,
@@ -6,7 +6,7 @@ import {
 } from "./c2b-binding.js";
 
 function resolveAuditPair(opts = {}) {
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
   }
   const { tenantContext, allowLegacyUnbound } = opts;
@@ -35,7 +35,7 @@ export function writeAudit({
     tenantContext,
     allowLegacyUnbound,
   });
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(
@@ -62,7 +62,7 @@ export function writeAudit({
 }
 
 export function listAudit(limit = 100) {
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     return getDbInternal()
       .prepare(
         "SELECT id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status FROM audit_events ORDER BY id DESC LIMIT ?",
@@ -93,7 +93,7 @@ export function createReceipt({
     tenantContext,
     allowLegacyUnbound,
   });
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(

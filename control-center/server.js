@@ -1,5 +1,5 @@
 /**
- * Rick Control Center — Stage 3 core + Stage A modern shell modernization.
+ * Rick Control Center — Stage 3 core + Stage A shell + Stage B usable day-to-day.
  * Development control surface only. No spend / publish / deploy / shell.
  * Multi-Agent NOT STARTED. BOG CLOSED. Decision D NOT_AUTHORIZED.
  */
@@ -108,7 +108,12 @@ import {
   systemHubPageHtml,
   systemSyncPageHtml,
   multiAiLockedPageHtml,
+  approvalsInboxPageHtml,
 } from "./lib/stage-a-pages.js";
+import { sendRickChat } from "./lib/rick-chat.js";
+import { createManagedTask } from "./lib/task-mgmt.js";
+import { createManualIncomeEntry } from "./lib/income-providers.js";
+import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
 
 loadEnvFile();
 runMigrations();
@@ -291,20 +296,25 @@ function homePage(req, res) {
   );
 }
 
-function chatPage(req, res) {
-  page(req, res, "Chat with Rick", chatWithRickPageHtml());
+function chatPage(req, res, flash) {
+  page(
+    req,
+    res,
+    "Chat with Rick",
+    chatWithRickPageHtml({ csrf: getCsrf(req), flash }),
+  );
 }
 
-function tasksHubPage(req, res) {
+function tasksHubPage(req, res, flash) {
   const opts = c5Opts(req);
   page(
     req,
     res,
     "Tasks",
     tasksHubPageHtml({
-      inbox: listTasksForTenant({ ...opts, status: "inbox" }).length,
-      queued: listTasksForTenant({ ...opts, status: "queued" }).length,
-      active: listTasksForTenant({ ...opts, status: "active" }).length,
+      csrf: getCsrf(req),
+      flash,
+      projects: listProjectsForTenant(opts),
     }),
   );
 }
@@ -313,12 +323,22 @@ function activityPage(req, res) {
   page(req, res, "Rick Activity", activityPageHtml());
 }
 
-function incomePage(req, res) {
-  page(req, res, "Income", incomePageHtml());
+function incomePage(req, res, flash) {
+  page(
+    req,
+    res,
+    "Income",
+    incomePageHtml({ csrf: getCsrf(req), flash }),
+  );
 }
 
-function moneyGoalsPage(req, res) {
-  page(req, res, "Money Goals", moneyGoalsPageHtml());
+function moneyGoalsPage(req, res, flash) {
+  page(
+    req,
+    res,
+    "Money Goals",
+    moneyGoalsPageHtml({ csrf: getCsrf(req), flash }),
+  );
 }
 
 function budgetPage(req, res) {
@@ -591,31 +611,11 @@ function jobsPage(req, res) {
 }
 
 function approvalsPage(req, res, flash) {
-  const snap = loadDevelopmentSnapshot();
-  const pending = loadPendingApprovalFile();
-  const stageId = pending?.stageId || snap.currentStageId || "";
-  const approvalId = pending?.approvalId || "";
   page(
     req,
     res,
     "Approvals",
-    `<h1>Approvals</h1>
-     <p class="lede">Explicit APPROVE is bound to an exact stage and/or task. Consumed approvals cannot be replayed. This does not bypass security, authority, or business gates. Linear remains a fallback until this native path is proven.</p>
-     ${kvTable([
-       ["Pending status", pending?.status || "NONE"],
-       ["Pending stage", pending?.stageId],
-       ["Pending approval ID", pending?.approvalId],
-       ["Supervisor approval", snap.approvalState?.status],
-     ])}
-     <form method="post" action="/approvals/approve" class="form">
-       <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
-       <label>Bound stage ID <input name="stage_id" value="${escapeHtml(stageId)}" required/></label>
-       <label>Bound approval ID (optional) <input name="approval_id" value="${escapeHtml(approvalId)}"/></label>
-       <label>Bound task ID (optional) <input name="task_id"/></label>
-       <button class="primary" type="submit">APPROVE (bound, single-use)</button>
-     </form>
-     <p class="note">Replay of a consumed (stage, task, approval) tuple is refused. BUSINESS_OPERATIONS_GATE stays closed. Spend/publish/deploy stay DISABLED.</p>`,
-    flash,
+    approvalsInboxPageHtml({ csrf: getCsrf(req), flash }),
   );
 }
 
@@ -1157,10 +1157,152 @@ const server = http.createServer(async (req, res) => {
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/chat" && method === "GET") return chatPage(req, res);
+  if (p === "/chat" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const result = await sendRickChat({ message: body.message });
+      writeAudit({
+        actor: "michael",
+        action: "CHAT_SEND",
+        target: result.reply?.message_id || "chat",
+        detail: result.connection,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const flash = result.ok
+        ? "Message sent"
+        : result.connection === "UNAVAILABLE"
+          ? "RICK CONNECTION UNAVAILABLE"
+          : "Chat backend error";
+      chatPage(req, res, flash);
+    } catch (e) {
+      chatPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/tasks" && method === "GET") return tasksHubPage(req, res);
+  if (p === "/tasks" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const t = createManagedTask(
+        {
+          title: body.title,
+          description: body.description,
+          notes: body.notes,
+          priority: body.priority,
+          projectId: body.project_id || null,
+          whenText: body.when_text,
+          goalId: body.goal_id || null,
+          authorityClass: body.authority_class,
+          ready: body.ready === "1",
+        },
+        {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
+      );
+      writeAudit({
+        actor: "michael",
+        action: "TASK_MANAGED_CREATE",
+        target: t.id,
+        detail: t.workflowState,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      tasksHubPage(
+        req,
+        res,
+        t.approvalRequired
+          ? `Created ${t.id} — WAITING FOR YOU`
+          : `Created ${t.id} · ${t.workflowState}`,
+      );
+    } catch (e) {
+      tasksHubPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/activity" && method === "GET") return activityPage(req, res);
   if (p === "/income" && method === "GET") return incomePage(req, res);
+  if (p === "/income/manual" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const entry = createManualIncomeEntry({
+        sourceLabel: body.source_label,
+        amount: body.amount,
+        entryDate: body.entry_date,
+        revenueKind: body.revenue_kind,
+        expenseAmount: body.expense_amount,
+        notes: body.notes,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "MANUAL_INCOME_CREATE",
+        target: entry.entry_id,
+        detail: entry.revenue_kind,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      incomePage(req, res, `Added MANUAL entry ${entry.entry_id}`);
+    } catch (e) {
+      incomePage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/money-goals" && method === "GET") return moneyGoalsPage(req, res);
+  if (p === "/money-goals" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const g = createMoneyGoal({
+        goalName: body.goal_name,
+        targetAmount: body.target_amount,
+        timePeriod: body.time_period,
+        startDate: body.start_date || null,
+        deadline: body.deadline || null,
+        scope: body.scope,
+        scopeRef: body.scope_ref || null,
+        status: "ACTIVE",
+      });
+      writeAudit({
+        actor: "michael",
+        action: "MONEY_GOAL_CREATE",
+        target: g.goalId,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      moneyGoalsPage(req, res, `Created goal ${g.goalId}`);
+    } catch (e) {
+      moneyGoalsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/money-goals/status" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const g = setGoalStatus(body.goal_id, body.status);
+      writeAudit({
+        actor: "michael",
+        action: "MONEY_GOAL_STATUS",
+        target: g.goalId,
+        detail: g.status,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      moneyGoalsPage(req, res, `Goal ${g.goalId} → ${g.status}`);
+    } catch (e) {
+      moneyGoalsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
   if (p === "/budget" && method === "GET") return budgetPage(req, res);
   if (p === "/ads" && method === "GET") return adsPage(req, res);
   if (p === "/system" && method === "GET") return systemHubPage(req, res);

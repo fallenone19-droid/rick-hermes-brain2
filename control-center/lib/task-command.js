@@ -3,7 +3,7 @@
  * Mirrors src/lib/rick-control-center-task-command semantics for the UI.
  * No unrestricted shell, key viewing, or commercial controls.
  */
-import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import { newId } from "./security.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
 
@@ -57,7 +57,7 @@ export function createTaskCommand({
   const interpreted = interpret(raw);
   const sensitive = sens.sensitivity === "sensitive";
   const pair =
-    getSchemaVersion() >= 3
+    useTenantBindingWrites()
       ? resolveCcWriteBinding({
           surface: "task_commands",
           context: tenantContext,
@@ -101,7 +101,7 @@ export function createTaskCommand({
     created_at: now,
     updated_at: now,
   };
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(

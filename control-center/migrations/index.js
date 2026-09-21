@@ -193,4 +193,86 @@ export const migrations = [
       );
     },
   },
+  {
+    version: 4,
+    name: "004_stage_b_user_state",
+    up(db) {
+      // Extended task fields (Stage B) — additive; legacy rows keep NULLs.
+      const taskCols = [
+        ["description", "TEXT"],
+        ["priority", "TEXT"],
+        ["when_text", "TEXT"],
+        ["goal_id", "TEXT"],
+        ["authority_class", "TEXT"],
+        ["workflow_state", "TEXT"],
+      ];
+      for (const [col, typ] of taskCols) {
+        try {
+          db.exec(`ALTER TABLE tasks ADD COLUMN ${col} ${typ};`);
+        } catch {
+          /* column may already exist */
+        }
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS money_goals (
+          goal_id TEXT PRIMARY KEY,
+          goal_name TEXT NOT NULL,
+          target_amount REAL NOT NULL,
+          currency TEXT NOT NULL DEFAULT 'USD',
+          time_period TEXT NOT NULL,
+          start_date TEXT,
+          deadline TEXT,
+          scope TEXT NOT NULL,
+          scope_ref TEXT,
+          status TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS manual_income_entries (
+          entry_id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL,
+          source_label TEXT NOT NULL,
+          amount REAL NOT NULL,
+          entry_date TEXT NOT NULL,
+          revenue_kind TEXT NOT NULL,
+          expense_amount REAL NOT NULL DEFAULT 0,
+          currency TEXT NOT NULL DEFAULT 'USD',
+          notes TEXT,
+          is_manual INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS chat_threads (
+          thread_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          message_id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          content TEXT NOT NULL,
+          meta_json TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS activity_events (
+          event_id TEXT PRIMARY KEY,
+          kind TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          detail_json TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_manual_income_date ON manual_income_entries (entry_date);
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_thread ON chat_messages (thread_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_activity_events_at ON activity_events (created_at);
+        CREATE INDEX IF NOT EXISTS idx_money_goals_status ON money_goals (status);
+      `);
+    },
+  },
 ];

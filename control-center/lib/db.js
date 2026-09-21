@@ -82,6 +82,52 @@ export function getSchemaVersion() {
   return row?.v ?? 0;
 }
 
+/** True when TI-D6B tenant columns exist on tasks (v3 applied). */
+export function hasTenantColumns(table = "tasks") {
+  try {
+    const cols = getDbInternal()
+      .prepare(`PRAGMA table_info(${table})`)
+      .all();
+    return cols.some((c) => c.name === "tenant_id");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Use tenant-binding write path only when columns actually exist.
+ * Stage B v4 can apply without gated v3 — do not treat version>=3 alone as tenant-ready.
+ */
+export function useTenantBindingWrites() {
+  return hasTenantColumns("tasks");
+}
+
+/** Stage B user-state writes use SQLite transactions + WAL — fail closed on error. */
+export const CONTROL_CENTER_USER_STATE_ATOMIC_WRITE = true;
+
+/**
+ * Run fn inside BEGIN/COMMIT; ROLLBACK on throw.
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+export function withUserStateTransaction(fn) {
+  const d = getDbInternal();
+  d.exec("BEGIN");
+  try {
+    const result = fn();
+    d.exec("COMMIT");
+    return result;
+  } catch (e) {
+    try {
+      d.exec("ROLLBACK");
+    } catch {
+      /* */
+    }
+    throw e;
+  }
+}
+
 /**
  * @param {{ allowTenantSchemaV3?: boolean }} [opts]
  * TI-D6B v3 is gated: default boot does NOT apply 003 to live app.db.
@@ -94,7 +140,8 @@ export function runMigrations(opts = {}) {
     opts.allowTenantSchemaV3 === true || process.env.RICK_TI_D6B_LIVE_DDL === "1";
   const pending = migrations.filter((m) => {
     if (m.version <= current) return false;
-    if (m.version >= 3 && !allowV3) return false;
+    // Only TI-D6B v3 is gated — later Stage B+ migrations apply normally.
+    if (m.version === 3 && !allowV3) return false;
     return true;
   });
   for (const m of pending) {

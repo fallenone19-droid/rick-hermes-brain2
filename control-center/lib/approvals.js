@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { rickRoot } from "./env.js";
-import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import { evaluateApproveGate } from "./gates.js";
 import { createReceipt, markAttempted, markVerified, getReceipt } from "./audit.js";
 import { writeAudit } from "./audit.js";
@@ -45,7 +45,7 @@ export function isConsumed(opts) {
 
 export function recordConsumption(opts) {
   const pair =
-    getSchemaVersion() >= 3
+    useTenantBindingWrites()
       ? resolveCcWriteBinding({
           surface: "approval_consumptions",
           context: opts.tenantContext,
@@ -62,7 +62,7 @@ export function recordConsumption(opts) {
     approvalId: opts.approvalId,
     tenantId: pair.tenant_id,
   });
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(
