@@ -1,4 +1,4 @@
-import { getDbInternal, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import { newId } from "./security.js";
 import {
   resolveCcWriteBinding,
@@ -26,7 +26,7 @@ export function createTask({
   const now = new Date().toISOString();
 
   const pair =
-    getSchemaVersion() >= 3
+    useTenantBindingWrites()
       ? resolveCcWriteBinding({
           surface: "tasks",
           context: tenantContext,
@@ -37,7 +37,7 @@ export function createTask({
         })
       : { tenant_id: null, tenant_binding_status: "LEGACY_UNBOUND" };
 
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
   }
 
@@ -45,7 +45,7 @@ export function createTask({
     .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
     .get().m;
 
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     getDbInternal()
       .prepare(
         `INSERT INTO tasks (id, title, notes, project_id, status, queue_position, created_at, updated_at, tenant_id, tenant_binding_status)
@@ -131,7 +131,7 @@ export function createProject({
   const id = newId("cc_proj");
   const now = new Date().toISOString();
   const pair =
-    getSchemaVersion() >= 3
+    useTenantBindingWrites()
       ? resolveCcWriteBinding({
           surface: "tasks",
           context: tenantContext,
@@ -141,7 +141,7 @@ export function createProject({
         })
       : defaultLegacyCcBinding("tasks");
 
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(

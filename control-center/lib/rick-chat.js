@@ -1,0 +1,239 @@
+/**
+ * Control Center Stage B — Rick chat adapter.
+ * Uses the same Ollama Cloud path as Hermes/brain (glm-5.3), without Next.js.
+ * Chat message ≠ sensitive authority.
+ */
+import { getDbInternal, getSchemaVersion } from "./db.js";
+import { newId } from "./security.js";
+import { classifySensitivity } from "./task-command.js";
+import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
+import { recordActivity } from "./activity.js";
+
+export const RICK_CHAT_PROVIDER = "ollama-cloud";
+export const RICK_CHAT_TRANSPORT = "https_chat_completions";
+export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
+  "https://ollama.com/v1/chat/completions (control-center/lib/rick-chat.js)";
+export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
+export const RICK_CHAT_MODEL = "glm-5.3";
+export const RICK_CHAT_CONTEXT_SOURCE =
+  "CC snapshot (controller/tasks/approvals/NS) + user message; no silent authority";
+export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
+
+const CLOUD_BASE = "https://ollama.com/v1";
+const DEFAULT_THREAD = "cc_chat_primary";
+
+function ensureSchema() {
+  if (getSchemaVersion() < 4) {
+    throw new Error("STAGE_B_SCHEMA_REQUIRED: money/chat tables missing (migration v4)");
+  }
+}
+
+export function chatConnectionStatus() {
+  const key = process.env.OLLAMA_API_KEY;
+  if (!key || !String(key).trim()) {
+    return {
+      status: "UNAVAILABLE",
+      detail: "RICK CONNECTION UNAVAILABLE — OLLAMA_API_KEY not configured in this process",
+      provider: RICK_CHAT_PROVIDER,
+      model: RICK_CHAT_MODEL,
+    };
+  }
+  return {
+    status: "READY",
+    detail: "Ollama Cloud key present",
+    provider: RICK_CHAT_PROVIDER,
+    model: RICK_CHAT_MODEL,
+  };
+}
+
+export function getOrCreatePrimaryThread() {
+  ensureSchema();
+  const db = getDbInternal();
+  const existing = db
+    .prepare("SELECT * FROM chat_threads WHERE thread_id = ?")
+    .get(DEFAULT_THREAD);
+  if (existing) return existing;
+  const now = new Date().toISOString();
+  db.prepare(
+    "INSERT INTO chat_threads (thread_id, created_at, updated_at) VALUES (?, ?, ?)",
+  ).run(DEFAULT_THREAD, now, now);
+  return db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").get(DEFAULT_THREAD);
+}
+
+export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
+  ensureSchema();
+  return getDbInternal()
+    .prepare(
+      "SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY created_at ASC LIMIT ?",
+    )
+    .all(threadId, limit);
+}
+
+function insertMessage(threadId, role, content, meta = null) {
+  const id = newId("cc_msg");
+  const now = new Date().toISOString();
+  getDbInternal()
+    .prepare(
+      `INSERT INTO chat_messages (message_id, thread_id, role, content, meta_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+    .run(id, threadId, role, content, meta ? JSON.stringify(meta) : null, now);
+  getDbInternal()
+    .prepare("UPDATE chat_threads SET updated_at = ? WHERE thread_id = ?")
+    .run(now, threadId);
+  return getDbInternal()
+    .prepare("SELECT * FROM chat_messages WHERE message_id = ?")
+    .get(id);
+}
+
+function buildContextSystem() {
+  const snap = loadDevelopmentSnapshot();
+  const ns = loadNightShiftObservability();
+  return [
+    "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
+    "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
+    "Chat does NOT grant spending, publishing, BOG, Decision D, Multi-Agent, credentials, or deploy authority.",
+    "If Michael asks for sensitive work, explain that Approvals / human gate is required.",
+    "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED when unknown.",
+    `Controller phase: ${snap.controller?.phase || "unknown"}`,
+    `Current stage: ${snap.currentStageId || "—"}`,
+    `OpenAI decision: ${snap.latestDecision || "—"}`,
+    `Night Shift merge capability: PARKED_HUMAN / ORIGIN_TOKEN_SCOPE`,
+    `Night Shift session status (durable read): ${ns.sessionStatus || "—"}`,
+  ].join("\n");
+}
+
+/**
+ * @param {{ message: string, threadId?: string }} opts
+ */
+export async function sendRickChat(opts) {
+  ensureSchema();
+  const text = String(opts.message || "").trim();
+  if (!text) throw new Error("message required");
+  if (text.length > 8000) throw new Error("message too long");
+
+  const thread = getOrCreatePrimaryThread();
+  const threadId = opts.threadId || thread.thread_id;
+  insertMessage(threadId, "user", text);
+
+  const sens = classifySensitivity(text);
+  if (sens.sensitivity === "sensitive") {
+    const reply =
+      `I can't authorize that from chat (${sens.reason}). ` +
+      `Chat message ≠ authority. I've noted it for Approvals / human attention — ` +
+      `no spend, publish, BOG, Decision D, Multi-Agent, or credential change was granted.`;
+    const msg = insertMessage(threadId, "assistant", reply, {
+      sensitiveBlocked: true,
+      reason: sens.reason,
+      grantsAuthority: false,
+    });
+    recordActivity({
+      kind: "chat_sensitive_blocked",
+      summary: `Chat blocked sensitive request (${sens.reason})`,
+    });
+    return {
+      ok: true,
+      connection: chatConnectionStatus().status,
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      approvalHint: true,
+    };
+  }
+
+  const conn = chatConnectionStatus();
+  if (conn.status !== "READY") {
+    const reply =
+      "RICK CONNECTION UNAVAILABLE — Ollama Cloud is not configured in this Control Center process. " +
+      "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat.";
+    const msg = insertMessage(threadId, "assistant", reply, {
+      connectionUnavailable: true,
+    });
+    return {
+      ok: false,
+      connection: "UNAVAILABLE",
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      error: conn.detail,
+    };
+  }
+
+  const history = listChatMessages(threadId, 24).map((m) => ({
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: m.content,
+  }));
+
+  const body = {
+    model: RICK_CHAT_MODEL,
+    messages: [
+      { role: "system", content: buildContextSystem() },
+      ...history.filter((m) => m.role !== "system"),
+    ],
+    temperature: 0.4,
+    stream: false,
+  };
+
+  let data;
+  try {
+    const res = await fetch(`${CLOUD_BASE}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      const reply = `Rick backend error (${res.status}). No fabricated reply.`;
+      const msg = insertMessage(threadId, "assistant", reply, {
+        providerError: true,
+        status: res.status,
+      });
+      return {
+        ok: false,
+        connection: "ERROR",
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        error: errText.slice(0, 200),
+      };
+    }
+    data = await res.json();
+  } catch (e) {
+    const reply = `RICK CONNECTION UNAVAILABLE — ${e instanceof Error ? e.message : String(e)}`;
+    const msg = insertMessage(threadId, "assistant", reply, {
+      connectionUnavailable: true,
+    });
+    return {
+      ok: false,
+      connection: "UNAVAILABLE",
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      error: reply,
+    };
+  }
+
+  const content =
+    data?.choices?.[0]?.message?.content?.trim() ||
+    "(empty model response)";
+  const msg = insertMessage(threadId, "assistant", content, {
+    model: RICK_CHAT_MODEL,
+    provider: RICK_CHAT_PROVIDER,
+    grantsAuthority: false,
+  });
+  recordActivity({
+    kind: "chat_reply",
+    summary: "Rick replied in Control Center chat",
+  });
+  return {
+    ok: true,
+    connection: "READY",
+    reply: msg,
+    fabricated: false,
+    grantsSensitiveAuthority: false,
+  };
+}

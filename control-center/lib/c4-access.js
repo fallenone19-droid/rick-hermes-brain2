@@ -2,7 +2,7 @@
  * TI-C4 Control Center access helpers (ESM).
  * Tenant-scoped get/list/update. Raw getDb sealed for request paths.
  */
-import { getDbInternal, getSchemaVersion } from "./db.js";
+import { getDbInternal, getSchemaVersion, useTenantBindingWrites } from "./db.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
 
 function normalizeTenantId(tenantId) {
@@ -41,7 +41,7 @@ export function assertRowTenantAccess(row, opts = {}) {
 export function getTaskForTenant(id, opts = {}) {
   const row = getDbInternal().prepare("SELECT * FROM tasks WHERE id = ?").get(id);
   if (!row) return null;
-  if (getSchemaVersion() < 3) return row;
+  if ((!useTenantBindingWrites())) return row;
   const check = assertRowTenantAccess(row, opts);
   if (!check.ok) return null;
   return row;
@@ -49,7 +49,7 @@ export function getTaskForTenant(id, opts = {}) {
 
 export function listTasksForTenant(opts = {}) {
   const d = getDbInternal();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     if (opts.status) {
       return d
         .prepare(
@@ -99,7 +99,7 @@ export function updateTaskStatusForTenant(id, status, opts = {}) {
         .prepare("SELECT COALESCE(MAX(queue_position), 0) AS m FROM tasks")
         .get().m + 1;
   }
-  if (getSchemaVersion() >= 3 && opts.tenantId) {
+  if (useTenantBindingWrites() && opts.tenantId) {
     const want = normalizeTenantId(opts.tenantId);
     const r = getDbInternal()
       .prepare(
@@ -122,7 +122,7 @@ export function getSessionForTenant(sid, opts = {}) {
     .prepare("SELECT * FROM sessions WHERE sid = ?")
     .get(sid);
   if (!row) return null;
-  if (getSchemaVersion() < 3) return row;
+  if ((!useTenantBindingWrites())) return row;
   const check = assertRowTenantAccess(row, opts);
   if (!check.ok) return null;
   return row;
@@ -130,7 +130,7 @@ export function getSessionForTenant(sid, opts = {}) {
 
 export function listSessionsForTenant(opts = {}) {
   const d = getDbInternal();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return d.prepare("SELECT * FROM sessions ORDER BY created_at DESC").all();
   }
   const want = normalizeTenantId(opts.tenantId);
@@ -151,7 +151,7 @@ export function listSessionsForTenant(opts = {}) {
 export function listAuditForTenant(opts = {}) {
   const d = getDbInternal();
   const limit = opts.limit ?? 100;
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return d
       .prepare(
         "SELECT id, at, actor, action, target, detail, ip FROM audit_events ORDER BY id DESC LIMIT ?",
@@ -178,7 +178,7 @@ export function getReceiptForTenant(id, opts = {}) {
     .prepare("SELECT * FROM receipts WHERE id = ?")
     .get(id);
   if (!row) return null;
-  if (getSchemaVersion() < 3) return row;
+  if ((!useTenantBindingWrites())) return row;
   const check = assertRowTenantAccess(row, opts);
   if (!check.ok) return null;
   return row;
@@ -186,7 +186,7 @@ export function getReceiptForTenant(id, opts = {}) {
 
 export function listReceiptsForTenant(opts = {}) {
   const d = getDbInternal();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return d.prepare("SELECT * FROM receipts ORDER BY at DESC").all();
   }
   const want = normalizeTenantId(opts.tenantId);
@@ -206,7 +206,7 @@ export function listReceiptsForTenant(opts = {}) {
 
 export function isApprovalConsumedForTenant(token, opts = {}) {
   const d = getDbInternal();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return !!d
       .prepare("SELECT 1 FROM approval_consumptions WHERE token = ?")
       .get(token);
@@ -227,7 +227,7 @@ export function getProjectForTenant(id, opts = {}) {
     .prepare("SELECT * FROM projects WHERE id = ?")
     .get(id);
   if (!row) return null;
-  if (getSchemaVersion() < 3) return row;
+  if ((!useTenantBindingWrites())) return row;
   const check = assertRowTenantAccess(row, opts);
   if (!check.ok) return null;
   return row;
@@ -235,7 +235,7 @@ export function getProjectForTenant(id, opts = {}) {
 
 export function listProjectsForTenant(opts = {}) {
   const d = getDbInternal();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     return d.prepare("SELECT * FROM projects ORDER BY created_at DESC").all();
   }
   const want = normalizeTenantId(opts.tenantId);
@@ -272,7 +272,7 @@ export function getTaskCommandForTenant(id, opts = {}) {
     .prepare("SELECT * FROM task_commands WHERE id = ?")
     .get(id);
   if (!row) return null;
-  if (getSchemaVersion() < 3) return hydrateTaskCommand(row);
+  if ((!useTenantBindingWrites())) return hydrateTaskCommand(row);
   const check = assertRowTenantAccess(row, opts);
   if (!check.ok) return null;
   return hydrateTaskCommand(row);
@@ -281,7 +281,7 @@ export function getTaskCommandForTenant(id, opts = {}) {
 export function listTaskCommandsForTenant(opts = {}) {
   const d = getDbInternal();
   let rows;
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     rows = d
       .prepare("SELECT * FROM task_commands ORDER BY created_at DESC")
       .all();
@@ -330,7 +330,7 @@ export function revokeSessionForTenant(sid, opts = {}) {
 export function revokeAllSessionsForTenant(opts = {}) {
   const d = getDbInternal();
   const now = new Date().toISOString();
-  if (getSchemaVersion() < 3) {
+  if ((!useTenantBindingWrites())) {
     d.prepare("UPDATE sessions SET revoked_at = ? WHERE revoked_at IS NULL").run(
       now,
     );

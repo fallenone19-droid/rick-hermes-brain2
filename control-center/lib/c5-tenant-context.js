@@ -6,7 +6,7 @@
  * MULTI_TENANT_ENFORCEMENT: only when RICK_CC_TENANCY_MODE=MULTI_TENANT_ENFORCEMENT
  *   AND RICK_CC_C5_ENFORCE=1 (explicit arm; env alone is not authority).
  */
-import { getDbInternal, getSchemaVersion } from "./db.js";
+import { getDbInternal, getSchemaVersion, useTenantBindingWrites } from "./db.js";
 import { getSession, CANONICAL_OWNER_PRINCIPAL_ID } from "./auth.js";
 import { tenantOptsFromContext } from "./c4-access.js";
 
@@ -103,7 +103,7 @@ export function bindCcRequestTenant(req) {
   }
 
   let tenantId = null;
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     const row = getDbInternal()
       .prepare("SELECT tenant_id, tenant_binding_status FROM sessions WHERE sid = ?")
       .get(session.sid);

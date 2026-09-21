@@ -1,4 +1,4 @@
-import { getDbInternal, settingGet, settingSet, getSchemaVersion, assertWritableBindingPair } from "./db.js";
+import { getDbInternal, settingGet, settingSet, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import {
   verifyPassword,
   timingSafeEqualStr,
@@ -151,7 +151,7 @@ export function issueSession(res, req, opts = {}) {
   );
   const now = new Date().toISOString();
   const pair =
-    getSchemaVersion() >= 3
+    useTenantBindingWrites()
       ? resolveCcWriteBinding({
           surface: "sessions",
           context: opts.tenantContext,
@@ -162,7 +162,7 @@ export function issueSession(res, req, opts = {}) {
             opts.tenantContext == null && opts.allowLegacyUnbound === false,
         })
       : defaultLegacyCcBinding("sessions");
-  if (getSchemaVersion() >= 3) {
+  if (useTenantBindingWrites()) {
     assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
     getDbInternal()
       .prepare(

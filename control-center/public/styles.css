@@ -338,7 +338,11 @@ body.app-shell .main { max-width: 1100px; }
   border: 1px solid var(--line);
   font-size: 0.92rem;
 }
-.chat-bubble.rick { border-color: rgba(125, 211, 252, 0.25); }
+.chat-bubble.user {
+  margin-left: auto;
+  background: rgba(3, 105, 161, 0.25);
+  border-color: rgba(125, 211, 252, 0.35);
+}
 .chat-bubble.hint { color: var(--muted); font-size: 0.85rem; }
 .chat-composer textarea:disabled { opacity: 0.7; }
 .chat-meta { display: flex; flex-wrap: wrap; gap: 0.35rem; }
