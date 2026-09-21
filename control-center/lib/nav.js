@@ -28,6 +28,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
       { href: "/money-goals", label: "Money Goals" },
       { href: "/budget", label: "Budget / Spending" },
       { href: "/ads", label: "Ads" },
+      { href: "/opportunities", label: "Opportunities" },
       { href: "/projects", label: "Projects" },
     ],
   },

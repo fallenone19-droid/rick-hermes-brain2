@@ -112,6 +112,8 @@ import {
   projectsHubPageHtml,
   projectDetailPageHtml,
   reportsPageHtml,
+  opportunitiesPageHtml,
+  opportunityDetailPageHtml,
 } from "./lib/stage-a-pages.js";
 import { sendRickChat } from "./lib/rick-chat.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
@@ -126,6 +128,11 @@ import {
   buildGoalPerformanceReport,
   buildProjectPerformanceReport,
 } from "./lib/reporting-engine.js";
+import {
+  runOpportunityScan,
+  createTaskFromOpportunity,
+  setOpportunityDisposition,
+} from "./lib/opportunity-engine.js";
 
 loadEnvFile();
 runMigrations();
@@ -681,6 +688,29 @@ function projectsHubPage(req, res, flash) {
 
 function projectDetailPage(req, res, key) {
   page(req, res, "Project", projectDetailPageHtml(key));
+}
+
+function opportunitiesPage(req, res, flash) {
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  page(
+    req,
+    res,
+    "Opportunities",
+    opportunitiesPageHtml({
+      csrf: getCsrf(req),
+      flash,
+      filter: u.searchParams.get("filter") || "ALL",
+    }),
+  );
+}
+
+function opportunityDetailPage(req, res, id, flash) {
+  page(
+    req,
+    res,
+    "Opportunity",
+    opportunityDetailPageHtml(id, { csrf: getCsrf(req), flash }),
+  );
 }
 
 function reviewPage(req, res) {
@@ -1342,6 +1372,102 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/reports" && method === "GET") return reportsPage(req, res);
+  if (p === "/opportunities" && method === "GET") return opportunitiesPage(req, res);
+  if (p.startsWith("/opportunities/") && method === "GET") {
+    const id = decodeURIComponent(p.slice("/opportunities/".length).split("/")[0] || "");
+    if (id && id !== "scan" && id !== "task" && id !== "disposition") {
+      return opportunityDetailPage(req, res, id);
+    }
+  }
+  if (p === "/opportunities/scan" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const receipt = runOpportunityScan({
+        seedQuestion: body.seed_question,
+        lane: body.lane || undefined,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "OPPORTUNITY_SCAN",
+        target: receipt.SCAN_ID,
+        detail: `new=${receipt.OPPORTUNITIES_NEW} dup=${receipt.DUPLICATES_SUPPRESSED}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      opportunitiesPage(
+        req,
+        res,
+        `Scan ${receipt.SCAN_ID}: new ${receipt.OPPORTUNITIES_NEW}, updated ${receipt.OPPORTUNITIES_UPDATED}, duplicates ${receipt.DUPLICATES_SUPPRESSED}${receipt.HEURISTIC_ONLY ? " (HEURISTIC_ONLY)" : ""}`,
+      );
+    } catch (e) {
+      opportunitiesPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
+  }
+  if (p === "/opportunities/task" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const oid = String(body.opportunity_id || "");
+    try {
+      const { task } = createTaskFromOpportunity(oid, c5Opts(req));
+      writeAudit({
+        actor: "michael",
+        action: "OPPORTUNITY_TO_TASK",
+        target: oid,
+        detail: task.id,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      opportunityDetailPage(
+        req,
+        res,
+        oid,
+        `Created task ${task.id} (canonical store — no authority bypass)`,
+      );
+    } catch (e) {
+      opportunityDetailPage(
+        req,
+        res,
+        oid,
+        sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+      );
+    }
+    return;
+  }
+  if (p === "/opportunities/disposition" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const oid = String(body.opportunity_id || "");
+    try {
+      const detail = setOpportunityDisposition(oid, body.disposition);
+      writeAudit({
+        actor: "michael",
+        action: "OPPORTUNITY_DISPOSITION",
+        target: oid,
+        detail: String(body.disposition || ""),
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      opportunityDetailPage(
+        req,
+        res,
+        oid,
+        `Disposition → ${detail?.disposition || body.disposition}`,
+      );
+    } catch (e) {
+      opportunityDetailPage(
+        req,
+        res,
+        oid,
+        sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+      );
+    }
+    return;
+  }
   if (p === "/reports/snapshot" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;

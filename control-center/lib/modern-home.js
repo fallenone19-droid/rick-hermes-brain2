@@ -24,6 +24,7 @@ import { buildSyncRepairView } from "./sync-components.js";
 import { listProjectOverviews } from "./projects-view.js";
 import { computeGoalPace } from "./goal-pace.js";
 import { buildHomeBusinessSummary } from "./reporting-engine.js";
+import { buildHomeOpportunitySummary } from "./opportunity-engine.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -281,6 +282,25 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="card-line"><span>Needs Michael</span><strong>${approvalsPending}</strong></p>
       ${topApprovalHtml}
       <p class="card-actions"><a href="/approvals">Review inbox</a></p>
+    </article>
+
+    <article class="dash-card">
+      <h2>Opportunities</h2>
+      ${(() => {
+        const opp = buildHomeOpportunitySummary();
+        const researchLabel =
+          opp.liveResearch === "AVAILABLE"
+            ? "Live research AVAILABLE"
+            : "Live research UNAVAILABLE · heuristic-only";
+        const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
+        return `<p class="card-line"><span>Total</span><strong>${opp.total}</strong></p>
+      <p class="card-line"><span>New</span><strong>${opp.newCount}</strong></p>
+      <p class="card-line"><span>Promising</span><strong>${opp.promising}</strong></p>
+      <p class="card-line"><span>Needs validation</span><strong>${opp.needsValidation}</strong></p>
+      <p>${badge(researchLabel, researchKind)}</p>
+      <p class="note">${opp.heuristicOnly ? "Scans labeled HEURISTIC when Brave is not configured." : "Mixed sources — see registry on Opportunities."}${opp.lastScan ? ` · Last scan ${escapeHtml(opp.lastScan)}` : ""}</p>
+      <p class="card-actions"><a href="/opportunities">Open Opportunities</a></p>`;
+      })()}
     </article>
 
     <article class="dash-card">

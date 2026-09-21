@@ -64,6 +64,17 @@ import {
 } from "./reporting-engine.js";
 import { listReportSnapshots } from "./report-snapshots.js";
 import { getSchemaVersion } from "./db.js";
+import {
+  listOpportunities,
+  getOpportunityDetail,
+  buildResearchSourceRegistry,
+  liveResearchStatus,
+  listScanReceipts,
+  HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC,
+  LIVE_SPEND_EXECUTION,
+  LIVE_PUBLISH_EXECUTION,
+  OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY,
+} from "./opportunity-engine.js";
 
 /** Friendly lifecycle button labels for ALLOWED_TRANSITIONS targets. */
 const TRANSITION_LABELS = {
@@ -1148,6 +1159,227 @@ export function projectDetailPageHtml(keyOrId, opts = {}) {
     <ul class="timeline">${activity}</ul>
   </section>
   <p class="card-actions"><a href="/projects">All projects</a> · <a href="${reportHref}">Project report</a> · <a href="/tasks">Tasks</a> · <a href="/income">Income</a></p>
+</div>`;
+}
+
+const OPPORTUNITY_FILTERS = [
+  "ALL",
+  "NEW",
+  "RESEARCHING",
+  "VALIDATION_READY",
+  "PROMISING",
+  "NEEDS_HUMAN",
+  "PARKED",
+];
+
+export function opportunitiesPageHtml(opts = {}) {
+  const flash = opts.flash
+    ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
+    : "";
+  const csrf = opts.csrf || "";
+  const filter = String(opts.filter || "ALL").toUpperCase();
+  const rows = listOpportunities(filter === "PARKED" ? "PARKED" : filter);
+  const registry = buildResearchSourceRegistry();
+  const live = liveResearchStatus();
+  const receipts = listScanReceipts(5);
+
+  const filterLinks = OPPORTUNITY_FILTERS.map((f) => {
+    const label = f.replace(/_/g, " ");
+    const active = filter === f ? " badge ok" : " badge";
+    return `<a class="${active.trim()}" href="/opportunities?filter=${encodeURIComponent(f)}">${escapeHtml(label)}</a>`;
+  }).join(" ");
+
+  const listHtml = rows.length
+    ? rows
+        .map((r) => {
+          const href = `/opportunities/${encodeURIComponent(r.id)}`;
+          return `<article class="item">
+        <p><a href="${href}"><strong>${escapeHtml(r.title)}</strong></a>
+          <span class="badge">${escapeHtml(r.disposition)}</span>
+          <span class="badge">${escapeHtml(r.scoreBasis)}</span>
+          <span class="badge">${escapeHtml(r.confidence)}</span>
+        </p>
+        <p class="note">${escapeHtml(r.id)} · lane ${escapeHtml(r.lane)} · stage ${escapeHtml(r.stage)} · next ${escapeHtml(r.nextAllowedAction)}${r.heuristic ? " · HEURISTIC" : ""}</p>
+        <p class="card-actions"><a href="${href}">Open detail</a></p>
+      </article>`;
+        })
+        .join("")
+    : emptyState(
+        filter === "ALL"
+          ? "No opportunities yet. Run a scan below — results are labeled HEURISTIC when live research is unavailable."
+          : `No opportunities match filter ${filter}.`,
+      );
+
+  const registryHtml = registry
+    .map(
+      (s) =>
+        `<tr><th>${escapeHtml(s.SOURCE_NAME)}</th><td><span class="badge">${escapeHtml(s.LIVE_OR_FIXTURE)}</span> · ${s.CONFIGURED ? "configured" : "not configured"} · ${escapeHtml(s.FRESHNESS || "—")}${s.LAST_ERROR ? ` · ${escapeHtml(s.LAST_ERROR)}` : ""}</td></tr>`,
+    )
+    .join("");
+
+  const receiptHtml = receipts.length
+    ? receipts
+        .map(
+          (r) =>
+            `<div class="item"><strong>${escapeHtml(r.SCAN_ID)}</strong> · new ${r.OPPORTUNITIES_NEW} · updated ${r.OPPORTUNITIES_UPDATED} · dup ${r.DUPLICATES_SUPPRESSED} · ${r.HEURISTIC_ONLY ? "HEURISTIC_ONLY" : "MIXED"} <span class="note">${escapeHtml(r.FINISHED_AT || "")}</span></div>`,
+        )
+        .join("")
+    : emptyState("No scan receipts yet.");
+
+  return `<div class="page-shell">
+  ${flash}
+  <header class="page-hero">
+    <h1>Opportunities</h1>
+    <p class="lede">Phase 9 Opportunity Engine · discovery does not grant spend/publish · live research ${escapeHtml(live)} · HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC=${HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC ? "YES" : "NO"} · LIVE_SPEND=${LIVE_SPEND_EXECUTION ? "YES" : "NO"} · LIVE_PUBLISH=${LIVE_PUBLISH_EXECUTION ? "YES" : "NO"} · discovery authority ${OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY ? "YES" : "NO"}</p>
+  </header>
+  <section class="dash-card">
+    <h2>Filter</h2>
+    <p class="card-actions">${filterLinks}</p>
+  </section>
+  <section class="dash-card">
+    <h2>Research sources</h2>
+    <p class="note">Honesty registry — LIVE vs FIXTURE/HEURISTIC. Fixture/heuristic evidence is never presented as live market proof.</p>
+    <table class="kv"><tbody>${registryHtml}</tbody></table>
+  </section>
+  <section class="dash-card">
+    <h2>Run opportunity scan</h2>
+    <form method="post" action="/opportunities/scan" class="form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label>Seed question <input name="seed_question" required maxlength="400" placeholder="e.g. passive income niche for writers"/></label>
+      <label>Lane <input name="lane" maxlength="80" placeholder="optional lane"/></label>
+      <button class="primary" type="submit">Scan (read-only / heuristic)</button>
+    </form>
+    <p class="note">Does not spend, publish, or create a business. Duplicate / rejected seeds are suppressed without new evidence.</p>
+  </section>
+  <section class="dash-card">
+    <h2>Results · ${escapeHtml(filter.replace(/_/g, " "))}</h2>
+    <div class="list">${listHtml}</div>
+  </section>
+  <section class="dash-card"><h2>Recent scans</h2><div class="list">${receiptHtml}</div></section>
+  <p class="card-actions"><a href="/">Home</a> · <a href="/projects">Projects</a> · <a href="/tasks">Tasks</a></p>
+</div>`;
+}
+
+export function opportunityDetailPageHtml(id, opts = {}) {
+  const flash = opts.flash
+    ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
+    : "";
+  const csrf = opts.csrf || "";
+  const d = getOpportunityDetail(id);
+  if (!d) {
+    return `<div class="page-shell">
+  <header class="page-hero"><h1>Opportunity</h1></header>
+  ${emptyState("Opportunity not found.")}
+  <p class="card-actions"><a href="/opportunities">Back to Opportunities</a></p>
+</div>`;
+  }
+
+  const evidenceHtml = (d.evidence || []).length
+    ? d.evidence
+        .map(
+          (e) =>
+            `<div class="item"><span class="badge">${escapeHtml(e.class)}</span> ${escapeHtml(e.claim)} <span class="note">${escapeHtml(e.source)} · ${escapeHtml(e.freshness)}</span></div>`,
+        )
+        .join("")
+    : emptyState("No evidence rows.");
+
+  const components = d.scoreComponents
+    ? kvTable([
+        ["Demand", String(d.scoreComponents.demand ?? "—")],
+        ["Competition", String(d.scoreComponents.competition ?? "—")],
+        ["Cost to start", String(d.scoreComponents.costToStart ?? "—")],
+        ["Repeatability", String(d.scoreComponents.repeatability ?? "—")],
+        ["Long-term score", String(d.scoreComponents.longTermScore ?? "—")],
+        ["Notes", (d.scoreComponents.notes || []).join("; ") || "—"],
+      ])
+    : emptyState("No score components yet (heuristic candidate only).");
+
+  const validation = d.validationBrief
+    ? kvTable([
+        ["Hypothesis", d.validationBrief.hypothesis || "—"],
+        ["Evidence quality", d.validationBrief.evidenceQuality || "—"],
+        ["Smallest test", d.validationBrief.smallestTest || "—"],
+        ["Authority required", d.validationBrief.authorityRequired || "—"],
+        ["Next allowed", d.validationBrief.nextAllowedAction || "—"],
+        ["Cost class", d.validationBrief.costClass || "—"],
+      ])
+    : emptyState("No validation brief yet.");
+
+  const goal = d.goalFit
+    ? kvTable([
+        ["Has goal", d.goalFit.hasGoal ? "YES" : "NO"],
+        ["Note", d.goalFit.note || "—"],
+        ["Grants spend", d.goalFit.grantsSpend ? "YES" : "NO"],
+        ["Grants publish", d.goalFit.grantsPublish ? "YES" : "NO"],
+      ])
+    : emptyState("Goal fit unavailable.");
+
+  return `<div class="page-shell">
+  ${flash}
+  <header class="page-hero">
+    <h1>${escapeHtml(d.title)}</h1>
+    <p class="lede"><span class="badge">${escapeHtml(d.disposition)}</span> · ${escapeHtml(d.status)} · stage ${escapeHtml(d.stage)} · ${escapeHtml(d.id)}</p>
+  </header>
+  <div class="dash-grid">
+    <article class="dash-card">
+      <h2>Summary</h2>
+      ${kvTable([
+        ["Lane", d.lane],
+        ["Score", d.score == null ? "—" : String(d.score)],
+        ["Score basis", d.scoreBasis],
+        ["Confidence", d.confidence],
+        ["Ranking band", d.rankingBand],
+        ["Rationale", d.rationale],
+        ["Next allowed", d.nextAllowedAction],
+        ["Fingerprint", d.fingerprint],
+        ["Created", d.createdAt || "—"],
+        ["Updated", d.updatedAt || "—"],
+      ])}
+    </article>
+    <article class="dash-card">
+      <h2>Score components</h2>
+      ${components}
+      <p class="note">OPPORTUNITY_SCORE_IS_REVENUE_FORECAST = NO</p>
+    </article>
+    <article class="dash-card">
+      <h2>Goal fit</h2>
+      ${goal}
+    </article>
+  </div>
+  <section class="dash-card"><h2>Evidence</h2><div class="list">${evidenceHtml}</div></section>
+  <section class="dash-card">
+    <h2>Assumptions / unknowns / risks</h2>
+    <p class="note">Assumptions: ${escapeHtml((d.assumptions || []).join("; ") || "—")}</p>
+    <p class="note">Unknowns: ${escapeHtml((d.unknowns || []).join("; ") || "—")}</p>
+    <p class="note">Risks: ${escapeHtml((d.risks || []).map((r) => (typeof r === "string" ? r : JSON.stringify(r))).join("; ") || "—")}</p>
+  </section>
+  <section class="dash-card"><h2>Validation brief</h2>${validation}</section>
+  <section class="dash-card">
+    <h2>Convert to task</h2>
+    <form method="post" action="/opportunities/task" class="form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="opportunity_id" value="${escapeHtml(d.id)}"/>
+      <button class="primary" type="submit">Create research task</button>
+    </form>
+    <p class="note">Uses canonical Tasks store. Does not grant spend/publish authority.</p>
+  </section>
+  <section class="dash-card">
+    <h2>Disposition</h2>
+    <form method="post" action="/opportunities/disposition" class="form inline">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="opportunity_id" value="${escapeHtml(d.id)}"/>
+      <input type="hidden" name="disposition" value="PARKED"/>
+      <button type="submit">Park</button>
+    </form>
+    <form method="post" action="/opportunities/disposition" class="form inline">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="opportunity_id" value="${escapeHtml(d.id)}"/>
+      <input type="hidden" name="disposition" value="REJECTED"/>
+      <button type="submit">Reject</button>
+    </form>
+    <p class="note">Rejected opportunities are not re-promoted on duplicate scan without new evidence.</p>
+  </section>
+  <p class="card-actions"><a href="/opportunities">Back to Opportunities</a> · <a href="/tasks">Tasks</a></p>
 </div>`;
 }
 

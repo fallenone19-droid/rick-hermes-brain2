@@ -25,6 +25,14 @@ import {
 } from "@/lib/rick-research/research-opportunity-bridge";
 import { formatOpportunityAssessment } from "@/lib/rick-opportunity/format-assessment";
 import type { OpportunityUserConstraints } from "@/lib/rick-opportunity/types";
+import {
+  findDuplicateOpportunity,
+  recordScanReceipt,
+  buildResearchSourceRegistry,
+  liveResearchStatus,
+  HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC,
+  OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY,
+} from "@/lib/rick-opportunity/phase9-hardening";
 
 export type OppPipelineResult = {
   project: OpportunityProject;
@@ -37,6 +45,23 @@ export async function oppStart(opts: {
   lane?: string;
 }): Promise<OppPipelineResult> {
   if (!opts.seedQuestion.trim()) throw new Error("opp_start needs seed_question.");
+  if (OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY) {
+    throw new Error("OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY must be NO");
+  }
+  const dup = await findDuplicateOpportunity(opts.seedQuestion, opts.lane);
+  if (dup.duplicate && dup.existing) {
+    return {
+      project: dup.existing,
+      text: [
+        `Opportunity project ${dup.existing.id} · stage=${dup.existing.stage} (DUPLICATE_SUPPRESSED)`,
+        `Fingerprint: ${dup.fingerprint}`,
+        `Status: ${dup.existing.researchStatus || "IDEA_ONLY"}`,
+        "Exact duplicate not recreated — reusing existing opportunity.",
+        "Provide materially new evidence before REOPEN_FOR_REVIEW.",
+        "Discovery does not grant spend/publish/execution authority.",
+      ].join("\n"),
+    };
+  }
   const project = await saveOpportunityProject(
     createOpportunityProject({
       seedQuestion: opts.seedQuestion,
@@ -48,9 +73,11 @@ export async function oppStart(opts: {
     text: [
       `Opportunity project ${project.id} · stage=${project.stage}`,
       `Question: ${project.seedQuestion}`,
+      `Fingerprint: ${dup.fingerprint}`,
       "",
       "Next: `opp_scan`",
       "STRAY guard: Opportunity Engine — scored continuous search. Not random MMO lists. No invented revenue. No auto-start factories.",
+      "OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = NO",
     ].join("\n"),
   };
 }
@@ -58,15 +85,45 @@ export async function oppStart(opts: {
 export async function oppScan(opts: {
   projectId: string;
 }): Promise<OppPipelineResult> {
+  const started = new Date().toISOString();
   let project = await requireOpportunityProject(opts.projectId);
   project = await saveOpportunityProject(buildScan(project));
+  const registry = buildResearchSourceRegistry();
+  const liveStatus = liveResearchStatus();
+  const heuristicOnly = liveStatus === "UNAVAILABLE";
+  if (heuristicOnly && !HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC) {
+    throw new Error("HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC must be YES");
+  }
+  const receipt = await recordScanReceipt({
+    STARTED_AT: started,
+    SOURCES_ATTEMPTED: registry.map((r) => r.SOURCE_ID),
+    SOURCES_SUCCEEDED: registry
+      .filter((r) => r.AVAILABLE && (r.LIVE_OR_FIXTURE === "FIXTURE" || r.LIVE_OR_FIXTURE === "HEURISTIC" || r.SOURCE_ID === "control_center_business"))
+      .map((r) => r.SOURCE_ID),
+    SOURCES_UNAVAILABLE: registry
+      .filter((r) => !r.CONFIGURED || !r.AVAILABLE)
+      .map((r) => r.SOURCE_ID),
+    LIVE_EVIDENCE_COUNT: 0,
+    HEURISTIC_EVIDENCE_COUNT: project.candidates?.length || 0,
+    OPPORTUNITIES_NEW: 0,
+    OPPORTUNITIES_UPDATED: 1,
+    DUPLICATES_SUPPRESSED: 0,
+    VALIDATION_READY_COUNT: 0,
+    ERRORS: [],
+    HEURISTIC_ONLY: heuristicOnly,
+  });
   return {
     project,
     text: [
+      heuristicOnly
+        ? "SCAN LABEL: HEURISTIC_ONLY — live research UNAVAILABLE (configure Brave outside chat)."
+        : "SCAN LABEL: LIVE_SOURCES_AVAILABLE",
+      `Scan receipt: ${receipt.SCAN_ID}`,
       "Candidates (not a random make-money list):",
       formatCandidates(project.candidates!),
       "",
       "Next: `opp_collect`",
+      "No spend / publish / outreach from scan.",
     ].join("\n"),
   };
 }
