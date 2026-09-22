@@ -3759,6 +3759,23 @@ body.exact-ref-v9 .orch-machine-v9 {
   padding: 0.25rem 0.2rem 0.35rem;
   overflow: hidden;
 }
+body.exact-ref-v9 .compact-card {
+  padding: 0.28rem 0.4rem !important;
+}
+body.exact-ref-v9 .qa-2x2 .qa-btn {
+  min-height: 40px !important;
+}
+body.exact-ref-v9 .tasks-panel,
+body.exact-ref-v9 .activity-panel {
+  min-height: 235px !important;
+}
+body.exact-ref-v9 .lab-fg-desk {
+  height: 84px !important;
+  min-height: 84px !important;
+}
+body.exact-ref-v9 {
+  --desk-h: 84px;
+}
 body.exact-ref-v9 .orch-chassis {
   position: absolute;
   inset: 0;
@@ -3864,7 +3881,7 @@ body.exact-ref-v9 .orch-task {
 /* --- 5. Rick built into lab --- */
 body.exact-ref-v9 .rick-orch-v9 {
   overflow: visible !important;
-  min-height: 272px;
+  min-height: 240px;
   background:
     radial-gradient(180px 200px at 85% 55%, rgba(66,255,134,0.14), transparent 65%),
     linear-gradient(165deg, rgba(5,24,34,0.94), rgba(2,10,16,0.98)) !important;
@@ -3872,15 +3889,16 @@ body.exact-ref-v9 .rick-orch-v9 {
     0 0 0 1px rgba(66,255,134,0.22) inset,
     0 0 40px rgba(66,255,134,0.14),
     0 12px 32px rgba(0,0,0,0.45) !important;
+  padding: 0.3rem 0.4rem 0.35rem !important;
 }
 body.exact-ref-v9 .rick-hero-split {
   grid-template-columns: minmax(0, 1.1fr) minmax(170px, 1.05fr) !important;
-  min-height: 255px;
+  min-height: 225px;
   overflow: visible !important;
 }
 body.exact-ref-v9 .rick-art-layer {
   overflow: visible !important;
-  min-height: 255px;
+  min-height: 225px;
   align-items: center;
   background:
     radial-gradient(ellipse at 55% 45%, rgba(66,255,134,0.22), transparent 68%),
