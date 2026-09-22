@@ -13,8 +13,9 @@
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "fetch-node-runtime": "node scripts/fetch-node-runtime.mjs",
     "generate-packaging-icons": "node scripts/generate-packaging-icons.mjs",
-    "desktop:package:win": "npm run fetch-node-runtime && electron-builder --win nsis --x64",
-    "desktop:pack:dir": "npm run fetch-node-runtime && electron-builder --win dir --x64"
+    "pack-control-center-payload": "node scripts/pack-control-center-payload.mjs",
+    "desktop:package:win": "npm run pack-control-center-payload && npm run fetch-node-runtime && electron-builder --win nsis --x64",
+    "desktop:pack:dir": "npm run pack-control-center-payload && npm run fetch-node-runtime && electron-builder --win dir --x64"
   },
   "build": {
     "appId": "com.omni.rick.controlcenter",
@@ -40,6 +41,13 @@
       {
         "from": "resources/icons",
         "to": "icons",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "resources/control-center-payload",
+        "to": "control-center-payload",
         "filter": [
           "**/*"
         ]

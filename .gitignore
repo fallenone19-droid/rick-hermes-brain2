@@ -100,3 +100,5 @@ desktop/rick-control-center/dist/
 desktop/rick-control-center/resources/node-linux/*.tar.xz
 desktop/rick-control-center/resources/node-linux/*.tar.gz
 desktop/rick-control-center/resources/node-linux/NODE_RUNTIME_MANIFEST.json
+desktop/rick-control-center/resources/control-center-payload/*
+!desktop/rick-control-center/resources/control-center-payload/README.md
