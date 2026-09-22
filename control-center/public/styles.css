@@ -2478,3 +2478,52 @@ body.ref-overlay-on .lab-frame { opacity: 0.92; }
   body.exact-ref-v5 .lab-right-frame,
   body.exact-ref-v5 .lab-chamber { display: none; }
 }
+
+/* V5b — force exact-reference URLs over V4 !important background shorthands */
+body.exact-ref-v5 .lab-header-art {
+  background-image:
+    linear-gradient(180deg, rgba(2,8,13,0.05), rgba(2,8,13,0.55) 70%, rgba(2,8,13,0.92)),
+    url("/art/exact-reference/01-header-lab.webp") !important;
+  background-size: cover !important;
+  background-position: center top !important;
+  background-repeat: no-repeat !important;
+}
+body.exact-ref-v5 .lab-desk-art {
+  background-image:
+    linear-gradient(0deg, rgba(2,8,13,0.02), rgba(2,8,13,0.28) 40%, rgba(2,8,13,0.72)),
+    url("/art/exact-reference/05-bottom-desk.webp") !important;
+  background-size: cover !important;
+  background-position: center bottom !important;
+  background-repeat: no-repeat !important;
+}
+body.exact-ref-v5 .lab-chamber {
+  background-image: url("/art/exact-reference/07-science-chamber.webp") !important;
+  background-size: contain !important;
+  background-position: right center !important;
+  background-repeat: no-repeat !important;
+}
+body.exact-ref-v5 .lab-left-frame {
+  background-image: url("/art/exact-reference/03-left-lab-frame.webp") !important;
+}
+body.exact-ref-v5 .lab-right-frame {
+  background-image: url("/art/exact-reference/04-right-lab-frame.webp") !important;
+}
+body.exact-ref-v5 .lab-mug {
+  background-image: url("/art/exact-reference/10-mug.webp") !important;
+}
+body.exact-ref-v5 .lab-pizza {
+  background-image: url("/art/exact-reference/11-pizza.webp") !important;
+}
+body.exact-ref-v5 .lab-blueprint {
+  background-image: url("/art/exact-reference/12-blueprint-desk.webp") !important;
+}
+body.exact-ref-v5 .lab-sticky-left {
+  background-image: url("/art/exact-reference/08-sticky-good-ideas.webp") !important;
+}
+body.exact-ref-v5 .lab-sticky-right {
+  background-image: url("/art/exact-reference/09-sticky-portals.webp") !important;
+}
+/* Make desk props more visible */
+body.exact-ref-v5 .lab-prop { opacity: 1 !important; z-index: 5 !important; }
+body.exact-ref-v5 .lab-desk-art { height: 78px !important; }
+body.exact-ref-v5 { --desk-h: 78px; }
