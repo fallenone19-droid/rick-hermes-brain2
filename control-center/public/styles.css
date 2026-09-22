@@ -2117,3 +2117,364 @@ body.exact-ref .main { padding-bottom: 6.25rem !important; }
 /* make orch beam more visible through cards */
 .orch-beam { opacity: 1 !important; filter: drop-shadow(0 0 10px rgba(66,255,134,0.8)); }
 .orch-card { background: rgba(2,8,13,0.25) !important; }
+
+/* ===== Exact-reference V5 — owner art assets + silhouette lock ===== */
+body.exact-ref-v5 {
+  --sidebar-w: 205px;
+  --header-h: 90px;
+  --desk-h: 72px;
+  --right-col: minmax(380px, 420px);
+  --content-start: 215px;
+  font-family: Inter, system-ui, sans-serif;
+}
+body.exact-ref-v5 .lab-header-brand,
+body.exact-ref-v5 .orch-panel h2,
+body.exact-ref-v5 .rick-orch-ref h2,
+body.exact-ref-v5 .kpi-instrument .label,
+body.exact-ref-v5 .mission-status-title {
+  font-family: Orbitron, Inter, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+body.exact-ref-v5 .lab-header-sub,
+body.exact-ref-v5 .orch-meta,
+body.exact-ref-v5 .card-line span,
+body.exact-ref-v5 .perf-grid span {
+  font-family: "Share Tech Mono", ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  color: #7eb6d6;
+}
+body.exact-ref-v5 .lab-header-brand,
+body.exact-ref-v5 .orch-panel h2,
+body.exact-ref-v5 .rick-orch-ref h2 {
+  color: #21ebff;
+  text-shadow: 0 0 14px rgba(33,235,255,0.55), 0 0 2px rgba(33,235,255,0.8);
+}
+
+/* Geometry at 1672 reference */
+body.exact-ref-v5 .sidebar {
+  width: var(--sidebar-w) !important;
+}
+body.exact-ref-v5 .main {
+  padding: 0.4rem 0.7rem calc(var(--desk-h) + 1.25rem) !important;
+}
+.home-dense.home-exact-ref .ref-layout {
+  grid-template-columns: minmax(0, 1fr) 400px !important;
+  gap: 12px !important;
+}
+
+/* Header art underlay */
+.lab-header-v5.lab-header-shell {
+  min-height: var(--header-h) !important;
+  height: auto !important;
+  position: relative;
+  z-index: 4;
+  background:
+    linear-gradient(180deg, rgba(2,8,13,0.35), rgba(2,8,13,0.78)),
+    radial-gradient(420px 70px at 55% 30%, rgba(66,255,134,0.22), transparent 70%) !important;
+  border-bottom: 1px solid rgba(66,255,134,0.35) !important;
+  box-shadow:
+    0 12px 36px rgba(0,0,0,0.5),
+    inset 0 -1px 0 rgba(33,235,255,0.18),
+    0 0 40px rgba(66,255,134,0.08) !important;
+}
+.lab-portal-mark {
+  display: inline-block;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 40% 40%, #9dffb0 0%, #42ff86 28%, #0a3 55%, transparent 70%),
+    radial-gradient(circle, rgba(66,255,134,0.5), transparent 70%);
+  box-shadow: 0 0 18px rgba(66,255,134,0.85), inset 0 0 8px rgba(255,255,255,0.35);
+  animation: portalSpin 12s linear infinite;
+}
+body.exact-ref-v5 .lab-header-art {
+  left: 0 !important;
+  right: 0 !important;
+  height: 110px !important;
+  opacity: 0.95 !important;
+  background-size: cover !important;
+  background-position: center top !important;
+  background-repeat: no-repeat !important;
+  mask-image: linear-gradient(180deg, black 55%, transparent 100%) !important;
+  filter: saturate(1.08) contrast(1.05);
+}
+body.exact-ref-v5 .lab-left-frame,
+body.exact-ref-v5 .lab-right-frame {
+  position: absolute;
+  top: 90px;
+  bottom: var(--desk-h);
+  width: 72px;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 1;
+}
+body.exact-ref-v5 .lab-left-frame {
+  left: 0;
+  background-position: left center;
+  width: 205px;
+  opacity: 0.35;
+  mask-image: linear-gradient(90deg, black 20%, transparent 95%);
+}
+body.exact-ref-v5 .lab-right-frame {
+  right: 0;
+  width: 160px;
+  background-position: right center;
+  opacity: 0.7;
+  mask-image: linear-gradient(270deg, black 35%, transparent 100%);
+  filter: drop-shadow(0 0 18px rgba(66,255,134,0.35));
+}
+
+/* Desk + props from exact reference */
+body.exact-ref-v5 .lab-desk-art {
+  left: 0 !important;
+  right: 0 !important;
+  height: var(--desk-h) !important;
+  opacity: 1 !important;
+  background-size: cover !important;
+  background-position: center bottom !important;
+  background-repeat: no-repeat !important;
+  mask-image: none !important;
+  border-top: 1px solid rgba(33,235,255,0.22);
+  box-shadow: 0 -16px 48px rgba(0,0,0,0.55), 0 0 30px rgba(66,255,134,0.12);
+}
+body.exact-ref-v5 .lab-prop {
+  position: absolute;
+  bottom: 4px;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 0 10px rgba(66,255,134,0.25));
+}
+body.exact-ref-v5 .lab-mug {
+  width: 90px;
+  height: 78px;
+  left: calc(50% + 80px);
+  opacity: 0.95;
+}
+body.exact-ref-v5 .lab-pizza {
+  width: 140px;
+  height: 78px;
+  right: 48px;
+  opacity: 0.95;
+}
+body.exact-ref-v5 .lab-blueprint {
+  width: 220px;
+  height: 70px;
+  left: calc(var(--sidebar-w) + 180px);
+  opacity: 0.9;
+}
+body.exact-ref-v5 .lab-chamber {
+  right: 0 !important;
+  top: 100px !important;
+  bottom: calc(var(--desk-h) - 4px) !important;
+  width: 150px !important;
+  opacity: 0.85 !important;
+  background-size: contain !important;
+  background-position: right center !important;
+  background-repeat: no-repeat !important;
+  filter: drop-shadow(0 0 22px rgba(66,255,134,0.45)) !important;
+  z-index: 2 !important;
+}
+body.exact-ref-v5 .lab-sticky {
+  background-color: transparent !important;
+  background-size: contain;
+  background-repeat: no-repeat;
+  color: transparent !important;
+  width: 96px !important;
+  height: 72px;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+body.exact-ref-v5 .lab-sticky-left {
+  left: calc(var(--sidebar-w) + 140px);
+  bottom: calc(var(--desk-h) + 8px);
+}
+body.exact-ref-v5 .lab-sticky-right {
+  right: 160px;
+  bottom: calc(var(--desk-h) + 18px);
+}
+body.exact-ref-v5 .lab-flask { display: none !important; }
+
+/* Orchestration machine — one shared frame, large bots */
+body.exact-ref-v5 .orch-panel {
+  min-height: 330px;
+  background:
+    radial-gradient(700px 160px at 50% 60%, rgba(66,255,134,0.14), transparent 70%),
+    linear-gradient(165deg, rgba(5,24,34,0.92), rgba(2,8,13,0.96)) !important;
+  border: 1px solid rgba(33,235,255,0.35) !important;
+  box-shadow:
+    0 0 0 1px rgba(66,255,134,0.12) inset,
+    0 0 28px rgba(33,235,255,0.16),
+    0 12px 32px rgba(0,0,0,0.4) !important;
+}
+body.exact-ref-v5 .orch-machine {
+  min-height: 280px;
+  border: 1px solid rgba(66,255,134,0.28);
+  background:
+    radial-gradient(ellipse at 50% 70%, rgba(33,235,255,0.12), transparent 65%),
+    repeating-linear-gradient(90deg, transparent, transparent 22px, rgba(33,235,255,0.03) 23px),
+    rgba(2,8,13,0.35);
+}
+body.exact-ref-v5 .orch-rail { min-height: 268px !important; }
+body.exact-ref-v5 .orch-beam {
+  top: 46% !important;
+  height: 48px !important;
+  filter: drop-shadow(0 0 14px rgba(66,255,134,0.95)) drop-shadow(0 0 4px #21ebff);
+}
+body.exact-ref-v5 .orch-node {
+  width: 14px !important;
+  height: 14px !important;
+  box-shadow: 0 0 16px var(--portal), 0 0 4px #fff;
+  border: 2px solid #9dffb0;
+}
+body.exact-ref-v5 .orch-art,
+body.exact-ref-v5 .orch-bot {
+  width: 168px !important;
+  height: 155px !important;
+  object-fit: contain !important;
+  background: transparent !important;
+  filter: drop-shadow(0 0 20px rgba(33,235,255,0.55)) drop-shadow(0 12px 18px rgba(0,0,0,0.55)) !important;
+}
+body.exact-ref-v5 .orch-card {
+  background: rgba(2,8,13,0.18) !important;
+  border: 1px solid transparent !important;
+  min-height: 240px;
+}
+body.exact-ref-v5 .orch-card.active-agent {
+  border-color: rgba(66,255,134,0.65) !important;
+  box-shadow: 0 0 28px rgba(66,255,134,0.35), inset 0 0 30px rgba(66,255,134,0.08) !important;
+}
+body.exact-ref-v5 .orch-card .name {
+  font-family: Orbitron, Inter, sans-serif;
+  letter-spacing: 0.12em;
+  color: #21ebff;
+  font-size: 0.78rem !important;
+}
+
+/* Rick panel — large reference art ~35–45% visual area */
+body.exact-ref-v5 .rick-orch-v5 {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(220px 180px at 85% 35%, rgba(66,255,134,0.18), transparent 70%),
+    linear-gradient(160deg, rgba(5,24,34,0.96), rgba(2,8,13,0.98)) !important;
+  border-color: rgba(33,235,255,0.4) !important;
+  box-shadow: 0 0 32px rgba(33,235,255,0.18), inset 0 0 40px rgba(66,255,134,0.06) !important;
+}
+body.exact-ref-v5 .rick-hero-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 48%);
+  gap: 0.35rem;
+  align-items: stretch;
+  margin: 0.2rem 0 0.35rem !important;
+}
+body.exact-ref-v5 .rick-portrait {
+  max-width: none !important;
+  margin: 0 !important;
+  display: grid;
+  place-items: end center;
+}
+body.exact-ref-v5 .rick-art-lg,
+body.exact-ref-v5 .rick-orch-v5 .rick-art {
+  width: 100% !important;
+  max-height: 280px !important;
+  height: auto !important;
+  object-fit: contain !important;
+  object-position: right bottom;
+  border-radius: 12px !important;
+  border: none !important;
+  background: transparent !important;
+  filter: drop-shadow(0 0 28px rgba(66,255,134,0.45));
+  box-shadow: none !important;
+}
+body.exact-ref-v5 .rick-quote {
+  margin: 0.25rem 0 0.45rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid rgba(33,235,255,0.45);
+  border-radius: 10px;
+  background: rgba(5,24,34,0.85);
+  color: #c9eef8;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  box-shadow: 0 0 16px rgba(33,235,255,0.18);
+}
+body.exact-ref-v5 .cap-pills .cap {
+  border-color: rgba(33,235,255,0.45);
+  box-shadow: 0 0 10px rgba(33,235,255,0.15);
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* KPI instrument depth */
+body.exact-ref-v5 .kpi-instrument {
+  position: relative;
+  overflow: hidden;
+}
+body.exact-ref-v5 .kpi-instrument::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(0deg, transparent, transparent 7px, rgba(33,235,255,0.03) 8px),
+    linear-gradient(135deg, rgba(33,235,255,0.08), transparent 40%);
+  pointer-events: none;
+}
+body.exact-ref-v5 .kpi-strip-glow {
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #21ebff, #42ff86, transparent);
+  box-shadow: 0 0 12px rgba(33,235,255,0.6);
+}
+
+/* DEV reference overlay */
+.reference-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  pointer-events: none;
+  --ref-opacity: 0.45;
+}
+.reference-overlay img {
+  width: 1672px;
+  height: 941px;
+  max-width: none;
+  opacity: var(--ref-opacity);
+  image-rendering: auto;
+  display: block;
+}
+.reference-overlay-controls {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 9999;
+  pointer-events: auto;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255,214,80,0.55);
+  background: rgba(20,12,0,0.88);
+  color: #ffe566;
+  font-size: 0.68rem;
+  font-family: "Share Tech Mono", monospace;
+}
+.reference-overlay-controls input[type="range"] { width: 120px; vertical-align: middle; }
+body.ref-overlay-on .lab-frame { opacity: 0.92; }
+
+@media (max-width: 1400px) {
+  body.exact-ref-v5 .orch-art,
+  body.exact-ref-v5 .orch-bot { width: 130px !important; height: 120px !important; }
+  body.exact-ref-v5 .rick-hero-split { grid-template-columns: 1fr 42%; }
+}
+@media (max-width: 1100px) {
+  body.exact-ref-v5 .lab-left-frame,
+  body.exact-ref-v5 .lab-right-frame,
+  body.exact-ref-v5 .lab-chamber { display: none; }
+}

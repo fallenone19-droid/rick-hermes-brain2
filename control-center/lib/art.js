@@ -1,6 +1,8 @@
 /**
- * Illustrated art asset helpers for Control Center (PR #333 exact-reference rework).
- * Assets live under /art/ — replaceable for commercial identity later.
+ * Illustrated art asset helpers for Control Center (PR #333 exact-reference V5).
+ * Exact owner reference crops live under /art/exact-reference/.
+ * Canonical agent display names stay Scout/Analyst/Forge/Navigator/Operations;
+ * Spark/Byte/Gear/Volt/Orbit are decorative artwork ids only.
  */
 
 const FAMILY_MAP = {
@@ -13,13 +15,16 @@ const FAMILY_MAP = {
   ops: "software",
 };
 
-const INDIVIDUAL = new Set([
-  "scout",
-  "analyst",
-  "forge",
-  "navigator",
-  "operations",
-]);
+/** Canonical specialist → exact-reference bot artwork id. */
+const EXACT_BOT_ART = {
+  scout: "spark",
+  analyst: "byte",
+  forge: "gear",
+  navigator: "volt",
+  operations: "orbit",
+};
+
+const INDIVIDUAL = new Set(Object.keys(EXACT_BOT_ART));
 
 export function agentArtFamily(specialistId, role = "") {
   const id = String(specialistId || "").toLowerCase();
@@ -39,10 +44,13 @@ export function agentArtFamily(specialistId, role = "") {
   return "ops";
 }
 
-/** Illustrated agent portrait URL (individual or family asset). */
+/** Illustrated agent portrait URL (exact-reference bot art for featured five). */
 export function agentArtSrc(specialistId, role = "") {
   const id = String(specialistId || "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
-  if (INDIVIDUAL.has(id)) return `/art/agents/${id}.png`;
+  if (INDIVIDUAL.has(id)) {
+    const art = EXACT_BOT_ART[id];
+    return `/art/exact-reference/agents/agent-${art}.png`;
+  }
   const fam = FAMILY_MAP[agentArtFamily(id, role)] || "software";
   return `/art/families/${fam}.png`;
 }
@@ -58,23 +66,58 @@ export function agentArtImg(specialistId, role = "", opts = {}) {
 
 export function rickArtImg(opts = {}) {
   const cls = opts.className || "rick-art";
-  const w = opts.width || 220;
-  const h = opts.height || 220;
-  return `<img class="${cls}" src="/art/rick/orchestrator.png" alt="Rick AI Orchestrator" width="${w}" height="${h}" loading="lazy" decoding="async"/>`;
+  const w = opts.width || 280;
+  const h = opts.height || 360;
+  const src =
+    opts.src || "/art/exact-reference/06-rick-orchestrator.png";
+  return `<img class="${cls}" src="${src}" alt="Rick AI Orchestrator" width="${w}" height="${h}" loading="lazy" decoding="async"/>`;
 }
 
-/** Layered lab environment — decorative only (pointer-events:none via CSS). */
+export function rickThumbSrc() {
+  return "/art/exact-reference/06-rick-face.png";
+}
+
+/**
+ * Layered lab environment from exact-reference crops.
+ * Decorative only (pointer-events:none via CSS).
+ */
 export function labDecorHtml() {
+  const base = "/art/exact-reference";
   return `<div class="lab-frame lab-frame-bg" aria-hidden="true">
-    <div class="lab-header-art"></div>
+    <div class="lab-header-art" style="background-image:url('${base}/01-header-lab.webp')"></div>
+    <div class="lab-left-frame" style="background-image:url('${base}/03-left-lab-frame.webp')"></div>
+    <div class="lab-right-frame" style="background-image:url('${base}/04-right-lab-frame.webp')"></div>
     <div class="lab-edge-glow lab-edge-left"></div>
     <div class="lab-edge-glow lab-edge-right"></div>
   </div>
   <div class="lab-frame lab-frame-fg" aria-hidden="true">
-    <div class="lab-desk-art"></div>
-    <div class="lab-flask"></div>
-    <div class="lab-chamber"></div>
-    <div class="lab-sticky lab-sticky-left">ideas leak</div>
-    <div class="lab-sticky lab-sticky-right">portals → progress</div>
+    <div class="lab-desk-art" style="background-image:url('${base}/05-bottom-desk.webp')"></div>
+    <div class="lab-prop lab-mug" style="background-image:url('${base}/10-mug.webp')"></div>
+    <div class="lab-prop lab-pizza" style="background-image:url('${base}/11-pizza.webp')"></div>
+    <div class="lab-prop lab-blueprint" style="background-image:url('${base}/12-blueprint-desk.webp')"></div>
+    <div class="lab-chamber" style="background-image:url('${base}/07-science-chamber.webp')"></div>
+    <div class="lab-sticky lab-sticky-left" style="background-image:url('${base}/08-sticky-good-ideas.webp')"></div>
+    <div class="lab-sticky lab-sticky-right" style="background-image:url('${base}/09-sticky-portals.webp')"></div>
   </div>`;
+}
+
+/** DEV-ONLY visual calibration overlay (?reference-overlay=1). */
+export function referenceOverlayHtml(enabled) {
+  if (!enabled) return "";
+  return `<div id="reference-overlay" class="reference-overlay" aria-hidden="true" data-dev-only="1">
+    <img src="/art/exact-reference/REFERENCE_SOURCE.png" alt="" width="1672" height="941"/>
+    <div class="reference-overlay-controls">
+      <label>REF OPACITY <input type="range" id="ref-overlay-opacity" min="0" max="100" value="45"/></label>
+      <span>DEV · ?reference-overlay=1</span>
+    </div>
+  </div>
+  <script>
+  (function(){
+    var root=document.getElementById('reference-overlay');
+    var range=document.getElementById('ref-overlay-opacity');
+    if(!root||!range) return;
+    function apply(){ root.style.setProperty('--ref-opacity', String(Number(range.value)/100)); }
+    range.addEventListener('input', apply); apply();
+  })();
+  </script>`;
 }

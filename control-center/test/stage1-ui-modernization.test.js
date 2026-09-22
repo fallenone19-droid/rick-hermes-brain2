@@ -36,15 +36,25 @@ describe("control-center UI modernization Stage 1", () => {
     );
     assert.match(brandMarkSvg(), /portalCore|brand-logo/);
     assert.match(agentAvatarSvg("forge", "software"), /agent-avatar/);
-    assert.match(agentArtSrc("scout"), /\/art\/agents\/scout\.png/);
-    assert.match(rickArtImg(), /\/art\/rick\/orchestrator\.png/);
+    assert.match(agentArtSrc("scout"), /\/art\/exact-reference\/agents\/agent-spark\.png/);
+    assert.match(agentArtSrc("analyst"), /agent-byte/);
+    assert.match(agentArtSrc("forge"), /agent-gear/);
+    assert.match(agentArtSrc("navigator"), /agent-volt/);
+    assert.match(agentArtSrc("operations"), /agent-orbit/);
+    assert.match(rickArtImg(), /\/art\/exact-reference\/06-rick-orchestrator\.png/);
     for (const rel of [
+      "public/art/exact-reference/REFERENCE_SOURCE.png",
+      "public/art/exact-reference/01-header-lab.webp",
+      "public/art/exact-reference/05-bottom-desk.webp",
+      "public/art/exact-reference/06-rick-orchestrator.png",
+      "public/art/exact-reference/07-science-chamber.webp",
+      "public/art/exact-reference/agents/agent-spark.png",
+      "public/art/exact-reference/agents/agent-byte.png",
+      "public/art/exact-reference/agents/agent-gear.png",
+      "public/art/exact-reference/agents/agent-volt.png",
+      "public/art/exact-reference/agents/agent-orbit.png",
       "public/art/rick/orchestrator.png",
       "public/art/agents/scout.png",
-      "public/art/agents/analyst.png",
-      "public/art/agents/forge.png",
-      "public/art/agents/navigator.png",
-      "public/art/agents/operations.png",
       "public/art/families/memory.png",
       "public/art/lab/desk-clean.png",
       "public/art/lab/header-clean.png",
@@ -65,11 +75,12 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(home.body, /Chat with Rick/);
       assert.match(home.body, /Agent orchestration|AGENT ORCHESTRATION/i);
       assert.match(home.body, /home-exact-ref|orch-card|ref-layout|home-dense/);
-      assert.match(home.body, /\/art\/rick\/orchestrator\.png|\/art\/agents\//);
+      assert.match(home.body, /\/art\/exact-reference\/06-rick-orchestrator\.png|\/art\/exact-reference\/agents\//);
       assert.match(home.body, /MISSION STATUS/);
       assert.match(home.body, /qa-2x2|Quick actions/i);
       assert.match(home.body, /workflow-instrument|Workflow overview/i);
       assert.match(home.body, /orch-beam|orch-node|AGENT ORCHESTRATION/i);
+      assert.match(home.body, /lab-desk-art|lab-chamber|exact-ref-v5/);
       assert.match(home.body, /NOT CONNECTED/);
       assert.match(home.body, /PARKED_HUMAN/);
       assert.match(home.body, /nav-link/);
@@ -77,7 +88,14 @@ describe("control-center UI modernization Stage 1", () => {
       assert.doesNotMatch(home.body, /\b12\b.*active agents|98\.6%|247 tasks/i);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
 
-      const art = await httpRequest(base, "GET", "/art/rick/orchestrator.png", {
+      const overlay = await httpRequest(base, "GET", "/?reference-overlay=1", {
+        headers,
+      });
+      assert.equal(overlay.status, 200);
+      assert.match(overlay.body, /reference-overlay|ref-overlay-on/);
+      assert.match(overlay.body, /REFERENCE_SOURCE\.png/);
+
+      const art = await httpRequest(base, "GET", "/art/exact-reference/06-rick-orchestrator.png", {
         headers,
       });
       assert.equal(art.status, 200);
@@ -86,7 +104,7 @@ describe("control-center UI modernization Stage 1", () => {
       assert.equal(chat.status, 200);
       assert.match(chat.body, /Chat with Rick/);
       assert.match(chat.body, /chat-flagship|chat-thread/);
-      assert.match(chat.body, /\/art\/rick\/orchestrator\.png/);
+      assert.match(chat.body, /\/art\/exact-reference\/06-rick|\/art\/rick\/orchestrator/);
 
       const agents = await httpRequest(base, "GET", "/multi-ai", { headers });
       assert.equal(agents.status, 200);

@@ -168,5 +168,5 @@ export function agentAvatarSvg(specialistId, role = "") {
 }
 
 export function rickOrchestratorSvg() {
-  return `<img class="rick-avatar rick-art" src="/art/rick/orchestrator.png" alt="Rick AI Orchestrator" width="260" height="260" loading="lazy" decoding="async"/>`;
+  return `<img class="rick-avatar rick-art" src="/art/exact-reference/06-rick-orchestrator.png" alt="Rick AI Orchestrator" width="260" height="260" loading="lazy" decoding="async"/>`;
 }

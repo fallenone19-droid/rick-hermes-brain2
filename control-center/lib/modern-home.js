@@ -18,9 +18,8 @@ import { listActivity } from "./activity.js";
 import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
-  rickOrchestratorSvg,
 } from "./nav.js";
-import { agentArtImg } from "./art.js";
+import { agentArtImg, rickArtImg } from "./art.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL, RICK_CHAT_PROVIDER } from "./rick-chat.js";
 import { buildSyncRepairView } from "./sync-components.js";
@@ -456,21 +455,23 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     </div>
 
     <aside class="ref-right">
-      <section class="dash-card rick-orch rick-orch-ref">
+      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5">
         <h2>RICK | AI ORCHESTRATOR</h2>
-        <div class="rick-hero">
-          <div class="rick-portrait">${rickOrchestratorSvg()}</div>
-          <p class="rick-doodle" aria-hidden="true">ideas leak →</p>
-        </div>
-        <p class="rick-status">${badge(rick.label, rick.kind)}${chat.status === "READY" ? ` <span class="badge ok live">LIVE</span>` : ""}</p>
-        <p class="card-line"><span>Primary model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
-        <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
-        ${rickTaskLine}
-        <div class="cap-pills">
-          <span class="cap">Reasoning</span>
-          <span class="cap">Tool use</span>
-          <span class="cap">Orchestration</span>
-          <span class="cap">Observe only</span>
+        <div class="rick-hero rick-hero-split">
+          <div class="rick-copy">
+            <p class="rick-status">${badge(rick.label, rick.kind)}${chat.status === "READY" ? ` <span class="badge ok live">LIVE</span>` : ""}</p>
+            <p class="rick-quote" aria-hidden="true">“Part mad science, part good science, all progress.” — RICK</p>
+            <p class="card-line"><span>Primary model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
+            <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
+            ${rickTaskLine}
+            <div class="cap-pills">
+              <span class="cap">Reasoning</span>
+              <span class="cap">Tool use</span>
+              <span class="cap">Orchestration</span>
+              <span class="cap">Observe only</span>
+            </div>
+          </div>
+          <div class="rick-portrait">${rickArtImg({ width: 280, height: 360, className: "rick-art rick-art-lg" })}</div>
         </div>
         <p class="card-actions"><a class="btn primary" href="/chat">Chat with Rick</a></p>
       </section>

@@ -3,7 +3,7 @@ import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
 import { NAV_GROUPS, isNavActive, navIconSvg, brandMarkSvg } from "./nav.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
-import { labDecorHtml } from "./art.js";
+import { labDecorHtml, referenceOverlayHtml, rickThumbSrc } from "./art.js";
 import { listPermanentAgents } from "./multi-agent.js";
 import { listManagedTasks } from "./task-mgmt.js";
 import { buildSyncRepairView } from "./sync-components.js";
@@ -67,6 +67,7 @@ export function layout({
   flash = "",
   pathName = "/",
   refreshSeconds = 0,
+  referenceOverlay = false,
 }) {
   let chatStatus = "UNKNOWN";
   let modelLabel = RICK_CHAT_MODEL || "UNKNOWN";
@@ -149,9 +150,10 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v4">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
         <div class="lab-header-left">
+          <span class="lab-portal-mark" aria-hidden="true"></span>
           ${brandMarkSvg()}
           <div>
             <p class="lab-header-brand">RICK</p>
@@ -172,7 +174,7 @@ export function layout({
             </div>
           </div>
           <div class="topbar-profile">
-            <img class="topbar-rick-thumb" src="/art/rick/orchestrator.png" alt="" width="44" height="44"/>
+            <img class="topbar-rick-thumb" src="${rickThumbSrc()}" alt="" width="44" height="44"/>
             <div>
               <strong>RICK</strong>
               <span>Chief Science Officer (Probably)</span>
@@ -212,12 +214,12 @@ export function layout({
   <link rel="apple-touch-icon" href="/icons/icon.svg"/>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? "app-shell exact-ref" : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">
@@ -236,6 +238,7 @@ export function layout({
         : ""
     }
   </div>
+  ${authed ? referenceOverlayHtml(referenceOverlay) : ""}
   ${
     authed
       ? `<script>
