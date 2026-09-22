@@ -4636,12 +4636,35 @@ body.exact-ref-v11 .attention.attention-v11 .attention-links {
 }
 body.exact-ref-v11 .attention.attention-v11 p { display: none; }
 
-/* --- 2. Kill lower-middle dead void --- */
+/* --- 2. Kill lower-middle dead void ---
+   ROOT CAUSE: `.home-dense.home-exact-ref` used max-height only (no height),
+   so the flex column stayed intrinsically short and left a dark void above the
+   fixed desk. Fill remaining viewport under header/attention to the desk band. */
+body.exact-ref-v11 .app-main {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+body.exact-ref-v11 .app-main > .topbar,
+body.exact-ref-v11 .app-main > .attention.attention-v11 {
+  flex: 0 0 auto;
+}
 body.exact-ref-v11 .main {
-  padding: 0.28rem 0.55rem calc(var(--desk-h) + 4px) 0.55rem !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0.28rem 0.55rem calc(var(--desk-h) + 2px) 0.55rem !important;
 }
 body.exact-ref-v11 .home-dense.home-exact-ref {
-  max-height: calc(941px - var(--header-h) - var(--desk-h) - var(--attention-h) - 4px);
+  flex: 1 1 auto;
+  height: 100% !important;
+  max-height: none !important;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -4649,6 +4672,7 @@ body.exact-ref-v11 .home-dense.home-exact-ref .ref-layout {
   flex: 1 1 auto;
   gap: 6px !important;
   min-height: 0;
+  height: 100%;
   align-items: stretch;
 }
 body.exact-ref-v11 .home-dense .ref-main,
@@ -4657,10 +4681,11 @@ body.exact-ref-v11 .home-dense .ref-right {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  height: 100%;
 }
 body.exact-ref-v11 .ref-bottom-row {
   flex: 1 1 auto;
-  min-height: 168px;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
@@ -4668,7 +4693,8 @@ body.exact-ref-v11 .ref-bottom-row {
 }
 body.exact-ref-v11 .tasks-panel,
 body.exact-ref-v11 .activity-panel {
-  min-height: 168px !important;
+  min-height: 0 !important;
+  height: 100%;
   display: flex;
   flex-direction: column;
   background:
@@ -4679,7 +4705,7 @@ body.exact-ref-v11 .activity-panel {
 }
 body.exact-ref-v11 .empty-sci.denser {
   flex: 1 1 auto;
-  min-height: 120px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -4693,21 +4719,12 @@ body.exact-ref-v11 .empty-sci.denser {
 }
 body.exact-ref-v11 .empty-task-lanes { opacity: 0.4; }
 body.exact-ref-v11 .empty-scanlines { opacity: 0.45; }
-/* Lower instrument rail between panels and desk — structural, not fake data */
+/* Collapse secondary blocks that stole leftover vertical space below ref-layout */
+body.exact-ref-v11 .home-dense.home-exact-ref details.home-more {
+  display: none;
+}
 body.exact-ref-v11 .home-dense.home-exact-ref::after {
-  content: "";
-  display: block;
-  height: 10px;
-  margin-top: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg,
-    transparent,
-    rgba(33,235,255,0.25),
-    rgba(66,255,134,0.4),
-    rgba(33,235,255,0.25),
-    transparent);
-  box-shadow: 0 0 14px rgba(66,255,134,0.35);
-  flex: 0 0 auto;
+  display: none;
 }
 body.exact-ref-v11 .lab-fg-desk {
   height: 88px !important;
