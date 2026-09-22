@@ -58,16 +58,20 @@ export function agentArtImg(specialistId, role = "", opts = {}) {
 
 export function rickArtImg(opts = {}) {
   const cls = opts.className || "rick-art";
-  const w = opts.width || 180;
-  const h = opts.height || 180;
+  const w = opts.width || 220;
+  const h = opts.height || 220;
   return `<img class="${cls}" src="/art/rick/orchestrator.png" alt="Rick AI Orchestrator" width="${w}" height="${h}" loading="lazy" decoding="async"/>`;
 }
 
+/** Layered lab environment — decorative only (pointer-events:none via CSS). */
 export function labDecorHtml() {
   return `<div class="lab-frame" aria-hidden="true">
     <div class="lab-header-art"></div>
     <div class="lab-desk-art"></div>
     <div class="lab-flask"></div>
+    <div class="lab-chamber"></div>
     <div class="lab-capsule"></div>
+    <div class="lab-edge-glow lab-edge-left"></div>
+    <div class="lab-edge-glow lab-edge-right"></div>
   </div>`;
 }

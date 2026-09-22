@@ -55,6 +55,7 @@ function missionStatusHtml() {
       <div><span>Memory</span><strong>NO DATA</strong></div>
       <div><span>GPU</span><strong>NO DATA</strong></div>
     </div>
+    <div class="mission-lab-prop" aria-hidden="true"></div>
   </div>`;
 }
 
@@ -148,35 +149,40 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar">
+    ? `<header class="topbar lab-topbar lab-header-shell">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
+        <div class="lab-header-left">
+          ${brandMarkSvg()}
+          <div>
+            <p class="lab-header-brand">RICK</p>
+            <p class="lab-header-sub">AI COMMAND CENTER</p>
+            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
+          </div>
+        </div>
         <div class="lab-sign" aria-hidden="true">
+          <span class="lab-sign-glow"></span>
           <span class="lab-sign-text">AUTOMATE THE BORING STUFF. INVENT WEIRDER STUFF. — RICK</span>
         </div>
-        <div class="topbar-lab-select" title="Lab profile">
-          <span class="lab-pin">◎</span>
-          <div>
-            <strong>Garage Lab</strong>
-            <span class="badge ${chatKind === "ok" ? "ok" : "warn"}">${chatStatus === "READY" ? "Online" : escapeHtml(chatStatus)}</span>
+        <div class="lab-header-right">
+          <div class="topbar-lab-select" title="Lab profile">
+            <span class="lab-pin">◎</span>
+            <div>
+              <strong>Garage Lab</strong>
+              <span class="badge ${chatKind === "ok" ? "ok" : "warn"}">${chatStatus === "READY" ? "Online" : escapeHtml(chatStatus)}</span>
+            </div>
           </div>
-        </div>
-        <div class="topbar-profile">
-          <img class="topbar-rick-thumb" src="/art/rick/orchestrator.png" alt="" width="36" height="36"/>
-          <div>
-            <strong>RICK</strong>
-            <span>Chief Science Officer (Probably)</span>
+          <div class="topbar-profile">
+            <img class="topbar-rick-thumb" src="/art/rick/orchestrator.png" alt="" width="44" height="44"/>
+            <div>
+              <strong>RICK</strong>
+              <span>Chief Science Officer (Probably)</span>
+            </div>
           </div>
-        </div>
-        <div class="topbar-status">
-          <span class="badge ${chatKind}">Rick ${escapeHtml(chatStatus)}</span>
-          <span class="badge">${escapeHtml(modelLabel)}</span>
-          <a class="icon-btn" href="/approvals" title="Approvals">◎</a>
-          <a class="icon-btn" href="/settings" title="Settings">⚙</a>
-        </div>
-        <div class="meta meta-walls" title="Permanent safety walls">
-          <span class="pill pill-wall">SPEND ${escapeHtml(SAFETY.spend)}</span>
-          <span class="pill pill-wall">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
-          <span class="pill pill-wall">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+          <div class="meta meta-walls" title="Permanent safety walls">
+            <span class="pill pill-wall">SPEND ${escapeHtml(SAFETY.spend)}</span>
+            <span class="pill pill-wall">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
+            <span class="pill pill-wall">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+          </div>
         </div>
       </header>`
     : `<header class="top">

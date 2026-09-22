@@ -64,9 +64,12 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(home.body, /command-hero|AI COMMAND CENTER/);
       assert.match(home.body, /Chat with Rick/);
       assert.match(home.body, /Agent orchestration|AGENT ORCHESTRATION/i);
-      assert.match(home.body, /home-exact-ref|orch-card|ref-layout/);
+      assert.match(home.body, /home-exact-ref|orch-card|ref-layout|home-dense/);
       assert.match(home.body, /\/art\/rick\/orchestrator\.png|\/art\/agents\//);
       assert.match(home.body, /MISSION STATUS/);
+      assert.match(home.body, /qa-2x2|Quick actions/i);
+      assert.match(home.body, /workflow-instrument|Workflow overview/i);
+      assert.match(home.body, /orch-beam|orch-node|AGENT ORCHESTRATION/i);
       assert.match(home.body, /NOT CONNECTED/);
       assert.match(home.body, /PARKED_HUMAN/);
       assert.match(home.body, /nav-link/);

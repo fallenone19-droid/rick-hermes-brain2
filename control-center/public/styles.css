@@ -28,7 +28,7 @@
   --card: var(--panel);
   --font: Inter, Geist, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
   --font-display: Inter, Geist, "Segoe UI Semibold", system-ui, sans-serif;
-  --sidebar-w: 220px;
+  --sidebar-w: 205px;
   --radius: 12px;
   --radius-sm: 10px;
 }
@@ -931,7 +931,7 @@ body.exact-ref::before {
   height: 110px;
   background:
     linear-gradient(180deg, rgba(2,8,13,0.05), rgba(2,8,13,0.8)),
-    url("/art/lab/header-clean.png") center top / cover no-repeat;
+    url("/art/lab/header-v2.png") center top / cover no-repeat;
   opacity: 0.7;
   mask-image: linear-gradient(180deg, black 50%, transparent 100%);
 }
@@ -943,7 +943,7 @@ body.exact-ref::before {
   height: 160px;
   background:
     linear-gradient(0deg, rgba(2,8,13,0.05), rgba(2,8,13,0.75) 55%, rgba(2,8,13,0.95)),
-    url("/art/lab/desk-clean.png") center bottom / cover no-repeat;
+    url("/art/lab/desk-v2.png") center bottom / cover no-repeat;
   opacity: 0.9;
   mask-image: linear-gradient(0deg, black 45%, transparent 100%);
 }
@@ -1456,3 +1456,378 @@ body.exact-ref .panel {
   .lab-desk-art, .lab-flask, .lab-capsule { opacity: 0.28; height: 90px; }
 }
 
+
+
+/* ===== Exact-reference v3 density + immersion ===== */
+body.exact-ref { --sidebar-w: 205px; }
+.lab-header-art {
+  height: 130px !important;
+  opacity: 0.85 !important;
+  background:
+    linear-gradient(180deg, rgba(2,8,13,0.02), rgba(2,8,13,0.72)),
+    url("/art/lab/header-v2.png") center top / cover no-repeat !important;
+  mask-image: linear-gradient(180deg, black 55%, transparent 100%) !important;
+}
+.lab-desk-art {
+  height: 110px !important;
+  opacity: 0.95 !important;
+  background:
+    linear-gradient(0deg, rgba(2,8,13,0.02), rgba(2,8,13,0.55) 40%, rgba(2,8,13,0.92)),
+    url("/art/lab/desk-v2.png") center bottom / cover no-repeat !important;
+  mask-image: linear-gradient(0deg, black 55%, transparent 100%) !important;
+}
+.lab-flask {
+  width: 150px !important;
+  height: 170px !important;
+  bottom: 12px !important;
+  left: calc(var(--sidebar-w) + 4px) !important;
+  opacity: 0.85 !important;
+  z-index: 2;
+}
+.lab-chamber {
+  position: absolute;
+  right: 0;
+  top: 120px;
+  bottom: 90px;
+  width: 110px;
+  background: url("/art/lab/chamber-right.png") right center / contain no-repeat;
+  opacity: 0.55;
+  pointer-events: none;
+  z-index: 1;
+}
+.lab-capsule { display: none; }
+.lab-edge-glow {
+  position: absolute;
+  top: 0; bottom: 0;
+  width: 48px;
+  pointer-events: none;
+}
+.lab-edge-left {
+  left: var(--sidebar-w);
+  background: linear-gradient(90deg, rgba(66,255,134,0.12), transparent);
+}
+.lab-edge-right {
+  right: 0;
+  background: linear-gradient(270deg, rgba(33,235,255,0.14), transparent);
+}
+.lab-header-shell {
+  min-height: 88px !important;
+  padding: 0.55rem 0.85rem !important;
+  align-items: center !important;
+  gap: 0.65rem !important;
+  background:
+    linear-gradient(180deg, rgba(6,18,26,0.55), rgba(2,8,13,0.82)),
+    radial-gradient(500px 80px at 50% 0%, rgba(66,255,134,0.18), transparent 70%) !important;
+  border-bottom: 1px solid var(--border-green) !important;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.45), 0 0 30px rgba(66,255,134,0.08) !important;
+}
+.lab-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 180px;
+}
+.lab-header-brand {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+.lab-header-sub {
+  margin: 0;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  color: var(--cyan);
+  text-transform: uppercase;
+}
+.lab-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.lab-sign {
+  flex: 1 1 280px !important;
+  min-height: 48px;
+  display: grid;
+  place-items: center;
+  position: relative;
+  padding: 0.45rem 1rem !important;
+  border: 1px solid var(--border-green) !important;
+  box-shadow: 0 0 28px rgba(66,255,134,0.28), inset 0 0 24px rgba(66,255,134,0.08) !important;
+  background:
+    radial-gradient(200px 40px at 50% 50%, rgba(66,255,134,0.18), transparent 70%),
+    rgba(2,8,13,0.65) !important;
+}
+.lab-sign-text {
+  font-size: 0.72rem !important;
+  position: relative;
+  z-index: 1;
+}
+.lab-sign-glow {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(circle, rgba(66,255,134,0.2), transparent 60%);
+  animation: portalSpin 18s linear infinite;
+  opacity: 0.6;
+}
+body.exact-ref .sidebar {
+  border-right: 1px solid var(--border-green) !important;
+  box-shadow:
+    inset -2px 0 0 rgba(66,255,134,0.25),
+    10px 0 40px rgba(0,0,0,0.5),
+    0 0 24px rgba(33,235,255,0.08) !important;
+}
+body.exact-ref .nav-link.active {
+  box-shadow: 0 0 28px var(--glow-ok), inset 4px 0 0 var(--portal) !important;
+  border-color: var(--border-green) !important;
+}
+body.exact-ref .main {
+  padding: 0.55rem 0.75rem 6.5rem !important;
+}
+.home-dense .ref-layout {
+  grid-template-columns: minmax(0, 1.9fr) minmax(300px, 0.95fr) !important;
+  gap: 0.55rem !important;
+}
+.home-dense .ref-main, .home-dense .ref-right { gap: 0.5rem !important; }
+.kpi-instrument {
+  padding: 0.55rem 0.55rem 0.4rem !important;
+  border-color: var(--border-cyan) !important;
+  box-shadow:
+    0 0 0 1px rgba(33,235,255,0.12) inset,
+    0 0 18px rgba(33,235,255,0.14),
+    0 8px 20px rgba(0,0,0,0.35) !important;
+  background:
+    radial-gradient(140px 60px at 80% 0%, rgba(33,235,255,0.16), transparent 65%),
+    linear-gradient(165deg, rgba(5,24,34,0.98), rgba(9,34,46,0.95)) !important;
+}
+.kpi-instrument .n { font-size: 1.45rem !important; text-shadow: 0 0 12px rgba(33,235,255,0.35); }
+.kpi-instrument .kpi-ico { font-size: 1.1rem !important; opacity: 0.9 !important; }
+.kpi-strip-glow {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--cyan), var(--portal), transparent);
+  opacity: 0.75;
+}
+.orch-panel { padding: 0.65rem 0.75rem 0.85rem !important; }
+.orch-panel h2 { font-size: 0.95rem !important; letter-spacing: 0.18em !important; }
+.orch-beam {
+  position: absolute;
+  left: 4%;
+  right: 4%;
+  top: 42%;
+  z-index: 0;
+  height: 36px;
+  pointer-events: none;
+}
+.orch-rail { position: relative; padding-top: 0.15rem; min-height: 220px; }
+.orch-cards {
+  position: relative;
+  z-index: 1;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 0.4rem !important;
+}
+.orch-card {
+  padding: 0.35rem 0.3rem 0.55rem !important;
+  background:
+    radial-gradient(100px 90px at 50% 28%, rgba(33,235,255,0.18), transparent 70%),
+    rgba(2,8,13,0.72) !important;
+  border-color: var(--border-cyan) !important;
+  box-shadow: 0 0 20px rgba(33,235,255,0.16) !important;
+}
+.orch-node {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin: 0 auto 0.15rem;
+  background: var(--portal);
+  box-shadow: 0 0 12px var(--portal);
+}
+.orch-art {
+  width: 148px !important;
+  height: 148px !important;
+  filter: drop-shadow(0 0 18px var(--glow-cyan)) !important;
+}
+.orch-bot {
+  width: 148px !important;
+  height: 148px !important;
+  object-fit: contain !important;
+  background: transparent !important;
+}
+.orch-card .name { font-size: 0.78rem !important; }
+.orch-card .role { font-size: 0.62rem !important; }
+.orch-task { font-size: 0.58rem; color: var(--muted); }
+.rick-orch-ref {
+  padding: 0.55rem 0.65rem 0.7rem !important;
+}
+.rick-hero { position: relative; margin: 0.15rem auto; }
+.rick-portrait {
+  width: 100% !important;
+  max-width: 240px;
+  margin: 0 auto !important;
+}
+.rick-portrait img, .rick-orch-ref .rick-art {
+  width: 100% !important;
+  height: auto !important;
+  max-height: 230px;
+  object-fit: cover !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--border-green) !important;
+  box-shadow: 0 0 36px var(--glow-ok) !important;
+}
+.rick-doodle {
+  position: absolute;
+  right: -4px;
+  bottom: 8px;
+  transform: rotate(-8deg);
+  font-size: 0.62rem;
+  color: #ffe566;
+  background: rgba(255, 214, 80, 0.12);
+  border: 1px dashed rgba(255,214,80,0.45);
+  padding: 0.2rem 0.35rem;
+  border-radius: 4px;
+}
+.compact-card { padding: 0.55rem 0.65rem !important; }
+.perf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+.perf-grid div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  padding: 0.28rem 0.35rem;
+  border-radius: 8px;
+  border: 1px solid rgba(33,235,255,0.12);
+  background: rgba(2,8,13,0.35);
+}
+.perf-grid span { color: var(--muted); }
+.workflow-instrument {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 0.55rem;
+  align-items: center;
+}
+.workflow-donut {
+  width: 110px !important;
+  height: 110px !important;
+  margin: 0 !important;
+}
+.workflow-donut.empty { opacity: 0.85; }
+.qa-2x2 { grid-template-columns: 1fr 1fr !important; gap: 0.35rem !important; }
+.qa-btn { padding: 0.65rem 0.35rem !important; font-size: 0.68rem !important; }
+.ref-bottom-row { gap: 0.5rem !important; }
+.tasks-panel, .activity-panel { min-height: 160px; }
+.empty-sci {
+  display: grid;
+  place-items: center;
+  text-align: center;
+  gap: 0.35rem;
+  padding: 1.1rem 0.75rem;
+  min-height: 120px;
+  background:
+    radial-gradient(180px 80px at 50% 40%, rgba(33,235,255,0.08), transparent 70%);
+}
+.empty-title {
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.12em;
+  font-weight: 800;
+  color: var(--cyan);
+  text-shadow: 0 0 12px var(--glow-cyan);
+}
+.activity-row.ref-activity {
+  grid-template-columns: 42px 8px 28px 1fr !important;
+  align-items: center;
+  gap: 0.35rem !important;
+  padding: 0.35rem 0 !important;
+}
+.activity-rail {
+  width: 2px;
+  align-self: stretch;
+  background: linear-gradient(180deg, var(--portal), transparent);
+  justify-self: center;
+}
+.activity-bot {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  background: rgba(2,8,13,0.5);
+}
+.activity-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+  justify-self: center;
+}
+.mission-lab-prop {
+  margin-top: 0.45rem;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid rgba(66,255,134,0.2);
+  background:
+    linear-gradient(135deg, rgba(66,255,134,0.08), transparent),
+    url("/art/lab/flask-left.png") right center / contain no-repeat;
+  opacity: 0.85;
+}
+.home-more {
+  margin-top: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.35rem 0.75rem 0.75rem;
+  background: rgba(5,24,34,0.7);
+}
+.home-more > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.45rem 0;
+}
+.topbar-rick-thumb { width: 44px !important; height: 44px !important; }
+@media (max-width: 1100px) {
+  .lab-chamber, .lab-edge-glow { display: none; }
+  .orch-art, .orch-bot { width: 100px !important; height: 100px !important; }
+}
+@media (max-height: 900px) {
+  .lab-desk-art { height: 70px !important; opacity: 0.55 !important; }
+  .lab-flask { opacity: 0.35 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-sign-glow { animation: none !important; }
+}
+
+
+/* v3b — sticky mission + show full QA + denser sidebar scroll */
+body.exact-ref .sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+}
+body.exact-ref .sidebar .nav-group { flex: 0 0 auto; }
+body.exact-ref .mission-status {
+  margin-top: auto !important;
+  position: sticky;
+  bottom: 0.35rem;
+  z-index: 3;
+  background: linear-gradient(160deg, rgba(5,24,34,0.98), rgba(9,34,46,0.96)) !important;
+}
+body.exact-ref .sidebar-signout { margin-top: 0.25rem !important; }
+body.exact-ref .nav-group[data-id],
+body.exact-ref .nav-group { max-height: none; }
+/* hide duplicate brand in sidebar when lab header shows brand — keep compact */
+body.exact-ref .sidebar-brand .brand { font-size: 1.05rem; }
+body.exact-ref .sidebar-brand { padding-bottom: 0.45rem !important; }
+.home-dense .qa-grid.qa-2x2 a { min-height: 42px; }
+.home-dense .rick-orch-ref .card-line { margin: 0.15rem 0 !important; font-size: 0.8rem; }
+.home-dense .cap-pills { margin: 0.35rem 0 !important; }
+.home-dense .orch-sub { font-size: 0.7rem !important; }
