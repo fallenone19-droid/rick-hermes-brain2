@@ -87,17 +87,17 @@ export function rickThumbSrc() {
 export function labDecorHtml() {
   const base = "/art/exact-reference";
   return `<style id="exact-ref-v7-art">
-/* Locked asset URLs — assembly pass only */
-body.exact-ref-v7 .lab-bg-header{background-image:url("${base}/01-header-lab.webp")!important}
-body.exact-ref-v7 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.webp")!important}
-body.exact-ref-v7 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.webp")!important}
-body.exact-ref-v7 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.webp")!important}
-body.exact-ref-v7 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.webp")!important}
-body.exact-ref-v7 .lab-fg-mug{background-image:url("${base}/10-mug.webp")!important}
-body.exact-ref-v7 .lab-fg-pizza{background-image:url("${base}/11-pizza.webp")!important}
-body.exact-ref-v7 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.webp")!important}
-body.exact-ref-v7 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.webp")!important}
-body.exact-ref-v7 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.webp")!important}
+/* Locked asset URLs (PNG) — assembly pass only */
+body.exact-ref-v7 .lab-bg-header{background-image:url("${base}/01-header-lab.png")!important;background-size:100% 100%!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:right center!important}
+body.exact-ref-v7 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.png")!important;background-size:cover!important;background-position:center bottom!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-mug{background-image:url("${base}/10-mug.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-pizza{background-image:url("${base}/11-pizza.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
 </style>
 <div class="lab-background" aria-hidden="true">
   <div class="lab-bg-header"></div>

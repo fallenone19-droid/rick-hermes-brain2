@@ -2925,3 +2925,48 @@ body.exact-ref-v7 .mission-lab-prop { display: none !important; }
   body.exact-ref-v7 .lab-bg-chamber { display: none; }
   body.exact-ref-v7 .ref-right { margin-right: 0; }
 }
+
+/* V7b — force lab layers to paint above page bg, desk always visible */
+body.exact-ref-v7.control-center-scene {
+  isolation: isolate;
+}
+body.exact-ref-v7 > .lab-background,
+body.exact-ref-v7 > .lab-foreground {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  pointer-events: none !important;
+  display: block !important;
+  visibility: visible !important;
+  transform: translateZ(0);
+}
+body.exact-ref-v7 > .lab-background { z-index: 1 !important; }
+body.exact-ref-v7 > .lab-foreground { z-index: 50 !important; }
+body.exact-ref-v7 > .sidebar { z-index: 20 !important; }
+body.exact-ref-v7 > .app-main { z-index: 10 !important; }
+body.exact-ref-v7 .lab-fg-desk {
+  height: 86px !important;
+  min-height: 86px !important;
+  opacity: 1 !important;
+  z-index: 1 !important;
+  display: block !important;
+}
+body.exact-ref-v7 { --desk-h: 86px; }
+body.exact-ref-v7 .main {
+  padding-bottom: calc(var(--desk-h) + 16px) !important;
+}
+/* Keep functional panels opaque so chamber does not show through text */
+body.exact-ref-v7 .ref-right .dash-card {
+  background-color: rgba(3,12,18,0.96) !important;
+  backdrop-filter: blur(2px);
+}
+/* Ensure header art peeks under translucent header */
+body.exact-ref-v7 .lab-header-v7 {
+  background: linear-gradient(180deg, rgba(2,8,13,0.15), rgba(2,8,13,0.55)) !important;
+}
+body.exact-ref-v7 .lab-bg-header {
+  height: 100px !important;
+  opacity: 1 !important;
+}
