@@ -154,6 +154,10 @@ const MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
 };
 
 function staticFile(urlPath) {
@@ -165,6 +169,11 @@ function staticFile(urlPath) {
 }
 
 function page(req, res, title, body, flash = "") {
+  const u = new URL(req.url, "http://local");
+  const referenceOverlay =
+    process.env.NODE_ENV !== "production" &&
+    (u.searchParams.get("reference-overlay") === "1" ||
+      u.searchParams.get("reference_overlay") === "1");
   send(
     res,
     200,
@@ -174,7 +183,8 @@ function page(req, res, title, body, flash = "") {
       csrf: getCsrf(req),
       authed: isBrowserAuthed(req),
       flash,
-      pathName: new URL(req.url, "http://local").pathname,
+      pathName: u.pathname,
+      referenceOverlay,
     }),
   );
 }
@@ -313,10 +323,10 @@ function homePage(req, res) {
   page(
     req,
     res,
-    "Home",
+    "Command Center",
     renderModernHome(
       { inbox, queued, active, waitingHuman: approvalsPending },
-      { approvalsPending },
+      { approvalsPending, csrf: getCsrf(req) },
     ),
   );
 }
@@ -332,6 +342,7 @@ function chatPage(req, res, flash) {
 
 function tasksHubPage(req, res, flash) {
   const opts = c5Opts(req);
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   page(
     req,
     res,
@@ -340,6 +351,7 @@ function tasksHubPage(req, res, flash) {
       csrf: getCsrf(req),
       flash,
       projects: listProjectsForTenant(opts),
+      filter: u.searchParams.get("filter") || "all",
     }),
   );
 }
@@ -396,7 +408,13 @@ function systemSyncPage(req, res) {
 
 function multiAiPage(req, res) {
   recordMultiAgentViewed();
-  page(req, res, "Multi-AI", multiAiPageHtml());
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  page(
+    req,
+    res,
+    "Agents",
+    multiAiPageHtml({ view: u.searchParams.get("view") || "grid" }),
+  );
 }
 
 function multiAiAgentPage(req, res, id) {

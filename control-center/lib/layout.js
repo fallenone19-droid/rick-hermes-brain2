@@ -1,7 +1,63 @@
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
-import { NAV_GROUPS, isNavActive } from "./nav.js";
+import { NAV_GROUPS, isNavActive, navIconSvg, brandMarkSvg } from "./nav.js";
+import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
+import { labDecorHtml, referenceOverlayHtml, rickThumbSrc } from "./art.js";
+import { listPermanentAgents } from "./multi-agent.js";
+import { listManagedTasks } from "./task-mgmt.js";
+import { buildSyncRepairView } from "./sync-components.js";
+
+function missionStatusHtml() {
+  let systemLabel = "UNKNOWN";
+  let systemKind = "warn";
+  let activeAgents = 0;
+  let agentTotal = 0;
+  let running = 0;
+  let chatStatus = "UNKNOWN";
+  try {
+    const chat = chatConnectionStatus();
+    chatStatus = chat.status || "UNKNOWN";
+    const agents = listPermanentAgents();
+    agentTotal = agents.length;
+    activeAgents = agents.filter((a) =>
+      /WORKING|QUEUED|ACTIVE/i.test(String(a.HEALTH_STATUS || a.DURABLE_STATE || "")),
+    ).length;
+    const tasks = listManagedTasks({});
+    running = tasks.filter((t) => t.workflowState === "WORKING").length;
+    const sync = buildSyncRepairView();
+    const comps = sync.components || [];
+    if (comps.some((c) => c.state === "ERROR" || c.state === "STALE")) {
+      systemLabel = "Needs Repair";
+      systemKind = "bad";
+    } else if (comps.length && comps.every((c) => c.state === "CURRENT")) {
+      systemLabel = "All Systems Operational";
+      systemKind = "ok";
+    } else if (chatStatus === "READY") {
+      systemLabel = "Runtime Ready";
+      systemKind = "ok";
+    } else {
+      systemLabel = String(sync.raw?.RUNTIME_STATUS || "UNKNOWN");
+      systemKind = "warn";
+    }
+  } catch {
+    /* keep UNKNOWN */
+  }
+  const dot =
+    systemKind === "ok" ? "ok" : systemKind === "bad" ? "bad" : "warn";
+  return `<div class="mission-status">
+    <p class="mission-status-title">MISSION STATUS</p>
+    <p class="mission-status-line"><span class="dot ${dot}"></span>${escapeHtml(systemLabel)}</p>
+    <div class="mission-kv">
+      <div><span>Runtime</span><strong>${escapeHtml(chatStatus)}</strong></div>
+      <div><span>Active agents</span><strong>${activeAgents}<small> / ${agentTotal || "—"}</small></strong></div>
+      <div><span>Running tasks</span><strong>${running}</strong></div>
+      <div><span>Memory</span><strong>NO DATA</strong></div>
+      <div><span>GPU</span><strong>NO DATA</strong></div>
+    </div>
+    <div class="mission-lab-prop" aria-hidden="true"></div>
+  </div>`;
+}
 
 export function layout({
   title,
@@ -11,12 +67,25 @@ export function layout({
   flash = "",
   pathName = "/",
   refreshSeconds = 0,
+  referenceOverlay = false,
 }) {
+  let chatStatus = "UNKNOWN";
+  let modelLabel = RICK_CHAT_MODEL || "UNKNOWN";
+  try {
+    chatStatus = chatConnectionStatus().status || "UNKNOWN";
+  } catch {
+    chatStatus = "UNKNOWN";
+  }
+
   const sidebar = authed
     ? `<aside class="sidebar" id="sidebar" aria-label="Primary">
         <div class="sidebar-brand">
-          <p class="brand">Rick</p>
-          <p class="tag">Control Center</p>
+          ${brandMarkSvg()}
+          <div>
+            <p class="brand">RICK</p>
+            <p class="tag">AI COMMAND CENTER</p>
+            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
+          </div>
         </div>
         ${NAV_GROUPS.map(
           (g) => `<div class="nav-group">
@@ -26,12 +95,16 @@ export function layout({
                 const active = isNavActive(pathName, item.href);
                 const locked = item.locked
                   ? ` <span class="nav-lock">${escapeHtml(item.note || "Locked")}</span>`
-                  : "";
-                return `<a href="${item.href}" class="nav-link${active ? " active" : ""}${item.locked ? " locked" : ""}">${escapeHtml(item.label)}${locked}</a>`;
+                  : item.note && item.href === "/multi-ai"
+                    ? ` <span class="nav-note">${escapeHtml(item.note)}</span>`
+                    : "";
+                const icon = navIconSvg(item.icon || "system");
+                return `<a href="${item.href}" class="nav-link${active ? " active" : ""}${item.locked ? " locked" : ""}">${icon}<span class="nav-link-text">${escapeHtml(item.label)}${locked}</span></a>`;
               })
               .join("")}
           </div>`,
         ).join("")}
+        ${missionStatusHtml()}
         <form method="post" action="/logout" class="sidebar-signout">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <button type="submit" class="linkish">Sign out</button>
@@ -53,10 +126,10 @@ export function layout({
           snap.escalation?.why ||
           snap.escalation?.whatStopped ||
           `Controller phase ${snap.controller?.phase || "unknown"}`;
-        attentionHtml = `<aside class="attention" role="alert">
+        attentionHtml = `<aside class="attention attention-v11" role="alert">
           <strong>HUMAN ATTENTION REQUIRED</strong>
-          <p>${escapeHtml(why)}</p>
-          <p class="note"><a href="/ops">Open Live Ops</a> · <a href="/approvals">Approvals</a></p>
+          <span class="attention-detail">${escapeHtml(why)}</span>
+          <span class="attention-links"><a href="/ops">Live Ops</a> · <a href="/approvals">Approvals</a></span>
         </aside>`;
       }
     } catch {
@@ -73,23 +146,60 @@ export function layout({
       ? `<script src="/live-refresh.js" defer></script>`
       : "";
 
+  const chatKind =
+    chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
+
   const topBar = authed
-    ? `<header class="topbar">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8 lab-header-v9 lab-header-v10 lab-header-v11">
+        <div class="lab-header-art-plane" aria-hidden="true"></div>
+        <div class="lab-header-portal-plane" aria-hidden="true"></div>
+        <div class="lab-header-pipe-plane" aria-hidden="true"></div>
+        <div class="lab-header-text-scrim" aria-hidden="true"></div>
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
-        <div class="topbar-title">
-          <span class="topbar-page">${escapeHtml(title)}</span>
-          <span class="tag">Stage A · modern shell · development only</span>
+        <div class="lab-header-left lab-mount">
+          <span class="lab-portal-mark" aria-hidden="true"></span>
+          ${brandMarkSvg()}
+          <div>
+            <p class="lab-header-brand">RICK</p>
+            <p class="lab-header-sub">AI COMMAND CENTER</p>
+            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
+          </div>
         </div>
-        <div class="meta">
-          <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
-          <span class="pill">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
-          <span class="pill">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+        <div class="lab-header-monitor" aria-hidden="true">
+          <span class="lab-monitor-led"></span>
+          <span class="lab-monitor-led"></span>
+          <span class="lab-monitor-led"></span>
+        </div>
+        <div class="lab-sign lab-mount" aria-hidden="true">
+          <span class="lab-sign-glow"></span>
+          <span class="lab-sign-text">AUTOMATE THE BORING STUFF. INVENT WEIRDER STUFF. — RICK</span>
+        </div>
+        <div class="lab-header-right">
+          <div class="topbar-lab-select lab-mount" title="Lab profile">
+            <span class="lab-pin">◎</span>
+            <div>
+              <strong>Garage Lab</strong>
+              <span class="badge ${chatKind === "ok" ? "ok" : "warn"}">${chatStatus === "READY" ? "Online" : escapeHtml(chatStatus)}</span>
+            </div>
+          </div>
+          <div class="topbar-profile lab-mount">
+            <img class="topbar-rick-thumb" src="${rickThumbSrc()}" alt="" width="44" height="44"/>
+            <div>
+              <strong>RICK</strong>
+              <span>Chief Science Officer (Probably)</span>
+            </div>
+          </div>
+          <div class="meta meta-walls lab-mount" title="Permanent safety walls">
+            <span class="pill pill-wall">SPEND ${escapeHtml(SAFETY.spend)}</span>
+            <span class="pill pill-wall">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
+            <span class="pill pill-wall">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
+          </div>
         </div>
       </header>`
     : `<header class="top">
         <div class="brand-block">
           <p class="brand">Rick Control Center</p>
-          <p class="tag">Stage 3 · task command live execution · development only</p>
+          <p class="tag">AI Command Center · development only</p>
         </div>
         <div class="meta">
           <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
@@ -103,19 +213,23 @@ export function layout({
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <meta name="theme-color" content="#0b1220"/>
+  <meta name="theme-color" content="#02080d"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   ${refreshMeta}
-  <title>${escapeHtml(title)} · Rick Control Center</title>
+  <title>${escapeHtml(title)} · Rick AI Command Center</title>
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" href="/icons/icon.svg"/>
   <link rel="apple-touch-icon" href="/icons/icon.svg"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? "app-shell" : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 exact-ref-v11 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
+  ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">
     ${topBar}
@@ -124,7 +238,16 @@ export function layout({
     <main class="main">
       ${body}
     </main>
+    ${
+      authed
+        ? `<footer class="lab-footer" aria-hidden="true">
+      <span>RICK AI COMMAND CENTER · REAL INTELLIGENCE FOR AN ABSURD WORLD</span>
+      <span>EXPERIMENT → AUTOMATE → ITERATE → BREAK THINGS → REPEAT</span>
+    </footer>`
+        : ""
+    }
   </div>
+  ${authed ? referenceOverlayHtml(referenceOverlay) : ""}
   ${
     authed
       ? `<script>
