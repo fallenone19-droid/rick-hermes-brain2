@@ -301,7 +301,7 @@ export function multiAiPageHtml() {
   const status = multiAgentStatusSummary();
   const agents = listPermanentAgents();
   const runs = listCollaborationRuns().slice(-12).reverse();
-  const rows = agents
+  const cards = agents
     .map((a) => {
       const act = agentRecentActivity(a.SPECIALIST_ID);
       const current = act.queues.find((q) =>
@@ -310,14 +310,32 @@ export function multiAiPageHtml() {
       const state = current
         ? current.status.toUpperCase()
         : a.DURABLE_STATE || "REGISTERED";
-      return `<tr>
-      <td><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></td>
-      <td>${escapeHtml(a.ROLE)}</td>
-      <td><span class="badge">${escapeHtml(state)}</span></td>
-      <td>${escapeHtml(a.HEALTH_STATUS || "HEALTHY")}</td>
-      <td>${escapeHtml(String(act.queues.length || a.QUEUE_DEPTH || 0))}</td>
-      <td>NONE</td>
-    </tr>`;
+      const health = a.HEALTH_STATUS || "UNKNOWN";
+      const healthKind =
+        health === "HEALTHY" || health === "READY"
+          ? "ok"
+          : health === "ERROR" || health === "UNAVAILABLE"
+            ? "bad"
+            : health === "UNKNOWN"
+              ? "warn"
+              : "neutral";
+      const stateKind =
+        state === "WORKING" || state === "QUEUED"
+          ? "ok"
+          : state === "BLOCKED" || state === "WAITING"
+            ? "warn"
+            : "neutral";
+      return `<article class="agent-card">
+      <h3><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></h3>
+      <p class="role">${escapeHtml(a.ROLE)}</p>
+      <div class="meta-row">
+        <span class="badge ${stateKind}">${escapeHtml(state)}</span>
+        <span class="badge ${healthKind}">${escapeHtml(health)}</span>
+        <span class="badge">auth NONE</span>
+      </div>
+      <p class="card-line"><span>Queue</span><strong>${escapeHtml(String(act.queues.length || a.QUEUE_DEPTH || 0))}</strong></p>
+      <p class="note">${escapeHtml(current ? current.summary : "Idle — no fabricated activity")}</p>
+    </article>`;
     })
     .join("");
   const runRows = runs.length
@@ -337,11 +355,37 @@ export function multiAiPageHtml() {
     : `<tr><td colspan="7">No durable collaboration runs yet (idle — no fabricated activity).</td></tr>`;
 
   return `<div class="page-shell">
-  <header class="page-hero">
-    <h1>Multi-AI / Multi-Agent</h1>
-    <p class="badge">COMPLETE — Finalization postmerge PASS</p>
-    <p class="lede">Rick orchestrates permanent specialists. Role ≠ authority. Delegation never increases authority.</p>
+  <header class="page-hero chat-header">
+    <div>
+      <h1>Agents</h1>
+      <p class="lede">Multi-AI / Multi-Agent control room · ${agents.length} permanent specialists · Role ≠ authority</p>
+    </div>
+    <div class="chat-meta">
+      <span class="badge ok">COMPLETE — Finalization postmerge PASS</span>
+      <span class="badge">Readiness ${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}/${agents.length}</span>
+    </div>
   </header>
+  <div class="summary-strip">
+    <article class="summary-card">
+      <div class="label">Specialists</div>
+      <div class="n">${agents.length}</div>
+      <p class="note">CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = ${agents.length === 32 ? "YES" : "NO"}</p>
+    </article>
+    <article class="summary-card">
+      <div class="label">Readiness PASS</div>
+      <div class="n">${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</div>
+    </article>
+    <article class="summary-card">
+      <div class="label">Collab runs</div>
+      <div class="n">${status.COLLABORATION_RUNS}</div>
+      <p class="note">active ${status.ACTIVE_RUNS}</p>
+    </article>
+    <article class="summary-card">
+      <div class="label">Polling</div>
+      <div class="n" style="font-size:1.1rem">OFF</div>
+      <p class="note">BOG CLOSED · Decision D NOT_AUTHORIZED</p>
+    </article>
+  </div>
   <section class="dash-card">
     <h2>Stage status</h2>
     <table class="kv"><tbody>
@@ -367,17 +411,14 @@ export function multiAiPageHtml() {
     <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store · vault/archivist index · toolsmith gaps.</p>
   </section>
   <section class="dash-card">
+    <h2>Permanent specialists</h2>
+    <div class="agent-grid">${cards}</div>
+  </section>
+  <section class="dash-card">
     <h2>Collaboration runs</h2>
     <table class="data">
       <thead><tr><th>Run</th><th>Chain</th><th>Status</th><th>Owner</th><th>Step</th><th>Tenant</th><th>Receipts</th></tr></thead>
       <tbody>${runRows}</tbody>
-    </table>
-  </section>
-  <section class="dash-card">
-    <h2>Permanent specialists</h2>
-    <table class="data">
-      <thead><tr><th>Agent</th><th>Role</th><th>State</th><th>Health</th><th>Queue</th><th>Authority</th></tr></thead>
-      <tbody>${rows}</tbody>
     </table>
   </section>
   <section class="dash-card">

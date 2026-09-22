@@ -316,7 +316,7 @@ function homePage(req, res) {
     "Home",
     renderModernHome(
       { inbox, queued, active, waitingHuman: approvalsPending },
-      { approvalsPending },
+      { approvalsPending, csrf: getCsrf(req) },
     ),
   );
 }
@@ -332,6 +332,7 @@ function chatPage(req, res, flash) {
 
 function tasksHubPage(req, res, flash) {
   const opts = c5Opts(req);
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   page(
     req,
     res,
@@ -340,6 +341,7 @@ function tasksHubPage(req, res, flash) {
       csrf: getCsrf(req),
       flash,
       projects: listProjectsForTenant(opts),
+      filter: u.searchParams.get("filter") || "all",
     }),
   );
 }
@@ -396,7 +398,7 @@ function systemSyncPage(req, res) {
 
 function multiAiPage(req, res) {
   recordMultiAgentViewed();
-  page(req, res, "Multi-AI", multiAiPageHtml());
+  page(req, res, "Agents", multiAiPageHtml());
 }
 
 function multiAiAgentPage(req, res, id) {

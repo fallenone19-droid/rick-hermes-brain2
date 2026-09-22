@@ -1,5 +1,6 @@
 /**
- * Stage B/C/E Home dashboard — real available data; never fabricate green/current.
+ * UI Modernization Stage 1 Home — executive mission-control overview.
+ * Real available data only; never fabricate green/current.
  */
 import { escapeHtml } from "./html.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -25,6 +26,7 @@ import { listProjectOverviews } from "./projects-view.js";
 import { computeGoalPace } from "./goal-pace.js";
 import { buildHomeBusinessSummary } from "./reporting-engine.js";
 import { buildHomeOpportunitySummary } from "./opportunity-engine.js";
+import { multiAgentStatusSummary, listPermanentAgents } from "./multi-agent.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -70,7 +72,6 @@ function systemHealth(view) {
     return { label: "Healthy", kind: "ok" };
   if (st === "STALE_RUNTIME" || st === "MISSING_MANIFEST")
     return { label: "Needs Repair", kind: "bad" };
-  // UNKNOWN must never count as healthy
   return { label: String(st || "UNKNOWN"), kind: "warn" };
 }
 
@@ -126,6 +127,11 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const projectViews = listProjectOverviews().projects.slice(0, 3);
   const comps = syncView.components || [];
   const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
+  const ma = multiAgentStatusSummary();
+  const agents = listPermanentAgents();
+  const agentReady = Number(ma.AGENT_READINESS_PASS ?? 0);
+  const agentTotal = agents.length || 32;
+  const opp = buildHomeOpportunitySummary();
 
   const moneyDisconnected =
     summary.settledThisMonth == null &&
@@ -173,12 +179,18 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(workingTask.title)}</strong></p>`
     : `<p class="card-line"><span>Task</span><strong>none</strong></p>`;
 
-  const attentionBadges = (summary.attention || []).length
+  const attentionList = (summary.attention || []).length
     ? (summary.attention || [])
         .slice(0, 8)
         .map((a) => badge(attentionLabel(a), attentionBadgeKind(a.kind)))
         .join(" ")
-    : `<span class="note">No attention badges</span>`;
+    : "";
+
+  const showAttention =
+    snap.humanAttentionRequired ||
+    approvalsPending > 0 ||
+    (summary.attention || []).length > 0 ||
+    attentionItems.length > 0;
 
   const providerStrip = (summary.providerHealth || []).length
     ? `<div class="provider-health-strip">${(summary.providerHealth || [])
@@ -227,35 +239,121 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
        <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}${topApproval.urgency ? ` · ${escapeHtml(topApproval.urgency)}` : ""}</p>`
     : `<p class="note">Nothing waiting</p>`;
 
+  const liveAgents = agents
+    .slice(0, 6)
+    .map((a) => {
+      const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
+      const kind =
+        st === "HEALTHY" || st === "READY" || st === "REGISTERED"
+          ? "ok"
+          : st === "ERROR" || st === "UNAVAILABLE"
+            ? "bad"
+            : "warn";
+      return `<li><strong>${escapeHtml(a.DISPLAY_NAME)}</strong> · ${badge(st, kind)} <span class="note">${escapeHtml(a.ROLE || "")}</span></li>`;
+    })
+    .join("");
+
   const checkTs = new Date().toISOString();
+  const csrf = _extras.csrf || "";
+  const researchLabel =
+    opp.liveResearch === "AVAILABLE"
+      ? "Live research AVAILABLE"
+      : "Live research UNAVAILABLE · heuristic-only";
+  const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
 
   return `<div class="home-modern">
-  <header class="page-hero">
-    <h1>Home</h1>
-    <p class="lede">Simple surface · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED · Multi-Agent NO</p>
-  </header>
+  <section class="command-console">
+    <div>
+      <h1>Mission Control</h1>
+      <p class="lede">What do you want Rick to do? · Chat with Rick · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED</p>
+    </div>
+    <form method="post" action="/chat" class="command-form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label class="sr-only" for="home-command">Command for Rick</label>
+      <input id="home-command" type="text" name="message" maxlength="8000" required placeholder="Ask Rick to research, plan, or report…" autocomplete="off"/>
+      <button class="primary" type="submit">Send to Rick</button>
+    </form>
+    <p class="note">Ordinary chat only — never grants spend, publish, BOG, or Decision D. <a href="/chat">Open full Chat with Rick</a></p>
+  </section>
+
+  <div class="summary-strip">
+    <article class="summary-card">
+      <div class="label">Active work</div>
+      <div class="n">${working + ready}</div>
+      <p class="note">${working} working · ${ready} ready · ${blocked} blocked</p>
+      <p class="card-actions"><a href="/tasks">Tasks</a></p>
+    </article>
+    <article class="summary-card">
+      <div class="label">Approvals waiting</div>
+      <div class="n">${approvalsPending}</div>
+      <p class="note">${approvalsPending ? "Needs Michael" : "Inbox clear"}</p>
+      <p class="card-actions"><a href="/approvals">Approvals</a></p>
+    </article>
+    <article class="summary-card">
+      <div class="label">Agent readiness</div>
+      <div class="n">${agentReady}<span class="note"> / ${agentTotal}</span></div>
+      <p class="note">${badge(String(ma.MULTI_AGENT_SYSTEM_COMPLETION || "UNKNOWN"), ma.MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE" ? "ok" : "warn")}</p>
+      <p class="card-actions"><a href="/multi-ai">Agents</a></p>
+    </article>
+    <article class="summary-card">
+      <div class="label">Opportunities</div>
+      <div class="n">${opp.total}</div>
+      <p class="note">${opp.newCount} new · ${opp.promising} promising</p>
+      <p class="card-actions"><a href="/opportunities">Open</a></p>
+    </article>
+  </div>
+
+  <div class="home-panels">
+    <div class="panel-stack">
+      <section class="dash-card">
+        <h2>Current work</h2>
+        <p>${badge(rick.label, rick.kind)}</p>
+        <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
+        <p class="card-line"><span>Mode</span><strong>${escapeHtml(String(snap.controller?.phase || "—"))}</strong></p>
+        ${rickTaskLine}
+        <p class="card-line"><span>Project</span><strong>${escapeHtml(String(snap.controller?.activeStageId || snap.nextPlannedStage || "—"))}</strong></p>
+        <p class="card-actions"><a href="/chat">Chat with Rick</a> · <a href="/activity">Activity</a> · <a href="/tasks">Tasks</a></p>
+      </section>
+
+      <section class="dash-card">
+        <h2>Live agent activity</h2>
+        <p class="note">${agentTotal} permanent specialists · authority NONE by default · no fabricated work</p>
+        <ul class="timeline">${liveAgents || `<li class="empty-state">WAITING · registry not loaded</li>`}</ul>
+        <p class="card-actions"><a href="/multi-ai">Open Agents control room</a></p>
+      </section>
+    </div>
+
+    <div class="panel-stack">
+      <section class="dash-card">
+        <h2>Business snapshot · Money</h2>
+        ${moneyBody}
+        <p class="card-actions"><a href="/income">Income</a></p>
+      </section>
+
+      <section class="dash-card">
+        <h2>Approvals</h2>
+        <p class="card-line"><span>Needs Michael</span><strong>${approvalsPending}</strong></p>
+        ${topApprovalHtml}
+        <p class="card-actions"><a href="/approvals">Review inbox</a></p>
+      </section>
+
+      ${
+        showAttention
+          ? `<section class="dash-card">
+        <h2>Attention required</h2>
+        <p>${attentionList || badge("Review needed", "warn")}</p>
+        <p class="card-actions"><a href="/approvals">Approvals</a> · <a href="/ops">Live Ops</a></p>
+      </section>`
+          : ""
+      }
+    </div>
+  </div>
 
   <div class="dash-grid">
-    <article class="dash-card">
-      <h2>Money</h2>
-      ${moneyBody}
-      <p class="card-actions"><a href="/income">Income</a></p>
-    </article>
-
     <article class="dash-card">
       <h2>Goal</h2>
       ${goalBody}
       <p class="card-actions"><a href="/money-goals">Goals</a> · <a href="/reports?period=THIS_MONTH&type=GOAL">Goal report</a></p>
-    </article>
-
-    <article class="dash-card">
-      <h2>Rick</h2>
-      <p>${badge(rick.label, rick.kind)}</p>
-      <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
-      <p class="card-line"><span>Mode</span><strong>${escapeHtml(String(snap.controller?.phase || "—"))}</strong></p>
-      ${rickTaskLine}
-      <p class="card-line"><span>Project</span><strong>${escapeHtml(String(snap.controller?.activeStageId || snap.nextPlannedStage || "—"))}</strong></p>
-      <p class="card-actions"><a href="/activity">Activity</a> · <a href="/chat">Chat</a></p>
     </article>
 
     <article class="dash-card">
@@ -278,29 +376,14 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     </article>
 
     <article class="dash-card">
-      <h2>Approvals</h2>
-      <p class="card-line"><span>Needs Michael</span><strong>${approvalsPending}</strong></p>
-      ${topApprovalHtml}
-      <p class="card-actions"><a href="/approvals">Review inbox</a></p>
-    </article>
-
-    <article class="dash-card">
       <h2>Opportunities</h2>
-      ${(() => {
-        const opp = buildHomeOpportunitySummary();
-        const researchLabel =
-          opp.liveResearch === "AVAILABLE"
-            ? "Live research AVAILABLE"
-            : "Live research UNAVAILABLE · heuristic-only";
-        const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
-        return `<p class="card-line"><span>Total</span><strong>${opp.total}</strong></p>
+      <p class="card-line"><span>Total</span><strong>${opp.total}</strong></p>
       <p class="card-line"><span>New</span><strong>${opp.newCount}</strong></p>
       <p class="card-line"><span>Promising</span><strong>${opp.promising}</strong></p>
       <p class="card-line"><span>Needs validation</span><strong>${opp.needsValidation}</strong></p>
       <p>${badge(researchLabel, researchKind)}</p>
       <p class="note">${opp.heuristicOnly ? "Scans labeled HEURISTIC when Brave is not configured." : "Mixed sources — see registry on Opportunities."}${opp.lastScan ? ` · Last scan ${escapeHtml(opp.lastScan)}` : ""}</p>
-      <p class="card-actions"><a href="/opportunities">Open Opportunities</a></p>`;
-      })()}
+      <p class="card-actions"><a href="/opportunities">Open Opportunities</a></p>
     </article>
 
     <article class="dash-card">
@@ -310,11 +393,6 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="card-actions"><a href="/system">System</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
     </article>
   </div>
-
-  <section class="dash-card">
-    <h2>Attention</h2>
-    <p>${attentionBadges}</p>
-  </section>
 
   <section class="dash-card">
     <h2>Provider health</h2>
