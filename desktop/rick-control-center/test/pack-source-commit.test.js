@@ -12,6 +12,8 @@ const { execSync } = require("node:child_process");
 const walls = require("../src/walls");
 const {
   parseWslUncRepoPath,
+  resolvePackWorktreeLinuxPath,
+  extractLinuxPathFromWindowsMappedRoot,
   resolveSourceCommit,
   validatePackagedCommitIdentity,
   assertNoWindowsGlobalGitMutation,
@@ -23,6 +25,10 @@ const { readPackagedManifest, packagedPayloadRoot } =
   require("../src/runtime-payload");
 
 const DESKTOP_ROOT = path.join(__dirname, "..");
+
+const CANONICAL_COMMIT = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const WORKTREE_COMMIT = "d5723e706d08ab79daf8305159519dc26ced77d6";
+const ALT_WORKTREE = "/home/omni/rick-installer-build-d5723e7";
 
 describe("WSL-backed source commit detection", () => {
   it("parses \\\\wsl$\\Ubuntu\\... UNC paths to Linux repo path", () => {
@@ -42,7 +48,16 @@ describe("WSL-backed source commit detection", () => {
     assert.equal(p.linuxPath, "/home/omni/rick-hermes-brain2");
   });
 
-  it("resolves WSL UNC via WSL-native git (mocked)", () => {
+  it("maps Windows drive path embedding /home/... to Linux worktree", () => {
+    assert.equal(
+      extractLinuxPathFromWindowsMappedRoot(
+        "Z:\\home\\omni\\rick-installer-build-d5723e7",
+      ),
+      ALT_WORKTREE,
+    );
+  });
+
+  it("canonical UNC checkout resolves canonical HEAD (not remapped away)", () => {
     const calls = [];
     const resolved = resolveSourceCommit({
       repoRoot: "\\\\wsl$\\Ubuntu\\home\\omni\\rick-hermes-brain2",
@@ -50,29 +65,122 @@ describe("WSL-backed source commit detection", () => {
       exec: (cmd) => {
         calls.push(cmd);
         assert.match(String(cmd), /wsl\.exe/);
-        assert.match(String(cmd), /git -C/);
-        assert.match(String(cmd), /rev-parse HEAD/);
+        assert.match(
+          String(cmd),
+          /git -C "\/home\/omni\/rick-hermes-brain2" rev-parse HEAD/,
+        );
         assert.equal(/git config --global/.test(String(cmd)), false);
-        return "fdbafd4ee63badd60abcee072f567936b878037f\n";
+        return `${CANONICAL_COMMIT}\n`;
       },
     });
     assert.equal(resolved.ok, true);
     assert.equal(resolved.method, "WSL_NATIVE_GIT");
-    assert.equal(
-      resolved.commit,
-      "fdbafd4ee63badd60abcee072f567936b878037f",
-    );
+    assert.equal(resolved.commit, CANONICAL_COMMIT);
     assert.equal(resolved.linuxPath, CANONICAL_WSL_SOURCE_REPO);
     assert.equal(resolved.WINDOWS_GLOBAL_GIT_CONFIG_MUTATED, false);
     assert.ok(calls.length >= 1);
   });
 
-  it("falls back to WSL-native git when Windows git reports dubious ownership", () => {
+  it("detached alternate worktree UNC resolves THAT worktree HEAD", () => {
+    const resolved = resolveSourceCommit({
+      repoRoot: `\\\\wsl$\\Ubuntu${ALT_WORKTREE.replace(/\//g, "\\")}`,
+      envCommit: "",
+      exec: (cmd) => {
+        assert.match(
+          String(cmd),
+          new RegExp(
+            `git -C "${ALT_WORKTREE.replace(/\//g, "\\/")}" rev-parse HEAD`,
+          ),
+        );
+        assert.equal(String(cmd).includes(CANONICAL_WSL_SOURCE_REPO), false);
+        return `${WORKTREE_COMMIT}\n`;
+      },
+    });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.method, "WSL_NATIVE_GIT");
+    assert.equal(resolved.commit, WORKTREE_COMMIT);
+    assert.equal(resolved.linuxPath, ALT_WORKTREE);
+  });
+
+  it("Linux native path for alternate worktree resolves that HEAD", () => {
+    const resolved = resolveSourceCommit({
+      repoRoot: ALT_WORKTREE,
+      envCommit: "",
+      exec: (_cmd, opts) => {
+        assert.equal(opts && opts.cwd, ALT_WORKTREE);
+        return `${WORKTREE_COMMIT}\n`;
+      },
+    });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.method, "NATIVE_GIT");
+    assert.equal(resolved.commit, WORKTREE_COMMIT);
+    assert.equal(resolved.linuxPath, ALT_WORKTREE);
+  });
+
+  it("Windows mapped path + dubious ownership uses actual worktree from error UNC", () => {
+    let phase = 0;
+    const resolved = resolveSourceCommit({
+      repoRoot: "Z:\\mapped\\rick-installer-build-d5723e7",
+      envCommit: "",
+      exec: (cmd) => {
+        phase += 1;
+        if (phase === 1) {
+          const err = new Error(
+            `fatal: detected dubious ownership in repository at '//wsl$/Ubuntu${ALT_WORKTREE}'`,
+          );
+          err.stderr = err.message;
+          throw err;
+        }
+        assert.match(
+          String(cmd),
+          new RegExp(
+            `wsl\\.exe -d Ubuntu -e git -C "${ALT_WORKTREE.replace(/\//g, "\\/")}" rev-parse HEAD`,
+          ),
+        );
+        assert.equal(String(cmd).includes(CANONICAL_WSL_SOURCE_REPO), false);
+        return `${WORKTREE_COMMIT}\n`;
+      },
+    });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.method, "WSL_NATIVE_GIT_FALLBACK_WORKTREE");
+    assert.equal(resolved.commit, WORKTREE_COMMIT);
+    assert.equal(resolved.linuxPath, ALT_WORKTREE);
+  });
+
+  it("Windows mapped /home/... path resolves corresponding worktree without canonical bias", () => {
+    let phase = 0;
+    const resolved = resolveSourceCommit({
+      repoRoot: "Z:\\home\\omni\\rick-installer-build-d5723e7",
+      envCommit: "",
+      exec: (cmd) => {
+        phase += 1;
+        if (phase === 1) {
+          const err = new Error("fatal: detected dubious ownership");
+          err.stderr = err.message;
+          throw err;
+        }
+        assert.match(
+          String(cmd),
+          new RegExp(
+            `git -C "${ALT_WORKTREE.replace(/\//g, "\\/")}" rev-parse HEAD`,
+          ),
+        );
+        assert.equal(String(cmd).includes(CANONICAL_WSL_SOURCE_REPO), false);
+        return `${WORKTREE_COMMIT}\n`;
+      },
+    });
+    assert.equal(resolved.ok, true);
+    assert.equal(resolved.method, "WSL_NATIVE_GIT_FALLBACK_WORKTREE");
+    assert.equal(resolved.commit, WORKTREE_COMMIT);
+    assert.equal(resolved.linuxPath, ALT_WORKTREE);
+  });
+
+  it("canonical fallback only when mapped path genuinely is the canonical checkout", () => {
     let phase = 0;
     const resolved = resolveSourceCommit({
       repoRoot: "Z:\\mapped\\rick-hermes-brain2",
       envCommit: "",
-      exec: (cmd, opts) => {
+      exec: (cmd) => {
         phase += 1;
         if (phase === 1) {
           const err = new Error(
@@ -81,16 +189,51 @@ describe("WSL-backed source commit detection", () => {
           err.stderr = err.message;
           throw err;
         }
-        assert.match(String(cmd), /wsl\.exe -d Ubuntu -e git -C/);
-        return "fdbafd4ee63badd60abcee072f567936b878037f\n";
+        assert.match(
+          String(cmd),
+          /git -C "\/home\/omni\/rick-hermes-brain2" rev-parse HEAD/,
+        );
+        return `${CANONICAL_COMMIT}\n`;
       },
     });
     assert.equal(resolved.ok, true);
     assert.equal(resolved.method, "WSL_NATIVE_GIT_FALLBACK_CANONICAL");
-    assert.equal(
-      resolved.commit,
-      "fdbafd4ee63badd60abcee072f567936b878037f",
-    );
+    assert.equal(resolved.commit, CANONICAL_COMMIT);
+    assert.equal(resolved.linuxPath, CANONICAL_WSL_SOURCE_REPO);
+  });
+
+  it("canonical fallback is NOT used for a different worktree", () => {
+    const mapped = resolvePackWorktreeLinuxPath({
+      repoRoot: "Z:\\mapped\\rick-installer-build-d5723e7",
+      detail: `fatal: detected dubious ownership in repository at '//wsl$/Ubuntu${ALT_WORKTREE}'`,
+      canonicalWslRepo: CANONICAL_WSL_SOURCE_REPO,
+    });
+    assert.equal(mapped.ok, true);
+    assert.equal(mapped.linuxPath, ALT_WORKTREE);
+    assert.notEqual(mapped.linuxPath, CANONICAL_WSL_SOURCE_REPO);
+
+    const resolved = resolveSourceCommit({
+      repoRoot: "Z:\\mapped\\rick-installer-build-d5723e7",
+      envCommit: "",
+      exec: (cmd, opts) => {
+        if (opts && opts.cwd) {
+          const err = new Error(
+            `fatal: detected dubious ownership in repository at '//wsl$/Ubuntu${ALT_WORKTREE}'`,
+          );
+          err.stderr = err.message;
+          throw err;
+        }
+        if (String(cmd).includes(CANONICAL_WSL_SOURCE_REPO)) {
+          throw new Error("canonical path must not be queried for alt worktree");
+        }
+        return `${WORKTREE_COMMIT}\n`;
+      },
+    });
+    assert.equal(resolved.ok, true);
+    assert.notEqual(resolved.method, "WSL_NATIVE_GIT_FALLBACK_CANONICAL");
+    assert.equal(resolved.method, "WSL_NATIVE_GIT_FALLBACK_WORKTREE");
+    assert.equal(resolved.linuxPath, ALT_WORKTREE);
+    assert.equal(resolved.commit, WORKTREE_COMMIT);
   });
 });
 
@@ -132,10 +275,30 @@ describe("fail-closed commit identity", () => {
     assert.equal(v.ok, false);
   });
 
+  it("unresolved Windows worktree path fails closed (no silent canonical)", () => {
+    const resolved = resolveSourceCommit({
+      repoRoot: "Z:\\some\\opaque\\mapped\\repo",
+      envCommit: "",
+      exec: (_cmd, opts) => {
+        if (opts && opts.cwd) {
+          const err = new Error("fatal: detected dubious ownership");
+          err.stderr = err.message;
+          throw err;
+        }
+        throw new Error("wsl should not be reached without a mapped path");
+      },
+    });
+    assert.equal(resolved.ok, false);
+    assert.equal(resolved.commit, null);
+    assert.equal(resolved.reason, "WORKTREE_LINUX_PATH_UNRESOLVED");
+    assert.notEqual(resolved.method, "WSL_NATIVE_GIT_FALLBACK_CANONICAL");
+    const v = validatePackagedCommitIdentity(resolved.commit);
+    assert.equal(v.ok, false);
+  });
+
   it("pack script exits non-zero when commit cannot be resolved", () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-pack-fail-"));
-    // Point a fake desktop tree is hard; instead invoke resolver gate via node -e
-    // simulating the pack failClosed path.
+    void tmp;
     let threw = false;
     try {
       execSync(
