@@ -46,6 +46,8 @@ describe("packaged Control Center payload", () => {
     assert.ok(manifest);
     assert.ok(manifest.CONTROL_CENTER_PAYLOAD_HASH);
     assert.ok(manifest.CONTROL_CENTER_SOURCE_COMMIT);
+    assert.notEqual(manifest.CONTROL_CENTER_SOURCE_COMMIT, "UNKNOWN");
+    assert.match(manifest.CONTROL_CENTER_SOURCE_COMMIT, /^[0-9a-f]{7,40}$/i);
     assert.equal(manifest.DESKTOP_APP_VERSION, walls.APP_VERSION);
     assert.equal(manifest.GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE, false);
     const hash = computePayloadHash(root);

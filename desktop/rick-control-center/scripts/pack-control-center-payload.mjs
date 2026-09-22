@@ -2,15 +2,27 @@
 /**
  * Pack Control Center application payload into desktop Electron resources.
  * Authorization: APPROVE_RICK_WINDOWS_DESKTOP_APP_RUNTIME_PAYLOAD_REPAIR
+ * Commit identity: APPROVE_RICK_WINDOWS_DESKTOP_APP_PAYLOAD_COMMIT_IDENTITY_REPAIR
  *
  * Includes only runtime-required application files. Excludes data, secrets,
  * tests, node_modules, Git metadata, logs.
+ *
+ * Fail-closed: never emits CONTROL_CENTER_SOURCE_COMMIT=UNKNOWN.
+ * Windows+WSL UNC builds resolve commit via WSL-native git (no safe.directory mute).
  */
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const {
+  resolveSourceCommit,
+  validatePackagedCommitIdentity,
+  assertNoWindowsGlobalGitMutation,
+  UNKNOWN_SOURCE_COMMIT_ALLOWED,
+} = require("../src/pack-source-commit.js");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DESKTOP_ROOT = path.dirname(__dirname);
@@ -98,12 +110,6 @@ function listFiles(root, rel = "", out = []) {
   return out;
 }
 
-function sha256File(p) {
-  const h = crypto.createHash("sha256");
-  h.update(fs.readFileSync(p));
-  return h.digest("hex");
-}
-
 function payloadHash(root) {
   const files = listFiles(root).filter((f) => f !== "CONTROL_CENTER_PAYLOAD_MANIFEST.json");
   const h = crypto.createHash("sha256");
@@ -116,24 +122,47 @@ function payloadHash(root) {
   return h.digest("hex");
 }
 
-function resolveCommit() {
-  if (process.env.RICK_PACKAGED_COMMIT && /^[0-9a-f]{7,40}$/i.test(process.env.RICK_PACKAGED_COMMIT)) {
-    return process.env.RICK_PACKAGED_COMMIT.toLowerCase();
-  }
-  try {
-    return execSync("git rev-parse HEAD", {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-    }).trim();
-  } catch {
-    return "UNKNOWN";
-  }
+function failClosed(message, extra = {}) {
+  console.error(
+    JSON.stringify(
+      {
+        ok: false,
+        UNKNOWN_SOURCE_COMMIT_ALLOWED,
+        error: message,
+        ...extra,
+      },
+      null,
+      2,
+    ),
+  );
+  process.exit(1);
 }
 
 function main() {
   if (!fs.existsSync(path.join(CC_SRC, "server.js"))) {
-    throw new Error(`Control Center source missing: ${CC_SRC}/server.js`);
+    failClosed(`Control Center source missing: ${CC_SRC}/server.js`);
   }
+
+  // Resolve source identity BEFORE packing a release candidate.
+  const resolved = resolveSourceCommit({ repoRoot: REPO_ROOT });
+  const identity = validatePackagedCommitIdentity(resolved.commit);
+  const noGitMute = assertNoWindowsGlobalGitMutation([]);
+  if (!resolved.ok || !identity.ok) {
+    failClosed(
+      "CONTROL_CENTER_SOURCE_COMMIT could not be established. Refusing to package.",
+      {
+        PACKAGED_CONTROL_CENTER_COMMIT_VALID: identity.PACKAGED_CONTROL_CENTER_COMMIT_VALID,
+        PACKAGED_CONTROL_CENTER_COMMIT_UNKNOWN: identity.PACKAGED_CONTROL_CENTER_COMMIT_UNKNOWN,
+        WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: noGitMute.WINDOWS_GLOBAL_GIT_CONFIG_MUTATED,
+        resolution: resolved,
+      },
+    );
+  }
+  if (!noGitMute.ok) {
+    failClosed("Refusing to mutate Windows global Git config.", { noGitMute });
+  }
+
+  const commit = resolved.commit;
 
   const readmePath = path.join(OUT_DIR, "README.md");
   const readme =
@@ -147,24 +176,22 @@ function main() {
     const src = path.join(CC_SRC, top);
     if (!fs.existsSync(src)) {
       if (top === "migrations") continue;
-      throw new Error(`Required Control Center path missing: ${top}`);
+      failClosed(`Required Control Center path missing: ${top}`);
     }
     copyTree(src, path.join(OUT_DIR, top), top);
   }
 
   const files = listFiles(OUT_DIR);
-  if (!files.includes("server.js")) throw new Error("pack missing server.js");
-  if (!files.some((f) => f.startsWith("lib/"))) throw new Error("pack missing lib/");
-  if (!files.some((f) => f.startsWith("public/"))) throw new Error("pack missing public/");
+  if (!files.includes("server.js")) failClosed("pack missing server.js");
+  if (!files.some((f) => f.startsWith("lib/"))) failClosed("pack missing lib/");
+  if (!files.some((f) => f.startsWith("public/"))) failClosed("pack missing public/");
 
-  // Guard: never pack secrets/data
   for (const f of files) {
     if (f === "data" || f.startsWith("data/") || f === ".env" || f.startsWith(".env.")) {
-      throw new Error(`Refusing to pack excluded path: ${f}`);
+      failClosed(`Refusing to pack excluded path: ${f}`);
     }
   }
 
-  const commit = resolveCommit();
   const hash = payloadHash(OUT_DIR);
   const manifest = {
     schemaVersion: 1,
@@ -172,6 +199,7 @@ function main() {
     CONTROL_CENTER_SOURCE_COMMIT: commit,
     CONTROL_CENTER_PAYLOAD_HASH: hash,
     PACKAGED_CONTROL_CENTER_PAYLOAD: "resources/control-center-payload",
+    SOURCE_COMMIT_RESOLUTION_METHOD: resolved.method,
     packagedAt: new Date().toISOString(),
     fileCount: files.length,
     files,
@@ -183,14 +211,23 @@ function main() {
     GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE: false,
     GIT_PULL_REQUIRED_FOR_NORMAL_APP_USE: false,
     POWERSHELL_REQUIRED_FOR_NORMAL_APP_USE: false,
+    UNKNOWN_SOURCE_COMMIT_ALLOWED: false,
+    WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
   };
+
+  // Final fail-closed gate before writing manifest
+  const finalIdentity = validatePackagedCommitIdentity(
+    manifest.CONTROL_CENTER_SOURCE_COMMIT,
+  );
+  if (!finalIdentity.ok) {
+    failClosed("Manifest would contain invalid source commit.", { finalIdentity });
+  }
 
   fs.writeFileSync(
     path.join(OUT_DIR, "CONTROL_CENTER_PAYLOAD_MANIFEST.json"),
     JSON.stringify(manifest, null, 2) + "\n",
   );
 
-  // Re-hash including manifest content fields already set (hash is of files excluding manifest)
   console.log(
     JSON.stringify(
       {
@@ -199,6 +236,11 @@ function main() {
         DESKTOP_APP_VERSION: manifest.DESKTOP_APP_VERSION,
         CONTROL_CENTER_SOURCE_COMMIT: commit,
         CONTROL_CENTER_PAYLOAD_HASH: hash,
+        SOURCE_COMMIT_RESOLUTION_METHOD: resolved.method,
+        PACKAGED_CONTROL_CENTER_COMMIT_VALID: "PASS",
+        PACKAGED_CONTROL_CENTER_COMMIT_UNKNOWN: "NO",
+        UNKNOWN_SOURCE_COMMIT_ALLOWED: false,
+        WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
         fileCount: files.length,
       },
       null,
