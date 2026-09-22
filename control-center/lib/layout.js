@@ -150,7 +150,7 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
         <div class="lab-header-left">
           <span class="lab-portal-mark" aria-hidden="true"></span>
@@ -160,6 +160,11 @@ export function layout({
             <p class="lab-header-sub">AI COMMAND CENTER</p>
             <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
           </div>
+        </div>
+        <div class="lab-header-monitor" aria-hidden="true">
+          <span class="lab-monitor-led"></span>
+          <span class="lab-monitor-led"></span>
+          <span class="lab-monitor-led"></span>
         </div>
         <div class="lab-sign" aria-hidden="true">
           <span class="lab-sign-glow"></span>
@@ -219,7 +224,7 @@ export function layout({
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">

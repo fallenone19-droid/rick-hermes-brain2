@@ -1,6 +1,6 @@
 /**
  * Illustrated art asset helpers for Control Center (PR #333 exact-reference).
- * ARTWORK LOCKED — do not regenerate. Assembly/layout only from V7.
+ * ARTWORK LOCKED — do not regenerate. Assembly/layout only from V7→V8.
  * Exact owner reference crops live under /art/exact-reference/.
  * Canonical agent display names stay Scout/Analyst/Forge/Navigator/Operations;
  * Spark/Byte/Gear/Volt/Orbit are decorative artwork ids only.
@@ -86,21 +86,23 @@ export function rickThumbSrc() {
  */
 export function labDecorHtml() {
   const base = "/art/exact-reference";
-  return `<style id="exact-ref-v7-art">
-/* Locked asset URLs (PNG) — assembly pass only */
-body.exact-ref-v7 .lab-bg-header{background-image:url("${base}/01-header-lab.png")!important;background-size:100% 100%!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:right center!important}
-body.exact-ref-v7 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.png")!important;background-size:cover!important;background-position:center bottom!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-mug{background-image:url("${base}/10-mug.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-pizza{background-image:url("${base}/11-pizza.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+  return `<style id="exact-ref-v8-art">
+/* Locked asset URLs (PNG) — V8 composition pass only, no new art */
+body.exact-ref-v7 .lab-bg-header,body.exact-ref-v8 .lab-bg-header{background-image:url("${base}/01-header-lab.png")!important;background-size:100% 100%!important;background-repeat:no-repeat!important}
+body.exact-ref-v8 .lab-bg-portal{background-image:url("${base}/02-portal-header.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:center center!important}
+body.exact-ref-v7 .lab-bg-left,body.exact-ref-v8 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-right,body.exact-ref-v8 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-chamber,body.exact-ref-v8 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:right center!important}
+body.exact-ref-v7 .lab-fg-desk,body.exact-ref-v8 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.png")!important;background-size:cover!important;background-position:center bottom!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-mug,body.exact-ref-v8 .lab-fg-mug{background-image:url("${base}/10-mug.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-pizza,body.exact-ref-v8 .lab-fg-pizza{background-image:url("${base}/11-pizza.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-blueprint,body.exact-ref-v8 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-a,body.exact-ref-v8 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-b,body.exact-ref-v8 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
 </style>
 <div class="lab-background" aria-hidden="true">
   <div class="lab-bg-header"></div>
+  <div class="lab-bg-portal"></div>
   <div class="lab-bg-left"></div>
   <div class="lab-bg-right"></div>
   <div class="lab-bg-chamber"></div>
@@ -122,7 +124,7 @@ export function referenceOverlayHtml(enabled) {
     <img src="/art/exact-reference/REFERENCE_SOURCE.png" alt="" width="1672" height="941"/>
     <div class="reference-overlay-controls">
       <label>REF OPACITY <input type="range" id="ref-overlay-opacity" min="0" max="100" value="40"/></label>
-      <span>DEV · ?reference-overlay=1 · V7 assembly</span>
+      <span>DEV · ?reference-overlay=1 · V8 composition</span>
     </div>
   </div>
   <script>
