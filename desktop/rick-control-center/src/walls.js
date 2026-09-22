@@ -33,7 +33,10 @@ module.exports = {
   SUDO_REQUIRED: false,
   ADMIN_REQUIRED_FOR_INSTALL: false,
   CODE_SIGNING: "NOT_CONFIGURED",
-  WINDOWS_APP_UPDATE_SYSTEM: "DEFERRED",
+  /** Release-manifest auto-update foundation (Stage WINDOWS_DESKTOP_SAFE_AUTO_UPDATE). */
+  WINDOWS_APP_UPDATE_SYSTEM: "SAFE_AUTO_UPDATE_FOUNDATION",
+  /** Public-key release verification — private keys never in repo. */
+  PRODUCTION_SIGNING: "NOT_CONFIGURED",
   OWNER_ICON_REQUIRED: true,
 
   /** Packaged Control Center payload — normal app use never needs Git/PowerShell. */
@@ -41,6 +44,9 @@ module.exports = {
   GIT_PULL_REQUIRED_FOR_NORMAL_APP_USE: false,
   POWERSHELL_REQUIRED_FOR_NORMAL_APP_USE: false,
   RUNTIME_PARTIAL_DEPLOYMENT_ALLOWED: false,
+  /** Updates are release-based — never Git tip sync. */
+  UPDATE_REQUIRES_GIT_PULL: false,
+  UPDATE_REQUIRES_POWERSHELL: false,
 
   PERMISSION_BOUNDARY_VERIFICATION_STARTED: false,
   AI_FACTORY_STARTED: false,
