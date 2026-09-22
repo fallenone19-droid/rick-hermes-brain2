@@ -57,7 +57,18 @@ npm run desktop:package:win
 
 ## Updates
 
-`WINDOWS_APP_UPDATE_SYSTEM = DEFERRED`
+`WINDOWS_APP_UPDATE_SYSTEM = SAFE_AUTO_UPDATE_FOUNDATION`
+
+Release-based safe auto-update (not Git tip sync):
+
+- Fail-closed manifest + app identity + channel + SHA256 + ed25519 signature checks
+- `PRODUCTION_SIGNING = NOT_CONFIGURED` until owner provisions a **public** verify key
+- Staged download; artifact never executed before verification stamp
+- Persistent data (`data`, SQLite, `.env`, logs) never touched by updater plans
+- Rollback pointer after failed install / post-update health
+
+Private signing keys are never stored in this repository. Do not publish live
+releases from this stage foundation pass.
 
 ## Icon
 

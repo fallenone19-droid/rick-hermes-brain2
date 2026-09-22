@@ -39,6 +39,11 @@ const {
   validateModernControlCenterPayload,
   DEPLOYED_MANIFEST_NAME,
 } = require("./runtime-payload");
+const {
+  checkForApprovedUpdate,
+  UPDATE_STATUS,
+  PRODUCTION_SIGNING,
+} = require("./safe-updater");
 
 let app;
 let BrowserWindow;
@@ -400,8 +405,41 @@ async function startBackend(distro) {
   return backendChild;
 }
 
+async function reportSafeUpdateStatus() {
+  // Fail-closed check only — no download/install in normal boot until
+  // PRODUCTION_SIGNING is configured and owner enables auto-install.
+  try {
+    const result = await checkForApprovedUpdate({
+      currentVersion: walls.APP_VERSION,
+      channel: "stable",
+      // No injected keys → NOT_CONFIGURED path (continue normally).
+    });
+    sendSplash({
+      updateStatus: result.status || UPDATE_STATUS.UP_TO_DATE,
+      update: {
+        status: result.status,
+        code: result.code,
+        productionSigning: result.productionSigning || PRODUCTION_SIGNING,
+        newer: Boolean(result.newer),
+      },
+    });
+    return result;
+  } catch (e) {
+    sendSplash({
+      updateStatus: UPDATE_STATUS.UPDATE_FAILED,
+      update: {
+        status: UPDATE_STATUS.UPDATE_FAILED,
+        code: "UPDATE_CHECK_THREW",
+        message: e instanceof Error ? e.message : String(e),
+      },
+    });
+    return { ok: false, status: UPDATE_STATUS.UPDATE_FAILED };
+  }
+}
+
 async function boot() {
   sendSplash({ phase: "Starting Rick…" });
+  await reportSafeUpdateStatus();
   supervisor = transition(supervisor, { type: "ACQUIRE_SINGLE_INSTANCE" });
 
   // WSL first — required for payload deploy and backend.

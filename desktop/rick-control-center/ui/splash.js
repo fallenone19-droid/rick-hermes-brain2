@@ -1,5 +1,6 @@
 (() => {
   const phaseEl = document.getElementById("phase");
+  const updateEl = document.getElementById("update-status");
   const errorEl = document.getElementById("error");
   const errorMsg = document.getElementById("error-msg");
   const tech = document.getElementById("tech");
@@ -12,10 +13,19 @@
     tech.textContent = payload.technicalDetails || payload.errorCode || "";
   }
 
+  function showUpdateStatus(payload) {
+    if (!updateEl) return;
+    const label = payload.updateStatus || payload.update?.status;
+    if (!label) return;
+    updateEl.textContent = `Update: ${label}`;
+    updateEl.dataset.status = label;
+  }
+
   if (window.rickDesktop && typeof window.rickDesktop.onStatus === "function") {
     window.rickDesktop.onStatus((payload) => {
       if (!payload) return;
       if (payload.phase) phaseEl.textContent = payload.phase;
+      showUpdateStatus(payload);
       if (payload.phase === "Error" || payload.errorCode) showError(payload);
     });
   }
