@@ -313,7 +313,7 @@ function homePage(req, res) {
   page(
     req,
     res,
-    "Home",
+    "Command Center",
     renderModernHome(
       { inbox, queued, active, waitingHuman: approvalsPending },
       { approvalsPending, csrf: getCsrf(req) },
@@ -398,7 +398,13 @@ function systemSyncPage(req, res) {
 
 function multiAiPage(req, res) {
   recordMultiAgentViewed();
-  page(req, res, "Agents", multiAiPageHtml());
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  page(
+    req,
+    res,
+    "Agents",
+    multiAiPageHtml({ view: u.searchParams.get("view") || "grid" }),
+  );
 }
 
 function multiAiAgentPage(req, res, id) {

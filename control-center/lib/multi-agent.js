@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordActivity } from "./activity.js";
 import { rickRoot } from "./env.js";
+import { agentAvatarSvg } from "./nav.js";
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 export const MULTI_AGENT_SYSTEM_COMPLETION = "COMPLETE";
@@ -297,37 +298,43 @@ export function multiAgentStatusSummary() {
   };
 }
 
-export function multiAiPageHtml() {
+export function multiAiPageHtml(opts = {}) {
   const status = multiAgentStatusSummary();
   const agents = listPermanentAgents();
   const runs = listCollaborationRuns().slice(-12).reverse();
-  const cards = agents
-    .map((a) => {
-      const act = agentRecentActivity(a.SPECIALIST_ID);
-      const current = act.queues.find((q) =>
-        ["queued", "working", "waiting", "blocked"].includes(q.status),
-      );
-      const state = current
-        ? current.status.toUpperCase()
-        : a.DURABLE_STATE || "REGISTERED";
-      const health = a.HEALTH_STATUS || "UNKNOWN";
-      const healthKind =
-        health === "HEALTHY" || health === "READY"
-          ? "ok"
-          : health === "ERROR" || health === "UNAVAILABLE"
-            ? "bad"
-            : health === "UNKNOWN"
-              ? "warn"
-              : "neutral";
-      const stateKind =
-        state === "WORKING" || state === "QUEUED"
-          ? "ok"
-          : state === "BLOCKED" || state === "WAITING"
+  const view = String(opts.view || "grid").toLowerCase();
+
+  function agentCard(a) {
+    const act = agentRecentActivity(a.SPECIALIST_ID);
+    const current = act.queues.find((q) =>
+      ["queued", "working", "waiting", "blocked"].includes(q.status),
+    );
+    const state = current
+      ? current.status.toUpperCase()
+      : a.DURABLE_STATE || "REGISTERED";
+    const health = a.HEALTH_STATUS || "UNKNOWN";
+    const healthKind =
+      health === "HEALTHY" || health === "READY"
+        ? "ok"
+        : health === "ERROR" || health === "UNAVAILABLE"
+          ? "bad"
+          : health === "UNKNOWN"
             ? "warn"
             : "neutral";
-      return `<article class="agent-card">
-      <h3><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></h3>
-      <p class="role">${escapeHtml(a.ROLE)}</p>
+    const stateKind =
+      state === "WORKING" || state === "QUEUED"
+        ? "ok"
+        : state === "BLOCKED" || state === "WAITING"
+          ? "warn"
+          : "neutral";
+    return `<article class="agent-card">
+      <div class="avatar-row">
+        ${agentAvatarSvg(a.SPECIALIST_ID, a.ROLE)}
+        <div>
+          <h3><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></h3>
+          <p class="role">${escapeHtml(a.ROLE)}</p>
+        </div>
+      </div>
       <div class="meta-row">
         <span class="badge ${stateKind}">${escapeHtml(state)}</span>
         <span class="badge ${healthKind}">${escapeHtml(health)}</span>
@@ -336,8 +343,75 @@ export function multiAiPageHtml() {
       <p class="card-line"><span>Queue</span><strong>${escapeHtml(String(act.queues.length || a.QUEUE_DEPTH || 0))}</strong></p>
       <p class="note">${escapeHtml(current ? current.summary : "Idle — no fabricated activity")}</p>
     </article>`;
+  }
+
+  const cards = agents.map(agentCard).join("");
+
+  const teams = [
+    {
+      id: "mgmt",
+      title: "Management",
+      ids: ["navigator", "dispatcher", "finisher", "operations"],
+    },
+    {
+      id: "memory",
+      title: "Memory / Context",
+      ids: ["archivist", "librarian", "contextor"],
+    },
+    {
+      id: "tools",
+      title: "Tools / Models",
+      ids: ["toolmaster", "toolsmith", "modelsmith", "quartermaster"],
+    },
+    {
+      id: "research",
+      title: "Research / Analysis",
+      ids: ["scout", "analyst", "prospector", "performance"],
+    },
+    {
+      id: "software",
+      title: "Software / QA / Security",
+      ids: [
+        "forge",
+        "inspector",
+        "diagnostician",
+        "sentry",
+        "sentinel",
+        "guardian",
+        "auditor",
+      ],
+    },
+    {
+      id: "books",
+      title: "Books / Writing",
+      ids: ["author", "scriptwriter", "publisher"],
+    },
+    {
+      id: "media",
+      title: "Media",
+      ids: ["artist", "director", "editor", "producer"],
+    },
+    {
+      id: "business",
+      title: "Business / Automation",
+      ids: ["strategist", "marketer", "automation"],
+    },
+  ];
+
+  const byId = Object.fromEntries(
+    agents.map((a) => [String(a.SPECIALIST_ID || "").toLowerCase(), a]),
+  );
+  const teamsHtml = teams
+    .map((t) => {
+      const list = t.ids.map((id) => byId[id]).filter(Boolean);
+      if (!list.length) return "";
+      return `<section class="team-section dash-card">
+        <h2>${escapeHtml(t.title)}</h2>
+        <div class="agent-grid">${list.map(agentCard).join("")}</div>
+      </section>`;
     })
     .join("");
+
   const runRows = runs.length
     ? runs
         .map(
@@ -354,38 +428,57 @@ export function multiAiPageHtml() {
         .join("")
     : `<tr><td colspan="7">No durable collaboration runs yet (idle — no fabricated activity).</td></tr>`;
 
+  const liveFlow =
+    runs.length > 0
+      ? `<div class="dash-card"><h2>Live flow</h2>
+         <p class="note">Real collaboration runs only — no fabricated chains.</p>
+         <table class="data"><thead><tr><th>Run</th><th>Chain</th><th>Status</th><th>Owner</th><th>Step</th></tr></thead>
+         <tbody>${runs
+           .map(
+             (r) =>
+               `<tr><td><a href="/multi-ai/runs/${encodeURIComponent(r.RUN_ID)}"><code>${escapeHtml(r.RUN_ID)}</code></a></td><td>${escapeHtml(r.CHAIN_TYPE)}</td><td>${escapeHtml(r.STATUS)}</td><td>${escapeHtml(r.CURRENT_OWNER)}</td><td>${escapeHtml(r.CURRENT_STEP)}</td></tr>`,
+           )
+           .join("")}</tbody></table></div>`
+      : `<div class="dash-card"><h2>Live flow</h2><p class="empty-state">NO ACTIVE COLLABORATION FLOW · agents available / idle</p></div>`;
+
+  const workingCount = agents.filter((a) => {
+    const act = agentRecentActivity(a.SPECIALIST_ID);
+    return act.queues.some((q) =>
+      ["queued", "working", "waiting", "blocked"].includes(q.status),
+    );
+  }).length;
+  const idleCount = Math.max(0, agents.length - workingCount);
+
+  const mainBody =
+    view === "teams"
+      ? teamsHtml || `<p class="empty-state">NO DATA</p>`
+      : view === "live"
+        ? liveFlow
+        : `<section class="dash-card"><h2>Permanent specialists</h2><div class="agent-grid">${cards}</div></section>`;
+
   return `<div class="page-shell">
   <header class="page-hero chat-header">
     <div>
-      <h1>Agents</h1>
-      <p class="lede">Multi-AI / Multi-Agent control room · ${agents.length} permanent specialists · Role ≠ authority</p>
+      <h1>Multi-AI Command Room</h1>
+      <p class="lede">Multi-AI / Multi-Agent · ${agents.length} permanent specialists · Role ≠ authority</p>
     </div>
     <div class="chat-meta">
       <span class="badge ok">COMPLETE — Finalization postmerge PASS</span>
       <span class="badge">Readiness ${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}/${agents.length}</span>
     </div>
   </header>
-  <div class="summary-strip">
-    <article class="summary-card">
-      <div class="label">Specialists</div>
-      <div class="n">${agents.length}</div>
-      <p class="note">CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = ${agents.length === 32 ? "YES" : "NO"}</p>
-    </article>
-    <article class="summary-card">
-      <div class="label">Readiness PASS</div>
-      <div class="n">${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</div>
-    </article>
-    <article class="summary-card">
-      <div class="label">Collab runs</div>
-      <div class="n">${status.COLLABORATION_RUNS}</div>
-      <p class="note">active ${status.ACTIVE_RUNS}</p>
-    </article>
-    <article class="summary-card">
-      <div class="label">Polling</div>
-      <div class="n" style="font-size:1.1rem">OFF</div>
-      <p class="note">BOG CLOSED · Decision D NOT_AUTHORIZED</p>
-    </article>
+  <nav class="view-tabs" aria-label="Agent views">
+    <a href="/multi-ai?view=grid" class="${view === "grid" ? "active" : ""}">Grid</a>
+    <a href="/multi-ai?view=teams" class="${view === "teams" ? "active" : ""}">Teams</a>
+    <a href="/multi-ai?view=live" class="${view === "live" ? "active" : ""}">Live flow</a>
+  </nav>
+  <div class="kpi-strip" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <article class="kpi-card"><div class="label">Specialists</div><div class="n">${agents.length}</div><p class="note">CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = ${agents.length === 32 ? "YES" : "NO"}</p></article>
+    <article class="kpi-card"><div class="label">Readiness PASS</div><div class="n">${escapeHtml(String(status.AGENT_READINESS_PASS ?? 0))}</div></article>
+    <article class="kpi-card"><div class="label">Working / idle</div><div class="n">${workingCount}<span class="unit"> / ${idleCount}</span></div></article>
+    <article class="kpi-card"><div class="label">Collab runs</div><div class="n">${status.COLLABORATION_RUNS}</div><p class="note">active ${status.ACTIVE_RUNS} · polling OFF</p></article>
   </div>
+  ${mainBody}
   <section class="dash-card">
     <h2>Stage status</h2>
     <table class="kv"><tbody>
@@ -409,10 +502,6 @@ export function multiAiPageHtml() {
       <tr><th>BOG / Decision D</th><td>CLOSED / NOT_AUTHORIZED</td></tr>
     </tbody></table>
     <p class="note">Foundations extended (not replaced): multi-ai-runtime · permanent-agent-team · agent-collaboration · workers · collaboration store · vault/archivist index · toolsmith gaps.</p>
-  </section>
-  <section class="dash-card">
-    <h2>Permanent specialists</h2>
-    <div class="agent-grid">${cards}</div>
   </section>
   <section class="dash-card">
     <h2>Collaboration runs</h2>

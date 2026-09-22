@@ -1,7 +1,8 @@
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
-import { NAV_GROUPS, isNavActive, navIconSvg } from "./nav.js";
+import { NAV_GROUPS, isNavActive, navIconSvg, brandMarkSvg } from "./nav.js";
+import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
 
 export function layout({
   title,
@@ -12,13 +13,21 @@ export function layout({
   pathName = "/",
   refreshSeconds = 0,
 }) {
+  let chatStatus = "UNKNOWN";
+  let modelLabel = RICK_CHAT_MODEL || "UNKNOWN";
+  try {
+    chatStatus = chatConnectionStatus().status || "UNKNOWN";
+  } catch {
+    chatStatus = "UNKNOWN";
+  }
+
   const sidebar = authed
     ? `<aside class="sidebar" id="sidebar" aria-label="Primary">
         <div class="sidebar-brand">
-          <div class="brand-mark" aria-hidden="true"></div>
+          ${brandMarkSvg()}
           <div>
-            <p class="brand">Rick</p>
-            <p class="tag">Command Center</p>
+            <p class="brand">RICK</p>
+            <p class="tag">AI COMMAND CENTER</p>
           </div>
         </div>
         ${NAV_GROUPS.map(
@@ -79,14 +88,28 @@ export function layout({
       ? `<script src="/live-refresh.js" defer></script>`
       : "";
 
+  const chatKind =
+    chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
+
   const topBar = authed
     ? `<header class="topbar">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
         <div class="topbar-title">
+          <span class="topbar-crumb">Rick</span>
+          <span class="topbar-sep">/</span>
           <span class="topbar-page">${escapeHtml(title)}</span>
-          <span class="tag">UI Stage 1 · mission control · development only</span>
         </div>
-        <div class="meta">
+        <form class="topbar-search" method="get" action="/chat" role="search">
+          <label class="sr-only" for="global-search">Search</label>
+          <input id="global-search" type="search" name="q" placeholder="Search Rick, tasks, projects, agents…" maxlength="200"/>
+        </form>
+        <div class="topbar-status">
+          <span class="badge ${chatKind}">Rick ${escapeHtml(chatStatus)}</span>
+          <span class="badge">${escapeHtml(modelLabel)}</span>
+          <a class="icon-btn" href="/approvals" title="Approvals">◎</a>
+          <a class="icon-btn" href="/settings" title="Settings">⚙</a>
+        </div>
+        <div class="meta meta-walls" title="Permanent safety walls">
           <span class="pill pill-wall">SPEND ${escapeHtml(SAFETY.spend)}</span>
           <span class="pill pill-wall">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
           <span class="pill pill-wall">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
@@ -95,7 +118,7 @@ export function layout({
     : `<header class="top">
         <div class="brand-block">
           <p class="brand">Rick Control Center</p>
-          <p class="tag">Stage 3 · task command live execution · development only</p>
+          <p class="tag">AI Command Center · development only</p>
         </div>
         <div class="meta">
           <span class="pill">SPEND ${escapeHtml(SAFETY.spend)}</span>
@@ -109,11 +132,11 @@ export function layout({
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <meta name="theme-color" content="#070d18"/>
+  <meta name="theme-color" content="#061018"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   ${refreshMeta}
-  <title>${escapeHtml(title)} · Rick Control Center</title>
+  <title>${escapeHtml(title)} · Rick AI Command Center</title>
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" href="/icons/icon.svg"/>
   <link rel="apple-touch-icon" href="/icons/icon.svg"/>
@@ -122,6 +145,7 @@ export function layout({
   ${liveScript}
 </head>
 <body class="${authed ? "app-shell" : "auth-shell"}">
+  <div class="lab-bg" aria-hidden="true"></div>
   ${sidebar}
   <div class="app-main">
     ${topBar}

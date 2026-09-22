@@ -1,6 +1,5 @@
 /**
- * UI Modernization Stage 1 Home — executive mission-control overview.
- * Real available data only; never fabricate green/current.
+ * Futuristic Command Center Home — real data only; never fabricate metrics.
  */
 import { escapeHtml } from "./html.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -18,9 +17,11 @@ import { listActivity } from "./activity.js";
 import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
+  agentAvatarSvg,
+  rickOrchestratorSvg,
 } from "./nav.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
-import { chatConnectionStatus } from "./rick-chat.js";
+import { chatConnectionStatus, RICK_CHAT_MODEL, RICK_CHAT_PROVIDER } from "./rick-chat.js";
 import { buildSyncRepairView } from "./sync-components.js";
 import { listProjectOverviews } from "./projects-view.js";
 import { computeGoalPace } from "./goal-pace.js";
@@ -91,6 +92,35 @@ function attentionLabel(a) {
   return String(a.kind || "attention");
 }
 
+function donutStyle(running, waiting, completed, failed) {
+  const total = running + waiting + completed + failed;
+  if (!total) return "conic-gradient(#132937 0deg 360deg)";
+  const r = (running / total) * 360;
+  const w = (waiting / total) * 360;
+  const c = (completed / total) * 360;
+  const f = (failed / total) * 360;
+  let a = 0;
+  const parts = [];
+  if (running) {
+    parts.push(`#20E8F2 ${a}deg ${a + r}deg`);
+    a += r;
+  }
+  if (waiting) {
+    parts.push(`#FFB84A ${a}deg ${a + w}deg`);
+    a += w;
+  }
+  if (completed) {
+    parts.push(`#39FF88 ${a}deg ${a + c}deg`);
+    a += c;
+  }
+  if (failed) {
+    parts.push(`#FF5B68 ${a}deg ${a + f}deg`);
+    a += f;
+  }
+  if (a < 360) parts.push(`#132937 ${a}deg 360deg`);
+  return `conic-gradient(${parts.join(", ")})`;
+}
+
 export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
@@ -102,8 +132,10 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const rick = rickModeLabel(snap, chat);
   const health = systemHealth(syncView);
   const tasks = listManagedTasks({});
-  const working = summary.tasks?.working ?? tasks.filter((t) => t.workflowState === "WORKING").length;
-  const ready = summary.tasks?.ready ?? tasks.filter((t) => t.workflowState === "READY").length;
+  const working =
+    summary.tasks?.working ?? tasks.filter((t) => t.workflowState === "WORKING").length;
+  const ready =
+    summary.tasks?.ready ?? tasks.filter((t) => t.workflowState === "READY").length;
   const blocked =
     summary.tasks?.blocked ??
     tasks.filter(
@@ -114,6 +146,8 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     summary.tasks?.waitingForMichael ??
     tasks.filter((t) => t.workflowState === "WAITING_FOR_YOU" || t.approvalRequired)
       .length;
+  const done = tasks.filter((t) => t.workflowState === "DONE").length;
+  const cancelled = tasks.filter((t) => t.workflowState === "CANCELLED").length;
   const approvalsPending = summary.approvals ?? countWaitingApprovals();
   const attentionItems = listHumanAttentionItems();
   const topApproval =
@@ -123,14 +157,20 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
         i.status === "PENDING" ||
         i.status === "PARKED_HUMAN" ||
         i.actions?.approve,
-    ) || attentionItems[0] || null;
+    ) ||
+    attentionItems[0] ||
+    null;
   const projectViews = listProjectOverviews().projects.slice(0, 3);
   const comps = syncView.components || [];
   const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
   const ma = multiAgentStatusSummary();
   const agents = listPermanentAgents();
   const agentReady = Number(ma.AGENT_READINESS_PASS ?? 0);
-  const agentTotal = agents.length || 32;
+  const agentTotal = agents.length || 0;
+  const activeAgents = agents.filter((a) => {
+    const h = String(a.HEALTH_STATUS || a.DURABLE_STATE || "").toUpperCase();
+    return h === "WORKING" || h === "QUEUED" || h === "ACTIVE";
+  }).length;
   const opp = buildHomeOpportunitySummary();
 
   const moneyDisconnected =
@@ -192,26 +232,15 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     (summary.attention || []).length > 0 ||
     attentionItems.length > 0;
 
-  const providerStrip = (summary.providerHealth || []).length
-    ? `<div class="provider-health-strip">${(summary.providerHealth || [])
-        .map((h) => {
-          const kind =
-            h.health === "HEALTHY" || h.health === "CONNECTED"
-              ? "ok"
-              : h.health === "ERROR" || h.health === "STALE"
-                ? "bad"
-                : h.health === "PARTIAL" || h.health === "WAITING_FOR_HUMAN"
-                  ? "warn"
-                  : "neutral";
-          return badge(`${h.providerId}: ${h.health}`, kind);
-        })
-        .join(" ")}</div>`
-    : `<p class="note">No provider health rows</p>`;
-
-  const activity = listActivity(5);
+  const activity = listActivity(8);
   const activityHtml = activity.length
-    ? activity.map((a) => `<li>${escapeHtml(a.summary)} <span class="note">${escapeHtml(a.created_at)}</span></li>`).join("")
-    : `<li>No recent Control Center activity recorded yet</li>`;
+    ? activity
+        .map((a) => {
+          const ts = String(a.created_at || "").slice(11, 16) || "—";
+          return `<div class="activity-row"><time>${escapeHtml(ts)}</time><div><strong>${escapeHtml(a.kind || "CC")}</strong> · ${escapeHtml(a.summary)}</div></div>`;
+        })
+        .join("")
+    : `<p class="empty-state">NO RECENT ACTIVITY</p>`;
 
   const syncRows = comps
     .map(
@@ -239,19 +268,37 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
        <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}${topApproval.urgency ? ` · ${escapeHtml(topApproval.urgency)}` : ""}</p>`
     : `<p class="note">Nothing waiting</p>`;
 
-  const liveAgents = agents
-    .slice(0, 6)
-    .map((a) => {
-      const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
-      const kind =
-        st === "HEALTHY" || st === "READY" || st === "REGISTERED"
-          ? "ok"
-          : st === "ERROR" || st === "UNAVAILABLE"
-            ? "bad"
-            : "warn";
-      return `<li><strong>${escapeHtml(a.DISPLAY_NAME)}</strong> · ${badge(st, kind)} <span class="note">${escapeHtml(a.ROLE || "")}</span></li>`;
-    })
-    .join("");
+  const orchAgents = agents.slice(0, 12);
+  const orchHtml = orchAgents.length
+    ? orchAgents
+        .map((a) => {
+          const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
+          const active = /WORKING|QUEUED|ACTIVE/i.test(String(st));
+          return `<a class="agent-mini${active ? " active-agent" : ""}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">
+            ${agentAvatarSvg(a.SPECIALIST_ID, a.ROLE)}
+            <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
+            <span class="role">${escapeHtml(a.ROLE || "")}</span>
+            ${badge(String(st), active ? "ok" : st === "UNKNOWN" ? "warn" : "neutral")}
+          </a>`;
+        })
+        .join("")
+    : `<p class="empty-state">WAITING · registry not loaded</p>`;
+
+  const activeTaskRows = tasks
+    .filter((t) =>
+      ["WORKING", "READY", "WAITING_FOR_YOU", "BLOCKED", "REVIEW"].includes(
+        t.workflowState,
+      ),
+    )
+    .slice(0, 8);
+  const activeTasksHtml = activeTaskRows.length
+    ? `<table class="data"><thead><tr><th>Task</th><th>Status</th><th>Authority</th></tr></thead><tbody>${activeTaskRows
+        .map(
+          (t) =>
+            `<tr><td><a href="/tasks#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a></td><td>${badge(t.workflowState, t.workflowState === "WORKING" ? "ok" : "warn")}</td><td class="note">${escapeHtml(t.authorityClass)}</td></tr>`,
+        )
+        .join("")}</tbody></table>`
+    : `<p class="empty-state">NO ACTIVE TASKS</p>`;
 
   const checkTs = new Date().toISOString();
   const csrf = _extras.csrf || "";
@@ -260,74 +307,124 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       ? "Live research AVAILABLE"
       : "Live research UNAVAILABLE · heuristic-only";
   const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
+  const runtimeLabel =
+    chat.status === "READY" ? RICK_CHAT_MODEL : chat.status || "UNKNOWN";
+  const memoryLabel = "NO DATA";
 
   return `<div class="home-modern">
-  <section class="command-console">
+  <section class="command-hero">
     <div>
-      <h1>Mission Control</h1>
-      <p class="lede">What do you want Rick to do? · Chat with Rick · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED</p>
+      <h1>What do you want Rick to work on?</h1>
+      <p class="lede">Chat with Rick · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED · Multi-Agent COMPLETE</p>
     </div>
-    <form method="post" action="/chat" class="command-form">
+    <form method="post" action="/chat">
       <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
       <label class="sr-only" for="home-command">Command for Rick</label>
       <input id="home-command" type="text" name="message" maxlength="8000" required placeholder="Ask Rick to research, plan, or report…" autocomplete="off"/>
-      <button class="primary" type="submit">Send to Rick</button>
+      <button class="primary" type="submit">SEND TO RICK</button>
     </form>
+    <div class="quick-actions">
+      <a class="btn" href="/tasks">New Task</a>
+      <a class="btn" href="/projects">New Project</a>
+      <a class="btn primary" href="/chat">Ask Rick</a>
+      <a class="btn" href="/multi-ai">View Agents</a>
+      <a class="btn" href="/approvals">Review Approvals</a>
+    </div>
     <p class="note">Ordinary chat only — never grants spend, publish, BOG, or Decision D. <a href="/chat">Open full Chat with Rick</a></p>
   </section>
 
-  <div class="summary-strip">
-    <article class="summary-card">
-      <div class="label">Active work</div>
-      <div class="n">${working + ready}</div>
-      <p class="note">${working} working · ${ready} ready · ${blocked} blocked</p>
-      <p class="card-actions"><a href="/tasks">Tasks</a></p>
-    </article>
-    <article class="summary-card">
-      <div class="label">Approvals waiting</div>
-      <div class="n">${approvalsPending}</div>
-      <p class="note">${approvalsPending ? "Needs Michael" : "Inbox clear"}</p>
-      <p class="card-actions"><a href="/approvals">Approvals</a></p>
-    </article>
-    <article class="summary-card">
-      <div class="label">Agent readiness</div>
-      <div class="n">${agentReady}<span class="note"> / ${agentTotal}</span></div>
+  <div class="kpi-strip">
+    <article class="kpi-card">
+      <div class="label">Active agents</div>
+      <div class="n">${activeAgents}<span class="unit"> / ${agentTotal || "—"}</span></div>
       <p class="note">${badge(String(ma.MULTI_AGENT_SYSTEM_COMPLETION || "UNKNOWN"), ma.MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE" ? "ok" : "warn")}</p>
-      <p class="card-actions"><a href="/multi-ai">Agents</a></p>
     </article>
-    <article class="summary-card">
-      <div class="label">Opportunities</div>
-      <div class="n">${opp.total}</div>
-      <p class="note">${opp.newCount} new · ${opp.promising} promising</p>
-      <p class="card-actions"><a href="/opportunities">Open</a></p>
+    <article class="kpi-card">
+      <div class="label">Running tasks</div>
+      <div class="n">${working}</div>
+      <p class="note">${ready} ready · ${blocked} blocked</p>
+    </article>
+    <article class="kpi-card">
+      <div class="label">Completed tasks</div>
+      <div class="n">${done}</div>
+      <p class="note">${cancelled ? `${cancelled} cancelled` : "DONE count"}</p>
+    </article>
+    <article class="kpi-card">
+      <div class="label">Model / runtime</div>
+      <div class="n" style="font-size:1.05rem">${escapeHtml(runtimeLabel)}</div>
+      <p class="note">${escapeHtml(RICK_CHAT_PROVIDER)} · ${badge(chat.status, chat.status === "READY" ? "ok" : "warn")}</p>
+    </article>
+    <article class="kpi-card">
+      <div class="label">Memory / resource</div>
+      <div class="n" style="font-size:1.05rem">${escapeHtml(memoryLabel)}</div>
+      <p class="note">No resource probe in Stage 1 UI</p>
+    </article>
+    <article class="kpi-card">
+      <div class="label">System health</div>
+      <div class="n" style="font-size:1.05rem">${escapeHtml(health.label)}</div>
+      <p class="note">${badge(health.label, health.kind)}</p>
     </article>
   </div>
 
-  <div class="home-panels">
-    <div class="panel-stack">
+  <div class="home-mission">
+    <div class="mission-left">
       <section class="dash-card">
-        <h2>Current work</h2>
-        <p>${badge(rick.label, rick.kind)}</p>
+        <h2>Agent orchestration</h2>
+        <p class="note">Rick's specialist team · ${agentTotal} permanent · authority NONE by default · no fabricated work</p>
+        <div class="agent-orch-grid">${orchHtml}</div>
+        <p class="card-actions"><a href="/multi-ai">Open Multi-AI command room</a></p>
+      </section>
+
+      <section class="dash-card">
+        <h2>Active tasks</h2>
+        ${activeTasksHtml}
+        <p class="card-actions"><a href="/tasks">All tasks</a></p>
+      </section>
+
+      <section class="dash-card">
+        <h2>Live activity feed</h2>
+        ${activityHtml}
+        <p class="card-actions"><a href="/activity">Rick Activity</a></p>
+      </section>
+    </div>
+
+    <div class="mission-right">
+      <section class="dash-card rick-orch">
+        <h2>Rick · AI orchestrator</h2>
+        ${rickOrchestratorSvg()}
+        <p>${badge(rick.label, rick.kind)}${chat.status === "READY" ? ` <span class="badge ok live">LIVE</span>` : ""}</p>
+        <p class="card-line"><span>Model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
         <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
         <p class="card-line"><span>Mode</span><strong>${escapeHtml(String(snap.controller?.phase || "—"))}</strong></p>
         ${rickTaskLine}
         <p class="card-line"><span>Project</span><strong>${escapeHtml(String(snap.controller?.activeStageId || snap.nextPlannedStage || "—"))}</strong></p>
-        <p class="card-actions"><a href="/chat">Chat with Rick</a> · <a href="/activity">Activity</a> · <a href="/tasks">Tasks</a></p>
+        <p class="note">Original OMNI lab mark · not a TV likeness. Orchestrates specialists; never grants walls.</p>
+        <p class="card-actions"><a href="/chat">Chat with Rick</a></p>
       </section>
 
       <section class="dash-card">
-        <h2>Live agent activity</h2>
-        <p class="note">${agentTotal} permanent specialists · authority NONE by default · no fabricated work</p>
-        <ul class="timeline">${liveAgents || `<li class="empty-state">WAITING · registry not loaded</li>`}</ul>
-        <p class="card-actions"><a href="/multi-ai">Open Agents control room</a></p>
+        <h2>Workflow overview</h2>
+        ${
+          working + waiting + done + cancelled > 0
+            ? `<div class="workflow-donut" style="background:${donutStyle(working, waiting, done, cancelled)}"><span>Tasks</span></div>
+               <p class="card-line"><span>Running</span><strong>${working}</strong></p>
+               <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
+               <p class="card-line"><span>Completed</span><strong>${done}</strong></p>
+               <p class="card-line"><span>Cancelled</span><strong>${cancelled}</strong></p>`
+            : `<p class="empty-state">NO DATA · no workflow counts yet</p>`
+        }
       </section>
-    </div>
 
-    <div class="panel-stack">
       <section class="dash-card">
-        <h2>Business snapshot · Money</h2>
-        ${moneyBody}
-        <p class="card-actions"><a href="/income">Income</a></p>
+        <h2>Quick actions</h2>
+        <div class="quick-actions">
+          <a class="btn" href="/tasks">+ New Task</a>
+          <a class="btn" href="/chat">Ask Rick</a>
+          <a class="btn" href="/projects">New Project</a>
+          <a class="btn" href="/multi-ai">View Agents</a>
+          <a class="btn" href="/system">System Status</a>
+        </div>
+        <p class="note">No button bypasses approvals or walls.</p>
       </section>
 
       <section class="dash-card">
@@ -351,11 +448,15 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
 
   <div class="dash-grid">
     <article class="dash-card">
+      <h2>Business snapshot · Money</h2>
+      ${moneyBody}
+      <p class="card-actions"><a href="/income">Income</a></p>
+    </article>
+    <article class="dash-card">
       <h2>Goal</h2>
       ${goalBody}
-      <p class="card-actions"><a href="/money-goals">Goals</a> · <a href="/reports?period=THIS_MONTH&type=GOAL">Goal report</a></p>
+      <p class="card-actions"><a href="/money-goals">Goals</a></p>
     </article>
-
     <article class="dash-card">
       <h2>Tasks</h2>
       <p class="card-line"><span>Working</span><strong>${working}</strong></p>
@@ -364,7 +465,6 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
       <p class="card-actions"><a href="/tasks">Open Tasks</a></p>
     </article>
-
     <article class="dash-card">
       <h2>Night Shift</h2>
       <p>${badge("Off", "neutral")}</p>
@@ -374,31 +474,21 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="note">Durable session read: ${escapeHtml(String(ns.sessionStatus || "—"))} (closeout may lag)</p>
       <p class="card-actions"><a href="/night-shift">Details</a></p>
     </article>
-
     <article class="dash-card">
       <h2>Opportunities</h2>
       <p class="card-line"><span>Total</span><strong>${opp.total}</strong></p>
       <p class="card-line"><span>New</span><strong>${opp.newCount}</strong></p>
       <p class="card-line"><span>Promising</span><strong>${opp.promising}</strong></p>
-      <p class="card-line"><span>Needs validation</span><strong>${opp.needsValidation}</strong></p>
       <p>${badge(researchLabel, researchKind)}</p>
-      <p class="note">${opp.heuristicOnly ? "Scans labeled HEURISTIC when Brave is not configured." : "Mixed sources — see registry on Opportunities."}${opp.lastScan ? ` · Last scan ${escapeHtml(opp.lastScan)}` : ""}</p>
       <p class="card-actions"><a href="/opportunities">Open Opportunities</a></p>
     </article>
-
     <article class="dash-card">
       <h2>System</h2>
       <p>${badge(health.label, health.kind)}</p>
-      <p class="note">Components: ${comps.map((c) => escapeHtml(`${c.label}=${c.state}`)).join(" · ") || "—"}</p>
+      <p class="note">Readiness PASS ${agentReady}/${agentTotal || "—"}</p>
       <p class="card-actions"><a href="/system">System</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
     </article>
   </div>
-
-  <section class="dash-card">
-    <h2>Provider health</h2>
-    ${providerStrip}
-    <p class="card-actions"><a href="/income">Income providers</a></p>
-  </section>
 
   <section class="dash-card">
     <h2>Top projects</h2>
@@ -420,12 +510,6 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <a class="btn primary" href="/system/sync">Sync &amp; Repair</a>
     </div>
     <p class="note">External recovery: <code>${escapeHtml(EXTERNAL_RECOVERY_BOOTSTRAPPER)}</code></p>
-  </section>
-
-  <section class="dash-card">
-    <h2>Recent activity</h2>
-    <ul class="timeline">${activityHtml}</ul>
-    <p class="note">Technical hashes under <a href="/system">System</a>.</p>
   </section>
 </div>`;
 }

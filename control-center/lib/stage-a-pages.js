@@ -127,6 +127,23 @@ function yesNo(v) {
   return v ? "YES" : "NO";
 }
 
+function businessSubnav(active) {
+  const items = [
+    ["/income", "Income"],
+    ["/reports", "Reports"],
+    ["/money-goals", "Money Goals"],
+    ["/budget", "Budget / Spending"],
+    ["/ads", "Ads"],
+    ["/opportunities", "Opportunities"],
+  ];
+  return `<nav class="biz-subnav" aria-label="Business">${items
+    .map(
+      ([href, label]) =>
+        `<a href="${href}" class="${active === href ? "active" : ""}">${escapeHtml(label)}</a>`,
+    )
+    .join("")}</nav>`;
+}
+
 export function chatWithRickPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
   const conn = chatConnectionStatus();
@@ -194,6 +211,14 @@ export function chatWithRickPageHtml(opts = {}) {
       : ""
   }
   <div class="chat-flagship">
+    <aside class="chat-history" aria-label="Sessions">
+      <section class="dash-card">
+        <h2>Sessions</h2>
+        <p class="empty-state">Current session</p>
+        <p class="note">Saved session history: NO DATA</p>
+        <p class="card-actions"><a href="/activity">Rick Activity</a></p>
+      </section>
+    </aside>
     <div class="chat-layout">
       <div class="chat-thread" id="chat-thread">${bubbles}</div>
       <form class="chat-composer form" method="post" action="/chat">
@@ -205,17 +230,23 @@ export function chatWithRickPageHtml(opts = {}) {
     </div>
     <aside class="chat-side" aria-label="Context">
       <section class="dash-card">
-        <h2>Recent tasks</h2>
+        <h2>Live context</h2>
+        <p class="card-line"><span>Model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
+        <p class="card-line"><span>Provider</span><strong>${escapeHtml(RICK_CHAT_PROVIDER)}</strong></p>
+        <p class="card-line"><span>Runtime</span><strong>${escapeHtml(conn.status)}</strong></p>
+      </section>
+      <section class="dash-card">
+        <h2>Current task</h2>
         <ul class="timeline">${sideTasks}</ul>
         <p class="card-actions"><a href="/tasks">All tasks</a></p>
       </section>
       <section class="dash-card">
-        <h2>Active projects</h2>
+        <h2>Project</h2>
         <ul class="timeline">${sideProjects}</ul>
         <p class="card-actions"><a href="/projects">Projects</a></p>
       </section>
       <section class="dash-card">
-        <h2>Approvals</h2>
+        <h2>Approvals needed</h2>
         <ul class="timeline">${sideApprovals}</ul>
         <p class="card-actions"><a href="/approvals">Inbox</a></p>
       </section>
@@ -260,7 +291,13 @@ export function tasksHubPageHtml(opts = {}) {
   const flash = opts.flash
     ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
     : "";
-  const filter = String(opts.filter || "all").toLowerCase();
+  const filterRaw = String(opts.filter || "all").toLowerCase();
+  const filter =
+    filterRaw === "inbox"
+      ? "all"
+      : filterRaw === "complete"
+        ? "completed"
+        : filterRaw;
   const projects = opts.projects || [];
   const projectOpts = projects
     .map(
@@ -321,11 +358,11 @@ export function tasksHubPageHtml(opts = {}) {
     <p class="lede">Durable SQLite tasks. Planned · Active · Waiting · Completed — no second authority system.</p>
   </header>
   <nav class="task-tabs" aria-label="Task filters">
-    <a href="/tasks" class="${filter === "all" ? "active" : ""}">All (${tasks.length})</a>
+    <a href="/tasks" class="${filter === "all" || filter === "inbox" ? "active" : ""}">Inbox (${tasks.length})</a>
     <a href="/tasks?filter=planned" class="${filter === "planned" ? "active" : ""}">Planned (${groups.planned.length})</a>
     <a href="/tasks?filter=active" class="${filter === "active" ? "active" : ""}">Active (${groups.active.length})</a>
     <a href="/tasks?filter=waiting" class="${filter === "waiting" ? "active" : ""}">Waiting (${groups.waiting.length})</a>
-    <a href="/tasks?filter=completed" class="${filter === "completed" ? "active" : ""}">Completed (${groups.completed.length})</a>
+    <a href="/tasks?filter=completed" class="${filter === "completed" || filter === "complete" ? "active" : ""}">Complete (${groups.completed.length})</a>
   </nav>
   <div class="workflow-strip">${WORKFLOW_STATES.map((s) => `<span>${s}</span>`).join("")}</div>
   <section class="dash-card">
@@ -569,6 +606,7 @@ export function incomePageHtml(opts = {}) {
     <h1>Income</h1>
     <p class="lede">Provider capability matrix · fake data = ${FAKE_FINANCIAL_DATA_USED ? "YES" : "NO"} · estimated→actual = ${ESTIMATED_COUNTS_AS_ACTUAL} · pending→actual = ${PENDING_COUNTS_AS_ACTUAL} · MANUAL≠verified = ${MANUAL_COUNTS_AS_PROVIDER_VERIFIED ? "YES" : "NO"}</p>
   </header>
+  ${businessSubnav("/income")}
   <div class="dash-card">
     <h2>Combined</h2>
     <p class="empty-state">${escapeHtml(agg.label)}</p>
@@ -659,6 +697,7 @@ export function moneyGoalsPageHtml(opts = {}) {
     <h1>Money Goals</h1>
     <p class="lede">Progress uses settled only (${GOAL_PROGRESS_USES_SETTLED_REVENUE ? "YES" : "NO"}). GOAL_GRANTS_SPENDING_AUTHORITY=${GOAL_GRANTS_SPENDING_AUTHORITY ? "YES" : "NO"} · Publish ${GOAL_GRANTS_PUBLISHING_AUTHORITY ? "YES" : "NO"} · BOG ${GOAL_GRANTS_BUSINESS_OPERATIONS_AUTHORITY ? "YES" : "NO"}</p>
   </header>
+  ${businessSubnav("/money-goals")}
   <section class="dash-card">
     <h2>Create goal</h2>
     <form method="post" action="/money-goals" class="form">
@@ -714,6 +753,7 @@ export function budgetPageHtml() {
     <h1>Budget / Spending</h1>
     <p class="lede">PLANNED BUDGET ≠ AUTHORIZED SPENDING. Rick never infers spend from a number.</p>
   </header>
+  ${businessSubnav("/budget")}
   <div class="dash-grid">
     <article class="dash-card"><h2>Planned budget</h2><p class="empty-state">NO DATA</p></article>
     <article class="dash-card"><h2>Authorized spending</h2><p class="empty-state">NONE · BOG CLOSED</p></article>
@@ -729,6 +769,7 @@ export function adsPageHtml() {
     <h1>Ads</h1>
     <p class="lede">Architecture only. No real money spend in Stage B.</p>
   </header>
+  ${businessSubnav("/ads")}
   ${kvTable([
     ["Approved budget", "NONE"],
     ["Actual spend", "NONE"],
@@ -762,7 +803,17 @@ export function systemHubPageHtml() {
     <h1>System</h1>
     <p class="lede">Operational surfaces · walls intact · Technical pages preserved.</p>
   </header>
-  <div class="dash-grid">
+  <div class="system-hub-grid">
+    <article class="dash-card">
+      <h2>Control Center</h2>
+      <p class="note">SSR command shell · Electron compatible</p>
+      <p class="card-actions"><a href="/status">Dev Status</a></p>
+    </article>
+    <article class="dash-card">
+      <h2>Rick Runtime</h2>
+      <p class="note">Hermes / Ollama Cloud · model status on Home</p>
+      <p class="card-actions"><a href="/runtime-sync">Runtime Sync</a></p>
+    </article>
     <article class="dash-card">
       <h2>Walls &amp; gates</h2>
       ${kvTable([
@@ -774,9 +825,19 @@ export function systemHubPageHtml() {
       ])}
     </article>
     <article class="dash-card">
-      <h2>Recovery</h2>
+      <h2>Agent system</h2>
+      <p class="note">32 permanent specialists · single Multi-AI runtime</p>
+      <p class="card-actions"><a href="/multi-ai">Agents</a></p>
+    </article>
+    <article class="dash-card">
+      <h2>Sync &amp; recovery</h2>
       <p><code>${escapeHtml(EXTERNAL_RECOVERY_BOOTSTRAPPER)}</code></p>
       <p class="card-actions"><a href="/recovery">Recovery STATUS</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
+    </article>
+    <article class="dash-card">
+      <h2>Security walls</h2>
+      <p class="note">SPEND / PUBLISH / DEPLOY disabled · BOG CLOSED</p>
+      <p class="card-actions"><a href="/perimeter">Perimeter</a> · <a href="/tenant-isolation">Tenant Isolation</a></p>
     </article>
   </div>
   <div class="system-hub-grid">
@@ -787,6 +848,11 @@ export function systemHubPageHtml() {
     <article class="dash-card">
       <h2>Technical pages</h2>
       <ul class="link-list">${advanced}</ul>
+    </article>
+    <article class="dash-card">
+      <h2>Advanced logs</h2>
+      <div class="log-viewer">$ rick-status · runtime sync · audits under /logs<br/>Open Logs for durable receipts. No fabricated console output.</div>
+      <p class="card-actions"><a href="/logs">Open Logs</a> · <a href="/audits">Audits</a></p>
     </article>
   </div>
 </div>`;
@@ -980,16 +1046,22 @@ export function approvalsInboxPageHtml(opts = {}) {
     <h1>Approvals</h1>
     <p class="lede">Human-attention inbox · what is waiting, blocked, or decided. GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = NO. Approval ≠ authority.</p>
   </header>
-  <div class="summary-strip" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-    <article class="summary-card">
+  <nav class="task-tabs" aria-label="Approval tabs">
+    <a href="/approvals" class="${!filter.status ? "active" : ""}">Pending</a>
+    <a href="/approvals?status=APPROVED" class="${String(filter.status || "").toUpperCase() === "APPROVED" ? "active" : ""}">Approved</a>
+    <a href="/approvals?status=REJECTED" class="${String(filter.status || "").toUpperCase() === "REJECTED" ? "active" : ""}">Rejected</a>
+    <a href="/approvals?status=CONSUMED" class="${String(filter.status || "").toUpperCase() === "CONSUMED" ? "active" : ""}">Consumed</a>
+  </nav>
+  <div class="kpi-strip" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+    <article class="kpi-card">
       <div class="label">Waiting</div>
       <div class="n">${items.filter((i) => /WAIT|PENDING|PARKED/i.test(String(i.status || ""))).length}</div>
     </article>
-    <article class="summary-card">
+    <article class="kpi-card">
       <div class="label">Inbox total</div>
       <div class="n">${items.length}</div>
     </article>
-    <article class="summary-card">
+    <article class="kpi-card">
       <div class="label">Bound actions</div>
       <div class="n">${items.filter((i) => i.boundApproval || i.actions?.approve).length}</div>
     </article>
@@ -1149,6 +1221,7 @@ export function reportsPageHtml(opts = {}) {
     <h1>${escapeHtml(title)}</h1>
     <p class="lede">Derived from Control Center canon only. No fake financial data. Snapshots are evidence — they do not override live data.</p>
   </header>
+  ${businessSubnav("/reports")}
   <section class="dash-card">
     <h2>Choose report</h2>
     <form method="get" action="/reports" class="form inline">
@@ -1219,7 +1292,7 @@ export function projectsHubPageHtml(opts = {}) {
           pct != null
             ? `<p class="card-line"><span>Progress</span><strong>${pct}%</strong></p>
                <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.08);margin:0.35rem 0 0.55rem;overflow:hidden">
-                 <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#38bdf8,#22d3ee)"></div>
+                 <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#20E8F2,#39FF88)"></div>
                </div>`
             : `<p class="note">Progress: NO DATA</p>`
         }
@@ -1412,6 +1485,7 @@ export function opportunitiesPageHtml(opts = {}) {
     <h1>Opportunities</h1>
     <p class="lede">Phase 9 Opportunity Engine · discovery does not grant spend/publish · live research ${escapeHtml(live)} · HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC=${HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC ? "YES" : "NO"} · LIVE_SPEND=${LIVE_SPEND_EXECUTION ? "YES" : "NO"} · LIVE_PUBLISH=${LIVE_PUBLISH_EXECUTION ? "YES" : "NO"} · discovery authority ${OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY ? "YES" : "NO"}</p>
   </header>
+  ${businessSubnav("/opportunities")}
   <section class="dash-card">
     <h2>Filter</h2>
     <p class="card-actions">${filterLinks}</p>
