@@ -2987,6 +2987,9 @@ body.exact-ref-v8.control-center-scene {
 
 /* --- Header: futuristic laboratory, not flat toolbar --- */
 body.exact-ref-v8 .lab-bg-header {
+  background-image: url("/art/exact-reference/01-header-lab.png") !important;
+  background-size: 100% 100% !important;
+  background-repeat: no-repeat !important;
   height: 96px !important;
   opacity: 1 !important;
   mask-image: none !important;
@@ -3001,10 +3004,23 @@ body.exact-ref-v8 .lab-bg-portal {
   width: 220px;
   height: 110px;
   opacity: 0.92;
+  background-image: url("/art/exact-reference/02-portal-header.png") !important;
+  background-size: contain !important;
+  background-repeat: no-repeat !important;
+  background-position: center center !important;
   filter: drop-shadow(0 0 28px rgba(66,255,134,0.75));
   pointer-events: none;
   z-index: 2;
   mix-blend-mode: screen;
+}
+body.exact-ref-v8 .lab-bg-chamber {
+  background-image: url("/art/exact-reference/07-science-chamber.png") !important;
+  width: 70px;
+  top: 100px;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 22px rgba(66,255,134,0.5));
+  mask-image: linear-gradient(270deg, #000 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent 100%);
 }
 body.exact-ref-v8 .lab-header-v8 {
   min-height: var(--header-h) !important;
@@ -3141,10 +3157,10 @@ body.exact-ref-v8 .orch-rail {
 }
 body.exact-ref-v8 .orch-energy-rail {
   position: absolute;
-  left: 3%;
-  right: 3%;
-  top: 12px;
-  height: 14px;
+  left: 2%;
+  right: 2%;
+  top: 14px;
+  height: 16px;
   z-index: 1;
   pointer-events: none;
   display: flex;
@@ -3153,20 +3169,23 @@ body.exact-ref-v8 .orch-energy-rail {
 body.exact-ref-v8 .orch-energy-line {
   display: block;
   width: 100%;
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    #42ff86 8%,
+    #42ff86 6%,
+    #9dffb0 25%,
     #21ebff 50%,
-    #42ff86 92%,
+    #9dffb0 75%,
+    #42ff86 94%,
     transparent 100%
   );
   box-shadow:
-    0 0 10px rgba(66,255,134,0.85),
-    0 0 22px rgba(33,235,255,0.45),
-    0 0 4px #9dffb0;
+    0 0 12px rgba(66,255,134,0.95),
+    0 0 28px rgba(33,235,255,0.55),
+    0 0 6px #c8ffd8;
+  opacity: 0.95;
 }
 body.exact-ref-v8 .orch-beam {
   top: 6px !important;
@@ -3229,7 +3248,7 @@ body.exact-ref-v8 .orch-task {
 
 /* --- Rick two-zone composition (~57% / 43%) --- */
 body.exact-ref-v8 .rick-orch-v8 {
-  overflow: hidden !important;
+  overflow: visible !important;
   padding: 0.4rem 0.45rem 0.5rem !important;
   min-height: 268px;
 }
@@ -3239,34 +3258,38 @@ body.exact-ref-v8 .rick-orch-v8 h2 {
   text-shadow: 0 0 12px rgba(33,235,255,0.35);
 }
 body.exact-ref-v8 .rick-hero-split {
-  grid-template-columns: minmax(0, 1.25fr) minmax(150px, 0.95fr) !important;
-  gap: 0.35rem !important;
+  grid-template-columns: minmax(0, 1.15fr) minmax(160px, 1fr) !important;
+  gap: 0.25rem !important;
   min-height: 248px;
   align-items: stretch !important;
-  overflow: hidden !important;
+  overflow: visible !important;
 }
 body.exact-ref-v8 .rick-information-layer {
   z-index: 3;
-  padding-right: 0.2rem;
+  padding-right: 0.25rem;
   overflow: hidden;
   justify-content: flex-start;
   gap: 0.18rem;
+  max-width: 100%;
 }
 body.exact-ref-v8 .rick-information-layer .card-actions {
   margin-top: auto;
 }
+body.exact-ref-v8 .rick-information-layer .cap-pills {
+  flex-wrap: wrap;
+}
 body.exact-ref-v8 .rick-art-layer {
   z-index: 2;
-  overflow: hidden !important;
+  overflow: visible !important;
   min-height: 248px;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   isolation: isolate;
   background:
     radial-gradient(120px 160px at 55% 55%, rgba(66,255,134,0.18), transparent 70%),
     linear-gradient(180deg, transparent 0%, rgba(2,18,12,0.35) 100%);
   border-left: 1px solid rgba(66,255,134,0.15);
-  padding-left: 0.15rem;
+  padding-left: 0.1rem;
 }
 body.exact-ref-v8 .rick-lab-glow {
   position: absolute;
@@ -3281,12 +3304,12 @@ body.exact-ref-v8 .rick-art-layer .rick-art,
 body.exact-ref-v8 .rick-orch-v8 .rick-art-lg {
   position: relative;
   z-index: 1;
-  max-width: 240px !important;
+  max-width: 250px !important;
   width: 100% !important;
   height: auto !important;
-  max-height: 260px !important;
+  max-height: 280px !important;
   object-fit: contain !important;
-  object-position: center bottom !important;
+  object-position: center center !important;
   filter:
     drop-shadow(0 0 18px rgba(66,255,134,0.45))
     drop-shadow(-8px 0 20px rgba(33,235,255,0.25));
@@ -3453,12 +3476,44 @@ body.exact-ref-v8 .qa-2x2 .qa-btn {
 body.exact-ref-v8 .lab-fg-desk {
   height: 88px !important;
   min-height: 88px !important;
+  opacity: 1 !important;
+  display: block !important;
+  visibility: visible !important;
+  z-index: 2 !important;
+  background-image: url("/art/exact-reference/05-bottom-desk.png") !important;
+  background-size: cover !important;
+  background-position: center bottom !important;
+  background-repeat: no-repeat !important;
   box-shadow:
     0 -14px 36px rgba(0,0,0,0.55),
     0 0 28px rgba(66,255,134,0.1);
 }
+body.exact-ref-v8 > .lab-foreground {
+  z-index: 50 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  display: block !important;
+  pointer-events: none !important;
+}
 body.exact-ref-v8 .lab-fg-prop {
   filter: drop-shadow(0 0 10px rgba(66,255,134,0.2));
+  z-index: 3 !important;
+  opacity: 1 !important;
+}
+body.exact-ref-v8 .lab-fg-blueprint {
+  background-image: url("/art/exact-reference/12-blueprint-desk.png") !important;
+}
+body.exact-ref-v8 .lab-fg-mug {
+  background-image: url("/art/exact-reference/10-mug.png") !important;
+}
+body.exact-ref-v8 .lab-fg-pizza {
+  background-image: url("/art/exact-reference/11-pizza.png") !important;
+}
+body.exact-ref-v8 .lab-fg-sticky-a {
+  background-image: url("/art/exact-reference/08-sticky-good-ideas.png") !important;
+}
+body.exact-ref-v8 .lab-fg-sticky-b {
+  background-image: url("/art/exact-reference/09-sticky-portals.png") !important;
 }
 
 /* Depth accents — localized, not every label */
