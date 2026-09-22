@@ -150,9 +150,12 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8 lab-header-v9">
+        <div class="lab-header-art-plane" aria-hidden="true"></div>
+        <div class="lab-header-portal-plane" aria-hidden="true"></div>
+        <div class="lab-header-pipe-plane" aria-hidden="true"></div>
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
-        <div class="lab-header-left">
+        <div class="lab-header-left lab-mount">
           <span class="lab-portal-mark" aria-hidden="true"></span>
           ${brandMarkSvg()}
           <div>
@@ -166,26 +169,26 @@ export function layout({
           <span class="lab-monitor-led"></span>
           <span class="lab-monitor-led"></span>
         </div>
-        <div class="lab-sign" aria-hidden="true">
+        <div class="lab-sign lab-mount" aria-hidden="true">
           <span class="lab-sign-glow"></span>
           <span class="lab-sign-text">AUTOMATE THE BORING STUFF. INVENT WEIRDER STUFF. — RICK</span>
         </div>
         <div class="lab-header-right">
-          <div class="topbar-lab-select" title="Lab profile">
+          <div class="topbar-lab-select lab-mount" title="Lab profile">
             <span class="lab-pin">◎</span>
             <div>
               <strong>Garage Lab</strong>
               <span class="badge ${chatKind === "ok" ? "ok" : "warn"}">${chatStatus === "READY" ? "Online" : escapeHtml(chatStatus)}</span>
             </div>
           </div>
-          <div class="topbar-profile">
+          <div class="topbar-profile lab-mount">
             <img class="topbar-rick-thumb" src="${rickThumbSrc()}" alt="" width="44" height="44"/>
             <div>
               <strong>RICK</strong>
               <span>Chief Science Officer (Probably)</span>
             </div>
           </div>
-          <div class="meta meta-walls" title="Permanent safety walls">
+          <div class="meta meta-walls lab-mount" title="Permanent safety walls">
             <span class="pill pill-wall">SPEND ${escapeHtml(SAFETY.spend)}</span>
             <span class="pill pill-wall">PUBLISH ${escapeHtml(SAFETY.publish)}</span>
             <span class="pill pill-wall">DEPLOY ${escapeHtml(SAFETY.deploy)}</span>
@@ -224,7 +227,7 @@ export function layout({
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">

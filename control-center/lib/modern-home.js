@@ -229,10 +229,11 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
           </div>`;
         })
         .join("")
-    : `<div class="empty-sci activity-empty instrumented">
+    : `<div class="empty-sci activity-empty instrumented denser">
         <div class="empty-timeline" aria-hidden="true">
-          <span class="tl-mark"></span><span class="tl-mark"></span><span class="tl-mark"></span><span class="tl-mark"></span>
+          <span class="tl-mark"></span><span class="tl-mark"></span><span class="tl-mark"></span><span class="tl-mark"></span><span class="tl-mark"></span>
         </div>
+        <div class="empty-scanlines" aria-hidden="true"></div>
         <p class="empty-state empty-title">NO RECENT ACTIVITY</p>
         <p class="note">Live feed waits for real events.</p>
         <div class="empty-instrument-line" aria-hidden="true"></div>
@@ -273,14 +274,18 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     orchAgents = [...orchAgents, ...extra].slice(0, 5);
   }
   const orchHtml = orchAgents.length
-    ? `<div class="orch-machine">
+    ? `<div class="orch-machine orch-machine-v9">
+        <div class="orch-chassis" aria-hidden="true">
+          <span class="orch-chassis-rail"></span>
+          <span class="orch-chassis-glow"></span>
+        </div>
         <div class="orch-rail">
           <div class="orch-energy-rail" aria-hidden="true">
             <span class="orch-energy-line"></span>
           </div>
           <div class="orch-beam" aria-hidden="true"><img class="orch-line" src="/art/lab/orch-line.svg" alt=""/></div>
           <div class="orch-floor" aria-hidden="true"></div>
-          <div class="orch-cards">
+          <div class="orch-cards orch-cards-machine">
           ${orchAgents
             .map((a, idx) => {
               const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
@@ -291,9 +296,10 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
                   ? "IDLE"
                   : String(st);
               const energyClass = active ? "orch-node live" : "orch-node idle";
-              return `<a class="orch-card${active ? " active-agent" : " idle-agent"}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}" data-node="${idx}">
+              return `<a class="orch-card orch-bay${active ? " active-agent" : " idle-agent"}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}" data-node="${idx}">
+                <span class="orch-bay-sep" aria-hidden="true"></span>
                 <span class="${energyClass}" aria-hidden="true"></span>
-                <div class="orch-art">${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 180, height: 180, className: "agent-art orch-bot" })}</div>
+                <div class="orch-art">${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 200, height: 200, className: "agent-art orch-bot" })}</div>
                 <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
                 <span class="role">${escapeHtml(a.ROLE || "")}</span>
                 ${badge(statusLabel, active ? "ok" : "neutral")}
@@ -336,12 +342,18 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
           </div>`;
         })
         .join("")
-    : `<div class="empty-sci task-empty instrumented">
+    : `<div class="empty-sci task-empty instrumented denser">
         <div class="empty-grid" aria-hidden="true"></div>
         <div class="empty-circuit" aria-hidden="true"></div>
+        <div class="empty-task-lanes" aria-hidden="true">
+          <div class="empty-lane"><span></span></div>
+          <div class="empty-lane"><span></span></div>
+          <div class="empty-lane"><span></span></div>
+        </div>
         <p class="empty-title">NO ACTIVE TASKS</p>
         <p class="note">Rick is waiting for work.</p>
         <div class="empty-counts" aria-hidden="true"><span>0</span><span>0</span><span>0</span></div>
+        <div class="empty-sys-markers" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <a class="btn primary" href="/tasks">+ New Task</a>
       </div>`;
 
@@ -471,7 +483,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     </div>
 
     <aside class="ref-right">
-      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5 rick-orch-v7 rick-orch-v8">
+      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5 rick-orch-v7 rick-orch-v8 rick-orch-v9">
         <h2>RICK | AI ORCHESTRATOR</h2>
         <div class="rick-hero rick-hero-split">
           <div class="rick-information-layer rick-copy">
@@ -490,23 +502,27 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
           </div>
           <div class="rick-art-layer" aria-hidden="false">
             <div class="rick-lab-glow" aria-hidden="true"></div>
-            ${rickArtImg({ width: 360, height: 440, className: "rick-art rick-art-lg" })}
+            <div class="rick-science-board" aria-hidden="true"></div>
+            ${rickArtImg({ width: 380, height: 460, className: "rick-art rick-art-lg" })}
           </div>
         </div>
       </section>
 
-      <section class="dash-card perf-panel compact-card">
+      <section class="dash-card perf-panel compact-card perf-v9">
         <h2>Performance / status</h2>
         <div class="perf-grid perf-instrument">
-          <div><span>Completed</span><strong>${done}</strong></div>
-          <div><span>Running</span><strong>${working}</strong></div>
-          <div><span>Waiting</span><strong>${waiting}</strong></div>
-          <div><span>Readiness</span><strong>${agentReady}/${agentTotal || "—"}</strong></div>
+          <div><span>Completed</span><strong>${done}</strong><i class="perf-tick" aria-hidden="true"></i></div>
+          <div><span>Running</span><strong>${working}</strong><i class="perf-tick" aria-hidden="true"></i></div>
+          <div><span>Waiting</span><strong>${waiting}</strong><i class="perf-tick" aria-hidden="true"></i></div>
+          <div><span>Readiness</span><strong>${agentReady}/${agentTotal || "—"}</strong><i class="perf-tick" aria-hidden="true"></i></div>
         </div>
         <div class="perf-instrument-bar" aria-hidden="true"></div>
+        <div class="perf-status-bars" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
       </section>
 
-      <section class="dash-card workflow-panel compact-card">
+      <section class="dash-card workflow-panel compact-card workflow-v9">
         <h2>Workflow overview</h2>
         <div class="workflow-instrument">
           <div class="workflow-donut ${workflowTotal ? "" : "empty"}" style="background:${workflowTotal ? donutStyle(working, waiting, done, failedish) : "conic-gradient(#0a1c27 0deg 360deg)"}">
