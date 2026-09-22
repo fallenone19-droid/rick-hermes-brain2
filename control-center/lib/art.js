@@ -65,13 +65,16 @@ export function rickArtImg(opts = {}) {
 
 /** Layered lab environment — decorative only (pointer-events:none via CSS). */
 export function labDecorHtml() {
-  return `<div class="lab-frame" aria-hidden="true">
+  return `<div class="lab-frame lab-frame-bg" aria-hidden="true">
     <div class="lab-header-art"></div>
+    <div class="lab-edge-glow lab-edge-left"></div>
+    <div class="lab-edge-glow lab-edge-right"></div>
+  </div>
+  <div class="lab-frame lab-frame-fg" aria-hidden="true">
     <div class="lab-desk-art"></div>
     <div class="lab-flask"></div>
     <div class="lab-chamber"></div>
-    <div class="lab-capsule"></div>
-    <div class="lab-edge-glow lab-edge-left"></div>
-    <div class="lab-edge-glow lab-edge-right"></div>
+    <div class="lab-sticky lab-sticky-left">ideas leak</div>
+    <div class="lab-sticky lab-sticky-right">portals → progress</div>
   </div>`;
 }

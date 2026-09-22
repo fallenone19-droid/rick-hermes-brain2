@@ -149,7 +149,7 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar lab-header-shell">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v4">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
         <div class="lab-header-left">
           ${brandMarkSvg()}

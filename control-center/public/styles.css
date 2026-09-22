@@ -67,7 +67,10 @@ body::after {
   mask-image: radial-gradient(ellipse at 30% 20%, black 0%, transparent 70%);
   opacity: 0.55;
 }
-.app-shell > *, .auth-shell > * { position: relative; z-index: 1; }
+.app-shell > *:not(.lab-frame), .auth-shell > * { position: relative; z-index: 1; }
+.app-shell > .lab-frame { position: fixed !important; inset: 0 !important; pointer-events: none !important; }
+.app-shell > .lab-frame-bg { z-index: 0 !important; }
+.app-shell > .lab-frame-fg { z-index: 8 !important; }
 .lab-bg { display: none; }
 
 .top {
@@ -264,9 +267,12 @@ body.app-shell > .lab-frame {
   grid-row: 1;
   position: fixed;
   inset: 0;
-  z-index: 0;
   pointer-events: none;
 }
+body.app-shell > .lab-frame-bg { z-index: 0; }
+body.app-shell > .lab-frame-fg { z-index: 8; }
+body.app-shell > .sidebar { z-index: 20; }
+body.app-shell > .app-main { z-index: 1; }
 body.app-shell > .sidebar {
   grid-column: 1;
   grid-row: 1;
@@ -965,8 +971,8 @@ body.exact-ref::before {
   background: url("/art/lab/capsule-right.png") center / contain no-repeat;
   opacity: 0.5;
 }
-body.exact-ref .app-shell > *,
-body.exact-ref.app-shell > * { position: relative; z-index: 1; }
+body.exact-ref .app-shell > *:not(.lab-frame),
+body.exact-ref.app-shell > *:not(.lab-frame) { position: relative; z-index: 1; }
 body.exact-ref .sidebar {
   background:
     linear-gradient(180deg, rgba(6,18,26,0.98), rgba(2,8,13,0.98)),
@@ -1831,3 +1837,283 @@ body.exact-ref .sidebar-brand { padding-bottom: 0.45rem !important; }
 .home-dense .rick-orch-ref .card-line { margin: 0.15rem 0 !important; font-size: 0.8rem; }
 .home-dense .cap-pills { margin: 0.35rem 0 !important; }
 .home-dense .orch-sub { font-size: 0.7rem !important; }
+
+/* ===== Exact-reference V4 — composition lock ===== */
+body.exact-ref {
+  --sidebar-w: 200px;
+}
+body.exact-ref .main {
+  padding: 0.45rem 0.65rem 5.5rem !important;
+  max-width: none !important;
+}
+.home-dense.home-exact-ref .ref-layout {
+  grid-template-columns: minmax(0, 1fr) 400px !important;
+  gap: 10px !important;
+}
+.home-dense .ref-main,
+.home-dense .ref-right {
+  gap: 10px !important;
+}
+
+/* Tall lab header 75–95px */
+.lab-header-v4.lab-header-shell {
+  min-height: 88px !important;
+  height: auto !important;
+  padding: 0.5rem 0.75rem !important;
+  align-items: center !important;
+}
+.lab-header-art {
+  height: 120px !important;
+  opacity: 0.92 !important;
+  background:
+    linear-gradient(180deg, rgba(2,8,13,0.0), rgba(2,8,13,0.55) 70%, rgba(2,8,13,0.92)),
+    url("/art/lab/header-v4.png") center top / cover no-repeat !important;
+  mask-image: linear-gradient(180deg, black 60%, transparent 100%) !important;
+}
+
+/* Foreground desk 60–85px */
+.lab-desk-art {
+  height: 78px !important;
+  opacity: 1 !important;
+  z-index: 4 !important;
+  background:
+    linear-gradient(0deg, rgba(2,8,13,0.05), rgba(2,8,13,0.35) 45%, rgba(2,8,13,0.85)),
+    url("/art/lab/desk-v4.png") center bottom / cover no-repeat !important;
+  mask-image: none !important;
+  border-top: 1px solid rgba(33,235,255,0.18);
+  box-shadow: 0 -12px 40px rgba(0,0,0,0.55);
+}
+.lab-flask {
+  width: 170px !important;
+  height: 190px !important;
+  bottom: 18px !important;
+  left: calc(var(--sidebar-w) + 2px) !important;
+  opacity: 0.95 !important;
+  z-index: 5 !important;
+  filter: drop-shadow(0 0 16px rgba(66,255,134,0.45));
+}
+.lab-chamber {
+  width: 140px !important;
+  top: 100px !important;
+  bottom: 70px !important;
+  opacity: 0.72 !important;
+  z-index: 2 !important;
+  filter: drop-shadow(0 0 18px rgba(66,255,134,0.35));
+}
+.lab-sticky {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #1a1208;
+  background: #ffe566;
+  padding: 0.35rem 0.45rem;
+  width: 78px;
+  box-shadow: 2px 3px 0 rgba(0,0,0,0.35);
+  transform: rotate(-6deg);
+  line-height: 1.2;
+}
+.lab-sticky-left {
+  left: calc(var(--sidebar-w) + 120px);
+  bottom: 88px;
+}
+.lab-sticky-right {
+  right: 48px;
+  bottom: 100px;
+  transform: rotate(7deg);
+  background: #fff3a0;
+}
+.lab-edge-left {
+  width: 56px !important;
+  background: linear-gradient(90deg, rgba(66,255,134,0.18), transparent) !important;
+}
+.lab-edge-right {
+  width: 70px !important;
+  background: linear-gradient(270deg, rgba(33,235,255,0.2), transparent) !important;
+}
+
+/* Compact KPI */
+.home-dense .kpi-ref {
+  gap: 8px !important;
+  margin: 0 0 8px !important;
+}
+.home-dense .kpi-instrument {
+  padding: 0.4rem 0.45rem 0.3rem !important;
+  min-height: 0 !important;
+}
+.home-dense .kpi-instrument .n {
+  font-size: 1.25rem !important;
+  margin: 0 !important;
+  line-height: 1.1;
+}
+.home-dense .kpi-instrument .label {
+  margin: 0 0 0.15rem !important;
+  font-size: 0.58rem !important;
+}
+.home-dense .kpi-instrument .note {
+  margin: 0.1rem 0 0 !important;
+  font-size: 0.68rem !important;
+}
+.home-dense .kpi-instrument .spark {
+  height: 10px !important;
+  margin-top: 0.2rem !important;
+}
+.home-dense .kpi-ico {
+  font-size: 0.95rem !important;
+  top: 0.35rem !important;
+  right: 0.4rem !important;
+}
+
+/* Orchestration machine */
+.orch-panel {
+  padding: 0.45rem 0.55rem 0.55rem !important;
+  overflow: hidden;
+}
+.orch-machine {
+  position: relative;
+  border-radius: 12px;
+  padding: 0.25rem 0.25rem 0.35rem;
+  background:
+    radial-gradient(600px 120px at 50% 55%, rgba(66,255,134,0.12), transparent 70%),
+    linear-gradient(180deg, rgba(2,8,13,0.2), rgba(5,24,34,0.75));
+  border: 1px solid rgba(66,255,134,0.22);
+  box-shadow: inset 0 0 40px rgba(33,235,255,0.06);
+}
+.orch-floor {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  bottom: 8%;
+  height: 28%;
+  border-radius: 40% / 50%;
+  background: radial-gradient(ellipse at center, rgba(33,235,255,0.18), transparent 70%);
+  filter: blur(2px);
+  z-index: 0;
+  pointer-events: none;
+}
+.orch-rail { min-height: 250px !important; }
+.orch-beam {
+  top: 48% !important;
+  height: 40px !important;
+  z-index: 0 !important;
+}
+.orch-cards { gap: 6px !important; }
+.orch-card {
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+  padding: 0.15rem 0.15rem 0.35rem !important;
+}
+.orch-card:hover,
+.orch-card.active-agent {
+  border-color: var(--border-green) !important;
+  background: rgba(2,8,13,0.45) !important;
+  box-shadow: 0 0 22px rgba(66,255,134,0.25) !important;
+}
+.orch-art {
+  width: 180px !important;
+  height: 180px !important;
+  filter: drop-shadow(0 0 22px var(--glow-cyan)) drop-shadow(0 10px 16px rgba(0,0,0,0.55)) !important;
+}
+.orch-bot {
+  width: 180px !important;
+  height: 180px !important;
+}
+.orch-card .name { font-size: 0.72rem !important; margin-top: 0.1rem; }
+.orch-card .role { font-size: 0.58rem !important; }
+.orch-meta { font-size: 0.55rem !important; color: var(--muted); }
+.orch-head { margin-bottom: 0.25rem !important; }
+.orch-panel h2 { margin: 0 !important; font-size: 0.82rem !important; }
+
+/* Right column density */
+.home-dense .ref-right {
+  width: 100%;
+}
+.home-dense .rick-orch-ref {
+  padding: 0.4rem 0.5rem 0.5rem !important;
+}
+.home-dense .rick-portrait {
+  max-width: 100% !important;
+}
+.home-dense .rick-portrait img,
+.home-dense .rick-orch-ref .rick-art {
+  max-height: 250px !important;
+  width: 100% !important;
+  box-shadow: 0 0 42px var(--glow-ok), 0 0 0 2px rgba(66,255,134,0.35) !important;
+}
+.home-dense .compact-card {
+  padding: 0.4rem 0.5rem !important;
+}
+.home-dense .workflow-instrument {
+  grid-template-columns: 92px 1fr !important;
+  gap: 0.4rem !important;
+}
+.home-dense .workflow-donut {
+  width: 92px !important;
+  height: 92px !important;
+}
+.home-dense .qa-btn {
+  padding: 0.55rem 0.3rem !important;
+  min-height: 38px;
+}
+.home-dense .ref-bottom-row {
+  grid-template-columns: 1.1fr 0.9fr !important;
+  gap: 10px !important;
+}
+.home-dense .tasks-panel,
+.home-dense .activity-panel {
+  min-height: 130px !important;
+  padding: 0.45rem 0.55rem !important;
+}
+.home-dense .empty-sci {
+  min-height: 100px !important;
+  padding: 0.75rem 0.5rem !important;
+}
+.home-more { margin-top: 0.55rem !important; }
+
+/* Sidebar tighter */
+body.exact-ref .sidebar {
+  width: var(--sidebar-w) !important;
+  padding: 0.55rem 0.4rem 0.55rem !important;
+}
+body.exact-ref .nav-link {
+  padding: 0.28rem 0.4rem !important;
+  font-size: 0.74rem !important;
+}
+body.exact-ref .nav-group-label {
+  margin: 0.28rem 0.35rem 0.12rem !important;
+  font-size: 0.55rem !important;
+}
+body.exact-ref .sidebar-brand {
+  padding: 0.2rem 0.3rem 0.45rem !important;
+}
+
+@media (max-height: 900px) {
+  .lab-desk-art { height: 58px !important; }
+  .lab-sticky { display: none; }
+}
+@media (max-width: 1400px) {
+  .orch-art, .orch-bot { width: 140px !important; height: 140px !important; }
+  .home-dense.home-exact-ref .ref-layout {
+    grid-template-columns: minmax(0, 1fr) 340px !important;
+  }
+}
+
+/* V4b — foreground lab above main, clear desk band */
+body.exact-ref .main { padding-bottom: 6.25rem !important; }
+.lab-frame-fg .lab-desk-art {
+  height: 82px !important;
+  opacity: 1 !important;
+  z-index: 1;
+}
+.lab-frame-fg .lab-flask { z-index: 2; opacity: 1 !important; }
+.lab-frame-fg .lab-chamber { z-index: 1; opacity: 0.8 !important; }
+.lab-frame-fg .lab-sticky { z-index: 3; }
+.lab-header-art {
+  height: 140px !important;
+  opacity: 0.95 !important;
+}
+/* make orch beam more visible through cards */
+.orch-beam { opacity: 1 !important; filter: drop-shadow(0 0 10px rgba(66,255,134,0.8)); }
+.orch-card { background: rgba(2,8,13,0.25) !important; }

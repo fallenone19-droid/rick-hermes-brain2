@@ -266,29 +266,31 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     orchAgents = [...orchAgents, ...extra].slice(0, 5);
   }
   const orchHtml = orchAgents.length
-    ? `<div class="orch-rail">
-        <div class="orch-beam" aria-hidden="true"><img class="orch-line" src="/art/lab/orch-line.svg" alt=""/></div>
-        <div class="orch-cards">
-        ${orchAgents
-          .map((a, idx) => {
-            const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
-            const active = /WORKING|QUEUED|ACTIVE/i.test(String(st));
-            const statusLabel = active
-              ? String(st)
-              : /HEALTHY|READY|REGISTERED/i.test(String(st))
-                ? "IDLE"
-                : String(st);
-            return `<a class="orch-card${active ? " active-agent" : ""}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}" data-node="${idx}">
-              <span class="orch-node" aria-hidden="true"></span>
-              <div class="orch-art">${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 148, height: 148, className: "agent-art orch-bot" })}</div>
-              <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
-              <span class="role">${escapeHtml(a.ROLE || "")}</span>
-              ${badge(statusLabel, active ? "ok" : "neutral")}
-              <span class="orch-meta">${escapeHtml(RICK_CHAT_MODEL || "NO DATA")}</span>
-              <span class="orch-task">${active ? "ACTIVE" : "NO ACTIVE TASK"}</span>
-            </a>`;
-          })
-          .join("")}
+    ? `<div class="orch-machine">
+        <div class="orch-rail">
+          <div class="orch-beam" aria-hidden="true"><img class="orch-line" src="/art/lab/orch-line.svg" alt=""/></div>
+          <div class="orch-floor" aria-hidden="true"></div>
+          <div class="orch-cards">
+          ${orchAgents
+            .map((a, idx) => {
+              const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
+              const active = /WORKING|QUEUED|ACTIVE/i.test(String(st));
+              const statusLabel = active
+                ? String(st)
+                : /HEALTHY|READY|REGISTERED/i.test(String(st))
+                  ? "IDLE"
+                  : String(st);
+              return `<a class="orch-card${active ? " active-agent" : ""}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}" data-node="${idx}">
+                <span class="orch-node" aria-hidden="true"></span>
+                <div class="orch-art">${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 180, height: 180, className: "agent-art orch-bot" })}</div>
+                <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
+                <span class="role">${escapeHtml(a.ROLE || "")}</span>
+                ${badge(statusLabel, active ? "ok" : "neutral")}
+                <span class="orch-meta">${escapeHtml(RICK_CHAT_MODEL || "NO DATA")}</span>
+              </a>`;
+            })
+            .join("")}
+          </div>
         </div>
       </div>`
     : `<p class="empty-state">WAITING · registry not loaded</p>`;
@@ -430,7 +432,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
         <div class="orch-head">
           <div>
             <h2>AGENT ORCHESTRATION</h2>
-            <p class="lede orch-sub">A team of specialists · ${agentTotal} permanent · authority NONE · no fabricated work</p>
+            <p class="lede orch-sub">${agentTotal} specialists · authority NONE</p>
           </div>
           <div class="orch-actions">
             <a class="btn" href="/multi-ai?view=live">View workflow map</a>
