@@ -83,21 +83,34 @@ export function rickThumbSrc() {
  */
 export function labDecorHtml() {
   const base = "/art/exact-reference";
-  return `<div class="lab-frame lab-frame-bg" aria-hidden="true">
-    <div class="lab-header-art" style="background-image:url('${base}/01-header-lab.webp')"></div>
-    <div class="lab-left-frame" style="background-image:url('${base}/03-left-lab-frame.webp')"></div>
-    <div class="lab-right-frame" style="background-image:url('${base}/04-right-lab-frame.webp')"></div>
+  // Inline critical overrides so exact-reference art wins over older !important lab CSS.
+  return `<style id="exact-ref-v5-art">
+body.exact-ref-v5 .lab-header-art{background-image:linear-gradient(180deg,rgba(2,8,13,.05),rgba(2,8,13,.55) 70%,rgba(2,8,13,.92)),url("${base}/01-header-lab.webp")!important;background-size:cover!important;background-position:center top!important}
+body.exact-ref-v5 .lab-desk-art{background-image:linear-gradient(0deg,rgba(2,8,13,.02),rgba(2,8,13,.28) 40%,rgba(2,8,13,.72)),url("${base}/05-bottom-desk.webp")!important;background-size:cover!important;background-position:center bottom!important}
+body.exact-ref-v5 .lab-chamber{background-image:url("${base}/07-science-chamber.webp")!important;background-size:contain!important;background-position:right center!important;background-repeat:no-repeat!important}
+body.exact-ref-v5 .lab-left-frame{background-image:url("${base}/03-left-lab-frame.webp")!important}
+body.exact-ref-v5 .lab-right-frame{background-image:url("${base}/04-right-lab-frame.webp")!important}
+body.exact-ref-v5 .lab-mug{background-image:url("${base}/10-mug.webp")!important}
+body.exact-ref-v5 .lab-pizza{background-image:url("${base}/11-pizza.webp")!important}
+body.exact-ref-v5 .lab-blueprint{background-image:url("${base}/12-blueprint-desk.webp")!important}
+body.exact-ref-v5 .lab-sticky-left{background-image:url("${base}/08-sticky-good-ideas.webp")!important}
+body.exact-ref-v5 .lab-sticky-right{background-image:url("${base}/09-sticky-portals.webp")!important}
+</style>
+<div class="lab-frame lab-frame-bg" aria-hidden="true">
+    <div class="lab-header-art"></div>
+    <div class="lab-left-frame"></div>
+    <div class="lab-right-frame"></div>
     <div class="lab-edge-glow lab-edge-left"></div>
     <div class="lab-edge-glow lab-edge-right"></div>
   </div>
   <div class="lab-frame lab-frame-fg" aria-hidden="true">
-    <div class="lab-desk-art" style="background-image:url('${base}/05-bottom-desk.webp')"></div>
-    <div class="lab-prop lab-mug" style="background-image:url('${base}/10-mug.webp')"></div>
-    <div class="lab-prop lab-pizza" style="background-image:url('${base}/11-pizza.webp')"></div>
-    <div class="lab-prop lab-blueprint" style="background-image:url('${base}/12-blueprint-desk.webp')"></div>
-    <div class="lab-chamber" style="background-image:url('${base}/07-science-chamber.webp')"></div>
-    <div class="lab-sticky lab-sticky-left" style="background-image:url('${base}/08-sticky-good-ideas.webp')"></div>
-    <div class="lab-sticky lab-sticky-right" style="background-image:url('${base}/09-sticky-portals.webp')"></div>
+    <div class="lab-desk-art"></div>
+    <div class="lab-prop lab-mug"></div>
+    <div class="lab-prop lab-pizza"></div>
+    <div class="lab-prop lab-blueprint"></div>
+    <div class="lab-chamber"></div>
+    <div class="lab-sticky lab-sticky-left"></div>
+    <div class="lab-sticky lab-sticky-right"></div>
   </div>`;
 }
 
