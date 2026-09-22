@@ -1144,7 +1144,17 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === "/api/health" && method === "GET") {
-    send(res, 200, { ok: true, service: "rick-control-center", stage: 3 });
+    // Loopback-safe read-only health for desktop supervisor / ops probes.
+    // No secrets, no tenant data, no auth bypass.
+    send(res, 200, {
+      ok: true,
+      status: "ok",
+      service: "rick-control-center",
+      stage: 3,
+      version: "1.0.0",
+      host: HOST,
+      port: PORT,
+    });
     return;
   }
 

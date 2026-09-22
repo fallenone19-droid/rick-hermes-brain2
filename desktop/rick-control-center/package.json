@@ -1,0 +1,74 @@
+{
+  "name": "rick-control-center-desktop",
+  "productName": "Rick Control Center",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop shell for the canonical Rick Control Center",
+  "author": "OMNI / Rick",
+  "license": "UNLICENSED",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "desktop:dev": "electron .",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "fetch-node-runtime": "node scripts/fetch-node-runtime.mjs",
+    "desktop:package:win": "npm run fetch-node-runtime && electron-builder --win nsis --x64",
+    "desktop:pack:dir": "npm run fetch-node-runtime && electron-builder --win dir --x64"
+  },
+  "build": {
+    "appId": "com.omni.rick.controlcenter",
+    "productName": "Rick Control Center",
+    "copyright": "Copyright OMNI / Rick",
+    "directories": {
+      "output": "dist",
+      "buildResources": "resources"
+    },
+    "files": [
+      "src/**/*",
+      "ui/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/node-linux",
+        "to": "node-linux",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "resources/icons",
+        "to": "icons",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "resources/icons/icon.png",
+      "artifactName": "Rick-Control-Center-Setup-${version}.${ext}",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Rick Control Center",
+      "uninstallDisplayName": "Rick Control Center"
+    }
+  },
+  "devDependencies": {
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

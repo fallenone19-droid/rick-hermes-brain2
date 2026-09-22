@@ -93,3 +93,10 @@ control-deck/.env
 control-deck/**/*.db
 control-deck/**/*.db-*
 .hermes/development/reviews/
+
+# Rick Windows Desktop App Stage 1 — build artifacts / private Node tarball
+desktop/rick-control-center/node_modules/
+desktop/rick-control-center/dist/
+desktop/rick-control-center/resources/node-linux/*.tar.xz
+desktop/rick-control-center/resources/node-linux/*.tar.gz
+desktop/rick-control-center/resources/node-linux/NODE_RUNTIME_MANIFEST.json

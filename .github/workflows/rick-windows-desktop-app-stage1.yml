@@ -1,0 +1,51 @@
+name: Rick Windows Desktop App — Stage 1 package (manual)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "desktop/rick-control-center/**"
+      - ".github/workflows/rick-windows-desktop-app-stage1.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package-windows:
+    name: Build Windows installer artifact
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop/rick-control-center
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.2"
+
+      - name: Install desktop package deps
+        run: npm install
+
+      - name: Fetch pinned Linux Node runtime (SHA-256 verified)
+        run: npm run fetch-node-runtime
+
+      - name: Run desktop unit tests
+        run: npm test
+
+      - name: Package Windows NSIS installer (unsigned)
+        run: npx electron-builder --win nsis --x64
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rick-control-center-windows-setup
+          path: desktop/rick-control-center/dist/Rick-Control-Center-Setup-*.exe
+          if-no-files-found: error
+
+      # CODE_SIGNING = NOT_CONFIGURED — SmartScreen may warn on unsigned builds.
+      # No release publish. No signing secrets.

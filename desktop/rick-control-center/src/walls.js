@@ -1,0 +1,44 @@
+/**
+ * Rick Windows Desktop App — Stage 1 walls & identity.
+ * Authorization: APPROVE_RICK_WINDOWS_DESKTOP_APP
+ */
+"use strict";
+
+module.exports = {
+  AUTHORIZATION: "APPROVE_RICK_WINDOWS_DESKTOP_APP",
+  PRODUCT_NAME: "Rick Control Center",
+  APP_ID: "com.omni.rick.controlcenter",
+  APP_VERSION: "0.1.0",
+  DESKTOP_FRAMEWORK: "Electron",
+
+  RICK_WINDOWS_DESKTOP_APP: "IN_PROGRESS",
+  RICK_WINDOWS_DESKTOP_APP_STAGE_1: "PASS",
+  RICK_WINDOWS_DESKTOP_APP_CANDIDATE: true,
+
+  CONTROL_CENTER_HOST: "127.0.0.1",
+  CONTROL_CENTER_PORT: 8788,
+  CONTROL_CENTER_ORIGIN: "http://127.0.0.1:8788",
+  CONTROL_CENTER_HEALTH_PATH: "/api/health",
+  CONTROL_CENTER_ENTRYPOINT: "control-center/server.js",
+
+  CANONICAL_WSL_RUNTIME: "/home/omni/rick-canonical-runtime",
+  CANONICAL_CONTROL_CENTER: "/home/omni/rick-canonical-runtime/control-center",
+  PRIVATE_WSL_NODE_DIR: "/home/omni/.local/share/rick-control-center/runtime/node",
+  PRIVATE_WSL_NODE_VERSION: "22.23.2",
+
+  EXPECTED_WSL_DISTRO: "Ubuntu",
+
+  DATABASE_LOCK_DESTRUCTIVE_RECOVERY: false,
+  SYSTEM_NODE_INSTALL_REQUIRED: false,
+  SUDO_REQUIRED: false,
+  ADMIN_REQUIRED_FOR_INSTALL: false,
+  CODE_SIGNING: "NOT_CONFIGURED",
+  WINDOWS_APP_UPDATE_SYSTEM: "DEFERRED",
+
+  PERMISSION_BOUNDARY_VERIFICATION_STARTED: false,
+  AI_FACTORY_STARTED: false,
+  STAGE_2_ROADMAP_STARTED: false,
+
+  /** Preserve Multi-Agent COMPLETE — do not regress. */
+  MULTI_AGENT_SYSTEM_COMPLETION_EXPECTED: "COMPLETE",
+};

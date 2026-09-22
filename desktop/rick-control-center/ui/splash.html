@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rick Control Center</title>
+  <link rel="stylesheet" href="./splash.css" />
+</head>
+<body>
+  <main class="shell">
+    <p class="brand">Rick</p>
+    <h1>Control Center</h1>
+    <p id="phase" class="phase">Starting Rick…</p>
+    <div id="error" class="error hidden" role="alert">
+      <p id="error-msg"></p>
+      <button type="button" id="toggle-tech">Show technical details</button>
+      <pre id="tech" class="tech hidden"></pre>
+      <button type="button" id="copy-diag">Copy diagnostics</button>
+    </div>
+  </main>
+  <script src="./splash.js"></script>
+</body>
+</html>

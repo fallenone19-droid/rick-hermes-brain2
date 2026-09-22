@@ -1,0 +1,6 @@
+# Private Linux Node runtime tarball (downloaded at package time; never commit)
+desktop/rick-control-center/resources/node-linux/*.tar.xz
+desktop/rick-control-center/resources/node-linux/*.tar.gz
+desktop/rick-control-center/resources/node-linux/NODE_RUNTIME_MANIFEST.json
+desktop/rick-control-center/dist/
+desktop/rick-control-center/node_modules/

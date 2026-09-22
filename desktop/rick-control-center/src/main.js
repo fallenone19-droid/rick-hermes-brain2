@@ -1,0 +1,433 @@
+/**
+ * Electron main process — secure shell around canonical Control Center.
+ * Authorization: APPROVE_RICK_WINDOWS_DESKTOP_APP
+ */
+"use strict";
+
+const path = require("node:path");
+const http = require("node:http");
+const { spawn } = require("node:child_process");
+const { pathToFileURL } = require("node:url");
+
+const walls = require("./walls");
+const { createLogger } = require("./logging");
+const { parseWslListOutput, validateCanonicalPaths, buildWslListCommand, buildWslExecCommand } = require("./wsl");
+const {
+  buildProvisionCommand,
+  buildBackendStartCommand,
+  privateNodeBinary,
+  packagedNodeResourceRel,
+  NODE_TARBALL,
+} = require("./node-runtime");
+const { fetchHealth, waitForHealth, healthUrl } = require("./health");
+const { classifyPortState } = require("./port");
+const { classifySqliteError } = require("./sqlite-errors");
+const { classifyNavigation } = require("./navigation");
+const {
+  initialSupervisorState,
+  transition,
+  shutdownPlan,
+} = require("./backend-supervisor");
+const { buildDiagnostics } = require("./diagnostics");
+
+let app;
+let BrowserWindow;
+let shell;
+let dialog;
+
+try {
+  ({ app, BrowserWindow, shell, dialog } = require("electron"));
+} catch {
+  // Unit tests import helpers without Electron installed in some environments.
+}
+
+const logger = createLogger();
+let mainWindow = null;
+let splashWindow = null;
+let supervisor = initialSupervisorState();
+let backendChild = null;
+const gotTheLock = app ? app.requestSingleInstanceLock() : true;
+
+function splashHtmlPath() {
+  return path.join(__dirname, "..", "ui", "splash.html");
+}
+
+function sendSplash(payload) {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.webContents.send("rick-desktop:status", payload);
+  }
+}
+
+function createSplash() {
+  splashWindow = new BrowserWindow({
+    width: 520,
+    height: 360,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: walls.PRODUCT_NAME,
+    show: true,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  splashWindow.loadFile(splashHtmlPath());
+}
+
+function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1024,
+    minHeight: 700,
+    title: walls.PRODUCT_NAME,
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    const cls = classifyNavigation(url);
+    if (cls.openExternal && shell) {
+      shell.openExternal(url);
+    }
+    return { action: "deny" };
+  });
+
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    const cls = classifyNavigation(url);
+    if (!cls.allow) {
+      event.preventDefault();
+      if (cls.openExternal && shell) shell.openExternal(url);
+    }
+  });
+
+  mainWindow.loadURL(walls.CONTROL_CENTER_ORIGIN);
+  mainWindow.once("ready-to-show", () => {
+    mainWindow.show();
+    if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
+  });
+}
+
+function runCmd(exe, args, opts = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(exe, args, {
+      windowsHide: true,
+      shell: false,
+      ...opts,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout?.on("data", (d) => (stdout += d.toString()));
+    child.stderr?.on("data", (d) => (stderr += d.toString()));
+    child.on("error", (err) => resolve({ code: 1, stdout, stderr: String(err), error: err }));
+    child.on("close", (code) => resolve({ code: code ?? 1, stdout, stderr }));
+  });
+}
+
+function probePortListening() {
+  return new Promise((resolve) => {
+    const req = http.get(
+      { host: walls.CONTROL_CENTER_HOST, port: walls.CONTROL_CENTER_PORT, path: "/", timeout: 800 },
+      (res) => {
+        res.resume();
+        resolve(true);
+      },
+    );
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function ensureWsl() {
+  sendSplash({ phase: "Checking WSL…" });
+  const list = buildWslListCommand();
+  const res = await runCmd(list.exe, list.args);
+  const parsed = parseWslListOutput(res.stdout || res.stderr || "");
+  if (!parsed.WSL_AVAILABLE) {
+    return { ok: false, code: "WSL_UNAVAILABLE", parsed };
+  }
+  if (!parsed.UBUNTU_AVAILABLE) {
+    return { ok: false, code: "UBUNTU_UNAVAILABLE", parsed };
+  }
+  return { ok: true, distro: parsed.ubuntu.name, parsed };
+}
+
+async function ensureRuntime(distro) {
+  sendSplash({ phase: "Checking Rick runtime…" });
+  const paths = validateCanonicalPaths();
+  if (!paths.ok) return { ok: false, code: "RUNTIME_PATH_INVALID", paths };
+  const probe = buildWslExecCommand(
+    distro,
+    `test -f '${walls.CANONICAL_CONTROL_CENTER}/server.js' && echo RICK_RUNTIME_OK || echo RICK_RUNTIME_MISSING`,
+  );
+  const res = await runCmd(probe.exe, probe.args);
+  const out = `${res.stdout || ""}${res.stderr || ""}`;
+  if (!/RICK_RUNTIME_OK/.test(out)) {
+    return { ok: false, code: "RICK_RUNTIME_NOT_FOUND", out };
+  }
+  return { ok: true };
+}
+
+function windowsPathToWsl(winPath) {
+  // C:\foo\bar -> /mnt/c/foo/bar
+  const m = String(winPath).replace(/\//g, "\\").match(/^([A-Za-z]):\\(.*)$/);
+  if (!m) return winPath.replace(/\\/g, "/");
+  return `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}`;
+}
+
+async function ensurePrivateNode(distro) {
+  sendSplash({ phase: "Preparing private Linux Node…" });
+  const resource = path.join(process.resourcesPath || path.join(__dirname, ".."), "node-linux", NODE_TARBALL);
+  const alt = path.join(__dirname, "..", packagedNodeResourceRel());
+  const tarball = require("node:fs").existsSync(resource) ? resource : alt;
+  if (!require("node:fs").existsSync(tarball)) {
+    // Dev mode: try using already-provisioned private node only
+    const check = buildWslExecCommand(distro, `test -x '${privateNodeBinary()}' && '${privateNodeBinary()}' -v || echo NODE_MISSING`);
+    const res = await runCmd(check.exe, check.args);
+    if (/v22\./.test(res.stdout || "")) {
+      return { ok: true, version: (res.stdout || "").trim(), provisioned: false };
+    }
+    return {
+      ok: false,
+      code: "PRIVATE_NODE_RESOURCE_MISSING",
+      userMessage:
+        "Private Linux Node runtime package is missing from the app resources. Rebuild/package the desktop app (fetch-node-runtime).",
+    };
+  }
+  const unixTar = windowsPathToWsl(tarball);
+  const prov = buildProvisionCommand(distro, unixTar);
+  const res = await runCmd(prov.exe, prov.args);
+  const ver = `${res.stdout || ""}${res.stderr || ""}`.trim();
+  if (!/v22\.23\.2/.test(ver) && res.code !== 0) {
+    return { ok: false, code: "NODE_PROVISION_FAILED", details: ver || res.stderr };
+  }
+  return { ok: true, version: ver.split("\n").pop(), provisioned: true };
+}
+
+async function startBackend(distro) {
+  sendSplash({ phase: "Starting Control Center…" });
+  const cmd = buildBackendStartCommand(distro);
+  backendChild = spawn(cmd.exe, cmd.args, {
+    windowsHide: true,
+    shell: false,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stderrBuf = "";
+  backendChild.stderr?.on("data", (d) => {
+    stderrBuf += d.toString();
+    const cls = classifySqliteError(stderrBuf);
+    if (cls.kind === "SQLITE_LOCKED") {
+      logger.warn("sqlite_lock_detected", { redacted: true });
+    }
+  });
+  backendChild.on("exit", (code) => {
+    logger.info("backend_exit", { code });
+  });
+  supervisor = transition(supervisor, {
+    type: "BACKEND_SPAWNED",
+    pid: backendChild.pid,
+  });
+  return backendChild;
+}
+
+async function boot() {
+  sendSplash({ phase: "Starting Rick…" });
+  supervisor = transition(supervisor, { type: "ACQUIRE_SINGLE_INSTANCE" });
+
+  const listening = await probePortListening();
+  const health = listening ? await fetchHealth() : { healthy: false, code: "UNREACHABLE" };
+  const portInfo = { listening, health };
+  supervisor = transition(supervisor, { type: "CHECK_PORT", portInfo });
+  logger.info("port_check", { state: supervisor.state, port: classifyPortState(portInfo).state });
+
+  if (supervisor.state === "ATTACHING") {
+    sendSplash({ phase: "Ready" });
+    createMainWindow();
+    return;
+  }
+  if (supervisor.state === "ERROR") {
+    sendSplash({
+      phase: "Error",
+      errorCode: supervisor.errorCode,
+      userMessage: supervisor.userMessage,
+      technicalDetails: supervisor.technicalDetails,
+    });
+    return;
+  }
+
+  const wsl = await ensureWsl();
+  if (!wsl.ok) {
+    supervisor = transition(supervisor, {
+      type: "WSL_FAIL",
+      code: wsl.code,
+      userMessage:
+        wsl.code === "UBUNTU_UNAVAILABLE"
+          ? "Ubuntu WSL distro was not found."
+          : "WSL is unavailable on this PC.",
+      details: wsl.parsed,
+    });
+    sendSplash({
+      phase: "Error",
+      errorCode: supervisor.errorCode,
+      userMessage: supervisor.userMessage,
+    });
+    return;
+  }
+  supervisor = transition(supervisor, { type: "WSL_OK" });
+
+  const runtime = await ensureRuntime(wsl.distro);
+  if (!runtime.ok) {
+    supervisor = transition(supervisor, { type: "RUNTIME_MISSING" });
+    sendSplash({
+      phase: "Error",
+      errorCode: supervisor.errorCode,
+      userMessage: supervisor.userMessage,
+    });
+    return;
+  }
+  supervisor = transition(supervisor, { type: "RUNTIME_OK" });
+
+  const node = await ensurePrivateNode(wsl.distro);
+  if (!node.ok) {
+    supervisor = transition(supervisor, {
+      type: "WSL_FAIL",
+      code: node.code,
+      userMessage: node.userMessage || "Private Linux Node runtime failed.",
+      details: node.details,
+    });
+    sendSplash({
+      phase: "Error",
+      errorCode: node.code,
+      userMessage: node.userMessage,
+      technicalDetails: node.details,
+    });
+    return;
+  }
+  supervisor = transition(supervisor, { type: "NODE_READY" });
+
+  await startBackend(wsl.distro);
+  sendSplash({ phase: "Waiting for Rick…" });
+  const ready = await waitForHealth({ timeoutMs: 90_000 });
+  if (!ready.healthy) {
+    const lock = classifySqliteError(ready.last?.error || "");
+    if (lock.kind === "SQLITE_LOCKED") {
+      supervisor = transition(supervisor, {
+        type: "SQLITE_LOCK",
+        message: ready.last?.error,
+      });
+    } else {
+      supervisor = transition(supervisor, {
+        type: "HEALTH_TIMEOUT",
+        details: ready,
+      });
+    }
+    sendSplash({
+      phase: "Error",
+      errorCode: supervisor.errorCode,
+      userMessage: supervisor.userMessage,
+      technicalDetails: JSON.stringify(ready),
+    });
+    return;
+  }
+  supervisor = transition(supervisor, { type: "HEALTH_OK" });
+  sendSplash({ phase: "Ready" });
+  createMainWindow();
+}
+
+function wireIpc() {
+  const { ipcMain } = require("electron");
+  ipcMain.handle("rick-desktop:get-diagnostics", async () =>
+    buildDiagnostics({
+      backendState: supervisor.state,
+      launchedByApp: supervisor.launchedByApp,
+      healthState: healthUrl(),
+      wslAvailable: null,
+      ubuntuAvailable: null,
+    }),
+  );
+  ipcMain.handle("rick-desktop:copy-diagnostics", async () => {
+    const d = buildDiagnostics({
+      backendState: supervisor.state,
+      launchedByApp: supervisor.launchedByApp,
+    });
+    return JSON.stringify(d, null, 2);
+  });
+}
+
+async function main() {
+  if (!app) {
+    console.error("Electron not available");
+    process.exit(1);
+  }
+  if (!gotTheLock) {
+    app.quit();
+    return;
+  }
+  app.on("second-instance", () => {
+    const win = mainWindow || splashWindow;
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+
+  await app.whenReady();
+  wireIpc();
+  createSplash();
+  try {
+    await boot();
+  } catch (err) {
+    logger.error("boot_failed", { message: String(err && err.message) });
+    sendSplash({
+      phase: "Error",
+      errorCode: "BOOT_FAILED",
+      userMessage: "Rick Control Center failed to start.",
+      technicalDetails: String(err && err.stack ? err.stack : err),
+    });
+  }
+
+  app.on("before-quit", () => {
+    const plan = shutdownPlan(supervisor);
+    logger.info("shutdown_plan", plan);
+    if (plan.action === "SIGNAL_OWNED_CHILD" && backendChild && !backendChild.killed) {
+      try {
+        backendChild.kill("SIGTERM");
+      } catch {
+        /* ignore */
+      }
+    }
+  });
+}
+
+if (require.main === module && app) {
+  main();
+}
+
+module.exports = {
+  walls,
+  bootHelpers: {
+    parseWslListOutput,
+    validateCanonicalPaths,
+    classifyPortState,
+    classifySqliteError,
+    classifyNavigation,
+    shutdownPlan,
+    buildDiagnostics,
+    windowsPathToWsl,
+  },
+};
