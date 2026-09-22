@@ -3,6 +3,60 @@ import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
 import { NAV_GROUPS, isNavActive, navIconSvg, brandMarkSvg } from "./nav.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
+import { labDecorHtml } from "./art.js";
+import { listPermanentAgents } from "./multi-agent.js";
+import { listManagedTasks } from "./task-mgmt.js";
+import { buildSyncRepairView } from "./sync-components.js";
+
+function missionStatusHtml() {
+  let systemLabel = "UNKNOWN";
+  let systemKind = "warn";
+  let activeAgents = 0;
+  let agentTotal = 0;
+  let running = 0;
+  let chatStatus = "UNKNOWN";
+  try {
+    const chat = chatConnectionStatus();
+    chatStatus = chat.status || "UNKNOWN";
+    const agents = listPermanentAgents();
+    agentTotal = agents.length;
+    activeAgents = agents.filter((a) =>
+      /WORKING|QUEUED|ACTIVE/i.test(String(a.HEALTH_STATUS || a.DURABLE_STATE || "")),
+    ).length;
+    const tasks = listManagedTasks({});
+    running = tasks.filter((t) => t.workflowState === "WORKING").length;
+    const sync = buildSyncRepairView();
+    const comps = sync.components || [];
+    if (comps.some((c) => c.state === "ERROR" || c.state === "STALE")) {
+      systemLabel = "Needs Repair";
+      systemKind = "bad";
+    } else if (comps.length && comps.every((c) => c.state === "CURRENT")) {
+      systemLabel = "All Systems Operational";
+      systemKind = "ok";
+    } else if (chatStatus === "READY") {
+      systemLabel = "Runtime Ready";
+      systemKind = "ok";
+    } else {
+      systemLabel = String(sync.raw?.RUNTIME_STATUS || "UNKNOWN");
+      systemKind = "warn";
+    }
+  } catch {
+    /* keep UNKNOWN */
+  }
+  const dot =
+    systemKind === "ok" ? "ok" : systemKind === "bad" ? "bad" : "warn";
+  return `<div class="mission-status">
+    <p class="mission-status-title">MISSION STATUS</p>
+    <p class="mission-status-line"><span class="dot ${dot}"></span>${escapeHtml(systemLabel)}</p>
+    <div class="mission-kv">
+      <div><span>Runtime</span><strong>${escapeHtml(chatStatus)}</strong></div>
+      <div><span>Active agents</span><strong>${activeAgents}<small> / ${agentTotal || "—"}</small></strong></div>
+      <div><span>Running tasks</span><strong>${running}</strong></div>
+      <div><span>Memory</span><strong>NO DATA</strong></div>
+      <div><span>GPU</span><strong>NO DATA</strong></div>
+    </div>
+  </div>`;
+}
 
 export function layout({
   title,
@@ -28,6 +82,7 @@ export function layout({
           <div>
             <p class="brand">RICK</p>
             <p class="tag">AI COMMAND CENTER</p>
+            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
           </div>
         </div>
         ${NAV_GROUPS.map(
@@ -47,6 +102,7 @@ export function layout({
               .join("")}
           </div>`,
         ).join("")}
+        ${missionStatusHtml()}
         <form method="post" action="/logout" class="sidebar-signout">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <button type="submit" class="linkish">Sign out</button>
@@ -92,17 +148,25 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar">
+    ? `<header class="topbar lab-topbar">
         <button type="button" class="nav-toggle" id="nav-toggle" aria-label="Menu" aria-controls="sidebar">☰</button>
-        <div class="topbar-title">
-          <span class="topbar-crumb">Rick</span>
-          <span class="topbar-sep">/</span>
-          <span class="topbar-page">${escapeHtml(title)}</span>
+        <div class="lab-sign" aria-hidden="true">
+          <span class="lab-sign-text">AUTOMATE THE BORING STUFF. INVENT WEIRDER STUFF. — RICK</span>
         </div>
-        <form class="topbar-search" method="get" action="/chat" role="search">
-          <label class="sr-only" for="global-search">Search</label>
-          <input id="global-search" type="search" name="q" placeholder="Search Rick, tasks, projects, agents…" maxlength="200"/>
-        </form>
+        <div class="topbar-lab-select" title="Lab profile">
+          <span class="lab-pin">◎</span>
+          <div>
+            <strong>Garage Lab</strong>
+            <span class="badge ${chatKind === "ok" ? "ok" : "warn"}">${chatStatus === "READY" ? "Online" : escapeHtml(chatStatus)}</span>
+          </div>
+        </div>
+        <div class="topbar-profile">
+          <img class="topbar-rick-thumb" src="/art/rick/orchestrator.png" alt="" width="36" height="36"/>
+          <div>
+            <strong>RICK</strong>
+            <span>Chief Science Officer (Probably)</span>
+          </div>
+        </div>
         <div class="topbar-status">
           <span class="badge ${chatKind}">Rick ${escapeHtml(chatStatus)}</span>
           <span class="badge">${escapeHtml(modelLabel)}</span>
@@ -132,7 +196,7 @@ export function layout({
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-  <meta name="theme-color" content="#061018"/>
+  <meta name="theme-color" content="#02080d"/>
   <meta name="apple-mobile-web-app-capable" content="yes"/>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
   ${refreshMeta}
@@ -140,11 +204,15 @@ export function layout({
   <link rel="manifest" href="/manifest.webmanifest"/>
   <link rel="icon" href="/icons/icon.svg"/>
   <link rel="apple-touch-icon" href="/icons/icon.svg"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? "app-shell" : "auth-shell"}">
+<body class="${authed ? "app-shell exact-ref" : "auth-shell"}">
+  ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">
     ${topBar}
@@ -153,6 +221,14 @@ export function layout({
     <main class="main">
       ${body}
     </main>
+    ${
+      authed
+        ? `<footer class="lab-footer" aria-hidden="true">
+      <span>RICK AI COMMAND CENTER · REAL INTELLIGENCE FOR AN ABSURD WORLD</span>
+      <span>EXPERIMENT → AUTOMATE → ITERATE → BREAK THINGS → REPEAT</span>
+    </footer>`
+        : ""
+    }
   </div>
   ${
     authed

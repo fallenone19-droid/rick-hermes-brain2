@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordActivity } from "./activity.js";
 import { rickRoot } from "./env.js";
-import { agentAvatarSvg } from "./nav.js";
+import { agentArtImg } from "./art.js";
 
 export const MULTI_AGENT_SYSTEM_COMPLETION_STARTED = true;
 export const MULTI_AGENT_SYSTEM_COMPLETION = "COMPLETE";
@@ -327,9 +327,9 @@ export function multiAiPageHtml(opts = {}) {
         : state === "BLOCKED" || state === "WAITING"
           ? "warn"
           : "neutral";
-    return `<article class="agent-card">
+    return `<article class="agent-card agent-card-art">
       <div class="avatar-row">
-        ${agentAvatarSvg(a.SPECIALIST_ID, a.ROLE)}
+        ${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 72, height: 72, className: "agent-art card-bot" })}
         <div>
           <h3><a href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">${escapeHtml(a.DISPLAY_NAME)}</a></h3>
           <p class="role">${escapeHtml(a.ROLE)}</p>

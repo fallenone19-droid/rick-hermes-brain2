@@ -154,6 +154,10 @@ const MIME = {
   ".js": "application/javascript; charset=utf-8",
   ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
 };
 
 function staticFile(urlPath) {

@@ -1,11 +1,17 @@
 /**
- * Control Center UI Modernization Stage 1 — visual rework assertions.
+ * Control Center UI Modernization Stage 1 — exact-reference visual assertions.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { withTestServer, httpRequest, login } from "./helpers.js";
 import { NAV_GROUPS, brandMarkSvg, agentAvatarSvg } from "../lib/nav.js";
+import { agentArtSrc, rickArtImg } from "../lib/art.js";
 import { UNKNOWN_SYSTEM_STATE_COUNTS_AS_HEALTHY } from "../lib/modern-home.js";
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("control-center UI modernization Stage 1", () => {
   it("exposes Stage 1 command IA without dropping /multi-ai", () => {
@@ -30,6 +36,21 @@ describe("control-center UI modernization Stage 1", () => {
     );
     assert.match(brandMarkSvg(), /portalCore|brand-logo/);
     assert.match(agentAvatarSvg("forge", "software"), /agent-avatar/);
+    assert.match(agentArtSrc("scout"), /\/art\/agents\/scout\.png/);
+    assert.match(rickArtImg(), /\/art\/rick\/orchestrator\.png/);
+    for (const rel of [
+      "public/art/rick/orchestrator.png",
+      "public/art/agents/scout.png",
+      "public/art/agents/analyst.png",
+      "public/art/agents/forge.png",
+      "public/art/agents/navigator.png",
+      "public/art/agents/operations.png",
+      "public/art/families/memory.png",
+      "public/art/lab/desk-clean.png",
+      "public/art/lab/header-clean.png",
+    ]) {
+      assert.ok(existsSync(path.join(ROOT, rel)), `missing art ${rel}`);
+    }
   });
 
   it("serves futuristic shell and modernized key screens with truthful empty states", async () => {
@@ -43,22 +64,33 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(home.body, /command-hero|AI COMMAND CENTER/);
       assert.match(home.body, /Chat with Rick/);
       assert.match(home.body, /Agent orchestration|AGENT ORCHESTRATION/i);
+      assert.match(home.body, /home-exact-ref|orch-card|ref-layout/);
+      assert.match(home.body, /\/art\/rick\/orchestrator\.png|\/art\/agents\//);
+      assert.match(home.body, /MISSION STATUS/);
       assert.match(home.body, /NOT CONNECTED/);
       assert.match(home.body, /PARKED_HUMAN/);
       assert.match(home.body, /nav-link/);
       assert.match(home.body, /brand-logo|AI COMMAND CENTER/);
+      assert.doesNotMatch(home.body, /\b12\b.*active agents|98\.6%|247 tasks/i);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
+
+      const art = await httpRequest(base, "GET", "/art/rick/orchestrator.png", {
+        headers,
+      });
+      assert.equal(art.status, 200);
 
       const chat = await httpRequest(base, "GET", "/chat", { headers });
       assert.equal(chat.status, 200);
       assert.match(chat.body, /Chat with Rick/);
       assert.match(chat.body, /chat-flagship|chat-thread/);
+      assert.match(chat.body, /\/art\/rick\/orchestrator\.png/);
 
       const agents = await httpRequest(base, "GET", "/multi-ai", { headers });
       assert.equal(agents.status, 200);
       assert.match(agents.body, /Multi-AI Command Room|agent-grid|Agents/);
       assert.match(agents.body, /COMPLETE/);
       assert.match(agents.body, /view=grid|view=teams|view=live/);
+      assert.match(agents.body, /agent-card-art|\/art\//);
 
       const tasks = await httpRequest(base, "GET", "/tasks", { headers });
       assert.equal(tasks.status, 200);

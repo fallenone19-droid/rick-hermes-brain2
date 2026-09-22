@@ -229,8 +229,9 @@ export function chatWithRickPageHtml(opts = {}) {
       </form>
     </div>
     <aside class="chat-side" aria-label="Context">
-      <section class="dash-card">
-        <h2>Live context</h2>
+      <section class="dash-card rick-orch rick-orch-ref">
+        <h2>RICK | AI ORCHESTRATOR</h2>
+        <div class="rick-portrait"><img class="rick-art" src="/art/rick/orchestrator.png" alt="Rick" width="140" height="140"/></div>
         <p class="card-line"><span>Model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
         <p class="card-line"><span>Provider</span><strong>${escapeHtml(RICK_CHAT_PROVIDER)}</strong></p>
         <p class="card-line"><span>Runtime</span><strong>${escapeHtml(conn.status)}</strong></p>

@@ -1,28 +1,36 @@
 /**
- * Control Center UI — futuristic mission-control IA (PR #333 visual rework).
- * Routes preserved; presentation-only.
+ * Control Center UI — exact-reference visual IA (PR #333).
+ * Routes preserved; presentation-only. Reference labels mapped to real hrefs.
  */
+
+import { agentArtFamily } from "./art.js";
 
 /** @typedef {{ href: string, label: string, locked?: boolean, note?: string, icon?: string }} NavItem */
 /** @typedef {{ id: string, label: string, items: NavItem[] }} NavGroup */
 
+/**
+ * Primary nav mirrors the exact-reference silhouette.
+ * Labels like Dashboard / Workflows / Memory map onto existing routes.
+ * Canonical pages (Rick, Projects, Approvals, Business, System) remain reachable.
+ */
 export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
   {
-    id: "command",
-    label: "Command",
+    id: "mission",
+    label: "Mission",
     items: [
       { href: "/", label: "Command Center", icon: "home" },
-      { href: "/chat", label: "Rick", icon: "rick" },
+      { href: "/system", label: "Dashboard", icon: "system" },
+      { href: "/multi-ai", label: "Agents", icon: "agents", note: "COMPLETE — Finalization postmerge PASS" },
+      { href: "/tasks/command", label: "Workflows", icon: "command" },
       { href: "/tasks", label: "Tasks", icon: "tasks" },
       { href: "/projects", label: "Projects", icon: "projects" },
-      {
-        href: "/multi-ai",
-        label: "Agents",
-        icon: "agents",
-        locked: false,
-        note: "COMPLETE — Finalization postmerge PASS",
-      },
+      { href: "/chat", label: "Rick", icon: "rick" },
       { href: "/approvals", label: "Approvals", icon: "approvals" },
+      { href: "/activity", label: "Memory", icon: "activity" },
+      { href: "/reports", label: "Analytics", icon: "reports" },
+      { href: "/income", label: "Integrations", icon: "income" },
+      { href: "/runtime-sync", label: "Lab Equipment", icon: "health" },
+      { href: "/settings", label: "Settings", icon: "settings" },
     ],
   },
   {
@@ -93,20 +101,20 @@ export const EXTERNAL_RECOVERY_BOOTSTRAPPER =
 
 export const SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = "NO";
 
-/** Brand mark — original portal / neural AI insignia (not copyrighted characters). */
+/** Brand mark — original portal / neural AI insignia. */
 export function brandMarkSvg() {
-  return `<svg class="brand-logo" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+  return `<svg class="brand-logo" width="40" height="40" viewBox="0 0 36 36" aria-hidden="true">
     <defs>
       <radialGradient id="portalCore" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#39FF88"/>
-        <stop offset="55%" stop-color="#20E8F2"/>
-        <stop offset="100%" stop-color="#0B1722"/>
+        <stop offset="0%" stop-color="#42ff86"/>
+        <stop offset="55%" stop-color="#21ebff"/>
+        <stop offset="100%" stop-color="#02080d"/>
       </radialGradient>
     </defs>
-    <circle cx="18" cy="18" r="16" fill="#061018" stroke="rgba(32,232,242,0.45)" stroke-width="1.5"/>
-    <circle cx="18" cy="18" r="10" fill="none" stroke="#39FF88" stroke-width="1.2" opacity="0.85" class="portal-ring"/>
+    <circle cx="18" cy="18" r="16" fill="#06121a" stroke="rgba(33,235,255,0.55)" stroke-width="1.5"/>
+    <circle cx="18" cy="18" r="10" fill="none" stroke="#42ff86" stroke-width="1.4" opacity="0.9" class="portal-ring"/>
     <circle cx="18" cy="18" r="5.5" fill="url(#portalCore)"/>
-    <path d="M18 4v3.5M18 28.5V32M4 18h3.5M28.5 18H32" stroke="#20E8F2" stroke-width="1.2" opacity="0.7"/>
+    <path d="M18 4v3.5M18 28.5V32M4 18h3.5M28.5 18H32" stroke="#21ebff" stroke-width="1.3" opacity="0.85"/>
   </svg>`;
 }
 
@@ -139,63 +147,26 @@ export function navIconSvg(name) {
   return `<svg ${common}>${inner}</svg>`;
 }
 
-/** Original agent avatar families — not copyrighted character art. */
+/** Fallback SVG avatar (when art image unavailable). Prefer agentArtImg in pages. */
 export function agentAvatarSvg(specialistId, role = "") {
-  const id = String(specialistId || "").toLowerCase();
-  const r = String(role || "").toLowerCase();
-  let family = "ops";
-  if (/scout|analyst|prospector|performance|navigator/.test(id) || /research|analysis|planning/.test(r))
-    family = "research";
-  else if (/forge|inspector|diagnostician|finisher|operations/.test(id) || /software|qa|build|delivery|internal/.test(r))
-    family = "software";
-  else if (/author|scriptwriter|publisher|artist|director|editor|producer/.test(id) || /writ|media|creat|art/.test(r))
-    family = "creative";
-  else if (/strategist|marketer|automation|dispatcher/.test(id) || /business|market|strateg/.test(r))
-    family = "business";
-  else if (/sentry|sentinel|guardian|auditor/.test(id) || /secur|guard|audit/.test(r))
-    family = "security";
-  else if (/archivist|librarian|contextor|toolmaster|toolsmith|modelsmith|quartermaster/.test(id) || /memory|context|tool|model|archiv/.test(r))
-    family = "memory";
-
+  const family = agentArtFamily(specialistId, role);
   const hues = {
-    research: { a: "#39AFFF", b: "#20E8F2" },
-    software: { a: "#20E8F2", b: "#39FF88" },
-    creative: { a: "#A78BFA", b: "#20E8F2" },
-    business: { a: "#FFB84A", b: "#20E8F2" },
-    security: { a: "#39FF88", b: "#39AFFF" },
-    memory: { a: "#39AFFF", b: "#A78BFA" },
-    ops: { a: "#20E8F2", b: "#8FA8B9" },
+    research: { a: "#38aefb", b: "#21ebff" },
+    software: { a: "#21ebff", b: "#42ff86" },
+    creative: { a: "#A78BFA", b: "#21ebff" },
+    business: { a: "#ffc64a", b: "#21ebff" },
+    security: { a: "#42ff86", b: "#38aefb" },
+    memory: { a: "#38aefb", b: "#A78BFA" },
+    ops: { a: "#21ebff", b: "#8FA8B9" },
   };
   const c = hues[family] || hues.ops;
-  const shapes = {
-    research: `<circle cx="16" cy="12" r="5" fill="none" stroke="${c.a}" stroke-width="1.5"/><path d="M16 17v4M13 21h6" stroke="${c.b}"/><circle cx="16" cy="12" r="2" fill="${c.b}"/>`,
-    software: `<rect x="9" y="8" width="14" height="12" rx="2" fill="none" stroke="${c.a}"/><path d="M12 12h8M12 16h5" stroke="${c.b}"/><circle cx="22" cy="10" r="1.5" fill="${c.b}"/>`,
-    creative: `<path d="M16 7l3 6h-6l3-6z" fill="${c.a}" opacity="0.85"/><rect x="10" y="15" width="12" height="7" rx="1" fill="none" stroke="${c.b}"/>`,
-    business: `<path d="M8 22V12l8-5 8 5v10" fill="none" stroke="${c.a}"/><path d="M14 22v-6h4v6" stroke="${c.b}"/>`,
-    security: `<path d="M16 6l8 3v6c0 5-3.5 8-8 10-4.5-2-8-5-8-10V9l8-3z" fill="none" stroke="${c.a}"/><path d="M13 15l2 2 4-4" stroke="${c.b}"/>`,
-    memory: `<ellipse cx="16" cy="16" rx="8" ry="5" fill="none" stroke="${c.a}"/><ellipse cx="16" cy="13" rx="8" ry="5" fill="none" stroke="${c.b}"/><path d="M8 13v3M24 13v3" stroke="${c.a}"/>`,
-    ops: `<circle cx="16" cy="14" r="7" fill="none" stroke="${c.a}"/><circle cx="16" cy="14" r="3" fill="${c.b}" opacity="0.7"/>`,
-  };
   return `<svg class="agent-avatar" width="40" height="40" viewBox="0 0 32 32" aria-hidden="true">
-    <rect width="32" height="32" rx="10" fill="#061018" stroke="rgba(32,232,242,0.25)"/>
-    ${shapes[family] || shapes.ops}
+    <rect width="32" height="32" rx="10" fill="#06121a" stroke="rgba(33,235,255,0.35)"/>
+    <circle cx="16" cy="14" r="7" fill="none" stroke="${c.a}" stroke-width="1.5"/>
+    <circle cx="16" cy="14" r="3" fill="${c.b}" opacity="0.75"/>
   </svg>`;
 }
 
-/** Original Rick AI orchestrator mark — eccentric scientist silhouette, not TV likeness. */
 export function rickOrchestratorSvg() {
-  return `<svg class="rick-avatar" width="72" height="72" viewBox="0 0 72 72" aria-hidden="true">
-    <defs>
-      <radialGradient id="rickGlow" cx="50%" cy="40%" r="55%">
-        <stop offset="0%" stop-color="#39FF88" stop-opacity="0.55"/>
-        <stop offset="100%" stop-color="#061018" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-    <circle cx="36" cy="36" r="34" fill="url(#rickGlow)" stroke="rgba(32,232,242,0.35)"/>
-    <path d="M22 28c2-10 10-14 14-14s12 4 14 14c1 4-1 8-4 10l2 8c-4 2-8 3-12 3s-8-1-12-3l2-8c-3-2-5-6-4-10z" fill="#0D1B27" stroke="#20E8F2" stroke-width="1.4"/>
-    <path d="M26 18c2-6 6-9 10-9s8 3 10 9" fill="none" stroke="#39FF88" stroke-width="1.5"/>
-    <circle cx="30" cy="30" r="3" fill="#20E8F2"/><circle cx="42" cy="30" r="3" fill="#20E8F2"/>
-    <path d="M30 40c2 3 10 3 12 0" stroke="#39FF88" fill="none"/>
-    <path d="M18 34h6M48 34h6" stroke="#39AFFF" opacity="0.7"/>
-  </svg>`;
+  return `<img class="rick-avatar rick-art" src="/art/rick/orchestrator.png" alt="Rick AI Orchestrator" width="120" height="120" loading="lazy" decoding="async"/>`;
 }

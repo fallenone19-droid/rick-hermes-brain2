@@ -1,5 +1,6 @@
 /**
- * Futuristic Command Center Home — real data only; never fabricate metrics.
+ * Exact-reference Command Center Home — real data only; never fabricate metrics.
+ * Composition mirrors RICK_CONTROL_CENTER_EXACT_REFERENCE.png (13/60/27).
  */
 import { escapeHtml } from "./html.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -17,9 +18,9 @@ import { listActivity } from "./activity.js";
 import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
-  agentAvatarSvg,
   rickOrchestratorSvg,
 } from "./nav.js";
+import { agentArtImg } from "./art.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL, RICK_CHAT_PROVIDER } from "./rick-chat.js";
 import { buildSyncRepairView } from "./sync-components.js";
@@ -94,7 +95,7 @@ function attentionLabel(a) {
 
 function donutStyle(running, waiting, completed, failed) {
   const total = running + waiting + completed + failed;
-  if (!total) return "conic-gradient(#132937 0deg 360deg)";
+  if (!total) return "conic-gradient(#0a1c27 0deg 360deg)";
   const r = (running / total) * 360;
   const w = (waiting / total) * 360;
   const c = (completed / total) * 360;
@@ -102,24 +103,27 @@ function donutStyle(running, waiting, completed, failed) {
   let a = 0;
   const parts = [];
   if (running) {
-    parts.push(`#20E8F2 ${a}deg ${a + r}deg`);
+    parts.push(`#21ebff ${a}deg ${a + r}deg`);
     a += r;
   }
   if (waiting) {
-    parts.push(`#FFB84A ${a}deg ${a + w}deg`);
+    parts.push(`#38aefb ${a}deg ${a + w}deg`);
     a += w;
   }
   if (completed) {
-    parts.push(`#39FF88 ${a}deg ${a + c}deg`);
+    parts.push(`#42ff86 ${a}deg ${a + c}deg`);
     a += c;
   }
   if (failed) {
-    parts.push(`#FF5B68 ${a}deg ${a + f}deg`);
+    parts.push(`#ff5365 ${a}deg ${a + f}deg`);
     a += f;
   }
-  if (a < 360) parts.push(`#132937 ${a}deg 360deg`);
+  if (a < 360) parts.push(`#0a1c27 ${a}deg 360deg`);
   return `conic-gradient(${parts.join(", ")})`;
 }
+
+/** Prefer featured orchestration row matching reference silhouette. */
+const ORCH_FEATURE_IDS = ["scout", "analyst", "forge", "navigator", "operations"];
 
 export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const snap = loadDevelopmentSnapshot();
@@ -148,6 +152,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       .length;
   const done = tasks.filter((t) => t.workflowState === "DONE").length;
   const cancelled = tasks.filter((t) => t.workflowState === "CANCELLED").length;
+  const failedish = tasks.filter((t) => t.workflowState === "RECONCILE_REQUIRED").length;
   const approvalsPending = summary.approvals ?? countWaitingApprovals();
   const attentionItems = listHumanAttentionItems();
   const topApproval =
@@ -165,6 +170,9 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const discordNeedsActivation = comps.some((c) => c.state === "NEEDS_ACTIVATION");
   const ma = multiAgentStatusSummary();
   const agents = listPermanentAgents();
+  const byId = Object.fromEntries(
+    agents.map((a) => [String(a.SPECIALIST_ID || "").toLowerCase(), a]),
+  );
   const agentReady = Number(ma.AGENT_READINESS_PASS ?? 0);
   const agentTotal = agents.length || 0;
   const activeAgents = agents.filter((a) => {
@@ -179,6 +187,143 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     summary.estimated == null &&
     summary.net == null;
 
+  const workingTask =
+    (summary.rickCurrentWork && summary.rickCurrentWork[0]) ||
+    tasks.find((t) => t.workflowState === "WORKING");
+  const rickTaskLine = workingTask
+    ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(workingTask.title)}</strong></p>`
+    : `<p class="card-line"><span>Active task</span><strong>NO ACTIVE TASK</strong></p>`;
+
+  const attentionList = (summary.attention || []).length
+    ? (summary.attention || [])
+        .slice(0, 8)
+        .map((a) => badge(attentionLabel(a), attentionBadgeKind(a.kind)))
+        .join(" ")
+    : "";
+
+  const showAttention =
+    snap.humanAttentionRequired ||
+    approvalsPending > 0 ||
+    (summary.attention || []).length > 0 ||
+    attentionItems.length > 0;
+
+  const activity = listActivity(8);
+  const activityHtml = activity.length
+    ? activity
+        .map((a) => {
+          const ts = String(a.created_at || "").slice(11, 16) || "—";
+          const kind = String(a.kind || "CC");
+          const agentGuess = kind.split(/[_\s]/)[0] || "RICK";
+          return `<div class="activity-row ref-activity">
+            <time>${escapeHtml(ts)}</time>
+            <div class="activity-body">
+              <span class="activity-agent">${escapeHtml(agentGuess.toUpperCase())}</span>
+              <span class="activity-text">${escapeHtml(a.summary)}</span>
+            </div>
+          </div>`;
+        })
+        .join("")
+    : `<p class="empty-state">NO RECENT ACTIVITY</p>`;
+
+  const syncRows = comps
+    .map(
+      (c) =>
+        `<tr><th>${escapeHtml(c.label)}</th><td>${escapeHtml(String(c.state))} · ${escapeHtml(String(c.detail || ""))}</td></tr>`,
+    )
+    .join("");
+
+  const projectCards = projectViews.length
+    ? projectViews
+        .map((p) => {
+          const href = `/projects/${encodeURIComponent(p.projectKey || p.projectId || "")}`;
+          return `<article class="dash-card">
+            <h2><a href="${href}">${escapeHtml(p.projectName)}</a></h2>
+            <p>${badge(p.status, p.status === "ACTIVE" ? "ok" : p.status === "BLOCKED" ? "warn" : "neutral")}</p>
+            <p class="note">${escapeHtml(p.currentFocus || "No current focus")}</p>
+            <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.settledRevenue ?? "—"))}</strong></p>
+          </article>`;
+        })
+        .join("")
+    : `<article class="dash-card"><p class="empty-state">No project data yet</p><p class="note"><a href="/projects">Open Projects</a></p></article>`;
+
+  const topApprovalHtml = topApproval
+    ? `<p class="card-line"><span>Top</span><strong>${escapeHtml(topApproval.what)}</strong></p>
+       <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}${topApproval.urgency ? ` · ${escapeHtml(topApproval.urgency)}` : ""}</p>`
+    : `<p class="note">Nothing waiting</p>`;
+
+  let orchAgents = ORCH_FEATURE_IDS.map((id) => byId[id]).filter(Boolean);
+  if (orchAgents.length < 5) {
+    const extra = agents.filter(
+      (a) => !orchAgents.some((o) => o.SPECIALIST_ID === a.SPECIALIST_ID),
+    );
+    orchAgents = [...orchAgents, ...extra].slice(0, 5);
+  }
+  const orchHtml = orchAgents.length
+    ? `<div class="orch-rail">
+        <img class="orch-line" src="/art/lab/orch-line.svg" alt="" aria-hidden="true"/>
+        <div class="orch-cards">
+        ${orchAgents
+          .map((a) => {
+            const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
+            const active = /WORKING|QUEUED|ACTIVE/i.test(String(st));
+            const statusLabel = active
+              ? String(st)
+              : /HEALTHY|READY|REGISTERED/i.test(String(st))
+                ? "IDLE"
+                : String(st);
+            return `<a class="orch-card${active ? " active-agent" : ""}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">
+              <div class="orch-art">${agentArtImg(a.SPECIALIST_ID, a.ROLE, { width: 110, height: 110, className: "agent-art orch-bot" })}</div>
+              <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
+              <span class="role">${escapeHtml(a.ROLE || "")}</span>
+              ${badge(statusLabel, active ? "ok" : "neutral")}
+              <span class="orch-meta">${escapeHtml(RICK_CHAT_MODEL || "NO DATA")} · ${active ? "ACTIVE" : "NO ACTIVE TASK"}</span>
+            </a>`;
+          })
+          .join("")}
+        </div>
+      </div>`
+    : `<p class="empty-state">WAITING · registry not loaded</p>`;
+
+  const activeTaskRows = tasks
+    .filter((t) =>
+      ["WORKING", "READY", "WAITING_FOR_YOU", "BLOCKED", "REVIEW"].includes(
+        t.workflowState,
+      ),
+    )
+    .slice(0, 6);
+  const activeTasksHtml = activeTaskRows.length
+    ? activeTaskRows
+        .map((t) => {
+          const kind =
+            t.workflowState === "WORKING"
+              ? "ok"
+              : t.workflowState === "BLOCKED" || t.workflowState === "WAITING_FOR_YOU"
+                ? "warn"
+                : "neutral";
+          return `<div class="task-row-ref">
+            <div class="task-ico" aria-hidden="true">◈</div>
+            <div class="task-main">
+              <a href="/tasks#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a>
+              <span class="task-sub">${escapeHtml(t.authorityClass || "—")} · ${escapeHtml(t.projectId || "unassigned")}</span>
+            </div>
+            <div class="task-status">
+              ${badge(t.workflowState, kind)}
+              <div class="task-bar empty-bar" title="No percentage available"><span></span></div>
+            </div>
+          </div>`;
+        })
+        .join("")
+    : `<p class="empty-state">NO ACTIVE TASKS</p>`;
+
+  const checkTs = new Date().toISOString();
+  const csrf = _extras.csrf || "";
+  const researchLabel =
+    opp.liveResearch === "AVAILABLE"
+      ? "Live research AVAILABLE"
+      : "Live research UNAVAILABLE · heuristic-only";
+  const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
+  const runtimeLabel =
+    chat.status === "READY" ? RICK_CHAT_MODEL : chat.status || "UNKNOWN";
   const moneyBody = `${
     moneyDisconnected
       ? `<p class="empty-state">NOT CONNECTED · NO DATA</p>`
@@ -212,219 +357,139 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       : `<p class="empty-state">No active money goal</p>
        <p class="note"><a href="/money-goals">Create a goal</a></p>`;
 
-  const workingTask =
-    (summary.rickCurrentWork && summary.rickCurrentWork[0]) ||
-    tasks.find((t) => t.workflowState === "WORKING");
-  const rickTaskLine = workingTask
-    ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(workingTask.title)}</strong></p>`
-    : `<p class="card-line"><span>Task</span><strong>none</strong></p>`;
+  const workflowTotal = working + waiting + done + failedish;
 
-  const attentionList = (summary.attention || []).length
-    ? (summary.attention || [])
-        .slice(0, 8)
-        .map((a) => badge(attentionLabel(a), attentionBadgeKind(a.kind)))
-        .join(" ")
-    : "";
+  return `<div class="home-modern home-exact-ref">
+  <div class="ref-layout">
+    <div class="ref-main">
+      <div class="kpi-strip kpi-ref">
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">⬡</div>
+          <div class="label">Active agents</div>
+          <div class="n">${activeAgents}<span class="unit"> / ${agentTotal || "—"}</span></div>
+          <p class="note">${badge(String(ma.MULTI_AGENT_SYSTEM_COMPLETION || "UNKNOWN"), ma.MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE" ? "ok" : "warn")}</p>
+          <div class="spark flat" title="No history"></div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">▣</div>
+          <div class="label">Running tasks</div>
+          <div class="n">${working}</div>
+          <p class="note">${ready} ready · ${blocked} blocked</p>
+          <div class="spark flat" title="No history"></div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">✓</div>
+          <div class="label">Completed tasks</div>
+          <div class="n">${done}</div>
+          <p class="note">${cancelled ? `${cancelled} cancelled` : "DONE count"}</p>
+          <div class="spark flat" title="No history"></div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">◎</div>
+          <div class="label">Model status</div>
+          <div class="n n-sm">${escapeHtml(runtimeLabel)}</div>
+          <p class="note">${escapeHtml(RICK_CHAT_PROVIDER)} · ${badge(chat.status, chat.status === "READY" ? "ok" : "warn")}</p>
+          <div class="spark flat" title="No history"></div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">▦</div>
+          <div class="label">Memory usage</div>
+          <div class="n n-sm">NO DATA</div>
+          <p class="note">No resource probe</p>
+          <div class="spark flat" title="No history"></div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-ico" aria-hidden="true">◍</div>
+          <div class="label">System health</div>
+          <div class="n n-sm">${escapeHtml(health.label)}</div>
+          <p class="note">${badge(health.label, health.kind)}</p>
+          <div class="health-ring ${health.kind}" aria-hidden="true"></div>
+        </article>
+      </div>
 
-  const showAttention =
-    snap.humanAttentionRequired ||
-    approvalsPending > 0 ||
-    (summary.attention || []).length > 0 ||
-    attentionItems.length > 0;
-
-  const activity = listActivity(8);
-  const activityHtml = activity.length
-    ? activity
-        .map((a) => {
-          const ts = String(a.created_at || "").slice(11, 16) || "—";
-          return `<div class="activity-row"><time>${escapeHtml(ts)}</time><div><strong>${escapeHtml(a.kind || "CC")}</strong> · ${escapeHtml(a.summary)}</div></div>`;
-        })
-        .join("")
-    : `<p class="empty-state">NO RECENT ACTIVITY</p>`;
-
-  const syncRows = comps
-    .map(
-      (c) =>
-        `<tr><th>${escapeHtml(c.label)}</th><td>${escapeHtml(String(c.state))} · ${escapeHtml(String(c.detail || ""))}</td></tr>`,
-    )
-    .join("");
-
-  const projectCards = projectViews.length
-    ? projectViews
-        .map((p) => {
-          const href = `/projects/${encodeURIComponent(p.projectKey || p.projectId || "")}`;
-          return `<article class="dash-card">
-            <h2><a href="${href}">${escapeHtml(p.projectName)}</a></h2>
-            <p>${badge(p.status, p.status === "ACTIVE" ? "ok" : p.status === "BLOCKED" ? "warn" : "neutral")}</p>
-            <p class="note">${escapeHtml(p.currentFocus || "No current focus")}</p>
-            <p class="card-line"><span>Settled</span><strong>${escapeHtml(String(p.settledRevenue ?? "—"))}</strong></p>
-          </article>`;
-        })
-        .join("")
-    : `<article class="dash-card"><p class="empty-state">No project data yet</p><p class="note"><a href="/projects">Open Projects</a></p></article>`;
-
-  const topApprovalHtml = topApproval
-    ? `<p class="card-line"><span>Top</span><strong>${escapeHtml(topApproval.what)}</strong></p>
-       <p class="note">${escapeHtml(topApproval.status)}${topApproval.blocker ? ` · ${escapeHtml(topApproval.blocker)}` : ""}${topApproval.urgency ? ` · ${escapeHtml(topApproval.urgency)}` : ""}</p>`
-    : `<p class="note">Nothing waiting</p>`;
-
-  const orchAgents = agents.slice(0, 12);
-  const orchHtml = orchAgents.length
-    ? orchAgents
-        .map((a) => {
-          const st = a.HEALTH_STATUS || a.DURABLE_STATE || "UNKNOWN";
-          const active = /WORKING|QUEUED|ACTIVE/i.test(String(st));
-          return `<a class="agent-mini${active ? " active-agent" : ""}" href="/multi-ai/agents/${encodeURIComponent(a.SPECIALIST_ID)}">
-            ${agentAvatarSvg(a.SPECIALIST_ID, a.ROLE)}
-            <span class="name">${escapeHtml(a.DISPLAY_NAME)}</span>
-            <span class="role">${escapeHtml(a.ROLE || "")}</span>
-            ${badge(String(st), active ? "ok" : st === "UNKNOWN" ? "warn" : "neutral")}
-          </a>`;
-        })
-        .join("")
-    : `<p class="empty-state">WAITING · registry not loaded</p>`;
-
-  const activeTaskRows = tasks
-    .filter((t) =>
-      ["WORKING", "READY", "WAITING_FOR_YOU", "BLOCKED", "REVIEW"].includes(
-        t.workflowState,
-      ),
-    )
-    .slice(0, 8);
-  const activeTasksHtml = activeTaskRows.length
-    ? `<table class="data"><thead><tr><th>Task</th><th>Status</th><th>Authority</th></tr></thead><tbody>${activeTaskRows
-        .map(
-          (t) =>
-            `<tr><td><a href="/tasks#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a></td><td>${badge(t.workflowState, t.workflowState === "WORKING" ? "ok" : "warn")}</td><td class="note">${escapeHtml(t.authorityClass)}</td></tr>`,
-        )
-        .join("")}</tbody></table>`
-    : `<p class="empty-state">NO ACTIVE TASKS</p>`;
-
-  const checkTs = new Date().toISOString();
-  const csrf = _extras.csrf || "";
-  const researchLabel =
-    opp.liveResearch === "AVAILABLE"
-      ? "Live research AVAILABLE"
-      : "Live research UNAVAILABLE · heuristic-only";
-  const researchKind = opp.liveResearch === "AVAILABLE" ? "ok" : "warn";
-  const runtimeLabel =
-    chat.status === "READY" ? RICK_CHAT_MODEL : chat.status || "UNKNOWN";
-  const memoryLabel = "NO DATA";
-
-  return `<div class="home-modern">
-  <section class="command-hero">
-    <div>
-      <h1>What do you want Rick to work on?</h1>
-      <p class="lede">Chat with Rick · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED · Multi-Agent COMPLETE</p>
-    </div>
-    <form method="post" action="/chat">
-      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
-      <label class="sr-only" for="home-command">Command for Rick</label>
-      <input id="home-command" type="text" name="message" maxlength="8000" required placeholder="Ask Rick to research, plan, or report…" autocomplete="off"/>
-      <button class="primary" type="submit">SEND TO RICK</button>
-    </form>
-    <div class="quick-actions">
-      <a class="btn" href="/tasks">New Task</a>
-      <a class="btn" href="/projects">New Project</a>
-      <a class="btn primary" href="/chat">Ask Rick</a>
-      <a class="btn" href="/multi-ai">View Agents</a>
-      <a class="btn" href="/approvals">Review Approvals</a>
-    </div>
-    <p class="note">Ordinary chat only — never grants spend, publish, BOG, or Decision D. <a href="/chat">Open full Chat with Rick</a></p>
-  </section>
-
-  <div class="kpi-strip">
-    <article class="kpi-card">
-      <div class="label">Active agents</div>
-      <div class="n">${activeAgents}<span class="unit"> / ${agentTotal || "—"}</span></div>
-      <p class="note">${badge(String(ma.MULTI_AGENT_SYSTEM_COMPLETION || "UNKNOWN"), ma.MULTI_AGENT_SYSTEM_COMPLETION === "COMPLETE" ? "ok" : "warn")}</p>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Running tasks</div>
-      <div class="n">${working}</div>
-      <p class="note">${ready} ready · ${blocked} blocked</p>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Completed tasks</div>
-      <div class="n">${done}</div>
-      <p class="note">${cancelled ? `${cancelled} cancelled` : "DONE count"}</p>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Model / runtime</div>
-      <div class="n" style="font-size:1.05rem">${escapeHtml(runtimeLabel)}</div>
-      <p class="note">${escapeHtml(RICK_CHAT_PROVIDER)} · ${badge(chat.status, chat.status === "READY" ? "ok" : "warn")}</p>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Memory / resource</div>
-      <div class="n" style="font-size:1.05rem">${escapeHtml(memoryLabel)}</div>
-      <p class="note">No resource probe in Stage 1 UI</p>
-    </article>
-    <article class="kpi-card">
-      <div class="label">System health</div>
-      <div class="n" style="font-size:1.05rem">${escapeHtml(health.label)}</div>
-      <p class="note">${badge(health.label, health.kind)}</p>
-    </article>
-  </div>
-
-  <div class="home-mission">
-    <div class="mission-left">
-      <section class="dash-card">
-        <h2>Agent orchestration</h2>
-        <p class="note">Rick's specialist team · ${agentTotal} permanent · authority NONE by default · no fabricated work</p>
-        <div class="agent-orch-grid">${orchHtml}</div>
-        <p class="card-actions"><a href="/multi-ai">Open Multi-AI command room</a></p>
+      <section class="dash-card orch-panel">
+        <div class="orch-head">
+          <div>
+            <h2>AGENT ORCHESTRATION</h2>
+            <p class="lede orch-sub">Rick's specialist team · ${agentTotal} permanent · authority NONE by default · no fabricated work</p>
+          </div>
+          <div class="orch-actions">
+            <a class="btn" href="/multi-ai?view=live">View workflow map</a>
+            <a class="btn primary" href="/multi-ai">All agents</a>
+          </div>
+        </div>
+        ${orchHtml}
       </section>
 
-      <section class="dash-card">
-        <h2>Active tasks</h2>
-        ${activeTasksHtml}
-        <p class="card-actions"><a href="/tasks">All tasks</a></p>
-      </section>
-
-      <section class="dash-card">
-        <h2>Live activity feed</h2>
-        ${activityHtml}
-        <p class="card-actions"><a href="/activity">Rick Activity</a></p>
-      </section>
+      <div class="ref-bottom-row">
+        <section class="dash-card tasks-panel">
+          <h2>Active tasks</h2>
+          ${activeTasksHtml}
+          <p class="card-actions"><a href="/tasks">See all tasks →</a></p>
+        </section>
+        <section class="dash-card activity-panel">
+          <h2>Live activity feed</h2>
+          ${activityHtml}
+          <p class="card-actions"><a href="/activity">See full activity feed →</a></p>
+        </section>
+      </div>
     </div>
 
-    <div class="mission-right">
-      <section class="dash-card rick-orch">
-        <h2>Rick · AI orchestrator</h2>
-        ${rickOrchestratorSvg()}
+    <aside class="ref-right">
+      <section class="dash-card rick-orch rick-orch-ref">
+        <h2>RICK | AI ORCHESTRATOR</h2>
+        <div class="rick-portrait">${rickOrchestratorSvg()}</div>
         <p>${badge(rick.label, rick.kind)}${chat.status === "READY" ? ` <span class="badge ok live">LIVE</span>` : ""}</p>
-        <p class="card-line"><span>Model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
+        <p class="card-line"><span>Primary model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
         <p class="card-line"><span>Chat</span><strong>${escapeHtml(chat.status)}</strong></p>
         <p class="card-line"><span>Mode</span><strong>${escapeHtml(String(snap.controller?.phase || "—"))}</strong></p>
         ${rickTaskLine}
         <p class="card-line"><span>Project</span><strong>${escapeHtml(String(snap.controller?.activeStageId || snap.nextPlannedStage || "—"))}</strong></p>
-        <p class="note">Original OMNI lab mark · not a TV likeness. Orchestrates specialists; never grants walls.</p>
-        <p class="card-actions"><a href="/chat">Chat with Rick</a></p>
+        <div class="cap-pills">
+          <span class="cap">Reasoning</span>
+          <span class="cap">Tool use</span>
+          <span class="cap">Orchestration</span>
+          <span class="cap">Observe only</span>
+        </div>
+        <p class="note">Illustrated orchestrator asset · replaceable for commercial identity. Never grants walls.</p>
+        <p class="card-actions"><a class="btn primary" href="/chat">Chat with Rick</a></p>
       </section>
 
       <section class="dash-card">
+        <h2>Performance / status</h2>
+        <p class="card-line"><span>Completed</span><strong>${done}</strong></p>
+        <p class="card-line"><span>Running</span><strong>${working}</strong></p>
+        <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
+        <p class="card-line"><span>Readiness PASS</span><strong>${agentReady}/${agentTotal || "—"}</strong></p>
+        <p class="note">No fabricated success-rate / latency metrics.</p>
+      </section>
+
+      <section class="dash-card workflow-panel">
         <h2>Workflow overview</h2>
         ${
-          working + waiting + done + cancelled > 0
-            ? `<div class="workflow-donut" style="background:${donutStyle(working, waiting, done, cancelled)}"><span>Tasks</span></div>
-               <p class="card-line"><span>Running</span><strong>${working}</strong></p>
-               <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
-               <p class="card-line"><span>Completed</span><strong>${done}</strong></p>
-               <p class="card-line"><span>Cancelled</span><strong>${cancelled}</strong></p>`
+          workflowTotal > 0
+            ? `<div class="workflow-donut" style="background:${donutStyle(working, waiting, done, failedish)}"><span>${working}<small>running</small></span></div>
+               <ul class="workflow-legend">
+                 <li><i class="c-run"></i>Running <strong>${working}</strong></li>
+                 <li><i class="c-wait"></i>Waiting <strong>${waiting}</strong></li>
+                 <li><i class="c-done"></i>Completed <strong>${done}</strong></li>
+                 <li><i class="c-fail"></i>Failed <strong>${failedish}</strong></li>
+               </ul>`
             : `<p class="empty-state">NO DATA · no workflow counts yet</p>`
         }
       </section>
 
-      <section class="dash-card">
+      <section class="dash-card qa-panel">
         <h2>Quick actions</h2>
-        <div class="quick-actions">
-          <a class="btn" href="/tasks">+ New Task</a>
-          <a class="btn" href="/chat">Ask Rick</a>
-          <a class="btn" href="/projects">New Project</a>
-          <a class="btn" href="/multi-ai">View Agents</a>
-          <a class="btn" href="/system">System Status</a>
+        <div class="qa-grid">
+          <a class="qa-btn primary" href="/tasks">+ New Task</a>
+          <a class="qa-btn" href="/chat">Ask Rick</a>
+          <a class="qa-btn" href="/projects">New Project</a>
+          <a class="qa-btn" href="/multi-ai">View Agents</a>
+          <a class="qa-btn" href="/approvals">Approvals</a>
+          <a class="qa-btn" href="/system">System Status</a>
         </div>
-        <p class="note">No button bypasses approvals or walls.</p>
+        <p class="note">No button bypasses approvals or walls. BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED</p>
       </section>
 
       <section class="dash-card">
@@ -443,8 +508,21 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       </section>`
           : ""
       }
-    </div>
+    </aside>
   </div>
+
+  <section class="command-hero command-hero-compact">
+    <div>
+      <h1>What do you want Rick to work on?</h1>
+      <p class="lede">Chat with Rick · BOG ${escapeHtml(BUSINESS_OPERATIONS_GATE_STATE)} · Decision D NOT_AUTHORIZED · Multi-Agent COMPLETE</p>
+    </div>
+    <form method="post" action="/chat">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label class="sr-only" for="home-command">Command for Rick</label>
+      <input id="home-command" type="text" name="message" maxlength="8000" required placeholder="Ask Rick to research, plan, or report…" autocomplete="off"/>
+      <button class="primary" type="submit">SEND TO RICK</button>
+    </form>
+  </section>
 
   <div class="dash-grid">
     <article class="dash-card">
@@ -456,14 +534,6 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <h2>Goal</h2>
       ${goalBody}
       <p class="card-actions"><a href="/money-goals">Goals</a></p>
-    </article>
-    <article class="dash-card">
-      <h2>Tasks</h2>
-      <p class="card-line"><span>Working</span><strong>${working}</strong></p>
-      <p class="card-line"><span>Ready</span><strong>${ready}</strong></p>
-      <p class="card-line"><span>Blocked</span><strong>${blocked}</strong></p>
-      <p class="card-line"><span>Waiting</span><strong>${waiting}</strong></p>
-      <p class="card-actions"><a href="/tasks">Open Tasks</a></p>
     </article>
     <article class="dash-card">
       <h2>Night Shift</h2>
@@ -481,12 +551,6 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
       <p class="card-line"><span>Promising</span><strong>${opp.promising}</strong></p>
       <p>${badge(researchLabel, researchKind)}</p>
       <p class="card-actions"><a href="/opportunities">Open Opportunities</a></p>
-    </article>
-    <article class="dash-card">
-      <h2>System</h2>
-      <p>${badge(health.label, health.kind)}</p>
-      <p class="note">Readiness PASS ${agentReady}/${agentTotal || "—"}</p>
-      <p class="card-actions"><a href="/system">System</a> · <a href="/system/sync">Sync &amp; Repair</a></p>
     </article>
   </div>
 
