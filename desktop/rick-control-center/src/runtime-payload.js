@@ -510,7 +510,8 @@ function buildWslDeployScript(opts = {}) {
     `mkdir -p "$STAGE/data"`,
     `test -f "$STAGE/server.js"`,
     `test -f "$STAGE/lib/nav.js"`,
-    `grep -q 'Chat with Rick' "$STAGE/lib/nav.js"`,
+    // Align chat marker with MODERN_MARKERS / current V11 nav (PR #333).
+    `grep -q 'href: "/chat", label: "Rick"' "$STAGE/lib/nav.js"`,
     `grep -q 'href: "/multi-ai"' "$STAGE/lib/nav.js"`,
     `grep -q 'href: "/tasks"' "$STAGE/lib/nav.js"`,
     `grep -q 'href: "/approvals"' "$STAGE/lib/nav.js"`,

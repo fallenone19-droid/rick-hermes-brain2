@@ -291,6 +291,158 @@ describe("WSL deploy script + supervisor", () => {
     );
   });
 
+  it("production staging greps match current V11 nav (not stale Chat with Rick)", () => {
+    const script = buildWslDeployScript({
+      packagedUnixPath: "/mnt/c/fake/control-center-payload",
+      payloadHash: "abc123def456",
+    });
+    assert.match(
+      script,
+      /grep -q 'href: "\/chat", label: "Rick"' "\$STAGE\/lib\/nav\.js"/,
+    );
+    assert.equal(script.includes("Chat with Rick"), false);
+    assert.equal(script.includes('href: "/system", label: "System"'), false);
+    assert.match(script, /grep -q 'href: "\/multi-ai"' "\$STAGE\/lib\/nav\.js"/);
+    assert.match(script, /grep -q 'href: "\/tasks"' "\$STAGE\/lib\/nav\.js"/);
+    assert.match(script, /grep -q 'href: "\/approvals"' "\$STAGE\/lib\/nav\.js"/);
+  });
+
+  it("current packaged V11 nav passes production staging grep checks", () => {
+    const payloadRoot = packagedPayloadRoot({
+      resourcesPath: path.join(DESKTOP_ROOT, "resources"),
+    });
+    const navPath = path.join(payloadRoot, "lib", "nav.js");
+    assert.equal(fs.existsSync(navPath), true);
+    const checks = [
+      'href: "/chat", label: "Rick"',
+      'href: "/multi-ai"',
+      'href: "/tasks"',
+      'href: "/approvals"',
+    ];
+    for (const needle of checks) {
+      // Same grep -q semantics as buildWslDeployScript staging validation
+      execSync(`grep -q -- ${JSON.stringify(needle)} ${JSON.stringify(navPath)}`, {
+        stdio: "pipe",
+      });
+    }
+    let staleChatPresent = true;
+    try {
+      execSync(`grep -q -- ${JSON.stringify("Chat with Rick")} ${JSON.stringify(navPath)}`, {
+        stdio: "pipe",
+      });
+    } catch {
+      staleChatPresent = false;
+    }
+    assert.equal(
+      staleChatPresent,
+      false,
+      "installed V11 nav must not rely on Chat with Rick",
+    );
+  });
+
+  it("old or missing required markers fail closed under production staging greps", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-wsl-stage-"));
+    const oldNav = path.join(tmp, "old-nav.js");
+    const missingNav = path.join(tmp, "missing-nav.js");
+    fs.writeFileSync(
+      oldNav,
+      [
+        "module.exports = [",
+        '  { href: "/chat", label: "Chat with Rick" },',
+        '  { href: "/system", label: "System" },',
+        '  { href: "/tasks", label: "Tasks" },',
+        '  { href: "/approvals", label: "Approvals" },',
+        '  { href: "/multi-ai" },',
+        "];",
+        "",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      missingNav,
+      [
+        "module.exports = [",
+        '  { href: "/chat", label: "Rick" },',
+        '  { href: "/tasks", label: "Tasks" },',
+        "];",
+        "",
+      ].join("\n"),
+    );
+
+    const required = [
+      'href: "/chat", label: "Rick"',
+      'href: "/multi-ai"',
+      'href: "/tasks"',
+      'href: "/approvals"',
+    ];
+
+    function stagingOk(navFile) {
+      for (const needle of required) {
+        try {
+          execSync(`grep -q -- ${JSON.stringify(needle)} ${JSON.stringify(navFile)}`, {
+            stdio: "pipe",
+          });
+        } catch {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    assert.equal(
+      stagingOk(oldNav),
+      false,
+      "legacy Chat with Rick + System labels must fail closed",
+    );
+    assert.equal(
+      stagingOk(missingNav),
+      false,
+      "missing multi-ai/approvals must fail closed",
+    );
+  });
+
+  it("invalid payload still does not proceed to live replace (fail closed)", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-cc-invalid-"));
+    const runtimeRoot = path.join(tmp, "rick-canonical-runtime");
+    const liveRoot = path.join(runtimeRoot, "control-center");
+    fs.mkdirSync(path.join(liveRoot, "data"), { recursive: true });
+    fs.writeFileSync(path.join(liveRoot, "server.js"), "// previous-live\n");
+    fs.writeFileSync(path.join(liveRoot, "data", "keep.db"), "PRESERVE_ME");
+
+    const badPayload = path.join(tmp, "bad-payload");
+    fs.mkdirSync(path.join(badPayload, "lib"), { recursive: true });
+    fs.mkdirSync(path.join(badPayload, "public"), { recursive: true });
+    fs.writeFileSync(path.join(badPayload, "server.js"), "module.exports = {};\n");
+    // Legacy nav that would have passed the stale Chat with Rick grep only
+    fs.writeFileSync(
+      path.join(badPayload, "lib", "nav.js"),
+      'module.exports = [{ href: "/chat", label: "Chat with Rick" }];\n',
+    );
+    fs.writeFileSync(
+      path.join(badPayload, MANIFEST_NAME),
+      JSON.stringify({
+        DESKTOP_APP_VERSION: "0.1.0",
+        CONTROL_CENTER_SOURCE_COMMIT: "bad",
+        CONTROL_CENTER_PAYLOAD_HASH: "badhash",
+      }),
+    );
+
+    const result = deployControlCenterPayload({
+      payloadRoot: badPayload,
+      liveRoot,
+      runtimeRoot,
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.RUNTIME_PARTIAL_DEPLOYMENT_ALLOWED, false);
+    assert.equal(
+      fs.readFileSync(path.join(liveRoot, "server.js"), "utf8"),
+      "// previous-live\n",
+    );
+    assert.equal(
+      fs.readFileSync(path.join(liveRoot, "data", "keep.db"), "utf8"),
+      "PRESERVE_ME",
+    );
+  });
+
   it("supervisor includes DEPLOYING_PAYLOAD transitions", () => {
     let s = initialSupervisorState();
     s = transition(s, { type: "ACQUIRE_SINGLE_INSTANCE" });
