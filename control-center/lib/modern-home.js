@@ -455,10 +455,10 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     </div>
 
     <aside class="ref-right">
-      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5">
+      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5 rick-orch-v7">
         <h2>RICK | AI ORCHESTRATOR</h2>
         <div class="rick-hero rick-hero-split">
-          <div class="rick-copy">
+          <div class="rick-information-layer rick-copy">
             <p class="rick-status">${badge(rick.label, rick.kind)}${chat.status === "READY" ? ` <span class="badge ok live">LIVE</span>` : ""}</p>
             <p class="rick-quote" aria-hidden="true">“Part mad science, part good science, all progress.” — RICK</p>
             <p class="card-line"><span>Primary model</span><strong>${escapeHtml(RICK_CHAT_MODEL)}</strong></p>
@@ -470,10 +470,12 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
               <span class="cap">Orchestration</span>
               <span class="cap">Observe only</span>
             </div>
+            <p class="card-actions"><a class="btn primary" href="/chat">Chat with Rick</a></p>
           </div>
-          <div class="rick-portrait">${rickArtImg({ width: 280, height: 360, className: "rick-art rick-art-lg" })}</div>
+          <div class="rick-art-layer" aria-hidden="false">
+            ${rickArtImg({ width: 320, height: 400, className: "rick-art rick-art-lg" })}
+          </div>
         </div>
-        <p class="card-actions"><a class="btn primary" href="/chat">Chat with Rick</a></p>
       </section>
 
       <section class="dash-card perf-panel compact-card">

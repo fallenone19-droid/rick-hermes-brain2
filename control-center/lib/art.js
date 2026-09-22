@@ -1,5 +1,6 @@
 /**
- * Illustrated art asset helpers for Control Center (PR #333 exact-reference V5).
+ * Illustrated art asset helpers for Control Center (PR #333 exact-reference).
+ * ARTWORK LOCKED — do not regenerate. Assembly/layout only from V7.
  * Exact owner reference crops live under /art/exact-reference/.
  * Canonical agent display names stay Scout/Analyst/Forge/Navigator/Operations;
  * Spark/Byte/Gear/Volt/Orbit are decorative artwork ids only.
@@ -78,40 +79,40 @@ export function rickThumbSrc() {
 }
 
 /**
- * Layered lab environment from exact-reference crops.
- * Decorative only (pointer-events:none via CSS).
+ * Scene layers from locked exact-reference crops.
+ * BACKGROUND (z1) → APP SHELL (z10–30) → FOREGROUND DESK (z50).
+ * Decorative only: pointer-events none via CSS.
+ * ARTWORK LOCKED — URLs only, no generation.
  */
 export function labDecorHtml() {
   const base = "/art/exact-reference";
-  // Inline critical overrides so exact-reference art wins over older !important lab CSS.
-  return `<style id="exact-ref-v5-art">
-body.exact-ref-v5 .lab-header-art{background-image:linear-gradient(180deg,rgba(2,8,13,.05),rgba(2,8,13,.55) 70%,rgba(2,8,13,.92)),url("${base}/01-header-lab.webp")!important;background-size:cover!important;background-position:center top!important}
-body.exact-ref-v5 .lab-desk-art{background-image:linear-gradient(0deg,rgba(2,8,13,.02),rgba(2,8,13,.28) 40%,rgba(2,8,13,.72)),url("${base}/05-bottom-desk.webp")!important;background-size:cover!important;background-position:center bottom!important}
-body.exact-ref-v5 .lab-chamber{background-image:url("${base}/07-science-chamber.webp")!important;background-size:contain!important;background-position:right center!important;background-repeat:no-repeat!important}
-body.exact-ref-v5 .lab-left-frame{background-image:url("${base}/03-left-lab-frame.webp")!important}
-body.exact-ref-v5 .lab-right-frame{background-image:url("${base}/04-right-lab-frame.webp")!important}
-body.exact-ref-v5 .lab-mug{background-image:url("${base}/10-mug.webp")!important}
-body.exact-ref-v5 .lab-pizza{background-image:url("${base}/11-pizza.webp")!important}
-body.exact-ref-v5 .lab-blueprint{background-image:url("${base}/12-blueprint-desk.webp")!important}
-body.exact-ref-v5 .lab-sticky-left{background-image:url("${base}/08-sticky-good-ideas.webp")!important}
-body.exact-ref-v5 .lab-sticky-right{background-image:url("${base}/09-sticky-portals.webp")!important}
+  return `<style id="exact-ref-v7-art">
+/* Locked asset URLs — assembly pass only */
+body.exact-ref-v7 .lab-bg-header{background-image:url("${base}/01-header-lab.webp")!important}
+body.exact-ref-v7 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.webp")!important}
+body.exact-ref-v7 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.webp")!important}
+body.exact-ref-v7 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.webp")!important}
+body.exact-ref-v7 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.webp")!important}
+body.exact-ref-v7 .lab-fg-mug{background-image:url("${base}/10-mug.webp")!important}
+body.exact-ref-v7 .lab-fg-pizza{background-image:url("${base}/11-pizza.webp")!important}
+body.exact-ref-v7 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.webp")!important}
+body.exact-ref-v7 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.webp")!important}
+body.exact-ref-v7 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.webp")!important}
 </style>
-<div class="lab-frame lab-frame-bg" aria-hidden="true">
-    <div class="lab-header-art"></div>
-    <div class="lab-left-frame"></div>
-    <div class="lab-right-frame"></div>
-    <div class="lab-edge-glow lab-edge-left"></div>
-    <div class="lab-edge-glow lab-edge-right"></div>
-  </div>
-  <div class="lab-frame lab-frame-fg" aria-hidden="true">
-    <div class="lab-desk-art"></div>
-    <div class="lab-prop lab-mug"></div>
-    <div class="lab-prop lab-pizza"></div>
-    <div class="lab-prop lab-blueprint"></div>
-    <div class="lab-chamber"></div>
-    <div class="lab-sticky lab-sticky-left"></div>
-    <div class="lab-sticky lab-sticky-right"></div>
-  </div>`;
+<div class="lab-background" aria-hidden="true">
+  <div class="lab-bg-header"></div>
+  <div class="lab-bg-left"></div>
+  <div class="lab-bg-right"></div>
+  <div class="lab-bg-chamber"></div>
+</div>
+<div class="lab-foreground" aria-hidden="true">
+  <div class="lab-fg-desk"></div>
+  <div class="lab-fg-prop lab-fg-blueprint"></div>
+  <div class="lab-fg-prop lab-fg-mug"></div>
+  <div class="lab-fg-prop lab-fg-pizza"></div>
+  <div class="lab-fg-prop lab-fg-sticky-a"></div>
+  <div class="lab-fg-prop lab-fg-sticky-b"></div>
+</div>`;
 }
 
 /** DEV-ONLY visual calibration overlay (?reference-overlay=1). */
@@ -120,8 +121,8 @@ export function referenceOverlayHtml(enabled) {
   return `<div id="reference-overlay" class="reference-overlay" aria-hidden="true" data-dev-only="1">
     <img src="/art/exact-reference/REFERENCE_SOURCE.png" alt="" width="1672" height="941"/>
     <div class="reference-overlay-controls">
-      <label>REF OPACITY <input type="range" id="ref-overlay-opacity" min="0" max="100" value="45"/></label>
-      <span>DEV · ?reference-overlay=1</span>
+      <label>REF OPACITY <input type="range" id="ref-overlay-opacity" min="0" max="100" value="40"/></label>
+      <span>DEV · ?reference-overlay=1 · V7 assembly</span>
     </div>
   </div>
   <script>

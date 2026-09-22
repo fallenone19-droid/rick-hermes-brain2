@@ -67,10 +67,16 @@ body::after {
   mask-image: radial-gradient(ellipse at 30% 20%, black 0%, transparent 70%);
   opacity: 0.55;
 }
-.app-shell > *:not(.lab-frame), .auth-shell > * { position: relative; z-index: 1; }
+.app-shell > *:not(.lab-frame):not(.lab-background):not(.lab-foreground), .auth-shell > * { position: relative; z-index: 1; }
 .app-shell > .lab-frame { position: fixed !important; inset: 0 !important; pointer-events: none !important; }
 .app-shell > .lab-frame-bg { z-index: 0 !important; }
 .app-shell > .lab-frame-fg { z-index: 8 !important; }
+.app-shell > .lab-background,
+.app-shell > .lab-foreground {
+  position: fixed !important;
+  inset: 0 !important;
+  pointer-events: none !important;
+}
 .lab-bg { display: none; }
 
 .top {
@@ -269,10 +275,20 @@ body.app-shell > .lab-frame {
   inset: 0;
   pointer-events: none;
 }
+body.app-shell > .lab-background,
+body.app-shell > .lab-foreground {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
 body.app-shell > .lab-frame-bg { z-index: 0; }
 body.app-shell > .lab-frame-fg { z-index: 8; }
+body.app-shell > .lab-background { z-index: 1; }
+body.app-shell > .lab-foreground { z-index: 50; }
 body.app-shell > .sidebar { z-index: 20; }
-body.app-shell > .app-main { z-index: 1; }
+body.app-shell > .app-main { z-index: 10; }
 body.app-shell > .sidebar {
   grid-column: 1;
   grid-row: 1;
@@ -281,7 +297,7 @@ body.app-shell > .sidebar {
 body.app-shell > .app-main {
   grid-column: 2;
   grid-row: 1;
-  z-index: 1;
+  z-index: 10;
   min-width: 0;
 }
 .sidebar {
@@ -2527,3 +2543,385 @@ body.exact-ref-v5 .lab-sticky-right {
 body.exact-ref-v5 .lab-prop { opacity: 1 !important; z-index: 5 !important; }
 body.exact-ref-v5 .lab-desk-art { height: 78px !important; }
 body.exact-ref-v5 { --desk-h: 78px; }
+
+/* =========================================================
+   Exact-reference V7 — ASSEMBLY PASS (no new art)
+   Scene: .lab-background (z1) → app (z10–30) → .lab-foreground (z50)
+   Master viewport: 1672×941
+   ========================================================= */
+
+body.exact-ref-v7.control-center-scene {
+  --sidebar-w: 205px;
+  --header-h: 90px;
+  --desk-h: 82px;
+  --right-col-w: 420px;
+  --z-page: 0;
+  --z-lab-bg: 1;
+  --z-app: 10;
+  --z-panels: 20;
+  --z-bot-art: 25;
+  --z-rick-art: 30;
+  --z-lab-edge: 40;
+  --z-lab-fg: 50;
+  --z-modal: 60;
+}
+
+/* --- Layer system --- */
+body.exact-ref-v7 > .lab-background {
+  z-index: var(--z-lab-bg) !important;
+  overflow: hidden;
+}
+body.exact-ref-v7 > .lab-foreground {
+  z-index: var(--z-lab-fg) !important;
+  overflow: visible;
+}
+body.exact-ref-v7 > .sidebar {
+  z-index: var(--z-panels) !important;
+  width: var(--sidebar-w) !important;
+  padding-bottom: calc(var(--desk-h) + 0.5rem) !important;
+}
+body.exact-ref-v7 > .app-main {
+  z-index: var(--z-app) !important;
+  position: relative !important;
+}
+body.exact-ref-v7 .main {
+  position: relative;
+  z-index: var(--z-panels);
+  padding: 0.35rem 0.65rem calc(var(--desk-h) + 12px) 0.65rem !important;
+  max-width: none !important;
+  overflow: visible !important;
+}
+/* Hide legacy lab-frame nodes if any remain */
+body.exact-ref-v7 .lab-frame { display: none !important; }
+
+/* --- Background lab (behind UI) --- */
+body.exact-ref-v7 .lab-bg-header {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: var(--header-h);
+  background-size: 100% 100%;
+  background-position: center top;
+  background-repeat: no-repeat;
+  opacity: 0.88;
+  mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
+}
+body.exact-ref-v7 .lab-bg-left {
+  position: absolute;
+  top: var(--header-h);
+  left: 0;
+  width: var(--sidebar-w);
+  bottom: var(--desk-h);
+  background-size: cover;
+  background-position: left center;
+  background-repeat: no-repeat;
+  opacity: 0.22;
+  mask-image: linear-gradient(90deg, #000 8%, transparent 88%);
+  -webkit-mask-image: linear-gradient(90deg, #000 8%, transparent 88%);
+}
+/* Right frame + chamber: FAR RIGHT EDGE ONLY — masks so they do not bleed under cards */
+body.exact-ref-v7 .lab-bg-right {
+  position: absolute;
+  top: var(--header-h);
+  right: 0;
+  width: 72px;
+  bottom: var(--desk-h);
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+  opacity: 0.75;
+  mask-image: linear-gradient(270deg, #000 35%, transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, #000 35%, transparent 100%);
+  z-index: 1;
+}
+body.exact-ref-v7 .lab-bg-chamber {
+  position: absolute;
+  top: 110px;
+  right: 0;
+  width: 78px;
+  bottom: calc(var(--desk-h) + 8px);
+  background-size: contain;
+  background-position: right center;
+  background-repeat: no-repeat;
+  opacity: 0.9;
+  filter: drop-shadow(0 0 18px rgba(66,255,134,0.4));
+  mask-image: linear-gradient(270deg, #000 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(270deg, #000 55%, transparent 100%);
+  z-index: 2;
+}
+
+/* --- Foreground desk band ONLY (y ~855–941) --- */
+body.exact-ref-v7 .lab-fg-desk {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: var(--desk-h);
+  background-size: cover;
+  background-position: center bottom;
+  background-repeat: no-repeat;
+  opacity: 1;
+  border-top: 1px solid rgba(33,235,255,0.2);
+  box-shadow: 0 -10px 28px rgba(0,0,0,0.45);
+}
+body.exact-ref-v7 .lab-fg-prop {
+  position: absolute;
+  bottom: 2px;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  pointer-events: none;
+  z-index: 2;
+}
+body.exact-ref-v7 .lab-fg-blueprint {
+  left: calc(var(--sidebar-w) + 160px);
+  width: 240px;
+  height: 68px;
+  opacity: 0.95;
+}
+body.exact-ref-v7 .lab-fg-mug {
+  left: 52%;
+  width: 88px;
+  height: 72px;
+  opacity: 1;
+}
+body.exact-ref-v7 .lab-fg-pizza {
+  right: 36px;
+  width: 150px;
+  height: 72px;
+  opacity: 1;
+}
+/* Stickies ONLY inside desk band — never over nav/cards */
+body.exact-ref-v7 .lab-fg-sticky-a {
+  left: calc(var(--sidebar-w) + 40px);
+  bottom: 48px;
+  width: 78px;
+  height: 58px;
+  opacity: 0.92;
+  transform: rotate(-5deg);
+}
+body.exact-ref-v7 .lab-fg-sticky-b {
+  right: 200px;
+  bottom: 52px;
+  width: 86px;
+  height: 58px;
+  opacity: 0.92;
+  transform: rotate(6deg);
+}
+
+/* --- Header: single composed bar over lab header art --- */
+body.exact-ref-v7 .lab-header-v7 {
+  min-height: var(--header-h) !important;
+  height: var(--header-h) !important;
+  max-height: var(--header-h);
+  padding: 0.35rem 0.75rem !important;
+  align-items: center !important;
+  background: linear-gradient(180deg, rgba(2,8,13,0.25), rgba(2,8,13,0.72)) !important;
+  border-bottom: 1px solid rgba(66,255,134,0.35) !important;
+  overflow: hidden;
+  z-index: var(--z-panels);
+  position: relative;
+}
+body.exact-ref-v7 .lab-footer {
+  display: none !important; /* desk art carries footer caption */
+}
+
+/* --- Functional layout grid @ 1672 --- */
+body.exact-ref-v7 .home-dense.home-exact-ref .ref-layout {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) var(--right-col-w) !important;
+  gap: 10px !important;
+  align-items: start;
+}
+body.exact-ref-v7 .home-dense .ref-main,
+body.exact-ref-v7 .home-dense .ref-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px !important;
+  min-width: 0;
+}
+
+/* Opaque panels — art frames outside, never shows through middle of cards */
+body.exact-ref-v7 .dash-card,
+body.exact-ref-v7 .kpi-card,
+body.exact-ref-v7 .orch-panel,
+body.exact-ref-v7 .rick-orch-v7,
+body.exact-ref-v7 .compact-card,
+body.exact-ref-v7 .tasks-panel,
+body.exact-ref-v7 .activity-panel {
+  background: linear-gradient(165deg, rgba(5,24,34,0.97), rgba(2,10,16,0.98)) !important;
+  position: relative;
+  z-index: var(--z-panels);
+  overflow: visible !important;
+}
+body.exact-ref-v7 .ref-right {
+  margin-right: 8px; /* leave edge for chamber frame */
+  padding-right: 4px;
+}
+
+/* --- KPI: exactly 6 in one row @ 1672 --- */
+body.exact-ref-v7 .kpi-ref {
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin: 0 0 8px !important;
+  flex-wrap: nowrap !important;
+}
+body.exact-ref-v7 .kpi-instrument {
+  min-height: 96px;
+  overflow: hidden !important; /* intentional for KPI glow only */
+}
+
+/* --- Orchestration machine --- */
+body.exact-ref-v7 .orch-panel {
+  min-height: 300px;
+  padding: 0.45rem 0.55rem 0.55rem !important;
+  overflow: hidden !important; /* keep rail inside panel */
+}
+body.exact-ref-v7 .orch-machine {
+  min-height: 255px;
+  position: relative;
+}
+body.exact-ref-v7 .orch-rail { min-height: 250px !important; }
+body.exact-ref-v7 .orch-cards {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  overflow: visible !important;
+}
+body.exact-ref-v7 .orch-card {
+  overflow: visible !important;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+body.exact-ref-v7 .orch-art {
+  width: 100% !important;
+  max-width: 160px;
+  height: 140px !important;
+  z-index: var(--z-bot-art);
+  overflow: visible !important;
+}
+body.exact-ref-v7 .orch-bot {
+  width: 100% !important;
+  height: 140px !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  background: transparent !important;
+}
+body.exact-ref-v7 .orch-beam {
+  top: 42% !important;
+  height: 36px !important;
+  z-index: 0 !important;
+}
+body.exact-ref-v7 .orch-node {
+  position: relative;
+  z-index: 2;
+}
+
+/* --- Rick: information + art layers, NO clipping --- */
+body.exact-ref-v7 .rick-orch-v7 {
+  overflow: visible !important;
+  padding: 0.45rem 0.5rem 0.55rem !important;
+}
+body.exact-ref-v7 .rick-orch-v7 h2 {
+  margin: 0 0 0.25rem !important;
+  position: relative;
+  z-index: 2;
+}
+body.exact-ref-v7 .rick-hero-split {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.05fr) minmax(150px, 0.95fr) !important;
+  gap: 0.4rem !important;
+  align-items: stretch !important;
+  overflow: visible !important;
+  min-height: 240px;
+}
+body.exact-ref-v7 .rick-information-layer {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+body.exact-ref-v7 .rick-art-layer {
+  position: relative;
+  z-index: var(--z-rick-art);
+  overflow: visible !important;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 240px;
+}
+body.exact-ref-v7 .rick-art-layer .rick-art,
+body.exact-ref-v7 .rick-orch-v7 .rick-art-lg {
+  width: 100% !important;
+  max-width: 220px;
+  height: auto !important;
+  max-height: none !important;
+  object-fit: contain !important;
+  object-position: center bottom !important;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: drop-shadow(0 0 22px rgba(66,255,134,0.35));
+}
+
+/* --- Right column stack --- */
+body.exact-ref-v7 .ref-right > .dash-card {
+  width: 100%;
+  margin: 0;
+}
+body.exact-ref-v7 .compact-card {
+  padding: 0.4rem 0.5rem !important;
+}
+
+/* --- Tasks + activity equal height --- */
+body.exact-ref-v7 .ref-bottom-row {
+  display: grid !important;
+  grid-template-columns: 1.1fr 0.9fr !important;
+  gap: 10px !important;
+  align-items: stretch;
+}
+body.exact-ref-v7 .tasks-panel,
+body.exact-ref-v7 .activity-panel {
+  min-height: 180px !important;
+  overflow: hidden !important; /* list scroll area only */
+}
+
+/* Sidebar mission stays above desk */
+body.exact-ref-v7 .mission-status {
+  margin-bottom: 0.35rem !important;
+}
+body.exact-ref-v7 .mission-lab-prop { display: none !important; }
+
+/* Responsive: shrink decor before controls */
+@media (max-height: 900px) {
+  body.exact-ref-v7 { --desk-h: 64px; --header-h: 78px; }
+  body.exact-ref-v7 .lab-fg-sticky-a,
+  body.exact-ref-v7 .lab-fg-sticky-b { display: none; }
+}
+@media (max-height: 768px) {
+  body.exact-ref-v7 { --desk-h: 48px; }
+  body.exact-ref-v7 .lab-bg-chamber,
+  body.exact-ref-v7 .lab-fg-prop { opacity: 0.35; }
+}
+@media (max-width: 1600px) {
+  body.exact-ref-v7 { --right-col-w: 380px; }
+  body.exact-ref-v7 .orch-art { max-width: 140px; height: 120px !important; }
+  body.exact-ref-v7 .orch-bot { height: 120px !important; }
+}
+@media (max-width: 1400px) {
+  body.exact-ref-v7 { --right-col-w: 340px; --sidebar-w: 190px; }
+  body.exact-ref-v7 .lab-bg-chamber { width: 56px; }
+  body.exact-ref-v7 .home-dense.home-exact-ref .ref-layout {
+    grid-template-columns: minmax(0, 1fr) var(--right-col-w) !important;
+  }
+}
+@media (max-width: 1200px) {
+  body.exact-ref-v7 .kpi-ref { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  body.exact-ref-v7 .lab-bg-right,
+  body.exact-ref-v7 .lab-bg-chamber { display: none; }
+  body.exact-ref-v7 .ref-right { margin-right: 0; }
+}
