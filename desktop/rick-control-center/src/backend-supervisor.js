@@ -15,6 +15,7 @@ const STATES = [
   "CHECKING_WSL",
   "CHECKING_RUNTIME",
   "ENSURING_NODE",
+  "DEPLOYING_PAYLOAD",
   "STARTING_BACKEND",
   "WAITING_HEALTH",
   "READY",
@@ -29,6 +30,10 @@ function initialSupervisorState() {
     errorCode: null,
     userMessage: null,
     technicalDetails: null,
+    runtimeUpdateAction: null,
+    packagedCommit: null,
+    deployedCommit: null,
+    payloadHash: null,
   };
 }
 
@@ -66,13 +71,32 @@ function transition(state, event) {
       next.state = "ENSURING_NODE";
       break;
     case "RUNTIME_MISSING":
+      // Canonical root may be created for approved path; missing server.js is OK
+      // until payload deploy. Keep ERROR only when path invalid / policy reject.
       next.state = "ERROR";
       next.errorCode = "RICK_RUNTIME_NOT_FOUND";
       next.userMessage =
-        "Rick runtime not found at /home/omni/rick-canonical-runtime. Rick will not create a second installation.";
+        event.userMessage ||
+        "Rick runtime path is invalid. Rick will not create a second installation outside /home/omni/rick-canonical-runtime.";
       break;
     case "NODE_READY":
+      next.state = "DEPLOYING_PAYLOAD";
+      break;
+    case "PAYLOAD_CURRENT":
+    case "PAYLOAD_UPDATED":
       next.state = "STARTING_BACKEND";
+      next.runtimeUpdateAction = event.action || null;
+      next.packagedCommit = event.packagedCommit || null;
+      next.deployedCommit = event.deployedCommit || null;
+      next.payloadHash = event.payloadHash || null;
+      break;
+    case "PAYLOAD_FAIL":
+      next.state = "ERROR";
+      next.errorCode = event.code || "RUNTIME_DEPLOY_FAILED";
+      next.userMessage =
+        event.userMessage ||
+        "Control Center runtime update failed. Rick will not launch a partially updated backend.";
+      next.technicalDetails = event.details || null;
       break;
     case "BACKEND_SPAWNED":
       next.state = "WAITING_HEALTH";

@@ -16,6 +16,11 @@ function buildDiagnostics(partial = {}) {
     controlCenterOrigin: walls.CONTROL_CENTER_ORIGIN,
     controlCenterEntrypoint: walls.CONTROL_CENTER_ENTRYPOINT,
     controlCenterVersion: partial.controlCenterVersion || null,
+    packagedControlCenterCommit: partial.packagedControlCenterCommit || null,
+    deployedControlCenterCommit: partial.deployedControlCenterCommit || null,
+    controlCenterPayloadHash: partial.controlCenterPayloadHash || null,
+    runtimeUpdateStatus: partial.runtimeUpdateStatus || null,
+    runtimeUpdateAction: partial.runtimeUpdateAction || null,
     wslAvailable: partial.wslAvailable ?? null,
     ubuntuAvailable: partial.ubuntuAvailable ?? null,
     ubuntuDistro: partial.ubuntuDistro || walls.EXPECTED_WSL_DISTRO,
@@ -28,6 +33,8 @@ function buildDiagnostics(partial = {}) {
     portState: partial.portState || null,
     healthState: partial.healthState || null,
     launchedByApp: partial.launchedByApp ?? null,
+    gitCheckoutRequiredForNormalAppUse:
+      walls.GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE,
     stageFlags: {
       RICK_WINDOWS_DESKTOP_APP: walls.RICK_WINDOWS_DESKTOP_APP,
       RICK_WINDOWS_DESKTOP_APP_STAGE_1: walls.RICK_WINDOWS_DESKTOP_APP_STAGE_1,

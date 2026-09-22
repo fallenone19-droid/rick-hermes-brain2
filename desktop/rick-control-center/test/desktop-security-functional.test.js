@@ -193,6 +193,15 @@ describe("backend supervisor state machine", () => {
     s = transition(s, { type: "WSL_OK" });
     s = transition(s, { type: "RUNTIME_OK" });
     s = transition(s, { type: "NODE_READY" });
+    assert.equal(s.state, "DEPLOYING_PAYLOAD");
+    s = transition(s, {
+      type: "PAYLOAD_UPDATED",
+      action: "UPDATED",
+      packagedCommit: "abc",
+      deployedCommit: "abc",
+      payloadHash: "hash",
+    });
+    assert.equal(s.state, "STARTING_BACKEND");
     s = transition(s, { type: "BACKEND_SPAWNED", pid: 4242 });
     assert.equal(s.launchedByApp, true);
     s = transition(s, { type: "HEALTH_OK" });

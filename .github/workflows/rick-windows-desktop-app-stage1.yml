@@ -29,6 +29,9 @@ jobs:
       - name: Install desktop package deps
         run: npm install
 
+      - name: Pack Control Center payload (build commit)
+        run: npm run pack-control-center-payload
+
       - name: Fetch pinned Linux Node runtime (SHA-256 verified)
         run: npm run fetch-node-runtime
 
