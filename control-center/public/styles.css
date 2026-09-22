@@ -4176,33 +4176,36 @@ body.exact-ref-v10 .lab-header-art-plane {
     transparent 11%, transparent 100%);
 }
 body.exact-ref-v10 .lab-header-portal-plane {
-  opacity: 0.55;
+  /* Portal energy kept as soft glow only — crop glyphs fully suppressed */
+  opacity: 0.28;
   mix-blend-mode: screen;
-  filter: saturate(1.1) contrast(1.02) brightness(0.9);
-  /* Energy core only — no readable portal crop glyphs */
-  mask-image: radial-gradient(ellipse 22% 70% at 48% 50%, #000 0%, rgba(0,0,0,0.35) 55%, transparent 78%);
-  -webkit-mask-image: radial-gradient(ellipse 22% 70% at 48% 50%, #000 0%, rgba(0,0,0,0.35) 55%, transparent 78%);
+  filter: saturate(1.05) blur(1.2px) brightness(0.85);
+  mask-image: radial-gradient(ellipse 18% 55% at 48% 50%, #000 0%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 18% 55% at 48% 50%, #000 0%, transparent 70%);
 }
 body.exact-ref-v10 .lab-header-pipe-plane {
-  opacity: 0.45;
+  opacity: 0.4;
 }
 body.exact-ref-v10 .lab-header-text-scrim {
   position: absolute;
   inset: 0;
   z-index: 1;
   pointer-events: none;
-  /* Full-bleed opaque wash so gaps between mounts cannot leak baked text */
+  /* Near-opaque mid-band — gaps between mounts cannot leak baked lettering */
   background:
-    linear-gradient(180deg, rgba(2,8,13,0.72) 0%, rgba(2,8,13,0.55) 45%, rgba(2,8,13,0.78) 100%),
+    linear-gradient(180deg, rgba(2,8,13,0.82) 0%, rgba(2,8,13,0.72) 40%, rgba(2,8,13,0.88) 100%),
     linear-gradient(90deg,
-      rgba(2,8,13,0.35) 0%,
-      rgba(2,8,13,0.55) 12%,
-      rgba(2,8,13,0.62) 50%,
-      rgba(2,8,13,0.55) 88%,
-      rgba(2,8,13,0.4) 100%);
+      rgba(2,8,13,0.25) 0%,
+      rgba(2,8,13,0.7) 10%,
+      rgba(2,8,13,0.78) 50%,
+      rgba(2,8,13,0.7) 90%,
+      rgba(2,8,13,0.35) 100%);
 }
 body.exact-ref-v10 .lab-header-v10 {
-  background: linear-gradient(180deg, rgba(2,8,13,0.55), rgba(2,8,13,0.78)) !important;
+  background: linear-gradient(180deg, rgba(2,8,13,0.68), rgba(2,8,13,0.86)) !important;
+}
+body.exact-ref-v10 .lab-sign.lab-mount {
+  background: rgba(0,16,10,0.98) !important;
 }
 body.exact-ref-v10 .lab-header-v10 > *:not(.lab-header-art-plane):not(.lab-header-portal-plane):not(.lab-header-pipe-plane):not(.lab-header-text-scrim) {
   position: relative;
