@@ -80,11 +80,11 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(home.body, /qa-2x2|Quick actions/i);
       assert.match(home.body, /workflow-instrument|Workflow overview/i);
       assert.match(home.body, /orch-beam|orch-node|AGENT ORCHESTRATION/i);
-      assert.match(home.body, /lab-background|lab-foreground|exact-ref-v7|exact-ref-v8|exact-ref-v9/);
+      assert.match(home.body, /lab-background|lab-foreground|exact-ref-v7|exact-ref-v8|exact-ref-v9|exact-ref-v10/);
       assert.match(home.body, /rick-art-layer|rick-information-layer/);
-      assert.match(home.body, /orch-energy-rail|orch-node|orch-machine-v9|orch-bay/);
+      assert.match(home.body, /orch-energy-rail|orch-node|orch-machine-v9|orch-bay|orch-machine-v10/);
       assert.match(home.body, /NO ACTIVE TASKS|instrumented/);
-      assert.match(home.body, /lab-header-art-plane|lab-header-v9/);
+      assert.match(home.body, /lab-header-art-plane|lab-header-v9|lab-header-v10|lab-header-text-scrim/);
       assert.match(home.body, /NOT CONNECTED/);
       assert.match(home.body, /PARKED_HUMAN/);
       assert.match(home.body, /nav-link/);
