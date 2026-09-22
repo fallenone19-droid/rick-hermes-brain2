@@ -145,7 +145,6 @@ export function layout({
   ${liveScript}
 </head>
 <body class="${authed ? "app-shell" : "auth-shell"}">
-  <div class="lab-bg" aria-hidden="true"></div>
   ${sidebar}
   <div class="app-main">
     ${topBar}

@@ -46,7 +46,7 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(home.body, /NOT CONNECTED/);
       assert.match(home.body, /PARKED_HUMAN/);
       assert.match(home.body, /nav-link/);
-      assert.match(home.body, /lab-bg|brand-logo/);
+      assert.match(home.body, /brand-logo|AI COMMAND CENTER/);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
 
       const chat = await httpRequest(base, "GET", "/chat", { headers });
