@@ -12,6 +12,7 @@
     "desktop:dev": "electron .",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "fetch-node-runtime": "node scripts/fetch-node-runtime.mjs",
+    "generate-packaging-icons": "node scripts/generate-packaging-icons.mjs",
     "desktop:package:win": "npm run fetch-node-runtime && electron-builder --win nsis --x64",
     "desktop:pack:dir": "npm run fetch-node-runtime && electron-builder --win dir --x64"
   },
@@ -53,7 +54,7 @@
           ]
         }
       ],
-      "icon": "resources/icons/icon.png",
+      "icon": "resources/icons/icon.ico",
       "artifactName": "Rick-Control-Center-Setup-${version}.${ext}",
       "signAndEditExecutable": false
     },
@@ -64,7 +65,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Rick Control Center",
-      "uninstallDisplayName": "Rick Control Center"
+      "uninstallDisplayName": "Rick Control Center",
+      "installerIcon": "resources/icons/icon.ico",
+      "uninstallerIcon": "resources/icons/icon.ico"
     }
   },
   "devDependencies": {

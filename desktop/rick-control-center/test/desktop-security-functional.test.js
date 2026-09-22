@@ -40,6 +40,11 @@ const {
 const { redactSecrets, redactDiagnosticsObject } = require("../src/secrets-redact");
 const { buildDiagnostics } = require("../src/diagnostics");
 const { createLogger } = require("../src/logging");
+const {
+  MIN_EDGE,
+  readPngDimensions,
+  validateWindowsPackagingIcon,
+} = require("../src/packaging-icon");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -58,6 +63,7 @@ describe("desktop walls / identity", () => {
     assert.equal(walls.MULTI_AGENT_SYSTEM_COMPLETION_EXPECTED, "COMPLETE");
     assert.equal(walls.RICK_WINDOWS_DESKTOP_APP, "IN_PROGRESS");
     assert.equal(walls.RICK_WINDOWS_DESKTOP_APP_STAGE_1, "PASS");
+    assert.equal(walls.OWNER_ICON_REQUIRED, true);
     assert.equal(walls.RICK_WINDOWS_DESKTOP_APP_CANDIDATE, true);
   });
 });
@@ -253,5 +259,39 @@ describe("auth / no bypass invariants", () => {
     // No credentials constants exist on walls
     assert.equal("PASSWORD" in walls, false);
     assert.equal("SESSION_SECRET" in walls, false);
+  });
+});
+
+describe("Windows packaging icon assets", () => {
+  it("configured win.icon meets electron-builder minimum size", () => {
+    const result = validateWindowsPackagingIcon();
+    assert.equal(result.WINDOWS_PACKAGING_ICON_CONFIGURATION, true);
+    assert.equal(result.WINDOWS_ICON_SOURCE_VALID, true);
+    assert.equal(result.WINDOWS_ICON_MINIMUM_SIZE, true);
+    assert.equal(result.OWNER_ICON_REQUIRED, true);
+    assert.ok(result.maxEdge >= MIN_EDGE, `maxEdge=${result.maxEdge}`);
+    assert.match(String(result.iconRel), /\.ico$/i);
+  });
+
+  it("companion icon.png is at least 256×256", () => {
+    const pngPath = path.join(__dirname, "..", "resources", "icons", "icon.png");
+    assert.equal(fs.existsSync(pngPath), true);
+    const dim = readPngDimensions(pngPath);
+    assert.ok(dim.width >= MIN_EDGE, `width=${dim.width}`);
+    assert.ok(dim.height >= MIN_EDGE, `height=${dim.height}`);
+  });
+
+  it("canonical SVG source mark is present (no brand invent)", () => {
+    const svg = fs.readFileSync(
+      path.join(__dirname, "..", "resources", "icons", "icon.svg"),
+      "utf8",
+    );
+    assert.match(svg, /#0b1220/);
+    assert.match(svg, /#7dd3fc/);
+    const canonical = fs.readFileSync(
+      path.join(__dirname, "..", "..", "..", "control-center", "public", "icons", "icon.svg"),
+      "utf8",
+    );
+    assert.equal(svg.trim(), canonical.trim());
   });
 });
