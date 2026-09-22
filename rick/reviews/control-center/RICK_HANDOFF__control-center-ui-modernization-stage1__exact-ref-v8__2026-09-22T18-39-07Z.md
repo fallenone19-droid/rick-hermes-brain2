@@ -14,7 +14,7 @@
 | PR_NUMBER | 333 |
 | BRANCH | `cursor/rick-command-center-ui-modernization-stage1-d930` |
 | V7_BASE | `adaf0bf2556eab2474912ed6b63edf97350e1cda` |
-| LOCAL_V8_HEAD | `b67c96b125015c51eddc40d9a8a3f2619020e703` |
+| LOCAL_V8_HEAD | `9c7004cb6d022f7f381713c7232f8d9d53a6b0d4` |
 | REMOTE_PR_HEAD (last confirmed) | `adaf0bf2556eab2474912ed6b63edf97350e1cda` |
 | REMOTE_HEAD_MATCH | **NO** (hosted Origin token rejected; V8 not pushed) |
 | ARTWORK_LOCKED | YES |
@@ -26,6 +26,10 @@
 
 1. `827c14eee168d276e06642569d873a3661dce8b5` — feat: V8 composition (header/Rick/rail/lower panels)
 2. `b67c96b125015c51eddc40d9a8a3f2619020e703` — fix: desk/Rick/rail visibility hardening
+3. `9c7004cb6d022f7f381713c7232f8d9d53a6b0d4` — docs: V8 handoff
+
+Recovery SHA256 (bundle): `857f3d93577574ad53fd171af762d840b8641d813e6ffee8797a7777750dee9d`  
+Recovery SHA256 (patch): `57728ee4fdff7bee5456fd846056fbfc6af8f29ac6ed1c94e5a564145a97a2b0`
 
 ---
 
