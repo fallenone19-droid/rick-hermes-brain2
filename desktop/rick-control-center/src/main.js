@@ -24,6 +24,9 @@ const { classifyPortState } = require("./port");
 const { classifySqliteError } = require("./sqlite-errors");
 const { classifyNavigation } = require("./navigation");
 const {
+  loadControlCenterAfterShellCacheClear,
+} = require("./electron-shell-cache");
+const {
   initialSupervisorState,
   transition,
   shutdownPlan,
@@ -95,7 +98,7 @@ function createSplash() {
   splashWindow.loadFile(splashHtmlPath());
 }
 
-function createMainWindow() {
+async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -129,7 +132,10 @@ function createMainWindow() {
     }
   });
 
-  mainWindow.loadURL(walls.CONTROL_CENTER_ORIGIN);
+  // Drop Electron-profile stale SW / CacheStorage / HTTP CSS cache for the
+  // local Control Center origin BEFORE first navigation. Does not touch Rick
+  // SQLite, .env, secrets, or browser/PWA source files.
+  await loadControlCenterAfterShellCacheClear(mainWindow);
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
     if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
@@ -550,7 +556,7 @@ async function boot() {
       });
       if (supervisor.state === "ATTACHING") {
         sendSplash({ phase: "Ready" });
-        createMainWindow();
+        await createMainWindow();
         return;
       }
     }
@@ -576,7 +582,7 @@ async function boot() {
     });
     if (supervisor.state === "ATTACHING") {
       sendSplash({ phase: "Ready" });
-      createMainWindow();
+      await createMainWindow();
       return;
     }
   }
@@ -607,7 +613,7 @@ async function boot() {
   }
   supervisor = transition(supervisor, { type: "HEALTH_OK" });
   sendSplash({ phase: "Ready" });
-  createMainWindow();
+  await createMainWindow();
 }
 
 function wireIpc() {
@@ -702,5 +708,6 @@ module.exports = {
     shutdownPlan,
     buildDiagnostics,
     windowsPathToWsl,
+    loadControlCenterAfterShellCacheClear,
   },
 };
