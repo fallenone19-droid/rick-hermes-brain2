@@ -28,7 +28,7 @@ const PRESERVE_SUFFIXES = [".db", ".db-wal", ".db-shm", ".sqlite", ".sqlite3", "
 
 /** Representative modern Control Center markers (not only "Chat with Rick"). */
 const MODERN_MARKERS = [
-  { id: "chat", file: "lib/nav.js", needle: 'href: "/chat", label: "Chat with Rick"' },
+  { id: "chat", file: "lib/nav.js", needle: 'href: "/chat", label: "Rick"' },
   { id: "tasks", file: "lib/nav.js", needle: 'href: "/tasks", label: "Tasks"' },
   { id: "income", file: "lib/nav.js", needle: 'href: "/income", label: "Income"' },
   { id: "money_goals", file: "lib/nav.js", needle: 'href: "/money-goals", label: "Money Goals"' },
@@ -36,7 +36,7 @@ const MODERN_MARKERS = [
   { id: "approvals", file: "lib/nav.js", needle: 'href: "/approvals", label: "Approvals"' },
   { id: "projects", file: "lib/nav.js", needle: 'href: "/projects", label: "Projects"' },
   { id: "activity", file: "lib/nav.js", needle: 'href: "/activity", label: "Rick Activity"' },
-  { id: "system", file: "lib/nav.js", needle: 'href: "/system", label: "System"' },
+  { id: "system", file: "lib/nav.js", needle: 'href: "/system", label: "Overview"' },
   { id: "sync", file: "lib/nav.js", needle: 'href: "/system/sync", label: "Sync & Repair"' },
   { id: "multi_ai", file: "lib/nav.js", needle: 'href: "/multi-ai"' },
   { id: "modern_home", file: "lib/modern-home.js", needle: "renderModernHome" },
