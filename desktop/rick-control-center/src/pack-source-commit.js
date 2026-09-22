@@ -5,6 +5,9 @@
  * Supports Windows Node packaging from a mapped WSL Git checkout without
  * mutating Windows Git safe.directory. Fail-closed: UNKNOWN is never allowed.
  *
+ * Commit identity ALWAYS comes from the actual source worktree being packaged.
+ * Canonical checkout path is used only when that worktree IS the canonical path.
+ *
  * Installed runtime does NOT use this module — build-time only.
  */
 "use strict";
@@ -29,6 +32,16 @@ function normalizeCommitId(value) {
   return value.trim().toLowerCase();
 }
 
+function normalizeLinuxPath(p) {
+  return String(p || "")
+    .replace(/\\/g, "/")
+    .replace(/\/+$/, "");
+}
+
+function pathsEqualLinux(a, b) {
+  return normalizeLinuxPath(a).toLowerCase() === normalizeLinuxPath(b).toLowerCase();
+}
+
 /**
  * Detect WSL UNC / mapped paths used when Windows Node runs against a WSL repo.
  * Examples:
@@ -45,6 +58,106 @@ function parseWslUncRepoPath(repoRoot) {
   const rest = m[2].replace(/\/+$/, "");
   const linuxPath = rest.startsWith("/") ? rest : `/${rest}`;
   return { distro, linuxPath, method: "WSL_UNC_MAPPED" };
+}
+
+/**
+ * Extract a WSL UNC linux path embedded in git error text, e.g.
+ *   fatal: detected dubious ownership in repository at '//wsl$/Ubuntu/home/omni/...'
+ */
+function parseWslUncFromText(text) {
+  const asFwd = String(text || "").replace(/\\/g, "/");
+  const m = asFwd.match(
+    /\/\/(?:wsl\$|wsl\.localhost)\/([^/\s"'<>]+)\/([^\s"'<>]+)/i,
+  );
+  if (!m) return null;
+  const distro = m[1];
+  const rest = m[2].replace(/\/+$/, "");
+  const linuxPath = rest.startsWith("/") ? rest : `/${rest}`;
+  return { distro, linuxPath };
+}
+
+/**
+ * Map a Windows drive-letter path that embeds a Linux home path, e.g.
+ *   Z:\home\omni\rick-installer-build-d5723e7 → /home/omni/rick-installer-build-d5723e7
+ */
+function extractLinuxPathFromWindowsMappedRoot(repoRoot) {
+  const asFwd = normalizeLinuxPath(repoRoot);
+  const m = asFwd.match(/^[A-Za-z]:(\/home\/.+)$/);
+  if (m) return m[1];
+  const idx = asFwd.search(/\/home\//i);
+  if (/^[A-Za-z]:/.test(asFwd) && idx >= 0) {
+    return asFwd.slice(idx);
+  }
+  return null;
+}
+
+/**
+ * Resolve the Linux worktree path that WSL git should use for this pack source.
+ * Never substitutes the canonical checkout unless repoRoot/detail actually refer to it.
+ */
+function resolvePackWorktreeLinuxPath({
+  repoRoot,
+  detail,
+  canonicalWslRepo = CANONICAL_WSL_SOURCE_REPO,
+}) {
+  if (repoRoot && isLikelyLinuxRepoPath(repoRoot)) {
+    return {
+      ok: true,
+      linuxPath: normalizeLinuxPath(repoRoot),
+      distro: null,
+      source: "LINUX_REPO_ROOT",
+    };
+  }
+
+  const uncRoot = parseWslUncRepoPath(repoRoot);
+  if (uncRoot) {
+    return {
+      ok: true,
+      linuxPath: normalizeLinuxPath(uncRoot.linuxPath),
+      distro: uncRoot.distro,
+      source: "UNC_REPO_ROOT",
+    };
+  }
+
+  const fromMapped = extractLinuxPathFromWindowsMappedRoot(repoRoot);
+  if (fromMapped) {
+    return {
+      ok: true,
+      linuxPath: normalizeLinuxPath(fromMapped),
+      distro: null,
+      source: "WINDOWS_MAPPED_HOME_PATH",
+    };
+  }
+
+  const fromDetail = parseWslUncFromText(detail);
+  if (fromDetail) {
+    return {
+      ok: true,
+      linuxPath: normalizeLinuxPath(fromDetail.linuxPath),
+      distro: fromDetail.distro,
+      source: "ERROR_DETAIL_UNC",
+    };
+  }
+
+  // Last resort: Windows path whose final segment is the canonical repo folder name
+  // and no other worktree path was discoverable — only then treat as canonical.
+  const asFwd = normalizeLinuxPath(repoRoot);
+  if (/\/rick-hermes-brain2$/i.test(asFwd)) {
+    return {
+      ok: true,
+      linuxPath: normalizeLinuxPath(canonicalWslRepo),
+      distro: null,
+      source: "CANONICAL_BY_FOLDER_NAME",
+    };
+  }
+
+  return {
+    ok: false,
+    linuxPath: null,
+    distro: null,
+    source: "UNRESOLVED",
+    reason: "WORKTREE_LINUX_PATH_UNRESOLVED",
+  };
 }
 
 function isLikelyLinuxRepoPath(repoRoot) {
@@ -119,6 +232,7 @@ function runNativeGitRevParse({ repoRoot, exec }) {
 /**
  * Resolve git HEAD without mutating global Git config.
  * Prefer WSL-native git for UNC-mapped WSL checkouts.
+ * Always target the actual packaging worktree — never a different checkout.
  */
 function resolveSourceCommit(opts = {}) {
   const repoRoot = opts.repoRoot;
@@ -148,10 +262,7 @@ function resolveSourceCommit(opts = {}) {
 
   const unc = parseWslUncRepoPath(repoRoot);
   if (unc) {
-    let linuxPath = unc.linuxPath.replace(/\/+$/, "");
-    if (/\/rick-hermes-brain2$/i.test(linuxPath)) {
-      linuxPath = canonicalWslRepo;
-    }
+    const linuxPath = normalizeLinuxPath(unc.linuxPath);
     const distro = unc.distro || wslDistro;
     const resolved = runWslGitRevParse({ distro, linuxPath, exec });
     if (resolved.ok) {
@@ -170,6 +281,7 @@ function resolveSourceCommit(opts = {}) {
       method: "WSL_NATIVE_GIT",
       reason: resolved.reason || "WSL_GIT_FAILED",
       detail: resolved.detail || null,
+      linuxPath,
       WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
     };
   }
@@ -181,6 +293,7 @@ function resolveSourceCommit(opts = {}) {
         ok: true,
         commit: resolved.commit,
         method: "NATIVE_GIT",
+        linuxPath: normalizeLinuxPath(repoRoot),
         WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
       };
     }
@@ -209,27 +322,50 @@ function resolveSourceCommit(opts = {}) {
       /dubious ownership|\/\/wsl\$|wsl\.localhost/i.test(detail) ||
       /wsl\$/i.test(String(repoRoot))
     ) {
+      const mapped = resolvePackWorktreeLinuxPath({
+        repoRoot,
+        detail,
+        canonicalWslRepo,
+      });
+      if (!mapped.ok || !mapped.linuxPath) {
+        return {
+          ok: false,
+          commit: null,
+          method: "WSL_NATIVE_GIT_FALLBACK_WORKTREE",
+          reason: mapped.reason || "WORKTREE_LINUX_PATH_UNRESOLVED",
+          detail,
+          WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
+        };
+      }
+      const linuxPath = mapped.linuxPath;
+      const distro = mapped.distro || wslDistro;
+      const isCanonical = pathsEqualLinux(linuxPath, canonicalWslRepo);
+      const method = isCanonical
+        ? "WSL_NATIVE_GIT_FALLBACK_CANONICAL"
+        : "WSL_NATIVE_GIT_FALLBACK_WORKTREE";
       const wsl = runWslGitRevParse({
-        distro: wslDistro,
-        linuxPath: canonicalWslRepo,
+        distro,
+        linuxPath,
         exec,
       });
       if (wsl.ok) {
         return {
           ok: true,
           commit: wsl.commit,
-          method: "WSL_NATIVE_GIT_FALLBACK_CANONICAL",
-          linuxPath: canonicalWslRepo,
-          distro: wslDistro,
+          method,
+          linuxPath,
+          distro,
+          worktreeSource: mapped.source,
           WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
         };
       }
       return {
         ok: false,
         commit: null,
-        method: "WSL_NATIVE_GIT_FALLBACK_CANONICAL",
+        method,
         reason: wsl.reason || "WSL_GIT_FAILED",
         detail: wsl.detail || detail,
+        linuxPath,
         WINDOWS_GLOBAL_GIT_CONFIG_MUTATED: false,
       };
     }
@@ -290,7 +426,11 @@ module.exports = {
   isValidCommitId,
   normalizeCommitId,
   parseWslUncRepoPath,
+  parseWslUncFromText,
+  extractLinuxPathFromWindowsMappedRoot,
+  resolvePackWorktreeLinuxPath,
   isLikelyLinuxRepoPath,
+  pathsEqualLinux,
   resolveSourceCommit,
   validatePackagedCommitIdentity,
   assertNoWindowsGlobalGitMutation,
