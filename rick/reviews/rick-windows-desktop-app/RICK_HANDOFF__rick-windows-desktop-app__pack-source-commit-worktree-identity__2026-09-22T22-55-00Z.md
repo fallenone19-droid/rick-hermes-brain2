@@ -31,12 +31,12 @@ node --test test/pack-source-commit.test.js
 ## Report
 
 ```
-PR_NUMBER = (see forge PR)
+PR_NUMBER = 335
 BRANCH = cursor/pack-source-commit-worktree-identity-d930
 BASE_MAIN = d5723e706d08ab79daf8305159519dc26ced77d6
-CURRENT_HEAD = c48178e50f1f99fcc433d0983c2dea2187947fbe
+CURRENT_HEAD = a9a294a74cc76b2eab7fc8881862e7f8a6b18b75
 
-FILES_CHANGED = pack-source-commit.js, pack-source-commit.test.js
+FILES_CHANGED = pack-source-commit.js, pack-source-commit.test.js (+ handoff)
 ACTUAL_WORKTREE_RESOLUTION = YES
 CANONICAL_BIAS_REMOVED = YES
 FAIL_CLOSED_PRESERVED = YES
@@ -46,7 +46,7 @@ PASSED = 20
 FAILED = 0
 
 COMMIT_CREATED = YES
-COMMIT_SHA = c48178e50f1f99fcc433d0983c2dea2187947fbe
+COMMIT_SHA = a9a294a74cc76b2eab7fc8881862e7f8a6b18b75
 
 INSTALLER_REBUILT = NO
 LIVE_RELEASE_PUBLISHED = NO
