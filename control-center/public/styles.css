@@ -4163,19 +4163,17 @@ body.exact-ref-v10 .lab-bg-portal {
   visibility: hidden !important;
 }
 
-/* Header art: keep edge machinery only; scrub ALL mid-band lettering */
+/* Header art: keep LEFT edge machinery only; scrub mid + right glyph zones */
 body.exact-ref-v10 .lab-header-art-plane {
-  opacity: 0.9;
+  opacity: 0.85;
   filter: saturate(1.05) contrast(1.02) brightness(0.78);
-  /* Hard kill center glyph zone — pipes live at far L/R only */
+  /* Far-left pipes only — right strip had baked profile/role lettering */
   mask-image: linear-gradient(90deg,
-    #000 0%, #000 9%,
-    transparent 14%, transparent 86%,
-    #000 91%, #000 100%);
+    #000 0%, #000 7%,
+    transparent 11%, transparent 100%);
   -webkit-mask-image: linear-gradient(90deg,
-    #000 0%, #000 9%,
-    transparent 14%, transparent 86%,
-    #000 91%, #000 100%);
+    #000 0%, #000 7%,
+    transparent 11%, transparent 100%);
 }
 body.exact-ref-v10 .lab-header-portal-plane {
   opacity: 0.55;
@@ -4396,24 +4394,38 @@ body.exact-ref-v10 .rick-orch-v10 {
     radial-gradient(ellipse at 72% 42%, rgba(66,255,134,0.12), transparent 55%),
     linear-gradient(165deg, rgba(4,18,22,0.98), rgba(2,8,13,0.99)) !important;
 }
+body.exact-ref-v10 .rick-orch-v10 .rick-copy {
+  position: relative;
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(2,8,13,0.92) 0%, rgba(2,8,13,0.78) 70%, rgba(2,8,13,0.15) 100%);
+  border-radius: 10px;
+  padding: 0.15rem 0.35rem 0.25rem 0;
+}
 body.exact-ref-v10 .rick-art-layer {
   border-left: none !important;
   border: none !important;
   box-shadow: none !important;
+  overflow: hidden !important;
   background:
     radial-gradient(ellipse at 55% 42%, rgba(66,255,134,0.22), transparent 68%),
-    linear-gradient(90deg, rgba(2,8,13,0.85) 0%, rgba(2,8,13,0.15) 28%, transparent 55%) !important;
-  mask-image: radial-gradient(ellipse at 62% 46%, #000 38%, rgba(0,0,0,0.7) 62%, transparent 92%) !important;
-  -webkit-mask-image: radial-gradient(ellipse at 62% 46%, #000 38%, rgba(0,0,0,0.7) 62%, transparent 92%) !important;
+    linear-gradient(90deg, rgba(2,8,13,0.92) 0%, rgba(2,8,13,0.35) 22%, transparent 48%) !important;
+  /* Tight face window — crops baked SCIENCE/EXPERIMENT lettering at art edges */
+  mask-image: radial-gradient(ellipse 52% 68% at 58% 42%, #000 0%, #000 42%, rgba(0,0,0,0.55) 62%, transparent 82%) !important;
+  -webkit-mask-image: radial-gradient(ellipse 52% 68% at 58% 42%, #000 0%, #000 42%, rgba(0,0,0,0.55) 62%, transparent 82%) !important;
 }
 body.exact-ref-v10 .rick-science-board {
   opacity: 0 !important;
   visibility: hidden !important;
 }
 body.exact-ref-v10 .rick-orch-v10 .rick-art-lg {
-  max-width: 270px !important;
-  max-height: 280px !important;
-  object-position: center 8% !important;
+  max-width: 300px !important;
+  max-height: 300px !important;
+  width: 300px !important;
+  height: 300px !important;
+  object-fit: cover !important;
+  object-position: 52% 12% !important;
+  transform: scale(1.12);
+  transform-origin: center 30%;
   border: none !important;
   border-radius: 0 !important;
   box-shadow:
