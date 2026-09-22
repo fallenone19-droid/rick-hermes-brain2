@@ -126,10 +126,10 @@ export function layout({
           snap.escalation?.why ||
           snap.escalation?.whatStopped ||
           `Controller phase ${snap.controller?.phase || "unknown"}`;
-        attentionHtml = `<aside class="attention" role="alert">
+        attentionHtml = `<aside class="attention attention-v11" role="alert">
           <strong>HUMAN ATTENTION REQUIRED</strong>
-          <p>${escapeHtml(why)}</p>
-          <p class="note"><a href="/ops">Open Live Ops</a> · <a href="/approvals">Approvals</a></p>
+          <span class="attention-detail">${escapeHtml(why)}</span>
+          <span class="attention-links"><a href="/ops">Live Ops</a> · <a href="/approvals">Approvals</a></span>
         </aside>`;
       }
     } catch {
@@ -150,7 +150,7 @@ export function layout({
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
   const topBar = authed
-    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8 lab-header-v9 lab-header-v10">
+    ? `<header class="topbar lab-topbar lab-header-shell lab-header-v5 lab-header-v7 lab-header-v8 lab-header-v9 lab-header-v10 lab-header-v11">
         <div class="lab-header-art-plane" aria-hidden="true"></div>
         <div class="lab-header-portal-plane" aria-hidden="true"></div>
         <div class="lab-header-pipe-plane" aria-hidden="true"></div>
@@ -228,7 +228,7 @@ export function layout({
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 exact-ref-v11 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">

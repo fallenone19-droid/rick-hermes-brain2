@@ -4491,3 +4491,395 @@ body.exact-ref-v10 .orch-bay .name {
 @media (prefers-reduced-motion: reduce) {
   body.exact-ref-v10 .orch-node.live { animation: none !important; }
 }
+
+/* =========================================================
+   Exact-reference V11 — TARGETED VISUAL-PARITY POLISH (no new art)
+   On V10 base: restore lab header presence, kill lower dead void,
+   agent label readability, right-column breathing room, chamber depth.
+   Truthful data only — no fake metrics.
+   ========================================================= */
+
+body.exact-ref-v11.control-center-scene {
+  --header-h: 96px;
+  --desk-h: 88px;
+  --attention-h: 34px;
+}
+
+/* --- 1. Header: restore NON-TEXT lab machinery; keep DOM text sole authority --- */
+body.exact-ref-v11 .lab-bg-header {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+body.exact-ref-v11 .lab-bg-portal {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+body.exact-ref-v11 .lab-header-art-plane {
+  opacity: 0.92;
+  filter: saturate(1.2) contrast(1.08) brightness(0.95);
+  /* Machinery L/R + soft mid structure — glyph band still suppressed */
+  mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 16%,
+      rgba(0,0,0,0.35) 22%,
+      rgba(0,0,0,0.22) 38%,
+      rgba(0,0,0,0.28) 52%,
+      rgba(0,0,0,0.22) 68%,
+      rgba(0,0,0,0.4) 82%,
+      #000 90%, #000 100%),
+    linear-gradient(180deg, #000 0%, rgba(0,0,0,0.75) 40%, rgba(0,0,0,0.55) 75%, #000 100%);
+  -webkit-mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 16%,
+      rgba(0,0,0,0.35) 22%,
+      rgba(0,0,0,0.22) 38%,
+      rgba(0,0,0,0.28) 52%,
+      rgba(0,0,0,0.22) 68%,
+      rgba(0,0,0,0.4) 82%,
+      #000 90%, #000 100%),
+    linear-gradient(180deg, #000 0%, rgba(0,0,0,0.75) 40%, rgba(0,0,0,0.55) 75%, #000 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+body.exact-ref-v11 .lab-header-portal-plane {
+  opacity: 0.55;
+  mix-blend-mode: screen;
+  filter: saturate(1.25) blur(0.6px) brightness(1.05);
+  mask-image: radial-gradient(ellipse 28% 75% at 48% 48%, #000 0%, rgba(0,0,0,0.5) 50%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 28% 75% at 48% 48%, #000 0%, rgba(0,0,0,0.5) 50%, transparent 78%);
+}
+body.exact-ref-v11 .lab-header-pipe-plane {
+  opacity: 0.65;
+  background:
+    linear-gradient(90deg, transparent 8%, rgba(66,255,134,0.12) 18%, transparent 28%, transparent 72%, rgba(33,235,255,0.1) 82%, transparent 92%),
+    repeating-linear-gradient(90deg, transparent 0 48px, rgba(66,255,134,0.06) 48px 50px);
+}
+body.exact-ref-v11 .lab-header-text-scrim {
+  /* Lighter than V10 — mounts carry label authority; machinery shows through gaps */
+  background:
+    linear-gradient(180deg, rgba(2,8,13,0.35) 0%, rgba(2,8,13,0.22) 45%, rgba(2,8,13,0.5) 100%),
+    linear-gradient(90deg,
+      rgba(2,8,13,0.15) 0%,
+      rgba(2,8,13,0.28) 18%,
+      rgba(2,8,13,0.32) 50%,
+      rgba(2,8,13,0.28) 82%,
+      rgba(2,8,13,0.18) 100%);
+}
+body.exact-ref-v11 .lab-header-v11 {
+  background:
+    radial-gradient(ellipse 40% 90% at 48% 40%, rgba(66,255,134,0.1), transparent 70%),
+    linear-gradient(180deg, rgba(2,8,13,0.35), rgba(2,8,13,0.62)) !important;
+  border-bottom: 1px solid rgba(66,255,134,0.28);
+  box-shadow:
+    inset 0 -1px 0 rgba(33,235,255,0.12),
+    0 8px 24px rgba(0,0,0,0.35);
+}
+body.exact-ref-v11 .lab-header-v11 > *:not(.lab-header-art-plane):not(.lab-header-portal-plane):not(.lab-header-pipe-plane):not(.lab-header-text-scrim) {
+  position: relative;
+  z-index: 3;
+}
+body.exact-ref-v11 .lab-mount {
+  background: rgba(2,10,14,0.94) !important;
+  border: 1px solid rgba(66,255,134,0.45) !important;
+  box-shadow:
+    inset 0 0 16px rgba(66,255,134,0.08),
+    0 0 14px rgba(0,0,0,0.5) !important;
+}
+body.exact-ref-v11 .lab-header-brand {
+  font-size: 1.05rem !important;
+  letter-spacing: 0.14em;
+  color: #e8fff4 !important;
+}
+body.exact-ref-v11 .lab-header-sub {
+  letter-spacing: 0.18em;
+  color: #9ad4c8 !important;
+}
+body.exact-ref-v11 .lab-portal-mark {
+  box-shadow: 0 0 22px rgba(66,255,134,0.65), 0 0 48px rgba(33,235,255,0.35);
+}
+
+/* Compress Human Attention into integrated warning rail — meaning preserved */
+body.exact-ref-v11 .attention.attention-v11 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.85rem;
+  margin: 0;
+  padding: 0.32rem 0.9rem;
+  min-height: var(--attention-h);
+  background:
+    linear-gradient(90deg, rgba(255,70,90,0.22) 0%, rgba(40,8,12,0.75) 35%, rgba(2,8,13,0.9) 100%);
+  border-bottom: 1px solid rgba(255,91,104,0.55);
+  border-left: 3px solid #ff5b68;
+  box-shadow: inset 0 0 20px rgba(255,91,104,0.08);
+}
+body.exact-ref-v11 .attention.attention-v11 strong {
+  display: inline;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  color: #ffb4bb;
+  white-space: nowrap;
+}
+body.exact-ref-v11 .attention.attention-v11 .attention-detail {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 0.72rem;
+  color: #f0d0d4;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body.exact-ref-v11 .attention.attention-v11 .attention-links {
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+body.exact-ref-v11 .attention.attention-v11 p { display: none; }
+
+/* --- 2. Kill lower-middle dead void --- */
+body.exact-ref-v11 .main {
+  padding: 0.28rem 0.55rem calc(var(--desk-h) + 4px) 0.55rem !important;
+}
+body.exact-ref-v11 .home-dense.home-exact-ref {
+  max-height: calc(941px - var(--header-h) - var(--desk-h) - var(--attention-h) - 4px);
+  display: flex;
+  flex-direction: column;
+}
+body.exact-ref-v11 .home-dense.home-exact-ref .ref-layout {
+  flex: 1 1 auto;
+  gap: 6px !important;
+  min-height: 0;
+  align-items: stretch;
+}
+body.exact-ref-v11 .home-dense .ref-main,
+body.exact-ref-v11 .home-dense .ref-right {
+  gap: 6px !important;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+body.exact-ref-v11 .ref-bottom-row {
+  flex: 1 1 auto;
+  min-height: 168px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  align-items: stretch;
+}
+body.exact-ref-v11 .tasks-panel,
+body.exact-ref-v11 .activity-panel {
+  min-height: 168px !important;
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(180deg, rgba(5,24,34,0.96), rgba(2,10,16,0.98)),
+    repeating-linear-gradient(0deg, transparent 0 17px, rgba(33,235,255,0.03) 17px 18px) !important;
+  border: 1px solid rgba(33,235,255,0.18) !important;
+  box-shadow: inset 0 0 24px rgba(66,255,134,0.04);
+}
+body.exact-ref-v11 .empty-sci.denser {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background:
+    linear-gradient(rgba(33,235,255,0.05) 1px, transparent 1px) 0 0 / 100% 16px,
+    linear-gradient(90deg, rgba(66,255,134,0.04) 1px, transparent 1px) 0 0 / 16px 100%,
+    radial-gradient(280px 120px at 50% 55%, rgba(33,235,255,0.1), transparent 72%),
+    linear-gradient(180deg, rgba(3,18,24,0.5), rgba(2,8,13,0.65)) !important;
+  border: 1px solid rgba(33,235,255,0.12);
+  border-radius: 8px;
+}
+body.exact-ref-v11 .empty-task-lanes { opacity: 0.4; }
+body.exact-ref-v11 .empty-scanlines { opacity: 0.45; }
+/* Lower instrument rail between panels and desk — structural, not fake data */
+body.exact-ref-v11 .home-dense.home-exact-ref::after {
+  content: "";
+  display: block;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+    transparent,
+    rgba(33,235,255,0.25),
+    rgba(66,255,134,0.4),
+    rgba(33,235,255,0.25),
+    transparent);
+  box-shadow: 0 0 14px rgba(66,255,134,0.35);
+  flex: 0 0 auto;
+}
+body.exact-ref-v11 .lab-fg-desk {
+  height: 88px !important;
+  min-height: 88px !important;
+  background-image: url("/art/exact-reference/05-bottom-desk.png") !important;
+  box-shadow:
+    0 -22px 48px rgba(0,0,0,0.55),
+    0 0 36px rgba(66,255,134,0.14);
+}
+
+/* --- 3. Agent readability (bots stay large) --- */
+body.exact-ref-v11 .orch-machine-v11 {
+  border: 1px solid rgba(66,255,134,0.42);
+  box-shadow:
+    inset 0 0 52px rgba(66,255,134,0.09),
+    inset 0 10px 28px rgba(33,235,255,0.07),
+    0 0 36px rgba(33,235,255,0.16);
+}
+body.exact-ref-v11 .orch-bay .name {
+  font-size: 0.78rem !important;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #d8fff0 !important;
+  background: rgba(2,8,13,0.88) !important;
+  padding: 0.12rem 0.35rem !important;
+  border: 1px solid rgba(66,255,134,0.25);
+  border-radius: 4px;
+  margin-top: 0.15rem;
+}
+body.exact-ref-v11 .orch-bay .role {
+  font-size: 0.62rem !important;
+  color: #8ec4b8 !important;
+  background: rgba(2,8,13,0.75) !important;
+  padding: 0.05rem 0.3rem !important;
+  border-radius: 3px;
+}
+body.exact-ref-v11 .orch-bay .badge {
+  font-size: 0.6rem !important;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.12rem 0.45rem !important;
+  background: rgba(2,8,13,0.9) !important;
+  border: 1px solid rgba(33,235,255,0.35);
+}
+body.exact-ref-v11 .orch-meta,
+body.exact-ref-v11 .orch-task {
+  font-size: 0.58rem !important;
+  color: #9ad4c8 !important;
+  background: rgba(2,8,13,0.82) !important;
+  padding: 0.05rem 0.28rem !important;
+  border-radius: 3px;
+}
+body.exact-ref-v11 .orch-art {
+  max-width: 176px !important;
+  height: 146px !important;
+}
+body.exact-ref-v11 .orch-bot {
+  height: 162px !important;
+}
+
+/* --- 4. Right column breathing room + donut cleanup --- */
+body.exact-ref-v11 .ref-right {
+  gap: 7px !important;
+  margin-right: 14px;
+}
+body.exact-ref-v11 .rick-orch-v11 {
+  flex: 0 0 auto;
+  padding: 0.4rem 0.45rem 0.45rem !important;
+}
+body.exact-ref-v11 .rick-orch-v11 h2 {
+  font-size: 0.72rem !important;
+  letter-spacing: 0.12em;
+  margin-bottom: 0.25rem;
+}
+body.exact-ref-v11 .rick-hero-split {
+  gap: 0.35rem;
+}
+body.exact-ref-v11 .perf-panel.compact-card,
+body.exact-ref-v11 .workflow-panel.compact-card,
+body.exact-ref-v11 .qa-panel.compact-card {
+  padding: 0.4rem 0.5rem !important;
+  flex: 0 0 auto;
+}
+body.exact-ref-v11 .workflow-instrument {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 0.45rem 0.55rem;
+  align-items: center;
+}
+body.exact-ref-v11 .workflow-donut {
+  width: 78px !important;
+  height: 78px !important;
+  margin: 0 auto;
+}
+body.exact-ref-v11 .workflow-donut span {
+  font-size: 0.62rem !important;
+  line-height: 1.15;
+  text-align: center;
+  padding: 0 4px;
+}
+body.exact-ref-v11 .workflow-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.2rem 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.62rem;
+}
+body.exact-ref-v11 .workflow-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  white-space: nowrap;
+}
+body.exact-ref-v11 .workflow-legend strong {
+  margin-left: auto;
+  padding-left: 0.25rem;
+}
+body.exact-ref-v11 .qa-grid.qa-2x2 {
+  gap: 0.35rem !important;
+}
+body.exact-ref-v11 .qa-btn {
+  min-height: 36px !important;
+  font-size: 0.72rem !important;
+}
+
+/* --- 5. Reference lab depth (locked assets) --- */
+body.exact-ref-v11 .lab-bg-left {
+  opacity: 0.22 !important;
+  filter: saturate(1.05) brightness(0.7);
+  mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 22%, transparent 48%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 22%, transparent 48%);
+}
+body.exact-ref-v11 .lab-bg-right {
+  width: 92px !important;
+  opacity: 0.95 !important;
+  mask-image: linear-gradient(270deg, #000 55%, transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg, #000 55%, transparent 100%) !important;
+}
+body.exact-ref-v11 .lab-bg-chamber {
+  width: 110px !important;
+  opacity: 1 !important;
+  filter: saturate(1.15) brightness(1.05);
+  mask-image: linear-gradient(270deg, #000 60%, transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent 100%) !important;
+}
+body.exact-ref-v11 .lab-bg-ambient {
+  opacity: 0.45;
+  background:
+    radial-gradient(ellipse 50% 40% at 55% 35%, rgba(66,255,134,0.07), transparent 70%),
+    radial-gradient(ellipse 30% 50% at 85% 50%, rgba(33,235,255,0.06), transparent 65%);
+}
+body.exact-ref-v11 .dash-card {
+  border-color: rgba(33,235,255,0.2) !important;
+  box-shadow:
+    inset 0 0 18px rgba(66,255,134,0.03),
+    0 0 16px rgba(0,0,0,0.25);
+}
+body.exact-ref-v11 .kpi-instrument {
+  min-height: 72px;
+  border-color: rgba(66,255,134,0.28) !important;
+}
+
+@media (max-width: 1600px) {
+  body.exact-ref-v11 { --right-col-w: 370px; }
+  body.exact-ref-v11 .orch-art { max-width: 150px !important; height: 128px !important; }
+  body.exact-ref-v11 .orch-bot { height: 142px !important; }
+}
+@media (max-height: 900px) {
+  body.exact-ref-v11 { --desk-h: 76px; --header-h: 88px; --attention-h: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.exact-ref-v11 .orch-node.live { animation: none !important; }
+}

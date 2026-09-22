@@ -86,21 +86,21 @@ export function rickThumbSrc() {
  */
 export function labDecorHtml() {
   const base = "/art/exact-reference";
-  return `<style id="exact-ref-v10-art">
-/* Locked asset URLs (PNG) — V10 cleanup; no new art */
-body.exact-ref-v7 .lab-bg-header,body.exact-ref-v8 .lab-bg-header,body.exact-ref-v9 .lab-bg-header,body.exact-ref-v10 .lab-bg-header,
-body.exact-ref-v9 .lab-header-art-plane,body.exact-ref-v10 .lab-header-art-plane{background-image:url("${base}/01-header-lab.png")!important;background-size:100% 100%!important;background-repeat:no-repeat!important}
-body.exact-ref-v8 .lab-bg-portal,body.exact-ref-v9 .lab-bg-portal,body.exact-ref-v10 .lab-bg-portal,
-body.exact-ref-v9 .lab-header-portal-plane,body.exact-ref-v10 .lab-header-portal-plane{background-image:url("${base}/02-portal-header.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:center center!important}
-body.exact-ref-v7 .lab-bg-left,body.exact-ref-v8 .lab-bg-left,body.exact-ref-v9 .lab-bg-left,body.exact-ref-v10 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-bg-right,body.exact-ref-v8 .lab-bg-right,body.exact-ref-v9 .lab-bg-right,body.exact-ref-v10 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-bg-chamber,body.exact-ref-v8 .lab-bg-chamber,body.exact-ref-v9 .lab-bg-chamber,body.exact-ref-v10 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:right center!important}
-body.exact-ref-v7 .lab-fg-desk,body.exact-ref-v8 .lab-fg-desk,body.exact-ref-v9 .lab-fg-desk,body.exact-ref-v10 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.png")!important;background-size:cover!important;background-position:center bottom!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-mug,body.exact-ref-v8 .lab-fg-mug,body.exact-ref-v9 .lab-fg-mug,body.exact-ref-v10 .lab-fg-mug{background-image:url("${base}/10-mug.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-pizza,body.exact-ref-v8 .lab-fg-pizza,body.exact-ref-v9 .lab-fg-pizza,body.exact-ref-v10 .lab-fg-pizza{background-image:url("${base}/11-pizza.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-blueprint,body.exact-ref-v8 .lab-fg-blueprint,body.exact-ref-v9 .lab-fg-blueprint,body.exact-ref-v10 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-sticky-a,body.exact-ref-v8 .lab-fg-sticky-a,body.exact-ref-v9 .lab-fg-sticky-a,body.exact-ref-v10 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
-body.exact-ref-v7 .lab-fg-sticky-b,body.exact-ref-v8 .lab-fg-sticky-b,body.exact-ref-v9 .lab-fg-sticky-b,body.exact-ref-v10 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+  return `<style id="exact-ref-v11-art">
+/* Locked asset URLs (PNG) — V11 polish; no new art */
+body.exact-ref-v7 .lab-bg-header,body.exact-ref-v8 .lab-bg-header,body.exact-ref-v9 .lab-bg-header,body.exact-ref-v10 .lab-bg-header,body.exact-ref-v11 .lab-bg-header,
+body.exact-ref-v9 .lab-header-art-plane,body.exact-ref-v10 .lab-header-art-plane,body.exact-ref-v11 .lab-header-art-plane{background-image:url("${base}/01-header-lab.png")!important;background-size:100% 100%!important;background-repeat:no-repeat!important}
+body.exact-ref-v8 .lab-bg-portal,body.exact-ref-v9 .lab-bg-portal,body.exact-ref-v10 .lab-bg-portal,body.exact-ref-v11 .lab-bg-portal,
+body.exact-ref-v9 .lab-header-portal-plane,body.exact-ref-v10 .lab-header-portal-plane,body.exact-ref-v11 .lab-header-portal-plane{background-image:url("${base}/02-portal-header.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:center center!important}
+body.exact-ref-v7 .lab-bg-left,body.exact-ref-v8 .lab-bg-left,body.exact-ref-v9 .lab-bg-left,body.exact-ref-v10 .lab-bg-left,body.exact-ref-v11 .lab-bg-left{background-image:url("${base}/03-left-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-right,body.exact-ref-v8 .lab-bg-right,body.exact-ref-v9 .lab-bg-right,body.exact-ref-v10 .lab-bg-right,body.exact-ref-v11 .lab-bg-right{background-image:url("${base}/04-right-lab-frame.png")!important;background-size:cover!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-bg-chamber,body.exact-ref-v8 .lab-bg-chamber,body.exact-ref-v9 .lab-bg-chamber,body.exact-ref-v10 .lab-bg-chamber,body.exact-ref-v11 .lab-bg-chamber{background-image:url("${base}/07-science-chamber.png")!important;background-size:contain!important;background-repeat:no-repeat!important;background-position:right center!important}
+body.exact-ref-v7 .lab-fg-desk,body.exact-ref-v8 .lab-fg-desk,body.exact-ref-v9 .lab-fg-desk,body.exact-ref-v10 .lab-fg-desk,body.exact-ref-v11 .lab-fg-desk{background-image:url("${base}/05-bottom-desk.png")!important;background-size:cover!important;background-position:center bottom!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-mug,body.exact-ref-v8 .lab-fg-mug,body.exact-ref-v9 .lab-fg-mug,body.exact-ref-v10 .lab-fg-mug,body.exact-ref-v11 .lab-fg-mug{background-image:url("${base}/10-mug.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-pizza,body.exact-ref-v8 .lab-fg-pizza,body.exact-ref-v9 .lab-fg-pizza,body.exact-ref-v10 .lab-fg-pizza,body.exact-ref-v11 .lab-fg-pizza{background-image:url("${base}/11-pizza.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-blueprint,body.exact-ref-v8 .lab-fg-blueprint,body.exact-ref-v9 .lab-fg-blueprint,body.exact-ref-v10 .lab-fg-blueprint,body.exact-ref-v11 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-a,body.exact-ref-v8 .lab-fg-sticky-a,body.exact-ref-v9 .lab-fg-sticky-a,body.exact-ref-v10 .lab-fg-sticky-a,body.exact-ref-v11 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+body.exact-ref-v7 .lab-fg-sticky-b,body.exact-ref-v8 .lab-fg-sticky-b,body.exact-ref-v9 .lab-fg-sticky-b,body.exact-ref-v10 .lab-fg-sticky-b,body.exact-ref-v11 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
 </style>
 <div class="lab-background" aria-hidden="true">
   <div class="lab-bg-header"></div>

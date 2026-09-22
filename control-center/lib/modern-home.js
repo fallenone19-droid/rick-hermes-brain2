@@ -274,7 +274,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     orchAgents = [...orchAgents, ...extra].slice(0, 5);
   }
   const orchHtml = orchAgents.length
-    ? `<div class="orch-machine orch-machine-v9 orch-machine-v10">
+    ? `<div class="orch-machine orch-machine-v9 orch-machine-v10 orch-machine-v11">
         <div class="orch-chassis" aria-hidden="true">
           <span class="orch-chassis-top"></span>
           <span class="orch-chassis-rail"></span>
@@ -486,7 +486,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     </div>
 
     <aside class="ref-right">
-      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5 rick-orch-v7 rick-orch-v8 rick-orch-v9 rick-orch-v10">
+      <section class="dash-card rick-orch rick-orch-ref rick-orch-v5 rick-orch-v7 rick-orch-v8 rick-orch-v9 rick-orch-v10 rick-orch-v11">
         <h2>RICK | AI ORCHESTRATOR</h2>
         <div class="rick-hero rick-hero-split">
           <div class="rick-information-layer rick-copy">
