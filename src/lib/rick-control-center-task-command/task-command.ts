@@ -48,6 +48,7 @@ const SENSITIVE_PATTERNS: Array<{
   re: RegExp;
   reason: string;
   respectNegation?: boolean;
+  respectEnabledActionId?: boolean;
 }> = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
   { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
@@ -57,10 +58,44 @@ const SENSITIVE_PATTERNS: Array<{
     reason: "unrestricted_shell",
     /** Negation-aware: "do not use arbitrary shell" is not a shell request. */
     respectNegation: true,
+    /** Stage 2A.1: exact enabled actionId namespace is not unrestricted shell. */
+    respectEnabledActionId: true,
   },
   { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
 ];
+
+/** Mirrors control-center/lib/local-actions STAGE2A_ACTION_IDS (enabled only). */
+const STAGE2A_ENABLED_ACTION_IDS = new Set([
+  "powershell.rick_canonical_sync",
+  "powershell.run_control_center_tests",
+  "powershell.build_control_center_installer",
+  "powershell.copy_verified_installer_to_desktop",
+  "powershell.control_center_process_status",
+  "powershell.start_control_center",
+  "powershell.restart_control_center",
+  "powershell.file_sha256",
+]);
+
+/**
+ * True when a "powershell" keyword match is only the namespace of an exact
+ * enabled Stage 2A actionId (not bare powershell / -Command / unknown IDs).
+ */
+export function shellKeywordMatchIsEnabledActionId(
+  text: string,
+  matchIndex: number,
+  matchLength: number,
+): boolean {
+  const t = String(text || "");
+  const idx = Number(matchIndex) || 0;
+  const len = Math.max(1, Number(matchLength) || 1);
+  const matched = t.slice(idx, idx + len);
+  if (!/^powershell$/i.test(matched)) return false;
+  const after = t.slice(idx + len);
+  const idTail = after.match(/^\.([a-z][a-z0-9_]*)\b/i);
+  if (!idTail) return false;
+  return STAGE2A_ENABLED_ACTION_IDS.has(`powershell.${idTail[1].toLowerCase()}`);
+}
 
 /**
  * True when a sensitive keyword match is under prohibition / negation.
@@ -91,7 +126,15 @@ export function sensitiveMatchIsNegated(
   }
 
   if (
-    /^\s*(?:access\s+)?(?:must\s+remain\s+unavailable|remains?\s+unavailable|disabled|off)\b/i.test(
+    /^\s*(?:access\s+|execution\s+)?(?:must\s+remain\s+(?:unavailable|bounded)|remains?\s+(?:unavailable|bounded)|disabled|off)\b/i.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /^\s+(?:is\s+not\s+authorized|is\s+forbidden|is\s+prohibited|is\s+not\s+allowed|not\s+authorized)\b/i.test(
       after,
     )
   ) {
@@ -119,6 +162,12 @@ function patternHasPositiveMatch(
     if (
       pattern.respectNegation &&
       sensitiveMatchIsNegated(text, m.index, m[0].length)
+    ) {
+      continue;
+    }
+    if (
+      pattern.respectEnabledActionId &&
+      shellKeywordMatchIsEnabledActionId(text, m.index, m[0].length)
     ) {
       continue;
     }

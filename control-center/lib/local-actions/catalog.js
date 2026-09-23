@@ -116,6 +116,65 @@ export const DEFERRED_ACTION_IDS = Object.freeze(
   Object.keys(ACTION_CATALOG).filter((id) => !ACTION_CATALOG[id].enabled),
 );
 
+/**
+ * Parse an exact enabled Stage 2A actionId token from text.
+ * Unknown IDs (powershell.foo, etc.) return null — fail closed.
+ * @param {string} text
+ * @returns {{ actionId: string, authorityClass: string, index: number, length: number } | null}
+ */
+export function parseExactEnabledActionId(text) {
+  const t = String(text || "");
+  const re = /\b(powershell\.[a-z][a-z0-9_]*)\b/gi;
+  let m;
+  /** @type {{ actionId: string, authorityClass: string, index: number, length: number } | null} */
+  let found = null;
+  while ((m = re.exec(t)) !== null) {
+    const id = String(m[1]).toLowerCase();
+    const def = ACTION_CATALOG[id];
+    if (!def || !def.enabled) {
+      // Unknown / deferred IDs do not earn structured-action treatment.
+      continue;
+    }
+    if (found && found.actionId !== id) {
+      // Multiple distinct allowlisted IDs in one message — refuse exclusive parse.
+      return null;
+    }
+    found = {
+      actionId: id,
+      authorityClass: def.authorityClass,
+      index: m.index,
+      length: m[0].length,
+    };
+  }
+  return found;
+}
+
+/**
+ * True when a shell/powershell keyword match is only the namespace of an
+ * exact enabled Stage 2A actionId (e.g. "powershell" inside
+ * "powershell.control_center_process_status").
+ * Does NOT exempt bare "powershell", "powershell -Command", or unknown IDs.
+ *
+ * @param {string} text
+ * @param {number} matchIndex
+ * @param {number} matchLength
+ */
+export function shellKeywordMatchIsEnabledActionId(text, matchIndex, matchLength) {
+  const t = String(text || "");
+  const idx = Number(matchIndex) || 0;
+  const len = Math.max(1, Number(matchLength) || 1);
+  const matched = t.slice(idx, idx + len);
+  if (!/^powershell$/i.test(matched)) return false;
+
+  // Require dotted action form immediately after the keyword.
+  const after = t.slice(idx + len);
+  const idTail = after.match(/^\.([a-z][a-z0-9_]*)\b/i);
+  if (!idTail) return false;
+  const fullId = `powershell.${idTail[1].toLowerCase()}`;
+  const def = ACTION_CATALOG[fullId];
+  return Boolean(def && def.enabled);
+}
+
 /** Explicitly prohibited action id patterns / names. */
 export const PROHIBITED_ACTION_IDS = Object.freeze([
   "shell",
