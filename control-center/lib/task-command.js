@@ -11,14 +11,92 @@ const SENSITIVE_PATTERNS = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
   { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
   { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
-  { re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i, reason: "unrestricted_shell" },
+  {
+    re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i,
+    reason: "unrestricted_shell",
+    /** Negation-aware: "do not use arbitrary shell" is not a shell request. */
+    respectNegation: true,
+  },
   { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
 ];
 
+/**
+ * True when a sensitive keyword match is under prohibition / negation, e.g.
+ * "do not use arbitrary shell", "no unrestricted shell", "without PowerShell",
+ * "arbitrary shell must remain unavailable", "keep shell access disabled".
+ *
+ * Positive requests like "use unrestricted shell" / "enable arbitrary PowerShell"
+ * must remain sensitive.
+ *
+ * @param {string} text
+ * @param {number} matchIndex
+ * @param {number} matchLength
+ */
+export function sensitiveMatchIsNegated(text, matchIndex, matchLength) {
+  const t = String(text || "");
+  const idx = Number(matchIndex) || 0;
+  const len = Math.max(1, Number(matchLength) || 1);
+  const before = t.slice(Math.max(0, idx - 96), idx);
+  const after = t.slice(idx + len, idx + len + 80);
+  // Collapse whitespace for left-window checks; keep punctuation so
+  // "no, use unrestricted shell" is NOT treated as "no unrestricted shell".
+  const left = before.replace(/[^\S\n]+/g, " ");
+
+  // "do not / don't / never / without / must not / cannot … [use|run|…] … <keyword>"
+  if (
+    /\b(do\s+not|don't|dont|never|must\s+not|cannot|can't|can\s+not|without)\b(?:\s+(?:use|run|enable|open|execute|invoke|allow|have|get|call|start|launch|arbitrary|unrestricted|any|a|an|the|command|commands))*\s*$/i.test(
+      left,
+    )
+  ) {
+    return true;
+  }
+
+  // "no unrestricted shell" / "no arbitrary shell" / "no shell" (no comma clause)
+  if (/\bno\s+(?:arbitrary\s+|unrestricted\s+|powershell\s+|bash\s+)?$/i.test(left)) {
+    return true;
+  }
+
+  // "<keyword> must remain unavailable" / "shell access disabled"
+  if (
+    /^\s*(?:access\s+)?(?:must\s+remain\s+unavailable|remains?\s+unavailable|disabled|off)\b/i.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+
+  // "keep shell access disabled"
+  if (/\bkeep\s+$/i.test(left) && /^\s*(?:access\s+)?disabled\b/i.test(after)) {
+    return true;
+  }
+
+  return false;
+}
+
+function patternHasPositiveMatch(rawText, pattern) {
+  const text = String(rawText || "");
+  const re = new RegExp(pattern.re.source, pattern.re.flags.includes("g") ? pattern.re.flags : `${pattern.re.flags}g`);
+  let m;
+  let foundPositive = false;
+  while ((m = re.exec(text)) !== null) {
+    if (pattern.respectNegation && sensitiveMatchIsNegated(text, m.index, m[0].length)) {
+      continue;
+    }
+    foundPositive = true;
+    break;
+  }
+  return foundPositive;
+}
+
+/**
+ * Classify chat/task text as ordinary vs sensitive.
+ * Shell/PowerShell keywords under explicit negation do not trigger
+ * unrestricted_shell (Stage 1.2). Positive enablement still does.
+ */
 export function classifySensitivity(rawText) {
   for (const p of SENSITIVE_PATTERNS) {
-    if (p.re.test(String(rawText || ""))) {
+    if (patternHasPositiveMatch(rawText, p)) {
       return { sensitivity: "sensitive", reason: p.reason };
     }
   }

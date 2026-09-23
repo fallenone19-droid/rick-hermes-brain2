@@ -123,6 +123,7 @@ export function planLocalDiagnosticProbes(text) {
     /ORIGIN_MAIN|origin\/main|\bgit\.origin_main\b/i.test(t);
   const wantsStatus =
     /WORKTREE|git\.status|dirty\s+repo|worktree/i.test(t);
+  const wantsVerdict = /CANONICAL_REPO_VERDICT|canonical_repo\s*=/i.test(t);
 
   const fieldAware =
     multiFieldList ||
@@ -130,14 +131,15 @@ export function planLocalDiagnosticProbes(text) {
     wantsManifestCommit ||
     wantsRuntimeCurrent ||
     wantsDeployed ||
-    wantsAllMatch;
+    wantsAllMatch ||
+    wantsVerdict;
 
   if (fieldAware) {
     plan.fieldReport = true;
     plan.gitBranch = wantsBranch;
-    plan.gitHead = wantsHead || wantsAllMatch;
-    plan.gitOriginMain = wantsOrigin || wantsAllMatch;
-    plan.gitStatus = wantsStatus;
+    plan.gitHead = wantsHead || wantsAllMatch || wantsVerdict;
+    plan.gitOriginMain = wantsOrigin || wantsAllMatch || wantsVerdict;
+    plan.gitStatus = wantsStatus || wantsVerdict;
     plan.runtimeManifests =
       wantsManifestCommit ||
       wantsRuntimeCurrent ||
@@ -450,6 +452,40 @@ export async function runStructuredFieldDiagnostic(plan, opts = {}) {
   }
   fields.ALL_COMMITS_MATCH = allMatch;
 
+  // CANONICAL_REPO_VERDICT — derived only from OBSERVED git probes; never invented.
+  const headF = fields.CANONICAL_HEAD;
+  const originF = fields.ORIGIN_MAIN;
+  const wtF = fields.WORKTREE_STATE;
+  let verdict = { kind: "UNKNOWN", value: "UNKNOWN" };
+  if (headF.kind === "BLOCKED" || originF.kind === "BLOCKED") {
+    verdict = {
+      kind: "BLOCKED",
+      value: "BLOCKED — diagnostic wall prevented observation",
+    };
+  } else if (headF.kind !== "OBSERVED" || originF.kind !== "OBSERVED") {
+    verdict = {
+      kind: "UNKNOWN",
+      value: "UNKNOWN — probe could not observe both HEAD and origin/main",
+    };
+  } else {
+    const same =
+      String(headF.value).toLowerCase() === String(originF.value).toLowerCase() ||
+      String(headF.value)
+        .toLowerCase()
+        .startsWith(String(originF.value).toLowerCase().slice(0, 7)) ||
+      String(originF.value)
+        .toLowerCase()
+        .startsWith(String(headF.value).toLowerCase().slice(0, 7));
+    if (!same) {
+      verdict = { kind: "OBSERVED", value: "STALE — HEAD differs from origin/main" };
+    } else if (wtF.kind === "OBSERVED" && wtF.value === "DIRTY") {
+      verdict = { kind: "OBSERVED", value: "CURRENT tip but DIRTY worktree" };
+    } else {
+      verdict = { kind: "OBSERVED", value: "CURRENT — HEAD matches origin/main" };
+    }
+  }
+  fields.CANONICAL_REPO_VERDICT = verdict;
+
   return {
     plan,
     invokedTools: invoked,
@@ -502,6 +538,7 @@ export function selectStructuredFieldKeys(text) {
     if (/\bCANONICAL_HEAD\b|\bgit\.head\b/.test(t)) add("CANONICAL_HEAD");
     if (/ORIGIN_MAIN|origin\/main/i.test(t)) add("ORIGIN_MAIN");
     if (/WORKTREE|git\.status/i.test(t)) add("WORKTREE_STATE");
+    if (/CANONICAL_REPO_VERDICT/i.test(t)) add("CANONICAL_REPO_VERDICT");
     return keys;
   }
 
@@ -513,6 +550,7 @@ export function selectStructuredFieldKeys(text) {
   }
   if (/ORIGIN_MAIN|origin\/main|\bgit\.origin_main\b/i.test(t)) add("ORIGIN_MAIN");
   if (/WORKTREE|git\.status|dirty\s+repo/i.test(t)) add("WORKTREE_STATE");
+  if (/CANONICAL_REPO_VERDICT/i.test(t)) add("CANONICAL_REPO_VERDICT");
   if (/WINDOWS_MANIFEST_COMMIT|windows_runtime_manifest.*canonicalCommit|canonicalCommit.*windows/i.test(t)) {
     add("WINDOWS_MANIFEST_COMMIT");
   }
