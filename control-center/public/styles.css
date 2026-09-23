@@ -4731,9 +4731,14 @@ body.exact-ref-v11 .lab-fg-desk {
   height: 88px !important;
   min-height: 88px !important;
   background-image: url("/art/exact-reference/05-bottom-desk.png") !important;
+  background-size: 100% auto !important;
+  background-position: center bottom !important;
   box-shadow:
     0 -22px 48px rgba(0,0,0,0.55),
     0 0 36px rgba(66,255,134,0.14);
+  /* Soft top edge so panels meet the desk instead of a hard crop */
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.7) 20%, #000 45%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.7) 20%, #000 45%, #000 100%);
 }
 
 /* --- 3. Agent readability (bots stay large) --- */
@@ -4955,7 +4960,8 @@ body.exact-ref-v11.cc-layout-inner .main {
   flex: 0 0 auto;
   display: block;
   min-height: 0;
-  padding: 0.55rem 1.05rem calc(var(--desk-h) + 40px) 0.75rem !important;
+  /* Desk is fixed z50 — pad enough that last cards clear the full desk band + lip */
+  padding: 0.55rem 1.05rem calc(var(--desk-h) + 108px) 0.75rem !important;
   /* Right inset so chamber/rail reads as housing around the panel grid */
   margin-right: 18px;
 }
@@ -4965,21 +4971,15 @@ body.exact-ref-v11.cc-layout-inner {
 body.exact-ref-v11.cc-layout-inner .lab-fg-desk {
   height: var(--desk-h) !important;
   min-height: var(--desk-h) !important;
+  background-size: 100% auto !important;
+  background-position: center bottom !important;
   /* Soft blend into content — desk frames rather than hard-cuts */
   mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.55) 18%, #000 42%, #000 100%);
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.55) 18%, #000 42%, #000 100%);
 }
-/* Keep desk props inside the desk band on scrollable pages */
-body.exact-ref-v11.cc-layout-inner .lab-fg-sticky-a,
-body.exact-ref-v11.cc-layout-inner .lab-fg-sticky-b {
-  bottom: 10px !important;
-  opacity: 0.78;
-}
-body.exact-ref-v11.cc-layout-inner .lab-fg-blueprint,
-body.exact-ref-v11.cc-layout-inner .lab-fg-mug,
-body.exact-ref-v11.cc-layout-inner .lab-fg-pizza {
-  bottom: 0 !important;
-  max-height: calc(var(--desk-h) - 4px);
+/* Desk PNG already includes mug/pizza/blueprint/stickies — hide duplicate prop layers */
+body.exact-ref-v11 .lab-fg-prop {
+  display: none !important;
 }
 
 /* --- Header machinery aligned to mounts (cover crop, not stretch) --- */
@@ -5055,10 +5055,6 @@ body.exact-ref-v11.cc-layout-home .ref-right {
   padding-right: 6px;
   border-right: 1px solid rgba(33,235,255,0.12);
   box-shadow: 8px 0 28px rgba(33,235,255,0.04);
-}
-body.exact-ref-v11.cc-layout-home .lab-fg-desk {
-  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.65) 22%, #000 48%, #000 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.65) 22%, #000 48%, #000 100%);
 }
 
 /* --- Inner pages: structural rails bridging art ↔ cards --- */
