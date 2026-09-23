@@ -4639,8 +4639,9 @@ body.exact-ref-v11 .attention.attention-v11 p { display: none; }
 /* --- 2. Kill lower-middle dead void ---
    ROOT CAUSE: `.home-dense.home-exact-ref` used max-height only (no height),
    so the flex column stayed intrinsically short and left a dark void above the
-   fixed desk. Fill remaining viewport under header/attention to the desk band. */
-body.exact-ref-v11 .app-main {
+   fixed desk. Fill remaining viewport under header/attention to the desk band.
+   HOME ONLY — inner operational pages must scroll (see cc-layout-inner below). */
+body.exact-ref-v11.cc-layout-home .app-main {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -4648,11 +4649,11 @@ body.exact-ref-v11 .app-main {
   min-height: 0;
   overflow: hidden;
 }
-body.exact-ref-v11 .app-main > .topbar,
-body.exact-ref-v11 .app-main > .attention.attention-v11 {
+body.exact-ref-v11.cc-layout-home .app-main > .topbar,
+body.exact-ref-v11.cc-layout-home .app-main > .attention.attention-v11 {
   flex: 0 0 auto;
 }
-body.exact-ref-v11 .main {
+body.exact-ref-v11.cc-layout-home .main {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -4854,34 +4855,39 @@ body.exact-ref-v11 .qa-btn {
 
 /* --- 5. Reference lab depth (locked assets) --- */
 body.exact-ref-v11 .lab-bg-left {
-  opacity: 0.22 !important;
-  filter: saturate(1.05) brightness(0.7);
-  mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 22%, transparent 48%);
-  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.55) 22%, transparent 48%);
+  opacity: 0.28 !important;
+  filter: saturate(1.08) brightness(0.72);
+  mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.7) 18%, rgba(0,0,0,0.25) 36%, transparent 52%);
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0,0,0,0.7) 18%, rgba(0,0,0,0.25) 36%, transparent 52%);
 }
 body.exact-ref-v11 .lab-bg-right {
-  width: 92px !important;
-  opacity: 0.95 !important;
-  mask-image: linear-gradient(270deg, #000 55%, transparent 100%) !important;
-  -webkit-mask-image: linear-gradient(270deg, #000 55%, transparent 100%) !important;
+  width: 124px !important;
+  opacity: 0.98 !important;
+  background-position: right center !important;
+  mask-image: linear-gradient(270deg, #000 38%, rgba(0,0,0,0.75) 62%, rgba(0,0,0,0.25) 82%, transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg, #000 38%, rgba(0,0,0,0.75) 62%, rgba(0,0,0,0.25) 82%, transparent 100%) !important;
 }
 body.exact-ref-v11 .lab-bg-chamber {
-  width: 110px !important;
+  width: 148px !important;
+  top: calc(var(--header-h) + 8px) !important;
   opacity: 1 !important;
-  filter: saturate(1.15) brightness(1.05);
-  mask-image: linear-gradient(270deg, #000 60%, transparent 100%) !important;
-  -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent 100%) !important;
+  filter: saturate(1.18) brightness(1.06);
+  mask-image: linear-gradient(270deg, #000 42%, rgba(0,0,0,0.7) 68%, transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg, #000 42%, rgba(0,0,0,0.7) 68%, transparent 100%) !important;
 }
 body.exact-ref-v11 .lab-bg-ambient {
-  opacity: 0.45;
+  opacity: 0.5;
   background:
     radial-gradient(ellipse 50% 40% at 55% 35%, rgba(66,255,134,0.07), transparent 70%),
-    radial-gradient(ellipse 30% 50% at 85% 50%, rgba(33,235,255,0.06), transparent 65%);
+    radial-gradient(ellipse 30% 50% at 88% 48%, rgba(33,235,255,0.08), transparent 65%);
 }
 body.exact-ref-v11 .dash-card {
-  border-color: rgba(33,235,255,0.2) !important;
+  border-color: rgba(33,235,255,0.22) !important;
+  border-left: 2px solid rgba(66,255,134,0.42) !important;
+  border-radius: 4px 12px 12px 4px;
   box-shadow:
-    inset 0 0 18px rgba(66,255,134,0.03),
+    inset 0 0 18px rgba(66,255,134,0.04),
+    inset 0 1px 0 rgba(33,235,255,0.08),
     0 0 16px rgba(0,0,0,0.25);
 }
 body.exact-ref-v11 .kpi-instrument {
@@ -4895,8 +4901,226 @@ body.exact-ref-v11 .kpi-instrument {
   body.exact-ref-v11 .orch-bot { height: 142px !important; }
 }
 @media (max-height: 900px) {
-  body.exact-ref-v11 { --desk-h: 76px; --header-h: 88px; --attention-h: 30px; }
+  body.exact-ref-v11.cc-layout-home { --desk-h: 76px; --header-h: 88px; --attention-h: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.exact-ref-v11 .orch-node.live { animation: none !important; }
+}
+
+/* =========================================================
+   Exact-reference V11 ACCEPTANCE REPAIR — home vs inner scroll
+   + lab art integration (layout/CSS/masks only; no new art)
+   Real-machine failure: non-home pages locked by V8/V11
+   overflow:hidden + 100vh shell; desk covered unreachable content.
+   ========================================================= */
+
+/* Beat V8 one-viewport lock on operational pages */
+body.exact-ref-v8.cc-layout-inner .main,
+body.exact-ref-v11.cc-layout-inner .main {
+  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  max-height: none !important;
+  height: auto !important;
+}
+
+/* Document/window scroll for inner pages (Electron window scrollbar) */
+body.exact-ref-v11.cc-layout-inner.app-shell {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  grid-template-rows: auto;
+}
+body.exact-ref-v11.cc-layout-inner > .app-main {
+  display: flex;
+  flex-direction: column;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible !important;
+}
+body.exact-ref-v11.cc-layout-inner .app-main > .topbar,
+body.exact-ref-v11.cc-layout-inner .app-main > .attention.attention-v11 {
+  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+body.exact-ref-v11.cc-layout-inner .app-main > .attention.attention-v11 {
+  top: var(--header-h);
+}
+body.exact-ref-v11.cc-layout-inner .main {
+  flex: 0 0 auto;
+  display: block;
+  min-height: 0;
+  padding: 0.55rem 1.05rem calc(var(--desk-h) + 40px) 0.75rem !important;
+  /* Right inset so chamber/rail reads as housing around the panel grid */
+  margin-right: 18px;
+}
+body.exact-ref-v11.cc-layout-inner {
+  --desk-h: 72px;
+}
+body.exact-ref-v11.cc-layout-inner .lab-fg-desk {
+  height: var(--desk-h) !important;
+  min-height: var(--desk-h) !important;
+  /* Soft blend into content — desk frames rather than hard-cuts */
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.55) 18%, #000 42%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.55) 18%, #000 42%, #000 100%);
+}
+/* Keep desk props inside the desk band on scrollable pages */
+body.exact-ref-v11.cc-layout-inner .lab-fg-sticky-a,
+body.exact-ref-v11.cc-layout-inner .lab-fg-sticky-b {
+  bottom: 10px !important;
+  opacity: 0.78;
+}
+body.exact-ref-v11.cc-layout-inner .lab-fg-blueprint,
+body.exact-ref-v11.cc-layout-inner .lab-fg-mug,
+body.exact-ref-v11.cc-layout-inner .lab-fg-pizza {
+  bottom: 0 !important;
+  max-height: calc(var(--desk-h) - 4px);
+}
+
+/* --- Header machinery aligned to mounts (cover crop, not stretch) --- */
+body.exact-ref-v11 .lab-header-art-plane {
+  background-size: cover !important;
+  background-position: 8% top !important;
+  opacity: 0.95;
+  filter: saturate(1.22) contrast(1.1) brightness(0.98);
+  mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 14%,
+      rgba(0,0,0,0.55) 20%,
+      rgba(0,0,0,0.28) 34%,
+      rgba(0,0,0,0.2) 50%,
+      rgba(0,0,0,0.28) 66%,
+      rgba(0,0,0,0.55) 80%,
+      #000 90%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 55%, rgba(0,0,0,0.7) 82%, rgba(0,0,0,0.35) 100%);
+  -webkit-mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 14%,
+      rgba(0,0,0,0.55) 20%,
+      rgba(0,0,0,0.28) 34%,
+      rgba(0,0,0,0.2) 50%,
+      rgba(0,0,0,0.28) 66%,
+      rgba(0,0,0,0.55) 80%,
+      #000 90%, #000 100%),
+    linear-gradient(180deg, #000 0%, #000 55%, rgba(0,0,0,0.7) 82%, rgba(0,0,0,0.35) 100%);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+}
+body.exact-ref-v11 .lab-header-pipe-plane {
+  opacity: 0.78;
+  background:
+    linear-gradient(90deg,
+      transparent 6%,
+      rgba(66,255,134,0.16) 14%,
+      transparent 24%,
+      transparent 40%,
+      rgba(33,235,255,0.1) 50%,
+      transparent 60%,
+      transparent 74%,
+      rgba(66,255,134,0.14) 84%,
+      transparent 94%),
+    repeating-linear-gradient(90deg, transparent 0 56px, rgba(66,255,134,0.07) 56px 58px),
+    linear-gradient(180deg, rgba(33,235,255,0.06), transparent 70%);
+}
+body.exact-ref-v11 .lab-header-v11 {
+  /* Mounts sit IN the machine housing — less flat bar over wallpaper */
+  background:
+    radial-gradient(ellipse 36% 110% at 48% 35%, rgba(66,255,134,0.12), transparent 68%),
+    linear-gradient(180deg, rgba(2,8,13,0.22), rgba(2,8,13,0.58)) !important;
+  border-bottom: 1px solid rgba(66,255,134,0.36);
+  box-shadow:
+    inset 0 -1px 0 rgba(33,235,255,0.14),
+    inset 0 12px 28px rgba(66,255,134,0.04),
+    0 10px 28px rgba(0,0,0,0.38);
+}
+body.exact-ref-v11 .lab-mount {
+  /* Instrument bezels keyed to header rail */
+  background:
+    linear-gradient(165deg, rgba(4,18,24,0.92), rgba(2,10,14,0.96)) !important;
+  border: 1px solid rgba(66,255,134,0.5) !important;
+  box-shadow:
+    inset 0 0 18px rgba(66,255,134,0.1),
+    inset 0 1px 0 rgba(33,235,255,0.12),
+    0 0 16px rgba(0,0,0,0.45) !important;
+}
+
+/* --- Home: right column meets chamber --- */
+body.exact-ref-v11.cc-layout-home .ref-right {
+  margin-right: 28px;
+  padding-right: 6px;
+  border-right: 1px solid rgba(33,235,255,0.12);
+  box-shadow: 8px 0 28px rgba(33,235,255,0.04);
+}
+body.exact-ref-v11.cc-layout-home .lab-fg-desk {
+  mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.65) 22%, #000 48%, #000 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.65) 22%, #000 48%, #000 100%);
+}
+
+/* --- Inner pages: structural rails bridging art ↔ cards --- */
+body.exact-ref-v11.cc-layout-inner .main > .dash-grid,
+body.exact-ref-v11.cc-layout-inner .main > .system-hub-grid,
+body.exact-ref-v11.cc-layout-inner .main > .list,
+body.exact-ref-v11.cc-layout-inner .main > .stack {
+  position: relative;
+}
+body.exact-ref-v11.cc-layout-inner .main .dash-card,
+body.exact-ref-v11.cc-layout-inner .main .card,
+body.exact-ref-v11.cc-layout-inner .main .item,
+body.exact-ref-v11.cc-layout-inner .main .panel {
+  background:
+    linear-gradient(90deg, rgba(66,255,134,0.07) 0 2px, transparent 2px),
+    radial-gradient(420px 160px at 8% 0%, rgba(33,235,255,0.06), transparent 55%),
+    linear-gradient(165deg, rgba(5,24,34,0.97), rgba(2,10,16,0.99)) !important;
+  border: 1px solid rgba(33,235,255,0.22) !important;
+  border-left: 2px solid rgba(66,255,134,0.48) !important;
+  border-radius: 3px 12px 12px 3px !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(33,235,255,0.05),
+    inset 0 1px 0 rgba(66,255,134,0.06),
+    0 10px 28px rgba(0,0,0,0.35) !important;
+}
+/* Fixed right housing rail — visually ties chamber into the panel column */
+body.exact-ref-v11.cc-layout-inner::after {
+  content: "";
+  position: fixed;
+  top: var(--header-h);
+  right: 0;
+  width: 14px;
+  bottom: var(--desk-h);
+  z-index: 35;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg,
+      rgba(66,255,134,0.22) 0%,
+      rgba(33,235,255,0.08) 18%,
+      rgba(33,235,255,0.05) 50%,
+      rgba(66,255,134,0.16) 100%),
+    repeating-linear-gradient(180deg, transparent 0 22px, rgba(66,255,134,0.12) 22px 23px);
+  border-left: 1px solid rgba(66,255,134,0.28);
+  box-shadow: -10px 0 28px rgba(0,0,0,0.35);
+}
+/* Bottom desk meets panel grid — thin instrument lip above desk band */
+body.exact-ref-v11.cc-layout-inner .lab-foreground::before {
+  content: "";
+  position: absolute;
+  left: var(--sidebar-w);
+  right: 14px;
+  bottom: var(--desk-h);
+  height: 10px;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent, rgba(2,8,13,0.55) 40%, rgba(33,235,255,0.12)),
+    repeating-linear-gradient(90deg, transparent 0 48px, rgba(66,255,134,0.1) 48px 49px);
+  border-top: 1px solid rgba(33,235,255,0.2);
+  z-index: 0;
+}
+
+@media (max-width: 1200px) {
+  body.exact-ref-v11.cc-layout-inner::after { display: none; }
+  body.exact-ref-v11.cc-layout-inner .main { margin-right: 0; }
 }

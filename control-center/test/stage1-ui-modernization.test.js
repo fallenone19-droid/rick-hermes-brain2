@@ -71,6 +71,8 @@ describe("control-center UI modernization Stage 1", () => {
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
       assert.match(home.body, /class="sidebar"/);
+      assert.match(home.body, /cc-layout-home/);
+      assert.doesNotMatch(home.body, /cc-layout-inner/);
       assert.match(home.body, /command-hero|AI COMMAND CENTER/);
       assert.match(home.body, /Chat with Rick/);
       assert.match(home.body, /Agent orchestration|AGENT ORCHESTRATION/i);
@@ -117,15 +119,30 @@ describe("control-center UI modernization Stage 1", () => {
       assert.match(agents.body, /COMPLETE/);
       assert.match(agents.body, /view=grid|view=teams|view=live/);
       assert.match(agents.body, /agent-card-art|\/art\//);
+      assert.match(agents.body, /cc-layout-inner/);
 
       const tasks = await httpRequest(base, "GET", "/tasks", { headers });
       assert.equal(tasks.status, 200);
       assert.match(tasks.body, /Inbox|Planned|Active|Waiting|Complete/);
+      assert.match(tasks.body, /cc-layout-inner/);
 
       const system = await httpRequest(base, "GET", "/system", { headers });
       assert.equal(system.status, 200);
       assert.match(system.body, /Technical pages/);
+      assert.match(system.body, /cc-layout-inner/);
+      assert.doesNotMatch(system.body, /cc-layout-home/);
       assert.match(system.body, /NOT_AUTHORIZED|BUSINESS_OPERATIONS_GATE/);
+
+      const css = await httpRequest(base, "GET", "/styles.css", { headers });
+      assert.equal(css.status, 200);
+      assert.match(css.body, /cc-layout-home \.app-main/);
+      assert.match(css.body, /cc-layout-inner\.app-shell/);
+      assert.match(css.body, /overflow-y:\s*auto/);
+      assert.match(css.body, /cc-layout-inner \.main/);
+      assert.doesNotMatch(
+        css.body.replace(/\/\*[\s\S]*?\*\//g, ""),
+        /body\.exact-ref-v11\s+\.app-main\s*\{[^}]*overflow:\s*hidden/,
+      );
 
       const income = await httpRequest(base, "GET", "/income", { headers });
       assert.equal(income.status, 200);
