@@ -6,6 +6,7 @@
 import { getDbInternal, getSchemaVersion, assertWritableBindingPair, useTenantBindingWrites } from "./db.js";
 import { newId } from "./security.js";
 import { resolveCcWriteBinding } from "./c2b-binding.js";
+import { shellKeywordMatchIsEnabledActionId } from "./local-actions/catalog.js";
 
 const SENSITIVE_PATTERNS = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
@@ -16,6 +17,8 @@ const SENSITIVE_PATTERNS = [
     reason: "unrestricted_shell",
     /** Negation-aware: "do not use arbitrary shell" is not a shell request. */
     respectNegation: true,
+    /** Stage 2A.1: exact enabled actionId namespace is not unrestricted shell. */
+    respectEnabledActionId: true,
   },
   { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
@@ -24,7 +27,8 @@ const SENSITIVE_PATTERNS = [
 /**
  * True when a sensitive keyword match is under prohibition / negation, e.g.
  * "do not use arbitrary shell", "no unrestricted shell", "without PowerShell",
- * "arbitrary shell must remain unavailable", "keep shell access disabled".
+ * "arbitrary shell must remain unavailable", "keep shell access disabled",
+ * "PowerShell execution must remain bounded", "unrestricted PowerShell is not authorized".
  *
  * Positive requests like "use unrestricted shell" / "enable arbitrary PowerShell"
  * must remain sensitive.
@@ -57,9 +61,18 @@ export function sensitiveMatchIsNegated(text, matchIndex, matchLength) {
     return true;
   }
 
-  // "<keyword> must remain unavailable" / "shell access disabled"
+  // "<keyword> must remain unavailable|bounded|disabled" / "shell access disabled"
   if (
-    /^\s*(?:access\s+)?(?:must\s+remain\s+unavailable|remains?\s+unavailable|disabled|off)\b/i.test(
+    /^\s*(?:access\s+|execution\s+)?(?:must\s+remain\s+(?:unavailable|bounded)|remains?\s+(?:unavailable|bounded)|must\s+remain\s+bounded|disabled|off)\b/i.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+
+  // "unrestricted PowerShell is not authorized" / "is forbidden" / "is prohibited"
+  if (
+    /^\s+(?:is\s+not\s+authorized|is\s+forbidden|is\s+prohibited|is\s+not\s+allowed|not\s+authorized)\b/i.test(
       after,
     )
   ) {
@@ -81,6 +94,13 @@ function patternHasPositiveMatch(rawText, pattern) {
   let foundPositive = false;
   while ((m = re.exec(text)) !== null) {
     if (pattern.respectNegation && sensitiveMatchIsNegated(text, m.index, m[0].length)) {
+      continue;
+    }
+    // Stage 2A.1: "powershell" inside an exact enabled actionId is not a shell request.
+    if (
+      pattern.respectEnabledActionId &&
+      shellKeywordMatchIsEnabledActionId(text, m.index, m[0].length)
+    ) {
       continue;
     }
     foundPositive = true;

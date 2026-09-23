@@ -1,27 +1,57 @@
 /**
  * Chat integration for Stage 2A local action broker.
  * Distinguishes approved structured actions from unrestricted shell requests.
+ *
+ * Stage 2A.1: exact enabled actionId tokens (powershell.*) are structured
+ * allowlisted references — not unrestricted_shell. Unknown IDs fail closed.
  */
 
 import { executeLocalAction, localActionsCapabilitySummary } from "./index.js";
 import { AUTHORITY_CLASSES } from "./authority.js";
+import {
+  ACTION_CATALOG,
+  parseExactEnabledActionId,
+} from "./catalog.js";
 import { classifySensitivity } from "../task-command.js";
 
 /**
- * Detect approved Stage 2A operational intents (natural language).
- * Phrases intentionally avoid bare "powershell"/"shell" so sensitivity
- * classification does not block them; positive unrestricted shell still blocks.
+ * Detect approved Stage 2A operational intents.
+ * Prefer exact enabled actionId = … forms; otherwise natural-language phrases.
  *
  * @param {string} text
- * @returns {{ actionId: string, authorityClass: string } | null}
+ * @returns {{ actionId: string, authorityClass: string, source: string } | null}
  */
 export function matchLocalActionIntent(text) {
   const t = String(text || "").trim();
   if (!t) return null;
 
-  // Never treat unrestricted shell enablement as an action intent.
+  // Dangerous positive shell/cmd text still blocks structured-action treatment.
   const sens = classifySensitivity(t);
   if (sens.sensitivity === "sensitive" && sens.reason === "unrestricted_shell") {
+    return null;
+  }
+
+  // Exact enabled actionId token (Stage 2A.1).
+  const exact = parseExactEnabledActionId(t);
+  if (exact) {
+    // Refuse if message also contains unknown powershell.* tokens.
+    const unknown = t.match(/\bpowershell\.[a-z][a-z0-9_]*\b/gi) || [];
+    for (const raw of unknown) {
+      const id = raw.toLowerCase();
+      const def = ACTION_CATALOG[id] || ACTION_CATALOG[raw];
+      if (!def || !def.enabled) {
+        return null;
+      }
+    }
+    return {
+      actionId: exact.actionId,
+      authorityClass: exact.authorityClass,
+      source: "exact_action_id",
+    };
+  }
+
+  // Unknown dotted powershell.* present without an enabled ID → fail closed.
+  if (/\bpowershell\.[a-z][a-z0-9_]*\b/i.test(t)) {
     return null;
   }
 
@@ -33,6 +63,7 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.rick_canonical_sync",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
+      source: "natural_language",
     };
   }
 
@@ -44,6 +75,7 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.run_control_center_tests",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
+      source: "natural_language",
     };
   }
 
@@ -57,6 +89,7 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.build_control_center_installer",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
+      source: "natural_language",
     };
   }
 
@@ -69,16 +102,19 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.copy_verified_installer_to_desktop",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
+      source: "natural_language",
     };
   }
 
   if (
     /control\s+center\s+(process\s+)?status/i.test(t) ||
-    /is\s+(the\s+)?(rick\s+)?control\s+center\s+running/i.test(t)
+    /is\s+(the\s+)?(rick\s+)?control\s+center\s+running/i.test(t) ||
+    /control_center_process_status/i.test(t)
   ) {
     return {
       actionId: "powershell.control_center_process_status",
       authorityClass: AUTHORITY_CLASSES.READ_ONLY,
+      source: "natural_language",
     };
   }
 
@@ -91,6 +127,7 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.start_control_center",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
+      source: "natural_language",
     };
   }
 
@@ -101,6 +138,7 @@ export function matchLocalActionIntent(text) {
     return {
       actionId: "powershell.restart_control_center",
       authorityClass: AUTHORITY_CLASSES.BOUNDED_REPAIR,
+      source: "natural_language",
     };
   }
 
@@ -148,11 +186,18 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
 }
 
 export function formatLocalActionReply(actionId, result) {
+  const authority =
+    result.authorityClass ||
+    ACTION_CATALOG[actionId]?.authorityClass ||
+    "UNKNOWN";
   const lines = [
     `Local action broker (Stage 2A) — actionId=${actionId}`,
+    `ACTION_ID = ${actionId}`,
+    `AUTHORITY_CLASS = ${authority}`,
+    `RESULT = ${result.status || (result.ok ? "OK" : "BLOCKED")}`,
     `STATUS = ${result.status || (result.ok ? "OK" : "BLOCKED")}`,
     `EVIDENCE_ID = ${result.evidenceId || "UNKNOWN"}`,
-    `AUTHORITY_CLASS = ${result.authorityClass || "UNKNOWN"}`,
+    `AUDIT_EVIDENCE_ID = ${result.evidenceId || "UNKNOWN"}`,
     `EPISTEMOLOGY = ${result.epistemology || "UNKNOWN"}`,
   ];
   if (result.errorCode) lines.push(`ERROR = ${result.errorCode}`);
@@ -180,10 +225,27 @@ export function formatLocalActionReply(actionId, result) {
   }
   if (typeof result.running === "boolean") {
     lines.push(`RUNNING = ${result.running ? "YES" : "NO"}`);
+    lines.push(`CONTROL_CENTER_RUNNING = ${result.running ? "YES" : "NO"}`);
+  }
+  if (Array.isArray(result.matches)) {
+    lines.push(
+      `PROCESS_EVIDENCE = ${result.matches.length ? JSON.stringify(result.matches).slice(0, 400) : "NONE"}`,
+    );
+  } else if (actionId === "powershell.control_center_process_status") {
+    lines.push(
+      `PROCESS_EVIDENCE = ${result.epistemology === "UNKNOWN" ? "UNAVAILABLE" : "NONE"}`,
+    );
   }
   if (result.sha256) lines.push(`SHA256 = ${result.sha256}`);
+  lines.push("ARBITRARY_POWERSHELL = NO");
+  lines.push("ARBITRARY_SHELL = NO");
   lines.push(
-    "MODEL_GENERATED_SHELL = NO · ARBITRARY_POWERSHELL = NO · GIT_PUSH = DEFERRED_STAGE_2B",
+    `WRITE_OR_REPAIR = ${
+      authority === AUTHORITY_CLASSES.BOUNDED_REPAIR ? "BOUNDED_REPAIR_GATED" : "NO"
+    }`,
+  );
+  lines.push(
+    "MODEL_GENERATED_SHELL = NO · GIT_PUSH = DEFERRED_STAGE_2B",
   );
   return lines.join("\n");
 }
@@ -193,6 +255,7 @@ export function localActionsSystemHint() {
   return [
     "Stage 2A local action broker: local_action.execute({ actionId, validatedParams }).",
     `Approved actions: ${cap.actions.join(", ")}`,
+    "Exact enabled actionId tokens are structured allowlisted references — not unrestricted shell.",
     "Never invent PowerShell -Command text. Never claim arbitrary shell.",
     `GIT_PUSH_CAPABILITY=${cap.gitPushCapability}.`,
     "Diagnostician remains READ-ONLY and cannot execute these actions.",
