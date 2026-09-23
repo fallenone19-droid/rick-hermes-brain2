@@ -13,7 +13,7 @@
 PR_NUMBER = 345
 BRANCH = cursor/rick-local-computer-access-readonly-stage1-a92e
 BASE_MAIN = 95e00c24b5c754d355ee1a860e78bd0207515bf6
-CURRENT_HEAD = 90a790ead2efd804a9f1b92916f84425d944fdfa
+CURRENT_HEAD = 9af0c0dabb95523e94d1871c0a0364fdcb1926af (+ this polish commit)
 
 READ_ONLY_LOCAL_TOOLS_IMPLEMENTED = YES
 ARBITRARY_SHELL_AVAILABLE = NO
@@ -78,7 +78,8 @@ FILES_CHANGED =
   control-center/test/local-diagnostics-stage1.test.js (new)
   rick/reviews/rick-local-computer-access-readonly-stage1/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = 1252de3ea29f69365618848e0c26bc3a4086e17a
+COMMIT_SHA = 9af0c0dabb95523e94d1871c0a0364fdcb1926af (+ this polish commit)
+IMPLEMENTATION_COMMIT = 1252de3ea29f69365618848e0c26bc3a4086e17a
 ```
 
 ---
