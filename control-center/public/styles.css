@@ -6147,3 +6147,284 @@ body.exact-ref-v11 .lab-sign.lab-mount {
   background: rgba(0,18,12,0.94) !important;
 }
 
+/* =========================================================
+   Exact-reference V11 FINAL SURGICAL ART CLEANUP
+   Owner: scroll LOCKED. Kill baked fake sidebar UI + header/chamber ghosts.
+   03-left-lab-frame.png IS a crop of old sidebar with fake MISSION STATUS —
+   never show that asset as readable photo behind live DOM.
+   ========================================================= */
+
+/* 1 — Kill left-frame photo everywhere it can leak fake nav/metrics */
+body.exact-ref-v11 .lab-bg-left {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  background-image: none !important;
+}
+body.exact-ref-v11 > .sidebar,
+body.exact-ref-v11.cc-layout-inner > .sidebar,
+body.exact-ref-v11.cc-layout-home > .sidebar {
+  /* Fully opaque chassis — CSS rails only, zero photo art */
+  background-image: none !important;
+  background: #02080d !important;
+  background-color: #02080d !important;
+  /* Block any lab-bg bleed through sidebar */
+  isolation: isolate;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 25 !important;
+  box-shadow:
+    inset -2px 0 0 rgba(66,255,134,0.5),
+    inset 6px 0 0 rgba(66,255,134,0.08),
+    inset 0 10px 20px rgba(0,0,0,0.45),
+    10px 0 28px rgba(0,0,0,0.55) !important;
+}
+body.exact-ref-v11 .mission-status {
+  /* Real DOM mission block — solid faceplate, no art ghosts under it */
+  background: linear-gradient(160deg, rgba(5,24,34,0.98), rgba(2,10,14,1)) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+  position: relative;
+  z-index: 2;
+}
+/* Ambient pipes along sidebar outer edge (no photo) */
+body.exact-ref-v11 > .sidebar::before {
+  content: "";
+  position: absolute;
+  top: var(--header-h);
+  left: 0;
+  width: 6px;
+  bottom: var(--desk-h);
+  height: auto;
+  pointer-events: none;
+  z-index: 1;
+  border-bottom: none;
+  background:
+    linear-gradient(180deg,
+      rgba(66,255,134,0.35) 0%,
+      rgba(33,235,255,0.12) 30%,
+      rgba(66,255,134,0.25) 70%,
+      rgba(33,235,255,0.15) 100%),
+    repeating-linear-gradient(180deg, transparent 0 28px, rgba(66,255,134,0.15) 28px 29px);
+  box-shadow: 2px 0 10px rgba(0,0,0,0.35);
+}
+
+/* 2 — Header: scrub baked labels/glyphs; keep pipes/chassis depth */
+body.exact-ref-v11 .lab-header-art-plane {
+  opacity: 0.32 !important;
+  filter: saturate(1.05) contrast(1.02) brightness(0.8) !important;
+  /* Keep L/R machinery bands; kill mid glyph band + far-right crop fragments */
+  mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 12%,
+      rgba(0,0,0,0.28) 20%,
+      rgba(0,0,0,0.08) 36%,
+      rgba(0,0,0,0.06) 55%,
+      rgba(0,0,0,0.15) 74%,
+      rgba(0,0,0,0.28) 86%,
+      transparent 94%, transparent 100%),
+    linear-gradient(180deg,
+      transparent 0%,
+      #000 18%,
+      #000 65%,
+      rgba(0,0,0,0.35) 88%,
+      transparent 100%) !important;
+  -webkit-mask-image:
+    linear-gradient(90deg,
+      #000 0%, #000 12%,
+      rgba(0,0,0,0.28) 20%,
+      rgba(0,0,0,0.08) 36%,
+      rgba(0,0,0,0.06) 55%,
+      rgba(0,0,0,0.15) 74%,
+      rgba(0,0,0,0.28) 86%,
+      transparent 94%, transparent 100%),
+    linear-gradient(180deg,
+      transparent 0%,
+      #000 18%,
+      #000 65%,
+      rgba(0,0,0,0.35) 88%,
+      transparent 100%) !important;
+}
+body.exact-ref-v11 .lab-header-text-scrim {
+  background:
+    linear-gradient(180deg, rgba(2,8,13,0.85) 0%, rgba(2,8,13,0.58) 40%, rgba(2,8,13,0.9) 100%),
+    linear-gradient(90deg,
+      rgba(2,8,13,0.45) 0%,
+      rgba(2,8,13,0.72) 14%,
+      rgba(2,8,13,0.65) 32%,
+      rgba(2,8,13,0.78) 50%,
+      rgba(2,8,13,0.7) 68%,
+      rgba(2,8,13,0.92) 86%,
+      rgba(2,8,13,0.97) 100%) !important;
+}
+body.exact-ref-v11 .lab-header-portal-plane {
+  opacity: 0.22 !important;
+  filter: saturate(1.05) blur(1.4px) brightness(0.9) !important;
+}
+body.exact-ref-v11 .lab-header-right::before {
+  background: linear-gradient(90deg, transparent 0%, rgba(2,8,13,0.82) 22%, rgba(2,8,13,0.94) 100%) !important;
+}
+body.exact-ref-v11 .lab-mount {
+  background: rgba(2,10,14,0.97) !important;
+}
+
+/* 3 — Right chamber: architecture only; hide baked charts/UI fragments */
+body.exact-ref-v11 .lab-bg-chamber {
+  /* Crop out left-side baked bar chart / UI fragments in chamber asset */
+  mask-image: linear-gradient(270deg,
+    #000 0%, #000 55%,
+    rgba(0,0,0,0.55) 70%,
+    rgba(0,0,0,0.15) 82%,
+    transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg,
+    #000 0%, #000 55%,
+    rgba(0,0,0,0.55) 70%,
+    rgba(0,0,0,0.15) 82%,
+    transparent 100%) !important;
+  background-position: 92% 38% !important;
+  background-size: cover !important;
+}
+/* 04-right-lab-frame.png contains baked Rick + fake UI on its LEFT — show far-right pipes only */
+body.exact-ref-v11 .lab-bg-right {
+  width: 64px !important;
+  opacity: 0.75 !important;
+  background-position: 100% center !important;
+  background-size: cover !important;
+  mask-image: linear-gradient(270deg,
+    #000 0%, #000 55%,
+    rgba(0,0,0,0.35) 78%,
+    transparent 100%) !important;
+  -webkit-mask-image: linear-gradient(270deg,
+    #000 0%, #000 55%,
+    rgba(0,0,0,0.35) 78%,
+    transparent 100%) !important;
+}
+body.exact-ref-v11.cc-layout-inner .lab-bg-chamber {
+  width: 100px !important;
+  opacity: 0.7 !important;
+  right: 0 !important;
+  /* Keep tube/machinery; scrub left text screens + cropped glyph fragments */
+  mask-image:
+    linear-gradient(270deg, #000 0%, #000 50%, rgba(0,0,0,0.35) 72%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, rgba(0,0,0,0.5) 100%) !important;
+  -webkit-mask-image:
+    linear-gradient(270deg, #000 0%, #000 50%, rgba(0,0,0,0.35) 72%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, rgba(0,0,0,0.5) 100%) !important;
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
+  background-position: 95% 45% !important;
+}
+body.exact-ref-v11.cc-layout-inner .lab-bg-right {
+  width: 48px !important;
+  opacity: 0.55 !important;
+  background-position: 100% center !important;
+}
+body.exact-ref-v11.cc-layout-inner::after {
+  /* Close the dark bay with a housing rail, not empty void */
+  width: 18px;
+  background:
+    linear-gradient(90deg, rgba(2,8,13,0.35), transparent 80%),
+    linear-gradient(180deg,
+      rgba(66,255,134,0.4) 0%,
+      rgba(33,235,255,0.12) 30%,
+      rgba(66,255,134,0.1) 60%,
+      rgba(66,255,134,0.35) 100%),
+    repeating-linear-gradient(180deg, transparent 0 22px, rgba(66,255,134,0.18) 22px 23px) !important;
+  border-left: 1px solid rgba(66,255,134,0.35) !important;
+}
+/* Embedded chamber in Rick panel: mask out left chart fragment */
+body.exact-ref-v11 .rick-orch-v11::before {
+  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.25) 35%, #000 62%, #000 100%) !important;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.25) 35%, #000 62%, #000 100%) !important;
+  background-position: 90% center !important;
+}
+body.exact-ref-v11 .ref-right > .perf-panel::before,
+body.exact-ref-v11 .ref-right > .workflow-panel::before,
+body.exact-ref-v11 .ref-right > .qa-panel::before {
+  opacity: 0.22 !important;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 75%) !important;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 75%) !important;
+}
+
+/* 4 — Desk seam soften (padding/clearance untouched) */
+body.exact-ref-v11 > .lab-foreground::after {
+  height: 44px;
+  background:
+    linear-gradient(180deg,
+      transparent 0%,
+      rgba(2,8,13,0.28) 35%,
+      rgba(2,8,13,0.65) 72%,
+      rgba(33,235,255,0.1) 100%),
+    repeating-linear-gradient(90deg,
+      transparent 0 64px,
+      rgba(66,255,134,0.1) 64px 65px) !important;
+}
+body.exact-ref-v11 .lab-fg-desk {
+  mask-image: linear-gradient(180deg,
+    transparent 0%,
+    rgba(0,0,0,0.15) 6%,
+    rgba(0,0,0,0.5) 18%,
+    rgba(0,0,0,0.85) 36%,
+    #000 52%,
+    #000 100%) !important;
+  -webkit-mask-image: linear-gradient(180deg,
+    transparent 0%,
+    rgba(0,0,0,0.15) 6%,
+    rgba(0,0,0,0.5) 18%,
+    rgba(0,0,0,0.85) 36%,
+    #000 52%,
+    #000 100%) !important;
+}
+body.exact-ref-v11.cc-layout-inner .lab-foreground::before {
+  height: 16px;
+  bottom: calc(var(--desk-h) - 1px);
+  opacity: 0.95;
+}
+
+/* 5 — Inner page chassis (no photo tiles) */
+body.exact-ref-v11.cc-layout-inner .system-hub-grid {
+  gap: 0.65rem 0.75rem;
+  padding: 0.15rem 0.1rem 0.25rem;
+  border-left: 1px solid rgba(66,255,134,0.12);
+  box-shadow: inset 8px 0 18px rgba(0,0,0,0.12);
+}
+body.exact-ref-v11.cc-layout-inner .system-hub-grid .dash-card {
+  box-shadow:
+    inset 0 0 0 1px rgba(33,235,255,0.07),
+    inset 0 1px 0 rgba(66,255,134,0.08),
+    0 0 0 1px rgba(2,8,13,0.55),
+    0 8px 22px rgba(0,0,0,0.3) !important;
+}
+body.exact-ref-v11.cc-layout-inner .page-hero {
+  border-left-width: 3px;
+  box-shadow: inset 12px 0 20px rgba(66,255,134,0.04);
+}
+
+/* Final overrides — poison assets must stay scrubbed after earlier pass rules */
+body.exact-ref-v11 .lab-bg-left {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  background-image: none !important;
+  display: none !important;
+}
+body.exact-ref-v11 > .sidebar {
+  background: #02080d !important;
+  background-image: none !important;
+}
+body.exact-ref-v11.cc-layout-home .lab-bg-right,
+body.exact-ref-v11.cc-layout-inner .lab-bg-right,
+body.exact-ref-v11 .lab-bg-right {
+  width: 56px !important;
+  opacity: 0.7 !important;
+  background-position: 100% center !important;
+}
+body.exact-ref-v11 .ref-right > .perf-panel::before,
+body.exact-ref-v11 .ref-right > .workflow-panel::before,
+body.exact-ref-v11 .ref-right > .qa-panel::before {
+  /* 04-right-lab-frame left half is baked fake UI — do not paint it into cards */
+  display: none !important;
+  content: none !important;
+  background-image: none !important;
+}
+
+
+
