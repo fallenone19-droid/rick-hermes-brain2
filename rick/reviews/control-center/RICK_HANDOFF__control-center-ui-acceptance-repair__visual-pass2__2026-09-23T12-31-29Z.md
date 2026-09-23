@@ -37,7 +37,7 @@ SCREENSHOT_SYSTEM_MID = /opt/cursor/artifacts/SYSTEM_MID_1672.png
 SCREENSHOT_SYSTEM_BOTTOM = /opt/cursor/artifacts/SYSTEM_BOTTOM_1672.png
 
 COMMIT_CREATED = YES
-COMMIT_SHA = (set after push)
+COMMIT_SHA = e210a2b4e3645678aa005b422ba2dc9086ba557f
 ```
 
 ## What changed (visual only)
