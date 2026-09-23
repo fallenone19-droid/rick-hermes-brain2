@@ -35,6 +35,7 @@ import {
   tryMultiAgentChatAnswer,
   CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY,
   multiAgentStatusSummary,
+  readCanonicalAgentSnapshot,
 } from "./multi-agent.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
@@ -47,7 +48,7 @@ export const RICK_CHAT_ENDPOINT_OR_ADAPTER =
 export const RICK_CHAT_AUTH_METHOD = "Bearer OLLAMA_API_KEY";
 export const RICK_CHAT_MODEL = "glm-5.3";
 export const RICK_CHAT_CONTEXT_SOURCE =
-  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities/multi-agent) + user message; no secrets";
+  "CC snapshot (tasks/projects/goals/approvals/income summary/NS/reports/opportunities/canonical permanent-agent registry) + user message; no secrets";
 export const CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY = false;
 export const CHAT_CONTEXT_CONTAINS_RAW_SECRETS = false;
 export const RAW_PROVIDER_SECRETS_IN_CHAT_CONTEXT = false;
@@ -285,7 +286,11 @@ export function tryLocalReportAnswer(text) {
   return null;
 }
 
-function buildContextSystem() {
+/**
+ * System prompt for glm-5.3 — includes compact canonical permanent-agent registry facts.
+ * Exported for focused tests; do not invent agent counts when registry is unavailable.
+ */
+export function buildContextSystem() {
   const snap = loadDevelopmentSnapshot();
   const ns = loadNightShiftObservability();
   let tasks = [];
@@ -351,6 +356,24 @@ function buildContextSystem() {
     opportunityLine = `liveResearch=${liveResearchStatus()}`;
   }
 
+  let agentRegistryLine =
+    "Canonical agent registry: UNAVAILABLE — do not invent agent counts or roster";
+  try {
+    const agentSnap = readCanonicalAgentSnapshot();
+    if (agentSnap.ok) {
+      agentRegistryLine = [
+        `PERMANENT_AGENT_COUNT=${agentSnap.permanentCount}`,
+        `ACTIVE_AGENT_COUNT=${agentSnap.activeCount}`,
+        `IDLE_AGENT_COUNT=${agentSnap.idleCount}`,
+        `AGENT_ROSTER=${agentSnap.roster.join(", ")}`,
+        "Disposable/temporary workers are a separate collaboration-store concept — never substitute spawn-pool count for permanent-agent count.",
+      ].join(" · ");
+    }
+  } catch {
+    agentRegistryLine =
+      "Canonical agent registry: UNAVAILABLE — do not invent agent counts or roster";
+  }
+
   return [
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
@@ -359,6 +382,7 @@ function buildContextSystem() {
     "CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY = NO. Opportunity scores are not revenue forecasts.",
     "If Michael asks for sensitive work, require Approvals / human gate. Prepare ≠ execute.",
     "Never invent revenue numbers. Prefer NO DATA / NOT CONNECTED / NOT_AVAILABLE when unknown.",
+    "Never invent permanent-agent counts or roster when the canonical registry is UNAVAILABLE.",
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
@@ -378,6 +402,7 @@ function buildContextSystem() {
     `Providers: ${providerLine}`,
     `Projects: ${projectLine}`,
     `System components: ${systemLine}`,
+    `Canonical permanent agents: ${agentRegistryLine}`,
   ].join("\n");
 }
 
