@@ -11,7 +11,7 @@
 PR_NUMBER = 339
 BRANCH = cursor/cc-ui-scroll-art-acceptance-9f6d
 BASE_MAIN = 6910f5d5d9cdaac39dc3752469c9422713c9b576
-CURRENT_HEAD = (see commit after push)
+CURRENT_HEAD = a6cb79e76f5284b6ea197070d6498efebfdb7baa
 
 INNER_PAGE_SCROLL_FIXED = YES
 SYSTEM_FULL_PAGE_REACHABLE = YES
@@ -41,7 +41,7 @@ SCREENSHOT_SYSTEM_BOTTOM = /opt/cursor/artifacts/cc-system-bottom-1672x941.png
 SCREENSHOT_HOME_1920 = /opt/cursor/artifacts/cc-home-1920x1080.png
 
 COMMIT_CREATED = YES
-COMMIT_SHA = (see git after push)
+COMMIT_SHA = a6cb79e76f5284b6ea197070d6498efebfdb7baa
 ```
 
 ## Root cause
