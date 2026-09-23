@@ -37,9 +37,19 @@ import {
   multiAgentStatusSummary,
   readCanonicalAgentSnapshot,
 } from "./multi-agent.js";
+import {
+  tryLocalDiagnosticChatAnswer,
+  diagnosticToolsSystemHint,
+} from "./local-diagnostics/chat.js";
+import {
+  ARBITRARY_SHELL_AVAILABLE as LOCAL_DIAG_ARBITRARY_SHELL,
+  LOCAL_DIAGNOSTICS_WALLS,
+} from "./local-diagnostics/index.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
+export { LOCAL_DIAGNOSTICS_WALLS };
+export const CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL = LOCAL_DIAG_ARBITRARY_SHELL;
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -385,6 +395,8 @@ export function buildContextSystem() {
     "Never invent permanent-agent counts or roster when the canonical registry is UNAVAILABLE.",
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
+    "Distinguish OBSERVED vs INFERRED vs UNKNOWN vs BLOCKED. Do not claim a local probe ran without a tool result.",
+    diagnosticToolsSystemHint(),
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
     `Current stage: ${snap.currentStageId || "—"}`,
     `OpenAI decision: ${snap.latestDecision || "—"}`,
@@ -602,6 +614,39 @@ export async function sendRickChat(opts) {
       grantsSensitiveAuthority: false,
       approvalHint: true,
     };
+  }
+
+  // Stage 1 local read-only diagnostics (before LLM; works when Ollama unavailable)
+  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL) {
+    try {
+      const diagAnswer = await tryLocalDiagnosticChatAnswer(text, {
+        chatSessionId: threadId,
+        sessionId: threadId,
+      });
+      if (diagAnswer) {
+        const msg = insertMessage(threadId, "assistant", diagAnswer, {
+          localDiagnostics: true,
+          grantsAuthority: false,
+          executedSensitive: false,
+          arbitraryShell: false,
+        });
+        recordActivity({
+          kind: "chat_local_diagnostics",
+          summary:
+            "Rick answered via bounded read-only local diagnostics (no shell)",
+        });
+        return {
+          ok: true,
+          connection: chatConnectionStatus().status,
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          localDiagnostics: true,
+        };
+      }
+    } catch {
+      /* fall through to local report / LLM */
+    }
   }
 
   // Stage E: answer report questions locally before LLM (and when Ollama unavailable)
