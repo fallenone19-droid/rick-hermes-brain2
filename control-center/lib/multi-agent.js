@@ -180,6 +180,53 @@ export function listPermanentAgents() {
   return reg.agents || [];
 }
 
+/**
+ * Same active predicate as Control Center Home (modern-home.js / layout.js).
+ * WORKING | QUEUED | ACTIVE on HEALTH_STATUS or DURABLE_STATE.
+ */
+export function isHomeActivePermanentAgent(agent) {
+  const h = String(agent?.HEALTH_STATUS || agent?.DURABLE_STATE || "").toUpperCase();
+  return h === "WORKING" || h === "QUEUED" || h === "ACTIVE";
+}
+
+/**
+ * Compact live snapshot from the canonical permanent-agent registry.
+ * Counts are always derived from agents.length / Home active filter — never hard-coded.
+ * @returns {{
+ *   ok: boolean,
+ *   reason?: string,
+ *   permanentCount?: number,
+ *   activeCount?: number,
+ *   idleCount?: number,
+ *   roster?: string[],
+ *   agents?: object[],
+ * }}
+ */
+export function readCanonicalAgentSnapshot() {
+  try {
+    const agents = listPermanentAgents();
+    if (!Array.isArray(agents)) {
+      return { ok: false, reason: "REGISTRY_UNAVAILABLE" };
+    }
+    const permanentCount = agents.length;
+    const activeCount = agents.filter(isHomeActivePermanentAgent).length;
+    const idleCount = Math.max(0, permanentCount - activeCount);
+    const roster = agents
+      .map((a) => String(a.DISPLAY_NAME || a.SPECIALIST_ID || "").trim())
+      .filter(Boolean);
+    return {
+      ok: true,
+      permanentCount,
+      activeCount,
+      idleCount,
+      roster,
+      agents,
+    };
+  } catch {
+    return { ok: false, reason: "REGISTRY_UNAVAILABLE" };
+  }
+}
+
 export function getPermanentAgent(id) {
   return listPermanentAgents().find(
     (a) => a.SPECIALIST_ID === id || a.DURABLE_AGENT_ID === id,
@@ -653,12 +700,84 @@ export function tryMultiAgentChatAnswer(message) {
     throw new Error("CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY must be NO");
   }
   const m = String(message || "");
-  const agents = listPermanentAgents();
+  const snap = readCanonicalAgentSnapshot();
+  const agents = snap.ok ? snap.agents || [] : [];
   const store = loadCollaborationStoreFile();
   const runs = store.runs || [];
   const active = runs.filter((r) =>
     ["QUEUED", "RUNNING", "WAITING", "BLOCKED"].includes(r.STATUS),
   );
+
+  const asksDisposableWorkers =
+    /disposable(?:\s+sub)?agents?|spawn(?:ed)?\s+(?:pool|workers?)|temporary\s+workers?|spawn\s+pool/i.test(
+      m,
+    );
+
+  // Disposable / spawn pool — never answer with permanent-agent count as the figure.
+  if (asksDisposableWorkers && /how many|count|which|list|show/i.test(m)) {
+    const workers = store.workers || [];
+    if (/how many|count/i.test(m)) {
+      return (
+        `Temporary/disposable workers currently in the collaboration store: ${workers.length}. ` +
+        `That is separate from permanent registered specialists` +
+        (snap.ok ? ` (${snap.permanentCount}).` : " (canonical permanent registry unavailable).")
+      );
+    }
+    if (!workers.length) {
+      return "No temporary/disposable workers in the collaboration store. Permanent specialists are a separate roster.";
+    }
+    return `Temporary/disposable workers: ${workers
+      .map((w) => w.workerId || w.id || "worker")
+      .join(", ")}. Permanent specialists are a separate roster.`;
+  }
+
+  // Natural permanent-agent count / roster (before older "permanent agents" status regex).
+  const asksAgentRoster =
+    /which agents (do you|do u|have)|list (your |the )?agents|show (me )?(your |the )?agent roster|agent roster|what agents (do you|do u) have/i.test(
+      m,
+    );
+  const asksIdleCount =
+    /how many (are |agents? are )?idle|how many idle|idle (agent|specialist)s?\b/i.test(m);
+  const asksActiveCount =
+    /how many (are |agents? are )?active( right now)?|how many active|active (agent|specialist)s?\b/i.test(
+      m,
+    );
+  const asksPermanentCount =
+    /how many (ai |permanent )?(ai )?agents?( do (you|u) have)?|how many permanent (registered )?agents?|how many permanent specialists|agent count|number of agents/i.test(
+      m,
+    );
+
+  if (asksAgentRoster || asksIdleCount || asksActiveCount || asksPermanentCount) {
+    if (!snap.ok) {
+      return "Canonical agent registry unavailable — I won't invent a count or roster.";
+    }
+    if (asksAgentRoster) {
+      return (
+        `Canonical permanent specialist roster (${snap.permanentCount}): ` +
+        `${snap.roster.join(", ")}.`
+      );
+    }
+    if (asksIdleCount && !asksPermanentCount) {
+      return (
+        `${snap.idleCount} permanent specialists are idle right now ` +
+        `(of ${snap.permanentCount} registered).`
+      );
+    }
+    if (asksActiveCount && !asksPermanentCount) {
+      return (
+        `${snap.activeCount} permanent specialists are active right now ` +
+        `(of ${snap.permanentCount} registered).`
+      );
+    }
+    if (asksPermanentCount && /permanent/i.test(m) && !asksActiveCount && !asksIdleCount) {
+      return `You have ${snap.permanentCount} permanent registered specialists.`;
+    }
+    // Ambiguous / general "how many agents" — distinguish permanent vs active vs idle.
+    return (
+      `You have ${snap.permanentCount} permanent registered specialists. ` +
+      `${snap.activeCount} are active right now and ${snap.idleCount} are idle.`
+    );
+  }
 
   if (/what is the team working on|team working|what is the team doing now/i.test(m)) {
     if (!active.length) {
