@@ -10,10 +10,10 @@
 ## Report
 
 ```
-PR_NUMBER = (pending)
+PR_NUMBER = 348
 BRANCH = cursor/rick-local-computer-access-stage2a-action-broker-c24c
 BASE_MAIN = 7d8a3b7f7b09868b5e30b7feb8aa044c16b516db
-CURRENT_HEAD = (pending commit)
+CURRENT_HEAD = 46ed245a279792160b003a20b1e7f2f6df116352
 
 ARCHITECTURE =
   Structured local_action.execute broker under control-center/lib/local-actions/.
@@ -70,7 +70,7 @@ FILES_CHANGED =
   control-center/test/local-actions-stage2a.test.js
   rick/reviews/rick-local-computer-access-stage2a/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = (pending)
+COMMIT_SHA = 46ed245a279792160b003a20b1e7f2f6df116352
 
 ISSUES =
   Windows PowerShell actions require real machine / powershell.exe; cloud tests use
