@@ -4,6 +4,9 @@
  *
  * Stage 2A.1: exact enabled actionId tokens (powershell.*) are structured
  * allowlisted references — not unrestricted_shell. Unknown IDs fail closed.
+ *
+ * Stage 2A.2: schema-aware validatedParams extraction from chat text
+ * (registered param keys only — no blind key/value pass-through).
  */
 
 import { executeLocalAction, localActionsCapabilitySummary } from "./index.js";
@@ -12,7 +15,10 @@ import {
   ACTION_CATALOG,
   parseExactEnabledActionId,
 } from "./catalog.js";
+import { extractValidatedParamsFromChatText } from "./params.js";
 import { classifySensitivity } from "../task-command.js";
+
+export { extractValidatedParamsFromChatText } from "./params.js";
 
 /**
  * Detect approved Stage 2A operational intents.
@@ -172,9 +178,22 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
     ].join("\n");
   }
 
+  // Stage 2A.2: extract only schema-registered params for this actionId.
+  const extracted = extractValidatedParamsFromChatText(matched.actionId, text);
+  if (!extracted.ok) {
+    return formatLocalActionReply(matched.actionId, {
+      ok: false,
+      status: "BLOCKED",
+      errorCode: extracted.errorCode,
+      message: extracted.message,
+      epistemology: "BLOCKED",
+      authorityClass: matched.authorityClass,
+    });
+  }
+
   const result = await executeLocalAction({
     actionId: matched.actionId,
-    validatedParams: {},
+    validatedParams: extracted.params || {},
     actor: opts.actor || "rick-chat",
     sessionId: opts.sessionId,
     chatSessionId: opts.chatSessionId,
@@ -182,7 +201,19 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
     deps: opts.deps,
   });
 
-  return formatLocalActionReply(matched.actionId, result);
+  let reply = formatLocalActionReply(matched.actionId, result);
+  // Echo schema-extracted target for auditability (hash-only actions).
+  if (matched.actionId === "powershell.file_sha256") {
+    const shown =
+      extracted.displayParams?.target ||
+      extracted.displayParams?.path ||
+      extracted.params?.path ||
+      extracted.params?.target;
+    if (shown) {
+      reply += `\nvalidatedParams.target = ${shown}`;
+    }
+  }
+  return reply;
 }
 
 export function formatLocalActionReply(actionId, result) {
