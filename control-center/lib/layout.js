@@ -146,6 +146,9 @@ export function layout({
       ? `<script src="/live-refresh.js" defer></script>`
       : "";
 
+  /* Home keeps cinematic one-viewport composition; all other routes scroll. */
+  const layoutMode = pathName === "/" ? "cc-layout-home" : "cc-layout-inner";
+
   const chatKind =
     chatStatus === "READY" ? "ok" : chatStatus === "UNKNOWN" ? "warn" : "warn";
 
@@ -228,7 +231,7 @@ export function layout({
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
 </head>
-<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 exact-ref-v11 control-center-scene${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
+<body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 exact-ref-v11 control-center-scene ${layoutMode}${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}
   ${sidebar}
   <div class="app-main">
