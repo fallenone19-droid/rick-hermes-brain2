@@ -13,7 +13,7 @@
 PR_NUMBER = 350
 BRANCH = cursor/rick-local-computer-access-stage2a2-param-routing-c24c
 BASE_MAIN = 974aaf131fe9277712f7c1fe555848da4d761d15
-CURRENT_HEAD = 707e05f51efa3db737e6bc582d43e02aa3d6bfc1
+CURRENT_HEAD = 21fbb5572b2a07d0d8779d163ba78811df545d9e
 
 ROOT_CAUSE =
   tryLocalActionChatAnswer always called executeLocalAction with
