@@ -58,6 +58,7 @@ function buildBackendStartCommand(distro, env = {}) {
   const port = walls.CONTROL_CENTER_PORT;
   const dataDir = env.CONTROL_CENTER_DATA_DIR || `${cc}/data`;
   const rickRoot = env.RICK_ROOT || walls.CANONICAL_WSL_RUNTIME;
+  // Non-secret exports only — never interpolate OLLAMA_API_KEY into bash -lc.
   const cmd = [
     `set -e`,
     `test -x '${bin}'`,
@@ -72,6 +73,48 @@ function buildBackendStartCommand(distro, env = {}) {
   return {
     exe: "wsl.exe",
     args: ["-d", distro, "-e", "bash", "-lc", cmd],
+  };
+}
+
+/**
+ * Backend launch plan: argv (no secrets) + child env (WSLENV inheritance).
+ * @param {string} distro
+ * @param {{
+ *   serverEnv?: Record<string, string>,
+ *   baseEnv?: NodeJS.ProcessEnv,
+ *   hermesEnvPath?: string,
+ *   localAppData?: string|null,
+ *   credential?: object,
+ * }} [opts]
+ */
+function buildBackendLaunchPlan(distro, opts = {}) {
+  const {
+    buildWslBackendChildEnv,
+    commandTextContainsSecret,
+    CREDENTIAL_VAR,
+  } = require("./hermes-credential-bridge");
+  const cmd = buildBackendStartCommand(distro, opts.serverEnv || {});
+  const child = buildWslBackendChildEnv({
+    baseEnv: opts.baseEnv,
+    hermesEnvPath: opts.hermesEnvPath,
+    localAppData: opts.localAppData,
+    credential: opts.credential,
+  });
+  const argvText = [cmd.exe, ...cmd.args].join(" ");
+  const secret = child.env[CREDENTIAL_VAR];
+  if (secret && commandTextContainsSecret(argvText, secret)) {
+    throw new Error("CREDENTIAL_LEAK_IN_BACKEND_ARGV");
+  }
+  return {
+    exe: cmd.exe,
+    args: cmd.args,
+    env: child.env,
+    credentialState: child.credentialState,
+    ollamaInherited: child.ollamaInherited,
+    wslEnvPreserved: child.wslEnvPreserved,
+    priorWslEnv: child.priorWslEnv,
+    mergedWslEnv: child.mergedWslEnv,
+    diagnostics: child.diagnostics,
   };
 }
 
@@ -92,6 +135,7 @@ module.exports = {
   packagedNodeResourceRel,
   buildProvisionCommand,
   buildBackendStartCommand,
+  buildBackendLaunchPlan,
   selectLinuxNodeNotWindows,
   SYSTEM_NODE_INSTALL_REQUIRED: false,
   SUDO_REQUIRED: false,

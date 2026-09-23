@@ -120,6 +120,24 @@ describe("private Linux Node runtime", () => {
     assert.match(c.args.join(" "), /PORT='8788'/);
   });
 
+  it("backend launch plan never interpolates OLLAMA into bash -lc", () => {
+    const { buildBackendLaunchPlan } = require("../src/node-runtime");
+    const plan = buildBackendLaunchPlan("Ubuntu", {
+      credential: {
+        state: "PRESENT",
+        key: "synthetic-key-should-not-appear-in-argv",
+        hermesEnvPath: "/tmp/fake-hermes.env",
+      },
+      baseEnv: { PATH: "/bin", WSLENV: "KEEP_ME/u" },
+    });
+    const joined = plan.args.join(" ");
+    assert.equal(joined.includes("synthetic-key-should-not-appear-in-argv"), false);
+    assert.doesNotMatch(joined, /OLLAMA_API_KEY=/);
+    assert.equal(plan.env.OLLAMA_API_KEY, "synthetic-key-should-not-appear-in-argv");
+    assert.match(plan.env.WSLENV, /KEEP_ME\/u/);
+    assert.match(plan.env.WSLENV, /OLLAMA_API_KEY\/u/);
+  });
+
   it("rejects path traversal in provision resource", () => {
     assert.throws(() => buildProvisionCommand("Ubuntu", "/tmp/../etc/passwd"));
   });

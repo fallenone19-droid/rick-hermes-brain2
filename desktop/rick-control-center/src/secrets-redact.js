@@ -6,6 +6,7 @@
 const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{10,}\b/g,
   /\bOPENAI_API_KEY\s*[:=]\s*\S+/gi,
+  /\bOLLAMA_API_KEY\s*[:=]\s*\S+/gi,
   /\bBearer\s+[A-Za-z0-9._\-]+\b/gi,
   /\b(password|passwd|secret|token|api[_-]?key)\s*[:=]\s*\S+/gi,
   /\bcc_session=[^;\s]+/gi,
