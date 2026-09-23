@@ -98,6 +98,62 @@ function createSplash() {
   splashWindow.loadFile(splashHtmlPath());
 }
 
+/**
+ * Register ready-to-show BEFORE any loadURL so the event cannot be missed.
+ * Reveal only after a successful load — a mid-load ready-to-show on a failing
+ * navigation must not show a broken main window.
+ * @param {{ once: Function, show: Function }} mainWin
+ * @param {{ isDestroyed?: Function, close?: Function } | null} splashWin
+ */
+function attachMainWindowReadyToShow(mainWin, splashWin) {
+  let loadSucceeded = false;
+  let pendingReveal = false;
+  let revealed = false;
+
+  function reveal() {
+    if (revealed) return;
+    revealed = true;
+    mainWin.show();
+    if (splashWin && !splashWin.isDestroyed()) splashWin.close();
+  }
+
+  mainWin.once("ready-to-show", () => {
+    if (loadSucceeded) reveal();
+    else pendingReveal = true;
+  });
+
+  return {
+    markLoadSucceeded() {
+      loadSucceeded = true;
+      if (pendingReveal) reveal();
+    },
+    cancel() {
+      // Leave loadSucceeded false so a late ready-to-show never reveals.
+      pendingReveal = false;
+    },
+  };
+}
+
+/**
+ * Attach ready-to-show first, then clear shell cache + navigate.
+ * Preserves clear-before-navigation from PR #337; never shows on load failure.
+ */
+async function loadAndRevealMainWindow(
+  mainWin,
+  splashWin,
+  loadFn = loadControlCenterAfterShellCacheClear,
+) {
+  const ready = attachMainWindowReadyToShow(mainWin, splashWin);
+  try {
+    const result = await loadFn(mainWin);
+    ready.markLoadSucceeded();
+    return result;
+  } catch (err) {
+    ready.cancel();
+    throw err;
+  }
+}
+
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -135,11 +191,8 @@ async function createMainWindow() {
   // Drop Electron-profile stale SW / CacheStorage / HTTP CSS cache for the
   // local Control Center origin BEFORE first navigation. Does not touch Rick
   // SQLite, .env, secrets, or browser/PWA source files.
-  await loadControlCenterAfterShellCacheClear(mainWindow);
-  mainWindow.once("ready-to-show", () => {
-    mainWindow.show();
-    if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
-  });
+  // ready-to-show MUST be registered before loadURL begins (missed-event race).
+  await loadAndRevealMainWindow(mainWindow, splashWindow);
 }
 
 function runCmd(exe, args, opts = {}) {
@@ -699,6 +752,8 @@ if (require.main === module && app) {
 
 module.exports = {
   walls,
+  attachMainWindowReadyToShow,
+  loadAndRevealMainWindow,
   bootHelpers: {
     parseWslListOutput,
     validateCanonicalPaths,
@@ -709,5 +764,7 @@ module.exports = {
     buildDiagnostics,
     windowsPathToWsl,
     loadControlCenterAfterShellCacheClear,
+    attachMainWindowReadyToShow,
+    loadAndRevealMainWindow,
   },
 };

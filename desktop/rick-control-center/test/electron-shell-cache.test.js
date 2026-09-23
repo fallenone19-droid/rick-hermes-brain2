@@ -163,7 +163,7 @@ describe("persistent Rick data + browser PWA untouched", () => {
       "utf8",
     );
     assert.match(mainSrc, /loadControlCenterAfterShellCacheClear/);
-    assert.match(mainSrc, /await loadControlCenterAfterShellCacheClear\(mainWindow\)/);
+    assert.match(mainSrc, /loadAndRevealMainWindow\(mainWindow, splashWindow\)/);
     // Direct loadURL of Control Center origin must not bypass the helper.
     assert.equal(
       /mainWindow\.loadURL\(\s*walls\.CONTROL_CENTER_ORIGIN\s*\)/.test(mainSrc),
