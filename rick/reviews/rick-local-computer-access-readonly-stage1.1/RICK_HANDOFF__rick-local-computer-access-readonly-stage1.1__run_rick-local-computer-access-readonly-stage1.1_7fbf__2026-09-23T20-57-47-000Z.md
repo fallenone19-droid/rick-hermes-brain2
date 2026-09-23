@@ -13,7 +13,7 @@
 PR_NUMBER = 346
 BRANCH = cursor/local-diag-structured-field-routing-7fbf
 BASE_MAIN = 9fadb56760b8bf62819206b60629f2ce142ca459
-CURRENT_HEAD = 1ed0bf8dd6ab2752ae43d7980a1ff1bdd5e8632c
+CURRENT_HEAD = e80bd33ddb30babdd911c7b4758bb45c01b1d1cd
 
 ROOT_CAUSE =
   tryLocalDiagnosticChatAnswer short-circuited EVERY diagnostic intent into
@@ -42,8 +42,8 @@ FILES_CHANGED =
   control-center/test/local-diagnostics-stage1.1-field-routing.test.js
   rick/reviews/rick-local-computer-access-readonly-stage1.1/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = 1ed0bf8dd6ab2752ae43d7980a1ff1bdd5e8632c
-  (implementation: a8bdd090f815ef0e3ffcbedb3b3edcff489218c9; tip includes handoff)
+COMMIT_SHA = e80bd33ddb30babdd911c7b4758bb45c01b1d1cd
+  (implementation: a8bdd090f815ef0e3ffcbedb3b3edcff489218c9)
 ```
 
 ---
