@@ -564,6 +564,48 @@ foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
   }
 }
 
+# Mirror the SAME schema-v2 manifest into the WSL canonical runtime so Control
+# Center (RICK_ROOT=/home/omni/rick-canonical-runtime) can read it without
+# LOCALAPPDATA / RICK_WINDOWS_RUNTIME. Do not invent a separate schema.
+$WslCanonicalRuntime = if ($env:RICK_WSL_CANONICAL_RUNTIME) {
+  $env:RICK_WSL_CANONICAL_RUNTIME
+} else {
+  "/home/omni/rick-canonical-runtime"
+}
+$WslDistro = if ($env:RICK_WSL_DISTRO) { $env:RICK_WSL_DISTRO } else { "Ubuntu" }
+$WinManifestForWsl = Join-Path $WindowsRuntime "RICK_RUNTIME_SYNC_MANIFEST.json"
+if (Test-Path -LiteralPath $WinManifestForWsl) {
+  try {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $wslSrc = $null
+    $wslPathProbe = & wsl.exe -d $WslDistro -e wslpath -a $WinManifestForWsl 2>$null
+    $wslPathCode = $LASTEXITCODE
+    if ($null -eq $wslPathCode) { $wslPathCode = -1 } else { $wslPathCode = [int]$wslPathCode }
+    if ($wslPathCode -eq 0 -and $wslPathProbe) {
+      $wslSrc = ([string]$wslPathProbe).Trim()
+    }
+    if ($wslSrc) {
+      & wsl.exe -d $WslDistro -e mkdir -p $WslCanonicalRuntime | Out-Null
+      $wslManifestPath = ($WslCanonicalRuntime.TrimEnd('/') + "/RICK_RUNTIME_SYNC_MANIFEST.json")
+      & wsl.exe -d $WslDistro -e cp -f $wslSrc $wslManifestPath | Out-Null
+      $cpCode = $LASTEXITCODE
+      if ($null -eq $cpCode) { $cpCode = -1 } else { $cpCode = [int]$cpCode }
+      if ($cpCode -eq 0) {
+        Write-Host "==> Wrote runtime sync manifest -> $wslManifestPath (WSL canonical runtime mirror)"
+      } else {
+        Write-Host "WARN: could not mirror runtime sync manifest to WSL path $wslManifestPath (cp exit=$cpCode)"
+      }
+    } else {
+      Write-Host "WARN: could not resolve Windows manifest path via wslpath for WSL mirror"
+    }
+  } catch {
+    Write-Host "WARN: could not mirror runtime sync manifest to WSL canonical runtime: $_"
+  } finally {
+    if ($null -ne $prevEap) { $ErrorActionPreference = $prevEap }
+  }
+}
+
 $DiscordVerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"
 if (-not (Test-Path -LiteralPath $DiscordVerifierPath)) {
   Write-RickBlocked -Reason "DISCORD_VERIFIER_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordVerifierPath + " MISSING_REQUIRED_VERIFIER_FAILS_SYNC = YES")

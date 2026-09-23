@@ -2,6 +2,7 @@
   "schemaVersion": 1,
   "canonicalLinuxRepo": "/home/omni/rick-hermes-brain2",
   "wslDistro": "Ubuntu",
+  "wslCanonicalRuntimeDefault": "/home/omni/rick-canonical-runtime",
   "expectedRemoteSubstrings": ["rick-hermes-brain2", "michael-hall"],
   "windowsRuntimeDefault": "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
   "stagingDirName": "canonical-staging",

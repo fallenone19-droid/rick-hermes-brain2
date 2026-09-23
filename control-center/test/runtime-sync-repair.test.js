@@ -1,0 +1,387 @@
+/**
+ * Runtime sync visibility + component mapping repair
+ * Stage: rick-core-health-runtime-sync-repair
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  buildRuntimeSyncStatusView,
+  deriveRuntimeFreshnessCc,
+  loadRuntimeSyncManifest,
+  runtimeSyncManifestCandidates,
+  windowsPathToWslMount,
+  DEFAULT_WSL_CANONICAL_RUNTIME,
+  RUNTIME_SYNC_MANIFEST_FILENAME,
+} from "../lib/runtime-sync-status.js";
+import { buildSyncRepairView } from "../lib/sync-components.js";
+
+const CC_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = path.resolve(CC_ROOT, "..");
+
+const CURRENT_MAIN =
+  "baaef10ca0e23ee3d40a03ef28a890913469e125";
+const STALE_COMMIT =
+  "e7b43fd0851a5bcddc4cee905b76134f13794724";
+
+function validV2(overrides = {}) {
+  const commit = overrides.canonicalCommit || CURRENT_MAIN;
+  return {
+    schemaVersion: 2,
+    stage: "CANONICAL_REPO_RUNTIME_INTEGRATION",
+    syncedAt: "2026-09-23T19:00:00.000Z",
+    syncToolVersion: "2.0.4-a2",
+    canonicalRepo: "/home/omni/rick-hermes-brain2",
+    canonicalCommit: commit,
+    brainHead: commit,
+    repoRoot: "C:\\Users\\falle\\AppData\\Local\\Rick\\canonical-staging\\baaef10ca0e2",
+    hermesHome: "C:\\Users\\falle\\AppData\\Local\\hermes",
+    windowsRuntime: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    controlCenterSynced: true,
+    activePhaseLine: "Current: night-shift-live-acceptance",
+    soulInstalled: true,
+    payloadHashes: { "rick/SOUL.md": "abc" },
+    windowsRuntimeStatus: {
+      commit,
+      current: "YES",
+      path: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    },
+    hermesStatus: {
+      commit,
+      current: "YES",
+      path: "C:\\Users\\falle\\AppData\\Local\\hermes",
+    },
+    controlCenterStatus: {
+      commit,
+      current: "YES",
+      path: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\control-center",
+    },
+    discordStatus: {
+      commit: "UNKNOWN",
+      current: "UNKNOWN",
+      path: "C:\\Users\\falle\\AppData\\Local\\hermes\\discord",
+      reason: "INSTALLED_PENDING_GATEWAY_VERIFICATION",
+      activationState: "INSTALLED_PENDING_VERIFICATION",
+    },
+    tenantIsolationCertificationRef:
+      "rick/reviews/rick-tenant-isolation-verification-stage1",
+    walls: {
+      BUSINESS_OPERATIONS_GATE: "CLOSED",
+      LIVE_AUTHORITY_DECISION_D: "NOT_AUTHORIZED",
+      MULTI_AGENT_SYSTEM_COMPLETION_STARTED: "NO",
+      AUTHORITY_EXPANSION: "NO",
+      LIVE_SECRET_ROTATION: "NO",
+    },
+    gitPullAllowedInWindowsRuntime: false,
+    ...overrides,
+  };
+}
+
+function writeManifest(dir, manifest) {
+  fs.mkdirSync(dir, { recursive: true });
+  const p = path.join(dir, RUNTIME_SYNC_MANIFEST_FILENAME);
+  fs.writeFileSync(p, JSON.stringify(manifest, null, 2), "utf8");
+  return p;
+}
+
+function withEnv(env, fn) {
+  const prev = {};
+  for (const [k, v] of Object.entries(env)) {
+    prev[k] = process.env[k];
+    if (v === undefined || v === null) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+function componentById(view, id) {
+  return view.components.find((c) => c.id === id);
+}
+
+describe("runtime-sync-repair", () => {
+  it("1. missing manifest keeps canonical_repo ERROR/unavailable", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-missing-"));
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const vm = buildRuntimeSyncStatusView({
+          rickRoot: tmp,
+          includeWindowsWslMounts: false,
+        });
+        assert.equal(vm.RUNTIME_STATUS, "MISSING_MANIFEST");
+        const sync = buildSyncRepairView();
+        // buildSyncRepairView reads via env RICK_ROOT
+        const canon = componentById(sync, "canonical_repo");
+        assert.equal(canon.state, "ERROR");
+        assert.match(String(canon.detail), /MISSING_MANIFEST/);
+        const hermes = componentById(sync, "hermes");
+        assert.equal(hermes.state, "UNKNOWN");
+      },
+    );
+  });
+
+  it("2. valid current schema-v2 manifest loads aggregate status", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-current-"));
+    writeManifest(tmp, validV2());
+    const vm = buildRuntimeSyncStatusView({
+      rickRoot: tmp,
+      observedCanonicalCommit: CURRENT_MAIN,
+      includeWindowsWslMounts: false,
+    });
+    assert.equal(vm.RUNTIME_STATUS, "CURRENT");
+    assert.equal(vm.canonicalCommit, CURRENT_MAIN);
+    assert.ok(vm.componentCurrents);
+    assert.equal(vm.componentCurrents.windowsRuntime, "YES");
+    assert.equal(vm.componentCurrents.hermes, "YES");
+  });
+
+  it("3. windowsRuntime.current=YES uses direct windowsRuntime component", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-win-yes-"));
+    writeManifest(tmp, validV2());
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const sync = buildSyncRepairView();
+        const win = componentById(sync, "windows_runtime");
+        assert.equal(win.state, "CURRENT");
+        assert.match(win.detail, /windowsRuntime\.current=YES/);
+        // Must not be driven solely by aggregate when direct key exists
+        assert.equal(sync.raw.componentCurrents.windowsRuntime, "YES");
+      },
+    );
+  });
+
+  it("4. windowsRuntime.current=NO reports stale/repair truthfully", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-win-no-"));
+    writeManifest(
+      tmp,
+      validV2({
+        windowsRuntimeStatus: {
+          commit: CURRENT_MAIN,
+          current: "NO",
+          path: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+        },
+      }),
+    );
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const vm = buildRuntimeSyncStatusView({
+          rickRoot: tmp,
+          observedCanonicalCommit: CURRENT_MAIN,
+          includeWindowsWslMounts: false,
+        });
+        assert.equal(vm.RUNTIME_STATUS, "STALE_RUNTIME");
+        const sync = buildSyncRepairView();
+        const win = componentById(sync, "windows_runtime");
+        assert.equal(win.state, "STALE");
+        assert.match(win.detail, /windowsRuntime\.current=NO/);
+      },
+    );
+  });
+
+  it("5. hermes.current=YES reports current/healthy", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-hermes-yes-"));
+    writeManifest(tmp, validV2());
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const sync = buildSyncRepairView();
+        const hermes = componentById(sync, "hermes");
+        assert.equal(hermes.state, "CURRENT");
+        assert.match(hermes.detail, /hermes\.current=YES/);
+      },
+    );
+  });
+
+  it("6. hermes UNKNOWN remains UNKNOWN", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-hermes-unk-"));
+    writeManifest(
+      tmp,
+      validV2({
+        hermesStatus: {
+          commit: CURRENT_MAIN,
+          current: "UNKNOWN",
+          path: "C:\\Users\\falle\\AppData\\Local\\hermes",
+        },
+      }),
+    );
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const sync = buildSyncRepairView();
+        const hermes = componentById(sync, "hermes");
+        assert.equal(hermes.state, "UNKNOWN");
+        assert.match(hermes.detail, /hermes\.current=UNKNOWN/);
+      },
+    );
+  });
+
+  it("7. malformed manifest fails closed", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-bad-"));
+    writeManifest(tmp, { schemaVersion: 2, not: "valid" });
+    const freshness = deriveRuntimeFreshnessCc({
+      manifest: { schemaVersion: 2, not: "valid" },
+    });
+    assert.equal(freshness.status, "INVALID_MANIFEST");
+    const vm = buildRuntimeSyncStatusView({
+      rickRoot: tmp,
+      includeWindowsWslMounts: false,
+    });
+    assert.equal(vm.RUNTIME_STATUS, "INVALID_MANIFEST");
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const sync = buildSyncRepairView();
+        const canon = componentById(sync, "canonical_repo");
+        assert.ok(
+          canon.state === "ERROR" || canon.state === "UNKNOWN",
+          `expected fail-closed state, got ${canon.state}`,
+        );
+      },
+    );
+  });
+
+  it("8. WSL runtime manifest candidate is accepted", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-wsl-"));
+    // Simulate RICK_ROOT = WSL canonical runtime with durable mirror present.
+    writeManifest(tmp, validV2());
+    const candidates = runtimeSyncManifestCandidates({
+      rickRoot: tmp,
+      includeWindowsWslMounts: false,
+      includeDefaultWslRuntime: true,
+    });
+    assert.ok(
+      candidates.some((c) => c === path.resolve(DEFAULT_WSL_CANONICAL_RUNTIME)),
+      "default WSL canonical runtime should be a candidate when requested",
+    );
+    assert.ok(
+      candidates.some((c) => c === path.resolve(tmp)),
+      "rickRoot WSL runtime must be a candidate",
+    );
+    const loaded = loadRuntimeSyncManifest({
+      rickRoot: tmp,
+      includeWindowsWslMounts: false,
+    });
+    assert.ok(loaded.path);
+    assert.equal(loaded.manifest.schemaVersion, 2);
+    assert.equal(loaded.manifest.canonicalCommit, CURRENT_MAIN);
+
+    const mapped = windowsPathToWslMount(
+      "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain",
+    );
+    assert.equal(
+      mapped,
+      "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain",
+    );
+  });
+
+  it("9. manifest contains no secrets", () => {
+    const m = validV2();
+    const blob = JSON.stringify(m);
+    const forbidden = [
+      "api_key",
+      "apiKey",
+      "API_KEY",
+      "secret",
+      "password",
+      "token",
+      "OPENAI",
+      "Bearer ",
+      "sk-",
+    ];
+    for (const needle of forbidden) {
+      assert.equal(
+        blob.includes(needle),
+        false,
+        `manifest must not contain secret marker ${needle}`,
+      );
+    }
+    // sync-hermes writer must not embed secret env dumps
+    const syncPs1 = fs.readFileSync(
+      path.join(REPO_ROOT, "scripts/sync-hermes.ps1"),
+      "utf8",
+    );
+    assert.match(syncPs1, /RICK_WSL_CANONICAL_RUNTIME/);
+    assert.match(syncPs1, /rick-canonical-runtime/);
+    assert.match(syncPs1, /WSL canonical runtime mirror/);
+    assert.doesNotMatch(syncPs1, /OPENAI_API_KEY\s*=/);
+  });
+
+  it("10. Control Center deployed manifest behavior is unaffected", () => {
+    const deployedName = "CONTROL_CENTER_DEPLOYED_MANIFEST.json";
+    const runtimePayload = fs.readFileSync(
+      path.join(
+        REPO_ROOT,
+        "desktop/rick-control-center/src/runtime-payload.js",
+      ),
+      "utf8",
+    );
+    assert.match(runtimePayload, /CONTROL_CENTER_DEPLOYED_MANIFEST\.json/);
+    assert.equal(
+      runtimePayload.includes("RICK_RUNTIME_SYNC_MANIFEST"),
+      false,
+      "desktop deploy must not conflate CC deployed manifest with runtime-sync",
+    );
+    // sync-hermes must not rewrite CONTROL_CENTER_DEPLOYED_MANIFEST
+    const syncPs1 = fs.readFileSync(
+      path.join(REPO_ROOT, "scripts/sync-hermes.ps1"),
+      "utf8",
+    );
+    assert.equal(syncPs1.includes(deployedName), false);
+  });
+
+  it("stale manifest still detected when commit differs from observed", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-stale-"));
+    writeManifest(tmp, validV2({ canonicalCommit: STALE_COMMIT, brainHead: STALE_COMMIT }));
+    const vm = buildRuntimeSyncStatusView({
+      rickRoot: tmp,
+      observedCanonicalCommit: CURRENT_MAIN,
+      includeWindowsWslMounts: false,
+    });
+    assert.equal(vm.RUNTIME_STATUS, "STALE_RUNTIME");
+    assert.equal(vm.canonicalCommit, STALE_COMMIT);
+    // Component currents remain truthful YES from manifest; aggregate is STALE
+    assert.equal(vm.componentCurrents.windowsRuntime, "YES");
+  });
+});

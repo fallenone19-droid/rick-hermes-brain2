@@ -149,19 +149,82 @@ export function deriveRuntimeFreshnessCc(opts = {}) {
   };
 }
 
+/** Default WSL canonical runtime (desktop backend RICK_ROOT). */
+export const DEFAULT_WSL_CANONICAL_RUNTIME =
+  "/home/omni/rick-canonical-runtime";
+
+/** Known Windows Hermes home as seen from WSL (/mnt/c). */
+export const DEFAULT_WINDOWS_HERMES_WSL_MOUNT =
+  "/mnt/c/Users/falle/AppData/Local/hermes";
+
+/** Known Windows desktop runtime as seen from WSL (/mnt/c). */
+export const DEFAULT_WINDOWS_RUNTIME_WSL_MOUNT =
+  "/mnt/c/Users/falle/OneDrive/Desktop/rick-hermes-brain";
+
+/**
+ * Map a Windows path (C:\...) to a WSL /mnt/<drive>/... path when possible.
+ * Returns null when the path cannot be mapped safely.
+ */
+export function windowsPathToWslMount(winPath) {
+  if (!winPath || typeof winPath !== "string") return null;
+  const cleaned = winPath.trim().replace(/\\/g, "/");
+  const m = cleaned.match(/^([A-Za-z]):\/(.*)$/);
+  if (!m) return null;
+  const rest = m[2].replace(/\/+/g, "/").replace(/\/$/, "");
+  if (rest.includes("..")) return null;
+  return `/mnt/${m[1].toLowerCase()}/${rest}`;
+}
+
 /** Candidate roots that may hold the runtime sync manifest (read-only). */
 export function runtimeSyncManifestCandidates(opts = {}) {
   const root = opts.rickRoot || rickRoot();
   const out = [];
+  const seen = new Set();
+  const push = (dir) => {
+    if (!dir || typeof dir !== "string") return;
+    const resolved = path.resolve(dir);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    out.push(resolved);
+  };
+
   if (process.env.RICK_WINDOWS_RUNTIME) {
-    out.push(path.resolve(process.env.RICK_WINDOWS_RUNTIME));
+    push(process.env.RICK_WINDOWS_RUNTIME);
+    const mounted = windowsPathToWslMount(process.env.RICK_WINDOWS_RUNTIME);
+    if (mounted) push(mounted);
   }
   if (process.env.LOCALAPPDATA) {
-    out.push(path.join(process.env.LOCALAPPDATA, "hermes"));
+    push(path.join(process.env.LOCALAPPDATA, "hermes"));
   }
-  // Repo-local fixtures / Linux agent paths
-  out.push(path.join(root, ".hermes"));
-  out.push(root);
+  if (process.env.RICK_WSL_CANONICAL_RUNTIME) {
+    push(process.env.RICK_WSL_CANONICAL_RUNTIME);
+  }
+  // Durable sync mirror + desktop RICK_ROOT (preferred over /mnt/c fallbacks).
+  const wslRuntime =
+    process.env.RICK_WSL_CANONICAL_RUNTIME || DEFAULT_WSL_CANONICAL_RUNTIME;
+  if (
+    opts.includeDefaultWslRuntime === true ||
+    path.resolve(root) === path.resolve(wslRuntime)
+  ) {
+    push(wslRuntime);
+  }
+  push(path.join(root, ".hermes"));
+  push(root);
+  // Fallback: same schema-v2 Windows/Hermes manifests via /mnt/c when WSL
+  // runtime has not been mirrored yet (ordinary WSL has no LOCALAPPDATA).
+  // Only enqueue when the file exists so test fixtures are not stolen.
+  if (process.platform !== "win32" && opts.includeWindowsWslMounts !== false) {
+    for (const mount of [
+      DEFAULT_WINDOWS_HERMES_WSL_MOUNT,
+      DEFAULT_WINDOWS_RUNTIME_WSL_MOUNT,
+    ]) {
+      if (
+        fs.existsSync(path.join(mount, RUNTIME_SYNC_MANIFEST_FILENAME))
+      ) {
+        push(mount);
+      }
+    }
+  }
   return out;
 }
 

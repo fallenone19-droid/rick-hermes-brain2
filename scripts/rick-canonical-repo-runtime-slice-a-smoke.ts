@@ -83,7 +83,13 @@ function main() {
     "T03 sync-hermes writes RICK_RUNTIME_SYNC_MANIFEST.json",
   );
   assert(
-    syncPs1.includes("CANONICAL_REPO_RUNTIME_INTEGRATION"),
+    syncPs1.includes("rick-canonical-runtime") &&
+      syncPs1.includes("RICK_WSL_CANONICAL_RUNTIME"),
+    "T03c sync-hermes mirrors manifest into WSL canonical runtime",
+  );
+  assert(
+    /CANONICAL_REPO_RUNTIME_INTEGRATION/.test(syncPs1) ||
+      syncPs1.includes("CANONICAL_REPO_RUNTIME_INTEGRATION"),
     "T03b sync-hermes stamps stage id",
   );
 

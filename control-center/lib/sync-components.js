@@ -25,7 +25,8 @@ function normalizeState(raw, { discord = false, discordDetail = null } = {}) {
     if (discordDetail?.current === "YES") return "CURRENT";
   }
   if (s === "CURRENT" || s === "YES" || s === "OK") return "CURRENT";
-  if (s.includes("STALE")) return "STALE";
+  // Manifest component current=NO means that component is stale / needs repair.
+  if (s === "NO" || s.includes("STALE")) return "STALE";
   if (s.includes("ERROR") || s.includes("FAIL") || s.includes("MISSING")) return "ERROR";
   if (s.includes("HUMAN") || s.includes("ATTENTION")) return "NEEDS_HUMAN";
   if (s.includes("ACTIVAT")) return "NEEDS_ACTIVATION";
@@ -37,6 +38,13 @@ export function buildSyncRepairView() {
   const comps = vm.componentCurrents || {};
   const discordDetail = vm.discordStatusDetail || null;
 
+  // Freshness emits windowsRuntime / hermes / controlCenter / discord.
+  // Prefer those direct keys; fall back to aggregate RUNTIME_STATUS only when
+  // no direct component is available (e.g. MISSING_MANIFEST / INVALID_MANIFEST).
+  const windowsRuntimeRaw =
+    comps.windowsRuntime ?? comps.windows ?? comps.runtime ?? null;
+  const hermesRaw = comps.hermes ?? null;
+
   const components = [
     {
       id: "canonical_repo",
@@ -47,14 +55,22 @@ export function buildSyncRepairView() {
     {
       id: "windows_runtime",
       label: "Windows Runtime",
-      state: normalizeState(comps.windows || comps.runtime || vm.RUNTIME_STATUS),
-      detail: comps.windowsDetail || "—",
+      state: normalizeState(
+        windowsRuntimeRaw != null ? windowsRuntimeRaw : vm.RUNTIME_STATUS,
+      ),
+      detail:
+        windowsRuntimeRaw != null
+          ? `windowsRuntime.current=${windowsRuntimeRaw}`
+          : comps.windowsDetail || vm.RUNTIME_STATUS || "—",
     },
     {
       id: "hermes",
       label: "Hermes",
-      state: normalizeState(comps.hermes || "UNKNOWN"),
-      detail: comps.hermesDetail || "—",
+      state: normalizeState(hermesRaw != null ? hermesRaw : "UNKNOWN"),
+      detail:
+        hermesRaw != null
+          ? `hermes.current=${hermesRaw}`
+          : comps.hermesDetail || "UNKNOWN",
     },
     {
       id: "control_center",
