@@ -10,10 +10,10 @@
 ## Report
 
 ```
-PR_NUMBER = (pending create)
+PR_NUMBER = 350
 BRANCH = cursor/rick-local-computer-access-stage2a2-param-routing-c24c
 BASE_MAIN = 974aaf131fe9277712f7c1fe555848da4d761d15
-CURRENT_HEAD = (pending commit)
+CURRENT_HEAD = 707e05f51efa3db737e6bc582d43e02aa3d6bfc1
 
 ROOT_CAUSE =
   tryLocalActionChatAnswer always called executeLocalAction with
@@ -29,20 +29,40 @@ UNKNOWN_PARAMETER_REJECTED = YES
 DUPLICATE_PARAMETER_REJECTED = YES
 
 FILE_SHA256_ROOT_POLICY_CHANGED = NO
+EXPECTED = NO
+
 SECRET_POLICY_CHANGED = NO
+EXPECTED = NO
+
 NEW_ALLOWED_ROOTS = NONE
+EXPECTED = NONE
+
 NEW_ACTIONS_ADDED = NO
+EXPECTED = NO
+
 NEW_AUTHORITY_ADDED = NO
+EXPECTED = NO
 
 ARBITRARY_POWERSHELL_AVAILABLE = NO
 ARBITRARY_SHELL_AVAILABLE = NO
 MODEL_GENERATED_SHELL_EXECUTABLE = NO
+
+STAGE2A2_FOCUSED_TESTS = 20/20 PASS
+PR349_REGRESSION = 10/10 PASS
+PR348_REGRESSION = 24/24 PASS
+PR347_REGRESSION = 10/10 PASS
+PR346_REGRESSION = 17/17 PASS
+PR345_SECURITY_REGRESSION = 28/28 PASS
+PR344_RUNTIME_SYNC_REGRESSION = 11/11 PASS
+FULL_CONTROL_CENTER_TESTS = 196/196 PASS
 
 FILES_CHANGED =
   control-center/lib/local-actions/params.js (new)
   control-center/lib/local-actions/chat.js
   control-center/test/local-actions-stage2a2-param-routing.test.js (new)
   rick/reviews/rick-local-computer-access-stage2a.2/RICK_HANDOFF__* (this file)
+
+COMMIT_SHA = 707e05f51efa3db737e6bc582d43e02aa3d6bfc1
 ```
 
 ---
