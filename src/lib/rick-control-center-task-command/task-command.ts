@@ -44,14 +44,88 @@ function id(prefix: string): string {
   return `${prefix}_${randomBytes(6).toString("hex")}`;
 }
 
-const SENSITIVE_PATTERNS: Array<{ re: RegExp; reason: string }> = [
+const SENSITIVE_PATTERNS: Array<{
+  re: RegExp;
+  reason: string;
+  respectNegation?: boolean;
+}> = [
   { re: /\b(spend|purchase|buy|payment|invoice|charge)\b/i, reason: "commercial_spend_language" },
   { re: /\b(publish|kdp|etsy\s*list|storefront\s*upload)\b/i, reason: "publish_or_storefront" },
   { re: /\b(deploy|provision|hosting|vps|kubernetes)\b/i, reason: "hosting_or_deploy" },
-  { re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i, reason: "unrestricted_shell" },
+  {
+    re: /\b(shell|bash|powershell|cmd\.exe|rm\s+-rf)\b/i,
+    reason: "unrestricted_shell",
+    /** Negation-aware: "do not use arbitrary shell" is not a shell request. */
+    respectNegation: true,
+  },
   { re: /\b(api[_-]?key|secret|password|credential|private[_-]?key)\b/i, reason: "key_material" },
   { re: /\b(open\s+business\s+operations\s+gate|authority\s+expansion)\b/i, reason: "gate_or_authority" },
 ];
+
+/**
+ * True when a sensitive keyword match is under prohibition / negation.
+ * Positive enablement ("use unrestricted shell") must remain sensitive.
+ */
+export function sensitiveMatchIsNegated(
+  text: string,
+  matchIndex: number,
+  matchLength: number,
+): boolean {
+  const t = String(text || "");
+  const idx = Number(matchIndex) || 0;
+  const len = Math.max(1, Number(matchLength) || 1);
+  const before = t.slice(Math.max(0, idx - 96), idx);
+  const after = t.slice(idx + len, idx + len + 80);
+  const left = before.replace(/[^\S\n]+/g, " ");
+
+  if (
+    /\b(do\s+not|don't|dont|never|must\s+not|cannot|can't|can\s+not|without)\b(?:\s+(?:use|run|enable|open|execute|invoke|allow|have|get|call|start|launch|arbitrary|unrestricted|any|a|an|the|command|commands))*\s*$/i.test(
+      left,
+    )
+  ) {
+    return true;
+  }
+
+  if (/\bno\s+(?:arbitrary\s+|unrestricted\s+|powershell\s+|bash\s+)?$/i.test(left)) {
+    return true;
+  }
+
+  if (
+    /^\s*(?:access\s+)?(?:must\s+remain\s+unavailable|remains?\s+unavailable|disabled|off)\b/i.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+
+  if (/\bkeep\s+$/i.test(left) && /^\s*(?:access\s+)?disabled\b/i.test(after)) {
+    return true;
+  }
+
+  return false;
+}
+
+function patternHasPositiveMatch(
+  rawText: string,
+  pattern: (typeof SENSITIVE_PATTERNS)[number],
+): boolean {
+  const text = String(rawText || "");
+  const flags = pattern.re.flags.includes("g")
+    ? pattern.re.flags
+    : `${pattern.re.flags}g`;
+  const re = new RegExp(pattern.re.source, flags);
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (
+      pattern.respectNegation &&
+      sensitiveMatchIsNegated(text, m.index, m[0].length)
+    ) {
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
 
 export function emptyTaskCommandState(
   ownerControllerId = "rick-controller",
@@ -74,7 +148,7 @@ export function classifySensitivity(rawText: string): {
   reason: string | null;
 } {
   for (const p of SENSITIVE_PATTERNS) {
-    if (p.re.test(rawText)) {
+    if (patternHasPositiveMatch(rawText, p)) {
       return { sensitivity: "sensitive", reason: p.reason };
     }
   }
