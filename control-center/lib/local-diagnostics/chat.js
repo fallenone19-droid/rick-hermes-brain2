@@ -2,6 +2,9 @@
  * Chat integration — deterministic local diagnostic answers for Rick Chat.
  * Distinguishes OBSERVED / INFERRED / UNKNOWN / BLOCKED.
  * Does not dump raw tool payloads into conversation unless needed.
+ *
+ * Stage 1.1: field-aware multi-tool composition — do not collapse detailed
+ * requests into a single canned presence/freshness summary.
  */
 
 import { invokeLocalDiagnosticTool, localDiagnosticsCapabilitySummary } from "./index.js";
@@ -25,12 +28,144 @@ export function isLocalDiagnosticIntent(text) {
     /local\s+diagnostic|read-?only\s+diagnostic/i.test(t) ||
     /are\s+(expected\s+)?rick\s+processes\s+running/i.test(t) ||
     /what\s+do\s+my\s+own\s+recent\s+logs\s+say/i.test(t) ||
-    /stale\s+state|is\s+hermes\s+current|is\s+windows\s+runtime\s+current/i.test(t)
+    /stale\s+state|is\s+hermes\s+current|is\s+windows\s+runtime\s+current/i.test(t) ||
+    /\bBRANCH\s*=/i.test(t) ||
+    /WINDOWS_MANIFEST_COMMIT|HERMES_MANIFEST_COMMIT|WSL_MANIFEST_COMMIT/i.test(t) ||
+    /DEPLOYED_CONTROL_CENTER_COMMIT|ALL_COMMITS_MATCH|PROBE_EVIDENCE/i.test(t) ||
+    /\bgit\.branch\b|\bjson\.read\b|\bruntime\.manifests\b/i.test(t)
   );
 }
 
 function line(kind, label, value) {
   return `${kind} ${label} = ${value}`;
+}
+
+/**
+ * Plan which structured probes a diagnostic chat request needs.
+ * Field-aware requests compose multiple tools; vague requests keep the
+ * Stage 1 acceptance probe set.
+ *
+ * @param {string} text
+ * @returns {{
+ *   diagnostician: boolean,
+ *   fieldReport: boolean,
+ *   genericAcceptance: boolean,
+ *   gitBranch: boolean,
+ *   gitHead: boolean,
+ *   gitOriginMain: boolean,
+ *   gitStatus: boolean,
+ *   runtimeManifests: boolean,
+ *   tools: string[],
+ * }}
+ */
+export function planLocalDiagnosticProbes(text) {
+  const t = String(text || "");
+  const plan = {
+    diagnostician: false,
+    fieldReport: false,
+    genericAcceptance: false,
+    gitBranch: false,
+    gitHead: false,
+    gitOriginMain: false,
+    gitStatus: false,
+    runtimeManifests: false,
+  };
+
+  if (/diagnostician/i.test(t) && /diagnos|check|probe|inspect/i.test(t)) {
+    plan.diagnostician = true;
+    plan.tools = [];
+    return plan;
+  }
+
+  const multiFieldList =
+    /\bBRANCH\s*=/i.test(t) ||
+    /WINDOWS_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /HERMES_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /WSL_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /DEPLOYED_CONTROL_CENTER_COMMIT\s*=/i.test(t) ||
+    /ALL_COMMITS_MATCH/i.test(t) ||
+    /PROBE_EVIDENCE/i.test(t);
+
+  const wantsBranch =
+    multiFieldList ||
+    /\bBRANCH\b/i.test(t) ||
+    /\bgit\.branch\b/i.test(t) ||
+    /current\s+branch|what\s+branch|which\s+branch/i.test(t);
+
+  const wantsManifestCommit =
+    multiFieldList ||
+    /MANIFEST_COMMIT|canonicalCommit/i.test(t) ||
+    /WINDOWS_MANIFEST|HERMES_MANIFEST|WSL_MANIFEST/i.test(t) ||
+    /actual\s+canonicalCommit/i.test(t);
+
+  const wantsRuntimeCurrent =
+    multiFieldList ||
+    /RUNTIME_CURRENT|WINDOWS_RUNTIME_CURRENT|HERMES_CURRENT|CONTROL_CENTER_CURRENT/i.test(
+      t,
+    ) ||
+    /windowsRuntimeStatus\.current|hermesStatus\.current|controlCenterStatus\.current/i.test(
+      t,
+    ) ||
+    /actual\s+(windowsRuntimeStatus|hermesStatus|controlCenterStatus)/i.test(t);
+
+  const wantsDeployed =
+    multiFieldList ||
+    /DEPLOYED_CONTROL_CENTER|CONTROL_CENTER_SOURCE_COMMIT/i.test(t) ||
+    /deployed\s+Control\s+Center\s+source\s+commit/i.test(t) ||
+    /deployed\s+control\s+center/i.test(t);
+
+  const wantsAllMatch = /ALL_COMMITS_MATCH/i.test(t) || multiFieldList;
+  const wantsHead =
+    /\bCANONICAL_HEAD\b/i.test(t) ||
+    /\bgit\.head\b/i.test(t) ||
+    (/\bHEAD\b/.test(t) && !/abbrev-ref/i.test(t));
+  const wantsOrigin =
+    /ORIGIN_MAIN|origin\/main|\bgit\.origin_main\b/i.test(t);
+  const wantsStatus =
+    /WORKTREE|git\.status|dirty\s+repo|worktree/i.test(t);
+
+  const fieldAware =
+    multiFieldList ||
+    wantsBranch ||
+    wantsManifestCommit ||
+    wantsRuntimeCurrent ||
+    wantsDeployed ||
+    wantsAllMatch;
+
+  if (fieldAware) {
+    plan.fieldReport = true;
+    plan.gitBranch = wantsBranch;
+    plan.gitHead = wantsHead || wantsAllMatch;
+    plan.gitOriginMain = wantsOrigin || wantsAllMatch;
+    plan.gitStatus = wantsStatus;
+    plan.runtimeManifests =
+      wantsManifestCommit ||
+      wantsRuntimeCurrent ||
+      wantsDeployed ||
+      wantsAllMatch ||
+      multiFieldList;
+    plan.tools = composeToolList(plan);
+    return plan;
+  }
+
+  // Vague diagnostic questions → Stage 1 acceptance probe set.
+  plan.genericAcceptance = true;
+  plan.gitHead = true;
+  plan.gitOriginMain = true;
+  plan.gitStatus = true;
+  plan.runtimeManifests = true;
+  plan.tools = composeToolList(plan);
+  return plan;
+}
+
+function composeToolList(plan) {
+  const tools = [];
+  if (plan.gitBranch) tools.push("git.branch");
+  if (plan.gitHead) tools.push("git.head");
+  if (plan.gitOriginMain) tools.push("git.origin_main");
+  if (plan.gitStatus) tools.push("git.status");
+  if (plan.runtimeManifests) tools.push("runtime.manifests");
+  return tools;
 }
 
 /**
@@ -138,8 +273,345 @@ export async function runCanonicalRepoAcceptanceProbe(opts = {}) {
   };
 }
 
+function findManifest(manifests, label) {
+  if (!Array.isArray(manifests)) return null;
+  return manifests.find((m) => m.label === label) || null;
+}
+
+function epiFromManifest(m, fieldPresent) {
+  if (!m) return "UNKNOWN";
+  if (m.status === "BLOCKED" || m.errorCode) return "BLOCKED";
+  if (!m.present) return "UNKNOWN";
+  if (m.status === "INVALID" || m.status === "MISSING") return "UNKNOWN";
+  if (fieldPresent) return "OBSERVED";
+  return "UNKNOWN";
+}
+
+function fieldOrUnknown(value) {
+  if (value === null || value === undefined || value === "") return "UNKNOWN";
+  return String(value);
+}
+
 /**
- * Format a chat reply from an acceptance probe — no raw dump by default.
+ * Compose structured probes from a plan and extract labeled fields.
+ * Each requested field is backed by a tool result (OBSERVED / UNKNOWN / BLOCKED / ERROR).
+ *
+ * @param {ReturnType<typeof planLocalDiagnosticProbes>} plan
+ * @param {object} [opts]
+ */
+export async function runStructuredFieldDiagnostic(plan, opts = {}) {
+  const common = {
+    sessionId: opts.sessionId,
+    chatSessionId: opts.chatSessionId,
+    extraRoots: opts.extraRoots,
+    aliasOverrides: opts.aliasOverrides,
+    pathConfig: opts.pathConfig,
+    auditFile: opts.auditFile,
+  };
+
+  const invoked = [];
+  const evidence = {};
+  const raw = {};
+
+  async function runTool(tool, input) {
+    const result = await invokeLocalDiagnosticTool({
+      ...common,
+      tool,
+      input,
+    });
+    invoked.push(tool);
+    evidence[tool] = result.requestId || "UNKNOWN";
+    raw[tool] = result;
+    return result;
+  }
+
+  let branchResult = null;
+  let headResult = null;
+  let originResult = null;
+  let statusResult = null;
+  let manifestsResult = null;
+
+  if (plan.gitBranch) {
+    branchResult = await runTool("git.branch", { target: "canonical_repo" });
+  }
+  if (plan.gitHead) {
+    headResult = await runTool("git.head", { repo: "canonical_repo" });
+  }
+  if (plan.gitOriginMain) {
+    originResult = await runTool("git.origin_main", { repo: "canonical_repo" });
+  }
+  if (plan.gitStatus) {
+    statusResult = await runTool("git.status", { repo: "canonical_repo" });
+  }
+  if (plan.runtimeManifests) {
+    manifestsResult = await runTool("runtime.manifests", {});
+  }
+
+  const manifests = manifestsResult?.manifests || [];
+  const win = findManifest(manifests, "windows_runtime_manifest");
+  const hermes = findManifest(manifests, "hermes_manifest");
+  const wsl = findManifest(manifests, "wsl_canonical_runtime_manifest");
+  const deployed = findManifest(manifests, "control_center_deployed_manifest");
+
+  function gitField(result, valueKey) {
+    if (!result) {
+      return { kind: "UNKNOWN", value: "UNKNOWN" };
+    }
+    if (result.epistemology === "BLOCKED" || result.status === "BLOCKED") {
+      return { kind: "BLOCKED", value: "BLOCKED" };
+    }
+    if (result.epistemology === "ERROR" || result.status === "ERROR") {
+      return { kind: "ERROR", value: "ERROR" };
+    }
+    if (result.epistemology === "OBSERVED" && result[valueKey]) {
+      return { kind: "OBSERVED", value: String(result[valueKey]) };
+    }
+    return { kind: "UNKNOWN", value: "UNKNOWN" };
+  }
+
+  function manifestField(m, getter) {
+    if (!manifestsResult) {
+      return { kind: "UNKNOWN", value: "UNKNOWN" };
+    }
+    if (
+      manifestsResult.epistemology === "BLOCKED" ||
+      manifestsResult.status === "BLOCKED"
+    ) {
+      return { kind: "BLOCKED", value: "BLOCKED" };
+    }
+    if (
+      manifestsResult.epistemology === "ERROR" ||
+      manifestsResult.status === "ERROR"
+    ) {
+      return { kind: "ERROR", value: "ERROR" };
+    }
+    if (!m) {
+      return { kind: "UNKNOWN", value: "UNKNOWN" };
+    }
+    if (m.status === "BLOCKED" || m.errorCode) {
+      return { kind: "BLOCKED", value: "BLOCKED" };
+    }
+    const rawVal = getter(m);
+    const present = rawVal !== null && rawVal !== undefined && rawVal !== "";
+    return {
+      kind: epiFromManifest(m, present),
+      value: fieldOrUnknown(rawVal),
+    };
+  }
+
+  const fields = {
+    BRANCH: gitField(branchResult, "branch"),
+    CANONICAL_HEAD: gitField(headResult, "head"),
+    ORIGIN_MAIN: gitField(originResult, "originMain"),
+    WORKTREE_STATE: gitField(statusResult, "worktreeState"),
+    WINDOWS_MANIFEST_COMMIT: manifestField(win, (m) => m.canonicalCommit),
+    WINDOWS_RUNTIME_CURRENT: manifestField(win, (m) => m.windowsRuntimeCurrent),
+    HERMES_MANIFEST_COMMIT: manifestField(hermes, (m) => m.canonicalCommit),
+    HERMES_CURRENT: manifestField(hermes, (m) => m.hermesCurrent),
+    WSL_MANIFEST_COMMIT: manifestField(wsl, (m) => m.canonicalCommit),
+    WSL_WINDOWS_RUNTIME_CURRENT: manifestField(wsl, (m) => m.windowsRuntimeCurrent),
+    WSL_HERMES_CURRENT: manifestField(wsl, (m) => m.hermesCurrent),
+    WSL_CONTROL_CENTER_CURRENT: manifestField(wsl, (m) => m.controlCenterCurrent),
+    DEPLOYED_CONTROL_CENTER_COMMIT: manifestField(
+      deployed,
+      (m) => m.CONTROL_CENTER_SOURCE_COMMIT,
+    ),
+  };
+
+  // ALL_COMMITS_MATCH — only claim YES when every compared commit is OBSERVED
+  // and equal. Differing OBSERVED values → NO. Partial set → UNKNOWN (or NO
+  // if the observed subset already disagrees). Never invent.
+  const commitKeys = [
+    "WINDOWS_MANIFEST_COMMIT",
+    "HERMES_MANIFEST_COMMIT",
+    "WSL_MANIFEST_COMMIT",
+    "DEPLOYED_CONTROL_CENTER_COMMIT",
+  ];
+  const observedCommits = commitKeys
+    .map((k) => fields[k])
+    .filter((f) => f.kind === "OBSERVED");
+  let allMatch = { kind: "UNKNOWN", value: "UNKNOWN" };
+  if (observedCommits.length === 0) {
+    const anyBlocked = commitKeys.some((k) => fields[k].kind === "BLOCKED");
+    allMatch = {
+      kind: anyBlocked ? "BLOCKED" : "UNKNOWN",
+      value: anyBlocked ? "BLOCKED" : "UNKNOWN",
+    };
+  } else {
+    const vals = observedCommits.map((f) => f.value.toLowerCase());
+    const same = vals.every((v) => v === vals[0]);
+    if (!same) {
+      allMatch = { kind: "OBSERVED", value: "NO" };
+    } else if (observedCommits.length < commitKeys.length) {
+      allMatch = { kind: "UNKNOWN", value: "UNKNOWN" };
+    } else {
+      allMatch = { kind: "OBSERVED", value: "YES" };
+    }
+  }
+  fields.ALL_COMMITS_MATCH = allMatch;
+
+  return {
+    plan,
+    invokedTools: invoked,
+    evidence,
+    fields,
+    manifests,
+    raw,
+  };
+}
+
+/**
+ * Decide which labeled fields to emit for a structured reply.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function selectStructuredFieldKeys(text) {
+  const t = String(text || "");
+  const multi =
+    /\bBRANCH\s*=/i.test(t) ||
+    /WINDOWS_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /HERMES_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /WSL_MANIFEST_COMMIT\s*=/i.test(t) ||
+    /DEPLOYED_CONTROL_CENTER_COMMIT\s*=/i.test(t) ||
+    /ALL_COMMITS_MATCH/i.test(t) ||
+    /PROBE_EVIDENCE/i.test(t);
+
+  /** @type {string[]} */
+  const keys = [];
+  const add = (k) => {
+    if (!keys.includes(k)) keys.push(k);
+  };
+
+  if (multi) {
+    // Real acceptance case — emit the full labeled set the user asked for.
+    for (const k of [
+      "BRANCH",
+      "WINDOWS_MANIFEST_COMMIT",
+      "WINDOWS_RUNTIME_CURRENT",
+      "HERMES_MANIFEST_COMMIT",
+      "HERMES_CURRENT",
+      "WSL_MANIFEST_COMMIT",
+      "WSL_WINDOWS_RUNTIME_CURRENT",
+      "WSL_HERMES_CURRENT",
+      "WSL_CONTROL_CENTER_CURRENT",
+      "DEPLOYED_CONTROL_CENTER_COMMIT",
+      "ALL_COMMITS_MATCH",
+    ]) {
+      add(k);
+    }
+    if (/\bCANONICAL_HEAD\b|\bgit\.head\b/.test(t)) add("CANONICAL_HEAD");
+    if (/ORIGIN_MAIN|origin\/main/i.test(t)) add("ORIGIN_MAIN");
+    if (/WORKTREE|git\.status/i.test(t)) add("WORKTREE_STATE");
+    return keys;
+  }
+
+  if (/\bBRANCH\b|\bgit\.branch\b|current\s+branch|what\s+branch|which\s+branch/i.test(t)) {
+    add("BRANCH");
+  }
+  if (/\bCANONICAL_HEAD\b|\bgit\.head\b/.test(t) || (/\bHEAD\b/.test(t) && !/abbrev-ref/i.test(t))) {
+    add("CANONICAL_HEAD");
+  }
+  if (/ORIGIN_MAIN|origin\/main|\bgit\.origin_main\b/i.test(t)) add("ORIGIN_MAIN");
+  if (/WORKTREE|git\.status|dirty\s+repo/i.test(t)) add("WORKTREE_STATE");
+  if (/WINDOWS_MANIFEST_COMMIT|windows_runtime_manifest.*canonicalCommit|canonicalCommit.*windows/i.test(t)) {
+    add("WINDOWS_MANIFEST_COMMIT");
+  }
+  if (/WINDOWS_RUNTIME_CURRENT|windowsRuntimeStatus\.current|actual\s+windowsRuntimeStatus/i.test(t)) {
+    add("WINDOWS_RUNTIME_CURRENT");
+  }
+  if (/HERMES_MANIFEST_COMMIT|hermes_manifest.*canonicalCommit/i.test(t)) {
+    add("HERMES_MANIFEST_COMMIT");
+  }
+  if (/HERMES_CURRENT|hermesStatus\.current|actual\s+hermesStatus/i.test(t)) {
+    add("HERMES_CURRENT");
+  }
+  if (/WSL_MANIFEST_COMMIT|wsl_canonical.*canonicalCommit/i.test(t)) {
+    add("WSL_MANIFEST_COMMIT");
+  }
+  if (/WSL_WINDOWS_RUNTIME_CURRENT/i.test(t)) add("WSL_WINDOWS_RUNTIME_CURRENT");
+  if (/WSL_HERMES_CURRENT/i.test(t)) add("WSL_HERMES_CURRENT");
+  if (
+    /WSL_CONTROL_CENTER_CURRENT|controlCenterStatus\.current|actual\s+controlCenterStatus/i.test(
+      t,
+    )
+  ) {
+    add("WSL_CONTROL_CENTER_CURRENT");
+  }
+  if (
+    /DEPLOYED_CONTROL_CENTER|CONTROL_CENTER_SOURCE_COMMIT|deployed\s+Control\s+Center/i.test(
+      t,
+    )
+  ) {
+    add("DEPLOYED_CONTROL_CENTER_COMMIT");
+  }
+  // Broad "canonicalCommit from all runtime manifests" without specific labels
+  if (
+    /canonicalCommit/i.test(t) &&
+    !keys.some((k) => k.endsWith("_COMMIT") && k !== "DEPLOYED_CONTROL_CENTER_COMMIT")
+  ) {
+    add("WINDOWS_MANIFEST_COMMIT");
+    add("HERMES_MANIFEST_COMMIT");
+    add("WSL_MANIFEST_COMMIT");
+  }
+  if (/ALL_COMMITS_MATCH/i.test(t)) add("ALL_COMMITS_MATCH");
+
+  // If nothing matched narrowly but fieldReport ran, emit what was probed.
+  if (keys.length === 0) {
+    add("BRANCH");
+    add("WINDOWS_MANIFEST_COMMIT");
+    add("WINDOWS_RUNTIME_CURRENT");
+    add("HERMES_MANIFEST_COMMIT");
+    add("HERMES_CURRENT");
+    add("WSL_MANIFEST_COMMIT");
+    add("WSL_WINDOWS_RUNTIME_CURRENT");
+    add("WSL_HERMES_CURRENT");
+    add("WSL_CONTROL_CENTER_CURRENT");
+    add("DEPLOYED_CONTROL_CENTER_COMMIT");
+  }
+  return keys;
+}
+
+/**
+ * Format the Stage 1.1 structured field report for Chat.
+ * @param {Awaited<ReturnType<typeof runStructuredFieldDiagnostic>>} report
+ * @param {string} [text] original user text — controls which lines to emit
+ */
+export function formatStructuredFieldReply(report, text = "") {
+  const t = String(text || "");
+  const keys = selectStructuredFieldKeys(t);
+  const lines = [
+    "Local read-only diagnostic (Stage 1.1) — each field backed by a structured tool result.",
+  ];
+
+  for (const key of keys) {
+    const f = report.fields[key];
+    if (!f) continue;
+    lines.push(line(f.kind, key, f.value));
+  }
+
+  const evidenceBits = Object.entries(report.evidence)
+    .map(([tool, id]) => `${tool}=${id}`)
+    .join(" ");
+  if (
+    /PROBE_EVIDENCE/i.test(t) ||
+    /\bBRANCH\s*=/i.test(t) ||
+    /WINDOWS_MANIFEST_COMMIT/i.test(t)
+  ) {
+    lines.push(`OBSERVED PROBE_EVIDENCE = ${evidenceBits || "UNKNOWN"}`);
+  } else {
+    lines.push(`Probe proof (request ids): ${evidenceBits || "none"}`);
+  }
+
+  lines.push(`Tools invoked: ${report.invokedTools.join(", ") || "(none)"}`);
+  lines.push(
+    "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
+  );
+  return lines.join("\n");
+}
+
+/**
+ * Format a chat reply from an acceptance probe — includes safe parsed
+ * manifest fields (Stage 1.1), not presence/freshness alone.
  */
 export function formatCanonicalProbeReply(probe) {
   const lines = [
@@ -161,22 +633,31 @@ export function formatCanonicalProbeReply(probe) {
     ),
     line(probe.VERDICT_KIND, "canonical_repo", probe.VERDICT),
     "Note: Control Center STATUS may still show UNKNOWN until it receives an observed origin/main — Chat probes do not silently rewrite that panel.",
-    `Probe proof (request ids): head=${probe.probeProof.git_head} origin=${probe.probeProof.git_origin_main} status=${probe.probeProof.git_status}`,
+    `Probe proof (request ids): head=${probe.probeProof.git_head} origin=${probe.probeProof.git_origin_main} status=${probe.probeProof.git_status} manifests=${probe.probeProof.runtime_manifests}`,
     "ARBITRARY_SHELL = NO · WRITE/REPAIR = NO · BOG = CLOSED · Decision D = NOT_AUTHORIZED",
   ];
 
   const m = probe.manifests;
   if (Array.isArray(m) && m.length) {
-    const bits = m
-      .slice(0, 6)
-      .map((x) => {
-        if (x.label === "control_center_deployed_manifest") {
-          return `${x.label}: present=${x.present ? "YES" : "NO"} commit=${x.CONTROL_CENTER_SOURCE_COMMIT || "n/a"}`;
-        }
-        return `${x.label}: present=${x.present ? "YES" : "NO"} freshness=${x.freshnessWithoutObservedOrigin || x.status || "n/a"}`;
-      });
-    lines.push("OBSERVED runtime manifests:");
-    for (const b of bits) lines.push(`  - ${b}`);
+    lines.push("OBSERVED runtime manifests (safe fields):");
+    for (const x of m.slice(0, 8)) {
+      if (x.label === "control_center_deployed_manifest") {
+        const epi = x.present && x.CONTROL_CENTER_SOURCE_COMMIT ? "OBSERVED" : "UNKNOWN";
+        lines.push(
+          `  - ${epi} ${x.label}: present=${x.present ? "YES" : "NO"} CONTROL_CENTER_SOURCE_COMMIT=${x.CONTROL_CENTER_SOURCE_COMMIT || "UNKNOWN"}`,
+        );
+        continue;
+      }
+      const epi = x.present && x.canonicalCommit ? "OBSERVED" : x.present ? "UNKNOWN" : "UNKNOWN";
+      lines.push(
+        `  - ${epi} ${x.label}: present=${x.present ? "YES" : "NO"}` +
+          ` canonicalCommit=${x.canonicalCommit || "UNKNOWN"}` +
+          ` windowsRuntimeStatus.current=${x.windowsRuntimeCurrent ?? "UNKNOWN"}` +
+          ` hermesStatus.current=${x.hermesCurrent ?? "UNKNOWN"}` +
+          ` controlCenterStatus.current=${x.controlCenterCurrent ?? "UNKNOWN"}` +
+          ` freshness=${x.freshnessWithoutObservedOrigin || x.status || "n/a"}`,
+      );
+    }
   }
 
   return lines.join("\n");
@@ -186,6 +667,9 @@ export function formatCanonicalProbeReply(probe) {
  * Deterministic chat handler for diagnostic questions.
  * Returns null when the message is not a diagnostic intent.
  *
+ * Stage 1.1: detailed field requests compose git.branch + runtime.manifests
+ * (and peers) instead of collapsing into the generic acceptance summary.
+ *
  * @param {string} text
  * @param {object} [opts]
  * @returns {Promise<string|null>}
@@ -193,8 +677,9 @@ export function formatCanonicalProbeReply(probe) {
 export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
   if (!isLocalDiagnosticIntent(text)) return null;
 
-  // Explicit Diagnostician dispatch (same read-only walls).
-  if (/diagnostician/i.test(text) && /diagnos|check|probe|inspect/i.test(text)) {
+  const plan = planLocalDiagnosticProbes(text);
+
+  if (plan.diagnostician) {
     const { runDiagnosticianReadOnly } = await import("./diagnostician.js");
     const report = await runDiagnosticianReadOnly({
       focus: "canonical_repo",
@@ -208,6 +693,11 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
     return report.chatText;
   }
 
+  if (plan.fieldReport) {
+    const report = await runStructuredFieldDiagnostic(plan, opts);
+    return formatStructuredFieldReply(report, text);
+  }
+
   const probe = await runCanonicalRepoAcceptanceProbe(opts);
   return formatCanonicalProbeReply(probe);
 }
@@ -219,6 +709,7 @@ export function diagnosticToolsSystemHint() {
     `Tools: ${cap.tools.join(", ")}`,
     `Aliases: ${cap.aliases.join(", ")}`,
     "Never claim a probe ran without a tool result. Label facts OBSERVED / INFERRED / UNKNOWN / BLOCKED.",
+    "Field-aware requests may compose git.branch, git.head, git.origin_main, git.status, and runtime.manifests in one turn.",
     "ARBITRARY_SHELL_AVAILABLE=NO. No write/repair/fetch/pull.",
   ].join(" ");
 }
