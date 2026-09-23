@@ -4949,12 +4949,18 @@ body.exact-ref-v11.cc-layout-inner > .app-main {
 body.exact-ref-v11.cc-layout-inner .app-main > .topbar,
 body.exact-ref-v11.cc-layout-inner .app-main > .attention.attention-v11 {
   flex: 0 0 auto;
+}
+/* Topbar may stay sticky (PR #339 scroll architecture). Attention banner must not —
+   it scrolls away with page content so it never overlays Chat/System/etc. */
+body.exact-ref-v11.cc-layout-inner .app-main > .topbar {
   position: sticky;
   top: 0;
   z-index: 30;
 }
 body.exact-ref-v11.cc-layout-inner .app-main > .attention.attention-v11 {
-  top: var(--header-h);
+  position: static;
+  top: auto;
+  z-index: auto;
 }
 body.exact-ref-v11.cc-layout-inner .main {
   flex: 0 0 auto;
