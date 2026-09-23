@@ -139,15 +139,16 @@ function resolvePackWorktreeLinuxPath({
     };
   }
 
-  // Last resort: Windows path whose final segment is the canonical repo folder name
-  // and no other worktree path was discoverable — only then treat as canonical.
+  // Fail closed: folder-name alone must not bind a different clone to the
+  // hard-coded canonical WSL path (wrong packaged commit risk).
   const asFwd = normalizeLinuxPath(repoRoot);
   if (/\/rick-hermes-brain2$/i.test(asFwd)) {
     return {
-      ok: true,
-      linuxPath: normalizeLinuxPath(canonicalWslRepo),
+      ok: false,
+      linuxPath: null,
       distro: null,
-      source: "CANONICAL_BY_FOLDER_NAME",
+      source: "UNRESOLVED",
+      reason: "CANONICAL_BY_FOLDER_NAME_REFUSED",
     };
   }
 

@@ -230,14 +230,67 @@ export function runtimeSyncManifestCandidates(opts = {}) {
 
 export function loadRuntimeSyncManifest(opts = {}) {
   const candidates = runtimeSyncManifestCandidates(opts);
+  let firstParseable = null;
   for (const dir of candidates) {
     const p = path.join(dir, RUNTIME_SYNC_MANIFEST_FILENAME);
     const raw = tryReadJson(p);
-    if (raw) {
+    if (!raw) continue;
+    if (isValidV2(raw)) {
       return { path: p, manifest: raw };
     }
+    // Remember first parseable-but-invalid so callers can report INVALID_MANIFEST
+    // instead of MISSING when every candidate fails v2 validation.
+    if (!firstParseable) firstParseable = { path: p, manifest: raw };
   }
-  return { path: null, manifest: null };
+  return firstParseable || { path: null, manifest: null };
+}
+
+/**
+ * Read-only observe of local refs/remotes/origin/main (no fetch).
+ * Prefer packed-refs / loose ref files under known Rick repo roots.
+ * Returns a 40-hex SHA or null.
+ */
+export function tryObserveOriginMainSha(opts = {}) {
+  if (opts.observedCanonicalCommit) {
+    return normalizeSha(opts.observedCanonicalCommit);
+  }
+  const roots = [];
+  const push = (d) => {
+    if (!d || typeof d !== "string") return;
+    const r = path.resolve(d);
+    if (!roots.includes(r)) roots.push(r);
+  };
+  push(opts.rickRoot || rickRoot());
+  push(process.env.RICK_ROOT);
+  push("/home/omni/rick-hermes-brain2");
+  push(path.resolve(rickRoot()));
+
+  for (const root of roots) {
+    const loose = path.join(root, ".git", "refs", "remotes", "origin", "main");
+    try {
+      if (fs.existsSync(loose)) {
+        const sha = normalizeSha(
+          fs.readFileSync(loose, "utf8").replace(/^\uFEFF/, "").trim().split(/\s+/)[0],
+        );
+        if (sha && sha.length === 40) return sha;
+      }
+    } catch {
+      /* try packed-refs */
+    }
+    const packed = path.join(root, ".git", "packed-refs");
+    try {
+      if (!fs.existsSync(packed)) continue;
+      const text = fs.readFileSync(packed, "utf8").replace(/^\uFEFF/, "");
+      for (const line of text.split(/\r?\n/)) {
+        if (!line || line.startsWith("#") || line.startsWith("^")) continue;
+        const m = line.match(/^([0-9a-f]{40})\s+refs\/remotes\/origin\/main\s*$/i);
+        if (m) return m[1].toLowerCase();
+      }
+    } catch {
+      /* next root */
+    }
+  }
+  return null;
 }
 
 export function buildRuntimeSyncStatusView(opts = {}) {
@@ -245,7 +298,12 @@ export function buildRuntimeSyncStatusView(opts = {}) {
   const cert = resolveTenantIsolationCertification(opts.rickRoot, {
     manifestCert: loaded.manifest?.tenantIsolationCertification,
   });
-  const observed = opts.observedCanonicalCommit || null;
+  const observed =
+    opts.observedCanonicalCommit != null
+      ? opts.observedCanonicalCommit
+      : opts.skipObserveOriginMain === true
+        ? null
+        : tryObserveOriginMainSha(opts);
   const freshness = deriveRuntimeFreshnessCc({
     manifest: loaded.manifest,
     observedCanonicalCommit: observed,

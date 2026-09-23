@@ -552,6 +552,17 @@ describe("13–14. Chat shell block + negation safety", () => {
     assert.equal(m.actionId, "powershell.build_control_center_installer");
   });
 
+  it("bare control center status is not process_status action", () => {
+    assert.equal(matchLocalActionIntent("control center status"), null);
+    assert.equal(matchLocalActionIntent("Rick Control Center status"), null);
+    const process = matchLocalActionIntent("control center process status");
+    assert.ok(process);
+    assert.equal(process.actionId, "powershell.control_center_process_status");
+    const running = matchLocalActionIntent("Is the Rick Control Center running?");
+    assert.ok(running);
+    assert.equal(running.actionId, "powershell.control_center_process_status");
+  });
+
   it("restart chat path does not auto-execute", async () => {
     const reply = await tryLocalActionChatAnswer(
       "Restart the Rick Control Center",

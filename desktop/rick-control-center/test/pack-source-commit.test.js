@@ -202,6 +202,17 @@ describe("WSL-backed source commit detection", () => {
     assert.equal(resolved.linuxPath, CANONICAL_WSL_SOURCE_REPO);
   });
 
+  it("folder-name alone does not bind a different clone to canonical WSL path", () => {
+    const mapped = resolvePackWorktreeLinuxPath({
+      repoRoot: "D:\\other-clones\\rick-hermes-brain2",
+      detail: "",
+      canonicalWslRepo: CANONICAL_WSL_SOURCE_REPO,
+    });
+    assert.equal(mapped.ok, false);
+    assert.equal(mapped.reason, "CANONICAL_BY_FOLDER_NAME_REFUSED");
+    assert.equal(mapped.linuxPath, null);
+  });
+
   it("canonical fallback is NOT used for a different worktree", () => {
     const mapped = resolvePackWorktreeLinuxPath({
       repoRoot: "Z:\\mapped\\rick-installer-build-d5723e7",

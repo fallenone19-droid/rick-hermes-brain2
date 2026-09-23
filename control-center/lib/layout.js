@@ -27,14 +27,20 @@ function missionStatusHtml() {
     running = tasks.filter((t) => t.workflowState === "WORKING").length;
     const sync = buildSyncRepairView();
     const comps = sync.components || [];
+    // Align with modern-home systemHealth — never OK on NEEDS_ACTIVATION/UNKNOWN.
     if (comps.some((c) => c.state === "ERROR" || c.state === "STALE")) {
       systemLabel = "Needs Repair";
       systemKind = "bad";
+    } else if (
+      comps.some((c) => c.state === "NEEDS_ACTIVATION" || c.state === "NEEDS_HUMAN")
+    ) {
+      systemLabel = "Needs Attention";
+      systemKind = "warn";
+    } else if (comps.some((c) => c.state === "UNKNOWN")) {
+      systemLabel = "UNKNOWN";
+      systemKind = "warn";
     } else if (comps.length && comps.every((c) => c.state === "CURRENT")) {
       systemLabel = "All Systems Operational";
-      systemKind = "ok";
-    } else if (chatStatus === "READY") {
-      systemLabel = "Runtime Ready";
       systemKind = "ok";
     } else {
       systemLabel = String(sync.raw?.RUNTIME_STATUS || "UNKNOWN");

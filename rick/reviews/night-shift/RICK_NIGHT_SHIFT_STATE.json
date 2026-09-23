@@ -1,6 +1,6 @@
 {
   "schema": "rick.night-shift.state.v1",
-  "runId": "night-shift__2026-09-19T12-12-38Z",
+  "runId": "night-shift__2026-09-20T23-17-27Z",
   "updatedAt": "2026-09-20T23:18:14.095Z",
   "NIGHT_SHIFT_STATE": "ACTIVE",
   "NIGHT_SHIFT_ACTIVE": "YES",
@@ -56,12 +56,12 @@
       "NS-P18-002"
     ],
     "REMOVED_AS_DONE": [
-      "TI-D1…D6B",
+      "TI-D1\u2026D6B",
       "NS-P13-001",
-      "PR #129–#141",
+      "PR #129\u2013#141",
       "PR #143",
-      "PR #161–#207",
-      "NS-P19…P61",
+      "PR #161\u2013#207",
+      "NS-P19\u2026P61",
       "NS-P62",
       "NS-P64",
       "NS-P66",
@@ -70,7 +70,7 @@
     "CURRENT_TASK_ID": "NS-P81-001",
     "PRS_161_207_DONE": "YES",
     "runId": "night-shift__2026-09-20T23-17-27Z",
-    "DAYTIME_RESTART_POINT": "Live acceptance IN_PROGRESS — NS-P81-001 fingerprint catch-up #304–#312"
+    "DAYTIME_RESTART_POINT": "Live acceptance IN_PROGRESS \u2014 NS-P81-001 fingerprint catch-up #304\u2013#312"
   },
   "SOURCE_PR_CREATION": "ENABLED",
   "NO_IDLE_DEFECT_STATUS": "FIXED",
@@ -101,8 +101,8 @@
   "TI_C2B_BLOCKER_RESOLVED": "YES",
   "CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE": "YES",
   "STAGE_1_STATUS": "PASS",
-  "DISCORD_RUNTIME_STATUS": "CURRENT",
-  "DISCORD_ACTIVATION_STATE": "ACTIVE_VERIFIED_CURRENT",
+  "DISCORD_RUNTIME_STATUS": "UNKNOWN",
+  "DISCORD_ACTIVATION_STATE": "INSTALLED_PENDING_VERIFICATION",
   "NIGHT_SHIFT_NO_STALE_WORK_HARDENING": "POSTMERGE_PASS",
   "CURRENT_MAIN_AT_HARDENING": "0928b8714d9dffe047be45f5882c325d2c4eef5e",
   "STALE_STAGE605_QUEUE_ITEMS_ACTIVE": "NO",

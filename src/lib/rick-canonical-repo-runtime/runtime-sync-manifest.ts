@@ -221,7 +221,9 @@ export function readRuntimeSyncManifest(
   const p = runtimeSyncManifestPath(destRoot);
   if (!fs.existsSync(p)) return null;
   try {
-    const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+    const raw = JSON.parse(
+      fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""),
+    );
     return isValidRuntimeSyncManifest(raw) ? raw : null;
   } catch {
     return null;
@@ -234,7 +236,9 @@ export function readRuntimeSyncManifestV2(
   const p = runtimeSyncManifestPath(destRoot);
   if (!fs.existsSync(p)) return null;
   try {
-    const raw = JSON.parse(fs.readFileSync(p, "utf8"));
+    const raw = JSON.parse(
+      fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""),
+    );
     return isValidRuntimeSyncManifestV2(raw) ? raw : null;
   } catch {
     return null;

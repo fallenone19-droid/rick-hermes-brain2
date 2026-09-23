@@ -476,9 +476,13 @@ export function listApprovedControlCenterPids() {
  */
 export async function actionStartControlCenter(_params, deps = {}) {
   const scriptPath = deps.startScriptPath || TRUSTED.START_CC_SCRIPT_WSL;
-  const norm = String(scriptPath).replace(/\//g, "\\").toLowerCase();
-  if (!norm.endsWith("\\scripts\\start-control-center.ps1") &&
-      scriptPath !== TRUSTED.START_CC_SCRIPT_WSL) {
+  // Exact trusted identities only — no suffix-based acceptance.
+  const allowed = new Set([
+    TRUSTED.START_CC_SCRIPT_WSL,
+    `${TRUSTED.WINDOWS_RUNTIME_WSL}/scripts/start-control-center.ps1`,
+    "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\scripts\\start-control-center.ps1",
+  ]);
+  if (!allowed.has(scriptPath)) {
     return fail("UNTRUSTED_SCRIPT_PATH", "start script path refused");
   }
   const runner = deps.runPowerShellFile || runTrustedPowerShellFile;

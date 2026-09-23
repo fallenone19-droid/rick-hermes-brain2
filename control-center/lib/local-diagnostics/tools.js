@@ -19,6 +19,7 @@ import {
   RUNTIME_SYNC_MANIFEST_FILENAME,
   loadRuntimeSyncManifest,
   deriveRuntimeFreshnessCc,
+  tryObserveOriginMainSha,
 } from "../runtime-sync-status.js";
 
 export const STRUCTURED_TOOLS = Object.freeze([
@@ -497,7 +498,7 @@ export async function toolProcessStatus(input, cfg) {
   });
 }
 
-function safeManifestSummary(loaded, label) {
+function safeManifestSummary(loaded, label, opts = {}) {
   if (!loaded?.manifest) {
     return {
       label,
@@ -509,7 +510,9 @@ function safeManifestSummary(loaded, label) {
   const m = loaded.manifest;
   const freshness = deriveRuntimeFreshnessCc({
     manifest: m,
-    observedCanonicalCommit: null,
+    observedCanonicalCommit: tryObserveOriginMainSha({
+      rickRoot: opts.rickRoot,
+    }),
   });
   return {
     label,
@@ -522,8 +525,10 @@ function safeManifestSummary(loaded, label) {
     hermesCurrent: m.hermesStatus?.current ?? null,
     controlCenterCurrent: m.controlCenterStatus?.current ?? null,
     discordCurrent: m.discordStatus?.current ?? null,
-    freshnessWithoutObservedOrigin: freshness.status,
+    freshnessStatus: freshness.status,
     freshnessReason: freshness.reason,
+    // Keep legacy key for older readers (now may include observed origin/main).
+    freshnessWithoutObservedOrigin: freshness.status,
   };
 }
 
@@ -531,12 +536,17 @@ export async function toolRuntimeManifests(input, cfg) {
   const summaries = [];
 
   // Windows / Hermes / WSL sync manifests via existing loader (read-only).
+  const primaryRoot = cfg.aliases.canonical_repo || cfg.allowedRoots[0];
   const primary = loadRuntimeSyncManifest({
-    rickRoot: cfg.aliases.canonical_repo || cfg.allowedRoots[0],
+    rickRoot: primaryRoot,
     includeWindowsWslMounts: true,
     includeDefaultWslRuntime: true,
   });
-  summaries.push(safeManifestSummary(primary, "runtime_sync_primary"));
+  summaries.push(
+    safeManifestSummary(primary, "runtime_sync_primary", {
+      rickRoot: primaryRoot,
+    }),
+  );
 
   for (const [alias, label] of [
     ["windows_runtime", "windows_runtime_manifest"],
@@ -567,7 +577,9 @@ export async function toolRuntimeManifests(input, cfg) {
         .replace(/^\uFEFF/, "");
       const parsed = redactDiagnosticsPayload(JSON.parse(raw));
       summaries.push(
-        safeManifestSummary({ path: resolved.abs, manifest: parsed }, label),
+        safeManifestSummary({ path: resolved.abs, manifest: parsed }, label, {
+          rickRoot: root,
+        }),
       );
     } catch (e) {
       summaries.push({
