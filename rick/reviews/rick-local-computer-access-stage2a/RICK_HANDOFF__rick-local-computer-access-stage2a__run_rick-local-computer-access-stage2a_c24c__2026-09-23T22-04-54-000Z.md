@@ -13,7 +13,7 @@
 PR_NUMBER = 348
 BRANCH = cursor/rick-local-computer-access-stage2a-action-broker-c24c
 BASE_MAIN = 7d8a3b7f7b09868b5e30b7feb8aa044c16b516db
-CURRENT_HEAD = 2165ffbb33930c55c1f250977ec220fcf42776ac
+CURRENT_HEAD = 4f302850b7b920cd14f722eefe60c996a4d3e5de
 
 ARCHITECTURE =
   Structured local_action.execute broker under control-center/lib/local-actions/.
