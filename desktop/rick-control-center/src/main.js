@@ -14,7 +14,7 @@ const { createLogger } = require("./logging");
 const { parseWslListOutput, validateCanonicalPaths, buildWslListCommand, buildWslExecCommand } = require("./wsl");
 const {
   buildProvisionCommand,
-  buildBackendStartCommand,
+  buildBackendLaunchPlan,
   privateNodeBinary,
   packagedNodeResourceRel,
   NODE_TARBALL,
@@ -440,11 +440,18 @@ async function ensurePrivateNode(distro) {
 
 async function startBackend(distro) {
   sendSplash({ phase: "Starting Control Center…" });
-  const cmd = buildBackendStartCommand(distro);
-  backendChild = spawn(cmd.exe, cmd.args, {
+  // Hermes → WSL env inheritance only (no .env write, no argv secret).
+  const plan = buildBackendLaunchPlan(distro);
+  try {
+    logger.info("hermes_credential_bridge", plan.diagnostics || {});
+  } catch {
+    /* logging must never block launch */
+  }
+  backendChild = spawn(plan.exe, plan.args, {
     windowsHide: true,
     shell: false,
     stdio: ["ignore", "pipe", "pipe"],
+    env: plan.env,
   });
   let stderrBuf = "";
   backendChild.stderr?.on("data", (d) => {
