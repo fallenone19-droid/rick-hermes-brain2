@@ -40,10 +40,10 @@ npm test
 ## Report
 
 ```
-PR_NUMBER = (pending create)
+PR_NUMBER = 338
 BRANCH = cursor/fix-mainwindow-ready-to-show-race-4cbc
 BASE_MAIN = 65bfabc197636e3f7a2569eee0333048d502e0ce
-CURRENT_HEAD = (pending commit)
+CURRENT_HEAD = 068353fec8428ddd61d66927b3e7bb77e56e8f8e
 
 ROOT_CAUSE_FIXED = YES
 READY_LISTENER_BEFORE_LOADURL = YES
@@ -61,12 +61,12 @@ PASSED = 95
 FAILED = 0
 
 COMMIT_CREATED = YES
-COMMIT_SHA = (pending)
+COMMIT_SHA = 068353fec8428ddd61d66927b3e7bb77e56e8f8e
 
 INSTALLER_REBUILT = NO
 MERGED = NO
 OPENAI_FINAL_REVIEW_RUN = NO
 ```
 
-HUMAN ATTENTION REQUIRED: YES (merge PR; rebuild Windows installer; verify mainWindow shows and splash closes on real PC)
-NEXT ACTION: Merge PR, rebuild installer, confirm mainWindow visible after boot (no stuck splash).
+HUMAN ATTENTION REQUIRED: YES (merge PR #338; rebuild Windows installer; verify mainWindow shows and splash closes on real PC)
+NEXT ACTION: Merge PR #338, rebuild installer, confirm mainWindow visible after boot (no stuck splash).
