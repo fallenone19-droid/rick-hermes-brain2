@@ -13,10 +13,10 @@ Electron WSL Control Center backend securely inherits `OLLAMA_API_KEY` from Herm
 ## Report
 
 ```
-PR_NUMBER = (set after open)
+PR_NUMBER = 340
 BRANCH = cursor/cc-rick-runtime-credential-bridge-9f6d
 BASE_MAIN = d23319ccb73b94482de68076a2dc114749e26f84
-CURRENT_HEAD = (set after push)
+CURRENT_HEAD = b337afa8ea9754d2c8270ef9fc9645e25ce696bf
 
 HERMES_ENV_STATE = FILE_MISSING (cloud agent; Windows LOCALAPPDATA not mounted)
 OLLAMA_CREDENTIAL_STATE = FILE_MISSING (this environment)
@@ -36,6 +36,7 @@ CHAT_CONNECTION_AFTER_BRIDGE = NOT_VERIFIED_ON_WINDOWS_HOST
 MODEL_STATUS_AFTER_BRIDGE = NOT_VERIFIED_ON_WINDOWS_HOST
 
 FULL_DESKTOP_TESTS = 112/112 PASS
+COMMIT_SHA = b337afa8ea9754d2c8270ef9fc9645e25ce696bf
 ```
 
 ## Files
