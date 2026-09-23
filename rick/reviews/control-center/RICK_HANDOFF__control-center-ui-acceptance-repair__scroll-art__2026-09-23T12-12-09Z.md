@@ -11,7 +11,7 @@
 PR_NUMBER = 339
 BRANCH = cursor/cc-ui-scroll-art-acceptance-9f6d
 BASE_MAIN = 6910f5d5d9cdaac39dc3752469c9422713c9b576
-CURRENT_HEAD = a6cb79e76f5284b6ea197070d6498efebfdb7baa
+CURRENT_HEAD = eec9d64f09ed821ea4f649cea8a2298f14ee35f1
 
 INNER_PAGE_SCROLL_FIXED = YES
 SYSTEM_FULL_PAGE_REACHABLE = YES
@@ -28,6 +28,7 @@ FILES_CHANGED =
   control-center/lib/art.js
   control-center/public/styles.css
   control-center/test/stage1-ui-modernization.test.js
+  rick/reviews/control-center/RICK_HANDOFF__control-center-ui-acceptance-repair__scroll-art__2026-09-23T12-12-09Z.md
 
 UI_TESTS = control-center/test/stage1-ui-modernization.test.js (PASS)
 FULL_CONTROL_CENTER_TESTS = node --test test/*.test.js (PASS)
@@ -41,7 +42,7 @@ SCREENSHOT_SYSTEM_BOTTOM = /opt/cursor/artifacts/cc-system-bottom-1672x941.png
 SCREENSHOT_HOME_1920 = /opt/cursor/artifacts/cc-home-1920x1080.png
 
 COMMIT_CREATED = YES
-COMMIT_SHA = a6cb79e76f5284b6ea197070d6498efebfdb7baa
+COMMIT_SHA = eec9d64f09ed821ea4f649cea8a2298f14ee35f1
 ```
 
 ## Root cause
