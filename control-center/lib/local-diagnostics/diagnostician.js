@@ -1,6 +1,7 @@
 /**
  * Diagnostician specialist — Stage 1 read-only only.
- * Same capability set as Chat. No write / repair / merge / arbitrary dispatch.
+ * Same capability set as Chat diagnostics. No write / repair / merge / arbitrary dispatch.
+ * Stage 2A: Diagnostician MUST NOT receive local_action.execute capability.
  */
 
 import {
@@ -19,6 +20,9 @@ export const DIAGNOSTICIAN_SPECIALIST_ID = "diagnostician";
 export const DIAGNOSTICIAN_WRITE_ACCESS = false;
 export const DIAGNOSTICIAN_REPAIR_ACCESS = false;
 export const DIAGNOSTICIAN_ARBITRARY_AGENT_DISPATCH = false;
+/** Stage 2A — Diagnostician cannot execute action broker operations. */
+export const DIAGNOSTICIAN_EXECUTION_ACCESS = false;
+export const DIAGNOSTICIAN_LOCAL_ACTION_EXECUTE = false;
 
 /**
  * Tools the Diagnostician may invoke — exact same read-only set.
@@ -31,7 +35,35 @@ export function diagnosticianAllowedTools() {
  * Tools the Diagnostician must NOT have.
  */
 export function diagnosticianForbiddenTools() {
-  return [...FORBIDDEN_TOOL_NAMES, "git.write", "filesystem.write", "repair.run"];
+  return [
+    ...FORBIDDEN_TOOL_NAMES,
+    "git.write",
+    "filesystem.write",
+    "repair.run",
+    "local_action.execute",
+    "powershell.rick_canonical_sync",
+    "powershell.run_control_center_tests",
+    "powershell.build_control_center_installer",
+    "powershell.copy_verified_installer_to_desktop",
+    "powershell.start_control_center",
+    "powershell.restart_control_center",
+  ];
+}
+
+/**
+ * Explicitly refuse Stage 2A action execution for Diagnostician.
+ */
+export async function diagnosticianExecuteLocalAction() {
+  return {
+    ok: false,
+    status: "BLOCKED",
+    errorCode: "DIAGNOSTICIAN_EXECUTION_DENIED",
+    message: "Diagnostician cannot execute Stage 2A local actions",
+    epistemology: "BLOCKED",
+    writeAccess: false,
+    executionAccess: false,
+    walls: LOCAL_DIAGNOSTICS_WALLS,
+  };
 }
 
 /**
@@ -95,6 +127,8 @@ export async function runDiagnosticianReadOnly(opts = {}) {
     ...processLines.map((l) => `  - ${l}`),
     "DIAGNOSTICIAN_WRITE_ACCESS = NO",
     "DIAGNOSTICIAN_REPAIR_ACCESS = NO",
+    "DIAGNOSTICIAN_EXECUTION_ACCESS = NO",
+    "DIAGNOSTICIAN_LOCAL_ACTION_EXECUTE = NO",
     "No autonomous merge. Same walls as Chat.",
   ].join("\n");
 
@@ -102,6 +136,8 @@ export async function runDiagnosticianReadOnly(opts = {}) {
     specialistId: DIAGNOSTICIAN_SPECIALIST_ID,
     writeAccess: DIAGNOSTICIAN_WRITE_ACCESS,
     repairAccess: DIAGNOSTICIAN_REPAIR_ACCESS,
+    executionAccess: DIAGNOSTICIAN_EXECUTION_ACCESS,
+    localActionExecute: DIAGNOSTICIAN_LOCAL_ACTION_EXECUTE,
     allowedTools: diagnosticianAllowedTools(),
     forbiddenTools: diagnosticianForbiddenTools(),
     probe,

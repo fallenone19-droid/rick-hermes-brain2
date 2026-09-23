@@ -45,11 +45,26 @@ import {
   ARBITRARY_SHELL_AVAILABLE as LOCAL_DIAG_ARBITRARY_SHELL,
   LOCAL_DIAGNOSTICS_WALLS,
 } from "./local-diagnostics/index.js";
+import {
+  tryLocalActionChatAnswer,
+  localActionsSystemHint,
+  isLocalActionIntent,
+} from "./local-actions/chat.js";
+import {
+  LOCAL_ACTIONS_WALLS,
+  ARBITRARY_POWERSHELL_AVAILABLE,
+  MODEL_GENERATED_SHELL_EXECUTABLE,
+  GIT_PUSH_CAPABILITY,
+} from "./local-actions/index.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
 export { LOCAL_DIAGNOSTICS_WALLS };
+export { LOCAL_ACTIONS_WALLS };
 export const CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL = LOCAL_DIAG_ARBITRARY_SHELL;
+export const CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL = ARBITRARY_POWERSHELL_AVAILABLE;
+export const CHAT_MODEL_GENERATED_SHELL_EXECUTABLE = MODEL_GENERATED_SHELL_EXECUTABLE;
+export const CHAT_GIT_PUSH_CAPABILITY = GIT_PUSH_CAPABILITY;
 
 export const RICK_CHAT_PROVIDER = "ollama-cloud";
 export const RICK_CHAT_TRANSPORT = "https_chat_completions";
@@ -397,6 +412,7 @@ export function buildContextSystem() {
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
     "Distinguish OBSERVED vs INFERRED vs UNKNOWN vs BLOCKED. Do not claim a local probe ran without a tool result.",
     diagnosticToolsSystemHint(),
+    localActionsSystemHint(),
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
     `Current stage: ${snap.currentStageId || "—"}`,
     `OpenAI decision: ${snap.latestDecision || "—"}`,
@@ -614,6 +630,41 @@ export async function sendRickChat(opts) {
       grantsSensitiveAuthority: false,
       approvalHint: true,
     };
+  }
+
+  // Stage 2A bounded local action broker (after sensitivity; before diagnostics)
+  if (!CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL && isLocalActionIntent(text)) {
+    try {
+      const actionAnswer = await tryLocalActionChatAnswer(text, {
+        chatSessionId: threadId,
+        sessionId: threadId,
+        actor: "rick-chat",
+      });
+      if (actionAnswer) {
+        const msg = insertMessage(threadId, "assistant", actionAnswer, {
+          localAction: true,
+          grantsAuthority: false,
+          executedSensitive: false,
+          arbitraryShell: false,
+          arbitraryPowerShell: false,
+        });
+        recordActivity({
+          kind: "chat_local_action",
+          summary:
+            "Rick routed chat to Stage 2A structured local_action.execute (no arbitrary shell)",
+        });
+        return {
+          ok: true,
+          connection: chatConnectionStatus().status,
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          localAction: true,
+        };
+      }
+    } catch {
+      /* fall through */
+    }
   }
 
   // Stage 1 local read-only diagnostics (before LLM; works when Ollama unavailable)
