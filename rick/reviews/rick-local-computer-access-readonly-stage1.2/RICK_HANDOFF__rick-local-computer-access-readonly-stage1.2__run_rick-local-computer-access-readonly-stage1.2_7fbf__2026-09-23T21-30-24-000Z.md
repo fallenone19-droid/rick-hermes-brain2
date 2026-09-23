@@ -10,10 +10,10 @@
 ## Report
 
 ```
-PR_NUMBER = (pending)
+PR_NUMBER = 347
 BRANCH = cursor/local-diag-negation-safe-intent-7fbf
 BASE_MAIN = f0101107b528f124056822ef6cedc8c9effebd9a
-CURRENT_HEAD = 27d0746ee877a3b71d41d1ecace756ea41cda533
+CURRENT_HEAD = 40ad0a651418cbf9fdf8cdfc7c07712328d935b2
 
 ROOT_CAUSE =
   rick-chat.js calls classifySensitivity(text) BEFORE tryLocalDiagnosticChatAnswer.
