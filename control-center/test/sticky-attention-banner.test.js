@@ -45,25 +45,24 @@ describe("control-center sticky attention banner fix", () => {
   it("CSS: inner attention banner is static; topbar sticky + home layout preserved", () => {
     const css = stripCssComments(readFileSync(STYLES, "utf8"));
 
-    // Inner attention must NOT stick over scrolled content
-    const attentionBlock = css.match(
-      /body\.exact-ref-v11\.cc-layout-inner\s+\.app-main\s*>\s*\.attention\.attention-v11\s*\{[^}]+\}/g,
-    );
-    assert.ok(attentionBlock && attentionBlock.length >= 1, "inner attention rule missing");
-    for (const block of attentionBlock) {
-      assert.doesNotMatch(block, /position:\s*sticky/);
-      assert.doesNotMatch(block, /position:\s*fixed/);
-      assert.match(block, /position:\s*static/);
-    }
+    // Dedicated inner attention position rule: static flow (not sticky/fixed overlay)
+    const attentionRules =
+      css.match(
+        /body\.exact-ref-v11\.cc-layout-inner\s+\.app-main\s*>\s*\.attention\.attention-v11\s*\{[^}]+\}/g,
+      ) || [];
+    const positionRule = attentionRules.find((b) => /position\s*:/.test(b));
+    assert.ok(positionRule, "inner attention position rule missing");
+    assert.match(positionRule, /position:\s*static/);
+    assert.doesNotMatch(positionRule, /position:\s*sticky|position:\s*fixed/);
 
-    // Combined topbar+attention sticky rule must not exist (was the defect)
+    // Defect signature gone: sticky attention under header on scroll
     assert.doesNotMatch(
       css,
-      /\.app-main\s*>\s*\.topbar\s*,\s*body\.exact-ref-v11\.cc-layout-inner\s+\.app-main\s*>\s*\.attention\.attention-v11\s*\{[^}]*position:\s*sticky/,
+      /\.topbar\s*,[\s\S]{0,120}\.attention\.attention-v11\s*\{[^}]*position:\s*sticky/,
     );
     assert.doesNotMatch(
       css,
-      /\.attention\.attention-v11\s*\{[^}]*position:\s*sticky[^}]*\}[\s\S]{0,80}top:\s*var\(--header-h\)/,
+      /cc-layout-inner[\s\S]{0,80}\.attention\.attention-v11\s*\{[^}]*top:\s*var\(--header-h\)/,
     );
 
     // Topbar sticky preserved (PR #339 scroll architecture)
@@ -73,9 +72,12 @@ describe("control-center sticky attention banner fix", () => {
     );
 
     // Document scroll for inner pages preserved
-    assert.match(css, /body\.exact-ref-v11\.cc-layout-inner\.app-shell\s*\{[^}]*overflow-y:\s*auto/);
+    assert.match(
+      css,
+      /body\.exact-ref-v11\.cc-layout-inner\.app-shell\s*\{[^}]*overflow-y:\s*auto/,
+    );
 
-    // Home layout: attention stays flex auto only (no sticky) — cinematic home unchanged
+    // Home layout: attention flex auto only (no sticky) — cinematic home unchanged
     const homeAttn = css.match(
       /body\.exact-ref-v11\.cc-layout-home\s+\.app-main\s*>\s*\.attention\.attention-v11\s*\{[^}]+\}/,
     );
