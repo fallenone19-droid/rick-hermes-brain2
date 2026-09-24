@@ -9,9 +9,10 @@
 import { ACTION_CATALOG } from "./catalog.js";
 
 /**
- * Keys that appear in chat REPORT / OUTPUT templates — never action inputs.
- * Includes empty placeholders (`TESTS_PASSED =`) and status assertions
- * (`ARBITRARY_TEST_COMMAND = NO`).
+ * Legacy belt-and-suspenders: known REPORT / OUTPUT template keys that may
+ * appear *outside* a clear presentation section (empty placeholders / YES-NO
+ * assertions). Stage 2A.4 presentation sections do NOT rely on this list —
+ * arbitrary report labels are ignored structurally by section context alone.
  */
 const REPORT_PLACEHOLDER_KEYS = Object.freeze([
   "ACTION_ID",
@@ -40,6 +41,21 @@ const REPORT_PLACEHOLDER_KEYS = Object.freeze([
   "MODEL_GENERATED_SHELL",
   "GIT_PUSH",
 ]);
+
+/**
+ * Line headers that open a presentation / report-formatting section.
+ * KEY=value lines under these headers are output labels, not action inputs.
+ * Matching is structural (nearest preceding section wins) — not a field allowlist.
+ */
+const PRESENTATION_SECTION_HEADER_RE =
+  /(?:^|\n)\s*(?:report\s+exactly|also\s+report|report|output|return\s+exactly|return|summarize\s+using|respond\s+with)\s*:\s*$/gim;
+
+/**
+ * Line headers that open an actual input-parameter section.
+ * KEY=value under these remain schema-validated (fail closed).
+ */
+const INPUT_PARAM_SECTION_HEADER_RE =
+  /(?:^|\n)\s*(?:validatedParams|parameters|action\s+inputs|action\s+parameters|params)\s*:\s*$/gim;
 
 /**
  * Structural chat keys that select/describe the action — not handler params.
@@ -205,9 +221,13 @@ export function normalizeParamsForBroker(actionId, params) {
 }
 
 /**
- * True when an assignment sits in a REPORT / OUTPUT format section
- * (after "Report exactly:" / "Report:" / "Also report:"), not an input-param block.
- * `validatedParams:` sections are never treated as report context.
+ * True when an assignment sits in a presentation / report-format section
+ * (Report: / Report exactly: / Output: / Return: / …), not an input-param block.
+ *
+ * Structural rule (Stage 2A.4): nearest preceding section header wins.
+ * Input headers (`validatedParams:`, `Parameters:`, `Action inputs:`, …)
+ * always beat presentation. No clear presentation header → fail closed
+ * (not treated as presentation).
  *
  * @param {string} text
  * @param {number} assignmentIndex
@@ -217,9 +237,14 @@ export function assignmentIsInReportSection(text, assignmentIndex) {
   const idx = Math.max(0, Number(assignmentIndex) || 0);
   const before = t.slice(0, idx);
   // Nearest preceding section header wins (`m` so `$` = end of line).
-  const reportHeader =
-    /(?:^|\n)\s*(?:report\s+exactly|also\s+report|report)\s*:\s*$/gim;
-  const paramsHeader = /(?:^|\n)\s*validatedParams\s*:\s*$/gim;
+  const reportHeader = new RegExp(
+    PRESENTATION_SECTION_HEADER_RE.source,
+    PRESENTATION_SECTION_HEADER_RE.flags,
+  );
+  const paramsHeader = new RegExp(
+    INPUT_PARAM_SECTION_HEADER_RE.source,
+    INPUT_PARAM_SECTION_HEADER_RE.flags,
+  );
   let lastReport = -1;
   let lastParams = -1;
   let m;
@@ -230,16 +255,6 @@ export function assignmentIsInReportSection(text, assignmentIndex) {
     lastParams = m.index;
   }
   return lastReport >= 0 && lastReport > lastParams;
-}
-
-/**
- * Empty placeholders and YES/NO-style report assertions — not action inputs.
- * @param {string} value
- */
-function isReportFormatValue(value) {
-  const v = String(value || "").trim();
-  if (!v) return true;
-  return /^(YES|NO|UNKNOWN|NONE|N\/A|YES\/NO(?:\/UNKNOWN)?)$/i.test(v);
 }
 
 /**
@@ -317,27 +332,27 @@ export function extractValidatedParamsFromChatText(actionId, text) {
       continue;
     }
 
-    const isKnownReportKey = REPORT_PLACEHOLDER_KEYS.some(
-      (p) => p.toLowerCase() === keyLower,
-    );
-
-    // Report placeholders / assertions (ACTION_ID =, ARBITRARY_SHELL = NO).
-    if (isKnownReportKey) {
-      continue;
-    }
-
-    // Structural REPORT section: empty / YES-NO format labels are not inputs.
-    // Non-assertion unknowns still fail closed. Forbidden keys always reject.
     const isForbidden =
       CHAT_FORBIDDEN_PARAM_KEYS.includes(keyLower) ||
       CHAT_FORBIDDEN_PARAM_KEYS.includes(key);
 
-    if (
-      inReportSection &&
-      !allowed.has(keyLower) &&
-      !isForbidden &&
-      isReportFormatValue(value)
-    ) {
+    // Stage 2A.4: clearly inside a presentation section → KEY=value is
+    // output/report formatting, not broker input. Field names need not be
+    // pre-registered; values may be observed data (e.g. pass=0 fail=0).
+    // Forbidden injection keys with non-empty values still fail closed.
+    if (inReportSection) {
+      if (isForbidden && value) {
+        forbidden.push(key);
+      }
+      continue;
+    }
+
+    const isKnownReportKey = REPORT_PLACEHOLDER_KEYS.some(
+      (p) => p.toLowerCase() === keyLower,
+    );
+
+    // Legacy: known report placeholders / assertions outside a section header.
+    if (isKnownReportKey) {
       continue;
     }
 
@@ -358,12 +373,6 @@ export function extractValidatedParamsFromChatText(actionId, text) {
 
     if (!value) {
       // Empty allowed key — ignore (do not treat as set).
-      continue;
-    }
-
-    // Schema param names under a Report: header with only format-assertion
-    // values are output labels, not broker inputs.
-    if (inReportSection && isReportFormatValue(value)) {
       continue;
     }
 
