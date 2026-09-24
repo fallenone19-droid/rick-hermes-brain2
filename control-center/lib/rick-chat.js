@@ -83,8 +83,26 @@ export const CHAT_TASK_CREATION_BYPASSES_AUTHORITY = false;
 export const CHAT_CAN_BYPASS_AUTHORITY = false;
 export const CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = false;
 
+/** Bounded Ollama Cloud chat/completions wait (server). Client wait must be higher. */
+export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
+
 const CLOUD_BASE = "https://ollama.com/v1";
 const DEFAULT_THREAD = "cc_chat_primary";
+
+/** User-visible timeout vs connection failure (no secrets / no stack). */
+export function providerFetchFailureReply(err) {
+  const name = err instanceof Error ? err.name : "";
+  const msg = err instanceof Error ? err.message : String(err);
+  const timedOut =
+    name === "TimeoutError" ||
+    name === "AbortError" ||
+    /aborted due to timeout|timed?\s*out/i.test(msg);
+  if (timedOut) {
+    const secs = Math.round(RICK_PROVIDER_TIMEOUT_MS / 1000);
+    return `RICK PROVIDER TIMEOUT — Rick's model did not respond within ${secs} seconds. No fabricated reply.`;
+  }
+  return `RICK CONNECTION UNAVAILABLE — ${msg}`;
+}
 
 function ensureSchema() {
   if (getSchemaVersion() < 4) {
@@ -901,7 +919,7 @@ export async function sendRickChat(opts) {
         Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
     });
     if (!res.ok) {
       const errText = await res.text();
@@ -921,13 +939,15 @@ export async function sendRickChat(opts) {
     }
     data = await res.json();
   } catch (e) {
-    const reply = `RICK CONNECTION UNAVAILABLE — ${e instanceof Error ? e.message : String(e)}`;
+    const reply = providerFetchFailureReply(e);
+    const timedOut = /^RICK PROVIDER TIMEOUT/.test(reply);
     const msg = insertMessage(threadId, "assistant", reply, {
-      connectionUnavailable: true,
+      connectionUnavailable: !timedOut,
+      providerTimeout: timedOut,
     });
     return finish({
       ok: false,
-      connection: "UNAVAILABLE",
+      connection: timedOut ? "TIMEOUT" : "UNAVAILABLE",
       reply: msg,
       fabricated: false,
       grantsSensitiveAuthority: false,

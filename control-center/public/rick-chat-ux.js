@@ -134,7 +134,8 @@
     uiAckMs = Math.round(performance.now() - sendStarted);
 
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timeoutMs = 90_000;
+    // Must stay above server RICK_PROVIDER_TIMEOUT_MS (120000).
+    const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
     const timer =
       controller &&
       setTimeout(function () {
@@ -143,7 +144,7 @@
         } catch (_e) {
           void _e;
         }
-      }, timeoutMs);
+      }, RICK_CHAT_REQUEST_TIMEOUT_MS);
 
     fetch(endpoint, {
       method: "POST",
