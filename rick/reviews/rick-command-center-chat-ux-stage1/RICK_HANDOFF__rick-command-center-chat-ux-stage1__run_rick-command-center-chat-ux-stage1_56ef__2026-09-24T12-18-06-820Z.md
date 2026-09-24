@@ -97,8 +97,9 @@ FILES_CHANGED =
   control-center/test/rick-chat-ux-lifecycle.test.js
   rick/reviews/rick-command-center-chat-ux-stage1/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = 1ad21a326c69b9d6cd7d1b4bcc33bb5ef5d1cd6c
+COMMIT_SHA = e7dfd43573171cb743ed441bb725fa3201656bb6
 IMPL_COMMIT_SHA = 1ad21a326c69b9d6cd7d1b4bcc33bb5ef5d1cd6c
+HANDOFF_COMMIT_SHA = e7dfd43573171cb743ed441bb725fa3201656bb6
 
 RICK_CHAT_CODE_COMPLETE = YES
 RICK_CHAT_REAL_MACHINE_ACCEPTANCE = PENDING
