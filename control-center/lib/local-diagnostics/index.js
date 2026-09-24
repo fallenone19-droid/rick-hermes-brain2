@@ -23,6 +23,12 @@ export {
 };
 export { listAliasNames, buildPathConfig };
 export { readDiagnosticAuditTail } from "./audit-log.js";
+export {
+  latestDiagnosticObservation,
+  latestObservationForSyncComponent,
+  SYNC_COMPONENT_PROBE_TOOLS,
+  SYNC_SECTION_PROBE_TOOLS,
+} from "./audit-log.js";
 
 /** Walls — Stage 1 does not weaken any of these. */
 export const LOCAL_DIAGNOSTICS_WALLS = Object.freeze({

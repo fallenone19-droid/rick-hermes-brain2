@@ -1,11 +1,22 @@
 /**
  * Stage C Sync & Repair component status UX — read-only semantics preserved.
+ * Stage 1 "Last probed" ages attach from genuine diagnostic audit evidence.
  */
 import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
 import {
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
 } from "./nav.js";
+import {
+  latestDiagnosticObservation,
+  latestObservationForSyncComponent,
+  SYNC_SECTION_PROBE_TOOLS,
+} from "./local-diagnostics/audit-log.js";
+import {
+  attachLastProbedMeta,
+  lastProbedLabel,
+} from "./observation-age.js";
+import { escapeHtml } from "./html.js";
 
 export { SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES, EXTERNAL_RECOVERY_BOOTSTRAPPER };
 
@@ -33,10 +44,41 @@ function normalizeState(raw, { discord = false, discordDetail = null } = {}) {
   return "UNKNOWN";
 }
 
-export function buildSyncRepairView() {
+/**
+ * Reusable probe-age note for a status-card component.
+ * Title attribute carries exact ISO when available (no redesign required).
+ *
+ * @param {{ lastProbedAt?: string|null, lastProbedLabel?: string|null }} component
+ */
+export function statusCardProbeMetaHtml(component) {
+  const label =
+    component && component.lastProbedLabel
+      ? String(component.lastProbedLabel)
+      : lastProbedLabel(null);
+  const at =
+    component && component.lastProbedAt
+      ? String(component.lastProbedAt)
+      : "";
+  const title = at ? ` title="${escapeHtml(at)}"` : "";
+  const dataAt = at ? escapeHtml(at) : "";
+  return `<p class="note probe-age"${title} data-last-probed-at="${dataAt}">${escapeHtml(label)}</p>`;
+}
+
+/**
+ * @param {{
+ *   auditFile?: string,
+ *   now?: number,
+ * }} [opts] — opts forwarded to audit lookup (tests may inject auditFile / frozen now)
+ */
+export function buildSyncRepairView(opts = {}) {
   const vm = buildRuntimeSyncStatusView({});
   const comps = vm.componentCurrents || {};
   const discordDetail = vm.discordStatusDetail || null;
+  const now = opts.now;
+  const auditOpts = {
+    auditFile: opts.auditFile,
+    now,
+  };
 
   // Freshness emits windowsRuntime / hermes / controlCenter / discord.
   // Prefer those direct keys; fall back to aggregate RUNTIME_STATUS only when
@@ -46,7 +88,7 @@ export function buildSyncRepairView() {
   const hermesRaw = comps.hermes ?? null;
   const controlCenterRaw = comps.controlCenter ?? comps.control_center ?? null;
 
-  const components = [
+  const rawComponents = [
     {
       id: "canonical_repo",
       label: "Canonical Repo",
@@ -99,8 +141,36 @@ export function buildSyncRepairView() {
     },
   ];
 
+  const components = rawComponents.map((c) => {
+    let observation = null;
+    try {
+      observation = latestObservationForSyncComponent(c.id, auditOpts);
+    } catch {
+      observation = null;
+    }
+    return attachLastProbedMeta(c, observation, { now });
+  });
+
+  let sectionObs = null;
+  try {
+    sectionObs = latestDiagnosticObservation({
+      ...auditOpts,
+      toolNames: [...SYNC_SECTION_PROBE_TOOLS],
+    });
+  } catch {
+    sectionObs = null;
+  }
+  const sectionMeta = attachLastProbedMeta(
+    { id: "system_sync_section" },
+    sectionObs,
+    { now },
+  );
+
   return {
     components,
+    lastProbedAt: sectionMeta.lastProbedAt,
+    lastProbedLabel: sectionMeta.lastProbedLabel,
+    lastProbeRequestId: sectionMeta.lastProbeRequestId,
     checkAgain: true,
     mutationAllowed: false,
     syncAloneCanSetDiscordCurrentYes: SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
