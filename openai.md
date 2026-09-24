@@ -156,9 +156,9 @@ Artifact logs:
 |---|---|
 | BRANCH | `cursor/pr358-historical-provenance-fp-86aa` |
 | BASE_COMMIT | `19f166ebe43d8d148c6488ad3073d725cc74a6e3` |
-| COMMIT_SHA | `c82f66db77b0c1107e151dc8a78420aad4765661` (implementation) |
-| Docs commit | *(this openai.md + rick handoff commit — see git log after push)* |
-| REMOTE_HEAD | `c82f66db77b0c1107e151dc8a78420aad4765661` *(updated after docs push)* |
+| COMMIT_SHA (implementation) | `c82f66db77b0c1107e151dc8a78420aad4765661` |
+| COMMIT_SHA (docs/handoff) | `3f1000847067de835989ced2ab895f012b97138a` (+ SHA-stamp follow-up on same branch tip) |
+| REMOTE_HEAD | branch tip of `cursor/pr358-historical-provenance-fp-86aa` (see machine-readable block; updated on each docs push) |
 | PR_NUMBER | `360` |
 | PR_URL | `https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360` |
 | FINAL_DIFF_HASH | `4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff` (sha256 of `git diff BASE..implementation` for the two code files) |
@@ -239,7 +239,8 @@ FABRICATED_EVIDENCE_STILL_BLOCKED=YES
 AUTHORITY_EXPANDED=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
 COMMIT_SHA=c82f66db77b0c1107e151dc8a78420aad4765661
-REMOTE_HEAD=SEE_AFTER_DOCS_PUSH
+DOCS_COMMIT_SHA=3f1000847067de835989ced2ab895f012b97138a
+REMOTE_HEAD=3f1000847067de835989ced2ab895f012b97138a
 PR_NUMBER=360
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360
 FINAL_DIFF_HASH=4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff
@@ -251,3 +252,5 @@ INSTALLER_BUILT=NO
 REAL_MACHINE_ACTIONS=NO
 NEXT_ACTION=OpenAI Supervisor review
 ```
+
+<!-- Note: a follow-up commit may bump REMOTE_HEAD when this SHA-finalization edit lands; implementation commit remains c82f66d. -->
