@@ -86,6 +86,12 @@ export const CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION = false;
 /** Bounded Ollama Cloud chat/completions wait (server). Client wait must be higher. */
 export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
 
+/**
+ * Max persisted chat rows sent to the provider (newest window).
+ * Do not raise this merely to paper over history-window bugs.
+ */
+export const RICK_PROVIDER_HISTORY_LIMIT = 24;
+
 const CLOUD_BASE = "https://ollama.com/v1";
 const DEFAULT_THREAD = "cc_chat_primary";
 
@@ -142,13 +148,76 @@ export function getOrCreatePrimaryThread() {
   return db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").get(DEFAULT_THREAD);
 }
 
+/**
+ * Bounded newest-window chat history, restored to chronological order.
+ *
+ * Selects the newest `limit` rows with deterministic tie-break
+ * (`created_at DESC, message_id DESC`), then reverses to oldest→newest
+ * within that window so UI and provider payloads stay chronological.
+ *
+ * @param {string} [threadId]
+ * @param {number} [limit]
+ */
 export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
   ensureSchema();
-  return getDbInternal()
+  const newestFirst = getDbInternal()
     .prepare(
-      "SELECT * FROM chat_messages WHERE thread_id = ? ORDER BY created_at ASC LIMIT ?",
+      `SELECT * FROM chat_messages
+       WHERE thread_id = ?
+       ORDER BY created_at DESC, message_id DESC
+       LIMIT ?`,
     )
     .all(threadId, limit);
+  // Chronological within the newest window (oldest → newest).
+  return newestFirst.slice().reverse();
+}
+
+/**
+ * Ensure the current request's user text is present as the final user
+ * instruction without duplicating when it is already the last user turn.
+ *
+ * @param {{ role: string, content: string }[]} history
+ * @param {string} currentUserText
+ * @returns {{ role: string, content: string }[]}
+ */
+export function ensureCurrentUserMessageFinal(history, currentUserText) {
+  const text = String(currentUserText ?? "");
+  const msgs = Array.isArray(history) ? history.slice() : [];
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === "user" && last.content === text) {
+    return msgs;
+  }
+  // Already the last user instruction (e.g. trailing non-user edge) — do not dup.
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role === "user") {
+      if (msgs[i].content === text) return msgs;
+      break;
+    }
+  }
+  msgs.push({ role: "user", content: text });
+  return msgs;
+}
+
+/**
+ * Provider-facing history: newest bounded window + current-user guarantee.
+ * Exported for focused tests. No secrets.
+ *
+ * @param {string} threadId
+ * @param {string} currentUserText
+ * @param {number} [limit]
+ * @returns {{ role: string, content: string }[]}
+ */
+export function buildProviderChatHistory(
+  threadId,
+  currentUserText,
+  limit = RICK_PROVIDER_HISTORY_LIMIT,
+) {
+  const rows = listChatMessages(threadId, limit);
+  const history = rows.map((m) => ({
+    role: m.role === "assistant" ? "assistant" : "user",
+    content: m.content,
+  }));
+  return ensureCurrentUserMessageFinal(history, currentUserText);
 }
 
 function insertMessage(threadId, role, content, meta = null) {
@@ -895,10 +964,11 @@ export async function sendRickChat(opts) {
     });
   }
 
-  const history = listChatMessages(threadId, 24).map((m) => ({
-    role: m.role === "assistant" ? "assistant" : "user",
-    content: m.content,
-  }));
+  const history = buildProviderChatHistory(
+    threadId,
+    text,
+    RICK_PROVIDER_HISTORY_LIMIT,
+  );
 
   const body = {
     model: RICK_CHAT_MODEL,
