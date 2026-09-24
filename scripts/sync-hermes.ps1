@@ -454,7 +454,7 @@ if ((Test-Path $dstServer) -and (Test-Path $srcServer2)) {
 # WSL canonical Control Center payload (same verified staging as Windows)
 # Destination: /home/omni/rick-canonical-runtime/control-center
 # Preserve: data/, node_modules/, logs/, .env*, *.db*
-# Payload first → CONTROL_CENTER_DEPLOYED_MANIFEST.json second → verify third.
+# Payload first -> CONTROL_CENTER_DEPLOYED_MANIFEST.json second -> verify third.
 # Fail closed: copy/verify failure blocks SYNC_RESULT=PASS.
 # ---------------------------------------------------------------------------
 $WslCanonicalRuntime = if ($env:RICK_WSL_CANONICAL_RUNTIME) {
@@ -918,7 +918,7 @@ if (-not (Test-Path -LiteralPath $DiscordLiveActivatePath)) {
   Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordLiveActivatePath)
 }
 
-# FINAL_SYNC_VERIFICATION — required before SYNC_RESULT=PASS (fail closed)
+# FINAL_SYNC_VERIFICATION - required before SYNC_RESULT=PASS (fail closed)
 Write-Host "==> FINAL_SYNC_VERIFICATION"
 $finalFailures = Verify-FinalCanonicalSync `
   -ExpectedCommit $CanonicalCommit `
