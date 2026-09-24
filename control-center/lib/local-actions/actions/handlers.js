@@ -25,6 +25,10 @@ import {
 } from "../../local-diagnostics/aliases.js";
 import { toolFileSha256, toolProcessStatus } from "../../local-diagnostics/tools.js";
 import { redactTextSecrets } from "../../local-diagnostics/secrets.js";
+import {
+  parseNodeTestCounts,
+  classifyControlCenterTestVerdict,
+} from "../test-verdict.js";
 
 function fail(code, message, extra = {}) {
   return {
@@ -170,15 +174,16 @@ export async function actionRunControlCenterTests(_params, deps = {}) {
   });
   const summary = summarizeOutput(r);
   const out = `${r.stdout || ""}\n${r.stderr || ""}`;
-  const passMatch = out.match(/#\s*pass\s+(\d+)/i);
-  const failMatch = out.match(/#\s*fail\s+(\d+)/i);
-  const testsMatch = out.match(/#\s*tests\s+(\d+)/i);
+  const parsed = parseNodeTestCounts(out);
   const counts = {
-    pass: passMatch ? Number(passMatch[1]) : null,
-    fail: failMatch ? Number(failMatch[1]) : null,
-    tests: testsMatch ? Number(testsMatch[1]) : null,
+    pass: parsed.pass,
+    fail: parsed.fail,
+    tests: parsed.tests,
   };
-  const verdict = r.ok && (counts.fail == null || counts.fail === 0) ? "PASS" : "FAIL";
+  const classified = classifyControlCenterTestVerdict({
+    processOk: Boolean(r.ok),
+    counts: parsed,
+  });
   if (r.errorCode) {
     return fail(r.errorCode, r.stderr || "test runner refused", {
       ...summary,
@@ -188,13 +193,13 @@ export async function actionRunControlCenterTests(_params, deps = {}) {
     });
   }
   return {
-    ok: r.ok,
-    status: r.ok ? "OK" : "FAILED",
+    ok: classified.ok,
+    status: classified.status,
     epistemology: "OBSERVED",
     action: "powershell.run_control_center_tests",
     cwd,
     npmArgs: [...TRUSTED.NPM_TEST_ARGS],
-    verdict,
+    verdict: classified.verdict,
     counts,
     ...summary,
     affectedPaths: [cwd],

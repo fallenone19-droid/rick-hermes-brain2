@@ -355,12 +355,23 @@ export function formatLocalActionReply(actionId, result) {
     result.authorityClass ||
     ACTION_CATALOG[actionId]?.authorityClass ||
     "UNKNOWN";
+  // Fail-closed display: a non-PASS test verdict must never present as OK/green,
+  // even if a buggy caller left ok=true / status=OK.
+  const statusForDisplay = (() => {
+    if (result.verdict != null && result.verdict !== "") {
+      if (result.verdict === "PASS") return result.status || "OK";
+      return result.status && result.status !== "OK"
+        ? result.status
+        : "FAILED";
+    }
+    return result.status || (result.ok ? "OK" : "BLOCKED");
+  })();
   const lines = [
     `Local action broker (Stage 2A) — actionId=${actionId}`,
     `ACTION_ID = ${actionId}`,
     `AUTHORITY_CLASS = ${authority}`,
-    `RESULT = ${result.status || (result.ok ? "OK" : "BLOCKED")}`,
-    `STATUS = ${result.status || (result.ok ? "OK" : "BLOCKED")}`,
+    `RESULT = ${statusForDisplay}`,
+    `STATUS = ${statusForDisplay}`,
     `EVIDENCE_ID = ${result.evidenceId || "UNKNOWN"}`,
     `AUDIT_EVIDENCE_ID = ${result.evidenceId || "UNKNOWN"}`,
     `EPISTEMOLOGY = ${result.epistemology || "UNKNOWN"}`,
