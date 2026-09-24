@@ -50,6 +50,7 @@ describe("Rick Chat UX lifecycle", () => {
     assert.match(UX_JS, /chat-error|error: true/);
     assert.match(UX_JS, /SEND_TO_UI_ACK_MS/);
     assert.match(UX_JS, /BACKEND_REQUEST_DURATION_MS/);
+    assert.match(UX_JS, /RICK_CHAT_REQUEST_TIMEOUT_MS\s*=\s*150_000/);
     assert.doesNotMatch(UX_JS, /OLLAMA_API_KEY|Bearer |sk-[A-Za-z0-9]/);
     assert.doesNotMatch(UX_JS, /executeLocalAction|classifySensitivity|unrestricted_shell/);
     assert.doesNotMatch(UX_JS, /BUSINESS_OPERATIONS_GATE\s*=\s*OPEN/);
