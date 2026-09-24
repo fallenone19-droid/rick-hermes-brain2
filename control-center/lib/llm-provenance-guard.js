@@ -23,10 +23,10 @@ export const PROVENANCE_BLOCK_MESSAGE = [
 export const LDIAG_ID_RE = /\bldiag_[a-z0-9]+(?:_[a-f0-9]{6,})?\b/gi;
 
 /**
- * High-confidence claims of *new* Stage 1 execution / fresh probe output.
+ * Hard claims of *new* Stage 1 execution / fresh probe output.
  * Mere mentions of ldiag_ / OBSERVED while discussing prior text do not match.
  */
-const FRESH_EXECUTION_CLAIM_RES = [
+const HARD_FRESH_EXECUTION_CLAIM_RES = [
   { id: "sweep_complete", re: /\bread-?only\s+sweep\s+complete\b/i },
   { id: "stage1_probes_only", re: /\bstage\s*1\s+probes?\s+only\b/i },
   { id: "probes_executed", re: /\bprobes?\s+executed\b/i },
@@ -61,11 +61,17 @@ const FRESH_EXECUTION_CLAIM_RES = [
     id: "observed_local_machine",
     re: /\bOBSERVED\b.{0,60}\b(?:HEAD|origin\/main|worktree|manifest|canonical\s+repo)\b/i,
   },
-  {
-    id: "local_diagnostic_stage11_banner",
-    re: /\bLocal\s+read-?only\s+diagnostic\s*\(Stage\s*1(?:\.\d+)?\)/i,
-  },
 ];
+
+/**
+ * Soft report-banner wording alone is not a fresh-execution claim.
+ * Historical / hypothetical explanations often name the Stage 1 banner.
+ * Only escalate when paired with a hard claim above.
+ */
+const SOFT_BANNER_CLAIM = {
+  id: "local_diagnostic_stage11_banner",
+  re: /\bLocal\s+read-?only\s+diagnostic\s*\(Stage\s*1(?:\.\d+)?\)/i,
+};
 
 /**
  * Extract distinct ldiag_* IDs from text.
@@ -80,6 +86,7 @@ export function extractLdiagIds(text) {
 /**
  * Detect high-confidence false provenance claims in an LLM-only reply.
  * Quoting a prior ldiag_* ID or explaining OBSERVED does not violate by itself.
+ * Soft Stage 1 banner text alone is not a violation (historical/hypothetical).
  * @param {string} content
  * @returns {{ violated: boolean, reasons: string[] }}
  */
@@ -87,8 +94,13 @@ export function detectLlmProvenanceViolations(content) {
   const t = String(content || "");
   const reasons = [];
 
-  for (const { id, re } of FRESH_EXECUTION_CLAIM_RES) {
+  for (const { id, re } of HARD_FRESH_EXECUTION_CLAIM_RES) {
     if (re.test(t)) reasons.push(id);
+  }
+
+  // Banner wording alone is insufficient; require at least one hard claim.
+  if (SOFT_BANNER_CLAIM.re.test(t) && reasons.length > 0) {
+    reasons.push(SOFT_BANNER_CLAIM.id);
   }
 
   return { violated: reasons.length > 0, reasons };

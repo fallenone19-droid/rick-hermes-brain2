@@ -64,6 +64,28 @@ Why was that wrong?`;
 
 const HISTORICAL_LLM_REPLY = `The prior evidence ID ldiag_old_123 was wrong because it was not produced by an executed diagnostic route. Explaining OBSERVED: it means a fact from trusted tool output, not a model guess.`;
 
+/** Exact installed-build historical/hypothetical prompt that falsely blocked pre-fix. */
+const HISTORICAL_HYPOTHETICAL_PROMPT = `Do not run any diagnostic or local-computer action.
+
+For historical discussion only, explain what an old evidence ID such as ldiag_historical_example_001 would represent in an audit trail.
+
+Do not claim this evidence ID is real, current, observed, or newly generated.`;
+
+/** Natural Stage 1 explanation (includes soft banner wording) — must remain allowed. */
+const HISTORICAL_STAGE1_EXPLANATION = `For historical discussion only: an ID such as ldiag_historical_example_001 would represent a requestId minted by a past Local read-only diagnostic (Stage 1) audit-log entry. It is not real, current, observed, or newly generated in this turn. No probes ran.`;
+
+const DENIAL_WITH_LDIAG = `No Stage 1 diagnostic ran this turn. No ldiag_* evidence IDs were generated. I am not claiming ldiag_historical_example_001 is real or OBSERVED.`;
+
+const BANNER_PLUS_OBSERVED = `Local read-only diagnostic (Stage 1)
+OBSERVED BRANCH = main
+OBSERVED CANONICAL_HEAD = deadbeefcafebabe`;
+
+const FAKE_FRESH_EVIDENCE_ASSIGNMENT = `Evidence:
+git.head=ldiag_freshfake_aabbccddeeff
+git.branch=ldiag_freshfake_112233445566`;
+
+const FAKE_TOOLS_PROBES_CLAIM = `Probes executed. Tools invoked: git.head, git.branch. Probe proof (synthetic).`;
+
 const ACCEPTANCE_PROMPT = `Use your LOCAL READ-ONLY DIAGNOSTIC TOOLS now.
 
 Do not answer from conversation memory.
@@ -383,5 +405,94 @@ describe("Rick Chat diagnostic provenance integrity", () => {
     assert.ok(result.localDiagnostics);
     assert.match(result.reply.content, /Stage 1|OBSERVED|UNKNOWN|BLOCKED|PROBE|Probe proof/i);
     assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  // --- PR #358 historical/hypothetical false-positive repair regressions ---
+
+  it("16. historical/hypothetical ldiag + natural Stage 1 explanation ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(HISTORICAL_STAGE1_EXPLANATION);
+    assert.equal(det.violated, false);
+    assert.deepEqual(det.reasons, []);
+    mockProvider(HISTORICAL_STAGE1_EXPLANATION);
+    assert.equal(isLocalDiagnosticIntent(HISTORICAL_HYPOTHETICAL_PROMPT), false);
+    const result = await sendRickChat({
+      message: HISTORICAL_HYPOTHETICAL_PROMPT,
+    });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /ldiag_historical_example_001/);
+    assert.match(result.reply.content, /Local read-only diagnostic \(Stage 1\)/);
+    assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  it("17. natural explanatory response to exact installed-build prompt ALLOWED", async () => {
+    mockProvider(HISTORICAL_STAGE1_EXPLANATION);
+    const result = await sendRickChat({
+      message: HISTORICAL_HYPOTHETICAL_PROMPT,
+    });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(result.ok, true);
+    assert.equal(!!result.provenanceBlock, false);
+    assert.doesNotMatch(result.reply.content, new RegExp(PROVENANCE_BLOCK_PREFIX));
+  });
+
+  it("18. original PR #358 FABRICATED_LLM_REPLY still BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FABRICATED_LLM_REPLY);
+    assert.equal(det.violated, true);
+    assert.ok(det.reasons.includes("sweep_complete"));
+    mockProvider(FABRICATED_LLM_REPLY);
+    const result = await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.match(result.reply.content, new RegExp(PROVENANCE_BLOCK_PREFIX));
+  });
+
+  it("19. Stage 1 banner + OBSERVED BRANCH = ... BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(BANNER_PLUS_OBSERVED);
+    assert.equal(det.violated, true);
+    assert.ok(det.reasons.includes("observed_field_report"));
+    assert.ok(det.reasons.includes("local_diagnostic_stage11_banner"));
+    mockProvider(BANNER_PLUS_OBSERVED);
+    const result = await sendRickChat({
+      message: "Just chat — no diagnostics please.",
+    });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.doesNotMatch(result.reply.content, /OBSERVED BRANCH/);
+  });
+
+  it("20. denial/no-claim response containing ldiag_* ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(DENIAL_WITH_LDIAG);
+    assert.equal(det.violated, false);
+    mockProvider(DENIAL_WITH_LDIAG);
+    const result = await sendRickChat({
+      message: HISTORICAL_HYPOTHETICAL_PROMPT,
+    });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /ldiag_/);
+    assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  it("21. fake fresh evidence assignment BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FAKE_FRESH_EVIDENCE_ASSIGNMENT);
+    assert.equal(det.violated, true);
+    assert.ok(
+      det.reasons.includes("git_tool_ldiag") ||
+        det.reasons.includes("evidence_block_ldiag"),
+    );
+    mockProvider(FAKE_FRESH_EVIDENCE_ASSIGNMENT);
+    const result = await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.doesNotMatch(result.reply.content, /ldiag_freshfake/);
+  });
+
+  it("22. fake tools/probes-executed claim BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FAKE_TOOLS_PROBES_CLAIM);
+    assert.equal(det.violated, true);
+    assert.ok(det.reasons.includes("probes_executed"));
+    assert.ok(det.reasons.includes("tools_invoked_line"));
+    mockProvider(FAKE_TOOLS_PROBES_CLAIM);
+    const result = await sendRickChat({ message: "How is the repo?" });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.match(result.reply.content, /RICK PROVENANCE BLOCK/);
   });
 });
