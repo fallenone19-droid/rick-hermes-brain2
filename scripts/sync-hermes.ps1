@@ -451,7 +451,311 @@ if ((Test-Path $dstServer) -and (Test-Path $srcServer2)) {
 }
 
 # ---------------------------------------------------------------------------
-# Runtime sync manifest v2 LAST (only after verification)
+# WSL canonical Control Center payload (same verified staging as Windows)
+# Destination: /home/omni/rick-canonical-runtime/control-center
+# Preserve: data/, node_modules/, logs/, .env*, *.db*
+# Payload first -> CONTROL_CENTER_DEPLOYED_MANIFEST.json second -> verify third.
+# Fail closed: copy/verify failure blocks SYNC_RESULT=PASS.
+# ---------------------------------------------------------------------------
+$WslCanonicalRuntime = if ($env:RICK_WSL_CANONICAL_RUNTIME) {
+  $env:RICK_WSL_CANONICAL_RUNTIME
+} else {
+  "/home/omni/rick-canonical-runtime"
+}
+$WslCanonicalControlCenter = ($WslCanonicalRuntime.TrimEnd('/') + "/control-center")
+$WslDistro = if ($env:RICK_WSL_DISTRO) { $env:RICK_WSL_DISTRO } else { "Ubuntu" }
+
+function Sync-WslCanonicalControlCenterFromStaging {
+  param(
+    [string]$SourceRoot,
+    [string]$WslRuntime,
+    [string]$WslCcDest,
+    [string]$Distro,
+    [string]$SourceCommit
+  )
+
+  $srcCcWin = Join-Path $SourceRoot "control-center"
+  $srcServerWin = Join-Path $srcCcWin "server.js"
+  if (-not (Test-Path -LiteralPath $srcServerWin)) {
+    Write-RickBlocked -Reason "CONTROL_CENTER_SOURCE_MISSING" -Detail $srcServerWin
+  }
+
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $wslSrcProbe = & wsl.exe -d $Distro -e wslpath -a $srcCcWin 2>$null
+    $wslSrcCode = $LASTEXITCODE
+    if ($null -eq $wslSrcCode) { $wslSrcCode = -1 } else { $wslSrcCode = [int]$wslSrcCode }
+    if ($wslSrcCode -ne 0 -or -not $wslSrcProbe) {
+      Write-RickBlocked -Reason "WSL_CANONICAL_CC_COPY_FAILED" -Detail ("wslpath staging CC failed exit=" + $wslSrcCode)
+    }
+    $wslSrc = ([string]$wslSrcProbe).Trim()
+
+    # Write deploy script to staging (NO bash -lc; discrete: wsl -e bash <script> args)
+    $deployScriptWin = Join-Path $SourceRoot "RICK_WSL_CANONICAL_CC_DEPLOY.sh"
+    $deployScriptBody = @'
+set -euo pipefail
+SRC="$1"
+RUNTIME="$2"
+LIVE="$3"
+COMMIT="$4"
+test -n "$SRC" && test -n "$RUNTIME" && test -n "$LIVE" && test -n "$COMMIT"
+test -f "$SRC/server.js"
+mkdir -p "$RUNTIME"
+STAGE="$RUNTIME/cc-sync-stage-${COMMIT:0:12}-$$"
+PREV="${STAGE}.prev"
+rm -rf "$STAGE" "$PREV"
+mkdir -p "$STAGE"
+for f in server.js package.json README.md SECURITY.md .gitignore; do
+  if [ -f "$SRC/$f" ]; then cp -f "$SRC/$f" "$STAGE/$f"; fi
+done
+for d in lib migrations public; do
+  if [ -d "$SRC/$d" ]; then
+    rm -rf "$STAGE/$d"
+    cp -a "$SRC/$d" "$STAGE/$d"
+  fi
+done
+rm -rf "$STAGE/tests" "$STAGE/test" "$STAGE/coverage" "$STAGE/dist" "$STAGE/node_modules"
+PRESERVED=""
+if [ -d "$LIVE" ]; then
+  for name in data node_modules logs .env .env.local .env.production; do
+    if [ -e "$LIVE/$name" ]; then
+      cp -a "$LIVE/$name" "$STAGE/$name"
+      PRESERVED="${PRESERVED:+$PRESERVED }$name"
+    fi
+  done
+  for f in "$LIVE"/*.db "$LIVE"/*.db-wal "$LIVE"/*.db-shm "$LIVE"/*.sqlite "$LIVE"/*.sqlite3; do
+    if [ -e "$f" ]; then
+      bn=$(basename "$f")
+      cp -a "$f" "$STAGE/$bn"
+      PRESERVED="${PRESERVED:+$PRESERVED }$bn"
+    fi
+  done
+fi
+mkdir -p "$STAGE/data"
+test -f "$STAGE/server.js"
+test -d "$STAGE/lib"
+# Payload hash over synced application files (exclude preserve + deployed manifest)
+HASH=$( (
+  cd "$STAGE"
+  find . -type f \
+    ! -path './data/*' ! -path './node_modules/*' ! -path './logs/*' \
+    ! -name '.env' ! -name '.env.local' ! -name '.env.production' \
+    ! -name 'CONTROL_CENTER_DEPLOYED_MANIFEST.json' \
+    ! -name '*.db' ! -name '*.db-wal' ! -name '*.db-shm' \
+    | LC_ALL=C sort | while IFS= read -r rel; do
+      printf '%s\0' "${rel#./}"
+      cat "$rel"
+      printf '\0'
+    done
+) | sha256sum | awk '{print $1}' )
+DEPLOYED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
+# Payload first is already on disk; manifest second.
+cat > "$STAGE/CONTROL_CENTER_DEPLOYED_MANIFEST.json" <<EOF
+{
+  "schemaVersion": 1,
+  "CONTROL_CENTER_SOURCE_COMMIT": "$COMMIT",
+  "CONTROL_CENTER_PAYLOAD_HASH": "$HASH",
+  "deployedAt": "$DEPLOYED_AT",
+  "preserved": $(printf '%s' "$PRESERVED" | awk 'BEGIN{printf "["} {n=split($0,a," "); for(i=1;i<=n;i++){if(a[i]!=""){if(c++)printf ", "; printf "\"" a[i] "\""}}} END{printf "]"}'),
+  "deploySource": "canonical_sync_staging",
+  "GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE": false,
+  "GIT_PULL_ALLOWED_IN_WINDOWS_RUNTIME": false
+}
+EOF
+rm -rf "$PREV"
+if [ -e "$LIVE" ]; then mv "$LIVE" "$PREV"; fi
+mv "$STAGE" "$LIVE"
+rm -rf "$PREV"
+# Verification third (required files + sample hashes vs source)
+test -f "$LIVE/server.js"
+test -f "$LIVE/package.json"
+test -d "$LIVE/lib"
+test -d "$LIVE/public"
+test -f "$LIVE/CONTROL_CENTER_DEPLOYED_MANIFEST.json"
+grep -q "\"CONTROL_CENTER_SOURCE_COMMIT\": \"$COMMIT\"" "$LIVE/CONTROL_CENTER_DEPLOYED_MANIFEST.json"
+for sample in lib/rick-chat.js lib/local-diagnostics/chat.js lib/llm-provenance-guard.js server.js; do
+  if [ -f "$SRC/$sample" ]; then
+    test -f "$LIVE/$sample"
+    SH=$(sha256sum "$SRC/$sample" | awk '{print $1}')
+    DH=$(sha256sum "$LIVE/$sample" | awk '{print $1}')
+    test "$SH" = "$DH"
+  fi
+done
+echo WSL_CANONICAL_CC_DEPLOY_OK
+'@
+    Set-Content -LiteralPath $deployScriptWin -Value $deployScriptBody -Encoding ASCII
+
+    $wslScriptProbe = & wsl.exe -d $Distro -e wslpath -a $deployScriptWin 2>$null
+    $wslScriptCode = $LASTEXITCODE
+    if ($null -eq $wslScriptCode) { $wslScriptCode = -1 } else { $wslScriptCode = [int]$wslScriptCode }
+    if ($wslScriptCode -ne 0 -or -not $wslScriptProbe) {
+      Write-RickBlocked -Reason "WSL_CANONICAL_CC_COPY_FAILED" -Detail ("wslpath deploy script failed exit=" + $wslScriptCode)
+    }
+    $wslScript = ([string]$wslScriptProbe).Trim()
+
+    & wsl.exe -d $Distro -e chmod +x $wslScript | Out-Null
+    $deployOutFile = [System.IO.Path]::GetTempFileName()
+    $deployErrFile = [System.IO.Path]::GetTempFileName()
+    try {
+      & wsl.exe -d $Distro -e bash $wslScript $wslSrc $WslRuntime $WslCcDest $SourceCommit 1> $deployOutFile 2> $deployErrFile
+      $deployCode = $LASTEXITCODE
+      if ($null -eq $deployCode) { $deployCode = -1 } else { $deployCode = [int]$deployCode }
+      $deployOut = ""
+      if (Test-Path -LiteralPath $deployOutFile) {
+        $deployOut = [System.IO.File]::ReadAllText($deployOutFile).Trim()
+      }
+      $deployErr = ""
+      if (Test-Path -LiteralPath $deployErrFile) {
+        $deployErr = [System.IO.File]::ReadAllText($deployErrFile).Trim()
+      }
+      if ($deployCode -ne 0 -or $deployOut -notmatch 'WSL_CANONICAL_CC_DEPLOY_OK') {
+        Write-RickBlocked -Reason "WSL_CANONICAL_CC_COPY_FAILED" -Detail ("exit=" + $deployCode + " out=[" + $deployOut + "] err=[" + $deployErr + "]")
+      }
+    } finally {
+      Remove-Item -LiteralPath $deployOutFile -Force -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $deployErrFile -Force -ErrorAction SilentlyContinue
+    }
+
+    Write-Host "==> WSL canonical Control Center payload synced -> $WslCcDest"
+    Write-Host "    WSL_CANONICAL_CC_COPY_SOURCE = $wslSrc"
+    Write-Host "    WSL_CANONICAL_CC_COPY_DESTINATION = $WslCcDest"
+    Write-Host "    CONTROL_CENTER_SOURCE_COMMIT = $SourceCommit"
+    Write-Host "    (preserved data/node_modules/logs/.env*; skipped tests/dist/coverage)"
+    return $true
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+}
+
+function Verify-FinalCanonicalSync {
+  param(
+    [string]$ExpectedCommit,
+    [string]$WindowsRuntimePath,
+    [string]$HermesHomePath,
+    [string]$WslRuntimePath,
+    [string]$WslCcPath,
+    [string]$StagingCcPath,
+    [string]$Distro
+  )
+
+  $failures = @()
+
+  function Read-CanonicalCommitFromManifest([string]$ManifestPath) {
+    if (-not (Test-Path -LiteralPath $ManifestPath)) { return $null }
+    try {
+      $raw = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8
+      if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+      $j = $raw | ConvertFrom-Json
+      if ($j.canonicalCommit) { return ([string]$j.canonicalCommit).Trim().ToLowerInvariant() }
+    } catch { }
+    return $null
+  }
+
+  $winCommit = Read-CanonicalCommitFromManifest (Join-Path $WindowsRuntimePath "RICK_RUNTIME_SYNC_MANIFEST.json")
+  $hermesCommit = Read-CanonicalCommitFromManifest (Join-Path $HermesHomePath "RICK_RUNTIME_SYNC_MANIFEST.json")
+  if ($winCommit -ne $ExpectedCommit) {
+    $failures += "WINDOWS_MANIFEST_COMMIT_MISMATCH got=$winCommit"
+  }
+  if ($hermesCommit -ne $ExpectedCommit) {
+    $failures += "HERMES_MANIFEST_COMMIT_MISMATCH got=$hermesCommit"
+  }
+
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $wslManifestPath = ($WslRuntimePath.TrimEnd('/') + "/RICK_RUNTIME_SYNC_MANIFEST.json")
+    $wslManOut = & wsl.exe -d $Distro -e cat $wslManifestPath 2>$null
+    $wslManCode = $LASTEXITCODE
+    if ($null -eq $wslManCode) { $wslManCode = -1 } else { $wslManCode = [int]$wslManCode }
+    $wslRuntimeCommit = $null
+    if ($wslManCode -eq 0 -and $wslManOut) {
+      try {
+        $wj = (($wslManOut | Out-String) | ConvertFrom-Json)
+        if ($wj.canonicalCommit) { $wslRuntimeCommit = ([string]$wj.canonicalCommit).Trim().ToLowerInvariant() }
+      } catch { }
+    }
+    if ($wslRuntimeCommit -ne $ExpectedCommit) {
+      $failures += "WSL_RUNTIME_MANIFEST_COMMIT_MISMATCH got=$wslRuntimeCommit"
+    }
+
+    $deployedPath = ($WslCcPath.TrimEnd('/') + "/CONTROL_CENTER_DEPLOYED_MANIFEST.json")
+    $depOut = & wsl.exe -d $Distro -e cat $deployedPath 2>$null
+    $depCode = $LASTEXITCODE
+    if ($null -eq $depCode) { $depCode = -1 } else { $depCode = [int]$depCode }
+    $depCommit = $null
+    if ($depCode -eq 0 -and $depOut) {
+      try {
+        $dj = (($depOut | Out-String) | ConvertFrom-Json)
+        if ($dj.CONTROL_CENTER_SOURCE_COMMIT) {
+          $depCommit = ([string]$dj.CONTROL_CENTER_SOURCE_COMMIT).Trim().ToLowerInvariant()
+        }
+      } catch { }
+    }
+    if ($depCommit -ne $ExpectedCommit) {
+      $failures += "WSL_DEPLOYED_CC_COMMIT_MISMATCH got=$depCommit"
+    }
+
+    foreach ($req in @("server.js", "package.json", "lib", "public")) {
+      $reqPath = ($WslCcPath.TrimEnd('/') + "/" + $req)
+      $probe = & wsl.exe -d $Distro -e test -e $reqPath
+      $pCode = $LASTEXITCODE
+      if ($null -eq $pCode) { $pCode = -1 } else { $pCode = [int]$pCode }
+      if ($pCode -ne 0) { $failures += "WSL_CC_REQUIRED_MISSING $req" }
+    }
+
+    # Sample payload hashes: Windows staging vs WSL live (when source file exists)
+    $samples = @(
+      "lib\rick-chat.js",
+      "lib\local-diagnostics\chat.js",
+      "lib\llm-provenance-guard.js",
+      "server.js"
+    )
+    foreach ($relWin in $samples) {
+      $srcSample = Join-Path $StagingCcPath $relWin
+      if (-not (Test-Path -LiteralPath $srcSample)) { continue }
+      $relUnix = $relWin.Replace('\', '/')
+      $dstSample = ($WslCcPath.TrimEnd('/') + "/" + $relUnix)
+      $srcHash = (Get-FileHash -LiteralPath $srcSample -Algorithm SHA256).Hash.ToLowerInvariant()
+      $dstHashOut = & wsl.exe -d $Distro -e sha256sum $dstSample 2>$null
+      $dstHashCode = $LASTEXITCODE
+      if ($null -eq $dstHashCode) { $dstHashCode = -1 } else { $dstHashCode = [int]$dstHashCode }
+      $dstHash = $null
+      if ($dstHashCode -eq 0 -and $dstHashOut) {
+        $dstHash = (([string]$dstHashOut).Trim() -split '\s+')[0].ToLowerInvariant()
+      }
+      if ($dstHash -ne $srcHash) {
+        $failures += "WSL_CC_SAMPLE_HASH $relUnix"
+      }
+    }
+
+    # Preserved runtime data dir must still exist after sync
+    $dataPath = ($WslCcPath.TrimEnd('/') + "/data")
+    $dataProbe = & wsl.exe -d $Distro -e test -d $dataPath
+    $dataCode = $LASTEXITCODE
+    if ($null -eq $dataCode) { $dataCode = -1 } else { $dataCode = [int]$dataCode }
+    if ($dataCode -ne 0) { $failures += "WSL_CC_DATA_DIR_MISSING" }
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+
+  return $failures
+}
+
+Write-Host "==> Syncing WSL canonical Control Center from verified staging"
+try {
+  Sync-WslCanonicalControlCenterFromStaging `
+    -SourceRoot $Root `
+    -WslRuntime $WslCanonicalRuntime `
+    -WslCcDest $WslCanonicalControlCenter `
+    -Distro $WslDistro `
+    -SourceCommit $CanonicalCommit | Out-Null
+} catch {
+  Write-RickBlocked -Reason "WSL_CANONICAL_CC_COPY_FAILED" -Detail "$_"
+}
+
+# ---------------------------------------------------------------------------
+# Runtime sync manifest v2 LAST (only after Windows + WSL CC payload verification)
 # ---------------------------------------------------------------------------
 function Get-ActivePhaseCurrentLine {
   param([string]$RepoRoot)
@@ -567,43 +871,42 @@ foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
 # Mirror the SAME schema-v2 manifest into the WSL canonical runtime so Control
 # Center (RICK_ROOT=/home/omni/rick-canonical-runtime) can read it without
 # LOCALAPPDATA / RICK_WINDOWS_RUNTIME. Do not invent a separate schema.
-$WslCanonicalRuntime = if ($env:RICK_WSL_CANONICAL_RUNTIME) {
-  $env:RICK_WSL_CANONICAL_RUNTIME
-} else {
-  "/home/omni/rick-canonical-runtime"
-}
-$WslDistro = if ($env:RICK_WSL_DISTRO) { $env:RICK_WSL_DISTRO } else { "Ubuntu" }
+# Fail closed: mirror failure must not allow SYNC_RESULT=PASS with stale/missing WSL manifest.
 $WinManifestForWsl = Join-Path $WindowsRuntime "RICK_RUNTIME_SYNC_MANIFEST.json"
-if (Test-Path -LiteralPath $WinManifestForWsl) {
-  try {
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    $wslSrc = $null
-    $wslPathProbe = & wsl.exe -d $WslDistro -e wslpath -a $WinManifestForWsl 2>$null
-    $wslPathCode = $LASTEXITCODE
-    if ($null -eq $wslPathCode) { $wslPathCode = -1 } else { $wslPathCode = [int]$wslPathCode }
-    if ($wslPathCode -eq 0 -and $wslPathProbe) {
-      $wslSrc = ([string]$wslPathProbe).Trim()
-    }
-    if ($wslSrc) {
-      & wsl.exe -d $WslDistro -e mkdir -p $WslCanonicalRuntime | Out-Null
-      $wslManifestPath = ($WslCanonicalRuntime.TrimEnd('/') + "/RICK_RUNTIME_SYNC_MANIFEST.json")
-      & wsl.exe -d $WslDistro -e cp -f $wslSrc $wslManifestPath | Out-Null
-      $cpCode = $LASTEXITCODE
-      if ($null -eq $cpCode) { $cpCode = -1 } else { $cpCode = [int]$cpCode }
-      if ($cpCode -eq 0) {
-        Write-Host "==> Wrote runtime sync manifest -> $wslManifestPath (WSL canonical runtime mirror)"
-      } else {
-        Write-Host "WARN: could not mirror runtime sync manifest to WSL path $wslManifestPath (cp exit=$cpCode)"
-      }
-    } else {
-      Write-Host "WARN: could not resolve Windows manifest path via wslpath for WSL mirror"
-    }
-  } catch {
-    Write-Host "WARN: could not mirror runtime sync manifest to WSL canonical runtime: $_"
-  } finally {
-    if ($null -ne $prevEap) { $ErrorActionPreference = $prevEap }
+if (-not (Test-Path -LiteralPath $WinManifestForWsl)) {
+  Write-RickBlocked -Reason "RUNTIME_SYNC_MANIFEST_MISSING" -Detail $WinManifestForWsl
+}
+$wslManifestMirrored = $false
+try {
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  $wslSrc = $null
+  $wslPathProbe = & wsl.exe -d $WslDistro -e wslpath -a $WinManifestForWsl 2>$null
+  $wslPathCode = $LASTEXITCODE
+  if ($null -eq $wslPathCode) { $wslPathCode = -1 } else { $wslPathCode = [int]$wslPathCode }
+  if ($wslPathCode -eq 0 -and $wslPathProbe) {
+    $wslSrc = ([string]$wslPathProbe).Trim()
   }
+  if (-not $wslSrc) {
+    Write-RickBlocked -Reason "WSL_RUNTIME_MANIFEST_MIRROR_FAILED" -Detail "wslpath Windows manifest failed"
+  }
+  & wsl.exe -d $WslDistro -e mkdir -p $WslCanonicalRuntime | Out-Null
+  $wslManifestPath = ($WslCanonicalRuntime.TrimEnd('/') + "/RICK_RUNTIME_SYNC_MANIFEST.json")
+  & wsl.exe -d $WslDistro -e cp -f $wslSrc $wslManifestPath | Out-Null
+  $cpCode = $LASTEXITCODE
+  if ($null -eq $cpCode) { $cpCode = -1 } else { $cpCode = [int]$cpCode }
+  if ($cpCode -ne 0) {
+    Write-RickBlocked -Reason "WSL_RUNTIME_MANIFEST_MIRROR_FAILED" -Detail ("cp exit=" + $cpCode + " dest=" + $wslManifestPath)
+  }
+  $wslManifestMirrored = $true
+  Write-Host "==> Wrote runtime sync manifest -> $wslManifestPath (WSL canonical runtime mirror)"
+} catch {
+  Write-RickBlocked -Reason "WSL_RUNTIME_MANIFEST_MIRROR_FAILED" -Detail "$_"
+} finally {
+  if ($null -ne $prevEap) { $ErrorActionPreference = $prevEap }
+}
+if (-not $wslManifestMirrored) {
+  Write-RickBlocked -Reason "WSL_RUNTIME_MANIFEST_MIRROR_FAILED" -Detail "mirror flag unset"
 }
 
 $DiscordVerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"
@@ -614,6 +917,21 @@ $DiscordLiveActivatePath = Join-Path $WindowsRuntime "scripts\rick-discord-live-
 if (-not (Test-Path -LiteralPath $DiscordLiveActivatePath)) {
   Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordLiveActivatePath)
 }
+
+# FINAL_SYNC_VERIFICATION - required before SYNC_RESULT=PASS (fail closed)
+Write-Host "==> FINAL_SYNC_VERIFICATION"
+$finalFailures = Verify-FinalCanonicalSync `
+  -ExpectedCommit $CanonicalCommit `
+  -WindowsRuntimePath $WindowsRuntime `
+  -HermesHomePath $HermesHome `
+  -WslRuntimePath $WslCanonicalRuntime `
+  -WslCcPath $WslCanonicalControlCenter `
+  -StagingCcPath (Join-Path $Root "control-center") `
+  -Distro $WslDistro
+if ($finalFailures -and $finalFailures.Count -gt 0) {
+  Write-RickBlocked -Reason "WSL_CANONICAL_CC_VERIFY_FAILED" -Detail ($finalFailures -join "; ")
+}
+Write-Host "    FINAL_SYNC_VERIFICATION = PASS"
 
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
