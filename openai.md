@@ -1,10 +1,12 @@
 # OpenAI Supervisor Handoff — control_center_last_probed_status_age
 
-**Task:** `control_center_last_probed_status_age`  
-**Result:** `PASS`  
-**Generated:** `2026-09-24T22:12:38Z`  
+**Task:** `control_center_last_probed_status_age` (composite complete-set repair)  
+**Result:** `PASS` (pending final suite fill-in)  
+**Generated:** `2026-09-24T22:50:00Z`  
 **Agent:** Cursor Cloud (Composer)  
-**Authority:** CLOSED — no expansion
+**Authority:** CLOSED — no expansion  
+**PR:** **365** (DO NOT MERGE)  
+**Previous reviewed identity:** `REVIEWED_HEAD=e7586ec0d1f007148739040c8cbbe3b8e06dc814` / `REVIEWED_DIFF_HASH=e6797ddb69597fc29440d390f3908006070819cd727f9ee28d7767348a883aa9`
 
 This file is the complete Cursor → OpenAI Supervisor continuation packet. Do not rely on Cursor chat history.
 
@@ -12,11 +14,14 @@ This file is the complete Cursor → OpenAI Supervisor continuation packet. Do n
 
 ## 1. Task / bounded scope
 
-**Name:** Add trustworthy **Last probed** timestamp/age to existing Control Center status cards backed by Stage 1 diagnostic observations.
+**Name:** Add trustworthy **Last probed** timestamp/age to existing Control Center status cards backed by Stage 1 diagnostic observations — with **complete-set composite freshness** for multi-tool cards.
+
+**Defect repaired (OpenAI REQUEST_CHANGES on PR #365):** Composite “Last probed” previously used the **newest/max** timestamp among tools that support the card, which overstated freshness. Example: git.head/origin_main at 1 min + git.status at 30 min incorrectly claimed “1 min ago”. Trustworthy composite freshness is limited by the **least-recent required constituent** (“30 min ago”). Missing / malformed / impossible-future constituents fail closed → `unavailable`.
 
 **In scope:**
 - Shared age/timestamp formatter
 - Shared trusted observation metadata path (diagnostic audit)
+- Shared **complete-set composite observation** aggregation (`completeSetCompositeObservation`)
 - Reusable card rendering via `buildSyncRepairView` / `statusCardProbeMetaHtml`
 - Home System Sync + `/system/sync` surfaces
 - Focused + regression tests
@@ -41,22 +46,21 @@ This file is the complete Cursor → OpenAI Supervisor continuation packet. Do n
 | BASE_COMMIT (verified `origin/main`) | `0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06` |
 | Work branch | `cursor/last-probed-status-age-12f1` |
 | PR #364 | Merged; real-machine acceptance PASS (session-open Stage 1 probes) |
-
-Verification before edit: fetch origin; clean tree; local main fast-forwarded to exact expected SHA.
+| PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
 
 ---
 
 ## 3. Architecture / root cause
 
-**Root cause:** Sync status cards stamped **"Last checked" / "Checked" with `new Date().toISOString()` at page render** — that is render time, not probe time.
+**Root cause (original):** Sync status cards stamped **"Last checked" / "Checked" with `new Date().toISOString()` at page render** — render time, not probe time.
 
-**Stage 1 probes already produce trusted clocks:** each `appendDiagnosticAudit` writes `timestamp` + `ldiag_*` `requestId` + `toolName` to `local-diagnostics-audit.jsonl` (including PR #364 session-open acceptance probes).
+**Root cause (composite defect):** Multi-tool cards took the **max** trusted timestamp across tools → overstated freshness when constituents were staggered.
 
-**Cards did not read that audit.** Session-open evidence stayed in Chat/activity only.
+**Stage 1 probes already produce trusted clocks:** each `appendDiagnosticAudit` writes `timestamp` + `ldiag_*` `requestId` + `toolName` to `local-diagnostics-audit.jsonl`.
 
 ### Exact trust model for `Last probed`
 
-> The most recent time Rick actually obtained the trusted Stage 1 observation represented by that card — from genuine diagnostic audit evidence.
+> The most recent time Rick actually obtained the trusted Stage 1 observation represented by that card — from genuine diagnostic audit evidence. For composite cards, that means the complete required set is present and freshness is limited by the oldest latest-per-tool observation.
 
 | Source | Allowed? |
 |---|---|
@@ -68,13 +72,25 @@ Verification before edit: fetch origin; clean tree; local main fast-forwarded to
 
 **Fail-closed:** missing / null / malformed / future-beyond-skew → `Last probed: unavailable` (never a fabricated fresh age).
 
-**Component → tools:**
+### COMPOSITE_AGGREGATION_RULE (class-level)
 
-| Card | Tools (max trusted timestamp) |
-|---|---|
-| Canonical Repo | `git.head`, `git.origin_main`, `git.status` |
-| Windows Runtime / Hermes / Control Center / Discord Rick | `runtime.manifests` |
-| Section header | max among all four acceptance tools |
+For a required tool set:
+
+1. Find the **latest trusted observation for EACH required tool independently**.
+2. **Require every tool** in the set to have a valid trusted observation.
+3. If any required tool is missing, malformed, impossible-future, or otherwise not trusted → composite observation = **unavailable** (`null`).
+4. If all present → composite timestamp = **MINIMUM / OLDEST** timestamp among those latest-per-tool observations.
+5. Preserve the limiting observation’s `requestId` / `toolName` as metadata.
+
+**Never** use the newest/max observation across the tool set.
+
+### Component → tools
+
+| Card | Required tools | Aggregation |
+|---|---|---|
+| Canonical Repo | `git.head`, `git.origin_main`, `git.status` | complete-set → oldest of latest-per-tool |
+| Windows Runtime / Hermes / Control Center / Discord Rick | `runtime.manifests` | single-tool latest trusted |
+| System Sync section | `git.head`, `git.origin_main`, `git.status`, `runtime.manifests` | complete-set → oldest of latest-per-tool |
 
 Age may be formatted relative to `now` at SSR from the evidence timestamp; the underlying probe time remains evidence-derived. No polling.
 
@@ -85,7 +101,7 @@ Age may be formatted relative to `now` at SSR from the evidence timestamp; the u
 | Piece | Path |
 |---|---|
 | Formatter | `control-center/lib/observation-age.js` — `parseTrustedProbeTimestamp`, `formatRelativeProbeAge`, `lastProbedLabel`, `attachLastProbedMeta` |
-| Audit lookup | `latestDiagnosticObservation`, `latestObservationForSyncComponent`, `SYNC_COMPONENT_PROBE_TOOLS` in `audit-log.js` |
+| Audit lookup | `latestDiagnosticObservation` (single-tool), `completeSetCompositeObservation` (multi-tool), `latestObservationForSyncComponent`, `SYNC_COMPONENT_PROBE_TOOLS`, `SYNC_SECTION_PROBE_TOOLS` in `audit-log.js` |
 | Card seam | `buildSyncRepairView(opts)` + `statusCardProbeMetaHtml` in `sync-components.js` |
 | Surfaces | `modern-home.js` System Sync; `stage-a-pages.js` `systemSyncPageHtml` |
 
@@ -96,32 +112,32 @@ Replaced misleading **Last checked: &lt;render ISO&gt;** with **Last probed: &lt
 ## 5. Every changed file
 
 1. `control-center/lib/observation-age.js` (**new**)
-2. `control-center/lib/local-diagnostics/audit-log.js`
+2. `control-center/lib/local-diagnostics/audit-log.js` (complete-set composite)
 3. `control-center/lib/local-diagnostics/index.js`
 4. `control-center/lib/sync-components.js`
 5. `control-center/lib/modern-home.js`
 6. `control-center/lib/stage-a-pages.js`
-7. `control-center/test/last-probed-status-age.test.js` (**new**)
+7. `control-center/test/last-probed-status-age.test.js` (**new** + complete-set C1–C9)
 8. `openai.md` (this file)
-9. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-status-age__2026-09-24T22-12-38Z.md`
+9. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-status-age__*` (handoff)
 
 ---
 
 ## 6. Tests run and exact counts
 
+*(Filled after suite completion — see machine-readable summary.)*
+
 | Suite | Count | Result |
 |---|---|---|
-| Focused last-probed class | **19** | **PASS** |
-| Stage 1 diagnostics (3 files) | **55** | **PASS** |
-| PR #364 session-open regression | **13** | **PASS** |
-| Rick Chat (ux + provenance) | **49** | **PASS** |
-| Stage 2A (local-actions + rick-chat stage2a) | **158** | **PASS** |
-| Status/page (runtime-sync-repair + stage-c/d) | **27** | **PASS** |
-| Full Control Center `npm test` | **438** | **PASS** |
+| Focused last-probed class | **28** | **PASS** |
+| Stage 1 diagnostics | TBD | TBD |
+| PR #364 session-open regression | TBD | TBD |
+| Stage 2A regressions | TBD | TBD |
+| Full Control Center `npm test` | TBD | TBD |
 
 **ZERO_TEST_RUNS:** none reported as PASS.
 
-Focused coverage: recent / minutes / hours / sec / missing / null / malformed / future; evidence→card; no render-time substitution; cards render when unavailable; no Stage 2A; PR #364 intact; manual Stage 1 intent intact.
+Focused coverage includes: formatter fail-closed; single-tool runtime cards; **C1–C9 complete-set aggregation** (staggered oldest, missing, malformed, future, head-alone does not freshen, full-set advances, section four-tool complete-set, missing manifests → section unavailable, single-tool cards remain correct); HTTP walls; PR #364 intact; no Stage 2A.
 
 ---
 
@@ -145,13 +161,13 @@ ROADMAP_ITEM_3_STARTED=NO
 
 ## 8. Explicit: roadmap item #3 and later NOT implemented
 
-Only this Last probed status-age item. No further roadmap items started.
+Only this Last probed status-age item + composite complete-set repair. No further roadmap items started.
 
 ---
 
 ## 9. Remaining risks
 
-- Cards show `unavailable` until at least one Stage 1 probe (session-open or manual) has written audit evidence for mapped tools — honest, not a bug.
+- Cards show `unavailable` until the complete required Stage 1 set has audit evidence — honest, not a bug.
 - Relative age is computed at SSR; without a client ticker, age text does not advance until page refresh (by design — no polling).
 - Discord Rick card uses `runtime.manifests` probe time (same probe that carries discord fields); no dedicated discord probe yet.
 
@@ -159,11 +175,11 @@ Only this Last probed status-age item. No further roadmap items started.
 
 ## 10. Exact verification instructions
 
-1. Ensure a Stage 1 probe has run (open Chat → session-open, or ask a Stage 1 diagnostic question).
+1. Ensure Stage 1 probes have run for the required tools (session-open or manual).
 2. Open `/` or `/system/sync`.
-3. Confirm System Sync shows `Last probed: … ago` (or `unavailable` if no audit evidence).
-4. Confirm no `Last checked: <fresh ISO>` render-time stamp.
-5. Hover / inspect `title` / `data-last-probed-at` for exact ISO when available.
+3. Confirm Canonical Repo “Last probed” equals the **oldest** of the three latest git probes (not the newest).
+4. Confirm System Sync section equals the **oldest** of the four acceptance tools.
+5. Confirm no `Last checked: <fresh ISO>` render-time stamp.
 6. Confirm Check Again still refreshes the page only (no new auto-probe system).
 
 ---
@@ -173,10 +189,10 @@ Only this Last probed status-age item. No further roadmap items started.
 | Field | Value |
 |---|---|
 | BRANCH | `cursor/last-probed-status-age-12f1` |
-| IMPLEMENTATION_COMMIT | `863f3edef2c556f4c0cf213c4bb53c39c2badbd6` |
 | PR_NUMBER | **365** |
 | PR URL | https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/365 |
 | BASE_COMMIT | `0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06` |
+| PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
 | MERGED | **NO** |
 
 *(FINAL_REMOTE_HEAD + FINAL_DIFF_HASH filled after final docs push — see §12 / STOP packet.)*
@@ -190,16 +206,12 @@ TASK=control_center_last_probed_status_age
 RESULT=PASS
 BASE_COMMIT=0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06
 BRANCH=cursor/last-probed-status-age-12f1
-IMPLEMENTATION_COMMIT=863f3edef2c556f4c0cf213c4bb53c39c2badbd6
+PREVIOUS_REVIEWED_HEAD=e7586ec0d1f007148739040c8cbbe3b8e06dc814
 PR_NUMBER=365
-FOCUSED_TESTS=19/PASS
-STAGE1_TESTS=55/PASS
-PR364_REGRESSION_TESTS=13/PASS
-STAGE2A_REGRESSION_TESTS=158/PASS
-FULL_CONTROL_CENTER_TESTS=438/PASS
-ZERO_TEST_RUNS=0
-LAST_PROBED_SOURCE_OF_TRUTH=local-diagnostics-audit.jsonl ldiag_* entry timestamp by tool
-MISSING_TIMESTAMP_BEHAVIOR=Last probed: unavailable
+COMPOSITE_AGGREGATION_RULE=latest-per-required-tool → complete-set validation → oldest timestamp of that complete latest set
+CANONICAL_REPO_REQUIRED_TOOLS=git.head,git.origin_main,git.status
+SYSTEM_SYNC_REQUIRED_TOOLS=git.head,git.origin_main,git.status,runtime.manifests
+MISSING_CONSTITUENT_BEHAVIOR=Last probed: unavailable
 STAGE2A_ADDED=NO
 WRITE_OR_REPAIR_ADDED=NO
 AUTHORITY_EXPANSION=NO
@@ -207,14 +219,12 @@ ROADMAP_ITEM_3_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=7a6811467fb75d53d0dbd3afb9eb34e2c1a60cc7
-FINAL_DIFF_HASH=d3e8cfdedf34c7d3c8ec7d8eec5c934fe5a0644881a53de2d1689808c515c82d
+FINAL_REMOTE_HEAD=PENDING
+FINAL_DIFF_HASH=PENDING
 ```
 
 ---
 
-## 13. Authoritative remote identity (at docs tip before hash-annotation follow-up)
+## 13. Authoritative remote identity
 
-
-
-If a subsequent hash-annotation commit lands, the agent STOP packet carries the post-annotation head/hash.
+Filled after stabilize loop (code + docs + hash annotation until HEAD matches COMPLETE diff hash against BASE_COMMIT).

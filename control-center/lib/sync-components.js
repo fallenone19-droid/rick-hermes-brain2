@@ -8,7 +8,7 @@ import {
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
 } from "./nav.js";
 import {
-  latestDiagnosticObservation,
+  completeSetCompositeObservation,
   latestObservationForSyncComponent,
   SYNC_SECTION_PROBE_TOOLS,
 } from "./local-diagnostics/audit-log.js";
@@ -153,10 +153,10 @@ export function buildSyncRepairView(opts = {}) {
 
   let sectionObs = null;
   try {
-    sectionObs = latestDiagnosticObservation({
-      ...auditOpts,
-      toolNames: [...SYNC_SECTION_PROBE_TOOLS],
-    });
+    sectionObs = completeSetCompositeObservation(
+      [...SYNC_SECTION_PROBE_TOOLS],
+      auditOpts,
+    );
   } catch {
     sectionObs = null;
   }

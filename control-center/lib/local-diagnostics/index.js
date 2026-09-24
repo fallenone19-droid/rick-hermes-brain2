@@ -25,6 +25,7 @@ export { listAliasNames, buildPathConfig };
 export { readDiagnosticAuditTail } from "./audit-log.js";
 export {
   latestDiagnosticObservation,
+  completeSetCompositeObservation,
   latestObservationForSyncComponent,
   SYNC_COMPONENT_PROBE_TOOLS,
   SYNC_SECTION_PROBE_TOOLS,

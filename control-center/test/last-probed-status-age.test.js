@@ -18,8 +18,10 @@ import {
 } from "../lib/observation-age.js";
 import {
   latestDiagnosticObservation,
+  completeSetCompositeObservation,
   latestObservationForSyncComponent,
   SYNC_COMPONENT_PROBE_TOOLS,
+  SYNC_SECTION_PROBE_TOOLS,
   AUDIT_FILENAME,
 } from "../lib/local-diagnostics/audit-log.js";
 import {
@@ -36,6 +38,10 @@ const SYNC_JS = fs.readFileSync(path.join(ROOT, "lib/sync-components.js"), "utf8
 const AGE_JS = fs.readFileSync(path.join(ROOT, "lib/observation-age.js"), "utf8");
 const HOME_JS = fs.readFileSync(path.join(ROOT, "lib/modern-home.js"), "utf8");
 const PAGES_JS = fs.readFileSync(path.join(ROOT, "lib/stage-a-pages.js"), "utf8");
+const AUDIT_JS = fs.readFileSync(
+  path.join(ROOT, "lib/local-diagnostics/audit-log.js"),
+  "utf8",
+);
 
 const NOW = Date.parse("2026-09-24T21:00:00.000Z");
 
@@ -72,6 +78,44 @@ function writeAuditEntry(partial) {
   fs.mkdirSync(path.dirname(AUDIT_FILE), { recursive: true });
   fs.appendFileSync(AUDIT_FILE, JSON.stringify(entry) + "\n", "utf8");
   return entry;
+}
+
+function writeCanonicalRepoSet({ headMsAgo, originMsAgo, statusMsAgo }) {
+  const headTs = new Date(NOW - headMsAgo).toISOString();
+  const originTs = new Date(NOW - originMsAgo).toISOString();
+  const statusTs = new Date(NOW - statusMsAgo).toISOString();
+  writeAuditEntry({
+    timestamp: headTs,
+    toolName: "git.head",
+    requestId: "ldiag_head_aabbccddeeff",
+  });
+  writeAuditEntry({
+    timestamp: originTs,
+    toolName: "git.origin_main",
+    requestId: "ldiag_origin_112233445566",
+  });
+  writeAuditEntry({
+    timestamp: statusTs,
+    toolName: "git.status",
+    requestId: "ldiag_status_77889900aabb",
+  });
+  return { headTs, originTs, statusTs };
+}
+
+function writeFullAcceptanceSet({
+  headMsAgo,
+  originMsAgo,
+  statusMsAgo,
+  manifestsMsAgo,
+}) {
+  const git = writeCanonicalRepoSet({ headMsAgo, originMsAgo, statusMsAgo });
+  const manTs = new Date(NOW - manifestsMsAgo).toISOString();
+  writeAuditEntry({
+    timestamp: manTs,
+    toolName: "runtime.manifests",
+    requestId: "ldiag_man_ccddeeff0011",
+  });
+  return { ...git, manTs };
 }
 
 describe("observation-age formatter (class)", () => {
@@ -126,35 +170,13 @@ describe("audit observation metadata → status cards", () => {
   beforeEach(() => setupDataDir());
   afterEach(() => teardownDataDir());
 
-  it("8. evidence metadata reaches the appropriate card", () => {
-    const gitTs = new Date(NOW - 3 * 60 * 1000).toISOString();
+  it("8. single-tool runtime cards receive runtime.manifests evidence", () => {
     const manTs = new Date(NOW - 10 * 60 * 1000).toISOString();
-    writeAuditEntry({
-      timestamp: gitTs,
-      toolName: "git.head",
-      requestId: "ldiag_head_aabbccddeeff",
-    });
     writeAuditEntry({
       timestamp: manTs,
       toolName: "runtime.manifests",
       requestId: "ldiag_man_112233445566",
     });
-
-    const head = latestDiagnosticObservation({
-      toolName: "git.head",
-      auditFile: AUDIT_FILE,
-      now: NOW,
-    });
-    assert.ok(head);
-    assert.equal(head.timestamp, gitTs);
-    assert.equal(head.requestId, "ldiag_head_aabbccddeeff");
-
-    const canon = latestObservationForSyncComponent("canonical_repo", {
-      auditFile: AUDIT_FILE,
-      now: NOW,
-    });
-    assert.ok(canon);
-    assert.equal(canon.timestamp, gitTs);
 
     const win = latestObservationForSyncComponent("windows_runtime", {
       auditFile: AUDIT_FILE,
@@ -164,15 +186,21 @@ describe("audit observation metadata → status cards", () => {
     assert.equal(win.timestamp, manTs);
 
     const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
-    const cRepo = view.components.find((c) => c.id === "canonical_repo");
     const cWin = view.components.find((c) => c.id === "windows_runtime");
-    assert.equal(cRepo.lastProbedAt, gitTs);
-    assert.equal(cRepo.lastProbedLabel, "Last probed: 3 min ago");
-    assert.equal(cRepo.lastProbeRequestId, "ldiag_head_aabbccddeeff");
+    const cHermes = view.components.find((c) => c.id === "hermes");
+    const cCc = view.components.find((c) => c.id === "control_center");
+    const cDiscord = view.components.find((c) => c.id === "discord_rick");
     assert.equal(cWin.lastProbedAt, manTs);
     assert.equal(cWin.lastProbedLabel, "Last probed: 10 min ago");
-    assert.equal(view.lastProbedAt, gitTs); // newest among section tools
-    assert.equal(view.lastProbedLabel, "Last probed: 3 min ago");
+    assert.equal(cHermes.lastProbedAt, manTs);
+    assert.equal(cCc.lastProbedAt, manTs);
+    assert.equal(cDiscord.lastProbedAt, manTs);
+    // Incomplete git set → Canonical Repo + section unavailable
+    const cRepo = view.components.find((c) => c.id === "canonical_repo");
+    assert.equal(cRepo.lastProbedAt, null);
+    assert.equal(cRepo.lastProbedLabel, "Last probed: unavailable");
+    assert.equal(view.lastProbedAt, null);
+    assert.equal(view.lastProbedLabel, "Last probed: unavailable");
   });
 
   it("9. card render does not substitute render time for probe time", () => {
@@ -181,6 +209,8 @@ describe("audit observation metadata → status cards", () => {
     assert.doesNotMatch(PAGES_JS, /Last checked:/);
     assert.match(HOME_JS, /Last probed|lastProbedLabel|probe-age/);
     assert.doesNotMatch(HOME_JS, /Checked \$\{escapeHtml\(checkTs\)\}/);
+    assert.match(AUDIT_JS, /completeSetCompositeObservation/);
+    assert.match(AUDIT_JS, /OLDEST|oldest|MINIMUM|minimum/i);
 
     const beforeRender = Date.now();
     const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
@@ -238,7 +268,7 @@ describe("audit observation metadata → status cards", () => {
     assert.equal(c.lastProbeRequestId, null);
   });
 
-  it("latestDiagnosticObservation ignores non-ldiag and parse errors", () => {
+  it("latestDiagnosticObservation ignores non-ldiag and parse errors (single tool)", () => {
     fs.appendFileSync(
       AUDIT_FILE,
       JSON.stringify({
@@ -250,16 +280,16 @@ describe("audit observation metadata → status cards", () => {
     fs.appendFileSync(AUDIT_FILE, "{not json\n");
     writeAuditEntry({
       timestamp: new Date(NOW - 30_000).toISOString(),
-      toolName: "git.status",
-      requestId: "ldiag_status_ok123456",
+      toolName: "git.head",
+      requestId: "ldiag_head_ok123456789a",
     });
     const obs = latestDiagnosticObservation({
-      toolNames: ["git.head", "git.status"],
+      toolName: "git.head",
       auditFile: AUDIT_FILE,
       now: NOW,
     });
     assert.ok(obs);
-    assert.equal(obs.toolName, "git.status");
+    assert.equal(obs.toolName, "git.head");
     assert.match(obs.requestId, /^ldiag_/);
   });
 
@@ -272,6 +302,223 @@ describe("audit observation metadata → status cards", () => {
     assert.deepEqual(SYNC_COMPONENT_PROBE_TOOLS.windows_runtime, [
       "runtime.manifests",
     ]);
+    assert.deepEqual([...SYNC_SECTION_PROBE_TOOLS], [
+      "git.head",
+      "git.origin_main",
+      "git.status",
+      "runtime.manifests",
+    ]);
+  });
+});
+
+describe("complete-set composite Last probed aggregation", () => {
+  beforeEach(() => setupDataDir());
+  afterEach(() => teardownDataDir());
+
+  it("C1. staggered Canonical Repo probes → composite = oldest of latest-per-tool", () => {
+    // head 1 min, origin 1 min, status 30 min → composite limited by status
+    const { statusTs } = writeCanonicalRepoSet({
+      headMsAgo: 60_000,
+      originMsAgo: 60_000,
+      statusMsAgo: 30 * 60_000,
+    });
+    const canon = latestObservationForSyncComponent("canonical_repo", {
+      auditFile: AUDIT_FILE,
+      now: NOW,
+    });
+    assert.ok(canon);
+    assert.equal(canon.timestamp, statusTs);
+    assert.equal(canon.toolName, "git.status");
+    assert.equal(canon.requestId, "ldiag_status_77889900aabb");
+
+    const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
+    const cRepo = view.components.find((c) => c.id === "canonical_repo");
+    assert.equal(cRepo.lastProbedAt, statusTs);
+    assert.equal(cRepo.lastProbedLabel, "Last probed: 30 min ago");
+    assert.equal(cRepo.lastProbeRequestId, "ldiag_status_77889900aabb");
+    assert.equal(cRepo.lastProbeToolName, "git.status");
+  });
+
+  it("C2. one Canonical Repo required probe missing → unavailable", () => {
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.head",
+      requestId: "ldiag_head_only11111111",
+    });
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.origin_main",
+      requestId: "ldiag_origin_only222222",
+    });
+    // git.status missing
+    const canon = latestObservationForSyncComponent("canonical_repo", {
+      auditFile: AUDIT_FILE,
+      now: NOW,
+    });
+    assert.equal(canon, null);
+    const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
+    const cRepo = view.components.find((c) => c.id === "canonical_repo");
+    assert.equal(cRepo.lastProbedAt, null);
+    assert.equal(cRepo.lastProbedLabel, "Last probed: unavailable");
+  });
+
+  it("C3. one constituent malformed → unavailable", () => {
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.head",
+      requestId: "ldiag_head_malform_aaaa",
+    });
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.origin_main",
+      requestId: "ldiag_origin_malform_bb",
+    });
+    writeAuditEntry({
+      timestamp: "not-a-real-timestamp",
+      toolName: "git.status",
+      requestId: "ldiag_status_malform_cc",
+    });
+    const canon = completeSetCompositeObservation(
+      ["git.head", "git.origin_main", "git.status"],
+      { auditFile: AUDIT_FILE, now: NOW },
+    );
+    assert.equal(canon, null);
+  });
+
+  it("C4. one constituent impossible-future → unavailable", () => {
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.head",
+      requestId: "ldiag_head_future_aaaaaa",
+    });
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.origin_main",
+      requestId: "ldiag_origin_future_bbbb",
+    });
+    writeAuditEntry({
+      timestamp: new Date(NOW + FUTURE_SKEW_MS + 120_000).toISOString(),
+      toolName: "git.status",
+      requestId: "ldiag_status_future_cccc",
+    });
+    const canon = completeSetCompositeObservation(
+      ["git.head", "git.origin_main", "git.status"],
+      { auditFile: AUDIT_FILE, now: NOW },
+    );
+    assert.equal(canon, null);
+  });
+
+  it("C5. new git.head alone does NOT freshen Canonical Repo while peers remain older", () => {
+    writeCanonicalRepoSet({
+      headMsAgo: 30 * 60_000,
+      originMsAgo: 30 * 60_000,
+      statusMsAgo: 30 * 60_000,
+    });
+    // Fresh head only — must NOT advance composite past the older peers
+    writeAuditEntry({
+      timestamp: new Date(NOW - 60_000).toISOString(),
+      toolName: "git.head",
+      requestId: "ldiag_head_fresh_only111",
+    });
+    const canon = latestObservationForSyncComponent("canonical_repo", {
+      auditFile: AUDIT_FILE,
+      now: NOW,
+    });
+    assert.ok(canon);
+    assert.equal(
+      formatRelativeProbeAge(canon.timestamp, { now: NOW }),
+      "30 min ago",
+    );
+    assert.notEqual(canon.toolName, "git.head");
+    assert.match(canon.toolName, /git\.(origin_main|status)/);
+  });
+
+  it("C6. after all three receive newer observations → freshness = oldest of new set", () => {
+    writeCanonicalRepoSet({
+      headMsAgo: 60 * 60_000,
+      originMsAgo: 60 * 60_000,
+      statusMsAgo: 60 * 60_000,
+    });
+    const newer = writeCanonicalRepoSet({
+      headMsAgo: 2 * 60_000,
+      originMsAgo: 5 * 60_000,
+      statusMsAgo: 8 * 60_000,
+    });
+    const canon = latestObservationForSyncComponent("canonical_repo", {
+      auditFile: AUDIT_FILE,
+      now: NOW,
+    });
+    assert.ok(canon);
+    assert.equal(canon.timestamp, newer.statusTs);
+    assert.equal(
+      formatRelativeProbeAge(canon.timestamp, { now: NOW }),
+      "8 min ago",
+    );
+    assert.equal(canon.toolName, "git.status");
+  });
+
+  it("C7. System Sync section uses complete-set across four acceptance tools", () => {
+    const set = writeFullAcceptanceSet({
+      headMsAgo: 60_000,
+      originMsAgo: 2 * 60_000,
+      statusMsAgo: 3 * 60_000,
+      manifestsMsAgo: 12 * 60_000,
+    });
+    const section = completeSetCompositeObservation(
+      [...SYNC_SECTION_PROBE_TOOLS],
+      { auditFile: AUDIT_FILE, now: NOW },
+    );
+    assert.ok(section);
+    assert.equal(section.timestamp, set.manTs);
+    assert.equal(section.toolName, "runtime.manifests");
+
+    const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
+    assert.equal(view.lastProbedAt, set.manTs);
+    assert.equal(view.lastProbedLabel, "Last probed: 12 min ago");
+    // Canonical Repo limited by its own oldest (status 3 min), not manifests
+    const cRepo = view.components.find((c) => c.id === "canonical_repo");
+    assert.equal(cRepo.lastProbedAt, set.statusTs);
+    assert.equal(cRepo.lastProbedLabel, "Last probed: 3 min ago");
+  });
+
+  it("C8. missing runtime.manifests makes System Sync unavailable despite complete git set", () => {
+    writeCanonicalRepoSet({
+      headMsAgo: 60_000,
+      originMsAgo: 60_000,
+      statusMsAgo: 60_000,
+    });
+    const section = completeSetCompositeObservation(
+      [...SYNC_SECTION_PROBE_TOOLS],
+      { auditFile: AUDIT_FILE, now: NOW },
+    );
+    assert.equal(section, null);
+    const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
+    assert.equal(view.lastProbedAt, null);
+    assert.equal(view.lastProbedLabel, "Last probed: unavailable");
+    // Canonical Repo still complete
+    const cRepo = view.components.find((c) => c.id === "canonical_repo");
+    assert.ok(cRepo.lastProbedAt);
+    assert.equal(cRepo.lastProbedLabel, "Last probed: 1 min ago");
+  });
+
+  it("C9. single-tool runtime cards remain correct with complete-set section", () => {
+    const set = writeFullAcceptanceSet({
+      headMsAgo: 4 * 60_000,
+      originMsAgo: 5 * 60_000,
+      statusMsAgo: 6 * 60_000,
+      manifestsMsAgo: 2 * 60_000,
+    });
+    const view = buildSyncRepairView({ auditFile: AUDIT_FILE, now: NOW });
+    for (const id of [
+      "windows_runtime",
+      "hermes",
+      "control_center",
+      "discord_rick",
+    ]) {
+      const c = view.components.find((x) => x.id === id);
+      assert.equal(c.lastProbedAt, set.manTs);
+      assert.equal(c.lastProbedLabel, "Last probed: 2 min ago");
+    }
   });
 });
 
@@ -281,21 +528,32 @@ describe("Last probed HTTP + walls", () => {
       const { cookie } = await login(base);
       const headers = { cookie };
       const auditFile = path.join(dataDir, AUDIT_FILENAME);
-      const probeTs = new Date(Date.now() - 120_000).toISOString();
+      const now = Date.now();
+      const headTs = new Date(now - 60_000).toISOString();
+      const originTs = new Date(now - 120_000).toISOString();
+      const statusTs = new Date(now - 180_000).toISOString();
+      const manTs = new Date(now - 240_000).toISOString();
       fs.mkdirSync(path.dirname(auditFile), { recursive: true });
-      fs.appendFileSync(
-        auditFile,
-        JSON.stringify({
-          timestamp: probeTs,
-          requestId: "ldiag_http_aabbccddeeff",
-          toolName: "git.head",
-          resultStatus: "OBSERVED",
-          durationMs: 1,
-          bytesReturned: 0,
-          redactionApplied: "NO",
-          errorCode: null,
-        }) + "\n",
-      );
+      for (const [toolName, timestamp, requestId] of [
+        ["git.head", headTs, "ldiag_http_head_aabbccdd"],
+        ["git.origin_main", originTs, "ldiag_http_origin_eeff"],
+        ["git.status", statusTs, "ldiag_http_status_1122"],
+        ["runtime.manifests", manTs, "ldiag_http_man_33445566"],
+      ]) {
+        fs.appendFileSync(
+          auditFile,
+          JSON.stringify({
+            timestamp,
+            requestId,
+            toolName,
+            resultStatus: "OBSERVED",
+            durationMs: 1,
+            bytesReturned: 0,
+            redactionApplied: "NO",
+            errorCode: null,
+          }) + "\n",
+        );
+      }
 
       const sync = await httpRequest(base, "GET", "/system/sync", { headers });
       assert.equal(sync.status, 200);
@@ -303,8 +561,12 @@ describe("Last probed HTTP + walls", () => {
       assert.doesNotMatch(sync.body, /Last checked:/);
       assert.match(sync.body, /probe-age/);
       assert.match(sync.body, /data-last-probed-at=/);
-      // Exact probe ISO may appear as title/data attr — must not invent a newer one.
-      assert.match(sync.body, new RegExp(probeTs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      // Section limited by oldest (manifests); must include that ISO
+      assert.match(
+        sync.body,
+        new RegExp(manTs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      );
+      assert.doesNotMatch(sync.body, /Last probed: unavailable/);
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
