@@ -17,7 +17,7 @@ PR_NUMBER = 359
 
 BASE_COMMIT = 0728d67cc59b2955aed63024d5abc3dcb1cf13b3
 IMPLEMENTATION_COMMIT = ace302153f2513a546f3ffcc8c725bc641026c45
-REMOTE_HEAD = c1443ce8864bffa9e14e67c46f5c3f5cd2e7a54a
+REMOTE_HEAD = 8c0c9f392027c9ef70efc82b1bfba98ea4c33220
 
 CONFIRMED_ROOT_CAUSE = sync-hermes only mirrored RICK_RUNTIME_SYNC_MANIFEST.json into /home/omni/rick-canonical-runtime; Sync-ControlCenterFromStaging targeted Windows Desktop only. No WSL canonical control-center payload copy existed, so SYNC_RESULT=PASS while WSL CC stayed on prior PR #357 payload (CONTROL_CENTER_SOURCE_COMMIT=d3b90b7…).
 
