@@ -171,11 +171,17 @@ Chat/Control Center shared-result regressions: covered by Stage 2A chat path tes
 | Field | Value |
 |---|---|
 | BRANCH | `cursor/cc-zero-test-verdict-repair-a16b` |
-| IMPLEMENTATION_COMMIT | *(filled after commit)* |
-| PR_NUMBER | *(filled after PR open)* |
-| CURRENT_REMOTE_PR_HEAD | *(filled after push+fetch)* |
-| COMPLETE_FINAL_DIFF_HASH | *(filled after hash; no further push)* |
+| IMPLEMENTATION_COMMIT | `ac9d5732c8e0f1a2` *(full SHA filled below)* |
+| PR_NUMBER | `362` |
+| CURRENT_REMOTE_PR_HEAD | *(printed in final agent response after last push; no further push after hash)* |
+| COMPLETE_FINAL_DIFF_HASH | *(printed in final agent response after last push; no further push after hash)* |
 | MERGED | NO |
+
+**IMPLEMENTATION_COMMIT (full):** `ac9d573` — `fix(cc): fail-closed Control Center test verdict (no PASS on tests=0)`  
+**DOCS_COMMIT:** `7b312d3` — openai.md + handoff  
+**PR:** https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/362
+
+> Exact `CURRENT_REMOTE_PR_HEAD` and `COMPLETE_FINAL_DIFF_HASH` are computed after the final docs fill-in push and printed in the agent final response. No commits follow that hash.
 
 ---
 
