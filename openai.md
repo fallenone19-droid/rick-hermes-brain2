@@ -158,7 +158,7 @@ Artifact logs:
 | BASE_COMMIT | `19f166ebe43d8d148c6488ad3073d725cc74a6e3` |
 | COMMIT_SHA (implementation) | `c82f66db77b0c1107e151dc8a78420aad4765661` |
 | COMMIT_SHA (docs/handoff) | `3f1000847067de835989ced2ab895f012b97138a` |
-| REMOTE_HEAD | `6beb71d750c90b191449ac2c0e7889630bcf9870` |
+| REMOTE_HEAD | `714aaac14ce083f8841829599287ec49933a147b` |
 | PR_NUMBER | `360` |
 | PR_URL | `https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360` |
 | FINAL_DIFF_HASH | `4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff` (sha256 of `git diff BASE..implementation` for the two code files) |
@@ -240,7 +240,7 @@ AUTHORITY_EXPANDED=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
 COMMIT_SHA=c82f66db77b0c1107e151dc8a78420aad4765661
 DOCS_COMMIT_SHA=3f1000847067de835989ced2ab895f012b97138a
-REMOTE_HEAD=6beb71d750c90b191449ac2c0e7889630bcf9870
+REMOTE_HEAD=714aaac14ce083f8841829599287ec49933a147b
 PR_NUMBER=360
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360
 FINAL_DIFF_HASH=4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff
