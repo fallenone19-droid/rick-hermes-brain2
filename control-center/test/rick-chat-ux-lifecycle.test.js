@@ -313,4 +313,75 @@ ARBITRARY_TEST_COMMAND = NO`;
       assert.doesNotMatch(sent.json.reply?.content || "", /sk-[A-Za-z0-9]{10,}/);
     });
   });
+
+  it("ASYNC /api/chat: historical action reference + prohibition → NO Stage 2A execution (2A.5)", async () => {
+    await withTestServer(async ({ base }) => {
+      const { cookie } = await login(base);
+      const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
+      const csrf = extractCsrf(page.body);
+      const prompt = `Use only your Stage 1 read-only local diagnostics.
+
+The previous action was:
+
+powershell.run_control_center_tests
+
+Do not execute the tests again.
+Do not run any Stage 2A action.`;
+      const sent = await httpRequest(base, "POST", "/api/chat", {
+        headers: {
+          cookie,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ csrf, message: prompt }),
+      });
+      assert.equal(sent.status, 200);
+      assert.equal(sent.json.grantsSensitiveAuthority, false);
+      assert.notEqual(sent.json.localAction, true);
+      assert.notEqual(sent.json.routeKind, "localAction");
+      const content = sent.json.reply?.content || "";
+      assert.doesNotMatch(content, /Local action broker \(Stage 2A\)/);
+      assert.doesNotMatch(content, /ACTION_ID = powershell\.run_control_center_tests/);
+    });
+  });
+
+  it("ASYNC /api/chat: positive Stage 2A execute still routes SAFE_LOCAL (2A.5)", async () => {
+    await withTestServer(async ({ base }) => {
+      const { cookie } = await login(base);
+      const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
+      const csrf = extractCsrf(page.body);
+      const prompt = `Use your Stage 2A LOCAL ACTION BROKER.
+
+Execute only the registered action:
+
+actionId = powershell.run_control_center_tests
+
+There are no parameters for this action.
+
+Do not run any other action.
+Do not use arbitrary PowerShell or shell.`;
+      const sent = await httpRequest(base, "POST", "/api/chat", {
+        headers: {
+          cookie,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ csrf, message: prompt }),
+      });
+      assert.equal(sent.status, 200);
+      assert.equal(sent.json.grantsSensitiveAuthority, false);
+      assert.notEqual(sent.json.routeKind, "sensitiveBlocked");
+      const content = sent.json.reply?.content || "";
+      assert.doesNotMatch(content, /UNKNOWN_PARAM|unrestricted_shell/);
+      // Broker path (may execute or fail closed on runner env) — not silent skip.
+      assert.ok(
+        sent.json.localAction === true ||
+          /Local action broker|ACTION_ID = powershell\.run_control_center_tests|SAFE_LOCAL_OPERATION|LOCAL_ACTION/i.test(
+            content,
+          ),
+        `expected Stage 2A route: ${content.slice(0, 240)}`,
+      );
+      if (/AUTHORITY_CLASS\s*=/.test(content)) {
+        assert.match(content, /AUTHORITY_CLASS = SAFE_LOCAL_OPERATION/);
+      }
+    });
+  });
 });
