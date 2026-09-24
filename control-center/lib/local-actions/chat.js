@@ -81,8 +81,89 @@ export function hasExplicitLocalActionExecutionProhibition(text) {
 }
 
 /**
+ * Line containing index (for quote / attribution checks).
+ * @param {string} text
+ * @param {number} index
+ */
+function lineContainingAt(text, index) {
+  const start = text.lastIndexOf("\n", Math.max(0, index - 1)) + 1;
+  let end = text.indexOf("\n", index);
+  if (end < 0) end = text.length;
+  return text.slice(start, end);
+}
+
+/**
+ * True when a positive-intent match sits in quoted / attributed / educational
+ * non-execution discourse (same line or local attribution window).
+ * Does NOT create a document-level "historical" bypass for bare imperatives.
+ *
+ * @param {string} text
+ * @param {number} matchIndex
+ */
+function positiveIntentMatchIsNonClaim(text, matchIndex) {
+  const line = lineContainingAt(text, matchIndex);
+  if (/^\s*[>"'`]/.test(line)) return true;
+  const before = text.slice(Math.max(0, matchIndex - 140), matchIndex);
+  if (
+    /\b(?:prior|previous|old|past|earlier)\s+(?:report|audit|evidence|reply|message)\b/i.test(
+      before,
+    ) &&
+    /\b(?:said|stated|showed|reported|quoted|read)\b/i.test(before)
+  ) {
+    return true;
+  }
+  // Question / explain framing directed at the actionId (no imperative execute).
+  if (
+    /^\s*(?:what|why|how|when|where)\b/i.test(line) ||
+    /\b(?:explain|describ(?:e|es|ing)|discuss(?:ing)?|document(?:ing)?)\b/i.test(
+      line,
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Find regex matches with indices.
+ * @param {string} text
+ * @param {RegExp} re
+ * @returns {{ index: number, text: string }[]}
+ */
+function findIntentMatches(text, re) {
+  const flags = re.flags.includes("g") ? re.flags : `${re.flags}g`;
+  const global = new RegExp(re.source, flags);
+  const out = [];
+  let m;
+  while ((m = global.exec(text)) !== null) {
+    out.push({ index: m.index, text: m[0] });
+    if (m[0].length === 0) global.lastIndex += 1;
+  }
+  return out;
+}
+
+/**
+ * Affirmative execution verb directed at an action / actionId.
+ * Class-level grammar — not a list of literal prompts.
+ *
+ * Recognizes clear equivalents of:
+ *   Run the approved Control Center test action using powershell.…
+ *   Run / Execute / Invoke / Call powershell.…
+ *   Please run this action: powershell.…
+ *   Use powershell.… to run the tests
+ * plus existing actionId= / Stage 2A / broker framing.
+ *
+ * @param {string} text
+ * @param {number} matchIndex
+ */
+function affirmativeExecutionVerbIsNegated(text, matchIndex) {
+  return naturalLanguageRunIsNegated(text, matchIndex);
+}
+
+/**
  * Clear positive Stage 2A execution intent (not mere historical reference).
- * Fail closed when absent.
+ * Fail closed when absent. Explicit prohibitions are evaluated by callers
+ * (matchLocalActionIntent) before this helper.
  *
  * @param {string} text
  * @returns {boolean}
@@ -91,19 +172,54 @@ export function hasPositiveLocalActionExecutionIntent(text) {
   const t = String(text || "");
   if (!t.trim()) return false;
 
-  // Structured broker assignment: actionId = powershell.…
-  if (/\bactionId\s*=\s*powershell\.[a-z][a-z0-9_]*\b/i.test(t)) {
-    return true;
-  }
+  /** @type {{ id: string, re: RegExp }[]} */
+  const POSITIVE_INTENT_RES = [
+    // Structured broker assignment: actionId = powershell.…
+    {
+      id: "action_id_assignment",
+      re: /\bactionId\s*=\s*powershell\.[a-z][a-z0-9_]*\b/i,
+    },
+    // Stage 2A / broker framing (existing class).
+    {
+      id: "use_stage_2a",
+      re: /\buse\s+(?:your\s+)?stage\s*2a\b/i,
+    },
+    {
+      id: "local_action_broker",
+      re: /\blocal\s+action\s+broker\b/i,
+    },
+    // Verb + optional fillers + exact actionId
+    // (Run powershell.X / Execute the approved action powershell.X /
+    //  Please run this action: powershell.X / Call powershell.X / …)
+    {
+      id: "verb_toward_action_id",
+      re: /\b(?:please\s+)?(?:run|execute|invoke|call)(?:\s+(?:the|this|an?|only|approved|registered|control\s+center|cc|test|action|using|via))*\s*:?\s*powershell\.[a-z][a-z0-9_]*\b/i,
+    },
+    // Verb + … action (ID already present elsewhere in the message)
+    // (Run the approved Control Center test action using …)
+    {
+      id: "verb_toward_action_noun",
+      re: /\b(?:please\s+)?(?:run|execute|invoke|call)\s+(?:(?:the|this|an?|only|approved|registered|control\s+center|cc|test)\s+)*(?:registered\s+)?action\b/i,
+    },
+    // Use <actionId> to run/execute/…
+    {
+      id: "use_action_id_to_run",
+      re: /\buse\s+powershell\.[a-z][a-z0-9_]*\s+to\s+(?:run|execute|invoke|call)\b/i,
+    },
+    // Legacy bare "execute" (kept for Stage 2A.5 positive prompts).
+    {
+      id: "bare_execute",
+      re: /\bexecute\b/i,
+    },
+  ];
 
-  // Explicit execute / run-the-registered-action framing.
-  if (
-    /\bexecute\b/i.test(t) ||
-    /\brun\s+(?:only\s+)?(?:the\s+)?(?:registered\s+)?action\b/i.test(t) ||
-    /\buse\s+(?:your\s+)?stage\s*2a\b/i.test(t) ||
-    /\blocal\s+action\s+broker\b/i.test(t)
-  ) {
-    return true;
+  for (const { re } of POSITIVE_INTENT_RES) {
+    const matches = findIntentMatches(t, re);
+    for (const match of matches) {
+      if (affirmativeExecutionVerbIsNegated(t, match.index)) continue;
+      if (positiveIntentMatchIsNonClaim(t, match.index)) continue;
+      return true;
+    }
   }
 
   return false;

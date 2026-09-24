@@ -1078,7 +1078,7 @@ export async function sendRickChat(opts) {
     data?.choices?.[0]?.message?.content?.trim() ||
     "(empty model response)";
 
-  // Ordinary LLM route: never present fabricated Stage 1 evidence as truth.
+  // Ordinary LLM route: never present fabricated Stage 1 / Stage 2A evidence as truth.
   const provenance = enforceLlmDiagnosticProvenance(content, {
     routeKind: "llm",
     toolsExecuted: false,
@@ -1096,7 +1096,7 @@ export async function sendRickChat(opts) {
     recordActivity({
       kind: "chat_provenance_block",
       summary:
-        "Rick blocked LLM reply that claimed unverified local diagnostic evidence",
+        "Rick blocked LLM reply that claimed unverified local diagnostic or Stage 2A evidence",
     });
     return finish({
       ok: false,
