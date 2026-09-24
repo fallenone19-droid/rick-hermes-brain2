@@ -2,6 +2,9 @@
  * Rick Chat UX — async send/reply lifecycle (no full-page navigation).
  * Authority, sensitivity, diagnostics, and Stage 2A actions stay on the server
  * via POST /api/chat → sendRickChat. This script only renders UI state.
+ *
+ * Session-open Stage 1 READ-ONLY probes: once-fire POST /api/chat/session-open
+ * (sessionStorage + server cooldown). Not tied to poll/render/message send.
  */
 (function () {
   const form = document.getElementById("rick-chat-form");
@@ -17,9 +20,14 @@
   if (form.getAttribute("data-rick-chat-async") !== "1") return;
 
   const endpoint = form.getAttribute("data-rick-chat-endpoint") || "/api/chat";
+  const sessionOpenEndpoint =
+    form.getAttribute("data-rick-chat-session-open") ||
+    "/api/chat/session-open";
+  const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
   const NEAR_BOTTOM_PX = 96;
   let inFlight = false;
   let stickToBottom = true;
+  let sessionOpenInFlight = false;
 
   function isNearBottom() {
     const gap = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
@@ -96,6 +104,104 @@
   // Initial anchor to newest message (SSR history).
   stickToBottom = true;
   scrollThreadToLatest(true);
+
+  /**
+   * Once per browser tab session: request trusted Stage 1 acceptance probes.
+   * Server enforces cooldown. Does not run on ordinary message send or re-render.
+   * Chat stays usable if the probe fails or is skipped.
+   */
+  function maybeRunSessionOpenDiagnostics() {
+    if (sessionOpenInFlight) return;
+    try {
+      if (
+        typeof sessionStorage !== "undefined" &&
+        sessionStorage.getItem(SESSION_OPEN_STORAGE_KEY) === "1"
+      ) {
+        return;
+      }
+    } catch (_e) {
+      void _e;
+    }
+
+    const csrf = csrfInput.value;
+    if (!csrf) return;
+
+    sessionOpenInFlight = true;
+    fetch(sessionOpenEndpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ csrf: csrf }),
+    })
+      .then(async function (res) {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          void _e;
+          data = null;
+        }
+        // Mark attempted so UI refresh / script re-eval does not loop.
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(SESSION_OPEN_STORAGE_KEY, "1");
+          }
+        } catch (_e2) {
+          void _e2;
+        }
+
+        if (!data || data.skipped) return;
+        const reply = data.reply;
+        if (!reply || !reply.content) return;
+        // Avoid duplicate bubble if SSR already has this message id.
+        if (
+          reply.messageId &&
+          thread.querySelector(
+            '[data-message-id="' + reply.messageId + '"]',
+          )
+        ) {
+          return;
+        }
+        appendBubble({
+          role: "assistant",
+          content: reply.content,
+          messageId: reply.messageId,
+          createdAt: reply.createdAt,
+          error: data.ok === false,
+        });
+        stickToBottom = true;
+        scrollThreadToLatest(true);
+        if (typeof console !== "undefined" && console.info) {
+          console.info("[rick-chat-ux]", {
+            SESSION_OPEN_DIAGNOSTICS: data.skipped
+              ? "skipped"
+              : data.ok === false
+                ? "error"
+                : "ran",
+            routeKind: data.routeKind || null,
+            stage2aExecuted: false,
+          });
+        }
+      })
+      .catch(function () {
+        // Fail soft — Chat remains usable; mark attempted to avoid loops.
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            sessionStorage.setItem(SESSION_OPEN_STORAGE_KEY, "1");
+          }
+        } catch (_e) {
+          void _e;
+        }
+      })
+      .finally(function () {
+        sessionOpenInFlight = false;
+      });
+  }
+
+  maybeRunSessionOpenDiagnostics();
 
   form.addEventListener("submit", function (event) {
     // Async lifecycle — prevent full-page POST navigation / blank flash.

@@ -242,6 +242,12 @@ function insertMessage(threadId, role, content, meta = null) {
     .get(id);
 }
 
+/** Exported for trusted session-open diagnostics (same persist path as sendRickChat). */
+export function insertChatMessage(threadId, role, content, meta = null) {
+  ensureSchema();
+  return insertMessage(threadId, role, content, meta);
+}
+
 function fmtMoney(v) {
   return v == null ? "NO DATA" : String(v);
 }
@@ -632,6 +638,7 @@ export function chatActivityLabelForRoute(routeKind) {
       return "Rick is running the approved action…";
     case "localDiagnostics":
     case "localDiagnosticsError":
+    case "sessionOpenDiagnostics":
       return "Rick is checking that…";
     case "localReport":
       return "Rick is checking that…";

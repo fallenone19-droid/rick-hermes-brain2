@@ -126,6 +126,10 @@ import {
   serializeChatMessage,
   chatActivityLabelForRoute,
 } from "./lib/rick-chat.js";
+import {
+  runChatSessionOpenDiagnostics,
+  CHAT_SESSION_OPEN_ROUTE_KIND,
+} from "./lib/chat-session-open-diagnostics.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -1274,6 +1278,66 @@ const server = http.createServer(async (req, res) => {
         error: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
         fabricated: false,
         grantsSensitiveAuthority: false,
+      });
+    }
+    return;
+  }
+
+  // Chat session-open: once-fire Stage 1 READ-ONLY acceptance probes (trusted path).
+  // Not attached to GET /chat SSR, /api/live polls, or ordinary message sends.
+  if (p === "/api/chat/session-open" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    try {
+      const result = await runChatSessionOpenDiagnostics({
+        force: body && body.force === true,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "CHAT_SESSION_OPEN_DIAGNOSTICS",
+        target: result.reply?.message_id || "session-open",
+        detail: `${result.skipped ? "skipped" : result.ok ? "ran" : "error"}|${result.routeKind || CHAT_SESSION_OPEN_ROUTE_KIND}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      send(res, 200, {
+        ok: result.ok !== false,
+        skipped: !!result.skipped,
+        reason: result.reason || null,
+        chatUsable: result.chatUsable !== false,
+        durationMs: result.durationMs ?? null,
+        routeKind: result.routeKind || CHAT_SESSION_OPEN_ROUTE_KIND,
+        activityLabel: chatActivityLabelForRoute(
+          result.routeKind || CHAT_SESSION_OPEN_ROUTE_KIND,
+        ),
+        reply: serializeChatMessage(result.reply),
+        localDiagnostics: !!result.localDiagnostics,
+        sessionOpen: true,
+        stage2aExecuted: false,
+        writeOrRepair: false,
+        arbitraryShell: false,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        error: result.error ? true : undefined,
+      });
+    } catch (e) {
+      // Fail closed but keep Chat usable — never block session open on probe crash.
+      send(res, 200, {
+        ok: false,
+        skipped: false,
+        chatUsable: true,
+        routeKind: CHAT_SESSION_OPEN_ROUTE_KIND,
+        reply: null,
+        localDiagnostics: false,
+        sessionOpen: true,
+        stage2aExecuted: false,
+        writeOrRepair: false,
+        arbitraryShell: false,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        error: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
       });
     }
     return;

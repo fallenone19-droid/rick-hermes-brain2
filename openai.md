@@ -1,8 +1,8 @@
-# OpenAI Supervisor Handoff — stage2a_chat_routing_and_local_action_provenance_repair
+# OpenAI Supervisor Handoff — chat_session_stage1_auto_probe
 
-**Task:** `stage2a_chat_routing_and_local_action_provenance_repair`  
+**Task:** `chat_session_stage1_auto_probe`  
 **Result:** `PASS`  
-**Generated:** `2026-09-24T20:50:54Z`  
+**Generated:** `2026-09-24T21:32:58Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion
 
@@ -12,22 +12,27 @@ This file is the complete continuation packet for OpenAI. Do not rely on Cursor 
 
 ## 1. Task / bounded scope
 
-**Name:** Repair the complete bounded Stage 2A Chat execution/provenance failure class reproduced on the real installed Rick Control Center.
+**Name:** Auto-run the existing approved Stage 1 READ-ONLY diagnostic probes when a Rick Chat session opens, so the session starts with fresh observed local truth.
 
 **In scope (only):**
-- Exact-ID positive execution-intent classification (Defect A)
-- Ordinary-LLM Stage 2A / `laev_*` provenance fail-closed guard (Defect B)
-- Routing matrix R1–R14, provenance matrix P1–P14, Chat integration regression
-- Stage 2A / Rick Chat / full Control Center regressions
-- Branch + dedicated PR (DO NOT MERGE; do not touch PR #362)
+- Bounded Chat session-open hook
+- Reuse existing Stage 1 acceptance probe path (`runCanonicalRepoAcceptanceProbe`)
+- Genuine `ldiag_*` evidence via normal audit path
+- Trusted OBSERVED session context for Chat
+- Fail-closed behavior; Chat remains usable
+- Duplicate-run prevention
+- Focused + regression tests
+- Branch + dedicated PR (DO NOT MERGE)
 
-**Out of scope:**
-- Zero-test verdict semantics / `test-verdict.js` (PR #362 preserved)
-- Merge, sync, installer, install, real-machine actions
-- BUSINESS_OPERATIONS_GATE / LIVE_AUTHORITY_DECISION_D / AUTHORITY_EXPANSION
-- Discord, Night Shift autonomous merge, secrets, infrastructure, money, publishing
-- The 9 queued Command Center features
-- Stage 2B / arbitrary shell / model-generated PowerShell
+**Out of scope / NOT implemented:**
+- Roadmap item #2 (“Last probed” timestamp / status-card UI)
+- Stage 2A actions / writes / repairs / sync / pull / merge
+- Arbitrary shell / PowerShell / model-generated commands
+- BOG / Decision D / authority expansion
+- Hourly unattended polling / recurring timers
+- Second diagnostic system
+- Merge, sync, installer, real-machine actions
+- Revisit of PR #362 / #363 repairs (no regression found)
 
 ---
 
@@ -36,298 +41,249 @@ This file is the complete continuation packet for OpenAI. Do not rely on Cursor 
 | Field | Value |
 |---|---|
 | Starting branch | `main` |
-| BASE_COMMIT (verified canonical) | `37162f43b968c29ccc15b29f740f6702e98a4c8c` |
-| Work branch | `cursor/stage2a-chat-routing-provenance-41ba` |
-| PR | **#363** (new dedicated; PR #362 untouched) |
+| BASE_COMMIT (verified canonical) | `2e4e5105628508d86e2cfb9ad346347e033be111` |
+| Work branch | `cursor/chat-session-stage1-auto-probe-12f1` |
+| PR #362 real-machine | PASS (not revisited) |
+| PR #363 real-machine | PASS (not revisited) |
 
 ---
 
-## 3. Confirmed reproduction evidence
+## 3. Lifecycle diagnosis — what “Chat session opens” means
 
-### Defect A (routing)
+Inspected architecture:
 
-Exact real prompt:
+| Event | Behavior before this PR | Diagnostics? |
+|---|---|---|
+| `GET /chat` SSR | `chatPage` → `listChatMessages()` | No |
+| Client `rick-chat-ux.js` load | Scroll to bottom only | No |
+| `POST /api/chat` / form POST | `sendRickChat({ message })` | Only if intent matches |
+| `/api/live` poll | Ops only — not on `/chat` | No |
+| Thread create | Lazy on first `sendRickChat` | No |
 
-```
-Run the approved Control Center test action using powershell.run_control_center_tests.
-
-Report the exact:
-
-* verdict
-* pass count
-* fail count
-* tests count
-
-Do not perform repairs or writes.
-```
-
-Direct runtime against BASE:
-
-```
-POSITIVE_INTENT = false
-MATCH = null
-```
-
-### Defect B (provenance)
-
-Exact fabricated reply produced OBSERVED PASS/0/0/0 with `laev_mufxuk3q_7c2e91b4d0a8` present only in `chat_messages.content` (rowid 94) — absent from `data/local-actions-audit.jsonl` and other SQLite tables.
-
-Direct guard against fabricated reply on BASE:
-
-```
-{ "violated": false, "reasons": [] }
-```
+**Conclusion:** There was no session-init hook. Hooking SSR `GET /chat` or every `sendRickChat` would re-fire on navigation/render/message. Product intent requires a dedicated bounded session-open event.
 
 ---
 
-## 4. Root causes
+## 4. Exact session-open hook selected
 
-### ROUTING_ROOT_CAUSE
+**Hook:** `POST /api/chat/session-open` (auth + CSRF) + client once-fire from `rick-chat-ux.js` on Chat page load.
 
-`matchLocalActionIntent()` sees an enabled exact `powershell.*` action ID and takes the exclusive exact-ID route (no NL fallthrough). That route requires `hasPositiveLocalActionExecutionIntent(text)`, which previously recognized only narrow forms (`execute`, `run the registered action`, `use Stage 2A`, `local action broker`). Clear affirmative equivalents such as `Run the approved Control Center test action using powershell.run_control_center_tests` returned false → `MATCH=null` → ordinary Chat/LLM.
+**Server function:** `runChatSessionOpenDiagnostics()` in `control-center/lib/chat-session-open-diagnostics.js`
 
-### PROVENANCE_ROOT_CAUSE
-
-`llm-provenance-guard.js` only classified Stage 1 diagnostic claims (`ldiag_*`, probe execution, diagnostic OBSERVED fields). It did not cover Stage 2A local-action trust boundary claims (`Stage 2A action executed`, `local_action.execute(...)` as a just-ran action line, `Action evidence: laev_*`, fresh `EVIDENCE_ID = laev_*`, OBSERVED action-result banners). Ordinary LLM could therefore mint trustworthy-looking Stage 2A evidence with zero broker execution.
+**Why bounded:**
+1. **Client:** `sessionStorage` key `rick.cc.chatSessionOpenDiag.v1` — once per browser tab session; `sessionOpenInFlight` guard
+2. **Server:** activity cooldown (`CHAT_SESSION_OPEN_DIAG_COOLDOWN_MS = 60000`) on kind `chat_session_open_diagnostics`
+3. **Not** attached to GET `/chat` SSR, `/api/live`, ordinary message send, or UI re-render
+4. **No** recurring timer; `HOURLY_UNATTENDED_POLLING` remains OFF
 
 ---
 
 ## 5. Files inspected
 
-- `control-center/lib/local-actions/chat.js`
-- `control-center/lib/local-actions/index.js`
-- `control-center/lib/local-actions/audit.js`
 - `control-center/lib/rick-chat.js`
+- `control-center/lib/local-diagnostics/*` (esp. `chat.js`, `audit-log.js`, `index.js`, `tools.js`)
 - `control-center/lib/llm-provenance-guard.js`
-- `control-center/test/local-actions-stage2a5-execution-intent.test.js`
-- `control-center/test/rick-chat-diagnostic-provenance.test.js`
-- `control-center/test/control-center-test-verdict.test.js` (PR #362 — not modified)
-- Related Stage 2A / Rick Chat regression tests
+- `control-center/lib/local-actions/*` (Stage 2A boundary)
+- `control-center/public/rick-chat-ux.js`
+- `control-center/lib/stage-a-pages.js`
+- `control-center/server.js`
+- `control-center/lib/activity.js`
+- `control-center/test/rick-chat-*.test.js`
+- `control-center/test/local-diagnostics-stage1*.test.js`
+- `control-center/test/local-actions-stage2a*.test.js`
+- `control-center/test/control-center-test-verdict.test.js`
+- `rick/ACTIVE-PHASE.md`, `AGENTS.md`, prior `openai.md`
 
 ---
 
-## 6. Files changed
+## 6. Files changed (complete list)
 
-1. `control-center/lib/local-actions/chat.js` — class-level positive-intent grammar
-2. `control-center/lib/llm-provenance-guard.js` — Stage 2A / `laev_*` hard+soft claims
-3. `control-center/lib/rick-chat.js` — provenance comment + activity summary wording
-4. `control-center/test/local-actions-stage2a-exact-id-intent-routing.test.js` — NEW (R1–R14)
-5. `control-center/test/rick-chat-stage2a-local-action-provenance.test.js` — NEW (P1–P14)
-6. `control-center/test/rick-chat-stage2a-exact-id-integration.test.js` — NEW (integration)
-7. `openai.md` — this handoff packet
-8. `rick/reviews/stage2a-chat-routing-provenance/RICK_HANDOFF__…` — canonical run handoff
-
----
-
-## 7. Exact design / implementation
-
-### Part 1 — intent (class-level, not literal-string patch)
-
-`hasPositiveLocalActionExecutionIntent` now matches affirmative execution verbs (`run` / `execute` / `invoke` / `call`) directed at:
-- an exact `powershell.*` action ID (with bounded fillers: approved / control center / test / action / using / via / `:`)
-- an `action` noun when an enabled ID is already present in the exclusive exact-ID route
-- `use powershell.<id> to run|execute|invoke|call`
-- existing `actionId =`, Stage 2A, and local action broker framing
-
-Same-unit quote / attribution / question / explain markers suppress non-claim matches. Local negation (`do not` / `never` …) suppresses verb matches. Explicit prohibition helper still runs first in `matchLocalActionIntent` and wins.
-
-### Part 2 — provenance (compose into existing guard)
-
-Extended `llm-provenance-guard.js` in-place (no duplicate conflicting classifier):
-- HARD: Stage 2A executed, claimed broker/powershell execution, `Action: local_action.execute(`, `Action evidence: laev_*`, `EVIDENCE_ID|AUDIT_EVIDENCE_ID = laev_*`, Exact results (OBSERVED) banner, executed-via-broker
-- SOFT: broker banner, `local_action.execute` vocab, bare `laev_*`, Stage 2A action vocab — only violate when local discourse is a positive current assertion
-- Same-unit / soft-discourse philosophy identical to PR #361 (`ldiag_*`)
-- Block message updated to cover both Stage 1 and Stage 2A
-
-### Why class-level (not symptom patch)
-
-Fixes the affirmative-execution grammar and the Stage 2A trust boundary as classes, not one literal sentence / one fabricated ID. Historical, quoted, denial, educational, and hypothetical discussion remain allowed without a document-level “historical” bypass.
+1. `control-center/lib/chat-session-open-diagnostics.js` (**new**)
+2. `control-center/lib/rick-chat.js` (`insertChatMessage` export; `sessionOpenDiagnostics` activity label)
+3. `control-center/server.js` (`POST /api/chat/session-open`)
+4. `control-center/public/rick-chat-ux.js` (once-fire + append baseline bubble)
+5. `control-center/lib/stage-a-pages.js` (`data-rick-chat-session-open`)
+6. `control-center/test/chat-session-open-stage1-auto-probe.test.js` (**new**)
+7. `control-center/test/rick-chat-ux-lifecycle.test.js`
+8. `openai.md` (this file)
+9. `rick/reviews/control-center/RICK_HANDOFF__control-center__chat-session-stage1-auto-probe__2026-09-24T21-32-58Z.md`
 
 ---
 
-## 8. Test matrix / results
+## 7. Exact implementation
 
-### Routing (R1–R14) — `local-actions-stage2a-exact-id-intent-routing.test.js`
+### Probe execution flow
 
-| ID | Result |
+1. Chat page loads → `rick-chat-ux.js` calls `maybeRunSessionOpenDiagnostics()`
+2. If `sessionStorage` already set → skip
+3. `POST /api/chat/session-open` with CSRF
+4. Server `runChatSessionOpenDiagnostics`:
+   - If recent activity within cooldown → `{ skipped: true, chatUsable: true }`
+   - Else `runCanonicalRepoAcceptanceProbe` (git.head, git.origin_main, git.status, runtime.manifests)
+   - `formatCanonicalProbeReply` + session-open prefix
+   - `assertTrustedDiagnosticEvidenceIds` against audit tail
+   - Persist assistant message with `meta.localDiagnostics=true`, `meta.sessionOpenDiagnostics=true`
+   - `recordActivity(kind=chat_session_open_diagnostics)`
+5. Client appends reply bubble if not skipped; marks sessionStorage attempted
+
+### Evidence / provenance flow
+
+- OBSERVED only from tool epistemology (`observed()` in tools)
+- `ldiag_*` only from `appendDiagnosticAudit` / `newId("ldiag")`
+- Same integrity check as manual Stage 1 (`assertTrustedDiagnosticEvidenceIds`)
+- Ordinary LLM route unchanged (PR #361/#363 guards intact)
+- Historical context remains distinct from fresh OBSERVED
+
+### Duplicate-run prevention
+
+- Client: sessionStorage + in-flight flag
+- Server: 60s activity cooldown
+- Ordinary `sendRickChat` does **not** call session-open
+
+### Failure behavior
+
+- Probe/evidence failure → fail-closed ERROR/UNKNOWN text; **no fabricated OBSERVED commit SHAs**
+- Always `chatUsable: true`
+- API returns HTTP 200 with `ok:false` on soft failure (never blocks Chat open)
+- Manual Stage 1 intent path unchanged
+
+---
+
+## 8. Tests / commands / counts
+
+| Suite | Command | Count | Result |
+|---|---|---|---|
+| Focused session-open | `node --test test/chat-session-open-stage1-auto-probe.test.js` | **13** | **PASS** |
+| Stage 1 diagnostics | `local-diagnostics-stage1*.test.js` (3 files) | **55** | **PASS** |
+| PR #361 provenance | `rick-chat-diagnostic-provenance.test.js` | **34** | **PASS** |
+| PR #363 Stage 2A provenance | stage2a provenance + exact-id + routing | **42** | **PASS** |
+| PR #362 verdict | `control-center-test-verdict.test.js` | **26** | **PASS** |
+| Rick Chat regression | ux-lifecycle + history-window + provider-timeout | **35** | **PASS** |
+| Stage 2A actions regression | `local-actions-stage2a*.test.js` | **137** | **PASS** |
+| Full Control Center | `npm test` | **419** | **PASS** |
+
+Zero tests were never reported as PASS.
+
+Matrix coverage: A–J, N in focused suite; K/L/M via PR361/363/362 regressions.
+
+---
+
+## 9. Regressions
+
+| Regression | Result |
 |---|---|
-| R1 real prompt → MATCH | PASS |
-| R2 Run powershell.* | PASS |
-| R3 Execute powershell.* | PASS |
-| R4 Invoke / Call / Please run / Use … to run / Run approved action | PASS |
-| R5–R9 prohibition / history / question / quote | PASS |
-| R10 multiple IDs fail closed | PASS |
-| R11 unknown ID fail closed | PASS |
-| R12 unrestricted shell blocked | PASS |
-| R13 NL matching preserved | PASS |
-| R14 prohibition precedence preserved | PASS |
-
-**ROUTING_TESTS = 21/21 PASS**
-
-### Provenance (P1–P14) — `rick-chat-stage2a-local-action-provenance.test.js`
-
-| ID | Result |
-|---|---|
-| P1 exact fabricated reply BLOCK | PASS |
-| P2–P5 fresh claims BLOCK | PASS |
-| P6–P11 history/hyp/quote/denial/edu/explain ALLOW | PASS |
-| P12 Stage 1 hard STILL BLOCK | PASS |
-| P13 Stage 1 historical STILL ALLOW | PASS |
-| P14 sendRickChat blocks fabricated reply | PASS |
-
-**PROVENANCE_TESTS = 16/16 PASS**
-
-### Chat integration — `rick-chat-stage2a-exact-id-integration.test.js`
-
-Original prompt → broker (`tryLocalActionChatAnswer` / `executeLocalAction` with mocked deps); ordinary LLM not reached; fabricated reply blocked server-side.
-
-**CHAT_INTEGRATION_TESTS = 5/5 PASS**
-
-### Regressions
-
-| Suite | Count |
-|---|---|
-| Stage 2A (`local-actions-stage2a*.test.js` + verdict) | **163/163 PASS** |
-| Rick Chat (`rick-chat*.test.js`) | **90/90 PASS** |
-| PR #361 diagnostic provenance | **34/34 PASS** |
-| PR #362 zero-test verdict | **26/26 PASS** |
-| Full Control Center (`test/*.test.js`) | **406/406 PASS** |
-
-Zero-test runner success was not accepted as PASS; counts above are exact `# tests` / `# pass` from node:test.
+| PR #361 historical/fabricated diagnostic provenance | **PASS** (34) |
+| PR #362 zero-test verdict | **PASS** (26) |
+| PR #363 Stage 2A routing/local-action provenance | **PASS** (42) |
+| Stage 2A local-actions suite | **PASS** (137) |
+| Rick Chat UX/history/timeout | **PASS** (35) |
+| Full Control Center | **PASS** (419) |
 
 ---
 
-## 9. Commands run
-
-```bash
-git fetch origin main
-git checkout main && git reset --hard 37162f43b968c29ccc15b29f740f6702e98a4c8c
-git checkout -b cursor/stage2a-chat-routing-provenance-41ba
-
-# reproduction (BASE)
-node --input-type=module -e '…matchLocalActionIntent / detectLlmProvenanceViolations…'
-
-# focused
-node --test --test-concurrency=1 \
-  test/local-actions-stage2a-exact-id-intent-routing.test.js \
-  test/rick-chat-stage2a-local-action-provenance.test.js \
-  test/rick-chat-stage2a-exact-id-integration.test.js
-
-# Stage 2A + PR362
-node --test --test-concurrency=1 test/local-actions-stage2a*.test.js test/control-center-test-verdict.test.js
-
-# Rick Chat
-node --test --test-concurrency=1 test/rick-chat*.test.js
-
-# PR361 + PR362
-node --test --test-concurrency=1 test/rick-chat-diagnostic-provenance.test.js test/control-center-test-verdict.test.js
-
-# full
-node --test --test-concurrency=1 test/*.test.js
-```
-
----
-
-## 10. Git / PR / hash fields
+## 10. Branch / commits / PR / remote head
 
 | Field | Value |
 |---|---|
-| BRANCH | `cursor/stage2a-chat-routing-provenance-41ba` |
-| IMPLEMENTATION_COMMIT | *(filled after docs commit)* |
-| PR_NUMBER | `363` |
-| CURRENT_REMOTE_PR_HEAD | *(filled after final push + fetch)* |
-| COMPLETE_FINAL_DIFF_HASH | *(filled after hash; no further push)* |
-| REMOTE_HEAD_STABLE_AFTER_HASH | YES (verified) |
-| MERGED | NO |
+| BRANCH | `cursor/chat-session-stage1-auto-probe-12f1` |
+| IMPLEMENTATION_COMMIT | `5ce3916fa301f9085dbd6e97621fae1530698074` |
+| DOCS_COMMIT | `6dfbef6221c8e87cf33658d339066699bef519ae` |
+| PR_NUMBER | **364** |
+| PR URL | https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/364 |
+| BASE_COMMIT | `2e4e5105628508d86e2cfb9ad346347e033be111` |
+| CURRENT_REMOTE_PR_HEAD | `6dfbef6221c8e87cf33658d339066699bef519ae` |
+| COMPLETE_FINAL_DIFF_HASH | `abbe5fdc934bca3421a7dbd509e872d25e446eca06e513adeb254ccd2f5b1f88` |
+| REMOTE_HEAD_STABLE_AFTER_HASH | **YES** (verified at hash time for tip above) |
+| MERGED | **NO** |
+
+`COMPLETE_FINAL_DIFF_HASH` = SHA-256 of `git diff BASE_COMMIT..CURRENT_REMOTE_PR_HEAD` at tip `6dfbef6`. If a later hash-annotation-only commit lands on the branch, the agent STOP packet / PR description carries the authoritative post-annotation `CURRENT_REMOTE_PR_HEAD` + hash.
 
 ---
 
 ## 11. Safety / authority state
 
 ```
-BUSINESS_OPERATIONS_GATE = CLOSED
-LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
-AUTHORITY_EXPANSION = NO
-LIVE_SECRET_ROTATION = NO
-LIVE_SPEND_EXECUTION = NO
-LIVE_PUBLISH_EXECUTION = NO
-NIGHT_SHIFT_AUTONOMOUS_MERGE_CAPABILITY = PARKED_HUMAN
-HOURLY_UNATTENDED_POLLING = OFF
-AUTHORITY_EXPANDED = NO
-SYNC_RUN = NO
-INSTALLER_BUILT = NO
-REAL_MACHINE_ACTIONS = NO
+STAGE2A_EXECUTED_DURING_INIT=NO
+WRITE_OR_REPAIR_DURING_INIT=NO
+ARBITRARY_SHELL=NO
+ARBITRARY_POWERSHELL=NO
+AUTHORITY_EXPANDED=NO
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+HOURLY_UNATTENDED_POLLING=OFF
+LAST_PROBED_UI_IMPLEMENTED=NO
+SYNC_RUN=NO
+INSTALLER_BUILT=NO
+REAL_MACHINE_ACTIONS=NO
 ```
 
-NO arbitrary model-generated PowerShell · NO generic shell · NO automatic merge · NO Discord activation · NO Stage 2B expansion.
+---
+
+## 12. What was NOT implemented
+
+- Roadmap item #2: “Last probed” timestamp / status-card UI
+- Broad Chat UI redesign
+- Session multi-thread model
+- Auto Stage 2A / repairs / sync
+- Any authority expansion
 
 ---
 
-## 12. What was NOT changed
+## 13. Blockers / remaining issues
 
-- `control-center/lib/local-actions/test-verdict.js` / PR #362 zero-test verdict logic
-- Action catalog / authority classes / allowed roots
-- Diagnostic Stage 1 probe execution path
-- Discord / Night Shift / secrets / installer / sync scripts
+None for this bounded task.
 
 ---
 
-## 13. Deferred work
+## 14. Exact next action
 
-- 9 queued Command Center features remain DEFERRED until this trust repair is completed and PR #362 is genuinely accepted on the real machine (broker path).
-- After merge/deploy of this PR: rerun the genuine broker test on the real machine to finally verify PR #362.
+**OpenAI Supervisor review** of PR #364 — DO NOT MERGE until approved.
 
----
+Michael Windows sync (after merge only — not now):
 
-## 14. Known remaining issues
-
-- PR #362 zero-test verdict behavior remains REAL-MACHINE UNVERIFIED until a genuine Chat→broker execution is observed post-deploy.
-- This PR does not itself perform real-machine verification (SYNC_RUN=NO, REAL_MACHINE_ACTIONS=NO).
-
----
-
-## 15. Exact next action
-
-**OpenAI Supervisor review** of PR #363. Do not merge until approved. After merge/deploy, Michael reruns the genuine Stage 2A Chat broker test on the installed Control Center.
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+```
 
 ---
 
-## 16. Machine-readable summary
+## 15. Machine-readable summary
 
-```json
-{
-  "TASK": "stage2a_chat_routing_and_local_action_provenance_repair",
-  "RESULT": "PASS",
-  "BASE_COMMIT": "37162f43b968c29ccc15b29f740f6702e98a4c8c",
-  "BRANCH": "cursor/stage2a-chat-routing-provenance-41ba",
-  "PR_NUMBER": 363,
-  "ROUTING_ROOT_CAUSE": "exact-ID exclusive route required positive intent; helper missed clear affirmative run/using/actionId grammar",
-  "PROVENANCE_ROOT_CAUSE": "ordinary-LLM guard covered Stage 1 ldiag only; Stage 2A laev/local_action.execute/OBSERVED action claims unguarded",
-  "ORIGINAL_PROMPT_NOW_MATCHES_STAGE2A": "YES",
-  "ORIGINAL_PROMPT_REACHES_ORDINARY_LLM": "NO",
-  "FRESH_LAEV_FABRICATION_BLOCKED": "YES",
-  "FAKE_LOCAL_ACTION_EXECUTION_BLOCKED": "YES",
-  "FAKE_OBSERVED_ACTION_RESULTS_BLOCKED": "YES",
-  "HISTORICAL_LAEV_DISCUSSION_ALLOWED": "YES",
-  "HYPOTHETICAL_LAEV_DISCUSSION_ALLOWED": "YES",
-  "QUOTED_OLD_ACTION_REPORT_ALLOWED": "YES",
-  "DENIAL_TEXT_ALLOWED": "YES",
-  "FORMAT_EDUCATION_ALLOWED": "YES",
-  "EXPLICIT_PROHIBITION_STILL_WINS": "YES",
-  "UNKNOWN_ACTION_IDS_FAIL_CLOSED": "YES",
-  "MULTIPLE_ACTION_IDS_FAIL_CLOSED": "YES",
-  "ARBITRARY_SHELL_STILL_BLOCKED": "YES",
-  "PR361_STAGE1_PROVENANCE_REGRESSION": "PASS",
-  "PR362_ZERO_TEST_VERDICT_REGRESSION": "PASS",
-  "ROUTING_TESTS": "21/21 PASS",
-  "PROVENANCE_TESTS": "16/16 PASS",
-  "CHAT_INTEGRATION_TESTS": "5/5 PASS",
-  "STAGE2A_REGRESSION": "163/163 PASS",
-  "RICK_CHAT_REGRESSION": "90/90 PASS",
-  "FULL_CONTROL_CENTER_TESTS": "406/406 PASS",
-  "AUTHORITY_EXPANDED": "NO",
-  "BUSINESS_OPERATIONS_GATE": "CLOSED",
-  "MERGED": "NO",
-  "NEXT_ACTION": "OpenAI Supervisor review"
-}
+```
+TASK=chat_session_stage1_auto_probe
+RESULT=PASS
+BASE_COMMIT=2e4e5105628508d86e2cfb9ad346347e033be111
+BRANCH=cursor/chat-session-stage1-auto-probe-12f1
+SESSION_OPEN_HOOK=POST /api/chat/session-open + rick-chat-ux.js once-fire (sessionStorage + server 60s cooldown)
+STAGE1_AUTO_PROBE_ON_SESSION_OPEN=YES
+TRUSTED_DIAGNOSTIC_ROUTE_REUSED=YES
+GENUINE_LDIAG_EVIDENCE=YES
+OBSERVED_ONLY_FROM_TOOL_RESULTS=YES
+STAGE2A_EXECUTED_DURING_INIT=NO
+WRITE_OR_REPAIR_DURING_INIT=NO
+ARBITRARY_SHELL=NO
+ARBITRARY_POWERSHELL=NO
+DUPLICATE_RENDER_PROBES_PREVENTED=YES
+CHAT_USABLE_ON_PROBE_FAILURE=YES
+FAILURES_FAIL_CLOSED=YES
+MANUAL_STAGE1_STILL_WORKS=YES
+LAST_PROBED_UI_IMPLEMENTED=NO
+PR361_PROVENANCE_REGRESSION=PASS
+PR362_VERDICT_REGRESSION=PASS
+PR363_STAGE2A_PROVENANCE_REGRESSION=PASS
+FOCUSED_TESTS=13/PASS
+STAGE1_TESTS=55/PASS
+RICK_CHAT_REGRESSION=35/PASS
+STAGE2A_REGRESSION=137/PASS
+FULL_CONTROL_CENTER_TESTS=419/PASS
+AUTHORITY_EXPANDED=NO
+BUSINESS_OPERATIONS_GATE=CLOSED
+PR_NUMBER=364
+MERGED=NO
+SYNC_RUN=NO
+INSTALLER_BUILT=NO
+REAL_MACHINE_ACTIONS=NO
+NEXT_ACTION=OpenAI Supervisor review
 ```
