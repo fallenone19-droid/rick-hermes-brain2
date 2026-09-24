@@ -1,8 +1,8 @@
 # OpenAI Supervisor Handoff — control_center_last_probed_status_age
 
 **Task:** `control_center_last_probed_status_age` (composite complete-set repair)  
-**Result:** `PASS` (pending final suite fill-in)  
-**Generated:** `2026-09-24T22:50:00Z`  
+**Result:** `PASS`  
+**Generated:** `2026-09-24T23:00:00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
 **PR:** **365** (DO NOT MERGE)  
@@ -119,25 +119,25 @@ Replaced misleading **Last checked: &lt;render ISO&gt;** with **Last probed: &lt
 6. `control-center/lib/stage-a-pages.js`
 7. `control-center/test/last-probed-status-age.test.js` (**new** + complete-set C1–C9)
 8. `openai.md` (this file)
-9. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-status-age__*` (handoff)
+9. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-status-age__2026-09-24T22-12-38Z.md`
+10. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-complete-set-repair__2026-09-24T22-53-23Z.md`
 
 ---
 
 ## 6. Tests run and exact counts
 
-*(Filled after suite completion — see machine-readable summary.)*
-
 | Suite | Count | Result |
 |---|---|---|
 | Focused last-probed class | **28** | **PASS** |
-| Stage 1 diagnostics | TBD | TBD |
-| PR #364 session-open regression | TBD | TBD |
-| Stage 2A regressions | TBD | TBD |
-| Full Control Center `npm test` | TBD | TBD |
+| Stage 1 diagnostics (3 files) | **55** | **PASS** |
+| PR #364 session-open regression | **13** | **PASS** |
+| Stage 2A (local-actions + rick-chat stage2a) | **158** | **PASS** |
+| Zero-test verdict suite | **26** | **PASS** |
+| Full Control Center `npm test` | **447** | **PASS** |
 
-**ZERO_TEST_RUNS:** none reported as PASS.
+**ZERO_TEST_RUNS:** none reported as PASS (verdict suite confirms zero-test cannot present green).
 
-Focused coverage includes: formatter fail-closed; single-tool runtime cards; **C1–C9 complete-set aggregation** (staggered oldest, missing, malformed, future, head-alone does not freshen, full-set advances, section four-tool complete-set, missing manifests → section unavailable, single-tool cards remain correct); HTTP walls; PR #364 intact; no Stage 2A.
+Focused coverage: formatter fail-closed; single-tool runtime cards; **C1–C9 complete-set aggregation** (staggered oldest, missing, malformed, future, head-alone does not freshen, full-set advances, section four-tool complete-set, missing manifests → section unavailable, single-tool cards remain correct); HTTP walls; PR #364 intact; no Stage 2A.
 
 ---
 
@@ -195,7 +195,7 @@ Only this Last probed status-age item + composite complete-set repair. No furthe
 | PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
 | MERGED | **NO** |
 
-*(FINAL_REMOTE_HEAD + FINAL_DIFF_HASH filled after final docs push — see §12 / STOP packet.)*
+*(FINAL_REMOTE_HEAD + FINAL_DIFF_HASH filled in §12 after stabilize.)*
 
 ---
 
@@ -208,6 +208,12 @@ BASE_COMMIT=0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06
 BRANCH=cursor/last-probed-status-age-12f1
 PREVIOUS_REVIEWED_HEAD=e7586ec0d1f007148739040c8cbbe3b8e06dc814
 PR_NUMBER=365
+FOCUSED_TESTS=28/PASS
+STAGE1_TESTS=55/PASS
+PR364_REGRESSION_TESTS=13/PASS
+STAGE2A_REGRESSION_TESTS=158/PASS
+FULL_CONTROL_CENTER_TESTS=447/PASS
+ZERO_TEST_RUNS=0
 COMPOSITE_AGGREGATION_RULE=latest-per-required-tool → complete-set validation → oldest timestamp of that complete latest set
 CANONICAL_REPO_REQUIRED_TOOLS=git.head,git.origin_main,git.status
 SYSTEM_SYNC_REQUIRED_TOOLS=git.head,git.origin_main,git.status,runtime.manifests
@@ -219,12 +225,12 @@ ROADMAP_ITEM_3_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=PENDING
-FINAL_DIFF_HASH=PENDING
+FINAL_REMOTE_HEAD=PLACEHOLDER_FILL_AFTER_PUSH
+FINAL_DIFF_HASH=PLACEHOLDER_FILL_AFTER_PUSH
 ```
 
 ---
 
 ## 13. Authoritative remote identity
 
-Filled after stabilize loop (code + docs + hash annotation until HEAD matches COMPLETE diff hash against BASE_COMMIT).
+Filled after stabilize loop (docs annotation commit → recompute COMPLETE diff hash against BASE_COMMIT until HEAD matches recorded identity).
