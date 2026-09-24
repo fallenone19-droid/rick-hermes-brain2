@@ -46,6 +46,7 @@ import {
   ARBITRARY_SHELL_AVAILABLE as LOCAL_DIAG_ARBITRARY_SHELL,
   LOCAL_DIAGNOSTICS_WALLS,
 } from "./local-diagnostics/index.js";
+import { readDiagnosticAuditTail } from "./local-diagnostics/audit-log.js";
 import {
   tryLocalActionChatAnswer,
   localActionsSystemHint,
@@ -57,6 +58,10 @@ import {
   MODEL_GENERATED_SHELL_EXECUTABLE,
   GIT_PUSH_CAPABILITY,
 } from "./local-actions/index.js";
+import {
+  enforceLlmDiagnosticProvenance,
+  assertTrustedDiagnosticEvidenceIds,
+} from "./llm-provenance-guard.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
@@ -499,6 +504,10 @@ export function buildContextSystem() {
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
     "Distinguish OBSERVED vs INFERRED vs UNKNOWN vs BLOCKED. Do not claim a local probe ran without a tool result.",
+    "THIS MODEL CALL HAS NO LOCAL TOOLS. You are on an ordinary LLM route — Stage 1 diagnostic tools were NOT executed for this reply.",
+    "Do not claim you executed diagnostics, probes, or actions. Do not invent evidence IDs (ldiag_*).",
+    "Local machine facts are not OBSERVED unless supplied by trusted tool output already present in this conversation.",
+    "If real local verification is required, say verification requires a diagnostic route — do not fabricate probe results.",
     diagnosticToolsSystemHint(),
     localActionsSystemHint(),
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
@@ -606,6 +615,7 @@ function inferChatRouteKind(payload) {
   if (payload.localDiagnostics)
     return payload.error ? "localDiagnosticsError" : "localDiagnostics";
   if (payload.localReport) return "localReport";
+  if (payload.provenanceBlock) return "provenanceBlock";
   if (payload.connection === "UNAVAILABLE") return "connectionUnavailable";
   if (payload.connection === "ERROR") return "providerError";
   return "llm";
@@ -625,6 +635,8 @@ export function chatActivityLabelForRoute(routeKind) {
       return "Rick is checking that…";
     case "localReport":
       return "Rick is checking that…";
+    case "provenanceBlock":
+      return "Rick blocked an unverified evidence claim…";
     case "sensitiveBlocked":
     case "task":
     case "opportunity":
@@ -871,6 +883,43 @@ export async function sendRickChat(opts) {
         sessionId: threadId,
       });
       if (diagAnswer) {
+        // Invariant: claimed ldiag_* IDs must originate from persisted audit.
+        const auditIds = readDiagnosticAuditTail(80)
+          .map((e) => e && e.requestId)
+          .filter(Boolean);
+        const evidenceCheck = assertTrustedDiagnosticEvidenceIds(diagAnswer, {
+          allowedIds: auditIds,
+        });
+        if (!evidenceCheck.ok) {
+          const failReply = [
+            "LOCAL_DIAGNOSTICS_EVIDENCE_INTEGRITY_ERROR",
+            "Diagnostic reply claimed evidence IDs not present in the diagnostic audit.",
+            `UNKNOWN_IDS = ${evidenceCheck.unknownIds.join(", ").slice(0, 200)}`,
+            "ARBITRARY_SHELL = NO · No fabricated evidence.",
+          ].join("\n");
+          const msg = insertMessage(threadId, "assistant", failReply, {
+            localDiagnostics: true,
+            localDiagnosticsError: true,
+            evidenceIntegrityError: true,
+            grantsAuthority: false,
+            executedSensitive: false,
+            arbitraryShell: false,
+          });
+          recordActivity({
+            kind: "chat_local_diagnostics_evidence_integrity",
+            summary:
+              "Rick blocked diagnostic reply with untrusted evidence IDs",
+          });
+          return finish({
+            ok: false,
+            connection: chatConnectionStatus().status,
+            reply: msg,
+            fabricated: false,
+            grantsSensitiveAuthority: false,
+            localDiagnostics: true,
+            error: true,
+          });
+        }
         const msg = insertMessage(threadId, "assistant", diagAnswer, {
           localDiagnostics: true,
           grantsAuthority: false,
@@ -1028,7 +1077,39 @@ export async function sendRickChat(opts) {
   const content =
     data?.choices?.[0]?.message?.content?.trim() ||
     "(empty model response)";
-  const msg = insertMessage(threadId, "assistant", content, {
+
+  // Ordinary LLM route: never present fabricated Stage 1 evidence as truth.
+  const provenance = enforceLlmDiagnosticProvenance(content, {
+    routeKind: "llm",
+    toolsExecuted: false,
+  });
+  if (provenance.blocked) {
+    const msg = insertMessage(threadId, "assistant", provenance.content, {
+      model: RICK_CHAT_MODEL,
+      provider: RICK_CHAT_PROVIDER,
+      grantsAuthority: false,
+      provenanceBlock: true,
+      provenanceReasons: provenance.reasons,
+      // Do not persist fabricated evidence body as trusted assistant content.
+      blockedFabrication: true,
+    });
+    recordActivity({
+      kind: "chat_provenance_block",
+      summary:
+        "Rick blocked LLM reply that claimed unverified local diagnostic evidence",
+    });
+    return finish({
+      ok: false,
+      connection: "READY",
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      provenanceBlock: true,
+      provenanceReasons: provenance.reasons,
+    });
+  }
+
+  const msg = insertMessage(threadId, "assistant", provenance.content, {
     model: RICK_CHAT_MODEL,
     provider: RICK_CHAT_PROVIDER,
     grantsAuthority: false,
