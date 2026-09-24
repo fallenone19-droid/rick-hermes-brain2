@@ -62,8 +62,9 @@ FILES_CHANGED =
   control-center/test/local-actions-stage2a5-execution-intent.test.js
   rick/reviews/rick-local-computer-access-stage2a5/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = cadb674de951c9b71ad9dba7f9cb34a7d51ab985
+COMMIT_SHA = 95ea727b71ab80f9579925ae0bda3fdb7ee36c76
 IMPL_COMMIT_SHA = cadb674de951c9b71ad9dba7f9cb34a7d51ab985
+TIP_SHA = 95ea727b71ab80f9579925ae0bda3fdb7ee36c76
 
 BUSINESS_OPERATIONS_GATE = CLOSED
 LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
