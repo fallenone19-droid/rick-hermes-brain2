@@ -7,6 +7,11 @@
  *
  * Stage 2A.2: schema-aware validatedParams extraction from chat text
  * (registered param keys only — no blind key/value pass-through).
+ *
+ * Stage 2A.5: a mentioned / quoted / historical actionId is NOT execution
+ * intent. Execution requires clear positive intent; explicit prohibitions
+ * (do not run Stage 2A / inspect only / Stage 1 read-only) override mere
+ * references. Ambiguous intent fails closed.
  */
 
 import { executeLocalAction, localActionsCapabilitySummary } from "./index.js";
@@ -21,8 +26,129 @@ import { classifySensitivity } from "../task-command.js";
 export { extractValidatedParamsFromChatText } from "./params.js";
 
 /**
+ * Explicit prohibition of Stage 2A / local-action execution.
+ * Wins over a mere actionId reference. Does NOT match "Do not run any other
+ * action" (other ≠ all Stage 2A) when positive execute framing is present —
+ * callers evaluate prohibition first only for clear no-execution wording.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasExplicitLocalActionExecutionProhibition(text) {
+  const t = String(text || "");
+  if (!t.trim()) return false;
+
+  // Do not run/execute any Stage 2A (local) action(s).
+  if (
+    /\bdo\s+not\s+(?:run|execute)\s+any\s+stage\s*2a\b/i.test(t) ||
+    /\bdo\s+not\s+(?:run|execute)\s+any\s+(?:stage\s*2a\s+)?(?:local\s+)?actions?\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+
+  // Do not execute/run this action / the tests again / it again.
+  if (
+    /\bdo\s+not\s+(?:run|execute)\s+(?:the\s+)?(?:tests?\s+again|it\s+again|this\s+action|the\s+registered\s+action)\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+
+  // Do not run/execute <enabled actionId> (direct prohibition of that ID).
+  if (
+    /\bdo\s+not\s+(?:run|execute)\s+(?:the\s+)?(?:action\s+)?powershell\.[a-z][a-z0-9_]*\b/i.test(
+      t,
+    )
+  ) {
+    return true;
+  }
+
+  // Inspect / evidence-only / read-only diagnostic framing (no Stage 2A execute).
+  if (
+    /\binspect\s+(?:existing\s+)?evidence\s+only\b/i.test(t) ||
+    /\binspect\s+only\b/i.test(t) ||
+    /\bread-?only\s+diagnostics?\s+only\b/i.test(t) ||
+    /\buse\s+only\s+(?:your\s+)?stage\s*1\s+read-?only\b/i.test(t) ||
+    /\bstage\s*1\s+read-?only\s+(?:local\s+)?diagnostics?\s+only\b/i.test(t)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Clear positive Stage 2A execution intent (not mere historical reference).
+ * Fail closed when absent.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function hasPositiveLocalActionExecutionIntent(text) {
+  const t = String(text || "");
+  if (!t.trim()) return false;
+
+  // Structured broker assignment: actionId = powershell.…
+  if (/\bactionId\s*=\s*powershell\.[a-z][a-z0-9_]*\b/i.test(t)) {
+    return true;
+  }
+
+  // Explicit execute / run-the-registered-action framing.
+  if (
+    /\bexecute\b/i.test(t) ||
+    /\brun\s+(?:only\s+)?(?:the\s+)?(?:registered\s+)?action\b/i.test(t) ||
+    /\buse\s+(?:your\s+)?stage\s*2a\b/i.test(t) ||
+    /\blocal\s+action\s+broker\b/i.test(t)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * True when text contains any enabled Stage 2A powershell.* actionId token.
+ * @param {string} text
+ */
+function textContainsEnabledActionIdToken(text) {
+  const t = String(text || "");
+  const re = /\b(powershell\.[a-z][a-z0-9_]*)\b/gi;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const id = String(m[1]).toLowerCase();
+    const def = ACTION_CATALOG[id];
+    if (def && def.enabled) return true;
+  }
+  return false;
+}
+
+/**
+ * Natural-language verb phrase is under local "do not / don't / never …".
+ * Used so "Do not run the control center tests" is not treated as execute.
+ *
+ * @param {string} text
+ * @param {number} matchIndex
+ */
+function naturalLanguageRunIsNegated(text, matchIndex) {
+  const t = String(text || "");
+  const idx = Number(matchIndex) || 0;
+  const before = t.slice(Math.max(0, idx - 80), idx);
+  const left = before.replace(/[^\S\n]+/g, " ");
+  return /\b(do\s+not|don't|dont|never|must\s+not|cannot|can't|can\s+not)\b(?:\s+\w+){0,6}\s*$/i.test(
+    left,
+  );
+}
+
+/**
  * Detect approved Stage 2A operational intents.
  * Prefer exact enabled actionId = … forms; otherwise natural-language phrases.
+ *
+ * Stage 2A.5: exact actionId presence alone is insufficient — requires
+ * positive execution intent and must not be overridden by explicit
+ * no-execution / Stage 1-only prohibitions.
  *
  * @param {string} text
  * @returns {{ actionId: string, authorityClass: string, source: string } | null}
@@ -37,9 +163,20 @@ export function matchLocalActionIntent(text) {
     return null;
   }
 
-  // Exact enabled actionId token (Stage 2A.1).
-  const exact = parseExactEnabledActionId(t);
-  if (exact) {
+  // Stage 2A.5: explicit no-execution / Stage 1-only wins over references.
+  if (hasExplicitLocalActionExecutionProhibition(t)) {
+    return null;
+  }
+
+  // Exact enabled actionId token (Stage 2A.1) — exclusive path when present.
+  // Do not fall through to NL patterns that match ID suffixes
+  // (e.g. run_control_center_tests inside powershell.run_control_center_tests).
+  if (textContainsEnabledActionIdToken(t)) {
+    const exact = parseExactEnabledActionId(t);
+    if (!exact) {
+      // Multiple distinct IDs or parse refusal — fail closed.
+      return null;
+    }
     // Refuse if message also contains unknown powershell.* tokens.
     const unknown = t.match(/\bpowershell\.[a-z][a-z0-9_]*\b/gi) || [];
     for (const raw of unknown) {
@@ -48,6 +185,10 @@ export function matchLocalActionIntent(text) {
       if (!def || !def.enabled) {
         return null;
       }
+    }
+    // Mere historical / quoted reference without positive execute intent.
+    if (!hasPositiveLocalActionExecutionIntent(t)) {
+      return null;
     }
     return {
       actionId: exact.actionId,
@@ -61,11 +202,11 @@ export function matchLocalActionIntent(text) {
     return null;
   }
 
-  if (
-    /run\s+(the\s+)?(canonical\s+)?(rick\s+)?sync\b/i.test(t) ||
-    /canonical\s+rick\s+sync/i.test(t) ||
-    /rick_canonical_sync/i.test(t)
-  ) {
+  // Natural-language path — only when no enabled actionId token is present.
+  const syncRe =
+    /run\s+(the\s+)?(canonical\s+)?(rick\s+)?sync\b|canonical\s+rick\s+sync|rick_canonical_sync/i;
+  const syncM = syncRe.exec(t);
+  if (syncM && !naturalLanguageRunIsNegated(t, syncM.index)) {
     return {
       actionId: "powershell.rick_canonical_sync",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
@@ -73,11 +214,10 @@ export function matchLocalActionIntent(text) {
     };
   }
 
-  if (
-    /run\s+(the\s+)?(control\s+center|cc)\s+tests\b/i.test(t) ||
-    /control\s+center\s+test\s+suite/i.test(t) ||
-    /run_control_center_tests/i.test(t)
-  ) {
+  const testsRe =
+    /run\s+(the\s+)?(control\s+center|cc)\s+tests\b|control\s+center\s+test\s+suite|\brun_control_center_tests\b/i;
+  const testsM = testsRe.exec(t);
+  if (testsM && !naturalLanguageRunIsNegated(t, testsM.index)) {
     return {
       actionId: "powershell.run_control_center_tests",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
@@ -85,13 +225,10 @@ export function matchLocalActionIntent(text) {
     };
   }
 
-  if (
-    /build\s+(the\s+)?(latest\s+)?(rick\s+)?control\s+center\s+installer/i.test(
-      t,
-    ) ||
-    /package\s+(the\s+)?(rick\s+)?control\s+center/i.test(t) ||
-    /build_control_center_installer/i.test(t)
-  ) {
+  const buildRe =
+    /build\s+(the\s+)?(latest\s+)?(rick\s+)?control\s+center\s+installer|package\s+(the\s+)?(rick\s+)?control\s+center|\bbuild_control_center_installer\b/i;
+  const buildM = buildRe.exec(t);
+  if (buildM && !naturalLanguageRunIsNegated(t, buildM.index)) {
     return {
       actionId: "powershell.build_control_center_installer",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
@@ -99,12 +236,10 @@ export function matchLocalActionIntent(text) {
     };
   }
 
-  if (
-    /copy\s+(the\s+)?(verified\s+)?(installer|setup)\s+to\s+(the\s+)?desktop/i.test(
-      t,
-    ) ||
-    /copy_verified_installer/i.test(t)
-  ) {
+  const copyRe =
+    /copy\s+(the\s+)?(verified\s+)?(installer|setup)\s+to\s+(the\s+)?desktop|\bcopy_verified_installer\b/i;
+  const copyM = copyRe.exec(t);
+  if (copyM && !naturalLanguageRunIsNegated(t, copyM.index)) {
     return {
       actionId: "powershell.copy_verified_installer_to_desktop",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
@@ -116,7 +251,7 @@ export function matchLocalActionIntent(text) {
   if (
     /control\s+center\s+process\s+status/i.test(t) ||
     /is\s+(the\s+)?(rick\s+)?control\s+center\s+running/i.test(t) ||
-    /control_center_process_status/i.test(t)
+    /\bcontrol_center_process_status\b/i.test(t)
   ) {
     return {
       actionId: "powershell.control_center_process_status",
@@ -125,12 +260,10 @@ export function matchLocalActionIntent(text) {
     };
   }
 
-  if (
-    /^(please\s+)?(start|launch)\s+(the\s+)?(rick\s+)?control\s+center\b/i.test(
-      t,
-    ) ||
-    /\bstart_control_center\b/i.test(t)
-  ) {
+  const startRe =
+    /^(please\s+)?(start|launch)\s+(the\s+)?(rick\s+)?control\s+center\b|\bstart_control_center\b/i;
+  const startM = startRe.exec(t);
+  if (startM && !naturalLanguageRunIsNegated(t, startM.index)) {
     return {
       actionId: "powershell.start_control_center",
       authorityClass: AUTHORITY_CLASSES.SAFE_LOCAL_OPERATION,
@@ -138,10 +271,10 @@ export function matchLocalActionIntent(text) {
     };
   }
 
-  if (
-    /restart\s+(the\s+)?(rick\s+)?control\s+center\b/i.test(t) ||
-    /\brestart_control_center\b/i.test(t)
-  ) {
+  const restartRe =
+    /restart\s+(the\s+)?(rick\s+)?control\s+center\b|\brestart_control_center\b/i;
+  const restartM = restartRe.exec(t);
+  if (restartM && !naturalLanguageRunIsNegated(t, restartM.index)) {
     return {
       actionId: "powershell.restart_control_center",
       authorityClass: AUTHORITY_CLASSES.BOUNDED_REPAIR,
