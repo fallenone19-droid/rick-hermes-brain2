@@ -24,7 +24,7 @@
   "tasks": [
     {
       "taskId": "NS-P81-001",
-      "description": "Fingerprint catch-up #304–#312 (Discord/Stage1/no-stale/tip-ancestor) + sync mirrors",
+      "description": "Fingerprint catch-up #304\u2013#312 (Discord/Stage1/no-stale/tip-ancestor) + sync mirrors",
       "state": "RUNNING",
       "phase": "WAITING_MERGE",
       "problemSignature": "night_shift:ns-p81-001-fingerprint-catchup-304-312",
@@ -108,7 +108,7 @@
     "AUTHORITY_EXPANSION": "NO",
     "CANONICAL_REPO_RUNTIME_INTEGRATION_STAGE_COMPLETE": "YES",
     "STAGE_1_STATUS": "PASS",
-    "DISCORD_RUNTIME_STATUS": "CURRENT",
+    "DISCORD_RUNTIME_STATUS": "UNKNOWN",
     "LIVE_AUTHORITY_DECISION_D": "NOT_AUTHORIZED",
     "MULTI_AGENT_SYSTEM_COMPLETION_STARTED": "NO"
   },

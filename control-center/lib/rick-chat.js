@@ -40,6 +40,7 @@ import {
 import {
   tryLocalDiagnosticChatAnswer,
   diagnosticToolsSystemHint,
+  isLocalDiagnosticIntent,
 } from "./local-diagnostics/chat.js";
 import {
   ARBITRARY_SHELL_AVAILABLE as LOCAL_DIAG_ARBITRARY_SHELL,
@@ -662,13 +663,45 @@ export async function sendRickChat(opts) {
           localAction: true,
         };
       }
-    } catch {
-      /* fall through */
+    } catch (e) {
+      // Intent matched — do not silently fall through to diagnostics/LLM.
+      const errText = e instanceof Error ? e.message : String(e);
+      const reply = [
+        "LOCAL_ACTION_ROUTE_ERROR",
+        "Stage 2A action intent matched but execution failed.",
+        `ERROR = ${errText.slice(0, 400)}`,
+        "ARBITRARY_POWERSHELL = NO · MODEL_GENERATED_SHELL = NO",
+        "No fallthrough to diagnostics or LLM for matched action intents.",
+      ].join("\n");
+      const msg = insertMessage(threadId, "assistant", reply, {
+        localAction: true,
+        localActionError: true,
+        grantsAuthority: false,
+        executedSensitive: false,
+        arbitraryShell: false,
+        arbitraryPowerShell: false,
+      });
+      recordActivity({
+        kind: "chat_local_action_error",
+        summary: "Rick action route failed closed (no silent fallthrough)",
+      });
+      return {
+        ok: false,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        localAction: true,
+        error: true,
+      };
     }
   }
 
   // Stage 1 local read-only diagnostics (before LLM; works when Ollama unavailable)
-  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL) {
+  if (
+    !CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL &&
+    isLocalDiagnosticIntent(text)
+  ) {
     try {
       const diagAnswer = await tryLocalDiagnosticChatAnswer(text, {
         chatSessionId: threadId,
@@ -695,8 +728,35 @@ export async function sendRickChat(opts) {
           localDiagnostics: true,
         };
       }
-    } catch {
-      /* fall through to local report / LLM */
+    } catch (e) {
+      // Diagnostic intent matched — surface error; do not hide via LLM.
+      const errText = e instanceof Error ? e.message : String(e);
+      const reply = [
+        "LOCAL_DIAGNOSTICS_ROUTE_ERROR",
+        "Local diagnostic route failed.",
+        `ERROR = ${errText.slice(0, 400)}`,
+        "ARBITRARY_SHELL = NO · No silent fallthrough after diagnostic failure.",
+      ].join("\n");
+      const msg = insertMessage(threadId, "assistant", reply, {
+        localDiagnostics: true,
+        localDiagnosticsError: true,
+        grantsAuthority: false,
+        executedSensitive: false,
+        arbitraryShell: false,
+      });
+      recordActivity({
+        kind: "chat_local_diagnostics_error",
+        summary: "Rick diagnostics route failed closed (no silent fallthrough)",
+      });
+      return {
+        ok: false,
+        connection: chatConnectionStatus().status,
+        reply: msg,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        localDiagnostics: true,
+        error: true,
+      };
     }
   }
 

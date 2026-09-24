@@ -12,6 +12,7 @@ import {
   buildRuntimeSyncStatusView,
   deriveRuntimeFreshnessCc,
   loadRuntimeSyncManifest,
+  tryObserveOriginMainSha,
   runtimeSyncManifestCandidates,
   windowsPathToWslMount,
   DEFAULT_WSL_CANONICAL_RUNTIME,
@@ -383,5 +384,76 @@ describe("runtime-sync-repair", () => {
     assert.equal(vm.canonicalCommit, STALE_COMMIT);
     // Component currents remain truthful YES from manifest; aggregate is STALE
     assert.equal(vm.componentCurrents.windowsRuntime, "YES");
+  });
+
+  it("11. control_center maps from manifest — not hardcoded process CURRENT", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-cc-map-"));
+    writeManifest(
+      tmp,
+      validV2({
+        controlCenterStatus: {
+          commit: CURRENT_MAIN,
+          current: "NO",
+          path: "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\control-center",
+        },
+      }),
+    );
+    withEnv(
+      {
+        RICK_ROOT: tmp,
+        RICK_WINDOWS_RUNTIME: undefined,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const sync = buildSyncRepairView();
+        const cc = componentById(sync, "control_center");
+        assert.equal(cc.state, "STALE");
+        assert.match(cc.detail, /controlCenter\.current=NO/);
+        assert.doesNotMatch(cc.detail, /This process is serving/);
+      },
+    );
+  });
+
+  it("12. invalid early candidate does not mask later valid v2", () => {
+    const first = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-bad1-"));
+    const second = fs.mkdtempSync(path.join(os.tmpdir(), "rsr-good2-"));
+    writeManifest(first, { schemaVersion: 2, not: "valid" });
+    writeManifest(second, validV2());
+    withEnv(
+      {
+        RICK_ROOT: second,
+        RICK_WINDOWS_RUNTIME: first,
+        LOCALAPPDATA: undefined,
+        RICK_WSL_CANONICAL_RUNTIME: undefined,
+      },
+      () => {
+        const loaded = loadRuntimeSyncManifest({
+          rickRoot: second,
+          includeWindowsWslMounts: false,
+        });
+        assert.equal(loaded.manifest.schemaVersion, 2);
+        assert.equal(loaded.manifest.canonicalCommit, CURRENT_MAIN);
+        assert.ok(String(loaded.path).includes(second));
+      },
+    );
+  });
+
+  it("13. tryObserveOriginMainSha reads local refs (no fetch)", () => {
+    const sha = tryObserveOriginMainSha({ rickRoot: REPO_ROOT });
+    assert.ok(sha === null || /^[0-9a-f]{40}$/.test(sha));
+    if (sha) {
+      const vm = buildRuntimeSyncStatusView({
+        rickRoot: REPO_ROOT,
+        includeWindowsWslMounts: false,
+        skipObserveOriginMain: false,
+      });
+      // When a valid deployed/repo manifest is absent, observation alone does not invent CURRENT.
+      assert.ok(
+        ["MISSING_MANIFEST", "INVALID_MANIFEST", "CURRENT", "STALE_RUNTIME", "UNKNOWN"].includes(
+          vm.RUNTIME_STATUS,
+        ),
+      );
+    }
   });
 });

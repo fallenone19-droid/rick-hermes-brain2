@@ -23,7 +23,6 @@ import {
 import {
   AUTHORITY_CLASSES,
   STAGE2A_ALLOWED_AUTHORITY,
-  mayAutoExecute,
   requiresBoundApproval,
 } from "./authority.js";
 import { ACTION_LIMITS, withActionConcurrency, truncateBytes } from "./limits.js";
@@ -396,10 +395,6 @@ export async function executeLocalAction(req) {
       outputSummary: repairGate.message,
     });
     return { ...repairGate, evidenceId, actionId, walls: LOCAL_ACTIONS_WALLS };
-  }
-
-  if (!mayAutoExecute(def.authorityClass) && !repairGate.ok) {
-    // unreachable — kept for clarity
   }
 
   const handler = ACTION_HANDLERS[actionId];

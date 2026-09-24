@@ -44,6 +44,7 @@ export function buildSyncRepairView() {
   const windowsRuntimeRaw =
     comps.windowsRuntime ?? comps.windows ?? comps.runtime ?? null;
   const hermesRaw = comps.hermes ?? null;
+  const controlCenterRaw = comps.controlCenter ?? comps.control_center ?? null;
 
   const components = [
     {
@@ -75,8 +76,14 @@ export function buildSyncRepairView() {
     {
       id: "control_center",
       label: "Control Center",
-      state: "CURRENT",
-      detail: "This process is serving Control Center",
+      // Map manifest controlCenterStatus — do not hardcode CURRENT from process liveness.
+      state: normalizeState(
+        controlCenterRaw != null ? controlCenterRaw : "UNKNOWN",
+      ),
+      detail:
+        controlCenterRaw != null
+          ? `controlCenter.current=${controlCenterRaw}`
+          : comps.controlCenterDetail || "UNKNOWN",
     },
     {
       id: "discord_rick",

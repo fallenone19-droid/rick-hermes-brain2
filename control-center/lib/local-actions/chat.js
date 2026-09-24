@@ -112,8 +112,9 @@ export function matchLocalActionIntent(text) {
     };
   }
 
+  // Require process/running wording — bare "control center status" is diagnostics/LLM.
   if (
-    /control\s+center\s+(process\s+)?status/i.test(t) ||
+    /control\s+center\s+process\s+status/i.test(t) ||
     /is\s+(the\s+)?(rick\s+)?control\s+center\s+running/i.test(t) ||
     /control_center_process_status/i.test(t)
   ) {

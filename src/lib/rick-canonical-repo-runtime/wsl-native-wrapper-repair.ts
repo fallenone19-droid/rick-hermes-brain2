@@ -22,8 +22,12 @@ export const OBSERVED_PATH_PROBE_EXIT_VIA_WRAPPER = 1;
 export const OBSERVED_DIRECT_PATH_PROBE_EXIT = 0;
 export const OBSERVED_CANONICAL_REPO =
   "/home/omni/rick-hermes-brain2";
-export const OBSERVED_ORIGIN_MAIN_SHA =
+/** Historical fixture SHA from Slice A2 Windows host observation (#292 era).
+ * NOT live tip — do not use for runtime tip selection or CURRENT classification. */
+export const FIXTURE_OBSERVED_ORIGIN_MAIN_SHA_A2 =
   "5ce96816ecc504128081e2cb69b9498920e0672d";
+/** @deprecated Use FIXTURE_OBSERVED_ORIGIN_MAIN_SHA_A2 — not live origin/main. */
+export const OBSERVED_ORIGIN_MAIN_SHA = FIXTURE_OBSERVED_ORIGIN_MAIN_SHA_A2;
 export const OBSERVED_ORIGIN_REMOTE =
   "https://origin.cursor.com/michael-hall/rick-hermes-brain2.git";
 
