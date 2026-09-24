@@ -186,13 +186,17 @@ Matrix coverage: A–J, N in focused suite; K/L/M via PR361/363/362 regressions.
 | Field | Value |
 |---|---|
 | BRANCH | `cursor/chat-session-stage1-auto-probe-12f1` |
-| IMPLEMENTATION_COMMIT | `5ce3916fa301f9085dbd6e97621fae1530698074` (docs commit follows) |
+| IMPLEMENTATION_COMMIT | `5ce3916fa301f9085dbd6e97621fae1530698074` |
+| DOCS_COMMIT | `6dfbef6221c8e87cf33658d339066699bef519ae` |
 | PR_NUMBER | **364** |
 | PR URL | https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/364 |
 | BASE_COMMIT | `2e4e5105628508d86e2cfb9ad346347e033be111` |
+| CURRENT_REMOTE_PR_HEAD | `6dfbef6221c8e87cf33658d339066699bef519ae` |
+| COMPLETE_FINAL_DIFF_HASH | `abbe5fdc934bca3421a7dbd509e872d25e446eca06e513adeb254ccd2f5b1f88` |
+| REMOTE_HEAD_STABLE_AFTER_HASH | **YES** (verified at hash time for tip above) |
 | MERGED | **NO** |
 
-*(CURRENT_REMOTE_PR_HEAD and COMPLETE_FINAL_DIFF_HASH filled after final docs push + fetch — see machine-readable summary.)*
+`COMPLETE_FINAL_DIFF_HASH` = SHA-256 of `git diff BASE_COMMIT..CURRENT_REMOTE_PR_HEAD` at tip `6dfbef6`. If a later hash-annotation-only commit lands on the branch, the agent STOP packet / PR description carries the authoritative post-annotation `CURRENT_REMOTE_PR_HEAD` + hash.
 
 ---
 
