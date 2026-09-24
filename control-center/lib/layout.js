@@ -151,6 +151,10 @@ export function layout({
     pathName === "/ops" || pathName.startsWith("/ops")
       ? `<script src="/live-refresh.js" defer></script>`
       : "";
+  const chatUxScript =
+    pathName === "/chat"
+      ? `<script src="/rick-chat-ux.js" defer></script>`
+      : "";
 
   /* Home keeps cinematic one-viewport composition; all other routes scroll. */
   const layoutMode = pathName === "/" ? "cc-layout-home" : "cc-layout-inner";
@@ -236,6 +240,7 @@ export function layout({
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
   ${liveScript}
+  ${chatUxScript}
 </head>
 <body class="${authed ? `app-shell exact-ref exact-ref-v5 exact-ref-v7 exact-ref-v8 exact-ref-v9 exact-ref-v10 exact-ref-v11 control-center-scene ${layoutMode}${referenceOverlay ? " ref-overlay-on" : ""}` : "auth-shell"}">
   ${authed ? labDecorHtml() : ""}

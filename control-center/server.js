@@ -121,7 +121,11 @@ import {
   multiAiRunDetailHtml,
   recordMultiAgentViewed,
 } from "./lib/multi-agent.js";
-import { sendRickChat } from "./lib/rick-chat.js";
+import {
+  sendRickChat,
+  serializeChatMessage,
+  chatActivityLabelForRoute,
+} from "./lib/rick-chat.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -245,6 +249,29 @@ function csrfOrFail(req, res, body) {
   }
   if (assertCsrf(req, body)) return true;
   send(res, 403, "CSRF rejected");
+  return false;
+}
+
+/** JSON CSRF/identity gate for async chat API (same checks as form POST). */
+function csrfOrFailJson(req, res, body) {
+  const escalate = rejectClientRoleEscalation(body || {});
+  if (!escalate.ok) {
+    send(res, 403, {
+      ok: false,
+      error: `Identity Boundary: ${escalate.reason}`,
+    });
+    return false;
+  }
+  const tenantForge = rejectClientTenantForge(body || {});
+  if (!tenantForge.ok) {
+    send(res, 403, {
+      ok: false,
+      error: `Tenant Isolation C2A: ${tenantForge.reason}`,
+    });
+    return false;
+  }
+  if (assertCsrf(req, body)) return true;
+  send(res, 403, { ok: false, error: "CSRF rejected" });
   return false;
 }
 
@@ -1192,6 +1219,63 @@ const server = http.createServer(async (req, res) => {
       tenantScoped: true,
       // never include cross-tenant task/receipt lists here
     });
+    return;
+  }
+
+  // Async Rick Chat lifecycle — same trusted sendRickChat path as form POST /chat.
+  // Renderer may request a send; authority/sensitivity/diagnostics/actions stay server-side.
+  if (p === "/api/chat" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    try {
+      const result = await sendRickChat({
+        message: body.message,
+        tenantOpts: {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
+      });
+      writeAudit({
+        actor: "michael",
+        action: "CHAT_SEND",
+        target: result.reply?.message_id || result.taskCreated || "chat",
+        detail: `${result.connection}|async|${result.routeKind || "unknown"}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const safeError =
+        result.error != null
+          ? sanitizeCcErrorMessage(result.error, c5Opts(req).tenantId)
+          : undefined;
+      send(res, 200, {
+        ok: result.ok !== false,
+        connection: result.connection,
+        durationMs: result.durationMs,
+        routeKind: result.routeKind,
+        activityLabel:
+          result.activityLabel ||
+          chatActivityLabelForRoute(result.routeKind || "llm"),
+        userMessage: serializeChatMessage(result.userMessage),
+        reply: serializeChatMessage(result.reply),
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        taskCreated: result.taskCreated || null,
+        localAction: !!result.localAction,
+        localDiagnostics: !!result.localDiagnostics,
+        localReport: !!result.localReport,
+        approvalHint: !!result.approvalHint,
+        error: safeError,
+      });
+    } catch (e) {
+      send(res, 500, {
+        ok: false,
+        error: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+      });
+    }
     return;
   }
 

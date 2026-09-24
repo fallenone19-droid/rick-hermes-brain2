@@ -154,10 +154,10 @@ export function chatWithRickPageHtml(opts = {}) {
     ? messages
         .map(
           (m) =>
-            `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}"><div class="note">${escapeHtml(m.role)} · ${escapeHtml(m.created_at)}</div>${escapeHtml(m.content)}</div>`,
+            `<div class="chat-bubble ${m.role === "user" ? "user" : "rick"}" data-message-id="${escapeHtml(m.message_id)}" data-role="${escapeHtml(m.role)}"><div class="note">${escapeHtml(m.role)} · ${escapeHtml(m.created_at)}</div><div class="chat-bubble-body">${escapeHtml(m.content)}</div></div>`,
         )
         .join("")
-    : `<div class="chat-bubble hint">Ask Rick anything ordinary — chat never grants spend/publish/BOG/Decision D. This is the main command console.</div>`;
+    : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything ordinary — chat never grants spend/publish/BOG/Decision D. This is the main command console.</div>`;
 
   const recentTasks = listManagedTasks({})
     .filter((t) =>
@@ -220,12 +220,33 @@ export function chatWithRickPageHtml(opts = {}) {
       </section>
     </aside>
     <div class="chat-layout">
-      <div class="chat-thread" id="chat-thread">${bubbles}</div>
-      <form class="chat-composer form" method="post" action="/chat">
-        <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" tabindex="-1">${bubbles}</div>
+      <div
+        class="chat-working"
+        id="chat-working"
+        hidden
+        aria-live="polite"
+        aria-atomic="true"
+        data-rick-chat-working="1"
+      >
+        <span class="chat-working-pulse" aria-hidden="true"></span>
+        <span class="chat-working-text" id="chat-working-text">Rick is working…</span>
+      </div>
+      <form
+        class="chat-composer form"
+        id="rick-chat-form"
+        method="post"
+        action="/chat"
+        data-rick-chat-async="1"
+        data-rick-chat-endpoint="/api/chat"
+      >
+        <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
         <label class="sr-only" for="chat-input">Message</label>
-        <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…"></textarea>
-        <button class="primary" type="submit">Send</button>
+        <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
+        <div class="chat-composer-actions">
+          <button class="primary" type="submit" id="chat-send-btn">Send</button>
+          <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
+        </div>
       </form>
     </div>
     <aside class="chat-side" aria-label="Context">
