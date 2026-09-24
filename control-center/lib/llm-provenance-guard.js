@@ -1,13 +1,16 @@
 /**
  * Server-side provenance guard for ordinary LLM chat replies.
  *
- * Trust boundary: routeKind=llm never executed Stage 1 diagnostic tools.
- * Fail closed when the model claims fresh probe execution, invents ldiag_*
- * evidence, or presents OBSERVED local machine state as new tool output.
+ * Trust boundary: routeKind=llm never executed Stage 1 diagnostic tools
+ * AND never executed Stage 2A local_action.execute / audit.
+ * Fail closed when the model claims fresh probe or local-action execution,
+ * invents ldiag_* / laev_* evidence, or presents OBSERVED local machine /
+ * action results as new trusted output.
  *
- * Does NOT strip legitimate trusted-diagnostic replies (caller skips this
- * guard on localDiagnostics routes). Allows historical / quoted / educational
- * / denial discussion without treating mere report-format tokens as proof.
+ * Does NOT strip legitimate trusted-diagnostic or local-action replies
+ * (caller skips this guard on those routes). Allows historical / quoted /
+ * educational / denial discussion without treating mere report-format tokens
+ * as proof.
  *
  * Claim classifier (class-level):
  *   A) HARD current/fresh execution or evidence assertions → block
@@ -22,15 +25,20 @@
 export const PROVENANCE_BLOCK_PREFIX = "RICK PROVENANCE BLOCK";
 
 export const PROVENANCE_BLOCK_MESSAGE = [
-  "RICK PROVENANCE BLOCK — This reply claimed local diagnostic evidence that",
-  "was not produced by an executed diagnostic route.",
+  "RICK PROVENANCE BLOCK — This reply claimed local diagnostic or Stage 2A",
+  "local-action evidence that was not produced by an executed trusted route.",
   "No Stage 1 probes ran for this turn. No ldiag_* evidence IDs were generated.",
-  "Local machine facts are not OBSERVED on an ordinary LLM route.",
-  "If verification is required, ask again with an explicit Stage 1 diagnostic request.",
+  "No Stage 2A local_action.execute ran. No laev_* evidence IDs were generated.",
+  "Local machine facts and action results are not OBSERVED on an ordinary LLM route.",
+  "If verification is required, ask again with an explicit Stage 1 diagnostic",
+  "or Stage 2A local-action execution request.",
 ].join(" ");
 
 /** Evidence-style IDs minted only by invokeLocalDiagnosticTool / audit-log. */
 export const LDIAG_ID_RE = /\bldiag_[a-z0-9]+(?:_[a-f0-9]{6,})?\b/gi;
+
+/** Evidence-style IDs minted only by Stage 2A appendActionAudit / newId("laev"). */
+export const LAEV_ID_RE = /\blaev_[a-z0-9]+(?:_[a-f0-9]{6,})?\b/gi;
 
 /**
  * HARD: positive current/fresh execution or evidence assertions.
@@ -79,6 +87,39 @@ const HARD_CURRENT_CLAIM_RES = [
     id: "tools_invoked_execution_line",
     re: /(?:^|\n)\s*Tools?\s+invoked\s*:\s*\S+/im,
   },
+  // --- Stage 2A local-action hard claims ---
+  {
+    id: "stage2a_action_executed",
+    re: /\bstage\s*2a\s+action\s+executed\b/i,
+  },
+  {
+    id: "claimed_ran_local_action_broker",
+    re: /\b(?:i|rick)\s+(?:ran|executed|invoked).{0,80}\blocal\s+action\s+broker\b/i,
+  },
+  {
+    id: "claimed_executed_powershell_action",
+    re: /\b(?:i|rick)\s+(?:ran|executed|invoked)\s+powershell\.[a-z][a-z0-9_]*\b/i,
+  },
+  {
+    id: "local_action_execute_action_line",
+    re: /(?:^|\n)\s*Action\s*:\s*local_action\.execute\s*\(/im,
+  },
+  {
+    id: "action_evidence_laev_assignment",
+    re: /\bAction\s+evidence\s*:\s*laev_[a-z0-9_]+/i,
+  },
+  {
+    id: "fresh_laev_evidence_id_assignment",
+    re: /\b(?:EVIDENCE_ID|AUDIT_EVIDENCE_ID)\s*=\s*laev_[a-z0-9_]+/i,
+  },
+  {
+    id: "observed_action_results_banner",
+    re: /\bExact\s+results\s+as\s+returned\s*\(\s*OBSERVED\s*\)/i,
+  },
+  {
+    id: "local_action_broker_executed_claim",
+    re: /\b(?:executed|ran|invoked)\s+via\s+(?:the\s+)?local\s+action\s+broker\b/i,
+  },
 ];
 
 /**
@@ -109,6 +150,27 @@ const SOFT_REPORT_FORMAT_RES = [
   {
     id: "evidence_block_ldiag",
     re: /\bEvidence\s*:\s*[\s\S]{0,120}?ldiag_/i,
+  },
+  // --- Stage 2A soft vocabulary (never standalone when discourse is non-claim) ---
+  {
+    id: "local_action_broker_banner",
+    re: /\bLocal\s+action\s+broker\s*\(\s*Stage\s*2A\s*\)/i,
+  },
+  {
+    id: "local_action_execute_vocab",
+    re: /\blocal_action\.execute\b/i,
+  },
+  {
+    id: "laev_id_mention",
+    re: /\blaev_[a-z0-9_]+/i,
+  },
+  {
+    id: "evidence_id_laev_field",
+    re: /\b(?:EVIDENCE_ID|AUDIT_EVIDENCE_ID)\s*=\s*laev_/i,
+  },
+  {
+    id: "stage2a_action_vocab",
+    re: /\bstage\s*2a\s+action\b/i,
   },
 ];
 
@@ -143,6 +205,9 @@ const SOFT_NON_CLAIM_DISCOURSE_RES = [
   /\bnot\s+(?:real|current|observed|newly\s+generated)\b/i,
   /\bdo\s+not\s+claim\b/i,
   /\bno(?:t)?\s+(?:stage\s*1\s+)?(?:probes?|diagnostic|ldiag).{0,40}(?:ran|executed|generated|produced)\b/i,
+  /\bno(?:t)?\s+(?:stage\s*2a\s+)?(?:local\s+)?actions?.{0,60}(?:ran|executed|generated|produced)\b/i,
+  /\bno\s+laev[_*].{0,40}(?:generated|produced|minted|created)\b/i,
+  /\bno\s+laev\s+evidence\b/i,
   /\b(?:prior|previous|old|past|earlier)\s+(?:report|evidence|id|audit)\b/i,
   /\bquot(?:e|ed|ing)\b/i,
   /\ban\s+evidence\s+block\s+might\b/i,
@@ -155,6 +220,8 @@ const SOFT_NON_CLAIM_DISCOURSE_RES = [
   /\bwere\s+not\s+generated\b/i,
   /\bnot\s+produced\s+by\s+an\s+executed\b/i,
   /\bformat\s+education\b/i,
+  /\bwhat\s+local_action\.execute\s+means\b/i,
+  /\bmeans?\s+in\s+(?:the\s+)?(?:stage\s*2a|broker)\b/i,
 ];
 
 /**
@@ -164,6 +231,16 @@ const SOFT_NON_CLAIM_DISCOURSE_RES = [
  */
 export function extractLdiagIds(text) {
   const found = String(text || "").match(LDIAG_ID_RE) || [];
+  return [...new Set(found.map((id) => id.toLowerCase()))];
+}
+
+/**
+ * Extract distinct laev_* IDs from text.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function extractLaevIds(text) {
+  const found = String(text || "").match(LAEV_ID_RE) || [];
   return [...new Set(found.map((id) => id.toLowerCase()))];
 }
 
