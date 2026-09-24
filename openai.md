@@ -207,6 +207,14 @@ ROADMAP_ITEM_3_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=PENDING_POST_PUSH
-FINAL_DIFF_HASH=PENDING_POST_PUSH
+FINAL_REMOTE_HEAD=7a6811467fb75d53d0dbd3afb9eb34e2c1a60cc7
+FINAL_DIFF_HASH=d3e8cfdedf34c7d3c8ec7d8eec5c934fe5a0644881a53de2d1689808c515c82d
 ```
+
+---
+
+## 13. Authoritative remote identity (at docs tip before hash-annotation follow-up)
+
+
+
+If a subsequent hash-annotation commit lands, the agent STOP packet carries the post-annotation head/hash.
