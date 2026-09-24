@@ -195,7 +195,7 @@ Only this Last probed status-age item + composite complete-set repair. No furthe
 | PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
 | MERGED | **NO** |
 
-*(FINAL_REMOTE_HEAD + FINAL_DIFF_HASH filled in §12 after stabilize.)*
+Identity below is the pre-annotation content tip. STOP packet / supervisor review uses the post-annotation COMPLETE remote tip + COMPLETE diff hash.
 
 ---
 
@@ -225,12 +225,15 @@ ROADMAP_ITEM_3_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=PLACEHOLDER_FILL_AFTER_PUSH
-FINAL_DIFF_HASH=PLACEHOLDER_FILL_AFTER_PUSH
+FINAL_REMOTE_HEAD=d0d7d6f4dd8308af9beeaaea9ecd471fcfbb1bcd
+FINAL_DIFF_HASH=2c45b59ab4ab6f6c8ce97764093900f5d17c5c1c496e4aab7e568c270cc1f66f
 ```
 
 ---
 
 ## 13. Authoritative remote identity
 
-Filled after stabilize loop (docs annotation commit → recompute COMPLETE diff hash against BASE_COMMIT until HEAD matches recorded identity).
+Content tip (pre hash-annotation): `d0d7d6f4dd8308af9beeaaea9ecd471fcfbb1bcd`  
+Diff hash (base..content tip): `2c45b59ab4ab6f6c8ce97764093900f5d17c5c1c496e4aab7e568c270cc1f66f`  
+
+Post-annotation COMPLETE tip + COMPLETE diff hash are carried by the agent STOP packet after the hash-fill commit lands.
