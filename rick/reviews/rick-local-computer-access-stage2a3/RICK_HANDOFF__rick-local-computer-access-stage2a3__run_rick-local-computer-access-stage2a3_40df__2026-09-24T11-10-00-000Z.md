@@ -72,7 +72,8 @@ FILES_CHANGED =
   control-center/test/local-actions-stage2a3-safe-local-routing.test.js
   rick/reviews/rick-local-computer-access-stage2a3/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = (impl a56e79af7fb913c91279ef5155b5b21b8b36b0f5; handoff commit follows)
+COMMIT_SHA = 21aa25b3d77dfc08ddff36cd72a2025830ad156d
+IMPL_COMMIT_SHA = a56e79af7fb913c91279ef5155b5b21b8b36b0f5
 
 BUSINESS_OPERATIONS_GATE = CLOSED
 LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
