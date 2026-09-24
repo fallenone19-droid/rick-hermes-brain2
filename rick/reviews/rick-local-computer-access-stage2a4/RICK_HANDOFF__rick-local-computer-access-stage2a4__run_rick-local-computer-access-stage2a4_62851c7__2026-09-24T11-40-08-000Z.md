@@ -65,8 +65,9 @@ FILES_CHANGED =
   control-center/test/local-actions-stage2a4-report-section-params.test.js
   rick/reviews/rick-local-computer-access-stage2a4/RICK_HANDOFF__* (this file)
 
-COMMIT_SHA = (this handoff commit)
+COMMIT_SHA = 2d7225730e23b2d4e01c8d4733acaef3ceb67403
 IMPL_COMMIT_SHA = 62851c7b762dd52dbb11cd6c6c8bf1b84a096712
+TIP_SHA = (updated by follow-up SHA record commit)
 
 BUSINESS_OPERATIONS_GATE = CLOSED
 LIVE_AUTHORITY_DECISION_D = NOT_AUTHORIZED
