@@ -349,7 +349,7 @@ describe("runtime-sync-repair", () => {
     assert.doesNotMatch(syncPs1, /OPENAI_API_KEY\s*=/);
   });
 
-  it("10. Control Center deployed manifest behavior is unaffected", () => {
+  it("10. Control Center deployed manifest: desktop packaging unaffected; sync writes WSL deployed after payload", () => {
     const deployedName = "CONTROL_CENTER_DEPLOYED_MANIFEST.json";
     const runtimePayload = fs.readFileSync(
       path.join(
@@ -364,12 +364,15 @@ describe("runtime-sync-repair", () => {
       false,
       "desktop deploy must not conflate CC deployed manifest with runtime-sync",
     );
-    // sync-hermes must not rewrite CONTROL_CENTER_DEPLOYED_MANIFEST
+    // sync-hermes MUST refresh WSL canonical CONTROL_CENTER_DEPLOYED_MANIFEST
+    // after payload copy (wsl-canonical-control-center-sync-repair).
     const syncPs1 = fs.readFileSync(
       path.join(REPO_ROOT, "scripts/sync-hermes.ps1"),
       "utf8",
     );
-    assert.equal(syncPs1.includes(deployedName), false);
+    assert.equal(syncPs1.includes(deployedName), true);
+    assert.match(syncPs1, /Sync-WslCanonicalControlCenterFromStaging/);
+    assert.match(syncPs1, /CONTROL_CENTER_SOURCE_COMMIT/);
   });
 
   it("stale manifest still detected when commit differs from observed", () => {
