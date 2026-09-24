@@ -28,7 +28,8 @@ const SENSITIVE_PATTERNS = [
  * True when a sensitive keyword match is under prohibition / negation, e.g.
  * "do not use arbitrary shell", "no unrestricted shell", "without PowerShell",
  * "arbitrary shell must remain unavailable", "keep shell access disabled",
- * "PowerShell execution must remain bounded", "unrestricted PowerShell is not authorized".
+ * "PowerShell execution must remain bounded", "unrestricted PowerShell is not authorized",
+ * "Do not use arbitrary PowerShell or shell", "No arbitrary PowerShell or shell".
  *
  * Positive requests like "use unrestricted shell" / "enable arbitrary PowerShell"
  * must remain sensitive.
@@ -47,23 +48,45 @@ export function sensitiveMatchIsNegated(text, matchIndex, matchLength) {
   // "no, use unrestricted shell" is NOT treated as "no unrestricted shell".
   const left = before.replace(/[^\S\n]+/g, " ");
 
-  // "do not / don't / never / without / must not / cannot … [use|run|…] … <keyword>"
+  // Filler between a prohibition opener and the matched keyword. Includes
+  // coordinated "PowerShell or shell" / "shell or PowerShell" conjunctions so
+  // the second keyword stays a prohibition, not a positive shell request.
+  const negFiller =
+    "use|run|enable|open|execute|invoke|allow|have|get|call|start|launch|arbitrary|unrestricted|any|a|an|the|command|commands|or|and|nor|powershell|bash|cmd";
+
+  // "do not / don't / never / without / must not / cannot … [use|…|or|powershell] … <keyword>"
   if (
-    /\b(do\s+not|don't|dont|never|must\s+not|cannot|can't|can\s+not|without)\b(?:\s+(?:use|run|enable|open|execute|invoke|allow|have|get|call|start|launch|arbitrary|unrestricted|any|a|an|the|command|commands))*\s*$/i.test(
-      left,
-    )
+    new RegExp(
+      String.raw`\b(do\s+not|don't|dont|never|must\s+not|cannot|can't|can\s+not|without)\b(?:\s+(?:${negFiller}))*\s*$`,
+      "i",
+    ).test(left)
   ) {
     return true;
   }
 
-  // "no unrestricted shell" / "no arbitrary shell" / "no shell" (no comma clause)
-  if (/\bno\s+(?:arbitrary\s+|unrestricted\s+|powershell\s+|bash\s+)?$/i.test(left)) {
+  // "no unrestricted shell" / "no arbitrary shell" / "no PowerShell or shell"
+  if (
+    new RegExp(
+      String.raw`\bno\s+(?:(?:${negFiller})\s+)*$`,
+      "i",
+    ).test(left)
+  ) {
     return true;
   }
 
   // "<keyword> must remain unavailable|bounded|disabled" / "shell access disabled"
   if (
     /^\s*(?:access\s+|execution\s+)?(?:must\s+remain\s+(?:unavailable|bounded)|remains?\s+(?:unavailable|bounded)|must\s+remain\s+bounded|disabled|off)\b/i.test(
+      after,
+    )
+  ) {
+    return true;
+  }
+
+  // "PowerShell and shell must remain bounded" — first keyword sees
+  // " and shell must remain …" as its after-window.
+  if (
+    /^\s+and\s+(?:(?:arbitrary|unrestricted)\s+)?(?:shell|powershell|bash|cmd)(?:\.exe)?(?:\s+(?:access|execution))?\s+must\s+remain\s+(?:unavailable|bounded)\b/i.test(
       after,
     )
   ) {

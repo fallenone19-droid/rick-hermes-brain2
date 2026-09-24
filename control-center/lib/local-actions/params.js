@@ -8,7 +8,11 @@
 
 import { ACTION_CATALOG } from "./catalog.js";
 
-/** Keys that appear in report templates with empty values — ignore when empty. */
+/**
+ * Keys that appear in chat REPORT / OUTPUT templates — never action inputs.
+ * Includes empty placeholders (`TESTS_PASSED =`) and status assertions
+ * (`ARBITRARY_TEST_COMMAND = NO`).
+ */
 const REPORT_PLACEHOLDER_KEYS = Object.freeze([
   "ACTION_ID",
   "AUTHORITY_CLASS",
@@ -22,9 +26,19 @@ const REPORT_PLACEHOLDER_KEYS = Object.freeze([
   "SHA256",
   "ARBITRARY_POWERSHELL",
   "ARBITRARY_SHELL",
+  "ARBITRARY_TEST_COMMAND",
   "WRITE_OR_REPAIR",
   "ERROR",
   "MESSAGE",
+  "TEST_RESULT",
+  "TESTS_PASSED",
+  "TESTS_FAILED",
+  "TEST_COUNTS",
+  "SOURCE_COMMIT",
+  "OBSERVED_SOURCE_COMMIT",
+  "VERDICT",
+  "MODEL_GENERATED_SHELL",
+  "GIT_PUSH",
 ]);
 
 /**
@@ -191,22 +205,68 @@ export function normalizeParamsForBroker(actionId, params) {
 }
 
 /**
- * Scan chat text for `key = value` / `validatedParams.key = value` assignments.
+ * True when an assignment sits in a REPORT / OUTPUT format section
+ * (after "Report exactly:" / "Report:" / "Also report:"), not an input-param block.
+ * `validatedParams:` sections are never treated as report context.
+ *
  * @param {string} text
- * @returns {Array<{ key: string, value: string, index: number }>}
+ * @param {number} assignmentIndex
+ */
+export function assignmentIsInReportSection(text, assignmentIndex) {
+  const t = String(text || "");
+  const idx = Math.max(0, Number(assignmentIndex) || 0);
+  const before = t.slice(0, idx);
+  // Nearest preceding section header wins (`m` so `$` = end of line).
+  const reportHeader =
+    /(?:^|\n)\s*(?:report\s+exactly|also\s+report|report)\s*:\s*$/gim;
+  const paramsHeader = /(?:^|\n)\s*validatedParams\s*:\s*$/gim;
+  let lastReport = -1;
+  let lastParams = -1;
+  let m;
+  while ((m = reportHeader.exec(before)) !== null) {
+    lastReport = m.index;
+  }
+  while ((m = paramsHeader.exec(before)) !== null) {
+    lastParams = m.index;
+  }
+  return lastReport >= 0 && lastReport > lastParams;
+}
+
+/**
+ * Empty placeholders and YES/NO-style report assertions — not action inputs.
+ * @param {string} value
+ */
+function isReportFormatValue(value) {
+  const v = String(value || "").trim();
+  if (!v) return true;
+  return /^(YES|NO|UNKNOWN|NONE|N\/A|YES\/NO(?:\/UNKNOWN)?)$/i.test(v);
+}
+
+/**
+ * Scan chat text for `key = value` / `validatedParams.key = value` assignments.
+ * Line-oriented: horizontal whitespace only around `=` so an empty
+ * `ACTION_ID =` placeholder never swallows the next line as its value.
+ *
+ * @param {string} text
+ * @returns {Array<{ key: string, value: string, index: number, inReportSection: boolean }>}
  */
 export function scanParamAssignments(text) {
   const t = String(text || "");
-  /** @type {Array<{ key: string, value: string, index: number }>} */
+  /** @type {Array<{ key: string, value: string, index: number, inReportSection: boolean }>} */
   const out = [];
-  // validatedParams.key = value  OR  key = value (line-oriented)
+  // validatedParams.key = value  OR  key = value (same line only — no cross-line \s)
   const re =
-    /(?:^|\n)\s*(?:validatedParams\s*[.]\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^\n]*)/gi;
+    /(?:^|\n)[^\S\n]*(?:validatedParams\s*[.]\s*)?([A-Za-z_][A-Za-z0-9_]*)[^\S\n]*=[^\S\n]*([^\n]*)/gi;
   let m;
   while ((m = re.exec(t)) !== null) {
     const key = String(m[1]);
     const value = parseParamAssignmentValue(m[2]);
-    out.push({ key, value, index: m.index });
+    out.push({
+      key,
+      value,
+      index: m.index,
+      inReportSection: assignmentIsInReportSection(t, m.index),
+    });
   }
   return out;
 }
@@ -249,7 +309,7 @@ export function extractValidatedParamsFromChatText(actionId, text) {
   /** @type {string[]} */
   const duplicates = [];
 
-  for (const { key, value } of assignments) {
+  for (const { key, value, inReportSection } of assignments) {
     const keyLower = key.toLowerCase();
 
     // actionId = … / validatedParams: headers — not handler params.
@@ -257,26 +317,31 @@ export function extractValidatedParamsFromChatText(actionId, text) {
       continue;
     }
 
-    // Report placeholders with empty values (ACTION_ID =) — ignore.
-    if (
-      !value &&
-      REPORT_PLACEHOLDER_KEYS.some((p) => p.toLowerCase() === keyLower)
-    ) {
+    const isKnownReportKey = REPORT_PLACEHOLDER_KEYS.some(
+      (p) => p.toLowerCase() === keyLower,
+    );
+
+    // Report placeholders / assertions (ACTION_ID =, ARBITRARY_SHELL = NO).
+    if (isKnownReportKey) {
       continue;
     }
 
-    // Status assertions like ARBITRARY_POWERSHELL = NO — ignore known report keys.
-    if (
-      value &&
-      REPORT_PLACEHOLDER_KEYS.some((p) => p.toLowerCase() === keyLower)
-    ) {
-      continue;
-    }
-
-    if (
+    // Structural REPORT section: empty / YES-NO format labels are not inputs.
+    // Non-assertion unknowns still fail closed. Forbidden keys always reject.
+    const isForbidden =
       CHAT_FORBIDDEN_PARAM_KEYS.includes(keyLower) ||
-      CHAT_FORBIDDEN_PARAM_KEYS.includes(key)
+      CHAT_FORBIDDEN_PARAM_KEYS.includes(key);
+
+    if (
+      inReportSection &&
+      !allowed.has(keyLower) &&
+      !isForbidden &&
+      isReportFormatValue(value)
     ) {
+      continue;
+    }
+
+    if (isForbidden) {
       if (value) {
         forbidden.push(key);
       }
@@ -293,6 +358,12 @@ export function extractValidatedParamsFromChatText(actionId, text) {
 
     if (!value) {
       // Empty allowed key — ignore (do not treat as set).
+      continue;
+    }
+
+    // Schema param names under a Report: header with only format-assertion
+    // values are output labels, not broker inputs.
+    if (inReportSection && isReportFormatValue(value)) {
       continue;
     }
 
