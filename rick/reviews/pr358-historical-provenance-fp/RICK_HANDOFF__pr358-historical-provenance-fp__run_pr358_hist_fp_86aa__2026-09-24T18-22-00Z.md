@@ -21,7 +21,7 @@ PR_URL = https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360
 BASE_COMMIT = 19f166ebe43d8d148c6488ad3073d725cc74a6e3
 IMPLEMENTATION_COMMIT = c82f66db77b0c1107e151dc8a78420aad4765661
 DOCS_COMMIT = 3f1000847067de835989ced2ab895f012b97138a
-REMOTE_HEAD = ee77d66a2e3fa05a06f494aac6e9d93c10332ab8
+REMOTE_HEAD = 6beb71d750c90b191449ac2c0e7889630bcf9870
 
 ROOT_CAUSE = detectLlmProvenanceViolations treated soft local_diagnostic_stage11_banner as standalone fresh-execution claim
 FIX = gate soft Stage 1 banner — only violate when combined with ≥1 hard provenance/execution claim

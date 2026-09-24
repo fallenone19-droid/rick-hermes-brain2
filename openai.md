@@ -158,7 +158,7 @@ Artifact logs:
 | BASE_COMMIT | `19f166ebe43d8d148c6488ad3073d725cc74a6e3` |
 | COMMIT_SHA (implementation) | `c82f66db77b0c1107e151dc8a78420aad4765661` |
 | COMMIT_SHA (docs/handoff) | `3f1000847067de835989ced2ab895f012b97138a` |
-| REMOTE_HEAD | `ee77d66a2e3fa05a06f494aac6e9d93c10332ab8` |
+| REMOTE_HEAD | `6beb71d750c90b191449ac2c0e7889630bcf9870` |
 | PR_NUMBER | `360` |
 | PR_URL | `https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360` |
 | FINAL_DIFF_HASH | `4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff` (sha256 of `git diff BASE..implementation` for the two code files) |
@@ -240,8 +240,7 @@ AUTHORITY_EXPANDED=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
 COMMIT_SHA=c82f66db77b0c1107e151dc8a78420aad4765661
 DOCS_COMMIT_SHA=3f1000847067de835989ced2ab895f012b97138a
-SHA_STAMP_COMMIT=ee77d66a2e3fa05a06f494aac6e9d93c10332ab8
-REMOTE_HEAD=ee77d66a2e3fa05a06f494aac6e9d93c10332ab8
+REMOTE_HEAD=6beb71d750c90b191449ac2c0e7889630bcf9870
 PR_NUMBER=360
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360
 FINAL_DIFF_HASH=4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff
@@ -253,4 +252,6 @@ INSTALLER_BUILT=NO
 REAL_MACHINE_ACTIONS=NO
 NEXT_ACTION=OpenAI Supervisor review
 ```
+
+Note: `REMOTE_HEAD` above is the branch tip after the docs REMOTE_HEAD-alignment commits. Implementation code change remains `c82f66d`. If additional docs-only commits land on the branch tip, prefer `git rev-parse origin/cursor/pr358-historical-provenance-fp-86aa`.
 
