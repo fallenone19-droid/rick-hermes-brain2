@@ -508,6 +508,68 @@ export function createTaskFromChat(text, tenantOpts = {}) {
 /**
  * @param {{ message: string, threadId?: string, tenantOpts?: object }} opts
  */
+
+function inferChatRouteKind(payload) {
+  if (!payload || typeof payload !== "object") return "unknown";
+  if (payload.taskCreated) return "task";
+  if (payload.opportunityLocal) return "opportunity";
+  if (payload.multiAgentLocal) return "multiAgent";
+  if (payload.approvalHint) return "sensitiveBlocked";
+  if (payload.localAction) return payload.error ? "localActionError" : "localAction";
+  if (payload.localDiagnostics)
+    return payload.error ? "localDiagnosticsError" : "localDiagnostics";
+  if (payload.localReport) return "localReport";
+  if (payload.connection === "UNAVAILABLE") return "connectionUnavailable";
+  if (payload.connection === "ERROR") return "providerError";
+  return "llm";
+}
+
+/**
+ * Truthful activity label for UX — never invents chain-of-thought.
+ * Used only when backend knows the route that ran.
+ */
+export function chatActivityLabelForRoute(routeKind) {
+  switch (routeKind) {
+    case "localAction":
+    case "localActionError":
+      return "Rick is running the approved action…";
+    case "localDiagnostics":
+    case "localDiagnosticsError":
+      return "Rick is checking that…";
+    case "localReport":
+      return "Rick is checking that…";
+    case "sensitiveBlocked":
+    case "task":
+    case "opportunity":
+    case "multiAgent":
+    case "llm":
+    case "connectionUnavailable":
+    case "providerError":
+    default:
+      return "Rick is working…";
+  }
+}
+
+/** Serialize a chat_messages row for JSON API clients (no secrets). */
+export function serializeChatMessage(row) {
+  if (!row) return null;
+  let meta = null;
+  if (row.meta_json) {
+    try {
+      meta = JSON.parse(row.meta_json);
+    } catch {
+      meta = null;
+    }
+  }
+  return {
+    messageId: row.message_id,
+    role: row.role,
+    content: row.content,
+    createdAt: row.created_at,
+    meta,
+  };
+}
+
 export async function sendRickChat(opts) {
   ensureSchema();
   const text = String(opts.message || "").trim();
@@ -516,7 +578,21 @@ export async function sendRickChat(opts) {
 
   const thread = getOrCreatePrimaryThread();
   const threadId = opts.threadId || thread.thread_id;
-  insertMessage(threadId, "user", text);
+  const userMsg = insertMessage(threadId, "user", text);
+  const t0 = Date.now();
+
+  /** @param {Record<string, unknown>} payload */
+  const finish = (payload) => {
+    const routeKind = inferChatRouteKind(payload);
+    return {
+      ...payload,
+      userMessage: userMsg,
+      durationMs: Date.now() - t0,
+      routeKind,
+      activityLabel: chatActivityLabelForRoute(routeKind),
+    };
+  };
+
 
   // Chat → canonical task store (ordinary)
   const taskIntent = parseChatTaskIntent(text);
@@ -530,14 +606,14 @@ export async function sendRickChat(opts) {
         taskId: created.task.id,
         grantsAuthority: false,
       });
-      return {
+      return finish({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
         fabricated: false,
         grantsSensitiveAuthority: false,
         taskCreated: created.task.id,
-      };
+      });
     }
   }
 
@@ -554,14 +630,14 @@ export async function sendRickChat(opts) {
         kind: "chat_opportunity_answer",
         summary: "Rick answered an opportunity question without granting authority",
       });
-      return {
+      return finish({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
         fabricated: false,
         grantsSensitiveAuthority: false,
         opportunityLocal: true,
-      };
+      });
     }
   }
 
@@ -577,14 +653,14 @@ export async function sendRickChat(opts) {
         kind: "chat_multi_agent_answer",
         summary: "Rick answered a multi-agent question without granting authority",
       });
-      return {
+      return finish({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
         fabricated: false,
         grantsSensitiveAuthority: false,
         multiAgentLocal: true,
-      };
+      });
     }
   }
 
@@ -623,14 +699,14 @@ export async function sendRickChat(opts) {
         /* */
       }
     }
-    return {
+    return finish({
       ok: true,
       connection: chatConnectionStatus().status,
       reply: msg,
       fabricated: false,
       grantsSensitiveAuthority: false,
       approvalHint: true,
-    };
+    });
   }
 
   // Stage 2A bounded local action broker (after sensitivity; before diagnostics)
@@ -654,14 +730,14 @@ export async function sendRickChat(opts) {
           summary:
             "Rick routed chat to Stage 2A structured local_action.execute (no arbitrary shell)",
         });
-        return {
+        return finish({
           ok: true,
           connection: chatConnectionStatus().status,
           reply: msg,
           fabricated: false,
           grantsSensitiveAuthority: false,
           localAction: true,
-        };
+        });
       }
     } catch (e) {
       // Intent matched — do not silently fall through to diagnostics/LLM.
@@ -685,7 +761,7 @@ export async function sendRickChat(opts) {
         kind: "chat_local_action_error",
         summary: "Rick action route failed closed (no silent fallthrough)",
       });
-      return {
+      return finish({
         ok: false,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -693,7 +769,7 @@ export async function sendRickChat(opts) {
         grantsSensitiveAuthority: false,
         localAction: true,
         error: true,
-      };
+      });
     }
   }
 
@@ -719,14 +795,14 @@ export async function sendRickChat(opts) {
           summary:
             "Rick answered via bounded read-only local diagnostics (no shell)",
         });
-        return {
+        return finish({
           ok: true,
           connection: chatConnectionStatus().status,
           reply: msg,
           fabricated: false,
           grantsSensitiveAuthority: false,
           localDiagnostics: true,
-        };
+        });
       }
     } catch (e) {
       // Diagnostic intent matched — surface error; do not hide via LLM.
@@ -748,7 +824,7 @@ export async function sendRickChat(opts) {
         kind: "chat_local_diagnostics_error",
         summary: "Rick diagnostics route failed closed (no silent fallthrough)",
       });
-      return {
+      return finish({
         ok: false,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -756,7 +832,7 @@ export async function sendRickChat(opts) {
         grantsSensitiveAuthority: false,
         localDiagnostics: true,
         error: true,
-      };
+      });
     }
   }
 
@@ -772,14 +848,14 @@ export async function sendRickChat(opts) {
       kind: "chat_local_report",
       summary: "Rick answered a local report/prepare question without LLM execution",
     });
-    return {
+    return finish({
       ok: true,
       connection: chatConnectionStatus().status,
       reply: msg,
       fabricated: false,
       grantsSensitiveAuthority: false,
       localReport: true,
-    };
+    });
   }
 
   const conn = chatConnectionStatus();
@@ -791,14 +867,14 @@ export async function sendRickChat(opts) {
     const msg = insertMessage(threadId, "assistant", reply, {
       connectionUnavailable: true,
     });
-    return {
+    return finish({
       ok: false,
       connection: "UNAVAILABLE",
       reply: msg,
       fabricated: false,
       grantsSensitiveAuthority: false,
       error: conn.detail,
-    };
+    });
   }
 
   const history = listChatMessages(threadId, 24).map((m) => ({
@@ -834,14 +910,14 @@ export async function sendRickChat(opts) {
         providerError: true,
         status: res.status,
       });
-      return {
+      return finish({
         ok: false,
         connection: "ERROR",
         reply: msg,
         fabricated: false,
         grantsSensitiveAuthority: false,
         error: errText.slice(0, 200),
-      };
+      });
     }
     data = await res.json();
   } catch (e) {
@@ -849,14 +925,14 @@ export async function sendRickChat(opts) {
     const msg = insertMessage(threadId, "assistant", reply, {
       connectionUnavailable: true,
     });
-    return {
+    return finish({
       ok: false,
       connection: "UNAVAILABLE",
       reply: msg,
       fabricated: false,
       grantsSensitiveAuthority: false,
       error: reply,
-    };
+    });
   }
 
   const content =
@@ -871,11 +947,11 @@ export async function sendRickChat(opts) {
     kind: "chat_reply",
     summary: "Rick replied in Control Center chat",
   });
-  return {
+  return finish({
     ok: true,
     connection: "READY",
     reply: msg,
     fabricated: false,
     grantsSensitiveAuthority: false,
-  };
+  });
 }
