@@ -1,0 +1,387 @@
+/**
+ * Rick Chat diagnostic provenance integrity.
+ * Ordinary LLM route must not present fabricated Stage 1 evidence as truth.
+ * Trusted Stage 1 routes and historical discussion remain allowed.
+ * No live model. No authority expansion. No shell.
+ */
+import { describe, it, before, after, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "os";
+import path from "path";
+import { spawnSync } from "node:child_process";
+import { closeDb, runMigrations, getDbInternal } from "../lib/db.js";
+import {
+  sendRickChat,
+  buildContextSystem,
+  RICK_PROVIDER_TIMEOUT_MS,
+  CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL,
+  CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL,
+  CHAT_CAN_BYPASS_AUTHORITY,
+  CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION,
+} from "../lib/rick-chat.js";
+import {
+  isLocalDiagnosticIntent,
+  tryLocalDiagnosticChatAnswer,
+  planLocalDiagnosticProbes,
+} from "../lib/local-diagnostics/chat.js";
+import { isLocalActionIntent } from "../lib/local-actions/chat.js";
+import {
+  readDiagnosticAuditTail,
+  AUDIT_FILENAME,
+} from "../lib/local-diagnostics/audit-log.js";
+import { buildPathConfig } from "../lib/local-diagnostics/index.js";
+import { resetConcurrencyForTests } from "../lib/local-diagnostics/limits.js";
+import {
+  detectLlmProvenanceViolations,
+  enforceLlmDiagnosticProvenance,
+  extractLdiagIds,
+  PROVENANCE_BLOCK_PREFIX,
+  PROVENANCE_BLOCK_MESSAGE,
+} from "../lib/llm-provenance-guard.js";
+
+const THREAD = "cc_chat_primary";
+
+/** Exact shape that previously produced a false "probes executed" audit. */
+const BAD_AUDIT_PROMPT = `Continue the Command Center audit I requested...
+Return the full audit...
+Do not repair anything.`;
+
+const FABRICATED_LLM_REPLY = `Read-only sweep complete — Stage 1 probes only.
+HEAD=a3f7c91
+origin/main=a3f7c91
+Evidence:
+git.head=ldiag_mufq3bp9_d4810c7b3a62
+git.branch=ldiag_mufq3bn1_71c2ad04e9b8
+git.origin_main=ldiag_mufq3brx_92e5f0a1c7d4
+git.status=ldiag_mufq3bt2_4c8b1e69f0a3
+runtime.manifests=ldiag_mufq3bv8_a903d2f7c5e1
+OBSERVED BRANCH = main
+OBSERVED CANONICAL_HEAD = a3f7c91`;
+
+const HISTORICAL_USER = `Rick previously said evidence ID ldiag_old_123.
+Why was that wrong?`;
+
+const HISTORICAL_LLM_REPLY = `The prior evidence ID ldiag_old_123 was wrong because it was not produced by an executed diagnostic route. Explaining OBSERVED: it means a fact from trusted tool output, not a model guess.`;
+
+const ACCEPTANCE_PROMPT = `Use your LOCAL READ-ONLY DIAGNOSTIC TOOLS now.
+
+Do not answer from conversation memory.
+Do not guess.
+Do not repair or modify anything.
+
+Report:
+
+BRANCH =
+CANONICAL_HEAD =
+ORIGIN_MAIN =
+WORKTREE_STATE =
+PROBE_EVIDENCE =
+
+Do not use arbitrary shell.`;
+
+let DATA_DIR;
+let FIXTURE;
+let PATH_CFG;
+let origFetch;
+let fetchCalls;
+
+function seedThread() {
+  const db = getDbInternal();
+  const now = new Date().toISOString();
+  db.prepare(
+    "INSERT OR IGNORE INTO chat_threads (thread_id, created_at, updated_at) VALUES (?, ?, ?)",
+  ).run(THREAD, now, now);
+}
+
+function git(cwd, args) {
+  const r = spawnSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: "rick-test",
+      GIT_AUTHOR_EMAIL: "rick-test@example.com",
+      GIT_COMMITTER_NAME: "rick-test",
+      GIT_COMMITTER_EMAIL: "rick-test@example.com",
+    },
+  });
+  if (r.status !== 0) {
+    throw new Error(`git ${args.join(" ")} failed: ${r.stderr || r.stdout}`);
+  }
+  return r.stdout.trim();
+}
+
+function setupFixtureRepo() {
+  FIXTURE = fs.mkdtempSync(path.join(os.tmpdir(), "rick-prov-repo-"));
+  git(FIXTURE, ["init"]);
+  git(FIXTURE, ["checkout", "-b", "main"]);
+  fs.writeFileSync(path.join(FIXTURE, "README.md"), "prov\n");
+  git(FIXTURE, ["add", "."]);
+  git(FIXTURE, ["commit", "-m", "init"]);
+  // Force a known commit when practical; otherwise use real HEAD of fixture.
+  const head = git(FIXTURE, ["rev-parse", "HEAD"]);
+  fs.mkdirSync(path.join(FIXTURE, "runtime"), { recursive: true });
+  const manifest = {
+    CONTROL_CENTER_SOURCE_COMMIT: head,
+    canonicalCommit: head,
+    windowsRuntimeStatus: { current: true },
+    hermesStatus: { current: true },
+    controlCenterStatus: { current: true },
+  };
+  fs.writeFileSync(
+    path.join(FIXTURE, "runtime", "windows-runtime-manifest.json"),
+    JSON.stringify(manifest),
+  );
+  fs.writeFileSync(
+    path.join(FIXTURE, "runtime", "hermes-manifest.json"),
+    JSON.stringify(manifest),
+  );
+  return head;
+}
+
+function setupDataDir() {
+  DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "rick-chat-prov-"));
+  process.env.CONTROL_CENTER_DATA_DIR = DATA_DIR;
+  process.env.OLLAMA_API_KEY = "test-key-not-real";
+  closeDb();
+  runMigrations();
+  seedThread();
+  resetConcurrencyForTests();
+  fetchCalls = 0;
+}
+
+function teardownDataDir() {
+  closeDb();
+  if (DATA_DIR) fs.rmSync(DATA_DIR, { recursive: true, force: true });
+  DATA_DIR = null;
+  if (FIXTURE) {
+    fs.rmSync(FIXTURE, { recursive: true, force: true });
+    FIXTURE = null;
+  }
+  PATH_CFG = null;
+}
+
+function mockProvider(replyText) {
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: replyText } }],
+      }),
+      { status: 200 },
+    );
+  };
+}
+
+function auditPath() {
+  return path.join(DATA_DIR, AUDIT_FILENAME);
+}
+
+describe("Rick Chat diagnostic provenance integrity", () => {
+  before(() => {
+    origFetch = globalThis.fetch;
+  });
+  after(() => {
+    globalThis.fetch = origFetch;
+  });
+  beforeEach(() => {
+    setupDataDir();
+  });
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+    teardownDataDir();
+  });
+
+  it("1. static route: bad audit prompt is LLM path, not local diagnostics", () => {
+    assert.equal(isLocalDiagnosticIntent(BAD_AUDIT_PROMPT), false);
+    assert.equal(isLocalActionIntent(BAD_AUDIT_PROMPT), false);
+    // Planner may still sketch probes, but intent gate prevents execution.
+    const plan = planLocalDiagnosticProbes(BAD_AUDIT_PROMPT);
+    assert.equal(plan.genericAcceptance, true);
+  });
+
+  it("2. exact false-response shape is caught by detector", () => {
+    const { violated, reasons } =
+      detectLlmProvenanceViolations(FABRICATED_LLM_REPLY);
+    assert.equal(violated, true);
+    assert.ok(reasons.includes("sweep_complete"));
+    assert.ok(reasons.includes("stage1_probes_only"));
+    assert.ok(reasons.includes("git_tool_ldiag") || reasons.includes("evidence_block_ldiag"));
+    assert.ok(reasons.includes("observed_field_report"));
+  });
+
+  it("3. LLM cannot fabricate ldiag evidence via sendRickChat", async () => {
+    mockProvider(FABRICATED_LLM_REPLY);
+    const result = await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.equal(!!result.localDiagnostics, false);
+    assert.equal(result.provenanceBlock, true);
+    assert.match(result.reply.content, new RegExp(PROVENANCE_BLOCK_PREFIX));
+    assert.doesNotMatch(result.reply.content, /ldiag_mufq3bp9/);
+    assert.doesNotMatch(result.reply.content, /a3f7c91/);
+    assert.equal(fetchCalls, 1);
+  });
+
+  it("4. LLM cannot claim fresh probes executed", async () => {
+    mockProvider("Probes executed. Stage 1 probes only. Tools invoked: git.head");
+    const result = await sendRickChat({ message: "How is the repo?" });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.match(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  it("5. LLM fresh OBSERVED machine-state claim blocks", async () => {
+    mockProvider("OBSERVED BRANCH = main\nOBSERVED CANONICAL_HEAD = deadbeef");
+    const result = await sendRickChat({
+      message: "Just chat — no diagnostics please.",
+    });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.doesNotMatch(result.reply.content, /OBSERVED BRANCH/);
+  });
+
+  it("6. historical quoted evidence remains allowed", async () => {
+    mockProvider(HISTORICAL_LLM_REPLY);
+    assert.equal(isLocalDiagnosticIntent(HISTORICAL_USER), false);
+    const result = await sendRickChat({ message: HISTORICAL_USER });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /ldiag_old_123/);
+    assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  it("7. ordinary clean LLM reply still works", async () => {
+    mockProvider("Hello Michael — no probes, no claims.");
+    const result = await sendRickChat({ message: "Say hello only." });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(result.ok, true);
+    assert.match(result.reply.content, /Hello Michael/);
+  });
+
+  it("8. fake evidence never enters diagnostic audit", async () => {
+    mockProvider(FABRICATED_LLM_REPLY);
+    await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.equal(fs.existsSync(auditPath()), false);
+    const tail = readDiagnosticAuditTail(50);
+    assert.equal(tail.length, 0);
+    const fakeIds = [
+      "ldiag_mufq3bp9_d4810c7b3a62",
+      "ldiag_mufq3bn1_71c2ad04e9b8",
+    ];
+    for (const id of fakeIds) {
+      assert.ok(!tail.some((e) => e.requestId === id));
+    }
+  });
+
+  it("9. provenance block is persisted/rendered safely (no secrets)", async () => {
+    mockProvider(FABRICATED_LLM_REPLY);
+    const result = await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.match(result.reply.content, /^RICK PROVENANCE BLOCK/);
+    assert.doesNotMatch(result.reply.content, /OLLAMA_API_KEY|Bearer |sk-[A-Za-z0-9]/);
+    assert.doesNotMatch(result.reply.content, /THIS MODEL CALL HAS NO LOCAL TOOLS/);
+    const db = getDbInternal();
+    const row = db
+      .prepare(
+        "SELECT content, meta_json FROM chat_messages WHERE message_id = ?",
+      )
+      .get(result.reply.message_id);
+    assert.match(row.content, /RICK PROVENANCE BLOCK/);
+    assert.doesNotMatch(row.content, /ldiag_mufq3bp9/);
+    const meta = JSON.parse(row.meta_json);
+    assert.equal(meta.provenanceBlock, true);
+    assert.equal(meta.blockedFabrication, true);
+  });
+
+  it("10. system prompt hardened for ordinary LLM route", () => {
+    const ctx = buildContextSystem();
+    assert.match(ctx, /THIS MODEL CALL HAS NO LOCAL TOOLS/);
+    assert.match(ctx, /Do not invent evidence IDs/);
+    assert.match(ctx, /diagnostic route/);
+    assert.match(ctx, /Local read-only diagnostics/);
+    assert.match(ctx, /ARBITRARY_SHELL_AVAILABLE=NO/);
+    assert.doesNotMatch(ctx, /OLLAMA_API_KEY=\S+|sk-[A-Za-z0-9]{10,}/);
+  });
+
+  it("11. no authority expansion / no arbitrary shell or PowerShell", () => {
+    assert.equal(CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL, false);
+    assert.equal(CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL, false);
+    assert.equal(CHAT_CAN_BYPASS_AUTHORITY, false);
+    assert.equal(CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION, false);
+    assert.equal(RICK_PROVIDER_TIMEOUT_MS, 120_000);
+  });
+
+  it("12. unit: enforce skips trusted toolsExecuted path", () => {
+    const r = enforceLlmDiagnosticProvenance(FABRICATED_LLM_REPLY, {
+      toolsExecuted: true,
+    });
+    assert.equal(r.blocked, false);
+    assert.match(r.content, /ldiag_mufq3bp9/);
+  });
+
+  it("13. unit: PROVENANCE_BLOCK_MESSAGE stable prefix", () => {
+    assert.match(PROVENANCE_BLOCK_MESSAGE, new RegExp(PROVENANCE_BLOCK_PREFIX));
+  });
+
+  it("14. legitimate Stage 1 diagnostic evidence remains allowed", async () => {
+    const head = setupFixtureRepo();
+    PATH_CFG = buildPathConfig({
+      extraRoots: [FIXTURE],
+      aliasOverrides: {
+        canonical_repo: FIXTURE,
+        windows_runtime_manifest: path.join(
+          FIXTURE,
+          "runtime",
+          "windows-runtime-manifest.json",
+        ),
+        hermes_manifest: path.join(FIXTURE, "runtime", "hermes-manifest.json"),
+      },
+    });
+    assert.equal(isLocalDiagnosticIntent(ACCEPTANCE_PROMPT), true);
+
+    const answer = await tryLocalDiagnosticChatAnswer(ACCEPTANCE_PROMPT, {
+      chatSessionId: THREAD,
+      sessionId: THREAD,
+      pathConfig: PATH_CFG,
+      aliasOverrides: PATH_CFG.aliasOverrides,
+      extraRoots: [FIXTURE],
+      auditFile: auditPath(),
+    });
+    assert.ok(answer);
+    assert.match(answer, /OBSERVED|UNKNOWN|BLOCKED/);
+    assert.match(answer, /ldiag_/);
+    assert.doesNotMatch(answer, /RICK PROVENANCE BLOCK/);
+
+    const ids = extractLdiagIds(answer);
+    assert.ok(ids.length >= 1);
+    const audit = readDiagnosticAuditTail(50, { auditFile: auditPath() });
+    assert.ok(audit.length >= 1);
+    for (const id of ids) {
+      assert.ok(
+        audit.some((e) => String(e.requestId).toLowerCase() === id),
+        `evidence ${id} must be in audit`,
+      );
+    }
+    // Provenance detector would flag this text on LLM route — trusted path must not use it.
+    const wouldBlockOnLlm = detectLlmProvenanceViolations(answer);
+    assert.equal(wouldBlockOnLlm.violated, true);
+    const trusted = enforceLlmDiagnosticProvenance(answer, {
+      toolsExecuted: true,
+    });
+    assert.equal(trusted.blocked, false);
+    void head;
+  });
+
+  it("15. sendRickChat Stage 1 route preserves real evidence (no provenance block)", async () => {
+    setupFixtureRepo();
+    // Wire env so default aliases resolve via CONTROL_CENTER + path overrides is hard;
+    // instead ensure intent routes and fetch is never called for diagnostic intent.
+    mockProvider("SHOULD_NOT_BE_USED");
+    // Use a prompt that matches intent; live aliases may UNKNOWN but must not LLM-fallthrough.
+    const result = await sendRickChat({ message: ACCEPTANCE_PROMPT });
+    assert.equal(result.routeKind, "localDiagnostics");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.equal(fetchCalls, 0);
+    assert.ok(result.localDiagnostics);
+    assert.match(result.reply.content, /Stage 1|OBSERVED|UNKNOWN|BLOCKED|PROBE|Probe proof/i);
+    assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+});

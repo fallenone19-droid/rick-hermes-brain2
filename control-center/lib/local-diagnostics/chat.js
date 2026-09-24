@@ -743,11 +743,11 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
 export function diagnosticToolsSystemHint() {
   const cap = localDiagnosticsCapabilitySummary();
   return [
-    "Local read-only diagnostics (Stage 1) are available via structured tools only.",
-    `Tools: ${cap.tools.join(", ")}`,
-    `Aliases: ${cap.aliases.join(", ")}`,
-    "Never claim a probe ran without a tool result. Label facts OBSERVED / INFERRED / UNKNOWN / BLOCKED.",
-    "Field-aware requests may compose git.branch, git.head, git.origin_main, git.status, and runtime.manifests in one turn.",
+    "Local read-only diagnostics (Stage 1) exist as structured server tools, but THIS ordinary LLM call does not execute them.",
+    `Known tool names (not callable here): ${cap.tools.join(", ")}`,
+    `Aliases (not callable here): ${cap.aliases.join(", ")}`,
+    "Never claim a probe ran, never invent ldiag_* evidence IDs, and never label local machine facts OBSERVED without trusted tool output in this conversation.",
+    "If the user needs real local verification, say a diagnostic route is required — do not fabricate Stage 1 results.",
     "ARBITRARY_SHELL_AVAILABLE=NO. No write/repair/fetch/pull.",
   ].join(" ");
 }
