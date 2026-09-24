@@ -43,6 +43,9 @@ describe("Rick Chat UX lifecycle", () => {
   it("client script uses async fetch lifecycle — no authority/secrets", () => {
     assert.match(UX_JS, /preventDefault/);
     assert.match(UX_JS, /\/api\/chat/);
+    assert.match(UX_JS, /\/api\/chat\/session-open/);
+    assert.match(UX_JS, /maybeRunSessionOpenDiagnostics/);
+    assert.match(UX_JS, /rick\.cc\.chatSessionOpenDiag\.v1/);
     assert.match(UX_JS, /Rick is working/);
     assert.match(UX_JS, /setWorking\(false/);
     assert.match(UX_JS, /scrollThreadToLatest/);
@@ -73,6 +76,7 @@ describe("Rick Chat UX lifecycle", () => {
       assert.match(chat.body, /rick-chat-ux\.js/);
       assert.match(chat.body, /data-rick-chat-async="1"/);
       assert.match(chat.body, /data-rick-chat-endpoint="\/api\/chat"/);
+      assert.match(chat.body, /data-rick-chat-session-open="\/api\/chat\/session-open"/);
       assert.match(chat.body, /id="chat-working"/);
       assert.match(chat.body, /Rick is working/);
       assert.match(chat.body, /id="rick-chat-form"/);

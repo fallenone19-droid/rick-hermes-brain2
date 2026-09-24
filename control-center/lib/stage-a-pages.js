@@ -239,6 +239,7 @@ export function chatWithRickPageHtml(opts = {}) {
         action="/chat"
         data-rick-chat-async="1"
         data-rick-chat-endpoint="/api/chat"
+        data-rick-chat-session-open="/api/chat/session-open"
       >
         <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
         <label class="sr-only" for="chat-input">Message</label>
