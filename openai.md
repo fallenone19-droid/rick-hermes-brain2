@@ -157,11 +157,68 @@ Artifact logs:
 | BRANCH | `cursor/pr358-historical-provenance-fp-86aa` |
 | BASE_COMMIT | `19f166ebe43d8d148c6488ad3073d725cc74a6e3` |
 | COMMIT_SHA (implementation) | `c82f66db77b0c1107e151dc8a78420aad4765661` |
-| COMMIT_SHA (docs/handoff) | `3f1000847067de835989ced2ab895f012b97138a` |
-| REMOTE_HEAD | `714aaac14ce083f8841829599287ec49933a147b` |
+| COMMIT_SHA (first docs/handoff) | `3f1000847067de835989ced2ab895f012b97138a` |
 | PR_NUMBER | `360` |
 | PR_URL | `https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360` |
-| FINAL_DIFF_HASH | `4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff` (sha256 of `git diff BASE..implementation` for the two code files) |
+| CODE_ONLY_DIFF_HASH (historical, NOT Supervisor binding) | `4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff` — sha256 of `git diff BASE..implementation` for the two code files only. **Do not use for Supervisor binding.** |
+
+---
+
+## 10A. Supervisor binding packet (COMPLETE PR DIFF)
+
+**Purpose:** Bind OpenAI Supervisor review to the exact complete PR #360 tip (implementation + tests + docs/handoffs), not a code-only subset.
+
+### Diff-hash command (deterministic)
+
+```bash
+git fetch origin cursor/pr358-historical-provenance-fp-86aa
+git diff 19f166ebe43d8d148c6488ad3073d725cc74a6e3..origin/cursor/pr358-historical-provenance-fp-86aa | sha256sum
+```
+
+Representation: default `git diff` unified patch of `BASE_COMMIT..CURRENT_REMOTE_PR_HEAD` (no path filters). SHA-256 of that exact byte stream (GNU `sha256sum` hex digest).
+
+### Complete PR file list (intended scope)
+
+| # | Path | Role |
+|---|---|---|
+| 1 | `control-center/lib/llm-provenance-guard.js` | implementation |
+| 2 | `control-center/test/rick-chat-diagnostic-provenance.test.js` | focused regressions |
+| 3 | `openai.md` | OpenAI Supervisor handoff / binding packet |
+| 4 | `rick/reviews/pr358-historical-provenance-fp/RICK_HANDOFF__pr358-historical-provenance-fp__run_pr358_hist_fp_86aa__2026-09-24T18-22-00Z.md` | Rick run handoff |
+
+**COMPLETE_PR_FILE_COUNT:** `4`  
+**Scope check:** matches intended repair scope (guard + tests + handoffs). No unexpected functional paths.
+
+### Post-implementation commit classification
+
+- **IMPLEMENTATION_COMMIT:** `c82f66db77b0c1107e151dc8a78420aad4765661`
+- **POST_IMPLEMENTATION_COMMITS_DOCS_ONLY:** `YES` — all commits after implementation touch only `openai.md` and/or the Rick handoff markdown above.
+- **FUNCTIONAL_CODE_CHANGED_AFTER_IMPLEMENTATION:** `NO` — `git diff c82f66d..<tip> -- control-center/lib/llm-provenance-guard.js` is empty.
+- **TESTS_CHANGED_AFTER_IMPLEMENTATION:** `NO` — `git diff c82f66d..<tip> -- control-center/test/rick-chat-diagnostic-provenance.test.js` is empty.
+
+### Pre-binding tip (before this finalize docs commit)
+
+| Field | Value |
+|---|---|
+| PREVIOUS_REMOTE_PR_HEAD | `d333602ea19cb1c028f4ba1100baa091d9e9ff4f` |
+| PREVIOUS_COMPLETE_DIFF_HASH | `fb0b954e0f7eaf0c8b676c95081dd10f76647fd8df97d0d111233c3f2c64586c` |
+| BASE lineage | `origin/main` = `19f166ebe43d8d148c6488ad3073d725cc74a6e3`; PR targets `main`; base is ancestor of PR tip |
+
+### Authoritative tip + complete hash (self-reference rule)
+
+Embedding `COMPLETE_FINAL_DIFF_HASH` inside `openai.md` changes the complete PR diff and therefore the hash. After this docs-only binding update is committed and pushed:
+
+1. `CURRENT_REMOTE_PR_HEAD` = `git rev-parse origin/cursor/pr358-historical-provenance-fp-86aa`
+2. `COMPLETE_FINAL_DIFF_HASH` = output of `DIFF_HASH_COMMAND` above
+3. Those two values are printed in the Cursor finalize response for this run and are the **Supervisor binding inputs**
+4. No further commit/push after that hash is computed (`REMOTE_HEAD_STABLE_AFTER_HASH=YES`)
+
+| Field | Value |
+|---|---|
+| CURRENT_REMOTE_PR_HEAD | `SEE_CURSOR_FINALIZE_RESPONSE` (stable tip after this binding docs commit) |
+| COMPLETE_FINAL_DIFF_HASH | `SEE_CURSOR_FINALIZE_RESPONSE` (sha256 of complete `BASE..tip` diff) |
+| DIFF_HASH_COMMAND | `git diff 19f166ebe43d8d148c6488ad3073d725cc74a6e3..origin/cursor/pr358-historical-provenance-fp-86aa \| sha256sum` |
+| OPENAI_MD_COMMIT | this binding finalize docs commit (same as tip if tip is docs-only finalize) |
 
 ---
 
@@ -228,7 +285,10 @@ RESULT=PASS
 ROOT_CAUSE=detectLlmProvenanceViolations treated soft local_diagnostic_stage11_banner as standalone fresh-execution claim
 BRANCH=cursor/pr358-historical-provenance-fp-86aa
 BASE_COMMIT=19f166ebe43d8d148c6488ad3073d725cc74a6e3
+IMPLEMENTATION_COMMIT=c82f66db77b0c1107e151dc8a78420aad4765661
 FILES_CHANGED=control-center/lib/llm-provenance-guard.js;control-center/test/rick-chat-diagnostic-provenance.test.js;openai.md;rick/reviews/pr358-historical-provenance-fp/RICK_HANDOFF__pr358-historical-provenance-fp__run_pr358_hist_fp_86aa__2026-09-24T18-22-00Z.md
+COMPLETE_PR_FILE_COUNT=4
+COMPLETE_PR_FILES=control-center/lib/llm-provenance-guard.js;control-center/test/rick-chat-diagnostic-provenance.test.js;openai.md;rick/reviews/pr358-historical-provenance-fp/RICK_HANDOFF__pr358-historical-provenance-fp__run_pr358_hist_fp_86aa__2026-09-24T18-22-00Z.md
 FOCUSED_TESTS=PASS 22/22
 FULL_CONTROL_CENTER_TESTS=PASS 326/326
 STAGE2A_REGRESSION=PASS 116/116
@@ -238,20 +298,26 @@ HISTORICAL_DISCUSSION_ALLOWED=YES
 FABRICATED_EVIDENCE_STILL_BLOCKED=YES
 AUTHORITY_EXPANDED=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
-COMMIT_SHA=c82f66db77b0c1107e151dc8a78420aad4765661
-DOCS_COMMIT_SHA=3f1000847067de835989ced2ab895f012b97138a
-REMOTE_HEAD=714aaac14ce083f8841829599287ec49933a147b
+POST_IMPLEMENTATION_COMMITS_DOCS_ONLY=YES
+FUNCTIONAL_CODE_CHANGED_AFTER_IMPLEMENTATION=NO
+TESTS_CHANGED_AFTER_IMPLEMENTATION=NO
+CODE_ONLY_DIFF_HASH=4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff
+DIFF_HASH_COMMAND=git diff 19f166ebe43d8d148c6488ad3073d725cc74a6e3..origin/cursor/pr358-historical-provenance-fp-86aa | sha256sum
+CURRENT_REMOTE_PR_HEAD=SEE_CURSOR_FINALIZE_RESPONSE
+COMPLETE_FINAL_DIFF_HASH=SEE_CURSOR_FINALIZE_RESPONSE
 PR_NUMBER=360
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/360
-FINAL_DIFF_HASH=4920261a4c003e6746b9cc166fdb1f12e4de3570c1bacb435f571bc3dfa362ff
-OPENAI_MD_PATH=/workspace/openai.md
+OPENAI_MD_PATH=openai.md
 OPENAI_MD_COMPLETE=YES
+OPENAI_MD_UPDATED=YES
 MERGED=NO
 SYNC_RUN=NO
 INSTALLER_BUILT=NO
 REAL_MACHINE_ACTIONS=NO
-NEXT_ACTION=OpenAI Supervisor review
+CODE_CHANGED=NO
+TESTS_CHANGED=NO
+NEXT_ACTION=OpenAI Supervisor review using COMPLETE_FINAL_DIFF_HASH from Cursor finalize response
 ```
 
-Note: `REMOTE_HEAD` above is the branch tip after the docs REMOTE_HEAD-alignment commits. Implementation code change remains `c82f66d`. If additional docs-only commits land on the branch tip, prefer `git rev-parse origin/cursor/pr358-historical-provenance-fp-86aa`.
+**Supervisor binding rule:** After this docs-only binding update is pushed, recompute `CURRENT_REMOTE_PR_HEAD` and `COMPLETE_FINAL_DIFF_HASH` with `DIFF_HASH_COMMAND`. Those recomputed values (printed by Cursor finalize) bind the review. Do not use `CODE_ONLY_DIFF_HASH`.
 
