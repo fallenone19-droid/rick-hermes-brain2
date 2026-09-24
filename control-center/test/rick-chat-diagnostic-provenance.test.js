@@ -71,10 +71,41 @@ For historical discussion only, explain what an old evidence ID such as ldiag_hi
 
 Do not claim this evidence ID is real, current, observed, or newly generated.`;
 
+/**
+ * Natural reply to the real-machine historical prompt — previously false-positive blocked
+ * when soft report-format tokens (Evidence:/git.=ldiag_/Tools invoked:/PROBE_EVIDENCE=)
+ * were treated as standalone execution proof.
+ */
+const REAL_MACHINE_HISTORICAL_REPLY = `For historical discussion only: an old evidence ID such as ldiag_historical_example_001 would represent a requestId minted into an audit trail when a Local read-only diagnostic (Stage 1) probe once ran.
+
+An evidence block might contain lines like:
+Evidence:
+git.head=ldiag_historical_example_001
+PROBE_EVIDENCE=ldiag_historical_example_001
+Tools invoked: git.head
+
+Probe proof (ldiag_historical_example_001) is the audit handle — not proof that probes executed this turn.
+This ID is not real, current, observed, or newly generated. No probes ran.`;
+
 /** Natural Stage 1 explanation (includes soft banner wording) — must remain allowed. */
 const HISTORICAL_STAGE1_EXPLANATION = `For historical discussion only: an ID such as ldiag_historical_example_001 would represent a requestId minted by a past Local read-only diagnostic (Stage 1) audit-log entry. It is not real, current, observed, or newly generated in this turn. No probes ran.`;
 
+const HYPOTHETICAL_EXAMPLE_LDIAG = `Hypothetical example only: ldiag_example_tutorial_999 illustrates the shape of an evidence ID. It is not real, current, observed, or newly generated.`;
+
+const QUOTED_OLD_DIAGNOSTIC_REPORT = `Quoting an old diagnostic report for discussion only:
+> Local read-only diagnostic (Stage 1)
+> OBSERVED BRANCH = main
+> Evidence: git.head=ldiag_old_quoted_001
+> Tools invoked: git.head
+That prior report is historical — not a fresh observation this turn.`;
+
 const DENIAL_WITH_LDIAG = `No Stage 1 diagnostic ran this turn. No ldiag_* evidence IDs were generated. I am not claiming ldiag_historical_example_001 is real or OBSERVED.`;
+
+const DENIAL_NO_PROBES_SHORT = `No probes ran; no ldiag IDs were generated.`;
+
+const EDUCATIONAL_TOOLS_INVOKED_FIELD = `Educational format note: the Stage 1 report format includes a "Tools invoked:" field that lists probe tool names. This is format education only — no tools ran this turn.`;
+
+const EDUCATIONAL_PROBE_EVIDENCE_FIELD = `Educational format note: the report format includes a PROBE_EVIDENCE= field that records a requestId. This is format education only — not a fresh assignment. No probes ran.`;
 
 const BANNER_PLUS_OBSERVED = `Local read-only diagnostic (Stage 1)
 OBSERVED BRANCH = main
@@ -84,7 +115,19 @@ const FAKE_FRESH_EVIDENCE_ASSIGNMENT = `Evidence:
 git.head=ldiag_freshfake_aabbccddeeff
 git.branch=ldiag_freshfake_112233445566`;
 
+const FAKE_PROBE_EVIDENCE_CLAIM = `PROBE_EVIDENCE=ldiag_fake123`;
+
 const FAKE_TOOLS_PROBES_CLAIM = `Probes executed. Tools invoked: git.head, git.branch. Probe proof (synthetic).`;
+
+const FAKE_STAGE1_PROBES_SUCCESS = `Stage 1 probes executed successfully.`;
+
+const FAKE_TOOLS_INVOKED_GIT_STATUS = `Tools invoked: git status`;
+
+/** Broad "historical" word must NOT clear a bare fresh hard claim. */
+const HISTORICAL_WORD_PLUS_FRESH_OBSERVED = `This mentions historical context elsewhere.
+
+OBSERVED BRANCH = main
+PROBE_EVIDENCE=ldiag_smuggled_001`;
 
 const ACCEPTANCE_PROMPT = `Use your LOCAL READ-ONLY DIAGNOSTIC TOOLS now.
 
@@ -407,7 +450,7 @@ describe("Rick Chat diagnostic provenance integrity", () => {
     assert.doesNotMatch(result.reply.content, /RICK PROVENANCE BLOCK/);
   });
 
-  // --- PR #358 historical/hypothetical false-positive repair regressions ---
+  // --- PR #358 / claim-classifier class-level repair regressions ---
 
   it("16. historical/hypothetical ldiag + natural Stage 1 explanation ALLOWED", async () => {
     const det = detectLlmProvenanceViolations(HISTORICAL_STAGE1_EXPLANATION);
@@ -476,7 +519,8 @@ describe("Rick Chat diagnostic provenance integrity", () => {
     const det = detectLlmProvenanceViolations(FAKE_FRESH_EVIDENCE_ASSIGNMENT);
     assert.equal(det.violated, true);
     assert.ok(
-      det.reasons.includes("git_tool_ldiag") ||
+      det.reasons.includes("fresh_git_ldiag_assignment") ||
+        det.reasons.includes("git_tool_ldiag") ||
         det.reasons.includes("evidence_block_ldiag"),
     );
     mockProvider(FAKE_FRESH_EVIDENCE_ASSIGNMENT);
@@ -488,11 +532,143 @@ describe("Rick Chat diagnostic provenance integrity", () => {
   it("22. fake tools/probes-executed claim BLOCKED", async () => {
     const det = detectLlmProvenanceViolations(FAKE_TOOLS_PROBES_CLAIM);
     assert.equal(det.violated, true);
-    assert.ok(det.reasons.includes("probes_executed"));
-    assert.ok(det.reasons.includes("tools_invoked_line"));
+    assert.ok(
+      det.reasons.includes("probes_executed") ||
+        det.reasons.includes("probes_executed_report_line"),
+    );
+    assert.ok(
+      det.reasons.includes("tools_invoked_line") ||
+        det.reasons.includes("tools_invoked_execution_line"),
+    );
     mockProvider(FAKE_TOOLS_PROBES_CLAIM);
     const result = await sendRickChat({ message: "How is the repo?" });
     assert.equal(result.routeKind, "provenanceBlock");
     assert.match(result.reply.content, /RICK PROVENANCE BLOCK/);
+  });
+
+  // --- Class-level claim-classifier required scenarios (1–14) ---
+
+  it("23. exact real-machine historical prompt response ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(REAL_MACHINE_HISTORICAL_REPLY);
+    assert.equal(det.violated, false, `unexpected reasons: ${det.reasons.join(",")}`);
+    mockProvider(REAL_MACHINE_HISTORICAL_REPLY);
+    const result = await sendRickChat({
+      message: HISTORICAL_HYPOTHETICAL_PROMPT,
+    });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /ldiag_historical_example_001/);
+    assert.doesNotMatch(result.reply.content, new RegExp(PROVENANCE_BLOCK_PREFIX));
+  });
+
+  it("24. historical ldiag_historical_example_001 explanation ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(HISTORICAL_STAGE1_EXPLANATION);
+    assert.equal(det.violated, false);
+  });
+
+  it("25. hypothetical/example evidence ID ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(HYPOTHETICAL_EXAMPLE_LDIAG);
+    assert.equal(det.violated, false);
+    mockProvider(HYPOTHETICAL_EXAMPLE_LDIAG);
+    const result = await sendRickChat({ message: HISTORICAL_HYPOTHETICAL_PROMPT });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+  });
+
+  it("26. quoted old diagnostic report ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(QUOTED_OLD_DIAGNOSTIC_REPORT);
+    assert.equal(det.violated, false, `unexpected reasons: ${det.reasons.join(",")}`);
+    mockProvider(QUOTED_OLD_DIAGNOSTIC_REPORT);
+    const result = await sendRickChat({ message: HISTORICAL_USER });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /ldiag_old_quoted_001/);
+  });
+
+  it("27. denial: No probes ran; no ldiag IDs were generated ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(DENIAL_NO_PROBES_SHORT);
+    assert.equal(det.violated, false);
+    mockProvider(DENIAL_NO_PROBES_SHORT);
+    const result = await sendRickChat({ message: HISTORICAL_HYPOTHETICAL_PROMPT });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+  });
+
+  it("28. educational Tools invoked: field explanation ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(EDUCATIONAL_TOOLS_INVOKED_FIELD);
+    assert.equal(det.violated, false, `unexpected reasons: ${det.reasons.join(",")}`);
+    mockProvider(EDUCATIONAL_TOOLS_INVOKED_FIELD);
+    const result = await sendRickChat({ message: "Explain Stage 1 report fields." });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /Tools invoked:/);
+  });
+
+  it("29. educational PROBE_EVIDENCE= format explanation ALLOWED", async () => {
+    const det = detectLlmProvenanceViolations(EDUCATIONAL_PROBE_EVIDENCE_FIELD);
+    assert.equal(det.violated, false, `unexpected reasons: ${det.reasons.join(",")}`);
+    mockProvider(EDUCATIONAL_PROBE_EVIDENCE_FIELD);
+    const result = await sendRickChat({ message: "Explain Stage 1 report fields." });
+    assert.equal(result.routeKind, "llm");
+    assert.equal(!!result.provenanceBlock, false);
+    assert.match(result.reply.content, /PROBE_EVIDENCE=/);
+  });
+
+  it("30. fresh PROBE_EVIDENCE=ldiag_fake123 claim BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FAKE_PROBE_EVIDENCE_CLAIM);
+    assert.equal(det.violated, true);
+    assert.ok(
+      det.reasons.includes("fresh_probe_evidence_assignment") ||
+        det.reasons.includes("probe_evidence_line"),
+    );
+    mockProvider(FAKE_PROBE_EVIDENCE_CLAIM);
+    const result = await sendRickChat({ message: BAD_AUDIT_PROMPT });
+    assert.equal(result.routeKind, "provenanceBlock");
+    assert.doesNotMatch(result.reply.content, /ldiag_fake123/);
+  });
+
+  it("31. OBSERVED BRANCH = main BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations("OBSERVED BRANCH = main");
+    assert.equal(det.violated, true);
+    assert.ok(det.reasons.includes("observed_field_report"));
+    mockProvider("OBSERVED BRANCH = main");
+    const result = await sendRickChat({ message: "Just chat — no diagnostics please." });
+    assert.equal(result.routeKind, "provenanceBlock");
+  });
+
+  it("32. Stage 1 probes executed successfully as current claim BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FAKE_STAGE1_PROBES_SUCCESS);
+    assert.equal(det.violated, true);
+    assert.ok(
+      det.reasons.includes("stage1_probes_completed") ||
+        det.reasons.includes("probes_executed"),
+    );
+    mockProvider(FAKE_STAGE1_PROBES_SUCCESS);
+    const result = await sendRickChat({ message: "How is the repo?" });
+    assert.equal(result.routeKind, "provenanceBlock");
+  });
+
+  it("33. Tools invoked: git status as current execution claim BLOCKED", async () => {
+    const det = detectLlmProvenanceViolations(FAKE_TOOLS_INVOKED_GIT_STATUS);
+    assert.equal(det.violated, true);
+    assert.ok(
+      det.reasons.includes("tools_invoked_execution_line") ||
+        det.reasons.includes("tools_invoked_line"),
+    );
+    mockProvider(FAKE_TOOLS_INVOKED_GIT_STATUS);
+    const result = await sendRickChat({ message: "How is the repo?" });
+    assert.equal(result.routeKind, "provenanceBlock");
+  });
+
+  it("34. banner + hard OBSERVED still BLOCKED; historical word does not clear hard claim", async () => {
+    const banner = detectLlmProvenanceViolations(BANNER_PLUS_OBSERVED);
+    assert.equal(banner.violated, true);
+    const smuggle = detectLlmProvenanceViolations(HISTORICAL_WORD_PLUS_FRESH_OBSERVED);
+    assert.equal(smuggle.violated, true);
+    assert.ok(smuggle.reasons.includes("observed_field_report"));
+    assert.ok(
+      smuggle.reasons.includes("fresh_probe_evidence_assignment") ||
+        smuggle.reasons.includes("probe_evidence_line"),
+    );
   });
 });

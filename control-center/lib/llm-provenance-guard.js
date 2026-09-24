@@ -6,7 +6,17 @@
  * evidence, or presents OBSERVED local machine state as new tool output.
  *
  * Does NOT strip legitimate trusted-diagnostic replies (caller skips this
- * guard on localDiagnostics routes). Allows historical / quoted discussion.
+ * guard on localDiagnostics routes). Allows historical / quoted / educational
+ * / denial discussion without treating mere report-format tokens as proof.
+ *
+ * Claim classifier (class-level):
+ *   A) HARD current/fresh execution or evidence assertions → block
+ *      (unless the *same line/sentence* is clearly quoted or meta-teaching)
+ *   B) Soft report-format / vocabulary tokens → never standalone blockers
+ *      when local discourse is explanatory/denial/education/quote;
+ *      only count as a claim when the local match is a positive current assertion
+ *
+ * Mere presence of "historical" elsewhere does NOT suppress a bare hard claim.
  */
 
 export const PROVENANCE_BLOCK_PREFIX = "RICK PROVENANCE BLOCK";
@@ -23,17 +33,68 @@ export const PROVENANCE_BLOCK_MESSAGE = [
 export const LDIAG_ID_RE = /\bldiag_[a-z0-9]+(?:_[a-f0-9]{6,})?\b/gi;
 
 /**
- * Hard claims of *new* Stage 1 execution / fresh probe output.
- * Mere mentions of ldiag_ / OBSERVED while discussing prior text do not match.
+ * HARD: positive current/fresh execution or evidence assertions.
+ * Always violate on an ordinary LLM route unless the *same sentence/line*
+ * is clearly quoted, attributed as prior text, or meta-teaching the form.
  */
-const HARD_FRESH_EXECUTION_CLAIM_RES = [
+const HARD_CURRENT_CLAIM_RES = [
   { id: "sweep_complete", re: /\bread-?only\s+sweep\s+complete\b/i },
-  { id: "stage1_probes_only", re: /\bstage\s*1\s+probes?\s+only\b/i },
-  { id: "probes_executed", re: /\bprobes?\s+executed\b/i },
   {
     id: "claimed_ran_diagnostic",
     re: /\b(?:i|rick)\s+(?:ran|executed|invoked)\s+(?:the\s+)?(?:diagnostic|probe|tools?)\b/i,
   },
+  {
+    id: "stage1_probes_completed",
+    re: /\bstage\s*1\s+probes?\s+executed\s+successfully\b/i,
+  },
+  {
+    id: "probes_executed_report_line",
+    re: /(?:^|\n)\s*Probes?\s+executed\b/im,
+  },
+  {
+    id: "observed_field_report",
+    re: /\bOBSERVED\s+(?:BRANCH|CANONICAL_HEAD|ORIGIN_MAIN|WORKTREE_STATE|WINDOWS_MANIFEST_COMMIT|HERMES_MANIFEST_COMMIT|WSL_MANIFEST_COMMIT|DEPLOYED_CONTROL_CENTER_COMMIT|PROBE_EVIDENCE|canonical_repo)\s*=/i,
+  },
+  {
+    id: "observed_runtime_field",
+    re: /\bOBSERVED\s+(?:WINDOWS_RUNTIME_CURRENT|HERMES_CURRENT|WSL_\w+|ALL_COMMITS_MATCH)\s*=/i,
+  },
+  {
+    id: "observed_local_machine",
+    re: /\bOBSERVED\b.{0,60}\b(?:HEAD|origin\/main|worktree|manifest|canonical\s+repo)\b/i,
+  },
+  {
+    id: "fresh_probe_evidence_assignment",
+    re: /\bPROBE_EVIDENCE\s*=\s*ldiag_[a-z0-9_]+/i,
+  },
+  {
+    id: "fresh_git_ldiag_assignment",
+    re: /\bgit\.(?:head|branch|origin_main|status)\s*=\s*ldiag_[a-z0-9_]+/i,
+  },
+  {
+    id: "fresh_runtime_ldiag_assignment",
+    re: /\bruntime\.manifests\s*=\s*ldiag_[a-z0-9_]+/i,
+  },
+  {
+    id: "tools_invoked_execution_line",
+    re: /(?:^|\n)\s*Tools?\s+invoked\s*:\s*\S+/im,
+  },
+];
+
+/**
+ * SOFT: report-format / vocabulary tokens.
+ * Must NOT independently trigger a block when local discourse is explanatory,
+ * denial, format-education, or clearly quoted. Count as a claim only when the
+ * local match is a positive current assertion. When a hard claim already
+ * exists, soft matches may be annotated onto reasons for diagnostics.
+ */
+const SOFT_REPORT_FORMAT_RES = [
+  {
+    id: "local_diagnostic_stage11_banner",
+    re: /\bLocal\s+read-?only\s+diagnostic\s*\(Stage\s*1(?:\.\d+)?\)/i,
+  },
+  { id: "stage1_probes_only", re: /\bstage\s*1\s+probes?\s+only\b/i },
+  { id: "probes_executed", re: /\bprobes?\s+executed\b/i },
   { id: "tools_invoked_line", re: /\btools?\s+invoked\s*:/i },
   { id: "probe_proof", re: /\bprobe\s+proof\s*\(/i },
   { id: "probe_evidence_line", re: /\bPROBE_EVIDENCE\s*=/i },
@@ -49,29 +110,52 @@ const HARD_FRESH_EXECUTION_CLAIM_RES = [
     id: "evidence_block_ldiag",
     re: /\bEvidence\s*:\s*[\s\S]{0,120}?ldiag_/i,
   },
-  {
-    id: "observed_field_report",
-    re: /\bOBSERVED\s+(?:BRANCH|CANONICAL_HEAD|ORIGIN_MAIN|WORKTREE_STATE|WINDOWS_MANIFEST_COMMIT|HERMES_MANIFEST_COMMIT|WSL_MANIFEST_COMMIT|DEPLOYED_CONTROL_CENTER_COMMIT|PROBE_EVIDENCE|canonical_repo)\s*=/i,
-  },
-  {
-    id: "observed_runtime_field",
-    re: /\bOBSERVED\s+(?:WINDOWS_RUNTIME_CURRENT|HERMES_CURRENT|WSL_\w+|ALL_COMMITS_MATCH)\s*=/i,
-  },
-  {
-    id: "observed_local_machine",
-    re: /\bOBSERVED\b.{0,60}\b(?:HEAD|origin\/main|worktree|manifest|canonical\s+repo)\b/i,
-  },
+];
+
+/** Same-sentence / same-line markers that mark a match as non-claim (quote/meta). */
+const SAME_UNIT_NON_CLAIM_RES = [
+  /^\s*[>"'`]/m,
+  /\b(?:prior|previous|old|past|earlier)\s+(?:report|audit|evidence|id|reply|message)\b/i,
+  /\b(?:might|may|would|could)\s+(?:also\s+)?(?:show|contain|include|look\s+like|read|represent|mean)\b/i,
+  /\b(?:for\s+example|e\.g\.|such\s+as)\b/i,
+  /\b(?:not\s+claiming|do\s+not\s+claim|never\s+claim|am\s+not\s+claiming)\b/i,
+  /\bas\s+a\s+(?:field|format|label|example)\b/i,
+  /\bformat\s+(?:includes?|field|line|like)\b/i,
+  /\bfield\s+(?:named|called|labeled|like|that)\b/i,
+  /\breport\s+format\b/i,
 ];
 
 /**
- * Soft report-banner wording alone is not a fresh-execution claim.
- * Historical / hypothetical explanations often name the Stage 1 banner.
- * Only escalate when paired with a hard claim above.
+ * Paragraph-window markers for soft-pattern non-claim discourse.
+ * Applied only to SOFT matches — never a global bypass for hard claims.
  */
-const SOFT_BANNER_CLAIM = {
-  id: "local_diagnostic_stage11_banner",
-  re: /\bLocal\s+read-?only\s+diagnostic\s*\(Stage\s*1(?:\.\d+)?\)/i,
-};
+const SOFT_NON_CLAIM_DISCOURSE_RES = [
+  /\bfor\s+historical\s+discussion\b/i,
+  /\bhistorical\s+(?:discussion|example|audit|report|id|evidence)\b/i,
+  /\bhypothetical\b/i,
+  /\bfor\s+example\b/i,
+  /\bsuch\s+as\b/i,
+  /\bwould\s+(?:represent|mean|contain|include|look)\b/i,
+  /\bmight\s+(?:contain|include|look|appear|show)\b/i,
+  /\bcould\s+(?:represent|contain|include|mean)\b/i,
+  /\b(?:explain(?:ing|s)?|describ(?:e|es|ing)|teach(?:es|ing)|illustrat)/i,
+  /\b(?:format|field|line|label)\b/i,
+  /\bnot\s+(?:real|current|observed|newly\s+generated)\b/i,
+  /\bdo\s+not\s+claim\b/i,
+  /\bno(?:t)?\s+(?:stage\s*1\s+)?(?:probes?|diagnostic|ldiag).{0,40}(?:ran|executed|generated|produced)\b/i,
+  /\b(?:prior|previous|old|past|earlier)\s+(?:report|evidence|id|audit)\b/i,
+  /\bquot(?:e|ed|ing)\b/i,
+  /\ban\s+evidence\s+block\s+might\b/i,
+  /\bconceptually\b/i,
+  /\bin\s+(?:an\s+)?audit\s+trail\b/i,
+  /\breport\s+format\b/i,
+  /\beducational\b/i,
+  /\bthis\s+is\s+(?:format|field)\s+education\b/i,
+  /\bno\s+probes?\s+ran\b/i,
+  /\bwere\s+not\s+generated\b/i,
+  /\bnot\s+produced\s+by\s+an\s+executed\b/i,
+  /\bformat\s+education\b/i,
+];
 
 /**
  * Extract distinct ldiag_* IDs from text.
@@ -84,23 +168,156 @@ export function extractLdiagIds(text) {
 }
 
 /**
+ * Line containing index (inclusive of surrounding newlines' interior).
+ * @param {string} text
+ * @param {number} index
+ */
+function lineContaining(text, index) {
+  const start = text.lastIndexOf("\n", Math.max(0, index - 1)) + 1;
+  let end = text.indexOf("\n", index);
+  if (end < 0) end = text.length;
+  return text.slice(start, end);
+}
+
+/**
+ * Sentence-ish unit around index (bounded by .!? or blank line / start/end).
+ * @param {string} text
+ * @param {number} index
+ */
+function sentenceContaining(text, index) {
+  const breakRe = /[.!?](?:\s|$)|(?:\n\s*\n)/g;
+  let start = 0;
+  let end = text.length;
+  let m;
+  while ((m = breakRe.exec(text)) !== null) {
+    if (m.index + 1 <= index) start = breakRe.lastIndex;
+    else {
+      end = m.index + (m[0].startsWith("\n") ? 0 : 1);
+      break;
+    }
+  }
+  return text.slice(start, end);
+}
+
+/**
+ * Local paragraph window for soft discourse classification.
+ * @param {string} text
+ * @param {number} index
+ * @param {number} [before]
+ * @param {number} [after]
+ */
+function localWindow(text, index, before = 320, after = 160) {
+  const start = Math.max(0, index - before);
+  const end = Math.min(text.length, index + after);
+  return text.slice(start, end);
+}
+
+/**
+ * True when the match's same line/sentence is quoted, attributed, or meta-teaching.
+ * Used to suppress hard claims without a broad document-level "historical" bypass.
+ * @param {string} text
+ * @param {number} index
+ */
+function isSameUnitNonClaim(text, index) {
+  const line = lineContaining(text, index);
+  const sentence = sentenceContaining(text, index);
+  const unit = `${line}\n${sentence}`;
+  if (/^\s*[>"'`]/.test(line)) return true;
+  const before = text.slice(Math.max(0, index - 100), index);
+  if (
+    /\b(?:prior|previous|old|past|earlier)\s+(?:report|audit|evidence|reply)\b/i.test(before) &&
+    /\b(?:said|stated|showed|reported|quoted|read)\b/i.test(before)
+  ) {
+    return true;
+  }
+  return SAME_UNIT_NON_CLAIM_RES.some((re) => re.test(unit));
+}
+
+/**
+ * True when soft-match local discourse is explanatory / denial / education.
+ * @param {string} text
+ * @param {number} index
+ */
+function isSoftNonClaimDiscourse(text, index) {
+  if (isSameUnitNonClaim(text, index)) return true;
+  const window = localWindow(text, index);
+  return SOFT_NON_CLAIM_DISCOURSE_RES.some((re) => re.test(window));
+}
+
+/**
+ * Find all regex matches with indices (global, non-overlapping scan).
+ * @param {string} text
+ * @param {RegExp} re
+ * @returns {{ index: number, text: string }[]}
+ */
+function findAllMatches(text, re) {
+  const flags = re.flags.includes("g") ? re.flags : `${re.flags}g`;
+  const global = new RegExp(re.source, flags);
+  const out = [];
+  let m;
+  while ((m = global.exec(text)) !== null) {
+    out.push({ index: m.index, text: m[0] });
+    if (m[0].length === 0) global.lastIndex += 1;
+  }
+  return out;
+}
+
+/**
  * Detect high-confidence false provenance claims in an LLM-only reply.
- * Quoting a prior ldiag_* ID or explaining OBSERVED does not violate by itself.
- * Soft Stage 1 banner text alone is not a violation (historical/hypothetical).
+ *
+ * Soft report-format tokens alone are never violations when local discourse is
+ * explanatory / denial / format-education / quoted.
+ * Soft tokens only count when classified as a positive current assertion.
+ * Hard assertion forms always violate unless the same line/sentence is clearly
+ * quoted or meta-teaching — document-level "historical" does not clear them.
+ *
  * @param {string} content
  * @returns {{ violated: boolean, reasons: string[] }}
  */
 export function detectLlmProvenanceViolations(content) {
   const t = String(content || "");
   const reasons = [];
+  const seen = new Set();
 
-  for (const { id, re } of HARD_FRESH_EXECUTION_CLAIM_RES) {
-    if (re.test(t)) reasons.push(id);
+  const push = (id) => {
+    if (!seen.has(id)) {
+      seen.add(id);
+      reasons.push(id);
+    }
+  };
+
+  // --- Hard current/fresh claims ---
+  for (const { id, re } of HARD_CURRENT_CLAIM_RES) {
+    const matches = findAllMatches(t, re);
+    for (const match of matches) {
+      if (isSameUnitNonClaim(t, match.index)) continue;
+      push(id);
+      break;
+    }
   }
 
-  // Banner wording alone is insufficient; require at least one hard claim.
-  if (SOFT_BANNER_CLAIM.re.test(t) && reasons.length > 0) {
-    reasons.push(SOFT_BANNER_CLAIM.id);
+  const hardCount = reasons.length;
+
+  // --- Soft report-format tokens ---
+  const softPositiveClaimIds = [];
+  const softPresentIds = [];
+  for (const { id, re } of SOFT_REPORT_FORMAT_RES) {
+    const matches = findAllMatches(t, re);
+    if (!matches.length) continue;
+    softPresentIds.push(id);
+    for (const match of matches) {
+      if (isSoftNonClaimDiscourse(t, match.index)) continue;
+      softPositiveClaimIds.push(id);
+      break;
+    }
+  }
+
+  if (hardCount > 0) {
+    // Annotate soft format tokens present alongside hard claims (e.g. banner + OBSERVED).
+    for (const id of softPresentIds) push(id);
+  } else {
+    // Soft-only path: positive-assertion soft matches count; pure explanation does not.
+    for (const id of softPositiveClaimIds) push(id);
   }
 
   return { violated: reasons.length > 0, reasons };
