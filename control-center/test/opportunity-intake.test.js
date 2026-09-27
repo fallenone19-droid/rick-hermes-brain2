@@ -59,9 +59,7 @@ import {
 } from "../lib/opportunity-engine.js";
 import {
   isProcessAlive,
-  withOpportunityJsonLockSync,
   opportunityJsonLockPath,
-  readLockPayload,
 } from "../lib/opportunity-json-lock.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
