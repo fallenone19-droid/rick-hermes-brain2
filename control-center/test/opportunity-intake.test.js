@@ -62,10 +62,13 @@ import {
   __acquireRecoveryLeaseForTests,
   __releaseOwnedRecoveryLeaseForTests,
   __readRecoveryLeasePayloadForTests,
+  __plantRecoveryLeaseForTests,
+  __bindRecoveryCriticalSectionCounterForTests,
   __setRecoveryTestHooksForTests,
   __clearRecoveryTestHooksForTests,
   __aliveProbeCountForTests,
   __resetAliveProbeCountForTests,
+  RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
 } from "../lib/opportunity-engine.js";
 import {
   isProcessAlive,
@@ -935,18 +938,15 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       const leasePath = __opportunityStoreRecoveryLeasePathForTests();
       const hostId = currentLockHostId();
 
-      // Abandoned orphan recovery lease (crashed holder).
-      writeFileSync(
-        leasePath,
-        `${JSON.stringify({
-          recoveryLeaseId: "rl_orphan_crash",
-          pid: 999999020,
-          hostId,
-          platform: process.platform,
-          acquiredAt: new Date(Date.now() - 120000).toISOString(),
-          owner: "cc",
-        })}\n`,
-      );
+      // Abandoned orphan recovery lease directory (crashed holder).
+      __plantRecoveryLeaseForTests({
+        recoveryLeaseId: "rl_orphan_crash",
+        pid: 999999020,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date(Date.now() - 120000).toISOString(),
+        owner: "cc",
+      });
       // Stale primary lock still present.
       writeFileSync(
         lockPath,
@@ -999,28 +999,22 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       const hostId = currentLockHostId();
       const tokenA = "rl_holder_A";
       const tokenB = "rl_holder_B";
-      writeFileSync(
-        leasePath,
-        `${JSON.stringify({
-          recoveryLeaseId: tokenA,
-          pid: process.pid,
-          hostId,
-          platform: process.platform,
-          acquiredAt: new Date().toISOString(),
-          owner: "cc",
-        })}\n`,
-      );
-      writeFileSync(
-        leasePath,
-        `${JSON.stringify({
-          recoveryLeaseId: tokenB,
-          pid: process.pid,
-          hostId,
-          platform: process.platform,
-          acquiredAt: new Date().toISOString(),
-          owner: "cc",
-        })}\n`,
-      );
+      __plantRecoveryLeaseForTests({
+        recoveryLeaseId: tokenA,
+        pid: process.pid,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date().toISOString(),
+        owner: "cc",
+      });
+      __plantRecoveryLeaseForTests({
+        recoveryLeaseId: tokenB,
+        pid: process.pid,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date().toISOString(),
+        owner: "cc",
+      });
       assert.equal(__releaseOwnedRecoveryLeaseForTests(tokenA, null), false);
       assert.equal(existsSync(leasePath), true);
       assert.equal(
@@ -1103,6 +1097,223 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
         LOCK_PID_NAMESPACE_STATUS,
         "SAME_HOST_AND_PLATFORM_REQUIRED",
       );
+    });
+  });
+
+
+  it("RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE", async () => {
+    await withTempRickRootAsync(async ({ rickRoot }) => {
+      const storeFile = path.join(
+        rickRoot,
+        ".hermes",
+        "memory",
+        "rick-opportunity.json",
+      );
+      const leaseDir = `${storeFile}.lock.recovering`;
+      const hostId = currentLockHostId();
+      const lockModUrl = pathToFileURL(
+        path.join(ROOT, "lib/opportunity-json-lock.js"),
+      ).href;
+
+      mkdirSync(path.dirname(storeFile), { recursive: true });
+      mkdirSync(leaseDir);
+      writeFileSync(
+        path.join(leaseDir, "owner.json"),
+        `${JSON.stringify({
+          recoveryLeaseId: "rl_stale_S",
+          pid: 999999060,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      // phase[0]: 0 init, 1 A paused, 2 B holds L, 3 C tried
+      // [10]=C_acquired
+      const sab = new SharedArrayBuffer(64);
+      const view = new Int32Array(sab);
+
+      const workerSource = `
+        import { workerData, parentPort } from "node:worker_threads";
+        const lock = await import(workerData.lockModUrl);
+        const view = new Int32Array(workerData.sab);
+        const { role, storeFile, leaseDir } = workerData;
+        try {
+          if (role === "B") {
+            while (Atomics.load(view, 0) < 1) Atomics.wait(view, 0, 0, 200);
+            lock.tryReclaimStaleRecoveryLease(storeFile);
+            let live = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            if (!live) {
+              lock.tryReclaimStaleRecoveryLease(storeFile, { staleMs: 0 });
+              live = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            }
+            if (!live) throw new Error("B could not acquire L");
+            const liveId = live.recoveryLeaseId;
+            Atomics.store(view, 0, 2);
+            Atomics.notify(view, 0);
+            // Hold until main signals done (phase 9).
+            while (Atomics.load(view, 0) < 9) Atomics.wait(view, 0, Atomics.load(view, 0), 100);
+            const cur = lock.readRecoveryLeasePayload(leaseDir);
+            const still = cur.ok && cur.payload.recoveryLeaseId === liveId;
+            const released = lock.releaseOwnedRecoveryLease(leaseDir, liveId, null);
+            parentPort.postMessage({ ok: true, liveId, stillOwnedDuringHold: still, released });
+          } else if (role === "C") {
+            while (Atomics.load(view, 0) < 2) Atomics.wait(view, 0, Atomics.load(view, 0), 200);
+            const got = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            Atomics.store(view, 10, got ? 1 : 0);
+            Atomics.store(view, 0, 3);
+            Atomics.notify(view, 0);
+            if (got) lock.releaseOwnedRecoveryLease(leaseDir, got.recoveryLeaseId, null);
+            parentPort.postMessage({ ok: true, acquired: !!got });
+          }
+        } catch (e) {
+          parentPort.postMessage({ ok: false, error: e instanceof Error ? e.message : String(e) });
+        }
+      `;
+
+      const startWorker = (role) =>
+        new Promise((resolve, reject) => {
+          const w = new Worker(workerSource, {
+            eval: true,
+            type: "module",
+            workerData: { sab, lockModUrl, storeFile, leaseDir, role },
+          });
+          w.on("message", resolve);
+          w.on("error", reject);
+          w.on("exit", (code) => {
+            if (code !== 0) reject(new Error(`worker ${role} exit ${code}`));
+          });
+        });
+
+      const bP = startWorker("B");
+      const cP = startWorker("C");
+
+      // Main thread = contender A.
+      const lock = await import(lockModUrl);
+      try {
+        lock.__setRecoveryTestHooksForTests({
+          beforeRecoveryLeaseOwnershipTransition: () => {
+            Atomics.store(view, 0, 1);
+            Atomics.notify(view, 0);
+            while (Atomics.load(view, 0) < 3) {
+              Atomics.wait(view, 0, Atomics.load(view, 0), 100);
+            }
+          },
+        });
+        const reclaim = lock.tryReclaimStaleRecoveryLease(storeFile);
+        assert.equal(reclaim, false, "A must not reclaim live replacement L");
+      } finally {
+        lock.__clearRecoveryTestHooksForTests();
+      }
+
+      assert.equal(Atomics.load(view, 10), 0, "C must not have acquired");
+      Atomics.store(view, 0, 9);
+      Atomics.notify(view, 0);
+
+      const [bRes, cRes] = await Promise.all([bP, cP]);
+      assert.equal(bRes.ok, true, bRes.error || "B");
+      assert.equal(cRes.ok, true, cRes.error || "C");
+      assert.equal(cRes.acquired, false);
+      assert.equal(bRes.stillOwnedDuringHold, true);
+      assert.equal(bRes.released, true);
+      assert.equal(existsSync(leaseDir), false);
+
+      const next = __acquireRecoveryLeaseForTests("cc");
+      assert.ok(next);
+      assert.equal(
+        __releaseOwnedRecoveryLeaseForTests(next.recoveryLeaseId, null),
+        true,
+      );
+      assert.equal(RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS, 1);
+    });
+  });
+
+  it("RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER", async () => {
+    await withTempRickRootAsync(async ({ rickRoot }) => {
+      const storeFile = path.join(
+        rickRoot,
+        ".hermes",
+        "memory",
+        "rick-opportunity.json",
+      );
+      const lockPath = opportunityJsonLockPath(storeFile);
+      const leaseDir = `${storeFile}.lock.recovering`;
+      const hostId = currentLockHostId();
+      const lockModUrl = pathToFileURL(
+        path.join(ROOT, "lib/opportunity-json-lock.js"),
+      ).href;
+
+      mkdirSync(path.dirname(storeFile), { recursive: true });
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_multi_stale",
+          pid: 999999070,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      mkdirSync(leaseDir);
+      writeFileSync(
+        path.join(leaseDir, "owner.json"),
+        `${JSON.stringify({
+          recoveryLeaseId: "rl_multi_stale",
+          pid: 999999071,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      const sab = new SharedArrayBuffer(8);
+      const counters = new Int32Array(sab);
+      const n = 8;
+      const holdMs = 30;
+      const source = `
+        import { workerData, parentPort } from "node:worker_threads";
+        const lock = await import(workerData.lockModUrl);
+        lock.__bindRecoveryCriticalSectionCounterForTests(workerData.sab);
+        try {
+          lock.withOpportunityJsonLockSync(workerData.storeFile, () => {
+            const end = Date.now() + workerData.holdMs;
+            while (Date.now() < end) { /* hold */ }
+          });
+          parentPort.postMessage({ ok: true });
+        } catch (e) {
+          parentPort.postMessage({
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      `;
+      const results = await Promise.all(
+        Array.from({ length: n }, () =>
+          new Promise((resolve, reject) => {
+            const w = new Worker(source, {
+              eval: true,
+              type: "module",
+              workerData: { sab, storeFile, lockModUrl, holdMs },
+            });
+            w.on("message", resolve);
+            w.on("error", reject);
+            w.on("exit", (code) => {
+              if (code !== 0) reject(new Error(`multi worker exit ${code}`));
+            });
+          }),
+        ),
+      );
+      for (const r of results) {
+        assert.equal(r.ok, true, r.error || "worker failed");
+      }
+      assert.ok(
+        Atomics.load(counters, 1) <= RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
+      );
+      assert.equal(existsSync(leaseDir), false);
+      assert.equal(existsSync(lockPath), false);
     });
   });
 

@@ -244,12 +244,15 @@ export function readLockPayload(
 export function readRecoveryLeasePayload(
   leaseDirOrOwner: string,
 ): ReadResult<RecoveryLeasePayload> {
-  const ownerFile =
-    pathKind(leaseDirOrOwner) === "dir"
-      ? recoveryLeaseOwnerPath(leaseDirOrOwner)
-      : path.basename(leaseDirOrOwner) === "owner.json"
-        ? leaseDirOrOwner
-        : recoveryLeaseOwnerPath(leaseDirOrOwner);
+  let ownerFile: string;
+  const kind = pathKind(leaseDirOrOwner);
+  if (kind === "dir") {
+    ownerFile = recoveryLeaseOwnerPath(leaseDirOrOwner);
+  } else if (kind === "file") {
+    ownerFile = leaseDirOrOwner;
+  } else {
+    ownerFile = recoveryLeaseOwnerPath(leaseDirOrOwner);
+  }
   try {
     if (!existsSync(ownerFile)) return { ok: false, reason: "empty" };
     const raw = readFileSync(ownerFile, "utf8").trim();

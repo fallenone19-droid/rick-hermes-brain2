@@ -19,6 +19,7 @@ import {
   withOpportunityJsonLockSync,
   opportunityJsonLockPath,
   opportunityJsonRecoveryLeasePath,
+  recoveryLeaseOwnerPath,
   tryRecoverStaleOpportunityJsonLock,
   tryAcquireOpportunityJsonLock,
   tryReclaimStaleRecoveryLease,
@@ -30,10 +31,13 @@ import {
   currentLockPlatform,
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
+  RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
   __acquireWithPayloadWriteHookForTests as acquireWithPayloadWriteHookImpl,
   __acquireRecoveryLeaseForTests as acquireRecoveryLeaseImpl,
+  __plantRecoveryLeaseForTests as plantRecoveryLeaseImpl,
   __setRecoveryTestHooksForTests as setRecoveryTestHooksImpl,
   __clearRecoveryTestHooksForTests as clearRecoveryTestHooksImpl,
+  __bindRecoveryCriticalSectionCounterForTests as bindRecoveryCsCounterImpl,
   __aliveProbeCountForTests as aliveProbeCountImpl,
   __resetAliveProbeCountForTests as resetAliveProbeCountImpl,
 } from "./opportunity-json-lock.js";
@@ -114,9 +118,22 @@ export function __resetAliveProbeCountForTests() {
   return resetAliveProbeCountImpl();
 }
 
+export function __plantRecoveryLeaseForTests(payload) {
+  return plantRecoveryLeaseImpl(storePath(), payload);
+}
+
+export function __bindRecoveryCriticalSectionCounterForTests(sab) {
+  return bindRecoveryCsCounterImpl(sab);
+}
+
+export function __recoveryLeaseOwnerPathForTests() {
+  return recoveryLeaseOwnerPath(__opportunityStoreRecoveryLeasePathForTests());
+}
+
 export {
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
+  RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
   currentLockHostId,
   currentLockPlatform,
 };
