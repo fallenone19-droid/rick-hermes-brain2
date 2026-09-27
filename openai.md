@@ -1,13 +1,13 @@
 # OpenAI Supervisor Handoff — control_center_chat_request_lifecycle
 
 **Task:** `control_center_chat_request_lifecycle` (Roadmap Item #6)  
-**Result:** `PASS` (second REQUEST_CHANGES repair)  
-**Generated:** `2026-09-27T14:55:00Z`  
+**Result:** `PASS` (third REQUEST_CHANGES repair — fail-closed retry + unrecognized status)  
+**Generated:** `2026-09-27T15:30:00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
 **BASE_COMMIT:** `c8fde8f861a977a296d541f7a8ea5d016c3d744e`  
-**PREVIOUS_REVIEWED_HEAD:** `271aea1bbc7a1cc934014aca50e3bfeeab706642`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `0c1f732c359a1ea2923b2f691bec0a3dafd7f69dbca695ac216d8a9803d0af8c`  
+**PREVIOUS_REVIEWED_HEAD:** `44b1e551eb8056ddcd440c8b4de456d8a6f22c3d`  
+**PREVIOUS_REVIEWED_DIFF_HASH:** `9c11a0951355ddedb2a918fbfe4541e4f8a88a0c7af01f62cc87ad0509f5bc7c`  
 **BRANCH:** `cursor/chat-request-lifecycle-12f1`  
 **PR:** **367** (DO NOT MERGE)
 
@@ -15,7 +15,7 @@ This file is the complete Cursor → OpenAI Supervisor implementation packet. Do
 
 ---
 
-## 1. Architecture (retained + this repair)
+## 1. Architecture (retained)
 
 Durable **chat_requests** lifecycle wraps `sendRickChat`:
 
@@ -40,25 +40,31 @@ Durable **chat_requests** lifecycle wraps `sendRickChat`:
 
 ---
 
-## 2. Second repair delta
+## 2. Third repair delta (this tip)
 
 | Defect | Fix |
 |---|---|
-| Structured Stage 2A TIMEOUT → COMPLETED | → **UNKNOWN** via structured outcome (not reply-text parse) |
-| Foreign status 404 leaked `errorCode=CHAT_REQUEST_TENANT_MISMATCH` | Public body identical to not-found; internal audit only |
-| UNKNOWN received CHAT_SEND (`!inProgress`) | `mayWriteChatSendCompletionAudit` gates CHAT_SEND |
-| T25–T28 regex-only | Behavioral tests on `rick-chat-ux-lifecycle` helpers |
+| `mayAutoRetryChatRequest` ignored `row.state` | Require `state === "RUNNING"`; else false |
+| `RETRY_CLASS_READ_ONLY_BOUNDED` alone allowed retry | Also require explicit `route_class` ∈ `{LLM_PROVIDER_READ_ONLY, STAGE1_DIAGNOSTIC_READ_ONLY}` matching evidence kind exactly |
+| Cross-route evidence accepted | LLM accepts only `provider_timeout`; Stage1 only `stage1_timeout` |
+| `decideAfterStatusPayload` fallback cleared identity | Only COMPLETED/FAILED/TIMED_OUT clear; unrecognized/null/empty/future → `render_unrecognized_retain`, retain identity, no retry/replacement |
+| ESM vs browser IIFE drift risk | Same fail-closed semantics in both helpers |
+
+Vacuous `row.retry_class === RETRY_CLASS_NONE \|\| true` assertion removed. T20 proves UNKNOWN + READ_ONLY_BOUNDED + proven cancel ⇒ false.
 
 ---
 
 ## 3. Tests
 
 ```
-FOCUSED (chat-request-lifecycle.test.js): 20/PASS
-REGRESSION (lifecycle+ux+provider+history+session-open+provenance+stage2a+zero-verdict): 149/PASS
-FULL CONTROL CENTER (test/*.test.js): 499/PASS
+FOCUSED (chat-request-lifecycle.test.js): 21/PASS
+REGRESSION (lifecycle+ux+provider+history+session-open+provenance+stage2a+zero-verdict): 150/PASS
+EXPANDED (above + Stage1 diagnostics + approvals/auth/batch-view): 242/PASS
+FULL CONTROL CENTER (test/*.test.js): 500/PASS
 ZERO_TEST_RUNS=0
 ```
+
+(+1 vs prior 20/149/499 from required T9b/T20 fail-closed cases — not padding.)
 
 ---
 
@@ -68,6 +74,12 @@ ZERO_TEST_RUNS=0
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
+RETRY_REQUIRES_RUNNING=PASS
+RETRY_ROUTE_EVIDENCE_BINDING=PASS
+UNKNOWN_AUTO_RETRY=NO
+TERMINAL_AUTO_RETRY=NO
+UNRECOGNIZED_STATUS_FAIL_CLOSED=PASS
+UNRECOGNIZED_STATUS_RETAINS_IDENTITY=PASS
 STAGE2A_STRUCTURED_TIMEOUT_UNKNOWN=PASS
 STAGE2A_STRUCTURED_TIMEOUT_ONE_LACT=PASS
 STAGE2A_BLIND_RETRY=NO
@@ -78,7 +90,6 @@ STATUS_TENANT_BIND=PASS
 AMBIGUOUS_TRANSPORT_SAME_ID=PASS
 REFRESH_SAME_ID_RECOVERY=PASS
 UX_RECOVERY_BEHAVIOR_TESTS=PASS
-UNKNOWN_AUTO_RETRY=NO
 ROADMAP_ITEM_4_STARTED=NO
 ROADMAP_ITEM_10_STARTED=NO
 ROADMAP_ITEM_11_STARTED=NO
@@ -93,15 +104,21 @@ MERGED=NO
 TASK=control_center_chat_request_lifecycle
 ROADMAP_ITEM=6
 RESULT=PASS
-REPAIR=REQUEST_CHANGES_2
+REPAIR=REQUEST_CHANGES_3
 BASE_COMMIT=c8fde8f861a977a296d541f7a8ea5d016c3d744e
-PREVIOUS_REVIEWED_HEAD=271aea1bbc7a1cc934014aca50e3bfeeab706642
+PREVIOUS_REVIEWED_HEAD=44b1e551eb8056ddcd440c8b4de456d8a6f22c3d
 BRANCH=cursor/chat-request-lifecycle-12f1
 PR_NUMBER=367
-FOCUSED_TESTS=20/PASS
-REGRESSION_TESTS=149/PASS
-FULL_CONTROL_CENTER_TESTS=499/PASS
+FOCUSED_TESTS=21/PASS
+REGRESSION_TESTS=150/PASS
+FULL_CONTROL_CENTER_TESTS=500/PASS
 ZERO_TEST_RUNS=0
+RETRY_REQUIRES_RUNNING=PASS
+RETRY_ROUTE_EVIDENCE_BINDING=PASS
+UNKNOWN_AUTO_RETRY=NO
+TERMINAL_AUTO_RETRY=NO
+UNRECOGNIZED_STATUS_FAIL_CLOSED=PASS
+UNRECOGNIZED_STATUS_RETAINS_IDENTITY=PASS
 STAGE2A_STRUCTURED_TIMEOUT_UNKNOWN=PASS
 STAGE2A_STRUCTURED_TIMEOUT_ONE_LACT=PASS
 STAGE2A_BLIND_RETRY=NO
@@ -112,7 +129,6 @@ STATUS_TENANT_BIND=PASS
 AMBIGUOUS_TRANSPORT_SAME_ID=PASS
 REFRESH_SAME_ID_RECOVERY=PASS
 UX_RECOVERY_BEHAVIOR_TESTS=PASS
-UNKNOWN_AUTO_RETRY=NO
 AUTHORITY_EXPANSION=NO
 ROADMAP_ITEM_4_STARTED=NO
 ROADMAP_ITEM_10_STARTED=NO
