@@ -449,6 +449,34 @@ export function reconcileStaleRunningChatRequests() {
 }
 
 /**
+ * Fail-closed tenant bind check for observation (status GET).
+ * Exact match against the bind key stored at claim time — request id alone is not auth.
+ *
+ * @param {object} row
+ * @param {string} callerTenantBindKey from tenantBindKeyFromOpts(c5Opts)
+ * @returns {{ ok: true } | { ok: false, code: string }}
+ */
+export function authorizeChatRequestObservation(row, callerTenantBindKey) {
+  if (!row) return { ok: false, code: "CHAT_REQUEST_NOT_FOUND" };
+  const stored = String(row.tenant_bind_key ?? "");
+  const caller = String(callerTenantBindKey ?? "");
+  if (stored !== caller) {
+    return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
+  }
+  return { ok: true };
+}
+
+/**
+ * Proven terminal lifecycle states that allow clearing client active-request identity.
+ * UNKNOWN is terminal for execution but identity is retained for honest re-observation.
+ */
+export const CHAT_REQUEST_PROVEN_TERMINAL_STATES = Object.freeze([
+  "COMPLETED",
+  "FAILED",
+  "TIMED_OUT",
+]);
+
+/**
  * Safe public status view (no secrets / no full message bodies).
  * @param {object} row
  * @param {{ userMessage?: object|null, reply?: object|null }} [msgs]

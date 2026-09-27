@@ -464,6 +464,15 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
     }
   }
 
+  // Test-only: prove UNKNOWN path after execution has begun (never used in production UX).
+  if (opts.forceThrowAfterExecuteBegin === true) {
+    const err = new Error("STAGE2A_POST_EXECUTE_THROW");
+    err.code = "STAGE2A_UNCERTAIN_OUTCOME";
+    err.executionBegan = true;
+    err.lactRequestId = result?.requestId || null;
+    throw err;
+  }
+
   let reply = formatLocalActionReply(matched.actionId, result);
   // Echo schema-extracted target for auditability (hash-only actions).
   if (matched.actionId === "powershell.file_sha256") {

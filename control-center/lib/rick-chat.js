@@ -971,6 +971,9 @@ export async function sendRickChat(opts) {
       lifecycleCtx,
       reqRow,
       finish,
+      forceStage2aThrowAfterBegin: opts.forceStage2aThrowAfterBegin === true,
+      localActionDeps: opts.localActionDeps,
+      localActionAuditFile: opts.localActionAuditFile,
     });
     return result;
   } catch (e) {
@@ -1002,6 +1005,9 @@ async function executeRickChatRoutes(ctx) {
     classification,
     lifecycleCtx,
     finish,
+    forceStage2aThrowAfterBegin,
+    localActionDeps,
+    localActionAuditFile,
   } = ctx;
   let reqRow = ctx.reqRow;
 
@@ -1168,7 +1174,7 @@ async function executeRickChatRoutes(ctx) {
     });
   }
 
-  // Stage 2A — NEVER auto-retry
+  // Stage 2A — NEVER auto-retry. Uncertain exceptions => UNKNOWN (not FAILED).
   if (!CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL && isLocalActionIntent(text)) {
     try {
       const actionAnswer = await tryLocalActionChatAnswer(text, {
@@ -1177,6 +1183,10 @@ async function executeRickChatRoutes(ctx) {
         actor: "rick-chat",
         chatRequestId: lifecycleCtx.chatRequestId,
         clientRequestId: lifecycleCtx.clientRequestId,
+        forceThrowAfterExecuteBegin: forceStage2aThrowAfterBegin === true,
+        // Test seams only — production UX never sets these.
+        deps: localActionDeps,
+        auditFile: localActionAuditFile,
       });
       if (actionAnswer) {
         const msg = insertMessage(threadId, "assistant", actionAnswer, {
@@ -1203,11 +1213,18 @@ async function executeRickChatRoutes(ctx) {
       }
     } catch (e) {
       const errText = e instanceof Error ? e.message : String(e);
+      const executionBegan =
+        e &&
+        typeof e === "object" &&
+        (e.executionBegan === true || e.code === "STAGE2A_UNCERTAIN_OUTCOME");
       const reply = [
         "LOCAL_ACTION_ROUTE_ERROR",
-        "Stage 2A action intent matched but execution failed.",
+        executionBegan
+          ? "Stage 2A action intent matched; outcome is UNKNOWN (execution may have started)."
+          : "Stage 2A action intent matched but route failed with unproven effect state.",
         `ERROR = ${errText.slice(0, 400)}`,
         "ARBITRARY_POWERSHELL = NO · MODEL_GENERATED_SHELL = NO",
+        "UNKNOWN ≠ FAILED. Rick will not automatically retry this action.",
         "No fallthrough to diagnostics or LLM for matched action intents.",
       ].join("\n");
       const msg = insertMessage(threadId, "assistant", reply, {
@@ -1218,11 +1235,14 @@ async function executeRickChatRoutes(ctx) {
         arbitraryShell: false,
         arbitraryPowerShell: false,
         chatRequestId: lifecycleCtx.chatRequestId,
+        uncertainOutcome: true,
       });
       recordActivity({
-        kind: "chat_local_action_error",
-        summary: "Rick action route failed closed (no silent fallthrough)",
+        kind: "chat_local_action_uncertain",
+        summary:
+          "Rick Stage 2A route threw with unproven effect state — marked UNKNOWN (no auto-retry)",
       });
+      // Fail closed: unexpected exception cannot prove non-execution → UNKNOWN.
       return completeFail(
         {
           ok: false,
@@ -1232,9 +1252,10 @@ async function executeRickChatRoutes(ctx) {
           grantsSensitiveAuthority: false,
           localAction: true,
           error: true,
-          errorCode: "LOCAL_ACTION_ROUTE_ERROR",
+          unknown: true,
+          errorCode: "STAGE2A_UNCERTAIN_OUTCOME",
         },
-        "FAILED",
+        "UNKNOWN",
       );
     }
   }
@@ -1318,45 +1339,15 @@ async function executeRickChatRoutes(ctx) {
         });
       }
     } catch (e) {
-      // Thrown Stage 1 failure: only retry if policy allows and cancellation proven.
-      reqRow = getChatRequestById(reqRow.request_id);
-      const canRetry = mayAutoRetryChatRequest(reqRow, {
-        cancellationProven: true,
-        kind: "stage1_timeout",
-      });
-      if (canRetry) {
-        await sleepMs(chatRequestBackoffMs(0));
-        reqRow = bumpChatRequestAttempt(reqRow);
-        try {
-          const diagAnswer = await runStage1();
-          if (diagAnswer) {
-            const msg = insertMessage(threadId, "assistant", diagAnswer, {
-              localDiagnostics: true,
-              grantsAuthority: false,
-              executedSensitive: false,
-              arbitraryShell: false,
-              chatRequestId: lifecycleCtx.chatRequestId,
-              retried: true,
-            });
-            return completeOk({
-              ok: true,
-              connection: chatConnectionStatus().status,
-              reply: msg,
-              fabricated: false,
-              grantsSensitiveAuthority: false,
-              localDiagnostics: true,
-            });
-          }
-        } catch (e2) {
-          e = e2;
-        }
-      }
+      // No fake cancellationProven. Thrown Stage 1 exceptions are NOT auto-retried
+      // unless future typed proof exists (none in this architecture).
       const errText = e instanceof Error ? e.message : String(e);
       const reply = [
         "LOCAL_DIAGNOSTICS_ROUTE_ERROR",
         "Local diagnostic route failed.",
         `ERROR = ${errText.slice(0, 400)}`,
         "ARBITRARY_SHELL = NO · No silent fallthrough after diagnostic failure.",
+        "No automatic Stage 1 retry without typed cancellation proof.",
       ].join("\n");
       const msg = insertMessage(threadId, "assistant", reply, {
         localDiagnostics: true,

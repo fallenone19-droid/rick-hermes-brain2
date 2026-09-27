@@ -133,6 +133,8 @@ import {
   reconcileStaleRunningChatRequests,
   serializeChatRequestStatus,
   validateClientRequestId,
+  authorizeChatRequestObservation,
+  tenantBindKeyFromOpts,
   CHAT_REQUEST_BIND_CONFLICT,
 } from "./lib/chat-request-lifecycle.js";
 import {
@@ -1355,6 +1357,19 @@ const server = http.createServer(async (req, res) => {
     if (!row) row = getChatRequestByClientId(rawId);
     if (!row) {
       send(res, 404, { ok: false, error: "chat request not found" });
+      return;
+    }
+    // C5: exact tenant bind — request id alone is not authorization.
+    const callerBind = tenantBindKeyFromOpts(c5Opts(req));
+    const access = authorizeChatRequestObservation(row, callerBind);
+    if (!access.ok) {
+      // Fail closed without leaking transcript / existence beyond generic denial.
+      send(res, 404, {
+        ok: false,
+        error: "chat request not found",
+        errorCode: access.code || "CHAT_REQUEST_TENANT_MISMATCH",
+        observationOnly: true,
+      });
       return;
     }
     const userMessage = row.user_message_id

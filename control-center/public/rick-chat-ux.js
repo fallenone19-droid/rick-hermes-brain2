@@ -5,6 +5,7 @@
  *
  * Roadmap Item #6: durable clientRequestId per Send; poll status when RUNNING;
  * never treat UNKNOWN as FAILED; never invent a new id on HTTP wait loss.
+ * Persist active observation identity in sessionStorage across refresh.
  *
  * Session-open Stage 1 READ-ONLY probes: once-fire POST /api/chat/session-open
  * (sessionStorage + server cooldown). Not tied to poll/render/message send.
@@ -27,6 +28,8 @@
     form.getAttribute("data-rick-chat-session-open") ||
     "/api/chat/session-open";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
+  /** Active request observation — no secrets; identity only. */
+  const ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
@@ -37,6 +40,10 @@
   let sessionOpenInFlight = false;
   /** @type {string|null} */
   let activeClientRequestId = null;
+  /** @type {string|null} */
+  let activeRequestId = null;
+  /** When poll ceiling hits, keep identity but stop active polling. */
+  let pollCeilingReached = false;
 
   function isNearBottom() {
     const gap = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
@@ -124,14 +131,81 @@
     );
   }
 
-  function statusUrl(requestId) {
-    return "/api/chat/request/" + encodeURIComponent(requestId);
+  function statusUrl(requestKey) {
+    return "/api/chat/request/" + encodeURIComponent(requestKey);
   }
 
-  function renderTerminalFromData(data, pendingEl) {
+  /**
+   * Persist minimal non-secret observation state for refresh recovery.
+   * @param {object|null} state
+   */
+  function persistActiveRequest(state) {
+    try {
+      if (typeof sessionStorage === "undefined") return;
+      if (!state || !state.clientRequestId) {
+        sessionStorage.removeItem(ACTIVE_REQ_STORAGE_KEY);
+        return;
+      }
+      sessionStorage.setItem(
+        ACTIVE_REQ_STORAGE_KEY,
+        JSON.stringify({
+          clientRequestId: String(state.clientRequestId),
+          requestId: state.requestId ? String(state.requestId) : null,
+          state: state.state ? String(state.state) : null,
+          pollingStopped: !!state.pollingStopped,
+          updatedAt: new Date().toISOString(),
+        }),
+      );
+    } catch (_e) {
+      void _e;
+    }
+  }
+
+  function loadPersistedActiveRequest() {
+    try {
+      if (typeof sessionStorage === "undefined") return null;
+      const raw = sessionStorage.getItem(ACTIVE_REQ_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.clientRequestId) return null;
+      return parsed;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function clearActiveIdentity() {
+    activeClientRequestId = null;
+    activeRequestId = null;
+    pollCeilingReached = false;
+    persistActiveRequest(null);
+  }
+
+  function rememberActiveIdentity(clientRequestId, requestId, state) {
+    activeClientRequestId = clientRequestId || activeClientRequestId;
+    if (requestId) activeRequestId = requestId;
+    persistActiveRequest({
+      clientRequestId: activeClientRequestId,
+      requestId: activeRequestId,
+      state: state || null,
+      pollingStopped: pollCeilingReached,
+    });
+  }
+
+  function isProvenTerminalState(state) {
+    return (
+      state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT"
+    );
+  }
+
+  function renderTerminalFromData(data, pendingEl, opts) {
+    const options = opts || {};
+    const state = data && data.state;
+    const isUnknown =
+      !!(data && (data.unknown || state === "UNKNOWN"));
+
     setWorking(false);
     setBusy(false);
-    activeClientRequestId = null;
     if (pendingEl) pendingEl.classList.remove("chat-pending");
     if (data && data.userMessage && data.userMessage.messageId && pendingEl) {
       pendingEl.setAttribute("data-message-id", data.userMessage.messageId);
@@ -141,24 +215,39 @@
       }
     }
 
-    if (data && data.unknown) {
+    if (isUnknown) {
+      // UNKNOWN is honest + identity retained for later observation (no auto-retry).
+      rememberActiveIdentity(
+        (data && data.clientRequestId) || activeClientRequestId,
+        (data && data.requestId) || activeRequestId,
+        "UNKNOWN",
+      );
       appendBubble({
         role: "assistant",
         content:
-          "Request state is unknown. Rick will not automatically repeat this action.",
+          "Request state is UNKNOWN. Rick will not automatically repeat this action. Identity retained for observation.",
         error: true,
         messageId: data.reply && data.reply.messageId,
         createdAt: data.reply && data.reply.createdAt,
+        clientRequestId:
+          (data && data.clientRequestId) || activeClientRequestId,
       });
       stickToBottom = true;
       scrollThreadToLatest(true);
       return;
     }
 
+    if (isProvenTerminalState(state) || options.forceClearIdentity) {
+      clearActiveIdentity();
+    }
+
     if (!data || data.ok === false) {
       const errText =
         (data && (data.error || data.detail || (data.reply && data.reply.content))) ||
         "Chat request failed. No fabricated reply.";
+      if (isProvenTerminalState(state) || options.forceClearIdentity) {
+        clearActiveIdentity();
+      }
       appendBubble({
         role: "assistant",
         content: String(errText),
@@ -199,6 +288,7 @@
   /**
    * Poll observation-only status for the SAME request identity.
    * Never POSTs again; never mints a new clientRequestId.
+   * Poll ceiling may stop active polling but must NOT discard identity.
    */
   function pollUntilTerminal(requestKey, pendingEl, csrf) {
     const started = Date.now();
@@ -207,18 +297,30 @@
       composerStatus.hidden = false;
       composerStatus.textContent = "Running… (same request)";
     }
+    rememberActiveIdentity(
+      activeClientRequestId,
+      requestKey !== activeClientRequestId ? requestKey : activeRequestId,
+      "RUNNING",
+    );
 
     function tick() {
       if (Date.now() - started > POLL_MAX_MS) {
+        // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
+        pollCeilingReached = true;
+        rememberActiveIdentity(
+          activeClientRequestId,
+          activeRequestId || requestKey,
+          "UNKNOWN",
+        );
         appendBubble({
           role: "assistant",
           content:
-            "Request state is unknown after waiting. Rick will not automatically repeat this action. Refresh the thread if needed.",
+            "Request state is UNKNOWN after waiting. Rick will not automatically repeat this action. Identity retained — refresh to recheck the same request.",
           error: true,
+          clientRequestId: activeClientRequestId,
         });
         setWorking(false);
         setBusy(false);
-        activeClientRequestId = null;
         if (pendingEl) pendingEl.classList.remove("chat-pending");
         return;
       }
@@ -238,6 +340,13 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
+          if (data.requestId) activeRequestId = data.requestId;
+          if (data.clientRequestId) activeClientRequestId = data.clientRequestId;
+          rememberActiveIdentity(
+            activeClientRequestId,
+            activeRequestId,
+            data.state,
+          );
           if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
@@ -251,6 +360,8 @@
               userMessage: data.userMessage,
               error: data.lastError || data.lastErrorCode,
               state: data.state,
+              clientRequestId: data.clientRequestId,
+              requestId: data.requestId,
             },
             pendingEl,
           );
@@ -260,6 +371,37 @@
         });
     }
     setTimeout(tick, POLL_INTERVAL_MS);
+  }
+
+  /**
+   * After POST /api/chat has been initiated, ambiguous transport failure does
+   * not prove non-execution — keep SAME clientRequestId and observe via GET.
+   */
+  function isAmbiguousTransportFailure(err, res, data) {
+    if (err) {
+      const name = err.name || "";
+      if (name === "AbortError" || name === "TimeoutError" || name === "TypeError") {
+        return true;
+      }
+      const msg = String(err.message || err);
+      if (
+        /network|fetch|Failed to fetch|ECONNRESET|ECONNREFUSED|ETIMEDOUT|lost/i.test(
+          msg,
+        )
+      ) {
+        return true;
+      }
+      return true; // fail closed: any catch after POST initiated is ambiguous
+    }
+    if (res) {
+      if (res.status >= 500) return true;
+      if (res.status === 0) return true;
+      // Lost/empty body with non-terminal status
+      if (!data && res.status >= 200 && res.status < 500 && res.status !== 409 && res.status !== 400 && res.status !== 401 && res.status !== 403) {
+        return true;
+      }
+    }
+    return false;
   }
 
   stickToBottom = true;
@@ -353,7 +495,74 @@
       });
   }
 
+  /**
+   * On load: if unfinished active request exists, resume observation of SAME id.
+   * Never POST again.
+   */
+  function maybeResumeActiveRequestObservation() {
+    const persisted = loadPersistedActiveRequest();
+    if (!persisted || !persisted.clientRequestId) return;
+    const csrf = csrfInput.value;
+    activeClientRequestId = persisted.clientRequestId;
+    activeRequestId = persisted.requestId || null;
+    const key = activeRequestId || activeClientRequestId;
+
+    if (persisted.state === "UNKNOWN" || persisted.pollingStopped) {
+      // Honest UNKNOWN — retain identity; do not auto-execute/retry.
+      setBusy(false);
+      setWorking(false);
+      if (composerStatus) {
+        composerStatus.hidden = false;
+        composerStatus.textContent =
+          "Prior request UNKNOWN (same id retained — observation only)";
+      }
+      // One status recheck without POST.
+      fetch(statusUrl(key), {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-CSRF-Token": csrf || "" },
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { res: res, data: data };
+          });
+        })
+        .then(function (pack) {
+          const data = pack.data;
+          if (!pack.res.ok || !data) return;
+          if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
+            setBusy(true);
+            pollUntilTerminal(key, null, csrf);
+            return;
+          }
+          renderTerminalFromData(
+            {
+              ok: data.state === "COMPLETED",
+              unknown: data.state === "UNKNOWN" || data.unknown,
+              reply: data.reply,
+              userMessage: data.userMessage,
+              error: data.lastError || data.lastErrorCode,
+              state: data.state,
+              clientRequestId: data.clientRequestId || activeClientRequestId,
+              requestId: data.requestId,
+            },
+            null,
+          );
+        })
+        .catch(function () {
+          /* keep identity; user can refresh again */
+        });
+      return;
+    }
+
+    // QUEUED / RUNNING / unknown unfinished — resume poll, never POST.
+    setBusy(true);
+    setWorking(true, "Resuming observation of same request…");
+    pollUntilTerminal(key, null, csrf);
+  }
+
   maybeRunSessionOpenDiagnostics();
+  maybeResumeActiveRequestObservation();
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -375,8 +584,13 @@
     const csrf = csrfInput.value;
     const clientRequestId = mintClientRequestId();
     activeClientRequestId = clientRequestId;
+    activeRequestId = null;
+    pollCeilingReached = false;
+    rememberActiveIdentity(clientRequestId, null, "QUEUED");
     const sendStarted = performance.now();
     let uiAckMs = null;
+    /** POST has been handed to the network — after this, failures are ambiguous. */
+    let postInitiated = false;
 
     removeHint();
     const pendingEl = appendBubble({
@@ -405,6 +619,7 @@
         }
       }, RICK_CHAT_REQUEST_TIMEOUT_MS);
 
+    postInitiated = true;
     fetch(endpoint, {
       method: "POST",
       credentials: "same-origin",
@@ -430,10 +645,11 @@
         }
         if (timer) clearTimeout(timer);
 
+        // Proven pre-claim / bind rejections — may clear identity.
         if (res.status === 409) {
           setWorking(false);
           setBusy(false);
-          activeClientRequestId = null;
+          clearActiveIdentity();
           if (pendingEl) pendingEl.classList.remove("chat-pending");
           appendBubble({
             role: "assistant",
@@ -443,9 +659,42 @@
           });
           return;
         }
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          setWorking(false);
+          setBusy(false);
+          clearActiveIdentity();
+          if (pendingEl) pendingEl.classList.remove("chat-pending");
+          appendBubble({
+            role: "assistant",
+            content:
+              (data && (data.error || data.detail)) ||
+              "Chat request rejected before claim/execution. No fabricated reply.",
+            error: true,
+          });
+          return;
+        }
+
+        // Ambiguous 5xx / lost body after POST — keep SAME id, observe.
+        if (isAmbiguousTransportFailure(null, res, data)) {
+          rememberActiveIdentity(clientRequestId, activeRequestId, "RUNNING");
+          setWorking(true, "Rick is still working…");
+          pollUntilTerminal(clientRequestId, pendingEl, csrf);
+          return;
+        }
+
+        if (data && data.requestId) {
+          rememberActiveIdentity(
+            clientRequestId,
+            data.requestId,
+            data.state || null,
+          );
+        }
 
         // Still running (or lost response while server works): poll SAME id.
-        if (data && (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")) {
+        if (
+          data &&
+          (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")
+        ) {
           const key = data.requestId || data.clientRequestId || clientRequestId;
           pollUntilTerminal(key, pendingEl, csrf);
           return;
@@ -469,16 +718,16 @@
       })
       .catch(function (err) {
         if (timer) clearTimeout(timer);
-        const aborted = err && err.name === "AbortError";
         // Keep the same clientRequestId — observe via status poll (do not resubmit).
-        if (aborted && activeClientRequestId) {
+        if (postInitiated && activeClientRequestId) {
+          rememberActiveIdentity(activeClientRequestId, activeRequestId, "RUNNING");
           setWorking(true, "Rick is still working…");
           pollUntilTerminal(activeClientRequestId, pendingEl, csrf);
           return;
         }
         setWorking(false);
         setBusy(false);
-        activeClientRequestId = null;
+        clearActiveIdentity();
         if (pendingEl) pendingEl.classList.remove("chat-pending");
         appendBubble({
           role: "assistant",
