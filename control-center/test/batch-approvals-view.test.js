@@ -15,6 +15,8 @@ import {
   listHumanAttentionItems,
   boundApprovalToViewItem,
   recheckBoundApprovalForDecision,
+  approvalBindFieldsEqual,
+  normalizeApprovalBindField,
   EMPTY_PENDING_APPROVALS_LABEL,
   BATCH_APPROVALS_APPROVE_ALL_ENABLED,
   BATCH_APPROVALS_DENY_ALL_ENABLED,
@@ -84,32 +86,54 @@ function latestAudit(action) {
   return rows[0] || null;
 }
 
+function decideBody(csrf, a, decision, overrides = {}) {
+  const fields = {
+    csrf,
+    approval_id: a.approvalId,
+    decision,
+    expected_status: a.status || "PENDING",
+    expected_action_type: a.actionType,
+    expected_resource_target: a.resourceTarget,
+    pr_head: a.prHead ?? "",
+    diff_hash: a.diffHash ?? "",
+    review_id: a.reviewId ?? "",
+    ...overrides,
+  };
+  return Object.entries(fields)
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v ?? "")}`)
+    .join("&");
+}
+
+function mutateBoundRow(approvalId, sqlFields) {
+  const cols = Object.keys(sqlFields);
+  const vals = Object.values(sqlFields);
+  getDbInternal()
+    .prepare(
+      `UPDATE bound_approvals SET ${cols.map((c) => `${c}=?`).join(", ")} WHERE approval_id=?`,
+    )
+    .run(...vals, approvalId);
+}
+
 describe("Batch Approvals View — A1–A18", () => {
   beforeEach(() => setup());
   afterEach(() => teardown());
 
-  it("A1. zero pending approvals", () => {
+  it("A1. zero pending approvals — real default Pending view", () => {
     const view = listApprovalsBatchView({});
-    // May still include informational PARKED_HUMAN (Night Shift scope) — filter to actionable
-    const actionable = view.items.filter((i) => i.actionable || i.actions?.approve);
-    assert.equal(actionable.length, 0);
+    assert.equal(view.pendingCount, 0);
+    assert.equal(view.pendingApprovals.length, 0);
+    // Informational PARKED_HUMAN may still exist, but is not a pending approval
+    assert.ok(view.otherAttention.length >= 1);
+    assert.ok(view.otherAttention.every((i) => i.status === "PARKED_HUMAN" || !i.actionable));
     const html = approvalsInboxPageHtml({ csrf: "test", filter: {} });
-    // If only informational cards exist, page is non-empty; isolate empty pending of bound type
-    const boundPending = view.items.filter((i) => i.boundApproval);
-    assert.equal(boundPending.length, 0);
-    assert.equal(view.emptyLabel, EMPTY_PENDING_APPROVALS_LABEL);
+    assert.match(html, /No pending human approvals/);
+    assert.match(html, /Other human attention/);
+    assert.match(html, /PARKED_HUMAN|ORIGIN_TOKEN_SCOPE/);
     assert.doesNotMatch(html, /\bPASS\b/);
-    // Force empty render path
-    const emptyHtml = approvalsInboxPageHtml({
-      csrf: "t",
-      filter: { status: "APPROVED" },
-    });
-    assert.match(emptyHtml, /No approvals in this filter|No pending human approvals/);
-    assert.doesNotMatch(emptyHtml, /\bPASS\b/);
+    assert.match(html, /data-pending-count="0"/);
   });
 
-  it("A1b. empty pending copy when no attention items at all", () => {
-    // Status filter that matches nothing
+  it("A1b. empty pending copy when filtered to nothing", () => {
     const html = approvalsInboxPageHtml({
       csrf: "t",
       filter: { status: "PENDING", project: "__none__" },
@@ -179,22 +203,12 @@ describe("Batch Approvals View — A1–A18", () => {
       assert.equal(page.status, 200);
       assert.match(page.body, new RegExp(a.approvalId));
       const csrf = extractCsrf(page.body);
-      const body = [
-        `csrf=${encodeURIComponent(csrf)}`,
-        `approval_id=${encodeURIComponent(a.approvalId)}`,
-        `decision=APPROVE`,
-        `expected_action_type=${encodeURIComponent(a.actionType)}`,
-        `expected_resource_target=${encodeURIComponent(a.resourceTarget)}`,
-        `pr_head=${encodeURIComponent(a.prHead)}`,
-        `diff_hash=${encodeURIComponent(a.diffHash)}`,
-        `review_id=${encodeURIComponent(a.reviewId)}`,
-      ].join("&");
       const res = await httpRequest(base, "POST", "/approvals/bound", {
         headers: {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body,
+        body: decideBody(csrf, a, "APPROVE"),
       });
       assert.equal(res.status, 200);
       assert.match(res.body, /Decision APPROVE recorded/);
@@ -223,13 +237,7 @@ describe("Batch Approvals View — A1–A18", () => {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: [
-          `csrf=${encodeURIComponent(csrf)}`,
-          `approval_id=${encodeURIComponent(a.approvalId)}`,
-          `decision=DENY`,
-          `expected_action_type=${encodeURIComponent(a.actionType)}`,
-          `expected_resource_target=${encodeURIComponent(a.resourceTarget)}`,
-        ].join("&"),
+        body: decideBody(csrf, a, "DENY"),
       });
       assert.equal(res.status, 200);
       assert.match(res.body, /Decision DENY recorded/);
@@ -283,8 +291,12 @@ describe("Batch Approvals View — A1–A18", () => {
       /STALE/,
     );
     const recheck = recheckBoundApprovalForDecision(a.approvalId, {
+      expectedStatus: "PENDING",
       expectedActionType: a.actionType,
       expectedResourceTarget: a.resourceTarget,
+      prHead: a.prHead,
+      diffHash: a.diffHash,
+      reviewId: a.reviewId,
     });
     assert.equal(recheck.ok, false);
     assert.match(recheck.reason, /STALE/);
@@ -294,6 +306,8 @@ describe("Batch Approvals View — A1–A18", () => {
       process.env.RICK_ROOT = rickRoot;
       closeDb();
       const b = makePending({ resourceTarget: "pr:506", diffHash: "h506" });
+      // Capture rendered bind before marking stale
+      const rendered = { ...b };
       markApprovalStale(b.approvalId, "changed");
       closeDb();
       const { cookie } = await login(base);
@@ -306,7 +320,7 @@ describe("Batch Approvals View — A1–A18", () => {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: `csrf=${encodeURIComponent(csrf)}&approval_id=${encodeURIComponent(b.approvalId)}&decision=APPROVE&expected_action_type=${encodeURIComponent(b.actionType)}&expected_resource_target=${encodeURIComponent(b.resourceTarget)}`,
+        body: decideBody(csrf, rendered, "APPROVE", { expected_status: "PENDING" }),
       });
       assert.equal(res.status, 200);
       assert.match(res.body, /STALE\/CONFLICT|STALE/i);
@@ -376,13 +390,7 @@ describe("Batch Approvals View — A1–A18", () => {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: [
-          `csrf=${encodeURIComponent(csrf)}`,
-          `approval_id=${encodeURIComponent(a.approvalId)}`,
-          `decision=APPROVE`,
-          `expected_action_type=${encodeURIComponent(a.actionType)}`,
-          `expected_resource_target=${encodeURIComponent(a.resourceTarget)}`,
-        ].join("&"),
+        body: decideBody(csrf, a, "APPROVE"),
       });
       process.env.CONTROL_CENTER_DATA_DIR = dataDir;
       closeDb();
@@ -396,6 +404,9 @@ describe("Batch Approvals View — A1–A18", () => {
       assert.equal(detail.success, true);
       assert.equal(detail.actionType, a.actionType);
       assert.equal(detail.resourceTarget, a.resourceTarget);
+      assert.equal(detail.prHead, a.prHead);
+      assert.equal(detail.diffHash, a.diffHash);
+      assert.equal(detail.reviewId, a.reviewId);
     });
   });
 
@@ -416,13 +427,7 @@ describe("Batch Approvals View — A1–A18", () => {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: [
-          `csrf=${encodeURIComponent(csrf)}`,
-          `approval_id=${encodeURIComponent(a.approvalId)}`,
-          `decision=DENY`,
-          `expected_action_type=${encodeURIComponent(a.actionType)}`,
-          `expected_resource_target=${encodeURIComponent(a.resourceTarget)}`,
-        ].join("&"),
+        body: decideBody(csrf, a, "DENY"),
       });
       process.env.CONTROL_CENTER_DATA_DIR = dataDir;
       closeDb();
@@ -433,6 +438,9 @@ describe("Batch Approvals View — A1–A18", () => {
       assert.equal(detail.previousState, "PENDING");
       assert.equal(detail.resultingState, "DENIED");
       assert.equal(detail.success, true);
+      assert.equal(detail.prHead, a.prHead);
+      assert.equal(detail.diffHash, a.diffHash);
+      assert.equal(detail.reviewId, a.reviewId);
     });
   });
 
@@ -441,6 +449,7 @@ describe("Batch Approvals View — A1–A18", () => {
     assert.doesNotMatch(PAGES_JS, /PowerShell|spawn\(|child_process/i);
     assert.match(SERVER_JS, /\/approvals\/bound/);
     assert.match(SERVER_JS, /recordApprovalDecision/);
+    assert.match(SERVER_JS, /recheckBoundApprovalForDecision/);
     assert.doesNotMatch(
       SERVER_JS.slice(SERVER_JS.indexOf("/approvals/bound")),
       /executeLocalAction|spawn\(|PowerShell/,
@@ -516,5 +525,215 @@ describe("Batch Approvals View — A1–A18", () => {
     assert.equal(after.status, before.status);
     assert.equal(after.decision, before.decision);
     assert.equal(after.decidedAt, before.decidedAt);
+  });
+});
+
+/**
+ * S1–S12: decision-time stale binding while row remains decision-eligible.
+ * Mutate DB after "render" (old bind captured) but keep status PENDING unless S9.
+ */
+describe("Batch Approvals View — stale bind matrix S1–S12", () => {
+  beforeEach(() => setup());
+  afterEach(() => teardown());
+
+  async function staleScenario({
+    label,
+    mutate,
+    decision = "APPROVE",
+    expectSuccess = false,
+    expectReason,
+  }) {
+    await withTestServer(async ({ base, dataDir, rickRoot }) => {
+      process.env.CONTROL_CENTER_DATA_DIR = dataDir;
+      process.env.RICK_ROOT = rickRoot;
+      closeDb();
+      const a = makePending({
+        resourceTarget: `pr:stale-${label}`,
+        requestedAction: `stale case ${label}`,
+        prNumber: String(9000 + label.length),
+      });
+      const other = makePending({
+        resourceTarget: `pr:other-${label}`,
+        requestedAction: `unrelated ${label}`,
+        prNumber: "9999",
+        diffHash: "otherdiff",
+        prHead: "otherhead",
+        reviewId: "rev_other",
+      });
+      const rendered = {
+        approvalId: a.approvalId,
+        status: a.status,
+        actionType: a.actionType,
+        resourceTarget: a.resourceTarget,
+        prHead: a.prHead,
+        diffHash: a.diffHash,
+        reviewId: a.reviewId,
+      };
+      // Mutate while still PENDING (unless mutate sets status)
+      mutate(a.approvalId);
+      const afterMutate = getBoundApproval(a.approvalId);
+      if (!expectSuccess && !mutate.setsStatus) {
+        assert.equal(afterMutate.status, "PENDING", `${label}: row must stay PENDING`);
+      }
+      closeDb();
+
+      const { cookie } = await login(base);
+      const page = await httpRequest(base, "GET", "/approvals", {
+        headers: { cookie },
+      });
+      const csrf = extractCsrf(page.body);
+      const res = await httpRequest(base, "POST", "/approvals/bound", {
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: decideBody(csrf, rendered, decision),
+      });
+      assert.equal(res.status, 200, label);
+      process.env.CONTROL_CENTER_DATA_DIR = dataDir;
+      closeDb();
+      const final = getBoundApproval(a.approvalId);
+      const untouched = getBoundApproval(other.approvalId);
+      assert.equal(untouched.status, "PENDING", `${label}: unrelated must stay PENDING`);
+
+      const row = latestAudit("BOUND_APPROVAL_DECISION");
+      assert.ok(row, label);
+      const detail = JSON.parse(row.detail);
+
+      if (expectSuccess) {
+        assert.match(res.body, new RegExp(`Decision ${decision} recorded`));
+        assert.equal(
+          final.status,
+          decision === "APPROVE" ? "APPROVED" : "DENIED",
+          label,
+        );
+        assert.equal(detail.success, true, label);
+        assert.equal(detail.actionType, rendered.actionType);
+        assert.equal(detail.resourceTarget, rendered.resourceTarget);
+        assert.equal(detail.prHead, rendered.prHead);
+        assert.equal(detail.diffHash, rendered.diffHash);
+        assert.equal(detail.reviewId, rendered.reviewId);
+      } else {
+        assert.match(res.body, /STALE\/CONFLICT/i, label);
+        assert.notEqual(final.status, "APPROVED", label);
+        if (decision === "DENY") assert.notEqual(final.status, "DENIED", label);
+        assert.equal(detail.success, false, label);
+        if (expectReason) assert.match(String(detail.failureReason), expectReason);
+        assert.equal(detail.actionType, rendered.actionType);
+        assert.equal(detail.resourceTarget, rendered.resourceTarget);
+      }
+    });
+  }
+
+  it("S1 actionType changes → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S1",
+      mutate: (id) => mutateBoundRow(id, { action_type: "CHANGED_ACTION" }),
+      expectReason: /BIND_MISMATCH_ACTION/,
+    });
+  });
+
+  it("S2 resourceTarget changes → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S2",
+      mutate: (id) => mutateBoundRow(id, { resource_target: "pr:changed" }),
+      expectReason: /BIND_MISMATCH_TARGET/,
+    });
+  });
+
+  it("S3 prHead changes → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S3",
+      mutate: (id) => mutateBoundRow(id, { pr_head: "newhead999" }),
+      expectReason: /STALE_PR_HEAD/,
+    });
+  });
+
+  it("S4 prHead disappears → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S4",
+      mutate: (id) => mutateBoundRow(id, { pr_head: null }),
+      expectReason: /STALE_PR_HEAD/,
+    });
+  });
+
+  it("S5 diffHash changes → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S5",
+      mutate: (id) => mutateBoundRow(id, { diff_hash: "changedhash" }),
+      expectReason: /STALE_DIFF_HASH/,
+    });
+  });
+
+  it("S6 diffHash disappears → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S6",
+      mutate: (id) => mutateBoundRow(id, { diff_hash: null }),
+      expectReason: /STALE_DIFF_HASH/,
+    });
+  });
+
+  it("S7 reviewId changes → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S7",
+      mutate: (id) => mutateBoundRow(id, { review_id: "rev_changed" }),
+      expectReason: /STALE_REVIEW_ID/,
+    });
+  });
+
+  it("S8 reviewId disappears → old APPROVE refused", async () => {
+    await staleScenario({
+      label: "S8",
+      mutate: (id) => mutateBoundRow(id, { review_id: null }),
+      expectReason: /STALE_REVIEW_ID/,
+    });
+  });
+
+  it("S9 status changes after render → old APPROVE refused", async () => {
+    const mutate = (id) => mutateBoundRow(id, { status: "VALID" });
+    mutate.setsStatus = true;
+    await staleScenario({
+      label: "S9",
+      mutate,
+      expectReason: /STALE_STATUS_VALID/,
+    });
+  });
+
+  it("S10 same exact binding → APPROVE succeeds", async () => {
+    await staleScenario({
+      label: "S10",
+      mutate: () => {},
+      expectSuccess: true,
+    });
+  });
+
+  it("S11 target/bind changes after render → old DENY refused", async () => {
+    await staleScenario({
+      label: "S11",
+      decision: "DENY",
+      mutate: (id) => mutateBoundRow(id, { resource_target: "pr:deny-changed" }),
+      expectReason: /BIND_MISMATCH_TARGET/,
+    });
+  });
+
+  it("S12 same exact binding → DENY succeeds", async () => {
+    await staleScenario({
+      label: "S12",
+      decision: "DENY",
+      mutate: () => {},
+      expectSuccess: true,
+    });
+  });
+
+  it("unit: null-vs-value bind equality is exact", () => {
+    assert.equal(normalizeApprovalBindField(""), null);
+    assert.equal(normalizeApprovalBindField(undefined), null);
+    assert.equal(normalizeApprovalBindField("  x  "), "x");
+    assert.equal(approvalBindFieldsEqual("abc", "abc"), true);
+    assert.equal(approvalBindFieldsEqual("abc", null), false);
+    assert.equal(approvalBindFieldsEqual(null, "abc"), false);
+    assert.equal(approvalBindFieldsEqual(null, null), true);
+    assert.equal(approvalBindFieldsEqual("", null), true);
+    assert.equal(approvalBindFieldsEqual("PENDING", "VALID"), false);
   });
 });

@@ -969,7 +969,6 @@ export function multiAiLockedPageHtml() {
 export function approvalsInboxPageHtml(opts = {}) {
   const filter = opts.filter || {};
   const view = listApprovalsBatchView(filter);
-  const items = view.items;
   const csrf = opts.csrf || "";
   const flash = opts.flash
     ? `<div class="banner" role="status">${escapeHtml(opts.flash)}</div>`
@@ -980,83 +979,81 @@ export function approvalsInboxPageHtml(opts = {}) {
       }. Decide controls may be incomplete — fail closed.</div>`
     : "";
 
-  const cards = items.length
-    ? items
-        .map((i) => {
-          let actionHtml = "";
-          const actionableBound =
-            i.boundApproval &&
-            i.actionable !== false &&
-            (i.actions?.approve || i.actions?.deny) &&
-            !i.malformed &&
-            !i.stale;
-          if (actionableBound) {
-            const ba = i.boundApproval;
-            const id = ba.approvalId || i.id;
-            const bindFields = `
+  function renderApprovalCard(i) {
+    let actionHtml = "";
+    const actionableBound =
+      i.boundApproval &&
+      i.actionable !== false &&
+      (i.actions?.approve || i.actions?.deny) &&
+      !i.malformed &&
+      !i.stale;
+    if (actionableBound) {
+      const ba = i.boundApproval;
+      const id = ba.approvalId || i.id;
+      // Exact status the human saw — PENDING and VALID are NOT interchangeable.
+      const renderedStatus = String(ba.status || i.status || "PENDING").toUpperCase();
+      const bindFields = `
                    <input type="hidden" name="expected_action_type" value="${escapeHtml(ba.actionType || "")}"/>
                    <input type="hidden" name="expected_resource_target" value="${escapeHtml(ba.resourceTarget || "")}"/>
                    <input type="hidden" name="pr_head" value="${escapeHtml(ba.prHead || "")}"/>
                    <input type="hidden" name="diff_hash" value="${escapeHtml(ba.diffHash || "")}"/>
                    <input type="hidden" name="review_id" value="${escapeHtml(ba.reviewId || "")}"/>
-                   <input type="hidden" name="expected_status" value="PENDING"/>`;
-            const approve = i.actions?.approve
-              ? `<form method="post" action="/approvals/bound" class="inline" data-approval-action="approve">
+                   <input type="hidden" name="expected_status" value="${escapeHtml(renderedStatus)}"/>`;
+      const approve = i.actions?.approve
+        ? `<form method="post" action="/approvals/bound" class="inline" data-approval-action="approve">
                    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
                    <input type="hidden" name="approval_id" value="${escapeHtml(id)}"/>
                    <input type="hidden" name="decision" value="APPROVE"/>
                    ${bindFields}
                    <button class="primary" type="submit">Approve</button>
                  </form>`
-              : "";
-            const deny = i.actions?.deny
-              ? `<form method="post" action="/approvals/bound" class="inline" data-approval-action="deny">
+        : "";
+      const deny = i.actions?.deny
+        ? `<form method="post" action="/approvals/bound" class="inline" data-approval-action="deny">
                    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
                    <input type="hidden" name="approval_id" value="${escapeHtml(id)}"/>
                    <input type="hidden" name="decision" value="DENY"/>
                    ${bindFields}
                    <button type="submit">Deny</button>
                  </form>`
-              : "";
-            actionHtml = `<div class="btn-row">${approve}${deny}</div>`;
-          } else if (i.actions?.approve && i.raw && !i.malformed) {
-            actionHtml = `<form method="post" action="/approvals/approve" class="inline" data-approval-action="approve">
+        : "";
+      actionHtml = `<div class="btn-row">${approve}${deny}</div>`;
+    } else if (i.actions?.approve && i.raw && !i.malformed) {
+      actionHtml = `<form method="post" action="/approvals/approve" class="inline" data-approval-action="approve">
                    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
                    <input type="hidden" name="stage_id" value="${escapeHtml(i.raw.stageId || "")}"/>
                    <input type="hidden" name="approval_id" value="${escapeHtml(i.raw.approvalId || "")}"/>
                    <input type="hidden" name="task_id" value="${escapeHtml(i.raw.taskId || "")}"/>
                    <button class="primary" type="submit">Approve (bound only)</button>
                  </form>`;
-          } else if (i.malformed) {
-            actionHtml = `<span class="note">Malformed approval — not actionable</span>`;
-          } else if (i.stale) {
-            actionHtml = `<span class="note">Stale / expired — not actionable (fail closed)</span>`;
-          } else if (
-            /APPROVED|DENIED|CONSUMED/i.test(String(i.status || ""))
-          ) {
-            actionHtml = `<span class="note">Already decided (${escapeHtml(i.status)}) — no further action</span>`;
-          } else if (i.actions?.approve) {
-            actionHtml = `<span class="note">Bound approval fields missing</span>`;
-          } else {
-            actionHtml = `<span class="note">Non-actionable — review only</span>`;
-          }
-          const status = String(i.status || "UNKNOWN").toUpperCase();
-          const statusKind =
-            status === "APPROVED" || status === "CONSUMED"
-              ? ""
-              : status === "DENIED" || status === "MALFORMED" || i.stale
-                ? "bad"
-                : /WAIT|PENDING|PARKED/i.test(status)
-                  ? "warn"
-                  : "";
-          const urgencyKind =
-            i.urgency === "HIGH" ? "bad" : i.urgency === "MEDIUM" ? "warn" : "neutral";
-          const stateLabel = i.malformed
-            ? "MALFORMED"
-            : i.stale && !/STALE|EXPIRED|REAPPROVAL/i.test(status)
-              ? "STALE"
-              : status;
-          return `<article class="dash-card" id="${escapeHtml(i.id)}" data-approval-state="${escapeHtml(stateLabel)}" data-actionable="${actionableBound || (i.actions?.approve && i.raw) ? "yes" : "no"}">
+    } else if (i.malformed) {
+      actionHtml = `<span class="note">Malformed approval — not actionable</span>`;
+    } else if (i.stale) {
+      actionHtml = `<span class="note">Stale / expired — not actionable (fail closed)</span>`;
+    } else if (/APPROVED|DENIED|CONSUMED/i.test(String(i.status || ""))) {
+      actionHtml = `<span class="note">Already decided (${escapeHtml(i.status)}) — no further action</span>`;
+    } else if (i.actions?.approve) {
+      actionHtml = `<span class="note">Bound approval fields missing</span>`;
+    } else {
+      actionHtml = `<span class="note">Non-actionable — review only</span>`;
+    }
+    const status = String(i.status || "UNKNOWN").toUpperCase();
+    const statusKind =
+      status === "APPROVED" || status === "CONSUMED"
+        ? ""
+        : status === "DENIED" || status === "MALFORMED" || i.stale
+          ? "bad"
+          : /WAIT|PENDING|PARKED|VALID/i.test(status)
+            ? "warn"
+            : "";
+    const urgencyKind =
+      i.urgency === "HIGH" ? "bad" : i.urgency === "MEDIUM" ? "warn" : "neutral";
+    const stateLabel = i.malformed
+      ? "MALFORMED"
+      : i.stale && !/STALE|EXPIRED|REAPPROVAL/i.test(status)
+        ? "STALE"
+        : status;
+    return `<article class="dash-card" id="${escapeHtml(i.id)}" data-approval-state="${escapeHtml(stateLabel)}" data-actionable="${actionableBound || (i.actions?.approve && i.raw) ? "yes" : "no"}" data-attention-kind="${i.boundApproval || i.raw ? "approval" : "informational"}">
         <h2>WHAT NEEDS ME: ${escapeHtml(i.what || "unavailable")}</h2>
         <p><span class="badge ${statusKind}">${escapeHtml(stateLabel)}</span>
            <span class="badge ${urgencyKind === "bad" ? "bad" : urgencyKind === "warn" ? "warn" : ""}">${escapeHtml(i.urgency || "LOW")}</span>
@@ -1088,20 +1085,45 @@ export function approvalsInboxPageHtml(opts = {}) {
           ["Blocker", i.blocker || "—"],
           ["PR head", i.prHead || i.boundApproval?.prHead || "—"],
           ["Diff hash", i.diffHash || i.boundApproval?.diffHash || "—"],
+          ["Review ID", i.reviewId || i.boundApproval?.reviewId || "—"],
         ])}
         <p class="card-actions"><a href="${escapeHtml(i.actions?.reviewDetails || "/approvals")}">Review details</a></p>
         ${actionHtml}
       </article>`;
-        })
-        .join("")
-    : emptyState(
-        !filter.status ||
-          String(filter.status).toUpperCase() === "PENDING" ||
-          String(filter.status).toUpperCase() === "WAITING_FOR_YOU"
-          ? EMPTY_PENDING_APPROVALS_LABEL
-          : "No approvals in this filter.",
-      );
+  }
 
+  const isPendingView = view.isPendingView;
+  let cardsHtml = "";
+  if (isPendingView) {
+    const pendingCards = (view.pendingApprovals || []).map(renderApprovalCard).join("");
+    const otherCards = (view.otherAttention || []).map(renderApprovalCard).join("");
+    const zeroPendingBanner = emptyState(EMPTY_PENDING_APPROVALS_LABEL);
+    cardsHtml = `
+  <section class="dash-card" data-pending-approvals-section="1">
+    <h2>Pending approvals</h2>
+    ${
+      view.pendingApprovals?.length
+        ? `<div class="dash-grid" style="grid-template-columns:1fr">${pendingCards}</div>`
+        : zeroPendingBanner
+    }
+  </section>
+  ${
+    otherCards
+      ? `<section class="dash-card" data-other-attention-section="1">
+    <h2>Other human attention</h2>
+    <p class="lede">Informational items that are not Approve/Deny decisions (for example PARKED_HUMAN scope cards).</p>
+    <div class="dash-grid" style="grid-template-columns:1fr">${otherCards}</div>
+  </section>`
+      : ""
+  }`;
+  } else {
+    const items = view.items;
+    cardsHtml = items.length
+      ? `<div class="dash-grid" style="grid-template-columns:1fr">${items.map(renderApprovalCard).join("")}</div>`
+      : emptyState("No approvals in this filter.");
+  }
+
+  const items = view.items;
   const projectVal = escapeHtml(String(filter.project || ""));
   const statusVal = escapeHtml(String(filter.status || ""));
   const authVal = escapeHtml(String(filter.authorityClass || ""));
@@ -1111,7 +1133,7 @@ export function approvalsInboxPageHtml(opts = {}) {
   // Mass-authority controls must never render (walls).
   void BATCH_APPROVALS_APPROVE_ALL_ENABLED;
 
-  return `<div class="page-shell" data-batch-approvals-view="1" data-approve-all="no">
+  return `<div class="page-shell" data-batch-approvals-view="1" data-approve-all="no" data-pending-count="${view.pendingCount}">
   ${flash}
   ${sourceBanner}
   <header class="page-hero">
@@ -1126,16 +1148,16 @@ export function approvalsInboxPageHtml(opts = {}) {
   </nav>
   <div class="kpi-strip" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
     <article class="kpi-card">
-      <div class="label">Waiting</div>
-      <div class="n">${items.filter((i) => /WAIT|PENDING|PARKED/i.test(String(i.status || ""))).length}</div>
+      <div class="label">Pending approvals</div>
+      <div class="n">${view.pendingCount}</div>
+    </article>
+    <article class="kpi-card">
+      <div class="label">Other attention</div>
+      <div class="n">${(view.otherAttention || []).length}</div>
     </article>
     <article class="kpi-card">
       <div class="label">Inbox total</div>
       <div class="n">${items.length}</div>
-    </article>
-    <article class="kpi-card">
-      <div class="label">Actionable</div>
-      <div class="n">${items.filter((i) => i.actionable || (i.actions?.approve && i.raw)).length}</div>
     </article>
   </div>
   <section class="dash-card">
@@ -1149,7 +1171,7 @@ export function approvalsInboxPageHtml(opts = {}) {
       <a class="btn" href="/approvals">Clear</a>
     </form>
   </section>
-  <div class="dash-grid" style="grid-template-columns:1fr">${cards}</div>
+  ${cardsHtml}
 </div>`;
 }
 

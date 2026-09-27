@@ -415,16 +415,17 @@ export function listApprovalsBatchView(filter = {}) {
     );
   }
 
-  const pendingCount = items.filter(
-    (i) =>
-      i.actionable ||
-      i.status === "WAITING_FOR_YOU" ||
-      i.status === "PENDING" ||
-      i.status === "PARKED_HUMAN",
-  ).length;
+  const pendingApprovals = items.filter(isActualPendingApproval);
+  const otherAttention = items.filter(
+    (i) => !isActualPendingApproval(i) && isInformationalAttention(i),
+  );
+  // Items that are neither (e.g. decided/malformed injected) stay in items for filtered views
+  const pendingCount = pendingApprovals.length;
 
   return {
     items,
+    pendingApprovals,
+    otherAttention,
     sourceUnavailable,
     sourceError,
     pendingCount,
@@ -432,46 +433,145 @@ export function listApprovalsBatchView(filter = {}) {
     approveAllEnabled: BATCH_APPROVALS_APPROVE_ALL_ENABLED,
     denyAllEnabled: BATCH_APPROVALS_DENY_ALL_ENABLED,
     standingAuthority: BATCH_APPROVALS_STANDING_AUTHORITY,
+    isPendingView: !statusKey || statusKey === "PENDING_VIEW",
   };
 }
 
 /**
- * Re-read a bound approval and confirm it is still PENDING with matching bind.
- * Used before UI-driven decide to fail closed on stale rows.
- * @returns {{ ok: boolean, reason?: string, approval?: object|null }}
+ * Normalize a bind field for exact equality.
+ * Empty string and undefined become null (form empty = absent).
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function normalizeApprovalBindField(value) {
+  if (value == null) return null;
+  const s = String(value).trim();
+  return s === "" ? null : s;
+}
+
+/**
+ * Exact bind-field equality with explicit presence semantics.
+ * null === null → match; null vs value → mismatch; value vs different value → mismatch.
+ */
+export function approvalBindFieldsEqual(expected, actual) {
+  return normalizeApprovalBindField(expected) === normalizeApprovalBindField(actual);
+}
+
+/**
+ * Authoritative decision-time recheck for POST /approvals/bound.
+ * Fail closed: the human must be deciding the exact rendered bind identity.
+ *
+ * Required exact matches (normalized):
+ * - status (expectedStatus) — PENDING vs VALID are NOT equivalent
+ * - actionType
+ * - resourceTarget
+ * - prHead (null vs value is STALE)
+ * - diffHash (null vs value is STALE)
+ * - reviewId (null vs value is STALE)
+ *
+ * @param {string} approvalId
+ * @param {{
+ *   expectedStatus?: string|null,
+ *   expectedActionType?: string|null,
+ *   expectedResourceTarget?: string|null,
+ *   prHead?: string|null,
+ *   diffHash?: string|null,
+ *   reviewId?: string|null,
+ * }} expected
+ * @returns {{ ok: boolean, reason?: string, approval?: object|null, bind?: object|null }}
  */
 export function recheckBoundApprovalForDecision(approvalId, expected = {}) {
   try {
     const a = getBoundApproval(approvalId);
-    if (!a) return { ok: false, reason: "NOT_FOUND", approval: null };
-    if (a.status !== "PENDING" && a.status !== "VALID") {
-      return { ok: false, reason: `STALE_STATUS_${a.status}`, approval: a };
+    if (!a) return { ok: false, reason: "NOT_FOUND", approval: null, bind: null };
+
+    const expectedStatus = normalizeApprovalBindField(expected.expectedStatus);
+    const currentStatus = normalizeApprovalBindField(a.status);
+    if (!expectedStatus) {
+      return { ok: false, reason: "MISSING_EXPECTED_STATUS", approval: a, bind: null };
     }
-    if (expected.expectedActionType && expected.expectedActionType !== a.actionType) {
-      return { ok: false, reason: "BIND_MISMATCH_ACTION", approval: a };
+    if (!approvalBindFieldsEqual(expectedStatus, currentStatus)) {
+      return {
+        ok: false,
+        reason: `STALE_STATUS_${currentStatus || "NULL"}`,
+        approval: a,
+        bind: null,
+      };
     }
-    if (
-      expected.expectedResourceTarget &&
-      expected.expectedResourceTarget !== a.resourceTarget
-    ) {
-      return { ok: false, reason: "BIND_MISMATCH_TARGET", approval: a };
+    // Only PENDING or VALID are decision-eligible — but only when that exact status was rendered.
+    if (currentStatus !== "PENDING" && currentStatus !== "VALID") {
+      return {
+        ok: false,
+        reason: `STALE_STATUS_${currentStatus}`,
+        approval: a,
+        bind: null,
+      };
     }
-    if (expected.prHead != null && a.prHead != null && String(expected.prHead) !== String(a.prHead)) {
-      return { ok: false, reason: "STALE_PR_HEAD", approval: a };
+
+    const checks = [
+      ["actionType", expected.expectedActionType, a.actionType, "BIND_MISMATCH_ACTION"],
+      [
+        "resourceTarget",
+        expected.expectedResourceTarget,
+        a.resourceTarget,
+        "BIND_MISMATCH_TARGET",
+      ],
+      ["prHead", expected.prHead, a.prHead, "STALE_PR_HEAD"],
+      ["diffHash", expected.diffHash, a.diffHash, "STALE_DIFF_HASH"],
+      ["reviewId", expected.reviewId, a.reviewId, "STALE_REVIEW_ID"],
+    ];
+    for (const [, exp, act, reason] of checks) {
+      // Fields that were part of the rendered binding must match exactly,
+      // including null↔value. Compare every submitted bind field always
+      // (UI always posts them; empty string = null).
+      if (!approvalBindFieldsEqual(exp, act)) {
+        return { ok: false, reason, approval: a, bind: null };
+      }
     }
-    if (
-      expected.diffHash != null &&
-      a.diffHash != null &&
-      String(expected.diffHash) !== String(a.diffHash)
-    ) {
-      return { ok: false, reason: "STALE_DIFF_HASH", approval: a };
-    }
-    return { ok: true, approval: a };
+
+    const bind = {
+      actionType: normalizeApprovalBindField(a.actionType),
+      resourceTarget: normalizeApprovalBindField(a.resourceTarget),
+      prHead: normalizeApprovalBindField(a.prHead),
+      diffHash: normalizeApprovalBindField(a.diffHash),
+      reviewId: normalizeApprovalBindField(a.reviewId),
+      status: currentStatus,
+    };
+    return { ok: true, approval: a, bind };
   } catch (e) {
     return {
       ok: false,
       reason: e instanceof Error ? e.message : String(e),
       approval: null,
+      bind: null,
     };
   }
+}
+
+/**
+ * True when an attention item is an actual pending approval decision
+ * (bound actionable or file-backed approve), not informational PARKED_HUMAN/etc.
+ */
+export function isActualPendingApproval(item) {
+  if (!item || item.malformed) return false;
+  if (item.boundApproval && item.actionable) return true;
+  if (item.actions?.approve && item.raw) return true;
+  return false;
+}
+
+/**
+ * Informational human-attention (not an approve/deny decision).
+ */
+export function isInformationalAttention(item) {
+  if (!item) return false;
+  if (isActualPendingApproval(item)) return false;
+  return (
+    item.status === "PARKED_HUMAN" ||
+    item.authorityClass === "HUMAN_GATE" ||
+    item.authorityClass === "CREDENTIAL_PERMISSION" ||
+    item.actionType === "TASK_REVIEW" ||
+    item.actionType === "HUMAN_GATE" ||
+    item.actionType === "CREDENTIAL_PERMISSION" ||
+    (!item.actions?.approve && !item.actions?.deny)
+  );
 }

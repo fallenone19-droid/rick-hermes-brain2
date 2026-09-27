@@ -134,7 +134,11 @@ import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
 import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
-import { recordApprovalDecision, getBoundApproval } from "./lib/bound-approvals.js";
+import { recordApprovalDecision } from "./lib/bound-approvals.js";
+import {
+  recheckBoundApprovalForDecision,
+  normalizeApprovalBindField,
+} from "./lib/approvals-inbox.js";
 import { exportAs } from "./lib/data-export.js";
 import { createReportSnapshot } from "./lib/report-snapshots.js";
 import {
@@ -2060,42 +2064,44 @@ const server = http.createServer(async (req, res) => {
     if (!csrfOrFail(req, res, body)) return;
     const decision = String(body.decision || "").toUpperCase();
     const approvalId = String(body.approval_id || "");
+    const expectedBind = {
+      expectedStatus: body.expected_status,
+      expectedActionType: body.expected_action_type,
+      expectedResourceTarget: body.expected_resource_target,
+      prHead: body.pr_head,
+      diffHash: body.diff_hash,
+      reviewId: body.review_id,
+    };
+    const auditBind = {
+      actionType: normalizeApprovalBindField(body.expected_action_type),
+      resourceTarget: normalizeApprovalBindField(body.expected_resource_target),
+      prHead: normalizeApprovalBindField(body.pr_head),
+      diffHash: normalizeApprovalBindField(body.diff_hash),
+      reviewId: normalizeApprovalBindField(body.review_id),
+      expectedStatus: normalizeApprovalBindField(body.expected_status),
+    };
     let previousState = null;
     try {
-      const existing = getBoundApproval(approvalId);
-      previousState = existing?.status || null;
-      if (!existing) {
+      // Authoritative decision-time recheck — exact rendered bind identity.
+      const recheck = recheckBoundApprovalForDecision(approvalId, expectedBind);
+      previousState = recheck.approval?.status || null;
+      if (!recheck.ok) {
         writeAudit({
           actor: "michael",
           action: "BOUND_APPROVAL_DECISION",
           target: approvalId || "missing",
           detail: JSON.stringify({
             humanAction: decision,
-            previousState: null,
-            resultingState: null,
+            previousState,
+            resultingState: previousState,
             success: false,
-            failureReason: "NOT_FOUND",
-          }),
-          ip: clientIp(req),
-          tenantContext: c5Context(req),
-          allowLegacyUnbound: c5AllowLegacy(req),
-        });
-        approvalsPage(req, res, "STALE/CONFLICT: approval no longer exists — refresh the view");
-        return;
-      }
-      if (existing.status !== "PENDING" && existing.status !== "VALID") {
-        writeAudit({
-          actor: "michael",
-          action: "BOUND_APPROVAL_DECISION",
-          target: approvalId,
-          detail: JSON.stringify({
-            humanAction: decision,
-            previousState: existing.status,
-            resultingState: existing.status,
-            success: false,
-            failureReason: `ALREADY_${existing.status}`,
-            actionType: existing.actionType,
-            resourceTarget: existing.resourceTarget,
+            failureReason: recheck.reason || "STALE_CONFLICT",
+            ...auditBind,
+            currentActionType: recheck.approval?.actionType ?? null,
+            currentResourceTarget: recheck.approval?.resourceTarget ?? null,
+            currentPrHead: recheck.approval?.prHead ?? null,
+            currentDiffHash: recheck.approval?.diffHash ?? null,
+            currentReviewId: recheck.approval?.reviewId ?? null,
           }),
           ip: clientIp(req),
           tenantContext: c5Context(req),
@@ -2104,17 +2110,27 @@ const server = http.createServer(async (req, res) => {
         approvalsPage(
           req,
           res,
-          `STALE/CONFLICT: approval is ${existing.status} — refresh the view (no double-decide)`,
+          `STALE/CONFLICT: ${recheck.reason || "bind mismatch"} — refresh the view`,
         );
         return;
       }
+      previousState = recheck.approval.status;
       const a = recordApprovalDecision(approvalId, decision, {
         actor: "michael",
-        expectedActionType: body.expected_action_type || undefined,
-        expectedResourceTarget: body.expected_resource_target || undefined,
-        prHead: body.pr_head || undefined,
-        diffHash: body.diff_hash || undefined,
-        reviewId: body.review_id || undefined,
+        expectedActionType: normalizeApprovalBindField(body.expected_action_type) || undefined,
+        expectedResourceTarget:
+          normalizeApprovalBindField(body.expected_resource_target) || undefined,
+        // Tip fields: pass through even when null so recordApprovalDecision tip
+        // revalidation sees presence; empty normalized nulls omit tipBind keys.
+        ...(normalizeApprovalBindField(body.pr_head) != null
+          ? { prHead: normalizeApprovalBindField(body.pr_head) }
+          : {}),
+        ...(normalizeApprovalBindField(body.diff_hash) != null
+          ? { diffHash: normalizeApprovalBindField(body.diff_hash) }
+          : {}),
+        ...(normalizeApprovalBindField(body.review_id) != null
+          ? { reviewId: normalizeApprovalBindField(body.review_id) }
+          : {}),
       });
       writeAudit({
         actor: "michael",
@@ -2127,6 +2143,9 @@ const server = http.createServer(async (req, res) => {
           success: true,
           actionType: a.actionType,
           resourceTarget: a.resourceTarget,
+          prHead: a.prHead ?? null,
+          diffHash: a.diffHash ?? null,
+          reviewId: a.reviewId ?? null,
           requestedAction: a.requestedAction,
         }),
         ip: clientIp(req),
@@ -2150,6 +2169,7 @@ const server = http.createServer(async (req, res) => {
           resultingState: previousState,
           success: false,
           failureReason: msg,
+          ...auditBind,
         }),
         ip: clientIp(req),
         tenantContext: c5Context(req),
