@@ -2,11 +2,10 @@
 
 **Task:** `control_center_batch_approvals_view` (Roadmap Item #3) — REQUEST_CHANGES repair  
 **Result:** `PASS`  
-**Generated:** `2026-09-27T12:50:00Z`  
+**Generated:** `2026-09-27T13:10:00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
-**PR:** **366** (DO NOT MERGE)  
-**Previous reviewed identity:** `REVIEWED_HEAD=7b9955155bcf6dcfce8168aafaef406c82699a34` / `REVIEWED_DIFF_HASH=cae836f74abf6642b1e470723a22ccb1b5a262978e966c893d26d273643024b8`
+**PR:** **366** (DO NOT MERGE)
 
 This file is the complete Cursor → OpenAI Supervisor continuation packet. Do not rely on Cursor chat history.
 
@@ -47,7 +46,9 @@ Success and failure `BOUND_APPROVAL_DECISION` audits include `actionType`, `reso
 |---|---|
 | BASE_COMMIT | `6d267b0704172d6b2c5e317fb58fda5fd52ca241` |
 | BRANCH | `cursor/control-center-batch-approvals-view-12f1` |
-| PREVIOUS_REVIEWED_HEAD | `7b9955155bcf6dcfce8168aafaef406c82699a34` |
+| PREVIOUS_REVIEWED_HEAD (pre-repair REQUEST_CHANGES) | `7b9955155bcf6dcfce8168aafaef406c82699a34` |
+| PREVIOUS_REPAIRED_HEAD (code review PASS tip before this metadata-only sync) | `e760bb4d75c7d68c1646c226de33f2577254aafb` |
+| PREVIOUS_REPAIRED_DIFF_HASH | `175aa987772cc52bc36bb0a04e9f704284b00e666c746ab3af16d7f317c0df3a` |
 | PR_NUMBER | **366** |
 
 ---
@@ -102,14 +103,14 @@ Plus existing explicitly-marked STALE regression (A8).
 
 ---
 
-## 5. Changed files
+## 5. Changed files (implementation; metadata sync separate)
 
 1. `control-center/lib/approvals-inbox.js` — exact recheck + pending/other split  
 2. `control-center/lib/stage-a-pages.js` — honest empty + Other human attention  
 3. `control-center/server.js` — authoritative recheck + audit bind identity  
 4. `control-center/test/batch-approvals-view.test.js` — A1 repair + S1–S12  
-5. `openai.md` (this file)  
-6. Rick handoff (repair)
+5. `openai.md` (this file — identity sync only in metadata commits)  
+6. Rick handoffs
 
 ---
 
@@ -147,6 +148,8 @@ RESULT=PASS
 BASE_COMMIT=6d267b0704172d6b2c5e317fb58fda5fd52ca241
 BRANCH=cursor/control-center-batch-approvals-view-12f1
 PREVIOUS_REVIEWED_HEAD=7b9955155bcf6dcfce8168aafaef406c82699a34
+PREVIOUS_REPAIRED_HEAD=e760bb4d75c7d68c1646c226de33f2577254aafb
+PREVIOUS_REPAIRED_DIFF_HASH=175aa987772cc52bc36bb0a04e9f704284b00e666c746ab3af16d7f317c0df3a
 PR_NUMBER=366
 FOCUSED_TESTS=32/PASS
 REGRESSION_TESTS=64/PASS
@@ -161,15 +164,17 @@ ROADMAP_ITEM_4_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=b5f4c40fbaa3f3e8713ce0ffc50064ebbabad458
-FINAL_DIFF_HASH=f621f5be52e5f2d73501d1ac86543263b30ee733f72d3a33c4c71a941a3fcdbf
+FINAL_REMOTE_HEAD=__FINAL_REMOTE_HEAD__
+FINAL_DIFF_HASH=__FINAL_DIFF_HASH__
 ```
 
 ---
 
 ## 9. Authoritative remote identity
 
-Content tip (pre hash-annotation): `b5f4c40fbaa3f3e8713ce0ffc50064ebbabad458`  
-Diff hash (base..content tip): `f621f5be52e5f2d73501d1ac86543263b30ee733f72d3a33c4c71a941a3fcdbf`  
+`FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` are the COMPLETE base→tip identity for metadata-only identity sync tip `__FINAL_REMOTE_HEAD__`.
 
-Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet.
+- PREVIOUS_REPAIRED_HEAD=`e760bb4d75c7d68c1646c226de33f2577254aafb` (runtime repair PASS tip; DIFF `175aa987…`)
+- PREVIOUS_REVIEWED_HEAD=`7b9955155bcf6dcfce8168aafaef406c82699a34` (REQUEST_CHANGES tip)
+- Do **not** treat `b5f4c40…` or any other pre-annotation content tip as FINAL
+- This metadata-only sync: RUNTIME_CODE_CHANGED=NO · TEST_CODE_CHANGED=NO · MERGED=NO
