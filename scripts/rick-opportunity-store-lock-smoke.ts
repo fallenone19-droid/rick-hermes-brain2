@@ -284,7 +284,125 @@ async function main() {
       assert.ok(next);
       lock.releaseOwnedOpportunityJsonLock(lockPath, next.lockId, next.fd);
       assert.equal(existsSync(lockPath), false);
-      assert.equal(lock.LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_REQUIRED");
+      assert.equal(lock.LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_AND_PLATFORM_REQUIRED");
+    });
+
+
+    await check("RECOVERY_LEASE_CRASH_RECOVERY does not brick writes", async () => {
+      const storePath = store.getOpportunityStorePath();
+      const lockPath = store.getOpportunityStoreLockPath();
+      const leasePath = lock.opportunityJsonRecoveryLeasePath(storePath);
+      const hostId = lock.currentLockHostId();
+      writeFileSync(
+        leasePath,
+        `${JSON.stringify({
+          recoveryLeaseId: "rl_orphan_hermes",
+          pid: 999999050,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_stale_with_orphan_lease",
+          pid: 999999051,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      assert.equal(lock.tryRecoverStaleOpportunityJsonLock(lockPath), true);
+      assert.equal(existsSync(lockPath), false);
+      assert.equal(existsSync(leasePath), false);
+      const p = store.createOpportunityProject({
+        seedQuestion: "after orphan recovery lease",
+      });
+      const saved = await store.saveOpportunityProject(p);
+      assert.ok(saved.id.startsWith("op_"));
+    });
+
+    await check("RECOVERY_LEASE_LIVE_NOT_STOLEN", () => {
+      const storePath = store.getOpportunityStorePath();
+      const leasePath = lock.opportunityJsonRecoveryLeasePath(storePath);
+      const live = lock.__acquireRecoveryLeaseForTests(storePath, "hermes");
+      assert.ok(live);
+      assert.equal(lock.tryReclaimStaleRecoveryLease(storePath, { staleMs: 0 }), false);
+      assert.equal(
+        lock.readRecoveryLeasePayload(leasePath).payload.recoveryLeaseId,
+        live.recoveryLeaseId,
+      );
+      lock.releaseOwnedRecoveryLease(leasePath, live.recoveryLeaseId, live.fd);
+    });
+
+    await check("LOCK_STALE_RECOVERY_OVERLAP_SAFE", () => {
+      const storePath = store.getOpportunityStorePath();
+      const lockPath = store.getOpportunityStoreLockPath();
+      const hostId = lock.currentLockHostId();
+      const staleId = "lk_overlap_S";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: staleId,
+          pid: 999999052,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      let liveId: string | null = null;
+      let liveFd: number | null = null;
+      try {
+        lock.__setRecoveryTestHooksForTests({
+          afterStaleObserveBeforeLease: () => {
+            lock.__clearRecoveryTestHooksForTests();
+            assert.equal(lock.tryRecoverStaleOpportunityJsonLock(lockPath), true);
+            const live = lock.tryAcquireOpportunityJsonLock(storePath, "hermes");
+            assert.ok(live);
+            liveId = live.lockId;
+            liveFd = live.fd;
+          },
+        });
+        assert.equal(lock.tryRecoverStaleOpportunityJsonLock(lockPath), false);
+        assert.equal(lock.readLockPayload(lockPath).payload.lockId, liveId);
+      } finally {
+        lock.__clearRecoveryTestHooksForTests();
+        if (liveId) {
+          lock.releaseOwnedOpportunityJsonLock(lockPath, liveId, liveFd);
+        }
+      }
+    });
+
+    await check("FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED", () => {
+      const lockPath = store.getOpportunityStoreLockPath();
+      const foreign = process.platform === "linux" ? "win32" : "linux";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_foreign_plat",
+          pid: 999999053,
+          hostId: lock.currentLockHostId(),
+          platform: foreign,
+          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      lock.__resetAliveProbeCountForTests();
+      assert.equal(
+        lock.tryRecoverStaleOpportunityJsonLock(lockPath, { staleMs: 0 }),
+        false,
+      );
+      assert.equal(lock.__aliveProbeCountForTests(), 0);
+      assert.equal(existsSync(lockPath), true);
+      unlinkSync(lockPath);
+      assert.equal(
+        lock.LOCK_PID_NAMESPACE_STATUS,
+        "SAME_HOST_AND_PLATFORM_REQUIRED",
+      );
     });
 
     const total = passed + failed;
@@ -300,6 +418,10 @@ async function main() {
       console.log("LOCK_RELEASE_OWNERSHIP_SAFE=PASS");
       console.log("LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS");
       console.log(`LOCK_PID_NAMESPACE_STATUS=${lock.LOCK_PID_NAMESPACE_STATUS}`);
+      console.log("RECOVERY_LEASE_CRASH_RECOVERY=PASS");
+      console.log("RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS");
+      console.log("LOCK_STALE_RECOVERY_OVERLAP_SAFE=PASS");
+      console.log("FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS");
     }
   } finally {
     process.chdir(prevCwd);

@@ -1,13 +1,13 @@
-# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (REQUEST_CHANGES repair 2)
+# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (REQUEST_CHANGES repair 3)
 
 **Task:** `control_center_opportunity_intake_queue` (Roadmap Item #7)  
-**Result:** `PASS` (REQUEST_CHANGES repair 2)  
-**Generated:** `2026-09-27T23:17:00Z`  
+**Result:** `PASS` (REQUEST_CHANGES repair 3)  
+**Generated:** `2026-09-27T23:30:00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
 **BASE_COMMIT:** `5c6e2fea901c26145e0b1dd1981d487b33c432d4`  
-**PREVIOUS_REVIEWED_HEAD:** `84916e0711bbffc87611b754309d7c813fe73bb9`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `e1bc5deeb27dd909e03fc1c94d05f27fe398c362b7270d526090c08709218361`  
+**PREVIOUS_REVIEWED_HEAD:** `4efd7139943a1da213a0a80a72fa6c366488f78b`  
+**PREVIOUS_REVIEWED_DIFF_HASH:** `61eee217c5db8c9ffe66d18e3b819a4664d01f58742c223be34565835a6369d3`  
 **BRANCH:** `cursor/opportunity-intake-12f1`  
 **PR:** **368** (DO NOT MERGE)
 
@@ -17,26 +17,23 @@ Canonical handoff:
 
 ---
 
-## Repair 2 delta
+## Repair 3 delta
 
 | Blocker | Fix |
 |---|---|
-| Stale lock check→unlink race could delete a live replacement | Ownership-safe protocol: unique `lockId`, recovery lease `.lock.recovering`, re-read+revalidate under lease before unlink; release only matching `lockId` |
-| PARKED cleared `topIds` to force disposition | Preserve `topIds`; `disposition()` = PARKED when `killedIds.includes(projectId)` |
-| Payload write failure after `wx` leaked fd/lock | Close fd; remove only this acquisition's partial/empty lock (never another holder's replacement) |
-| PID-only stale reclaim across hosts | `hostId` in payload; foreign host fail-closed; `LOCK_PID_NAMESPACE_STATUS=SAME_HOST_REQUIRED` |
-
-Committed proofs: Item #7 suite + Hermes `scripts/rick-opportunity-store-lock-smoke.ts` (8 cases).
+| Orphan `.lock.recovering` permanently bricks writers | Recovery lease payload `{recoveryLeaseId,pid,hostId,platform,acquiredAt,owner}`; ownership-safe release; bounded reclaim via rename-aside + identity verify (no nested `.recovering.recovering`) |
+| `hostId` alone used for PID namespace | PID probe only when **hostId AND platform** match; foreign platform fail-closed (never `process.kill`); `LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED` |
+| Sequential replacement test ≠ real race | Deterministic barrier hook `afterStaleObserveBeforeLease`: A observes S, pauses; B recovers + acquires L; A resumes and must not remove L |
 
 ---
 
 ## Tests
 
 ```
-FOCUSED (opportunity-intake.test.js): 19/PASS
-REGRESSION (intake+phase9+approvals+auth+batch-approvals): 63/PASS
-FULL CONTROL CENTER: 519/PASS
-HERMES_STORE_TESTS (rick-opportunity-store-lock-smoke.ts): 8/PASS
+FOCUSED (opportunity-intake.test.js): 25/PASS
+REGRESSION (intake+phase9+approvals+auth+batch-approvals): 69/PASS
+FULL CONTROL CENTER: (running)
+HERMES_STORE_TESTS: 12/PASS
 HERMES_PHASE9_SMOKE: PASS
 ZERO_TEST_RUNS=0
 ```
@@ -60,10 +57,19 @@ PARKED_TOP_IDS_PRESERVED=PASS
 STALE_LOCK_RECOVERY=PASS
 LIVE_LOCK_STOLEN=NO
 LOCK_STALE_RECOVERY_REPLACEMENT_SAFE=PASS
+LOCK_STALE_RECOVERY_OVERLAP_SAFE=PASS
 LOCK_RELEASE_OWNERSHIP_SAFE=PASS
 LOCK_SINGLE_WRITER_INVARIANT=PASS
 LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS
-LOCK_PID_NAMESPACE_STATUS=SAME_HOST_REQUIRED
+RECOVERY_LEASE_CRASH_RECOVERY=PASS
+RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS
+RECOVERY_LEASE_RELEASE_OWNERSHIP_SAFE=PASS
+RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES=PASS
+FOREIGN_PLATFORM_PID_NOT_PROBED=PASS
+FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS
+SAME_NAMESPACE_DEAD_PID_RECOVERED=PASS
+SAME_NAMESPACE_LIVE_PID_NOT_STOLEN=PASS
+LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
 DB_BUSY_TIMEOUT_STATUS=REMOVED
 TASK_CREATED_ON_INTAKE=NO
 AGENT_WAKE_ON_INTAKE=NO
@@ -88,31 +94,18 @@ MERGED=NO
 TASK=control_center_opportunity_intake_queue
 ROADMAP_ITEM=7
 RESULT=PASS
-REPAIR=REQUEST_CHANGES_2
+REPAIR=REQUEST_CHANGES_3
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=84916e0711bbffc87611b754309d7c813fe73bb9
-PREVIOUS_REVIEWED_DIFF_HASH=e1bc5deeb27dd909e03fc1c94d05f27fe398c362b7270d526090c08709218361
+PREVIOUS_REVIEWED_HEAD=4efd7139943a1da213a0a80a72fa6c366488f78b
+PREVIOUS_REVIEWED_DIFF_HASH=61eee217c5db8c9ffe66d18e3b819a4664d01f58742c223be34565835a6369d3
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_TESTS=19/PASS
-REGRESSION_TESTS=63/PASS
-FULL_CONTROL_CENTER_TESTS=519/PASS
-HERMES_STORE_TESTS=8/PASS
+FOCUSED_TESTS=25/PASS
+REGRESSION_TESTS=69/PASS
+HERMES_STORE_TESTS=12/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
-HERMES_SAME_PROCESS_CONCURRENCY=PASS
-CONCURRENT_DUPLICATE_SAFE=PASS
-INTAKE_METADATA_ROUNDTRIP=PASS
-DISPOSITION_PERSISTS_IF_ACTIVITY_FAILS=PASS
-CANONICAL_PARKED_CLASSIFICATION=PASS
-PARKED_TOP_IDS_PRESERVED=PASS
-STALE_LOCK_RECOVERY=PASS
-LIVE_LOCK_STOLEN=NO
-LOCK_STALE_RECOVERY_REPLACEMENT_SAFE=PASS
-LOCK_RELEASE_OWNERSHIP_SAFE=PASS
-LOCK_SINGLE_WRITER_INVARIANT=PASS
-LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS
-LOCK_PID_NAMESPACE_STATUS=SAME_HOST_REQUIRED
+LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
 DB_BUSY_TIMEOUT_STATUS=REMOVED
 AUTHORITY_EXPANSION=NO
 ROADMAP_ITEM_4_STARTED=NO

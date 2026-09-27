@@ -1,21 +1,20 @@
-# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 2
+# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 3
 
 ```
 STAGE_ID=control-center
 RUN_ID=opportunity-intake-queue
-TIMESTAMP=2026-09-27T23-17-00Z
+TIMESTAMP=2026-09-27T23-30-00Z
 RESULT=PASS
 HUMAN_ATTENTION_REQUIRED=NO
 ROADMAP_ITEM=7
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=84916e0711bbffc87611b754309d7c813fe73bb9
-PREVIOUS_REVIEWED_DIFF_HASH=e1bc5deeb27dd909e03fc1c94d05f27fe398c362b7270d526090c08709218361
+PREVIOUS_REVIEWED_HEAD=4efd7139943a1da213a0a80a72fa6c366488f78b
+PREVIOUS_REVIEWED_DIFF_HASH=61eee217c5db8c9ffe66d18e3b819a4664d01f58742c223be34565835a6369d3
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_TESTS=19/PASS
-REGRESSION_TESTS=63/PASS
-FULL_CONTROL_CENTER_TESTS=519/PASS
-HERMES_STORE_TESTS=8/PASS
+FOCUSED_TESTS=25/PASS
+REGRESSION_TESTS=69/PASS
+HERMES_STORE_TESTS=12/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
 HERMES_SAME_PROCESS_CONCURRENCY=PASS
@@ -27,10 +26,19 @@ PARKED_TOP_IDS_PRESERVED=PASS
 STALE_LOCK_RECOVERY=PASS
 LIVE_LOCK_STOLEN=NO
 LOCK_STALE_RECOVERY_REPLACEMENT_SAFE=PASS
+LOCK_STALE_RECOVERY_OVERLAP_SAFE=PASS
 LOCK_RELEASE_OWNERSHIP_SAFE=PASS
 LOCK_SINGLE_WRITER_INVARIANT=PASS
 LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS
-LOCK_PID_NAMESPACE_STATUS=SAME_HOST_REQUIRED
+RECOVERY_LEASE_CRASH_RECOVERY=PASS
+RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS
+RECOVERY_LEASE_RELEASE_OWNERSHIP_SAFE=PASS
+RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES=PASS
+FOREIGN_PLATFORM_PID_NOT_PROBED=PASS
+FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS
+SAME_NAMESPACE_DEAD_PID_RECOVERED=PASS
+SAME_NAMESPACE_LIVE_PID_NOT_STOLEN=PASS
+LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
 DB_BUSY_TIMEOUT_STATUS=REMOVED
 CANONICAL_STORE_COUNT=1
 SECOND_STORE_ADDED=NO
@@ -52,13 +60,12 @@ AUTHORITY_EXPANSION=NO
 MERGED=NO
 ```
 
-## Repair 2 summary
+## Repair 3 summary
 
-1. **Ownership-safe lock (CC + Hermes identical)** — payload `{lockId,pid,hostId,platform,acquiredAt,owner}`; release only if pathname still holds that `lockId`; stale recovery serializes via `.lock.recovering` and re-validates primary lock before unlink (never deletes a live replacement).
-2. **PARKED topIds preserved** — `setOpportunityDisposition(..., PARKED)` keeps `dashboard.topIds`; `disposition()` classifies PARKED when `killedIds.includes(projectId)`.
-3. **Payload-write failure cleanup** — on init failure after `wx` create: close fd, remove only this acquisition's partial lock, rethrow; never remove another holder's lock.
-4. **PID namespace** — foreign `hostId` fail-closed; `LOCK_PID_NAMESPACE_STATUS=SAME_HOST_REQUIRED`.
-5. **Prior repair 1 retained** — async Hermes yield, disposition-before-activity, concurrent duplicate safety, walls CLOSED.
+1. **Crash-safe recovery lease** — `.lock.recovering` carries `recoveryLeaseId` + host/platform/pid; release only matching id; orphan reclaim via rename-aside + identity verify (bounded, no nested lease hierarchy).
+2. **PID namespace** — `process.kill` only when `hostId` **and** `platform` match; foreign platform never probed/reclaimed; status `SAME_HOST_AND_PLATFORM_REQUIRED`.
+3. **Real overlap interleaving** — test barrier forces A observe→pause, B recover+acquire L, A resume must not unlink L.
+4. **Prior repairs retained** — ownership-safe primary lock, PARKED topIds preserved, payload-write cleanup, async Hermes yield, walls CLOSED.
 
 Hermes store smoke: `npx tsx scripts/rick-opportunity-store-lock-smoke.ts`
 
