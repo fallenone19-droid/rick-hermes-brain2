@@ -1,12 +1,11 @@
-# OpenAI Supervisor Handoff — control_center_last_probed_status_age
+# OpenAI Supervisor Handoff — control_center_batch_approvals_view
 
-**Task:** `control_center_last_probed_status_age` (composite complete-set repair)  
+**Task:** `control_center_batch_approvals_view` (Roadmap Item #3)  
 **Result:** `PASS`  
-**Generated:** `2026-09-24T23:00:00Z`  
+**Generated:** `2026-09-27T12:15:00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
-**PR:** **365** (DO NOT MERGE)  
-**Previous reviewed identity:** `REVIEWED_HEAD=e7586ec0d1f007148739040c8cbbe3b8e06dc814` / `REVIEWED_DIFF_HASH=e6797ddb69597fc29440d390f3908006070819cd727f9ee28d7767348a883aa9`
+**PR:** **366** (DO NOT MERGE)
 
 This file is the complete Cursor → OpenAI Supervisor continuation packet. Do not rely on Cursor chat history.
 
@@ -14,26 +13,23 @@ This file is the complete Cursor → OpenAI Supervisor continuation packet. Do n
 
 ## 1. Task / bounded scope
 
-**Name:** Add trustworthy **Last probed** timestamp/age to existing Control Center status cards backed by Stage 1 diagnostic observations — with **complete-set composite freshness** for multi-tool cards.
-
-**Defect repaired (OpenAI REQUEST_CHANGES on PR #365):** Composite “Last probed” previously used the **newest/max** timestamp among tools that support the card, which overstated freshness. Example: git.head/origin_main at 1 min + git.status at 30 min incorrectly claimed “1 min ago”. Trustworthy composite freshness is limited by the **least-recent required constituent** (“30 min ago”). Missing / malformed / impossible-future constituents fail closed → `unavailable`.
+**Name:** Batch Approvals View — one Control Center screen where the human can see all currently pending human approvals and Approve or Deny them from one place.
 
 **In scope:**
-- Shared age/timestamp formatter
-- Shared trusted observation metadata path (diagnostic audit)
-- Shared **complete-set composite observation** aggregation (`completeSetCompositeObservation`)
-- Reusable card rendering via `buildSyncRepairView` / `statusCardProbeMetaHtml`
-- Home System Sync + `/system/sync` surfaces
-- Focused + regression tests
-- Dedicated PR (DO NOT MERGE)
+- Extend existing `/approvals` inbox (not a second approval system)
+- Per-item Approve/Deny via existing bounded pathways
+- Stale/conflict fail-closed before decide
+- Durable audit evidence for decisions
+- Honest empty / unavailable / malformed / decided states
+- Focused A1–A18 + regression + full suite
 
 **Out of scope / NOT implemented:**
-- Roadmap item #3 and later
-- Broad Control Center redesign / unrelated styling
-- New automatic probe mechanism
-- Polling / timers to keep age moving
-- Stage 2A / writes / repairs / shell / authority expansion
-- Weakening PR #364 once-per-session / cooldown protections
+- Approve All / Deny All / Select All / mass authority
+- Standing / wildcard / category / future-item approvals
+- Roadmap Item #4 standing scopes
+- Generic shell / PowerShell / arbitrary executors
+- Auto-approval / inferred approval from navigation/chat/timeout
+- Unrelated Command Center redesign
 
 ---
 
@@ -42,102 +38,103 @@ This file is the complete Cursor → OpenAI Supervisor continuation packet. Do n
 | Field | Value |
 |---|---|
 | Repository | rick-hermes-brain2 |
-| Starting branch | `main` |
-| BASE_COMMIT (verified `origin/main`) | `0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06` |
-| Work branch | `cursor/last-probed-status-age-12f1` |
-| PR #364 | Merged; real-machine acceptance PASS (session-open Stage 1 probes) |
-| PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
+| BASE_COMMIT (verified `origin/main`) | `6d267b0704172d6b2c5e317fb58fda5fd52ca241` |
+| Work branch | `cursor/control-center-batch-approvals-view-12f1` |
+| Prerequisite | PR #365 merged + on main (Last probed complete-set) |
+
+Verification: `git fetch origin main`; `origin/main` exact match to required SHA before branch create. No `git pull`.
 
 ---
 
-## 3. Architecture / root cause
+## 3. Discovery (extend, do not invent)
 
-**Root cause (original):** Sync status cards stamped **"Last checked" / "Checked" with `new Date().toISOString()` at page render** — render time, not probe time.
+### DISCOVERED_APPROVAL_SOURCES
 
-**Root cause (composite defect):** Multi-tool cards took the **max** trusted timestamp across tools → overstated freshness when constituents were staggered.
-
-**Stage 1 probes already produce trusted clocks:** each `appendDiagnosticAudit` writes `timestamp` + `ldiag_*` `requestId` + `toolName` to `local-diagnostics-audit.jsonl`.
-
-### Exact trust model for `Last probed`
-
-> The most recent time Rick actually obtained the trusted Stage 1 observation represented by that card — from genuine diagnostic audit evidence. For composite cards, that means the complete required set is present and freshness is limited by the oldest latest-per-tool observation.
-
-| Source | Allowed? |
-|---|---|
-| Audit entry `timestamp` for matching `toolName` with `ldiag_*` requestId | **YES** |
-| Page render / browser load / app startup / system clock alone | **NO** |
-| Cached UI without evidence | **NO** |
-| Ordinary LLM output | **NO** |
-| Manifest `syncedAt` (sync-tool write time) | **NO** (different event) |
-
-**Fail-closed:** missing / null / malformed / future-beyond-skew → `Last probed: unavailable` (never a fabricated fresh age).
-
-### COMPOSITE_AGGREGATION_RULE (class-level)
-
-For a required tool set:
-
-1. Find the **latest trusted observation for EACH required tool independently**.
-2. **Require every tool** in the set to have a valid trusted observation.
-3. If any required tool is missing, malformed, impossible-future, or otherwise not trusted → composite observation = **unavailable** (`null`).
-4. If all present → composite timestamp = **MINIMUM / OLDEST** timestamp among those latest-per-tool observations.
-5. Preserve the limiting observation’s `requestId` / `toolName` as metadata.
-
-**Never** use the newest/max observation across the tool set.
-
-### Component → tools
-
-| Card | Required tools | Aggregation |
+| Source | Storage | Actionable? |
 |---|---|---|
-| Canonical Repo | `git.head`, `git.origin_main`, `git.status` | complete-set → oldest of latest-per-tool |
-| Windows Runtime / Hermes / Control Center / Discord Rick | `runtime.manifests` | single-tool latest trusted |
-| System Sync section | `git.head`, `git.origin_main`, `git.status`, `runtime.manifests` | complete-set → oldest of latest-per-tool |
+| Bound approvals | SQLite `bound_approvals` | YES — Approve/Deny via `recordApprovalDecision` |
+| File pending | `.hermes/development/PENDING_APPROVAL.json` | YES Approve only — via `approveBound` / gates / consumptions |
+| Night Shift ORIGIN_TOKEN_SCOPE | Synthetic attention card | NO — informational (`PARKED_HUMAN`) |
+| Controller human attention | Dev snapshot | NO — review `/ops` |
+| Managed tasks WAITING / approvalRequired | Task store | NO — review `/tasks` |
 
-Age may be formatted relative to `now` at SSR from the evidence timestamp; the underlying probe time remains evidence-derived. No polling.
+### ACTIONABLE_APPROVAL_TYPES
+
+- Bound DB rows with status `PENDING`/`VALID` and complete bind identity (`actionType`, `resourceTarget`, `requestedAction`)
+- File-backed `PENDING_APPROVAL.json` (Approve only; existing path has no Deny)
+
+### NON_ACTIONABLE_TYPES
+
+- `PARKED_HUMAN` credential/scope cards
+- Controller / task review cards
+- `STALE` / `EXPIRED` / `REAPPROVAL_REQUIRED` / `MALFORMED`
+- Already `APPROVED` / `DENIED` / `CONSUMED`
+
+### APPROVE_PATH
+
+1. UI form `POST /approvals/bound` (bound) with CSRF + bind identity fields  
+   → pre-check still PENDING → `recordApprovalDecision(..., APPROVE)` → `writeAudit(BOUND_APPROVAL_DECISION)`  
+2. UI form `POST /approvals/approve` (file) → `approveBound` → gates + consumption + receipt audit
+
+### DENY_PATH
+
+- Bound only: `POST /approvals/bound` with `decision=DENY` → `recordApprovalDecision` → audit  
+- File path: no Deny (existing system; not invented)
+
+### STALE_STATE_PROTECTION
+
+- Server refuses decide if missing / not PENDING|VALID
+- Bind checks: `expected_action_type`, `expected_resource_target`
+- Tip revalidation on APPROVE when `pr_head` / `diff_hash` / `review_id` provided
+- `markApprovalStale` / `REAPPROVAL_REQUIRED` already fail closed
+- UI embeds bind fields; flash `STALE/CONFLICT` + refresh
+
+### AUDIT_PATH
+
+`writeAudit({ action: "BOUND_APPROVAL_DECISION", detail: JSON })` with:
+
+- `humanAction` APPROVE|DENY
+- `previousState` / `resultingState`
+- `success` / `failureReason`
+- `actionType` / `resourceTarget` / `requestedAction`
+
+Plus existing `recordActivity(approval_approved|approval_denied)`. No secrets.
 
 ---
 
-## 4. Exact implementation
+## 4. Implementation
 
 | Piece | Path |
 |---|---|
-| Formatter | `control-center/lib/observation-age.js` — `parseTrustedProbeTimestamp`, `formatRelativeProbeAge`, `lastProbedLabel`, `attachLastProbedMeta` |
-| Audit lookup | `latestDiagnosticObservation` (single-tool), `completeSetCompositeObservation` (multi-tool), `latestObservationForSyncComponent`, `SYNC_COMPONENT_PROBE_TOOLS`, `SYNC_SECTION_PROBE_TOOLS` in `audit-log.js` |
-| Card seam | `buildSyncRepairView(opts)` + `statusCardProbeMetaHtml` in `sync-components.js` |
-| Surfaces | `modern-home.js` System Sync; `stage-a-pages.js` `systemSyncPageHtml` |
-
-Replaced misleading **Last checked: &lt;render ISO&gt;** with **Last probed: &lt;age\|unavailable&gt;**; exact ISO available as `title` / `data-last-probed-at` when present. Check Again remains a page refresh cache-bust only.
+| View model + walls | `control-center/lib/approvals-inbox.js` — `listApprovalsBatchView`, `boundApprovalToViewItem`, `recheckBoundApprovalForDecision`, `BATCH_APPROVALS_* = false` |
+| Page | `control-center/lib/stage-a-pages.js` — `approvalsInboxPageHtml` |
+| HTTP decide + audit | `control-center/server.js` — `POST /approvals/bound` |
+| Tests | `control-center/test/batch-approvals-view.test.js` (A1–A18) |
+| Nav | Existing Mission → Approvals `/approvals` (unchanged entry) |
 
 ---
 
 ## 5. Every changed file
 
-1. `control-center/lib/observation-age.js` (**new**)
-2. `control-center/lib/local-diagnostics/audit-log.js` (complete-set composite)
-3. `control-center/lib/local-diagnostics/index.js`
-4. `control-center/lib/sync-components.js`
-5. `control-center/lib/modern-home.js`
-6. `control-center/lib/stage-a-pages.js`
-7. `control-center/test/last-probed-status-age.test.js` (**new** + complete-set C1–C9)
-8. `openai.md` (this file)
-9. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-status-age__2026-09-24T22-12-38Z.md`
-10. `rick/reviews/control-center/RICK_HANDOFF__control-center__last-probed-complete-set-repair__2026-09-24T22-53-23Z.md`
+1. `control-center/lib/approvals-inbox.js`
+2. `control-center/lib/stage-a-pages.js`
+3. `control-center/server.js`
+4. `control-center/test/batch-approvals-view.test.js` (**new**)
+5. `openai.md` (this file)
+6. `rick/reviews/control-center/RICK_HANDOFF__control-center-batch-approvals-view__discovery__2026-09-27T11-58-03Z.md`
+7. `rick/reviews/control-center/RICK_HANDOFF__control-center__batch-approvals-view__*` (implementation handoff)
 
 ---
 
-## 6. Tests run and exact counts
+## 6. Tests
 
 | Suite | Count | Result |
 |---|---|---|
-| Focused last-probed class | **28** | **PASS** |
-| Stage 1 diagnostics (3 files) | **55** | **PASS** |
-| PR #364 session-open regression | **13** | **PASS** |
-| Stage 2A (local-actions + rick-chat stage2a) | **158** | **PASS** |
-| Zero-test verdict suite | **26** | **PASS** |
-| Full Control Center `npm test` | **447** | **PASS** |
+| Focused Batch Approvals (A1–A18 + A1b) | **19** | **PASS** |
+| Approvals + Stage B–E regressions | **51** | **PASS** |
+| Full Control Center `npm test` | **466** | **PASS** |
 
-**ZERO_TEST_RUNS:** none reported as PASS (verdict suite confirms zero-test cannot present green).
-
-Focused coverage: formatter fail-closed; single-tool runtime cards; **C1–C9 complete-set aggregation** (staggered oldest, missing, malformed, future, head-alone does not freshen, full-set advances, section four-tool complete-set, missing manifests → section unavailable, single-tool cards remain correct); HTTP walls; PR #364 intact; no Stage 2A.
+**ZERO_TEST_RUNS:** 0 (none reported as PASS)
 
 ---
 
@@ -152,88 +149,42 @@ LIVE_SPEND_EXECUTION=NO
 LIVE_PUBLISH_EXECUTION=NO
 NIGHT_SHIFT_AUTONOMOUS_MERGE_CAPABILITY=PARKED_HUMAN
 HOURLY_UNATTENDED_POLLING=OFF
-STAGE2A_ADDED=NO
-WRITE_OR_REPAIR_ADDED=NO
-ROADMAP_ITEM_3_STARTED=NO
+GENERIC_SHELL_ADDED=NO
+ARBITRARY_POWERSHELL_ADDED=NO
+APPROVE_ALL_ADDED=NO
+STANDING_AUTHORITY_ADDED=NO
+ROADMAP_ITEM_4_STARTED=NO
 ```
 
 ---
 
-## 8. Explicit: roadmap item #3 and later NOT implemented
-
-Only this Last probed status-age item + composite complete-set repair. No further roadmap items started.
-
----
-
-## 9. Remaining risks
-
-- Cards show `unavailable` until the complete required Stage 1 set has audit evidence — honest, not a bug.
-- Relative age is computed at SSR; without a client ticker, age text does not advance until page refresh (by design — no polling).
-- Discord Rick card uses `runtime.manifests` probe time (same probe that carries discord fields); no dedicated discord probe yet.
-
----
-
-## 10. Exact verification instructions
-
-1. Ensure Stage 1 probes have run for the required tools (session-open or manual).
-2. Open `/` or `/system/sync`.
-3. Confirm Canonical Repo “Last probed” equals the **oldest** of the three latest git probes (not the newest).
-4. Confirm System Sync section equals the **oldest** of the four acceptance tools.
-5. Confirm no `Last checked: <fresh ISO>` render-time stamp.
-6. Confirm Check Again still refreshes the page only (no new auto-probe system).
-
----
-
-## 11. Branch / commits / PR
-
-| Field | Value |
-|---|---|
-| BRANCH | `cursor/last-probed-status-age-12f1` |
-| PR_NUMBER | **365** |
-| PR URL | https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/365 |
-| BASE_COMMIT | `0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06` |
-| PREVIOUS_REVIEWED_HEAD | `e7586ec0d1f007148739040c8cbbe3b8e06dc814` |
-| MERGED | **NO** |
-
-Identity below is the pre-annotation content tip. STOP packet / supervisor review uses the post-annotation COMPLETE remote tip + COMPLETE diff hash.
-
----
-
-## 12. Machine-readable summary
+## 8. Machine-readable summary
 
 ```
-TASK=control_center_last_probed_status_age
+TASK=control_center_batch_approvals_view
 RESULT=PASS
-BASE_COMMIT=0344b1271f1d58beef8e7da3ed6ca01fd5fb8a06
-BRANCH=cursor/last-probed-status-age-12f1
-PREVIOUS_REVIEWED_HEAD=e7586ec0d1f007148739040c8cbbe3b8e06dc814
-PR_NUMBER=365
-FOCUSED_TESTS=28/PASS
-STAGE1_TESTS=55/PASS
-PR364_REGRESSION_TESTS=13/PASS
-STAGE2A_REGRESSION_TESTS=158/PASS
-FULL_CONTROL_CENTER_TESTS=447/PASS
+BASE_COMMIT=6d267b0704172d6b2c5e317fb58fda5fd52ca241
+BRANCH=cursor/control-center-batch-approvals-view-12f1
+PR_NUMBER=366
+FOCUSED_TESTS=19/PASS
+REGRESSION_TESTS=51/PASS
+FULL_CONTROL_CENTER_TESTS=466/PASS
 ZERO_TEST_RUNS=0
-COMPOSITE_AGGREGATION_RULE=latest-per-required-tool → complete-set validation → oldest timestamp of that complete latest set
-CANONICAL_REPO_REQUIRED_TOOLS=git.head,git.origin_main,git.status
-SYSTEM_SYNC_REQUIRED_TOOLS=git.head,git.origin_main,git.status,runtime.manifests
-MISSING_CONSTITUENT_BEHAVIOR=Last probed: unavailable
-STAGE2A_ADDED=NO
-WRITE_OR_REPAIR_ADDED=NO
+GENERIC_SHELL_ADDED=NO
+ARBITRARY_POWERSHELL_ADDED=NO
+APPROVE_ALL_ADDED=NO
+STANDING_AUTHORITY_ADDED=NO
 AUTHORITY_EXPANSION=NO
-ROADMAP_ITEM_3_STARTED=NO
+ROADMAP_ITEM_4_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=d0d7d6f4dd8308af9beeaaea9ecd471fcfbb1bcd
-FINAL_DIFF_HASH=2c45b59ab4ab6f6c8ce97764093900f5d17c5c1c496e4aab7e568c270cc1f66f
+FINAL_REMOTE_HEAD=PLACEHOLDER
+FINAL_DIFF_HASH=PLACEHOLDER
 ```
 
 ---
 
-## 13. Authoritative remote identity
+## 9. Authoritative remote identity
 
-Content tip (pre hash-annotation): `d0d7d6f4dd8308af9beeaaea9ecd471fcfbb1bcd`  
-Diff hash (base..content tip): `2c45b59ab4ab6f6c8ce97764093900f5d17c5c1c496e4aab7e568c270cc1f66f`  
-
-Post-annotation COMPLETE tip + COMPLETE diff hash are carried by the agent STOP packet after the hash-fill commit lands.
+Filled after stabilize (content tip → hash-annotation → STOP packet COMPLETE tip).
