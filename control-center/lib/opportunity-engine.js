@@ -19,7 +19,13 @@ import {
   withOpportunityJsonLockSync,
   opportunityJsonLockPath,
   tryRecoverStaleOpportunityJsonLock,
+  tryAcquireOpportunityJsonLock,
+  releaseOwnedOpportunityJsonLock,
+  readLockPayload,
+  currentLockHostId,
   OPPORTUNITY_JSON_LOCK_STALE_MS,
+  LOCK_PID_NAMESPACE_STATUS,
+  __acquireWithPayloadWriteHookForTests as acquireWithPayloadWriteHookImpl,
 } from "./opportunity-json-lock.js";
 
 /** @type {typeof recordActivityImpl} */
@@ -38,7 +44,27 @@ export function __tryRecoverStaleOpportunityLockForTests(opts) {
   return tryRecoverStaleOpportunityJsonLock(__opportunityStoreLockPathForTests(), opts);
 }
 
-export { OPPORTUNITY_JSON_LOCK_STALE_MS };
+export function __tryAcquireOpportunityLockForTests(owner = "cc") {
+  return tryAcquireOpportunityJsonLock(storePath(), owner);
+}
+
+export function __releaseOwnedOpportunityLockForTests(lockId, fd) {
+  return releaseOwnedOpportunityJsonLock(
+    __opportunityStoreLockPathForTests(),
+    lockId,
+    fd,
+  );
+}
+
+export function __readOpportunityLockPayloadForTests() {
+  return readLockPayload(__opportunityStoreLockPathForTests());
+}
+
+export function __acquireWithPayloadWriteHookForTests(owner, writeHook) {
+  return acquireWithPayloadWriteHookImpl(storePath(), owner, writeHook);
+}
+
+export { OPPORTUNITY_JSON_LOCK_STALE_MS, LOCK_PID_NAMESPACE_STATUS, currentLockHostId };
 
 export const OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = false;
 /** Manual intake is data creation only — never grants execution. */
@@ -230,7 +256,9 @@ export function liveResearchStatus() {
 
 function disposition(p) {
   if (p.researchStatus === "REJECTED") return "REJECTED";
-  if (p.dashboard?.killedIds?.length && !p.dashboard?.topIds?.length) return "PARKED";
+  // Explicit park marker from setOpportunityDisposition — do not require empty topIds.
+  if (Array.isArray(p.dashboard?.killedIds) && p.dashboard.killedIds.includes(p.id))
+    return "PARKED";
   if (p.researchStatus === "VALIDATION_REQUIRED" || p.stage === "experiment")
     return "NEEDS_HUMAN";
   if (p.researchStatus === "RESEARCH_READY" || p.researchStatus === "VALIDATED")
@@ -764,9 +792,9 @@ export function setOpportunityDisposition(opportunityId, dispositionArg) {
     if (d === "REJECTED") {
       p.researchStatus = "REJECTED";
     } else if (d === "PARKED") {
-      // Clear topIds so canonical disposition() returns PARKED (killedIds ∧ empty topIds).
+      // Preserve ranked/history topIds; park via explicit killedIds marker only.
       p.dashboard = {
-        topIds: [],
+        topIds: p.dashboard?.topIds || [],
         watchIds: p.dashboard?.watchIds || [],
         killedIds: [...new Set([...(p.dashboard?.killedIds || []), p.id])],
         summary: "Parked by Michael from Control Center",

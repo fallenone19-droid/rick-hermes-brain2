@@ -40,6 +40,8 @@ import {
   INTAKE_SOURCE_MAX,
   INTAKE_NOTES_MAX,
   OPPORTUNITY_JSON_LOCK_STALE_MS,
+  LOCK_PID_NAMESPACE_STATUS,
+  currentLockHostId,
   createOpportunityIntake,
   listOpportunities,
   getOpportunityDetail,
@@ -50,8 +52,17 @@ import {
   __setRecordActivityForTests,
   __opportunityStoreLockPathForTests,
   __tryRecoverStaleOpportunityLockForTests,
+  __tryAcquireOpportunityLockForTests,
+  __releaseOwnedOpportunityLockForTests,
+  __readOpportunityLockPayloadForTests,
+  __acquireWithPayloadWriteHookForTests,
 } from "../lib/opportunity-engine.js";
-import { isProcessAlive } from "../lib/opportunity-json-lock.js";
+import {
+  isProcessAlive,
+  withOpportunityJsonLockSync,
+  opportunityJsonLockPath,
+  readLockPayload,
+} from "../lib/opportunity-json-lock.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINE_URL = pathToFileURL(
@@ -554,7 +565,8 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       assert.equal(getOpportunityDetail(r.opportunityId).disposition, "PARKED");
       const disk = readCanon(rickRoot).projects.find((p) => p.id === r.opportunityId);
       assert.ok(disk.dashboard?.killedIds?.includes(r.opportunityId));
-      assert.equal((disk.dashboard?.topIds || []).length, 0);
+      // Fresh intake has empty topIds; park must not invent clears beyond that.
+      assert.deepEqual(disk.dashboard?.topIds || [], []);
 
       __setRecordActivityForTests(() => {
         throw new Error("simulated activity sqlite failure");
@@ -569,11 +581,10 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
     });
   });
 
-  it("canonical PARKED classification with pre-existing topIds/research state", () => {
-    withTempRickRoot(() => {
+  it("PARKED_TOP_IDS_PRESERVED + CANONICAL_PARKED_CLASSIFICATION", () => {
+    withTempRickRoot(({ rickRoot }) => {
       const desc = "parked with prior topIds must stay parked on dup";
       const first = createOpportunityIntake({ description: desc, category: "apps" });
-      // Simulate research state with topIds before explicit park.
       const storePath = path.join(
         process.env.RICK_ROOT,
         ".hermes",
@@ -584,17 +595,29 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       const proj = store.projects.find((p) => p.id === first.opportunityId);
       proj.researchStatus = "RESEARCH_READY";
       proj.stage = "rank";
+      const rankedTopIds = ["cand_alpha", "cand_beta", first.opportunityId];
       proj.dashboard = {
-        topIds: [first.opportunityId],
-        watchIds: [],
+        topIds: rankedTopIds,
+        watchIds: ["watch_1"],
         killedIds: [],
         summary: "was promising",
+      };
+      proj.intake = {
+        ...(proj.intake || {}),
+        mode: "manual_form",
+        title: "Preserve Me",
+        notes: "intake-meta",
       };
       writeFileSync(storePath, `${JSON.stringify(store, null, 2)}\n`, "utf8");
       assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PROMISING");
 
       setOpportunityDisposition(first.opportunityId, "PARKED");
       assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PARKED");
+      const disk = readCanon(rickRoot).projects.find((p) => p.id === first.opportunityId);
+      assert.deepEqual(disk.dashboard.topIds, rankedTopIds);
+      assert.ok(disk.dashboard.killedIds.includes(first.opportunityId));
+      assert.equal(disk.intake?.title, "Preserve Me");
+      assert.equal(disk.intake?.notes, "intake-meta");
 
       const dup = createOpportunityIntake({ description: desc, category: "apps" });
       assert.equal(dup.created, false);
@@ -603,16 +626,22 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       assert.equal(dup.reopened, false);
       assert.equal(dup.disposition, "PARKED");
       assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PARKED");
+      const still = readCanon(rickRoot).projects.find((p) => p.id === first.opportunityId);
+      assert.deepEqual(still.dashboard.topIds, rankedTopIds);
     });
   });
 
   it("stale lock recovery works; live lock is not stolen", () => {
     withTempRickRoot(() => {
       const lockPath = __opportunityStoreLockPathForTests();
+      const hostId = currentLockHostId();
       writeFileSync(
         lockPath,
         `${JSON.stringify({
+          lockId: "lk_stale_dead_pid",
           pid: 999999001,
+          hostId,
+          platform: process.platform,
           acquiredAt: new Date(Date.now() - 120000).toISOString(),
           owner: "cc",
         })}\n`,
@@ -621,17 +650,18 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
       assert.equal(existsSync(lockPath), false);
 
-      // After recovery, intake must work.
       const r = createOpportunityIntake({
         description: "intake after stale lock reclaim",
       });
       assert.equal(r.created, true);
 
-      // Live lock with this pid must not be stolen.
       writeFileSync(
         lockPath,
         `${JSON.stringify({
+          lockId: "lk_live_holder",
           pid: process.pid,
+          hostId,
+          platform: process.platform,
           acquiredAt: new Date().toISOString(),
           owner: "cc",
         })}\n`,
@@ -643,7 +673,6 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       assert.equal(existsSync(lockPath), true);
       unlinkSync(lockPath);
 
-      // Empty recent lock: with staleMs huge, must not reclaim blindly.
       writeFileSync(lockPath, "", "utf8");
       assert.equal(
         __tryRecoverStaleOpportunityLockForTests({
@@ -651,7 +680,6 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
         }),
         false,
       );
-      // Empty + staleMs 0 → reclaimable
       assert.equal(
         __tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }),
         true,
@@ -659,10 +687,199 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
     });
   });
 
+  it("LOCK_STALE_RECOVERY_REPLACEMENT_SAFE", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const hostId = currentLockHostId();
+      const staleId = "lk_stale_observed_S";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: staleId,
+          pid: 999999002,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      const observed = __readOpportunityLockPayloadForTests();
+      assert.equal(observed.ok, true);
+      assert.equal(observed.payload.lockId, staleId);
+      assert.equal(isProcessAlive(observed.payload.pid), false);
+
+      assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
+      const live = __tryAcquireOpportunityLockForTests("cc");
+      assert.ok(live);
+      assert.notEqual(live.lockId, staleId);
+      const liveId = live.lockId;
+
+      assert.equal(__tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }), false);
+      assert.equal(existsSync(lockPath), true);
+      assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, liveId);
+
+      assert.equal(__releaseOwnedOpportunityLockForTests(staleId, null), false);
+      assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, liveId);
+
+      __releaseOwnedOpportunityLockForTests(liveId, live.fd);
+    });
+  });
+
+  it("LOCK_RELEASE_OWNERSHIP_SAFE", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const hostId = currentLockHostId();
+      const tokenA = "lk_holder_A";
+      const tokenB = "lk_holder_B";
+
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: tokenA,
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: tokenB,
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      assert.equal(__releaseOwnedOpportunityLockForTests(tokenA, null), false);
+      assert.equal(existsSync(lockPath), true);
+      assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, tokenB);
+
+      assert.equal(__releaseOwnedOpportunityLockForTests(tokenB, null), true);
+      assert.equal(existsSync(lockPath), false);
+    });
+  });
+
+  it("LOCK_SINGLE_WRITER_INVARIANT", async () => {
+    await withTempRickRootAsync(async ({ rickRoot }) => {
+      const storeFile = path.join(
+        rickRoot,
+        ".hermes",
+        "memory",
+        "rick-opportunity.json",
+      );
+      const lockPath = opportunityJsonLockPath(storeFile);
+      const hostId = currentLockHostId();
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_stale_for_race",
+          pid: 999999003,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}
+`,
+      );
+
+      const sab = new SharedArrayBuffer(8);
+      const counters = new Int32Array(sab); // [0]=inCritical, [1]=maxConcurrent
+      const lockModUrl = pathToFileURL(
+        path.join(ROOT, "lib/opportunity-json-lock.js"),
+      ).href;
+      const holdMs = 50;
+      const n = 6;
+      const source = `
+        import { workerData, parentPort } from "node:worker_threads";
+        const lock = await import(workerData.lockModUrl);
+        const counters = new Int32Array(workerData.sab);
+        try {
+          lock.withOpportunityJsonLockSync(workerData.storeFile, () => {
+            const cur = Atomics.add(counters, 0, 1) + 1;
+            let max = Atomics.load(counters, 1);
+            while (cur > max) {
+              const prev = Atomics.compareExchange(counters, 1, max, cur);
+              if (prev === max) break;
+              max = Atomics.load(counters, 1);
+            }
+            const end = Date.now() + workerData.holdMs;
+            while (Date.now() < end) { /* hold */ }
+            Atomics.add(counters, 0, -1);
+          });
+          parentPort.postMessage({ ok: true });
+        } catch (e) {
+          parentPort.postMessage({
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      `;
+      const results = await Promise.all(
+        Array.from({ length: n }, () =>
+          new Promise((resolve, reject) => {
+            const w = new Worker(source, {
+              eval: true,
+              type: "module",
+              workerData: { sab, storeFile, lockModUrl, holdMs },
+            });
+            w.on("message", resolve);
+            w.on("error", reject);
+            w.on("exit", (code) => {
+              if (code !== 0) reject(new Error(`lock worker exit ${code}`));
+            });
+          }),
+        ),
+      );
+      for (const r of results) {
+        assert.equal(r.ok, true, r.error || "worker failed");
+      }
+      assert.equal(Atomics.load(counters, 1), 1);
+      assert.equal(existsSync(lockPath), false);
+      assert.equal(LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_REQUIRED");
+    });
+  });
+
+  it("LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      assert.throws(
+        () =>
+          __acquireWithPayloadWriteHookForTests("cc", (_fd, _lockId) => {
+            throw new Error("simulated payload write failure");
+          }),
+        /simulated payload write failure/,
+      );
+      assert.equal(existsSync(lockPath), false);
+
+      const next = __tryAcquireOpportunityLockForTests("cc");
+      assert.ok(next);
+      assert.equal(existsSync(lockPath), true);
+      const payload = __readOpportunityLockPayloadForTests();
+      assert.equal(payload.ok, true);
+      assert.equal(payload.payload.lockId, next.lockId);
+
+      const liveId = next.lockId;
+      assert.equal(
+        __releaseOwnedOpportunityLockForTests("lk_failed_partial_other", null),
+        false,
+      );
+      assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, liveId);
+      __releaseOwnedOpportunityLockForTests(liveId, next.fd);
+      assert.equal(existsSync(lockPath), false);
+    });
+  });
+
   it("A36: tests=0 can never report PASS", () => {
     const r = classifyControlCenterTestVerdict({
       processOk: true,
-      counts: { pass: 0, fail: 0, tests: 0, malformed: false },
+      counts: { pass: 0, fail: 0, tests: 0, interrupted: false },
     });
     assert.notEqual(r.verdict, "PASS");
     assert.equal(r.verdict, "NO_TESTS_RAN");

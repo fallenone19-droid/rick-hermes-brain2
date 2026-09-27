@@ -23,9 +23,11 @@ async function main() {
   process.chdir(dir);
 
   let failed = 0;
+  let passed = 0;
   async function check(name: string, fn: () => void | Promise<void>) {
     try {
       await fn();
+      passed += 1;
       console.log(`ok - ${name}`);
     } catch (e) {
       failed += 1;
@@ -139,10 +141,14 @@ async function main() {
 
     await check("stale/orphan lock does not permanently brick writes", async () => {
       const lockPath = store.getOpportunityStoreLockPath();
+      const hostId = lock.currentLockHostId();
       writeFileSync(
         lockPath,
         `${JSON.stringify({
+          lockId: "lk_stale_hermes",
           pid: 999999001,
+          hostId,
+          platform: process.platform,
           acquiredAt: new Date(Date.now() - 120_000).toISOString(),
           owner: "hermes",
         })}\n`,
@@ -168,10 +174,14 @@ async function main() {
       });
       assert.equal(emptyRecovered, true);
 
+      const hostId = lock.currentLockHostId();
       writeFileSync(
         lockPath,
         `${JSON.stringify({
+          lockId: "lk_live_hermes",
           pid: process.pid,
+          hostId,
+          platform: process.platform,
           acquiredAt: new Date().toISOString(),
           owner: "hermes",
         })}\n`,
@@ -185,13 +195,111 @@ async function main() {
       unlinkSync(lockPath);
     });
 
-    console.log(`# tests 5`);
-    console.log(`# pass ${5 - failed}`);
+    await check("LOCK_STALE_RECOVERY_REPLACEMENT_SAFE", async () => {
+      const storePath = store.getOpportunityStorePath();
+      const lockPath = store.getOpportunityStoreLockPath();
+      const hostId = lock.currentLockHostId();
+      const staleId = "lk_stale_S";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: staleId,
+          pid: 999999002,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      assert.equal(lock.tryRecoverStaleOpportunityJsonLock(lockPath), true);
+      const live = lock.tryAcquireOpportunityJsonLock(storePath, "hermes");
+      assert.ok(live);
+      assert.notEqual(live.lockId, staleId);
+      assert.equal(
+        lock.tryRecoverStaleOpportunityJsonLock(lockPath, { staleMs: 0 }),
+        false,
+      );
+      assert.equal(lock.readLockPayload(lockPath).payload.lockId, live.lockId);
+      assert.equal(
+        lock.releaseOwnedOpportunityJsonLock(lockPath, staleId, null),
+        false,
+      );
+      assert.equal(lock.readLockPayload(lockPath).payload.lockId, live.lockId);
+      lock.releaseOwnedOpportunityJsonLock(lockPath, live.lockId, live.fd);
+    });
+
+    await check("LOCK_RELEASE_OWNERSHIP_SAFE", () => {
+      const lockPath = store.getOpportunityStoreLockPath();
+      const hostId = lock.currentLockHostId();
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_A",
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_B",
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "hermes",
+        })}\n`,
+      );
+      assert.equal(
+        lock.releaseOwnedOpportunityJsonLock(lockPath, "lk_A", null),
+        false,
+      );
+      assert.equal(lock.readLockPayload(lockPath).payload.lockId, "lk_B");
+      assert.equal(
+        lock.releaseOwnedOpportunityJsonLock(lockPath, "lk_B", null),
+        true,
+      );
+      assert.equal(existsSync(lockPath), false);
+    });
+
+    await check("LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP", () => {
+      const storePath = store.getOpportunityStorePath();
+      const lockPath = store.getOpportunityStoreLockPath();
+      assert.throws(
+        () =>
+          lock.__acquireWithPayloadWriteHookForTests(
+            storePath,
+            "hermes",
+            () => {
+              throw new Error("simulated payload write failure");
+            },
+          ),
+        /simulated payload write failure/,
+      );
+      assert.equal(existsSync(lockPath), false);
+      const next = lock.tryAcquireOpportunityJsonLock(storePath, "hermes");
+      assert.ok(next);
+      lock.releaseOwnedOpportunityJsonLock(lockPath, next.lockId, next.fd);
+      assert.equal(existsSync(lockPath), false);
+      assert.equal(lock.LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_REQUIRED");
+    });
+
+    const total = passed + failed;
+    console.log(`# tests ${total}`);
+    console.log(`# pass ${passed}`);
     console.log(`# fail ${failed}`);
     if (failed) {
       process.exitCode = 1;
     } else {
       console.log("HERMES_STORE_LOCK_SMOKE=PASS");
+      console.log("HERMES_SAME_PROCESS_CONCURRENCY=PASS");
+      console.log("LOCK_STALE_RECOVERY_REPLACEMENT_SAFE=PASS");
+      console.log("LOCK_RELEASE_OWNERSHIP_SAFE=PASS");
+      console.log("LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS");
+      console.log(`LOCK_PID_NAMESPACE_STATUS=${lock.LOCK_PID_NAMESPACE_STATUS}`);
     }
   } finally {
     process.chdir(prevCwd);
