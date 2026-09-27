@@ -48,7 +48,8 @@ import {
 } from "./local-diagnostics/index.js";
 import { readDiagnosticAuditTail } from "./local-diagnostics/audit-log.js";
 import {
-  tryLocalActionChatAnswer,
+  tryLocalActionChatOutcome,
+  classifyStage2aChatLifecycle,
   localActionsSystemHint,
   isLocalActionIntent,
 } from "./local-actions/chat.js";
@@ -972,6 +973,7 @@ export async function sendRickChat(opts) {
       reqRow,
       finish,
       forceStage2aThrowAfterBegin: opts.forceStage2aThrowAfterBegin === true,
+      forceStage2aStructuredTimeout: opts.forceStage2aStructuredTimeout === true,
       localActionDeps: opts.localActionDeps,
       localActionAuditFile: opts.localActionAuditFile,
     });
@@ -1006,6 +1008,7 @@ async function executeRickChatRoutes(ctx) {
     lifecycleCtx,
     finish,
     forceStage2aThrowAfterBegin,
+    forceStage2aStructuredTimeout,
     localActionDeps,
     localActionAuditFile,
   } = ctx;
@@ -1174,29 +1177,58 @@ async function executeRickChatRoutes(ctx) {
     });
   }
 
-  // Stage 2A — NEVER auto-retry. Uncertain exceptions => UNKNOWN (not FAILED).
+  // Stage 2A — NEVER auto-retry. Structured TIMEOUT / uncertain => UNKNOWN (not FAILED).
   if (!CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL && isLocalActionIntent(text)) {
     try {
-      const actionAnswer = await tryLocalActionChatAnswer(text, {
+      const outcome = await tryLocalActionChatOutcome(text, {
         chatSessionId: threadId,
         sessionId: threadId,
         actor: "rick-chat",
         chatRequestId: lifecycleCtx.chatRequestId,
         clientRequestId: lifecycleCtx.clientRequestId,
         forceThrowAfterExecuteBegin: forceStage2aThrowAfterBegin === true,
+        forceStructuredTimeoutResult: forceStage2aStructuredTimeout === true,
         // Test seams only — production UX never sets these.
         deps: localActionDeps,
         auditFile: localActionAuditFile,
       });
-      if (actionAnswer) {
-        const msg = insertMessage(threadId, "assistant", actionAnswer, {
+      if (outcome) {
+        const life = classifyStage2aChatLifecycle(outcome);
+        const msg = insertMessage(threadId, "assistant", outcome.reply, {
           localAction: true,
           grantsAuthority: false,
           executedSensitive: false,
           arbitraryShell: false,
           arbitraryPowerShell: false,
           chatRequestId: lifecycleCtx.chatRequestId,
+          uncertainOutcome: life.chatState === "UNKNOWN",
+          stage2aLifecycleReason: life.reason,
+          lactRequestId: outcome.lactRequestId || null,
         });
+        if (life.chatState === "UNKNOWN") {
+          recordActivity({
+            kind: "chat_local_action_uncertain",
+            summary:
+              "Rick Stage 2A structured outcome is UNKNOWN (no auto-retry)",
+          });
+          return completeFail(
+            {
+              ok: false,
+              connection: chatConnectionStatus().status,
+              reply: msg,
+              fabricated: false,
+              grantsSensitiveAuthority: false,
+              localAction: true,
+              error: true,
+              unknown: true,
+              errorCode:
+                life.reason === "STAGE2A_STRUCTURED_TIMEOUT"
+                  ? "STAGE2A_STRUCTURED_TIMEOUT"
+                  : "STAGE2A_UNCERTAIN_OUTCOME",
+            },
+            "UNKNOWN",
+          );
+        }
         recordActivity({
           kind: "chat_local_action",
           summary:

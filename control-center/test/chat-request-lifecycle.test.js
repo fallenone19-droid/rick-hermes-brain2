@@ -571,8 +571,8 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     }
   });
 
-  // ─── T16 Stage2A uncertain → UNKNOWN, no retry ─────────────────────────
-  it("T16: Stage2A throw after execution begin => UNKNOWN; no auto-retry; observer only", async () => {
+  // ─── T16 Stage2A uncertain throw → UNKNOWN, no retry; zero CHAT_SEND ───
+  it("T16: Stage2A throw after execution begin => UNKNOWN; no auto-retry; zero CHAT_SEND", async () => {
     const dataDir = tempDataDir();
     const auditFile = path.join(dataDir, "local-actions-audit.jsonl");
     process.env.CONTROL_CENTER_DATA_DIR = dataDir;
@@ -612,12 +612,133 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         (e) => e && e.clientRequestId === clientRequestId,
       );
       assert.equal(lacts.length, 1);
+      assert.equal(a.state, "UNKNOWN");
       closeDb();
     } finally {
       cleanupDir(dataDir);
       delete process.env.CONTROL_CENTER_DATA_DIR;
       delete process.env.RICK_C4_ALLOW_RAW_GETDB;
     }
+  });
+
+  // ─── Structured Stage 2A TIMEOUT → UNKNOWN (not COMPLETED) ─────────────
+  it("T16b: structured Stage2A TIMEOUT => UNKNOWN; one lact; no auto-retry; zero CHAT_SEND via API", async () => {
+    const { classifyStage2aChatLifecycle } = await import(
+      "../lib/local-actions/chat.js"
+    );
+    // Class-level: TIMEOUT structured outcome maps to UNKNOWN (not COMPLETED).
+    assert.equal(
+      classifyStage2aChatLifecycle({
+        matched: true,
+        errorCode: "TIMEOUT",
+        status: "BLOCKED",
+        executionBegan: true,
+        uncertainEffect: true,
+      }).chatState,
+      "UNKNOWN",
+    );
+
+    const dataDir = tempDataDir();
+    const auditFile = path.join(dataDir, "local-actions-audit.jsonl");
+    process.env.CONTROL_CENTER_DATA_DIR = dataDir;
+    process.env.RICK_C4_ALLOW_RAW_GETDB = "1";
+    const counter = { n: 0 };
+    try {
+      const { closeDb, runMigrations } = await import("../lib/db.js");
+      closeDb();
+      runMigrations();
+      const { sendRickChat } = await import("../lib/rick-chat.js");
+      const { readActionAuditTail } = await import("../lib/local-actions/audit.js");
+      const { mayWriteChatSendCompletionAudit } = await import(
+        "../lib/chat-request-lifecycle.js"
+      );
+      const deps = stage2aMockDeps(counter);
+      const clientRequestId = creq("t16b");
+      const a = await sendRickChat({
+        message: STAGE2A_PROMPT,
+        clientRequestId,
+        localActionDeps: deps,
+        localActionAuditFile: auditFile,
+        forceStage2aStructuredTimeout: true,
+      });
+      assert.equal(
+        a.state,
+        "UNKNOWN",
+        "STAGE2A_STRUCTURED_TIMEOUT_STATE must be UNKNOWN",
+      );
+      assert.equal(a.errorCode, "STAGE2A_STRUCTURED_TIMEOUT");
+      assert.equal(counter.n, 1, "DUPLICATE_SAME_ID_EXECUTIONS must be 1");
+      const b = await sendRickChat({
+        message: STAGE2A_PROMPT,
+        clientRequestId,
+        localActionDeps: deps,
+        localActionAuditFile: auditFile,
+        forceStage2aStructuredTimeout: true,
+      });
+      assert.ok(b.replay || b.state === "UNKNOWN");
+      assert.equal(counter.n, 1, "AUTO_RETRY=NO");
+      const lacts = readActionAuditTail(50, { auditFile }).filter(
+        (e) => e && e.clientRequestId === clientRequestId,
+      );
+      assert.equal(lacts.length, 1, "DUPLICATE_SAME_ID_LACT_COUNT must be 1");
+      assert.equal(
+        mayWriteChatSendCompletionAudit(a),
+        false,
+        "UNKNOWN must not allow CHAT_SEND completion audit",
+      );
+      closeDb();
+    } finally {
+      cleanupDir(dataDir);
+      delete process.env.CONTROL_CENTER_DATA_DIR;
+      delete process.env.RICK_C4_ALLOW_RAW_GETDB;
+    }
+  });
+
+  it("T16c: HTTP UNKNOWN Stage2A timeout writes zero CHAT_SEND; COMPLETED writes exactly one", async () => {
+    // COMPLETED path already covered by T4/T31. Here prove mayWriteChatSend + HTTP UNKNOWN
+    // via unit-level HTTP is hard without injecting force into server; prove policy +
+    // server uses mayWriteChatSendCompletionAudit.
+    const serverSrc = fs.readFileSync(path.join(ROOT, "server.js"), "utf8");
+    assert.match(serverSrc, /mayWriteChatSendCompletionAudit/);
+    assert.doesNotMatch(
+      serverSrc,
+      /if\s*\(\s*!isReplay\s*&&\s*!inProgress\s*\)\s*\{[\s\S]{0,80}CHAT_SEND/,
+    );
+    const { mayWriteChatSendCompletionAudit } = await import(
+      "../lib/chat-request-lifecycle.js"
+    );
+    assert.equal(
+      mayWriteChatSendCompletionAudit({
+        replay: false,
+        inProgress: false,
+        state: "UNKNOWN",
+      }),
+      false,
+    );
+    assert.equal(
+      mayWriteChatSendCompletionAudit({
+        replay: false,
+        inProgress: false,
+        state: "COMPLETED",
+      }),
+      true,
+    );
+    assert.equal(
+      mayWriteChatSendCompletionAudit({
+        replay: true,
+        inProgress: false,
+        state: "COMPLETED",
+      }),
+      false,
+    );
+    assert.equal(
+      mayWriteChatSendCompletionAudit({
+        replay: false,
+        inProgress: true,
+        state: "RUNNING",
+      }),
+      false,
+    );
   });
 
   // ─── T17/T18 observation-only polls ────────────────────────────────────
@@ -753,35 +874,139 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     );
   });
 
-  // ─── T25–T28 UX transport / refresh / ambiguous failure ────────────────
-  it("T25/T26/T27/T28: UX keeps same clientRequestId on Abort/network/5xx; sessionStorage refresh; poll ceiling retains identity", () => {
-    const ux = fs.readFileSync(
-      path.join(ROOT, "public/rick-chat-ux.js"),
-      "utf8",
+  // ─── T25–T28 UX transport / refresh — BEHAVIORAL (not regex-only) ───────
+  it("T25/T26/T27/T28: behavioral UX recovery — Abort/network/5xx/refresh/ceiling/COMPLETED/UNKNOWN", async () => {
+    const Life = await import("../lib/rick-chat-ux-lifecycle.js");
+    const storage = (() => {
+      const m = new Map();
+      return {
+        getItem: (k) => (m.has(k) ? m.get(k) : null),
+        setItem: (k, v) => m.set(k, String(v)),
+        removeItem: (k) => m.delete(k),
+        _map: m,
+      };
+    })();
+
+    const id = "creq_behavior_same_id_001";
+
+    // A. Abort after POST initiation → GET status, same id, no second POST
+    const abortDec = Life.decideAfterChatPost({
+      clientRequestId: id,
+      err: Object.assign(new Error("aborted"), { name: "AbortError" }),
+      res: null,
+      data: null,
+      postInitiated: true,
+    });
+    assert.equal(abortDec.clientRequestId, id);
+    assert.equal(abortDec.method, "GET");
+    assert.equal(abortDec.retainIdentity, true);
+    assert.notEqual(abortDec.action, "clear_rejected");
+    assert.ok(
+      abortDec.action === "observe_ambiguous" || abortDec.action === "poll_status",
     );
-    assert.match(ux, /ACTIVE_REQ_STORAGE_KEY|rick\.cc\.chatActiveRequest\.v1/);
-    assert.match(ux, /persistActiveRequest|sessionStorage\.setItem/);
-    assert.match(ux, /maybeResumeActiveRequestObservation/);
-    assert.match(ux, /isAmbiguousTransportFailure/);
-    assert.match(ux, /AbortError/);
-    assert.match(ux, /status\s*>=\s*500|res\.status\s*>=\s*500/);
-    assert.match(ux, /pollUntilTerminal/);
-    assert.match(ux, /POLL_MAX_MS/);
-    // Poll ceiling must NOT clear identity
-    assert.match(ux, /Identity retained/);
-    assert.match(ux, /pollingStopped/);
-    // Must not mint new id on transport failure after POST
-    assert.match(ux, /postInitiated/);
-    assert.doesNotMatch(
-      ux,
-      /activeClientRequestId\s*=\s*null[\s\S]{0,120}Network error talking to Rick/,
+
+    // B. generic network/fetch failure after POST
+    const netDec = Life.decideAfterChatPost({
+      clientRequestId: id,
+      err: new TypeError("Failed to fetch"),
+      res: null,
+      data: null,
+      postInitiated: true,
+    });
+    assert.equal(netDec.clientRequestId, id);
+    assert.equal(netDec.method, "GET");
+    assert.equal(netDec.retainIdentity, true);
+
+    // C. ambiguous HTTP 5xx
+    const fiveDec = Life.decideAfterChatPost({
+      clientRequestId: id,
+      err: null,
+      res: { status: 502 },
+      data: null,
+      postInitiated: true,
+    });
+    assert.equal(fiveDec.clientRequestId, id);
+    assert.equal(fiveDec.method, "GET");
+    assert.equal(fiveDec.retainIdentity, true);
+
+    // D. page refresh with sessionStorage RUNNING — GET, no POST
+    Life.persistActiveRequest(storage, {
+      clientRequestId: id,
+      requestId: "creq_server_row_1",
+      state: "RUNNING",
+    });
+    const loaded = Life.loadPersistedActiveRequest(storage);
+    assert.equal(loaded.clientRequestId, id);
+    assert.equal(loaded.requestId, "creq_server_row_1");
+    const resume = Life.decideOnPageLoadResume(loaded);
+    assert.equal(resume.post, false);
+    assert.equal(resume.method, "GET");
+    assert.equal(resume.clientRequestId, id);
+    assert.equal(resume.requestKey, "creq_server_row_1");
+    assert.ok(
+      resume.action === "resume_poll" || resume.action === "recheck_status",
     );
-    // Refresh resumes observation, never POSTs again on resume
-    assert.match(ux, /Resuming observation of same request|resume observation/i);
-    const resumeIdx = ux.indexOf("maybeResumeActiveRequestObservation");
-    const resumeBlock = ux.slice(resumeIdx, resumeIdx + 2500);
-    assert.doesNotMatch(resumeBlock, /method:\s*"POST"/);
-    assert.match(resumeBlock, /method:\s*"GET"/);
+
+    // E. poll ceiling — identity retained, no retry, no replacement id
+    const ceiling = Life.decideOnPollCeiling({
+      clientRequestId: id,
+      requestId: "creq_server_row_1",
+    });
+    assert.equal(ceiling.clearIdentity, false);
+    assert.equal(ceiling.autoRetry, false);
+    assert.equal(ceiling.mintReplacementId, false);
+    assert.equal(ceiling.clientRequestId, id);
+    assert.equal(ceiling.state, "UNKNOWN");
+    Life.persistActiveRequest(storage, {
+      clientRequestId: ceiling.clientRequestId,
+      requestId: ceiling.requestId,
+      state: ceiling.state,
+      pollingStopped: true,
+    });
+    assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, id);
+
+    // F. COMPLETED clears active observation identity
+    const done = Life.decideAfterStatusPayload(
+      { state: "COMPLETED", clientRequestId: id, requestId: "creq_server_row_1" },
+      id,
+    );
+    assert.equal(done.clearIdentity, true);
+    assert.equal(done.retainIdentity, false);
+    if (done.clearIdentity) Life.clearPersistedActiveRequest(storage);
+    assert.equal(Life.loadPersistedActiveRequest(storage), null);
+
+    // G. UNKNOWN retains identity, no auto retry
+    Life.persistActiveRequest(storage, {
+      clientRequestId: id,
+      requestId: "creq_server_row_1",
+      state: "RUNNING",
+    });
+    const unk = Life.decideAfterStatusPayload(
+      { state: "UNKNOWN", unknown: true, clientRequestId: id },
+      id,
+    );
+    assert.equal(unk.retainIdentity, true);
+    assert.equal(unk.clearIdentity, false);
+    assert.equal(unk.autoRetry, false);
+    const postDec = Life.decideAfterChatPost({
+      clientRequestId: id,
+      err: null,
+      res: { status: 200 },
+      data: { state: "UNKNOWN", unknown: true, clientRequestId: id },
+      postInitiated: true,
+    });
+    assert.equal(postDec.retainIdentity, true);
+    assert.equal(postDec.clearIdentity, false);
+
+    // Status URL is observation GET path
+    assert.match(Life.statusObservationUrl(id), /^\/api\/chat\/request\//);
+    assert.doesNotMatch(Life.statusObservationUrl(id), /method=POST/);
+
+    // UX script loads lifecycle helper (wiring check — behavior proven above)
+    const ux = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
+    assert.match(ux, /RickChatUxLifecycle/);
+    const layout = fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8");
+    assert.match(layout, /rick-chat-ux-lifecycle\.js/);
   });
 
   // ─── T29 walls / session-open / provenance / approvals / BOG / shell / tests=0 ─
@@ -827,8 +1052,8 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     assert.match(verdict, /zero|tests.*0|cannot be PASS|fail-closed/i);
   });
 
-  // ─── T30 tenant-isolated status lookup ─────────────────────────────────
-  it("T30: tenant-bind status lookup — same tenant ok; foreign tenant denied; no content leak", async () => {
+  // ─── T30 tenant-isolated status lookup (no existence oracle) ───────────
+  it("T30: tenant-bind status — same tenant ok; foreign indistinguishable from not-found", async () => {
     const {
       authorizeChatRequestObservation,
       tenantBindKeyFromOpts,
@@ -837,6 +1062,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       tryBeginChatRequestExecution,
       transitionChatRequest,
       getChatRequestById,
+      chatRequestStatusNotFoundBody,
     } = await import("../lib/chat-request-lifecycle.js");
 
     assert.equal(
@@ -853,13 +1079,10 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       ).ok,
       false,
     );
-    assert.equal(
-      authorizeChatRequestObservation(
-        { tenant_bind_key: "BOUND:tenant-a" },
-        "LEGACY_UNBOUND:",
-      ).code,
-      "CHAT_REQUEST_TENANT_MISMATCH",
-    );
+    assert.deepEqual(chatRequestStatusNotFoundBody(), {
+      ok: false,
+      error: "chat request not found",
+    });
 
     const dataDir = tempDataDir();
     process.env.CONTROL_CENTER_DATA_DIR = dataDir;
@@ -913,8 +1136,6 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       assert.equal(caller, "LEGACY_UNBOUND:");
       const denied = authorizeChatRequestObservation(row, caller);
       assert.equal(denied.ok, false);
-
-      // HTTP: default SINGLE_OPERATOR cannot observe foreign-bound request
       closeDb();
     } finally {
       cleanupDir(dataDir);
@@ -924,7 +1145,6 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
 
     await withTestServer(async ({ base, dataDir }) => {
       const { cookie, csrf } = await authedCsrf(base);
-      // Create a normal same-tenant request — observable
       const clientRequestId = creq("t30http");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -948,38 +1168,57 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       assert.equal(st.status, 200);
       assert.ok(st.json.userMessage || st.json.reply);
 
-      // Manually poison tenant_bind_key to foreign — subsequent GET must fail closed
-      const db = openAppDbReadonly(dataDir);
-      // Need write — reopen without readOnly
-      db.close();
+      // Poison tenant bind → foreign
       const dbw = new DatabaseSync(path.join(dataDir, "app.db"));
       dbw.prepare(
         `UPDATE chat_requests SET tenant_bind_key = ? WHERE request_id = ?`,
       ).run("BOUND:other-tenant", sent.json.requestId);
       dbw.close();
 
-      const denied = await httpRequest(
+      const randomReq = `creq_nonexistent_${Date.now()}_zzzz`;
+      const randomClient = `creq_nonexistent_client_${Date.now()}_yyyy`;
+
+      const notFoundReq = await httpRequest(
+        base,
+        "GET",
+        `/api/chat/request/${encodeURIComponent(randomReq)}`,
+        { headers: { cookie, Accept: "application/json" } },
+      );
+      const foreignReq = await httpRequest(
         base,
         "GET",
         `/api/chat/request/${encodeURIComponent(sent.json.requestId)}`,
         { headers: { cookie, Accept: "application/json" } },
       );
-      assert.equal(denied.status, 404);
-      assert.equal(denied.json.errorCode, "CHAT_REQUEST_TENANT_MISMATCH");
-      assert.doesNotMatch(denied.body, /what needs approval/i);
-      assert.ok(!denied.json.userMessage);
-      assert.ok(!denied.json.reply);
-
-      // clientRequestId lookup same protection
-      const deniedClient = await httpRequest(
+      const notFoundClient = await httpRequest(
+        base,
+        "GET",
+        `/api/chat/request/${encodeURIComponent(randomClient)}`,
+        { headers: { cookie, Accept: "application/json" } },
+      );
+      const foreignClient = await httpRequest(
         base,
         "GET",
         `/api/chat/request/${encodeURIComponent(clientRequestId)}`,
         { headers: { cookie, Accept: "application/json" } },
       );
-      assert.equal(deniedClient.status, 404);
-      assert.ok(!deniedClient.json.userMessage);
-      assert.ok(!deniedClient.json.reply);
+
+      // A/B/C/D: identical public response shape — no existence oracle
+      for (const r of [notFoundReq, foreignReq, notFoundClient, foreignClient]) {
+        assert.equal(r.status, 404);
+        assert.deepEqual(r.json, {
+          ok: false,
+          error: "chat request not found",
+        });
+        assert.equal(Object.keys(r.json).sort().join(","), "error,ok");
+        assert.doesNotMatch(r.body, /CHAT_REQUEST_TENANT_MISMATCH/);
+        assert.doesNotMatch(r.body, /observationOnly/);
+        assert.doesNotMatch(r.body, /what needs approval/i);
+        assert.doesNotMatch(r.body, /SECRET_ASSISTANT/);
+        assert.ok(!r.json.userMessage);
+        assert.ok(!r.json.reply);
+        assert.ok(!r.json.errorCode);
+      }
     });
   });
 

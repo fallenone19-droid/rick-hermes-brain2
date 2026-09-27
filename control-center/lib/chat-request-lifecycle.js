@@ -449,6 +449,21 @@ export function reconcileStaleRunningChatRequests() {
 }
 
 /**
+ * Whether CHAT_SEND completion audit is allowed for this result.
+ * UNKNOWN / RUNNING / QUEUED / pure replay must never mint CHAT_SEND.
+ * @param {{ replay?: boolean, inProgress?: boolean, state?: string }} result
+ */
+export function mayWriteChatSendCompletionAudit(result) {
+  if (!result) return false;
+  if (result.replay) return false;
+  if (result.inProgress) return false;
+  const state = String(result.state || "");
+  return (
+    state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT"
+  );
+}
+
+/**
  * Fail-closed tenant bind check for observation (status GET).
  * Exact match against the bind key stored at claim time — request id alone is not auth.
  *
@@ -464,6 +479,11 @@ export function authorizeChatRequestObservation(row, callerTenantBindKey) {
     return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
   }
   return { ok: true };
+}
+
+/** Public status denial body — identical for not-found and foreign-tenant. */
+export function chatRequestStatusNotFoundBody() {
+  return { ok: false, error: "chat request not found" };
 }
 
 /**

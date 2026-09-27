@@ -153,7 +153,8 @@ export function layout({
       : "";
   const chatUxScript =
     pathName === "/chat"
-      ? `<script src="/rick-chat-ux.js" defer></script>`
+      ? `<script src="/rick-chat-ux-lifecycle.js" defer></script>
+         <script src="/rick-chat-ux.js" defer></script>`
       : "";
 
   /* Home keeps cinematic one-viewport composition; all other routes scroll. */

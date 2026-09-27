@@ -135,6 +135,8 @@ import {
   validateClientRequestId,
   authorizeChatRequestObservation,
   tenantBindKeyFromOpts,
+  mayWriteChatSendCompletionAudit,
+  chatRequestStatusNotFoundBody,
   CHAT_REQUEST_BIND_CONFLICT,
 } from "./lib/chat-request-lifecycle.js";
 import {
@@ -1270,13 +1272,13 @@ const server = http.createServer(async (req, res) => {
       });
       const isReplay = !!result.replay;
       const inProgress = !!result.inProgress;
-      // One logical CHAT_SEND completion audit — not for in-progress status or pure replays.
-      if (!isReplay && !inProgress) {
+      // CHAT_SEND only for proven terminal completion — never UNKNOWN/RUNNING/QUEUED/replay.
+      if (mayWriteChatSendCompletionAudit(result)) {
         writeAudit({
           actor: "michael",
           action: "CHAT_SEND",
           target: result.reply?.message_id || result.taskCreated || result.requestId || "chat",
-          detail: `${result.connection}|async|${result.routeKind || "unknown"}|req=${result.requestId || ""}|attempts=${result.attemptCount || 0}`,
+          detail: `${result.connection}|async|${result.routeKind || "unknown"}|req=${result.requestId || ""}|attempts=${result.attemptCount || 0}|state=${result.state || ""}`,
           ip: clientIp(req),
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1286,7 +1288,7 @@ const server = http.createServer(async (req, res) => {
           actor: "michael",
           action: "CHAT_REQUEST_STATUS",
           target: result.requestId || idCheck.id,
-          detail: `state=${result.state}|replay=${isReplay}|inProgress=${inProgress}`,
+          detail: `state=${result.state}|replay=${isReplay}|inProgress=${inProgress}|unknown=${!!result.unknown}`,
           ip: clientIp(req),
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1356,20 +1358,24 @@ const server = http.createServer(async (req, res) => {
     let row = getChatRequestById(rawId);
     if (!row) row = getChatRequestByClientId(rawId);
     if (!row) {
-      send(res, 404, { ok: false, error: "chat request not found" });
+      send(res, 404, chatRequestStatusNotFoundBody());
       return;
     }
     // C5: exact tenant bind — request id alone is not authorization.
     const callerBind = tenantBindKeyFromOpts(c5Opts(req));
     const access = authorizeChatRequestObservation(row, callerBind);
     if (!access.ok) {
-      // Fail closed without leaking transcript / existence beyond generic denial.
-      send(res, 404, {
-        ok: false,
-        error: "chat request not found",
-        errorCode: access.code || "CHAT_REQUEST_TENANT_MISMATCH",
-        observationOnly: true,
+      // Internal mismatch reason only — public body must match not-found (no existence oracle).
+      writeAudit({
+        actor: "system",
+        action: "CHAT_REQUEST_STATUS_DENIED",
+        target: row.request_id,
+        detail: `code=${access.code}|client=${row.client_request_id}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
       });
+      send(res, 404, chatRequestStatusNotFoundBody());
       return;
     }
     const userMessage = row.user_message_id
@@ -1564,12 +1570,22 @@ const server = http.createServer(async (req, res) => {
           allowLegacyUnbound: c5AllowLegacy(req),
         },
       });
-      if (!result.replay && !result.inProgress) {
+      if (mayWriteChatSendCompletionAudit(result)) {
         writeAudit({
           actor: "michael",
           action: "CHAT_SEND",
           target: result.reply?.message_id || result.taskCreated || result.requestId || "chat",
-          detail: `${result.connection}|legacy|req=${result.requestId || ""}`,
+          detail: `${result.connection}|legacy|req=${result.requestId || ""}|state=${result.state || ""}`,
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+      } else {
+        writeAudit({
+          actor: "michael",
+          action: "CHAT_REQUEST_STATUS",
+          target: result.requestId || "chat",
+          detail: `state=${result.state}|replay=${!!result.replay}|legacy=1`,
           ip: clientIp(req),
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),

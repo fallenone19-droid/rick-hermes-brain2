@@ -28,8 +28,13 @@
     form.getAttribute("data-rick-chat-session-open") ||
     "/api/chat/session-open";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
+  const Life =
+    typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
+      ? globalThis.RickChatUxLifecycle
+      : null;
   /** Active request observation — no secrets; identity only. */
-  const ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
+  const ACTIVE_REQ_STORAGE_KEY =
+    (Life && Life.ACTIVE_REQ_STORAGE_KEY) || "rick.cc.chatActiveRequest.v1";
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
@@ -132,6 +137,9 @@
   }
 
   function statusUrl(requestKey) {
+    if (Life && Life.statusObservationUrl) {
+      return Life.statusObservationUrl(requestKey);
+    }
     return "/api/chat/request/" + encodeURIComponent(requestKey);
   }
 
@@ -140,13 +148,19 @@
    * @param {object|null} state
    */
   function persistActiveRequest(state) {
+    const storage =
+      typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    if (Life && Life.persistActiveRequest) {
+      Life.persistActiveRequest(storage, state);
+      return;
+    }
     try {
-      if (typeof sessionStorage === "undefined") return;
+      if (!storage) return;
       if (!state || !state.clientRequestId) {
-        sessionStorage.removeItem(ACTIVE_REQ_STORAGE_KEY);
+        storage.removeItem(ACTIVE_REQ_STORAGE_KEY);
         return;
       }
-      sessionStorage.setItem(
+      storage.setItem(
         ACTIVE_REQ_STORAGE_KEY,
         JSON.stringify({
           clientRequestId: String(state.clientRequestId),
@@ -162,9 +176,14 @@
   }
 
   function loadPersistedActiveRequest() {
+    const storage =
+      typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    if (Life && Life.loadPersistedActiveRequest) {
+      return Life.loadPersistedActiveRequest(storage);
+    }
     try {
-      if (typeof sessionStorage === "undefined") return null;
-      const raw = sessionStorage.getItem(ACTIVE_REQ_STORAGE_KEY);
+      if (!storage) return null;
+      const raw = storage.getItem(ACTIVE_REQ_STORAGE_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.clientRequestId) return null;
@@ -193,6 +212,9 @@
   }
 
   function isProvenTerminalState(state) {
+    if (Life && Life.isProvenTerminalState) {
+      return Life.isProvenTerminalState(state);
+    }
     return (
       state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT"
     );
@@ -306,11 +328,22 @@
     function tick() {
       if (Date.now() - started > POLL_MAX_MS) {
         // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
+        const ceiling = Life && Life.decideOnPollCeiling
+          ? Life.decideOnPollCeiling({
+              clientRequestId: activeClientRequestId,
+              requestId: activeRequestId || requestKey,
+            })
+          : {
+              clientRequestId: activeClientRequestId,
+              requestId: activeRequestId || requestKey,
+              state: "UNKNOWN",
+              pollingStopped: true,
+            };
         pollCeilingReached = true;
         rememberActiveIdentity(
-          activeClientRequestId,
-          activeRequestId || requestKey,
-          "UNKNOWN",
+          ceiling.clientRequestId,
+          ceiling.requestId,
+          ceiling.state || "UNKNOWN",
         );
         appendBubble({
           role: "assistant",
@@ -340,6 +373,10 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
+          const decision =
+            Life && Life.decideAfterStatusPayload
+              ? Life.decideAfterStatusPayload(data, activeClientRequestId)
+              : null;
           if (data.requestId) activeRequestId = data.requestId;
           if (data.clientRequestId) activeClientRequestId = data.clientRequestId;
           rememberActiveIdentity(
@@ -347,7 +384,13 @@
             activeRequestId,
             data.state,
           );
-          if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
+          if (
+            (decision && decision.action === "continue_poll") ||
+            (!decision &&
+              (data.inProgress ||
+                data.state === "QUEUED" ||
+                data.state === "RUNNING"))
+          ) {
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
@@ -378,30 +421,74 @@
    * not prove non-execution — keep SAME clientRequestId and observe via GET.
    */
   function isAmbiguousTransportFailure(err, res, data) {
-    if (err) {
-      const name = err.name || "";
-      if (name === "AbortError" || name === "TimeoutError" || name === "TypeError") {
-        return true;
-      }
-      const msg = String(err.message || err);
-      if (
-        /network|fetch|Failed to fetch|ECONNRESET|ECONNREFUSED|ETIMEDOUT|lost/i.test(
-          msg,
-        )
-      ) {
-        return true;
-      }
-      return true; // fail closed: any catch after POST initiated is ambiguous
+    if (Life && Life.shouldObserveAfterTransportFailure) {
+      return Life.shouldObserveAfterTransportFailure({
+        err: err,
+        res: res,
+        data: data,
+        postInitiated: true,
+      });
     }
+    if (err) return true;
     if (res) {
       if (res.status >= 500) return true;
       if (res.status === 0) return true;
-      // Lost/empty body with non-terminal status
-      if (!data && res.status >= 200 && res.status < 500 && res.status !== 409 && res.status !== 400 && res.status !== 401 && res.status !== 403) {
+      if (
+        !data &&
+        res.status >= 200 &&
+        res.status < 500 &&
+        res.status !== 409 &&
+        res.status !== 400 &&
+        res.status !== 401 &&
+        res.status !== 403
+      ) {
         return true;
       }
     }
     return false;
+  }
+
+  function fallbackDecideAfterChatPost(clientRequestId, res, data) {
+    if (
+      res &&
+      (res.status === 409 ||
+        res.status === 400 ||
+        res.status === 401 ||
+        res.status === 403)
+    ) {
+      return {
+        action: "clear_rejected",
+        method: "NONE",
+        clearIdentity: true,
+        requestKey: null,
+      };
+    }
+    if (isAmbiguousTransportFailure(null, res, data)) {
+      return {
+        action: "observe_ambiguous",
+        method: "GET",
+        requestKey: clientRequestId,
+        retainIdentity: true,
+      };
+    }
+    if (
+      data &&
+      (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")
+    ) {
+      return {
+        action: "poll_status",
+        method: "GET",
+        requestKey: data.requestId || data.clientRequestId || clientRequestId,
+        retainIdentity: true,
+      };
+    }
+    return {
+      action: "render_terminal",
+      method: "NONE",
+      requestKey: (data && data.requestId) || clientRequestId,
+      clearIdentity: isProvenTerminalState(data && data.state),
+      retainIdentity: !isProvenTerminalState(data && data.state),
+    };
   }
 
   stickToBottom = true;
@@ -501,13 +588,30 @@
    */
   function maybeResumeActiveRequestObservation() {
     const persisted = loadPersistedActiveRequest();
-    if (!persisted || !persisted.clientRequestId) return;
+    const resume =
+      Life && Life.decideOnPageLoadResume
+        ? Life.decideOnPageLoadResume(persisted)
+        : persisted && persisted.clientRequestId
+          ? {
+              action:
+                persisted.state === "UNKNOWN" || persisted.pollingStopped
+                  ? "recheck_status"
+                  : "resume_poll",
+              clientRequestId: persisted.clientRequestId,
+              requestKey: persisted.requestId || persisted.clientRequestId,
+              method: "GET",
+              post: false,
+            }
+          : { action: "none" };
+    if (!resume || resume.action === "none" || resume.post === true) return;
     const csrf = csrfInput.value;
-    activeClientRequestId = persisted.clientRequestId;
-    activeRequestId = persisted.requestId || null;
-    const key = activeRequestId || activeClientRequestId;
+    activeClientRequestId = resume.clientRequestId;
+    activeRequestId =
+      (persisted && persisted.requestId) ||
+      (resume.requestKey !== resume.clientRequestId ? resume.requestKey : null);
+    const key = resume.requestKey;
 
-    if (persisted.state === "UNKNOWN" || persisted.pollingStopped) {
+    if (resume.action === "recheck_status") {
       // Honest UNKNOWN — retain identity; do not auto-execute/retry.
       setBusy(false);
       setWorking(false);
@@ -645,40 +749,56 @@
         }
         if (timer) clearTimeout(timer);
 
-        // Proven pre-claim / bind rejections — may clear identity.
-        if (res.status === 409) {
+        const decision =
+          Life && Life.decideAfterChatPost
+            ? Life.decideAfterChatPost({
+                clientRequestId: clientRequestId,
+                err: null,
+                res: res,
+                data: data,
+                postInitiated: true,
+              })
+            : fallbackDecideAfterChatPost(clientRequestId, res, data);
+
+        if (decision.action === "clear_rejected") {
           setWorking(false);
           setBusy(false);
           clearActiveIdentity();
           if (pendingEl) pendingEl.classList.remove("chat-pending");
-          appendBubble({
-            role: "assistant",
-            content:
-              "CHAT_REQUEST_BIND_CONFLICT — this request id is already bound to different input. No action was executed.",
-            error: true,
-          });
-          return;
-        }
-        if (res.status === 400 || res.status === 401 || res.status === 403) {
-          setWorking(false);
-          setBusy(false);
-          clearActiveIdentity();
-          if (pendingEl) pendingEl.classList.remove("chat-pending");
-          appendBubble({
-            role: "assistant",
-            content:
-              (data && (data.error || data.detail)) ||
-              "Chat request rejected before claim/execution. No fabricated reply.",
-            error: true,
-          });
+          if (res.status === 409) {
+            appendBubble({
+              role: "assistant",
+              content:
+                "CHAT_REQUEST_BIND_CONFLICT — this request id is already bound to different input. No action was executed.",
+              error: true,
+            });
+          } else {
+            appendBubble({
+              role: "assistant",
+              content:
+                (data && (data.error || data.detail)) ||
+                "Chat request rejected before claim/execution. No fabricated reply.",
+              error: true,
+            });
+          }
           return;
         }
 
-        // Ambiguous 5xx / lost body after POST — keep SAME id, observe.
-        if (isAmbiguousTransportFailure(null, res, data)) {
-          rememberActiveIdentity(clientRequestId, activeRequestId, "RUNNING");
+        if (
+          decision.action === "observe_ambiguous" ||
+          decision.action === "poll_status"
+        ) {
+          rememberActiveIdentity(
+            clientRequestId,
+            (data && data.requestId) || activeRequestId,
+            (data && data.state) || "RUNNING",
+          );
           setWorking(true, "Rick is still working…");
-          pollUntilTerminal(clientRequestId, pendingEl, csrf);
+          pollUntilTerminal(
+            decision.requestKey || clientRequestId,
+            pendingEl,
+            csrf,
+          );
           return;
         }
 
@@ -688,16 +808,6 @@
             data.requestId,
             data.state || null,
           );
-        }
-
-        // Still running (or lost response while server works): poll SAME id.
-        if (
-          data &&
-          (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")
-        ) {
-          const key = data.requestId || data.clientRequestId || clientRequestId;
-          pollUntilTerminal(key, pendingEl, csrf);
-          return;
         }
 
         renderTerminalFromData(data, pendingEl);
