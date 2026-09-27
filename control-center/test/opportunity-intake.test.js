@@ -1,0 +1,542 @@
+/**
+ * Roadmap Item #7 — Opportunity Intake acceptance tests (A1–A36).
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  existsSync,
+  readdirSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { DatabaseSync } from "node:sqlite";
+import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
+import { runMigrations, closeDb } from "../lib/db.js";
+import { listManagedTasks } from "../lib/task-mgmt.js";
+import {
+  BUSINESS_OPERATIONS_GATE,
+  BUSINESS_OPERATIONS_GATE_STATE,
+} from "../lib/bog-gate-state.js";
+import { LOCAL_ACTIONS_WALLS } from "../lib/local-actions/index.js";
+import { LOCAL_DIAGNOSTICS_WALLS } from "../lib/local-diagnostics/index.js";
+import { classifyControlCenterTestVerdict } from "../lib/local-actions/test-verdict.js";
+import {
+  OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY,
+  OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY,
+  CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY,
+  LIVE_SPEND_EXECUTION,
+  LIVE_PUBLISH_EXECUTION,
+  OPPORTUNITY_CANONICAL_STORE,
+  EXACT_DUPLICATE_OPPORTUNITY_CREATED,
+  INTAKE_DESCRIPTION_MAX,
+  INTAKE_TITLE_MAX,
+  INTAKE_SOURCE_MAX,
+  INTAKE_NOTES_MAX,
+  createOpportunityIntake,
+  listOpportunities,
+  getOpportunityDetail,
+  runOpportunityScan,
+  setOpportunityDisposition,
+  createTaskFromOpportunity,
+  tryOpportunityChatAnswer,
+} from "../lib/opportunity-engine.js";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ENGINE_URL = pathToFileURL(
+  path.join(ROOT, "lib/opportunity-engine.js"),
+).href;
+
+async function withTempRickRootAsync(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cc-intake-"));
+  const rickRoot = path.join(dir, "rick");
+  mkdirSync(path.join(rickRoot, ".hermes", "memory"), { recursive: true });
+  const prevRick = process.env.RICK_ROOT;
+  const prevData = process.env.CONTROL_CENTER_DATA_DIR;
+  process.env.RICK_ROOT = rickRoot;
+  process.env.CONTROL_CENTER_DATA_DIR = dir;
+  closeDb();
+  runMigrations();
+  try {
+    return await fn({ dir, rickRoot });
+  } finally {
+    closeDb();
+    if (prevRick === undefined) delete process.env.RICK_ROOT;
+    else process.env.RICK_ROOT = prevRick;
+    if (prevData === undefined) delete process.env.CONTROL_CENTER_DATA_DIR;
+    else process.env.CONTROL_CENTER_DATA_DIR = prevData;
+  }
+}
+
+function withTempRickRoot(fn) {
+  const dir = mkdtempSync(path.join(tmpdir(), "cc-intake-"));
+  const rickRoot = path.join(dir, "rick");
+  mkdirSync(path.join(rickRoot, ".hermes", "memory"), { recursive: true });
+  const prevRick = process.env.RICK_ROOT;
+  const prevData = process.env.CONTROL_CENTER_DATA_DIR;
+  process.env.RICK_ROOT = rickRoot;
+  process.env.CONTROL_CENTER_DATA_DIR = dir;
+  closeDb();
+  runMigrations();
+  try {
+    return fn({ dir, rickRoot });
+  } finally {
+    closeDb();
+    if (prevRick === undefined) delete process.env.RICK_ROOT;
+    else process.env.RICK_ROOT = prevRick;
+    if (prevData === undefined) delete process.env.CONTROL_CENTER_DATA_DIR;
+    else process.env.CONTROL_CENTER_DATA_DIR = prevData;
+  }
+}
+
+function readCanon(rickRoot) {
+  const p = path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json");
+  if (!existsSync(p)) return { version: 1, projects: [] };
+  return JSON.parse(readFileSync(p, "utf8"));
+}
+
+function countOpProjects(rickRoot) {
+  return (readCanon(rickRoot).projects || []).length;
+}
+
+function runIntakeInWorker(rickRoot, dataDir, fields) {
+  const source = `
+    import { parentPort, workerData } from "node:worker_threads";
+    process.env.RICK_ROOT = workerData.rickRoot;
+    process.env.CONTROL_CENTER_DATA_DIR = workerData.dataDir;
+    const mod = await import(${JSON.stringify(ENGINE_URL)});
+    try {
+      const result = mod.createOpportunityIntake(workerData.fields);
+      parentPort.postMessage({ ok: true, result });
+    } catch (e) {
+      parentPort.postMessage({
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    }
+  `;
+  return new Promise((resolve, reject) => {
+    const w = new Worker(source, {
+      eval: true,
+      type: "module",
+      workerData: { rickRoot, dataDir, fields },
+    });
+    w.on("message", (msg) => resolve(msg));
+    w.on("error", reject);
+    w.on("exit", (code) => {
+      if (code !== 0) reject(new Error(`intake worker exit ${code}`));
+    });
+  });
+}
+
+describe("Item #7 Opportunity Intake (A1–A36)", () => {
+  it("A29–A35: authority / roadmap / shell walls", () => {
+    assert.equal(OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY, false);
+    assert.equal(OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY, false);
+    assert.equal(CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY, false);
+    assert.equal(LIVE_SPEND_EXECUTION, false);
+    assert.equal(LIVE_PUBLISH_EXECUTION, false);
+    assert.equal(OPPORTUNITY_CANONICAL_STORE, "ONE");
+    assert.equal(EXACT_DUPLICATE_OPPORTUNITY_CREATED, false);
+    assert.equal(BUSINESS_OPERATIONS_GATE_STATE, "CLOSED");
+    assert.equal(BUSINESS_OPERATIONS_GATE, true);
+    assert.equal(LOCAL_ACTIONS_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
+    assert.equal(
+      LOCAL_DIAGNOSTICS_WALLS.LIVE_AUTHORITY_DECISION_D,
+      "NOT_AUTHORIZED",
+    );
+
+    const engineSrc = readFileSync(
+      path.join(ROOT, "lib/opportunity-engine.js"),
+      "utf8",
+    );
+    const serverSrc = readFileSync(path.join(ROOT, "server.js"), "utf8");
+    assert.match(engineSrc, /createOpportunityIntake/);
+    assert.doesNotMatch(
+      engineSrc,
+      /child_process|spawn\(|exec\(|powershell|PowerShell/,
+    );
+    assert.match(serverSrc, /\/opportunities\/intake/);
+    assert.doesNotMatch(
+      serverSrc.slice(serverSrc.indexOf("/opportunities/intake")),
+      /spawn\(|execFile\(|powershell/i,
+    );
+    // Items 4/10/11 not started by this slice — no standing-scope / night-shift merge hooks in intake.
+    assert.doesNotMatch(engineSrc, /ROADMAP_ITEM_4|standing.?scope|NIGHT_SHIFT_AUTONOMOUS_MERGE/);
+  });
+
+  it("A1–A4/A16–A17/A19–A23: valid intake persists NEW IDEA_ONLY; no task/research/side effects", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      const beforeTasks = listManagedTasks().length;
+      const xss = `Build <script>alert(1)</script> YouTube & "AI" channel`;
+      const result = createOpportunityIntake({
+        description: xss,
+        title: "Local AI YT",
+        source: "michael",
+        notes: "secret-looking-note-should-not-audit-full",
+        category: "video",
+        priority: "high",
+      });
+      assert.equal(result.created, true);
+      assert.equal(result.duplicate, false);
+      assert.ok(result.opportunityId.startsWith("op_"));
+      assert.equal(result.stage, "scan");
+      assert.equal(result.researchStatus, "IDEA_ONLY");
+      assert.equal(result.disposition, "NEW");
+
+      const rows = listOpportunities("NEW");
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].id, result.opportunityId);
+      assert.equal(rows[0].disposition, "NEW");
+      assert.equal(rows[0].title, "Local AI YT");
+
+      const detail = getOpportunityDetail(result.opportunityId);
+      assert.equal(detail.stage, "scan");
+      assert.equal(detail.status, "IDEA_ONLY");
+      assert.equal(detail.disposition, "NEW");
+      assert.equal(detail.seedQuestion, xss);
+      assert.equal(detail.intake.mode, "manual_form");
+      assert.equal(detail.intake.title, "Local AI YT");
+      assert.equal(detail.intake.source, "michael");
+      assert.equal(detail.intake.notes, "secret-looking-note-should-not-audit-full");
+      assert.equal(detail.intake.priority, "high");
+      assert.equal(detail.intake.category, "video");
+      assert.equal(detail.candidates.length, 0);
+      assert.equal(detail.evidence.length, 0);
+
+      // A16/A17 reload from disk
+      const disk = readCanon(rickRoot);
+      assert.equal(disk.projects.length, 1);
+      assert.equal(disk.projects[0].intake.mode, "manual_form");
+      assert.equal(disk.projects[0].seedQuestion, xss);
+      assert.equal(disk.projects[0].researchStatus, "IDEA_ONLY");
+      assert.equal(disk.projects[0].stage, "scan");
+      assert.equal(Object.keys(disk.projects[0].candidates || {}).length, 0);
+
+      assert.equal(listManagedTasks().length, beforeTasks);
+      assert.equal(countOpProjects(rickRoot), 1);
+    });
+  });
+
+  it("A5–A7: missing description / invalid priority / oversized fields reject with zero create", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      assert.throws(() => createOpportunityIntake({}), /description required/);
+      assert.throws(
+        () => createOpportunityIntake({ description: "   " }),
+        /description required/,
+      );
+      assert.throws(
+        () =>
+          createOpportunityIntake({
+            description: "ok idea",
+            priority: "urgent",
+          }),
+        /priority must be low, normal, or high/,
+      );
+      assert.throws(
+        () =>
+          createOpportunityIntake({
+            description: "x".repeat(INTAKE_DESCRIPTION_MAX + 1),
+          }),
+        /description exceeds/,
+      );
+      assert.throws(
+        () =>
+          createOpportunityIntake({
+            description: "ok",
+            title: "t".repeat(INTAKE_TITLE_MAX + 1),
+          }),
+        /title exceeds/,
+      );
+      assert.throws(
+        () =>
+          createOpportunityIntake({
+            description: "ok",
+            source: "s".repeat(INTAKE_SOURCE_MAX + 1),
+          }),
+        /source exceeds/,
+      );
+      assert.throws(
+        () =>
+          createOpportunityIntake({
+            description: "ok",
+            notes: "n".repeat(INTAKE_NOTES_MAX + 1),
+          }),
+        /notes exceeds/,
+      );
+      assert.equal(countOpProjects(rickRoot), 0);
+      assert.equal(listOpportunities("ALL").length, 0);
+    });
+  });
+
+  it("A8: raw XSS persists; render escapes", async () => {
+    await withTestServer(async ({ base }) => {
+      const { cookie } = await login(base);
+      const page = await httpRequest(base, "GET", "/opportunities", {
+        headers: { cookie },
+      });
+      const csrf = extractCsrf(page.body);
+      const payload = `<img src=x onerror=alert(1)> & <b>bold</b>`;
+      const title = `<script>title</script>`;
+      const ok = await httpRequest(base, "POST", "/opportunities/intake", {
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: `csrf=${encodeURIComponent(csrf)}&description=${encodeURIComponent(payload)}&title=${encodeURIComponent(title)}&notes=${encodeURIComponent("notes <script>x</script>")}`,
+      });
+      assert.equal(ok.status, 200);
+      assert.doesNotMatch(ok.body, /<script>title<\/script>/);
+      assert.match(ok.body, /&lt;script&gt;title&lt;\/script&gt;/);
+
+      const idMatch = ok.body.match(/Added (op_[A-Za-z0-9_]+)/);
+      assert.ok(idMatch);
+      const detail = await httpRequest(
+        base,
+        "GET",
+        `/opportunities/${encodeURIComponent(idMatch[1])}`,
+        { headers: { cookie } },
+      );
+      assert.equal(detail.status, 200);
+      assert.doesNotMatch(detail.body, /onerror=alert\(1\)>/);
+      assert.match(detail.body, /&lt;img src=x onerror=alert\(1\)&gt;/);
+
+      // Raw persistence (not HTML-escaped in store)
+      const rickRoot = process.env.RICK_ROOT;
+      // Server uses its own RICK_ROOT; re-fetch detail API fields via page seed text escaped.
+      assert.match(detail.body, /&amp;/);
+    });
+  });
+
+  it("A8b: engine persists raw XSS text without pre-escape", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      const payload = `<img src=x onerror=alert(1)> & <b>bold</b>`;
+      const r = createOpportunityIntake({
+        description: payload,
+        title: `<script>title</script>`,
+      });
+      const disk = readCanon(rickRoot);
+      assert.equal(disk.projects[0].seedQuestion, payload);
+      assert.equal(disk.projects[0].intake.title, `<script>title</script>`);
+      assert.equal(getOpportunityDetail(r.opportunityId).seedQuestion, payload);
+    });
+  });
+
+  it("A9–A10/A24: auth + CSRF required; OPPORTUNITY_INTAKE audit without full notes", async () => {
+    await withTestServer(async ({ base, dataDir }) => {
+      const bare = await httpRequest(base, "POST", "/opportunities/intake", {
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "description=noauth",
+      });
+      assert.ok(bare.status === 302 || bare.status === 401 || bare.status === 403);
+      if (bare.status === 302) {
+        assert.match(String(bare.headers.location || ""), /login/i);
+      }
+
+      const { cookie } = await login(base);
+      const page = await httpRequest(base, "GET", "/opportunities", {
+        headers: { cookie },
+      });
+      assert.match(page.body, /Add Opportunity/);
+      assert.match(page.body, /Saved for later analysis/);
+      assert.match(page.body, /Add to queue/);
+      assert.match(page.body, /Run opportunity scan/);
+
+      const badCsrf = await httpRequest(base, "POST", "/opportunities/intake", {
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: `csrf=wrong&description=${encodeURIComponent("csrf fail intake")}`,
+      });
+      assert.ok(
+        badCsrf.status === 403 ||
+          badCsrf.status === 400 ||
+          /csrf|forbidden|invalid/i.test(badCsrf.body),
+      );
+
+      const csrf = extractCsrf(page.body);
+      const notes = "FULL_SECRET_NOTE_VALUE_SHOULD_NOT_APPEAR_IN_AUDIT";
+      const ok = await httpRequest(base, "POST", "/opportunities/intake", {
+        headers: {
+          cookie,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: `csrf=${encodeURIComponent(csrf)}&description=${encodeURIComponent("http intake durable idea")}&notes=${encodeURIComponent(notes)}&priority=normal`,
+      });
+      assert.equal(ok.status, 200);
+      assert.match(ok.body, /Added op_/);
+      assert.match(ok.body, /NEW/);
+      assert.doesNotMatch(ok.body, /FULL_SECRET_NOTE_VALUE_SHOULD_NOT_APPEAR_IN_AUDIT/);
+
+      // Read server process audit DB (child server owns dataDir/app.db).
+      const db = new DatabaseSync(path.join(dataDir, "app.db"), { readOnly: true });
+      try {
+        const audits = db
+          .prepare(
+            "SELECT action, target, detail FROM audit_events WHERE action = ? ORDER BY id DESC LIMIT 5",
+          )
+          .all("OPPORTUNITY_INTAKE");
+        assert.ok(audits.length >= 1);
+        assert.ok(String(audits[0].target || "").startsWith("op_"));
+        assert.doesNotMatch(String(audits[0].detail || ""), /FULL_SECRET_NOTE/);
+        assert.equal(String(audits[0].detail || "").includes(notes), false);
+      } finally {
+        db.close();
+      }
+    });
+  });
+
+  it("A11/A13: sequential identical double-submit → one record; returns existing id", () => {
+    withTempRickRoot(() => {
+      const desc = "identical sequential intake seed for dedupe";
+      const a = createOpportunityIntake({ description: desc, category: "apps" });
+      const b = createOpportunityIntake({ description: desc, category: "apps" });
+      assert.equal(a.created, true);
+      assert.equal(b.created, false);
+      assert.equal(b.duplicate, true);
+      assert.equal(b.opportunityId, a.opportunityId);
+      assert.equal(listOpportunities("ALL").length, 1);
+    });
+  });
+
+  it("A12: near-simultaneous identical submissions create one record", async () => {
+    await withTempRickRootAsync(async ({ rickRoot, dir }) => {
+      closeDb();
+      runMigrations();
+      const fields = {
+        description: "concurrent intake race seed unique-xyz",
+        category: "other",
+        priority: "normal",
+      };
+      const [w1, w2] = await Promise.all([
+        runIntakeInWorker(rickRoot, dir, fields),
+        runIntakeInWorker(rickRoot, dir, fields),
+      ]);
+      assert.equal(w1.ok, true, w1.error || "worker1");
+      assert.equal(w2.ok, true, w2.error || "worker2");
+      const created = [w1.result, w2.result].filter((r) => r.created);
+      const dups = [w1.result, w2.result].filter((r) => r.duplicate);
+      assert.equal(created.length, 1);
+      assert.equal(dups.length, 1);
+      assert.equal(w1.result.opportunityId, w2.result.opportunityId);
+      assert.equal(countOpProjects(rickRoot), 1);
+    });
+  });
+
+  it("A14/A15: rejected/parked duplicates are not silently reopened", () => {
+    withTempRickRoot(() => {
+      const desc = "do not reopen rejected or parked intake";
+      const first = createOpportunityIntake({ description: desc });
+      setOpportunityDisposition(first.opportunityId, "REJECTED");
+      assert.equal(getOpportunityDetail(first.opportunityId).disposition, "REJECTED");
+      const again = createOpportunityIntake({ description: desc });
+      assert.equal(again.created, false);
+      assert.equal(again.duplicate, true);
+      assert.equal(again.rejected, true);
+      assert.equal(again.reopened, false);
+      assert.equal(getOpportunityDetail(first.opportunityId).disposition, "REJECTED");
+      assert.equal(getOpportunityDetail(first.opportunityId).status, "REJECTED");
+
+      const parkedDesc = "parked intake must stay parked on duplicate";
+      const p = createOpportunityIntake({ description: parkedDesc });
+      setOpportunityDisposition(p.opportunityId, "PARKED");
+      assert.equal(getOpportunityDetail(p.opportunityId).disposition, "PARKED");
+      const p2 = createOpportunityIntake({ description: parkedDesc });
+      assert.equal(p2.created, false);
+      assert.equal(p2.parked, true);
+      assert.equal(p2.reopened, false);
+      assert.equal(getOpportunityDetail(p.opportunityId).disposition, "PARKED");
+      assert.ok(getOpportunityDetail(p.opportunityId).intake);
+    });
+  });
+
+  it("A18: intake metadata survives scan update + disposition write paths", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      const r = createOpportunityIntake({
+        description: "preserve intake across writers",
+        title: "Keep Me",
+        source: "form",
+        notes: "meta-notes",
+        category: "ai_services",
+        priority: "low",
+      });
+      // Scan of a different seed must not strip the first project's intake.
+      runOpportunityScan({
+        seedQuestion: "unrelated scan seed for other opportunity",
+        lane: "other",
+      });
+      let d = getOpportunityDetail(r.opportunityId);
+      assert.equal(d.intake.title, "Keep Me");
+      assert.equal(d.intake.notes, "meta-notes");
+
+      // Disposition mutates same object under lock — intake must remain.
+      setOpportunityDisposition(r.opportunityId, "PARKED");
+      d = getOpportunityDetail(r.opportunityId);
+      assert.equal(d.disposition, "PARKED");
+      assert.equal(d.intake.title, "Keep Me");
+      assert.equal(d.intake.source, "form");
+      assert.equal(d.intake.priority, "low");
+
+      const disk = readCanon(rickRoot).projects.find((p) => p.id === r.opportunityId);
+      assert.equal(disk.intake.mode, "manual_form");
+      assert.equal(disk.intake.title, "Keep Me");
+    });
+  });
+
+  it("A20–A22/A25–A28: no lact/CHAT_SEND; scan/disposition/task/chat still work", () => {
+    withTempRickRoot(({ dir }) => {
+      createOpportunityIntake({
+        description: "side-effect free intake check",
+      });
+      // No lact_* files under data dir from intake.
+      const walk = (root) => {
+        const out = [];
+        if (!existsSync(root)) return out;
+        for (const name of readdirSync(root, { withFileTypes: true })) {
+          const full = path.join(root, name.name);
+          if (name.isDirectory()) out.push(...walk(full));
+          else out.push(full);
+        }
+        return out;
+      };
+      const lactish = walk(dir).filter((f) => /lact_/i.test(path.basename(f)));
+      assert.equal(lactish.length, 0);
+
+      const receipt = runOpportunityScan({
+        seedQuestion: "phase9 scan still works after intake",
+        lane: "content",
+      });
+      assert.equal(receipt.OPPORTUNITIES_NEW, 1);
+
+      const scanId = listOpportunities("ALL").find((r) =>
+        /phase9 scan still works/.test(r.title),
+      ).id;
+      setOpportunityDisposition(scanId, "REJECTED");
+      assert.equal(getOpportunityDetail(scanId).disposition, "REJECTED");
+
+      const intakeId = listOpportunities("ALL").find((r) =>
+        /side-effect free intake/.test(r.title),
+      ).id;
+      const { task } = createTaskFromOpportunity(intakeId);
+      assert.ok(task.id);
+
+      const listed = tryOpportunityChatAnswer("show me opportunities");
+      assert.ok(listed && /Opportunities \(canonical store/i.test(listed));
+      assert.match(listed, /CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY = NO/);
+    });
+  });
+
+  it("A36: tests=0 can never report PASS", () => {
+    const r = classifyControlCenterTestVerdict({
+      processOk: true,
+      counts: { pass: 0, fail: 0, tests: 0, malformed: false },
+    });
+    assert.notEqual(r.verdict, "PASS");
+    assert.equal(r.verdict, "NO_TESTS_RAN");
+  });
+});

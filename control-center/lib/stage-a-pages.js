@@ -1553,7 +1553,7 @@ export function opportunitiesPageHtml(opts = {}) {
         .join("")
     : emptyState(
         filter === "ALL"
-          ? "No opportunities yet. Run a scan below — results are labeled HEURISTIC when live research is unavailable."
+          ? "No opportunities yet. Add one above or run a scan — scan results are labeled HEURISTIC when live research is unavailable."
           : `No opportunities match filter ${filter}.`,
       );
 
@@ -1580,6 +1580,27 @@ export function opportunitiesPageHtml(opts = {}) {
     <p class="lede">Phase 9 Opportunity Engine · discovery does not grant spend/publish · live research ${escapeHtml(live)} · HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC=${HEURISTIC_ONLY_SCAN_LABELED_HEURISTIC ? "YES" : "NO"} · LIVE_SPEND=${LIVE_SPEND_EXECUTION ? "YES" : "NO"} · LIVE_PUBLISH=${LIVE_PUBLISH_EXECUTION ? "YES" : "NO"} · discovery authority ${OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY ? "YES" : "NO"}</p>
   </header>
   ${businessSubnav("/opportunities")}
+  <section class="dash-card">
+    <h2>Add Opportunity</h2>
+    <p class="note">Saved for later analysis. Does not research, spend, publish, or start agents.</p>
+    <form method="post" action="/opportunities/intake" class="form">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <label>Description <textarea name="description" required maxlength="2000" rows="4" placeholder="e.g. Build a YouTube channel around local AI builds"></textarea></label>
+      <label>Title <input name="title" maxlength="120" placeholder="optional short title"/></label>
+      <label>Source <input name="source" maxlength="120" placeholder="optional source"/></label>
+      <label>Notes <textarea name="notes" maxlength="2000" rows="2" placeholder="optional notes"></textarea></label>
+      <label>Category / lane <input name="category" maxlength="80" placeholder="optional (books, video, apps, …)"/></label>
+      <label>Priority
+        <select name="priority">
+          <option value="normal" selected>normal</option>
+          <option value="low">low</option>
+          <option value="high">high</option>
+        </select>
+      </label>
+      <button class="primary" type="submit">Add to queue</button>
+    </form>
+    <p class="note">OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY=NO · data creation only</p>
+  </section>
   <section class="dash-card">
     <h2>Filter</h2>
     <p class="card-actions">${filterLinks}</p>
@@ -1668,6 +1689,25 @@ export function opportunityDetailPageHtml(id, opts = {}) {
     <h1>${escapeHtml(d.title)}</h1>
     <p class="lede"><span class="badge">${escapeHtml(d.disposition)}</span> · ${escapeHtml(d.status)} · stage ${escapeHtml(d.stage)} · ${escapeHtml(d.id)}</p>
   </header>
+  ${
+    d.intake
+      ? `<section class="dash-card">
+    <h2>Intake</h2>
+    ${kvTable([
+      ["Mode", d.intake.mode || "—"],
+      ["Title", d.intake.title || "—"],
+      ["Source", d.intake.source || "—"],
+      ["Notes", d.intake.notes || "—"],
+      ["Priority", d.intake.priority || "—"],
+      ["Category", d.intake.category || "—"],
+      ["Submitted", d.intake.submittedAt || "—"],
+      ["Submitted by", d.intake.submittedBy || "—"],
+      ["Description (seed)", d.seedQuestion || "—"],
+    ])}
+    <p class="note">Intake is data only — OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY=NO</p>
+  </section>`
+      : ""
+  }
   <div class="dash-grid">
     <article class="dash-card">
       <h2>Summary</h2>

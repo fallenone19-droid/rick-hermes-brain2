@@ -7,6 +7,7 @@ import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
 import { runMigrations, closeDb } from "../lib/db.js";
 import {
   OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY,
+  OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY,
   OPPORTUNITY_TOOL_BYPASSES_POLICY,
   FIXTURE_RESEARCH_PRESENTED_AS_LIVE,
   HEURISTIC_RESULT_PRESENTED_AS_LIVE_EVIDENCE,
@@ -54,6 +55,7 @@ function withTempRickRoot(fn) {
 describe("control-center Phase 9 Opportunity Engine", () => {
   it("holds Phase 9 safety constants", () => {
     assert.equal(OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY, false);
+    assert.equal(OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY, false);
     assert.equal(OPPORTUNITY_TOOL_BYPASSES_POLICY, false);
     assert.equal(FIXTURE_RESEARCH_PRESENTED_AS_LIVE, false);
     assert.equal(HEURISTIC_RESULT_PRESENTED_AS_LIVE_EVIDENCE, false);

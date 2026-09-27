@@ -219,6 +219,18 @@ export type OpportunityUserConstraints = {
   notes?: string[];
 };
 
+/** Control Center manual intake metadata — data creation only; never execution authority. */
+export type OpportunityIntakeMeta = {
+  mode: "manual_form";
+  title?: string;
+  source?: string;
+  notes?: string;
+  priority?: "low" | "normal" | "high";
+  category?: string;
+  submittedAt: string;
+  submittedBy: "michael";
+};
+
 export type OpportunityProject = {
   id: string;
   stage: OppStage;
@@ -239,6 +251,8 @@ export type OpportunityProject = {
   /** Overall research status for the project (latest evaluation). */
   researchStatus?: OpportunityResearchStatus;
   userConstraints?: OpportunityUserConstraints;
+  /** Optional CC intake blob — preserved across canonical rewrites. */
+  intake?: OpportunityIntakeMeta;
   createdAt: string;
   updatedAt: string;
 };

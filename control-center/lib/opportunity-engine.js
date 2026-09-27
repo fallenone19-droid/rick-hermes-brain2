@@ -7,9 +7,12 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
+  openSync,
+  closeSync,
+  unlinkSync,
 } from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { rickRoot } from "./env.js";
 import { recordActivity } from "./activity.js";
 import { createManagedTask } from "./task-mgmt.js";
@@ -17,6 +20,8 @@ import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { newId } from "./security.js";
 
 export const OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = false;
+/** Manual intake is data creation only — never grants execution. */
+export const OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY = false;
 export const OPPORTUNITY_TOOL_BYPASSES_POLICY = false;
 export const FIXTURE_RESEARCH_PRESENTED_AS_LIVE = false;
 export const HEURISTIC_RESULT_PRESENTED_AS_LIVE_EVIDENCE = false;
@@ -43,12 +48,65 @@ export const OPPORTUNITY_CANONICAL_STORE = "ONE";
 export const LIVE_SPEND_EXECUTION = false;
 export const LIVE_PUBLISH_EXECUTION = false;
 
+export const INTAKE_DESCRIPTION_MAX = 2000;
+export const INTAKE_TITLE_MAX = 120;
+export const INTAKE_SOURCE_MAX = 120;
+export const INTAKE_NOTES_MAX = 2000;
+export const INTAKE_LANE_MAX = 80;
+export const INTAKE_PRIORITIES = Object.freeze(["low", "normal", "high"]);
+
 function storePath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-opportunity.json");
 }
 
+function storeLockPath() {
+  return `${storePath()}.lock`;
+}
+
 function scansPath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-opportunity-scans.json");
+}
+
+function sleepSyncMs(ms) {
+  const sab = new SharedArrayBuffer(4);
+  const ia = new Int32Array(sab);
+  Atomics.wait(ia, 0, 0, ms);
+}
+
+/**
+ * Exclusive lock shared with Hermes store writers (rick-opportunity.json.lock).
+ * Required for race-safe intake dedupe.
+ */
+function withOpportunityStoreLock(fn) {
+  mkdirSync(path.dirname(storePath()), { recursive: true });
+  const started = Date.now();
+  let fd;
+  for (;;) {
+    try {
+      fd = openSync(storeLockPath(), "wx");
+      break;
+    } catch (e) {
+      if (e && e.code !== "EEXIST") throw e;
+      if (Date.now() - started > 8000) {
+        throw new Error("opportunity store lock timeout");
+      }
+      sleepSyncMs(15);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      closeSync(fd);
+    } catch {
+      /* ignore */
+    }
+    try {
+      unlinkSync(storeLockPath());
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 function loadStore() {
@@ -68,6 +126,16 @@ function saveStore(store) {
   writeFileSync(p, `${JSON.stringify(store, null, 2)}\n`, "utf8");
 }
 
+/** Load → mutate → save under exclusive lock. Preserves all project fields including intake. */
+function mutateOpportunityStore(mutator) {
+  return withOpportunityStoreLock(() => {
+    const store = loadStore();
+    const result = mutator(store);
+    saveStore(store);
+    return result;
+  });
+}
+
 function normalizeKey(title) {
   return String(title || "")
     .toLowerCase()
@@ -76,6 +144,44 @@ function normalizeKey(title) {
     .filter(Boolean)
     .sort()
     .join(" ");
+}
+
+function isParkedProject(p) {
+  return Boolean(
+    p?.dashboard?.killedIds?.length && !p?.dashboard?.topIds?.length,
+  );
+}
+
+function mintOpportunityId() {
+  return `op_${Date.now().toString(36)}_${randomBytes(4).toString("hex")}`;
+}
+
+function optionalBoundString(raw, max, fieldName) {
+  if (raw == null || raw === "") return undefined;
+  const s = String(raw).trim();
+  if (!s) return undefined;
+  if (s.length > max) {
+    throw new Error(`${fieldName} exceeds maximum length ${max}`);
+  }
+  return s;
+}
+
+function requireDescription(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) throw new Error("description required");
+  if (s.length > INTAKE_DESCRIPTION_MAX) {
+    throw new Error(`description exceeds maximum length ${INTAKE_DESCRIPTION_MAX}`);
+  }
+  return s;
+}
+
+function requirePriority(raw) {
+  if (raw == null || raw === "") return "normal";
+  const p = String(raw).trim().toLowerCase();
+  if (!INTAKE_PRIORITIES.includes(p)) {
+    throw new Error("priority must be low, normal, or high");
+  }
+  return p;
 }
 
 export function buildResearchSourceRegistry() {
@@ -204,9 +310,11 @@ export function listOpportunities(filter = "ALL") {
   const rows = projects.map((p) => {
     const top = (p.ranked || [])[0];
     const scores = p.scoresByCandidate?.[top?.candidateId];
+    const displayTitle =
+      (p.intake && p.intake.title) || p.seedQuestion;
     return {
       id: p.id,
-      title: p.seedQuestion,
+      title: displayTitle,
       lane: p.lane || "other",
       stage: p.stage,
       researchStatus: p.researchStatus || "IDEA_ONLY",
@@ -220,6 +328,8 @@ export function listOpportunities(filter = "ALL") {
       updatedAt: p.updatedAt,
       createdAt: p.createdAt,
       heuristic: (top?.scoreBasis || scores?.basis || "HEURISTIC") === "HEURISTIC",
+      hasIntake: Boolean(p.intake),
+      intakePriority: p.intake?.priority || null,
     };
   });
   if (!filter || filter === "ALL") return rows;
@@ -254,9 +364,11 @@ export function getOpportunityDetail(id) {
     freshness:
       String(e.source || "").toLowerCase().includes("fixture") ? "FIXTURE" : "UNKNOWN",
   }));
+  const displayTitle = (p.intake && p.intake.title) || p.seedQuestion;
   return {
     id: p.id,
-    title: p.seedQuestion,
+    title: displayTitle,
+    seedQuestion: p.seedQuestion,
     lane: p.lane || "other",
     stage: p.stage,
     status: p.researchStatus || "IDEA_ONLY",
@@ -314,6 +426,18 @@ export function getOpportunityDetail(id) {
     candidates: p.candidates || [],
     ranked: p.ranked || [],
     researchLinks: p.researchLinks || [],
+    intake: p.intake
+      ? {
+          mode: p.intake.mode,
+          title: p.intake.title || null,
+          source: p.intake.source || null,
+          notes: p.intake.notes || null,
+          priority: p.intake.priority || null,
+          category: p.intake.category || p.lane || null,
+          submittedAt: p.intake.submittedAt || null,
+          submittedBy: p.intake.submittedBy || null,
+        }
+      : null,
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     fingerprint: createHash("sha256")
@@ -358,7 +482,6 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
     throw new Error("OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY must be NO");
   }
   const started = new Date().toISOString();
-  const store = loadStore();
   const registry = buildResearchSourceRegistry();
   const live = liveResearchStatus();
   const heuristicOnly = live === "UNAVAILABLE";
@@ -368,64 +491,68 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
 
   if (seedQuestion && String(seedQuestion).trim()) {
     const key = normalizeKey(seedQuestion);
-    const existing = store.projects.find(
-      (p) => normalizeKey(p.seedQuestion) === key && (p.lane || "") === (lane || ""),
-    );
-    if (existing) {
-      if (existing.researchStatus === "REJECTED") {
-        duplicates += 1;
-        recordActivity({
-          kind: "opportunity_duplicate_suppressed",
-          summary: `Rejected opportunity not re-promoted without new evidence: ${existing.id}`,
-          detail: { id: existing.id },
-        });
+    const laneKey = lane || "";
+    mutateOpportunityStore((store) => {
+      const existing = store.projects.find(
+        (p) =>
+          normalizeKey(p.seedQuestion) === key && (p.lane || "") === laneKey,
+      );
+      if (existing) {
+        if (existing.researchStatus === "REJECTED") {
+          duplicates += 1;
+          recordActivity({
+            kind: "opportunity_duplicate_suppressed",
+            summary: `Rejected opportunity not re-promoted without new evidence: ${existing.id}`,
+            detail: { id: existing.id },
+          });
+        } else {
+          duplicates += 1;
+          existing.updatedAt = new Date().toISOString();
+          updated += 1;
+          recordActivity({
+            kind: "opportunity_updated",
+            summary: `Opportunity scan updated existing ${existing.id}`,
+            detail: { id: existing.id },
+          });
+        }
       } else {
-        duplicates += 1;
-        existing.updatedAt = new Date().toISOString();
-        updated += 1;
+        const now = new Date().toISOString();
+        const id = mintOpportunityId();
+        store.projects.push({
+          id,
+          stage: "scan",
+          seedQuestion: String(seedQuestion).trim(),
+          lane: lane || undefined,
+          researchStatus: "IDEA_ONLY",
+          candidates: [
+            {
+              id: `cand_${Date.now().toString(36)}`,
+              title: String(seedQuestion).trim().slice(0, 120),
+              lane: lane || "other",
+              thesis: "CC-local heuristic candidate — not live-validated",
+              whyNotRandomList:
+                "Seeded from Control Center scan with labeled HEURISTIC basis",
+            },
+          ],
+          evidence: [
+            {
+              id: `ev_${Date.now().toString(36)}`,
+              claim: "Control Center / fixture context only — not live market proof",
+              source: "phase9_fixture_templates",
+              credibility: "low",
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        });
+        created += 1;
         recordActivity({
-          kind: "opportunity_updated",
-          summary: `Opportunity scan updated existing ${existing.id}`,
-          detail: { id: existing.id },
+          kind: "opportunity_discovered",
+          summary: `Opportunity discovered (HEURISTIC): ${id}`,
+          detail: { id },
         });
       }
-    } else {
-      const now = new Date().toISOString();
-      const id = `op_${Date.now().toString(36)}`;
-      store.projects.push({
-        id,
-        stage: "scan",
-        seedQuestion: String(seedQuestion).trim(),
-        lane: lane || undefined,
-        researchStatus: "IDEA_ONLY",
-        candidates: [
-          {
-            id: `cand_${Date.now().toString(36)}`,
-            title: String(seedQuestion).trim().slice(0, 120),
-            lane: lane || "other",
-            thesis: "CC-local heuristic candidate — not live-validated",
-            whyNotRandomList: "Seeded from Control Center scan with labeled HEURISTIC basis",
-          },
-        ],
-        evidence: [
-          {
-            id: `ev_${Date.now().toString(36)}`,
-            claim: "Control Center / fixture context only — not live market proof",
-            source: "phase9_fixture_templates",
-            credibility: "low",
-          },
-        ],
-        createdAt: now,
-        updatedAt: now,
-      });
-      created += 1;
-      recordActivity({
-        kind: "opportunity_discovered",
-        summary: `Opportunity discovered (HEURISTIC): ${id}`,
-        detail: { id },
-      });
-    }
-    saveStore(store);
+    });
   }
 
   const receipt = {
@@ -474,6 +601,129 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
 }
 
 /**
+ * Manual opportunity intake — durable data create only.
+ * No research, agents, tasks, spend, publish, or heuristic candidate/evidence fabrication.
+ *
+ * @param {{
+ *   description: string,
+ *   title?: string,
+ *   source?: string,
+ *   notes?: string,
+ *   category?: string,
+ *   lane?: string,
+ *   priority?: string,
+ * }} fields
+ */
+export function createOpportunityIntake(fields = {}) {
+  if (OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY) {
+    throw new Error("OPPORTUNITY_INTAKE_GRANTS_EXECUTION_AUTHORITY must be NO");
+  }
+  if (OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY) {
+    throw new Error("OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY must be NO");
+  }
+
+  const description = requireDescription(fields.description);
+  const title = optionalBoundString(fields.title, INTAKE_TITLE_MAX, "title");
+  const source = optionalBoundString(fields.source, INTAKE_SOURCE_MAX, "source");
+  const notes = optionalBoundString(fields.notes, INTAKE_NOTES_MAX, "notes");
+  const categoryOrLane = optionalBoundString(
+    fields.category ?? fields.lane,
+    INTAKE_LANE_MAX,
+    "category",
+  );
+  const priority = requirePriority(fields.priority);
+  const key = normalizeKey(description);
+  const laneKey = categoryOrLane || "";
+
+  const result = mutateOpportunityStore((store) => {
+    const existing = store.projects.find(
+      (p) =>
+        normalizeKey(p.seedQuestion) === key && (p.lane || "") === laneKey,
+    );
+    if (existing) {
+      const parked = isParkedProject(existing);
+      const rejected = existing.researchStatus === "REJECTED";
+      // Never silently reopen REJECTED or PARKED.
+      return {
+        created: false,
+        duplicate: true,
+        reopened: false,
+        rejected,
+        parked,
+        opportunityId: existing.id,
+        stage: existing.stage,
+        researchStatus: existing.researchStatus || "IDEA_ONLY",
+        disposition: disposition(existing),
+      };
+    }
+
+    const now = new Date().toISOString();
+    const id = mintOpportunityId();
+    const project = {
+      id,
+      stage: "scan",
+      seedQuestion: description,
+      lane: categoryOrLane || undefined,
+      researchStatus: "IDEA_ONLY",
+      // No candidates / evidence — intake is data only.
+      intake: {
+        mode: "manual_form",
+        ...(title ? { title } : {}),
+        ...(source ? { source } : {}),
+        ...(notes ? { notes } : {}),
+        priority,
+        ...(categoryOrLane ? { category: categoryOrLane } : {}),
+        submittedAt: now,
+        submittedBy: "michael",
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.projects.push(project);
+    return {
+      created: true,
+      duplicate: false,
+      reopened: false,
+      rejected: false,
+      parked: false,
+      opportunityId: id,
+      stage: "scan",
+      researchStatus: "IDEA_ONLY",
+      disposition: "NEW",
+    };
+  });
+
+  if (result.created) {
+    try {
+      recordActivity({
+        kind: "opportunity_intake",
+        summary: `Opportunity intake created ${result.opportunityId}`,
+        detail: { opportunityId: result.opportunityId, created: true },
+      });
+    } catch {
+      /* activity is best-effort; intake already durable */
+    }
+  } else {
+    try {
+      recordActivity({
+        kind: "opportunity_intake_duplicate",
+        summary: `Opportunity intake duplicate suppressed → ${result.opportunityId}`,
+        detail: {
+          opportunityId: result.opportunityId,
+          duplicate: true,
+          rejected: result.rejected,
+          parked: result.parked,
+        },
+      });
+    } catch {
+      /* activity is best-effort; intake already durable */
+    }
+  }
+
+  return result;
+}
+
+/**
  * Convert opportunity → canonical CC task (no second task store).
  */
 export function createTaskFromOpportunity(opportunityId, tenantOpts = {}) {
@@ -512,37 +762,37 @@ export function createTaskFromOpportunity(opportunityId, tenantOpts = {}) {
 }
 
 export function setOpportunityDisposition(opportunityId, disposition) {
-  const store = loadStore();
-  const p = store.projects.find((x) => x.id === opportunityId);
-  if (!p) throw new Error("opportunity not found");
-  const d = String(disposition || "").toUpperCase();
-  if (d === "REJECTED") {
-    p.researchStatus = "REJECTED";
-  } else if (d === "PARKED") {
-    p.dashboard = {
-      topIds: p.dashboard?.topIds || [],
-      watchIds: p.dashboard?.watchIds || [],
-      killedIds: [...new Set([...(p.dashboard?.killedIds || []), p.id])],
-      summary: "Parked by Michael from Control Center",
-    };
-  } else if (d === "REOPEN_FOR_REVIEW") {
-    if (p.researchStatus === "REJECTED") {
-      // Only allow reopen when caller asserts new evidence via note in activity
-      p.researchStatus = "RESEARCH_PLANNED";
-      p.stage = "scan";
+  mutateOpportunityStore((store) => {
+    const p = store.projects.find((x) => x.id === opportunityId);
+    if (!p) throw new Error("opportunity not found");
+    const d = String(disposition || "").toUpperCase();
+    if (d === "REJECTED") {
+      p.researchStatus = "REJECTED";
+    } else if (d === "PARKED") {
+      p.dashboard = {
+        topIds: p.dashboard?.topIds || [],
+        watchIds: p.dashboard?.watchIds || [],
+        killedIds: [...new Set([...(p.dashboard?.killedIds || []), p.id])],
+        summary: "Parked by Michael from Control Center",
+      };
+    } else if (d === "REOPEN_FOR_REVIEW") {
+      if (p.researchStatus === "REJECTED") {
+        // Only allow reopen when caller asserts new evidence via note in activity
+        p.researchStatus = "RESEARCH_PLANNED";
+        p.stage = "scan";
+      }
     }
-  }
-  p.updatedAt = new Date().toISOString();
-  saveStore(store);
-  recordActivity({
-    kind:
-      d === "REJECTED"
-        ? "opportunity_rejected"
-        : d === "PARKED"
-          ? "opportunity_parked"
-          : "opportunity_updated",
-    summary: `Opportunity ${opportunityId} disposition → ${d}`,
-    detail: { opportunityId, disposition: d },
+    p.updatedAt = new Date().toISOString();
+    recordActivity({
+      kind:
+        d === "REJECTED"
+          ? "opportunity_rejected"
+          : d === "PARKED"
+            ? "opportunity_parked"
+            : "opportunity_updated",
+      summary: `Opportunity ${opportunityId} disposition → ${d}`,
+      detail: { opportunityId, disposition: d },
+    });
   });
   return getOpportunityDetail(opportunityId);
 }

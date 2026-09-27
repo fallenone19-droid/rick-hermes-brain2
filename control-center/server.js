@@ -161,6 +161,7 @@ import {
 } from "./lib/reporting-engine.js";
 import {
   runOpportunityScan,
+  createOpportunityIntake,
   createTaskFromOpportunity,
   setOpportunityDisposition,
 } from "./lib/opportunity-engine.js";
@@ -1695,9 +1696,47 @@ const server = http.createServer(async (req, res) => {
   if (p === "/opportunities" && method === "GET") return opportunitiesPage(req, res);
   if (p.startsWith("/opportunities/") && method === "GET") {
     const id = decodeURIComponent(p.slice("/opportunities/".length).split("/")[0] || "");
-    if (id && id !== "scan" && id !== "task" && id !== "disposition") {
+    if (
+      id &&
+      id !== "scan" &&
+      id !== "task" &&
+      id !== "disposition" &&
+      id !== "intake"
+    ) {
       return opportunityDetailPage(req, res, id);
     }
+  }
+  if (p === "/opportunities/intake" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    try {
+      const result = createOpportunityIntake({
+        description: body.description,
+        title: body.title,
+        source: body.source,
+        notes: body.notes,
+        category: body.category || body.lane,
+        priority: body.priority,
+      });
+      writeAudit({
+        actor: "michael",
+        action: "OPPORTUNITY_INTAKE",
+        target: result.opportunityId,
+        detail: result.created
+          ? `created=1 disposition=${result.disposition}`
+          : `duplicate=1 rejected=${result.rejected ? 1 : 0} parked=${result.parked ? 1 : 0}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const flash = result.created
+        ? `Added ${result.opportunityId} to queue (NEW · IDEA_ONLY). Saved for later analysis — no research/agents started.`
+        : `Already queued as ${result.opportunityId}${result.rejected ? " (REJECTED — not reopened)" : result.parked ? " (PARKED — not reopened)" : ""}`;
+      opportunitiesPage(req, res, flash);
+    } catch (e) {
+      opportunitiesPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+    }
+    return;
   }
   if (p === "/opportunities/scan" && method === "POST") {
     const body = await readBody(req);
