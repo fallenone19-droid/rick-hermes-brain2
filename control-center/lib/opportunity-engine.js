@@ -18,14 +18,24 @@ import { newId } from "./security.js";
 import {
   withOpportunityJsonLockSync,
   opportunityJsonLockPath,
+  opportunityJsonRecoveryLeasePath,
   tryRecoverStaleOpportunityJsonLock,
   tryAcquireOpportunityJsonLock,
+  tryReclaimStaleRecoveryLease,
   releaseOwnedOpportunityJsonLock,
+  releaseOwnedRecoveryLease,
   readLockPayload,
+  readRecoveryLeasePayload,
   currentLockHostId,
+  currentLockPlatform,
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
   __acquireWithPayloadWriteHookForTests as acquireWithPayloadWriteHookImpl,
+  __acquireRecoveryLeaseForTests as acquireRecoveryLeaseImpl,
+  __setRecoveryTestHooksForTests as setRecoveryTestHooksImpl,
+  __clearRecoveryTestHooksForTests as clearRecoveryTestHooksImpl,
+  __aliveProbeCountForTests as aliveProbeCountImpl,
+  __resetAliveProbeCountForTests as resetAliveProbeCountImpl,
 } from "./opportunity-json-lock.js";
 
 /** @type {typeof recordActivityImpl} */
@@ -64,7 +74,52 @@ export function __acquireWithPayloadWriteHookForTests(owner, writeHook) {
   return acquireWithPayloadWriteHookImpl(storePath(), owner, writeHook);
 }
 
-export { OPPORTUNITY_JSON_LOCK_STALE_MS, LOCK_PID_NAMESPACE_STATUS, currentLockHostId };
+export function __opportunityStoreRecoveryLeasePathForTests() {
+  return opportunityJsonRecoveryLeasePath(storePath());
+}
+
+export function __tryReclaimStaleRecoveryLeaseForTests(opts) {
+  return tryReclaimStaleRecoveryLease(storePath(), opts);
+}
+
+export function __acquireRecoveryLeaseForTests(owner = "cc") {
+  return acquireRecoveryLeaseImpl(storePath(), owner);
+}
+
+export function __releaseOwnedRecoveryLeaseForTests(recoveryLeaseId, fd) {
+  return releaseOwnedRecoveryLease(
+    __opportunityStoreRecoveryLeasePathForTests(),
+    recoveryLeaseId,
+    fd,
+  );
+}
+
+export function __readRecoveryLeasePayloadForTests() {
+  return readRecoveryLeasePayload(__opportunityStoreRecoveryLeasePathForTests());
+}
+
+export function __setRecoveryTestHooksForTests(hooks) {
+  return setRecoveryTestHooksImpl(hooks);
+}
+
+export function __clearRecoveryTestHooksForTests() {
+  return clearRecoveryTestHooksImpl();
+}
+
+export function __aliveProbeCountForTests() {
+  return aliveProbeCountImpl();
+}
+
+export function __resetAliveProbeCountForTests() {
+  return resetAliveProbeCountImpl();
+}
+
+export {
+  OPPORTUNITY_JSON_LOCK_STALE_MS,
+  LOCK_PID_NAMESPACE_STATUS,
+  currentLockHostId,
+  currentLockPlatform,
+};
 
 export const OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = false;
 /** Manual intake is data creation only — never grants execution. */

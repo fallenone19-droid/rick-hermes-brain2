@@ -3,10 +3,12 @@
  * Payload/protocol MUST match `src/lib/rick-opportunity/opportunity-json-lock.ts`.
  *
  * Protocol:
- * - Payload: { lockId, pid, hostId, platform, acquiredAt, owner }
+ * - Primary payload: { lockId, pid, hostId, platform, acquiredAt, owner }
  * - Holder releases ONLY if pathname still contains its lockId
- * - Stale recovery uses `.lock.recovering` lease + re-read before unlink
- * - PID-dead recovery only when hostId matches this host
+ * - Stale recovery uses `.lock.recovering` lease with its own identity payload
+ * - Recovery lease reclaim is bounded (rename-aside + identity verify) — no
+ *   `.recovering.recovering` hierarchy
+ * - PID-dead recovery only when hostId AND platform match (same PID namespace)
  */
 import {
   openSync,
@@ -18,6 +20,7 @@ import {
   mkdirSync,
   statSync,
   fsyncSync,
+  renameSync,
 } from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
@@ -26,7 +29,14 @@ import os from "node:os";
 export const OPPORTUNITY_JSON_LOCK_STALE_MS = 30_000;
 export const OPPORTUNITY_JSON_LOCK_WAIT_MS = 20;
 export const OPPORTUNITY_JSON_LOCK_TIMEOUT_MS = 8_000;
-export const LOCK_PID_NAMESPACE_STATUS = "SAME_HOST_REQUIRED";
+export const OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS = 30_000;
+export const LOCK_PID_NAMESPACE_STATUS = "SAME_HOST_AND_PLATFORM_REQUIRED";
+
+/** @type {null | (() => void)} */
+let afterStaleObserveBeforeLeaseHook = null;
+/** @type {null | (() => void)} */
+let afterLeaseBeforeUnlinkHook = null;
+let aliveProbeCount = 0;
 
 export function opportunityJsonLockPath(storeFilePath) {
   return `${storeFilePath}.lock`;
@@ -40,11 +50,24 @@ export function currentLockHostId() {
   return String(os.hostname() || "unknown-host");
 }
 
+export function currentLockPlatform() {
+  return process.platform;
+}
+
+function mintId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${randomBytes(8).toString("hex")}`;
+}
+
 function mintLockId() {
-  return `lk_${Date.now().toString(36)}_${randomBytes(8).toString("hex")}`;
+  return mintId("lk");
+}
+
+function mintRecoveryLeaseId() {
+  return mintId("rl");
 }
 
 export function isProcessAlive(pid) {
+  aliveProbeCount += 1;
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -52,6 +75,38 @@ export function isProcessAlive(pid) {
   } catch (e) {
     return e && e.code === "EPERM";
   }
+}
+
+export function __aliveProbeCountForTests() {
+  return aliveProbeCount;
+}
+
+export function __resetAliveProbeCountForTests() {
+  aliveProbeCount = 0;
+}
+
+/** Test-only barriers for deterministic recovery interleaving. */
+export function __setRecoveryTestHooksForTests(hooks = {}) {
+  afterStaleObserveBeforeLeaseHook =
+    typeof hooks.afterStaleObserveBeforeLease === "function"
+      ? hooks.afterStaleObserveBeforeLease
+      : null;
+  afterLeaseBeforeUnlinkHook =
+    typeof hooks.afterLeaseBeforeUnlink === "function"
+      ? hooks.afterLeaseBeforeUnlink
+      : null;
+}
+
+export function __clearRecoveryTestHooksForTests() {
+  afterStaleObserveBeforeLeaseHook = null;
+  afterLeaseBeforeUnlinkHook = null;
+}
+
+function samePidNamespace(payload) {
+  return (
+    payload.hostId === currentLockHostId() &&
+    payload.platform === currentLockPlatform()
+  );
 }
 
 export function readLockPayload(lockFile) {
@@ -64,7 +119,31 @@ export function readLockPayload(lockFile) {
       !parsed.lockId ||
       !Number.isInteger(parsed?.pid) ||
       typeof parsed?.acquiredAt !== "string" ||
-      typeof parsed?.hostId !== "string"
+      typeof parsed?.hostId !== "string" ||
+      typeof parsed?.platform !== "string" ||
+      !parsed.platform
+    ) {
+      return { ok: false, reason: "malformed" };
+    }
+    return { ok: true, payload: parsed };
+  } catch {
+    return { ok: false, reason: "unreadable" };
+  }
+}
+
+export function readRecoveryLeasePayload(leaseFile) {
+  try {
+    const raw = readFileSync(leaseFile, "utf8").trim();
+    if (!raw) return { ok: false, reason: "empty" };
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.recoveryLeaseId !== "string" ||
+      !parsed.recoveryLeaseId ||
+      !Number.isInteger(parsed?.pid) ||
+      typeof parsed?.acquiredAt !== "string" ||
+      typeof parsed?.hostId !== "string" ||
+      typeof parsed?.platform !== "string" ||
+      !parsed.platform
     ) {
       return { ok: false, reason: "malformed" };
     }
@@ -87,7 +166,25 @@ function writeLockPayloadToFd(fd, owner, lockId) {
     lockId,
     pid: process.pid,
     hostId: currentLockHostId(),
-    platform: process.platform,
+    platform: currentLockPlatform(),
+    acquiredAt: new Date().toISOString(),
+    owner: owner || "cc",
+  };
+  writeFileSync(fd, `${JSON.stringify(payload)}\n`, "utf8");
+  try {
+    fsyncSync(fd);
+  } catch {
+    /* best-effort */
+  }
+  return payload;
+}
+
+function writeRecoveryLeasePayloadToFd(fd, owner, recoveryLeaseId) {
+  const payload = {
+    recoveryLeaseId,
+    pid: process.pid,
+    hostId: currentLockHostId(),
+    platform: currentLockPlatform(),
     acquiredAt: new Date().toISOString(),
     owner: owner || "cc",
   };
@@ -121,18 +218,10 @@ export function releaseOwnedOpportunityJsonLock(lockFile, lockId, fd) {
   }
 }
 
-function acquireRecoveryLease(storeFilePath) {
-  const lease = opportunityJsonRecoveryLeasePath(storeFilePath);
-  try {
-    return openSync(lease, "wx");
-  } catch (e) {
-    if (e && e.code === "EEXIST") return null;
-    throw e;
-  }
-}
-
-function releaseRecoveryLease(storeFilePath, fd) {
-  const lease = opportunityJsonRecoveryLeasePath(storeFilePath);
+/**
+ * Release recovery lease ONLY if pathname still holds our recoveryLeaseId.
+ */
+export function releaseOwnedRecoveryLease(leaseFile, recoveryLeaseId, fd) {
   if (fd != null) {
     try {
       closeSync(fd);
@@ -140,28 +229,173 @@ function releaseRecoveryLease(storeFilePath, fd) {
       /* ignore */
     }
   }
+  if (!recoveryLeaseId || !existsSync(leaseFile)) return false;
+  const current = readRecoveryLeasePayload(leaseFile);
+  if (!current.ok || current.payload.recoveryLeaseId !== recoveryLeaseId) {
+    return false;
+  }
   try {
-    if (existsSync(lease)) unlinkSync(lease);
+    unlinkSync(leaseFile);
+    return true;
   } catch {
-    /* ignore */
+    return false;
   }
 }
 
-function isStaleCandidate(lockFile, parsed, staleMs) {
+function isStaleIdentityHolder(parsed, filePath, staleMs) {
   if (parsed.ok) {
     const payload = parsed.payload;
-    if (payload.hostId !== currentLockHostId()) {
-      return { stale: false, observedLockId: payload.lockId };
+    // Foreign host or platform: fail closed — do not probe PID.
+    if (!samePidNamespace(payload)) {
+      return {
+        stale: false,
+        observedId: payload.lockId || payload.recoveryLeaseId || null,
+      };
     }
     if (isProcessAlive(payload.pid)) {
-      return { stale: false, observedLockId: payload.lockId };
+      return {
+        stale: false,
+        observedId: payload.lockId || payload.recoveryLeaseId || null,
+      };
     }
-    return { stale: true, observedLockId: payload.lockId };
+    return {
+      stale: true,
+      observedId: payload.lockId || payload.recoveryLeaseId || null,
+    };
   }
-  if (lockMtimeAgeMs(lockFile) >= staleMs) {
-    return { stale: true, observedLockId: null };
+  if (lockMtimeAgeMs(filePath) >= staleMs) {
+    return { stale: true, observedId: null };
   }
-  return { stale: false, observedLockId: null };
+  return { stale: false, observedId: null };
+}
+
+function isStaleCandidate(lockFile, parsed, staleMs) {
+  const r = isStaleIdentityHolder(parsed, lockFile, staleMs);
+  return { stale: r.stale, observedLockId: r.observedId };
+}
+
+function isStaleRecoveryLease(leaseFile, parsed, staleMs) {
+  const r = isStaleIdentityHolder(parsed, leaseFile, staleMs);
+  return { stale: r.stale, observedLeaseId: r.observedId };
+}
+
+/**
+ * Bounded reclaim of an orphan recovery lease via rename-aside + identity verify.
+ * No nested `.recovering.recovering` file.
+ */
+export function tryReclaimStaleRecoveryLease(storeFilePath, opts = {}) {
+  const leaseFile = opportunityJsonRecoveryLeasePath(storeFilePath);
+  if (!existsSync(leaseFile)) return false;
+  const staleMs = opts.staleMs ?? OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS;
+
+  const first = readRecoveryLeasePayload(leaseFile);
+  const firstDecision = isStaleRecoveryLease(leaseFile, first, staleMs);
+  if (!firstDecision.stale) return false;
+
+  // Re-validate immediately before rename (ownership-safe).
+  if (!existsSync(leaseFile)) return false;
+  const again = readRecoveryLeasePayload(leaseFile);
+  const second = isStaleRecoveryLease(leaseFile, again, staleMs);
+  if (!second.stale) return false;
+  if (
+    firstDecision.observedLeaseId != null &&
+    second.observedLeaseId !== firstDecision.observedLeaseId
+  ) {
+    return false;
+  }
+  if (firstDecision.observedLeaseId == null && again.ok) {
+    return false;
+  }
+
+  const tombSuffix =
+    firstDecision.observedLeaseId || `empty_${randomBytes(4).toString("hex")}`;
+  const tomb = `${leaseFile}.dead.${tombSuffix}`;
+  try {
+    renameSync(leaseFile, tomb);
+  } catch {
+    return false;
+  }
+
+  // If we renamed a replacement lease, restore it and abort.
+  const tombPayload = readRecoveryLeasePayload(tomb);
+  if (firstDecision.observedLeaseId != null) {
+    if (
+      !tombPayload.ok ||
+      tombPayload.payload.recoveryLeaseId !== firstDecision.observedLeaseId
+    ) {
+      try {
+        if (!existsSync(leaseFile)) renameSync(tomb, leaseFile);
+        else unlinkSync(tomb);
+      } catch {
+        /* best-effort restore */
+      }
+      return false;
+    }
+  } else if (tombPayload.ok) {
+    try {
+      if (!existsSync(leaseFile)) renameSync(tomb, leaseFile);
+      else unlinkSync(tomb);
+    } catch {
+      /* best-effort */
+    }
+    return false;
+  }
+
+  try {
+    unlinkSync(tomb);
+  } catch {
+    /* ignore */
+  }
+  return true;
+}
+
+function acquireRecoveryLease(storeFilePath, owner = "cc") {
+  const leaseFile = opportunityJsonRecoveryLeasePath(storeFilePath);
+  mkdirSync(path.dirname(storeFilePath), { recursive: true });
+
+  const tryOnce = () => {
+    let fd;
+    let recoveryLeaseId;
+    try {
+      fd = openSync(leaseFile, "wx");
+      recoveryLeaseId = mintRecoveryLeaseId();
+      writeRecoveryLeasePayloadToFd(fd, owner, recoveryLeaseId);
+      return { fd, recoveryLeaseId, leaseFile };
+    } catch (e) {
+      if (e && e.code === "EEXIST") return null;
+      // Payload init failure — cleanup our partial only.
+      if (fd !== undefined) {
+        try {
+          closeSync(fd);
+        } catch {
+          /* ignore */
+        }
+        if (recoveryLeaseId) {
+          releaseOwnedRecoveryLease(leaseFile, recoveryLeaseId, null);
+        } else {
+          const cur = readRecoveryLeasePayload(leaseFile);
+          if (!cur.ok) {
+            try {
+              unlinkSync(leaseFile);
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      }
+      throw e;
+    }
+  };
+
+  let acquired = tryOnce();
+  if (acquired) return acquired;
+
+  // Orphan lease may permanently brick — reclaim if stale, then retry once.
+  if (tryReclaimStaleRecoveryLease(storeFilePath)) {
+    acquired = tryOnce();
+    if (acquired) return acquired;
+  }
+  return null;
 }
 
 export function tryRecoverStaleOpportunityJsonLock(lockFile, opts = {}) {
@@ -170,13 +404,18 @@ export function tryRecoverStaleOpportunityJsonLock(lockFile, opts = {}) {
   const storeFilePath =
     opts.storeFilePath ||
     (lockFile.endsWith(".lock") ? lockFile.slice(0, -".lock".length) : lockFile);
+  const owner = opts.owner ?? "cc";
 
   const first = readLockPayload(lockFile);
   const firstDecision = isStaleCandidate(lockFile, first, staleMs);
   if (!firstDecision.stale) return false;
 
-  const leaseFd = acquireRecoveryLease(storeFilePath);
-  if (leaseFd == null) return false;
+  if (afterStaleObserveBeforeLeaseHook) {
+    afterStaleObserveBeforeLeaseHook();
+  }
+
+  const lease = acquireRecoveryLease(storeFilePath, owner);
+  if (lease == null) return false;
 
   try {
     if (!existsSync(lockFile)) return false;
@@ -192,6 +431,11 @@ export function tryRecoverStaleOpportunityJsonLock(lockFile, opts = {}) {
     if (firstDecision.observedLockId == null && again.ok) {
       return false;
     }
+
+    if (afterLeaseBeforeUnlinkHook) {
+      afterLeaseBeforeUnlinkHook();
+    }
+
     try {
       unlinkSync(lockFile);
       return true;
@@ -199,13 +443,12 @@ export function tryRecoverStaleOpportunityJsonLock(lockFile, opts = {}) {
       return false;
     }
   } finally {
-    releaseRecoveryLease(storeFilePath, leaseFd);
+    releaseOwnedRecoveryLease(lease.leaseFile, lease.recoveryLeaseId, lease.fd);
   }
 }
 
 /**
  * Ownership-safe cleanup after wx create when payload init fails.
- * Removes only this acquisition's partial/empty lock — never a replacement.
  */
 function cleanupFailedAcquisition(lockFile, lockId, fd) {
   if (fd != null) {
@@ -218,7 +461,6 @@ function cleanupFailedAcquisition(lockFile, lockId, fd) {
   if (!existsSync(lockFile)) return;
   const cur = readLockPayload(lockFile);
   if (!cur.ok) {
-    // Empty/malformed partial from our exclusive create — safe to remove.
     try {
       unlinkSync(lockFile);
     } catch {
@@ -233,7 +475,6 @@ function cleanupFailedAcquisition(lockFile, lockId, fd) {
       /* ignore */
     }
   }
-  // else: pathname holds another holder's lockId — leave alone
 }
 
 export function tryAcquireOpportunityJsonLock(storeFilePath, owner = "cc") {
@@ -269,6 +510,7 @@ export function withOpportunityJsonLockSync(storeFilePath, fn, opts = {}) {
     if (acquired) break;
     tryRecoverStaleOpportunityJsonLock(opportunityJsonLockPath(storeFilePath), {
       storeFilePath,
+      owner,
     });
     if (Date.now() - started > timeoutMs) {
       throw new Error("opportunity store lock timeout");
@@ -301,4 +543,9 @@ export function __acquireWithPayloadWriteHookForTests(
     cleanupFailedAcquisition(lockFile, lockId, fd);
     throw e;
   }
+}
+
+/** Test helper: acquire recovery lease directly. */
+export function __acquireRecoveryLeaseForTests(storeFilePath, owner = "cc") {
+  return acquireRecoveryLease(storeFilePath, owner);
 }

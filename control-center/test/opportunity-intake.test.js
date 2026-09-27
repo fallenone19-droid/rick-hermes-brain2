@@ -42,6 +42,7 @@ import {
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
   currentLockHostId,
+  currentLockPlatform,
   createOpportunityIntake,
   listOpportunities,
   getOpportunityDetail,
@@ -51,11 +52,20 @@ import {
   tryOpportunityChatAnswer,
   __setRecordActivityForTests,
   __opportunityStoreLockPathForTests,
+  __opportunityStoreRecoveryLeasePathForTests,
   __tryRecoverStaleOpportunityLockForTests,
   __tryAcquireOpportunityLockForTests,
   __releaseOwnedOpportunityLockForTests,
   __readOpportunityLockPayloadForTests,
   __acquireWithPayloadWriteHookForTests,
+  __tryReclaimStaleRecoveryLeaseForTests,
+  __acquireRecoveryLeaseForTests,
+  __releaseOwnedRecoveryLeaseForTests,
+  __readRecoveryLeasePayloadForTests,
+  __setRecoveryTestHooksForTests,
+  __clearRecoveryTestHooksForTests,
+  __aliveProbeCountForTests,
+  __resetAliveProbeCountForTests,
 } from "../lib/opportunity-engine.js";
 import {
   isProcessAlive,
@@ -840,7 +850,7 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       }
       assert.equal(Atomics.load(counters, 1), 1);
       assert.equal(existsSync(lockPath), false);
-      assert.equal(LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_REQUIRED");
+      assert.equal(LOCK_PID_NAMESPACE_STATUS, "SAME_HOST_AND_PLATFORM_REQUIRED");
     });
   });
 
@@ -871,6 +881,228 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, liveId);
       __releaseOwnedOpportunityLockForTests(liveId, next.fd);
       assert.equal(existsSync(lockPath), false);
+    });
+  });
+
+
+  it("LOCK_STALE_RECOVERY_OVERLAP_SAFE", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const hostId = currentLockHostId();
+      const staleId = "lk_stale_overlap_S";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: staleId,
+          pid: 999999010,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      let liveId = null;
+      let liveFd = null;
+      try {
+        __setRecoveryTestHooksForTests({
+          afterStaleObserveBeforeLease: () => {
+            // Contender B runs without re-entering A's barrier.
+            __clearRecoveryTestHooksForTests();
+            assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
+            const live = __tryAcquireOpportunityLockForTests("cc");
+            assert.ok(live);
+            liveId = live.lockId;
+            liveFd = live.fd;
+            assert.notEqual(liveId, staleId);
+          },
+        });
+        // Contender A resumes — must NOT remove live replacement L.
+        const aResult = __tryRecoverStaleOpportunityLockForTests();
+        assert.equal(aResult, false);
+        assert.equal(existsSync(lockPath), true);
+        assert.equal(__readOpportunityLockPayloadForTests().payload.lockId, liveId);
+      } finally {
+        __clearRecoveryTestHooksForTests();
+        if (liveId) __releaseOwnedOpportunityLockForTests(liveId, liveFd);
+      }
+    });
+  });
+
+  it("RECOVERY_LEASE_CRASH_RECOVERY + RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      const hostId = currentLockHostId();
+
+      // Abandoned orphan recovery lease (crashed holder).
+      writeFileSync(
+        leasePath,
+        `${JSON.stringify({
+          recoveryLeaseId: "rl_orphan_crash",
+          pid: 999999020,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      // Stale primary lock still present.
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_stale_with_orphan_lease",
+          pid: 999999021,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
+      assert.equal(existsSync(lockPath), false);
+      assert.equal(existsSync(leasePath), false);
+
+      const r = createOpportunityIntake({
+        description: "write after orphan recovery lease reclaim",
+      });
+      assert.equal(r.created, true);
+      assert.ok(
+        readCanon(rickRoot).projects.some((p) => p.id === r.opportunityId),
+      );
+    });
+  });
+
+  it("RECOVERY_LEASE_LIVE_NOT_STOLEN", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      const live = __acquireRecoveryLeaseForTests("cc");
+      assert.ok(live);
+      assert.equal(existsSync(leasePath), true);
+
+      assert.equal(__tryReclaimStaleRecoveryLeaseForTests({ staleMs: 0 }), false);
+      assert.equal(existsSync(leasePath), true);
+      assert.equal(
+        __readRecoveryLeasePayloadForTests().payload.recoveryLeaseId,
+        live.recoveryLeaseId,
+      );
+
+      __releaseOwnedRecoveryLeaseForTests(live.recoveryLeaseId, live.fd);
+      assert.equal(existsSync(leasePath), false);
+    });
+  });
+
+  it("RECOVERY_LEASE_RELEASE_OWNERSHIP_SAFE", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      const hostId = currentLockHostId();
+      const tokenA = "rl_holder_A";
+      const tokenB = "rl_holder_B";
+      writeFileSync(
+        leasePath,
+        `${JSON.stringify({
+          recoveryLeaseId: tokenA,
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      writeFileSync(
+        leasePath,
+        `${JSON.stringify({
+          recoveryLeaseId: tokenB,
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      assert.equal(__releaseOwnedRecoveryLeaseForTests(tokenA, null), false);
+      assert.equal(existsSync(leasePath), true);
+      assert.equal(
+        __readRecoveryLeasePayloadForTests().payload.recoveryLeaseId,
+        tokenB,
+      );
+      assert.equal(__releaseOwnedRecoveryLeaseForTests(tokenB, null), true);
+      assert.equal(existsSync(leasePath), false);
+    });
+  });
+
+  it("FOREIGN_PLATFORM_PID_NOT_PROBED + FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const foreignPlatform =
+        process.platform === "linux" ? "win32" : "linux";
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_foreign_platform",
+          pid: 999999030,
+          hostId: currentLockHostId(),
+          platform: foreignPlatform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      __resetAliveProbeCountForTests();
+      assert.equal(__tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }), false);
+      assert.equal(__aliveProbeCountForTests(), 0);
+      assert.equal(existsSync(lockPath), true);
+      assert.equal(
+        __readOpportunityLockPayloadForTests().payload.lockId,
+        "lk_foreign_platform",
+      );
+      unlinkSync(lockPath);
+    });
+  });
+
+  it("SAME_NAMESPACE_DEAD_PID_RECOVERED + SAME_NAMESPACE_LIVE_PID_NOT_STOLEN", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      const hostId = currentLockHostId();
+      const platform = currentLockPlatform();
+
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_same_ns_dead",
+          pid: 999999040,
+          hostId,
+          platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      __resetAliveProbeCountForTests();
+      assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
+      assert.ok(__aliveProbeCountForTests() >= 1);
+      assert.equal(existsSync(lockPath), false);
+
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          lockId: "lk_same_ns_live",
+          pid: process.pid,
+          hostId,
+          platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      assert.equal(
+        __tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }),
+        false,
+      );
+      assert.equal(existsSync(lockPath), true);
+      unlinkSync(lockPath);
+      assert.equal(
+        LOCK_PID_NAMESPACE_STATUS,
+        "SAME_HOST_AND_PLATFORM_REQUIRED",
+      );
     });
   });
 
