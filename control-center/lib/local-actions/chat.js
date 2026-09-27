@@ -22,6 +22,7 @@ import {
 } from "./catalog.js";
 import { extractValidatedParamsFromChatText } from "./params.js";
 import { classifySensitivity } from "../task-command.js";
+import { patchChatRequestMeta } from "../chat-request-lifecycle.js";
 
 export { extractValidatedParamsFromChatText } from "./params.js";
 
@@ -406,50 +407,157 @@ export function isLocalActionIntent(text) {
 }
 
 /**
- * Deterministic chat handler for Stage 2A actions.
+ * Map structured Stage 2A execution outcome → chat_request lifecycle state.
+ * Never parses human-readable reply text.
+ *
+ * Rules:
+ * - proven complete / proven pre-execution block → COMPLETED
+ * - structured TIMEOUT (outer race; handler may still finish) → UNKNOWN
+ * - structured UNKNOWN / uncertain effect → UNKNOWN
+ * - TIMED_OUT only if underlying termination is proven (not available today)
+ *
+ * @param {object} outcome from tryLocalActionChatOutcome
+ * @returns {{ chatState: 'COMPLETED'|'UNKNOWN'|'TIMED_OUT', reason: string }}
+ */
+export function classifyStage2aChatLifecycle(outcome) {
+  if (!outcome || outcome.matched !== true) {
+    return { chatState: "COMPLETED", reason: "STAGE2A_UNMATCHED" };
+  }
+  const code = String(outcome.errorCode || "");
+  const status = String(outcome.status || "");
+
+  // Outer timeout race resolves TIMEOUT while underlying handler may still finish.
+  if (code === "TIMEOUT" || status === "TIMEOUT") {
+    return {
+      chatState: "UNKNOWN",
+      reason: "STAGE2A_STRUCTURED_TIMEOUT",
+    };
+  }
+  if (
+    code === "STAGE2A_UNCERTAIN_OUTCOME" ||
+    status === "UNKNOWN" ||
+    outcome.uncertainEffect === true
+  ) {
+    return { chatState: "UNKNOWN", reason: "STAGE2A_UNCERTAIN_EFFECT" };
+  }
+
+  // Proven non-execution (validation / bounded-repair wait / pre-exec block).
+  if (outcome.executionBegan !== true) {
+    return {
+      chatState: "COMPLETED",
+      reason: "STAGE2A_PROVEN_NON_EXECUTION",
+    };
+  }
+
+  // Handler returned a terminal structured result (success or proven fail).
+  return { chatState: "COMPLETED", reason: "STAGE2A_PROVEN_COMPLETE" };
+}
+
+/**
+ * Structured Stage 2A chat outcome (preferred for lifecycle decisions).
  * Returns null when not an action intent.
- * BOUNDED_REPAIR returns waiting-approval text without executing.
  *
  * @param {string} text
  * @param {object} [opts]
- * @returns {Promise<string|null>}
+ * @returns {Promise<object|null>}
  */
-export async function tryLocalActionChatAnswer(text, opts = {}) {
+export async function tryLocalActionChatOutcome(text, opts = {}) {
   const matched = matchLocalActionIntent(text);
   if (!matched) return null;
 
   if (matched.authorityClass === AUTHORITY_CLASSES.BOUNDED_REPAIR) {
-    return [
+    const reply = [
       "BOUNDED_REPAIR action recognized: powershell.restart_control_center",
       "This requires an approved bound approval before execution.",
       "Chat wording alone does not authorize repair.",
       "ARBITRARY_POWERSHELL = NO · MODEL_GENERATED_SHELL = NO",
       "Create/approve a LOCAL_ACTION_RESTART_CONTROL_CENTER bound approval, then retry via local_action.execute.",
     ].join("\n");
+    return {
+      matched: true,
+      reply,
+      ok: true,
+      status: "WAITING_APPROVAL",
+      errorCode: null,
+      lactRequestId: null,
+      evidenceId: null,
+      executionBegan: false,
+      uncertainEffect: false,
+      boundedRepairWait: true,
+      actionId: matched.actionId,
+      result: null,
+    };
   }
 
   // Stage 2A.2: extract only schema-registered params for this actionId.
   const extracted = extractValidatedParamsFromChatText(matched.actionId, text);
   if (!extracted.ok) {
-    return formatLocalActionReply(matched.actionId, {
+    const blocked = {
       ok: false,
       status: "BLOCKED",
       errorCode: extracted.errorCode,
       message: extracted.message,
       epistemology: "BLOCKED",
       authorityClass: matched.authorityClass,
-    });
+    };
+    return {
+      matched: true,
+      reply: formatLocalActionReply(matched.actionId, blocked),
+      ok: false,
+      status: "BLOCKED",
+      errorCode: extracted.errorCode || "BLOCKED",
+      lactRequestId: null,
+      evidenceId: null,
+      executionBegan: false,
+      uncertainEffect: false,
+      actionId: matched.actionId,
+      result: blocked,
+    };
   }
 
-  const result = await executeLocalAction({
+  let result = await executeLocalAction({
     actionId: matched.actionId,
     validatedParams: extracted.params || {},
     actor: opts.actor || "rick-chat",
     sessionId: opts.sessionId,
     chatSessionId: opts.chatSessionId,
+    chatRequestId: opts.chatRequestId,
+    clientRequestId: opts.clientRequestId,
     auditFile: opts.auditFile,
     deps: opts.deps,
   });
+
+  if (opts.chatRequestId && result?.requestId) {
+    try {
+      patchChatRequestMeta(opts.chatRequestId, {
+        lact_request_id: result.requestId,
+      });
+    } catch {
+      /* correlation best-effort */
+    }
+  }
+
+  // Test-only: prove UNKNOWN path after execution has begun (never used in production UX).
+  if (opts.forceThrowAfterExecuteBegin === true) {
+    const err = new Error("STAGE2A_POST_EXECUTE_THROW");
+    err.code = "STAGE2A_UNCERTAIN_OUTCOME";
+    err.executionBegan = true;
+    err.lactRequestId = result?.requestId || null;
+    throw err;
+  }
+
+  // Test-only: structured TIMEOUT after execution began (outer race class).
+  // Does not invent termination proof — lifecycle must treat as UNKNOWN.
+  if (opts.forceStructuredTimeoutResult === true) {
+    result = {
+      ...result,
+      ok: false,
+      status: "BLOCKED",
+      errorCode: "TIMEOUT",
+      message: "action timed out",
+      epistemology: "BLOCKED",
+    };
+  }
 
   let reply = formatLocalActionReply(matched.actionId, result);
   // Echo schema-extracted target for auditability (hash-only actions).
@@ -463,7 +571,42 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
       reply += `\nvalidatedParams.target = ${shown}`;
     }
   }
-  return reply;
+
+  const errorCode = result?.errorCode || null;
+  const status = result?.status || (result?.ok ? "OK" : "BLOCKED");
+  const isTimeout = errorCode === "TIMEOUT" || status === "TIMEOUT";
+
+  return {
+    matched: true,
+    reply,
+    ok: result?.ok === true,
+    status,
+    errorCode,
+    lactRequestId: result?.requestId || null,
+    evidenceId: result?.evidenceId || null,
+    executionBegan: true,
+    uncertainEffect: isTimeout,
+    verdict: result?.verdict || null,
+    actionId: matched.actionId,
+    result,
+  };
+}
+
+/**
+ * Deterministic chat handler for Stage 2A actions.
+ * Returns null when not an action intent.
+ * BOUNDED_REPAIR returns waiting-approval text without executing.
+ *
+ * Prefer tryLocalActionChatOutcome when lifecycle state must be decided.
+ *
+ * @param {string} text
+ * @param {object} [opts]
+ * @returns {Promise<string|null>}
+ */
+export async function tryLocalActionChatAnswer(text, opts = {}) {
+  const outcome = await tryLocalActionChatOutcome(text, opts);
+  if (!outcome) return null;
+  return outcome.reply;
 }
 
 export function formatLocalActionReply(actionId, result) {

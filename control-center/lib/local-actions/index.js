@@ -222,6 +222,8 @@ export async function executeLocalAction(req) {
     evidenceId,
     sessionId: req.sessionId,
     chatSessionId: req.chatSessionId,
+    chatRequestId: req.chatRequestId || null,
+    clientRequestId: req.clientRequestId || null,
     actor,
     actionId: actionId || "invalid",
     startTime,

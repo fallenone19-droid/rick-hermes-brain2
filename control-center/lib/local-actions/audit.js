@@ -28,6 +28,8 @@ export function appendActionAudit(rec) {
     requestId: rec.requestId || newId("lact"),
     sessionId: rec.sessionId || rec.chatSessionId || null,
     chatSessionId: rec.chatSessionId || rec.sessionId || null,
+    chatRequestId: rec.chatRequestId || null,
+    clientRequestId: rec.clientRequestId || null,
     actor: String(rec.actor || "rick"),
     actionId: String(rec.actionId || "unknown"),
     authorityClass: String(rec.authorityClass || "UNKNOWN"),

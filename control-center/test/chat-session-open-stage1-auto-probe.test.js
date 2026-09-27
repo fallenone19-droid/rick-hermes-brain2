@@ -2,6 +2,9 @@
  * Chat session-open Stage 1 auto-probe — focused matrix A–N (read-only).
  * Reuses approved Stage 1 acceptance path; no Stage 2A / writes / shell.
  */
+function creqId(s) {
+  return `creq_so_${Date.now().toString(36)}_${s}`;
+}
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -501,6 +504,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf2,
+          clientRequestId: creqId("ord"),
           message: "what needs approval",
         }),
       });
@@ -519,6 +523,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf3,
+          clientRequestId: creqId("diag"),
           message:
             "Use only your Stage 1 read-only local diagnostics. Report HEAD. Do not repair.",
         }),

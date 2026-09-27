@@ -48,7 +48,8 @@ import {
 } from "./local-diagnostics/index.js";
 import { readDiagnosticAuditTail } from "./local-diagnostics/audit-log.js";
 import {
-  tryLocalActionChatAnswer,
+  tryLocalActionChatOutcome,
+  classifyStage2aChatLifecycle,
   localActionsSystemHint,
   isLocalActionIntent,
 } from "./local-actions/chat.js";
@@ -62,6 +63,27 @@ import {
   enforceLlmDiagnosticProvenance,
   assertTrustedDiagnosticEvidenceIds,
 } from "./llm-provenance-guard.js";
+import {
+  CHAT_REQUEST_BIND_CONFLICT,
+  CHAT_REQUEST_SCHEMA_VERSION,
+  RETRY_CLASS_NONE,
+  ROUTE_CLASS,
+  bumpChatRequestAttempt,
+  chatRequestBackoffMs,
+  claimOrGetChatRequest,
+  computeMessageBindHash,
+  getChatRequestById,
+  mayAutoRetryChatRequest,
+  mintClientRequestId,
+  patchChatRequestMeta,
+  retryClassForRouteClass,
+  serializeChatRequestStatus,
+  sleepMs,
+  tenantBindKeyFromOpts,
+  transitionChatRequest,
+  tryBeginChatRequestExecution,
+  validateClientRequestId,
+} from "./chat-request-lifecycle.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
@@ -119,6 +141,95 @@ function ensureSchema() {
   if (getSchemaVersion() < 4) {
     throw new Error("STAGE_B_SCHEMA_REQUIRED: money/chat tables missing (migration v4)");
   }
+}
+
+function ensureChatRequestSchema() {
+  if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {
+    throw new Error(
+      `CHAT_REQUEST_SCHEMA_REQUIRED: need migration v${CHAT_REQUEST_SCHEMA_VERSION}`,
+    );
+  }
+}
+
+function getChatMessageById(messageId) {
+  if (!messageId) return null;
+  return getDbInternal()
+    .prepare("SELECT * FROM chat_messages WHERE message_id = ?")
+    .get(messageId);
+}
+
+/**
+ * Classify route BEFORE side effects / retry policy.
+ * Default retry = NONE; only proven read-only classes get READ_ONLY_BOUNDED.
+ * @param {string} text
+ */
+export function classifyChatRouteIntent(text) {
+  const t = String(text || "").trim();
+  if (parseChatTaskIntent(t)) {
+    return {
+      routeClass: ROUTE_CLASS.TASK_CREATION_OR_MUTATION,
+      retryClass: RETRY_CLASS_NONE,
+      tentativeRouteKind: "task",
+    };
+  }
+  if (!CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY) {
+    const opp = tryOpportunityChatAnswer(t);
+    if (opp) {
+      return {
+        routeClass: ROUTE_CLASS.OPPORTUNITY_PATH,
+        retryClass: RETRY_CLASS_NONE,
+        tentativeRouteKind: "opportunity",
+        previewAnswer: opp,
+      };
+    }
+  }
+  if (!CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY) {
+    const ma = tryMultiAgentChatAnswer(t);
+    if (ma) {
+      return {
+        routeClass: ROUTE_CLASS.MULTI_AGENT_PATH,
+        retryClass: RETRY_CLASS_NONE,
+        tentativeRouteKind: "multiAgent",
+        previewAnswer: ma,
+      };
+    }
+  }
+  const sens = classifySensitivity(t);
+  if (sens.sensitivity === "sensitive") {
+    return {
+      routeClass: ROUTE_CLASS.APPROVAL_OR_SENSITIVE_PATH,
+      retryClass: RETRY_CLASS_NONE,
+      tentativeRouteKind: "sensitiveBlocked",
+    };
+  }
+  if (!CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL && isLocalActionIntent(t)) {
+    return {
+      routeClass: ROUTE_CLASS.STAGE2A_LOCAL_ACTION,
+      retryClass: RETRY_CLASS_NONE,
+      tentativeRouteKind: "localAction",
+    };
+  }
+  if (!CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL && isLocalDiagnosticIntent(t)) {
+    return {
+      routeClass: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
+      retryClass: retryClassForRouteClass(ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY),
+      tentativeRouteKind: "localDiagnostics",
+    };
+  }
+  const localReport = tryLocalReportAnswer(t);
+  if (localReport) {
+    return {
+      routeClass: ROUTE_CLASS.LOCAL_REPORT_READ_ONLY,
+      retryClass: RETRY_CLASS_NONE,
+      tentativeRouteKind: "localReport",
+      previewAnswer: localReport,
+    };
+  }
+  return {
+    routeClass: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+    retryClass: retryClassForRouteClass(ROUTE_CLASS.LLM_PROVIDER_READ_ONLY),
+    tentativeRouteKind: "llm",
+  };
 }
 
 export function chatConnectionStatus() {
@@ -608,7 +719,13 @@ export function createTaskFromChat(text, tenantOpts = {}) {
 }
 
 /**
- * @param {{ message: string, threadId?: string, tenantOpts?: object }} opts
+ * @param {{
+ *   message: string,
+ *   threadId?: string,
+ *   tenantOpts?: object,
+ *   clientRequestId?: string,
+ *   mintClientRequestIdIfMissing?: boolean,
+ * }} opts
  */
 
 function inferChatRouteKind(payload) {
@@ -624,7 +741,27 @@ function inferChatRouteKind(payload) {
   if (payload.provenanceBlock) return "provenanceBlock";
   if (payload.connection === "UNAVAILABLE") return "connectionUnavailable";
   if (payload.connection === "ERROR") return "providerError";
+  if (payload.connection === "TIMEOUT") return "providerTimeout";
   return "llm";
+}
+
+export function serializeChatMessage(row) {
+  if (!row) return null;
+  let meta = null;
+  if (row.meta_json) {
+    try {
+      meta = JSON.parse(row.meta_json);
+    } catch {
+      meta = null;
+    }
+  }
+  return {
+    messageId: row.message_id,
+    role: row.role,
+    content: row.content,
+    createdAt: row.created_at,
+    meta,
+  };
 }
 
 /**
@@ -656,54 +793,268 @@ export function chatActivityLabelForRoute(routeKind) {
   }
 }
 
-/** Serialize a chat_messages row for JSON API clients (no secrets). */
-export function serializeChatMessage(row) {
-  if (!row) return null;
-  let meta = null;
-  if (row.meta_json) {
-    try {
-      meta = JSON.parse(row.meta_json);
-    } catch {
-      meta = null;
-    }
-  }
-  return {
-    messageId: row.message_id,
-    role: row.role,
-    content: row.content,
-    createdAt: row.created_at,
-    meta,
-  };
-}
-
 export async function sendRickChat(opts) {
   ensureSchema();
+  ensureChatRequestSchema();
   const text = String(opts.message || "").trim();
   if (!text) throw new Error("message required");
   if (text.length > 8000) throw new Error("message too long");
 
+  let clientRequestId = opts.clientRequestId;
+  if (!clientRequestId) {
+    // Programmatic / legacy callers may omit; /api/chat still requires an explicit id.
+    clientRequestId = mintClientRequestId();
+  }
+  const idCheck = validateClientRequestId(clientRequestId);
+  if (!idCheck.ok) {
+    const err = new Error(idCheck.error || "clientRequestId required");
+    err.code = "CHAT_REQUEST_ID_INVALID";
+    throw err;
+  }
+  clientRequestId = idCheck.id;
+
   const thread = getOrCreatePrimaryThread();
   const threadId = opts.threadId || thread.thread_id;
-  const userMsg = insertMessage(threadId, "user", text);
-  const t0 = Date.now();
+  const tenantBindKey = tenantBindKeyFromOpts(opts.tenantOpts || {});
+  const messageBindHash = computeMessageBindHash({
+    threadId,
+    message: text,
+    tenantBindKey,
+  });
 
+  const claim = claimOrGetChatRequest({
+    clientRequestId,
+    threadId,
+    messageBindHash,
+    tenantBindKey,
+    insertUserMessage: () => insertMessage(threadId, "user", text),
+  });
+
+  if (claim.bindConflict) {
+    const err = new Error(CHAT_REQUEST_BIND_CONFLICT);
+    err.code = CHAT_REQUEST_BIND_CONFLICT;
+    err.chatRequest = claim.row;
+    throw err;
+  }
+
+  const t0 = Date.now();
   /** @param {Record<string, unknown>} payload */
-  const finish = (payload) => {
+  const finish = (payload, reqRow) => {
     const routeKind = inferChatRouteKind(payload);
+    const row = reqRow || getChatRequestById(claim.row.request_id);
     return {
       ...payload,
-      userMessage: userMsg,
+      userMessage: payload.userMessage || getChatMessageById(row?.user_message_id),
       durationMs: Date.now() - t0,
       routeKind,
       activityLabel: chatActivityLabelForRoute(routeKind),
+      requestId: row?.request_id || claim.row.request_id,
+      clientRequestId,
+      state: row?.state || claim.row.state,
+      attemptCount: Number(row?.attempt_count) || 0,
+      chatRequest: serializeChatRequestStatus(row || claim.row, {
+        userMessage: null,
+        reply: null,
+      }),
     };
   };
 
+  // Observer: never execute.
+  if (claim.role === "observer") {
+    const row = claim.row;
+    const userMessage = getChatMessageById(row.user_message_id);
+    const reply = getChatMessageById(row.assistant_message_id);
+    if (row.state === "COMPLETED" && reply) {
+      return finish(
+        {
+          ok: true,
+          connection: chatConnectionStatus().status,
+          reply,
+          userMessage,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          replay: true,
+          inProgress: false,
+        },
+        row,
+      );
+    }
+    if (row.state === "FAILED" || row.state === "TIMED_OUT") {
+      const terminalReply =
+        reply ||
+        ({
+          message_id: null,
+          role: "assistant",
+          content:
+            row.last_error ||
+            `Request ${row.state}. No fabricated reply.`,
+          created_at: row.terminal_at || row.updated_at,
+          meta_json: null,
+        });
+      return finish(
+        {
+          ok: false,
+          connection: row.state === "TIMED_OUT" ? "TIMEOUT" : chatConnectionStatus().status,
+          reply: terminalReply,
+          userMessage,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          replay: true,
+          inProgress: false,
+          error: row.last_error || row.state,
+        },
+        row,
+      );
+    }
+    // QUEUED / RUNNING / UNKNOWN — status only, no execution.
+    return finish(
+      {
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: reply || null,
+        userMessage,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        inProgress: row.state === "QUEUED" || row.state === "RUNNING",
+        unknown: row.state === "UNKNOWN",
+        replay: true,
+      },
+      row,
+    );
+  }
+
+  // Executor path.
+  let reqRow = tryBeginChatRequestExecution(claim.row);
+  if (!reqRow) {
+    // Lost QUEUED→RUNNING race — status-only observer (never execute).
+    const row = getChatRequestById(claim.row.request_id) || claim.row;
+    const userMessage = getChatMessageById(row.user_message_id);
+    const reply = getChatMessageById(row.assistant_message_id);
+    return finish(
+      {
+        ok: true,
+        connection: chatConnectionStatus().status,
+        reply: reply || null,
+        userMessage,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        inProgress: row.state === "QUEUED" || row.state === "RUNNING",
+        unknown: row.state === "UNKNOWN",
+        replay: true,
+      },
+      row,
+    );
+  }
+
+  const userMsg = getChatMessageById(reqRow.user_message_id);
+  const classification = classifyChatRouteIntent(text);
+  reqRow = patchChatRequestMeta(reqRow.request_id, {
+    route_class: classification.routeClass,
+    retry_class: classification.retryClass,
+    route_kind: classification.tentativeRouteKind,
+  });
+
+  const chatRequestId = reqRow.request_id;
+  const lifecycleCtx = {
+    chatRequestId,
+    clientRequestId,
+    sessionId: threadId,
+    chatSessionId: threadId,
+  };
+
+  try {
+    const result = await executeRickChatRoutes({
+      text,
+      threadId,
+      userMsg,
+      tenantOpts: opts.tenantOpts || {},
+      classification,
+      lifecycleCtx,
+      reqRow,
+      finish,
+      forceStage2aThrowAfterBegin: opts.forceStage2aThrowAfterBegin === true,
+      forceStage2aStructuredTimeout: opts.forceStage2aStructuredTimeout === true,
+      localActionDeps: opts.localActionDeps,
+      localActionAuditFile: opts.localActionAuditFile,
+    });
+    return result;
+  } catch (e) {
+    const latest = getChatRequestById(chatRequestId);
+    if (latest && latest.state === "RUNNING") {
+      try {
+        transitionChatRequest(latest, "UNKNOWN", {
+          last_error_code: "EXECUTION_EXCEPTION",
+          last_error: e instanceof Error ? e.message.slice(0, 400) : String(e).slice(0, 400),
+        });
+      } catch {
+        /* */
+      }
+    }
+    throw e;
+  }
+}
+
+/**
+ * Route cascade for an already-claimed RUNNING chat request.
+ * User message is already durable. Retries only wrap proven read-only tails.
+ */
+async function executeRickChatRoutes(ctx) {
+  const {
+    text,
+    threadId,
+    userMsg,
+    tenantOpts,
+    classification,
+    lifecycleCtx,
+    finish,
+    forceStage2aThrowAfterBegin,
+    forceStage2aStructuredTimeout,
+    localActionDeps,
+    localActionAuditFile,
+  } = ctx;
+  let reqRow = ctx.reqRow;
+
+  const completeOk = (payload) => {
+    const latest = getChatRequestById(reqRow.request_id);
+    const assistantId = payload.reply?.message_id || null;
+    const routeKind = inferChatRouteKind(payload);
+    const updated = transitionChatRequest(latest, "COMPLETED", {
+      assistant_message_id: assistantId,
+      route_kind: routeKind,
+      route_class: classification.routeClass,
+      retry_class: classification.retryClass,
+    });
+    return finish({ ...payload, userMessage: userMsg, inProgress: false }, updated);
+  };
+
+  const completeFail = (payload, terminalState = "FAILED") => {
+    const latest = getChatRequestById(reqRow.request_id);
+    const assistantId = payload.reply?.message_id || null;
+    const routeKind = inferChatRouteKind(payload);
+    const to =
+      terminalState === "TIMED_OUT"
+        ? "TIMED_OUT"
+        : terminalState === "UNKNOWN"
+          ? "UNKNOWN"
+          : "FAILED";
+    const updated = transitionChatRequest(latest, to, {
+      assistant_message_id: assistantId,
+      route_kind: routeKind,
+      route_class: classification.routeClass,
+      retry_class: classification.retryClass,
+      last_error_code: payload.errorCode || to,
+      last_error:
+        typeof payload.error === "string"
+          ? payload.error.slice(0, 400)
+          : payload.reply?.content?.slice?.(0, 400) || to,
+    });
+    return finish({ ...payload, userMessage: userMsg, inProgress: false }, updated);
+  };
 
   // Chat → canonical task store (ordinary)
   const taskIntent = parseChatTaskIntent(text);
   if (taskIntent) {
-    const created = createTaskFromChat(text, opts.tenantOpts || {});
+    const created = createTaskFromChat(text, tenantOpts);
     if (created?.task) {
       const reply = created.sensitive
         ? `Created task ${created.task.id} as WAITING FOR YOU (sensitive). Chat did not grant authority — see Approvals.`
@@ -711,8 +1062,9 @@ export async function sendRickChat(opts) {
       const msg = insertMessage(threadId, "assistant", reply, {
         taskId: created.task.id,
         grantsAuthority: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
       });
-      return finish({
+      return completeOk({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -723,20 +1075,24 @@ export async function sendRickChat(opts) {
     }
   }
 
-  // Phase 9: opportunity Q&A / convert (after task intent, before local report)
   if (!CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY) {
-    const oppAnswer = tryOpportunityChatAnswer(text);
+    const oppAnswer =
+      classification.previewAnswer &&
+      classification.routeClass === ROUTE_CLASS.OPPORTUNITY_PATH
+        ? classification.previewAnswer
+        : tryOpportunityChatAnswer(text);
     if (oppAnswer) {
       const msg = insertMessage(threadId, "assistant", oppAnswer, {
         opportunityLocal: true,
         grantsAuthority: false,
         executedSensitive: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
       });
       recordActivity({
         kind: "chat_opportunity_answer",
         summary: "Rick answered an opportunity question without granting authority",
       });
-      return finish({
+      return completeOk({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -748,18 +1104,23 @@ export async function sendRickChat(opts) {
   }
 
   if (!CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY) {
-    const maAnswer = tryMultiAgentChatAnswer(text);
+    const maAnswer =
+      classification.previewAnswer &&
+      classification.routeClass === ROUTE_CLASS.MULTI_AGENT_PATH
+        ? classification.previewAnswer
+        : tryMultiAgentChatAnswer(text);
     if (maAnswer) {
       const msg = insertMessage(threadId, "assistant", maAnswer, {
         multiAgentLocal: true,
         grantsAuthority: false,
         status: multiAgentStatusSummary(),
+        chatRequestId: lifecycleCtx.chatRequestId,
       });
       recordActivity({
         kind: "chat_multi_agent_answer",
         summary: "Rick answered a multi-agent question without granting authority",
       });
-      return finish({
+      return completeOk({
         ok: true,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -780,6 +1141,7 @@ export async function sendRickChat(opts) {
       sensitiveBlocked: true,
       reason: sens.reason,
       grantsAuthority: false,
+      chatRequestId: lifecycleCtx.chatRequestId,
     });
     recordActivity({
       kind: "chat_sensitive_blocked",
@@ -805,7 +1167,7 @@ export async function sendRickChat(opts) {
         /* */
       }
     }
-    return finish({
+    return completeOk({
       ok: true,
       connection: chatConnectionStatus().status,
       reply: msg,
@@ -815,28 +1177,64 @@ export async function sendRickChat(opts) {
     });
   }
 
-  // Stage 2A bounded local action broker (after sensitivity; before diagnostics)
+  // Stage 2A — NEVER auto-retry. Structured TIMEOUT / uncertain => UNKNOWN (not FAILED).
   if (!CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL && isLocalActionIntent(text)) {
     try {
-      const actionAnswer = await tryLocalActionChatAnswer(text, {
+      const outcome = await tryLocalActionChatOutcome(text, {
         chatSessionId: threadId,
         sessionId: threadId,
         actor: "rick-chat",
+        chatRequestId: lifecycleCtx.chatRequestId,
+        clientRequestId: lifecycleCtx.clientRequestId,
+        forceThrowAfterExecuteBegin: forceStage2aThrowAfterBegin === true,
+        forceStructuredTimeoutResult: forceStage2aStructuredTimeout === true,
+        // Test seams only — production UX never sets these.
+        deps: localActionDeps,
+        auditFile: localActionAuditFile,
       });
-      if (actionAnswer) {
-        const msg = insertMessage(threadId, "assistant", actionAnswer, {
+      if (outcome) {
+        const life = classifyStage2aChatLifecycle(outcome);
+        const msg = insertMessage(threadId, "assistant", outcome.reply, {
           localAction: true,
           grantsAuthority: false,
           executedSensitive: false,
           arbitraryShell: false,
           arbitraryPowerShell: false,
+          chatRequestId: lifecycleCtx.chatRequestId,
+          uncertainOutcome: life.chatState === "UNKNOWN",
+          stage2aLifecycleReason: life.reason,
+          lactRequestId: outcome.lactRequestId || null,
         });
+        if (life.chatState === "UNKNOWN") {
+          recordActivity({
+            kind: "chat_local_action_uncertain",
+            summary:
+              "Rick Stage 2A structured outcome is UNKNOWN (no auto-retry)",
+          });
+          return completeFail(
+            {
+              ok: false,
+              connection: chatConnectionStatus().status,
+              reply: msg,
+              fabricated: false,
+              grantsSensitiveAuthority: false,
+              localAction: true,
+              error: true,
+              unknown: true,
+              errorCode:
+                life.reason === "STAGE2A_STRUCTURED_TIMEOUT"
+                  ? "STAGE2A_STRUCTURED_TIMEOUT"
+                  : "STAGE2A_UNCERTAIN_OUTCOME",
+            },
+            "UNKNOWN",
+          );
+        }
         recordActivity({
           kind: "chat_local_action",
           summary:
             "Rick routed chat to Stage 2A structured local_action.execute (no arbitrary shell)",
         });
-        return finish({
+        return completeOk({
           ok: true,
           connection: chatConnectionStatus().status,
           reply: msg,
@@ -846,13 +1244,19 @@ export async function sendRickChat(opts) {
         });
       }
     } catch (e) {
-      // Intent matched — do not silently fall through to diagnostics/LLM.
       const errText = e instanceof Error ? e.message : String(e);
+      const executionBegan =
+        e &&
+        typeof e === "object" &&
+        (e.executionBegan === true || e.code === "STAGE2A_UNCERTAIN_OUTCOME");
       const reply = [
         "LOCAL_ACTION_ROUTE_ERROR",
-        "Stage 2A action intent matched but execution failed.",
+        executionBegan
+          ? "Stage 2A action intent matched; outcome is UNKNOWN (execution may have started)."
+          : "Stage 2A action intent matched but route failed with unproven effect state.",
         `ERROR = ${errText.slice(0, 400)}`,
         "ARBITRARY_POWERSHELL = NO · MODEL_GENERATED_SHELL = NO",
+        "UNKNOWN ≠ FAILED. Rick will not automatically retry this action.",
         "No fallthrough to diagnostics or LLM for matched action intents.",
       ].join("\n");
       const msg = insertMessage(threadId, "assistant", reply, {
@@ -862,35 +1266,51 @@ export async function sendRickChat(opts) {
         executedSensitive: false,
         arbitraryShell: false,
         arbitraryPowerShell: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
+        uncertainOutcome: true,
       });
       recordActivity({
-        kind: "chat_local_action_error",
-        summary: "Rick action route failed closed (no silent fallthrough)",
+        kind: "chat_local_action_uncertain",
+        summary:
+          "Rick Stage 2A route threw with unproven effect state — marked UNKNOWN (no auto-retry)",
       });
-      return finish({
-        ok: false,
-        connection: chatConnectionStatus().status,
-        reply: msg,
-        fabricated: false,
-        grantsSensitiveAuthority: false,
-        localAction: true,
-        error: true,
-      });
+      // Fail closed: unexpected exception cannot prove non-execution → UNKNOWN.
+      return completeFail(
+        {
+          ok: false,
+          connection: chatConnectionStatus().status,
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          localAction: true,
+          error: true,
+          unknown: true,
+          errorCode: "STAGE2A_UNCERTAIN_OUTCOME",
+        },
+        "UNKNOWN",
+      );
     }
   }
 
-  // Stage 1 local read-only diagnostics (before LLM; works when Ollama unavailable)
+  // Stage 1 — optional single bounded retry only when cancellation proven
   if (
     !CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL &&
     isLocalDiagnosticIntent(text)
   ) {
-    try {
+    const runStage1 = async () => {
       const diagAnswer = await tryLocalDiagnosticChatAnswer(text, {
         chatSessionId: threadId,
         sessionId: threadId,
+        chatRequestId: lifecycleCtx.chatRequestId,
+        clientRequestId: lifecycleCtx.clientRequestId,
       });
+      return diagAnswer;
+    };
+
+    try {
+      let diagAnswer = await runStage1();
+      // Stage 1 tools return structured replies even on TIMEOUT — treat as terminal (no blind retry of completed probe).
       if (diagAnswer) {
-        // Invariant: claimed ldiag_* IDs must originate from persisted audit.
         const auditIds = readDiagnosticAuditTail(80)
           .map((e) => e && e.requestId)
           .filter(Boolean);
@@ -911,13 +1331,14 @@ export async function sendRickChat(opts) {
             grantsAuthority: false,
             executedSensitive: false,
             arbitraryShell: false,
+            chatRequestId: lifecycleCtx.chatRequestId,
           });
           recordActivity({
             kind: "chat_local_diagnostics_evidence_integrity",
             summary:
               "Rick blocked diagnostic reply with untrusted evidence IDs",
           });
-          return finish({
+          return completeFail({
             ok: false,
             connection: chatConnectionStatus().status,
             reply: msg,
@@ -925,6 +1346,7 @@ export async function sendRickChat(opts) {
             grantsSensitiveAuthority: false,
             localDiagnostics: true,
             error: true,
+            errorCode: "EVIDENCE_INTEGRITY",
           });
         }
         const msg = insertMessage(threadId, "assistant", diagAnswer, {
@@ -932,13 +1354,14 @@ export async function sendRickChat(opts) {
           grantsAuthority: false,
           executedSensitive: false,
           arbitraryShell: false,
+          chatRequestId: lifecycleCtx.chatRequestId,
         });
         recordActivity({
           kind: "chat_local_diagnostics",
           summary:
             "Rick answered via bounded read-only local diagnostics (no shell)",
         });
-        return finish({
+        return completeOk({
           ok: true,
           connection: chatConnectionStatus().status,
           reply: msg,
@@ -948,13 +1371,15 @@ export async function sendRickChat(opts) {
         });
       }
     } catch (e) {
-      // Diagnostic intent matched — surface error; do not hide via LLM.
+      // No fake cancellationProven. Thrown Stage 1 exceptions are NOT auto-retried
+      // unless future typed proof exists (none in this architecture).
       const errText = e instanceof Error ? e.message : String(e);
       const reply = [
         "LOCAL_DIAGNOSTICS_ROUTE_ERROR",
         "Local diagnostic route failed.",
         `ERROR = ${errText.slice(0, 400)}`,
         "ARBITRARY_SHELL = NO · No silent fallthrough after diagnostic failure.",
+        "No automatic Stage 1 retry without typed cancellation proof.",
       ].join("\n");
       const msg = insertMessage(threadId, "assistant", reply, {
         localDiagnostics: true,
@@ -962,12 +1387,13 @@ export async function sendRickChat(opts) {
         grantsAuthority: false,
         executedSensitive: false,
         arbitraryShell: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
       });
       recordActivity({
         kind: "chat_local_diagnostics_error",
         summary: "Rick diagnostics route failed closed (no silent fallthrough)",
       });
-      return finish({
+      return completeFail({
         ok: false,
         connection: chatConnectionStatus().status,
         reply: msg,
@@ -975,23 +1401,28 @@ export async function sendRickChat(opts) {
         grantsSensitiveAuthority: false,
         localDiagnostics: true,
         error: true,
+        errorCode: "LOCAL_DIAGNOSTICS_ROUTE_ERROR",
       });
     }
   }
 
-  // Stage E: answer report questions locally before LLM (and when Ollama unavailable)
-  const localAnswer = tryLocalReportAnswer(text);
+  const localAnswer =
+    classification.previewAnswer &&
+    classification.routeClass === ROUTE_CLASS.LOCAL_REPORT_READ_ONLY
+      ? classification.previewAnswer
+      : tryLocalReportAnswer(text);
   if (localAnswer) {
     const msg = insertMessage(threadId, "assistant", localAnswer, {
       localReport: true,
       grantsAuthority: false,
       executedSensitive: false,
+      chatRequestId: lifecycleCtx.chatRequestId,
     });
     recordActivity({
       kind: "chat_local_report",
       summary: "Rick answered a local report/prepare question without LLM execution",
     });
-    return finish({
+    return completeOk({
       ok: true,
       connection: chatConnectionStatus().status,
       reply: msg,
@@ -1001,135 +1432,223 @@ export async function sendRickChat(opts) {
     });
   }
 
-  const conn = chatConnectionStatus();
-  if (conn.status !== "READY") {
-    const reply =
-      "RICK CONNECTION UNAVAILABLE — Ollama Cloud is not configured in this Control Center process. " +
-      "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat. " +
-      "For business numbers ask: today's report, this month report, settled revenue, pending income, goal pace, what needs approval, stale providers, or next allowed ordinary work.";
-    const msg = insertMessage(threadId, "assistant", reply, {
-      connectionUnavailable: true,
-    });
-    return finish({
-      ok: false,
-      connection: "UNAVAILABLE",
-      reply: msg,
-      fabricated: false,
-      grantsSensitiveAuthority: false,
-      error: conn.detail,
-    });
-  }
+  // LLM provider path — bounded retry only on proven AbortSignal timeout/cancel
+  const runLlmOnce = async () => {
+    const conn = chatConnectionStatus();
+    if (conn.status !== "READY") {
+      const reply =
+        "RICK CONNECTION UNAVAILABLE — Ollama Cloud is not configured in this Control Center process. " +
+        "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat. " +
+        "For business numbers ask: today's report, this month report, settled revenue, pending income, goal pace, what needs approval, stale providers, or next allowed ordinary work.";
+      const msg = insertMessage(threadId, "assistant", reply, {
+        connectionUnavailable: true,
+        chatRequestId: lifecycleCtx.chatRequestId,
+      });
+      return {
+        kind: "unavailable",
+        payload: {
+          ok: false,
+          connection: "UNAVAILABLE",
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+          error: conn.detail,
+          errorCode: "CONNECTION_UNAVAILABLE",
+        },
+      };
+    }
 
-  const history = buildProviderChatHistory(
-    threadId,
-    text,
-    RICK_PROVIDER_HISTORY_LIMIT,
-  );
+    const history = buildProviderChatHistory(
+      threadId,
+      text,
+      RICK_PROVIDER_HISTORY_LIMIT,
+    );
+    const body = {
+      model: RICK_CHAT_MODEL,
+      messages: [
+        { role: "system", content: buildContextSystem() },
+        ...history.filter((m) => m.role !== "system"),
+      ],
+      temperature: 0.4,
+      stream: false,
+    };
 
-  const body = {
-    model: RICK_CHAT_MODEL,
-    messages: [
-      { role: "system", content: buildContextSystem() },
-      ...history.filter((m) => m.role !== "system"),
-    ],
-    temperature: 0.4,
-    stream: false,
+    try {
+      const res = await fetch(`${CLOUD_BASE}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
+        },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        const reply = `Rick backend error (${res.status}). No fabricated reply.`;
+        const msg = insertMessage(threadId, "assistant", reply, {
+          providerError: true,
+          status: res.status,
+          chatRequestId: lifecycleCtx.chatRequestId,
+        });
+        return {
+          kind: "http_error",
+          cancellationProven: false,
+          payload: {
+            ok: false,
+            connection: "ERROR",
+            reply: msg,
+            fabricated: false,
+            grantsSensitiveAuthority: false,
+            error: errText.slice(0, 200),
+            errorCode: "PROVIDER_HTTP_ERROR",
+          },
+        };
+      }
+      const data = await res.json();
+      const content =
+        data?.choices?.[0]?.message?.content?.trim() ||
+        "(empty model response)";
+      const provenance = enforceLlmDiagnosticProvenance(content, {
+        routeKind: "llm",
+        toolsExecuted: false,
+      });
+      if (provenance.blocked) {
+        const msg = insertMessage(threadId, "assistant", provenance.content, {
+          model: RICK_CHAT_MODEL,
+          provider: RICK_CHAT_PROVIDER,
+          grantsAuthority: false,
+          provenanceBlock: true,
+          provenanceReasons: provenance.reasons,
+          blockedFabrication: true,
+          chatRequestId: lifecycleCtx.chatRequestId,
+        });
+        recordActivity({
+          kind: "chat_provenance_block",
+          summary:
+            "Rick blocked LLM reply that claimed unverified local diagnostic or Stage 2A evidence",
+        });
+        return {
+          kind: "provenance_block",
+          payload: {
+            ok: false,
+            connection: "READY",
+            reply: msg,
+            fabricated: false,
+            grantsSensitiveAuthority: false,
+            provenanceBlock: true,
+            provenanceReasons: provenance.reasons,
+            errorCode: "PROVENANCE_BLOCK",
+          },
+        };
+      }
+      const msg = insertMessage(threadId, "assistant", provenance.content, {
+        model: RICK_CHAT_MODEL,
+        provider: RICK_CHAT_PROVIDER,
+        grantsAuthority: false,
+        chatRequestId: lifecycleCtx.chatRequestId,
+      });
+      recordActivity({
+        kind: "chat_reply",
+        summary: "Rick replied in Control Center chat",
+      });
+      return {
+        kind: "ok",
+        payload: {
+          ok: true,
+          connection: "READY",
+          reply: msg,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        },
+      };
+    } catch (e) {
+      const reply = providerFetchFailureReply(e);
+      const timedOut = /^RICK PROVIDER TIMEOUT/.test(reply);
+      const name = e instanceof Error ? e.name : "";
+      const cancellationProven =
+        timedOut &&
+        (name === "TimeoutError" ||
+          name === "AbortError" ||
+          /aborted due to timeout/i.test(
+            e instanceof Error ? e.message : String(e),
+          ));
+      return {
+        kind: timedOut ? "provider_timeout" : "provider_unavailable",
+        cancellationProven,
+        replyText: reply,
+        payload: null,
+      };
+    }
   };
 
-  let data;
-  try {
-    const res = await fetch(`${CLOUD_BASE}/chat/completions`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${String(process.env.OLLAMA_API_KEY).trim()}`,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(RICK_PROVIDER_TIMEOUT_MS),
+  let llmResult = await runLlmOnce();
+  if (
+    llmResult.kind === "provider_timeout" &&
+    llmResult.cancellationProven
+  ) {
+    reqRow = getChatRequestById(reqRow.request_id);
+    if (
+      mayAutoRetryChatRequest(reqRow, {
+        cancellationProven: true,
+        kind: "provider_timeout",
+      })
+    ) {
+      await sleepMs(chatRequestBackoffMs(0));
+      reqRow = bumpChatRequestAttempt(reqRow);
+      llmResult = await runLlmOnce();
+    }
+  }
+
+  if (llmResult.kind === "ok") {
+    return completeOk(llmResult.payload);
+  }
+  if (
+    llmResult.kind === "unavailable" ||
+    llmResult.kind === "http_error" ||
+    llmResult.kind === "provenance_block"
+  ) {
+    return completeFail(llmResult.payload, "FAILED");
+  }
+  if (
+    llmResult.kind === "provider_timeout" ||
+    llmResult.kind === "provider_unavailable"
+  ) {
+    const replyText =
+      llmResult.replyText || "RICK CONNECTION UNAVAILABLE — No fabricated reply.";
+    const timedOut = llmResult.kind === "provider_timeout";
+    const msg = insertMessage(threadId, "assistant", replyText, {
+      connectionUnavailable: !timedOut,
+      providerTimeout: timedOut,
+      chatRequestId: lifecycleCtx.chatRequestId,
     });
-    if (!res.ok) {
-      const errText = await res.text();
-      const reply = `Rick backend error (${res.status}). No fabricated reply.`;
-      const msg = insertMessage(threadId, "assistant", reply, {
-        providerError: true,
-        status: res.status,
-      });
-      return finish({
+    return completeFail(
+      {
         ok: false,
-        connection: "ERROR",
+        connection: timedOut ? "TIMEOUT" : "UNAVAILABLE",
         reply: msg,
         fabricated: false,
         grantsSensitiveAuthority: false,
-        error: errText.slice(0, 200),
-      });
-    }
-    data = await res.json();
-  } catch (e) {
-    const reply = providerFetchFailureReply(e);
-    const timedOut = /^RICK PROVIDER TIMEOUT/.test(reply);
-    const msg = insertMessage(threadId, "assistant", reply, {
-      connectionUnavailable: !timedOut,
-      providerTimeout: timedOut,
-    });
-    return finish({
+        error: replyText,
+        errorCode: timedOut ? "PROVIDER_TIMEOUT" : "PROVIDER_UNAVAILABLE",
+      },
+      timedOut ? "TIMED_OUT" : "FAILED",
+    );
+  }
+  return completeFail(
+    llmResult.payload || {
       ok: false,
-      connection: timedOut ? "TIMEOUT" : "UNAVAILABLE",
-      reply: msg,
+      connection: "ERROR",
+      reply: insertMessage(
+        threadId,
+        "assistant",
+        "Rick chat failed. No fabricated reply.",
+        { chatRequestId: lifecycleCtx.chatRequestId },
+      ),
       fabricated: false,
       grantsSensitiveAuthority: false,
-      error: reply,
-    });
-  }
-
-  const content =
-    data?.choices?.[0]?.message?.content?.trim() ||
-    "(empty model response)";
-
-  // Ordinary LLM route: never present fabricated Stage 1 / Stage 2A evidence as truth.
-  const provenance = enforceLlmDiagnosticProvenance(content, {
-    routeKind: "llm",
-    toolsExecuted: false,
-  });
-  if (provenance.blocked) {
-    const msg = insertMessage(threadId, "assistant", provenance.content, {
-      model: RICK_CHAT_MODEL,
-      provider: RICK_CHAT_PROVIDER,
-      grantsAuthority: false,
-      provenanceBlock: true,
-      provenanceReasons: provenance.reasons,
-      // Do not persist fabricated evidence body as trusted assistant content.
-      blockedFabrication: true,
-    });
-    recordActivity({
-      kind: "chat_provenance_block",
-      summary:
-        "Rick blocked LLM reply that claimed unverified local diagnostic or Stage 2A evidence",
-    });
-    return finish({
-      ok: false,
-      connection: "READY",
-      reply: msg,
-      fabricated: false,
-      grantsSensitiveAuthority: false,
-      provenanceBlock: true,
-      provenanceReasons: provenance.reasons,
-    });
-  }
-
-  const msg = insertMessage(threadId, "assistant", provenance.content, {
-    model: RICK_CHAT_MODEL,
-    provider: RICK_CHAT_PROVIDER,
-    grantsAuthority: false,
-  });
-  recordActivity({
-    kind: "chat_reply",
-    summary: "Rick replied in Control Center chat",
-  });
-  return finish({
-    ok: true,
-    connection: "READY",
-    reply: msg,
-    fabricated: false,
-    grantsSensitiveAuthority: false,
-  });
+      errorCode: "UNKNOWN",
+    },
+    "UNKNOWN",
+  );
 }

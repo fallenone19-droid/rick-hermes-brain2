@@ -202,7 +202,7 @@ describe("Rick Chat history window repair", () => {
     assert.equal(hist.filter((m) => m.content === current).length, 1);
   });
 
-  it("TIMEOUT + RETRY: retry user present and final in provider history", async () => {
+  it("TIMEOUT + RETRY: bounded same-request retry succeeds without durable intermediate timeout msg", async () => {
     let call = 0;
     let captured = null;
     globalThis.fetch = async (_url, init) => {
@@ -222,17 +222,19 @@ describe("Rick Chat history window repair", () => {
     };
 
     const r1 = await sendRickChat({ message: UX_PROMPT });
-    assert.equal(r1.connection, "TIMEOUT");
-    assert.match(r1.reply.content, /^RICK PROVIDER TIMEOUT/);
-
-    const r2 = await sendRickChat({ message: UX_PROMPT });
-    assert.equal(r2.ok, true);
+    // Item #6: proven provider timeout cancels then one bounded retry on SAME request.
+    assert.equal(r1.ok, true);
+    assert.equal(r1.connection, "READY");
+    assert.equal(r1.state, "COMPLETED");
+    assert.ok(r1.attemptCount >= 2);
+    assert.equal(call, 2);
+    assert.match(r1.reply.content, /RICK CHAT UX TEST PASS/);
+    // Intermediate timeout must not leave a durable assistant TIMEOUT bubble.
+    const msgs = listChatMessages();
+    assert.ok(!msgs.some((m) => /^RICK PROVIDER TIMEOUT/.test(m.content || "")));
+    assert.equal(msgs.filter((m) => m.role === "user" && m.content === UX_PROMPT).length, 1);
     assert.ok(captured);
     const nonSystem = captured.messages.filter((m) => m.role !== "system");
-    assert.ok(nonSystem.some((m) => /^RICK PROVIDER TIMEOUT/.test(m.content)));
-    const users = nonSystem.filter((m) => m.role === "user");
-    assert.ok(users.length >= 2);
-    assert.equal(users[users.length - 1].content, UX_PROMPT);
     assert.equal(nonSystem[nonSystem.length - 1].role, "user");
     assert.equal(nonSystem[nonSystem.length - 1].content, UX_PROMPT);
   });
