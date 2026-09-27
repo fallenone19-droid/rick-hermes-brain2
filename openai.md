@@ -7,7 +7,7 @@
 **Authority:** CLOSED — no expansion  
 **BASE_COMMIT:** `c8fde8f861a977a296d541f7a8ea5d016c3d744e`  
 **BRANCH:** `cursor/chat-request-lifecycle-12f1`  
-**PR:** see STOP packet / forge (do not merge)
+**PR:** **367** (DO NOT MERGE)
 
 This file is the complete Cursor → OpenAI Supervisor implementation packet. Do not rely on Cursor chat history.
 
@@ -133,6 +133,7 @@ ROADMAP_ITEM=6
 RESULT=PASS
 BASE_COMMIT=c8fde8f861a977a296d541f7a8ea5d016c3d744e
 BRANCH=cursor/chat-request-lifecycle-12f1
+PR_NUMBER=367
 FOCUSED_TESTS=11/PASS
 REGRESSION_TESTS=59/PASS
 FULL_CONTROL_CENTER_TESTS=490/PASS
