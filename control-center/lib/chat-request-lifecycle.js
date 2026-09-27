@@ -544,19 +544,38 @@ export function chatRequestBackoffMs(retryIndex) {
 
 /**
  * Whether automatic retry is allowed for this row after a conclusively cancelled failure.
+ *
+ * Fail closed: requires RUNNING state, explicit read-only route class matching
+ * evidence kind, proven cancellation, and remaining retry bound.
+ * RETRY_CLASS_READ_ONLY_BOUNDED alone is never sufficient.
+ *
  * @param {object} row
  * @param {{ cancellationProven: boolean, kind: 'provider_timeout'|'stage1_timeout'|'other' }} evidence
  */
 export function mayAutoRetryChatRequest(row, evidence) {
   if (!row) return false;
-  if (row.retry_class !== RETRY_CLASS_READ_ONLY_BOUNDED) return false;
-  if (!evidence || evidence.cancellationProven !== true) return false;
+  const state = row.state;
+  if (state !== "RUNNING") return false;
+
+  const routeClass = row.route_class;
   if (
-    evidence.kind !== "provider_timeout" &&
-    evidence.kind !== "stage1_timeout"
+    routeClass !== ROUTE_CLASS.LLM_PROVIDER_READ_ONLY &&
+    routeClass !== ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY
   ) {
     return false;
   }
+
+  if (row.retry_class !== RETRY_CLASS_READ_ONLY_BOUNDED) return false;
+  if (!evidence || evidence.cancellationProven !== true) return false;
+
+  if (routeClass === ROUTE_CLASS.LLM_PROVIDER_READ_ONLY) {
+    if (evidence.kind !== "provider_timeout") return false;
+  } else if (routeClass === ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY) {
+    if (evidence.kind !== "stage1_timeout") return false;
+  } else {
+    return false;
+  }
+
   const attempts = Number(row.attempt_count) || 0;
   // attempt_count already includes the failed attempt; allow one retry → max attempts = 1 + MAX
   if (attempts > CHAT_REQUEST_MAX_AUTO_RETRIES) return false;

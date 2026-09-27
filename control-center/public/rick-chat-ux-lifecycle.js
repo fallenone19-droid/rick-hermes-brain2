@@ -224,6 +224,8 @@
         method: "GET",
         clearIdentity: false,
         retainIdentity: true,
+        autoRetry: false,
+        mintReplacementId: false,
         clientRequestId: activeClientRequestId,
       };
     }
@@ -233,6 +235,8 @@
         method: "GET",
         clearIdentity: false,
         retainIdentity: true,
+        autoRetry: false,
+        mintReplacementId: false,
         clientRequestId: data.clientRequestId || activeClientRequestId,
         requestId: data.requestId || null,
       };
@@ -244,6 +248,7 @@
         clearIdentity: false,
         retainIdentity: true,
         autoRetry: false,
+        mintReplacementId: false,
         clientRequestId: data.clientRequestId || activeClientRequestId,
         requestId: data.requestId || null,
       };
@@ -254,16 +259,23 @@
         method: "NONE",
         clearIdentity: true,
         retainIdentity: false,
+        autoRetry: false,
+        mintReplacementId: false,
         clientRequestId: data.clientRequestId || activeClientRequestId,
         requestId: data.requestId || null,
       };
     }
+    // Fail closed: unrecognized / future / missing / malformed state — retain identity.
     return {
-      action: "render_terminal_clear",
+      action: "render_unrecognized_retain",
       method: "NONE",
-      clearIdentity: true,
-      retainIdentity: false,
+      clearIdentity: false,
+      retainIdentity: true,
+      autoRetry: false,
+      mintReplacementId: false,
       clientRequestId: data.clientRequestId || activeClientRequestId,
+      requestId: data.requestId || null,
+      state: data.state == null ? null : data.state,
     };
   }
 

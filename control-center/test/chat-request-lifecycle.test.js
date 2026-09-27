@@ -326,40 +326,45 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       RETRY_CLASS_READ_ONLY_BOUNDED,
       RETRY_CLASS_NONE,
       CHAT_REQUEST_MAX_AUTO_RETRIES,
+      ROUTE_CLASS,
     } = await import("../lib/chat-request-lifecycle.js");
+
+    const runningLlm = {
+      state: "RUNNING",
+      route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+      retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+      attempt_count: 1,
+    };
 
     // T10: cancellation unproven → no retry
     assert.equal(
-      mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_READ_ONLY_BOUNDED, attempt_count: 1 },
-        { cancellationProven: false, kind: "provider_timeout" },
-      ),
+      mayAutoRetryChatRequest(runningLlm, {
+        cancellationProven: false,
+        kind: "provider_timeout",
+      }),
       false,
     );
 
     // T9: proven timeout may retry when attempt_count allows
     assert.equal(
-      mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_READ_ONLY_BOUNDED, attempt_count: 1 },
-        { cancellationProven: true, kind: "provider_timeout" },
-      ),
+      mayAutoRetryChatRequest(runningLlm, {
+        cancellationProven: true,
+        kind: "provider_timeout",
+      }),
       true,
     );
 
     // Max one additional attempt
     assert.equal(
       mayAutoRetryChatRequest(
-        {
-          retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
-          attempt_count: 1 + CHAT_REQUEST_MAX_AUTO_RETRIES,
-        },
+        { ...runningLlm, attempt_count: 1 + CHAT_REQUEST_MAX_AUTO_RETRIES },
         { cancellationProven: true, kind: "provider_timeout" },
       ),
       false,
     );
     assert.equal(
       mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_NONE, attempt_count: 1 },
+        { ...runningLlm, retry_class: RETRY_CLASS_NONE },
         { cancellationProven: true, kind: "provider_timeout" },
       ),
       false,
@@ -452,6 +457,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       mayAutoRetryChatRequest,
       RETRY_CLASS_READ_ONLY_BOUNDED,
       CHAT_REQUEST_MAX_AUTO_RETRIES,
+      ROUTE_CLASS,
     } = await import("../lib/chat-request-lifecycle.js");
     const rickSrc = fs.readFileSync(path.join(ROOT, "lib/rick-chat.js"), "utf8");
     // Fake cancellationProven must be absent from Stage1 catch.
@@ -464,40 +470,216 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       /No fake cancellationProven|No automatic Stage 1 retry without typed cancellation proof/,
     );
 
+    const runningStage1 = {
+      state: "RUNNING",
+      route_class: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
+      retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+      attempt_count: 1,
+    };
+
     // Arbitrary exception evidence → no retry
     assert.equal(
-      mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_READ_ONLY_BOUNDED, attempt_count: 1 },
-        { cancellationProven: false, kind: "other" },
-      ),
+      mayAutoRetryChatRequest(runningStage1, {
+        cancellationProven: false,
+        kind: "other",
+      }),
       false,
     );
     // Cancellation-unproven timeout → no retry
     assert.equal(
-      mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_READ_ONLY_BOUNDED, attempt_count: 1 },
-        { cancellationProven: false, kind: "stage1_timeout" },
-      ),
+      mayAutoRetryChatRequest(runningStage1, {
+        cancellationProven: false,
+        kind: "stage1_timeout",
+      }),
       false,
     );
     // Explicitly proven terminated timeout may retry (policy gate)
     assert.equal(
-      mayAutoRetryChatRequest(
-        { retry_class: RETRY_CLASS_READ_ONLY_BOUNDED, attempt_count: 1 },
-        { cancellationProven: true, kind: "stage1_timeout" },
-      ),
+      mayAutoRetryChatRequest(runningStage1, {
+        cancellationProven: true,
+        kind: "stage1_timeout",
+      }),
       true,
     );
     assert.equal(
       mayAutoRetryChatRequest(
         {
-          retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+          ...runningStage1,
           attempt_count: 1 + CHAT_REQUEST_MAX_AUTO_RETRIES,
         },
         { cancellationProven: true, kind: "stage1_timeout" },
       ),
       false,
     );
+  });
+
+  // ─── Retry gate: RUNNING + route/evidence binding ───────────────────────
+  it("T9b/T20: mayAutoRetry requires RUNNING + matching route/evidence; terminal/UNKNOWN never retry", async () => {
+    const {
+      mayAutoRetryChatRequest,
+      RETRY_CLASS_READ_ONLY_BOUNDED,
+      ROUTE_CLASS,
+      patchChatRequestMeta,
+      claimOrGetChatRequest,
+      tryBeginChatRequestExecution,
+      reconcileStaleRunningChatRequests,
+      getChatRequestById,
+      computeMessageBindHash,
+    } = await import("../lib/chat-request-lifecycle.js");
+
+    const evidenceProvider = {
+      cancellationProven: true,
+      kind: "provider_timeout",
+    };
+    const evidenceStage1 = {
+      cancellationProven: true,
+      kind: "stage1_timeout",
+    };
+    const baseBounded = {
+      retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+      attempt_count: 1,
+    };
+
+    // Allowed
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          ...baseBounded,
+          state: "RUNNING",
+          route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+        },
+        evidenceProvider,
+      ),
+      true,
+    );
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          ...baseBounded,
+          state: "RUNNING",
+          route_class: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
+        },
+        evidenceStage1,
+      ),
+      true,
+    );
+
+    // Terminal / non-RUNNING — never
+    for (const state of [
+      "UNKNOWN",
+      "FAILED",
+      "TIMED_OUT",
+      "COMPLETED",
+      "QUEUED",
+    ]) {
+      assert.equal(
+        mayAutoRetryChatRequest(
+          {
+            ...baseBounded,
+            state,
+            route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+          },
+          evidenceProvider,
+        ),
+        false,
+        `state=${state} must not auto-retry`,
+      );
+    }
+
+    // Route/evidence cross-mismatch
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          ...baseBounded,
+          state: "RUNNING",
+          route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+        },
+        evidenceStage1,
+      ),
+      false,
+    );
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          ...baseBounded,
+          state: "RUNNING",
+          route_class: ROUTE_CLASS.STAGE1_DIAGNOSTIC_READ_ONLY,
+        },
+        evidenceProvider,
+      ),
+      false,
+    );
+
+    // Missing fields
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+          attempt_count: 1,
+          route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+        },
+        evidenceProvider,
+      ),
+      false,
+    );
+    assert.equal(
+      mayAutoRetryChatRequest(
+        {
+          ...baseBounded,
+          state: "RUNNING",
+        },
+        evidenceProvider,
+      ),
+      false,
+    );
+
+    // T20: UNKNOWN row with READ_ONLY_BOUNDED still cannot retry
+    const dataDir = tempDataDir();
+    process.env.CONTROL_CENTER_DATA_DIR = dataDir;
+    process.env.RICK_C4_ALLOW_RAW_GETDB = "1";
+    try {
+      const { closeDb, runMigrations } = await import("../lib/db.js");
+      closeDb();
+      runMigrations();
+      const { getOrCreatePrimaryThread, insertChatMessage } = await import(
+        "../lib/rick-chat.js"
+      );
+      const thread = getOrCreatePrimaryThread();
+      const clientRequestId = creq("t20gate");
+      const message = "unknown retry gate probe";
+      const claim = claimOrGetChatRequest({
+        clientRequestId,
+        threadId: thread.thread_id,
+        messageBindHash: computeMessageBindHash({
+          threadId: thread.thread_id,
+          message,
+          tenantBindKey: "LEGACY_UNBOUND:",
+        }),
+        tenantBindKey: "LEGACY_UNBOUND:",
+        insertUserMessage: () =>
+          insertChatMessage(thread.thread_id, "user", message),
+      });
+      const running = tryBeginChatRequestExecution(claim.row);
+      patchChatRequestMeta(running.request_id, {
+        route_class: ROUTE_CLASS.LLM_PROVIDER_READ_ONLY,
+        retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+      });
+      reconcileStaleRunningChatRequests();
+      const row = getChatRequestById(running.request_id);
+      assert.equal(row.state, "UNKNOWN");
+      assert.equal(row.retry_class, RETRY_CLASS_READ_ONLY_BOUNDED);
+      assert.equal(row.route_class, ROUTE_CLASS.LLM_PROVIDER_READ_ONLY);
+      assert.equal(
+        mayAutoRetryChatRequest(row, evidenceProvider),
+        false,
+        "UNKNOWN + READ_ONLY_BOUNDED + proven cancel must be false",
+      );
+      closeDb();
+    } finally {
+      cleanupDir(dataDir);
+      delete process.env.CONTROL_CENTER_DATA_DIR;
+      delete process.env.RICK_C4_ALLOW_RAW_GETDB;
+    }
   });
 
   // ─── T14 Stage2A classification hard assert ────────────────────────────
@@ -803,7 +985,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         getChatRequestById,
         computeMessageBindHash,
         mayAutoRetryChatRequest,
-        RETRY_CLASS_NONE,
+        RETRY_CLASS_READ_ONLY_BOUNDED,
       } = await import("../lib/chat-request-lifecycle.js");
       const { getOrCreatePrimaryThread, insertChatMessage } = await import(
         "../lib/rick-chat.js"
@@ -830,15 +1012,21 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       assert.ok(n >= 1);
       const row = getChatRequestById(running.request_id);
       assert.equal(row.state, "UNKNOWN");
-      // T20: UNKNOWN never auto-retries
+      // T20: UNKNOWN never auto-retries — even with READ_ONLY_BOUNDED + proven cancel
       assert.equal(
-        mayAutoRetryChatRequest(row, {
-          cancellationProven: true,
-          kind: "provider_timeout",
-        }),
+        mayAutoRetryChatRequest(
+          {
+            ...row,
+            retry_class: RETRY_CLASS_READ_ONLY_BOUNDED,
+            route_class: "LLM_PROVIDER_READ_ONLY",
+          },
+          {
+            cancellationProven: true,
+            kind: "provider_timeout",
+          },
+        ),
         false,
       );
-      assert.equal(row.retry_class === RETRY_CLASS_NONE || true, true);
       closeDb();
     } finally {
       cleanupDir(dataDir);
@@ -997,6 +1185,52 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     });
     assert.equal(postDec.retainIdentity, true);
     assert.equal(postDec.clearIdentity, false);
+
+    // H. Unrecognized / future / missing states fail closed — retain identity
+    for (const badState of ["FUTURE_STATE", null, "", undefined]) {
+      const bad = Life.decideAfterStatusPayload(
+        badState === undefined
+          ? { clientRequestId: id, requestId: "creq_server_row_1" }
+          : {
+              state: badState,
+              clientRequestId: id,
+              requestId: "creq_server_row_1",
+            },
+        id,
+      );
+      assert.equal(bad.clearIdentity, false, `state=${badState} clearIdentity`);
+      assert.equal(bad.retainIdentity, true, `state=${badState} retainIdentity`);
+      assert.equal(bad.autoRetry, false, `state=${badState} autoRetry`);
+      assert.equal(
+        bad.mintReplacementId,
+        false,
+        `state=${badState} mintReplacementId`,
+      );
+      assert.notEqual(bad.action, "render_terminal_clear");
+    }
+    // COMPLETED/FAILED/TIMED_OUT clear; RUNNING/QUEUED retain
+    for (const term of ["COMPLETED", "FAILED", "TIMED_OUT"]) {
+      const d = Life.decideAfterStatusPayload({ state: term }, id);
+      assert.equal(d.clearIdentity, true, term);
+      assert.equal(d.retainIdentity, false, term);
+    }
+    for (const run of ["RUNNING", "QUEUED"]) {
+      const d = Life.decideAfterStatusPayload({ state: run }, id);
+      assert.equal(d.clearIdentity, false, run);
+      assert.equal(d.retainIdentity, true, run);
+    }
+
+    // Browser-global helper must not drift from ESM (same fail-closed fallback)
+    const pubSrc = fs.readFileSync(
+      path.join(ROOT, "public/rick-chat-ux-lifecycle.js"),
+      "utf8",
+    );
+    assert.match(pubSrc, /render_unrecognized_retain/);
+    assert.match(pubSrc, /clearIdentity:\s*false/);
+    assert.doesNotMatch(
+      pubSrc,
+      /return \{\s*action:\s*"render_terminal_clear"[\s\S]{0,120}clearIdentity:\s*true[\s\S]{0,80}clientRequestId: data\.clientRequestId \|\| activeClientRequestId,\s*\};\s*\}/,
+    );
 
     // Status URL is observation GET path
     assert.match(Life.statusObservationUrl(id), /^\/api\/chat\/request\//);

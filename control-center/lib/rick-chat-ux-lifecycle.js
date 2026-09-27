@@ -249,6 +249,8 @@ export function decideOnPollCeiling(active) {
 
 /**
  * After a status GET returns a terminal-ish payload.
+ * Only COMPLETED/FAILED/TIMED_OUT may clear identity.
+ * Unrecognized / future / missing states fail closed: retain identity, no retry.
  */
 export function decideAfterStatusPayload(data, activeClientRequestId) {
   if (!data) {
@@ -257,6 +259,8 @@ export function decideAfterStatusPayload(data, activeClientRequestId) {
       method: "GET",
       clearIdentity: false,
       retainIdentity: true,
+      autoRetry: false,
+      mintReplacementId: false,
       clientRequestId: activeClientRequestId,
     };
   }
@@ -266,6 +270,8 @@ export function decideAfterStatusPayload(data, activeClientRequestId) {
       method: "GET",
       clearIdentity: false,
       retainIdentity: true,
+      autoRetry: false,
+      mintReplacementId: false,
       clientRequestId: data.clientRequestId || activeClientRequestId,
       requestId: data.requestId || null,
     };
@@ -277,6 +283,7 @@ export function decideAfterStatusPayload(data, activeClientRequestId) {
       clearIdentity: false,
       retainIdentity: true,
       autoRetry: false,
+      mintReplacementId: false,
       clientRequestId: data.clientRequestId || activeClientRequestId,
       requestId: data.requestId || null,
     };
@@ -287,16 +294,23 @@ export function decideAfterStatusPayload(data, activeClientRequestId) {
       method: "NONE",
       clearIdentity: true,
       retainIdentity: false,
+      autoRetry: false,
+      mintReplacementId: false,
       clientRequestId: data.clientRequestId || activeClientRequestId,
       requestId: data.requestId || null,
     };
   }
+  // Fail closed: unrecognized / future / missing / malformed state — retain identity.
   return {
-    action: "render_terminal_clear",
+    action: "render_unrecognized_retain",
     method: "NONE",
-    clearIdentity: true,
-    retainIdentity: false,
+    clearIdentity: false,
+    retainIdentity: true,
+    autoRetry: false,
+    mintReplacementId: false,
     clientRequestId: data.clientRequestId || activeClientRequestId,
+    requestId: data.requestId || null,
+    state: data.state ?? null,
   };
 }
 

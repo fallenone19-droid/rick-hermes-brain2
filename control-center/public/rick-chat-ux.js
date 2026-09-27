@@ -394,6 +394,32 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
+          // Unrecognized / future status — retain identity, honest warning (no clear).
+          if (
+            decision &&
+            (decision.action === "render_unrecognized_retain" ||
+              (decision.retainIdentity &&
+                !decision.clearIdentity &&
+                decision.action !== "render_unknown" &&
+                decision.action !== "render_terminal_clear"))
+          ) {
+            rememberActiveIdentity(
+              activeClientRequestId,
+              activeRequestId,
+              data.state || "UNKNOWN",
+            );
+            appendBubble({
+              role: "assistant",
+              content:
+                "Request state is unrecognized. Rick will not automatically retry. Identity retained for observation.",
+              error: true,
+              clientRequestId: activeClientRequestId,
+            });
+            setWorking(false);
+            setBusy(false);
+            if (pendingEl) pendingEl.classList.remove("chat-pending");
+            return;
+          }
           // Map status payload into render shape.
           renderTerminalFromData(
             {
