@@ -22,6 +22,7 @@ import {
 } from "./catalog.js";
 import { extractValidatedParamsFromChatText } from "./params.js";
 import { classifySensitivity } from "../task-command.js";
+import { patchChatRequestMeta } from "../chat-request-lifecycle.js";
 
 export { extractValidatedParamsFromChatText } from "./params.js";
 
@@ -447,9 +448,21 @@ export async function tryLocalActionChatAnswer(text, opts = {}) {
     actor: opts.actor || "rick-chat",
     sessionId: opts.sessionId,
     chatSessionId: opts.chatSessionId,
+    chatRequestId: opts.chatRequestId,
+    clientRequestId: opts.clientRequestId,
     auditFile: opts.auditFile,
     deps: opts.deps,
   });
+
+  if (opts.chatRequestId && result?.requestId) {
+    try {
+      patchChatRequestMeta(opts.chatRequestId, {
+        lact_request_id: result.requestId,
+      });
+    } catch {
+      /* correlation best-effort */
+    }
+  }
 
   let reply = formatLocalActionReply(matched.actionId, result);
   // Echo schema-extracted target for auditability (hash-only actions).

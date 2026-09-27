@@ -10,7 +10,7 @@ import { loadEnvFile, appRoot } from "./lib/env.js";
 import { send, redirect, readBody, clientIp } from "./lib/http.js";
 import { escapeHtml } from "./lib/html.js";
 import { applySecurityHeaders } from "./lib/security.js";
-import { getDb, runMigrations, insertSystemEvent, closeDb } from "./lib/db.js";
+import { getDb, getDbInternal, runMigrations, insertSystemEvent, closeDb } from "./lib/db.js";
 import {
   isConfigured,
   setupState,
@@ -127,6 +127,15 @@ import {
   chatActivityLabelForRoute,
 } from "./lib/rick-chat.js";
 import {
+  getChatRequestById,
+  getChatRequestByClientId,
+  mintClientRequestId,
+  reconcileStaleRunningChatRequests,
+  serializeChatRequestStatus,
+  validateClientRequestId,
+  CHAT_REQUEST_BIND_CONFLICT,
+} from "./lib/chat-request-lifecycle.js";
+import {
   runChatSessionOpenDiagnostics,
   CHAT_SESSION_OPEN_ROUTE_KIND,
 } from "./lib/chat-session-open-diagnostics.js";
@@ -154,6 +163,7 @@ import {
 
 loadEnvFile();
 runMigrations();
+reconcileStaleRunningChatRequests();
 insertSystemEvent("BOOT", `schema ready setup=${setupState()}`);
 
 const ROOT = appRoot();
@@ -1230,29 +1240,56 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // Async Rick Chat lifecycle — same trusted sendRickChat path as form POST /chat.
+  // Async Rick Chat lifecycle — durable request identity + idempotent claim.
   // Renderer may request a send; authority/sensitivity/diagnostics/actions stay server-side.
   if (p === "/api/chat" && method === "POST") {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
+    const idCheck = validateClientRequestId(body.clientRequestId);
+    if (!idCheck.ok) {
+      send(res, 400, {
+        ok: false,
+        error: idCheck.error || "clientRequestId required",
+        errorCode: "CHAT_REQUEST_ID_INVALID",
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+      });
+      return;
+    }
     try {
       const result = await sendRickChat({
         message: body.message,
+        clientRequestId: idCheck.id,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
         },
       });
-      writeAudit({
-        actor: "michael",
-        action: "CHAT_SEND",
-        target: result.reply?.message_id || result.taskCreated || "chat",
-        detail: `${result.connection}|async|${result.routeKind || "unknown"}`,
-        ip: clientIp(req),
-        tenantContext: c5Context(req),
-        allowLegacyUnbound: c5AllowLegacy(req),
-      });
+      const isReplay = !!result.replay;
+      const inProgress = !!result.inProgress;
+      // One logical CHAT_SEND completion audit — not for in-progress status or pure replays.
+      if (!isReplay && !inProgress) {
+        writeAudit({
+          actor: "michael",
+          action: "CHAT_SEND",
+          target: result.reply?.message_id || result.taskCreated || result.requestId || "chat",
+          detail: `${result.connection}|async|${result.routeKind || "unknown"}|req=${result.requestId || ""}|attempts=${result.attemptCount || 0}`,
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+      } else {
+        writeAudit({
+          actor: "michael",
+          action: "CHAT_REQUEST_STATUS",
+          target: result.requestId || idCheck.id,
+          detail: `state=${result.state}|replay=${isReplay}|inProgress=${inProgress}`,
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+      }
       const safeError =
         result.error != null
           ? sanitizeCcErrorMessage(result.error, c5Opts(req).tenantId)
@@ -1266,7 +1303,7 @@ const server = http.createServer(async (req, res) => {
           result.activityLabel ||
           chatActivityLabelForRoute(result.routeKind || "llm"),
         userMessage: serializeChatMessage(result.userMessage),
-        reply: serializeChatMessage(result.reply),
+        reply: result.reply ? serializeChatMessage(result.reply) : null,
         fabricated: false,
         grantsSensitiveAuthority: false,
         taskCreated: result.taskCreated || null,
@@ -1275,8 +1312,27 @@ const server = http.createServer(async (req, res) => {
         localReport: !!result.localReport,
         approvalHint: !!result.approvalHint,
         error: safeError,
+        requestId: result.requestId || null,
+        clientRequestId: result.clientRequestId || idCheck.id,
+        state: result.state || null,
+        attemptCount: result.attemptCount || 0,
+        inProgress,
+        unknown: !!result.unknown,
+        replay: isReplay,
+        chatRequest: result.chatRequest || null,
       });
     } catch (e) {
+      const code = e && e.code;
+      if (code === CHAT_REQUEST_BIND_CONFLICT) {
+        send(res, 409, {
+          ok: false,
+          error: CHAT_REQUEST_BIND_CONFLICT,
+          errorCode: CHAT_REQUEST_BIND_CONFLICT,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
       send(res, 500, {
         ok: false,
         error: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
@@ -1284,6 +1340,41 @@ const server = http.createServer(async (req, res) => {
         grantsSensitiveAuthority: false,
       });
     }
+    return;
+  }
+
+  // Observation-only chat request status — never triggers execution.
+  if (method === "GET" && p.startsWith("/api/chat/request/")) {
+    if (!attachC5Api(req, res)) return;
+    const rawId = decodeURIComponent(p.slice("/api/chat/request/".length).split("/")[0] || "");
+    if (!rawId || rawId.length > 200) {
+      send(res, 400, { ok: false, error: "request id required" });
+      return;
+    }
+    let row = getChatRequestById(rawId);
+    if (!row) row = getChatRequestByClientId(rawId);
+    if (!row) {
+      send(res, 404, { ok: false, error: "chat request not found" });
+      return;
+    }
+    const userMessage = row.user_message_id
+      ? getDbInternal()
+          .prepare("SELECT * FROM chat_messages WHERE message_id = ?")
+          .get(row.user_message_id)
+      : null;
+    const reply = row.assistant_message_id
+      ? getDbInternal()
+          .prepare("SELECT * FROM chat_messages WHERE message_id = ?")
+          .get(row.assistant_message_id)
+      : null;
+    send(res, 200, {
+      ok: true,
+      observationOnly: true,
+      ...serializeChatRequestStatus(row, {
+        userMessage: serializeChatMessage(userMessage),
+        reply: serializeChatMessage(reply),
+      }),
+    });
     return;
   }
 
@@ -1452,20 +1543,23 @@ const server = http.createServer(async (req, res) => {
     try {
       const result = await sendRickChat({
         message: body.message,
+        mintClientRequestIdIfMissing: true,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
         },
       });
-      writeAudit({
-        actor: "michael",
-        action: "CHAT_SEND",
-        target: result.reply?.message_id || result.taskCreated || "chat",
-        detail: result.connection,
-        ip: clientIp(req),
-        tenantContext: c5Context(req),
-        allowLegacyUnbound: c5AllowLegacy(req),
-      });
+      if (!result.replay && !result.inProgress) {
+        writeAudit({
+          actor: "michael",
+          action: "CHAT_SEND",
+          target: result.reply?.message_id || result.taskCreated || result.requestId || "chat",
+          detail: `${result.connection}|legacy|req=${result.requestId || ""}`,
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+      }
       const flash = result.taskCreated
         ? `Task created ${result.taskCreated}`
         : result.ok

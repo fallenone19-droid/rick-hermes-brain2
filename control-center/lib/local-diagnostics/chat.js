@@ -185,6 +185,8 @@ export async function runCanonicalRepoAcceptanceProbe(opts = {}) {
   const common = {
     sessionId: opts.sessionId,
     chatSessionId: opts.chatSessionId,
+    chatRequestId: opts.chatRequestId,
+    clientRequestId: opts.clientRequestId,
     extraRoots: opts.extraRoots,
     aliasOverrides: opts.aliasOverrides,
     pathConfig: opts.pathConfig,
@@ -305,6 +307,8 @@ export async function runStructuredFieldDiagnostic(plan, opts = {}) {
   const common = {
     sessionId: opts.sessionId,
     chatSessionId: opts.chatSessionId,
+    chatRequestId: opts.chatRequestId,
+    clientRequestId: opts.clientRequestId,
     extraRoots: opts.extraRoots,
     aliasOverrides: opts.aliasOverrides,
     pathConfig: opts.pathConfig,
@@ -723,6 +727,8 @@ export async function tryLocalDiagnosticChatAnswer(text, opts = {}) {
       focus: "canonical_repo",
       sessionId: opts.sessionId,
       chatSessionId: opts.chatSessionId,
+      chatRequestId: opts.chatRequestId,
+      clientRequestId: opts.clientRequestId,
       extraRoots: opts.extraRoots,
       aliasOverrides: opts.aliasOverrides,
       pathConfig: opts.pathConfig,

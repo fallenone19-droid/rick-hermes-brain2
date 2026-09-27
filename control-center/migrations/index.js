@@ -479,4 +479,42 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 8,
+    name: "008_chat_requests",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_requests (
+          request_id TEXT PRIMARY KEY,
+          client_request_id TEXT NOT NULL,
+          thread_id TEXT NOT NULL,
+          user_message_id TEXT,
+          assistant_message_id TEXT,
+          route_kind TEXT,
+          state TEXT NOT NULL,
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          terminal_at TEXT,
+          last_error_code TEXT,
+          last_error TEXT,
+          message_bind_hash TEXT NOT NULL,
+          retry_class TEXT NOT NULL DEFAULT 'NONE',
+          tenant_bind_key TEXT NOT NULL DEFAULT '',
+          route_class TEXT,
+          lact_request_id TEXT
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_requests_client_id
+          ON chat_requests (client_request_id);
+
+        CREATE INDEX IF NOT EXISTS idx_chat_requests_state
+          ON chat_requests (state, updated_at);
+
+        CREATE INDEX IF NOT EXISTS idx_chat_requests_thread
+          ON chat_requests (thread_id, created_at);
+      `);
+    },
+  },
+
 ];

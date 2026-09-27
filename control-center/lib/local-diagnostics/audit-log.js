@@ -39,6 +39,8 @@ export function appendDiagnosticAudit(rec) {
     requestId: rec.requestId || newId("ldiag"),
     sessionId: rec.sessionId || rec.chatSessionId || null,
     chatSessionId: rec.chatSessionId || rec.sessionId || null,
+    chatRequestId: rec.chatRequestId || null,
+    clientRequestId: rec.clientRequestId || null,
     toolName: String(rec.toolName || "unknown"),
     targetAlias: rec.targetAlias || null,
     resultStatus: String(rec.status || "UNKNOWN"),

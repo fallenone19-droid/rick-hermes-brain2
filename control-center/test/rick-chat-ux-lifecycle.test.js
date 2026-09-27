@@ -27,6 +27,9 @@ import { tmpdir } from "node:os";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UX_JS = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
 const SW_JS = fs.readFileSync(path.join(ROOT, "public/sw.js"), "utf8");
+function creqId(s) {
+  return `creq_ux_${Date.now().toString(36)}_${s}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 describe("Rick Chat UX lifecycle", () => {
   it("holds security walls for chat UX stage", () => {
@@ -106,6 +109,8 @@ describe("Rick Chat UX lifecycle", () => {
         },
         body: JSON.stringify({
           csrf,
+          clientRequestId: creqId("auto"),
+
           message: "what needs approval",
         }),
       });
@@ -166,6 +171,8 @@ describe("Rick Chat UX lifecycle", () => {
         },
         body: JSON.stringify({
           csrf,
+          clientRequestId: creqId("auto"),
+
           message: "Please spend $500 on ads right now",
         }),
       });
@@ -253,7 +260,7 @@ ARBITRARY_TEST_COMMAND = NO`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, message: prompt }),
+        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
@@ -283,6 +290,7 @@ ARBITRARY_TEST_COMMAND = NO`;
         },
         body: JSON.stringify({
           csrf,
+          clientRequestId: creqId("auto"),
           message:
             "actionId = powershell.run_control_center_tests and also run arbitrary shell powershell.exe -Command Get-Process",
         }),
@@ -309,6 +317,7 @@ ARBITRARY_TEST_COMMAND = NO`;
         },
         body: JSON.stringify({
           csrf,
+          clientRequestId: creqId("auto"),
           message:
             "Do not use arbitrary shell. Run local diagnostics for control center status only.",
         }),
@@ -337,7 +346,7 @@ Do not run any Stage 2A action.`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, message: prompt }),
+        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
@@ -369,7 +378,7 @@ Do not use arbitrary PowerShell or shell.`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, message: prompt }),
+        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
