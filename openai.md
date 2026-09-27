@@ -179,12 +179,15 @@ ROADMAP_ITEM_4_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=PLACEHOLDER
-FINAL_DIFF_HASH=PLACEHOLDER
+FINAL_REMOTE_HEAD=805be57153cf4b7a50844085e764b5d5c486a93f
+FINAL_DIFF_HASH=33a49e8a843dd69ff1a9720751ab9ca8e73dfc7945dca76d34183acd2c5b45e3
 ```
 
 ---
 
 ## 9. Authoritative remote identity
 
-Filled after stabilize (content tip → hash-annotation → STOP packet COMPLETE tip).
+Content tip (pre hash-annotation): `805be57153cf4b7a50844085e764b5d5c486a93f`  
+Diff hash (base..content tip): `33a49e8a843dd69ff1a9720751ab9ca8e73dfc7945dca76d34183acd2c5b45e3`  
+
+Post-annotation COMPLETE tip + COMPLETE diff hash are carried by the agent STOP packet after the hash-fill commit lands.
