@@ -1,7 +1,12 @@
 import fs from "node:fs/promises";
-import { openSync, closeSync, unlinkSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type { OpportunityProject } from "@/lib/rick-opportunity/types";
+import {
+  withOpportunityJsonLockAsync,
+  opportunityJsonLockPath,
+  tryRecoverStaleOpportunityJsonLock,
+} from "@/lib/rick-opportunity/opportunity-json-lock";
 
 const STORE_PATH = path.join(
   process.cwd(),
@@ -12,51 +17,15 @@ const STORE_PATH = path.join(
 
 type Store = { version: 1; projects: OpportunityProject[] };
 
-function lockPath(): string {
-  return `${STORE_PATH}.lock`;
+export function getOpportunityStorePath(): string {
+  return STORE_PATH;
 }
 
-function sleepSync(ms: number): void {
-  const sab = new SharedArrayBuffer(4);
-  const ia = new Int32Array(sab);
-  Atomics.wait(ia, 0, 0, ms);
+export function getOpportunityStoreLockPath(): string {
+  return opportunityJsonLockPath(STORE_PATH);
 }
 
-/** Exclusive lock shared with Control Center writers (same .lock beside JSON). */
-async function withStoreLock<T>(fn: () => Promise<T>): Promise<T> {
-  mkdirSync(path.dirname(STORE_PATH), { recursive: true });
-  const started = Date.now();
-  let fd: number | undefined;
-  for (;;) {
-    try {
-      fd = openSync(lockPath(), "wx");
-      break;
-    } catch (e) {
-      const err = e as NodeJS.ErrnoException;
-      if (err.code !== "EEXIST") throw e;
-      if (Date.now() - started > 8000) {
-        throw new Error("opportunity store lock timeout");
-      }
-      sleepSync(15);
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {
-        /* ignore */
-      }
-      try {
-        unlinkSync(lockPath());
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-}
+export { tryRecoverStaleOpportunityJsonLock, opportunityJsonLockPath };
 
 async function load(): Promise<Store> {
   try {
@@ -91,7 +60,7 @@ export function createOpportunityProject(opts: {
 export async function saveOpportunityProject(
   project: OpportunityProject,
 ): Promise<OpportunityProject> {
-  return withStoreLock(async () => {
+  return withOpportunityJsonLockAsync(STORE_PATH, async () => {
     const store = await load();
     const idx = store.projects.findIndex((p) => p.id === project.id);
     let next: OpportunityProject = {
@@ -131,4 +100,9 @@ export async function requireOpportunityProject(
   const p = await getOpportunityProject(id);
   if (!p) throw new Error(`Opportunity project not found: ${id}`);
   return p;
+}
+
+/** Test/helper: whether the lock file currently exists. */
+export function opportunityStoreLockExists(): boolean {
+  return existsSync(getOpportunityStoreLockPath());
 }

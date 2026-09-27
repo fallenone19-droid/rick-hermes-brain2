@@ -9,6 +9,8 @@ import {
   readFileSync,
   existsSync,
   readdirSync,
+  writeFileSync,
+  unlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -37,6 +39,7 @@ import {
   INTAKE_TITLE_MAX,
   INTAKE_SOURCE_MAX,
   INTAKE_NOTES_MAX,
+  OPPORTUNITY_JSON_LOCK_STALE_MS,
   createOpportunityIntake,
   listOpportunities,
   getOpportunityDetail,
@@ -44,7 +47,11 @@ import {
   setOpportunityDisposition,
   createTaskFromOpportunity,
   tryOpportunityChatAnswer,
+  __setRecordActivityForTests,
+  __opportunityStoreLockPathForTests,
+  __tryRecoverStaleOpportunityLockForTests,
 } from "../lib/opportunity-engine.js";
+import { isProcessAlive } from "../lib/opportunity-json-lock.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ENGINE_URL = pathToFileURL(
@@ -528,6 +535,127 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       const listed = tryOpportunityChatAnswer("show me opportunities");
       assert.ok(listed && /Opportunities \(canonical store/i.test(listed));
       assert.match(listed, /CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY = NO/);
+    });
+  });
+
+  it("disposition persists when activity recording fails", () => {
+    withTempRickRoot(({ rickRoot }) => {
+      const r = createOpportunityIntake({
+        description: "activity fail must not undo park",
+      });
+      __setRecordActivityForTests(() => {
+        throw new Error("simulated activity sqlite failure");
+      });
+      try {
+        setOpportunityDisposition(r.opportunityId, "PARKED");
+      } finally {
+        __setRecordActivityForTests(null);
+      }
+      assert.equal(getOpportunityDetail(r.opportunityId).disposition, "PARKED");
+      const disk = readCanon(rickRoot).projects.find((p) => p.id === r.opportunityId);
+      assert.ok(disk.dashboard?.killedIds?.includes(r.opportunityId));
+      assert.equal((disk.dashboard?.topIds || []).length, 0);
+
+      __setRecordActivityForTests(() => {
+        throw new Error("simulated activity sqlite failure");
+      });
+      try {
+        setOpportunityDisposition(r.opportunityId, "REJECTED");
+      } finally {
+        __setRecordActivityForTests(null);
+      }
+      assert.equal(getOpportunityDetail(r.opportunityId).disposition, "REJECTED");
+      assert.equal(getOpportunityDetail(r.opportunityId).status, "REJECTED");
+    });
+  });
+
+  it("canonical PARKED classification with pre-existing topIds/research state", () => {
+    withTempRickRoot(() => {
+      const desc = "parked with prior topIds must stay parked on dup";
+      const first = createOpportunityIntake({ description: desc, category: "apps" });
+      // Simulate research state with topIds before explicit park.
+      const storePath = path.join(
+        process.env.RICK_ROOT,
+        ".hermes",
+        "memory",
+        "rick-opportunity.json",
+      );
+      const store = JSON.parse(readFileSync(storePath, "utf8"));
+      const proj = store.projects.find((p) => p.id === first.opportunityId);
+      proj.researchStatus = "RESEARCH_READY";
+      proj.stage = "rank";
+      proj.dashboard = {
+        topIds: [first.opportunityId],
+        watchIds: [],
+        killedIds: [],
+        summary: "was promising",
+      };
+      writeFileSync(storePath, `${JSON.stringify(store, null, 2)}\n`, "utf8");
+      assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PROMISING");
+
+      setOpportunityDisposition(first.opportunityId, "PARKED");
+      assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PARKED");
+
+      const dup = createOpportunityIntake({ description: desc, category: "apps" });
+      assert.equal(dup.created, false);
+      assert.equal(dup.duplicate, true);
+      assert.equal(dup.parked, true);
+      assert.equal(dup.reopened, false);
+      assert.equal(dup.disposition, "PARKED");
+      assert.equal(getOpportunityDetail(first.opportunityId).disposition, "PARKED");
+    });
+  });
+
+  it("stale lock recovery works; live lock is not stolen", () => {
+    withTempRickRoot(() => {
+      const lockPath = __opportunityStoreLockPathForTests();
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          pid: 999999001,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      assert.equal(isProcessAlive(999999001), false);
+      assert.equal(__tryRecoverStaleOpportunityLockForTests(), true);
+      assert.equal(existsSync(lockPath), false);
+
+      // After recovery, intake must work.
+      const r = createOpportunityIntake({
+        description: "intake after stale lock reclaim",
+      });
+      assert.equal(r.created, true);
+
+      // Live lock with this pid must not be stolen.
+      writeFileSync(
+        lockPath,
+        `${JSON.stringify({
+          pid: process.pid,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+      assert.equal(
+        __tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }),
+        false,
+      );
+      assert.equal(existsSync(lockPath), true);
+      unlinkSync(lockPath);
+
+      // Empty recent lock: with staleMs huge, must not reclaim blindly.
+      writeFileSync(lockPath, "", "utf8");
+      assert.equal(
+        __tryRecoverStaleOpportunityLockForTests({
+          staleMs: OPPORTUNITY_JSON_LOCK_STALE_MS,
+        }),
+        false,
+      );
+      // Empty + staleMs 0 → reclaimable
+      assert.equal(
+        __tryRecoverStaleOpportunityLockForTests({ staleMs: 0 }),
+        true,
+      );
     });
   });
 

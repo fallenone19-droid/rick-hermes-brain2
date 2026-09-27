@@ -7,17 +7,38 @@ import {
   readFileSync,
   writeFileSync,
   mkdirSync,
-  openSync,
-  closeSync,
-  unlinkSync,
 } from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { rickRoot } from "./env.js";
-import { recordActivity } from "./activity.js";
+import { recordActivity as recordActivityImpl } from "./activity.js";
 import { createManagedTask } from "./task-mgmt.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { newId } from "./security.js";
+import {
+  withOpportunityJsonLockSync,
+  opportunityJsonLockPath,
+  tryRecoverStaleOpportunityJsonLock,
+  OPPORTUNITY_JSON_LOCK_STALE_MS,
+} from "./opportunity-json-lock.js";
+
+/** @type {typeof recordActivityImpl} */
+let recordActivity = recordActivityImpl;
+
+/** Test-only: swap activity recorder (restore with null/undefined). */
+export function __setRecordActivityForTests(fn) {
+  recordActivity = typeof fn === "function" ? fn : recordActivityImpl;
+}
+
+export function __opportunityStoreLockPathForTests() {
+  return opportunityJsonLockPath(storePath());
+}
+
+export function __tryRecoverStaleOpportunityLockForTests(opts) {
+  return tryRecoverStaleOpportunityJsonLock(__opportunityStoreLockPathForTests(), opts);
+}
+
+export { OPPORTUNITY_JSON_LOCK_STALE_MS };
 
 export const OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = false;
 /** Manual intake is data creation only — never grants execution. */
@@ -60,53 +81,19 @@ function storePath() {
 }
 
 function storeLockPath() {
-  return `${storePath()}.lock`;
+  return opportunityJsonLockPath(storePath());
 }
 
 function scansPath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-opportunity-scans.json");
 }
 
-function sleepSyncMs(ms) {
-  const sab = new SharedArrayBuffer(4);
-  const ia = new Int32Array(sab);
-  Atomics.wait(ia, 0, 0, ms);
-}
-
 /**
  * Exclusive lock shared with Hermes store writers (rick-opportunity.json.lock).
- * Required for race-safe intake dedupe.
+ * Sync path — critical section must not await.
  */
 function withOpportunityStoreLock(fn) {
-  mkdirSync(path.dirname(storePath()), { recursive: true });
-  const started = Date.now();
-  let fd;
-  for (;;) {
-    try {
-      fd = openSync(storeLockPath(), "wx");
-      break;
-    } catch (e) {
-      if (e && e.code !== "EEXIST") throw e;
-      if (Date.now() - started > 8000) {
-        throw new Error("opportunity store lock timeout");
-      }
-      sleepSyncMs(15);
-    }
-  }
-  try {
-    return fn();
-  } finally {
-    try {
-      closeSync(fd);
-    } catch {
-      /* ignore */
-    }
-    try {
-      unlinkSync(storeLockPath());
-    } catch {
-      /* ignore */
-    }
-  }
+  return withOpportunityJsonLockSync(storePath(), fn, { owner: "cc" });
 }
 
 function loadStore() {
@@ -144,12 +131,6 @@ function normalizeKey(title) {
     .filter(Boolean)
     .sort()
     .join(" ");
-}
-
-function isParkedProject(p) {
-  return Boolean(
-    p?.dashboard?.killedIds?.length && !p?.dashboard?.topIds?.length,
-  );
 }
 
 function mintOpportunityId() {
@@ -492,7 +473,7 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
   if (seedQuestion && String(seedQuestion).trim()) {
     const key = normalizeKey(seedQuestion);
     const laneKey = lane || "";
-    mutateOpportunityStore((store) => {
+    const mutation = mutateOpportunityStore((store) => {
       const existing = store.projects.find(
         (p) =>
           normalizeKey(p.seedQuestion) === key && (p.lane || "") === laneKey,
@@ -500,59 +481,70 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
       if (existing) {
         if (existing.researchStatus === "REJECTED") {
           duplicates += 1;
-          recordActivity({
-            kind: "opportunity_duplicate_suppressed",
-            summary: `Rejected opportunity not re-promoted without new evidence: ${existing.id}`,
-            detail: { id: existing.id },
-          });
-        } else {
-          duplicates += 1;
-          existing.updatedAt = new Date().toISOString();
-          updated += 1;
-          recordActivity({
+          return {
+            activity: {
+              kind: "opportunity_duplicate_suppressed",
+              summary: `Rejected opportunity not re-promoted without new evidence: ${existing.id}`,
+              detail: { id: existing.id },
+            },
+          };
+        }
+        duplicates += 1;
+        existing.updatedAt = new Date().toISOString();
+        updated += 1;
+        return {
+          activity: {
             kind: "opportunity_updated",
             summary: `Opportunity scan updated existing ${existing.id}`,
             detail: { id: existing.id },
-          });
-        }
-      } else {
-        const now = new Date().toISOString();
-        const id = mintOpportunityId();
-        store.projects.push({
-          id,
-          stage: "scan",
-          seedQuestion: String(seedQuestion).trim(),
-          lane: lane || undefined,
-          researchStatus: "IDEA_ONLY",
-          candidates: [
-            {
-              id: `cand_${Date.now().toString(36)}`,
-              title: String(seedQuestion).trim().slice(0, 120),
-              lane: lane || "other",
-              thesis: "CC-local heuristic candidate — not live-validated",
-              whyNotRandomList:
-                "Seeded from Control Center scan with labeled HEURISTIC basis",
-            },
-          ],
-          evidence: [
-            {
-              id: `ev_${Date.now().toString(36)}`,
-              claim: "Control Center / fixture context only — not live market proof",
-              source: "phase9_fixture_templates",
-              credibility: "low",
-            },
-          ],
-          createdAt: now,
-          updatedAt: now,
-        });
-        created += 1;
-        recordActivity({
+          },
+        };
+      }
+      const now = new Date().toISOString();
+      const id = mintOpportunityId();
+      store.projects.push({
+        id,
+        stage: "scan",
+        seedQuestion: String(seedQuestion).trim(),
+        lane: lane || undefined,
+        researchStatus: "IDEA_ONLY",
+        candidates: [
+          {
+            id: `cand_${Date.now().toString(36)}`,
+            title: String(seedQuestion).trim().slice(0, 120),
+            lane: lane || "other",
+            thesis: "CC-local heuristic candidate — not live-validated",
+            whyNotRandomList:
+              "Seeded from Control Center scan with labeled HEURISTIC basis",
+          },
+        ],
+        evidence: [
+          {
+            id: `ev_${Date.now().toString(36)}`,
+            claim: "Control Center / fixture context only — not live market proof",
+            source: "phase9_fixture_templates",
+            credibility: "low",
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      });
+      created += 1;
+      return {
+        activity: {
           kind: "opportunity_discovered",
           summary: `Opportunity discovered (HEURISTIC): ${id}`,
           detail: { id },
-        });
-      }
+        },
+      };
     });
+    if (mutation?.activity) {
+      try {
+        recordActivity(mutation.activity);
+      } catch {
+        /* activity best-effort after durable save */
+      }
+    }
   }
 
   const receipt = {
@@ -641,8 +633,11 @@ export function createOpportunityIntake(fields = {}) {
         normalizeKey(p.seedQuestion) === key && (p.lane || "") === laneKey,
     );
     if (existing) {
-      const parked = isParkedProject(existing);
-      const rejected = existing.researchStatus === "REJECTED";
+      const existingDisposition = disposition(existing);
+      const parked = existingDisposition === "PARKED";
+      const rejected =
+        existingDisposition === "REJECTED" ||
+        existing.researchStatus === "REJECTED";
       // Never silently reopen REJECTED or PARKED.
       return {
         created: false,
@@ -653,7 +648,7 @@ export function createOpportunityIntake(fields = {}) {
         opportunityId: existing.id,
         stage: existing.stage,
         researchStatus: existing.researchStatus || "IDEA_ONLY",
-        disposition: disposition(existing),
+        disposition: existingDisposition,
       };
     }
 
@@ -761,16 +756,17 @@ export function createTaskFromOpportunity(opportunityId, tenantOpts = {}) {
   return { task, opportunityId, authorityBypass: false };
 }
 
-export function setOpportunityDisposition(opportunityId, disposition) {
+export function setOpportunityDisposition(opportunityId, dispositionArg) {
+  const d = String(dispositionArg || "").toUpperCase();
   mutateOpportunityStore((store) => {
     const p = store.projects.find((x) => x.id === opportunityId);
     if (!p) throw new Error("opportunity not found");
-    const d = String(disposition || "").toUpperCase();
     if (d === "REJECTED") {
       p.researchStatus = "REJECTED";
     } else if (d === "PARKED") {
+      // Clear topIds so canonical disposition() returns PARKED (killedIds ∧ empty topIds).
       p.dashboard = {
-        topIds: p.dashboard?.topIds || [],
+        topIds: [],
         watchIds: p.dashboard?.watchIds || [],
         killedIds: [...new Set([...(p.dashboard?.killedIds || []), p.id])],
         summary: "Parked by Michael from Control Center",
@@ -783,6 +779,9 @@ export function setOpportunityDisposition(opportunityId, disposition) {
       }
     }
     p.updatedAt = new Date().toISOString();
+  });
+  // Persistence-before-activity: canonical JSON already saved; activity must not undo it.
+  try {
     recordActivity({
       kind:
         d === "REJECTED"
@@ -793,7 +792,9 @@ export function setOpportunityDisposition(opportunityId, disposition) {
       summary: `Opportunity ${opportunityId} disposition → ${d}`,
       detail: { opportunityId, disposition: d },
     });
-  });
+  } catch {
+    /* activity best-effort after durable disposition */
+  }
   return getOpportunityDetail(opportunityId);
 }
 
