@@ -22,7 +22,10 @@ import {
 import { agentArtImg, rickArtImg } from "./art.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL, RICK_CHAT_PROVIDER } from "./rick-chat.js";
-import { buildSyncRepairView } from "./sync-components.js";
+import {
+  buildSyncRepairView,
+  statusCardProbeMetaHtml,
+} from "./sync-components.js";
 import { listProjectOverviews } from "./projects-view.js";
 import { computeGoalPace } from "./goal-pace.js";
 import { buildHomeBusinessSummary } from "./reporting-engine.js";
@@ -243,7 +246,7 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
   const syncRows = comps
     .map(
       (c) =>
-        `<tr><th>${escapeHtml(c.label)}</th><td>${escapeHtml(String(c.state))} · ${escapeHtml(String(c.detail || ""))}</td></tr>`,
+        `<tr><th>${escapeHtml(c.label)}</th><td>${escapeHtml(String(c.state))} · ${escapeHtml(String(c.detail || ""))}${statusCardProbeMetaHtml(c)}</td></tr>`,
     )
     .join("");
 
@@ -360,7 +363,11 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
         <a class="btn primary" href="/tasks">+ New Task</a>
       </div>`;
 
-  const checkTs = new Date().toISOString();
+  // Cache-bust for Check Again only — NOT a probe timestamp / not "Last probed".
+  const checkBust = String(Date.now());
+  const sectionLastProbed =
+    syncView.lastProbedLabel || "Last probed: unavailable";
+  const sectionLastProbedAt = syncView.lastProbedAt || "";
   const csrf = _extras.csrf || "";
   const researchLabel =
     opp.liveResearch === "AVAILABLE"
@@ -599,11 +606,11 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     <section class="dash-card"><h2>Top projects</h2><div class="dash-grid">${projectCards}</div></section>
     <section class="dash-card sync-card" data-readonly="true">
       <h2>System Sync</h2>
-      <p class="lede">SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = ${SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES}. Checked ${escapeHtml(checkTs)}</p>
+      <p class="lede">SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = ${SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES}. <span class="probe-age"${sectionLastProbedAt ? ` title="${escapeHtml(sectionLastProbedAt)}"` : ""} data-last-probed-at="${escapeHtml(sectionLastProbedAt)}">${escapeHtml(sectionLastProbed)}</span></p>
       <table class="kv"><tbody>${syncRows}</tbody></table>
       ${discordNeedsActivation ? `<p class="warn">DISCORD NEEDS ACTIVATION — file sync ≠ live CURRENT.</p>` : ""}
       <div class="btn-row">
-        <a class="btn" href="/?check=${encodeURIComponent(checkTs)}">Check Again</a>
+        <a class="btn" href="/?check=${encodeURIComponent(checkBust)}">Check Again</a>
         <a class="btn primary" href="/system/sync">Sync &amp; Repair</a>
       </div>
       <p class="note">External recovery: <code>${escapeHtml(EXTERNAL_RECOVERY_BOOTSTRAPPER)}</code></p>

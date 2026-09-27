@@ -45,7 +45,7 @@ import {
 import { listHumanAttentionItems } from "./approvals-inbox.js";
 import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
-import { buildSyncRepairView } from "./sync-components.js";
+import { buildSyncRepairView, statusCardProbeMetaHtml } from "./sync-components.js";
 import { listProjectOverviews, getProjectOverview } from "./projects-view.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
 import { MANUAL_COUNTS_AS_PROVIDER_VERIFIED } from "./financial-provenance.js";
@@ -883,7 +883,8 @@ export function systemHubPageHtml() {
 
 export function systemSyncPageHtml() {
   const view = buildSyncRepairView();
-  const checkTs = new Date().toISOString();
+  // Cache-bust only — never display render time as "Last probed".
+  const checkBust = String(Date.now());
   const explain = {
     CURRENT: "Component matches expected current state.",
     STALE: "Component is behind expected tip — refresh or repair externally.",
@@ -899,12 +900,16 @@ export function systemSyncPageHtml() {
           <th scope="row">${escapeHtml(c.label)}</th>
           <td><span class="badge">${escapeHtml(c.state)}</span> ${escapeHtml(String(c.detail || ""))}
             <p class="note">${escapeHtml(explain[c.state] || explain.UNKNOWN)}</p>
+            ${statusCardProbeMetaHtml(c)}
           </td>
         </tr>`,
     )
     .join("");
   const needsAct = (view.components || []).some((c) => c.state === "NEEDS_ACTIVATION");
   const recovery = view.recovery || {};
+  const sectionLastProbed =
+    view.lastProbedLabel || "Last probed: unavailable";
+  const sectionLastProbedAt = view.lastProbedAt || "";
 
   return `<div class="page-shell" data-readonly="true">
   <header class="page-hero">
@@ -913,13 +918,13 @@ export function systemSyncPageHtml() {
   </header>
   <section class="dash-card">
     <h2>SYSTEM SYNC</h2>
-    <p class="note">Last checked: ${escapeHtml(checkTs)}</p>
+    <p class="note probe-age"${sectionLastProbedAt ? ` title="${escapeHtml(sectionLastProbedAt)}"` : ""} data-last-probed-at="${escapeHtml(sectionLastProbedAt)}">${escapeHtml(sectionLastProbed)}</p>
     <table class="kv"><tbody>
       ${comps}
     </tbody></table>
     ${needsAct ? `<p class="warn" role="status">DISCORD NEEDS ACTIVATION — sync alone cannot set ACTIVE_VERIFIED_CURRENT</p>` : ""}
     <div class="btn-row">
-      <a class="btn" href="/system/sync?check=${encodeURIComponent(checkTs)}">Check Again</a>
+      <a class="btn" href="/system/sync?check=${encodeURIComponent(checkBust)}">Check Again</a>
       <a class="btn" href="/runtime-sync">Full Runtime Sync STATUS</a>
     </div>
   </section>
