@@ -161,6 +161,15 @@ ROADMAP_ITEM_4_STARTED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 MERGED=NO
-FINAL_REMOTE_HEAD=PLACEHOLDER
-FINAL_DIFF_HASH=PLACEHOLDER
+FINAL_REMOTE_HEAD=b5f4c40fbaa3f3e8713ce0ffc50064ebbabad458
+FINAL_DIFF_HASH=f621f5be52e5f2d73501d1ac86543263b30ee733f72d3a33c4c71a941a3fcdbf
 ```
+
+---
+
+## 9. Authoritative remote identity
+
+Content tip (pre hash-annotation): `b5f4c40fbaa3f3e8713ce0ffc50064ebbabad458`  
+Diff hash (base..content tip): `f621f5be52e5f2d73501d1ac86543263b30ee733f72d3a33c4c71a941a3fcdbf`  
+
+Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet.
