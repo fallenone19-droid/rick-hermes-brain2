@@ -1,6 +1,8 @@
 /**
  * Approvals / human-attention aggregation (Stage B + C bound approvals).
+ * Roadmap Item #3 Batch Approvals View = ONE screen over this inbox.
  * Approve/deny recording ≠ arbitrary execution.
+ * No Approve All / standing / wildcard / mass authority.
  */
 import { loadPendingApprovalFile } from "./approvals.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
@@ -8,6 +10,7 @@ import { listManagedTasks } from "./task-mgmt.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import {
   listBoundApprovals,
+  getBoundApproval,
   APPROVAL_BIND_REQUIRED,
   APPROVAL_CAN_AUTHORIZE_UNRELATED_ACTION,
   APPROVAL_DECISION_AND_EXECUTION_SEPARATED,
@@ -15,6 +18,12 @@ import {
 
 export const GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = false;
 export const APPROVAL_EQUALS_AUTHORITY_FOR_UNRELATED_ACTIONS = false;
+/** Roadmap #3: batch = one screen, not mass authority. */
+export const BATCH_APPROVALS_APPROVE_ALL_ENABLED = false;
+export const BATCH_APPROVALS_DENY_ALL_ENABLED = false;
+export const BATCH_APPROVALS_STANDING_AUTHORITY = false;
+export const BATCH_APPROVALS_WILDCARD_APPROVAL = false;
+export const EMPTY_PENDING_APPROVALS_LABEL = "No pending human approvals.";
 export {
   APPROVAL_BIND_REQUIRED,
   APPROVAL_CAN_AUTHORIZE_UNRELATED_ACTION,
@@ -149,42 +158,8 @@ export function listHumanAttentionItems() {
 
   try {
     for (const a of listBoundApprovals("PENDING")) {
-      items.push(
-        withAttentionMeta({
-        id: a.approvalId,
-        what: a.requestedAction,
-        why: a.expectedEffect || a.actionType,
-        whatRickWants: a.requestedAction,
-        requestedBy: a.requestedBy,
-        project: a.project,
-        task: a.taskId,
-        actionType: a.actionType,
-        authorityClass: a.authorityClass,
-        risk: a.changesSecurity
-          ? "Security-related bound action"
-          : a.costsMoney
-            ? "Money-related — decision only, no auto-spend"
-            : "Bound action pending human decision",
-        willHappen: "Decision is recorded; execution remains separate",
-        willNotHappen: "No unrelated action; no arbitrary execute from this card",
-        boundTo: `${a.actionType} → ${a.resourceTarget}`,
-        boundTarget: a.resourceTarget,
-        costsMoney: a.costsMoney,
-        publishes: a.publishes,
-        changesSecurity: a.changesSecurity,
-        reversible: a.reversible,
-        createdAt: a.requestedAt,
-        status: a.status,
-        blocker: null,
-        stale: ["STALE", "EXPIRED", "REAPPROVAL_REQUIRED"].includes(a.status),
-        actions: {
-          approve: true,
-          deny: true,
-          reviewDetails: `/approvals#${a.approvalId}`,
-        },
-        boundApproval: a,
-      }),
-      );
+      const item = boundApprovalToViewItem(a);
+      items.push(item);
     }
   } catch {
     /* schema < 5 */
@@ -236,4 +211,267 @@ export function countWaitingApprovals() {
       i.status === "PARKED_HUMAN" ||
       i.actions?.approve,
   ).length;
+}
+
+/**
+ * Map a DB bound approval into a view card (pending or decided).
+ * Malformed rows (missing bind identity) are non-actionable.
+ */
+export function boundApprovalToViewItem(a) {
+  if (!a || typeof a !== "object") {
+    return withAttentionMeta({
+      id: "malformed-unknown",
+      what: "Malformed approval record",
+      why: "Record missing or unreadable",
+      whatRickWants: "unavailable",
+      requestedBy: "unavailable",
+      project: null,
+      task: null,
+      actionType: null,
+      authorityClass: null,
+      risk: "unavailable",
+      willHappen: "unavailable",
+      willNotHappen: "No decision can be recorded from a malformed card",
+      boundTo: null,
+      boundTarget: null,
+      costsMoney: false,
+      publishes: false,
+      changesSecurity: false,
+      reversible: false,
+      createdAt: null,
+      status: "MALFORMED",
+      blocker: "MALFORMED",
+      stale: true,
+      actionable: false,
+      evidenceId: null,
+      actions: { approve: false, deny: false, reviewDetails: "/approvals" },
+      malformed: true,
+    });
+  }
+  const actionType = String(a.actionType || "").trim();
+  const resourceTarget = String(a.resourceTarget || "").trim();
+  const requestedAction = String(a.requestedAction || "").trim();
+  const malformed = !actionType || !resourceTarget || !requestedAction || !a.approvalId;
+  const status = String(a.status || "UNKNOWN").toUpperCase();
+  const pending = status === "PENDING" || status === "VALID";
+  const actionable = !malformed && pending;
+  return withAttentionMeta({
+    id: a.approvalId || "malformed-bound",
+    what: requestedAction || "unavailable",
+    why: a.expectedEffect || actionType || "unavailable",
+    whatRickWants: requestedAction || "unavailable",
+    requestedBy: a.requestedBy || "unavailable",
+    project: a.project || null,
+    task: a.taskId || null,
+    actionType: actionType || null,
+    authorityClass: a.authorityClass || null,
+    risk: a.changesSecurity
+      ? "Security-related bound action"
+      : a.costsMoney
+        ? "Money-related — decision only, no auto-spend"
+        : malformed
+          ? "Malformed — not actionable"
+          : "Bound action pending human decision",
+    willHappen: actionable
+      ? "Decision is recorded; execution remains separate"
+      : status === "APPROVED" || status === "DENIED" || status === "CONSUMED"
+        ? `Already ${status}; no further decision on this row`
+        : "unavailable",
+    willNotHappen: "No unrelated action; no arbitrary execute from this card",
+    boundTo: actionType && resourceTarget ? `${actionType} → ${resourceTarget}` : "unavailable",
+    boundTarget: resourceTarget || null,
+    costsMoney: Boolean(a.costsMoney),
+    publishes: Boolean(a.publishes),
+    changesSecurity: Boolean(a.changesSecurity),
+    reversible: Boolean(a.reversible),
+    createdAt: a.requestedAt || null,
+    decidedAt: a.decidedAt || null,
+    decidedBy: a.decidedBy || null,
+    decision: a.decision || null,
+    status: malformed ? "MALFORMED" : status,
+    blocker: malformed ? "MALFORMED" : null,
+    stale: ["STALE", "EXPIRED", "REAPPROVAL_REQUIRED", "MALFORMED"].includes(
+      malformed ? "MALFORMED" : status,
+    ),
+    actionable,
+    evidenceId: a.approvalId || null,
+    prHead: a.prHead || null,
+    diffHash: a.diffHash || null,
+    reviewId: a.reviewId || null,
+    actions: {
+      approve: actionable,
+      deny: actionable,
+      reviewDetails: a.approvalId ? `/approvals#${a.approvalId}` : "/approvals",
+    },
+    boundApproval: malformed ? null : a,
+    malformed,
+  });
+}
+
+/**
+ * Normalize UI status tab → bound_approvals status filter.
+ * REJECTED tab maps to DENIED (historical UI label).
+ */
+export function normalizeApprovalsStatusFilter(raw) {
+  const s = String(raw || "").trim().toUpperCase();
+  if (!s) return null;
+  if (s === "REJECTED") return "DENIED";
+  if (s === "PENDING" || s === "WAITING" || s === "WAITING_FOR_YOU") return "PENDING_VIEW";
+  return s;
+}
+
+/**
+ * Batch Approvals View model — one screen over existing approval sources.
+ * Does not invent a second approval system. GET-only aggregation; no mutation.
+ *
+ * @param {{ project?: string, status?: string, authorityClass?: string, actionType?: string }} [filter]
+ * @returns {{
+ *   items: object[],
+ *   sourceUnavailable: boolean,
+ *   sourceError: string|null,
+ *   pendingCount: number,
+ *   emptyLabel: string,
+ *   approveAllEnabled: boolean,
+ * }}
+ */
+export function listApprovalsBatchView(filter = {}) {
+  const statusKey = normalizeApprovalsStatusFilter(filter.status);
+  let sourceUnavailable = false;
+  let sourceError = null;
+  /** @type {object[]} */
+  let items = [];
+
+  try {
+    if (!statusKey || statusKey === "PENDING_VIEW") {
+      items = listHumanAttentionItems();
+      // Default Pending tab: keep waiting / pending / parked / actionable only
+      if (!statusKey || statusKey === "PENDING_VIEW") {
+        items = items.filter(
+          (i) =>
+            i.actions?.approve ||
+            i.actions?.deny ||
+            /WAIT|PENDING|PARKED|MALFORMED/i.test(String(i.status || "")),
+        );
+      }
+    } else if (
+      ["APPROVED", "DENIED", "CONSUMED", "STALE", "EXPIRED", "REAPPROVAL_REQUIRED"].includes(
+        statusKey,
+      )
+    ) {
+      try {
+        if (statusKey === "STALE") {
+          items = [
+            ...listBoundApprovals("STALE"),
+            ...listBoundApprovals("REAPPROVAL_REQUIRED"),
+            ...listBoundApprovals("EXPIRED"),
+          ].map(boundApprovalToViewItem);
+        } else {
+          items = listBoundApprovals(statusKey).map(boundApprovalToViewItem);
+        }
+      } catch (e) {
+        sourceUnavailable = true;
+        sourceError = e instanceof Error ? e.message : String(e);
+        items = [];
+      }
+    } else {
+      // Free-text status filter against live attention list
+      items = listHumanAttentionItems().filter(
+        (i) => String(i.status || "").toUpperCase() === statusKey,
+      );
+    }
+  } catch (e) {
+    sourceUnavailable = true;
+    sourceError = e instanceof Error ? e.message : String(e);
+    items = [];
+  }
+
+  // Probe bound store availability even on pending view (so UI can warn)
+  if (!sourceUnavailable) {
+    try {
+      listBoundApprovals();
+    } catch (e) {
+      sourceUnavailable = true;
+      sourceError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  if (filter.project) {
+    items = items.filter(
+      (i) => String(i.project || "").toLowerCase() === String(filter.project).toLowerCase(),
+    );
+  }
+  if (filter.authorityClass) {
+    items = items.filter(
+      (i) =>
+        String(i.authorityClass || "").toUpperCase() ===
+        String(filter.authorityClass).toUpperCase(),
+    );
+  }
+  if (filter.actionType) {
+    items = items.filter(
+      (i) =>
+        String(i.actionType || i.authorityClass || "").toUpperCase() ===
+        String(filter.actionType).toUpperCase(),
+    );
+  }
+
+  const pendingCount = items.filter(
+    (i) =>
+      i.actionable ||
+      i.status === "WAITING_FOR_YOU" ||
+      i.status === "PENDING" ||
+      i.status === "PARKED_HUMAN",
+  ).length;
+
+  return {
+    items,
+    sourceUnavailable,
+    sourceError,
+    pendingCount,
+    emptyLabel: EMPTY_PENDING_APPROVALS_LABEL,
+    approveAllEnabled: BATCH_APPROVALS_APPROVE_ALL_ENABLED,
+    denyAllEnabled: BATCH_APPROVALS_DENY_ALL_ENABLED,
+    standingAuthority: BATCH_APPROVALS_STANDING_AUTHORITY,
+  };
+}
+
+/**
+ * Re-read a bound approval and confirm it is still PENDING with matching bind.
+ * Used before UI-driven decide to fail closed on stale rows.
+ * @returns {{ ok: boolean, reason?: string, approval?: object|null }}
+ */
+export function recheckBoundApprovalForDecision(approvalId, expected = {}) {
+  try {
+    const a = getBoundApproval(approvalId);
+    if (!a) return { ok: false, reason: "NOT_FOUND", approval: null };
+    if (a.status !== "PENDING" && a.status !== "VALID") {
+      return { ok: false, reason: `STALE_STATUS_${a.status}`, approval: a };
+    }
+    if (expected.expectedActionType && expected.expectedActionType !== a.actionType) {
+      return { ok: false, reason: "BIND_MISMATCH_ACTION", approval: a };
+    }
+    if (
+      expected.expectedResourceTarget &&
+      expected.expectedResourceTarget !== a.resourceTarget
+    ) {
+      return { ok: false, reason: "BIND_MISMATCH_TARGET", approval: a };
+    }
+    if (expected.prHead != null && a.prHead != null && String(expected.prHead) !== String(a.prHead)) {
+      return { ok: false, reason: "STALE_PR_HEAD", approval: a };
+    }
+    if (
+      expected.diffHash != null &&
+      a.diffHash != null &&
+      String(expected.diffHash) !== String(a.diffHash)
+    ) {
+      return { ok: false, reason: "STALE_DIFF_HASH", approval: a };
+    }
+    return { ok: true, approval: a };
+  } catch (e) {
+    return {
+      ok: false,
+      reason: e instanceof Error ? e.message : String(e),
+      approval: null,
+    };
+  }
 }

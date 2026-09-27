@@ -134,7 +134,7 @@ import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
 import { createMoneyGoal, setGoalStatus } from "./lib/money-goals.js";
-import { recordApprovalDecision } from "./lib/bound-approvals.js";
+import { recordApprovalDecision, getBoundApproval } from "./lib/bound-approvals.js";
 import { exportAs } from "./lib/data-export.js";
 import { createReportSnapshot } from "./lib/report-snapshots.js";
 import {
@@ -2058,18 +2058,77 @@ const server = http.createServer(async (req, res) => {
   if (p === "/approvals/bound" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
+    const decision = String(body.decision || "").toUpperCase();
+    const approvalId = String(body.approval_id || "");
+    let previousState = null;
     try {
-      const decision = String(body.decision || "").toUpperCase();
-      const a = recordApprovalDecision(body.approval_id, decision, {
+      const existing = getBoundApproval(approvalId);
+      previousState = existing?.status || null;
+      if (!existing) {
+        writeAudit({
+          actor: "michael",
+          action: "BOUND_APPROVAL_DECISION",
+          target: approvalId || "missing",
+          detail: JSON.stringify({
+            humanAction: decision,
+            previousState: null,
+            resultingState: null,
+            success: false,
+            failureReason: "NOT_FOUND",
+          }),
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+        approvalsPage(req, res, "STALE/CONFLICT: approval no longer exists — refresh the view");
+        return;
+      }
+      if (existing.status !== "PENDING" && existing.status !== "VALID") {
+        writeAudit({
+          actor: "michael",
+          action: "BOUND_APPROVAL_DECISION",
+          target: approvalId,
+          detail: JSON.stringify({
+            humanAction: decision,
+            previousState: existing.status,
+            resultingState: existing.status,
+            success: false,
+            failureReason: `ALREADY_${existing.status}`,
+            actionType: existing.actionType,
+            resourceTarget: existing.resourceTarget,
+          }),
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        });
+        approvalsPage(
+          req,
+          res,
+          `STALE/CONFLICT: approval is ${existing.status} — refresh the view (no double-decide)`,
+        );
+        return;
+      }
+      const a = recordApprovalDecision(approvalId, decision, {
         actor: "michael",
         expectedActionType: body.expected_action_type || undefined,
         expectedResourceTarget: body.expected_resource_target || undefined,
+        prHead: body.pr_head || undefined,
+        diffHash: body.diff_hash || undefined,
+        reviewId: body.review_id || undefined,
       });
       writeAudit({
         actor: "michael",
         action: "BOUND_APPROVAL_DECISION",
         target: a.approvalId,
-        detail: a.status,
+        detail: JSON.stringify({
+          humanAction: decision,
+          previousState,
+          resultingState: a.status,
+          success: true,
+          actionType: a.actionType,
+          resourceTarget: a.resourceTarget,
+          requestedAction: a.requestedAction,
+        }),
         ip: clientIp(req),
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
@@ -2080,7 +2139,23 @@ const server = http.createServer(async (req, res) => {
         `Decision ${decision} recorded for ${a.approvalId} — execution NOT performed`,
       );
     } catch (e) {
-      approvalsPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+      const msg = sanitizeCcErrorMessage(e, c5Opts(req).tenantId);
+      writeAudit({
+        actor: "michael",
+        action: "BOUND_APPROVAL_DECISION",
+        target: approvalId || "unknown",
+        detail: JSON.stringify({
+          humanAction: decision,
+          previousState,
+          resultingState: previousState,
+          success: false,
+          failureReason: msg,
+        }),
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      approvalsPage(req, res, `STALE/CONFLICT: ${msg}`);
     }
     return;
   }
