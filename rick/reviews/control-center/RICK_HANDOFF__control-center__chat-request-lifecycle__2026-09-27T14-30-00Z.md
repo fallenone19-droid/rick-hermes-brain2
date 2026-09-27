@@ -1,28 +1,30 @@
-# RICK HANDOFF — Chat Request Lifecycle (Roadmap Item #6) — REQUEST_CHANGES repair
+# RICK HANDOFF — Chat Request Lifecycle (Roadmap Item #6) — REQUEST_CHANGES repair 2
 
 ```
 STAGE_ID=control-center
 RUN_ID=chat-request-lifecycle
-TIMESTAMP=2026-09-27T14-39-00Z
+TIMESTAMP=2026-09-27T14-55-00Z
 RESULT=PASS
 HUMAN_ATTENTION_REQUIRED=NO
 ROADMAP_ITEM=6
 BASE_COMMIT=c8fde8f861a977a296d541f7a8ea5d016c3d744e
-PREVIOUS_REVIEWED_HEAD=5ca1c4133b2e6c1f91e6680fca898f163d069f1e
+PREVIOUS_REVIEWED_HEAD=271aea1bbc7a1cc934014aca50e3bfeeab706642
 BRANCH=cursor/chat-request-lifecycle-12f1
 PR_NUMBER=367
-FOCUSED_TESTS=18/PASS
-REGRESSION_TESTS=147/PASS
-FULL_CONTROL_CENTER_TESTS=497/PASS
+FOCUSED_TESTS=20/PASS
+REGRESSION_TESTS=149/PASS
+FULL_CONTROL_CENTER_TESTS=499/PASS
 ZERO_TEST_RUNS=0
-STAGE2A_UNCERTAIN_OUTCOME_UNKNOWN=PASS
-STAGE1_FAKE_CANCELLATION_PROOF=REMOVED
+STAGE2A_STRUCTURED_TIMEOUT_UNKNOWN=PASS
+STAGE2A_STRUCTURED_TIMEOUT_ONE_LACT=PASS
+STAGE2A_BLIND_RETRY=NO
+UNKNOWN_CHAT_SEND_COMPLETION=NO
+CHAT_SEND_EXACTLY_ONCE=PASS
+TENANT_STATUS_EXISTENCE_ORACLE=NO
+STATUS_TENANT_BIND=PASS
 AMBIGUOUS_TRANSPORT_SAME_ID=PASS
 REFRESH_SAME_ID_RECOVERY=PASS
-STATUS_TENANT_BIND=PASS
-DUPLICATE_STAGE2A_ONE_LACT=PASS
-CHAT_SEND_EXACTLY_ONCE=PASS
-STAGE2A_BLIND_RETRY=NO
+UX_RECOVERY_BEHAVIOR_TESTS=PASS
 UNKNOWN_AUTO_RETRY=NO
 AUTHORITY_EXPANSION=NO
 ROADMAP_ITEM_4_STARTED=NO
@@ -31,14 +33,12 @@ ROADMAP_ITEM_11_STARTED=NO
 MERGED=NO
 ```
 
-## Repair summary
+## Repair 2 summary
 
-- Stage 2A uncertain exception → UNKNOWN (not FAILED); no auto-retry; same-id observer
-- Stage 1 fake `cancellationProven` removed; thrown Stage 1 not auto-retried
-- Ambiguous transport (Abort/network/5xx/lost body) keeps same clientRequestId + status poll
-- sessionStorage active-request recovery on refresh; poll ceiling retains identity
-- GET status enforces C5 tenant_bind_key exact match (no content leak on mismatch)
-- T1–T32 focused matrix complete (Stage2A fixture, one lact_*, CHAT_SEND audit once)
+- Structured Stage 2A TIMEOUT → UNKNOWN (not COMPLETED); one lact; no auto-retry
+- Status GET foreign-tenant public body ≡ not-found (no existence oracle)
+- CHAT_SEND only for proven COMPLETED/FAILED/TIMED_OUT — never UNKNOWN
+- T25–T28 behavioral UX lifecycle tests (Abort/network/5xx/refresh/ceiling/COMPLETED/UNKNOWN)
 
 ## Walls
 
