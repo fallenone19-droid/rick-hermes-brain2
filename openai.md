@@ -1,13 +1,13 @@
-# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (REQUEST_CHANGES repair 6)
+# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (Item #7 architecture reset)
 
 **Task:** `control_center_opportunity_intake_queue` (Roadmap Item #7)  
-**Result:** `PASS` (REQUEST_CHANGES repair 6)  
-**Generated:** `2026-09-28T19-15-00Z`  
+**Result:** `PASS` (architecture reset / scope reduction — NOT repair 7)  
+**Generated:** `2026-09-28T19-50-00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
 **BASE_COMMIT:** `5c6e2fea901c26145e0b1dd1981d487b33c432d4`  
-**PREVIOUS_REVIEWED_HEAD:** `e9ea00ca5e7bc37c454c8f31f9d4c7925516beb2`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `70a304c8ea0c6855ad93e3e861e962411fff800ba2f8c7039af6bb545c341e96`  
+**PREVIOUS_REVIEWED_HEAD:** `0b4bc0224a2b4ee91b637d0e05571bb093c42a82`  
+**PREVIOUS_REVIEWED_DIFF_HASH:** `a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835`  
 **BRANCH:** `cursor/opportunity-intake-12f1`  
 **PR:** **368** (DO NOT MERGE)
 
@@ -17,136 +17,61 @@ Canonical handoff:
 
 ---
 
-## LIVE_TOMB_IS_AUTHORITATIVE=YES
+## WHY RESET
 
-`LIVE_TOMB(id)` = `owner.dead.<observed>.<claim>` containing live same-namespace `recoveryLeaseId=L`.
+The custom cross-process opportunity JSON lock required six repair rounds. OpenAI reproduced a remaining failure in recovery-lease directory initialization (mkdir without owner.json → ownerless reclaim removes live contender's dir). Item #7 **stops** solving that infrastructure class.
 
-Directory `<store>.lock.recovering/` remains → `mkdir` fails → no second acquire.
+## REMOVED
 
-**LIVE_TOMB_RESTORATION=NO** — never `rename(tomb → owner.json)`.
+- `control-center/lib/opportunity-json-lock.js`
+- `src/lib/rick-opportunity/opportunity-json-lock.ts`
+- `scripts/rick-opportunity-store-lock-smoke.ts`
+- All lock/recovery/tomb/PID-namespace tests and helpers
 
-## RELEASE_RECONCILIATION_LOOP
+`CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO`
 
-`releaseOwnedRecoveryLease(id)` bounded retries (`RELEASE_RECONCILE_MAX_ATTEMPTS=8`):
+## RESTORED WRITE ARCHITECTURE
 
-- if `owner.json==id` → unlink; on ENOENT/move → continue
-- if tomb contains id → unlink that unique path; on ENOENT → continue
-- never delete another id
-- safe-rmdir only when empty after identity-aware reconcile
+Control Center: synchronous `loadStore → mutator → saveStore` (same-process critical section; does not await mid-mutation).
 
-Hooks: `beforeReleaseUnlinkOwner`, `beforeReleaseUnlinkTomb`.
+Hermes `store.ts`: no lock wrapper; **keeps** intake metadata preservation when rewriter omits `intake`.
 
-## UNIQUE_TOMB_CLAIM_PROTOCOL
+## HONEST DUPLICATE SAFETY
 
-Tomb path: `owner.dead.<observedId>.<claimId>` via `allocateUniqueTombPath`.
+```
+BROWSER_DOUBLE_SUBMIT_SAFE=PASS
+SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+```
 
-**TOMB_PATH_REUSE=NO** — never intentionally rewrite an existing tomb pathname with a different identity. Collision → remint.
+## TECHNICAL-DEBT RECORD
 
-## ACTUAL_RECOVERY_LEASE_HOLDER_COUNTER
+```
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING:
+PRE_EXISTING_DUAL_WRITER_ARCHITECTURE — NOT SOLVED BY ITEM #7
+```
 
-`RECOVERY_TOMB_MULTI_CONTENDER_ACTUAL_MAX_HOLDERS`: SharedArrayBuffer measures successful lease holders across ≥6 workers. Assert `maxHolders === 1` (not merely ≤1) and `activeHolders === 0` at end.
+Control Center and Hermes historically share the canonical JSON opportunity store. Item #7 does not redesign global cross-process mutation serialization. The failed custom lock experiment was removed before merge. Re-evaluate during final Rick end-to-end audit or a dedicated infrastructure-hardening design — not hidden inside an intake feature PR. This is **not** described as a newly-created defect.
 
-Distinguish from `RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER` (primary recovery CS counter).
+## KEPT PRODUCT SURFACE
 
-## CRASH_RECOVERY_WITH_LIVE_TOMB
-
-Crash with LIVE_OWNER → dead PID reclaimable.  
-Crash with LIVE_TOMB → tomb becomes DEAD after PID death → reclaimable → rmdir.  
-No restore required after owner→unique-tomb move.
-
-## State model (Repair 6)
-
-ABSENT | DIR_CREATED_NO_OWNER | LIVE_OWNER(id) | STALE_OWNER(id) |
-OWNER_CLAIM_IN_PROGRESS(id, claimId) | LIVE_TOMB(id, claimId) |
-DEAD_TOMB | FOREIGN_TOMB | MALFORMED_RECENT_TOMB | MALFORMED_STALE_TOMB | RELEASED
-
-## CC_HERMES_PROTOCOL_PARITY
-
-`control-center/lib/opportunity-json-lock.js` ↔ `src/lib/rick-opportunity/opportunity-json-lock.ts`
-
-Item #7 product surface unchanged.
+Add Opportunity form, POST `/opportunities/intake`, validation, raw text + render escape, NEW/IDEA_ONLY, exact duplicate suppression, PARKED/REJECTED non-reopen, PARKED topIds via killedIds, disposition-before-activity durability, Hermes intake preserve, authority walls.
 
 ---
 
 ## Tests
 
 ```
-FOCUSED_RELEASE_RACE: 2/PASS
-FOCUSED_TOMB (pattern): 26/PASS
-FOCUSED_ITEM7: 41/PASS
-REGRESSION (intake+phase9+approvals+auth+batch): 85/PASS
-FULL CONTROL CENTER: 541/PASS
-HERMES_STORE_TESTS: 13/PASS
+FOCUSED_ITEM7: 16/PASS
+HTTP_DUPLICATE: PASS (A12 concurrent form POSTs)
+REGRESSION (intake+phase9+approvals+auth+batch): 60/PASS
+FULL CONTROL CENTER: 516/PASS
+HERMES_PRESERVATION: 2/PASS
 HERMES_PHASE9_SMOKE: PASS
 ZERO_TEST_RUNS=0
 ```
 
----
-
-## Walls / proofs
-
-```
-RECOVERY_RELEASE_OWNER_MOVES_TO_TOMB_SAFE=PASS
-RECOVERY_LIVE_TOMB_NEVER_RESTORED=PASS
-RECOVERY_TOMB_CLAIM_PATH_UNIQUE=PASS
-RECOVERY_TOMB_NO_REPLACEMENT_OVERWRITE=PASS
-RECOVERY_TOMB_MULTI_CONTENDER_ACTUAL_MAX_HOLDERS=1
-RECOVERY_TOMB_MULTI_CONTENDER_FINAL_ACTIVE_HOLDERS=0
-LIVE_TOMB_IS_AUTHORITATIVE=YES
-LIVE_TOMB_RESTORATION=NO
-TOMB_PATH_REUSE=NO
-HERMES_SAME_PROCESS_CONCURRENCY=PASS
-CONCURRENT_DUPLICATE_SAFE=PASS
-INTAKE_METADATA_ROUNDTRIP=PASS
-DISPOSITION_PERSISTS_IF_ACTIVITY_FAILS=PASS
-CANONICAL_PARKED_CLASSIFICATION=PASS
-PARKED_TOP_IDS_PRESERVED=PASS
-STALE_LOCK_RECOVERY=PASS
-LIVE_LOCK_STOLEN=NO
-LOCK_STALE_RECOVERY_REPLACEMENT_SAFE=PASS
-LOCK_STALE_RECOVERY_OVERLAP_SAFE=PASS
-LOCK_RELEASE_OWNERSHIP_SAFE=PASS
-LOCK_SINGLE_WRITER_INVARIANT=PASS
-LOCK_PAYLOAD_WRITE_FAILURE_CLEANUP=PASS
-RECOVERY_LEASE_CRASH_RECOVERY=PASS
-RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS
-RECOVERY_LEASE_RELEASE_OWNERSHIP_SAFE=PASS
-RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES=PASS
-RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE=PASS
-RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER=PASS
-RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1
-RECOVERY_LEASE_POST_REVALIDATION_REPLACEMENT_SAFE=PASS
-RECOVERY_TOMB_LIVE_OWNER_NOT_DELETED=PASS
-RECOVERY_TOMBED_LIVE_HOLDER_RELEASE_SAFE=PASS
-RECOVERY_TOMB_FOREIGN_ID_FAILS_CLOSED=PASS
-RECOVERY_TOMB_LIVE_ID_RESTORED_OR_PRESERVED=PASS
-RECOVERY_TOMB_DEAD_ID_RECOVERABLE=PASS
-RECOVERY_TOMB_MALFORMED_RECENT_NOT_DELETED=PASS
-RECOVERY_TOMB_MALFORMED_STALE_RECOVERABLE=PASS
-RECOVERY_TOMB_MULTI_CONTENDER_SAFE=PASS
-FOREIGN_PLATFORM_PID_NOT_PROBED=PASS
-FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS
-SAME_NAMESPACE_DEAD_PID_RECOVERED=PASS
-SAME_NAMESPACE_LIVE_PID_NOT_STOLEN=PASS
-LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
-CANONICAL_STORE_COUNT=1
-SECOND_STORE_ADDED=NO
-INTAKE_AUTO_RESEARCH=NO
-TASK_CREATED_ON_INTAKE=NO
-AGENT_WAKE_ON_INTAKE=NO
-EXTERNAL_ACTION_ON_INTAKE=NO
-OPPORTUNITY_INTAKE_AUTHORITY=NONE
-BOG=CLOSED
-DECISION_D=NOT_AUTHORIZED
-DB_BUSY_TIMEOUT_STATUS=REMOVED
-ROADMAP_ITEM_4_STARTED=NO
-ROADMAP_ITEM_10_STARTED=NO
-ROADMAP_ITEM_11_STARTED=NO
-ARBITRARY_SHELL_ADDED=NO
-ARBITRARY_POWERSHELL_ADDED=NO
-AUTHORITY_EXPANSION=NO
-MERGED=NO
-```
+Lock-related labels (STALE_LOCK_*, RECOVERY_*, TOMB_*, FOREIGN_PLATFORM_*, etc.) are **N/A** — implementation removed; not reported PASS.
 
 ---
 
@@ -156,29 +81,29 @@ MERGED=NO
 TASK=control_center_opportunity_intake_queue
 ROADMAP_ITEM=7
 RESULT=PASS
-REPAIR=REQUEST_CHANGES_6
+REPAIR=ARCHITECTURE_RESET_SCOPE_REDUCTION
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=e9ea00ca5e7bc37c454c8f31f9d4c7925516beb2
-PREVIOUS_REVIEWED_DIFF_HASH=70a304c8ea0c6855ad93e3e861e962411fff800ba2f8c7039af6bb545c341e96
+PREVIOUS_REVIEWED_HEAD=0b4bc0224a2b4ee91b637d0e05571bb093c42a82
+PREVIOUS_REVIEWED_DIFF_HASH=a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_RELEASE_RACE_TESTS=2/PASS
-FOCUSED_TOMB_TESTS=26/PASS
-FOCUSED_ITEM7_TESTS=41/PASS
-REGRESSION_TESTS=85/PASS
-FULL_CONTROL_CENTER_TESTS=541/PASS
-HERMES_STORE_TESTS=13/PASS
-HERMES_PHASE9_SMOKE=PASS
-ZERO_TEST_RUNS=0
-LIVE_TOMB_IS_AUTHORITATIVE=YES
-LIVE_TOMB_RESTORATION=NO
-TOMB_PATH_REUSE=NO
+CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO
+CONTROL_CENTER_LOCK_FILE_PRESENT=NO
+HERMES_LOCK_FILE_PRESENT=NO
+LOCK_SMOKE_SCRIPT_PRESENT=NO
+BROWSER_DOUBLE_SUBMIT_SAFE=PASS
+SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+HERMES_INTAKE_METADATA_PRESERVE=PASS
+CANONICAL_STORE_COUNT=1
+SECOND_STORE_ADDED=NO
+OPPORTUNITY_INTAKE_AUTHORITY=NONE
+BOG=CLOSED
+DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
 MERGED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
-
-COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` are reported in the agent STOP packet only.
 
 STOP. DO NOT MERGE PR #368.
