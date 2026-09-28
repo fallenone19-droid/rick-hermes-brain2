@@ -309,6 +309,12 @@ MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
-Content-tip FINAL_* filled after repair; COMPLETE tip + COMPLETE hash in STOP packet.
+```
+FINAL_REMOTE_HEAD=e003bd72bac836329571bf15be31e1ed136b1970
+FINAL_DIFF_HASH=5f000e29ca378627ffca1b89f19338eb39befe5c2f02649acee3a53f805e312c
+PR_NUMBER=369
+```
+
+Content tip (pre hash-annotation) above. Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet after the hash-fill commit lands.
 
 **STOP. DO NOT IMPLEMENT ITEM #8. DO NOT MERGE PR #369.**
