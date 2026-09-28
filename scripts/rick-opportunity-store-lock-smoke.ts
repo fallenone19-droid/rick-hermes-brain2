@@ -293,17 +293,14 @@ async function main() {
       const lockPath = store.getOpportunityStoreLockPath();
       const leasePath = lock.opportunityJsonRecoveryLeasePath(storePath);
       const hostId = lock.currentLockHostId();
-      writeFileSync(
-        leasePath,
-        `${JSON.stringify({
-          recoveryLeaseId: "rl_orphan_hermes",
-          pid: 999999050,
-          hostId,
-          platform: process.platform,
-          acquiredAt: new Date(Date.now() - 120_000).toISOString(),
-          owner: "hermes",
-        })}\n`,
-      );
+      lock.__plantRecoveryLeaseForTests(storePath, {
+        recoveryLeaseId: "rl_orphan_hermes",
+        pid: 999999050,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+        owner: "hermes",
+      });
       writeFileSync(
         lockPath,
         `${JSON.stringify({
@@ -405,6 +402,45 @@ async function main() {
       );
     });
 
+
+    await check("RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE", async () => {
+      const storePath = store.getOpportunityStorePath();
+      const leaseDir = lock.opportunityJsonRecoveryLeasePath(storePath);
+      const hostId = lock.currentLockHostId();
+      lock.__plantRecoveryLeaseForTests(storePath, {
+        recoveryLeaseId: "rl_stale_S",
+        pid: 999999080,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date(Date.now() - 120_000).toISOString(),
+        owner: "hermes",
+      });
+      let liveId: string | null = null;
+      try {
+        lock.__setRecoveryTestHooksForTests({
+          beforeRecoveryLeaseOwnershipTransition: () => {
+            lock.__clearRecoveryTestHooksForTests();
+            assert.equal(lock.tryReclaimStaleRecoveryLease(storePath), true);
+            const live = lock.__acquireRecoveryLeaseForTests(storePath, "hermes");
+            assert.ok(live);
+            liveId = live.recoveryLeaseId;
+          },
+        });
+        assert.equal(lock.tryReclaimStaleRecoveryLease(storePath), false);
+        assert.ok(liveId);
+        assert.equal(
+          lock.readRecoveryLeasePayload(leaseDir).payload.recoveryLeaseId,
+          liveId,
+        );
+      } finally {
+        lock.__clearRecoveryTestHooksForTests();
+        if (liveId) {
+          lock.releaseOwnedRecoveryLease(leaseDir, liveId, null);
+        }
+      }
+      assert.equal(lock.RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS, 1);
+    });
+
     const total = passed + failed;
     console.log(`# tests ${total}`);
     console.log(`# pass ${passed}`);
@@ -420,6 +456,8 @@ async function main() {
       console.log(`LOCK_PID_NAMESPACE_STATUS=${lock.LOCK_PID_NAMESPACE_STATUS}`);
       console.log("RECOVERY_LEASE_CRASH_RECOVERY=PASS");
       console.log("RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS");
+      console.log("RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE=PASS");
+      console.log("RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1");
       console.log("LOCK_STALE_RECOVERY_OVERLAP_SAFE=PASS");
       console.log("FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS");
     }

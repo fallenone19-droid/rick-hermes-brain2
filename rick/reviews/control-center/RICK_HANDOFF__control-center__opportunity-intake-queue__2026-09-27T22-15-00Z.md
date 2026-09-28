@@ -1,21 +1,22 @@
-# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 3
+# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 4
 
 ```
 STAGE_ID=control-center
 RUN_ID=opportunity-intake-queue
-TIMESTAMP=2026-09-27T23-30-00Z
+TIMESTAMP=2026-09-28T00-00-00Z
 RESULT=PASS
 HUMAN_ATTENTION_REQUIRED=NO
 ROADMAP_ITEM=7
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=4efd7139943a1da213a0a80a72fa6c366488f78b
-PREVIOUS_REVIEWED_DIFF_HASH=61eee217c5db8c9ffe66d18e3b819a4664d01f58742c223be34565835a6369d3
+PREVIOUS_REVIEWED_HEAD=ed034adcfcadd105be4285254a2e6db752af043e
+PREVIOUS_REVIEWED_DIFF_HASH=484457276fa0a80e74798bef934c17839cc9cd22d93e3e08598a783ba09643e7
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_TESTS=25/PASS
-REGRESSION_TESTS=69/PASS
-FULL_CONTROL_CENTER_TESTS=525/PASS
-HERMES_STORE_TESTS=12/PASS
+FOCUSED_LOCK_TESTS=27/PASS
+FOCUSED_ITEM7_TESTS=27/PASS
+REGRESSION_TESTS=71/PASS
+FULL_CONTROL_CENTER_TESTS=527/PASS
+HERMES_STORE_TESTS=13/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
 HERMES_SAME_PROCESS_CONCURRENCY=PASS
@@ -35,16 +36,16 @@ RECOVERY_LEASE_CRASH_RECOVERY=PASS
 RECOVERY_LEASE_LIVE_NOT_STOLEN=PASS
 RECOVERY_LEASE_RELEASE_OWNERSHIP_SAFE=PASS
 RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES=PASS
+RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE=PASS
+RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER=PASS
+RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1
 FOREIGN_PLATFORM_PID_NOT_PROBED=PASS
 FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS
 SAME_NAMESPACE_DEAD_PID_RECOVERED=PASS
 SAME_NAMESPACE_LIVE_PID_NOT_STOLEN=PASS
 LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
-DB_BUSY_TIMEOUT_STATUS=REMOVED
 CANONICAL_STORE_COUNT=1
 SECOND_STORE_ADDED=NO
-INTAKE_PERSISTS=PASS
-INTAKE_STATE_NEW=PASS
 INTAKE_AUTO_RESEARCH=NO
 TASK_CREATED_ON_INTAKE=NO
 AGENT_WAKE_ON_INTAKE=NO
@@ -52,6 +53,7 @@ EXTERNAL_ACTION_ON_INTAKE=NO
 OPPORTUNITY_INTAKE_AUTHORITY=NONE
 BOG=CLOSED
 DECISION_D=NOT_AUTHORIZED
+DB_BUSY_TIMEOUT_STATUS=REMOVED
 ROADMAP_ITEM_4_STARTED=NO
 ROADMAP_ITEM_10_STARTED=NO
 ROADMAP_ITEM_11_STARTED=NO
@@ -61,14 +63,13 @@ AUTHORITY_EXPANSION=NO
 MERGED=NO
 ```
 
-## Repair 3 summary
+## Repair 4 — recovery lease mutual exclusion
 
-1. **Crash-safe recovery lease** — `.lock.recovering` carries `recoveryLeaseId` + host/platform/pid; release only matching id; orphan reclaim via rename-aside + identity verify (bounded, no nested lease hierarchy).
-2. **PID namespace** — `process.kill` only when `hostId` **and** `platform` match; foreign platform never probed/reclaimed; status `SAME_HOST_AND_PLATFORM_REQUIRED`.
-3. **Real overlap interleaving** — test barrier forces A observe→pause, B recover+acquire L, A resume must not unlink L.
-4. **Prior repairs retained** — ownership-safe primary lock, PARKED topIds preserved, payload-write cleanup, async Hermes yield, walls CLOSED.
+**Root cause:** Repair 3 renamed the entire `.lock.recovering` file aside during stale reclaim, temporarily vacating the canonical path so a third contender could `wx`/`mkdir` while a live replacement holder still believed it owned the lease.
 
-Hermes store smoke: `npx tsx scripts/rick-opportunity-store-lock-smoke.ts`
+**Fix:** Directory lease (`mkdir` exclusive). Stale reclaim renames only `owner.json` → `owner.dead.<id>` **inside** the directory. Canonical dir never disappears until empty `rmdir` after a successful claim of the observed stale identity. Mismatch → restore, no `rmdir`.
+
+**Proofs:** three-contender worker overlap; ≥6-worker CS counter ≤1; crash/orphan reclaim; prior primary-lock and Item #7 walls retained.
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__opportunity-intake-queue__2026-09-27T22-15-00Z.md
