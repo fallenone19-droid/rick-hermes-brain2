@@ -1,11 +1,10 @@
-# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers Slice-1 IMPLEMENTATION
+# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers Slice-1 QUALITY GATE
 
-**Task:** `control_center_agent_wake_triggers_slice1`  
+**Task:** `control_center_agent_wake_triggers_slice1_quality_gate`  
 **Roadmap item:** `8`  
-**Mode:** IMPLEMENTATION Slice-1  
+**Mode:** PRE-OPENAI COMPREHENSIVE SELF-AUDIT + BOUNDED REPAIR  
 **Result:** `PASS`  
 **BASE_COMMIT:** `7ede494ab982e5db81634a04fa678faf67936c85`  
-**APPROVED_DISCOVERY_HEAD:** `b71ff0120eb7517b19c98ce4149a1bd28176022b`  
 **BRANCH:** `cursor/agent-wake-triggers-implementation-12f1`  
 **PR_NUMBER:** `370`  
 **MERGED:** `NO`  
@@ -13,6 +12,10 @@
 **AWAITING_OPENAI_REVIEW:** `YES`
 
 Canonical handoff:
+
+`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__quality-gate__2026-09-28T22-10-44Z.md`
+
+Prior implementation handoff (historical; identity superseded by quality-gate handoff):
 
 `rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__implementation__2026-09-28T21-54-44Z.md`
 
@@ -22,6 +25,10 @@ Canonical handoff:
 
 ```
 PRODUCTION_CODE_CHANGES=YES
+CLASS_LEVEL_REPAIRS_PERFORMED=2
+CLASS_LEVEL_REPAIRS=orphan_reclaim_max_active_1;wake_consumer_ready_arming_gate
+QUALITY_GATE_CATEGORIES=20
+QUALITY_GATE_PASS=20/20
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
@@ -41,68 +48,32 @@ MERGED=NO
 
 ---
 
-## What was implemented
+## Class-level repairs (not symptom patches)
+
+1. **orphan_reclaim_max_active_1** — orphan reclaim assigns at most one CLAIMED to the new owner; surplus → PENDING; ceiling → FAILED.
+2. **wake_consumer_ready_arming_gate** — drain/claim blocked until reconcile+orphan complete; deferred drain flushed on ready.
+
+---
+
+## What Slice-1 implements (unchanged architecture)
 
 ```
 EVENT_NAME=OPPORTUNITY_INTAKE_CREATED
 WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
 WAKE_TARGET_AUTHORITY=NONE
 CONSUMER_PROCESS_OWNER=Control Center Node process
+MAX_PENDING=100
+MAX_ACTIVE=1
+MAX_ATTEMPTS=5
+LEASE_DURATION_MS=120000
+MAX_PAYLOAD_BYTES=8192
+MAX_RECONCILE_PER_PASS=50
+MAX_DRAIN_PER_PASS=100
+CAPACITY_PREDICATE=PENDING+CLAIMED
 ```
 
-### Marker (Part A)
-
-`createOpportunityIntake({ ..., wakeContext: { tenantBindKey } })` writes immutable `intake.wakeEvent` in the **same** `mutateOpportunityStore` mutation:
-
-- schemaVersion=1, item8WakeEnabled=true
-- eventId server-minted
-- eventType/targetKey code constants
-- tenantBindKey trusted opaque only
-- duplicates do not mint a second event
-- pre-Item8 unmarked intakes never wake
-
-### Schema (Part B)
-
-Migration `009_wake_intents`:
-
-- `wake_intents` (dedupe UNIQUE, event_id UNIQUE, claim_token, claim_owner_instance_id, …)
-- `wake_evaluation_results` (event_id PK)
-
-### wake-intents.js (Parts C–I, L–M)
-
-Constants: MAX_PENDING=100, MAX_ACTIVE=1, MAX_ATTEMPTS=5, LEASE_DURATION_MS=120000, MAX_PAYLOAD_BYTES=8192, MAX_RECONCILE_PER_PASS=50, MAX_DRAIN_PER_PASS=100.
-
-- project / coalesce / QUEUE_SATURATED
-- claim BEGIN IMMEDIATE + MAX_ACTIVE count + order created_at ASC,id ASC
-- claim-fenced receipt+COMPLETE one TX
-- soft fail → PENDING; ceiling → FAILED
-- drainRunning/drainRequested/drainScheduled single-flight
-- reconcileRunning/reconcileRequested/reconcileScheduled single-flight
-- orphan reclaim after exclusive listen arm only
-- terminal → requestWakeReconcile + requestWakeDrain
-
-### Evaluator (Part J)
-
-`evaluateOpportunityIntakeWake` — local deterministic; NETWORK=NO; MODEL=NO; no scan/task/stage/spend/publish/shell.
-
-### server.js wiring
-
-- Intake: `tenantBindKeyFromOpts(c5Opts(req))` → wakeContext; MULTI fail-closed; project+drain
-- Boot: `listen` success → `armWakeConsumerAfterExclusiveListen` → `runWakeStartupRecovery` (reconcile→orphan→drain)
-
----
-
-## Tenant data flow
-
-```
-requireAuth → bindCcRequestTenant → c5Opts(req)
-  → tenantBindKeyFromOpts → wakeContext.tenantBindKey
-  → marker.tenantBindKey (durable JSON)
-  → wake_intents.tenant_bind_key (exact copy)
-  → claim / result / receipt fence
-```
-
-No req/session in opportunity-engine. Form text cannot select bind/target.
+Boot: `listen` success → `armWakeConsumerAfterExclusiveListen` → `runWakeStartupRecovery`
+(reconcile → orphan → **mark ready** → drain).
 
 ---
 
@@ -110,69 +81,68 @@ No req/session in opportunity-engine. Form text cannot select bind/target.
 
 | Suite | Count | Result |
 |---|---|---|
-| Focused Item #8 | 22 | PASS |
+| Focused Item #8 | 28 | PASS |
 | Opportunity intake Item #7 | 16 | PASS |
 | Chat lifecycle | 21 | PASS |
 | Approvals + batch | 34 | PASS |
-| Stage1 diagnostics + Stage2A actions | 53 | PASS |
-| Full Control Center | 538 | PASS |
+| Stage1 diagnostics + Stage2A (+provenance) | 226 | PASS |
+| Full Control Center | 544 | PASS |
 | Hermes intake preserve | 2 | PASS |
-| Phase9 opportunity smoke | N/A | Pre-existing fail on clean `7ede494` (`starts in scan`) |
+| Phase9 opportunity smoke (base `7ede494`) | 7 | PASS |
+| Phase9 opportunity smoke (Item #8 branch) | 7 | PASS |
 
+```
+PREEXISTING_PHASE9_FAILURE=NO
+PREEXISTING_FAILURE_SIGNATURE_MATCH=YES
 ZERO_TEST_FALSE_PASS=NO
+```
 
----
-
-## Static search hits explained
-
-| Hit | Explanation |
-|---|---|
-| `db.exec(BEGIN/COMMIT/ROLLBACK)` | SQLite API — not shell |
-| `runOpportunityScan` / `createTaskFromOpportunity` in server.js | Pre-existing HTTP routes; wake path does not call them |
-| `setImmediate` | Approved one-shot schedule (not setInterval/cron) |
-
-No setInterval(, child_process, powershell, pwsh added.
-
----
-
-## Unrelated defects not fixed
-
-- Phase9 opportunity smoke fails on clean main (`oppStart` stage assert) — pre-existing.
-- Cross-process opportunity JSON dual-writer locking — not absorbed.
+Prior implementation handoff claimed phase9 PREEXISTING_FAIL (`starts in scan`); not
+reproducible on clean base archive, origin/main (=base), or Item #8 tip — all 7/7 PASS
+with matching signatures.
 
 ---
 
 ## Machine-readable
 
 ```
-TASK=control_center_agent_wake_triggers_slice1
+TASK=control_center_agent_wake_triggers_slice1_quality_gate
 ROADMAP_ITEM=8
 RESULT=PASS
 BASE_COMMIT=7ede494ab982e5db81634a04fa678faf67936c85
 BRANCH=cursor/agent-wake-triggers-implementation-12f1
+PR_NUMBER=370
 PRODUCTION_CODE_CHANGES=YES
-ITEM8_MARKER_IMPLEMENTED=YES
-TENANT_BIND_DURABLE=YES
-WAKE_INTENTS_SCHEMA=YES
-WAKE_RESULT_SCHEMA=YES
+FOCUSED_TESTS=28/PASS
+OPPORTUNITY_REGRESSION=16/PASS
+CHAT_REGRESSION=21/PASS
+AUTHORITY_REGRESSION=34/PASS
+STAGE1_STAGE2A_REGRESSION=226/PASS
+FULL_CONTROL_CENTER_TESTS=544/PASS
+HERMES_INTAKE=2/PASS
+PHASE9_BASE_COMPARISON=PASS
+MULTI_ROW_ORPHAN_MAX_ACTIVE_TEST=PASS
+STARTUP_REQUEST_RACE_TEST=PASS
+SATURATION_CAPACITY_PREDICATE_TEST=PASS
+MALFORMED_DURABLE_DATA_TEST=PASS
+MIGRATION_FROM_PRE_ITEM8_TEST=PASS
 EVALUATOR_NETWORK=NO
 EVALUATOR_MODEL_CALL=NO
 AUTO_RESEARCH=NO
 AUTO_TASK_CREATE=NO
 AUTO_STAGE_ADVANCE=NO
-FOCUSED_TESTS=22/PASS
-FULL_CONTROL_CENTER_TESTS=538/PASS
 OPENAI_MD_COMPLETE=YES
 MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
 ```
-FINAL_REMOTE_HEAD=503dda3904a50db3c92fad640bbfb32dbf873cbb
-FINAL_DIFF_HASH=b5c13405572e207d87a50645ea30675774c5cfb09a942dda1316c89c5827b839
-FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index 7ede494...CONTENT_TIP)
+FINAL_REMOTE_HEAD=PENDING_AFTER_PUSH
+FINAL_DIFF_HASH=PENDING_AFTER_PUSH
+FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index 7ede494...FINAL_REMOTE_HEAD)
 ```
 
-Content tip above. COMPLETE tip + COMPLETE hash + PR number in STOP packet after hash-fill.
+COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` filled after freeze push; authoritative
+outside-repo artifact at `/opt/cursor/artifacts/PR370-final-exact.diff`.
 
 **STOP. DO NOT MERGE. DO NOT DEPLOY.**
