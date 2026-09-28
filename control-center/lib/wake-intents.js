@@ -35,6 +35,11 @@ export const WAKE_STATES = Object.freeze({
 let consumerInstanceId = null;
 /** @type {boolean} */
 let wakeConsumerArmed = false;
+/**
+ * Ready means startup recovery (reconcile+orphan) finished.
+ * Armed-but-not-ready: projection OK; drain/claim deferred.
+ */
+let wakeConsumerReady = false;
 
 let drainRunning = false;
 let drainRequested = false;
@@ -57,6 +62,10 @@ export function getConsumerInstanceId() {
 
 export function isWakeConsumerArmed() {
   return wakeConsumerArmed === true;
+}
+
+export function isWakeConsumerReady() {
+  return wakeConsumerReady === true;
 }
 
 export function mintConsumerInstanceId() {
@@ -149,13 +158,21 @@ function activityWake(kind, summary, detail) {
   }
 }
 
-function countPending(db) {
+/**
+ * MAX_PENDING counts non-terminal in-flight wake rows (PENDING + CLAIMED).
+ * Capacity frees only on COMPLETED / FAILED / STALE.
+ */
+function countCapacityOccupied(db) {
   const row = db
     .prepare(
       `SELECT COUNT(*) AS n FROM wake_intents WHERE state IN ('PENDING','CLAIMED')`,
     )
     .get();
   return Number(row?.n || 0);
+}
+
+function countPending(db) {
+  return countCapacityOccupied(db);
 }
 
 /**
@@ -315,6 +332,9 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
     const e = new Error("WAKE_CLAIM_REJECTED:consumer_instance_unarmed");
     e.code = "WAKE_CLAIM_REJECTED";
     throw e;
+  }
+  if (!wakeConsumerReady) {
+    return { status: "NOT_READY" };
   }
   const db = getDbInternal();
   const now = Date.now();
@@ -708,10 +728,13 @@ export function drainWakeIntentsOnce() {
 }
 
 export function requestWakeDrain() {
-  if (!wakeConsumerArmed) {
-    // Allow unit tests that arm explicitly; producers may call before arm —
-    // queue request only if armed, else no-op until arm.
-    if (!consumerInstanceId) return { status: "NOT_ARMED" };
+  if (!consumerInstanceId || !wakeConsumerArmed) {
+    return { status: "NOT_ARMED" };
+  }
+  if (!wakeConsumerReady) {
+    // Projection may occur during startup; remember to drain after ready.
+    drainRequested = true;
+    return { status: "DEFERRED_UNTIL_READY" };
   }
   if (drainRunning) {
     drainRequested = true;
@@ -733,7 +756,10 @@ function startDrainPass() {
     drainRequested = true;
     return;
   }
-  if (!consumerInstanceId) {
+  if (!consumerInstanceId || !wakeConsumerReady) {
+    if (consumerInstanceId && wakeConsumerArmed && !wakeConsumerReady) {
+      drainRequested = true;
+    }
     return;
   }
   drainRunning = true;
@@ -883,6 +909,11 @@ async function startReconcilePass() {
 /**
  * Orphan-reclaim CLAIMED rows from prior consumer instances.
  * ONLY call after exclusive listen ownership + arm.
+ *
+ * MAX_ACTIVE=1 is global across normal claim AND orphan reclaim:
+ * at most one orphan is reassigned as CLAIMED to the new owner;
+ * remaining eligible orphans are released to PENDING (attempt++).
+ * Rows already at MAX_ATTEMPTS become FAILED.
  */
 export function orphanReclaimPriorInstanceClaims() {
   if (!consumerInstanceId || !wakeConsumerArmed) {
@@ -896,6 +927,18 @@ export function orphanReclaimPriorInstanceClaims() {
 
   db.exec("BEGIN IMMEDIATE");
   try {
+    const myActive = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM wake_intents
+         WHERE state = 'CLAIMED'
+           AND target_key = ?
+           AND claim_owner_instance_id = ?
+           AND claim_expires_at IS NOT NULL
+           AND claim_expires_at >= ?`,
+      )
+      .get(WAKE_TARGET_KEY, consumerInstanceId, now);
+    let activeSlotsUsed = Number(myActive?.n || 0);
+
     const orphans = db
       .prepare(
         `SELECT * FROM wake_intents
@@ -910,39 +953,73 @@ export function orphanReclaimPriorInstanceClaims() {
       )
       .all(WAKE_TARGET_KEY, consumerInstanceId);
 
-    let reclaimed = 0;
+    let reclaimedClaimed = 0;
+    let requeuedPending = 0;
+    let failedCeiling = 0;
+
     for (const row of orphans) {
       if (Number(row.attempt_count) >= MAX_ATTEMPTS) {
         db.prepare(
-          `UPDATE wake_intents SET state = 'FAILED', completed_at = ?, last_error = ?
+          `UPDATE wake_intents SET state = 'FAILED', completed_at = ?, last_error = ?,
+             claim_token = NULL, claim_expires_at = NULL
            WHERE id = ? AND state = 'CLAIMED'`,
         ).run(now, "orphan_max_attempts", row.id);
+        failedCeiling += 1;
         auditWake("WAKE_FAILED", row.id, {
           reason: "orphan_max_attempts",
           terminal: true,
         });
         continue;
       }
-      // Fail-closed for completely missing owner: reclaim only because we hold exclusive listen
-      const token = mintClaimToken();
-      db.prepare(
-        `UPDATE wake_intents SET
-           claim_token = ?,
-           claim_owner_instance_id = ?,
-           claim_expires_at = ?,
-           claimed_at = ?,
-           attempt_count = attempt_count + 1,
-           state = 'CLAIMED'
-         WHERE id = ? AND state = 'CLAIMED'`,
-      ).run(token, consumerInstanceId, expires, now, row.id);
-      reclaimed += 1;
-      auditWake("WAKE_ORPHAN_RECLAIMED", row.id, {
-        priorOwner: row.claim_owner_instance_id,
-        newOwner: consumerInstanceId,
-      });
+
+      if (activeSlotsUsed < MAX_ACTIVE) {
+        // Exclusive listen ownership: reclaim first eligible orphan as CLAIMED.
+        const token = mintClaimToken();
+        db.prepare(
+          `UPDATE wake_intents SET
+             claim_token = ?,
+             claim_owner_instance_id = ?,
+             claim_expires_at = ?,
+             claimed_at = ?,
+             attempt_count = attempt_count + 1,
+             state = 'CLAIMED'
+           WHERE id = ? AND state = 'CLAIMED'`,
+        ).run(token, consumerInstanceId, expires, now, row.id);
+        activeSlotsUsed += 1;
+        reclaimedClaimed += 1;
+        auditWake("WAKE_ORPHAN_RECLAIMED", row.id, {
+          priorOwner: row.claim_owner_instance_id,
+          newOwner: consumerInstanceId,
+          disposition: "CLAIMED",
+        });
+      } else {
+        // Preserve MAX_ACTIVE=1: surplus orphans become PENDING for later claim.
+        db.prepare(
+          `UPDATE wake_intents SET
+             state = 'PENDING',
+             claim_token = NULL,
+             claim_owner_instance_id = NULL,
+             claim_expires_at = NULL,
+             attempt_count = attempt_count + 1,
+             last_error = ?
+           WHERE id = ? AND state = 'CLAIMED'`,
+        ).run("orphan_released_max_active", row.id);
+        requeuedPending += 1;
+        auditWake("WAKE_ORPHAN_REQUEUED", row.id, {
+          priorOwner: row.claim_owner_instance_id,
+          reason: "max_active",
+          disposition: "PENDING",
+        });
+      }
     }
     db.exec("COMMIT");
-    return { reclaimed, examined: orphans.length };
+    return {
+      reclaimed: reclaimedClaimed,
+      reclaimedClaimed,
+      requeuedPending,
+      failedCeiling,
+      examined: orphans.length,
+    };
   } catch (e) {
     try {
       db.exec("ROLLBACK");
@@ -955,18 +1032,44 @@ export function orphanReclaimPriorInstanceClaims() {
 
 /**
  * Arm wake consumer AFTER exclusive listen ownership is proven.
+ * Ready remains false until markWakeConsumerReady / runWakeStartupRecovery.
  */
 export function armWakeConsumerAfterExclusiveListen({
   instanceId = mintConsumerInstanceId(),
 } = {}) {
   consumerInstanceId = instanceId;
   wakeConsumerArmed = true;
-  // Sync reconcile for boot path (tests can await request path)
-  return { consumerInstanceId, armed: true };
+  wakeConsumerReady = false;
+  return { consumerInstanceId, armed: true, ready: false };
+}
+
+/**
+ * Mark consumer ready after startup recovery (reconcile + orphan) completes.
+ * Flushes any drain requests deferred during the not-ready window.
+ */
+export function markWakeConsumerReady() {
+  if (!wakeConsumerArmed || !consumerInstanceId) {
+    const e = new Error("WAKE_READY_REJECTED:not_armed");
+    e.code = "WAKE_READY_REJECTED";
+    throw e;
+  }
+  wakeConsumerReady = true;
+  const pending = drainRequested;
+  drainRequested = false;
+  if (pending) {
+    requestWakeDrain();
+  }
+  return { ready: true };
+}
+
+/** Test helper — same as production ready mark after recovery. */
+export function markWakeConsumerReadyForTests() {
+  return markWakeConsumerReady();
 }
 
 export function disarmWakeConsumerForTests() {
   wakeConsumerArmed = false;
+  wakeConsumerReady = false;
   consumerInstanceId = null;
   drainRunning = false;
   drainRequested = false;
@@ -977,7 +1080,7 @@ export function disarmWakeConsumerForTests() {
 }
 
 export function getDrainFlightStateForTests() {
-  return { drainRunning, drainRequested, drainScheduled };
+  return { drainRunning, drainRequested, drainScheduled, wakeConsumerReady };
 }
 
 export function getReconcileFlightStateForTests() {
@@ -985,7 +1088,8 @@ export function getReconcileFlightStateForTests() {
 }
 
 /**
- * Boot helper: reconcile → orphan → drain once (caller must have armed).
+ * Boot helper: reconcile → orphan → ready → drain once (caller must have armed).
+ * Ready is set only after orphan reclaim so MAX_ACTIVE=1 holds before any claim.
  */
 export async function runWakeStartupRecovery() {
   if (!wakeConsumerArmed || !consumerInstanceId) {
@@ -993,6 +1097,13 @@ export async function runWakeStartupRecovery() {
   }
   const reconcile = await reconcileItem8WakeMarkersOnce();
   const orphan = orphanReclaimPriorInstanceClaims();
+  markWakeConsumerReady();
   const drain = drainWakeIntentsOnce();
+  if (drainRequested) {
+    drainRequested = false;
+    requestWakeDrain();
+  } else if (countEligibleWakeWork() > 0) {
+    requestWakeDrain();
+  }
   return { status: "OK", reconcile, orphan, drain };
 }

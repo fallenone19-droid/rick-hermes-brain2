@@ -84,6 +84,48 @@ describe("Item #8 agent wake triggers slice-1", () => {
     wake.armWakeConsumerAfterExclusiveListen({
       instanceId: "wci_test_instance_a",
     });
+    // Production sets ready only after reconcile+orphan; tests that skip
+    // startup recovery mark ready explicitly after exclusive arm.
+    wake.markWakeConsumerReadyForTests();
+  }
+
+  function armOnly(instanceId = "wci_test_instance_a") {
+    wake.armWakeConsumerAfterExclusiveListen({ instanceId });
+  }
+
+  function insertClaimedOrphan({
+    id,
+    eventId,
+    resourceId,
+    owner,
+    attemptCount = 1,
+    createdAt,
+  }) {
+    const db = dbMod.getDbInternal();
+    const now = createdAt || new Date().toISOString();
+    const expires = new Date(Date.now() + wake.LEASE_DURATION_MS).toISOString();
+    db.prepare(
+      `INSERT INTO wake_intents (
+        id, event_id, event_type, resource_type, resource_id, dedupe_key,
+        payload, tenant_bind_key, target_key, state, attempt_count,
+        claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+        created_at, claimed_at, completed_at, last_error, result_ref
+      ) VALUES (?, ?, ?, 'opportunity', ?, ?, '{}', 'LEGACY_UNBOUND:', ?, 'CLAIMED', ?,
+        ?, ?, ?, 0, ?, ?, NULL, NULL, NULL)`,
+    ).run(
+      id,
+      eventId,
+      wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      resourceId,
+      wake.wakeDedupeKey(resourceId),
+      wake.WAKE_TARGET_KEY,
+      attemptCount,
+      `wclaim_orphan_${id}`,
+      owner,
+      expires,
+      now,
+      now,
+    );
   }
 
   function openDb() {
@@ -458,11 +500,10 @@ describe("Item #8 agent wake triggers slice-1", () => {
     const tokenA = a.row.claim_token;
     // Simulate B: disarm/rearm with new instance and orphan reclaim
     wake.disarmWakeConsumerForTests();
-    wake.armWakeConsumerAfterExclusiveListen({
-      instanceId: "wci_test_instance_b",
-    });
+    armOnly("wci_test_instance_b");
     const orphan = wake.orphanReclaimPriorInstanceClaims();
-    assert.ok(orphan.reclaimed >= 1);
+    assert.ok(orphan.reclaimedClaimed >= 1);
+    wake.markWakeConsumerReadyForTests();
     const db = openDb();
     const row = db
       .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
@@ -570,9 +611,8 @@ describe("Item #8 agent wake triggers slice-1", () => {
   // --- QUICK RESTART ---
   it("56-63 quick restart orphan-reclaims before lease expiry; new token/owner", () => {
     const r = intake("Quick restart opp");
-    wake.armWakeConsumerAfterExclusiveListen({
-      instanceId: "wci_old",
-    });
+    armOnly("wci_old");
+    wake.markWakeConsumerReadyForTests();
     wake.projectWakeIntentFromMarker({
       opportunityId: r.opportunityId,
       marker: r.wakeEvent,
@@ -582,11 +622,10 @@ describe("Item #8 agent wake triggers slice-1", () => {
     const oldToken = c.row.claim_token;
     // Crash + quick restart (lease still valid)
     wake.disarmWakeConsumerForTests();
-    wake.armWakeConsumerAfterExclusiveListen({
-      instanceId: "wci_new",
-    });
+    armOnly("wci_new");
     const orphan = wake.orphanReclaimPriorInstanceClaims();
-    assert.ok(orphan.reclaimed >= 1);
+    assert.ok(orphan.reclaimedClaimed >= 1);
+    wake.markWakeConsumerReadyForTests();
     const db = openDb();
     const row = db.prepare(`SELECT * FROM wake_intents`).get();
     assert.notEqual(row.claim_token, oldToken);
@@ -637,6 +676,332 @@ describe("Item #8 agent wake triggers slice-1", () => {
     const p = store.projects.find((x) => x.id === overflow.opportunityId);
     assert.ok(p.intake.wakeEvent);
     assert.equal(wake.MAX_RECONCILE_PER_PASS, 50);
+  });
+
+  // --- CLASS: MULTI-ROW ORPHAN + MAX_ACTIVE=1 ---
+  it("QG multi-row orphan reclaim leaves at most one CLAIMED for new owner", () => {
+    insertClaimedOrphan({
+      id: "wintent_orphan_1",
+      eventId: "wevt_orphan_1",
+      resourceId: "opp_orphan_1",
+      owner: "wci_dead_a",
+      attemptCount: 1,
+      createdAt: "2026-01-01T00:00:01.000Z",
+    });
+    insertClaimedOrphan({
+      id: "wintent_orphan_2",
+      eventId: "wevt_orphan_2",
+      resourceId: "opp_orphan_2",
+      owner: "wci_dead_b",
+      attemptCount: 2,
+      createdAt: "2026-01-01T00:00:02.000Z",
+    });
+    insertClaimedOrphan({
+      id: "wintent_orphan_3",
+      eventId: "wevt_orphan_3",
+      resourceId: "opp_orphan_3",
+      owner: null,
+      attemptCount: 1,
+      createdAt: "2026-01-01T00:00:03.000Z",
+    });
+    insertClaimedOrphan({
+      id: "wintent_orphan_4",
+      eventId: "wevt_orphan_4",
+      resourceId: "opp_orphan_4",
+      owner: "wci_dead_c",
+      attemptCount: 1,
+      createdAt: "2026-01-01T00:00:04.000Z",
+    });
+    insertClaimedOrphan({
+      id: "wintent_orphan_5",
+      eventId: "wevt_orphan_5",
+      resourceId: "opp_orphan_5",
+      owner: "",
+      attemptCount: wake.MAX_ATTEMPTS,
+      createdAt: "2026-01-01T00:00:05.000Z",
+    });
+    armOnly("wci_new_owner");
+    const orphan = wake.orphanReclaimPriorInstanceClaims();
+    assert.equal(orphan.reclaimedClaimed, 1);
+    assert.equal(orphan.requeuedPending, 3);
+    assert.equal(orphan.failedCeiling, 1);
+    const db = openDb();
+    const claimed = db
+      .prepare(
+        `SELECT * FROM wake_intents WHERE state = 'CLAIMED' ORDER BY created_at ASC, id ASC`,
+      )
+      .all();
+    assert.equal(claimed.length, 1);
+    assert.equal(claimed[0].id, "wintent_orphan_1");
+    assert.equal(claimed[0].claim_owner_instance_id, "wci_new_owner");
+    const pending = db
+      .prepare(`SELECT id FROM wake_intents WHERE state = 'PENDING' ORDER BY id ASC`)
+      .all();
+    assert.equal(pending.length, 3);
+    const failed = db
+      .prepare(`SELECT id FROM wake_intents WHERE state = 'FAILED'`)
+      .all();
+    assert.equal(failed.length, 1);
+    assert.equal(failed[0].id, "wintent_orphan_5");
+    db.close();
+  });
+
+  // --- CLASS: STARTUP REQUEST RACE ---
+  it("QG startup race: drain/claim deferred until ready; deferred flush after ready", async () => {
+    const r = intake("Startup race opp");
+    armOnly("wci_startup");
+    assert.equal(wake.isWakeConsumerReady(), false);
+    const projected = wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    assert.equal(projected.status, "PROJECTED");
+    const deferred = wake.requestWakeDrain();
+    assert.equal(deferred.status, "DEFERRED_UNTIL_READY");
+    const notReady = wake.claimNextWakeIntent();
+    assert.equal(notReady.status, "NOT_READY");
+    const flight = wake.getDrainFlightStateForTests();
+    assert.equal(flight.drainRequested, true);
+    assert.equal(flight.wakeConsumerReady, false);
+    // Simulate orphan+ready (no orphans)
+    wake.orphanReclaimPriorInstanceClaims();
+    wake.markWakeConsumerReady();
+    assert.equal(wake.isWakeConsumerReady(), true);
+    await new Promise((resolve) => queueMicrotask(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    const db = openDb();
+    const row = db.prepare(`SELECT state FROM wake_intents LIMIT 1`).get();
+    assert.equal(row.state, "COMPLETED");
+    db.close();
+  });
+
+  it("QG runWakeStartupRecovery arms ready only after orphan reclaim", async () => {
+    insertClaimedOrphan({
+      id: "wintent_boot_1",
+      eventId: "wevt_boot_1",
+      resourceId: "opp_boot_1",
+      owner: "wci_prior",
+      attemptCount: 1,
+      createdAt: "2026-01-02T00:00:01.000Z",
+    });
+    insertClaimedOrphan({
+      id: "wintent_boot_2",
+      eventId: "wevt_boot_2",
+      resourceId: "opp_boot_2",
+      owner: "wci_prior",
+      attemptCount: 1,
+      createdAt: "2026-01-02T00:00:02.000Z",
+    });
+    // Need opportunity rows for evaluator on drain
+    const storePath = path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json");
+    writeFileSync(
+      storePath,
+      JSON.stringify(
+        {
+          version: 1,
+          projects: [
+            {
+              id: "opp_boot_1",
+              stage: "scan",
+              seedQuestion: "boot one",
+              researchStatus: "IDEA_ONLY",
+              intake: { mode: "manual_form", priority: "normal" },
+              createdAt: "2026-01-02T00:00:01.000Z",
+              updatedAt: "2026-01-02T00:00:01.000Z",
+            },
+            {
+              id: "opp_boot_2",
+              stage: "scan",
+              seedQuestion: "boot two",
+              researchStatus: "IDEA_ONLY",
+              intake: { mode: "manual_form", priority: "normal" },
+              createdAt: "2026-01-02T00:00:02.000Z",
+              updatedAt: "2026-01-02T00:00:02.000Z",
+            },
+          ],
+        },
+        null,
+        2,
+      ),
+    );
+    armOnly("wci_boot");
+    assert.equal(wake.isWakeConsumerReady(), false);
+    const recovery = await wake.runWakeStartupRecovery();
+    assert.equal(recovery.status, "OK");
+    assert.equal(recovery.orphan.reclaimedClaimed, 1);
+    assert.equal(recovery.orphan.requeuedPending, 1);
+    assert.equal(wake.isWakeConsumerReady(), true);
+    const db = openDb();
+    const claimed = db
+      .prepare(`SELECT COUNT(*) AS n FROM wake_intents WHERE state = 'CLAIMED'`)
+      .get();
+    // Drain during recovery should have completed the one CLAIMED slot work
+    // and possibly the PENDING successor if eligible work remained.
+    assert.ok(Number(claimed.n) <= 1);
+    const states = db.prepare(`SELECT state FROM wake_intents`).all();
+    assert.ok(states.every((s) => s.state === "COMPLETED" || s.state === "PENDING" || s.state === "CLAIMED"));
+    const activeClaimed = states.filter((s) => s.state === "CLAIMED").length;
+    assert.ok(activeClaimed <= 1);
+    db.close();
+  });
+
+  // --- CLASS: SATURATION PREDICATE (PENDING+CLAIMED) ---
+  it("QG saturation capacity counts CLAIMED; claim does not free capacity", () => {
+    arm();
+    for (let i = 0; i < wake.MAX_PENDING - 1; i++) {
+      const r = intake(`Cap fill ${i} ${Date.now()}-${i}`);
+      assert.equal(
+        wake.projectWakeIntentFromMarker({
+          opportunityId: r.opportunityId,
+          marker: r.wakeEvent,
+        }).status,
+        "PROJECTED",
+      );
+    }
+    const last = intake(`Cap last ${Date.now()}`);
+    assert.equal(
+      wake.projectWakeIntentFromMarker({
+        opportunityId: last.opportunityId,
+        marker: last.wakeEvent,
+      }).status,
+      "PROJECTED",
+    );
+    const claim = wake.claimNextWakeIntent();
+    assert.equal(claim.status, "CLAIMED");
+    // Capacity still full: PENDING+CLAIMED == MAX_PENDING
+    const overflow = intake(`Cap overflow after claim ${Date.now()}`);
+    const sat = wake.projectWakeIntentFromMarker({
+      opportunityId: overflow.opportunityId,
+      marker: overflow.wakeEvent,
+    });
+    assert.equal(sat.status, "QUEUE_SATURATED");
+    assert.ok(overflow.wakeEvent);
+  });
+
+  // --- CLASS: MALFORMED DURABLE DATA ---
+  it("QG malformed durable markers and rows fail closed", () => {
+    arm();
+    assert.throws(
+      () => wake.validateWakeMarker({ schemaVersion: 2, item8WakeEnabled: true }),
+      /schemaVersion/,
+    );
+    assert.throws(
+      () =>
+        wake.validateWakeMarker({
+          schemaVersion: 1,
+          item8WakeEnabled: true,
+          eventId: "",
+          eventType: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+          targetKey: wake.WAKE_TARGET_KEY,
+          tenantBindKey: "LEGACY_UNBOUND:",
+        }),
+      /eventId/,
+    );
+    assert.throws(
+      () =>
+        wake.validateWakeMarker({
+          schemaVersion: 1,
+          item8WakeEnabled: false,
+          eventId: "wevt_x",
+          eventType: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+          targetKey: wake.WAKE_TARGET_KEY,
+          tenantBindKey: "LEGACY_UNBOUND:",
+        }),
+      /item8WakeEnabled/,
+    );
+    // Conflicting duplicate dedupe key coalesces (does not invent second row)
+    const r = intake("Malformed coalesce opp");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const coalesced = wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: { ...r.wakeEvent, eventId: "wevt_different_should_coalesce" },
+    });
+    assert.equal(coalesced.status, "COALESCED");
+    const db = openDb();
+    const rows = db
+      .prepare(`SELECT event_id, coalesce_count FROM wake_intents WHERE resource_id = ?`)
+      .all(r.opportunityId);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].event_id, r.wakeEvent.eventId);
+    assert.ok(rows[0].coalesce_count >= 1);
+    // Tenant mismatch on publish
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    const mismatch = wake.publishWakeResultAndComplete({
+      intentId: c.row.id,
+      claimToken: c.row.claim_token,
+      result: {
+        eventId: c.row.event_id,
+        opportunityId: r.opportunityId,
+        tenantBindKey: "BOUND:attacker",
+        targetKey: wake.WAKE_TARGET_KEY,
+        authorityGranted: false,
+      },
+    });
+    assert.equal(mismatch.status, "TENANT_MISMATCH");
+    db.close();
+  });
+
+  // --- CLASS: MIGRATION FROM PRE-ITEM8 DB ---
+  it("QG migration 009_wake_intents upgrades pre-Item8 DB deterministically", () => {
+    const migDir = mkdtempSync(path.join(tmpdir(), "cc-wake-mig-"));
+    const dbPath = path.join(migDir, "app.db");
+    const raw = new DatabaseSync(dbPath);
+    // Simulate pre-Item8 schema_version=8 without wake tables
+    raw.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+      INSERT INTO schema_migrations (version, name, applied_at)
+        VALUES (8, '008_chat_requests', '2026-01-01T00:00:00.000Z');
+      CREATE TABLE IF NOT EXISTS audit_log (
+        id TEXT PRIMARY KEY,
+        actor TEXT,
+        action TEXT,
+        target TEXT,
+        detail TEXT,
+        created_at TEXT
+      );
+    `);
+    raw.close();
+    // Run production migration runner against this DB
+    const prev = process.env.CONTROL_CENTER_DATA_DIR;
+    process.env.CONTROL_CENTER_DATA_DIR = migDir;
+    dbMod.closeDb();
+    dbMod.runMigrations();
+    const check = new DatabaseSync(dbPath, { readOnly: true });
+    const wakeTable = check
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name='wake_intents'`,
+      )
+      .get();
+    assert.ok(wakeTable);
+    const resultsTable = check
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name='wake_evaluation_results'`,
+      )
+      .get();
+    assert.ok(resultsTable);
+    const v9 = check
+      .prepare(`SELECT version, name FROM schema_migrations WHERE version = 9`)
+      .get();
+    assert.equal(v9.name, "009_wake_intents");
+    // Idempotent re-run
+    check.close();
+    dbMod.closeDb();
+    dbMod.runMigrations();
+    const check2 = new DatabaseSync(dbPath, { readOnly: true });
+    const versions = check2.prepare(`SELECT version FROM schema_migrations`).all();
+    assert.equal(versions.filter((v) => v.version === 9).length, 1);
+    check2.close();
+    dbMod.closeDb();
+    process.env.CONTROL_CENTER_DATA_DIR = prev;
+    rmSync(migDir, { recursive: true, force: true });
   });
 
   // --- AUTHORITY WALLS ---
