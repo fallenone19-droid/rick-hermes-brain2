@@ -1,21 +1,22 @@
-# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 4
+# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 5
 
 ```
 STAGE_ID=control-center
 RUN_ID=opportunity-intake-queue
-TIMESTAMP=2026-09-28T00-00-00Z
+TIMESTAMP=2026-09-28T18-49-22Z
 RESULT=PASS
 HUMAN_ATTENTION_REQUIRED=NO
 ROADMAP_ITEM=7
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=ed034adcfcadd105be4285254a2e6db752af043e
-PREVIOUS_REVIEWED_DIFF_HASH=484457276fa0a80e74798bef934c17839cc9cd22d93e3e08598a783ba09643e7
+PREVIOUS_REVIEWED_HEAD=f30d50da6170256bd4fc904585229fc86ab980ac
+PREVIOUS_REVIEWED_DIFF_HASH=5ba5473c83560445c4577fccc27659f9e0720f59ea963060b57ce6d809e79611
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_LOCK_TESTS=27/PASS
-FOCUSED_ITEM7_TESTS=27/PASS
-REGRESSION_TESTS=71/PASS
-FULL_CONTROL_CENTER_TESTS=527/PASS
+FOCUSED_TOMB_TESTS=9/PASS
+FOCUSED_LOCK_TESTS=21/PASS
+FOCUSED_ITEM7_TESTS=36/PASS
+REGRESSION_TESTS=80/PASS
+FULL_CONTROL_CENTER_TESTS=536/PASS
 HERMES_STORE_TESTS=13/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
@@ -39,6 +40,15 @@ RECOVERY_LEASE_DOES_NOT_PERMANENTLY_BRICK_WRITES=PASS
 RECOVERY_LEASE_REPLACEMENT_OVERLAP_SAFE=PASS
 RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER=PASS
 RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1
+RECOVERY_LEASE_POST_REVALIDATION_REPLACEMENT_SAFE=PASS
+RECOVERY_TOMB_LIVE_OWNER_NOT_DELETED=PASS
+RECOVERY_TOMBED_LIVE_HOLDER_RELEASE_SAFE=PASS
+RECOVERY_TOMB_FOREIGN_ID_FAILS_CLOSED=PASS
+RECOVERY_TOMB_LIVE_ID_RESTORED_OR_PRESERVED=PASS
+RECOVERY_TOMB_DEAD_ID_RECOVERABLE=PASS
+RECOVERY_TOMB_MALFORMED_RECENT_NOT_DELETED=PASS
+RECOVERY_TOMB_MALFORMED_STALE_RECOVERABLE=PASS
+RECOVERY_TOMB_MULTI_CONTENDER_SAFE=PASS
 FOREIGN_PLATFORM_PID_NOT_PROBED=PASS
 FOREIGN_PLATFORM_LOCK_NOT_RECLAIMED=PASS
 SAME_NAMESPACE_DEAD_PID_RECOVERED=PASS
@@ -63,13 +73,21 @@ AUTHORITY_EXPANSION=NO
 MERGED=NO
 ```
 
-## Repair 4 — recovery lease mutual exclusion
+## Repair 5 — identity-aware recovery lease tombs
 
-**Root cause:** Repair 3 renamed the entire `.lock.recovering` file aside during stale reclaim, temporarily vacating the canonical path so a third contender could `wx`/`mkdir` while a live replacement holder still believed it owned the lease.
+**Root cause:** After second stale revalidation, a pause before `rename(owner.json → tomb)` allowed B to reclaim and install live L. A's rename then tombed L. Blind `cleanupRecoveryTombs` (owner-missing path) deleted that live tomb. Separately, live holder B calling `releaseOwnedRecoveryLease` while tombed returned false without releasing, and A's later restore left an orphan live lease (liveness brick).
 
-**Fix:** Directory lease (`mkdir` exclusive). Stale reclaim renames only `owner.json` → `owner.dead.<id>` **inside** the directory. Canonical dir never disappears until empty `rmdir` after a successful claim of the observed stale identity. Mismatch → restore, no `rmdir`.
+**Fix:**
+- Remove blind tomb deletion; classify each `owner.dead.*` (LIVE/DEAD/FOREIGN/MALFORMED_RECENT|STALE)
+- Restore LIVE same-namespace tombs when `owner.json` absent; never delete FOREIGN/MALFORMED_RECENT
+- `releaseOwnedRecoveryLease` reconciles own id in owner.json **or** transitional tomb
+- `rmdir` only after identity-aware reconcile proves no live/unknown transitional owner
+- Hook `afterSecondRevalidationBeforeRename` for deterministic post-revalidation race proof
+- CC JS + Hermes TS protocol parity
 
-**Proofs:** three-contender worker overlap; ≥6-worker CS counter ≤1; crash/orphan reclaim; prior primary-lock and Item #7 walls retained.
+**Proofs:** post-revalidation replacement; live tomb not deleted by C; holder release while tombed; tomb classification FS assertions; 4-contender A/B/C/D; prior primary-lock + Item #7 walls retained.
+
+See `openai.md` for full state machine + crash matrix.
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__opportunity-intake-queue__2026-09-27T22-15-00Z.md
