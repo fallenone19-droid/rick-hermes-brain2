@@ -3,6 +3,10 @@
  * Target: cc.wake.opportunity_intake_evaluator.v1
  * Authority: NONE. No network, LLM, research, task create, stage advance,
  * spend, publish, shell, BOG, or Decision D.
+ *
+ * Deterministic: same durable opportunity + wake identity → deep-equal result.
+ * No wall-clock fields (execution time lives on wake_evaluation_results.completed_at).
+ * Synchronous contract preferred; callers may still await Promise.resolve(result).
  */
 import { getOpportunityDetail } from "./opportunity-engine.js";
 
@@ -13,12 +17,17 @@ export const WAKE_TARGET_AUTHORITY = "NONE";
 
 /**
  * Deterministic local evaluation from durable opportunity fields.
- * @param {{ opportunityId: string, eventId: string, tenantBindKey: string }} opts
+ * Fail-closed if durable intake.wakeEvent identity no longer matches the wake.
+ * @param {{ opportunityId: string, eventId: string, tenantBindKey: string, targetKey?: string }} opts
  */
 export function evaluateOpportunityIntakeWake(opts = {}) {
   const opportunityId = String(opts.opportunityId || "").trim();
   const eventId = String(opts.eventId || "").trim();
   const tenantBindKey = String(opts.tenantBindKey ?? "");
+  const expectedTarget =
+    opts.targetKey != null
+      ? String(opts.targetKey)
+      : WAKE_TARGET_OPPORTUNITY_INTAKE_EVALUATOR_V1;
 
   if (!opportunityId) {
     const err = new Error("WAKE_EVAL_REJECTED:opportunityId_required");
@@ -42,6 +51,32 @@ export function evaluateOpportunityIntakeWake(opts = {}) {
   const marker =
     intake.wakeEvent && typeof intake.wakeEvent === "object" ? intake.wakeEvent : null;
 
+  if (!marker || typeof marker !== "object") {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_missing");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
+  if (String(marker.eventId || "") !== eventId) {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_eventId_mismatch");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
+  if (String(marker.tenantBindKey ?? "") !== tenantBindKey) {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_tenant_mismatch");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
+  if (String(marker.targetKey || "") !== expectedTarget) {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_target_mismatch");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
+  if (Number(marker.schemaVersion) !== 1 || marker.item8WakeEnabled !== true) {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_schema_mismatch");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
+
   return Object.freeze({
     schemaVersion: 1,
     eventId,
@@ -63,11 +98,10 @@ export function evaluateOpportunityIntakeWake(opts = {}) {
     descriptionObserved: String(detail.seedQuestion || "").slice(0, 500),
     notesObserved:
       intake.notes != null ? String(intake.notes).slice(0, 500) : null,
-    markerEventId: marker?.eventId != null ? String(marker.eventId) : null,
+    markerEventId: String(marker.eventId),
     recommendation: "AWAITING_HUMAN_REVIEW",
     authorityGranted: false,
     network: false,
     modelCall: false,
-    evaluatedAt: new Date().toISOString(),
   });
 }
