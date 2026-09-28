@@ -2507,6 +2507,8 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`Rick Control Center Stage 1 http://${HOST}:${PORT}`);
   // Item #8: arm wake consumer ONLY after exclusive listen ownership.
+  // Ready (drain/claim) stays false until runWakeStartupRecovery finishes
+  // reconcile+orphan — HTTP intake may project+defer drain during that window.
   try {
     armWakeConsumerAfterExclusiveListen();
     runWakeStartupRecovery().catch((err) => {
