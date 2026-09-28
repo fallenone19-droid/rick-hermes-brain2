@@ -86,6 +86,7 @@ export function wakeDedupeKey(opportunityId) {
 
 /**
  * Validate Item #8 producer marker. Throws on reject.
+ * Does NOT synthesize missing immutable fields (createdAt must be durable).
  */
 export function validateWakeMarker(marker, { requireTenantBind = true } = {}) {
   if (!marker || typeof marker !== "object") {
@@ -125,6 +126,17 @@ export function validateWakeMarker(marker, { requireTenantBind = true } = {}) {
     e.code = "WAKE_MARKER_REJECTED";
     throw e;
   }
+  const createdAt = String(marker.createdAt ?? "").trim();
+  if (!createdAt) {
+    const e = new Error("WAKE_MARKER_REJECTED:createdAt");
+    e.code = "WAKE_MARKER_REJECTED";
+    throw e;
+  }
+  if (Number.isNaN(Date.parse(createdAt))) {
+    const e = new Error("WAKE_MARKER_REJECTED:createdAt_invalid");
+    e.code = "WAKE_MARKER_REJECTED";
+    throw e;
+  }
   return {
     schemaVersion: 1,
     item8WakeEnabled: true,
@@ -132,8 +144,46 @@ export function validateWakeMarker(marker, { requireTenantBind = true } = {}) {
     eventType: EVENT_OPPORTUNITY_INTAKE_CREATED,
     targetKey: WAKE_TARGET_KEY,
     tenantBindKey,
-    createdAt: marker.createdAt ? String(marker.createdAt) : new Date().toISOString(),
+    createdAt,
   };
+}
+
+/**
+ * Compare durable wake_intents row against immutable marker identity.
+ */
+export function immutableWakeIdentityMatches(row, { eventId, eventType, resourceId, dedupeKey, tenantBindKey, targetKey }) {
+  if (!row) return false;
+  return (
+    String(row.event_id) === String(eventId) &&
+    String(row.event_type) === String(eventType) &&
+    String(row.resource_type) === "opportunity" &&
+    String(row.resource_id) === String(resourceId) &&
+    String(row.dedupe_key) === String(dedupeKey) &&
+    String(row.tenant_bind_key) === String(tenantBindKey) &&
+    String(row.target_key) === String(targetKey)
+  );
+}
+
+/**
+ * GLOBAL infrastructure failure may abort startup.
+ * ITEM_LOCAL data errors must be isolated per marker.
+ */
+export function isGlobalInfrastructureError(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || err || "");
+  if (code === "WAKE_DB_UNAVAILABLE" || code === "WAKE_GLOBAL_INFRA") return true;
+  if (/UNIQUE constraint failed/i.test(msg)) return false;
+  if (/WAKE_MARKER_REJECTED|WAKE_PROJECT_REJECTED|WAKE_IDENTITY_CONFLICT|WAKE_EVAL_REJECTED/i.test(msg)) {
+    return false;
+  }
+  if (
+    /unable to open database|disk I\/O error|database disk image is malformed|SQLITE_CORRUPT|SQLITE_CANTOPEN|SQLITE_FULL|SQLITE_IOERR|no such table:\s*wake_/i.test(
+      msg,
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function auditWake(action, target, detail) {
@@ -212,51 +262,74 @@ export function projectWakeIntentFromMarker({
 
   db.exec("BEGIN IMMEDIATE");
   try {
-    const existing = db
+    const existingByDedupe = db
       .prepare(`SELECT * FROM wake_intents WHERE dedupe_key = ?`)
       .get(dedupe);
-    if (existing) {
-      const identityOk =
-        String(existing.event_id) === validated.eventId &&
-        String(existing.event_type) === validated.eventType &&
-        String(existing.resource_type) === "opportunity" &&
-        String(existing.resource_id) === oid &&
-        String(existing.dedupe_key) === dedupe &&
-        String(existing.tenant_bind_key) === validated.tenantBindKey &&
-        String(existing.target_key) === validated.targetKey;
+    if (existingByDedupe) {
+      const identityOk = immutableWakeIdentityMatches(existingByDedupe, {
+        eventId: validated.eventId,
+        eventType: validated.eventType,
+        resourceId: oid,
+        dedupeKey: dedupe,
+        tenantBindKey: validated.tenantBindKey,
+        targetKey: validated.targetKey,
+      });
       if (!identityOk) {
         db.exec("COMMIT");
-        auditWake("WAKE_IDENTITY_CONFLICT", existing.id, {
+        auditWake("WAKE_IDENTITY_CONFLICT", existingByDedupe.id, {
           opportunityId: oid,
-          existingEventId: existing.event_id,
+          axis: "dedupe_key",
+          existingEventId: existingByDedupe.event_id,
           incomingEventId: validated.eventId,
-          existingTenant: existing.tenant_bind_key,
+          existingTenant: existingByDedupe.tenant_bind_key,
           incomingTenant: validated.tenantBindKey,
-          existingTarget: existing.target_key,
+          existingTarget: existingByDedupe.target_key,
           incomingTarget: validated.targetKey,
         });
         return {
           status: "IDENTITY_CONFLICT",
-          intentId: existing.id,
+          intentId: existingByDedupe.id,
           reason: "immutable_wake_identity_mismatch",
         };
       }
       db.prepare(
         `UPDATE wake_intents SET coalesce_count = coalesce_count + 1 WHERE id = ?`,
-      ).run(existing.id);
+      ).run(existingByDedupe.id);
       const updated = db
         .prepare(`SELECT coalesce_count FROM wake_intents WHERE id = ?`)
-        .get(existing.id);
+        .get(existingByDedupe.id);
       db.exec("COMMIT");
-      auditWake("WAKE_COALESCED", existing.id, {
+      auditWake("WAKE_COALESCED", existingByDedupe.id, {
         opportunityId: oid,
         eventId: validated.eventId,
         coalesceCount: updated?.coalesce_count,
       });
       return {
         status: "COALESCED",
-        intentId: existing.id,
+        intentId: existingByDedupe.id,
         coalesceCount: Number(updated?.coalesce_count || 0),
+      };
+    }
+
+    // Second identity axis: event_id must not collide with a different resource.
+    const existingByEvent = db
+      .prepare(`SELECT * FROM wake_intents WHERE event_id = ?`)
+      .get(validated.eventId);
+    if (existingByEvent) {
+      db.exec("COMMIT");
+      auditWake("WAKE_IDENTITY_CONFLICT", existingByEvent.id, {
+        opportunityId: oid,
+        axis: "event_id",
+        existingResourceId: existingByEvent.resource_id,
+        incomingResourceId: oid,
+        existingDedupe: existingByEvent.dedupe_key,
+        incomingDedupe: dedupe,
+        eventId: validated.eventId,
+      });
+      return {
+        status: "IDENTITY_CONFLICT",
+        intentId: existingByEvent.id,
+        reason: "event_id_conflict_across_resource",
       };
     }
 
@@ -276,25 +349,42 @@ export function projectWakeIntentFromMarker({
     }
 
     const id = newId("wintent");
-    db.prepare(
-      `INSERT INTO wake_intents (
-        id, event_id, event_type, resource_type, resource_id, dedupe_key,
-        payload, tenant_bind_key, target_key, state, attempt_count,
-        claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
-        created_at, claimed_at, completed_at, last_error, result_ref
-      ) VALUES (?, ?, ?, 'opportunity', ?, ?, ?, ?, ?, 'PENDING', 0,
-        NULL, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL)`,
-    ).run(
-      id,
-      validated.eventId,
-      validated.eventType,
-      oid,
-      dedupe,
-      payload,
-      validated.tenantBindKey,
-      validated.targetKey,
-      now,
-    );
+    try {
+      db.prepare(
+        `INSERT INTO wake_intents (
+          id, event_id, event_type, resource_type, resource_id, dedupe_key,
+          payload, tenant_bind_key, target_key, state, attempt_count,
+          claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+          created_at, claimed_at, completed_at, last_error, result_ref
+        ) VALUES (?, ?, ?, 'opportunity', ?, ?, ?, ?, ?, 'PENDING', 0,
+          NULL, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL)`,
+      ).run(
+        id,
+        validated.eventId,
+        validated.eventType,
+        oid,
+        dedupe,
+        payload,
+        validated.tenantBindKey,
+        validated.targetKey,
+        now,
+      );
+    } catch (insertErr) {
+      // Defense-in-depth: UNIQUE indexes must not become uncontrolled poison.
+      if (/UNIQUE constraint failed/i.test(String(insertErr?.message || insertErr))) {
+        db.exec("ROLLBACK");
+        auditWake("WAKE_IDENTITY_CONFLICT", oid, {
+          opportunityId: oid,
+          eventId: validated.eventId,
+          reason: "unique_constraint_defense",
+        });
+        return {
+          status: "IDENTITY_CONFLICT",
+          reason: "unique_constraint_defense",
+        };
+      }
+      throw insertErr;
+    }
     db.exec("COMMIT");
     auditWake("WAKE_PROJECTED", id, {
       opportunityId: oid,
@@ -342,11 +432,37 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+/** True when claim_expires_at is a parseable absolute timestamp. */
+export function isValidLeaseExpiry(expiresAt) {
+  if (expiresAt == null) return false;
+  const s = String(expiresAt).trim();
+  if (!s) return false;
+  return !Number.isNaN(Date.parse(s));
+}
+
 function isLeaseExpired(row, now = Date.now()) {
-  if (!row?.claim_expires_at) return true;
-  const t = Date.parse(row.claim_expires_at);
-  if (Number.isNaN(t)) return true;
-  return t < now;
+  if (!isValidLeaseExpiry(row?.claim_expires_at)) return true;
+  return Date.parse(String(row.claim_expires_at)) < now;
+}
+
+function hasClaimOwnershipFields(row) {
+  const token = row?.claim_token != null ? String(row.claim_token).trim() : "";
+  const owner =
+    row?.claim_owner_instance_id != null
+      ? String(row.claim_owner_instance_id).trim()
+      : "";
+  return token !== "" && owner !== "";
+}
+
+/**
+ * A CLAIMED row occupies MAX_ACTIVE only with valid token, owner, and
+ * parseable non-expired lease. Malformed expiry text must not hold the slot.
+ */
+export function isActiveNonExpiredClaim(row, now = Date.now()) {
+  if (!row || String(row.state) !== WAKE_STATES.CLAIMED) return false;
+  if (!hasClaimOwnershipFields(row)) return false;
+  if (!isValidLeaseExpiry(row.claim_expires_at)) return false;
+  return Date.parse(String(row.claim_expires_at)) >= now;
 }
 
 /**
@@ -369,16 +485,17 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
 
   db.exec("BEGIN IMMEDIATE");
   try {
-    const active = db
+    const claimedRows = db
       .prepare(
-        `SELECT COUNT(*) AS n FROM wake_intents
-         WHERE state = 'CLAIMED'
-           AND target_key = ?
-           AND claim_expires_at IS NOT NULL
-           AND claim_expires_at >= ?`,
+        `SELECT * FROM wake_intents
+         WHERE state = 'CLAIMED' AND target_key = ?`,
       )
-      .get(WAKE_TARGET_KEY, nowIsoStr);
-    if (Number(active?.n || 0) >= MAX_ACTIVE) {
+      .all(WAKE_TARGET_KEY);
+    let activeCount = 0;
+    for (const row of claimedRows) {
+      if (isActiveNonExpiredClaim(row, now)) activeCount += 1;
+    }
+    if (activeCount >= MAX_ACTIVE) {
       db.exec("COMMIT");
       return { status: "ACTIVE_SLOT_HELD" };
     }
@@ -387,19 +504,18 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
       .prepare(
         `SELECT * FROM wake_intents
          WHERE target_key = ?
+           AND attempt_count >= 0
            AND attempt_count < ?
-           AND (
-             state = 'PENDING'
-             OR (state = 'CLAIMED' AND (claim_expires_at IS NULL OR claim_expires_at < ?))
-           )
+           AND state IN ('PENDING', 'CLAIMED')
          ORDER BY created_at ASC, id ASC
-         LIMIT 32`,
+         LIMIT 64`,
       )
-      .all(WAKE_TARGET_KEY, MAX_ATTEMPTS, nowIsoStr);
+      .all(WAKE_TARGET_KEY, MAX_ATTEMPTS);
 
     let chosen = null;
     for (const row of candidates) {
       if (touchedIds.has(row.id)) continue;
+      if (row.state === "CLAIMED" && isActiveNonExpiredClaim(row, now)) continue;
       chosen = row;
       break;
     }
@@ -419,10 +535,7 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
            attempt_count = attempt_count + 1,
            last_error = NULL
          WHERE id = ?
-           AND (
-             state = 'PENDING'
-             OR (state = 'CLAIMED' AND (claim_expires_at IS NULL OR claim_expires_at < ?))
-           )
+           AND state IN ('PENDING', 'CLAIMED')
            AND attempt_count < ?`,
       )
       .run(
@@ -431,13 +544,35 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
         expires,
         nowIsoStr,
         chosen.id,
-        nowIsoStr,
         MAX_ATTEMPTS,
       );
 
     if (upd.changes !== 1) {
       db.exec("COMMIT");
       return { status: "RACE_MISS" };
+    }
+
+    // Re-check we did not create a second active slot under race.
+    const after = db
+      .prepare(`SELECT * FROM wake_intents WHERE state = 'CLAIMED' AND target_key = ?`)
+      .all(WAKE_TARGET_KEY);
+    let activeAfter = 0;
+    for (const row of after) {
+      if (isActiveNonExpiredClaim(row, now)) activeAfter += 1;
+    }
+    if (activeAfter > MAX_ACTIVE) {
+      // Roll back this claim to PENDING without consuming? attempt already++.
+      // Fail closed: revert this row to PENDING keeping attempt (real claim attempt).
+      db.prepare(
+        `UPDATE wake_intents SET
+           state = 'PENDING',
+           claim_token = NULL,
+           claim_owner_instance_id = NULL,
+           claim_expires_at = NULL
+         WHERE id = ?`,
+      ).run(chosen.id);
+      db.exec("COMMIT");
+      return { status: "ACTIVE_SLOT_HELD" };
     }
 
     const row = db.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(chosen.id);
@@ -784,21 +919,21 @@ export function countEligibleWakeWork() {
 }
 
 /**
- * True when a non-expired CLAIMED row holds the MAX_ACTIVE=1 slot.
+ * True when a non-expired CLAIMED row with valid lease metadata holds MAX_ACTIVE=1.
  */
 export function isActiveWakeSlotHeld() {
   const db = getDbInternal();
-  const nowIsoStr = nowIso();
-  const row = db
+  const now = Date.now();
+  const claimed = db
     .prepare(
-      `SELECT COUNT(*) AS n FROM wake_intents
-       WHERE state = 'CLAIMED'
-         AND target_key = ?
-         AND claim_expires_at IS NOT NULL
-         AND claim_expires_at >= ?`,
+      `SELECT * FROM wake_intents WHERE state = 'CLAIMED' AND target_key = ?`,
     )
-    .get(WAKE_TARGET_KEY, nowIsoStr);
-  return Number(row?.n || 0) >= MAX_ACTIVE;
+    .all(WAKE_TARGET_KEY);
+  let n = 0;
+  for (const row of claimed) {
+    if (isActiveNonExpiredClaim(row, now)) n += 1;
+  }
+  return n >= MAX_ACTIVE;
 }
 
 /**
@@ -918,8 +1053,9 @@ async function loadOpportunityProjects() {
 
 /**
  * Reconcile Item #8 markers → missing wake_intents.
- * Exact backlog accounting: each eligible missing marker counted once.
- * `projected` is a count of successful projections this pass, not an array index.
+ * Exact backlog accounting + per-marker poison isolation.
+ * Existing correct identity: observe only (no coalesce_count++).
+ * Existing conflicting identity: IDENTITY_CONFLICT, continue.
  */
 export async function reconcileItem8WakeMarkersOnce() {
   const store = await loadOpportunityProjects();
@@ -927,6 +1063,8 @@ export async function reconcileItem8WakeMarkersOnce() {
   let projected = 0;
   let scanned = 0;
   let remainingEligible = 0;
+  let identityConflicts = 0;
+  let rejected = 0;
 
   const candidates = [];
   for (const p of projects) {
@@ -938,55 +1076,97 @@ export async function reconcileItem8WakeMarkersOnce() {
   for (const p of candidates) {
     scanned += 1;
     try {
-      validateWakeMarker(p.intake.wakeEvent);
-    } catch {
-      auditWake("WAKE_MARKER_REJECTED", p.id, { phase: "reconcile" });
-      continue;
-    }
-    const dedupe = wakeDedupeKey(p.id);
-    const db = getDbInternal();
-    const exists = db
-      .prepare(`SELECT id FROM wake_intents WHERE dedupe_key = ?`)
-      .get(dedupe);
-    if (exists) continue;
+      let validated;
+      try {
+        validated = validateWakeMarker(p.intake.wakeEvent);
+      } catch (ve) {
+        rejected += 1;
+        auditWake("WAKE_MARKER_REJECTED", p.id, {
+          phase: "reconcile",
+          error: String(ve?.message || ve),
+        });
+        continue;
+      }
 
-    // Eligible missing marker — either project or count as remaining once.
-    if (projected >= MAX_RECONCILE_PER_PASS) {
-      remainingEligible += 1;
-      continue;
-    }
+      const dedupe = wakeDedupeKey(p.id);
+      const db = getDbInternal();
+      const existing = db
+        .prepare(`SELECT * FROM wake_intents WHERE dedupe_key = ?`)
+        .get(dedupe);
 
-    const pendingLike = countPending(db);
-    if (pendingLike >= MAX_PENDING) {
-      remainingEligible += 1;
-      auditWake("WAKE_QUEUE_SATURATED", p.id, { phase: "reconcile" });
-      // Remaining later candidates still need exact once-each counting.
-      continue;
-    }
+      if (existing) {
+        const identityOk = immutableWakeIdentityMatches(existing, {
+          eventId: validated.eventId,
+          eventType: validated.eventType,
+          resourceId: p.id,
+          dedupeKey: dedupe,
+          tenantBindKey: validated.tenantBindKey,
+          targetKey: validated.targetKey,
+        });
+        if (!identityOk) {
+          identityConflicts += 1;
+          auditWake("WAKE_IDENTITY_CONFLICT", existing.id, {
+            phase: "reconcile",
+            opportunityId: p.id,
+            existingEventId: existing.event_id,
+            incomingEventId: validated.eventId,
+            existingTenant: existing.tenant_bind_key,
+            incomingTenant: validated.tenantBindKey,
+          });
+          continue;
+        }
+        // Exact matching durable identity: do NOT increment coalesce_count.
+        continue;
+      }
 
-    const result = projectWakeIntentFromMarker({
-      opportunityId: p.id,
-      marker: p.intake.wakeEvent,
-      extraPayload: {
-        stage: p.stage,
-        researchStatus: p.researchStatus,
-      },
-    });
-    if (result.status === "PROJECTED") {
-      projected += 1;
-    } else if (
-      result.status === "QUEUE_SATURATED" ||
-      result.status === "IDENTITY_CONFLICT"
-    ) {
-      remainingEligible += 1;
+      if (projected >= MAX_RECONCILE_PER_PASS) {
+        remainingEligible += 1;
+        continue;
+      }
+
+      const pendingLike = countPending(db);
+      if (pendingLike >= MAX_PENDING) {
+        remainingEligible += 1;
+        auditWake("WAKE_QUEUE_SATURATED", p.id, { phase: "reconcile" });
+        continue;
+      }
+
+      const result = projectWakeIntentFromMarker({
+        opportunityId: p.id,
+        marker: p.intake.wakeEvent,
+        extraPayload: {
+          stage: p.stage,
+          researchStatus: p.researchStatus,
+        },
+      });
+      if (result.status === "PROJECTED") {
+        projected += 1;
+      } else if (result.status === "IDENTITY_CONFLICT") {
+        identityConflicts += 1;
+        remainingEligible += 1;
+      } else if (result.status === "QUEUE_SATURATED") {
+        remainingEligible += 1;
+      }
+    } catch (e) {
+      if (isGlobalInfrastructureError(e)) {
+        throw e;
+      }
+      rejected += 1;
+      auditWake("WAKE_RECONCILE_ITEM_ERROR", p.id, {
+        phase: "reconcile",
+        error: String(e?.message || e),
+        classification: "ITEM_LOCAL_DATA_ERROR",
+      });
+      // Continue with healthy markers.
     }
-    // COALESCED should be rare here (exists check above); ignore.
   }
 
   auditWake("WAKE_RECONCILE_PASS", "wake", {
     scanned,
     projected,
     remainingEligible,
+    identityConflicts,
+    rejected,
   });
   if (remainingEligible > 0) {
     auditWake("WAKE_RECONCILE_BACKLOG", "wake", { remainingEligible });
@@ -995,7 +1175,13 @@ export async function reconcileItem8WakeMarkersOnce() {
   if (projected > 0) {
     requestWakeDrain();
   }
-  return { scanned, projected, remainingEligible };
+  return {
+    scanned,
+    projected,
+    remainingEligible,
+    identityConflicts,
+    rejected,
+  };
 }
 
 export function requestWakeReconcile() {
@@ -1199,21 +1385,210 @@ export function __getReconcileRequestedForTests() {
 }
 
 /**
- * Boot helper: reconcile → orphan-demote-to-PENDING → ready → drain once.
- * Drain uses the NORMAL claim path (only place that increments attempt_count).
+ * Startup sanitize: malformed durable wake rows fail closed locally.
+ * Must free capacity / active-slot poison without inventing executable wakes.
+ * ONLY after exclusive listen ownership + arm.
+ */
+export function sanitizeCorruptDurableWakesOnce() {
+  if (!consumerInstanceId || !wakeConsumerArmed) {
+    const e = new Error("WAKE_SANITIZE_REJECTED:not_armed");
+    e.code = "WAKE_SANITIZE_REJECTED";
+    throw e;
+  }
+  const db = getDbInternal();
+  const now = nowIso();
+  const known = new Set(Object.values(WAKE_STATES));
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const rows = db.prepare(`SELECT * FROM wake_intents`).all();
+    let staleUnknown = 0;
+    let failedCeiling = 0;
+    let demotedMalformedClaim = 0;
+    let failedNegativeAttempt = 0;
+
+    for (const row of rows) {
+      const state = row.state == null ? "" : String(row.state);
+      const attempts = Number(row.attempt_count);
+
+      if (!known.has(state)) {
+        db.prepare(
+          `UPDATE wake_intents SET
+             state = 'STALE',
+             completed_at = ?,
+             last_error = ?,
+             claim_token = NULL,
+             claim_owner_instance_id = NULL,
+             claim_expires_at = NULL
+           WHERE id = ?`,
+        ).run(now, `unknown_state:${state || "null"}`, row.id);
+        staleUnknown += 1;
+        auditWake("WAKE_STALE", row.id, {
+          reason: "unknown_state",
+          priorState: state || null,
+        });
+        continue;
+      }
+
+      if (!Number.isFinite(attempts) || attempts < 0) {
+        db.prepare(
+          `UPDATE wake_intents SET
+             state = 'FAILED',
+             completed_at = ?,
+             last_error = ?,
+             claim_token = NULL,
+             claim_owner_instance_id = NULL,
+             claim_expires_at = NULL
+           WHERE id = ?`,
+        ).run(now, "malformed_attempt_count", row.id);
+        failedNegativeAttempt += 1;
+        auditWake("WAKE_FAILED", row.id, {
+          reason: "malformed_attempt_count",
+          attemptCount: row.attempt_count,
+        });
+        continue;
+      }
+
+      if (
+        (state === "PENDING" || state === "CLAIMED") &&
+        attempts >= MAX_ATTEMPTS
+      ) {
+        db.prepare(
+          `UPDATE wake_intents SET
+             state = 'FAILED',
+             completed_at = ?,
+             last_error = ?,
+             claim_token = NULL,
+             claim_owner_instance_id = NULL,
+             claim_expires_at = NULL
+           WHERE id = ?`,
+        ).run(now, "attempt_ceiling_stranded", row.id);
+        failedCeiling += 1;
+        auditWake("WAKE_FAILED", row.id, {
+          reason: "attempt_ceiling_stranded",
+          priorState: state,
+          attemptCount: attempts,
+        });
+        continue;
+      }
+
+      if (state === "CLAIMED") {
+        const malformedMeta =
+          !hasClaimOwnershipFields(row) || !isValidLeaseExpiry(row.claim_expires_at);
+        if (malformedMeta) {
+          // Fail closed: demote to PENDING so normal claim can proceed; no phantom attempt++.
+          db.prepare(
+            `UPDATE wake_intents SET
+               state = 'PENDING',
+               claim_token = NULL,
+               claim_owner_instance_id = NULL,
+               claim_expires_at = NULL,
+               last_error = ?
+             WHERE id = ? AND state = 'CLAIMED'`,
+          ).run("malformed_claim_metadata", row.id);
+          demotedMalformedClaim += 1;
+          auditWake("WAKE_ORPHAN_REQUEUED", row.id, {
+            reason: "malformed_claim_metadata",
+            disposition: "PENDING",
+          });
+          continue;
+        }
+      }
+
+      if (state === "COMPLETED") {
+        const ref = row.result_ref != null ? String(row.result_ref).trim() : "";
+        if (!ref) {
+          db.prepare(
+            `UPDATE wake_intents SET
+               state = 'STALE',
+               last_error = ?,
+               completed_at = COALESCE(completed_at, ?)
+             WHERE id = ?`,
+          ).run("completed_missing_result_ref", now, row.id);
+          staleUnknown += 1;
+          auditWake("WAKE_STALE", row.id, {
+            reason: "completed_missing_result_ref",
+          });
+        }
+      }
+
+      if (state === "FAILED") {
+        // Clear leftover claim metadata so capacity/active predicates stay clean.
+        if (row.claim_token != null || row.claim_owner_instance_id != null || row.claim_expires_at != null) {
+          db.prepare(
+            `UPDATE wake_intents SET
+               claim_token = NULL,
+               claim_owner_instance_id = NULL,
+               claim_expires_at = NULL
+             WHERE id = ?`,
+          ).run(row.id);
+        }
+      }
+    }
+
+    db.exec("COMMIT");
+    return {
+      staleUnknown,
+      failedCeiling,
+      demotedMalformedClaim,
+      failedNegativeAttempt,
+      examined: rows.length,
+    };
+  } catch (e) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      /* ignore */
+    }
+    throw e;
+  }
+}
+
+/**
+ * Boot helper: sanitize → reconcile → orphan → ready → drain.
+ * Item-local corrupt markers must not prevent READY for healthy work.
+ * Global infrastructure failure → NOT_READY + WAKE_STARTUP_RECOVERY_FAILED.
  */
 export async function runWakeStartupRecovery() {
   if (!wakeConsumerArmed || !consumerInstanceId) {
     return { status: "NOT_ARMED" };
   }
-  const reconcile = await reconcileItem8WakeMarkersOnce();
-  const orphan = orphanReclaimPriorInstanceClaims();
-  markWakeConsumerReady();
-  // Genuine post-recovery drain event (not a polling loop).
-  const drain = await drainWakeIntentsOnce();
-  if (drainRequested) {
-    drainRequested = false;
-    requestWakeDrain();
+  try {
+    const sanitize = sanitizeCorruptDurableWakesOnce();
+    const reconcile = await reconcileItem8WakeMarkersOnce();
+    const orphan = orphanReclaimPriorInstanceClaims();
+    markWakeConsumerReady();
+    const drain = await drainWakeIntentsOnce();
+    if (drainRequested) {
+      drainRequested = false;
+      requestWakeDrain();
+    }
+    return { status: "OK", sanitize, reconcile, orphan, drain };
+  } catch (e) {
+    if (isGlobalInfrastructureError(e)) {
+      wakeConsumerReady = false;
+      auditWake("WAKE_STARTUP_RECOVERY_FAILED", "wake", {
+        error: String(e?.message || e),
+        classification: "GLOBAL_INFRASTRUCTURE_ERROR",
+        ready: false,
+      });
+      return {
+        status: "FAILED",
+        error: String(e?.message || e),
+        ready: false,
+      };
+    }
+    // Unexpected non-classified error: fail closed (not ready).
+    wakeConsumerReady = false;
+    auditWake("WAKE_STARTUP_RECOVERY_FAILED", "wake", {
+      error: String(e?.message || e),
+      classification: "UNCLASSIFIED",
+      ready: false,
+    });
+    return {
+      status: "FAILED",
+      error: String(e?.message || e),
+      ready: false,
+    };
   }
-  return { status: "OK", reconcile, orphan, drain };
 }

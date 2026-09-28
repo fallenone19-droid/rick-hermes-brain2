@@ -1437,6 +1437,318 @@ describe("Item #8 agent wake triggers slice-1", () => {
     wake.disarmWakeConsumerForTests();
   });
 
+  // --- REPAIR 2: DURABLE CORRUPTION + STARTUP POISON ISOLATION ---
+  it("R2 duplicate event_id across resources → IDENTITY_CONFLICT no SQLite throw", () => {
+    arm();
+    const a = intake("R2 opp A unique");
+    const b = intake("R2 opp B unique");
+    const pA = wake.projectWakeIntentFromMarker({
+      opportunityId: a.opportunityId,
+      marker: a.wakeEvent,
+    });
+    assert.equal(pA.status, "PROJECTED");
+    const conflict = wake.projectWakeIntentFromMarker({
+      opportunityId: b.opportunityId,
+      marker: { ...b.wakeEvent, eventId: a.wakeEvent.eventId },
+    });
+    assert.equal(conflict.status, "IDENTITY_CONFLICT");
+    const db = openDb();
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM wake_intents`).get().n, 1);
+    assert.equal(
+      db.prepare(`SELECT resource_id FROM wake_intents`).get().resource_id,
+      a.opportunityId,
+    );
+    db.close();
+  });
+
+  it("R2 startup poison B does not brick healthy A/C; consumer READY", async () => {
+    const queue = [];
+    wake.__setWakeScheduleFnForTests((fn) => queue.push(fn));
+    const storePath = path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json");
+    const sharedEvent = "wevt_poison_shared";
+    const projects = [
+      {
+        id: "opp_healthy_a",
+        stage: "scan",
+        seedQuestion: "healthy A",
+        researchStatus: "IDEA_ONLY",
+        intake: {
+          mode: "manual_form",
+          priority: "normal",
+          wakeEvent: {
+            schemaVersion: 1,
+            item8WakeEnabled: true,
+            eventId: "wevt_healthy_a",
+            eventType: "OPPORTUNITY_INTAKE_CREATED",
+            targetKey: wake.WAKE_TARGET_KEY,
+            tenantBindKey: "LEGACY_UNBOUND:",
+            createdAt: "2026-02-01T00:00:01.000Z",
+          },
+        },
+        createdAt: "2026-02-01T00:00:01.000Z",
+        updatedAt: "2026-02-01T00:00:01.000Z",
+      },
+      {
+        id: "opp_poison_b",
+        stage: "scan",
+        seedQuestion: "poison B",
+        researchStatus: "IDEA_ONLY",
+        intake: {
+          mode: "manual_form",
+          priority: "normal",
+          wakeEvent: {
+            schemaVersion: 1,
+            item8WakeEnabled: true,
+            eventId: sharedEvent,
+            eventType: "OPPORTUNITY_INTAKE_CREATED",
+            targetKey: wake.WAKE_TARGET_KEY,
+            tenantBindKey: "LEGACY_UNBOUND:",
+            createdAt: "2026-02-01T00:00:02.000Z",
+          },
+        },
+        createdAt: "2026-02-01T00:00:02.000Z",
+        updatedAt: "2026-02-01T00:00:02.000Z",
+      },
+      {
+        id: "opp_healthy_c",
+        stage: "scan",
+        seedQuestion: "healthy C",
+        researchStatus: "IDEA_ONLY",
+        intake: {
+          mode: "manual_form",
+          priority: "normal",
+          wakeEvent: {
+            schemaVersion: 1,
+            item8WakeEnabled: true,
+            // Same event as B — second projector hits event_id conflict after B projects,
+            // OR B conflicts if A somehow shared. Use unique for C; poison is B colliding
+            // after we pre-insert A's event onto B... Actually: project A first in reconcile
+            // order, then B with duplicate of A's event, then C unique.
+            eventId: "wevt_healthy_c",
+            eventType: "OPPORTUNITY_INTAKE_CREATED",
+            targetKey: wake.WAKE_TARGET_KEY,
+            tenantBindKey: "LEGACY_UNBOUND:",
+            createdAt: "2026-02-01T00:00:03.000Z",
+          },
+        },
+        createdAt: "2026-02-01T00:00:03.000Z",
+        updatedAt: "2026-02-01T00:00:03.000Z",
+      },
+    ];
+    // Make B reuse A's event id
+    projects[1].intake.wakeEvent.eventId = "wevt_healthy_a";
+    writeFileSync(storePath, JSON.stringify({ version: 1, projects }, null, 2));
+    armOnly("wci_poison");
+    const recovery = await wake.runWakeStartupRecovery();
+    assert.equal(recovery.status, "OK");
+    assert.equal(wake.isWakeConsumerReady(), true);
+    while (queue.length) await queue.shift()();
+    const db = openDb();
+    const rows = db
+      .prepare(`SELECT resource_id, state FROM wake_intents ORDER BY resource_id`)
+      .all();
+    const byId = Object.fromEntries(rows.map((r) => [r.resource_id, r.state]));
+    assert.equal(byId.opp_healthy_a, "COMPLETED");
+    assert.equal(byId.opp_healthy_c, "COMPLETED");
+    assert.equal(byId.opp_poison_b, undefined);
+    assert.ok(recovery.reconcile.identityConflicts >= 1);
+    db.close();
+    wake.disarmWakeConsumerForTests();
+  });
+
+  it("R2 reconcile detects changed marker eventId/tenant; exact match no coalesce++", async () => {
+    arm();
+    const r = intake("R2 reconcile identity", "BOUND:r2");
+    const p = wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    assert.equal(p.status, "PROJECTED");
+    const db0 = openDb();
+    const coalesce0 = db0.prepare(`SELECT coalesce_count FROM wake_intents`).get().coalesce_count;
+    db0.close();
+
+    const store = engine.__loadOpportunityStoreForWakeReconcile();
+    const proj = store.projects.find((x) => x.id === r.opportunityId);
+    // Exact rematch — should not coalesce++
+    const rec1 = await wake.reconcileItem8WakeMarkersOnce();
+    void rec1;
+    const db1 = openDb();
+    assert.equal(
+      db1.prepare(`SELECT coalesce_count FROM wake_intents`).get().coalesce_count,
+      coalesce0,
+    );
+    db1.close();
+
+    proj.intake.wakeEvent = { ...proj.intake.wakeEvent, eventId: "wevt_changed_r2" };
+    writeFileSync(
+      path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json"),
+      JSON.stringify(store, null, 2),
+    );
+    const rec2 = await wake.reconcileItem8WakeMarkersOnce();
+    assert.ok(rec2.identityConflicts >= 1);
+
+    proj.intake.wakeEvent = { ...r.wakeEvent, tenantBindKey: "BOUND:other" };
+    writeFileSync(
+      path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json"),
+      JSON.stringify(store, null, 2),
+    );
+    const rec3 = await wake.reconcileItem8WakeMarkersOnce();
+    assert.ok(rec3.identityConflicts >= 1);
+    wake.disarmWakeConsumerForTests();
+  });
+
+  it("R2 marker missing/invalid createdAt fail closed — no wall-clock synthesis", () => {
+    assert.throws(
+      () =>
+        wake.validateWakeMarker({
+          schemaVersion: 1,
+          item8WakeEnabled: true,
+          eventId: "wevt_x",
+          eventType: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+          targetKey: wake.WAKE_TARGET_KEY,
+          tenantBindKey: "LEGACY_UNBOUND:",
+        }),
+      /createdAt/,
+    );
+    assert.throws(
+      () =>
+        wake.validateWakeMarker({
+          schemaVersion: 1,
+          item8WakeEnabled: true,
+          eventId: "wevt_x",
+          eventType: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+          targetKey: wake.WAKE_TARGET_KEY,
+          tenantBindKey: "LEGACY_UNBOUND:",
+          createdAt: "not-a-date",
+        }),
+      /createdAt_invalid/,
+    );
+  });
+
+  it("R2 malformed CLAIMED expiry cannot hold MAX_ACTIVE forever", () => {
+    arm();
+    const r = intake("R2 malformed expiry");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const dbw = dbMod.getDbInternal();
+    const row = dbw.prepare(`SELECT id FROM wake_intents`).get();
+    dbw.prepare(
+      `UPDATE wake_intents SET state='CLAIMED', claim_token='wclaim_x', claim_owner_instance_id='wci_other',
+         claim_expires_at='garbage', attempt_count=1`,
+    ).run();
+    void row;
+    assert.equal(wake.isActiveWakeSlotHeld(), false);
+    const claim = wake.claimNextWakeIntent();
+    assert.equal(claim.status, "CLAIMED");
+  });
+
+  it("R2 CLAIMED missing token/owner sanitized on startup", () => {
+    armOnly("wci_san");
+    insertClaimedOrphan({
+      id: "wintent_mal_meta",
+      eventId: "wevt_mal_meta",
+      resourceId: "opp_mal_meta",
+      owner: "wci_prior",
+      attemptCount: 1,
+      createdAt: "2026-02-02T00:00:00.000Z",
+    });
+    const dbw = dbMod.getDbInternal();
+    dbw.prepare(
+      `UPDATE wake_intents SET claim_token=NULL, claim_owner_instance_id=NULL, claim_expires_at='garbage' WHERE id=?`,
+    ).run("wintent_mal_meta");
+    const san = wake.sanitizeCorruptDurableWakesOnce();
+    assert.ok(san.demotedMalformedClaim >= 1);
+    const db = openDb();
+    const row = db.prepare(`SELECT state, claim_token FROM wake_intents WHERE id=?`).get("wintent_mal_meta");
+    assert.equal(row.state, "PENDING");
+    assert.equal(row.claim_token, null);
+    db.close();
+  });
+
+  it("R2 PENDING at attempt ceiling fails closed — frees capacity", () => {
+    armOnly("wci_ceil");
+    const dbw = dbMod.getDbInternal();
+    dbw.prepare(
+      `INSERT INTO wake_intents (
+        id, event_id, event_type, resource_type, resource_id, dedupe_key,
+        payload, tenant_bind_key, target_key, state, attempt_count,
+        claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+        created_at, claimed_at, completed_at, last_error, result_ref
+      ) VALUES ('wintent_ceil', 'wevt_ceil', ?, 'opportunity', 'opp_ceil', ?, '{}', 'LEGACY_UNBOUND:', ?, 'PENDING', ?,
+        NULL, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL)`,
+    ).run(
+      wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      wake.wakeDedupeKey("opp_ceil"),
+      wake.WAKE_TARGET_KEY,
+      wake.MAX_ATTEMPTS,
+      "2026-02-03T00:00:00.000Z",
+    );
+    const san = wake.sanitizeCorruptDurableWakesOnce();
+    assert.ok(san.failedCeiling >= 1);
+    const db = openDb();
+    assert.equal(db.prepare(`SELECT state FROM wake_intents WHERE id='wintent_ceil'`).get().state, "FAILED");
+    db.close();
+  });
+
+  it("R2 unknown state → STALE fail closed", () => {
+    armOnly("wci_bogus");
+    const dbw = dbMod.getDbInternal();
+    dbw.prepare(
+      `INSERT INTO wake_intents (
+        id, event_id, event_type, resource_type, resource_id, dedupe_key,
+        payload, tenant_bind_key, target_key, state, attempt_count,
+        claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+        created_at, claimed_at, completed_at, last_error, result_ref
+      ) VALUES ('wintent_bogus', 'wevt_bogus', ?, 'opportunity', 'opp_bogus', ?, '{}', 'LEGACY_UNBOUND:', ?, 'BOGUS', 0,
+        NULL, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL)`,
+    ).run(
+      wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      wake.wakeDedupeKey("opp_bogus"),
+      wake.WAKE_TARGET_KEY,
+      "2026-02-04T00:00:00.000Z",
+    );
+    const san = wake.sanitizeCorruptDurableWakesOnce();
+    assert.ok(san.staleUnknown >= 1);
+    const db = openDb();
+    assert.equal(db.prepare(`SELECT state FROM wake_intents WHERE id='wintent_bogus'`).get().state, "STALE");
+    db.close();
+  });
+
+  it("R2 global infra failure does not mark READY", async () => {
+    armOnly("wci_global");
+    const orig = wake.reconcileItem8WakeMarkersOnce;
+    // Force global failure path
+    wake.sanitizeCorruptDurableWakesOnce();
+    const err = new Error("unable to open database file");
+    err.code = "WAKE_DB_UNAVAILABLE";
+    // Monkey by closing DB then calling recovery after patching reconcile
+    const mod = await import("../lib/wake-intents.js");
+    void mod;
+    // Directly invoke classification via runWakeStartupRecovery with stub:
+    // Close DB so reconcile throws global-ish error
+    dbMod.closeDb();
+    // Re-open will work on next getDbInternal — instead set a broken data dir
+    const recovery = await (async () => {
+      // Call isGlobalInfrastructureError path by throwing from sanitize replacement:
+      // Use runWakeStartupRecovery after forcing sanitize to throw global
+      const e = new Error("database disk image is malformed");
+      assert.equal(wake.isGlobalInfrastructureError(e), true);
+      // Simulate by disarming readiness manually through failed recovery:
+      // Patch: call internal path — arm and throw via reconcile by removing table
+      process.env.CONTROL_CENTER_DATA_DIR = dataDir;
+      dbMod.closeDb();
+      const d = dbMod.getDbInternal();
+      d.exec(`DROP TABLE IF EXISTS wake_intents`);
+      return wake.runWakeStartupRecovery();
+    })();
+    assert.equal(recovery.status, "FAILED");
+    assert.equal(wake.isWakeConsumerReady(), false);
+    void orig;
+  });
+
   // --- CLASS: MIGRATION FROM PRE-ITEM8 DB ---
   it("QG migration 009_wake_intents upgrades pre-Item8 DB deterministically", () => {
     const migDir = mkdtempSync(path.join(tmpdir(), "cc-wake-mig-"));
