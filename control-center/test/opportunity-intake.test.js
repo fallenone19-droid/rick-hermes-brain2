@@ -11,6 +11,8 @@ import {
   readdirSync,
   writeFileSync,
   unlinkSync,
+  renameSync,
+  utimesSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,16 +65,24 @@ import {
   __releaseOwnedRecoveryLeaseForTests,
   __readRecoveryLeasePayloadForTests,
   __plantRecoveryLeaseForTests,
+  __plantRecoveryTombForTests,
+  __listRecoveryTombPathsForTests,
+  __reconcileRecoveryTombsForTests,
+  __reclaimEmptyOrTombOnlyDirForTests,
+  __classifyRecoveryTombForTests,
   __bindRecoveryCriticalSectionCounterForTests,
   __setRecoveryTestHooksForTests,
   __clearRecoveryTestHooksForTests,
   __aliveProbeCountForTests,
   __resetAliveProbeCountForTests,
   RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
+  TOMB_CLASS,
 } from "../lib/opportunity-engine.js";
 import {
   isProcessAlive,
   opportunityJsonLockPath,
+  OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS,
+  recoveryLeaseOwnerPath,
 } from "../lib/opportunity-json-lock.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -1314,6 +1324,381 @@ describe("Item #7 Opportunity Intake (A1–A36)", () => {
       );
       assert.equal(existsSync(leaseDir), false);
       assert.equal(existsSync(lockPath), false);
+    });
+  });
+
+  it("RECOVERY_LEASE_POST_REVALIDATION_REPLACEMENT_SAFE", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      const hostId = currentLockHostId();
+      __plantRecoveryLeaseForTests({
+        recoveryLeaseId: "rl_stale_S",
+        pid: 999999090,
+        hostId,
+        platform: process.platform,
+        acquiredAt: new Date(Date.now() - 120000).toISOString(),
+        owner: "cc",
+      });
+
+      let liveId = null;
+      try {
+        __setRecoveryTestHooksForTests({
+          afterSecondRevalidationBeforeRename: () => {
+            __clearRecoveryTestHooksForTests();
+            // B: complete reclaim of S and acquire live L.
+            assert.equal(__tryReclaimStaleRecoveryLeaseForTests(), true);
+            const live = __acquireRecoveryLeaseForTests("cc");
+            assert.ok(live);
+            liveId = live.recoveryLeaseId;
+          },
+        });
+        // A resumes rename after second validation — must not destroy L.
+        const aResult = __tryReclaimStaleRecoveryLeaseForTests();
+        assert.equal(aResult, false);
+        assert.ok(liveId);
+        // L identity must remain recoverable (owner.json or tomb with live id).
+        const owner = __readRecoveryLeasePayloadForTests();
+        const tombs = __listRecoveryTombPathsForTests();
+        const liveInOwner =
+          owner.ok && owner.payload.recoveryLeaseId === liveId;
+        const liveInTomb = tombs.some((t) => {
+          const c = __classifyRecoveryTombForTests(t);
+          return (
+            c.class === TOMB_CLASS.LIVE_SAME_NAMESPACE_OWNER &&
+            c.payload?.recoveryLeaseId === liveId
+          );
+        });
+        assert.ok(liveInOwner || liveInTomb, "L must remain recoverable");
+        if (liveInTomb && !liveInOwner) {
+          const r = __reconcileRecoveryTombsForTests({ reclaimDead: false });
+          assert.equal(r.restoredLiveId, liveId);
+        }
+        assert.equal(
+          __readRecoveryLeasePayloadForTests().payload.recoveryLeaseId,
+          liveId,
+        );
+      } finally {
+        __clearRecoveryTestHooksForTests();
+        if (liveId) {
+          __releaseOwnedRecoveryLeaseForTests(liveId, null);
+        }
+      }
+      assert.equal(existsSync(leasePath), false);
+    });
+  });
+
+  it("RECOVERY_TOMB_LIVE_OWNER_NOT_DELETED", () => {
+    withTempRickRoot(() => {
+      const hostId = currentLockHostId();
+      const liveId = "rl_live_L";
+      // Simulate A having moved live L into a tomb (owner.json absent).
+      __plantRecoveryTombForTests(
+        "rl_stale_S",
+        {
+          recoveryLeaseId: liveId,
+          pid: process.pid,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date().toISOString(),
+          owner: "cc",
+        },
+        { removeOwnerJson: true },
+      );
+      assert.equal(__readRecoveryLeasePayloadForTests().ok, false);
+      const tombsBefore = __listRecoveryTombPathsForTests();
+      assert.equal(tombsBefore.length, 1);
+      assert.equal(
+        __classifyRecoveryTombForTests(tombsBefore[0]).class,
+        TOMB_CLASS.LIVE_SAME_NAMESPACE_OWNER,
+      );
+
+      // C runs owner-missing cleanup path — must NOT delete live tomb.
+      const reclaimed = __reclaimEmptyOrTombOnlyDirForTests(0);
+      assert.equal(reclaimed, false);
+      const owner = __readRecoveryLeasePayloadForTests();
+      assert.equal(owner.ok, true);
+      assert.equal(owner.payload.recoveryLeaseId, liveId);
+      // C must not acquire while L restored.
+      const got = __acquireRecoveryLeaseForTests("cc");
+      assert.equal(got, null);
+      assert.equal(
+        __releaseOwnedRecoveryLeaseForTests(liveId, null),
+        true,
+      );
+    });
+  });
+
+  it("RECOVERY_TOMBED_LIVE_HOLDER_RELEASE_SAFE", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      const hostId = currentLockHostId();
+      const live = __acquireRecoveryLeaseForTests("cc");
+      assert.ok(live);
+      const liveId = live.recoveryLeaseId;
+
+      // A moves B's owner into a tomb (post-revalidation race shape).
+      const ownerFile = recoveryLeaseOwnerPath(leasePath);
+      const tomb = path.join(leasePath, "owner.dead.rl_stale_S");
+      renameSync(ownerFile, tomb);
+      assert.equal(existsSync(ownerFile), false);
+      assert.equal(
+        __classifyRecoveryTombForTests(tomb).payload.recoveryLeaseId,
+        liveId,
+      );
+
+      // B releases while tombed — must succeed.
+      assert.equal(__releaseOwnedRecoveryLeaseForTests(liveId, null), true);
+      // A cannot restore a lease B already released.
+      assert.equal(existsSync(tomb), false);
+      assert.equal(existsSync(leasePath), false);
+
+      // Later D acquires normally.
+      const d = __acquireRecoveryLeaseForTests("cc");
+      assert.ok(d);
+      assert.equal(
+        __releaseOwnedRecoveryLeaseForTests(d.recoveryLeaseId, null),
+        true,
+      );
+    });
+  });
+
+  it("RECOVERY_TOMB_FOREIGN_ID_FAILS_CLOSED", () => {
+    withTempRickRoot(() => {
+      const foreignPlat = process.platform === "linux" ? "win32" : "linux";
+      const tomb = __plantRecoveryTombForTests("foreign", {
+        recoveryLeaseId: "rl_foreign",
+        pid: 999999091,
+        hostId: currentLockHostId(),
+        platform: foreignPlat,
+        acquiredAt: new Date(Date.now() - 120000).toISOString(),
+        owner: "cc",
+      });
+      assert.equal(
+        __classifyRecoveryTombForTests(tomb).class,
+        TOMB_CLASS.FOREIGN_NAMESPACE_OWNER,
+      );
+      __resetAliveProbeCountForTests();
+      const r = __reconcileRecoveryTombsForTests({ reclaimDead: true });
+      assert.equal(existsSync(tomb), true);
+      assert.equal(__aliveProbeCountForTests(), 0);
+      assert.equal(r.blocked, true);
+      assert.equal(__reclaimEmptyOrTombOnlyDirForTests(0), false);
+      assert.equal(existsSync(tomb), true);
+    });
+  });
+
+  it("RECOVERY_TOMB_LIVE_ID_RESTORED_OR_PRESERVED", () => {
+    withTempRickRoot(() => {
+      __plantRecoveryTombForTests("live", {
+        recoveryLeaseId: "rl_live_preserve",
+        pid: process.pid,
+        hostId: currentLockHostId(),
+        platform: process.platform,
+        acquiredAt: new Date().toISOString(),
+        owner: "cc",
+      });
+      const r = __reconcileRecoveryTombsForTests({ reclaimDead: false });
+      assert.equal(r.restoredLiveId, "rl_live_preserve");
+      assert.equal(
+        __readRecoveryLeasePayloadForTests().payload.recoveryLeaseId,
+        "rl_live_preserve",
+      );
+      __releaseOwnedRecoveryLeaseForTests("rl_live_preserve", null);
+    });
+  });
+
+  it("RECOVERY_TOMB_DEAD_ID_RECOVERABLE", () => {
+    withTempRickRoot(() => {
+      const tomb = __plantRecoveryTombForTests("dead", {
+        recoveryLeaseId: "rl_dead",
+        pid: 999999092,
+        hostId: currentLockHostId(),
+        platform: process.platform,
+        acquiredAt: new Date(Date.now() - 120000).toISOString(),
+        owner: "cc",
+      });
+      assert.equal(
+        __classifyRecoveryTombForTests(tomb).class,
+        TOMB_CLASS.DEAD_SAME_NAMESPACE_OWNER,
+      );
+      assert.equal(__reclaimEmptyOrTombOnlyDirForTests(0), true);
+      assert.equal(existsSync(__opportunityStoreRecoveryLeasePathForTests()), false);
+    });
+  });
+
+  it("RECOVERY_TOMB_MALFORMED_RECENT_NOT_DELETED", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      mkdirSync(leasePath, { recursive: true });
+      const tomb = path.join(leasePath, "owner.dead.malformed_recent");
+      writeFileSync(tomb, "{not-json\n", "utf8");
+      assert.equal(
+        __classifyRecoveryTombForTests(tomb).class,
+        TOMB_CLASS.MALFORMED_RECENT,
+      );
+      const r = __reconcileRecoveryTombsForTests({
+        staleMs: OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS,
+        reclaimDead: true,
+      });
+      assert.equal(existsSync(tomb), true);
+      assert.equal(r.blocked, true);
+      assert.equal(__reclaimEmptyOrTombOnlyDirForTests(0), false);
+      assert.equal(existsSync(tomb), true);
+    });
+  });
+
+  it("RECOVERY_TOMB_MALFORMED_STALE_RECOVERABLE", () => {
+    withTempRickRoot(() => {
+      const leasePath = __opportunityStoreRecoveryLeasePathForTests();
+      mkdirSync(leasePath, { recursive: true });
+      const tomb = path.join(leasePath, "owner.dead.malformed_stale");
+      writeFileSync(tomb, "{not-json\n", "utf8");
+      const past = (Date.now() - OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS - 5000) / 1000;
+      utimesSync(tomb, past, past);
+      assert.equal(
+        __classifyRecoveryTombForTests(tomb).class,
+        TOMB_CLASS.MALFORMED_STALE,
+      );
+      assert.equal(__reclaimEmptyOrTombOnlyDirForTests(0), true);
+      assert.equal(existsSync(leasePath), false);
+    });
+  });
+
+  it("RECOVERY_TOMB_MULTI_CONTENDER_SAFE", async () => {
+    await withTempRickRootAsync(async ({ rickRoot }) => {
+      const storeFile = path.join(
+        rickRoot,
+        ".hermes",
+        "memory",
+        "rick-opportunity.json",
+      );
+      const leaseDir = `${storeFile}.lock.recovering`;
+      const hostId = currentLockHostId();
+      const lockModUrl = pathToFileURL(
+        path.join(ROOT, "lib/opportunity-json-lock.js"),
+      ).href;
+
+      mkdirSync(path.dirname(storeFile), { recursive: true });
+      mkdirSync(leaseDir);
+      writeFileSync(
+        path.join(leaseDir, "owner.json"),
+        `${JSON.stringify({
+          recoveryLeaseId: "rl_stale_S",
+          pid: 999999093,
+          hostId,
+          platform: process.platform,
+          acquiredAt: new Date(Date.now() - 120000).toISOString(),
+          owner: "cc",
+        })}\n`,
+      );
+
+      // phases: 1=A paused post-reval, 2=B holds L, 3=C tried cleanup, 9=done
+      const sab = new SharedArrayBuffer(64);
+      const view = new Int32Array(sab);
+      const csSab = new SharedArrayBuffer(8);
+
+      const workerSource = `
+        import { workerData, parentPort } from "node:worker_threads";
+        import { existsSync, readdirSync } from "node:fs";
+        import path from "node:path";
+        const lock = await import(workerData.lockModUrl);
+        const view = new Int32Array(workerData.sab);
+        const { role, storeFile, leaseDir } = workerData;
+        try {
+          if (role === "B") {
+            while (Atomics.load(view, 0) < 1) Atomics.wait(view, 0, 0, 200);
+            lock.tryReclaimStaleRecoveryLease(storeFile);
+            let live = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            if (!live) {
+              lock.tryReclaimStaleRecoveryLease(storeFile, { staleMs: 0 });
+              live = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            }
+            if (!live) throw new Error("B no L");
+            const liveId = live.recoveryLeaseId;
+            Atomics.store(view, 0, 2);
+            Atomics.notify(view, 0);
+            // Wait until A has tombed (phase>=3) then release while possibly tombed.
+            while (Atomics.load(view, 0) < 3) Atomics.wait(view, 0, Atomics.load(view, 0), 100);
+            const released = lock.releaseOwnedRecoveryLease(leaseDir, liveId, null);
+            Atomics.store(view, 0, 9);
+            Atomics.notify(view, 0);
+            parentPort.postMessage({ ok: true, liveId, released });
+          } else if (role === "C") {
+            while (Atomics.load(view, 0) < 2) Atomics.wait(view, 0, 0, 200);
+            // Wait a beat for A to possibly tomb L, then cleanup path.
+            Atomics.wait(view, 0, 2, 50);
+            const reclaimed = lock.__reclaimEmptyOrTombOnlyDirForTests(storeFile, 0);
+            const got = lock.__acquireRecoveryLeaseForTests(storeFile, "cc");
+            Atomics.store(view, 0, 3);
+            Atomics.notify(view, 0);
+            if (got) lock.releaseOwnedRecoveryLease(leaseDir, got.recoveryLeaseId, null);
+            parentPort.postMessage({
+              ok: true,
+              reclaimed,
+              acquired: !!got,
+            });
+          }
+        } catch (e) {
+          parentPort.postMessage({
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      `;
+
+      const startWorker = (role) =>
+        new Promise((resolve, reject) => {
+          const w = new Worker(workerSource, {
+            eval: true,
+            type: "module",
+            workerData: { sab, lockModUrl, storeFile, leaseDir, role },
+          });
+          w.on("message", resolve);
+          w.on("error", reject);
+          w.on("exit", (code) => {
+            if (code !== 0) reject(new Error(`worker ${role} exit ${code}`));
+          });
+        });
+
+      const bP = startWorker("B");
+      const cP = startWorker("C");
+
+      const lock = await import(lockModUrl);
+      lock.__bindRecoveryCriticalSectionCounterForTests(csSab);
+      try {
+        lock.__setRecoveryTestHooksForTests({
+          afterSecondRevalidationBeforeRename: () => {
+            Atomics.store(view, 0, 1);
+            Atomics.notify(view, 0);
+            while (Atomics.load(view, 0) < 2) {
+              Atomics.wait(view, 0, Atomics.load(view, 0), 100);
+            }
+          },
+        });
+        lock.tryReclaimStaleRecoveryLease(storeFile);
+      } finally {
+        lock.__clearRecoveryTestHooksForTests();
+      }
+
+      while (Atomics.load(view, 0) < 9) {
+        Atomics.wait(view, 0, Atomics.load(view, 0), 100);
+      }
+      const [bRes, cRes] = await Promise.all([bP, cP]);
+      assert.equal(bRes.ok, true, bRes.error || "B");
+      assert.equal(cRes.ok, true, cRes.error || "C");
+      assert.equal(cRes.acquired, false);
+      assert.equal(bRes.released, true);
+      assert.ok(Atomics.load(new Int32Array(csSab), 1) <= 1);
+
+      // D acquires only after B finished.
+      const d = __acquireRecoveryLeaseForTests("cc");
+      assert.ok(d);
+      assert.equal(
+        __releaseOwnedRecoveryLeaseForTests(d.recoveryLeaseId, null),
+        true,
+      );
+      assert.equal(existsSync(leaseDir), false);
+      assert.equal(RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS, 1);
     });
   });
 

@@ -40,6 +40,12 @@ import {
   __bindRecoveryCriticalSectionCounterForTests as bindRecoveryCsCounterImpl,
   __aliveProbeCountForTests as aliveProbeCountImpl,
   __resetAliveProbeCountForTests as resetAliveProbeCountImpl,
+  __plantRecoveryTombForTests as plantRecoveryTombImpl,
+  __listRecoveryTombPathsForTests as listRecoveryTombsImpl,
+  __reconcileRecoveryTombsForTests as reconcileRecoveryTombsImpl,
+  __reclaimEmptyOrTombOnlyDirForTests as reclaimEmptyOrTombOnlyDirImpl,
+  classifyRecoveryTomb,
+  TOMB_CLASS,
 } from "./opportunity-json-lock.js";
 
 /** @type {typeof recordActivityImpl} */
@@ -130,10 +136,31 @@ export function __recoveryLeaseOwnerPathForTests() {
   return recoveryLeaseOwnerPath(__opportunityStoreRecoveryLeasePathForTests());
 }
 
+export function __plantRecoveryTombForTests(tombSuffix, payload, opts) {
+  return plantRecoveryTombImpl(storePath(), tombSuffix, payload, opts);
+}
+
+export function __listRecoveryTombPathsForTests() {
+  return listRecoveryTombsImpl(storePath());
+}
+
+export function __reconcileRecoveryTombsForTests(opts) {
+  return reconcileRecoveryTombsImpl(storePath(), opts);
+}
+
+export function __reclaimEmptyOrTombOnlyDirForTests(emptyDirStaleMs = 0) {
+  return reclaimEmptyOrTombOnlyDirImpl(storePath(), emptyDirStaleMs);
+}
+
+export function __classifyRecoveryTombForTests(tombPath, staleMs) {
+  return classifyRecoveryTomb(tombPath, staleMs);
+}
+
 export {
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
   RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
+  TOMB_CLASS,
   currentLockHostId,
   currentLockPlatform,
 };
