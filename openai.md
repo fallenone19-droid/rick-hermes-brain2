@@ -4,18 +4,20 @@
 **Roadmap item:** `8`  
 **Mode:** DISCOVERY ONLY — no implementation  
 **Result:** `PASS`  
-**OPENAI_REVIEW:** `REQUEST_CHANGES_3_ADDRESSED`  
+**OPENAI_REVIEW:** `REQUEST_CHANGES_4_ADDRESSED`  
 **Agent:** Cursor Cloud (Composer)  
 **BASE_COMMIT:** `af46aa966bc3a826fe08e5a8fc896b1154fe1234`  
 **BRANCH:** `cursor/agent-wake-triggers-discovery-12f1`  
 **PR_NUMBER:** `369`  
 **MERGED:** `NO`  
 **DO_NOT_MERGE:** `YES`  
-**AWAITING_OPENAI_RE_REVIEW:** `YES`
+**AWAITING_OPENAI_BYTE_BINDING_REVIEW:** `YES`
 
 Canonical handoff:
 
 `rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__discovery__2026-09-28T20-45-36Z.md`
+
+Exact review artifact (outside repo; not committed): see STOP packet `EXACT_DIFF_ARTIFACT_*`.
 
 ---
 
@@ -31,19 +33,14 @@ ROADMAP_ITEM_4_STARTED=NO
 ROADMAP_ITEM_9_STARTED=NO
 ROADMAP_ITEM_10_STARTED=NO
 ROADMAP_ITEM_11_STARTED=NO
-ARBITRARY_SHELL_ADDED=NO
-ARBITRARY_POWERSHELL_ADDED=NO
-AUTO_MERGE_ADDED=NO
+NO_POLLING_ADDED=YES
 MERGED=NO
 PRE_ITEM8_INTAKE_WAKES=NO
-NO_POLLING_ADDED=YES
 ```
-
-PR #369 still changes **only** `openai.md` + the one discovery handoff.
 
 ---
 
-## Retained (RC1 + RC2)
+## Retained (RC1–RC3)
 
 ```
 EVENT_NAME=OPPORTUNITY_INTAKE_CREATED
@@ -56,170 +53,175 @@ TENANT_BIND_IN_DURABLE_MARKER=YES
 CLAIM_FENCED_RESULT_PUBLICATION=YES
 SATURATION_RECOVERY_TRIGGER_DEFINED=YES
 LOST_WAKE_CRASH_WINDOW_CLOSED=YES
-CURSOR_CLOUD_REQUIRED=NO
+DRAIN_CONTRACT=OPTION_A bounded drain + terminal always requestWakeDrain
+MAX_DRAIN_PER_PASS=100
+MAX_ACTIVE=1
+PENDING_DRAIN_LIVENESS_DEFINED=YES
+DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
+NO_PENDING_STRANDED_BY_COALESCING=YES
+CLAIM_ORDER=ORDER BY created_at ASC, id ASC
 CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 ```
 
 ---
 
-## REQUEST_CHANGES_3 — DRAIN LIVENESS CONTRACT
+## REQUEST_CHANGES_4 — Drain reentrancy + restart claim recovery
 
-### Chosen design: OPTION A — BOUNDED DRAIN PASS (+ terminal successor drain)
+### Blocker 1 — Drain / reconcile single-flight + MAX_ACTIVE
 
-```
-DRAIN_CONTRACT=
-OPTION_A bounded drainWakeIntentsOnce: claim/evaluate/finalize ≤ MAX_DRAIN_PER_PASS
-eligible rows serially (MAX_ACTIVE=1); hard stop conditions; if eligible remain
-after pass → one coalesced successor requestWakeDrain; every wake terminal also
-requestWakeDrain (coalesced) so existing PENDING never depends on new projection
-```
+**Gap:** RC3 cleared `drainScheduled` at drain start with no `drainRunning`. An async-yielding evaluator could allow a second overlapping `drainWakeIntentsOnce`, violating `MAX_ACTIVE=1`.
+
+**Property:** Never two concurrent `drainWakeIntentsOnce` executions in one CC Node process — even if evaluator/DB yields, producers fire, terminals fire, reconcile projects, or callbacks duplicate. Do **not** rely on JS “usually sync.”
+
+**Process-local state (NOT durability):**
 
 ```
-MAX_DRAIN_PER_PASS=100
-MAX_PENDING=100
-MAX_ACTIVE=1
-MAX_ATTEMPTS=5
+drainRunning, drainRequested, drainScheduled
+reconcileRunning, reconcileRequested, reconcileScheduled
 ```
 
-`MAX_DRAIN_PER_PASS=MAX_PENDING` so one healthy drain invocation can clear the entire capacity-bound queue. Successor drain covers rows that become eligible mid-pass (new projections / reclamations) without an unbounded loop: at most one successor schedule per completed pass.
+Durability remains: Item8 marker + `wake_intents` + `wake_evaluation_results`.
 
-### Exact failure case (A,B,C PENDING; coalesced drain) — RESOLVED
-
-```
-T0 A,B,C PENDING
-T1 three requestWakeDrain coalesce → one drainWakeIntentsOnce
-T2–T4 pass claims A → eval → fenced COMPLETE; then B; then C (same pass, serial)
-T5 no eligible → STOP (no reschedule)
-```
-
-B does **not** wait for reconcile. B is consumed by **DRAIN**, not RECONCILE.
-
-### Invariant (must stay distinct)
+**Drain single-flight (conceptual):**
 
 ```
-RECONCILE_DISCOVERS_MISSING_INTENTS   // marker → missing wake_intents row
-DRAIN_CONSUMES_EXISTING_INTENTS       // PENDING / reclaimable CLAIMED → claim/eval/finalize
+requestWakeDrain():
+  if drainRunning: drainRequested=true; return
+  if drainScheduled: return
+  drainScheduled=true
+  queueMicrotask/setImmediate(startDrain)
+
+startDrain():
+  drainScheduled=false
+  if drainRunning: drainRequested=true; return
+  drainRunning=true
+  try:
+    await/run one bounded drainWakeIntentsOnce()
+  finally:
+    drainRunning=false
+    if drainRequested:
+      drainRequested=false
+      requestWakeDrain()
+    else if eligible work remains:
+      requestWakeDrain()
 ```
 
-Existing SQLite PENDING **must not** depend on reconciliation creating another row.
-
-### RC2 terminal wording — REVISED
+**Reconcile single-flight:** same pattern with `reconcileRunning` / `reconcileRequested` / `reconcileScheduled`. No two concurrent `reconcileItem8WakeMarkersOnce` in one process. UNIQUE dedupe is defense-in-depth, not the sole concurrency control.
 
 ```
-wake terminal (COMPLETED | FAILED | STALE)
-  → requestWakeReconcile()   // markers only; may project new rows
-  → requestWakeDrain()       // ALWAYS — progresses existing PENDING (RC3 fix)
+DRAIN_SINGLE_FLIGHT_DEFINED=YES
+RECONCILE_SINGLE_FLIGHT_DEFINED=YES
+OVERLAPPING_DRAIN_PREVENTED=YES
+MAX_ACTIVE_ENFORCED_PROCESS_LEVEL=YES
 ```
 
-If reconcile projects zero while B,C already PENDING: drain still runs (coalesced) and consumes them.
+**MAX_ACTIVE=1 at claim level (durable):**
+
+Inside claim `BEGIN IMMEDIATE`:
 
 ```
-EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
-NO_PENDING_STRANDED_BY_COALESCING=YES
-PENDING_DRAIN_LIVENESS_DEFINED=YES
+SELECT COUNT(*) FROM wake_intents
+ WHERE state='CLAIMED'
+   AND claim_expires_at >= now
+   AND target_key = 'cc.wake.opportunity_intake_evaluator.v1'
+IF count >= 1 → refuse claim (ACTIVE_SLOT_HELD)
+ELSE claim next eligible ORDER BY created_at ASC, id ASC
+     SET claim_token, claim_owner_instance_id, claim_expires_at, attempt_count+1
 ```
 
----
-
-### Scheduler matrix
-
-| Symbol | Owner | Max work | Coalesce flag | Durable state | Stop | Schedules it | May schedule after |
-|---|---|---|---|---|---|---|---|
-| `requestWakeDrain` | CC Node | schedules ≤1 async one-shot | `drainScheduled` | none (flag only) | already scheduled | producer project OK; terminal; drain successor; reconcile if projected>0; startup | → `drainWakeIntentsOnce` |
-| `drainWakeIntentsOnce` | CC Node | ≤`MAX_DRAIN_PER_PASS` full claim lifecycles | clears `drainScheduled` at start | wake_intents / receipts | no eligible; pass max; shutdown; circuit breaker | via `requestWakeDrain` microtask | if eligible remain → one `requestWakeDrain`; does **not** call reconcile by default |
-| `requestWakeReconcile` | CC Node | schedules ≤1 async one-shot | `reconcileScheduled` | none (flag only) | already scheduled | terminal; projection failure; startup | → `reconcileItem8WakeMarkersOnce` |
-| `reconcileItem8WakeMarkersOnce` | CC Node | ≤`MAX_RECONCILE_PER_PASS` marker→INSERT OR IGNORE | clears flag at start | markers + wake_intents | pass max / no missing | via `requestWakeReconcile` | if projected>0 → `requestWakeDrain`; backlog audited; **no** self-reschedule forever |
-
-**No cyclic unlimited scheduler.** Allowed causal chain:
+Guards accidental dual callers, startup races, duplicate callbacks. Not distributed locking — local SQLite transaction on one `app.db`.
 
 ```
-terminal → reconcile (once) + drain (once)
-drain pass incomplete → successor drain (once)
-reconcile projected>0 → drain (once)
-```
-
-Each edge is coalesced one-shot async (`setImmediate`/`queueMicrotask`). Never same-stack recursion. Finite PENDING ≤ MAX_PENDING ⇒ finite scheduled work.
-
-```
-DRAIN_BOUNDED=YES
-DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
+MAX_ACTIVE_ENFORCED_CLAIM_LEVEL=YES
 ```
 
 ---
 
-### Claim order (Slice-1)
+### Blocker 2 — Quick restart before lease expiry
+
+**Gap:** CLAIMED with `claim_expires_at = T0+120s`, crash at T0+10s, restart at T0+15s → lease still valid → startup drain cannot reclaim → “on next startup” was overclaimed.
+
+**Source evidence (single-live-consumer analysis):**
+
+| Mechanism | Evidence | Implication |
+|---|---|---|
+| Electron `app.requestSingleInstanceLock()` | `desktop/.../main.js` | One Electron shell; second quits |
+| Port 8788 classify | `port.js` FREE / CANONICAL_HEALTHY→ATTACH / CONFLICT | Intended one listener; ATTACH reuses healthy backend |
+| `server.listen(HOST,PORT)` | `server.js` default `127.0.0.1:8788` | Second bind on same port fails (EADDRINUSE) |
+| PS1 launcher | `scripts/start-control-center.ps1` | Can start Node independently of Electron |
+| `CONTROL_CENTER_DATA_DIR` | `env.js` | Overrideable; multi-port same dataDir is possible if misconfigured |
+| No exclusive app.db flock | — | NOT a hard multi-writer lock |
+
+**Conclusion:** Product **intends** one active CC backend for the canonical localhost:8788 + default dataDir. Not a cryptographic exclusivity proof against misconfigured multi-PORT sharing. Slice-1 orphan reclaim is therefore **gated on proven exclusive listen ownership for this boot**.
 
 ```
-CLAIM_ORDER=ORDER BY created_at ASC, id ASC
+CONSUMER_INSTANCE_OWNERSHIP_DEFINED=YES
+  (canonical listen-owner model; orphan reclaim only after exclusive bind success)
 ```
 
-Eligible rows:
+**Chosen restart contract:**
 
-- `state='PENDING' AND attempt_count < MAX_ATTEMPTS`
-- OR `state='CLAIMED' AND claim_expires_at < now AND attempt_count < MAX_ATTEMPTS` (reclaim)
+```
+CLAIM_OWNER_FIELD=claim_owner_instance_id
+```
 
-Within one `drainWakeIntentsOnce` pass: each `id` claimed **at most once** (process-local touched set) so a soft-failed poison cannot spin the same pass.
+On each CC Node boot that will run the wake consumer:
+
+1. Generate fresh opaque `consumer_instance_id` (boot UUID).
+2. Run migrations.
+3. **Bind** `HOST:PORT` first (or equivalent exclusive ownership proof). If bind fails (EADDRINUSE / attach-to-foreign): this process is **not** the wake consumer owner — do **not** orphan-reclaim; ATTACH mode leaves existing backend as sole consumer.
+4. After exclusive listen ownership established: `reconcileItem8WakeMarkersOnce`.
+5. **Startup orphan reclaim:** CLAIMED rows where `claim_owner_instance_id != current consumer_instance_id` (or missing/invalid owner under fail-closed policy) → reclaim eligible: new `claim_token`, new `claim_owner_instance_id`, `attempt_count++`, preserve provenance. **Do not wait** for wall-clock lease expiry.
+6. `drainWakeIntentsOnce` once (single-flight).
+7. Continue serving (listen already held).
+
+**Order note:** Ownership bind / listen must precede orphan reclaim so instance-mismatch reclaim is safe. Prefer: migrations → create server → `listen` success → reconcile → orphan reclaim → drain. (If listen is callback-async, reclaim+drain run in listen success callback before accepting that wake consumer is armed.)
+
+**Why orphan reclaim is safe under this gate:** prior process cannot still hold the same HOST:PORT; ATTACH path does not reclaim; fencing still rejects stale `claim_token`.
+
+**Misconfiguration (two Node processes, different PORT, shared dataDir):** unsupported for Item #8 orphan reclaim; document as operator error; UNIQUE/claim fencing still limit damage; do not claim safety.
+
+```
+PROCESS_CRASH_RECOVERY_DEFINED=YES
+QUICK_RESTART_BEFORE_LEASE_EXPIRY_DEFINED=YES
+PROCESS_CRASH_RECOVERY=
+after exclusive listen ownership on new boot: orphan-reclaim prior claim_owner_instance_id CLAIMED rows immediately, then drainOnce
+QUICK_RESTART_BEHAVIOR=
+same as PROCESS_CRASH_RECOVERY — no wait for old claim_expires_at
+```
+
+**Lease still used for:** soft hung evaluator while **same** process remains alive (in-session reclaim only when a drain runs and `claim_expires_at < now`). No timer.
+
+**LEASE_EXPIRY_NO_NEW_EVENT (same process, no drain event):** still dormant until next drain event — unchanged honesty from RC3, for same-instance hung claims only.
 
 ---
 
-### Poison / MAX_ATTEMPTS
-
-```
-MAX_ATTEMPT_BEHAVIOR=
-On soft evaluator failure: release to PENDING with attempt_count already
-incremented at claim, last_error set; FAILED is NOT used yet.
-When attempt_count would exceed MAX_ATTEMPTS (claim finds attempt_count >= MAX
-or fail path reaches ceiling): set state=FAILED (terminal), audit, continue
-drain to next eligible row. No further automatic claim of that row.
-```
-
-No extra states (`FAILED_RETRYABLE` represented as PENDING + attempt_count). Poison A cannot block healthy B: same pass continues after A’s fail/terminal; ordering still serves B.
-
-```
-POISON_WORK_DOES_NOT_BLOCK_QUEUE=YES
-```
-
----
-
-### Claim-lease recovery (honest, no timer)
+### Failure cases
 
 | Case | Behavior |
 |---|---|
-| Soft evaluator failure / timeout **inside eval call** | Immediate bounded fail → PENDING or FAILED; terminal → `requestWakeDrain` |
-| Process crash / hard hang of CC Node | `PROCESS_CRASH_RECOVERY=on next Control Center startup` (reconcileOnce + drainOnce; expired CLAIMED reclaimable) |
-| Lease expired, process healthy, **no** new drain/reconcile/producer event | `LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=CLAIMED row remains until next drain invocation or restart; no clock-watcher; no timer` |
+| 1 Hard crash, quick restart before lease expiry | New instance binds → orphan reclaim → drain |
+| 2 Graceful shutdown with active claim | Leave CLAIMED; next exclusive boot orphan-reclaims |
+| 3 Machine reboot | Same as (1) |
+| 4 WSL backend killed; Electron remains | Electron may respawn backend (new instance) → orphan reclaim after bind |
+| 5 Duplicate CC launch | Electron second-instance quits; port ATTACH or CONFLICT — no second reclaiming consumer |
+| 6 Old process still alive during new launch | Bind fails / ATTACH — new process does **not** orphan-reclaim |
+| 7 Startup crashes after orphan reclaim before eval | Row CLAIMED by new instance; next boot orphan-reclaims again; attempt_count++ |
+| 8 Claim owner changes across repeated crashes | Each reclaim new token + instance id; attempt ceiling → FAILED |
+| 9 Stale old worker returns after reclaim | Dead under exclusive-bind gate; if somehow alive, claim_token fence rejects publish |
+| 10 CLAIMED missing/invalid owner metadata | Fail closed: treat as orphan **only** when this process holds exclusive listen; else leave dormant until lease expiry + drain event |
 
-Expired CLAIMED becomes reclaimable when a **drain** selects eligibility (`claim_expires_at < now`). Events that start such a drain: producer project, wake terminal, drain successor, startup, reconcile that projected>0. **No** setInterval lease poller.
-
-```
-CLAIM_LEASE_RECOVERY_SEMANTICS_DEFINED=YES
-PROCESS_CRASH_RECOVERY=on next Control Center startup
-LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=dormant until next drain event or restart
-```
+Fencing TX still: verify `claim_token` (+ owner match) + tenant → INSERT receipt → COMPLETE.
 
 ---
 
-### Drain pass algorithm (precise)
+### Schema discovery add (no migration yet)
 
 ```
-drainWakeIntentsOnce():
-  drainScheduled = false
-  touched = ∅
-  for i in 1..MAX_DRAIN_PER_PASS:
-    BEGIN IMMEDIATE claim next eligible NOT IN touched
-      ORDER BY created_at ASC, id ASC
-      (PENDING or expired-CLAIMED; attempt_count < MAX; MAX_ACTIVE=1)
-    if none: return STOP_EMPTY
-    touched.add(id)
-    COMMIT claim
-    evaluate IN MEMORY (bounded eval timeout → soft fail; no SQLite held)
-    BEGIN IMMEDIATE claim-fenced receipt+COMPLETE  OR  soft→PENDING/FAILED
-    COMMIT
-  if eligible remain: requestWakeDrain()  // one successor
-  else: STOP
+wake_intents.claim_owner_instance_id TEXT  -- set on every successful claim/reclaim
 ```
 
-Not a busy loop: hard max iterations; each iteration one durable claim lifecycle; async boundary only via coalesced schedule.
+Retained: `claim_token`, `claim_expires_at`. Process boot holds `consumer_instance_id` in memory only.
 
 ---
 
@@ -227,94 +229,50 @@ Not a busy loop: hard max iterations; each iteration one durable claim lifecycle
 
 ```
 DELIVERY_SEMANTICS=
-DURABILITY: Item8 marker (incl. tenantBindKey) + wake_intents + claim-fenced receipts.
-DELIVERY ATTEMPTS: at-least-once wake intent delivery; effectively-once result publication
-  via dedupe + claim_token + claim-fenced result+COMPLETE TX.
-IN_SESSION_PROGRESS: healthy CC Node + durable PENDING ⇒ bounded event-driven drain
-  (coalesced requestWakeDrain → drainWakeIntentsOnce ≤ MAX_DRAIN_PER_PASS serial
-  lifecycles; terminal always requests drain; successor if pass saturated).
-  Existing PENDING does not require new marker projection.
-PROCESS-CRASH RECOVERY: next CC startup reconcileOnce + drainOnce.
-LEASE-EXPIRY RECOVERY: reclaimable on next drain eligibility check or startup;
-  no timer; dormant if no drain event while process healthy.
-SATURATION: durable eventual via capacity-freed reconcile + drain; not immediate
-  guaranteed delivery; not exactly-once transport; no polling/cron/hourly.
-```
-
-```
-NO_POLLING_ADDED=YES
-HOURLY_UNATTENDED_POLLING=OFF
+DURABILITY: Item8 marker (tenantBindKey) + wake_intents + claim-fenced receipts.
+DELIVERY ATTEMPTS: at-least-once wake; effectively-once result publication via dedupe
+  + claim_token + claim_owner_instance_id + claim-fenced result+COMPLETE TX.
+IN_SESSION_PROGRESS: healthy exclusive-listen CC Node + PENDING ⇒ OPTION_A single-flight
+  drain (drainRunning/drainRequested); terminal always requestWakeDrain; MAX_ACTIVE=1
+  process+claim enforced.
+PROCESS-CRASH / QUICK RESTART: new boot after exclusive HOST:PORT ownership → orphan-reclaim
+  CLAIMED rows with prior claim_owner_instance_id (no wait for lease wall-clock) → drainOnce.
+SAME-PROCESS LEASE EXPIRY: reclaimable on next drain when claim_expires_at < now; no timer;
+  dormant if no drain event.
+ATTACH / BIND-FAIL: this process is not wake owner — no orphan reclaim.
+SATURATION: durable eventual via bounded reconcile+drain; not exactly-once transport; no polling.
 ```
 
 ---
 
-### RC3 future tests (additions)
+### RC4 future tests (additions)
 
-1. Three PENDING before one coalesced drain → A then B then C per contract; all progress.  
-2. Multiple `requestWakeDrain` while scheduled coalesce; no durable PENDING stranded.  
-3. A completes; B already in SQLite → B starts without new projection.  
-4. Reconcile projects zero while PENDING exists → drain path still runs.  
-5. Drain finds no eligible → stop; no reschedule storm.  
-6. `MAX_DRAIN_PER_PASS` / successor bound respected.  
-7. 100-row queue ⇒ no unbounded sync recursion.  
-8. Poison A does not block healthy B.  
-9. Max attempts → FAILED terminal exact.  
-10. Claim order deterministic `created_at ASC, id ASC`.  
-11. Expired CLAIMED recovery honest (no timer).  
-12. Restart recovers reclaimable CLAIMED.  
-13. `drainScheduled` lost on crash ⇒ no durable work loss.  
-14. `reconcileScheduled` lost on crash ⇒ no durable marker loss.  
-15. No setInterval/cron/hourly.  
-16. `MAX_ACTIVE=1` never exceeded.
+1–8: drain/reconcile single-flight (running + producer/terminal/reconcile/50× request; successor exact; no overlap).  
+9: SQLite claim refuses second active Slice-1 CLAIMED.  
+10–12: crash 10s into 120s lease; immediate restart orphan-reclaims once.  
+13–14: new claim_token on reclaim; stale token cannot publish.  
+15–16: repeated crash attempt_count; max → FAILED.  
+17: duplicate launch cannot create two wake consumers under exclusive-listen gate.  
+18: malformed owner metadata fail-closed / documented policy.  
+19: no timer/polling for lease.  
+20: tests=0 cannot PASS.
 
 ---
 
-### Sequence diagrams (RC3)
-
-**THREE PENDING / ONE COALESCED DRAIN**
+## RC4 success flags
 
 ```
-A,B,C PENDING → 3× requestWakeDrain coalesce → 1× drainWakeIntentsOnce
-  → claim A → eval → fenced COMPLETE
-  → claim B → eval → fenced COMPLETE
-  → claim C → eval → fenced COMPLETE
-  → no eligible → STOP
+DRAIN_SINGLE_FLIGHT_DEFINED=YES
+RECONCILE_SINGLE_FLIGHT_DEFINED=YES
+MAX_ACTIVE_ENFORCED_PROCESS_LEVEL=YES
+MAX_ACTIVE_ENFORCED_CLAIM_LEVEL=YES
+OVERLAPPING_DRAIN_PREVENTED=YES
+PROCESS_CRASH_RECOVERY_DEFINED=YES
+QUICK_RESTART_BEFORE_LEASE_EXPIRY_DEFINED=YES
+CONSUMER_INSTANCE_OWNERSHIP_DEFINED=YES
 ```
 
-**POISON A + HEALTHY B**
-
-```
-claim A → eval fails → attempt < MAX → PENDING+error; continue pass
-  → claim B → success COMPLETE
-  … later passes may retry A until MAX → FAILED terminal; queue not deadlocked
-```
-
-**CLAIMED A / PROCESS CRASH**
-
-```
-A CLAIMED → process crash
-  → startup reconcileOnce + drainOnce
-  → A eligible if lease expired (or still reclaimable per policy)
-  → new claim_token → fenced completion
-```
-
----
-
-## RC3 success flags
-
-```
-PENDING_DRAIN_LIVENESS_DEFINED=YES
-EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
-DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
-DRAIN_BOUNDED=YES
-NO_PENDING_STRANDED_BY_COALESCING=YES
-CLAIM_LEASE_RECOVERY_SEMANTICS_DEFINED=YES
-POISON_WORK_DOES_NOT_BLOCK_QUEUE=YES
-CLAIM_ORDER_DEFINED=YES
-NO_POLLING_ADDED=YES
-```
-
-`ARCHITECTURE_DECISION_READY` (RC3 drain-liveness closed).
+`ARCHITECTURE_DECISION_READY` (RC4 closed).
 
 ---
 
@@ -324,22 +282,19 @@ NO_POLLING_ADDED=YES
 TASK=control_center_agent_wake_triggers_discovery
 ROADMAP_ITEM=8
 RESULT=PASS
-OPENAI_REVIEW=REQUEST_CHANGES_3_ADDRESSED
+OPENAI_REVIEW=REQUEST_CHANGES_4_ADDRESSED
 MODE=DISCOVERY_ONLY
 BASE_COMMIT=af46aa966bc3a826fe08e5a8fc896b1154fe1234
 BRANCH=cursor/agent-wake-triggers-discovery-12f1
 PR_NUMBER=369
 PRODUCTION_CODE_CHANGES=0
-DRAIN_CONTRACT=OPTION_A_bounded_drain_pass_plus_terminal_successor_drain
+CLAIM_OWNER_FIELD=claim_owner_instance_id
+CLAIM_TOKEN_REQUIRED=YES
+DRAIN_CONTRACT=OPTION_A + single-flight drainRunning/drainRequested
 MAX_DRAIN_PER_PASS=100
 MAX_ACTIVE=1
-PENDING_DRAIN_LIVENESS_DEFINED=YES
-EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
-CLAIM_ORDER=created_at ASC, id ASC
-PROCESS_CRASH_RECOVERY=on next Control Center startup
-LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=dormant until next drain event or restart
-MAX_ATTEMPT_BEHAVIOR=PENDING retry until MAX then FAILED terminal
-DELIVERY_SEMANTICS=see section above
+PROCESS_CRASH_RECOVERY=exclusive-listen boot orphan-reclaim then drainOnce
+QUICK_RESTART_BEHAVIOR=orphan-reclaim without waiting for lease expiry
 CONSUMER_PROCESS_OWNER=Control Center Node process
 WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
 WAKE_TARGET_AUTHORITY=NONE
@@ -352,11 +307,9 @@ READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
 ```
-FINAL_REMOTE_HEAD=97e3f109d6a1dbd02ad68b013492cf6517c508ec
-FINAL_DIFF_HASH=2cd301b8193028fd123336733f516f49a8fbf9d1784b1d06111592f7927cd9cf
+FINAL_REMOTE_HEAD=PENDING_FILL
+FINAL_DIFF_HASH=PENDING_FILL
 PR_NUMBER=369
 ```
-
-Content tip (pre hash-annotation) above. Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet after the hash-fill commit lands.
 
 **STOP. DO NOT IMPLEMENT ITEM #8. DO NOT MERGE PR #369.**
