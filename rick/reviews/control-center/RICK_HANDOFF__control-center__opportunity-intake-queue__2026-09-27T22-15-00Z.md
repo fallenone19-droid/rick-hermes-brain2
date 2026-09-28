@@ -1,25 +1,35 @@
-# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 5
+# RICK HANDOFF — Control Center Opportunity Intake Queue + Form (Roadmap Item #7) — REQUEST_CHANGES repair 6
 
 ```
 STAGE_ID=control-center
 RUN_ID=opportunity-intake-queue
-TIMESTAMP=2026-09-28T18-49-22Z
+TIMESTAMP=2026-09-28T19-15-00Z
 RESULT=PASS
 HUMAN_ATTENTION_REQUIRED=NO
 ROADMAP_ITEM=7
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=f30d50da6170256bd4fc904585229fc86ab980ac
-PREVIOUS_REVIEWED_DIFF_HASH=5ba5473c83560445c4577fccc27659f9e0720f59ea963060b57ce6d809e79611
+PREVIOUS_REVIEWED_HEAD=e9ea00ca5e7bc37c454c8f31f9d4c7925516beb2
+PREVIOUS_REVIEWED_DIFF_HASH=70a304c8ea0c6855ad93e3e861e962411fff800ba2f8c7039af6bb545c341e96
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_TOMB_TESTS=9/PASS
-FOCUSED_LOCK_TESTS=21/PASS
-FOCUSED_ITEM7_TESTS=36/PASS
-REGRESSION_TESTS=80/PASS
-FULL_CONTROL_CENTER_TESTS=536/PASS
+FOCUSED_RELEASE_RACE_TESTS=2/PASS
+FOCUSED_TOMB_TESTS=26/PASS
+FOCUSED_LOCK_TESTS=26/PASS
+FOCUSED_ITEM7_TESTS=41/PASS
+REGRESSION_TESTS=85/PASS
+FULL_CONTROL_CENTER_TESTS=541/PASS
 HERMES_STORE_TESTS=13/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
+RECOVERY_RELEASE_OWNER_MOVES_TO_TOMB_SAFE=PASS
+RECOVERY_LIVE_TOMB_NEVER_RESTORED=PASS
+RECOVERY_TOMB_CLAIM_PATH_UNIQUE=PASS
+RECOVERY_TOMB_NO_REPLACEMENT_OVERWRITE=PASS
+RECOVERY_TOMB_MULTI_CONTENDER_ACTUAL_MAX_HOLDERS=1
+RECOVERY_TOMB_MULTI_CONTENDER_FINAL_ACTIVE_HOLDERS=0
+LIVE_TOMB_IS_AUTHORITATIVE=YES
+LIVE_TOMB_RESTORATION=NO
+TOMB_PATH_REUSE=NO
 HERMES_SAME_PROCESS_CONCURRENCY=PASS
 CONCURRENT_DUPLICATE_SAFE=PASS
 INTAKE_METADATA_ROUNDTRIP=PASS
@@ -73,21 +83,22 @@ AUTHORITY_EXPANSION=NO
 MERGED=NO
 ```
 
-## Repair 5 — identity-aware recovery lease tombs
+## Repair 6 — live-tomb authority + unique claims + release loop
 
-**Root cause:** After second stale revalidation, a pause before `rename(owner.json → tomb)` allowed B to reclaim and install live L. A's rename then tombed L. Blind `cleanupRecoveryTombs` (owner-missing path) deleted that live tomb. Separately, live holder B calling `releaseOwnedRecoveryLease` while tombed returned false without releasing, and A's later restore left an orphan live lease (liveness brick).
+**Root cause (R5 residual):**
+1. Release check-then-unlink on `owner.json` raced with late reclaim rename → ENOENT → false; later restore left orphan live lease (liveness brick).
+2. Tomb→owner restore raced with release-from-tomb → same brick.
+3. Non-unique `owner.dead.<observedId>` allowed claim-path collision.
+4. Multi-contender `csSab` assertion was vacuous (helpers never entered CS counter).
 
 **Fix:**
-- Remove blind tomb deletion; classify each `owner.dead.*` (LIVE/DEAD/FOREIGN/MALFORMED_RECENT|STALE)
-- Restore LIVE same-namespace tombs when `owner.json` absent; never delete FOREIGN/MALFORMED_RECENT
-- `releaseOwnedRecoveryLease` reconciles own id in owner.json **or** transitional tomb
-- `rmdir` only after identity-aware reconcile proves no live/unknown transitional owner
-- Hook `afterSecondRevalidationBeforeRename` for deterministic post-revalidation race proof
-- CC JS + Hermes TS protocol parity
+- LIVE_TOMB authoritative; never restore to owner.json
+- Unique `owner.dead.<observed>.<claim>` paths (TOMB_PATH_REUSE=NO)
+- Bounded release reconciliation loop
+- Actual holder SharedArrayBuffer counter (`maxHolders === 1`)
+- CC ↔ Hermes protocol parity
 
-**Proofs:** post-revalidation replacement; live tomb not deleted by C; holder release while tombed; tomb classification FS assertions; 4-contender A/B/C/D; prior primary-lock + Item #7 walls retained.
-
-See `openai.md` for full state machine + crash matrix.
+See `openai.md` for full protocol notes.
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__opportunity-intake-queue__2026-09-27T22-15-00Z.md

@@ -1,13 +1,13 @@
-# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (REQUEST_CHANGES repair 5)
+# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (REQUEST_CHANGES repair 6)
 
 **Task:** `control_center_opportunity_intake_queue` (Roadmap Item #7)  
-**Result:** `PASS` (REQUEST_CHANGES repair 5)  
-**Generated:** `2026-09-28T18-49-22Z`  
+**Result:** `PASS` (REQUEST_CHANGES repair 6)  
+**Generated:** `2026-09-28T19-15-00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
 **BASE_COMMIT:** `5c6e2fea901c26145e0b1dd1981d487b33c432d4`  
-**PREVIOUS_REVIEWED_HEAD:** `f30d50da6170256bd4fc904585229fc86ab980ac`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `5ba5473c83560445c4577fccc27659f9e0720f59ea963060b57ce6d809e79611`  
+**PREVIOUS_REVIEWED_HEAD:** `e9ea00ca5e7bc37c454c8f31f9d4c7925516beb2`  
+**PREVIOUS_REVIEWED_DIFF_HASH:** `70a304c8ea0c6855ad93e3e861e962411fff800ba2f8c7039af6bb545c341e96`  
 **BRANCH:** `cursor/opportunity-intake-12f1`  
 **PR:** **368** (DO NOT MERGE)
 
@@ -17,132 +17,65 @@ Canonical handoff:
 
 ---
 
-## RECOVERY_TOMB_PROTOCOL
+## LIVE_TOMB_IS_AUTHORITATIVE=YES
 
-Recovery lease directory: `<store>.lock.recovering/`
+`LIVE_TOMB(id)` = `owner.dead.<observed>.<claim>` containing live same-namespace `recoveryLeaseId=L`.
 
-| Entry | Role |
-|---|---|
-| `owner.json` | live recovery lease payload |
-| `owner.dead.<id>` | transitional **tomb** — NOT automatic garbage |
+Directory `<store>.lock.recovering/` remains → `mkdir` fails → no second acquire.
 
-**R1–R9:** Every tomb is identity-classified before delete / restore / rmdir.
+**LIVE_TOMB_RESTORATION=NO** — never `rename(tomb → owner.json)`.
 
-Classification (`TOMB_CLASS`):
+## RELEASE_RECONCILIATION_LOOP
 
-| Class | Behavior |
-|---|---|
-| `LIVE_SAME_NAMESPACE_OWNER` | never delete; restore to `owner.json` when absent; duplicate of current live may drop; different live id → fail-closed preserve both |
-| `DEAD_SAME_NAMESPACE_OWNER` | reclaimable under recovery rules |
-| `FOREIGN_NAMESPACE_OWNER` | never PID-probe; never delete; fail-closed |
-| `MALFORMED_RECENT` | fail-closed; keep |
-| `MALFORMED_STALE` | reclaimable only after age threshold |
+`releaseOwnedRecoveryLease(id)` bounded retries (`RELEASE_RECONCILE_MAX_ATTEMPTS=8`):
 
-`cleanupRecoveryTombs` (blind `unlink` of all `owner.dead.*`) is **removed**. Replaced by `reconcileRecoveryTombs`.
+- if `owner.json==id` → unlink; on ENOENT/move → continue
+- if tomb contains id → unlink that unique path; on ENOENT → continue
+- never delete another id
+- safe-rmdir only when empty after identity-aware reconcile
 
-## POST_REVALIDATION_RACE_PROOF
+Hooks: `beforeReleaseUnlinkOwner`, `beforeReleaseUnlinkTomb`.
 
-Hook: `afterSecondRevalidationBeforeRename` (distinct from pre-revalidation hook).
+## UNIQUE_TOMB_CLAIM_PROTOCOL
 
-Race forced by `RECOVERY_LEASE_POST_REVALIDATION_REPLACEMENT_SAFE`:
+Tomb path: `owner.dead.<observedId>.<claimId>` via `allocateUniqueTombPath`.
 
-1. A observes stale S; second revalidation confirms S stale; **pauses before rename**
-2. B reclaims S, acquires live L
-3. A resumes rename attempt
+**TOMB_PATH_REUSE=NO** — never intentionally rewrite an existing tomb pathname with a different identity. Collision → remint.
 
-Assertions: A must not destroy L; L remains recoverable (owner.json or classified live tomb); B remains recognized owner; no second critical section.
+## ACTUAL_RECOVERY_LEASE_HOLDER_COUNTER
 
-## LIVE_TOMBED_OWNER_RELEASE_PROOF
+`RECOVERY_TOMB_MULTI_CONTENDER_ACTUAL_MAX_HOLDERS`: SharedArrayBuffer measures successful lease holders across ≥6 workers. Assert `maxHolders === 1` (not merely ≤1) and `activeHolders === 0` at end.
 
-`releaseOwnedRecoveryLease(id)` reconciles:
+Distinguish from `RECOVERY_LEASE_MULTI_CONTENDER_SINGLE_OWNER` (primary recovery CS counter).
 
-1. `owner.json == id` → unlink owner, remove only own duplicate tombs, `tryRmdirIfSafe`
-2. `owner.json` absent → find own id in tomb → unlink that tomb only → `tryRmdirIfSafe`
-3. `owner.json` other id → do not delete it; may remove only own tomb if present
-4. no evidence of id → return false (fail-closed)
+## CRASH_RECOVERY_WITH_LIVE_TOMB
 
-Proof: `RECOVERY_TOMBED_LIVE_HOLDER_RELEASE_SAFE` — B releases while tombed; directory cleans; later D acquires.
+Crash with LIVE_OWNER → dead PID reclaimable.  
+Crash with LIVE_TOMB → tomb becomes DEAD after PID death → reclaimable → rmdir.  
+No restore required after owner→unique-tomb move.
 
-## TOMB_CLEANUP_CLASSIFICATION
+## State model (Repair 6)
 
-`RECOVERY_TOMB_FOREIGN_ID_FAILS_CLOSED` — foreign tomb kept; no PID probe  
-`RECOVERY_TOMB_LIVE_ID_RESTORED_OR_PRESERVED` — live restored to owner.json  
-`RECOVERY_TOMB_DEAD_ID_RECOVERABLE` — dead tomb cleared; dir removed  
-`RECOVERY_TOMB_MALFORMED_RECENT_NOT_DELETED` — recent malformed kept  
-`RECOVERY_TOMB_MALFORMED_STALE_RECOVERABLE` — stale malformed reclaimable  
-`RECOVERY_TOMB_LIVE_OWNER_NOT_DELETED` — C owner-missing path restores L; does not acquire
-
-Filesystem state asserted (not label-only helpers).
-
-## DIRECTORY_RMDIR_PRECONDITIONS
-
-`tryRmdirIfSafe` / `reclaimEmptyOrTombOnlyDir` may `rmdir` only when:
-
-- no `owner.json`
-- identity-aware reconcile with `reclaimDead=true` did not restore a live owner
-- no blocking tombs remain (FOREIGN / MALFORMED_RECENT / unreclaimed DEAD)
-- directory is empty
-
-## RECOVERY LEASE STATE MACHINE (Repair 5)
-
-| State | FS | Who may mutate | Contender sees | Acquire? | Release | Crash recovery |
-|---|---|---|---|---|---|---|
-| ABSENT | nothing | any via mkdir | empty | yes | n/a | n/a |
-| DIR_CREATED_NO_OWNER | dir only | creator writes owner.json | mkdir fails | no | n/a | empty stale dir reclaim |
-| LIVE_OWNER(id) | dir+owner.json live | holder | live refuse | no | holder unlinks own | live not stolen |
-| STALE_OWNER(id) | dir+owner.json dead same-ns | stale reclaimers | stale | reclaim path | n/a | reclaim |
-| RECLAIM_VALIDATED(id) | same; 2nd validate done | about to rename | still owner.json | no | n/a | still stale |
-| OWNER_TOMBED(id) | `owner.dead.<id>` only | reclaim of that id | tomb present | no mkdir | if id matches → release via tomb | classify |
-| LIVE_REPLACEMENT_TOMBED(id) | live L in wrong tomb name | restore/release of L | live tomb | no | L holder release-while-tombed | restore L |
-| OWNER_RESTORED(id) | owner.json back | holder | live | no | normal | live |
-| OWNER_RELEASED | emptied / gone | next acquirer | ABSENT or settling | after clean | done | ABSENT |
-| EMPTY_STALE_DIR | empty dir or dead-only tombs | reclaimEmpty | reclaimable | after rmdir | n/a | reclaim |
-| RECOVERED_ABSENT | gone | next mkdir | ABSENT | yes | n/a | done |
-
-## CRASH_MATRIX
-
-| Point | Live stolen? | Permanent brick? | Later writer? | Two holders? |
-|---|---|---|---|---|
-| C1 mkdir before owner.json | no | no — empty dir reclaim | yes | no |
-| C2 owner.json partial | no — malformed age path | no after stale | yes | no |
-| C3 stale first observed | no | no | yes | no |
-| C4 stale second validated | no | no | yes | no |
-| C5 owner renamed to tomb | no — dir still present | no | reclaim/restore | no |
-| C6 tomb identity read | no | no | yes | no |
-| C7 live replacement in tomb | no — restore/preserve | no | after release | no |
-| C8 live holder releases while tombed | no | no — release completes | yes (D) | no |
-| C9 stale tomb removed | n/a | no | yes | no |
-| C10 before rmdir | no | no — empty/tomb reclaim | yes | no |
-| C11 after rmdir | n/a | no | yes | no |
-| C12 normal live release | no | no | yes | no |
-
-## THREE-/FOUR-CONTENDER
-
-`RECOVERY_TOMB_MULTI_CONTENDER_SAFE`: A (post-reval pause) / B (live L) / C (cleanup) / D (later acquire). Max concurrent holders = 1. No live identity disappears. D acquires only after B finishes.
+ABSENT | DIR_CREATED_NO_OWNER | LIVE_OWNER(id) | STALE_OWNER(id) |
+OWNER_CLAIM_IN_PROGRESS(id, claimId) | LIVE_TOMB(id, claimId) |
+DEAD_TOMB | FOREIGN_TOMB | MALFORMED_RECENT_TOMB | MALFORMED_STALE_TOMB | RELEASED
 
 ## CC_HERMES_PROTOCOL_PARITY
 
-`control-center/lib/opportunity-json-lock.js` ↔ `src/lib/rick-opportunity/opportunity-json-lock.ts` share:
+`control-center/lib/opportunity-json-lock.js` ↔ `src/lib/rick-opportunity/opportunity-json-lock.ts`
 
-- directory lease + owner.json
-- identity-aware tomb classify/reconcile
-- release-while-tombed
-- `afterSecondRevalidationBeforeRename` hook
-- host+platform PID fail-closed
-- `RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1`
-
-Item #7 product surface unchanged (intake form, canon store, walls, PARKED topIds, etc.).
+Item #7 product surface unchanged.
 
 ---
 
 ## Tests
 
 ```
-FOCUSED_TOMB_TESTS: 9/PASS
-FOCUSED_LOCK_TESTS (tomb+lease+lock pattern): 21/PASS
-FOCUSED_ITEM7_TESTS: 36/PASS
-REGRESSION (intake+phase9+approvals+auth+batch): 80/PASS
-FULL CONTROL CENTER: 536/PASS
+FOCUSED_RELEASE_RACE: 2/PASS
+FOCUSED_TOMB (pattern): 26/PASS
+FOCUSED_ITEM7: 41/PASS
+REGRESSION (intake+phase9+approvals+auth+batch): 85/PASS
+FULL CONTROL CENTER: 541/PASS
 HERMES_STORE_TESTS: 13/PASS
 HERMES_PHASE9_SMOKE: PASS
 ZERO_TEST_RUNS=0
@@ -153,6 +86,15 @@ ZERO_TEST_RUNS=0
 ## Walls / proofs
 
 ```
+RECOVERY_RELEASE_OWNER_MOVES_TO_TOMB_SAFE=PASS
+RECOVERY_LIVE_TOMB_NEVER_RESTORED=PASS
+RECOVERY_TOMB_CLAIM_PATH_UNIQUE=PASS
+RECOVERY_TOMB_NO_REPLACEMENT_OVERWRITE=PASS
+RECOVERY_TOMB_MULTI_CONTENDER_ACTUAL_MAX_HOLDERS=1
+RECOVERY_TOMB_MULTI_CONTENDER_FINAL_ACTIVE_HOLDERS=0
+LIVE_TOMB_IS_AUTHORITATIVE=YES
+LIVE_TOMB_RESTORATION=NO
+TOMB_PATH_REUSE=NO
 HERMES_SAME_PROCESS_CONCURRENCY=PASS
 CONCURRENT_DUPLICATE_SAFE=PASS
 INTAKE_METADATA_ROUNDTRIP=PASS
@@ -214,22 +156,23 @@ MERGED=NO
 TASK=control_center_opportunity_intake_queue
 ROADMAP_ITEM=7
 RESULT=PASS
-REPAIR=REQUEST_CHANGES_5
+REPAIR=REQUEST_CHANGES_6
 BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=f30d50da6170256bd4fc904585229fc86ab980ac
-PREVIOUS_REVIEWED_DIFF_HASH=5ba5473c83560445c4577fccc27659f9e0720f59ea963060b57ce6d809e79611
+PREVIOUS_REVIEWED_HEAD=e9ea00ca5e7bc37c454c8f31f9d4c7925516beb2
+PREVIOUS_REVIEWED_DIFF_HASH=70a304c8ea0c6855ad93e3e861e962411fff800ba2f8c7039af6bb545c341e96
 BRANCH=cursor/opportunity-intake-12f1
 PR_NUMBER=368
-FOCUSED_TOMB_TESTS=9/PASS
-FOCUSED_LOCK_TESTS=21/PASS
-FOCUSED_ITEM7_TESTS=36/PASS
-REGRESSION_TESTS=80/PASS
-FULL_CONTROL_CENTER_TESTS=536/PASS
+FOCUSED_RELEASE_RACE_TESTS=2/PASS
+FOCUSED_TOMB_TESTS=26/PASS
+FOCUSED_ITEM7_TESTS=41/PASS
+REGRESSION_TESTS=85/PASS
+FULL_CONTROL_CENTER_TESTS=541/PASS
 HERMES_STORE_TESTS=13/PASS
 HERMES_PHASE9_SMOKE=PASS
 ZERO_TEST_RUNS=0
-RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS=1
-LOCK_PID_NAMESPACE_STATUS=SAME_HOST_AND_PLATFORM_REQUIRED
+LIVE_TOMB_IS_AUTHORITATIVE=YES
+LIVE_TOMB_RESTORATION=NO
+TOMB_PATH_REUSE=NO
 AUTHORITY_EXPANSION=NO
 MERGED=NO
 OPENAI_MD_COMPLETE=YES
