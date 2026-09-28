@@ -11,6 +11,10 @@ const STORE_PATH = path.join(
 
 type Store = { version: 1; projects: OpportunityProject[] };
 
+export function getOpportunityStorePath(): string {
+  return STORE_PATH;
+}
+
 async function load(): Promise<Store> {
   try {
     const raw = await fs.readFile(STORE_PATH, "utf8");
@@ -41,14 +45,30 @@ export function createOpportunityProject(opts: {
   };
 }
 
+/**
+ * Persist an opportunity project.
+ * No custom cross-process lock (Item #7 scope boundary).
+ * Preserves existing intake metadata when a rewriter omits it.
+ */
 export async function saveOpportunityProject(
   project: OpportunityProject,
 ): Promise<OpportunityProject> {
   const store = await load();
   const idx = store.projects.findIndex((p) => p.id === project.id);
-  const next = { ...project, updatedAt: new Date().toISOString() };
-  if (idx >= 0) store.projects[idx] = next;
-  else store.projects.push(next);
+  let next: OpportunityProject = {
+    ...project,
+    updatedAt: new Date().toISOString(),
+  };
+  if (idx >= 0) {
+    const prev = store.projects[idx];
+    // Fail-closed field preservation: never silently strip intake metadata.
+    if (prev?.intake && next.intake === undefined) {
+      next = { ...next, intake: prev.intake };
+    }
+    store.projects[idx] = next;
+  } else {
+    store.projects.push(next);
+  }
   await save(store);
   return next;
 }

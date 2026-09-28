@@ -1,141 +1,109 @@
-# OpenAI Supervisor Handoff — control_center_chat_request_lifecycle
+# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (Item #7 architecture reset)
 
-**Task:** `control_center_chat_request_lifecycle` (Roadmap Item #6)  
-**Result:** `PASS` (third REQUEST_CHANGES repair — fail-closed retry + unrecognized status)  
-**Generated:** `2026-09-27T15:30:00Z`  
+**Task:** `control_center_opportunity_intake_queue` (Roadmap Item #7)  
+**Result:** `PASS` (architecture reset / scope reduction — NOT repair 7)  
+**Generated:** `2026-09-28T19-50-00Z`  
 **Agent:** Cursor Cloud (Composer)  
 **Authority:** CLOSED — no expansion  
-**BASE_COMMIT:** `c8fde8f861a977a296d541f7a8ea5d016c3d744e`  
-**PREVIOUS_REVIEWED_HEAD:** `44b1e551eb8056ddcd440c8b4de456d8a6f22c3d`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `9c11a0951355ddedb2a918fbfe4541e4f8a88a0c7af01f62cc87ad0509f5bc7c`  
-**BRANCH:** `cursor/chat-request-lifecycle-12f1`  
-**PR:** **367** (DO NOT MERGE)
+**BASE_COMMIT:** `5c6e2fea901c26145e0b1dd1981d487b33c432d4`  
+**PREVIOUS_REVIEWED_HEAD:** `0b4bc0224a2b4ee91b637d0e05571bb093c42a82`  
+**PREVIOUS_REVIEWED_DIFF_HASH:** `a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835`  
+**BRANCH:** `cursor/opportunity-intake-12f1`  
+**PR:** **368** (DO NOT MERGE)
 
-This file is the complete Cursor → OpenAI Supervisor implementation packet. Do not rely on Cursor chat history.
+Canonical handoff:
 
----
-
-## 1. Architecture (retained)
-
-Durable **chat_requests** lifecycle wraps `sendRickChat`:
-
-1. Modern `POST /api/chat` **requires** `clientRequestId` (validated).
-2. Atomic `BEGIN IMMEDIATE` claim on unique `client_request_id` — exactly one executor.
-3. Same ID + different bind → **`CHAT_REQUEST_BIND_CONFLICT`** (409).
-4. Same ID observer returns current state / replay; **never re-executes**.
-5. Route classified **before** retry policy.
-6. Stage 2A structured outcomes via `tryLocalActionChatOutcome` / `classifyStage2aChatLifecycle`:
-   - proven complete / proven pre-execution block → **COMPLETED**
-   - structured **TIMEOUT** (outer race; handler may still finish) → **UNKNOWN**
-   - structured uncertain / thrown post-exec → **UNKNOWN**
-7. Stage 2A / task / approval / … → **no auto-retry**. Stage 1 thrown exceptions not auto-retried.
-8. `GET /api/chat/request/:id` observation-only + C5 tenant bind; **foreign ≡ not-found** public body.
-9. UX: ambiguous transport → same-id GET poll; sessionStorage refresh; behavioral lifecycle helpers.
-10. Startup RUNNING/QUEUED → UNKNOWN.
-11. **CHAT_SEND** only for proven COMPLETED/FAILED/TIMED_OUT — never UNKNOWN.
-
-### Migration
-
-`008_chat_requests` (schema v8).
+`rick/reviews/control-center/RICK_HANDOFF__control-center__opportunity-intake-queue__2026-09-27T22-15-00Z.md`
 
 ---
 
-## 2. Third repair delta (this tip)
+## WHY RESET
 
-| Defect | Fix |
-|---|---|
-| `mayAutoRetryChatRequest` ignored `row.state` | Require `state === "RUNNING"`; else false |
-| `RETRY_CLASS_READ_ONLY_BOUNDED` alone allowed retry | Also require explicit `route_class` ∈ `{LLM_PROVIDER_READ_ONLY, STAGE1_DIAGNOSTIC_READ_ONLY}` matching evidence kind exactly |
-| Cross-route evidence accepted | LLM accepts only `provider_timeout`; Stage1 only `stage1_timeout` |
-| `decideAfterStatusPayload` fallback cleared identity | Only COMPLETED/FAILED/TIMED_OUT clear; unrecognized/null/empty/future → `render_unrecognized_retain`, retain identity, no retry/replacement |
-| ESM vs browser IIFE drift risk | Same fail-closed semantics in both helpers |
+The custom cross-process opportunity JSON lock required six repair rounds. OpenAI reproduced a remaining failure in recovery-lease directory initialization (mkdir without owner.json → ownerless reclaim removes live contender's dir). Item #7 **stops** solving that infrastructure class.
 
-Vacuous `row.retry_class === RETRY_CLASS_NONE \|\| true` assertion removed. T20 proves UNKNOWN + READ_ONLY_BOUNDED + proven cancel ⇒ false.
+## REMOVED
 
----
+- `control-center/lib/opportunity-json-lock.js`
+- `src/lib/rick-opportunity/opportunity-json-lock.ts`
+- `scripts/rick-opportunity-store-lock-smoke.ts`
+- All lock/recovery/tomb/PID-namespace tests and helpers
 
-## 3. Tests
+`CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO`
+
+## RESTORED WRITE ARCHITECTURE
+
+Control Center: synchronous `loadStore → mutator → saveStore` (same-process critical section; does not await mid-mutation).
+
+Hermes `store.ts`: no lock wrapper; **keeps** intake metadata preservation when rewriter omits `intake`.
+
+## HONEST DUPLICATE SAFETY
 
 ```
-FOCUSED (chat-request-lifecycle.test.js): 21/PASS
-REGRESSION (lifecycle+ux+provider+history+session-open+provenance+stage2a+zero-verdict): 150/PASS
-EXPANDED (above + Stage1 diagnostics + approvals/auth/batch-view): 242/PASS
-FULL CONTROL CENTER (test/*.test.js): 500/PASS
+BROWSER_DOUBLE_SUBMIT_SAFE=PASS
+SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+```
+
+## TECHNICAL-DEBT RECORD
+
+```
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING:
+PRE_EXISTING_DUAL_WRITER_ARCHITECTURE — NOT SOLVED BY ITEM #7
+```
+
+Control Center and Hermes historically share the canonical JSON opportunity store. Item #7 does not redesign global cross-process mutation serialization. The failed custom lock experiment was removed before merge. Re-evaluate during final Rick end-to-end audit or a dedicated infrastructure-hardening design — not hidden inside an intake feature PR. This is **not** described as a newly-created defect.
+
+## KEPT PRODUCT SURFACE
+
+Add Opportunity form, POST `/opportunities/intake`, validation, raw text + render escape, NEW/IDEA_ONLY, exact duplicate suppression, PARKED/REJECTED non-reopen, PARKED topIds via killedIds, disposition-before-activity durability, Hermes intake preserve, authority walls.
+
+---
+
+## Tests
+
+```
+FOCUSED_ITEM7: 16/PASS
+HTTP_DUPLICATE: PASS (A12 concurrent form POSTs)
+REGRESSION (intake+phase9+approvals+auth+batch): 60/PASS
+FULL CONTROL CENTER: 516/PASS
+HERMES_PRESERVATION: 2/PASS
+HERMES_PHASE9_SMOKE: PASS
 ZERO_TEST_RUNS=0
 ```
 
-(+1 vs prior 20/149/499 from required T9b/T20 fail-closed cases — not padding.)
+Lock-related labels (STALE_LOCK_*, RECOVERY_*, TOMB_*, FOREIGN_PLATFORM_*, etc.) are **N/A** — implementation removed; not reported PASS.
 
 ---
 
-## 4. Walls
+## Machine-readable summary
 
 ```
-BUSINESS_OPERATIONS_GATE=CLOSED
-LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
-AUTHORITY_EXPANSION=NO
-RETRY_REQUIRES_RUNNING=PASS
-RETRY_ROUTE_EVIDENCE_BINDING=PASS
-UNKNOWN_AUTO_RETRY=NO
-TERMINAL_AUTO_RETRY=NO
-UNRECOGNIZED_STATUS_FAIL_CLOSED=PASS
-UNRECOGNIZED_STATUS_RETAINS_IDENTITY=PASS
-STAGE2A_STRUCTURED_TIMEOUT_UNKNOWN=PASS
-STAGE2A_STRUCTURED_TIMEOUT_ONE_LACT=PASS
-STAGE2A_BLIND_RETRY=NO
-UNKNOWN_CHAT_SEND_COMPLETION=NO
-CHAT_SEND_EXACTLY_ONCE=PASS
-TENANT_STATUS_EXISTENCE_ORACLE=NO
-STATUS_TENANT_BIND=PASS
-AMBIGUOUS_TRANSPORT_SAME_ID=PASS
-REFRESH_SAME_ID_RECOVERY=PASS
-UX_RECOVERY_BEHAVIOR_TESTS=PASS
-ROADMAP_ITEM_4_STARTED=NO
-ROADMAP_ITEM_10_STARTED=NO
-ROADMAP_ITEM_11_STARTED=NO
-MERGED=NO
-```
-
----
-
-## 5. Machine-readable summary
-
-```
-TASK=control_center_chat_request_lifecycle
-ROADMAP_ITEM=6
+TASK=control_center_opportunity_intake_queue
+ROADMAP_ITEM=7
 RESULT=PASS
-REPAIR=REQUEST_CHANGES_3
-BASE_COMMIT=c8fde8f861a977a296d541f7a8ea5d016c3d744e
-PREVIOUS_REVIEWED_HEAD=44b1e551eb8056ddcd440c8b4de456d8a6f22c3d
-BRANCH=cursor/chat-request-lifecycle-12f1
-PR_NUMBER=367
-FOCUSED_TESTS=21/PASS
-REGRESSION_TESTS=150/PASS
-FULL_CONTROL_CENTER_TESTS=500/PASS
-ZERO_TEST_RUNS=0
-RETRY_REQUIRES_RUNNING=PASS
-RETRY_ROUTE_EVIDENCE_BINDING=PASS
-UNKNOWN_AUTO_RETRY=NO
-TERMINAL_AUTO_RETRY=NO
-UNRECOGNIZED_STATUS_FAIL_CLOSED=PASS
-UNRECOGNIZED_STATUS_RETAINS_IDENTITY=PASS
-STAGE2A_STRUCTURED_TIMEOUT_UNKNOWN=PASS
-STAGE2A_STRUCTURED_TIMEOUT_ONE_LACT=PASS
-STAGE2A_BLIND_RETRY=NO
-UNKNOWN_CHAT_SEND_COMPLETION=NO
-CHAT_SEND_EXACTLY_ONCE=PASS
-TENANT_STATUS_EXISTENCE_ORACLE=NO
-STATUS_TENANT_BIND=PASS
-AMBIGUOUS_TRANSPORT_SAME_ID=PASS
-REFRESH_SAME_ID_RECOVERY=PASS
-UX_RECOVERY_BEHAVIOR_TESTS=PASS
+REPAIR=ARCHITECTURE_RESET_SCOPE_REDUCTION
+BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
+PREVIOUS_REVIEWED_HEAD=0b4bc0224a2b4ee91b637d0e05571bb093c42a82
+PREVIOUS_REVIEWED_DIFF_HASH=a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835
+BRANCH=cursor/opportunity-intake-12f1
+PR_NUMBER=368
+CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO
+CONTROL_CENTER_LOCK_FILE_PRESENT=NO
+HERMES_LOCK_FILE_PRESENT=NO
+LOCK_SMOKE_SCRIPT_PRESENT=NO
+BROWSER_DOUBLE_SUBMIT_SAFE=PASS
+SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+HERMES_INTAKE_METADATA_PRESERVE=PASS
+CANONICAL_STORE_COUNT=1
+SECOND_STORE_ADDED=NO
+OPPORTUNITY_INTAKE_AUTHORITY=NONE
+BOG=CLOSED
+DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
-ROADMAP_ITEM_4_STARTED=NO
-ROADMAP_ITEM_10_STARTED=NO
-ROADMAP_ITEM_11_STARTED=NO
+MERGED=NO
 OPENAI_MD_COMPLETE=YES
 READY_FOR_OPENAI_SUPERVISOR=YES
-MERGED=NO
 ```
 
-COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` are reported in the agent STOP packet only (no self-referential hash-fill loop in-repo).
+STOP. DO NOT MERGE PR #368.
