@@ -1,10 +1,13 @@
-# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers Slice-1 QUALITY GATE
+# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers — WHOLE-SYSTEM REPAIR 1
 
-**Task:** `control_center_agent_wake_triggers_slice1_quality_gate`  
+**Task:** `control_center_agent_wake_triggers_slice1_whole_system_repair_1`  
 **Roadmap item:** `8`  
-**Mode:** PRE-OPENAI COMPREHENSIVE SELF-AUDIT + BOUNDED REPAIR  
+**Mode:** CLASS-LEVEL REPAIR (OpenAI REQUEST_CHANGES)  
 **Result:** `PASS`  
+**OPENAI_REVIEW:** `REQUEST_CHANGES_WHOLE_SYSTEM_1_ADDRESSED`  
 **BASE_COMMIT:** `7ede494ab982e5db81634a04fa678faf67936c85`  
+**PREVIOUS_REVIEWED_HEAD:** `20c17dab81690b9286ec3539c56cda7647941818`  
+**PREVIOUS_REVIEWED_DIFF_SHA256:** `50e7ccb02197d309a7b5c53ad09b30026ac79e66e30b81e9c9af02c63836f1fb`  
 **BRANCH:** `cursor/agent-wake-triggers-implementation-12f1`  
 **PR_NUMBER:** `370`  
 **MERGED:** `NO`  
@@ -13,11 +16,9 @@
 
 Canonical handoff:
 
-`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__quality-gate__2026-09-28T22-10-44Z.md`
+`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__whole-system-repair-1__2026-09-28T22-46-56Z.md`
 
-Prior implementation handoff (historical; identity superseded by quality-gate handoff):
-
-`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__implementation__2026-09-28T21-54-44Z.md`
+Prior QG / implementation handoffs remain historical and SUPERSEDED for review identity.
 
 ---
 
@@ -25,8 +26,8 @@ Prior implementation handoff (historical; identity superseded by quality-gate ha
 
 ```
 PRODUCTION_CODE_CHANGES=YES
-CLASS_LEVEL_REPAIRS_PERFORMED=2
-CLASS_LEVEL_REPAIRS=orphan_reclaim_max_active_1;wake_consumer_ready_arming_gate
+OPENAI_WHOLE_SYSTEM_REPAIR_CLASSES=4
+OPENAI_WHOLE_SYSTEM_REPAIR_PASS=4/4
 QUALITY_GATE_CATEGORIES=20
 QUALITY_GATE_PASS=20/20
 BUSINESS_OPERATIONS_GATE=CLOSED
@@ -42,38 +43,19 @@ ARBITRARY_POWERSHELL_ADDED=NO
 AUTO_MERGE_ADDED=NO
 STATIC_SETINTERVAL_ADDED=NO
 STATIC_RECURRING_TIMER_ADDED=NO
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 MERGED=NO
 ```
 
 ---
 
-## Class-level repairs (not symptom patches)
+## Four class repairs (not symptom patches)
 
-1. **orphan_reclaim_max_active_1** — orphan reclaim assigns at most one CLAIMED to the new owner; surplus → PENDING; ceiling → FAILED.
-2. **wake_consumer_ready_arming_gate** — drain/claim blocked until reconcile+orphan complete; deferred drain flushed on ready.
+1. **orphan_execution_lifecycle** — demote orphans to PENDING (no phantom attempt++); claim-only attempt grant; no ACTIVE_SLOT busy spin; await-safe drain.
+2. **durable_wake_identity_binding** — IDENTITY_CONFLICT; result event/resource/authority binding; receipt wake_intent_id binding; marker mismatch fail-closed.
+3. **reconcile_backlog_and_determinism** — exact remainingEligible once; remove evaluator `evaluatedAt`.
+4. **concurrency_test_sufficiency** — real single-flight drain/reconcile proofs with deferred scheduler.
 
----
-
-## What Slice-1 implements (unchanged architecture)
-
-```
-EVENT_NAME=OPPORTUNITY_INTAKE_CREATED
-WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
-WAKE_TARGET_AUTHORITY=NONE
-CONSUMER_PROCESS_OWNER=Control Center Node process
-MAX_PENDING=100
-MAX_ACTIVE=1
-MAX_ATTEMPTS=5
-LEASE_DURATION_MS=120000
-MAX_PAYLOAD_BYTES=8192
-MAX_RECONCILE_PER_PASS=50
-MAX_DRAIN_PER_PASS=100
-CAPACITY_PREDICATE=PENDING+CLAIMED
-```
-
-Boot: `listen` success → `armWakeConsumerAfterExclusiveListen` → `runWakeStartupRecovery`
-(reconcile → orphan → **mark ready** → drain).
+Honest note: first quality-gate pass did **not** find these; this repair addresses OpenAI whole-system REQUEST_CHANGES.
 
 ---
 
@@ -81,56 +63,48 @@ Boot: `listen` success → `armWakeConsumerAfterExclusiveListen` → `runWakeSta
 
 | Suite | Count | Result |
 |---|---|---|
-| Focused Item #8 | 28 | PASS |
-| Opportunity intake Item #7 | 16 | PASS |
+| Focused Item #8 | 39 | PASS |
+| Opportunity intake | 16 | PASS |
 | Chat lifecycle | 21 | PASS |
 | Approvals + batch | 34 | PASS |
-| Stage1 diagnostics + Stage2A (+provenance) | 226 | PASS |
-| Full Control Center | 544 | PASS |
+| Stage1 + Stage2A | 247 | PASS |
+| Full Control Center | 555 | PASS |
 | Hermes intake preserve | 2 | PASS |
-| Phase9 opportunity smoke (base `7ede494`) | 7 | PASS |
-| Phase9 opportunity smoke (Item #8 branch) | 7 | PASS |
+| Phase9 base / branch | 7 / 7 | PASS / PASS |
 
 ```
-PREEXISTING_PHASE9_FAILURE=NO
-PREEXISTING_FAILURE_SIGNATURE_MATCH=YES
 ZERO_TEST_FALSE_PASS=NO
+ASYNC_SINGLE_FLIGHT_CONTRACT=AWAIT_SAFE
 ```
 
-Prior implementation handoff claimed phase9 PREEXISTING_FAIL (`starts in scan`); not
-reproducible on clean base archive, origin/main (=base), or Item #8 tip — all 7/7 PASS
-with matching signatures.
+---
+
+## Static search hits
+
+| Hit | Explanation |
+|---|---|
+| `db.exec(BEGIN/COMMIT/ROLLBACK)` | SQLite TX only |
+| `runOpportunityScan` near opportunity-engine | Pre-existing; wake evaluator does not call |
+| `createTaskFromOpportunity` / `setOpportunityDisposition` in server imports | Pre-existing HTTP routes |
+| Assert strings forbidding scan/child_process | Tests |
+| `raw.exec` in migration test | Test harness |
+
+No setInterval(, child_process, powershell, pwsh, axios, wake-path fetch( added.
 
 ---
 
 ## Machine-readable
 
 ```
-TASK=control_center_agent_wake_triggers_slice1_quality_gate
+TASK=control_center_agent_wake_triggers_slice1_whole_system_repair_1
 ROADMAP_ITEM=8
 RESULT=PASS
+OPENAI_REVIEW=REQUEST_CHANGES_WHOLE_SYSTEM_1_ADDRESSED
 BASE_COMMIT=7ede494ab982e5db81634a04fa678faf67936c85
 BRANCH=cursor/agent-wake-triggers-implementation-12f1
 PR_NUMBER=370
-PRODUCTION_CODE_CHANGES=YES
-FOCUSED_TESTS=28/PASS
-OPPORTUNITY_REGRESSION=16/PASS
-CHAT_REGRESSION=21/PASS
-AUTHORITY_REGRESSION=34/PASS
-STAGE1_STAGE2A_REGRESSION=226/PASS
-FULL_CONTROL_CENTER_TESTS=544/PASS
-HERMES_INTAKE=2/PASS
-PHASE9_BASE_COMPARISON=PASS
-MULTI_ROW_ORPHAN_MAX_ACTIVE_TEST=PASS
-STARTUP_REQUEST_RACE_TEST=PASS
-SATURATION_CAPACITY_PREDICATE_TEST=PASS
-MALFORMED_DURABLE_DATA_TEST=PASS
-MIGRATION_FROM_PRE_ITEM8_TEST=PASS
-EVALUATOR_NETWORK=NO
-EVALUATOR_MODEL_CALL=NO
-AUTO_RESEARCH=NO
-AUTO_TASK_CREATE=NO
-AUTO_STAGE_ADVANCE=NO
+FOCUSED_TESTS=39/PASS
+FULL_CONTROL_CENTER_TESTS=555/PASS
 OPENAI_MD_COMPLETE=YES
 MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
@@ -139,12 +113,8 @@ READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 FINAL_REMOTE_HEAD=SEE_STOP_PACKET
 FINAL_DIFF_HASH=SEE_STOP_PACKET
-FINAL_DIFF_BYTES=SEE_STOP_PACKET
-FINAL_DIFF_LINES=SEE_STOP_PACKET
-PACKET_IDENTITY_NOTE=Authoritative FINAL_* live only in the agent STOP packet and /opt/cursor/artifacts/PR370-final-exact.diff after the freeze tip is pushed (PR #367 no self-referential hash-fill loop). Tracked docs must not claim a tip SHA that embeds its own hash.
+FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index 7ede494...FINAL_REMOTE_HEAD)
+PACKET_IDENTITY_NOTE=Authoritative FINAL_* in STOP + /opt/cursor/artifacts/PR370-final-exact.diff.
 ```
-
-Authoritative FINAL_* identity is the agent STOP packet and
-`/opt/cursor/artifacts/PR370-final-exact.diff` (PR #367 no-hash-loop).
 
 **STOP. DO NOT MERGE. DO NOT DEPLOY.**
