@@ -6,14 +6,13 @@ RUN_ID=agent-wake-triggers-discovery
 TIMESTAMP=2026-09-28T20-45-36Z
 ROADMAP_ITEM=8
 RESULT=PASS
-OPENAI_REVIEW=REQUEST_CHANGES_1_ADDRESSED
+OPENAI_REVIEW=REQUEST_CHANGES_2_ADDRESSED
 HUMAN_ATTENTION_REQUIRED=YES
 BASE_COMMIT=af46aa966bc3a826fe08e5a8fc896b1154fe1234
 BRANCH=cursor/agent-wake-triggers-discovery-12f1
 PR_NUMBER=369
-FINAL_REMOTE_HEAD=410495c31cf4753985fe76fabed4838a4231b33e
-FINAL_DIFF_HASH=68a0594c4bfff155a9648faf48b972036de85102e26a024afb60e952351ea090
-NOTE=FINAL_* above = pre-annotation content tip (REQUEST_CHANGES_1 repair). Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet.
+FINAL_REMOTE_HEAD=PENDING_FILL
+FINAL_DIFF_HASH=PENDING_FILL
 PRODUCTION_CODE_CHANGES=0
 AUTHORITY_EXPANSION=NO
 HOURLY_UNATTENDED_POLLING=OFF
@@ -28,531 +27,144 @@ ARBITRARY_POWERSHELL_ADDED=NO
 AUTO_MERGE_ADDED=NO
 MERGED=NO
 PRE_ITEM8_INTAKE_WAKES=NO
+TENANT_BIND_IN_DURABLE_MARKER=YES
+RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
+CLAIM_FENCED_RESULT_PUBLICATION=YES
+SATURATION_RECOVERY_TRIGGER_DEFINED=YES
+LOST_WAKE_CRASH_WINDOW_CLOSED=YES
 CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 ```
 
 **Mode:** MAXIMUM-DETAIL / FIRST-PASS-COMPLETE ENGINEERING DISCOVERY  
 **Scope:** Discovery docs only. No production JS/TS/PowerShell/schema/config changes.  
-**Repair:** OpenAI `REQUEST_CHANGES_1` — delivery boundaries hardened below. Prior tip `f99b974…` is **not** an approval.
+**Repairs:** OpenAI `REQUEST_CHANGES_1` + `REQUEST_CHANGES_2`. Prior tips are **not** approvals.
 
 ---
 
 ## A. WHAT CAN CURRENTLY WAKE OR START RICK?
 
-No dedicated Item #8 wake-trigger module exists at `af46aa9`. Existing initiation surfaces:
+No dedicated Item #8 wake-trigger module at `af46aa9`.
 
-### A1. Dev orchestrator automation loop (primary live “wake” path)
-
-| Symbol | File | Process | Durable | Initiator | Restart | Dup | Immediate exec |
-|---|---|---|---|---|---|---|---|
-| `recordWake` / `loadLastWake` | `src/lib/rick-dev-orchestrator/wake-ledger.ts` | Hermes/Node | YES — `.hermes/development/WAKE_LEDGER.jsonl` + `LAST_WAKE.json` | any caller | YES | YES — 120s idempotency window | record only |
-| `runAutomationLoop` | `src/lib/rick-dev-orchestrator/automation-loop.ts` | Cursor Automation / CLI | YES | Cursor Automation, `npm run` CLI | YES | suppress spawn via policy | YES if work decided |
-| `main` | `scripts/rick-dev-orchestrator-automation.ts` | Node oneshot | via loop | human/npm/`dev-orchestrator:wake` | oneshot | YES | YES |
-| `decideResumeAction` | `…/resume-engine.ts` | inside loop | reads durable | wake | N/A | N/A | decision |
-| `decideCursorSpawn` | `…/cursor-spawn-policy.ts` | inside loop | no | wake | N/A | dup → no new spawn | decision |
-| `tryWakeAutoApproval` / `trySafeAutoProgression` | `…/safe-progression.ts` | inside loop | YES | wake | YES | gated | may approve+start **ordinary** only |
-| `runOrchestrator` | `…/stage-runner.ts` | CLI | YES | `dev-orchestrator:run` | YES | YES | approved work |
-| `advanceAfterPass` | `src/lib/rick-development-supervisor/continuous-controller.ts` | Node post-merge/CLI | YES — `AUTONOMOUS_CONTROLLER.json` | event: PASS closeout | YES | `duplicateKeys` | auto-start ordinary only |
-
-`WakeReason` enum (`wake-ledger.ts`): `SCHEDULED|MANUAL_CLI|CURSOR_AUTOMATION|POST_MERGE|QUOTA_RESUME|APPROVAL_CONSUME|REVIEW_RESUME|SOAK|ACCEPTANCE_FIXTURE|UNKNOWN`.
-
-### A2. Night Shift (event-driven; hourly OFF; restart triggers DISARMED)
+### A1. Dev orchestrator (live “wake” path — NOT Slice-1 owner)
 
 | Symbol | File | Notes |
 |---|---|---|
-| `startTask` / `completeTask` / `advanceOnEvent` / `reconcileActiveSession` | `src/lib/rick-night-shift/session-controller.ts` | durable session; lease/fingerprint |
-| `bootResumeNightShiftFromDurableState` | `src/lib/rick-night-shift/status.ts` + `scripts/rick-night-shift-boot-resume.ts` | human/CLI oneshot; **no daemon relaunch** |
-| `claimContinuationTrigger` + inventory | `src/lib/rick-night-shift/continuation-trigger.ts` | receipts; **all restart mechanisms `armed: false`** |
+| `recordWake` / `loadLastWake` | `src/lib/rick-dev-orchestrator/wake-ledger.ts` | WAKE_LEDGER.jsonl + LAST_WAKE.json; 120s idempotency |
+| `runAutomationLoop` | `…/automation-loop.ts` | Cursor Automation / CLI oneshot |
+| `main` | `scripts/rick-dev-orchestrator-automation.ts` | CLI entry |
+| `decideResumeAction` / `decideCursorSpawn` | resume-engine / cursor-spawn-policy | decisions inside loop |
+| `tryWakeAutoApproval` / `trySafeAutoProgression` | safe-progression.ts | ordinary only |
+| `advanceAfterPass` | continuous-controller.ts | AUTONOMOUS_CONTROLLER.json |
 
-### A3. Control Center HTTP (request/response — not a wake daemon)
+### A2. Night Shift
 
-| Path | Symbols | Durable | Notes |
-|---|---|---|---|
-| `POST /api/chat` | `server.js`, `sendRickChat`, `claimOrGetChatRequest` | YES `chat_requests` | human; claim once; immediate route |
-| `GET /api/chat/request/:id` | client `pollUntilTerminal` | read | **observation only** — no re-exec |
-| `POST /api/chat/session-open` | Stage 1 READ-ONLY probes | YES | cooldown; no agent loop |
-| local-actions / local-diagnostics | `executeLocalAction`, `invokeLocalDiagnosticTool` | audit | wall-bound; Decision D NOT_AUTHORIZED |
-| tasks / inbox / transitions | `createTask`, `transitionTask`, task-command | YES | human status lifecycle; no unrestricted shell |
-| opportunity intake | `createOpportunityIntake` | YES JSON store | **data only — NO agent wake today** |
-| opportunity scan/task/disposition | `runOpportunityScan`, `createTaskFromOpportunity`, `setOpportunityDisposition` | YES | **forbidden as automatic wake side effects** |
-| approvals | `recordApprovalDecision`, `approveBound` | YES | decision/mark; orchestrator wake separate |
+`session-controller.ts`, `bootResumeNightShiftFromDurableState`, `claimContinuationTrigger` — restart adapters **`armed: false`**. Do not arm for Item #8.
 
-`control-center/server.js` has **no** `setInterval`/`cron` agent spawn. Boot today (`server.js:169-172`): `loadEnvFile` → `runMigrations` → `reconcileStaleRunningChatRequests` → `insertSystemEvent("BOOT",…)`. Browser `public/live-refresh.js` 20s polls `/api/live` (JSON read only).
+### A3. Control Center HTTP
+
+| Path | Symbols | Notes |
+|---|---|---|
+| `POST /api/chat` | `claimOrGetChatRequest` | claim lifecycle analog |
+| opportunity intake | `createOpportunityIntake` | **data only today — no wake** |
+| scan / task create | `runOpportunityScan`, `createTaskFromOpportunity` | **forbidden as wake side effects** |
+| Boot | `server.js:169-172` | migrations + `reconcileStaleRunningChatRequests` only |
+
+No CC `setInterval` agent spawn. `HOURLY_UNATTENDED_POLLING=OFF`.
 
 ### A4–A6
 
-Scout/control-deck schedulers = library/smoke only. Electron `startBackend` → WSL CC HTTP only. `HOURLY_UNATTENDED_POLLING=OFF`. Intake → agent wake: **NO**. Night Shift restart triggers: **DISARMED**.
+Scout/control-deck schedulers = smoke only. Electron `startBackend` → WSL CC Node. No public webhook wake.
 
 ---
 
-## B. PROCESS / RUNTIME MAP
+## B. PROCESS / RUNTIME MAP + Slice-1 ownership
 
 ```
-Electron (startBackend → buildBackendStartCommand)
-  → WSL Control Center Node (server.js + {dataDir}/app.db + rickRoot()/.hermes)
-       → SQLite: tasks, chat_requests, audit_events, activity_events, approvals, …
-       → JSON: rick-opportunity.json (dual-writer with Hermes — Item #7 debt)
-       → local-actions / local-diagnostics (wall-bound)
-  → Hermes / Rick libs (src/lib/rick-*)
-       → .hermes/development/WAKE_LEDGER.jsonl + LAST_WAKE.json
-       → AUTONOMOUS_CONTROLLER.json
-       → Night Shift session + continuation (DISARMED restart adapters)
-       → runAutomationLoop (Cursor Automation / CLI oneshot) — NOT Slice-1 owner
+Electron startBackend → WSL Control Center Node (server.js + app.db + rickRoot/.hermes)
+  → mutateOpportunityStore: opportunity + Item8 wakeEvent (incl. tenantBindKey)
+  → project → wake_intents
+  → requestWakeDrain / requestWakeReconcile (coalesced one-shot microtasks)
+  → claim → in-memory evaluate → claim-fenced receipt+COMPLETE TX
 ```
-
-### Slice-1 ownership (REQUEST_CHANGES_1)
 
 | Role | Owner |
 |---|---|
-| Produce trigger | CC HTTP `POST /opportunities/intake` + `createOpportunityIntake` |
-| Persist producer marker | **same** `mutateOpportunityStore` mutation as opportunity create |
-| Persist wake intent (projection) | CC SQLite `wake_intents` via route/projection helper |
-| Observe/consume / initiate wake | **Control Center Node** `requestWakeDrain` → `drainWakeIntentsOnce` |
-| Agent evaluation | in-process `evaluateOpportunityIntakeWake` (new; authority NONE) |
-| Record completion | `wake_evaluation_results` + conditional wake state UPDATE + audit |
+| Produce + durable marker | `createOpportunityIntake` with opaque `wakeContext.tenantBindKey` from route |
+| Persist wake intent | CC SQLite projection / reconcile copies marker fields |
+| Consume / drain | **Control Center Node** — not CLI, not Cursor Cloud |
+| Evaluation | in-process `evaluateOpportunityIntakeWake` (authority NONE) |
+| Finalize | claim-fenced INSERT receipt + COMPLETE in one TX |
 
-**CURSOR_CLOUD_REQUIRED=NO** for local wake delivery.
-
----
-
-## C. SEARCH RESULTS (concepts)
-
-| Concept | Where | Item #8 relevance |
-|---|---|---|
-| wake / WakeReason / recordWake | `wake-ledger.ts`, `automation-loop.ts` | orchestrator pattern; not CC Slice-1 owner |
-| continuation / claimContinuationTrigger | Night Shift | pattern; DISARMED — do not arm |
-| chat_requests claim lifecycle | `chat-request-lifecycle.js`, mig 008 | **strongest CC SQLite analog** (`BEGIN IMMEDIATE`) |
-| activity_events / audit_events | `activity.js`, `audit.js` | provenance; not claim queues |
-| setInterval | live-refresh (browser), schedulers | **forbidden** as Item #8 delivery |
-| opportunity intake | `opportunity-engine.js` | producer; no wake today |
-| assessCandidateFromResearch | `src/lib/rick-opportunity/assessment.ts` | research-run dependent; **not** Slice-1 wake target |
-
-No in-repo `wake_intents` table, no CC outbox consumer daemon, no public webhook wake endpoint, no `setImmediate`/`requestWakeDrain` in CC today.
+`CURSOR_CLOUD_REQUIRED=NO`.
 
 ---
 
-## D. DURABLE EVENT MECHANISMS (reuse ranking)
+## C–D. SEARCH + DURABLE MECHANISMS
 
-| Candidate | Semantics | Reuse |
-|---|---|---|
-| `chat_requests` | idempotent claim lifecycle | **preferred schema/fencing analog** |
-| Night Shift lease/continuation | lease + claim receipts | pattern only; do not arm |
-| WAKE_LEDGER.jsonl | orchestrator wakes | NOT Slice-1 product path |
-| `activity_events` / `audit_events` | append | provenance only |
-| `rick-opportunity.json` | mutable dual-writer | **NO as outbox**; YES as **immutable producer marker host** |
-| receipts | verify | NO as queue |
+Reuse: `chat_requests` + `BEGIN IMMEDIATE` claim culture; Night Shift lease pattern (do not arm); audit/activity for provenance.
 
-**Preference:** opportunity JSON hosts immutable Item #8 `intake.wakeEvent` marker; CC SQLite `wake_intents` is delivery/claim projection; `wake_evaluation_results` is idempotent receipt.
+**Preference:** JSON hosts immutable Item #8 marker (recovery source of truth for eventId + tenantBindKey + targetKey); SQLite `wake_intents` = delivery/claim; `wake_evaluation_results` = claim-fenced receipt.
+
+Do **not** use opportunity JSON as outbox alone; do **not** store wake queue only in process memory.
 
 ---
 
-## E. WHAT “WAKE” SHOULD MEAN
+## E. WHAT “WAKE” MEANS
 
 ```
-EVENT (trusted internal state transition)
-  → PRODUCER MARKER (atomic with resource, authority-neutral)
-  → WAKE INTENT projection (durable, authority-neutral)
-  → BOUNDED AGENT EVALUATION (registered target only)
-  → EXISTING AUTHORITY / APPROVAL / SAFETY GATES
-  → OPTIONAL ACTION only if already authorized by those gates
+EVENT → PRODUCER MARKER (atomic with resource; includes tenantBindKey)
+  → WAKE INTENT projection
+  → BOUNDED EVALUATION (registered target)
+  → EXISTING AUTHORITY / APPROVAL GATES
+  → OPTIONAL ACTION only if already authorized
 ```
 
-**Wake ≠** approval, BOG open, Decision D, spend, publish, merge, shell, policy change, or execution grant.
+Wake ≠ approval / BOG / Decision D / spend / publish / merge / shell.
 
 ---
 
-## F. EVENT SOURCE TRUST MODEL
+## F. EVENT SOURCE TRUST
 
-| Source | Class | Why |
-|---|---|---|
-| CC opportunity intake create (Item #8 marker) | TRUSTED_INTERNAL / AUTHORITY_NEUTRAL | Human form; durable; no exec |
-| Pre-Item #8 opportunity without marker | NOT_SUITABLE_FOR_ITEM8 wake | Must not auto-wake historical intakes |
-| CC task / approval transitions | TRUSTED — later slices | Out of Slice-1 |
-| Chat / Discord / public webhook / model “wake me” | NOT_SUITABLE / FORBIDDEN | Untrusted / external |
+| Source | Class |
+|---|---|
+| Item #8 marker intake | TRUSTED_INTERNAL / AUTHORITY_NEUTRAL |
+| Pre-Item #8 without marker | NOT awakened |
+| Chat / Discord / webhook / model “wake me” | NOT_SUITABLE / FORBIDDEN |
 
 ---
 
-## G. MINIMUM ITEM #8 TRIGGER SET
+## G. MINIMUM TRIGGER SET
 
 | Field | Value |
 |---|---|
 | EVENT_NAME | `OPPORTUNITY_INTAKE_CREATED` |
-| PRODUCER | `createOpportunityIntake` writes marker; route projects + signals drain |
-| CONSUMER | **Control Center Node** `drainWakeIntentsOnce` |
-| PAYLOAD | `{ opportunityId, eventId, stage, researchStatus, createdAt }` — DATA only |
-| DURABILITY | marker in JSON + row in `wake_intents` |
+| PRODUCER | intake + durable marker (tenantBindKey inside marker) |
+| CONSUMER | CC Node `drainWakeIntentsOnce` |
 | DEDUPE_KEY | `OPPORTUNITY_INTAKE_CREATED:opportunity:{id}` |
-| AUTHORITY | **NONE** |
+| AUTHORITY | NONE |
 | EXPECTED_AGENT | `cc.wake.opportunity_intake_evaluator.v1` |
-| EXPECTED_RESULT | evaluation receipt + COMPLETED |
-| FORBIDDEN_RESULT | auto research, task create, spend, publish, shell, BOG/Decision D, storm |
+| FORBIDDEN | scan, task create, spend, publish, shell, BOG/D, storm |
 
 ---
 
-## H–L. DELIVERY / DEDUPE / CONCURRENCY / BACKPRESSURE / RESTART
+## H. DELIVERY SEMANTICS (RC2 wording)
 
-See REQUEST_CHANGES_1 sections below (Blockers A–C, F–I) for hardened contracts.
+```
+DELIVERY_SEMANTICS=
+durable eventual delivery under bounded event-driven reconciliation,
+subject to queue capacity and available future reconciliation events;
+at-least-once wake delivery + effectively-once evaluation result publication
+via stable event/dedupe identity + claim-token fencing + claim-fenced result transaction
++ durable Item8 marker reconciliation
+```
 
-**Contract:** at-least-once delivery + effectively-once evaluation via UNIQUE dedupe + claim_token fencing + `wake_evaluation_results` PK.
-
-Ephemeral in-memory-only wakes are **not** acceptable for Slice-1.
+Not exactly-once transport. Not “immediate guaranteed delivery.”
 
 ---
 
-## M. AGENT ROUTING
+## I–K. DEDUPE / CONCURRENCY / BACKPRESSURE
 
-```
-trigger event_type → code-constant registry target_key
-  OPPORTUNITY_INTAKE_CREATED → cc.wake.opportunity_intake_evaluator.v1
-```
-
-Forbidden: model selects executable/argv/shell; user intake text selects target.
-
-Existing registries (`listPermanentAgents`, workers router) are **not** required for Slice-1; use a tiny wake-target registry map in `wake-intents.js`.
-
----
-
-## N. AUTHORITY BOUNDARY
-
-| Layer | Authority |
-|---|---|
-| TRIGGER | Human-bound authenticated CC intake |
-| WAKE | **NONE** |
-| AGENT EVALUATION | **NONE** — read + receipt only |
-| ACTION | Existing gates only |
-| APPROVAL REQUIRED | Unchanged |
-
-Walls must remain CLOSED / NOT_AUTHORIZED / OFF.
-
----
-
-## O. AUDIT / PROVENANCE
-
-Lifecycle events (examples): `WAKE_MARKER_WRITTEN`, `WAKE_PROJECTED`, `WAKE_PROJECTION_SATURATED`, `WAKE_COALESCED`, `WAKE_CLAIMED`, `WAKE_STARTED`, `WAKE_COMPLETED`, `WAKE_FAILED`, `WAKE_STALE`, `WAKE_CLAIM_LOST`, `WAKE_RECONCILE_PASS`, `WAKE_RECONCILE_BACKLOG`, `WAKE_DELIVERY_DEGRADED`.
-
-Traceability: why / what event / resource / process / when / agent / authority NONE / outcome / any action=no.
-
----
-
-## P. USER VISIBILITY
-
-Slice-1: existing audit/activity adequate. Optional later: pending wakes / last wake reason. No UI in discovery.
-
----
-
-## Q. SECURITY
-
-Trigger spoofing blocked by authenticated CC producer only. Payload DATA. Reject unknown type/target/malformed/oversized. Tenant exact match. No public webhook. Intake text ≠ target/authority. Replay → UNIQUE dedupe + receipt.
-
----
-
-## R. TENANT / DATA BOUNDARIES
-
-See Blocker E. Carry `tenant_bind_key` on wake intent + receipt + audit. Opportunity JSON may remain unbound in Slice-1; wake path must still fence.
-
----
-
-## S / J-expanded. TEST DESIGN
-
-See Blocker J (29 deterministic future tests).
-
----
-
-## T. FILE / FUNCTION INVENTORY (future implementation)
-
-| PATH | SYMBOL | CURRENT | PROPOSED ITEM8 | RISK |
-|---|---|---|---|---|
-| `control-center/lib/opportunity-engine.js` | `createOpportunityIntake` / `mutateOpportunityStore` | durable intake | write immutable `intake.wakeEvent` marker on create | MED |
-| `control-center/server.js` | `POST /opportunities/intake` | create + audit | after create: project + `requestWakeDrain`; boot: reconcile+drain once | MED |
-| `control-center/lib/wake-intents.js` | **NEW** enqueue/claim/complete/reconcile/drain | — | claim fencing + projection | MED |
-| `control-center/lib/wake-opportunity-evaluator.js` | **NEW** `evaluateOpportunityIntakeWake` | — | authority NONE eval | MED |
-| `control-center/migrations/index.js` | migrations | schema | add `wake_intents` + `wake_evaluation_results` | MED |
-| `control-center/lib/chat-request-lifecycle.js` | claim patterns | chat | **reuse pattern only** — do not overload | LOW |
-| `control-center/lib/c5-tenant-context.js` / `tenantBindKeyFromOpts` | bind | C5 | supply bind key at projection | LOW |
-| `control-center/lib/audit.js` / `activity.js` | writeAudit / recordActivity | provenance | wake lifecycle events | LOW |
-
-**SHOULD NOT modify:** BOG/Decision D walls, local-actions authority, Night Shift arming, opportunity dual-writer custom lock revival, Items #4/#9/#10/#11, Hermes `assessCandidateFromResearch` as wake target.
-
----
-
-## U. SCHEMA / MIGRATION ANALYSIS
-
-New tables justified (implementation later — **no migration in this PR**):
-
-### `wake_intents`
-
-| Field | Why retained |
-|---|---|
-| id | PK |
-| event_id | = marker.eventId; links receipt |
-| event_type | typed trigger |
-| resource_type, resource_id | opportunity identity |
-| dedupe_key | UNIQUE coalesce |
-| payload | bounded DATA |
-| tenant_bind_key | C5 fence |
-| target_key | registered evaluator |
-| state | PENDING\|CLAIMED\|COMPLETED\|FAILED\|STALE |
-| attempt_count | reclaim / max attempts |
-| claim_token, claim_expires_at | fencing |
-| coalesce_count | duplicate producer counter (not a state) |
-| created_at, claimed_at, completed_at | provenance |
-| last_error, result_ref | failure + receipt id |
-
-### `wake_evaluation_results`
-
-| Field | Why |
-|---|---|
-| event_id PK | idempotent evaluation boundary |
-| wake_intent_id, result_json, completed_at, tenant_bind_key | receipt |
-
----
-
-## V. DEPENDENCY ANALYSIS
-
-**ZERO** new third-party dependencies. Use existing `better-sqlite3` / CC db helpers.
-
----
-
-## W. RECOMMENDED IMPLEMENTATION SHAPE
-
-```
-HARD REQUIREMENTS:
-  - Item8 immutable producer marker atomic with opportunity JSON create
-  - CC SQLite wake_intents projection + claim_token fencing
-  - Control Center Node owns drain (setImmediate one-shot + startup once)
-  - EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO → new eval-only in-process target
-  - WAKE_AUTHORITY=NONE; walls unchanged; no polling/timer/daemon
-  - PRE_ITEM8 intakes never wake
-
-RECOMMENDED DESIGN: marker + projector + in-process drain + fence + receipt
-
-OPTIONAL FUTURE: UI, more triggers, LLM-assisted eval (separate authority review)
-
-FORBIDDEN SHORTCUTS: setInterval/hourly/busy loop; shell/PowerShell; auto-merge;
-  public webhook; wake=execute; custom FS lock; second opportunity store;
-  Cursor Cloud as required local consumer; mutate old intakes to add markers
-```
-
-`ARCHITECTURE_DECISION_READY` (hardened).
-
----
-
-## X. IMPLEMENTATION PHASE PLAN
-
-| Slice | Content |
-|---|---|
-| A | Schema + wake-intents claim/fence/receipt APIs + tests |
-| B | Marker in `createOpportunityIntake` + route projection + `requestWakeDrain` |
-| C | Startup reconcileOnce + drainOnce + evaluator v1 (no LLM) |
-| D | Provenance + crash/recovery proofs |
-| E | Optional CC visibility |
-
-First implementation PR: **A+B+C** one end-to-end path.
-
----
-
-## Y. CROSS-PROCESS OPPORTUNITY STORE vs PRODUCER/OUTBOX
-
-```
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=
-PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
-```
-
-**Different problem** from:
-
-```
-PRODUCER_TO_WAKE_OUTBOX_ATOMICITY=
-SOLVED_BY_DESIGN via immutable Item8 marker + SQLite projection + bounded reconcile
-```
-
-Leaving lock debt alone does **not** close the producer/outbox crash window; the marker strategy does. Do not revive custom filesystem locking.
-
----
-
-## Z. NO PRODUCTION IMPLEMENTATION
-
-```
-PRODUCTION_CODE_CHANGES=0
-```
-
-This PR contains only: this handoff + `openai.md`.
-
----
-
-# REQUEST_CHANGES_1 — BLOCKER RESOLUTIONS
-
-## Blocker A — PRODUCER → WAKE-INTENT ATOMICITY
-
-### Crash window
-
-```
-T0 POST /opportunities/intake
-T1 opportunity JSON durable save succeeds (with Item8 marker)
-T2 process crashes BEFORE wake_intents INSERT
-→ opportunity exists; wake intent missing; no polling → without reconcile, agent never wakes
-```
-
-### Solution (not pretend-atomic across stores)
-
-1. In the **same** `mutateOpportunityStore` mutator that pushes the new project, write:
-
-```
-intake.wakeEvent = {
-  schemaVersion: 1,
-  item8WakeEnabled: true,
-  eventId: <stable uuid>,
-  eventType: "OPPORTUNITY_INTAKE_CREATED",
-  createdAt: <ISO>
-}
-```
-
-2. After JSON save returns success: project marker → `wake_intents` (`INSERT OR IGNORE` by `dedupe_key`).
-3. Signal `requestWakeDrain()`.
-4. If crash before projection: marker remains; `reconcileItem8WakeMarkersOnce` reconstructs PENDING intent.
-5. **Never remove** marker after processing (immutable provenance).
-6. Records **without** marker = `PRE_ITEM8_INTAKE` → never awakened; do not mutate old records.
-
-`LOST_WAKE_CRASH_WINDOW_CLOSED=YES` (via marker+reconcile, not cross-store single TX).
-
-Rejected alternatives: filesystem locks; polling timer; second opportunity store; silent best-effort with no reconcile.
-
----
-
-## Blocker B — WHAT ACTUALLY STARTS THE CONSUMER?
-
-### Normal path after INSERT commits
-
-| Field | Value |
-|---|---|
-| PROCESS | Control Center Node (`control-center/server.js`) |
-| FUNCTION | `requestWakeDrain()` schedules `drainWakeIntentsOnce()` via `setImmediate` or `queueMicrotask` (one shot) |
-| CALLER | projection helper invoked from `POST /opportunities/intake` after successful enqueue |
-| PACKAGE/RUNTIME | Node already launched by Electron `startBackend` / `start-control-center.ps1` |
-| SYNC OR ASYNC | async one-shot after projection (may continue after HTTP response) |
-| FAILURE BEHAVIOR | log/audit; marker+intent remain; startup reconcile+drain recovers |
-
-### Startup recovery (exactly one recovery pass — not a scheduler)
-
-```
-runMigrations()
-reconcileStaleRunningChatRequests()          // existing
-reconcileItem8WakeMarkersOnce()              // NEW — bounded
-drainWakeIntentsOnce()                       // NEW — once
-server.listen(...)
-```
-
-No setInterval. No cron. No hourly. No generic shell. No arbitrary argv. No Cursor Cloud dependency.
-
-**Why CC Node:** it is the process already resident when the user runs Control Center; it already owns opportunity intake HTTP and `app.db`; packaging already WSL+Electron.
-
----
-
-## Blocker C — LEASE / CLAIM FENCING
-
-```
-claim_token TEXT
-claim_expires_at TEXT
-```
-
-### Claim / reclaim
-
-```
-BEGIN IMMEDIATE;
-  -- select eligible: PENDING OR (CLAIMED AND claim_expires_at < now AND attempt_count < MAX)
-  UPDATE wake_intents
-    SET state='CLAIMED',
-        claim_token=<new opaque>,
-        claim_expires_at=<now+LEASE>,
-        claimed_at=<now>,
-        attempt_count=attempt_count+1
-    WHERE id=? AND (...eligibility...);
-COMMIT;
-```
-
-### Complete / fail / extend
-
-```
-UPDATE ... SET state='COMPLETED'|..., result_ref=...
- WHERE id=? AND state='CLAIMED' AND claim_token=?;
-```
-
-Rows changed = 0 → `CLAIM_LOST` — stale Worker A must not overwrite Worker B.
-
-Reclaim requires expired lease, atomically installs **new** claim_token, increments attempt_count, preserves provenance.
-
-Interleaving Worker A slow → lease expire → Worker B completes → Worker A COMPLETED with old token: **REJECTED**.
-
----
-
-## Blocker D — EXACT WAKE TARGET
-
-```
-EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO
-WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
-WAKE_TARGET_AUTHORITY=NONE
-```
-
-### Evidence
-
-- `createOpportunityIntake` — data only; no eval.
-- `runOpportunityScan` / `createTaskFromOpportunity` — **forbidden** wake side effects.
-- `setOpportunityDisposition` — human disposition; not auto-eval.
-- `assessCandidateFromResearch` — requires `ResearchRun` + candidates; not intake IDEA_ONLY; not registered CC wake target.
-- No symbol `opportunity_evaluator` / `opportunity_intake_evaluator` in repo.
-
-### Smallest future evaluator
-
-| Field | Value |
-|---|---|
-| PATH | `control-center/lib/wake-opportunity-evaluator.js` |
-| SYMBOL | `evaluateOpportunityIntakeWake` |
-| PROCESS | Control Center Node in-process |
-| INPUT | claimed intent + claim_token |
-| OUTPUT | `wake_evaluation_results` + audit |
-| READS | opportunity id, description/seedQuestion, intake metadata, researchStatus, disposition |
-| WRITES | evaluation receipt + audit/activity **only** |
-| NETWORK | NO |
-| MODEL_CALL | NO (Slice-1) |
-| SIDE_EFFECTS | must not call scan/task create/spend/publish/shell/BOG/Decision D; must not mutate opportunity stages |
-
-**Evaluation means:** produce a bounded, local, deterministic assessment/recommendation text from already-stored intake fields (e.g. “IDEA_ONLY; priority=X; awaiting human review”) and persist as receipt. Intake text remains DATA.
-
----
-
-## Blocker E — TENANT BINDING (concrete)
-
-### Today (source)
-
-```
-bindCcRequestTenant (c5-tenant-context.js)
-  → requireAuth sets req.rickC5
-  → POST /opportunities/intake
-  → createOpportunityIntake({ description, title, ... })  // NO tenant args
-  → writeAudit({ ..., tenantContext: c5Context(req), allowLegacyUnbound: c5AllowLegacy(req) })
-```
-
-`tenantBindKeyFromOpts` (`chat-request-lifecycle.js:118`) formats `${binding}:${tenantId}`.
-
-### Item #8 placement
-
-**Prefer B:** projection at authenticated HTTP / service layer after engine returns.
-
-| Step | Binding |
-|---|---|
-| Marker write in engine | no HTTP/tenant dependency |
-| `projectWakeIntent(marker, { tenantBindKey })` | from `tenantBindKeyFromOpts(c5Opts(req))` |
-| claim / evaluate / receipt | exact match on `tenant_bind_key` |
-
-| Mode | Missing bind |
-|---|---|
-| SINGLE_OPERATOR | `LEGACY_UNBOUND:` allowed |
-| MULTI_TENANT_ENFORCEMENT | **FAIL CLOSED** — do not coerce to `""` |
-
-Direct internal callers without sealed tenant: SO → explicit LEGACY_UNBOUND policy; MULTI → reject.
-
----
-
-## Blocker F — BACKPRESSURE FAILURE SEMANTICS
+Dedupe: UNIQUE `dedupe_key`. Fencing: `claim_token` + `claim_expires_at`. Slice-1 concurrency: `MAX_ACTIVE=1`.
 
 ```
 MAX_PENDING=100
@@ -563,215 +175,391 @@ MAX_PAYLOAD_BYTES=8192
 MAX_RECONCILE_PER_PASS=50
 ```
 
-**Opportunity save succeeds; wake queue at capacity:**
-
-- Do **not** fail/rollback the human opportunity.
-- Marker remains durable (`item8WakeEnabled`).
-- Projection returns `QUEUE_SATURATED`; audit `WAKE_DELIVERY_DEGRADED`.
-- Bounded reconcile later recovers when depth allows.
-- No unbounded retry loop / event storm.
-
-Oversized payload / malformed marker: fail closed on projection (opportunity may still exist with bad marker → reconcile rejects + audits; human opportunity not destroyed).
+Saturated: keep opportunity + marker; `QUEUE_SATURATED` / `WAKE_DELIVERY_DEGRADED`; later capacity → event-driven `requestWakeReconcile` (see RC2 Blocker 3).
 
 ---
 
-## Blocker G — RECONCILIATION BOUNDS
+## L. RESTART / RECOVERY
 
-```
-WHEN:
-  1) once on CC startup (after migrations)
-  2) optionally once immediately after a producer projection failure
-NEVER: setInterval / cron / hourly / startup busy loop
-
-WHAT:
-  scan opportunity store for intake.wakeEvent.item8WakeEnabled===true
-  AND eventType===OPPORTUNITY_INTAKE_CREATED
-  AND no wake_intents row for dedupe_key
-  INSERT OR IGNORE (bounded ≤ MAX_RECONCILE_PER_PASS)
-
-IF more eligible than pass limit:
-  audit WAKE_RECONCILE_BACKLOG
-  stop pass
-  next startup (or next explicit post-failure reconcile) continues
-  NO infinite loop
-```
-
-Pre-Item8 records without marker: ignored.
+CC / Electron / WSL restart: markers in JSON + rows in `app.db` survive. Startup: `reconcileItem8WakeMarkersOnce` → `drainWakeIntentsOnce` (once each, not timers).
 
 ---
 
-## Blocker H — CLAIM STATE MACHINE
+## M. ROUTING
 
-### Legal
-
-```
-PENDING → CLAIMED
-CLAIMED → COMPLETED
-CLAIMED → FAILED
-CLAIMED (lease expired, attempts < MAX) → CLAIMED (new token, attempt++)
-PENDING|CLAIMED → STALE (resource validation fails)
-duplicate producer → same row + coalesce_count++  (not a new state)
-```
-
-### Illegal (FORBIDDEN)
-
-```
-COMPLETED → CLAIMED
-STALE → CLAIMED
-FAILED (attempt_count >= MAX_ATTEMPTS) → CLAIMED
-COMPLETED → FAILED
-any transition with wrong claim_token
-```
-
-`COALESCED` is a **counter / audit event**, not a terminal state.
+`OPPORTUNITY_INTAKE_CREATED` → code-constant `targetKey` written into marker at produce time → registry validates on claim. User text cannot select target.
 
 ---
 
-## Blocker I — IDEMPOTENT EVALUATION RESULT
+## N. AUTHORITY
 
-```
-wake_evaluation_results.event_id PRIMARY KEY = marker.eventId
-```
-
-Flow:
-
-1. Claim intent.
-2. SELECT receipt by event_id.
-3. If present → conditional COMPLETE wake with `result_ref`; skip re-eval.
-4. Else evaluate → INSERT receipt → conditional COMPLETE with claim_token.
-
-Crash after result INSERT / before wake ACK: next claimant sees receipt → effectively-once. No model memory. No activity-log parsing.
-
-Slice-1 evaluator has **no harmful side effects** beyond receipt+audit.
+TRIGGER=human-bound CC · WAKE=NONE · EVAL=NONE · ACTION=existing gates · APPROVAL unchanged. Walls CLOSED / NOT_AUTHORIZED / OFF.
 
 ---
 
-## Blocker J — EXPANDED CONCURRENCY TESTS (future implementation)
+## O–R. AUDIT / UI / SECURITY / TENANT
 
-1. JSON saved, die before wake_intent → restart reconcile → exactly one intent.  
-2. Double SQLite projection → UNIQUE dedupe → one wake.  
-3. Two consumers claim same PENDING → one valid claim_token.  
-4. A lease expires; B reclaims; A late COMPLETE with old token → rejected.  
-5. Completion persists; lost response; retry sees receipt; no second eval.  
-6. Die after claim before evaluator → lease recovery works.  
-7. Die after result before ACK → idempotent receipt.  
-8. Queue at capacity → opportunity durable; degraded wake honest.  
-9. Startup reconcile: no timer; bounded.  
-10. Pre-Item8 no marker → NOT awakened.  
-11. Item8 marker → recovered after restart.  
-12. Malformed marker → reject/fail closed.  
-13. Unknown target_key → rejected.  
-14. Stale claim_token cannot mutate.  
-15. COMPLETED cannot be reclaimed.  
-16. Tenant mismatch cannot claim/evaluate.  
-17. Missing required tenant bind → fail closed (MULTI).  
-18. User text cannot select wake target.  
-19. Evaluator cannot call forbidden actions.  
-20. No `runOpportunityScan` from wake.  
-21. No `createTaskFromOpportunity` from wake.  
-22. BOG CLOSED.  
-23. Decision D NOT_AUTHORIZED.  
-24. No spend.  
-25. No publish.  
-26. No arbitrary shell/PowerShell.  
-27. HOURLY_UNATTENDED_POLLING OFF.  
-28. tests=0 cannot PASS.  
-29. Items #4/#9/#10/#11 NOT STARTED.
+Lifecycle audits: MARKER_WRITTEN, PROJECTED, SATURATED, CLAIMED, COMPLETED, FAILED, STALE, CLAIM_LOST, RECONCILE_PASS, RECONCILE_BACKLOG, DELIVERY_DEGRADED, RESULT_PUBLISH_REJECTED.
+
+Slice-1 UI optional later. Security: no public webhook; payload DATA; reject unknown/malformed/oversized; exact tenant match.
+
+**Tenant (RC2):** bind is durable **inside** marker; reconciler copies exact value. See Blocker 1 below.
 
 ---
 
-## SEQUENCE DIAGRAMS
+## S. TESTS
 
-### NORMAL PATH
+RC1 matrix (29) + RC2 additions (tenant recovery, claim-fenced receipt, saturation event-driven) — see REQUEST_CHANGES_2 § tests.
+
+---
+
+## T. FUTURE FILE INVENTORY
+
+| PATH | PROPOSED CHANGE | RISK |
+|---|---|---|
+| `opportunity-engine.js` `createOpportunityIntake` | accept opaque `wakeContext.tenantBindKey`; write full marker atomically | MED |
+| `server.js` intake route | compute bind via `tenantBindKeyFromOpts(c5Opts(req))`; pass wakeContext; project; drain | MED |
+| `server.js` boot | reconcileOnce + drainOnce after migrations | MED |
+| **NEW** `wake-intents.js` | project/claim/fence/reconcile/drain/coalesce flags | MED |
+| **NEW** `wake-opportunity-evaluator.js` | in-memory eval only; no scan/task | MED |
+| migrations | `wake_intents` + `wake_evaluation_results` | MED |
+| audit/activity | lifecycle events | LOW |
+
+**Do not modify:** BOG/Decision D, local-actions walls, Night Shift arming, custom FS lock, Items #4/#9/#10/#11.
+
+Engine must **not** receive raw HTTP/session objects — only opaque validated bind string.
+
+---
+
+## U. SCHEMA (discovery only — no migration)
+
+### `wake_intents`
+
+id, event_id, event_type, resource_type, resource_id, dedupe_key (UNIQUE), payload, tenant_bind_key, target_key, state, attempt_count, claim_token, claim_expires_at, coalesce_count, created_at, claimed_at, completed_at, last_error, result_ref.
+
+### `wake_evaluation_results`
+
+event_id PK, wake_intent_id, result_json, completed_at, tenant_bind_key, target_key — inserted only inside claim-fenced TX.
+
+---
+
+## V–Y. DEPS / SHAPE / PHASES / DEBT
+
+Zero new deps. Hard requirements: marker with tenantBindKey; CC Node drain; claim-fenced result TX; coalesced reconcile on capacity; walls; PRE_ITEM8 never wakes. Slices A schema/fence → B marker+project → C reconcile+drain+evaluator → D proofs → E optional UI.
+
+```
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=
+PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+```
+
+≠ `PRODUCER_TO_WAKE_OUTBOX_ATOMICITY` (closed by marker+tenant+reconcile). Do not revive FS locks.
+
+---
+
+## Z. NO PRODUCTION IMPLEMENTATION
+
+`PRODUCTION_CODE_CHANGES=0` — this PR: handoff + `openai.md` only.
+
+---
+
+# REQUEST_CHANGES_1 — RETAINED (summary)
+
+- **Consumer owner:** Control Center Node; `requestWakeDrain` → one-shot `setImmediate`/`queueMicrotask`; startup reconcile+drain once; no Cursor Cloud.
+- **Marker + projection:** Item8 `intake.wakeEvent`; SQLite delivery; PRE_ITEM8 never wakes; marker immutable.
+- **Claim fencing:** `claim_token` + `claim_expires_at`; conditional UPDATEs; stale → CLAIM_LOST.
+- **Evaluator:** `EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO`; future `cc.wake.opportunity_intake_evaluator.v1`; no LLM/network/scan/task in Slice-1.
+- **State machine:** PENDING→CLAIMED→COMPLETED|FAILED; expired reclaim with new token; STALE; COALESCED=counter not state; illegal COMPLETED→CLAIMED etc.
+
+---
+
+# REQUEST_CHANGES_2 — BLOCKER RESOLUTIONS
+
+## Blocker 1 — TENANT BIND IN DURABLE MARKER
+
+### Gap in RC1
+
+```
+T0 authenticated request has correct tenant
+T1 opportunity JSON + wakeEvent durable (WITHOUT tenantBindKey)
+T2 crash before SQLite projection
+→ restart reconcile cannot reconstruct tenant (HTTP gone)
+```
+
+That contradicted `LOST_WAKE_CRASH_WINDOW_CLOSED` + `TENANT_BINDING_DEFINED`.
+
+### Required property
+
+Every field needed to reconstruct the wake intent after the producer/outbox crash window is durable in the **same** resource mutation as the producer marker. Reconciler never invents or guesses tenant identity.
+
+### Revised design
+
+```
+HTTP requireAuth
+  → bindCcRequestTenant (c5-tenant-context.js)
+  → tenantBindKeyFromOpts(c5Opts(req))     // trusted opaque ONLY
+  → createOpportunityIntake({
+       description, title, source, notes, category, priority,  // form DATA
+       wakeContext: { tenantBindKey }                          // NOT from form
+     })
+  → MULTI: missing/invalid bind → FAIL CLOSED before mutate
+  → SINGLE_OPERATOR: LEGACY_UNBOUND: allowed (proven C5 policy)
+  → mutateOpportunityStore ONE mutation:
+       project + intake.wakeEvent = {
+         schemaVersion: 1,
+         item8WakeEnabled: true,
+         eventId,
+         eventType: "OPPORTUNITY_INTAKE_CREATED",
+         targetKey: "cc.wake.opportunity_intake_evaluator.v1",  // code constant
+         tenantBindKey,   // copy of trusted opaque bind
+         createdAt
+       }
+  → after save: projectWakeIntent copies marker.tenantBindKey → wake_intents.tenant_bind_key
+  → claim / evaluate / receipt / audit all carry same bind
+```
+
+| Must not | |
+|---|---|
+| Put raw HTTP/session into opportunity-engine | |
+| Let form fields / intake text choose tenantBindKey or targetKey | |
+| Reconciler replace bind with `""` or current caller tenant | |
+| Mutate old intakes to add markers | |
+
+**Restart:** `reconcileItem8WakeMarkersOnce` reads marker → INSERT OR IGNORE with **exact** `wakeEvent.tenantBindKey`. Wrong/mutated marker bind → fail closed + audit.
+
+```
+TENANT_BIND_IN_DURABLE_MARKER=YES
+RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
+MULTI_TENANT_MISSING_BIND_FAIL_CLOSED=YES
+LOST_WAKE_CRASH_WINDOW_CLOSED=YES
+TENANT_BINDING_DEFINED=YES
+```
+
+### Added tests
+
+1. Marker saved; SQLite never inserted; HTTP gone; restart reconcile → exact original `tenant_bind_key`.  
+2. Wrong/mutated tenant on marker → fail closed.
+
+---
+
+## Blocker 2 — CLAIM-FENCED RESULT PUBLICATION
+
+### Gap in RC1
+
+```
+Worker A token A evaluates slowly
+lease expires → Worker B token B
+stale A INSERTs wake_evaluation_results
+A COMPLETE → CLAIM_LOST
+B sees receipt as authoritative
+→ lost-claim worker published durable result  // FORBIDDEN
+```
+
+### Required property
+
+Stale worker cannot create, replace, or finalize authoritative evaluation receipt. Receipt publication + wake completion bound to current claim ownership.
+
+### Revised transaction
+
+```
+// Evaluation compute OUTSIDE write TX (preferred — do not hold SQLite lock across eval)
+const result = evaluateOpportunityIntakeWakeInMemory(...)
+
+BEGIN IMMEDIATE;
+  // 1. Ownership + lease check
+  row = SELECT * FROM wake_intents WHERE id=? AND state='CLAIMED' AND claim_token=?
+  if !row OR claim_expires_at < now → ROLLBACK; return CLAIM_LOST
+
+  // 2. Existing receipt?
+  receipt = SELECT * FROM wake_evaluation_results WHERE event_id=?
+
+  // 3A. No receipt
+  if !receipt:
+    INSERT wake_evaluation_results (event_id, wake_intent_id, tenant_bind_key, target_key, result_json, completed_at)
+    -- tenant_bind_key must equal wake_intents.tenant_bind_key / marker bind
+
+  // 3B. Receipt exists
+  else:
+    validate same event_id + tenant_bind_key + target_key contract
+    if mismatch → ROLLBACK; fail closed
+
+  // 4. Complete under same claim
+  UPDATE wake_intents SET state='COMPLETED', result_ref=..., completed_at=...
+    WHERE id=? AND state='CLAIMED' AND claim_token=?
+  if changes=0 → ROLLBACK; CLAIM_LOST   // also rolls back receipt insert in same TX
+
+COMMIT;
+```
+
+If claim not current at step 1: **no receipt insert**. Stale A cannot publish.
+
+**Crash after COMMIT / lost response:** retry observes `state=COMPLETED` + same `result_ref` → no re-evaluation.
+
+```
+CLAIM_FENCED_RESULT_PUBLICATION=YES
+STALE_WORKER_RESULT_INSERT_REJECTED=YES
+RESULT_AND_COMPLETION_TRANSACTION_DEFINED=YES
+RESULT_IDEMPOTENCY_DEFINED=YES
+```
+
+Effectively-once **result publication** is defined only with this fenced TX (not with unfenced INSERT-then-COMPLETE).
+
+### Added tests
+
+1. A loses lease; B reclaims; A result publish → rejected/absent.  
+2. B publishes result+completion → succeeds.  
+3. A late completion → CLAIM_LOST.  
+4. Lost response after COMMIT → COMPLETED + same result_ref; no re-eval.  
+5. Tenant mismatch cannot publish receipt.
+
+---
+
+## Blocker 3 — SATURATION RECOVERY EVENT-DRIVEN
+
+### Gap in RC1
+
+QUEUE_SATURATED marker could remain unprojected until next CC **restart** even after in-session capacity frees.
+
+### Required property
+
+Capacity becoming available has a bounded **event-driven** path to reconsider durable unprojected Item #8 markers. No polling / setInterval / cron / busy loop / unlimited self-reschedule.
+
+### Revised design
+
+```
+wake terminal transition (COMPLETED | FAILED | STALE)
+  → requestWakeReconcile()
+       // process-local coalesce: if reconcileScheduled skip; else set flag + queueMicrotask/setImmediate once
+  → reconcileItem8WakeMarkersOnce(MAX_RECONCILE_PER_PASS)
+  → clear reconcileScheduled
+  → if new rows projected → requestWakeDrain()  // similarly coalesced via drainScheduled
+  → STOP
+```
+
+Also allowed: startup one pass; producer projection failure one pass.
+
+`reconcileScheduled` / `drainScheduled` are **reentrancy optimizations only** — durability remains marker + SQLite.
+
+### Backlog > one pass
+
+If eligible markers remain after `MAX_RECONCILE_PER_PASS`:
+
+- audit `WAKE_RECONCILE_BACKLOG`
+- stop pass (no infinite loop)
+- later terminal event / new intake / startup may request another pass
+
+**Liveness (honest):** durable eventual delivery under bounded event-driven reconciliation, subject to queue capacity and available future reconciliation events. Not immediate guaranteed delivery.
+
+Finite chain bound: one terminal event → ≤1 reconcile pass → ≤1 drain pass (coalesced). No self-rescheduling loop.
+
+```
+SATURATION_RECOVERY_TRIGGER_DEFINED=YES
+CAPACITY_FREED_RECONCILE_EVENT_DRIVEN=YES
+RECONCILE_REQUEST_COALESCED=YES
+RECONCILIATION_BOUNDED=YES
+QUEUE_CAPACITY_BEHAVIOR_DEFINED=YES
+```
+
+### Added tests
+
+1. Queue full → marker persists; no opportunity rollback.  
+2. Immediate reconcile while still full → bounded stop.  
+3. One wake completes / frees slot → exactly one reconciliation request.  
+4. Saturated marker projects after capacity opens.  
+5. Projected marker causes bounded drain request.  
+6. Multiple simultaneous completions coalesce reconcile request.  
+7. Reconcile never uses setInterval/cron/hourly.  
+8. `>MAX_RECONCILE_PER_PASS` backlog reports honestly and stops within bound.
+
+---
+
+## REVISED SEQUENCE DIAGRAMS (RC2)
+
+### A. NORMAL PATH (tenant bind durable in marker)
 
 ```
 HUMAN SUBMITS OPPORTUNITY
-  → POST /opportunities/intake (CSRF + requireAuth + C5 bind)
-  → createOpportunityIntake
-  → mutateOpportunityStore: create project + intake.wakeEvent marker (atomic JSON)
-  → durable rick-opportunity.json save
-  → route: tenantBindKeyFromOpts(c5Opts(req))
-  → projectWakeIntent → INSERT OR IGNORE wake_intents PENDING
-  → requestWakeDrain (setImmediate one-shot)
-  → drainWakeIntentsOnce
-  → BEGIN IMMEDIATE claim (new claim_token)
-  → evaluateOpportunityIntakeWake (registry target)
-  → INSERT wake_evaluation_results
-  → UPDATE wake_intents COMPLETED WHERE claim_token matches
+  → POST /opportunities/intake (CSRF + requireAuth + C5)
+  → tenantBindKeyFromOpts(c5Opts(req))
+  → createOpportunityIntake({ fields, wakeContext: { tenantBindKey } })
+  → mutateOpportunityStore: project + wakeEvent{eventId, tenantBindKey, targetKey, …}
+  → durable JSON save
+  → projectWakeIntent → wake_intents.tenant_bind_key = marker.tenantBindKey
+  → requestWakeDrain
+  → claim (new claim_token)
+  → evaluate IN MEMORY
+  → BEGIN IMMEDIATE: verify claim → INSERT receipt → COMPLETE → COMMIT
   → writeAudit / recordActivity
 ```
 
-### CRASH BETWEEN RESOURCE SAVE AND PROJECTION
+### B. CRASH AFTER JSON MARKER / BEFORE SQLITE
 
 ```
-marker durable in JSON; no wake_intents row
-  → CC restart → reconcileItem8WakeMarkersOnce INSERT OR IGNORE
-  → drainWakeIntentsOnce → claim → evaluate → complete
+marker durable with eventId + tenantBindKey
+  → CC restart
+  → reconcileItem8WakeMarkersOnce
+  → INSERT wake_intents copying EXACT marker.tenantBindKey (+ eventId, targetKey)
+  → drainWakeIntentsOnce → claim → fenced result TX
 ```
 
-### CRASH AFTER PROJECTION BEFORE SIGNAL
+### C. STALE WORKER AFTER RECLAIM
 
 ```
-PENDING row exists; drain never ran
-  → CC restart → drainWakeIntentsOnce (startup) → claim → evaluate → complete
+A claim_token expired; B new token
+  → A BEGIN IMMEDIATE verify claim fails → ROLLBACK → no receipt → CLAIM_LOST
+  → B fenced publish succeeds
 ```
 
-### CRASH AFTER CLAIM
+### D. RESULT PUBLICATION FENCED
 
 ```
-CLAIMED with claim_token + claim_expires_at
-  → lease expires → reclaim with NEW token OR same worker resumes if lease valid
-  → evaluate (or receipt short-circuit) → complete with matching token
+in-memory result
+  → single TX: ownership check + INSERT receipt + COMPLETE under claim_token
+  → lost response after COMMIT → retry sees COMPLETED + result_ref; no re-eval
 ```
 
-### CRASH AFTER RESULT BEFORE ACK
+### E. QUEUE SATURATION → CAPACITY FREED
 
 ```
-wake_evaluation_results exists; wake still CLAIMED
-  → reclaim/retry → sees receipt → COMPLETE without re-eval
+project → QUEUE_SATURATED; marker remains; opportunity kept
+  → (optional immediate reconcile while full → bounded stop, still saturated)
+  → later: another wake COMPLETED/FAILED/STALE
+  → requestWakeReconcile (coalesced one-shot)
+  → reconcile projects previously saturated marker(s) up to pass limit
+  → requestWakeDrain → claim → evaluate → fenced complete
 ```
 
-### RESTART WITH PENDING WORK
+### Other retained paths
 
-```
-boot → reconcileOnce (markers) → drainOnce → process PENDING/reclaimable CLAIMED
-```
-
-### DUPLICATE PRODUCER
-
-```
-second create same opportunity → duplicate suppressed (no new marker)
-OR second projection same dedupe_key → INSERT OR IGNORE / coalesce_count++
-→ single evaluation
-```
-
-### STALE WORKER AFTER RECLAIM
-
-```
-Worker A old claim_token COMPLETE → 0 rows → CLAIM_LOST (no overwrite)
-```
-
-### TENANT MISMATCH
-
-```
-claim/evaluate with wrong tenant_bind_key → reject / fail closed
-```
+Duplicate producer → UNIQUE dedupe / coalesce_count. Tenant mismatch on claim/evaluate/publish → fail closed. Pre-Item8 no marker → never awakened.
 
 ---
 
-## PRODUCTION PROCESS OWNERSHIP (final)
+## REVISED YES DECLARATIONS
 
 ```
-CONSUMER_PROCESS_OWNER=Control Center Node process
-PROOF=desktop Electron startBackend + scripts/start-control-center.ps1 already run server.js
-PACKAGING=no new service; no Cursor Cloud required for local wake
+LOST_WAKE_CRASH_WINDOW_CLOSED=YES
+TENANT_BINDING_DEFINED=YES
+TENANT_BIND_IN_DURABLE_MARKER=YES
+RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
+MULTI_TENANT_MISSING_BIND_FAIL_CLOSED=YES
+RESULT_IDEMPOTENCY_DEFINED=YES
+CLAIM_FENCED_RESULT_PUBLICATION=YES
+STALE_WORKER_RESULT_INSERT_REJECTED=YES
+RESULT_AND_COMPLETION_TRANSACTION_DEFINED=YES
+QUEUE_CAPACITY_BEHAVIOR_DEFINED=YES
+SATURATION_RECOVERY_TRIGGER_DEFINED=YES
+CAPACITY_FREED_RECONCILE_EVENT_DRIVEN=YES
+RECONCILE_REQUEST_COALESCED=YES
+RECONCILIATION_BOUNDED=YES
 ```
+
+`ARCHITECTURE_DECISION_READY` (RC2 hardened).
 
 ---
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__discovery__2026-09-28T20-45-36Z.md
 HUMAN ATTENTION REQUIRED: YES
-CURRENT STAGE: control-center / agent-wake-triggers / discovery REQUEST_CHANGES_1 repaired awaiting OpenAI re-review
-NEXT ACTION: OpenAI Supervisor exact review before Item #8 production implementation
+CURRENT STAGE: control-center / agent-wake-triggers / discovery REQUEST_CHANGES_2 repaired awaiting OpenAI re-review
+NEXT ACTION: OpenAI Supervisor exact discovery review before any Item #8 implementation
 ```
