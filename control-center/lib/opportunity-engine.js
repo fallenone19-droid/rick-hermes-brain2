@@ -101,6 +101,11 @@ function mutateOpportunityStore(mutator) {
   return result;
 }
 
+/** Item #8 reconcile — read-only store snapshot (no wake-intents import cycle). */
+export function __loadOpportunityStoreForWakeReconcile() {
+  return loadStore();
+}
+
 function normalizeKey(title) {
   return String(title || "")
     .toLowerCase()
@@ -397,8 +402,10 @@ export function getOpportunityDetail(id) {
           category: p.intake.category || p.lane || null,
           submittedAt: p.intake.submittedAt || null,
           submittedBy: p.intake.submittedBy || null,
+          ...(p.intake.wakeEvent ? { wakeEvent: p.intake.wakeEvent } : {}),
         }
       : null,
+    researchStatus: p.researchStatus || "IDEA_ONLY",
     createdAt: p.createdAt,
     updatedAt: p.updatedAt,
     fingerprint: createHash("sha256")
@@ -572,9 +579,17 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
   return receipt;
 }
 
+/** Item #8 wake marker constants (code-owned — never from form text). */
+export const ITEM8_WAKE_EVENT_TYPE = "OPPORTUNITY_INTAKE_CREATED";
+export const ITEM8_WAKE_TARGET_KEY = "cc.wake.opportunity_intake_evaluator.v1";
+
 /**
  * Manual opportunity intake — durable data create only.
  * No research, agents, tasks, spend, publish, or heuristic candidate/evidence fabrication.
+ *
+ * Item #8: when wakeContext.tenantBindKey is provided (trusted opaque C5 bind),
+ * the SAME JSON mutation writes an immutable intake.wakeEvent marker.
+ * Form/user text cannot select tenantBindKey, targetKey, or eventType.
  *
  * @param {{
  *   description: string,
@@ -584,6 +599,7 @@ export function runOpportunityScan({ seedQuestion, lane } = {}) {
  *   category?: string,
  *   lane?: string,
  *   priority?: string,
+ *   wakeContext?: { tenantBindKey: string },
  * }} fields
  */
 export function createOpportunityIntake(fields = {}) {
@@ -607,6 +623,19 @@ export function createOpportunityIntake(fields = {}) {
   const key = normalizeKey(description);
   const laneKey = categoryOrLane || "";
 
+  const wakeContext = fields.wakeContext;
+  let trustedTenantBindKey = null;
+  if (wakeContext != null) {
+    if (typeof wakeContext !== "object" || Array.isArray(wakeContext)) {
+      throw new Error("WAKE_CONTEXT_REJECTED:invalid");
+    }
+    // Ignore any attacker-supplied targetKey/eventType on wakeContext.
+    trustedTenantBindKey = String(wakeContext.tenantBindKey ?? "");
+    if (!trustedTenantBindKey) {
+      throw new Error("WAKE_CONTEXT_REJECTED:tenantBindKey_required");
+    }
+  }
+
   const result = mutateOpportunityStore((store) => {
     const existing = store.projects.find(
       (p) =>
@@ -619,6 +648,7 @@ export function createOpportunityIntake(fields = {}) {
         existingDisposition === "REJECTED" ||
         existing.researchStatus === "REJECTED";
       // Never silently reopen REJECTED or PARKED.
+      // Duplicate suppression must NOT mint a second marker/event.
       return {
         created: false,
         duplicate: true,
@@ -629,11 +659,25 @@ export function createOpportunityIntake(fields = {}) {
         stage: existing.stage,
         researchStatus: existing.researchStatus || "IDEA_ONLY",
         disposition: existingDisposition,
+        wakeEvent: existing.intake?.wakeEvent || null,
       };
     }
 
     const now = new Date().toISOString();
     const id = mintOpportunityId();
+    /** @type {object|null} */
+    let wakeEvent = null;
+    if (trustedTenantBindKey != null) {
+      wakeEvent = {
+        schemaVersion: 1,
+        item8WakeEnabled: true,
+        eventId: `wevt_${Date.now().toString(36)}_${randomBytes(10).toString("hex")}`,
+        eventType: ITEM8_WAKE_EVENT_TYPE,
+        targetKey: ITEM8_WAKE_TARGET_KEY,
+        tenantBindKey: trustedTenantBindKey,
+        createdAt: now,
+      };
+    }
     const project = {
       id,
       stage: "scan",
@@ -650,6 +694,7 @@ export function createOpportunityIntake(fields = {}) {
         ...(categoryOrLane ? { category: categoryOrLane } : {}),
         submittedAt: now,
         submittedBy: "michael",
+        ...(wakeEvent ? { wakeEvent } : {}),
       },
       createdAt: now,
       updatedAt: now,
@@ -665,6 +710,7 @@ export function createOpportunityIntake(fields = {}) {
       stage: "scan",
       researchStatus: "IDEA_ONLY",
       disposition: "NEW",
+      wakeEvent,
     };
   });
 

@@ -516,5 +516,56 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 9,
+    name: "009_wake_intents",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS wake_intents (
+          id TEXT PRIMARY KEY,
+          event_id TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          resource_type TEXT NOT NULL,
+          resource_id TEXT NOT NULL,
+          dedupe_key TEXT NOT NULL,
+          payload TEXT NOT NULL DEFAULT '{}',
+          tenant_bind_key TEXT NOT NULL,
+          target_key TEXT NOT NULL,
+          state TEXT NOT NULL,
+          attempt_count INTEGER NOT NULL DEFAULT 0,
+          claim_token TEXT,
+          claim_owner_instance_id TEXT,
+          claim_expires_at TEXT,
+          coalesce_count INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          claimed_at TEXT,
+          completed_at TEXT,
+          last_error TEXT,
+          result_ref TEXT
+        );
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_wake_intents_dedupe
+          ON wake_intents (dedupe_key);
+
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_wake_intents_event_id
+          ON wake_intents (event_id);
+
+        CREATE INDEX IF NOT EXISTS idx_wake_intents_state
+          ON wake_intents (state, created_at, id);
+
+        CREATE INDEX IF NOT EXISTS idx_wake_intents_target_active
+          ON wake_intents (target_key, state, claim_expires_at);
+
+        CREATE TABLE IF NOT EXISTS wake_evaluation_results (
+          event_id TEXT PRIMARY KEY,
+          wake_intent_id TEXT NOT NULL,
+          result_json TEXT NOT NULL,
+          completed_at TEXT NOT NULL,
+          tenant_bind_key TEXT NOT NULL,
+          target_key TEXT NOT NULL
+        );
+      `);
+    },
+  },
 
 ];
