@@ -137,12 +137,17 @@ READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
 ```
-FINAL_REMOTE_HEAD=662cbe7ca6df0e47c609c0fc51f66a49e682a784
-FINAL_DIFF_HASH=649126cf881d1a3d9d12897fe873714aefefd5bb5e46c286e607cf929805e070
+FINAL_CONTENT_TIP=662cbe7ca6df0e47c609c0fc51f66a49e682a784
+FINAL_CONTENT_DIFF_HASH=649126cf881d1a3d9d12897fe873714aefefd5bb5e46c286e607cf929805e070
+FINAL_REMOTE_HEAD=dea4cdf0fcd1e555440a1ab06dfedb187c196d72
+FINAL_DIFF_HASH=d6f25c17aef4fc0c9c0aa0d88a853cef682f8f9daf192e18d64ba18a1302bc6e
+FINAL_DIFF_BYTES=114793
+FINAL_DIFF_LINES=3265
 FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index 7ede494...FINAL_REMOTE_HEAD)
+NOTE=FINAL_REMOTE_HEAD/FINAL_DIFF_HASH = COMPLETE tip including prior content-tip identity annotation. Authoritative outside-repo artifact must match COMPLETE tip. Do not use FINAL_CONTENT_* for OpenAI review identity.
 ```
 
-COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` filled after freeze push; authoritative
-outside-repo artifact at `/opt/cursor/artifacts/PR370-final-exact.diff`.
+Authoritative COMPLETE identity is FINAL_REMOTE_HEAD/FINAL_DIFF_HASH below and in
+`/opt/cursor/artifacts/PR370-final-exact.diff` (must match).
 
 **STOP. DO NOT MERGE. DO NOT DEPLOY.**
