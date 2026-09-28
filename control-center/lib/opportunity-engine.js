@@ -44,8 +44,14 @@ import {
   __listRecoveryTombPathsForTests as listRecoveryTombsImpl,
   __reconcileRecoveryTombsForTests as reconcileRecoveryTombsImpl,
   __reclaimEmptyOrTombOnlyDirForTests as reclaimEmptyOrTombOnlyDirImpl,
+  __allocateUniqueTombPathForTests as allocateUniqueTombPathImpl,
+  __lastClaimedTombPathForTests as lastClaimedTombPathImpl,
+  allocateUniqueTombPath,
   classifyRecoveryTomb,
   TOMB_CLASS,
+  LIVE_TOMB_IS_AUTHORITATIVE,
+  LIVE_TOMB_RESTORATION,
+  TOMB_PATH_REUSE,
 } from "./opportunity-json-lock.js";
 
 /** @type {typeof recordActivityImpl} */
@@ -156,11 +162,23 @@ export function __classifyRecoveryTombForTests(tombPath, staleMs) {
   return classifyRecoveryTomb(tombPath, staleMs);
 }
 
+export function __allocateUniqueTombPathForTests(observedId) {
+  return allocateUniqueTombPathImpl(storePath(), observedId);
+}
+
+export function __lastClaimedTombPathForTests() {
+  return lastClaimedTombPathImpl();
+}
+
 export {
   OPPORTUNITY_JSON_LOCK_STALE_MS,
   LOCK_PID_NAMESPACE_STATUS,
   RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
   TOMB_CLASS,
+  LIVE_TOMB_IS_AUTHORITATIVE,
+  LIVE_TOMB_RESTORATION,
+  TOMB_PATH_REUSE,
+  allocateUniqueTombPath,
   currentLockHostId,
   currentLockPlatform,
 };

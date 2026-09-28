@@ -2,27 +2,27 @@
  * Ownership-safe exclusive lock for `.hermes/memory/rick-opportunity.json`.
  * Payload/protocol MUST match `control-center/lib/opportunity-json-lock.js`.
  *
- * ## Recovery lease protocol (Repair 4)
+ * ## Recovery lease protocol (Repair 6)
  *
- * Recovery coordination uses a DIRECTORY lease at `<store>.lock.recovering/`:
- *   mkdir(leaseDir)           — atomic exclusive acquire (ABSENT → LIVE_OWNED)
- *   owner.json                — { recoveryLeaseId, pid, hostId, platform, acquiredAt, owner }
+ * Directory lease at `<store>.lock.recovering/`:
+ *   mkdir(leaseDir)  — exclusive acquire (ABSENT only)
+ *   owner.json       — LIVE_OWNER(id)
+ *   owner.dead.<observedId>.<claimId> — UNIQUE tomb per claim attempt
  *
- * Stale reclaim NEVER renames/moves/deletes the directory while ownership of
- * a live replacement might still be claimed. Instead:
- *   rename(owner.json → owner.dead.<id>)  — content claim; directory stays
- *   verify tomb identity; restore on mismatch; only then unlink + rmdir
+ * LIVE_TOMB(id) is an authoritative ownership representation (directory present
+ * → mkdir fails). NEVER restore a live tomb to owner.json (tomb→owner races).
  *
- * Because the directory remains until rmdir of an empty dir, another contender
- * cannot mkdir while a live owner.json might transiently have been moved aside.
- * Mismatch → restore owner.json → abort (no rmdir). Thus two live recovery
- * holders are impossible.
+ * Stale reclaim: rename(owner.json → unique tomb); verify identity; on mismatch
+ * preserve live/foreign/recent tombs in place (no restore); unlink only claimed
+ * dead identity; rmdir when empty.
  *
- * State model: ABSENT | LIVE_OWNED(id) | STALE_OWNED(id) |
- *   RECOVERY_IN_PROGRESS(stale-id) | REPLACED_BY_LIVE(id) | RECOVERED(=ABSENT)
+ * releaseOwnedRecoveryLease: bounded reconciliation loop — tolerates owner↔tomb
+ * moves mid-release; never deletes another recoveryLeaseId.
+ *
+ * TOMB_PATH_REUSE=NO — unique claim suffix; never intentionally rewrite an
+ * existing tomb pathname with a different identity.
  *
  * PID liveness only when hostId AND platform match.
- * No `.recovering.recovering` hierarchy.
  * Async wait yields the event loop (never Atomics.wait on async path).
  */
 import {
@@ -49,6 +49,13 @@ export const OPPORTUNITY_JSON_LOCK_TIMEOUT_MS = 8_000;
 export const OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS = 30_000;
 export const LOCK_PID_NAMESPACE_STATUS = "SAME_HOST_AND_PLATFORM_REQUIRED";
 export const RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS = 1;
+/** Live tomb is ownership evidence; directory blocks acquire. */
+export const LIVE_TOMB_IS_AUTHORITATIVE = true;
+/** Repair 6: never rename live tomb → owner.json. */
+export const LIVE_TOMB_RESTORATION = false;
+/** Unique claim suffix; tomb pathnames are never intentionally reused. */
+export const TOMB_PATH_REUSE = false;
+export const RELEASE_RECONCILE_MAX_ATTEMPTS = 8;
 
 export type OpportunityJsonLockPayload = {
   lockId: string;
@@ -88,6 +95,14 @@ let afterLeaseBeforeUnlinkHook: null | (() => void) = null;
 let beforeRecoveryLeaseOwnershipTransitionHook: null | (() => void) = null;
 /** Fires after second stale revalidation, immediately before rename(owner→tomb). */
 let afterSecondRevalidationBeforeRenameHook: null | (() => void) = null;
+/** After release verified owner.json==id, before unlink(owner.json). */
+let beforeReleaseUnlinkOwnerHook: null | (() => void) = null;
+/** After release found own tomb, before unlink(tomb). */
+let beforeReleaseUnlinkTombHook: null | ((tombPath: string) => void) = null;
+/** Optional test override for tomb path selection (must still pass exists check). */
+let selectTombPathHook: null | ((leaseDir: string, observedId: string) => string | null) = null;
+/** Last tomb path allocated by a reclaim claim (tests). */
+let lastClaimedTombPath: string | null = null;
 let recoveryCsCounter: null | Int32Array = null;
 let aliveProbeCount = 0;
 
@@ -124,6 +139,43 @@ function mintRecoveryLeaseId(): string {
   return mintId("rl");
 }
 
+function mintClaimId(): string {
+  return mintId("claim");
+}
+
+/**
+ * Allocate a unique tomb pathname: owner.dead.<observedId>.<claimId>
+ * Never intentionally reuses an existing path (TOMB_PATH_REUSE=NO).
+ */
+export function allocateUniqueTombPath(
+  leaseDir: string,
+  observedId: string,
+): string {
+  if (typeof selectTombPathHook === "function") {
+    const forced = selectTombPathHook(leaseDir, observedId);
+    if (typeof forced === "string" && forced && !existsSync(forced)) {
+      lastClaimedTombPath = forced;
+      return forced;
+    }
+    // Forced path exists or invalid → fall through to fresh unique allocation.
+  }
+  for (let i = 0; i < 32; i++) {
+    const tomb = path.join(
+      leaseDir,
+      `owner.dead.${observedId}.${mintClaimId()}`,
+    );
+    if (!existsSync(tomb)) {
+      lastClaimedTombPath = tomb;
+      return tomb;
+    }
+  }
+  throw new Error("recovery tomb path allocation exhausted");
+}
+
+export function __lastClaimedTombPathForTests(): string | null {
+  return lastClaimedTombPath;
+}
+
 function sleepAsync(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -154,6 +206,9 @@ export function __setRecoveryTestHooksForTests(
     afterLeaseBeforeUnlink?: () => void;
     beforeRecoveryLeaseOwnershipTransition?: () => void;
     afterSecondRevalidationBeforeRename?: () => void;
+    beforeReleaseUnlinkOwner?: () => void;
+    beforeReleaseUnlinkTomb?: (tombPath: string) => void;
+    selectTombPath?: (leaseDir: string, observedId: string) => string | null;
   } = {},
 ): void {
   afterStaleObserveBeforeLeaseHook =
@@ -172,6 +227,16 @@ export function __setRecoveryTestHooksForTests(
     typeof hooks.afterSecondRevalidationBeforeRename === "function"
       ? hooks.afterSecondRevalidationBeforeRename
       : null;
+  beforeReleaseUnlinkOwnerHook =
+    typeof hooks.beforeReleaseUnlinkOwner === "function"
+      ? hooks.beforeReleaseUnlinkOwner
+      : null;
+  beforeReleaseUnlinkTombHook =
+    typeof hooks.beforeReleaseUnlinkTomb === "function"
+      ? hooks.beforeReleaseUnlinkTomb
+      : null;
+  selectTombPathHook =
+    typeof hooks.selectTombPath === "function" ? hooks.selectTombPath : null;
 }
 
 export function __clearRecoveryTestHooksForTests(): void {
@@ -179,6 +244,9 @@ export function __clearRecoveryTestHooksForTests(): void {
   afterLeaseBeforeUnlinkHook = null;
   beforeRecoveryLeaseOwnershipTransitionHook = null;
   afterSecondRevalidationBeforeRenameHook = null;
+  beforeReleaseUnlinkOwnerHook = null;
+  beforeReleaseUnlinkTombHook = null;
+  selectTombPathHook = null;
 }
 
 /** SharedArrayBuffer Int32: [0]=inCS, [1]=maxCS */
@@ -357,60 +425,117 @@ export function releaseOwnedOpportunityJsonLock(
 
 /**
  * Release recovery lease for OUR recoveryLeaseId only.
- * Handles:
- * - normal owner.json == id
- * - temporary tomb containing our id (live holder tombed by racing reclaim)
- * Never deletes another holder's identity. Never blindly wipes tombs.
+ * Bounded reconciliation loop — tolerates owner↔tomb moves mid-release.
+ * LIVE_TOMB(id) and LIVE_OWNER(id) are equally authoritative.
+ * Never deletes another holder's identity. Never restores tombs.
  */
 export function releaseOwnedRecoveryLease(
   leaseDir: string,
   recoveryLeaseId: string,
   _fd?: number | null,
 ): boolean {
-  if (!recoveryLeaseId || pathKind(leaseDir) !== "dir") return false;
-  const ownerFile = recoveryLeaseOwnerPath(leaseDir);
+  if (!recoveryLeaseId) return false;
   const staleMs = OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS;
 
-  // Path 1: owner.json holds our id.
-  if (existsSync(ownerFile)) {
-    const current = readRecoveryLeasePayload(leaseDir);
-    if (current.ok && current.payload.recoveryLeaseId === recoveryLeaseId) {
+  for (let attempt = 0; attempt < RELEASE_RECONCILE_MAX_ATTEMPTS; attempt++) {
+    const kind = pathKind(leaseDir);
+    if (kind === "absent") {
+      // Directory gone — our lease is fully released.
+      return true;
+    }
+    if (kind !== "dir") return false;
+
+    const ownerFile = recoveryLeaseOwnerPath(leaseDir);
+    let sawOurIdentity = false;
+
+    if (existsSync(ownerFile)) {
+      const current = readRecoveryLeasePayload(leaseDir);
+      if (current.ok && current.payload.recoveryLeaseId === recoveryLeaseId) {
+        sawOurIdentity = true;
+        if (beforeReleaseUnlinkOwnerHook) {
+          beforeReleaseUnlinkOwnerHook();
+        }
+        // Re-read after hook — another actor may have moved us to a tomb.
+        if (!existsSync(ownerFile)) {
+          continue;
+        }
+        const again = readRecoveryLeasePayload(leaseDir);
+        if (
+          !again.ok ||
+          again.payload.recoveryLeaseId !== recoveryLeaseId
+        ) {
+          continue;
+        }
+        try {
+          unlinkSync(ownerFile);
+        } catch (e) {
+          const err = e as NodeJS.ErrnoException;
+          if (err.code === "ENOENT") {
+            continue;
+          }
+          return false;
+        }
+        removeTombsWithRecoveryLeaseId(leaseDir, recoveryLeaseId);
+        tryRmdirIfSafe(leaseDir, staleMs);
+        return true;
+      }
+      // owner.json belongs to someone else — do not remove it.
+    }
+
+    const ourTomb = findTombPathWithRecoveryLeaseId(leaseDir, recoveryLeaseId);
+    if (ourTomb) {
+      sawOurIdentity = true;
+      if (beforeReleaseUnlinkTombHook) {
+        beforeReleaseUnlinkTombHook(ourTomb);
+      }
+      // Re-locate after hook — reconcile must NOT restore; path may still move.
+      const tombAgain = findTombPathWithRecoveryLeaseId(
+        leaseDir,
+        recoveryLeaseId,
+      );
+      if (!tombAgain) {
+        // Our tomb disappeared — either released by another path or moved.
+        if (existsSync(ownerFile)) {
+          const cur = readRecoveryLeasePayload(leaseDir);
+          if (cur.ok && cur.payload.recoveryLeaseId === recoveryLeaseId) {
+            continue; // now in owner.json (should not happen under R6, but retry)
+          }
+        }
+        if (pathKind(leaseDir) === "absent") return true;
+        continue;
+      }
+      // Re-verify identity at exact path before unlink (unique path → no overwrite).
+      const parsed = readRecoveryLeasePayload(tombAgain);
+      if (
+        !parsed.ok ||
+        parsed.payload.recoveryLeaseId !== recoveryLeaseId
+      ) {
+        continue;
+      }
       try {
-        unlinkSync(ownerFile);
-      } catch {
+        unlinkSync(tombAgain);
+      } catch (e) {
+        const err = e as NodeJS.ErrnoException;
+        if (err.code === "ENOENT") {
+          continue;
+        }
         return false;
       }
       removeTombsWithRecoveryLeaseId(leaseDir, recoveryLeaseId);
       tryRmdirIfSafe(leaseDir, staleMs);
       return true;
     }
-    // owner.json belongs to someone else — do not touch it.
-    // Our id might still be in a tomb from a double-write race; remove only our tomb.
-    const removedOurTomb = removeTombsWithRecoveryLeaseId(
-      leaseDir,
-      recoveryLeaseId,
-    );
-    return removedOurTomb;
-  }
 
-  // Path 2: owner.json absent — our record may be in a transitional tomb.
-  const ourTomb = findTombPathWithRecoveryLeaseId(leaseDir, recoveryLeaseId);
-  if (ourTomb) {
-    try {
-      unlinkSync(ourTomb);
-    } catch {
-      return false;
+    if (sawOurIdentity) {
+      continue;
     }
-    removeTombsWithRecoveryLeaseId(leaseDir, recoveryLeaseId);
-    tryRmdirIfSafe(leaseDir, staleMs);
-    return true;
+    // No evidence of our id — already released or never ours.
+    return false;
   }
-
-  // Path 3: nothing of ours remains (already cleaned / never ours).
   return false;
 }
 
-/** Tomb classification labels (Repair 5). */
+/** Tomb classification labels. */
 export const TOMB_CLASS = Object.freeze({
   LIVE_SAME_NAMESPACE_OWNER: "LIVE_SAME_NAMESPACE_OWNER",
   DEAD_SAME_NAMESPACE_OWNER: "DEAD_SAME_NAMESPACE_OWNER",
@@ -473,7 +598,11 @@ export function findTombPathWithRecoveryLeaseId(
   return null;
 }
 
-/** Remove tombs whose payload recoveryLeaseId matches. Returns true if any removed. */
+/**
+ * Remove tombs whose payload recoveryLeaseId matches.
+ * Unique tomb paths are never reused; re-verify before each unlink.
+ * Returns true if any removed. ENOENT → re-scan (do not assume success).
+ */
 export function removeTombsWithRecoveryLeaseId(
   leaseDir: string,
   recoveryLeaseId: string,
@@ -485,8 +614,11 @@ export function removeTombsWithRecoveryLeaseId(
       try {
         unlinkSync(tomb);
         removed = true;
-      } catch {
-        /* ignore */
+      } catch (e) {
+        const err = e as NodeJS.ErrnoException;
+        if (err.code !== "ENOENT") {
+          /* leave; caller may retry */
+        }
       }
     }
   }
@@ -494,10 +626,12 @@ export function removeTombsWithRecoveryLeaseId(
 }
 
 /**
- * Identity-aware tomb reconciliation.
+ * Identity-aware tomb reconciliation (Repair 6).
  * NEVER blindly deletes owner.dead.*.
- * LIVE/FOREIGN/MALFORMED_RECENT: preserve (restore live if owner.json absent).
- * DEAD/MALFORMED_STALE: may delete when reclaimDead=true.
+ * LIVE_SAME_NAMESPACE_OWNER: PRESERVE in place; blocked=true; NEVER restore.
+ * FOREIGN / MALFORMED_RECENT: preserve; blocked=true.
+ * DEAD / MALFORMED_STALE: reclaim only when reclaimDead=true.
+ * restoredLiveId is deprecated/always null — correctness does not restore.
  */
 export function reconcileRecoveryTombs(
   leaseDir: string,
@@ -505,36 +639,14 @@ export function reconcileRecoveryTombs(
 ): { restoredLiveId: string | null; blocked: boolean } {
   const staleMs = opts.staleMs ?? OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS;
   const reclaimDead = opts.reclaimDead === true;
-  const ownerFile = recoveryLeaseOwnerPath(leaseDir);
-  let restoredLiveId: string | null = null;
   let blocked = false;
 
   for (const tomb of listTombPaths(leaseDir)) {
-    const { class: cls, payload } = classifyRecoveryTomb(tomb, staleMs);
+    const { class: cls } = classifyRecoveryTomb(tomb, staleMs);
 
     if (cls === TOMB_CLASS.LIVE_SAME_NAMESPACE_OWNER) {
-      const liveId = payload!.recoveryLeaseId;
-      if (!existsSync(ownerFile)) {
-        try {
-          renameSync(tomb, ownerFile);
-          restoredLiveId = liveId;
-        } catch {
-          blocked = true;
-        }
-      } else {
-        const cur = readRecoveryLeasePayload(leaseDir);
-        if (cur.ok && cur.payload.recoveryLeaseId === liveId) {
-          // Duplicate tomb of current live owner — safe to drop.
-          try {
-            unlinkSync(tomb);
-          } catch {
-            /* ignore */
-          }
-        } else {
-          // Different live id in owner.json — preserve tomb; fail closed.
-          blocked = true;
-        }
-      }
+      // LIVE_TOMB is authoritative — preserve; directory blocks acquire.
+      blocked = true;
       continue;
     }
 
@@ -553,13 +665,16 @@ export function reconcileRecoveryTombs(
     ) {
       try {
         unlinkSync(tomb);
-      } catch {
-        blocked = true;
+      } catch (e) {
+        const err = e as NodeJS.ErrnoException;
+        if (err.code !== "ENOENT") {
+          blocked = true;
+        }
+        // ENOENT: disappeared — re-read next iteration / next call; not success-assumed alone
       }
       continue;
     }
 
-    // Dead/malformed_stale without reclaim permission — leave in place.
     if (
       cls === TOMB_CLASS.DEAD_SAME_NAMESPACE_OWNER ||
       cls === TOMB_CLASS.MALFORMED_STALE
@@ -568,23 +683,22 @@ export function reconcileRecoveryTombs(
     }
   }
 
-  return { restoredLiveId, blocked };
+  return { restoredLiveId: null, blocked };
 }
 
 /**
  * rmdir only when no owner.json and no blocking tombs remain after
- * identity-aware reconciliation (live restored → abort; dead cleared).
+ * identity-aware reconciliation (live tombs preserved → abort; dead cleared).
  */
 export function tryRmdirIfSafe(leaseDir: string, staleMs: number): boolean {
   if (pathKind(leaseDir) !== "dir") return false;
   const ownerFile = recoveryLeaseOwnerPath(leaseDir);
   if (existsSync(ownerFile)) return false;
 
-  const { restoredLiveId, blocked } = reconcileRecoveryTombs(leaseDir, {
+  const { blocked } = reconcileRecoveryTombs(leaseDir, {
     staleMs,
     reclaimDead: true,
   });
-  if (restoredLiveId) return false;
   if (existsSync(ownerFile)) return false;
   if (blocked) return false;
 
@@ -656,9 +770,8 @@ function isStaleRecoveryOwner(
 
 /**
  * Reclaim directory with no owner.json: identity-aware tomb handling.
- * LIVE tombs are restored (not deleted). Only then may empty dir be removed.
- * Tomb classification always uses OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS
- * (emptyDirStaleMs only gates empty-directory age for rmdir).
+ * LIVE tombs are PRESERVED in place (authoritative; never restored).
+ * Only empty dirs (after dead/stale tomb cleanup) may be removed.
  */
 function reclaimEmptyOrTombOnlyDir(
   leaseDir: string,
@@ -667,12 +780,12 @@ function reclaimEmptyOrTombOnlyDir(
   const ownerFile = recoveryLeaseOwnerPath(leaseDir);
   if (existsSync(ownerFile)) return false;
 
-  const { restoredLiveId } = reconcileRecoveryTombs(leaseDir, {
+  const { blocked } = reconcileRecoveryTombs(leaseDir, {
     staleMs: OPPORTUNITY_JSON_RECOVERY_LEASE_STALE_MS,
     reclaimDead: true,
   });
-  // Restored a live owner — directory must stay; acquisition blocked.
-  if (restoredLiveId || existsSync(ownerFile)) return false;
+  // Live/foreign/recent tombs remain — directory must stay; acquisition blocked.
+  if (blocked || existsSync(ownerFile)) return false;
 
   let remaining: string[];
   try {
@@ -821,11 +934,24 @@ export function tryReclaimStaleRecoveryLease(
     afterSecondRevalidationBeforeRenameHook();
   }
 
+  // Re-check owner still present after post-revalidation pause.
+  if (pathKind(leaseDir) !== "dir" || !existsSync(ownerFile)) {
+    if (pathKind(leaseDir) === "dir") {
+      return reclaimEmptyOrTombOnlyDir(leaseDir, 0);
+    }
+    return false;
+  }
+
   const observedId =
     firstDecision.observedLeaseId || `empty_${randomBytes(4).toString("hex")}`;
-  const tomb = path.join(leaseDir, `owner.dead.${observedId}`);
+  let tomb: string;
+  try {
+    tomb = allocateUniqueTombPath(leaseDir, observedId);
+  } catch {
+    return false;
+  }
 
-  // Atomic content claim: directory remains → mkdir still fails for others.
+  // Atomic content claim into UNIQUE tomb; directory remains → mkdir still fails.
   try {
     renameSync(ownerFile, tomb);
   } catch {
@@ -840,28 +966,20 @@ export function tryReclaimStaleRecoveryLease(
         tombPayload.payload.recoveryLeaseId === firstDecision.observedLeaseId;
 
   if (!tombOk) {
-    // Renamed unexpected content (often a live replacement L).
-    // Prefer restore when owner.json absent; NEVER delete a live/foreign tomb.
-    if (!existsSync(ownerFile)) {
+    // Renamed unexpected content (often live replacement L).
+    // Repair 6: DO NOT restore to owner.json — LIVE_TOMB is authoritative.
+    const cls = classifyRecoveryTomb(tomb, staleMs).class;
+    if (
+      cls === TOMB_CLASS.DEAD_SAME_NAMESPACE_OWNER ||
+      cls === TOMB_CLASS.MALFORMED_STALE
+    ) {
       try {
-        renameSync(tomb, ownerFile);
+        unlinkSync(tomb);
       } catch {
-        /* leave tomb — identity-aware reconcile will preserve/restore */
+        /* ignore */
       }
-    } else {
-      const cls = classifyRecoveryTomb(tomb, staleMs).class;
-      if (
-        cls === TOMB_CLASS.DEAD_SAME_NAMESPACE_OWNER ||
-        cls === TOMB_CLASS.MALFORMED_STALE
-      ) {
-        try {
-          unlinkSync(tomb);
-        } catch {
-          /* ignore */
-        }
-      }
-      // LIVE / FOREIGN / MALFORMED_RECENT: preserve tomb.
     }
+    // LIVE / FOREIGN / MALFORMED_RECENT: preserve unique tomb in place.
     return false;
   }
 
@@ -871,13 +989,12 @@ export function tryReclaimStaleRecoveryLease(
   } catch {
     /* ignore */
   }
-  // Identity-aware: clear only other dead tombs; restore/preserve live ones.
-  const { restoredLiveId } = reconcileRecoveryTombs(leaseDir, {
+  // Identity-aware: clear only dead tombs; preserve live ones (no restore).
+  const { blocked } = reconcileRecoveryTombs(leaseDir, {
     staleMs,
     reclaimDead: true,
   });
-  if (restoredLiveId || existsSync(ownerFile)) {
-    // A live owner appeared/restored — do not rmdir.
+  if (blocked || existsSync(ownerFile)) {
     return false;
   }
   try {
@@ -1163,7 +1280,7 @@ export function __plantRecoveryLeaseForTests(
   return leaseDir;
 }
 
-/** Plant/move owner into a named tomb (tests). */
+/** Plant owner into a UNIQUE tomb path owner.dead.<suffix>.<claimId> (tests). */
 export function __plantRecoveryTombForTests(
   storeFilePath: string,
   tombSuffix: string,
@@ -1180,7 +1297,7 @@ export function __plantRecoveryTombForTests(
   if (removeOwnerJson && existsSync(ownerFile)) {
     unlinkSync(ownerFile);
   }
-  const tomb = path.join(leaseDir, `owner.dead.${tombSuffix}`);
+  const tomb = allocateUniqueTombPath(leaseDir, tombSuffix);
   writeFileSync(tomb, `${JSON.stringify(payload)}\n`, "utf8");
   return tomb;
 }
@@ -1206,5 +1323,15 @@ export function __reclaimEmptyOrTombOnlyDirForTests(
   return reclaimEmptyOrTombOnlyDir(
     opportunityJsonRecoveryLeasePath(storeFilePath),
     emptyDirStaleMs,
+  );
+}
+
+export function __allocateUniqueTombPathForTests(
+  storeFilePath: string,
+  observedId: string,
+): string {
+  return allocateUniqueTombPath(
+    opportunityJsonRecoveryLeasePath(storeFilePath),
+    observedId,
   );
 }
