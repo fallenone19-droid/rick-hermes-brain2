@@ -8,8 +8,10 @@
 **Agent:** Cursor Cloud (Composer)  
 **BASE_COMMIT:** `af46aa966bc3a826fe08e5a8fc896b1154fe1234`  
 **BRANCH:** `cursor/agent-wake-triggers-discovery-12f1`  
-**PR:** (created with this packet — see STOP for number)  
-**MERGED:** `NO`
+**PR:** (see STOP packet for actual number)  
+**MERGED:** `NO`  
+**Content tip (pre hash-annotation):** `224aff623f734a45fd860abb4ced5dea77fe499f`  
+**Diff hash (base..content tip):** `a4cce6ab85bb16bcc90953ae88020294ac90805199625400ddd4eee593cd0373`
 
 Canonical handoff:
 
@@ -204,6 +206,11 @@ MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
-COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` / `PR_NUMBER` are in the agent STOP packet after push.
+```
+FINAL_REMOTE_HEAD=224aff623f734a45fd860abb4ced5dea77fe499f
+FINAL_DIFF_HASH=a4cce6ab85bb16bcc90953ae88020294ac90805199625400ddd4eee593cd0373
+```
+
+Content tip (pre hash-annotation) above. Post-annotation COMPLETE tip + COMPLETE diff hash + actual `PR_NUMBER` are in the agent STOP packet after the hash-fill commit lands.
 
 **STOP. DO NOT IMPLEMENT ITEM #8 YET. DO NOT MERGE.**
