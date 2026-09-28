@@ -1,12 +1,6 @@
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
 import path from "node:path";
 import type { OpportunityProject } from "@/lib/rick-opportunity/types";
-import {
-  withOpportunityJsonLockAsync,
-  opportunityJsonLockPath,
-  tryRecoverStaleOpportunityJsonLock,
-} from "@/lib/rick-opportunity/opportunity-json-lock";
 
 const STORE_PATH = path.join(
   process.cwd(),
@@ -20,12 +14,6 @@ type Store = { version: 1; projects: OpportunityProject[] };
 export function getOpportunityStorePath(): string {
   return STORE_PATH;
 }
-
-export function getOpportunityStoreLockPath(): string {
-  return opportunityJsonLockPath(STORE_PATH);
-}
-
-export { tryRecoverStaleOpportunityJsonLock, opportunityJsonLockPath };
 
 async function load(): Promise<Store> {
   try {
@@ -57,29 +45,32 @@ export function createOpportunityProject(opts: {
   };
 }
 
+/**
+ * Persist an opportunity project.
+ * No custom cross-process lock (Item #7 scope boundary).
+ * Preserves existing intake metadata when a rewriter omits it.
+ */
 export async function saveOpportunityProject(
   project: OpportunityProject,
 ): Promise<OpportunityProject> {
-  return withOpportunityJsonLockAsync(STORE_PATH, async () => {
-    const store = await load();
-    const idx = store.projects.findIndex((p) => p.id === project.id);
-    let next: OpportunityProject = {
-      ...project,
-      updatedAt: new Date().toISOString(),
-    };
-    if (idx >= 0) {
-      const prev = store.projects[idx];
-      // Fail-closed field preservation: never silently strip intake metadata.
-      if (prev?.intake && next.intake === undefined) {
-        next = { ...next, intake: prev.intake };
-      }
-      store.projects[idx] = next;
-    } else {
-      store.projects.push(next);
+  const store = await load();
+  const idx = store.projects.findIndex((p) => p.id === project.id);
+  let next: OpportunityProject = {
+    ...project,
+    updatedAt: new Date().toISOString(),
+  };
+  if (idx >= 0) {
+    const prev = store.projects[idx];
+    // Fail-closed field preservation: never silently strip intake metadata.
+    if (prev?.intake && next.intake === undefined) {
+      next = { ...next, intake: prev.intake };
     }
-    await save(store);
-    return next;
-  });
+    store.projects[idx] = next;
+  } else {
+    store.projects.push(next);
+  }
+  await save(store);
+  return next;
 }
 
 export async function getOpportunityProject(
@@ -100,9 +91,4 @@ export async function requireOpportunityProject(
   const p = await getOpportunityProject(id);
   if (!p) throw new Error(`Opportunity project not found: ${id}`);
   return p;
-}
-
-/** Test/helper: whether the lock file currently exists. */
-export function opportunityStoreLockExists(): boolean {
-  return existsSync(getOpportunityStoreLockPath());
 }

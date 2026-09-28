@@ -1,6 +1,10 @@
 /**
  * Control Center Phase 9 — Opportunity Engine bridge (read JSON canon + local mutations).
  * Does NOT create a second opportunity store. Uses .hermes/memory/rick-opportunity.json.
+ *
+ * Item #7 scope: intake form + queue. Synchronous load→mutate→save within one CC
+ * process (no custom cross-process lock). Cross-process CC↔Hermes store locking is
+ * pre-existing dual-writer architecture — NOT expanded by Item #7.
  */
 import {
   existsSync,
@@ -15,44 +19,6 @@ import { recordActivity as recordActivityImpl } from "./activity.js";
 import { createManagedTask } from "./task-mgmt.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { newId } from "./security.js";
-import {
-  withOpportunityJsonLockSync,
-  opportunityJsonLockPath,
-  opportunityJsonRecoveryLeasePath,
-  recoveryLeaseOwnerPath,
-  tryRecoverStaleOpportunityJsonLock,
-  tryAcquireOpportunityJsonLock,
-  tryReclaimStaleRecoveryLease,
-  releaseOwnedOpportunityJsonLock,
-  releaseOwnedRecoveryLease,
-  readLockPayload,
-  readRecoveryLeasePayload,
-  currentLockHostId,
-  currentLockPlatform,
-  OPPORTUNITY_JSON_LOCK_STALE_MS,
-  LOCK_PID_NAMESPACE_STATUS,
-  RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
-  __acquireWithPayloadWriteHookForTests as acquireWithPayloadWriteHookImpl,
-  __acquireRecoveryLeaseForTests as acquireRecoveryLeaseImpl,
-  __plantRecoveryLeaseForTests as plantRecoveryLeaseImpl,
-  __setRecoveryTestHooksForTests as setRecoveryTestHooksImpl,
-  __clearRecoveryTestHooksForTests as clearRecoveryTestHooksImpl,
-  __bindRecoveryCriticalSectionCounterForTests as bindRecoveryCsCounterImpl,
-  __aliveProbeCountForTests as aliveProbeCountImpl,
-  __resetAliveProbeCountForTests as resetAliveProbeCountImpl,
-  __plantRecoveryTombForTests as plantRecoveryTombImpl,
-  __listRecoveryTombPathsForTests as listRecoveryTombsImpl,
-  __reconcileRecoveryTombsForTests as reconcileRecoveryTombsImpl,
-  __reclaimEmptyOrTombOnlyDirForTests as reclaimEmptyOrTombOnlyDirImpl,
-  __allocateUniqueTombPathForTests as allocateUniqueTombPathImpl,
-  __lastClaimedTombPathForTests as lastClaimedTombPathImpl,
-  allocateUniqueTombPath,
-  classifyRecoveryTomb,
-  TOMB_CLASS,
-  LIVE_TOMB_IS_AUTHORITATIVE,
-  LIVE_TOMB_RESTORATION,
-  TOMB_PATH_REUSE,
-} from "./opportunity-json-lock.js";
 
 /** @type {typeof recordActivityImpl} */
 let recordActivity = recordActivityImpl;
@@ -61,127 +27,6 @@ let recordActivity = recordActivityImpl;
 export function __setRecordActivityForTests(fn) {
   recordActivity = typeof fn === "function" ? fn : recordActivityImpl;
 }
-
-export function __opportunityStoreLockPathForTests() {
-  return opportunityJsonLockPath(storePath());
-}
-
-export function __tryRecoverStaleOpportunityLockForTests(opts) {
-  return tryRecoverStaleOpportunityJsonLock(__opportunityStoreLockPathForTests(), opts);
-}
-
-export function __tryAcquireOpportunityLockForTests(owner = "cc") {
-  return tryAcquireOpportunityJsonLock(storePath(), owner);
-}
-
-export function __releaseOwnedOpportunityLockForTests(lockId, fd) {
-  return releaseOwnedOpportunityJsonLock(
-    __opportunityStoreLockPathForTests(),
-    lockId,
-    fd,
-  );
-}
-
-export function __readOpportunityLockPayloadForTests() {
-  return readLockPayload(__opportunityStoreLockPathForTests());
-}
-
-export function __acquireWithPayloadWriteHookForTests(owner, writeHook) {
-  return acquireWithPayloadWriteHookImpl(storePath(), owner, writeHook);
-}
-
-export function __opportunityStoreRecoveryLeasePathForTests() {
-  return opportunityJsonRecoveryLeasePath(storePath());
-}
-
-export function __tryReclaimStaleRecoveryLeaseForTests(opts) {
-  return tryReclaimStaleRecoveryLease(storePath(), opts);
-}
-
-export function __acquireRecoveryLeaseForTests(owner = "cc") {
-  return acquireRecoveryLeaseImpl(storePath(), owner);
-}
-
-export function __releaseOwnedRecoveryLeaseForTests(recoveryLeaseId, fd) {
-  return releaseOwnedRecoveryLease(
-    __opportunityStoreRecoveryLeasePathForTests(),
-    recoveryLeaseId,
-    fd,
-  );
-}
-
-export function __readRecoveryLeasePayloadForTests() {
-  return readRecoveryLeasePayload(__opportunityStoreRecoveryLeasePathForTests());
-}
-
-export function __setRecoveryTestHooksForTests(hooks) {
-  return setRecoveryTestHooksImpl(hooks);
-}
-
-export function __clearRecoveryTestHooksForTests() {
-  return clearRecoveryTestHooksImpl();
-}
-
-export function __aliveProbeCountForTests() {
-  return aliveProbeCountImpl();
-}
-
-export function __resetAliveProbeCountForTests() {
-  return resetAliveProbeCountImpl();
-}
-
-export function __plantRecoveryLeaseForTests(payload) {
-  return plantRecoveryLeaseImpl(storePath(), payload);
-}
-
-export function __bindRecoveryCriticalSectionCounterForTests(sab) {
-  return bindRecoveryCsCounterImpl(sab);
-}
-
-export function __recoveryLeaseOwnerPathForTests() {
-  return recoveryLeaseOwnerPath(__opportunityStoreRecoveryLeasePathForTests());
-}
-
-export function __plantRecoveryTombForTests(tombSuffix, payload, opts) {
-  return plantRecoveryTombImpl(storePath(), tombSuffix, payload, opts);
-}
-
-export function __listRecoveryTombPathsForTests() {
-  return listRecoveryTombsImpl(storePath());
-}
-
-export function __reconcileRecoveryTombsForTests(opts) {
-  return reconcileRecoveryTombsImpl(storePath(), opts);
-}
-
-export function __reclaimEmptyOrTombOnlyDirForTests(emptyDirStaleMs = 0) {
-  return reclaimEmptyOrTombOnlyDirImpl(storePath(), emptyDirStaleMs);
-}
-
-export function __classifyRecoveryTombForTests(tombPath, staleMs) {
-  return classifyRecoveryTomb(tombPath, staleMs);
-}
-
-export function __allocateUniqueTombPathForTests(observedId) {
-  return allocateUniqueTombPathImpl(storePath(), observedId);
-}
-
-export function __lastClaimedTombPathForTests() {
-  return lastClaimedTombPathImpl();
-}
-
-export {
-  OPPORTUNITY_JSON_LOCK_STALE_MS,
-  LOCK_PID_NAMESPACE_STATUS,
-  RECOVERY_LEASE_MAX_CONCURRENT_HOLDERS,
-  TOMB_CLASS,
-  LIVE_TOMB_IS_AUTHORITATIVE,
-  LIVE_TOMB_RESTORATION,
-  TOMB_PATH_REUSE,
-  allocateUniqueTombPath,
-  currentLockHostId,
-  currentLockPlatform,
-};
 
 export const OPPORTUNITY_DISCOVERY_GRANTS_EXECUTION_AUTHORITY = false;
 /** Manual intake is data creation only — never grants execution. */
@@ -223,20 +68,8 @@ function storePath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-opportunity.json");
 }
 
-function storeLockPath() {
-  return opportunityJsonLockPath(storePath());
-}
-
 function scansPath() {
   return path.join(rickRoot(), ".hermes", "memory", "rick-opportunity-scans.json");
-}
-
-/**
- * Exclusive lock shared with Hermes store writers (rick-opportunity.json.lock).
- * Sync path — critical section must not await.
- */
-function withOpportunityStoreLock(fn) {
-  return withOpportunityJsonLockSync(storePath(), fn, { owner: "cc" });
 }
 
 function loadStore() {
@@ -256,14 +89,16 @@ function saveStore(store) {
   writeFileSync(p, `${JSON.stringify(store, null, 2)}\n`, "utf8");
 }
 
-/** Load → mutate → save under exclusive lock. Preserves all project fields including intake. */
+/**
+ * Baseline synchronous load → mutate → save.
+ * Does NOT provide cross-process locking. Safe for same-process CC critical sections
+ * because the mutator path is sync and does not await mid-section.
+ */
 function mutateOpportunityStore(mutator) {
-  return withOpportunityStoreLock(() => {
-    const store = loadStore();
-    const result = mutator(store);
-    saveStore(store);
-    return result;
-  });
+  const store = loadStore();
+  const result = mutator(store);
+  saveStore(store);
+  return result;
 }
 
 function normalizeKey(title) {
