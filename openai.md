@@ -1,318 +1,175 @@
-# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers (DISCOVERY ONLY)
+# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers Slice-1 IMPLEMENTATION
 
-**Task:** `control_center_agent_wake_triggers_discovery`  
+**Task:** `control_center_agent_wake_triggers_slice1`  
 **Roadmap item:** `8`  
-**Mode:** DISCOVERY ONLY — no implementation  
+**Mode:** IMPLEMENTATION Slice-1  
 **Result:** `PASS`  
-**OPENAI_REVIEW:** `REQUEST_CHANGES_4_ADDRESSED`  
-**Agent:** Cursor Cloud (Composer)  
-**BASE_COMMIT:** `af46aa966bc3a826fe08e5a8fc896b1154fe1234`  
-**BRANCH:** `cursor/agent-wake-triggers-discovery-12f1`  
-**PR_NUMBER:** `369`  
+**BASE_COMMIT:** `7ede494ab982e5db81634a04fa678faf67936c85`  
+**APPROVED_DISCOVERY_HEAD:** `b71ff0120eb7517b19c98ce4149a1bd28176022b`  
+**BRANCH:** `cursor/agent-wake-triggers-implementation-12f1`  
+**PR_NUMBER:** (see STOP)  
 **MERGED:** `NO`  
 **DO_NOT_MERGE:** `YES`  
-**AWAITING_OPENAI_BYTE_BINDING_REVIEW:** `YES`
+**AWAITING_OPENAI_REVIEW:** `YES`
 
 Canonical handoff:
 
-`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__discovery__2026-09-28T20-45-36Z.md`
-
-Exact review artifact (outside repo; not committed): see STOP packet `EXACT_DIFF_ARTIFACT_*`.
+`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__implementation__2026-09-28T21-54-44Z.md`
 
 ---
 
-## Discovery-only status
+## Status walls
 
 ```
-PRODUCTION_CODE_CHANGES=0
-AUTHORITY_EXPANSION=NO
-HOURLY_UNATTENDED_POLLING=OFF
+PRODUCTION_CODE_CHANGES=YES
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+AUTHORITY_EXPANSION=NO
+HOURLY_UNATTENDED_POLLING=OFF
 ROADMAP_ITEM_4_STARTED=NO
 ROADMAP_ITEM_9_STARTED=NO
 ROADMAP_ITEM_10_STARTED=NO
 ROADMAP_ITEM_11_STARTED=NO
-NO_POLLING_ADDED=YES
+ARBITRARY_SHELL_ADDED=NO
+ARBITRARY_POWERSHELL_ADDED=NO
+AUTO_MERGE_ADDED=NO
+STATIC_SETINTERVAL_ADDED=NO
+STATIC_RECURRING_TIMER_ADDED=NO
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 MERGED=NO
-PRE_ITEM8_INTAKE_WAKES=NO
 ```
 
 ---
 
-## Retained (RC1–RC3)
+## What was implemented
 
 ```
 EVENT_NAME=OPPORTUNITY_INTAKE_CREATED
-WAKE_AUTHORITY=NONE
-CONSUMER_PROCESS_OWNER=Control Center Node process
 WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
 WAKE_TARGET_AUTHORITY=NONE
-EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO
-TENANT_BIND_IN_DURABLE_MARKER=YES
-CLAIM_FENCED_RESULT_PUBLICATION=YES
-SATURATION_RECOVERY_TRIGGER_DEFINED=YES
-LOST_WAKE_CRASH_WINDOW_CLOSED=YES
-DRAIN_CONTRACT=OPTION_A bounded drain + terminal always requestWakeDrain
-MAX_DRAIN_PER_PASS=100
-MAX_ACTIVE=1
-PENDING_DRAIN_LIVENESS_DEFINED=YES
-DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
-NO_PENDING_STRANDED_BY_COALESCING=YES
-CLAIM_ORDER=ORDER BY created_at ASC, id ASC
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+CONSUMER_PROCESS_OWNER=Control Center Node process
 ```
+
+### Marker (Part A)
+
+`createOpportunityIntake({ ..., wakeContext: { tenantBindKey } })` writes immutable `intake.wakeEvent` in the **same** `mutateOpportunityStore` mutation:
+
+- schemaVersion=1, item8WakeEnabled=true
+- eventId server-minted
+- eventType/targetKey code constants
+- tenantBindKey trusted opaque only
+- duplicates do not mint a second event
+- pre-Item8 unmarked intakes never wake
+
+### Schema (Part B)
+
+Migration `009_wake_intents`:
+
+- `wake_intents` (dedupe UNIQUE, event_id UNIQUE, claim_token, claim_owner_instance_id, …)
+- `wake_evaluation_results` (event_id PK)
+
+### wake-intents.js (Parts C–I, L–M)
+
+Constants: MAX_PENDING=100, MAX_ACTIVE=1, MAX_ATTEMPTS=5, LEASE_DURATION_MS=120000, MAX_PAYLOAD_BYTES=8192, MAX_RECONCILE_PER_PASS=50, MAX_DRAIN_PER_PASS=100.
+
+- project / coalesce / QUEUE_SATURATED
+- claim BEGIN IMMEDIATE + MAX_ACTIVE count + order created_at ASC,id ASC
+- claim-fenced receipt+COMPLETE one TX
+- soft fail → PENDING; ceiling → FAILED
+- drainRunning/drainRequested/drainScheduled single-flight
+- reconcileRunning/reconcileRequested/reconcileScheduled single-flight
+- orphan reclaim after exclusive listen arm only
+- terminal → requestWakeReconcile + requestWakeDrain
+
+### Evaluator (Part J)
+
+`evaluateOpportunityIntakeWake` — local deterministic; NETWORK=NO; MODEL=NO; no scan/task/stage/spend/publish/shell.
+
+### server.js wiring
+
+- Intake: `tenantBindKeyFromOpts(c5Opts(req))` → wakeContext; MULTI fail-closed; project+drain
+- Boot: `listen` success → `armWakeConsumerAfterExclusiveListen` → `runWakeStartupRecovery` (reconcile→orphan→drain)
 
 ---
 
-## REQUEST_CHANGES_4 — Drain reentrancy + restart claim recovery
-
-### Blocker 1 — Drain / reconcile single-flight + MAX_ACTIVE
-
-**Gap:** RC3 cleared `drainScheduled` at drain start with no `drainRunning`. An async-yielding evaluator could allow a second overlapping `drainWakeIntentsOnce`, violating `MAX_ACTIVE=1`.
-
-**Property:** Never two concurrent `drainWakeIntentsOnce` executions in one CC Node process — even if evaluator/DB yields, producers fire, terminals fire, reconcile projects, or callbacks duplicate. Do **not** rely on JS “usually sync.”
-
-**Process-local state (NOT durability):**
+## Tenant data flow
 
 ```
-drainRunning, drainRequested, drainScheduled
-reconcileRunning, reconcileRequested, reconcileScheduled
+requireAuth → bindCcRequestTenant → c5Opts(req)
+  → tenantBindKeyFromOpts → wakeContext.tenantBindKey
+  → marker.tenantBindKey (durable JSON)
+  → wake_intents.tenant_bind_key (exact copy)
+  → claim / result / receipt fence
 ```
 
-Durability remains: Item8 marker + `wake_intents` + `wake_evaluation_results`.
-
-**Drain single-flight (conceptual):**
-
-```
-requestWakeDrain():
-  if drainRunning: drainRequested=true; return
-  if drainScheduled: return
-  drainScheduled=true
-  queueMicrotask/setImmediate(startDrain)
-
-startDrain():
-  drainScheduled=false
-  if drainRunning: drainRequested=true; return
-  drainRunning=true
-  try:
-    await/run one bounded drainWakeIntentsOnce()
-  finally:
-    drainRunning=false
-    if drainRequested:
-      drainRequested=false
-      requestWakeDrain()
-    else if eligible work remains:
-      requestWakeDrain()
-```
-
-**Reconcile single-flight:** same pattern with `reconcileRunning` / `reconcileRequested` / `reconcileScheduled`. No two concurrent `reconcileItem8WakeMarkersOnce` in one process. UNIQUE dedupe is defense-in-depth, not the sole concurrency control.
-
-```
-DRAIN_SINGLE_FLIGHT_DEFINED=YES
-RECONCILE_SINGLE_FLIGHT_DEFINED=YES
-OVERLAPPING_DRAIN_PREVENTED=YES
-MAX_ACTIVE_ENFORCED_PROCESS_LEVEL=YES
-```
-
-**MAX_ACTIVE=1 at claim level (durable):**
-
-Inside claim `BEGIN IMMEDIATE`:
-
-```
-SELECT COUNT(*) FROM wake_intents
- WHERE state='CLAIMED'
-   AND claim_expires_at >= now
-   AND target_key = 'cc.wake.opportunity_intake_evaluator.v1'
-IF count >= 1 → refuse claim (ACTIVE_SLOT_HELD)
-ELSE claim next eligible ORDER BY created_at ASC, id ASC
-     SET claim_token, claim_owner_instance_id, claim_expires_at, attempt_count+1
-```
-
-Guards accidental dual callers, startup races, duplicate callbacks. Not distributed locking — local SQLite transaction on one `app.db`.
-
-```
-MAX_ACTIVE_ENFORCED_CLAIM_LEVEL=YES
-```
+No req/session in opportunity-engine. Form text cannot select bind/target.
 
 ---
 
-### Blocker 2 — Quick restart before lease expiry
+## Tests / counts
 
-**Gap:** CLAIMED with `claim_expires_at = T0+120s`, crash at T0+10s, restart at T0+15s → lease still valid → startup drain cannot reclaim → “on next startup” was overclaimed.
-
-**Source evidence (single-live-consumer analysis):**
-
-| Mechanism | Evidence | Implication |
+| Suite | Count | Result |
 |---|---|---|
-| Electron `app.requestSingleInstanceLock()` | `desktop/.../main.js` | One Electron shell; second quits |
-| Port 8788 classify | `port.js` FREE / CANONICAL_HEALTHY→ATTACH / CONFLICT | Intended one listener; ATTACH reuses healthy backend |
-| `server.listen(HOST,PORT)` | `server.js` default `127.0.0.1:8788` | Second bind on same port fails (EADDRINUSE) |
-| PS1 launcher | `scripts/start-control-center.ps1` | Can start Node independently of Electron |
-| `CONTROL_CENTER_DATA_DIR` | `env.js` | Overrideable; multi-port same dataDir is possible if misconfigured |
-| No exclusive app.db flock | — | NOT a hard multi-writer lock |
+| Focused Item #8 | 22 | PASS |
+| Opportunity intake Item #7 | 16 | PASS |
+| Chat lifecycle | 21 | PASS |
+| Approvals + batch | 34 | PASS |
+| Stage1 diagnostics + Stage2A actions | 53 | PASS |
+| Full Control Center | 538 | PASS |
+| Hermes intake preserve | 2 | PASS |
+| Phase9 opportunity smoke | N/A | Pre-existing fail on clean `7ede494` (`starts in scan`) |
 
-**Conclusion:** Product **intends** one active CC backend for the canonical localhost:8788 + default dataDir. Not a cryptographic exclusivity proof against misconfigured multi-PORT sharing. Slice-1 orphan reclaim is therefore **gated on proven exclusive listen ownership for this boot**.
-
-```
-CONSUMER_INSTANCE_OWNERSHIP_DEFINED=YES
-  (canonical listen-owner model; orphan reclaim only after exclusive bind success)
-```
-
-**Chosen restart contract:**
-
-```
-CLAIM_OWNER_FIELD=claim_owner_instance_id
-```
-
-On each CC Node boot that will run the wake consumer:
-
-1. Generate fresh opaque `consumer_instance_id` (boot UUID).
-2. Run migrations.
-3. **Bind** `HOST:PORT` first (or equivalent exclusive ownership proof). If bind fails (EADDRINUSE / attach-to-foreign): this process is **not** the wake consumer owner — do **not** orphan-reclaim; ATTACH mode leaves existing backend as sole consumer.
-4. After exclusive listen ownership established: `reconcileItem8WakeMarkersOnce`.
-5. **Startup orphan reclaim:** CLAIMED rows where `claim_owner_instance_id != current consumer_instance_id` (or missing/invalid owner under fail-closed policy) → reclaim eligible: new `claim_token`, new `claim_owner_instance_id`, `attempt_count++`, preserve provenance. **Do not wait** for wall-clock lease expiry.
-6. `drainWakeIntentsOnce` once (single-flight).
-7. Continue serving (listen already held).
-
-**Order note:** Ownership bind / listen must precede orphan reclaim so instance-mismatch reclaim is safe. Prefer: migrations → create server → `listen` success → reconcile → orphan reclaim → drain. (If listen is callback-async, reclaim+drain run in listen success callback before accepting that wake consumer is armed.)
-
-**Why orphan reclaim is safe under this gate:** prior process cannot still hold the same HOST:PORT; ATTACH path does not reclaim; fencing still rejects stale `claim_token`.
-
-**Misconfiguration (two Node processes, different PORT, shared dataDir):** unsupported for Item #8 orphan reclaim; document as operator error; UNIQUE/claim fencing still limit damage; do not claim safety.
-
-```
-PROCESS_CRASH_RECOVERY_DEFINED=YES
-QUICK_RESTART_BEFORE_LEASE_EXPIRY_DEFINED=YES
-PROCESS_CRASH_RECOVERY=
-after exclusive listen ownership on new boot: orphan-reclaim prior claim_owner_instance_id CLAIMED rows immediately, then drainOnce
-QUICK_RESTART_BEHAVIOR=
-same as PROCESS_CRASH_RECOVERY — no wait for old claim_expires_at
-```
-
-**Lease still used for:** soft hung evaluator while **same** process remains alive (in-session reclaim only when a drain runs and `claim_expires_at < now`). No timer.
-
-**LEASE_EXPIRY_NO_NEW_EVENT (same process, no drain event):** still dormant until next drain event — unchanged honesty from RC3, for same-instance hung claims only.
+ZERO_TEST_FALSE_PASS=NO
 
 ---
 
-### Failure cases
+## Static search hits explained
 
-| Case | Behavior |
+| Hit | Explanation |
 |---|---|
-| 1 Hard crash, quick restart before lease expiry | New instance binds → orphan reclaim → drain |
-| 2 Graceful shutdown with active claim | Leave CLAIMED; next exclusive boot orphan-reclaims |
-| 3 Machine reboot | Same as (1) |
-| 4 WSL backend killed; Electron remains | Electron may respawn backend (new instance) → orphan reclaim after bind |
-| 5 Duplicate CC launch | Electron second-instance quits; port ATTACH or CONFLICT — no second reclaiming consumer |
-| 6 Old process still alive during new launch | Bind fails / ATTACH — new process does **not** orphan-reclaim |
-| 7 Startup crashes after orphan reclaim before eval | Row CLAIMED by new instance; next boot orphan-reclaims again; attempt_count++ |
-| 8 Claim owner changes across repeated crashes | Each reclaim new token + instance id; attempt ceiling → FAILED |
-| 9 Stale old worker returns after reclaim | Dead under exclusive-bind gate; if somehow alive, claim_token fence rejects publish |
-| 10 CLAIMED missing/invalid owner metadata | Fail closed: treat as orphan **only** when this process holds exclusive listen; else leave dormant until lease expiry + drain event |
+| `db.exec(BEGIN/COMMIT/ROLLBACK)` | SQLite API — not shell |
+| `runOpportunityScan` / `createTaskFromOpportunity` in server.js | Pre-existing HTTP routes; wake path does not call them |
+| `setImmediate` | Approved one-shot schedule (not setInterval/cron) |
 
-Fencing TX still: verify `claim_token` (+ owner match) + tenant → INSERT receipt → COMPLETE.
+No setInterval(, child_process, powershell, pwsh added.
 
 ---
 
-### Schema discovery add (no migration yet)
+## Unrelated defects not fixed
 
-```
-wake_intents.claim_owner_instance_id TEXT  -- set on every successful claim/reclaim
-```
-
-Retained: `claim_token`, `claim_expires_at`. Process boot holds `consumer_instance_id` in memory only.
+- Phase9 opportunity smoke fails on clean main (`oppStart` stage assert) — pre-existing.
+- Cross-process opportunity JSON dual-writer locking — not absorbed.
 
 ---
 
-### Revised DELIVERY_SEMANTICS
+## Machine-readable
 
 ```
-DELIVERY_SEMANTICS=
-DURABILITY: Item8 marker (tenantBindKey) + wake_intents + claim-fenced receipts.
-DELIVERY ATTEMPTS: at-least-once wake; effectively-once result publication via dedupe
-  + claim_token + claim_owner_instance_id + claim-fenced result+COMPLETE TX.
-IN_SESSION_PROGRESS: healthy exclusive-listen CC Node + PENDING ⇒ OPTION_A single-flight
-  drain (drainRunning/drainRequested); terminal always requestWakeDrain; MAX_ACTIVE=1
-  process+claim enforced.
-PROCESS-CRASH / QUICK RESTART: new boot after exclusive HOST:PORT ownership → orphan-reclaim
-  CLAIMED rows with prior claim_owner_instance_id (no wait for lease wall-clock) → drainOnce.
-SAME-PROCESS LEASE EXPIRY: reclaimable on next drain when claim_expires_at < now; no timer;
-  dormant if no drain event.
-ATTACH / BIND-FAIL: this process is not wake owner — no orphan reclaim.
-SATURATION: durable eventual via bounded reconcile+drain; not exactly-once transport; no polling.
-```
-
----
-
-### RC4 future tests (additions)
-
-1–8: drain/reconcile single-flight (running + producer/terminal/reconcile/50× request; successor exact; no overlap).  
-9: SQLite claim refuses second active Slice-1 CLAIMED.  
-10–12: crash 10s into 120s lease; immediate restart orphan-reclaims once.  
-13–14: new claim_token on reclaim; stale token cannot publish.  
-15–16: repeated crash attempt_count; max → FAILED.  
-17: duplicate launch cannot create two wake consumers under exclusive-listen gate.  
-18: malformed owner metadata fail-closed / documented policy.  
-19: no timer/polling for lease.  
-20: tests=0 cannot PASS.
-
----
-
-## RC4 success flags
-
-```
-DRAIN_SINGLE_FLIGHT_DEFINED=YES
-RECONCILE_SINGLE_FLIGHT_DEFINED=YES
-MAX_ACTIVE_ENFORCED_PROCESS_LEVEL=YES
-MAX_ACTIVE_ENFORCED_CLAIM_LEVEL=YES
-OVERLAPPING_DRAIN_PREVENTED=YES
-PROCESS_CRASH_RECOVERY_DEFINED=YES
-QUICK_RESTART_BEFORE_LEASE_EXPIRY_DEFINED=YES
-CONSUMER_INSTANCE_OWNERSHIP_DEFINED=YES
-```
-
-`ARCHITECTURE_DECISION_READY` (RC4 closed).
-
----
-
-## Machine-readable summary
-
-```
-TASK=control_center_agent_wake_triggers_discovery
+TASK=control_center_agent_wake_triggers_slice1
 ROADMAP_ITEM=8
 RESULT=PASS
-OPENAI_REVIEW=REQUEST_CHANGES_4_ADDRESSED
-MODE=DISCOVERY_ONLY
-BASE_COMMIT=af46aa966bc3a826fe08e5a8fc896b1154fe1234
-BRANCH=cursor/agent-wake-triggers-discovery-12f1
-PR_NUMBER=369
-PRODUCTION_CODE_CHANGES=0
-CLAIM_OWNER_FIELD=claim_owner_instance_id
-CLAIM_TOKEN_REQUIRED=YES
-DRAIN_CONTRACT=OPTION_A + single-flight drainRunning/drainRequested
-MAX_DRAIN_PER_PASS=100
-MAX_ACTIVE=1
-PROCESS_CRASH_RECOVERY=exclusive-listen boot orphan-reclaim then drainOnce
-QUICK_RESTART_BEHAVIOR=orphan-reclaim without waiting for lease expiry
-CONSUMER_PROCESS_OWNER=Control Center Node process
-WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
-WAKE_TARGET_AUTHORITY=NONE
-PRE_ITEM8_INTAKE_WAKES=NO
-HOURLY_UNATTENDED_POLLING=OFF
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+BASE_COMMIT=7ede494ab982e5db81634a04fa678faf67936c85
+BRANCH=cursor/agent-wake-triggers-implementation-12f1
+PRODUCTION_CODE_CHANGES=YES
+ITEM8_MARKER_IMPLEMENTED=YES
+TENANT_BIND_DURABLE=YES
+WAKE_INTENTS_SCHEMA=YES
+WAKE_RESULT_SCHEMA=YES
+EVALUATOR_NETWORK=NO
+EVALUATOR_MODEL_CALL=NO
+AUTO_RESEARCH=NO
+AUTO_TASK_CREATE=NO
+AUTO_STAGE_ADVANCE=NO
+FOCUSED_TESTS=22/PASS
+FULL_CONTROL_CENTER_TESTS=538/PASS
 OPENAI_MD_COMPLETE=YES
 MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
 ```
-FINAL_REMOTE_HEAD=a6e982d00ae4ab3567901a62927a2e40263e6836
-FINAL_DIFF_HASH=f39b35c1b1eefbc85df32d7e44e355874c8882263a892c4bb6e19b539c584f51
-PR_NUMBER=369
-FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index af46aa966bc3a826fe08e5a8fc896b1154fe1234...CONTENT_TIP)
+FINAL_REMOTE_HEAD=PENDING_FILL
+FINAL_DIFF_HASH=PENDING_FILL
 ```
 
-Content tip (pre hash-annotation) above. Post-annotation COMPLETE tip + exact outside-repo diff artifact SHA256 are in the agent STOP packet.
-
-**STOP. DO NOT IMPLEMENT ITEM #8. DO NOT MERGE PR #369.**
+**STOP. DO NOT MERGE. DO NOT DEPLOY.**
