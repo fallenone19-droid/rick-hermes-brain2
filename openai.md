@@ -4,7 +4,7 @@
 **Roadmap item:** `8`  
 **Mode:** DISCOVERY ONLY — no implementation  
 **Result:** `PASS`  
-**OPENAI_REVIEW:** `REQUEST_CHANGES_2_ADDRESSED`  
+**OPENAI_REVIEW:** `REQUEST_CHANGES_3_ADDRESSED`  
 **Agent:** Cursor Cloud (Composer)  
 **BASE_COMMIT:** `af46aa966bc3a826fe08e5a8fc896b1154fe1234`  
 **BRANCH:** `cursor/agent-wake-triggers-discovery-12f1`  
@@ -13,7 +13,7 @@
 **DO_NOT_MERGE:** `YES`  
 **AWAITING_OPENAI_RE_REVIEW:** `YES`
 
-Canonical handoff (updated in place):
+Canonical handoff:
 
 `rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__discovery__2026-09-28T20-45-36Z.md`
 
@@ -36,13 +36,14 @@ ARBITRARY_POWERSHELL_ADDED=NO
 AUTO_MERGE_ADDED=NO
 MERGED=NO
 PRE_ITEM8_INTAKE_WAKES=NO
+NO_POLLING_ADDED=YES
 ```
 
 PR #369 still changes **only** `openai.md` + the one discovery handoff.
 
 ---
 
-## Retained direction (RC1 + Slice-1)
+## Retained (RC1 + RC2)
 
 ```
 EVENT_NAME=OPPORTUNITY_INTAKE_CREATED
@@ -51,231 +52,269 @@ CONSUMER_PROCESS_OWNER=Control Center Node process
 WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
 WAKE_TARGET_AUTHORITY=NONE
 EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO
+TENANT_BIND_IN_DURABLE_MARKER=YES
+CLAIM_FENCED_RESULT_PUBLICATION=YES
+SATURATION_RECOVERY_TRIGGER_DEFINED=YES
+LOST_WAKE_CRASH_WINDOW_CLOSED=YES
 CURSOR_CLOUD_REQUIRED=NO
-HOURLY_UNATTENDED_POLLING=OFF
-AUTHORITY_EXPANSION=NO
 CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 ```
 
-Forbidden: spend, publish, task create, live research, shell, PowerShell, merge, Decision D, BOG, security policy, destructive external, polling/timer/daemon, custom FS lock revival.
+---
+
+## REQUEST_CHANGES_3 — DRAIN LIVENESS CONTRACT
+
+### Chosen design: OPTION A — BOUNDED DRAIN PASS (+ terminal successor drain)
+
+```
+DRAIN_CONTRACT=
+OPTION_A bounded drainWakeIntentsOnce: claim/evaluate/finalize ≤ MAX_DRAIN_PER_PASS
+eligible rows serially (MAX_ACTIVE=1); hard stop conditions; if eligible remain
+after pass → one coalesced successor requestWakeDrain; every wake terminal also
+requestWakeDrain (coalesced) so existing PENDING never depends on new projection
+```
+
+```
+MAX_DRAIN_PER_PASS=100
+MAX_PENDING=100
+MAX_ACTIVE=1
+MAX_ATTEMPTS=5
+```
+
+`MAX_DRAIN_PER_PASS=MAX_PENDING` so one healthy drain invocation can clear the entire capacity-bound queue. Successor drain covers rows that become eligible mid-pass (new projections / reclamations) without an unbounded loop: at most one successor schedule per completed pass.
+
+### Exact failure case (A,B,C PENDING; coalesced drain) — RESOLVED
+
+```
+T0 A,B,C PENDING
+T1 three requestWakeDrain coalesce → one drainWakeIntentsOnce
+T2–T4 pass claims A → eval → fenced COMPLETE; then B; then C (same pass, serial)
+T5 no eligible → STOP (no reschedule)
+```
+
+B does **not** wait for reconcile. B is consumed by **DRAIN**, not RECONCILE.
+
+### Invariant (must stay distinct)
+
+```
+RECONCILE_DISCOVERS_MISSING_INTENTS   // marker → missing wake_intents row
+DRAIN_CONSUMES_EXISTING_INTENTS       // PENDING / reclaimable CLAIMED → claim/eval/finalize
+```
+
+Existing SQLite PENDING **must not** depend on reconciliation creating another row.
+
+### RC2 terminal wording — REVISED
+
+```
+wake terminal (COMPLETED | FAILED | STALE)
+  → requestWakeReconcile()   // markers only; may project new rows
+  → requestWakeDrain()       // ALWAYS — progresses existing PENDING (RC3 fix)
+```
+
+If reconcile projects zero while B,C already PENDING: drain still runs (coalesced) and consumes them.
+
+```
+EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
+NO_PENDING_STRANDED_BY_COALESCING=YES
+PENDING_DRAIN_LIVENESS_DEFINED=YES
+```
 
 ---
 
-## REQUEST_CHANGES_2 — three remaining blockers resolved
+### Scheduler matrix
 
-### Blocker 1 — Recovery-safe tenant bind in durable marker
+| Symbol | Owner | Max work | Coalesce flag | Durable state | Stop | Schedules it | May schedule after |
+|---|---|---|---|---|---|---|---|
+| `requestWakeDrain` | CC Node | schedules ≤1 async one-shot | `drainScheduled` | none (flag only) | already scheduled | producer project OK; terminal; drain successor; reconcile if projected>0; startup | → `drainWakeIntentsOnce` |
+| `drainWakeIntentsOnce` | CC Node | ≤`MAX_DRAIN_PER_PASS` full claim lifecycles | clears `drainScheduled` at start | wake_intents / receipts | no eligible; pass max; shutdown; circuit breaker | via `requestWakeDrain` microtask | if eligible remain → one `requestWakeDrain`; does **not** call reconcile by default |
+| `requestWakeReconcile` | CC Node | schedules ≤1 async one-shot | `reconcileScheduled` | none (flag only) | already scheduled | terminal; projection failure; startup | → `reconcileItem8WakeMarkersOnce` |
+| `reconcileItem8WakeMarkersOnce` | CC Node | ≤`MAX_RECONCILE_PER_PASS` marker→INSERT OR IGNORE | clears flag at start | markers + wake_intents | pass max / no missing | via `requestWakeReconcile` | if projected>0 → `requestWakeDrain`; backlog audited; **no** self-reschedule forever |
 
-**RC1 gap:** tenant_bind_key applied only at SQLite projection from live HTTP → crash before projection loses tenant forever.
-
-**Revised property:** every field needed to reconstruct the wake intent after the producer/outbox crash window is durable in the **same** `mutateOpportunityStore` mutation as the Item #8 marker — including `tenantBindKey`.
-
-```
-HTTP requireAuth → bindCcRequestTenant → c5Opts(req)
-  → tenantBindKeyFromOpts(c5Opts(req))   // trusted opaque bind ONLY
-  → createOpportunityIntake({
-       ...formFields,                    // NEVER include tenant from form
-       wakeContext: { tenantBindKey }    // opaque, server-validated
-     })
-  → mutateOpportunityStore writes project + intake.wakeEvent IN ONE mutation
-```
-
-**Minimum durable marker:**
+**No cyclic unlimited scheduler.** Allowed causal chain:
 
 ```
-intake.wakeEvent = {
-  schemaVersion: 1,
-  item8WakeEnabled: true,
-  eventId,                              // stable uuid
-  eventType: "OPPORTUNITY_INTAKE_CREATED",
-  targetKey: "cc.wake.opportunity_intake_evaluator.v1",  // code constant, NOT form text
-  tenantBindKey,                        // copy of trusted opaque bind
-  createdAt
-}
+terminal → reconcile (once) + drain (once)
+drain pass incomplete → successor drain (once)
+reconcile projected>0 → drain (once)
 ```
 
-| Rule | Value |
+Each edge is coalesced one-shot async (`setImmediate`/`queueMicrotask`). Never same-stack recursion. Finite PENDING ≤ MAX_PENDING ⇒ finite scheduled work.
+
+```
+DRAIN_BOUNDED=YES
+DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
+```
+
+---
+
+### Claim order (Slice-1)
+
+```
+CLAIM_ORDER=ORDER BY created_at ASC, id ASC
+```
+
+Eligible rows:
+
+- `state='PENDING' AND attempt_count < MAX_ATTEMPTS`
+- OR `state='CLAIMED' AND claim_expires_at < now AND attempt_count < MAX_ATTEMPTS` (reclaim)
+
+Within one `drainWakeIntentsOnce` pass: each `id` claimed **at most once** (process-local touched set) so a soft-failed poison cannot spin the same pass.
+
+---
+
+### Poison / MAX_ATTEMPTS
+
+```
+MAX_ATTEMPT_BEHAVIOR=
+On soft evaluator failure: release to PENDING with attempt_count already
+incremented at claim, last_error set; FAILED is NOT used yet.
+When attempt_count would exceed MAX_ATTEMPTS (claim finds attempt_count >= MAX
+or fail path reaches ceiling): set state=FAILED (terminal), audit, continue
+drain to next eligible row. No further automatic claim of that row.
+```
+
+No extra states (`FAILED_RETRYABLE` represented as PENDING + attempt_count). Poison A cannot block healthy B: same pass continues after A’s fail/terminal; ordering still serves B.
+
+```
+POISON_WORK_DOES_NOT_BLOCK_QUEUE=YES
+```
+
+---
+
+### Claim-lease recovery (honest, no timer)
+
+| Case | Behavior |
 |---|---|
-| Tenant source | Trusted C5 only (`tenantBindKeyFromOpts`); never body/query/form |
-| targetKey | Code constant at producer; never intake text |
-| MULTI missing/invalid bind | **FAIL CLOSED** before JSON mutation |
-| SINGLE_OPERATOR | `LEGACY_UNBOUND:` allowed (proven current C5 policy) |
-| Reconciler | **copies** `wakeEvent.tenantBindKey` into `wake_intents.tenant_bind_key` — never invents, never empties, never substitutes current caller tenant |
-| Wrong/mutated marker bind | fail closed on reconcile/project |
+| Soft evaluator failure / timeout **inside eval call** | Immediate bounded fail → PENDING or FAILED; terminal → `requestWakeDrain` |
+| Process crash / hard hang of CC Node | `PROCESS_CRASH_RECOVERY=on next Control Center startup` (reconcileOnce + drainOnce; expired CLAIMED reclaimable) |
+| Lease expired, process healthy, **no** new drain/reconcile/producer event | `LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=CLAIMED row remains until next drain invocation or restart; no clock-watcher; no timer` |
+
+Expired CLAIMED becomes reclaimable when a **drain** selects eligibility (`claim_expires_at < now`). Events that start such a drain: producer project, wake terminal, drain successor, startup, reconcile that projected>0. **No** setInterval lease poller.
 
 ```
-TENANT_BIND_IN_DURABLE_MARKER=YES
-RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
-MULTI_TENANT_MISSING_BIND_FAIL_CLOSED=YES
-LOST_WAKE_CRASH_WINDOW_CLOSED=YES
-TENANT_BINDING_DEFINED=YES
-```
-
-Engine receives only an opaque string bind for wake provenance — **no** raw HTTP/session objects.
-
----
-
-### Blocker 2 — Claim-fenced result publication
-
-**RC1 gap:** evaluate → INSERT receipt → COMPLETE left a window where stale Worker A could INSERT `wake_evaluation_results` after losing the lease.
-
-**Revised property:** a stale worker cannot create, replace, or finalize the authoritative evaluation receipt. Receipt publication + wake completion are bound to **current claim ownership** in one SQLite transaction.
-
-```
-PREFERRED:
-  compute evaluation IN MEMORY (outside write TX — do not hold SQLite lock across eval)
-
-THEN:
-BEGIN IMMEDIATE;
-  1. Verify wake_intents: id=? AND state='CLAIMED' AND claim_token=?
-     AND claim_expires_at still valid (policy: reject if expired)
-  2. SELECT wake_evaluation_results WHERE event_id=?
-  3A. No receipt + claim current → INSERT receipt (event_id, tenant_bind_key, target, result_json, …)
-  3B. Receipt exists → validate same event/tenant/target contract; reuse
-  4. UPDATE wake_intents SET state='COMPLETED', result_ref=…
-       WHERE id=? AND state='CLAIMED' AND claim_token=?
-  If step 1 or 4 fails → ROLLBACK; no receipt insert (or no new insert); CLAIM_LOST
-COMMIT;
-```
-
-| Interleaving | Outcome |
-|---|---|
-| A loses lease; B reclaims; A publishes | A INSERT rejected / absent (`CLAIM_LOST`) |
-| B publishes result+completion | succeeds |
-| A late COMPLETE | `CLAIM_LOST` |
-| COMMIT then lost response | retry sees COMPLETED + same `result_ref`; no re-eval |
-| Tenant mismatch | cannot publish receipt |
-
-```
-CLAIM_FENCED_RESULT_PUBLICATION=YES
-STALE_WORKER_RESULT_INSERT_REJECTED=YES
-RESULT_AND_COMPLETION_TRANSACTION_DEFINED=YES
-RESULT_IDEMPOTENCY_DEFINED=YES
+CLAIM_LEASE_RECOVERY_SEMANTICS_DEFINED=YES
+PROCESS_CRASH_RECOVERY=on next Control Center startup
+LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=dormant until next drain event or restart
 ```
 
 ---
 
-### Blocker 3 — Saturation recovery is event-driven
-
-**RC1 gap:** QUEUE_SATURATED marker could wait until next CC restart even after capacity frees in-session.
-
-**Revised property:** when capacity may open, a **bounded event-driven** path reconsiders unprojected Item #8 markers. No polling / setInterval / cron / busy loop / unlimited self-reschedule.
+### Drain pass algorithm (precise)
 
 ```
-wake terminal transition (COMPLETED | FAILED | STALE)
-  → requestWakeReconcile()          // coalesced; ≤1 queued setImmediate/queueMicrotask
-  → reconcileItem8WakeMarkersOnce(MAX_RECONCILE_PER_PASS)
-  → if any new rows projected → requestWakeDrain()
-  → STOP                            // does NOT auto-reschedule itself forever
+drainWakeIntentsOnce():
+  drainScheduled = false
+  touched = ∅
+  for i in 1..MAX_DRAIN_PER_PASS:
+    BEGIN IMMEDIATE claim next eligible NOT IN touched
+      ORDER BY created_at ASC, id ASC
+      (PENDING or expired-CLAIMED; attempt_count < MAX; MAX_ACTIVE=1)
+    if none: return STOP_EMPTY
+    touched.add(id)
+    COMMIT claim
+    evaluate IN MEMORY (bounded eval timeout → soft fail; no SQLite held)
+    BEGIN IMMEDIATE claim-fenced receipt+COMPLETE  OR  soft→PENDING/FAILED
+    COMMIT
+  if eligible remain: requestWakeDrain()  // one successor
+  else: STOP
 ```
 
-Also: startup once; after producer projection failure once.
+Not a busy loop: hard max iterations; each iteration one durable claim lifecycle; async boundary only via coalesced schedule.
 
-Process-local flags `reconcileScheduled` / `drainScheduled` = reentrancy coalescing only — **not** durability.
+---
 
-**Backlog > MAX_RECONCILE_PER_PASS:** audit `WAKE_RECONCILE_BACKLOG`; stop pass; next terminal event / new intake / startup may request another pass. Honest liveness:
+### Revised DELIVERY_SEMANTICS
 
 ```
 DELIVERY_SEMANTICS=
-durable eventual delivery under bounded event-driven reconciliation,
-subject to queue capacity and available future reconciliation events;
-at-least-once wake delivery + effectively-once evaluation result publication
-via stable event/dedupe identity + claim-token fencing + claim-fenced result transaction
-+ durable Item8 marker reconciliation
+DURABILITY: Item8 marker (incl. tenantBindKey) + wake_intents + claim-fenced receipts.
+DELIVERY ATTEMPTS: at-least-once wake intent delivery; effectively-once result publication
+  via dedupe + claim_token + claim-fenced result+COMPLETE TX.
+IN_SESSION_PROGRESS: healthy CC Node + durable PENDING ⇒ bounded event-driven drain
+  (coalesced requestWakeDrain → drainWakeIntentsOnce ≤ MAX_DRAIN_PER_PASS serial
+  lifecycles; terminal always requests drain; successor if pass saturated).
+  Existing PENDING does not require new marker projection.
+PROCESS-CRASH RECOVERY: next CC startup reconcileOnce + drainOnce.
+LEASE-EXPIRY RECOVERY: reclaimable on next drain eligibility check or startup;
+  no timer; dormant if no drain event while process healthy.
+SATURATION: durable eventual via capacity-freed reconcile + drain; not immediate
+  guaranteed delivery; not exactly-once transport; no polling/cron/hourly.
 ```
 
-**Not** “immediate guaranteed delivery.” **Not** exactly-once transport.
-
 ```
-SATURATION_RECOVERY_TRIGGER_DEFINED=YES
-CAPACITY_FREED_RECONCILE_EVENT_DRIVEN=YES
-RECONCILE_REQUEST_COALESCED=YES
-RECONCILIATION_BOUNDED=YES
-QUEUE_CAPACITY_BEHAVIOR_DEFINED=YES
-```
-
-Constants (unchanged proposal): `MAX_PENDING=100`, `MAX_ACTIVE=1`, `MAX_ATTEMPTS=5`, `LEASE_DURATION_MS=120000`, `MAX_PAYLOAD_BYTES=8192`, `MAX_RECONCILE_PER_PASS=50`. Saturated: keep opportunity + marker; no rollback.
-
----
-
-## Revised declarations (YES only after RC2)
-
-```
-LOST_WAKE_CRASH_WINDOW_CLOSED=YES
-TENANT_BINDING_DEFINED=YES
-TENANT_BIND_IN_DURABLE_MARKER=YES
-RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
-RESULT_IDEMPOTENCY_DEFINED=YES
-CLAIM_FENCED_RESULT_PUBLICATION=YES
-QUEUE_CAPACITY_BEHAVIOR_DEFINED=YES
-SATURATION_RECOVERY_TRIGGER_DEFINED=YES
+NO_POLLING_ADDED=YES
+HOURLY_UNATTENDED_POLLING=OFF
 ```
 
 ---
 
-## Architecture map
+### RC3 future tests (additions)
+
+1. Three PENDING before one coalesced drain → A then B then C per contract; all progress.  
+2. Multiple `requestWakeDrain` while scheduled coalesce; no durable PENDING stranded.  
+3. A completes; B already in SQLite → B starts without new projection.  
+4. Reconcile projects zero while PENDING exists → drain path still runs.  
+5. Drain finds no eligible → stop; no reschedule storm.  
+6. `MAX_DRAIN_PER_PASS` / successor bound respected.  
+7. 100-row queue ⇒ no unbounded sync recursion.  
+8. Poison A does not block healthy B.  
+9. Max attempts → FAILED terminal exact.  
+10. Claim order deterministic `created_at ASC, id ASC`.  
+11. Expired CLAIMED recovery honest (no timer).  
+12. Restart recovers reclaimable CLAIMED.  
+13. `drainScheduled` lost on crash ⇒ no durable work loss.  
+14. `reconcileScheduled` lost on crash ⇒ no durable marker loss.  
+15. No setInterval/cron/hourly.  
+16. `MAX_ACTIVE=1` never exceeded.
+
+---
+
+### Sequence diagrams (RC3)
+
+**THREE PENDING / ONE COALESCED DRAIN**
 
 ```
-Electron startBackend → CC Node server.js + app.db
-  createOpportunityIntake(wakeContext.tenantBindKey)
-    → JSON marker (eventId + tenantBindKey + targetKey) atomic with opportunity
-    → project → wake_intents
-    → requestWakeDrain → drainWakeIntentsOnce
-    → claim (claim_token)
-    → evaluate in memory
-    → BEGIN IMMEDIATE: fence + INSERT receipt + COMPLETE
-    → on terminal: requestWakeReconcile (coalesced) → maybe drain
-  startup: reconcileOnce → drainOnce
+A,B,C PENDING → 3× requestWakeDrain coalesce → 1× drainWakeIntentsOnce
+  → claim A → eval → fenced COMPLETE
+  → claim B → eval → fenced COMPLETE
+  → claim C → eval → fenced COMPLETE
+  → no eligible → STOP
+```
+
+**POISON A + HEALTHY B**
+
+```
+claim A → eval fails → attempt < MAX → PENDING+error; continue pass
+  → claim B → success COMPLETE
+  … later passes may retry A until MAX → FAILED terminal; queue not deadlocked
+```
+
+**CLAIMED A / PROCESS CRASH**
+
+```
+A CLAIMED → process crash
+  → startup reconcileOnce + drainOnce
+  → A eligible if lease expired (or still reclaimable per policy)
+  → new claim_token → fenced completion
 ```
 
 ---
 
-## Authority / walls
+## RC3 success flags
 
 ```
-TRIGGER=human-bound authenticated CC intake
-WAKE=NONE
-EVALUATION=NONE (read + claim-fenced receipt)
-ACTION=existing gates only
+PENDING_DRAIN_LIVENESS_DEFINED=YES
+EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
+DRAIN_AND_RECONCILE_RESPONSIBILITIES_SEPARATED=YES
+DRAIN_BOUNDED=YES
+NO_PENDING_STRANDED_BY_COALESCING=YES
+CLAIM_LEASE_RECOVERY_SEMANTICS_DEFINED=YES
+POISON_WORK_DOES_NOT_BLOCK_QUEUE=YES
+CLAIM_ORDER_DEFINED=YES
+NO_POLLING_ADDED=YES
 ```
 
-BOG CLOSED · Decision D NOT_AUTHORIZED · HOURLY OFF · Items #4/#9/#10/#11 not started.
-
----
-
-## Expanded future tests (RC2 additions)
-
-**Tenant recovery:** marker saved, SQLite never inserted, HTTP gone → restart reconcile reproduces **exact** original `tenant_bind_key`; wrong/mutated marker bind fails closed.
-
-**Claim-fenced receipt:** A loses lease → A result INSERT rejected; B publishes OK; A late COMPLETE = CLAIM_LOST; lost response after COMMIT → COMPLETED + same result_ref, no re-eval; tenant mismatch cannot publish.
-
-**Saturation:** queue full → marker persists; reconcile while full stops bounded; one COMPLETE frees slot → exactly one reconcile request; saturated marker projects; drain requested; multi-completions coalesce; no setInterval/cron/hourly; backlog > pass audits and stops.
-
-Plus prior RC1 matrix (29) retained.
-
----
-
-## Crash diagrams (summary)
-
-**A Normal:** HTTP C5 bind → opaque wakeContext → JSON marker with tenantBindKey → project → drain → claim → in-memory eval → fenced receipt+COMPLETE TX → audit.
-
-**B Crash after JSON / before SQLite:** restart reconcile copies marker.eventId + marker.tenantBindKey exactly → project → drain.
-
-**C Stale after reclaim:** A cannot INSERT receipt; CLAIM_LOST.
-
-**D Result publication:** receipt + COMPLETED one fenced TX under current claim_token.
-
-**E Saturation:** marker waits; terminal event → one coalesced reconcile → project → drain.
-
----
-
-## Unresolved debt (unchanged)
-
-```
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=
-PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
-```
-
-≠ producer/outbox atomicity (closed by marker+tenant+reconcile). Do not revive FS locks.
+`ARCHITECTURE_DECISION_READY` (RC3 drain-liveness closed).
 
 ---
 
@@ -285,22 +324,25 @@ PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
 TASK=control_center_agent_wake_triggers_discovery
 ROADMAP_ITEM=8
 RESULT=PASS
-OPENAI_REVIEW=REQUEST_CHANGES_2_ADDRESSED
+OPENAI_REVIEW=REQUEST_CHANGES_3_ADDRESSED
 MODE=DISCOVERY_ONLY
 BASE_COMMIT=af46aa966bc3a826fe08e5a8fc896b1154fe1234
 BRANCH=cursor/agent-wake-triggers-discovery-12f1
 PR_NUMBER=369
 PRODUCTION_CODE_CHANGES=0
-TENANT_BIND_IN_DURABLE_MARKER=YES
-RESTART_RECONSTRUCTS_EXACT_TENANT_BIND=YES
-CLAIM_FENCED_RESULT_PUBLICATION=YES
-SATURATION_RECOVERY_TRIGGER_DEFINED=YES
-LOST_WAKE_CRASH_WINDOW_CLOSED=YES
-DELIVERY_SEMANTICS=durable eventual under bounded event-driven reconcile; at-least-once wake + effectively-once claim-fenced result publication
+DRAIN_CONTRACT=OPTION_A_bounded_drain_pass_plus_terminal_successor_drain
+MAX_DRAIN_PER_PASS=100
+MAX_ACTIVE=1
+PENDING_DRAIN_LIVENESS_DEFINED=YES
+EXISTING_PENDING_DOES_NOT_REQUIRE_NEW_PROJECTION=YES
+CLAIM_ORDER=created_at ASC, id ASC
+PROCESS_CRASH_RECOVERY=on next Control Center startup
+LEASE_EXPIRY_NO_NEW_EVENT_BEHAVIOR=dormant until next drain event or restart
+MAX_ATTEMPT_BEHAVIOR=PENDING retry until MAX then FAILED terminal
+DELIVERY_SEMANTICS=see section above
 CONSUMER_PROCESS_OWNER=Control Center Node process
 WAKE_TARGET=cc.wake.opportunity_intake_evaluator.v1
 WAKE_TARGET_AUTHORITY=NONE
-EXISTING_SAFE_OPPORTUNITY_EVALUATOR=NO
 PRE_ITEM8_INTAKE_WAKES=NO
 HOURLY_UNATTENDED_POLLING=OFF
 CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
@@ -310,11 +352,9 @@ READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
 ```
-FINAL_REMOTE_HEAD=e003bd72bac836329571bf15be31e1ed136b1970
-FINAL_DIFF_HASH=5f000e29ca378627ffca1b89f19338eb39befe5c2f02649acee3a53f805e312c
+FINAL_REMOTE_HEAD=PENDING_FILL
+FINAL_DIFF_HASH=PENDING_FILL
 PR_NUMBER=369
 ```
-
-Content tip (pre hash-annotation) above. Post-annotation COMPLETE tip + COMPLETE diff hash are in the agent STOP packet after the hash-fill commit lands.
 
 **STOP. DO NOT IMPLEMENT ITEM #8. DO NOT MERGE PR #369.**
