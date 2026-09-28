@@ -7,7 +7,7 @@
 **BASE_COMMIT:** `7ede494ab982e5db81634a04fa678faf67936c85`  
 **APPROVED_DISCOVERY_HEAD:** `b71ff0120eb7517b19c98ce4149a1bd28176022b`  
 **BRANCH:** `cursor/agent-wake-triggers-implementation-12f1`  
-**PR_NUMBER:** (see STOP)  
+**PR_NUMBER:** `370`  
 **MERGED:** `NO`  
 **DO_NOT_MERGE:** `YES`  
 **AWAITING_OPENAI_REVIEW:** `YES`
