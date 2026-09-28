@@ -11,19 +11,11 @@ HUMAN_ATTENTION_REQUIRED=YES
 BASE_COMMIT=7ede494ab982e5db81634a04fa678faf67936c85
 BRANCH=cursor/agent-wake-triggers-implementation-12f1
 PR_NUMBER=370
-FINAL_CONTENT_TIP=662cbe7ca6df0e47c609c0fc51f66a49e682a784
-FINAL_CONTENT_DIFF_HASH=649126cf881d1a3d9d12897fe873714aefefd5bb5e46c286e607cf929805e070
-FINAL_REMOTE_HEAD=dea4cdf0fcd1e555440a1ab06dfedb187c196d72
-FINAL_DIFF_HASH=d6f25c17aef4fc0c9c0aa0d88a853cef682f8f9daf192e18d64ba18a1302bc6e
-FINAL_DIFF_BYTES=114793
-FINAL_DIFF_LINES=3265
-FINAL_DIFF_HASH_CANONICALIZATION=sha256(git diff --binary --full-index 7ede494...FINAL_REMOTE_HEAD)
-NOTE=FINAL_REMOTE_HEAD/FINAL_DIFF_HASH = COMPLETE tip including prior content-tip identity annotation. Authoritative outside-repo artifact must match COMPLETE tip. Do not use FINAL_CONTENT_* for OpenAI review identity.
-PRODUCTION_CODE_CHANGES=YES
-CLASS_LEVEL_REPAIRS_PERFORMED=2
-CLASS_LEVEL_REPAIRS=orphan_reclaim_max_active_1;wake_consumer_ready_arming_gate
-QUALITY_GATE_CATEGORIES=20
-QUALITY_GATE_PASS=20/20
+FINAL_REMOTE_HEAD=SEE_STOP_PACKET
+FINAL_DIFF_HASH=SEE_STOP_PACKET
+FINAL_DIFF_BYTES=SEE_STOP_PACKET
+FINAL_DIFF_LINES=SEE_STOP_PACKET
+PACKET_IDENTITY_NOTE=Authoritative FINAL_* live only in the agent STOP packet and /opt/cursor/artifacts/PR370-final-exact.diff after the freeze tip is pushed (PR #367 no self-referential hash-fill loop). Tracked docs must not claim a tip SHA that embeds its own hash.
 PACKET_IDENTITY_CONSISTENT=YES
 MERGED=NO
 ```
