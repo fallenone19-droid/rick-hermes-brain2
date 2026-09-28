@@ -1,109 +1,209 @@
-# OpenAI Supervisor Handoff — control_center_opportunity_intake_queue (Item #7 architecture reset)
+# OpenAI Supervisor Packet — Roadmap Item #8 Agent Wake Triggers (DISCOVERY ONLY)
 
-**Task:** `control_center_opportunity_intake_queue` (Roadmap Item #7)  
-**Result:** `PASS` (architecture reset / scope reduction — NOT repair 7)  
-**Generated:** `2026-09-28T19-50-00Z`  
+**Task:** `control_center_agent_wake_triggers_discovery`  
+**Roadmap item:** `8`  
+**Mode:** DISCOVERY ONLY — no implementation  
+**Result:** `PASS`  
+**Generated:** `2026-09-28T20-45-36Z`  
 **Agent:** Cursor Cloud (Composer)  
-**Authority:** CLOSED — no expansion  
-**BASE_COMMIT:** `5c6e2fea901c26145e0b1dd1981d487b33c432d4`  
-**PREVIOUS_REVIEWED_HEAD:** `0b4bc0224a2b4ee91b637d0e05571bb093c42a82`  
-**PREVIOUS_REVIEWED_DIFF_HASH:** `a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835`  
-**BRANCH:** `cursor/opportunity-intake-12f1`  
-**PR:** **368** (DO NOT MERGE)
+**BASE_COMMIT:** `af46aa966bc3a826fe08e5a8fc896b1154fe1234`  
+**BRANCH:** `cursor/agent-wake-triggers-discovery-12f1`  
+**PR:** (created with this packet — see STOP for number)  
+**MERGED:** `NO`
 
 Canonical handoff:
 
-`rick/reviews/control-center/RICK_HANDOFF__control-center__opportunity-intake-queue__2026-09-27T22-15-00Z.md`
+`rick/reviews/control-center/RICK_HANDOFF__control-center__agent-wake-triggers__discovery__2026-09-28T20-45-36Z.md`
 
 ---
 
-## WHY RESET
-
-The custom cross-process opportunity JSON lock required six repair rounds. OpenAI reproduced a remaining failure in recovery-lease directory initialization (mkdir without owner.json → ownerless reclaim removes live contender's dir). Item #7 **stops** solving that infrastructure class.
-
-## REMOVED
-
-- `control-center/lib/opportunity-json-lock.js`
-- `src/lib/rick-opportunity/opportunity-json-lock.ts`
-- `scripts/rick-opportunity-store-lock-smoke.ts`
-- All lock/recovery/tomb/PID-namespace tests and helpers
-
-`CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO`
-
-## RESTORED WRITE ARCHITECTURE
-
-Control Center: synchronous `loadStore → mutator → saveStore` (same-process critical section; does not await mid-mutation).
-
-Hermes `store.ts`: no lock wrapper; **keeps** intake metadata preservation when rewriter omits `intake`.
-
-## HONEST DUPLICATE SAFETY
+## Discovery-only status
 
 ```
-BROWSER_DOUBLE_SUBMIT_SAFE=PASS
-SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+PRODUCTION_CODE_CHANGES=0
+AUTHORITY_EXPANSION=NO
+HOURLY_UNATTENDED_POLLING=OFF
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+ROADMAP_ITEM_4_STARTED=NO
+ROADMAP_ITEM_9_STARTED=NO
+ROADMAP_ITEM_10_STARTED=NO
+ROADMAP_ITEM_11_STARTED=NO
+ARBITRARY_SHELL_ADDED=NO
+ARBITRARY_POWERSHELL_ADDED=NO
+AUTO_MERGE_ADDED=NO
+MERGED=NO
+DO_NOT_MERGE=YES
+AWAITING_OPENAI_REVIEW=YES
 ```
 
-## TECHNICAL-DEBT RECORD
-
-```
-CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING:
-PRE_EXISTING_DUAL_WRITER_ARCHITECTURE — NOT SOLVED BY ITEM #7
-```
-
-Control Center and Hermes historically share the canonical JSON opportunity store. Item #7 does not redesign global cross-process mutation serialization. The failed custom lock experiment was removed before merge. Re-evaluate during final Rick end-to-end audit or a dedicated infrastructure-hardening design — not hidden inside an intake feature PR. This is **not** described as a newly-created defect.
-
-## KEPT PRODUCT SURFACE
-
-Add Opportunity form, POST `/opportunities/intake`, validation, raw text + render escape, NEW/IDEA_ONLY, exact duplicate suppression, PARKED/REJECTED non-reopen, PARKED topIds via killedIds, disposition-before-activity durability, Hermes intake preserve, authority walls.
+This PR changes **only** `openai.md` + one discovery handoff. No runtime/schema/config/package changes.
 
 ---
 
-## Tests
+## Architecture map (verified at base)
 
 ```
-FOCUSED_ITEM7: 16/PASS
-HTTP_DUPLICATE: PASS (A12 concurrent form POSTs)
-REGRESSION (intake+phase9+approvals+auth+batch): 60/PASS
-FULL CONTROL CENTER: 516/PASS
-HERMES_PRESERVATION: 2/PASS
-HERMES_PHASE9_SMOKE: PASS
-ZERO_TEST_RUNS=0
+Electron → WSL Control Center Node (server.js + app.db + rickRoot/.hermes)
+        → Hermes/Rick libs (src/lib/rick-*)
+             → WAKE_LEDGER.jsonl / LAST_WAKE.json (dev orchestrator)
+             → AUTONOMOUS_CONTROLLER.json
+             → Night Shift continuation (restart triggers DISARMED)
+             → runAutomationLoop (Cursor Automation / CLI oneshot)
 ```
 
-Lock-related labels (STALE_LOCK_*, RECOVERY_*, TOMB_*, FOREIGN_PLATFORM_*, etc.) are **N/A** — implementation removed; not reported PASS.
+**No CC server daemon / setInterval agent wake.** Browser live-refresh is read-only JSON poll. Scout/control-deck schedulers are library/smoke only.
+
+Item #7 intake (`createOpportunityIntake` / `POST /opportunities/intake`) persists NEW/IDEA_ONLY and audits — **no agent wake**.
+
+---
+
+## Existing wake / event infrastructure
+
+| Mechanism | Location | Reuse |
+|---|---|---|
+| `recordWake` / WakeReason / idempotency window | `src/lib/rick-dev-orchestrator/wake-ledger.ts` | YES pattern (orchestrator domain) |
+| `runAutomationLoop` | `automation-loop.ts` + `scripts/rick-dev-orchestrator-automation.ts` | YES as oneshot consumer culture |
+| Night Shift continuation + claim receipts | `continuation-trigger.ts` | YES pattern; adapters DISARMED — do not arm |
+| `chat_requests` claim lifecycle | mig 008 + `chat-request-lifecycle.js` | YES schema analog for CC intents |
+| `activity_events` / `audit_events` | activity.js / audit.js | provenance; not claim queues |
+| Opportunity JSON store | dual CC↔Hermes writers | **NO** for wake outbox |
+
+---
+
+## Recommended bounded design
+
+```
+EVENT → durable WAKE INTENT (authority NONE)
+     → oneshot CLAIM (no setInterval)
+     → registered BOUNDED EVALUATOR
+     → existing authority/approval gates
+     → action only if already authorized
+```
+
+**Minimum Slice-1 trigger:** `OPPORTUNITY_INTAKE_CREATED`  
+**Producer:** after durable intake save  
+**Store:** new CC SQLite `wake_intents` (chat_requests-style claim) — migration only in a future implementation PR  
+**Consumer:** CLI / Cursor Automation oneshot claim — **not** hourly poll, **not** Night Shift timer arming  
+**Target:** registered `opportunity_evaluator` (evaluation/annotate only)  
+**Forbidden:** auto research, task create, spend, publish, shell, BOG/Decision D, wake=execute  
+
+`ARCHITECTURE_DECISION_READY` (not blocked).
+
+---
+
+## Concurrency / recovery / backpressure
+
+- Delivery: at-least-once + effectively-once via dedupe_key + claim  
+- Dedupe: `event_type + resource_type + resource_id`  
+- Per-resource coalesce; Slice-1 concurrency = 1 agent  
+- Crash: PENDING survives in app.db; CLAIMED reclaim after lease TTL  
+- Storm: max depth, attempt ceiling, circuit breaker (design only)  
+
+---
+
+## Authority analysis
+
+```
+TRIGGER AUTHORITY = trusted internal / human-bound producer
+WAKE AUTHORITY = NONE
+AGENT EVALUATION AUTHORITY = read/annotate only (Slice-1)
+ACTION AUTHORITY = existing gates only
+APPROVAL REQUIRED = unchanged (wake never substitutes)
+```
+
+Walls must remain: BOG CLOSED; Decision D NOT_AUTHORIZED; HOURLY OFF; no spend/publish/shell/auto-merge.
+
+---
+
+## Security analysis
+
+- No public unauthenticated wake webhook  
+- Payload is DATA not authority  
+- Reject unknown/malformed/oversized events  
+- Tenant: carry `tenant_bind_key` (chat_requests pattern)  
+- Chat/Discord text not privileged wake sources  
+
+---
+
+## Proposed future files/functions (implementation PR later)
+
+| Path | Change |
+|---|---|
+| `control-center/migrations/index.js` | add `wake_intents` |
+| `control-center/lib/wake-intents.js` | enqueue/claim/complete |
+| `control-center/lib/opportunity-engine.js` `createOpportunityIntake` | enqueue after durable save |
+| oneshot claim script / automation entry | consumer without setInterval |
+| audit/activity | provenance |
+
+Do **not** modify: BOG/Decision D walls, local-actions, Night Shift arming, opportunity dual-writer lock revival, Items #4/#9/#10/#11.
+
+---
+
+## Deterministic future test plan (summary)
+
+Allowed wake once; duplicate safe; authority NONE; BOG/D walls; no spend/publish/shell; restart recovery; stale/concurrent/storm; invalid payload reject; tenant bind; provenance; tests=0 cannot PASS; HOURLY OFF; Items 4/9/10/11 not started.
+
+Full list: handoff Section S.
+
+---
+
+## Unresolved technical debt
+
+```
+CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=
+PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
+```
+
+**Item #8 does not require solving this** if wake intents live in CC `app.db`. Do not revive custom filesystem locking.
+
+---
+
+## Blockers
+
+None for discovery. Implementation must not arm DISARMED Night Shift restart timers or introduce polling.
+
+---
+
+## Permanent walls
+
+```
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+AUTHORITY_EXPANSION=NO
+LIVE_SECRET_ROTATION=NO
+LIVE_SPEND_EXECUTION=NO
+LIVE_PUBLISH_EXECUTION=NO
+NIGHT_SHIFT_AUTONOMOUS_MERGE_CAPABILITY=PARKED_HUMAN
+HOURLY_UNATTENDED_POLLING=OFF
+DISCORD_AUTO_UPDATE=NO
+```
 
 ---
 
 ## Machine-readable summary
 
 ```
-TASK=control_center_opportunity_intake_queue
-ROADMAP_ITEM=7
+TASK=control_center_agent_wake_triggers_discovery
+ROADMAP_ITEM=8
 RESULT=PASS
-REPAIR=ARCHITECTURE_RESET_SCOPE_REDUCTION
-BASE_COMMIT=5c6e2fea901c26145e0b1dd1981d487b33c432d4
-PREVIOUS_REVIEWED_HEAD=0b4bc0224a2b4ee91b637d0e05571bb093c42a82
-PREVIOUS_REVIEWED_DIFF_HASH=a135fcee488c9d668bbbeed0a6a95abeb60d499669d82cca74e95f21b3e45835
-BRANCH=cursor/opportunity-intake-12f1
-PR_NUMBER=368
-CUSTOM_LOCK_SUBSYSTEM_PRESENT=NO
-CONTROL_CENTER_LOCK_FILE_PRESENT=NO
-HERMES_LOCK_FILE_PRESENT=NO
-LOCK_SMOKE_SCRIPT_PRESENT=NO
-BROWSER_DOUBLE_SUBMIT_SAFE=PASS
-SAME_CONTROL_CENTER_PROCESS_DUPLICATE_SAFE=PASS
+MODE=DISCOVERY_ONLY
+BASE_COMMIT=af46aa966bc3a826fe08e5a8fc896b1154fe1234
+BRANCH=cursor/agent-wake-triggers-discovery-12f1
+PRODUCTION_CODE_CHANGES=0
+DISCOVERY_ARCHITECTURE_MAPPED=YES
+EXISTING_WAKE_PATHS_IDENTIFIED=YES
+DURABLE_EVENT_MECHANISM_IDENTIFIED=YES
+RECOMMENDED_MINIMUM_TRIGGER_SET=OPPORTUNITY_INTAKE_CREATED→opportunity_evaluator
+RECOMMENDED_WAKE_TARGET=registered_opportunity_evaluator_eval_only
+AUTHORITY_BOUNDARY_DEFINED=YES
+HOURLY_UNATTENDED_POLLING=OFF
 CROSS_PROCESS_OPPORTUNITY_STORE_LOCKING=PRE_EXISTING_ARCHITECTURE_NOT_EXPANDED_BY_ITEM7
-HERMES_INTAKE_METADATA_PRESERVE=PASS
-CANONICAL_STORE_COUNT=1
-SECOND_STORE_ADDED=NO
-OPPORTUNITY_INTAKE_AUTHORITY=NONE
-BOG=CLOSED
-DECISION_D=NOT_AUTHORIZED
-AUTHORITY_EXPANSION=NO
-MERGED=NO
 OPENAI_MD_COMPLETE=YES
+MERGED=NO
 READY_FOR_OPENAI_SUPERVISOR=YES
 ```
 
-STOP. DO NOT MERGE PR #368.
+COMPLETE `FINAL_REMOTE_HEAD` / `FINAL_DIFF_HASH` / `PR_NUMBER` are in the agent STOP packet after push.
+
+**STOP. DO NOT IMPLEMENT ITEM #8 YET. DO NOT MERGE.**
