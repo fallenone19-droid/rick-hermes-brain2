@@ -20,6 +20,7 @@ import {
   redactEvidenceValue,
   encodeEvidenceCursor,
   decodeEvidenceCursor,
+  compareEvidenceSort,
   CLASSIFICATION,
   EVIDENCE_BROWSER_WALLS,
   resolveSourceQueryPlan,
@@ -166,6 +167,10 @@ describe("Item #9 Slice-1 Evidence Browser — walls & purity", () => {
     assert.equal(EVIDENCE_BROWSER_WALLS.ROADMAP_ITEM_4, "PARKED");
     assert.equal(
       EVIDENCE_BROWSER_WALLS.TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN,
+      "REPAIRED",
+    );
+    assert.equal(
+      EVIDENCE_BROWSER_WALLS.KEYSET_TOTAL_ORDER_MISMATCH,
       "REPAIRED",
     );
   });
@@ -995,5 +1000,432 @@ describe("Item #9 Slice-1 Evidence Browser — HTTP routes", () => {
         /method="post"[^>]*action="\/evidence/i,
       );
     });
+  });
+});
+
+/**
+ * Traverse listEvidence until nextCursor is null.
+ * Rejects loops, duplicates, and missing expected identities.
+ */
+function paginateAll(filters, tenantOpts, expectedIds, { maxPages = 500 } = {}) {
+  const seen = new Set();
+  const ordered = [];
+  let cursor = undefined;
+  let pages = 0;
+  const seenCursors = new Set();
+  for (;;) {
+    pages += 1;
+    assert.ok(pages <= maxPages, `pagination exceeded maxPages=${maxPages}`);
+    const page = listEvidence(
+      { ...filters, cursor, limit: filters.limit },
+      tenantOpts,
+    );
+    if (cursor) {
+      assert.equal(seenCursors.has(cursor), false, "repeated cursor");
+      seenCursors.add(cursor);
+    }
+    for (const item of page.items) {
+      const key = `${item.sourceType}/${item.id}`;
+      assert.equal(seen.has(key), false, `duplicate row ${key}`);
+      seen.add(key);
+      ordered.push(item);
+    }
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  if (expectedIds) {
+    const expected = new Set(expectedIds);
+    assert.equal(seen.size, expected.size, "exact-once cardinality");
+    for (const id of expected) {
+      assert.ok(seen.has(id), `missing expected ${id}`);
+    }
+  }
+  // concatenated order must match canonical comparator
+  const sorted = [...ordered].sort(compareEvidenceSort);
+  assert.deepEqual(
+    ordered.map((x) => `${x.sourceType}/${x.id}`),
+    sorted.map((x) => `${x.sourceType}/${x.id}`),
+  );
+  return { ordered, pages, seen };
+}
+
+describe("Item #9 Repair-2 — KEYSET total-order pagination matrix", () => {
+  const legacyOpts = { binding: "LEGACY_UNBOUND", tenantId: null };
+  const TS = "2026-09-29T15:00:00.000Z";
+
+  it("P1 — audit integer ids same timestamp: exact-once multi-page traversal", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      // Insert 110 rows with SAME timestamp; ids will be 1..110 (AUTOINCREMENT)
+      const stmt = db.prepare(
+        `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+         VALUES (?, 'p1', ?, 't', 'd', '')`,
+      );
+      for (let i = 1; i <= 110; i++) {
+        stmt.run(TS, `P1_${i}`);
+      }
+      const rows = db
+        .prepare(`SELECT id FROM audit_events WHERE actor='p1' ORDER BY id`)
+        .all();
+      assert.ok(rows.some((r) => r.id === 1));
+      assert.ok(rows.some((r) => r.id === 10));
+      assert.ok(rows.some((r) => r.id === 100));
+      assert.ok(rows.some((r) => r.id === 101));
+      const expected = rows.map((r) => `audit_events/${r.id}`);
+      const { ordered, pages } = paginateAll(
+        { source_type: "audit_events", actor: "p1", limit: 7 },
+        legacyOpts,
+        expected,
+      );
+      assert.ok(pages > 5);
+      // First page must start with highest numeric id (110), not lexical "99"
+      assert.equal(ordered[0].id, "110");
+      assert.equal(ordered[ordered.length - 1].id, "1");
+    });
+  });
+
+  it("P2 — activity same-timestamp string ids exact-once", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const ids = [];
+      for (let i = 1; i <= 40; i++) {
+        const id = `cc_act_p2_${String(i).padStart(3, "0")}`;
+        ids.push(`activity_events/${id}`);
+        db.prepare(
+          `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+           VALUES (?, 'p2.kind', ?, null, ?)`,
+        ).run(id, `row ${i}`, TS);
+      }
+      // Also add lexical-boundary ids
+      for (const id of ["cc_act_p2_9", "cc_act_p2_10", "cc_act_p2_99", "cc_act_p2_100"]) {
+        if (!ids.includes(`activity_events/${id}`)) {
+          ids.push(`activity_events/${id}`);
+          db.prepare(
+            `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+             VALUES (?, 'p2.kind', ?, null, ?)`,
+          ).run(id, id, TS);
+        }
+      }
+      paginateAll(
+        { source_type: "activity_events", kind: "p2.kind", limit: 5 },
+        legacyOpts,
+        ids,
+      );
+    });
+  });
+
+  it("P3 — wake_intents same-timestamp exact-once", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const ids = [];
+      for (let i = 1; i <= 35; i++) {
+        const id = `wintent_p3_${i}`;
+        ids.push(`wake_intents/${id}`);
+        db.prepare(
+          `INSERT INTO wake_intents (
+            id, event_id, event_type, resource_type, resource_id, dedupe_key,
+            payload, tenant_bind_key, target_key, state, attempt_count,
+            coalesce_count, created_at
+          ) VALUES (?, ?, 'OPPORTUNITY_INTAKE_CREATED', 'opportunity', ?, ?,
+            '{}', 'LEGACY_UNBOUND:', 'cc.wake.opportunity_intake_evaluator.v1',
+            'PENDING', 0, 0, ?)`,
+        ).run(id, `evt_p3_${i}`, `opp_p3_${i}`, `dedupe_p3_${i}`, TS);
+      }
+      paginateAll(
+        { source_type: "wake_intents", limit: 4 },
+        legacyOpts,
+        ids,
+      );
+    });
+  });
+
+  it("P4 — wake_evaluation_results same-timestamp exact-once", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const ids = [];
+      for (let i = 1; i <= 30; i++) {
+        const eid = `evt_p4_${i}`;
+        ids.push(`wake_evaluation_results/${eid}`);
+        db.prepare(
+          `INSERT INTO wake_evaluation_results
+           (event_id, wake_intent_id, result_json, completed_at, tenant_bind_key, target_key)
+           VALUES (?, ?, '{}', ?, 'LEGACY_UNBOUND:', 'cc.wake.opportunity_intake_evaluator.v1')`,
+        ).run(eid, `wintent_p4_${i}`, TS);
+      }
+      paginateAll(
+        { source_type: "wake_evaluation_results", limit: 4 },
+        legacyOpts,
+        ids,
+      );
+    });
+  });
+
+  it("P5 — task_transitions same-timestamp exact-once", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const ids = [];
+      for (let i = 1; i <= 28; i++) {
+        const id = `ttr_p5_${i}`;
+        ids.push(`task_transitions/${id}`);
+        db.prepare(
+          `INSERT INTO task_transitions
+           (transition_id, task_id, old_state, new_state, actor, reason, created_at)
+           VALUES (?, ?, 'inbox', 'active', 'p5', null, ?)`,
+        ).run(id, `task_p5_${i}`, TS);
+      }
+      paginateAll(
+        { source_type: "task_transitions", limit: 5 },
+        legacyOpts,
+        ids,
+      );
+    });
+  });
+
+  it("P6 — federated equal-timestamp cross-source page boundary", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const expected = [];
+      // activity < audit < task < wake_eval < wake_intents (sourceType ASC)
+      for (let i = 1; i <= 8; i++) {
+        const aid = `cc_act_p6_${i}`;
+        expected.push(`activity_events/${aid}`);
+        db.prepare(
+          `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+           VALUES (?, 'p6', ?, null, ?)`,
+        ).run(aid, aid, TS);
+      }
+      for (let i = 1; i <= 8; i++) {
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+           VALUES (?, 'p6', ?, 't', 'd', '')`,
+        ).run(TS, `P6_AUD_${i}`);
+      }
+      const auditIds = db
+        .prepare(`SELECT id FROM audit_events WHERE actor='p6'`)
+        .all()
+        .map((r) => `audit_events/${r.id}`);
+      expected.push(...auditIds);
+      for (let i = 1; i <= 8; i++) {
+        const id = `ttr_p6_${i}`;
+        expected.push(`task_transitions/${id}`);
+        db.prepare(
+          `INSERT INTO task_transitions
+           (transition_id, task_id, old_state, new_state, actor, reason, created_at)
+           VALUES (?, ?, 'inbox', 'active', 'p6', null, ?)`,
+        ).run(id, `task_p6_${i}`, TS);
+      }
+      const { ordered, pages } = paginateAll(
+        { limit: 5 },
+        legacyOpts,
+        expected,
+      );
+      assert.ok(pages >= 4);
+      // Source-type boundary must appear in order at equal timestamp
+      const types = ordered.map((o) => o.sourceType);
+      const firstAudit = types.indexOf("audit_events");
+      const lastActivity = types.lastIndexOf("activity_events");
+      assert.ok(lastActivity < firstAudit);
+    });
+  });
+
+  it("P7 — timestamps immediately above/below cursor time boundary", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const tBefore = "2026-09-29T14:59:59.999Z";
+      const tMid = "2026-09-29T15:00:00.000Z";
+      const tAfter = "2026-09-29T15:00:00.001Z";
+      const expected = [];
+      for (const [ts, label] of [
+        [tAfter, "after"],
+        [tMid, "mid"],
+        [tBefore, "before"],
+      ]) {
+        for (let i = 1; i <= 6; i++) {
+          const id = `cc_act_p7_${label}_${i}`;
+          expected.push(`activity_events/${id}`);
+          db.prepare(
+            `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+             VALUES (?, 'p7', ?, null, ?)`,
+          ).run(id, id, ts);
+        }
+      }
+      const { ordered } = paginateAll(
+        { source_type: "activity_events", kind: "p7", limit: 4 },
+        legacyOpts,
+        expected,
+      );
+      assert.ok(ordered[0].timestamp === tAfter);
+      assert.ok(ordered[ordered.length - 1].timestamp === tBefore);
+    });
+  });
+
+  it("P8 — page size 1 mixed-source total-order invariant", () => {
+    withTempDb(() => {
+      const db = getDbInternal();
+      const expected = [];
+      for (let i = 1; i <= 3; i++) {
+        const id = `cc_act_p8_${i}`;
+        expected.push(`activity_events/${id}`);
+        db.prepare(
+          `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+           VALUES (?, 'p8', ?, null, ?)`,
+        ).run(id, id, TS);
+      }
+      for (let i = 1; i <= 3; i++) {
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+           VALUES (?, 'p8', ?, 't', 'd', '')`,
+        ).run(TS, `P8_${i}`);
+      }
+      const auditIds = db
+        .prepare(`SELECT id FROM audit_events WHERE actor='p8'`)
+        .all()
+        .map((r) => `audit_events/${r.id}`);
+      expected.push(...auditIds);
+      for (let i = 1; i <= 3; i++) {
+        const id = `wintent_p8_${i}`;
+        expected.push(`wake_intents/${id}`);
+        db.prepare(
+          `INSERT INTO wake_intents (
+            id, event_id, event_type, resource_type, resource_id, dedupe_key,
+            payload, tenant_bind_key, target_key, state, attempt_count,
+            coalesce_count, created_at
+          ) VALUES (?, ?, 'OPPORTUNITY_INTAKE_CREATED', 'opportunity', ?, ?,
+            '{}', 'LEGACY_UNBOUND:', 'cc.wake.opportunity_intake_evaluator.v1',
+            'PENDING', 0, 0, ?)`,
+        ).run(id, `evt_p8_${i}`, `opp_p8_${i}`, `dedupe_p8_${i}`, TS);
+      }
+      const { pages } = paginateAll(
+        { limit: 1 },
+        legacyOpts,
+        expected,
+      );
+      assert.equal(pages, expected.length);
+    });
+  });
+});
+
+describe("Item #9 Repair-2 — audit tenant_binding_status pair semantics", () => {
+  it("list+detail honor BOUND pair; reject inconsistent pairs", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        const ins = db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
+           VALUES (?, 'pair', ?, 't', 'd', '', ?, ?)`,
+        );
+        ins.run("2026-09-29T16:00:00.000Z", "OK_BOUND", "tenant-a", "BOUND");
+        ins.run(
+          "2026-09-29T16:00:01.000Z",
+          "BAD_STATUS",
+          "tenant-a",
+          "LEGACY_UNBOUND",
+        ); // inconsistent: non-null tid + non-BOUND
+        ins.run(
+          "2026-09-29T16:00:02.000Z",
+          "NULL_BOUND",
+          null,
+          "BOUND",
+        ); // inconsistent: null tid + BOUND
+        ins.run(
+          "2026-09-29T16:00:03.000Z",
+          "OTHER_BOUND",
+          "tenant-b",
+          "BOUND",
+        );
+        ins.run(
+          "2026-09-29T16:00:04.000Z",
+          "LEGACY_OK",
+          null,
+          "LEGACY_UNBOUND",
+        );
+
+        const idOk = db
+          .prepare(`SELECT id FROM audit_events WHERE action='OK_BOUND'`)
+          .get().id;
+        const idBad = db
+          .prepare(`SELECT id FROM audit_events WHERE action='BAD_STATUS'`)
+          .get().id;
+        const idNullBound = db
+          .prepare(`SELECT id FROM audit_events WHERE action='NULL_BOUND'`)
+          .get().id;
+        const idOther = db
+          .prepare(`SELECT id FROM audit_events WHERE action='OTHER_BOUND'`)
+          .get().id;
+        const idLegacy = db
+          .prepare(`SELECT id FROM audit_events WHERE action='LEGACY_OK'`)
+          .get().id;
+
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const listA = listEvidence({ source_type: "audit_events" }, optsA);
+        assert.deepEqual(
+          listA.items.map((i) => i.kind),
+          ["OK_BOUND"],
+        );
+        assert.equal(getEvidence("audit_events", String(idOk), optsA).notFound, false);
+        assert.equal(getEvidence("audit_events", String(idBad), optsA).notFound, true);
+        assert.equal(
+          getEvidence("audit_events", String(idNullBound), optsA).notFound,
+          true,
+        );
+        assert.equal(
+          getEvidence("audit_events", String(idOther), optsA).notFound,
+          true,
+        );
+        assert.equal(
+          getEvidence("audit_events", String(idLegacy), optsA).notFound,
+          true,
+        );
+
+        const legacyOpts = { binding: "LEGACY_UNBOUND", tenantId: null };
+        const listL = listEvidence({ source_type: "audit_events" }, legacyOpts);
+        assert.ok(listL.items.every((i) => i.kind === "LEGACY_OK"));
+        assert.equal(
+          getEvidence("audit_events", String(idLegacy), legacyOpts).notFound,
+          false,
+        );
+        assert.equal(
+          getEvidence("audit_events", String(idOk), legacyOpts).notFound,
+          true,
+        );
+        assert.equal(
+          getEvidence("audit_events", String(idNullBound), legacyOpts).notFound,
+          true,
+        );
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("detail preserves honest deny reason (not collapsed to SOURCE_TABLE_UNAVAILABLE)", () => {
+    withTempDb(
+      () => {
+        // Rebuild audit without tenant columns while tenant writes ON
+        const db = getDbInternal();
+        db.exec(`DROP TABLE IF EXISTS audit_events_tmp`);
+        db.exec(`CREATE TABLE audit_events_tmp (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+          target TEXT, detail TEXT, ip TEXT)`);
+        db.exec(
+          `INSERT INTO audit_events_tmp SELECT id, at, actor, action, target, detail, ip FROM audit_events`,
+        );
+        db.exec(`DROP TABLE audit_events`);
+        db.exec(`ALTER TABLE audit_events_tmp RENAME TO audit_events`);
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+           VALUES ('2026-09-29T16:10:00.000Z','x','Y','t','d','')`,
+        ).run();
+        const id = db.prepare(`SELECT id FROM audit_events LIMIT 1`).get().id;
+        const d = getEvidence("audit_events", String(id), {
+          binding: "BOUND",
+          tenantId: "tenant-a",
+        });
+        assert.equal(d.unavailable, true);
+        assert.equal(d.reason, "TENANT_SCOPE_COLUMNS_MISSING");
+        assert.notEqual(d.reason, "SOURCE_TABLE_UNAVAILABLE");
+      },
+      { allowV3: true },
+    );
   });
 });

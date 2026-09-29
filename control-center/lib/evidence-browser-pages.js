@@ -199,7 +199,7 @@ export function evidenceDetailPageHtml(opts = {}) {
       <header class="page-hero"><h1>Evidence detail</h1>
         <p class="lede" data-ui-class="DESCRIPTIVE_UI">Source unavailable on this schema.</p>
       </header>
-      <p class="bad">SOURCE_TABLE_UNAVAILABLE · <code>${escapeHtml(sourceType)}</code></p>
+      <p class="bad">${escapeHtml(detailResult.reason || "SOURCE_UNAVAILABLE")} · <code>${escapeHtml(sourceType)}</code></p>
       <p class="card-actions"><a href="/evidence">Back to Evidence</a></p>
       <p class="note">GET-only · ${escapeHtml(walls.BUSINESS_OPERATIONS_GATE)} BOG · Decision D ${escapeHtml(walls.LIVE_AUTHORITY_DECISION_D)}</p>
     </div>`;

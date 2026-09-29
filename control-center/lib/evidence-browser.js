@@ -7,12 +7,17 @@
  * Repair-1: TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN — centralized source
  * capability gate. When tenant-binding writes are enabled, adapters
  * MUST NOT fall back to unscoped queries because tenant columns are missing.
+ *
+ * Repair-2: KEYSET_TOTAL_ORDER_MISMATCH — canonical total order contract
+ * (timestamp DESC, sourceType ASC, id DESC typed) shared by SQL ORDER BY,
+ * keyset predicate, in-memory comparator, and cursor encode/decode.
  */
 import {
   getDbInternal,
   getSchemaVersion,
   useTenantBindingWrites,
 } from "./db.js";
+import { assertRowTenantAccess } from "./c4-access.js";
 import { redactValue, looksLikeSecretKey } from "./gates.js";
 import { tenantBindKeyFromOpts } from "./chat-request-lifecycle.js";
 
@@ -34,6 +39,7 @@ export const EVIDENCE_BROWSER_WALLS = Object.freeze({
   MIRROR_TABLE: "NO",
   EXPORT: "NO",
   TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN: "REPAIRED",
+  KEYSET_TOTAL_ORDER_MISMATCH: "REPAIRED",
 });
 
 export const SOURCE_TYPES = Object.freeze([
@@ -70,6 +76,11 @@ export const SOURCE_CAPABILITIES = Object.freeze({
       "detail",
       "ip",
     ]),
+    sort: Object.freeze({
+      timestampColumn: "at",
+      idColumn: "id",
+      idType: "integer",
+    }),
     tenantScopeKind: "tenant_id_pair",
     requiredTenantColumns: Object.freeze([
       "tenant_id",
@@ -85,6 +96,11 @@ export const SOURCE_CAPABILITIES = Object.freeze({
       "detail_json",
       "created_at",
     ]),
+    sort: Object.freeze({
+      timestampColumn: "created_at",
+      idColumn: "event_id",
+      idType: "text",
+    }),
     tenantScopeKind: "none",
     requiredTenantColumns: Object.freeze([]),
     minSchemaVersion: 4,
@@ -97,6 +113,11 @@ export const SOURCE_CAPABILITIES = Object.freeze({
       "completed_at",
       "target_key",
     ]),
+    sort: Object.freeze({
+      timestampColumn: "completed_at",
+      idColumn: "event_id",
+      idType: "text",
+    }),
     tenantScopeKind: "tenant_bind_key",
     requiredTenantColumns: Object.freeze(["tenant_bind_key"]),
     minSchemaVersion: 9,
@@ -114,6 +135,11 @@ export const SOURCE_CAPABILITIES = Object.freeze({
       "state",
       "created_at",
     ]),
+    sort: Object.freeze({
+      timestampColumn: "created_at",
+      idColumn: "id",
+      idType: "text",
+    }),
     tenantScopeKind: "tenant_bind_key",
     requiredTenantColumns: Object.freeze(["tenant_bind_key"]),
     minSchemaVersion: 9,
@@ -127,6 +153,11 @@ export const SOURCE_CAPABILITIES = Object.freeze({
       "actor",
       "created_at",
     ]),
+    sort: Object.freeze({
+      timestampColumn: "created_at",
+      idColumn: "transition_id",
+      idType: "text",
+    }),
     tenantScopeKind: "none",
     requiredTenantColumns: Object.freeze([]),
     minSchemaVersion: 5,
@@ -204,20 +235,6 @@ function expectedWakeBindKey(tenantOpts = {}) {
 /**
  * Frozen decision: when tenant-binding writes are enabled, never fall back
  * to an unscoped query because a tenant column is missing.
- *
- * @returns {{
- *   sourceType: string,
- *   tablePresent: boolean,
- *   baseColumnsPresent: boolean,
- *   tenantBindingWritesEnabled: boolean,
- *   hasTenantScopingCapability: boolean,
- *   tenantColumnsPresent: boolean,
- *   requestMode: string,
- *   canSafelyQuery: boolean,
- *   denyReason: string|null,
- *   tenantFilter: null|{ kind: string, value?: string },
- *   selectTenantColumns: boolean,
- * }}
  */
 export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
   const caps = SOURCE_CAPABILITIES[sourceType];
@@ -278,7 +295,6 @@ export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
     };
   }
 
-  // --- Tenant writes OFF: legacy shared/unscoped is honest ---
   if (!tenantBindingWritesEnabled) {
     return {
       ...base,
@@ -289,8 +305,6 @@ export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
     };
   }
 
-  // --- Tenant writes ON ---
-  // Unscoped-by-design sources: fail closed for EVERY request mode.
   if (!hasTenantScopingCapability) {
     return {
       ...base,
@@ -301,7 +315,6 @@ export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
     };
   }
 
-  // Tenant-capable source but required tenant columns missing: NEVER unscoped.
   if (!tenantColumnsPresent) {
     return {
       ...base,
@@ -312,7 +325,6 @@ export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
     };
   }
 
-  // Columns present — apply deterministic tenant filter.
   if (caps.tenantScopeKind === "tenant_id_pair") {
     const want = normalizeTenantId(tenantOpts.tenantId);
     if (requestMode === "LEGACY_NULL_TENANT_ROWS") {
@@ -346,7 +358,6 @@ export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
     };
   }
 
-  // Defensive: unknown kind under tenant writes → fail closed.
   return {
     ...base,
     canSafelyQuery: false,
@@ -361,10 +372,12 @@ function applyTenantFilterClauses(plan, clauses, params) {
   if (!f) return;
   if (f.kind === "tenant_id_null") {
     clauses.push("tenant_id IS NULL");
+    clauses.push("tenant_binding_status != 'BOUND'");
     return;
   }
   if (f.kind === "tenant_id_eq") {
     clauses.push("lower(tenant_id) = ?");
+    clauses.push("tenant_binding_status = 'BOUND'");
     params.push(f.value);
     return;
   }
@@ -378,15 +391,39 @@ function rowPassesTenantFilter(plan, row) {
   const f = plan.tenantFilter;
   if (!f) return true;
   if (f.kind === "tenant_id_null") {
-    return normalizeTenantId(row.tenant_id) == null;
+    return (
+      normalizeTenantId(row.tenant_id) == null &&
+      row.tenant_binding_status !== "BOUND"
+    );
   }
   if (f.kind === "tenant_id_eq") {
-    return normalizeTenantId(row.tenant_id) === f.value;
+    return (
+      normalizeTenantId(row.tenant_id) === f.value &&
+      row.tenant_binding_status === "BOUND"
+    );
   }
   if (f.kind === "tenant_bind_key_eq") {
     return String(row.tenant_bind_key ?? "") === String(f.value ?? "");
   }
   return false;
+}
+
+/** Write-pair invariant from assertWritableBindingPair: BOUND <=> tenant_id NOT NULL. */
+function auditBindingPairInvariantOk(row) {
+  const status = row.tenant_binding_status;
+  const tid = row.tenant_id;
+  if (status === "BOUND") {
+    return tid != null && tid !== "";
+  }
+  return tid == null || tid === "";
+}
+
+function auditRowPassesDefense(plan, row, tenantOpts) {
+  if (!rowPassesTenantFilter(plan, row)) return false;
+  if (!plan.selectTenantColumns) return true;
+  if (!auditBindingPairInvariantOk(row)) return false;
+  const check = assertRowTenantAccess(row, tenantOpts);
+  return check.ok;
 }
 
 function denyList(plan) {
@@ -407,12 +444,30 @@ function denyDetail(plan) {
   };
 }
 
-/** Defense-in-depth: never leak SQLite missing-column errors to callers. */
-function safeSql(fn, fallback) {
+function denyQueryError(plan) {
+  return {
+    ...plan,
+    canSafelyQuery: false,
+    denyReason: "SOURCE_QUERY_ERROR",
+  };
+}
+
+/** Defense-in-depth: never leak SQLite errors to callers. */
+export function safeQueryAll(sql, params = []) {
   try {
-    return fn();
+    const rows = getDbInternal().prepare(sql).all(...params);
+    return { ok: true, rows };
   } catch {
-    return fallback;
+    return { ok: false, error: true };
+  }
+}
+
+export function safeQueryGet(sql, params = []) {
+  try {
+    const row = getDbInternal().prepare(sql).get(...params);
+    return { ok: true, row: row ?? null };
+  } catch {
+    return { ok: false, error: true };
   }
 }
 
@@ -429,9 +484,6 @@ export function listAvailableSources(tenantOpts = {}) {
   });
 }
 
-/**
- * Recursive evidence redaction: always-redact keys + gates.redactValue.
- */
 export function redactEvidenceValue(value) {
   if (value == null) return value;
   if (typeof value === "string") return redactValue(value);
@@ -516,7 +568,27 @@ export function decodeEvidenceCursor(raw) {
 }
 
 /**
- * Compare sort keys: timestamp DESC, sourceType ASC, id DESC.
+ * Natural-order id compare (ascending). idType derived from SOURCE_CAPABILITIES.
+ */
+export function compareIds(sourceType, aId, bId) {
+  if (aId === bId) return 0;
+  const idType = SOURCE_CAPABILITIES[sourceType]?.sort?.idType ?? "text";
+  if (idType === "integer") {
+    const a = Number(aId);
+    const b = Number(bId);
+    if (a < b) return -1;
+    if (a > b) return 1;
+    return 0;
+  }
+  const a = String(aId);
+  const b = String(bId);
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
+ * Canonical total order: timestamp DESC, sourceType ASC, id DESC (typed).
  * Returns negative if a should appear before b.
  */
 export function compareEvidenceSort(a, b) {
@@ -526,8 +598,9 @@ export function compareEvidenceSort(a, b) {
   if (a.sourceType !== b.sourceType) {
     return a.sourceType < b.sourceType ? -1 : 1;
   }
-  if (a.id === b.id) return 0;
-  return a.id < b.id ? 1 : -1;
+  const cmp = compareIds(a.sourceType, a.id, b.id);
+  if (cmp === 0) return 0;
+  return cmp > 0 ? -1 : 1;
 }
 
 /** True if item is strictly after cursor in list order (for next page). */
@@ -543,11 +616,26 @@ export function isAfterCursor(item, cursor) {
 }
 
 /**
+ * SQL ORDER BY for one source — native column types, no CAST.
+ */
+export function sqlOrderByClause(sourceType) {
+  const sort = SOURCE_CAPABILITIES[sourceType]?.sort;
+  if (!sort) return "";
+  return `ORDER BY ${sort.timestampColumn} DESC, ${sort.idColumn} DESC`;
+}
+
+/**
  * Build SQL keyset predicate for one source against a federation cursor.
+ * Uses SOURCE_CAPABILITIES.sort; integer ids use numeric compare (no CAST).
  * @returns {{ sql: string, params: any[] }}
  */
-export function keysetSql(sourceType, tsCol, idCol, cursor) {
+export function keysetSql(sourceType, cursor) {
   if (!cursor) return { sql: "", params: [] };
+  const sort = SOURCE_CAPABILITIES[sourceType]?.sort;
+  if (!sort) return { sql: "", params: [] };
+  const tsCol = sort.timestampColumn;
+  const idCol = sort.idColumn;
+
   if (sourceType < cursor.s) {
     return { sql: ` AND (${tsCol} < ?)`, params: [cursor.t] };
   }
@@ -557,10 +645,19 @@ export function keysetSql(sourceType, tsCol, idCol, cursor) {
       params: [cursor.t, cursor.t],
     };
   }
+
+  const idParam =
+    sort.idType === "integer" ? Number(cursor.i) : String(cursor.i);
   return {
-    sql: ` AND (${tsCol} < ? OR (${tsCol} = ? AND CAST(${idCol} AS TEXT) < ?))`,
-    params: [cursor.t, cursor.t, String(cursor.i)],
+    sql: ` AND (${tsCol} < ? OR (${tsCol} = ? AND ${idCol} < ?))`,
+    params: [cursor.t, cursor.t, idParam],
   };
+}
+
+function appendKeysetWhere(where, ks) {
+  if (!ks.sql) return where;
+  if (where) return `${where}${ks.sql}`;
+  return `WHERE 1=1${ks.sql}`;
 }
 
 function baseRecord(sourceType, id, timestamp, extras = {}) {
@@ -624,50 +721,39 @@ function listAuditEvents(filters, limit, cursor, tenantOpts) {
     params.push(String(filters.actor));
   }
 
-  const ks = keysetSql("audit_events", "at", "id", cursor);
+  const ks = keysetSql("audit_events", cursor);
   let where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  if (ks.sql) {
-    where = where ? `${where}${ks.sql}` : `WHERE 1=1${ks.sql}`;
-    params.push(...ks.params);
-  }
+  where = appendKeysetWhere(where, ks);
+  params.push(...ks.params);
 
   const selectCols = plan.selectTenantColumns
     ? "id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status"
     : "id, at, actor, action, target, detail, ip";
 
   params.push(limit);
-  const rows = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT ${selectCols} FROM audit_events ${where} ORDER BY at DESC, id DESC LIMIT ?`,
-        )
-        .all(...params),
-    null,
+  const q = safeQueryAll(
+    `SELECT ${selectCols} FROM audit_events ${where} ${sqlOrderByClause("audit_events")} LIMIT ?`,
+    params,
   );
-  if (rows == null) {
-    return denyList({
-      ...plan,
-      canSafelyQuery: false,
-      denyReason: "SOURCE_QUERY_ERROR",
-    });
-  }
+  if (!q.ok) return denyList(denyQueryError(plan));
 
-  const items = rows.map((r) =>
-    baseRecord("audit_events", r.id, r.at, {
-      summary: `${r.action} · ${r.actor}`,
-      kind: r.action,
-      actor: r.actor,
-      target: r.target || null,
-      tenantId: plan.selectTenantColumns ? r.tenant_id ?? null : null,
-      tenantBindingStatus: plan.selectTenantColumns
-        ? r.tenant_binding_status ?? null
-        : null,
-      tenantScopeMode: plan.requestMode,
-      provenance: { actor: r.actor, ip: r.ip || null },
-      detail: { detail: r.detail, target: r.target, ip: r.ip },
-    }),
-  );
+  const items = q.rows
+    .filter((r) => auditRowPassesDefense(plan, r, tenantOpts))
+    .map((r) =>
+      baseRecord("audit_events", r.id, r.at, {
+        summary: `${r.action} · ${r.actor}`,
+        kind: r.action,
+        actor: r.actor,
+        target: r.target || null,
+        tenantId: plan.selectTenantColumns ? r.tenant_id ?? null : null,
+        tenantBindingStatus: plan.selectTenantColumns
+          ? r.tenant_binding_status ?? null
+          : null,
+        tenantScopeMode: plan.requestMode,
+        provenance: { actor: r.actor, ip: r.ip || null },
+        detail: { detail: r.detail, target: r.target, ip: r.ip },
+      }),
+    );
   return { items, unavailable: false, plan };
 }
 
@@ -675,26 +761,24 @@ function getAuditEvent(id, tenantOpts) {
   const plan = resolveSourceQueryPlan("audit_events", tenantOpts);
   if (!plan.canSafelyQuery) return denyDetail(plan);
 
+  const clauses = ["id = ?"];
+  const params = [Number(id)];
+  applyTenantFilterClauses(plan, clauses, params);
+
   const selectCols = plan.selectTenantColumns
     ? "id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status"
     : "id, at, actor, action, target, detail, ip";
-  const row = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT ${selectCols} FROM audit_events WHERE CAST(id AS TEXT) = ?`,
-        )
-        .get(String(id)),
-    undefined,
+  const q = safeQueryGet(
+    `SELECT ${selectCols} FROM audit_events WHERE ${clauses.join(" AND ")}`,
+    params,
   );
-  if (row === undefined && plan.selectTenantColumns) {
-    // distinguish query error vs not found: retry is unnecessary; treat as denied
-  }
-  if (row == null) return { record: null, unavailable: false, plan };
-  if (!rowPassesTenantFilter(plan, row)) {
+  if (!q.ok) return denyDetail(denyQueryError(plan));
+  if (q.row == null) return { record: null, unavailable: false, plan };
+  if (!auditRowPassesDefense(plan, q.row, tenantOpts)) {
     return { record: null, unavailable: false, plan };
   }
 
+  const row = q.row;
   return {
     record: baseRecord("audit_events", row.id, row.at, {
       summary: `${row.action} · ${row.actor}`,
@@ -753,32 +837,19 @@ function listActivityEvents(filters, limit, cursor, tenantOpts) {
     params.push(String(filters.state));
   }
 
-  const ks = keysetSql("activity_events", "created_at", "event_id", cursor);
+  const ks = keysetSql("activity_events", cursor);
   let where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  if (ks.sql) {
-    where = where ? `${where}${ks.sql}` : `WHERE 1=1${ks.sql}`;
-    params.push(...ks.params);
-  }
+  where = appendKeysetWhere(where, ks);
+  params.push(...ks.params);
 
   params.push(limit);
-  const rows = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT * FROM activity_events ${where} ORDER BY created_at DESC, event_id DESC LIMIT ?`,
-        )
-        .all(...params),
-    null,
+  const q = safeQueryAll(
+    `SELECT * FROM activity_events ${where} ${sqlOrderByClause("activity_events")} LIMIT ?`,
+    params,
   );
-  if (rows == null) {
-    return denyList({
-      ...plan,
-      canSafelyQuery: false,
-      denyReason: "SOURCE_QUERY_ERROR",
-    });
-  }
+  if (!q.ok) return denyList(denyQueryError(plan));
 
-  const items = rows.map((r) => {
+  const items = q.rows.map((r) => {
     const parsed = safeParseJson(r.detail_json);
     return baseRecord("activity_events", r.event_id, r.created_at, {
       summary: r.summary,
@@ -801,14 +872,14 @@ function getActivityEvent(id, tenantOpts) {
   const plan = resolveSourceQueryPlan("activity_events", tenantOpts);
   if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  const row = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(`SELECT * FROM activity_events WHERE event_id = ?`)
-        .get(String(id)),
-    null,
+  const q = safeQueryGet(
+    `SELECT * FROM activity_events WHERE event_id = ?`,
+    [String(id)],
   );
-  if (row == null) return { record: null, unavailable: false, plan };
+  if (!q.ok) return denyDetail(denyQueryError(plan));
+  if (q.row == null) return { record: null, unavailable: false, plan };
+
+  const row = q.row;
   const hasProject = columnExists("activity_events", "project_id");
   const hasTask = columnExists("activity_events", "task_id");
   const hasStatus = columnExists("activity_events", "status");
@@ -840,7 +911,6 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
   const params = [];
   applyTenantFilterClauses(plan, clauses, params);
 
-  // Optional filter only when tenant writes OFF (legacy) — never bypass plan filter.
   if (
     !plan.tenantBindingWritesEnabled &&
     filters.tenant_bind_key &&
@@ -849,7 +919,6 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
     clauses.push("tenant_bind_key = ?");
     params.push(String(filters.tenant_bind_key));
   } else if (!plan.tenantBindingWritesEnabled && filters.tenant_bind_key) {
-    // Column may exist even when writes off; only filter if column present.
     if (columnExists("wake_evaluation_results", "tenant_bind_key")) {
       clauses.push("tenant_bind_key = ?");
       params.push(String(filters.tenant_bind_key));
@@ -873,58 +942,42 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
     params.push(String(filters.wake_intent_id));
   }
 
-  const ks = keysetSql(
-    "wake_evaluation_results",
-    "completed_at",
-    "event_id",
-    cursor,
-  );
+  const ks = keysetSql("wake_evaluation_results", cursor);
   let where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  if (ks.sql) {
-    where = where ? `${where}${ks.sql}` : `WHERE 1=1${ks.sql}`;
-    params.push(...ks.params);
-  }
+  where = appendKeysetWhere(where, ks);
+  params.push(...ks.params);
 
   params.push(limit);
-  const rows = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT * FROM wake_evaluation_results ${where} ORDER BY completed_at DESC, event_id DESC LIMIT ?`,
-        )
-        .all(...params),
-    null,
+  const q = safeQueryAll(
+    `SELECT * FROM wake_evaluation_results ${where} ${sqlOrderByClause("wake_evaluation_results")} LIMIT ?`,
+    params,
   );
-  if (rows == null) {
-    return denyList({
-      ...plan,
-      canSafelyQuery: false,
-      denyReason: "SOURCE_QUERY_ERROR",
-    });
-  }
+  if (!q.ok) return denyList(denyQueryError(plan));
 
-  const items = rows.map((r) => {
-    const parsed = safeParseJson(r.result_json);
-    const detail = parsed.ok
-      ? parsed.value
-      : { _parseError: true, raw: parsed.raw };
-    const opportunityId =
-      detail && typeof detail === "object" ? detail.opportunityId : null;
-    return baseRecord("wake_evaluation_results", r.event_id, r.completed_at, {
-      summary: `wake evaluation · ${r.event_id}`,
-      kind: "wake_evaluation",
-      eventId: r.event_id,
-      wakeIntentId: r.wake_intent_id,
-      resourceId: opportunityId != null ? String(opportunityId) : null,
-      tenantBindKey: r.tenant_bind_key ?? null,
-      tenantScopeMode: plan.requestMode,
-      provenance: {
-        target_key: r.target_key,
-        wake_intent_id: r.wake_intent_id,
-      },
-      detail,
+  const items = q.rows
+    .filter((r) => rowPassesTenantFilter(plan, r))
+    .map((r) => {
+      const parsed = safeParseJson(r.result_json);
+      const detail = parsed.ok
+        ? parsed.value
+        : { _parseError: true, raw: parsed.raw };
+      const opportunityId =
+        detail && typeof detail === "object" ? detail.opportunityId : null;
+      return baseRecord("wake_evaluation_results", r.event_id, r.completed_at, {
+        summary: `wake evaluation · ${r.event_id}`,
+        kind: "wake_evaluation",
+        eventId: r.event_id,
+        wakeIntentId: r.wake_intent_id,
+        resourceId: opportunityId != null ? String(opportunityId) : null,
+        tenantBindKey: r.tenant_bind_key ?? null,
+        tenantScopeMode: plan.requestMode,
+        provenance: {
+          target_key: r.target_key,
+          wake_intent_id: r.wake_intent_id,
+        },
+        detail,
+      });
     });
-  });
   return { items, unavailable: false, plan };
 }
 
@@ -932,18 +985,21 @@ function getWakeEvaluationResult(id, tenantOpts) {
   const plan = resolveSourceQueryPlan("wake_evaluation_results", tenantOpts);
   if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  const row = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(`SELECT * FROM wake_evaluation_results WHERE event_id = ?`)
-        .get(String(id)),
-    null,
+  const clauses = ["event_id = ?"];
+  const params = [String(id)];
+  applyTenantFilterClauses(plan, clauses, params);
+
+  const q = safeQueryGet(
+    `SELECT * FROM wake_evaluation_results WHERE ${clauses.join(" AND ")}`,
+    params,
   );
-  if (row == null) return { record: null, unavailable: false, plan };
-  if (!rowPassesTenantFilter(plan, row)) {
+  if (!q.ok) return denyDetail(denyQueryError(plan));
+  if (q.row == null) return { record: null, unavailable: false, plan };
+  if (!rowPassesTenantFilter(plan, q.row)) {
     return { record: null, unavailable: false, plan };
   }
 
+  const row = q.row;
   const parsed = safeParseJson(row.result_json);
   const detail = parsed.ok
     ? parsed.value
@@ -1021,70 +1077,59 @@ function listWakeIntents(filters, limit, cursor, tenantOpts) {
     params.push(String(filters.state));
   }
 
-  const ks = keysetSql("wake_intents", "created_at", "id", cursor);
+  const ks = keysetSql("wake_intents", cursor);
   let where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  if (ks.sql) {
-    where = where ? `${where}${ks.sql}` : `WHERE 1=1${ks.sql}`;
-    params.push(...ks.params);
-  }
+  where = appendKeysetWhere(where, ks);
+  params.push(...ks.params);
 
   params.push(limit);
-  const rows = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT * FROM wake_intents ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
-        )
-        .all(...params),
-    null,
+  const q = safeQueryAll(
+    `SELECT * FROM wake_intents ${where} ${sqlOrderByClause("wake_intents")} LIMIT ?`,
+    params,
   );
-  if (rows == null) {
-    return denyList({
-      ...plan,
-      canSafelyQuery: false,
-      denyReason: "SOURCE_QUERY_ERROR",
-    });
-  }
+  if (!q.ok) return denyList(denyQueryError(plan));
 
-  const items = rows.map((r) => {
-    const payloadParsed = safeParseJson(r.payload);
-    const detail = {
-      event_type: r.event_type,
-      resource_type: r.resource_type,
-      resource_id: r.resource_id,
-      dedupe_key: r.dedupe_key,
-      target_key: r.target_key,
-      attempt_count: r.attempt_count,
-      coalesce_count: r.coalesce_count,
-      claim_token: r.claim_token,
-      claim_owner_instance_id: r.claim_owner_instance_id,
-      claim_expires_at: r.claim_expires_at,
-      claimed_at: r.claimed_at,
-      completed_at: r.completed_at,
-      last_error: r.last_error,
-      result_ref: r.result_ref,
-      payload: payloadParsed.ok
-        ? payloadParsed.value
-        : { _parseError: true, raw: payloadParsed.raw },
-    };
-    return baseRecord("wake_intents", r.id, r.created_at, {
-      summary: `wake intent · ${r.state} · ${r.event_type}`,
-      kind: r.event_type,
-      eventId: r.event_id,
-      wakeIntentId: r.id,
-      resourceId: r.resource_id,
-      tenantBindKey: r.tenant_bind_key ?? null,
-      state: r.state,
-      tenantScopeMode: plan.requestMode,
-      provenance: {
-        classification_note:
-          "LIVE_PROJECTION — mutable wake state machine; not immutable historical evidence",
-        target_key: r.target_key,
+  const items = q.rows
+    .filter((r) => rowPassesTenantFilter(plan, r))
+    .map((r) => {
+      const payloadParsed = safeParseJson(r.payload);
+      const detail = {
+        event_type: r.event_type,
         resource_type: r.resource_type,
-      },
-      detail,
+        resource_id: r.resource_id,
+        dedupe_key: r.dedupe_key,
+        target_key: r.target_key,
+        attempt_count: r.attempt_count,
+        coalesce_count: r.coalesce_count,
+        claim_token: r.claim_token,
+        claim_owner_instance_id: r.claim_owner_instance_id,
+        claim_expires_at: r.claim_expires_at,
+        claimed_at: r.claimed_at,
+        completed_at: r.completed_at,
+        last_error: r.last_error,
+        result_ref: r.result_ref,
+        payload: payloadParsed.ok
+          ? payloadParsed.value
+          : { _parseError: true, raw: payloadParsed.raw },
+      };
+      return baseRecord("wake_intents", r.id, r.created_at, {
+        summary: `wake intent · ${r.state} · ${r.event_type}`,
+        kind: r.event_type,
+        eventId: r.event_id,
+        wakeIntentId: r.id,
+        resourceId: r.resource_id,
+        tenantBindKey: r.tenant_bind_key ?? null,
+        state: r.state,
+        tenantScopeMode: plan.requestMode,
+        provenance: {
+          classification_note:
+            "LIVE_PROJECTION — mutable wake state machine; not immutable historical evidence",
+          target_key: r.target_key,
+          resource_type: r.resource_type,
+        },
+        detail,
+      });
     });
-  });
   return { items, unavailable: false, plan };
 }
 
@@ -1092,18 +1137,21 @@ function getWakeIntent(id, tenantOpts) {
   const plan = resolveSourceQueryPlan("wake_intents", tenantOpts);
   if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  const row = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
-        .get(String(id)),
-    null,
+  const clauses = ["id = ?"];
+  const params = [String(id)];
+  applyTenantFilterClauses(plan, clauses, params);
+
+  const q = safeQueryGet(
+    `SELECT * FROM wake_intents WHERE ${clauses.join(" AND ")}`,
+    params,
   );
-  if (row == null) return { record: null, unavailable: false, plan };
-  if (!rowPassesTenantFilter(plan, row)) {
+  if (!q.ok) return denyDetail(denyQueryError(plan));
+  if (q.row == null) return { record: null, unavailable: false, plan };
+  if (!rowPassesTenantFilter(plan, q.row)) {
     return { record: null, unavailable: false, plan };
   }
 
+  const row = q.row;
   const payloadParsed = safeParseJson(row.payload);
   const detail = {
     event_type: row.event_type,
@@ -1178,37 +1226,19 @@ function listTaskTransitions(filters, limit, cursor, tenantOpts) {
     params.push(String(filters.event_id));
   }
 
-  const ks = keysetSql(
-    "task_transitions",
-    "created_at",
-    "transition_id",
-    cursor,
-  );
+  const ks = keysetSql("task_transitions", cursor);
   let where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  if (ks.sql) {
-    where = where ? `${where}${ks.sql}` : `WHERE 1=1${ks.sql}`;
-    params.push(...ks.params);
-  }
+  where = appendKeysetWhere(where, ks);
+  params.push(...ks.params);
 
   params.push(limit);
-  const rows = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(
-          `SELECT * FROM task_transitions ${where} ORDER BY created_at DESC, transition_id DESC LIMIT ?`,
-        )
-        .all(...params),
-    null,
+  const q = safeQueryAll(
+    `SELECT * FROM task_transitions ${where} ${sqlOrderByClause("task_transitions")} LIMIT ?`,
+    params,
   );
-  if (rows == null) {
-    return denyList({
-      ...plan,
-      canSafelyQuery: false,
-      denyReason: "SOURCE_QUERY_ERROR",
-    });
-  }
+  if (!q.ok) return denyList(denyQueryError(plan));
 
-  const items = rows.map((r) =>
+  const items = q.rows.map((r) =>
     baseRecord("task_transitions", r.transition_id, r.created_at, {
       summary: `${r.old_state} → ${r.new_state}`,
       kind: "task_transition",
@@ -1232,14 +1262,14 @@ function getTaskTransition(id, tenantOpts) {
   const plan = resolveSourceQueryPlan("task_transitions", tenantOpts);
   if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  const row = safeSql(
-    () =>
-      getDbInternal()
-        .prepare(`SELECT * FROM task_transitions WHERE transition_id = ?`)
-        .get(String(id)),
-    null,
+  const q = safeQueryGet(
+    `SELECT * FROM task_transitions WHERE transition_id = ?`,
+    [String(id)],
   );
-  if (row == null) return { record: null, unavailable: false, plan };
+  if (!q.ok) return denyDetail(denyQueryError(plan));
+  if (q.row == null) return { record: null, unavailable: false, plan };
+
+  const row = q.row;
   return {
     record: baseRecord("task_transitions", row.transition_id, row.created_at, {
       summary: `${row.old_state} → ${row.new_state}`,
@@ -1277,9 +1307,6 @@ const GET_ADAPTERS = {
   task_transitions: getTaskTransition,
 };
 
-/**
- * Prepare record for display: redact secrets in detail/provenance.
- */
 export function presentEvidenceRecord(record) {
   if (!record) return null;
   const detailBound = boundDetailForDisplay(record.detail);
@@ -1294,9 +1321,6 @@ export function presentEvidenceRecord(record) {
   };
 }
 
-/**
- * Parse query filters from URLSearchParams-like object.
- */
 export function parseEvidenceFilters(query = {}) {
   const get = (k) => {
     const v = query[k];
@@ -1326,9 +1350,6 @@ export function parseEvidenceFilters(query = {}) {
   };
 }
 
-/**
- * Federated list — each adapter bounded; merge-sort; keyset cursor.
- */
 export function listEvidence(rawFilters = {}, tenantOpts = {}) {
   const filters = parseEvidenceFilters(rawFilters);
   for (const key of Object.keys(rawFilters || {})) {
@@ -1355,15 +1376,18 @@ export function listEvidence(rawFilters = {}, tenantOpts = {}) {
 
   const unavailable = [];
   const pooled = [];
+  // Fetch limit+1 per source so nextCursor is set only when more rows remain
+  // (avoids empty trailing page / false continuation at exact page boundaries).
+  const fetchLimit = limit + 1;
 
   for (const sourceType of sources) {
     const adapter = LIST_ADAPTERS[sourceType];
     if (!adapter) continue;
-    const result = adapter(filters, limit, cursor, tenantOpts);
+    const result = adapter(filters, fetchLimit, cursor, tenantOpts);
     if (result.unavailable) {
       unavailable.push({
         sourceType,
-        reason: result.reason || "SOURCE_TABLE_UNAVAILABLE",
+        reason: result.reason || "SOURCE_QUERY_DENIED",
       });
       continue;
     }
@@ -1376,11 +1400,11 @@ export function listEvidence(rawFilters = {}, tenantOpts = {}) {
   }
 
   pooled.sort(compareEvidenceSort);
+  const hasMore = pooled.length > limit;
   const page = pooled.slice(0, limit).map(presentEvidenceRecord);
-  const nextCursor =
-    page.length === limit
-      ? encodeEvidenceCursor(page[page.length - 1])
-      : null;
+  const nextCursor = hasMore
+    ? encodeEvidenceCursor(page[page.length - 1])
+    : null;
 
   return {
     items: page,
@@ -1395,9 +1419,6 @@ export function listEvidence(rawFilters = {}, tenantOpts = {}) {
   };
 }
 
-/**
- * Single-record detail by sourceType + id.
- */
 export function getEvidence(sourceType, id, tenantOpts = {}) {
   if (!SOURCE_TYPES.includes(sourceType)) {
     return {
@@ -1414,7 +1435,7 @@ export function getEvidence(sourceType, id, tenantOpts = {}) {
       record: null,
       notFound: true,
       unavailable: true,
-      reason: result.reason || "SOURCE_TABLE_UNAVAILABLE",
+      reason: result.reason || "SOURCE_QUERY_DENIED",
       classification: CLASSIFICATION[sourceType],
     };
   }
