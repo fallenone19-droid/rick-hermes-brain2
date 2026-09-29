@@ -100,17 +100,25 @@ describe("Item #8 agent wake triggers slice-1", () => {
     owner,
     attemptCount = 1,
     createdAt,
+    markerCreatedAt,
   }) {
     const db = dbMod.getDbInternal();
     const now = createdAt || new Date().toISOString();
     const expires = new Date(Date.now() + wake.LEASE_DURATION_MS).toISOString();
+    const payload = JSON.stringify({
+      opportunityId: resourceId,
+      eventId,
+      createdAt: markerCreatedAt || now,
+      stage: "scan",
+      researchStatus: "IDEA_ONLY",
+    });
     db.prepare(
       `INSERT INTO wake_intents (
         id, event_id, event_type, resource_type, resource_id, dedupe_key,
         payload, tenant_bind_key, target_key, state, attempt_count,
         claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
         created_at, claimed_at, completed_at, last_error, result_ref
-      ) VALUES (?, ?, ?, 'opportunity', ?, ?, '{}', 'LEGACY_UNBOUND:', ?, 'CLAIMED', ?,
+      ) VALUES (?, ?, ?, 'opportunity', ?, ?, ?, 'LEGACY_UNBOUND:', ?, 'CLAIMED', ?,
         ?, ?, ?, 0, ?, ?, NULL, NULL, NULL)`,
     ).run(
       id,
@@ -118,6 +126,7 @@ describe("Item #8 agent wake triggers slice-1", () => {
       wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
       resourceId,
       wake.wakeDedupeKey(resourceId),
+      payload,
       wake.WAKE_TARGET_KEY,
       attemptCount,
       `wclaim_orphan_${id}`,
@@ -1046,6 +1055,7 @@ describe("Item #8 agent wake triggers slice-1", () => {
       owner: "wci_dead",
       attemptCount: 4,
       createdAt: "2026-01-03T00:00:01.000Z",
+      markerCreatedAt: r.wakeEvent.createdAt,
     });
     // Fix dedupe/event uniqueness: insertClaimedOrphan uses wakeDedupeKey(resourceId)
     armOnly("wci_a4");
@@ -1809,6 +1819,518 @@ describe("Item #8 agent wake triggers slice-1", () => {
   });
 
   // --- AUTHORITY WALLS ---
+  // --- REPAIR 3: DURABLE ROW CONTRACT + TERMINALIZATION ---
+  function slice1Payload({ opportunityId, eventId, createdAt }) {
+    return JSON.stringify({
+      opportunityId,
+      eventId,
+      createdAt: createdAt || "2026-03-01T00:00:00.000Z",
+      stage: "scan",
+      researchStatus: "IDEA_ONLY",
+    });
+  }
+
+  function insertSlice1Row(overrides = {}) {
+    const db = dbMod.getDbInternal();
+    const id = overrides.id || `wintent_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+    const resourceId = overrides.resource_id || `opp_${id}`;
+    const eventId = overrides.event_id || `wevt_${id}`;
+    const createdAt = overrides.created_at || "2026-03-01T00:00:00.000Z";
+    const payload =
+      overrides.payload !== undefined
+        ? overrides.payload
+        : slice1Payload({
+            opportunityId: resourceId,
+            eventId,
+            createdAt,
+          });
+    db.prepare(
+      `INSERT INTO wake_intents (
+        id, event_id, event_type, resource_type, resource_id, dedupe_key,
+        payload, tenant_bind_key, target_key, state, attempt_count,
+        claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+        created_at, claimed_at, completed_at, last_error, result_ref
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      eventId,
+      overrides.event_type ?? wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      overrides.resource_type ?? "opportunity",
+      resourceId,
+      overrides.dedupe_key ?? wake.wakeDedupeKey(resourceId),
+      payload,
+      overrides.tenant_bind_key ?? "LEGACY_UNBOUND:",
+      overrides.target_key ?? wake.WAKE_TARGET_KEY,
+      overrides.state ?? "PENDING",
+      overrides.attempt_count ?? 0,
+      overrides.claim_token ?? null,
+      overrides.claim_owner_instance_id ?? null,
+      overrides.claim_expires_at ?? null,
+      overrides.coalesce_count ?? 0,
+      createdAt,
+      overrides.claimed_at ?? null,
+      overrides.completed_at ?? null,
+      overrides.last_error ?? null,
+      overrides.result_ref ?? null,
+    );
+    return { id, eventId, resourceId };
+  }
+
+  it("R3 one-field corruption matrix: claim skips corrupt; healthy progresses", async () => {
+    arm();
+    const healthy = intake("R3 healthy after corrupt matrix");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: healthy.opportunityId,
+      marker: healthy.wakeEvent,
+    });
+
+    const corruptions = [
+      { event_id: "", label: "event_id_empty" },
+      { event_type: "WRONG_TYPE", label: "event_type" },
+      { resource_type: "task", label: "resource_type" },
+      { resource_id: "", label: "resource_id_empty", dedupe_key: "x" },
+      {
+        resource_id: "opp_x",
+        dedupe_key: "WRONG_DEDUPE",
+        label: "dedupe",
+      },
+      { tenant_bind_key: "", label: "tenant_empty" },
+      {
+        target_key: wake.WAKE_TARGET_KEY,
+        payload: "{not-json",
+        label: "payload_malformed",
+      },
+      {
+        payload: JSON.stringify({
+          opportunityId: "other",
+          eventId: "wevt_z",
+          createdAt: "2026-03-01T00:00:00.000Z",
+        }),
+        label: "payload_identity",
+      },
+      {
+        payload: JSON.stringify({
+          opportunityId: "will-set",
+          eventId: "will-set",
+          createdAt: "not-a-date",
+        }),
+        label: "payload_createdAt_invalid",
+        fixPayload: true,
+      },
+    ];
+
+    for (let i = 0; i < corruptions.length; i++) {
+      const c = corruptions[i];
+      const rid = `opp_corrupt_${i}`;
+      const eid = `wevt_corrupt_${i}`;
+      let payload = c.payload;
+      if (c.fixPayload) {
+        payload = JSON.stringify({
+          opportunityId: rid,
+          eventId: eid,
+          createdAt: "not-a-date",
+        });
+      }
+      insertSlice1Row({
+        id: `wintent_corrupt_${i}`,
+        event_id: c.event_id !== undefined ? c.event_id : eid,
+        event_type: c.event_type,
+        resource_type: c.resource_type,
+        resource_id: c.resource_id !== undefined ? c.resource_id : rid,
+        dedupe_key:
+          c.dedupe_key !== undefined
+            ? c.dedupe_key
+            : wake.wakeDedupeKey(
+                c.resource_id !== undefined ? c.resource_id || "x" : rid,
+              ),
+        tenant_bind_key: c.tenant_bind_key,
+        target_key: c.target_key,
+        payload,
+        created_at: "2026-01-01T00:00:00.000Z",
+      });
+    }
+
+    // Oversized payload
+    const big = "x".repeat(9000);
+    insertSlice1Row({
+      id: "wintent_oversized",
+      event_id: "wevt_oversized",
+      resource_id: "opp_oversized",
+      payload: JSON.stringify({
+        opportunityId: "opp_oversized",
+        eventId: "wevt_oversized",
+        createdAt: "2026-03-01T00:00:00.000Z",
+        pad: big,
+      }),
+    });
+
+    const drain = await wake.drainWakeIntentsOnce();
+    assert.ok(drain.processed >= 1);
+    const db = openDb();
+    const healthyRow = db
+      .prepare(`SELECT state FROM wake_intents WHERE resource_id = ?`)
+      .get(healthy.opportunityId);
+    assert.equal(healthyRow.state, "COMPLETED");
+    const stale = db
+      .prepare(`SELECT COUNT(*) AS n FROM wake_intents WHERE state = 'STALE'`)
+      .get();
+    assert.ok(stale.n >= corruptions.length);
+    const receipts = db
+      .prepare(`SELECT COUNT(*) AS n FROM wake_evaluation_results WHERE event_id = ?`)
+      .get(healthy.wakeEvent.eventId);
+    assert.equal(receipts.n, 1);
+    // No authority
+    const auth = db
+      .prepare(`SELECT result_json FROM wake_evaluation_results WHERE event_id = ?`)
+      .get(healthy.wakeEvent.eventId);
+    assert.equal(JSON.parse(auth.result_json).authorityGranted, false);
+    db.close();
+  });
+
+  it("R3 capacity poison: 100 unknown-target PENDING cannot starve Slice-1", () => {
+    arm();
+    const dbw = dbMod.getDbInternal();
+    for (let i = 0; i < 100; i++) {
+      dbw.prepare(
+        `INSERT INTO wake_intents (
+          id, event_id, event_type, resource_type, resource_id, dedupe_key,
+          payload, tenant_bind_key, target_key, state, attempt_count,
+          claim_token, claim_owner_instance_id, claim_expires_at, coalesce_count,
+          created_at, claimed_at, completed_at, last_error, result_ref
+        ) VALUES (?, ?, 'OTHER', 'opportunity', ?, ?, '{}', 'LEGACY_UNBOUND:', 'corrupt.unknown.target', 'PENDING', 0,
+          NULL, NULL, NULL, 0, ?, NULL, NULL, NULL, NULL)`,
+      ).run(
+        `wintent_poison_${i}`,
+        `wevt_poison_${i}`,
+        `opp_poison_${i}`,
+        `OTHER:opportunity:opp_poison_${i}`,
+        "2026-04-01T00:00:00.000Z",
+      );
+    }
+    const valid = intake("R3 valid after poison");
+    const proj = wake.projectWakeIntentFromMarker({
+      opportunityId: valid.opportunityId,
+      marker: valid.wakeEvent,
+    });
+    assert.equal(proj.status, "PROJECTED");
+    assert.notEqual(proj.status, "QUEUE_SATURATED");
+  });
+
+  it("R3 cross-field identity: createdAt drift + eventType drift fail closed", async () => {
+    arm();
+    const r = intake("R3 marker drift");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    // createdAt drift on marker
+    const store = engine.__loadOpportunityStoreForWakeReconcile();
+    const p = store.projects.find((x) => x.id === r.opportunityId);
+    p.intake.wakeEvent = {
+      ...p.intake.wakeEvent,
+      createdAt: "2099-01-01T00:00:00.000Z",
+    };
+    writeFileSync(
+      path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json"),
+      JSON.stringify(store, null, 2),
+    );
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    const fail = await wake.processClaimedWake(c.row);
+    assert.ok(fail.status === "REQUEUED" || fail.status === "FAILED");
+    const db = openDb();
+    assert.equal(db.prepare(`SELECT COUNT(*) AS n FROM wake_evaluation_results`).get().n, 0);
+    assert.notEqual(
+      db.prepare(`SELECT state FROM wake_intents WHERE id = ?`).get(c.row.id).state,
+      "COMPLETED",
+    );
+    db.close();
+
+    // eventType drift on a fresh opp
+    const r2 = intake("R3 eventType drift");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r2.opportunityId,
+      marker: r2.wakeEvent,
+    });
+    const store2 = engine.__loadOpportunityStoreForWakeReconcile();
+    const p2 = store2.projects.find((x) => x.id === r2.opportunityId);
+    p2.intake.wakeEvent = {
+      ...p2.intake.wakeEvent,
+      eventType: "OTHER_EVENT",
+    };
+    writeFileSync(
+      path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json"),
+      JSON.stringify(store2, null, 2),
+    );
+    const c2 = wake.claimNextWakeIntent();
+    // May claim the earlier REQUEUED row first — drain until we process r2 or stale it
+    let sawFail = false;
+    for (let i = 0; i < 8; i++) {
+      const claim = wake.claimNextWakeIntent();
+      if (claim.status !== "CLAIMED") break;
+      const out = await wake.processClaimedWake(claim.row);
+      if (claim.row.resource_id === r2.opportunityId) {
+        assert.ok(out.status === "REQUEUED" || out.status === "FAILED");
+        sawFail = true;
+        break;
+      }
+    }
+    if (!sawFail && c2.status === "CLAIMED" && c2.row.resource_id === r2.opportunityId) {
+      const out = await wake.processClaimedWake(c2.row);
+      assert.ok(out.status === "REQUEUED" || out.status === "FAILED");
+    }
+    const db2 = openDb();
+    assert.equal(
+      db2
+        .prepare(`SELECT COUNT(*) AS n FROM wake_evaluation_results WHERE event_id = ?`)
+        .get(r2.wakeEvent.eventId).n,
+      0,
+    );
+    db2.close();
+  });
+
+  it("R3 project/reconcile createdAt identity conflict", () => {
+    arm();
+    const r = intake("R3 createdAt identity");
+    assert.equal(
+      wake.projectWakeIntentFromMarker({
+        opportunityId: r.opportunityId,
+        marker: r.wakeEvent,
+      }).status,
+      "PROJECTED",
+    );
+    const conflict = wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: { ...r.wakeEvent, createdAt: "2099-06-01T00:00:00.000Z" },
+    });
+    assert.equal(conflict.status, "IDENTITY_CONFLICT");
+  });
+
+  it("R3 publication integrity rejection terminalizes; final attempt not stranded CLAIMED", async () => {
+    arm();
+    // Prevent async drain successor from re-claiming mid-assertion.
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R3 publish integrity ceiling");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    // Pre-insert foreign receipt to force RECEIPT_MISMATCH on every publish
+    const dbw = dbMod.getDbInternal();
+    const row = dbw
+      .prepare(`SELECT * FROM wake_intents WHERE resource_id = ?`)
+      .get(r.opportunityId);
+    dbw.prepare(
+      `INSERT INTO wake_evaluation_results (event_id, wake_intent_id, result_json, completed_at, tenant_bind_key, target_key)
+       VALUES (?, 'wintent_foreign_r3', ?, ?, ?, ?)`,
+    ).run(
+      row.event_id,
+      JSON.stringify({
+        eventId: row.event_id,
+        opportunityId: r.opportunityId,
+        tenantBindKey: row.tenant_bind_key,
+        targetKey: row.target_key,
+        authorityGranted: false,
+      }),
+      new Date().toISOString(),
+      row.tenant_bind_key,
+      row.target_key,
+    );
+
+    let lastStatus = null;
+    for (let i = 0; i < wake.MAX_ATTEMPTS; i++) {
+      const c = wake.claimNextWakeIntent();
+      assert.equal(c.status, "CLAIMED");
+      const out = await wake.processClaimedWake(c.row);
+      lastStatus = out.status;
+      if (i < wake.MAX_ATTEMPTS - 1) {
+        assert.equal(out.status, "REQUEUED");
+        assert.equal(out.publishStatus, "RECEIPT_MISMATCH");
+        const mid = dbMod
+          .getDbInternal()
+          .prepare(`SELECT state, attempt_count, claim_token FROM wake_intents WHERE id = ?`)
+          .get(row.id);
+        assert.equal(mid.state, "PENDING");
+        assert.equal(mid.claim_token, null);
+      }
+    }
+    assert.equal(lastStatus, "FAILED");
+    const final = dbMod
+      .getDbInternal()
+      .prepare(
+        `SELECT state, attempt_count, claim_token, claim_owner_instance_id, claim_expires_at FROM wake_intents WHERE id = ?`,
+      )
+      .get(row.id);
+    assert.equal(final.state, "FAILED");
+    assert.equal(final.attempt_count, wake.MAX_ATTEMPTS);
+    assert.equal(final.claim_token, null);
+    assert.equal(final.claim_owner_instance_id, null);
+    assert.equal(final.claim_expires_at, null);
+  });
+
+  it("R3 CLAIM_LOST stale worker does not mutate new owner row", async () => {
+    arm();
+    const r = intake("R3 claim lost fence");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const a = wake.claimNextWakeIntent();
+    assert.equal(a.status, "CLAIMED");
+    const oldToken = a.row.claim_token;
+    // Expire and reclaim as new owner
+    dbMod
+      .getDbInternal()
+      .prepare(
+        `UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`,
+      )
+      .run("2000-01-01T00:00:00.000Z", a.row.id);
+    wake.disarmWakeConsumerForTests();
+    wake.armWakeConsumerAfterExclusiveListen({ instanceId: "wci_new_owner_r3" });
+    wake.markWakeConsumerReadyForTests();
+    const b = wake.claimNextWakeIntent();
+    assert.equal(b.status, "CLAIMED");
+    assert.notEqual(b.row.claim_token, oldToken);
+    // Stale worker A publish must CLAIM_LOST and not mutate B
+    wake.disarmWakeConsumerForTests();
+    wake.armWakeConsumerAfterExclusiveListen({ instanceId: "wci_test_instance_a" });
+    wake.markWakeConsumerReadyForTests();
+    const lost = wake.publishWakeResultAndComplete({
+      intentId: a.row.id,
+      claimToken: oldToken,
+      result: {
+        eventId: a.row.event_id,
+        opportunityId: r.opportunityId,
+        tenantBindKey: a.row.tenant_bind_key,
+        targetKey: a.row.target_key,
+        authorityGranted: false,
+      },
+    });
+    assert.equal(lost.status, "CLAIM_LOST");
+    const still = dbMod
+      .getDbInternal()
+      .prepare(`SELECT state, claim_token, claim_owner_instance_id FROM wake_intents WHERE id = ?`)
+      .get(b.row.id);
+    assert.equal(still.state, "CLAIMED");
+    assert.equal(still.claim_token, b.row.claim_token);
+    assert.equal(still.claim_owner_instance_id, "wci_new_owner_r3");
+  });
+
+  it("R3 COMPLETED receipt corruption → STALE no reexec; no capacity", () => {
+    armOnly("wci_receipt");
+    const cases = [
+      { id: "wintent_cr_missing", corrupt: "missing" },
+      { id: "wintent_cr_wake", corrupt: "wake" },
+      { id: "wintent_cr_tenant", corrupt: "tenant" },
+      { id: "wintent_cr_target", corrupt: "target" },
+      { id: "wintent_cr_json", corrupt: "json" },
+      { id: "wintent_cr_env", corrupt: "envelope" },
+    ];
+    const dbw = dbMod.getDbInternal();
+    for (const c of cases) {
+      const eid = `wevt_${c.id}`;
+      const rid = `opp_${c.id}`;
+      insertSlice1Row({
+        id: c.id,
+        event_id: eid,
+        resource_id: rid,
+        state: "COMPLETED",
+        result_ref: eid,
+        completed_at: "2026-05-01T00:00:00.000Z",
+        attempt_count: 1,
+      });
+      if (c.corrupt === "missing") continue;
+      let wakeIntent = c.id;
+      let tenant = "LEGACY_UNBOUND:";
+      let target = wake.WAKE_TARGET_KEY;
+      let resultJson = JSON.stringify({
+        eventId: eid,
+        opportunityId: rid,
+        tenantBindKey: "LEGACY_UNBOUND:",
+        targetKey: wake.WAKE_TARGET_KEY,
+        authorityGranted: false,
+      });
+      if (c.corrupt === "wake") wakeIntent = "wintent_other";
+      if (c.corrupt === "tenant") tenant = "BOUND:other";
+      if (c.corrupt === "target") target = "other.target";
+      if (c.corrupt === "json") resultJson = "{bad";
+      if (c.corrupt === "envelope") {
+        resultJson = JSON.stringify({
+          eventId: eid,
+          opportunityId: rid,
+          tenantBindKey: "LEGACY_UNBOUND:",
+          targetKey: wake.WAKE_TARGET_KEY,
+          authorityGranted: true,
+        });
+      }
+      dbw.prepare(
+        `INSERT INTO wake_evaluation_results (event_id, wake_intent_id, result_json, completed_at, tenant_bind_key, target_key)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(eid, wakeIntent, resultJson, "2026-05-01T00:00:00.000Z", tenant, target);
+    }
+    const san = wake.sanitizeCorruptDurableWakesOnce();
+    assert.ok(san.completedReceiptCorrupt >= cases.length);
+    const db = openDb();
+    for (const c of cases) {
+      const row = db.prepare(`SELECT state FROM wake_intents WHERE id = ?`).get(c.id);
+      assert.equal(row.state, "STALE");
+    }
+    // No capacity occupation
+    for (const c of cases) {
+      const row = db.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(c.id);
+      assert.equal(wake.rowOccupiesSlice1Capacity(row), false);
+    }
+    db.close();
+  });
+
+  it("R3 terminal COMPLETED clears claim metadata", async () => {
+    arm();
+    const r = intake("R3 terminal claim clear");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    const out = await wake.processClaimedWake(c.row);
+    assert.equal(out.status, "COMPLETED");
+    const row = dbMod
+      .getDbInternal()
+      .prepare(
+        `SELECT state, claim_token, claim_owner_instance_id, claim_expires_at FROM wake_intents WHERE id = ?`,
+      )
+      .get(c.row.id);
+    assert.equal(row.state, "COMPLETED");
+    assert.equal(row.claim_token, null);
+    assert.equal(row.claim_owner_instance_id, null);
+    assert.equal(row.claim_expires_at, null);
+  });
+
+  it("R3 validator rejects unknown future targets as non-Slice-1", () => {
+    const v = wake.validateSlice1DurableWakeRow({
+      id: "x",
+      event_id: "e",
+      event_type: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      resource_type: "opportunity",
+      resource_id: "o",
+      dedupe_key: wake.wakeDedupeKey("o"),
+      tenant_bind_key: "LEGACY_UNBOUND:",
+      target_key: "future.wake.target.v9",
+      state: "PENDING",
+      attempt_count: 0,
+      coalesce_count: 0,
+      created_at: "2026-01-01T00:00:00.000Z",
+      payload: slice1Payload({
+        opportunityId: "o",
+        eventId: "e",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    assert.equal(v.ok, false);
+    assert.equal(v.isSlice1Target, false);
+    assert.ok(v.reasons.includes("target_not_slice1"));
+  });
+
   it("76-87 wake authority NONE; walls unchanged; no forbidden imports in wake modules", async () => {
     const evalSrc = readFileSync(
       path.join(ROOT, "lib/wake-opportunity-evaluator.js"),

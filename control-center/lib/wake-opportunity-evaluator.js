@@ -18,16 +18,30 @@ export const WAKE_TARGET_AUTHORITY = "NONE";
 /**
  * Deterministic local evaluation from durable opportunity fields.
  * Fail-closed if durable intake.wakeEvent identity no longer matches the wake.
- * @param {{ opportunityId: string, eventId: string, tenantBindKey: string, targetKey?: string }} opts
+ * Binds immutable producer marker fields: eventId, eventType, createdAt,
+ * tenantBindKey, targetKey, schemaVersion, item8WakeEnabled.
+ * @param {{
+ *   opportunityId: string,
+ *   eventId: string,
+ *   tenantBindKey: string,
+ *   targetKey?: string,
+ *   markerCreatedAt?: string,
+ *   eventType?: string,
+ * }} opts
  */
 export function evaluateOpportunityIntakeWake(opts = {}) {
   const opportunityId = String(opts.opportunityId || "").trim();
   const eventId = String(opts.eventId || "").trim();
   const tenantBindKey = String(opts.tenantBindKey ?? "");
+  const expectedEventType = String(
+    opts.eventType || "OPPORTUNITY_INTAKE_CREATED",
+  );
   const expectedTarget =
     opts.targetKey != null
       ? String(opts.targetKey)
       : WAKE_TARGET_OPPORTUNITY_INTAKE_EVALUATOR_V1;
+  const expectedCreatedAt =
+    opts.markerCreatedAt != null ? String(opts.markerCreatedAt).trim() : null;
 
   if (!opportunityId) {
     const err = new Error("WAKE_EVAL_REJECTED:opportunityId_required");
@@ -61,6 +75,11 @@ export function evaluateOpportunityIntakeWake(opts = {}) {
     err.code = "WAKE_EVAL_REJECTED";
     throw err;
   }
+  if (String(marker.eventType || "") !== expectedEventType) {
+    const err = new Error("WAKE_EVAL_REJECTED:marker_eventType_mismatch");
+    err.code = "WAKE_EVAL_REJECTED";
+    throw err;
+  }
   if (String(marker.tenantBindKey ?? "") !== tenantBindKey) {
     const err = new Error("WAKE_EVAL_REJECTED:marker_tenant_mismatch");
     err.code = "WAKE_EVAL_REJECTED";
@@ -75,6 +94,14 @@ export function evaluateOpportunityIntakeWake(opts = {}) {
     const err = new Error("WAKE_EVAL_REJECTED:marker_schema_mismatch");
     err.code = "WAKE_EVAL_REJECTED";
     throw err;
+  }
+  if (expectedCreatedAt != null) {
+    const markerCreatedAt = String(marker.createdAt ?? "").trim();
+    if (!markerCreatedAt || markerCreatedAt !== expectedCreatedAt) {
+      const err = new Error("WAKE_EVAL_REJECTED:marker_createdAt_mismatch");
+      err.code = "WAKE_EVAL_REJECTED";
+      throw err;
+    }
   }
 
   return Object.freeze({

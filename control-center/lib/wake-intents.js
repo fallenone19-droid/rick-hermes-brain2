@@ -11,6 +11,21 @@ import {
   evaluateOpportunityIntakeWake,
   WAKE_TARGET_OPPORTUNITY_INTAKE_EVALUATOR_V1,
 } from "./wake-opportunity-evaluator.js";
+import {
+  validateSlice1DurableWakeRow,
+  validateSlice1CompletedReceipt,
+  rowOccupiesSlice1Capacity,
+  slice1ImmutableIdentityMatches,
+  payloadMarkerCreatedAt,
+  SLICE1_TARGET_KEY,
+} from "./wake-slice1-row-contract.js";
+
+export {
+  validateSlice1DurableWakeRow,
+  validateSlice1CompletedReceipt,
+  payloadMarkerCreatedAt,
+  rowOccupiesSlice1Capacity,
+};
 
 export const EVENT_OPPORTUNITY_INTAKE_CREATED = "OPPORTUNITY_INTAKE_CREATED";
 export const WAKE_TARGET_KEY = WAKE_TARGET_OPPORTUNITY_INTAKE_EVALUATOR_V1;
@@ -149,19 +164,22 @@ export function validateWakeMarker(marker, { requireTenantBind = true } = {}) {
 }
 
 /**
- * Compare durable wake_intents row against immutable marker identity.
+ * Compare durable wake_intents row against immutable marker identity
+ * (includes payload marker createdAt).
  */
-export function immutableWakeIdentityMatches(row, { eventId, eventType, resourceId, dedupeKey, tenantBindKey, targetKey }) {
-  if (!row) return false;
-  return (
-    String(row.event_id) === String(eventId) &&
-    String(row.event_type) === String(eventType) &&
-    String(row.resource_type) === "opportunity" &&
-    String(row.resource_id) === String(resourceId) &&
-    String(row.dedupe_key) === String(dedupeKey) &&
-    String(row.tenant_bind_key) === String(tenantBindKey) &&
-    String(row.target_key) === String(targetKey)
-  );
+export function immutableWakeIdentityMatches(
+  row,
+  { eventId, eventType, resourceId, dedupeKey, tenantBindKey, targetKey, markerCreatedAt },
+) {
+  return slice1ImmutableIdentityMatches(row, {
+    eventId,
+    eventType,
+    resourceId,
+    dedupeKey,
+    tenantBindKey,
+    targetKey,
+    markerCreatedAt,
+  });
 }
 
 /**
@@ -209,16 +227,21 @@ function activityWake(kind, summary, detail) {
 }
 
 /**
- * MAX_PENDING counts non-terminal in-flight wake rows (PENDING + CLAIMED).
- * Capacity frees only on COMPLETED / FAILED / STALE.
+ * MAX_PENDING counts Slice-1 nonterminal rows only (target_key = Slice-1).
+ * Unknown-target / non-Slice-1 rows do NOT starve Slice-1 capacity.
+ * Capacity frees on COMPLETED / FAILED / STALE.
  */
 function countCapacityOccupied(db) {
-  const row = db
+  const rows = db
     .prepare(
-      `SELECT COUNT(*) AS n FROM wake_intents WHERE state IN ('PENDING','CLAIMED')`,
+      `SELECT * FROM wake_intents WHERE state IN ('PENDING','CLAIMED')`,
     )
-    .get();
-  return Number(row?.n || 0);
+    .all();
+  let n = 0;
+  for (const row of rows) {
+    if (rowOccupiesSlice1Capacity(row)) n += 1;
+  }
+  return n;
 }
 
 function countPending(db) {
@@ -273,6 +296,7 @@ export function projectWakeIntentFromMarker({
         dedupeKey: dedupe,
         tenantBindKey: validated.tenantBindKey,
         targetKey: validated.targetKey,
+        markerCreatedAt: validated.createdAt,
       });
       if (!identityOk) {
         db.exec("COMMIT");
@@ -513,15 +537,50 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
       .all(WAKE_TARGET_KEY, MAX_ATTEMPTS);
 
     let chosen = null;
+    let structurallySkipped = 0;
     for (const row of candidates) {
       if (touchedIds.has(row.id)) continue;
       if (row.state === "CLAIMED" && isActiveNonExpiredClaim(row, now)) continue;
+
+      // Full Slice-1 structural gate BEFORE minting claim_token / attempt++.
+      // Claim metadata is ignored here: reclaimable CLAIMED rows may have
+      // expired/malformed leases that this claim UPDATE will overwrite.
+      const structural = validateSlice1DurableWakeRow(row, {
+        mode: "executable",
+        ignoreClaimMetadata: true,
+      });
+      if (!structural.ok) {
+        const reason = `structural_claim_rejected:${structural.reasons.join(",")}`;
+        db.prepare(
+          `UPDATE wake_intents SET
+             state = 'STALE',
+             completed_at = ?,
+             last_error = ?,
+             claim_token = NULL,
+             claim_owner_instance_id = NULL,
+             claim_expires_at = NULL
+           WHERE id = ?
+             AND state IN ('PENDING', 'CLAIMED')`,
+        ).run(nowIsoStr, reason.slice(0, 500), row.id);
+        structurallySkipped += 1;
+        auditWake("WAKE_STALE", row.id, {
+          reason: "structural_claim_rejected",
+          reasons: structural.reasons,
+          disposition: "STALE",
+          attemptConsumed: false,
+        });
+        continue;
+      }
+
       chosen = row;
       break;
     }
     if (!chosen) {
       db.exec("COMMIT");
-      return { status: "EMPTY" };
+      return {
+        status: structurallySkipped > 0 ? "STRUCTURAL_SKIP" : "EMPTY",
+        structurallySkipped,
+      };
     }
 
     const upd = db
@@ -582,7 +641,7 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
       attemptCount: row.attempt_count,
       claimOwner: consumerInstanceId,
     });
-    return { status: "CLAIMED", row };
+    return { status: "CLAIMED", row, structurallySkipped };
   } catch (e) {
     try {
       db.exec("ROLLBACK");
@@ -725,7 +784,10 @@ export function publishWakeResultAndComplete({
            state = 'COMPLETED',
            result_ref = ?,
            completed_at = ?,
-           last_error = NULL
+           last_error = NULL,
+           claim_token = NULL,
+           claim_owner_instance_id = NULL,
+           claim_expires_at = NULL
          WHERE id = ?
            AND state = 'CLAIMED'
            AND claim_token = ?
@@ -790,6 +852,7 @@ export function failWakeClaim({ intentId, claimToken, error }) {
            completed_at = ?,
            last_error = ?,
            claim_token = NULL,
+           claim_owner_instance_id = NULL,
            claim_expires_at = NULL
          WHERE id = ?
            AND state = 'CLAIMED'
@@ -842,6 +905,10 @@ function onWakeTerminal() {
  * Process one claimed row: evaluate + publish.
  * Await-safe: if evaluator later returns a thenable, single-flight still holds
  * because startDrainPass awaits this path before clearing drainRunning.
+ *
+ * Publication integrity rejection while THIS claim still owns the row must NOT
+ * leave the row stranded CLAIMED — route through failWakeClaim lifecycle.
+ * CLAIM_LOST (stale worker) must NOT mutate the new owner's row.
  */
 export async function processClaimedWake(row) {
   auditWake("WAKE_STARTED", row.id, { eventId: row.event_id });
@@ -853,6 +920,8 @@ export async function processClaimedWake(row) {
         eventId: row.event_id,
         tenantBindKey: row.tenant_bind_key,
         targetKey: row.target_key,
+        eventType: row.event_type,
+        markerCreatedAt: payloadMarkerCreatedAt(row),
       }),
     );
   } catch (e) {
@@ -865,36 +934,46 @@ export async function processClaimedWake(row) {
     return fail;
   }
 
-  // Short-circuit if receipt already exists (idempotent)
-  const db = getDbInternal();
-  const existingReceipt = db
-    .prepare(`SELECT event_id FROM wake_evaluation_results WHERE event_id = ?`)
-    .get(row.event_id);
-  if (existingReceipt) {
-    const pub = publishWakeResultAndComplete({
-      intentId: row.id,
-      claimToken: row.claim_token,
-      result: {
-        ...result,
-        tenantBindKey: row.tenant_bind_key,
-        targetKey: row.target_key,
-      },
-    });
-    onWakeTerminal();
-    return pub;
-  }
+  const publishPayload = {
+    ...result,
+    tenantBindKey: row.tenant_bind_key,
+    targetKey: row.target_key,
+  };
 
   const pub = publishWakeResultAndComplete({
     intentId: row.id,
     claimToken: row.claim_token,
-    result: {
-      ...result,
-      tenantBindKey: row.tenant_bind_key,
-      targetKey: row.target_key,
-    },
+    result: publishPayload,
+  });
+
+  if (pub.status === "COMPLETED") {
+    onWakeTerminal();
+    return pub;
+  }
+
+  // Stale worker / lost ownership — must not mutate the current owner's row.
+  if (pub.status === "CLAIM_LOST") {
+    onWakeTerminal();
+    return pub;
+  }
+
+  // Current claim still owns row; integrity rejection must terminalize/requeue.
+  const fail = failWakeClaim({
+    intentId: row.id,
+    claimToken: row.claim_token,
+    error: `publish_integrity:${pub.status}`,
+  });
+  auditWake("WAKE_PUBLISH_INTEGRITY_TERMINALIZED", row.id, {
+    publishStatus: pub.status,
+    failStatus: fail.status,
+    attemptCount: row.attempt_count,
   });
   onWakeTerminal();
-  return pub;
+  return {
+    status: fail.status,
+    publishStatus: pub.status,
+    claimIntegrityTerminalized: true,
+  };
 }
 
 /**
@@ -956,6 +1035,10 @@ export async function drainWakeIntentsOnce() {
       if (claim.status === "ACTIVE_SLOT_HELD") {
         activeSlotHeld = true;
         break;
+      }
+      if (claim.status === "STRUCTURAL_SKIP") {
+        // Claim path already fail-closed corrupt candidates; continue for healthy work.
+        continue;
       }
       if (claim.status === "EMPTY") {
         break;
@@ -1102,6 +1185,7 @@ export async function reconcileItem8WakeMarkersOnce() {
           dedupeKey: dedupe,
           tenantBindKey: validated.tenantBindKey,
           targetKey: validated.targetKey,
+          markerCreatedAt: validated.createdAt,
         });
         if (!identityOk) {
           identityConflicts += 1;
@@ -1388,6 +1472,12 @@ export function __getReconcileRequestedForTests() {
  * Startup sanitize: malformed durable wake rows fail closed locally.
  * Must free capacity / active-slot poison without inventing executable wakes.
  * ONLY after exclusive listen ownership + arm.
+ *
+ * Slice-1 contract:
+ * - recognized Slice-1 structural corruption → STALE (or FAILED for attempt issues)
+ * - COMPLETED receipt integrity corruption → STALE (no re-exec)
+ * - unknown / future target rows → left untouched (do not starve Slice-1 capacity)
+ * - terminal rows clear claim_token / claim_owner_instance_id / claim_expires_at
  */
 export function sanitizeCorruptDurableWakesOnce() {
   if (!consumerInstanceId || !wakeConsumerArmed) {
@@ -1406,10 +1496,20 @@ export function sanitizeCorruptDurableWakesOnce() {
     let failedCeiling = 0;
     let demotedMalformedClaim = 0;
     let failedNegativeAttempt = 0;
+    let structuralStale = 0;
+    let completedReceiptCorrupt = 0;
+    let terminalClaimCleared = 0;
 
     for (const row of rows) {
       const state = row.state == null ? "" : String(row.state);
       const attempts = Number(row.attempt_count);
+      const targetKey = String(row.target_key ?? "");
+      const isSlice1Target = targetKey === WAKE_TARGET_KEY || targetKey === SLICE1_TARGET_KEY;
+
+      // Unknown / future targets: do not mutate as Slice-1 work.
+      if (!isSlice1Target) {
+        continue;
+      }
 
       if (!known.has(state)) {
         db.prepare(
@@ -1491,30 +1591,114 @@ export function sanitizeCorruptDurableWakesOnce() {
             reason: "malformed_claim_metadata",
             disposition: "PENDING",
           });
+          // Re-read as PENDING for structural validation below.
+          row.state = "PENDING";
+          row.claim_token = null;
+          row.claim_owner_instance_id = null;
+          row.claim_expires_at = null;
+        }
+      }
+
+      // Nonterminal Slice-1: full structural contract before capacity/claim eligibility.
+      if (String(row.state) === "PENDING" || String(row.state) === "CLAIMED") {
+        const structural = validateSlice1DurableWakeRow(row, { mode: "structure" });
+        const fatalReasons = structural.reasons.filter(
+          (r) =>
+            ![
+              "claim_token_missing",
+              "claim_owner_missing",
+              "claim_expires_at_invalid",
+              "state_not_executable",
+              "attempt_ceiling",
+            ].includes(r),
+        );
+        const identityFatal = fatalReasons.length > 0;
+        if (!structural.ok && identityFatal) {
+          const reason = `structural_sanitize:${fatalReasons.join(",")}`.slice(
+            0,
+            500,
+          );
+          db.prepare(
+            `UPDATE wake_intents SET
+               state = 'STALE',
+               completed_at = ?,
+               last_error = ?,
+               claim_token = NULL,
+               claim_owner_instance_id = NULL,
+               claim_expires_at = NULL
+             WHERE id = ?`,
+          ).run(now, reason, row.id);
+          structuralStale += 1;
+          auditWake("WAKE_STALE", row.id, {
+            reason: "structural_sanitize",
+            reasons: fatalReasons,
+            disposition: "STALE",
+          });
           continue;
         }
       }
 
-      if (state === "COMPLETED") {
-        const ref = row.result_ref != null ? String(row.result_ref).trim() : "";
-        if (!ref) {
+      if (state === "COMPLETED" || String(row.state) === "COMPLETED") {
+        const structural = validateSlice1DurableWakeRow(row, {
+          mode: "terminal_completed",
+        });
+        const receipt = db
+          .prepare(`SELECT * FROM wake_evaluation_results WHERE event_id = ?`)
+          .get(row.event_id);
+        const receiptCheck = validateSlice1CompletedReceipt(row, receipt);
+        const bad =
+          !structural.ok ||
+          !receiptCheck.ok ||
+          (row.result_ref != null &&
+            String(row.result_ref).trim() !== "" &&
+            String(row.result_ref).trim() !== String(row.event_id));
+        if (bad) {
+          const reasons = [
+            ...(structural.ok ? [] : structural.reasons),
+            ...(receiptCheck.ok ? [] : receiptCheck.reasons),
+          ];
           db.prepare(
             `UPDATE wake_intents SET
                state = 'STALE',
                last_error = ?,
-               completed_at = COALESCE(completed_at, ?)
+               completed_at = COALESCE(completed_at, ?),
+               claim_token = NULL,
+               claim_owner_instance_id = NULL,
+               claim_expires_at = NULL
              WHERE id = ?`,
-          ).run("completed_missing_result_ref", now, row.id);
+          ).run(
+            `completed_receipt_corrupt:${reasons.join(",")}`.slice(0, 500),
+            now,
+            row.id,
+          );
+          completedReceiptCorrupt += 1;
           staleUnknown += 1;
           auditWake("WAKE_STALE", row.id, {
-            reason: "completed_missing_result_ref",
+            reason: "completed_receipt_corrupt",
+            reasons,
+            noReexec: true,
           });
+          continue;
         }
       }
 
-      if (state === "FAILED") {
-        // Clear leftover claim metadata so capacity/active predicates stay clean.
-        if (row.claim_token != null || row.claim_owner_instance_id != null || row.claim_expires_at != null) {
+      // Terminal claim-metadata cleanup invariant for COMPLETED/FAILED/STALE.
+      const live = String(
+        db.prepare(`SELECT state FROM wake_intents WHERE id = ?`).get(row.id)
+          ?.state || row.state,
+      );
+      if (
+        live === "COMPLETED" ||
+        live === "FAILED" ||
+        live === "STALE"
+      ) {
+        const cur = db.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(row.id);
+        if (
+          cur &&
+          (cur.claim_token != null ||
+            cur.claim_owner_instance_id != null ||
+            cur.claim_expires_at != null)
+        ) {
           db.prepare(
             `UPDATE wake_intents SET
                claim_token = NULL,
@@ -1522,6 +1706,7 @@ export function sanitizeCorruptDurableWakesOnce() {
                claim_expires_at = NULL
              WHERE id = ?`,
           ).run(row.id);
+          terminalClaimCleared += 1;
         }
       }
     }
@@ -1532,6 +1717,9 @@ export function sanitizeCorruptDurableWakesOnce() {
       failedCeiling,
       demotedMalformedClaim,
       failedNegativeAttempt,
+      structuralStale,
+      completedReceiptCorrupt,
+      terminalClaimCleared,
       examined: rows.length,
     };
   } catch (e) {
