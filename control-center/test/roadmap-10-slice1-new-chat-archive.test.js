@@ -45,10 +45,17 @@ import {
   CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL,
 } from "../lib/rick-chat.js";
 import {
+  assertChatRequestAuthorizesArchivedAssistantWrite,
   claimOrGetChatRequest,
   computeMessageBindHash,
+  getChatRequestById,
   mintClientRequestId,
   tenantBindKeyFromOpts,
+  transitionChatRequest,
+  tryBeginChatRequestExecution,
+  CHAT_REQUEST_NOT_IN_FLIGHT,
+  CHAT_REQUEST_NOT_FOUND,
+  CHAT_REQUEST_THREAD_MISMATCH,
 } from "../lib/chat-request-lifecycle.js";
 import { runChatSessionOpenDiagnostics } from "../lib/chat-session-open-diagnostics.js";
 import { chatWithRickPageHtml } from "../lib/stage-a-pages.js";
@@ -285,7 +292,7 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
     assert.equal(claim2.bindConflict, true);
   });
 
-  it("A10: RUNNING on old thread + New Chat keeps old association; new sends on new", async () => {
+  it("A10 (superseded by Repair-1 R4–R8): association preserved; generic assistant insert rejected", async () => {
     const oldId = LEGACY_PRIMARY_THREAD_ID;
     const creq = mintClientRequestId();
     const hash = computeMessageBindHash({
@@ -301,17 +308,20 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
       insertUserMessage: () => insertChatMessage(oldId, "user", "in-flight"),
     });
     assert.equal(claim.row.thread_id, oldId);
+    tryBeginChatRequestExecution(claim.row);
 
     const neu = performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
-    assert.equal(claim.row.thread_id, oldId);
     const reqRow = getDbInternal()
-      .prepare("SELECT thread_id FROM chat_requests WHERE client_request_id = ?")
+      .prepare("SELECT thread_id, state FROM chat_requests WHERE client_request_id = ?")
       .get(creq);
     assert.equal(reqRow.thread_id, oldId);
+    assert.equal(reqRow.state, "RUNNING");
 
-    // Assistant completion on archived old thread still allowed (in-flight).
-    const done = insertChatMessage(oldId, "assistant", "completed-after-archive");
-    assert.equal(done.thread_id, oldId);
+    // Generic insert must NOT write to archived (Repair-1 defect class).
+    assert.throws(
+      () => insertChatMessage(oldId, "assistant", "completed-after-archive"),
+      (e) => e && e.code === CHAT_THREAD_ARCHIVED_READONLY,
+    );
 
     const sent = await sendRickChat({
       message: "post-new-chat",
@@ -578,5 +588,275 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
       assert.equal(noop.json.noop, true);
       assert.equal(noop.json.threadId, neu.json.createdThreadId);
     });
+  });
+});
+
+/**
+ * Repair-1 — ARCHIVED_COMPLETION_NOT_REQUEST_BOUND defect class.
+ * Proves Item #6 request-bound completion; generic assistant insert fails closed.
+ */
+describe("Roadmap #10 Slice-1 Repair-1 archived completion authority", () => {
+  let origFetch;
+  before(() => {
+    origFetch = globalThis.fetch;
+  });
+  after(() => {
+    globalThis.fetch = origFetch;
+  });
+  beforeEach(() => {
+    DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cc-r10-r1-"));
+    process.env.CONTROL_CENTER_DATA_DIR = DATA_DIR;
+    process.env.OLLAMA_API_KEY = "test-key-not-real";
+    closeDb();
+    runMigrations();
+  });
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+    closeDb();
+    if (DATA_DIR) fs.rmSync(DATA_DIR, { recursive: true, force: true });
+    DATA_DIR = null;
+    delete process.env.OLLAMA_API_KEY;
+  });
+
+  function bindRunningRequest(threadId, message, tenantBindKey = LEGACY_TENANT_BIND_KEY) {
+    const creq = mintClientRequestId();
+    const hash = computeMessageBindHash({ threadId, message, tenantBindKey });
+    const claim = claimOrGetChatRequest({
+      clientRequestId: creq,
+      threadId,
+      messageBindHash: hash,
+      tenantBindKey,
+      insertUserMessage: () => insertChatMessage(threadId, "user", message),
+    });
+    const running = tryBeginChatRequestExecution(claim.row);
+    assert.ok(running);
+    assert.equal(running.state, "RUNNING");
+    return { creq, running };
+  }
+
+  it("R1/R2/R3: generic USER and assistant writes to ARCHIVED reject", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "archive-me");
+    performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    assert.throws(
+      () => insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "nope"),
+      (e) => e && e.code === CHAT_THREAD_ARCHIVED_READONLY,
+    );
+    assert.throws(
+      () => insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "assistant", "nope"),
+      (e) => e && e.code === CHAT_THREAD_ARCHIVED_READONLY,
+    );
+    // Even if a caller tries to smuggle item6ChatRequestId through public API — stripped.
+    assert.throws(
+      () =>
+        insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "assistant", "smuggle", null, {
+          item6ChatRequestId: "creq_fake",
+          allowArchivedCompletion: true,
+          callerBindKey: LEGACY_TENANT_BIND_KEY,
+        }),
+      (e) => e && e.code === CHAT_THREAD_ARCHIVED_READONLY,
+    );
+  });
+
+  it("R4–R8: real Item #6 in-flight + New Chat → completion on A; new send on B", async () => {
+    let archivedDuringFetch = false;
+    globalThis.fetch = async () => {
+      if (!archivedDuringFetch) {
+        archivedDuringFetch = true;
+        const r = performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+        assert.equal(r.noop, false);
+        assert.equal(
+          getChatThreadById(LEGACY_PRIMARY_THREAD_ID).status,
+          THREAD_STATUS_ARCHIVED,
+        );
+      }
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return "";
+        },
+        async json() {
+          return {
+            choices: [
+              { message: { content: "ASSISTANT_COMPLETION_ON_ARCHIVED_A" } },
+            ],
+          };
+        },
+      };
+    };
+
+    const creq = mintClientRequestId();
+    const result = await sendRickChat({
+      message:
+        "Ordinary chat only. Do not run diagnostics or local actions. Reply briefly.",
+      clientRequestId: creq,
+      tenantOpts: {},
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.state, "COMPLETED");
+    assert.match(result.reply.content, /ASSISTANT_COMPLETION_ON_ARCHIVED_A/);
+
+    const req = getDbInternal()
+      .prepare(
+        `SELECT thread_id, state, assistant_message_id, client_request_id
+         FROM chat_requests WHERE client_request_id = ?`,
+      )
+      .get(creq);
+    assert.equal(req.thread_id, LEGACY_PRIMARY_THREAD_ID);
+    assert.equal(req.state, "COMPLETED");
+    assert.ok(req.assistant_message_id);
+
+    const asst = getDbInternal()
+      .prepare(`SELECT thread_id, content FROM chat_messages WHERE message_id = ?`)
+      .get(req.assistant_message_id);
+    assert.equal(asst.thread_id, LEGACY_PRIMARY_THREAD_ID);
+    assert.match(asst.content, /ASSISTANT_COMPLETION_ON_ARCHIVED_A/);
+
+    // R8 — subsequent send targets B only
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      async text() {
+        return "";
+      },
+      async json() {
+        return { choices: [{ message: { content: "ON_THREAD_B" } }] };
+      },
+    });
+    const active = resolveActiveUserThread(LEGACY_TENANT_BIND_KEY);
+    assert.notEqual(active.thread_id, LEGACY_PRIMARY_THREAD_ID);
+    const r2 = await sendRickChat({
+      message: "follow-up on new chat please",
+      clientRequestId: mintClientRequestId(),
+      tenantOpts: {},
+    });
+    assert.equal(r2.userMessage.thread_id, active.thread_id);
+    const follow = getDbInternal()
+      .prepare(
+        `SELECT thread_id FROM chat_messages WHERE content = ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .get("follow-up on new chat please");
+    assert.equal(follow.thread_id, active.thread_id);
+    assert.notEqual(follow.thread_id, LEGACY_PRIMARY_THREAD_ID);
+  });
+
+  it("R9: request bound to A cannot authorize write to archived C", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "A-seed");
+    const { running } = bindRunningRequest(LEGACY_PRIMARY_THREAD_ID, "req-on-A");
+    const neu = performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    // Create unrelated archived thread C
+    insertChatMessage(neu.createdThreadId, "user", "B-seed");
+    const again = performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    const threadC = neu.createdThreadId;
+    assert.equal(getChatThreadById(threadC).status, THREAD_STATUS_ARCHIVED);
+    void again;
+
+    assert.throws(
+      () =>
+        assertChatRequestAuthorizesArchivedAssistantWrite({
+          chatRequestId: running.request_id,
+          threadId: threadC,
+          tenantBindKey: LEGACY_TENANT_BIND_KEY,
+        }),
+      (e) => e && e.code === CHAT_REQUEST_THREAD_MISMATCH,
+    );
+  });
+
+  it("R10: wrong tenant_bind_key fails closed", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "tenant-seed");
+    const { running } = bindRunningRequest(LEGACY_PRIMARY_THREAD_ID, "tenant-msg");
+    performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    assert.throws(
+      () =>
+        assertChatRequestAuthorizesArchivedAssistantWrite({
+          chatRequestId: running.request_id,
+          threadId: LEGACY_PRIMARY_THREAD_ID,
+          tenantBindKey: "BOUND:other-tenant",
+        }),
+      (e) => e && e.code === CHAT_THREAD_TENANT_MISMATCH,
+    );
+  });
+
+  it("R11: invented client/request id cannot gain archived completion authority", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "invent-seed");
+    performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    assert.throws(
+      () =>
+        assertChatRequestAuthorizesArchivedAssistantWrite({
+          chatRequestId: "creq_does_not_exist_zzzz",
+          threadId: LEGACY_PRIMARY_THREAD_ID,
+          tenantBindKey: LEGACY_TENANT_BIND_KEY,
+        }),
+      (e) => e && e.code === CHAT_REQUEST_NOT_FOUND,
+    );
+  });
+
+  it("R12: COMPLETED request cannot be reused as archived-write authority", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "done-seed");
+    const { running } = bindRunningRequest(LEGACY_PRIMARY_THREAD_ID, "done-msg");
+    transitionChatRequest(running, "COMPLETED", {});
+    performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    assert.throws(
+      () =>
+        assertChatRequestAuthorizesArchivedAssistantWrite({
+          chatRequestId: running.request_id,
+          threadId: LEGACY_PRIMARY_THREAD_ID,
+          tenantBindKey: LEGACY_TENANT_BIND_KEY,
+        }),
+      (e) => e && e.code === CHAT_REQUEST_NOT_IN_FLIGHT,
+    );
+    // Idempotent observer replay must not insert a new assistant row.
+    const before = countThreadMessages(LEGACY_PRIMARY_THREAD_ID);
+    // Public insert still rejected
+    assert.throws(
+      () => insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "assistant", "replay-insert"),
+      (e) => e && e.code === CHAT_THREAD_ARCHIVED_READONLY,
+    );
+    assert.equal(countThreadMessages(LEGACY_PRIMARY_THREAD_ID), before);
+  });
+
+  it("R13: OPS diagnostics still succeed only via OPS authorization", async () => {
+    const ops = resolveOrCreateOpsThread(LEGACY_TENANT_BIND_KEY);
+    const result = await runChatSessionOpenDiagnostics({
+      force: true,
+      tenantOpts: {},
+      pathConfig: { aliasOverrides: {}, extraRoots: [] },
+      aliasOverrides: {},
+      extraRoots: [],
+    });
+    assert.equal(result.opsThreadId, ops.thread_id);
+    assert.ok(countThreadMessages(OPS_THREAD_ID) >= 1);
+    // OPS is not USER-archived path
+    assert.notEqual(ops.thread_kind, THREAD_KIND_USER);
+  });
+
+  it("R14: archived threads listed read-only", () => {
+    insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "list-ro");
+    performNewChat({ tenantBindKey: LEGACY_TENANT_BIND_KEY });
+    const listed = listUserThreads(LEGACY_TENANT_BIND_KEY);
+    const arch = listed.find((t) => t.threadId === LEGACY_PRIMARY_THREAD_ID);
+    assert.ok(arch);
+    assert.equal(arch.status, "ARCHIVED");
+    assert.equal(arch.writable, false);
+  });
+
+  it("R18: authority walls unchanged after Repair-1", () => {
+    assert.equal(CHAT_MESSAGE_GRANTS_SENSITIVE_AUTHORITY, false);
+    assert.equal(CHAT_CAN_BYPASS_AUTHORITY, false);
+    assert.equal(CHAT_LOCAL_ACTIONS_ARBITRARY_POWERSHELL, false);
+    assert.equal(CHAT_LOCAL_DIAGNOSTICS_ARBITRARY_SHELL, false);
+    assert.equal(CHAT_THREAD_WALLS.BUSINESS_OPERATIONS_GATE, "CLOSED");
+    assert.equal(CHAT_THREAD_WALLS.LIVE_AUTHORITY_DECISION_D, "NOT_AUTHORIZED");
+    assert.equal(CHAT_THREAD_WALLS.AUTHORITY_EXPANSION, "NO");
+    assert.equal(CHAT_THREAD_WALLS.ROADMAP_ITEM_11, "NOT_STARTED");
+    assert.equal(CHAT_THREAD_WALLS.ARCHIVED_REACTIVATE, "NO");
+    // Source wall: no role===assistant auto-allow
+    const rick = fs.readFileSync(path.join(ROOT, "lib/rick-chat.js"), "utf8");
+    assert.doesNotMatch(
+      rick,
+      /allowArchivedCompletion\s*=\s*[\s\S]{0,80}role\s*===\s*["']assistant["']/,
+    );
+    assert.match(rick, /assertChatRequestAuthorizesArchivedAssistantWrite/);
+    assert.match(rick, /item6ChatRequestId/);
   });
 });

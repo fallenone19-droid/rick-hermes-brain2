@@ -390,6 +390,73 @@ export function tryBeginChatRequestExecution(row) {
   }
 }
 
+/** Error: archived assistant write without a RUNNING Item #6 request proof. */
+export const CHAT_REQUEST_NOT_IN_FLIGHT = "CHAT_REQUEST_NOT_IN_FLIGHT";
+export const CHAT_REQUEST_THREAD_MISMATCH = "CHAT_REQUEST_THREAD_MISMATCH";
+export const CHAT_REQUEST_NOT_FOUND = "CHAT_REQUEST_NOT_FOUND";
+
+/**
+ * Narrow authority proof for appending an assistant completion to an ARCHIVED
+ * USER thread. Requires a durable Item #6 chat_requests row that is already
+ * RUNNING on that exact thread + tenant bind. Role=assistant alone is never enough.
+ *
+ * @param {{
+ *   chatRequestId: string,
+ *   threadId: string,
+ *   tenantBindKey: string,
+ * }} opts
+ * @returns {{
+ *   kind: 'ITEM6_ARCHIVED_COMPLETION',
+ *   chatRequestId: string,
+ *   clientRequestId: string,
+ *   threadId: string,
+ *   tenantBindKey: string,
+ *   state: string,
+ * }}
+ */
+export function assertChatRequestAuthorizesArchivedAssistantWrite(opts) {
+  ensureLifecycleSchema();
+  const chatRequestId = String(opts.chatRequestId || "");
+  const threadId = String(opts.threadId || "");
+  const tenantBindKey = String(opts.tenantBindKey ?? "");
+  if (!chatRequestId || !threadId) {
+    const err = new Error(CHAT_REQUEST_NOT_FOUND);
+    err.code = CHAT_REQUEST_NOT_FOUND;
+    throw err;
+  }
+  const row = getChatRequestById(chatRequestId);
+  if (!row) {
+    const err = new Error(CHAT_REQUEST_NOT_FOUND);
+    err.code = CHAT_REQUEST_NOT_FOUND;
+    throw err;
+  }
+  if (String(row.thread_id) !== threadId) {
+    const err = new Error(CHAT_REQUEST_THREAD_MISMATCH);
+    err.code = CHAT_REQUEST_THREAD_MISMATCH;
+    throw err;
+  }
+  if (String(row.tenant_bind_key ?? "") !== tenantBindKey) {
+    const err = new Error("CHAT_THREAD_TENANT_MISMATCH");
+    err.code = "CHAT_THREAD_TENANT_MISMATCH";
+    throw err;
+  }
+  // Only the in-flight executor may append. COMPLETED/FAILED/UNKNOWN/QUEUED ≠ authority
+  // to invent a new archived write (idempotent replay uses observer read, not insert).
+  if (String(row.state) !== "RUNNING") {
+    const err = new Error(CHAT_REQUEST_NOT_IN_FLIGHT);
+    err.code = CHAT_REQUEST_NOT_IN_FLIGHT;
+    throw err;
+  }
+  return Object.freeze({
+    kind: "ITEM6_ARCHIVED_COMPLETION",
+    chatRequestId: row.request_id,
+    clientRequestId: row.client_request_id,
+    threadId: row.thread_id,
+    tenantBindKey: String(row.tenant_bind_key ?? ""),
+    state: row.state,
+  });
+}
+
 /**
  * Increment attempt for an in-request read-only retry (stays RUNNING).
  * @param {object} row

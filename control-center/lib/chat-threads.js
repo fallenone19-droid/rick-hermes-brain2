@@ -128,12 +128,18 @@ export function assertThreadTenantMatch(thread, callerBindKey) {
 /**
  * Reject unauthorized writes.
  * - OPS: only with allowOps (session-open).
- * - ARCHIVED USER: reject new user/Send writes; allowArchivedCompletion permits
- *   finishing an Item #6 request already bound to that thread (Decision 2 + A10).
+ * - ARCHIVED USER: fail closed by default. The ONLY exception is a verified
+ *   Item #6 ITEM6_ARCHIVED_COMPLETION proof (RUNNING request bound to this
+ *   exact thread + tenant). role=assistant alone is never enough.
  * @param {string} threadId
  * @param {{
  *   allowOps?: boolean,
- *   allowArchivedCompletion?: boolean,
+ *   item6CompletionAuth?: {
+ *     kind: string,
+ *     chatRequestId: string,
+ *     threadId: string,
+ *     tenantBindKey: string,
+ *   },
  *   callerBindKey?: string,
  *   role?: string,
  * }} [opts]
@@ -146,11 +152,13 @@ export function assertThreadWritable(threadId, opts = {}) {
     err.code = CHAT_THREAD_NOT_FOUND;
     throw err;
   }
-  if (opts.callerBindKey != null) {
-    assertThreadTenantMatch(thread, opts.callerBindKey);
-  }
   if (String(thread.thread_kind) === THREAD_KIND_OPS) {
-    if (opts.allowOps === true) return thread;
+    if (opts.allowOps === true) {
+      if (opts.callerBindKey != null) {
+        assertThreadTenantMatch(thread, opts.callerBindKey);
+      }
+      return thread;
+    }
     const err = new Error(CHAT_THREAD_OPS_PROTECTED);
     err.code = CHAT_THREAD_OPS_PROTECTED;
     throw err;
@@ -162,12 +170,35 @@ export function assertThreadWritable(threadId, opts = {}) {
   }
   if (String(thread.status) === THREAD_STATUS_ARCHIVED) {
     const role = String(opts.role || "");
-    if (opts.allowArchivedCompletion === true && role === "assistant") {
+    const proof = opts.item6CompletionAuth;
+    if (
+      role === "assistant" &&
+      proof &&
+      proof.kind === "ITEM6_ARCHIVED_COMPLETION" &&
+      String(proof.threadId) === String(threadId) &&
+      String(proof.chatRequestId || "")
+    ) {
+      // Archived completion requires an explicit tenant bind (no omit bypass).
+      const bind = opts.callerBindKey;
+      if (bind == null) {
+        const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
+        err.code = CHAT_THREAD_TENANT_MISMATCH;
+        throw err;
+      }
+      assertThreadTenantMatch(thread, bind);
+      if (normalizeTenantBindKey(proof.tenantBindKey) !== normalizeTenantBindKey(bind)) {
+        const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
+        err.code = CHAT_THREAD_TENANT_MISMATCH;
+        throw err;
+      }
       return thread;
     }
     const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
     err.code = CHAT_THREAD_ARCHIVED_READONLY;
     throw err;
+  }
+  if (opts.callerBindKey != null) {
+    assertThreadTenantMatch(thread, opts.callerBindKey);
   }
   return thread;
 }
