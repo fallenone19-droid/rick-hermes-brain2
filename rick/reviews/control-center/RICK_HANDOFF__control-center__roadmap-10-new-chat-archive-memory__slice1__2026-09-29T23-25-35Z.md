@@ -12,15 +12,16 @@ HUMAN_ATTENTION_REQUIRED=YES
 PR_NUMBER=374
 BRANCH=cursor/roadmap-10-slice1-new-chat-archive-627b
 BASE_COMMIT=d77b16cee598439a5308ddd59cb086120e7f2d24
-FINAL_FROZEN_REMOTE_HEAD=419da30d0c129428ee617b7f59115bc693a3da92
-COMPLETE_DIFF_SHA256=335f8342d695bb7ae2cf39b2e78bf964d1f1b930ee2a57e1e6cf47b54005e393
-COMPLETE_DIFF_BYTES=82169
-COMPLETE_DIFF_LINES=2241
-COMPLETE_DIFF_ARTIFACT=/opt/cursor/artifacts/RICK_ROADMAP10_SLICE1_COMPLETE_DIFF__335f8342d695.patch
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ROADMAP10_SLICE1_COMPLETE_DIFF__335f8342d695.b64
-REMOTE_HEAD_VERIFIED=YES
-NO_COMMITS_AFTER_ARTIFACT=YES
-NOTE=FINAL_FROZEN_REMOTE_HEAD / COMPLETE_* bind the implementation tip (feat+migration-resilience) before this handoff annotation commit. Canonicalization: sha256 of `git diff --binary --full-index BASE_COMMIT..FINAL_FROZEN_REMOTE_HEAD`.
+FINAL_REMOTE_HEAD=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+COMPLETE_DIFF_SHA256=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+COMPLETE_DIFF_BYTES=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+COMPLETE_DIFF_LINES=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+COMPLETE_DIFF_ARTIFACT=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+BASE64_ARTIFACT=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+REMOTE_HEAD_VERIFIED=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+NO_COMMITS_AFTER_ARTIFACT=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+NOTE=SUPERVISOR_BINDING_REPAIR: This committed handoff MUST NOT claim an authoritative COMPLETE Supervisor binding. Self-referential FINAL_*/COMPLETE_* hashes inside a commit are structurally stale once any later commit lands (prior mismatch: handoff claimed 419da30 while remote tip was 11518a5). After the binding-repair commit freezes the branch, generate `git diff --binary --full-index BASE_COMMIT..REMOTE_HEAD` and report COMPLETE_* externally (run message / artifact). Do not treat any FINAL_*/COMPLETE_* value in this file as the current COMPLETE bind.
+PRODUCTION_CODE_CHANGED_DURING_BINDING_REPAIR=NO
 DISCOVERY_HANDOFF=rick/reviews/control-center/RICK_HANDOFF__control-center__roadmap-10-new-chat-archive-memory__discovery__2026-09-29T22-33-13Z.md
 DISCOVERY_PR=373
 MERGED=NO
@@ -173,9 +174,11 @@ Because happy-path “Send → COMPLETED on primary” never exercises **thread 
 
 **MERGED=NO** — awaiting human / OpenAI Supervisor review of PR #374.
 
+Authoritative COMPLETE Supervisor binding is **external only** (post-freeze run report / artifacts). Values inside this committed file are placeholders by design.
+
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__roadmap-10-new-chat-archive-memory__slice1__2026-09-29T23-25-35Z.md
 HUMAN ATTENTION REQUIRED: YES
-CURRENT STAGE: control-center / Roadmap #10 / Slice-1 IMPLEMENTATION / WAITING_SUPERVISOR
-NEXT ACTION: OpenAI Supervisor review PR #374 against frozen COMPLETE_DIFF; do not merge until APPROVE
+CURRENT STAGE: control-center / Roadmap #10 / Slice-1 / SUPERVISOR_BINDING_REPAIR
+NEXT ACTION: OpenAI Supervisor review PR #374 against externally frozen COMPLETE merge-tip diff; do not merge until APPROVE
 ```
