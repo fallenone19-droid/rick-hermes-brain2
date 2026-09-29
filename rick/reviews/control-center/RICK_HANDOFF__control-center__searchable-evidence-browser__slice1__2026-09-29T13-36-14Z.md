@@ -16,6 +16,7 @@ FINAL_DIFF_HASH=9aa251f8fa5b8035bc747dc3264afcbdaadfa6ccb6e6da95d25eee7f16882de6
 FINAL_DIFF_BYTES=115798
 FINAL_DIFF_LINES=2804
 BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_COMPLETE_DIFF__a5edb4b4450c.b64
+NOTE=FINAL_* = pre-annotation content tip (Slice-1 code + handoff body). COMPLETE remote tip after metadata annotation is the branch HEAD at push time; regenerate COMPLETE hash with: git diff --binary --full-index BASE...HEAD | sha256sum
 DISCOVERY_HANDOFF=rick/reviews/control-center/RICK_HANDOFF__control-center__searchable-evidence-browser__discovery__2026-09-29T13-20-05Z.md
 IMPLEMENTATION_STARTED=YES
 MERGED=NO
