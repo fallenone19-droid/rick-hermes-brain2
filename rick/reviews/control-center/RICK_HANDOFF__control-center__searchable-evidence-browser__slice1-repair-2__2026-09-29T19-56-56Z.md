@@ -17,12 +17,12 @@ REVIEWED_DIFF_BYTES_PREVIOUS=146889
 REVIEWED_DIFF_LINES_PREVIOUS=3701
 BRANCH=cursor/searchable-evidence-browser-slice1-1195
 PR_NUMBER=372
-FINAL_REMOTE_HEAD=c9e765812cb24cfba98a024bc50aa6023ce1dc5d
-FINAL_DIFF_HASH=b11d37d123faab412cc8a1fa868a58c5acfc03b6cfd9664c775e05ce1a87f766
-FINAL_DIFF_BYTES=164531
-FINAL_DIFF_LINES=4154
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__c9e765812cb2.b64
-NOTE=FINAL_* binds Supervisor to Repair-2 content tip c9e7658; COMPLETE tip is branch HEAD after this handoff/annotation — regenerate with git diff --binary --full-index BASE...CONTENT_TIP | sha256sum
+FINAL_REMOTE_HEAD=3e24477af65ea364257eea31ebb75762b2f10c74
+FINAL_DIFF_HASH=0235ec747d55d3b599e58286d1723fd0e4c21e4a24362152cf665014cbe96984
+FINAL_DIFF_BYTES=172877
+FINAL_DIFF_LINES=4328
+BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__3e24477af65e.b64
+NOTE=FINAL_* binds Supervisor to COMPLETE remote tip 3e24477 (code + Repair-2 handoff + bind annotation). A later annotation commit may advance branch HEAD without changing tree — regenerate with git diff --binary --full-index BASE...FINAL_REMOTE_HEAD | sha256sum to verify.
 IMPLEMENTATION_STARTED=YES
 MERGED=NO
 AUTHORITY_EXPANSION=NO
@@ -150,15 +150,16 @@ Must bind to **NEW** COMPLETE remote content tip and **NEW** complete BASE…HEA
 
 ```
 PR_NUMBER=372
-REVIEWED_HEAD=c9e765812cb24cfba98a024bc50aa6023ce1dc5d
-REVIEWED_DIFF_SHA256=b11d37d123faab412cc8a1fa868a58c5acfc03b6cfd9664c775e05ce1a87f766
-REVIEWED_DIFF_BYTES=164531
-REVIEWED_DIFF_LINES=4154
+REVIEWED_HEAD=3e24477af65ea364257eea31ebb75762b2f10c74
+REVIEWED_DIFF_SHA256=0235ec747d55d3b599e58286d1723fd0e4c21e4a24362152cf665014cbe96984
+REVIEWED_DIFF_BYTES=172877
+REVIEWED_DIFF_LINES=4328
 BASE=3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__c9e765812cb2.b64
+BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__3e24477af65e.b64
 ```
 
 Previous bindings (`ef3267a…` / `1275ded1…` and earlier Repair-1 tips) are **superseded**.
+Content-only tip `c9e7658…` / `b11d37d1…` is superseded by this COMPLETE tip (includes durable handoff).
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__searchable-evidence-browser__slice1-repair-2__2026-09-29T19-56-56Z.md
