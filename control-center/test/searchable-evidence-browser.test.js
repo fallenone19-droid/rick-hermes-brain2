@@ -22,6 +22,7 @@ import {
   decodeEvidenceCursor,
   CLASSIFICATION,
   EVIDENCE_BROWSER_WALLS,
+  resolveSourceQueryPlan,
 } from "../lib/evidence-browser.js";
 import {
   evidenceListPageHtml,
@@ -163,6 +164,10 @@ describe("Item #9 Slice-1 Evidence Browser — walls & purity", () => {
     assert.equal(EVIDENCE_BROWSER_WALLS.ROADMAP_ITEM_10_STARTED, "NO");
     assert.equal(EVIDENCE_BROWSER_WALLS.ROADMAP_ITEM_11_STARTED, "NO");
     assert.equal(EVIDENCE_BROWSER_WALLS.ROADMAP_ITEM_4, "PARKED");
+    assert.equal(
+      EVIDENCE_BROWSER_WALLS.TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN,
+      "REPAIRED",
+    );
   });
 
   it("pages escape evidence values and label DESCRIPTIVE_UI", () => {
@@ -502,8 +507,412 @@ describe("Item #9 Slice-1 Evidence Browser — tenant isolation", () => {
         ).run();
         const actA = listEvidence({ source_type: "activity_events" }, optsA);
         assert.equal(actA.items.length, 0);
+        assert.ok(
+          actA.unavailable.some(
+            (u) =>
+              u.sourceType === "activity_events" &&
+              u.reason === "UNSCOPED_SOURCE_HIDDEN_UNDER_TENANT_BINDING",
+          ),
+        );
         const actDetail = getEvidence("activity_events", "cc_act_hide", optsA);
         assert.equal(actDetail.notFound, true);
+        assert.equal(actDetail.unavailable, true);
+        assert.equal(
+          actDetail.reason,
+          "UNSCOPED_SOURCE_HIDDEN_UNDER_TENANT_BINDING",
+        );
+
+        // H: task_transitions also fail-closed under tenant binding writes
+        db.prepare(
+          `INSERT INTO task_transitions
+           (transition_id, task_id, old_state, new_state, actor, reason, created_at)
+           VALUES ('ttr_hide', 'task-x', 'inbox', 'active', 'a', null, '2026-09-29T09:05:00.000Z')`,
+        ).run();
+        const trList = listEvidence(
+          { source_type: "task_transitions" },
+          optsA,
+        );
+        assert.equal(trList.items.length, 0);
+        const trDetail = getEvidence("task_transitions", "ttr_hide", optsA);
+        assert.equal(trDetail.notFound, true);
+        assert.equal(trDetail.unavailable, true);
+      },
+      { allowV3: true },
+    );
+  });
+});
+
+describe("Item #9 Repair-1 — TENANT_MODE × SCHEMA_SKEW matrix", () => {
+  function rebuildTableWithoutColumns(table, keepColumnsSql, copySelect) {
+    const db = getDbInternal();
+    const tmp = `${table}_repair1_tmp`;
+    db.exec(`DROP TABLE IF EXISTS ${tmp}`);
+    db.exec(`CREATE TABLE ${tmp} (${keepColumnsSql})`);
+    db.exec(`INSERT INTO ${tmp} SELECT ${copySelect} FROM ${table}`);
+    db.exec(`DROP TABLE ${table}`);
+    db.exec(`ALTER TABLE ${tmp} RENAME TO ${table}`);
+  }
+
+  it("A. tenant writes OFF + legacy schema remains honest shared/unscoped", () => {
+    withTempDb(() => {
+      writeAudit({
+        actor: "michael",
+        action: "LEGACY_ACT",
+        target: "t",
+        detail: "d",
+      });
+      const plan = resolveSourceQueryPlan("audit_events", {
+        binding: "LEGACY_UNBOUND",
+        tenantId: null,
+      });
+      assert.equal(plan.tenantBindingWritesEnabled, false);
+      assert.equal(plan.canSafelyQuery, true);
+      const list = listEvidence(
+        { source_type: "audit_events" },
+        { binding: "LEGACY_UNBOUND", tenantId: null },
+      );
+      assert.equal(list.tenantBindingWrites, false);
+      assert.equal(list.tenantScopeMode, "LEGACY_SHARED_UNSCOPED");
+      assert.ok(list.items.some((i) => i.kind === "LEGACY_ACT"));
+    });
+  });
+
+  it("B. tenant writes ON + fully migrated audit — A sees A only, B sees B only", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
+           VALUES ('2026-09-29T10:00:00.000Z','a','ACT_A','t','d','','tenant-a','BOUND')`,
+        ).run();
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
+           VALUES ('2026-09-29T10:01:00.000Z','b','ACT_B','t','d','','tenant-b','BOUND')`,
+        ).run();
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const optsB = { binding: "BOUND", tenantId: "tenant-b" };
+        const a = listEvidence({ source_type: "audit_events" }, optsA);
+        const b = listEvidence({ source_type: "audit_events" }, optsB);
+        assert.deepEqual(
+          a.items.map((i) => i.kind),
+          ["ACT_A"],
+        );
+        assert.deepEqual(
+          b.items.map((i) => i.kind),
+          ["ACT_B"],
+        );
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("C. tenant writes ON + audit exists but tenant_id missing — fail closed, no SQL throw", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        rebuildTableWithoutColumns(
+          "audit_events",
+          `id INTEGER PRIMARY KEY AUTOINCREMENT,
+           at TEXT NOT NULL,
+           actor TEXT NOT NULL,
+           action TEXT NOT NULL,
+           target TEXT,
+           detail TEXT,
+           ip TEXT`,
+          "id, at, actor, action, target, detail, ip",
+        );
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+           VALUES ('2026-09-29T10:00:00.000Z','a','LEAK_ME','t','secret','')`,
+        ).run();
+        const id = db
+          .prepare(`SELECT id FROM audit_events WHERE action='LEAK_ME'`)
+          .get().id;
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const plan = resolveSourceQueryPlan("audit_events", optsA);
+        assert.equal(plan.tenantBindingWritesEnabled, true);
+        assert.equal(plan.tablePresent, true);
+        assert.equal(plan.tenantColumnsPresent, false);
+        assert.equal(plan.canSafelyQuery, false);
+        assert.equal(plan.denyReason, "TENANT_SCOPE_COLUMNS_MISSING");
+
+        const list = listEvidence({ source_type: "audit_events" }, optsA);
+        assert.equal(list.items.length, 0);
+        assert.ok(
+          list.unavailable.some(
+            (u) => u.reason === "TENANT_SCOPE_COLUMNS_MISSING",
+          ),
+        );
+        const detail = getEvidence("audit_events", String(id), optsA);
+        assert.equal(detail.notFound, true);
+        assert.equal(detail.unavailable, true);
+        assert.equal(detail.reason, "TENANT_SCOPE_COLUMNS_MISSING");
+        assert.equal(JSON.stringify(list).includes("LEAK_ME"), false);
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("D. tenant writes ON + tenant_id present but tenant_binding_status missing — fail closed", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        rebuildTableWithoutColumns(
+          "audit_events",
+          `id INTEGER PRIMARY KEY AUTOINCREMENT,
+           at TEXT NOT NULL,
+           actor TEXT NOT NULL,
+           action TEXT NOT NULL,
+           target TEXT,
+           detail TEXT,
+           ip TEXT,
+           tenant_id TEXT`,
+          "id, at, actor, action, target, detail, ip, tenant_id",
+        );
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id)
+           VALUES ('2026-09-29T10:00:00.000Z','a','PARTIAL','t','d','','tenant-a')`,
+        ).run();
+        const id = db
+          .prepare(`SELECT id FROM audit_events WHERE action='PARTIAL'`)
+          .get().id;
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const plan = resolveSourceQueryPlan("audit_events", optsA);
+        assert.equal(plan.canSafelyQuery, false);
+        assert.equal(plan.denyReason, "TENANT_SCOPE_COLUMNS_MISSING");
+        const list = listEvidence({ source_type: "audit_events" }, optsA);
+        assert.equal(list.items.length, 0);
+        const detail = getEvidence("audit_events", String(id), optsA);
+        assert.equal(detail.unavailable, true);
+        assert.equal(detail.reason, "TENANT_SCOPE_COLUMNS_MISSING");
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("E. tenant writes ON + wake_evaluation_results missing tenant_bind_key — fail closed", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        rebuildTableWithoutColumns(
+          "wake_evaluation_results",
+          `event_id TEXT PRIMARY KEY,
+           wake_intent_id TEXT NOT NULL,
+           result_json TEXT NOT NULL,
+           completed_at TEXT NOT NULL,
+           target_key TEXT NOT NULL`,
+          "event_id, wake_intent_id, result_json, completed_at, target_key",
+        );
+        db.prepare(
+          `INSERT INTO wake_evaluation_results
+           (event_id, wake_intent_id, result_json, completed_at, target_key)
+           VALUES ('evt_skew','wintent_skew','{}','2026-09-29T10:00:00.000Z','cc.wake.opportunity_intake_evaluator.v1')`,
+        ).run();
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const plan = resolveSourceQueryPlan("wake_evaluation_results", optsA);
+        assert.equal(plan.canSafelyQuery, false);
+        assert.equal(plan.denyReason, "TENANT_SCOPE_COLUMNS_MISSING");
+        const list = listEvidence(
+          { source_type: "wake_evaluation_results" },
+          optsA,
+        );
+        assert.equal(list.items.length, 0);
+        assert.doesNotThrow(() =>
+          getEvidence("wake_evaluation_results", "evt_skew", optsA),
+        );
+        const detail = getEvidence(
+          "wake_evaluation_results",
+          "evt_skew",
+          optsA,
+        );
+        assert.equal(detail.unavailable, true);
+        assert.equal(detail.reason, "TENANT_SCOPE_COLUMNS_MISSING");
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("F. tenant writes ON + wake_intents missing tenant_bind_key — fail closed", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        rebuildTableWithoutColumns(
+          "wake_intents",
+          `id TEXT PRIMARY KEY,
+           event_id TEXT NOT NULL,
+           event_type TEXT NOT NULL,
+           resource_type TEXT NOT NULL,
+           resource_id TEXT NOT NULL,
+           dedupe_key TEXT NOT NULL,
+           payload TEXT NOT NULL DEFAULT '{}',
+           target_key TEXT NOT NULL,
+           state TEXT NOT NULL,
+           attempt_count INTEGER NOT NULL DEFAULT 0,
+           claim_token TEXT,
+           claim_owner_instance_id TEXT,
+           claim_expires_at TEXT,
+           coalesce_count INTEGER NOT NULL DEFAULT 0,
+           created_at TEXT NOT NULL,
+           claimed_at TEXT,
+           completed_at TEXT,
+           last_error TEXT,
+           result_ref TEXT`,
+          `id, event_id, event_type, resource_type, resource_id, dedupe_key, payload,
+           target_key, state, attempt_count, claim_token, claim_owner_instance_id,
+           claim_expires_at, coalesce_count, created_at, claimed_at, completed_at,
+           last_error, result_ref`,
+        );
+        db.prepare(
+          `INSERT INTO wake_intents (
+            id, event_id, event_type, resource_type, resource_id, dedupe_key,
+            payload, target_key, state, attempt_count, coalesce_count, created_at
+          ) VALUES ('wintent_skew','evt_skew','OPPORTUNITY_INTAKE_CREATED','opportunity','opp',
+            'dedupe_skew','{}','cc.wake.opportunity_intake_evaluator.v1','PENDING',0,0,
+            '2026-09-29T10:00:00.000Z')`,
+        ).run();
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        const plan = resolveSourceQueryPlan("wake_intents", optsA);
+        assert.equal(plan.canSafelyQuery, false);
+        assert.equal(plan.denyReason, "TENANT_SCOPE_COLUMNS_MISSING");
+        const list = listEvidence({ source_type: "wake_intents" }, optsA);
+        assert.equal(list.items.length, 0);
+        const detail = getEvidence("wake_intents", "wintent_skew", optsA);
+        assert.equal(detail.unavailable, true);
+        assert.equal(detail.reason, "TENANT_SCOPE_COLUMNS_MISSING");
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("G/H. tenant writes ON + LEGACY_NULL mode also hides unscoped sources", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        db.prepare(
+          `INSERT INTO activity_events (event_id, kind, summary, detail_json, created_at)
+           VALUES ('cc_act_legacy_mode', 'x', 'should hide', null, '2026-09-29T10:00:00.000Z')`,
+        ).run();
+        db.prepare(
+          `INSERT INTO task_transitions
+           (transition_id, task_id, old_state, new_state, actor, reason, created_at)
+           VALUES ('ttr_legacy_mode','t1','inbox','active','m',null,'2026-09-29T10:00:00.000Z')`,
+        ).run();
+        const legacyOpts = { binding: "LEGACY_UNBOUND", tenantId: null };
+        // Tenant writes ON (v3 applied) even for LEGACY_NULL request mode.
+        assert.equal(
+          resolveSourceQueryPlan("activity_events", legacyOpts)
+            .tenantBindingWritesEnabled,
+          true,
+        );
+        const act = listEvidence(
+          { source_type: "activity_events" },
+          legacyOpts,
+        );
+        assert.equal(act.items.length, 0);
+        assert.equal(
+          getEvidence("activity_events", "cc_act_legacy_mode", legacyOpts)
+            .unavailable,
+          true,
+        );
+        const tr = listEvidence(
+          { source_type: "task_transitions" },
+          legacyOpts,
+        );
+        assert.equal(tr.items.length, 0);
+        assert.equal(
+          getEvidence("task_transitions", "ttr_legacy_mode", legacyOpts)
+            .unavailable,
+          true,
+        );
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("I. federated /evidence with one skewed adapter — healthy sources ok, no 500/leak", () => {
+    withTempDb(
+      () => {
+        const db = getDbInternal();
+        db.prepare(
+          `INSERT INTO audit_events (at, actor, action, target, detail, ip, tenant_id, tenant_binding_status)
+           VALUES ('2026-09-29T10:00:00.000Z','a','SAFE_A','t','d','','tenant-a','BOUND')`,
+        ).run();
+        db.prepare(
+          `INSERT INTO wake_intents (
+            id, event_id, event_type, resource_type, resource_id, dedupe_key,
+            payload, tenant_bind_key, target_key, state, attempt_count,
+            coalesce_count, created_at
+          ) VALUES ('wintent_ok','evt_ok','OPPORTUNITY_INTAKE_CREATED','opportunity','opp',
+            'dedupe_ok','{}','BOUND:tenant-a','cc.wake.opportunity_intake_evaluator.v1',
+            'PENDING',0,0,'2026-09-29T10:01:00.000Z')`,
+        ).run();
+        // Skew wake_evaluation_results only
+        rebuildTableWithoutColumns(
+          "wake_evaluation_results",
+          `event_id TEXT PRIMARY KEY,
+           wake_intent_id TEXT NOT NULL,
+           result_json TEXT NOT NULL,
+           completed_at TEXT NOT NULL,
+           target_key TEXT NOT NULL`,
+          "event_id, wake_intent_id, result_json, completed_at, target_key",
+        );
+        db.prepare(
+          `INSERT INTO wake_evaluation_results
+           (event_id, wake_intent_id, result_json, completed_at, target_key)
+           VALUES ('evt_leak','wintent_leak','{"secret":"no"}','2026-09-29T10:02:00.000Z','cc.wake.opportunity_intake_evaluator.v1')`,
+        ).run();
+
+        const optsA = { binding: "BOUND", tenantId: "tenant-a" };
+        assert.doesNotThrow(() => listEvidence({}, optsA));
+        const fed = listEvidence({}, optsA);
+        assert.ok(fed.items.some((i) => i.kind === "SAFE_A"));
+        assert.ok(fed.items.some((i) => i.sourceType === "wake_intents"));
+        assert.equal(
+          fed.items.some((i) => i.sourceType === "wake_evaluation_results"),
+          false,
+        );
+        assert.ok(
+          fed.unavailable.some(
+            (u) =>
+              u.sourceType === "wake_evaluation_results" &&
+              u.reason === "TENANT_SCOPE_COLUMNS_MISSING",
+          ),
+        );
+        assert.equal(JSON.stringify(fed).includes("evt_leak"), false);
+      },
+      { allowV3: true },
+    );
+  });
+
+  it("J. detail routes for skewed sources match list fail-closed semantics", () => {
+    withTempDb(
+      () => {
+        rebuildTableWithoutColumns(
+          "audit_events",
+          `id INTEGER PRIMARY KEY AUTOINCREMENT,
+           at TEXT NOT NULL,
+           actor TEXT NOT NULL,
+           action TEXT NOT NULL,
+           target TEXT,
+           detail TEXT,
+           ip TEXT`,
+          "id, at, actor, action, target, detail, ip",
+        );
+        getDbInternal()
+          .prepare(
+            `INSERT INTO audit_events (at, actor, action, target, detail, ip)
+             VALUES ('2026-09-29T10:00:00.000Z','a','X','t','d','')`,
+          )
+          .run();
+        const id = getDbInternal()
+          .prepare(`SELECT id FROM audit_events LIMIT 1`)
+          .get().id;
+        const opts = { binding: "BOUND", tenantId: "tenant-a" };
+        const list = listEvidence({ source_type: "audit_events" }, opts);
+        const detail = getEvidence("audit_events", String(id), opts);
+        assert.equal(list.items.length, 0);
+        assert.equal(detail.unavailable, true);
+        assert.equal(list.unavailable[0].reason, detail.reason);
       },
       { allowV3: true },
     );

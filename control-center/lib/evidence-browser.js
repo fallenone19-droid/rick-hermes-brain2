@@ -3,6 +3,10 @@
  *
  * Federated read adapters over existing SoT tables. No mirror table,
  * no dual-write, no FTS, no migrations, no mutation paths.
+ *
+ * Repair-1: TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN — centralized source
+ * capability gate. When tenant-binding writes are enabled, adapters
+ * MUST NOT fall back to unscoped queries because tenant columns are missing.
  */
 import {
   getDbInternal,
@@ -29,6 +33,7 @@ export const EVIDENCE_BROWSER_WALLS = Object.freeze({
   FTS: "NO",
   MIRROR_TABLE: "NO",
   EXPORT: "NO",
+  TENANT_SCOPE_SCHEMA_SKEW_FAIL_OPEN: "REPAIRED",
 });
 
 export const SOURCE_TYPES = Object.freeze([
@@ -45,6 +50,87 @@ export const CLASSIFICATION = Object.freeze({
   wake_evaluation_results: "DURABLE_EVIDENCE",
   wake_intents: "LIVE_PROJECTION",
   task_transitions: "DURABLE_EVIDENCE",
+});
+
+/**
+ * Central capability declarations — list/detail siblings MUST share these.
+ * tenantScopeKind:
+ *   - tenant_id_pair: requires tenant_id + tenant_binding_status
+ *   - tenant_bind_key: requires tenant_bind_key
+ *   - none: unscoped-by-design (cannot be safely queried when tenant writes ON)
+ */
+export const SOURCE_CAPABILITIES = Object.freeze({
+  audit_events: Object.freeze({
+    baseColumns: Object.freeze([
+      "id",
+      "at",
+      "actor",
+      "action",
+      "target",
+      "detail",
+      "ip",
+    ]),
+    tenantScopeKind: "tenant_id_pair",
+    requiredTenantColumns: Object.freeze([
+      "tenant_id",
+      "tenant_binding_status",
+    ]),
+    minSchemaVersion: 1,
+  }),
+  activity_events: Object.freeze({
+    baseColumns: Object.freeze([
+      "event_id",
+      "kind",
+      "summary",
+      "detail_json",
+      "created_at",
+    ]),
+    tenantScopeKind: "none",
+    requiredTenantColumns: Object.freeze([]),
+    minSchemaVersion: 4,
+  }),
+  wake_evaluation_results: Object.freeze({
+    baseColumns: Object.freeze([
+      "event_id",
+      "wake_intent_id",
+      "result_json",
+      "completed_at",
+      "target_key",
+    ]),
+    tenantScopeKind: "tenant_bind_key",
+    requiredTenantColumns: Object.freeze(["tenant_bind_key"]),
+    minSchemaVersion: 9,
+  }),
+  wake_intents: Object.freeze({
+    baseColumns: Object.freeze([
+      "id",
+      "event_id",
+      "event_type",
+      "resource_type",
+      "resource_id",
+      "dedupe_key",
+      "payload",
+      "target_key",
+      "state",
+      "created_at",
+    ]),
+    tenantScopeKind: "tenant_bind_key",
+    requiredTenantColumns: Object.freeze(["tenant_bind_key"]),
+    minSchemaVersion: 9,
+  }),
+  task_transitions: Object.freeze({
+    baseColumns: Object.freeze([
+      "transition_id",
+      "task_id",
+      "old_state",
+      "new_state",
+      "actor",
+      "created_at",
+    ]),
+    tenantScopeKind: "none",
+    requiredTenantColumns: Object.freeze([]),
+    minSchemaVersion: 5,
+  }),
 });
 
 export const DEFAULT_PAGE_SIZE = 50;
@@ -96,14 +182,249 @@ export function columnExists(table, column) {
   }
 }
 
-export function listAvailableSources() {
+export function columnsPresent(table, columns) {
+  return columns.every((c) => columnExists(table, c));
+}
+
+export function tenantScopeMode(tenantOpts = {}) {
+  if (!useTenantBindingWrites()) {
+    return "LEGACY_SHARED_UNSCOPED";
+  }
+  const want = normalizeTenantId(tenantOpts.tenantId);
+  if (tenantOpts.binding === "LEGACY_UNBOUND" || want == null) {
+    return "LEGACY_NULL_TENANT_ROWS";
+  }
+  return "TENANT_SCOPED";
+}
+
+function expectedWakeBindKey(tenantOpts = {}) {
+  return tenantBindKeyFromOpts(tenantOpts);
+}
+
+/**
+ * Frozen decision: when tenant-binding writes are enabled, never fall back
+ * to an unscoped query because a tenant column is missing.
+ *
+ * @returns {{
+ *   sourceType: string,
+ *   tablePresent: boolean,
+ *   baseColumnsPresent: boolean,
+ *   tenantBindingWritesEnabled: boolean,
+ *   hasTenantScopingCapability: boolean,
+ *   tenantColumnsPresent: boolean,
+ *   requestMode: string,
+ *   canSafelyQuery: boolean,
+ *   denyReason: string|null,
+ *   tenantFilter: null|{ kind: string, value?: string },
+ *   selectTenantColumns: boolean,
+ * }}
+ */
+export function resolveSourceQueryPlan(sourceType, tenantOpts = {}) {
+  const caps = SOURCE_CAPABILITIES[sourceType];
+  if (!caps) {
+    return {
+      sourceType,
+      tablePresent: false,
+      baseColumnsPresent: false,
+      tenantBindingWritesEnabled: useTenantBindingWrites(),
+      hasTenantScopingCapability: false,
+      tenantColumnsPresent: false,
+      requestMode: tenantScopeMode(tenantOpts),
+      canSafelyQuery: false,
+      denyReason: "UNKNOWN_SOURCE_TYPE",
+      tenantFilter: null,
+      selectTenantColumns: false,
+    };
+  }
+
+  const tenantBindingWritesEnabled = useTenantBindingWrites();
+  const requestMode = tenantScopeMode(tenantOpts);
+  const tablePresent =
+    tableExists(sourceType) &&
+    getSchemaVersion() >= (caps.minSchemaVersion || 1);
+  const baseColumnsPresent = tablePresent
+    ? columnsPresent(sourceType, caps.baseColumns)
+    : false;
+  const hasTenantScopingCapability = caps.tenantScopeKind !== "none";
+  const tenantColumnsPresent =
+    hasTenantScopingCapability && tablePresent
+      ? columnsPresent(sourceType, caps.requiredTenantColumns)
+      : false;
+
+  const base = {
+    sourceType,
+    tablePresent,
+    baseColumnsPresent,
+    tenantBindingWritesEnabled,
+    hasTenantScopingCapability,
+    tenantColumnsPresent,
+    requestMode,
+    selectTenantColumns: false,
+    tenantFilter: null,
+  };
+
+  if (!tablePresent) {
+    return {
+      ...base,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_TABLE_UNAVAILABLE",
+    };
+  }
+  if (!baseColumnsPresent) {
+    return {
+      ...base,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_BASE_COLUMNS_MISSING",
+    };
+  }
+
+  // --- Tenant writes OFF: legacy shared/unscoped is honest ---
+  if (!tenantBindingWritesEnabled) {
+    return {
+      ...base,
+      canSafelyQuery: true,
+      denyReason: null,
+      tenantFilter: null,
+      selectTenantColumns: false,
+    };
+  }
+
+  // --- Tenant writes ON ---
+  // Unscoped-by-design sources: fail closed for EVERY request mode.
+  if (!hasTenantScopingCapability) {
+    return {
+      ...base,
+      canSafelyQuery: false,
+      denyReason: "UNSCOPED_SOURCE_HIDDEN_UNDER_TENANT_BINDING",
+      tenantFilter: null,
+      selectTenantColumns: false,
+    };
+  }
+
+  // Tenant-capable source but required tenant columns missing: NEVER unscoped.
+  if (!tenantColumnsPresent) {
+    return {
+      ...base,
+      canSafelyQuery: false,
+      denyReason: "TENANT_SCOPE_COLUMNS_MISSING",
+      tenantFilter: null,
+      selectTenantColumns: false,
+    };
+  }
+
+  // Columns present — apply deterministic tenant filter.
+  if (caps.tenantScopeKind === "tenant_id_pair") {
+    const want = normalizeTenantId(tenantOpts.tenantId);
+    if (requestMode === "LEGACY_NULL_TENANT_ROWS") {
+      return {
+        ...base,
+        canSafelyQuery: true,
+        denyReason: null,
+        tenantFilter: { kind: "tenant_id_null" },
+        selectTenantColumns: true,
+      };
+    }
+    return {
+      ...base,
+      canSafelyQuery: true,
+      denyReason: null,
+      tenantFilter: { kind: "tenant_id_eq", value: want },
+      selectTenantColumns: true,
+    };
+  }
+
+  if (caps.tenantScopeKind === "tenant_bind_key") {
+    return {
+      ...base,
+      canSafelyQuery: true,
+      denyReason: null,
+      tenantFilter: {
+        kind: "tenant_bind_key_eq",
+        value: expectedWakeBindKey(tenantOpts),
+      },
+      selectTenantColumns: true,
+    };
+  }
+
+  // Defensive: unknown kind under tenant writes → fail closed.
+  return {
+    ...base,
+    canSafelyQuery: false,
+    denyReason: "TENANT_SCOPE_KIND_UNSUPPORTED",
+    tenantFilter: null,
+    selectTenantColumns: false,
+  };
+}
+
+function applyTenantFilterClauses(plan, clauses, params) {
+  const f = plan.tenantFilter;
+  if (!f) return;
+  if (f.kind === "tenant_id_null") {
+    clauses.push("tenant_id IS NULL");
+    return;
+  }
+  if (f.kind === "tenant_id_eq") {
+    clauses.push("lower(tenant_id) = ?");
+    params.push(f.value);
+    return;
+  }
+  if (f.kind === "tenant_bind_key_eq") {
+    clauses.push("tenant_bind_key = ?");
+    params.push(f.value);
+  }
+}
+
+function rowPassesTenantFilter(plan, row) {
+  const f = plan.tenantFilter;
+  if (!f) return true;
+  if (f.kind === "tenant_id_null") {
+    return normalizeTenantId(row.tenant_id) == null;
+  }
+  if (f.kind === "tenant_id_eq") {
+    return normalizeTenantId(row.tenant_id) === f.value;
+  }
+  if (f.kind === "tenant_bind_key_eq") {
+    return String(row.tenant_bind_key ?? "") === String(f.value ?? "");
+  }
+  return false;
+}
+
+function denyList(plan) {
+  return {
+    items: [],
+    unavailable: true,
+    reason: plan.denyReason || "SOURCE_QUERY_DENIED",
+    plan,
+  };
+}
+
+function denyDetail(plan) {
+  return {
+    record: null,
+    unavailable: true,
+    reason: plan.denyReason || "SOURCE_QUERY_DENIED",
+    plan,
+  };
+}
+
+/** Defense-in-depth: never leak SQLite missing-column errors to callers. */
+function safeSql(fn, fallback) {
+  try {
+    return fn();
+  } catch {
+    return fallback;
+  }
+}
+
+export function listAvailableSources(tenantOpts = {}) {
   return SOURCE_TYPES.map((sourceType) => {
-    const available = tableExists(sourceType);
+    const plan = resolveSourceQueryPlan(sourceType, tenantOpts);
     return {
       sourceType,
       classification: CLASSIFICATION[sourceType],
-      available,
-      reason: available ? null : "SOURCE_TABLE_UNAVAILABLE",
+      available: plan.canSafelyQuery,
+      reason: plan.canSafelyQuery ? null : plan.denyReason,
+      plan,
     };
   });
 }
@@ -212,22 +533,13 @@ export function compareEvidenceSort(a, b) {
 /** True if item is strictly after cursor in list order (for next page). */
 export function isAfterCursor(item, cursor) {
   if (!cursor) return true;
-  return compareEvidenceSort(item, { timestamp: cursor.t, sourceType: cursor.s, id: cursor.i }) > 0;
-}
-
-function tenantScopeMode(tenantOpts = {}) {
-  if (!useTenantBindingWrites()) {
-    return "LEGACY_SHARED_UNSCOPED";
-  }
-  const want = normalizeTenantId(tenantOpts.tenantId);
-  if (tenantOpts.binding === "LEGACY_UNBOUND" || want == null) {
-    return "LEGACY_NULL_TENANT_ROWS";
-  }
-  return "TENANT_SCOPED";
-}
-
-function expectedWakeBindKey(tenantOpts = {}) {
-  return tenantBindKeyFromOpts(tenantOpts);
+  return (
+    compareEvidenceSort(item, {
+      timestamp: cursor.t,
+      sourceType: cursor.s,
+      id: cursor.i,
+    }) > 0
+  );
 }
 
 /**
@@ -237,17 +549,14 @@ function expectedWakeBindKey(tenantOpts = {}) {
 export function keysetSql(sourceType, tsCol, idCol, cursor) {
   if (!cursor) return { sql: "", params: [] };
   if (sourceType < cursor.s) {
-    // Same timestamp: this source sorts before cursor source → already passed at cursor.t
     return { sql: ` AND (${tsCol} < ?)`, params: [cursor.t] };
   }
   if (sourceType > cursor.s) {
-    // Same timestamp: this source sorts after cursor source → include rows at cursor.t
     return {
       sql: ` AND (${tsCol} < ? OR ${tsCol} = ?)`,
       params: [cursor.t, cursor.t],
     };
   }
-  // Same source
   return {
     sql: ` AND (${tsCol} < ? OR (${tsCol} = ? AND CAST(${idCol} AS TEXT) < ?))`,
     params: [cursor.t, cursor.t, String(cursor.i)],
@@ -280,26 +589,15 @@ function baseRecord(sourceType, id, timestamp, extras = {}) {
   };
 }
 
-/* -------------------- adapters -------------------- */
+/* -------------------- adapters (all gate via resolveSourceQueryPlan) -------------------- */
 
 function listAuditEvents(filters, limit, cursor, tenantOpts) {
-  if (!tableExists("audit_events")) {
-    return { items: [], unavailable: true, reason: "SOURCE_TABLE_UNAVAILABLE" };
-  }
-  const hasTenant = columnExists("audit_events", "tenant_id");
-  const scope = tenantScopeMode(tenantOpts);
+  const plan = resolveSourceQueryPlan("audit_events", tenantOpts);
+  if (!plan.canSafelyQuery) return denyList(plan);
+
   const clauses = [];
   const params = [];
-
-  if (useTenantBindingWrites() && hasTenant) {
-    const want = normalizeTenantId(tenantOpts.tenantId);
-    if (tenantOpts.binding === "LEGACY_UNBOUND" || want == null) {
-      clauses.push("tenant_id IS NULL");
-    } else {
-      clauses.push("lower(tenant_id) = ?");
-      params.push(want);
-    }
-  }
+  applyTenantFilterClauses(plan, clauses, params);
 
   if (filters.since) {
     clauses.push("at >= ?");
@@ -314,7 +612,6 @@ function listAuditEvents(filters, limit, cursor, tenantOpts) {
     params.push(filters.action || filters.kind || filters.event_type);
   }
   if (filters.event_id) {
-    // audit has integer id; also allow match on detail/target containing event id as exact target
     clauses.push("(CAST(id AS TEXT) = ? OR target = ?)");
     params.push(String(filters.event_id), String(filters.event_id));
   }
@@ -334,16 +631,27 @@ function listAuditEvents(filters, limit, cursor, tenantOpts) {
     params.push(...ks.params);
   }
 
-  const selectCols = hasTenant
+  const selectCols = plan.selectTenantColumns
     ? "id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status"
     : "id, at, actor, action, target, detail, ip";
 
   params.push(limit);
-  const rows = getDbInternal()
-    .prepare(
-      `SELECT ${selectCols} FROM audit_events ${where} ORDER BY at DESC, id DESC LIMIT ?`,
-    )
-    .all(...params);
+  const rows = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT ${selectCols} FROM audit_events ${where} ORDER BY at DESC, id DESC LIMIT ?`,
+        )
+        .all(...params),
+    null,
+  );
+  if (rows == null) {
+    return denyList({
+      ...plan,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_QUERY_ERROR",
+    });
+  }
 
   const items = rows.map((r) =>
     baseRecord("audit_events", r.id, r.at, {
@@ -351,38 +659,40 @@ function listAuditEvents(filters, limit, cursor, tenantOpts) {
       kind: r.action,
       actor: r.actor,
       target: r.target || null,
-      eventId: null,
-      tenantId: hasTenant ? r.tenant_id ?? null : null,
-      tenantBindingStatus: hasTenant
+      tenantId: plan.selectTenantColumns ? r.tenant_id ?? null : null,
+      tenantBindingStatus: plan.selectTenantColumns
         ? r.tenant_binding_status ?? null
         : null,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: { actor: r.actor, ip: r.ip || null },
       detail: { detail: r.detail, target: r.target, ip: r.ip },
     }),
   );
-  return { items, unavailable: false };
+  return { items, unavailable: false, plan };
 }
 
 function getAuditEvent(id, tenantOpts) {
-  if (!tableExists("audit_events")) return { record: null, unavailable: true };
-  const hasTenant = columnExists("audit_events", "tenant_id");
-  const selectCols = hasTenant
+  const plan = resolveSourceQueryPlan("audit_events", tenantOpts);
+  if (!plan.canSafelyQuery) return denyDetail(plan);
+
+  const selectCols = plan.selectTenantColumns
     ? "id, at, actor, action, target, detail, ip, tenant_id, tenant_binding_status"
     : "id, at, actor, action, target, detail, ip";
-  const row = getDbInternal()
-    .prepare(`SELECT ${selectCols} FROM audit_events WHERE CAST(id AS TEXT) = ?`)
-    .get(String(id));
-  if (!row) return { record: null, unavailable: false };
-
-  if (useTenantBindingWrites() && hasTenant) {
-    const want = normalizeTenantId(tenantOpts.tenantId);
-    const rowTid = normalizeTenantId(row.tenant_id);
-    if (tenantOpts.binding === "LEGACY_UNBOUND" || want == null) {
-      if (rowTid != null) return { record: null, unavailable: false };
-    } else if (rowTid == null || rowTid !== want) {
-      return { record: null, unavailable: false };
-    }
+  const row = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT ${selectCols} FROM audit_events WHERE CAST(id AS TEXT) = ?`,
+        )
+        .get(String(id)),
+    undefined,
+  );
+  if (row === undefined && plan.selectTenantColumns) {
+    // distinguish query error vs not found: retry is unnecessary; treat as denied
+  }
+  if (row == null) return { record: null, unavailable: false, plan };
+  if (!rowPassesTenantFilter(plan, row)) {
+    return { record: null, unavailable: false, plan };
   }
 
   return {
@@ -391,27 +701,22 @@ function getAuditEvent(id, tenantOpts) {
       kind: row.action,
       actor: row.actor,
       target: row.target || null,
-      tenantId: hasTenant ? row.tenant_id ?? null : null,
-      tenantBindingStatus: hasTenant
+      tenantId: plan.selectTenantColumns ? row.tenant_id ?? null : null,
+      tenantBindingStatus: plan.selectTenantColumns
         ? row.tenant_binding_status ?? null
         : null,
-      tenantScopeMode: tenantScopeMode(tenantOpts),
+      tenantScopeMode: plan.requestMode,
       provenance: { actor: row.actor, ip: row.ip || null },
       detail: { detail: row.detail, target: row.target, ip: row.ip },
     }),
     unavailable: false,
+    plan,
   };
 }
 
 function listActivityEvents(filters, limit, cursor, tenantOpts) {
-  if (!tableExists("activity_events") || getSchemaVersion() < 4) {
-    return { items: [], unavailable: true, reason: "SOURCE_TABLE_UNAVAILABLE" };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  // No tenant columns — fail closed when BOUND tenant scope is active.
-  if (scope === "TENANT_SCOPED") {
-    return { items: [], unavailable: false, reason: "UNSCOPED_SOURCE_HIDDEN_UNDER_TENANT_SCOPE" };
-  }
+  const plan = resolveSourceQueryPlan("activity_events", tenantOpts);
+  if (!plan.canSafelyQuery) return denyList(plan);
 
   const hasProject = columnExists("activity_events", "project_id");
   const hasTask = columnExists("activity_events", "task_id");
@@ -456,11 +761,22 @@ function listActivityEvents(filters, limit, cursor, tenantOpts) {
   }
 
   params.push(limit);
-  const rows = getDbInternal()
-    .prepare(
-      `SELECT * FROM activity_events ${where} ORDER BY created_at DESC, event_id DESC LIMIT ?`,
-    )
-    .all(...params);
+  const rows = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT * FROM activity_events ${where} ORDER BY created_at DESC, event_id DESC LIMIT ?`,
+        )
+        .all(...params),
+    null,
+  );
+  if (rows == null) {
+    return denyList({
+      ...plan,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_QUERY_ERROR",
+    });
+  }
 
   const items = rows.map((r) => {
     const parsed = safeParseJson(r.detail_json);
@@ -471,28 +787,28 @@ function listActivityEvents(filters, limit, cursor, tenantOpts) {
       taskId: hasTask ? r.task_id ?? null : null,
       eventId: r.event_id,
       state: hasStatus ? r.status ?? null : null,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: { kind: r.kind },
       detail: parsed.ok
         ? parsed.value
         : { _parseError: true, raw: parsed.raw },
     });
   });
-  return { items, unavailable: false };
+  return { items, unavailable: false, plan };
 }
 
 function getActivityEvent(id, tenantOpts) {
-  if (!tableExists("activity_events") || getSchemaVersion() < 4) {
-    return { record: null, unavailable: true };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  if (scope === "TENANT_SCOPED") {
-    return { record: null, unavailable: false };
-  }
-  const row = getDbInternal()
-    .prepare(`SELECT * FROM activity_events WHERE event_id = ?`)
-    .get(String(id));
-  if (!row) return { record: null, unavailable: false };
+  const plan = resolveSourceQueryPlan("activity_events", tenantOpts);
+  if (!plan.canSafelyQuery) return denyDetail(plan);
+
+  const row = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(`SELECT * FROM activity_events WHERE event_id = ?`)
+        .get(String(id)),
+    null,
+  );
+  if (row == null) return { record: null, unavailable: false, plan };
   const hasProject = columnExists("activity_events", "project_id");
   const hasTask = columnExists("activity_events", "task_id");
   const hasStatus = columnExists("activity_events", "status");
@@ -505,31 +821,36 @@ function getActivityEvent(id, tenantOpts) {
       taskId: hasTask ? row.task_id ?? null : null,
       eventId: row.event_id,
       state: hasStatus ? row.status ?? null : null,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: { kind: row.kind },
       detail: parsed.ok
         ? parsed.value
         : { _parseError: true, raw: parsed.raw },
     }),
     unavailable: false,
+    plan,
   };
 }
 
 function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
-  if (!tableExists("wake_evaluation_results")) {
-    return { items: [], unavailable: true, reason: "SOURCE_TABLE_UNAVAILABLE" };
-  }
-  const scope = tenantScopeMode(tenantOpts);
+  const plan = resolveSourceQueryPlan("wake_evaluation_results", tenantOpts);
+  if (!plan.canSafelyQuery) return denyList(plan);
+
   const clauses = [];
   const params = [];
+  applyTenantFilterClauses(plan, clauses, params);
 
-  if (useTenantBindingWrites() || columnExists("wake_evaluation_results", "tenant_bind_key")) {
-    const bindKey = expectedWakeBindKey(tenantOpts);
-    // Always filter by bind key when tenant columns/mode matter; match opaque equality.
-    if (scope === "TENANT_SCOPED" || useTenantBindingWrites()) {
-      clauses.push("tenant_bind_key = ?");
-      params.push(bindKey);
-    } else if (filters.tenant_bind_key) {
+  // Optional filter only when tenant writes OFF (legacy) — never bypass plan filter.
+  if (
+    !plan.tenantBindingWritesEnabled &&
+    filters.tenant_bind_key &&
+    plan.selectTenantColumns
+  ) {
+    clauses.push("tenant_bind_key = ?");
+    params.push(String(filters.tenant_bind_key));
+  } else if (!plan.tenantBindingWritesEnabled && filters.tenant_bind_key) {
+    // Column may exist even when writes off; only filter if column present.
+    if (columnExists("wake_evaluation_results", "tenant_bind_key")) {
       clauses.push("tenant_bind_key = ?");
       params.push(String(filters.tenant_bind_key));
     }
@@ -551,9 +872,6 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
     clauses.push("wake_intent_id = ?");
     params.push(String(filters.wake_intent_id));
   }
-  if (filters.tenant_bind_key && scope !== "TENANT_SCOPED" && !useTenantBindingWrites()) {
-    // already handled above for tenant mode
-  }
 
   const ks = keysetSql(
     "wake_evaluation_results",
@@ -568,11 +886,22 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
   }
 
   params.push(limit);
-  const rows = getDbInternal()
-    .prepare(
-      `SELECT * FROM wake_evaluation_results ${where} ORDER BY completed_at DESC, event_id DESC LIMIT ?`,
-    )
-    .all(...params);
+  const rows = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT * FROM wake_evaluation_results ${where} ORDER BY completed_at DESC, event_id DESC LIMIT ?`,
+        )
+        .all(...params),
+    null,
+  );
+  if (rows == null) {
+    return denyList({
+      ...plan,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_QUERY_ERROR",
+    });
+  }
 
   const items = rows.map((r) => {
     const parsed = safeParseJson(r.result_json);
@@ -587,29 +916,32 @@ function listWakeEvaluationResults(filters, limit, cursor, tenantOpts) {
       eventId: r.event_id,
       wakeIntentId: r.wake_intent_id,
       resourceId: opportunityId != null ? String(opportunityId) : null,
-      tenantBindKey: r.tenant_bind_key,
-      tenantScopeMode: scope,
-      provenance: { target_key: r.target_key, wake_intent_id: r.wake_intent_id },
+      tenantBindKey: r.tenant_bind_key ?? null,
+      tenantScopeMode: plan.requestMode,
+      provenance: {
+        target_key: r.target_key,
+        wake_intent_id: r.wake_intent_id,
+      },
       detail,
     });
   });
-  return { items, unavailable: false };
+  return { items, unavailable: false, plan };
 }
 
 function getWakeEvaluationResult(id, tenantOpts) {
-  if (!tableExists("wake_evaluation_results")) {
-    return { record: null, unavailable: true };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  const row = getDbInternal()
-    .prepare(`SELECT * FROM wake_evaluation_results WHERE event_id = ?`)
-    .get(String(id));
-  if (!row) return { record: null, unavailable: false };
+  const plan = resolveSourceQueryPlan("wake_evaluation_results", tenantOpts);
+  if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  if (useTenantBindingWrites() || scope === "TENANT_SCOPED") {
-    if (String(row.tenant_bind_key) !== expectedWakeBindKey(tenantOpts)) {
-      return { record: null, unavailable: false };
-    }
+  const row = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(`SELECT * FROM wake_evaluation_results WHERE event_id = ?`)
+        .get(String(id)),
+    null,
+  );
+  if (row == null) return { record: null, unavailable: false, plan };
+  if (!rowPassesTenantFilter(plan, row)) {
+    return { record: null, unavailable: false, plan };
   }
 
   const parsed = safeParseJson(row.result_json);
@@ -619,33 +951,43 @@ function getWakeEvaluationResult(id, tenantOpts) {
   const opportunityId =
     detail && typeof detail === "object" ? detail.opportunityId : null;
   return {
-    record: baseRecord("wake_evaluation_results", row.event_id, row.completed_at, {
-      summary: `wake evaluation · ${row.event_id}`,
-      kind: "wake_evaluation",
-      eventId: row.event_id,
-      wakeIntentId: row.wake_intent_id,
-      resourceId: opportunityId != null ? String(opportunityId) : null,
-      tenantBindKey: row.tenant_bind_key,
-      tenantScopeMode: scope,
-      provenance: { target_key: row.target_key, wake_intent_id: row.wake_intent_id },
-      detail,
-    }),
+    record: baseRecord(
+      "wake_evaluation_results",
+      row.event_id,
+      row.completed_at,
+      {
+        summary: `wake evaluation · ${row.event_id}`,
+        kind: "wake_evaluation",
+        eventId: row.event_id,
+        wakeIntentId: row.wake_intent_id,
+        resourceId: opportunityId != null ? String(opportunityId) : null,
+        tenantBindKey: row.tenant_bind_key ?? null,
+        tenantScopeMode: plan.requestMode,
+        provenance: {
+          target_key: row.target_key,
+          wake_intent_id: row.wake_intent_id,
+        },
+        detail,
+      },
+    ),
     unavailable: false,
+    plan,
   };
 }
 
 function listWakeIntents(filters, limit, cursor, tenantOpts) {
-  if (!tableExists("wake_intents")) {
-    return { items: [], unavailable: true, reason: "SOURCE_TABLE_UNAVAILABLE" };
-  }
-  const scope = tenantScopeMode(tenantOpts);
+  const plan = resolveSourceQueryPlan("wake_intents", tenantOpts);
+  if (!plan.canSafelyQuery) return denyList(plan);
+
   const clauses = [];
   const params = [];
+  applyTenantFilterClauses(plan, clauses, params);
 
-  if (useTenantBindingWrites() || scope === "TENANT_SCOPED") {
-    clauses.push("tenant_bind_key = ?");
-    params.push(expectedWakeBindKey(tenantOpts));
-  } else if (filters.tenant_bind_key) {
+  if (
+    !plan.tenantBindingWritesEnabled &&
+    filters.tenant_bind_key &&
+    columnExists("wake_intents", "tenant_bind_key")
+  ) {
     clauses.push("tenant_bind_key = ?");
     params.push(String(filters.tenant_bind_key));
   }
@@ -687,11 +1029,22 @@ function listWakeIntents(filters, limit, cursor, tenantOpts) {
   }
 
   params.push(limit);
-  const rows = getDbInternal()
-    .prepare(
-      `SELECT * FROM wake_intents ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
-    )
-    .all(...params);
+  const rows = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT * FROM wake_intents ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
+        )
+        .all(...params),
+    null,
+  );
+  if (rows == null) {
+    return denyList({
+      ...plan,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_QUERY_ERROR",
+    });
+  }
 
   const items = rows.map((r) => {
     const payloadParsed = safeParseJson(r.payload);
@@ -720,9 +1073,9 @@ function listWakeIntents(filters, limit, cursor, tenantOpts) {
       eventId: r.event_id,
       wakeIntentId: r.id,
       resourceId: r.resource_id,
-      tenantBindKey: r.tenant_bind_key,
+      tenantBindKey: r.tenant_bind_key ?? null,
       state: r.state,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: {
         classification_note:
           "LIVE_PROJECTION — mutable wake state machine; not immutable historical evidence",
@@ -732,23 +1085,23 @@ function listWakeIntents(filters, limit, cursor, tenantOpts) {
       detail,
     });
   });
-  return { items, unavailable: false };
+  return { items, unavailable: false, plan };
 }
 
 function getWakeIntent(id, tenantOpts) {
-  if (!tableExists("wake_intents")) {
-    return { record: null, unavailable: true };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  const row = getDbInternal()
-    .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
-    .get(String(id));
-  if (!row) return { record: null, unavailable: false };
+  const plan = resolveSourceQueryPlan("wake_intents", tenantOpts);
+  if (!plan.canSafelyQuery) return denyDetail(plan);
 
-  if (useTenantBindingWrites() || scope === "TENANT_SCOPED") {
-    if (String(row.tenant_bind_key) !== expectedWakeBindKey(tenantOpts)) {
-      return { record: null, unavailable: false };
-    }
+  const row = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
+        .get(String(id)),
+    null,
+  );
+  if (row == null) return { record: null, unavailable: false, plan };
+  if (!rowPassesTenantFilter(plan, row)) {
+    return { record: null, unavailable: false, plan };
   }
 
   const payloadParsed = safeParseJson(row.payload);
@@ -778,9 +1131,9 @@ function getWakeIntent(id, tenantOpts) {
       eventId: row.event_id,
       wakeIntentId: row.id,
       resourceId: row.resource_id,
-      tenantBindKey: row.tenant_bind_key,
+      tenantBindKey: row.tenant_bind_key ?? null,
       state: row.state,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: {
         classification_note:
           "LIVE_PROJECTION — mutable wake state machine; not immutable historical evidence",
@@ -790,21 +1143,13 @@ function getWakeIntent(id, tenantOpts) {
       detail,
     }),
     unavailable: false,
+    plan,
   };
 }
 
 function listTaskTransitions(filters, limit, cursor, tenantOpts) {
-  if (!tableExists("task_transitions") || getSchemaVersion() < 5) {
-    return { items: [], unavailable: true, reason: "SOURCE_TABLE_UNAVAILABLE" };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  if (scope === "TENANT_SCOPED") {
-    return {
-      items: [],
-      unavailable: false,
-      reason: "UNSCOPED_SOURCE_HIDDEN_UNDER_TENANT_SCOPE",
-    };
-  }
+  const plan = resolveSourceQueryPlan("task_transitions", tenantOpts);
+  if (!plan.canSafelyQuery) return denyList(plan);
 
   const clauses = [];
   const params = [];
@@ -846,11 +1191,22 @@ function listTaskTransitions(filters, limit, cursor, tenantOpts) {
   }
 
   params.push(limit);
-  const rows = getDbInternal()
-    .prepare(
-      `SELECT * FROM task_transitions ${where} ORDER BY created_at DESC, transition_id DESC LIMIT ?`,
-    )
-    .all(...params);
+  const rows = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(
+          `SELECT * FROM task_transitions ${where} ORDER BY created_at DESC, transition_id DESC LIMIT ?`,
+        )
+        .all(...params),
+    null,
+  );
+  if (rows == null) {
+    return denyList({
+      ...plan,
+      canSafelyQuery: false,
+      denyReason: "SOURCE_QUERY_ERROR",
+    });
+  }
 
   const items = rows.map((r) =>
     baseRecord("task_transitions", r.transition_id, r.created_at, {
@@ -859,7 +1215,7 @@ function listTaskTransitions(filters, limit, cursor, tenantOpts) {
       actor: r.actor,
       taskId: r.task_id,
       state: r.new_state,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: { actor: r.actor, reason: r.reason || null },
       detail: {
         old_state: r.old_state,
@@ -869,21 +1225,21 @@ function listTaskTransitions(filters, limit, cursor, tenantOpts) {
       },
     }),
   );
-  return { items, unavailable: false };
+  return { items, unavailable: false, plan };
 }
 
 function getTaskTransition(id, tenantOpts) {
-  if (!tableExists("task_transitions") || getSchemaVersion() < 5) {
-    return { record: null, unavailable: true };
-  }
-  const scope = tenantScopeMode(tenantOpts);
-  if (scope === "TENANT_SCOPED") {
-    return { record: null, unavailable: false };
-  }
-  const row = getDbInternal()
-    .prepare(`SELECT * FROM task_transitions WHERE transition_id = ?`)
-    .get(String(id));
-  if (!row) return { record: null, unavailable: false };
+  const plan = resolveSourceQueryPlan("task_transitions", tenantOpts);
+  if (!plan.canSafelyQuery) return denyDetail(plan);
+
+  const row = safeSql(
+    () =>
+      getDbInternal()
+        .prepare(`SELECT * FROM task_transitions WHERE transition_id = ?`)
+        .get(String(id)),
+    null,
+  );
+  if (row == null) return { record: null, unavailable: false, plan };
   return {
     record: baseRecord("task_transitions", row.transition_id, row.created_at, {
       summary: `${row.old_state} → ${row.new_state}`,
@@ -891,7 +1247,7 @@ function getTaskTransition(id, tenantOpts) {
       actor: row.actor,
       taskId: row.task_id,
       state: row.new_state,
-      tenantScopeMode: scope,
+      tenantScopeMode: plan.requestMode,
       provenance: { actor: row.actor, reason: row.reason || null },
       detail: {
         old_state: row.old_state,
@@ -901,6 +1257,7 @@ function getTaskTransition(id, tenantOpts) {
       },
     }),
     unavailable: false,
+    plan,
   };
 }
 
@@ -974,9 +1331,12 @@ export function parseEvidenceFilters(query = {}) {
  */
 export function listEvidence(rawFilters = {}, tenantOpts = {}) {
   const filters = parseEvidenceFilters(rawFilters);
-  // Allow callers to pass already-normalized fields (tests / server).
   for (const key of Object.keys(rawFilters || {})) {
-    if (filters[key] === undefined && rawFilters[key] != null && rawFilters[key] !== "") {
+    if (
+      filters[key] === undefined &&
+      rawFilters[key] != null &&
+      rawFilters[key] !== ""
+    ) {
       filters[key] = rawFilters[key];
     }
   }
@@ -1027,7 +1387,7 @@ export function listEvidence(rawFilters = {}, tenantOpts = {}) {
     pageSize: limit,
     nextCursor,
     cursorApplied: cursor,
-    sources: listAvailableSources(),
+    sources: listAvailableSources(tenantOpts),
     unavailable,
     tenantScopeMode: tenantScopeMode(tenantOpts),
     tenantBindingWrites: useTenantBindingWrites(),
@@ -1054,7 +1414,7 @@ export function getEvidence(sourceType, id, tenantOpts = {}) {
       record: null,
       notFound: true,
       unavailable: true,
-      reason: "SOURCE_TABLE_UNAVAILABLE",
+      reason: result.reason || "SOURCE_TABLE_UNAVAILABLE",
       classification: CLASSIFICATION[sourceType],
     };
   }
