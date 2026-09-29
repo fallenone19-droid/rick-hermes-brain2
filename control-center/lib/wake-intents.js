@@ -468,6 +468,9 @@ export function isValidLeaseExpiry(expiresAt) {
  * Lease expiry boundary (frozen):
  *   leaseExpiry <= now  → expired
  *   leaseExpiry >  now  → live
+ *
+ * For mutating transactions, `now` MUST be WRITE_LOCK_ACQUIRED_AT —
+ * captured only after BEGIN IMMEDIATE successfully returns.
  */
 export function isLeaseExpired(row, now = Date.now()) {
   if (!isValidLeaseExpiry(row?.claim_expires_at)) return true;
@@ -486,6 +489,7 @@ function hasClaimOwnershipFields(row) {
 /**
  * A CLAIMED row occupies MAX_ACTIVE only with valid token, owner, and
  * strictly live lease (expiry > now).
+ * When used inside a write transaction, pass post-lock authorizationNow.
  */
 export function isActiveNonExpiredClaim(row, now = Date.now()) {
   if (!row || String(row.state) !== WAKE_STATES.CLAIMED) return false;
@@ -504,7 +508,7 @@ export function isActiveNonExpiredClaim(row, now = Date.now()) {
  *   claim_owner_instance_id matches current consumer
  *   claim_expires_at parseable and strictly live (expiry > now)
  *
- * Expired / malformed lease → not live → CLAIM_LOST (caller must not mutate).
+ * `now` MUST be WRITE_LOCK_ACQUIRED_AT when called inside a mutating transaction.
  *
  * NOT used by startup orphan recovery — that is a different authority boundary
  * (exclusive canonical listen ownership reclaiming a prior process instance).
@@ -521,6 +525,28 @@ export function hasLiveClaimOwnership(
   }
   if (!isValidLeaseExpiry(row.claim_expires_at)) return false;
   return Date.parse(String(row.claim_expires_at)) > now;
+}
+
+/**
+ * Acquire SQLite write lock, THEN capture lease authorization time.
+ *
+ * WRITE_LOCK_ACQUIRED_AT / authorizationNow is the only valid clock for
+ * lease decisions and new lease minting inside the returned transaction.
+ *
+ * busy_timeout allows BEGIN IMMEDIATE to wait under contention so we do not
+ * authorize with a stale pre-lock timestamp after the lock is finally granted.
+ */
+export function beginImmediateForLeaseAuth(db, { busyTimeoutMs = 5000 } = {}) {
+  db.exec(`PRAGMA busy_timeout = ${Number(busyTimeoutMs) | 0}`);
+  db.exec("BEGIN IMMEDIATE");
+  const authorizationNow = Date.now();
+  return {
+    authorizationNow,
+    authorizationNowIso: new Date(authorizationNow).toISOString(),
+    claimExpiresAtIso: new Date(
+      authorizationNow + LEASE_DURATION_MS,
+    ).toISOString(),
+  };
 }
 
 /**
@@ -561,6 +587,7 @@ function terminalizeExpiredAttemptCeilingRows(db, nowMs, nowIsoStr) {
 
 /**
  * Claim next eligible wake intent. Returns row or null / ACTIVE_SLOT_HELD.
+ * Lease clock = WRITE_LOCK_ACQUIRED_AT (post BEGIN IMMEDIATE).
  */
 export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
   if (!consumerInstanceId) {
@@ -572,12 +599,18 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
     return { status: "NOT_READY" };
   }
   const db = getDbInternal();
-  const now = Date.now();
-  const nowIsoStr = new Date(now).toISOString();
-  const expires = new Date(now + LEASE_DURATION_MS).toISOString();
   const token = mintClaimToken();
 
-  db.exec("BEGIN IMMEDIATE");
+  let auth;
+  try {
+    auth = beginImmediateForLeaseAuth(db);
+  } catch (e) {
+    throw e;
+  }
+  const now = auth.authorizationNow;
+  const nowIsoStr = auth.authorizationNowIso;
+  const expires = auth.claimExpiresAtIso;
+
   try {
     // Current-consumer maintenance: free expired final-attempt CLAIMED rows
     // before capacity / active-slot / candidate selection.
@@ -602,6 +635,7 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
       return {
         status: "ACTIVE_SLOT_HELD",
         expiredCeilingTerminalized: expiredCeiling,
+        authorizationNow: now,
       };
     }
 
@@ -721,8 +755,9 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
       eventId: row.event_id,
       attemptCount: row.attempt_count,
       claimOwner: consumerInstanceId,
+      authorizationNow: now,
     });
-    return { status: "CLAIMED", row, structurallySkipped };
+    return { status: "CLAIMED", row, structurallySkipped, authorizationNow: now };
   } catch (e) {
     try {
       db.exec("ROLLBACK");
@@ -736,6 +771,7 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
 /**
  * Claim-fenced result publication + COMPLETE in one transaction.
  * Binds result envelope + receipt to the exact wake identity.
+ * Lease clock = WRITE_LOCK_ACQUIRED_AT (post BEGIN IMMEDIATE).
  */
 export function publishWakeResultAndComplete({
   intentId,
@@ -743,11 +779,11 @@ export function publishWakeResultAndComplete({
   result,
 }) {
   const db = getDbInternal();
-  const nowMs = Date.now();
-  const now = new Date(nowMs).toISOString();
   const resultJson = JSON.stringify(result);
 
-  db.exec("BEGIN IMMEDIATE");
+  const auth = beginImmediateForLeaseAuth(db);
+  const nowMs = auth.authorizationNow;
+  const now = auth.authorizationNowIso;
   try {
     const row = db
       .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
@@ -760,7 +796,10 @@ export function publishWakeResultAndComplete({
       })
     ) {
       db.exec("ROLLBACK");
-      auditWake("WAKE_CLAIM_LOST", intentId, { phase: "publish_live_claim" });
+      auditWake("WAKE_CLAIM_LOST", intentId, {
+        phase: "publish_live_claim",
+        authorizationNow: nowMs,
+      });
       return { status: "CLAIM_LOST" };
     }
     if (String(result.eventId ?? "") !== String(row.event_id)) {
@@ -903,14 +942,15 @@ export function publishWakeResultAndComplete({
 /**
  * Soft fail: release to PENDING or FAILED at ceiling.
  * LIVE_CLAIM_OWNERSHIP required — expired lease → CLAIM_LOST, no mutation.
+ * Lease clock = WRITE_LOCK_ACQUIRED_AT (post BEGIN IMMEDIATE).
  */
 export function failWakeClaim({ intentId, claimToken, error }) {
   const db = getDbInternal();
-  const nowMs = Date.now();
-  const now = new Date(nowMs).toISOString();
   const msg = String(error?.message || error || "wake_eval_failed").slice(0, 500);
 
-  db.exec("BEGIN IMMEDIATE");
+  const auth = beginImmediateForLeaseAuth(db);
+  const nowMs = auth.authorizationNow;
+  const now = auth.authorizationNowIso;
   try {
     const row = db
       .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
@@ -926,6 +966,7 @@ export function failWakeClaim({ intentId, claimToken, error }) {
       auditWake("WAKE_CLAIM_LOST", intentId, {
         phase: "fail_live_claim",
         error: msg.slice(0, 200),
+        authorizationNow: nowMs,
       });
       return { status: "CLAIM_LOST" };
     }

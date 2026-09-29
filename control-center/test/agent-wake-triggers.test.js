@@ -2804,6 +2804,271 @@ describe("Item #8 agent wake triggers slice-1", () => {
     assert.ok(v.reasons.includes("target_not_slice1"));
   });
 
+  // --- REPAIR 5: LEASE AUTHORIZATION LOCK-ACQUISITION TIME ---
+  async function withExternalWriteLockHeld(dbPath, holdMs, whileHeld) {
+    const { Worker } = await import("node:worker_threads");
+    const releaseAtMs = Date.now() + holdMs;
+    const workerSrc = `
+      import { parentPort, workerData } from 'node:worker_threads';
+      import { DatabaseSync } from 'node:sqlite';
+      const db = new DatabaseSync(workerData.dbPath);
+      db.exec('BEGIN IMMEDIATE');
+      parentPort.postMessage({ type: 'held', at: Date.now() });
+      const releaseAt = Number(workerData.releaseAtMs);
+      while (Date.now() < releaseAt) {
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      db.exec('COMMIT');
+      parentPort.postMessage({ type: 'released', at: Date.now() });
+      db.close();
+    `;
+    const worker = new Worker(workerSrc, {
+      eval: true,
+      type: "module",
+      workerData: { dbPath, releaseAtMs },
+    });
+    await new Promise((resolve, reject) => {
+      const onMsg = (m) => {
+        if (m.type === "held") {
+          worker.off("error", reject);
+          resolve(m);
+        }
+      };
+      worker.on("message", onMsg);
+      worker.on("error", reject);
+    });
+    let result;
+    try {
+      result = whileHeld({ releaseAtMs });
+    } finally {
+      await new Promise((resolve, reject) => {
+        worker.on("message", (m) => {
+          if (m.type === "released") resolve(m);
+        });
+        worker.on("error", reject);
+        worker.on("exit", (code) => {
+          if (code === 0) resolve({ type: "exit" });
+          else reject(new Error(`lock worker exit ${code}`));
+        });
+      });
+      try {
+        await worker.terminate();
+      } catch {
+        /* ignore */
+      }
+    }
+    return result;
+  }
+
+  it("R5 F: strict boundary leaseExpiry == authorizationNow is expired", () => {
+    const now = Date.now();
+    const row = {
+      state: "CLAIMED",
+      claim_token: "wclaim_x",
+      claim_owner_instance_id: "wci_test_instance_a",
+      claim_expires_at: new Date(now).toISOString(),
+    };
+    assert.equal(wake.isLeaseExpired(row, now), true);
+    assert.equal(wake.isActiveNonExpiredClaim(row, now), false);
+    assert.equal(
+      wake.hasLiveClaimOwnership(row, {
+        claimToken: "wclaim_x",
+        ownerInstanceId: "wci_test_instance_a",
+        now,
+      }),
+      false,
+    );
+  });
+
+  it("R5 lease-sensitive path matrix documented in source", () => {
+    const src = readFileSync(path.join(ROOT, "lib/wake-intents.js"), "utf8");
+    assert.ok(src.includes("beginImmediateForLeaseAuth"));
+    assert.ok(src.includes("WRITE_LOCK_ACQUIRED_AT") || src.includes("authorizationNow"));
+    // Mutating lease paths must call beginImmediateForLeaseAuth
+    assert.ok(/function claimNextWakeIntent[\s\S]*beginImmediateForLeaseAuth/.test(src));
+    assert.ok(/function publishWakeResultAndComplete[\s\S]*beginImmediateForLeaseAuth/.test(src));
+    assert.ok(/function failWakeClaim[\s\S]*beginImmediateForLeaseAuth/.test(src));
+    // Orphan/sanitize remain different authority — still BEGIN IMMEDIATE but not lease-auth mint
+    assert.ok(src.includes("orphanReclaimPriorInstanceClaims"));
+    assert.ok(src.includes("sanitizeCorruptDurableWakesOnce"));
+  });
+
+  it("R5 A: publish lock-wait expiry → CLAIM_LOST, no receipt", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R5 publish lock wait");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    // Lease still live at call start; will expire while blocked on BEGIN IMMEDIATE.
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`)
+      .run(new Date(Date.now() + 180).toISOString(), c.row.id);
+    const dbPath = path.join(dataDir, "app.db");
+    const preWait = Date.now();
+    const out = await withExternalWriteLockHeld(dbPath, 500, () => {
+      return wake.publishWakeResultAndComplete({
+        intentId: c.row.id,
+        claimToken: c.row.claim_token,
+        result: {
+          eventId: c.row.event_id,
+          opportunityId: r.opportunityId,
+          tenantBindKey: c.row.tenant_bind_key,
+          targetKey: c.row.target_key,
+          authorityGranted: false,
+        },
+      });
+    });
+    assert.ok(Date.now() - preWait >= 450, "must have actually waited on lock");
+    assert.equal(out.status, "CLAIM_LOST");
+    const db = openDb();
+    assert.equal(
+      db.prepare(`SELECT COUNT(*) AS n FROM wake_evaluation_results`).get().n,
+      0,
+    );
+    const row = db.prepare(`SELECT state, claim_token FROM wake_intents WHERE id=?`).get(c.row.id);
+    assert.equal(row.state, "CLAIMED");
+    assert.equal(row.claim_token, c.row.claim_token);
+    db.close();
+  });
+
+  it("R5 B: failWakeClaim lock-wait expiry → CLAIM_LOST no mutate", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R5 fail lock wait");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    const before = dbMod
+      .getDbInternal()
+      .prepare(`SELECT * FROM wake_intents WHERE id=?`)
+      .get(c.row.id);
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`)
+      .run(new Date(Date.now() + 180).toISOString(), c.row.id);
+    const dbPath = path.join(dataDir, "app.db");
+    const out = await withExternalWriteLockHeld(dbPath, 500, () => {
+      return wake.failWakeClaim({
+        intentId: c.row.id,
+        claimToken: c.row.claim_token,
+        error: "should_not_apply",
+      });
+    });
+    assert.equal(out.status, "CLAIM_LOST");
+    const after = dbMod
+      .getDbInternal()
+      .prepare(`SELECT * FROM wake_intents WHERE id=?`)
+      .get(c.row.id);
+    assert.equal(after.state, "CLAIMED");
+    assert.equal(after.claim_token, before.claim_token);
+    assert.equal(after.last_error, before.last_error);
+    assert.equal(after.attempt_count, before.attempt_count);
+  });
+
+  it("R5 C: claimNext mints expiry from post-lock authorization time", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R5 claim post lock mint");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const dbPath = path.join(dataDir, "app.db");
+    const preWait = Date.now();
+    const claim = await withExternalWriteLockHeld(dbPath, 400, () => {
+      return wake.claimNextWakeIntent();
+    });
+    const postWait = Date.now();
+    assert.equal(claim.status, "CLAIMED");
+    assert.ok(postWait - preWait >= 350);
+    const expiryMs = Date.parse(claim.row.claim_expires_at);
+    // Must be based on post-lock time ≈ postWait, not preWait
+    const expectedFromPost = postWait + wake.LEASE_DURATION_MS;
+    const expectedFromPre = preWait + wake.LEASE_DURATION_MS;
+    assert.ok(
+      Math.abs(expiryMs - expectedFromPost) < 2000,
+      `expiry ${expiryMs} should track post-lock ${expectedFromPost}`,
+    );
+    // Old bug: expiry ≈ preWait + LEASE; after wait that would be materially short of post
+    assert.ok(
+      expiryMs > expectedFromPre + 200,
+      "expiry must not be minted from pre-lock timestamp",
+    );
+    assert.ok(claim.authorizationNow >= preWait + 300);
+  });
+
+  it("R5 D: active slot uses post-lock time after lock wait", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const a = intake("R5 active slot A");
+    const b = intake("R5 active slot B");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: a.opportunityId,
+      marker: a.wakeEvent,
+    });
+    wake.projectWakeIntentFromMarker({
+      opportunityId: b.opportunityId,
+      marker: b.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    // Shorten A's lease before contending so it expires during lock wait.
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`)
+      .run(new Date(Date.now() + 180).toISOString(), c.row.id);
+    const dbPath = path.join(dataDir, "app.db");
+    const out = await withExternalWriteLockHeld(dbPath, 500, () => {
+      // Should see A expired (not active) and claim B / reclaim — not ACTIVE_SLOT_HELD
+      return wake.claimNextWakeIntent();
+    });
+    assert.notEqual(out.status, "ACTIVE_SLOT_HELD");
+    assert.equal(out.status, "CLAIMED");
+  });
+
+  it("R5 E: final-attempt maintenance uses post-lock time", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R5 final attempt lock wait");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const row = dbMod
+      .getDbInternal()
+      .prepare(`SELECT id FROM wake_intents WHERE resource_id=?`)
+      .get(r.opportunityId);
+    dbMod
+      .getDbInternal()
+      .prepare(
+        `UPDATE wake_intents SET state='CLAIMED', attempt_count=?, claim_token='wclaim_ceil',
+           claim_owner_instance_id='wci_other', claim_expires_at=? WHERE id=?`,
+      )
+      .run(
+        wake.MAX_ATTEMPTS,
+        new Date(Date.now() + 180).toISOString(),
+        row.id,
+      );
+    const dbPath = path.join(dataDir, "app.db");
+    await withExternalWriteLockHeld(dbPath, 500, () => {
+      return wake.claimNextWakeIntent();
+    });
+    const final = dbMod
+      .getDbInternal()
+      .prepare(`SELECT * FROM wake_intents WHERE id=?`)
+      .get(row.id);
+    assert.equal(final.state, "FAILED");
+    assert.equal(final.claim_token, null);
+    assert.ok(final.completed_at);
+  });
+
   it("76-87 wake authority NONE; walls unchanged; no forbidden imports in wake modules", async () => {
     const evalSrc = readFileSync(
       path.join(ROOT, "lib/wake-opportunity-evaluator.js"),
