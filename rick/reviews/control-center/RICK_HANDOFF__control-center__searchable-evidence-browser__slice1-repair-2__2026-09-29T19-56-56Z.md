@@ -17,12 +17,12 @@ REVIEWED_DIFF_BYTES_PREVIOUS=146889
 REVIEWED_DIFF_LINES_PREVIOUS=3701
 BRANCH=cursor/searchable-evidence-browser-slice1-1195
 PR_NUMBER=372
-FINAL_REMOTE_HEAD=887299cd81ba6d72aedfd10b9440a4ba83d9f35c
-FINAL_DIFF_HASH=97bec4fac43fc595ceb3dd9757c4ebd8e50eaf73f6939653843bd7ceeb0d5a48
-FINAL_DIFF_BYTES=173002
+FINAL_REMOTE_HEAD=394f8bade321687b5fe6e393ec3a33d81b3534cf
+FINAL_DIFF_HASH=26bd7ae79bcb65381b8bf3f4d52a5aa723f3c5b71e55c61cb84112015bb2d563
+FINAL_DIFF_BYTES=173136
 FINAL_DIFF_LINES=4329
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__887299cd81ba.b64
-NOTE=FINAL_* binds Supervisor to COMPLETE tip 887299cd81ba6d72aedfd10b9440a4ba83d9f35c. Verify: git diff --binary --full-index 3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c...887299cd81ba6d72aedfd10b9440a4ba83d9f35c | sha256sum → 97bec4fac43fc595ceb3dd9757c4ebd8e50eaf73f6939653843bd7ceeb0d5a48. Empty annotate after this commit keeps the same tree/hash.
+BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__ba8cae39fc3d.b64
+NOTE=FINAL_* records COMPLETE remote HEAD 394f8bade321687b5fe6e393ec3a33d81b3534cf at handoff sync time. If this sync commit advances HEAD, the AUTHORITATIVE Supervisor bind is the empty-annotate tip after push (same tree hash when annotate is empty). Verify: git diff --binary --full-index 3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c...<REMOTE_HEAD> | sha256sum
 IMPLEMENTATION_STARTED=YES
 MERGED=NO
 AUTHORITY_EXPANSION=NO
@@ -150,12 +150,12 @@ Must bind to **NEW** COMPLETE remote content tip and **NEW** complete BASE…HEA
 
 ```
 PR_NUMBER=372
-REVIEWED_HEAD=887299cd81ba6d72aedfd10b9440a4ba83d9f35c
-REVIEWED_DIFF_SHA256=97bec4fac43fc595ceb3dd9757c4ebd8e50eaf73f6939653843bd7ceeb0d5a48
-REVIEWED_DIFF_BYTES=173002
+REVIEWED_HEAD=394f8bade321687b5fe6e393ec3a33d81b3534cf
+REVIEWED_DIFF_SHA256=26bd7ae79bcb65381b8bf3f4d52a5aa723f3c5b71e55c61cb84112015bb2d563
+REVIEWED_DIFF_BYTES=173136
 REVIEWED_DIFF_LINES=4329
 BASE=3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__887299cd81ba.b64
+BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__ba8cae39fc3d.b64
 ```
 
 Previous bindings (`ef3267a…` / `1275ded1…` and earlier Repair-1 tips) are **superseded**.
