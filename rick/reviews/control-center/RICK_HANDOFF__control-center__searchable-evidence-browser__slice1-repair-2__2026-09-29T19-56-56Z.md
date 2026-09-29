@@ -17,12 +17,13 @@ REVIEWED_DIFF_BYTES_PREVIOUS=146889
 REVIEWED_DIFF_LINES_PREVIOUS=3701
 BRANCH=cursor/searchable-evidence-browser-slice1-1195
 PR_NUMBER=372
-FINAL_REMOTE_HEAD=6c11bbb694f31524dc8b5d3479edc587ddce2eba
-FINAL_DIFF_HASH=5e87b8144cdf8b4a972988fffa43e75192b00d2517580265034793e6edddacd5
-FINAL_DIFF_BYTES=173144
-FINAL_DIFF_LINES=4329
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__6c11bbb694f3.b64
-NOTE=FINAL_* binds Supervisor to COMPLETE tip 6c11bbb694f31524dc8b5d3479edc587ddce2eba. sha256=5e87b8144cdf8b4a972988fffa43e75192b00d2517580265034793e6edddacd5 bytes=173144 lines=4329. Empty annotate after this commit preserves tree/hash.
+FINAL_REMOTE_HEAD=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+FINAL_DIFF_HASH=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+FINAL_DIFF_BYTES=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+FINAL_DIFF_LINES=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+BASE64_ARTIFACT=ESTABLISHED_EXTERNALLY_AFTER_BRANCH_FREEZE
+NOTE=This committed handoff MUST NOT claim an authoritative COMPLETE Supervisor binding. Self-referential FINAL_* hashes inside a commit are structurally stale once any later commit lands. After the binding-repair commit freezes the branch, generate git diff --binary --full-index BASE...REMOTE_HEAD and report COMPLETE_* externally (run message / artifact). Do not treat any FINAL_* value in this file as the current COMPLETE bind.
+IMPLEMENTATION_TIP=c9e765812cb24cfba98a024bc50aa6023ce1dc5d
 IMPLEMENTATION_STARTED=YES
 MERGED=NO
 AUTHORITY_EXPANSION=NO
@@ -146,24 +147,22 @@ Preserved from Repair 1: tenant × schema-skew A–J, GET-only, redaction, XSS, 
 
 ## OpenAI Supervisor rebinding
 
-Must bind to **NEW** COMPLETE remote content tip and **NEW** complete BASE…HEAD binary diff:
+**Authoritative COMPLETE binding is established externally after branch freeze** — not by `FINAL_*` fields inside this committed file.
 
-```
-PR_NUMBER=372
-REVIEWED_HEAD=6c11bbb694f31524dc8b5d3479edc587ddce2eba
-REVIEWED_DIFF_SHA256=5e87b8144cdf8b4a972988fffa43e75192b00d2517580265034793e6edddacd5
-REVIEWED_DIFF_BYTES=173144
-REVIEWED_DIFF_LINES=4329
-BASE=3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c
-BASE64_ARTIFACT=/opt/cursor/artifacts/RICK_ITEM9_SLICE1_REPAIR2_COMPLETE_DIFF__6c11bbb694f3.b64
-```
+Procedure (binding repair):
 
-Previous bindings (`ef3267a…` / `1275ded1…` and earlier Repair-1 tips) are **superseded**.
-Content-only tip `c9e7658…` / `b11d37d1…` is superseded by this COMPLETE tip (includes durable handoff).
+1. Push handoff-only correction (this file): remove stale self-referential `FINAL_*` claims.
+2. Freeze the branch — **no further commits**.
+3. `git fetch` the remote PR branch; take exact `REMOTE_HEAD`.
+4. `git diff --binary --full-index 3bf0ac94389bf51f6293bdfbeef81e18f9c8b12c...REMOTE_HEAD`
+5. Report `COMPLETE_DIFF_SHA256` / bytes / lines and Base64 artifact from that exact byte stream.
+6. Independent Base64 decode must match reported SHA256 / bytes / lines.
+
+Previous in-file claims (`6c11bbb…` / `5e87b814…`, `ef3267a…` / `1275ded1…`, and earlier tips) are **not** authoritative COMPLETE binds.
 
 ```
 HANDOFF FILE: rick/reviews/control-center/RICK_HANDOFF__control-center__searchable-evidence-browser__slice1-repair-2__2026-09-29T19-56-56Z.md
 HUMAN ATTENTION REQUIRED: YES
-CURRENT STAGE: control-center / Roadmap #9 Slice-1 / REPAIR_2 PASS awaiting Supervisor rebind
-NEXT ACTION: OpenAI Supervisor review on NEW COMPLETE head+diff; human merge decision — MERGED=NO
+CURRENT STAGE: control-center / Roadmap #9 Slice-1 / REPAIR_2 binding repair — await external COMPLETE bind after freeze
+NEXT ACTION: After freeze, Supervisor reviews COMPLETE BASE...REMOTE_HEAD artifact; human merge decision — MERGED=NO
 ```
