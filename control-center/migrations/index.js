@@ -573,6 +573,26 @@ export const migrations = [
     up(db) {
       // Roadmap #10 Slice-1 — USER/OPS metadata + active USER pointer.
       // Additive only. Never rename cc_chat_primary. Never rewrite messages.
+      // Synthetic fixtures may jump from schema_migrations=8 without v4 tables —
+      // create the base chat_threads shape before ALTER/backfill.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_threads (
+          thread_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          message_id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          content TEXT NOT NULL,
+          meta_json TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_thread
+          ON chat_messages (thread_id, created_at);
+      `);
+
       for (const [col, typ] of [
         ["status", "TEXT"],
         ["thread_kind", "TEXT"],
