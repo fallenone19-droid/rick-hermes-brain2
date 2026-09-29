@@ -154,6 +154,17 @@ import {
   runChatSessionOpenDiagnostics,
   CHAT_SESSION_OPEN_ROUTE_KIND,
 } from "./lib/chat-session-open-diagnostics.js";
+import {
+  performNewChat,
+  listUserThreads,
+  resolveActiveUserThread,
+  resolveCallerTenantBindKey,
+  chatTenantIsolationMode,
+  CHAT_THREAD_WALLS,
+  CHAT_THREAD_TENANT_MISMATCH,
+  CHAT_THREAD_ARCHIVED_READONLY,
+  CHAT_THREAD_OPS_PROTECTED,
+} from "./lib/chat-threads.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
 import { syncProvider } from "./lib/provider-sync.js";
@@ -398,11 +409,24 @@ function homePage(req, res) {
 }
 
 function chatPage(req, res, flash) {
+  const tenantOpts = {
+    tenantContext: c5Context(req),
+    allowLegacyUnbound: c5AllowLegacy(req),
+  };
+  const bind = resolveCallerTenantBindKey(tenantOpts);
+  const active = resolveActiveUserThread(bind);
+  const sessions = listUserThreads(bind);
   page(
     req,
     res,
     "Chat with Rick",
-    chatWithRickPageHtml({ csrf: getCsrf(req), flash }),
+    chatWithRickPageHtml({
+      csrf: getCsrf(req),
+      flash,
+      activeThreadId: active.thread_id,
+      sessions,
+      tenantIsolationMode: chatTenantIsolationMode(bind),
+    }),
   );
 }
 
@@ -1290,12 +1314,77 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Roadmap #10 Slice-1 — New Chat (archive + mint + active pointer). Atomic.
+  if (p === "/api/chat/new" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    // Never trust client threadId / tenant_bind_key.
+    void body.threadId;
+    void body.thread_id;
+    void body.tenant_bind_key;
+    void body.tenantBindKey;
+    try {
+      const result = performNewChat({
+        tenantOpts: {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
+        auditOpts: {
+          actor: "michael",
+          ip: clientIp(req),
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
+      });
+      const bind = resolveCallerTenantBindKey({
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      send(res, 200, {
+        ok: true,
+        noop: !!result.noop,
+        reason: result.reason || null,
+        threadId: result.threadId,
+        archivedThreadId: result.archivedThreadId,
+        createdThreadId: result.createdThreadId,
+        sessions: listUserThreads(bind),
+        tenantIsolationMode: chatTenantIsolationMode(bind),
+        walls: CHAT_THREAD_WALLS,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+      });
+    } catch (e) {
+      const code = e && e.code;
+      const status =
+        code === CHAT_THREAD_TENANT_MISMATCH
+          ? 403
+          : code === CHAT_THREAD_ARCHIVED_READONLY ||
+              code === CHAT_THREAD_OPS_PROTECTED
+            ? 409
+            : 500;
+      send(res, status, {
+        ok: false,
+        error: sanitizeCcErrorMessage(e, c5Opts(req).tenantId),
+        errorCode: code || "CHAT_NEW_CHAT_FAILED",
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+      });
+    }
+    return;
+  }
+
   // Async Rick Chat lifecycle — durable request identity + idempotent claim.
   // Renderer may request a send; authority/sensitivity/diagnostics/actions stay server-side.
   if (p === "/api/chat" && method === "POST") {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
+    // SECURITY: ignore client threadId / tenant bind forge attempts.
+    void body.threadId;
+    void body.thread_id;
+    void body.tenant_bind_key;
+    void body.tenantBindKey;
     const idCheck = validateClientRequestId(body.clientRequestId);
     if (!idCheck.ok) {
       send(res, 400, {
@@ -1311,6 +1400,7 @@ const server = http.createServer(async (req, res) => {
       const result = await sendRickChat({
         message: body.message,
         clientRequestId: idCheck.id,
+        // threadId intentionally omitted — server resolves ACTIVE USER only
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1452,14 +1542,20 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
     try {
+      void body.threadId;
+      void body.thread_id;
       const result = await runChatSessionOpenDiagnostics({
         force: body && body.force === true,
+        tenantOpts: {
+          tenantContext: c5Context(req),
+          allowLegacyUnbound: c5AllowLegacy(req),
+        },
       });
       writeAudit({
         actor: "michael",
         action: "CHAT_SESSION_OPEN_DIAGNOSTICS",
-        target: result.reply?.message_id || "session-open",
-        detail: `${result.skipped ? "skipped" : result.ok ? "ran" : "error"}|${result.routeKind || CHAT_SESSION_OPEN_ROUTE_KIND}`,
+        target: result.reply?.message_id || result.opsThreadId || "session-open",
+        detail: `${result.skipped ? "skipped" : result.ok ? "ran" : "error"}|${result.routeKind || CHAT_SESSION_OPEN_ROUTE_KIND}|ops=${result.opsThreadId || "cc_chat_ops"}`,
         ip: clientIp(req),
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
@@ -1477,6 +1573,8 @@ const server = http.createServer(async (req, res) => {
         reply: serializeChatMessage(result.reply),
         localDiagnostics: !!result.localDiagnostics,
         sessionOpen: true,
+        opsThreadId: result.opsThreadId || "cc_chat_ops",
+        userThreadMutated: false,
         stage2aExecuted: false,
         writeOrRepair: false,
         arbitraryShell: false,

@@ -189,12 +189,28 @@ describe("Chat session-open Stage 1 auto-probe", () => {
     assert.match(result.reply.content, /OBSERVED CANONICAL_HEAD/);
     assert.match(result.reply.content, new RegExp(head.slice(0, 7), "i"));
     assert.match(result.reply.content, /OBSERVED WORKTREE_STATE|WORKTREE_STATE/);
-    const msgs = listChatMessages();
-    assert.ok(msgs.some((m) => m.role === "assistant" && /OBSERVED/.test(m.content)));
-    const meta = JSON.parse(msgs[msgs.length - 1].meta_json);
+    // Decision 3: diagnostics land on OPS thread, not ACTIVE USER transcript.
+    const opsId = result.opsThreadId || "cc_chat_ops";
+    const opsMsgs = listChatMessages(opsId);
+    assert.ok(
+      opsMsgs.some((m) => m.role === "assistant" && /OBSERVED/.test(m.content)),
+    );
+    const meta = JSON.parse(opsMsgs[opsMsgs.length - 1].meta_json);
     assert.equal(meta.sessionOpenDiagnostics, true);
     assert.equal(meta.localDiagnostics, true);
     assert.equal(meta.grantsAuthority, false);
+    const userMsgs = listChatMessages();
+    assert.equal(
+      userMsgs.filter((m) => {
+        try {
+          return JSON.parse(m.meta_json || "{}").sessionOpenDiagnostics;
+        } catch {
+          return false;
+        }
+      }).length,
+      0,
+      "session-open must not write into ACTIVE USER thread",
+    );
   });
 
   it("C: genuine ldiag_* evidence via audit path", async () => {

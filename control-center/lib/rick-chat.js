@@ -84,6 +84,15 @@ import {
   tryBeginChatRequestExecution,
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
+import {
+  CHAT_THREADS_SCHEMA_VERSION,
+  LEGACY_PRIMARY_THREAD_ID,
+  assertThreadWritable,
+  ensureLegacyPrimaryUserThread,
+  resolveActiveUserThread,
+  resolveCallerTenantBindKey,
+  resolveOrCreateOpsThread,
+} from "./chat-threads.js";
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
@@ -120,7 +129,8 @@ export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
 export const RICK_PROVIDER_HISTORY_LIMIT = 24;
 
 const CLOUD_BASE = "https://ollama.com/v1";
-const DEFAULT_THREAD = "cc_chat_primary";
+/** @deprecated use LEGACY_PRIMARY_THREAD_ID / resolveActiveUserThread — kept for string equality in older tests */
+const DEFAULT_THREAD = LEGACY_PRIMARY_THREAD_ID;
 
 /** User-visible timeout vs connection failure (no secrets / no stack). */
 export function providerFetchFailureReply(err) {
@@ -147,6 +157,14 @@ function ensureChatRequestSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {
     throw new Error(
       `CHAT_REQUEST_SCHEMA_REQUIRED: need migration v${CHAT_REQUEST_SCHEMA_VERSION}`,
+    );
+  }
+}
+
+function ensureChatThreadsSchema() {
+  if (getSchemaVersion() < CHAT_THREADS_SCHEMA_VERSION) {
+    throw new Error(
+      `CHAT_THREADS_SCHEMA_REQUIRED: need migration v${CHAT_THREADS_SCHEMA_VERSION}`,
     );
   }
 }
@@ -250,18 +268,17 @@ export function chatConnectionStatus() {
   };
 }
 
+/**
+ * Ensure legacy primary USER thread + active pointer recovery.
+ * Prefer resolveActiveUserThread for send paths.
+ */
 export function getOrCreatePrimaryThread() {
   ensureSchema();
-  const db = getDbInternal();
-  const existing = db
-    .prepare("SELECT * FROM chat_threads WHERE thread_id = ?")
-    .get(DEFAULT_THREAD);
-  if (existing) return existing;
-  const now = new Date().toISOString();
-  db.prepare(
-    "INSERT INTO chat_threads (thread_id, created_at, updated_at) VALUES (?, ?, ?)",
-  ).run(DEFAULT_THREAD, now, now);
-  return db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").get(DEFAULT_THREAD);
+  ensureChatThreadsSchema();
+  const bind = resolveCallerTenantBindKey({});
+  ensureLegacyPrimaryUserThread(bind);
+  resolveOrCreateOpsThread(bind);
+  return resolveActiveUserThread(bind);
 }
 
 /**
@@ -274,8 +291,17 @@ export function getOrCreatePrimaryThread() {
  * @param {string} [threadId]
  * @param {number} [limit]
  */
-export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
+export function listChatMessages(threadId, limit = 80) {
   ensureSchema();
+  let tid = threadId;
+  if (tid == null || tid === "") {
+    // Default: authorized ACTIVE USER thread (never OPS).
+    if (getSchemaVersion() >= CHAT_THREADS_SCHEMA_VERSION) {
+      tid = resolveActiveUserThread(resolveCallerTenantBindKey({})).thread_id;
+    } else {
+      tid = DEFAULT_THREAD;
+    }
+  }
   const newestFirst = getDbInternal()
     .prepare(
       `SELECT * FROM chat_messages
@@ -283,7 +309,7 @@ export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
        ORDER BY created_at DESC, message_id DESC
        LIMIT ?`,
     )
-    .all(threadId, limit);
+    .all(tid, limit);
   // Chronological within the newest window (oldest → newest).
   return newestFirst.slice().reverse();
 }
@@ -336,7 +362,20 @@ export function buildProviderChatHistory(
   return ensureCurrentUserMessageFinal(history, currentUserText);
 }
 
-function insertMessage(threadId, role, content, meta = null) {
+function insertMessage(threadId, role, content, meta = null, writeOpts = {}) {
+  if (getSchemaVersion() >= CHAT_THREADS_SCHEMA_VERSION) {
+    // Assistant rows may finish Item #6 work on a thread archived by New Chat mid-flight.
+    // New user/Send rows on ARCHIVED always fail closed (Decision 2).
+    const allowArchivedCompletion =
+      writeOpts.allowArchivedCompletion === true ||
+      (writeOpts.allowArchivedCompletion !== false && role === "assistant");
+    assertThreadWritable(threadId, {
+      allowOps: writeOpts.allowOps === true,
+      allowArchivedCompletion,
+      callerBindKey: writeOpts.callerBindKey,
+      role,
+    });
+  }
   const id = newId("cc_msg");
   const now = new Date().toISOString();
   getDbInternal()
@@ -353,10 +392,18 @@ function insertMessage(threadId, role, content, meta = null) {
     .get(id);
 }
 
-/** Exported for trusted session-open diagnostics (same persist path as sendRickChat). */
-export function insertChatMessage(threadId, role, content, meta = null) {
+/**
+ * Persist a chat message. ARCHIVED USER threads reject writes.
+ * OPS inserts require opts.allowOps === true (server session-open only).
+ * @param {string} threadId
+ * @param {string} role
+ * @param {string} content
+ * @param {object|null} [meta]
+ * @param {{ allowOps?: boolean, callerBindKey?: string }} [writeOpts]
+ */
+export function insertChatMessage(threadId, role, content, meta = null, writeOpts = {}) {
   ensureSchema();
-  return insertMessage(threadId, role, content, meta);
+  return insertMessage(threadId, role, content, meta, writeOpts);
 }
 
 function fmtMoney(v) {
@@ -813,9 +860,13 @@ export async function sendRickChat(opts) {
   }
   clientRequestId = idCheck.id;
 
-  const thread = getOrCreatePrimaryThread();
-  const threadId = opts.threadId || thread.thread_id;
-  const tenantBindKey = tenantBindKeyFromOpts(opts.tenantOpts || {});
+  ensureChatThreadsSchema();
+  const tenantBindKey = resolveCallerTenantBindKey(opts.tenantOpts || {});
+  // SECURITY: never trust client-supplied threadId as write-target authorization.
+  // opts.threadId is ignored for send paths (latent footgun closed).
+  const thread = resolveActiveUserThread(tenantBindKey);
+  const threadId = thread.thread_id;
+  void opts.threadId; // explicitly discarded — do not select write target
   const messageBindHash = computeMessageBindHash({
     threadId,
     message: text,
@@ -827,7 +878,10 @@ export async function sendRickChat(opts) {
     threadId,
     messageBindHash,
     tenantBindKey,
-    insertUserMessage: () => insertMessage(threadId, "user", text),
+    insertUserMessage: () =>
+      insertMessage(threadId, "user", text, null, {
+        callerBindKey: tenantBindKey,
+      }),
   });
 
   if (claim.bindConflict) {

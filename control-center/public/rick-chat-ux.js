@@ -27,7 +27,10 @@
   const sessionOpenEndpoint =
     form.getAttribute("data-rick-chat-session-open") ||
     "/api/chat/session-open";
+  const newChatEndpoint =
+    form.getAttribute("data-rick-chat-new") || "/api/chat/new";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
+  let newChatInFlight = false;
   const Life =
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
@@ -562,34 +565,20 @@
           void _e2;
         }
 
-        if (!data || data.skipped) return;
-        const reply = data.reply;
-        if (!reply || !reply.content) return;
-        if (
-          reply.messageId &&
-          thread.querySelector(
-            '[data-message-id="' + reply.messageId + '"]',
-          )
-        ) {
-          return;
-        }
-        appendBubble({
-          role: "assistant",
-          content: reply.content,
-          messageId: reply.messageId,
-          createdAt: reply.createdAt,
-          error: data.ok === false,
-        });
-        stickToBottom = true;
-        scrollThreadToLatest(true);
+        // Decision 3: OPS diagnostics must not appear in the USER chat transcript.
+        // Evidence remains on server OPS thread + audit; UI only records once-fire.
         if (typeof console !== "undefined" && console.info) {
           console.info("[rick-chat-ux]", {
-            SESSION_OPEN_DIAGNOSTICS: data.skipped
-              ? "skipped"
-              : data.ok === false
-                ? "error"
-                : "ran",
-            routeKind: data.routeKind || null,
+            SESSION_OPEN_DIAGNOSTICS: !data
+              ? "error"
+              : data.skipped
+                ? "skipped"
+                : data.ok === false
+                  ? "error"
+                  : "ran",
+            routeKind: data && data.routeKind ? data.routeKind : null,
+            opsThreadId: data && data.opsThreadId ? data.opsThreadId : null,
+            userThreadMutated: false,
             stage2aExecuted: false,
           });
         }
@@ -875,4 +864,75 @@
         scrollThreadToLatest(true);
       });
   });
+
+  /**
+   * Roadmap #10 Slice-1 — New Chat.
+   * Server archives non-empty ACTIVE USER thread + mints new thread atomically.
+   * Empty fresh thread → no-op. Roadmap #11 media/file attach remains forbidden.
+   */
+  function runNewChat() {
+    if (newChatInFlight || inFlight) return;
+    const csrf = csrfInput.value;
+    if (!csrf) return;
+    newChatInFlight = true;
+    setBusy(true);
+    fetch(newChatEndpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ csrf: csrf }),
+    })
+      .then(async function (res) {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          void _e;
+          data = null;
+        }
+        if (!res.ok || !data || data.ok === false) {
+          appendBubble({
+            role: "assistant",
+            content:
+              (data && data.error) ||
+              "New Chat failed. Previous conversation was not deleted.",
+            error: true,
+          });
+          return;
+        }
+        // Clear active request observation — do not reuse clientRequestId across threads.
+        clearActiveIdentity();
+        if (data.noop) {
+          if (composerStatus) {
+            composerStatus.hidden = false;
+            composerStatus.textContent = "Already a fresh chat";
+          }
+          return;
+        }
+        // Reload so Sessions rail + empty active transcript match server pointer.
+        window.location.reload();
+      })
+      .catch(function () {
+        appendBubble({
+          role: "assistant",
+          content: "Network error starting New Chat. History was not deleted.",
+          error: true,
+        });
+      })
+      .finally(function () {
+        newChatInFlight = false;
+        setBusy(false);
+      });
+  }
+
+  const newBtns = document.querySelectorAll("[data-rick-chat-new]");
+  for (let i = 0; i < newBtns.length; i++) {
+    newBtns[i].addEventListener("click", function (ev) {
+      ev.preventDefault();
+      runNewChat();
+    });
+  }
 })();

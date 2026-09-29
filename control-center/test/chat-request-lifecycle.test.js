@@ -1244,14 +1244,17 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   });
 
   // ─── T29 walls / session-open / provenance / approvals / BOG / shell / tests=0 ─
-  it("T29: session-open unchanged; provenance/approvals/BOG/shell walls; tests=0 non-PASS", () => {
+  it("T29: session-open + New Chat allowed; attachments still forbidden; provenance/approvals/BOG/shell walls", () => {
     const ux = fs.readFileSync(
       path.join(ROOT, "public/rick-chat-ux.js"),
       "utf8",
     );
     assert.match(ux, /session-open/);
     assert.match(ux, /rick\.cc\.chatSessionOpenDiag\.v1/);
-    assert.doesNotMatch(ux, /New Chat|attachment|image upload/i);
+    // Roadmap #10 Slice-1: New Chat is allowed; #11 attachments remain forbidden.
+    assert.match(ux, /\/api\/chat\/new|data-rick-chat-new/);
+    assert.doesNotMatch(ux, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(ux, /<input[^>]+accept=["']image/i);
 
     const life = fs.readFileSync(
       path.join(ROOT, "lib/chat-request-lifecycle.js"),
