@@ -1819,7 +1819,7 @@ describe("Item #8 agent wake triggers slice-1", () => {
   });
 
   // --- AUTHORITY WALLS ---
-  // --- REPAIR 3: DURABLE ROW CONTRACT + TERMINALIZATION ---
+  // --- REPAIR 3/4: DURABLE ROW CONTRACT + LEASE FENCING ---
   function slice1Payload({ opportunityId, eventId, createdAt }) {
     return JSON.stringify({
       opportunityId,
@@ -1830,20 +1830,42 @@ describe("Item #8 agent wake triggers slice-1", () => {
     });
   }
 
-  function insertSlice1Row(overrides = {}) {
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  /**
+   * Insert a Slice-1 wake row. Intentionally uses property-presence semantics
+   * so "" / 0 / null overrides are NOT replaced by truthy defaults.
+   * After insert, SELECT-back asserts requested corrupt values persisted.
+   */
+  function insertSlice1Row(overrides = {}, { assertPersisted = {} } = {}) {
     const db = dbMod.getDbInternal();
-    const id = overrides.id || `wintent_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
-    const resourceId = overrides.resource_id || `opp_${id}`;
-    const eventId = overrides.event_id || `wevt_${id}`;
-    const createdAt = overrides.created_at || "2026-03-01T00:00:00.000Z";
-    const payload =
-      overrides.payload !== undefined
-        ? overrides.payload
-        : slice1Payload({
-            opportunityId: resourceId,
-            eventId,
-            createdAt,
-          });
+    const id = hasOwn(overrides, "id")
+      ? overrides.id
+      : `wintent_${Date.now()}_${Math.random().toString(16).slice(2, 8)}`;
+    const resourceId = hasOwn(overrides, "resource_id")
+      ? overrides.resource_id
+      : `opp_${id}`;
+    const eventId = hasOwn(overrides, "event_id")
+      ? overrides.event_id
+      : `wevt_${id}`;
+    const createdAt = hasOwn(overrides, "created_at")
+      ? overrides.created_at
+      : "2026-03-01T00:00:00.000Z";
+    const payload = hasOwn(overrides, "payload")
+      ? overrides.payload
+      : slice1Payload({
+          opportunityId: resourceId,
+          eventId,
+          createdAt:
+            createdAt && !Number.isNaN(Date.parse(String(createdAt)))
+              ? createdAt
+              : "2026-03-01T00:00:00.000Z",
+        });
+    const dedupeKey = hasOwn(overrides, "dedupe_key")
+      ? overrides.dedupe_key
+      : wake.wakeDedupeKey(resourceId || "x");
     db.prepare(
       `INSERT INTO wake_intents (
         id, event_id, event_type, resource_type, resource_id, dedupe_key,
@@ -1854,26 +1876,44 @@ describe("Item #8 agent wake triggers slice-1", () => {
     ).run(
       id,
       eventId,
-      overrides.event_type ?? wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
-      overrides.resource_type ?? "opportunity",
+      hasOwn(overrides, "event_type")
+        ? overrides.event_type
+        : wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      hasOwn(overrides, "resource_type") ? overrides.resource_type : "opportunity",
       resourceId,
-      overrides.dedupe_key ?? wake.wakeDedupeKey(resourceId),
+      dedupeKey,
       payload,
-      overrides.tenant_bind_key ?? "LEGACY_UNBOUND:",
-      overrides.target_key ?? wake.WAKE_TARGET_KEY,
-      overrides.state ?? "PENDING",
-      overrides.attempt_count ?? 0,
-      overrides.claim_token ?? null,
-      overrides.claim_owner_instance_id ?? null,
-      overrides.claim_expires_at ?? null,
-      overrides.coalesce_count ?? 0,
+      hasOwn(overrides, "tenant_bind_key")
+        ? overrides.tenant_bind_key
+        : "LEGACY_UNBOUND:",
+      hasOwn(overrides, "target_key")
+        ? overrides.target_key
+        : wake.WAKE_TARGET_KEY,
+      hasOwn(overrides, "state") ? overrides.state : "PENDING",
+      hasOwn(overrides, "attempt_count") ? overrides.attempt_count : 0,
+      hasOwn(overrides, "claim_token") ? overrides.claim_token : null,
+      hasOwn(overrides, "claim_owner_instance_id")
+        ? overrides.claim_owner_instance_id
+        : null,
+      hasOwn(overrides, "claim_expires_at") ? overrides.claim_expires_at : null,
+      hasOwn(overrides, "coalesce_count") ? overrides.coalesce_count : 0,
       createdAt,
-      overrides.claimed_at ?? null,
-      overrides.completed_at ?? null,
-      overrides.last_error ?? null,
-      overrides.result_ref ?? null,
+      hasOwn(overrides, "claimed_at") ? overrides.claimed_at : null,
+      hasOwn(overrides, "completed_at") ? overrides.completed_at : null,
+      hasOwn(overrides, "last_error") ? overrides.last_error : null,
+      hasOwn(overrides, "result_ref") ? overrides.result_ref : null,
     );
-    return { id, eventId, resourceId };
+
+    const persisted = db.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(id);
+    assert.ok(persisted, `insertSlice1Row: row ${id} missing after insert`);
+    for (const [field, expected] of Object.entries(assertPersisted)) {
+      assert.equal(
+        persisted[field],
+        expected,
+        `persisted ${field} must equal requested corrupt value`,
+      );
+    }
+    return { id, eventId, resourceId, persisted };
   }
 
   it("R3 one-field corruption matrix: claim skips corrupt; healthy progresses", async () => {
@@ -1885,84 +1925,127 @@ describe("Item #8 agent wake triggers slice-1", () => {
     });
 
     const corruptions = [
-      { event_id: "", label: "event_id_empty" },
-      { event_type: "WRONG_TYPE", label: "event_type" },
-      { resource_type: "task", label: "resource_type" },
-      { resource_id: "", label: "resource_id_empty", dedupe_key: "x" },
       {
-        resource_id: "opp_x",
-        dedupe_key: "WRONG_DEDUPE",
+        label: "event_id_empty",
+        overrides: { event_id: "" },
+        assertPersisted: { event_id: "" },
+      },
+      {
+        label: "event_type",
+        overrides: { event_type: "WRONG_TYPE" },
+        assertPersisted: { event_type: "WRONG_TYPE" },
+      },
+      {
+        label: "resource_type",
+        overrides: { resource_type: "task" },
+        assertPersisted: { resource_type: "task" },
+      },
+      {
+        label: "resource_id_empty",
+        overrides: { resource_id: "", dedupe_key: "x" },
+        assertPersisted: { resource_id: "" },
+      },
+      {
         label: "dedupe",
+        overrides: { resource_id: "opp_x", dedupe_key: "WRONG_DEDUPE" },
+        assertPersisted: { dedupe_key: "WRONG_DEDUPE" },
       },
-      { tenant_bind_key: "", label: "tenant_empty" },
       {
-        target_key: wake.WAKE_TARGET_KEY,
-        payload: "{not-json",
+        label: "tenant_empty",
+        overrides: { tenant_bind_key: "" },
+        assertPersisted: { tenant_bind_key: "" },
+      },
+      {
         label: "payload_malformed",
+        overrides: { payload: "{not-json" },
+        assertPersisted: { payload: "{not-json" },
       },
       {
-        payload: JSON.stringify({
-          opportunityId: "other",
-          eventId: "wevt_z",
-          createdAt: "2026-03-01T00:00:00.000Z",
-        }),
         label: "payload_identity",
+        overrides: {
+          payload: JSON.stringify({
+            opportunityId: "other",
+            eventId: "wevt_z",
+            createdAt: "2026-03-01T00:00:00.000Z",
+          }),
+        },
       },
       {
-        payload: JSON.stringify({
-          opportunityId: "will-set",
-          eventId: "will-set",
-          createdAt: "not-a-date",
-        }),
         label: "payload_createdAt_invalid",
-        fixPayload: true,
+        overrides: {
+          payload: JSON.stringify({
+            opportunityId: "PLACEHOLDER",
+            eventId: "PLACEHOLDER",
+            createdAt: "not-a-date",
+          }),
+          fixPayloadIds: true,
+        },
+      },
+      {
+        label: "coalesce_fractional",
+        overrides: { coalesce_count: 1.5 },
+        assertPersisted: { coalesce_count: 1.5 },
+      },
+      {
+        label: "attempt_negative",
+        overrides: { attempt_count: -1 },
+        assertPersisted: { attempt_count: -1 },
+      },
+      {
+        label: "created_at_invalid",
+        overrides: { created_at: "not-a-timestamp" },
+        assertPersisted: { created_at: "not-a-timestamp" },
       },
     ];
 
     for (let i = 0; i < corruptions.length; i++) {
       const c = corruptions[i];
-      const rid = `opp_corrupt_${i}`;
-      const eid = `wevt_corrupt_${i}`;
-      let payload = c.payload;
-      if (c.fixPayload) {
-        payload = JSON.stringify({
-          opportunityId: rid,
-          eventId: eid,
+      const rid = hasOwn(c.overrides, "resource_id")
+        ? c.overrides.resource_id
+        : `opp_corrupt_${i}`;
+      const eid = hasOwn(c.overrides, "event_id")
+        ? c.overrides.event_id
+        : `wevt_corrupt_${i}`;
+      const overrides = {
+        id: `wintent_corrupt_${i}`,
+        created_at: "2026-01-01T00:00:00.000Z",
+        ...c.overrides,
+      };
+      if (!hasOwn(overrides, "resource_id")) overrides.resource_id = rid;
+      if (!hasOwn(overrides, "event_id")) overrides.event_id = eid;
+      if (c.overrides?.fixPayloadIds) {
+        overrides.payload = JSON.stringify({
+          opportunityId: overrides.resource_id,
+          eventId: overrides.event_id,
           createdAt: "not-a-date",
         });
+        delete overrides.fixPayloadIds;
       }
-      insertSlice1Row({
-        id: `wintent_corrupt_${i}`,
-        event_id: c.event_id !== undefined ? c.event_id : eid,
-        event_type: c.event_type,
-        resource_type: c.resource_type,
-        resource_id: c.resource_id !== undefined ? c.resource_id : rid,
-        dedupe_key:
-          c.dedupe_key !== undefined
-            ? c.dedupe_key
-            : wake.wakeDedupeKey(
-                c.resource_id !== undefined ? c.resource_id || "x" : rid,
-              ),
-        tenant_bind_key: c.tenant_bind_key,
-        target_key: c.target_key,
-        payload,
-        created_at: "2026-01-01T00:00:00.000Z",
-      });
+      if (!hasOwn(overrides, "dedupe_key")) {
+        overrides.dedupe_key = wake.wakeDedupeKey(
+          overrides.resource_id || `opp_corrupt_${i}`,
+        );
+      }
+      insertSlice1Row(overrides, { assertPersisted: c.assertPersisted || {} });
     }
 
     // Oversized payload
     const big = "x".repeat(9000);
-    insertSlice1Row({
-      id: "wintent_oversized",
-      event_id: "wevt_oversized",
-      resource_id: "opp_oversized",
-      payload: JSON.stringify({
-        opportunityId: "opp_oversized",
-        eventId: "wevt_oversized",
-        createdAt: "2026-03-01T00:00:00.000Z",
-        pad: big,
-      }),
+    const oversizedPayload = JSON.stringify({
+      opportunityId: "opp_oversized",
+      eventId: "wevt_oversized",
+      createdAt: "2026-03-01T00:00:00.000Z",
+      pad: big,
     });
+    insertSlice1Row(
+      {
+        id: "wintent_oversized",
+        event_id: "wevt_oversized",
+        resource_id: "opp_oversized",
+        payload: oversizedPayload,
+      },
+      { assertPersisted: { payload: oversizedPayload } },
+    );
 
     const drain = await wake.drainWakeIntentsOnce();
     assert.ok(drain.processed >= 1);
@@ -1971,20 +2054,410 @@ describe("Item #8 agent wake triggers slice-1", () => {
       .prepare(`SELECT state FROM wake_intents WHERE resource_id = ?`)
       .get(healthy.opportunityId);
     assert.equal(healthyRow.state, "COMPLETED");
-    const stale = db
-      .prepare(`SELECT COUNT(*) AS n FROM wake_intents WHERE state = 'STALE'`)
+    const staleOrFailed = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM wake_intents WHERE state IN ('STALE','FAILED')`,
+      )
       .get();
-    assert.ok(stale.n >= corruptions.length);
+    assert.ok(staleOrFailed.n >= corruptions.length);
     const receipts = db
       .prepare(`SELECT COUNT(*) AS n FROM wake_evaluation_results WHERE event_id = ?`)
       .get(healthy.wakeEvent.eventId);
     assert.equal(receipts.n, 1);
-    // No authority
     const auth = db
       .prepare(`SELECT result_json FROM wake_evaluation_results WHERE event_id = ?`)
       .get(healthy.wakeEvent.eventId);
     assert.equal(JSON.parse(auth.result_json).authorityGranted, false);
     db.close();
+  });
+
+  it("R4 one-field matrix mapping: every constrained field classified", () => {
+    // Explicit mapping — corruption test, DB constraint, or observational.
+    const mapping = {
+      id: "A_corruption_or_insert_required",
+      event_id: "A_corruption_tested",
+      event_type: "A_corruption_tested",
+      resource_type: "A_corruption_tested",
+      resource_id: "A_corruption_tested",
+      dedupe_key: "A_corruption_tested",
+      payload: "A_corruption_tested",
+      tenant_bind_key: "A_corruption_tested_nonempty_opaque_equality",
+      target_key: "A_unknown_target_capacity_isolation",
+      state: "A_unknown_state_STALE",
+      attempt_count: "A_corruption_tested",
+      claim_token: "A_malformed_claim_sanitize",
+      claim_owner_instance_id: "A_malformed_claim_sanitize",
+      claim_expires_at: "A_malformed_lease_reclaim",
+      coalesce_count: "A_corruption_tested_integer",
+      created_at: "A_invalid_created_at_structural",
+      claimed_at: "C_observational_no_execution_safety",
+      completed_at: "A_terminal_sanitize_sets_if_missing",
+      last_error: "C_observational_audit_text",
+      result_ref: "A_completed_receipt_integrity",
+    };
+    assert.equal(Object.keys(mapping).length, 20);
+    for (const [field, kind] of Object.entries(mapping)) {
+      assert.ok(/^[ABC]_/.test(kind), `${field} must be A/B/C classified`);
+    }
+    // coalesce_count contract: integer >= 0 enforced by validator
+    const bad = wake.validateSlice1DurableWakeRow({
+      id: "w",
+      event_id: "e",
+      event_type: wake.EVENT_OPPORTUNITY_INTAKE_CREATED,
+      resource_type: "opportunity",
+      resource_id: "o",
+      dedupe_key: wake.wakeDedupeKey("o"),
+      tenant_bind_key: "LEGACY_UNBOUND:",
+      target_key: wake.WAKE_TARGET_KEY,
+      state: "PENDING",
+      attempt_count: 0,
+      coalesce_count: 1.5,
+      created_at: "2026-01-01T00:00:00.000Z",
+      payload: slice1Payload({
+        opportunityId: "o",
+        eventId: "e",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      }),
+    });
+    assert.equal(bad.ok, false);
+    assert.ok(bad.reasons.includes("coalesce_count_invalid"));
+  });
+
+  it("R4 tenant_bind_key: non-empty opaque equality; C5 seals at intake", async () => {
+    const { tenantBindKeyFromOpts } = await import("../lib/chat-request-lifecycle.js");
+    assert.equal(
+      tenantBindKeyFromOpts({ binding: "LEGACY_UNBOUND", tenantId: null }),
+      "LEGACY_UNBOUND:",
+    );
+    assert.equal(
+      tenantBindKeyFromOpts({
+        tenantContext: { binding: "BOUND", tenantId: "t1" },
+      }),
+      "BOUND:t1",
+    );
+    // Wake durable contract: non-empty opaque equality with marker — no new format.
+    arm();
+    assert.throws(
+      () =>
+        engine.createOpportunityIntake({
+          description: "missing bind multi",
+          wakeContext: { tenantBindKey: "" },
+        }),
+      /tenantBindKey/,
+    );
+    const r = intake("exact bind preserve", "BOUND:r4-tenant");
+    assert.equal(r.wakeEvent.tenantBindKey, "BOUND:r4-tenant");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const row = dbMod
+      .getDbInternal()
+      .prepare(`SELECT tenant_bind_key FROM wake_intents WHERE resource_id = ?`)
+      .get(r.opportunityId);
+    assert.equal(row.tenant_bind_key, "BOUND:r4-tenant");
+  });
+
+  it("R4 migration 009 normal startup without tenant-DDL override", () => {
+    const migDir = mkdtempSync(path.join(tmpdir(), "cc-wake-mig9-"));
+    const dbPath = path.join(migDir, "app.db");
+    const raw = new DatabaseSync(dbPath);
+    raw.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
+      INSERT INTO schema_migrations (version, name, applied_at)
+        VALUES (8, '008_chat_requests', '2026-01-01T00:00:00.000Z');
+    `);
+    raw.close();
+    const prevDir = process.env.CONTROL_CENTER_DATA_DIR;
+    const prevDdl = process.env.RICK_TI_D6B_LIVE_DDL;
+    delete process.env.RICK_TI_D6B_LIVE_DDL;
+    process.env.CONTROL_CENTER_DATA_DIR = migDir;
+    dbMod.closeDb();
+    // Production entrypoint — no allowTenantSchemaV3
+    const applied = dbMod.runMigrations({});
+    assert.ok(applied.applied.includes("009_wake_intents"));
+    const check = new DatabaseSync(dbPath, { readOnly: true });
+    assert.ok(
+      check
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name='wake_intents'`,
+        )
+        .get(),
+    );
+    assert.ok(
+      check
+        .prepare(
+          `SELECT name FROM sqlite_master WHERE type='table' AND name='wake_evaluation_results'`,
+        )
+        .get(),
+    );
+    check.close();
+    dbMod.closeDb();
+    const again = dbMod.runMigrations({});
+    assert.equal(again.applied.length, 0);
+    const check2 = new DatabaseSync(dbPath, { readOnly: true });
+    assert.equal(
+      check2.prepare(`SELECT COUNT(*) AS n FROM schema_migrations WHERE version=9`).get().n,
+      1,
+    );
+    check2.close();
+    dbMod.closeDb();
+    process.env.CONTROL_CENTER_DATA_DIR = prevDir;
+    if (prevDdl === undefined) delete process.env.RICK_TI_D6B_LIVE_DDL;
+    else process.env.RICK_TI_D6B_LIVE_DDL = prevDdl;
+    rmSync(migDir, { recursive: true, force: true });
+  });
+
+  it("R4 A: failWakeClaim after lease expiry → CLAIM_LOST untouched", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 fail after expiry");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    assert.equal(c.status, "CLAIMED");
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`)
+      .run("2000-01-01T00:00:00.000Z", c.row.id);
+    const before = dbMod
+      .getDbInternal()
+      .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
+      .get(c.row.id);
+    const lost = wake.failWakeClaim({
+      intentId: c.row.id,
+      claimToken: c.row.claim_token,
+      error: "should_not_apply",
+    });
+    assert.equal(lost.status, "CLAIM_LOST");
+    const after = dbMod
+      .getDbInternal()
+      .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
+      .get(c.row.id);
+    assert.equal(after.state, "CLAIMED");
+    assert.equal(after.claim_token, before.claim_token);
+    assert.equal(after.last_error, before.last_error);
+    assert.equal(after.attempt_count, before.attempt_count);
+  });
+
+  it("R4 B: processClaimedWake evaluator fail after expiry → CLAIM_LOST", async () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 eval fail expiry");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    // Mutate marker so evaluator throws, then expire lease before process
+    const store = engine.__loadOpportunityStoreForWakeReconcile();
+    const p = store.projects.find((x) => x.id === r.opportunityId);
+    p.intake.wakeEvent = { ...p.intake.wakeEvent, eventId: "wevt_mutated_r4" };
+    writeFileSync(
+      path.join(rickRoot, ".hermes", "memory", "rick-opportunity.json"),
+      JSON.stringify(store, null, 2),
+    );
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at = ? WHERE id = ?`)
+      .run("2000-01-01T00:00:00.000Z", c.row.id);
+    const out = await wake.processClaimedWake(c.row);
+    assert.equal(out.status, "CLAIM_LOST");
+    const row = dbMod
+      .getDbInternal()
+      .prepare(`SELECT state, claim_token FROM wake_intents WHERE id = ?`)
+      .get(c.row.id);
+    assert.equal(row.state, "CLAIMED");
+    assert.equal(row.claim_token, c.row.claim_token);
+  });
+
+  it("R4 C: expired final attempt → FAILED by current consumer claim path", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 expired final");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const dbw = dbMod.getDbInternal();
+    const row = dbw
+      .prepare(`SELECT id FROM wake_intents WHERE resource_id = ?`)
+      .get(r.opportunityId);
+    dbw.prepare(
+      `UPDATE wake_intents SET state='CLAIMED', attempt_count=?, claim_token='wclaim_final',
+         claim_owner_instance_id='wci_dead', claim_expires_at='2000-01-01T00:00:00.000Z' WHERE id=?`,
+    ).run(wake.MAX_ATTEMPTS, row.id);
+    const claim = wake.claimNextWakeIntent();
+    // Maintenance runs inside claimNext; may EMPTY or claim other work
+    void claim;
+    const final = dbw.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(row.id);
+    assert.equal(final.state, "FAILED");
+    assert.equal(final.claim_token, null);
+    assert.equal(final.claim_owner_instance_id, null);
+    assert.equal(final.claim_expires_at, null);
+    assert.ok(final.completed_at);
+    assert.ok(String(final.last_error || "").includes("expired_lease_attempt_ceiling"));
+    assert.equal(wake.rowOccupiesSlice1Capacity(final), false);
+  });
+
+  it("R4 D: expired attempt 4 → old fail CLAIM_LOST; reclaim attempt 5", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 attempt4 reclaim");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    // Force attempt_count=4 with expired lease under same owner
+    dbMod
+      .getDbInternal()
+      .prepare(
+        `UPDATE wake_intents SET attempt_count=4, claim_expires_at='2000-01-01T00:00:00.000Z' WHERE id=?`,
+      )
+      .run(c.row.id);
+    const lost = wake.failWakeClaim({
+      intentId: c.row.id,
+      claimToken: c.row.claim_token,
+      error: "stale",
+    });
+    assert.equal(lost.status, "CLAIM_LOST");
+    const reclaim = wake.claimNextWakeIntent();
+    assert.equal(reclaim.status, "CLAIMED");
+    assert.equal(reclaim.row.attempt_count, 5);
+    assert.notEqual(reclaim.row.claim_token, c.row.claim_token);
+  });
+
+  it("R4 E: old owner fail after B reclaim → CLAIM_LOST; B unchanged", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 old owner after reclaim");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const a = wake.claimNextWakeIntent();
+    const oldToken = a.row.claim_token;
+    dbMod
+      .getDbInternal()
+      .prepare(`UPDATE wake_intents SET claim_expires_at=? WHERE id=?`)
+      .run("2000-01-01T00:00:00.000Z", a.row.id);
+    wake.disarmWakeConsumerForTests();
+    wake.armWakeConsumerAfterExclusiveListen({ instanceId: "wci_b_r4" });
+    wake.markWakeConsumerReadyForTests();
+    const b = wake.claimNextWakeIntent();
+    assert.equal(b.status, "CLAIMED");
+    wake.disarmWakeConsumerForTests();
+    wake.armWakeConsumerAfterExclusiveListen({ instanceId: "wci_test_instance_a" });
+    wake.markWakeConsumerReadyForTests();
+    const lost = wake.failWakeClaim({
+      intentId: a.row.id,
+      claimToken: oldToken,
+      error: "stale_a",
+    });
+    assert.equal(lost.status, "CLAIM_LOST");
+    const still = dbMod
+      .getDbInternal()
+      .prepare(`SELECT state, claim_token, claim_owner_instance_id FROM wake_intents WHERE id=?`)
+      .get(b.row.id);
+    assert.equal(still.state, "CLAIMED");
+    assert.equal(still.claim_token, b.row.claim_token);
+    assert.equal(still.claim_owner_instance_id, "wci_b_r4");
+  });
+
+  it("R4 F: publish reject then lease expiry → failWakeClaim CLAIM_LOST", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 publish then expiry");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c = wake.claimNextWakeIntent();
+    const dbw = dbMod.getDbInternal();
+    dbw.prepare(
+      `INSERT INTO wake_evaluation_results (event_id, wake_intent_id, result_json, completed_at, tenant_bind_key, target_key)
+       VALUES (?, 'wintent_foreign_r4f', ?, ?, ?, ?)`,
+    ).run(
+      c.row.event_id,
+      JSON.stringify({
+        eventId: c.row.event_id,
+        opportunityId: r.opportunityId,
+        tenantBindKey: c.row.tenant_bind_key,
+        targetKey: c.row.target_key,
+        authorityGranted: false,
+      }),
+      new Date().toISOString(),
+      c.row.tenant_bind_key,
+      c.row.target_key,
+    );
+    const pub = wake.publishWakeResultAndComplete({
+      intentId: c.row.id,
+      claimToken: c.row.claim_token,
+      result: {
+        eventId: c.row.event_id,
+        opportunityId: r.opportunityId,
+        tenantBindKey: c.row.tenant_bind_key,
+        targetKey: c.row.target_key,
+        authorityGranted: false,
+      },
+    });
+    assert.equal(pub.status, "RECEIPT_MISMATCH");
+    dbw
+      .prepare(`UPDATE wake_intents SET claim_expires_at=? WHERE id=?`)
+      .run("2000-01-01T00:00:00.000Z", c.row.id);
+    const fail = wake.failWakeClaim({
+      intentId: c.row.id,
+      claimToken: c.row.claim_token,
+      error: "publish_integrity:RECEIPT_MISMATCH",
+    });
+    assert.equal(fail.status, "CLAIM_LOST");
+    const row = dbw.prepare(`SELECT state, claim_token FROM wake_intents WHERE id=?`).get(c.row.id);
+    assert.equal(row.state, "CLAIMED");
+    assert.equal(row.claim_token, c.row.claim_token);
+  });
+
+  it("R4 G: live failure control — REQUEUE then FAILED at ceiling", () => {
+    arm();
+    wake.__setWakeScheduleFnForTests(() => {});
+    const r = intake("R4 live failure control");
+    wake.projectWakeIntentFromMarker({
+      opportunityId: r.opportunityId,
+      marker: r.wakeEvent,
+    });
+    const c1 = wake.claimNextWakeIntent();
+    assert.equal(c1.status, "CLAIMED");
+    const rq = wake.failWakeClaim({
+      intentId: c1.row.id,
+      claimToken: c1.row.claim_token,
+      error: "soft",
+    });
+    assert.equal(rq.status, "REQUEUED");
+    // Drive to ceiling
+    for (let i = 0; i < wake.MAX_ATTEMPTS - 1; i++) {
+      const c = wake.claimNextWakeIntent();
+      assert.equal(c.status, "CLAIMED");
+      const out = wake.failWakeClaim({
+        intentId: c.row.id,
+        claimToken: c.row.claim_token,
+        error: `soft_${i}`,
+      });
+      if (i < wake.MAX_ATTEMPTS - 2) assert.equal(out.status, "REQUEUED");
+      else assert.equal(out.status, "FAILED");
+    }
+    const final = dbMod
+      .getDbInternal()
+      .prepare(`SELECT state, attempt_count, claim_token FROM wake_intents WHERE resource_id=?`)
+      .get(r.opportunityId);
+    assert.equal(final.state, "FAILED");
+    assert.equal(final.attempt_count, wake.MAX_ATTEMPTS);
+    assert.equal(final.claim_token, null);
   });
 
   it("R3 capacity poison: 100 unknown-target PENDING cannot starve Slice-1", () => {

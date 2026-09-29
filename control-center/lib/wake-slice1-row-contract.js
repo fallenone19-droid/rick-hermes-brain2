@@ -147,7 +147,11 @@ export function validateSlice1DurableWakeRow(row, opts = {}) {
   }
 
   const coalesce = Number(row.coalesce_count);
-  if (!Number.isFinite(coalesce) || coalesce < 0) {
+  if (
+    !Number.isFinite(coalesce) ||
+    !Number.isInteger(coalesce) ||
+    coalesce < 0
+  ) {
     pushReason(reasons, "coalesce_count_invalid");
   }
 

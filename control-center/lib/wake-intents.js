@@ -464,9 +464,14 @@ export function isValidLeaseExpiry(expiresAt) {
   return !Number.isNaN(Date.parse(s));
 }
 
-function isLeaseExpired(row, now = Date.now()) {
+/**
+ * Lease expiry boundary (frozen):
+ *   leaseExpiry <= now  → expired
+ *   leaseExpiry >  now  → live
+ */
+export function isLeaseExpired(row, now = Date.now()) {
   if (!isValidLeaseExpiry(row?.claim_expires_at)) return true;
-  return Date.parse(String(row.claim_expires_at)) < now;
+  return Date.parse(String(row.claim_expires_at)) <= now;
 }
 
 function hasClaimOwnershipFields(row) {
@@ -480,13 +485,78 @@ function hasClaimOwnershipFields(row) {
 
 /**
  * A CLAIMED row occupies MAX_ACTIVE only with valid token, owner, and
- * parseable non-expired lease. Malformed expiry text must not hold the slot.
+ * strictly live lease (expiry > now).
  */
 export function isActiveNonExpiredClaim(row, now = Date.now()) {
   if (!row || String(row.state) !== WAKE_STATES.CLAIMED) return false;
   if (!hasClaimOwnershipFields(row)) return false;
   if (!isValidLeaseExpiry(row.claim_expires_at)) return false;
-  return Date.parse(String(row.claim_expires_at)) >= now;
+  return Date.parse(String(row.claim_expires_at)) > now;
+}
+
+/**
+ * LIVE_CLAIM_OWNERSHIP — one canonical predicate for every worker-owned mutation
+ * (publish, fail, integrity terminalization, evaluator-error fail).
+ *
+ * Requires ALL of:
+ *   state == CLAIMED
+ *   claim_token matches
+ *   claim_owner_instance_id matches current consumer
+ *   claim_expires_at parseable and strictly live (expiry > now)
+ *
+ * Expired / malformed lease → not live → CLAIM_LOST (caller must not mutate).
+ *
+ * NOT used by startup orphan recovery — that is a different authority boundary
+ * (exclusive canonical listen ownership reclaiming a prior process instance).
+ */
+export function hasLiveClaimOwnership(
+  row,
+  { claimToken, ownerInstanceId = consumerInstanceId, now = Date.now() } = {},
+) {
+  if (!row) return false;
+  if (String(row.state) !== WAKE_STATES.CLAIMED) return false;
+  if (String(row.claim_token) !== String(claimToken)) return false;
+  if (String(row.claim_owner_instance_id) !== String(ownerInstanceId)) {
+    return false;
+  }
+  if (!isValidLeaseExpiry(row.claim_expires_at)) return false;
+  return Date.parse(String(row.claim_expires_at)) > now;
+}
+
+/**
+ * Current-consumer claim maintenance: CLAIMED + expired/invalid lease +
+ * attempt_count >= MAX_ATTEMPTS → FAILED (frees capacity; no restart required).
+ * Must NOT be performed by the expired worker (they get CLAIM_LOST).
+ */
+function terminalizeExpiredAttemptCeilingRows(db, nowMs, nowIsoStr) {
+  const claimed = db
+    .prepare(
+      `SELECT * FROM wake_intents WHERE state = 'CLAIMED' AND target_key = ?`,
+    )
+    .all(WAKE_TARGET_KEY);
+  let n = 0;
+  for (const row of claimed) {
+    if (Number(row.attempt_count) < MAX_ATTEMPTS) continue;
+    if (isActiveNonExpiredClaim(row, nowMs)) continue;
+    db.prepare(
+      `UPDATE wake_intents SET
+         state = 'FAILED',
+         completed_at = ?,
+         last_error = ?,
+         claim_token = NULL,
+         claim_owner_instance_id = NULL,
+         claim_expires_at = NULL
+       WHERE id = ? AND state = 'CLAIMED'`,
+    ).run(nowIsoStr, "expired_lease_attempt_ceiling", row.id);
+    n += 1;
+    auditWake("WAKE_FAILED", row.id, {
+      reason: "expired_lease_attempt_ceiling",
+      attemptCount: row.attempt_count,
+      terminal: true,
+      by: "current_consumer_claim_maintenance",
+    });
+  }
+  return n;
 }
 
 /**
@@ -509,6 +579,14 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
 
   db.exec("BEGIN IMMEDIATE");
   try {
+    // Current-consumer maintenance: free expired final-attempt CLAIMED rows
+    // before capacity / active-slot / candidate selection.
+    const expiredCeiling = terminalizeExpiredAttemptCeilingRows(
+      db,
+      now,
+      nowIsoStr,
+    );
+
     const claimedRows = db
       .prepare(
         `SELECT * FROM wake_intents
@@ -521,7 +599,10 @@ export function claimNextWakeIntent({ touchedIds = new Set() } = {}) {
     }
     if (activeCount >= MAX_ACTIVE) {
       db.exec("COMMIT");
-      return { status: "ACTIVE_SLOT_HELD" };
+      return {
+        status: "ACTIVE_SLOT_HELD",
+        expiredCeilingTerminalized: expiredCeiling,
+      };
     }
 
     const candidates = db
@@ -662,7 +743,8 @@ export function publishWakeResultAndComplete({
   result,
 }) {
   const db = getDbInternal();
-  const now = nowIso();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   const resultJson = JSON.stringify(result);
 
   db.exec("BEGIN IMMEDIATE");
@@ -671,18 +753,14 @@ export function publishWakeResultAndComplete({
       .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
       .get(intentId);
     if (
-      !row ||
-      row.state !== "CLAIMED" ||
-      String(row.claim_token) !== String(claimToken) ||
-      String(row.claim_owner_instance_id) !== String(consumerInstanceId)
+      !hasLiveClaimOwnership(row, {
+        claimToken,
+        ownerInstanceId: consumerInstanceId,
+        now: nowMs,
+      })
     ) {
       db.exec("ROLLBACK");
-      auditWake("WAKE_CLAIM_LOST", intentId, { phase: "publish_verify" });
-      return { status: "CLAIM_LOST" };
-    }
-    if (isLeaseExpired(row)) {
-      db.exec("ROLLBACK");
-      auditWake("WAKE_CLAIM_LOST", intentId, { phase: "lease_expired" });
+      auditWake("WAKE_CLAIM_LOST", intentId, { phase: "publish_live_claim" });
       return { status: "CLAIM_LOST" };
     }
     if (String(result.eventId ?? "") !== String(row.event_id)) {
@@ -824,10 +902,12 @@ export function publishWakeResultAndComplete({
 
 /**
  * Soft fail: release to PENDING or FAILED at ceiling.
+ * LIVE_CLAIM_OWNERSHIP required — expired lease → CLAIM_LOST, no mutation.
  */
 export function failWakeClaim({ intentId, claimToken, error }) {
   const db = getDbInternal();
-  const now = nowIso();
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   const msg = String(error?.message || error || "wake_eval_failed").slice(0, 500);
 
   db.exec("BEGIN IMMEDIATE");
@@ -836,12 +916,17 @@ export function failWakeClaim({ intentId, claimToken, error }) {
       .prepare(`SELECT * FROM wake_intents WHERE id = ?`)
       .get(intentId);
     if (
-      !row ||
-      row.state !== "CLAIMED" ||
-      String(row.claim_token) !== String(claimToken) ||
-      String(row.claim_owner_instance_id) !== String(consumerInstanceId)
+      !hasLiveClaimOwnership(row, {
+        claimToken,
+        ownerInstanceId: consumerInstanceId,
+        now: nowMs,
+      })
     ) {
       db.exec("ROLLBACK");
+      auditWake("WAKE_CLAIM_LOST", intentId, {
+        phase: "fail_live_claim",
+        error: msg.slice(0, 200),
+      });
       return { status: "CLAIM_LOST" };
     }
 
@@ -1682,7 +1767,8 @@ export function sanitizeCorruptDurableWakesOnce() {
         }
       }
 
-      // Terminal claim-metadata cleanup invariant for COMPLETED/FAILED/STALE.
+      // Terminal claim-metadata cleanup + completed_at invariant for
+      // COMPLETED/FAILED/STALE (machine timestamps — not producer identity).
       const live = String(
         db.prepare(`SELECT state FROM wake_intents WHERE id = ?`).get(row.id)
           ?.state || row.state,
@@ -1693,20 +1779,24 @@ export function sanitizeCorruptDurableWakesOnce() {
         live === "STALE"
       ) {
         const cur = db.prepare(`SELECT * FROM wake_intents WHERE id = ?`).get(row.id);
-        if (
-          cur &&
-          (cur.claim_token != null ||
+        if (cur) {
+          const needClaimClear =
+            cur.claim_token != null ||
             cur.claim_owner_instance_id != null ||
-            cur.claim_expires_at != null)
-        ) {
-          db.prepare(
-            `UPDATE wake_intents SET
-               claim_token = NULL,
-               claim_owner_instance_id = NULL,
-               claim_expires_at = NULL
-             WHERE id = ?`,
-          ).run(row.id);
-          terminalClaimCleared += 1;
+            cur.claim_expires_at != null;
+          const needCompletedAt =
+            cur.completed_at == null || String(cur.completed_at).trim() === "";
+          if (needClaimClear || needCompletedAt) {
+            db.prepare(
+              `UPDATE wake_intents SET
+                 claim_token = NULL,
+                 claim_owner_instance_id = NULL,
+                 claim_expires_at = NULL,
+                 completed_at = COALESCE(NULLIF(TRIM(completed_at), ''), ?)
+               WHERE id = ?`,
+            ).run(now, row.id);
+            if (needClaimClear) terminalClaimCleared += 1;
+          }
         }
       }
     }
