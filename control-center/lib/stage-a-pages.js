@@ -812,6 +812,7 @@ export function systemHubPageHtml() {
     ["/system/sync", "Sync & Repair"],
     ["/runtime-sync", "Runtime / Health"],
     ["/logs", "Logs"],
+    ["/evidence", "Evidence"],
     ["/settings", "Settings"],
     ["/recovery", "Recovery"],
     ["/perimeter", "Security / Perimeter"],

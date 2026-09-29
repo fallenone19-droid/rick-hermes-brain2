@@ -117,6 +117,16 @@ import {
   opportunityDetailPageHtml,
 } from "./lib/stage-a-pages.js";
 import {
+  listEvidence,
+  getEvidence,
+  parseEvidenceFilters,
+  SOURCE_TYPES,
+} from "./lib/evidence-browser.js";
+import {
+  evidenceListPageHtml,
+  evidenceDetailPageHtml,
+} from "./lib/evidence-browser-pages.js";
+import {
   multiAiPageHtml,
   multiAiAgentDetailHtml,
   multiAiRunDetailHtml,
@@ -426,6 +436,35 @@ function activityPage(req, res) {
       },
     }),
   );
+}
+
+/** Roadmap #9 Slice-1 — GET-only Evidence Browser list. */
+function evidenceListPage(req, res) {
+  const u = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+  const raw = Object.fromEntries(u.searchParams.entries());
+  const filters = parseEvidenceFilters(raw);
+  const listResult = listEvidence(filters, c5Opts(req));
+  page(req, res, "Evidence", evidenceListPageHtml({ listResult, filters }));
+}
+
+/** Roadmap #9 Slice-1 — GET-only Evidence Browser detail. */
+function evidenceDetailPage(req, res, sourceType, id) {
+  const detailResult = getEvidence(sourceType, id, c5Opts(req));
+  const status = detailResult.notFound ? 404 : 200;
+  const body = evidenceDetailPageHtml({
+    detailResult,
+    sourceType,
+    id,
+  });
+  const layoutHtml = layout({
+    title: "Evidence detail",
+    body,
+    csrf: getCsrf(req),
+    authed: isBrowserAuthed(req),
+    flash: "",
+    pathName: `/evidence/${sourceType}/${id}`,
+  });
+  send(res, status, layoutHtml);
 }
 
 function incomePage(req, res, flash) {
@@ -1678,6 +1717,35 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/activity" && method === "GET") return activityPage(req, res);
+
+  // Roadmap #9 Slice-1 — Searchable Evidence Browser (GET-only)
+  if (p === "/evidence" || p.startsWith("/evidence/")) {
+    if (method !== "GET") {
+      send(
+        res,
+        405,
+        "Evidence Browser is read-only — mutation methods not allowed",
+      );
+      return;
+    }
+    if (p === "/evidence") {
+      return evidenceListPage(req, res);
+    }
+    const rest = p.slice("/evidence/".length);
+    const parts = rest.split("/").filter(Boolean);
+    if (parts.length >= 2) {
+      const sourceType = decodeURIComponent(parts[0] || "");
+      const id = decodeURIComponent(parts.slice(1).join("/") || "");
+      if (!SOURCE_TYPES.includes(sourceType)) {
+        send(res, 404, "Unknown evidence source type");
+        return;
+      }
+      return evidenceDetailPage(req, res, sourceType, id);
+    }
+    send(res, 404, "Not found");
+    return;
+  }
+
   if (p === "/export" && method === "GET") {
     try {
       const kind = String(url.searchParams.get("kind") || "income_summary");
