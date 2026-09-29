@@ -54,6 +54,7 @@ import {
   bindCcRequestTenant,
   buildLoginTenantContext,
   sanitizeCcErrorMessage,
+  isCcMultiTenantEnforced,
 } from "./lib/c5-tenant-context.js";
 import {
   loadDevelopmentSnapshot,
@@ -165,6 +166,11 @@ import {
   createTaskFromOpportunity,
   setOpportunityDisposition,
 } from "./lib/opportunity-engine.js";
+import {
+  projectIntakeWakeAndRequestDrain,
+  armWakeConsumerAfterExclusiveListen,
+  runWakeStartupRecovery,
+} from "./lib/wake-intents.js";
 
 loadEnvFile();
 runMigrations();
@@ -1710,6 +1716,12 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
     try {
+      const tenantBindKey = tenantBindKeyFromOpts(c5Opts(req));
+      if (isCcMultiTenantEnforced()) {
+        if (!tenantBindKey.startsWith("BOUND:") || tenantBindKey === "BOUND:") {
+          throw new Error("WAKE_TENANT_BIND_REQUIRED:MULTI_TENANT_ENFORCEMENT");
+        }
+      }
       const result = createOpportunityIntake({
         description: body.description,
         title: body.title,
@@ -1717,18 +1729,52 @@ const server = http.createServer(async (req, res) => {
         notes: body.notes,
         category: body.category || body.lane,
         priority: body.priority,
+        wakeContext: { tenantBindKey },
       });
       writeAudit({
         actor: "michael",
         action: "OPPORTUNITY_INTAKE",
         target: result.opportunityId,
         detail: result.created
-          ? `created=1 disposition=${result.disposition}`
+          ? `created=1 disposition=${result.disposition} wake=${result.wakeEvent ? 1 : 0}`
           : `duplicate=1 rejected=${result.rejected ? 1 : 0} parked=${result.parked ? 1 : 0}`,
         ip: clientIp(req),
         tenantContext: c5Context(req),
         allowLegacyUnbound: c5AllowLegacy(req),
       });
+      if (result.created && result.wakeEvent) {
+        try {
+          writeAudit({
+            actor: "system",
+            action: "WAKE_MARKER_WRITTEN",
+            target: result.opportunityId,
+            detail: JSON.stringify({
+              eventId: result.wakeEvent.eventId,
+              eventType: result.wakeEvent.eventType,
+              targetKey: result.wakeEvent.targetKey,
+              tenantBindKey: result.wakeEvent.tenantBindKey,
+            }),
+            ip: clientIp(req),
+            tenantContext: c5Context(req),
+            allowLegacyUnbound: c5AllowLegacy(req),
+          });
+        } catch {
+          /* marker audit best-effort; opportunity already durable */
+        }
+        try {
+          projectIntakeWakeAndRequestDrain(result);
+        } catch (projErr) {
+          writeAudit({
+            actor: "system",
+            action: "WAKE_DELIVERY_DEGRADED",
+            target: result.opportunityId,
+            detail: String(projErr?.message || projErr).slice(0, 400),
+            ip: clientIp(req),
+            tenantContext: c5Context(req),
+            allowLegacyUnbound: c5AllowLegacy(req),
+          });
+        }
+      }
       const flash = result.created
         ? `Added ${result.opportunityId} to queue (NEW · IDEA_ONLY). Saved for later analysis — no research/agents started.`
         : `Already queued as ${result.opportunityId}${result.rejected ? " (REJECTED — not reopened)" : result.parked ? " (PARKED — not reopened)" : ""}`;
@@ -2460,6 +2506,23 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Rick Control Center Stage 1 http://${HOST}:${PORT}`);
+  // Item #8: arm wake consumer ONLY after exclusive listen ownership.
+  // Ready (drain/claim) stays false until runWakeStartupRecovery finishes
+  // reconcile+orphan — HTTP intake may project+defer drain during that window.
+  try {
+    armWakeConsumerAfterExclusiveListen();
+    runWakeStartupRecovery().catch((err) => {
+      console.error(
+        "wake startup recovery failed:",
+        err && err.message ? err.message : err,
+      );
+    });
+  } catch (err) {
+    console.error(
+      "wake consumer arm failed:",
+      err && err.message ? err.message : err,
+    );
+  }
 });
 
 function shutdown() {
