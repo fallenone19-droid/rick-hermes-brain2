@@ -315,12 +315,28 @@ describe("Roadmap #10 Slice-1 Repair-3 preclaim race (P1–P10)", () => {
     });
     tryBeginChatRequestExecution(getChatRequestByClientId(ra));
 
-    // Pass forged threadId + coordinating id — server still archives trusted ACTIVE only.
+    // Repair-4: forged expectedThreadId fails closed — never selects archive target.
+    assert.throws(
+      () =>
+        performNewChat({
+          tenantBindKey: LEGACY_TENANT_BIND_KEY,
+          coordinatingClientRequestId: ra,
+          threadId: "cc_thr_forged_archive_target",
+          expectedThreadId: "cc_thr_forged_archive_target",
+        }),
+      (e) => e && e.code === CHAT_STALE_THREAD,
+    );
+    assert.equal(
+      resolveActiveUserThread(LEGACY_TENANT_BIND_KEY).thread_id,
+      LEGACY_PRIMARY_THREAD_ID,
+    );
+
+    // Matching expected + forged threadId — server still archives trusted ACTIVE only.
     const neu = performNewChat({
       tenantBindKey: LEGACY_TENANT_BIND_KEY,
       coordinatingClientRequestId: ra,
       threadId: "cc_thr_forged_archive_target",
-      expectedThreadId: "cc_thr_forged_archive_target",
+      expectedThreadId: LEGACY_PRIMARY_THREAD_ID,
     });
     assert.equal(neu.archivedThreadId, LEGACY_PRIMARY_THREAD_ID);
     assert.notEqual(neu.archivedThreadId, "cc_thr_forged_archive_target");
@@ -522,12 +538,14 @@ describe("Roadmap #10 Slice-1 Repair-3 detached capacity (C1–C7)", () => {
       },
       removeItem() {},
     };
-    const cap = Life.decideDetachCapacityForNewChat({
-      storage: broken,
+    // Repair-4: soft probe removed from capacity count gate; staging proves
+    // the actual detached JSON can be persisted before /api/chat/new.
+    const staged = Life.stageDetachedObservationBeforeNewChat(broken, {
       active: { clientRequestId: creq("c6"), state: "RUNNING" },
+      displayedThreadId: "thr_a",
     });
-    assert.equal(cap.allow, false);
-    assert.equal(cap.code, Life.CHAT_DETACHED_OBS_STORAGE_FAILED);
+    assert.equal(staged.ok, false);
+    assert.equal(staged.code, Life.CHAT_DETACHED_OBS_STORAGE_FAILED);
 
     // No nonterminal active → may proceed even if storage broken.
     const ok = Life.decideDetachCapacityForNewChat({
