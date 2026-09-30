@@ -8,14 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import {
-  withTestServer,
+import {withTestServer,
   httpRequest,
   login,
   extractCsrf,
   tempDataDir,
-  cleanupDir,
-} from "./helpers.js";
+  cleanupDir, extractActiveThreadId } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -104,6 +102,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     const { cookie } = await login(base);
     const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
     const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
     assert.ok(csrf);
     return { cookie, csrf };
   }
@@ -264,7 +263,10 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
               "content-type": "application/json",
               Accept: "application/json",
             },
-            body: JSON.stringify({ csrf, message: "hello rick" }),
+            body: JSON.stringify({
+          csrf,
+          expectedThreadId,
+          message: "hello rick" }),
           });
           break;
         } catch (e) {

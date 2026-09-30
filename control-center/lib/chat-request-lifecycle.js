@@ -71,6 +71,12 @@ export const CHAT_ACTIVE_THREAD_CHANGED = "ACTIVE_THREAD_CHANGED";
  * Retriable — do not archive/create yet; do not mint a second request.
  */
 export const CHAT_REQUEST_NOT_ACCEPTED_YET = "CHAT_REQUEST_NOT_ACCEPTED_YET";
+/**
+ * User-facing send/New Chat omitted compare-only expectedThreadId while
+ * multi-thread schema is active. Fail closed — omission must not disable
+ * concurrency protection.
+ */
+export const CHAT_EXPECTED_THREAD_REQUIRED = "CHAT_EXPECTED_THREAD_REQUIRED";
 
 function ensureLifecycleSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {

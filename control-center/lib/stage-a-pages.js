@@ -284,6 +284,7 @@ export function chatWithRickPageHtml(opts = {}) {
         data-rick-chat-new="/api/chat/new"
       >
         <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>
         <label class="sr-only" for="chat-input">Message</label>
         <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
         <div class="chat-composer-actions">

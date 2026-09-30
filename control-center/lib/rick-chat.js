@@ -65,6 +65,7 @@ import {
 } from "./llm-provenance-guard.js";
 import {
   CHAT_ACTIVE_THREAD_CHANGED,
+  CHAT_EXPECTED_THREAD_REQUIRED,
   CHAT_REQUEST_BIND_CONFLICT,
   CHAT_REQUEST_SCHEMA_VERSION,
   CHAT_STALE_THREAD,
@@ -88,7 +89,11 @@ import {
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
 
-export { CHAT_STALE_THREAD, CHAT_ACTIVE_THREAD_CHANGED };
+export {
+  CHAT_STALE_THREAD,
+  CHAT_ACTIVE_THREAD_CHANGED,
+  CHAT_EXPECTED_THREAD_REQUIRED,
+};
 
 /**
  * Test-only barrier: invoked AFTER expectedThreadId compare, BEFORE durable
@@ -931,12 +936,24 @@ export async function sendRickChat(opts) {
   const threadId = thread.thread_id;
   void opts.threadId; // explicitly discarded — do not select write target
 
-  // Repair-3: expectedThreadId is COMPARE-ONLY precondition — never selects
-  // the write target. Mismatch → fail BEFORE claim / user insert / route / tools.
+  // Repair-3/4: expectedThreadId is COMPARE-ONLY precondition — never selects
+  // the write target. User-facing multi-thread sends REQUIRE it (omission must
+  // not silently disable concurrency protection). Internal/test callers omit
+  // userFacingSend / requireExpectedThreadId.
   const expectedRaw =
     opts.expectedThreadId != null && String(opts.expectedThreadId).trim()
       ? String(opts.expectedThreadId).trim()
       : null;
+  const requireExpected =
+    opts.requireExpectedThreadId === true || opts.userFacingSend === true;
+  if (requireExpected && !expectedRaw) {
+    const err = new Error(CHAT_EXPECTED_THREAD_REQUIRED);
+    err.code = CHAT_EXPECTED_THREAD_REQUIRED;
+    err.errorCode = CHAT_EXPECTED_THREAD_REQUIRED;
+    err.activeThreadId = threadId;
+    err.executed = false;
+    throw err;
+  }
   if (expectedRaw && expectedRaw !== threadId) {
     const err = new Error(CHAT_STALE_THREAD);
     err.code = CHAT_STALE_THREAD;

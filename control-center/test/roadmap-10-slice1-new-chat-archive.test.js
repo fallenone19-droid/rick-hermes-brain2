@@ -59,12 +59,10 @@ import {
 } from "../lib/chat-request-lifecycle.js";
 import { runChatSessionOpenDiagnostics } from "../lib/chat-session-open-diagnostics.js";
 import { chatWithRickPageHtml } from "../lib/stage-a-pages.js";
-import {
-  withTestServer,
+import {withTestServer,
   httpRequest,
   login,
-  extractCsrf,
-} from "./helpers.js";
+  extractCsrf, extractActiveThreadId } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UX_JS = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
@@ -532,6 +530,7 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
       assert.match(page.body, /data-rick-chat-new/);
       assert.doesNotMatch(page.body, /cc_chat_ops/);
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
 
       // Seed a message via API so New Chat is not no-op.
       const creq = `creq_${Date.now().toString(36)}_r10s1`;
@@ -543,6 +542,7 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
         },
         body: JSON.stringify({
           csrf,
+          expectedThreadId,
           message: "seed for new chat",
           clientRequestId: creq,
           threadId: "cc_thr_forged_should_ignore",
@@ -553,6 +553,7 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
 
       const page2 = await httpRequest(base, "GET", "/chat", { headers });
       const csrf2 = extractCsrf(page2.body);
+      const expectedThreadId2 = extractActiveThreadId(page2.body);
       const neu = await httpRequest(base, "POST", "/api/chat/new", {
         headers: {
           cookie,
@@ -561,6 +562,7 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
         },
         body: JSON.stringify({
           csrf: csrf2,
+          expectedThreadId: expectedThreadId2,
           threadId: "cc_thr_forged",
           tenant_bind_key: "BOUND:evil",
         }),
@@ -576,13 +578,17 @@ describe("Roadmap #10 Slice-1 HTTP New Chat", () => {
       // Empty New Chat no-op
       const page3 = await httpRequest(base, "GET", "/chat", { headers });
       const csrf3 = extractCsrf(page3.body);
+      const expectedThreadId3 = extractActiveThreadId(page3.body);
       const noop = await httpRequest(base, "POST", "/api/chat/new", {
         headers: {
           cookie,
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({ csrf: csrf3 }),
+        body: JSON.stringify({
+          csrf: csrf3,
+          expectedThreadId: expectedThreadId3,
+        }),
       });
       assert.equal(noop.status, 200);
       assert.equal(noop.json.noop, true);

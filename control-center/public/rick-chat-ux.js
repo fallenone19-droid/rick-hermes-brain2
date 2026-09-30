@@ -1198,19 +1198,36 @@
 
     const activeSnapshot = snapshotActiveForDetach();
     const storage = sessionStore();
-    // Repair-3 hard capacity: fail closed BEFORE server archive/create.
-    if (Life && Life.decideDetachCapacityForNewChat) {
+    const displayedThreadId = currentActiveThreadId();
+    // Repair-4: stage the ACTUAL detached observation BEFORE server mutation.
+    // Tiny writability probes alone are not sufficient (TOCTOU).
+    let stagingToken = null;
+    if (Life && Life.stageDetachedObservationBeforeNewChat) {
+      const staged = Life.stageDetachedObservationBeforeNewChat(storage, {
+        active: activeSnapshot,
+        displayedThreadId: displayedThreadId || null,
+      });
+      if (!staged.ok) {
+        showDetachedStatusNotice(
+          staged.code === "CHAT_DETACHED_OBS_MALFORMED"
+            ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
+            : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
+              ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
+                ((Life && Life.DETACHED_OBS_MAX) || 16) +
+                "). Wait for them to finish; history was not archived."
+              : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
+        );
+        return;
+      }
+      stagingToken = staged.stagingToken || null;
+    } else if (Life && Life.decideDetachCapacityForNewChat) {
       const cap = Life.decideDetachCapacityForNewChat({
         storage: storage,
         active: activeSnapshot,
       });
       if (!cap.allow) {
         showDetachedStatusNotice(
-          cap.code === "CHAT_DETACHED_OBS_STORAGE_FAILED"
-            ? "Cannot start New Chat — browser storage unavailable while a request is still running. Wait or free storage; history was not archived."
-            : "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
-                ((Life && Life.DETACHED_OBS_MAX) || 16) +
-                "). Wait for them to finish; history was not archived.",
+          "Cannot start New Chat — observation storage cannot preserve running request. History was not archived.",
         );
         return;
       }
@@ -1220,7 +1237,11 @@
     setNewChatButtonsDisabled(true);
     // Do NOT setBusy(true): that would couple New Chat to Send disable/enable
     // and could unlock Send in finally while an Item #6 request is still RUNNING.
-    const body = { csrf: csrf };
+    const body = {
+      csrf: csrf,
+      // Compare-only displayed thread (Repair-4) — never selects archive target.
+      expectedThreadId: displayedThreadId || null,
+    };
     // Coordination hint only — server never lets this select archive target.
     if (activeSnapshot && activeSnapshot.clientRequestId) {
       body.coordinatingClientRequestId = activeSnapshot.clientRequestId;
@@ -1243,11 +1264,26 @@
           void _e;
           data = null;
         }
+        function reconcileStagingOnly() {
+          if (
+            Life &&
+            Life.reconcileStagedDetachedOnNewChatFailure &&
+            activeSnapshot &&
+            activeSnapshot.clientRequestId &&
+            stagingToken
+          ) {
+            Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+              clientRequestId: activeSnapshot.clientRequestId,
+              stagingToken: stagingToken,
+            });
+          }
+        }
         if (
           res.status === 409 &&
           data &&
           data.errorCode === "CHAT_REQUEST_NOT_ACCEPTED_YET"
         ) {
+          reconcileStagingOnly();
           // Retriable: request not durably claimed yet — do NOT archive; do NOT
           // resubmit user message / Stage2A. Retry New Chat shortly.
           showDetachedStatusNotice(
@@ -1267,7 +1303,23 @@
           }
           return;
         }
+        if (
+          res.status === 409 &&
+          data &&
+          (data.errorCode === "CHAT_STALE_THREAD" ||
+            data.errorCode === "ACTIVE_THREAD_CHANGED")
+        ) {
+          reconcileStagingOnly();
+          appendBubble({
+            role: "assistant",
+            content:
+              "CHAT_STALE_THREAD — this tab's chat is out of date. No archive/create. Refresh to sync.",
+            error: true,
+          });
+          return;
+        }
         if (!res.ok || !data || data.ok === false) {
+          reconcileStagingOnly();
           appendBubble({
             role: "assistant",
             content:
@@ -1278,6 +1330,7 @@
           return;
         }
         if (data.noop) {
+          reconcileStagingOnly();
           // Fresh empty thread — keep any active observation as-is.
           if (composerStatus) {
             composerStatus.hidden = false;
@@ -1289,41 +1342,34 @@
         // Snapshot then suppress so settling RA fetch/poll cannot touch B.
         suppressActiveObservation = true;
         const archivedThreadId =
-          data.archivedThreadId || currentActiveThreadId() || null;
-        if (Life && Life.applyNewChatSuccessToClientStorage) {
+          data.archivedThreadId || displayedThreadId || null;
+        if (Life && Life.commitStagedDetachedOnNewChatSuccess) {
+          const applied = Life.commitStagedDetachedOnNewChatSuccess(storage, {
+            active: activeSnapshot,
+            archivedThreadId: archivedThreadId,
+            stagingToken: stagingToken,
+            createdThreadId: data.createdThreadId || data.threadId || null,
+          });
+          if (applied && applied.ok === false) {
+            suppressActiveObservation = false;
+            showDetachedStatusNotice(
+              "New Chat server succeeded but local observation finalize failed — refresh and verify prior request identity.",
+            );
+            return;
+          }
+        } else if (Life && Life.applyNewChatSuccessToClientStorage) {
           const applied = Life.applyNewChatSuccessToClientStorage(storage, {
             active: activeSnapshot,
             archivedThreadId: archivedThreadId,
             createdThreadId: data.createdThreadId || data.threadId || null,
           });
           if (applied && applied.ok === false) {
-            // Should be rare after pre-check; do not clear identity.
             suppressActiveObservation = false;
             showDetachedStatusNotice(
               "New Chat server succeeded but local observation storage failed — refresh and verify prior request identity.",
             );
             return;
           }
-        } else if (
-          activeSnapshot &&
-          activeSnapshot.clientRequestId &&
-          archivedThreadId
-        ) {
-          const up = upsertDetachedObservation({
-            clientRequestId: activeSnapshot.clientRequestId,
-            requestId: activeSnapshot.requestId || null,
-            threadId: archivedThreadId,
-            state: activeSnapshot.state || "RUNNING",
-            pollingStopped: !!activeSnapshot.pollingStopped,
-          });
-          if (!up || up.ok === false) {
-            suppressActiveObservation = false;
-            showDetachedStatusNotice(
-              "Cannot detach prior request observation — identity kept; refresh recommended.",
-            );
-            return;
-          }
-          persistActiveRequest(null);
         } else {
           persistActiveRequest(null);
         }
@@ -1337,6 +1383,18 @@
         window.location.reload();
       })
       .catch(function () {
+        if (
+          Life &&
+          Life.reconcileStagedDetachedOnNewChatFailure &&
+          activeSnapshot &&
+          activeSnapshot.clientRequestId &&
+          stagingToken
+        ) {
+          Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+            clientRequestId: activeSnapshot.clientRequestId,
+            stagingToken: stagingToken,
+          });
+        }
         appendBubble({
           role: "assistant",
           content: "Network error starting New Chat. History was not deleted.",

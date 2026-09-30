@@ -154,6 +154,7 @@ export function layout({
   const chatUxScript =
     pathName === "/chat"
       ? `<script src="/rick-chat-ux-lifecycle.js" defer></script>
+         <script src="/rick-chat-ux-lifecycle-r4.js" defer></script>
          <script src="/rick-chat-ux.js" defer></script>`
       : "";
 

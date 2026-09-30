@@ -152,6 +152,7 @@ import {
   CHAT_STALE_THREAD,
   CHAT_ACTIVE_THREAD_CHANGED,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
+  CHAT_EXPECTED_THREAD_REQUIRED,
 } from "./lib/chat-request-lifecycle.js";
 import {
   runChatSessionOpenDiagnostics,
@@ -1325,9 +1326,13 @@ const server = http.createServer(async (req, res) => {
     // Never trust client threadId / tenant_bind_key as archive/create authority.
     void body.threadId;
     void body.thread_id;
-    void body.expectedThreadId;
     void body.tenant_bind_key;
     void body.tenantBindKey;
+    // Repair-4: expectedThreadId is COMPARE-ONLY (displayed thread); never selects archive.
+    const expectedThreadId =
+      body.expectedThreadId != null && String(body.expectedThreadId).trim()
+        ? String(body.expectedThreadId).trim()
+        : null;
     // Coordination hint only (Repair-3) — never selects which thread to archive.
     const coordinatingClientRequestId =
       body.coordinatingClientRequestId ||
@@ -1335,6 +1340,9 @@ const server = http.createServer(async (req, res) => {
       null;
     try {
       const result = performNewChat({
+        expectedThreadId,
+        requireExpectedThreadId: true,
+        userFacingNewChat: true,
         coordinatingClientRequestId,
         tenantOpts: {
           tenantContext: c5Context(req),
@@ -1366,6 +1374,17 @@ const server = http.createServer(async (req, res) => {
       });
     } catch (e) {
       const code = e && e.code;
+      if (code === CHAT_EXPECTED_THREAD_REQUIRED) {
+        send(res, 400, {
+          ok: false,
+          error: CHAT_EXPECTED_THREAD_REQUIRED,
+          errorCode: CHAT_EXPECTED_THREAD_REQUIRED,
+          retriable: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
       if (code === CHAT_REQUEST_NOT_ACCEPTED_YET) {
         send(res, 409, {
           ok: false,
@@ -1385,6 +1404,8 @@ const server = http.createServer(async (req, res) => {
           error: CHAT_STALE_THREAD,
           errorCode: CHAT_STALE_THREAD,
           aliasCode: CHAT_ACTIVE_THREAD_CHANGED,
+          expectedThreadId: e.expectedThreadId || expectedThreadId || null,
+          activeThreadId: e.activeThreadId || null,
           retriable: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
@@ -1442,6 +1463,8 @@ const server = http.createServer(async (req, res) => {
         clientRequestId: idCheck.id,
         // Compare-only precondition — never write-target authority.
         expectedThreadId,
+        userFacingSend: true,
+        requireExpectedThreadId: true,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1522,6 +1545,17 @@ const server = http.createServer(async (req, res) => {
           aliasCode: CHAT_ACTIVE_THREAD_CHANGED,
           expectedThreadId: e.expectedThreadId || expectedThreadId || null,
           activeThreadId: e.activeThreadId || null,
+          executed: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
+      if (code === CHAT_EXPECTED_THREAD_REQUIRED) {
+        send(res, 400, {
+          ok: false,
+          error: CHAT_EXPECTED_THREAD_REQUIRED,
+          errorCode: CHAT_EXPECTED_THREAD_REQUIRED,
           executed: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
@@ -1760,10 +1794,21 @@ const server = http.createServer(async (req, res) => {
   if (p === "/chat" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
+    // Repair-4: legacy full-page send gets the same compare-only ACTIVE guard.
+    // expectedThreadId NEVER selects write target (body.threadId ignored).
+    void body.threadId;
+    void body.thread_id;
+    const expectedThreadId =
+      body.expectedThreadId != null && String(body.expectedThreadId).trim()
+        ? String(body.expectedThreadId).trim()
+        : null;
     try {
       const result = await sendRickChat({
         message: body.message,
         mintClientRequestIdIfMissing: true,
+        expectedThreadId,
+        userFacingSend: true,
+        requireExpectedThreadId: true,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1799,7 +1844,14 @@ const server = http.createServer(async (req, res) => {
             : "Chat backend error";
       chatPage(req, res, flash);
     } catch (e) {
-      chatPage(req, res, sanitizeCcErrorMessage(e, c5Opts(req).tenantId));
+      const code = e && e.code;
+      const flash =
+        code === CHAT_STALE_THREAD
+          ? "CHAT_STALE_THREAD — active chat changed before this message was accepted. No action was executed."
+          : code === CHAT_EXPECTED_THREAD_REQUIRED
+            ? "CHAT_EXPECTED_THREAD_REQUIRED — missing compare-only thread precondition. No action was executed."
+            : sanitizeCcErrorMessage(e, c5Opts(req).tenantId);
+      chatPage(req, res, flash);
     }
     return;
   }

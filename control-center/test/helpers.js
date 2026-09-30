@@ -51,6 +51,16 @@ export function extractCsrf(html) {
   return m ? m[1] : "";
 }
 
+/** Active USER thread id from chat page (hidden expectedThreadId / data attr). */
+export function extractActiveThreadId(html) {
+  const fromHidden = String(html).match(
+    /name="expectedThreadId"\s+[^>]*value="([^"]*)"|name="expectedThreadId" value="([^"]*)"/,
+  );
+  if (fromHidden) return fromHidden[1] || fromHidden[2] || "";
+  const fromData = String(html).match(/data-active-thread-id="([^"]*)"/);
+  return fromData ? fromData[1] : "";
+}
+
 async function waitForHealth(base, attempts = 40) {
   for (let i = 0; i < attempts; i++) {
     try {

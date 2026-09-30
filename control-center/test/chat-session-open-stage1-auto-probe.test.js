@@ -41,7 +41,7 @@ import {
 } from "../lib/local-diagnostics/audit-log.js";
 import { buildPathConfig } from "../lib/local-diagnostics/index.js";
 import { resetConcurrencyForTests } from "../lib/local-diagnostics/limits.js";
-import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
+import {withTestServer, httpRequest, login, extractCsrf, extractActiveThreadId } from "./helpers.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "../lib/bog-gate-state.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -462,6 +462,7 @@ describe("Chat session-open API + UX wiring", () => {
       assert.equal(page.status, 200);
       assert.match(page.body, /data-rick-chat-session-open="\/api\/chat\/session-open"/);
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       assert.ok(csrf);
 
       // GET /chat alone must not have inserted session-open diagnostics.
@@ -520,6 +521,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf2,
+          expectedThreadId,
           clientRequestId: creqId("ord"),
           message: "what needs approval",
         }),
@@ -539,6 +541,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf3,
+          expectedThreadId,
           clientRequestId: creqId("diag"),
           message:
             "Use only your Stage 1 read-only local diagnostics. Report HEAD. Do not repair.",

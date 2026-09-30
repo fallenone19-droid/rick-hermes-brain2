@@ -19,9 +19,10 @@ export const DETACHED_OBS_MAX = 16;
 export const CHAT_DETACHED_OBS_CAPACITY_FULL = "CHAT_DETACHED_OBS_CAPACITY_FULL";
 export const CHAT_DETACHED_OBS_STORAGE_FAILED =
   "CHAT_DETACHED_OBS_STORAGE_FAILED";
+export const CHAT_DETACHED_OBS_MALFORMED = "CHAT_DETACHED_OBS_MALFORMED";
 
 /** @typedef {{ clientRequestId: string, requestId?: string|null, state?: string|null, pollingStopped?: boolean, updatedAt?: string }} ActiveRequestState */
-/** @typedef {{ clientRequestId: string, requestId?: string|null, threadId: string, state?: string|null, pollingStopped?: boolean, updatedAt?: string }} DetachedObservation */
+/** @typedef {{ clientRequestId: string, requestId?: string|null, threadId: string, state?: string|null, pollingStopped?: boolean, updatedAt?: string, staged?: boolean, stagingToken?: string|null }} DetachedObservation */
 
 /**
  * @param {Storage|null|undefined} storage
@@ -390,22 +391,121 @@ export function buildDetachedObservationFromActive(active, threadId) {
 }
 
 /**
+ * Lenient load for resume/poll after a known-good store.
+ * Prefer inspectDetachedStorageHealth / loadDetachedObservationsStrict when a
+ * nonterminal active request needs safe detachment (Repair-4 TOCTOU).
  * @param {Storage|null|undefined} storage
  * @returns {DetachedObservation[]}
  */
 export function loadDetachedObservations(storage) {
-  if (!storage) return [];
-  try {
-    const raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (o) => o && o.clientRequestId && o.threadId,
-    );
-  } catch {
-    return [];
+  const strict = loadDetachedObservationsStrict(storage);
+  if (!strict.ok) return [];
+  return strict.list;
+}
+
+/**
+ * Strict parse of detached observation storage.
+ * Malformed JSON / non-array / pending-suspect corrupt entries → fail closed.
+ * @param {Storage|null|undefined} storage
+ * @returns {{
+ *   ok: boolean,
+ *   list: DetachedObservation[],
+ *   reason?: string,
+ *   code?: string,
+ *   empty?: boolean,
+ * }}
+ */
+export function loadDetachedObservationsStrict(storage) {
+  if (!storage) {
+    return {
+      ok: false,
+      list: [],
+      reason: "no_storage",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
   }
+  let raw;
+  try {
+    raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
+  } catch {
+    return {
+      ok: false,
+      list: [],
+      reason: "read_failed",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
+  }
+  if (raw == null || raw === "") {
+    return { ok: true, list: [], empty: true };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      ok: false,
+      list: [],
+      reason: "malformed_json",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (!Array.isArray(parsed)) {
+    return {
+      ok: false,
+      list: [],
+      reason: "malformed_not_array",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  const list = [];
+  for (const o of parsed) {
+    if (o == null) {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_null_entry",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (typeof o !== "object") {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_entry_type",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    const hasIdentityBits =
+      o.clientRequestId || o.requestId || o.state || o.threadId;
+    if (hasIdentityBits && (!o.clientRequestId || !o.threadId)) {
+      // Could represent pending work — never silently filter to [].
+      return {
+        ok: false,
+        list: [],
+        reason: "corrupt_pending_suspect",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (!o.clientRequestId || !o.threadId) continue;
+    list.push({
+      clientRequestId: String(o.clientRequestId),
+      requestId: o.requestId ? String(o.requestId) : null,
+      threadId: String(o.threadId),
+      state: o.state ? String(o.state) : null,
+      pollingStopped: !!o.pollingStopped,
+      updatedAt: o.updatedAt ? String(o.updatedAt) : null,
+      staged: !!o.staged,
+      stagingToken: o.stagingToken ? String(o.stagingToken) : null,
+    });
+  }
+  return { ok: true, list };
+}
+
+/**
+ * @param {Storage|null|undefined} storage
+ */
+export function inspectDetachedStorageHealth(storage) {
+  return loadDetachedObservationsStrict(storage);
 }
 
 /**
@@ -435,11 +535,14 @@ export function countNonterminalDetached(list) {
 
 /**
  * Remove proven-terminal detached rows only. Never drops pending/UNKNOWN.
+ * Malformed store: no-op (do not overwrite as []).
  * @param {Storage|null|undefined} storage
  * @returns {DetachedObservation[]}
  */
 export function pruneTerminalDetachedObservations(storage) {
-  const list = loadDetachedObservations(storage);
+  const health = loadDetachedObservationsStrict(storage);
+  if (!health.ok) return [];
+  const list = health.list;
   const kept = list.filter((o) => !isProvenTerminalState(o.state));
   if (kept.length !== list.length) {
     persistDetachedObservations(storage, kept);
@@ -465,7 +568,8 @@ export function probeDetachedStorageWritable(storage) {
 
 /**
  * Decide whether New Chat may proceed when an active nonterminal may need detach.
- * Fail closed BEFORE /api/chat/new when capacity is full or storage unusable.
+ * Fail closed BEFORE /api/chat/new when capacity is full, storage unusable,
+ * or detached store is malformed (Repair-4).
  *
  * @param {{
  *   storage?: Storage|null,
@@ -477,25 +581,35 @@ export function decideDetachCapacityForNewChat(opts = {}) {
   const active = opts.active || null;
   const needsDetach = shouldDetachActiveRequestOnNewChat(active);
   if (!needsDetach) {
+    const health = loadDetachedObservationsStrict(storage);
     return {
       allow: true,
       needsDetach: false,
-      nonterminalCount: countNonterminalDetached(
-        loadDetachedObservations(storage),
-      ),
+      nonterminalCount: health.ok
+        ? countNonterminalDetached(health.list)
+        : 0,
     };
   }
-  if (!storage || !probeDetachedStorageWritable(storage)) {
+  if (!storage) {
     return {
       allow: false,
       needsDetach: true,
       reason: "storage_unavailable",
       code: CHAT_DETACHED_OBS_STORAGE_FAILED,
-      nonterminalCount: countNonterminalDetached(
-        loadDetachedObservations(storage),
-      ),
+      nonterminalCount: 0,
     };
   }
+  const health = loadDetachedObservationsStrict(storage);
+  if (!health.ok) {
+    return {
+      allow: false,
+      needsDetach: true,
+      reason: health.reason || "malformed",
+      code: health.code || CHAT_DETACHED_OBS_MALFORMED,
+      nonterminalCount: 0,
+    };
+  }
+  // Soft probe alone is insufficient (Repair-4 TOCTOU) — staging does real write.
   const pruned = pruneTerminalDetachedObservations(storage);
   const nonterminalCount = countNonterminalDetached(pruned);
   const already = pruned.some(
@@ -527,6 +641,237 @@ export function decideDetachCapacityForNewChat(opts = {}) {
   };
 }
 
+function mintStagingToken() {
+  return (
+    "stg_" +
+    Date.now().toString(36) +
+    "_" +
+    Math.random().toString(36).slice(2, 10)
+  );
+}
+
+/**
+ * Repair-4: persist the ACTUAL detached observation candidate BEFORE
+ * /api/chat/new mutates server state. Read-after-write verified.
+ * Does NOT clear active-send identity.
+ *
+ * @param {Storage|null|undefined} storage
+ * @param {{
+ *   active?: ActiveRequestState|null,
+ *   displayedThreadId?: string|null,
+ * }} opts
+ */
+export function stageDetachedObservationBeforeNewChat(storage, opts = {}) {
+  const active = opts.active || null;
+  const displayedThreadId = opts.displayedThreadId
+    ? String(opts.displayedThreadId)
+    : null;
+  if (!shouldDetachActiveRequestOnNewChat(active)) {
+    return { ok: true, needsDetach: false, staged: null, stagingToken: null };
+  }
+  if (!displayedThreadId) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: "missing_displayed_thread",
+    };
+  }
+  const cap = decideDetachCapacityForNewChat({ storage, active });
+  if (!cap.allow) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: cap.code,
+      reason: cap.reason,
+    };
+  }
+  const candidate = buildDetachedObservationFromActive(active, displayedThreadId);
+  if (!candidate) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: "build_failed",
+    };
+  }
+  const stagingToken = mintStagingToken();
+  const stagedObs = {
+    ...candidate,
+    staged: true,
+    stagingToken,
+    updatedAt: new Date().toISOString(),
+  };
+  const up = upsertDetachedObservation(storage, stagedObs);
+  if (!up.ok) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: up.code || CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: up.reason || "upsert_failed",
+    };
+  }
+  // Read-after-write exact identity/thread binding.
+  const verify = loadDetachedObservationsStrict(storage);
+  if (!verify.ok) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: verify.code || CHAT_DETACHED_OBS_MALFORMED,
+      reason: "verify_load_failed",
+    };
+  }
+  const found = verify.list.find(
+    (o) => o.clientRequestId === stagedObs.clientRequestId,
+  );
+  if (
+    !found ||
+    found.threadId !== displayedThreadId ||
+    found.stagingToken !== stagingToken ||
+    !found.staged
+  ) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: "read_after_write_mismatch",
+    };
+  }
+  if (countNonterminalDetached(verify.list) > DETACHED_OBS_MAX) {
+    return {
+      ok: false,
+      needsDetach: true,
+      code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+      reason: "capacity_after_stage",
+    };
+  }
+  return {
+    ok: true,
+    needsDetach: true,
+    staged: found,
+    stagingToken,
+  };
+}
+
+/**
+ * On successful New Chat: finalize staged observation (clear staged flag),
+ * clear ACTIVE send identity. Does not invent a second detached entry.
+ *
+ * @param {Storage|null|undefined} storage
+ * @param {{
+ *   active?: ActiveRequestState|null,
+ *   archivedThreadId?: string|null,
+ *   stagingToken?: string|null,
+ *   createdThreadId?: string|null,
+ * }} pack
+ */
+export function commitStagedDetachedOnNewChatSuccess(storage, pack = {}) {
+  const active = pack.active || null;
+  const archivedThreadId = pack.archivedThreadId
+    ? String(pack.archivedThreadId)
+    : null;
+  const stagingToken = pack.stagingToken ? String(pack.stagingToken) : null;
+  if (!shouldDetachActiveRequestOnNewChat(active)) {
+    clearPersistedActiveRequest(storage);
+    return { ok: true, detached: null, activeCleared: true };
+  }
+  const health = loadDetachedObservationsStrict(storage);
+  if (!health.ok) {
+    return {
+      ok: false,
+      code: health.code,
+      reason: health.reason,
+      activeCleared: false,
+    };
+  }
+  const id = String(active.clientRequestId);
+  const list = health.list.map((o) => {
+    if (o.clientRequestId !== id) return o;
+    if (stagingToken && o.stagingToken && o.stagingToken !== stagingToken) {
+      return o;
+    }
+    return {
+      ...o,
+      staged: false,
+      stagingToken: null,
+      threadId: archivedThreadId || o.threadId,
+      state: o.state || active.state || "RUNNING",
+      updatedAt: new Date().toISOString(),
+    };
+  });
+  const has = list.some((o) => o.clientRequestId === id);
+  if (!has && archivedThreadId) {
+    // Staging missing — fail closed rather than invent silently after archive.
+    return {
+      ok: false,
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: "staged_missing_on_commit",
+      activeCleared: false,
+    };
+  }
+  const persisted = persistDetachedObservations(storage, list);
+  if (!persisted.ok) {
+    return {
+      ok: false,
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: persisted.reason,
+      activeCleared: false,
+    };
+  }
+  clearPersistedActiveRequest(storage);
+  return {
+    ok: true,
+    detached: list.find((o) => o.clientRequestId === id) || null,
+    activeCleared: true,
+    createdThreadId: pack.createdThreadId
+      ? String(pack.createdThreadId)
+      : null,
+    archivedThreadId,
+  };
+}
+
+/**
+ * On typed New Chat failure: remove ONLY this transition's staged entry.
+ * Never delete a previously existing non-staged detached observation.
+ * Active-send identity is left intact by caller.
+ *
+ * @param {Storage|null|undefined} storage
+ * @param {{ clientRequestId?: string|null, stagingToken?: string|null }} opts
+ */
+export function reconcileStagedDetachedOnNewChatFailure(storage, opts = {}) {
+  const id = opts.clientRequestId ? String(opts.clientRequestId) : null;
+  const stagingToken = opts.stagingToken ? String(opts.stagingToken) : null;
+  if (!id || !stagingToken) {
+    return { ok: true, removed: false, list: loadDetachedObservations(storage) };
+  }
+  const health = loadDetachedObservationsStrict(storage);
+  if (!health.ok) {
+    // Do not overwrite malformed store as [].
+    return { ok: false, removed: false, code: health.code, reason: health.reason };
+  }
+  const next = health.list.filter(
+    (o) =>
+      !(
+        o.clientRequestId === id &&
+        o.staged === true &&
+        o.stagingToken === stagingToken
+      ),
+  );
+  const removed = next.length !== health.list.length;
+  if (removed) {
+    const persisted = persistDetachedObservations(storage, next);
+    if (!persisted.ok) {
+      return {
+        ok: false,
+        removed: false,
+        code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+        reason: persisted.reason,
+      };
+    }
+  }
+  return { ok: true, removed, list: next };
+}
+
 /**
  * Upsert by clientRequestId. HARD bound: never exceeds DETACHED_OBS_MAX
  * nonterminal rows. Never silently evicts RUNNING/QUEUED/UNKNOWN/unrecognized.
@@ -540,13 +885,32 @@ export function upsertDetachedObservation(storage, obs) {
   if (!obs || !obs.clientRequestId || !obs.threadId) {
     return {
       ok: false,
-      list: loadDetachedObservations(storage),
+      list: [],
       code: "INVALID_OBS",
       reason: "missing_identity",
     };
   }
+  // Strict health when writing — never treat malformed as empty healthy store.
+  const healthBefore = loadDetachedObservationsStrict(storage);
+  if (!healthBefore.ok) {
+    return {
+      ok: false,
+      list: [],
+      code: healthBefore.code || CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: healthBefore.reason || "strict_load_failed",
+    };
+  }
   pruneTerminalDetachedObservations(storage);
-  const list = loadDetachedObservations(storage);
+  const health = loadDetachedObservationsStrict(storage);
+  if (!health.ok) {
+    return {
+      ok: false,
+      list: [],
+      code: health.code || CHAT_DETACHED_OBS_MALFORMED,
+      reason: health.reason,
+    };
+  }
+  const list = health.list.slice();
   const id = String(obs.clientRequestId);
   const next = {
     clientRequestId: id,
@@ -555,6 +919,8 @@ export function upsertDetachedObservation(storage, obs) {
     state: obs.state ? String(obs.state) : null,
     pollingStopped: !!obs.pollingStopped,
     updatedAt: obs.updatedAt || new Date().toISOString(),
+    staged: !!obs.staged,
+    stagingToken: obs.stagingToken ? String(obs.stagingToken) : null,
   };
   const idx = list.findIndex((o) => o.clientRequestId === id);
   if (idx >= 0) {

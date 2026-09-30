@@ -14,6 +14,7 @@ import {
 import { newId } from "./security.js";
 import { writeAudit } from "./audit.js";
 import {
+  CHAT_EXPECTED_THREAD_REQUIRED,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
   CHAT_STALE_THREAD,
   getChatRequestByClientId,
@@ -21,7 +22,11 @@ import {
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
 
-export { CHAT_REQUEST_NOT_ACCEPTED_YET, CHAT_STALE_THREAD };
+export {
+  CHAT_EXPECTED_THREAD_REQUIRED,
+  CHAT_REQUEST_NOT_ACCEPTED_YET,
+  CHAT_STALE_THREAD,
+};
 
 export const CHAT_THREADS_SCHEMA_VERSION = 10;
 
@@ -537,11 +542,10 @@ export function resolveActiveUserThread(
 /**
  * Atomic New Chat lifecycle (Decision 1).
  *
- * Repair-3 linearization: optional coordinatingClientRequestId is a compare/
- * readiness hint only — never selects which thread to archive. Server always
- * archives the trusted ACTIVE USER pointer. If the client reports a nonterminal
- * active send that is not yet durably accepted on that ACTIVE thread, fail
- * closed with CHAT_REQUEST_NOT_ACCEPTED_YET (no archive/create).
+ * Repair-3/4 linearization:
+ * - expectedThreadId is COMPARE-ONLY (displayed thread) — never selects archive target.
+ * - coordinatingClientRequestId is readiness hint only — never selects archive target.
+ * Server always archives the trusted ACTIVE USER pointer when checks pass.
  *
  * @param {{
  *   tenantBindKey?: string,
@@ -549,6 +553,9 @@ export function resolveActiveUserThread(
  *   auditOpts?: object,
  *   coordinatingClientRequestId?: string|null,
  *   activeClientRequestId?: string|null,
+ *   expectedThreadId?: string|null,
+ *   requireExpectedThreadId?: boolean,
+ *   userFacingNewChat?: boolean,
  *   threadId?: string,
  * }} [opts]
  */
@@ -560,7 +567,13 @@ export function performNewChat(opts = {}) {
   const auditOpts = opts.auditOpts || {};
   // SECURITY: client threadId never selects archive/create target.
   void opts.threadId;
-  void opts.expectedThreadId;
+
+  const expectedRaw =
+    opts.expectedThreadId != null && String(opts.expectedThreadId).trim()
+      ? String(opts.expectedThreadId).trim()
+      : null;
+  const requireExpected =
+    opts.requireExpectedThreadId === true || opts.userFacingNewChat === true;
 
   const rawCoord =
     opts.coordinatingClientRequestId ?? opts.activeClientRequestId ?? null;
@@ -572,6 +585,23 @@ export function performNewChat(opts = {}) {
 
   return withUserStateTransaction(() => {
     const current = resolveActiveUserThread(bind);
+
+    // Repair-4: stale-tab guard — displayed thread must match trusted ACTIVE.
+    if (requireExpected && !expectedRaw) {
+      const err = new Error(CHAT_EXPECTED_THREAD_REQUIRED);
+      err.code = CHAT_EXPECTED_THREAD_REQUIRED;
+      err.retriable = false;
+      err.activeThreadId = current.thread_id;
+      throw err;
+    }
+    if (expectedRaw && expectedRaw !== current.thread_id) {
+      const err = new Error(CHAT_STALE_THREAD);
+      err.code = CHAT_STALE_THREAD;
+      err.retriable = false;
+      err.expectedThreadId = expectedRaw;
+      err.activeThreadId = current.thread_id;
+      throw err;
+    }
 
     if (coordinatingClientRequestId) {
       const row = getChatRequestByClientId(coordinatingClientRequestId);
@@ -593,6 +623,18 @@ export function performNewChat(opts = {}) {
         err.clientRequestId = coordinatingClientRequestId;
         err.activeThreadId = current.thread_id;
         err.requestThreadId = row.thread_id;
+        throw err;
+      }
+      // N10: when both expected + coordinating supplied, both already agree
+      // with trusted ACTIVE (expected===current and row.thread===current).
+      if (expectedRaw && row.thread_id !== expectedRaw) {
+        const err = new Error(CHAT_STALE_THREAD);
+        err.code = CHAT_STALE_THREAD;
+        err.retriable = false;
+        err.clientRequestId = coordinatingClientRequestId;
+        err.expectedThreadId = expectedRaw;
+        err.requestThreadId = row.thread_id;
+        err.activeThreadId = current.thread_id;
         throw err;
       }
       // Case A: RA durably accepted on A — New Chat may proceed; RA stays on A.
