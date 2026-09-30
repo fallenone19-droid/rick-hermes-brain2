@@ -14,6 +14,8 @@ import {
 import { newId } from "./security.js";
 import { writeAudit } from "./audit.js";
 import {
+  CHAT_COORDINATION_ID_CONFLICT,
+  CHAT_COORDINATION_ID_INVALID,
   CHAT_EXPECTED_THREAD_REQUIRED,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
   CHAT_STALE_THREAD,
@@ -23,6 +25,8 @@ import {
 } from "./chat-request-lifecycle.js";
 
 export {
+  CHAT_COORDINATION_ID_CONFLICT,
+  CHAT_COORDINATION_ID_INVALID,
   CHAT_EXPECTED_THREAD_REQUIRED,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
   CHAT_STALE_THREAD,
@@ -575,12 +579,36 @@ export function performNewChat(opts = {}) {
   const requireExpected =
     opts.requireExpectedThreadId === true || opts.userFacingNewChat === true;
 
-  const rawCoord =
-    opts.coordinatingClientRequestId ?? opts.activeClientRequestId ?? null;
+  const rawCoordA =
+    opts.coordinatingClientRequestId != null &&
+    String(opts.coordinatingClientRequestId).trim()
+      ? String(opts.coordinatingClientRequestId).trim()
+      : null;
+  const rawCoordB =
+    opts.activeClientRequestId != null &&
+    String(opts.activeClientRequestId).trim()
+      ? String(opts.activeClientRequestId).trim()
+      : null;
+  // Repair-5: conflicting aliases fail closed — never silently pick one.
+  if (rawCoordA && rawCoordB && rawCoordA !== rawCoordB) {
+    const err = new Error(CHAT_COORDINATION_ID_CONFLICT);
+    err.code = CHAT_COORDINATION_ID_CONFLICT;
+    err.retriable = false;
+    throw err;
+  }
+  const rawCoord = rawCoordA || rawCoordB || null;
   let coordinatingClientRequestId = null;
-  if (rawCoord != null && String(rawCoord).trim()) {
+  if (rawCoord) {
     const idCheck = validateClientRequestId(rawCoord);
-    if (idCheck.ok) coordinatingClientRequestId = idCheck.id;
+    if (!idCheck.ok) {
+      // Repair-5: INVALID EXPLICIT coordination ≠ absent coordination.
+      const err = new Error(CHAT_COORDINATION_ID_INVALID);
+      err.code = CHAT_COORDINATION_ID_INVALID;
+      err.retriable = false;
+      err.detail = idCheck.error;
+      throw err;
+    }
+    coordinatingClientRequestId = idCheck.id;
   }
 
   return withUserStateTransaction(() => {

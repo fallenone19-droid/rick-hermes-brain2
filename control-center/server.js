@@ -1333,17 +1333,21 @@ const server = http.createServer(async (req, res) => {
       body.expectedThreadId != null && String(body.expectedThreadId).trim()
         ? String(body.expectedThreadId).trim()
         : null;
-    // Coordination hint only (Repair-3) — never selects which thread to archive.
+    // Coordination hint only (Repair-3/5) — never selects which thread to archive.
+    // Pass both aliases through; performNewChat fails closed on conflict/invalid.
     const coordinatingClientRequestId =
-      body.coordinatingClientRequestId ||
-      body.activeClientRequestId ||
-      null;
+      body.coordinatingClientRequestId != null
+        ? body.coordinatingClientRequestId
+        : null;
+    const activeClientRequestId =
+      body.activeClientRequestId != null ? body.activeClientRequestId : null;
     try {
       const result = performNewChat({
         expectedThreadId,
         requireExpectedThreadId: true,
         userFacingNewChat: true,
         coordinatingClientRequestId,
+        activeClientRequestId,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1379,6 +1383,20 @@ const server = http.createServer(async (req, res) => {
           ok: false,
           error: CHAT_EXPECTED_THREAD_REQUIRED,
           errorCode: CHAT_EXPECTED_THREAD_REQUIRED,
+          retriable: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
+      if (
+        code === "CHAT_COORDINATION_ID_INVALID" ||
+        code === "CHAT_COORDINATION_ID_CONFLICT"
+      ) {
+        send(res, 400, {
+          ok: false,
+          error: code,
+          errorCode: code,
           retriable: false,
           fabricated: false,
           grantsSensitiveAuthority: false,

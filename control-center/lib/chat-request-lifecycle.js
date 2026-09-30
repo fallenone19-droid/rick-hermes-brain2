@@ -77,6 +77,16 @@ export const CHAT_REQUEST_NOT_ACCEPTED_YET = "CHAT_REQUEST_NOT_ACCEPTED_YET";
  * concurrency protection.
  */
 export const CHAT_EXPECTED_THREAD_REQUIRED = "CHAT_EXPECTED_THREAD_REQUIRED";
+/**
+ * Non-empty coordinatingClientRequestId / activeClientRequestId failed
+ * validateClientRequestId. Fail closed — never treat as absent coordination.
+ */
+export const CHAT_COORDINATION_ID_INVALID = "CHAT_COORDINATION_ID_INVALID";
+/**
+ * Both coordinatingClientRequestId and activeClientRequestId supplied and
+ * disagree after trim. Fail closed — never silently pick one.
+ */
+export const CHAT_COORDINATION_ID_CONFLICT = "CHAT_COORDINATION_ID_CONFLICT";
 
 function ensureLifecycleSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {

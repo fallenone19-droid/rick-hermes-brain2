@@ -450,9 +450,12 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
       displayedThreadId: "thr_a",
     });
     assert.equal(st.ok, true);
+    // Repair-5: only DEFINITE_REJECTION may roll back the staged journal.
     const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: st.stagingToken,
+      definiteRejection: true,
+      outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
     });
     assert.equal(recon.ok, true);
     assert.equal(recon.removed, true);
@@ -482,6 +485,8 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: st.stagingToken,
+      definiteRejection: true,
+      outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
     });
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, ra);
     assert.equal(Life.getDetachedObservation(storage, ra), null);

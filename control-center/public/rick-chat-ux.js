@@ -272,7 +272,12 @@
   function removeDetachedObservation(clientRequestId) {
     const storage = sessionStore();
     if (Life && Life.removeDetachedObservation) {
-      return Life.removeDetachedObservation(storage, clientRequestId);
+      const result = Life.removeDetachedObservation(storage, clientRequestId);
+      // Repair-5: mutator returns {ok,list}; never treat malformed as wiped [].
+      if (result && typeof result === "object" && "ok" in result) {
+        return result.ok ? result.list || [] : null;
+      }
+      return result;
     }
     return [];
   }
@@ -633,22 +638,33 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          if (ui.action === "retain_unknown" || ui.action === "retain_unrecognized") {
+          if (
+            ui.action === "retain_unknown" ||
+            ui.action === "retain_unrecognized" ||
+            ui.action === "retain_staged_terminal"
+          ) {
             rememberDetachedObservation(
               current,
               ui.state || data.state || "UNKNOWN",
             );
             if (ui.showDetachedStatusNotice) {
               finishDetachedNotice(
-                ui.action === "retain_unknown"
-                  ? "Prior chat request UNKNOWN (archived — identity retained)"
-                  : "Prior chat request state unrecognized (archived — identity retained)",
+                ui.action === "retain_staged_terminal"
+                  ? "Prior request finished while New Chat transition unresolved — identity retained"
+                  : ui.action === "retain_unknown"
+                    ? "Prior chat request UNKNOWN (archived — identity retained)"
+                    : "Prior chat request state unrecognized (archived — identity retained)",
               );
             }
             return;
           }
           if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
-            removeDetachedObservation(current.clientRequestId);
+            const removed = removeDetachedObservation(current.clientRequestId);
+            if (removed == null) {
+              // Strict remove refused (malformed/staged) — keep polling identity.
+              rememberDetachedObservation(current, data.state || current.state);
+              return;
+            }
             delete detachedPollStarted[id];
             if (ui.showDetachedStatusNotice) {
               finishDetachedNotice(
@@ -825,6 +841,8 @@
    * Never POST again.
    */
   function maybeResumeActiveRequestObservation() {
+    // Repair-5 CASE 2: suppressed after staged→detached promote — never resume on B.
+    if (suppressActiveObservation) return;
     const persisted = loadPersistedActiveRequest();
     const resume =
       Life && Life.decideOnPageLoadResume
@@ -942,12 +960,59 @@
   }
 
   maybeRunSessionOpenDiagnostics();
+  // Repair-5: reconcile staged New Chat journals BEFORE active/detached resume.
+  (function reconcileStagedOnLoad() {
+    const storage = sessionStore();
+    if (!Life || !Life.reconcileStagedTransitionsOnPageLoad) return;
+    const result = Life.reconcileStagedTransitionsOnPageLoad(storage, {
+      currentActiveThreadId: currentActiveThreadId(),
+    });
+    if (
+      result &&
+      result.suppressActiveClientRequestIds &&
+      result.suppressActiveClientRequestIds.length
+    ) {
+      // CASE 2: RA belongs to archived A — never resume as ACTIVE on B.
+      suppressActiveObservation = true;
+      const persisted = loadPersistedActiveRequest();
+      if (
+        persisted &&
+        result.suppressActiveClientRequestIds.indexOf(persisted.clientRequestId) >=
+          0
+      ) {
+        persistActiveRequest(null);
+        activeClientRequestId = null;
+        activeRequestId = null;
+      }
+    }
+  })();
   maybeResumeActiveRequestObservation();
   maybeResumeDetachedObservations();
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (inFlight) return;
+    // Repair-5: New Chat transition → NEW Send blocked until resolved.
+    // Existing RUNNING RA is unaffected (different direction).
+    const sendGate =
+      Life && Life.decideSendDuringNewChatTransition
+        ? Life.decideSendDuringNewChatTransition({
+            newChatInFlight: newChatInFlight,
+            chatInFlight: inFlight,
+          })
+        : { allow: !newChatInFlight };
+    if (!sendGate.allow) {
+      appendBubble({
+        role: "assistant",
+        content:
+          (sendGate && sendGate.message) ||
+          "New Chat is switching conversations; send after it finishes.",
+        error: true,
+      });
+      stickToBottom = true;
+      scrollThreadToLatest(true);
+      return;
+    }
 
     const message = String(input.value || "").trim();
     if (!message) return;
@@ -1258,34 +1323,55 @@
     })
       .then(async function (res) {
         let data = null;
+        let jsonParseFailed = false;
         try {
           data = await res.json();
         } catch (_e) {
           void _e;
           data = null;
+          jsonParseFailed = true;
         }
-        function reconcileStagingOnly() {
+        const classified =
+          Life && Life.classifyNewChatHttpOutcome
+            ? Life.classifyNewChatHttpOutcome({
+                err: null,
+                res: res,
+                data: data,
+                jsonParseFailed: jsonParseFailed,
+              })
+            : null;
+
+        function reconcileStagingOnlyIfDefinite(outcomePack) {
+          // Repair-5: ONLY DEFINITE_REJECTION may roll back staged journal.
+          // UNKNOWN_OUTCOME must RETAIN the transition journal.
           if (
-            Life &&
-            Life.reconcileStagedDetachedOnNewChatFailure &&
-            activeSnapshot &&
-            activeSnapshot.clientRequestId &&
-            stagingToken
+            !Life ||
+            !Life.reconcileStagedDetachedOnNewChatFailure ||
+            !activeSnapshot ||
+            !activeSnapshot.clientRequestId ||
+            !stagingToken
           ) {
-            Life.reconcileStagedDetachedOnNewChatFailure(storage, {
-              clientRequestId: activeSnapshot.clientRequestId,
-              stagingToken: stagingToken,
-            });
+            return;
           }
+          const definite =
+            outcomePack &&
+            (outcomePack.mayRollbackStage === true ||
+              outcomePack.outcome === "DEFINITE_REJECTION");
+          if (!definite) return;
+          Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+            clientRequestId: activeSnapshot.clientRequestId,
+            stagingToken: stagingToken,
+            definiteRejection: true,
+            outcome: "DEFINITE_REJECTION",
+          });
         }
+
         if (
-          res.status === 409 &&
-          data &&
-          data.errorCode === "CHAT_REQUEST_NOT_ACCEPTED_YET"
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          classified.errorCode === "CHAT_REQUEST_NOT_ACCEPTED_YET"
         ) {
-          reconcileStagingOnly();
-          // Retriable: request not durably claimed yet — do NOT archive; do NOT
-          // resubmit user message / Stage2A. Retry New Chat shortly.
+          reconcileStagingOnlyIfDefinite(classified);
           showDetachedStatusNotice(
             "Waiting for current request to be accepted before New Chat…",
           );
@@ -1304,12 +1390,12 @@
           return;
         }
         if (
-          res.status === 409 &&
-          data &&
-          (data.errorCode === "CHAT_STALE_THREAD" ||
-            data.errorCode === "ACTIVE_THREAD_CHANGED")
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          (classified.errorCode === "CHAT_STALE_THREAD" ||
+            classified.errorCode === "ACTIVE_THREAD_CHANGED")
         ) {
-          reconcileStagingOnly();
+          reconcileStagingOnlyIfDefinite(classified);
           appendBubble({
             role: "assistant",
             content:
@@ -1318,24 +1404,56 @@
           });
           return;
         }
-        if (!res.ok || !data || data.ok === false) {
-          reconcileStagingOnly();
-          appendBubble({
-            role: "assistant",
-            content:
-              (data && (data.errorCode || data.error)) ||
-              "New Chat failed. Previous conversation was not deleted.",
-            error: true,
-          });
-          return;
-        }
-        if (data.noop) {
-          reconcileStagingOnly();
-          // Fresh empty thread — keep any active observation as-is.
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          classified.noop
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
           if (composerStatus) {
             composerStatus.hidden = false;
             composerStatus.textContent = "Already a fresh chat";
           }
+          return;
+        }
+        if (classified && classified.outcome === "UNKNOWN_OUTCOME") {
+          // Server may already have archived/created — RETAIN staged journal.
+          // No blind New Chat retry. No Stage2A retry. No stage rollback.
+          appendBubble({
+            role: "assistant",
+            content:
+              "New Chat outcome UNKNOWN (network/response). Prior request identity retained — refresh to reconcile. No automatic retry.",
+            error: true,
+          });
+          return;
+        }
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION"
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
+          appendBubble({
+            role: "assistant",
+            content:
+              (classified.errorCode ||
+                (data && (data.errorCode || data.error)) ||
+                "New Chat rejected. Previous conversation was not deleted."),
+            error: true,
+          });
+          return;
+        }
+        if (
+          !classified ||
+          classified.outcome !== "CONFIRMED_SUCCESS" ||
+          !data
+        ) {
+          // Fail closed as UNKNOWN — retain stage.
+          appendBubble({
+            role: "assistant",
+            content:
+              "New Chat outcome UNKNOWN. Prior request identity retained — refresh to reconcile.",
+            error: true,
+          });
           return;
         }
 
@@ -1351,10 +1469,20 @@
             createdThreadId: data.createdThreadId || data.threadId || null,
           });
           if (applied && applied.ok === false) {
-            suppressActiveObservation = false;
+            // U6: local finalize failed — staged record remains protective.
+            // Do NOT clear ACTIVE via a destructive wipe that loses RA.
+            // Staged journal + suppress prevent RA rendering into B.
             showDetachedStatusNotice(
-              "New Chat server succeeded but local observation finalize failed — refresh and verify prior request identity.",
+              "New Chat server succeeded but local observation finalize failed — staged identity retained. Refresh to reconcile.",
             );
+            // Keep suppress so RA cannot resume as active on B after partial success.
+            suppressActiveObservation = true;
+            if (activeSnapshot && activeSnapshot.clientRequestId) {
+              // Clear in-memory active slot; staged detached remains the journal.
+              activeClientRequestId = null;
+              activeRequestId = null;
+              persistActiveRequest(null);
+            }
             return;
           }
         } else if (Life && Life.applyNewChatSuccessToClientStorage) {
@@ -1364,7 +1492,7 @@
             createdThreadId: data.createdThreadId || data.threadId || null,
           });
           if (applied && applied.ok === false) {
-            suppressActiveObservation = false;
+            suppressActiveObservation = true;
             showDetachedStatusNotice(
               "New Chat server succeeded but local observation storage failed — refresh and verify prior request identity.",
             );
@@ -1383,21 +1511,11 @@
         window.location.reload();
       })
       .catch(function () {
-        if (
-          Life &&
-          Life.reconcileStagedDetachedOnNewChatFailure &&
-          activeSnapshot &&
-          activeSnapshot.clientRequestId &&
-          stagingToken
-        ) {
-          Life.reconcileStagedDetachedOnNewChatFailure(storage, {
-            clientRequestId: activeSnapshot.clientRequestId,
-            stagingToken: stagingToken,
-          });
-        }
+        // Repair-5 A1: transport failure ≠ server rollback — RETAIN staged journal.
         appendBubble({
           role: "assistant",
-          content: "Network error starting New Chat. History was not deleted.",
+          content:
+            "Network error starting New Chat (outcome UNKNOWN). Prior request identity retained — refresh to reconcile. No automatic retry.",
           error: true,
         });
       })
