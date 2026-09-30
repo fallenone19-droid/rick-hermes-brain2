@@ -47,8 +47,8 @@ describe("Repair-6 P1–P2 architecture consolidation", () => {
       path.join(PUBLIC, "rick-chat-ux-lifecycle.js"),
       "utf8",
     );
-    assert.match(pub, /CANONICAL browser build \(Repair-6(?:\/[78])?\)/);
-    assert.match(pub, /no R4\/R5\/R6(?:\/R7)?(?:\/R8)? override chain/);
+    assert.match(pub, /CANONICAL browser build \(Repair-6(?:\/[789])?\)/);
+    assert.match(pub, /no R4\/R5\/R6(?:\/R7)?(?:\/R8)?(?:\/R9)? override chain/);
   });
 
   it("P1: production browser Life exposes consolidated APIs from single load", () => {
@@ -225,7 +225,7 @@ describe("Repair-6 P9–P11 journal immutability across second New Chat", () => 
     const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: "stg_forged_token_zzzz",
-      definiteRejection: true,
+      outcome: "DEFINITE_REJECTION",
       outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
     });
     assert.equal(recon.removed, false);
@@ -458,7 +458,7 @@ describe("Repair-6 Node/browser lifecycle parity", () => {
           const r = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
             clientRequestId: id,
             stagingToken: st.stagingToken,
-            definiteRejection: true,
+            outcome: "DEFINITE_REJECTION",
             outcome: c.outcome,
           });
           return { outcome: c.outcome, removed: r.removed };

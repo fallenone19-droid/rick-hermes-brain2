@@ -99,12 +99,13 @@ function runMatrix(Life, label) {
       assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), raw);
     });
 
-    it("M4: explicit persist([]) allowed when existing healthy", () => {
+    it("M4: explicit persist([]) with RUNNING refused (Repair-9)", () => {
       const storage = memoryStorage();
-      seedRunning(Life, storage, creq("m4"));
+      const raw = seedRunning(Life, storage, creq("m4"));
       const p = Life.persistDetachedObservations(storage, []);
-      assert.equal(p.ok, true);
-      assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), null);
+      assert.equal(p.ok, false);
+      assert.match(p.reason, /refuse_clear/);
+      assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), raw);
     });
 
     it("M5: 16 nonterminal proposed → PASS", () => {
@@ -309,11 +310,12 @@ function runMatrix(Life, label) {
         data: { errorCode: "CHAT_STALE_THREAD" },
       });
       assert.equal(c.outcome, Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION);
-      const r = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+      const r = Life.applyNewChatHttpOutcome(storage, {
+        res: { status: 409 },
+        data: { errorCode: "CHAT_STALE_THREAD" },
         clientRequestId: ra,
         stagingToken: st.stagingToken,
-        definiteRejection: true,
-        outcome: c.outcome,
+        active: { clientRequestId: ra, state: "RUNNING" },
       });
       assert.equal(r.ok, true);
       assert.equal(r.removed, true);
@@ -330,7 +332,7 @@ function runMatrix(Life, label) {
       const r = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
         clientRequestId: ra,
         stagingToken: "stg_wrong_token_zzzz",
-        definiteRejection: true,
+        outcome: "DEFINITE_REJECTION",
       });
       assert.equal(r.removed, false);
       assert.equal(
@@ -500,11 +502,14 @@ function runMatrix(Life, label) {
       });
       assert.equal(ui.appendBubbleToActive, false);
       assert.equal(ui.clearDetached, true);
-      const cleared = Life.clearDetachedAfterProvenTerminalStatus(storage, {
-        clientRequestId: ra,
-        threadId: "thr_a",
-        state: "COMPLETED",
-        requestId: "req_m30_abcd",
+      const cleared = Life.applyVerifiedStatusObservation(storage, {
+        observation: Life.getDetachedObservation(storage, ra),
+        statusData: {
+          state: "COMPLETED",
+          clientRequestId: ra,
+          requestId: "req_m30_abcd",
+          reply: { content: "SHOULD_NOT_ENTER_B" },
+        },
       });
       assert.equal(cleared.ok, true);
       assert.equal(cleared.removed, true);
@@ -544,92 +549,20 @@ describe("Repair-8 generated-browser freshness", () => {
   });
 });
 
-describe("Repair-8 mutator invariant matrix", () => {
-  it("exported mutators encode capacity / nonterminal / staged / typed invariants", () => {
-    const matrix = [
-      {
-        FUNCTION: "persistDetachedObservations",
-        READS_EXISTING_STRICTLY: true,
-        VALIDATES_PROPOSED: true,
-        ENFORCES_CAPACITY: true,
-        CAN_REMOVE_NONTERMINAL: false,
-        CAN_REMOVE_STAGED: false,
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-      },
-      {
-        FUNCTION: "upsertDetachedObservation",
-        READS_EXISTING_STRICTLY: true,
-        VALIDATES_PROPOSED: true,
-        ENFORCES_CAPACITY: true,
-        CAN_REMOVE_NONTERMINAL: false,
-        CAN_REMOVE_STAGED: false,
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-      },
-      {
-        FUNCTION: "removeDetachedObservation",
-        READS_EXISTING_STRICTLY: true,
-        VALIDATES_PROPOSED: true,
-        ENFORCES_CAPACITY: true,
-        CAN_REMOVE_NONTERMINAL: false,
-        CAN_REMOVE_STAGED: false,
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-      },
-      {
-        FUNCTION: "clearDetachedAfterProvenTerminalStatus",
-        READS_EXISTING_STRICTLY: true,
-        VALIDATES_PROPOSED: true,
-        ENFORCES_CAPACITY: true,
-        CAN_REMOVE_NONTERMINAL: false,
-        CAN_REMOVE_STAGED: false,
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-      },
-      {
-        FUNCTION: "reconcileStagedDetachedOnNewChatFailure",
-        READS_EXISTING_STRICTLY: true,
-        VALIDATES_PROPOSED: true,
-        ENFORCES_CAPACITY: true,
-        CAN_REMOVE_NONTERMINAL: false,
-        CAN_REMOVE_STAGED: "DEFINITE_REJECTION_ONLY",
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-      },
-      {
-        FUNCTION: "writeValidatedDetachedStateInternal",
-        READS_EXISTING_STRICTLY: "private",
-        VALIDATES_PROPOSED: "caller_must_have_validated",
-        ENFORCES_CAPACITY: "caller_must_have_enforced",
-        CAN_REMOVE_NONTERMINAL: "private_not_exported",
-        CAN_REMOVE_STAGED: "private_not_exported",
-        STRING_COERCES_IDENTITY: false,
-        FAILS_CLOSED: true,
-        EXPORTED: false,
-      },
-    ];
-    for (const row of matrix) {
-      if (row.EXPORTED === false) {
-        assert.equal(typeof Lib[row.FUNCTION], "undefined");
-        continue;
-      }
-      assert.equal(typeof Lib[row.FUNCTION], "function", row.FUNCTION);
-      assert.equal(row.FAILS_CLOSED, true, row.FUNCTION);
-      if (row.CAN_REMOVE_NONTERMINAL === false) {
-        assert.equal(row.CAN_REMOVE_NONTERMINAL, false);
-      }
-      if (row.CAN_REMOVE_STAGED === false) {
-        assert.equal(row.CAN_REMOVE_STAGED, false);
-      }
-      assert.equal(row.STRING_COERCES_IDENTITY, false, row.FUNCTION);
-    }
-    // Browser global must not expose private writer.
+describe("Repair-8/9 behavioral mutator proofs (not declarative)", () => {
+  it("persist([]) cannot erase RUNNING (behavioral)", () => {
+    const storage = memoryStorage();
+    const id = creq("oracle");
+    seedRunning(Lib, storage, id);
+    const raw = storage.getItem(Lib.DETACHED_OBS_STORAGE_KEY);
+    assert.equal(Lib.persistDetachedObservations(storage, []).ok, false);
+    assert.equal(storage.getItem(Lib.DETACHED_OBS_STORAGE_KEY), raw);
+  });
+
+  it("private writer not exported on browser global", () => {
     const { Life: Pub } = loadBrowserLife();
     assert.equal(typeof Pub.writeValidatedDetachedStateInternal, "undefined");
-    assert.equal(typeof Pub.persistDetachedObservations, "function");
-    assert.equal(typeof Pub.removeDetachedObservation, "function");
-    void matrix;
+    assert.equal(typeof Pub.persistDetachedObservationsInternal, "undefined");
   });
 });
 

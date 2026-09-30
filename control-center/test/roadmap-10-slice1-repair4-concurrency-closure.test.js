@@ -441,8 +441,7 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
   it("S5: staged + NOT_ACCEPTED_YET reconcile; active identity remains; no duplicate", () => {
     const storage = memoryStorage();
     const ra = creq("s5");
-    Life.persistActiveRequest(storage, {
-      clientRequestId: ra,
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra,
       state: "RUNNING",
     });
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
@@ -454,7 +453,7 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      definiteRejection: true,
+      outcome: "DEFINITE_REJECTION",
       outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
     });
     assert.equal(recon.ok, true);
@@ -477,7 +476,7 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
   it("S6: staged + STALE_THREAD reconcile keeps active safe", () => {
     const storage = memoryStorage();
     const ra = creq("s6");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -485,7 +484,7 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      definiteRejection: true,
+      outcome: "DEFINITE_REJECTION",
       outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
     });
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, ra);
@@ -495,7 +494,7 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
   it("S7/S9: staged + success → one detached RA on A; active cleared; reload plan", () => {
     const storage = memoryStorage();
     const ra = creq("s7");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -555,8 +554,12 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
   it("S10: no path leaves server-changed + identity lost (staging fails first)", () => {
     const storage = memoryStorage();
     storage.setItem(Life.DETACHED_OBS_STORAGE_KEY, "null");
-    const active = { clientRequestId: creq("s10"), state: "RUNNING" };
-    Life.persistActiveRequest(storage, active);
+    const active = {
+      clientRequestId: creq("s10"),
+      threadId: "thr_a",
+      state: "RUNNING",
+    };
+    assert.equal(Life.persistActiveRequest(storage, active).ok, true);
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
       active,
       displayedThreadId: "thr_a",

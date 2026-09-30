@@ -99,8 +99,7 @@ function createNewChatUxHarness({ fetchImpl, storage, activeThreadId }) {
       Life.clearPersistedActiveRequest(storage);
       return;
     }
-    Life.persistActiveRequest(storage, {
-      clientRequestId: state.activeClientRequestId,
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: state.activeClientRequestId,
       requestId: state.activeRequestId,
       state: state.activeState,
     });
@@ -184,11 +183,9 @@ function createNewChatUxHarness({ fetchImpl, storage, activeThreadId }) {
     assert.equal(ui.changeActivePointer, false);
     if (ui.clearDetached) {
       // Repair-8: terminalize via proven status, then exact terminal remove.
-      Life.clearDetachedAfterProvenTerminalStatus(storage, {
-        clientRequestId: obs.clientRequestId,
-        threadId: obs.threadId,
-        requestId: data.requestId || obs.requestId || null,
-        state: data.state,
+      Life.applyVerifiedStatusObservation(storage, {
+        observation: obs,
+        statusData: data,
       });
     } else if (ui.retainDetached) {
       Life.upsertDetachedObservation(storage, {
@@ -540,8 +537,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
   it("U12/U13: UNKNOWN and unrecognized RA remain tracked after New Chat + reload", () => {
     const storage = memoryStorage();
     const ra = creq("unk");
-    Life.persistActiveRequest(storage, {
-      clientRequestId: ra,
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra,
       requestId: "req_unk",
       state: "UNKNOWN",
       pollingStopped: true,
@@ -640,8 +636,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
       threadId: "thread_A",
       state: "RUNNING",
     });
-    Life.persistActiveRequest(storage, {
-      clientRequestId: rb,
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: rb,
       state: "RUNNING",
     });
     assert.notEqual(ra, rb);
@@ -659,10 +654,13 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
     assert.equal(ui.clearDetached, true);
     // Active RB unchanged by helper
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, rb);
-    const cleared = Life.clearDetachedAfterProvenTerminalStatus(storage, {
-      clientRequestId: ra,
-      threadId: "thread_A",
-      state: "COMPLETED",
+    const cleared = Life.applyVerifiedStatusObservation(storage, {
+      observation: Life.getDetachedObservation(storage, ra),
+      statusData: {
+        state: "COMPLETED",
+        clientRequestId: ra,
+        reply: { content: "SECRET_A_REPLY" },
+      },
     });
     assert.equal(cleared.ok, true);
     assert.equal(cleared.removed, true);

@@ -35,6 +35,24 @@
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
       : null;
+
+  // Repair-9 CLASS D: capability gate before wiring async Roadmap-10 ops.
+  // Fail closed → leave full-page legacy form (server expectedThread protections).
+  const lifeCap =
+    Life && typeof Life.assertLifecycleCapabilities === "function"
+      ? Life.assertLifecycleCapabilities(Life)
+      : { ok: false, reason: "life_absent" };
+  if (!lifeCap.ok) {
+    if (composerStatus) {
+      composerStatus.hidden = false;
+      composerStatus.textContent =
+        "Chat safety lifecycle unavailable (" +
+        (lifeCap.reason || "missing") +
+        "). Using server form path — async Send/New Chat disabled.";
+    }
+    form.removeAttribute("data-rick-chat-async");
+    return;
+  }
   /** Active-thread SEND identity — no secrets; identity only. */
   const ACTIVE_REQ_STORAGE_KEY =
     (Life && Life.ACTIVE_REQ_STORAGE_KEY) || "rick.cc.chatActiveRequest.v1";
@@ -174,71 +192,59 @@
   }
 
   /**
-   * Persist minimal non-secret observation state for refresh recovery.
-   * @param {object|null} state
+   * Persist ACTIVE observation — must prove durable write before consequential send.
+   * @param {object} state
+   * @returns {{ ok: boolean, reason?: string }}
    */
   function persistActiveRequest(state) {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (Life && Life.persistActiveRequest) {
-      Life.persistActiveRequest(storage, state);
-      return;
+    if (!Life || !Life.persistActiveRequest) {
+      return { ok: false, reason: "life_absent" };
     }
-    try {
-      if (!storage) return;
-      if (!state || !state.clientRequestId) {
-        storage.removeItem(ACTIVE_REQ_STORAGE_KEY);
-        return;
-      }
-      storage.setItem(
-        ACTIVE_REQ_STORAGE_KEY,
-        JSON.stringify({
-          clientRequestId: String(state.clientRequestId),
-          requestId: state.requestId ? String(state.requestId) : null,
-          state: state.state ? String(state.state) : null,
-          pollingStopped: !!state.pollingStopped,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
-    } catch (_e) {
-      void _e;
-    }
+    return Life.persistActiveRequest(storage, state) || { ok: false };
   }
 
   function loadPersistedActiveRequest() {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    if (Life && Life.loadActiveRequestStrict) {
+      const strict = Life.loadActiveRequestStrict(storage);
+      if (strict.health === "HEALTHY_VALUE") return strict.value;
+      return null;
+    }
     if (Life && Life.loadPersistedActiveRequest) {
       return Life.loadPersistedActiveRequest(storage);
     }
-    try {
-      if (!storage) return null;
-      const raw = storage.getItem(ACTIVE_REQ_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.clientRequestId) return null;
-      return parsed;
-    } catch (_e) {
-      return null;
-    }
+    return null;
   }
 
-  function clearActiveIdentity() {
+  function clearActiveIdentity(reason) {
     activeClientRequestId = null;
     activeRequestId = null;
     pollCeilingReached = false;
-    persistActiveRequest(null);
+    const storage =
+      typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    if (Life && Life.clearActiveRequestObservation) {
+      Life.clearActiveRequestObservation(storage, {
+        reason: reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
+      });
+    }
   }
 
   function rememberActiveIdentity(clientRequestId, requestId, state) {
-    if (suppressActiveObservation) return;
+    if (suppressActiveObservation) return { ok: false, reason: "suppressed" };
     activeClientRequestId = clientRequestId || activeClientRequestId;
     if (requestId) activeRequestId = requestId;
-    persistActiveRequest({
+    const threadId = currentActiveThreadId() || null;
+    if (!threadId) {
+      return { ok: false, reason: "missing_thread_provenance" };
+    }
+    return persistActiveRequest({
       clientRequestId: activeClientRequestId,
       requestId: activeRequestId,
       // Observation provenance only — never server write authority.
-      threadId: currentActiveThreadId() || null,
+      threadId: threadId,
       state: state || null,
       pollingStopped: pollCeilingReached,
     });
@@ -481,25 +487,28 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          // Cross-identity guard: RA status must never mutate RB send identity.
-          if (
-            data.clientRequestId &&
-            activeClientRequestId &&
-            Life &&
-            Life.statusBelongsToActiveSend &&
-            !Life.statusBelongsToActiveSend(
-              data.clientRequestId,
-              activeClientRequestId,
-            )
-          ) {
+          // Repair-9 CLASS E: strict status identity for ACTIVE poll.
+          if (Life && Life.verifyStatusObservationIdentity) {
+            const v = Life.verifyStatusObservationIdentity(
+              {
+                clientRequestId: activeClientRequestId,
+                requestId: activeRequestId,
+                threadId: currentActiveThreadId() || null,
+              },
+              data,
+            );
+            if (!v.ok) {
+              setTimeout(tick, POLL_INTERVAL_MS);
+              return;
+            }
+            if (v.bindRequestId) activeRequestId = v.bindRequestId;
+          } else {
             return;
           }
           const decision =
             Life && Life.decideAfterStatusPayload
               ? Life.decideAfterStatusPayload(data, activeClientRequestId)
               : null;
-          if (data.requestId) activeRequestId = data.requestId;
-          if (data.clientRequestId) activeClientRequestId = data.clientRequestId;
           rememberActiveIdentity(
             activeClientRequestId,
             activeRequestId,
@@ -615,7 +624,23 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          if (data.requestId) current.requestId = data.requestId;
+          // Repair-9 CLASS E: verify identity BEFORE rebind / terminal clear.
+          if (!Life || !Life.verifyStatusObservationIdentity) {
+            return;
+          }
+          const verified = Life.verifyStatusObservationIdentity(
+            {
+              clientRequestId: current.clientRequestId,
+              requestId: current.requestId || null,
+              threadId: current.threadId,
+            },
+            data,
+          );
+          if (!verified.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (verified.bindRequestId) current.requestId = verified.bindRequestId;
           const ui =
             Life && Life.decideDetachedObservationUi
               ? Life.decideDetachedObservationUi({
@@ -661,41 +686,15 @@
             return;
           }
           if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
-            // Repair-8: authenticated status proves terminal → terminalize
-            // stored row, then exact-id terminal-only remove. No caller boolean.
             const termState = data.state;
             const storage = sessionStore();
-            let cleared = null;
-            if (
-              Life &&
-              Life.clearDetachedAfterProvenTerminalStatus &&
-              isProvenTerminalState(termState)
-            ) {
-              cleared = Life.clearDetachedAfterProvenTerminalStatus(storage, {
-                clientRequestId: current.clientRequestId,
-                threadId: current.threadId,
-                requestId: data.requestId || current.requestId || null,
-                state: termState,
+            const cleared =
+              Life.applyVerifiedStatusObservation &&
+              Life.applyVerifiedStatusObservation(storage, {
+                observation: current,
+                statusData: data,
               });
-            } else if (isProvenTerminalState(termState)) {
-              const up = upsertDetachedObservation({
-                clientRequestId: current.clientRequestId,
-                requestId: data.requestId || current.requestId || null,
-                threadId: current.threadId,
-                state: termState,
-                pollingStopped: true,
-              });
-              if (up && up.ok) {
-                const rem = removeDetachedObservation(current.clientRequestId);
-                cleared = rem == null ? { ok: false } : { ok: true, removed: true };
-              } else {
-                cleared = { ok: false };
-              }
-            } else {
-              cleared = { ok: false, reason: "status_not_proven_terminal" };
-            }
             if (!cleared || !cleared.ok || cleared.removed === false) {
-              // Strict remove refused (malformed/staged/nonterminal) — retain.
               rememberDetachedObservation(current, termState || current.state);
               return;
             }
@@ -888,14 +887,35 @@
         if (gate && gate.action === "fail_closed") {
           suppressActiveObservation = true;
           showDetachedStatusNotice(
-            "Cannot prove prior request belongs to this chat — observation not resumed.",
+            gate.reason === "active_store_malformed"
+              ? "Prior active-request storage is corrupt — not resumed; raw identity preserved."
+              : "Cannot prove prior request belongs to this chat — observation not resumed.",
           );
         }
         if (gate && gate.action === "suppress_cross_thread") {
+          // Repair-9 CLASS C: promote RA/A to detached before clearing ACTIVE.
           suppressActiveObservation = true;
-          persistActiveRequest(null);
+          const promoted =
+            Life.promoteCrossThreadActiveToDetached &&
+            Life.promoteCrossThreadActiveToDetached(sessionStore(), {
+              persisted: persisted,
+              currentActiveThreadId: currentActiveThreadId(),
+            });
+          if (!promoted || !promoted.ok) {
+            showDetachedStatusNotice(
+              "Prior request belongs to another chat and could not be detached safely — identity retained; not shown here.",
+            );
+            // DO NOT clear ACTIVE — fail closed retaining the only RA identity.
+            return;
+          }
           activeClientRequestId = null;
           activeRequestId = null;
+          showDetachedStatusNotice(
+            "Prior request continues on its original chat (detached observation).",
+          );
+          if (promoted.detached) {
+            pollDetachedUntilSettled(promoted.detached, csrfInput.value);
+          }
         }
         return;
       }
@@ -1053,7 +1073,7 @@
         result.suppressActiveClientRequestIds.indexOf(persisted.clientRequestId) >=
           0
       ) {
-        persistActiveRequest(null);
+        // Storage clear already attempted by reconcile; clear in-memory only.
         activeClientRequestId = null;
         activeRequestId = null;
       }
@@ -1107,7 +1127,23 @@
     activeClientRequestId = clientRequestId;
     activeRequestId = null;
     pollCeilingReached = false;
-    rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    // Repair-9: prove ACTIVE identity durable BEFORE consequential /api/chat.
+    const durable = rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    if (!durable || !durable.ok) {
+      activeClientRequestId = null;
+      activeRequestId = null;
+      appendBubble({
+        role: "assistant",
+        content:
+          "Cannot durably persist request identity (" +
+          ((durable && durable.reason) || "storage_failed") +
+          ") — send blocked to keep the request observable.",
+        error: true,
+      });
+      stickToBottom = true;
+      scrollThreadToLatest(true);
+      return;
+    }
     const sendStarted = performance.now();
     let uiAckMs = null;
     /** POST has been handed to the network — after this, failures are ambiguous. */
@@ -1431,27 +1467,27 @@
             : null;
 
         function reconcileStagingOnlyIfDefinite(outcomePack) {
-          // Repair-5: ONLY DEFINITE_REJECTION may roll back staged journal.
-          // UNKNOWN_OUTCOME must RETAIN the transition journal.
+          // Repair-9: apply classified outcome — no caller definiteRejection boolean.
           if (
             !Life ||
-            !Life.reconcileStagedDetachedOnNewChatFailure ||
+            !Life.applyNewChatHttpOutcome ||
             !activeSnapshot ||
             !activeSnapshot.clientRequestId ||
             !stagingToken
           ) {
             return;
           }
-          const definite =
-            outcomePack &&
-            (outcomePack.mayRollbackStage === true ||
-              outcomePack.outcome === "DEFINITE_REJECTION");
-          if (!definite) return;
-          Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+          if (!outcomePack || outcomePack.outcome !== "DEFINITE_REJECTION") {
+            return;
+          }
+          Life.applyNewChatHttpOutcome(storage, {
+            err: null,
+            res: res,
+            data: data,
+            jsonParseFailed: jsonParseFailed,
             clientRequestId: activeSnapshot.clientRequestId,
             stagingToken: stagingToken,
-            definiteRejection: true,
-            outcome: "DEFINITE_REJECTION",
+            active: activeSnapshot,
           });
         }
 
@@ -1568,9 +1604,9 @@
             suppressActiveObservation = true;
             if (activeSnapshot && activeSnapshot.clientRequestId) {
               // Clear in-memory active slot; staged detached remains the journal.
+              // Do NOT wipe ACTIVE storage — staged journal is the proof.
               activeClientRequestId = null;
               activeRequestId = null;
-              persistActiveRequest(null);
             }
             return;
           }
@@ -1588,7 +1624,8 @@
             return;
           }
         } else {
-          persistActiveRequest(null);
+          // Capability gate requires Life — this branch is defensive fail-closed.
+          clearActiveIdentity("NO_DETACH_NEEDED_AFTER_NEW_CHAT");
         }
         // Clear ACTIVE send identity only — RA remains in detached store.
         activeClientRequestId = null;

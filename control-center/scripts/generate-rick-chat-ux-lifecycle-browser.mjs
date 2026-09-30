@@ -44,12 +44,12 @@ function buildBrowserArtifact(src) {
   const assign = names.map((n) => `    ${n}: ${n}`).join(",\n");
 
   const out = `/**
- * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/8).
+ * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/9).
  * Generated from control-center/lib/rick-chat-ux-lifecycle.js
  * DO NOT hand-edit. Regenerate via:
  *   node scripts/generate-rick-chat-ux-lifecycle-browser.mjs
  *
- * Single implementation authority — no R4/R5/R6/R7/R8 override chain.
+ * Single implementation authority — no R4/R5/R6/R7/R8/R9 override chain.
  */
 (function (root) {
 ${body}

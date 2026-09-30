@@ -61,7 +61,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
   it("U1: definite rejection before mutation rolls back stage; active RA remains", () => {
     const storage = memoryStorage();
     const ra = creq("u1");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -76,7 +76,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
     const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      definiteRejection: true,
+      outcome: "DEFINITE_REJECTION",
       outcome: classified.outcome,
     });
     assert.equal(recon.removed, true);
@@ -113,7 +113,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
   it("U3/U7: reload ACTIVE=B with staged RA on A → detached on A; active suppressed", () => {
     const storage = memoryStorage();
     const ra = creq("u3");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     const st = Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -136,7 +136,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
   it("U4: network fail before server; ACTIVE still A → roll back stage; no duplicate detached", () => {
     const storage = memoryStorage();
     const ra = creq("u4");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -191,7 +191,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
     assert.ok(kept);
     assert.equal(kept.staged, true);
     // Page-load CASE 2 still protects against ACTIVE on B
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     const page = Life.reconcileStagedTransitionsOnPageLoad(storage, {
       currentActiveThreadId: "thr_b",
     });
@@ -227,7 +227,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
   it("U9: another tab A→B; this tab staged RA → CASE 2 detached on A", () => {
     const storage = memoryStorage();
     const ra = creq("u9");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -242,7 +242,7 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
   it("U10: no path resumes RA as ACTIVE on B", () => {
     const storage = memoryStorage();
     const ra = creq("u10");
-    Life.persistActiveRequest(storage, { clientRequestId: ra, state: "RUNNING" });
+    Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra, state: "RUNNING" });
     Life.stageDetachedObservationBeforeNewChat(storage, {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
@@ -663,8 +663,7 @@ describe("Repair-5 ACTUAL public lifecycle behavioral parity", () => {
       storage,
     });
     storage.setItem("rick.cc.chatSessionOpenDiag.v1", "1");
-    harness.Life.persistActiveRequest(storage, {
-      clientRequestId: ra,
+    harness.Life.persistActiveRequest(storage, { threadId: "thr_a", clientRequestId: ra,
       state: "RUNNING",
     });
     harness.setFetch(async (url, init) => {

@@ -461,7 +461,7 @@ export function createUserThread(tenantBindKey, opts = {}) {
  * @param {string} tenantBindKey
  * @param {string} keepThreadId
  */
-function healStrayActiveUserThreads(tenantBindKey, keepThreadId) {
+function healStrayActiveUserThreads(tenantBindKey, keepThreadId, opts = {}) {
   const bind = normalizeTenantBindKey(tenantBindKey);
   const strays = getDbInternal()
     .prepare(
@@ -472,17 +472,15 @@ function healStrayActiveUserThreads(tenantBindKey, keepThreadId) {
          AND thread_id != ?`,
     )
     .all(bind, THREAD_KIND_USER, THREAD_STATUS_ACTIVE, keepThreadId);
-  const now = new Date().toISOString();
+  // Repair-9: every heal archive emits CHAT_THREAD_ARCHIVED via archiveUserThread.
   for (const s of strays) {
-    getDbInternal()
-      .prepare(
-        `UPDATE chat_threads
-         SET status = ?, archived_at = COALESCE(archived_at, ?),
-             archived_reason = COALESCE(archived_reason, 'HEAL_STRAY_ACTIVE'),
-             updated_at = ?
-         WHERE thread_id = ?`,
-      )
-      .run(THREAD_STATUS_ARCHIVED, now, now, s.thread_id);
+    archiveUserThread(s.thread_id, "HEAL_STRAY_ACTIVE", bind, {
+      audit: true,
+      auditOpts: {
+        ...(opts.auditOpts || {}),
+        actor: opts.auditOpts?.actor || "system",
+      },
+    });
   }
 }
 
@@ -513,34 +511,57 @@ export function resolveActiveUserThread(
     }
   }
 
-  // Recovery: newest ACTIVE USER for bind, else legacy primary, else mint.
-  let candidate = getDbInternal()
-    .prepare(
-      `SELECT * FROM chat_threads
-       WHERE tenant_bind_key = ?
-         AND thread_kind = ?
-         AND status = ?
-       ORDER BY updated_at DESC, thread_id DESC
-       LIMIT 1`,
-    )
-    .get(bind, THREAD_KIND_USER, THREAD_STATUS_ACTIVE);
-
-  if (!candidate) {
-    const primary = ensureLegacyPrimaryUserThread(bind);
-    // Primary may have been archived — mint fresh if so.
-    if (String(primary.status) === THREAD_STATUS_ARCHIVED) {
-      candidate = createUserThread(bind, {
-        title: null,
-        audit: false,
-      });
-    } else {
-      candidate = primary;
+  // Repair-9: recovery is transactional and leaves durable audit evidence.
+  return withUserStateTransaction(() => {
+    // Re-check pointer inside txn — another writer may have healed.
+    const ptr2 = getActiveUserPointer(bind);
+    if (ptr2?.thread_id) {
+      const t2 = getChatThreadById(ptr2.thread_id);
+      if (
+        t2 &&
+        String(t2.thread_kind) === THREAD_KIND_USER &&
+        String(t2.status) === THREAD_STATUS_ACTIVE &&
+        normalizeTenantBindKey(t2.tenant_bind_key) === bind
+      ) {
+        healStrayActiveUserThreads(bind, t2.thread_id);
+        return t2;
+      }
     }
-  }
 
-  setActiveUserPointer(bind, candidate.thread_id, { audit: false });
-  healStrayActiveUserThreads(bind, candidate.thread_id);
-  return getChatThreadById(candidate.thread_id);
+    let candidate = getDbInternal()
+      .prepare(
+        `SELECT * FROM chat_threads
+         WHERE tenant_bind_key = ?
+           AND thread_kind = ?
+           AND status = ?
+         ORDER BY updated_at DESC, thread_id DESC
+         LIMIT 1`,
+      )
+      .get(bind, THREAD_KIND_USER, THREAD_STATUS_ACTIVE);
+
+    if (!candidate) {
+      const primary = ensureLegacyPrimaryUserThread(bind);
+      if (String(primary.status) === THREAD_STATUS_ARCHIVED) {
+        // createUserThread must be paired with setActiveUserPointer in this txn.
+        candidate = createUserThread(bind, {
+          title: null,
+          audit: true,
+          auditOpts: { actor: "system" },
+        });
+      } else {
+        candidate = primary;
+      }
+    }
+
+    setActiveUserPointer(bind, candidate.thread_id, {
+      audit: true,
+      auditOpts: { actor: "system" },
+    });
+    healStrayActiveUserThreads(bind, candidate.thread_id, {
+      auditOpts: { actor: "system" },
+    });
+    return getChatThreadById(candidate.thread_id);
+  });
 }
 
 /**
