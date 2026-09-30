@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Repair-6/7: generate ONE browser lifecycle IIFE from the canonical ESM lib.
+ * Repair-6/10: generate ONE browser lifecycle IIFE from the canonical ESM lib.
  * Eliminates R4/R5 closure override split-brain.
+ * Repair-10: publish ONLY RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS allowlist.
  *
  * Usage:
  *   node scripts/generate-rick-chat-ux-lifecycle-browser.mjs
@@ -19,8 +20,26 @@ const SRC = path.join(ROOT, "lib/rick-chat-ux-lifecycle.js");
 const DEST = path.join(ROOT, "public/rick-chat-ux-lifecycle.js");
 const CHECK = process.argv.includes("--check");
 
-function buildBrowserArtifact(src) {
-  // Collect exported names.
+function parseBrowserExportAllowlist(src) {
+  const m = src.match(
+    /export const RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS\s*=\s*Object\.freeze\(\[([\s\S]*?)\]\)/,
+  );
+  if (!m) {
+    throw new Error(
+      "RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS allowlist missing from " + SRC,
+    );
+  }
+  const names = [];
+  for (const part of m[1].matchAll(/"([A-Za-z0-9_]+)"/g)) {
+    names.push(part[1]);
+  }
+  if (!names.length) {
+    throw new Error("RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS allowlist is empty");
+  }
+  return names;
+}
+
+function collectExportedNames(src) {
   const exportNames = new Set();
   for (const m of src.matchAll(/^export const (\w+)\s*=/gm)) {
     exportNames.add(m[1]);
@@ -34,22 +53,37 @@ function buildBrowserArtifact(src) {
       if (name) exportNames.add(name);
     }
   }
+  return exportNames;
+}
+
+function buildBrowserArtifact(src) {
+  const allowlist = parseBrowserExportAllowlist(src);
+  const exportNames = collectExportedNames(src);
+
+  for (const name of allowlist) {
+    if (!exportNames.has(name)) {
+      throw new Error(
+        `BROWSER_EXPORTS allowlist name not exported from source: ${name}`,
+      );
+    }
+  }
 
   let body = src
     .replace(/^export const /gm, "const ")
     .replace(/^export function /gm, "function ")
     .replace(/^export \{[^}]+\};?\n?/gm, "");
 
-  const names = [...exportNames].sort();
+  const names = [...allowlist].sort();
   const assign = names.map((n) => `    ${n}: ${n}`).join(",\n");
 
   const out = `/**
- * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/9).
+ * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/10).
  * Generated from control-center/lib/rick-chat-ux-lifecycle.js
  * DO NOT hand-edit. Regenerate via:
  *   node scripts/generate-rick-chat-ux-lifecycle-browser.mjs
  *
- * Single implementation authority — no R4/R5/R6/R7/R8/R9 override chain.
+ * Single implementation authority — no R4/R5/R6/R7/R8/R9/R10 override chain.
+ * Browser surface filtered by RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS.
  */
 (function (root) {
 ${body}

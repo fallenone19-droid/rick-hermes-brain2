@@ -36,7 +36,7 @@
       ? globalThis.RickChatUxLifecycle
       : null;
 
-  // Repair-9 CLASS D: capability gate before wiring async Roadmap-10 ops.
+  // Repair-10 CLASS 4: capability gate before wiring async Roadmap-10 ops.
   // Fail closed → leave full-page legacy form (server expectedThread protections).
   const lifeCap =
     Life && typeof Life.assertLifecycleCapabilities === "function"
@@ -54,12 +54,10 @@
     return;
   }
   /** Active-thread SEND identity — no secrets; identity only. */
-  const ACTIVE_REQ_STORAGE_KEY =
-    (Life && Life.ACTIVE_REQ_STORAGE_KEY) || "rick.cc.chatActiveRequest.v1";
+  const ACTIVE_REQ_STORAGE_KEY = Life.ACTIVE_REQ_STORAGE_KEY;
   /** Detached/archived-thread observation (separate from active send). */
-  const DETACHED_OBS_STORAGE_KEY =
-    (Life && Life.DETACHED_OBS_STORAGE_KEY) ||
-    "rick.cc.chatDetachedObservations.v1";
+  const DETACHED_OBS_STORAGE_KEY = Life.DETACHED_OBS_STORAGE_KEY;
+  const DETACHED_OBS_MAX = Life.DETACHED_OBS_MAX;
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
@@ -185,10 +183,7 @@
   }
 
   function statusUrl(requestKey) {
-    if (Life && Life.statusObservationUrl) {
-      return Life.statusObservationUrl(requestKey);
-    }
-    return "/api/chat/request/" + encodeURIComponent(requestKey);
+    return Life.statusObservationUrl(requestKey);
   }
 
   /**
@@ -199,37 +194,29 @@
   function persistActiveRequest(state) {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (!Life || !Life.persistActiveRequest) {
-      return { ok: false, reason: "life_absent" };
-    }
     return Life.persistActiveRequest(storage, state) || { ok: false };
   }
 
   function loadPersistedActiveRequest() {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (Life && Life.loadActiveRequestStrict) {
-      const strict = Life.loadActiveRequestStrict(storage);
-      if (strict.health === "HEALTHY_VALUE") return strict.value;
-      return null;
-    }
-    if (Life && Life.loadPersistedActiveRequest) {
-      return Life.loadPersistedActiveRequest(storage);
-    }
+    const strict = Life.loadActiveRequestStrict(storage);
+    if (strict.health === Life.ACTIVE_HEALTH_VALUE) return strict.value;
     return null;
   }
 
-  function clearActiveIdentity(reason) {
+  function clearActiveIdentity(reason, statusData) {
     activeClientRequestId = null;
     activeRequestId = null;
     pollCeilingReached = false;
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (Life && Life.clearActiveRequestObservation) {
-      Life.clearActiveRequestObservation(storage, {
-        reason: reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
-      });
+    const clearReason = reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT";
+    const opts = { reason: clearReason };
+    if (clearReason === "PROVEN_TERMINAL") {
+      opts.statusData = statusData;
     }
+    Life.clearActiveRequestObservation(storage, opts);
   }
 
   function rememberActiveIdentity(clientRequestId, requestId, state) {
@@ -251,56 +238,18 @@
   }
 
   function loadDetachedObservations() {
-    const storage = sessionStore();
-    if (Life && Life.loadDetachedObservations) {
-      return Life.loadDetachedObservations(storage);
-    }
-    try {
-      if (!storage) return [];
-      const raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
-      if (!raw) return [];
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(function (o) {
-        return o && o.clientRequestId && o.threadId;
-      });
-    } catch (_e) {
-      return [];
-    }
+    return Life.loadDetachedObservations(sessionStore());
   }
 
-  function upsertDetachedObservation(obs) {
-    const storage = sessionStore();
-    if (Life && Life.upsertDetachedObservation) {
-      return Life.upsertDetachedObservation(storage, obs);
-    }
-    return { ok: false, list: [], code: "NO_LIFE" };
+  function loadDetachedObservationsStrict() {
+    return Life.loadDetachedObservationsStrict(sessionStore());
   }
 
-  function removeDetachedObservation(clientRequestId) {
-    const storage = sessionStore();
-    if (Life && Life.removeDetachedObservation) {
-      const result = Life.removeDetachedObservation(storage, clientRequestId);
-      // Repair-5: mutator returns {ok,list}; never treat malformed as wiped [].
-      if (result && typeof result === "object" && "ok" in result) {
-        return result.ok ? result.list || [] : null;
-      }
-      return result;
-    }
-    return [];
-  }
-
-  function rememberDetachedObservation(obs, state) {
-    if (!obs || !obs.clientRequestId || !obs.threadId) return;
-    const up = upsertDetachedObservation({
-      clientRequestId: obs.clientRequestId,
-      requestId: obs.requestId || null,
-      threadId: obs.threadId,
-      state: state || obs.state || null,
-      pollingStopped: !!obs.pollingStopped,
+  function applyVerifiedDetachedStatus(observation, statusData) {
+    return Life.applyVerifiedStatusObservation(sessionStore(), {
+      observation: observation,
+      statusData: statusData,
     });
-    // Capacity full on update-of-existing should not happen; ignore soft fail.
-    void up;
   }
 
   function showDetachedStatusNotice(text) {
@@ -310,12 +259,7 @@
   }
 
   function isProvenTerminalState(state) {
-    if (Life && Life.isProvenTerminalState) {
-      return Life.isProvenTerminalState(state);
-    }
-    return (
-      state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT"
-    );
+    return Life.isProvenTerminalState(state);
   }
 
   function renderTerminalFromData(data, pendingEl, opts) {
@@ -359,7 +303,12 @@
     }
 
     if (isProvenTerminalState(state) || options.forceClearIdentity) {
-      clearActiveIdentity();
+      clearActiveIdentity(
+        isProvenTerminalState(state)
+          ? "PROVEN_TERMINAL"
+          : "DEFINITE_PRE_EXECUTION_REJECTION",
+        data,
+      );
     }
 
     if (!data || data.ok === false) {
@@ -367,7 +316,12 @@
         (data && (data.error || data.detail || (data.reply && data.reply.content))) ||
         "Chat request failed. No fabricated reply.";
       if (isProvenTerminalState(state) || options.forceClearIdentity) {
-        clearActiveIdentity();
+        clearActiveIdentity(
+          isProvenTerminalState(state)
+            ? "PROVEN_TERMINAL"
+            : "DEFINITE_PRE_EXECUTION_REJECTION",
+          data,
+        );
       }
       appendBubble({
         role: "assistant",
@@ -428,8 +382,6 @@
     function tick() {
       if (suppressActiveObservation) return;
       if (
-        Life &&
-        Life.statusBelongsToActiveSend &&
         observedClientRequestId &&
         activeClientRequestId &&
         !Life.statusBelongsToActiveSend(
@@ -441,17 +393,10 @@
       }
       if (Date.now() - started > POLL_MAX_MS) {
         // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
-        const ceiling = Life && Life.decideOnPollCeiling
-          ? Life.decideOnPollCeiling({
-              clientRequestId: activeClientRequestId,
-              requestId: activeRequestId || requestKey,
-            })
-          : {
-              clientRequestId: activeClientRequestId,
-              requestId: activeRequestId || requestKey,
-              state: "UNKNOWN",
-              pollingStopped: true,
-            };
+        const ceiling = Life.decideOnPollCeiling({
+          clientRequestId: activeClientRequestId,
+          requestId: activeRequestId || requestKey,
+        });
         pollCeilingReached = true;
         rememberActiveIdentity(
           ceiling.clientRequestId,
@@ -487,28 +432,24 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          // Repair-9 CLASS E: strict status identity for ACTIVE poll.
-          if (Life && Life.verifyStatusObservationIdentity) {
-            const v = Life.verifyStatusObservationIdentity(
-              {
-                clientRequestId: activeClientRequestId,
-                requestId: activeRequestId,
-                threadId: currentActiveThreadId() || null,
-              },
-              data,
-            );
-            if (!v.ok) {
-              setTimeout(tick, POLL_INTERVAL_MS);
-              return;
-            }
-            if (v.bindRequestId) activeRequestId = v.bindRequestId;
-          } else {
+          // Repair-10: strict status identity for ACTIVE poll (proven API).
+          const v = Life.verifyStatusObservationIdentity(
+            {
+              clientRequestId: activeClientRequestId,
+              requestId: activeRequestId,
+              threadId: currentActiveThreadId() || null,
+            },
+            data,
+          );
+          if (!v.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          const decision =
-            Life && Life.decideAfterStatusPayload
-              ? Life.decideAfterStatusPayload(data, activeClientRequestId)
-              : null;
+          if (v.bindRequestId) activeRequestId = v.bindRequestId;
+          const decision = Life.decideAfterStatusPayload(
+            data,
+            activeClientRequestId,
+          );
           rememberActiveIdentity(
             activeClientRequestId,
             activeRequestId,
@@ -592,6 +533,8 @@
       threadId: obs.threadId,
       state: obs.state || null,
       pollingStopped: !!obs.pollingStopped,
+      staged: obs.staged === true,
+      stagingToken: obs.stagingToken || null,
     };
 
     function finishDetachedNotice(msg) {
@@ -600,9 +543,9 @@
 
     function tick() {
       if (Date.now() - started > POLL_MAX_MS) {
+        // Ceiling without verified status — do not mutate detached store.
         current.pollingStopped = true;
         current.state = "UNKNOWN";
-        rememberDetachedObservation(current, "UNKNOWN");
         finishDetachedNotice(
           "Prior chat request UNKNOWN (archived thread — still observing same id)",
         );
@@ -624,10 +567,7 @@
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          // Repair-9 CLASS E: verify identity BEFORE rebind / terminal clear.
-          if (!Life || !Life.verifyStatusObservationIdentity) {
-            return;
-          }
+          // Repair-10: verify identity BEFORE rebind / terminal clear.
           const verified = Life.verifyStatusObservationIdentity(
             {
               clientRequestId: current.clientRequestId,
@@ -641,27 +581,18 @@
             return;
           }
           if (verified.bindRequestId) current.requestId = verified.bindRequestId;
-          const ui =
-            Life && Life.decideDetachedObservationUi
-              ? Life.decideDetachedObservationUi({
-                  observation: current,
-                  activeThreadId: currentActiveThreadId(),
-                  statusData: data,
-                })
-              : {
-                  action: "continue_poll",
-                  appendBubbleToActive: false,
-                  mutateActiveSendIdentity: false,
-                  clearDetached: false,
-                  retainDetached: true,
-                };
+          const ui = Life.decideDetachedObservationUi({
+            observation: current,
+            activeThreadId: currentActiveThreadId(),
+            statusData: data,
+          });
           // Hard wall: never contaminate active transcript or send identity.
           if (ui.appendBubbleToActive || ui.mutateActiveSendIdentity) {
-            rememberDetachedObservation(current, data.state || current.state);
+            applyVerifiedDetachedStatus(current, data);
             return;
           }
           if (ui.action === "continue_poll") {
-            rememberDetachedObservation(current, data.state || "RUNNING");
+            applyVerifiedDetachedStatus(current, data);
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
@@ -670,10 +601,7 @@
             ui.action === "retain_unrecognized" ||
             ui.action === "retain_staged_terminal"
           ) {
-            rememberDetachedObservation(
-              current,
-              ui.state || data.state || "UNKNOWN",
-            );
+            applyVerifiedDetachedStatus(current, data);
             if (ui.showDetachedStatusNotice) {
               finishDetachedNotice(
                 ui.action === "retain_staged_terminal"
@@ -687,15 +615,8 @@
           }
           if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
             const termState = data.state;
-            const storage = sessionStore();
-            const cleared =
-              Life.applyVerifiedStatusObservation &&
-              Life.applyVerifiedStatusObservation(storage, {
-                observation: current,
-                statusData: data,
-              });
+            const cleared = applyVerifiedDetachedStatus(current, data);
             if (!cleared || !cleared.ok || cleared.removed === false) {
-              rememberDetachedObservation(current, termState || current.state);
               return;
             }
             delete detachedPollStarted[id];
@@ -708,7 +629,7 @@
             }
             return;
           }
-          rememberDetachedObservation(current, data.state || current.state);
+          applyVerifiedDetachedStatus(current, data);
         })
         .catch(function () {
           setTimeout(tick, POLL_INTERVAL_MS);
@@ -720,77 +641,8 @@
   /**
    * After POST /api/chat has been initiated, ambiguous transport failure does
    * not prove non-execution — keep SAME clientRequestId and observe via GET.
+   * (Decision helpers call Life.shouldObserveAfterTransportFailure directly.)
    */
-  function isAmbiguousTransportFailure(err, res, data) {
-    if (Life && Life.shouldObserveAfterTransportFailure) {
-      return Life.shouldObserveAfterTransportFailure({
-        err: err,
-        res: res,
-        data: data,
-        postInitiated: true,
-      });
-    }
-    if (err) return true;
-    if (res) {
-      if (res.status >= 500) return true;
-      if (res.status === 0) return true;
-      if (
-        !data &&
-        res.status >= 200 &&
-        res.status < 500 &&
-        res.status !== 409 &&
-        res.status !== 400 &&
-        res.status !== 401 &&
-        res.status !== 403
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function fallbackDecideAfterChatPost(clientRequestId, res, data) {
-    if (
-      res &&
-      (res.status === 409 ||
-        res.status === 400 ||
-        res.status === 401 ||
-        res.status === 403)
-    ) {
-      return {
-        action: "clear_rejected",
-        method: "NONE",
-        clearIdentity: true,
-        requestKey: null,
-      };
-    }
-    if (isAmbiguousTransportFailure(null, res, data)) {
-      return {
-        action: "observe_ambiguous",
-        method: "GET",
-        requestKey: clientRequestId,
-        retainIdentity: true,
-      };
-    }
-    if (
-      data &&
-      (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")
-    ) {
-      return {
-        action: "poll_status",
-        method: "GET",
-        requestKey: data.requestId || data.clientRequestId || clientRequestId,
-        retainIdentity: true,
-      };
-    }
-    return {
-      action: "render_terminal",
-      method: "NONE",
-      requestKey: (data && data.requestId) || clientRequestId,
-      clearIdentity: isProvenTerminalState(data && data.state),
-      retainIdentity: !isProvenTerminalState(data && data.state),
-    };
-  }
 
   stickToBottom = true;
   scrollThreadToLatest(true);
@@ -877,64 +729,49 @@
     // Repair-5/6: suppressed after staged→detached / integrity fail / ACTIVE UNKNOWN.
     if (suppressActiveObservation) return;
     const persisted = loadPersistedActiveRequest();
-    if (Life && Life.decideActiveResumeOnPageLoad) {
-      const gate = Life.decideActiveResumeOnPageLoad({
-        storage: sessionStore(),
-        currentActiveThreadId: currentActiveThreadId(),
-        persisted: persisted,
-      });
-      if (!gate || gate.resumeActive !== true || gate.post === true) {
-        if (gate && gate.action === "fail_closed") {
-          suppressActiveObservation = true;
-          showDetachedStatusNotice(
-            gate.reason === "active_store_malformed"
-              ? "Prior active-request storage is corrupt — not resumed; raw identity preserved."
-              : "Cannot prove prior request belongs to this chat — observation not resumed.",
-          );
-        }
-        if (gate && gate.action === "suppress_cross_thread") {
-          // Repair-9 CLASS C: promote RA/A to detached before clearing ACTIVE.
-          suppressActiveObservation = true;
-          const promoted =
-            Life.promoteCrossThreadActiveToDetached &&
-            Life.promoteCrossThreadActiveToDetached(sessionStore(), {
-              persisted: persisted,
-              currentActiveThreadId: currentActiveThreadId(),
-            });
-          if (!promoted || !promoted.ok) {
-            showDetachedStatusNotice(
-              "Prior request belongs to another chat and could not be detached safely — identity retained; not shown here.",
-            );
-            // DO NOT clear ACTIVE — fail closed retaining the only RA identity.
-            return;
-          }
-          activeClientRequestId = null;
-          activeRequestId = null;
-          showDetachedStatusNotice(
-            "Prior request continues on its original chat (detached observation).",
-          );
-          if (promoted.detached) {
-            pollDetachedUntilSettled(promoted.detached, csrfInput.value);
-          }
-        }
-        return;
+    const gate = Life.decideActiveResumeOnPageLoad({
+      storage: sessionStore(),
+      currentActiveThreadId: currentActiveThreadId(),
+      persisted: persisted,
+    });
+    if (!gate || gate.resumeActive !== true || gate.post === true) {
+      if (gate && gate.action === "fail_closed") {
+        suppressActiveObservation = true;
+        showDetachedStatusNotice(
+          gate.reason === "active_store_malformed"
+            ? "Prior active-request storage is corrupt — not resumed; raw identity preserved."
+            : "Cannot prove prior request belongs to this chat — observation not resumed.",
+        );
       }
+      if (gate && gate.action === "suppress_cross_thread") {
+        // Repair-9 CLASS C: promote RA/A to detached before clearing ACTIVE.
+        suppressActiveObservation = true;
+        const promoted = Life.promoteCrossThreadActiveToDetached(
+          sessionStore(),
+          {
+            persisted: persisted,
+            currentActiveThreadId: currentActiveThreadId(),
+          },
+        );
+        if (!promoted || !promoted.ok) {
+          showDetachedStatusNotice(
+            "Prior request belongs to another chat and could not be detached safely — identity retained; not shown here.",
+          );
+          // DO NOT clear ACTIVE — fail closed retaining the only RA identity.
+          return;
+        }
+        activeClientRequestId = null;
+        activeRequestId = null;
+        showDetachedStatusNotice(
+          "Prior request continues on its original chat (detached observation).",
+        );
+        if (promoted.detached) {
+          pollDetachedUntilSettled(promoted.detached, csrfInput.value);
+        }
+      }
+      return;
     }
-    const resume =
-      Life && Life.decideOnPageLoadResume
-        ? Life.decideOnPageLoadResume(persisted)
-        : persisted && persisted.clientRequestId
-          ? {
-              action:
-                persisted.state === "UNKNOWN" || persisted.pollingStopped
-                  ? "recheck_status"
-                  : "resume_poll",
-              clientRequestId: persisted.clientRequestId,
-              requestKey: persisted.requestId || persisted.clientRequestId,
-              method: "GET",
-              post: false,
-            }
-          : { action: "none" };
+    const resume = Life.decideOnPageLoadResume(persisted);
     if (!resume || resume.action === "none" || resume.post === true) return;
     const csrf = csrfInput.value;
     activeClientRequestId = resume.clientRequestId;
@@ -1003,11 +840,14 @@
    * Never POST. Never append into the active transcript.
    */
   function maybeResumeDetachedObservations() {
-    const list = loadDetachedObservations();
-    const plan =
-      Life && Life.decideDetachedPageLoadResume
-        ? Life.decideDetachedPageLoadResume(list)
-        : { action: "none", items: [] };
+    const strict = loadDetachedObservationsStrict();
+    if (!strict.ok) {
+      showDetachedStatusNotice(
+        "Detached observation storage is corrupt — prior request identity preserved raw; not resumed.",
+      );
+      return;
+    }
+    const plan = Life.decideDetachedPageLoadResume(strict.list);
     if (!plan || plan.action === "none" || plan.post === true) return;
     const csrf = csrfInput.value;
     const items = plan.items || [];
@@ -1040,7 +880,6 @@
   let pageLoadFailClosed = false;
   (function reconcileStagedOnLoad() {
     const storage = sessionStore();
-    if (!Life || !Life.reconcileStagedTransitionsOnPageLoad) return;
     const result = Life.reconcileStagedTransitionsOnPageLoad(storage, {
       currentActiveThreadId: currentActiveThreadId(),
     });
@@ -1089,13 +928,10 @@
     if (inFlight) return;
     // Repair-5: New Chat transition → NEW Send blocked until resolved.
     // Existing RUNNING RA is unaffected (different direction).
-    const sendGate =
-      Life && Life.decideSendDuringNewChatTransition
-        ? Life.decideSendDuringNewChatTransition({
-            newChatInFlight: newChatInFlight,
-            chatInFlight: inFlight,
-          })
-        : { allow: !newChatInFlight };
+    const sendGate = Life.decideSendDuringNewChatTransition({
+      newChatInFlight: newChatInFlight,
+      chatInFlight: inFlight,
+    });
     if (!sendGate.allow) {
       appendBubble({
         role: "assistant",
@@ -1209,21 +1045,18 @@
           return;
         }
 
-        const decision =
-          Life && Life.decideAfterChatPost
-            ? Life.decideAfterChatPost({
-                clientRequestId: clientRequestId,
-                err: null,
-                res: res,
-                data: data,
-                postInitiated: true,
-              })
-            : fallbackDecideAfterChatPost(clientRequestId, res, data);
+        const decision = Life.decideAfterChatPost({
+          clientRequestId: clientRequestId,
+          err: null,
+          res: res,
+          data: data,
+          postInitiated: true,
+        });
 
         if (decision.action === "clear_rejected") {
           setWorking(false);
           setBusy(false);
-          clearActiveIdentity();
+          clearActiveIdentity("DEFINITE_PRE_EXECUTION_REJECTION");
           if (pendingEl) pendingEl.classList.remove("chat-pending");
           const errCode =
             (data && (data.errorCode || data.error)) || decision.errorCode;
@@ -1317,7 +1150,7 @@
         }
         setWorking(false);
         setBusy(false);
-        clearActiveIdentity();
+        clearActiveIdentity("DEFINITE_PRE_EXECUTION_REJECTION");
         if (pendingEl) pendingEl.classList.remove("chat-pending");
         appendBubble({
           role: "assistant",
@@ -1358,17 +1191,11 @@
   function runNewChat(retryCount) {
     const attempts = typeof retryCount === "number" ? retryCount : 0;
     const storage = sessionStore();
-    const gate =
-      Life && Life.decideNewChatClientGate
-        ? Life.decideNewChatClientGate({
-            newChatInFlight: newChatInFlight,
-            chatInFlight: inFlight,
-            storage: storage,
-          })
-        : {
-            allow: !newChatInFlight,
-            ignoreChatInFlight: true,
-          };
+    const gate = Life.decideNewChatClientGate({
+      newChatInFlight: newChatInFlight,
+      chatInFlight: inFlight,
+      storage: storage,
+    });
     // CRITICAL: do not gate on inFlight / chat transport busy.
     if (!gate.allow) {
       if (
@@ -1379,6 +1206,13 @@
           gate.message ||
             "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another.",
         );
+      } else if (
+        gate.reason === "active_store_malformed" ||
+        gate.reason === "active_store_unavailable"
+      ) {
+        showDetachedStatusNotice(
+          "Cannot start New Chat — active-request storage is corrupt or unavailable. History was not archived.",
+        );
       }
       return;
     }
@@ -1387,41 +1221,28 @@
 
     const activeSnapshot = snapshotActiveForDetach();
     const displayedThreadId = currentActiveThreadId();
-    // Repair-4/6: stage ACTUAL detached observation BEFORE server mutation.
+    // Repair-4/6/10: stage ACTUAL detached observation BEFORE server mutation.
     // Unresolved journal is IMMUTABLE — never mint a second stagingToken.
     let stagingToken = null;
-    if (Life && Life.stageDetachedObservationBeforeNewChat) {
-      const staged = Life.stageDetachedObservationBeforeNewChat(storage, {
-        active: activeSnapshot,
-        displayedThreadId: displayedThreadId || null,
-      });
-      if (!staged.ok) {
-        showDetachedStatusNotice(
-          staged.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED"
-            ? "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another."
-            : staged.code === "CHAT_DETACHED_OBS_MALFORMED"
-              ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
-              : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
-                ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
-                  ((Life && Life.DETACHED_OBS_MAX) || 16) +
-                  "). Wait for them to finish; history was not archived."
-                : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
-        );
-        return;
-      }
-      stagingToken = staged.stagingToken || null;
-    } else if (Life && Life.decideDetachCapacityForNewChat) {
-      const cap = Life.decideDetachCapacityForNewChat({
-        storage: storage,
-        active: activeSnapshot,
-      });
-      if (!cap.allow) {
-        showDetachedStatusNotice(
-          "Cannot start New Chat — observation storage cannot preserve running request. History was not archived.",
-        );
-        return;
-      }
+    const staged = Life.stageDetachedObservationBeforeNewChat(storage, {
+      active: activeSnapshot,
+      displayedThreadId: displayedThreadId || null,
+    });
+    if (!staged.ok) {
+      showDetachedStatusNotice(
+        staged.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED"
+          ? "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another."
+          : staged.code === "CHAT_DETACHED_OBS_MALFORMED"
+            ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
+            : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
+              ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
+                DETACHED_OBS_MAX +
+                "). Wait for them to finish; history was not archived."
+              : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
+      );
+      return;
     }
+    stagingToken = staged.stagingToken || null;
 
     newChatInFlight = true;
     setNewChatButtonsDisabled(true);
@@ -1456,31 +1277,20 @@
           data = null;
           jsonParseFailed = true;
         }
-        const classified =
-          Life && Life.classifyNewChatHttpOutcome
-            ? Life.classifyNewChatHttpOutcome({
-                err: null,
-                res: res,
-                data: data,
-                jsonParseFailed: jsonParseFailed,
-              })
-            : null;
+        const classified = Life.classifyNewChatHttpOutcome({
+          err: null,
+          res: res,
+          data: data,
+          jsonParseFailed: jsonParseFailed,
+        });
 
-        function reconcileStagingOnlyIfDefinite(outcomePack) {
-          // Repair-9: apply classified outcome — no caller definiteRejection boolean.
-          if (
-            !Life ||
-            !Life.applyNewChatHttpOutcome ||
-            !activeSnapshot ||
-            !activeSnapshot.clientRequestId ||
-            !stagingToken
-          ) {
-            return;
+        function applyOutcome() {
+          // Repair-10: applyNewChatHttpOutcome mints transition auth — never
+          // call commit/reconcile directly from UX.
+          if (!activeSnapshot || !activeSnapshot.clientRequestId || !stagingToken) {
+            return null;
           }
-          if (!outcomePack || outcomePack.outcome !== "DEFINITE_REJECTION") {
-            return;
-          }
-          Life.applyNewChatHttpOutcome(storage, {
+          return Life.applyNewChatHttpOutcome(storage, {
             err: null,
             res: res,
             data: data,
@@ -1489,6 +1299,13 @@
             stagingToken: stagingToken,
             active: activeSnapshot,
           });
+        }
+
+        function reconcileStagingOnlyIfDefinite(outcomePack) {
+          if (!outcomePack || outcomePack.outcome !== "DEFINITE_REJECTION") {
+            return;
+          }
+          applyOutcome();
         }
 
         if (
@@ -1584,39 +1401,31 @@
 
         // Snapshot then suppress so settling RA fetch/poll cannot touch B.
         suppressActiveObservation = true;
-        const archivedThreadId =
-          data.archivedThreadId || displayedThreadId || null;
-        if (Life && Life.commitStagedDetachedOnNewChatSuccess) {
-          const applied = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-            active: activeSnapshot,
-            archivedThreadId: archivedThreadId,
-            stagingToken: stagingToken,
-            createdThreadId: data.createdThreadId || data.threadId || null,
-          });
-          if (applied && applied.ok === false) {
-            // U6: local finalize failed — staged record remains protective.
-            // Do NOT clear ACTIVE via a destructive wipe that loses RA.
-            // Staged journal + suppress prevent RA rendering into B.
-            showDetachedStatusNotice(
-              "New Chat server succeeded but local observation finalize failed — staged identity retained. Refresh to reconcile.",
-            );
-            // Keep suppress so RA cannot resume as active on B after partial success.
-            suppressActiveObservation = true;
-            if (activeSnapshot && activeSnapshot.clientRequestId) {
-              // Clear in-memory active slot; staged detached remains the journal.
-              // Do NOT wipe ACTIVE storage — staged journal is the proof.
-              activeClientRequestId = null;
-              activeRequestId = null;
-            }
-            return;
-          }
-        } else {
-          // Capability gate requires commitStaged… — never fall back to a
-          // weaker legacy finalize that can clear ACTIVE without detach proof.
-          suppressActiveObservation = true;
+        // Repair-10: CONFIRMED_SUCCESS must go through applyNewChatHttpOutcome
+        // (mints transition auth). Never call commitStaged… directly.
+        const applied = Life.applyNewChatHttpOutcome(storage, {
+          err: null,
+          res: res,
+          data: data,
+          jsonParseFailed: jsonParseFailed,
+          clientRequestId:
+            (activeSnapshot && activeSnapshot.clientRequestId) || null,
+          stagingToken: stagingToken,
+          active: activeSnapshot,
+        });
+        if (!applied || applied.ok === false) {
+          // U6 / Class 3: local finalize failed or partial (active not cleared).
+          // Staged journal + suppress prevent RA rendering into B.
           showDetachedStatusNotice(
-            "New Chat server succeeded but staged finalize API unavailable — identity retained. Refresh to reconcile.",
+            applied && applied.partial
+              ? "New Chat server succeeded but ACTIVE clear failed after detach — identity retained. Refresh to reconcile."
+              : "New Chat server succeeded but local observation finalize failed — staged identity retained. Refresh to reconcile.",
           );
+          suppressActiveObservation = true;
+          if (activeSnapshot && activeSnapshot.clientRequestId) {
+            activeClientRequestId = null;
+            activeRequestId = null;
+          }
           return;
         }
         // Clear ACTIVE send identity only — RA remains in detached store.
