@@ -47,8 +47,8 @@ describe("Repair-6 P1–P2 architecture consolidation", () => {
       path.join(PUBLIC, "rick-chat-ux-lifecycle.js"),
       "utf8",
     );
-    assert.match(pub, /CANONICAL browser build \(Repair-6\)/);
-    assert.match(pub, /no R4\/R5\/R6 override chain/);
+    assert.match(pub, /CANONICAL browser build \(Repair-6(?:\/7)?\)/);
+    assert.match(pub, /no R4\/R5\/R6(?:\/R7)? override chain/);
   });
 
   it("P1: production browser Life exposes consolidated APIs from single load", () => {
