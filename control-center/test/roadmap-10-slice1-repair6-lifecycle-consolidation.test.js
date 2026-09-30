@@ -382,6 +382,12 @@ describe("Repair-6 P16–P22 keep walls + gates", () => {
   });
 });
 
+/**
+ * PARITY != CORRECTNESS (Repair-7):
+ * This suite proves lib and generated browser stay equivalent. It does NOT
+ * prove semantic correctness — corruption invariants are asserted independently
+ * in roadmap-10-slice1-repair7-strict-store.test.js.
+ */
 describe("Repair-6 Node/browser lifecycle parity", () => {
   const cases = [
     "stage",

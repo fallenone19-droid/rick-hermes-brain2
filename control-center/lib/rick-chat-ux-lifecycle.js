@@ -504,6 +504,21 @@ export function buildDetachedObservationFromActive(active, threadId) {
 }
 
 /**
+ * Exact allowed keys on a persisted detached observation (Repair-7).
+ * Unknown own-keys fail closed — never silently strip corruption.
+ */
+export const DETACHED_OBS_ALLOWED_KEYS = Object.freeze([
+  "clientRequestId",
+  "requestId",
+  "threadId",
+  "state",
+  "pollingStopped",
+  "updatedAt",
+  "staged",
+  "stagingToken",
+]);
+
+/**
  * Lenient load for resume/poll after a known-good store.
  * Prefer inspectDetachedStorageHealth / loadDetachedObservationsStrict when a
  * nonterminal active request needs safe detachment (Repair-4 TOCTOU).
@@ -517,52 +532,21 @@ export function loadDetachedObservations(storage) {
 }
 
 /**
- * Strict parse of detached observation storage.
- * Malformed JSON / non-array / pending-suspect / identity conflicts → fail closed.
- * Never silently normalize ambiguous clientRequestId→thread relationships.
- * @param {Storage|null|undefined} storage
+ * Pure canonical validator for a detached observation list (Repair-7).
+ * stagingToken is legal IFF staged===true AND valid clientRequestId AND
+ * valid threadId AND valid stagingToken. Never silently filter pending-suspect
+ * or token-only rows.
+ *
+ * @param {unknown} parsed
  * @returns {{
  *   ok: boolean,
  *   list: DetachedObservation[],
  *   reason?: string,
  *   code?: string,
- *   empty?: boolean,
+ *   field?: string,
  * }}
  */
-export function loadDetachedObservationsStrict(storage) {
-  if (!storage) {
-    return {
-      ok: false,
-      list: [],
-      reason: "no_storage",
-      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
-    };
-  }
-  let raw;
-  try {
-    raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
-  } catch {
-    return {
-      ok: false,
-      list: [],
-      reason: "read_failed",
-      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
-    };
-  }
-  if (raw == null || raw === "") {
-    return { ok: true, list: [], empty: true };
-  }
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {
-      ok: false,
-      list: [],
-      reason: "malformed_json",
-      code: CHAT_DETACHED_OBS_MALFORMED,
-    };
-  }
+export function validateDetachedObservationList(parsed) {
   if (!Array.isArray(parsed)) {
     return {
       ok: false,
@@ -571,11 +555,15 @@ export function loadDetachedObservationsStrict(storage) {
       code: CHAT_DETACHED_OBS_MALFORMED,
     };
   }
+  const allowed = new Set(DETACHED_OBS_ALLOWED_KEYS);
   const list = [];
   /** @type {Map<string, DetachedObservation>} */
   const byClientId = new Map();
   /** @type {Map<string, string>} */
   const requestIdToClient = new Map();
+  /** @type {Map<string, string>} */
+  const stagingTokenToClient = new Map();
+
   for (const o of parsed) {
     if (o == null) {
       return {
@@ -585,7 +573,7 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
-    if (typeof o !== "object") {
+    if (typeof o !== "object" || Array.isArray(o)) {
       return {
         ok: false,
         list: [],
@@ -593,9 +581,83 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
+    const keys = Object.keys(o);
+    for (const k of keys) {
+      if (!allowed.has(k)) {
+        return {
+          ok: false,
+          list: [],
+          reason: "unknown_field",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+          field: k,
+        };
+      }
+    }
+    if (keys.length === 0) {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_empty_entry",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+
+    const hasStagingTokenField =
+      Object.prototype.hasOwnProperty.call(o, "stagingToken") &&
+      o.stagingToken != null &&
+      o.stagingToken !== "";
+
+    // Include stagingToken + partial fields in pending/identity-suspect detection.
     const hasIdentityBits =
-      o.clientRequestId || o.requestId || o.state || o.threadId || o.staged;
-    if (hasIdentityBits && (!o.clientRequestId || !o.threadId)) {
+      !!o.clientRequestId ||
+      !!o.requestId ||
+      !!o.state ||
+      !!o.threadId ||
+      o.staged === true ||
+      hasStagingTokenField ||
+      (Object.prototype.hasOwnProperty.call(o, "pollingStopped") &&
+        o.pollingStopped != null) ||
+      (Object.prototype.hasOwnProperty.call(o, "updatedAt") &&
+        o.updatedAt != null);
+
+    if (!hasIdentityBits) {
+      return {
+        ok: false,
+        list: [],
+        reason: "corrupt_pending_suspect",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+
+    // stagingToken legal IFF complete staged journal identity.
+    if (hasStagingTokenField) {
+      if (o.staged !== true) {
+        return {
+          ok: false,
+          list: [],
+          reason: "staging_token_without_valid_journal",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+        };
+      }
+      if (!o.clientRequestId) {
+        return {
+          ok: false,
+          list: [],
+          reason: "staging_token_missing_client_request_id",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+        };
+      }
+      if (!o.threadId) {
+        return {
+          ok: false,
+          list: [],
+          reason: "staging_token_missing_thread_id",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+        };
+      }
+    }
+
+    if (!o.clientRequestId || !o.threadId) {
       // Could represent pending work — never silently filter to [].
       return {
         ok: false,
@@ -604,8 +666,22 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
-    if (!o.clientRequestId && !o.threadId) continue;
-    const staged = !!o.staged;
+
+    if (
+      Object.prototype.hasOwnProperty.call(o, "staged") &&
+      o.staged != null &&
+      typeof o.staged !== "boolean"
+    ) {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_staged_type",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+
+    const staged = o.staged === true;
+
     if (staged && !isValidClientRequestIdShape(o.clientRequestId)) {
       return {
         ok: false,
@@ -638,10 +714,8 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
-    const stagingToken =
-      o.stagingToken == null || o.stagingToken === ""
-        ? null
-        : o.stagingToken;
+
+    const stagingToken = hasStagingTokenField ? o.stagingToken : null;
     if (staged && !isValidStagingTokenShape(stagingToken)) {
       return {
         ok: false,
@@ -650,18 +724,8 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
-    if (
-      !staged &&
-      stagingToken != null &&
-      !isValidStagingTokenShape(stagingToken)
-    ) {
-      return {
-        ok: false,
-        list: [],
-        reason: "invalid_staging_token_without_journal",
-        code: CHAT_DETACHED_OBS_MALFORMED,
-      };
-    }
+    // staged=false + any non-null/non-empty stagingToken already rejected above.
+
     if (!isValidRequestIdShape(o.requestId ?? null)) {
       return {
         ok: false,
@@ -678,19 +742,57 @@ export function loadDetachedObservationsStrict(storage) {
         code: CHAT_DETACHED_OBS_MALFORMED,
       };
     }
+    if (
+      Object.prototype.hasOwnProperty.call(o, "pollingStopped") &&
+      o.pollingStopped != null &&
+      typeof o.pollingStopped !== "boolean"
+    ) {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_pollingStopped_type",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (
+      Object.prototype.hasOwnProperty.call(o, "updatedAt") &&
+      o.updatedAt != null &&
+      typeof o.updatedAt !== "string"
+    ) {
+      return {
+        ok: false,
+        list: [],
+        reason: "invalid_updatedAt_type",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+
     const entry = {
       clientRequestId: o.clientRequestId,
       requestId: o.requestId ? o.requestId : null,
       threadId: o.threadId,
       state: typeof o.state === "string" ? o.state : null,
-      pollingStopped: !!o.pollingStopped,
+      pollingStopped: o.pollingStopped === true,
       updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : null,
       staged,
-      stagingToken:
-        stagingToken && isValidStagingTokenShape(stagingToken)
-          ? stagingToken
-          : null,
+      stagingToken: staged && isValidStagingTokenShape(stagingToken)
+        ? stagingToken
+        : null,
     };
+
+    if (entry.stagingToken) {
+      const tokOwner = stagingTokenToClient.get(entry.stagingToken);
+      if (tokOwner && tokOwner !== entry.clientRequestId) {
+        return {
+          ok: false,
+          list: [],
+          reason: "conflicting_staging_tokens",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+        };
+      }
+      stagingTokenToClient.set(entry.stagingToken, entry.clientRequestId);
+    }
+
     const prior = byClientId.get(entry.clientRequestId);
     if (prior) {
       if (prior.threadId !== entry.threadId) {
@@ -727,7 +829,7 @@ export function loadDetachedObservationsStrict(storage) {
           code: CHAT_DETACHED_OBS_MALFORMED,
         };
       }
-      // Exact canonical duplicate of same identity — reject unless identical.
+      // Exact canonical duplicate of same identity — reject.
       if (
         prior.threadId === entry.threadId &&
         (prior.requestId || null) === (entry.requestId || null) &&
@@ -768,6 +870,62 @@ export function loadDetachedObservationsStrict(storage) {
 }
 
 /**
+ * Strict parse of detached observation storage.
+ * Malformed JSON / non-array / pending-suspect / identity conflicts → fail closed.
+ * Never silently normalize ambiguous clientRequestId→thread relationships.
+ * @param {Storage|null|undefined} storage
+ * @returns {{
+ *   ok: boolean,
+ *   list: DetachedObservation[],
+ *   reason?: string,
+ *   code?: string,
+ *   empty?: boolean,
+ *   raw?: string|null,
+ * }}
+ */
+export function loadDetachedObservationsStrict(storage) {
+  if (!storage) {
+    return {
+      ok: false,
+      list: [],
+      reason: "no_storage",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
+  }
+  let raw;
+  try {
+    raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
+  } catch {
+    return {
+      ok: false,
+      list: [],
+      reason: "read_failed",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
+  }
+  if (raw == null || raw === "") {
+    return { ok: true, list: [], empty: true, raw: raw == null ? null : raw };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      ok: false,
+      list: [],
+      reason: "malformed_json",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+      raw,
+    };
+  }
+  const validated = validateDetachedObservationList(parsed);
+  if (!validated.ok) {
+    return { ...validated, raw };
+  }
+  return { ok: true, list: validated.list, raw };
+}
+
+/**
  * @param {Storage|null|undefined} storage
  */
 export function inspectDetachedStorageHealth(storage) {
@@ -775,22 +933,87 @@ export function inspectDetachedStorageHealth(storage) {
 }
 
 /**
- * @param {Storage|null|undefined} storage
- * @param {DetachedObservation[]} list
- * @returns {{ ok: boolean, reason?: string }}
+ * PRIVATE — write only after BOTH existing store and proposed list validated.
+ * Not exported. Production/browser global must not expose a raw destructive writer.
+ * @param {Storage} storage
+ * @param {DetachedObservation[]} validatedList
+ * @returns {{ ok: boolean, reason?: string, code?: string }}
  */
-export function persistDetachedObservations(storage, list) {
-  if (!storage) return { ok: false, reason: "no_storage" };
+function writeValidatedDetachedStateInternal(storage, validatedList) {
   try {
-    if (!list || list.length === 0) {
+    if (!validatedList || validatedList.length === 0) {
       storage.removeItem(DETACHED_OBS_STORAGE_KEY);
       return { ok: true };
     }
-    storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(list));
+    storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(validatedList));
     return { ok: true };
   } catch {
-    return { ok: false, reason: "quota" };
+    return {
+      ok: false,
+      reason: "quota",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
   }
+}
+
+/**
+ * Safe persistence boundary (Repair-7).
+ * Validates EXISTING durable store AND PROPOSED replacement before any mutate.
+ * Malformed existing → typed failure; raw byte-for-byte preserved.
+ * Invalid proposed → typed failure; existing store preserved.
+ *
+ * @param {Storage|null|undefined} storage
+ * @param {DetachedObservation[]} list
+ * @returns {{ ok: boolean, reason?: string, code?: string, preserved?: boolean }}
+ */
+export function persistDetachedObservations(storage, list) {
+  if (!storage) {
+    return {
+      ok: false,
+      reason: "no_storage",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+    };
+  }
+  // 1) CURRENT durable state must already be healthy (or empty).
+  const existing = loadDetachedObservationsStrict(storage);
+  if (!existing.ok) {
+    return {
+      ok: false,
+      reason: existing.reason || "existing_store_malformed",
+      code: existing.code || CHAT_DETACHED_OBS_MALFORMED,
+      preserved: true,
+    };
+  }
+  // 2) PROPOSED replacement must validate under the same contract.
+  const proposed = Array.isArray(list) ? list : list == null ? [] : null;
+  if (proposed == null) {
+    return {
+      ok: false,
+      reason: "proposed_not_array",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+      preserved: true,
+    };
+  }
+  const validated = validateDetachedObservationList(proposed);
+  if (!validated.ok) {
+    return {
+      ok: false,
+      reason: validated.reason || "proposed_list_invalid",
+      code: validated.code || CHAT_DETACHED_OBS_MALFORMED,
+      preserved: true,
+    };
+  }
+  // 3) Only then mutate via the private validated writer.
+  const written = writeValidatedDetachedStateInternal(storage, validated.list);
+  if (!written.ok) {
+    return {
+      ok: false,
+      reason: written.reason || "write_failed",
+      code: written.code || CHAT_DETACHED_OBS_STORAGE_FAILED,
+      preserved: true,
+    };
+  }
+  return { ok: true };
 }
 
 /** @param {DetachedObservation[]} list */
