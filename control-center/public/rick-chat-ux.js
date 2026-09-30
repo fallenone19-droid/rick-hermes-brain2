@@ -35,9 +35,13 @@
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
       : null;
-  /** Active request observation — no secrets; identity only. */
+  /** Active-thread SEND identity — no secrets; identity only. */
   const ACTIVE_REQ_STORAGE_KEY =
     (Life && Life.ACTIVE_REQ_STORAGE_KEY) || "rick.cc.chatActiveRequest.v1";
+  /** Detached/archived-thread observation (separate from active send). */
+  const DETACHED_OBS_STORAGE_KEY =
+    (Life && Life.DETACHED_OBS_STORAGE_KEY) ||
+    "rick.cc.chatDetachedObservations.v1";
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
@@ -52,6 +56,21 @@
   let activeRequestId = null;
   /** When poll ceiling hits, keep identity but stop active polling. */
   let pollCeilingReached = false;
+  /**
+   * After New Chat success, suppress active-thread observation mutations so a
+   * still-settling RA fetch/poll cannot clear or contaminate thread B.
+   */
+  let suppressActiveObservation = false;
+  /** @type {Record<string, boolean>} */
+  let detachedPollStarted = Object.create(null);
+
+  function sessionStore() {
+    return typeof sessionStorage !== "undefined" ? sessionStorage : null;
+  }
+
+  function currentActiveThreadId() {
+    return thread.getAttribute("data-active-thread-id") || "";
+  }
 
   function isNearBottom() {
     const gap = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
@@ -122,9 +141,17 @@
   }
 
   function setBusy(busy) {
+    // Send-path busy only — must NOT disable New Chat controls.
     inFlight = busy;
     input.disabled = busy;
     if (sendBtn) sendBtn.disabled = busy;
+  }
+
+  function setNewChatButtonsDisabled(disabled) {
+    const newBtnsLocal = document.querySelectorAll("[data-rick-chat-new]");
+    for (let i = 0; i < newBtnsLocal.length; i++) {
+      newBtnsLocal[i].disabled = !!disabled;
+    }
   }
 
   function mintClientRequestId() {
@@ -204,6 +231,7 @@
   }
 
   function rememberActiveIdentity(clientRequestId, requestId, state) {
+    if (suppressActiveObservation) return;
     activeClientRequestId = clientRequestId || activeClientRequestId;
     if (requestId) activeRequestId = requestId;
     persistActiveRequest({
@@ -212,6 +240,58 @@
       state: state || null,
       pollingStopped: pollCeilingReached,
     });
+  }
+
+  function loadDetachedObservations() {
+    const storage = sessionStore();
+    if (Life && Life.loadDetachedObservations) {
+      return Life.loadDetachedObservations(storage);
+    }
+    try {
+      if (!storage) return [];
+      const raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (o) {
+        return o && o.clientRequestId && o.threadId;
+      });
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  function upsertDetachedObservation(obs) {
+    const storage = sessionStore();
+    if (Life && Life.upsertDetachedObservation) {
+      return Life.upsertDetachedObservation(storage, obs);
+    }
+    return [];
+  }
+
+  function removeDetachedObservation(clientRequestId) {
+    const storage = sessionStore();
+    if (Life && Life.removeDetachedObservation) {
+      return Life.removeDetachedObservation(storage, clientRequestId);
+    }
+    return [];
+  }
+
+  function rememberDetachedObservation(obs, state) {
+    if (!obs || !obs.clientRequestId || !obs.threadId) return;
+    upsertDetachedObservation({
+      clientRequestId: obs.clientRequestId,
+      requestId: obs.requestId || null,
+      threadId: obs.threadId,
+      state: state || obs.state || null,
+      pollingStopped: !!obs.pollingStopped,
+    });
+  }
+
+  function showDetachedStatusNotice(text) {
+    if (!composerStatus) return;
+    composerStatus.hidden = false;
+    composerStatus.textContent = text;
   }
 
   function isProvenTerminalState(state) {
@@ -224,6 +304,7 @@
   }
 
   function renderTerminalFromData(data, pendingEl, opts) {
+    if (suppressActiveObservation) return;
     const options = opts || {};
     const state = data && data.state;
     const isUnknown =
@@ -317,6 +398,7 @@
    */
   function pollUntilTerminal(requestKey, pendingEl, csrf) {
     const started = Date.now();
+    const observedClientRequestId = activeClientRequestId;
     setWorking(true, "Rick is still working…");
     if (composerStatus) {
       composerStatus.hidden = false;
@@ -329,6 +411,19 @@
     );
 
     function tick() {
+      if (suppressActiveObservation) return;
+      if (
+        Life &&
+        Life.statusBelongsToActiveSend &&
+        observedClientRequestId &&
+        activeClientRequestId &&
+        !Life.statusBelongsToActiveSend(
+          observedClientRequestId,
+          activeClientRequestId,
+        )
+      ) {
+        return;
+      }
       if (Date.now() - started > POLL_MAX_MS) {
         // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
         const ceiling = Life && Life.decideOnPollCeiling
@@ -371,9 +466,23 @@
           });
         })
         .then(function (pack) {
+          if (suppressActiveObservation) return;
           const data = pack.data;
           if (!data || !pack.res.ok) {
             setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          // Cross-identity guard: RA status must never mutate RB send identity.
+          if (
+            data.clientRequestId &&
+            activeClientRequestId &&
+            Life &&
+            Life.statusBelongsToActiveSend &&
+            !Life.statusBelongsToActiveSend(
+              data.clientRequestId,
+              activeClientRequestId,
+            )
+          ) {
             return;
           }
           const decision =
@@ -437,6 +546,118 @@
             },
             pendingEl,
           );
+        })
+        .catch(function () {
+          if (suppressActiveObservation) return;
+          setTimeout(tick, POLL_INTERVAL_MS);
+        });
+    }
+    setTimeout(tick, POLL_INTERVAL_MS);
+  }
+
+  /**
+   * Observe a detached/archived-thread request (RA after New Chat).
+   * NEVER appends assistant bubbles into the active thread transcript.
+   * NEVER mutates active-thread send identity (RB).
+   * NEVER cancels server execution.
+   */
+  function pollDetachedUntilSettled(obs, csrf) {
+    if (!obs || !obs.clientRequestId || !obs.threadId) return;
+    const id = obs.clientRequestId;
+    if (detachedPollStarted[id]) return;
+    detachedPollStarted[id] = true;
+    const requestKey = obs.requestId || obs.clientRequestId;
+    const started = Date.now();
+    let current = {
+      clientRequestId: obs.clientRequestId,
+      requestId: obs.requestId || null,
+      threadId: obs.threadId,
+      state: obs.state || null,
+      pollingStopped: !!obs.pollingStopped,
+    };
+
+    function finishDetachedNotice(msg) {
+      showDetachedStatusNotice(msg);
+    }
+
+    function tick() {
+      if (Date.now() - started > POLL_MAX_MS) {
+        current.pollingStopped = true;
+        current.state = "UNKNOWN";
+        rememberDetachedObservation(current, "UNKNOWN");
+        finishDetachedNotice(
+          "Prior chat request UNKNOWN (archived thread — still observing same id)",
+        );
+        return;
+      }
+      fetch(statusUrl(requestKey), {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-CSRF-Token": csrf || "" },
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { res: res, data: data };
+          });
+        })
+        .then(function (pack) {
+          const data = pack.data;
+          if (!data || !pack.res.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (data.requestId) current.requestId = data.requestId;
+          const ui =
+            Life && Life.decideDetachedObservationUi
+              ? Life.decideDetachedObservationUi({
+                  observation: current,
+                  activeThreadId: currentActiveThreadId(),
+                  statusData: data,
+                })
+              : {
+                  action: "continue_poll",
+                  appendBubbleToActive: false,
+                  mutateActiveSendIdentity: false,
+                  clearDetached: false,
+                  retainDetached: true,
+                };
+          // Hard wall: never contaminate active transcript or send identity.
+          if (ui.appendBubbleToActive || ui.mutateActiveSendIdentity) {
+            rememberDetachedObservation(current, data.state || current.state);
+            return;
+          }
+          if (ui.action === "continue_poll") {
+            rememberDetachedObservation(current, data.state || "RUNNING");
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (ui.action === "retain_unknown" || ui.action === "retain_unrecognized") {
+            rememberDetachedObservation(
+              current,
+              ui.state || data.state || "UNKNOWN",
+            );
+            if (ui.showDetachedStatusNotice) {
+              finishDetachedNotice(
+                ui.action === "retain_unknown"
+                  ? "Prior chat request UNKNOWN (archived — identity retained)"
+                  : "Prior chat request state unrecognized (archived — identity retained)",
+              );
+            }
+            return;
+          }
+          if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
+            removeDetachedObservation(current.clientRequestId);
+            delete detachedPollStarted[id];
+            if (ui.showDetachedStatusNotice) {
+              finishDetachedNotice(
+                "Prior chat on archived thread finished (" +
+                  (data.state || "terminal") +
+                  ") — not shown in this chat",
+              );
+            }
+            return;
+          }
+          rememberDetachedObservation(current, data.state || current.state);
         })
         .catch(function () {
           setTimeout(tick, POLL_INTERVAL_MS);
@@ -647,6 +868,7 @@
           });
         })
         .then(function (pack) {
+          if (suppressActiveObservation) return;
           const data = pack.data;
           if (!pack.res.ok || !data) return;
           if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
@@ -680,8 +902,46 @@
     pollUntilTerminal(key, null, csrf);
   }
 
+  /**
+   * On load/reload: restore detached observations for archived-thread requests.
+   * Never POST. Never append into the active transcript.
+   */
+  function maybeResumeDetachedObservations() {
+    const list = loadDetachedObservations();
+    const plan =
+      Life && Life.decideDetachedPageLoadResume
+        ? Life.decideDetachedPageLoadResume(list)
+        : { action: "none", items: [] };
+    if (!plan || plan.action === "none" || plan.post === true) return;
+    const csrf = csrfInput.value;
+    const items = plan.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || item.post === true) continue;
+      pollDetachedUntilSettled(
+        {
+          clientRequestId: item.clientRequestId,
+          requestId: item.requestId || null,
+          threadId: item.threadId,
+          state:
+            item.action === "recheck_status" ? "UNKNOWN" : "RUNNING",
+          pollingStopped: item.action === "recheck_status",
+        },
+        csrf,
+      );
+    }
+    if (items.length && composerStatus) {
+      showDetachedStatusNotice(
+        "Observing " +
+          items.length +
+          " prior request(s) on archived thread(s) — not part of this chat",
+      );
+    }
+  }
+
   maybeRunSessionOpenDiagnostics();
   maybeResumeActiveRequestObservation();
+  maybeResumeDetachedObservations();
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -763,6 +1023,10 @@
           data = null;
         }
         if (timer) clearTimeout(timer);
+        if (suppressActiveObservation) {
+          // RA was detached by New Chat — do not render into thread B.
+          return;
+        }
 
         const decision =
           Life && Life.decideAfterChatPost
@@ -843,6 +1107,10 @@
       })
       .catch(function (err) {
         if (timer) clearTimeout(timer);
+        if (suppressActiveObservation) {
+          // New Chat already detached RA — do not rebind into active send slot.
+          return;
+        }
         // Keep the same clientRequestId — observe via status poll (do not resubmit).
         if (postInitiated && activeClientRequestId) {
           rememberActiveIdentity(activeClientRequestId, activeRequestId, "RUNNING");
@@ -866,16 +1134,36 @@
   });
 
   /**
-   * Roadmap #10 Slice-1 — New Chat.
+   * Roadmap #10 Slice-1 / Repair-2 — New Chat.
    * Server archives non-empty ACTIVE USER thread + mints new thread atomically.
    * Empty fresh thread → no-op. Roadmap #11 media/file attach remains forbidden.
+   *
+   * Repair-2 contract:
+   * - usable while Item #6 request is RUNNING (inFlight must NOT block)
+   * - does NOT cancel old server request
+   * - detaches nonterminal RA into detached observation (bound to archived A)
+   * - clears ACTIVE send identity so B mints a fresh RB
+   * - RA completion must never render as a bubble on B
    */
   function runNewChat() {
-    if (newChatInFlight || inFlight) return;
+    const gate =
+      Life && Life.decideNewChatClientGate
+        ? Life.decideNewChatClientGate({
+            newChatInFlight: newChatInFlight,
+            chatInFlight: inFlight,
+          })
+        : {
+            allow: !newChatInFlight,
+            ignoreChatInFlight: true,
+          };
+    // CRITICAL: do not gate on inFlight / chat transport busy.
+    if (!gate.allow) return;
     const csrf = csrfInput.value;
     if (!csrf) return;
     newChatInFlight = true;
-    setBusy(true);
+    setNewChatButtonsDisabled(true);
+    // Do NOT setBusy(true): that would couple New Chat to Send disable/enable
+    // and could unlock Send in finally while an Item #6 request is still RUNNING.
     fetch(newChatEndpoint, {
       method: "POST",
       credentials: "same-origin",
@@ -903,16 +1191,56 @@
           });
           return;
         }
-        // Clear active request observation — do not reuse clientRequestId across threads.
-        clearActiveIdentity();
         if (data.noop) {
+          // Fresh empty thread — keep any active observation as-is.
           if (composerStatus) {
             composerStatus.hidden = false;
             composerStatus.textContent = "Already a fresh chat";
           }
           return;
         }
+
+        // Snapshot then suppress so settling RA fetch/poll cannot touch B.
+        const activeSnapshot = activeClientRequestId
+          ? {
+              clientRequestId: activeClientRequestId,
+              requestId: activeRequestId,
+              state: (function () {
+                const p = loadPersistedActiveRequest();
+                return (p && p.state) || "RUNNING";
+              })(),
+              pollingStopped: pollCeilingReached,
+            }
+          : loadPersistedActiveRequest();
+        suppressActiveObservation = true;
+        const archivedThreadId =
+          data.archivedThreadId || currentActiveThreadId() || null;
+        const storage = sessionStore();
+        if (Life && Life.applyNewChatSuccessToClientStorage) {
+          Life.applyNewChatSuccessToClientStorage(storage, {
+            active: activeSnapshot,
+            archivedThreadId: archivedThreadId,
+            createdThreadId: data.createdThreadId || data.threadId || null,
+          });
+        } else if (activeSnapshot && activeSnapshot.clientRequestId && archivedThreadId) {
+          upsertDetachedObservation({
+            clientRequestId: activeSnapshot.clientRequestId,
+            requestId: activeSnapshot.requestId || null,
+            threadId: archivedThreadId,
+            state: activeSnapshot.state || "RUNNING",
+            pollingStopped: !!activeSnapshot.pollingStopped,
+          });
+          persistActiveRequest(null);
+        } else {
+          persistActiveRequest(null);
+        }
+        // Clear ACTIVE send identity only — RA remains in detached store.
+        activeClientRequestId = null;
+        activeRequestId = null;
+        pollCeilingReached = false;
+        // Do not abort/cancel server execution of RA.
         // Reload so Sessions rail + empty active transcript match server pointer.
+        // Detached observation survives in sessionStorage across reload.
         window.location.reload();
       })
       .catch(function () {
@@ -924,7 +1252,7 @@
       })
       .finally(function () {
         newChatInFlight = false;
-        setBusy(false);
+        setNewChatButtonsDisabled(false);
       });
   }
 

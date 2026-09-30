@@ -5,6 +5,8 @@
  */
 (function (root) {
   var ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
+  var DETACHED_OBS_STORAGE_KEY = "rick.cc.chatDetachedObservations.v1";
+  var DETACHED_OBS_MAX = 16;
 
   function persistActiveRequest(storage, state) {
     if (!storage) return;
@@ -283,8 +285,274 @@
     return "/api/chat/request/" + encodeURIComponent(String(requestKey || ""));
   }
 
+  function decideNewChatClientGate(opts) {
+    opts = opts || {};
+    if (opts.newChatInFlight) {
+      return {
+        allow: false,
+        reason: "new_chat_in_flight",
+        ignoreChatInFlight: true,
+      };
+    }
+    return {
+      allow: true,
+      reason: null,
+      ignoreChatInFlight: true,
+      chatInFlightIgnored: !!opts.chatInFlight,
+    };
+  }
+
+  function shouldDetachActiveRequestOnNewChat(active) {
+    if (!active || !active.clientRequestId) return false;
+    if (isProvenTerminalState(active.state)) return false;
+    return true;
+  }
+
+  function buildDetachedObservationFromActive(active, threadId) {
+    if (!active || !active.clientRequestId || !threadId) return null;
+    return {
+      clientRequestId: String(active.clientRequestId),
+      requestId: active.requestId ? String(active.requestId) : null,
+      threadId: String(threadId),
+      state: active.state ? String(active.state) : null,
+      pollingStopped: !!active.pollingStopped,
+      updatedAt: active.updatedAt || new Date().toISOString(),
+    };
+  }
+
+  function loadDetachedObservations(storage) {
+    if (!storage) return [];
+    try {
+      var raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function (o) {
+        return o && o.clientRequestId && o.threadId;
+      });
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  function persistDetachedObservations(storage, list) {
+    if (!storage) return;
+    try {
+      if (!list || list.length === 0) {
+        storage.removeItem(DETACHED_OBS_STORAGE_KEY);
+        return;
+      }
+      storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(list));
+    } catch (_e) {
+      void _e;
+    }
+  }
+
+  function upsertDetachedObservation(storage, obs) {
+    if (!obs || !obs.clientRequestId || !obs.threadId) {
+      return loadDetachedObservations(storage);
+    }
+    var list = loadDetachedObservations(storage);
+    var id = String(obs.clientRequestId);
+    var next = {
+      clientRequestId: id,
+      requestId: obs.requestId ? String(obs.requestId) : null,
+      threadId: String(obs.threadId),
+      state: obs.state ? String(obs.state) : null,
+      pollingStopped: !!obs.pollingStopped,
+      updatedAt: obs.updatedAt || new Date().toISOString(),
+    };
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].clientRequestId === id) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx >= 0) {
+      next.threadId = list[idx].threadId;
+      list[idx] = next;
+    } else {
+      list.push(next);
+    }
+    var trimmed = list.filter(function (o) {
+      return !isProvenTerminalState(o.state) || o.clientRequestId === id;
+    });
+    if (trimmed.length > DETACHED_OBS_MAX) {
+      var terminals = [];
+      var pending = [];
+      for (var j = 0; j < trimmed.length; j++) {
+        var o = trimmed[j];
+        if (isProvenTerminalState(o.state) && o.clientRequestId !== id) {
+          terminals.push(o);
+        } else {
+          pending.push(o);
+        }
+      }
+      terminals.sort(function (a, b) {
+        return String(a.updatedAt || "").localeCompare(String(b.updatedAt || ""));
+      });
+      while (pending.length + terminals.length > DETACHED_OBS_MAX && terminals.length) {
+        terminals.shift();
+      }
+      trimmed = pending.concat(terminals);
+    }
+    persistDetachedObservations(storage, trimmed);
+    return trimmed;
+  }
+
+  function removeDetachedObservation(storage, clientRequestId) {
+    var id = String(clientRequestId || "");
+    var list = loadDetachedObservations(storage).filter(function (o) {
+      return o.clientRequestId !== id;
+    });
+    persistDetachedObservations(storage, list);
+    return list;
+  }
+
+  function getDetachedObservation(storage, clientRequestId) {
+    var id = String(clientRequestId || "");
+    var list = loadDetachedObservations(storage);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].clientRequestId === id) return list[i];
+    }
+    return null;
+  }
+
+  function applyNewChatSuccessToClientStorage(storage, pack) {
+    pack = pack || {};
+    var active = pack.active || null;
+    var archivedThreadId = pack.archivedThreadId
+      ? String(pack.archivedThreadId)
+      : null;
+    var detached = null;
+    if (shouldDetachActiveRequestOnNewChat(active) && archivedThreadId) {
+      detached = buildDetachedObservationFromActive(active, archivedThreadId);
+      if (detached) upsertDetachedObservation(storage, detached);
+    }
+    clearPersistedActiveRequest(storage);
+    return {
+      detached: detached,
+      activeCleared: true,
+      createdThreadId: pack.createdThreadId
+        ? String(pack.createdThreadId)
+        : null,
+      archivedThreadId: archivedThreadId,
+    };
+  }
+
+  function decideDetachedObservationUi(opts) {
+    opts = opts || {};
+    var observation = opts.observation;
+    var activeThreadId = opts.activeThreadId
+      ? String(opts.activeThreadId)
+      : null;
+    var data = opts.statusData || null;
+    var state = data && data.state;
+    var sameThread =
+      !!observation &&
+      !!observation.threadId &&
+      !!activeThreadId &&
+      observation.threadId === activeThreadId;
+    var base = {
+      clientRequestId: (observation && observation.clientRequestId) || null,
+      threadId: (observation && observation.threadId) || null,
+      activeThreadId: activeThreadId,
+      sameThread: sameThread,
+      appendBubbleToActive: false,
+      mutateActiveSendIdentity: false,
+      clearActiveSendIdentity: false,
+      changeActivePointer: false,
+      autoRetry: false,
+      mintReplacementId: false,
+    };
+    if (!observation || !observation.clientRequestId) {
+      return Object.assign({}, base, { action: "none" });
+    }
+    if (!data) {
+      return Object.assign({}, base, {
+        action: "continue_poll",
+        retainDetached: true,
+        clearDetached: false,
+      });
+    }
+    if (data.inProgress || state === "QUEUED" || state === "RUNNING") {
+      return Object.assign({}, base, {
+        action: "continue_poll",
+        retainDetached: true,
+        clearDetached: false,
+        state: state || "RUNNING",
+      });
+    }
+    if (state === "UNKNOWN" || data.unknown) {
+      return Object.assign({}, base, {
+        action: "retain_unknown",
+        retainDetached: true,
+        clearDetached: false,
+        showDetachedStatusNotice: true,
+        state: "UNKNOWN",
+      });
+    }
+    if (isProvenTerminalState(state)) {
+      return Object.assign({}, base, {
+        action: "terminal_clear_detached",
+        retainDetached: false,
+        clearDetached: true,
+        showDetachedStatusNotice: !sameThread,
+        state: state,
+        appendBubbleToActive: false,
+      });
+    }
+    return Object.assign({}, base, {
+      action: "retain_unrecognized",
+      retainDetached: true,
+      clearDetached: false,
+      showDetachedStatusNotice: true,
+      state: state == null ? null : state,
+    });
+  }
+
+  function decideDetachedPageLoadResume(list) {
+    if (!Array.isArray(list) || list.length === 0) {
+      return { action: "none", items: [] };
+    }
+    var items = [];
+    for (var i = 0; i < list.length; i++) {
+      var obs = list[i];
+      if (!obs || !obs.clientRequestId || !obs.threadId) continue;
+      if (isProvenTerminalState(obs.state)) continue;
+      var key = obs.requestId || obs.clientRequestId;
+      items.push({
+        action:
+          obs.state === "UNKNOWN" || obs.pollingStopped
+            ? "recheck_status"
+            : "resume_poll",
+        clientRequestId: obs.clientRequestId,
+        requestId: obs.requestId || null,
+        threadId: obs.threadId,
+        requestKey: key,
+        method: "GET",
+        post: false,
+        appendBubbleToActive: false,
+        mutateActiveSendIdentity: false,
+      });
+    }
+    return {
+      action: items.length ? "resume_detached" : "none",
+      items: items,
+      post: false,
+    };
+  }
+
+  function statusBelongsToActiveSend(statusClientRequestId, activeClientRequestId) {
+    if (!statusClientRequestId || !activeClientRequestId) return false;
+    return String(statusClientRequestId) === String(activeClientRequestId);
+  }
+
   root.RickChatUxLifecycle = {
     ACTIVE_REQ_STORAGE_KEY: ACTIVE_REQ_STORAGE_KEY,
+    DETACHED_OBS_STORAGE_KEY: DETACHED_OBS_STORAGE_KEY,
+    DETACHED_OBS_MAX: DETACHED_OBS_MAX,
     persistActiveRequest: persistActiveRequest,
     loadPersistedActiveRequest: loadPersistedActiveRequest,
     clearPersistedActiveRequest: clearPersistedActiveRequest,
@@ -295,5 +563,17 @@
     decideOnPollCeiling: decideOnPollCeiling,
     decideAfterStatusPayload: decideAfterStatusPayload,
     statusObservationUrl: statusObservationUrl,
+    decideNewChatClientGate: decideNewChatClientGate,
+    shouldDetachActiveRequestOnNewChat: shouldDetachActiveRequestOnNewChat,
+    buildDetachedObservationFromActive: buildDetachedObservationFromActive,
+    loadDetachedObservations: loadDetachedObservations,
+    persistDetachedObservations: persistDetachedObservations,
+    upsertDetachedObservation: upsertDetachedObservation,
+    removeDetachedObservation: removeDetachedObservation,
+    getDetachedObservation: getDetachedObservation,
+    applyNewChatSuccessToClientStorage: applyNewChatSuccessToClientStorage,
+    decideDetachedObservationUi: decideDetachedObservationUi,
+    decideDetachedPageLoadResume: decideDetachedPageLoadResume,
+    statusBelongsToActiveSend: statusBelongsToActiveSend,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);
