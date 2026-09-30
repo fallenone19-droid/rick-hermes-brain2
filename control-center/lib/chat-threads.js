@@ -52,6 +52,10 @@ export const CHAT_THREAD_TENANT_MISMATCH = "CHAT_THREAD_TENANT_MISMATCH";
 export const CHAT_THREAD_NOT_FOUND = "CHAT_THREAD_NOT_FOUND";
 export const CHAT_THREAD_NOT_USER = "CHAT_THREAD_NOT_USER";
 export const CHAT_THREAD_OPS_PROTECTED = "CHAT_THREAD_OPS_PROTECTED";
+export const CHAT_THREAD_STATUS_INVALID = "CHAT_THREAD_STATUS_INVALID";
+export const CHAT_THREAD_CREATE_CONTEXT_REQUIRED =
+  "CHAT_THREAD_CREATE_CONTEXT_REQUIRED";
+export const CHAT_IDENTITY_TYPE_INVALID = "CHAT_IDENTITY_TYPE_INVALID";
 
 /** Bounded Sessions rail / list API. */
 export const USER_THREAD_LIST_LIMIT = 40;
@@ -85,6 +89,41 @@ function ensureSchema() {
 export function normalizeTenantBindKey(key) {
   if (key == null || key === "") return LEGACY_TENANT_BIND_KEY;
   return String(key);
+}
+
+export function isLegacyTenantBindKey(key) {
+  const bind = normalizeTenantBindKey(key);
+  return bind === LEGACY_TENANT_BIND_KEY || bind.startsWith("LEGACY_UNBOUND");
+}
+
+/**
+ * Deterministic OPS thread id for a tenant bind.
+ * LEGACY keeps the fixed global `cc_chat_ops`. BOUND tenants get isolated ids
+ * so they never collide on the legacy singleton (Repair-10 Class 6).
+ */
+export function opsThreadIdForBind(tenantBindKey = LEGACY_TENANT_BIND_KEY) {
+  const bind = normalizeTenantBindKey(tenantBindKey);
+  if (isLegacyTenantBindKey(bind)) return OPS_THREAD_ID;
+  const safe = bind.replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 96);
+  return `cc_ops_${safe}`;
+}
+
+/**
+ * Request identity fields must be real strings — never String(object/array).
+ * @returns {{ ok: true, value: string|null } | { ok: false, code: string, reason: string }}
+ */
+export function requireStringIdentity(raw, fieldName) {
+  if (raw == null) return { ok: true, value: null };
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      code: CHAT_IDENTITY_TYPE_INVALID,
+      reason: `${fieldName}_not_string`,
+    };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  return { ok: true, value: trimmed };
 }
 
 /**
@@ -171,8 +210,17 @@ export function assertThreadWritable(threadId, opts = {}) {
   }
   if (String(thread.thread_kind) === THREAD_KIND_OPS) {
     if (opts.allowOps === true) {
-      if (opts.callerBindKey != null) {
-        assertThreadTenantMatch(thread, opts.callerBindKey);
+      // Repair-10: OPS writes always require an explicit caller bind.
+      if (opts.callerBindKey == null) {
+        const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
+        err.code = CHAT_THREAD_TENANT_MISMATCH;
+        throw err;
+      }
+      assertThreadTenantMatch(thread, opts.callerBindKey);
+      if (String(thread.status) !== THREAD_STATUS_ACTIVE) {
+        const err = new Error(CHAT_THREAD_STATUS_INVALID);
+        err.code = CHAT_THREAD_STATUS_INVALID;
+        throw err;
       }
       return thread;
     }
@@ -214,9 +262,24 @@ export function assertThreadWritable(threadId, opts = {}) {
     err.code = CHAT_THREAD_ARCHIVED_READONLY;
     throw err;
   }
-  if (opts.callerBindKey != null) {
-    assertThreadTenantMatch(thread, opts.callerBindKey);
+  // Repair-10: only EXACTLY ACTIVE USER is writable (unknown/future fail closed).
+  if (String(thread.status) !== THREAD_STATUS_ACTIVE) {
+    const err = new Error(CHAT_THREAD_STATUS_INVALID);
+    err.code = CHAT_THREAD_STATUS_INVALID;
+    throw err;
   }
+  // Repair-10 Class 6: BOUND threads require explicit callerBindKey.
+  // LEGACY_UNBOUND omit → treat as LEGACY (tests / legacy callers).
+  if (opts.callerBindKey == null) {
+    if (!isLegacyTenantBindKey(thread.tenant_bind_key)) {
+      const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
+      err.code = CHAT_THREAD_TENANT_MISMATCH;
+      throw err;
+    }
+    assertThreadTenantMatch(thread, LEGACY_TENANT_BIND_KEY);
+    return thread;
+  }
+  assertThreadTenantMatch(thread, opts.callerBindKey);
   return thread;
 }
 
@@ -275,6 +338,7 @@ export function ensureLegacyPrimaryUserThread(
 
 /**
  * Server-owned OPS diagnostics thread. Never a USER active pointer target.
+ * BOUND tenants use a deterministic per-bind OPS id (Repair-10 Class 6).
  * @param {string} [tenantBindKey]
  */
 export function resolveOrCreateOpsThread(
@@ -282,16 +346,24 @@ export function resolveOrCreateOpsThread(
 ) {
   ensureSchema();
   const bind = normalizeTenantBindKey(tenantBindKey);
-  let row = getChatThreadById(OPS_THREAD_ID);
+  const opsId = opsThreadIdForBind(bind);
+  let row = getChatThreadById(opsId);
   if (!row) {
     row = insertThreadRow({
-      thread_id: OPS_THREAD_ID,
+      thread_id: opsId,
       status: THREAD_STATUS_ACTIVE,
       thread_kind: THREAD_KIND_OPS,
       title: "Control Center OPS diagnostics",
       tenant_bind_key: bind,
     });
     return row;
+  }
+  // Never rebind historical ownership by guessing — if bind mismatches, mint
+  // is impossible for fixed LEGACY id; for BOUND we already use unique ids.
+  if (normalizeTenantBindKey(row.tenant_bind_key) !== bind) {
+    const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
+    err.code = CHAT_THREAD_TENANT_MISMATCH;
+    throw err;
   }
   if (String(row.thread_kind) !== THREAD_KIND_OPS) {
     getDbInternal()
@@ -303,9 +375,14 @@ export function resolveOrCreateOpsThread(
       .run(
         THREAD_KIND_OPS,
         "Control Center OPS diagnostics",
-        OPS_THREAD_ID,
+        opsId,
       );
-    row = getChatThreadById(OPS_THREAD_ID);
+    row = getChatThreadById(opsId);
+  }
+  if (String(row.status) !== THREAD_STATUS_ACTIVE) {
+    const err = new Error(CHAT_THREAD_STATUS_INVALID);
+    err.code = CHAT_THREAD_STATUS_INVALID;
+    throw err;
   }
   return row;
 }
@@ -343,9 +420,17 @@ export function setActiveUserPointer(tenantBindKey, threadId, opts = {}) {
     err.code = CHAT_THREAD_NOT_USER;
     throw err;
   }
-  if (String(thread.status) === THREAD_STATUS_ARCHIVED) {
-    const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
-    err.code = CHAT_THREAD_ARCHIVED_READONLY;
+  // Repair-10: pointer target must be EXACTLY ACTIVE (not merely non-ARCHIVED).
+  if (String(thread.status) !== THREAD_STATUS_ACTIVE) {
+    const err = new Error(
+      String(thread.status) === THREAD_STATUS_ARCHIVED
+        ? CHAT_THREAD_ARCHIVED_READONLY
+        : CHAT_THREAD_STATUS_INVALID,
+    );
+    err.code =
+      String(thread.status) === THREAD_STATUS_ARCHIVED
+        ? CHAT_THREAD_ARCHIVED_READONLY
+        : CHAT_THREAD_STATUS_INVALID;
     throw err;
   }
   const now = new Date().toISOString();
@@ -369,6 +454,12 @@ export function setActiveUserPointer(tenantBindKey, threadId, opts = {}) {
       allowLegacyUnbound: opts.auditOpts?.allowLegacyUnbound,
     });
   }
+  // Repair-10: pointer mutation cannot leave sibling ACTIVE USER rows.
+  if (opts.healStrays !== false) {
+    healStrayActiveUserThreads(bind, threadId, {
+      auditOpts: opts.auditOpts,
+    });
+  }
   return getActiveUserPointer(bind);
 }
 
@@ -388,7 +479,11 @@ export function archiveUserThread(threadId, reason, tenantBindKey, opts = {}) {
     err.code = CHAT_THREAD_NOT_FOUND;
     throw err;
   }
-  if (String(thread.thread_kind) === THREAD_KIND_OPS || threadId === OPS_THREAD_ID) {
+  if (
+    String(thread.thread_kind) === THREAD_KIND_OPS ||
+    threadId === OPS_THREAD_ID ||
+    String(threadId).startsWith("cc_ops_")
+  ) {
     const err = new Error(CHAT_THREAD_OPS_PROTECTED);
     err.code = CHAT_THREAD_OPS_PROTECTED;
     throw err;
@@ -411,6 +506,24 @@ export function archiveUserThread(threadId, reason, tenantBindKey, opts = {}) {
       now,
       threadId,
     );
+  // Repair-10: archive of pointer target must not leave a stale authoritative pointer.
+  const ptr = getActiveUserPointer(bind);
+  if (ptr?.thread_id === threadId) {
+    getDbInternal()
+      .prepare(`DELETE FROM chat_active_pointers WHERE tenant_bind_key = ?`)
+      .run(bind);
+    if (opts.audit !== false) {
+      writeAudit({
+        actor: opts.auditOpts?.actor || "michael",
+        action: "CHAT_ACTIVE_CLEARED",
+        target: threadId,
+        detail: `reason=archive_pointer_target|bind=${bind}`,
+        ip: opts.auditOpts?.ip || "",
+        tenantContext: opts.auditOpts?.tenantContext,
+        allowLegacyUnbound: opts.auditOpts?.allowLegacyUnbound,
+      });
+    }
+  }
   const archived = getChatThreadById(threadId);
   if (opts.audit !== false) {
     writeAudit({
@@ -428,32 +541,87 @@ export function archiveUserThread(threadId, reason, tenantBindKey, opts = {}) {
 
 /**
  * Mint a new USER thread id BEFORE any message can attach.
+ *
+ * Repair-10: ordinary callers cannot leave an orphan ACTIVE.
+ * - Default: create + setActiveUserPointer + heal strays (one ACTIVE).
+ * - `forNewChat: true`: mint only inside an outer txn (performNewChat);
+ *   pointer attach is the caller's responsibility in that same txn.
+ *
  * @param {string} tenantBindKey
- * @param {{ title?: string|null, audit?: boolean, auditOpts?: object }} [opts]
+ * @param {{
+ *   title?: string|null,
+ *   audit?: boolean,
+ *   auditOpts?: object,
+ *   forNewChat?: boolean,
+ *   _inTxn?: boolean,
+ * }} [opts]
  */
 export function createUserThread(tenantBindKey, opts = {}) {
   ensureSchema();
   const bind = normalizeTenantBindKey(tenantBindKey);
-  const threadId = newId("cc_thr");
-  const row = insertThreadRow({
-    thread_id: threadId,
-    status: THREAD_STATUS_ACTIVE,
-    thread_kind: THREAD_KIND_USER,
-    title: opts.title ?? null,
-    tenant_bind_key: bind,
-  });
-  if (opts.audit !== false) {
-    writeAudit({
-      actor: opts.auditOpts?.actor || "michael",
-      action: "CHAT_THREAD_CREATED",
-      target: threadId,
-      detail: `kind=USER|bind=${bind}`,
-      ip: opts.auditOpts?.ip || "",
-      tenantContext: opts.auditOpts?.tenantContext,
-      allowLegacyUnbound: opts.auditOpts?.allowLegacyUnbound,
+
+  const mintRow = () => {
+    const threadId = newId("cc_thr");
+    const row = insertThreadRow({
+      thread_id: threadId,
+      status: THREAD_STATUS_ACTIVE,
+      thread_kind: THREAD_KIND_USER,
+      title: opts.title ?? null,
+      tenant_bind_key: bind,
     });
+    if (opts.audit !== false) {
+      writeAudit({
+        actor: opts.auditOpts?.actor || "michael",
+        action: "CHAT_THREAD_CREATED",
+        target: threadId,
+        detail: `kind=USER|bind=${bind}|forNewChat=${opts.forNewChat === true ? "1" : "0"}`,
+        ip: opts.auditOpts?.ip || "",
+        tenantContext: opts.auditOpts?.tenantContext,
+        allowLegacyUnbound: opts.auditOpts?.allowLegacyUnbound,
+      });
+    }
+    return row;
+  };
+
+  if (opts.forNewChat === true) {
+    // performNewChat supplies the surrounding transaction + pointer attach.
+    return mintRow();
   }
-  return row;
+
+  const attach = () => {
+    // Ordinary create cannot mint a second ACTIVE while a *valid* ACTIVE
+    // pointer already exists. Stale pointers (ARCHIVED / OPS / missing /
+    // wrong bind) are cleared so recovery may mint + attach safely.
+    const existingPtr = getActiveUserPointer(bind);
+    if (existingPtr?.thread_id) {
+      const pointed = getChatThreadById(existingPtr.thread_id);
+      const validActive =
+        pointed &&
+        String(pointed.thread_kind) === THREAD_KIND_USER &&
+        String(pointed.status) === THREAD_STATUS_ACTIVE &&
+        normalizeTenantBindKey(pointed.tenant_bind_key) === bind;
+      if (validActive) {
+        const err = new Error(CHAT_THREAD_CREATE_CONTEXT_REQUIRED);
+        err.code = CHAT_THREAD_CREATE_CONTEXT_REQUIRED;
+        err.detail =
+          "createUserThread requires forNewChat inside performNewChat when an ACTIVE pointer already exists";
+        throw err;
+      }
+      getDbInternal()
+        .prepare(`DELETE FROM chat_active_pointers WHERE tenant_bind_key = ?`)
+        .run(bind);
+    }
+    const row = mintRow();
+    setActiveUserPointer(bind, row.thread_id, {
+      audit: opts.audit,
+      auditOpts: opts.auditOpts,
+      healStrays: true,
+    });
+    return getChatThreadById(row.thread_id);
+  };
+
+  if (opts._inTxn === true) return attach();
+  return withUserStateTransaction(attach);
 }
 
 /**
@@ -494,7 +662,10 @@ export function resolveActiveUserThread(
 ) {
   ensureSchema();
   const bind = normalizeTenantBindKey(tenantBindKey);
-  ensureLegacyPrimaryUserThread(bind);
+  // LEGACY only: ensure global primary exists. BOUND must never steal it.
+  if (isLegacyTenantBindKey(bind)) {
+    ensureLegacyPrimaryUserThread(bind);
+  }
   resolveOrCreateOpsThread(bind);
 
   const ptr = getActiveUserPointer(bind);
@@ -511,9 +682,8 @@ export function resolveActiveUserThread(
     }
   }
 
-  // Repair-9: recovery is transactional and leaves durable audit evidence.
+  // Repair-9/10: recovery is transactional and leaves durable audit evidence.
   return withUserStateTransaction(() => {
-    // Re-check pointer inside txn — another writer may have healed.
     const ptr2 = getActiveUserPointer(bind);
     if (ptr2?.thread_id) {
       const t2 = getChatThreadById(ptr2.thread_id);
@@ -540,25 +710,39 @@ export function resolveActiveUserThread(
       .get(bind, THREAD_KIND_USER, THREAD_STATUS_ACTIVE);
 
     if (!candidate) {
-      const primary = ensureLegacyPrimaryUserThread(bind);
-      if (String(primary.status) === THREAD_STATUS_ARCHIVED) {
-        // createUserThread must be paired with setActiveUserPointer in this txn.
+      if (isLegacyTenantBindKey(bind)) {
+        const primary = ensureLegacyPrimaryUserThread(bind);
+        // Repair-10: only EXACTLY ACTIVE + matching bind may be reused.
+        if (
+          String(primary.status) === THREAD_STATUS_ACTIVE &&
+          normalizeTenantBindKey(primary.tenant_bind_key) === bind
+        ) {
+          candidate = primary;
+        } else {
+          candidate = createUserThread(bind, {
+            title: null,
+            audit: true,
+            auditOpts: { actor: "system" },
+            _inTxn: true,
+          });
+          return getChatThreadById(candidate.thread_id);
+        }
+      } else {
+        // BOUND bootstrap: mint a tenant-owned USER; never reuse LEGACY primary.
         candidate = createUserThread(bind, {
           title: null,
           audit: true,
           auditOpts: { actor: "system" },
+          _inTxn: true,
         });
-      } else {
-        candidate = primary;
+        return getChatThreadById(candidate.thread_id);
       }
     }
 
     setActiveUserPointer(bind, candidate.thread_id, {
       audit: true,
       auditOpts: { actor: "system" },
-    });
-    healStrayActiveUserThreads(bind, candidate.thread_id, {
-      auditOpts: { actor: "system" },
+      healStrays: true,
     });
     return getChatThreadById(candidate.thread_id);
   });
@@ -593,23 +777,39 @@ export function performNewChat(opts = {}) {
   // SECURITY: client threadId never selects archive/create target.
   void opts.threadId;
 
-  const expectedRaw =
-    opts.expectedThreadId != null && String(opts.expectedThreadId).trim()
-      ? String(opts.expectedThreadId).trim()
-      : null;
+  // Repair-10: typed string identities — never String(object/array).
+  const expectedCheck = requireStringIdentity(
+    opts.expectedThreadId,
+    "expectedThreadId",
+  );
+  if (!expectedCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.retriable = false;
+    err.detail = expectedCheck.reason;
+    throw err;
+  }
+  const expectedRaw = expectedCheck.value;
   const requireExpected =
     opts.requireExpectedThreadId === true || opts.userFacingNewChat === true;
 
-  const rawCoordA =
-    opts.coordinatingClientRequestId != null &&
-    String(opts.coordinatingClientRequestId).trim()
-      ? String(opts.coordinatingClientRequestId).trim()
-      : null;
-  const rawCoordB =
-    opts.activeClientRequestId != null &&
-    String(opts.activeClientRequestId).trim()
-      ? String(opts.activeClientRequestId).trim()
-      : null;
+  const coordACheck = requireStringIdentity(
+    opts.coordinatingClientRequestId,
+    "coordinatingClientRequestId",
+  );
+  const coordBCheck = requireStringIdentity(
+    opts.activeClientRequestId,
+    "activeClientRequestId",
+  );
+  if (!coordACheck.ok || !coordBCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.retriable = false;
+    err.detail = (!coordACheck.ok && coordACheck.reason) || coordBCheck.reason;
+    throw err;
+  }
+  const rawCoordA = coordACheck.value;
+  const rawCoordB = coordBCheck.value;
   // Repair-5: conflicting aliases fail closed — never silently pick one.
   if (rawCoordA && rawCoordB && rawCoordA !== rawCoordB) {
     const err = new Error(CHAT_COORDINATION_ID_CONFLICT);
@@ -712,6 +912,7 @@ export function performNewChat(opts = {}) {
       title: null,
       audit: true,
       auditOpts,
+      forNewChat: true,
     });
     // Invariant: new thread row exists with zero messages before pointer flip completes.
     if (countThreadMessages(created.thread_id) !== 0) {
@@ -720,8 +921,8 @@ export function performNewChat(opts = {}) {
     setActiveUserPointer(bind, created.thread_id, {
       audit: true,
       auditOpts,
+      healStrays: true,
     });
-    healStrayActiveUserThreads(bind, created.thread_id);
 
     const active = getChatThreadById(created.thread_id);
     return {
