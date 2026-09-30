@@ -102,15 +102,16 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     const { cookie } = await login(base);
     const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
     const csrf = extractCsrf(page.body);
-      const expectedThreadId = extractActiveThreadId(page.body);
+    const expectedThreadId = extractActiveThreadId(page.body);
     assert.ok(csrf);
-    return { cookie, csrf };
+    assert.ok(expectedThreadId, "chat page must render expectedThreadId");
+    return { cookie, csrf, expectedThreadId };
   }
 
   // ─── T1–T3 normal completion ───────────────────────────────────────────
   it("T1/T2/T3: normal chat completes once with one user + one assistant + COMPLETED", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t1");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -121,6 +122,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "what needs approval today?",
         }),
       });
@@ -137,11 +139,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T4 + T31: replay + exactly one CHAT_SEND audit ────────────────────
   it("T4/T31: duplicate same clientRequestId after COMPLETED — exactly one CHAT_SEND audit", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t4");
       const body = {
         csrf,
         clientRequestId,
+        expectedThreadId,
         message: "settled revenue this month",
       };
       const a = await httpRequest(base, "POST", "/api/chat", {
@@ -183,11 +186,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T5 concurrent exact-once ──────────────────────────────────────────
   it("T5: concurrent duplicate POST executes exactly once", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t5");
       const body = JSON.stringify({
         csrf,
         clientRequestId,
+        expectedThreadId,
         message: "goal pace for home business",
       });
       const headers = {
@@ -213,7 +217,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T6 + T32 bind conflict ────────────────────────────────────────────
   it("T6/T32: same ID + different message => CHAT_REQUEST_BIND_CONFLICT, no second user msg", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t6");
       const headers = {
         cookie,
@@ -223,7 +227,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       const msg1 = "today's report please";
       const a = await httpRequest(base, "POST", "/api/chat", {
         headers,
-        body: JSON.stringify({ csrf, clientRequestId, message: msg1 }),
+        body: JSON.stringify({
+          csrf,
+          clientRequestId,
+          expectedThreadId,
+          message: msg1,
+        }),
       });
       assert.equal(a.status, 200);
       const userId = a.json.userMessage.messageId;
@@ -232,6 +241,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "a completely different message body",
         }),
       });
@@ -244,7 +254,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       );
       const c = await httpRequest(base, "POST", "/api/chat", {
         headers,
-        body: JSON.stringify({ csrf, clientRequestId, message: msg1 }),
+        body: JSON.stringify({
+          csrf,
+          clientRequestId,
+          expectedThreadId,
+          message: msg1,
+        }),
       });
       assert.equal(c.json.userMessage.messageId, userId);
     });
@@ -253,7 +268,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T7 missing id ─────────────────────────────────────────────────────
   it("T7: missing clientRequestId on /api/chat fails closed", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       let sent;
       for (let i = 0; i < 3; i++) {
         try {
@@ -264,9 +279,10 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
               Accept: "application/json",
             },
             body: JSON.stringify({
-          csrf,
-          expectedThreadId,
-          message: "hello rick" }),
+              csrf,
+              expectedThreadId,
+              message: "hello rick",
+            }),
           });
           break;
         } catch (e) {
@@ -928,7 +944,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T17/T18 observation-only polls ────────────────────────────────────
   it("T17/T18: ten status polls remain observation-only; no new execution", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t17");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -939,6 +955,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "pending income summary",
         }),
       });
@@ -1383,7 +1400,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     }
 
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t30http");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -1394,6 +1411,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "what needs approval today?",
         }),
       });
