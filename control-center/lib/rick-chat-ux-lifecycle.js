@@ -84,7 +84,7 @@ export const PAGE_LOAD_ACTIVE_UNKNOWN = "ACTIVE_UNKNOWN";
  * Repair-10 capability marker. UX must validate version + required methods
  * before wiring async Roadmap-10 Send/New Chat operations.
  */
-export const RICK_CHAT_LIFECYCLE_API_VERSION = 11;
+export const RICK_CHAT_LIFECYCLE_API_VERSION = 12;
 
 /**
  * Browser global allowlist (Repair-10 Class 1). Generator publishes ONLY these
@@ -946,7 +946,9 @@ export function decideAfterStatusPayload(data, activeClientRequestId) {
 
 /** Status observation URL for a request key (requestId or clientRequestId). */
 export function statusObservationUrl(requestKey) {
-  return "/api/chat/request/" + encodeURIComponent(String(requestKey || ""));
+  // Repair-12: primitive string only — never String(object/array).
+  if (typeof requestKey !== "string" || !requestKey) return null;
+  return "/api/chat/request/" + encodeURIComponent(requestKey);
 }
 
 /**
@@ -1783,7 +1785,9 @@ export function decideDetachCapacityForNewChat(opts = {}) {
   const pruned = pruneTerminalDetachedObservations(storage);
   const nonterminalCount = countNonterminalDetached(pruned);
   const already = pruned.some(
-    (o) => o.clientRequestId === String(active.clientRequestId),
+    (o) =>
+      typeof active.clientRequestId === "string" &&
+      o.clientRequestId === active.clientRequestId,
   );
   if (already) {
     return {
@@ -2548,7 +2552,8 @@ export function reconcileStagedTransitionsOnPageLoad(storage, opts = {}) {
   if (
     active &&
     active.clientRequestId &&
-    suppressActiveClientRequestIds.includes(String(active.clientRequestId))
+    typeof active.clientRequestId === "string" &&
+    suppressActiveClientRequestIds.includes(active.clientRequestId)
   ) {
     // Repair-11: consume ACTIVE clear result — detached promote success +
     // ACTIVE clear failure must NOT report ok:true.
@@ -3537,10 +3542,13 @@ export function assertLifecycleCapabilities(Life) {
  * @returns {DetachedObservation|null}
  */
 export function getDetachedObservation(storage, clientRequestId) {
-  const id = String(clientRequestId || "");
+  // Repair-12: require primitive string — never String(object/array).
+  if (typeof clientRequestId !== "string" || !clientRequestId) return null;
   const health = loadDetachedObservationsStrict(storage);
   if (!health.ok) return null;
-  return health.list.find((o) => o.clientRequestId === id) || null;
+  return (
+    health.list.find((o) => o.clientRequestId === clientRequestId) || null
+  );
 }
 
 /**
@@ -3558,8 +3566,9 @@ export function getDetachedObservation(storage, clientRequestId) {
 export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
   const active = pack.active || null;
   const archivedThreadId =
-    pack.archivedThreadId != null && isValidThreadIdShape(pack.archivedThreadId)
-      ? String(pack.archivedThreadId)
+    typeof pack.archivedThreadId === "string" &&
+    isValidThreadIdShape(pack.archivedThreadId)
+      ? pack.archivedThreadId
       : null;
   const needsDetach = shouldDetachActiveRequestOnNewChat(active);
   // Repair-9 POST-03: never clear ACTIVE when detach is required but impossible.
@@ -3572,9 +3581,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
         retainActive: true,
         reason: "archived_thread_required_for_detach",
         code: CHAT_DETACHED_OBS_MALFORMED,
-        createdThreadId: pack.createdThreadId
-          ? String(pack.createdThreadId)
-          : null,
+        createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
         archivedThreadId: null,
       };
     }
@@ -3587,9 +3598,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
         retainActive: true,
         reason: "detach_build_failed",
         code: CHAT_DETACHED_OBS_MALFORMED,
-        createdThreadId: pack.createdThreadId
-          ? String(pack.createdThreadId)
-          : null,
+        createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
         archivedThreadId,
       };
     }
@@ -3602,9 +3615,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
         retainActive: true,
         code: up.code,
         reason: up.reason,
-        createdThreadId: pack.createdThreadId
-          ? String(pack.createdThreadId)
-          : null,
+        createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
         archivedThreadId,
       };
     }
@@ -3621,9 +3636,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
         retainActive: true,
         reason: "detach_verify_failed",
         code: CHAT_DETACHED_OBS_STORAGE_FAILED,
-        createdThreadId: pack.createdThreadId
-          ? String(pack.createdThreadId)
-          : null,
+        createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
         archivedThreadId,
       };
     }
@@ -3635,9 +3652,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
       detached: verify,
       activeCleared: !!cleared.ok,
       retainActive: !cleared.ok,
-      createdThreadId: pack.createdThreadId
-        ? String(pack.createdThreadId)
-        : null,
+      createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
       archivedThreadId,
     };
   }
@@ -3648,9 +3667,11 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
     ok: !!cleared.ok,
     detached: null,
     activeCleared: !!cleared.ok,
-    createdThreadId: pack.createdThreadId
-      ? String(pack.createdThreadId)
-      : null,
+    createdThreadId:
+          typeof pack.createdThreadId === "string" &&
+          isValidThreadIdShape(pack.createdThreadId)
+            ? pack.createdThreadId
+            : null,
     archivedThreadId,
   };
 }
@@ -3667,9 +3688,12 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
  */
 export function decideDetachedObservationUi(opts = {}) {
   const observation = opts.observation;
-  const activeThreadId = opts.activeThreadId
-    ? String(opts.activeThreadId)
-    : null;
+  // Repair-12: activeThreadId must be a primitive valid thread id — no String().
+  const activeThreadId =
+    typeof opts.activeThreadId === "string" &&
+    isValidThreadIdShape(opts.activeThreadId)
+      ? opts.activeThreadId
+      : null;
   const data = opts.statusData || null;
   const state = data && data.state;
   const sameThread =
@@ -3803,6 +3827,13 @@ export function decideDetachedPageLoadResume(list) {
  * Detached RA must never clear/replace RB.
  */
 export function statusBelongsToActiveSend(statusClientRequestId, activeClientRequestId) {
+  // Repair-12: exact primitive-string equality — never String()-coerce arrays/objects.
+  if (
+    typeof statusClientRequestId !== "string" ||
+    typeof activeClientRequestId !== "string"
+  ) {
+    return false;
+  }
   if (!statusClientRequestId || !activeClientRequestId) return false;
-  return String(statusClientRequestId) === String(activeClientRequestId);
+  return statusClientRequestId === activeClientRequestId;
 }

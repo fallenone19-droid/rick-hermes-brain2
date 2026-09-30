@@ -563,10 +563,10 @@ describe("Repair-11 freshness / walls", () => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
-  it("API_VERSION === 11", () => {
-    assert.equal(Lib.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
+  it("API_VERSION === 12", () => {
+    assert.equal(Lib.RICK_CHAT_LIFECYCLE_API_VERSION, 12);
     const { Life } = loadBrowserLife();
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 12);
     assert.equal(Life.assertLifecycleCapabilities(Life).ok, true);
   });
 

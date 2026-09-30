@@ -18,9 +18,13 @@ import {
   CHAT_COORDINATION_ID_CONFLICT,
   CHAT_COORDINATION_ID_INVALID,
   CHAT_EXPECTED_THREAD_REQUIRED,
+  CHAT_IDENTITY_TYPE_INVALID,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
   CHAT_STALE_THREAD,
+  assertChatRequestAuthorizesArchivedAssistantWrite,
   getChatRequestByClientId,
+  isMintedItem6ArchivedCompletionProof,
+  requirePrimitiveStringIdentity,
   tenantBindKeyFromOpts,
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
@@ -29,6 +33,7 @@ export {
   CHAT_COORDINATION_ID_CONFLICT,
   CHAT_COORDINATION_ID_INVALID,
   CHAT_EXPECTED_THREAD_REQUIRED,
+  CHAT_IDENTITY_TYPE_INVALID,
   CHAT_REQUEST_NOT_ACCEPTED_YET,
   CHAT_STALE_THREAD,
 };
@@ -56,7 +61,6 @@ export const CHAT_THREAD_OPS_PROTECTED = "CHAT_THREAD_OPS_PROTECTED";
 export const CHAT_THREAD_STATUS_INVALID = "CHAT_THREAD_STATUS_INVALID";
 export const CHAT_THREAD_CREATE_CONTEXT_REQUIRED =
   "CHAT_THREAD_CREATE_CONTEXT_REQUIRED";
-export const CHAT_IDENTITY_TYPE_INVALID = "CHAT_IDENTITY_TYPE_INVALID";
 
 /** Bounded Sessions rail / list API. */
 export const USER_THREAD_LIST_LIMIT = 40;
@@ -132,7 +136,8 @@ export function observationStorageScopeForBind(
 }
 
 /**
- * Request identity fields must be real strings — never String(object/array).
+ * Optional request identity fields — null/empty → null; non-strings fail closed.
+ * Never String(object/array). Required fields use requirePrimitiveStringIdentity.
  * @returns {{ ok: true, value: string|null } | { ok: false, code: string, reason: string }}
  */
 export function requireStringIdentity(raw, fieldName) {
@@ -159,7 +164,8 @@ export function resolveCallerTenantBindKey(tenantOpts = {}) {
 
 export function getChatThreadById(threadId) {
   ensureSchema();
-  if (!threadId) return null;
+  // Repair-12: never look up with coerced object/array identities.
+  if (typeof threadId !== "string" || !threadId) return null;
   return (
     getDbInternal()
       .prepare("SELECT * FROM chat_threads WHERE thread_id = ?")
@@ -225,7 +231,16 @@ export function assertThreadTenantMatch(thread, callerBindKey) {
  */
 export function assertThreadWritable(threadId, opts = {}) {
   ensureSchema();
-  const thread = getChatThreadById(threadId);
+  // Repair-12: threadId identity must be a primitive string before any compare.
+  const thrIdCheck = requirePrimitiveStringIdentity(threadId, "threadId");
+  if (!thrIdCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.detail = thrIdCheck.reason;
+    throw err;
+  }
+  const threadIdStr = thrIdCheck.value;
+  const thread = getChatThreadById(threadIdStr);
   if (!thread) {
     const err = new Error(CHAT_THREAD_NOT_FOUND);
     err.code = CHAT_THREAD_NOT_FOUND;
@@ -257,26 +272,62 @@ export function assertThreadWritable(threadId, opts = {}) {
     throw err;
   }
   if (String(thread.status) === THREAD_STATUS_ARCHIVED) {
-    const role = String(opts.role || "");
+    const role = opts.role;
     const proof = opts.item6CompletionAuth;
-    if (
-      role === "assistant" &&
-      proof &&
-      proof.kind === "ITEM6_ARCHIVED_COMPLETION" &&
-      String(proof.threadId) === String(threadId) &&
-      String(proof.chatRequestId || "")
-    ) {
-      // Archived completion requires an explicit tenant bind (no omit bypass).
+    if (role === "assistant" && proof) {
+      // Repair-12: forged plain objects cannot authorize. Require a minted
+      // proof (WeakSet) AND independently revalidate durable RUNNING state.
+      if (!isMintedItem6ArchivedCompletionProof(proof)) {
+        const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
+        err.code = CHAT_THREAD_ARCHIVED_READONLY;
+        err.detail = "item6_proof_not_minted";
+        throw err;
+      }
+      if (proof.kind !== "ITEM6_ARCHIVED_COMPLETION") {
+        const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
+        err.code = CHAT_THREAD_ARCHIVED_READONLY;
+        throw err;
+      }
       const bind = opts.callerBindKey;
       if (bind == null) {
         const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
         err.code = CHAT_THREAD_TENANT_MISMATCH;
         throw err;
       }
-      assertThreadTenantMatch(thread, bind);
-      if (normalizeTenantBindKey(proof.tenantBindKey) !== normalizeTenantBindKey(bind)) {
-        const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
-        err.code = CHAT_THREAD_TENANT_MISMATCH;
+      const bindCheck = requirePrimitiveStringIdentity(bind, "callerBindKey");
+      if (!bindCheck.ok) {
+        const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+        err.code = CHAT_IDENTITY_TYPE_INVALID;
+        err.detail = bindCheck.reason;
+        throw err;
+      }
+      // Exact primitive-string proof fields — no String() coercion equality.
+      if (
+        typeof proof.threadId !== "string" ||
+        typeof proof.chatRequestId !== "string" ||
+        typeof proof.tenantBindKey !== "string" ||
+        proof.threadId !== threadIdStr ||
+        proof.tenantBindKey !== bindCheck.value
+      ) {
+        const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
+        err.code = CHAT_THREAD_ARCHIVED_READONLY;
+        err.detail = "item6_proof_identity_mismatch";
+        throw err;
+      }
+      assertThreadTenantMatch(thread, bindCheck.value);
+      // Independently revalidate durable RUNNING request (shape alone ≠ authority).
+      const verified = assertChatRequestAuthorizesArchivedAssistantWrite({
+        chatRequestId: proof.chatRequestId,
+        threadId: proof.threadId,
+        tenantBindKey: proof.tenantBindKey,
+      });
+      if (
+        verified.threadId !== threadIdStr ||
+        verified.chatRequestId !== proof.chatRequestId ||
+        verified.tenantBindKey !== bindCheck.value
+      ) {
+        const err = new Error(CHAT_THREAD_ARCHIVED_READONLY);
+        err.code = CHAT_THREAD_ARCHIVED_READONLY;
         throw err;
       }
       return thread;

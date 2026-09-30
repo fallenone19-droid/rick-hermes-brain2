@@ -197,7 +197,9 @@
   }
 
   function statusUrl(requestKey) {
-    return Life.statusObservationUrl(requestKey);
+    const url = Life.statusObservationUrl(requestKey);
+    // Repair-12: typed URL helper may return null for non-string identities.
+    return url || "/api/chat/request/invalid-identity";
   }
 
   /**

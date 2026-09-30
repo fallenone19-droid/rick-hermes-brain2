@@ -1335,7 +1335,7 @@ describe("Repair-9 actual public UX behavioral", () => {
       false,
     );
     assert.equal(Life.assertLifecycleCapabilities(Life).ok, true);
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 12);
   });
 });
 
