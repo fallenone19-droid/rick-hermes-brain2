@@ -10,8 +10,15 @@
 export const ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
 /** Detached/archived-thread request observation (separate from active-thread send identity). */
 export const DETACHED_OBS_STORAGE_KEY = "rick.cc.chatDetachedObservations.v1";
-/** Soft bound; nonterminal entries are never overwritten to make room. */
+/**
+ * HARD capacity for nonterminal detached observations.
+ * Never silently evict RUNNING/QUEUED/UNKNOWN/unrecognized.
+ * Exceeding capacity fails closed before New Chat mutates server state.
+ */
 export const DETACHED_OBS_MAX = 16;
+export const CHAT_DETACHED_OBS_CAPACITY_FULL = "CHAT_DETACHED_OBS_CAPACITY_FULL";
+export const CHAT_DETACHED_OBS_STORAGE_FAILED =
+  "CHAT_DETACHED_OBS_STORAGE_FAILED";
 
 /** @typedef {{ clientRequestId: string, requestId?: string|null, state?: string|null, pollingStopped?: boolean, updatedAt?: string }} ActiveRequestState */
 /** @typedef {{ clientRequestId: string, requestId?: string|null, threadId: string, state?: string|null, pollingStopped?: boolean, updatedAt?: string }} DetachedObservation */
@@ -130,6 +137,10 @@ export function decideAfterChatPost(opts) {
   }
 
   if (res && (res.status === 409 || res.status === 400 || res.status === 401 || res.status === 403)) {
+    const errCode =
+      (data && (data.errorCode || data.error)) || null;
+    const stale =
+      errCode === "CHAT_STALE_THREAD" || errCode === "ACTIVE_THREAD_CHANGED";
     return {
       action: "clear_rejected",
       clientRequestId,
@@ -137,6 +148,11 @@ export function decideAfterChatPost(opts) {
       method: "NONE",
       clearIdentity: true,
       retainIdentity: false,
+      // Stale-thread: typed non-execution — never blind retry / observe-as-RUNNING.
+      autoRetry: false,
+      mintReplacementId: false,
+      staleThread: !!stale,
+      errorCode: errCode,
     };
   }
 
@@ -395,32 +411,141 @@ export function loadDetachedObservations(storage) {
 /**
  * @param {Storage|null|undefined} storage
  * @param {DetachedObservation[]} list
+ * @returns {{ ok: boolean, reason?: string }}
  */
 export function persistDetachedObservations(storage, list) {
-  if (!storage) return;
+  if (!storage) return { ok: false, reason: "no_storage" };
   try {
     if (!list || list.length === 0) {
       storage.removeItem(DETACHED_OBS_STORAGE_KEY);
-      return;
+      return { ok: true };
     }
     storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(list));
+    return { ok: true };
   } catch {
-    /* quota / private mode */
+    return { ok: false, reason: "quota" };
+  }
+}
+
+/** @param {DetachedObservation[]} list */
+export function countNonterminalDetached(list) {
+  if (!Array.isArray(list)) return 0;
+  return list.filter((o) => o && !isProvenTerminalState(o.state)).length;
+}
+
+/**
+ * Remove proven-terminal detached rows only. Never drops pending/UNKNOWN.
+ * @param {Storage|null|undefined} storage
+ * @returns {DetachedObservation[]}
+ */
+export function pruneTerminalDetachedObservations(storage) {
+  const list = loadDetachedObservations(storage);
+  const kept = list.filter((o) => !isProvenTerminalState(o.state));
+  if (kept.length !== list.length) {
+    persistDetachedObservations(storage, kept);
+  }
+  return kept;
+}
+
+/**
+ * Probe that detached observation storage can accept a write.
+ * @param {Storage|null|undefined} storage
+ */
+export function probeDetachedStorageWritable(storage) {
+  if (!storage) return false;
+  const probeKey = DETACHED_OBS_STORAGE_KEY + ".probe";
+  try {
+    storage.setItem(probeKey, "1");
+    storage.removeItem(probeKey);
+    return true;
+  } catch {
+    return false;
   }
 }
 
 /**
- * Upsert by clientRequestId. Never silently overwrite a different pending id.
- * Evicts only proven-terminal rows when trimming to DETACHED_OBS_MAX.
- * Nonterminal overflow is retained (soft exceed) rather than dropping pending work.
+ * Decide whether New Chat may proceed when an active nonterminal may need detach.
+ * Fail closed BEFORE /api/chat/new when capacity is full or storage unusable.
+ *
+ * @param {{
+ *   storage?: Storage|null,
+ *   active?: ActiveRequestState|null,
+ * }} opts
+ */
+export function decideDetachCapacityForNewChat(opts = {}) {
+  const storage = opts.storage;
+  const active = opts.active || null;
+  const needsDetach = shouldDetachActiveRequestOnNewChat(active);
+  if (!needsDetach) {
+    return {
+      allow: true,
+      needsDetach: false,
+      nonterminalCount: countNonterminalDetached(
+        loadDetachedObservations(storage),
+      ),
+    };
+  }
+  if (!storage || !probeDetachedStorageWritable(storage)) {
+    return {
+      allow: false,
+      needsDetach: true,
+      reason: "storage_unavailable",
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      nonterminalCount: countNonterminalDetached(
+        loadDetachedObservations(storage),
+      ),
+    };
+  }
+  const pruned = pruneTerminalDetachedObservations(storage);
+  const nonterminalCount = countNonterminalDetached(pruned);
+  const already = pruned.some(
+    (o) => o.clientRequestId === String(active.clientRequestId),
+  );
+  if (already) {
+    return {
+      allow: true,
+      needsDetach: true,
+      alreadyDetached: true,
+      nonterminalCount,
+    };
+  }
+  if (nonterminalCount >= DETACHED_OBS_MAX) {
+    return {
+      allow: false,
+      needsDetach: true,
+      reason: "capacity_full",
+      code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+      nonterminalCount,
+      max: DETACHED_OBS_MAX,
+    };
+  }
+  return {
+    allow: true,
+    needsDetach: true,
+    nonterminalCount,
+    max: DETACHED_OBS_MAX,
+  };
+}
+
+/**
+ * Upsert by clientRequestId. HARD bound: never exceeds DETACHED_OBS_MAX
+ * nonterminal rows. Never silently evicts RUNNING/QUEUED/UNKNOWN/unrecognized.
+ * Proven terminals are pruned first. New pending insert at capacity → fail closed.
+ *
  * @param {Storage|null|undefined} storage
  * @param {DetachedObservation} obs
- * @returns {DetachedObservation[]}
+ * @returns {{ ok: boolean, list: DetachedObservation[], code?: string, reason?: string }}
  */
 export function upsertDetachedObservation(storage, obs) {
   if (!obs || !obs.clientRequestId || !obs.threadId) {
-    return loadDetachedObservations(storage);
+    return {
+      ok: false,
+      list: loadDetachedObservations(storage),
+      code: "INVALID_OBS",
+      reason: "missing_identity",
+    };
   }
+  pruneTerminalDetachedObservations(storage);
   const list = loadDetachedObservations(storage);
   const id = String(obs.clientRequestId);
   const next = {
@@ -437,32 +562,41 @@ export function upsertDetachedObservation(storage, obs) {
     next.threadId = list[idx].threadId;
     list[idx] = next;
   } else {
+    const pendingCount = countNonterminalDetached(list);
+    const incomingTerminal = isProvenTerminalState(next.state);
+    if (!incomingTerminal && pendingCount >= DETACHED_OBS_MAX) {
+      return {
+        ok: false,
+        list,
+        code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+        reason: "capacity_full",
+      };
+    }
     list.push(next);
   }
-  // Trim terminals only; never drop a different still-pending observation.
-  let trimmed = list.filter(
+  // Drop any residual terminals (should already be pruned).
+  const trimmed = list.filter(
     (o) => !isProvenTerminalState(o.state) || o.clientRequestId === id,
   );
-  if (trimmed.length > DETACHED_OBS_MAX) {
-    const terminals = [];
-    const pending = [];
-    for (const o of trimmed) {
-      if (isProvenTerminalState(o.state) && o.clientRequestId !== id) {
-        terminals.push(o);
-      } else {
-        pending.push(o);
-      }
-    }
-    terminals.sort((a, b) =>
-      String(a.updatedAt || "").localeCompare(String(b.updatedAt || "")),
-    );
-    while (pending.length + terminals.length > DETACHED_OBS_MAX && terminals.length) {
-      terminals.shift();
-    }
-    trimmed = pending.concat(terminals);
+  // Hard invariant: nonterminal length never exceeds MAX after success.
+  if (countNonterminalDetached(trimmed) > DETACHED_OBS_MAX) {
+    return {
+      ok: false,
+      list: loadDetachedObservations(storage),
+      code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+      reason: "capacity_invariant",
+    };
   }
-  persistDetachedObservations(storage, trimmed);
-  return trimmed;
+  const persisted = persistDetachedObservations(storage, trimmed);
+  if (!persisted.ok) {
+    return {
+      ok: false,
+      list: loadDetachedObservations(storage),
+      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      reason: persisted.reason || "persist_failed",
+    };
+  }
+  return { ok: true, list: trimmed };
 }
 
 /**
@@ -512,10 +646,26 @@ export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
   let detached = null;
   if (shouldDetachActiveRequestOnNewChat(active) && archivedThreadId) {
     detached = buildDetachedObservationFromActive(active, archivedThreadId);
-    if (detached) upsertDetachedObservation(storage, detached);
+    if (detached) {
+      const up = upsertDetachedObservation(storage, detached);
+      if (!up.ok) {
+        return {
+          ok: false,
+          detached: null,
+          activeCleared: false,
+          code: up.code,
+          reason: up.reason,
+          createdThreadId: pack.createdThreadId
+            ? String(pack.createdThreadId)
+            : null,
+          archivedThreadId,
+        };
+      }
+    }
   }
   clearPersistedActiveRequest(storage);
   return {
+    ok: true,
     detached,
     activeCleared: true,
     createdThreadId: pack.createdThreadId

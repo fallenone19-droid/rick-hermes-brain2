@@ -7,6 +7,8 @@
   var ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
   var DETACHED_OBS_STORAGE_KEY = "rick.cc.chatDetachedObservations.v1";
   var DETACHED_OBS_MAX = 16;
+  var CHAT_DETACHED_OBS_CAPACITY_FULL = "CHAT_DETACHED_OBS_CAPACITY_FULL";
+  var CHAT_DETACHED_OBS_STORAGE_FAILED = "CHAT_DETACHED_OBS_STORAGE_FAILED";
 
   function persistActiveRequest(storage, state) {
     if (!storage) return;
@@ -98,6 +100,9 @@
         res.status === 401 ||
         res.status === 403)
     ) {
+      var errCode = (data && (data.errorCode || data.error)) || null;
+      var stale =
+        errCode === "CHAT_STALE_THREAD" || errCode === "ACTIVE_THREAD_CHANGED";
       return {
         action: "clear_rejected",
         clientRequestId: clientRequestId,
@@ -105,6 +110,10 @@
         method: "NONE",
         clearIdentity: true,
         retainIdentity: false,
+        autoRetry: false,
+        mintReplacementId: false,
+        staleThread: !!stale,
+        errorCode: errCode,
       };
     }
 
@@ -336,22 +345,121 @@
   }
 
   function persistDetachedObservations(storage, list) {
-    if (!storage) return;
+    if (!storage) return { ok: false, reason: "no_storage" };
     try {
       if (!list || list.length === 0) {
         storage.removeItem(DETACHED_OBS_STORAGE_KEY);
-        return;
+        return { ok: true };
       }
       storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(list));
+      return { ok: true };
     } catch (_e) {
-      void _e;
+      return { ok: false, reason: "quota" };
     }
+  }
+
+  function countNonterminalDetached(list) {
+    if (!Array.isArray(list)) return 0;
+    var n = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && !isProvenTerminalState(list[i].state)) n++;
+    }
+    return n;
+  }
+
+  function pruneTerminalDetachedObservations(storage) {
+    var list = loadDetachedObservations(storage);
+    var kept = list.filter(function (o) {
+      return !isProvenTerminalState(o.state);
+    });
+    if (kept.length !== list.length) {
+      persistDetachedObservations(storage, kept);
+    }
+    return kept;
+  }
+
+  function probeDetachedStorageWritable(storage) {
+    if (!storage) return false;
+    var probeKey = DETACHED_OBS_STORAGE_KEY + ".probe";
+    try {
+      storage.setItem(probeKey, "1");
+      storage.removeItem(probeKey);
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function decideDetachCapacityForNewChat(opts) {
+    opts = opts || {};
+    var storage = opts.storage;
+    var active = opts.active || null;
+    var needsDetach = shouldDetachActiveRequestOnNewChat(active);
+    if (!needsDetach) {
+      return {
+        allow: true,
+        needsDetach: false,
+        nonterminalCount: countNonterminalDetached(
+          loadDetachedObservations(storage),
+        ),
+      };
+    }
+    if (!storage || !probeDetachedStorageWritable(storage)) {
+      return {
+        allow: false,
+        needsDetach: true,
+        reason: "storage_unavailable",
+        code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+        nonterminalCount: countNonterminalDetached(
+          loadDetachedObservations(storage),
+        ),
+      };
+    }
+    var pruned = pruneTerminalDetachedObservations(storage);
+    var nonterminalCount = countNonterminalDetached(pruned);
+    var already = false;
+    for (var i = 0; i < pruned.length; i++) {
+      if (pruned[i].clientRequestId === String(active.clientRequestId)) {
+        already = true;
+        break;
+      }
+    }
+    if (already) {
+      return {
+        allow: true,
+        needsDetach: true,
+        alreadyDetached: true,
+        nonterminalCount: nonterminalCount,
+      };
+    }
+    if (nonterminalCount >= DETACHED_OBS_MAX) {
+      return {
+        allow: false,
+        needsDetach: true,
+        reason: "capacity_full",
+        code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+        nonterminalCount: nonterminalCount,
+        max: DETACHED_OBS_MAX,
+      };
+    }
+    return {
+      allow: true,
+      needsDetach: true,
+      nonterminalCount: nonterminalCount,
+      max: DETACHED_OBS_MAX,
+    };
   }
 
   function upsertDetachedObservation(storage, obs) {
     if (!obs || !obs.clientRequestId || !obs.threadId) {
-      return loadDetachedObservations(storage);
+      return {
+        ok: false,
+        list: loadDetachedObservations(storage),
+        code: "INVALID_OBS",
+        reason: "missing_identity",
+      };
     }
+    pruneTerminalDetachedObservations(storage);
     var list = loadDetachedObservations(storage);
     var id = String(obs.clientRequestId);
     var next = {
@@ -373,32 +481,38 @@
       next.threadId = list[idx].threadId;
       list[idx] = next;
     } else {
+      var pendingCount = countNonterminalDetached(list);
+      if (!isProvenTerminalState(next.state) && pendingCount >= DETACHED_OBS_MAX) {
+        return {
+          ok: false,
+          list: list,
+          code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+          reason: "capacity_full",
+        };
+      }
       list.push(next);
     }
     var trimmed = list.filter(function (o) {
       return !isProvenTerminalState(o.state) || o.clientRequestId === id;
     });
-    if (trimmed.length > DETACHED_OBS_MAX) {
-      var terminals = [];
-      var pending = [];
-      for (var j = 0; j < trimmed.length; j++) {
-        var o = trimmed[j];
-        if (isProvenTerminalState(o.state) && o.clientRequestId !== id) {
-          terminals.push(o);
-        } else {
-          pending.push(o);
-        }
-      }
-      terminals.sort(function (a, b) {
-        return String(a.updatedAt || "").localeCompare(String(b.updatedAt || ""));
-      });
-      while (pending.length + terminals.length > DETACHED_OBS_MAX && terminals.length) {
-        terminals.shift();
-      }
-      trimmed = pending.concat(terminals);
+    if (countNonterminalDetached(trimmed) > DETACHED_OBS_MAX) {
+      return {
+        ok: false,
+        list: loadDetachedObservations(storage),
+        code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+        reason: "capacity_invariant",
+      };
     }
-    persistDetachedObservations(storage, trimmed);
-    return trimmed;
+    var persisted = persistDetachedObservations(storage, trimmed);
+    if (!persisted.ok) {
+      return {
+        ok: false,
+        list: loadDetachedObservations(storage),
+        code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+        reason: persisted.reason || "persist_failed",
+      };
+    }
+    return { ok: true, list: trimmed };
   }
 
   function removeDetachedObservation(storage, clientRequestId) {
@@ -428,10 +542,26 @@
     var detached = null;
     if (shouldDetachActiveRequestOnNewChat(active) && archivedThreadId) {
       detached = buildDetachedObservationFromActive(active, archivedThreadId);
-      if (detached) upsertDetachedObservation(storage, detached);
+      if (detached) {
+        var up = upsertDetachedObservation(storage, detached);
+        if (!up.ok) {
+          return {
+            ok: false,
+            detached: null,
+            activeCleared: false,
+            code: up.code,
+            reason: up.reason,
+            createdThreadId: pack.createdThreadId
+              ? String(pack.createdThreadId)
+              : null,
+            archivedThreadId: archivedThreadId,
+          };
+        }
+      }
     }
     clearPersistedActiveRequest(storage);
     return {
+      ok: true,
       detached: detached,
       activeCleared: true,
       createdThreadId: pack.createdThreadId
@@ -553,6 +683,8 @@
     ACTIVE_REQ_STORAGE_KEY: ACTIVE_REQ_STORAGE_KEY,
     DETACHED_OBS_STORAGE_KEY: DETACHED_OBS_STORAGE_KEY,
     DETACHED_OBS_MAX: DETACHED_OBS_MAX,
+    CHAT_DETACHED_OBS_CAPACITY_FULL: CHAT_DETACHED_OBS_CAPACITY_FULL,
+    CHAT_DETACHED_OBS_STORAGE_FAILED: CHAT_DETACHED_OBS_STORAGE_FAILED,
     persistActiveRequest: persistActiveRequest,
     loadPersistedActiveRequest: loadPersistedActiveRequest,
     clearPersistedActiveRequest: clearPersistedActiveRequest,
@@ -568,6 +700,10 @@
     buildDetachedObservationFromActive: buildDetachedObservationFromActive,
     loadDetachedObservations: loadDetachedObservations,
     persistDetachedObservations: persistDetachedObservations,
+    countNonterminalDetached: countNonterminalDetached,
+    pruneTerminalDetachedObservations: pruneTerminalDetachedObservations,
+    probeDetachedStorageWritable: probeDetachedStorageWritable,
+    decideDetachCapacityForNewChat: decideDetachCapacityForNewChat,
     upsertDetachedObservation: upsertDetachedObservation,
     removeDetachedObservation: removeDetachedObservation,
     getDetachedObservation: getDetachedObservation,

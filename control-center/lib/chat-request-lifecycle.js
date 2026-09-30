@@ -58,6 +58,19 @@ const TRANSITIONS = Object.freeze({
 });
 
 export const CHAT_REQUEST_BIND_CONFLICT = "CHAT_REQUEST_BIND_CONFLICT";
+/**
+ * Compare-only expectedThreadId mismatch — ACTIVE USER moved (e.g. New Chat)
+ * before this send was durably claimed. Fail closed before claim/execution.
+ * Alias surface: ACTIVE_THREAD_CHANGED.
+ */
+export const CHAT_STALE_THREAD = "CHAT_STALE_THREAD";
+export const CHAT_ACTIVE_THREAD_CHANGED = "ACTIVE_THREAD_CHANGED";
+/**
+ * New Chat coordination: client reported a nonterminal active clientRequestId
+ * that is not yet durably accepted / not bound to the current ACTIVE USER.
+ * Retriable — do not archive/create yet; do not mint a second request.
+ */
+export const CHAT_REQUEST_NOT_ACCEPTED_YET = "CHAT_REQUEST_NOT_ACCEPTED_YET";
 
 function ensureLifecycleSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {

@@ -149,6 +149,9 @@ import {
   mayWriteChatSendCompletionAudit,
   chatRequestStatusNotFoundBody,
   CHAT_REQUEST_BIND_CONFLICT,
+  CHAT_STALE_THREAD,
+  CHAT_ACTIVE_THREAD_CHANGED,
+  CHAT_REQUEST_NOT_ACCEPTED_YET,
 } from "./lib/chat-request-lifecycle.js";
 import {
   runChatSessionOpenDiagnostics,
@@ -1319,13 +1322,20 @@ const server = http.createServer(async (req, res) => {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
-    // Never trust client threadId / tenant_bind_key.
+    // Never trust client threadId / tenant_bind_key as archive/create authority.
     void body.threadId;
     void body.thread_id;
+    void body.expectedThreadId;
     void body.tenant_bind_key;
     void body.tenantBindKey;
+    // Coordination hint only (Repair-3) — never selects which thread to archive.
+    const coordinatingClientRequestId =
+      body.coordinatingClientRequestId ||
+      body.activeClientRequestId ||
+      null;
     try {
       const result = performNewChat({
+        coordinatingClientRequestId,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1356,6 +1366,31 @@ const server = http.createServer(async (req, res) => {
       });
     } catch (e) {
       const code = e && e.code;
+      if (code === CHAT_REQUEST_NOT_ACCEPTED_YET) {
+        send(res, 409, {
+          ok: false,
+          error: CHAT_REQUEST_NOT_ACCEPTED_YET,
+          errorCode: CHAT_REQUEST_NOT_ACCEPTED_YET,
+          retriable: true,
+          clientRequestId: e.clientRequestId || coordinatingClientRequestId || null,
+          activeThreadId: e.activeThreadId || null,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
+      if (code === CHAT_STALE_THREAD) {
+        send(res, 409, {
+          ok: false,
+          error: CHAT_STALE_THREAD,
+          errorCode: CHAT_STALE_THREAD,
+          aliasCode: CHAT_ACTIVE_THREAD_CHANGED,
+          retriable: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
       const status =
         code === CHAT_THREAD_TENANT_MISMATCH
           ? 403
@@ -1380,11 +1415,16 @@ const server = http.createServer(async (req, res) => {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
-    // SECURITY: ignore client threadId / tenant bind forge attempts.
+    // SECURITY: client threadId never selects write target.
+    // expectedThreadId is compare-only (Repair-3); body.threadId remains void.
     void body.threadId;
     void body.thread_id;
     void body.tenant_bind_key;
     void body.tenantBindKey;
+    const expectedThreadId =
+      body.expectedThreadId != null && String(body.expectedThreadId).trim()
+        ? String(body.expectedThreadId).trim()
+        : null;
     const idCheck = validateClientRequestId(body.clientRequestId);
     if (!idCheck.ok) {
       send(res, 400, {
@@ -1400,7 +1440,8 @@ const server = http.createServer(async (req, res) => {
       const result = await sendRickChat({
         message: body.message,
         clientRequestId: idCheck.id,
-        // threadId intentionally omitted — server resolves ACTIVE USER only
+        // Compare-only precondition — never write-target authority.
+        expectedThreadId,
         tenantOpts: {
           tenantContext: c5Context(req),
           allowLegacyUnbound: c5AllowLegacy(req),
@@ -1468,6 +1509,20 @@ const server = http.createServer(async (req, res) => {
           ok: false,
           error: CHAT_REQUEST_BIND_CONFLICT,
           errorCode: CHAT_REQUEST_BIND_CONFLICT,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
+      if (code === CHAT_STALE_THREAD) {
+        send(res, 409, {
+          ok: false,
+          error: CHAT_STALE_THREAD,
+          errorCode: CHAT_STALE_THREAD,
+          aliasCode: CHAT_ACTIVE_THREAD_CHANGED,
+          expectedThreadId: e.expectedThreadId || expectedThreadId || null,
+          activeThreadId: e.activeThreadId || null,
+          executed: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
         });

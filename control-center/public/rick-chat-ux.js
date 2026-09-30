@@ -266,7 +266,7 @@
     if (Life && Life.upsertDetachedObservation) {
       return Life.upsertDetachedObservation(storage, obs);
     }
-    return [];
+    return { ok: false, list: [], code: "NO_LIFE" };
   }
 
   function removeDetachedObservation(clientRequestId) {
@@ -279,13 +279,15 @@
 
   function rememberDetachedObservation(obs, state) {
     if (!obs || !obs.clientRequestId || !obs.threadId) return;
-    upsertDetachedObservation({
+    const up = upsertDetachedObservation({
       clientRequestId: obs.clientRequestId,
       requestId: obs.requestId || null,
       threadId: obs.threadId,
       state: state || obs.state || null,
       pollingStopped: !!obs.pollingStopped,
     });
+    // Capacity full on update-of-existing should not happen; ignore soft fail.
+    void up;
   }
 
   function showDetachedStatusNotice(text) {
@@ -999,6 +1001,7 @@
       }, RICK_CHAT_REQUEST_TIMEOUT_MS);
 
     postInitiated = true;
+    const expectedThreadId = currentActiveThreadId();
     fetch(endpoint, {
       method: "POST",
       credentials: "same-origin",
@@ -1010,6 +1013,8 @@
         csrf: csrf,
         message: message,
         clientRequestId: clientRequestId,
+        // Compare-only precondition (Repair-3) — never write-target authority.
+        expectedThreadId: expectedThreadId || null,
       }),
       signal: controller ? controller.signal : undefined,
     })
@@ -1044,6 +1049,22 @@
           setBusy(false);
           clearActiveIdentity();
           if (pendingEl) pendingEl.classList.remove("chat-pending");
+          const errCode =
+            (data && (data.errorCode || data.error)) || decision.errorCode;
+          if (
+            errCode === "CHAT_STALE_THREAD" ||
+            errCode === "ACTIVE_THREAD_CHANGED" ||
+            decision.staleThread
+          ) {
+            appendBubble({
+              role: "assistant",
+              content:
+                "CHAT_STALE_THREAD — active chat changed before this message was accepted. No action was executed. Not retried onto the new chat.",
+              error: true,
+              clientRequestId: clientRequestId,
+            });
+            return;
+          }
           if (res.status === 409) {
             appendBubble({
               role: "assistant",
@@ -1145,7 +1166,21 @@
    * - clears ACTIVE send identity so B mints a fresh RB
    * - RA completion must never render as a bubble on B
    */
-  function runNewChat() {
+  function snapshotActiveForDetach() {
+    if (activeClientRequestId) {
+      const p = loadPersistedActiveRequest();
+      return {
+        clientRequestId: activeClientRequestId,
+        requestId: activeRequestId,
+        state: (p && p.state) || "RUNNING",
+        pollingStopped: pollCeilingReached,
+      };
+    }
+    return loadPersistedActiveRequest();
+  }
+
+  function runNewChat(retryCount) {
+    const attempts = typeof retryCount === "number" ? retryCount : 0;
     const gate =
       Life && Life.decideNewChatClientGate
         ? Life.decideNewChatClientGate({
@@ -1160,10 +1195,37 @@
     if (!gate.allow) return;
     const csrf = csrfInput.value;
     if (!csrf) return;
+
+    const activeSnapshot = snapshotActiveForDetach();
+    const storage = sessionStore();
+    // Repair-3 hard capacity: fail closed BEFORE server archive/create.
+    if (Life && Life.decideDetachCapacityForNewChat) {
+      const cap = Life.decideDetachCapacityForNewChat({
+        storage: storage,
+        active: activeSnapshot,
+      });
+      if (!cap.allow) {
+        showDetachedStatusNotice(
+          cap.code === "CHAT_DETACHED_OBS_STORAGE_FAILED"
+            ? "Cannot start New Chat — browser storage unavailable while a request is still running. Wait or free storage; history was not archived."
+            : "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
+                ((Life && Life.DETACHED_OBS_MAX) || 16) +
+                "). Wait for them to finish; history was not archived.",
+        );
+        return;
+      }
+    }
+
     newChatInFlight = true;
     setNewChatButtonsDisabled(true);
     // Do NOT setBusy(true): that would couple New Chat to Send disable/enable
     // and could unlock Send in finally while an Item #6 request is still RUNNING.
+    const body = { csrf: csrf };
+    // Coordination hint only — server never lets this select archive target.
+    if (activeSnapshot && activeSnapshot.clientRequestId) {
+      body.coordinatingClientRequestId = activeSnapshot.clientRequestId;
+      body.activeClientRequestId = activeSnapshot.clientRequestId;
+    }
     fetch(newChatEndpoint, {
       method: "POST",
       credentials: "same-origin",
@@ -1171,7 +1233,7 @@
         Accept: "application/json",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ csrf: csrf }),
+      body: JSON.stringify(body),
     })
       .then(async function (res) {
         let data = null;
@@ -1181,11 +1243,35 @@
           void _e;
           data = null;
         }
+        if (
+          res.status === 409 &&
+          data &&
+          data.errorCode === "CHAT_REQUEST_NOT_ACCEPTED_YET"
+        ) {
+          // Retriable: request not durably claimed yet — do NOT archive; do NOT
+          // resubmit user message / Stage2A. Retry New Chat shortly.
+          showDetachedStatusNotice(
+            "Waiting for current request to be accepted before New Chat…",
+          );
+          if (attempts < 8) {
+            setTimeout(function () {
+              runNewChat(attempts + 1);
+            }, 250);
+          } else {
+            appendBubble({
+              role: "assistant",
+              content:
+                "CHAT_REQUEST_NOT_ACCEPTED_YET — New Chat deferred. Prior request was not archived away. No duplicate send.",
+              error: true,
+            });
+          }
+          return;
+        }
         if (!res.ok || !data || data.ok === false) {
           appendBubble({
             role: "assistant",
             content:
-              (data && data.error) ||
+              (data && (data.errorCode || data.error)) ||
               "New Chat failed. Previous conversation was not deleted.",
             error: true,
           });
@@ -1201,35 +1287,42 @@
         }
 
         // Snapshot then suppress so settling RA fetch/poll cannot touch B.
-        const activeSnapshot = activeClientRequestId
-          ? {
-              clientRequestId: activeClientRequestId,
-              requestId: activeRequestId,
-              state: (function () {
-                const p = loadPersistedActiveRequest();
-                return (p && p.state) || "RUNNING";
-              })(),
-              pollingStopped: pollCeilingReached,
-            }
-          : loadPersistedActiveRequest();
         suppressActiveObservation = true;
         const archivedThreadId =
           data.archivedThreadId || currentActiveThreadId() || null;
-        const storage = sessionStore();
         if (Life && Life.applyNewChatSuccessToClientStorage) {
-          Life.applyNewChatSuccessToClientStorage(storage, {
+          const applied = Life.applyNewChatSuccessToClientStorage(storage, {
             active: activeSnapshot,
             archivedThreadId: archivedThreadId,
             createdThreadId: data.createdThreadId || data.threadId || null,
           });
-        } else if (activeSnapshot && activeSnapshot.clientRequestId && archivedThreadId) {
-          upsertDetachedObservation({
+          if (applied && applied.ok === false) {
+            // Should be rare after pre-check; do not clear identity.
+            suppressActiveObservation = false;
+            showDetachedStatusNotice(
+              "New Chat server succeeded but local observation storage failed — refresh and verify prior request identity.",
+            );
+            return;
+          }
+        } else if (
+          activeSnapshot &&
+          activeSnapshot.clientRequestId &&
+          archivedThreadId
+        ) {
+          const up = upsertDetachedObservation({
             clientRequestId: activeSnapshot.clientRequestId,
             requestId: activeSnapshot.requestId || null,
             threadId: archivedThreadId,
             state: activeSnapshot.state || "RUNNING",
             pollingStopped: !!activeSnapshot.pollingStopped,
           });
+          if (!up || up.ok === false) {
+            suppressActiveObservation = false;
+            showDetachedStatusNotice(
+              "Cannot detach prior request observation — identity kept; refresh recommended.",
+            );
+            return;
+          }
           persistActiveRequest(null);
         } else {
           persistActiveRequest(null);

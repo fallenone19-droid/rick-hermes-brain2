@@ -64,8 +64,10 @@ import {
   assertTrustedDiagnosticEvidenceIds,
 } from "./llm-provenance-guard.js";
 import {
+  CHAT_ACTIVE_THREAD_CHANGED,
   CHAT_REQUEST_BIND_CONFLICT,
   CHAT_REQUEST_SCHEMA_VERSION,
+  CHAT_STALE_THREAD,
   RETRY_CLASS_NONE,
   ROUTE_CLASS,
   assertChatRequestAuthorizesArchivedAssistantWrite,
@@ -85,6 +87,20 @@ import {
   tryBeginChatRequestExecution,
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
+
+export { CHAT_STALE_THREAD, CHAT_ACTIVE_THREAD_CHANGED };
+
+/**
+ * Test-only barrier: invoked AFTER expectedThreadId compare, BEFORE durable
+ * chat_request claim. Used to deterministic-order New Chat vs send races.
+ * @type {null|((ctx: object) => void|Promise<void>)}
+ */
+let __rickChatPreClaimHookForTests = null;
+
+/** @param {null|((ctx: object) => void|Promise<void>)} hook */
+export function setRickChatPreClaimHookForTests(hook) {
+  __rickChatPreClaimHookForTests = hook;
+}
 import {
   CHAT_THREADS_SCHEMA_VERSION,
   LEGACY_PRIMARY_THREAD_ID,
@@ -914,19 +930,72 @@ export async function sendRickChat(opts) {
   const thread = resolveActiveUserThread(tenantBindKey);
   const threadId = thread.thread_id;
   void opts.threadId; // explicitly discarded — do not select write target
+
+  // Repair-3: expectedThreadId is COMPARE-ONLY precondition — never selects
+  // the write target. Mismatch → fail BEFORE claim / user insert / route / tools.
+  const expectedRaw =
+    opts.expectedThreadId != null && String(opts.expectedThreadId).trim()
+      ? String(opts.expectedThreadId).trim()
+      : null;
+  if (expectedRaw && expectedRaw !== threadId) {
+    const err = new Error(CHAT_STALE_THREAD);
+    err.code = CHAT_STALE_THREAD;
+    err.errorCode = CHAT_STALE_THREAD;
+    err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+    err.expectedThreadId = expectedRaw;
+    err.activeThreadId = threadId;
+    err.executed = false;
+    throw err;
+  }
+
+  if (typeof __rickChatPreClaimHookForTests === "function") {
+    await __rickChatPreClaimHookForTests({
+      clientRequestId,
+      threadId,
+      expectedThreadId: expectedRaw,
+      tenantBindKey,
+      message: text,
+    });
+    // Re-resolve after barrier — New Chat may have flipped ACTIVE.
+    const threadAfter = resolveActiveUserThread(tenantBindKey);
+    if (expectedRaw && expectedRaw !== threadAfter.thread_id) {
+      const err = new Error(CHAT_STALE_THREAD);
+      err.code = CHAT_STALE_THREAD;
+      err.errorCode = CHAT_STALE_THREAD;
+      err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+      err.expectedThreadId = expectedRaw;
+      err.activeThreadId = threadAfter.thread_id;
+      err.executed = false;
+      throw err;
+    }
+  }
+
+  const resolvedThread = resolveActiveUserThread(tenantBindKey);
+  const claimThreadId = resolvedThread.thread_id;
+  if (expectedRaw && expectedRaw !== claimThreadId) {
+    const err = new Error(CHAT_STALE_THREAD);
+    err.code = CHAT_STALE_THREAD;
+    err.errorCode = CHAT_STALE_THREAD;
+    err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+    err.expectedThreadId = expectedRaw;
+    err.activeThreadId = claimThreadId;
+    err.executed = false;
+    throw err;
+  }
+
   const messageBindHash = computeMessageBindHash({
-    threadId,
+    threadId: claimThreadId,
     message: text,
     tenantBindKey,
   });
 
   const claim = claimOrGetChatRequest({
     clientRequestId,
-    threadId,
+    threadId: claimThreadId,
     messageBindHash,
     tenantBindKey,
     insertUserMessage: () =>
-      insertMessage(threadId, "user", text, null, {
+      insertMessage(claimThreadId, "user", text, null, {
         callerBindKey: tenantBindKey,
       }),
   });
@@ -937,6 +1006,9 @@ export async function sendRickChat(opts) {
     err.chatRequest = claim.row;
     throw err;
   }
+
+  // Durable bind wins — execution/session ids follow the claimed thread only.
+  const boundThreadId = claim.row.thread_id || claimThreadId;
 
   const t0 = Date.now();
   /** @param {Record<string, unknown>} payload */
@@ -1059,14 +1131,14 @@ export async function sendRickChat(opts) {
   const lifecycleCtx = {
     chatRequestId,
     clientRequestId,
-    sessionId: threadId,
-    chatSessionId: threadId,
+    sessionId: boundThreadId,
+    chatSessionId: boundThreadId,
   };
 
   try {
     const result = await executeRickChatRoutes({
       text,
-      threadId,
+      threadId: boundThreadId,
       userMsg,
       tenantOpts: opts.tenantOpts || {},
       classification,

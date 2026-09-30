@@ -13,7 +13,15 @@ import {
 } from "./db.js";
 import { newId } from "./security.js";
 import { writeAudit } from "./audit.js";
-import { tenantBindKeyFromOpts } from "./chat-request-lifecycle.js";
+import {
+  CHAT_REQUEST_NOT_ACCEPTED_YET,
+  CHAT_STALE_THREAD,
+  getChatRequestByClientId,
+  tenantBindKeyFromOpts,
+  validateClientRequestId,
+} from "./chat-request-lifecycle.js";
+
+export { CHAT_REQUEST_NOT_ACCEPTED_YET, CHAT_STALE_THREAD };
 
 export const CHAT_THREADS_SCHEMA_VERSION = 10;
 
@@ -528,10 +536,20 @@ export function resolveActiveUserThread(
 
 /**
  * Atomic New Chat lifecycle (Decision 1).
+ *
+ * Repair-3 linearization: optional coordinatingClientRequestId is a compare/
+ * readiness hint only — never selects which thread to archive. Server always
+ * archives the trusted ACTIVE USER pointer. If the client reports a nonterminal
+ * active send that is not yet durably accepted on that ACTIVE thread, fail
+ * closed with CHAT_REQUEST_NOT_ACCEPTED_YET (no archive/create).
+ *
  * @param {{
  *   tenantBindKey?: string,
  *   tenantOpts?: object,
  *   auditOpts?: object,
+ *   coordinatingClientRequestId?: string|null,
+ *   activeClientRequestId?: string|null,
+ *   threadId?: string,
  * }} [opts]
  */
 export function performNewChat(opts = {}) {
@@ -540,9 +558,45 @@ export function performNewChat(opts = {}) {
     opts.tenantBindKey ?? resolveCallerTenantBindKey(opts.tenantOpts || {}),
   );
   const auditOpts = opts.auditOpts || {};
+  // SECURITY: client threadId never selects archive/create target.
+  void opts.threadId;
+  void opts.expectedThreadId;
+
+  const rawCoord =
+    opts.coordinatingClientRequestId ?? opts.activeClientRequestId ?? null;
+  let coordinatingClientRequestId = null;
+  if (rawCoord != null && String(rawCoord).trim()) {
+    const idCheck = validateClientRequestId(rawCoord);
+    if (idCheck.ok) coordinatingClientRequestId = idCheck.id;
+  }
 
   return withUserStateTransaction(() => {
     const current = resolveActiveUserThread(bind);
+
+    if (coordinatingClientRequestId) {
+      const row = getChatRequestByClientId(coordinatingClientRequestId);
+      if (!row) {
+        const err = new Error(CHAT_REQUEST_NOT_ACCEPTED_YET);
+        err.code = CHAT_REQUEST_NOT_ACCEPTED_YET;
+        err.retriable = true;
+        err.clientRequestId = coordinatingClientRequestId;
+        err.activeThreadId = current.thread_id;
+        throw err;
+      }
+      const rowBind = normalizeTenantBindKey(row.tenant_bind_key);
+      if (row.thread_id !== current.thread_id || rowBind !== bind) {
+        // Durable row exists but is not bound to this ACTIVE USER — do not
+        // archive under a confused coordination hint; fail closed typed.
+        const err = new Error(CHAT_STALE_THREAD);
+        err.code = CHAT_STALE_THREAD;
+        err.retriable = false;
+        err.clientRequestId = coordinatingClientRequestId;
+        err.activeThreadId = current.thread_id;
+        err.requestThreadId = row.thread_id;
+        throw err;
+      }
+      // Case A: RA durably accepted on A — New Chat may proceed; RA stays on A.
+    }
 
     if (isFreshEmptyUserThread(current)) {
       return {
