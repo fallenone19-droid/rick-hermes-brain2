@@ -1,10 +1,10 @@
 /**
- * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/7).
+ * Rick Chat UX lifecycle — CANONICAL browser build (Repair-6/8).
  * Generated from control-center/lib/rick-chat-ux-lifecycle.js
  * DO NOT hand-edit. Regenerate via:
  *   node scripts/generate-rick-chat-ux-lifecycle-browser.mjs
  *
- * Single implementation authority — no R4/R5/R6/R7 override chain.
+ * Single implementation authority — no R4/R5/R6/R7/R8 override chain.
  */
 (function (root) {
 /**
@@ -966,10 +966,11 @@ function writeValidatedDetachedStateInternal(storage, validatedList) {
 }
 
 /**
- * Safe persistence boundary (Repair-7).
+ * Safe persistence boundary (Repair-7/8).
  * Validates EXISTING durable store AND PROPOSED replacement before any mutate.
- * Malformed existing → typed failure; raw byte-for-byte preserved.
- * Invalid proposed → typed failure; existing store preserved.
+ * Proposed MUST be an Array — null/undefined/object/string are typed failures
+ * (intentional clear requires explicit []).
+ * Enforces HARD nonterminal capacity DETACHED_OBS_MAX.
  *
  * @param {Storage|null|undefined} storage
  * @param {DetachedObservation[]} list
@@ -993,9 +994,8 @@ function persistDetachedObservations(storage, list) {
       preserved: true,
     };
   }
-  // 2) PROPOSED replacement must validate under the same contract.
-  const proposed = Array.isArray(list) ? list : list == null ? [] : null;
-  if (proposed == null) {
+  // 2) PROPOSED must be an actual Array — never coerce null/undefined to [].
+  if (!Array.isArray(list)) {
     return {
       ok: false,
       reason: "proposed_not_array",
@@ -1003,7 +1003,7 @@ function persistDetachedObservations(storage, list) {
       preserved: true,
     };
   }
-  const validated = validateDetachedObservationList(proposed);
+  const validated = validateDetachedObservationList(list);
   if (!validated.ok) {
     return {
       ok: false,
@@ -1012,7 +1012,18 @@ function persistDetachedObservations(storage, list) {
       preserved: true,
     };
   }
-  // 3) Only then mutate via the private validated writer.
+  // 3) HARD nonterminal capacity — no exported persist may bypass.
+  if (countNonterminalDetached(validated.list) > DETACHED_OBS_MAX) {
+    return {
+      ok: false,
+      reason: "capacity_full",
+      code: CHAT_DETACHED_OBS_CAPACITY_FULL,
+      preserved: true,
+      nonterminalCount: countNonterminalDetached(validated.list),
+      max: DETACHED_OBS_MAX,
+    };
+  }
+  // 4) Only then mutate via the private validated writer.
   const written = writeValidatedDetachedStateInternal(storage, validated.list);
   if (!written.ok) {
     return {
@@ -1724,8 +1735,22 @@ function decideActiveResumeOnPageLoad(opts = {}) {
       code: PAGE_LOAD_ACTIVE_UNKNOWN,
     };
   }
-  // Observation provenance: persisted threadId vs displayed ACTIVE.
-  if (persisted.threadId && persisted.threadId !== currentActive) {
+  // Repair-8: resume only with proven same-thread provenance.
+  // Missing/invalid persisted.threadId is NOT permission to resume on current.
+  if (!isValidThreadIdShape(persisted.threadId)) {
+    return {
+      action: "fail_closed",
+      resumeActive: false,
+      appendBubbleToActive: false,
+      post: false,
+      reason: "active_thread_provenance_missing",
+      code: PAGE_LOAD_ACTIVE_UNKNOWN,
+      message:
+        "ACTIVE request thread provenance cannot be established — not resuming into current conversation.",
+      preservedClientRequestId: persisted.clientRequestId,
+    };
+  }
+  if (persisted.threadId !== currentActive) {
     return {
       action: "suppress_cross_thread",
       resumeActive: false,
@@ -1795,21 +1820,167 @@ function decideSendDuringNewChatTransition(opts = {}) {
 }
 
 /**
+ * Validate an INCOMING detached observation as typed data (Repair-8).
+ * Never silently String() arbitrary objects into identity fields.
+ * Uses the same allowed-key / shape contract as validateDetachedObservationList.
+ *
+ * @param {unknown} obs
+ * @returns {{
+ *   ok: boolean,
+ *   value?: DetachedObservation,
+ *   reason?: string,
+ *   code?: string,
+ *   field?: string,
+ * }}
+ */
+function validateIncomingDetachedObservation(obs) {
+  if (obs == null || typeof obs !== "object" || Array.isArray(obs)) {
+    return {
+      ok: false,
+      reason: "invalid_obs_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  const allowed = new Set(DETACHED_OBS_ALLOWED_KEYS);
+  for (const k of Object.keys(obs)) {
+    if (!allowed.has(k)) {
+      return {
+        ok: false,
+        reason: "unknown_field",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+        field: k,
+      };
+    }
+  }
+  // Build a one-element list for the canonical list validator — but only after
+  // proving identity fields are already strings (no object.toString coercion).
+  if (typeof obs.clientRequestId !== "string") {
+    return {
+      ok: false,
+      reason: "invalid_client_request_id_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (typeof obs.threadId !== "string") {
+    return {
+      ok: false,
+      reason: "invalid_thread_id_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "requestId") &&
+    obs.requestId != null &&
+    typeof obs.requestId !== "string"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_request_id_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "state") &&
+    obs.state != null &&
+    typeof obs.state !== "string"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_state_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "stagingToken") &&
+    obs.stagingToken != null &&
+    obs.stagingToken !== "" &&
+    typeof obs.stagingToken !== "string"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_staging_token_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "staged") &&
+    obs.staged != null &&
+    typeof obs.staged !== "boolean"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_staged_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "pollingStopped") &&
+    obs.pollingStopped != null &&
+    typeof obs.pollingStopped !== "boolean"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_pollingStopped_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(obs, "updatedAt") &&
+    obs.updatedAt != null &&
+    typeof obs.updatedAt !== "string"
+  ) {
+    return {
+      ok: false,
+      reason: "invalid_updatedAt_type",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+
+  const candidate = {
+    clientRequestId: obs.clientRequestId,
+    requestId:
+      obs.requestId == null || obs.requestId === "" ? null : obs.requestId,
+    threadId: obs.threadId,
+    state: obs.state == null ? null : obs.state,
+    pollingStopped: obs.pollingStopped === true,
+    updatedAt: typeof obs.updatedAt === "string" ? obs.updatedAt : null,
+    staged: obs.staged === true,
+    stagingToken:
+      obs.stagingToken == null || obs.stagingToken === ""
+        ? null
+        : obs.stagingToken,
+  };
+  const validated = validateDetachedObservationList([candidate]);
+  if (!validated.ok) {
+    return {
+      ok: false,
+      reason: validated.reason,
+      code: validated.code || CHAT_DETACHED_OBS_MALFORMED,
+      field: validated.field,
+    };
+  }
+  return { ok: true, value: validated.list[0] };
+}
+
+/**
  * Upsert by clientRequestId. HARD bound: never exceeds DETACHED_OBS_MAX
  * nonterminal rows. Never silently evicts RUNNING/QUEUED/UNKNOWN/unrecognized.
  * Proven terminals are pruned first. New pending insert at capacity → fail closed.
+ * Incoming identities must already be typed strings — no String() coercion.
  *
  * @param {Storage|null|undefined} storage
  * @param {DetachedObservation} obs
  * @returns {{ ok: boolean, list: DetachedObservation[], code?: string, reason?: string }}
  */
 function upsertDetachedObservation(storage, obs) {
-  if (!obs || !obs.clientRequestId || !obs.threadId) {
+  const incoming = validateIncomingDetachedObservation(obs);
+  if (!incoming.ok) {
     return {
       ok: false,
       list: [],
-      code: "INVALID_OBS",
-      reason: "missing_identity",
+      code: incoming.code || "INVALID_OBS",
+      reason: incoming.reason || "missing_identity",
+      field: incoming.field,
     };
   }
   // Strict health when writing — never treat malformed as empty healthy store.
@@ -1833,17 +2004,11 @@ function upsertDetachedObservation(storage, obs) {
     };
   }
   const list = health.list.slice();
-  const id = String(obs.clientRequestId);
   const next = {
-    clientRequestId: id,
-    requestId: obs.requestId ? String(obs.requestId) : null,
-    threadId: String(obs.threadId),
-    state: obs.state ? String(obs.state) : null,
-    pollingStopped: !!obs.pollingStopped,
-    updatedAt: obs.updatedAt || new Date().toISOString(),
-    staged: !!obs.staged,
-    stagingToken: obs.stagingToken ? String(obs.stagingToken) : null,
+    ...incoming.value,
+    updatedAt: incoming.value.updatedAt || new Date().toISOString(),
   };
+  const id = next.clientRequestId;
   const idx = list.findIndex((o) => o.clientRequestId === id);
   if (idx >= 0) {
     const existing = list[idx];
@@ -1906,7 +2071,7 @@ function upsertDetachedObservation(storage, obs) {
     return {
       ok: false,
       list: loadDetachedObservations(storage),
-      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      code: persisted.code || CHAT_DETACHED_OBS_STORAGE_FAILED,
       reason: persisted.reason || "persist_failed",
     };
   }
@@ -1914,19 +2079,37 @@ function upsertDetachedObservation(storage, obs) {
 }
 
 /**
- * Exact-id removal after successful strict parse.
- * Never writes [] on malformed store. Never removes staged transition journals
- * unless allowStagedRemoval (DEFINITE_REJECTION path only).
+ * Exact-id removal of a proven-terminal NON-STAGED observation (Repair-8).
+ * Invariants encoded in the primitive itself:
+ * - staged=true → NEVER generic-remove
+ * - nonterminal (RUNNING/QUEUED/UNKNOWN/unrecognized) → NEVER remove
+ * - only staged=false AND isProvenTerminalState(state) → removable
+ * No caller-controlled allowStagedRemoval / requireProvenTerminal escape.
+ * Staged journal deletion is ONLY via reconcileStagedDetachedOnNewChatFailure
+ * (DEFINITE_REJECTION + exact id + exact stagingToken).
  *
  * @param {Storage|null|undefined} storage
  * @param {string} clientRequestId
- * @param {{ allowStagedRemoval?: boolean, requireProvenTerminal?: boolean }} [opts]
  * @returns {{ ok: boolean, list: DetachedObservation[], removed?: boolean, code?: string, reason?: string }}
  */
-function removeDetachedObservation(storage, clientRequestId, opts = {}) {
-  const id = String(clientRequestId || "");
-  if (!id) {
-    return { ok: false, list: [], removed: false, reason: "missing_id" };
+function removeDetachedObservation(storage, clientRequestId) {
+  if (typeof clientRequestId !== "string" || !clientRequestId) {
+    return {
+      ok: false,
+      list: [],
+      removed: false,
+      reason: "missing_id",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  if (!isValidClientRequestIdShape(clientRequestId)) {
+    return {
+      ok: false,
+      list: [],
+      removed: false,
+      reason: "invalid_client_request_id_shape",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
   }
   const health = loadDetachedObservationsStrict(storage);
   if (!health.ok) {
@@ -1938,12 +2121,12 @@ function removeDetachedObservation(storage, clientRequestId, opts = {}) {
       reason: health.reason || "strict_load_failed",
     };
   }
+  const id = clientRequestId;
   const target = health.list.find((o) => o.clientRequestId === id);
   if (!target) {
     return { ok: true, list: health.list, removed: false };
   }
-  if (target.staged && !opts.allowStagedRemoval) {
-    // U8: do not delete staged transition journal before thread reconciliation.
+  if (target.staged === true) {
     return {
       ok: false,
       list: health.list,
@@ -1952,8 +2135,15 @@ function removeDetachedObservation(storage, clientRequestId, opts = {}) {
       reason: "staged_protected",
     };
   }
-  // Non-staged exact-id removal is allowed after caller proves terminal via
-  // decideDetachedObservationUi (clearDetached). Never wipe malformed stores.
+  if (!isProvenTerminalState(target.state)) {
+    return {
+      ok: false,
+      list: health.list,
+      removed: false,
+      code: CHAT_DETACHED_OBS_MALFORMED,
+      reason: "nonterminal_protected",
+    };
+  }
   const next = health.list.filter((o) => o.clientRequestId !== id);
   const persisted = persistDetachedObservations(storage, next);
   if (!persisted.ok) {
@@ -1961,11 +2151,53 @@ function removeDetachedObservation(storage, clientRequestId, opts = {}) {
       ok: false,
       list: health.list,
       removed: false,
-      code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+      code: persisted.code || CHAT_DETACHED_OBS_STORAGE_FAILED,
       reason: persisted.reason || "persist_failed",
     };
   }
   return { ok: true, list: next, removed: true };
+}
+
+/**
+ * Authenticated status proved terminal → terminalize stored observation, then
+ * exact-id terminal-only remove (Repair-8 UX cleanup sequence).
+ * Caller cannot pass a "trust me, terminal" boolean — state must be proven.
+ *
+ * @param {Storage|null|undefined} storage
+ * @param {{
+ *   clientRequestId: string,
+ *   threadId: string,
+ *   state: string,
+ *   requestId?: string|null,
+ * }} pack
+ */
+function clearDetachedAfterProvenTerminalStatus(storage, pack = {}) {
+  if (!isProvenTerminalState(pack.state)) {
+    return {
+      ok: false,
+      removed: false,
+      reason: "status_not_proven_terminal",
+      code: CHAT_DETACHED_OBS_MALFORMED,
+    };
+  }
+  const up = upsertDetachedObservation(storage, {
+    clientRequestId: pack.clientRequestId,
+    requestId: pack.requestId == null ? null : pack.requestId,
+    threadId: pack.threadId,
+    state: pack.state,
+    pollingStopped: true,
+    updatedAt: new Date().toISOString(),
+  });
+  if (!up.ok) {
+    return {
+      ok: false,
+      removed: false,
+      code: up.code,
+      reason: up.reason || "terminalize_failed",
+      list: up.list,
+    };
+  }
+  return removeDetachedObservation(storage, pack.clientRequestId);
 }
 
 /**
@@ -2198,6 +2430,7 @@ function statusBelongsToActiveSend(statusClientRequestId, activeClientRequestId)
     applyNewChatSuccessToClientStorage: applyNewChatSuccessToClientStorage,
     buildDetachedObservationFromActive: buildDetachedObservationFromActive,
     classifyNewChatHttpOutcome: classifyNewChatHttpOutcome,
+    clearDetachedAfterProvenTerminalStatus: clearDetachedAfterProvenTerminalStatus,
     clearPersistedActiveRequest: clearPersistedActiveRequest,
     commitStagedDetachedOnNewChatSuccess: commitStagedDetachedOnNewChatSuccess,
     countNonterminalDetached: countNonterminalDetached,
@@ -2234,6 +2467,7 @@ function statusBelongsToActiveSend(statusClientRequestId, activeClientRequestId)
     statusBelongsToActiveSend: statusBelongsToActiveSend,
     statusObservationUrl: statusObservationUrl,
     upsertDetachedObservation: upsertDetachedObservation,
-    validateDetachedObservationList: validateDetachedObservationList
+    validateDetachedObservationList: validateDetachedObservationList,
+    validateIncomingDetachedObservation: validateIncomingDetachedObservation
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

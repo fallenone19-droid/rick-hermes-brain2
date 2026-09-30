@@ -661,17 +661,49 @@
             return;
           }
           if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
-            const removed = removeDetachedObservation(current.clientRequestId);
-            if (removed == null) {
-              // Strict remove refused (malformed/staged) — keep polling identity.
-              rememberDetachedObservation(current, data.state || current.state);
+            // Repair-8: authenticated status proves terminal → terminalize
+            // stored row, then exact-id terminal-only remove. No caller boolean.
+            const termState = data.state;
+            const storage = sessionStore();
+            let cleared = null;
+            if (
+              Life &&
+              Life.clearDetachedAfterProvenTerminalStatus &&
+              isProvenTerminalState(termState)
+            ) {
+              cleared = Life.clearDetachedAfterProvenTerminalStatus(storage, {
+                clientRequestId: current.clientRequestId,
+                threadId: current.threadId,
+                requestId: data.requestId || current.requestId || null,
+                state: termState,
+              });
+            } else if (isProvenTerminalState(termState)) {
+              const up = upsertDetachedObservation({
+                clientRequestId: current.clientRequestId,
+                requestId: data.requestId || current.requestId || null,
+                threadId: current.threadId,
+                state: termState,
+                pollingStopped: true,
+              });
+              if (up && up.ok) {
+                const rem = removeDetachedObservation(current.clientRequestId);
+                cleared = rem == null ? { ok: false } : { ok: true, removed: true };
+              } else {
+                cleared = { ok: false };
+              }
+            } else {
+              cleared = { ok: false, reason: "status_not_proven_terminal" };
+            }
+            if (!cleared || !cleared.ok || cleared.removed === false) {
+              // Strict remove refused (malformed/staged/nonterminal) — retain.
+              rememberDetachedObservation(current, termState || current.state);
               return;
             }
             delete detachedPollStarted[id];
             if (ui.showDetachedStatusNotice) {
               finishDetachedNotice(
                 "Prior chat on archived thread finished (" +
-                  (data.state || "terminal") +
+                  (termState || "terminal") +
                   ") — not shown in this chat",
               );
             }

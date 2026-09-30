@@ -183,7 +183,13 @@ function createNewChatUxHarness({ fetchImpl, storage, activeThreadId }) {
     assert.equal(ui.clearActiveSendIdentity, false);
     assert.equal(ui.changeActivePointer, false);
     if (ui.clearDetached) {
-      Life.removeDetachedObservation(storage, obs.clientRequestId);
+      // Repair-8: terminalize via proven status, then exact terminal remove.
+      Life.clearDetachedAfterProvenTerminalStatus(storage, {
+        clientRequestId: obs.clientRequestId,
+        threadId: obs.threadId,
+        requestId: data.requestId || obs.requestId || null,
+        state: data.state,
+      });
     } else if (ui.retainDetached) {
       Life.upsertDetachedObservation(storage, {
         ...obs,
@@ -653,7 +659,13 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
     assert.equal(ui.clearDetached, true);
     // Active RB unchanged by helper
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, rb);
-    Life.removeDetachedObservation(storage, ra);
+    const cleared = Life.clearDetachedAfterProvenTerminalStatus(storage, {
+      clientRequestId: ra,
+      threadId: "thread_A",
+      state: "COMPLETED",
+    });
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.removed, true);
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, rb);
   });
 });
