@@ -1137,11 +1137,15 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     assert.equal(fiveDec.retainIdentity, true);
 
     // D. page refresh with sessionStorage RUNNING — GET, no POST
-    Life.persistActiveRequest(storage, {
-      clientRequestId: id,
-      requestId: "creq_server_row_1",
-      state: "RUNNING",
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        requestId: "creq_server_row_1",
+        threadId: "cc_chat_primary",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
     const loaded = Life.loadPersistedActiveRequest(storage);
     assert.equal(loaded.clientRequestId, id);
     assert.equal(loaded.requestId, "creq_server_row_1");
@@ -1164,12 +1168,16 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     assert.equal(ceiling.mintReplacementId, false);
     assert.equal(ceiling.clientRequestId, id);
     assert.equal(ceiling.state, "UNKNOWN");
-    Life.persistActiveRequest(storage, {
-      clientRequestId: ceiling.clientRequestId,
-      requestId: ceiling.requestId,
-      state: ceiling.state,
-      pollingStopped: true,
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: ceiling.clientRequestId,
+        requestId: ceiling.requestId,
+        threadId: "cc_chat_primary",
+        state: ceiling.state,
+        pollingStopped: true,
+      }).ok,
+      true,
+    );
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, id);
 
     // F. COMPLETED clears active observation identity
@@ -1179,15 +1187,21 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     );
     assert.equal(done.clearIdentity, true);
     assert.equal(done.retainIdentity, false);
-    if (done.clearIdentity) Life.clearPersistedActiveRequest(storage);
+    if (done.clearIdentity) {
+      Life.clearActiveRequestObservation(storage, { reason: "PROVEN_TERMINAL" });
+    }
     assert.equal(Life.loadPersistedActiveRequest(storage), null);
 
     // G. UNKNOWN retains identity, no auto retry
-    Life.persistActiveRequest(storage, {
-      clientRequestId: id,
-      requestId: "creq_server_row_1",
-      state: "RUNNING",
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        requestId: "creq_server_row_1",
+        threadId: "cc_chat_primary",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
     const unk = Life.decideAfterStatusPayload(
       { state: "UNKNOWN", unknown: true, clientRequestId: id },
       id,

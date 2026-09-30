@@ -1610,22 +1610,14 @@
             }
             return;
           }
-        } else if (Life && Life.applyNewChatSuccessToClientStorage) {
-          const applied = Life.applyNewChatSuccessToClientStorage(storage, {
-            active: activeSnapshot,
-            archivedThreadId: archivedThreadId,
-            createdThreadId: data.createdThreadId || data.threadId || null,
-          });
-          if (applied && applied.ok === false) {
-            suppressActiveObservation = true;
-            showDetachedStatusNotice(
-              "New Chat server succeeded but local observation storage failed — refresh and verify prior request identity.",
-            );
-            return;
-          }
         } else {
-          // Capability gate requires Life — this branch is defensive fail-closed.
-          clearActiveIdentity("NO_DETACH_NEEDED_AFTER_NEW_CHAT");
+          // Capability gate requires commitStaged… — never fall back to a
+          // weaker legacy finalize that can clear ACTIVE without detach proof.
+          suppressActiveObservation = true;
+          showDetachedStatusNotice(
+            "New Chat server succeeded but staged finalize API unavailable — identity retained. Refresh to reconcile.",
+          );
+          return;
         }
         // Clear ACTIVE send identity only — RA remains in detached store.
         activeClientRequestId = null;

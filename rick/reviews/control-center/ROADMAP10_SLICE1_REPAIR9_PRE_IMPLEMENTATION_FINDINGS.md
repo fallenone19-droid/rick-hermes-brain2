@@ -204,3 +204,24 @@ BASE_COMMIT=d77b16cee598439a5308ddd59cb086120e7f2d24
 - **ROOT_CAUSE:** declaration treated as proof
 - **SIBLING_PATHS_CHECKED:** parity != correctness note (Repair-7)
 - **PLANNED_CLASS_FIX:** remove authoritative declarative matrix; replace with behavioral D01/D02
+
+
+## Closure status (post Repair-9)
+
+```
+PRE_IMPLEMENTATION_FINDINGS_TOTAL=16
+PRE_IMPLEMENTATION_FINDINGS_CLOSED=16
+POST_IMPLEMENTATION_NEW_FINDINGS_TOTAL=4
+POST_IMPLEMENTATION_NEW_FINDINGS_CLOSED=4
+UNRESOLVED_BLOCKERS=0
+WHOLE_SUBSYSTEM_AUDIT=PASS
+```
+
+### Post-implementation findings closed in same repair
+
+| ID | Severity | Fix |
+|----|----------|-----|
+| R9-POST-01 | CRITICAL | Non-empty persist refuses drop of staged journal |
+| R9-POST-02 | HIGH | Non-empty persist refuses drop of nonterminal |
+| R9-POST-03 | CRITICAL | `applyNewChatSuccessToClientStorage` fail-closed retain ACTIVE; UX no weak fallback |
+| R9-POST-04 | MEDIUM | `clearPersistedActiveRequest` requires explicit reason |

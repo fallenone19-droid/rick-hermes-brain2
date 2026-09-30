@@ -446,14 +446,19 @@ export function clearActiveRequestObservation(storage, opts = {}) {
 }
 
 /**
- * Legacy alias — only named clear is safe. Prefer clearActiveRequestObservation.
- * Kept for call-site migration: maps to NO_DETACH_NEEDED when used as wipe after
- * New Chat with no detach; otherwise refuses bare null without reason.
+ * Legacy alias — requires explicit named reason (Repair-9 POST-04).
+ * Prefer clearActiveRequestObservation. Bare clear without reason fails closed.
  */
 export function clearPersistedActiveRequest(storage, opts = {}) {
-  return clearActiveRequestObservation(storage, {
-    reason: opts.reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
-  });
+  if (!opts || !opts.reason) {
+    return {
+      ok: false,
+      reason: "clear_reason_required",
+      code: CHAT_ACTIVE_OBS_MALFORMED,
+      preserved: true,
+    };
+  }
+  return clearActiveRequestObservation(storage, { reason: opts.reason });
 }
 
 export function isProvenTerminalState(state) {
@@ -1312,25 +1317,30 @@ function persistDetachedObservationsInternal(storage, list, opts = {}) {
       preserved: true,
     };
   }
-  // Refuse empty wipe of live nonterminal NON-STAGED work (R9-A1).
-  // Refuse empty wipe of staged journals unless typed transition opts in (R9-A2).
-  if (validated.list.length === 0 && existing.list.length > 0) {
-    const hasLiveNonterminal = existing.list.some(
-      (o) => o.staged !== true && !isProvenTerminalState(o.state),
-    );
-    if (hasLiveNonterminal) {
-      return {
-        ok: false,
-        reason: "refuse_clear_nonterminal",
-        code: CHAT_DETACHED_OBS_MALFORMED,
-        preserved: true,
-      };
+  // Refuse dropping live nonterminal / staged journals via any public persist
+  // replacement (empty OR non-empty subset). Typed transitions only may drop
+  // staged journals via allowClearStagedJournal (CASE1 / DEFINITE_REJECTION).
+  const proposedIds = new Set(
+    validated.list.map((o) => o && o.clientRequestId).filter(Boolean),
+  );
+  for (const o of existing.list) {
+    if (!o || !o.clientRequestId) continue;
+    if (proposedIds.has(o.clientRequestId)) continue;
+    if (o.staged === true) {
+      if (!opts.allowClearStagedJournal) {
+        return {
+          ok: false,
+          reason: "refuse_drop_staged_journal",
+          code: CHAT_DETACHED_OBS_MALFORMED,
+          preserved: true,
+        };
+      }
+      continue;
     }
-    const hasStaged = existing.list.some((o) => o.staged === true);
-    if (hasStaged && !opts.allowClearStagedJournal) {
+    if (!isProvenTerminalState(o.state)) {
       return {
         ok: false,
-        reason: "refuse_clear_staged_journal",
+        reason: "refuse_drop_nonterminal",
         code: CHAT_DETACHED_OBS_MALFORMED,
         preserved: true,
       };
@@ -2997,37 +3007,96 @@ export function getDetachedObservation(storage, clientRequestId) {
  */
 export function applyNewChatSuccessToClientStorage(storage, pack = {}) {
   const active = pack.active || null;
-  const archivedThreadId = pack.archivedThreadId
-    ? String(pack.archivedThreadId)
-    : null;
-  let detached = null;
-  if (shouldDetachActiveRequestOnNewChat(active) && archivedThreadId) {
-    detached = buildDetachedObservationFromActive(active, archivedThreadId);
-    if (detached) {
-      const up = upsertDetachedObservation(storage, detached);
-      if (!up.ok) {
-        return {
-          ok: false,
-          detached: null,
-          activeCleared: false,
-          code: up.code,
-          reason: up.reason,
-          createdThreadId: pack.createdThreadId
-            ? String(pack.createdThreadId)
-            : null,
-          archivedThreadId,
-        };
-      }
+  const archivedThreadId =
+    pack.archivedThreadId != null && isValidThreadIdShape(pack.archivedThreadId)
+      ? String(pack.archivedThreadId)
+      : null;
+  const needsDetach = shouldDetachActiveRequestOnNewChat(active);
+  // Repair-9 POST-03: never clear ACTIVE when detach is required but impossible.
+  if (needsDetach) {
+    if (!archivedThreadId) {
+      return {
+        ok: false,
+        detached: null,
+        activeCleared: false,
+        retainActive: true,
+        reason: "archived_thread_required_for_detach",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+        createdThreadId: pack.createdThreadId
+          ? String(pack.createdThreadId)
+          : null,
+        archivedThreadId: null,
+      };
     }
+    const detached = buildDetachedObservationFromActive(active, archivedThreadId);
+    if (!detached) {
+      return {
+        ok: false,
+        detached: null,
+        activeCleared: false,
+        retainActive: true,
+        reason: "detach_build_failed",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+        createdThreadId: pack.createdThreadId
+          ? String(pack.createdThreadId)
+          : null,
+        archivedThreadId,
+      };
+    }
+    const up = upsertDetachedObservation(storage, detached);
+    if (!up.ok) {
+      return {
+        ok: false,
+        detached: null,
+        activeCleared: false,
+        retainActive: true,
+        code: up.code,
+        reason: up.reason,
+        createdThreadId: pack.createdThreadId
+          ? String(pack.createdThreadId)
+          : null,
+        archivedThreadId,
+      };
+    }
+    const verify = getDetachedObservation(storage, detached.clientRequestId);
+    if (
+      !verify ||
+      verify.threadId !== archivedThreadId ||
+      verify.clientRequestId !== detached.clientRequestId
+    ) {
+      return {
+        ok: false,
+        detached: null,
+        activeCleared: false,
+        retainActive: true,
+        reason: "detach_verify_failed",
+        code: CHAT_DETACHED_OBS_STORAGE_FAILED,
+        createdThreadId: pack.createdThreadId
+          ? String(pack.createdThreadId)
+          : null,
+        archivedThreadId,
+      };
+    }
+    const cleared = clearActiveRequestObservation(storage, {
+      reason: "ACTIVE_TO_DETACHED_TRANSFER",
+    });
+    return {
+      ok: !!cleared.ok,
+      detached: verify,
+      activeCleared: !!cleared.ok,
+      retainActive: !cleared.ok,
+      createdThreadId: pack.createdThreadId
+        ? String(pack.createdThreadId)
+        : null,
+      archivedThreadId,
+    };
   }
   const cleared = clearActiveRequestObservation(storage, {
-    reason: shouldDetachActiveRequestOnNewChat(active) && archivedThreadId
-      ? "ACTIVE_TO_DETACHED_TRANSFER"
-      : "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
+    reason: "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
   });
   return {
     ok: !!cleared.ok,
-    detached,
+    detached: null,
     activeCleared: !!cleared.ok,
     createdThreadId: pack.createdThreadId
       ? String(pack.createdThreadId)

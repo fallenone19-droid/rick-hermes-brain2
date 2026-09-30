@@ -104,7 +104,7 @@ function runMatrix(Life, label) {
       const raw = seedRunning(Life, storage, creq("m4"));
       const p = Life.persistDetachedObservations(storage, []);
       assert.equal(p.ok, false);
-      assert.match(p.reason, /refuse_clear/);
+      assert.match(p.reason, /refuse_(clear|drop)_nonterminal/);
       assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), raw);
     });
 
@@ -118,7 +118,24 @@ function runMatrix(Life, label) {
 
     it("M6: 17 nonterminal → CAPACITY_FULL; existing raw preserved", () => {
       const storage = memoryStorage();
-      const raw = seedRunning(Life, storage, creq("m6"));
+      // Seed only a proven-terminal row so capacity check (not drop-guard) fires.
+      const terminalId = creq("m6t");
+      assert.equal(
+        Life.persistDetachedObservations(storage, [
+          {
+            clientRequestId: terminalId,
+            threadId: "thr_a",
+            state: "COMPLETED",
+            staged: false,
+            stagingToken: null,
+            requestId: null,
+            pollingStopped: true,
+            updatedAt: null,
+          },
+        ]).ok,
+        true,
+      );
+      const raw = storage.getItem(Life.DETACHED_OBS_STORAGE_KEY);
       const p = Life.persistDetachedObservations(
         storage,
         makeNonterminal(17, "m6x"),

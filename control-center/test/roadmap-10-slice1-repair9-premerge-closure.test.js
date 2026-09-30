@@ -1368,4 +1368,88 @@ describe("Repair-9 freshness / walls / independence", () => {
     const { Life } = loadBrowserLife();
     assert.equal(typeof Life.persistDetachedObservationsInternal, "undefined");
   });
+
+  it("POST-01: non-empty persist cannot drop staged journal", () => {
+    const { Life, storage } = loadBrowserLife();
+    const id = creq("p01");
+    stageJournal(Life, storage, id);
+    const raw = storage.getItem(Life.DETACHED_OBS_STORAGE_KEY);
+    const p = Life.persistDetachedObservations(storage, [
+      {
+        clientRequestId: creq("other"),
+        threadId: "thr_x",
+        state: "COMPLETED",
+        staged: false,
+        stagingToken: null,
+        requestId: null,
+        pollingStopped: true,
+        updatedAt: null,
+      },
+    ]);
+    assert.equal(p.ok, false);
+    assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), raw);
+  });
+
+  it("POST-02: non-empty persist cannot drop RUNNING neighbor", () => {
+    const { Life, storage } = loadBrowserLife();
+    const id = creq("p02");
+    seedDetachedRunning(Life, storage, id);
+    const raw = storage.getItem(Life.DETACHED_OBS_STORAGE_KEY);
+    const p = Life.persistDetachedObservations(storage, [
+      {
+        clientRequestId: creq("term"),
+        threadId: "thr_x",
+        state: "COMPLETED",
+        staged: false,
+        stagingToken: null,
+        requestId: null,
+        pollingStopped: true,
+        updatedAt: null,
+      },
+    ]);
+    assert.equal(p.ok, false);
+    assert.equal(p.reason, "refuse_drop_nonterminal");
+    assert.equal(storage.getItem(Life.DETACHED_OBS_STORAGE_KEY), raw);
+  });
+
+  it("POST-03: applyNewChatSuccess without archivedThreadId retains ACTIVE", () => {
+    const { Life, storage } = loadBrowserLife();
+    const id = creq("p03");
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        threadId: "thr_a",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
+    const applied = Life.applyNewChatSuccessToClientStorage(storage, {
+      active: Life.loadPersistedActiveRequest(storage),
+      archivedThreadId: null,
+      createdThreadId: "thr_b",
+    });
+    assert.equal(applied.ok, false);
+    assert.equal(applied.retainActive, true);
+    assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, id);
+  });
+
+  it("POST-04: bare clearPersistedActiveRequest requires reason", () => {
+    const { Life, storage } = loadBrowserLife();
+    const id = creq("p04");
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        threadId: "thr_a",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
+    const bad = Life.clearPersistedActiveRequest(storage);
+    assert.equal(bad.ok, false);
+    assert.ok(Life.loadPersistedActiveRequest(storage));
+    const ok = Life.clearPersistedActiveRequest(storage, {
+      reason: "PROVEN_TERMINAL",
+    });
+    assert.equal(ok.ok, true);
+  });
 });

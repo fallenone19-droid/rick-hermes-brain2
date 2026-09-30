@@ -212,8 +212,16 @@ function runCorruptionMatrix(Life, label) {
         ]).ok,
         true,
       );
+      // Repair-9: replacement must retain existing nonterminal identity `a`.
       assert.equal(
         Life.persistDetachedObservations(storage, [
+          {
+            clientRequestId: a,
+            threadId: "thr_a",
+            state: "RUNNING",
+            staged: false,
+            stagingToken: null,
+          },
           {
             clientRequestId: b,
             threadId: "thr_b",
@@ -226,8 +234,9 @@ function runCorruptionMatrix(Life, label) {
       );
       const health = Life.loadDetachedObservationsStrict(storage);
       assert.equal(health.ok, true);
-      assert.equal(health.list.length, 1);
-      assert.equal(health.list[0].clientRequestId, b);
+      assert.equal(health.list.length, 2);
+      assert.ok(health.list.some((o) => o.clientRequestId === a));
+      assert.ok(health.list.some((o) => o.clientRequestId === b));
     });
 
     it("S11: remove exact terminal while neighbor pending → neighbor preserved", () => {
