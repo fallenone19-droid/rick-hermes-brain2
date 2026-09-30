@@ -285,8 +285,16 @@ describe("Repair-5 D1–D8 detached store integrity", () => {
     storage.setItem(
       Life.DETACHED_OBS_STORAGE_KEY,
       JSON.stringify([
-        { clientRequestId: "creq_x", threadId: "a", state: "RUNNING" },
-        { clientRequestId: "creq_x", threadId: "b", state: "RUNNING" },
+        {
+          clientRequestId: "creq_dupthread01",
+          threadId: "thr_a",
+          state: "RUNNING",
+        },
+        {
+          clientRequestId: "creq_dupthread01",
+          threadId: "thr_b",
+          state: "RUNNING",
+        },
       ]),
     );
     const health = Life.loadDetachedObservationsStrict(storage);
@@ -299,7 +307,12 @@ describe("Repair-5 D1–D8 detached store integrity", () => {
     storage.setItem(
       Life.DETACHED_OBS_STORAGE_KEY,
       JSON.stringify([
-        { clientRequestId: "creq_s", threadId: "a", staged: true, state: "RUNNING" },
+        {
+          clientRequestId: "creq_stagedtok01",
+          threadId: "thr_a",
+          staged: true,
+          state: "RUNNING",
+        },
       ]),
     );
     const health = Life.loadDetachedObservationsStrict(storage);
@@ -313,17 +326,17 @@ describe("Repair-5 D1–D8 detached store integrity", () => {
       Life.DETACHED_OBS_STORAGE_KEY,
       JSON.stringify([
         {
-          clientRequestId: "creq_s",
-          threadId: "a",
+          clientRequestId: "creq_stagetok02",
+          threadId: "thr_a",
           staged: true,
-          stagingToken: "stg_1",
+          stagingToken: "stg_token_one_aaaa",
           state: "RUNNING",
         },
         {
-          clientRequestId: "creq_s",
-          threadId: "a",
+          clientRequestId: "creq_stagetok02",
+          threadId: "thr_a",
           staged: true,
-          stagingToken: "stg_2",
+          stagingToken: "stg_token_two_bbbb",
           state: "RUNNING",
         },
       ]),
@@ -587,7 +600,7 @@ describe("Repair-5 Blocker D invalid coordination fail-closed", () => {
 });
 
 describe("Repair-5 ACTUAL public lifecycle behavioral parity", () => {
-  it("executes public r4+r5 scripts: stage/RAW/capacity/commit/definite/UNKNOWN/strict", () => {
+  it("executes canonical public lifecycle: stage/RAW/capacity/commit/definite/UNKNOWN/strict", () => {
     const { Life: Pub, storage } = loadPublicRickChatLifecycle({
       loadUx: false,
       activeThreadId: "thr_a",
@@ -680,9 +693,10 @@ describe("Repair-5 ACTUAL public lifecycle behavioral parity", () => {
     assert.equal(det.staged, true);
   });
 
-  it("layout loads r5 public script", () => {
+  it("layout loads single canonical lifecycle (Repair-6; no r4/r5 chain)", () => {
     const layout = fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8");
-    assert.match(layout, /rick-chat-ux-lifecycle-r5\.js/);
+    assert.match(layout, /rick-chat-ux-lifecycle\.js/);
+    assert.doesNotMatch(layout, /rick-chat-ux-lifecycle-r[456]\.js/);
     const ux = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
     assert.match(ux, /classifyNewChatHttpOutcome/);
     assert.match(ux, /decideSendDuringNewChatTransition/);

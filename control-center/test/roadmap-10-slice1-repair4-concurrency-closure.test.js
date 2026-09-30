@@ -578,7 +578,9 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     assert.match(ux, /expectedThreadId:\s*displayedThreadId/);
     assert.match(ux, /commitStagedDetachedOnNewChatSuccess/);
     const layout = fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8");
-    assert.match(layout, /rick-chat-ux-lifecycle-r4\.js/);
+    // Repair-6: single canonical lifecycle — no R4/R5 override chain.
+    assert.match(layout, /rick-chat-ux-lifecycle\.js/);
+    assert.doesNotMatch(layout, /rick-chat-ux-lifecycle-r[456]\.js/);
     const pages = fs.readFileSync(path.join(ROOT, "lib/stage-a-pages.js"), "utf8");
     assert.match(pages, /name="expectedThreadId"/);
   });

@@ -237,6 +237,8 @@
     persistActiveRequest({
       clientRequestId: activeClientRequestId,
       requestId: activeRequestId,
+      // Observation provenance only — never server write authority.
+      threadId: currentActiveThreadId() || null,
       state: state || null,
       pollingStopped: pollCeilingReached,
     });
@@ -841,9 +843,31 @@
    * Never POST again.
    */
   function maybeResumeActiveRequestObservation() {
-    // Repair-5 CASE 2: suppressed after staged→detached promote — never resume on B.
+    // Repair-5/6: suppressed after staged→detached / integrity fail / ACTIVE UNKNOWN.
     if (suppressActiveObservation) return;
     const persisted = loadPersistedActiveRequest();
+    if (Life && Life.decideActiveResumeOnPageLoad) {
+      const gate = Life.decideActiveResumeOnPageLoad({
+        storage: sessionStore(),
+        currentActiveThreadId: currentActiveThreadId(),
+        persisted: persisted,
+      });
+      if (!gate || gate.resumeActive !== true || gate.post === true) {
+        if (gate && gate.action === "fail_closed") {
+          suppressActiveObservation = true;
+          showDetachedStatusNotice(
+            "Cannot prove prior request belongs to this chat — observation not resumed.",
+          );
+        }
+        if (gate && gate.action === "suppress_cross_thread") {
+          suppressActiveObservation = true;
+          persistActiveRequest(null);
+          activeClientRequestId = null;
+          activeRequestId = null;
+        }
+        return;
+      }
+    }
     const resume =
       Life && Life.decideOnPageLoadResume
         ? Life.decideOnPageLoadResume(persisted)
@@ -960,19 +984,36 @@
   }
 
   maybeRunSessionOpenDiagnostics();
-  // Repair-5: reconcile staged New Chat journals BEFORE active/detached resume.
+  // Repair-5/6: reconcile staged journals BEFORE active/detached resume.
+  let pageLoadFailClosed = false;
   (function reconcileStagedOnLoad() {
     const storage = sessionStore();
     if (!Life || !Life.reconcileStagedTransitionsOnPageLoad) return;
     const result = Life.reconcileStagedTransitionsOnPageLoad(storage, {
       currentActiveThreadId: currentActiveThreadId(),
     });
+    if (result && result.failClosed) {
+      pageLoadFailClosed = true;
+      suppressActiveObservation = true;
+      showDetachedStatusNotice(
+        "Observation storage integrity failed — prior request identity preserved raw; not resumed into this chat. Refresh after repair.",
+      );
+      return;
+    }
+    if (result && (result.suppressActiveResume || result.activeUnknown)) {
+      suppressActiveObservation = true;
+      if (result.activeUnknown) {
+        showDetachedStatusNotice(
+          "Current chat thread UNKNOWN — staged New Chat journal retained; not resumed. Refresh to reconcile.",
+        );
+      }
+    }
     if (
       result &&
       result.suppressActiveClientRequestIds &&
       result.suppressActiveClientRequestIds.length
     ) {
-      // CASE 2: RA belongs to archived A — never resume as ACTIVE on B.
+      // CASE 2 / ACTIVE_UNKNOWN: never resume RA as ACTIVE on wrong thread.
       suppressActiveObservation = true;
       const persisted = loadPersistedActiveRequest();
       if (
@@ -986,8 +1027,10 @@
       }
     }
   })();
-  maybeResumeActiveRequestObservation();
-  maybeResumeDetachedObservations();
+  if (!pageLoadFailClosed) {
+    maybeResumeActiveRequestObservation();
+    maybeResumeDetachedObservations();
+  }
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
@@ -1246,26 +1289,38 @@
 
   function runNewChat(retryCount) {
     const attempts = typeof retryCount === "number" ? retryCount : 0;
+    const storage = sessionStore();
     const gate =
       Life && Life.decideNewChatClientGate
         ? Life.decideNewChatClientGate({
             newChatInFlight: newChatInFlight,
             chatInFlight: inFlight,
+            storage: storage,
           })
         : {
             allow: !newChatInFlight,
             ignoreChatInFlight: true,
           };
     // CRITICAL: do not gate on inFlight / chat transport busy.
-    if (!gate.allow) return;
+    if (!gate.allow) {
+      if (
+        gate.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED" ||
+        gate.reason === "unresolved_transition_journal"
+      ) {
+        showDetachedStatusNotice(
+          gate.message ||
+            "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another.",
+        );
+      }
+      return;
+    }
     const csrf = csrfInput.value;
     if (!csrf) return;
 
     const activeSnapshot = snapshotActiveForDetach();
-    const storage = sessionStore();
     const displayedThreadId = currentActiveThreadId();
-    // Repair-4: stage the ACTUAL detached observation BEFORE server mutation.
-    // Tiny writability probes alone are not sufficient (TOCTOU).
+    // Repair-4/6: stage ACTUAL detached observation BEFORE server mutation.
+    // Unresolved journal is IMMUTABLE — never mint a second stagingToken.
     let stagingToken = null;
     if (Life && Life.stageDetachedObservationBeforeNewChat) {
       const staged = Life.stageDetachedObservationBeforeNewChat(storage, {
@@ -1274,13 +1329,15 @@
       });
       if (!staged.ok) {
         showDetachedStatusNotice(
-          staged.code === "CHAT_DETACHED_OBS_MALFORMED"
-            ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
-            : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
-              ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
-                ((Life && Life.DETACHED_OBS_MAX) || 16) +
-                "). Wait for them to finish; history was not archived."
-              : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
+          staged.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED"
+            ? "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another."
+            : staged.code === "CHAT_DETACHED_OBS_MALFORMED"
+              ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
+              : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
+                ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
+                  ((Life && Life.DETACHED_OBS_MAX) || 16) +
+                  "). Wait for them to finish; history was not archived."
+                : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
         );
         return;
       }

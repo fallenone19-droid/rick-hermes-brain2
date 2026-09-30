@@ -208,13 +208,11 @@ export function loadPublicRickChatLifecycle(opts = {}) {
   };
 
   const ctx = vm.createContext(root);
-  for (const file of [
-    "rick-chat-ux-lifecycle.js",
-    "rick-chat-ux-lifecycle-r4.js",
-    "rick-chat-ux-lifecycle-r5.js",
-  ]) {
-    vm.runInContext(fs.readFileSync(path.join(PUBLIC, file), "utf8"), ctx);
-  }
+  // Repair-6: ONE canonical browser lifecycle — no R4/R5 override chain.
+  vm.runInContext(
+    fs.readFileSync(path.join(PUBLIC, "rick-chat-ux-lifecycle.js"), "utf8"),
+    ctx,
+  );
   // Allow caller to install fetch before UX boot listeners fire network.
   if (typeof opts.fetchImpl === "function") {
     fetchImpl = opts.fetchImpl;
