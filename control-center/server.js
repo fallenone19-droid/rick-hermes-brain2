@@ -164,10 +164,12 @@ import {
   resolveActiveUserThread,
   resolveCallerTenantBindKey,
   chatTenantIsolationMode,
+  observationStorageScopeForBind,
   CHAT_THREAD_WALLS,
   CHAT_THREAD_TENANT_MISMATCH,
   CHAT_THREAD_ARCHIVED_READONLY,
   CHAT_THREAD_OPS_PROTECTED,
+  CHAT_IDENTITY_TYPE_INVALID,
 } from "./lib/chat-threads.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
 import { createManualIncomeEntry } from "./lib/income-providers.js";
@@ -430,6 +432,7 @@ function chatPage(req, res, flash) {
       activeThreadId: active.thread_id,
       sessions,
       tenantIsolationMode: chatTenantIsolationMode(bind),
+      observationStorageScope: observationStorageScopeForBind(bind),
     }),
   );
 }
@@ -1328,11 +1331,10 @@ const server = http.createServer(async (req, res) => {
     void body.thread_id;
     void body.tenant_bind_key;
     void body.tenantBindKey;
-    // Repair-4: expectedThreadId is COMPARE-ONLY (displayed thread); never selects archive.
+    // Repair-4/11: expectedThreadId is COMPARE-ONLY; preserve original type —
+    // never String()-coerce before typed validation in performNewChat.
     const expectedThreadId =
-      body.expectedThreadId != null && String(body.expectedThreadId).trim()
-        ? String(body.expectedThreadId).trim()
-        : null;
+      body.expectedThreadId === undefined ? null : body.expectedThreadId;
     // Coordination hint only (Repair-3/5) — never selects which thread to archive.
     // Pass both aliases through; performNewChat fails closed on conflict/invalid.
     const coordinatingClientRequestId =
@@ -1378,12 +1380,25 @@ const server = http.createServer(async (req, res) => {
       });
     } catch (e) {
       const code = e && e.code;
+      if (code === CHAT_IDENTITY_TYPE_INVALID) {
+        send(res, 400, {
+          ok: false,
+          error: CHAT_IDENTITY_TYPE_INVALID,
+          errorCode: CHAT_IDENTITY_TYPE_INVALID,
+          retriable: false,
+          executed: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
       if (code === CHAT_EXPECTED_THREAD_REQUIRED) {
         send(res, 400, {
           ok: false,
           error: CHAT_EXPECTED_THREAD_REQUIRED,
           errorCode: CHAT_EXPECTED_THREAD_REQUIRED,
           retriable: false,
+          executed: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
         });
@@ -1398,6 +1413,7 @@ const server = http.createServer(async (req, res) => {
           error: code,
           errorCode: code,
           retriable: false,
+          executed: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
         });
@@ -1455,21 +1471,23 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     if (!csrfOrFailJson(req, res, body)) return;
     // SECURITY: client threadId never selects write target.
-    // expectedThreadId is compare-only (Repair-3); body.threadId remains void.
+    // expectedThreadId is compare-only (Repair-3/11); preserve original type —
+    // never String()-coerce before typed validation in sendRickChat.
     void body.threadId;
     void body.thread_id;
     void body.tenant_bind_key;
     void body.tenantBindKey;
     const expectedThreadId =
-      body.expectedThreadId != null && String(body.expectedThreadId).trim()
-        ? String(body.expectedThreadId).trim()
-        : null;
+      body.expectedThreadId === undefined ? null : body.expectedThreadId;
     const idCheck = validateClientRequestId(body.clientRequestId);
     if (!idCheck.ok) {
+      const errorCode = idCheck.code || "CHAT_REQUEST_ID_INVALID";
       send(res, 400, {
         ok: false,
         error: idCheck.error || "clientRequestId required",
-        errorCode: "CHAT_REQUEST_ID_INVALID",
+        errorCode,
+        retriable: false,
+        executed: false,
         fabricated: false,
         grantsSensitiveAuthority: false,
       });
@@ -1574,6 +1592,21 @@ const server = http.createServer(async (req, res) => {
           ok: false,
           error: CHAT_EXPECTED_THREAD_REQUIRED,
           errorCode: CHAT_EXPECTED_THREAD_REQUIRED,
+          executed: false,
+          fabricated: false,
+          grantsSensitiveAuthority: false,
+        });
+        return;
+      }
+      if (
+        code === CHAT_IDENTITY_TYPE_INVALID ||
+        code === "CHAT_REQUEST_ID_INVALID"
+      ) {
+        send(res, 400, {
+          ok: false,
+          error: code,
+          errorCode: code,
+          retriable: false,
           executed: false,
           fabricated: false,
           grantsSensitiveAuthority: false,
@@ -1812,14 +1845,12 @@ const server = http.createServer(async (req, res) => {
   if (p === "/chat" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    // Repair-4: legacy full-page send gets the same compare-only ACTIVE guard.
-    // expectedThreadId NEVER selects write target (body.threadId ignored).
+    // Repair-4/11: legacy full-page send gets the same compare-only ACTIVE guard.
+    // expectedThreadId NEVER selects write target; preserve original type.
     void body.threadId;
     void body.thread_id;
     const expectedThreadId =
-      body.expectedThreadId != null && String(body.expectedThreadId).trim()
-        ? String(body.expectedThreadId).trim()
-        : null;
+      body.expectedThreadId === undefined ? null : body.expectedThreadId;
     try {
       const result = await sendRickChat({
         message: body.message,
@@ -1868,7 +1899,9 @@ const server = http.createServer(async (req, res) => {
           ? "CHAT_STALE_THREAD — active chat changed before this message was accepted. No action was executed."
           : code === CHAT_EXPECTED_THREAD_REQUIRED
             ? "CHAT_EXPECTED_THREAD_REQUIRED — missing compare-only thread precondition. No action was executed."
-            : sanitizeCcErrorMessage(e, c5Opts(req).tenantId);
+            : code === CHAT_IDENTITY_TYPE_INVALID
+              ? "CHAT_IDENTITY_TYPE_INVALID — request/thread identity must be a string. No action was executed."
+              : sanitizeCcErrorMessage(e, c5Opts(req).tenantId);
       chatPage(req, res, flash);
     }
     return;

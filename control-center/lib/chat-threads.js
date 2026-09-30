@@ -6,6 +6,7 @@
  *
  * Security: client never authorizes a write target via threadId or tenant_bind_key.
  */
+import { createHash } from "node:crypto";
 import {
   getDbInternal,
   getSchemaVersion,
@@ -100,12 +101,34 @@ export function isLegacyTenantBindKey(key) {
  * Deterministic OPS thread id for a tenant bind.
  * LEGACY keeps the fixed global `cc_chat_ops`. BOUND tenants get isolated ids
  * so they never collide on the legacy singleton (Repair-10 Class 6).
+ *
+ * Repair-11: BOUND ids use SHA-256 of the full bind key (truncated hex) so the
+ * mapping is collision-resistant for arbitrary strings. The prior
+ * replace+truncate scheme was not injective (e.g. `BOUND:foo/bar` vs
+ * `BOUND:foo_bar`). Accepted domain: any string normalizeTenantBindKey yields;
+ * LEGACY_* → fixed OPS_THREAD_ID; otherwise → `cc_ops_<sha256[:32]>`.
  */
 export function opsThreadIdForBind(tenantBindKey = LEGACY_TENANT_BIND_KEY) {
   const bind = normalizeTenantBindKey(tenantBindKey);
   if (isLegacyTenantBindKey(bind)) return OPS_THREAD_ID;
-  const safe = bind.replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 96);
-  return `cc_ops_${safe}`;
+  const digest = createHash("sha256").update(bind, "utf8").digest("hex").slice(0, 32);
+  return `cc_ops_${digest}`;
+}
+
+/**
+ * Browser observation storage scope for a tenant bind (Repair-11).
+ * LEGACY → "legacy" (unscoped historical keys). BOUND → short hex digest so
+ * same-origin tenant switches cannot read another tenant's ACTIVE/DETACHED
+ * sessionStorage records.
+ * @param {string} [tenantBindKey]
+ * @returns {string}
+ */
+export function observationStorageScopeForBind(
+  tenantBindKey = LEGACY_TENANT_BIND_KEY,
+) {
+  const bind = normalizeTenantBindKey(tenantBindKey);
+  if (isLegacyTenantBindKey(bind)) return "legacy";
+  return createHash("sha256").update(`obs:${bind}`, "utf8").digest("hex").slice(0, 24);
 }
 
 /**

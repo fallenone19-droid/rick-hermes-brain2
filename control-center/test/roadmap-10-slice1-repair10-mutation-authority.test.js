@@ -238,6 +238,7 @@ function bootUxWithLife(lifeFactory) {
       "data-rick-chat-endpoint": "/api/chat",
       "data-rick-chat-new": "/api/chat/new",
       "data-rick-chat-session-open": "/api/chat/session-open",
+      "data-rick-chat-obs-scope": "legacy",
       "data-active-thread-id": "thr_b",
     },
     addEventListener(type, fn) {
@@ -417,7 +418,7 @@ describe("Repair-10 M01–M10 mutation authority", () => {
         `browser must not export ${name}`,
       );
     }
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
   });
 
   it("M06: clearActiveRequestObservation PROVEN_TERMINAL without statusData fails", () => {
@@ -613,9 +614,9 @@ describe("Repair-10 H01–H06 storage health", () => {
 // L01..Ln lifecycle capability fail-closed (every required UX method)
 // ---------------------------------------------------------------------------
 describe("Repair-10 L01..Ln lifecycle capability fail-closed", () => {
-  it("L00: full generated Life asserts ok at API_VERSION 10", () => {
+  it("L00: full generated Life asserts ok at API_VERSION 11", () => {
     const { Life } = loadBrowserLife();
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
     assert.equal(Life.assertLifecycleCapabilities(Life).ok, true);
   });
 
@@ -1016,10 +1017,10 @@ describe("Repair-10 freshness / walls / architecture", () => {
     }
   });
 
-  it("API_VERSION === 10 on Node Lib and generated browser", () => {
-    assert.equal(Lib.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
+  it("API_VERSION === 11 on Node Lib and generated browser", () => {
+    assert.equal(Lib.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
     const { Life } = loadBrowserLife();
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
   });
 
   it("authority walls unchanged", () => {

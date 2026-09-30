@@ -11,6 +11,52 @@ export const ACTIVE_REQ_STORAGE_KEY = "rick.cc.chatActiveRequest.v1";
 /** Detached/archived-thread request observation (separate from active-thread send identity). */
 export const DETACHED_OBS_STORAGE_KEY = "rick.cc.chatDetachedObservations.v1";
 /**
+ * Repair-11: tenant observation scope for sessionStorage keys.
+ * "legacy" keeps historical unscoped keys. BOUND tenants use a server-emitted
+ * digest so same-origin tenant switches cannot contaminate ACTIVE/DETACHED.
+ */
+let _observationStorageScope = "legacy";
+const OBS_SCOPE_SHAPE = /^[A-Za-z0-9._:-]{1,96}$/;
+
+/**
+ * @param {string|null|undefined} scope
+ * @returns {{ ok: boolean, scope?: string, reason?: string }}
+ */
+export function setObservationStorageScope(scope) {
+  if (scope == null || scope === "" || scope === "legacy") {
+    _observationStorageScope = "legacy";
+    return { ok: true, scope: "legacy" };
+  }
+  if (typeof scope !== "string" || !OBS_SCOPE_SHAPE.test(scope)) {
+    return { ok: false, reason: "invalid_observation_storage_scope" };
+  }
+  _observationStorageScope = scope;
+  return { ok: true, scope };
+}
+
+/** @returns {string} */
+export function getObservationStorageScope() {
+  return _observationStorageScope;
+}
+
+/**
+ * @param {string} [scope]
+ * @returns {string}
+ */
+export function activeReqStorageKey(scope = _observationStorageScope) {
+  if (!scope || scope === "legacy") return ACTIVE_REQ_STORAGE_KEY;
+  return `${ACTIVE_REQ_STORAGE_KEY}::${scope}`;
+}
+
+/**
+ * @param {string} [scope]
+ * @returns {string}
+ */
+export function detachedObsStorageKey(scope = _observationStorageScope) {
+  if (!scope || scope === "legacy") return DETACHED_OBS_STORAGE_KEY;
+  return `${DETACHED_OBS_STORAGE_KEY}::${scope}`;
+}
+/**
  * HARD capacity for nonterminal detached observations.
  * Never silently evict RUNNING/QUEUED/UNKNOWN/unrecognized.
  * Exceeding capacity fails closed before New Chat mutates server state.
@@ -38,7 +84,7 @@ export const PAGE_LOAD_ACTIVE_UNKNOWN = "ACTIVE_UNKNOWN";
  * Repair-10 capability marker. UX must validate version + required methods
  * before wiring async Roadmap-10 Send/New Chat operations.
  */
-export const RICK_CHAT_LIFECYCLE_API_VERSION = 10;
+export const RICK_CHAT_LIFECYCLE_API_VERSION = 11;
 
 /**
  * Browser global allowlist (Repair-10 Class 1). Generator publishes ONLY these
@@ -68,6 +114,7 @@ export const RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS = Object.freeze([
   "PAGE_LOAD_ACTIVE_UNKNOWN",
   "RICK_CHAT_LIFECYCLE_API_VERSION",
   "RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS",
+  "activeReqStorageKey",
   "applyNewChatHttpOutcome",
   "applyVerifiedStatusObservation",
   "assertLifecycleCapabilities",
@@ -86,7 +133,9 @@ export const RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS = Object.freeze([
   "decideOnPageLoadResume",
   "decideOnPollCeiling",
   "decideSendDuringNewChatTransition",
+  "detachedObsStorageKey",
   "getDetachedObservation",
+  "getObservationStorageScope",
   "inspectDetachedStorageHealth",
   "isProvenTerminalState",
   "isValidClientRequestIdShape",
@@ -102,6 +151,7 @@ export const RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS = Object.freeze([
   "promoteCrossThreadActiveToDetached",
   "pruneTerminalDetachedObservations",
   "reconcileStagedTransitionsOnPageLoad",
+  "setObservationStorageScope",
   "shouldDetachActiveRequestOnNewChat",
   "shouldObserveAfterTransportFailure",
   "stageDetachedObservationBeforeNewChat",
@@ -129,6 +179,7 @@ export const NEW_CHAT_DEFINITE_REJECTION_CODES = Object.freeze([
   "ACTIVE_THREAD_CHANGED",
   "CHAT_EXPECTED_THREAD_REQUIRED",
   "CHAT_REQUEST_ID_INVALID",
+  "CHAT_IDENTITY_TYPE_INVALID",
   "CHAT_COORDINATION_ID_INVALID",
   "CHAT_COORDINATION_ID_CONFLICT",
 ]);
@@ -347,7 +398,7 @@ export function loadActiveRequestStrict(storage) {
   }
   let raw;
   try {
-    raw = storage.getItem(ACTIVE_REQ_STORAGE_KEY);
+    raw = storage.getItem(activeReqStorageKey());
   } catch {
     return {
       health: ACTIVE_HEALTH_UNAVAILABLE,
@@ -508,7 +559,7 @@ export function persistActiveRequest(storage, state) {
   }
   next.updatedAt = next.updatedAt || new Date().toISOString();
   try {
-    storage.setItem(ACTIVE_REQ_STORAGE_KEY, JSON.stringify(next));
+    storage.setItem(activeReqStorageKey(), JSON.stringify(next));
     return { ok: true, value: next };
   } catch {
     return {
@@ -599,7 +650,7 @@ export function clearActiveRequestObservation(storage, opts = {}) {
     }
   }
   try {
-    storage.removeItem(ACTIVE_REQ_STORAGE_KEY);
+    storage.removeItem(activeReqStorageKey());
     return { ok: true, cleared: true, reason };
   } catch {
     return {
@@ -1398,7 +1449,7 @@ export function loadDetachedObservationsStrict(storage) {
   }
   let raw;
   try {
-    raw = storage.getItem(DETACHED_OBS_STORAGE_KEY);
+    raw = storage.getItem(detachedObsStorageKey());
   } catch {
     return {
       ok: false,
@@ -1456,10 +1507,10 @@ export function inspectDetachedStorageHealth(storage) {
 function writeValidatedDetachedStateInternal(storage, validatedList) {
   try {
     if (!validatedList || validatedList.length === 0) {
-      storage.removeItem(DETACHED_OBS_STORAGE_KEY);
+      storage.removeItem(detachedObsStorageKey());
       return { ok: true };
     }
-    storage.setItem(DETACHED_OBS_STORAGE_KEY, JSON.stringify(validatedList));
+    storage.setItem(detachedObsStorageKey(), JSON.stringify(validatedList));
     return { ok: true };
   } catch {
     return {
@@ -1652,7 +1703,7 @@ export function pruneTerminalDetachedObservations(storage) {
  */
 export function probeDetachedStorageWritable(storage) {
   if (!storage) return false;
-  const probeKey = DETACHED_OBS_STORAGE_KEY + ".probe";
+  const probeKey = detachedObsStorageKey() + ".probe";
   try {
     storage.setItem(probeKey, "1");
     storage.removeItem(probeKey);
@@ -2499,9 +2550,25 @@ export function reconcileStagedTransitionsOnPageLoad(storage, opts = {}) {
     active.clientRequestId &&
     suppressActiveClientRequestIds.includes(String(active.clientRequestId))
   ) {
-    clearActiveRequestObservation(storage, {
+    // Repair-11: consume ACTIVE clear result — detached promote success +
+    // ACTIVE clear failure must NOT report ok:true.
+    const cleared = clearActiveRequestObservation(storage, {
       reason: "ACTIVE_TO_DETACHED_TRANSFER",
     });
+    if (!cleared.ok) {
+      return {
+        ok: false,
+        partial: true,
+        activeCleared: false,
+        retainActive: true,
+        suppressActiveResume: true,
+        code: cleared.code || CHAT_ACTIVE_OBS_STORAGE_FAILED,
+        reason: cleared.reason || "active_clear_failed_after_detached_promote",
+        actions,
+        suppressActiveClientRequestIds,
+        list,
+      };
+    }
   }
 
   return {
@@ -2510,6 +2577,7 @@ export function reconcileStagedTransitionsOnPageLoad(storage, opts = {}) {
     suppressActiveClientRequestIds,
     suppressActiveResume: activeUnknown || false,
     activeUnknown,
+    activeCleared: true,
     list,
   };
 }
@@ -3105,16 +3173,39 @@ export function verifyStatusObservationIdentity(expected, data) {
       };
     }
   }
-  if (
-    data.threadId != null &&
-    expected.threadId &&
-    data.threadId !== expected.threadId
-  ) {
-    return {
-      ok: false,
-      reason: "thread_id_mismatch",
-      code: CHAT_DETACHED_OBS_MALFORMED,
-    };
+  // Repair-11: when expected.threadId is known, response threadId is mandatory.
+  if (expected.threadId) {
+    if (
+      typeof expected.threadId !== "string" ||
+      !THREAD_ID_SHAPE.test(expected.threadId)
+    ) {
+      return {
+        ok: false,
+        reason: "expected_thread_id_invalid",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (data.threadId == null || data.threadId === "") {
+      return {
+        ok: false,
+        reason: "missing_thread_id",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (typeof data.threadId !== "string" || !THREAD_ID_SHAPE.test(data.threadId)) {
+      return {
+        ok: false,
+        reason: "invalid_response_thread_id",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
+    if (data.threadId !== expected.threadId) {
+      return {
+        ok: false,
+        reason: "thread_id_mismatch",
+        code: CHAT_DETACHED_OBS_MALFORMED,
+      };
+    }
   }
   return {
     ok: true,
@@ -3383,6 +3474,7 @@ export function assertLifecycleCapabilities(Life) {
     };
   }
   const requiredFns = [
+    "activeReqStorageKey",
     "applyNewChatHttpOutcome",
     "applyVerifiedStatusObservation",
     "assertLifecycleCapabilities",
@@ -3398,6 +3490,8 @@ export function assertLifecycleCapabilities(Life) {
     "decideOnPageLoadResume",
     "decideOnPollCeiling",
     "decideSendDuringNewChatTransition",
+    "detachedObsStorageKey",
+    "getObservationStorageScope",
     "isProvenTerminalState",
     "loadActiveRequestStrict",
     "loadDetachedObservations",
@@ -3406,6 +3500,7 @@ export function assertLifecycleCapabilities(Life) {
     "persistActiveRequest",
     "promoteCrossThreadActiveToDetached",
     "reconcileStagedTransitionsOnPageLoad",
+    "setObservationStorageScope",
     "shouldObserveAfterTransportFailure",
     "stageDetachedObservationBeforeNewChat",
     "statusBelongsToActiveSend",
@@ -3426,6 +3521,7 @@ export function assertLifecycleCapabilities(Life) {
     "ACTIVE_HEALTH_VALUE",
     "ACTIVE_HEALTH_MALFORMED",
     "ACTIVE_HEALTH_UNAVAILABLE",
+    "NEW_CHAT_DEFINITE_REJECTION_CODES",
   ];
   for (const name of requiredProps) {
     if (Life[name] == null && Life[name] !== 0) {

@@ -53,10 +53,21 @@
     form.removeAttribute("data-rick-chat-async");
     return;
   }
-  /** Active-thread SEND identity — no secrets; identity only. */
-  const ACTIVE_REQ_STORAGE_KEY = Life.ACTIVE_REQ_STORAGE_KEY;
-  /** Detached/archived-thread observation (separate from active send). */
-  const DETACHED_OBS_STORAGE_KEY = Life.DETACHED_OBS_STORAGE_KEY;
+  // Repair-11: tenant-scope observation storage before any ACTIVE/DETACHED I/O.
+  const obsScopeAttr = form.getAttribute("data-rick-chat-obs-scope") || "legacy";
+  const scopeSet =
+    typeof Life.setObservationStorageScope === "function"
+      ? Life.setObservationStorageScope(obsScopeAttr)
+      : { ok: false, reason: "scope_api_missing" };
+  if (!scopeSet.ok) {
+    if (composerStatus) {
+      composerStatus.hidden = false;
+      composerStatus.textContent =
+        "Chat observation storage scope invalid — async Send/New Chat disabled.";
+    }
+    form.removeAttribute("data-rick-chat-async");
+    return;
+  }
   const DETACHED_OBS_MAX = Life.DETACHED_OBS_MAX;
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
@@ -206,9 +217,6 @@
   }
 
   function clearActiveIdentity(reason, statusData) {
-    activeClientRequestId = null;
-    activeRequestId = null;
-    pollCeilingReached = false;
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
     const clearReason = reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT";
@@ -216,7 +224,28 @@
     if (clearReason === "PROVEN_TERMINAL") {
       opts.statusData = statusData;
     }
-    Life.clearActiveRequestObservation(storage, opts);
+    // Repair-11: durable clear must succeed before in-memory identity disappears.
+    const cleared = Life.clearActiveRequestObservation(storage, opts);
+    if (!cleared || !cleared.ok) {
+      suppressActiveObservation = true;
+      if (composerStatus) {
+        composerStatus.hidden = false;
+        composerStatus.textContent =
+          "Active request identity could not be cleared from storage — new work suppressed until refresh.";
+      }
+      return {
+        ok: false,
+        partial: true,
+        activeCleared: false,
+        retainActive: true,
+        reason: (cleared && cleared.reason) || "active_clear_failed",
+        code: (cleared && cleared.code) || null,
+      };
+    }
+    activeClientRequestId = null;
+    activeRequestId = null;
+    pollCeilingReached = false;
+    return { ok: true, cleared: true, alreadyEmpty: !!cleared.alreadyEmpty };
   }
 
   function rememberActiveIdentity(clientRequestId, requestId, state) {
@@ -888,6 +917,15 @@
       suppressActiveObservation = true;
       showDetachedStatusNotice(
         "Observation storage integrity failed — prior request identity preserved raw; not resumed into this chat. Refresh after repair.",
+      );
+      return;
+    }
+    // Repair-11: CASE2 detached promote + ACTIVE clear failure is partial/fail-closed.
+    if (result && result.ok === false && result.partial && result.retainActive) {
+      pageLoadFailClosed = true;
+      suppressActiveObservation = true;
+      showDetachedStatusNotice(
+        "Detached observation persisted but ACTIVE clear failed — prior identity retained; not resumed into this chat. Refresh to reconcile.",
       );
       return;
     }

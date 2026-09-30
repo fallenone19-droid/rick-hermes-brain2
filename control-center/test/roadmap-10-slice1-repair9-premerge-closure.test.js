@@ -751,6 +751,7 @@ describe("Repair-9 L01–L05 lifecycle capability fail-closed", () => {
         "data-rick-chat-endpoint": "/api/chat",
         "data-rick-chat-new": "/api/chat/new",
         "data-rick-chat-session-open": "/api/chat/session-open",
+        "data-rick-chat-obs-scope": "legacy",
         "data-active-thread-id": "thr_b",
       },
       addEventListener(type, fn) {
@@ -978,6 +979,7 @@ describe("Repair-9 S01–S08 status identity binding", () => {
       {
         clientRequestId: id,
         requestId: reqId("b"),
+        threadId: "thr_a",
         state: "RUNNING",
       },
     );
@@ -1333,7 +1335,7 @@ describe("Repair-9 actual public UX behavioral", () => {
       false,
     );
     assert.equal(Life.assertLifecycleCapabilities(Life).ok, true);
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 11);
   });
 });
 

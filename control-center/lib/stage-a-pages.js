@@ -158,6 +158,11 @@ export function chatWithRickPageHtml(opts = {}) {
   const csrf = opts.csrf || "";
   const sessions = Array.isArray(opts.sessions) ? opts.sessions : [];
   const isolationMode = opts.tenantIsolationMode || "LEGACY_SHARED_UNSCOPED";
+  const observationStorageScope =
+    typeof opts.observationStorageScope === "string" &&
+    opts.observationStorageScope
+      ? opts.observationStorageScope
+      : "legacy";
   const bubbles = messages.length
     ? messages
         .map(
@@ -282,6 +287,7 @@ export function chatWithRickPageHtml(opts = {}) {
         data-rick-chat-endpoint="/api/chat"
         data-rick-chat-session-open="/api/chat/session-open"
         data-rick-chat-new="/api/chat/new"
+        data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
       >
         <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
         <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>

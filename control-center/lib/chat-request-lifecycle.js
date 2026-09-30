@@ -97,17 +97,50 @@ function ensureLifecycleSchema() {
 }
 
 /**
+ * Typed clientRequestId validator — never String(object/array).
+ * Type failures use CHAT_IDENTITY_TYPE_INVALID; shape failures use
+ * CHAT_REQUEST_ID_INVALID.
+ *
  * @param {unknown} raw
- * @returns {{ ok: true, id: string } | { ok: false, error: string }}
+ * @returns {{ ok: true, id: string } | { ok: false, error: string, code: string }}
  */
 export function validateClientRequestId(raw) {
-  const id = String(raw ?? "").trim();
-  if (!id) return { ok: false, error: "clientRequestId required" };
+  if (raw == null || raw === "") {
+    return {
+      ok: false,
+      error: "clientRequestId required",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
+  }
+  // Repair-11: preserve original type — never coerce objects/arrays via String().
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      error: "clientRequestId not string",
+      code: "CHAT_IDENTITY_TYPE_INVALID",
+    };
+  }
+  const id = raw.trim();
+  if (!id) {
+    return {
+      ok: false,
+      error: "clientRequestId required",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
+  }
   if (id.length < CLIENT_REQUEST_ID_MIN_LEN || id.length > CLIENT_REQUEST_ID_MAX_LEN) {
-    return { ok: false, error: "clientRequestId length invalid" };
+    return {
+      ok: false,
+      error: "clientRequestId length invalid",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
   }
   if (!CLIENT_REQUEST_ID_RE.test(id)) {
-    return { ok: false, error: "clientRequestId format invalid" };
+    return {
+      ok: false,
+      error: "clientRequestId format invalid",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
   }
   return { ok: true, id };
 }

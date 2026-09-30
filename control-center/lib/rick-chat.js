@@ -107,6 +107,7 @@ export function setRickChatPreClaimHookForTests(hook) {
   __rickChatPreClaimHookForTests = hook;
 }
 import {
+  CHAT_IDENTITY_TYPE_INVALID,
   CHAT_THREADS_SCHEMA_VERSION,
   LEGACY_PRIMARY_THREAD_ID,
   THREAD_KIND_USER,
@@ -114,10 +115,13 @@ import {
   assertThreadWritable,
   ensureLegacyPrimaryUserThread,
   getChatThreadById,
+  requireStringIdentity,
   resolveActiveUserThread,
   resolveCallerTenantBindKey,
   resolveOrCreateOpsThread,
 } from "./chat-threads.js";
+
+export { CHAT_IDENTITY_TYPE_INVALID };
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
@@ -916,14 +920,17 @@ export async function sendRickChat(opts) {
   if (text.length > 8000) throw new Error("message too long");
 
   let clientRequestId = opts.clientRequestId;
-  if (!clientRequestId) {
+  if (clientRequestId == null || clientRequestId === "") {
     // Programmatic / legacy callers may omit; /api/chat still requires an explicit id.
     clientRequestId = mintClientRequestId();
   }
   const idCheck = validateClientRequestId(clientRequestId);
   if (!idCheck.ok) {
     const err = new Error(idCheck.error || "clientRequestId required");
-    err.code = "CHAT_REQUEST_ID_INVALID";
+    err.code = idCheck.code || "CHAT_REQUEST_ID_INVALID";
+    err.errorCode = err.code;
+    err.retriable = false;
+    err.executed = false;
     throw err;
   }
   clientRequestId = idCheck.id;
@@ -936,14 +943,22 @@ export async function sendRickChat(opts) {
   const threadId = thread.thread_id;
   void opts.threadId; // explicitly discarded — do not select write target
 
-  // Repair-3/4: expectedThreadId is COMPARE-ONLY precondition — never selects
-  // the write target. User-facing multi-thread sends REQUIRE it (omission must
-  // not silently disable concurrency protection). Internal/test callers omit
-  // userFacingSend / requireExpectedThreadId.
-  const expectedRaw =
-    opts.expectedThreadId != null && String(opts.expectedThreadId).trim()
-      ? String(opts.expectedThreadId).trim()
-      : null;
+  // Repair-3/4/11: expectedThreadId is COMPARE-ONLY — never selects write target.
+  // Preserve original type through the boundary; never String(object/array).
+  const expectedCheck = requireStringIdentity(
+    opts.expectedThreadId,
+    "expectedThreadId",
+  );
+  if (!expectedCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.errorCode = CHAT_IDENTITY_TYPE_INVALID;
+    err.retriable = false;
+    err.executed = false;
+    err.detail = expectedCheck.reason;
+    throw err;
+  }
+  const expectedRaw = expectedCheck.value;
   const requireExpected =
     opts.requireExpectedThreadId === true || opts.userFacingSend === true;
   if (requireExpected && !expectedRaw) {

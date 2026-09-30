@@ -123,6 +123,7 @@ export function loadPublicRickChatLifecycle(opts = {}) {
       "data-rick-chat-endpoint": "/api/chat",
       "data-rick-chat-new": "/api/chat/new",
       "data-rick-chat-session-open": "/api/chat/session-open",
+      "data-rick-chat-obs-scope": "legacy",
       "data-active-thread-id": activeThreadId,
     },
     addEventListener(type, fn) {
