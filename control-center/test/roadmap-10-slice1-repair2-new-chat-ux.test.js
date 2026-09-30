@@ -312,8 +312,8 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
       /if\s*\(\s*newChatInFlight\s*\|\|\s*inFlight\s*\)\s*return/,
     );
     assert.match(UX_JS, /decideNewChatClientGate/);
-    assert.match(UX_JS, /commitStagedDetachedOnNewChatSuccess/);
-    assert.match(UX_JS, /chatDetachedObservations/);
+    assert.match(UX_JS, /applyNewChatHttpOutcome/);
+    assert.match(UX_JS, /DETACHED_OBS_STORAGE_KEY|chatDetachedObservations/);
     assert.match(UX_JS, /pollDetachedUntilSettled|decideDetachedObservationUi/);
     assert.match(UX_JS, /suppressActiveObservation/);
     assert.match(UX_JS, /setNewChatButtonsDisabled/);
@@ -323,7 +323,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
       /Do NOT setBusy\(true\)|do NOT setBusy|must NOT disable New Chat/i,
     );
     // Must not clear identity without detach on success path.
-    assert.match(UX_JS, /commitStagedDetachedOnNewChatSuccess|ACTIVE_TO_DETACHED_TRANSFER/);
+    assert.match(UX_JS, /applyNewChatHttpOutcome|ACTIVE_TO_DETACHED_TRANSFER/);
     assert.doesNotMatch(
       UX_JS,
       /Clear active request observation — do not reuse clientRequestId across threads/,

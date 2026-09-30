@@ -376,7 +376,7 @@ describe("Roadmap #10 Slice-1 Repair-3 preclaim race (P1–P10)", () => {
     const ux = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
     assert.match(ux, /expectedThreadId/);
     assert.match(ux, /coordinatingClientRequestId/);
-    assert.match(ux, /decideDetachCapacityForNewChat/);
+    assert.match(ux, /decideNewChatClientGate|decideDetachCapacityForNewChat/);
     assert.doesNotMatch(ux, /type=["']file["']|image upload/i);
   });
 });
@@ -446,16 +446,21 @@ describe("Roadmap #10 Slice-1 Repair-3 detached capacity (C1–C7)", () => {
       });
     }
     const termId = creq("c3term");
-    // Insert as RUNNING then mark terminal via direct persist (simulates settle).
+    // Insert as RUNNING then mark terminal via verified-status path (Repair-10).
     Life.upsertDetachedObservation(storage, {
       clientRequestId: termId,
       threadId: "t",
       state: "RUNNING",
     });
-    const list = Life.loadDetachedObservations(storage).map((o) =>
-      o.clientRequestId === termId ? { ...o, state: "COMPLETED" } : o,
+    const cur = Life.getDetachedObservation(storage, termId);
+    assert.equal(
+      Life.upsertDetachedObservation(
+        storage,
+        { ...cur, state: "COMPLETED" },
+        { allowVerifiedTerminal: true },
+      ).ok,
+      true,
     );
-    Life.persistDetachedObservations(storage, list);
     assert.equal(Life.countNonterminalDetached(Life.loadDetachedObservations(storage)), 15);
     Life.pruneTerminalDetachedObservations(storage);
     assert.equal(Life.getDetachedObservation(storage, termId), null);

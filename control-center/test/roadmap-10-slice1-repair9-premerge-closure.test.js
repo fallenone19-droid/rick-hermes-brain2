@@ -215,13 +215,20 @@ describe("Repair-9 D01–D13 detached mutation (generated browser)", () => {
     const { Life, storage } = loadBrowserLife();
     const id = creq("d05");
     const st = stageJournal(Life, storage, id);
-    const c = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-      active: { clientRequestId: id, threadId: "thr_a", state: "RUNNING" },
-      archivedThreadId: "thr_a",
+    // Repair-10: commit requires transitionAuth from applyNewChatHttpOutcome.
+    const c = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 200, ok: true },
+      data: {
+        ok: true,
+        archivedThreadId: "thr_a",
+        createdThreadId: "thr_b",
+      },
+      clientRequestId: id,
       stagingToken: st.stagingToken,
-      createdThreadId: "thr_b",
+      active: { clientRequestId: id, threadId: "thr_a", state: "RUNNING" },
     });
     assert.equal(c.ok, true);
+    assert.equal(c.outcome, Life.NEW_CHAT_OUTCOME_CONFIRMED_SUCCESS);
     const obs = Life.getDetachedObservation(storage, id);
     assert.equal(obs.staged, false);
     assert.equal(obs.threadId, "thr_a");
@@ -483,8 +490,13 @@ describe("Repair-9 A01–A10 ACTIVE store strict (generated browser)", () => {
     const bad = Life.clearActiveRequestObservation(storage, {});
     assert.equal(bad.ok, false);
     assert.ok(storage.getItem(Life.ACTIVE_REQ_STORAGE_KEY));
-    const ok = Life.clearActiveRequestObservation(storage, {
+    // Repair-10: bare PROVEN_TERMINAL without statusData fails; named transfer clears.
+    const bare = Life.clearActiveRequestObservation(storage, {
       reason: "PROVEN_TERMINAL",
+    });
+    assert.equal(bare.ok, false);
+    const ok = Life.clearActiveRequestObservation(storage, {
+      reason: "ACTIVE_TO_DETACHED_TRANSFER",
     });
     assert.equal(ok.ok, true);
     assert.equal(storage.getItem(Life.ACTIVE_REQ_STORAGE_KEY), null);
@@ -1321,7 +1333,7 @@ describe("Repair-9 actual public UX behavioral", () => {
       false,
     );
     assert.equal(Life.assertLifecycleCapabilities(Life).ok, true);
-    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 9);
+    assert.equal(Life.RICK_CHAT_LIFECYCLE_API_VERSION, 10);
   });
 });
 
@@ -1337,11 +1349,11 @@ describe("Repair-9 freshness / walls / independence", () => {
     assert.equal(r.status, 0, r.stdout + r.stderr);
   });
 
-  it("no R4–R9 override scripts", () => {
+  it("no R4–R10 override scripts", () => {
     const layout = fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8");
     assert.match(layout, /rick-chat-ux-lifecycle\.js/);
-    assert.doesNotMatch(layout, /rick-chat-ux-lifecycle-r[4-9]\.js/);
-    for (const n of [4, 5, 6, 7, 8, 9]) {
+    assert.doesNotMatch(layout, /rick-chat-ux-lifecycle-r(?:[4-9]|10)\.js/);
+    for (const n of [4, 5, 6, 7, 8, 9, 10]) {
       assert.equal(
         fs.existsSync(path.join(PUBLIC, `rick-chat-ux-lifecycle-r${n}.js`)),
         false,
@@ -1447,8 +1459,12 @@ describe("Repair-9 freshness / walls / independence", () => {
     const bad = Life.clearPersistedActiveRequest(storage);
     assert.equal(bad.ok, false);
     assert.ok(Life.loadPersistedActiveRequest(storage));
-    const ok = Life.clearPersistedActiveRequest(storage, {
+    const bare = Life.clearPersistedActiveRequest(storage, {
       reason: "PROVEN_TERMINAL",
+    });
+    assert.equal(bare.ok, false);
+    const ok = Life.clearPersistedActiveRequest(storage, {
+      reason: "ACTIVE_TO_DETACHED_TRANSFER",
     });
     assert.equal(ok.ok, true);
   });

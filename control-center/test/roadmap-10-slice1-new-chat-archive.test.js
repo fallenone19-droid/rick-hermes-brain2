@@ -228,12 +228,20 @@ describe("Roadmap #10 Slice-1 New Chat + Archive", () => {
 
   it("A8: client-supplied threadId cannot select write target on send", async () => {
     insertChatMessage(LEGACY_PRIMARY_THREAD_ID, "user", "seed");
-    const other = createUserThread(LEGACY_TENANT_BIND_KEY, { audit: false });
-    // Leave pointer on primary
+    // Repair-10: ordinary createUserThread refuses while ACTIVE pointer exists.
+    // Force-insert a sibling ACTIVE then re-assert pointer on primary (heals stray).
+    const forged = `cc_thr_forged_a8_${Date.now().toString(36)}`;
+    const now = new Date().toISOString();
+    getDbInternal()
+      .prepare(
+        `INSERT INTO chat_threads
+         (thread_id, status, thread_kind, title, tenant_bind_key, created_at, updated_at)
+         VALUES (?, 'ACTIVE', 'USER', NULL, ?, ?, ?)`,
+      )
+      .run(forged, LEGACY_TENANT_BIND_KEY, now, now);
     setActiveUserPointer(LEGACY_TENANT_BIND_KEY, LEGACY_PRIMARY_THREAD_ID, {
       audit: false,
     });
-    const forged = other.thread_id;
     const result = await sendRickChat({
       message: "forged-thread-attempt",
       clientRequestId: mintClientRequestId(),

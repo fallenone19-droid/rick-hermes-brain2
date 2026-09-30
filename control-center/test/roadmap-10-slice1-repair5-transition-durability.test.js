@@ -73,11 +73,12 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
     });
     assert.equal(classified.outcome, Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION);
     assert.equal(classified.mayRollbackStage, true);
-    const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+    const recon = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 409 },
+      data: { ok: false, errorCode: "CHAT_STALE_THREAD" },
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      outcome: "DEFINITE_REJECTION",
-      outcome: classified.outcome,
+      active: { clientRequestId: ra, threadId: "thr_a", state: "RUNNING" },
     });
     assert.equal(recon.removed, true);
     assert.equal(Life.getDetachedObservation(storage, ra), null);
@@ -178,11 +179,12 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
       if (String(k) === Life.DETACHED_OBS_STORAGE_KEY) throw new Error("quota");
       return origSet(k, v);
     };
-    const commit = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-      active: { clientRequestId: ra, state: "RUNNING" },
-      archivedThreadId: "thr_a",
+    const commit = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 200, ok: true },
+      data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
+      clientRequestId: ra,
       stagingToken: st.stagingToken,
-      createdThreadId: "thr_b",
+      active: { clientRequestId: ra, state: "RUNNING", threadId: "thr_a" },
     });
     assert.equal(commit.ok, false);
     // Restore read — staged still present from before broken writes
@@ -205,12 +207,17 @@ describe("Repair-5 U1–U10 New Chat transition journal", () => {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
     });
-    // Mark terminal in memory observation while still staged
+    // Mark terminal while still staged (verified-status path only; Repair-10).
     const health = Life.loadDetachedObservationsStrict(storage);
-    const list = health.list.map((o) =>
-      o.clientRequestId === ra ? { ...o, state: "COMPLETED" } : o,
+    const cur = health.list.find((o) => o.clientRequestId === ra);
+    assert.equal(
+      Life.upsertDetachedObservation(
+        storage,
+        { ...cur, state: "COMPLETED" },
+        { allowVerifiedTerminal: true },
+      ).ok,
+      true,
     );
-    Life.persistDetachedObservations(storage, list);
     const ui = Life.decideDetachedObservationUi({
       observation: { ...st.staged, state: "COMPLETED", staged: true },
       activeThreadId: "thr_b",
@@ -351,31 +358,30 @@ describe("Repair-5 D1–D8 detached store integrity", () => {
     const keep = creq("keep");
     const gone = creq("gone");
     assert.equal(
-      Life.upsertDetachedObservation(storage, {
-        clientRequestId: keep,
-        threadId: "t",
-        state: "RUNNING",
-      }).ok,
+      Life.persistDetachedObservations(storage, [
+        {
+          clientRequestId: keep,
+          threadId: "t",
+          state: "RUNNING",
+          staged: false,
+          stagingToken: null,
+          requestId: null,
+          pollingStopped: false,
+          updatedAt: null,
+        },
+        {
+          clientRequestId: gone,
+          threadId: "t",
+          state: "COMPLETED",
+          staged: false,
+          stagingToken: null,
+          requestId: null,
+          pollingStopped: true,
+          updatedAt: null,
+        },
+      ]).ok,
       true,
     );
-    assert.equal(
-      Life.upsertDetachedObservation(storage, {
-        clientRequestId: gone,
-        threadId: "t",
-        state: "COMPLETED",
-      }).ok,
-      true,
-    );
-    // gone may have been pruned as terminal on second upsert — re-add as nonterminal then complete
-    Life.upsertDetachedObservation(storage, {
-      clientRequestId: gone,
-      threadId: "t",
-      state: "RUNNING",
-    });
-    const list = Life.loadDetachedObservations(storage).map((o) =>
-      o.clientRequestId === gone ? { ...o, state: "COMPLETED" } : o,
-    );
-    Life.persistDetachedObservations(storage, list);
     const rem = Life.removeDetachedObservation(storage, gone);
     assert.equal(rem.ok, true);
     assert.equal(rem.removed, true);
@@ -409,11 +415,15 @@ describe("Repair-5 D1–D8 detached store integrity", () => {
       true,
     );
     // Mark terminal then attempt remove while persist fails.
-    const list = Life.loadDetachedObservations(storage).map((o) => ({
-      ...o,
-      state: "COMPLETED",
-    }));
-    Life.persistDetachedObservations(storage, list);
+    const cur = Life.getDetachedObservation(storage, ra);
+    assert.equal(
+      Life.upsertDetachedObservation(
+        storage,
+        { ...cur, state: "COMPLETED" },
+        { allowVerifiedTerminal: true },
+      ).ok,
+      true,
+    );
     const before = storage.getItem(Life.DETACHED_OBS_STORAGE_KEY);
     storage._failWrite = true;
     const rem = Life.removeDetachedObservation(storage, ra);
@@ -642,11 +652,12 @@ describe("Repair-5 ACTUAL public lifecycle behavioral parity", () => {
     // Capacity hard bound still present
     assert.equal(Pub.DETACHED_OBS_MAX, 16);
 
-    const commit = Pub.commitStagedDetachedOnNewChatSuccess(storage, {
-      active: { clientRequestId: ra, state: "RUNNING" },
-      archivedThreadId: "thr_a",
+    const commit = Pub.applyNewChatHttpOutcome(storage, {
+      res: { status: 200, ok: true },
+      data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
+      clientRequestId: ra,
       stagingToken: st.stagingToken,
-      createdThreadId: "thr_b",
+      active: { clientRequestId: ra, state: "RUNNING", threadId: "thr_a" },
     });
     assert.equal(commit.ok, true);
     assert.equal(Pub.getDetachedObservation(storage, ra).staged, false);

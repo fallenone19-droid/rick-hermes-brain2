@@ -6,11 +6,38 @@ import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import * as Lib from "../lib/rick-chat-ux-lifecycle.js";
 
 const PUBLIC = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../public",
 );
+
+/** Node-only writers removed from browser allowlist (Repair-10). */
+export const NODE_ONLY_LIFECYCLE_WRITERS = Object.freeze([
+  "persistDetachedObservations",
+  "upsertDetachedObservation",
+  "removeDetachedObservation",
+  "commitStagedDetachedOnNewChatSuccess",
+  "reconcileStagedDetachedOnNewChatFailure",
+  "applyNewChatSuccessToClientStorage",
+  "clearPersistedActiveRequest",
+]);
+
+/**
+ * Attach Node ESM writers onto a browser Life object for test seeding /
+ * mutation matrices. Production browser global does NOT expose these.
+ * @param {object} Life
+ */
+export function attachNodeOnlyLifecycleWriters(Life) {
+  if (!Life || typeof Life !== "object") return Life;
+  for (const name of NODE_ONLY_LIFECYCLE_WRITERS) {
+    if (typeof Lib[name] === "function") {
+      Life[name] = Lib[name];
+    }
+  }
+  return Life;
+}
 
 export function memoryStorage(initial) {
   const map = new Map(initial || []);
@@ -34,6 +61,7 @@ export function memoryStorage(initial) {
  *   fetchImpl?: Function,
  *   storage?: object,
  *   loadUx?: boolean,
+ *   attachNodeWriters?: boolean,
  * }} [opts]
  */
 export function loadPublicRickChatLifecycle(opts = {}) {
@@ -224,8 +252,18 @@ export function loadPublicRickChatLifecycle(opts = {}) {
     );
   }
 
+  // Default: attach Node-only writers onto a SHALLOW COPY for mutation
+  // matrices. rawBrowserLife stays the true browser allowlist surface.
+  // Pass attachNodeWriters:false when asserting browser export surface.
+  const rawBrowserLife = root.RickChatUxLifecycle;
+  const Life =
+    opts.attachNodeWriters === false
+      ? rawBrowserLife
+      : attachNodeOnlyLifecycleWriters({ ...rawBrowserLife });
+
   return {
-    Life: root.RickChatUxLifecycle,
+    Life,
+    rawBrowserLife,
     storage,
     root,
     form,

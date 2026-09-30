@@ -277,10 +277,16 @@ function runCorruptionMatrix(Life, label) {
         displayedThreadId: "thr_a",
       });
       assert.equal(st.ok, true);
-      const list = Life.loadDetachedObservationsStrict(storage).list.map((o) =>
-        o.clientRequestId === ra ? { ...o, state: "COMPLETED" } : o,
+      // Repair-10: RUNNING→COMPLETED requires verified-status capability.
+      const cur = Life.getDetachedObservation(storage, ra);
+      assert.equal(
+        Life.upsertDetachedObservation(
+          storage,
+          { ...cur, state: "COMPLETED" },
+          { allowVerifiedTerminal: true },
+        ).ok,
+        true,
       );
-      assert.equal(Life.persistDetachedObservations(storage, list).ok, true);
       Life.pruneTerminalDetachedObservations(storage);
       assert.ok(Life.getDetachedObservation(storage, ra)?.staged);
       const rem = Life.removeDetachedObservation(storage, ra);

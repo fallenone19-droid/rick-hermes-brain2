@@ -47,8 +47,11 @@ describe("Repair-6 P1–P2 architecture consolidation", () => {
       path.join(PUBLIC, "rick-chat-ux-lifecycle.js"),
       "utf8",
     );
-    assert.match(pub, /CANONICAL browser build \(Repair-6(?:\/[789])?\)/);
-    assert.match(pub, /no R4\/R5\/R6(?:\/R7)?(?:\/R8)?(?:\/R9)? override chain/);
+    assert.match(pub, /CANONICAL browser build \(Repair-6(?:\/(?:[789]|10))?\)/);
+    assert.match(
+      pub,
+      /no R4\/R5\/R6(?:\/R7)?(?:\/R8)?(?:\/R9)?(?:\/R10)? override chain/,
+    );
   });
 
   it("P1: production browser Life exposes consolidated APIs from single load", () => {
@@ -122,12 +125,16 @@ describe("Repair-6 P3–P8 storage integrity via production browser Life", () =>
     });
     assert.equal(st.ok, true);
     // Mark terminal via upsert — journal must stay staged.
-    const up = Life.upsertDetachedObservation(storage, {
-      clientRequestId: ra,
-      threadId: "thr_a",
-      state: "COMPLETED",
-      staged: false,
-    });
+    const up = Life.upsertDetachedObservation(
+      storage,
+      {
+        clientRequestId: ra,
+        threadId: "thr_a",
+        state: "COMPLETED",
+        staged: false,
+      },
+      { allowVerifiedTerminal: true },
+    );
     assert.equal(up.ok, true);
     const kept = Life.getDetachedObservation(storage, ra);
     assert.ok(kept);
@@ -343,11 +350,12 @@ describe("Repair-6 P16–P22 keep walls + gates", () => {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
     });
-    const commit = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-      active: { clientRequestId: ra, state: "RUNNING" },
-      archivedThreadId: "thr_a",
+    const commit = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 200, ok: true },
+      data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
+      clientRequestId: ra,
       stagingToken: st.stagingToken,
-      createdThreadId: "thr_b",
+      active: { clientRequestId: ra, state: "RUNNING", threadId: "thr_a" },
     });
     assert.equal(commit.ok, true);
     assert.equal(Life.loadPersistedActiveRequest(storage), null);
@@ -455,20 +463,22 @@ describe("Repair-6 Node/browser lifecycle parity", () => {
             res: { status: 409 },
             data: { errorCode: "CHAT_STALE_THREAD" },
           });
-          const r = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+          const r = Life.applyNewChatHttpOutcome(storage, {
+            res: { status: 409 },
+            data: { errorCode: "CHAT_STALE_THREAD" },
             clientRequestId: id,
             stagingToken: st.stagingToken,
-            outcome: "DEFINITE_REJECTION",
-            outcome: c.outcome,
+            active: { clientRequestId: id, state: "RUNNING", threadId: "thr_a" },
           });
           return { outcome: c.outcome, removed: r.removed };
         }
         if (name === "commit") {
-          const c = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-            active: { clientRequestId: id, state: "RUNNING" },
-            archivedThreadId: "thr_a",
+          const c = Life.applyNewChatHttpOutcome(storage, {
+            res: { status: 200, ok: true },
+            data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
+            clientRequestId: id,
             stagingToken: st.stagingToken,
-            createdThreadId: "thr_b",
+            active: { clientRequestId: id, state: "RUNNING", threadId: "thr_a" },
           });
           return {
             ok: c.ok,
@@ -496,34 +506,33 @@ describe("Repair-6 Node/browser lifecycle parity", () => {
           };
         }
         if (name === "terminal_staged") {
-          Life.upsertDetachedObservation(storage, {
-            clientRequestId: id,
-            threadId: "thr_a",
-            state: "COMPLETED",
-          });
+          const cur = Life.getDetachedObservation(storage, id);
+          Life.upsertDetachedObservation(
+            storage,
+            { ...cur, state: "COMPLETED" },
+            { allowVerifiedTerminal: true },
+          );
           Life.pruneTerminalDetachedObservations(storage);
           const o = Life.getDetachedObservation(storage, id);
           return { staged: o?.staged === true, present: !!o };
         }
         if (name === "exact_terminal_remove") {
-          // commit first then terminal remove
-          Life.commitStagedDetachedOnNewChatSuccess(storage, {
-            active: { clientRequestId: id, state: "RUNNING" },
-            archivedThreadId: "thr_a",
-            stagingToken: st.stagingToken,
-            createdThreadId: "thr_b",
-          });
-          Life.upsertDetachedObservation(storage, {
+          Life.applyNewChatHttpOutcome(storage, {
+            res: { status: 200, ok: true },
+            data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
             clientRequestId: id,
-            threadId: "thr_a",
-            state: "COMPLETED",
+            stagingToken: st.stagingToken,
+            active: { clientRequestId: id, state: "RUNNING", threadId: "thr_a" },
           });
-          // After commit staged=false; mark COMPLETED and remove
-          const list = Life.loadDetachedObservations(storage).map((o) =>
-            o.clientRequestId === id ? { ...o, state: "COMPLETED" } : o,
-          );
-          Life.persistDetachedObservations(storage, list);
-          const rem = Life.removeDetachedObservation(storage, id);
+          const rem = Life.applyVerifiedStatusObservation(storage, {
+            observation: Life.getDetachedObservation(storage, id),
+            statusData: {
+              clientRequestId: id,
+              requestId: "req_parity_term_01",
+              threadId: "thr_a",
+              state: "COMPLETED",
+            },
+          });
           return { ok: rem.ok, removed: rem.removed };
         }
         return {};

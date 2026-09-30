@@ -450,11 +450,12 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     });
     assert.equal(st.ok, true);
     // Repair-5: only DEFINITE_REJECTION may roll back the staged journal.
-    const recon = Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+    const recon = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 409, ok: false },
+      data: { errorCode: "CHAT_REQUEST_NOT_ACCEPTED_YET", retriable: true },
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      outcome: "DEFINITE_REJECTION",
-      outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
+      active: { clientRequestId: ra, threadId: "thr_a", state: "RUNNING" },
     });
     assert.equal(recon.ok, true);
     assert.equal(recon.removed, true);
@@ -481,11 +482,12 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
     });
-    Life.reconcileStagedDetachedOnNewChatFailure(storage, {
+    Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 409, ok: false },
+      data: { errorCode: "CHAT_STALE_THREAD", retriable: false },
       clientRequestId: ra,
       stagingToken: st.stagingToken,
-      outcome: "DEFINITE_REJECTION",
-      outcome: Life.NEW_CHAT_OUTCOME_DEFINITE_REJECTION,
+      active: { clientRequestId: ra, threadId: "thr_a", state: "RUNNING" },
     });
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, ra);
     assert.equal(Life.getDetachedObservation(storage, ra), null);
@@ -499,11 +501,12 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
       active: { clientRequestId: ra, state: "RUNNING" },
       displayedThreadId: "thr_a",
     });
-    const commit = Life.commitStagedDetachedOnNewChatSuccess(storage, {
-      active: { clientRequestId: ra, state: "RUNNING" },
-      archivedThreadId: "thr_a",
+    const commit = Life.applyNewChatHttpOutcome(storage, {
+      res: { status: 200, ok: true },
+      data: { ok: true, archivedThreadId: "thr_a", createdThreadId: "thr_b" },
+      clientRequestId: ra,
       stagingToken: st.stagingToken,
-      createdThreadId: "thr_b",
+      active: { clientRequestId: ra, state: "RUNNING", threadId: "thr_a" },
     });
     assert.equal(commit.ok, true);
     assert.equal(Life.loadPersistedActiveRequest(storage), null);
@@ -579,7 +582,8 @@ describe("Repair-4 S1–S10 detached staging TOCTOU", () => {
     const ux = fs.readFileSync(path.join(ROOT, "public/rick-chat-ux.js"), "utf8");
     assert.match(ux, /stageDetachedObservationBeforeNewChat/);
     assert.match(ux, /expectedThreadId:\s*displayedThreadId/);
-    assert.match(ux, /commitStagedDetachedOnNewChatSuccess/);
+    assert.match(ux, /applyNewChatHttpOutcome/);
+    assert.match(ux, /transitionAuth|CONFIRMED_SUCCESS/);
     const layout = fs.readFileSync(path.join(ROOT, "lib/layout.js"), "utf8");
     // Repair-6: single canonical lifecycle — no R4/R5 override chain.
     assert.match(layout, /rick-chat-ux-lifecycle\.js/);
