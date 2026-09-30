@@ -1180,15 +1180,24 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     );
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, id);
 
-    // F. COMPLETED clears active observation identity
-    const done = Life.decideAfterStatusPayload(
-      { state: "COMPLETED", clientRequestId: id, requestId: "creq_server_row_1" },
-      id,
-    );
+    // F. COMPLETED clears active observation identity (Repair-10: needs status proof)
+    const doneStatus = {
+      state: "COMPLETED",
+      clientRequestId: id,
+      requestId: "creq_server_row_1",
+      threadId: "cc_chat_primary",
+    };
+    const done = Life.decideAfterStatusPayload(doneStatus, id);
     assert.equal(done.clearIdentity, true);
     assert.equal(done.retainIdentity, false);
     if (done.clearIdentity) {
-      Life.clearActiveRequestObservation(storage, { reason: "PROVEN_TERMINAL" });
+      assert.equal(
+        Life.clearActiveRequestObservation(storage, {
+          reason: "PROVEN_TERMINAL",
+          statusData: doneStatus,
+        }).ok,
+        true,
+      );
     }
     assert.equal(Life.loadPersistedActiveRequest(storage), null);
 
