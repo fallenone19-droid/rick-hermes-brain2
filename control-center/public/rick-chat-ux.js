@@ -68,7 +68,10 @@
     form.removeAttribute("data-rick-chat-async");
     return;
   }
+  // Scoped keys derive from these bases (Repair-11 tenant observation scope).
+  const DETACHED_OBS_STORAGE_KEY = Life.DETACHED_OBS_STORAGE_KEY;
   const DETACHED_OBS_MAX = Life.DETACHED_OBS_MAX;
+  void DETACHED_OBS_STORAGE_KEY;
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;

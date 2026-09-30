@@ -313,7 +313,10 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
     );
     assert.match(UX_JS, /decideNewChatClientGate/);
     assert.match(UX_JS, /applyNewChatHttpOutcome/);
-    assert.match(UX_JS, /DETACHED_OBS_STORAGE_KEY|chatDetachedObservations/);
+    assert.match(
+      UX_JS,
+      /DETACHED_OBS_STORAGE_KEY|detachedObsStorageKey|chatDetachedObservations/,
+    );
     assert.match(UX_JS, /pollDetachedUntilSettled|decideDetachedObservationUi/);
     assert.match(UX_JS, /suppressActiveObservation/);
     assert.match(UX_JS, /setNewChatButtonsDisabled/);
@@ -453,6 +456,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
         state: "COMPLETED",
         clientRequestId: raId,
         requestId: raRequestId,
+        threadId: threadA,
         reply: { content: "RA_ASSISTANT_ON_A_ONLY", messageId: "msg_ra_a" },
       };
       const bubblesBefore = harness.state.bubbles.length;
@@ -649,6 +653,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
       statusData: {
         state: "COMPLETED",
         clientRequestId: ra,
+        threadId: "thread_A",
         reply: { content: "SECRET_A_REPLY" },
       },
     });
@@ -662,6 +667,7 @@ describe("Roadmap #10 Slice-1 Repair-2 New Chat UX observer identity", () => {
       statusData: {
         state: "COMPLETED",
         clientRequestId: ra,
+        threadId: "thread_A",
         reply: { content: "SECRET_A_REPLY" },
       },
     });

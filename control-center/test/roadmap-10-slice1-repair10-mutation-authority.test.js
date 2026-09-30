@@ -172,12 +172,13 @@ function requiredLifecycleMethods(Life) {
   // Derive from assertLifecycleCapabilities required list by probing each
   // browser export that is a function and used by the capability gate.
   const names = [];
+  const apiVersion = Life.RICK_CHAT_LIFECYCLE_API_VERSION;
   for (const name of Life.RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS) {
     if (typeof Life[name] === "function") {
       // Only methods the capability gate requires (UX-used).
       const clone = { ...Life };
       delete clone[name];
-      clone.RICK_CHAT_LIFECYCLE_API_VERSION = 10;
+      clone.RICK_CHAT_LIFECYCLE_API_VERSION = apiVersion;
       const probe = Life.assertLifecycleCapabilities(clone);
       if (!probe.ok && probe.reason === "missing_method" && probe.method === name) {
         names.push(name);
@@ -627,7 +628,7 @@ describe("Repair-10 L01..Ln lifecycle capability fail-closed", () => {
     for (const method of methods) {
       const clone = { ...Life };
       delete clone[method];
-      clone.RICK_CHAT_LIFECYCLE_API_VERSION = 10;
+      clone.RICK_CHAT_LIFECYCLE_API_VERSION = Life.RICK_CHAT_LIFECYCLE_API_VERSION;
       const cap = Life.assertLifecycleCapabilities(clone);
       assert.equal(cap.ok, false, `missing ${method} must fail assert`);
       assert.equal(cap.reason, "missing_method");
@@ -639,7 +640,9 @@ describe("Repair-10 L01..Ln lifecycle capability fail-closed", () => {
           ctx,
         );
         delete ctx.RickChatUxLifecycle[method];
-        ctx.RickChatUxLifecycle.RICK_CHAT_LIFECYCLE_API_VERSION = 10;
+        // Keep matching API version so the failure is missing_method, not wrong_api_version.
+        ctx.RickChatUxLifecycle.RICK_CHAT_LIFECYCLE_API_VERSION =
+          Life.RICK_CHAT_LIFECYCLE_API_VERSION;
       });
       assert.equal(
         h.asyncAttr,

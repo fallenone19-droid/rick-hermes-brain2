@@ -514,6 +514,7 @@ function runMatrix(Life, label) {
         statusData: {
           state: "COMPLETED",
           clientRequestId: ra,
+          threadId: "thr_a",
           reply: { content: "SHOULD_NOT_ENTER_B" },
         },
       });
@@ -525,6 +526,7 @@ function runMatrix(Life, label) {
           state: "COMPLETED",
           clientRequestId: ra,
           requestId: "req_m30_abcd",
+          threadId: "thr_a",
           reply: { content: "SHOULD_NOT_ENTER_B" },
         },
       });
