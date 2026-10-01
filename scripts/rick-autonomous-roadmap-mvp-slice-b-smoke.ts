@@ -843,6 +843,34 @@ async function main(): Promise<void> {
   assert.equal(ledger.tasks.filter((t) => t.task_id === "task_a").length, 1);
   pass("duplicate wake event coalesce (single waiting row)");
 
+  // Windows live-dispatch packaging presence (A2 ships via control-center/lib)
+  const liveSrc = path.join(
+    process.cwd(),
+    "scripts/rick-discord-human-gate-live-dispatch.ps1",
+  );
+  const liveCc = path.join(
+    process.cwd(),
+    "control-center/lib/rick-discord-human-gate-live-dispatch.ps1",
+  );
+  assert.equal(fs.existsSync(liveSrc), true);
+  assert.equal(fs.existsSync(liveCc), true);
+  assert.equal(
+    fs.readFileSync(liveSrc).equals(fs.readFileSync(liveCc)),
+    true,
+  );
+  const liveRaw = fs.readFileSync(liveSrc, "utf8");
+  assert.match(liveRaw, /REQUIRES_TOKEN = YES/);
+  assert.match(liveRaw, /AUTHORIZES_ACTIONS = NO/);
+  assert.match(liveRaw, /MERGE_AUTHORIZED = NO/);
+  assert.match(liveRaw, /rick_hg:\$\{GateId\}:APPROVE/);
+  const syncRaw = fs.readFileSync(
+    path.join(process.cwd(), "scripts/sync-hermes.ps1"),
+    "utf8",
+  );
+  assert.match(syncRaw, /DISCORD_HUMAN_GATE_LIVE_DISPATCH_PACKAGING_MISSING/);
+  assert.match(syncRaw, /WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES/);
+  pass("Windows live-dispatch script packaged + sync-hermes wired");
+
   console.log("\n=== SUMMARY ===");
   console.log(`TESTS_PASSED=${passed}`);
   console.log(`TESTS_FAILED=${failed}`);

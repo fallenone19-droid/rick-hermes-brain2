@@ -461,6 +461,39 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    transportPath = $transportDest"
   $script:DiscordHumanGateTransportProofInstalledPath = $transportDest
 
+  # Human-gate LIVE dispatch tool (durable gate → #ricks-approvals with APPROVE/DENY/DETAILS).
+  # Prefer scripts/; fall back to control-center/lib/. Discord is transport only.
+  $liveDispatchDest = Join-Path $dstScripts "rick-discord-human-gate-live-dispatch.ps1"
+  $liveDispatchCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-human-gate-live-dispatch.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-human-gate-live-dispatch.ps1")
+  )
+  $liveDispatchSrc = $null
+  foreach ($cand in $liveDispatchCandidates) {
+    if (Test-Path -LiteralPath $cand) {
+      $liveDispatchSrc = $cand
+      break
+    }
+  }
+  if (-not $liveDispatchSrc) {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_PACKAGING_MISSING" -Detail "rick-discord-human-gate-live-dispatch.ps1 absent from staging (scripts/ and control-center/lib/)."
+  }
+  if (-not (Test-SameRickPath -Left $liveDispatchSrc -Right $liveDispatchDest)) {
+    Copy-Item -LiteralPath $liveDispatchSrc -Destination $liveDispatchDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $liveDispatchDest)) {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_INSTALL_FAILED" -Detail ("missing after copy: " + $liveDispatchDest)
+  }
+  $liveDispatchRaw = Get-Content -LiteralPath $liveDispatchDest -Raw -ErrorAction Stop
+  if ($liveDispatchRaw -notmatch 'REQUIRES_TOKEN = YES' -or $liveDispatchRaw -notmatch 'AUTHORIZES_ACTIONS = NO' -or $liveDispatchRaw -notmatch 'MERGE_AUTHORIZED = NO' -or $liveDispatchRaw -notmatch 'ORCH_WEBHOOK_FORBIDDEN = YES') {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_INSTALL_INVALID" -Detail $liveDispatchDest
+  }
+  Write-Host "==> Synced scripts\rick-discord-human-gate-live-dispatch.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES"
+  Write-Host "    liveDispatchSource = $liveDispatchSrc"
+  Write-Host "    liveDispatchPath = $liveDispatchDest"
+  $script:DiscordHumanGateLiveDispatchInstalledPath = $liveDispatchDest
+
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return $true
@@ -958,6 +991,10 @@ $DiscordHumanGateTransportProofPath = Join-Path $WindowsRuntime "scripts\rick-di
 if (-not (Test-Path -LiteralPath $DiscordHumanGateTransportProofPath)) {
   Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_TRANSPORT_PROOF_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordHumanGateTransportProofPath + " MISSING_REQUIRED_TRANSPORT_PROOF_FAILS_SYNC = YES")
 }
+$DiscordHumanGateLiveDispatchPath = Join-Path $WindowsRuntime "scripts\rick-discord-human-gate-live-dispatch.ps1"
+if (-not (Test-Path -LiteralPath $DiscordHumanGateLiveDispatchPath)) {
+  Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordHumanGateLiveDispatchPath)
+}
 
 # FINAL_SYNC_VERIFICATION - required before SYNC_RESULT=PASS (fail closed)
 Write-Host "==> FINAL_SYNC_VERIFICATION"
@@ -990,6 +1027,7 @@ Write-Host "WINDOWS_LIVE_ACTIVATION_TOOL_INSTALLED = YES"
 Write-Host "WINDOWS_HUMAN_GATE_TRANSPORT_PROOF_INSTALLED = YES"
 Write-Host "TRANSPORT_PROOF_INSTALL_EXISTENCE_CHECK = YES"
 Write-Host "FALSE_TRANSPORT_INSTALL_SUCCESS_ALLOWED = NO"
+Write-Host "WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES"
 Write-Host "Windows-safe verifier (no git checkout required; file verified present):"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordVerifierPath`""
 Write-Host "  reads manifest expected commit + Hermes identity (no token / no network)"
