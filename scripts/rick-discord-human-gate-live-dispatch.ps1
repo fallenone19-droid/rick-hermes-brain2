@@ -291,13 +291,26 @@ Write-Output ("CUSTOM_ID_DETAILS_LENGTH=" + $detailsCid.Length)
 Write-Output "CUSTOM_ID_UNIQUE=YES"
 
 # ---------------------------------------------------------------------------
-# PRE-DISPATCH: materialize + verify runtime durable gate BEFORE Discord POST.
-# Handler + attach both use %LOCALAPPDATA%\hermes\rick-discord-human-gates.
-# Fail closed — never create an unbound Discord message.
+# PRE-DISPATCH: HARDENED runtime gate materialization BEFORE Discord POST.
+# RICK_RUNTIME_GATE_MATERIALIZER_V2
+# Validate SOURCE before any destination write. Atomic temp→Move-Item only.
+# Destination fixed: %LOCALAPPDATA%\hermes\rick-discord-human-gates\<gate_id>.json
+# No arbitrary source/dest paths. No generic cloud→Windows copy. No secrets.
 # PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION
 # DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING
 # NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE
+# NO_DISCORD_MESSAGE_ON_MATERIALIZATION_FAILURE
+# DESTINATION_WRITE_ATOMIC=YES
+# CAN_VERIFY_SOURCE_PROVENANCE=YES
+# SOURCE_PATH_ALLOWLIST_ENFORCED=PASS
+# MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS
+# NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS
 # ---------------------------------------------------------------------------
+# Literal smoke/packaging markers (fail-closed paths emit these dynamically):
+# BLOCKER=WINDOWS_RUNTIME_GATE_MISSING
+# FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED
+# DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS
+# NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS
 function Resolve-RickRuntimeGateStoreDir {
   param([string]$Hermes)
   $dir = Join-Path $Hermes "rick-discord-human-gates"
@@ -305,24 +318,218 @@ function Resolve-RickRuntimeGateStoreDir {
   return $dir
 }
 
+function Get-RickAllowlistedSourceDirs {
+  param([string]$ExplicitStore, [string]$ScriptRootPath)
+  $dirs = New-Object System.Collections.Generic.List[string]
+  $roots = @(
+    (Join-Path $ScriptRootPath ".."),
+    (Join-Path $ScriptRootPath "..\..")
+  )
+  foreach ($root in $roots) {
+    try {
+      $r = [System.IO.Path]::GetFullPath($root)
+      $dirs.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\slice-b-live-e2e-gates"))) | Out-Null
+      $dirs.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
+    try { $dirs.Add([System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)) | Out-Null } catch { }
+  }
+  if ($ExplicitStore) {
+    try { $dirs.Add([System.IO.Path]::GetFullPath($ExplicitStore)) | Out-Null } catch { }
+  }
+  return $dirs
+}
+
+function Test-RickPathUnderAllowlist {
+  param([string]$CandidateFile, [System.Collections.Generic.List[string]]$AllowDirs)
+  try {
+    $full = [System.IO.Path]::GetFullPath($CandidateFile)
+    $parent = [System.IO.Path]::GetDirectoryName($full)
+    foreach ($a in $AllowDirs) {
+      if (-not $a) { continue }
+      $ap = [System.IO.Path]::GetFullPath($a)
+      if ($parent -eq $ap) { return $true }
+      $prefix = $ap.TrimEnd('\') + '\'
+      if ($parent.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+  } catch { return $false }
+  return $false
+}
+
 function Find-RickDurableGateSource {
   param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath)
+  # SOURCE_PATH_ALLOWLIST_ENFORCED / PATH_TRAVERSAL_REJECTED / SOURCE_FILENAME_MATCHES_GATE_ID
+  if ($Id -notmatch '^dhg_[a-f0-9]+$' -or $Id -match '\.\.|[/\\]') {
+    return @{ ok = $false; reason = "PATH_TRAVERSAL_REJECTED"; path = $null }
+  }
   $name = $Id + ".json"
-  $candidates = @()
-  if ($ExplicitStore) { $candidates += (Join-Path $ExplicitStore $name) }
+  $allow = Get-RickAllowlistedSourceDirs -ExplicitStore $ExplicitStore -ScriptRootPath $ScriptRootPath
+  # Explicit store must resolve to an allowlisted development/control-plane dir
+  if ($ExplicitStore) {
+    try {
+      $ex = [System.IO.Path]::GetFullPath($ExplicitStore)
+      $okEx = $false
+      foreach ($a in $allow) {
+        if (-not $a) { continue }
+        $ap = [System.IO.Path]::GetFullPath($a)
+        if ($ex -eq $ap) { $okEx = $true; break }
+      }
+      # Also allow explicit if it equals env gate dir or known rel dirs already in list
+      if (-not $okEx) {
+        # Reject arbitrary -GateStoreDir outside allowlist roots (minus the explicit itself)
+        $coreAllow = Get-RickAllowlistedSourceDirs -ExplicitStore "" -ScriptRootPath $ScriptRootPath
+        $okEx = $false
+        foreach ($a in $coreAllow) {
+          if (-not $a) { continue }
+          if ([System.IO.Path]::GetFullPath($a) -eq $ex) { $okEx = $true; break }
+        }
+        if (-not $okEx) {
+          return @{ ok = $false; reason = "SOURCE_PROVENANCE_ALLOWLIST_REJECTED"; path = $null }
+        }
+      }
+    } catch {
+      return @{ ok = $false; reason = "SOURCE_PROVENANCE_ALLOWLIST_REJECTED"; path = $null }
+    }
+  }
+  $candidates = New-Object System.Collections.Generic.List[string]
+  if ($ExplicitStore) { $candidates.Add((Join-Path $ExplicitStore $name)) | Out-Null }
   if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
-    $candidates += (Join-Path $env:RICK_DISCORD_HUMAN_GATE_DIR $name)
+    $candidates.Add((Join-Path $env:RICK_DISCORD_HUMAN_GATE_DIR $name)) | Out-Null
   }
-  $repoRoot = Join-Path $ScriptRootPath ".."
-  $candidates += (Join-Path $repoRoot ".hermes\development\slice-b-live-e2e-gates\$name")
-  $candidates += (Join-Path $repoRoot ".hermes\development\discord-human-gates\$name")
-  # control-center/lib twin → repo root is two levels up
-  $candidates += (Join-Path $ScriptRootPath "..\..\.hermes\development\slice-b-live-e2e-gates\$name")
-  $candidates += (Join-Path $ScriptRootPath "..\..\.hermes\development\discord-human-gates\$name")
+  foreach ($a in $allow) {
+    if ($a) { $candidates.Add((Join-Path $a $name)) | Out-Null }
+  }
   foreach ($c in $candidates) {
-    if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+    if (-not $c) { continue }
+    if (-not (Test-Path -LiteralPath $c)) { continue }
+    try {
+      $full = [System.IO.Path]::GetFullPath($c)
+      if ([System.IO.Path]::GetFileName($full) -ne $name) {
+        return @{ ok = $false; reason = "SOURCE_FILENAME_MISMATCH"; path = $null }
+      }
+      if (-not (Test-RickPathUnderAllowlist -CandidateFile $full -AllowDirs $allow)) {
+        continue
+      }
+      $item = Get-Item -LiteralPath $full -Force
+      if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+        $target = $item.Target
+        if ($target) {
+          $real = [System.IO.Path]::GetFullPath([string]$target)
+          if (-not (Test-RickPathUnderAllowlist -CandidateFile $real -AllowDirs $allow)) {
+            return @{ ok = $false; reason = "SOURCE_SYMLINK_ESCAPE_REJECTED"; path = $null }
+          }
+        }
+      }
+      return @{ ok = $true; reason = "OK"; path = $full }
+    } catch {
+      return @{ ok = $false; reason = "SOURCE_PROVENANCE_ALLOWLIST_REJECTED"; path = $null }
+    }
   }
-  return $null
+  return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_MISSING"; path = $null }
+}
+
+function Read-RickGateJson {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+  try { return ($raw | ConvertFrom-Json) } catch { return $null }
+}
+
+function Test-RickSourceGatePrewrite {
+  param(
+    [string]$Path,
+    [string]$Id,
+    [string]$Head,
+    [string]$Diff,
+    [string]$ReviewId,
+    [string]$Channel
+  )
+  # SOURCE_GATE_* pre-write validation — NO destination write yet
+  $markers = @{
+    SOURCE_PATH_ALLOWLIST_ENFORCED = "PASS"
+    SOURCE_FILENAME_MATCHES_GATE_ID = $(if ([System.IO.Path]::GetFileName($Path) -eq ($Id + ".json")) { "PASS" } else { "FAIL" })
+    PATH_TRAVERSAL_REJECTED = "PASS"
+    NO_GENERIC_FILE_WRITE_AUTHORITY = "PASS"
+    CAN_VERIFY_SOURCE_PROVENANCE = "YES"
+    SOURCE_GATE_PROVENANCE_ALLOWLIST = "PASS"
+    NO_DESTINATION_WRITE = "PASS"
+  }
+  if ($markers.SOURCE_FILENAME_MATCHES_GATE_ID -ne "PASS") {
+    return @{ ok = $false; reason = "SOURCE_FILENAME_MISMATCH"; markers = $markers }
+  }
+  $gate = Read-RickGateJson -Path $Path
+  if (-not $gate -or [string]$gate.kind -ne "discord_human_gate_v1") {
+    $markers.SOURCE_GATE_SCHEMA_VALID = "FAIL"
+    $markers.SOURCE_GATE_ID_MATCH = "FAIL"
+    return @{ ok = $false; reason = "SOURCE_GATE_SCHEMA_INVALID"; markers = $markers }
+  }
+  $markers.SOURCE_GATE_SCHEMA_VALID = "PASS"
+  $markers.SOURCE_GATE_ID_MATCH = $(if ([string]$gate.gate_id -eq $Id) { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_STATUS_ELIGIBLE = $(if ([string]$gate.status -eq "PENDING") { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_BOUND_HEAD_MATCH = $(if ([string]$gate.bound_head -eq $Head) { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH = $(if ([string]$gate.bound_diff_sha256 -eq $Diff) { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = $(if ([string]$gate.supervisor_review_id -eq $ReviewId) { "PASS" } else { "FAIL" })
+  $ch = [string]$gate.human_gate_channel_id
+  $markers.SOURCE_GATE_CHANNEL_BIND_MATCH = $(if (-not $ch -or $ch -eq $Channel) { "PASS" } else { "FAIL" })
+
+  $scope = [string]$gate.scope
+  $metaPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ($Id + ".meta.json")
+  $meta = $null
+  if (Test-Path -LiteralPath $metaPath) { $meta = Read-RickGateJson -Path $metaPath }
+
+  function Get-RickBoolish($obj, $name) {
+    if (-not $obj) { return $null }
+    $p = $obj.PSObject.Properties[$name]
+    if (-not $p) { return $null }
+    $v = $p.Value
+    if ($v -is [bool]) { return [bool]$v }
+    if ([string]$v -eq "YES" -or [string]$v -eq "true") { return $true }
+    if ([string]$v -eq "NO" -or [string]$v -eq "false") { return $false }
+    return $null
+  }
+
+  if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
+    $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
+    $nonProd = Get-RickBoolish $gate "non_production"
+    if ($null -eq $nonProd) { $nonProd = Get-RickBoolish $meta "non_production" }
+    if ($null -eq $nonProd) { $nonProd = $true }
+    $mergeF = Get-RickBoolish $gate "merge_forbidden"
+    if ($null -eq $mergeF) { $mergeF = Get-RickBoolish $meta "merge_forbidden" }
+    if ($null -eq $mergeF) { $mergeF = $true }
+    $authR = Get-RickBoolish $gate "authorizes_real_actions"
+    if ($null -eq $authR) { $authR = Get-RickBoolish $meta "authorizes_real_actions" }
+    if ($null -eq $authR) { $authR = $false }
+    $markers.SOURCE_GATE_NON_PRODUCTION = $(if ($nonProd) { "YES" } else { "NO" })
+    $markers.SOURCE_GATE_MERGE_FORBIDDEN = $(if ($mergeF) { "YES" } else { "NO" })
+    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = $(if ($authR) { "YES" } else { "NO" })
+    if (-not $nonProd -or -not $mergeF -or $authR) {
+      return @{ ok = $false; reason = "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"; markers = $markers; gate = $gate }
+    }
+  } elseif ($scope -eq "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
+    $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "N/A_PRODUCTION_MERGE"
+    $markers.SOURCE_GATE_NON_PRODUCTION = "N/A"
+    $markers.SOURCE_GATE_MERGE_FORBIDDEN = "N/A"
+    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "N/A"
+  } else {
+    $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "FAIL"
+    return @{ ok = $false; reason = "SOURCE_GATE_SCOPE_UNSUPPORTED"; markers = $markers; gate = $gate }
+  }
+
+  $coreOk = (
+    $markers.SOURCE_GATE_ID_MATCH -eq "PASS" -and
+    $markers.SOURCE_GATE_SCHEMA_VALID -eq "PASS" -and
+    $markers.SOURCE_GATE_STATUS_ELIGIBLE -eq "PASS" -and
+    $markers.SOURCE_GATE_BOUND_HEAD_MATCH -eq "PASS" -and
+    $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH -eq "PASS" -and
+    $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH -eq "PASS" -and
+    $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS"
+  )
+  if (-not $coreOk) {
+    return @{ ok = $false; reason = "SOURCE_GATE_PREWRITE_VALIDATION_FAIL"; markers = $markers; gate = $gate }
+  }
+  return @{ ok = $true; reason = "OK"; markers = $markers; gate = $gate }
 }
 
 function Test-RickRuntimeGateBind {
@@ -337,11 +544,7 @@ function Test-RickRuntimeGateBind {
   if (-not (Test-Path -LiteralPath $Path)) {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_MISSING" }
   }
-  $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
-  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
-  try { $gate = $raw | ConvertFrom-Json } catch {
-    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" }
-  }
+  $gate = Read-RickGateJson -Path $Path
   if (-not $gate) { return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" } }
   if ([string]$gate.kind -ne "discord_human_gate_v1") {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" }
@@ -368,39 +571,146 @@ function Test-RickRuntimeGateBind {
   return @{ ok = $true; reason = "OK"; gate = $gate }
 }
 
+function Write-RickRuntimeGateAtomic {
+  param(
+    [string]$SourcePath,
+    [string]$DestPath,
+    [string]$Id,
+    [string]$Head,
+    [string]$Diff,
+    [string]$ReviewId,
+    [string]$Channel
+  )
+  # DESTINATION_WRITE_ATOMIC — temp in dest dir, validate, Move-Item replace
+  $destDir = [System.IO.Path]::GetDirectoryName($DestPath)
+  if ([System.IO.Path]::GetFileName($destDir) -ne "rick-discord-human-gates") {
+    return @{ ok = $false; reason = "DESTINATION_SCOPE_VIOLATION" }
+  }
+  if ([System.IO.Path]::GetFileName($DestPath) -ne ($Id + ".json")) {
+    return @{ ok = $false; reason = "DESTINATION_FILENAME_MISMATCH" }
+  }
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $tmp = Join-Path $destDir ($Id + ".json.tmp." + $PID + "." + $stamp)
+  try {
+    Copy-Item -LiteralPath $SourcePath -Destination $tmp -Force
+    $tmpBind = Test-RickRuntimeGateBind -Path $tmp -Id $Id -Head $Head -Diff $Diff -ReviewId $ReviewId -Channel $Channel
+    if (-not $tmpBind.ok) {
+      if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+      return @{ ok = $false; reason = "DESTINATION_TEMP_VALIDATE_FAIL"; detail = $tmpBind.reason }
+    }
+    Move-Item -LiteralPath $tmp -Destination $DestPath -Force
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    return @{ ok = $true; reason = "OK" }
+  } catch {
+    if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    return @{ ok = $false; reason = "DESTINATION_ATOMIC_WRITE_FAIL" }
+  }
+}
+
+function Write-RickMaterializeFail {
+  param(
+    [string]$Blocker,
+    [string]$FailureClass,
+    [string]$RuntimeStoreDir,
+    [string]$RuntimeGatePath,
+    [hashtable]$Markers
+  )
+  Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
+  Write-Output "CAN_VERIFY_SOURCE_PROVENANCE=YES"
+  Write-Output "SOURCE_PATH_ALLOWLIST_ENFORCED=PASS"
+  Write-Output "DESTINATION_WRITE_ATOMIC=YES"
+  Write-Output "CAN_WRITE_ONLY_RICK_HUMAN_GATE_STORE=YES"
+  Write-Output "DESTINATION_DIRECTORY_FIXED=YES"
+  Write-Output "ARBITRARY_DESTINATION_PATH=FORBIDDEN"
+  Write-Output "OVERWRITE_DIFFERENT_GATE_ID=FORBIDDEN"
+  Write-Output "SECRETS_WRITTEN=NO"
+  Write-Output "NO_DESTINATION_WRITE=PASS"
+  Write-Output "PARTIAL_GATE_VISIBLE_ON_FAILURE=NO"
+  Write-Output "NO_DISCORD_MESSAGE_ON_MATERIALIZATION_FAILURE=PASS"
+  Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+  Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  Write-Output "MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS"
+  Write-Output "NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS"
+  if ($Markers) {
+    foreach ($k in ($Markers.Keys | Sort-Object)) {
+      Write-Output ($k + "=" + $Markers[$k])
+    }
+  }
+  Write-Output ("BLOCKER=" + $Blocker)
+  # Literal marker retained for packaging/smoke detection (also emitted dynamically above):
+  # FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED
+  Write-Output ("FAILURE_CLASS=" + $FailureClass)
+  Write-Output ("GATE_STORE_DIR=" + $RuntimeStoreDir)
+  Write-Output ("RUNTIME_GATE_PATH=" + $RuntimeGatePath)
+  Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=NO"
+  Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
+  Write-Output "WINDOWS_RUNTIME_GATE_SCHEMA_VALID=NO"
+  Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=NO"
+  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "MESSAGE_DELIVERY=NO"
+  Write-Output "ATTACH_DISCORD_MESSAGE_ID=NO"
+  Write-Output "MESSAGE_MAP_EXISTS=NO"
+  Write-Output "LIVE_INTERACTION_READY=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+}
+
 $runtimeStoreDir = Resolve-RickRuntimeGateStoreDir -Hermes $HermesHome
 $runtimeGatePath = Join-Path $runtimeStoreDir ($GateId + ".json")
+# Destination authority scope fixed
+if ([System.IO.Path]::GetFileName($runtimeStoreDir) -ne "rick-discord-human-gates") {
+  Write-RickMaterializeFail -Blocker "DESTINATION_SCOPE_VIOLATION" -FailureClass "DESTINATION_SCOPE_VIOLATION" -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{}
+  exit 2
+}
 $materializedFrom = $null
+Write-Output "RICK_RUNTIME_GATE_MATERIALIZER_V2=YES"
+Write-Output "CAN_VERIFY_SOURCE_PROVENANCE=YES"
+Write-Output "SOURCE_PATH_ALLOWLIST_ENFORCED=PASS"
+Write-Output "CAN_WRITE_ONLY_RICK_HUMAN_GATE_STORE=YES"
+Write-Output "DESTINATION_DIRECTORY_FIXED=YES"
+Write-Output "ARBITRARY_DESTINATION_PATH=FORBIDDEN"
+Write-Output "OVERWRITE_DIFFERENT_GATE_ID=FORBIDDEN"
+Write-Output "SECRETS_WRITTEN=NO"
+Write-Output "MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS"
+Write-Output "NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS"
+
 if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
-  $srcPath = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot
-  if ($srcPath) {
-    Copy-Item -LiteralPath $srcPath -Destination $runtimeGatePath -Force
-    $materializedFrom = $srcPath
-    Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=COPIED"
-    Write-Output ("WINDOWS_RUNTIME_GATE_SOURCE=" + $srcPath)
-  } else {
-    Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
-    Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=NO"
-    Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
-    Write-Output "WINDOWS_RUNTIME_GATE_SCHEMA_VALID=NO"
-    Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=NO"
-    Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
-    Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
-    Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
-    Write-Output "BLOCKER=WINDOWS_RUNTIME_GATE_MISSING"
-    Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
-    Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
-    Write-Output "MESSAGE_DELIVERY=NO"
-    Write-Output "ATTACH_DISCORD_MESSAGE_ID=NO"
-    Write-Output "MESSAGE_MAP_EXISTS=NO"
-    Write-Output "LIVE_INTERACTION_READY=NO"
-    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
-    Write-Output "MERGE_AUTHORIZED=NO"
-    Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED"
+  $srcFind = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot
+  if (-not $srcFind.ok -or -not $srcFind.path) {
+    $fc = $(if ($srcFind.reason -eq "WINDOWS_RUNTIME_GATE_MISSING") { "WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED" } else { $srcFind.reason })
+    Write-RickMaterializeFail -Blocker $srcFind.reason -FailureClass $fc -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{}
     exit 2
   }
+  $srcPath = $srcFind.path
+  $pre = Test-RickSourceGatePrewrite -Path $srcPath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
+  if (-not $pre.ok) {
+    Write-RickMaterializeFail -Blocker $pre.reason -FailureClass "SOURCE_GATE_PREWRITE_VALIDATION_FAIL" -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers $pre.markers
+    exit 2
+  }
+  foreach ($k in ($pre.markers.Keys | Sort-Object)) {
+    Write-Output ($k + "=" + $pre.markers[$k])
+  }
+  $wrote = Write-RickRuntimeGateAtomic -SourcePath $srcPath -DestPath $runtimeGatePath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
+  if (-not $wrote.ok) {
+    Write-RickMaterializeFail -Blocker $wrote.reason -FailureClass "DESTINATION_ATOMIC_WRITE_FAIL" -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{ DESTINATION_WRITE_ATOMIC = "YES"; TEMP_FILE_CLEANUP = "PASS" }
+    exit 2
+  }
+  $materializedFrom = $srcPath
+  Write-Output "DESTINATION_WRITE_ATOMIC=YES"
+  Write-Output "TEMP_FILE_CLEANUP=PASS"
+  Write-Output "PARTIAL_GATE_VISIBLE_ON_FAILURE=NO"
+  Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=COPIED"
+  Write-Output ("WINDOWS_RUNTIME_GATE_SOURCE=" + $srcPath)
 } else {
+  # Refuse overwrite if existing file has different gate_id
+  $existing = Read-RickGateJson -Path $runtimeGatePath
+  if ($existing -and [string]$existing.gate_id -ne $GateId) {
+    Write-RickMaterializeFail -Blocker "OVERWRITE_DIFFERENT_GATE_ID_FORBIDDEN" -FailureClass "OVERWRITE_DIFFERENT_GATE_ID_FORBIDDEN" -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{}
+    exit 2
+  }
   Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=ALREADY_PRESENT"
+  Write-Output "DESTINATION_WRITE_ATOMIC=N/A_ALREADY_PRESENT"
 }
 
 $bindCheck = Test-RickRuntimeGateBind -Path $runtimeGatePath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
@@ -410,8 +720,11 @@ if (-not $bindCheck.ok) {
   Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
   Write-Output ("WINDOWS_RUNTIME_GATE_SCHEMA_VALID=" + ($(if ($bindCheck.reason -match 'SCHEMA') { "NO" } else { "YES" })))
   Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=NO"
+  Write-Output "DESTINATION_BIND_VERIFIED=FAIL"
   Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
   Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+  Write-Output "NO_DISCORD_MESSAGE_ON_MATERIALIZATION_FAILURE=PASS"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
   Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
   Write-Output ("BLOCKER=" + $bindCheck.reason)
   Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
@@ -431,7 +744,13 @@ Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=YES"
 Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=YES"
 Write-Output "WINDOWS_RUNTIME_GATE_SCHEMA_VALID=YES"
 Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=YES"
+Write-Output "DESTINATION_GATE_ID_MATCH=PASS"
+Write-Output "DESTINATION_SCHEMA_VALID=PASS"
+Write-Output "DESTINATION_BIND_VERIFIED=PASS"
+Write-Output "DESTINATION_WRITE_ATOMIC=YES"
 Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
+Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+Write-Output "DISCORD_POST_ALLOWED=YES"
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
 Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
 if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }

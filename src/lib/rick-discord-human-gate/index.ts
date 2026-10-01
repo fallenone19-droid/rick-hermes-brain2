@@ -82,6 +82,19 @@ export {
 } from "./restart-recovery";
 
 export {
+  materializeRuntimeGate,
+  validateSourceGate,
+  validateDestinationGate,
+  resolveAllowlistedSourcePath,
+  resolveRuntimeGateStoreDir,
+  RUNTIME_GATE_STORE_DIRNAME,
+  TEST_ONLY_SCOPE,
+  PRODUCTION_MERGE_SCOPE,
+  type MaterializeBindExpect,
+  type MaterializeResult,
+} from "./runtime-materialize";
+
+export {
   selectNextEligibleSafeTask,
   selectNextEligibleSafeTaskFromLedger,
   isWaitingKind,

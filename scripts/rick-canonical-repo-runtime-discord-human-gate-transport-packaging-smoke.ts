@@ -328,12 +328,23 @@ function main() {
       /NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE/.test(liveRaw) &&
       /FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED/.test(
         liveRaw,
-      ),
-    "T15c live-dispatch pre-dispatch runtime gate materialization",
+      ) &&
+      /RICK_RUNTIME_GATE_MATERIALIZER_V2/.test(liveRaw) &&
+      /Test-RickSourceGatePrewrite/.test(liveRaw) &&
+      /Write-RickRuntimeGateAtomic/.test(liveRaw) &&
+      /SOURCE_GATE_SCOPE_TEST_ONLY/.test(liveRaw) &&
+      /DESTINATION_WRITE_ATOMIC/.test(liveRaw) &&
+      /CAN_VERIFY_SOURCE_PROVENANCE/.test(liveRaw) &&
+      /NO_DISCORD_MESSAGE_ON_MATERIALIZATION_FAILURE/.test(liveRaw),
+    "T15c live-dispatch pre-dispatch runtime gate materialization V2",
   );
   assert(
-    /PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES/.test(syncPs1),
-    "T15d sync-hermes requires runtime gate materialization",
+    /PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES/.test(syncPs1) &&
+      /WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED/.test(syncPs1) &&
+      /WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES/.test(
+        syncPs1,
+      ),
+    "T15d sync-hermes requires runtime gate materialization (no bulk copy)",
   );
   console.log("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS");
   console.log("WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES=PASS");
