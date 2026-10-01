@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "kind": "pr389_merge_execution_receipt_v1",
+  "execution_receipt_id": "exr_345407d5baff30e64ab3f448",
+  "durable_gate_id": "dhg_de479c70b1b00969",
+  "pr_number": 389,
+  "approved_head": "c1b2c77d8e070b68ca7218027ae25ee9844e4797",
+  "complete_diff_sha256": "1f0730c539742dcfe2556780849898757ce1a3f0bfdf8e07f8c34500452147a6",
+  "openai_review_id": "sup_f54303971091e43c",
+  "merge_commit": "e5f4ff013a488718acd4b1fca7d3770df9c271b4",
+  "origin_main_after_fetch": "e5f4ff013a488718acd4b1fca7d3770df9c271b4",
+  "approved_head_contained_in_origin_main": true,
+  "merge_parents": [
+    "790d6563780328c1449d7164edfc7d6d1b6adba9",
+    "c1b2c77d8e070b68ca7218027ae25ee9844e4797"
+  ],
+  "failure_class": "PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION",
+  "authorized_by": "MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_389",
+  "human_authorization_status": "CONSUMED",
+  "replay_after_consume": "REJECTED",
+  "consumed_at": "2026-10-01T18:37:21.359Z",
+  "discord_error_tree_captured_by_windows_script": "NO",
+  "exact_discord_error_path": "INFERRED_FROM_RECONSTRUCTED_WIRE",
+  "root_cause_confidence": "RECONSTRUCTED_AND_REGRESSION_PROVEN",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}
