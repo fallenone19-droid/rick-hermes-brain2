@@ -5,10 +5,10 @@
   "gate_type": "DISCORD_LIVE_ACTIVATION",
   "action": "ACTIVATE_DISCORD_RICK_CURRENT_VERSION",
   "required_authorization": "AUTHORIZE_DISCORD_LIVE_ACTIVATION",
-  "authorized": false,
-  "authorized_by": null,
-  "authorized_at": null,
-  "status": "PENDING",
+  "authorized": true,
+  "authorized_by": "MICHAEL",
+  "authorized_at": "2026-10-01T18:13:37.073Z",
+  "status": "AUTHORIZED_PENDING_EXECUTION",
   "target_commit": "d468280c888f743b5af30ece9d375f7af1b20d83",
   "installed_canonical_commit": "d468280c888f743b5af30ece9d375f7af1b20d83",
   "current_state": "INSTALLED_PENDING_VERIFICATION",
@@ -55,5 +55,18 @@
   "repair_head_0632ba9_contained": true,
   "activation_bind_finalized": true,
   "activation_bind_finalized_at": "2026-10-01T18:06:59.293Z",
-  "see_latest_origin_main": "SUPERSEDED_BY_EXACT_BIND"
+  "see_latest_origin_main": "SUPERSEDED_BY_EXACT_BIND",
+  "authorization_string": "AUTHORIZE_DISCORD_LIVE_ACTIVATION",
+  "authorization_scope": "ONLY_dag_c3abaa5d4f8b963b_AT_d468280c888f743b5af30ece9d375f7af1b20d83",
+  "consumed_at": null,
+  "execution_receipt_id": null,
+  "pre_exec_revalidate": "PASS",
+  "pre_exec_revalidate_at": "2026-10-01T18:13:37.073Z",
+  "cloud_execution": "FAIL_CLOSED_NO_WINDOWS_HERMES_RUNTIME",
+  "consume_deferred_until_discord_current": true,
+  "reuse_forbidden_ids": [
+    "dag_9be0163a0416f798",
+    "dhg_2c650166a10fbba7",
+    "dhg_06b8e2ba842a0838"
+  ]
 }
