@@ -65,7 +65,8 @@ MERGE_PARENTS=730a45b8a17bcfa667786b0284660f85b3b93f5d 64ef91d4355aa3ffeda56440e
 COMPLETE_DIFF_SHA256=e655a1f2e9d68b223eec44066ba97f31b1bec7d59cd3be2a3199713e9cb0a29b
 OPENAI_REVIEW_ID=sup_5d02e83cc5912241
 EXECUTION_RECEIPT_ID=exr_25fe232c9295a9904d97347d
-WINDOWS_SYNC_TARGET=origin/main @ 32e702ef093b78d770d84a45860bca80e22987ab
+WINDOWS_SYNC_TARGET=origin/main tip (must contain MERGE_COMMIT 32e702e / FREEZE 64ef91d)
+POSTMERGE_DOCS_COMMIT=4676a3e369824789827e1f3628fbd90efa66461b
 INSTALLED_CANONICAL_COMMIT_BEFORE_SYNC=29fc30b40b029b2b8417e775a0b2e956fffd4477
 ```
 
@@ -155,7 +156,7 @@ ROADMAP_11_STARTED=NO
 
 # Next Exact Action
 
-Michael: sync Windows to canonical `origin/main` @ `32e702e…` (includes freeze `64ef91d`). Do not retry `dhg_de86859a45d1ebb9`. After install verify tip, mint fresh Discord activation gate (not yet created).
+Michael: sync Windows to canonical `origin/main` tip (must contain merge `32e702e` / freeze `64ef91d`). Do not retry `dhg_de86859a45d1ebb9`. After install verify tip, mint fresh Discord activation gate (not yet created).
 
 # Commands Michael Must Run
 
@@ -165,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
 
-Confirm installed tip contains `32e702e` / `64ef91d` before any activation or E2E dispatch.
+Confirm installed tip contains `32e702e` / `64ef91d` (current tip also has postmerge docs `4676a3e`) before any activation or E2E dispatch.
 
 # Final Closeout
 
