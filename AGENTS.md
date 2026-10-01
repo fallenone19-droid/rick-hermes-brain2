@@ -35,28 +35,49 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 ## Permanent run handoff (every Cursor/Rick run)
 
-Every run — PASS, WAITING_HUMAN, BLOCK, ESCALATE, provider failure, merge waiting, post-merge, registration, review-packet — must emit **exactly one** canonical repository-tracked Markdown handoff:
+```
+ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
+PERMANENT_PREFERENCE=ONE_MD_HANDOFF_PER_ACTIVE_RUN
+OWNER=MICHAEL
+```
 
-`rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__<runId>__<timestamp>.md`
+For each active development run / stage / PR workflow, maintain **exactly one** human-readable Markdown handoff.
 
-Post-merge closeout naming:
+**Preferred path (active run):**
 
-`rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__postmerge__<runId>__<timestamp>.md`
+`rick/reviews/control-center/RICK_HANDOFF__CURRENT.md`
 
-Night Shift naming:
+**Alternate (only if stage-specific path required):**
 
-`rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__<sessionStart>__<sessionEnd>.md`
+`rick/reviews/<stageId>/RICK_HANDOFF__<stageId>__<runId>.md`
 
-**One handoff per run.** Do **not** also create a second generic “Rick Run Handoff” for the same run. Supporting docs (`*_HUMAN_DECISION_PACKET.md`, `*_CLOSEOUT.md`, `*_AUDIT.*`, design docs, test evidence) are allowed and are **not** handoffs.
+Night Shift sessions may use:
 
-An `/opt/cursor/artifacts/` copy of that **same** canonical file is optional. Artifact generation must **not** alter reviewed source diff/hash. Prefer `writeRickRunHandoff` / `writeRickRunAudit` only when they write/mirror the single canonical handoff — never a parallel second handoff. End-of-run print:
+`rick/reviews/night-shift/RICK_NIGHT_SHIFT_HANDOFF__CURRENT.md`
+
+(or one session file updated in place — not a new file per transition).
+
+### Rules
+
+1. **One `.md` handoff per active run.** Update that same file as the run progresses (WAITING_SUPERVISOR → WAITING_HUMAN → MERGED → POSTMERGE → WINDOWS_SYNC → LIVE_E2E → COMPLETE). Do **not** create a new Markdown file at every transition.
+2. Put **all** human-readable status in that file (sections as applicable): Current Status; Exact Bind; PR/Branch/Base/HEAD; COMPLETE Artifact Bind; OpenAI Supervisor Review; Human Decision Gate; Authorization Status; Discord Human Gate; Merge Receipt; Post-Merge Verification; Windows Runtime/Sync; Discord Activation; E2E Proof; Tests; Authority Walls; Open Blockers; Superseded/Stale Binds; Durable Gate/Execution Receipt; Next Exact Action; Commands Michael Must Run; Final Closeout.
+3. **Do not** create separate human-readable Markdown files for the same run such as `*_HUMAN_DECISION_PACKET.md`, `*_MERGE_RECEIPT.md`, `*_STATUS.md`, `*_PASS_RECEIPT.md`, `*_ACTIVATION_PACKET.md`, `*_TRANSPORT_PACKET.md`, `*_POSTMERGE_HANDOFF.md`, `*_BOOTSTRAP_REVIEW.md`. Those sections belong in the one canonical handoff.
+4. If values go stale: update the canonical file and mark them inside it as `SUPERSEDED` / `STALE` / `REUSE_FORBIDDEN` — do **not** create another `.md` file.
+5. **Machine evidence may remain separate** (not human handoffs): `COMPLETE.patch` / `.b64`, manifests, Supervisor raw JSON, durable gate JSON, execution receipt JSON, test logs, hash/runtime evidence. The canonical Markdown should **reference** their paths.
+6. At any moment report: `CANONICAL_HANDOFF_FILE=<one exact .md path>` — that file is the human-readable source of truth. Chat output: that path + concise current status / next action only — not a list of many handoff filenames.
+7. An `/opt/cursor/artifacts/` copy of that **same** canonical file is optional. Artifact generation must **not** alter reviewed source diff/hash.
+
+This does **not** weaken exact HEAD/SHA binding, Supervisor evidence, durable approvals, merge receipts, postmerge verification, Discord gates, audit history, or restart recovery — it only consolidates human-readable documentation.
+
+End-of-run print:
 
 ```
-HANDOFF FILE: <exact unique .md path>
+CANONICAL_HANDOFF_FILE: <exact .md path>
 HUMAN ATTENTION REQUIRED: YES/NO
 CURRENT STAGE: <stageId/status>
 NEXT ACTION: <one-line next action>
 ```
+
 ## Do not
 
 - Commit API keys or accept keys pasted in chat
