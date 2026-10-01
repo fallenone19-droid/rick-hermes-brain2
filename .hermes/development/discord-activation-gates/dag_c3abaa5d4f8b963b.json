@@ -9,7 +9,7 @@
   "authorized_by": null,
   "authorized_at": null,
   "status": "PENDING",
-  "target_commit": "ad7dd662ee25408987403c7a89a3afa2989e3a64",
+  "target_commit": "7a6e4ac658b2ff84520f0dcb027999653e8dbe72",
   "installed_canonical_commit": null,
   "current_state": "WAITING_WINDOWS_SYNC",
   "discord_current": false,
@@ -39,5 +39,9 @@
     "authorityExpansion": "NO",
     "autoUpdate": "NO",
     "hourlyUnattendedPolling": "OFF"
-  }
+  },
+  "target_commit_mode": "TIP_STABLE_LATEST_ORIGIN_MAIN",
+  "must_contain_merge_commit": "ad7dd662ee25408987403c7a89a3afa2989e3a64",
+  "last_documented_origin_main_tip": "7a6e4ac658b2ff84520f0dcb027999653e8dbe72",
+  "note": "Windows sync latest origin/main containing merge ad7dd66; last documented tip 7a6e4ac"
 }

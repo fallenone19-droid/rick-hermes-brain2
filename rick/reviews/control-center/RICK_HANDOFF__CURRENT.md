@@ -30,7 +30,9 @@ DO_NOT_SYNC_WINDOWS=NO
 WINDOWS_SYNC_RESULT=WAITING
 DISCORD_CURRENT=STALE_AT_C8641BB_PENDING_RESYNC
 NEW_ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-NEW_ACTIVATION_TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+NEW_ACTIVATION_TARGET_COMMIT=SEE_LATEST_ORIGIN_MAIN
+MUST_CONTAIN_MERGE=ad7dd662ee25408987403c7a89a3afa2989e3a64
+LAST_DOCUMENTED_ORIGIN_MAIN_TIP=7a6e4ac658b2ff84520f0dcb027999653e8dbe72
 ACTIVATION_AUTHORIZED=NO
 PRIOR_E2E_GATE_ID=dhg_2c650166a10fbba7
 PRIOR_E2E_GATE_STATUS=STALE
@@ -124,13 +126,15 @@ ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
 ACTION=ACTIVATE_DISCORD_RICK_CURRENT_VERSION
 REQUIRED_AUTHORIZATION=AUTHORIZE_DISCORD_LIVE_ACTIVATION
 AUTHORIZED=NO
-TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+TARGET_COMMIT=latest origin/main containing merge ad7dd66… (last documented tip 7a6e4ac…)
+MUST_CONTAIN_MERGE=ad7dd662ee25408987403c7a89a3afa2989e3a64
+MUST_CONTAIN_REPAIR_HEAD=0632ba93e15abb7697b378f72144688364f35672
 CURRENT_STATE=WAITING_WINDOWS_SYNC
 PRIOR_ACTIVATION_REUSE=FORBIDDEN (dag_9be0163a0416f798 CONSUMED @ c8641bb)
 LIVE_ACTIVATION_EXECUTED=NO
 ```
 
-Do not authorize activation until Windows sync reports installed commit = `ad7dd66…` and repaired live-dispatch script is present.
+Do not authorize activation until Windows sync reports installed commit containing merge `ad7dd66…` / repair head `0632ba9…` and repaired live-dispatch script is present.
 
 # Authorization Status
 
@@ -182,8 +186,10 @@ CONTENT_ON_MAIN=YES (live-dispatch twins + smoke)
 
 ```
 WINDOWS_SYNC_RESULT=WAITING
-REQUIRED_SYNC_TIP=ad7dd662ee25408987403c7a89a3afa2989e3a64
+REQUIRED_SYNC_TIP=latest origin/main (tip-stable; must contain merge ad7dd66…)
+MUST_CONTAIN_MERGE=ad7dd662ee25408987403c7a89a3afa2989e3a64
 MUST_CONTAIN_REPAIR_HEAD=0632ba93e15abb7697b378f72144688364f35672
+LAST_DOCUMENTED_ORIGIN_MAIN_TIP=7a6e4ac658b2ff84520f0dcb027999653e8dbe72
 LIVE_DISPATCH_FIX_MARKER=ConvertTo-Json unwraps single-element arrays
 LIVE_DISPATCH_SCRIPT_PATH=C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-human-gate-live-dispatch.ps1
 FEATURE_BRANCH_SYNC=FORBIDDEN
@@ -195,7 +201,8 @@ MANUAL_PATCH=FORBIDDEN
 ```
 DISCORD_CURRENT=NO (prior CURRENT at c8641bb insufficient after tip advance)
 NEW_ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+TARGET_COMMIT=SEE_LATEST_ORIGIN_MAIN
+MUST_CONTAIN_MERGE=ad7dd662ee25408987403c7a89a3afa2989e3a64
 AUTHORIZED=NO
 PRIOR_ACTIVATION_REUSE=FORBIDDEN
 ```
@@ -206,7 +213,7 @@ PRIOR_ACTIVATION_REUSE=FORBIDDEN
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
 PRIOR_E2E_GATE_dhg_2c650166a10fbba7=STALE REUSE_FORBIDDEN
-NEW_E2E_GATE=PENDING_AFTER_DISCORD_CURRENT_AT_ad7dd66
+NEW_E2E_GATE=PENDING_AFTER_DISCORD_CURRENT_AT_NEW_INSTALLED_SHA
 LIVE_AUTHORITY_EXECUTED=NO
 ```
 
@@ -265,12 +272,13 @@ REPLAY_AFTER_CONSUME=REJECTED
 ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
 STATUS=PENDING
 AUTHORIZED=NO
-TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+TARGET_COMMIT=SEE_LATEST_ORIGIN_MAIN
+MUST_CONTAIN_MERGE=ad7dd662ee25408987403c7a89a3afa2989e3a64
 ```
 
 # Next Exact Action
 
-Michael runs canonical Windows sync to `origin/main` tip `ad7dd662ee25408987403c7a89a3afa2989e3a64`, confirms repaired live-dispatch script (fix marker present), then authorizes activation gate `dag_c3abaa5d4f8b963b` for that exact installed SHA.
+Michael runs canonical Windows sync to latest `origin/main` containing merge `ad7dd66…`, confirms repaired live-dispatch script (fix marker present), then authorizes activation gate `dag_c3abaa5d4f8b963b` for that exact installed SHA.
 
 # Commands Michael Must Run
 
@@ -282,7 +290,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 
 Confirm:
 
-- installed commit = `ad7dd662ee25408987403c7a89a3afa2989e3a64` (contains `0632ba9…`)
+- installed commit contains merge `ad7dd662ee25408987403c7a89a3afa2989e3a64` / repair head `0632ba9…`
 - `scripts\rick-discord-human-gate-live-dispatch.ps1` contains `ConvertTo-Json unwraps single-element arrays`
 
 Then reply with sync evidence. Do **not** activate Discord until authorizing `dag_c3abaa5d4f8b963b` for exact installed SHA.
