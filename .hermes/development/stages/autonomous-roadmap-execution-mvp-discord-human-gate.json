@@ -80,6 +80,7 @@
     "src/lib/rick-development-supervisor/verdict-alias.ts",
     "scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
     "scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts",
+    "scripts/rick-autonomous-roadmap-mvp-slice-b-live-openai-review.ts",
     ".hermes/development/stages/autonomous-roadmap-execution-mvp-discord-human-gate.json",
     "rick/reviews/control-center/",
     "package.json"
