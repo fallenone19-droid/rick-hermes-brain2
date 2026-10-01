@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "discord_human_gate_v1",
+  "gate_id": "dhg_069b8f0b2a53392b",
+  "bound_head": "d468280c888f743b5af30ece9d375f7af1b20d83",
+  "status": "STALE",
+  "stale_at": "2026-10-01T18:44:49.636Z",
+  "stale_reason": "BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT",
+  "reuse_forbidden": true,
+  "retarget_forbidden": true,
+  "do_not_consume": true,
+  "do_not_redispatch": true,
+  "installed_canonical_commit_at_stale": "29fc30b40b029b2b8417e775a0b2e956fffd4477"
+}
