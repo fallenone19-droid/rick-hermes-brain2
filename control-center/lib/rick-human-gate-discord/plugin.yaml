@@ -1,0 +1,3 @@
+name: rick-human-gate-discord
+version: "1.0.0"
+description: ACK-first Discord message-component handler for Rick human-gate buttons (rick_hg: namespace). Grants no merge/live authority.

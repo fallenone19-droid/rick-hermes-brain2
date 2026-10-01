@@ -1100,6 +1100,9 @@ async function main(): Promise<void> {
   assert.match(syncRaw, /rick-human-gate-discord/);
   assert.match(syncRaw, /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/);
   assert.match(syncRaw, /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/);
+  assert.match(syncRaw, /control-center\\lib\\rick-human-gate-discord/);
+  assert.match(syncRaw, /RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING/);
+  assert.match(syncRaw, /WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES/);
   pass("Windows live-dispatch script packaged + sync-hermes wired");
 
   // --- MESSAGE_ID auto-attach (Windows live-dispatch) ---
@@ -1126,9 +1129,18 @@ async function main(): Promise<void> {
     process.cwd(),
     ".hermes/plugins/rick-human-gate-discord/plugin.yaml",
   );
+  const pluginCcHandler = path.join(
+    process.cwd(),
+    "control-center/lib/rick-human-gate-discord/handler.py",
+  );
   assert.equal(fs.existsSync(pluginHandler), true);
   assert.equal(fs.existsSync(pluginInit), true);
   assert.equal(fs.existsSync(pluginYaml), true);
+  assert.equal(fs.existsSync(pluginCcHandler), true);
+  assert.equal(
+    fs.readFileSync(pluginHandler).equals(fs.readFileSync(pluginCcHandler)),
+    true,
+  );
   const pluginRaw = fs.readFileSync(pluginHandler, "utf8");
   assert.match(pluginRaw, /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/);
   assert.match(pluginRaw, /on_interaction/);
