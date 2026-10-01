@@ -2,22 +2,26 @@
   "schemaVersion": 1,
   "kind": "slice_b_live_discord_e2e_prep_v1",
   "status": "GATES_CREATED_WAITING_LIVE_DISPATCH",
-  "installed_canonical_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
-  "activation_gate_consumed": "dag_35a3030623677154",
-  "activation_execution_receipt_id": "exr_920ef94cf4725c43519a24d0",
+  "installed_canonical_commit": "f08d9a870f3cef4e0cc6e52539c5ebb0eee50994",
+  "activation_gate_consumed": "dag_83fba11854fb2c55",
+  "activation_execution_receipt_id": "exr_6e433c684920e444bd51e0c4",
   "activation_replay_after_consume": "REJECTED",
-  "prior_e2e_gate_id": "dhg_069b8f0b2a53392b",
+  "prior_e2e_gate_id": "dhg_de86859a45d1ebb9",
   "prior_e2e_gate_status": "STALE",
   "prior_e2e_reuse_forbidden": true,
-  "primary_gate_id": "dhg_de86859a45d1ebb9",
+  "primary_gate_id": "dhg_21dc5373d5b741fa",
   "satellite_gates": {
-    "deny": "dhg_450ee68a1b2dabe3",
-    "approve": "dhg_e5080b0314174a25",
-    "stale": "dhg_8c3fb04d19f16c4a",
-    "restart": "dhg_2ee3d6e25386e611",
-    "consume_replay": "dhg_904713ee459825a6"
+    "deny": "dhg_154e0c7f0acf9d73",
+    "approve": "dhg_3ccf4fc89f8b307c",
+    "stale": "dhg_4c9563793d2468a2",
+    "restart": "dhg_dc12e96ecf3c8467",
+    "consume_replay": "dhg_58c07ed17bec4036"
   },
-  "windows_live_dispatch_command": "powershell -ExecutionPolicy Bypass -File \"C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\scripts\\rick-discord-human-gate-live-dispatch.ps1\" -GateId \"dhg_de86859a45d1ebb9\" -RunId \"slice-b-live-e2e-29fc30b-primary\" -StageId \"autonomous-roadmap-execution-mvp-discord-human-gate\" -PrNumber 999401 -Branch \"cursor/slice-b-live-e2e-test-only-29fc30b-dde4\" -BoundHead \"29fc30b40b029b2b8417e775a0b2e956fffd4477\" -CompleteDiffSha256 \"42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066\" -SupervisorReviewId \"sup_slice_b_live_e2e_test_only_29fc30b\" -RoadmapItem \"SLICE_B_LIVE_E2E_TEST_ONLY\" -RequestedAction \"MERGE_APPROVED_PR\" -SupervisorVerdict \"APPROVE\" -ChannelId \"1555002829209600060\" -ExpectedName \"ricks-approvals\"",
+  "windows_live_dispatch_command": "powershell -ExecutionPolicy Bypass -File \"C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\scripts\\rick-discord-human-gate-live-dispatch.ps1\" -GateId \"dhg_21dc5373d5b741fa\" -RunId \"slice-b-live-e2e-f08d9a8-primary\" -StageId \"autonomous-roadmap-execution-mvp-discord-human-gate\" -PrNumber 999402 -Branch \"cursor/slice-b-live-e2e-test-only-f08d9a8-dde4\" -BoundHead \"f08d9a870f3cef4e0cc6e52539c5ebb0eee50994\" -CompleteDiffSha256 \"b654e652bd2ebe7a2d1fe541b120b409181047b41aee4ae5b7a894cc411eda79\" -SupervisorReviewId \"sup_slice_b_live_e2e_test_only_f08d9a8\" -RoadmapItem \"SLICE_B_LIVE_E2E_TEST_ONLY\" -RequestedAction \"MERGE_APPROVED_PR\" -SupervisorVerdict \"APPROVE\" -ChannelId \"1555002829209600060\" -ExpectedName \"ricks-approvals\"",
+  "test_pr_number": 999402,
+  "test_branch": "cursor/slice-b-live-e2e-test-only-f08d9a8-dde4",
+  "test_complete_diff_sha256": "b654e652bd2ebe7a2d1fe541b120b409181047b41aee4ae5b7a894cc411eda79",
+  "test_supervisor_review_id": "sup_slice_b_live_e2e_test_only_f08d9a8",
   "channel": {
     "name": "#ricks-approvals",
     "id": "1555002829209600060",
@@ -36,5 +40,5 @@
     "autoUpdate": "NO",
     "hourlyUnattendedPolling": "OFF"
   },
-  "updated_at": "2026-10-01T18:55:51.838Z"
+  "updated_at": "2026-10-01T19:22:04.137Z"
 }
