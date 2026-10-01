@@ -322,6 +322,20 @@ function main() {
       /LIVE_INTERACTION_READY=NO/.test(liveRaw),
     "T15b live-dispatch auto-attaches MESSAGE_ID and fails closed",
   );
+  assert(
+    /PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION/.test(liveRaw) &&
+      /DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING/.test(liveRaw) &&
+      /NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE/.test(liveRaw) &&
+      /FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED/.test(
+        liveRaw,
+      ),
+    "T15c live-dispatch pre-dispatch runtime gate materialization",
+  );
+  assert(
+    /PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES/.test(syncPs1),
+    "T15d sync-hermes requires runtime gate materialization",
+  );
+  console.log("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS");
   console.log("WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES=PASS");
   console.log("CANONICAL_SYNC_INCLUDES_HANDLER=PASS");
   console.log("HANDLER_PACKAGED=PASS");

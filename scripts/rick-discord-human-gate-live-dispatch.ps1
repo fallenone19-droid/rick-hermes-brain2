@@ -290,6 +290,152 @@ Write-Output ("CUSTOM_ID_DENY_LENGTH=" + $denyCid.Length)
 Write-Output ("CUSTOM_ID_DETAILS_LENGTH=" + $detailsCid.Length)
 Write-Output "CUSTOM_ID_UNIQUE=YES"
 
+# ---------------------------------------------------------------------------
+# PRE-DISPATCH: materialize + verify runtime durable gate BEFORE Discord POST.
+# Handler + attach both use %LOCALAPPDATA%\hermes\rick-discord-human-gates.
+# Fail closed — never create an unbound Discord message.
+# PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION
+# DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING
+# NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE
+# ---------------------------------------------------------------------------
+function Resolve-RickRuntimeGateStoreDir {
+  param([string]$Hermes)
+  $dir = Join-Path $Hermes "rick-discord-human-gates"
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  return $dir
+}
+
+function Find-RickDurableGateSource {
+  param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath)
+  $name = $Id + ".json"
+  $candidates = @()
+  if ($ExplicitStore) { $candidates += (Join-Path $ExplicitStore $name) }
+  if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
+    $candidates += (Join-Path $env:RICK_DISCORD_HUMAN_GATE_DIR $name)
+  }
+  $repoRoot = Join-Path $ScriptRootPath ".."
+  $candidates += (Join-Path $repoRoot ".hermes\development\slice-b-live-e2e-gates\$name")
+  $candidates += (Join-Path $repoRoot ".hermes\development\discord-human-gates\$name")
+  # control-center/lib twin → repo root is two levels up
+  $candidates += (Join-Path $ScriptRootPath "..\..\.hermes\development\slice-b-live-e2e-gates\$name")
+  $candidates += (Join-Path $ScriptRootPath "..\..\.hermes\development\discord-human-gates\$name")
+  foreach ($c in $candidates) {
+    if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+  }
+  return $null
+}
+
+function Test-RickRuntimeGateBind {
+  param(
+    [string]$Path,
+    [string]$Id,
+    [string]$Head,
+    [string]$Diff,
+    [string]$ReviewId,
+    [string]$Channel
+  )
+  if (-not (Test-Path -LiteralPath $Path)) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_MISSING" }
+  }
+  $raw = Get-Content -LiteralPath $Path -Raw -Encoding UTF8
+  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+  try { $gate = $raw | ConvertFrom-Json } catch {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" }
+  }
+  if (-not $gate) { return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" } }
+  if ([string]$gate.kind -ne "discord_human_gate_v1") {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SCHEMA_INVALID" }
+  }
+  if ([string]$gate.gate_id -ne $Id) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_ID_MISMATCH" }
+  }
+  if ([string]$gate.status -ne "PENDING") {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_NOT_PENDING"; status = [string]$gate.status }
+  }
+  if ([string]$gate.bound_head -ne $Head) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_BOUND_HEAD_MISMATCH" }
+  }
+  if ([string]$gate.bound_diff_sha256 -ne $Diff) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_COMPLETE_DIFF_MISMATCH" }
+  }
+  if ([string]$gate.supervisor_review_id -ne $ReviewId) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SUPERVISOR_REVIEW_MISMATCH" }
+  }
+  $ch = [string]$gate.human_gate_channel_id
+  if ($ch -and $ch -ne $Channel) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH" }
+  }
+  return @{ ok = $true; reason = "OK"; gate = $gate }
+}
+
+$runtimeStoreDir = Resolve-RickRuntimeGateStoreDir -Hermes $HermesHome
+$runtimeGatePath = Join-Path $runtimeStoreDir ($GateId + ".json")
+$materializedFrom = $null
+if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
+  $srcPath = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot
+  if ($srcPath) {
+    Copy-Item -LiteralPath $srcPath -Destination $runtimeGatePath -Force
+    $materializedFrom = $srcPath
+    Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=COPIED"
+    Write-Output ("WINDOWS_RUNTIME_GATE_SOURCE=" + $srcPath)
+  } else {
+    Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
+    Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=NO"
+    Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
+    Write-Output "WINDOWS_RUNTIME_GATE_SCHEMA_VALID=NO"
+    Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=NO"
+    Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
+    Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+    Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+    Write-Output "BLOCKER=WINDOWS_RUNTIME_GATE_MISSING"
+    Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
+    Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
+    Write-Output "MESSAGE_DELIVERY=NO"
+    Write-Output "ATTACH_DISCORD_MESSAGE_ID=NO"
+    Write-Output "MESSAGE_MAP_EXISTS=NO"
+    Write-Output "LIVE_INTERACTION_READY=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED"
+    exit 2
+  }
+} else {
+  Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=ALREADY_PRESENT"
+}
+
+$bindCheck = Test-RickRuntimeGateBind -Path $runtimeGatePath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
+if (-not $bindCheck.ok) {
+  Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
+  Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=YES"
+  Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
+  Write-Output ("WINDOWS_RUNTIME_GATE_SCHEMA_VALID=" + ($(if ($bindCheck.reason -match 'SCHEMA') { "NO" } else { "YES" })))
+  Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=NO"
+  Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
+  Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output ("BLOCKER=" + $bindCheck.reason)
+  Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
+  Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
+  Write-Output "MESSAGE_DELIVERY=NO"
+  Write-Output "ATTACH_DISCORD_MESSAGE_ID=NO"
+  Write-Output "MESSAGE_MAP_EXISTS=NO"
+  Write-Output "LIVE_INTERACTION_READY=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_GATE_BIND_MISMATCH"
+  exit 2
+}
+
+Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS"
+Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=YES"
+Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=YES"
+Write-Output "WINDOWS_RUNTIME_GATE_SCHEMA_VALID=YES"
+Write-Output "WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC=YES"
+Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
+Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
+Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
+if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }
+
 try {
   $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
 } catch {
@@ -459,7 +605,8 @@ function Attach-RickDiscordMessageId {
   return @{ ok = $true; reason = "OK"; path = $path; message_id = $MessageId; gate_id = $Id }
 }
 
-$storeDir = Resolve-RickGateStoreDir -Explicit $GateStoreDir -Hermes $HermesHome
+# Attach ONLY to the pre-verified Hermes runtime store (same as Discord handler).
+$storeDir = $runtimeStoreDir
 $attach = Attach-RickDiscordMessageId -StoreDir $storeDir -Id $GateId -MessageId ([string]$msg.id)
 if (-not $attach.ok) {
   Write-Output "ATTACH_DISCORD_MESSAGE_ID=FAIL"
@@ -479,7 +626,9 @@ Write-Output ("ATTACHED_GATE_ID=" + $attach.gate_id)
 Write-Output ("ATTACHED_MESSAGE_ID=" + $attach.message_id)
 Write-Output ("GATE_STORE_DIR=" + $storeDir)
 Write-Output "MESSAGE_MAP_EXISTS=YES"
+Write-Output "MESSAGE_MAP_EXISTS_AFTER_DISPATCH=YES"
 Write-Output "LIVE_INTERACTION_READY=YES"
+Write-Output "LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=YES"
 Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
 exit 0

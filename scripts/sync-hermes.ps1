@@ -255,14 +255,20 @@ $gateSrcCandidates = @(
   (Join-Path $Root ".hermes\development\slice-b-live-e2e-gates"),
   (Join-Path $Root ".hermes\development\discord-human-gates")
 )
+$gateCopyCount = 0
 foreach ($gs in $gateSrcCandidates) {
   if (Test-Path $gs) {
-    Get-ChildItem $gs -Filter "dhg_*.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
-      Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $GateStoreDst $_.Name) -Force
-    }
+    Get-ChildItem $gs -Filter "dhg_*.json" -File -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -notmatch '\.meta\.json$' } |
+      ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $GateStoreDst $_.Name) -Force
+        $gateCopyCount++
+      }
   }
 }
 Write-Host "==> Ensured rick-discord-human-gates store at $GateStoreDst"
+Write-Host "    WINDOWS_RUNTIME_GATE_STORE_MATERIALIZED_COUNT = $gateCopyCount"
+Write-Host "    PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES"
 
 Write-Host "==> Left config.yaml unchanged (SOUL + skills + plugins copied)"
 

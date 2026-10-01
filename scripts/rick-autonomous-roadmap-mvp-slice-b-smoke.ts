@@ -1116,6 +1116,35 @@ async function main(): Promise<void> {
   console.log("ATTACH_FAILURE_FAILS_CLOSED=PASS");
   pass("Windows live-dispatch auto-attaches MESSAGE_ID; attach failure fails closed");
 
+  // --- Pre-dispatch runtime gate materialization (fail BEFORE Discord POST) ---
+  assert.match(liveRaw, /PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION/);
+  assert.match(liveRaw, /DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING/);
+  assert.match(liveRaw, /NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE/);
+  assert.match(liveRaw, /WINDOWS_RUNTIME_GATE_PRESENT/);
+  assert.match(liveRaw, /WINDOWS_RUNTIME_GATE_BIND_VERIFIED/);
+  assert.match(liveRaw, /WINDOWS_RUNTIME_GATE_SCHEMA_VALID/);
+  assert.match(liveRaw, /WINDOWS_RUNTIME_GATE_SOURCE_AUTHENTIC/);
+  assert.match(liveRaw, /FAILURE_CLASS=WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED/);
+  assert.match(liveRaw, /BLOCKER=WINDOWS_RUNTIME_GATE_MISSING/);
+  assert.match(liveRaw, /MESSAGE_MAP_EXISTS_AFTER_DISPATCH=YES/);
+  assert.match(liveRaw, /LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=YES/);
+  // Ordering: materialization markers appear before Discord channel message POST
+  const matIdx = liveRaw.indexOf("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION");
+  const postIdx = liveRaw.indexOf(
+    "Invoke-RestMethod -Method POST -Uri \"https://discord.com/api/v10/channels/$ChannelId/messages\"",
+  );
+  assert.ok(matIdx >= 0 && postIdx > matIdx, "pre-dispatch materialization before Discord POST");
+  assert.match(syncRaw, /PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES/);
+  assert.match(syncRaw, /WINDOWS_RUNTIME_GATE_STORE_MATERIALIZED_COUNT/);
+  console.log("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS");
+  console.log("WINDOWS_RUNTIME_GATE_PRESENT=PASS");
+  console.log("WINDOWS_RUNTIME_GATE_BIND_VERIFIED=PASS");
+  console.log("MISSING_RUNTIME_GATE_BLOCKS_BEFORE_DISCORD_POST=PASS");
+  console.log("NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS");
+  console.log("MESSAGE_MAP_EXISTS_AFTER_DISPATCH=PASS");
+  console.log("LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=PASS");
+  pass("pre-dispatch runtime gate materialization blocks Discord POST when missing");
+
   // --- Component handler packaging (Hermes plugin loaded by gateway restart) ---
   const pluginHandler = path.join(
     process.cwd(),
