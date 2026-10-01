@@ -567,5 +567,134 @@ export const migrations = [
       `);
     },
   },
+  {
+    version: 10,
+    name: "010_chat_threads_new_chat_archive",
+    up(db) {
+      // Roadmap #10 Slice-1 — USER/OPS metadata + active USER pointer.
+      // Additive only. Never rename cc_chat_primary. Never rewrite messages.
+      // Synthetic fixtures may jump from schema_migrations=8 without v4 tables —
+      // create the base chat_threads shape before ALTER/backfill.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_threads (
+          thread_id TEXT PRIMARY KEY,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chat_messages (
+          message_id TEXT PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          role TEXT NOT NULL,
+          content TEXT NOT NULL,
+          meta_json TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_thread
+          ON chat_messages (thread_id, created_at);
+      `);
+
+      for (const [col, typ] of [
+        ["status", "TEXT"],
+        ["thread_kind", "TEXT"],
+        ["title", "TEXT"],
+        ["archived_at", "TEXT"],
+        ["archived_reason", "TEXT"],
+        ["tenant_bind_key", "TEXT"],
+      ]) {
+        try {
+          db.exec(`ALTER TABLE chat_threads ADD COLUMN ${col} ${typ};`);
+        } catch {
+          /* exists */
+        }
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS chat_active_pointers (
+          tenant_bind_key TEXT NOT NULL PRIMARY KEY,
+          thread_id TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_chat_threads_kind_status
+          ON chat_threads (thread_kind, status, updated_at);
+
+        CREATE INDEX IF NOT EXISTS idx_chat_threads_tenant_kind_status
+          ON chat_threads (tenant_bind_key, thread_kind, status, updated_at);
+      `);
+
+      const now = new Date().toISOString();
+      const legacyBind = "LEGACY_UNBOUND:";
+
+      // Ensure legacy primary exists (pre-v4 installs may have skipped it).
+      const primary = db
+        .prepare("SELECT thread_id FROM chat_threads WHERE thread_id = ?")
+        .get("cc_chat_primary");
+      if (!primary) {
+        db.prepare(
+          `INSERT INTO chat_threads (
+             thread_id, created_at, updated_at, status, thread_kind, title,
+             archived_at, archived_reason, tenant_bind_key
+           ) VALUES (?, ?, ?, 'ACTIVE', 'USER', ?, NULL, NULL, ?)`,
+        ).run(
+          "cc_chat_primary",
+          now,
+          now,
+          "Primary chat (legacy)",
+          legacyBind,
+        );
+      }
+
+      // Backfill all existing thread rows as USER + ACTIVE + legacy bind.
+      // Do not invent ARCHIVED here — New Chat owns archive transitions.
+      db.prepare(
+        `UPDATE chat_threads
+         SET status = COALESCE(NULLIF(TRIM(status), ''), 'ACTIVE'),
+             thread_kind = COALESCE(NULLIF(TRIM(thread_kind), ''), 'USER'),
+             tenant_bind_key = COALESCE(NULLIF(tenant_bind_key, ''), ?),
+             title = CASE
+               WHEN thread_id = 'cc_chat_primary'
+                 AND (title IS NULL OR TRIM(title) = '')
+               THEN 'Primary chat (legacy)'
+               ELSE title
+             END
+         WHERE thread_id != 'cc_chat_ops'`,
+      ).run(legacyBind);
+
+      // Server-owned OPS thread — never a USER Sessions rail entry.
+      const ops = db
+        .prepare("SELECT thread_id FROM chat_threads WHERE thread_id = ?")
+        .get("cc_chat_ops");
+      if (!ops) {
+        db.prepare(
+          `INSERT INTO chat_threads (
+             thread_id, created_at, updated_at, status, thread_kind, title,
+             archived_at, archived_reason, tenant_bind_key
+           ) VALUES (?, ?, ?, 'ACTIVE', 'OPS', ?, NULL, NULL, ?)`,
+        ).run("cc_chat_ops", now, now, "Control Center OPS diagnostics", legacyBind);
+      } else {
+        db.prepare(
+          `UPDATE chat_threads
+           SET thread_kind = 'OPS',
+               status = COALESCE(NULLIF(TRIM(status), ''), 'ACTIVE'),
+               tenant_bind_key = COALESCE(NULLIF(tenant_bind_key, ''), ?),
+               title = COALESCE(NULLIF(TRIM(title), ''), 'Control Center OPS diagnostics')
+           WHERE thread_id = 'cc_chat_ops'`,
+        ).run(legacyBind);
+      }
+
+      // Active USER pointer → legacy primary (idempotent).
+      const ptr = db
+        .prepare(
+          "SELECT thread_id FROM chat_active_pointers WHERE tenant_bind_key = ?",
+        )
+        .get(legacyBind);
+      if (!ptr) {
+        db.prepare(
+          `INSERT INTO chat_active_pointers (tenant_bind_key, thread_id, updated_at)
+           VALUES (?, 'cc_chat_primary', ?)`,
+        ).run(legacyBind, now);
+      }
+    },
+  },
 
 ];

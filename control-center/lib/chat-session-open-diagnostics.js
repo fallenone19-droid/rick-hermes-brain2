@@ -3,7 +3,8 @@
  *
  * When a Rick Chat session becomes active/opened, run the existing approved
  * Stage 1 acceptance probe set once (bounded), persist trusted OBSERVED
- * facts into the thread, and produce genuine ldiag_* audit evidence.
+ * facts into the server-owned OPS thread (`cc_chat_ops`), and produce genuine
+ * ldiag_* audit evidence. Never writes into the ACTIVE USER conversation.
  *
  * Does NOT: Stage 2A, writes/repairs, shell, sync, pull, merge, BOG/Decision D
  * changes, authority expansion, timers, or hourly polling.
@@ -16,10 +17,11 @@ import {
 } from "./local-diagnostics/chat.js";
 import { readDiagnosticAuditTail } from "./local-diagnostics/audit-log.js";
 import { assertTrustedDiagnosticEvidenceIds } from "./llm-provenance-guard.js";
+import { insertChatMessage } from "./rick-chat.js";
 import {
-  getOrCreatePrimaryThread,
-  insertChatMessage,
-} from "./rick-chat.js";
+  resolveCallerTenantBindKey,
+  resolveOrCreateOpsThread,
+} from "./chat-threads.js";
 
 export const CHAT_SESSION_OPEN_DIAGNOSTICS_ENABLED = true;
 
@@ -111,6 +113,7 @@ function failClosedReply(errText, kind = "ERROR") {
  *   cooldownMs?: number,
  *   sessionId?: string,
  *   chatSessionId?: string,
+ *   tenantOpts?: object,
  *   extraRoots?: string[],
  *   aliasOverrides?: Record<string, string>,
  *   auditFile?: string,
@@ -160,8 +163,12 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
     }
   }
 
-  const thread = getOrCreatePrimaryThread();
-  const threadId = opts.threadId || thread.thread_id;
+  // Decision 3: OPS thread only. Client/opts.threadId never selects USER transcript.
+  const bind = resolveCallerTenantBindKey(opts.tenantOpts || {});
+  const ops = resolveOrCreateOpsThread(bind);
+  const threadId = ops.thread_id;
+  void opts.threadId; // discarded — never USER write target
+  const opsWrite = { allowOps: true, callerBindKey: bind };
   const t0 = Date.now();
 
   try {
@@ -189,18 +196,25 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
         `UNKNOWN_IDS = ${evidenceCheck.unknownIds.join(", ").slice(0, 200)}`,
         "ERROR",
       );
-      const msg = insertChatMessage(threadId, "assistant", failReply, {
-        localDiagnostics: true,
-        sessionOpen: true,
-        sessionOpenDiagnostics: true,
-        localDiagnosticsError: true,
-        evidenceIntegrityError: true,
-        grantsAuthority: false,
-        executedSensitive: false,
-        arbitraryShell: false,
-        stage2a: false,
-        writeOrRepair: false,
-      });
+      const msg = insertChatMessage(
+        threadId,
+        "assistant",
+        failReply,
+        {
+          localDiagnostics: true,
+          sessionOpen: true,
+          sessionOpenDiagnostics: true,
+          localDiagnosticsError: true,
+          evidenceIntegrityError: true,
+          grantsAuthority: false,
+          executedSensitive: false,
+          arbitraryShell: false,
+          stage2a: false,
+          writeOrRepair: false,
+          opsThread: true,
+        },
+        opsWrite,
+      );
       recordActivity({
         kind: CHAT_SESSION_OPEN_ACTIVITY_KIND,
         summary:
@@ -208,6 +222,7 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
         status: "ERROR",
         detail: {
           threadId,
+          threadKind: "OPS",
           error: "evidence_integrity",
           unknownIds: evidenceCheck.unknownIds.slice(0, 8),
         },
@@ -227,19 +242,27 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
         arbitraryShell: false,
         grantsSensitiveAuthority: false,
         fabricated: false,
+        opsThreadId: threadId,
       };
     }
 
-    const msg = insertChatMessage(threadId, "assistant", diagAnswer, {
-      localDiagnostics: true,
-      sessionOpen: true,
-      sessionOpenDiagnostics: true,
-      grantsAuthority: false,
-      executedSensitive: false,
-      arbitraryShell: false,
-      stage2a: false,
-      writeOrRepair: false,
-    });
+    const msg = insertChatMessage(
+      threadId,
+      "assistant",
+      diagAnswer,
+      {
+        localDiagnostics: true,
+        sessionOpen: true,
+        sessionOpenDiagnostics: true,
+        grantsAuthority: false,
+        executedSensitive: false,
+        arbitraryShell: false,
+        stage2a: false,
+        writeOrRepair: false,
+        opsThread: true,
+      },
+      opsWrite,
+    );
     recordActivity({
       kind: CHAT_SESSION_OPEN_ACTIVITY_KIND,
       summary:
@@ -247,6 +270,7 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
       status: "PASS",
       detail: {
         threadId,
+        threadKind: "OPS",
         probeProof: probe.probeProof || null,
         verdictKind: probe.VERDICT_KIND || null,
       },
@@ -266,26 +290,34 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
       grantsSensitiveAuthority: false,
       fabricated: false,
       probeProof: probe.probeProof || null,
+      opsThreadId: threadId,
     };
   } catch (e) {
     const errText = e instanceof Error ? e.message : String(e);
     const failReply = failClosedReply(errText, "ERROR");
-    const msg = insertChatMessage(threadId, "assistant", failReply, {
-      localDiagnostics: true,
-      sessionOpen: true,
-      sessionOpenDiagnostics: true,
-      localDiagnosticsError: true,
-      grantsAuthority: false,
-      executedSensitive: false,
-      arbitraryShell: false,
-      stage2a: false,
-      writeOrRepair: false,
-    });
+    const msg = insertChatMessage(
+      threadId,
+      "assistant",
+      failReply,
+      {
+        localDiagnostics: true,
+        sessionOpen: true,
+        sessionOpenDiagnostics: true,
+        localDiagnosticsError: true,
+        grantsAuthority: false,
+        executedSensitive: false,
+        arbitraryShell: false,
+        stage2a: false,
+        writeOrRepair: false,
+        opsThread: true,
+      },
+      opsWrite,
+    );
     recordActivity({
       kind: CHAT_SESSION_OPEN_ACTIVITY_KIND,
       summary: "Chat session-open Stage 1 diagnostics failed closed",
       status: "ERROR",
-      detail: { threadId, error: errText.slice(0, 200) },
+      detail: { threadId, threadKind: "OPS", error: errText.slice(0, 200) },
     });
     return {
       ok: false,
@@ -302,6 +334,7 @@ export async function runChatSessionOpenDiagnostics(opts = {}) {
       arbitraryShell: false,
       grantsSensitiveAuthority: false,
       fabricated: false,
+      opsThreadId: threadId,
     };
   }
 }

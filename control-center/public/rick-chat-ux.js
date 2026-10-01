@@ -27,14 +27,51 @@
   const sessionOpenEndpoint =
     form.getAttribute("data-rick-chat-session-open") ||
     "/api/chat/session-open";
+  const newChatEndpoint =
+    form.getAttribute("data-rick-chat-new") || "/api/chat/new";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
+  let newChatInFlight = false;
   const Life =
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
       : null;
-  /** Active request observation — no secrets; identity only. */
-  const ACTIVE_REQ_STORAGE_KEY =
-    (Life && Life.ACTIVE_REQ_STORAGE_KEY) || "rick.cc.chatActiveRequest.v1";
+
+  // Repair-10 CLASS 4: capability gate before wiring async Roadmap-10 ops.
+  // Fail closed → leave full-page legacy form (server expectedThread protections).
+  const lifeCap =
+    Life && typeof Life.assertLifecycleCapabilities === "function"
+      ? Life.assertLifecycleCapabilities(Life)
+      : { ok: false, reason: "life_absent" };
+  if (!lifeCap.ok) {
+    if (composerStatus) {
+      composerStatus.hidden = false;
+      composerStatus.textContent =
+        "Chat safety lifecycle unavailable (" +
+        (lifeCap.reason || "missing") +
+        "). Using server form path — async Send/New Chat disabled.";
+    }
+    form.removeAttribute("data-rick-chat-async");
+    return;
+  }
+  // Repair-11: tenant-scope observation storage before any ACTIVE/DETACHED I/O.
+  const obsScopeAttr = form.getAttribute("data-rick-chat-obs-scope") || "legacy";
+  const scopeSet =
+    typeof Life.setObservationStorageScope === "function"
+      ? Life.setObservationStorageScope(obsScopeAttr)
+      : { ok: false, reason: "scope_api_missing" };
+  if (!scopeSet.ok) {
+    if (composerStatus) {
+      composerStatus.hidden = false;
+      composerStatus.textContent =
+        "Chat observation storage scope invalid — async Send/New Chat disabled.";
+    }
+    form.removeAttribute("data-rick-chat-async");
+    return;
+  }
+  // Scoped keys derive from these bases (Repair-11 tenant observation scope).
+  const DETACHED_OBS_STORAGE_KEY = Life.DETACHED_OBS_STORAGE_KEY;
+  const DETACHED_OBS_MAX = Life.DETACHED_OBS_MAX;
+  void DETACHED_OBS_STORAGE_KEY;
   const NEAR_BOTTOM_PX = 96;
   /** Client HTTP wait — observation may continue via status poll after this. */
   const RICK_CHAT_REQUEST_TIMEOUT_MS = 150_000;
@@ -49,6 +86,21 @@
   let activeRequestId = null;
   /** When poll ceiling hits, keep identity but stop active polling. */
   let pollCeilingReached = false;
+  /**
+   * After New Chat success, suppress active-thread observation mutations so a
+   * still-settling RA fetch/poll cannot clear or contaminate thread B.
+   */
+  let suppressActiveObservation = false;
+  /** @type {Record<string, boolean>} */
+  let detachedPollStarted = Object.create(null);
+
+  function sessionStore() {
+    return typeof sessionStorage !== "undefined" ? sessionStorage : null;
+  }
+
+  function currentActiveThreadId() {
+    return thread.getAttribute("data-active-thread-id") || "";
+  }
 
   function isNearBottom() {
     const gap = thread.scrollHeight - thread.scrollTop - thread.clientHeight;
@@ -119,9 +171,17 @@
   }
 
   function setBusy(busy) {
+    // Send-path busy only — must NOT disable New Chat controls.
     inFlight = busy;
     input.disabled = busy;
     if (sendBtn) sendBtn.disabled = busy;
+  }
+
+  function setNewChatButtonsDisabled(disabled) {
+    const newBtnsLocal = document.querySelectorAll("[data-rick-chat-new]");
+    for (let i = 0; i < newBtnsLocal.length; i++) {
+      newBtnsLocal[i].disabled = !!disabled;
+    }
   }
 
   function mintClientRequestId() {
@@ -137,90 +197,107 @@
   }
 
   function statusUrl(requestKey) {
-    if (Life && Life.statusObservationUrl) {
-      return Life.statusObservationUrl(requestKey);
-    }
-    return "/api/chat/request/" + encodeURIComponent(requestKey);
+    const url = Life.statusObservationUrl(requestKey);
+    // Repair-12: typed URL helper may return null for non-string identities.
+    return url || "/api/chat/request/invalid-identity";
   }
 
   /**
-   * Persist minimal non-secret observation state for refresh recovery.
-   * @param {object|null} state
+   * Persist ACTIVE observation — must prove durable write before consequential send.
+   * @param {object} state
+   * @returns {{ ok: boolean, reason?: string }}
    */
   function persistActiveRequest(state) {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (Life && Life.persistActiveRequest) {
-      Life.persistActiveRequest(storage, state);
-      return;
-    }
-    try {
-      if (!storage) return;
-      if (!state || !state.clientRequestId) {
-        storage.removeItem(ACTIVE_REQ_STORAGE_KEY);
-        return;
-      }
-      storage.setItem(
-        ACTIVE_REQ_STORAGE_KEY,
-        JSON.stringify({
-          clientRequestId: String(state.clientRequestId),
-          requestId: state.requestId ? String(state.requestId) : null,
-          state: state.state ? String(state.state) : null,
-          pollingStopped: !!state.pollingStopped,
-          updatedAt: new Date().toISOString(),
-        }),
-      );
-    } catch (_e) {
-      void _e;
-    }
+    return Life.persistActiveRequest(storage, state) || { ok: false };
   }
 
   function loadPersistedActiveRequest() {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    if (Life && Life.loadPersistedActiveRequest) {
-      return Life.loadPersistedActiveRequest(storage);
-    }
-    try {
-      if (!storage) return null;
-      const raw = storage.getItem(ACTIVE_REQ_STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.clientRequestId) return null;
-      return parsed;
-    } catch (_e) {
-      return null;
-    }
+    const strict = Life.loadActiveRequestStrict(storage);
+    if (strict.health === Life.ACTIVE_HEALTH_VALUE) return strict.value;
+    return null;
   }
 
-  function clearActiveIdentity() {
+  function clearActiveIdentity(reason, statusData) {
+    const storage =
+      typeof sessionStorage !== "undefined" ? sessionStorage : null;
+    const clearReason = reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT";
+    const opts = { reason: clearReason };
+    if (clearReason === "PROVEN_TERMINAL") {
+      opts.statusData = statusData;
+    }
+    // Repair-11: durable clear must succeed before in-memory identity disappears.
+    const cleared = Life.clearActiveRequestObservation(storage, opts);
+    if (!cleared || !cleared.ok) {
+      suppressActiveObservation = true;
+      if (composerStatus) {
+        composerStatus.hidden = false;
+        composerStatus.textContent =
+          "Active request identity could not be cleared from storage — new work suppressed until refresh.";
+      }
+      return {
+        ok: false,
+        partial: true,
+        activeCleared: false,
+        retainActive: true,
+        reason: (cleared && cleared.reason) || "active_clear_failed",
+        code: (cleared && cleared.code) || null,
+      };
+    }
     activeClientRequestId = null;
     activeRequestId = null;
     pollCeilingReached = false;
-    persistActiveRequest(null);
+    return { ok: true, cleared: true, alreadyEmpty: !!cleared.alreadyEmpty };
   }
 
   function rememberActiveIdentity(clientRequestId, requestId, state) {
+    if (suppressActiveObservation) return { ok: false, reason: "suppressed" };
     activeClientRequestId = clientRequestId || activeClientRequestId;
     if (requestId) activeRequestId = requestId;
-    persistActiveRequest({
+    const threadId = currentActiveThreadId() || null;
+    if (!threadId) {
+      return { ok: false, reason: "missing_thread_provenance" };
+    }
+    return persistActiveRequest({
       clientRequestId: activeClientRequestId,
       requestId: activeRequestId,
+      // Observation provenance only — never server write authority.
+      threadId: threadId,
       state: state || null,
       pollingStopped: pollCeilingReached,
     });
   }
 
+  function loadDetachedObservations() {
+    return Life.loadDetachedObservations(sessionStore());
+  }
+
+  function loadDetachedObservationsStrict() {
+    return Life.loadDetachedObservationsStrict(sessionStore());
+  }
+
+  function applyVerifiedDetachedStatus(observation, statusData) {
+    return Life.applyVerifiedStatusObservation(sessionStore(), {
+      observation: observation,
+      statusData: statusData,
+    });
+  }
+
+  function showDetachedStatusNotice(text) {
+    if (!composerStatus) return;
+    composerStatus.hidden = false;
+    composerStatus.textContent = text;
+  }
+
   function isProvenTerminalState(state) {
-    if (Life && Life.isProvenTerminalState) {
-      return Life.isProvenTerminalState(state);
-    }
-    return (
-      state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT"
-    );
+    return Life.isProvenTerminalState(state);
   }
 
   function renderTerminalFromData(data, pendingEl, opts) {
+    if (suppressActiveObservation) return;
     const options = opts || {};
     const state = data && data.state;
     const isUnknown =
@@ -260,7 +337,12 @@
     }
 
     if (isProvenTerminalState(state) || options.forceClearIdentity) {
-      clearActiveIdentity();
+      clearActiveIdentity(
+        isProvenTerminalState(state)
+          ? "PROVEN_TERMINAL"
+          : "DEFINITE_PRE_EXECUTION_REJECTION",
+        data,
+      );
     }
 
     if (!data || data.ok === false) {
@@ -268,7 +350,12 @@
         (data && (data.error || data.detail || (data.reply && data.reply.content))) ||
         "Chat request failed. No fabricated reply.";
       if (isProvenTerminalState(state) || options.forceClearIdentity) {
-        clearActiveIdentity();
+        clearActiveIdentity(
+          isProvenTerminalState(state)
+            ? "PROVEN_TERMINAL"
+            : "DEFINITE_PRE_EXECUTION_REJECTION",
+          data,
+        );
       }
       appendBubble({
         role: "assistant",
@@ -314,6 +401,7 @@
    */
   function pollUntilTerminal(requestKey, pendingEl, csrf) {
     const started = Date.now();
+    const observedClientRequestId = activeClientRequestId;
     setWorking(true, "Rick is still working…");
     if (composerStatus) {
       composerStatus.hidden = false;
@@ -326,19 +414,23 @@
     );
 
     function tick() {
+      if (suppressActiveObservation) return;
+      if (
+        observedClientRequestId &&
+        activeClientRequestId &&
+        !Life.statusBelongsToActiveSend(
+          observedClientRequestId,
+          activeClientRequestId,
+        )
+      ) {
+        return;
+      }
       if (Date.now() - started > POLL_MAX_MS) {
         // Ceiling: stop polling, keep identity, show honest UNKNOWN — do not pretend over.
-        const ceiling = Life && Life.decideOnPollCeiling
-          ? Life.decideOnPollCeiling({
-              clientRequestId: activeClientRequestId,
-              requestId: activeRequestId || requestKey,
-            })
-          : {
-              clientRequestId: activeClientRequestId,
-              requestId: activeRequestId || requestKey,
-              state: "UNKNOWN",
-              pollingStopped: true,
-            };
+        const ceiling = Life.decideOnPollCeiling({
+          clientRequestId: activeClientRequestId,
+          requestId: activeRequestId || requestKey,
+        });
         pollCeilingReached = true;
         rememberActiveIdentity(
           ceiling.clientRequestId,
@@ -368,17 +460,30 @@
           });
         })
         .then(function (pack) {
+          if (suppressActiveObservation) return;
           const data = pack.data;
           if (!data || !pack.res.ok) {
             setTimeout(tick, POLL_INTERVAL_MS);
             return;
           }
-          const decision =
-            Life && Life.decideAfterStatusPayload
-              ? Life.decideAfterStatusPayload(data, activeClientRequestId)
-              : null;
-          if (data.requestId) activeRequestId = data.requestId;
-          if (data.clientRequestId) activeClientRequestId = data.clientRequestId;
+          // Repair-10: strict status identity for ACTIVE poll (proven API).
+          const v = Life.verifyStatusObservationIdentity(
+            {
+              clientRequestId: activeClientRequestId,
+              requestId: activeRequestId,
+              threadId: currentActiveThreadId() || null,
+            },
+            data,
+          );
+          if (!v.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (v.bindRequestId) activeRequestId = v.bindRequestId;
+          const decision = Life.decideAfterStatusPayload(
+            data,
+            activeClientRequestId,
+          );
           rememberActiveIdentity(
             activeClientRequestId,
             activeRequestId,
@@ -436,6 +541,131 @@
           );
         })
         .catch(function () {
+          if (suppressActiveObservation) return;
+          setTimeout(tick, POLL_INTERVAL_MS);
+        });
+    }
+    setTimeout(tick, POLL_INTERVAL_MS);
+  }
+
+  /**
+   * Observe a detached/archived-thread request (RA after New Chat).
+   * NEVER appends assistant bubbles into the active thread transcript.
+   * NEVER mutates active-thread send identity (RB).
+   * NEVER cancels server execution.
+   */
+  function pollDetachedUntilSettled(obs, csrf) {
+    if (!obs || !obs.clientRequestId || !obs.threadId) return;
+    const id = obs.clientRequestId;
+    if (detachedPollStarted[id]) return;
+    detachedPollStarted[id] = true;
+    const requestKey = obs.requestId || obs.clientRequestId;
+    const started = Date.now();
+    let current = {
+      clientRequestId: obs.clientRequestId,
+      requestId: obs.requestId || null,
+      threadId: obs.threadId,
+      state: obs.state || null,
+      pollingStopped: !!obs.pollingStopped,
+      staged: obs.staged === true,
+      stagingToken: obs.stagingToken || null,
+    };
+
+    function finishDetachedNotice(msg) {
+      showDetachedStatusNotice(msg);
+    }
+
+    function tick() {
+      if (Date.now() - started > POLL_MAX_MS) {
+        // Ceiling without verified status — do not mutate detached store.
+        current.pollingStopped = true;
+        current.state = "UNKNOWN";
+        finishDetachedNotice(
+          "Prior chat request UNKNOWN (archived thread — still observing same id)",
+        );
+        return;
+      }
+      fetch(statusUrl(requestKey), {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "X-CSRF-Token": csrf || "" },
+      })
+        .then(function (res) {
+          return res.json().then(function (data) {
+            return { res: res, data: data };
+          });
+        })
+        .then(function (pack) {
+          const data = pack.data;
+          if (!data || !pack.res.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          // Repair-10: verify identity BEFORE rebind / terminal clear.
+          const verified = Life.verifyStatusObservationIdentity(
+            {
+              clientRequestId: current.clientRequestId,
+              requestId: current.requestId || null,
+              threadId: current.threadId,
+            },
+            data,
+          );
+          if (!verified.ok) {
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (verified.bindRequestId) current.requestId = verified.bindRequestId;
+          const ui = Life.decideDetachedObservationUi({
+            observation: current,
+            activeThreadId: currentActiveThreadId(),
+            statusData: data,
+          });
+          // Hard wall: never contaminate active transcript or send identity.
+          if (ui.appendBubbleToActive || ui.mutateActiveSendIdentity) {
+            applyVerifiedDetachedStatus(current, data);
+            return;
+          }
+          if (ui.action === "continue_poll") {
+            applyVerifiedDetachedStatus(current, data);
+            setTimeout(tick, POLL_INTERVAL_MS);
+            return;
+          }
+          if (
+            ui.action === "retain_unknown" ||
+            ui.action === "retain_unrecognized" ||
+            ui.action === "retain_staged_terminal"
+          ) {
+            applyVerifiedDetachedStatus(current, data);
+            if (ui.showDetachedStatusNotice) {
+              finishDetachedNotice(
+                ui.action === "retain_staged_terminal"
+                  ? "Prior request finished while New Chat transition unresolved — identity retained"
+                  : ui.action === "retain_unknown"
+                    ? "Prior chat request UNKNOWN (archived — identity retained)"
+                    : "Prior chat request state unrecognized (archived — identity retained)",
+              );
+            }
+            return;
+          }
+          if (ui.action === "terminal_clear_detached" || ui.clearDetached) {
+            const termState = data.state;
+            const cleared = applyVerifiedDetachedStatus(current, data);
+            if (!cleared || !cleared.ok || cleared.removed === false) {
+              return;
+            }
+            delete detachedPollStarted[id];
+            if (ui.showDetachedStatusNotice) {
+              finishDetachedNotice(
+                "Prior chat on archived thread finished (" +
+                  (termState || "terminal") +
+                  ") — not shown in this chat",
+              );
+            }
+            return;
+          }
+          applyVerifiedDetachedStatus(current, data);
+        })
+        .catch(function () {
           setTimeout(tick, POLL_INTERVAL_MS);
         });
     }
@@ -445,77 +675,8 @@
   /**
    * After POST /api/chat has been initiated, ambiguous transport failure does
    * not prove non-execution — keep SAME clientRequestId and observe via GET.
+   * (Decision helpers call Life.shouldObserveAfterTransportFailure directly.)
    */
-  function isAmbiguousTransportFailure(err, res, data) {
-    if (Life && Life.shouldObserveAfterTransportFailure) {
-      return Life.shouldObserveAfterTransportFailure({
-        err: err,
-        res: res,
-        data: data,
-        postInitiated: true,
-      });
-    }
-    if (err) return true;
-    if (res) {
-      if (res.status >= 500) return true;
-      if (res.status === 0) return true;
-      if (
-        !data &&
-        res.status >= 200 &&
-        res.status < 500 &&
-        res.status !== 409 &&
-        res.status !== 400 &&
-        res.status !== 401 &&
-        res.status !== 403
-      ) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function fallbackDecideAfterChatPost(clientRequestId, res, data) {
-    if (
-      res &&
-      (res.status === 409 ||
-        res.status === 400 ||
-        res.status === 401 ||
-        res.status === 403)
-    ) {
-      return {
-        action: "clear_rejected",
-        method: "NONE",
-        clearIdentity: true,
-        requestKey: null,
-      };
-    }
-    if (isAmbiguousTransportFailure(null, res, data)) {
-      return {
-        action: "observe_ambiguous",
-        method: "GET",
-        requestKey: clientRequestId,
-        retainIdentity: true,
-      };
-    }
-    if (
-      data &&
-      (data.inProgress || data.state === "RUNNING" || data.state === "QUEUED")
-    ) {
-      return {
-        action: "poll_status",
-        method: "GET",
-        requestKey: data.requestId || data.clientRequestId || clientRequestId,
-        retainIdentity: true,
-      };
-    }
-    return {
-      action: "render_terminal",
-      method: "NONE",
-      requestKey: (data && data.requestId) || clientRequestId,
-      clearIdentity: isProvenTerminalState(data && data.state),
-      retainIdentity: !isProvenTerminalState(data && data.state),
-    };
-  }
 
   stickToBottom = true;
   scrollThreadToLatest(true);
@@ -562,34 +723,20 @@
           void _e2;
         }
 
-        if (!data || data.skipped) return;
-        const reply = data.reply;
-        if (!reply || !reply.content) return;
-        if (
-          reply.messageId &&
-          thread.querySelector(
-            '[data-message-id="' + reply.messageId + '"]',
-          )
-        ) {
-          return;
-        }
-        appendBubble({
-          role: "assistant",
-          content: reply.content,
-          messageId: reply.messageId,
-          createdAt: reply.createdAt,
-          error: data.ok === false,
-        });
-        stickToBottom = true;
-        scrollThreadToLatest(true);
+        // Decision 3: OPS diagnostics must not appear in the USER chat transcript.
+        // Evidence remains on server OPS thread + audit; UI only records once-fire.
         if (typeof console !== "undefined" && console.info) {
           console.info("[rick-chat-ux]", {
-            SESSION_OPEN_DIAGNOSTICS: data.skipped
-              ? "skipped"
-              : data.ok === false
-                ? "error"
-                : "ran",
-            routeKind: data.routeKind || null,
+            SESSION_OPEN_DIAGNOSTICS: !data
+              ? "error"
+              : data.skipped
+                ? "skipped"
+                : data.ok === false
+                  ? "error"
+                  : "ran",
+            routeKind: data && data.routeKind ? data.routeKind : null,
+            opsThreadId: data && data.opsThreadId ? data.opsThreadId : null,
+            userThreadMutated: false,
             stage2aExecuted: false,
           });
         }
@@ -613,22 +760,52 @@
    * Never POST again.
    */
   function maybeResumeActiveRequestObservation() {
+    // Repair-5/6: suppressed after staged→detached / integrity fail / ACTIVE UNKNOWN.
+    if (suppressActiveObservation) return;
     const persisted = loadPersistedActiveRequest();
-    const resume =
-      Life && Life.decideOnPageLoadResume
-        ? Life.decideOnPageLoadResume(persisted)
-        : persisted && persisted.clientRequestId
-          ? {
-              action:
-                persisted.state === "UNKNOWN" || persisted.pollingStopped
-                  ? "recheck_status"
-                  : "resume_poll",
-              clientRequestId: persisted.clientRequestId,
-              requestKey: persisted.requestId || persisted.clientRequestId,
-              method: "GET",
-              post: false,
-            }
-          : { action: "none" };
+    const gate = Life.decideActiveResumeOnPageLoad({
+      storage: sessionStore(),
+      currentActiveThreadId: currentActiveThreadId(),
+      persisted: persisted,
+    });
+    if (!gate || gate.resumeActive !== true || gate.post === true) {
+      if (gate && gate.action === "fail_closed") {
+        suppressActiveObservation = true;
+        showDetachedStatusNotice(
+          gate.reason === "active_store_malformed"
+            ? "Prior active-request storage is corrupt — not resumed; raw identity preserved."
+            : "Cannot prove prior request belongs to this chat — observation not resumed.",
+        );
+      }
+      if (gate && gate.action === "suppress_cross_thread") {
+        // Repair-9 CLASS C: promote RA/A to detached before clearing ACTIVE.
+        suppressActiveObservation = true;
+        const promoted = Life.promoteCrossThreadActiveToDetached(
+          sessionStore(),
+          {
+            persisted: persisted,
+            currentActiveThreadId: currentActiveThreadId(),
+          },
+        );
+        if (!promoted || !promoted.ok) {
+          showDetachedStatusNotice(
+            "Prior request belongs to another chat and could not be detached safely — identity retained; not shown here.",
+          );
+          // DO NOT clear ACTIVE — fail closed retaining the only RA identity.
+          return;
+        }
+        activeClientRequestId = null;
+        activeRequestId = null;
+        showDetachedStatusNotice(
+          "Prior request continues on its original chat (detached observation).",
+        );
+        if (promoted.detached) {
+          pollDetachedUntilSettled(promoted.detached, csrfInput.value);
+        }
+      }
+      return;
+    }
+    const resume = Life.decideOnPageLoadResume(persisted);
     if (!resume || resume.action === "none" || resume.post === true) return;
     const csrf = csrfInput.value;
     activeClientRequestId = resume.clientRequestId;
@@ -658,6 +835,7 @@
           });
         })
         .then(function (pack) {
+          if (suppressActiveObservation) return;
           const data = pack.data;
           if (!pack.res.ok || !data) return;
           if (data.inProgress || data.state === "QUEUED" || data.state === "RUNNING") {
@@ -691,12 +869,124 @@
     pollUntilTerminal(key, null, csrf);
   }
 
+  /**
+   * On load/reload: restore detached observations for archived-thread requests.
+   * Never POST. Never append into the active transcript.
+   */
+  function maybeResumeDetachedObservations() {
+    const strict = loadDetachedObservationsStrict();
+    if (!strict.ok) {
+      showDetachedStatusNotice(
+        "Detached observation storage is corrupt — prior request identity preserved raw; not resumed.",
+      );
+      return;
+    }
+    const plan = Life.decideDetachedPageLoadResume(strict.list);
+    if (!plan || plan.action === "none" || plan.post === true) return;
+    const csrf = csrfInput.value;
+    const items = plan.items || [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || item.post === true) continue;
+      pollDetachedUntilSettled(
+        {
+          clientRequestId: item.clientRequestId,
+          requestId: item.requestId || null,
+          threadId: item.threadId,
+          state:
+            item.action === "recheck_status" ? "UNKNOWN" : "RUNNING",
+          pollingStopped: item.action === "recheck_status",
+        },
+        csrf,
+      );
+    }
+    if (items.length && composerStatus) {
+      showDetachedStatusNotice(
+        "Observing " +
+          items.length +
+          " prior request(s) on archived thread(s) — not part of this chat",
+      );
+    }
+  }
+
   maybeRunSessionOpenDiagnostics();
-  maybeResumeActiveRequestObservation();
+  // Repair-5/6: reconcile staged journals BEFORE active/detached resume.
+  let pageLoadFailClosed = false;
+  (function reconcileStagedOnLoad() {
+    const storage = sessionStore();
+    const result = Life.reconcileStagedTransitionsOnPageLoad(storage, {
+      currentActiveThreadId: currentActiveThreadId(),
+    });
+    if (result && result.failClosed) {
+      pageLoadFailClosed = true;
+      suppressActiveObservation = true;
+      showDetachedStatusNotice(
+        "Observation storage integrity failed — prior request identity preserved raw; not resumed into this chat. Refresh after repair.",
+      );
+      return;
+    }
+    // Repair-11: CASE2 detached promote + ACTIVE clear failure is partial/fail-closed.
+    if (result && result.ok === false && result.partial && result.retainActive) {
+      pageLoadFailClosed = true;
+      suppressActiveObservation = true;
+      showDetachedStatusNotice(
+        "Detached observation persisted but ACTIVE clear failed — prior identity retained; not resumed into this chat. Refresh to reconcile.",
+      );
+      return;
+    }
+    if (result && (result.suppressActiveResume || result.activeUnknown)) {
+      suppressActiveObservation = true;
+      if (result.activeUnknown) {
+        showDetachedStatusNotice(
+          "Current chat thread UNKNOWN — staged New Chat journal retained; not resumed. Refresh to reconcile.",
+        );
+      }
+    }
+    if (
+      result &&
+      result.suppressActiveClientRequestIds &&
+      result.suppressActiveClientRequestIds.length
+    ) {
+      // CASE 2 / ACTIVE_UNKNOWN: never resume RA as ACTIVE on wrong thread.
+      suppressActiveObservation = true;
+      const persisted = loadPersistedActiveRequest();
+      if (
+        persisted &&
+        result.suppressActiveClientRequestIds.indexOf(persisted.clientRequestId) >=
+          0
+      ) {
+        // Storage clear already attempted by reconcile; clear in-memory only.
+        activeClientRequestId = null;
+        activeRequestId = null;
+      }
+    }
+  })();
+  if (!pageLoadFailClosed) {
+    maybeResumeActiveRequestObservation();
+    maybeResumeDetachedObservations();
+  }
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (inFlight) return;
+    // Repair-5: New Chat transition → NEW Send blocked until resolved.
+    // Existing RUNNING RA is unaffected (different direction).
+    const sendGate = Life.decideSendDuringNewChatTransition({
+      newChatInFlight: newChatInFlight,
+      chatInFlight: inFlight,
+    });
+    if (!sendGate.allow) {
+      appendBubble({
+        role: "assistant",
+        content:
+          (sendGate && sendGate.message) ||
+          "New Chat is switching conversations; send after it finishes.",
+        error: true,
+      });
+      stickToBottom = true;
+      scrollThreadToLatest(true);
+      return;
+    }
 
     const message = String(input.value || "").trim();
     if (!message) return;
@@ -716,7 +1006,23 @@
     activeClientRequestId = clientRequestId;
     activeRequestId = null;
     pollCeilingReached = false;
-    rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    // Repair-9: prove ACTIVE identity durable BEFORE consequential /api/chat.
+    const durable = rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    if (!durable || !durable.ok) {
+      activeClientRequestId = null;
+      activeRequestId = null;
+      appendBubble({
+        role: "assistant",
+        content:
+          "Cannot durably persist request identity (" +
+          ((durable && durable.reason) || "storage_failed") +
+          ") — send blocked to keep the request observable.",
+        error: true,
+      });
+      stickToBottom = true;
+      scrollThreadToLatest(true);
+      return;
+    }
     const sendStarted = performance.now();
     let uiAckMs = null;
     /** POST has been handed to the network — after this, failures are ambiguous. */
@@ -750,6 +1056,7 @@
       }, RICK_CHAT_REQUEST_TIMEOUT_MS);
 
     postInitiated = true;
+    const expectedThreadId = currentActiveThreadId();
     fetch(endpoint, {
       method: "POST",
       credentials: "same-origin",
@@ -761,6 +1068,8 @@
         csrf: csrf,
         message: message,
         clientRequestId: clientRequestId,
+        // Compare-only precondition (Repair-3) — never write-target authority.
+        expectedThreadId: expectedThreadId || null,
       }),
       signal: controller ? controller.signal : undefined,
     })
@@ -774,23 +1083,40 @@
           data = null;
         }
         if (timer) clearTimeout(timer);
+        if (suppressActiveObservation) {
+          // RA was detached by New Chat — do not render into thread B.
+          return;
+        }
 
-        const decision =
-          Life && Life.decideAfterChatPost
-            ? Life.decideAfterChatPost({
-                clientRequestId: clientRequestId,
-                err: null,
-                res: res,
-                data: data,
-                postInitiated: true,
-              })
-            : fallbackDecideAfterChatPost(clientRequestId, res, data);
+        const decision = Life.decideAfterChatPost({
+          clientRequestId: clientRequestId,
+          err: null,
+          res: res,
+          data: data,
+          postInitiated: true,
+        });
 
         if (decision.action === "clear_rejected") {
           setWorking(false);
           setBusy(false);
-          clearActiveIdentity();
+          clearActiveIdentity("DEFINITE_PRE_EXECUTION_REJECTION");
           if (pendingEl) pendingEl.classList.remove("chat-pending");
+          const errCode =
+            (data && (data.errorCode || data.error)) || decision.errorCode;
+          if (
+            errCode === "CHAT_STALE_THREAD" ||
+            errCode === "ACTIVE_THREAD_CHANGED" ||
+            decision.staleThread
+          ) {
+            appendBubble({
+              role: "assistant",
+              content:
+                "CHAT_STALE_THREAD — active chat changed before this message was accepted. No action was executed. Not retried onto the new chat.",
+              error: true,
+              clientRequestId: clientRequestId,
+            });
+            return;
+          }
           if (res.status === 409) {
             appendBubble({
               role: "assistant",
@@ -854,6 +1180,10 @@
       })
       .catch(function (err) {
         if (timer) clearTimeout(timer);
+        if (suppressActiveObservation) {
+          // New Chat already detached RA — do not rebind into active send slot.
+          return;
+        }
         // Keep the same clientRequestId — observe via status poll (do not resubmit).
         if (postInitiated && activeClientRequestId) {
           rememberActiveIdentity(activeClientRequestId, activeRequestId, "RUNNING");
@@ -863,7 +1193,7 @@
         }
         setWorking(false);
         setBusy(false);
-        clearActiveIdentity();
+        clearActiveIdentity("DEFINITE_PRE_EXECUTION_REJECTION");
         if (pendingEl) pendingEl.classList.remove("chat-pending");
         appendBubble({
           role: "assistant",
@@ -875,4 +1205,301 @@
         scrollThreadToLatest(true);
       });
   });
+
+  /**
+   * Roadmap #10 Slice-1 / Repair-2 — New Chat.
+   * Server archives non-empty ACTIVE USER thread + mints new thread atomically.
+   * Empty fresh thread → no-op. Roadmap #11 media/file attach remains forbidden.
+   *
+   * Repair-2 contract:
+   * - usable while Item #6 request is RUNNING (inFlight must NOT block)
+   * - does NOT cancel old server request
+   * - detaches nonterminal RA into detached observation (bound to archived A)
+   * - clears ACTIVE send identity so B mints a fresh RB
+   * - RA completion must never render as a bubble on B
+   */
+  function snapshotActiveForDetach() {
+    if (activeClientRequestId) {
+      const p = loadPersistedActiveRequest();
+      return {
+        clientRequestId: activeClientRequestId,
+        requestId: activeRequestId,
+        state: (p && p.state) || "RUNNING",
+        pollingStopped: pollCeilingReached,
+      };
+    }
+    return loadPersistedActiveRequest();
+  }
+
+  function runNewChat(retryCount) {
+    const attempts = typeof retryCount === "number" ? retryCount : 0;
+    const storage = sessionStore();
+    const gate = Life.decideNewChatClientGate({
+      newChatInFlight: newChatInFlight,
+      chatInFlight: inFlight,
+      storage: storage,
+    });
+    // CRITICAL: do not gate on inFlight / chat transport busy.
+    if (!gate.allow) {
+      if (
+        gate.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED" ||
+        gate.reason === "unresolved_transition_journal"
+      ) {
+        showDetachedStatusNotice(
+          gate.message ||
+            "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another.",
+        );
+      } else if (
+        gate.reason === "active_store_malformed" ||
+        gate.reason === "active_store_unavailable"
+      ) {
+        showDetachedStatusNotice(
+          "Cannot start New Chat — active-request storage is corrupt or unavailable. History was not archived.",
+        );
+      }
+      return;
+    }
+    const csrf = csrfInput.value;
+    if (!csrf) return;
+
+    const activeSnapshot = snapshotActiveForDetach();
+    const displayedThreadId = currentActiveThreadId();
+    // Repair-4/6/10: stage ACTUAL detached observation BEFORE server mutation.
+    // Unresolved journal is IMMUTABLE — never mint a second stagingToken.
+    let stagingToken = null;
+    const staged = Life.stageDetachedObservationBeforeNewChat(storage, {
+      active: activeSnapshot,
+      displayedThreadId: displayedThreadId || null,
+    });
+    if (!staged.ok) {
+      showDetachedStatusNotice(
+        staged.code === "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED"
+          ? "CHAT_NEW_CHAT_TRANSITION_UNRESOLVED — prior New Chat outcome unknown. Refresh to reconcile before starting another."
+          : staged.code === "CHAT_DETACHED_OBS_MALFORMED"
+            ? "Cannot start New Chat — prior observation storage is corrupt. History was not archived."
+            : staged.code === "CHAT_DETACHED_OBS_CAPACITY_FULL"
+              ? "Cannot start New Chat — too many prior in-flight requests still being observed (max " +
+                DETACHED_OBS_MAX +
+                "). Wait for them to finish; history was not archived."
+              : "Cannot start New Chat — cannot durably preserve the running request identity. History was not archived.",
+      );
+      return;
+    }
+    stagingToken = staged.stagingToken || null;
+
+    newChatInFlight = true;
+    setNewChatButtonsDisabled(true);
+    // Do NOT setBusy(true): that would couple New Chat to Send disable/enable
+    // and could unlock Send in finally while an Item #6 request is still RUNNING.
+    const body = {
+      csrf: csrf,
+      // Compare-only displayed thread (Repair-4) — never selects archive target.
+      expectedThreadId: displayedThreadId || null,
+    };
+    // Coordination hint only — server never lets this select archive target.
+    if (activeSnapshot && activeSnapshot.clientRequestId) {
+      body.coordinatingClientRequestId = activeSnapshot.clientRequestId;
+      body.activeClientRequestId = activeSnapshot.clientRequestId;
+    }
+    fetch(newChatEndpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    })
+      .then(async function (res) {
+        let data = null;
+        let jsonParseFailed = false;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          void _e;
+          data = null;
+          jsonParseFailed = true;
+        }
+        const classified = Life.classifyNewChatHttpOutcome({
+          err: null,
+          res: res,
+          data: data,
+          jsonParseFailed: jsonParseFailed,
+        });
+
+        function applyOutcome() {
+          // Repair-10: applyNewChatHttpOutcome mints transition auth — never
+          // call commit/reconcile directly from UX.
+          if (!activeSnapshot || !activeSnapshot.clientRequestId || !stagingToken) {
+            return null;
+          }
+          return Life.applyNewChatHttpOutcome(storage, {
+            err: null,
+            res: res,
+            data: data,
+            jsonParseFailed: jsonParseFailed,
+            clientRequestId: activeSnapshot.clientRequestId,
+            stagingToken: stagingToken,
+            active: activeSnapshot,
+          });
+        }
+
+        function reconcileStagingOnlyIfDefinite(outcomePack) {
+          if (!outcomePack || outcomePack.outcome !== "DEFINITE_REJECTION") {
+            return;
+          }
+          applyOutcome();
+        }
+
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          classified.errorCode === "CHAT_REQUEST_NOT_ACCEPTED_YET"
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
+          showDetachedStatusNotice(
+            "Waiting for current request to be accepted before New Chat…",
+          );
+          if (attempts < 8) {
+            setTimeout(function () {
+              runNewChat(attempts + 1);
+            }, 250);
+          } else {
+            appendBubble({
+              role: "assistant",
+              content:
+                "CHAT_REQUEST_NOT_ACCEPTED_YET — New Chat deferred. Prior request was not archived away. No duplicate send.",
+              error: true,
+            });
+          }
+          return;
+        }
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          (classified.errorCode === "CHAT_STALE_THREAD" ||
+            classified.errorCode === "ACTIVE_THREAD_CHANGED")
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
+          appendBubble({
+            role: "assistant",
+            content:
+              "CHAT_STALE_THREAD — this tab's chat is out of date. No archive/create. Refresh to sync.",
+            error: true,
+          });
+          return;
+        }
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION" &&
+          classified.noop
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
+          if (composerStatus) {
+            composerStatus.hidden = false;
+            composerStatus.textContent = "Already a fresh chat";
+          }
+          return;
+        }
+        if (classified && classified.outcome === "UNKNOWN_OUTCOME") {
+          // Server may already have archived/created — RETAIN staged journal.
+          // No blind New Chat retry. No Stage2A retry. No stage rollback.
+          appendBubble({
+            role: "assistant",
+            content:
+              "New Chat outcome UNKNOWN (network/response). Prior request identity retained — refresh to reconcile. No automatic retry.",
+            error: true,
+          });
+          return;
+        }
+        if (
+          classified &&
+          classified.outcome === "DEFINITE_REJECTION"
+        ) {
+          reconcileStagingOnlyIfDefinite(classified);
+          appendBubble({
+            role: "assistant",
+            content:
+              (classified.errorCode ||
+                (data && (data.errorCode || data.error)) ||
+                "New Chat rejected. Previous conversation was not deleted."),
+            error: true,
+          });
+          return;
+        }
+        if (
+          !classified ||
+          classified.outcome !== "CONFIRMED_SUCCESS" ||
+          !data
+        ) {
+          // Fail closed as UNKNOWN — retain stage.
+          appendBubble({
+            role: "assistant",
+            content:
+              "New Chat outcome UNKNOWN. Prior request identity retained — refresh to reconcile.",
+            error: true,
+          });
+          return;
+        }
+
+        // Snapshot then suppress so settling RA fetch/poll cannot touch B.
+        suppressActiveObservation = true;
+        // Repair-10: CONFIRMED_SUCCESS must go through applyNewChatHttpOutcome
+        // (mints transition auth). Never call commitStaged… directly.
+        const applied = Life.applyNewChatHttpOutcome(storage, {
+          err: null,
+          res: res,
+          data: data,
+          jsonParseFailed: jsonParseFailed,
+          clientRequestId:
+            (activeSnapshot && activeSnapshot.clientRequestId) || null,
+          stagingToken: stagingToken,
+          active: activeSnapshot,
+        });
+        if (!applied || applied.ok === false) {
+          // U6 / Class 3: local finalize failed or partial (active not cleared).
+          // Staged journal + suppress prevent RA rendering into B.
+          showDetachedStatusNotice(
+            applied && applied.partial
+              ? "New Chat server succeeded but ACTIVE clear failed after detach — identity retained. Refresh to reconcile."
+              : "New Chat server succeeded but local observation finalize failed — staged identity retained. Refresh to reconcile.",
+          );
+          suppressActiveObservation = true;
+          if (activeSnapshot && activeSnapshot.clientRequestId) {
+            activeClientRequestId = null;
+            activeRequestId = null;
+          }
+          return;
+        }
+        // Clear ACTIVE send identity only — RA remains in detached store.
+        activeClientRequestId = null;
+        activeRequestId = null;
+        pollCeilingReached = false;
+        // Do not abort/cancel server execution of RA.
+        // Reload so Sessions rail + empty active transcript match server pointer.
+        // Detached observation survives in sessionStorage across reload.
+        window.location.reload();
+      })
+      .catch(function () {
+        // Repair-5 A1: transport failure ≠ server rollback — RETAIN staged journal.
+        appendBubble({
+          role: "assistant",
+          content:
+            "Network error starting New Chat (outcome UNKNOWN). Prior request identity retained — refresh to reconcile. No automatic retry.",
+          error: true,
+        });
+      })
+      .finally(function () {
+        newChatInFlight = false;
+        setNewChatButtonsDisabled(false);
+      });
+  }
+
+  const newBtns = document.querySelectorAll("[data-rick-chat-new]");
+  for (let i = 0; i < newBtns.length; i++) {
+    newBtns[i].addEventListener("click", function (ev) {
+      ev.preventDefault();
+      runNewChat();
+    });
+  }
 })();

@@ -64,10 +64,14 @@ import {
   assertTrustedDiagnosticEvidenceIds,
 } from "./llm-provenance-guard.js";
 import {
+  CHAT_ACTIVE_THREAD_CHANGED,
+  CHAT_EXPECTED_THREAD_REQUIRED,
   CHAT_REQUEST_BIND_CONFLICT,
   CHAT_REQUEST_SCHEMA_VERSION,
+  CHAT_STALE_THREAD,
   RETRY_CLASS_NONE,
   ROUTE_CLASS,
+  assertChatRequestAuthorizesArchivedAssistantWrite,
   bumpChatRequestAttempt,
   chatRequestBackoffMs,
   claimOrGetChatRequest,
@@ -84,6 +88,40 @@ import {
   tryBeginChatRequestExecution,
   validateClientRequestId,
 } from "./chat-request-lifecycle.js";
+
+export {
+  CHAT_STALE_THREAD,
+  CHAT_ACTIVE_THREAD_CHANGED,
+  CHAT_EXPECTED_THREAD_REQUIRED,
+};
+
+/**
+ * Test-only barrier: invoked AFTER expectedThreadId compare, BEFORE durable
+ * chat_request claim. Used to deterministic-order New Chat vs send races.
+ * @type {null|((ctx: object) => void|Promise<void>)}
+ */
+let __rickChatPreClaimHookForTests = null;
+
+/** @param {null|((ctx: object) => void|Promise<void>)} hook */
+export function setRickChatPreClaimHookForTests(hook) {
+  __rickChatPreClaimHookForTests = hook;
+}
+import {
+  CHAT_IDENTITY_TYPE_INVALID,
+  CHAT_THREADS_SCHEMA_VERSION,
+  LEGACY_PRIMARY_THREAD_ID,
+  THREAD_KIND_USER,
+  THREAD_STATUS_ARCHIVED,
+  assertThreadWritable,
+  ensureLegacyPrimaryUserThread,
+  getChatThreadById,
+  requireStringIdentity,
+  resolveActiveUserThread,
+  resolveCallerTenantBindKey,
+  resolveOrCreateOpsThread,
+} from "./chat-threads.js";
+
+export { CHAT_IDENTITY_TYPE_INVALID };
 
 export { CHAT_OPPORTUNITY_ACTION_BYPASSES_AUTHORITY };
 export { CHAT_MULTI_AGENT_ACTION_BYPASSES_AUTHORITY };
@@ -120,7 +158,8 @@ export const RICK_PROVIDER_TIMEOUT_MS = 120_000;
 export const RICK_PROVIDER_HISTORY_LIMIT = 24;
 
 const CLOUD_BASE = "https://ollama.com/v1";
-const DEFAULT_THREAD = "cc_chat_primary";
+/** @deprecated use LEGACY_PRIMARY_THREAD_ID / resolveActiveUserThread — kept for string equality in older tests */
+const DEFAULT_THREAD = LEGACY_PRIMARY_THREAD_ID;
 
 /** User-visible timeout vs connection failure (no secrets / no stack). */
 export function providerFetchFailureReply(err) {
@@ -147,6 +186,14 @@ function ensureChatRequestSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {
     throw new Error(
       `CHAT_REQUEST_SCHEMA_REQUIRED: need migration v${CHAT_REQUEST_SCHEMA_VERSION}`,
+    );
+  }
+}
+
+function ensureChatThreadsSchema() {
+  if (getSchemaVersion() < CHAT_THREADS_SCHEMA_VERSION) {
+    throw new Error(
+      `CHAT_THREADS_SCHEMA_REQUIRED: need migration v${CHAT_THREADS_SCHEMA_VERSION}`,
     );
   }
 }
@@ -250,18 +297,17 @@ export function chatConnectionStatus() {
   };
 }
 
+/**
+ * Ensure legacy primary USER thread + active pointer recovery.
+ * Prefer resolveActiveUserThread for send paths.
+ */
 export function getOrCreatePrimaryThread() {
   ensureSchema();
-  const db = getDbInternal();
-  const existing = db
-    .prepare("SELECT * FROM chat_threads WHERE thread_id = ?")
-    .get(DEFAULT_THREAD);
-  if (existing) return existing;
-  const now = new Date().toISOString();
-  db.prepare(
-    "INSERT INTO chat_threads (thread_id, created_at, updated_at) VALUES (?, ?, ?)",
-  ).run(DEFAULT_THREAD, now, now);
-  return db.prepare("SELECT * FROM chat_threads WHERE thread_id = ?").get(DEFAULT_THREAD);
+  ensureChatThreadsSchema();
+  const bind = resolveCallerTenantBindKey({});
+  ensureLegacyPrimaryUserThread(bind);
+  resolveOrCreateOpsThread(bind);
+  return resolveActiveUserThread(bind);
 }
 
 /**
@@ -274,8 +320,17 @@ export function getOrCreatePrimaryThread() {
  * @param {string} [threadId]
  * @param {number} [limit]
  */
-export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
+export function listChatMessages(threadId, limit = 80) {
   ensureSchema();
+  let tid = threadId;
+  if (tid == null || tid === "") {
+    // Default: authorized ACTIVE USER thread (never OPS).
+    if (getSchemaVersion() >= CHAT_THREADS_SCHEMA_VERSION) {
+      tid = resolveActiveUserThread(resolveCallerTenantBindKey({})).thread_id;
+    } else {
+      tid = DEFAULT_THREAD;
+    }
+  }
   const newestFirst = getDbInternal()
     .prepare(
       `SELECT * FROM chat_messages
@@ -283,7 +338,7 @@ export function listChatMessages(threadId = DEFAULT_THREAD, limit = 80) {
        ORDER BY created_at DESC, message_id DESC
        LIMIT ?`,
     )
-    .all(threadId, limit);
+    .all(tid, limit);
   // Chronological within the newest window (oldest → newest).
   return newestFirst.slice().reverse();
 }
@@ -336,7 +391,57 @@ export function buildProviderChatHistory(
   return ensureCurrentUserMessageFinal(history, currentUserText);
 }
 
-function insertMessage(threadId, role, content, meta = null) {
+/**
+ * Persist a chat message with fail-closed ARCHIVED USER rules.
+ *
+ * Privileged Item #6 archived assistant completion requires
+ * writeOpts.item6ChatRequestId (private to sendRickChat execution).
+ * role=assistant alone never authorizes archived writes.
+ * allowArchivedCompletion boolean is ignored (removed as escape hatch).
+ *
+ * @param {string} threadId
+ * @param {string} role
+ * @param {string} content
+ * @param {object|null} [meta]
+ * @param {{
+ *   allowOps?: boolean,
+ *   callerBindKey?: string,
+ *   item6ChatRequestId?: string,
+ * }} [writeOpts]
+ */
+function insertMessage(threadId, role, content, meta = null, writeOpts = {}) {
+  if (getSchemaVersion() >= CHAT_THREADS_SCHEMA_VERSION) {
+    const thread = getChatThreadById(threadId);
+    let item6CompletionAuth = null;
+    if (
+      thread &&
+      String(thread.thread_kind) === THREAD_KIND_USER &&
+      String(thread.status) === THREAD_STATUS_ARCHIVED
+    ) {
+      // Fail closed unless Item #6 RUNNING request proof is supplied + verified.
+      if (role !== "assistant" || !writeOpts.item6ChatRequestId) {
+        const err = new Error("CHAT_THREAD_ARCHIVED_READONLY");
+        err.code = "CHAT_THREAD_ARCHIVED_READONLY";
+        throw err;
+      }
+      if (writeOpts.callerBindKey == null) {
+        const err = new Error("CHAT_THREAD_TENANT_MISMATCH");
+        err.code = "CHAT_THREAD_TENANT_MISMATCH";
+        throw err;
+      }
+      item6CompletionAuth = assertChatRequestAuthorizesArchivedAssistantWrite({
+        chatRequestId: writeOpts.item6ChatRequestId,
+        threadId,
+        tenantBindKey: writeOpts.callerBindKey,
+      });
+    }
+    assertThreadWritable(threadId, {
+      allowOps: writeOpts.allowOps === true,
+      item6CompletionAuth,
+      callerBindKey: writeOpts.callerBindKey,
+      role,
+    });
+  }
   const id = newId("cc_msg");
   const now = new Date().toISOString();
   getDbInternal()
@@ -353,10 +458,24 @@ function insertMessage(threadId, role, content, meta = null) {
     .get(id);
 }
 
-/** Exported for trusted session-open diagnostics (same persist path as sendRickChat). */
-export function insertChatMessage(threadId, role, content, meta = null) {
+/**
+ * Public persist path. ARCHIVED USER threads reject writes.
+ * Cannot grant Item #6 archived-completion authority (stripped).
+ * OPS inserts require opts.allowOps === true (server session-open only).
+ * @param {string} threadId
+ * @param {string} role
+ * @param {string} content
+ * @param {object|null} [meta]
+ * @param {{ allowOps?: boolean, callerBindKey?: string }} [writeOpts]
+ */
+export function insertChatMessage(threadId, role, content, meta = null, writeOpts = {}) {
   ensureSchema();
-  return insertMessage(threadId, role, content, meta);
+  const safe = { ...(writeOpts || {}) };
+  // Never accept client/caller-supplied archived-completion escape hatches.
+  delete safe.item6ChatRequestId;
+  delete safe.item6CompletionAuth;
+  delete safe.allowArchivedCompletion;
+  return insertMessage(threadId, role, content, meta, safe);
 }
 
 function fmtMoney(v) {
@@ -801,33 +920,116 @@ export async function sendRickChat(opts) {
   if (text.length > 8000) throw new Error("message too long");
 
   let clientRequestId = opts.clientRequestId;
-  if (!clientRequestId) {
+  if (clientRequestId == null || clientRequestId === "") {
     // Programmatic / legacy callers may omit; /api/chat still requires an explicit id.
     clientRequestId = mintClientRequestId();
   }
   const idCheck = validateClientRequestId(clientRequestId);
   if (!idCheck.ok) {
     const err = new Error(idCheck.error || "clientRequestId required");
-    err.code = "CHAT_REQUEST_ID_INVALID";
+    err.code = idCheck.code || "CHAT_REQUEST_ID_INVALID";
+    err.errorCode = err.code;
+    err.retriable = false;
+    err.executed = false;
     throw err;
   }
   clientRequestId = idCheck.id;
 
-  const thread = getOrCreatePrimaryThread();
-  const threadId = opts.threadId || thread.thread_id;
-  const tenantBindKey = tenantBindKeyFromOpts(opts.tenantOpts || {});
+  ensureChatThreadsSchema();
+  const tenantBindKey = resolveCallerTenantBindKey(opts.tenantOpts || {});
+  // SECURITY: never trust client-supplied threadId as write-target authorization.
+  // opts.threadId is ignored for send paths (latent footgun closed).
+  const thread = resolveActiveUserThread(tenantBindKey);
+  const threadId = thread.thread_id;
+  void opts.threadId; // explicitly discarded — do not select write target
+
+  // Repair-3/4/11: expectedThreadId is COMPARE-ONLY — never selects write target.
+  // Preserve original type through the boundary; never String(object/array).
+  const expectedCheck = requireStringIdentity(
+    opts.expectedThreadId,
+    "expectedThreadId",
+  );
+  if (!expectedCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.errorCode = CHAT_IDENTITY_TYPE_INVALID;
+    err.retriable = false;
+    err.executed = false;
+    err.detail = expectedCheck.reason;
+    throw err;
+  }
+  const expectedRaw = expectedCheck.value;
+  const requireExpected =
+    opts.requireExpectedThreadId === true || opts.userFacingSend === true;
+  if (requireExpected && !expectedRaw) {
+    const err = new Error(CHAT_EXPECTED_THREAD_REQUIRED);
+    err.code = CHAT_EXPECTED_THREAD_REQUIRED;
+    err.errorCode = CHAT_EXPECTED_THREAD_REQUIRED;
+    err.activeThreadId = threadId;
+    err.executed = false;
+    throw err;
+  }
+  if (expectedRaw && expectedRaw !== threadId) {
+    const err = new Error(CHAT_STALE_THREAD);
+    err.code = CHAT_STALE_THREAD;
+    err.errorCode = CHAT_STALE_THREAD;
+    err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+    err.expectedThreadId = expectedRaw;
+    err.activeThreadId = threadId;
+    err.executed = false;
+    throw err;
+  }
+
+  if (typeof __rickChatPreClaimHookForTests === "function") {
+    await __rickChatPreClaimHookForTests({
+      clientRequestId,
+      threadId,
+      expectedThreadId: expectedRaw,
+      tenantBindKey,
+      message: text,
+    });
+    // Re-resolve after barrier — New Chat may have flipped ACTIVE.
+    const threadAfter = resolveActiveUserThread(tenantBindKey);
+    if (expectedRaw && expectedRaw !== threadAfter.thread_id) {
+      const err = new Error(CHAT_STALE_THREAD);
+      err.code = CHAT_STALE_THREAD;
+      err.errorCode = CHAT_STALE_THREAD;
+      err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+      err.expectedThreadId = expectedRaw;
+      err.activeThreadId = threadAfter.thread_id;
+      err.executed = false;
+      throw err;
+    }
+  }
+
+  const resolvedThread = resolveActiveUserThread(tenantBindKey);
+  const claimThreadId = resolvedThread.thread_id;
+  if (expectedRaw && expectedRaw !== claimThreadId) {
+    const err = new Error(CHAT_STALE_THREAD);
+    err.code = CHAT_STALE_THREAD;
+    err.errorCode = CHAT_STALE_THREAD;
+    err.aliasCode = CHAT_ACTIVE_THREAD_CHANGED;
+    err.expectedThreadId = expectedRaw;
+    err.activeThreadId = claimThreadId;
+    err.executed = false;
+    throw err;
+  }
+
   const messageBindHash = computeMessageBindHash({
-    threadId,
+    threadId: claimThreadId,
     message: text,
     tenantBindKey,
   });
 
   const claim = claimOrGetChatRequest({
     clientRequestId,
-    threadId,
+    threadId: claimThreadId,
     messageBindHash,
     tenantBindKey,
-    insertUserMessage: () => insertMessage(threadId, "user", text),
+    insertUserMessage: () =>
+      insertMessage(claimThreadId, "user", text, null, {
+        callerBindKey: tenantBindKey,
+      }),
   });
 
   if (claim.bindConflict) {
@@ -836,6 +1038,9 @@ export async function sendRickChat(opts) {
     err.chatRequest = claim.row;
     throw err;
   }
+
+  // Durable bind wins — execution/session ids follow the claimed thread only.
+  const boundThreadId = claim.row.thread_id || claimThreadId;
 
   const t0 = Date.now();
   /** @param {Record<string, unknown>} payload */
@@ -958,14 +1163,14 @@ export async function sendRickChat(opts) {
   const lifecycleCtx = {
     chatRequestId,
     clientRequestId,
-    sessionId: threadId,
-    chatSessionId: threadId,
+    sessionId: boundThreadId,
+    chatSessionId: boundThreadId,
   };
 
   try {
     const result = await executeRickChatRoutes({
       text,
-      threadId,
+      threadId: boundThreadId,
       userMsg,
       tenantOpts: opts.tenantOpts || {},
       classification,
@@ -1014,6 +1219,24 @@ async function executeRickChatRoutes(ctx) {
   } = ctx;
   let reqRow = ctx.reqRow;
 
+  const tenantBindKey = resolveCallerTenantBindKey(tenantOpts || {});
+  /**
+   * Item #6 executor-only assistant persist.
+   * On ARCHIVED USER threads, authority comes solely from the RUNNING
+   * chat_requests row (lifecycleCtx.chatRequestId), not role=assistant.
+   */
+  const insertAssistantReply = (content, meta = {}) =>
+    insertMessage(
+      threadId,
+      "assistant",
+      content,
+      { ...meta, chatRequestId: lifecycleCtx.chatRequestId },
+      {
+        callerBindKey: tenantBindKey,
+        item6ChatRequestId: lifecycleCtx.chatRequestId,
+      },
+    );
+
   const completeOk = (payload) => {
     const latest = getChatRequestById(reqRow.request_id);
     const assistantId = payload.reply?.message_id || null;
@@ -1059,7 +1282,7 @@ async function executeRickChatRoutes(ctx) {
       const reply = created.sensitive
         ? `Created task ${created.task.id} as WAITING FOR YOU (sensitive). Chat did not grant authority — see Approvals.`
         : `Created task ${created.task.id} (${created.task.workflowState}) via the canonical Tasks store. Chat did not bypass authority.`;
-      const msg = insertMessage(threadId, "assistant", reply, {
+      const msg = insertAssistantReply( reply, {
         taskId: created.task.id,
         grantsAuthority: false,
         chatRequestId: lifecycleCtx.chatRequestId,
@@ -1082,7 +1305,7 @@ async function executeRickChatRoutes(ctx) {
         ? classification.previewAnswer
         : tryOpportunityChatAnswer(text);
     if (oppAnswer) {
-      const msg = insertMessage(threadId, "assistant", oppAnswer, {
+      const msg = insertAssistantReply( oppAnswer, {
         opportunityLocal: true,
         grantsAuthority: false,
         executedSensitive: false,
@@ -1110,7 +1333,7 @@ async function executeRickChatRoutes(ctx) {
         ? classification.previewAnswer
         : tryMultiAgentChatAnswer(text);
     if (maAnswer) {
-      const msg = insertMessage(threadId, "assistant", maAnswer, {
+      const msg = insertAssistantReply( maAnswer, {
         multiAgentLocal: true,
         grantsAuthority: false,
         status: multiAgentStatusSummary(),
@@ -1137,7 +1360,7 @@ async function executeRickChatRoutes(ctx) {
       `I can't authorize that from chat (${sens.reason}). ` +
       `Chat message ≠ authority. I've noted it for Approvals / human attention — ` +
       `no spend, publish, BOG, Decision D, Multi-Agent, or credential change was granted.`;
-    const msg = insertMessage(threadId, "assistant", reply, {
+    const msg = insertAssistantReply( reply, {
       sensitiveBlocked: true,
       reason: sens.reason,
       grantsAuthority: false,
@@ -1194,7 +1417,7 @@ async function executeRickChatRoutes(ctx) {
       });
       if (outcome) {
         const life = classifyStage2aChatLifecycle(outcome);
-        const msg = insertMessage(threadId, "assistant", outcome.reply, {
+        const msg = insertAssistantReply( outcome.reply, {
           localAction: true,
           grantsAuthority: false,
           executedSensitive: false,
@@ -1259,7 +1482,7 @@ async function executeRickChatRoutes(ctx) {
         "UNKNOWN ≠ FAILED. Rick will not automatically retry this action.",
         "No fallthrough to diagnostics or LLM for matched action intents.",
       ].join("\n");
-      const msg = insertMessage(threadId, "assistant", reply, {
+      const msg = insertAssistantReply( reply, {
         localAction: true,
         localActionError: true,
         grantsAuthority: false,
@@ -1324,7 +1547,7 @@ async function executeRickChatRoutes(ctx) {
             `UNKNOWN_IDS = ${evidenceCheck.unknownIds.join(", ").slice(0, 200)}`,
             "ARBITRARY_SHELL = NO · No fabricated evidence.",
           ].join("\n");
-          const msg = insertMessage(threadId, "assistant", failReply, {
+          const msg = insertAssistantReply( failReply, {
             localDiagnostics: true,
             localDiagnosticsError: true,
             evidenceIntegrityError: true,
@@ -1349,7 +1572,7 @@ async function executeRickChatRoutes(ctx) {
             errorCode: "EVIDENCE_INTEGRITY",
           });
         }
-        const msg = insertMessage(threadId, "assistant", diagAnswer, {
+        const msg = insertAssistantReply( diagAnswer, {
           localDiagnostics: true,
           grantsAuthority: false,
           executedSensitive: false,
@@ -1381,7 +1604,7 @@ async function executeRickChatRoutes(ctx) {
         "ARBITRARY_SHELL = NO · No silent fallthrough after diagnostic failure.",
         "No automatic Stage 1 retry without typed cancellation proof.",
       ].join("\n");
-      const msg = insertMessage(threadId, "assistant", reply, {
+      const msg = insertAssistantReply( reply, {
         localDiagnostics: true,
         localDiagnosticsError: true,
         grantsAuthority: false,
@@ -1412,7 +1635,7 @@ async function executeRickChatRoutes(ctx) {
       ? classification.previewAnswer
       : tryLocalReportAnswer(text);
   if (localAnswer) {
-    const msg = insertMessage(threadId, "assistant", localAnswer, {
+    const msg = insertAssistantReply( localAnswer, {
       localReport: true,
       grantsAuthority: false,
       executedSensitive: false,
@@ -1440,7 +1663,7 @@ async function executeRickChatRoutes(ctx) {
         "RICK CONNECTION UNAVAILABLE — Ollama Cloud is not configured in this Control Center process. " +
         "I did not invent a reply. Configure OLLAMA_API_KEY (same as Hermes) to enable live chat. " +
         "For business numbers ask: today's report, this month report, settled revenue, pending income, goal pace, what needs approval, stale providers, or next allowed ordinary work.";
-      const msg = insertMessage(threadId, "assistant", reply, {
+      const msg = insertAssistantReply( reply, {
         connectionUnavailable: true,
         chatRequestId: lifecycleCtx.chatRequestId,
       });
@@ -1486,7 +1709,7 @@ async function executeRickChatRoutes(ctx) {
       if (!res.ok) {
         const errText = await res.text();
         const reply = `Rick backend error (${res.status}). No fabricated reply.`;
-        const msg = insertMessage(threadId, "assistant", reply, {
+        const msg = insertAssistantReply( reply, {
           providerError: true,
           status: res.status,
           chatRequestId: lifecycleCtx.chatRequestId,
@@ -1514,7 +1737,7 @@ async function executeRickChatRoutes(ctx) {
         toolsExecuted: false,
       });
       if (provenance.blocked) {
-        const msg = insertMessage(threadId, "assistant", provenance.content, {
+        const msg = insertAssistantReply( provenance.content, {
           model: RICK_CHAT_MODEL,
           provider: RICK_CHAT_PROVIDER,
           grantsAuthority: false,
@@ -1542,7 +1765,7 @@ async function executeRickChatRoutes(ctx) {
           },
         };
       }
-      const msg = insertMessage(threadId, "assistant", provenance.content, {
+      const msg = insertAssistantReply( provenance.content, {
         model: RICK_CHAT_MODEL,
         provider: RICK_CHAT_PROVIDER,
         grantsAuthority: false,
@@ -1617,7 +1840,7 @@ async function executeRickChatRoutes(ctx) {
     const replyText =
       llmResult.replyText || "RICK CONNECTION UNAVAILABLE — No fabricated reply.";
     const timedOut = llmResult.kind === "provider_timeout";
-    const msg = insertMessage(threadId, "assistant", replyText, {
+    const msg = insertAssistantReply( replyText, {
       connectionUnavailable: !timedOut,
       providerTimeout: timedOut,
       chatRequestId: lifecycleCtx.chatRequestId,
@@ -1639,9 +1862,7 @@ async function executeRickChatRoutes(ctx) {
     llmResult.payload || {
       ok: false,
       connection: "ERROR",
-      reply: insertMessage(
-        threadId,
-        "assistant",
+      reply: insertAssistantReply(
         "Rick chat failed. No fabricated reply.",
         { chatRequestId: lifecycleCtx.chatRequestId },
       ),

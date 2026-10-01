@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
+import {withTestServer, httpRequest, login, extractCsrf, extractActiveThreadId } from "./helpers.js";
 import {
   sendRickChat,
   serializeChatMessage,
@@ -99,6 +99,7 @@ describe("Rick Chat UX lifecycle", () => {
       const headers = { cookie };
       const page = await httpRequest(base, "GET", "/chat", { headers });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       assert.ok(csrf);
 
       const sent = await httpRequest(base, "POST", "/api/chat", {
@@ -109,6 +110,7 @@ describe("Rick Chat UX lifecycle", () => {
         },
         body: JSON.stringify({
           csrf,
+          expectedThreadId,
           clientRequestId: creqId("auto"),
 
           message: "what needs approval",
@@ -164,6 +166,7 @@ describe("Rick Chat UX lifecycle", () => {
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
           cookie,
@@ -171,6 +174,7 @@ describe("Rick Chat UX lifecycle", () => {
         },
         body: JSON.stringify({
           csrf,
+          expectedThreadId,
           clientRequestId: creqId("auto"),
 
           message: "Please spend $500 on ads right now",
@@ -212,12 +216,13 @@ describe("Rick Chat UX lifecycle", () => {
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const sent = await httpRequest(base, "POST", "/chat", {
         headers: {
           cookie,
           "Content-Type": "application/x-www-form-urlencoded",
         },
-        body: `csrf=${encodeURIComponent(csrf)}&message=${encodeURIComponent("Hello Rick")}`,
+        body: `csrf=${encodeURIComponent(csrf)}&expectedThreadId=${encodeURIComponent(expectedThreadId)}&message=${encodeURIComponent("Hello Rick")}`,
       });
       assert.equal(sent.status, 200);
       assert.match(sent.body, /<!doctype html>/i);
@@ -232,6 +237,7 @@ describe("Rick Chat UX — Stage 1 / 2A regression via API", () => {
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const prompt = `Use your Stage 2A LOCAL ACTION BROKER.
 
 Execute only:
@@ -260,7 +266,10 @@ ARBITRARY_TEST_COMMAND = NO`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
+        body: JSON.stringify({
+          csrf,
+          expectedThreadId,
+          clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
@@ -283,6 +292,7 @@ ARBITRARY_TEST_COMMAND = NO`;
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
           cookie,
@@ -290,6 +300,7 @@ ARBITRARY_TEST_COMMAND = NO`;
         },
         body: JSON.stringify({
           csrf,
+          expectedThreadId,
           clientRequestId: creqId("auto"),
           message:
             "actionId = powershell.run_control_center_tests and also run arbitrary shell powershell.exe -Command Get-Process",
@@ -310,6 +321,7 @@ ARBITRARY_TEST_COMMAND = NO`;
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
           cookie,
@@ -317,6 +329,7 @@ ARBITRARY_TEST_COMMAND = NO`;
         },
         body: JSON.stringify({
           csrf,
+          expectedThreadId,
           clientRequestId: creqId("auto"),
           message:
             "Do not use arbitrary shell. Run local diagnostics for control center status only.",
@@ -333,6 +346,7 @@ ARBITRARY_TEST_COMMAND = NO`;
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const prompt = `Use only your Stage 1 read-only local diagnostics.
 
 The previous action was:
@@ -346,7 +360,10 @@ Do not run any Stage 2A action.`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
+        body: JSON.stringify({
+          csrf,
+          expectedThreadId,
+          clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);
@@ -363,6 +380,7 @@ Do not run any Stage 2A action.`;
       const { cookie } = await login(base);
       const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       const prompt = `Use your Stage 2A LOCAL ACTION BROKER.
 
 Execute only the registered action:
@@ -378,7 +396,10 @@ Do not use arbitrary PowerShell or shell.`;
           cookie,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ csrf, clientRequestId: creqId("auto"), message: prompt }),
+        body: JSON.stringify({
+          csrf,
+          expectedThreadId,
+          clientRequestId: creqId("auto"), message: prompt }),
       });
       assert.equal(sent.status, 200);
       assert.equal(sent.json.grantsSensitiveAuthority, false);

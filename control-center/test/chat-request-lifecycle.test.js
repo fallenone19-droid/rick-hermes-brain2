@@ -8,14 +8,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import {
-  withTestServer,
+import {withTestServer,
   httpRequest,
   login,
   extractCsrf,
   tempDataDir,
-  cleanupDir,
-} from "./helpers.js";
+  cleanupDir, extractActiveThreadId } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -104,14 +102,16 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     const { cookie } = await login(base);
     const page = await httpRequest(base, "GET", "/chat", { headers: { cookie } });
     const csrf = extractCsrf(page.body);
+    const expectedThreadId = extractActiveThreadId(page.body);
     assert.ok(csrf);
-    return { cookie, csrf };
+    assert.ok(expectedThreadId, "chat page must render expectedThreadId");
+    return { cookie, csrf, expectedThreadId };
   }
 
   // ─── T1–T3 normal completion ───────────────────────────────────────────
   it("T1/T2/T3: normal chat completes once with one user + one assistant + COMPLETED", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t1");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -122,6 +122,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "what needs approval today?",
         }),
       });
@@ -138,11 +139,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T4 + T31: replay + exactly one CHAT_SEND audit ────────────────────
   it("T4/T31: duplicate same clientRequestId after COMPLETED — exactly one CHAT_SEND audit", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t4");
       const body = {
         csrf,
         clientRequestId,
+        expectedThreadId,
         message: "settled revenue this month",
       };
       const a = await httpRequest(base, "POST", "/api/chat", {
@@ -184,11 +186,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T5 concurrent exact-once ──────────────────────────────────────────
   it("T5: concurrent duplicate POST executes exactly once", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t5");
       const body = JSON.stringify({
         csrf,
         clientRequestId,
+        expectedThreadId,
         message: "goal pace for home business",
       });
       const headers = {
@@ -214,7 +217,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T6 + T32 bind conflict ────────────────────────────────────────────
   it("T6/T32: same ID + different message => CHAT_REQUEST_BIND_CONFLICT, no second user msg", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t6");
       const headers = {
         cookie,
@@ -224,7 +227,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       const msg1 = "today's report please";
       const a = await httpRequest(base, "POST", "/api/chat", {
         headers,
-        body: JSON.stringify({ csrf, clientRequestId, message: msg1 }),
+        body: JSON.stringify({
+          csrf,
+          clientRequestId,
+          expectedThreadId,
+          message: msg1,
+        }),
       });
       assert.equal(a.status, 200);
       const userId = a.json.userMessage.messageId;
@@ -233,6 +241,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "a completely different message body",
         }),
       });
@@ -245,7 +254,12 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
       );
       const c = await httpRequest(base, "POST", "/api/chat", {
         headers,
-        body: JSON.stringify({ csrf, clientRequestId, message: msg1 }),
+        body: JSON.stringify({
+          csrf,
+          clientRequestId,
+          expectedThreadId,
+          message: msg1,
+        }),
       });
       assert.equal(c.json.userMessage.messageId, userId);
     });
@@ -254,7 +268,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T7 missing id ─────────────────────────────────────────────────────
   it("T7: missing clientRequestId on /api/chat fails closed", async () => {
     await withTestServer(async ({ base }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       let sent;
       for (let i = 0; i < 3; i++) {
         try {
@@ -264,7 +278,11 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
               "content-type": "application/json",
               Accept: "application/json",
             },
-            body: JSON.stringify({ csrf, message: "hello rick" }),
+            body: JSON.stringify({
+              csrf,
+              expectedThreadId,
+              message: "hello rick",
+            }),
           });
           break;
         } catch (e) {
@@ -926,7 +944,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   // ─── T17/T18 observation-only polls ────────────────────────────────────
   it("T17/T18: ten status polls remain observation-only; no new execution", async () => {
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t17");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -937,6 +955,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "pending income summary",
         }),
       });
@@ -1118,11 +1137,15 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     assert.equal(fiveDec.retainIdentity, true);
 
     // D. page refresh with sessionStorage RUNNING — GET, no POST
-    Life.persistActiveRequest(storage, {
-      clientRequestId: id,
-      requestId: "creq_server_row_1",
-      state: "RUNNING",
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        requestId: "creq_server_row_1",
+        threadId: "cc_chat_primary",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
     const loaded = Life.loadPersistedActiveRequest(storage);
     assert.equal(loaded.clientRequestId, id);
     assert.equal(loaded.requestId, "creq_server_row_1");
@@ -1145,30 +1168,49 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     assert.equal(ceiling.mintReplacementId, false);
     assert.equal(ceiling.clientRequestId, id);
     assert.equal(ceiling.state, "UNKNOWN");
-    Life.persistActiveRequest(storage, {
-      clientRequestId: ceiling.clientRequestId,
-      requestId: ceiling.requestId,
-      state: ceiling.state,
-      pollingStopped: true,
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: ceiling.clientRequestId,
+        requestId: ceiling.requestId,
+        threadId: "cc_chat_primary",
+        state: ceiling.state,
+        pollingStopped: true,
+      }).ok,
+      true,
+    );
     assert.equal(Life.loadPersistedActiveRequest(storage).clientRequestId, id);
 
-    // F. COMPLETED clears active observation identity
-    const done = Life.decideAfterStatusPayload(
-      { state: "COMPLETED", clientRequestId: id, requestId: "creq_server_row_1" },
-      id,
-    );
+    // F. COMPLETED clears active observation identity (Repair-10: needs status proof)
+    const doneStatus = {
+      state: "COMPLETED",
+      clientRequestId: id,
+      requestId: "creq_server_row_1",
+      threadId: "cc_chat_primary",
+    };
+    const done = Life.decideAfterStatusPayload(doneStatus, id);
     assert.equal(done.clearIdentity, true);
     assert.equal(done.retainIdentity, false);
-    if (done.clearIdentity) Life.clearPersistedActiveRequest(storage);
+    if (done.clearIdentity) {
+      assert.equal(
+        Life.clearActiveRequestObservation(storage, {
+          reason: "PROVEN_TERMINAL",
+          statusData: doneStatus,
+        }).ok,
+        true,
+      );
+    }
     assert.equal(Life.loadPersistedActiveRequest(storage), null);
 
     // G. UNKNOWN retains identity, no auto retry
-    Life.persistActiveRequest(storage, {
-      clientRequestId: id,
-      requestId: "creq_server_row_1",
-      state: "RUNNING",
-    });
+    assert.equal(
+      Life.persistActiveRequest(storage, {
+        clientRequestId: id,
+        requestId: "creq_server_row_1",
+        threadId: "cc_chat_primary",
+        state: "RUNNING",
+      }).ok,
+      true,
+    );
     const unk = Life.decideAfterStatusPayload(
       { state: "UNKNOWN", unknown: true, clientRequestId: id },
       id,
@@ -1244,14 +1286,17 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
   });
 
   // ─── T29 walls / session-open / provenance / approvals / BOG / shell / tests=0 ─
-  it("T29: session-open unchanged; provenance/approvals/BOG/shell walls; tests=0 non-PASS", () => {
+  it("T29: session-open + New Chat allowed; attachments still forbidden; provenance/approvals/BOG/shell walls", () => {
     const ux = fs.readFileSync(
       path.join(ROOT, "public/rick-chat-ux.js"),
       "utf8",
     );
     assert.match(ux, /session-open/);
     assert.match(ux, /rick\.cc\.chatSessionOpenDiag\.v1/);
-    assert.doesNotMatch(ux, /New Chat|attachment|image upload/i);
+    // Roadmap #10 Slice-1: New Chat is allowed; #11 attachments remain forbidden.
+    assert.match(ux, /\/api\/chat\/new|data-rick-chat-new/);
+    assert.doesNotMatch(ux, /type=["']file["']|image upload/i);
+    assert.doesNotMatch(ux, /<input[^>]+accept=["']image/i);
 
     const life = fs.readFileSync(
       path.join(ROOT, "lib/chat-request-lifecycle.js"),
@@ -1378,7 +1423,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
     }
 
     await withTestServer(async ({ base, dataDir }) => {
-      const { cookie, csrf } = await authedCsrf(base);
+      const { cookie, csrf, expectedThreadId } = await authedCsrf(base);
       const clientRequestId = creq("t30http");
       const sent = await httpRequest(base, "POST", "/api/chat", {
         headers: {
@@ -1389,6 +1434,7 @@ describe("chat request lifecycle (Item #6) T1–T32", () => {
         body: JSON.stringify({
           csrf,
           clientRequestId,
+          expectedThreadId,
           message: "what needs approval today?",
         }),
       });

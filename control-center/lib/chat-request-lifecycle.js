@@ -58,6 +58,77 @@ const TRANSITIONS = Object.freeze({
 });
 
 export const CHAT_REQUEST_BIND_CONFLICT = "CHAT_REQUEST_BIND_CONFLICT";
+/**
+ * Compare-only expectedThreadId mismatch — ACTIVE USER moved (e.g. New Chat)
+ * before this send was durably claimed. Fail closed before claim/execution.
+ * Alias surface: ACTIVE_THREAD_CHANGED.
+ */
+export const CHAT_STALE_THREAD = "CHAT_STALE_THREAD";
+export const CHAT_ACTIVE_THREAD_CHANGED = "ACTIVE_THREAD_CHANGED";
+/**
+ * New Chat coordination: client reported a nonterminal active clientRequestId
+ * that is not yet durably accepted / not bound to the current ACTIVE USER.
+ * Retriable — do not archive/create yet; do not mint a second request.
+ */
+export const CHAT_REQUEST_NOT_ACCEPTED_YET = "CHAT_REQUEST_NOT_ACCEPTED_YET";
+/**
+ * User-facing send/New Chat omitted compare-only expectedThreadId while
+ * multi-thread schema is active. Fail closed — omission must not disable
+ * concurrency protection.
+ */
+export const CHAT_EXPECTED_THREAD_REQUIRED = "CHAT_EXPECTED_THREAD_REQUIRED";
+/**
+ * Non-empty coordinatingClientRequestId / activeClientRequestId failed
+ * validateClientRequestId. Fail closed — never treat as absent coordination.
+ */
+export const CHAT_COORDINATION_ID_INVALID = "CHAT_COORDINATION_ID_INVALID";
+/**
+ * Both coordinatingClientRequestId and activeClientRequestId supplied and
+ * disagree after trim. Fail closed — never silently pick one.
+ */
+export const CHAT_COORDINATION_ID_CONFLICT = "CHAT_COORDINATION_ID_CONFLICT";
+/**
+ * Request/thread/tenant identities must be primitive strings — never
+ * String(object/array/boxed). Repair-11/12 whole-class identity boundary.
+ */
+export const CHAT_IDENTITY_TYPE_INVALID = "CHAT_IDENTITY_TYPE_INVALID";
+
+/**
+ * Required primitive-string identity. Rejects null/empty/object/array/boxed.
+ * @param {unknown} raw
+ * @param {string} fieldName
+ * @returns {{ ok: true, value: string } | { ok: false, code: string, reason: string }}
+ */
+export function requirePrimitiveStringIdentity(raw, fieldName) {
+  // typeof null === "object"; boxed String is also "object" — both fail closed.
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      code: CHAT_IDENTITY_TYPE_INVALID,
+      reason: `${fieldName}_not_string`,
+    };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      code: CHAT_IDENTITY_TYPE_INVALID,
+      reason: `${fieldName}_empty`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+/** WeakSet of minted Item #6 archived-completion proofs (cannot forge by shape). */
+const _mintedItem6ArchivedCompletionProofs = new WeakSet();
+
+/**
+ * @param {object|null|undefined} proof
+ * @returns {boolean}
+ */
+export function isMintedItem6ArchivedCompletionProof(proof) {
+  return !!(proof && typeof proof === "object" && _mintedItem6ArchivedCompletionProofs.has(proof));
+}
 
 function ensureLifecycleSchema() {
   if (getSchemaVersion() < CHAT_REQUEST_SCHEMA_VERSION) {
@@ -68,17 +139,50 @@ function ensureLifecycleSchema() {
 }
 
 /**
+ * Typed clientRequestId validator — never String(object/array).
+ * Type failures use CHAT_IDENTITY_TYPE_INVALID; shape failures use
+ * CHAT_REQUEST_ID_INVALID.
+ *
  * @param {unknown} raw
- * @returns {{ ok: true, id: string } | { ok: false, error: string }}
+ * @returns {{ ok: true, id: string } | { ok: false, error: string, code: string }}
  */
 export function validateClientRequestId(raw) {
-  const id = String(raw ?? "").trim();
-  if (!id) return { ok: false, error: "clientRequestId required" };
+  if (raw == null || raw === "") {
+    return {
+      ok: false,
+      error: "clientRequestId required",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
+  }
+  // Repair-11: preserve original type — never coerce objects/arrays via String().
+  if (typeof raw !== "string") {
+    return {
+      ok: false,
+      error: "clientRequestId not string",
+      code: "CHAT_IDENTITY_TYPE_INVALID",
+    };
+  }
+  const id = raw.trim();
+  if (!id) {
+    return {
+      ok: false,
+      error: "clientRequestId required",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
+  }
   if (id.length < CLIENT_REQUEST_ID_MIN_LEN || id.length > CLIENT_REQUEST_ID_MAX_LEN) {
-    return { ok: false, error: "clientRequestId length invalid" };
+    return {
+      ok: false,
+      error: "clientRequestId length invalid",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
   }
   if (!CLIENT_REQUEST_ID_RE.test(id)) {
-    return { ok: false, error: "clientRequestId format invalid" };
+    return {
+      ok: false,
+      error: "clientRequestId format invalid",
+      code: "CHAT_REQUEST_ID_INVALID",
+    };
   }
   return { ok: true, id };
 }
@@ -158,9 +262,11 @@ export function assertValidChatRequestTransition(from, to) {
  */
 export function getChatRequestById(requestId) {
   ensureLifecycleSchema();
+  // Repair-12: never String()-coerce lookup identities.
+  if (typeof requestId !== "string" || !requestId) return null;
   return getDbInternal()
     .prepare("SELECT * FROM chat_requests WHERE request_id = ?")
-    .get(String(requestId));
+    .get(requestId);
 }
 
 /**
@@ -168,9 +274,10 @@ export function getChatRequestById(requestId) {
  */
 export function getChatRequestByClientId(clientRequestId) {
   ensureLifecycleSchema();
+  if (typeof clientRequestId !== "string" || !clientRequestId) return null;
   return getDbInternal()
     .prepare("SELECT * FROM chat_requests WHERE client_request_id = ?")
-    .get(String(clientRequestId));
+    .get(clientRequestId);
 }
 
 /**
@@ -390,6 +497,97 @@ export function tryBeginChatRequestExecution(row) {
   }
 }
 
+/** Error: archived assistant write without a RUNNING Item #6 request proof. */
+export const CHAT_REQUEST_NOT_IN_FLIGHT = "CHAT_REQUEST_NOT_IN_FLIGHT";
+export const CHAT_REQUEST_THREAD_MISMATCH = "CHAT_REQUEST_THREAD_MISMATCH";
+export const CHAT_REQUEST_NOT_FOUND = "CHAT_REQUEST_NOT_FOUND";
+
+/**
+ * Narrow authority proof for appending an assistant completion to an ARCHIVED
+ * USER thread. Requires a durable Item #6 chat_requests row that is already
+ * RUNNING on that exact thread + tenant bind. Role=assistant alone is never enough.
+ *
+ * @param {{
+ *   chatRequestId: string,
+ *   threadId: string,
+ *   tenantBindKey: string,
+ * }} opts
+ * @returns {{
+ *   kind: 'ITEM6_ARCHIVED_COMPLETION',
+ *   chatRequestId: string,
+ *   clientRequestId: string,
+ *   threadId: string,
+ *   tenantBindKey: string,
+ *   state: string,
+ * }}
+ */
+export function assertChatRequestAuthorizesArchivedAssistantWrite(opts) {
+  ensureLifecycleSchema();
+  // Repair-12: typed identities BEFORE lookup — never String(object/array).
+  const idCheck = requirePrimitiveStringIdentity(
+    opts && opts.chatRequestId,
+    "chatRequestId",
+  );
+  const thrCheck = requirePrimitiveStringIdentity(
+    opts && opts.threadId,
+    "threadId",
+  );
+  const tenCheck = requirePrimitiveStringIdentity(
+    opts && opts.tenantBindKey,
+    "tenantBindKey",
+  );
+  if (!idCheck.ok || !thrCheck.ok || !tenCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.errorCode = CHAT_IDENTITY_TYPE_INVALID;
+    err.retriable = false;
+    err.executed = false;
+    err.detail =
+      (!idCheck.ok && idCheck.reason) ||
+      (!thrCheck.ok && thrCheck.reason) ||
+      tenCheck.reason;
+    throw err;
+  }
+  const chatRequestId = idCheck.value;
+  const threadId = thrCheck.value;
+  const tenantBindKey = tenCheck.value;
+  const row = getChatRequestById(chatRequestId);
+  if (!row) {
+    const err = new Error(CHAT_REQUEST_NOT_FOUND);
+    err.code = CHAT_REQUEST_NOT_FOUND;
+    throw err;
+  }
+  if (typeof row.thread_id !== "string" || row.thread_id !== threadId) {
+    const err = new Error(CHAT_REQUEST_THREAD_MISMATCH);
+    err.code = CHAT_REQUEST_THREAD_MISMATCH;
+    throw err;
+  }
+  const rowTenant =
+    row.tenant_bind_key == null ? "" : String(row.tenant_bind_key);
+  if (rowTenant !== tenantBindKey) {
+    const err = new Error("CHAT_THREAD_TENANT_MISMATCH");
+    err.code = "CHAT_THREAD_TENANT_MISMATCH";
+    throw err;
+  }
+  // Only the in-flight executor may append. COMPLETED/FAILED/UNKNOWN/QUEUED ≠ authority
+  // to invent a new archived write (idempotent replay uses observer read, not insert).
+  if (row.state !== "RUNNING") {
+    const err = new Error(CHAT_REQUEST_NOT_IN_FLIGHT);
+    err.code = CHAT_REQUEST_NOT_IN_FLIGHT;
+    throw err;
+  }
+  const proof = Object.freeze({
+    kind: "ITEM6_ARCHIVED_COMPLETION",
+    chatRequestId: row.request_id,
+    clientRequestId: row.client_request_id,
+    threadId: row.thread_id,
+    tenantBindKey: rowTenant,
+    state: row.state,
+  });
+  _mintedItem6ArchivedCompletionProofs.add(proof);
+  return proof;
+}
+
 /**
  * Increment attempt for an in-request read-only retry (stays RUNNING).
  * @param {object} row
@@ -473,9 +671,15 @@ export function mayWriteChatSendCompletionAudit(result) {
  */
 export function authorizeChatRequestObservation(row, callerTenantBindKey) {
   if (!row) return { ok: false, code: "CHAT_REQUEST_NOT_FOUND" };
-  const stored = String(row.tenant_bind_key ?? "");
-  const caller = String(callerTenantBindKey ?? "");
-  if (stored !== caller) {
+  // Repair-13: observation tenant identity is primitive-string only.
+  // Arrays/objects/boxed never authorize via String() coercion.
+  if (typeof callerTenantBindKey !== "string") {
+    return { ok: false, code: CHAT_IDENTITY_TYPE_INVALID };
+  }
+  if (typeof row.tenant_bind_key !== "string") {
+    return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
+  }
+  if (row.tenant_bind_key !== callerTenantBindKey) {
     return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
   }
   return { ok: true };

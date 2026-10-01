@@ -152,9 +152,17 @@ function businessSubnav(active) {
 export function chatWithRickPageHtml(opts = {}) {
   const snap = loadDevelopmentSnapshot();
   const conn = chatConnectionStatus();
-  const messages = listChatMessages();
+  const activeThreadId = opts.activeThreadId || null;
+  const messages = listChatMessages(activeThreadId || undefined);
   const flash = opts.flash ? `<div class="banner">${escapeHtml(opts.flash)}</div>` : "";
   const csrf = opts.csrf || "";
+  const sessions = Array.isArray(opts.sessions) ? opts.sessions : [];
+  const isolationMode = opts.tenantIsolationMode || "LEGACY_SHARED_UNSCOPED";
+  const observationStorageScope =
+    typeof opts.observationStorageScope === "string" &&
+    opts.observationStorageScope
+      ? opts.observationStorageScope
+      : "legacy";
   const bubbles = messages.length
     ? messages
         .map(
@@ -163,6 +171,37 @@ export function chatWithRickPageHtml(opts = {}) {
         )
         .join("")
     : `<div class="chat-bubble hint" data-chat-hint="1">Ask Rick anything ordinary — chat never grants spend/publish/BOG/Decision D. This is the main command console.</div>`;
+
+  const activeSessions = sessions.filter((s) => s.status === "ACTIVE");
+  const archivedSessions = sessions.filter((s) => s.status === "ARCHIVED");
+  const sessionItem = (s) => {
+    const title = escapeHtml(s.title || "Untitled chat");
+    const snippet = escapeHtml(s.snippet || "");
+    const status = escapeHtml(s.status || "");
+    const writable = s.writable === true;
+    const cls = writable
+      ? "chat-session-item chat-session-active"
+      : "chat-session-item chat-session-archived";
+    const badge = writable
+      ? `<span class="badge ok">ACTIVE</span>`
+      : `<span class="badge">ARCHIVED · read-only</span>`;
+    // Slice-1: archived listed but not writable; full open/search is Slice-2.
+    return `<li class="${cls}" data-thread-id="${escapeHtml(s.threadId)}" data-status="${status}" data-writable="${writable ? "1" : "0"}">
+      <div class="chat-session-title">${title}</div>
+      ${snippet ? `<div class="note chat-session-snippet">${snippet}</div>` : ""}
+      <div class="chat-session-meta">${badge}</div>
+    </li>`;
+  };
+  const sessionsHtml = sessions.length
+    ? `<ul class="chat-session-list" data-rick-chat-sessions="1">
+        ${activeSessions.map(sessionItem).join("")}
+        ${
+          archivedSessions.length
+            ? `<li class="note chat-session-group">Archived</li>${archivedSessions.map(sessionItem).join("")}`
+            : ""
+        }
+      </ul>`
+    : `<p class="empty-state">No saved USER sessions yet</p>`;
 
   const recentTasks = listManagedTasks({})
     .filter((t) =>
@@ -208,6 +247,7 @@ export function chatWithRickPageHtml(opts = {}) {
       <span class="badge ${conn.status === "READY" ? "ok" : "warn"}">${escapeHtml(conn.status)}</span>
       <span class="badge">${escapeHtml(String(snap.controller?.phase || "Idle"))}</span>
       <span class="badge">NS Off / merge PARKED_HUMAN</span>
+      <button type="button" class="secondary" id="rick-chat-new-btn" data-rick-chat-new="1">New Chat</button>
     </div>
   </header>
   ${
@@ -219,13 +259,14 @@ export function chatWithRickPageHtml(opts = {}) {
     <aside class="chat-history" aria-label="Sessions">
       <section class="dash-card">
         <h2>Sessions</h2>
-        <p class="empty-state">Current session</p>
-        <p class="note">Saved session history: NO DATA</p>
+        <p class="note">USER conversations only · OPS diagnostics hidden · isolation ${escapeHtml(isolationMode)}</p>
+        ${sessionsHtml}
+        <p class="note">Archived threads are read-only. New Chat never deletes history.</p>
         <p class="card-actions"><a href="/activity">Rick Activity</a></p>
       </section>
     </aside>
     <div class="chat-layout">
-      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" tabindex="-1">${bubbles}</div>
+      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" data-active-thread-id="${escapeHtml(activeThreadId || "")}" tabindex="-1">${bubbles}</div>
       <div
         class="chat-working"
         id="chat-working"
@@ -245,12 +286,16 @@ export function chatWithRickPageHtml(opts = {}) {
         data-rick-chat-async="1"
         data-rick-chat-endpoint="/api/chat"
         data-rick-chat-session-open="/api/chat/session-open"
+        data-rick-chat-new="/api/chat/new"
+        data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
       >
         <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>
+        <input type="hidden" name="expectedThreadId" id="rick-chat-expected-thread" value="${escapeHtml(activeThreadId || "")}" data-rick-chat-expected-thread="1"/>
         <label class="sr-only" for="chat-input">Message</label>
         <textarea id="chat-input" name="message" rows="3" required maxlength="8000" placeholder="Command Rick…" autocomplete="off"></textarea>
         <div class="chat-composer-actions">
           <button class="primary" type="submit" id="chat-send-btn">Send</button>
+          <button type="button" class="secondary" id="rick-chat-new-btn-composer" data-rick-chat-new="1">New Chat</button>
           <span class="chat-composer-status note" id="chat-composer-status" hidden></span>
         </div>
       </form>

@@ -41,7 +41,7 @@ import {
 } from "../lib/local-diagnostics/audit-log.js";
 import { buildPathConfig } from "../lib/local-diagnostics/index.js";
 import { resetConcurrencyForTests } from "../lib/local-diagnostics/limits.js";
-import { withTestServer, httpRequest, login, extractCsrf } from "./helpers.js";
+import {withTestServer, httpRequest, login, extractCsrf, extractActiveThreadId } from "./helpers.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "../lib/bog-gate-state.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -189,12 +189,28 @@ describe("Chat session-open Stage 1 auto-probe", () => {
     assert.match(result.reply.content, /OBSERVED CANONICAL_HEAD/);
     assert.match(result.reply.content, new RegExp(head.slice(0, 7), "i"));
     assert.match(result.reply.content, /OBSERVED WORKTREE_STATE|WORKTREE_STATE/);
-    const msgs = listChatMessages();
-    assert.ok(msgs.some((m) => m.role === "assistant" && /OBSERVED/.test(m.content)));
-    const meta = JSON.parse(msgs[msgs.length - 1].meta_json);
+    // Decision 3: diagnostics land on OPS thread, not ACTIVE USER transcript.
+    const opsId = result.opsThreadId || "cc_chat_ops";
+    const opsMsgs = listChatMessages(opsId);
+    assert.ok(
+      opsMsgs.some((m) => m.role === "assistant" && /OBSERVED/.test(m.content)),
+    );
+    const meta = JSON.parse(opsMsgs[opsMsgs.length - 1].meta_json);
     assert.equal(meta.sessionOpenDiagnostics, true);
     assert.equal(meta.localDiagnostics, true);
     assert.equal(meta.grantsAuthority, false);
+    const userMsgs = listChatMessages();
+    assert.equal(
+      userMsgs.filter((m) => {
+        try {
+          return JSON.parse(m.meta_json || "{}").sessionOpenDiagnostics;
+        } catch {
+          return false;
+        }
+      }).length,
+      0,
+      "session-open must not write into ACTIVE USER thread",
+    );
   });
 
   it("C: genuine ldiag_* evidence via audit path", async () => {
@@ -446,6 +462,7 @@ describe("Chat session-open API + UX wiring", () => {
       assert.equal(page.status, 200);
       assert.match(page.body, /data-rick-chat-session-open="\/api\/chat\/session-open"/);
       const csrf = extractCsrf(page.body);
+      const expectedThreadId = extractActiveThreadId(page.body);
       assert.ok(csrf);
 
       // GET /chat alone must not have inserted session-open diagnostics.
@@ -504,6 +521,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf2,
+          expectedThreadId,
           clientRequestId: creqId("ord"),
           message: "what needs approval",
         }),
@@ -523,6 +541,7 @@ describe("Chat session-open API + UX wiring", () => {
         },
         body: JSON.stringify({
           csrf: csrf3,
+          expectedThreadId,
           clientRequestId: creqId("diag"),
           message:
             "Use only your Stage 1 read-only local diagnostics. Report HEAD. Do not repair.",
