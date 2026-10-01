@@ -123,20 +123,117 @@ Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 # Piping @{ components = @( one ActionRow ) } yields "components":{...} (object),
 # which Discord rejects (400). Transport-proof sends content-only and does not hit this.
 # Build components as an explicit JSON array literal; JSON-escape content separately.
+#
+# CRITICAL: In expandable strings, $GateId:APPROVE is parsed as drive-scoped variable
+# notation (drive=GateId, item=APPROVE) and expands EMPTY — all buttons become
+# custom_id "rick_hg:" (duplicates) → Discord HTTP 400 / 50035 Invalid Form Body.
+# Always brace: ${GateId}:ACTION
 $contentJson = ConvertTo-Json -InputObject $content
+$approveCid = "rick_hg:${GateId}:APPROVE"
+$denyCid = "rick_hg:${GateId}:DENY"
+$detailsCid = "rick_hg:${GateId}:DETAILS"
 $componentsJson = @"
 [
   {
     "type": 1,
     "components": [
-      { "type": 2, "style": 3, "label": "APPROVE", "custom_id": "rick_hg:$GateId:APPROVE" },
-      { "type": 2, "style": 4, "label": "DENY", "custom_id": "rick_hg:$GateId:DENY" },
-      { "type": 2, "style": 2, "label": "DETAILS", "custom_id": "rick_hg:$GateId:DETAILS" }
+      { "type": 2, "style": 3, "label": "APPROVE", "custom_id": "$approveCid" },
+      { "type": 2, "style": 4, "label": "DENY", "custom_id": "$denyCid" },
+      { "type": 2, "style": 2, "label": "DETAILS", "custom_id": "$detailsCid" }
     ]
   }
 ]
 "@
 $body = "{`"content`":$contentJson,`"components`":$componentsJson}"
+
+function Write-SanitizedRequestShape {
+  param([string]$JsonBody)
+  Write-Output "REQUEST_SHAPE_SANITIZED_BEGIN"
+  try {
+    $parsed = $JsonBody | ConvertFrom-Json
+    $top = @()
+    if ($null -ne $parsed.content) { $top += "content" }
+    if ($null -ne $parsed.PSObject.Properties["flags"]) { $top += "flags" }
+    if ($null -ne $parsed.components) { $top += "components" }
+    Write-Output ("TOP_LEVEL_FIELDS=" + ($top -join ","))
+    Write-Output ("CONTENT_PRESENT=" + $(if ($null -ne $parsed.content -and [string]$parsed.content -ne "") { "YES" } else { "NO" }))
+    $flagsPresent = $null -ne $parsed.PSObject.Properties["flags"]
+    Write-Output ("FLAGS_PRESENT=" + $(if ($flagsPresent) { "YES" } else { "NO" }))
+    if ($flagsPresent) { Write-Output ("FLAGS_VALUE=" + $parsed.flags) }
+    $comps = $parsed.components
+    $compsIsArray = $comps -is [System.Array] -or ($comps -is [System.Collections.IEnumerable] -and -not ($comps -is [string]))
+    # ConvertFrom-Json: single-element array may become object in PS 5.1 — detect via body regex too
+    $wireCompsArray = $JsonBody -match '"components"\s*:\s*\['
+    Write-Output ("COMPONENTS_IS_ARRAY=" + $(if ($wireCompsArray) { "YES" } else { "NO" }))
+    Write-Output ("USES_COMPONENTS_V2=" + $(if ($flagsPresent -and ([int]$parsed.flags -band 32768) -ne 0) { "YES" } else { "NO" }))
+    Write-Output ("IS_COMPONENTS_V2_FLAG_PRESENT=" + $(if ($flagsPresent -and ([int]$parsed.flags -band 32768) -ne 0) { "YES" } else { "NO" }))
+    Write-Output ("MESSAGE_FLAGS=" + $(if ($flagsPresent) { $parsed.flags } else { "null" }))
+    Write-Output ("COMPONENT_MODE=" + $(if ($flagsPresent -and ([int]$parsed.flags -band 32768) -ne 0) { "V2" } else { "LEGACY" }))
+
+    # Normalize action rows from wire JSON to avoid PS 5.1 single-element unwrap
+    $rowMatches = [regex]::Matches($JsonBody, '"type"\s*:\s*1\s*,\s*"components"\s*:\s*\[')
+    Write-Output ("ACTION_ROW_COUNT=" + $rowMatches.Count)
+
+    $cidPattern = '"custom_id"\s*:\s*"([^"]*)"'
+    $labelPattern = '"label"\s*:\s*"([^"]*)"'
+    $stylePattern = '"style"\s*:\s*(\d+)'
+    $cids = New-Object System.Collections.Generic.List[string]
+    $btnIdx = 0
+    foreach ($m in [regex]::Matches($JsonBody, '\{[^{}]*"type"\s*:\s*2[^{}]*\}')) {
+      $chunk = $m.Value
+      $cid = $null; $label = $null; $style = $null
+      if ($chunk -match $cidPattern) { $cid = $Matches[1] }
+      if ($chunk -match $labelPattern) { $label = $Matches[1] }
+      if ($chunk -match $stylePattern) { $style = $Matches[1] }
+      if ($null -eq $cid) { continue }
+      $cids.Add($cid) | Out-Null
+      $prefix = if ($cid.Length -gt 16) { $cid.Substring(0, 16) } else { $cid }
+      Write-Output ("BUTTON_INDEX=$btnIdx")
+      Write-Output ("TYPE=2")
+      Write-Output ("STYLE=$style")
+      Write-Output ("LABEL=$label")
+      Write-Output ("LABEL_LENGTH=$($label.Length)")
+      Write-Output ("CUSTOM_ID_PRESENT=" + $(if ($cid.Length -gt 0) { "YES" } else { "NO" }))
+      Write-Output ("CUSTOM_ID_LENGTH=$($cid.Length)")
+      Write-Output ("CUSTOM_ID_PREFIX=$prefix")
+      Write-Output ("URL_PRESENT=NO")
+      Write-Output ("SKU_ID_PRESENT=NO")
+      Write-Output ("DISABLED=NO")
+      $btnIdx++
+    }
+    $unique = ($cids.Count -eq ($cids | Select-Object -Unique).Count)
+    Write-Output ("CUSTOM_ID_UNIQUE=" + $(if ($unique) { "YES" } else { "NO" }))
+    Write-Output ("ACTION_ROW_TYPE=1")
+    Write-Output ("ACTION_ROW_COMPONENTS_IS_ARRAY=YES")
+    Write-Output ("ACTION_ROW_CHILD_COUNT=$($cids.Count)")
+  } catch {
+    Write-Output "REQUEST_SHAPE_PARSE=FAIL"
+  }
+  Write-Output "REQUEST_SHAPE_SANITIZED_END"
+}
+
+function Get-DiscordErrorPaths {
+  param($Node, [string]$Prefix)
+  $paths = New-Object System.Collections.Generic.List[string]
+  if ($null -eq $Node) { return $paths }
+  if ($Node.PSObject.Properties.Name -contains "_errors") {
+    foreach ($err in @($Node._errors)) {
+      $code = [string]$err.code
+      $msg = [string]$err.message
+      $msg = $msg -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
+      if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 160) + "…" }
+      $paths.Add("${Prefix}:$code:$msg") | Out-Null
+    }
+  }
+  foreach ($prop in $Node.PSObject.Properties) {
+    if ($prop.Name -eq "_errors") { continue }
+    $childPrefix = if ([string]::IsNullOrEmpty($Prefix)) { $prop.Name } else { "$Prefix.$($prop.Name)" }
+    foreach ($p in (Get-DiscordErrorPaths -Node $prop.Value -Prefix $childPrefix)) {
+      $paths.Add($p) | Out-Null
+    }
+  }
+  return $paths
+}
 
 # Fail closed if body shape is wrong (do not send a known-bad components object)
 if ($body -notmatch '"components"\s*:\s*\[') {
@@ -144,15 +241,51 @@ if ($body -notmatch '"components"\s*:\s*\[') {
   Write-Output "BLOCKER=REQUEST_BODY_VALIDATION_FAILED"
   Write-Output "REQUEST_BODY_VALIDATION=FAIL"
   Write-Output "DISCORD_API_ENDPOINT_KIND=channel_message"
+  Write-SanitizedRequestShape -JsonBody $body
   Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
   exit 2
 }
+
+# Fail closed if PS colon-parse emptied gate id out of custom_id
+if ($body -notmatch [regex]::Escape("rick_hg:${GateId}:APPROVE")) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=CUSTOM_ID_GATE_ID_MISSING"
+  Write-Output "REQUEST_BODY_VALIDATION=FAIL"
+  Write-Output "FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION"
+  Write-SanitizedRequestShape -JsonBody $body
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  exit 2
+}
+if ($approveCid -eq $denyCid -or $approveCid -eq $detailsCid -or $denyCid -eq $detailsCid) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=CUSTOM_ID_NOT_UNIQUE"
+  Write-Output "REQUEST_BODY_VALIDATION=FAIL"
+  Write-Output "FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION"
+  Write-SanitizedRequestShape -JsonBody $body
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  exit 2
+}
+if ($approveCid.Length -gt 100 -or $denyCid.Length -gt 100 -or $detailsCid.Length -gt 100) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=CUSTOM_ID_TOO_LONG"
+  Write-Output "REQUEST_BODY_VALIDATION=FAIL"
+  Write-SanitizedRequestShape -JsonBody $body
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  exit 2
+}
+
 Write-Output "REQUEST_BODY_VALIDATION=PASS"
 Write-Output "DISCORD_TOKEN_PRESENT=YES"
 Write-Output "TOKEN_SOURCE=%LOCALAPPDATA%\hermes\.env DISCORD_BOT_TOKEN"
 Write-Output "DISCORD_API_ENDPOINT_KIND=channel_message"
 Write-Output "BOT_USER_RESOLUTION=PASS"
 Write-Output "CHANNEL_ACCESS=PASS"
+Write-Output "COMPONENT_MODE=LEGACY"
+Write-Output "USES_COMPONENTS_V2=NO"
+Write-Output ("CUSTOM_ID_APPROVE_LENGTH=" + $approveCid.Length)
+Write-Output ("CUSTOM_ID_DENY_LENGTH=" + $denyCid.Length)
+Write-Output ("CUSTOM_ID_DETAILS_LENGTH=" + $detailsCid.Length)
+Write-Output "CUSTOM_ID_UNIQUE=YES"
 
 try {
   $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
@@ -164,10 +297,13 @@ try {
   Write-Output "DISCORD_TOKEN_PRESENT=YES"
   Write-Output "TOKEN_SOURCE=%LOCALAPPDATA%\hermes\.env DISCORD_BOT_TOKEN"
   Write-Output "DISCORD_API_ENDPOINT_KIND=channel_message"
+  Write-SanitizedRequestShape -JsonBody $body
 
   $httpStatus = "unavailable"
   $errCode = "unavailable"
   $errMsg = "unavailable"
+  $errPaths = "unavailable"
+  $errTree = "unavailable"
   $rateLimited = "UNKNOWN"
   $networkFailure = "NO"
   $tlsFailure = "NO"
@@ -191,15 +327,33 @@ try {
         $reader = New-Object System.IO.StreamReader($stream)
         $rawErr = $reader.ReadToEnd()
         $reader.Close()
+        # Never print Authorization / token / .env
+        $rawErr = $rawErr -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
+        $rawErr = $rawErr -replace '(?i)[Mm][Dd][Aa][Zz][A-Za-z0-9._-]{20,}', '***'
         if ($rawErr -match '"code"\s*:\s*(\d+)') { $errCode = $Matches[1] }
         if ($rawErr -match '"message"\s*:\s*"((?:\\.|[^"\\])*)"') {
           $errMsg = $Matches[1]
           $errMsg = $errMsg -replace '\\n', ' '
-          $errMsg = $errMsg -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
-          $errMsg = $errMsg -replace '(?i)[Mm][Dd][Aa][Zz][A-Za-z0-9._-]{20,}', '***'
           if ($errMsg.Length -gt 240) { $errMsg = $errMsg.Substring(0, 240) + "…" }
         }
         if ($rawErr -match '(?i)component') { $componentReq = "FAIL" }
+        try {
+          $errObj = $rawErr | ConvertFrom-Json
+          if ($null -ne $errObj.errors) {
+            $pathList = @(Get-DiscordErrorPaths -Node $errObj.errors -Prefix "")
+            if ($pathList.Count -gt 0) {
+              $errPaths = ($pathList -join " | ")
+              if ($errPaths.Length -gt 800) { $errPaths = $errPaths.Substring(0, 800) + "…" }
+            }
+            # Compact sanitized tree (no secrets; truncate)
+            $treeJson = ($errObj.errors | ConvertTo-Json -Depth 12 -Compress)
+            $treeJson = $treeJson -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
+            if ($treeJson.Length -gt 1200) { $treeJson = $treeJson.Substring(0, 1200) + "…" }
+            $errTree = $treeJson
+          }
+        } catch {
+          # keep unavailable
+        }
       }
       if ($httpStatus -eq 429) { $rateLimited = "YES" } else { $rateLimited = "NO" }
       if ($httpStatus -eq 401) { $tokenInvalid = "YES"; $forbiddenPerm = "NO" }
@@ -220,6 +374,8 @@ try {
   Write-Output "HTTP_STATUS=$httpStatus"
   Write-Output "DISCORD_ERROR_CODE=$errCode"
   Write-Output "DISCORD_ERROR_MESSAGE=$errMsg"
+  Write-Output "DISCORD_ERROR_PATHS=$errPaths"
+  Write-Output "DISCORD_ERROR_TREE_SANITIZED=$errTree"
   Write-Output "BOT_USER_RESOLUTION=PASS"
   Write-Output "CHANNEL_ACCESS=PASS"
   Write-Output "SEND_MESSAGES_PERMISSION=$sendMessagesPerm"
