@@ -25,6 +25,12 @@ export {
   validateSupervisorDecision,
   type DecisionValidation,
 } from "./decision-validator";
+export {
+  normalizeSupervisorVerdict,
+  isRequestChangesVerdict,
+  toExternalVerdictLabel,
+  type ExternalSupervisorVerdict,
+} from "./verdict-alias";
 export { evaluateExternalPass } from "./external-pass";
 export {
   buildSupervisorReceipt,
