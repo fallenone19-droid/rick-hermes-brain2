@@ -7,12 +7,15 @@
     "Reuse continuous-controller, supervisor, roadmap selector, bound approvals, postmerge verify",
     "Durable Discord human gate created before Discord notify",
     "Discord message is NOT authority",
-    "HUMAN_GATE_CHANNEL_NAME=#ricks-approvals; never invent channel ID",
-    "Live Discord gate dispatch parked until channel ID verified",
+    "HUMAN_GATE_CHANNEL_NAME=#ricks-approvals; channel ID 1555002829209600060 verified",
+    "Live Discord gate dispatch READY when channel verified + bot transport available",
     "WAITING_HUMAN is a task state, not a global stop",
     "HOURLY_UNATTENDED_POLLING=OFF; event-driven only",
     "COMPLETE .patch/.b64 freeze helper for Supervisor bind",
-    "REQUEST_CHANGES maps to REVISE repair loop",
+    "REQUEST_CHANGES maps to REVISE repair loop (max 3 autonomous cycles)",
+    "Supervisor APPROVE creates durable human merge gate then Discord dispatch",
+    "Authorized merge only after Supervisor APPROVE + Michael Discord APPROVE + exact revalidate",
+    "Independent postmerge verify + consume-once + next eligible safe work",
     "humanGate=true for merge execution path",
     "autoApprovalEligible=false",
     "autoMergeEligible=false",
@@ -24,7 +27,10 @@
     "Durable Discord human-gate library",
     "COMPLETE artifact helper",
     "REQUEST_CHANGES↔REVISE alias",
-    "Smoke tests for gate create/approve/revalidate/consume/stale",
+    "Live Discord dispatch + interaction mapping (Slice B)",
+    "Authorized merge + independent postmerge verify (Slice B)",
+    "Multi-task continuation selector (Slice B)",
+    "Smoke tests for gate create/approve/revalidate/consume/stale + Slice B adversarial suite",
     "Channel binding fail-closed when ID unresolved"
   ],
   "forbiddenWork": [
@@ -42,14 +48,17 @@
     "blindly erase Night Shift ACTIVE-PHASE history"
   ],
   "smokeCommands": [
-    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate"
+    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate",
+    "npm run smoke:autonomous-roadmap-mvp-slice-b"
   ],
   "auditCommands": [
-    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate"
+    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate",
+    "npm run smoke:autonomous-roadmap-mvp-slice-b"
   ],
   "regressionCommands": [
     "npm run smoke:autonomy-enforcement",
-    "npm run smoke:rick-approval-gate-ordering-stage1"
+    "npm run smoke:rick-approval-gate-ordering-stage1",
+    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate"
   ],
   "expectedReportFields": [
     "AUTONOMOUS ROADMAP MVP: IN_PROGRESS / PASS",
@@ -70,6 +79,7 @@
     "src/lib/rick-complete-artifact/",
     "src/lib/rick-development-supervisor/verdict-alias.ts",
     "scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
+    "scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts",
     ".hermes/development/stages/autonomous-roadmap-execution-mvp-discord-human-gate.json",
     "rick/reviews/control-center/",
     "package.json"

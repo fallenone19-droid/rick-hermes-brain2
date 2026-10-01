@@ -18,6 +18,13 @@ export {
 } from "./channel-binding";
 
 export {
+  VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+  VERIFIED_RICKS_APPROVALS_CHANNEL_NAME,
+  resolveVerifiedApprovalsChannelBinding,
+  isAuthorizedApproverIdentity,
+} from "./verified-channel";
+
+export {
   createDurableHumanGate,
   loadHumanGate,
   attachDiscordMessageId,
@@ -36,6 +43,68 @@ export {
   type DiscordHumanGateAdapter,
   type DiscordGateDispatchResult,
 } from "./discord-adapter";
+
+export {
+  LiveDiscordHumanGateAdapter,
+  BotApiDiscordTransport,
+  FixtureLiveDiscordTransport,
+  buildHumanGateMessageContent,
+  buildHumanGateComponents,
+  describeLiveDispatchReadiness,
+  type LiveDiscordTransport,
+} from "./live-discord-adapter";
+
+export {
+  mapLiveDiscordInteraction,
+  validateInteractionBindings,
+  encodeGateCustomId,
+  decodeGateCustomId,
+  type LiveGateInteractionInput,
+  type LiveGateInteractionResult,
+  type InteractionBindingClaim,
+} from "./interaction-mapping";
+
+export {
+  reconcileGateAfterRestart,
+  type RestartReconcileInput,
+  type RestartReconcileResult,
+  type MergeNetworkResult,
+} from "./restart-recovery";
+
+export {
+  selectNextEligibleSafeTask,
+  selectNextEligibleSafeTaskFromLedger,
+  isWaitingKind,
+  type SelectableTask,
+  type TaskSelectionResult,
+} from "./task-selector";
+
+export {
+  freezeAndSubmitComplete,
+  createHumanGateAfterSupervisorApprove,
+  beginRequestChangesRepairCycle,
+  type CompleteAutoSubmitInput,
+  type CompleteAutoSubmitResult,
+} from "./complete-auto-submit";
+
+export {
+  executeAuthorizedMerge,
+  assertPreMergeExactState,
+  createFixtureMergeDriver,
+  type MergeDriver,
+  type AuthorizedMergeInput,
+  type AuthorizedMergeResult,
+} from "./authorized-merge";
+
+export {
+  supervisorApproveToHumanGate,
+  runCompleteToSupervisorPath,
+  handleHumanGateInteraction,
+  runAuthorizedMergePath,
+  continueAfterWaiting,
+  recoverGate,
+  SLICE_B_MAX_AUTONOMOUS_REPAIR_CYCLES,
+} from "./workflow";
 
 export {
   persistWaitingTask,

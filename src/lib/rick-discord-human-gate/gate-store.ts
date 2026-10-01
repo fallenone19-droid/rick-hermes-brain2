@@ -76,7 +76,7 @@ export async function createDurableHumanGate(
   const action = input.requested_action || ALLOWED_GATED_ACTION_MERGE;
 
   if (action !== ALLOWED_GATED_ACTION_MERGE) {
-    throw new Error("GATE_ACTION_NOT_ALLOWED_IN_SLICE_A");
+    throw new Error("GATE_ACTION_NOT_ALLOWED");
   }
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("GATE_BOUND_HEAD_INVALID");
   if (!/^[0-9a-f]{64}$/.test(diff)) {

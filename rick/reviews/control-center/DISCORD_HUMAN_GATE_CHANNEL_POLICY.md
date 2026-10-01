@@ -2,24 +2,24 @@
 
 ```
 HUMAN_GATE_CHANNEL_NAME=#ricks-approvals
-HUMAN_GATE_CHANNEL_VERIFIED=NO
-HUMAN_GATE_CHANNEL_ID=UNRESOLVED
-POLICY_STATUS=DESIGNATED_PENDING_ID_VERIFICATION
-LIVE_GATE_DISPATCH=WAITING_EXTERNAL_DEPENDENCY
+HUMAN_GATE_CHANNEL_VERIFIED=YES
+HUMAN_GATE_CHANNEL_ID=1555002829209600060
+POLICY_STATUS=VERIFIED_READY
+LIVE_GATE_DISPATCH=READY
 DUPLICATE_CHANNEL_CREATION=FORBIDDEN
 CHANNEL_ID_FABRICATION=FORBIDDEN
 FAIL_CLOSED_IF_UNVERIFIED=YES
 DISCORD_CURRENT=YES
-DISCORD_VERIFIED_COMMIT=0522bba7abad20bbd9e9909f93da36b9d7003b93
 LIBRARY=src/lib/rick-discord-human-gate/
+SLICE_B_LIVE_PATH=YES
 ```
 
 ## Designated interface
 
-Michael designated `#ricks-approvals` as the Discord channel for genuine
-human-approval gates of the Autonomous Roadmap Execution system.
+Michael designated `#ricks-approvals` (`1555002829209600060`) as the Discord
+channel for genuine human-approval gates of the Autonomous Roadmap Execution system.
 
-Per gate, Rick must present controls equivalent to:
+Per gate, Rick must present controls:
 
 - `[ ALLOW / APPROVE ]`
 - `[ DENY ]`
@@ -27,23 +27,14 @@ Per gate, Rick must present controls equivalent to:
 
 ## Durable authority (Discord message is not the record)
 
-1. Create durable human gate internally first  
-2. Bind exact action/scope  
-3. Send corresponding gate to `#ricks-approvals`  
-4. Map Michael's Discord interaction back to that exact durable gate  
-5. Revalidate bound state before execution  
-6. Consume approval exactly once  
-7. Reject replay, stale approval, wrong gate, wrong PR, wrong HEAD, wrong diff hash, or changed scope  
-8. Record durable execution receipt  
-
-## Channel ID rules
-
-- If a stable Discord channel ID exists for `#ricks-approvals`, verify name→ID
-  and persist/use that verified ID for routing.
-- Do **not** create a duplicate `#ricks-approvals` if one already exists.
-- Do **not** guess or invent a channel ID.
-- If the existing channel cannot be verified, **fail closed** and report the
-  exact blocker — do not route approval gates elsewhere.
+1. CREATE_DURABLE_GATE internally first  
+2. BIND_EXACT_ACTION / scope / PR / HEAD / COMPLETE SHA / supervisor review  
+3. DISPATCH_TO_VERIFIED_CHANNEL `#ricks-approvals`  
+4. RECEIVE_INTERACTION → MAP_INTERACTION_TO_EXACT_GATE  
+5. REVALIDATE bound state before execution  
+6. APPROVE|DENY|DETAILS (DETAILS never authorizes)  
+7. EXECUTE_ONLY_IF_AUTHORIZED → CONSUME_ONCE → DURABLE_RECEIPT  
+8. Reject replay, stale approval, wrong gate/channel/message/PR/HEAD/diff/scope/identity  
 
 ## Walls (unchanged)
 
@@ -56,6 +47,7 @@ Per gate, Rick must present controls equivalent to:
 - NO_PUBLISHING_AUTHORITY
 - NO_CREDENTIAL_MUTATION
 - AUTO_UPDATE=NO
+- HOURLY_UNATTENDED_POLLING=OFF
 
 ## Task-state note
 
