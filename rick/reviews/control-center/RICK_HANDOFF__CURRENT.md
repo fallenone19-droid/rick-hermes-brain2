@@ -4,77 +4,92 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-RUN_ID=autonomous-roadmap-mvp-slice-b
-UPDATED_AT=2026-10-01T17-40-00Z
+RUN_ID=live-dispatch-ps51-components-fix
+UPDATED_AT=2026-10-01T18-45-00Z
 ```
 
 # Current Status
 
 ```
-RESULT=POSTMERGE_PASS_LIVE_E2E_PENDING
+RESULT=POSTMERGE_PASS_WAITING_WINDOWS_SYNC
 HUMAN_ATTENTION_REQUIRED=YES
-PR_NUMBER=384
+PR_NUMBER=386
 PR_STATUS=CLOSED
 PR_MERGED=YES
+MERGE_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+ORIGIN_MAIN_AFTER_FETCH=ad7dd662ee25408987403c7a89a3afa2989e3a64
+APPROVED_HEAD_CONTAINED_IN_ORIGIN_MAIN=YES
 POST_MERGE_RESULT=PASS
-E2E_PROOF_STATUS=PARTIAL_FIXTURE_PLUS_LIVE_SUPERVISOR
-SLICE_B_LIVE_E2E_PROOF_PENDING_POSTMERGE=YES
-LIVE_PR384_DISCORD_GATE_EXECUTED=NO
-BOOTSTRAP_HUMAN_GATE_PATH=EXISTING_OUT_OF_BAND_MICHAEL_GATE
+HUMAN_AUTHORIZATION_STATUS=CONSUMED
+EXECUTION_RECEIPT_ID=exr_518231b73805c65b8dececfc
+REPLAY_AFTER_CONSUME=REJECTED
+E2E_PROOF_STATUS=PARTIAL
+SLICE_B_LIVE_E2E_PROOF=PARTIAL
+LIVE_GATE_DISPATCH_STATUS=READY_AFTER_WINDOWS_SYNC_ACTIVATION_AND_NEW_E2E_GATE
+DO_NOT_SYNC_WINDOWS=NO
 WINDOWS_SYNC_RESULT=WAITING
-DISCORD_ACTIVATION_STATE=PENDING_POSTMERGE_SYNC
+DISCORD_CURRENT=STALE_AT_C8641BB_PENDING_RESYNC
+NEW_ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
+NEW_ACTIVATION_TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+ACTIVATION_AUTHORIZED=NO
+PRIOR_E2E_GATE_ID=dhg_2c650166a10fbba7
+PRIOR_E2E_GATE_STATUS=STALE
+PRIOR_E2E_REUSE_FORBIDDEN=YES
 ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
 # Exact Bind / Source of Truth
 
+## Repair merge (CONSUMED)
+
 ```
-PR_NUMBER=384
-BRANCH=cursor/autonomous-roadmap-mvp-slice-b-dde4
-BASE_COMMIT=709a065492eabe9505fba92de4ca7ce5ec73cb0f
-APPROVED_REMOTE_HEAD=ed96e9377220b143a2e731f8838a7c4d1ab7df3f
-APPROVED_COMPLETE_DIFF_SHA256=074def6f51a9fb9e2a5731547421a810f9f07f0eec5ae20fb5f6d00ae809dfc5
-OPENAI_REVIEW_ID=sup_b8cc58191b514aa1
+PR_NUMBER=386
+BRANCH=cursor/live-dispatch-ps51-components-fix-dde4
+BASE_COMMIT=c8641bb49beba554a9c1d9258a620bcf1b584929
+APPROVED_REMOTE_HEAD=0632ba93e15abb7697b378f72144688364f35672
+APPROVED_COMPLETE_DIFF_SHA256=385ceb81c4d23d864af786ff9b64b2ef227f475d15906ccac668f016e556bcd8
+OPENAI_REVIEW_ID=sup_0181490f02ab40e5
 SUPERVISOR_VERDICT=APPROVE
-DURABLE_GATE_ID=dhg_73a022b6eb545cdc
-MERGE_COMMIT=a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63
-CURRENT_CANONICAL_ORIGIN_MAIN=92c907fa3430448d6c0e89b21f58c77e64399ac5
+DURABLE_GATE_ID=dhg_06b8e2ba842a0838
+MERGE_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+MERGE_PARENTS=c8641bb49beba554a9c1d9258a620bcf1b584929 0632ba93e15abb7697b378f72144688364f35672
+ORIGIN_MAIN_AFTER_FETCH=ad7dd662ee25408987403c7a89a3afa2989e3a64
 APPROVED_HEAD_CONTAINED_IN_ORIGIN_MAIN=YES
+EXECUTION_RECEIPT_ID=exr_518231b73805c65b8dececfc
+HUMAN_AUTHORIZATION_STATUS=CONSUMED
+REPLAY_AFTER_CONSUME=REJECTED
 ```
 
-Machine evidence paths:
+Machine evidence:
 
-- `/opt/cursor/artifacts/PR384_SLICE_B_COMPLETE/COMPLETE.patch`
-- `/opt/cursor/artifacts/PR384_SLICE_B_COMPLETE/COMPLETE.b64`
-- `/opt/cursor/artifacts/PR384_SLICE_B_COMPLETE/manifest.txt`
-- `/opt/cursor/artifacts/PR384_SLICE_B_SUPERVISOR_SUBMIT_RECEIPT.txt`
-- `/opt/cursor/artifacts/PR384_SLICE_B_OPENAI_SUPERVISOR_REVIEW.json`
-- `/opt/cursor/artifacts/PR384_SLICE_B_GATES/dhg_73a022b6eb545cdc.json`
-- `/opt/cursor/artifacts/PR384_HUMAN_AUTHORIZATION_CONSUMED.json`
-- `/opt/cursor/artifacts/pr384-postmerge-slice-b-smoke.log`
-- `/opt/cursor/artifacts/pr384-postmerge-human-gate-smoke.log`
-- `/opt/cursor/artifacts/pr384-postmerge-packaging-smoke.log`
+- `/opt/cursor/artifacts/PR386_LIVE_DISPATCH_PS51_REPAIR_COMPLETE/`
+- `/opt/cursor/artifacts/PR386_LIVE_DISPATCH_PS51_REPAIR_GATES/dhg_06b8e2ba842a0838.json`
+- `/opt/cursor/artifacts/PR386_MERGE/HUMAN_AUTHORIZATION_CONSUMED.json`
+- `/opt/cursor/artifacts/PR386_MERGE/exr_518231b73805c65b8dececfc.json`
+- `/opt/cursor/artifacts/pr386-postmerge-slice-b-smoke.log`
+- `/opt/cursor/artifacts/pr386-postmerge-human-gate-smoke.log`
+- `/opt/cursor/artifacts/pr386-postmerge-packaging-smoke.log`
+- `/opt/cursor/artifacts/DISCORD_ACTIVATION_GATES/dag_c3abaa5d4f8b963b.json`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_E2E_GATES/dhg_2c650166a10fbba7.STALE.json`
 
 # PR / Branch / Base / HEAD
 
 | Field | Value |
 |---|---|
-| PR | #384 (CLOSED / MERGED) |
-| Branch | `cursor/autonomous-roadmap-mvp-slice-b-dde4` |
-| Base | `709a065492eabe9505fba92de4ca7ce5ec73cb0f` |
-| Approved HEAD | `ed96e9377220b143a2e731f8838a7c4d1ab7df3f` |
-| Merge commit | `a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63` |
-| Merge parents | `709a065…` + `ed96e93…` |
-| Origin/main tip (after postmerge docs) | `92c907fa3430448d6c0e89b21f58c77e64399ac5` |
+| PR | #386 CLOSED / MERGED (git no-ff + push main; Origin API unscoped) |
+| Approved HEAD | `0632ba93e15abb7697b378f72144688364f35672` |
+| Merge commit | `ad7dd662ee25408987403c7a89a3afa2989e3a64` |
+| Parents | `c8641bb…` + `0632ba9…` |
+| Origin/main | `ad7dd662ee25408987403c7a89a3afa2989e3a64` |
 
 # COMPLETE Artifact Bind
 
 ```
-COMPLETE_DIFF_SHA256=074def6f51a9fb9e2a5731547421a810f9f07f0eec5ae20fb5f6d00ae809dfc5
-COMPLETE_DIFF_BYTES=137832
-COMPLETE_DIFF_LINES=3990
-CHANGED_FILES=21
+COMPLETE_DIFF_SHA256=385ceb81c4d23d864af786ff9b64b2ef227f475d15906ccac668f016e556bcd8
+COMPLETE_DIFF_BYTES=14836
+COMPLETE_DIFF_LINES=331
+CHANGED_FILES=3
 REMOTE_HEAD_VERIFIED=YES
 NO_COMMITS_AFTER_ARTIFACT=YES
 BASE64_DECODE_IDENTITY=PASS
@@ -83,10 +98,8 @@ BASE64_DECODE_IDENTITY=PASS
 # OpenAI Supervisor Review
 
 ```
-OPENAI_REVIEW_ID=sup_b8cc58191b514aa1
+OPENAI_REVIEW_ID=sup_0181490f02ab40e5
 SUPERVISOR_VERDICT=APPROVE
-PROVIDER=openai
-MODEL=gpt-4.1-mini-2025-04-14
 HASH_MATCH=PASS
 EXTERNAL_PASS=YES
 SELF_APPROVE=NO
@@ -94,24 +107,38 @@ SELF_APPROVE=NO
 
 # Human Decision Gate
 
-Bootstrap (one-time): out-of-band Michael authorization `AUTHORIZE_MERGE_PR_384` for the exact bind above.
+## PR #386 merge (CONSUMED)
 
 ```
-BOOTSTRAP_HUMAN_GATE_PATH=EXISTING_OUT_OF_BAND_MICHAEL_GATE
-LIVE_PR384_DISCORD_GATE_EXECUTED=NO
-PREMERGE_WINDOWS_LIVE_DISPATCH=FORBIDDEN
+DURABLE_GATE_ID=dhg_06b8e2ba842a0838
+STATUS=CONSUMED
+AUTHORIZED_BY=MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_386
+EXECUTION_RECEIPT_ID=exr_518231b73805c65b8dececfc
+REPLAY_AFTER_CONSUME=REJECTED
 ```
 
-Reason: canonical Windows sync installs from `origin/main`; live-dispatch script lived only on PR #384 until merge.
+## Discord live-activation decision packet (NEW — WAITING_WINDOWS then WAITING_HUMAN)
+
+```
+ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
+ACTION=ACTIVATE_DISCORD_RICK_CURRENT_VERSION
+REQUIRED_AUTHORIZATION=AUTHORIZE_DISCORD_LIVE_ACTIVATION
+AUTHORIZED=NO
+TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+CURRENT_STATE=WAITING_WINDOWS_SYNC
+PRIOR_ACTIVATION_REUSE=FORBIDDEN (dag_9be0163a0416f798 CONSUMED @ c8641bb)
+LIVE_ACTIVATION_EXECUTED=NO
+```
+
+Do not authorize activation until Windows sync reports installed commit = `ad7dd66…` and repaired live-dispatch script is present.
 
 # Authorization Status
 
 ```
-HUMAN_AUTHORIZATION_STATUS=CONSUMED
-APPROVED_BY=MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_384
-EXECUTION_RECEIPT_ID=exr_f15b400200e23bb1ebdde8e3
+PR386_HUMAN_AUTHORIZATION_STATUS=CONSUMED
+EXECUTION_RECEIPT_ID=exr_518231b73805c65b8dececfc
 REPLAY_AFTER_CONSUME=REJECTED
-MERGE_AUTHORIZED_AT_EXECUTION=YES_EXACT_BIND_ONLY
+ACTIVATION_AUTHORIZED=NO
 ```
 
 # Discord Human Gate
@@ -120,75 +147,78 @@ MERGE_AUTHORIZED_AT_EXECUTION=YES_EXACT_BIND_ONLY
 HUMAN_GATE_CHANNEL_NAME=#ricks-approvals
 HUMAN_GATE_CHANNEL_ID=1555002829209600060
 HUMAN_GATE_CHANNEL_VERIFIED=YES
-DURABLE_GATE_ID=dhg_73a022b6eb545cdc
-DURABLE_GATE_STATUS=CONSUMED
-LIVE_GATE_DISPATCH_STATUS=READY_AFTER_POSTMERGE_WINDOWS_INSTALL_AND_ACTIVATION
-REAL_DISCORD_GATE_DISPATCH_FOR_PR384_MERGE=NO
+LIVE_GATE_DISPATCH_STATUS=READY_AFTER_WINDOWS_SYNC_ACTIVATION_AND_NEW_E2E_GATE
+PRIOR_E2E_GATE_ID=dhg_2c650166a10fbba7
+PRIOR_E2E_GATE_STATUS=STALE
+PRIOR_E2E_STALE_REASON=BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT
+PRIOR_E2E_REUSE_FORBIDDEN=YES
+NEW_E2E_GATE=NOT_CREATED_YET
 ```
-
-Implementation landed on main (libraries + `scripts/rick-discord-human-gate-live-dispatch.ps1` + sync-hermes packaging). Live channel proof is **postmerge-only**.
 
 # Merge Receipt
 
 ```
 PR_MERGED=YES
 PR_STATUS=CLOSED
-MERGE_METHOD=git_merge_no_ff_push_main (Origin merge API TOKEN_NOT_SCOPED)
-MERGE_COMMIT=a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63
-MERGE_PARENTS=709a065492eabe9505fba92de4ca7ce5ec73cb0f ed96e9377220b143a2e731f8838a7c4d1ab7df3f
-ORIGIN_MAIN_AT_MERGE_VERIFY=a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63
+MERGE_METHOD=git_merge_no_ff_push_main
+MERGE_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+MERGE_PARENTS=c8641bb49beba554a9c1d9258a620bcf1b584929 0632ba93e15abb7697b378f72144688364f35672
+ORIGIN_MAIN_AFTER_FETCH=ad7dd662ee25408987403c7a89a3afa2989e3a64
 APPROVED_HEAD_CONTAINED_IN_ORIGIN_MAIN=YES
 ```
 
 # Post-Merge Verification
 
 ```
-POST_MERGE_SLICE_B_TESTS=PASS (47/47)
+POST_MERGE_SLICE_B_TESTS=PASS (48/48)
 POST_MERGE_HUMAN_GATE_TESTS=PASS
 POST_MERGE_PACKAGING_TESTS=PASS
-CONTENT_PRESENT_ON_MAIN=YES
-  - src/lib/rick-discord-human-gate/* (live adapter, interaction mapping, restart, task selector, COMPLETE auto-submit, authorized merge, workflow)
-  - scripts/rick-discord-human-gate-live-dispatch.ps1
-  - control-center/lib/rick-discord-human-gate-live-dispatch.ps1
-  - sync-hermes.ps1 live-dispatch packaging
+PS51_COMPONENTS_ARRAY_REGRESSION=PASS
 POST_MERGE_RESULT=PASS
+CONTENT_ON_MAIN=YES (live-dispatch twins + smoke)
 ```
 
 # Windows Runtime / Sync State
 
 ```
 WINDOWS_SYNC_RESULT=WAITING
-REQUIRED_SYNC_TIP=92c907fa3430448d6c0e89b21f58c77e64399ac5
-MUST_CONTAIN_MERGE=a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63
-LIVE_DISPATCH_SCRIPT_EXPECTED_WINDOWS_PATH=C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-human-gate-live-dispatch.ps1
+REQUIRED_SYNC_TIP=ad7dd662ee25408987403c7a89a3afa2989e3a64
+MUST_CONTAIN_REPAIR_HEAD=0632ba93e15abb7697b378f72144688364f35672
+LIVE_DISPATCH_FIX_MARKER=ConvertTo-Json unwraps single-element arrays
+LIVE_DISPATCH_SCRIPT_PATH=C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-human-gate-live-dispatch.ps1
+FEATURE_BRANCH_SYNC=FORBIDDEN
+MANUAL_PATCH=FORBIDDEN
 ```
 
 # Discord Activation State
 
 ```
-DISCORD_CURRENT=PENDING_POSTMERGE_ACTIVATION
+DISCORD_CURRENT=NO (prior CURRENT at c8641bb insufficient after tip advance)
+NEW_ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
+TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
+AUTHORIZED=NO
 PRIOR_ACTIVATION_REUSE=FORBIDDEN
-NEW_ACTIVATION_GATE_REQUIRED_FOR_INSTALLED_SHA=YES
 ```
 
 # E2E Proof State
 
 ```
-E2E_PROOF_STATUS=PARTIAL_FIXTURE_PLUS_LIVE_SUPERVISOR
-SLICE_B_LIVE_E2E_PROOF=PENDING_POSTMERGE
-SLICE_B_LIVE_E2E_PROOF_PENDING_POSTMERGE=YES
-LIVE_PR384_DISCORD_GATE_EXECUTED=NO
+E2E_PROOF_STATUS=PARTIAL
+SLICE_B_LIVE_E2E_PROOF=PARTIAL
+PRIOR_E2E_GATE_dhg_2c650166a10fbba7=STALE REUSE_FORBIDDEN
+NEW_E2E_GATE=PENDING_AFTER_DISCORD_CURRENT_AT_ad7dd66
+LIVE_AUTHORITY_EXECUTED=NO
 ```
-
-Full live E2E PASS only after Windows sync → install verify → fresh activation → CURRENT → live `#ricks-approvals` APPROVE/DENY/DETAILS + stale/replay proofs.
 
 # Tests
 
 | Suite | Result |
 |---|---|
-| smoke:autonomous-roadmap-mvp-slice-b | PASS (47/47) postmerge |
-| smoke:autonomous-roadmap-mvp-discord-human-gate | PASS postmerge |
-| smoke:rick-canonical-repo-runtime-discord-human-gate-transport-packaging | PASS postmerge |
+| Pre-merge revalidate | PASS (exact bind) |
+| Postmerge Slice B | PASS 48/48 |
+| Postmerge human-gate | PASS |
+| Postmerge packaging | PASS |
+| PS51 components array regression | PASS |
 
 # Authority Walls
 
@@ -197,47 +227,50 @@ BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
 HOURLY_UNATTENDED_POLLING=OFF
-NO_SECRET_ROTATION
-NO_SPEND
-NO_PUBLISH
-NO_CREDENTIAL_MUTATION
+LIVE_AUTHORITY_EXECUTED=NO
 ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
 # Open Blockers
 
-1. Windows sync to exact current origin/main tip not yet reported
-2. Fresh Discord activation for that installed SHA not yet authorized/executed
-3. Live Slice B human-gate proof in `#ricks-approvals` not yet run → E2E remains PARTIAL
+1. Windows canonical sync to `ad7dd66…` not yet reported
+2. Discord activation `dag_c3abaa5d4f8b963b` not authorized/executed
+3. NEW Slice B live E2E gate not yet created/dispatched → E2E remains PARTIAL
 
 # Superseded / Stale Binds
 
-## Superseded Bind — DO NOT USE (`REUSE_FORBIDDEN=YES`)
-
 ```
-SUPERSEDED_HEAD=53833ab63d08a5bf0727f3817a9eeac6270d3d22
-SUPERSEDED_COMPLETE_SHA=846e3bfe19c05523c18c3cc0ef2fa85dbd7f0896685febd226d0d01e06ce2441
-SUPERSEDED_REVIEW_ID=sup_88a839916c8f33d5
-SUPERSEDED_GATE_ID=dhg_1fca9e016e2dc106
+REUSE_FORBIDDEN=YES
 ```
 
-Also do not reuse earlier gates `dhg_e0d88b388c47afc1`, `dhg_2756178c3c97e797`, `dhg_dff519b998860260` from freeze churn.
+- `dhg_2c650166a10fbba7` — **STALE** (`BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT`)
+- `dag_9be0163a0416f798` — CONSUMED activation @ `c8641bb…` — not valid for `ad7dd66…`
+- `dhg_06b8e2ba842a0838` — CONSUMED merge gate — not for Discord activation/E2E
 
 # Durable Gate / Execution Receipt
 
+## Merge gate CONSUMED
+
 ```
-DURABLE_GATE_ID=dhg_73a022b6eb545cdc
+DURABLE_GATE_ID=dhg_06b8e2ba842a0838
 STATUS=CONSUMED
-EXECUTION_RECEIPT_ID=exr_f15b400200e23bb1ebdde8e3
+EXECUTION_RECEIPT_ID=exr_518231b73805c65b8dececfc
 REPLAY_AFTER_CONSUME=REJECTED
-GATE_JSON=/opt/cursor/artifacts/PR384_SLICE_B_GATES/dhg_73a022b6eb545cdc.json
-CONSUMED_JSON=/opt/cursor/artifacts/PR384_HUMAN_AUTHORIZATION_CONSUMED.json
+```
+
+## Activation gate PENDING
+
+```
+ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
+STATUS=PENDING
+AUTHORIZED=NO
+TARGET_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
 ```
 
 # Next Exact Action
 
-Canonical Windows sync to origin/main tip `92c907fa3430448d6c0e89b21f58c77e64399ac5` (must include merge `a1e3dd0…`), verify live-dispatch script installed, then create a **new** Discord activation gate for that exact installed SHA (do not reuse prior activation).
+Michael runs canonical Windows sync to `origin/main` tip `ad7dd662ee25408987403c7a89a3afa2989e3a64`, confirms repaired live-dispatch script (fix marker present), then authorizes activation gate `dag_c3abaa5d4f8b963b` for that exact installed SHA.
 
 # Commands Michael Must Run
 
@@ -247,25 +280,19 @@ powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
 
-Then confirm:
+Confirm:
 
-- installed commit contains `a1e3dd027aeed76adbaaa7f0dc7539eb6c43fc63`
-- `scripts\rick-discord-human-gate-live-dispatch.ps1` exists
+- installed commit = `ad7dd662ee25408987403c7a89a3afa2989e3a64` (contains `0632ba9…`)
+- `scripts\rick-discord-human-gate-live-dispatch.ps1` contains `ConvertTo-Json unwraps single-element arrays`
 
-Do **not** activate Discord until a fresh activation authorization bound to that exact installed SHA is issued.
+Then reply with sync evidence. Do **not** activate Discord until authorizing `dag_c3abaa5d4f8b963b` for exact installed SHA.
 
 # Final Closeout
 
-Not complete until live postmerge Discord E2E proof PASSes. Until then keep `E2E_PROOF_STATUS=PARTIAL_FIXTURE_PLUS_LIVE_SUPERVISOR`.
+Repair merged + postmerge PASS. E2E remains PARTIAL until Windows sync → new activation CURRENT → NEW E2E gate → live `#ricks-approvals` proof.
 
 ---
 
-## Historical note — consolidated files
+## Historical note
 
-Per Michael permanent rule `ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES`, the following former human-readable Markdown files for this active run are **SUPERSEDED** by this file (content merged above; do not treat them as source of truth):
-
-- `AUTONOMOUS_ROADMAP_MVP_STATUS.md`
-- `AUTONOMOUS_ROADMAP_MVP_PR384_MERGE_RECEIPT.md`
-- `AUTONOMOUS_ROADMAP_MVP_PR384_HUMAN_APPROVAL_CONSUMED.md`
-- `RICK_HANDOFF__…__slice-b__2026-10-01T17-05-00Z.md`
-- `RICK_HANDOFF__…__postmerge__pr384__2026-10-01T17-25-00Z.md`
+One canonical Markdown handoff only.

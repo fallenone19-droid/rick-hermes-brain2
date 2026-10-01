@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "kind": "pr386_merge_execution_receipt_v1",
+  "execution_receipt_id": "exr_518231b73805c65b8dececfc",
+  "durable_gate_id": "dhg_06b8e2ba842a0838",
+  "pr_number": 386,
+  "approved_head": "0632ba93e15abb7697b378f72144688364f35672",
+  "complete_diff_sha256": "385ceb81c4d23d864af786ff9b64b2ef227f475d15906ccac668f016e556bcd8",
+  "openai_review_id": "sup_0181490f02ab40e5",
+  "merge_commit": "ad7dd662ee25408987403c7a89a3afa2989e3a64",
+  "origin_main_after_fetch": "ad7dd662ee25408987403c7a89a3afa2989e3a64",
+  "approved_head_contained_in_origin_main": true,
+  "authorized_by": "MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_386",
+  "human_authorization_status": "CONSUMED",
+  "replay_after_consume": "REJECTED",
+  "consumed_at": "2026-10-01T17:58:38.466Z",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}

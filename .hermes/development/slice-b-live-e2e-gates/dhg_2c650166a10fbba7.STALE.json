@@ -1,0 +1,9 @@
+{
+  "gate_id": "dhg_2c650166a10fbba7",
+  "status": "STALE",
+  "stale_reason": "BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT",
+  "reuse_forbidden": true,
+  "bound_head": "c8641bb49beba554a9c1d9258a620bcf1b584929",
+  "after_merge_commit": "ad7dd662ee25408987403c7a89a3afa2989e3a64",
+  "marked_at": "2026-10-01T17:58:38.466Z"
+}
