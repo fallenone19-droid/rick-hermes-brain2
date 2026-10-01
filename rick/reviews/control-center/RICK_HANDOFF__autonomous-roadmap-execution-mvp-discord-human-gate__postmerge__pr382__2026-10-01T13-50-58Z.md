@@ -13,7 +13,7 @@ PR_MERGED=YES
 MERGE_COMMIT=ff80d26ee6275b74c6e26faf3664d0aa401d16b3
 MERGE_PARENTS=d66b0b6c0b66fb940b8afabc6a02ea5e8e0cbe1d 73d1ad45476771ad70f550eab82c027649970d31
 ORIGIN_MAIN=ff80d26ee6275b74c6e26faf3664d0aa401d16b3
-CURRENT_ORIGIN_MAIN_AFTER_DOCS=d8dfe01e64170e3d665f69fae6391525904e9631
+CURRENT_ORIGIN_MAIN_AFTER_DOCS=86161dc06b15bae1be9d1725a38aa9909de403c3
 ORIGIN_MAIN_AFTER_FETCH=ff80d26ee6275b74c6e26faf3664d0aa401d16b3
 LOCAL_MAIN_SHA=ff80d26ee6275b74c6e26faf3664d0aa401d16b3
 ORIGIN_MAIN_SHA=ff80d26ee6275b74c6e26faf3664d0aa401d16b3
@@ -63,7 +63,7 @@ SLICE_B_STARTED=NO
 
 ## Next (requires separate human work + fresh Discord auth)
 
-1. Windows sync to exact `d8dfe01e64170e3d665f69fae6391525904e9631` (packaging merge `ff80d26ee6275b74c6e26faf3664d0aa401d16b3` is ancestor)
+1. Windows sync to current origin/main tip (contains packaging merge ff80d26…); confirm transport-proof installed; report exact installed SHA
 2. Confirm `scripts\rick-discord-human-gate-transport-proof.ps1` installed
 3. NEW Discord live-activation gate for that exact installed commit (see decision packet)
 4. Michael AUTHORIZE that commit → activate → CURRENT → transport proof to `#ricks-approvals` / `1555002829209600060`
