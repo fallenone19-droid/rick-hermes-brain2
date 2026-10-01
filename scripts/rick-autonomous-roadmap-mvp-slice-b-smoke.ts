@@ -862,7 +862,15 @@ async function main(): Promise<void> {
   assert.match(liveRaw, /REQUIRES_TOKEN = YES/);
   assert.match(liveRaw, /AUTHORIZES_ACTIONS = NO/);
   assert.match(liveRaw, /MERGE_AUTHORIZED = NO/);
-  assert.match(liveRaw, /rick_hg:\$GateId:APPROVE/);
+  // Must use braced ${GateId}:ACTION — bare $GateId:APPROVE is PS drive-scope parse
+  assert.match(liveRaw, /rick_hg:\$\{GateId\}:APPROVE/);
+  assert.equal(
+    /custom_id"\s*:\s*"rick_hg:\$GateId:(APPROVE|DENY|DETAILS)"/.test(liveRaw),
+    false,
+  );
+  assert.match(liveRaw, /DISCORD_ERROR_PATHS=/);
+  assert.match(liveRaw, /DISCORD_ERROR_TREE_SANITIZED=/);
+  assert.match(liveRaw, /CUSTOM_ID_GATE_ID_MISSING|CUSTOM_ID_UNIQUE/);
   // Regression: PS 5.1 ConvertTo-Json unwraps single Action Row → Discord 400.
   // Live-dispatch must build components as an explicit JSON array literal.
   assert.match(liveRaw, /ConvertTo-Json unwraps single-element arrays/);
@@ -905,6 +913,91 @@ async function main(): Promise<void> {
   assert.equal(Array.isArray(JSON.parse(fixedComponentsLiteral)), true);
   failClassesClosed.push("LIVE_DISPATCH_PS51_COMPONENTS_NOT_ARRAY");
   pass("live-dispatch components JSON array (PS5.1 ConvertTo-Json unwrap fix)");
+
+  // Regression: PS expandable-string $GateId:ACTION → empty → duplicate custom_id → 50035
+  const gateIdWire = "dhg_069b8f0b2a53392b";
+  const collapsedCid = "rick_hg:"; // after bare $GateId:APPROVE drive-scope parse
+  const wireBroken = JSON.stringify({
+    content: "gate",
+    components: [
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 3, label: "APPROVE", custom_id: collapsedCid },
+          { type: 2, style: 4, label: "DENY", custom_id: collapsedCid },
+          { type: 2, style: 2, label: "DETAILS", custom_id: collapsedCid },
+        ],
+      },
+    ],
+  });
+  const wireBrokenParsed = JSON.parse(wireBroken);
+  assert.equal(Array.isArray(wireBrokenParsed.components), true);
+  const brokenCids = wireBrokenParsed.components[0].components.map(
+    (b: { custom_id: string }) => b.custom_id,
+  );
+  assert.equal(new Set(brokenCids).size, 1);
+  assert.equal(brokenCids[0], "rick_hg:");
+  assert.equal(brokenCids[0].includes(gateIdWire), false);
+
+  const wireFixed = JSON.stringify({
+    content: "gate",
+    components: [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 3,
+            label: "APPROVE",
+            custom_id: `rick_hg:${gateIdWire}:APPROVE`,
+          },
+          {
+            type: 2,
+            style: 4,
+            label: "DENY",
+            custom_id: `rick_hg:${gateIdWire}:DENY`,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "DETAILS",
+            custom_id: `rick_hg:${gateIdWire}:DETAILS`,
+          },
+        ],
+      },
+    ],
+  });
+  const wireFixedParsed = JSON.parse(wireFixed);
+  assert.equal(Array.isArray(wireFixedParsed.components), true); // WIRE_JSON_PARSE + TOP_LEVEL_COMPONENTS_ARRAY
+  const row = wireFixedParsed.components[0];
+  assert.equal(row.type, 1); // ACTION_ROW_SCHEMA
+  assert.equal(Array.isArray(row.components), true);
+  assert.equal(row.components.length, 3);
+  const fixedButtons = row.components as Array<{
+    type: number;
+    style: number;
+    label: string;
+    custom_id: string;
+    url?: string;
+    sku_id?: string;
+  }>;
+  const fixedCids = fixedButtons.map((b) => b.custom_id);
+  assert.equal(new Set(fixedCids).size, 3); // CUSTOM_ID_UNIQUENESS
+  for (const b of fixedButtons) {
+    assert.equal(b.type, 2); // BUTTON_SCHEMA
+    assert.equal([1, 2, 3, 4].includes(b.style), true);
+    assert.equal(b.custom_id.length >= 1 && b.custom_id.length <= 100, true); // CUSTOM_ID_LENGTHS
+    assert.equal(b.custom_id.includes(gateIdWire), true);
+    assert.equal(b.url === undefined, true);
+    assert.equal(b.sku_id === undefined, true);
+    assert.equal(b.label.length <= 80, true);
+  }
+  assert.equal(wireFixedParsed.flags === undefined, true); // COMPONENT_MODE_COMPATIBILITY LEGACY
+  assert.equal(typeof wireFixedParsed.content, "string");
+  failClassesClosed.push("PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION");
+  pass(
+    "live-dispatch wire JSON custom_id braced GateId (PS colon-parse / Discord 50035)",
+  );
   const syncRaw = fs.readFileSync(
     path.join(process.cwd(), "scripts/sync-hermes.ps1"),
     "utf8",

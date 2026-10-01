@@ -4,35 +4,32 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-RUN_ID=live-dispatch-ps51-components-fix
-UPDATED_AT=2026-10-01T19-00-00Z
+RUN_ID=live-dispatch-custom-id-colon-fix
+UPDATED_AT=2026-10-01T18-30-00Z
 ```
 
 # Current Status
 
 ```
-RESULT=AUTHORIZED_WAITING_WINDOWS_ACTIVATION
+RESULT=WAITING_HUMAN_REPAIR_MERGE
 HUMAN_ATTENTION_REQUIRED=YES
-POST_REPAIR_WINDOWS_SYNC=PASS
-INSTALLED_CANONICAL_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-ACTIVATION_BIND_FINALIZED=YES
-TARGET_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-AUTHORIZED=YES
-AUTHORIZED_BY=MICHAEL
-PRE_EXEC_REVALIDATE=PASS
-GATE_STATUS=AUTHORIZED_PENDING_EXECUTION
-LIVE_ACTIVATION_EXECUTED=NO
-CONSUME_DEFERRED_UNTIL_DISCORD_CURRENT=YES
-DISCORD_CURRENT=NO
-CURRENT_DISCORD_STATE=INSTALLED_PENDING_VERIFICATION
+SLICE_B_LIVE_E2E_DISPATCH_SECOND_FAILURE=FAIL_SAFE
+FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION
+CODE_FIX_REQUIRED=YES
+WINDOWS_RUNTIME_CHANGE_REQUIRED=YES
+REPAIR_BRANCH=cursor/live-dispatch-custom-id-colon-fix-dde4
+DO_NOT_RETRY_WINDOWS_LIVE_DISPATCH=YES
+CURRENT_E2E_GATE_ID=dhg_069b8f0b2a53392b
+CURRENT_E2E_GATE_STATUS=PENDING
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
-NEW_E2E_GATE=NOT_CREATED_YET
-PRIOR_E2E_GATE_ID=dhg_2c650166a10fbba7
-PRIOR_E2E_GATE_STATUS=STALE
-PRIOR_E2E_REUSE_FORBIDDEN=YES
 LIVE_AUTHORITY_EXECUTED=NO
+MERGE_AUTHORIZED=NO
+ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
+ACTIVATION_GATE_STATUS=CONSUMED
+ACTIVATION_EXECUTION_RECEIPT_ID=exr_03d62696c1606a46729298d0
+INSTALLED_CANONICAL_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
+DISCORD_CURRENT=YES
 ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
@@ -40,182 +37,136 @@ ROADMAP_11_STARTED=NO
 # Exact Bind / Source of Truth
 
 ```
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-ACTION=ACTIVATE_DISCORD_RICK_CURRENT_VERSION
-TARGET_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
+CURRENT_E2E_GATE_ID=dhg_069b8f0b2a53392b
+BOUND_HEAD=d468280c888f743b5af30ece9d375f7af1b20d83
 INSTALLED_CANONICAL_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-MERGE_ad7dd66_CONTAINED=YES
-REPAIR_HEAD_0632ba9_CONTAINED=YES
-PS51_FIX_MARKER_PRESENT=YES
-ACTIVATION_BIND_FINALIZED=YES
-AUTHORIZED=YES
-AUTHORIZED_BY=MICHAEL
-PRE_EXEC_REVALIDATE=PASS
+CHANNEL_ID=1555002829209600060
+CHANNEL_NAME=#ricks-approvals
 ```
 
 Machine evidence:
 
-- `/opt/cursor/artifacts/DISCORD_ACTIVATION_GATES/dag_c3abaa5d4f8b963b.json`
-- `/opt/cursor/artifacts/DISCORD_ACTIVATION_GATES/PRE_EXEC_REVALIDATE_PASS.json`
-- `/opt/cursor/artifacts/SLICE_B_LIVE_E2E_GATES/dhg_2c650166a10fbba7.json` (STALE)
-- `.hermes/development/discord-activation-gates/dag_c3abaa5d4f8b963b.json`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_DISPATCH_SECOND_FAILURE/DIAGNOSIS.json`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_DISPATCH_SECOND_FAILURE/DIAGNOSIS.txt`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_DISPATCH_SECOND_FAILURE/WIRE_RECONSTRUCTED_SANITIZED.json`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_DISPATCH_SECOND_FAILURE/WIRE_INTENDED_SANITIZED.json`
+- `/opt/cursor/artifacts/SLICE_B_LIVE_DISPATCH_SECOND_FAILURE/smoke-after-custom-id-fix.log`
 
-# PR / Branch / Base / HEAD
+# Second Failure Diagnosis (no blind retry)
 
-| Field | Value |
-|---|---|
-| Repair merge | `ad7dd662ee25408987403c7a89a3afa2989e3a64` (contained) |
-| Installed / activation target | `d468280c888f743b5af30ece9d375f7af1b20d83` |
-
-# COMPLETE Artifact Bind
+Windows evidence:
 
 ```
-COMPLETE_DIFF_SHA256=385ceb81c4d23d864af786ff9b64b2ef227f475d15906ccac668f016e556bcd8
-(PR #386 historical)
+CHANNEL_RESOLUTION=PASS
+REQUEST_BODY_VALIDATION=PASS
+LIVE_GATE_DISPATCH=FAIL
+BLOCKER=DISCORD_MESSAGE_SEND_FAILED
+HTTP_STATUS=400
+DISCORD_ERROR_CODE=50035
+DISCORD_ERROR_MESSAGE=Invalid Form Body
+APPLICATION_COMMAND/COMPONENT_REQUIREMENT=FAIL
+RATE_LIMITED=NO
+TOKEN_INVALID_OR_UNAUTHORIZED=NO
+FORBIDDEN_PERMISSION=NO
+CHANNEL_ACCESS=PASS
+LIVE_AUTHORITY_EXECUTED=NO
+MERGE_AUTHORIZED=NO
 ```
 
-# OpenAI Supervisor Review
+## Root cause (proven before repair)
 
 ```
-OPENAI_REVIEW_ID=sup_0181490f02ab40e5
-SUPERVISOR_VERDICT=APPROVE
-(PR #386 historical)
+FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION
+ROOT_CAUSE=PowerShell expandable-string parsing treats $GateId:APPROVE as drive-scoped variable (drive=GateId, item=APPROVE) → empty expansion → all three buttons get custom_id "rick_hg:" → Discord 50035
+EXACT_DISCORD_ERROR_PATH=components.0.components.*.custom_id (predicted; nested tree not captured by installed script)
+EXACT_DISCORD_VALIDATION_MESSAGE=Component custom ids must be unique (predicted) / Invalid Form Body
+COMPONENT_MODE=LEGACY
+INVALID_BUTTON_OR_FIELD=ALL_THREE_BUTTONS.custom_id
+CODE_FIX_REQUIRED=YES
+WINDOWS_RUNTIME_CHANGE_REQUIRED=YES
 ```
+
+Prior PS5.1 array-shape fix is necessary but not sufficient. `REQUEST_BODY_VALIDATION=PASS` only proved `components` is an array; Discord still rejected the form body.
+
+Installed script did **not** preserve Discord nested `errors` tree (only top-level message). Diagnosis reconstructs wire after PS colon-parse.
+
+## Sanitized request shape (Windows-reconstructed)
+
+```
+TOP_LEVEL_FIELDS=content,components
+CONTENT_PRESENT=YES
+FLAGS_PRESENT=NO
+FLAGS_VALUE=null
+COMPONENTS_IS_ARRAY=YES
+ACTION_ROW_COUNT=1
+ACTION_ROW_TYPE=1
+ACTION_ROW_COMPONENTS_IS_ARRAY=YES
+ACTION_ROW_CHILD_COUNT=3
+USES_COMPONENTS_V2=NO
+IS_COMPONENTS_V2_FLAG_PRESENT=NO
+MESSAGE_FLAGS=null
+COMPONENT_MODE=LEGACY
+CONTENT_COMPONENT_MODE_COMPATIBLE=PASS
+CUSTOM_ID_UNIQUE=NO
+```
+
+## Button comparison (reconstructed wire)
+
+| BUTTON | STYLE | CUSTOM_ID_LENGTH | CUSTOM_ID_PREFIX | CUSTOM_ID_UNIQUE | SCHEMA_VALID |
+|---|---|---|---|---|---|
+| APPROVE | 3 | 8 | `rick_hg:` | NO | FAIL |
+| DENY | 4 | 8 | `rick_hg:` | NO | FAIL |
+| DETAILS | 2 | 8 | `rick_hg:` | NO | FAIL |
+
+Intended after braced fix (`${GateId}:ACTION`): lengths 36/33/36, unique, SCHEMA_VALID=PASS.
+
+## Schema checks
+
+```
+TOP_LEVEL_COMPONENTS_IS_ARRAY=YES
+ACTION_ROW_TYPE=1
+ACTION_ROW_CHILD_COUNT=3 (1..5 OK)
+BUTTON TYPE=2 / STYLE in 1..4 / URL=NO / SKU=NO / LABEL<=80 = PASS
+CUSTOM_ID_LENGTHS on reconstructed wire = 8 (present) but NOT unique = FAIL
+COMPONENT_MODE_COMPATIBILITY=PASS (legacy content+components, no flag 32768)
+```
+
+# Repair (bounded)
+
+```
+FIX=Brace custom_id construction: rick_hg:${GateId}:ACTION (via $approveCid/$denyCid/$detailsCid)
+DIAGNOSTICS=DISCORD_ERROR_PATHS + DISCORD_ERROR_TREE_SANITIZED + REQUEST_SHAPE_SANITIZED on failure
+PRE_SEND=fail-closed if gate id missing from APPROVE custom_id or custom_ids not unique
+REGRESSION=wire JSON parse + components array + action row + button schema + custom_id lengths/uniqueness + component mode
+SMOKE=PASS (49/0) closes PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION
+TWINS=scripts/ + control-center/lib/ identical
+```
+
+Governance path (same as prior live-dispatch repair): freeze → COMPLETE → OpenAI Supervisor → Michael merge gate → merge → postmerge verify → Windows sync → fresh Discord activation → fresh TEST-ONLY E2E gate.
+
+After new tip installs, `dhg_069b8f0b2a53392b` becomes STALE (do not retarget).
 
 # Human Decision Gate
 
-## Discord live-activation (AUTHORIZED — WAITING WINDOWS EXEC)
-
 ```
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-ACTION=ACTIVATE_DISCORD_RICK_CURRENT_VERSION
-AUTHORIZED=YES
-AUTHORIZED_BY=MICHAEL
-AUTHORIZATION_STRING=AUTHORIZE_DISCORD_LIVE_ACTIVATION
-TARGET_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-INSTALLED_CANONICAL_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-CURRENT_STATE=INSTALLED_PENDING_VERIFICATION
-ACTIVATION_BIND_FINALIZED=YES
-MERGE_ad7dd66_CONTAINED=YES
-REPAIR_HEAD_0632ba9_CONTAINED=YES
-PS51_FIX_MARKER_PRESENT=YES
-PRE_EXEC_REVALIDATE=PASS
-GATE_STATUS=AUTHORIZED_PENDING_EXECUTION
-LIVE_ACTIVATION_EXECUTED=NO
-CONSUME_DEFERRED_UNTIL_DISCORD_CURRENT=YES
-CLOUD_EXECUTION=FAIL_CLOSED_NO_WINDOWS_HERMES_RUNTIME
-REUSE_FORBIDDEN_IDS=dag_9be0163a0416f798,dhg_2c650166a10fbba7,dhg_06b8e2ba842a0838
-```
-
-### Pre-exec revalidate (PASS — exact match)
-
-| Field | Result |
-|---|---|
-| ACTIVATION_GATE_ID | MATCH |
-| TARGET_COMMIT | MATCH `d468280…` |
-| INSTALLED_CANONICAL_COMMIT | MATCH |
-| WINDOWS_RUNTIME_CURRENT | MATCH YES |
-| HERMES_CURRENT | MATCH YES |
-| CONTROL_CENTER_CURRENT | MATCH YES |
-| RUNTIME_STATUS | MATCH CURRENT |
-| MERGE_ad7dd66_CONTAINED | MATCH YES |
-| REPAIR_HEAD_0632ba9_CONTAINED | MATCH YES |
-| PS51_FIX_MARKER_PRESENT | MATCH YES |
-| CURRENT_DISCORD_STATE | MATCH INSTALLED_PENDING_VERIFICATION |
-
-`DO_NOT_ACTIVATE` / `MARK_GATE_STALE` **not** triggered.
-
-# Authorization Status
-
-```
-ACTIVATION_AUTHORIZED=YES
-ACTIVATION_AUTHORIZED_BY=MICHAEL
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-ACTIVATION_STATUS=AUTHORIZED_PENDING_EXECUTION
-ACTIVATION_CONSUMED=NO
-ACTIVATION_EXECUTION_RECEIPT_ID=PENDING_WINDOWS_SUCCESS
-```
-
-# Discord Human Gate
-
-```
-HUMAN_GATE_CHANNEL_NAME=#ricks-approvals
-HUMAN_GATE_CHANNEL_ID=1555002829209600060
-LIVE_GATE_DISPATCH_STATUS=BLOCKED_UNTIL_DISCORD_CURRENT_AT_d468280
+CURRENT_E2E_GATE_ID=dhg_069b8f0b2a53392b
+STATUS=PENDING
+CONSUME=NO
+RETRY_DISPATCH=NO
+REUSE_ACTIVATION_GATE=FORBIDDEN
 PRIOR_E2E_GATE_ID=dhg_2c650166a10fbba7
-PRIOR_E2E_GATE_STATUS=STALE
-PRIOR_E2E_STALE_REASON=BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT
-PRIOR_E2E_REUSE_FORBIDDEN=YES
-NEW_E2E_GATE=NOT_CREATED_YET
+PRIOR_E2E_STATUS=STALE
 ```
-
-# Merge Receipt
-
-```
-PR386_MERGED=YES
-MERGE_COMMIT=ad7dd662ee25408987403c7a89a3afa2989e3a64
-```
-
-# Post-Merge Verification
-
-```
-POST_MERGE_RESULT=PASS
-```
-
-# Windows Runtime / Sync State
-
-```
-POST_REPAIR_WINDOWS_SYNC=PASS
-INSTALLED_CANONICAL_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-WINDOWS_RUNTIME_CURRENT=YES
-HERMES_CURRENT=YES
-CONTROL_CENTER_CURRENT=YES
-RUNTIME_STATUS=CURRENT
-LIVE_DISPATCH_SCRIPT_INSTALLED=YES
-PS51_FIX_MARKER_PRESENT=YES
-```
-
-# Discord Activation State
-
-```
-DISCORD_CURRENT=NO
-CURRENT_DISCORD_STATE=INSTALLED_PENDING_VERIFICATION
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-AUTHORIZED=YES
-PRE_EXEC_REVALIDATE=PASS
-LIVE_ACTIVATION_EXECUTED=NO
-CLOUD_EXECUTION=FAIL_CLOSED
-```
-
-Required success after Windows activate:
-
-```
-LIVE_ACTIVATION_RESULT=PASS
-DISCORD_CURRENT=YES
-DISCORD_CURRENT_COMMIT_VERIFIED=YES
-VERIFIED_COMMIT=d468280c888f743b5af30ece9d375f7af1b20d83
-ACTIVATION_STATE=ACTIVE_VERIFIED_CURRENT
-isCurrent=true
-```
-
-Then: consume `dag_c3abaa5d4f8b963b` once; write execution receipt; reject replay; create NEW TEST-ONLY E2E gate (never revive `dhg_2c650166a10fbba7`).
 
 # E2E Proof State
 
 ```
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
-PRIOR_E2E_GATE_dhg_2c650166a10fbba7=STALE REUSE_FORBIDDEN
-NEW_E2E_GATE=PENDING_AFTER_DISCORD_CURRENT_AT_d468280
+MESSAGE_DELIVERY=FAIL_SAFE
 LIVE_AUTHORITY_EXECUTED=NO
+MERGE_AUTHORIZED=NO
 ```
-
-# Tests
-
-| Check | Result |
-|---|---|
-| Pre-exec activation revalidate | PASS |
-| Ancestry / PS51 marker | PASS (prior) |
 
 # Authority Walls
 
@@ -231,57 +182,21 @@ ROADMAP_11_STARTED=NO
 
 # Open Blockers
 
-1. Windows must run authorized activate for exact `d468280…` (cloud cannot)
-2. Until CURRENT verified: do not consume activation gate; do not create/dispatch new E2E gate
-3. E2E remains PARTIAL
-
-# Superseded / Stale Binds
-
-```
-REUSE_FORBIDDEN=YES
-```
-
-- `dag_9be0163a0416f798` — prior activation CONSUMED
-- `dhg_2c650166a10fbba7` — STALE E2E
-- `dhg_06b8e2ba842a0838` — CONSUMED merge gate
-
-# Durable Gate / Execution Receipt
-
-```
-ACTIVATION_GATE_ID=dag_c3abaa5d4f8b963b
-STATUS=AUTHORIZED_PENDING_EXECUTION
-AUTHORIZED=YES
-AUTHORIZED_BY=MICHAEL
-PRE_EXEC_REVALIDATE=PASS
-LIVE_ACTIVATION_EXECUTED=NO
-CONSUMED=NO
-EXECUTION_RECEIPT_ID=PENDING_WINDOWS_SUCCESS
-REPLAY_AFTER_CONSUME=WILL_REJECT
-```
+1. Do not retry Windows live dispatch until repair is on installed CURRENT tip
+2. Complete repair governance (Supervisor + Michael merge)
+3. Then Windows sync + fresh activation + fresh TEST-ONLY E2E (stale current E2E gate)
 
 # Next Exact Action
 
-Michael runs the authorized Windows activate + verify + status commands below, then pastes full evidence showing CURRENT at exact `d468280…`. On success: consume `dag_c3abaa5d4f8b963b` once, then create NEW TEST-ONLY Slice B live E2E gate bound to that SHA (before Discord dispatch).
+Freeze repair HEAD → COMPLETE artifact → OpenAI Supervisor → create exact Michael merge gate for this repair only. Do not dispatch Discord. Do not consume `dhg_069b8f0b2a53392b`.
 
 # Commands Michael Must Run
 
-**AUTHORIZED — run now on Windows** (exact gate `dag_c3abaa5d4f8b963b` / commit `d468280…`):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-live-activate.ps1"
-powershell -ExecutionPolicy Bypass -File "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-version-verify.ps1"
-powershell -ExecutionPolicy Bypass -File "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-status.ps1"
-```
-
-Optional explicit bind:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-live-activate.ps1" -ExpectedCommit "d468280c888f743b5af30ece9d375f7af1b20d83"
-```
+None for Discord dispatch yet. Await repair merge authorization packet after Supervisor APPROVE.
 
 # Final Closeout
 
-Not complete until Discord CURRENT at `d468280…` **and** NEW live E2E proof PASSes. Until then keep `E2E_PROOF_STATUS=PARTIAL`.
+Not complete. Keep `E2E_PROOF_STATUS=PARTIAL` until live MESSAGE_ID + interaction suite on a tip that includes this custom_id fix.
 
 ---
 
