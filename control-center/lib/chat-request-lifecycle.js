@@ -671,9 +671,15 @@ export function mayWriteChatSendCompletionAudit(result) {
  */
 export function authorizeChatRequestObservation(row, callerTenantBindKey) {
   if (!row) return { ok: false, code: "CHAT_REQUEST_NOT_FOUND" };
-  const stored = String(row.tenant_bind_key ?? "");
-  const caller = String(callerTenantBindKey ?? "");
-  if (stored !== caller) {
+  // Repair-13: observation tenant identity is primitive-string only.
+  // Arrays/objects/boxed never authorize via String() coercion.
+  if (typeof callerTenantBindKey !== "string") {
+    return { ok: false, code: CHAT_IDENTITY_TYPE_INVALID };
+  }
+  if (typeof row.tenant_bind_key !== "string") {
+    return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
+  }
+  if (row.tenant_bind_key !== callerTenantBindKey) {
     return { ok: false, code: "CHAT_REQUEST_TENANT_MISMATCH" };
   }
   return { ok: true };

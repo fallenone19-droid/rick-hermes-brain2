@@ -91,26 +91,64 @@ function ensureSchema() {
   }
 }
 
+/**
+ * Canonical tenant-bind normalizer (Repair-13).
+ *
+ * Contract: authority-sensitive helpers accept primitive strings only.
+ * - null / undefined / "" → canonical LEGACY_TENANT_BIND_KEY (`LEGACY_UNBOUND:`)
+ * - non-string (array/object/boxed/number/boolean) → throw CHAT_IDENTITY_TYPE_INVALID
+ * - never String()-coerce arbitrary values into a bind key
+ *
+ * Trusted construction boundary: resolveCallerTenantBindKey / tenantBindKeyFromOpts
+ * (server session) mint primitive strings; authority checks consume those only.
+ *
+ * @param {unknown} key
+ * @returns {string}
+ */
 export function normalizeTenantBindKey(key) {
   if (key == null || key === "") return LEGACY_TENANT_BIND_KEY;
-  return String(key);
+  if (typeof key !== "string") {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.errorCode = CHAT_IDENTITY_TYPE_INVALID;
+    err.detail = "tenantBindKey_not_string";
+    err.retriable = false;
+    throw err;
+  }
+  return key;
 }
 
+/**
+ * Legacy shared-tenant domain (Repair-13).
+ *
+ * ONLY the exact canonical sentinel `LEGACY_UNBOUND:` is legacy.
+ * Prefix matching (`startsWith("LEGACY_UNBOUND")`) is forbidden — a
+ * tenant-controlled suffix must not collapse into the shared OPS/storage scope.
+ *
+ * Non-string inputs are never legacy (fail closed / false).
+ *
+ * @param {unknown} key
+ * @returns {boolean}
+ */
 export function isLegacyTenantBindKey(key) {
-  const bind = normalizeTenantBindKey(key);
-  return bind === LEGACY_TENANT_BIND_KEY || bind.startsWith("LEGACY_UNBOUND");
+  try {
+    const bind = normalizeTenantBindKey(key);
+    return bind === LEGACY_TENANT_BIND_KEY;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Deterministic OPS thread id for a tenant bind.
- * LEGACY keeps the fixed global `cc_chat_ops`. BOUND tenants get isolated ids
- * so they never collide on the legacy singleton (Repair-10 Class 6).
+ * LEGACY (exact `LEGACY_UNBOUND:`) keeps the fixed global `cc_chat_ops`.
+ * All other primitive-string binds (including `LEGACY_UNBOUND:<suffix>`) get
+ * isolated SHA-256 ids so they never collide on the legacy singleton.
  *
- * Repair-11: BOUND ids use SHA-256 of the full bind key (truncated hex) so the
- * mapping is collision-resistant for arbitrary strings. The prior
- * replace+truncate scheme was not injective (e.g. `BOUND:foo/bar` vs
- * `BOUND:foo_bar`). Accepted domain: any string normalizeTenantBindKey yields;
- * LEGACY_* → fixed OPS_THREAD_ID; otherwise → `cc_ops_<sha256[:32]>`.
+ * Repair-11: BOUND ids use SHA-256 of the full bind key (truncated hex).
+ * Repair-13: non-string binds fail closed via normalizeTenantBindKey.
+ *
+ * @param {string} [tenantBindKey]
  */
 export function opsThreadIdForBind(tenantBindKey = LEGACY_TENANT_BIND_KEY) {
   const bind = normalizeTenantBindKey(tenantBindKey);
@@ -120,10 +158,11 @@ export function opsThreadIdForBind(tenantBindKey = LEGACY_TENANT_BIND_KEY) {
 }
 
 /**
- * Browser observation storage scope for a tenant bind (Repair-11).
- * LEGACY → "legacy" (unscoped historical keys). BOUND → short hex digest so
- * same-origin tenant switches cannot read another tenant's ACTIVE/DETACHED
- * sessionStorage records.
+ * Browser observation storage scope for a tenant bind (Repair-11/13).
+ * Exact LEGACY sentinel → "legacy" (unscoped historical keys).
+ * All other primitive-string binds → short hex digest.
+ * Non-string binds fail closed via normalizeTenantBindKey.
+ *
  * @param {string} [tenantBindKey]
  * @returns {string}
  */
@@ -192,6 +231,9 @@ export function isFreshEmptyUserThread(thread) {
 }
 
 /**
+ * Compare stored thread tenant bind with caller bind (Repair-13).
+ * callerBindKey MUST be a primitive string — arrays/objects/boxed never authorize.
+ *
  * @param {object} thread
  * @param {string} callerBindKey
  */
@@ -201,8 +243,20 @@ export function assertThreadTenantMatch(thread, callerBindKey) {
     err.code = CHAT_THREAD_NOT_FOUND;
     throw err;
   }
+  const callerCheck = requirePrimitiveStringIdentity(
+    callerBindKey,
+    "callerBindKey",
+  );
+  if (!callerCheck.ok) {
+    const err = new Error(CHAT_IDENTITY_TYPE_INVALID);
+    err.code = CHAT_IDENTITY_TYPE_INVALID;
+    err.errorCode = CHAT_IDENTITY_TYPE_INVALID;
+    err.detail = callerCheck.reason;
+    err.retriable = false;
+    throw err;
+  }
   const stored = normalizeTenantBindKey(thread.tenant_bind_key);
-  const caller = normalizeTenantBindKey(callerBindKey);
+  const caller = normalizeTenantBindKey(callerCheck.value);
   if (stored !== caller) {
     const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
     err.code = CHAT_THREAD_TENANT_MISMATCH;
@@ -248,12 +302,13 @@ export function assertThreadWritable(threadId, opts = {}) {
   }
   if (String(thread.thread_kind) === THREAD_KIND_OPS) {
     if (opts.allowOps === true) {
-      // Repair-10: OPS writes always require an explicit caller bind.
+      // Repair-10/13: OPS writes require explicit primitive-string caller bind.
       if (opts.callerBindKey == null) {
         const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
         err.code = CHAT_THREAD_TENANT_MISMATCH;
         throw err;
       }
+      // assertThreadTenantMatch enforces primitive-string callerBindKey.
       assertThreadTenantMatch(thread, opts.callerBindKey);
       if (String(thread.status) !== THREAD_STATUS_ACTIVE) {
         const err = new Error(CHAT_THREAD_STATUS_INVALID);
@@ -342,8 +397,9 @@ export function assertThreadWritable(threadId, opts = {}) {
     err.code = CHAT_THREAD_STATUS_INVALID;
     throw err;
   }
-  // Repair-10 Class 6: BOUND threads require explicit callerBindKey.
-  // LEGACY_UNBOUND omit → treat as LEGACY (tests / legacy callers).
+  // Repair-10 Class 6 / Repair-13: BOUND threads require explicit primitive-string
+  // callerBindKey. Exact LEGACY sentinel omit → treat as LEGACY (tests / legacy).
+  // Arrays/objects/boxed binds fail closed in assertThreadTenantMatch.
   if (opts.callerBindKey == null) {
     if (!isLegacyTenantBindKey(thread.tenant_bind_key)) {
       const err = new Error(CHAT_THREAD_TENANT_MISMATCH);
@@ -1117,7 +1173,8 @@ export function serializeUserThread(row) {
  */
 export function chatTenantIsolationMode(tenantBindKey) {
   const bind = normalizeTenantBindKey(tenantBindKey);
-  if (bind === LEGACY_TENANT_BIND_KEY || bind.startsWith("LEGACY_UNBOUND")) {
+  // Repair-13: only exact LEGACY_UNBOUND: is shared-unscoped legacy.
+  if (bind === LEGACY_TENANT_BIND_KEY) {
     return "LEGACY_SHARED_UNSCOPED";
   }
   if (bind.startsWith("BOUND:")) return "BOUND_TENANT_BIND_KEY";

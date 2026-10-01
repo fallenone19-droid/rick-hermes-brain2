@@ -511,7 +511,9 @@ describe("Repair-11 sibling ops injectivity + storage tenant scope", () => {
 
   it("SIB-OPS02: LEGACY still uses fixed global OPS id", () => {
     assert.equal(opsThreadIdForBind(LEGACY_TENANT_BIND_KEY), OPS_THREAD_ID);
-    assert.equal(opsThreadIdForBind("LEGACY_UNBOUND:x"), OPS_THREAD_ID);
+    // Repair-13: only exact LEGACY_UNBOUND: shares global OPS — suffix is isolated.
+    assert.notEqual(opsThreadIdForBind("LEGACY_UNBOUND:x"), OPS_THREAD_ID);
+    assert.match(opsThreadIdForBind("LEGACY_UNBOUND:x"), /^cc_ops_[a-f0-9]{32}$/);
   });
 
   it("SIB-OBS01: distinct BOUND scopes isolate ACTIVE/DETACHED keys", () => {
