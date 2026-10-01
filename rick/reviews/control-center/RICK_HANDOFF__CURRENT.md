@@ -47,6 +47,11 @@ PR391_MERGE_CONTAINED_IN_CURRENT_ORIGIN_MAIN=YES
 PR391_APPROVED_HEAD_CONTAINED_IN_CURRENT_ORIGIN_MAIN=YES
 ```
 
+
+# Governance Bind
+
+
+
 # Repair (awaiting Michael)
 
 Ship `control-center/lib/rick-human-gate-discord` twin + sync-hermes candidate fallback so old bootstrapper export still stages the handler. Real git-archive packaging regression; fail-closed marker retained.
