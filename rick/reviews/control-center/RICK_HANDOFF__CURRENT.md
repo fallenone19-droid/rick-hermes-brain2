@@ -4,25 +4,35 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-RUN_ID=slice-b-plugin-packaging-export-pr392
-UPDATED_AT=2026-10-01T20-15-00Z
+RUN_ID=slice-b-plugin-packaging-export-pr392-merged
+UPDATED_AT=2026-10-01T20-20-00Z
 ```
 
 # Current Status
 
 ```
-RESULT=WAITING_HUMAN_MERGE_GATE
+RESULT=PR392_MERGED_WAITING_WINDOWS_SYNC
 HUMAN_ATTENTION_REQUIRED=YES
-POST_PR391_WINDOWS_SYNC=BLOCKED_FAIL_CLOSED
+PR392_MERGED=YES
+MERGE_COMMIT=cb171f665948d4b3a633d53fbcc17863d8277f45
+ORIGIN_MAIN_AFTER_FETCH=cb171f665948d4b3a633d53fbcc17863d8277f45
+APPROVED_HEAD=9ef7200f634f5325d54095a19639d7a9bf711cdf
+APPROVED_HEAD_CONTAINED_IN_ORIGIN_MAIN=YES
+MERGE_PARENTS=1a856e0858b0ac7d22c8a20acf45c5a13fc9780e 9ef7200f634f5325d54095a19639d7a9bf711cdf
+PR_STATUS=CLOSED
+PR_MERGED=YES
+COMPLETE_DIFF_SHA256=0fde97d7ad129271b876ce3f0271df287af07d9ba625731eb7263049fe48369b
+OPENAI_REVIEW_ID=sup_516280ebf2c7338a
+DURABLE_GATE_ID=dhg_af6b2a6b0c4c625b
+HUMAN_AUTHORIZATION_STATUS=CONSUMED
+EXECUTION_RECEIPT_ID=exr_5be73c9b44ea62238f8437d4
+REPLAY_AFTER_CONSUME=REJECTED
 PACKAGING_FAILURE_CLASS=SOURCE_PLUGIN_PRESENT_BUT_EXPORT_EXCLUDED
-ROOT_CAUSE=Installed AppData rick-canonical-sync.ps1 allowlist (f08d9a8) omits .hermes/plugins; tip export staged new sync-hermes without plugin tree
-REPAIR_PR=392
-REPAIR_BRANCH=cursor/slice-b-plugin-packaging-export-dde4
+POST_MERGE_PACKAGING_TESTS=PASS
+WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN=PASS
+NO_FALSE_PACKAGING_PASS=PASS
 WINDOWS_RUNTIME_COMMIT=f08d9a870f3cef4e0cc6e52539c5ebb0eee50994
 RUNTIME_STATUS=STALE_RUNTIME
-DO_NOT_RERUN_SYNC_UNTIL_REPAIR_MERGED=YES
-MANUAL_WINDOWS_COPY_FORBIDDEN=YES
-MANUAL_GATEWAY_RESTART_FORBIDDEN=YES
 MERGE_AUTHORIZED=NO
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
@@ -37,42 +47,41 @@ ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
-# Ancestry (verified)
-
-```
-CURRENT_ORIGIN_MAIN=1a856e0858b0ac7d22c8a20acf45c5a13fc9780e
-PR391_MERGE_COMMIT=b9d3633cc823d7874077aad3b3046e10ccc29042
-PR391_APPROVED_HEAD=3448e841362046ad549f5357600fa191ac379071
-PR391_MERGE_CONTAINED_IN_CURRENT_ORIGIN_MAIN=YES
-PR391_APPROVED_HEAD_CONTAINED_IN_CURRENT_ORIGIN_MAIN=YES
-```
-
-
-# Governance Bind
-
-
-
-# Repair (awaiting Michael)
-
-Ship `control-center/lib/rick-human-gate-discord` twin + sync-hermes candidate fallback so old bootstrapper export still stages the handler. Real git-archive packaging regression; fail-closed marker retained.
-
-# Live E2E Gate (untouched)
+# Live E2E Gate (untouched until newer SHA installed)
 
 ```
 GATE_ID=dhg_21dc5373d5b741fa
 MESSAGE_ID=1555299227373019210
 STATUS=PENDING
-SAFE_TO_RETRY_INTERACTION=NO
+CONSUME=NO
 RETARGET=NO
 RETRY_CLICK=NO
-CONSUME=NO
+SAFE_TO_RETRY_INTERACTION=NO
 ```
 
-Do not yet claim BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT (newer tip was not installed).
+After successful Windows install of a newer canonical SHA:
 
-# Next Exact Action
+```
+STATUS=STALE
+STALE_REASON=BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT
+REUSE_FORBIDDEN=YES
+```
 
-Michael: approve exact merge gate for PR #392 after Supervisor APPROVE bind in return packet. Do **not** re-run Windows sync until merged + postmerge verified.
+Then: fresh activation gate → Discord CURRENT verify → fresh TEST-ONLY E2E (not retarget).
+
+# Next Exact Action (Michael on Windows)
+
+Run only:
+
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+```
+
+Do **NOT** manually run `hermes gateway restart`.
+
+Canonical sync must prove the plugin reaches verified staging and the installed runtime (CC lib twin survives old bootstrapper allowlist).
 
 # Authority Walls
 
