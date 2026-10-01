@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "pr390_merge_execution_receipt_v1",
+  "execution_receipt_id": "exr_25fe232c9295a9904d97347d",
+  "durable_gate_id": "dhg_e94044db6ba04f50",
+  "pr_number": 390,
+  "approved_head": "64ef91d4355aa3ffeda56440ead50dfda2cbd96b",
+  "complete_diff_sha256": "e655a1f2e9d68b223eec44066ba97f31b1bec7d59cd3be2a3199713e9cb0a29b",
+  "openai_review_id": "sup_5d02e83cc5912241",
+  "merge_commit": "32e702ef093b78d770d84a45860bca80e22987ab",
+  "origin_main_after_fetch": "32e702ef093b78d770d84a45860bca80e22987ab",
+  "approved_head_contained_in_origin_main": true,
+  "docs_tip_not_merged": "ee4a84a270c6c14d5f99508def5192c04c45ffce",
+  "merge_parents": [
+    "730a45b8a17bcfa667786b0284660f85b3b93f5d",
+    "64ef91d4355aa3ffeda56440ead50dfda2cbd96b"
+  ],
+  "failure_class": "PS51_EXPANDABLE_STRING_COLON_PARSER_ERROR_DIAGNOSTIC_PATH",
+  "authorized_by": "MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_390",
+  "human_authorization_status": "CONSUMED",
+  "replay_after_consume": "REJECTED",
+  "consumed_at": "2026-10-01T19:10:40.059Z",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}
