@@ -110,6 +110,7 @@ $WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
   "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
 }
 $SkillsSrc = Join-Path $Root ".hermes\skills"
+$PluginsSrc = Join-Path $Root ".hermes\plugins"
 $SoulSrc = Join-Path $Root "rick\SOUL.md"
 $DotEnvExample = Join-Path $Root "hermes\.env.example"
 if ($env:RICK_SYNC_TOOL_VERSION) { $SyncToolVersion = $env:RICK_SYNC_TOOL_VERSION }
@@ -206,7 +207,50 @@ if (Test-Path $SkillsSrc) {
   Write-Host "==> No repo skills at $SkillsSrc"
 }
 
-Write-Host "==> Left config.yaml unchanged (SOUL + skills copied)"
+# Hermes plugins (loaded by hermes gateway restart) — Rick human-gate Discord component handler
+$LivePlugins = Join-Path $HermesHome "plugins"
+New-Item -ItemType Directory -Force -Path $LivePlugins | Out-Null
+$RickHgPluginSrc = Join-Path $PluginsSrc "rick-human-gate-discord"
+$RickHgPluginDst = Join-Path $LivePlugins "rick-human-gate-discord"
+if (Test-Path $RickHgPluginSrc) {
+  New-Item -ItemType Directory -Force -Path $RickHgPluginDst | Out-Null
+  Copy-Item -Path (Join-Path $RickHgPluginSrc "*") -Destination $RickHgPluginDst -Recurse -Force
+  $handlerPy = Join-Path $RickHgPluginDst "handler.py"
+  $initPy = Join-Path $RickHgPluginDst "__init__.py"
+  $manifest = Join-Path $RickHgPluginDst "plugin.yaml"
+  if (-not (Test-Path $handlerPy) -or -not (Test-Path $initPy) -or -not (Test-Path $manifest)) {
+    Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_INSTALL_INVALID" -Detail $RickHgPluginDst
+  }
+  $handlerRaw = Get-Content -LiteralPath $handlerPy -Raw -ErrorAction SilentlyContinue
+  if ($handlerRaw -notmatch 'RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1' -or $handlerRaw -notmatch 'on_interaction' -or $handlerRaw -notmatch 'rick_hg:') {
+    Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_HANDLER_MARKERS_MISSING" -Detail $handlerPy
+  }
+  Write-Host "==> Synced Hermes plugin rick-human-gate-discord"
+  Write-Host "    WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES"
+  Write-Host "    HANDLER_SOURCE_FILE = handler.py"
+  Write-Host "    HANDLER_PACKAGED = YES"
+  Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = YES (loaded on hermes gateway restart)"
+} else {
+  Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING" -Detail $RickHgPluginSrc
+}
+
+# Durable human-gate store mirror (MESSAGE_ID attach + interaction mapping)
+$GateStoreDst = Join-Path $HermesHome "rick-discord-human-gates"
+New-Item -ItemType Directory -Force -Path $GateStoreDst | Out-Null
+$gateSrcCandidates = @(
+  (Join-Path $Root ".hermes\development\slice-b-live-e2e-gates"),
+  (Join-Path $Root ".hermes\development\discord-human-gates")
+)
+foreach ($gs in $gateSrcCandidates) {
+  if (Test-Path $gs) {
+    Get-ChildItem $gs -Filter "dhg_*.json" -File -ErrorAction SilentlyContinue | ForEach-Object {
+      Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $GateStoreDst $_.Name) -Force
+    }
+  }
+}
+Write-Host "==> Ensured rick-discord-human-gates store at $GateStoreDst"
+
+Write-Host "==> Left config.yaml unchanged (SOUL + skills + plugins copied)"
 
 # Ensure .env has cloud base URL; never overwrite an existing key
 $DotEnvPath = Join-Path $HermesHome ".env"
@@ -488,8 +532,12 @@ function Sync-ControlCenterFromStaging {
   if ($liveDispatchRaw -notmatch 'REQUIRES_TOKEN = YES' -or $liveDispatchRaw -notmatch 'AUTHORIZES_ACTIONS = NO' -or $liveDispatchRaw -notmatch 'MERGE_AUTHORIZED = NO' -or $liveDispatchRaw -notmatch 'ORCH_WEBHOOK_FORBIDDEN = YES') {
     Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_INSTALL_INVALID" -Detail $liveDispatchDest
   }
+  if ($liveDispatchRaw -notmatch 'Attach-RickDiscordMessageId' -or $liveDispatchRaw -notmatch 'ATTACH_DISCORD_MESSAGE_ID=PASS' -or $liveDispatchRaw -notmatch 'LIVE_INTERACTION_READY=YES' -or $liveDispatchRaw -notmatch 'ATTACH_DISCORD_MESSAGE_ID=FAIL' -or $liveDispatchRaw -notmatch 'LIVE_INTERACTION_READY=NO') {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_ATTACH_MARKERS_MISSING" -Detail $liveDispatchDest
+  }
   Write-Host "==> Synced scripts\rick-discord-human-gate-live-dispatch.ps1 -> Windows runtime"
   Write-Host "    WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES"
+  Write-Host "    WINDOWS_DISPATCH_AUTO_ATTACH_MESSAGE_ID = YES"
   Write-Host "    liveDispatchSource = $liveDispatchSrc"
   Write-Host "    liveDispatchPath = $liveDispatchDest"
   $script:DiscordHumanGateLiveDispatchInstalledPath = $liveDispatchDest
@@ -1028,6 +1076,10 @@ Write-Host "WINDOWS_HUMAN_GATE_TRANSPORT_PROOF_INSTALLED = YES"
 Write-Host "TRANSPORT_PROOF_INSTALL_EXISTENCE_CHECK = YES"
 Write-Host "FALSE_TRANSPORT_INSTALL_SUCCESS_ALLOWED = NO"
 Write-Host "WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES"
+Write-Host "WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES"
+Write-Host "HANDLER_PACKAGED = YES"
+Write-Host "CANONICAL_SYNC_INCLUDES_HANDLER = YES"
+Write-Host "WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES = YES"
 Write-Host "Windows-safe verifier (no git checkout required; file verified present):"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordVerifierPath`""
 Write-Host "  reads manifest expected commit + Hermes identity (no token / no network)"

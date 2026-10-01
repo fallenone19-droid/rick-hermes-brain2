@@ -65,6 +65,16 @@ export {
 } from "./interaction-mapping";
 
 export {
+  processRickHumanGateComponentInteraction,
+  fixtureAcknowledge,
+  type ProcessComponentInteractionOpts,
+  type ProcessComponentInteractionResult,
+  type RawComponentInteraction,
+  type AckResult,
+  type InteractionAckMethod,
+} from "./interaction-runtime";
+
+export {
   reconcileGateAfterRestart,
   type RestartReconcileInput,
   type RestartReconcileResult,
