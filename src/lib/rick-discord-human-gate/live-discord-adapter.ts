@@ -32,6 +32,8 @@ import type {
 } from "./discord-adapter";
 
 export type LiveDiscordTransport = {
+  /** Transport authenticity label for dispatch results. */
+  kind: "LIVE_BOT" | "FIXTURE";
   /** POST channel message; returns message id. Never logs token. */
   postGateMessage(opts: {
     channelId: string;
@@ -47,6 +49,7 @@ function botTokenFromEnv(): string | null {
 
 /** Real Discord Bot API transport (no webhook — channel-targeted). */
 export class BotApiDiscordTransport implements LiveDiscordTransport {
+  readonly kind = "LIVE_BOT" as const;
   constructor(private readonly token: string) {}
 
   async postGateMessage(opts: {
@@ -207,7 +210,7 @@ export class LiveDiscordHumanGateAdapter implements DiscordHumanGateAdapter {
     this.notified.push({ gateId: gate.gate_id, messageId: posted.messageId });
     return {
       ok: true,
-      mode: "LIVE",
+      mode: this.transport.kind === "LIVE_BOT" ? "LIVE" : "FIXTURE",
       gate: updated,
       messageId: posted.messageId,
     };
@@ -253,6 +256,7 @@ export class LiveDiscordHumanGateAdapter implements DiscordHumanGateAdapter {
 
 /** Fixture transport that records posts without calling Discord. */
 export class FixtureLiveDiscordTransport implements LiveDiscordTransport {
+  readonly kind = "FIXTURE" as const;
   readonly posts: Array<{ channelId: string; content: string }> = [];
   failNext = false;
   unavailable = false;

@@ -143,7 +143,7 @@ async function main(): Promise<void> {
   });
   assert.equal(dispatched.ok, true);
   if (dispatched.ok) {
-    assert.equal(dispatched.mode, "LIVE");
+    assert.equal(dispatched.mode, "FIXTURE");
     assert.ok(dispatched.gate.discord_message_id);
     assert.equal(transport.posts[0]?.channelId, CHANNEL);
     assert.match(transport.posts[0]?.content || "", /RICK HUMAN MERGE GATE/);
