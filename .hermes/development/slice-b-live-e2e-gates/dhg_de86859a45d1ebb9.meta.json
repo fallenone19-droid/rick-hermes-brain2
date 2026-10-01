@@ -1,0 +1,15 @@
+{
+  "test_only": true,
+  "non_production": true,
+  "non_authorizing_outside_bounded_test_scope": true,
+  "live_authority_executed": false,
+  "merge_forbidden": true,
+  "authorizes_real_actions": false,
+  "gate_id": "dhg_de86859a45d1ebb9",
+  "scope": "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+  "bound_head": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "bound_diff_sha256": "42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066",
+  "installed_canonical_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "activation_gate_consumed": "dag_35a3030623677154",
+  "ps51_custom_id_colon_fix_required": true
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "kind": "slice_b_live_discord_e2e_prep_v1",
+  "status": "GATES_CREATED_WAITING_LIVE_DISPATCH",
+  "installed_canonical_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "activation_gate_consumed": "dag_35a3030623677154",
+  "activation_execution_receipt_id": "exr_920ef94cf4725c43519a24d0",
+  "activation_replay_after_consume": "REJECTED",
+  "prior_e2e_gate_id": "dhg_069b8f0b2a53392b",
+  "prior_e2e_gate_status": "STALE",
+  "prior_e2e_reuse_forbidden": true,
+  "primary_gate_id": "dhg_de86859a45d1ebb9",
+  "satellite_gates": {
+    "deny": "dhg_450ee68a1b2dabe3",
+    "approve": "dhg_e5080b0314174a25",
+    "stale": "dhg_8c3fb04d19f16c4a",
+    "restart": "dhg_2ee3d6e25386e611",
+    "consume_replay": "dhg_904713ee459825a6"
+  },
+  "windows_live_dispatch_command": "powershell -ExecutionPolicy Bypass -File \"C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain\\scripts\\rick-discord-human-gate-live-dispatch.ps1\" -GateId \"dhg_de86859a45d1ebb9\" -RunId \"slice-b-live-e2e-29fc30b-primary\" -StageId \"autonomous-roadmap-execution-mvp-discord-human-gate\" -PrNumber 999401 -Branch \"cursor/slice-b-live-e2e-test-only-29fc30b-dde4\" -BoundHead \"29fc30b40b029b2b8417e775a0b2e956fffd4477\" -CompleteDiffSha256 \"42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066\" -SupervisorReviewId \"sup_slice_b_live_e2e_test_only_29fc30b\" -RoadmapItem \"SLICE_B_LIVE_E2E_TEST_ONLY\" -RequestedAction \"MERGE_APPROVED_PR\" -SupervisorVerdict \"APPROVE\" -ChannelId \"1555002829209600060\" -ExpectedName \"ricks-approvals\"",
+  "channel": {
+    "name": "#ricks-approvals",
+    "id": "1555002829209600060",
+    "verified": true
+  },
+  "proof_status": {
+    "DURABLE_GATE_BEFORE_DISPATCH": "PASS",
+    "MESSAGE_DELIVERY": "WAITING_WINDOWS_DISPATCH",
+    "LIVE_AUTHORITY_EXECUTED": "NO"
+  },
+  "e2e_proof_status": "PARTIAL",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "autoUpdate": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  },
+  "updated_at": "2026-10-01T18:55:51.838Z"
+}

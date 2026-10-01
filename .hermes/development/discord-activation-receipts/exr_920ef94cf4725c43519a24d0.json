@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "kind": "discord_live_activation_execution_receipt_v1",
+  "execution_receipt_id": "exr_920ef94cf4725c43519a24d0",
+  "activation_gate_id": "dag_35a3030623677154",
+  "action": "ACTIVATE_DISCORD_RICK_CURRENT_VERSION",
+  "target_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "status": "CONSUMED",
+  "consumed_at": "2026-10-01T18:55:51.838Z",
+  "authorized_by": "MICHAEL",
+  "windows_discord_live_activation": "PASS",
+  "discord_current": true,
+  "verified_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "activation_state": "ACTIVE_VERIFIED_CURRENT",
+  "isCurrent": true,
+  "replay_after_consume": "REJECTED",
+  "reuse_for_live_human_decision": "FORBIDDEN",
+  "rerun_activation": "FORBIDDEN",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "autoUpdate": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}

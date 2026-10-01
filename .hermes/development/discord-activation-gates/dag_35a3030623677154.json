@@ -8,12 +8,12 @@
   "authorized": true,
   "authorized_by": "MICHAEL",
   "authorized_at": "2026-10-01T18:48:42.725Z",
-  "status": "AUTHORIZED_PENDING_EXECUTION",
+  "status": "CONSUMED",
   "target_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
   "installed_canonical_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
   "current_state": "INSTALLED_PENDING_VERIFICATION",
-  "discord_current": false,
-  "current_discord_state": "INSTALLED_PENDING_VERIFICATION",
+  "discord_current": true,
+  "current_discord_state": "ACTIVE_VERIFIED_CURRENT",
   "post_pr389_fix_install_verification": "PASS",
   "postmerge_windows_sync": "PASS",
   "runtime_status": "CURRENT",
@@ -34,7 +34,7 @@
   "human_gate_channel_name": "#ricks-approvals",
   "human_gate_channel_id": "1555002829209600060",
   "human_gate_channel_verified": true,
-  "live_activation_executed": false,
+  "live_activation_executed": true,
   "live_dispatch_executed": false,
   "slice_b_live_e2e_executed": false,
   "prior_activation_reuse": "FORBIDDEN",
@@ -49,7 +49,8 @@
     "dhg_069b8f0b2a53392b",
     "dhg_2c650166a10fbba7",
     "dhg_06b8e2ba842a0838",
-    "dhg_de479c70b1b00969"
+    "dhg_de479c70b1b00969",
+    "dag_35a3030623677154"
   ],
   "created_at": "2026-10-01T18:44:49.636Z",
   "run_id": "live-dispatch-cid-colon-fix",
@@ -57,8 +58,8 @@
   "scope": "ONLY_ACTIVATE_DISCORD_RICK_CURRENT_AT_EXACT_TARGET_COMMIT_29fc30b",
   "authorization_string": "AUTHORIZE_DISCORD_LIVE_ACTIVATION",
   "authorization_scope": "ONLY_dag_35a3030623677154_AT_29fc30b40b029b2b8417e775a0b2e956fffd4477",
-  "consumed_at": null,
-  "execution_receipt_id": null,
+  "consumed_at": "2026-10-01T18:55:51.838Z",
+  "execution_receipt_id": "exr_920ef94cf4725c43519a24d0",
   "cloud_execution": "FAIL_CLOSED_NO_WINDOWS_HERMES_RUNTIME",
   "walls": {
     "businessOperationsGate": "CLOSED",
@@ -84,5 +85,40 @@
     "NOT_ALREADY_CONSUMED": "PASS",
     "NOT_ALREADY_AUTHORIZED_EXECUTED": "PASS"
   },
-  "consume_deferred_until_discord_current": true
+  "consume_deferred_until_discord_current": false,
+  "verified_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+  "activation_state": "ACTIVE_VERIFIED_CURRENT",
+  "isCurrent": true,
+  "windows_evidence": {
+    "LIVE_ACTIVATION_RESULT": "PASS",
+    "DISCORD_GATEWAY_RESTART": "PASS",
+    "DISCORD_GATEWAY_HEALTH": "PASS",
+    "DUPLICATE_GATEWAY_DETECTED": "NO",
+    "DISCORD_IDENTITY_PROMOTION": "PASS",
+    "DISCORD_MANIFEST_PROMOTION": "PASS",
+    "DISCORD_CURRENT": "YES",
+    "DISCORD_CURRENT_COMMIT_VERIFIED": "YES",
+    "VERIFIED_COMMIT": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+    "ACTIVATION_STATE": "ACTIVE_VERIFIED_CURRENT",
+    "independent_verifier": {
+      "STATUS": "PASS",
+      "STATE": "CURRENT",
+      "EXPECTED_COMMIT": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+      "OBSERVED_COMMIT": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+      "INSTALLED_COMMIT": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+      "VERIFIED_COMMIT": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+      "isCurrent": true
+    },
+    "rick_status": {
+      "WINDOWS_RUNTIME_CURRENT": "YES",
+      "HERMES_CURRENT": "YES",
+      "CONTROL_CENTER_CURRENT": "YES",
+      "DISCORD_CURRENT": "YES",
+      "ORIGIN_MAIN_OBSERVED": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
+      "RUNTIME_STATUS": "CURRENT",
+      "BUSINESS_OPERATIONS_GATE": "CLOSED"
+    }
+  },
+  "reuse_for_live_human_decision": "FORBIDDEN",
+  "replay_after_consume": "REJECTED"
 }
