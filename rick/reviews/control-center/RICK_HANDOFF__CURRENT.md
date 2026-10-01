@@ -4,26 +4,30 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-RUN_ID=slice-b-ack-attach-repair-pr391
-UPDATED_AT=2026-10-01T20-20-00Z
+RUN_ID=slice-b-ack-attach-repair-pr391-merged
+UPDATED_AT=2026-10-01T20-00-00Z
 ```
 
 # Current Status
 
 ```
-RESULT=WAITING_HUMAN_MERGE_GATE
+RESULT=PR391_MERGED_WAITING_WINDOWS_SYNC
 HUMAN_ATTENTION_REQUIRED=YES
 REPAIR_PR=391
-REPAIR_BRANCH=cursor/slice-b-interaction-ack-attach-dde4
-BASE_COMMIT=984a6b6029521868c51e789dd8d92b9e2f3adf8a
-FREEZE_HEAD=d8031cbdd33c90d6c599c478ca53c2b66805ae4b
-COMPLETE_DIFF_SHA256=00d380eae46f5d50017a49990fbfbf7f5f6505bfabd5b59adc8c284e43daaaa1
-COMPLETE_DIFF_BYTES=70157
-COMPLETE_DIFF_LINES=1722
-CHANGED_FILES=16
-OPENAI_REVIEW_ID=sup_3e4fadec28466949
+PR_STATUS=CLOSED
+PR_MERGED=YES
+MERGE_COMMIT=b9d3633cc823d7874077aad3b3046e10ccc29042
+ORIGIN_MAIN_AFTER_FETCH=b9d3633cc823d7874077aad3b3046e10ccc29042
+APPROVED_HEAD=3448e841362046ad549f5357600fa191ac379071
+APPROVED_HEAD_CONTAINED_IN_ORIGIN_MAIN=YES
+MERGE_PARENTS=984a6b6029521868c51e789dd8d92b9e2f3adf8a 3448e841362046ad549f5357600fa191ac379071
+COMPLETE_DIFF_SHA256=7d3642fc39a2790bb8c600070a97a23e22ddc616f48387086c350c09fd152aba
+OPENAI_REVIEW_ID=sup_108967a68ad34251
 SUPERVISOR_VERDICT=APPROVE
-MERGE_GATE_ID=dhg_b078996689ac41c5
+DURABLE_GATE_ID=dhg_3a19d8968f0ae136
+HUMAN_AUTHORIZATION_STATUS=CONSUMED
+EXECUTION_RECEIPT_ID=exr_eb17f6add18863945054638f
+REPLAY_AFTER_CONSUME=REJECTED
 MERGE_AUTHORIZED=NO
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
@@ -38,18 +42,13 @@ ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
-# Bounded Repair (Supervisor APPROVE — awaiting Michael)
+# Post-merge Tests
 
 ```
-FAILURE_CLASS_CLOSED=COMPONENT_HANDLER_NOT_REGISTERED
-SECONDARY_FAILURE_CLASS_CLOSED=MESSAGE_ID_NOT_ATTACHED_TO_DURABLE_GATE
-HANDLER_SOURCE_FILE=.hermes/plugins/rick-human-gate-discord/handler.py
-HANDLER_PACKAGED=YES
-HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH=YES
-WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES=YES
-CANONICAL_SYNC_INCLUDES_HANDLER=YES
+POST_MERGE_SLICE_B_TESTS=PASS
+POST_MERGE_HUMAN_GATE_TESTS=PASS
+POST_MERGE_PACKAGING_TESTS=PASS
 WINDOWS_DISPATCH_AUTO_ATTACH_MESSAGE_ID=PASS
-ATTACH_FAILURE_FAILS_CLOSED=PASS
 COMPONENT_HANDLER_REGISTERED=PASS
 INTERACTION_ACK_BEFORE_DURABLE_MUTATION=PASS
 ACK_NO_AUTHORITY=PASS
@@ -57,35 +56,21 @@ APPROVE_EXACT_MAPPING_REQUIRED=PASS
 DETAILS_NO_AUTHORITY=PASS
 DENY_NO_EXECUTION=PASS
 RESTART_SAFE_APPROVED_NOT_CONSUMED=PASS
-INTERACTION_REPLAY_REJECTED=PASS
-POWERSHELL_SCRIPT_PARSE=PASS
-NO_INVALID_VARIABLE_REFERENCE_WITH_DRIVE=PASS
-NO_UNBRACED_VARIABLE_BEFORE_COLON_IN_EXPANDABLE_STRING=PASS
-PS51_COMPONENTS_ARRAY_REGRESSION=PASS
-PS51_CUSTOM_ID_COLON_REGRESSION=PASS
-CUSTOM_ID_UNIQUENESS_REGRESSION=PASS
-WIRE_COMPONENT_SCHEMA=PASS
-TWINS_IDENTICAL=PASS
 ```
 
-# Current Live E2E Gate (do not touch)
+# Current Live E2E Gate (do not touch until Windows install)
 
 ```
 CURRENT_GATE_ID=dhg_21dc5373d5b741fa
 CURRENT_MESSAGE_ID=1555299227373019210
 CURRENT_GATE_STATUS=PENDING
-APPROVAL_RECORDED=NO
-CONSUMED=NO
-EXECUTION_RECEIPT_CREATED=NO
-LIVE_AUTHORITY_EXECUTED=NO
-MERGE_AUTHORIZED=NO
+CONSUME=NO
+RETARGET=NO
+RETRY_CLICK=NO
 DO_NOT_CLICK_APPROVE_AGAIN=YES
-DO_NOT_CONSUME_CURRENT_E2E_GATE=YES
-DO_NOT_RETARGET_CURRENT_GATE=YES
-DO_NOT_CREATE_REPLACEMENT_GATE_YET=YES
 ```
 
-After this repair lands on canonical main and Windows installs a newer exact SHA, mark this gate/message:
+After Windows installs a newer canonical commit containing PR #391:
 
 ```
 STATUS=STALE
@@ -93,25 +78,33 @@ STALE_REASON=BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT
 REUSE_FORBIDDEN=YES
 ```
 
-Do not silently retarget it.
+Do not reuse the existing Discord message for the new tip.
 
-# Repair Merge Gate (exact — WAIT for Michael)
+# Next Exact Action (Michael on Windows)
 
+Run only:
+
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
-MERGE_GATE_ID=dhg_b078996689ac41c5
-BOUND_HEAD=d8031cbdd33c90d6c599c478ca53c2b66805ae4b
-BOUND_COMPLETE_DIFF_SHA256=00d380eae46f5d50017a49990fbfbf7f5f6505bfabd5b59adc8c284e43daaaa1
-SUPERVISOR_REVIEW_ID=sup_3e4fadec28466949
-SUPERVISOR_VERDICT=APPROVE
-PR=391
-BRANCH=cursor/slice-b-interaction-ack-attach-dde4
-MERGE_AUTHORIZED=NO
-DO_NOT_AUTO_MERGE=YES
-DO_NOT_SYNC_WINDOWS_UNTIL_MERGED=YES
-ARTIFACT_HUMAN_GATE=/opt/cursor/artifacts/PR391_SLICE_B_ACK_ATTACH_REPAIR_HUMAN_GATE.json
-ARTIFACT_COMPLETE=/opt/cursor/artifacts/PR391_SLICE_B_ACK_ATTACH_REPAIR_COMPLETE/
-ARTIFACT_RECEIPT=/opt/cursor/artifacts/PR391_SLICE_B_ACK_ATTACH_REPAIR_SUPERVISOR_SUBMIT_RECEIPT.txt
-```
+
+Do **NOT** manually run `hermes gateway restart`.
+
+Canonical sync should install the handler/plugin and reset Discord to `INSTALLED_PENDING_VERIFICATION`.
+
+Then (cloud/Rick after sync evidence):
+
+1. verify new exact installed canonical SHA
+2. verify handler/plugin installed by canonical sync
+3. create NEW Discord activation gate bound to that exact SHA
+4. Michael authorizes exact activation
+5. `rick-discord-live-activate.ps1` performs the controlled gateway restart
+6. verify Discord CURRENT at exact SHA
+7. consume activation gate / reject replay
+8. create NEW TEST-ONLY E2E gate BEFORE dispatch
+9. fresh live Discord dispatch + interaction proof
 
 # Authority Walls
 
@@ -126,33 +119,15 @@ ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
-# Next Exact Action
-
-Michael: approve exact human merge gate `dhg_b078996689ac41c5` for PR #391 at `d8031cbdd33c90d6c599c478ca53c2b66805ae4b`. Do not sync Windows / restart gateway / retry E2E APPROVE until merge + canonical install. Keep `dhg_21dc5373d5b741fa` PENDING untouched.
-
-# Commands Michael Must Run
-
-None until merge authorized. After merge + tip install on Windows:
-
-```powershell
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
-hermes gateway restart
-```
-
-Then fresh activation + fresh TEST-ONLY E2E (not retarget of current gate).
-
 # Final Closeout
 
-Not complete — WAITING_HUMAN merge.
+Not complete — waiting Windows sync + new activation + new E2E.
 
 ```
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
 MESSAGE_DELIVERY=PASS
 LIVE_APPROVE_MAPPING=FAIL_SAFE_PENDING_REPAIR
-MERGE_AUTHORIZED=NO
 ```
 
 ---
