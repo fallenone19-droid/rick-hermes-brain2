@@ -3,6 +3,9 @@
  * Control-plane / Windows pre-dispatch: validate SOURCE before any write,
  * atomic write only into rick-discord-human-gates/<gate_id>.json.
  * No arbitrary path authority. No secrets. No Discord POST.
+ *
+ * CLEAN_RECOVERY_BIND: supersedes PR#398 stale tip; original freeze bcb433c
+ * repair content retained; this marker forces a distinct COMPLETE/Supervisor bind.
  */
 import fs from "node:fs";
 import path from "node:path";
