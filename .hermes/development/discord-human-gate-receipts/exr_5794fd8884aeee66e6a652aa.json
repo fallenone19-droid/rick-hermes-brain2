@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "kind": "pr394_merge_execution_receipt_v1",
+  "execution_receipt_id": "exr_5794fd8884aeee66e6a652aa",
+  "durable_gate_id": "dhg_86019a223e607a99",
+  "pr_number": 394,
+  "approved_head": "31ef54731be79b13d3f08ea5a66e931df4202241",
+  "complete_diff_sha256": "f8ba68165da8142cba9f3d58ff9258c495c7807ab2cd29e83b4100ecc4260ab4",
+  "openai_review_id": "sup_afa5862bf72c6d17",
+  "merge_commit": "4e2afbda44c60758c60e35175b89779120fc27ec",
+  "origin_main_after_fetch": "bb1c66858b1758f023a2c707fb623df2262b34cd",
+  "approved_head_contained_in_origin_main": true,
+  "merge_parents": [
+    "6a0e4a6805daed3570aa876e6a803aa5440313c0",
+    "31ef54731be79b13d3f08ea5a66e931df4202241"
+  ],
+  "failure_class": "WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED",
+  "authorized_by": "MICHAEL_OUT_OF_BAND_AUTHORIZE_MERGE_PR_394",
+  "human_authorization_status": "CONSUMED",
+  "replay_after_consume": "REJECTED",
+  "consumed_at": "2026-10-01T21:13:52.122Z",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}
