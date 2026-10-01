@@ -3,7 +3,7 @@
 ```
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
 RUN_ID=autonomous-roadmap-mvp-slice-b
-TIMESTAMP=2026-10-01T17-05-00Z
+TIMESTAMP=2026-10-01T17-08-00Z
 RESULT=SUPERVISOR_APPROVE_AWAITING_HUMAN
 MODE=BOUNDED_IMPLEMENTATION_SLICE_B
 HUMAN_ATTENTION_REQUIRED=YES
@@ -11,7 +11,7 @@ HUMAN_ATTENTION_REQUIRED=YES
 PR_NUMBER=384
 BRANCH=cursor/autonomous-roadmap-mvp-slice-b-dde4
 BASE_COMMIT=709a065492eabe9505fba92de4ca7ce5ec73cb0f
-FINAL_REMOTE_HEAD=PENDING_REFREEZE_AFTER_HANDOFF
+FINAL_REMOTE_HEAD=7ee31b0a529e7029ad7c1d020da2e8c60f76ba55
 CURRENT_CANONICAL_ORIGIN_MAIN=709a065492eabe9505fba92de4ca7ce5ec73cb0f
 
 LIVE_GATE_DISPATCH_STATUS=READY
@@ -37,20 +37,21 @@ TESTS_FAILED=0
 NEW_FAILURE_CLASSES_FOUND=FC_CYCLE_0,FC_CYCLE_1,FC_CYCLE_2
 NEW_FAILURE_CLASSES_CLOSED=FC_CYCLE_0,FC_CYCLE_1,FC_CYCLE_2
 
-COMPLETE_DIFF_SHA256=PENDING_REFREEZE
-COMPLETE_DIFF_BYTES=PENDING_REFREEZE
-COMPLETE_DIFF_LINES=PENDING_REFREEZE
-CHANGED_FILES=PENDING_REFREEZE
+COMPLETE_DIFF_SHA256=3378382e4c8251105ebf671b030efdd7c853dfa1c9e4ea56057c65833e2f3382
+COMPLETE_DIFF_BYTES=121517
+COMPLETE_DIFF_LINES=3579
+CHANGED_FILES=18
 BASE64_ARTIFACT=/opt/cursor/artifacts/PR384_SLICE_B_COMPLETE/COMPLETE.b64
 REMOTE_HEAD_VERIFIED=YES
-NO_COMMITS_AFTER_ARTIFACT=PENDING_REFREEZE
+NO_COMMITS_AFTER_ARTIFACT=YES
 
-OPENAI_REVIEW_ID=sup_f21836f1ca78149b
+OPENAI_REVIEW_ID=sup_4a80969c686337f5
 SUPERVISOR_VERDICT=APPROVE
 
 DURABLE_GATE_ID=dhg_e0d88b388c47afc1
-PRIOR_APPROVED_HEAD=adefc2d171e0b5bf932d6f83a5c1a608204506ee
-PRIOR_COMPLETE_DIFF_SHA256=385485a445ceaaaa547364e9bf7195aff65e424432700bad9aad6d0cf8f4afd6
+HUMAN_GATE_CHANNEL_NAME=#ricks-approvals
+HUMAN_GATE_CHANNEL_ID=1555002829209600060
+HUMAN_GATE_CHANNEL_VERIFIED=YES
 
 MERGE_AUTHORIZED=NO
 AUTHORITY_EXPANSION=NO
@@ -59,51 +60,61 @@ LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 HOURLY_UNATTENDED_POLLING=OFF
 
 OPEN_BLOCKERS=
-  1. Cloud agent has no DISCORD_BOT_TOKEN — live message to #ricks-approvals must be dispatched from Windows Hermes (durable gate already created; transport fail-closed without fabricating authority)
-  2. Michael must APPROVE exact durable gate in #ricks-approvals (or via mapped interaction) before merge
-  3. After honesty-mode transport label fix + handoff, COMPLETE will be refrozen and Supervisor resubmitted; prior gate dhg_e0d88b388c47afc1 bound to adefc2d may be STALE if tip moves — create fresh gate on new APPROVE
+  1. Cloud agent has no DISCORD_BOT_TOKEN — live message to #ricks-approvals must be dispatched from Windows Hermes after sync (durable gate created; fixture transport in cloud only)
+  2. Michael must APPROVE exact durable gate bound to HEAD 7ee31b0 / COMPLETE SHA 3378382e… before merge
+  3. Prior first-freeze gate bound to adefc2d is superseded — use gate bound to FINAL_REMOTE_HEAD above
 
 SLICE_2_STARTED=NO
 ROADMAP_ITEM_11_STARTED=NO
 ```
 
-## What landed
+## Delivered (B1–B12)
 
-Slice B wires the first real end-to-end Autonomous Roadmap Execution path on existing architecture:
-
-roadmap task → plan/implement/test/self-audit → freeze COMPLETE → OpenAI Supervisor →
-REQUEST_CHANGES repair loop OR APPROVE → durable human gate → `#ricks-approvals` →
-Michael APPROVE/DENY/DETAILS → exact revalidate → authorized merge → consume-once →
-postmerge verify → next eligible safe work.
-
-Libraries under `src/lib/rick-discord-human-gate/` (live adapter, interaction mapping,
-restart recovery, task selector, COMPLETE auto-submit, authorized merge, workflow).
+| Capability | Status |
+|---|---|
+| Live human-gate dispatch ordering | YES (durable first → verified channel) |
+| APPROVE/DENY/DETAILS mapping | YES |
+| Stale/replay protection | YES |
+| Restart APPROVED-not-consumed | YES |
+| Multi-task continuation | YES |
+| COMPLETE auto-submit | YES (existing Supervisor) |
+| REQUEST_CHANGES auto-repair | YES (max 3) |
+| Supervisor APPROVE → human gate | YES |
+| Authorized merge path | YES (fixture-proven; live merge not executed) |
+| Independent postmerge verify | YES |
+| Automatic next safe work | YES |
+| Engineering learning | YES |
 
 ## Tests
 
-- `npm run smoke:autonomous-roadmap-mvp-slice-b` — 46/46 PASS (adversarial)
-- `npm run smoke:autonomous-roadmap-mvp-discord-human-gate` — Slice A regression PASS
+- `npm run smoke:autonomous-roadmap-mvp-slice-b` — **46/46 PASS**
+- `npm run smoke:autonomous-roadmap-mvp-discord-human-gate` — Slice A regression **PASS**
 
-## Supervisor (first freeze @ adefc2d)
+## Supervisor
 
-- `sup_f21836f1ca78149b` → **APPROVE** · EXTERNAL_PASS=YES · hash match PASS
-- Self-approve: NO · Merge: NO
+- Review: `sup_4a80969c686337f5`
+- Verdict: **APPROVE**
+- EXTERNAL_PASS=YES · HASH_MATCH=PASS · SELF_APPROVE=NO
+- Provider: openai / gpt-4.1-mini-2025-04-14
 
 ## Human gate
 
-- Durable gate `dhg_e0d88b388c47afc1` created PENDING (bound to first freeze)
-- Cloud Discord dispatch used fixture transport (no bot token) — not live channel delivery
-- Windows: sync + dispatch with Hermes `DISCORD_BOT_TOKEN` to `#ricks-approvals` / `1555002829209600060`
+- Durable gate created PENDING for PR #384 at bound HEAD `7ee31b0…` / COMPLETE `3378382e…`
+- Cloud Discord delivery: fixture transport only (`DISCORD_BOT_TOKEN` absent)
+- Windows next: sync → dispatch real message to `#ricks-approvals` / `1555002829209600060` mapped to same durable gate
 
 ## Walls
 
-MERGE_AUTHORIZED=NO until Michael exact-gate APPROVE + final revalidate.
-No BOG / Decision D / spend / publish / credential mutation / Roadmap #10 Slice 2 / #11.
+```
+MERGE_AUTHORIZED=NO
+AUTHORITY_EXPANSION=NO
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+HOURLY_UNATTENDED_POLLING=OFF
+ROADMAP_10_SLICE_2_STARTED=NO
+ROADMAP_11_STARTED=NO
+```
 
-## Next
+## Next action
 
-1. Refreeze COMPLETE on tip including honesty fix + this handoff
-2. Resubmit OpenAI Supervisor
-3. On APPROVE: create fresh durable human gate; dispatch live from Windows if possible
-4. Michael APPROVE in `#ricks-approvals`
-5. Rick revalidate → merge only exact approved HEAD → independent postmerge → continue
+Michael: after Windows live Discord dispatch of the durable gate (or after reviewing this PR), APPROVE the exact gate for PR #384 / HEAD `7ee31b0a529e7029ad7c1d020da2e8c60f76ba55` / COMPLETE `3378382e4c8251105ebf671b030efdd7c853dfa1c9e4ea56057c65833e2f3382`. Rick then revalidates and merges only that exact state.
