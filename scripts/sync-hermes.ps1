@@ -207,32 +207,46 @@ if (Test-Path $SkillsSrc) {
   Write-Host "==> No repo skills at $SkillsSrc"
 }
 
-# Hermes plugins (loaded by hermes gateway restart) — Rick human-gate Discord component handler
+# Hermes plugins (loaded by hermes gateway restart) — Rick human-gate Discord component handler.
+# Candidate order matters for bootstrap chicken-egg: permanent AppData rick-canonical-sync.ps1
+# may still be an older allowlist that exports control-center/lib but not .hermes/plugins.
+# Prefer staged .hermes/plugins; fall back to control-center/lib twin (always on A2 allowlist).
 $LivePlugins = Join-Path $HermesHome "plugins"
 New-Item -ItemType Directory -Force -Path $LivePlugins | Out-Null
-$RickHgPluginSrc = Join-Path $PluginsSrc "rick-human-gate-discord"
 $RickHgPluginDst = Join-Path $LivePlugins "rick-human-gate-discord"
-if (Test-Path $RickHgPluginSrc) {
-  New-Item -ItemType Directory -Force -Path $RickHgPluginDst | Out-Null
-  Copy-Item -Path (Join-Path $RickHgPluginSrc "*") -Destination $RickHgPluginDst -Recurse -Force
-  $handlerPy = Join-Path $RickHgPluginDst "handler.py"
-  $initPy = Join-Path $RickHgPluginDst "__init__.py"
-  $manifest = Join-Path $RickHgPluginDst "plugin.yaml"
-  if (-not (Test-Path $handlerPy) -or -not (Test-Path $initPy) -or -not (Test-Path $manifest)) {
-    Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_INSTALL_INVALID" -Detail $RickHgPluginDst
+$RickHgPluginCandidates = @(
+  (Join-Path $PluginsSrc "rick-human-gate-discord"),
+  (Join-Path $Root "control-center\lib\rick-human-gate-discord")
+)
+$RickHgPluginSrc = $null
+foreach ($cand in $RickHgPluginCandidates) {
+  if (Test-Path -LiteralPath $cand) {
+    $RickHgPluginSrc = $cand
+    break
   }
-  $handlerRaw = Get-Content -LiteralPath $handlerPy -Raw -ErrorAction SilentlyContinue
-  if ($handlerRaw -notmatch 'RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1' -or $handlerRaw -notmatch 'on_interaction' -or $handlerRaw -notmatch 'rick_hg:') {
-    Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_HANDLER_MARKERS_MISSING" -Detail $handlerPy
-  }
-  Write-Host "==> Synced Hermes plugin rick-human-gate-discord"
-  Write-Host "    WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES"
-  Write-Host "    HANDLER_SOURCE_FILE = handler.py"
-  Write-Host "    HANDLER_PACKAGED = YES"
-  Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = YES (loaded on hermes gateway restart)"
-} else {
-  Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING" -Detail $RickHgPluginSrc
 }
+if (-not $RickHgPluginSrc) {
+  Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING" -Detail ("absent from staging candidates: " + ($RickHgPluginCandidates -join " | "))
+}
+New-Item -ItemType Directory -Force -Path $RickHgPluginDst | Out-Null
+Copy-Item -Path (Join-Path $RickHgPluginSrc "*") -Destination $RickHgPluginDst -Recurse -Force
+$handlerPy = Join-Path $RickHgPluginDst "handler.py"
+$initPy = Join-Path $RickHgPluginDst "__init__.py"
+$manifest = Join-Path $RickHgPluginDst "plugin.yaml"
+if (-not (Test-Path $handlerPy) -or -not (Test-Path $initPy) -or -not (Test-Path $manifest)) {
+  Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_INSTALL_INVALID" -Detail $RickHgPluginDst
+}
+$handlerRaw = Get-Content -LiteralPath $handlerPy -Raw -ErrorAction Stop
+if ($handlerRaw -notmatch 'RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1' -or $handlerRaw -notmatch 'on_interaction' -or $handlerRaw -notmatch 'rick_hg:') {
+  Write-RickBlocked -Reason "RICK_HUMAN_GATE_DISCORD_PLUGIN_HANDLER_MARKERS_MISSING" -Detail $handlerPy
+}
+Write-Host "==> Synced Hermes plugin rick-human-gate-discord"
+Write-Host "    WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES"
+Write-Host "    HANDLER_SOURCE_FILE = handler.py"
+Write-Host "    HANDLER_PACKAGED = YES"
+Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = YES (loaded on hermes gateway restart)"
+Write-Host "    pluginSource = $RickHgPluginSrc"
+Write-Host "    WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES"
 
 # Durable human-gate store mirror (MESSAGE_ID attach + interaction mapping)
 $GateStoreDst = Join-Path $HermesHome "rick-discord-human-gates"

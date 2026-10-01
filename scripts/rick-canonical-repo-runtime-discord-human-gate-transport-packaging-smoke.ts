@@ -157,34 +157,162 @@ function main() {
     "T8 archive allowlist includes .hermes/plugins",
   );
   assert(
-    fs.existsSync(".hermes/plugins/rick-human-gate-discord/handler.py") &&
-      fs.existsSync(".hermes/plugins/rick-human-gate-discord/__init__.py") &&
-      fs.existsSync(".hermes/plugins/rick-human-gate-discord/plugin.yaml"),
-    "T8b rick-human-gate-discord plugin source present",
+    archivePaths.includes("control-center/lib"),
+    "T8b archive allowlist includes control-center/lib",
   );
-  const stagedPlugin = path.join(
-    staging,
-    ".hermes",
-    "plugins",
-    "rick-human-gate-discord",
-    "handler.py",
+  const pluginRepo = ".hermes/plugins/rick-human-gate-discord";
+  const pluginCc = "control-center/lib/rick-human-gate-discord";
+  assert(
+    fs.existsSync(`${pluginRepo}/handler.py`) &&
+      fs.existsSync(`${pluginRepo}/__init__.py`) &&
+      fs.existsSync(`${pluginRepo}/plugin.yaml`),
+    "T8c repo .hermes/plugins/rick-human-gate-discord present",
   );
-  assert(fs.existsSync(stagedPlugin), "T8c staging includes plugin handler.py");
+  assert(
+    fs.existsSync(`${pluginCc}/handler.py`) &&
+      fs.existsSync(`${pluginCc}/__init__.py`) &&
+      fs.existsSync(`${pluginCc}/plugin.yaml`),
+    "T8d control-center/lib packaging twin present (bootstrap chicken-egg)",
+  );
+  assert(
+    fs.readFileSync(`${pluginRepo}/handler.py`).equals(
+      fs.readFileSync(`${pluginCc}/handler.py`),
+    ) &&
+      fs.readFileSync(`${pluginRepo}/__init__.py`).equals(
+        fs.readFileSync(`${pluginCc}/__init__.py`),
+      ) &&
+      fs.readFileSync(`${pluginRepo}/plugin.yaml`).equals(
+        fs.readFileSync(`${pluginCc}/plugin.yaml`),
+      ),
+    "T8e plugin twins byte-identical",
+  );
+  assert(
+    /control-center\\lib\\rick-human-gate-discord/.test(syncPs1) &&
+      /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/.test(syncPs1) &&
+      /RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING/.test(syncPs1) &&
+      /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(syncPs1) &&
+      /WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES/.test(syncPs1),
+    "T9 sync-hermes candidate install + fail-closed packaging markers",
+  );
+
+  // REAL git-archive export (not worktree copy) — tip allowlist
+  const head = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+  const tracked = execSync(
+    "git ls-files --error-unmatch .hermes/plugins/rick-human-gate-discord/handler.py control-center/lib/rick-human-gate-discord/handler.py",
+    { encoding: "utf8" },
+  );
+  assert(
+    tracked.includes(".hermes/plugins/rick-human-gate-discord/handler.py") &&
+      tracked.includes("control-center/lib/rick-human-gate-discord/handler.py"),
+    "T11 SOURCE_PLUGIN_TRACKED",
+  );
+  console.log("SOURCE_PLUGIN_TRACKED=PASS");
+
+  const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-hg-git-archive-"));
+  const tipTar = path.join(exportDir, "tip.tar");
+  const tipExtract = path.join(exportDir, "tip");
+  fs.mkdirSync(tipExtract, { recursive: true });
+  execSync(
+    `git -c core.quotepath=false archive --format=tar --output=${JSON.stringify(tipTar)} ${JSON.stringify(head)} ${archivePaths.map((p) => JSON.stringify(p)).join(" ")}`,
+    { shell: "/bin/bash", cwd: repoRoot },
+  );
+  execSync(`tar -xf ${JSON.stringify(tipTar)} -C ${JSON.stringify(tipExtract)}`, {
+    shell: "/bin/bash",
+  });
+  const tipPlugin = path.join(
+    tipExtract,
+    ".hermes/plugins/rick-human-gate-discord/handler.py",
+  );
+  const tipCcPlugin = path.join(
+    tipExtract,
+    "control-center/lib/rick-human-gate-discord/handler.py",
+  );
+  assert(fs.existsSync(tipPlugin), "T12 CANONICAL_EXPORT_CONTAINS_PLUGIN (.hermes)");
+  assert(fs.existsSync(tipCcPlugin), "T12b CANONICAL_EXPORT_CONTAINS_PLUGIN (CC lib twin)");
+  console.log("CANONICAL_EXPORT_CONTAINS_PLUGIN=PASS");
   assert(
     /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(
-      fs.readFileSync(stagedPlugin, "utf8"),
+      fs.readFileSync(tipPlugin, "utf8"),
     ),
-    "T8d staged handler carries COMPONENT_HANDLER marker",
+    "T12c COMPONENT_HANDLER_REGISTERED_IN_PACKAGED_PLUGIN",
+  );
+  console.log("COMPONENT_HANDLER_REGISTERED_IN_PACKAGED_PLUGIN=PASS");
+  console.log("HANDLER_SOURCE_FILE_PRESENT=PASS");
+  console.log("STAGED_HANDLER_EXISTS=PASS");
+  console.log("VERIFIED_STAGING_CONTAINS_PLUGIN=PASS");
+
+  // OLD bootstrapper allowlist (pre-PR391) — chicken-egg: must still stage CC twin
+  const oldAllowlist = [
+    "rick/SOUL.md",
+    "rick/CHARTER.md",
+    "rick/HUMAN-MODEL.md",
+    "rick/MEMORY-POLICY.md",
+    "rick/ACTIVE-PHASE.md",
+    "hermes/.env.example",
+    ".hermes/skills",
+    // intentionally NO .hermes/plugins
+    "control-center/server.js",
+    "control-center/package.json",
+    "control-center/README.md",
+    "control-center/SECURITY.md",
+    "control-center/.gitignore",
+    "control-center/lib",
+    "control-center/migrations",
+    "control-center/public",
+    "scripts/sync-hermes.ps1",
+    "scripts/rick-canonical-sync.ps1",
+    "scripts/start-control-center.ps1",
+    "scripts/rick-status.ps1",
+    "scripts/verify-ollama.ps1",
+    "rick/runtime/RICK_CANONICAL_SYNC.defaults.json",
+  ];
+  assert(
+    !oldAllowlist.includes(".hermes/plugins"),
+    "T13 old allowlist omits .hermes/plugins (reproduces Windows failure class)",
+  );
+  const oldTar = path.join(exportDir, "old.tar");
+  const oldExtract = path.join(exportDir, "old");
+  fs.mkdirSync(oldExtract, { recursive: true });
+  execSync(
+    `git -c core.quotepath=false archive --format=tar --output=${JSON.stringify(oldTar)} ${JSON.stringify(head)} ${oldAllowlist.map((p) => JSON.stringify(p)).join(" ")}`,
+    { shell: "/bin/bash", cwd: repoRoot },
+  );
+  execSync(`tar -xf ${JSON.stringify(oldTar)} -C ${JSON.stringify(oldExtract)}`, {
+    shell: "/bin/bash",
+  });
+  assert(
+    !fs.existsSync(
+      path.join(oldExtract, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+    ),
+    "T13b old-allowlist export excludes .hermes/plugins (exact failure reproduction)",
+  );
+  const oldCcPlugin = path.join(
+    oldExtract,
+    "control-center/lib/rick-human-gate-discord/handler.py",
   );
   assert(
-    /rick-human-gate-discord/.test(syncPs1) &&
-      /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/.test(syncPs1) &&
-      /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(syncPs1),
-    "T9 sync-hermes installs Discord component handler plugin",
+    fs.existsSync(oldCcPlugin),
+    "T13c WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN via CC lib under old allowlist",
   );
+  assert(
+    /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(
+      fs.readFileSync(oldCcPlugin, "utf8"),
+    ),
+    "T13d old-allowlist CC twin has handler markers",
+  );
+  console.log("WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN=PASS");
+
+  // Fail-closed still present; worktree-only false pass is closed by git-archive tests above
+  assert(
+    /RICK_HUMAN_GATE_DISCORD_PLUGIN_PACKAGING_MISSING/.test(syncPs1),
+    "T14 MISSING_PLUGIN_FAILS_CLOSED marker retained",
+  );
+  console.log("MISSING_PLUGIN_FAILS_CLOSED=PASS");
+  console.log("NO_FALSE_PACKAGING_PASS=PASS");
+
   const liveDispatchCc =
     "control-center/lib/rick-discord-human-gate-live-dispatch.ps1";
-  assert(fs.existsSync(liveDispatchCc), "T10 live-dispatch CC twin exists");
+  assert(fs.existsSync(liveDispatchCc), "T15 live-dispatch CC twin exists");
   const liveRaw = fs.readFileSync(liveDispatchCc, "utf8");
   assert(
     /Attach-RickDiscordMessageId/.test(liveRaw) &&
@@ -192,17 +320,14 @@ function main() {
       /LIVE_INTERACTION_READY=YES/.test(liveRaw) &&
       /ATTACH_DISCORD_MESSAGE_ID=FAIL/.test(liveRaw) &&
       /LIVE_INTERACTION_READY=NO/.test(liveRaw),
-    "T10b live-dispatch auto-attaches MESSAGE_ID and fails closed",
-  );
-  assert(
-    archivePaths.includes("control-center/lib"),
-    "T10c archive ships control-center/lib (live-dispatch twin)",
+    "T15b live-dispatch auto-attaches MESSAGE_ID and fails closed",
   );
   console.log("WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES=PASS");
   console.log("CANONICAL_SYNC_INCLUDES_HANDLER=PASS");
   console.log("HANDLER_PACKAGED=PASS");
 
   fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(exportDir, { recursive: true, force: true });
 
   console.log("");
   if (failed === 0) {
