@@ -424,6 +424,43 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    activatePath = $activateDest"
   $script:DiscordLiveActivateInstalledPath = $activateDest
 
+  # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
+  # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
+  # Do not silently skip. Do not advertise install before existence check passes.
+  # Do not treat orch/alerts webhook as a substitute for this tool.
+  $transportDest = Join-Path $dstScripts "rick-discord-human-gate-transport-proof.ps1"
+  $transportCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-human-gate-transport-proof.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-human-gate-transport-proof.ps1")
+  )
+  $transportSrc = $null
+  foreach ($cand in $transportCandidates) {
+    if (Test-Path -LiteralPath $cand) {
+      $transportSrc = $cand
+      break
+    }
+  }
+  if (-not $transportSrc) {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_TRANSPORT_PROOF_PACKAGING_MISSING" -Detail "rick-discord-human-gate-transport-proof.ps1 absent from staging (scripts/ and control-center/lib/). FALSE_TRANSPORT_INSTALL_SUCCESS_ALLOWED = NO. MISSING_REQUIRED_TRANSPORT_PROOF_FAILS_SYNC = YES"
+  }
+  if (-not (Test-SameRickPath -Left $transportSrc -Right $transportDest)) {
+    Copy-Item -LiteralPath $transportSrc -Destination $transportDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $transportDest)) {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_TRANSPORT_PROOF_INSTALL_FAILED" -Detail ("missing after copy: " + $transportDest)
+  }
+  $transportRaw = Get-Content -LiteralPath $transportDest -Raw -ErrorAction Stop
+  if ($transportRaw -notmatch 'TRANSPORT_TEST_ONLY = YES' -or $transportRaw -notmatch 'AUTHORIZES_ACTIONS = NO' -or $transportRaw -notmatch 'ORCH_WEBHOOK_FORBIDDEN = YES' -or $transportRaw -notmatch 'REQUIRES_GIT = NO') {
+    Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_TRANSPORT_PROOF_INSTALL_INVALID" -Detail $transportDest
+  }
+  Write-Host "==> Synced scripts\rick-discord-human-gate-transport-proof.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_HUMAN_GATE_TRANSPORT_PROOF_INSTALLED = YES"
+  Write-Host "    TRANSPORT_PROOF_INSTALL_EXISTENCE_CHECK = YES"
+  Write-Host "    FALSE_TRANSPORT_INSTALL_SUCCESS_ALLOWED = NO"
+  Write-Host "    transportSource = $transportSrc"
+  Write-Host "    transportPath = $transportDest"
+  $script:DiscordHumanGateTransportProofInstalledPath = $transportDest
+
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return $true
@@ -917,6 +954,10 @@ $DiscordLiveActivatePath = Join-Path $WindowsRuntime "scripts\rick-discord-live-
 if (-not (Test-Path -LiteralPath $DiscordLiveActivatePath)) {
   Write-RickBlocked -Reason "DISCORD_LIVE_ACTIVATION_TOOL_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordLiveActivatePath)
 }
+$DiscordHumanGateTransportProofPath = Join-Path $WindowsRuntime "scripts\rick-discord-human-gate-transport-proof.ps1"
+if (-not (Test-Path -LiteralPath $DiscordHumanGateTransportProofPath)) {
+  Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_TRANSPORT_PROOF_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordHumanGateTransportProofPath + " MISSING_REQUIRED_TRANSPORT_PROOF_FAILS_SYNC = YES")
+}
 
 # FINAL_SYNC_VERIFICATION - required before SYNC_RESULT=PASS (fail closed)
 Write-Host "==> FINAL_SYNC_VERIFICATION"
@@ -946,9 +987,15 @@ Write-Host "WINDOWS_DISCORD_VERIFIER_INSTALLED = YES"
 Write-Host "VERIFIER_INSTALL_EXISTENCE_CHECK = YES"
 Write-Host "FALSE_VERIFIER_INSTALL_SUCCESS_ALLOWED = NO"
 Write-Host "WINDOWS_LIVE_ACTIVATION_TOOL_INSTALLED = YES"
+Write-Host "WINDOWS_HUMAN_GATE_TRANSPORT_PROOF_INSTALLED = YES"
+Write-Host "TRANSPORT_PROOF_INSTALL_EXISTENCE_CHECK = YES"
+Write-Host "FALSE_TRANSPORT_INSTALL_SUCCESS_ALLOWED = NO"
 Write-Host "Windows-safe verifier (no git checkout required; file verified present):"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordVerifierPath`""
 Write-Host "  reads manifest expected commit + Hermes identity (no token / no network)"
 Write-Host "Windows live activation (SEPARATE authorization; do not run unless authorized):"
 Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordLiveActivatePath`""
 Write-Host "  controlled hermes gateway restart + evidence-backed CURRENT promotion (no Discord messages)"
+Write-Host "Windows human-gate transport proof (SEPARATE; requires Discord CURRENT + verified channel; TEST ONLY):"
+Write-Host "  powershell -ExecutionPolicy Bypass -File `"$DiscordHumanGateTransportProofPath`""
+Write-Host "  sends non-authorizing test message to #ricks-approvals only; orch/alerts webhook forbidden"
