@@ -19,12 +19,12 @@
   "normalized_internal_verdict": "APPROVE",
   "created_at": "2026-10-01T18:55:53.382Z",
   "expires_at": null,
-  "status": "PENDING",
+  "status": "STALE",
   "approved_by": null,
   "approved_at": null,
   "denied_at": null,
-  "stale_at": null,
-  "stale_reason": null,
+  "stale_at": "2026-10-01T19:16:34.643Z",
+  "stale_reason": "BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT",
   "consumed_at": null,
   "execution_receipt_id": null,
   "discord_message_id": null,
@@ -37,5 +37,10 @@
     "authorityExpansion": "NO",
     "autoUpdate": "NO",
     "hourlyUnattendedPolling": "OFF"
-  }
+  },
+  "reuse_forbidden": true,
+  "retarget_forbidden": true,
+  "do_not_consume": true,
+  "do_not_redispatch": true,
+  "installed_canonical_commit_at_stale": "f08d9a870f3cef4e0cc6e52539c5ebb0eee50994"
 }
