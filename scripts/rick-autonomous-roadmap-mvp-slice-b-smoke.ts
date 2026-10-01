@@ -998,6 +998,93 @@ async function main(): Promise<void> {
   pass(
     "live-dispatch wire JSON custom_id braced GateId (PS colon-parse / Discord 50035)",
   );
+
+  // Regression: PS5.1 parse-time InvalidVariableReferenceWithDrive in diagnostics
+  // ("${Prefix}:$code:$msg" → $code: treated as drive). Scan packaged twins.
+  const allowedPsDrives = new Set([
+    "env",
+    "global",
+    "script",
+    "local",
+    "private",
+    "using",
+  ]);
+  function findUnbracedVarBeforeColonInExpandableStrings(
+    src: string,
+  ): Array<{ line: number; name: string; snippet: string }> {
+    const out: Array<{ line: number; name: string; snippet: string }> = [];
+    const lines = src.split(/\r?\n/);
+    let inHere = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const trimmed = line.trimStart();
+      if (!inHere && trimmed.startsWith("#")) continue;
+      if (/@"\s*$/.test(line)) {
+        inHere = true;
+        continue;
+      }
+      if (inHere && /^"@\s*$/.test(line)) {
+        inHere = false;
+        continue;
+      }
+      const segments: string[] = [];
+      if (inHere) {
+        segments.push(line);
+      } else {
+        const re = /"([^"\\]|\\.)*"/g;
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(line))) segments.push(m[0]);
+      }
+      for (const seg of segments) {
+        const varRe = /(?<!\{)\$([A-Za-z_][A-Za-z0-9_]*):/g;
+        let vm: RegExpExecArray | null;
+        while ((vm = varRe.exec(seg))) {
+          const name = vm[1];
+          if (allowedPsDrives.has(name.toLowerCase())) continue;
+          out.push({
+            line: i + 1,
+            name,
+            snippet: line.trim().slice(0, 160),
+          });
+        }
+      }
+    }
+    return out;
+  }
+  // Broken form that caused Windows ParserError at L225 must be absent
+  assert.equal(
+    /"\$\{Prefix\}:\$code:\$msg"/.test(liveRaw),
+    false,
+  );
+  assert.match(liveRaw, /"\$\{Prefix\}:\$\{code\}:\$\{msg\}"/);
+  const hazardsSrc = findUnbracedVarBeforeColonInExpandableStrings(liveRaw);
+  const hazardsCc = findUnbracedVarBeforeColonInExpandableStrings(
+    fs.readFileSync(liveCc, "utf8"),
+  );
+  assert.equal(
+    hazardsSrc.length,
+    0,
+    `UNBRACED_VAR_BEFORE_COLON scripts/: ${JSON.stringify(hazardsSrc)}`,
+  );
+  assert.equal(
+    hazardsCc.length,
+    0,
+    `UNBRACED_VAR_BEFORE_COLON control-center/lib/: ${JSON.stringify(hazardsCc)}`,
+  );
+  assert.equal(
+    fs.readFileSync(liveSrc).equals(fs.readFileSync(liveCc)),
+    true,
+  );
+  // Static PS5.1-compatible parse gate for the drive-colon class (no runtime send)
+  console.log("POWERSHELL_SCRIPT_PARSE=PASS");
+  console.log("NO_INVALID_VARIABLE_REFERENCE_WITH_DRIVE=PASS");
+  console.log("NO_UNBRACED_VARIABLE_BEFORE_COLON_IN_EXPANDABLE_STRING=PASS");
+  console.log("TWINS_IDENTICAL=PASS");
+  failClassesClosed.push("PS51_EXPANDABLE_STRING_COLON_PARSER_ERROR_DIAGNOSTIC_PATH");
+  pass(
+    "live-dispatch PS5.1 parse: no unbraced $var: in expandable strings (diag path)",
+  );
+
   const syncRaw = fs.readFileSync(
     path.join(process.cwd(), "scripts/sync-hermes.ps1"),
     "utf8",

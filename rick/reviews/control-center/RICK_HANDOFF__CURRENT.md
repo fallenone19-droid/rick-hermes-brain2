@@ -4,39 +4,33 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-RUN_ID=slice-b-live-e2e-29fc30b-primary
-UPDATED_AT=2026-10-01T18-56-03Z
+RUN_ID=live-dispatch-diag-colon-parse-fix
+UPDATED_AT=2026-10-01T19-05-00Z
 ```
 
 # Current Status
 
 ```
-RESULT=WAITING_WINDOWS_LIVE_E2E_DISPATCH
+RESULT=WAITING_HUMAN_REPAIR_MERGE
 HUMAN_ATTENTION_REQUIRED=YES
-WINDOWS_DISCORD_LIVE_ACTIVATION=PASS
-INSTALLED_CANONICAL_COMMIT=29fc30b40b029b2b8417e775a0b2e956fffd4477
-ACTIVATION_GATE_ID=dag_35a3030623677154
-ACTIVATION_GATE_STATUS=CONSUMED
-ACTIVATION_EXECUTION_RECEIPT_ID=exr_920ef94cf4725c43519a24d0
-ACTIVATION_REPLAY_AFTER_CONSUME=REJECTED
-DISCORD_CURRENT=YES
-CURRENT_DISCORD_STATE=ACTIVE_VERIFIED_CURRENT
-VERIFIED_COMMIT=29fc30b40b029b2b8417e775a0b2e956fffd4477
-ACTIVATION_STATE=ACTIVE_VERIFIED_CURRENT
-isCurrent=true
-PS51_CUSTOM_ID_COLON_FIX_INSTALLED=YES
+SLICE_B_LIVE_E2E_DISPATCH_THIRD_FAILURE=FAIL_SAFE_PRE_EXEC_PARSE_ERROR
+FAILURE_CLASS=PS51_EXPANDABLE_STRING_COLON_PARSER_ERROR_DIAGNOSTIC_PATH
+ROOT_CAUSE=PS5.1 parses $code: inside expandable string as drive-scoped variable → ParserError before Discord send
+LIVE_DISPATCH_SCRIPT_STARTED=NO
+DISCORD_REQUEST_SENT=NO
+MESSAGE_DELIVERY=NO
+DO_NOT_RETRY_DISPATCH=YES
+DO_NOT_CONSUME_E2E_GATE=YES
+CURRENT_E2E_GATE_ID=dhg_de86859a45d1ebb9
+CURRENT_E2E_GATE_STATUS=PENDING
+REPAIR_BRANCH=cursor/live-dispatch-diag-colon-parse-fix-dde4
+CODE_FIX_REQUIRED=YES
+MERGE_AUTHORIZED=NO
+DO_NOT_SYNC_WINDOWS=YES
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
-NEW_E2E_GATE_ID=dhg_de86859a45d1ebb9
-NEW_E2E_GATE_STATUS=PENDING
-DURABLE_GATE_BEFORE_DISPATCH=PASS
-LIVE_GATE_DISPATCH=WAITING_WINDOWS
-MESSAGE_DELIVERY=WAITING_WINDOWS_DISPATCH
 LIVE_AUTHORITY_EXECUTED=NO
 MERGE_AUTHORIZED=NO
-PRIOR_E2E_GATE_ID=dhg_069b8f0b2a53392b
-PRIOR_E2E_GATE_STATUS=STALE
-PRIOR_E2E_REUSE_FORBIDDEN=YES
 ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
@@ -44,127 +38,47 @@ ROADMAP_11_STARTED=NO
 # Exact Bind / Source of Truth
 
 ```
+CURRENT_E2E_GATE_ID=dhg_de86859a45d1ebb9
+BOUND_HEAD=29fc30b40b029b2b8417e775a0b2e956fffd4477
 INSTALLED_CANONICAL_COMMIT=29fc30b40b029b2b8417e775a0b2e956fffd4477
-ACTIVATION_GATE_ID=dag_35a3030623677154
-ACTIVATION_GATE_STATUS=CONSUMED
-ACTIVATION_EXECUTION_RECEIPT_ID=exr_920ef94cf4725c43519a24d0
-NEW_E2E_GATE_ID=dhg_de86859a45d1ebb9
-BOUND_HEAD=29fc30b40b029b2b8417e775a0b2e956fffd4477
-TEST_COMPLETE_DIFF_SHA256=42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066
-CHANNEL_NAME=#ricks-approvals
-CHANNEL_ID=1555002829209600060
-SCOPE=SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE
-NON_PRODUCTION=YES
-MERGE_FORBIDDEN=YES
-AUTHORIZES_REAL_ACTIONS=NO
+FAILURE_CLASS=PS51_EXPANDABLE_STRING_COLON_PARSER_ERROR_DIAGNOSTIC_PATH
+BROKEN_EXPRESSION="${Prefix}:$code:$msg"
+SAFE_EXPRESSION="${Prefix}:${code}:${msg}"
 ```
 
-Machine evidence:
-
-- `/opt/cursor/artifacts/DISCORD_ACTIVATION_GATES/dag_35a3030623677154.json`
-- `/opt/cursor/artifacts/DISCORD_ACTIVATION_GATES/exr_920ef94cf4725c43519a24d0.json`
-- `/opt/cursor/artifacts/SLICE_B_LIVE_E2E_GATES/dhg_de86859a45d1ebb9.json`
-- `/opt/cursor/artifacts/SLICE_B_LIVE_E2E_GATES/WINDOWS_LIVE_DISPATCH_COMMAND.txt`
-- `/opt/cursor/artifacts/SLICE_B_LIVE_E2E_PREP/PREP.json`
-- `.hermes/development/discord-activation-gates/dag_35a3030623677154.json`
-- `.hermes/development/discord-activation-receipts/exr_920ef94cf4725c43519a24d0.json`
-- `.hermes/development/slice-b-live-e2e-gates/dhg_de86859a45d1ebb9.json`
-
-# PR / Branch / Base / HEAD
-
-| Field | Value |
-|---|---|
-| Test-only PR | `999401` (synthetic; NON_PRODUCTION) |
-| Test branch | `cursor/slice-b-live-e2e-test-only-29fc30b-dde4` |
-| Bound HEAD | `29fc30b40b029b2b8417e775a0b2e956fffd4477` |
-
-# COMPLETE Artifact Bind
+# Third Failure Diagnosis
 
 ```
-TEST_COMPLETE_DIFF_SHA256=42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066
-(TEST-ONLY synthetic bind; MERGE_FORBIDDEN=YES)
-```
-
-# OpenAI Supervisor Review
-
-```
-TEST_SUPERVISOR_REVIEW_ID=sup_slice_b_live_e2e_test_only_29fc30b
-SUPERVISOR_VERDICT=APPROVE
-(TEST-ONLY identity; MERGE_FORBIDDEN=YES)
-```
-
-# Human Decision Gate
-
-## Discord live-activation (CONSUMED)
-
-```
-ACTIVATION_GATE_ID=dag_35a3030623677154
-ACTIVATION_GATE_STATUS=CONSUMED
-ACTIVATION_EXECUTION_RECEIPT_ID=exr_920ef94cf4725c43519a24d0
-ACTIVATION_REPLAY_AFTER_CONSUME=REJECTED
-TARGET_COMMIT=29fc30b40b029b2b8417e775a0b2e956fffd4477
-VERIFIED_COMMIT=29fc30b40b029b2b8417e775a0b2e956fffd4477
-ACTIVATION_STATE=ACTIVE_VERIFIED_CURRENT
-DISCORD_CURRENT=YES
-isCurrent=true
-REUSE_FOR_E2E_OR_HUMAN_DECISION=FORBIDDEN
-RERUN_ACTIVATION=FORBIDDEN
-```
-
-## NEW TEST-ONLY Slice B live E2E (created BEFORE dispatch)
-
-```
-NEW_E2E_GATE_ID=dhg_de86859a45d1ebb9
-STATUS=PENDING
-SCOPE=SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE
-NON_PRODUCTION=YES
-MERGE_FORBIDDEN=YES
-AUTHORIZES_REAL_ACTIONS=NO
+FILE=rick-discord-human-gate-live-dispatch.ps1
+LINE=225
+FullyQualifiedErrorId=InvalidVariableReferenceWithDrive
+LIVE_DISPATCH_SCRIPT_STARTED=NO
+DISCORD_REQUEST_SENT=NO
 LIVE_AUTHORITY_EXECUTED=NO
-RUN_ID=slice-b-live-e2e-29fc30b-primary
-STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-TEST_PR_NUMBER=999401
-TEST_BRANCH=cursor/slice-b-live-e2e-test-only-29fc30b-dde4
-BOUND_HEAD=29fc30b40b029b2b8417e775a0b2e956fffd4477
-TEST_COMPLETE_DIFF_SHA256=42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066
-TEST_SUPERVISOR_REVIEW_ID=sup_slice_b_live_e2e_test_only_29fc30b
-ROADMAP_ITEM=SLICE_B_LIVE_E2E_TEST_ONLY
-REQUESTED_ACTION=MERGE_APPROVED_PR
-CHANNEL_ID=1555002829209600060
-EXPECTED_NAME=ricks-approvals
+MERGE_AUTHORIZED=NO
 ```
 
-Satellites (mapping suite; not primary dispatch):
+# Repair (bounded)
 
 ```
-DENY_GATE_ID=dhg_450ee68a1b2dabe3
-APPROVE_GATE_ID=dhg_e5080b0314174a25
-STALE_GATE_ID=dhg_8c3fb04d19f16c4a
-RESTART_GATE_ID=dhg_2ee3d6e25386e611
-CONSUME_REPLAY_GATE_ID=dhg_904713ee459825a6
+FIX=Brace diagnostic path vars: "${Prefix}:${code}:${msg}"; scan twins for unbraced $var: in expandable strings
+REGRESSION=NO_UNBRACED_VARIABLE_BEFORE_COLON_IN_EXPANDABLE_STRING + prior custom_id/components regressions
+SCOPE=live-dispatch twins + Slice B smoke + CURRENT
 ```
 
-## Prior E2E (STALE)
-
-```
-PRIOR_E2E_GATE_ID=dhg_069b8f0b2a53392b
-STATUS=STALE
-STALE_REASON=BOUND_HEAD_NO_LONGER_MATCHES_INSTALLED_CANONICAL_COMMIT
-REUSE_FORBIDDEN=YES
-```
+Governance: freeze → COMPLETE → OpenAI Supervisor → Michael merge gate. Do not sync Windows / retry dispatch until merged + reactivated. After new tip install: stale `dhg_de86859a45d1ebb9`, fresh activation + fresh TEST-ONLY E2E.
 
 # E2E Proof State
 
 ```
 E2E_PROOF_STATUS=PARTIAL
 SLICE_B_LIVE_E2E_PROOF=PARTIAL
-DURABLE_GATE_BEFORE_DISPATCH=PASS
-MESSAGE_DELIVERY=WAITING_WINDOWS_DISPATCH
-LIVE_AUTHORITY_EXECUTED=NO
-MERGE_AUTHORIZED=NO
+CURRENT_E2E_GATE_ID=dhg_de86859a45d1ebb9
+STATUS=PENDING
+CONSUME=NO
+RETARGET=NO
+REDISPATCH=NO
 ```
-
-Full PASS only after real MESSAGE_ID + interaction suite.
 
 # Authority Walls
 
@@ -178,42 +92,17 @@ ROADMAP_10_SLICE_2_STARTED=NO
 ROADMAP_11_STARTED=NO
 ```
 
-# Open Blockers
-
-1. Michael runs exact Windows live-dispatch for `dhg_de86859a45d1ebb9` only
-2. On MESSAGE_ID: complete interaction suite; on failure do not consume E2E / no blind retry
-3. Until suite PASSes: keep PARTIAL
-
 # Next Exact Action
 
-Run the single Windows live-dispatch command below. Paste full output. Expect `REQUEST_BODY_VALIDATION=PASS`, `LIVE_GATE_DISPATCH=PASS`, `MESSAGE_DELIVERY=PASS`, `MESSAGE_ID=<snowflake>`, `LIVE_AUTHORITY_EXECUTED=NO`, `MERGE_AUTHORIZED=NO`. Do **not** Windows-sync for this docs tip — Discord is already CURRENT at `29fc30b…`.
+Complete freeze + Supervisor + return exact Michael merge authorization packet. Do not dispatch Discord.
 
 # Commands Michael Must Run
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-discord-human-gate-live-dispatch.ps1" -GateId "dhg_de86859a45d1ebb9" -RunId "slice-b-live-e2e-29fc30b-primary" -StageId "autonomous-roadmap-execution-mvp-discord-human-gate" -PrNumber 999401 -Branch "cursor/slice-b-live-e2e-test-only-29fc30b-dde4" -BoundHead "29fc30b40b029b2b8417e775a0b2e956fffd4477" -CompleteDiffSha256 "42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066" -SupervisorReviewId "sup_slice_b_live_e2e_test_only_29fc30b" -RoadmapItem "SLICE_B_LIVE_E2E_TEST_ONLY" -RequestedAction "MERGE_APPROVED_PR" -SupervisorVerdict "APPROVE" -ChannelId "1555002829209600060" -ExpectedName "ricks-approvals"
-```
-
-Bind checklist:
-
-```
-NEW_E2E_GATE_ID=dhg_de86859a45d1ebb9
-RUN_ID=slice-b-live-e2e-29fc30b-primary
-STAGE_ID=autonomous-roadmap-execution-mvp-discord-human-gate
-TEST_PR_NUMBER=999401
-TEST_BRANCH=cursor/slice-b-live-e2e-test-only-29fc30b-dde4
-BOUND_HEAD=29fc30b40b029b2b8417e775a0b2e956fffd4477
-TEST_COMPLETE_DIFF_SHA256=42a634aca52a3c685cd4b54d15706880861265659825b42b1f451286aa0b0066
-TEST_SUPERVISOR_REVIEW_ID=sup_slice_b_live_e2e_test_only_29fc30b
-ROADMAP_ITEM=SLICE_B_LIVE_E2E_TEST_ONLY
-REQUESTED_ACTION=MERGE_APPROVED_PR
-CHANNEL_ID=1555002829209600060
-EXPECTED_NAME=ricks-approvals
-```
+None for Discord dispatch. Await merge authorization after Supervisor APPROVE.
 
 # Final Closeout
 
-Not complete until live Discord interaction suite PASSes. Keep `E2E_PROOF_STATUS=PARTIAL`.
+Not complete. Keep `E2E_PROOF_STATUS=PARTIAL`.
 
 ---
 

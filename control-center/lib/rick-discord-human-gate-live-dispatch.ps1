@@ -222,7 +222,8 @@ function Get-DiscordErrorPaths {
       $msg = [string]$err.message
       $msg = $msg -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
       if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 160) + "…" }
-      $paths.Add("${Prefix}:$code:$msg") | Out-Null
+      # Brace every var before ':' — PS5.1 treats $code: as drive-scoped (parse error)
+      $paths.Add("${Prefix}:${code}:${msg}") | Out-Null
     }
   }
   foreach ($prop in $Node.PSObject.Properties) {
