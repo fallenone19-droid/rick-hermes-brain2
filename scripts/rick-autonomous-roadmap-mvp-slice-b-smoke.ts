@@ -862,7 +862,49 @@ async function main(): Promise<void> {
   assert.match(liveRaw, /REQUIRES_TOKEN = YES/);
   assert.match(liveRaw, /AUTHORIZES_ACTIONS = NO/);
   assert.match(liveRaw, /MERGE_AUTHORIZED = NO/);
-  assert.match(liveRaw, /rick_hg:\$\{GateId\}:APPROVE/);
+  assert.match(liveRaw, /rick_hg:\$GateId:APPROVE/);
+  // Regression: PS 5.1 ConvertTo-Json unwraps single Action Row → Discord 400.
+  // Live-dispatch must build components as an explicit JSON array literal.
+  assert.match(liveRaw, /ConvertTo-Json unwraps single-element arrays/);
+  assert.match(liveRaw, /"components"\s*:\s*\\?\[/);
+  assert.equal(
+    /\$bodyObj\s*=\s*@\{\s*content\s*=\s*\$content\s*components\s*=\s*\$components/m.test(
+      liveRaw,
+    ),
+    false,
+  );
+  assert.match(liveRaw, /REQUEST_BODY_VALIDATION=PASS/);
+  assert.match(liveRaw, /HTTP_STATUS=/);
+  assert.match(liveRaw, /DISCORD_ERROR_CODE=/);
+  assert.match(liveRaw, /DISCORD_ERROR_MESSAGE=/);
+  assert.match(liveRaw, /TOKEN_SOURCE=%LOCALAPPDATA%\\hermes\\.env DISCORD_BOT_TOKEN/);
+  // Simulated broken body shape Discord rejects (object components, not array)
+  const brokenBody = JSON.stringify({
+    content: "x",
+    components: {
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 3,
+          label: "APPROVE",
+          custom_id: "rick_hg:dhg_2c650166a10fbba7:APPROVE",
+        },
+      ],
+    },
+  });
+  assert.equal(Array.isArray(JSON.parse(brokenBody).components), false);
+  const fixedComponentsLiteral = `[
+  {
+    "type": 1,
+    "components": [
+      { "type": 2, "style": 3, "label": "APPROVE", "custom_id": "rick_hg:dhg_aabbccddeeff0011:APPROVE" }
+    ]
+  }
+]`;
+  assert.equal(Array.isArray(JSON.parse(fixedComponentsLiteral)), true);
+  failClassesClosed.push("LIVE_DISPATCH_PS51_COMPONENTS_NOT_ARRAY");
+  pass("live-dispatch components JSON array (PS5.1 ConvertTo-Json unwrap fix)");
   const syncRaw = fs.readFileSync(
     path.join(process.cwd(), "scripts/sync-hermes.ps1"),
     "utf8",
