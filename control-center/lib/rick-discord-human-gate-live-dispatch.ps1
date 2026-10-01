@@ -24,7 +24,9 @@ param(
   [string]$RequestedAction = "MERGE_APPROVED_PR",
   [string]$SupervisorVerdict = "APPROVE",
   [string]$ChannelId = "1555002829209600060",
-  [string]$ExpectedName = "ricks-approvals"
+  [string]$ExpectedName = "ricks-approvals",
+  [string]$GateStoreDir = "",
+  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes")
 )
 
 $ErrorActionPreference = "Stop"
@@ -403,5 +405,81 @@ Write-Output "PR_NUMBER=$PrNumber"
 Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
 Write-Output "ORCH_WEBHOOK_USED=NO"
-Write-Output "NOTE=Attach MESSAGE_ID to durable gate (attachDiscordMessageId) before mapping interactions."
+
+# Durable MESSAGE_ID attach (transport only — grants NO authority).
+# Fail closed for interaction readiness if attach cannot complete.
+function Resolve-RickGateStoreDir {
+  param([string]$Explicit, [string]$Hermes)
+  if ($Explicit -and (Test-Path -LiteralPath $Explicit)) { return $Explicit }
+  if ($env:RICK_DISCORD_HUMAN_GATE_DIR -and (Test-Path -LiteralPath $env:RICK_DISCORD_HUMAN_GATE_DIR)) {
+    return $env:RICK_DISCORD_HUMAN_GATE_DIR
+  }
+  $candidates = @(
+    (Join-Path $Hermes "rick-discord-human-gates"),
+    (Join-Path $PSScriptRoot "..\.hermes\development\slice-b-live-e2e-gates"),
+    (Join-Path $PSScriptRoot "..\.hermes\development\discord-human-gates")
+  )
+  foreach ($c in $candidates) {
+    if (Test-Path -LiteralPath $c) { return $c }
+  }
+  $fallback = Join-Path $Hermes "rick-discord-human-gates"
+  New-Item -ItemType Directory -Force -Path $fallback | Out-Null
+  return $fallback
+}
+
+function Attach-RickDiscordMessageId {
+  param(
+    [string]$StoreDir,
+    [string]$Id,
+    [string]$MessageId
+  )
+  $path = Join-Path $StoreDir ($Id + ".json")
+  if (-not (Test-Path -LiteralPath $path)) {
+    return @{ ok = $false; reason = "GATE_NOT_FOUND"; path = $path }
+  }
+  $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+  $gate = $raw | ConvertFrom-Json
+  if (-not $gate) { return @{ ok = $false; reason = "GATE_JSON_PARSE_FAIL"; path = $path } }
+  if ([string]$gate.status -ne "PENDING") {
+    return @{ ok = $false; reason = "GATE_NOT_PENDING"; path = $path; status = [string]$gate.status }
+  }
+  $gate | Add-Member -NotePropertyName discord_message_id -NotePropertyValue $MessageId -Force
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $tmp = "$path.tmp.$PID.$stamp"
+  $json = ($gate | ConvertTo-Json -Depth 12)
+  Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+  Move-Item -LiteralPath $tmp -Destination $path -Force
+  $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }
+  $verify = $verifyRaw | ConvertFrom-Json
+  if ([string]$verify.discord_message_id -ne [string]$MessageId) {
+    return @{ ok = $false; reason = "ATTACH_VERIFY_MISMATCH"; path = $path }
+  }
+  return @{ ok = $true; reason = "OK"; path = $path; message_id = $MessageId; gate_id = $Id }
+}
+
+$storeDir = Resolve-RickGateStoreDir -Explicit $GateStoreDir -Hermes $HermesHome
+$attach = Attach-RickDiscordMessageId -StoreDir $storeDir -Id $GateId -MessageId ([string]$msg.id)
+if (-not $attach.ok) {
+  Write-Output "ATTACH_DISCORD_MESSAGE_ID=FAIL"
+  Write-Output ("ATTACH_BLOCKER=" + $attach.reason)
+  Write-Output ("GATE_STORE_DIR=" + $storeDir)
+  Write-Output "MESSAGE_MAP_EXISTS=NO"
+  Write-Output "LIVE_INTERACTION_READY=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "FAILURE_CLASS=MESSAGE_ID_ATTACH_FAILED"
+  # Message was delivered but interaction readiness fails closed.
+  exit 3
+}
+
+Write-Output "ATTACH_DISCORD_MESSAGE_ID=PASS"
+Write-Output ("ATTACHED_GATE_ID=" + $attach.gate_id)
+Write-Output ("ATTACHED_MESSAGE_ID=" + $attach.message_id)
+Write-Output ("GATE_STORE_DIR=" + $storeDir)
+Write-Output "MESSAGE_MAP_EXISTS=YES"
+Write-Output "LIVE_INTERACTION_READY=YES"
+Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+Write-Output "MERGE_AUTHORIZED=NO"
 exit 0

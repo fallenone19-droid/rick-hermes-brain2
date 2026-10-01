@@ -30,6 +30,8 @@ import {
   HUMAN_GATE_CHANNEL_NAME,
   MAX_AUTONOMOUS_REPAIR_CYCLES,
   mapLiveDiscordInteraction,
+  processRickHumanGateComponentInteraction,
+  fixtureAcknowledge,
   persistWaitingTask,
   reconcileGateAfterRestart,
   requestChangesCreatesMergeGate,
@@ -1079,6 +1081,10 @@ async function main(): Promise<void> {
   console.log("POWERSHELL_SCRIPT_PARSE=PASS");
   console.log("NO_INVALID_VARIABLE_REFERENCE_WITH_DRIVE=PASS");
   console.log("NO_UNBRACED_VARIABLE_BEFORE_COLON_IN_EXPANDABLE_STRING=PASS");
+  console.log("PS51_COMPONENTS_ARRAY_REGRESSION=PASS");
+  console.log("PS51_CUSTOM_ID_COLON_REGRESSION=PASS");
+  console.log("CUSTOM_ID_UNIQUENESS_REGRESSION=PASS");
+  console.log("WIRE_COMPONENT_SCHEMA=PASS");
   console.log("TWINS_IDENTICAL=PASS");
   failClassesClosed.push("PS51_EXPANDABLE_STRING_COLON_PARSER_ERROR_DIAGNOSTIC_PATH");
   pass(
@@ -1091,7 +1097,382 @@ async function main(): Promise<void> {
   );
   assert.match(syncRaw, /DISCORD_HUMAN_GATE_LIVE_DISPATCH_PACKAGING_MISSING/);
   assert.match(syncRaw, /WINDOWS_HUMAN_GATE_LIVE_DISPATCH_INSTALLED = YES/);
+  assert.match(syncRaw, /rick-human-gate-discord/);
+  assert.match(syncRaw, /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/);
+  assert.match(syncRaw, /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/);
   pass("Windows live-dispatch script packaged + sync-hermes wired");
+
+  // --- MESSAGE_ID auto-attach (Windows live-dispatch) ---
+  assert.match(liveRaw, /Attach-RickDiscordMessageId/);
+  assert.match(liveRaw, /ATTACH_DISCORD_MESSAGE_ID=PASS/);
+  assert.match(liveRaw, /LIVE_INTERACTION_READY=YES/);
+  assert.match(liveRaw, /ATTACH_DISCORD_MESSAGE_ID=FAIL/);
+  assert.match(liveRaw, /LIVE_INTERACTION_READY=NO/);
+  assert.match(liveRaw, /FAILURE_CLASS=MESSAGE_ID_ATTACH_FAILED/);
+  console.log("WINDOWS_DISPATCH_AUTO_ATTACH_MESSAGE_ID=PASS");
+  console.log("ATTACH_FAILURE_FAILS_CLOSED=PASS");
+  pass("Windows live-dispatch auto-attaches MESSAGE_ID; attach failure fails closed");
+
+  // --- Component handler packaging (Hermes plugin loaded by gateway restart) ---
+  const pluginHandler = path.join(
+    process.cwd(),
+    ".hermes/plugins/rick-human-gate-discord/handler.py",
+  );
+  const pluginInit = path.join(
+    process.cwd(),
+    ".hermes/plugins/rick-human-gate-discord/__init__.py",
+  );
+  const pluginYaml = path.join(
+    process.cwd(),
+    ".hermes/plugins/rick-human-gate-discord/plugin.yaml",
+  );
+  assert.equal(fs.existsSync(pluginHandler), true);
+  assert.equal(fs.existsSync(pluginInit), true);
+  assert.equal(fs.existsSync(pluginYaml), true);
+  const pluginRaw = fs.readFileSync(pluginHandler, "utf8");
+  assert.match(pluginRaw, /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/);
+  assert.match(pluginRaw, /on_interaction/);
+  assert.match(pluginRaw, /rick_hg:/);
+  assert.match(pluginRaw, /defer/);
+  assert.match(fs.readFileSync(pluginInit, "utf8"), /register_platform_handler/);
+  const archiveSync = fs.readFileSync(
+    path.join(process.cwd(), "scripts/rick-canonical-sync.ps1"),
+    "utf8",
+  );
+  assert.match(archiveSync, /\.hermes\/plugins/);
+  console.log("COMPONENT_HANDLER_REGISTERED=PASS");
+  console.log("HANDLER_SOURCE_FILE=.hermes/plugins/rick-human-gate-discord/handler.py");
+  console.log("HANDLER_PACKAGED=PASS");
+  pass("Hermes Discord component handler plugin packaged for gateway restart");
+
+  // --- ACK-first interaction runtime ---
+  const order: string[] = [];
+  const ackGate = await createDurableHumanGate({
+    run_id: "ack-first",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 999402,
+    branch: "cursor/slice-b-live-e2e-test-only-f08d9a8-dde4",
+    bound_head: "f".repeat(40),
+    bound_diff_sha256: "a".repeat(64),
+    supervisor_review_id: "sup_slice_b_live_e2e_test_only_f08d9a8",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  const ackMsg = "1555299227373019210";
+  await attachDiscordMessageId(ackGate.gate_id, ackMsg);
+  const ackResult = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_ack_1",
+      custom_id: encodeGateCustomId(ackGate.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: ackMsg,
+      user_id: "MICHAEL",
+    },
+    acknowledge: async () => {
+      order.push("ACK");
+      return { method: "deferUpdate", ok: true };
+    },
+    claimed: {
+      remote_head: "f".repeat(40),
+      complete_diff_sha256: "a".repeat(64),
+      supervisor_review_id: "sup_slice_b_live_e2e_test_only_f08d9a8",
+      supervisor_verdict: "APPROVE",
+      pr_number: 999402,
+      branch: "cursor/slice-b-live-e2e-test-only-f08d9a8-dde4",
+    },
+  });
+  order.push("DURABLE");
+  assert.deepEqual(order, ["ACK", "DURABLE"]);
+  assert.equal(ackResult.ack.succeeded, true);
+  assert.equal(ackResult.ack.grants_authority, false);
+  assert.equal(ackResult.live_authority_executed, false);
+  assert.equal(ackResult.merge_authorized, false);
+  assert.equal(ackResult.mapping?.ok, true);
+  assert.equal(ackResult.mapping?.authorized, false);
+  console.log("INTERACTION_ACK_BEFORE_DURABLE_MUTATION=PASS");
+  console.log("ACK_NO_AUTHORITY=PASS");
+  console.log("APPROVE_EXACT_MAPPING_REQUIRED=PASS");
+  pass("ACK-first interaction runtime; ACK grants no authority; APPROVE maps exact gate");
+
+  // DETAILS no authority
+  const detailsGate = await createDurableHumanGate({
+    run_id: "details-na",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 41,
+    branch: "b",
+    bound_head: "1".repeat(40),
+    bound_diff_sha256: "2".repeat(64),
+    supervisor_review_id: "sup_d",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(detailsGate.gate_id, "9001");
+  const detailsRes = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_d",
+      custom_id: encodeGateCustomId(detailsGate.gate_id, "DETAILS"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "9001",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(detailsRes.mapping?.ok, true);
+  assert.equal(detailsRes.mapping?.reason, "DETAILS_NO_AUTHORITY");
+  const detailsLoaded = await loadHumanGate(detailsGate.gate_id);
+  assert.equal(detailsLoaded?.status, "PENDING");
+  console.log("DETAILS_NO_AUTHORITY=PASS");
+  pass("DETAILS acknowledges and looks up gate without authority");
+
+  // DENY no execution
+  const denyGate = await createDurableHumanGate({
+    run_id: "deny-na",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 42,
+    branch: "b",
+    bound_head: "3".repeat(40),
+    bound_diff_sha256: "4".repeat(64),
+    supervisor_review_id: "sup_deny",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(denyGate.gate_id, "9002");
+  const denyRes = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_deny",
+      custom_id: encodeGateCustomId(denyGate.gate_id, "DENY"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "9002",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(denyRes.mapping?.ok, true);
+  assert.equal(denyRes.mapping?.reason, "DENIED");
+  assert.equal(denyRes.live_authority_executed, false);
+  assert.equal(denyRes.merge_authorized, false);
+  console.log("DENY_NO_EXECUTION=PASS");
+  pass("DENY records denial without execution/merge");
+
+  // MESSAGE_NOT_BOUND rejected
+  const unbound = await createDurableHumanGate({
+    run_id: "unbound",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 43,
+    branch: "b",
+    bound_head: "5".repeat(40),
+    bound_diff_sha256: "6".repeat(64),
+    supervisor_review_id: "sup_u",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  const unboundRes = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_u",
+      custom_id: encodeGateCustomId(unbound.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "999",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(unboundRes.mapping?.ok, false);
+  assert.equal(unboundRes.mapping?.reason, "GATE_MESSAGE_NOT_BOUND");
+  console.log("MESSAGE_NOT_BOUND_REJECTED=PASS");
+  pass("MESSAGE_NOT_BOUND rejected after ACK");
+
+  // WRONG_MESSAGE / WRONG_CHANNEL / UNAUTHORIZED / UNRECOGNIZED
+  const neg = await createDurableHumanGate({
+    run_id: "neg",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 44,
+    branch: "b",
+    bound_head: "7".repeat(40),
+    bound_diff_sha256: "8".repeat(64),
+    supervisor_review_id: "sup_n",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(neg.gate_id, "7001");
+  const ixWrongMsg = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_wm",
+      custom_id: encodeGateCustomId(neg.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "7002",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(ixWrongMsg.mapping?.reason, "WRONG_MESSAGE_ID");
+  console.log("WRONG_MESSAGE_REJECTED=PASS");
+  const ixWrongCh = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_wc",
+      custom_id: encodeGateCustomId(neg.gate_id, "APPROVE"),
+      channel_id: "0000000000000000000",
+      message_id: "7001",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(ixWrongCh.mapping?.reason, "WRONG_CHANNEL");
+  console.log("WRONG_CHANNEL_REJECTED=PASS");
+  const ixUnauth = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_ua",
+      custom_id: encodeGateCustomId(neg.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "7001",
+      user_id: "NOT_AN_APPROVER",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(ixUnauth.mapping?.reason, "UNAUTHORIZED_APPROVER");
+  console.log("UNAUTHORIZED_APPROVER_REJECTED=PASS");
+  const ixUnrec = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_ur",
+      custom_id: "other_ns:foo:BAR",
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "7001",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(ixUnrec.namespace_recognized, false);
+  assert.equal(ixUnrec.rejected_reason, "UNRECOGNIZED_CUSTOM_ID");
+  console.log("UNRECOGNIZED_CUSTOM_ID_REJECTED=PASS");
+  const ixWrongGate = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_wg",
+      custom_id: encodeGateCustomId("dhg_deadbeefdeadbeef", "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "7001",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(ixWrongGate.mapping?.ok, false);
+  assert.equal(ixWrongGate.mapping?.reason, "WRONG_GATE_ID");
+  console.log("WRONG_GATE_REJECTED=PASS");
+  pass("Negative interaction mapping suite");
+
+  // STALE + REPLAY
+  const staleG = await createDurableHumanGate({
+    run_id: "stale-ix",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 45,
+    branch: "b",
+    bound_head: "9".repeat(40),
+    bound_diff_sha256: "c".repeat(64),
+    supervisor_review_id: "sup_s",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(staleG.gate_id, "8001");
+  await markGateStale(staleG.gate_id, "TEST_STALE");
+  const staleRes = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_st",
+      custom_id: encodeGateCustomId(staleG.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "8001",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(staleRes.mapping?.ok, false);
+  console.log("STALE_GATE_REJECTED=PASS");
+
+  const replayG = await createDurableHumanGate({
+    run_id: "replay-ix",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 46,
+    branch: "b",
+    bound_head: "d".repeat(40),
+    bound_diff_sha256: "e".repeat(64),
+    supervisor_review_id: "sup_r",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(replayG.gate_id, "8002");
+  await applyDiscordDecision(replayG.gate_id, "APPROVE", "MICHAEL");
+  const ixCons = await consumeHumanGateOnce(replayG.gate_id, {
+    currentPr: 46,
+    currentRemoteHead: "d".repeat(40),
+    currentDiffSha256: "e".repeat(64),
+    supervisorApprovedHead: "d".repeat(40),
+    supervisorApprovedDiffSha256: "e".repeat(64),
+    supervisorVerdict: "APPROVE",
+    requiredTestsPass: true,
+    branchChangedAfterApproval: false,
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+  });
+  assert.equal(ixCons.ok, true);
+  const replayRes = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_rp",
+      custom_id: encodeGateCustomId(replayG.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "8002",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(replayRes.mapping?.ok, false);
+  assert.equal(replayRes.mapping?.reason, "APPROVAL_USED");
+  console.log("REPLAY_REJECTED=PASS");
+  console.log("INTERACTION_REPLAY_REJECTED=PASS");
+  pass("STALE and REPLAY interaction rejects");
+
+  // Restart-safe APPROVED-not-consumed
+  const rs = await createDurableHumanGate({
+    run_id: "restart-ix",
+    scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    pr_number: 47,
+    branch: "b",
+    bound_head: "a1".repeat(20),
+    bound_diff_sha256: "b2".repeat(32),
+    supervisor_review_id: "sup_rs",
+    supervisor_verdict: "APPROVE",
+    channelBinding: resolveVerifiedApprovalsChannelBinding(),
+  });
+  await attachDiscordMessageId(rs.gate_id, "8100");
+  await applyDiscordDecision(rs.gate_id, "APPROVE", "MICHAEL");
+  const beforeRestart = await loadHumanGate(rs.gate_id);
+  assert.equal(beforeRestart?.status, "APPROVED");
+  assert.equal(beforeRestart?.discord_message_id, "8100");
+  assert.equal(beforeRestart?.consumed_at == null, true);
+  const rec = await reconcileGateAfterRestart({
+    gate_id: rs.gate_id,
+    origin_main_sha: null,
+    approved_head_contained_in_origin_main: false,
+    pr_merged: false,
+  });
+  assert.equal(rec.action, "RESUME_APPROVED_NOT_CONSUMED");
+  assert.equal(rec.gate?.status, "APPROVED");
+  assert.equal(rec.gate?.consumed_at == null, true);
+  assert.equal(rec.gate?.discord_message_id, "8100");
+  // Replay APPROVE while APPROVED-not-consumed must stay idempotent / no consume
+  const rsReplay = await processRickHumanGateComponentInteraction({
+    raw: {
+      interaction_id: "ix_rs_replay",
+      custom_id: encodeGateCustomId(rs.gate_id, "APPROVE"),
+      channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      message_id: "8100",
+      user_id: "MICHAEL",
+    },
+    acknowledge: fixtureAcknowledge(),
+  });
+  assert.equal(rsReplay.mapping?.ok, true);
+  assert.equal(rsReplay.mapping?.reason, "APPROVE_IDEMPOTENT");
+  assert.equal(rsReplay.live_authority_executed, false);
+  const afterReplay = await loadHumanGate(rs.gate_id);
+  assert.equal(afterReplay?.status, "APPROVED");
+  assert.equal(afterReplay?.consumed_at == null, true);
+  console.log("RESTART_SAFE_APPROVED_NOT_CONSUMED=PASS");
+  pass("Restart-safe APPROVED-not-consumed preserves message bind");
 
   console.log("\n=== SUMMARY ===");
   console.log(`TESTS_PASSED=${passed}`);

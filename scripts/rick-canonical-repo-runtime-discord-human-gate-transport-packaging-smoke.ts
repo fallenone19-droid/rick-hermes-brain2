@@ -151,6 +151,57 @@ function main() {
     "T7 sync advertises transport-proof install only after checks",
   );
 
+  // Plugin + live-dispatch packaging (ACK-first handler + MESSAGE_ID attach)
+  assert(
+    archivePaths.includes(".hermes/plugins"),
+    "T8 archive allowlist includes .hermes/plugins",
+  );
+  assert(
+    fs.existsSync(".hermes/plugins/rick-human-gate-discord/handler.py") &&
+      fs.existsSync(".hermes/plugins/rick-human-gate-discord/__init__.py") &&
+      fs.existsSync(".hermes/plugins/rick-human-gate-discord/plugin.yaml"),
+    "T8b rick-human-gate-discord plugin source present",
+  );
+  const stagedPlugin = path.join(
+    staging,
+    ".hermes",
+    "plugins",
+    "rick-human-gate-discord",
+    "handler.py",
+  );
+  assert(fs.existsSync(stagedPlugin), "T8c staging includes plugin handler.py");
+  assert(
+    /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(
+      fs.readFileSync(stagedPlugin, "utf8"),
+    ),
+    "T8d staged handler carries COMPONENT_HANDLER marker",
+  );
+  assert(
+    /rick-human-gate-discord/.test(syncPs1) &&
+      /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/.test(syncPs1) &&
+      /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/.test(syncPs1),
+    "T9 sync-hermes installs Discord component handler plugin",
+  );
+  const liveDispatchCc =
+    "control-center/lib/rick-discord-human-gate-live-dispatch.ps1";
+  assert(fs.existsSync(liveDispatchCc), "T10 live-dispatch CC twin exists");
+  const liveRaw = fs.readFileSync(liveDispatchCc, "utf8");
+  assert(
+    /Attach-RickDiscordMessageId/.test(liveRaw) &&
+      /ATTACH_DISCORD_MESSAGE_ID=PASS/.test(liveRaw) &&
+      /LIVE_INTERACTION_READY=YES/.test(liveRaw) &&
+      /ATTACH_DISCORD_MESSAGE_ID=FAIL/.test(liveRaw) &&
+      /LIVE_INTERACTION_READY=NO/.test(liveRaw),
+    "T10b live-dispatch auto-attaches MESSAGE_ID and fails closed",
+  );
+  assert(
+    archivePaths.includes("control-center/lib"),
+    "T10c archive ships control-center/lib (live-dispatch twin)",
+  );
+  console.log("WINDOWS_RUNTIME_INSTALLS_REQUIRED_FILES=PASS");
+  console.log("CANONICAL_SYNC_INCLUDES_HANDLER=PASS");
+  console.log("HANDLER_PACKAGED=PASS");
+
   fs.rmSync(tmp, { recursive: true, force: true });
 
   console.log("");

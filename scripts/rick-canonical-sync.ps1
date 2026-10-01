@@ -242,6 +242,7 @@ $archivePaths = @(
   "rick/ACTIVE-PHASE.md",
   "hermes/.env.example",
   ".hermes/skills",
+  ".hermes/plugins",
   "control-center/server.js",
   "control-center/package.json",
   "control-center/README.md",

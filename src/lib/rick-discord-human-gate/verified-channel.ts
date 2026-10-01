@@ -38,13 +38,18 @@ export function resolveVerifiedApprovalsChannelBinding(opts?: {
 }
 
 export function isAuthorizedApproverIdentity(identity: string): boolean {
-  const allowed = (
+  const fromRick = (
     process.env.RICK_HUMAN_GATE_APPROVER_IDS ||
     "MICHAEL,michael,owner"
   )
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  const fromDiscord = (process.env.DISCORD_ALLOWED_USERS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allowed = [...fromRick, ...fromDiscord];
   const id = String(identity || "").trim();
   if (!id) return false;
   return allowed.some((a) => a.toLowerCase() === id.toLowerCase());
