@@ -44,6 +44,10 @@ import {
   loadWaitingLedger,
   loadHumanGate,
   markGateStale,
+  materializeRuntimeGate,
+  resolveAllowlistedSourcePath,
+  TEST_ONLY_SCOPE,
+  PRODUCTION_MERGE_SCOPE,
 } from "../src/lib/rick-discord-human-gate";
 import {
   isRequestChangesVerdict,
@@ -1136,6 +1140,37 @@ async function main(): Promise<void> {
   assert.ok(matIdx >= 0 && postIdx > matIdx, "pre-dispatch materialization before Discord POST");
   assert.match(syncRaw, /PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES/);
   assert.match(syncRaw, /WINDOWS_RUNTIME_GATE_STORE_MATERIALIZED_COUNT/);
+  // V2 harden markers in the installed Windows live-dispatch path
+  assert.match(liveRaw, /RICK_RUNTIME_GATE_MATERIALIZER_V2/);
+  assert.match(liveRaw, /Test-RickSourceGatePrewrite/);
+  assert.match(liveRaw, /Write-RickRuntimeGateAtomic/);
+  assert.match(liveRaw, /SOURCE_GATE_SCOPE_TEST_ONLY/);
+  assert.match(liveRaw, /SOURCE_GATE_NON_PRODUCTION/);
+  assert.match(liveRaw, /SOURCE_GATE_MERGE_FORBIDDEN/);
+  assert.match(liveRaw, /SOURCE_GATE_AUTHORIZES_REAL_ACTIONS/);
+  assert.match(liveRaw, /SOURCE_PATH_ALLOWLIST_ENFORCED/);
+  assert.match(liveRaw, /CAN_VERIFY_SOURCE_PROVENANCE/);
+  assert.match(liveRaw, /DESTINATION_WRITE_ATOMIC/);
+  assert.match(liveRaw, /NO_DISCORD_MESSAGE_ON_MATERIALIZATION_FAILURE/);
+  assert.match(liveRaw, /NO_DESTINATION_WRITE=PASS/);
+  assert.match(liveRaw, /PARTIAL_GATE_VISIBLE_ON_FAILURE=NO/);
+  assert.match(liveRaw, /MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS/);
+  assert.match(liveRaw, /NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS/);
+  assert.match(liveRaw, /SOURCE_SYMLINK_ESCAPE_REJECTED/);
+  assert.match(liveRaw, /PATH_TRAVERSAL_REJECTED/);
+  assert.match(liveRaw, /OVERWRITE_DIFFERENT_GATE_ID=FORBIDDEN/);
+  assert.match(liveRaw, /Move-Item -LiteralPath \$tmp -Destination \$DestPath -Force/);
+  assert.ok(
+    !/Copy-Item -LiteralPath \$srcPath -Destination \$runtimeGatePath -Force/.test(
+      liveRaw,
+    ),
+    "non-atomic Copy-Item to final runtime path must be removed",
+  );
+  assert.match(syncRaw, /WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED/);
+  assert.match(
+    syncRaw,
+    /WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES/,
+  );
   console.log("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS");
   console.log("WINDOWS_RUNTIME_GATE_PRESENT=PASS");
   console.log("WINDOWS_RUNTIME_GATE_BIND_VERIFIED=PASS");
@@ -1144,6 +1179,207 @@ async function main(): Promise<void> {
   console.log("MESSAGE_MAP_EXISTS_AFTER_DISPATCH=PASS");
   console.log("LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=PASS");
   pass("pre-dispatch runtime gate materialization blocks Discord POST when missing");
+
+  // --- Executable runtime materializer path (control-plane twin of PS V2) ---
+  {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-mat-"));
+    const repoRoot = path.join(tmpRoot, "repo");
+    const hermesHome = path.join(tmpRoot, "hermes");
+    const srcDir = path.join(
+      repoRoot,
+      ".hermes",
+      "development",
+      "slice-b-live-e2e-gates",
+    );
+    fs.mkdirSync(srcDir, { recursive: true });
+    const gateId = "dhg_" + "a".repeat(16);
+    const head = "b".repeat(40);
+    const diff = "c".repeat(64);
+    const review = "sup_mat_test";
+    const channel = VERIFIED_RICKS_APPROVALS_CHANNEL_ID;
+    const gateObj = {
+      schemaVersion: 1,
+      kind: "discord_human_gate_v1",
+      gate_id: gateId,
+      gate_type: "AUTHORIZATION",
+      roadmap_item: "SLICE_B_LIVE_E2E_TEST_ONLY",
+      stage_id: STAGE,
+      task_id: "mat-test",
+      run_id: "mat-test-run",
+      requested_action: "MERGE_APPROVED_PR",
+      scope: TEST_ONLY_SCOPE,
+      pr_number: 999404,
+      branch: "cursor/slice-b-live-e2e-test-only-mat",
+      bound_head: head,
+      bound_diff_sha256: diff,
+      supervisor_review_id: review,
+      supervisor_verdict: "APPROVE",
+      status: "PENDING",
+      human_gate_channel_id: channel,
+      human_gate_channel_name: HUMAN_GATE_CHANNEL_NAME,
+      human_gate_channel_verified: true,
+      walls: {
+        businessOperationsGate: "CLOSED",
+        liveAuthorityDecisionD: "NOT_AUTHORIZED",
+        authorityExpansion: "NO",
+        autoUpdate: "NO",
+        hourlyUnattendedPolling: "OFF",
+      },
+    };
+    const srcPath = path.join(srcDir, `${gateId}.json`);
+    fs.writeFileSync(srcPath, JSON.stringify(gateObj, null, 2));
+    fs.writeFileSync(
+      path.join(srcDir, `${gateId}.meta.json`),
+      JSON.stringify({
+        test_only: true,
+        non_production: true,
+        merge_forbidden: true,
+        authorizes_real_actions: false,
+        gate_id: gateId,
+      }),
+    );
+    const expect = {
+      gateId,
+      boundHead: head,
+      completeDiffSha256: diff,
+      supervisorReviewId: review,
+      channelId: channel,
+    };
+    const ok = materializeRuntimeGate({
+      hermesHome,
+      repoRoot,
+      expect,
+    });
+    assert.equal(ok.ok, true, ok.reason);
+    assert.equal(ok.markers.SOURCE_GATE_ID_MATCH, "PASS");
+    assert.equal(ok.markers.SOURCE_GATE_SCHEMA_VALID, "PASS");
+    assert.equal(ok.markers.SOURCE_GATE_SCOPE_TEST_ONLY, "PASS");
+    assert.equal(ok.markers.SOURCE_GATE_NON_PRODUCTION, "YES");
+    assert.equal(ok.markers.SOURCE_GATE_MERGE_FORBIDDEN, "YES");
+    assert.equal(ok.markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS, "NO");
+    assert.equal(ok.markers.CAN_VERIFY_SOURCE_PROVENANCE, "YES");
+    assert.equal(ok.markers.SOURCE_PATH_ALLOWLIST_ENFORCED, "PASS");
+    assert.equal(ok.markers.DESTINATION_WRITE_ATOMIC, "YES");
+    assert.equal(ok.markers.CAN_WRITE_ONLY_RICK_HUMAN_GATE_STORE, "YES");
+    assert.equal(ok.markers.MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT, "PASS");
+    assert.equal(
+      ok.markers.NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE,
+      "PASS",
+    );
+    assert.equal(ok.markers.PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION, "PASS");
+    assert.ok(
+      fs.existsSync(
+        path.join(hermesHome, "rick-discord-human-gates", `${gateId}.json`),
+      ),
+    );
+    console.log("SOURCE_PREWRITE_VALIDATION_REGRESSION=PASS");
+    console.log("SOURCE_SCOPE_TEST_ONLY_REGRESSION=PASS");
+    console.log("SOURCE_NON_PRODUCTION_REGRESSION=PASS");
+    console.log("SOURCE_MERGE_FORBIDDEN_REGRESSION=PASS");
+    console.log("SOURCE_REAL_ACTIONS_FORBIDDEN_REGRESSION=PASS");
+    console.log("SOURCE_PROVENANCE_ALLOWLIST_REGRESSION=PASS");
+    console.log("ATOMIC_RUNTIME_GATE_WRITE_REGRESSION=PASS");
+    console.log("DESTINATION_SCOPE_REGRESSION=PASS");
+    console.log("MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS");
+    console.log("NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS");
+
+    // Reject bad walls
+    const badMeta = path.join(srcDir, `${gateId}.meta.json`);
+    fs.writeFileSync(
+      badMeta,
+      JSON.stringify({
+        non_production: false,
+        merge_forbidden: true,
+        authorizes_real_actions: false,
+      }),
+    );
+    fs.rmSync(path.join(hermesHome, "rick-discord-human-gates"), {
+      recursive: true,
+      force: true,
+    });
+    // use different gate id so already-present doesn't short-circuit
+    const gateId2 = "dhg_" + "d".repeat(16);
+    const gate2 = { ...gateObj, gate_id: gateId2 };
+    const src2 = path.join(srcDir, `${gateId2}.json`);
+    fs.writeFileSync(src2, JSON.stringify(gate2, null, 2));
+    fs.writeFileSync(
+      path.join(srcDir, `${gateId2}.meta.json`),
+      JSON.stringify({
+        non_production: false,
+        merge_forbidden: true,
+        authorizes_real_actions: false,
+      }),
+    );
+    const bad = materializeRuntimeGate({
+      hermesHome,
+      repoRoot,
+      expect: { ...expect, gateId: gateId2 },
+    });
+    assert.equal(bad.ok, false);
+    assert.equal(bad.markers.NO_DESTINATION_WRITE, "PASS");
+    assert.equal(
+      fs.existsSync(
+        path.join(hermesHome, "rick-discord-human-gates", `${gateId2}.json`),
+      ),
+      false,
+    );
+
+    // Reject arbitrary source path
+    const evilDir = path.join(tmpRoot, "evil");
+    fs.mkdirSync(evilDir, { recursive: true });
+    const evilId = "dhg_" + "e".repeat(16);
+    fs.writeFileSync(
+      path.join(evilDir, `${evilId}.json`),
+      JSON.stringify({ ...gateObj, gate_id: evilId }, null, 2),
+    );
+    const evil = resolveAllowlistedSourcePath({
+      gateId: evilId,
+      repoRoot,
+      explicitStore: evilDir,
+    });
+    assert.equal(evil.ok, false);
+    assert.equal(
+      (evil as { reason: string }).reason,
+      "SOURCE_PROVENANCE_ALLOWLIST_REJECTED",
+    );
+
+    // Path traversal rejected
+    const trav = resolveAllowlistedSourcePath({
+      gateId: "dhg_ab/../cd",
+      repoRoot,
+    });
+    assert.equal(trav.ok, false);
+
+    // Production merge scope still materializes without TEST_ONLY walls
+    const prodId = "dhg_" + "f".repeat(16);
+    const prodDir = path.join(
+      repoRoot,
+      ".hermes",
+      "development",
+      "discord-human-gates",
+    );
+    fs.mkdirSync(prodDir, { recursive: true });
+    const prodGate = {
+      ...gateObj,
+      gate_id: prodId,
+      scope: PRODUCTION_MERGE_SCOPE,
+      roadmap_item: "AUTONOMOUS_ROADMAP_EXECUTION_MVP_PLUS_DISCORD_HUMAN_GATE",
+    };
+    fs.writeFileSync(
+      path.join(prodDir, `${prodId}.json`),
+      JSON.stringify(prodGate, null, 2),
+    );
+    const prod = materializeRuntimeGate({
+      hermesHome: path.join(tmpRoot, "hermes-prod"),
+      repoRoot,
+      expect: { ...expect, gateId: prodId },
+    });
+    assert.equal(prod.ok, true, prod.reason);
+    assert.equal(prod.markers.SOURCE_GATE_SCOPE_TEST_ONLY, "N/A_PRODUCTION_MERGE");
+
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    pass("hardened runtime materializer executable regressions");
+  }
 
   // --- Component handler packaging (Hermes plugin loaded by gateway restart) ---
   const pluginHandler = path.join(

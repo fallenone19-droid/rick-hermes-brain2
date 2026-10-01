@@ -248,26 +248,17 @@ Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = YES (loaded on herm
 Write-Host "    pluginSource = $RickHgPluginSrc"
 Write-Host "    WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES"
 
-# Durable human-gate store mirror (MESSAGE_ID attach + interaction mapping)
+# Durable human-gate store directory only.
+# Unverified bulk gate copy REMOVED - dynamic gates materialize via live-dispatch
+# pre-dispatch path (RICK_RUNTIME_GATE_MATERIALIZER_V2) with source provenance + atomic write.
+# NO_GENERIC_FILE_WRITE_AUTHORITY / SOURCE_PATH_ALLOWLIST_ENFORCED
 $GateStoreDst = Join-Path $HermesHome "rick-discord-human-gates"
 New-Item -ItemType Directory -Force -Path $GateStoreDst | Out-Null
-$gateSrcCandidates = @(
-  (Join-Path $Root ".hermes\development\slice-b-live-e2e-gates"),
-  (Join-Path $Root ".hermes\development\discord-human-gates")
-)
 $gateCopyCount = 0
-foreach ($gs in $gateSrcCandidates) {
-  if (Test-Path $gs) {
-    Get-ChildItem $gs -Filter "dhg_*.json" -File -ErrorAction SilentlyContinue |
-      Where-Object { $_.Name -notmatch '\.meta\.json$' } |
-      ForEach-Object {
-        Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $GateStoreDst $_.Name) -Force
-        $gateCopyCount++
-      }
-  }
-}
 Write-Host "==> Ensured rick-discord-human-gates store at $GateStoreDst"
 Write-Host "    WINDOWS_RUNTIME_GATE_STORE_MATERIALIZED_COUNT = $gateCopyCount"
+Write-Host "    WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED"
+Write-Host "    WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES"
 Write-Host "    PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES"
 
 Write-Host "==> Left config.yaml unchanged (SOUL + skills + plugins copied)"
