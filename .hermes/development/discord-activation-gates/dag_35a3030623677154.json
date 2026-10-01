@@ -5,10 +5,10 @@
   "gate_type": "DISCORD_LIVE_ACTIVATION",
   "action": "ACTIVATE_DISCORD_RICK_CURRENT_VERSION",
   "required_authorization": "AUTHORIZE_DISCORD_LIVE_ACTIVATION",
-  "authorized": false,
-  "authorized_by": null,
-  "authorized_at": null,
-  "status": "PENDING_AUTHORIZATION",
+  "authorized": true,
+  "authorized_by": "MICHAEL",
+  "authorized_at": "2026-10-01T18:48:42.725Z",
+  "status": "AUTHORIZED_PENDING_EXECUTION",
   "target_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
   "installed_canonical_commit": "29fc30b40b029b2b8417e775a0b2e956fffd4477",
   "current_state": "INSTALLED_PENDING_VERIFICATION",
@@ -66,5 +66,23 @@
     "authorityExpansion": "NO",
     "autoUpdate": "NO",
     "hourlyUnattendedPolling": "OFF"
-  }
+  },
+  "pre_exec_revalidate": "PASS",
+  "pre_exec_revalidate_at": "2026-10-01T18:48:42.725Z",
+  "pre_exec_revalidate_checks": {
+    "ACTIVATION_GATE_ID": "PASS",
+    "TARGET_COMMIT": "PASS",
+    "INSTALLED_CANONICAL_COMMIT": "PASS",
+    "WINDOWS_RUNTIME_CURRENT": "PASS",
+    "HERMES_CURRENT": "PASS",
+    "CONTROL_CENTER_CURRENT": "PASS",
+    "RUNTIME_STATUS": "PASS",
+    "MERGE_e5f4ff0_CONTAINED": "PASS",
+    "REPAIR_HEAD_c1b2c77_CONTAINED": "PASS",
+    "PS51_CUSTOM_ID_COLON_FIX_PRESENT": "PASS",
+    "CURRENT_DISCORD_STATE": "PASS",
+    "NOT_ALREADY_CONSUMED": "PASS",
+    "NOT_ALREADY_AUTHORIZED_EXECUTED": "PASS"
+  },
+  "consume_deferred_until_discord_current": true
 }
