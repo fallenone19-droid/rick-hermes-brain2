@@ -47,6 +47,8 @@ export function generateCompleteArtifact(opts: {
   headCommit: string;
   outDir: string;
   expectedRemoteHead?: string;
+  /** If set, fail when any commits exist after head on this tip (e.g. origin/branch). */
+  tipRefForAfterCheck?: string;
   basename?: string;
 }): CompleteArtifactResult {
   const base = opts.baseCommit.trim().toLowerCase();
@@ -90,11 +92,21 @@ export function generateCompleteArtifact(opts: {
   ).trim();
   const changedFiles = filesRaw ? filesRaw.split("\n").filter(Boolean).length : 0;
 
-  // Caller proves no commits after artifact against remote tip separately.
+  const tip = opts.tipRefForAfterCheck || head;
   const after = runGit(
-    ["rev-list", "--count", `${head}..${head}`],
+    ["rev-list", "--count", `${head}..${tip}`],
     opts.repoDir,
   ).trim();
+  if (after !== "0") {
+    throw new Error("COMMITS_AFTER_ARTIFACT");
+  }
+
+  // Independent decode identity proof before return
+  const decoded = Buffer.from(fs.readFileSync(b64Path, "utf8"), "base64");
+  const decodedSha = createHash("sha256").update(decoded).digest("hex");
+  if (decodedSha !== sha || decoded.length !== patch.length) {
+    throw new Error("B64_DECODE_IDENTITY_MISMATCH");
+  }
 
   return {
     baseCommit: base,
@@ -106,7 +118,7 @@ export function generateCompleteArtifact(opts: {
     completeDiffLines: lineCount,
     changedFiles,
     remoteHeadVerified,
-    noCommitsAfterArtifact: after === "0",
+    noCommitsAfterArtifact: true,
     gitDiffCommand: `git diff --binary --full-index ${base}..${head}`,
   };
 }

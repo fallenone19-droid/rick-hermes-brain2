@@ -71,5 +71,8 @@
       "nextLetter": "TI-C",
       "nextClassification": "SENSITIVE_HUMAN_REQUIRED"
     }
-  }
+  },
+  "notes": [
+    "OWNER_PRIORITY=autonomous-roadmap-execution-mvp-discord-human-gate"
+  ]
 }

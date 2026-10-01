@@ -8,11 +8,6 @@ import {
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
-/**
- * Verify an existing channel ID for #ricks-approvals.
- * Does not create channels. Does not invent IDs.
- * Call only with an ID obtained from Discord (Developer Mode / API listing).
- */
 export function bindVerifiedApprovalsChannelId(
   channelId: string | null | undefined,
 ): HumanGateChannelBinding {
@@ -31,7 +26,7 @@ export function bindVerifiedApprovalsChannelId(
       human_gate_channel_name: HUMAN_GATE_CHANNEL_NAME,
       human_gate_channel_id: null,
       human_gate_channel_verified: false,
-      live_gate_dispatch: "WAITING_EXTERNAL_DEPENDENCY",
+      live_gate_dispatch: "FAIL_CLOSED",
       blocker: "HUMAN_GATE_CHANNEL_ID_MALFORMED",
     };
   }
@@ -44,7 +39,6 @@ export function bindVerifiedApprovalsChannelId(
   };
 }
 
-/** Default unresolved binding (cloud / no Discord API evidence). */
 export function unresolvedApprovalsChannelBinding(): HumanGateChannelBinding {
   return bindVerifiedApprovalsChannelId(null);
 }

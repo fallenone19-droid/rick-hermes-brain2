@@ -1,11 +1,13 @@
 /**
  * Durable Discord human-gate store (file-backed).
  * Create gate first → optional Discord notify → map interaction → revalidate → consume once.
+ * Does not open BOG / Decision D / spend / publish.
  */
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { normalizeSupervisorVerdict } from "@/lib/rick-development-supervisor/verdict-alias";
 import { unresolvedApprovalsChannelBinding } from "./channel-binding";
 import type {
   DiscordHumanGate,
@@ -14,7 +16,11 @@ import type {
   HumanGateType,
   RevalidateResult,
 } from "./types";
-import { DISCORD_HUMAN_GATE_SCHEMA, HUMAN_GATE_CHANNEL_NAME } from "./types";
+import {
+  ALLOWED_GATED_ACTION_MERGE,
+  DISCORD_HUMAN_GATE_SCHEMA,
+  HUMAN_GATE_CHANNEL_NAME,
+} from "./types";
 
 const DEFAULT_DIR = path.join(
   process.cwd(),
@@ -38,11 +44,16 @@ function newGateId(): string {
   return `dhg_${randomBytes(8).toString("hex")}`;
 }
 
+function normSha(s: string | null | undefined): string {
+  return (s || "").trim().toLowerCase();
+}
+
 export type CreatePrMergeGateInput = {
   run_id: string;
-  requested_action: string;
+  requested_action?: string;
   scope: string;
   roadmap_item?: string | null;
+  stage_id?: string | null;
   task_id?: string | null;
   pr_number: number;
   branch: string;
@@ -50,6 +61,8 @@ export type CreatePrMergeGateInput = {
   bound_diff_sha256: string;
   supervisor_review_id: string;
   supervisor_verdict: "APPROVE";
+  raw_external_verdict?: string | null;
+  expires_at?: string | null;
   channelBinding?: HumanGateChannelBinding;
   gate_type?: HumanGateType;
 };
@@ -58,15 +71,27 @@ export async function createDurableHumanGate(
   input: CreatePrMergeGateInput,
 ): Promise<DiscordHumanGate> {
   const binding = input.channelBinding ?? unresolvedApprovalsChannelBinding();
-  const head = input.bound_head.trim().toLowerCase();
-  const diff = input.bound_diff_sha256.trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(head)) {
-    throw new Error("GATE_BOUND_HEAD_INVALID");
+  const head = normSha(input.bound_head);
+  const diff = normSha(input.bound_diff_sha256);
+  const action = input.requested_action || ALLOWED_GATED_ACTION_MERGE;
+
+  if (action !== ALLOWED_GATED_ACTION_MERGE) {
+    throw new Error("GATE_ACTION_NOT_ALLOWED_IN_SLICE_A");
   }
+  if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("GATE_BOUND_HEAD_INVALID");
   if (!/^[0-9a-f]{64}$/.test(diff)) {
     throw new Error("GATE_BOUND_DIFF_SHA256_INVALID");
   }
   if (input.supervisor_verdict !== "APPROVE") {
+    throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
+  }
+  // REQUEST_CHANGES must never create a merge gate
+  const raw = input.raw_external_verdict ?? "APPROVE";
+  const normalized = normalizeSupervisorVerdict(raw);
+  if (normalized === "REVISE") {
+    throw new Error("REQUEST_CHANGES_CANNOT_CREATE_MERGE_GATE");
+  }
+  if (normalized !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
 
@@ -76,20 +101,27 @@ export async function createDurableHumanGate(
     gate_id: newGateId(),
     gate_type: input.gate_type ?? "PR_MERGE",
     roadmap_item: input.roadmap_item ?? null,
+    stage_id: input.stage_id ?? null,
     task_id: input.task_id ?? null,
     run_id: input.run_id,
-    requested_action: input.requested_action,
+    requested_action: action,
     scope: input.scope,
     pr_number: input.pr_number,
     branch: input.branch,
     bound_head: head,
     bound_diff_sha256: diff,
     supervisor_review_id: input.supervisor_review_id,
-    supervisor_verdict: input.supervisor_verdict,
+    supervisor_verdict: "APPROVE",
+    raw_external_verdict: raw,
+    normalized_internal_verdict: "APPROVE",
     created_at: new Date().toISOString(),
+    expires_at: input.expires_at ?? null,
     status: "PENDING",
     approved_by: null,
     approved_at: null,
+    denied_at: null,
+    stale_at: null,
+    stale_reason: null,
     consumed_at: null,
     execution_receipt_id: null,
     discord_message_id: null,
@@ -101,6 +133,7 @@ export async function createDurableHumanGate(
       liveAuthorityDecisionD: "NOT_AUTHORIZED",
       authorityExpansion: "NO",
       autoUpdate: "NO",
+      hourlyUnattendedPolling: "OFF",
     },
   };
 
@@ -146,29 +179,48 @@ export async function applyDiscordDecision(
   const g = await loadHumanGate(gateId);
   if (!g) throw new Error("GATE_NOT_FOUND");
   if (g.status === "CONSUMED") throw new Error("GATE_ALREADY_CONSUMED");
-  if (g.status === "STALE" || g.status === "CANCELLED") {
-    throw new Error(`GATE_STATUS_${g.status}`);
-  }
-  if (g.status !== "PENDING" && g.status !== "APPROVED") {
-    throw new Error(`GATE_STATUS_${g.status}`);
-  }
+  if (g.status === "STALE") throw new Error("GATE_STALE");
+  if (g.status === "CANCELLED") throw new Error("GATE_CANCELLED");
+  if (g.status === "DENIED") throw new Error("GATE_DENIED");
+
   if (decision === "DENY") {
+    if (g.status !== "PENDING" && g.status !== "APPROVED") {
+      throw new Error(`GATE_STATUS_${g.status}`);
+    }
     g.status = "DENIED";
+    g.denied_at = new Date().toISOString();
     g.approved_by = approvedBy;
-    g.approved_at = new Date().toISOString();
+    g.approved_at = null;
     await saveGate(g);
     return g;
   }
-  // APPROVE
-  if (g.status === "APPROVED") {
-    // Idempotent approve stamp — still one-time consume later
-    return g;
+
+  // APPROVE only from PENDING
+  if (g.status !== "PENDING") {
+    if (g.status === "APPROVED") return g; // idempotent
+    throw new Error(`GATE_STATUS_${g.status}`);
+  }
+  if (g.expires_at && g.expires_at < new Date().toISOString()) {
+    g.status = "STALE";
+    g.stale_at = new Date().toISOString();
+    g.stale_reason = "GATE_EXPIRED";
+    await saveGate(g);
+    throw new Error("GATE_EXPIRED");
   }
   g.status = "APPROVED";
   g.approved_by = approvedBy;
   g.approved_at = new Date().toISOString();
   await saveGate(g);
   return g;
+}
+
+/** DETAILS never authorizes. */
+export async function applyDetailsInteraction(
+  gateId: string,
+): Promise<{ ok: true; authorized: false; gate: DiscordHumanGate }> {
+  const g = await loadHumanGate(gateId);
+  if (!g) throw new Error("GATE_NOT_FOUND");
+  return { ok: true, authorized: false, gate: g };
 }
 
 export function revalidateExactGate(
@@ -184,8 +236,14 @@ export function revalidateExactGate(
   if (gate.status === "STALE" || gate.status === "CANCELLED") {
     return { ok: false, reason: `GATE_${gate.status}`, markStale: false };
   }
+  if (gate.status === "PENDING") {
+    return { ok: false, reason: "APPROVAL_STATUS_PENDING", markStale: false };
+  }
   if (gate.status !== "APPROVED") {
     return { ok: false, reason: "APPROVAL_STATUS_NOT_APPROVED", markStale: false };
+  }
+  if (gate.expires_at && gate.expires_at < new Date().toISOString()) {
+    return { ok: false, reason: "GATE_EXPIRED", markStale: true };
   }
   if (current.branchChangedAfterApproval) {
     return { ok: false, reason: "BRANCH_CHANGED_AFTER_APPROVAL", markStale: true };
@@ -193,7 +251,8 @@ export function revalidateExactGate(
   if (!current.requiredTestsPass) {
     return { ok: false, reason: "REQUIRED_TESTS_NOT_PASS", markStale: true };
   }
-  if (String(current.supervisorVerdict || "").toUpperCase() !== "APPROVE") {
+  const verdict = normalizeSupervisorVerdict(current.supervisorVerdict);
+  if (verdict !== "APPROVE") {
     return { ok: false, reason: "SUPERVISOR_VERDICT_NOT_APPROVE", markStale: true };
   }
   if (
@@ -203,15 +262,13 @@ export function revalidateExactGate(
   ) {
     return { ok: false, reason: "CURRENT_PR_MISMATCH", markStale: true };
   }
-  const norm = (s: string | null | undefined) =>
-    (s || "").trim().toLowerCase();
-  if (norm(current.currentRemoteHead) !== norm(gate.bound_head)) {
+  if (normSha(current.currentRemoteHead) !== normSha(gate.bound_head)) {
     return { ok: false, reason: "CURRENT_REMOTE_HEAD_MISMATCH", markStale: true };
   }
-  if (norm(current.currentDiffSha256) !== norm(gate.bound_diff_sha256)) {
+  if (normSha(current.currentDiffSha256) !== normSha(gate.bound_diff_sha256)) {
     return { ok: false, reason: "CURRENT_DIFF_SHA256_MISMATCH", markStale: true };
   }
-  if (norm(current.supervisorApprovedHead) !== norm(gate.bound_head)) {
+  if (normSha(current.supervisorApprovedHead) !== normSha(gate.bound_head)) {
     return {
       ok: false,
       reason: "SUPERVISOR_APPROVED_HEAD_MISMATCH",
@@ -219,7 +276,8 @@ export function revalidateExactGate(
     };
   }
   if (
-    norm(current.supervisorApprovedDiffSha256) !== norm(gate.bound_diff_sha256)
+    normSha(current.supervisorApprovedDiffSha256) !==
+    normSha(gate.bound_diff_sha256)
   ) {
     return {
       ok: false,
@@ -227,14 +285,25 @@ export function revalidateExactGate(
       markStale: true,
     };
   }
+  if (
+    current.scope != null &&
+    String(current.scope) !== String(gate.scope)
+  ) {
+    return { ok: false, reason: "SCOPE_CHANGED", markStale: true };
+  }
   return { ok: true, gate };
 }
 
-export async function markGateStale(gateId: string): Promise<DiscordHumanGate> {
+export async function markGateStale(
+  gateId: string,
+  reason: string,
+): Promise<DiscordHumanGate> {
   const g = await loadHumanGate(gateId);
   if (!g) throw new Error("GATE_NOT_FOUND");
   if (g.status === "CONSUMED") throw new Error("GATE_ALREADY_CONSUMED");
   g.status = "STALE";
+  g.stale_at = new Date().toISOString();
+  g.stale_reason = reason;
   await saveGate(g);
   return g;
 }
@@ -243,10 +312,6 @@ export type ConsumeResult =
   | { ok: true; gate: DiscordHumanGate; execution_receipt_id: string }
   | { ok: false; reason: string; gate?: DiscordHumanGate };
 
-/**
- * Consume APPROVED gate exactly once after exact revalidation.
- * Discord message alone never authorizes.
- */
 export async function consumeHumanGateOnce(
   gateId: string,
   current: ExactRevalidateInput,
@@ -256,12 +321,11 @@ export async function consumeHumanGateOnce(
   const check = revalidateExactGate(g, current);
   if (!check.ok) {
     if (check.markStale) {
-      const stale = await markGateStale(gateId);
+      const stale = await markGateStale(gateId, check.reason);
       return { ok: false, reason: check.reason, gate: stale };
     }
     return { ok: false, reason: check.reason, gate: g };
   }
-  // Re-load to reduce TOCTOU replay
   const fresh = await loadHumanGate(gateId);
   if (!fresh || fresh.status !== "APPROVED") {
     return { ok: false, reason: "APPROVAL_STATUS_NOT_APPROVED", gate: fresh ?? g };
@@ -270,7 +334,9 @@ export async function consumeHumanGateOnce(
     return { ok: false, reason: "APPROVAL_USED", gate: fresh };
   }
   const receiptId = `exr_${createHash("sha256")
-    .update(`${fresh.gate_id}|${fresh.bound_head}|${fresh.bound_diff_sha256}|${Date.now()}`)
+    .update(
+      `${fresh.gate_id}|${fresh.bound_head}|${fresh.bound_diff_sha256}|consume`,
+    )
     .digest("hex")
     .slice(0, 24)}`;
   fresh.status = "CONSUMED";

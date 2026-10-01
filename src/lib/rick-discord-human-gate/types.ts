@@ -6,6 +6,7 @@
 
 export const DISCORD_HUMAN_GATE_SCHEMA = "discord_human_gate_v1" as const;
 export const HUMAN_GATE_CHANNEL_NAME = "#ricks-approvals" as const;
+export const ALLOWED_GATED_ACTION_MERGE = "MERGE_APPROVED_PR" as const;
 
 export type HumanGateStatus =
   | "PENDING"
@@ -15,11 +16,7 @@ export type HumanGateStatus =
   | "CONSUMED"
   | "CANCELLED";
 
-export type HumanGateType =
-  | "PR_MERGE"
-  | "AUTHORIZATION"
-  | "DETAILS_ONLY"
-  | "OTHER";
+export type HumanGateType = "PR_MERGE" | "AUTHORIZATION" | "DETAILS_ONLY" | "OTHER";
 
 export type DiscordHumanGate = {
   schemaVersion: 1;
@@ -27,6 +24,7 @@ export type DiscordHumanGate = {
   gate_id: string;
   gate_type: HumanGateType;
   roadmap_item: string | null;
+  stage_id: string | null;
   task_id: string | null;
   run_id: string;
   requested_action: string;
@@ -37,14 +35,19 @@ export type DiscordHumanGate = {
   bound_diff_sha256: string | null;
   supervisor_review_id: string | null;
   supervisor_verdict: string | null;
+  raw_external_verdict: string | null;
+  normalized_internal_verdict: string | null;
   created_at: string;
+  expires_at: string | null;
   status: HumanGateStatus;
   approved_by: string | null;
   approved_at: string | null;
+  denied_at: string | null;
+  stale_at: string | null;
+  stale_reason: string | null;
   consumed_at: string | null;
   execution_receipt_id: string | null;
   discord_message_id: string | null;
-  /** Never invent; UNRESOLVED until verified name→ID. */
   human_gate_channel_id: string | null;
   human_gate_channel_name: typeof HUMAN_GATE_CHANNEL_NAME;
   human_gate_channel_verified: boolean;
@@ -53,6 +56,7 @@ export type DiscordHumanGate = {
     liveAuthorityDecisionD: "NOT_AUTHORIZED";
     authorityExpansion: "NO";
     autoUpdate: "NO";
+    hourlyUnattendedPolling: "OFF";
   };
 };
 
@@ -63,7 +67,8 @@ export type HumanGateChannelBinding = {
   live_gate_dispatch:
     | "READY"
     | "WAITING_EXTERNAL_DEPENDENCY"
-    | "WAITING_HUMAN";
+    | "WAITING_HUMAN"
+    | "FAIL_CLOSED";
   blocker: string | null;
 };
 
@@ -76,8 +81,15 @@ export type ExactRevalidateInput = {
   supervisorVerdict: string | null;
   requiredTestsPass: boolean;
   branchChangedAfterApproval: boolean;
+  scope?: string | null;
 };
 
 export type RevalidateResult =
   | { ok: true; gate: DiscordHumanGate }
   | { ok: false; reason: string; markStale: boolean };
+
+export type DiscordGateInteraction =
+  | "ALLOW"
+  | "APPROVE"
+  | "DENY"
+  | "DETAILS";
