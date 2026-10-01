@@ -1,0 +1,84 @@
+{
+  "id": "autonomous-roadmap-execution-mvp-discord-human-gate",
+  "name": "Autonomous Roadmap Execution MVP + Discord Human Gate",
+  "lane": "development",
+  "goal": "Reuse the existing Autonomous Development Controller + Development Supervisor to run SELECT→PLAN→IMPLEMENT→TEST→SELF_AUDIT→REPAIR→RETEST→FREEZE→PACKAGE→SUPERVISOR_REVIEW with REQUEST_CHANGES auto-repair and APPROVE→durable Discord human gate (#ricks-approvals)→exact revalidate→one-time consume→merge→postmerge — without creating a second orchestration framework or expanding authority.",
+  "requirements": [
+    "Reuse continuous-controller, supervisor, roadmap selector, bound approvals, postmerge verify",
+    "Durable Discord human gate created before Discord notify",
+    "Discord message is NOT authority",
+    "HUMAN_GATE_CHANNEL_NAME=#ricks-approvals; never invent channel ID",
+    "Live Discord gate dispatch parked until channel ID verified",
+    "WAITING_HUMAN is a task state, not a global stop",
+    "HOURLY_UNATTENDED_POLLING=OFF; event-driven only",
+    "COMPLETE .patch/.b64 freeze helper for Supervisor bind",
+    "REQUEST_CHANGES maps to REVISE repair loop",
+    "humanGate=true for merge execution path",
+    "autoApprovalEligible=false",
+    "autoMergeEligible=false",
+    "Do not start Roadmap #10 Slice 2 or Roadmap #11 from this stage",
+    "Preserve BUSINESS_OPERATIONS_GATE CLOSED and Decision D NOT_AUTHORIZED"
+  ],
+  "deliverables": [
+    "Inventory/gap-analysis handoff",
+    "Durable Discord human-gate library",
+    "COMPLETE artifact helper",
+    "REQUEST_CHANGES↔REVISE alias",
+    "Smoke tests for gate create/approve/revalidate/consume/stale",
+    "Channel binding fail-closed when ID unresolved"
+  ],
+  "forbiddenWork": [
+    "create a second development orchestration framework",
+    "invent #ricks-approvals channel ID",
+    "create duplicate #ricks-approvals channel",
+    "route human gates to another channel when ID unresolved",
+    "rerun Discord live activation",
+    "open BUSINESS_OPERATIONS_GATE",
+    "authorize LIVE_AUTHORITY_DECISION_D",
+    "secret rotation / spend / publish / credential mutation",
+    "force push / supervisor bypass",
+    "start Roadmap #10 Slice 2 first",
+    "start Roadmap #11 first",
+    "blindly erase Night Shift ACTIVE-PHASE history"
+  ],
+  "smokeCommands": [
+    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate"
+  ],
+  "auditCommands": [
+    "npm run smoke:autonomous-roadmap-mvp-discord-human-gate"
+  ],
+  "regressionCommands": [
+    "npm run smoke:autonomy-enforcement",
+    "npm run smoke:rick-approval-gate-ordering-stage1"
+  ],
+  "expectedReportFields": [
+    "AUTONOMOUS ROADMAP MVP: IN_PROGRESS / PASS",
+    "DISCORD_CURRENT: YES",
+    "HUMAN_GATE_CHANNEL_VERIFIED: YES|NO",
+    "LIVE_GATE_DISPATCH: READY|WAITING_EXTERNAL_DEPENDENCY",
+    "BUSINESS_OPERATIONS_GATE: CLOSED",
+    "AUTHORITY EXPANSION: NO"
+  ],
+  "scoreAreas": [
+    "Automation"
+  ],
+  "stopCondition": "WAITING_EXTERNAL_DEPENDENCY for #ricks-approvals channel ID does not stop other safe MVP work; merge gates require human ALLOW in #ricks-approvals once ID verified",
+  "automatedReviewAllowed": true,
+  "requiresHumanReview": true,
+  "scopeAllowPrefixes": [
+    "src/lib/rick-discord-human-gate/",
+    "src/lib/rick-complete-artifact/",
+    "src/lib/rick-development-supervisor/verdict-alias.ts",
+    "scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
+    ".hermes/development/stages/autonomous-roadmap-execution-mvp-discord-human-gate.json",
+    "rick/reviews/control-center/",
+    "package.json"
+  ],
+  "humanGate": true,
+  "autoApprovalEligible": false,
+  "autoMergeEligible": false,
+  "allowedAutoContinue": true,
+  "hardwareGate": false,
+  "externalSetupGate": true,
+  "moneyGate": false
+}

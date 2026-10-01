@@ -217,6 +217,8 @@
     "smoke:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-smoke.ts",
     "audit:rick-approval-gate-ordering-stage1": "npx tsx scripts/rick-approval-gate-ordering-stage1-audit.ts",
     "smoke:rick-approval-gate-ordering-integration": "npx tsx scripts/rick-approval-gate-ordering-integration-smoke.ts",
+    "smoke:autonomous-roadmap-mvp-discord-human-gate": "npx tsx scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
+    "register:autonomous-roadmap-mvp-slice-a": "npx tsx scripts/rick-register-autonomous-roadmap-mvp-slice-a.ts",
     "smoke:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-smoke.ts",
     "audit:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-audit.ts",
     "smoke:rick-research-temporal-validity-stage1": "npx tsx scripts/rick-research-temporal-validity-stage1-smoke.ts",
