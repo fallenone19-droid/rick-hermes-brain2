@@ -105,6 +105,7 @@ export {
   parsePrBaseFromOriginView,
   REQUIRED_PR_BASE_REF,
   HANDOFF_SINGLETON_ACTIVE_KEYS,
+  HANDOFF_REPEATABLE_ACTIVE_KEYS,
   MACHINE_RECEIPT_BIND_KEYS,
   type PrBaseCheckResult,
   type HandoffDupResult,
@@ -114,8 +115,12 @@ export {
 export {
   requireExplicitPrBaseRef,
   revalidatePostSupervisorRemoteBind,
+  fetchAuthoritativePrMetadata,
+  recomputeCompleteDiffSha256,
+  parsePrHeadFromOriginView,
   type RemoteBindExpect,
   type RemoteRevalidateResult,
+  type AuthoritativePrMetadata,
 } from "./remote-revalidate";
 
 export {

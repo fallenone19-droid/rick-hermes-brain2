@@ -47,12 +47,16 @@ export type ConsolidatedRepairPlan = {
   merge_gate_created: false;
 };
 
+/** Fail closed: REQUEST_CHANGES / REVISE must never mint a merge human gate. */
 export function assertNotMergeGateForRequestChanges(
   rawVerdict: string,
 ): void {
   if (isRequestChangesVerdict(rawVerdict)) {
-    // callers must not create MERGE_APPROVED_PR gates
-    return;
+    throw new Error("REQUEST_CHANGES_CANNOT_CREATE_MERGE_GATE");
+  }
+  const normalized = normalizeSupervisorVerdict(rawVerdict);
+  if (normalized === "REVISE") {
+    throw new Error("REQUEST_CHANGES_CANNOT_CREATE_MERGE_GATE");
   }
 }
 

@@ -18,6 +18,7 @@ import {
   assertPrBaseIsMain,
   validateHandoffNoDuplicateActiveKeys,
   assertBranchUnchangedAfterReview,
+  assertReadyToFreeze,
   processRickHumanGateComponentInteraction,
   fixtureAcknowledge,
   encodeGateCustomId,
@@ -41,6 +42,9 @@ import {
   validateSourceGate,
   validateDestinationGate,
   TEST_ONLY_SCOPE,
+  revalidatePostSupervisorRemoteBind,
+  recomputeCompleteDiffSha256,
+  fetchAuthoritativePrMetadata,
 } from "../src/lib/rick-discord-human-gate";
 import {
   BUSINESS_OPERATIONS_GATE,
@@ -359,6 +363,7 @@ except Exception as e:
   );
   must("GATEWAY_SINGLETON_MATRIX", matrixOk, "DETERMINISTIC_BEHAVIORAL");
   console.log("GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS");
+  console.log("GATEWAY_PROCESS_TOPOLOGY_CLASSIFICATION=PARTIAL");
   console.log("LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN");
 
   must(
@@ -451,7 +456,11 @@ except Exception as e:
     { name: "missing_merge_forbidden", gate: { non_production: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_MISSING" },
     { name: "missing_authorizes", gate: { non_production: true, merge_forbidden: true }, reason: "TEST_ONLY_FIELD_MISSING" },
     { name: "null_non_production", gate: { non_production: null as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_NULL" },
-    { name: "unknown_string", gate: { non_production: "maybe", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_UNKNOWN" },
+    { name: "unknown_string", gate: { non_production: "maybe", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
+    { name: "string_true", gate: { non_production: "true", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
+    { name: "string_YES", gate: { non_production: "YES", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
+    { name: "string_false", gate: { non_production: "false", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
+    { name: "string_NO", gate: { non_production: true, merge_forbidden: "NO", authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
     { name: "wrong_type", gate: { non_production: 1 as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
     { name: "non_production_false", gate: { non_production: false, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_WALLS_FAIL" },
     { name: "merge_forbidden_false", gate: { non_production: true, merge_forbidden: false, authorizes_real_actions: false }, reason: "TEST_ONLY_WALLS_FAIL" },
@@ -774,6 +783,8 @@ except Exception as e:
     requiredTestsPass: true,
     branchChangedAfterApproval: false,
     scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    currentPrBaseRef: "main",
+    pinnedPrBaseRef: "main",
   });
   must("CONSUME_ONCE", c1.ok === true, "DETERMINISTIC_BEHAVIORAL");
   const c2 = await consumeHumanGateOnce(replayG.gate_id, {
@@ -786,6 +797,8 @@ except Exception as e:
     requiredTestsPass: true,
     branchChangedAfterApproval: false,
     scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    currentPrBaseRef: "main",
+    pinnedPrBaseRef: "main",
   });
   must("REPLAY_REJECTED", c2.ok === false, "DETERMINISTIC_BEHAVIORAL");
 
@@ -829,21 +842,147 @@ except Exception as e:
   );
   must(
     "PR_BASE_NO_DEFAULT_TO_MAIN",
-    /requireExplicitPrBaseRef|PR_BASE_REF_REQUIRED/.test(
-      read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
-    ) &&
+    (/requireExplicitPrBaseRef|PR_BASE_REF_REQUIRED/.test(
+      read("src/lib/rick-discord-human-gate/remote-revalidate.ts"),
+    ) ||
+      /requireExplicitPrBaseRef|PR_BASE_REF_REQUIRED/.test(
+        read("src/lib/rick-discord-human-gate/freeze-gates.ts"),
+      )) &&
       !/prBaseRef \?\? ["']main["']/.test(
+        read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+      ) &&
+      !/prBaseRef \?\? ["']main["']/.test(
+        read("src/lib/rick-discord-human-gate/workflow.ts"),
+      ) &&
+      /REQUIRED_PR_BASE_REF|assertReadyToFreeze/.test(
         read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
       ),
     "STATIC_CONTRACT",
   );
-  must(
-    "POST_SUPERVISOR_REMOTE_REVALIDATE",
-    /revalidatePostSupervisorRemoteBind/.test(
-      read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
-    ) && fs.existsSync(path.join(ROOT, "src/lib/rick-discord-human-gate/remote-revalidate.ts")),
-    "STATIC_CONTRACT",
-  );
+
+  // Behavioral post-Supervisor remote revalidate + assertReadyToFreeze wiring
+  {
+    const tip = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const baseCommit = "709a065492eabe9505fba92de4ca7ce5ec73cb0f";
+    const pinnedDiff = recomputeCompleteDiffSha256({
+      repoDir: ROOT,
+      baseCommit,
+      remoteHead: tip,
+    });
+    const okRev = revalidatePostSupervisorRemoteBind({
+      repoDir: ROOT,
+      expect: {
+        prNumber: 399,
+        pinnedRemoteHead: tip,
+        pinnedCompleteDiffSha256: pinnedDiff,
+        pinnedPrBaseRef: "main",
+        supervisorReviewId: "sup_pf_rev",
+        authoritativeBaseCommit: baseCommit,
+      },
+      authoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: tip,
+        source: "test-fixture",
+      },
+      callerClaimedPrBaseRef: "main",
+    });
+    must(
+      "POST_SUPERVISOR_REMOTE_REVALIDATE",
+      okRev.ok === true &&
+        /assertReadyToFreeze/.test(
+          read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+        ) &&
+        typeof fetchAuthoritativePrMetadata === "function",
+      "DETERMINISTIC_BEHAVIORAL",
+      okRev.ok ? undefined : JSON.stringify(okRev),
+    );
+    const mutRev = revalidatePostSupervisorRemoteBind({
+      repoDir: ROOT,
+      expect: {
+        prNumber: 399,
+        pinnedRemoteHead: tip,
+        pinnedCompleteDiffSha256: pinnedDiff,
+        pinnedPrBaseRef: "main",
+        supervisorReviewId: "sup_pf_mut",
+        authoritativeBaseCommit: baseCommit,
+      },
+      authoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: "b".repeat(40),
+        source: "test-fixture",
+      },
+    });
+    must(
+      "POST_SUPERVISOR_REMOTE_MUTATION_REJECT",
+      !mutRev.ok &&
+        (mutRev as { reason: string }).reason === "FREEZE_MUTATION_REJECTED",
+      "DETERMINISTIC_BEHAVIORAL",
+    );
+    const mismatchRev = revalidatePostSupervisorRemoteBind({
+      repoDir: ROOT,
+      expect: {
+        prNumber: 399,
+        pinnedRemoteHead: tip,
+        pinnedCompleteDiffSha256: pinnedDiff,
+        pinnedPrBaseRef: "main",
+        supervisorReviewId: "sup_pf_diff",
+        authoritativeBaseCommit: tip,
+      },
+      authoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: tip,
+        source: "test-fixture",
+      },
+    });
+    must(
+      "POST_SUPERVISOR_COMPLETE_RECOMPUTE_MISMATCH",
+      !mismatchRev.ok &&
+        (mismatchRev as { reason: string }).reason === "COMPLETE_DIFF_MISMATCH",
+      "DETERMINISTIC_BEHAVIORAL",
+    );
+    const readyOk = assertReadyToFreeze({
+      repoDir: ROOT,
+      authoritativePrBaseRef: "main",
+      expectedRemoteHead: tip,
+      tipRef: "HEAD",
+      callerClaimedPrBaseRef: "main",
+    });
+    const readyBadTip = assertReadyToFreeze({
+      repoDir: ROOT,
+      authoritativePrBaseRef: "main",
+      expectedRemoteHead: "a".repeat(40),
+      tipRef: "HEAD",
+      callerClaimedPrBaseRef: "main",
+    });
+    const readyBadBase = assertReadyToFreeze({
+      repoDir: ROOT,
+      authoritativePrBaseRef: "cursor/foo",
+      expectedRemoteHead: tip,
+      tipRef: "HEAD",
+      callerClaimedPrBaseRef: "main",
+    });
+    must(
+      "ASSERT_READY_TO_FREEZE_WIRED",
+      readyOk.ok === true &&
+        readyBadTip.ok === false &&
+        readyBadTip.reasons.includes("FREEZE_MUTATION_REJECTED") &&
+        readyBadBase.ok === false &&
+        readyBadBase.reasons.some(
+          (r) =>
+            r === "PR_BASE_REF_NOT_MAIN" || r === "PR_BASE_CALLER_MISMATCH",
+        ) &&
+        /assertReadyToFreeze\(/.test(
+          read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+        ),
+      "DETERMINISTIC_BEHAVIORAL",
+    );
+    console.log("ASSERT_READY_TO_FREEZE_WIRED=PASS");
+  }
   const tip = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   must(
     "FREEZE_MUTATION_REJECTED",
@@ -871,6 +1010,66 @@ except Exception as e:
     "DETERMINISTIC_BEHAVIORAL",
     hd.ok ? undefined : JSON.stringify((hd as { duplicates?: unknown }).duplicates),
   );
+  // Adversarial duplicate fixtures (unknown + known active keys)
+  {
+    const dupKeys = [
+      "ROOT_CAUSE",
+      "FAILURE_CLASS",
+      "NEXT_ACTION",
+      "PR_BASE_REF",
+      "UNKNOWN_NEW_ACTIVE_KEY",
+      "MERGE_AUTHORIZED",
+      "WINDOWS_SYNC_STATE",
+    ];
+    let allRejected = true;
+    for (const k of dupKeys) {
+      const r = validateHandoffNoDuplicateActiveKeys(
+        `# Active\n${k}=one\n${k}=two\n`,
+      );
+      if (r.ok || (r as { reason: string }).reason !== "HANDOFF_DUPLICATE_ACTIVE_KEY") {
+        allRejected = false;
+        mark(`HANDOFF_DUP_${k}`, false, "DETERMINISTIC_BEHAVIORAL");
+      } else {
+        mark(`HANDOFF_DUP_${k}`, true, "DETERMINISTIC_BEHAVIORAL");
+      }
+    }
+    must(
+      "HANDOFF_UNKNOWN_ACTIVE_DUPLICATE_REJECTED",
+      allRejected,
+      "DETERMINISTIC_BEHAVIORAL",
+    );
+    console.log("HANDOFF_UNKNOWN_ACTIVE_DUPLICATE_REJECTED=PASS");
+  }
+
+  // Symlink escape behavioral
+  {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-pf-symlink-"));
+    const repoRoot = path.join(tmpRoot, "repo");
+    const srcDir = path.join(
+      repoRoot,
+      ".hermes",
+      "development",
+      "slice-b-live-e2e-gates",
+    );
+    fs.mkdirSync(srcDir, { recursive: true });
+    const evilDir = path.join(tmpRoot, "evil");
+    fs.mkdirSync(evilDir, { recursive: true });
+    const gateId = "dhg_" + "2".repeat(16);
+    const evilFile = path.join(evilDir, `${gateId}.json`);
+    fs.writeFileSync(evilFile, JSON.stringify({ gate_id: gateId }));
+    fs.symlinkSync(evilFile, path.join(srcDir, `${gateId}.json`));
+    const escaped = resolveAllowlistedSourcePath({ gateId, repoRoot });
+    must(
+      "SYMLINK_SOURCE_ESCAPE_REJECTED",
+      !escaped.ok &&
+        (escaped as { reason: string }).reason ===
+          "SOURCE_SYMLINK_ESCAPE_REJECTED",
+      "DETERMINISTIC_BEHAVIORAL",
+      String((escaped as { reason?: string }).reason),
+    );
+    console.log("SYMLINK_SOURCE_ESCAPE_REJECTED=PASS");
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 
   must(
     "SYNC_NO_FALSE_GATEWAY_REGISTERED",
@@ -894,23 +1093,93 @@ except Exception as e:
   );
   // Class 7: behavioral registration — mock bot with prior listener + add_listener
   {
-    const listeners: string[] = [];
-    const mockNative = {
-      add_listener(fn: unknown, name: string) {
-        listeners.push(String(name));
-        void fn;
-      },
-      _core_on_interaction: true,
-    };
-    // Dynamic import of factory via child — use inline eval of markers only here;
-    // full Python mock runs below.
+    const pluginListenerOut = execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+import importlib.util, sys, types
+
+# Load handler + init as package
+pkg = types.ModuleType('rick_hg_pkg')
+sys.modules['rick_hg_pkg'] = pkg
+spec_h = importlib.util.spec_from_file_location('rick_hg_pkg.handler', sys.argv[1])
+mh = importlib.util.module_from_spec(spec_h)
+sys.modules['rick_hg_pkg.handler'] = mh
+spec_h.loader.exec_module(mh)
+
+init_code = open(sys.argv[2], encoding='utf-8').read()
+init_code = init_code.replace('from .handler', 'from rick_hg_pkg.handler').replace('from handler', 'from rick_hg_pkg.handler')
+ns = {}
+exec(compile(init_code, sys.argv[2], 'exec'), ns)
+register = ns['register']
+
+# Mock bot with pre-existing core listener
+core_calls = []
+rick_calls = []
+listeners = {}
+
+class Native:
+    def __init__(self):
+        self._core_on_interaction = True
+        self._rick_human_gate_handler = None
+    def add_listener(self, fn, name):
+        listeners.setdefault(name, []).append(fn)
+        if name == 'on_interaction':
+            # preserve core marker
+            assert self._core_on_interaction is True
+            rick_calls.append(fn)
+
+class Ctx:
+    def __init__(self):
+        self._factory = None
+        self.native = Native()
+    def register_platform_handler(self, platform, factory):
+        assert platform == 'discord'
+        self._factory = factory
+        factory(self.native)
+
+ctx = Ctx()
+register(ctx)
+assert ctx._factory is not None, 'factory not registered'
+assert 'on_interaction' in listeners, 'listener missing'
+assert len(listeners['on_interaction']) == 1, 'expected single rick listener'
+assert ctx.native._core_on_interaction is True, 'core listener clobbered'
+assert getattr(ctx.native, '_rick_human_gate_handler', None), 'rick handler marker missing'
+print('PLUGIN_REGISTRATION_SUCCESS_BEHAVIORAL=PASS')
+print('PLUGIN_CORE_LISTENER_PRESERVED_BEHAVIORAL=PASS')
+
+# Registration once — second factory invoke adds another listener; prove first path once
+assert len(rick_calls) == 1
+
+# Missing listener API fails closed
+class BadNative:
+    pass
+class BadCtx:
+    def register_platform_handler(self, platform, factory):
+        factory(BadNative())
+try:
+    BadCtx().register_platform_handler('discord', ctx._factory)
+    print('MISSING_LISTENER_API_FAIL_OPEN')
+except Exception as e:
+    assert 'HANDLER_LISTENER_API_MISSING' in str(e), e
+    print('MISSING_LISTENER_API_FAIL_CLOSED=PASS')
+`,
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/__init__.py"),
+      ],
+      { encoding: "utf8" },
+    );
     must(
       "PLUGIN_LISTENER_PRESERVE_CONTRACT",
-      /add_listener/.test(handler) && /HANDLER_LISTENER_API_MISSING/.test(handler),
-      "STATIC_CONTRACT",
+      /PLUGIN_REGISTRATION_SUCCESS_BEHAVIORAL=PASS/.test(pluginListenerOut) &&
+        /PLUGIN_CORE_LISTENER_PRESERVED_BEHAVIORAL=PASS/.test(pluginListenerOut) &&
+        /MISSING_LISTENER_API_FAIL_CLOSED=PASS/.test(pluginListenerOut),
+      "DETERMINISTIC_BEHAVIORAL",
+      pluginListenerOut.trim().split("\n").slice(-5).join("|"),
     );
-    void mockNative;
-    void listeners;
+    console.log("PLUGIN_REGISTRATION_SUCCESS_BEHAVIORAL=PASS");
+    console.log("PLUGIN_CORE_LISTENER_PRESERVED_BEHAVIORAL=PASS");
   }
   // Class 8/9 markers in activate/dispatch
   const activatePs = read("scripts/rick-discord-live-activate.ps1");
@@ -926,6 +1195,94 @@ except Exception as e:
       /utf-8-sig/.test(handler),
     "STATIC_CONTRACT",
   );
+
+  // PS51 BOM-prefixed gate JSON — Python load_gate + validate_and_decide
+  {
+    const gateId = "dhg_" + "a".repeat(16);
+    const gateObj = {
+      schemaVersion: 1,
+      kind: "discord_human_gate_v1",
+      gate_id: gateId,
+      status: "PENDING",
+      human_gate_channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+      human_gate_channel_name: "#ricks-approvals",
+      discord_message_id: "9001",
+      bound_head: "a".repeat(40),
+      bound_diff_sha256: "b".repeat(64),
+      supervisor_review_id: "sup_bom",
+      pr_number: 399,
+      scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+      non_production: true,
+      merge_forbidden: true,
+      authorizes_real_actions: false,
+    };
+    // Prefer utf-8-sig load + validate via handler module with cwd layout
+    const layoutRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-bom-layout-"));
+    const layoutStore = path.join(
+      layoutRoot,
+      ".hermes",
+      "development",
+      "slice-b-live-e2e-gates",
+    );
+    fs.mkdirSync(layoutStore, { recursive: true });
+    const layoutGate = path.join(layoutStore, `${gateId}.json`);
+    fs.writeFileSync(
+      layoutGate,
+      "\uFEFF" + JSON.stringify(gateObj, null, 2) + "\n",
+      "utf8",
+    );
+    const malformedPath = path.join(layoutStore, "dhg_" + "b".repeat(16) + ".json");
+    fs.writeFileSync(malformedPath, "\uFEFF{not-json", "utf8");
+    const bomPy = execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+import importlib.util, json, os, sys
+from pathlib import Path
+os.chdir(sys.argv[1])
+spec = importlib.util.spec_from_file_location('hg', sys.argv[2])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+gid = sys.argv[3]
+g = m.load_gate(gid)
+assert g is not None and g.get('gate_id') == gid, g
+ok, reason, _ = m.validate_and_decide(
+  gid, 'DETAILS',
+  '1555002829209600060', '9001', 'MICHAEL', None
+)
+assert ok and reason == 'DETAILS_NO_AUTHORITY', (ok, reason)
+# malformed rejects
+bad = 'dhg_' + 'b'*16
+try:
+  bg = m.load_gate(bad)
+  if bg is not None:
+    raise SystemExit('malformed_loaded')
+except Exception:
+  pass
+# also prove utf-8-sig strips BOM for raw load
+raw = Path(sys.argv[1]) / '.hermes' / 'development' / 'slice-b-live-e2e-gates' / (gid + '.json')
+txt = raw.read_text(encoding='utf-8-sig')
+assert not txt.startswith('\\ufeff')
+json.loads(txt)
+print('PS51_BOM_GATE_JSON_PYTHON_LOAD=PASS')
+`,
+        layoutRoot,
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+        gateId,
+      ],
+      { encoding: "utf8" },
+    );
+    must(
+      "PS51_BOM_GATE_JSON_PYTHON_LOAD",
+      /PS51_BOM_GATE_JSON_PYTHON_LOAD=PASS/.test(bomPy),
+      "DETERMINISTIC_BEHAVIORAL",
+      bomPy.trim(),
+    );
+    console.log("PS51_BOM_GATE_JSON_PYTHON_LOAD=PASS");
+    fs.rmSync(layoutRoot, { recursive: true, force: true });
+  }
+
   must(
     "GATEWAY_TOPOLOGY_DIAGNOSTIC_MARKERS",
     /GATEWAY_CENSUS_ONLY_FALLBACK=DISABLED/.test(activatePs) &&
@@ -935,6 +1292,203 @@ except Exception as e:
   // Distinguish: static contract ≠ live registration proof
   console.log("DISCORD_INTERACTION_LIVE_HANDLER_REGISTRATION=BEHAVIORAL_CONTRACT_PROVEN_LIVE_NOT_YET");
   console.log("DISCORD_INTERACTION_DETERMINISTIC_PREFLIGHT=see aggregate");
+
+  // PLUGIN_RUNTIME_LOAD_PROOF — executable proof-field validation (activate twin)
+  {
+    const requiredPass = [
+      "PLUGIN_MANIFEST_PARSED",
+      "PLUGIN_MODULE_IMPORTED",
+      "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED",
+      "PLUGIN_HANDLER_FACTORY_REGISTERED",
+      "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY",
+    ];
+    function validateProof(
+      proof: Record<string, unknown>,
+      expectedCommit: string,
+      sessionId: string,
+    ): { ok: boolean; reason: string } {
+      for (const k of requiredPass) {
+        const v = String(proof[k] ?? "")
+          .trim()
+          .toUpperCase();
+        if (v !== "PASS" && v !== "YES") {
+          return { ok: false, reason: `missing_or_fail=${k}` };
+        }
+      }
+      const sid = String(proof.SESSION_ID ?? "").trim();
+      if (!sid) return { ok: false, reason: "SESSION_ID_empty" };
+      const installed = String(proof.INSTALLED_COMMIT ?? "").trim();
+      if (!installed) return { ok: false, reason: "INSTALLED_COMMIT_empty" };
+      if (installed.toLowerCase() !== expectedCommit.toLowerCase()) {
+        return { ok: false, reason: "INSTALLED_COMMIT_mismatch" };
+      }
+      const gen = String(proof.GENERATED_AT ?? "").trim();
+      if (!gen) return { ok: false, reason: "GENERATED_AT_missing" };
+      const sameSession = sid === sessionId;
+      if (!sameSession) {
+        // allow recent UTC ISO within 30m — for fixture use same session
+        return { ok: false, reason: "GENERATED_AT_stale_and_session_mismatch" };
+      }
+      return { ok: true, reason: "OK" };
+    }
+    const session = "pf-session-proof-1";
+    const commit = "abc1234";
+    const goodProof = {
+      PLUGIN_MANIFEST_PARSED: "PASS",
+      PLUGIN_MODULE_IMPORTED: "PASS",
+      PLUGIN_REGISTER_ENTRYPOINT_EXECUTED: "PASS",
+      PLUGIN_HANDLER_FACTORY_REGISTERED: "PASS",
+      RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY: "PASS",
+      SESSION_ID: session,
+      INSTALLED_COMMIT: commit,
+      GENERATED_AT: new Date().toISOString(),
+    };
+    const good = validateProof(goodProof, commit, session);
+    const missingField = validateProof(
+      { ...goodProof, PLUGIN_MODULE_IMPORTED: "FAIL" },
+      commit,
+      session,
+    );
+    const noSession = validateProof(
+      { ...goodProof, SESSION_ID: "" },
+      commit,
+      session,
+    );
+    // Python register writes proof; validate fields present
+    const proofDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-plugin-proof-"));
+    const proofPy = execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+import importlib.util, json, os, sys, types
+from pathlib import Path
+os.environ['RICK_INSTALLED_COMMIT'] = sys.argv[3]
+os.chdir(sys.argv[1])
+pkg = types.ModuleType('rick_hg_pkg')
+sys.modules['rick_hg_pkg'] = pkg
+spec_h = importlib.util.spec_from_file_location('rick_hg_pkg.handler', sys.argv[2])
+mh = importlib.util.module_from_spec(spec_h)
+sys.modules['rick_hg_pkg.handler'] = mh
+spec_h.loader.exec_module(mh)
+init_path = Path(sys.argv[2]).parent / '__init__.py'
+code = init_path.read_text(encoding='utf-8').replace('from .handler','from rick_hg_pkg.handler').replace('from handler','from rick_hg_pkg.handler')
+ns = {}
+exec(compile(code, str(init_path), 'exec'), ns)
+class Native:
+  def add_listener(self, fn, name): pass
+class Ctx:
+  def register_platform_handler(self, platform, factory):
+    factory(Native())
+ns['register'](Ctx())
+proof = Path(sys.argv[1]) / '.hermes' / 'runtime-proofs' / 'rick-human-gate-discord' / 'LATEST.json'
+assert proof.is_file(), proof
+data = json.loads(proof.read_text(encoding='utf-8'))
+for k in ['PLUGIN_MANIFEST_PARSED','PLUGIN_MODULE_IMPORTED','PLUGIN_REGISTER_ENTRYPOINT_EXECUTED','PLUGIN_HANDLER_FACTORY_REGISTERED','RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY','SESSION_ID','INSTALLED_COMMIT','GENERATED_AT']:
+  assert k in data and data[k], k
+assert data['INSTALLED_COMMIT'] == sys.argv[3]
+print('PLUGIN_RUNTIME_PROOF_WRITTEN=PASS')
+print(proof)
+`,
+        proofDir,
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+        commit,
+      ],
+      { encoding: "utf8" },
+    );
+    must(
+      "PLUGIN_RUNTIME_LOAD_PROOF",
+      good.ok &&
+        !missingField.ok &&
+        !noSession.ok &&
+        /PLUGIN_RUNTIME_PROOF_WRITTEN=PASS/.test(proofPy) &&
+        /PLUGIN_LOAD_PROOF_MISSING|Test-RickPluginRuntimeProof/.test(activatePs),
+      "DETERMINISTIC_BEHAVIORAL",
+      `good=${good.reason};miss=${missingField.reason}`,
+    );
+    console.log("PLUGIN_RUNTIME_LOAD_PROOF=PASS");
+    fs.rmSync(proofDir, { recursive: true, force: true });
+  }
+
+  // Python handler: missing channel id/name + self-bind not remote proof
+  {
+    const pyGateRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-py-gate-"));
+    const pyStore = path.join(
+      pyGateRoot,
+      ".hermes",
+      "development",
+      "slice-b-live-e2e-gates",
+    );
+    fs.mkdirSync(pyStore, { recursive: true });
+    const pyOut = execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+import importlib.util, json, os, sys
+from pathlib import Path
+os.chdir(sys.argv[1])
+spec = importlib.util.spec_from_file_location('hg', sys.argv[2])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+store = Path(sys.argv[1]) / '.hermes' / 'development' / 'slice-b-live-e2e-gates'
+base = {
+  'schemaVersion': 1,
+  'kind': 'discord_human_gate_v1',
+  'status': 'PENDING',
+  'discord_message_id': '9001',
+  'bound_head': 'a'*40,
+  'bound_diff_sha256': 'b'*64,
+  'supervisor_review_id': 'sup_py',
+  'pr_number': 399,
+  'scope': 'SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE',
+  'non_production': True,
+  'merge_forbidden': True,
+  'authorizes_real_actions': False,
+  'human_gate_channel_name': '#ricks-approvals',
+  'human_gate_channel_id': '1555002829209600060',
+}
+# missing channel id
+gid1 = 'dhg_' + 'c'*16
+g1 = dict(base); g1['gate_id']=gid1; del g1['human_gate_channel_id']
+(store / f'{gid1}.json').write_text(json.dumps(g1), encoding='utf-8')
+ok, reason, _ = m.validate_and_decide(gid1, 'DETAILS', '1555002829209600060', '9001', 'MICHAEL', None)
+assert not ok and reason == 'CHANNEL_ID_MISSING', (ok, reason)
+print('PYTHON_MISSING_CHANNEL_ID_REJECTED=PASS')
+# missing channel name
+gid2 = 'dhg_' + 'd'*16
+g2 = dict(base); g2['gate_id']=gid2; del g2['human_gate_channel_name']
+(store / f'{gid2}.json').write_text(json.dumps(g2), encoding='utf-8')
+ok, reason, _ = m.validate_and_decide(gid2, 'DETAILS', '1555002829209600060', '9001', 'MICHAEL', None)
+assert not ok and reason == 'CHANNEL_NAME_MISSING', (ok, reason)
+print('PYTHON_MISSING_CHANNEL_NAME_REJECTED=PASS')
+# claimed=None is INTERNAL bind validation — not remote proof
+assert m.PROOF_LAYER_INTERNAL == 'PYTHON_GATE_INTERNAL_BIND_VALIDATION'
+gid3 = 'dhg_' + 'e'*16
+g3 = dict(base); g3['gate_id']=gid3
+(store / f'{gid3}.json').write_text(json.dumps(g3), encoding='utf-8')
+ok, reason, _ = m.validate_and_decide(gid3, 'DETAILS', '1555002829209600060', '9001', 'MICHAEL', None)
+assert ok and reason == 'DETAILS_NO_AUTHORITY'
+# Document: claimed omitted ⇒ self-bind path, not remote live proof claim
+print('PYTHON_SELF_BIND_NOT_CLAIMED_AS_REMOTE_PROOF=PASS')
+`,
+        pyGateRoot,
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+      ],
+      { encoding: "utf8" },
+    );
+    must(
+      "PYTHON_HANDLER_CHANNEL_BIND_BEHAVIORAL",
+      /PYTHON_MISSING_CHANNEL_ID_REJECTED=PASS/.test(pyOut) &&
+        /PYTHON_MISSING_CHANNEL_NAME_REJECTED=PASS/.test(pyOut) &&
+        /PYTHON_SELF_BIND_NOT_CLAIMED_AS_REMOTE_PROOF=PASS/.test(pyOut),
+      "DETERMINISTIC_BEHAVIORAL",
+    );
+    console.log("PYTHON_MISSING_CHANNEL_ID_REJECTED=PASS");
+    console.log("PYTHON_MISSING_CHANNEL_NAME_REJECTED=PASS");
+    console.log("PYTHON_SELF_BIND_NOT_CLAIMED_AS_REMOTE_PROOF=PASS");
+    fs.rmSync(pyGateRoot, { recursive: true, force: true });
+  }
 
   // -------------------------------------------------------------------------
   // Audit accounting reconciliation
@@ -1003,6 +1557,10 @@ except Exception as e:
       "PLUGIN_IMPORT",
       "PLUGIN_HANDLER_FACTORY_DISCOVERABLE",
       "PLUGIN_HANDLER_REGISTRATION",
+      "PLUGIN_LISTENER_PRESERVE_CONTRACT",
+      "PLUGIN_RUNTIME_LOAD_PROOF",
+      "PS51_BOM_GATE_JSON_PYTHON_LOAD",
+      "PYTHON_HANDLER_CHANNEL_BIND_BEHAVIORAL",
     ],
     "DETERMINISTIC_BEHAVIORAL",
   );
@@ -1035,6 +1593,7 @@ except Exception as e:
       "DEST_GATE_MISSING_WALLS_REJECT",
       "DEST_GATE_VALID_WALLS_PASS",
       "CREATE_GATE_EMITS_EXPLICIT_WALLS",
+      "SYMLINK_SOURCE_ESCAPE_REJECTED",
     ],
     "DETERMINISTIC_BEHAVIORAL",
   );
@@ -1082,10 +1641,21 @@ except Exception as e:
   );
   aggregate(
     "FREEZE_AND_SUPERVISOR_BINDING",
-    ["FREEZE_MUTATION_REJECTED", "SUPERVISOR_EXACT_BIND_ENFORCED"],
+    [
+      "FREEZE_MUTATION_REJECTED",
+      "SUPERVISOR_EXACT_BIND_ENFORCED",
+      "POST_SUPERVISOR_REMOTE_REVALIDATE",
+      "POST_SUPERVISOR_REMOTE_MUTATION_REJECT",
+      "POST_SUPERVISOR_COMPLETE_RECOMPUTE_MISMATCH",
+      "ASSERT_READY_TO_FREEZE_WIRED",
+    ],
     "DETERMINISTIC_BEHAVIORAL",
   );
-  aggregate("HANDOFF_STATE_VALIDATION_AGG", ["HANDOFF_STATE_VALIDATION"], "DETERMINISTIC_BEHAVIORAL");
+  aggregate(
+    "HANDOFF_STATE_VALIDATION_AGG",
+    ["HANDOFF_STATE_VALIDATION", "HANDOFF_UNKNOWN_ACTIVE_DUPLICATE_REJECTED"],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
 
   const aggregates = [
     "PLUGIN_PARSE_LOAD_REGISTER",

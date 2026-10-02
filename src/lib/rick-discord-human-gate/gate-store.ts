@@ -21,6 +21,7 @@ import {
   DISCORD_HUMAN_GATE_SCHEMA,
   HUMAN_GATE_CHANNEL_NAME,
 } from "./types";
+import { assertNotMergeGateForRequestChanges } from "./request-changes-orchestration";
 
 const DEFAULT_DIR = path.join(
   process.cwd(),
@@ -85,12 +86,10 @@ export async function createDurableHumanGate(
   if (input.supervisor_verdict !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
-  // REQUEST_CHANGES must never create a merge gate
+  // REQUEST_CHANGES must never create a merge gate (wired validator)
   const raw = input.raw_external_verdict ?? "APPROVE";
+  assertNotMergeGateForRequestChanges(raw);
   const normalized = normalizeSupervisorVerdict(raw);
-  if (normalized === "REVISE") {
-    throw new Error("REQUEST_CHANGES_CANNOT_CREATE_MERGE_GATE");
-  }
   if (normalized !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
@@ -303,16 +302,15 @@ export function revalidateExactGate(
   ) {
     return { ok: false, reason: "SCOPE_CHANGED", markStale: true };
   }
-  // Class 2: authoritative PR base revalidation before merge consume
+  // Class 1/2: authoritative PR base REQUIRED before merge — fail closed when missing.
+  // Caller omission must NEVER skip the check (no soft-open when both empty).
   const pinnedBase = (current.pinnedPrBaseRef || "").trim();
   const liveBase = (current.currentPrBaseRef || "").trim();
-  if (pinnedBase || liveBase) {
-    if (!pinnedBase || !liveBase) {
-      return { ok: false, reason: "PR_BASE_REF_REQUIRED", markStale: true };
-    }
-    if (pinnedBase !== "main" || liveBase !== "main") {
-      return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", markStale: true };
-    }
+  if (!pinnedBase || !liveBase) {
+    return { ok: false, reason: "PR_BASE_REF_REQUIRED", markStale: true };
+  }
+  if (pinnedBase !== "main" || liveBase !== "main") {
+    return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", markStale: true };
   }
   return { ok: true, gate };
 }

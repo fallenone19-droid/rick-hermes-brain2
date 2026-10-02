@@ -23,6 +23,7 @@ import {
 import { persistWaitingTask, clearWaitingTask } from "./waiting-tasks";
 import { ALLOWED_GATED_ACTION_MERGE } from "./types";
 import type { ExactRevalidateInput } from "./types";
+import type { AuthoritativePrMetadata } from "./remote-revalidate";
 
 export const SLICE_B_MAX_AUTONOMOUS_REPAIR_CYCLES = 3;
 
@@ -36,6 +37,7 @@ export type WorkflowContext = {
 
 /**
  * Supervisor APPROVE → durable human gate → Discord dispatch.
+ * Fresh authoritative PR/base/head + recomputed COMPLETE required before mint.
  */
 export async function supervisorApproveToHumanGate(opts: {
   adapter: DiscordHumanGateAdapter;
@@ -49,15 +51,25 @@ export async function supervisorApproveToHumanGate(opts: {
   bound_diff_sha256: string;
   supervisor_review_id: string;
   scope: string;
-  /** Required — never defaulted to main. */
-  prBaseRef: string;
-  repoDir?: string;
+  repoDir: string;
+  /** Merge-base for independent COMPLETE recomputation. */
+  authoritativeBaseCommit: string;
+  /** Optional caller claim — never substitutes for authoritative metadata. */
+  callerClaimedPrBaseRef?: string | null;
+  /**
+   * @deprecated Caller claim only. Prefer callerClaimedPrBaseRef.
+   * Hard-coded "main" is NOT authoritative proof.
+   */
+  prBaseRef?: string;
+  /** Test fixture — skips origin pr view when set. */
+  testAuthoritative?: AuthoritativePrMetadata;
 }): Promise<Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>> {
   const { dispatch } = await createHumanGateAfterSupervisorApprove({
     adapter: opts.adapter,
-    prBaseRef: opts.prBaseRef,
     repoDir: opts.repoDir,
-    currentCompleteDiffSha256: opts.bound_diff_sha256,
+    authoritativeBaseCommit: opts.authoritativeBaseCommit,
+    callerClaimedPrBaseRef: opts.callerClaimedPrBaseRef ?? opts.prBaseRef,
+    testAuthoritative: opts.testAuthoritative,
     gateInput: {
       run_id: opts.run_id,
       stage_id: opts.stage_id,
@@ -122,8 +134,10 @@ export async function runCompleteToSupervisorPath(
       bound_diff_sha256: submit.artifact.completeDiffSha256,
       supervisor_review_id: submit.next.review_id,
       scope: input.scope,
-      prBaseRef: input.prBaseRef,
       repoDir: input.repoDir,
+      authoritativeBaseCommit: input.baseCommit,
+      callerClaimedPrBaseRef: input.callerClaimedPrBaseRef ?? input.prBaseRef,
+      testAuthoritative: input.testAuthoritative,
     });
     return { submit, dispatch };
   }

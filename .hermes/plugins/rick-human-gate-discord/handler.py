@@ -32,6 +32,8 @@ VERIFIED_CHANNEL_ID = "1555002829209600060"
 HUMAN_GATE_CHANNEL_NAME = "#ricks-approvals"
 HANDLER_SOURCE_FILE = "handler.py"
 HANDLER_MARKER = "RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1"
+# Claimed-omitted path is internal gate-field validation only — NOT remote live proof.
+PROOF_LAYER_INTERNAL = "PYTHON_GATE_INTERNAL_BIND_VALIDATION"
 # Merge tooling must never be imported/called from this handler.
 _FORBIDDEN_MERGE_IMPORT_MARKERS = (
     "executeAuthorizedMerge",
@@ -210,13 +212,23 @@ def validate_and_decide(
     if str(gate.get("gate_id")) != gate_id:
         return False, "WRONG_GATE_ID", gate
 
-    expected_channel = str(gate.get("human_gate_channel_id") or VERIFIED_CHANNEL_ID)
+    # Fail closed: do NOT default missing gate channel to VERIFIED_CHANNEL_ID
+    gate_channel = gate.get("human_gate_channel_id")
+    if gate_channel is None or str(gate_channel).strip() == "":
+        return False, "CHANNEL_ID_MISSING", gate
+    expected_channel = str(gate_channel).strip()
+    # When present, still require match to verified channel bind
+    if expected_channel != VERIFIED_CHANNEL_ID:
+        return False, "WRONG_CHANNEL", gate
     if str(channel_id) != expected_channel:
         return False, "WRONG_CHANNEL", gate
 
-    ch_name = _normalize_channel_name(str(gate.get("human_gate_channel_name") or ""))
+    gate_channel_name = gate.get("human_gate_channel_name")
+    if gate_channel_name is None or str(gate_channel_name).strip() == "":
+        return False, "CHANNEL_NAME_MISSING", gate
+    ch_name = _normalize_channel_name(str(gate_channel_name))
     expected_name = _normalize_channel_name(HUMAN_GATE_CHANNEL_NAME)
-    if ch_name and ch_name != expected_name:
+    if ch_name != expected_name:
         return False, "CHANNEL_NAME_MISMATCH", gate
 
     if not gate.get("discord_message_id"):
@@ -255,53 +267,55 @@ def validate_and_decide(
         if gate.get(req_key) in (None, ""):
             return False, reason, gate
 
-    # Claimed bindings — when omitted, self-bind from gate (live path always validates)
-    claimed = dict(claimed or {})
-    if not claimed:
-        claimed = {
-            "pr_number": gate.get("pr_number"),
-            "remote_head": gate.get("bound_head"),
-            "complete_diff_sha256": gate.get("bound_diff_sha256"),
-            "supervisor_review_id": gate.get("supervisor_review_id"),
-            "scope": gate.get("scope"),
-            "stage_id": gate.get("stage_id"),
-            "run_id": gate.get("run_id"),
-            "branch": gate.get("branch"),
-        }
-    checks = (
-        ("pr_number", "pr_number", "WRONG_PR"),
-        ("remote_head", "bound_head", "WRONG_HEAD"),
-        ("complete_diff_sha256", "bound_diff_sha256", "WRONG_COMPLETE_SHA"),
-        ("supervisor_review_id", "supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
-        ("scope", "scope", "SCOPE_MISMATCH"),
-        ("stage_id", "stage_id", "STAGE_MISMATCH"),
-        ("run_id", "run_id", "RUN_MISMATCH"),
-        ("branch", "branch", "BRANCH_MISMATCH"),
-    )
-    for claim_key, gate_key, reason in checks:
-        if claim_key in claimed and claimed[claim_key] is not None and claimed[claim_key] != "":
-            left = claimed[claim_key]
-            right = gate.get(gate_key)
-            if str(left).strip().lower() != str(right or "").strip().lower():
-                return False, reason, gate
+    # PYTHON_GATE_INTERNAL_BIND_VALIDATION:
+    # When claimed is omitted (None), skip cross-claimed checks — do NOT invent
+    # claimed from gate and call it live/remote validation. Gate bind fields
+    # above are still required (internal consistency only).
+    # When claimed is provided, compare claimed ↔ gate fields.
+    _ = PROOF_LAYER_INTERNAL  # document proof layer for auditors/tests
+    if claimed is not None:
+        claimed_map = dict(claimed)
+        checks = (
+            ("pr_number", "pr_number", "WRONG_PR"),
+            ("remote_head", "bound_head", "WRONG_HEAD"),
+            ("complete_diff_sha256", "bound_diff_sha256", "WRONG_COMPLETE_SHA"),
+            ("supervisor_review_id", "supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
+            ("scope", "scope", "SCOPE_MISMATCH"),
+            ("stage_id", "stage_id", "STAGE_MISMATCH"),
+            ("run_id", "run_id", "RUN_MISMATCH"),
+            ("branch", "branch", "BRANCH_MISMATCH"),
+        )
+        for claim_key, gate_key, reason in checks:
+            if (
+                claim_key in claimed_map
+                and claimed_map[claim_key] is not None
+                and claimed_map[claim_key] != ""
+            ):
+                left = claimed_map[claim_key]
+                right = gate.get(gate_key)
+                if str(left).strip().lower() != str(right or "").strip().lower():
+                    return False, reason, gate
 
     scope = str(gate.get("scope") or "")
     if "TEST_ONLY" in scope:
-        # Fail closed: TEST_ONLY walls must be explicit on the gate — never meta/defaults
+        # Fail closed: TEST_ONLY walls must be explicit JSON booleans on the gate
         for field in ("non_production", "merge_forbidden", "authorizes_real_actions"):
             if field not in gate:
                 return False, "TEST_ONLY_FIELD_MISSING", gate
             if gate.get(field) is None:
                 return False, "TEST_ONLY_FIELD_NULL", gate
+            if not isinstance(gate.get(field), bool):
+                # Reject string "true"/"YES"/numbers — True/False only
+                return False, "TEST_ONLY_FIELD_WRONG_TYPE", gate
         if gate.get("non_production") is not True:
             return False, "TEST_ONLY_WALLS_FAIL", gate
         if gate.get("merge_forbidden") is not True:
             return False, "TEST_ONLY_WALLS_FAIL", gate
         if gate.get("authorizes_real_actions") is not False:
-            return False, "TEST_ONLY_AUTHORIZES_REAL_ACTIONS", gate
+            return False, "TEST_ONLY_WALLS_FAIL", gate
     elif gate.get("merge_forbidden") is True:
         if gate.get("authorizes_real_actions") is True:
-            return False, "TEST_ONLY_AUTHORIZES_REAL_ACTIONS", gate
+            return False, "TEST_ONLY_WALLS_FAIL", gate
 
     updated, reason = apply_decision(
         gate, action.upper().replace("ALLOW", "APPROVE"), user_id
@@ -399,7 +413,8 @@ def build_discord_handler_factory() -> Callable:
                 user = getattr(interaction, "user", None)
                 user_id = str(getattr(user, "id", "") or "")
 
-                # Class 6: always run binding/expiry/channel parity (claimed self-bind)
+                # PYTHON_GATE_INTERNAL_BIND_VALIDATION: claimed=None skips
+                # cross-claimed remote proof; gate bind fields still required.
                 ok, reason, _gate = validate_and_decide(
                     gate_id, action, channel_id, message_id, user_id, claimed=None
                 )

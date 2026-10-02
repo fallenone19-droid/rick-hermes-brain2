@@ -38,6 +38,8 @@ import {
   resolveVerifiedApprovalsChannelBinding,
   revalidateExactGate,
   runCompleteToSupervisorPath,
+  freezeAndSubmitComplete,
+  createHumanGateAfterSupervisorApprove,
   selectNextEligibleSafeTask,
   supervisorApproveToHumanGate,
   waitingImpliesRoadmapExhausted,
@@ -48,6 +50,12 @@ import {
   resolveAllowlistedSourcePath,
   TEST_ONLY_SCOPE,
   PRODUCTION_MERGE_SCOPE,
+  assertReadyToFreeze,
+  revalidatePostSupervisorRemoteBind,
+  fetchAuthoritativePrMetadata,
+  recomputeCompleteDiffSha256,
+  requireExplicitTestOnlyWalls,
+  validateHandoffNoDuplicateActiveKeys,
 } from "../src/lib/rick-discord-human-gate";
 import {
   isRequestChangesVerdict,
@@ -72,6 +80,8 @@ function current(over: Partial<Parameters<typeof revalidateExactGate>[1]> = {}) 
     requiredTestsPass: true,
     branchChangedAfterApproval: false,
     scope: SCOPE,
+    currentPrBaseRef: "main",
+    pinnedPrBaseRef: "main",
     ...over,
   };
 }
@@ -652,7 +662,13 @@ async function main(): Promise<void> {
       runId: "run_complete_auto",
       prNumber: 399,
       branch: "cursor/autonomous-roadmap-mvp-slice-b-dde4",
-      prBaseRef: "main",
+      callerClaimedPrBaseRef: "main",
+      testAuthoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: tip,
+        source: "test-fixture",
+      },
       scope: SCOPE,
       task_id: "task_complete_auto",
       fixture: true,
@@ -670,18 +686,34 @@ async function main(): Promise<void> {
     console.log(
       `WARN COMPLETE auto-submit fixture path: ${e instanceof Error ? e.message : e}`,
     );
-    // Still prove supervisorApproveToHumanGate directly
+    // Still prove supervisorApproveToHumanGate directly with authoritative fixture
+    const tip = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const liveDiff = recomputeCompleteDiffSha256({
+      repoDir: repo,
+      baseCommit: base,
+      remoteHead: tip,
+    });
     const d = await supervisorApproveToHumanGate({
       adapter: liveAdapter,
       run_id: "run_sup_to_gate",
       stage_id: STAGE,
       pr_number: 399,
       branch: "cursor/test",
-      bound_head: HEAD,
-      bound_diff_sha256: DIFF,
+      bound_head: tip,
+      bound_diff_sha256: liveDiff,
       supervisor_review_id: "sup_fixture_approve",
       scope: SCOPE,
-      prBaseRef: "main",
+      repoDir: repo,
+      authoritativeBaseCommit: base,
+      callerClaimedPrBaseRef: "main",
+      testAuthoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: tip,
+        source: "test-fixture",
+      },
     });
     assert.equal(d.ok, true);
     pass("Supervisor APPROVE → human gate dispatch (direct)");
@@ -703,11 +735,18 @@ async function main(): Promise<void> {
       headCommit: tip,
       outDir: outRc,
       expectedRemoteHead: tip,
+      tipRefForAfterCheck: tip,
       stageId: STAGE,
       runId: "run_rc_auto",
       prNumber: 399,
       branch: "cursor/test",
-      prBaseRef: "main",
+      callerClaimedPrBaseRef: "main",
+      testAuthoritative: {
+        prNumber: 399,
+        baseRef: "main",
+        remoteHead: tip,
+        source: "test-fixture",
+      },
       scope: SCOPE,
       fixture: true,
       fixtureDecision: "REVISE",
@@ -1759,6 +1798,8 @@ async function main(): Promise<void> {
     requiredTestsPass: true,
     branchChangedAfterApproval: false,
     scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
+    currentPrBaseRef: "main",
+    pinnedPrBaseRef: "main",
   });
   assert.equal(ixCons.ok, true);
   const replayRes = await processRickHumanGateComponentInteraction({
@@ -1824,6 +1865,375 @@ async function main(): Promise<void> {
   assert.equal(afterReplay?.consumed_at == null, true);
   console.log("RESTART_SAFE_APPROVED_NOT_CONSUMED=PASS");
   pass("Restart-safe APPROVED-not-consumed preserves message bind");
+
+  // =========================================================================
+  // Residual 13-class adversarial behavioral proofs (executable, not regex-only)
+  // =========================================================================
+  {
+    const tip = execFileSync("git", ["rev-parse", "HEAD"], {
+      encoding: "utf8",
+    }).trim();
+    const outAdv = fs.mkdtempSync(path.join(dir, "adv-"));
+
+    // 1) Authoritative PR base reject — caller "main" cannot override non-main auth base
+    {
+      let rejected = false;
+      try {
+        await freezeAndSubmitComplete({
+          repoDir: repo,
+          baseCommit: base,
+          headCommit: tip,
+          outDir: outAdv,
+          expectedRemoteHead: tip,
+          tipRefForAfterCheck: tip,
+          stageId: STAGE,
+          runId: "adv_base_reject",
+          prNumber: 399,
+          branch: "cursor/test",
+          callerClaimedPrBaseRef: "main",
+          testAuthoritative: {
+            prNumber: 399,
+            baseRef: "cursor/foo",
+            remoteHead: tip,
+            source: "test-fixture",
+          },
+          fixture: true,
+          fixtureDecision: "APPROVE",
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        assert.match(msg, /PR_BASE_CALLER_MISMATCH|PR_BASE_REF_NOT_MAIN/);
+        rejected = true;
+      }
+      assert.equal(rejected, true);
+      const direct = assertReadyToFreeze({
+        repoDir: repo,
+        authoritativePrBaseRef: "cursor/foo",
+        expectedRemoteHead: tip,
+        tipRef: tip,
+        callerClaimedPrBaseRef: "main",
+      });
+      assert.equal(direct.ok, false);
+      assert.ok(
+        direct.reasons.some(
+          (r) =>
+            r === "PR_BASE_REF_NOT_MAIN" || r === "PR_BASE_CALLER_MISMATCH",
+        ),
+      );
+      pass("authoritative PR base reject (caller main ≠ auth non-main)");
+    }
+
+    // 2) assertReadyToFreeze wired into freezeAndSubmitComplete (bad tip)
+    {
+      let rejected = false;
+      try {
+        await freezeAndSubmitComplete({
+          repoDir: repo,
+          baseCommit: base,
+          headCommit: tip,
+          outDir: fs.mkdtempSync(path.join(dir, "adv-tip-")),
+          expectedRemoteHead: "a".repeat(40),
+          tipRefForAfterCheck: tip,
+          stageId: STAGE,
+          runId: "adv_ready_wired",
+          prNumber: 399,
+          branch: "cursor/test",
+          callerClaimedPrBaseRef: "main",
+          testAuthoritative: {
+            prNumber: 399,
+            baseRef: "main",
+            remoteHead: tip,
+            source: "test-fixture",
+          },
+          fixture: true,
+          fixtureDecision: "APPROVE",
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        assert.match(
+          msg,
+          /ASSERT_READY_TO_FREEZE|FREEZE_MUTATION_REJECTED/,
+        );
+        rejected = true;
+      }
+      assert.equal(rejected, true);
+      console.log("ASSERT_READY_TO_FREEZE_WIRED=PASS");
+      pass("assertReadyToFreeze wired — freeze rejects bad tip");
+    }
+
+    // 3) Remote mutation with local HEAD static → FREEZE_MUTATION_REJECTED
+    {
+      const tipA = tip;
+      const tipB = "b".repeat(40);
+      const pinnedDiff = recomputeCompleteDiffSha256({
+        repoDir: repo,
+        baseCommit: base,
+        remoteHead: tipA,
+      });
+      const revMut = revalidatePostSupervisorRemoteBind({
+        repoDir: repo,
+        expect: {
+          prNumber: 399,
+          pinnedRemoteHead: tipA,
+          pinnedCompleteDiffSha256: pinnedDiff,
+          pinnedPrBaseRef: "main",
+          supervisorReviewId: "sup_mut_static",
+          authoritativeBaseCommit: base,
+        },
+        authoritative: {
+          prNumber: 399,
+          baseRef: "main",
+          remoteHead: tipB,
+          source: "test-fixture",
+        },
+      });
+      assert.equal(revMut.ok, false);
+      assert.equal(
+        (revMut as { reason: string }).reason,
+        "FREEZE_MUTATION_REJECTED",
+      );
+
+      let gateRejected = false;
+      try {
+        await createHumanGateAfterSupervisorApprove({
+          adapter: liveAdapter,
+          repoDir: repo,
+          authoritativeBaseCommit: base,
+          callerClaimedPrBaseRef: "main",
+          testAuthoritative: {
+            prNumber: 399,
+            baseRef: "main",
+            remoteHead: tipB,
+            source: "test-fixture",
+          },
+          gateInput: {
+            run_id: "adv_remote_mut",
+            stage_id: STAGE,
+            pr_number: 399,
+            branch: "cursor/test",
+            bound_head: tipA,
+            bound_diff_sha256: pinnedDiff,
+            supervisor_review_id: "sup_mut_static",
+            supervisor_verdict: "APPROVE",
+            requested_action: ALLOWED_GATED_ACTION_MERGE,
+            scope: SCOPE,
+          },
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        assert.match(msg, /FREEZE_MUTATION_REJECTED/);
+        gateRejected = true;
+      }
+      assert.equal(gateRejected, true);
+      // Local checkout remains tipA
+      assert.equal(
+        execFileSync("git", ["rev-parse", "HEAD"], {
+          encoding: "utf8",
+        }).trim(),
+        tipA,
+      );
+      console.log(
+        "REMOTE_BRANCH_MUTATION_WITH_LOCAL_HEAD_STATIC_REJECTED=PASS",
+      );
+      pass("remote mutation rejected while local HEAD static");
+    }
+
+    // 4) COMPLETE recomputed independently — not echoed via currentCompleteDiffSha256
+    {
+      const goodDiff = recomputeCompleteDiffSha256({
+        repoDir: repo,
+        baseCommit: base,
+        remoteHead: tip,
+      });
+      // Wrong baseCommit changes recomputed COMPLETE while remote head matches pin
+      const revMismatch = revalidatePostSupervisorRemoteBind({
+        repoDir: repo,
+        expect: {
+          prNumber: 399,
+          pinnedRemoteHead: tip,
+          pinnedCompleteDiffSha256: goodDiff,
+          pinnedPrBaseRef: "main",
+          supervisorReviewId: "sup_complete_echo",
+          authoritativeBaseCommit: tip, // tip..tip ≠ base..tip
+        },
+        authoritative: {
+          prNumber: 399,
+          baseRef: "main",
+          remoteHead: tip,
+          source: "test-fixture",
+        },
+      });
+      assert.equal(revMismatch.ok, false);
+      assert.equal(
+        (revMismatch as { reason: string }).reason,
+        "COMPLETE_DIFF_MISMATCH",
+      );
+      const revSrc = fs.readFileSync(
+        path.join(
+          process.cwd(),
+          "src/lib/rick-discord-human-gate/remote-revalidate.ts",
+        ),
+        "utf8",
+      );
+      assert.ok(
+        !/currentCompleteDiffSha256/.test(revSrc),
+        "revalidate must not accept currentCompleteDiffSha256 echo",
+      );
+      assert.ok(
+        typeof fetchAuthoritativePrMetadata === "function" &&
+          typeof recomputeCompleteDiffSha256 === "function",
+      );
+      console.log("CURRENT_COMPLETE_RECOMPUTED_NOT_ECHOED=PASS");
+      pass("COMPLETE recomputed not echoed");
+    }
+
+    // 5) Handoff unknown/active duplicate keys fail closed
+    {
+      const dupKeys = [
+        "ROOT_CAUSE",
+        "FAILURE_CLASS",
+        "NEXT_ACTION",
+        "PR_BASE_REF",
+        "UNKNOWN_NEW_ACTIVE_KEY",
+        "MERGE_AUTHORIZED",
+        "WINDOWS_SYNC_STATE",
+      ];
+      for (const k of dupKeys) {
+        const md = `# Active\n${k}=one\n${k}=two\n`;
+        const r = validateHandoffNoDuplicateActiveKeys(md);
+        assert.equal(r.ok, false, `expected dup reject for ${k}`);
+        assert.equal(
+          (r as { reason: string }).reason,
+          "HANDOFF_DUPLICATE_ACTIVE_KEY",
+        );
+      }
+      console.log("HANDOFF_UNKNOWN_ACTIVE_DUPLICATE_REJECTED=PASS");
+      pass("handoff unknown/active duplicate keys rejected");
+    }
+
+    // 6) TEST_ONLY string/number/null/missing walls reject
+    {
+      const wallCases: Array<{
+        name: string;
+        gate: Record<string, unknown>;
+        reason: string;
+      }> = [
+        {
+          name: "string_true",
+          gate: {
+            non_production: "true",
+            merge_forbidden: true,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "string_false",
+          gate: {
+            non_production: "false",
+            merge_forbidden: true,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "string_YES",
+          gate: {
+            non_production: "YES",
+            merge_forbidden: true,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "string_NO",
+          gate: {
+            non_production: true,
+            merge_forbidden: "NO",
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "number_1",
+          gate: {
+            non_production: 1,
+            merge_forbidden: true,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "number_0",
+          gate: {
+            non_production: true,
+            merge_forbidden: 0,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_WRONG_TYPE",
+        },
+        {
+          name: "null_field",
+          gate: {
+            non_production: null,
+            merge_forbidden: true,
+            authorizes_real_actions: false,
+          },
+          reason: "TEST_ONLY_FIELD_NULL",
+        },
+        {
+          name: "missing_field",
+          gate: { merge_forbidden: true, authorizes_real_actions: false },
+          reason: "TEST_ONLY_FIELD_MISSING",
+        },
+      ];
+      for (const c of wallCases) {
+        const r = requireExplicitTestOnlyWalls(c.gate);
+        assert.equal(r.ok, false, c.name);
+        assert.equal((r as { reason: string }).reason, c.reason, c.name);
+      }
+      console.log("TEST_ONLY_STRING_BOOLEAN_REJECTED=PASS");
+      pass("TEST_ONLY string/number/null/missing walls rejected");
+    }
+
+    // 7) Symlink escape under trusted-like layout
+    {
+      const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-symlink-"));
+      const repoRoot = path.join(tmpRoot, "repo");
+      const srcDir = path.join(
+        repoRoot,
+        ".hermes",
+        "development",
+        "slice-b-live-e2e-gates",
+      );
+      fs.mkdirSync(srcDir, { recursive: true });
+      const evilDir = path.join(tmpRoot, "evil");
+      fs.mkdirSync(evilDir, { recursive: true });
+      const gateId = "dhg_" + "1".repeat(16);
+      const evilFile = path.join(evilDir, `${gateId}.json`);
+      fs.writeFileSync(
+        evilFile,
+        JSON.stringify({
+          schemaVersion: 1,
+          kind: "discord_human_gate_v1",
+          gate_id: gateId,
+        }),
+      );
+      fs.symlinkSync(evilFile, path.join(srcDir, `${gateId}.json`));
+      const escaped = resolveAllowlistedSourcePath({
+        gateId,
+        repoRoot,
+      });
+      assert.equal(escaped.ok, false);
+      assert.equal(
+        (escaped as { reason: string }).reason,
+        "SOURCE_SYMLINK_ESCAPE_REJECTED",
+      );
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+      console.log("SYMLINK_SOURCE_ESCAPE_REJECTED=PASS");
+      pass("symlink source escape rejected");
+    }
+  }
 
   console.log("\n=== SUMMARY ===");
   console.log(`TESTS_PASSED=${passed}`);

@@ -43,6 +43,17 @@ function norm(p: string): string {
   return path.resolve(p);
 }
 
+function tryRealpath(p: string): string {
+  try {
+    if (fs.existsSync(p)) {
+      return norm(fs.realpathSync(p));
+    }
+  } catch {
+    /* path may not exist yet — fall through to logical norm */
+  }
+  return norm(p);
+}
+
 function isPathInside(child: string, parent: string): boolean {
   const c = norm(child);
   const p = norm(parent);
@@ -66,20 +77,24 @@ export function listTrustedGateRoots(opts: {
 }): string[] {
   const roots: string[] = [];
   for (const rel of ALLOWED_SOURCE_REL_DIRS) {
-    roots.push(norm(path.join(opts.repoRoot, rel)));
+    roots.push(tryRealpath(path.join(opts.repoRoot, rel)));
   }
   if (opts.hermesHome?.trim()) {
-    roots.push(norm(path.join(opts.hermesHome, RUNTIME_GATE_STORE_DIRNAME)));
+    roots.push(
+      tryRealpath(path.join(opts.hermesHome, RUNTIME_GATE_STORE_DIRNAME)),
+    );
   }
   const local = process.env.LOCALAPPDATA;
   if (local) {
-    roots.push(norm(path.join(local, "hermes", RUNTIME_GATE_STORE_DIRNAME)));
+    roots.push(
+      tryRealpath(path.join(local, "hermes", RUNTIME_GATE_STORE_DIRNAME)),
+    );
   }
   return roots;
 }
 
 function isUnderTrustedRoot(candidateDir: string, trustedRoots: string[]): boolean {
-  const n = norm(candidateDir);
+  const n = tryRealpath(candidateDir);
   return trustedRoots.some((r) => n === r || isPathInside(n, r));
 }
 
@@ -104,7 +119,7 @@ export function listAllowlistedSourceDirs(opts: {
   ]);
   const pushIfTrusted = (raw?: string) => {
     if (!raw?.trim()) return;
-    const n = norm(raw);
+    const n = tryRealpath(raw);
     const leaf = path.basename(n);
     if (!allowedLeaves.has(leaf)) return;
     if (!isUnderTrustedRoot(n, trusted)) return;
@@ -147,7 +162,7 @@ export function resolveAllowlistedSourcePath(opts: {
     repoRoot: opts.repoRoot,
     hermesHome,
   });
-  const envDir = opts.envGateDir?.trim() ? norm(opts.envGateDir) : "";
+  const envDir = opts.envGateDir?.trim() ? tryRealpath(opts.envGateDir) : "";
   if (envDir) {
     if (
       !allowedLeaves.has(path.basename(envDir)) ||
@@ -159,7 +174,7 @@ export function resolveAllowlistedSourcePath(opts: {
 
   const candidates: string[] = [];
   if (opts.explicitStore?.trim()) {
-    const exDir = norm(opts.explicitStore);
+    const exDir = tryRealpath(opts.explicitStore);
     if (
       !allowedLeaves.has(path.basename(exDir)) ||
       !isUnderTrustedRoot(exDir, trusted)
@@ -188,8 +203,18 @@ export function resolveAllowlistedSourcePath(opts: {
     try {
       const st = fs.lstatSync(resolved);
       if (st.isSymbolicLink()) {
-        const real = fs.realpathSync(resolved);
-        if (![...allow].some((a) => isPathInside(real, a) || path.dirname(real) === a)) {
+        let real: string;
+        try {
+          real = fs.realpathSync(resolved);
+        } catch {
+          return { ok: false, reason: "SOURCE_SYMLINK_ESCAPE_REJECTED" };
+        }
+        // Physical escape: real path's parent must remain under a trusted root
+        const realParent = path.dirname(norm(real));
+        const underTrusted = trusted.some(
+          (r) => realParent === r || isPathInside(realParent, r),
+        );
+        if (!underTrusted) {
           return { ok: false, reason: "SOURCE_SYMLINK_ESCAPE_REJECTED" };
         }
       }

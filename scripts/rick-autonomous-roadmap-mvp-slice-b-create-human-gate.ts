@@ -3,6 +3,8 @@
  * After Supervisor APPROVE on Slice B: create durable human merge gate.
  * Attempt Discord dispatch (fail-closed without bot token).
  * Does NOT merge.
+ *
+ * PR base comes from authoritative origin pr view — NEVER hard-coded "main".
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -11,7 +13,7 @@ import {
   FixtureLiveDiscordTransport,
   resolveVerifiedApprovalsChannelBinding,
   supervisorApproveToHumanGate,
-  persistWaitingTask,
+  fetchAuthoritativePrMetadata,
 } from "../src/lib/rick-discord-human-gate";
 
 const MANIFEST = "/opt/cursor/artifacts/PR384_SLICE_B_COMPLETE/manifest.txt";
@@ -36,6 +38,19 @@ async function main() {
   process.env.RICK_DISCORD_HUMAN_GATE_DIR = dir;
   process.env.RICK_WAITING_TASKS_PATH = path.join(dir, "WAITING_TASKS.json");
 
+  const prNumber = 384;
+  const repoDir = process.cwd();
+  const auth = fetchAuthoritativePrMetadata({ repoDir, prNumber });
+  if (!auth.ok) {
+    throw new Error(
+      `ORIGIN_PR_VIEW_UNAVAILABLE:${auth.reason}:${auth.detail || ""}`,
+    );
+  }
+  // Authoritative base must be main — caller hard-code removed
+  if (auth.meta.baseRef !== "main") {
+    throw new Error(`PR_BASE_REF_NOT_MAIN:${auth.meta.baseRef}`);
+  }
+
   const binding = resolveVerifiedApprovalsChannelBinding();
   const hasBot = Boolean(process.env.DISCORD_BOT_TOKEN?.trim());
   const adapter = hasBot
@@ -45,20 +60,28 @@ async function main() {
         new FixtureLiveDiscordTransport(),
       );
 
+  const baseCommit =
+    m.BASE_COMMIT ||
+    m.SOURCE_BASE_COMMIT ||
+    (() => {
+      throw new Error("BASE_COMMIT_REQUIRED_IN_MANIFEST");
+    })();
+
   const dispatch = await supervisorApproveToHumanGate({
     adapter,
     run_id: "autonomous-roadmap-mvp-slice-b-pr384",
     stage_id: "autonomous-roadmap-execution-mvp-discord-human-gate",
     task_id: "slice-b-pr384-merge",
     roadmap_item: "AUTONOMOUS_ROADMAP_EXECUTION_MVP_PLUS_DISCORD_HUMAN_GATE",
-    pr_number: 384,
+    pr_number: prNumber,
     branch: "cursor/autonomous-roadmap-mvp-slice-b-dde4",
     bound_head: m.FINAL_REMOTE_HEAD,
     bound_diff_sha256: m.COMPLETE_DIFF_SHA256,
     supervisor_review_id: m.OPENAI_REVIEW_ID,
     scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
-    prBaseRef: "main",
-    repoDir: process.cwd(),
+    repoDir,
+    authoritativeBaseCommit: baseCommit,
+    // No callerClaimedPrBaseRef — authoritative metadata is sole source
   });
 
   const mode = hasBot ? "LIVE_BOT" : "FIXTURE_TRANSPORT_CLOUD_NO_BOT_TOKEN";
@@ -67,6 +90,8 @@ async function main() {
     live_gate_dispatch_status: binding.live_gate_dispatch,
     human_gate_channel_id: binding.human_gate_channel_id,
     human_gate_channel_verified: binding.human_gate_channel_verified,
+    authoritative_pr_base_ref: auth.meta.baseRef,
+    authoritative_pr_base_source: auth.meta.source,
     dispatch_ok: dispatch.ok,
     dispatch_mode: "ok" in dispatch && dispatch.ok ? dispatch.mode : (dispatch as { mode: string }).mode,
     reason: dispatch.ok ? null : (dispatch as { reason: string }).reason,
@@ -79,6 +104,8 @@ async function main() {
   console.log(`GATE_ID=${dispatch.gate.gate_id}`);
   console.log(`DISPATCH_OK=${dispatch.ok ? "YES" : "NO"}`);
   console.log(`MODE=${mode}`);
+  console.log(`PR_BASE_REF=${auth.meta.baseRef}`);
+  console.log(`PR_BASE_SOURCE=${auth.meta.source}`);
   console.log(`MESSAGE_ID=${dispatch.ok ? dispatch.messageId : "NONE"}`);
   console.log(`MERGE_AUTHORIZED=NO`);
   console.log(`HUMAN_GATE_FILE=${OUT}`);

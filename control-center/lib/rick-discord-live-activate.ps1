@@ -44,6 +44,9 @@ $script:ExpectedModel = "glm-5.3"
 $script:ExpectedProvider = "ollama-cloud"
 $script:ExpectedGatewayInstances = 1
 
+# Activation session id — used to accept same-session simulate / runtime proofs
+$script:ActivationSessionId = [guid]::NewGuid().ToString("N")
+
 function Write-ActivateBlocked {
   param([string]$Reason, [string]$Detail = "")
   Write-Host "ERROR: BLOCKED - $Reason"
@@ -52,6 +55,130 @@ function Write-ActivateBlocked {
   Write-Host "    DISCORD_CURRENT = NO"
   Write-Host "    BLIND_CURRENT_STAMP_ALLOWED = NO"
   exit 2
+}
+
+function Get-RickPluginRuntimeProofPath {
+  param([string]$HermesHomePath)
+  if ($env:RICK_PLUGIN_RUNTIME_PROOF_PATH -and $env:RICK_PLUGIN_RUNTIME_PROOF_PATH.Trim()) {
+    return $env:RICK_PLUGIN_RUNTIME_PROOF_PATH.Trim()
+  }
+  return (Join-Path $HermesHomePath "runtime-proofs\rick-human-gate-discord\LATEST.json")
+}
+
+function Write-RickSimulatePluginRuntimeProof {
+  param(
+    [string]$ProofPath,
+    [string]$ExpectedCommit,
+    [string]$SessionId
+  )
+  $dir = Split-Path -Parent $ProofPath
+  if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  $generatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+  $obj = [ordered]@{
+    PLUGIN_MANIFEST_PARSED = "PASS"
+    PLUGIN_MODULE_IMPORTED = "PASS"
+    PLUGIN_REGISTER_ENTRYPOINT_EXECUTED = "PASS"
+    PLUGIN_HANDLER_FACTORY_REGISTERED = "PASS"
+    RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY = "PASS"
+    SESSION_ID = $(if ($SessionId) { $SessionId } else { "simulate" })
+    INSTALLED_COMMIT = $(if ($ExpectedCommit) { $ExpectedCommit } else { "unknown" })
+    GENERATED_AT = $generatedAt
+    SIMULATE = "YES"
+  }
+  $json = ($obj | ConvertTo-Json -Compress)
+  # BOM-less UTF-8
+  $enc = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($ProofPath, $json, $enc)
+  return $ProofPath
+}
+
+function Test-RickPluginRuntimeProofPassMarker {
+  param($Value)
+  $s = ([string]$Value).Trim().ToUpperInvariant()
+  return ($s -eq "PASS" -or $s -eq "YES")
+}
+
+function Test-RickPluginRuntimeProof {
+  param(
+    [string]$ProofPath,
+    [string]$ExpectedCommit,
+    [string]$SessionId
+  )
+  if (-not $ProofPath -or -not (Test-Path -LiteralPath $ProofPath)) {
+    return @{ ok = $false; reason = "PLUGIN_LOAD_PROOF_MISSING"; detail = ("proofPath=" + $ProofPath) }
+  }
+  $proof = $null
+  try { $proof = Get-JsonFile -Path $ProofPath } catch {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "json_parse_failed" }
+  }
+  if (-not $proof) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "empty_proof" }
+  }
+  $requiredPass = @(
+    "PLUGIN_MANIFEST_PARSED",
+    "PLUGIN_MODULE_IMPORTED",
+    "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED",
+    "PLUGIN_HANDLER_FACTORY_REGISTERED",
+    "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY"
+  )
+  foreach ($k in $requiredPass) {
+    $p = $proof.PSObject.Properties[$k]
+    if (-not $p -or -not (Test-RickPluginRuntimeProofPassMarker $p.Value)) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = ("missing_or_fail=" + $k) }
+    }
+  }
+  $sid = ""
+  if ($proof.PSObject.Properties["SESSION_ID"]) {
+    $sid = ([string]$proof.SESSION_ID).Trim()
+  }
+  if (-not $sid) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "SESSION_ID_empty" }
+  }
+  $installedCommit = ""
+  if ($proof.PSObject.Properties["INSTALLED_COMMIT"]) {
+    $installedCommit = ([string]$proof.INSTALLED_COMMIT).Trim()
+  }
+  if ($ExpectedCommit -and $ExpectedCommit.Trim()) {
+    $exp = $ExpectedCommit.Trim().ToLower()
+    $got = $installedCommit.ToLower()
+    if (-not $got) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "INSTALLED_COMMIT_empty" }
+    }
+    if (-not (Test-CommitMatch $exp $got)) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = ("INSTALLED_COMMIT=" + $installedCommit + " expected=" + $ExpectedCommit) }
+    }
+  }
+  $generatedRaw = ""
+  if ($proof.PSObject.Properties["GENERATED_AT"]) {
+    $generatedRaw = ([string]$proof.GENERATED_AT).Trim()
+  }
+  if (-not $generatedRaw) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_missing" }
+  }
+  $sameSession = ($SessionId -and $sid -eq $SessionId)
+  $recentOk = $false
+  try {
+    $genDt = [datetime]::Parse($generatedRaw, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
+    if ($genDt.Kind -eq [DateTimeKind]::Unspecified) {
+      $genDt = [DateTime]::SpecifyKind($genDt, [DateTimeKind]::Utc)
+    }
+    $age = [DateTime]::UtcNow - $genDt.ToUniversalTime()
+    if ($age.TotalMinutes -ge 0 -and $age.TotalMinutes -le 30) { $recentOk = $true }
+  } catch {
+    if (-not $sameSession) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_unparseable" }
+    }
+  }
+  if (-not $recentOk -and -not $sameSession) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_stale_and_session_mismatch" }
+  }
+  return @{
+    ok = $true
+    reason = "OK"
+    SESSION_ID = $sid
+    INSTALLED_COMMIT = $installedCommit
+    GENERATED_AT = $generatedRaw
+  }
 }
 
 function Get-JsonFile {
@@ -302,6 +429,9 @@ $gatewayStatusText = ""
 $gatewayHealthy = $false
 $instanceCount = -1
 $duplicateDetected = $true
+
+# Plugin register() stamps INSTALLED_COMMIT from this env into runtime proof JSON
+if ($expected) { $env:RICK_INSTALLED_COMMIT = $expected }
 
 if ($SkipRestart -and -not $Simulate) {
   Write-ActivateBlocked -Reason "SKIP_RESTART_NOT_ALLOWED_WITHOUT_SIMULATE"
@@ -712,28 +842,22 @@ if (-not $finalOk) {
   Write-ActivateBlocked -Reason "FINAL_VERIFIER_NOT_CURRENT"
 }
 
-# WC residual class 8: plugin-load proof BEFORE DISCORD_CURRENT = YES
-$pluginDir = Join-Path $HermesHome "plugins\rick-human-gate-discord"
-$handlerPath = Join-Path $pluginDir "handler.py"
-$markerFile = Join-Path $pluginDir "RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1.marker"
-$handlerMarkerFound = $false
+# WC residual class 8: runtime plugin-load proof BEFORE DISCORD_CURRENT = YES
+# Do NOT accept mere handler.py text / HANDLER_MARKER file presence as proof.
+$proofPath = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHome
+$simulatePluginOk = ($SimulatePluginLoaded -or $env:RICK_SIMULATE_PLUGIN_LOADED -eq "1")
+
 if ($Simulate) {
-  if ($SimulatePluginLoaded -or $env:RICK_SIMULATE_PLUGIN_LOADED -eq "1") {
-    $handlerMarkerFound = $true
+  if (-not $simulatePluginOk) {
+    Write-ActivateBlocked -Reason "PLUGIN_LOAD_PROOF_MISSING" -Detail "Simulate mode requires -SimulatePluginLoaded or RICK_SIMULATE_PLUGIN_LOADED=1 with schema proof"
   }
-} else {
-  if (Test-Path -LiteralPath $handlerPath) {
-    $handlerRaw = Get-Content -LiteralPath $handlerPath -Raw -Encoding UTF8
-    if ($handlerRaw -match 'RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1') {
-      $handlerMarkerFound = $true
-    }
-  }
-  if (-not $handlerMarkerFound -and (Test-Path -LiteralPath $markerFile)) {
-    $handlerMarkerFound = $true
-  }
+  # Write/accept a simulate proof with the same runtime schema (not HANDLER_MARKER text)
+  Write-RickSimulatePluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId | Out-Null
 }
-if (-not $handlerMarkerFound) {
-  Write-ActivateBlocked -Reason "PLUGIN_LOAD_PROOF_MISSING" -Detail ("pluginDir=" + $pluginDir)
+
+$proofResult = Test-RickPluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId
+if (-not $proofResult.ok) {
+  Write-ActivateBlocked -Reason ([string]$proofResult.reason) -Detail ([string]$proofResult.detail)
 }
 
 Write-Host ""
@@ -743,8 +867,16 @@ Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
 Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
 Write-Host "DISCORD_IDENTITY_PROMOTION = PASS"
 Write-Host "DISCORD_MANIFEST_PROMOTION = PASS"
+Write-Host "PLUGIN_MANIFEST_PARSED=PASS"
+Write-Host "PLUGIN_MODULE_IMPORTED=PASS"
+Write-Host "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED=PASS"
+Write-Host "PLUGIN_HANDLER_FACTORY_REGISTERED=PASS"
+Write-Host "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY=PASS"
+Write-Host "PLUGIN_RUNTIME_LOAD_PROOF=PASS"
 Write-Host "PLUGIN_LOAD_PROOF=PASS"
-Write-Host "HANDLER_MARKER_FOUND=YES"
+Write-Host "GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS"
+Write-Host "GATEWAY_PROCESS_TOPOLOGY_CLASSIFICATION=PARTIAL"
+Write-Host "LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN"
 Write-Host "DISCORD_CURRENT = YES"
 Write-Host "DISCORD_CURRENT_COMMIT_VERIFIED = YES"
 Write-Host "verifiedCommit = $installed"

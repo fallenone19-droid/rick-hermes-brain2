@@ -695,11 +695,16 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "requireExplicitPrBaseRef; freeze/dispatch fail closed"
+        "fetchAuthoritativePrMetadata wired in freezeAndSubmitComplete + createHumanGateAfterSupervisorApprove",
+        "create-human-gate.ts no longer hard-codes prBaseRef:main",
+        "caller main + auth cursor/foo REJECT (smoke+preflight)",
+        "origin unavailable FAIL CLOSED"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R02",
@@ -707,11 +712,16 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "remote-revalidate before mint/dispatch/merge"
+        "revalidatePostSupervisorRemoteBind requires authoritative metadata + recomputes COMPLETE",
+        "no currentCompleteDiffSha256 echo path",
+        "remote mutation with local HEAD static REJECTED",
+        "wired before gate mint / dispatch / merge (executeAuthorizedMerge)"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R03",
@@ -719,11 +729,15 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "freeze-gates whole-file scan + SUPERSEDED exempt"
+        "HANDOFF_REPEATABLE_ACTIVE_KEYS=[] singleton-by-default",
+        "duplicate ROOT_CAUSE/FAILURE_CLASS/NEXT_ACTION/PR_BASE_REF/UNKNOWN_NEW_ACTIVE_KEY REJECT",
+        "assertReadyToFreeze validates handoff before freeze"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R04",
@@ -731,11 +745,14 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "reject basename-only /tmp/evil/slice-b-live-e2e-gates"
+        "runtime-materialize realpath symlink escape REJECT",
+        "Unix symlink regression in smoke+preflight SYMLINK_SOURCE_ESCAPE_REJECTED=PASS"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R05",
@@ -743,11 +760,14 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "meta fallback forbidden; PS embed walls"
+        "TS/PS/Python strict JSON boolean only",
+        "string true/false/YES/NO + 1/0/null/missing REJECT WRONG_TYPE"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R06",
@@ -755,11 +775,15 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "#ricks-approvals; claimed self-bind; expires_at invalid fail-closed"
+        "CHANNEL_ID_MISSING / CHANNEL_NAME_MISSING fail closed",
+        "PROOF_LAYER=PYTHON_GATE_INTERNAL_BIND_VALIDATION vs POST_APPROVAL_REMOTE_REVALIDATION",
+        "claimed=None does not invent self-bind as remote proof"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R07",
@@ -767,11 +791,15 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "refuse event() overwrite; add_listener required"
+        "executable Python behavioral register_platform_handler + add_listener on_interaction",
+        "PLUGIN_REGISTRATION_SUCCESS_BEHAVIORAL=PASS",
+        "PLUGIN_CORE_LISTENER_PRESERVED_BEHAVIORAL=PASS"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R08",
@@ -779,11 +807,15 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "activate PLUGIN_LOAD_PROOF gate"
+        "register() writes session-specific LATEST.json runtime proof",
+        "activate Test-RickPluginRuntimeProof before DISCORD_CURRENT",
+        "file marker alone insufficient; PLUGIN_RUNTIME_LOAD_PROOF=PASS"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R09",
@@ -791,11 +823,14 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "UTF8Encoding false; Python utf-8-sig"
+        "UTF8Encoding(false) + Python utf-8-sig",
+        "PS51_BOM_GATE_JSON_PYTHON_LOAD behavioral PASS"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R10",
@@ -803,11 +838,15 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "census-only fallback disabled; topology agreement markers"
+        "GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS",
+        "GATEWAY_PROCESS_TOPOLOGY_CLASSIFICATION=PARTIAL",
+        "LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN (honest)"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R11",
@@ -815,11 +854,14 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "machine receipt architecture validators"
+        "machine receipt architecture; post-freeze binds via receipt paths",
+        "handoff uniqueness enforced; no duplicate PR_BASE_REF in active sections"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     },
     {
       "ID": "WC-R12",
@@ -827,14 +869,18 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "this inventory revision"
+        "full smoke+preflight after second residual pass",
+        "UNUSED_SECURITY_VALIDATORS wired (assertNotMergeGateForRequestChanges)",
+        "ACTUAL_RUNTIME_ENFORCEMENT=WIRED AND EXECUTABLE_REGRESSION=PASS required for FIXED"
       ],
-      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
-      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
-      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     }
   ],
-  "inventory_status": "RESIDUAL_12_REAUDIT_REPAIRED",
+  "inventory_status": "RESIDUAL_13_SECOND_PASS_REPAIRED_AWAITING_COMPLETE_REFREEZE",
   "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
   "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
   "counts": {
@@ -898,5 +944,12 @@
     "SUPERSEDED_COMPLETE": "324565a578545ff915cc6a0f6e471cb095b10a482970c307541c0a8c92201a8d",
     "SUPERSEDED_REVIEW": "sup_dc33346b5fe1b324",
     "RESIDUAL_CLASSES": 12
+  },
+  "second_residual_pass": {
+    "INDEPENDENT_PREVIOUS_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "e69060972686b9247c9d070680503af40ce5023f",
+    "SUPERSEDED_COMPLETE": "402c146d11acd5f875290c66dbf71810cfdeddf9cf884e5c4ba547824fb21296",
+    "SUPERSEDED_REVIEW": "sup_f163a64bc2f0209c",
+    "UPDATED_AT": "2026-10-02T19:38:37Z"
   }
 }

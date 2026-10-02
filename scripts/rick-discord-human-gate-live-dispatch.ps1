@@ -566,6 +566,7 @@ function Test-RickSourceGatePrewrite {
   }
 
   # Fail-closed TEST_ONLY walls - never invent safe defaults for missing/null/unknown.
+  # Strict JSON/PowerShell booleans only ($true/$false). Reject strings/numbers/"YES"/"true".
   function Read-RickExplicitTestOnlyBool($obj, $name) {
     if (-not $obj) { return $null }
     $p = $obj.PSObject.Properties[$name]
@@ -575,11 +576,7 @@ function Test-RickSourceGatePrewrite {
       return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
     }
     if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
-    if ($v -is [string]) {
-      if ($v -eq "YES" -or $v -eq "true") { return @{ ok = $true; value = $true } }
-      if ($v -eq "NO" -or $v -eq "false") { return @{ ok = $true; value = $false } }
-      return @{ ok = $false; reason = "TEST_ONLY_FIELD_UNKNOWN"; field = $name }
-    }
+    # Strings ("true","false","YES","NO") and numbers → WRONG_TYPE (no coercion)
     return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
   }
   function Require-RickExplicitTestOnlyWalls($gateObj) {
@@ -684,6 +681,7 @@ function Test-RickRuntimeGateBind {
   }
   # WC-F02 / AUDIT-02: ALREADY_PRESENT must re-enforce explicit TEST_ONLY walls - no defaults
   $scope = [string]$gate.scope
+  # Strict JSON/PowerShell booleans only ($true/$false). Reject strings/numbers/"YES"/"true".
   function Read-RickExplicitTestOnlyBoolLocal($obj, $name) {
     if (-not $obj) { return $null }
     $p = $obj.PSObject.Properties[$name]
@@ -693,11 +691,7 @@ function Test-RickRuntimeGateBind {
       return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
     }
     if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
-    if ($v -is [string]) {
-      if ($v -eq "YES" -or $v -eq "true") { return @{ ok = $true; value = $true } }
-      if ($v -eq "NO" -or $v -eq "false") { return @{ ok = $true; value = $false } }
-      return @{ ok = $false; reason = "TEST_ONLY_FIELD_UNKNOWN"; field = $name }
-    }
+    # Strings ("true","false","YES","NO") and numbers → WRONG_TYPE (no coercion)
     return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
   }
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {

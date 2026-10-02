@@ -1,8 +1,9 @@
 /**
  * Mechanical freeze / PR-base / handoff validators for Slice B whole-class repair.
- * Rejects: PR base ≠ main, duplicate active handoff keys, post-Supervisor tip mutation.
- * Machine-receipt architecture: post-freeze COMPLETE/Supervisor binds live in receipts;
- * Markdown may reference paths but must not duplicate active bind keys across the file.
+ *
+ * Handoff rule: ALL active KEY=value keys are singleton by default.
+ * Only keys in HANDOFF_REPEATABLE_ACTIVE_KEYS may repeat.
+ * HISTORICAL/SUPERSEDED/PRE_REPAIR sections are exempt.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,7 +11,15 @@ import path from "node:path";
 
 export const REQUIRED_PR_BASE_REF = "main" as const;
 
-/** Active current-state keys that must appear at most once outside HISTORICAL/SUPERSEDED blocks. */
+/**
+ * Explicit small allowlist of keys that MAY repeat in active sections.
+ * Everything else is singleton-by-default (including unknown future keys).
+ */
+export const HANDOFF_REPEATABLE_ACTIVE_KEYS: readonly string[] = [
+  // Intentionally empty — no active KEY=value may repeat unless schema requires it.
+];
+
+/** Legacy export kept for docs; no longer used as a whitelist for validation. */
 export const HANDOFF_SINGLETON_ACTIVE_KEYS = [
   "RUN_ID",
   "OBJECTIVE",
@@ -40,10 +49,16 @@ export const MACHINE_RECEIPT_BIND_KEYS = [
 
 export type PrBaseCheckResult =
   | { ok: true; baseRef: string }
-  | { ok: false; reason: "PR_BASE_REF_NOT_MAIN" | "PR_BASE_REF_REQUIRED"; baseRef: string };
+  | {
+      ok: false;
+      reason: "PR_BASE_REF_NOT_MAIN" | "PR_BASE_REF_REQUIRED";
+      baseRef: string;
+    };
 
 /** Fail closed: empty/missing never defaults to main. */
-export function assertPrBaseIsMain(baseRef: string | null | undefined): PrBaseCheckResult {
+export function assertPrBaseIsMain(
+  baseRef: string | null | undefined,
+): PrBaseCheckResult {
   if (baseRef == null || String(baseRef).trim() === "") {
     return { ok: false, reason: "PR_BASE_REF_REQUIRED", baseRef: "(empty)" };
   }
@@ -52,9 +67,6 @@ export function assertPrBaseIsMain(baseRef: string | null | undefined): PrBaseCh
   return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", baseRef: ref };
 }
 
-/**
- * Parse Origin/GitHub-style `owner/repo • draft • head → base` or explicit baseRef.
- */
 export function parsePrBaseFromOriginView(text: string): string | null {
   const arrow = text.match(/→\s*([A-Za-z0-9._\/-]+)/);
   if (arrow) return arrow[1].trim();
@@ -78,17 +90,17 @@ function isHistoricalOrSupersededHeading(line: string): boolean {
 }
 
 /**
- * Whole-active-handoff duplicate-key rejection.
- * Scans the entire file; skips HISTORICAL/SUPERSEDED/PRE_REPAIR sections and
- * lines/keys prefixed HISTORICAL_/SUPERSEDED_/PRE_REPAIR_/STALE_.
+ * Whole-active-handoff duplicate-key rejection — singleton-by-default.
+ * Unknown/new active keys fail on duplication unless in REPEATABLE allowlist.
  */
 export function validateHandoffNoDuplicateActiveKeys(
   markdown: string,
-  keys: readonly string[] = HANDOFF_SINGLETON_ACTIVE_KEYS,
+  repeatable: readonly string[] = HANDOFF_REPEATABLE_ACTIVE_KEYS,
 ): HandoffDupResult {
   const lines = markdown.split(/\r?\n/);
   const counts = new Map<string, number[]>();
   let inExemptSection = false;
+  const repeatableSet = new Set(repeatable);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -99,12 +111,14 @@ export function validateHandoffNoDuplicateActiveKeys(
     if (inExemptSection) continue;
     const trimmed = line.trim();
     if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_|STALE_)/.test(trimmed)) continue;
+    // Comment-only lines inside fences
+    if (trimmed.startsWith("#") && !/^[A-Z][A-Z0-9_]*=/.test(trimmed)) continue;
 
     const m = line.match(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/);
     if (!m) continue;
     const key = m[1];
     if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_|STALE_)/.test(key)) continue;
-    if (!keys.includes(key as (typeof keys)[number])) continue;
+    if (repeatableSet.has(key)) continue;
     const arr = counts.get(key) || [];
     arr.push(i + 1);
     counts.set(key, arr);
@@ -119,14 +133,9 @@ export function validateHandoffNoDuplicateActiveKeys(
   if (duplicates.length > 0) {
     return { ok: false, reason: "HANDOFF_DUPLICATE_ACTIVE_KEY", duplicates };
   }
-  return { ok: true, keysChecked: keys.length };
+  return { ok: true, keysChecked: counts.size };
 }
 
-/**
- * Pre-freeze Markdown must not embed authoritative post-freeze machine binds
- * as if they were frozen yet. After freeze, values may appear once and must
- * also reference a machine receipt path.
- */
 export function validateHandoffMachineReceiptArchitecture(
   markdown: string,
   opts?: { phase: "pre-freeze" | "post-freeze" },
@@ -168,7 +177,6 @@ export type FreezeMutationResult =
       currentHead: string;
     };
 
-/** After Supervisor APPROVE, refuse when tip moved off the pinned remote HEAD. */
 export function assertBranchUnchangedAfterReview(opts: {
   pinnedRemoteHead: string;
   currentRemoteHead: string;
@@ -210,13 +218,21 @@ export function loadCanonicalHandoff(repoDir: string): string {
 }
 
 /**
- * Hard gate before COMPLETE freeze / Supervisor submit.
+ * Hard gate before COMPLETE freeze / Supervisor submit — MUST be wired into
+ * freezeAndSubmitComplete. Uses authoritative PR base (never caller-only "main").
  */
 export function assertReadyToFreeze(opts: {
   repoDir: string;
-  prBaseRef: string;
+  /** Authoritative PR base from provider metadata — required. */
+  authoritativePrBaseRef: string;
   expectedRemoteHead: string;
+  /** Tip to compare against expectedRemoteHead (default HEAD). */
   tipRef?: string;
+  /**
+   * Optional caller claim. If present and differs from authoritative → reject.
+   * Caller saying "main" NEVER substitutes for authoritative metadata.
+   */
+  callerClaimedPrBaseRef?: string | null;
 }): {
   ok: boolean;
   reasons: string[];
@@ -225,8 +241,17 @@ export function assertReadyToFreeze(opts: {
   tip: FreezeMutationResult;
 } {
   const reasons: string[] = [];
-  const prBase = assertPrBaseIsMain(opts.prBaseRef);
+  const prBase = assertPrBaseIsMain(opts.authoritativePrBaseRef);
   if (!prBase.ok) reasons.push(prBase.reason);
+
+  if (
+    opts.callerClaimedPrBaseRef != null &&
+    String(opts.callerClaimedPrBaseRef).trim() !== "" &&
+    prBase.ok &&
+    String(opts.callerClaimedPrBaseRef).trim() !== prBase.baseRef
+  ) {
+    reasons.push("PR_BASE_CALLER_MISMATCH");
+  }
 
   const handoff = validateHandoffNoDuplicateActiveKeys(
     loadCanonicalHandoff(opts.repoDir),

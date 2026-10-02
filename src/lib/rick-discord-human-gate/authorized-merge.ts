@@ -45,6 +45,14 @@ export type AuthorizedMergeInput = {
   /** Candidates for postmerge continuation */
   nextCandidates?: SelectableTask[];
   completedIds?: string[];
+  /**
+   * When set, perform POST_APPROVAL_REMOTE_REVALIDATION before merge:
+   * fresh PR metadata + independently recomputed COMPLETE.
+   * Required for live merge; tests may supply testAuthoritative instead.
+   */
+  repoDir?: string;
+  authoritativeBaseCommit?: string;
+  testAuthoritative?: import("./remote-revalidate").AuthoritativePrMetadata;
 };
 
 export type AuthorizedMergeResult =
@@ -117,6 +125,69 @@ export async function executeAuthorizedMerge(
       reason: "GATE_NOT_FOUND",
       do_not_merge: true,
       merge_attempted: false,
+    };
+  }
+
+  // POST_APPROVAL_REMOTE_REVALIDATION — distinct from PYTHON_GATE_INTERNAL_BIND_VALIDATION.
+  // Fresh PR/base/head + recomputed COMPLETE; never echo pinned hash as current.
+  if (input.repoDir && input.authoritativeBaseCommit && gate.pr_number != null) {
+    const {
+      fetchAuthoritativePrMetadata,
+      revalidatePostSupervisorRemoteBind,
+    } = await import("./remote-revalidate");
+    const auth = input.testAuthoritative
+      ? { ok: true as const, meta: input.testAuthoritative }
+      : fetchAuthoritativePrMetadata({
+          repoDir: input.repoDir,
+          prNumber: gate.pr_number,
+        });
+    if (!auth.ok) {
+      return {
+        ok: false,
+        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${auth.reason}`,
+        gate,
+        do_not_merge: true,
+        merge_attempted: false,
+      };
+    }
+    const rev = revalidatePostSupervisorRemoteBind({
+      repoDir: input.repoDir,
+      expect: {
+        prNumber: gate.pr_number,
+        pinnedRemoteHead: gate.bound_head,
+        pinnedCompleteDiffSha256: gate.bound_diff_sha256,
+        pinnedPrBaseRef: "main",
+        supervisorReviewId: gate.supervisor_review_id,
+        authoritativeBaseCommit: input.authoritativeBaseCommit,
+      },
+      authoritative: auth.meta,
+      callerClaimedPrBaseRef: input.current.currentPrBaseRef,
+    });
+    if (!rev.ok) {
+      const stale = await markGateStale(
+        gate.gate_id,
+        `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+      );
+      return {
+        ok: false,
+        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+        gate: stale,
+        do_not_merge: true,
+        marked_stale: true,
+        merge_attempted: false,
+      };
+    }
+    // Overlay fresh authoritative values into current for exact gate check
+    input = {
+      ...input,
+      current: {
+        ...input.current,
+        currentPr: rev.prNumber,
+        currentRemoteHead: rev.remoteHead,
+        currentDiffSha256: rev.completeDiffSha256,
+        currentPrBaseRef: rev.prBaseRef,
+        pinnedPrBaseRef: "main",
+      },
     };
   }
 

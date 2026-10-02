@@ -23,6 +23,8 @@ import {
 import { persistWaitingTask } from "./waiting-tasks";
 import type { DiscordHumanGateAdapter } from "./discord-adapter";
 import type { CreatePrMergeGateInput } from "./gate-store";
+import type { AuthoritativePrMetadata } from "./remote-revalidate";
+import { REQUIRED_PR_BASE_REF } from "./freeze-gates";
 
 export type CompleteAutoSubmitInput = {
   repoDir: string;
@@ -35,8 +37,18 @@ export type CompleteAutoSubmitInput = {
   runId: string;
   prNumber: number | null;
   branch: string;
-  /** Required — never defaulted to main (class 1). */
-  prBaseRef: string;
+  /**
+   * Optional caller claim only — NEVER authoritative.
+   * Authoritative PR base comes from fetchAuthoritativePrMetadata / testAuthoritative.
+   */
+  callerClaimedPrBaseRef?: string | null;
+  /**
+   * @deprecated Use callerClaimedPrBaseRef. Kept for call-site compat; never
+   * substitutes for authoritative PR metadata.
+   */
+  prBaseRef?: string;
+  /** Test fixture authoritative PR metadata — skips origin pr view when set. */
+  testAuthoritative?: AuthoritativePrMetadata;
   changedFiles?: string[];
   testsRun?: string[];
   testResults?: Array<{ id: string; passed: boolean; detail?: string }>;
@@ -57,6 +69,7 @@ export type CompleteAutoSubmitResult = {
   external_verdict: string;
   normalized_verdict: string | null;
   external_pass: boolean;
+  authoritativePrBaseRef: string;
   next:
     | { kind: "CREATE_HUMAN_GATE"; review_id: string }
     | {
@@ -68,28 +81,64 @@ export type CompleteAutoSubmitResult = {
     | { kind: "SUPERVISOR_UNAVAILABLE"; detail: string };
 };
 
+async function resolveAuthoritativePrBase(opts: {
+  repoDir: string;
+  prNumber: number | null;
+  testAuthoritative?: AuthoritativePrMetadata;
+}): Promise<AuthoritativePrMetadata> {
+  if (opts.testAuthoritative) {
+    return opts.testAuthoritative;
+  }
+  if (opts.prNumber == null || !Number.isInteger(opts.prNumber) || opts.prNumber <= 0) {
+    throw new Error("PR_NUMBER_REQUIRED:authoritative PR metadata unavailable");
+  }
+  const { fetchAuthoritativePrMetadata } = await import("./remote-revalidate");
+  const fetched = fetchAuthoritativePrMetadata({
+    repoDir: opts.repoDir,
+    prNumber: opts.prNumber,
+  });
+  if (!fetched.ok) {
+    throw new Error(
+      `ORIGIN_PR_VIEW_UNAVAILABLE:${fetched.reason}:${fetched.detail || ""}`,
+    );
+  }
+  return fetched.meta;
+}
+
 export async function freezeAndSubmitComplete(
   input: CompleteAutoSubmitInput,
 ): Promise<CompleteAutoSubmitResult> {
-  // Class 1: authoritative PR base — never default to main when missing
-  const { assertPrBaseIsMain, assertBranchUnchangedAfterReview } = await import(
-    "./freeze-gates"
-  );
-  const { requireExplicitPrBaseRef } = await import("./remote-revalidate");
-  const baseCheck = requireExplicitPrBaseRef(input.prBaseRef);
-  if (!baseCheck.ok) {
-    throw new Error(`${baseCheck.reason}:${baseCheck.baseRef}`);
-  }
-  if (!assertPrBaseIsMain(baseCheck.baseRef).ok) {
-    throw new Error(`PR_BASE_REF_NOT_MAIN:${baseCheck.baseRef}`);
-  }
-  const tipCheck = assertBranchUnchangedAfterReview({
-    pinnedRemoteHead: input.expectedRemoteHead,
-    currentRemoteHead: input.headCommit,
+  const { assertReadyToFreeze } = await import("./freeze-gates");
+
+  const callerClaim =
+    input.callerClaimedPrBaseRef ?? input.prBaseRef ?? null;
+
+  // Class 1/2: authoritative PR base from provider — NEVER caller "main"
+  const authMeta = await resolveAuthoritativePrBase({
+    repoDir: input.repoDir,
+    prNumber: input.prNumber,
+    testAuthoritative: input.testAuthoritative,
   });
-  if (!tipCheck.ok) {
+
+  // Wired enforcement — not an unused helper
+  const ready = assertReadyToFreeze({
+    repoDir: input.repoDir,
+    authoritativePrBaseRef: authMeta.baseRef,
+    expectedRemoteHead: input.expectedRemoteHead,
+    tipRef: input.tipRefForAfterCheck || "HEAD",
+    callerClaimedPrBaseRef: callerClaim,
+  });
+  if (!ready.ok) {
+    throw new Error(`ASSERT_READY_TO_FREEZE:${ready.reasons.join(",")}`);
+  }
+
+  // Fresh remote head from authoritative metadata must match freeze tip
+  if (
+    /^[0-9a-f]{40}$/i.test(authMeta.remoteHead) &&
+    authMeta.remoteHead.toLowerCase() !== input.expectedRemoteHead.toLowerCase()
+  ) {
     throw new Error(
-      `FREEZE_MUTATION_REJECTED:${tipCheck.pinnedHead}!=${tipCheck.currentHead}`,
+      `FREEZE_MUTATION_REJECTED:${input.expectedRemoteHead}!=${authMeta.remoteHead}`,
     );
   }
 
@@ -144,6 +193,8 @@ export async function freezeAndSubmitComplete(
       `PR=${input.prNumber ?? "n/a"}`,
       `BRANCH=${input.branch}`,
       `RUN=${input.runId}`,
+      `PR_BASE_REF=${authMeta.baseRef}`,
+      `PR_BASE_SOURCE=${authMeta.source}`,
     ],
     knownLimitations: [
       "Live Discord dispatch requires bot token on Windows Hermes",
@@ -191,6 +242,7 @@ export async function freezeAndSubmitComplete(
       external_verdict: "ESCALATE",
       normalized_verdict: "ESCALATE",
       external_pass: false,
+      authoritativePrBaseRef: authMeta.baseRef,
       next: {
         kind: "SUPERVISOR_UNAVAILABLE",
         detail: e instanceof Error ? e.message : "SUPERVISOR_UNAVAILABLE",
@@ -231,6 +283,8 @@ export async function freezeAndSubmitComplete(
         baseCommit: artifact.baseCommit,
         prNumber: input.prNumber,
         branch: input.branch,
+        authoritativePrBaseRef: authMeta.baseRef,
+        prBaseSource: authMeta.source,
         external_pass: pass.ok,
         self_approve: false,
       },
@@ -253,6 +307,7 @@ export async function freezeAndSubmitComplete(
       external_verdict: external,
       normalized_verdict: normalized,
       external_pass: true,
+      authoritativePrBaseRef: authMeta.baseRef,
       next: { kind: "CREATE_HUMAN_GATE", review_id: review.reviewId },
     };
   }
@@ -287,6 +342,7 @@ export async function freezeAndSubmitComplete(
       external_verdict: "REQUEST_CHANGES",
       normalized_verdict: "REVISE",
       external_pass: false,
+      authoritativePrBaseRef: authMeta.baseRef,
       next: {
         kind: "REQUEST_CHANGES_REPAIR",
         review_id: review.reviewId,
@@ -301,6 +357,7 @@ export async function freezeAndSubmitComplete(
     external_verdict: external,
     normalized_verdict: normalized,
     external_pass: false,
+    authoritativePrBaseRef: authMeta.baseRef,
     next: {
       kind: "BLOCK_OR_ESCALATE",
       review_id: review.reviewId,
@@ -310,47 +367,83 @@ export async function freezeAndSubmitComplete(
 }
 
 /**
- * On Supervisor APPROVE: revalidate remote bind, then create durable human gate
- * and dispatch to Discord.
+ * On Supervisor APPROVE: revalidate remote bind from authoritative PR metadata,
+ * recompute COMPLETE independently, then create durable human gate and dispatch.
+ * Never echo pinned COMPLETE / local HEAD as "current".
  */
 export async function createHumanGateAfterSupervisorApprove(opts: {
   adapter: DiscordHumanGateAdapter;
   gateInput: CreatePrMergeGateInput;
-  /** Required for class 1/2 — never defaulted to main. */
-  prBaseRef: string;
-  repoDir?: string;
-  currentCompleteDiffSha256?: string;
+  repoDir: string;
+  /** Merge-base / origin main tip used for COMPLETE recomputation. */
+  authoritativeBaseCommit: string;
+  /** Optional caller claim — compared to authoritative; never substitutes. */
+  callerClaimedPrBaseRef?: string | null;
+  /** Test fixture — skips origin pr view when set. */
+  testAuthoritative?: AuthoritativePrMetadata;
 }): Promise<{
   dispatch: Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>;
+  revalidation: {
+    proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION";
+    remoteHead: string;
+    completeDiffSha256: string;
+    prBaseRef: string;
+  };
 }> {
   if (opts.gateInput.supervisor_verdict !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
-  const { revalidatePostSupervisorRemoteBind, requireExplicitPrBaseRef } =
-    await import("./remote-revalidate");
-  const base = requireExplicitPrBaseRef(opts.prBaseRef);
-  if (!base.ok) {
-    throw new Error(`${base.reason}:${base.baseRef}`);
+
+  const {
+    fetchAuthoritativePrMetadata,
+    revalidatePostSupervisorRemoteBind,
+  } = await import("./remote-revalidate");
+
+  let authMeta: AuthoritativePrMetadata;
+  if (opts.testAuthoritative) {
+    authMeta = opts.testAuthoritative;
+  } else {
+    const fetched = fetchAuthoritativePrMetadata({
+      repoDir: opts.repoDir,
+      prNumber: opts.gateInput.pr_number,
+    });
+    if (!fetched.ok) {
+      throw new Error(
+        `ORIGIN_PR_VIEW_UNAVAILABLE:${fetched.reason}:${fetched.detail || ""}`,
+      );
+    }
+    authMeta = fetched.meta;
   }
+
   const rev = revalidatePostSupervisorRemoteBind({
     repoDir: opts.repoDir,
     expect: {
       prNumber: opts.gateInput.pr_number,
       pinnedRemoteHead: opts.gateInput.bound_head,
       pinnedCompleteDiffSha256: opts.gateInput.bound_diff_sha256,
-      pinnedPrBaseRef: base.baseRef,
+      pinnedPrBaseRef: REQUIRED_PR_BASE_REF,
       supervisorReviewId: opts.gateInput.supervisor_review_id,
+      authoritativeBaseCommit: opts.authoritativeBaseCommit,
     },
-    currentCompleteDiffSha256:
-      opts.currentCompleteDiffSha256 || opts.gateInput.bound_diff_sha256,
-    currentRemoteHead: opts.gateInput.bound_head,
-    currentPrBaseRef: base.baseRef,
+    authoritative: authMeta,
+    callerClaimedPrBaseRef: opts.callerClaimedPrBaseRef,
   });
   if (!rev.ok) {
-    throw new Error(`POST_SUPERVISOR_REVALIDATE_${rev.reason}:${rev.detail || ""}`);
+    throw new Error(
+      `POST_SUPERVISOR_REVALIDATE_${rev.reason}:${rev.detail || ""}`,
+    );
   }
+
   const dispatch = await opts.adapter.createAndNotify(opts.gateInput);
-  return { dispatch };
+  return {
+    dispatch,
+    revalidation: {
+      proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION",
+      remoteHead: rev.remoteHead,
+      completeDiffSha256: rev.completeDiffSha256,
+      prBaseRef: rev.prBaseRef,
+    },
+  };
 }
 
 /**
