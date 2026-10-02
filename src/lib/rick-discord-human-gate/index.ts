@@ -87,6 +87,8 @@ export {
   validateDestinationGate,
   resolveAllowlistedSourcePath,
   resolveRuntimeGateStoreDir,
+  listAllowlistedSourceDirs,
+  listTrustedGateRoots,
   RUNTIME_GATE_STORE_DIRNAME,
   TEST_ONLY_SCOPE,
   PRODUCTION_MERGE_SCOPE,
@@ -97,15 +99,24 @@ export {
 export {
   assertPrBaseIsMain,
   validateHandoffNoDuplicateActiveKeys,
+  validateHandoffMachineReceiptArchitecture,
   assertBranchUnchangedAfterReview,
   assertReadyToFreeze,
   parsePrBaseFromOriginView,
   REQUIRED_PR_BASE_REF,
   HANDOFF_SINGLETON_ACTIVE_KEYS,
+  MACHINE_RECEIPT_BIND_KEYS,
   type PrBaseCheckResult,
   type HandoffDupResult,
   type FreezeMutationResult,
 } from "./freeze-gates";
+
+export {
+  requireExplicitPrBaseRef,
+  revalidatePostSupervisorRemoteBind,
+  type RemoteBindExpect,
+  type RemoteRevalidateResult,
+} from "./remote-revalidate";
 
 export {
   selectNextEligibleSafeTask,
@@ -170,6 +181,7 @@ export {
 
 export {
   requireExplicitTestOnlyWalls,
+  metaOnlyTestOnlyWallsForbidden,
   type TestOnlyWallOk,
   type TestOnlyWallFail,
 } from "./test-only-walls";

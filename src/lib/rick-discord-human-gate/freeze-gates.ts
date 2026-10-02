@@ -1,6 +1,8 @@
 /**
  * Mechanical freeze / PR-base / handoff validators for Slice B whole-class repair.
  * Rejects: PR base ≠ main, duplicate active handoff keys, post-Supervisor tip mutation.
+ * Machine-receipt architecture: post-freeze COMPLETE/Supervisor binds live in receipts;
+ * Markdown may reference paths but must not duplicate active bind keys across the file.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -15,6 +17,7 @@ export const HANDOFF_SINGLETON_ACTIVE_KEYS = [
   "RESULT",
   "PRIMARY_BLOCKER",
   "PR_NUMBER",
+  "PR",
   "PR_BASE_REF",
   "FINAL_REMOTE_HEAD",
   "COMPLETE_DIFF_SHA256",
@@ -27,17 +30,26 @@ export const HANDOFF_SINGLETON_ACTIVE_KEYS = [
   "DURABLE_GATE_ID",
 ] as const;
 
-const HISTORICAL_SECTION =
-  /^(#+\s*)?(HISTORICAL|SUPERSEDED|PRE_REPAIR)\b/i;
+/** Keys whose authoritative values belong in machine receipts after freeze. */
+export const MACHINE_RECEIPT_BIND_KEYS = [
+  "COMPLETE_DIFF_SHA256",
+  "SUPERVISOR_REVIEW_ID",
+  "OPENAI_REVIEW_ID",
+  "FINAL_REMOTE_HEAD",
+] as const;
 
 export type PrBaseCheckResult =
   | { ok: true; baseRef: string }
-  | { ok: false; reason: "PR_BASE_REF_NOT_MAIN"; baseRef: string };
+  | { ok: false; reason: "PR_BASE_REF_NOT_MAIN" | "PR_BASE_REF_REQUIRED"; baseRef: string };
 
+/** Fail closed: empty/missing never defaults to main. */
 export function assertPrBaseIsMain(baseRef: string | null | undefined): PrBaseCheckResult {
-  const ref = String(baseRef || "").trim();
+  if (baseRef == null || String(baseRef).trim() === "") {
+    return { ok: false, reason: "PR_BASE_REF_REQUIRED", baseRef: "(empty)" };
+  }
+  const ref = String(baseRef).trim();
   if (ref === REQUIRED_PR_BASE_REF) return { ok: true, baseRef: ref };
-  return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", baseRef: ref || "(empty)" };
+  return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", baseRef: ref };
 }
 
 /**
@@ -59,10 +71,16 @@ export type HandoffDupResult =
       duplicates: Array<{ key: string; count: number; lines: number[] }>;
     };
 
+function isHistoricalOrSupersededHeading(line: string): boolean {
+  return /^#+\s*(HISTORICAL|SUPERSEDED|PRE_REPAIR|Superseded|Stale Binds)\b/i.test(
+    line.trim(),
+  );
+}
+
 /**
- * Reject duplicate active KEY=value lines in the canonical handoff
- * Current Status section only (until the next `# ` heading).
- * Authority Walls / Final Closeout may restate walls; HISTORICAL/SUPERSEDED ignored.
+ * Whole-active-handoff duplicate-key rejection.
+ * Scans the entire file; skips HISTORICAL/SUPERSEDED/PRE_REPAIR sections and
+ * lines/keys prefixed HISTORICAL_/SUPERSEDED_/PRE_REPAIR_/STALE_.
  */
 export function validateHandoffNoDuplicateActiveKeys(
   markdown: string,
@@ -70,21 +88,22 @@ export function validateHandoffNoDuplicateActiveKeys(
 ): HandoffDupResult {
   const lines = markdown.split(/\r?\n/);
   const counts = new Map<string, number[]>();
-  let inCurrentStatus = false;
+  let inExemptSection = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (/^#\s+/.test(line)) {
-      inCurrentStatus = /^#\s+Current Status\b/i.test(line);
+    if (/^#\s+/.test(line) || /^##\s+/.test(line)) {
+      inExemptSection = isHistoricalOrSupersededHeading(line);
       continue;
     }
-    if (!inCurrentStatus) continue;
-    if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_)/.test(line.trim())) continue;
+    if (inExemptSection) continue;
+    const trimmed = line.trim();
+    if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_|STALE_)/.test(trimmed)) continue;
 
     const m = line.match(/^\s*([A-Z][A-Z0-9_]*)=(.*)$/);
     if (!m) continue;
     const key = m[1];
-    if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_)/.test(key)) continue;
+    if (/^(HISTORICAL_|SUPERSEDED_|PRE_REPAIR_|STALE_)/.test(key)) continue;
     if (!keys.includes(key as (typeof keys)[number])) continue;
     const arr = counts.get(key) || [];
     arr.push(i + 1);
@@ -101,6 +120,43 @@ export function validateHandoffNoDuplicateActiveKeys(
     return { ok: false, reason: "HANDOFF_DUPLICATE_ACTIVE_KEY", duplicates };
   }
   return { ok: true, keysChecked: keys.length };
+}
+
+/**
+ * Pre-freeze Markdown must not embed authoritative post-freeze machine binds
+ * as if they were frozen yet. After freeze, values may appear once and must
+ * also reference a machine receipt path.
+ */
+export function validateHandoffMachineReceiptArchitecture(
+  markdown: string,
+  opts?: { phase: "pre-freeze" | "post-freeze" },
+):
+  | { ok: true; phase: string }
+  | { ok: false; reason: string; detail?: string } {
+  const phase = opts?.phase || "post-freeze";
+  const hasReceiptRef =
+    /COMPLETE_PATCH=|COMPLETE_B64=|RECEIPT=|DURABLE_JSON=|MACHINE_RECEIPT=/.test(
+      markdown,
+    );
+  const hasBindValue = MACHINE_RECEIPT_BIND_KEYS.some((k) =>
+    new RegExp(`^\\s*${k}=[0-9a-fA-F]{16,}`, "m").test(markdown),
+  );
+
+  if (phase === "pre-freeze" && hasBindValue) {
+    return {
+      ok: false,
+      reason: "PRE_FREEZE_MARKDOWN_EMBEDS_MACHINE_BIND",
+      detail: "Use PENDING placeholders until COMPLETE/Supervisor receipts exist",
+    };
+  }
+  if (phase === "post-freeze" && hasBindValue && !hasReceiptRef) {
+    return {
+      ok: false,
+      reason: "POST_FREEZE_MACHINE_RECEIPT_PATH_MISSING",
+      detail: "Markdown bind values must reference COMPLETE/receipt paths",
+    };
+  }
+  return { ok: true, phase };
 }
 
 export type FreezeMutationResult =

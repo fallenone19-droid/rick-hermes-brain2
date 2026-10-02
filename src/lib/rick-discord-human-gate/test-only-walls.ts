@@ -1,5 +1,6 @@
 /**
  * TEST_ONLY gate wall fields — fail closed. Never invent safe defaults.
+ * Walls MUST exist on the durable gate JSON itself. Meta cannot authorize.
  */
 export type TestOnlyWallOk = {
   ok: true;
@@ -15,7 +16,8 @@ export type TestOnlyWallFail = {
     | "TEST_ONLY_FIELD_NULL"
     | "TEST_ONLY_FIELD_UNKNOWN"
     | "TEST_ONLY_FIELD_WRONG_TYPE"
-    | "TEST_ONLY_WALLS_FAIL";
+    | "TEST_ONLY_WALLS_FAIL"
+    | "TEST_ONLY_META_FALLBACK_FORBIDDEN";
   field: "non_production" | "merge_forbidden" | "authorizes_real_actions";
 };
 
@@ -44,30 +46,19 @@ function parseExplicitBool(
 }
 
 /**
- * Require explicit non_production=true, merge_forbidden=true, authorizes_real_actions=false.
- * Meta may supply a field ONLY when the gate object has the property present as nullish
- * is NOT allowed — missing on gate fails even if meta has it. Prefer gate-first:
- * if gate has property use it; else if meta has property use it; else MISSING.
+ * Require explicit non_production=true, merge_forbidden=true, authorizes_real_actions=false
+ * on the durable gate object. Meta is ignored and cannot supply missing fields.
  */
 export function requireExplicitTestOnlyWalls(
   gate: Record<string, unknown>,
   meta?: Record<string, unknown> | null,
 ): TestOnlyWallOk | TestOnlyWallFail {
+  // Class 5: meta fallback is forbidden — detect if caller expected meta to authorize
+  void meta; // accepted for API compat / logging only
+
   const read = (
     field: "non_production" | "merge_forbidden" | "authorizes_real_actions",
-  ) => {
-    if (Object.prototype.hasOwnProperty.call(gate, field)) {
-      return parseExplicitBool(gate, field);
-    }
-    if (meta && Object.prototype.hasOwnProperty.call(meta, field)) {
-      return parseExplicitBool(meta, field);
-    }
-    return {
-      ok: false as const,
-      reason: "TEST_ONLY_FIELD_MISSING" as const,
-      field,
-    };
-  };
+  ) => parseExplicitBool(gate, field);
 
   const nonProd = read("non_production");
   if (!nonProd.ok) return nonProd;
@@ -103,4 +94,22 @@ export function requireExplicitTestOnlyWalls(
     merge_forbidden: true,
     authorizes_real_actions: false,
   };
+}
+
+/** True when meta has wall fields that gate lacks — forbidden configuration. */
+export function metaOnlyTestOnlyWallsForbidden(
+  gate: Record<string, unknown>,
+  meta?: Record<string, unknown> | null,
+): boolean {
+  if (!meta) return false;
+  for (const field of [
+    "non_production",
+    "merge_forbidden",
+    "authorizes_real_actions",
+  ] as const) {
+    const onGate = Object.prototype.hasOwnProperty.call(gate, field);
+    const onMeta = Object.prototype.hasOwnProperty.call(meta, field);
+    if (!onGate && onMeta) return true;
+  }
+  return false;
 }

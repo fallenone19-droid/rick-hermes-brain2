@@ -59,6 +59,30 @@ function rejectTraversal(gateId: string): string | null {
   return null;
 }
 
+/** Trusted roots for source provenance — leaf basename alone is never enough. */
+export function listTrustedGateRoots(opts: {
+  repoRoot: string;
+  hermesHome?: string;
+}): string[] {
+  const roots: string[] = [];
+  for (const rel of ALLOWED_SOURCE_REL_DIRS) {
+    roots.push(norm(path.join(opts.repoRoot, rel)));
+  }
+  if (opts.hermesHome?.trim()) {
+    roots.push(norm(path.join(opts.hermesHome, RUNTIME_GATE_STORE_DIRNAME)));
+  }
+  const local = process.env.LOCALAPPDATA;
+  if (local) {
+    roots.push(norm(path.join(local, "hermes", RUNTIME_GATE_STORE_DIRNAME)));
+  }
+  return roots;
+}
+
+function isUnderTrustedRoot(candidateDir: string, trustedRoots: string[]): boolean {
+  const n = norm(candidateDir);
+  return trustedRoots.some((r) => n === r || isPathInside(n, r));
+}
+
 export function listAllowlistedSourceDirs(opts: {
   repoRoot: string;
   hermesHome?: string;
@@ -66,23 +90,28 @@ export function listAllowlistedSourceDirs(opts: {
   envGateDir?: string;
 }): string[] {
   const dirs: string[] = [];
-  for (const rel of ALLOWED_SOURCE_REL_DIRS) {
-    dirs.push(norm(path.join(opts.repoRoot, rel)));
-  }
-  // WC-F03: env/explicit dirs must be known gate-store leaves — not arbitrary paths
+  const trusted = listTrustedGateRoots({
+    repoRoot: opts.repoRoot,
+    hermesHome: opts.hermesHome,
+  });
+  for (const r of trusted) dirs.push(r);
+
+  // Class 4: env/explicit must be under a trusted root AND a known gate-store leaf
   const allowedLeaves = new Set([
     "slice-b-live-e2e-gates",
     "discord-human-gates",
     "rick-discord-human-gates",
   ]);
-  const pushIfLeaf = (raw?: string) => {
+  const pushIfTrusted = (raw?: string) => {
     if (!raw?.trim()) return;
     const n = norm(raw);
     const leaf = path.basename(n);
-    if (allowedLeaves.has(leaf)) dirs.push(n);
+    if (!allowedLeaves.has(leaf)) return;
+    if (!isUnderTrustedRoot(n, trusted)) return;
+    if (!dirs.includes(n)) dirs.push(n);
   };
-  pushIfLeaf(opts.envGateDir);
-  pushIfLeaf(opts.explicitStore);
+  pushIfTrusted(opts.envGateDir);
+  pushIfTrusted(opts.explicitStore);
   return dirs;
 }
 
@@ -96,36 +125,46 @@ export function resolveAllowlistedSourcePath(opts: {
   if (trav) return { ok: false, reason: trav };
 
   const name = `${opts.gateId}.json`;
-  const allow = new Set<string>();
-  for (const rel of ALLOWED_SOURCE_REL_DIRS) {
-    allow.add(norm(path.join(opts.repoRoot, rel)));
-  }
+  const hermesHome =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : undefined);
+  const allow = new Set(
+    listAllowlistedSourceDirs({
+      repoRoot: opts.repoRoot,
+      hermesHome,
+      explicitStore: opts.explicitStore,
+      envGateDir: opts.envGateDir,
+    }),
+  );
   const allowedLeaves = new Set([
     "slice-b-live-e2e-gates",
     "discord-human-gates",
     "rick-discord-human-gates",
   ]);
+  const trusted = listTrustedGateRoots({
+    repoRoot: opts.repoRoot,
+    hermesHome,
+  });
   const envDir = opts.envGateDir?.trim() ? norm(opts.envGateDir) : "";
   if (envDir) {
-    if (!allowedLeaves.has(path.basename(envDir))) {
+    if (
+      !allowedLeaves.has(path.basename(envDir)) ||
+      !isUnderTrustedRoot(envDir, trusted)
+    ) {
       return { ok: false, reason: "SOURCE_PROVENANCE_ALLOWLIST_REJECTED" };
     }
-    allow.add(envDir);
   }
 
   const candidates: string[] = [];
   if (opts.explicitStore?.trim()) {
     const exDir = norm(opts.explicitStore);
-    if (!allowedLeaves.has(path.basename(exDir))) {
+    if (
+      !allowedLeaves.has(path.basename(exDir)) ||
+      !isUnderTrustedRoot(exDir, trusted)
+    ) {
       return { ok: false, reason: "SOURCE_PROVENANCE_ALLOWLIST_REJECTED" };
-    }
-    if (![...allow].some((a) => exDir === a || isPathInside(exDir, a))) {
-      if (!allow.has(exDir)) {
-        // Still allow known leaf dirs even if not under repoRoot
-        allow.add(exDir);
-      }
-    } else {
-      allow.add(exDir);
     }
     candidates.push(path.join(exDir, name));
   }
@@ -242,13 +281,13 @@ export function validateSourceGate(
   const isTestOnly =
     scope === TEST_ONLY_SCOPE || /TEST_ONLY/i.test(scope);
   const isProdMerge = scope === PRODUCTION_MERGE_SCOPE;
-  const meta = readMeta(sourcePath, expect.gateId);
+  // Meta may exist for logging but never authorizes TEST_ONLY walls (class 5)
+  void readMeta(sourcePath, expect.gateId);
 
   if (isTestOnly) {
     markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS";
     const walls = requireExplicitTestOnlyWalls(
       gate as Record<string, unknown>,
-      meta as Record<string, unknown> | null,
     );
     if (!walls.ok) {
       markers.SOURCE_GATE_NON_PRODUCTION = "REJECT";
@@ -450,8 +489,8 @@ export function materializeRuntimeGate(opts: {
     >;
     const scope = String(parsed.scope || "");
     if (scope === TEST_ONLY_SCOPE || /TEST_ONLY/i.test(scope)) {
-      const meta = readMeta(src.path, opts.expect.gateId);
-      const walls = requireExplicitTestOnlyWalls(parsed, meta as Record<string, unknown> | null);
+      // Class 5: walls must already be on the durable gate — no meta authorize
+      const walls = requireExplicitTestOnlyWalls(parsed);
       if (!walls.ok) {
         return {
           ok: false,

@@ -49,9 +49,15 @@ export async function supervisorApproveToHumanGate(opts: {
   bound_diff_sha256: string;
   supervisor_review_id: string;
   scope: string;
+  /** Required — never defaulted to main. */
+  prBaseRef: string;
+  repoDir?: string;
 }): Promise<Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>> {
   const { dispatch } = await createHumanGateAfterSupervisorApprove({
     adapter: opts.adapter,
+    prBaseRef: opts.prBaseRef,
+    repoDir: opts.repoDir,
+    currentCompleteDiffSha256: opts.bound_diff_sha256,
     gateInput: {
       run_id: opts.run_id,
       stage_id: opts.stage_id,
@@ -116,6 +122,8 @@ export async function runCompleteToSupervisorPath(
       bound_diff_sha256: submit.artifact.completeDiffSha256,
       supervisor_review_id: submit.next.review_id,
       scope: input.scope,
+      prBaseRef: input.prBaseRef,
+      repoDir: input.repoDir,
     });
     return { submit, dispatch };
   }

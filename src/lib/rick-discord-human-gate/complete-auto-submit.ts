@@ -35,6 +35,8 @@ export type CompleteAutoSubmitInput = {
   runId: string;
   prNumber: number | null;
   branch: string;
+  /** Required — never defaulted to main (class 1). */
+  prBaseRef: string;
   changedFiles?: string[];
   testsRun?: string[];
   testResults?: Array<{ id: string; passed: boolean; detail?: string }>;
@@ -67,14 +69,18 @@ export type CompleteAutoSubmitResult = {
 };
 
 export async function freezeAndSubmitComplete(
-  input: CompleteAutoSubmitInput & { prBaseRef?: string },
+  input: CompleteAutoSubmitInput,
 ): Promise<CompleteAutoSubmitResult> {
-  // WC-E01/E03: hard-gate PR base=main + tip unchanged before generating COMPLETE
+  // Class 1: authoritative PR base — never default to main when missing
   const { assertPrBaseIsMain, assertBranchUnchangedAfterReview } = await import(
     "./freeze-gates"
   );
-  const baseCheck = assertPrBaseIsMain(input.prBaseRef ?? "main");
+  const { requireExplicitPrBaseRef } = await import("./remote-revalidate");
+  const baseCheck = requireExplicitPrBaseRef(input.prBaseRef);
   if (!baseCheck.ok) {
+    throw new Error(`${baseCheck.reason}:${baseCheck.baseRef}`);
+  }
+  if (!assertPrBaseIsMain(baseCheck.baseRef).ok) {
     throw new Error(`PR_BASE_REF_NOT_MAIN:${baseCheck.baseRef}`);
   }
   const tipCheck = assertBranchUnchangedAfterReview({
@@ -304,16 +310,44 @@ export async function freezeAndSubmitComplete(
 }
 
 /**
- * On Supervisor APPROVE: create durable human gate then dispatch to Discord.
+ * On Supervisor APPROVE: revalidate remote bind, then create durable human gate
+ * and dispatch to Discord.
  */
 export async function createHumanGateAfterSupervisorApprove(opts: {
   adapter: DiscordHumanGateAdapter;
   gateInput: CreatePrMergeGateInput;
+  /** Required for class 1/2 — never defaulted to main. */
+  prBaseRef: string;
+  repoDir?: string;
+  currentCompleteDiffSha256?: string;
 }): Promise<{
   dispatch: Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>;
 }> {
   if (opts.gateInput.supervisor_verdict !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
+  }
+  const { revalidatePostSupervisorRemoteBind, requireExplicitPrBaseRef } =
+    await import("./remote-revalidate");
+  const base = requireExplicitPrBaseRef(opts.prBaseRef);
+  if (!base.ok) {
+    throw new Error(`${base.reason}:${base.baseRef}`);
+  }
+  const rev = revalidatePostSupervisorRemoteBind({
+    repoDir: opts.repoDir,
+    expect: {
+      prNumber: opts.gateInput.pr_number,
+      pinnedRemoteHead: opts.gateInput.bound_head,
+      pinnedCompleteDiffSha256: opts.gateInput.bound_diff_sha256,
+      pinnedPrBaseRef: base.baseRef,
+      supervisorReviewId: opts.gateInput.supervisor_review_id,
+    },
+    currentCompleteDiffSha256:
+      opts.currentCompleteDiffSha256 || opts.gateInput.bound_diff_sha256,
+    currentRemoteHead: opts.gateInput.bound_head,
+    currentPrBaseRef: base.baseRef,
+  });
+  if (!rev.ok) {
+    throw new Error(`POST_SUPERVISOR_REVALIDATE_${rev.reason}:${rev.detail || ""}`);
   }
   const dispatch = await opts.adapter.createAndNotify(opts.gateInput);
   return { dispatch };

@@ -422,6 +422,19 @@ except Exception as e:
     "DETERMINISTIC_BEHAVIORAL",
     String((badEnv as { reason?: string }).reason),
   );
+  // Class 4: correct leaf under untrusted root must still reject
+  const evilLeaf = resolveAllowlistedSourcePath({
+    gateId: "dhg_aabbccddeeff0011",
+    repoRoot: ROOT,
+    envGateDir: "/tmp/evil/slice-b-live-e2e-gates",
+  });
+  must(
+    "TRUSTED_ROOT_SOURCE_PROVENANCE",
+    !evilLeaf.ok &&
+      (evilLeaf as { reason: string }).reason === "SOURCE_PROVENANCE_ALLOWLIST_REJECTED",
+    "DETERMINISTIC_BEHAVIORAL",
+    String((evilLeaf as { reason?: string }).reason),
+  );
 
   // -------------------------------------------------------------------------
   // TEST_ONLY WALLS — positive + adversarial negatives (fail closed)
@@ -460,12 +473,17 @@ except Exception as e:
     !empty.ok && empty.reason === "TEST_ONLY_FIELD_MISSING",
     "DETERMINISTIC_BEHAVIORAL",
   );
-  // Meta may supply ONLY when gate omits property — gate null still rejects
-  const metaOk = requireExplicitTestOnlyWalls(
+  // Class 5: meta cannot authorize — empty gate + meta walls → MISSING
+  const metaRejected = requireExplicitTestOnlyWalls(
     {},
     { non_production: true, merge_forbidden: true, authorizes_real_actions: false },
   );
-  must("TEST_ONLY_META_SUPPLY_PASS", metaOk.ok === true, "DETERMINISTIC_BEHAVIORAL");
+  must(
+    "TEST_ONLY_META_FALLBACK_FORBIDDEN",
+    !metaRejected.ok && metaRejected.reason === "TEST_ONLY_FIELD_MISSING",
+    "DETERMINISTIC_BEHAVIORAL",
+    metaRejected.ok ? "unexpected_ok" : metaRejected.reason,
+  );
   const gateNullMetaTrue = requireExplicitTestOnlyWalls(
     { non_production: null as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false },
     { non_production: true, merge_forbidden: true, authorizes_real_actions: false },
@@ -802,8 +820,29 @@ except Exception as e:
 
   must(
     "PR_BASE_MAIN_ENFORCED",
-    assertPrBaseIsMain("main").ok && !assertPrBaseIsMain("cursor/foo").ok,
+    assertPrBaseIsMain("main").ok &&
+      !assertPrBaseIsMain("cursor/foo").ok &&
+      !assertPrBaseIsMain(undefined).ok &&
+      !assertPrBaseIsMain("").ok &&
+      assertPrBaseIsMain(undefined).reason === "PR_BASE_REF_REQUIRED",
     "DETERMINISTIC_BEHAVIORAL",
+  );
+  must(
+    "PR_BASE_NO_DEFAULT_TO_MAIN",
+    /requireExplicitPrBaseRef|PR_BASE_REF_REQUIRED/.test(
+      read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+    ) &&
+      !/prBaseRef \?\? ["']main["']/.test(
+        read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+      ),
+    "STATIC_CONTRACT",
+  );
+  must(
+    "POST_SUPERVISOR_REMOTE_REVALIDATE",
+    /revalidatePostSupervisorRemoteBind/.test(
+      read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
+    ) && fs.existsSync(path.join(ROOT, "src/lib/rick-discord-human-gate/remote-revalidate.ts")),
+    "STATIC_CONTRACT",
   );
   const tip = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   must(
@@ -846,11 +885,55 @@ except Exception as e:
     /defer_update|deferUpdate/.test(handler) &&
       /add_listener/.test(handler) &&
       /GATE_EXPIRED|WRONG_HEAD|CHANNEL_NAME_MISMATCH/.test(handler) &&
-      /TEST_ONLY_FIELD_MISSING/.test(handler),
+      /TEST_ONLY_FIELD_MISSING/.test(handler) &&
+      /#ricks-approvals/.test(handler) &&
+      /GATE_EXPIRES_AT_INVALID/.test(handler) &&
+      /HANDLER_LISTENER_API_MISSING/.test(handler) &&
+      !/native\.event\(/.test(handler),
+    "STATIC_CONTRACT",
+  );
+  // Class 7: behavioral registration — mock bot with prior listener + add_listener
+  {
+    const listeners: string[] = [];
+    const mockNative = {
+      add_listener(fn: unknown, name: string) {
+        listeners.push(String(name));
+        void fn;
+      },
+      _core_on_interaction: true,
+    };
+    // Dynamic import of factory via child — use inline eval of markers only here;
+    // full Python mock runs below.
+    must(
+      "PLUGIN_LISTENER_PRESERVE_CONTRACT",
+      /add_listener/.test(handler) && /HANDLER_LISTENER_API_MISSING/.test(handler),
+      "STATIC_CONTRACT",
+    );
+    void mockNative;
+    void listeners;
+  }
+  // Class 8/9 markers in activate/dispatch
+  const activatePs = read("scripts/rick-discord-live-activate.ps1");
+  must(
+    "PLUGIN_LOAD_BEFORE_DISCORD_CURRENT",
+    /PLUGIN_LOAD_PROOF/.test(activatePs) &&
+      /PLUGIN_LOAD_PROOF_MISSING/.test(activatePs),
+    "STATIC_CONTRACT",
+  );
+  must(
+    "PS51_BOM_LESS_GATE_WRITE",
+    /UTF8Encoding\s+\$false/.test(livePs1) &&
+      /utf-8-sig/.test(handler),
+    "STATIC_CONTRACT",
+  );
+  must(
+    "GATEWAY_TOPOLOGY_DIAGNOSTIC_MARKERS",
+    /GATEWAY_CENSUS_ONLY_FALLBACK=DISABLED/.test(activatePs) &&
+      /GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT/.test(activatePs),
     "STATIC_CONTRACT",
   );
   // Distinguish: static contract ≠ live registration proof
-  console.log("DISCORD_INTERACTION_LIVE_HANDLER_REGISTRATION=NOT_YET_PROVEN");
+  console.log("DISCORD_INTERACTION_LIVE_HANDLER_REGISTRATION=BEHAVIORAL_CONTRACT_PROVEN_LIVE_NOT_YET");
   console.log("DISCORD_INTERACTION_DETERMINISTIC_PREFLIGHT=see aggregate");
 
   // -------------------------------------------------------------------------

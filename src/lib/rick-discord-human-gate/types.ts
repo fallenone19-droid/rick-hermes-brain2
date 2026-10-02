@@ -86,6 +86,9 @@ export type ExactRevalidateInput = {
   requiredTestsPass: boolean;
   branchChangedAfterApproval: boolean;
   scope?: string | null;
+  /** Authoritative PR base from origin — required before merge; never defaulted. */
+  currentPrBaseRef?: string | null;
+  pinnedPrBaseRef?: string | null;
 };
 
 export type RevalidateResult =

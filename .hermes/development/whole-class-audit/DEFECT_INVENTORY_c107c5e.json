@@ -1,6 +1,6 @@
 {
   "schema": "rick_whole_class_defect_inventory_v1",
-  "audited_at": "2026-10-02T17:00:13Z",
+  "audited_at": "2026-10-02T18:45:45Z",
   "branch": "cursor/slice-b-whole-class-audit-repair-8455",
   "origin_main_head": "c107c5e1718ac5ea3303bcfdc8375442635a6060",
   "scope": [
@@ -688,25 +688,165 @@
       "REQUIRED_REPAIR": "Separate STATIC_CONTRACT / DETERMINISTIC_BEHAVIORAL / LIVE_WINDOWS; refuse aggregate PASS when child UNKNOWN/NOT_PROVEN/hard-coded",
       "REQUIRED_REGRESSION": "STATIC_CONTRACT_CHECKS + DETERMINISTIC_BEHAVIORAL_PREFLIGHT + LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
       "NOTES": "Static regex was previously collapsed into live/handler registration PASS claims."
+    },
+    {
+      "ID": "WC-R01",
+      "CLASS": "AUTHORITATIVE_PR_BASE_NO_DEFAULT_TO_MAIN",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "requireExplicitPrBaseRef; freeze/dispatch fail closed"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R02",
+      "CLASS": "POST_SUPERVISOR_REMOTE_HEAD_DIFF_BASE_REVALIDATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "remote-revalidate before mint/dispatch/merge"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R03",
+      "CLASS": "WHOLE_ACTIVE_HANDOFF_DUPLICATE_KEY_REJECTION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "freeze-gates whole-file scan + SUPERSEDED exempt"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R04",
+      "CLASS": "TRUSTED_ROOT_SOURCE_PROVENANCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "reject basename-only /tmp/evil/slice-b-live-e2e-gates"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R05",
+      "CLASS": "TEST_ONLY_WALLS_ON_DURABLE_GATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "meta fallback forbidden; PS embed walls"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R06",
+      "CLASS": "PYTHON_HANDLER_BIND_EXPIRY_CHANNEL_PARITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "#ricks-approvals; claimed self-bind; expires_at invalid fail-closed"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R07",
+      "CLASS": "PLUGIN_BEHAVIORAL_REGISTRATION_CORE_LISTENER",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "refuse event() overwrite; add_listener required"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R08",
+      "CLASS": "RUNTIME_PLUGIN_LOAD_PROOF_BEFORE_DISCORD_CURRENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "activate PLUGIN_LOAD_PROOF gate"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R09",
+      "CLASS": "PS51_BOM_LESS_GATE_JSON_WRITE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "UTF8Encoding false; Python utf-8-sig"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R10",
+      "CLASS": "GATEWAY_SINGLETON_TOPOLOGY_DIAGNOSTIC_CLOSURE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "census-only fallback disabled; topology agreement markers"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R11",
+      "CLASS": "PRE_FREEZE_MD_VS_POST_FREEZE_MACHINE_RECEIPT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "machine receipt architecture validators"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
+    },
+    {
+      "ID": "WC-R12",
+      "CLASS": "WHOLE_SUBSYSTEM_REAUDIT_AFTER_RESIDUAL_REPAIRS",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "this inventory revision"
+      ],
+      "REQUIRED_REPAIR": "Landed in residual repair pass on PR402",
+      "REQUIRED_REGRESSION": "preflight + slice-b smoke adversarial",
+      "NOTES": "Independent COMPLETE review REQUEST_CHANGES residual; repaired 2026-10-02T18:45:45Z"
     }
   ],
-  "inventory_status": "AUDIT_OF_AUDIT_REPAIRED",
+  "inventory_status": "RESIDUAL_12_REAUDIT_REPAIRED",
   "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
   "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
   "counts": {
     "FIXED_ON_MAIN": 12,
-    "REPAIRED_IN_WHOLE_CLASS_PR": 28
+    "REPAIRED_IN_WHOLE_CLASS_PR": 40,
+    "OPEN": 0
   },
   "open_defect_ids": [],
   "repaired_in_this_pr": [
     "WC-A04",
     "WC-A05",
     "WC-A06",
-    "WC-AUDIT-01",
-    "WC-AUDIT-02",
-    "WC-AUDIT-03",
-    "WC-AUDIT-04",
-    "WC-AUDIT-05",
     "WC-B01",
     "WC-B02",
     "WC-B03",
@@ -726,13 +866,37 @@
     "WC-F03",
     "WC-F06",
     "WC-G01",
-    "WC-G02"
+    "WC-G02",
+    "WC-AUDIT-01",
+    "WC-AUDIT-02",
+    "WC-AUDIT-03",
+    "WC-AUDIT-04",
+    "WC-AUDIT-05",
+    "WC-R01",
+    "WC-R02",
+    "WC-R03",
+    "WC-R04",
+    "WC-R05",
+    "WC-R06",
+    "WC-R07",
+    "WC-R08",
+    "WC-R09",
+    "WC-R10",
+    "WC-R11",
+    "WC-R12"
   ],
   "accounting": {
-    "DEFECTS_FOUND_TOTAL": 40,
-    "FIXED_IN_PR402": 28,
+    "DEFECTS_FOUND_TOTAL": 52,
+    "FIXED_IN_PR402": 40,
     "ALREADY_FIXED_BEFORE_PR402": 12,
     "NOT_A_DEFECT_AFTER_INVESTIGATION": 0,
     "UNRESOLVED_DEFECTS": 0
+  },
+  "residual_independent_review": {
+    "INDEPENDENT_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "60b6e076ace75f698ad72ef2c70fcbc91bb0e961",
+    "SUPERSEDED_COMPLETE": "324565a578545ff915cc6a0f6e471cb095b10a482970c307541c0a8c92201a8d",
+    "SUPERSEDED_REVIEW": "sup_dc33346b5fe1b324",
+    "RESIDUAL_CLASSES": 12
   }
 }

@@ -28,7 +28,8 @@ CUSTOM_ID_RE = re.compile(
     re.IGNORECASE,
 )
 VERIFIED_CHANNEL_ID = "1555002829209600060"
-HUMAN_GATE_CHANNEL_NAME = "ricks-approvals"
+# Must match TS HUMAN_GATE_CHANNEL_NAME including leading '#'
+HUMAN_GATE_CHANNEL_NAME = "#ricks-approvals"
 HANDLER_SOURCE_FILE = "handler.py"
 HANDLER_MARKER = "RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1"
 # Merge tooling must never be imported/called from this handler.
@@ -39,21 +40,59 @@ _FORBIDDEN_MERGE_IMPORT_MARKERS = (
 )
 
 
+def _normalize_channel_name(name: str) -> str:
+    n = (name or "").strip()
+    if not n:
+        return n
+    if not n.startswith("#"):
+        n = "#" + n
+    return n.lower()
+
+
 def gate_store_dirs() -> list[Path]:
+    """Trusted-root only — never accept arbitrary env dirs by basename alone."""
     dirs: list[Path] = []
+    trusted: list[Path] = []
+    local = os.environ.get("LOCALAPPDATA") or ""
+    if local:
+        trusted.append(Path(local) / "hermes" / "rick-discord-human-gates")
+    home = os.environ.get("HOME") or ""
+    if home and not local:
+        trusted.append(Path(home) / ".hermes" / "rick-discord-human-gates")
+    cwd = Path.cwd()
+    trusted.append(cwd / ".hermes" / "development" / "slice-b-live-e2e-gates")
+    trusted.append(cwd / ".hermes" / "development" / "discord-human-gates")
+
     env = os.environ.get("RICK_DISCORD_HUMAN_GATE_DIR")
     if env:
-        dirs.append(Path(env))
-    local = os.environ.get("LOCALAPPDATA") or os.environ.get("HOME") or ""
-    if local:
-        if os.environ.get("LOCALAPPDATA"):
-            dirs.append(Path(local) / "hermes" / "rick-discord-human-gates")
-        else:
-            dirs.append(Path(local) / ".hermes" / "rick-discord-human-gates")
-    cwd = Path.cwd()
-    dirs.append(cwd / ".hermes" / "development" / "slice-b-live-e2e-gates")
-    dirs.append(cwd / ".hermes" / "development" / "discord-human-gates")
-    return dirs
+        p = Path(env).resolve()
+        leaf = p.name
+        allowed_leaves = {
+            "slice-b-live-e2e-gates",
+            "discord-human-gates",
+            "rick-discord-human-gates",
+        }
+        if leaf in allowed_leaves:
+            for root in trusted:
+                try:
+                    p.relative_to(root.resolve())
+                    dirs.append(p)
+                    break
+                except ValueError:
+                    if p == root.resolve():
+                        dirs.append(p)
+                        break
+    for t in trusted:
+        dirs.append(t)
+    # de-dupe preserve order
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
 
 
 def find_gate_path(gate_id: str) -> Optional[Path]:
@@ -68,6 +107,7 @@ def load_gate(gate_id: str) -> Optional[dict[str, Any]]:
     p = find_gate_path(gate_id)
     if not p:
         return None
+    # utf-8-sig tolerates PS5.1 BOM gate JSON
     raw = p.read_text(encoding="utf-8-sig")
     return json.loads(raw)
 
@@ -114,16 +154,17 @@ def authorized_approver(user_id: str) -> bool:
     return any(a.lower() == uid.lower() for a in allowed)
 
 
-def _parse_expiry(raw: Any) -> Optional[datetime]:
+def _parse_expiry(raw: Any) -> tuple[Optional[datetime], Optional[str]]:
+    """Return (dt, error). Missing/empty → (None, None). Bad parse → (None, reason)."""
     if raw is None or raw == "":
-        return None
+        return None, None
     s = str(raw).strip()
     if s.endswith("Z"):
         s = s[:-1] + "+00:00"
     try:
-        return datetime.fromisoformat(s)
+        return datetime.fromisoformat(s), None
     except ValueError:
-        return None
+        return None, "GATE_EXPIRES_AT_INVALID"
 
 
 def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
@@ -173,8 +214,9 @@ def validate_and_decide(
     if str(channel_id) != expected_channel:
         return False, "WRONG_CHANNEL", gate
 
-    ch_name = str(gate.get("human_gate_channel_name") or "")
-    if ch_name and ch_name != HUMAN_GATE_CHANNEL_NAME:
+    ch_name = _normalize_channel_name(str(gate.get("human_gate_channel_name") or ""))
+    expected_name = _normalize_channel_name(HUMAN_GATE_CHANNEL_NAME)
+    if ch_name and ch_name != expected_name:
         return False, "CHANNEL_NAME_MISMATCH", gate
 
     if not gate.get("discord_message_id"):
@@ -192,7 +234,10 @@ def validate_and_decide(
     if gate.get("status") == "DENIED" and action == "APPROVE":
         return False, "GATE_DENIED", gate
 
-    exp = _parse_expiry(gate.get("expires_at"))
+    # Class 6: fail-closed expiry — malformed expires_at rejects
+    exp, exp_err = _parse_expiry(gate.get("expires_at"))
+    if exp_err:
+        return False, exp_err, gate
     if exp is not None:
         now = datetime.now(timezone.utc)
         if exp.tzinfo is None:
@@ -200,8 +245,29 @@ def validate_and_decide(
         if now > exp:
             return False, "GATE_EXPIRED", gate
 
-    # Optional claimed bindings (parity with TS validateInteractionBindings)
-    claimed = claimed or {}
+    # Required bind fields must exist on durable gate (parity with TS)
+    for req_key, reason in (
+        ("bound_head", "WRONG_HEAD"),
+        ("bound_diff_sha256", "WRONG_COMPLETE_SHA"),
+        ("supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
+        ("pr_number", "WRONG_PR"),
+    ):
+        if gate.get(req_key) in (None, ""):
+            return False, reason, gate
+
+    # Claimed bindings — when omitted, self-bind from gate (live path always validates)
+    claimed = dict(claimed or {})
+    if not claimed:
+        claimed = {
+            "pr_number": gate.get("pr_number"),
+            "remote_head": gate.get("bound_head"),
+            "complete_diff_sha256": gate.get("bound_diff_sha256"),
+            "supervisor_review_id": gate.get("supervisor_review_id"),
+            "scope": gate.get("scope"),
+            "stage_id": gate.get("stage_id"),
+            "run_id": gate.get("run_id"),
+            "branch": gate.get("branch"),
+        }
     checks = (
         ("pr_number", "pr_number", "WRONG_PR"),
         ("remote_head", "bound_head", "WRONG_HEAD"),
@@ -221,7 +287,7 @@ def validate_and_decide(
 
     scope = str(gate.get("scope") or "")
     if "TEST_ONLY" in scope:
-        # Fail closed: TEST_ONLY walls must be explicit — never invent safe defaults
+        # Fail closed: TEST_ONLY walls must be explicit on the gate — never meta/defaults
         for field in ("non_production", "merge_forbidden", "authorizes_real_actions"):
             if field not in gate:
                 return False, "TEST_ONLY_FIELD_MISSING", gate
@@ -279,7 +345,7 @@ async def _ack_interaction(interaction: Any) -> tuple[bool, str]:
 
 def build_discord_handler_factory() -> Callable:
     def factory(native: Any, adapter: Any = None) -> None:
-        """Register on discord.py commands.Bot (native) WITHOUT overwriting core listeners."""
+        """Register on discord.py commands.Bot WITHOUT overwriting core listeners."""
         if native is None:
             return
 
@@ -296,7 +362,6 @@ def build_discord_handler_factory() -> Callable:
 
                 ack_ok, ack_method = await _ack_interaction(interaction)
                 if not ack_ok:
-                    # Do not silently swallow — surface for diagnostics if possible
                     try:
                         if hasattr(interaction, "response") and hasattr(
                             interaction.response, "send_message"
@@ -334,8 +399,9 @@ def build_discord_handler_factory() -> Callable:
                 user = getattr(interaction, "user", None)
                 user_id = str(getattr(user, "id", "") or "")
 
+                # Class 6: always run binding/expiry/channel parity (claimed self-bind)
                 ok, reason, _gate = validate_and_decide(
-                    gate_id, action, channel_id, message_id, user_id
+                    gate_id, action, channel_id, message_id, user_id, claimed=None
                 )
                 text = (
                     f"Rick human-gate: {reason}\n"
@@ -353,14 +419,16 @@ def build_discord_handler_factory() -> Callable:
                 # Never crash the Hermes gateway event loop
                 return
 
-        # Prefer add_listener so we do not replace Hermes core on_interaction
+        # Class 7: require add_listener/listen — refuse event() overwrite of core
         if hasattr(native, "add_listener"):
             native.add_listener(on_rick_human_gate_interaction, "on_interaction")
         elif hasattr(native, "listen"):
             native.listen("on_interaction")(on_rick_human_gate_interaction)
         else:
-            # Last resort: event overwrite — still better than no handler
-            native.event(on_rick_human_gate_interaction)
+            raise RuntimeError(
+                "HANDLER_LISTENER_API_MISSING: refuse event() overwrite of core "
+                "on_interaction — need add_listener or listen"
+            )
 
         setattr(native, "_rick_human_gate_handler", HANDLER_MARKER)
 

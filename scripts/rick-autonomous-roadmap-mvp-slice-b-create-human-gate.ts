@@ -57,6 +57,8 @@ async function main() {
     bound_diff_sha256: m.COMPLETE_DIFF_SHA256,
     supervisor_review_id: m.OPENAI_REVIEW_ID,
     scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    prBaseRef: "main",
+    repoDir: process.cwd(),
   });
 
   const mode = hasBot ? "LIVE_BOT" : "FIXTURE_TRANSPORT_CLOUD_NO_BOT_TOKEN";

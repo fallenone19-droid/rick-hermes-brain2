@@ -303,6 +303,17 @@ export function revalidateExactGate(
   ) {
     return { ok: false, reason: "SCOPE_CHANGED", markStale: true };
   }
+  // Class 2: authoritative PR base revalidation before merge consume
+  const pinnedBase = (current.pinnedPrBaseRef || "").trim();
+  const liveBase = (current.currentPrBaseRef || "").trim();
+  if (pinnedBase || liveBase) {
+    if (!pinnedBase || !liveBase) {
+      return { ok: false, reason: "PR_BASE_REF_REQUIRED", markStale: true };
+    }
+    if (pinnedBase !== "main" || liveBase !== "main") {
+      return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", markStale: true };
+    }
+  }
   return { ok: true, gate };
 }
 

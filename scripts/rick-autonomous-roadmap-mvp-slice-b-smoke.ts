@@ -652,6 +652,7 @@ async function main(): Promise<void> {
       runId: "run_complete_auto",
       prNumber: 399,
       branch: "cursor/autonomous-roadmap-mvp-slice-b-dde4",
+      prBaseRef: "main",
       scope: SCOPE,
       task_id: "task_complete_auto",
       fixture: true,
@@ -680,6 +681,7 @@ async function main(): Promise<void> {
       bound_diff_sha256: DIFF,
       supervisor_review_id: "sup_fixture_approve",
       scope: SCOPE,
+      prBaseRef: "main",
     });
     assert.equal(d.ok, true);
     pass("Supervisor APPROVE → human gate dispatch (direct)");
@@ -705,6 +707,7 @@ async function main(): Promise<void> {
       runId: "run_rc_auto",
       prNumber: 399,
       branch: "cursor/test",
+      prBaseRef: "main",
       scope: SCOPE,
       fixture: true,
       fixtureDecision: "REVISE",
@@ -1119,6 +1122,22 @@ async function main(): Promise<void> {
   console.log("WINDOWS_DISPATCH_AUTO_ATTACH_MESSAGE_ID=PASS");
   console.log("ATTACH_FAILURE_FAILS_CLOSED=PASS");
   pass("Windows live-dispatch auto-attaches MESSAGE_ID; attach failure fails closed");
+
+  // --- Residual whole-class repairs (independent REQUEST_CHANGES classes) ---
+  assert.match(liveRaw, /FAILURE_CLASS=PR_BASE_REF_REQUIRED/);
+  assert.match(liveRaw, /FAILURE_CLASS=PR_BASE_REF_NOT_MAIN/);
+  assert.match(liveRaw, /Test-RickTrustedGateRoot/);
+  assert.match(liveRaw, /UTF8Encoding \$false/);
+  assert.match(liveRaw, /Require-RickExplicitTestOnlyWalls/);
+  const activateRaw = fs.readFileSync(
+    path.join(process.cwd(), "scripts/rick-discord-live-activate.ps1"),
+    "utf8",
+  );
+  assert.match(activateRaw, /PLUGIN_LOAD_PROOF_MISSING/);
+  assert.match(activateRaw, /PLUGIN_LOAD_PROOF=PASS/);
+  assert.match(activateRaw, /GATEWAY_CENSUS_ONLY_FALLBACK=DISABLED/);
+  assert.match(activateRaw, /GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT/);
+  pass("Residual classes 1/4/5/8/9/10 markers present (dispatch+activate)");
 
   // --- Pre-dispatch runtime gate materialization (fail BEFORE Discord POST) ---
   assert.match(liveRaw, /PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION/);
