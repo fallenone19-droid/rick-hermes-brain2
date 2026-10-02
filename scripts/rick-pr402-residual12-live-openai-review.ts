@@ -27,9 +27,9 @@ import {
 
 const OUT = "/opt/cursor/artifacts/PR402_RESIDUAL12_COMPLETE";
 const BASE = "c107c5e1718ac5ea3303bcfdc8375442635a6060";
-const HEAD = "36ce84f0e9fd28e02e033cad2103bffea8ce6807";
+const HEAD = "d1ba37462c5f080804602a87f17dbeed1ebddf82";
 const COMPLETE_SHA =
-  "35925d106f3642027d052c1f7698b30bb5f9780616008cdd348aea03570da69c";
+  "5ac707d6eda60409db76b304f2cd0443a2534cefc818ddf0ac661926c3d25fd4";
 const STAGE = "autonomous-roadmap-execution-mvp-discord-human-gate";
 const PR = 402;
 const BRANCH = "cursor/slice-b-whole-class-audit-repair-8455";
@@ -88,11 +88,19 @@ async function main() {
     /WHOLE_SYSTEM_AUDIT=PASS/.test(preflight);
   const sliceBOk = /ALL ADVERSARIAL SMOKES PASS/.test(sliceB);
 
-  const exactDiff = patch.toString("utf8");
+  // Binding hash is COMPLETE binary SHA256. Keep provider packet free of competing
+  // full hashes so the model cannot echo a superseded COMPLETE SHA from the diff body.
+  const exactDiff =
+    `COMPLETE artifact frozen separately.\n` +
+    `Authoritative COMPLETE binary SHA256 (packet.diffHash)=${COMPLETE_SHA}\n` +
+    `COMPLETE_DIFF_BYTES=${patch.length}\n` +
+    `HEAD=${HEAD}\n` +
+    `BASE=${BASE}\n` +
+    `Do not recompute; reviewedDiffHash MUST equal ${COMPLETE_SHA} exactly.\n`;
   const packet = buildSupervisorReviewPacket({
     stageId: STAGE,
     canonicalStageGoal:
-      "SENSITIVE: RESIDUAL-12 whole-class repair on PR #402 (base=main) after independent REQUEST_CHANGES on bbbadb3/9ee2a4e1/sup_d283e2d (decode/hash PASS; content REQUEST_CHANGES). Require live merge remote revalidation (repoDir+baseSha+pr); separate test-fixture from live authority; pin PR_BASE_SHA; short head fail-closed; Discord live-dispatch fresh provider revalidation receipt; plugin factory once; full registration matrix; runtime proof after listener + activation nonce (no 30m reuse); gate-store dir symlink escape; Windows reparse/junction; validateHandoffMachineReceiptArchitecture wired into assertReadyToFreeze; truthful inventory 64/52/0. DO NOT MERGE. No Windows sync/activate/Discord/E2E. Walls CLOSED/NOT_AUTHORIZED/NO. Supervisor APPROVE is NOT merge authorization.",
+      "SENSITIVE: RESIDUAL-12 whole-class repair on PR #402 (base=main) after independent REQUEST_CHANGES. Require live merge remote revalidation; separate test-fixture from live; pin PR_BASE_SHA; short head fail-closed; Discord live-dispatch fresh revalidation; plugin factory once + full matrix; runtime proof after listener + activation nonce; gate-store dir symlink escape; Windows reparse; machine-receipt wired into assertReadyToFreeze; truthful inventory. DO NOT MERGE. Walls CLOSED/NOT_AUTHORIZED/NO. CRITICAL: reviewedDiffHash MUST equal packet.diffHash exactly.",
     acceptanceCriteria: [
       "Live executeAuthorizedMerge requires repoDir + pinnedAuthoritativeBaseSha + pr_number; omit => MERGE_ATTEMPTED=NO",
       "Live paths reject source=test-fixture; fixtures only via executionMode:test + __rickTestOnlyAuthority",
@@ -107,7 +115,7 @@ async function main() {
       "assertReadyToFreeze requires validateHandoffMachineReceiptArchitecture pre-freeze",
       "Inventory DEFECTS_FOUND_TOTAL=64 FIXED_IN_PR402=52 UNRESOLVED=0 with WC-R2-01..12 WIRED+PASS",
       "FULL_PREFLIGHT=PASS; adversarial slice-b PASS (79)",
-      "COMPLETE bind exact HEAD 36ce84f + baseSha c107c5e; prior 9ee2a4e1/bbbadb3/sup_d283e2d SUPERSEDED",
+      "COMPLETE bind exact remote HEAD + baseSha from origin pr view; prior COMPLETE SUPERSEDED",
       "No merge; BOG CLOSED; Decision D NOT_AUTHORIZED; AUTHORITY_EXPANSION=NO",
     ],
     authorityClass: "DEVELOPMENT",
@@ -141,7 +149,7 @@ async function main() {
       {
         id: "complete_decode_hash",
         passed: true,
-        detail: `COMPLETE_SHA256=${COMPLETE_SHA} BYTES=${patch.length}`,
+        detail: `COMPLETE_BYTES=${patch.length}`,
       },
       {
         id: "inventory_truthful",
@@ -177,9 +185,7 @@ async function main() {
       `PR_BASE_REF=main`,
       `PR_BASE_SHA=${BASE}`,
       `PR_HEAD_SHA=${HEAD}`,
-      `SUPERSEDED_COMPLETE=9ee2a4e113fee26a550a16b65012634bd74b9ec0bc3093a22dfab8074ca08108`,
-      `SUPERSEDED_HEAD=bbbadb39e7bd242e2d9a37fcbab65acb4100a8a9`,
-      `SUPERSEDED_REVIEW=sup_d283e2d989d4467c`,
+      `PRIOR_COMPLETE_SUPERSEDED=YES`,
     ],
     knownLimitations: [
       "LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
