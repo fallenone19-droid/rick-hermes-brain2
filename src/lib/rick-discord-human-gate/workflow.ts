@@ -23,7 +23,7 @@ import {
 import { persistWaitingTask, clearWaitingTask } from "./waiting-tasks";
 import { ALLOWED_GATED_ACTION_MERGE } from "./types";
 import type { ExactRevalidateInput } from "./types";
-import type { AuthoritativePrMetadata } from "./remote-revalidate";
+import type { TestOnlyAuthorityInjection } from "./authority-source";
 
 export const SLICE_B_MAX_AUTONOMOUS_REPAIR_CYCLES = 3;
 
@@ -37,7 +37,7 @@ export type WorkflowContext = {
 
 /**
  * Supervisor APPROVE → durable human gate → Discord dispatch.
- * Fresh authoritative PR/base/head + recomputed COMPLETE required before mint.
+ * Fresh authoritative PR/base/head/baseSha + recomputed COMPLETE required before mint.
  */
 export async function supervisorApproveToHumanGate(opts: {
   adapter: DiscordHumanGateAdapter;
@@ -49,27 +49,29 @@ export async function supervisorApproveToHumanGate(opts: {
   branch: string;
   bound_head: string;
   bound_diff_sha256: string;
+  bound_base_sha: string;
+  bound_base_ref?: string;
   supervisor_review_id: string;
   scope: string;
   repoDir: string;
-  /** Merge-base for independent COMPLETE recomputation. */
-  authoritativeBaseCommit: string;
-  /** Optional caller claim — never substitutes for authoritative metadata. */
+  pinnedAuthoritativeBaseSha: string;
   callerClaimedPrBaseRef?: string | null;
   /**
    * @deprecated Caller claim only. Prefer callerClaimedPrBaseRef.
    * Hard-coded "main" is NOT authoritative proof.
    */
   prBaseRef?: string;
-  /** Test fixture — skips origin pr view when set. */
-  testAuthoritative?: AuthoritativePrMetadata;
+  executionMode?: "live" | "test";
+  testOnly?: TestOnlyAuthorityInjection;
 }): Promise<Awaited<ReturnType<DiscordHumanGateAdapter["createAndNotify"]>>> {
+  const executionMode = opts.executionMode ?? "live";
   const { dispatch } = await createHumanGateAfterSupervisorApprove({
     adapter: opts.adapter,
     repoDir: opts.repoDir,
-    authoritativeBaseCommit: opts.authoritativeBaseCommit,
+    pinnedAuthoritativeBaseSha: opts.pinnedAuthoritativeBaseSha,
     callerClaimedPrBaseRef: opts.callerClaimedPrBaseRef ?? opts.prBaseRef,
-    testAuthoritative: opts.testAuthoritative,
+    executionMode,
+    testOnly: opts.testOnly,
     gateInput: {
       run_id: opts.run_id,
       stage_id: opts.stage_id,
@@ -79,6 +81,8 @@ export async function supervisorApproveToHumanGate(opts: {
       branch: opts.branch,
       bound_head: opts.bound_head,
       bound_diff_sha256: opts.bound_diff_sha256,
+      bound_base_sha: opts.bound_base_sha,
+      bound_base_ref: opts.bound_base_ref || "main",
       supervisor_review_id: opts.supervisor_review_id,
       supervisor_verdict: "APPROVE",
       requested_action: ALLOWED_GATED_ACTION_MERGE,
@@ -132,12 +136,15 @@ export async function runCompleteToSupervisorPath(
       branch: input.branch,
       bound_head: input.headCommit,
       bound_diff_sha256: submit.artifact.completeDiffSha256,
+      bound_base_sha: submit.authoritativePrBaseSha,
+      bound_base_ref: submit.authoritativePrBaseRef,
       supervisor_review_id: submit.next.review_id,
       scope: input.scope,
       repoDir: input.repoDir,
-      authoritativeBaseCommit: input.baseCommit,
+      pinnedAuthoritativeBaseSha: submit.authoritativePrBaseSha,
       callerClaimedPrBaseRef: input.callerClaimedPrBaseRef ?? input.prBaseRef,
-      testAuthoritative: input.testAuthoritative,
+      executionMode: input.executionMode ?? "live",
+      testOnly: input.testOnly,
     });
     return { submit, dispatch };
   }
@@ -192,5 +199,8 @@ export async function recoverGate(opts: {
 }) {
   return reconcileGateAfterRestart(opts);
 }
+
+// silence unused clearWaitingTask if tree-shaken elsewhere
+void clearWaitingTask;
 
 export type { ExactRevalidateInput, SelectableTask };

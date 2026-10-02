@@ -70,27 +70,118 @@ function rejectTraversal(gateId: string): string | null {
   return null;
 }
 
-/** Trusted roots for source provenance — leaf basename alone is never enough. */
+/** Trusted roots for source provenance — leaf basename alone is never enough.
+ *
+ * Residual-12 / finding 9: do NOT establish trust by realpath()'ing the candidate
+ * trusted leaf first (that promotes a symlink escape target into the trusted set).
+ * Anchor to the physical canonical repo/Hermes root, then verify the logical leaf
+ * under that root does not escape when resolved.
+ */
 export function listTrustedGateRoots(opts: {
   repoRoot: string;
   hermesHome?: string;
 }): string[] {
   const roots: string[] = [];
+  const physicalRepo = tryRealpath(opts.repoRoot);
+
   for (const rel of ALLOWED_SOURCE_REL_DIRS) {
-    roots.push(tryRealpath(path.join(opts.repoRoot, rel)));
+    const logical = norm(path.join(opts.repoRoot, rel));
+    // If the store directory itself is a symlink escaping physical repo → reject
+    // by omitting it from trusted roots (callers fail SOURCE_SYMLINK_ESCAPE).
+    if (fs.existsSync(logical)) {
+      try {
+        const st = fs.lstatSync(logical);
+        if (st.isSymbolicLink()) {
+          let real: string;
+          try {
+            real = tryRealpath(logical);
+          } catch {
+            continue;
+          }
+          if (!isPathInside(real, physicalRepo) && real !== physicalRepo) {
+            // Escaped store dir — do NOT add as trusted root
+            continue;
+          }
+          roots.push(real);
+          continue;
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    // Non-symlink or missing: trust the path under physical repo (logical join)
+    const underPhysical = norm(path.join(physicalRepo, rel));
+    roots.push(underPhysical);
   }
+
   if (opts.hermesHome?.trim()) {
-    roots.push(
-      tryRealpath(path.join(opts.hermesHome, RUNTIME_GATE_STORE_DIRNAME)),
-    );
+    const hermesPhysical = tryRealpath(opts.hermesHome);
+    const store = path.join(opts.hermesHome, RUNTIME_GATE_STORE_DIRNAME);
+    if (fs.existsSync(store)) {
+      try {
+        const st = fs.lstatSync(store);
+        if (st.isSymbolicLink()) {
+          const real = tryRealpath(store);
+          if (isPathInside(real, hermesPhysical) || real === hermesPhysical) {
+            roots.push(real);
+          }
+          // else: escaped — omit
+        } else {
+          roots.push(tryRealpath(store));
+        }
+      } catch {
+        roots.push(norm(path.join(hermesPhysical, RUNTIME_GATE_STORE_DIRNAME)));
+      }
+    } else {
+      roots.push(norm(path.join(hermesPhysical, RUNTIME_GATE_STORE_DIRNAME)));
+    }
   }
   const local = process.env.LOCALAPPDATA;
   if (local) {
-    roots.push(
-      tryRealpath(path.join(local, "hermes", RUNTIME_GATE_STORE_DIRNAME)),
-    );
+    const localHermes = path.join(local, "hermes");
+    const store = path.join(localHermes, RUNTIME_GATE_STORE_DIRNAME);
+    const hermesPhysical = tryRealpath(localHermes);
+    if (fs.existsSync(store)) {
+      try {
+        const st = fs.lstatSync(store);
+        if (st.isSymbolicLink()) {
+          const real = tryRealpath(store);
+          if (isPathInside(real, hermesPhysical) || real === hermesPhysical) {
+            roots.push(real);
+          }
+        } else {
+          roots.push(tryRealpath(store));
+        }
+      } catch {
+        roots.push(norm(path.join(hermesPhysical, RUNTIME_GATE_STORE_DIRNAME)));
+      }
+    } else {
+      roots.push(norm(path.join(hermesPhysical, RUNTIME_GATE_STORE_DIRNAME)));
+    }
   }
   return roots;
+}
+
+/** Detect whether a candidate source store directory is a symlink escape. */
+export function assertTrustedSourceStoreNotSymlinkEscape(opts: {
+  repoRoot: string;
+  storePath: string;
+}): { ok: true } | { ok: false; reason: "SOURCE_SYMLINK_ESCAPE_REJECTED" } {
+  const physicalRepo = tryRealpath(opts.repoRoot);
+  if (!fs.existsSync(opts.storePath)) {
+    return { ok: true };
+  }
+  try {
+    const st = fs.lstatSync(opts.storePath);
+    if (!st.isSymbolicLink()) return { ok: true };
+    const real = tryRealpath(opts.storePath);
+    if (real === physicalRepo || isPathInside(real, physicalRepo)) {
+      return { ok: true };
+    }
+    return { ok: false, reason: "SOURCE_SYMLINK_ESCAPE_REJECTED" };
+  } catch {
+    return { ok: false, reason: "SOURCE_SYMLINK_ESCAPE_REJECTED" };
+  }
 }
 
 function isUnderTrustedRoot(candidateDir: string, trustedRoots: string[]): boolean {
@@ -138,6 +229,18 @@ export function resolveAllowlistedSourcePath(opts: {
 }): { ok: true; path: string } | { ok: false; reason: string } {
   const trav = rejectTraversal(opts.gateId);
   if (trav) return { ok: false, reason: trav };
+
+  // Residual-12: reject when trusted source store dir itself is a symlink escape
+  for (const rel of ALLOWED_SOURCE_REL_DIRS) {
+    const storeLogical = path.join(opts.repoRoot, rel);
+    const esc = assertTrustedSourceStoreNotSymlinkEscape({
+      repoRoot: opts.repoRoot,
+      storePath: storeLogical,
+    });
+    if (!esc.ok) {
+      return { ok: false, reason: esc.reason };
+    }
+  }
 
   const name = `${opts.gateId}.json`;
   const hermesHome =

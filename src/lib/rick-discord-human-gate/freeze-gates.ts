@@ -239,6 +239,7 @@ export function assertReadyToFreeze(opts: {
   prBase: PrBaseCheckResult;
   handoff: HandoffDupResult;
   tip: FreezeMutationResult;
+  receiptArch: ReturnType<typeof validateHandoffMachineReceiptArchitecture>;
 } {
   const reasons: string[] = [];
   const prBase = assertPrBaseIsMain(opts.authoritativePrBaseRef);
@@ -253,10 +254,15 @@ export function assertReadyToFreeze(opts: {
     reasons.push("PR_BASE_CALLER_MISMATCH");
   }
 
-  const handoff = validateHandoffNoDuplicateActiveKeys(
-    loadCanonicalHandoff(opts.repoDir),
-  );
+  const handoffMd = loadCanonicalHandoff(opts.repoDir);
+  const handoff = validateHandoffNoDuplicateActiveKeys(handoffMd);
   if (!handoff.ok) reasons.push(handoff.reason);
+
+  // Residual-12 / WC-R11: wire machine-receipt architecture into real freeze gate
+  const receiptArch = validateHandoffMachineReceiptArchitecture(handoffMd, {
+    phase: "pre-freeze",
+  });
+  if (!receiptArch.ok) reasons.push(receiptArch.reason);
 
   const tipRef = opts.tipRef || "HEAD";
   const current = readGitRev(opts.repoDir, tipRef);
@@ -266,5 +272,12 @@ export function assertReadyToFreeze(opts: {
   });
   if (!tip.ok) reasons.push(tip.reason);
 
-  return { ok: reasons.length === 0, reasons, prBase, handoff, tip };
+  return {
+    ok: reasons.length === 0,
+    reasons,
+    prBase,
+    handoff,
+    tip,
+    receiptArch,
+  };
 }

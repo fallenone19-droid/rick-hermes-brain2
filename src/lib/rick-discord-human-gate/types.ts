@@ -33,6 +33,10 @@ export type DiscordHumanGate = {
   branch: string | null;
   bound_head: string | null;
   bound_diff_sha256: string | null;
+  /** Pinned PR base ref at Supervisor/freeze time (e.g. main). */
+  bound_base_ref?: string | null;
+  /** Pinned PR base SHA at Supervisor/freeze time — EXACTLY 40 hex. */
+  bound_base_sha?: string | null;
   supervisor_review_id: string | null;
   supervisor_verdict: string | null;
   raw_external_verdict: string | null;
@@ -90,6 +94,10 @@ export type ExactRevalidateInput = {
   currentPrBaseRef: string | null;
   /** Pinned Supervisor-bound PR base — REQUIRED before merge. */
   pinnedPrBaseRef: string | null;
+  /** Fresh provider PR base SHA — REQUIRED before merge. */
+  currentPrBaseSha?: string | null;
+  /** Pinned Supervisor-bound PR base SHA — REQUIRED before merge. */
+  pinnedPrBaseSha?: string | null;
 };
 
 export type RevalidateResult =

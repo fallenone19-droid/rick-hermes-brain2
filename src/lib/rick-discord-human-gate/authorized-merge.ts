@@ -2,6 +2,15 @@
  * Authorized merge path + independent postmerge verification.
  * Merge ONLY after Supervisor APPROVE + Michael Discord APPROVE + final revalidate.
  * Never trust "Cursor says merged." Consume once. Reject replay.
+ *
+ * LIVE MERGE_APPROVED_PR requires:
+ *   - repoDir present
+ *   - pinnedAuthoritativeBaseSha present (approved PR base SHA)
+ *   - gate.pr_number valid
+ *   - fresh provider observation succeeds (origin-pr-view)
+ * Otherwise: MERGE_ATTEMPTED=NO, DO_NOT_MERGE=YES, POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED=FAIL
+ *
+ * Test fixtures enter ONLY via executionMode:"test" + testOnly injection.
  */
 import { createHash } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
@@ -16,6 +25,11 @@ import {
 import { clearWaitingTask, persistWaitingTask } from "./waiting-tasks";
 import type { DiscordHumanGate, ExactRevalidateInput } from "./types";
 import { selectNextEligibleSafeTask, type SelectableTask } from "./task-selector";
+import type { TestOnlyAuthorityInjection } from "./authority-source";
+import {
+  isTestOnlyAuthorityInjection,
+  requireTestOnlyAuthoritativeMetadata,
+} from "./authority-source";
 
 export type MergeDriver = {
   /** Attempt merge. May return UNKNOWN if response lost. */
@@ -38,22 +52,36 @@ export type MergeDriver = {
   runPostMergeTests?(): Promise<{ ok: boolean; detail: string }>;
 };
 
-export type AuthorizedMergeInput = {
+type AuthorizedMergeShared = {
   gate_id: string;
   current: ExactRevalidateInput;
   driver: MergeDriver;
-  /** Candidates for postmerge continuation */
   nextCandidates?: SelectableTask[];
   completedIds?: string[];
-  /**
-   * When set, perform POST_APPROVAL_REMOTE_REVALIDATION before merge:
-   * fresh PR metadata + independently recomputed COMPLETE.
-   * Required for live merge; tests may supply testAuthoritative instead.
-   */
-  repoDir?: string;
-  authoritativeBaseCommit?: string;
-  testAuthoritative?: import("./remote-revalidate").AuthoritativePrMetadata;
 };
+
+/** Live MERGE_APPROVED_PR — revalidation context REQUIRED. */
+export type LiveAuthorizedMergeInput = AuthorizedMergeShared & {
+  executionMode?: "live";
+  repoDir: string;
+  /** Approved/pinned PR base SHA — must match fresh provider baseSha. */
+  pinnedAuthoritativeBaseSha: string;
+  /** @deprecated Prefer pinnedAuthoritativeBaseSha. Alias accepted for transition. */
+  authoritativeBaseCommit?: string;
+};
+
+/** Test-only — fixture injection required; never selectable by live workflow. */
+export type TestAuthorizedMergeInput = AuthorizedMergeShared & {
+  executionMode: "test";
+  repoDir: string;
+  pinnedAuthoritativeBaseSha: string;
+  authoritativeBaseCommit?: string;
+  testOnly: TestOnlyAuthorityInjection;
+};
+
+export type AuthorizedMergeInput =
+  | LiveAuthorizedMergeInput
+  | TestAuthorizedMergeInput;
 
 export type AuthorizedMergeResult =
   | {
@@ -76,6 +104,7 @@ export type AuthorizedMergeResult =
       do_not_merge: true;
       marked_stale?: boolean;
       merge_attempted: boolean;
+      POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED?: "FAIL";
     };
 
 function receiptDir(): string {
@@ -88,6 +117,15 @@ function receiptDir(): string {
     "development",
     "discord-human-gate-receipts",
   );
+}
+
+function resolvePinnedBaseSha(input: AuthorizedMergeInput): string | null {
+  const raw =
+    input.pinnedAuthoritativeBaseSha ||
+    input.authoritativeBaseCommit ||
+    "";
+  const v = raw.trim().toLowerCase();
+  return /^[0-9a-f]{40}$/.test(v) ? v : null;
 }
 
 /**
@@ -115,81 +153,179 @@ export function assertPreMergeExactState(
   return { ok: true };
 }
 
+function rejectBeforeExecutor(
+  reason: string,
+  gate?: DiscordHumanGate,
+): AuthorizedMergeResult {
+  return {
+    ok: false,
+    reason,
+    gate,
+    do_not_merge: true,
+    merge_attempted: false,
+    POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+  };
+}
+
 export async function executeAuthorizedMerge(
   input: AuthorizedMergeInput,
 ): Promise<AuthorizedMergeResult> {
   const gate = await loadHumanGate(input.gate_id);
   if (!gate) {
+    return rejectBeforeExecutor("GATE_NOT_FOUND");
+  }
+
+  const isTest = input.executionMode === "test";
+
+  // LIVE: refuse silent skip — repoDir / base SHA / pr_number REQUIRED
+  if (!isTest) {
+    // Reject accidental test-fixture leakage on live input shape
+    const leaked = (input as { testAuthoritative?: unknown; testOnly?: unknown })
+      .testAuthoritative;
+    if (leaked) {
+      return rejectBeforeExecutor(
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE",
+        gate,
+      );
+    }
+    if (
+      (input as { testOnly?: unknown }).testOnly &&
+      isTestOnlyAuthorityInjection((input as { testOnly?: unknown }).testOnly)
+    ) {
+      return rejectBeforeExecutor(
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE",
+        gate,
+      );
+    }
+    if (!input.repoDir || String(input.repoDir).trim() === "") {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED",
+        gate,
+      );
+    }
+    if (!resolvePinnedBaseSha(input)) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED",
+        gate,
+      );
+    }
+    if (gate.pr_number == null || !Number.isInteger(gate.pr_number) || gate.pr_number <= 0) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:PR_NUMBER_REQUIRED",
+        gate,
+      );
+    }
+  } else {
+    // Test mode still requires revalidation context + fixture injection
+    if (!input.repoDir || String(input.repoDir).trim() === "") {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED",
+        gate,
+      );
+    }
+    if (!resolvePinnedBaseSha(input)) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED",
+        gate,
+      );
+    }
+    if (gate.pr_number == null || !Number.isInteger(gate.pr_number) || gate.pr_number <= 0) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:PR_NUMBER_REQUIRED",
+        gate,
+      );
+    }
+    if (!isTestOnlyAuthorityInjection(input.testOnly)) {
+      return rejectBeforeExecutor(
+        "TEST_ONLY_AUTHORITY_INJECTION_REQUIRED",
+        gate,
+      );
+    }
+  }
+
+  const pinnedBaseSha = resolvePinnedBaseSha(input)!;
+  const {
+    fetchAuthoritativePrMetadata,
+    revalidatePostSupervisorRemoteBind,
+  } = await import("./remote-revalidate");
+
+  let authMeta;
+  if (isTest) {
+    try {
+      authMeta = requireTestOnlyAuthoritativeMetadata(
+        (input as TestAuthorizedMergeInput).testOnly,
+      );
+    } catch (e) {
+      return rejectBeforeExecutor(
+        e instanceof Error ? e.message : "TEST_ONLY_AUTHORITY_INJECTION_REQUIRED",
+        gate,
+      );
+    }
+  } else {
+    const auth = fetchAuthoritativePrMetadata({
+      repoDir: input.repoDir,
+      prNumber: gate.pr_number!,
+    });
+    if (!auth.ok) {
+      return rejectBeforeExecutor(
+        `POST_APPROVAL_REMOTE_REVALIDATION:${auth.reason}`,
+        gate,
+      );
+    }
+    // Live must be origin-pr-view (fetch guarantees); reject fixture if somehow present
+    if (auth.meta.source !== "origin-pr-view") {
+      return rejectBeforeExecutor("LIVE_AUTHORITY_REJECTS_TEST_FIXTURE", gate);
+    }
+    authMeta = auth.meta;
+  }
+
+  const rev = revalidatePostSupervisorRemoteBind({
+    repoDir: input.repoDir,
+    expect: {
+      prNumber: gate.pr_number!,
+      pinnedRemoteHead: gate.bound_head || "",
+      pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
+      pinnedPrBaseRef: gate.bound_base_ref || "main",
+      pinnedBaseSha:
+        gate.bound_base_sha && /^[0-9a-f]{40}$/i.test(gate.bound_base_sha)
+          ? gate.bound_base_sha.toLowerCase()
+          : pinnedBaseSha,
+      supervisorReviewId: gate.supervisor_review_id,
+    },
+    authoritative: authMeta,
+    callerClaimedPrBaseRef: input.current.currentPrBaseRef,
+    mode: isTest ? "test" : "live",
+  });
+  if (!rev.ok) {
+    const stale = await markGateStale(
+      gate.gate_id,
+      `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+    );
     return {
       ok: false,
-      reason: "GATE_NOT_FOUND",
+      reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+      gate: stale,
       do_not_merge: true,
+      marked_stale: true,
       merge_attempted: false,
+      POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
     };
   }
 
-  // POST_APPROVAL_REMOTE_REVALIDATION — distinct from PYTHON_GATE_INTERNAL_BIND_VALIDATION.
-  // Fresh PR/base/head + recomputed COMPLETE; never echo pinned hash as current.
-  if (input.repoDir && input.authoritativeBaseCommit && gate.pr_number != null) {
-    const {
-      fetchAuthoritativePrMetadata,
-      revalidatePostSupervisorRemoteBind,
-    } = await import("./remote-revalidate");
-    const auth = input.testAuthoritative
-      ? { ok: true as const, meta: input.testAuthoritative }
-      : fetchAuthoritativePrMetadata({
-          repoDir: input.repoDir,
-          prNumber: gate.pr_number,
-        });
-    if (!auth.ok) {
-      return {
-        ok: false,
-        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${auth.reason}`,
-        gate,
-        do_not_merge: true,
-        merge_attempted: false,
-      };
-    }
-    const rev = revalidatePostSupervisorRemoteBind({
-      repoDir: input.repoDir,
-      expect: {
-        prNumber: gate.pr_number,
-        pinnedRemoteHead: gate.bound_head,
-        pinnedCompleteDiffSha256: gate.bound_diff_sha256,
-        pinnedPrBaseRef: "main",
-        supervisorReviewId: gate.supervisor_review_id,
-        authoritativeBaseCommit: input.authoritativeBaseCommit,
-      },
-      authoritative: auth.meta,
-      callerClaimedPrBaseRef: input.current.currentPrBaseRef,
-    });
-    if (!rev.ok) {
-      const stale = await markGateStale(
-        gate.gate_id,
-        `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
-      );
-      return {
-        ok: false,
-        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
-        gate: stale,
-        do_not_merge: true,
-        marked_stale: true,
-        merge_attempted: false,
-      };
-    }
-    // Overlay fresh authoritative values into current for exact gate check
-    input = {
-      ...input,
-      current: {
-        ...input.current,
-        currentPr: rev.prNumber,
-        currentRemoteHead: rev.remoteHead,
-        currentDiffSha256: rev.completeDiffSha256,
-        currentPrBaseRef: rev.prBaseRef,
-        pinnedPrBaseRef: "main",
-      },
-    };
-  }
+  // Overlay fresh authoritative values into current for exact gate check
+  input = {
+    ...input,
+    current: {
+      ...input.current,
+      currentPr: rev.prNumber,
+      currentRemoteHead: rev.remoteHead,
+      currentDiffSha256: rev.completeDiffSha256,
+      currentPrBaseRef: rev.prBaseRef,
+      pinnedPrBaseRef: rev.prBaseRef,
+      currentPrBaseSha: rev.baseSha,
+      pinnedPrBaseSha: rev.baseSha,
+    },
+  };
 
   const pre = assertPreMergeExactState(gate, input.current);
   if (!pre.ok) {
@@ -236,7 +372,7 @@ export async function executeAuthorizedMerge(
     return {
       ok: false,
       reason: "MERGE_FAILED",
-      gate: await loadHumanGate(gate.gate_id) || gate,
+      gate: (await loadHumanGate(gate.gate_id)) || gate,
       do_not_merge: true,
       marked_stale: true,
       merge_attempted: true,
@@ -244,7 +380,6 @@ export async function executeAuthorizedMerge(
   }
 
   if (merge.result === "UNKNOWN") {
-    // DO_NOT_RETRY_BLINDLY — fetch authoritative origin/main
     const verify = await input.driver.verifyOriginMainContains({
       approvedHead: gate.bound_head,
     });
@@ -257,7 +392,6 @@ export async function executeAuthorizedMerge(
         merge_attempted: true,
       };
     }
-    // Contained → treat as success path below
   } else {
     const verifyEarly = await input.driver.verifyOriginMainContains({
       approvedHead: gate.bound_head,
@@ -312,10 +446,9 @@ export async function executeAuthorizedMerge(
     };
   }
 
-  // Replay reject proof
   const replay = await consumeHumanGateOnce(gate.gate_id, input.current);
   if (replay.ok || replay.reason !== "APPROVAL_USED") {
-    // Still record receipt; soft warn via reason field if unexpected
+    // Still record receipt
   }
 
   await clearWaitingTask(`waiting_merge_${gate.run_id}`);
@@ -330,6 +463,7 @@ export async function executeAuthorizedMerge(
     approved_head: gate.bound_head,
     complete_diff_sha256: gate.bound_diff_sha256,
     supervisor_review_id: gate.supervisor_review_id,
+    bound_base_sha: gate.bound_base_sha ?? pinnedBaseSha,
     origin_main_sha: verify.originMainSha,
     merge_commit: merge.mergeCommit ?? null,
     pr_merged: true as const,
@@ -404,9 +538,7 @@ export function createFixtureMergeDriver(opts?: {
       };
     },
     async verifyOriginMainContains(o) {
-      const contained = opts?.notContained
-        ? false
-        : true;
+      const contained = opts?.notContained ? false : true;
       void o;
       return {
         originMainSha: origin,

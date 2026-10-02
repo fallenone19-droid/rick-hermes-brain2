@@ -60,6 +60,10 @@ export type CreatePrMergeGateInput = {
   branch: string;
   bound_head: string;
   bound_diff_sha256: string;
+  /** Pinned PR base ref (default main). */
+  bound_base_ref?: string;
+  /** Pinned PR base SHA — REQUIRED for live merge gates (40 hex). */
+  bound_base_sha: string;
   supervisor_review_id: string;
   supervisor_verdict: "APPROVE";
   raw_external_verdict?: string | null;
@@ -74,6 +78,8 @@ export async function createDurableHumanGate(
   const binding = input.channelBinding ?? unresolvedApprovalsChannelBinding();
   const head = normSha(input.bound_head);
   const diff = normSha(input.bound_diff_sha256);
+  const baseSha = normSha(input.bound_base_sha);
+  const baseRef = (input.bound_base_ref || "main").trim();
   const action = input.requested_action || ALLOWED_GATED_ACTION_MERGE;
 
   if (action !== ALLOWED_GATED_ACTION_MERGE) {
@@ -82,6 +88,9 @@ export async function createDurableHumanGate(
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error("GATE_BOUND_HEAD_INVALID");
   if (!/^[0-9a-f]{64}$/.test(diff)) {
     throw new Error("GATE_BOUND_DIFF_SHA256_INVALID");
+  }
+  if (!/^[0-9a-f]{40}$/.test(baseSha)) {
+    throw new Error("GATE_BOUND_BASE_SHA_INVALID");
   }
   if (input.supervisor_verdict !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
@@ -113,6 +122,8 @@ export async function createDurableHumanGate(
     branch: input.branch,
     bound_head: head,
     bound_diff_sha256: diff,
+    bound_base_ref: baseRef,
+    bound_base_sha: baseSha,
     supervisor_review_id: input.supervisor_review_id,
     supervisor_verdict: "APPROVE",
     raw_external_verdict: raw,
@@ -311,6 +322,18 @@ export function revalidateExactGate(
   }
   if (pinnedBase !== "main" || liveBase !== "main") {
     return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", markStale: true };
+  }
+  // Residual-12: base SHA must match when present on gate / current
+  const gateBaseSha = normSha(gate.bound_base_sha);
+  const pinnedBaseSha = normSha(current.pinnedPrBaseSha);
+  const liveBaseSha = normSha(current.currentPrBaseSha);
+  if (gateBaseSha) {
+    if (!pinnedBaseSha || !liveBaseSha) {
+      return { ok: false, reason: "PR_BASE_SHA_REQUIRED", markStale: true };
+    }
+    if (pinnedBaseSha !== gateBaseSha || liveBaseSha !== gateBaseSha) {
+      return { ok: false, reason: "PR_BASE_SHA_MISMATCH", markStale: true };
+    }
   }
   return { ok: true, gate };
 }

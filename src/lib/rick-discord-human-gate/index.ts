@@ -89,6 +89,7 @@ export {
   resolveRuntimeGateStoreDir,
   listAllowlistedSourceDirs,
   listTrustedGateRoots,
+  assertTrustedSourceStoreNotSymlinkEscape,
   RUNTIME_GATE_STORE_DIRNAME,
   TEST_ONLY_SCOPE,
   PRODUCTION_MERGE_SCOPE,
@@ -118,9 +119,18 @@ export {
   fetchAuthoritativePrMetadata,
   recomputeCompleteDiffSha256,
   parsePrHeadFromOriginView,
+  assertFullSha40,
+  requireLiveAuthoritativeMetadata,
+  requireTestOnlyAuthoritativeMetadata,
+  isTestOnlyAuthorityInjection,
+  normalizeAuthoritativeMetadata,
   type RemoteBindExpect,
   type RemoteRevalidateResult,
   type AuthoritativePrMetadata,
+  type LiveAuthoritativePrMetadata,
+  type TestFixtureAuthoritativePrMetadata,
+  type TestOnlyAuthorityInjection,
+  type RevalidateMode,
 } from "./remote-revalidate";
 
 export {
@@ -145,6 +155,8 @@ export {
   createFixtureMergeDriver,
   type MergeDriver,
   type AuthorizedMergeInput,
+  type LiveAuthorizedMergeInput,
+  type TestAuthorizedMergeInput,
   type AuthorizedMergeResult,
 } from "./authorized-merge";
 

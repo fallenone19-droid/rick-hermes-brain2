@@ -1,11 +1,13 @@
 /**
  * Authoritative post-Supervisor PR/remote revalidation.
  *
- * Live path MUST obtain CURRENT_PR / CURRENT_PR_BASE / CURRENT_REMOTE_PR_HEAD
- * from the PR provider (origin pr view), then recompute COMPLETE from:
- *   git diff --binary --full-index <baseCommit>..<fresh-remote-head>
+ * Live path MUST obtain CURRENT_PR / CURRENT_PR_BASE_REF / CURRENT_PR_BASE_SHA /
+ * CURRENT_REMOTE_PR_HEAD from the PR provider (origin pr view --json), then
+ * recompute COMPLETE from:
+ *   git diff --binary --full-index <pinnedBaseSha>..<fresh-remote-head>
  *
  * Caller strings saying "main" / echoing the pinned COMPLETE never substitute.
+ * Short/unresolved SHAs fail closed. Base SHA drift rejects stale approvals.
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -15,22 +17,37 @@ import {
   parsePrBaseFromOriginView,
   REQUIRED_PR_BASE_REF,
 } from "./freeze-gates";
+import {
+  type AuthoritativePrMetadata,
+  type LiveAuthoritativePrMetadata,
+  assertFullSha40,
+  normalizeAuthoritativeMetadata,
+  requireLiveAuthoritativeMetadata,
+} from "./authority-source";
+
+export type {
+  AuthoritativePrMetadata,
+  LiveAuthoritativePrMetadata,
+  TestFixtureAuthoritativePrMetadata,
+  TestOnlyAuthorityInjection,
+} from "./authority-source";
+
+export {
+  assertFullSha40,
+  requireLiveAuthoritativeMetadata,
+  requireTestOnlyAuthoritativeMetadata,
+  isTestOnlyAuthorityInjection,
+  normalizeAuthoritativeMetadata,
+} from "./authority-source";
 
 export type RemoteBindExpect = {
   prNumber: number;
   pinnedRemoteHead: string;
   pinnedCompleteDiffSha256: string;
   pinnedPrBaseRef: string;
+  /** Approved/pinned PR base SHA — must equal fresh provider baseSha. */
+  pinnedBaseSha: string;
   supervisorReviewId?: string | null;
-  /** Merge-base / origin main tip used for COMPLETE recomputation. */
-  authoritativeBaseCommit: string;
-};
-
-export type AuthoritativePrMetadata = {
-  prNumber: number;
-  baseRef: string;
-  remoteHead: string;
-  source: "origin-pr-view" | "test-fixture";
 };
 
 export type RemoteRevalidateResult =
@@ -38,6 +55,7 @@ export type RemoteRevalidateResult =
       ok: true;
       remoteHead: string;
       prBaseRef: string;
+      baseSha: string;
       completeDiffSha256: string;
       prNumber: number;
       source: "origin-pr-view" | "test-fixture";
@@ -50,12 +68,17 @@ export type RemoteRevalidateResult =
         | "PR_BASE_REF_REQUIRED"
         | "PR_BASE_REF_NOT_MAIN"
         | "PR_BASE_CALLER_MISMATCH"
+        | "PR_BASE_SHA_MISMATCH"
+        | "PR_BASE_SHA_REQUIRED"
         | "REMOTE_HEAD_MISMATCH"
         | "COMPLETE_DIFF_MISMATCH"
         | "FREEZE_MUTATION_REJECTED"
         | "ORIGIN_PR_VIEW_UNAVAILABLE"
         | "REMOTE_REVALIDATE_FAILED"
-        | "CURRENT_PR_MISMATCH";
+        | "CURRENT_PR_MISMATCH"
+        | "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
+        | "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
+        | "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE";
       detail?: string;
       proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION";
     };
@@ -80,28 +103,58 @@ export function requireExplicitPrBaseRef(
   return { ok: true, baseRef: check.baseRef };
 }
 
+/**
+ * Deterministic PR-head parse from text view.
+ * Prefer "Version N of N • <sha> ←" line — never arbitrary first 40-char SHA.
+ */
 export function parsePrHeadFromOriginView(text: string): string | null {
-  // "Version N of N • <shortSha> ← <base>" or full 40-char
   const m1 = text.match(
     /Version\s+\d+\s+of\s+\d+\s+•\s+([0-9a-f]{7,40})\s*←/i,
   );
   if (m1) return m1[1].toLowerCase();
-  const m2 = text.match(/\b([0-9a-f]{40})\b/);
-  if (m2) return m2[1].toLowerCase();
   return null;
 }
 
+type OriginPrJson = {
+  number?: number;
+  baseRef?: string;
+  baseSha?: string;
+  headSha?: string;
+  headRef?: string;
+};
+
+function parseOriginPrJson(raw: string): OriginPrJson | null {
+  try {
+    const obj = JSON.parse(raw) as OriginPrJson;
+    if (!obj || typeof obj !== "object") return null;
+    return obj;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch authoritative PR metadata from origin pr view --json.
+ * Requires full 40-char headSha + baseSha. Never skips comparison on short SHAs.
+ */
 export function fetchAuthoritativePrMetadata(opts: {
   repoDir: string;
   prNumber: number;
 }):
-  | { ok: true; meta: AuthoritativePrMetadata }
-  | { ok: false; reason: "ORIGIN_PR_VIEW_UNAVAILABLE" | "PR_NUMBER_REQUIRED"; detail?: string } {
+  | { ok: true; meta: LiveAuthoritativePrMetadata }
+  | {
+      ok: false;
+      reason:
+        | "ORIGIN_PR_VIEW_UNAVAILABLE"
+        | "PR_NUMBER_REQUIRED"
+        | "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
+        | "AUTHORITATIVE_BASE_SHA_UNRESOLVED";
+      detail?: string;
+    } {
   if (!Number.isInteger(opts.prNumber) || opts.prNumber <= 0) {
     return { ok: false, reason: "PR_NUMBER_REQUIRED" };
   }
   try {
-    // Fresh observation — fetch PR tip ref when present
     try {
       execFileSync("git", ["fetch", "origin", `pull/${opts.prNumber}/head`], {
         cwd: opts.repoDir,
@@ -110,27 +163,57 @@ export function fetchAuthoritativePrMetadata(opts: {
         stdio: ["ignore", "pipe", "pipe"],
       });
     } catch {
-      // fetch may fail on Origin forge; still parse pr view
+      /* fetch may fail on Origin forge; still parse pr view */
     }
-    const out = execFileSync("origin", ["pr", "view", String(opts.prNumber)], {
-      cwd: opts.repoDir,
-      encoding: "utf8",
-      timeout: 30_000,
-    });
-    const baseRef = parsePrBaseFromOriginView(out);
-    let remoteHead = parsePrHeadFromOriginView(out);
-    // Prefer full SHA from fetched pull ref when short SHA from view
-    if (remoteHead && remoteHead.length < 40) {
-      try {
-        const full = execFileSync(
-          "git",
-          ["rev-parse", `origin/pull/${opts.prNumber}/head`],
-          { cwd: opts.repoDir, encoding: "utf8" },
-        )
-          .trim()
-          .toLowerCase();
-        if (full.startsWith(remoteHead)) remoteHead = full;
-      } catch {
+
+    let jsonRaw = "";
+    try {
+      jsonRaw = execFileSync(
+        "origin",
+        [
+          "pr",
+          "view",
+          String(opts.prNumber),
+          "--json",
+          "number,baseRef,baseSha,headSha,headRef",
+        ],
+        {
+          cwd: opts.repoDir,
+          encoding: "utf8",
+          timeout: 30_000,
+        },
+      );
+    } catch (e) {
+      return {
+        ok: false,
+        reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
+        detail: e instanceof Error ? e.message : String(e),
+      };
+    }
+
+    const parsed = parseOriginPrJson(jsonRaw);
+    if (!parsed) {
+      // Fallback: text view — still require expandable full SHA
+      const textOut = execFileSync(
+        "origin",
+        ["pr", "view", String(opts.prNumber)],
+        {
+          cwd: opts.repoDir,
+          encoding: "utf8",
+          timeout: 30_000,
+        },
+      );
+      const baseRef = parsePrBaseFromOriginView(textOut);
+      const shortHead = parsePrHeadFromOriginView(textOut);
+      if (!baseRef || !shortHead) {
+        return {
+          ok: false,
+          reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
+          detail: `base=${baseRef || "?"} head=${shortHead || "?"}`,
+        };
+      }
+      let remoteHead = shortHead;
+      if (remoteHead.length < 40) {
         try {
           const full = execFileSync("git", ["rev-parse", remoteHead], {
             cwd: opts.repoDir,
@@ -138,47 +221,72 @@ export function fetchAuthoritativePrMetadata(opts: {
           })
             .trim()
             .toLowerCase();
-          if (/^[0-9a-f]{40}$/.test(full)) remoteHead = full;
+          if (/^[0-9a-f]{40}$/.test(full) && full.startsWith(remoteHead)) {
+            remoteHead = full;
+          }
         } catch {
-          /* keep short — caller may expand */
+          return {
+            ok: false,
+            reason: "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED",
+            detail: shortHead,
+          };
         }
       }
-    }
-    // Also try branch tip from PR head ref name in view
-    const branchMatch = out.match(
-      /•\s+(cursor\/[A-Za-z0-9._\/-]+)\s*→/i,
-    );
-    if ((!remoteHead || remoteHead.length < 40) && branchMatch) {
-      try {
-        execFileSync("git", ["fetch", "origin", branchMatch[1]], {
-          cwd: opts.repoDir,
-          encoding: "utf8",
-          timeout: 60_000,
-          stdio: ["ignore", "pipe", "pipe"],
-        });
-        remoteHead = execFileSync(
-          "git",
-          ["rev-parse", `origin/${branchMatch[1]}`],
-          { cwd: opts.repoDir, encoding: "utf8" },
-        )
-          .trim()
-          .toLowerCase();
-      } catch {
-        /* ignore */
+      if (!/^[0-9a-f]{40}$/.test(remoteHead)) {
+        return {
+          ok: false,
+          reason: "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED",
+          detail: remoteHead,
+        };
       }
+      // Text fallback cannot prove baseSha — fail closed
+      return {
+        ok: false,
+        reason: "AUTHORITATIVE_BASE_SHA_UNRESOLVED",
+        detail: "origin pr view --json baseSha required",
+      };
     }
-    if (!baseRef || !remoteHead) {
+
+    const baseRef = String(parsed.baseRef || "").trim();
+    if (!baseRef) {
       return {
         ok: false,
         reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
-        detail: `base=${baseRef || "?"} head=${remoteHead || "?"}`,
+        detail: "baseRef missing from --json",
       };
     }
+
+    let remoteHead = String(parsed.headSha || "")
+      .trim()
+      .toLowerCase();
+    if (!/^[0-9a-f]{40}$/.test(remoteHead)) {
+      return {
+        ok: false,
+        reason: "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED",
+        detail: parsed.headSha || "(empty)",
+      };
+    }
+
+    let baseSha = String(parsed.baseSha || "")
+      .trim()
+      .toLowerCase();
+    if (!/^[0-9a-f]{40}$/.test(baseSha)) {
+      return {
+        ok: false,
+        reason: "AUTHORITATIVE_BASE_SHA_UNRESOLVED",
+        detail: parsed.baseSha || "(empty)",
+      };
+    }
+
+    const prNumber =
+      typeof parsed.number === "number" ? parsed.number : opts.prNumber;
+
     return {
       ok: true,
       meta: {
-        prNumber: opts.prNumber,
+        prNumber,
         baseRef,
+        baseSha,
         remoteHead,
         source: "origin-pr-view",
       },
@@ -211,10 +319,13 @@ export function recomputeCompleteDiffSha256(opts: {
   return createHash("sha256").update(diff).digest("hex");
 }
 
+export type RevalidateMode = "live" | "test";
+
 /**
  * Live revalidation — authoritative metadata required.
- * `authoritative` must come from fetchAuthoritativePrMetadata (or test-fixture).
+ * LIVE mode rejects source=test-fixture.
  * COMPLETE is recomputed here — never accept caller echo of pinned hash as "current".
+ * Fresh provider baseSha MUST equal pinnedBaseSha (stale approval on moved base → reject).
  */
 export function revalidatePostSupervisorRemoteBind(opts: {
   repoDir: string;
@@ -223,8 +334,15 @@ export function revalidatePostSupervisorRemoteBind(opts: {
   authoritative: AuthoritativePrMetadata;
   /** Optional caller claim; if present and differs from authoritative base → reject. */
   callerClaimedPrBaseRef?: string | null;
+  /**
+   * live (default): require origin-pr-view; reject test-fixture.
+   * test: allow test-fixture only.
+   */
+  mode?: RevalidateMode;
 }): RemoteRevalidateResult {
   const layer = "POST_APPROVAL_REMOTE_REVALIDATION" as const;
+  const mode: RevalidateMode = opts.mode ?? "live";
+
   if (!Number.isInteger(opts.expect.prNumber) || opts.expect.prNumber <= 0) {
     return { ok: false, reason: "PR_NUMBER_REQUIRED", proofLayer: layer };
   }
@@ -236,20 +354,64 @@ export function revalidatePostSupervisorRemoteBind(opts: {
       proofLayer: layer,
     };
   }
-  if (opts.authoritative.source === "origin-pr-view" || opts.authoritative.source === "test-fixture") {
-    /* ok */
-  } else {
+
+  let authMeta: AuthoritativePrMetadata;
+  try {
+    if (mode === "live") {
+      authMeta = requireLiveAuthoritativeMetadata(opts.authoritative);
+    } else {
+      if (opts.authoritative.source !== "test-fixture") {
+        return {
+          ok: false,
+          reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
+          detail: "test mode requires source=test-fixture",
+          proofLayer: layer,
+        };
+      }
+      authMeta = normalizeAuthoritativeMetadata(opts.authoritative);
+    }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (msg.startsWith("LIVE_AUTHORITY_REJECTS_TEST_FIXTURE")) {
+      return {
+        ok: false,
+        reason: "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE",
+        detail: msg,
+        proofLayer: layer,
+      };
+    }
+    if (msg.startsWith("AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED")) {
+      return {
+        ok: false,
+        reason: "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED",
+        detail: msg,
+        proofLayer: layer,
+      };
+    }
+    if (msg.startsWith("AUTHORITATIVE_BASE_SHA_UNRESOLVED")) {
+      return {
+        ok: false,
+        reason: "AUTHORITATIVE_BASE_SHA_UNRESOLVED",
+        detail: msg,
+        proofLayer: layer,
+      };
+    }
     return {
       ok: false,
-      reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
-      detail: "authoritative source missing",
+      reason: "REMOTE_REVALIDATE_FAILED",
+      detail: msg,
       proofLayer: layer,
     };
   }
 
-  const authBase = requireExplicitPrBaseRef(opts.authoritative.baseRef);
+  const authBase = requireExplicitPrBaseRef(authMeta.baseRef);
   if (!authBase.ok) {
-    return { ok: false, reason: authBase.reason, detail: authBase.baseRef, proofLayer: layer };
+    return {
+      ok: false,
+      reason: authBase.reason,
+      detail: authBase.baseRef,
+      proofLayer: layer,
+    };
   }
   if (authBase.baseRef !== REQUIRED_PR_BASE_REF) {
     return {
@@ -260,7 +422,6 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  // Caller saying "main" cannot override authoritative non-main
   if (
     opts.callerClaimedPrBaseRef != null &&
     String(opts.callerClaimedPrBaseRef).trim() !== "" &&
@@ -276,7 +437,12 @@ export function revalidatePostSupervisorRemoteBind(opts: {
 
   const pinnedBase = requireExplicitPrBaseRef(opts.expect.pinnedPrBaseRef);
   if (!pinnedBase.ok) {
-    return { ok: false, reason: pinnedBase.reason, detail: pinnedBase.baseRef, proofLayer: layer };
+    return {
+      ok: false,
+      reason: pinnedBase.reason,
+      detail: pinnedBase.baseRef,
+      proofLayer: layer,
+    };
   }
   if (pinnedBase.baseRef !== authBase.baseRef) {
     return {
@@ -287,25 +453,31 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  let remoteHead = opts.authoritative.remoteHead.trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(remoteHead)) {
-    // expand short SHA via git
-    try {
-      remoteHead = execFileSync("git", ["rev-parse", remoteHead], {
-        cwd: opts.repoDir,
-        encoding: "utf8",
-      })
-        .trim()
-        .toLowerCase();
-    } catch {
-      return {
-        ok: false,
-        reason: "REMOTE_REVALIDATE_FAILED",
-        detail: `remote head not full sha: ${remoteHead}`,
-        proofLayer: layer,
-      };
-    }
+  let pinnedBaseSha: string;
+  try {
+    pinnedBaseSha = assertFullSha40(
+      opts.expect.pinnedBaseSha,
+      "PR_BASE_SHA_REQUIRED",
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      reason: "PR_BASE_SHA_REQUIRED",
+      detail: e instanceof Error ? e.message : String(e),
+      proofLayer: layer,
+    };
   }
+
+  if (authMeta.baseSha !== pinnedBaseSha) {
+    return {
+      ok: false,
+      reason: "PR_BASE_SHA_MISMATCH",
+      detail: `pinned=${pinnedBaseSha} live=${authMeta.baseSha}`,
+      proofLayer: layer,
+    };
+  }
+
+  const remoteHead = authMeta.remoteHead;
 
   const tipCheck = assertBranchUnchangedAfterReview({
     pinnedRemoteHead: opts.expect.pinnedRemoteHead,
@@ -320,12 +492,12 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  // Independently recompute — NEVER echo pinned COMPLETE as current
+  // Independently recompute against pinned (== live) baseSha — NEVER echo pinned COMPLETE
   let liveDiff: string;
   try {
     liveDiff = recomputeCompleteDiffSha256({
       repoDir: opts.repoDir,
-      baseCommit: opts.expect.authoritativeBaseCommit,
+      baseCommit: pinnedBaseSha,
       remoteHead,
     });
   } catch (e) {
@@ -359,9 +531,10 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     ok: true,
     remoteHead,
     prBaseRef: authBase.baseRef,
+    baseSha: authMeta.baseSha,
     completeDiffSha256: liveDiff,
-    prNumber: opts.authoritative.prNumber,
-    source: opts.authoritative.source,
+    prNumber: authMeta.prNumber,
+    source: authMeta.source,
     proofLayer: layer,
   };
 }
