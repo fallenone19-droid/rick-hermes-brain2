@@ -60,12 +60,17 @@ async function main() {
         new FixtureLiveDiscordTransport(),
       );
 
-  const baseCommit =
-    m.BASE_COMMIT ||
-    m.SOURCE_BASE_COMMIT ||
-    (() => {
-      throw new Error("BASE_COMMIT_REQUIRED_IN_MANIFEST");
-    })();
+  // The manifest base must agree with the authoritative PR base — a manifest
+  // frozen against a different base cannot bind this gate.
+  const manifestBaseCommit = m.BASE_COMMIT || m.SOURCE_BASE_COMMIT;
+  if (!manifestBaseCommit) {
+    throw new Error("BASE_COMMIT_REQUIRED_IN_MANIFEST");
+  }
+  if (manifestBaseCommit.toLowerCase() !== auth.meta.baseSha.toLowerCase()) {
+    throw new Error(
+      `MANIFEST_BASE_COMMIT_NOT_AUTHORITATIVE:${manifestBaseCommit}:${auth.meta.baseSha}`,
+    );
+  }
 
   const dispatch = await supervisorApproveToHumanGate({
     adapter,
@@ -77,10 +82,12 @@ async function main() {
     branch: "cursor/autonomous-roadmap-mvp-slice-b-dde4",
     bound_head: m.FINAL_REMOTE_HEAD,
     bound_diff_sha256: m.COMPLETE_DIFF_SHA256,
+    bound_base_sha: auth.meta.baseSha,
+    bound_base_ref: auth.meta.baseRef,
     supervisor_review_id: m.OPENAI_REVIEW_ID,
     scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
     repoDir,
-    authoritativeBaseCommit: baseCommit,
+    pinnedAuthoritativeBaseSha: auth.meta.baseSha,
     // No callerClaimedPrBaseRef — authoritative metadata is sole source
   });
 
