@@ -28,7 +28,13 @@ param(
   [string]$GateStoreDir = "",
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
   # WC residual class 2: must be explicitly passed as "main" — never default-to-main
-  [Parameter(Mandatory = $false)][string]$PrBaseRef = ""
+  [Parameter(Mandatory = $false)][string]$PrBaseRef = "",
+  # Residual-12: pinned PR base SHA (40 hex) — required for live dispatch revalidation
+  [Parameter(Mandatory = $false)][string]$PrBaseSha = "",
+  # Optional path to machine-issued dispatch revalidation receipt (written by this script or prior)
+  [Parameter(Mandatory = $false)][string]$DispatchRevalidationReceiptPath = "",
+  # Repo dir for origin pr view (defaults to script parent parents)
+  [Parameter(Mandatory = $false)][string]$RepoDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -70,7 +76,14 @@ if ($PrBaseRef -ne "main") {
   Write-Output ("GOT_PR_BASE_REF=" + $PrBaseRef)
   exit 2
 }
+if (-not $PrBaseSha -or ($PrBaseSha -notmatch '^[0-9a-f]{40}$')) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PR_BASE_SHA_REQUIRED"
+  Write-Output "FAILURE_CLASS=PR_BASE_SHA_REQUIRED"
+  exit 2
+}
 Write-Output "PR_BASE_REF=main"
+Write-Output ("PR_BASE_SHA=" + $PrBaseSha.ToLower())
 Write-Output "PR_BASE_REF_REVALIDATE=PASS"
 
 $hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
@@ -336,14 +349,94 @@ function Resolve-RickRuntimeGateStoreDir {
   return $dir
 }
 
+function Test-RickPathSegmentReparseEscape {
+  <#
+    Residual-12 / finding 10: GetFullPath is lexical and does not prove a
+    junction/reparse target remains under the trusted physical root.
+    Walk each path segment; if ReparsePoint/symlink/junction, resolve Target
+    when supported and reject unexpected physical escape.
+  #>
+  param(
+    [string]$CandidatePath,
+    [string]$TrustedPhysicalRoot
+  )
+  if (-not $CandidatePath -or -not $TrustedPhysicalRoot) { return $false }
+  try {
+    $full = [System.IO.Path]::GetFullPath($CandidatePath)
+    $trusted = [System.IO.Path]::GetFullPath($TrustedPhysicalRoot)
+  } catch { return $false }
+
+  # Build cumulative segments from root
+  $parts = $full.Split([char[]]@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries)
+  if ($parts.Length -eq 0) { return $false }
+  $acc = if ($full -match '^[A-Za-z]:') { $parts[0] + '\' } elseif ($full.StartsWith('\\')) { '\\' + $parts[0] } else { '/' + $parts[0] }
+  $startIdx = 1
+  if ($full -match '^[A-Za-z]:') {
+    $acc = $parts[0] + '\'
+    # parts[0] is like "C:" — next joins
+  } elseif ($full.StartsWith('/')) {
+    $acc = '/' + $parts[0]
+  }
+
+  for ($i = $startIdx; $i -lt $parts.Length; $i++) {
+    $acc = [System.IO.Path]::Combine($acc, $parts[$i])
+    if (-not (Test-Path -LiteralPath $acc)) { continue }
+    try {
+      $item = Get-Item -LiteralPath $acc -Force -ErrorAction Stop
+      $attrs = $item.Attributes
+      $isReparse = $false
+      try {
+        $isReparse = (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+      } catch { $isReparse = $false }
+      # Also treat symlink/junction LinkType when present (PS 5.1+/Core)
+      $linkType = $null
+      try { $linkType = $item.LinkType } catch { }
+      if ($linkType -and ($linkType -eq 'SymbolicLink' -or $linkType -eq 'Junction' -or $linkType -eq 'HardLink')) {
+        $isReparse = $true
+      }
+      if (-not $isReparse) { continue }
+
+      $target = $null
+      try {
+        if ($item.PSObject.Properties['Target'] -and $item.Target) {
+          if ($item.Target -is [array]) { $target = [string]$item.Target[0] }
+          else { $target = [string]$item.Target }
+        } elseif ($item.PSObject.Properties['LinkTarget'] -and $item.LinkTarget) {
+          $target = [string]$item.LinkTarget
+        }
+      } catch { $target = $null }
+
+      if (-not $target) {
+        # Reparse present but unresolvable — fail closed
+        return $false
+      }
+      try {
+        $resolved = [System.IO.Path]::GetFullPath($target)
+      } catch {
+        return $false
+      }
+      if ($resolved -eq $trusted) { continue }
+      $prefix = $trusted.TrimEnd('\') + '\'
+      if (-not $resolved.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and $resolved -ne $trusted) {
+        return $false
+      }
+    } catch {
+      return $false
+    }
+  }
+  return $true
+}
+
 function Test-RickTrustedGateRoot {
   param([string]$Dir, [string]$ScriptRootPath, [string]$Hermes = "")
   # WC residual: trusted-root provenance (not basename-only). Reject /tmp/evil/<leaf>.
+  # Residual-12: also reject junction/reparse escapes (GetFullPath is lexical only).
   if (-not $Dir) { return $false }
   try {
     $full = [System.IO.Path]::GetFullPath($Dir)
   } catch { return $false }
   $trusted = New-Object System.Collections.Generic.List[string]
+  $physicalAnchors = New-Object System.Collections.Generic.List[string]
   $parents = @(
     (Join-Path $ScriptRootPath ".."),
     (Join-Path $ScriptRootPath "..\..")
@@ -351,27 +444,52 @@ function Test-RickTrustedGateRoot {
   foreach ($parent in $parents) {
     try {
       $r = [System.IO.Path]::GetFullPath($parent)
+      $physicalAnchors.Add($r) | Out-Null
       $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\slice-b-live-e2e-gates"))) | Out-Null
       $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\discord-human-gates"))) | Out-Null
     } catch { }
   }
   if ($env:LOCALAPPDATA) {
     try {
-      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "hermes\rick-discord-human-gates"))) | Out-Null
+      $hh = [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "hermes"))
+      $physicalAnchors.Add($hh) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $hh "rick-discord-human-gates"))) | Out-Null
     } catch { }
   }
   if ($Hermes) {
     try {
-      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $Hermes "rick-discord-human-gates"))) | Out-Null
+      $hh = [System.IO.Path]::GetFullPath($Hermes)
+      $physicalAnchors.Add($hh) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $hh "rick-discord-human-gates"))) | Out-Null
     } catch { }
   }
+  $underTrusted = $false
   foreach ($t in $trusted) {
     if (-not $t) { continue }
-    if ($full -eq $t) { return $true }
+    if ($full -eq $t) { $underTrusted = $true; break }
     $prefix = $t.TrimEnd('\') + '\'
-    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $underTrusted = $true; break }
   }
-  return $false
+  if (-not $underTrusted) { return $false }
+
+  # Fail-closed reparse/junction walk against nearest physical anchor
+  foreach ($anchor in $physicalAnchors) {
+    if (-not $anchor) { continue }
+    $prefix = $anchor.TrimEnd('\') + '\'
+    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -or $full -eq $anchor) {
+      if (-not (Test-RickPathSegmentReparseEscape -CandidatePath $full -TrustedPhysicalRoot $anchor)) {
+        return $false
+      }
+      return $true
+    }
+  }
+  # Under a trusted leaf but no anchor matched — still require reparse-safe vs first anchor
+  if ($physicalAnchors.Count -gt 0) {
+    if (-not (Test-RickPathSegmentReparseEscape -CandidatePath $full -TrustedPhysicalRoot $physicalAnchors[0])) {
+      return $false
+    }
+  }
+  return $true
 }
 
 function Test-RickKnownGateStoreLeaf {
@@ -937,6 +1055,136 @@ Write-Output "DESTINATION_BIND_VERIFIED=PASS"
 Write-Output "DESTINATION_WRITE_ATOMIC=YES"
 Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
 Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+
+# Residual-12 / finding 5: fresh authoritative PR revalidation BEFORE Discord button.
+# Do not present a stale approval button as though its bind is current.
+function Invoke-RickFreshDispatchRevalidation {
+  param(
+    [int]$Pr,
+    [string]$PinnedHead,
+    [string]$PinnedDiff,
+    [string]$PinnedBaseRef,
+    [string]$PinnedBaseSha,
+    [string]$ReviewId,
+    [string]$WorkDir
+  )
+  $receipt = [ordered]@{
+    schemaVersion = 1
+    kind = "discord_live_dispatch_revalidation_receipt_v1"
+    proofLayer = "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION"
+    pr_number = $Pr
+    pinned_head = $PinnedHead
+    pinned_complete_diff_sha256 = $PinnedDiff
+    pinned_base_ref = $PinnedBaseRef
+    pinned_base_sha = $PinnedBaseSha
+    supervisor_review_id = $ReviewId
+    generated_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+    purpose = "ONE_SHOT_LIVE_DISCORD_DISPATCH"
+    ok = $false
+    reason = "PENDING"
+  }
+  $cwd = $WorkDir
+  if (-not $cwd) {
+    $cwd = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+  }
+  $jsonOut = $null
+  try {
+    Push-Location $cwd
+    $jsonOut = & origin pr view $Pr --json number,baseRef,baseSha,headSha 2>&1 | Out-String
+  } catch {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "$_"
+    return $receipt
+  } finally {
+    Pop-Location
+  }
+  if (-not $jsonOut -or $jsonOut -notmatch '\{') {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "empty_or_non_json"
+    return $receipt
+  }
+  $meta = $null
+  try {
+    $jsonLine = ($jsonOut -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
+    $meta = $jsonLine | ConvertFrom-Json
+  } catch {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "json_parse_failed"
+    return $receipt
+  }
+  $liveBaseRef = [string]$meta.baseRef
+  $liveBaseSha = ([string]$meta.baseSha).Trim().ToLower()
+  $liveHead = ([string]$meta.headSha).Trim().ToLower()
+  $receipt.live_base_ref = $liveBaseRef
+  $receipt.live_base_sha = $liveBaseSha
+  $receipt.live_head = $liveHead
+  $receipt.source = "origin-pr-view"
+
+  if ($liveBaseRef -ne $PinnedBaseRef) {
+    $receipt.reason = "PR_BASE_REF_MISMATCH"
+    return $receipt
+  }
+  if ($liveBaseSha -notmatch '^[0-9a-f]{40}$') {
+    $receipt.reason = "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
+    return $receipt
+  }
+  if ($liveHead -notmatch '^[0-9a-f]{40}$') {
+    $receipt.reason = "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
+    return $receipt
+  }
+  if ($liveBaseSha -ne $PinnedBaseSha.ToLower()) {
+    $receipt.reason = "PR_BASE_SHA_MISMATCH"
+    $receipt.detail = ("pinned=" + $PinnedBaseSha + " live=" + $liveBaseSha)
+    return $receipt
+  }
+  if ($liveHead -ne $PinnedHead.ToLower()) {
+    $receipt.reason = "REMOTE_CHANGED"
+    $receipt.detail = ("pinned=" + $PinnedHead + " live=" + $liveHead)
+    return $receipt
+  }
+  $receipt.ok = $true
+  $receipt.reason = "OK"
+  return $receipt
+}
+
+$reval = Invoke-RickFreshDispatchRevalidation -Pr $PrNumber -PinnedHead $BoundHead -PinnedDiff $CompleteDiffSha256 -PinnedBaseRef $PrBaseRef -PinnedBaseSha $PrBaseSha -ReviewId $SupervisorReviewId -WorkDir $RepoDir
+$receiptDir = Join-Path $HermesHome "discord-dispatch-revalidation-receipts"
+New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
+$receiptPath = Join-Path $receiptDir ("ddr_" + $GateId + "_" + (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + ".json")
+if ($DispatchRevalidationReceiptPath) { $receiptPath = $DispatchRevalidationReceiptPath }
+$enc = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText($receiptPath, ($reval | ConvertTo-Json -Depth 6), $enc)
+Write-Output ("DISPATCH_REVALIDATION_RECEIPT=" + $receiptPath)
+
+if (-not $reval.ok) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION_FAILED"
+  Write-Output ("FAILURE_CLASS=" + $reval.reason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  Write-Output "REMOTE_CHANGED_OR_STALE=YES"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "MESSAGE_DELIVERY=NO"
+  # Mark gate stale when possible
+  try {
+    if (Test-Path -LiteralPath $runtimeGatePath) {
+      $g = Read-RickGateJson -Path $runtimeGatePath
+      if ($g) {
+        $g.status = "STALE"
+        $g.stale_reason = ("POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION:" + $reval.reason)
+        $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+        [System.IO.File]::WriteAllText($runtimeGatePath, ($g | ConvertTo-Json -Depth 10), $enc)
+        Write-Output "GATE_MARKED_STALE=YES"
+      }
+    }
+  } catch {
+    Write-Output "GATE_MARKED_STALE=ATTEMPTED"
+  }
+  exit 2
+}
+Write-Output "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=PASS"
+Write-Output "FRESH_PROVIDER_PR_OBSERVATION=PASS"
+
 Write-Output "DISCORD_POST_ALLOWED=YES"
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
 Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)

@@ -42,6 +42,82 @@ _FORBIDDEN_MERGE_IMPORT_MARKERS = (
 )
 
 
+def _runtime_proof_targets() -> list[Path]:
+    targets: list[Path] = []
+    hermes_home = os.environ.get("HERMES_HOME")
+    if hermes_home:
+        targets.append(
+            Path(hermes_home)
+            / "runtime-proofs"
+            / "rick-human-gate-discord"
+            / "LATEST.json"
+        )
+    else:
+        local = os.environ.get("LOCALAPPDATA")
+        if local:
+            targets.append(
+                Path(local)
+                / "hermes"
+                / "runtime-proofs"
+                / "rick-human-gate-discord"
+                / "LATEST.json"
+            )
+        else:
+            targets.append(
+                Path(".")
+                / "hermes"
+                / "runtime-proofs"
+                / "rick-human-gate-discord"
+                / "LATEST.json"
+            )
+    targets.append(
+        Path.cwd()
+        / ".hermes"
+        / "runtime-proofs"
+        / "rick-human-gate-discord"
+        / "LATEST.json"
+    )
+    seen: set[str] = set()
+    out: list[Path] = []
+    for t in targets:
+        key = str(t)
+        if key not in seen:
+            seen.add(key)
+            out.append(t)
+    return out
+
+
+def write_plugin_runtime_proof_after_listener() -> None:
+    """Stamp proof AFTER successful add_listener/listen; bind to activation nonce."""
+    activation_nonce = (
+        os.environ.get("RICK_ACTIVATION_NONCE")
+        or os.environ.get("RICK_RESTART_EPOCH")
+        or ""
+    ).strip()
+    if not activation_nonce:
+        return
+    proof = {
+        "PLUGIN_MANIFEST_PARSED": "PASS",
+        "PLUGIN_MODULE_IMPORTED": "PASS",
+        "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED": "PASS",
+        "PLUGIN_HANDLER_FACTORY_REGISTERED": "PASS",
+        "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY": "PASS",
+        "SESSION_ID": activation_nonce,
+        "ACTIVATION_NONCE": activation_nonce,
+        "RESTART_EPOCH": os.environ.get("RICK_RESTART_EPOCH") or activation_nonce,
+        "INSTALLED_COMMIT": os.environ.get("RICK_INSTALLED_COMMIT") or "unknown",
+        "GENERATED_AT": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
+        + "Z",
+    }
+    payload = json.dumps(proof, indent=2) + "\n"
+    for dest in _runtime_proof_targets():
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(payload, encoding="utf-8")
+        except OSError:
+            pass
+
+
 def _normalize_channel_name(name: str) -> str:
     n = (name or "").strip()
     if not n:
@@ -359,8 +435,18 @@ async def _ack_interaction(interaction: Any) -> tuple[bool, str]:
 
 def build_discord_handler_factory() -> Callable:
     def factory(native: Any, adapter: Any = None) -> None:
-        """Register on discord.py commands.Bot WITHOUT overwriting core listeners."""
+        """Register on discord.py commands.Bot WITHOUT overwriting core listeners.
+
+        Residual-12: idempotent — repeated factory(native) must NOT add another
+        Rick on_interaction listener. Marker is set ONLY after successful
+        add_listener/listen registration.
+        """
         if native is None:
+            return
+
+        # Exactly-once guard: durable in-process marker on the native gateway
+        existing = getattr(native, "_rick_human_gate_handler", None)
+        if existing == HANDLER_MARKER:
             return
 
         async def on_rick_human_gate_interaction(interaction: Any) -> None:
@@ -435,17 +521,27 @@ def build_discord_handler_factory() -> Callable:
                 return
 
         # Class 7: require add_listener/listen — refuse event() overwrite of core
+        registered = False
         if hasattr(native, "add_listener"):
             native.add_listener(on_rick_human_gate_interaction, "on_interaction")
+            registered = True
         elif hasattr(native, "listen"):
             native.listen("on_interaction")(on_rick_human_gate_interaction)
+            registered = True
         else:
             raise RuntimeError(
                 "HANDLER_LISTENER_API_MISSING: refuse event() overwrite of core "
                 "on_interaction — need add_listener or listen"
             )
 
+        if not registered:
+            raise RuntimeError("HANDLER_LISTENER_REGISTRATION_FAILED")
+
+        # Marker ONLY after successful listener registration
         setattr(native, "_rick_human_gate_handler", HANDLER_MARKER)
+
+        # Strongest runtime proof: listener actually installed
+        write_plugin_runtime_proof_after_listener()
 
     factory._rick_human_gate_handler = HANDLER_MARKER  # type: ignore[attr-defined]
     factory._handler_source_file = HANDLER_SOURCE_FILE  # type: ignore[attr-defined]

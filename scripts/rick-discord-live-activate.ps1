@@ -44,8 +44,12 @@ $script:ExpectedModel = "glm-5.3"
 $script:ExpectedProvider = "ollama-cloud"
 $script:ExpectedGatewayInstances = 1
 
-# Activation session id — used to accept same-session simulate / runtime proofs
+# Activation session id / restart epoch — plugin proof MUST bind to this nonce.
+# Prior proofs are invalidated before restart; 30-minute age is NOT a substitute.
 $script:ActivationSessionId = [guid]::NewGuid().ToString("N")
+$script:RestartEpoch = $script:ActivationSessionId
+$env:RICK_ACTIVATION_NONCE = $script:ActivationSessionId
+$env:RICK_RESTART_EPOCH = $script:RestartEpoch
 
 function Write-ActivateBlocked {
   param([string]$Reason, [string]$Detail = "")
@@ -74,13 +78,16 @@ function Write-RickSimulatePluginRuntimeProof {
   $dir = Split-Path -Parent $ProofPath
   if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
   $generatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+  $sid = $(if ($SessionId) { $SessionId } else { "simulate" })
   $obj = [ordered]@{
     PLUGIN_MANIFEST_PARSED = "PASS"
     PLUGIN_MODULE_IMPORTED = "PASS"
     PLUGIN_REGISTER_ENTRYPOINT_EXECUTED = "PASS"
     PLUGIN_HANDLER_FACTORY_REGISTERED = "PASS"
     RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY = "PASS"
-    SESSION_ID = $(if ($SessionId) { $SessionId } else { "simulate" })
+    SESSION_ID = $sid
+    ACTIVATION_NONCE = $sid
+    RESTART_EPOCH = $sid
     INSTALLED_COMMIT = $(if ($ExpectedCommit) { $ExpectedCommit } else { "unknown" })
     GENERATED_AT = $generatedAt
     SIMULATE = "YES"
@@ -134,6 +141,28 @@ function Test-RickPluginRuntimeProof {
   if (-not $sid) {
     return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "SESSION_ID_empty" }
   }
+  # Residual-12: require exact activation-nonce match — NO 30-minute age bypass
+  if (-not $SessionId -or -not $SessionId.Trim()) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "activation_nonce_required" }
+  }
+  if ($sid -ne $SessionId.Trim()) {
+    return @{
+      ok = $false
+      reason = "PLUGIN_RUNTIME_PROOF_INVALID"
+      detail = ("SESSION_ID_MISMATCH proof=" + $sid + " activation=" + $SessionId)
+    }
+  }
+  $nonceProp = $proof.PSObject.Properties["ACTIVATION_NONCE"]
+  if ($nonceProp) {
+    $nonce = ([string]$nonceProp.Value).Trim()
+    if ($nonce -and $nonce -ne $SessionId.Trim()) {
+      return @{
+        ok = $false
+        reason = "PLUGIN_RUNTIME_PROOF_INVALID"
+        detail = ("ACTIVATION_NONCE_MISMATCH=" + $nonce)
+      }
+    }
+  }
   $installedCommit = ""
   if ($proof.PSObject.Properties["INSTALLED_COMMIT"]) {
     $installedCommit = ([string]$proof.INSTALLED_COMMIT).Trim()
@@ -154,23 +183,6 @@ function Test-RickPluginRuntimeProof {
   }
   if (-not $generatedRaw) {
     return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_missing" }
-  }
-  $sameSession = ($SessionId -and $sid -eq $SessionId)
-  $recentOk = $false
-  try {
-    $genDt = [datetime]::Parse($generatedRaw, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
-    if ($genDt.Kind -eq [DateTimeKind]::Unspecified) {
-      $genDt = [DateTime]::SpecifyKind($genDt, [DateTimeKind]::Utc)
-    }
-    $age = [DateTime]::UtcNow - $genDt.ToUniversalTime()
-    if ($age.TotalMinutes -ge 0 -and $age.TotalMinutes -le 30) { $recentOk = $true }
-  } catch {
-    if (-not $sameSession) {
-      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_unparseable" }
-    }
-  }
-  if (-not $recentOk -and -not $sameSession) {
-    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_stale_and_session_mismatch" }
   }
   return @{
     ok = $true
@@ -432,6 +444,21 @@ $duplicateDetected = $true
 
 # Plugin register() stamps INSTALLED_COMMIT from this env into runtime proof JSON
 if ($expected) { $env:RICK_INSTALLED_COMMIT = $expected }
+
+# Residual-12: invalidate prior plugin runtime proof BEFORE restart/activation.
+# Stale proof from a previous gateway process must not survive into this epoch.
+$priorProofPath = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHome
+if ($priorProofPath -and (Test-Path -LiteralPath $priorProofPath)) {
+  try {
+    Remove-Item -LiteralPath $priorProofPath -Force -ErrorAction Stop
+    Write-Host "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED = YES"
+  } catch {
+    Write-ActivateBlocked -Reason "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATE_FAILED" -Detail "$_"
+  }
+} else {
+  Write-Host "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED = N/A_ABSENT"
+}
+Write-Host ("RICK_ACTIVATION_NONCE = " + $script:ActivationSessionId)
 
 if ($SkipRestart -and -not $Simulate) {
   Write-ActivateBlocked -Reason "SKIP_RESTART_NOT_ALLOWED_WITHOUT_SIMULATE"
