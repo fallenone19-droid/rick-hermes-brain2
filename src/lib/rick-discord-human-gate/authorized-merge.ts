@@ -170,6 +170,56 @@ function rejectBeforeExecutor(
   };
 }
 
+function normBind(s: string | null | undefined): string {
+  return (s || "").trim().toLowerCase();
+}
+
+/** Same exact human-gate bind that was proven contained in origin/main. */
+function sameExactConsumedBind(
+  approved: DiscordHumanGate,
+  durable: DiscordHumanGate,
+): boolean {
+  return (
+    approved.gate_id === durable.gate_id &&
+    normBind(approved.bound_head) === normBind(durable.bound_head) &&
+    normBind(approved.bound_diff_sha256) === normBind(durable.bound_diff_sha256) &&
+    normBind(approved.bound_base_sha) === normBind(durable.bound_base_sha) &&
+    (approved.bound_base_ref || "").trim() === (durable.bound_base_ref || "").trim() &&
+    (approved.supervisor_review_id || "") === (durable.supervisor_review_id || "") &&
+    approved.pr_number === durable.pr_number &&
+    durable.status === "CONSUMED" &&
+    Boolean(durable.execution_receipt_id)
+  );
+}
+
+/**
+ * After origin/main containment, never leave a reusable APPROVED gate.
+ * CONSUMED stays CONSUMED. APPROVED is marked STALE. Nothing is restored to APPROVED.
+ */
+async function failClosedMergedReconciliation(
+  gateId: string,
+  gate?: DiscordHumanGate,
+): Promise<DiscordHumanGate | undefined> {
+  const current = gate ?? (await loadHumanGate(gateId)) ?? undefined;
+  if (!current) return undefined;
+  if (current.status === "APPROVED") {
+    return markGateStale(gateId, "MERGED_REQUIRES_RECONCILIATION");
+  }
+  return current;
+}
+
+function reconciliationResult(
+  gate?: DiscordHumanGate,
+): AuthorizedMergeResult {
+  return {
+    ok: false,
+    reason: "MERGED_REQUIRES_RECONCILIATION",
+    gate,
+    do_not_merge: true,
+    merge_attempted: true,
+  };
+}
+
 export async function executeAuthorizedMerge(
   input: AuthorizedMergeInput,
 ): Promise<AuthorizedMergeResult> {
@@ -434,35 +484,70 @@ export async function executeAuthorizedMerge(
     };
   }
 
+  // Containment is proven. Consume the exact human gate BEFORE postmerge
+  // tests, receipts, or continuation. A later test failure must not leave
+  // this approval APPROVED/reusable, and must not merge again.
+  const consumed = await consumeHumanGateOnce(gate.gate_id, input.current);
+  let consumedGate: DiscordHumanGate;
+  let executionReceiptId: string;
+  if (consumed.ok) {
+    if (!sameExactConsumedBind(gate, consumed.gate)) {
+      return reconciliationResult(
+        await failClosedMergedReconciliation(gate.gate_id, consumed.gate),
+      );
+    }
+    consumedGate = consumed.gate;
+    executionReceiptId = consumed.execution_receipt_id;
+  } else if (consumed.reason === "APPROVAL_USED") {
+    const durable =
+      consumed.gate ?? (await loadHumanGate(gate.gate_id)) ?? undefined;
+    if (durable && sameExactConsumedBind(gate, durable)) {
+      consumedGate = durable;
+      executionReceiptId = durable.execution_receipt_id!;
+    } else {
+      return reconciliationResult(
+        await failClosedMergedReconciliation(gate.gate_id, durable),
+      );
+    }
+  } else {
+    return reconciliationResult(
+      await failClosedMergedReconciliation(gate.gate_id, consumed.gate),
+    );
+  }
+
+  const replay = await consumeHumanGateOnce(gate.gate_id, input.current);
+  const replayGate =
+    replay.gate ?? (await loadHumanGate(gate.gate_id)) ?? undefined;
+  if (
+    replay.ok ||
+    replay.reason !== "APPROVAL_USED" ||
+    !replayGate ||
+    !sameExactConsumedBind(gate, replayGate)
+  ) {
+    return reconciliationResult(
+      await failClosedMergedReconciliation(gate.gate_id, replayGate),
+    );
+  }
+
   let postMergeTests: "PASS" | "SKIPPED" = "SKIPPED";
   if (input.driver.runPostMergeTests) {
     const t = await input.driver.runPostMergeTests();
     if (!t.ok) {
+      const still = await loadHumanGate(gate.gate_id);
+      if (!still || !sameExactConsumedBind(gate, still)) {
+        return reconciliationResult(
+          await failClosedMergedReconciliation(gate.gate_id, still ?? undefined),
+        );
+      }
       return {
         ok: false,
         reason: "POST_MERGE_TESTS_FAILED",
-        gate,
+        gate: still,
         do_not_merge: true,
         merge_attempted: true,
       };
     }
     postMergeTests = "PASS";
-  }
-
-  const consumed = await consumeHumanGateOnce(gate.gate_id, input.current);
-  if (!consumed.ok) {
-    return {
-      ok: false,
-      reason: consumed.reason,
-      gate: consumed.gate,
-      do_not_merge: true,
-      merge_attempted: true,
-    };
-  }
-
-  const replay = await consumeHumanGateOnce(gate.gate_id, input.current);
-  if (replay.ok || replay.reason !== "APPROVAL_USED") {
-    // Still record receipt
   }
 
   await clearWaitingTask(`waiting_merge_${gate.run_id}`);
@@ -471,7 +556,7 @@ export async function executeAuthorizedMerge(
   const receipt = {
     schemaVersion: 1,
     kind: "authorized_merge_receipt_v1",
-    execution_receipt_id: consumed.execution_receipt_id,
+    execution_receipt_id: executionReceiptId,
     gate_id: gate.gate_id,
     pr_number: gate.pr_number,
     approved_head: gate.bound_head,
@@ -493,7 +578,7 @@ export async function executeAuthorizedMerge(
   await fs.mkdir(receiptDir(), { recursive: true });
   const receiptPath = path.join(
     receiptDir(),
-    `${consumed.execution_receipt_id}.json`,
+    `${executionReceiptId}.json`,
   );
   await writeAtomicJson(receiptPath, receipt);
 
@@ -511,8 +596,8 @@ export async function executeAuthorizedMerge(
 
   return {
     ok: true,
-    gate: consumed.gate,
-    execution_receipt_id: consumed.execution_receipt_id,
+    gate: consumedGate,
+    execution_receipt_id: executionReceiptId,
     pr_merged: true,
     approved_head_contained_in_origin_main: true,
     post_merge_tests: postMergeTests,

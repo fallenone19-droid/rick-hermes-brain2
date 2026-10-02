@@ -978,6 +978,104 @@ async function main(): Promise<void> {
   assert.equal(mergePm.reason, "POST_MERGE_TESTS_FAILED");
   pass("postmerge test fails → not COMPLETE");
 
+  async function countedMergeDriver(
+    opts: Parameters<typeof createFixtureMergeDriver>[0],
+  ) {
+    const base = createFixtureMergeDriver(opts);
+    let mergeCalls = 0;
+    return {
+      calls: () => mergeCalls,
+      driver: {
+        mergePr: async (o: { prNumber: number; expectedHead: string }) => {
+          mergeCalls += 1;
+          return base.mergePr(o);
+        },
+        verifyOriginMainContains: (o: { approvedHead: string }) =>
+          base.verifyOriginMainContains(o),
+        runPostMergeTests: () =>
+          base.runPostMergeTests
+            ? base.runPostMergeTests()
+            : Promise.resolve({ ok: true, detail: "skip" }),
+      },
+    };
+  }
+  function mergeInput(
+    gateId: string,
+    driver: ReturnType<typeof createFixtureMergeDriver>,
+  ) {
+    return {
+      gate_id: gateId,
+      executionMode: "test" as const,
+      repoDir: repo,
+      pinnedAuthoritativeBaseSha: MERGE_BASE_SHA,
+      testOnly: mergeTestOnly(),
+      current: mergeCurrent(),
+      driver,
+    };
+  }
+
+  {
+    const g = await freshApprovedMergeGate();
+    const counted = await countedMergeDriver({ originMainSha: mergeTip });
+    const first = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    console.log("SUCCESSFUL_MERGE_GATE_CONSUMED=PASS");
+    const calls = counted.calls();
+    const replay = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(replay.ok, false);
+    if (!replay.ok) assert.equal(replay.merge_attempted, false);
+    assert.equal(counted.calls(), calls);
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    console.log("SUCCESSFUL_MERGE_REPLAY_REJECTED=PASS");
+    pass("successful merge consumes gate; replay does not merge");
+  }
+
+  {
+    const g = await freshApprovedMergeGate();
+    const counted = await countedMergeDriver({
+      unknownThenContained: true,
+      originMainSha: mergeTip,
+    });
+    const first = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    const calls = counted.calls();
+    assert.equal(calls, 1);
+    const replay = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(replay.ok, false);
+    if (!replay.ok) assert.equal(replay.merge_attempted, false);
+    assert.equal(counted.calls(), calls);
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    console.log("UNKNOWN_THEN_CONTAINED_GATE_CONSUMED=PASS");
+    pass("UNKNOWN then contained consumes gate; no second merge");
+  }
+
+  {
+    const g = await freshApprovedMergeGate();
+    const counted = await countedMergeDriver({
+      postMergeFail: true,
+      originMainSha: mergeTip,
+    });
+    const first = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(first.ok, false);
+    if (!first.ok) {
+      assert.equal(first.reason, "POST_MERGE_TESTS_FAILED");
+      assert.equal(first.gate?.status, "CONSUMED");
+    }
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    console.log("POSTMERGE_TEST_FAILURE_GATE_STILL_CONSUMED=PASS");
+    const calls = counted.calls();
+    const replay = await executeAuthorizedMerge(mergeInput(g.gate_id, counted.driver));
+    assert.equal(replay.ok, false);
+    if (!replay.ok) assert.equal(replay.merge_attempted, false);
+    assert.notEqual(replay.reason, undefined);
+    assert.equal(counted.calls(), calls);
+    assert.equal((await loadHumanGate(g.gate_id))!.status, "CONSUMED");
+    console.log("POSTMERGE_FAILURE_CANNOT_REMERGE=PASS");
+    pass("postmerge failure keeps gate consumed; replay cannot merge");
+  }
+
   // HEAD mutation observed by authoritative metadata before merge
   const gHead = await freshApprovedMergeGate();
   const mergeHead = await executeAuthorizedMerge({
