@@ -207,7 +207,7 @@ if (Test-Path $SkillsSrc) {
   Write-Host "==> No repo skills at $SkillsSrc"
 }
 
-# Hermes plugins (loaded by hermes gateway restart) — Rick human-gate Discord component handler.
+# Hermes plugins (loaded by hermes gateway restart) - Rick human-gate Discord component handler.
 # Candidate order matters for bootstrap chicken-egg: permanent AppData rick-canonical-sync.ps1
 # may still be an older allowlist that exports control-center/lib but not .hermes/plugins.
 # Prefer staged .hermes/plugins; fall back to control-center/lib twin (always on A2 allowlist).
@@ -518,7 +518,7 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    transportPath = $transportDest"
   $script:DiscordHumanGateTransportProofInstalledPath = $transportDest
 
-  # Human-gate LIVE dispatch tool (durable gate → #ricks-approvals with APPROVE/DENY/DETAILS).
+  # Human-gate LIVE dispatch tool (durable gate -> #ricks-approvals with APPROVE/DENY/DETAILS).
   # Prefer scripts/; fall back to control-center/lib/. Discord is transport only.
   $liveDispatchDest = Join-Path $dstScripts "rick-discord-human-gate-live-dispatch.ps1"
   $liveDispatchCandidates = @(

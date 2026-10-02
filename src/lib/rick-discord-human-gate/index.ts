@@ -167,3 +167,26 @@ export {
   type ConsolidatedRepairPlan,
   type FailureClassFinding,
 } from "./request-changes-orchestration";
+
+export {
+  requireExplicitTestOnlyWalls,
+  type TestOnlyWallOk,
+  type TestOnlyWallFail,
+} from "./test-only-walls";
+
+export {
+  evaluateGatewaySingleton,
+  parseStatusReportedInstanceCount,
+  EXPECTED_GATEWAY_INSTANCE_COUNT_DEFAULT,
+  type GatewaySingletonInput,
+  type GatewaySingletonResult,
+} from "./gateway-singleton";
+
+export {
+  inspectAuthorityWalls,
+  assertAuthorityWallsClosed,
+  STANDING_LIVE_AUTHORITY_DECISION_D,
+  STANDING_AUTHORITY_EXPANSION,
+  type AuthorityWallSnapshot,
+  type AuthorityWallCheck,
+} from "./authority-walls";

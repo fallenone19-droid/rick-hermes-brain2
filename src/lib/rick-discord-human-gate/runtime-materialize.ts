@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DISCORD_HUMAN_GATE_SCHEMA } from "./types";
+import { requireExplicitTestOnlyWalls } from "./test-only-walls";
 
 export const RUNTIME_GATE_STORE_DIRNAME = "rick-discord-human-gates";
 export const ALLOWED_SOURCE_REL_DIRS = [
@@ -245,33 +246,33 @@ export function validateSourceGate(
 
   if (isTestOnly) {
     markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS";
-    const nonProd =
-      boolish(gate.non_production) ??
-      boolish(meta?.non_production) ??
-      true; // inferred from TEST_ONLY scope
-    const mergeForbidden =
-      boolish(gate.merge_forbidden) ??
-      boolish(meta?.merge_forbidden) ??
-      true;
-    const authReal =
-      boolish(gate.authorizes_real_actions) ??
-      boolish(meta?.authorizes_real_actions) ??
-      false;
-    markers.SOURCE_GATE_NON_PRODUCTION = nonProd ? "YES" : "NO";
-    markers.SOURCE_GATE_MERGE_FORBIDDEN = mergeForbidden ? "YES" : "NO";
-    markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = authReal ? "YES" : "NO";
-    if (!nonProd || !mergeForbidden || authReal) {
+    const walls = requireExplicitTestOnlyWalls(
+      gate as Record<string, unknown>,
+      meta as Record<string, unknown> | null,
+    );
+    if (!walls.ok) {
+      markers.SOURCE_GATE_NON_PRODUCTION = "REJECT";
+      markers.SOURCE_GATE_MERGE_FORBIDDEN = "REJECT";
+      markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "REJECT";
+      markers.SOURCE_GATE_TEST_ONLY_FIELD = walls.field;
       return {
         ok: false,
-        reason: "SOURCE_GATE_TEST_ONLY_WALLS_FAIL",
+        reason:
+          walls.reason === "TEST_ONLY_WALLS_FAIL"
+            ? "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"
+            : "SOURCE_GATE_TEST_ONLY_FIELD_REJECTED",
         markers: {
           ...markers,
           CAN_VERIFY_SOURCE_PROVENANCE: "YES",
           SOURCE_GATE_PROVENANCE_ALLOWLIST: "PASS",
+          TEST_ONLY_REJECT_REASON: walls.reason,
         },
         sourcePath,
       };
     }
+    markers.SOURCE_GATE_NON_PRODUCTION = "YES";
+    markers.SOURCE_GATE_MERGE_FORBIDDEN = "YES";
+    markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "NO";
   } else if (isProdMerge) {
     markers.SOURCE_GATE_SCOPE_TEST_ONLY = "N/A_PRODUCTION_MERGE";
     markers.SOURCE_GATE_NON_PRODUCTION = "N/A";
@@ -434,7 +435,8 @@ export function materializeRuntimeGate(opts: {
     };
   }
 
-  // Atomic write
+  // Atomic write — embed validated TEST_ONLY walls into destination JSON
+  // so destination/ALREADY_PRESENT never depends on source .meta.json (fail-closed).
   const stamp = Date.now().toString(36);
   const tmp = path.join(
     destDir,
@@ -442,6 +444,36 @@ export function materializeRuntimeGate(opts: {
   );
   let raw = fs.readFileSync(src.path);
   try {
+    const parsed = JSON.parse(raw.toString("utf8").replace(/^\uFEFF/, "")) as Record<
+      string,
+      unknown
+    >;
+    const scope = String(parsed.scope || "");
+    if (scope === TEST_ONLY_SCOPE || /TEST_ONLY/i.test(scope)) {
+      const meta = readMeta(src.path, opts.expect.gateId);
+      const walls = requireExplicitTestOnlyWalls(parsed, meta as Record<string, unknown> | null);
+      if (!walls.ok) {
+        return {
+          ok: false,
+          reason:
+            walls.reason === "TEST_ONLY_WALLS_FAIL"
+              ? "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"
+              : "SOURCE_GATE_TEST_ONLY_FIELD_REJECTED",
+          markers: {
+            ...baseMarkers,
+            ...pre.markers,
+            NO_DESTINATION_WRITE: "PASS",
+            PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION: "FAIL",
+            TEST_ONLY_REJECT_REASON: walls.reason,
+          },
+          sourcePath: src.path,
+        };
+      }
+      parsed.non_production = true;
+      parsed.merge_forbidden = true;
+      parsed.authorizes_real_actions = false;
+      raw = Buffer.from(JSON.stringify(parsed, null, 2) + "\n", "utf8");
+    }
     fs.writeFileSync(tmp, raw);
     const tmpCheck = validateDestinationGate(tmp, opts.expect);
     if (!tmpCheck.ok) {
@@ -611,28 +643,31 @@ export function validateDestinationGate(
       },
     };
   }
-  // WC-F02: destination/ALREADY_PRESENT must re-enforce TEST_ONLY walls
+  // WC-F02: destination/ALREADY_PRESENT must re-enforce TEST_ONLY walls — no safe defaults
   const scope = String(gate.scope || "");
   const isTestOnly = scope === TEST_ONLY_SCOPE || /TEST_ONLY/i.test(scope);
   if (isTestOnly) {
-    const nonProd = boolish(gate.non_production) ?? true;
-    const mergeForbidden = boolish(gate.merge_forbidden) ?? true;
-    const authReal = boolish(gate.authorizes_real_actions) ?? false;
+    const walls = requireExplicitTestOnlyWalls(gate as Record<string, unknown>);
     markers.RUNTIME_GATE_SCOPE_TEST_ONLY = "PASS";
-    markers.RUNTIME_GATE_NON_PRODUCTION = nonProd ? "YES" : "NO";
-    markers.RUNTIME_GATE_MERGE_FORBIDDEN = mergeForbidden ? "YES" : "NO";
-    markers.RUNTIME_GATE_AUTHORIZES_REAL_ACTIONS = authReal ? "YES" : "NO";
-    if (!nonProd || !mergeForbidden || authReal) {
+    if (!walls.ok) {
       return {
         ok: false,
-        reason: "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL",
+        reason:
+          walls.reason === "TEST_ONLY_WALLS_FAIL"
+            ? "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL"
+            : "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED",
         markers: {
           ...markers,
           DESTINATION_BIND_VERIFIED: "FAIL",
           WINDOWS_RUNTIME_GATE_BIND_VERIFIED: "NO",
+          TEST_ONLY_REJECT_REASON: walls.reason,
+          TEST_ONLY_REJECT_FIELD: walls.field,
         },
       };
     }
+    markers.RUNTIME_GATE_NON_PRODUCTION = "YES";
+    markers.RUNTIME_GATE_MERGE_FORBIDDEN = "YES";
+    markers.RUNTIME_GATE_AUTHORIZES_REAL_ACTIONS = "NO";
   } else if (scope && scope !== PRODUCTION_MERGE_SCOPE) {
     return {
       ok: false,

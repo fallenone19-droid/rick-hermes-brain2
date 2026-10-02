@@ -31,6 +31,8 @@ param(
   [switch]$SimulateGatewayHealthy,
   [string]$SimulateGatewayStatusText = "gateway: running`ninstances: 1",
   [int]$SimulateGatewayInstanceCount = 1,
+  [int]$SimulateGatewayCensusCount = -1,
+  [switch]$AllowCensusOnlyFallbackWhenStatusAbsent,
   [switch]$SkipRestart
 )
 
@@ -307,7 +309,6 @@ if ($Simulate) {
   Write-Host "LIVE_HERMES_RESTART_EXECUTED = NO"
   Write-Host "SIMULATE_GATEWAY = YES"
   $gatewayStatusText = Get-RedactedStatusText $SimulateGatewayStatusText
-  $instanceCount = [int]$SimulateGatewayInstanceCount
   $gatewayHealthy = [bool]$SimulateGatewayHealthy
   if (-not $SimulateGatewayHealthy) {
     # default simulate healthy when -SimulateGatewayHealthy not set but Simulate used with default text
@@ -318,12 +319,70 @@ if ($Simulate) {
   if (-not $gatewayHealthy) {
     Write-ActivateBlocked -Reason "GATEWAY_HEALTH_FAILURE" -Detail "simulate unhealthy"
   }
-  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
-    if ($instanceCount -gt $script:ExpectedGatewayInstances) {
-      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
-    }
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
+
+  # Keep STATUS / CENSUS / EXPECTED independent - never overwrite status with census or force 1.
+  $statusReported = $null
+  $statusMalformed = $false
+  if ($SimulateGatewayStatusText -match '(?i)instances?\s*[:=]\s*(?![\d])\S') {
+    $statusMalformed = $true
+  } elseif ($SimulateGatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
+    $statusReported = [int]$Matches[1]
+  } elseif ($SimulateGatewayStatusText -match '(?i)(\d+)\s+instance') {
+    $statusReported = [int]$Matches[1]
+  } elseif ($PSBoundParameters.ContainsKey('SimulateGatewayInstanceCount')) {
+    # Explicit -SimulateGatewayInstanceCount only - never invent from default when status silent
+    $statusReported = [int]$SimulateGatewayInstanceCount
   }
+
+  $processCensusCount = -1
+  if ($PSBoundParameters.ContainsKey('SimulateGatewayCensusCount') -and $SimulateGatewayCensusCount -ge 0) {
+    $processCensusCount = [int]$SimulateGatewayCensusCount
+  } elseif ($null -ne $statusReported) {
+    # Documented simulate default: when census not provided, mirror status only for fixture convenience
+    $processCensusCount = [int]$statusReported
+  } else {
+    $processCensusCount = $script:ExpectedGatewayInstances
+  }
+
+  Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+  Write-Host "OS_PROCESS_CENSUS_COUNT = $processCensusCount"
+  Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
+
+  if ($statusMalformed) {
+    Write-ActivateBlocked -Reason "GATEWAY_STATUS_INSTANCE_MALFORMED" -Detail "simulate status parse malformed"
+  }
+  if ($processCensusCount -lt 0) {
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail "simulate census unavailable"
+  }
+  if ($processCensusCount -eq 0) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "census=0"
+  }
+  if ($processCensusCount -gt $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("processCensus=" + $processCensusCount)
+  }
+  if ($processCensusCount -ne $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("processCensus=" + $processCensusCount + " expected=" + $script:ExpectedGatewayInstances)
+  }
+  # census === expected on normal success path
+  if ($null -eq $statusReported) {
+    if ($AllowCensusOnlyFallbackWhenStatusAbsent) {
+      Write-Host "FALLBACK_CENSUS_ONLY = YES"
+    } else {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
+    }
+  } else {
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    if ($statusReported -gt $script:ExpectedGatewayInstances -and $statusReported -ne $processCensusCount) {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -ne $processCensusCount) {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -gt $script:ExpectedGatewayInstances) {
+      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported)
+    }
+  }
+  $instanceCount = $processCensusCount
   $duplicateDetected = $false
   $restartExecuted = $false
 } else {
@@ -350,16 +409,20 @@ if ($Simulate) {
 
   # Duplicate check: hermes-reported instance count AND secret-free process census.
   # Do NOT dump process CommandLine (secrets). Log only PID / ParentPID / CreationDate / ExecutablePath.
-  $instanceCount = -1
-  $processCensusCount = -1
-  if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
-    $instanceCount = [int]$Matches[1]
+  # NEVER overwrite STATUS_REPORTED_INSTANCE_COUNT with census or force it to 1.
+  $statusReported = $null
+  $statusMalformed = $false
+  if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(?![\d])\S') {
+    $statusMalformed = $true
+  } elseif ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
+    $statusReported = [int]$Matches[1]
   } elseif ($gatewayStatusText -match '(?i)(\d+)\s+instance') {
-    $instanceCount = [int]$Matches[1]
+    $statusReported = [int]$Matches[1]
   }
 
   # WC-C01/C02: census OS processes whose command line invokes hermes gateway run,
   # without printing CommandLine. Never invent count=1 from scheduled task alone.
+  $processCensusCount = -1
   try {
     $gatewayProcs = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
       $cl = [string]$_.CommandLine
@@ -371,16 +434,27 @@ if ($Simulate) {
       )
     })
     $processCensusCount = $gatewayProcs.Count
-    Write-Host "GATEWAY_PROCESS_CENSUS_COUNT = $processCensusCount"
     foreach ($gp in $gatewayProcs) {
       Write-Host ("GATEWAY_PROCESS_PID=" + $gp.ProcessId + " PARENT=" + $gp.ParentProcessId + " EXE=" + $gp.ExecutablePath + " START=" + $gp.CreationDate)
     }
   } catch {
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("process census failed: " + $_)
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail ("process census failed: " + $_)
   }
 
+  Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+  Write-Host "OS_PROCESS_CENSUS_COUNT = $(if ($processCensusCount -lt 0) { 'UNAVAILABLE' } else { $processCensusCount })"
+  Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
+  # Legacy alias markers (do not imply overwrite)
+  Write-Host "GATEWAY_PROCESS_CENSUS_COUNT = $(if ($processCensusCount -lt 0) { 'UNAVAILABLE' } else { $processCensusCount })"
+
+  if ($statusMalformed) {
+    Write-ActivateBlocked -Reason "GATEWAY_STATUS_INSTANCE_MALFORMED" -Detail "status instance token malformed"
+  }
   if ($processCensusCount -lt 0) {
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "GATEWAY_PROCESS_CENSUS_UNAVAILABLE"
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail "GATEWAY_PROCESS_CENSUS_UNAVAILABLE"
+  }
+  if ($processCensusCount -eq 0) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "census=0"
   }
   if ($processCensusCount -gt $script:ExpectedGatewayInstances) {
     Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("processCensus=" + $processCensusCount)
@@ -389,31 +463,37 @@ if ($Simulate) {
     Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("processCensus=" + $processCensusCount + " expected=" + $script:ExpectedGatewayInstances)
   }
 
-  if ($instanceCount -lt 0) {
-    # Status silent on instance count — rely on process census only (already enforced == 1)
-    $instanceCount = $processCensusCount
-    Write-Host "GATEWAY_STATUS_INSTANCE_COUNT = ABSENT_USING_PROCESS_CENSUS"
+  # status-vs-census comparison on the NORMAL SUCCESS PATH (not only catch)
+  if ($null -eq $statusReported) {
+    if ($AllowCensusOnlyFallbackWhenStatusAbsent) {
+      Write-Host "FALLBACK_CENSUS_ONLY = YES"
+    } else {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
+    }
   } else {
-    Write-Host "GATEWAY_STATUS_INSTANCE_COUNT = $instanceCount"
-    if ($instanceCount -ne $processCensusCount) {
-      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $instanceCount + " processCensus=" + $processCensusCount)
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    if ($statusReported -ne $processCensusCount) {
+      if ($statusReported -gt $script:ExpectedGatewayInstances -and $processCensusCount -gt $script:ExpectedGatewayInstances) {
+        Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+      }
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -gt $script:ExpectedGatewayInstances) {
+      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported)
     }
   }
-
-  if ($instanceCount -gt $script:ExpectedGatewayInstances) {
-    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
-  }
-  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
-  }
+  $instanceCount = $processCensusCount
   $duplicateDetected = $false
 }
 
 Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } else { 'PASS' })"
 Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
+Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+Write-Host "OS_PROCESS_CENSUS_COUNT = $processCensusCount"
 Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
 Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
 Write-Host "DUPLICATE_GATEWAY_FAIL_CLOSED = YES"
+Write-Host "LIVE_WINDOWS_GATEWAY_SINGLETON = NOT_YET_PROVEN_UNTIL_POST_MERGE_WINDOWS_EVIDENCE"
 
 # ---------------------------------------------------------------------------
 # EVIDENCE (secret-free)

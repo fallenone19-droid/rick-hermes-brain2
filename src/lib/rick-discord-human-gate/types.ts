@@ -51,6 +51,10 @@ export type DiscordHumanGate = {
   human_gate_channel_id: string | null;
   human_gate_channel_name: typeof HUMAN_GATE_CHANNEL_NAME;
   human_gate_channel_verified: boolean;
+  /** Explicit TEST_ONLY wall fields — required when scope is TEST_ONLY. */
+  non_production?: boolean;
+  merge_forbidden?: boolean;
+  authorizes_real_actions?: boolean;
   walls: {
     businessOperationsGate: "CLOSED";
     liveAuthorityDecisionD: "NOT_AUTHORIZED";

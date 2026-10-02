@@ -220,8 +220,20 @@ def validate_and_decide(
                 return False, reason, gate
 
     scope = str(gate.get("scope") or "")
-    if "TEST_ONLY" in scope or gate.get("merge_forbidden") is True:
-        # Record APPROVE/DENY/DETAILS only — never execute
+    if "TEST_ONLY" in scope:
+        # Fail closed: TEST_ONLY walls must be explicit — never invent safe defaults
+        for field in ("non_production", "merge_forbidden", "authorizes_real_actions"):
+            if field not in gate:
+                return False, "TEST_ONLY_FIELD_MISSING", gate
+            if gate.get(field) is None:
+                return False, "TEST_ONLY_FIELD_NULL", gate
+        if gate.get("non_production") is not True:
+            return False, "TEST_ONLY_WALLS_FAIL", gate
+        if gate.get("merge_forbidden") is not True:
+            return False, "TEST_ONLY_WALLS_FAIL", gate
+        if gate.get("authorizes_real_actions") is not False:
+            return False, "TEST_ONLY_AUTHORIZES_REAL_ACTIONS", gate
+    elif gate.get("merge_forbidden") is True:
         if gate.get("authorizes_real_actions") is True:
             return False, "TEST_ONLY_AUTHORIZES_REAL_ACTIONS", gate
 

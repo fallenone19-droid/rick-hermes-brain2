@@ -30,7 +30,8 @@
       ],
       "REQUIRED_REPAIR": "None on main \u2014 keep explicit JSON array literal for components",
       "REQUIRED_REGRESSION": "smoke asserts COMPONENTS_IS_ARRAY=YES / wire regex \"components\":\\[ ; Discord 400 on object shape",
-      "NOTES": "Past failure: PS5.1 ConvertTo-Json unwraps single-element arrays \u2192 components object \u2192 Discord 400."
+      "NOTES": "Past failure: PS5.1 ConvertTo-Json unwraps single-element arrays \u2192 components object \u2192 Discord 400.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-A02",
@@ -48,7 +49,8 @@
       ],
       "REQUIRED_REPAIR": "None on main \u2014 braced ${GateId}:ACTION + fail-closed CUSTOM_ID_GATE_ID_MISSING",
       "REQUIRED_REGRESSION": "assert body contains rick_hg:<gate>:APPROVE; unique custom_ids; FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION",
-      "NOTES": "Past: $GateId:APPROVE parsed as drive-scoped \u2192 empty \u2192 duplicate custom_id rick_hg: \u2192 Discord 50035."
+      "NOTES": "Past: $GateId:APPROVE parsed as drive-scoped \u2192 empty \u2192 duplicate custom_id rick_hg: \u2192 Discord 50035.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-A03",
@@ -65,7 +67,8 @@
       ],
       "REQUIRED_REPAIR": "None \u2014 uses ${Prefix}:${code}:${msg}",
       "REQUIRED_REGRESSION": "PS5.1 parse of Get-DiscordErrorPaths; no drive-scoped parse error",
-      "NOTES": "Diagnostic path builder previously used unbraced $code:."
+      "NOTES": "Diagnostic path builder previously used unbraced $code:.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-A04",
@@ -83,7 +86,8 @@
       "REQUIRED_REPAIR": "Serialize attach via Newtonsoft/manual JSON or -Depth + array wrappers; avoid pipeline unwrap of nested single-element arrays in gate JSON",
       "REQUIRED_REGRESSION": "Gate with single-element arrays (e.g. acceptance/tests) survives ConvertFrom-Json\u2192mutate\u2192ConvertTo-Json without type collapse; discord_message_id still attaches",
       "NOTES": "Smokes check attach markers but may miss PS5.1 array unwrap corrupting nested gate fields on MESSAGE_ID attach.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-A05",
@@ -98,7 +102,8 @@
       "REQUIRED_REPAIR": "Use ConvertTo-Json -InputObject @($errObj.errors) -Depth 12 -Compress for diagnostics",
       "REQUIRED_REGRESSION": "Single-error Discord API body still prints treeJson as array",
       "NOTES": "Diagnostic-only; not request body. Smokes typically ignore this path.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-A06",
@@ -115,7 +120,8 @@
       "REQUIRED_REPAIR": "Add static smoke that fails on unbraced \\$[A-Za-z_][A-Za-z0-9_]*:[A-Za-z] outside $env:/$script:/$global:",
       "REQUIRED_REGRESSION": "rg-based PS51 colon lint in packaging/slice-b smoke",
       "NOTES": "Known custom_id/diag sites fixed; no automated whole-class lint for future regressions.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B01",
@@ -134,7 +140,8 @@
       "REQUIRED_REPAIR": "Merge PR#401 quote fix on both twins; keep smoke on main",
       "REQUIRED_REGRESSION": "scripts/rick-discord-human-gate-plugin-yaml-smoke.ts (exists only on PR#401 branch today)",
       "NOTES": "CONFIRMED: origin/main still unquoted; PyYAML fails; Hermes never loads plugin \u2192 no ACK. PR#401 has quoted description but not merged.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B02",
@@ -150,7 +157,8 @@
       "REQUIRED_REPAIR": "Fail closed at register (raise/log HANDLER_API_MISSING) or emit durable marker file sync/activate can detect; do not pass silently",
       "REQUIRED_REGRESSION": "Mock ctx without register_platform_handler \u2192 visible FAIL; activate/version-verify refuses CURRENT",
       "NOTES": "Soft-fail means gateway appears healthy while DETAILS never ACKs.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B03",
@@ -167,7 +175,8 @@
       "REQUIRED_REPAIR": "Align Python ACK with component-safe deferUpdate (type 6) first, fallback deferReply; surface ACK failure instead of silent return",
       "REQUIRED_REGRESSION": "Component interaction ACK within 3s; INTERACTION_ACK_FAILED path emits followup/log",
       "NOTES": "Silent return on ACK failure \u2192 Discord 'interaction failed' with no Rick followup.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B04",
@@ -184,7 +193,8 @@
       "REQUIRED_REPAIR": "Port validateInteractionBindings claimed+expiry+channel_name checks into handler.py or call shared contract tests both sides",
       "REQUIRED_REGRESSION": "WRONG_HEAD / WRONG_COMPLETE_SHA / GATE_EXPIRED / CHANNEL_NAME_MISMATCH parity cases on Python handler",
       "NOTES": "Python only checks channel_id, message_id, gate_id, approver, coarse status.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B05",
@@ -199,7 +209,8 @@
       "REQUIRED_REPAIR": "Compose with existing listener or use bot.add_listener / tree interaction hook Hermes documents",
       "REQUIRED_REGRESSION": "Hermes core interaction + rick_hg handler both fire; non-rick custom_ids still handled by core",
       "NOTES": "Risk: overwriting Hermes core on_interaction if factory runs after core registration.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B06",
@@ -215,7 +226,8 @@
       "REQUIRED_REPAIR": "Unify defaulting: same env precedence; document that live ACK needs DISCORD_ALLOWED_USERS snowflake",
       "REQUIRED_REGRESSION": "Identical allowlist resolution fixtures for TS vs Python",
       "NOTES": "TS always injects MICHAEL defaults when RICK_* unset; Python drops MICHAEL defaults if DISCORD_ALLOWED_USERS alone is set.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-B07",
@@ -230,7 +242,8 @@
       "REQUIRED_REPAIR": "Change marker to INSTALLED_PENDING_GATEWAY_LOAD until activate/probe proves handler loaded; never claim REGISTERED_IN_RUNNING_GATEWAY at copy time",
       "REQUIRED_REGRESSION": "sync output must not claim HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH=YES without live probe",
       "NOTES": "Install-time advertising masks YAML/API load failures.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-C01",
@@ -249,7 +262,8 @@
       "REQUIRED_REPAIR": "Prove singleton via process inventory (hermes/python gateway PIDs) and/or lock/port ownership WITHOUT dumping secret CommandLine; fail closed if count!=1",
       "REQUIRED_REGRESSION": "Simulate two gateway processes \u2192 DUPLICATE_GATEWAY_DETECTED; status without instance line must NOT default to 1",
       "NOTES": "Logic: parse status for instances N; else if Hermes_Gateway task exists assume count=1. Defaults instanceCount=Expected(1) before parse. Two interpreters can both run gateway without detection.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-C02",
@@ -264,7 +278,8 @@
       "REQUIRED_REPAIR": "If status lacks instance count AND no trustworthy process census \u2192 AMBIGUOUS_GATEWAY_STATE (never invent 1)",
       "REQUIRED_REGRESSION": "Status text 'gateway: running' only \u2192 AMBIGUOUS_GATEWAY_STATE",
       "NOTES": "Current else-branch sets $instanceCount=1 after merely finding scheduled task.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-C03",
@@ -279,7 +294,8 @@
       "REQUIRED_REPAIR": "Windows evidence packet: process list hash (redacted), hermes gateway status raw redacted, scheduled task state, expected=1",
       "REQUIRED_REGRESSION": "activate -Simulate with count=2 blocked; live Windows proof attached to handoff",
       "NOTES": "What would prove singleton: exactly one OS process matching gateway entrypoint + status instances=1 + single Ready/Running Hermes_Gateway task, measured in same second.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-D01",
@@ -297,7 +313,8 @@
       ],
       "REQUIRED_REPAIR": "None \u2014 prefer staged .hermes/plugins then control-center/lib twin; archive includes both",
       "REQUIRED_REGRESSION": "packaging smoke: install from twin when .hermes/plugins absent from old bootstrapper",
-      "NOTES": "Past: old AppData rick-canonical-sync allowlist lacked .hermes/plugins."
+      "NOTES": "Past: old AppData rick-canonical-sync allowlist lacked .hermes/plugins.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-D02",
@@ -313,7 +330,8 @@
       ],
       "REQUIRED_REPAIR": "None on install dest \u2014 uses %LOCALAPPDATA%\\hermes\\plugins\\rick-human-gate-discord",
       "REQUIRED_REGRESSION": "Assert destination basename plugins under HermesHome not HermesHome\\.hermes\\plugins",
-      "NOTES": "No remaining code writes plugins under HermesHome\\.hermes\\plugins."
+      "NOTES": "No remaining code writes plugins under HermesHome\\.hermes\\plugins.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-D03",
@@ -329,7 +347,8 @@
       "REQUIRED_REPAIR": "Either add scripts/rick-discord-*.ps1 to archive allowlist OR keep twins mandatory with drift smoke",
       "REQUIRED_REGRESSION": "diff -q scripts/*.ps1 control-center/lib/*.ps1 for all discord tools; archive listing contains twin paths",
       "NOTES": "Chicken-egg intentional; residual risk if twin deleted or diverges.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-D04",
@@ -345,7 +364,8 @@
       ],
       "REQUIRED_REPAIR": "None",
       "REQUIRED_REGRESSION": "WINDOWS_*_INSTALLED markers + existence checks fail closed",
-      "NOTES": "Transport-proof + live-dispatch + activate required installs with marker validation."
+      "NOTES": "Transport-proof + live-dispatch + activate required installs with marker validation.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-E01",
@@ -361,7 +381,8 @@
       "REQUIRED_REPAIR": "Add gate: reject freeze/submit/human-gate mint when PR baseRefName != main (or explicit allowlist)",
       "REQUIRED_REGRESSION": "Fixture PR base!=main \u2192 FAIL PR_BASE_REF_NOT_MAIN",
       "NOTES": "No code enforces PR_BASE_REF=main.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-E02",
@@ -377,7 +398,8 @@
       "REQUIRED_REPAIR": "Parser rejecting duplicate active keys (OBJECTIVE, PR_NUMBER, FINAL_REMOTE_HEAD, COMPLETE_DIFF_SHA256, OPENAI_REVIEW_ID, DURABLE_GATE_ID) unless marked SUPERSEDED/STALE",
       "REQUIRED_REGRESSION": "Handoff with two active OBJECTIVE= lines \u2192 FAIL",
       "NOTES": "Policy in AGENTS.md only; no executable enforcement.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-E03",
@@ -394,7 +416,8 @@
       "REQUIRED_REPAIR": "After Supervisor APPROVE, pin BRANCH_UNCHANGED_AFTER_REVIEW and reject mint/dispatch if tip moves; refuse handoff mutation of COMPLETE_* binds",
       "REQUIRED_REGRESSION": "Commit after APPROVE \u2192 dispatch/human-gate mint blocked; smoke already covers artifact path only",
       "NOTES": "PARTIAL coverage via complete-artifact tip check at freeze time; missing post-Supervisor enforcement for run machinery.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-E04",
@@ -412,7 +435,8 @@
       "REQUIRED_REPAIR": "Minimal handoff lint script invoked from slice-b/packaging smoke",
       "REQUIRED_REGRESSION": "npm script smoke:rick-handoff-lint",
       "NOTES": "Whole class: process rules without mechanical enforcement.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-F01",
@@ -432,7 +456,8 @@
       ],
       "REQUIRED_REPAIR": "None",
       "REQUIRED_REGRESSION": "MISSING runtime gate blocks before Discord POST; atomic write; provenance markers",
-      "NOTES": "Past hole: Discord POST without runtime gate materialization."
+      "NOTES": "Past hole: Discord POST without runtime gate materialization.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-F02",
@@ -449,7 +474,8 @@
       "REQUIRED_REPAIR": "On ALREADY_PRESENT, re-run TEST_ONLY / production scope walls + provenance authenticity checks before POST",
       "REQUIRED_REGRESSION": "Existing runtime gate with TEST_ONLY scope but merge_forbidden=false \u2192 block; ALREADY_PRESENT still emits SOURCE_GATE_* markers",
       "NOTES": "First materialize validates TEST_ONLY; reuse path only bind-checks HEAD/diff/review/channel.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-F03",
@@ -466,7 +492,8 @@
       "REQUIRED_REPAIR": "Constrain env gate dir to known roots or require explicit allowlist signature; reject arbitrary paths",
       "REQUIRED_REGRESSION": "Env dir outside repo development roots \u2192 SOURCE_PROVENANCE_ALLOWLIST_REJECTED",
       "NOTES": "Provenance hole: env var widens allowlist without path-class checks.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-F04",
@@ -481,7 +508,8 @@
       ],
       "REQUIRED_REPAIR": "None for attach flow; harden JSON serialize separately (WC-A04)",
       "REQUIRED_REGRESSION": "MESSAGE_MAP_EXISTS_AFTER_DISPATCH=YES; LIVE_INTERACTION_READY=YES; attach fail \u2192 exit 3",
-      "NOTES": "Past: buttons posted without durable discord_message_id \u2192 GATE_MESSAGE_NOT_BOUND."
+      "NOTES": "Past: buttons posted without durable discord_message_id \u2192 GATE_MESSAGE_NOT_BOUND.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-F05",
@@ -496,7 +524,8 @@
       ],
       "REQUIRED_REPAIR": "None for first-write path",
       "REQUIRED_REGRESSION": "SOURCE_GATE_TEST_ONLY_WALLS_FAIL when non_production/merge_forbidden/authorizes_real_actions violated",
-      "NOTES": "First materialize path enforces TEST_ONLY walls."
+      "NOTES": "First materialize path enforces TEST_ONLY walls.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-F06",
@@ -511,7 +540,8 @@
       "REQUIRED_REPAIR": "Explicitly refuse merge execution hooks; assert merge_forbidden on APPROVE record path; never call merge tooling from handler",
       "REQUIRED_REGRESSION": "Handler APPROVE on TEST_ONLY gate records APPROVED_NOT_EXECUTED only; no subprocess/merge calls",
       "NOTES": "Python 'pass' on TEST_ONLY is comment-level; relies on no merge code existing in handler.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-F07",
@@ -524,7 +554,8 @@
       "ADJACENT_VARIANTS": [],
       "REQUIRED_REPAIR": "None",
       "REQUIRED_REGRESSION": "WINDOWS_RUNTIME_GATE_STORE_BULK_COPY=DISABLED marker",
-      "NOTES": "Unverified bulk copy removed; materialize deferred to pre-dispatch."
+      "NOTES": "Unverified bulk copy removed; materialize deferred to pre-dispatch.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-G01",
@@ -541,7 +572,8 @@
       "REQUIRED_REPAIR": "Merge/land PR#401 onto main",
       "REQUIRED_REGRESSION": "plugin-yaml smoke on main CI",
       "NOTES": "Explicit G confirmation: main still has the defect; PR#401 has the fix.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-G02",
@@ -557,7 +589,8 @@
       "REQUIRED_REPAIR": "Land smoke with PR#401",
       "REQUIRED_REGRESSION": "npm run smoke:rick-discord-human-gate-plugin-yaml",
       "NOTES": "Without smoke on main, YAML regression can return unnoticed.",
-      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455"
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
     },
     {
       "ID": "WC-X01",
@@ -572,7 +605,8 @@
       ],
       "REQUIRED_REPAIR": "None",
       "REQUIRED_REGRESSION": "N/A",
-      "NOTES": "String content ConvertTo-Json is safe; components path was the array unwrap bug."
+      "NOTES": "String content ConvertTo-Json is safe; components path was the array unwrap bug.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
     },
     {
       "ID": "WC-X02",
@@ -587,21 +621,92 @@
       ],
       "REQUIRED_REPAIR": "None on TS path",
       "REQUIRED_REGRESSION": "slice-b smoke INTERACTION_ACK_BEFORE_DURABLE_MUTATION",
-      "NOTES": "TS runtime proves ACK before durable mutation."
+      "NOTES": "TS runtime proves ACK before durable mutation.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-AUDIT-01",
+      "CLASS": "PREFLIGHT_ASSERTION_ALWAYS_TRUE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-slice-b-whole-system-preflight.ts",
+        "src/lib/rick-discord-human-gate/authority-walls.ts"
+      ],
+      "REQUIRED_REPAIR": "Replace must(..., true) tautologies with inspectAuthorityWalls/assertAuthorityWallsClosed against authoritative state; add negative fixtures",
+      "REQUIRED_REGRESSION": "DECISION_D_NEGATIVE_FAILS / AUTHORITY_EXPANSION_NEGATIVE_FAILS / TAUTOLOGICAL_PREFLIGHT_ASSERTIONS=0",
+      "NOTES": "Independent review: DECISION_D_NOT_AUTHORIZED and NO_AUTHORITY_EXPANSION were hard-coded true."
+    },
+    {
+      "ID": "WC-AUDIT-02",
+      "CLASS": "TEST_ONLY_WALL_MISSING_FIELD_FAIL_OPEN",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/test-only-walls.ts",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1",
+        ".hermes/plugins/rick-human-gate-discord/handler.py"
+      ],
+      "REQUIRED_REPAIR": "Fail closed on missing/null/unknown/wrong-type TEST_ONLY wall fields; never default non_production/merge_forbidden/authorizes_real_actions",
+      "REQUIRED_REGRESSION": "TEST_ONLY_NEG_* + SOURCE_GATE_MISSING_WALLS_REJECT + DEST_GATE_MISSING_WALLS_REJECT",
+      "NOTES": "PS and TS previously substituted true/true/false when fields absent."
+    },
+    {
+      "ID": "WC-AUDIT-03",
+      "CLASS": "GATEWAY_SINGLETON_STATUS_OVERWRITE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/gateway-singleton.ts",
+        "scripts/rick-discord-live-activate.ps1"
+      ],
+      "REQUIRED_REPAIR": "Keep STATUS_REPORTED_INSTANCE_COUNT / OS_PROCESS_CENSUS_COUNT / EXPECTED separate; compare on success path; census-only only under explicit fallback",
+      "REQUIRED_REGRESSION": "GATEWAY_MATRIX_* + GATEWAY_NO_STATUS_OVERWRITE; LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
+      "NOTES": "Activate previously overwrote absent status with census count."
+    },
+    {
+      "ID": "WC-AUDIT-04",
+      "CLASS": "AUDIT_ACCOUNTING_NOT_RECONCILED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        ".hermes/development/whole-class-audit/DEFECT_INVENTORY_c107c5e.json"
+      ],
+      "REQUIRED_REPAIR": "Emit DEFECTS_FOUND_TOTAL / FIXED_IN_PR402 / ALREADY_FIXED_BEFORE_PR402 / NOT_A_DEFECT_AFTER_INVESTIGATION / UNRESOLVED_DEFECTS that sum exactly",
+      "REQUIRED_REGRESSION": "AUDIT_ACCOUNTING_SUM preflight check",
+      "NOTES": "Prior report claimed DEFECTS_FOUND=35 FIXED=23 UNRESOLVED=0 without reconciled categories."
+    },
+    {
+      "ID": "WC-AUDIT-05",
+      "CLASS": "PASS_CLAIM_MUST_MATCH_REALITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-slice-b-whole-system-preflight.ts"
+      ],
+      "REQUIRED_REPAIR": "Separate STATIC_CONTRACT / DETERMINISTIC_BEHAVIORAL / LIVE_WINDOWS; refuse aggregate PASS when child UNKNOWN/NOT_PROVEN/hard-coded",
+      "REQUIRED_REGRESSION": "STATIC_CONTRACT_CHECKS + DETERMINISTIC_BEHAVIORAL_PREFLIGHT + LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
+      "NOTES": "Static regex was previously collapsed into live/handler registration PASS claims."
     }
   ],
-  "inventory_status": "FROZEN_POST_REPAIR",
+  "inventory_status": "AUDIT_OF_AUDIT_REPAIRED",
   "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
   "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
   "counts": {
     "FIXED_ON_MAIN": 12,
-    "REPAIRED_IN_WHOLE_CLASS_PR": 23
+    "REPAIRED_IN_WHOLE_CLASS_PR": 28
   },
   "open_defect_ids": [],
   "repaired_in_this_pr": [
     "WC-A04",
     "WC-A05",
     "WC-A06",
+    "WC-AUDIT-01",
+    "WC-AUDIT-02",
+    "WC-AUDIT-03",
+    "WC-AUDIT-04",
+    "WC-AUDIT-05",
     "WC-B01",
     "WC-B02",
     "WC-B03",
@@ -622,5 +727,12 @@
     "WC-F06",
     "WC-G01",
     "WC-G02"
-  ]
+  ],
+  "accounting": {
+    "DEFECTS_FOUND_TOTAL": 40,
+    "FIXED_IN_PR402": 28,
+    "ALREADY_FIXED_BEFORE_PR402": 12,
+    "NOT_A_DEFECT_AFTER_INVESTIGATION": 0,
+    "UNRESOLVED_DEFECTS": 0
+  }
 }

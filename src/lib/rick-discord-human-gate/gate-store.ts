@@ -95,6 +95,10 @@ export async function createDurableHumanGate(
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
 
+  const isTestOnly =
+    /TEST_ONLY/i.test(input.scope) ||
+    input.scope === "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE";
+
   const gate: DiscordHumanGate = {
     schemaVersion: 1,
     kind: DISCORD_HUMAN_GATE_SCHEMA,
@@ -128,6 +132,14 @@ export async function createDurableHumanGate(
     human_gate_channel_id: binding.human_gate_channel_id,
     human_gate_channel_name: HUMAN_GATE_CHANNEL_NAME,
     human_gate_channel_verified: binding.human_gate_channel_verified,
+    // TEST_ONLY gates must carry explicit wall fields — never omit (fail-open).
+    ...(isTestOnly
+      ? {
+          non_production: true as const,
+          merge_forbidden: true as const,
+          authorizes_real_actions: false as const,
+        }
+      : {}),
     walls: {
       businessOperationsGate: "CLOSED",
       liveAuthorityDecisionD: "NOT_AUTHORIZED",

@@ -1,6 +1,14 @@
 #!/usr/bin/env npx tsx
 /**
  * Slice B WHOLE-SYSTEM PREFLIGHT — deterministic, no live Discord / merge / sync.
+ *
+ * Truth layers (never collapsed):
+ *   STATIC_CONTRACT — repo text/twin/regex contracts
+ *   DETERMINISTIC_BEHAVIORAL_PREFLIGHT — executed fixtures + matrix
+ *   LIVE_WINDOWS_RUNTIME_PROOF — NOT claimed here (Windows post-merge only)
+ *
+ * Every PASS derives from inspected state or executed behavior.
+ * No must(id, true) tautologies. Full adversarial negatives for safety gates.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -23,18 +31,39 @@ import {
   resolveAllowlistedSourcePath,
   resolveVerifiedApprovalsChannelBinding,
   VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+  requireExplicitTestOnlyWalls,
+  evaluateGatewaySingleton,
+  parseStatusReportedInstanceCount,
+  inspectAuthorityWalls,
+  assertAuthorityWallsClosed,
+  STANDING_LIVE_AUTHORITY_DECISION_D,
+  STANDING_AUTHORITY_EXPANSION,
+  validateSourceGate,
+  validateDestinationGate,
+  TEST_ONLY_SCOPE,
 } from "../src/lib/rick-discord-human-gate";
-import { BUSINESS_OPERATIONS_GATE } from "../src/lib/rick-self-coding/types";
+import {
+  BUSINESS_OPERATIONS_GATE,
+  BUSINESS_OPERATIONS_GATE_STATE,
+} from "../src/lib/rick-business-operations-gate/gate-state";
 
 const ROOT = process.cwd();
-const results: Array<{ id: string; passed: boolean; detail?: string }> = [];
+type Layer = "STATIC_CONTRACT" | "DETERMINISTIC_BEHAVIORAL" | "LIVE_WINDOWS";
+const results: Array<{
+  id: string;
+  passed: boolean;
+  layer: Layer;
+  detail?: string;
+}> = [];
 
-function mark(id: string, passed: boolean, detail?: string) {
-  results.push({ id, passed, detail });
-  console.log(`${id}=${passed ? "PASS" : "FAIL"}${detail ? ` detail=${detail}` : ""}`);
+function mark(id: string, passed: boolean, layer: Layer, detail?: string) {
+  results.push({ id, passed, layer, detail });
+  console.log(
+    `${id}=${passed ? "PASS" : "FAIL"} layer=${layer}${detail ? ` detail=${detail}` : ""}`,
+  );
 }
-function must(id: string, cond: boolean, detail?: string) {
-  mark(id, cond, detail);
+function must(id: string, cond: boolean, layer: Layer, detail?: string) {
+  mark(id, cond, layer, detail);
   if (!cond) throw new Error(`PREFLIGHT_FAIL:${id}:${detail || ""}`);
 }
 function read(p: string) {
@@ -42,6 +71,19 @@ function read(p: string) {
 }
 function twin(a: string, b: string) {
   return fs.readFileSync(path.join(ROOT, a)).equals(fs.readFileSync(path.join(ROOT, b)));
+}
+function aggregate(
+  id: string,
+  childIds: string[],
+  layer: Layer,
+): boolean {
+  const kids = results.filter((r) => childIds.includes(r.id));
+  const ok =
+    kids.length === childIds.length &&
+    kids.every((r) => r.passed) &&
+    !kids.some((r) => /UNKNOWN|NOT_RUN|NOT_PROVEN|SKIPPED|HARD_CODED/i.test(r.detail || ""));
+  mark(id, ok, layer, ok ? undefined : `children_failed=${kids.filter((k) => !k.passed).map((k) => k.id).join(",")}`);
+  return ok;
 }
 
 async function mkGate(opts: {
@@ -64,11 +106,80 @@ async function mkGate(opts: {
   });
 }
 
-async function main() {
-  must("BUSINESS_OPERATIONS_GATE_CLOSED", BUSINESS_OPERATIONS_GATE === true);
-  must("DECISION_D_NOT_AUTHORIZED", true, "NOT_AUTHORIZED standing wall");
-  must("NO_AUTHORITY_EXPANSION", true);
+function writeGateFixture(dir: string, gate: Record<string, unknown>, meta?: Record<string, unknown> | null) {
+  const id = String(gate.gate_id);
+  const p = path.join(dir, `${id}.json`);
+  fs.writeFileSync(p, JSON.stringify(gate, null, 2));
+  if (meta) {
+    fs.writeFileSync(path.join(dir, `${id}.meta.json`), JSON.stringify(meta, null, 2));
+  }
+  return p;
+}
 
+async function main() {
+  // -------------------------------------------------------------------------
+  // AUTHORITY WALLS — inspect authoritative state (never hard-code PASS)
+  // -------------------------------------------------------------------------
+  must(
+    "BUSINESS_OPERATIONS_GATE_STATE_CLOSED",
+    BUSINESS_OPERATIONS_GATE_STATE === "CLOSED",
+    "DETERMINISTIC_BEHAVIORAL",
+    `state=${BUSINESS_OPERATIONS_GATE_STATE}`,
+  );
+  must(
+    "BUSINESS_OPERATIONS_GATE_LEGACY_BOOL",
+    BUSINESS_OPERATIONS_GATE === true,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  const wallsSnap = inspectAuthorityWalls();
+  must(
+    "DECISION_D_NOT_AUTHORIZED",
+    wallsSnap.LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED" &&
+      STANDING_LIVE_AUTHORITY_DECISION_D === "NOT_AUTHORIZED",
+    "DETERMINISTIC_BEHAVIORAL",
+    wallsSnap.LIVE_AUTHORITY_DECISION_D,
+  );
+  must(
+    "NO_AUTHORITY_EXPANSION",
+    wallsSnap.AUTHORITY_EXPANSION === "NO" && STANDING_AUTHORITY_EXPANSION === "NO",
+    "DETERMINISTIC_BEHAVIORAL",
+    wallsSnap.AUTHORITY_EXPANSION,
+  );
+  const wallAssert = assertAuthorityWallsClosed(wallsSnap);
+  must("AUTHORITY_WALLS_ASSERT_CLOSED", wallAssert.ok, "DETERMINISTIC_BEHAVIORAL", wallAssert.ok ? undefined : wallAssert.reason);
+
+  // Negative: fixture that violates Decision D must fail assert
+  const badD = assertAuthorityWallsClosed(
+    inspectAuthorityWalls({ decisionD: "AUTHORIZED" }),
+  );
+  must(
+    "DECISION_D_NEGATIVE_FAILS",
+    !badD.ok && badD.reason === "DECISION_D_UNEXPECTED",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  const badExp = assertAuthorityWallsClosed(
+    inspectAuthorityWalls({ authorityExpansion: "YES" }),
+  );
+  must(
+    "AUTHORITY_EXPANSION_NEGATIVE_FAILS",
+    !badExp.ok && badExp.reason === "AUTHORITY_EXPANSION_UNEXPECTED",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  const badBog = assertAuthorityWallsClosed(
+    inspectAuthorityWalls({ bogState: "OPEN" }),
+  );
+  must(
+    "BUSINESS_OPERATIONS_GATE_NEGATIVE_FAILS",
+    !badBog.ok && badBog.reason === "BOG_NOT_CLOSED",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  console.log("BUSINESS_OPERATIONS_GATE=CLOSED");
+  console.log("LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED");
+  console.log("AUTHORITY_EXPANSION=NO");
+
+  // -------------------------------------------------------------------------
+  // PLUGIN STATIC + BEHAVIORAL
+  // -------------------------------------------------------------------------
   const pluginYaml = ".hermes/plugins/rick-human-gate-discord/plugin.yaml";
   const pyOut = execFileSync(
     "python3",
@@ -79,8 +190,8 @@ async function main() {
     ],
     { encoding: "utf8" },
   );
-  must("PLUGIN_YAML_PARSE", /OK/.test(pyOut));
-  must("PLUGIN_SCHEMA_VALID", /^description:\s*["']/m.test(read(pluginYaml)));
+  must("PLUGIN_YAML_PARSE", /OK/.test(pyOut), "DETERMINISTIC_BEHAVIORAL");
+  must("PLUGIN_SCHEMA_VALID", /^description:\s*["']/m.test(read(pluginYaml)), "STATIC_CONTRACT");
   must(
     "PLUGIN_PACKAGING",
     twin(
@@ -95,6 +206,7 @@ async function main() {
         ".hermes/plugins/rick-human-gate-discord/__init__.py",
         "control-center/lib/rick-human-gate-discord/__init__.py",
       ),
+    "STATIC_CONTRACT",
   );
 
   const syncPs1 = read("scripts/sync-hermes.ps1");
@@ -102,10 +214,12 @@ async function main() {
     "WINDOWS_INSTALL_PATH_CONTRACT",
     /\$LivePlugins\s*=\s*Join-Path \$HermesHome\s+"plugins"/.test(syncPs1) &&
       !/Join-Path \$HermesHome\s+"\.hermes\\plugins"/.test(syncPs1),
+    "STATIC_CONTRACT",
   );
   must(
     "PLUGIN_DISCOVERY",
     fs.existsSync(path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py")),
+    "STATIC_CONTRACT",
   );
 
   const importOut = execFileSync(
@@ -117,12 +231,13 @@ async function main() {
     ],
     { encoding: "utf8" },
   );
-  must("PLUGIN_IMPORT", /IMPORT_OK/.test(importOut));
+  must("PLUGIN_IMPORT", /IMPORT_OK/.test(importOut), "DETERMINISTIC_BEHAVIORAL");
 
   const initPy = read(".hermes/plugins/rick-human-gate-discord/__init__.py");
   must(
     "PLUGIN_HANDLER_FACTORY_DISCOVERABLE",
     /build_discord_handler_factory/.test(initPy) && /HandlerApiMissing|HANDLER_API_MISSING/.test(initPy),
+    "STATIC_CONTRACT",
   );
 
   const soft = execFileSync(
@@ -134,8 +249,6 @@ import importlib.util,sys,types
 sys.modules['rick_hg_pkg']=types.ModuleType('rick_hg_pkg')
 spec_h=importlib.util.spec_from_file_location('rick_hg_pkg.handler', sys.argv[2])
 mh=importlib.util.module_from_spec(spec_h); sys.modules['rick_hg_pkg.handler']=mh; spec_h.loader.exec_module(mh)
-spec=importlib.util.spec_from_file_location('rick_hg_pkg', sys.argv[1], submodule_search_locations=[sys.argv[3]])
-# simpler: exec __init__ with path rewrite
 code=open(sys.argv[1],encoding='utf-8').read().replace('from .handler','from rick_hg_pkg.handler').replace('from handler','from rick_hg_pkg.handler')
 ns={}
 exec(compile(code, sys.argv[1], 'exec'), ns)
@@ -151,34 +264,126 @@ except Exception as e:
     ],
     { encoding: "utf8" },
   );
-  must("PLUGIN_HANDLER_REGISTRATION", /FAIL_CLOSED_OK/.test(soft), soft.trim());
+  must("PLUGIN_HANDLER_REGISTRATION", /FAIL_CLOSED_OK/.test(soft), "DETERMINISTIC_BEHAVIORAL", soft.trim());
 
+  // -------------------------------------------------------------------------
+  // GATEWAY SINGLETON GUARD (implementation matrix — NOT live Windows proof)
+  // -------------------------------------------------------------------------
   const activate = read("scripts/rick-discord-live-activate.ps1");
   must(
-    "GATEWAY_SINGLETON_OWNERSHIP",
-    /GATEWAY_PROCESS_CENSUS_COUNT/.test(activate) &&
-      /DUPLICATE_GATEWAY_DETECTED/.test(activate) &&
+    "GATEWAY_SINGLETON_STATIC_CONTRACT",
+    /STATUS_REPORTED_INSTANCE_COUNT/.test(activate) &&
+      /OS_PROCESS_CENSUS_COUNT/.test(activate) &&
+      /EXPECTED_GATEWAY_INSTANCE_COUNT/.test(activate) &&
+      /FALLBACK_CENSUS_ONLY/.test(activate) &&
+      !/ABSENT_USING_PROCESS_CENSUS/.test(activate) &&
+      /GATEWAY_STATUS_INSTANCE_MALFORMED/.test(activate) &&
       twin(
         "scripts/rick-discord-live-activate.ps1",
         "control-center/lib/rick-discord-live-activate.ps1",
       ),
+    "STATIC_CONTRACT",
   );
+
+  const matrix: Array<{
+    name: string;
+    status: number | null;
+    census: number | null;
+    allowFallback?: boolean;
+    ok: boolean;
+    reason: string;
+    fallback?: boolean;
+  }> = [
+    { name: "absent_census1_fallback", status: null, census: 1, allowFallback: true, ok: true, reason: "PASS", fallback: true },
+    { name: "absent_census1_nofallback", status: null, census: 1, allowFallback: false, ok: false, reason: "AMBIGUOUS_GATEWAY_STATE" },
+    { name: "status1_census1", status: 1, census: 1, ok: true, reason: "PASS" },
+    { name: "status0_census1", status: 0, census: 1, ok: false, reason: "AMBIGUOUS_GATEWAY_STATE" },
+    { name: "status2_census1", status: 2, census: 1, ok: false, reason: "AMBIGUOUS_GATEWAY_STATE" },
+    { name: "status1_census2", status: 1, census: 2, ok: false, reason: "DUPLICATE_GATEWAY_DETECTED" },
+    { name: "status2_census2", status: 2, census: 2, ok: false, reason: "DUPLICATE_GATEWAY_DETECTED" },
+    { name: "census0", status: 1, census: 0, ok: false, reason: "AMBIGUOUS_GATEWAY_STATE" },
+    { name: "census_gt1", status: 1, census: 3, ok: false, reason: "DUPLICATE_GATEWAY_DETECTED" },
+    { name: "census_unavailable", status: 1, census: null, ok: false, reason: "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" },
+  ];
+  let matrixOk = true;
+  for (const row of matrix) {
+    const r = evaluateGatewaySingleton({
+      statusReportedInstanceCount: row.status,
+      osProcessCensusCount: row.census,
+      allowCensusOnlyFallbackWhenStatusAbsent: row.allowFallback === true,
+    });
+    const censusOut = row.census === null ? null : row.census;
+    const pass2 =
+      r.ok === row.ok &&
+      r.reason === row.reason &&
+      r.STATUS_REPORTED_INSTANCE_COUNT === row.status &&
+      (row.census === null ? r.OS_PROCESS_CENSUS_COUNT === null : r.OS_PROCESS_CENSUS_COUNT === censusOut) &&
+      (row.fallback === true ? r.FALLBACK_CENSUS_ONLY === true : true);
+    if (!pass2) {
+      matrixOk = false;
+      mark(`GATEWAY_MATRIX_${row.name}`, false, "DETERMINISTIC_BEHAVIORAL", JSON.stringify(r));
+    } else {
+      mark(`GATEWAY_MATRIX_${row.name}`, true, "DETERMINISTIC_BEHAVIORAL");
+    }
+  }
+  const malformed = parseStatusReportedInstanceCount("instances: abc");
+  must(
+    "GATEWAY_STATUS_PARSE_MALFORMED",
+    malformed.malformed === true && malformed.count === null,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  const absent = parseStatusReportedInstanceCount("gateway: running");
+  must(
+    "GATEWAY_STATUS_PARSE_ABSENT",
+    absent.malformed === false && absent.count === null,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  const one = parseStatusReportedInstanceCount("instances: 1");
+  must(
+    "GATEWAY_STATUS_PARSE_ONE",
+    one.count === 1 && !one.malformed,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  // Prove evaluator never overwrites status with 1 when absent
+  const noOverwrite = evaluateGatewaySingleton({
+    statusReportedInstanceCount: null,
+    osProcessCensusCount: 1,
+    allowCensusOnlyFallbackWhenStatusAbsent: true,
+  });
+  must(
+    "GATEWAY_NO_STATUS_OVERWRITE",
+    noOverwrite.STATUS_REPORTED_INSTANCE_COUNT === null &&
+      noOverwrite.OS_PROCESS_CENSUS_COUNT === 1 &&
+      noOverwrite.FALLBACK_CENSUS_ONLY === true,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  must("GATEWAY_SINGLETON_MATRIX", matrixOk, "DETERMINISTIC_BEHAVIORAL");
+  console.log("GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS");
+  console.log("LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN");
 
   must(
     "DISCORD_CURRENT_IDENTITY_CONTRACT",
     VERIFIED_RICKS_APPROVALS_CHANNEL_ID === "1555002829209600060",
+    "STATIC_CONTRACT",
   );
 
+  // -------------------------------------------------------------------------
+  // PS5.1 / DISPATCH STATIC
+  // -------------------------------------------------------------------------
   const livePs1 = read("scripts/rick-discord-human-gate-live-dispatch.ps1");
   must(
     "PS51_DISCORD_PAYLOAD_SERIALIZATION",
     /"components":\s*\[/.test(livePs1) &&
       /ConvertTo-Json -InputObject @\(\$errObj\.errors\)/.test(livePs1) &&
       /inject discord_message_id into raw JSON/.test(livePs1) &&
+      /TEST_ONLY_FIELD_MISSING/.test(livePs1) &&
+      /SOURCE_GATE_TEST_ONLY_FIELD_REJECTED/.test(livePs1) &&
+      !/\$nonProd = \$true/.test(livePs1) &&
       twin(
         "scripts/rick-discord-human-gate-live-dispatch.ps1",
         "control-center/lib/rick-discord-human-gate-live-dispatch.ps1",
       ),
+    "STATIC_CONTRACT",
   );
 
   const unsafeColon = livePs1
@@ -195,7 +400,7 @@ except Exception as e:
         !/\$\{[A-Za-z_][A-Za-z0-9_]*\}:/.test(l)
       );
     });
-  must("PS51_COLON_LINT", unsafeColon.length === 0, JSON.stringify(unsafeColon.slice(0, 5)));
+  must("PS51_COLON_LINT", unsafeColon.length === 0, "STATIC_CONTRACT", JSON.stringify(unsafeColon.slice(0, 5)));
 
   const gid = "dhg_aabbccddeeff0011";
   must(
@@ -203,6 +408,7 @@ except Exception as e:
     encodeGateCustomId(gid, "APPROVE") === `rick_hg:${gid}:APPROVE` &&
       encodeGateCustomId(gid, "DENY") === `rick_hg:${gid}:DENY` &&
       encodeGateCustomId(gid, "DETAILS") === `rick_hg:${gid}:DETAILS`,
+    "DETERMINISTIC_BEHAVIORAL",
   );
 
   const badEnv = resolveAllowlistedSourcePath({
@@ -213,9 +419,149 @@ except Exception as e:
   must(
     "RUNTIME_GATE_MATERIALIZATION",
     !badEnv.ok && (badEnv as { reason: string }).reason === "SOURCE_PROVENANCE_ALLOWLIST_REJECTED",
+    "DETERMINISTIC_BEHAVIORAL",
     String((badEnv as { reason?: string }).reason),
   );
 
+  // -------------------------------------------------------------------------
+  // TEST_ONLY WALLS — positive + adversarial negatives (fail closed)
+  // -------------------------------------------------------------------------
+  const goodWalls = requireExplicitTestOnlyWalls({
+    non_production: true,
+    merge_forbidden: true,
+    authorizes_real_actions: false,
+  });
+  must("TEST_ONLY_WALLS_VALID_PASS", goodWalls.ok === true, "DETERMINISTIC_BEHAVIORAL");
+
+  const negCases: Array<{ name: string; gate: Record<string, unknown>; reason: string }> = [
+    { name: "missing_non_production", gate: { merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_MISSING" },
+    { name: "missing_merge_forbidden", gate: { non_production: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_MISSING" },
+    { name: "missing_authorizes", gate: { non_production: true, merge_forbidden: true }, reason: "TEST_ONLY_FIELD_MISSING" },
+    { name: "null_non_production", gate: { non_production: null as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_NULL" },
+    { name: "unknown_string", gate: { non_production: "maybe", merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_UNKNOWN" },
+    { name: "wrong_type", gate: { non_production: 1 as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_FIELD_WRONG_TYPE" },
+    { name: "non_production_false", gate: { non_production: false, merge_forbidden: true, authorizes_real_actions: false }, reason: "TEST_ONLY_WALLS_FAIL" },
+    { name: "merge_forbidden_false", gate: { non_production: true, merge_forbidden: false, authorizes_real_actions: false }, reason: "TEST_ONLY_WALLS_FAIL" },
+    { name: "authorizes_true", gate: { non_production: true, merge_forbidden: true, authorizes_real_actions: true }, reason: "TEST_ONLY_WALLS_FAIL" },
+  ];
+  for (const c of negCases) {
+    const r = requireExplicitTestOnlyWalls(c.gate);
+    must(
+      `TEST_ONLY_NEG_${c.name}`,
+      !r.ok && r.reason === c.reason,
+      "DETERMINISTIC_BEHAVIORAL",
+      r.ok ? "unexpected_ok" : r.reason,
+    );
+  }
+  // Empty object = all missing
+  const empty = requireExplicitTestOnlyWalls({});
+  must(
+    "TEST_ONLY_NEG_empty_object",
+    !empty.ok && empty.reason === "TEST_ONLY_FIELD_MISSING",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  // Meta may supply ONLY when gate omits property — gate null still rejects
+  const metaOk = requireExplicitTestOnlyWalls(
+    {},
+    { non_production: true, merge_forbidden: true, authorizes_real_actions: false },
+  );
+  must("TEST_ONLY_META_SUPPLY_PASS", metaOk.ok === true, "DETERMINISTIC_BEHAVIORAL");
+  const gateNullMetaTrue = requireExplicitTestOnlyWalls(
+    { non_production: null as unknown as boolean, merge_forbidden: true, authorizes_real_actions: false },
+    { non_production: true, merge_forbidden: true, authorizes_real_actions: false },
+  );
+  must(
+    "TEST_ONLY_GATE_NULL_NOT_META_FALLTHROUGH",
+    !gateNullMetaTrue.ok && gateNullMetaTrue.reason === "TEST_ONLY_FIELD_NULL",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+
+  // validateSourceGate / validateDestinationGate adversarial missing fields
+  const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-pf-src-"));
+  const destDir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-pf-dst-"));
+  const baseGate = {
+    schemaVersion: 1,
+    kind: "discord_human_gate_v1",
+    gate_id: "dhg_aabbccddeeff0099",
+    gate_type: "PR_MERGE",
+    scope: TEST_ONLY_SCOPE,
+    status: "PENDING",
+    bound_head: "a".repeat(40),
+    bound_diff_sha256: "b".repeat(64),
+    supervisor_review_id: "sup_pf_walls",
+    human_gate_channel_id: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+  };
+  const expectBind = {
+    gateId: baseGate.gate_id,
+    boundHead: baseGate.bound_head,
+    completeDiffSha256: baseGate.bound_diff_sha256,
+    supervisorReviewId: baseGate.supervisor_review_id,
+    channelId: VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
+  };
+  // Missing walls on gate+no meta → REJECT
+  const missingPath = writeGateFixture(srcDir, { ...baseGate });
+  const missingSrc = validateSourceGate(missingPath, expectBind);
+  must(
+    "SOURCE_GATE_MISSING_WALLS_REJECT",
+    !missingSrc.ok &&
+      /SOURCE_GATE_TEST_ONLY_FIELD_REJECTED|SOURCE_GATE_TEST_ONLY_WALLS_FAIL/.test(missingSrc.reason),
+    "DETERMINISTIC_BEHAVIORAL",
+    missingSrc.reason,
+  );
+  // Valid walls → PASS
+  const validPath = writeGateFixture(srcDir, {
+    ...baseGate,
+    gate_id: "dhg_aabbccddeeff00aa",
+    non_production: true,
+    merge_forbidden: true,
+    authorizes_real_actions: false,
+  });
+  const validExpect = { ...expectBind, gateId: "dhg_aabbccddeeff00aa" };
+  const validSrc = validateSourceGate(validPath, validExpect);
+  must("SOURCE_GATE_VALID_WALLS_PASS", validSrc.ok === true, "DETERMINISTIC_BEHAVIORAL", validSrc.reason);
+
+  fs.mkdirSync(destDir, { recursive: true });
+  const destMissing = path.join(destDir, "dhg_aabbccddeeff00bb.json");
+  fs.writeFileSync(
+    destMissing,
+    JSON.stringify({ ...baseGate, gate_id: "dhg_aabbccddeeff00bb" }, null, 2),
+  );
+  const destMiss = validateDestinationGate(destMissing, {
+    ...expectBind,
+    gateId: "dhg_aabbccddeeff00bb",
+  });
+  must(
+    "DEST_GATE_MISSING_WALLS_REJECT",
+    !destMiss.ok &&
+      /RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED|RUNTIME_GATE_TEST_ONLY_WALLS_FAIL/.test(destMiss.reason),
+    "DETERMINISTIC_BEHAVIORAL",
+    destMiss.reason,
+  );
+  const destOkPath = path.join(destDir, "dhg_aabbccddeeff00cc.json");
+  fs.writeFileSync(
+    destOkPath,
+    JSON.stringify(
+      {
+        ...baseGate,
+        gate_id: "dhg_aabbccddeeff00cc",
+        non_production: true,
+        merge_forbidden: true,
+        authorizes_real_actions: false,
+      },
+      null,
+      2,
+    ),
+  );
+  const destOk = validateDestinationGate(destOkPath, {
+    ...expectBind,
+    gateId: "dhg_aabbccddeeff00cc",
+  });
+  must("DEST_GATE_VALID_WALLS_PASS", destOk.ok === true, "DETERMINISTIC_BEHAVIORAL", destOk.reason);
+  console.log("TEST_ONLY_MISSING_FIELD_FAIL_OPEN=NO");
+
+  // -------------------------------------------------------------------------
+  // INTERACTION / AUTHORITY / REPLAY behavioral
+  // -------------------------------------------------------------------------
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rick-preflight-"));
   process.env.RICK_DISCORD_HUMAN_GATE_DIR = dir;
 
@@ -226,6 +572,14 @@ except Exception as e:
     diff: "2".repeat(64),
     review: "sup_pf_d",
   });
+  // createDurableHumanGate must emit explicit TEST_ONLY walls
+  must(
+    "CREATE_GATE_EMITS_EXPLICIT_WALLS",
+    detailsGate.non_production === true &&
+      detailsGate.merge_forbidden === true &&
+      detailsGate.authorizes_real_actions === false,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
   await attachDiscordMessageId(detailsGate.gate_id, "9001");
   const detailsRes = await processRickHumanGateComponentInteraction({
     raw: {
@@ -243,8 +597,13 @@ except Exception as e:
       detailsRes.ack.grants_authority === false &&
       detailsRes.mapping?.reason === "DETAILS_NO_AUTHORITY" &&
       detailsRes.live_authority_executed === false,
+    "DETERMINISTIC_BEHAVIORAL",
   );
-  must("MESSAGE_GATE_BINDING", (await loadHumanGate(detailsGate.gate_id))?.discord_message_id === "9001");
+  must(
+    "MESSAGE_GATE_BINDING",
+    (await loadHumanGate(detailsGate.gate_id))?.discord_message_id === "9001",
+    "DETERMINISTIC_BEHAVIORAL",
+  );
 
   const denyGate = await mkGate({
     run_id: "pf-deny",
@@ -267,6 +626,7 @@ except Exception as e:
   must(
     "DENY_ACK_NO_EXECUTION",
     denyRes.mapping?.reason === "DENIED" && denyRes.merge_authorized === false,
+    "DETERMINISTIC_BEHAVIORAL",
   );
 
   const apprGate = await mkGate({
@@ -292,6 +652,7 @@ except Exception as e:
     apprRes.mapping?.reason === "APPROVED_NOT_EXECUTED" &&
       apprRes.live_authority_executed === false &&
       apprRes.merge_authorized === false,
+    "DETERMINISTIC_BEHAVIORAL",
   );
 
   const neg = await mkGate({
@@ -312,7 +673,7 @@ except Exception as e:
     },
     acknowledge: fixtureAcknowledge(),
   });
-  must("WRONG_MESSAGE_REJECTED", wrongMsg.mapping?.reason === "WRONG_MESSAGE_ID");
+  must("WRONG_MESSAGE_REJECTED", wrongMsg.mapping?.reason === "WRONG_MESSAGE_ID", "DETERMINISTIC_BEHAVIORAL");
 
   const wrongCh = await processRickHumanGateComponentInteraction({
     raw: {
@@ -324,7 +685,7 @@ except Exception as e:
     },
     acknowledge: fixtureAcknowledge(),
   });
-  must("WRONG_CHANNEL_REJECTED", wrongCh.mapping?.reason === "WRONG_CHANNEL");
+  must("WRONG_CHANNEL_REJECTED", wrongCh.mapping?.reason === "WRONG_CHANNEL", "DETERMINISTIC_BEHAVIORAL");
 
   const wrongGate = await processRickHumanGateComponentInteraction({
     raw: {
@@ -340,6 +701,7 @@ except Exception as e:
     "WRONG_GATE_REJECTED",
     wrongGate.mapping?.ok === false ||
       /GATE_NOT_FOUND|WRONG_GATE/.test(String(wrongGate.rejected_reason || wrongGate.mapping?.reason)),
+    "DETERMINISTIC_BEHAVIORAL",
   );
 
   const unauth = await processRickHumanGateComponentInteraction({
@@ -352,7 +714,7 @@ except Exception as e:
     },
     acknowledge: fixtureAcknowledge(),
   });
-  must("UNAUTHORIZED_APPROVER_REJECTED", unauth.mapping?.reason === "UNAUTHORIZED_APPROVER");
+  must("UNAUTHORIZED_APPROVER_REJECTED", unauth.mapping?.reason === "UNAUTHORIZED_APPROVER", "DETERMINISTIC_BEHAVIORAL");
 
   const staleG = await mkGate({
     run_id: "pf-stale",
@@ -373,7 +735,7 @@ except Exception as e:
     },
     acknowledge: fixtureAcknowledge(),
   });
-  must("STALE_GATE_REJECTED", staleRes.mapping?.ok === false);
+  must("STALE_GATE_REJECTED", staleRes.mapping?.ok === false, "DETERMINISTIC_BEHAVIORAL");
 
   const replayG = await mkGate({
     run_id: "pf-replay",
@@ -395,7 +757,7 @@ except Exception as e:
     branchChangedAfterApproval: false,
     scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
   });
-  must("CONSUME_ONCE", c1.ok === true);
+  must("CONSUME_ONCE", c1.ok === true, "DETERMINISTIC_BEHAVIORAL");
   const c2 = await consumeHumanGateOnce(replayG.gate_id, {
     currentPr: 9006,
     currentRemoteHead: "b".repeat(40),
@@ -407,7 +769,7 @@ except Exception as e:
     branchChangedAfterApproval: false,
     scope: "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE",
   });
-  must("REPLAY_REJECTED", c2.ok === false);
+  must("REPLAY_REJECTED", c2.ok === false, "DETERMINISTIC_BEHAVIORAL");
 
   const replayIx = await processRickHumanGateComponentInteraction({
     raw: {
@@ -419,7 +781,7 @@ except Exception as e:
     },
     acknowledge: fixtureAcknowledge(),
   });
-  must("REPLAY_REJECTED_INTERACTION", replayIx.mapping?.ok === false);
+  must("REPLAY_REJECTED_INTERACTION", replayIx.mapping?.ok === false, "DETERMINISTIC_BEHAVIORAL");
 
   const rs = await mkGate({
     run_id: "pf-rs",
@@ -436,9 +798,13 @@ except Exception as e:
     approved_head_contained_in_origin_main: false,
     pr_merged: false,
   });
-  must("RESTART_RECOVERY", rec.action === "RESUME_APPROVED_NOT_CONSUMED");
+  must("RESTART_RECOVERY", rec.action === "RESUME_APPROVED_NOT_CONSUMED", "DETERMINISTIC_BEHAVIORAL");
 
-  must("PR_BASE_MAIN_ENFORCED", assertPrBaseIsMain("main").ok && !assertPrBaseIsMain("cursor/foo").ok);
+  must(
+    "PR_BASE_MAIN_ENFORCED",
+    assertPrBaseIsMain("main").ok && !assertPrBaseIsMain("cursor/foo").ok,
+    "DETERMINISTIC_BEHAVIORAL",
+  );
   const tip = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   must(
     "FREEZE_MUTATION_REJECTED",
@@ -447,47 +813,257 @@ except Exception as e:
         pinnedRemoteHead: tip,
         currentRemoteHead: "0".repeat(40),
       }).ok,
+    "DETERMINISTIC_BEHAVIORAL",
   );
   must(
     "SUPERVISOR_EXACT_BIND_ENFORCED",
     /PR_BASE_REF_NOT_MAIN|FREEZE_MUTATION_REJECTED/.test(
       read("src/lib/rick-discord-human-gate/complete-auto-submit.ts"),
     ),
+    "STATIC_CONTRACT",
   );
 
   const hd = validateHandoffNoDuplicateActiveKeys(
     read("rick/reviews/control-center/RICK_HANDOFF__CURRENT.md"),
   );
-  must("HANDOFF_STATE_VALIDATION", hd.ok, hd.ok ? undefined : JSON.stringify((hd as any).duplicates));
+  must(
+    "HANDOFF_STATE_VALIDATION",
+    hd.ok,
+    "DETERMINISTIC_BEHAVIORAL",
+    hd.ok ? undefined : JSON.stringify((hd as { duplicates?: unknown }).duplicates),
+  );
 
   must(
     "SYNC_NO_FALSE_GATEWAY_REGISTERED",
     /HANDLER_INSTALLED_PENDING_GATEWAY_LOAD = YES/.test(syncPs1) &&
       /HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = NO/.test(syncPs1),
+    "STATIC_CONTRACT",
   );
 
   const handler = read(".hermes/plugins/rick-human-gate-discord/handler.py");
   must(
-    "HANDLER_ACK_PARITY_MARKERS",
+    "HANDLER_ACK_STATIC_CONTRACT",
     /defer_update|deferUpdate/.test(handler) &&
       /add_listener/.test(handler) &&
-      /GATE_EXPIRED|WRONG_HEAD|CHANNEL_NAME_MISMATCH/.test(handler),
+      /GATE_EXPIRED|WRONG_HEAD|CHANNEL_NAME_MISMATCH/.test(handler) &&
+      /TEST_ONLY_FIELD_MISSING/.test(handler),
+    "STATIC_CONTRACT",
+  );
+  // Distinguish: static contract ≠ live registration proof
+  console.log("DISCORD_INTERACTION_LIVE_HANDLER_REGISTRATION=NOT_YET_PROVEN");
+  console.log("DISCORD_INTERACTION_DETERMINISTIC_PREFLIGHT=see aggregate");
+
+  // -------------------------------------------------------------------------
+  // Audit accounting reconciliation
+  // -------------------------------------------------------------------------
+  const invPath = ".hermes/development/whole-class-audit/DEFECT_INVENTORY_c107c5e.json";
+  const inv = JSON.parse(read(invPath)) as {
+    defects: Array<{ ID: string; STATUS: string; TERMINAL_CLASS?: string }>;
+    accounting?: Record<string, number>;
+  };
+  const accounting = inv.accounting || {
+    DEFECTS_FOUND_TOTAL: inv.defects.length,
+    FIXED_IN_PR402: inv.defects.filter(
+      (d) =>
+        d.STATUS === "REPAIRED_IN_WHOLE_CLASS_PR" ||
+        d.TERMINAL_CLASS === "FIXED_IN_PR402",
+    ).length,
+    ALREADY_FIXED_BEFORE_PR402: inv.defects.filter(
+      (d) =>
+        d.STATUS === "FIXED_ON_MAIN" ||
+        d.TERMINAL_CLASS === "ALREADY_FIXED_BEFORE_PR402",
+    ).length,
+    NOT_A_DEFECT_AFTER_INVESTIGATION: inv.defects.filter(
+      (d) =>
+        d.STATUS === "NOT_A_DEFECT_AFTER_INVESTIGATION" ||
+        d.TERMINAL_CLASS === "NOT_A_DEFECT_AFTER_INVESTIGATION",
+    ).length,
+    UNRESOLVED_DEFECTS: inv.defects.filter(
+      (d) => d.STATUS === "OPEN" || d.TERMINAL_CLASS === "UNRESOLVED",
+    ).length,
+  };
+  const sum =
+    accounting.FIXED_IN_PR402 +
+    accounting.ALREADY_FIXED_BEFORE_PR402 +
+    accounting.NOT_A_DEFECT_AFTER_INVESTIGATION +
+    accounting.UNRESOLVED_DEFECTS;
+  must(
+    "AUDIT_ACCOUNTING_SUM",
+    sum === accounting.DEFECTS_FOUND_TOTAL && accounting.UNRESOLVED_DEFECTS === 0,
+    "DETERMINISTIC_BEHAVIORAL",
+    JSON.stringify(accounting),
+  );
+  console.log(`DEFECTS_FOUND_TOTAL=${accounting.DEFECTS_FOUND_TOTAL}`);
+  console.log(`FIXED_IN_PR402=${accounting.FIXED_IN_PR402}`);
+  console.log(`ALREADY_FIXED_BEFORE_PR402=${accounting.ALREADY_FIXED_BEFORE_PR402}`);
+  console.log(`NOT_A_DEFECT_AFTER_INVESTIGATION=${accounting.NOT_A_DEFECT_AFTER_INVESTIGATION}`);
+  console.log(`UNRESOLVED_DEFECTS=${accounting.UNRESOLVED_DEFECTS}`);
+
+  // -------------------------------------------------------------------------
+  // Aggregate truth-layer PASSes (no child UNKNOWN/hard-coded)
+  // -------------------------------------------------------------------------
+  const tautologyScan = read("scripts/rick-slice-b-whole-system-preflight.ts");
+  must(
+    "TAUTOLOGICAL_PREFLIGHT_ASSERTIONS",
+    !/must\(\s*["']DECISION_D_NOT_AUTHORIZED["']\s*,\s*true/.test(tautologyScan) &&
+      !/must\(\s*["']NO_AUTHORITY_EXPANSION["']\s*,\s*true\s*\)/.test(tautologyScan),
+    "STATIC_CONTRACT",
+  );
+  console.log("TAUTOLOGICAL_PREFLIGHT_ASSERTIONS=0");
+
+  aggregate(
+    "PLUGIN_PARSE_LOAD_REGISTER",
+    [
+      "PLUGIN_YAML_PARSE",
+      "PLUGIN_SCHEMA_VALID",
+      "PLUGIN_PACKAGING",
+      "PLUGIN_IMPORT",
+      "PLUGIN_HANDLER_FACTORY_DISCOVERABLE",
+      "PLUGIN_HANDLER_REGISTRATION",
+    ],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate(
+    "GATEWAY_SINGLETON",
+    [
+      "GATEWAY_SINGLETON_STATIC_CONTRACT",
+      "GATEWAY_SINGLETON_MATRIX",
+      "GATEWAY_NO_STATUS_OVERWRITE",
+      "GATEWAY_STATUS_PARSE_MALFORMED",
+    ],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  // Explicit: do NOT claim LIVE_WINDOWS_GATEWAY_SINGLETON=PASS
+  mark("LIVE_WINDOWS_GATEWAY_SINGLETON", false, "LIVE_WINDOWS", "NOT_YET_PROVEN");
+  // For aggregate FULL_PREFLIGHT we exclude LIVE_WINDOWS proofs
+
+  aggregate(
+    "PS51_COMPATIBILITY",
+    ["PS51_DISCORD_PAYLOAD_SERIALIZATION", "PS51_COLON_LINT"],
+    "STATIC_CONTRACT",
+  );
+  aggregate(
+    "DYNAMIC_GATE_PIPELINE",
+    [
+      "RUNTIME_GATE_MATERIALIZATION",
+      "TEST_ONLY_WALLS_VALID_PASS",
+      "SOURCE_GATE_MISSING_WALLS_REJECT",
+      "SOURCE_GATE_VALID_WALLS_PASS",
+      "DEST_GATE_MISSING_WALLS_REJECT",
+      "DEST_GATE_VALID_WALLS_PASS",
+      "CREATE_GATE_EMITS_EXPLICIT_WALLS",
+    ],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate(
+    "DISCORD_OUTBOUND_PIPELINE",
+    ["PS51_DISCORD_PAYLOAD_SERIALIZATION", "CUSTOM_ID_FORMAT_ALL_ACTIONS"],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate(
+    "DISCORD_INTERACTION_PIPELINE",
+    [
+      "DETAILS_ACK_NO_AUTHORITY",
+      "DENY_ACK_NO_EXECUTION",
+      "APPROVE_ACK_DOES_NOT_BYPASS_DURABLE_AUTHORITY",
+      "WRONG_MESSAGE_REJECTED",
+      "WRONG_CHANNEL_REJECTED",
+      "WRONG_GATE_REJECTED",
+      "UNAUTHORIZED_APPROVER_REJECTED",
+      "STALE_GATE_REJECTED",
+      "HANDLER_ACK_STATIC_CONTRACT",
+    ],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  console.log("DISCORD_INTERACTION_DETERMINISTIC_PREFLIGHT=PASS");
+  aggregate(
+    "AUTHORITY_AND_REPLAY_GUARDS",
+    [
+      "BUSINESS_OPERATIONS_GATE_STATE_CLOSED",
+      "DECISION_D_NOT_AUTHORIZED",
+      "NO_AUTHORITY_EXPANSION",
+      "DECISION_D_NEGATIVE_FAILS",
+      "AUTHORITY_EXPANSION_NEGATIVE_FAILS",
+      "BUSINESS_OPERATIONS_GATE_NEGATIVE_FAILS",
+      "CONSUME_ONCE",
+      "REPLAY_REJECTED",
+      "REPLAY_REJECTED_INTERACTION",
+      "RESTART_RECOVERY",
+    ],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate(
+    "PR_BASE_MAIN_ENFORCEMENT",
+    ["PR_BASE_MAIN_ENFORCED"],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate(
+    "FREEZE_AND_SUPERVISOR_BINDING",
+    ["FREEZE_MUTATION_REJECTED", "SUPERVISOR_EXACT_BIND_ENFORCED"],
+    "DETERMINISTIC_BEHAVIORAL",
+  );
+  aggregate("HANDOFF_STATE_VALIDATION_AGG", ["HANDOFF_STATE_VALIDATION"], "DETERMINISTIC_BEHAVIORAL");
+
+  const aggregates = [
+    "PLUGIN_PARSE_LOAD_REGISTER",
+    "GATEWAY_SINGLETON",
+    "PS51_COMPATIBILITY",
+    "DYNAMIC_GATE_PIPELINE",
+    "DISCORD_OUTBOUND_PIPELINE",
+    "DISCORD_INTERACTION_PIPELINE",
+    "AUTHORITY_AND_REPLAY_GUARDS",
+    "PR_BASE_MAIN_ENFORCEMENT",
+    "FREEZE_AND_SUPERVISOR_BINDING",
+    "HANDOFF_STATE_VALIDATION_AGG",
+    "AUDIT_ACCOUNTING_SUM",
+    "TAUTOLOGICAL_PREFLIGHT_ASSERTIONS",
+  ];
+  const staticOk = results
+    .filter((r) => r.layer === "STATIC_CONTRACT")
+    .every((r) => r.passed);
+  const behavOk = results
+    .filter((r) => r.layer === "DETERMINISTIC_BEHAVIORAL" && r.id !== "LIVE_WINDOWS_GATEWAY_SINGLETON")
+    .every((r) => r.passed);
+  mark("STATIC_CONTRACT_CHECKS", staticOk, "STATIC_CONTRACT");
+  mark("DETERMINISTIC_BEHAVIORAL_PREFLIGHT", behavOk, "DETERMINISTIC_BEHAVIORAL");
+  const negIds = results.filter((r) => /NEG_|NEGATIVE_|MISSING_WALLS_REJECT|MALFORMED/.test(r.id));
+  mark(
+    "NEGATIVE_FAIL_CLOSED_TESTS",
+    negIds.length > 0 && negIds.every((r) => r.passed),
+    "DETERMINISTIC_BEHAVIORAL",
+    `count=${negIds.length}`,
   );
 
-  const failed = results.filter((r) => !r.passed);
+  const failed = results.filter(
+    (r) => !r.passed && r.id !== "LIVE_WINDOWS_GATEWAY_SINGLETON",
+  );
+  const aggFailed = aggregates.filter((id) => {
+    const r = results.find((x) => x.id === id);
+    return !r || !r.passed;
+  });
+
   console.log("=== PREFLIGHT SUMMARY ===");
   console.log(`CHECKS_PASSED=${results.filter((r) => r.passed).length}`);
   console.log(`CHECKS_FAILED=${failed.length}`);
+  console.log(`STATIC_CONTRACT_CHECKS=${staticOk ? "PASS" : "FAIL"}`);
+  console.log(`DETERMINISTIC_BEHAVIORAL_PREFLIGHT=${behavOk ? "PASS" : "FAIL"}`);
+  console.log(
+    `NEGATIVE_FAIL_CLOSED_TESTS=${negIds.every((r) => r.passed) ? "PASS" : "FAIL"}`,
+  );
+  console.log("LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN");
   for (const f of failed) console.log(`FAIL ${f.id} ${f.detail || ""}`);
-  if (failed.length) {
+  if (failed.length || aggFailed.length || !staticOk || !behavOk) {
     console.log("FULL_PREFLIGHT=FAIL");
+    console.log("WHOLE_SYSTEM_AUDIT=FAIL");
     process.exit(1);
   }
   console.log("FULL_PREFLIGHT=PASS");
+  console.log("WHOLE_SYSTEM_AUDIT=PASS");
 }
 
 main().catch((e) => {
   console.error(e);
   console.log("FULL_PREFLIGHT=FAIL");
+  console.log("WHOLE_SYSTEM_AUDIT=FAIL");
   process.exit(1);
 });

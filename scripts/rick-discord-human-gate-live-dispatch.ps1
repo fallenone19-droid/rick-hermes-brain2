@@ -1,7 +1,7 @@
-# Live Discord human-gate DISPATCH → #ricks-approvals only.
+# Live Discord human-gate DISPATCH -> #ricks-approvals only.
 # Uses Windows Hermes DISCORD_BOT_TOKEN (never printed).
-# Durable gate must already exist. Discord is transport only — NOT authority.
-# Packaging / sync identity markers (parsed by sync-hermes.ps1 — do not remove)
+# Durable gate must already exist. Discord is transport only - NOT authority.
+# Packaging / sync identity markers (parsed by sync-hermes.ps1 - do not remove)
 # REQUIRES_GIT = NO
 # REQUIRES_TOKEN = YES (Hermes .env only; never print)
 # TRANSPORT_TEST_ONLY = NO
@@ -115,7 +115,7 @@ Supervisor: $SupervisorVerdict ($SupervisorReviewId)
 gate_id=``$GateId``
 run_id=``$RunId``
 
-You are approving the exact bound merge above — not a free-form action.
+You are approving the exact bound merge above - not a free-form action.
 DETAILS never authorizes. DENY blocks. APPROVE only transitions this durable gate.
 Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 "@
@@ -127,8 +127,8 @@ Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 # Build components as an explicit JSON array literal; JSON-escape content separately.
 #
 # CRITICAL: In expandable strings, $GateId:APPROVE is parsed as drive-scoped variable
-# notation (drive=GateId, item=APPROVE) and expands EMPTY — all buttons become
-# custom_id "rick_hg:" (duplicates) → Discord HTTP 400 / 50035 Invalid Form Body.
+# notation (drive=GateId, item=APPROVE) and expands EMPTY - all buttons become
+# custom_id "rick_hg:" (duplicates) -> Discord HTTP 400 / 50035 Invalid Form Body.
 # Always brace: ${GateId}:ACTION
 $contentJson = ConvertTo-Json -InputObject $content
 $approveCid = "rick_hg:${GateId}:APPROVE"
@@ -164,7 +164,7 @@ function Write-SanitizedRequestShape {
     if ($flagsPresent) { Write-Output ("FLAGS_VALUE=" + $parsed.flags) }
     $comps = $parsed.components
     $compsIsArray = $comps -is [System.Array] -or ($comps -is [System.Collections.IEnumerable] -and -not ($comps -is [string]))
-    # ConvertFrom-Json: single-element array may become object in PS 5.1 — detect via body regex too
+    # ConvertFrom-Json: single-element array may become object in PS 5.1 - detect via body regex too
     $wireCompsArray = $JsonBody -match '"components"\s*:\s*\['
     Write-Output ("COMPONENTS_IS_ARRAY=" + $(if ($wireCompsArray) { "YES" } else { "NO" }))
     Write-Output ("USES_COMPONENTS_V2=" + $(if ($flagsPresent -and ([int]$parsed.flags -band 32768) -ne 0) { "YES" } else { "NO" }))
@@ -224,7 +224,7 @@ function Get-DiscordErrorPaths {
       $msg = [string]$err.message
       $msg = $msg -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
       if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 160) + "…" }
-      # Brace every var before ':' — PS5.1 treats $code: as drive-scoped (parse error)
+      # Brace every var before ':' - PS5.1 treats $code: as drive-scoped (parse error)
       $paths.Add("${Prefix}:${code}:${msg}") | Out-Null
     }
   }
@@ -293,9 +293,9 @@ Write-Output "CUSTOM_ID_UNIQUE=YES"
 # ---------------------------------------------------------------------------
 # PRE-DISPATCH: HARDENED runtime gate materialization BEFORE Discord POST.
 # RICK_RUNTIME_GATE_MATERIALIZER_V2
-# Validate SOURCE before any destination write. Atomic temp→Move-Item only.
+# Validate SOURCE before any destination write. Atomic temp->Move-Item only.
 # Destination fixed: %LOCALAPPDATA%\hermes\rick-discord-human-gates\<gate_id>.json
-# No arbitrary source/dest paths. No generic cloud→Windows copy. No secrets.
+# No arbitrary source/dest paths. No generic cloud->Windows copy. No secrets.
 # PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION
 # DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING
 # NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE
@@ -336,7 +336,7 @@ function Get-RickAllowlistedSourceDirs {
     try {
       $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
       $leaf = [System.IO.Path]::GetFileName($envDir)
-      # WC-F03: env dir must itself be a known gate-store leaf — not arbitrary paths
+      # WC-F03: env dir must itself be a known gate-store leaf - not arbitrary paths
       if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
         $dirs.Add($envDir) | Out-Null
       }
@@ -465,7 +465,7 @@ function Test-RickSourceGatePrewrite {
     [string]$ReviewId,
     [string]$Channel
   )
-  # SOURCE_GATE_* pre-write validation — NO destination write yet
+  # SOURCE_GATE_* pre-write validation - NO destination write yet
   $markers = @{
     SOURCE_PATH_ALLOWLIST_ENFORCED = "PASS"
     SOURCE_FILENAME_MATCHES_GATE_ID = $(if ([System.IO.Path]::GetFileName($Path) -eq ($Id + ".json")) { "PASS" } else { "FAIL" })
@@ -498,34 +498,62 @@ function Test-RickSourceGatePrewrite {
   $meta = $null
   if (Test-Path -LiteralPath $metaPath) { $meta = Read-RickGateJson -Path $metaPath }
 
-  function Get-RickBoolish($obj, $name) {
+  # Fail-closed TEST_ONLY walls - never invent safe defaults for missing/null/unknown.
+  function Read-RickExplicitTestOnlyBool($obj, $name) {
     if (-not $obj) { return $null }
     $p = $obj.PSObject.Properties[$name]
     if (-not $p) { return $null }
     $v = $p.Value
-    if ($v -is [bool]) { return [bool]$v }
-    if ([string]$v -eq "YES" -or [string]$v -eq "true") { return $true }
-    if ([string]$v -eq "NO" -or [string]$v -eq "false") { return $false }
-    return $null
+    if ($null -eq $v) {
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
+    }
+    if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
+    if ($v -is [string]) {
+      if ($v -eq "YES" -or $v -eq "true") { return @{ ok = $true; value = $true } }
+      if ($v -eq "NO" -or $v -eq "false") { return @{ ok = $true; value = $false } }
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_UNKNOWN"; field = $name }
+    }
+    return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
+  }
+  function Require-RickExplicitTestOnlyWalls($gateObj, $metaObj) {
+    $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
+    $vals = @{}
+    foreach ($f in $fields) {
+      $r = Read-RickExplicitTestOnlyBool $gateObj $f
+      if ($null -eq $r) { $r = Read-RickExplicitTestOnlyBool $metaObj $f }
+      if ($null -eq $r) {
+        return @{ ok = $false; reason = "TEST_ONLY_FIELD_MISSING"; field = $f }
+      }
+      if (-not $r.ok) { return $r }
+      $vals[$f] = $r.value
+    }
+    if ($vals["non_production"] -ne $true) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "non_production" }
+    }
+    if ($vals["merge_forbidden"] -ne $true) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "merge_forbidden" }
+    }
+    if ($vals["authorizes_real_actions"] -ne $false) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "authorizes_real_actions" }
+    }
+    return @{ ok = $true; non_production = $true; merge_forbidden = $true; authorizes_real_actions = $false }
   }
 
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
-    $nonProd = Get-RickBoolish $gate "non_production"
-    if ($null -eq $nonProd) { $nonProd = Get-RickBoolish $meta "non_production" }
-    if ($null -eq $nonProd) { $nonProd = $true }
-    $mergeF = Get-RickBoolish $gate "merge_forbidden"
-    if ($null -eq $mergeF) { $mergeF = Get-RickBoolish $meta "merge_forbidden" }
-    if ($null -eq $mergeF) { $mergeF = $true }
-    $authR = Get-RickBoolish $gate "authorizes_real_actions"
-    if ($null -eq $authR) { $authR = Get-RickBoolish $meta "authorizes_real_actions" }
-    if ($null -eq $authR) { $authR = $false }
-    $markers.SOURCE_GATE_NON_PRODUCTION = $(if ($nonProd) { "YES" } else { "NO" })
-    $markers.SOURCE_GATE_MERGE_FORBIDDEN = $(if ($mergeF) { "YES" } else { "NO" })
-    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = $(if ($authR) { "YES" } else { "NO" })
-    if (-not $nonProd -or -not $mergeF -or $authR) {
-      return @{ ok = $false; reason = "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"; markers = $markers; gate = $gate }
+    $walls = Require-RickExplicitTestOnlyWalls $gate $meta
+    if (-not $walls.ok) {
+      $markers.SOURCE_GATE_NON_PRODUCTION = "REJECT"
+      $markers.SOURCE_GATE_MERGE_FORBIDDEN = "REJECT"
+      $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "REJECT"
+      $markers.SOURCE_GATE_TEST_ONLY_FIELD = [string]$walls.field
+      $markers.TEST_ONLY_REJECT_REASON = [string]$walls.reason
+      $reasonOut = if ($walls.reason -eq "TEST_ONLY_WALLS_FAIL") { "SOURCE_GATE_TEST_ONLY_WALLS_FAIL" } else { "SOURCE_GATE_TEST_ONLY_FIELD_REJECTED" }
+      return @{ ok = $false; reason = $reasonOut; markers = $markers; gate = $gate }
     }
+    $markers.SOURCE_GATE_NON_PRODUCTION = "YES"
+    $markers.SOURCE_GATE_MERGE_FORBIDDEN = "YES"
+    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "NO"
   } elseif ($scope -eq "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "N/A_PRODUCTION_MERGE"
     $markers.SOURCE_GATE_NON_PRODUCTION = "N/A"
@@ -587,26 +615,38 @@ function Test-RickRuntimeGateBind {
   if ($ch -and $ch -ne $Channel) {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH" }
   }
-  # WC-F02: ALREADY_PRESENT / destination reuse must re-enforce TEST_ONLY walls
+  # WC-F02 / AUDIT-02: ALREADY_PRESENT must re-enforce explicit TEST_ONLY walls - no defaults
   $scope = [string]$gate.scope
-  function Get-RickBoolishLocal($obj, $name) {
+  function Read-RickExplicitTestOnlyBoolLocal($obj, $name) {
     if (-not $obj) { return $null }
     $p = $obj.PSObject.Properties[$name]
     if (-not $p) { return $null }
     $v = $p.Value
-    if ($v -is [bool]) { return [bool]$v }
-    if ([string]$v -eq "YES" -or [string]$v -eq "true") { return $true }
-    if ([string]$v -eq "NO" -or [string]$v -eq "false") { return $false }
-    return $null
+    if ($null -eq $v) {
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
+    }
+    if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
+    if ($v -is [string]) {
+      if ($v -eq "YES" -or $v -eq "true") { return @{ ok = $true; value = $true } }
+      if ($v -eq "NO" -or $v -eq "false") { return @{ ok = $true; value = $false } }
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_UNKNOWN"; field = $name }
+    }
+    return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
   }
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
-    $nonProd = Get-RickBoolishLocal $gate "non_production"
-    if ($null -eq $nonProd) { $nonProd = $true }
-    $mergeF = Get-RickBoolishLocal $gate "merge_forbidden"
-    if ($null -eq $mergeF) { $mergeF = $true }
-    $authR = Get-RickBoolishLocal $gate "authorizes_real_actions"
-    if ($null -eq $authR) { $authR = $false }
-    if (-not $nonProd -or -not $mergeF -or $authR) {
+    $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
+    $vals = @{}
+    foreach ($f in $fields) {
+      $r = Read-RickExplicitTestOnlyBoolLocal $gate $f
+      if ($null -eq $r) {
+        return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = "TEST_ONLY_FIELD_MISSING" }
+      }
+      if (-not $r.ok) {
+        return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = [string]$r.reason }
+      }
+      $vals[$f] = $r.value
+    }
+    if ($vals["non_production"] -ne $true -or $vals["merge_forbidden"] -ne $true -or $vals["authorizes_real_actions"] -ne $false) {
       return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL" }
     }
   } elseif ($scope -and $scope -ne "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
@@ -625,7 +665,7 @@ function Write-RickRuntimeGateAtomic {
     [string]$ReviewId,
     [string]$Channel
   )
-  # DESTINATION_WRITE_ATOMIC — temp in dest dir, validate, Move-Item replace
+  # DESTINATION_WRITE_ATOMIC - temp in dest dir, validate, Move-Item replace
   $destDir = [System.IO.Path]::GetDirectoryName($DestPath)
   if ([System.IO.Path]::GetFileName($destDir) -ne "rick-discord-human-gates") {
     return @{ ok = $false; reason = "DESTINATION_SCOPE_VIOLATION" }
@@ -881,7 +921,7 @@ try {
       }
     }
   } catch {
-    # keep sanitized defaults — never dump exception object (may contain headers)
+    # keep sanitized defaults - never dump exception object (may contain headers)
   }
 
   Write-Output "HTTP_STATUS=$httpStatus"
@@ -916,7 +956,7 @@ Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
 Write-Output "ORCH_WEBHOOK_USED=NO"
 
-# Durable MESSAGE_ID attach (transport only — grants NO authority).
+# Durable MESSAGE_ID attach (transport only - grants NO authority).
 # Fail closed for interaction readiness if attach cannot complete.
 function Resolve-RickGateStoreDir {
   param([string]$Explicit, [string]$Hermes)

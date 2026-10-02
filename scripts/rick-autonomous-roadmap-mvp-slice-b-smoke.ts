@@ -1218,6 +1218,9 @@ async function main(): Promise<void> {
       human_gate_channel_id: channel,
       human_gate_channel_name: HUMAN_GATE_CHANNEL_NAME,
       human_gate_channel_verified: true,
+      non_production: true,
+      merge_forbidden: true,
+      authorizes_real_actions: false,
       walls: {
         businessOperationsGate: "CLOSED",
         liveAuthorityDecisionD: "NOT_AUTHORIZED",
@@ -1283,29 +1286,26 @@ async function main(): Promise<void> {
     console.log("MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS");
     console.log("NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS");
 
-    // Reject bad walls
-    const badMeta = path.join(srcDir, `${gateId}.meta.json`);
-    fs.writeFileSync(
-      badMeta,
-      JSON.stringify({
-        non_production: false,
-        merge_forbidden: true,
-        authorizes_real_actions: false,
-      }),
-    );
+    // Reject bad walls (explicit on gate — meta cannot override present gate fields)
     fs.rmSync(path.join(hermesHome, "rick-discord-human-gates"), {
       recursive: true,
       force: true,
     });
     // use different gate id so already-present doesn't short-circuit
     const gateId2 = "dhg_" + "d".repeat(16);
-    const gate2 = { ...gateObj, gate_id: gateId2 };
+    const gate2 = {
+      ...gateObj,
+      gate_id: gateId2,
+      non_production: false,
+      merge_forbidden: true,
+      authorizes_real_actions: false,
+    };
     const src2 = path.join(srcDir, `${gateId2}.json`);
     fs.writeFileSync(src2, JSON.stringify(gate2, null, 2));
     fs.writeFileSync(
       path.join(srcDir, `${gateId2}.meta.json`),
       JSON.stringify({
-        non_production: false,
+        non_production: true,
         merge_forbidden: true,
         authorizes_real_actions: false,
       }),
@@ -1322,6 +1322,28 @@ async function main(): Promise<void> {
         path.join(hermesHome, "rick-discord-human-gates", `${gateId2}.json`),
       ),
       false,
+    );
+
+    // Missing wall fields fail closed (no safe defaults)
+    const gateIdMissing = "dhg_" + "c".repeat(16);
+    const gateMissing: Record<string, unknown> = { ...gateObj, gate_id: gateIdMissing };
+    delete gateMissing.non_production;
+    delete gateMissing.merge_forbidden;
+    delete gateMissing.authorizes_real_actions;
+    fs.writeFileSync(
+      path.join(srcDir, `${gateIdMissing}.json`),
+      JSON.stringify(gateMissing, null, 2),
+    );
+    // no meta
+    const missing = materializeRuntimeGate({
+      hermesHome,
+      repoRoot,
+      expect: { ...expect, gateId: gateIdMissing },
+    });
+    assert.equal(missing.ok, false);
+    assert.match(
+      String(missing.reason),
+      /SOURCE_GATE_TEST_ONLY_FIELD_REJECTED|SOURCE_GATE_TEST_ONLY_WALLS_FAIL/,
     );
 
     // Reject arbitrary source path
