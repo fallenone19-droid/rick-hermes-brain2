@@ -26,7 +26,9 @@ param(
   [string]$ChannelId = "1555002829209600060",
   [string]$ExpectedName = "ricks-approvals",
   [string]$GateStoreDir = "",
-  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes")
+  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
+  # WC residual class 2: must be explicitly passed as "main" — never default-to-main
+  [Parameter(Mandatory = $false)][string]$PrBaseRef = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,6 +56,22 @@ if ($SupervisorVerdict.ToUpperInvariant() -ne "APPROVE") {
   Write-Output "BLOCKER=SUPERVISOR_VERDICT_NOT_APPROVE"
   exit 2
 }
+# WC residual class 2: pre-dispatch remote bind revalidation — fail closed, no default-to-main
+if (-not $PrBaseRef) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PR_BASE_REF_REQUIRED"
+  Write-Output "FAILURE_CLASS=PR_BASE_REF_REQUIRED"
+  exit 2
+}
+if ($PrBaseRef -ne "main") {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PR_BASE_REF_NOT_MAIN"
+  Write-Output "FAILURE_CLASS=PR_BASE_REF_NOT_MAIN"
+  Write-Output ("GOT_PR_BASE_REF=" + $PrBaseRef)
+  exit 2
+}
+Write-Output "PR_BASE_REF=main"
+Write-Output "PR_BASE_REF_REVALIDATE=PASS"
 
 $hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
 if (-not (Test-Path $hermesEnv)) {
@@ -318,8 +336,51 @@ function Resolve-RickRuntimeGateStoreDir {
   return $dir
 }
 
+function Test-RickTrustedGateRoot {
+  param([string]$Dir, [string]$ScriptRootPath, [string]$Hermes = "")
+  # WC residual: trusted-root provenance (not basename-only). Reject /tmp/evil/<leaf>.
+  if (-not $Dir) { return $false }
+  try {
+    $full = [System.IO.Path]::GetFullPath($Dir)
+  } catch { return $false }
+  $trusted = New-Object System.Collections.Generic.List[string]
+  $parents = @(
+    (Join-Path $ScriptRootPath ".."),
+    (Join-Path $ScriptRootPath "..\..")
+  )
+  foreach ($parent in $parents) {
+    try {
+      $r = [System.IO.Path]::GetFullPath($parent)
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\slice-b-live-e2e-gates"))) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  if ($env:LOCALAPPDATA) {
+    try {
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "hermes\rick-discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  if ($Hermes) {
+    try {
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $Hermes "rick-discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  foreach ($t in $trusted) {
+    if (-not $t) { continue }
+    if ($full -eq $t) { return $true }
+    $prefix = $t.TrimEnd('\') + '\'
+    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+  }
+  return $false
+}
+
+function Test-RickKnownGateStoreLeaf {
+  param([string]$Leaf)
+  return ($Leaf -eq "slice-b-live-e2e-gates" -or $Leaf -eq "discord-human-gates" -or $Leaf -eq "rick-discord-human-gates")
+}
+
 function Get-RickAllowlistedSourceDirs {
-  param([string]$ExplicitStore, [string]$ScriptRootPath)
+  param([string]$ExplicitStore, [string]$ScriptRootPath, [string]$Hermes = "")
   $dirs = New-Object System.Collections.Generic.List[string]
   $roots = @(
     (Join-Path $ScriptRootPath ".."),
@@ -336,8 +397,8 @@ function Get-RickAllowlistedSourceDirs {
     try {
       $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
       $leaf = [System.IO.Path]::GetFileName($envDir)
-      # WC-F03: env dir must itself be a known gate-store leaf - not arbitrary paths
-      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+      # WC-F03 + residual: known leaf AND under trusted root (not basename-only)
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $envDir -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
         $dirs.Add($envDir) | Out-Null
       }
     } catch { }
@@ -346,7 +407,7 @@ function Get-RickAllowlistedSourceDirs {
     try {
       $ex = [System.IO.Path]::GetFullPath($ExplicitStore)
       $leaf = [System.IO.Path]::GetFileName($ex)
-      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $ex -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
         $dirs.Add($ex) | Out-Null
       }
     } catch { }
@@ -371,13 +432,13 @@ function Test-RickPathUnderAllowlist {
 }
 
 function Find-RickDurableGateSource {
-  param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath)
+  param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath, [string]$Hermes = "")
   # SOURCE_PATH_ALLOWLIST_ENFORCED / PATH_TRAVERSAL_REJECTED / SOURCE_FILENAME_MATCHES_GATE_ID
   if ($Id -notmatch '^dhg_[a-f0-9]+$' -or $Id -match '\.\.|[/\\]') {
     return @{ ok = $false; reason = "PATH_TRAVERSAL_REJECTED"; path = $null }
   }
   $name = $Id + ".json"
-  $allow = Get-RickAllowlistedSourceDirs -ExplicitStore $ExplicitStore -ScriptRootPath $ScriptRootPath
+  $allow = Get-RickAllowlistedSourceDirs -ExplicitStore $ExplicitStore -ScriptRootPath $ScriptRootPath -Hermes $Hermes
   # Explicit store must resolve to an allowlisted development/control-plane dir
   if ($ExplicitStore) {
     try {
@@ -391,7 +452,7 @@ function Find-RickDurableGateSource {
       # Also allow explicit if it equals env gate dir or known rel dirs already in list
       if (-not $okEx) {
         # Reject arbitrary -GateStoreDir outside allowlist roots (minus the explicit itself)
-        $coreAllow = Get-RickAllowlistedSourceDirs -ExplicitStore "" -ScriptRootPath $ScriptRootPath
+        $coreAllow = Get-RickAllowlistedSourceDirs -ExplicitStore "" -ScriptRootPath $ScriptRootPath -Hermes $Hermes
         $okEx = $false
         foreach ($a in $coreAllow) {
           if (-not $a) { continue }
@@ -411,7 +472,7 @@ function Find-RickDurableGateSource {
     try {
       $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
       $leaf = [System.IO.Path]::GetFileName($envDir)
-      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $envDir -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
         $candidates.Add((Join-Path $envDir $name)) | Out-Null
       }
     } catch { }
@@ -497,6 +558,12 @@ function Test-RickSourceGatePrewrite {
   $metaPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ($Id + ".meta.json")
   $meta = $null
   if (Test-Path -LiteralPath $metaPath) { $meta = Read-RickGateJson -Path $metaPath }
+  # Meta may be loaded for logging only — must NOT authorize TEST_ONLY walls
+  if ($null -ne $meta) {
+    $markers.SOURCE_GATE_META_LOADED = "YES"
+  } else {
+    $markers.SOURCE_GATE_META_LOADED = "NO"
+  }
 
   # Fail-closed TEST_ONLY walls - never invent safe defaults for missing/null/unknown.
   function Read-RickExplicitTestOnlyBool($obj, $name) {
@@ -515,12 +582,12 @@ function Test-RickSourceGatePrewrite {
     }
     return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
   }
-  function Require-RickExplicitTestOnlyWalls($gateObj, $metaObj) {
+  function Require-RickExplicitTestOnlyWalls($gateObj) {
+    # WC residual: gate-only walls — no meta fallback authorization
     $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
     $vals = @{}
     foreach ($f in $fields) {
       $r = Read-RickExplicitTestOnlyBool $gateObj $f
-      if ($null -eq $r) { $r = Read-RickExplicitTestOnlyBool $metaObj $f }
       if ($null -eq $r) {
         return @{ ok = $false; reason = "TEST_ONLY_FIELD_MISSING"; field = $f }
       }
@@ -541,7 +608,7 @@ function Test-RickSourceGatePrewrite {
 
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
-    $walls = Require-RickExplicitTestOnlyWalls $gate $meta
+    $walls = Require-RickExplicitTestOnlyWalls $gate
     if (-not $walls.ok) {
       $markers.SOURCE_GATE_NON_PRODUCTION = "REJECT"
       $markers.SOURCE_GATE_MERGE_FORBIDDEN = "REJECT"
@@ -677,6 +744,48 @@ function Write-RickRuntimeGateAtomic {
   $tmp = Join-Path $destDir ($Id + ".json.tmp." + $PID + "." + $stamp)
   try {
     Copy-Item -LiteralPath $SourcePath -Destination $tmp -Force
+    # WC residual: embed TEST_ONLY walls into dest JSON (gate-self). Avoid ConvertTo-Json unwrap.
+    $rawTmp = Get-Content -LiteralPath $tmp -Raw -Encoding UTF8
+    if ($rawTmp.Length -gt 0 -and [int][char]$rawTmp[0] -eq 0xFEFF) { $rawTmp = $rawTmp.Substring(1) }
+    $probe = $null
+    try { $probe = $rawTmp | ConvertFrom-Json } catch { $probe = $null }
+    if ($probe) {
+      $scopeTmp = [string]$probe.scope
+      if ($scopeTmp -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scopeTmp -match "TEST_ONLY") {
+        $wallPairs = @(
+          @{ Name = "non_production"; Lit = "true" },
+          @{ Name = "merge_forbidden"; Lit = "true" },
+          @{ Name = "authorizes_real_actions"; Lit = "false" }
+        )
+        $newRaw = $rawTmp
+        foreach ($wp in $wallPairs) {
+          $n = [string]$wp.Name
+          $lit = [string]$wp.Lit
+          if ($newRaw -match ('"' + [regex]::Escape($n) + '"\s*:')) {
+            $newRaw = [regex]::Replace(
+              $newRaw,
+              '"' + [regex]::Escape($n) + '"\s*:\s*(true|false|null|"[^"]*")',
+              ('"' + $n + '": ' + $lit),
+              1
+            )
+          } else {
+            $trim = $newRaw.TrimEnd()
+            if (-not $trim.EndsWith("}")) {
+              if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+              return @{ ok = $false; reason = "DESTINATION_TEMP_VALIDATE_FAIL"; detail = "GATE_JSON_SHAPE_FAIL" }
+            }
+            $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
+            if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
+              $inner = $inner + ","
+            }
+            $newRaw = $inner + "`r`n  `"$n`": $lit`r`n}`r`n"
+          }
+        }
+        # WC residual class 9 PS5.1 BOM → Python: BOM-less UTF-8 write
+        $utf8NoBomWalls = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBomWalls)
+      }
+    }
     $tmpBind = Test-RickRuntimeGateBind -Path $tmp -Id $Id -Head $Head -Diff $Diff -ReviewId $ReviewId -Channel $Channel
     if (-not $tmpBind.ok) {
       if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
@@ -760,7 +869,7 @@ Write-Output "MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS"
 Write-Output "NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS"
 
 if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
-  $srcFind = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot
+  $srcFind = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot -Hermes $HermesHome
   if (-not $srcFind.ok -or -not $srcFind.path) {
     $fc = $(if ($srcFind.reason -eq "WINDOWS_RUNTIME_GATE_MISSING") { "WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED" } else { $srcFind.reason })
     Write-RickMaterializeFail -Blocker $srcFind.reason -FailureClass $fc -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{}
@@ -1018,7 +1127,10 @@ function Attach-RickDiscordMessageId {
   }
   $stamp = Get-Date -Format "yyyyMMddHHmmss"
   $tmp = "$path.tmp.$PID.$stamp"
-  Set-Content -LiteralPath $tmp -Value $newRaw -Encoding UTF8
+  # WC residual class 9 PS5.1 BOM → Python: Set-Content -Encoding UTF8 writes BOM;
+  # use BOM-less UTF-8 so Python/utf-8 parsers accept the gate JSON.
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBom)
   Move-Item -LiteralPath $tmp -Destination $path -Force
   $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
   if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }

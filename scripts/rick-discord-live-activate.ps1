@@ -33,7 +33,9 @@ param(
   [int]$SimulateGatewayInstanceCount = 1,
   [int]$SimulateGatewayCensusCount = -1,
   [switch]$AllowCensusOnlyFallbackWhenStatusAbsent,
-  [switch]$SkipRestart
+  [switch]$SkipRestart,
+  # WC residual class 8: Simulate mode must explicitly prove plugin load
+  [switch]$SimulatePluginLoaded
 )
 
 $ErrorActionPreference = "Stop"
@@ -422,6 +424,7 @@ if ($Simulate) {
 
   # WC-C01/C02: census OS processes whose command line invokes hermes gateway run,
   # without printing CommandLine. Never invent count=1 from scheduled task alone.
+  # WC residual class 10: also match hermes.exe gateway and python -m hermes styles.
   $processCensusCount = -1
   try {
     $gatewayProcs = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
@@ -430,6 +433,8 @@ if ($Simulate) {
       return (
         $cl -match '(?i)hermes_cli\.main(\s+|$)(.*\s)?gateway(\s+.*)run' -or
         $cl -match '(?i)[\\/]hermes(\.exe)?(\s+.*)gateway(\s+.*)run' -or
+        $cl -match '(?i)(^|[\s"''])hermes\.exe(\s+.*)gateway(\s+.*)run' -or
+        $cl -match '(?i)python(\.exe)?\s+-m\s+hermes(\s+.*)gateway(\s+.*)run' -or
         ($cl -match '(?i)hermes' -and $cl -match '(?i)\bgateway\b' -and $cl -match '(?i)\brun\b' -and $cl -match '(?i)python')
       )
     })
@@ -446,6 +451,8 @@ if ($Simulate) {
   Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
   # Legacy alias markers (do not imply overwrite)
   Write-Host "GATEWAY_PROCESS_CENSUS_COUNT = $(if ($processCensusCount -lt 0) { 'UNAVAILABLE' } else { $processCensusCount })"
+  # WC residual class 10: live path census-only fallback ALWAYS disabled
+  Write-Host "GATEWAY_CENSUS_ONLY_FALLBACK=DISABLED"
 
   if ($statusMalformed) {
     Write-ActivateBlocked -Reason "GATEWAY_STATUS_INSTANCE_MALFORMED" -Detail "status instance token malformed"
@@ -464,23 +471,25 @@ if ($Simulate) {
   }
 
   # status-vs-census comparison on the NORMAL SUCCESS PATH (not only catch)
+  # Live: allowCensusOnlyFallback equivalent OFF — status absent → AMBIGUOUS
   if ($null -eq $statusReported) {
-    if ($AllowCensusOnlyFallbackWhenStatusAbsent) {
-      Write-Host "FALLBACK_CENSUS_ONLY = YES"
-    } else {
-      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
-    }
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
   } else {
     Write-Host "FALLBACK_CENSUS_ONLY = NO"
     if ($statusReported -ne $processCensusCount) {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
       if ($statusReported -gt $script:ExpectedGatewayInstances -and $processCensusCount -gt $script:ExpectedGatewayInstances) {
         Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
       }
       Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
     }
     if ($statusReported -gt $script:ExpectedGatewayInstances) {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
       Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported)
     }
+    Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=PASS"
   }
   $instanceCount = $processCensusCount
   $duplicateDetected = $false
@@ -703,6 +712,30 @@ if (-not $finalOk) {
   Write-ActivateBlocked -Reason "FINAL_VERIFIER_NOT_CURRENT"
 }
 
+# WC residual class 8: plugin-load proof BEFORE DISCORD_CURRENT = YES
+$pluginDir = Join-Path $HermesHome "plugins\rick-human-gate-discord"
+$handlerPath = Join-Path $pluginDir "handler.py"
+$markerFile = Join-Path $pluginDir "RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1.marker"
+$handlerMarkerFound = $false
+if ($Simulate) {
+  if ($SimulatePluginLoaded -or $env:RICK_SIMULATE_PLUGIN_LOADED -eq "1") {
+    $handlerMarkerFound = $true
+  }
+} else {
+  if (Test-Path -LiteralPath $handlerPath) {
+    $handlerRaw = Get-Content -LiteralPath $handlerPath -Raw -Encoding UTF8
+    if ($handlerRaw -match 'RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1') {
+      $handlerMarkerFound = $true
+    }
+  }
+  if (-not $handlerMarkerFound -and (Test-Path -LiteralPath $markerFile)) {
+    $handlerMarkerFound = $true
+  }
+}
+if (-not $handlerMarkerFound) {
+  Write-ActivateBlocked -Reason "PLUGIN_LOAD_PROOF_MISSING" -Detail ("pluginDir=" + $pluginDir)
+}
+
 Write-Host ""
 Write-Host "LIVE_ACTIVATION_RESULT = PASS"
 Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } elseif ($restartExecuted) { 'PASS' } else { 'PASS' })"
@@ -710,6 +743,8 @@ Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
 Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
 Write-Host "DISCORD_IDENTITY_PROMOTION = PASS"
 Write-Host "DISCORD_MANIFEST_PROMOTION = PASS"
+Write-Host "PLUGIN_LOAD_PROOF=PASS"
+Write-Host "HANDLER_MARKER_FOUND=YES"
 Write-Host "DISCORD_CURRENT = YES"
 Write-Host "DISCORD_CURRENT_COMMIT_VERIFIED = YES"
 Write-Host "verifiedCommit = $installed"
