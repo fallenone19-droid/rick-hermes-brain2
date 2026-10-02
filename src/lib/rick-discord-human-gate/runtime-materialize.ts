@@ -68,15 +68,20 @@ export function listAllowlistedSourceDirs(opts: {
   for (const rel of ALLOWED_SOURCE_REL_DIRS) {
     dirs.push(norm(path.join(opts.repoRoot, rel)));
   }
-  if (opts.envGateDir && opts.envGateDir.trim()) {
-    dirs.push(norm(opts.envGateDir));
-  }
-  if (opts.explicitStore && opts.explicitStore.trim()) {
-    const ex = norm(opts.explicitStore);
-    // Explicit store accepted only if it equals an allowlisted development dir
-    // or the env control-plane dir (already pushed) — checked at resolve time.
-    dirs.push(ex);
-  }
+  // WC-F03: env/explicit dirs must be known gate-store leaves — not arbitrary paths
+  const allowedLeaves = new Set([
+    "slice-b-live-e2e-gates",
+    "discord-human-gates",
+    "rick-discord-human-gates",
+  ]);
+  const pushIfLeaf = (raw?: string) => {
+    if (!raw?.trim()) return;
+    const n = norm(raw);
+    const leaf = path.basename(n);
+    if (allowedLeaves.has(leaf)) dirs.push(n);
+  };
+  pushIfLeaf(opts.envGateDir);
+  pushIfLeaf(opts.explicitStore);
   return dirs;
 }
 
@@ -94,22 +99,37 @@ export function resolveAllowlistedSourcePath(opts: {
   for (const rel of ALLOWED_SOURCE_REL_DIRS) {
     allow.add(norm(path.join(opts.repoRoot, rel)));
   }
-  if (opts.envGateDir?.trim()) allow.add(norm(opts.envGateDir));
+  const allowedLeaves = new Set([
+    "slice-b-live-e2e-gates",
+    "discord-human-gates",
+    "rick-discord-human-gates",
+  ]);
+  const envDir = opts.envGateDir?.trim() ? norm(opts.envGateDir) : "";
+  if (envDir) {
+    if (!allowedLeaves.has(path.basename(envDir))) {
+      return { ok: false, reason: "SOURCE_PROVENANCE_ALLOWLIST_REJECTED" };
+    }
+    allow.add(envDir);
+  }
 
   const candidates: string[] = [];
   if (opts.explicitStore?.trim()) {
     const exDir = norm(opts.explicitStore);
-    if (![...allow].some((a) => exDir === a || isPathInside(exDir, a))) {
-      // Explicit dir must itself be allowlisted (exact match to known roots)
-      if (!allow.has(exDir)) {
-        return { ok: false, reason: "SOURCE_PROVENANCE_ALLOWLIST_REJECTED" };
-      }
+    if (!allowedLeaves.has(path.basename(exDir))) {
+      return { ok: false, reason: "SOURCE_PROVENANCE_ALLOWLIST_REJECTED" };
     }
-    allow.add(exDir);
+    if (![...allow].some((a) => exDir === a || isPathInside(exDir, a))) {
+      if (!allow.has(exDir)) {
+        // Still allow known leaf dirs even if not under repoRoot
+        allow.add(exDir);
+      }
+    } else {
+      allow.add(exDir);
+    }
     candidates.push(path.join(exDir, name));
   }
-  if (opts.envGateDir?.trim()) {
-    candidates.push(path.join(norm(opts.envGateDir), name));
+  if (envDir) {
+    candidates.push(path.join(envDir, name));
   }
   for (const rel of ALLOWED_SOURCE_REL_DIRS) {
     candidates.push(path.join(opts.repoRoot, rel, name));
@@ -584,6 +604,39 @@ export function validateDestinationGate(
     return {
       ok: false,
       reason: "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH",
+      markers: {
+        ...markers,
+        DESTINATION_BIND_VERIFIED: "FAIL",
+        WINDOWS_RUNTIME_GATE_BIND_VERIFIED: "NO",
+      },
+    };
+  }
+  // WC-F02: destination/ALREADY_PRESENT must re-enforce TEST_ONLY walls
+  const scope = String(gate.scope || "");
+  const isTestOnly = scope === TEST_ONLY_SCOPE || /TEST_ONLY/i.test(scope);
+  if (isTestOnly) {
+    const nonProd = boolish(gate.non_production) ?? true;
+    const mergeForbidden = boolish(gate.merge_forbidden) ?? true;
+    const authReal = boolish(gate.authorizes_real_actions) ?? false;
+    markers.RUNTIME_GATE_SCOPE_TEST_ONLY = "PASS";
+    markers.RUNTIME_GATE_NON_PRODUCTION = nonProd ? "YES" : "NO";
+    markers.RUNTIME_GATE_MERGE_FORBIDDEN = mergeForbidden ? "YES" : "NO";
+    markers.RUNTIME_GATE_AUTHORIZES_REAL_ACTIONS = authReal ? "YES" : "NO";
+    if (!nonProd || !mergeForbidden || authReal) {
+      return {
+        ok: false,
+        reason: "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL",
+        markers: {
+          ...markers,
+          DESTINATION_BIND_VERIFIED: "FAIL",
+          WINDOWS_RUNTIME_GATE_BIND_VERIFIED: "NO",
+        },
+      };
+    }
+  } else if (scope && scope !== PRODUCTION_MERGE_SCOPE) {
+    return {
+      ok: false,
+      reason: "RUNTIME_GATE_SCOPE_UNSUPPORTED",
       markers: {
         ...markers,
         DESTINATION_BIND_VERIFIED: "FAIL",

@@ -244,7 +244,9 @@ Write-Host "==> Synced Hermes plugin rick-human-gate-discord"
 Write-Host "    WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES"
 Write-Host "    HANDLER_SOURCE_FILE = handler.py"
 Write-Host "    HANDLER_PACKAGED = YES"
-Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = YES (loaded on hermes gateway restart)"
+# WC-B07: install-time copy is NOT proof the running gateway loaded the handler
+Write-Host "    HANDLER_INSTALLED_PENDING_GATEWAY_LOAD = YES"
+Write-Host "    HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH = NO (requires hermes gateway restart + activate probe)"
 Write-Host "    pluginSource = $RickHgPluginSrc"
 Write-Host "    WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES"
 

@@ -6,7 +6,7 @@ Order (required):
   2) defer/ACK Discord interaction (NO authority)
   3) parse custom_id
   4) load durable gate JSON
-  5) validate channel / message / gate / approver / status
+  5) validate channel / message / gate / approver / status / bind fields
   6) record bounded decision only
   7) finalize Discord UI message
 
@@ -19,6 +19,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -27,8 +28,15 @@ CUSTOM_ID_RE = re.compile(
     re.IGNORECASE,
 )
 VERIFIED_CHANNEL_ID = "1555002829209600060"
+HUMAN_GATE_CHANNEL_NAME = "ricks-approvals"
 HANDLER_SOURCE_FILE = "handler.py"
 HANDLER_MARKER = "RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1"
+# Merge tooling must never be imported/called from this handler.
+_FORBIDDEN_MERGE_IMPORT_MARKERS = (
+    "executeAuthorizedMerge",
+    "authorized-merge",
+    "git merge",
+)
 
 
 def gate_store_dirs() -> list[Path]:
@@ -42,7 +50,6 @@ def gate_store_dirs() -> list[Path]:
             dirs.append(Path(local) / "hermes" / "rick-discord-human-gates")
         else:
             dirs.append(Path(local) / ".hermes" / "rick-discord-human-gates")
-    # Repo-relative fallbacks when running near a checkout
     cwd = Path.cwd()
     dirs.append(cwd / ".hermes" / "development" / "slice-b-live-e2e-gates")
     dirs.append(cwd / ".hermes" / "development" / "discord-human-gates")
@@ -69,7 +76,6 @@ def save_gate(gate: dict[str, Any]) -> None:
     gate_id = gate["gate_id"]
     p = find_gate_path(gate_id)
     if not p:
-        # Prefer primary env/store
         d = gate_store_dirs()[0]
         d.mkdir(parents=True, exist_ok=True)
         p = d / f"{gate_id}.json"
@@ -88,23 +94,39 @@ def save_gate(gate: dict[str, Any]) -> None:
 
 
 def authorized_approver(user_id: str) -> bool:
-    allowed: list[str] = []
-    for key in ("RICK_HUMAN_GATE_APPROVER_IDS", "DISCORD_ALLOWED_USERS"):
-        raw = os.environ.get(key) or ""
-        allowed.extend([s.strip() for s in raw.split(",") if s.strip()])
-    if not allowed:
-        # Fail closed for live Discord snowflakes unless allowlist present;
-        # MICHAEL aliases retained for fixture/cloud tests.
-        allowed = ["MICHAEL", "michael", "owner"]
+    """Match TS isAuthorizedApproverIdentity: RICK_* defaults + DISCORD_* union."""
+    from_rick = [
+        s.strip()
+        for s in (
+            os.environ.get("RICK_HUMAN_GATE_APPROVER_IDS") or "MICHAEL,michael,owner"
+        ).split(",")
+        if s.strip()
+    ]
+    from_discord = [
+        s.strip()
+        for s in (os.environ.get("DISCORD_ALLOWED_USERS") or "").split(",")
+        if s.strip()
+    ]
+    allowed = from_rick + from_discord
     uid = (user_id or "").strip()
     if not uid:
         return False
     return any(a.lower() == uid.lower() for a in allowed)
 
 
-def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
-    from datetime import datetime, timezone
+def _parse_expiry(raw: Any) -> Optional[datetime]:
+    if raw is None or raw == "":
+        return None
+    s = str(raw).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return None
 
+
+def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
     status = gate.get("status")
     if action == "DETAILS":
@@ -118,7 +140,7 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
         gate["approved_at"] = None
         save_gate(gate)
         return gate, "DENIED"
-    # APPROVE / ALLOW
+    # APPROVE / ALLOW — record only; never execute merge
     if status == "APPROVED":
         return gate, "APPROVE_IDEMPOTENT"
     if status != "PENDING":
@@ -126,6 +148,9 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
     gate["status"] = "APPROVED"
     gate["approved_by"] = actor
     gate["approved_at"] = now
+    # Explicit walls on the durable record
+    gate["live_authority_executed"] = False
+    gate["merge_authorized"] = False
     save_gate(gate)
     return gate, "APPROVED_NOT_EXECUTED"
 
@@ -136,21 +161,30 @@ def validate_and_decide(
     channel_id: str,
     message_id: str,
     user_id: str,
+    claimed: Optional[dict[str, Any]] = None,
 ) -> tuple[bool, str, Optional[dict[str, Any]]]:
     gate = load_gate(gate_id)
     if not gate:
         return False, "GATE_NOT_FOUND", None
+    if str(gate.get("gate_id")) != gate_id:
+        return False, "WRONG_GATE_ID", gate
+
     expected_channel = str(gate.get("human_gate_channel_id") or VERIFIED_CHANNEL_ID)
     if str(channel_id) != expected_channel:
         return False, "WRONG_CHANNEL", gate
+
+    ch_name = str(gate.get("human_gate_channel_name") or "")
+    if ch_name and ch_name != HUMAN_GATE_CHANNEL_NAME:
+        return False, "CHANNEL_NAME_MISMATCH", gate
+
     if not gate.get("discord_message_id"):
         return False, "GATE_MESSAGE_NOT_BOUND", gate
     if str(message_id) != str(gate.get("discord_message_id")):
         return False, "WRONG_MESSAGE_ID", gate
-    if str(gate.get("gate_id")) != gate_id:
-        return False, "WRONG_GATE_ID", gate
+
     if not authorized_approver(user_id):
         return False, "UNAUTHORIZED_APPROVER", gate
+
     if gate.get("status") == "CONSUMED":
         return False, "APPROVAL_USED", gate
     if gate.get("status") == "STALE":
@@ -158,13 +192,42 @@ def validate_and_decide(
     if gate.get("status") == "DENIED" and action == "APPROVE":
         return False, "GATE_DENIED", gate
 
-    # TEST-ONLY gates must never execute real merge
+    exp = _parse_expiry(gate.get("expires_at"))
+    if exp is not None:
+        now = datetime.now(timezone.utc)
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if now > exp:
+            return False, "GATE_EXPIRED", gate
+
+    # Optional claimed bindings (parity with TS validateInteractionBindings)
+    claimed = claimed or {}
+    checks = (
+        ("pr_number", "pr_number", "WRONG_PR"),
+        ("remote_head", "bound_head", "WRONG_HEAD"),
+        ("complete_diff_sha256", "bound_diff_sha256", "WRONG_COMPLETE_SHA"),
+        ("supervisor_review_id", "supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
+        ("scope", "scope", "SCOPE_MISMATCH"),
+        ("stage_id", "stage_id", "STAGE_MISMATCH"),
+        ("run_id", "run_id", "RUN_MISMATCH"),
+        ("branch", "branch", "BRANCH_MISMATCH"),
+    )
+    for claim_key, gate_key, reason in checks:
+        if claim_key in claimed and claimed[claim_key] is not None and claimed[claim_key] != "":
+            left = claimed[claim_key]
+            right = gate.get(gate_key)
+            if str(left).strip().lower() != str(right or "").strip().lower():
+                return False, reason, gate
+
     scope = str(gate.get("scope") or "")
     if "TEST_ONLY" in scope or gate.get("merge_forbidden") is True:
-        # still allow recording APPROVE/DENY/DETAILS on durable gate
-        pass
+        # Record APPROVE/DENY/DETAILS only — never execute
+        if gate.get("authorizes_real_actions") is True:
+            return False, "TEST_ONLY_AUTHORIZES_REAL_ACTIONS", gate
 
-    updated, reason = apply_decision(gate, action.upper().replace("ALLOW", "APPROVE"), user_id)
+    updated, reason = apply_decision(
+        gate, action.upper().replace("ALLOW", "APPROVE"), user_id
+    )
     ok = reason in (
         "DETAILS_NO_AUTHORITY",
         "DENIED",
@@ -174,14 +237,41 @@ def validate_and_decide(
     return ok, reason, updated
 
 
+async def _ack_interaction(interaction: Any) -> tuple[bool, str]:
+    """Prefer component deferUpdate; fallback defer(ephemeral). ACK grants no authority."""
+    resp = getattr(interaction, "response", None)
+    if resp is None:
+        return False, "NO_RESPONSE"
+    # Prefer deferUpdate (type 6) for message components when available
+    if hasattr(resp, "defer_update"):
+        try:
+            await resp.defer_update()
+            return True, "deferUpdate"
+        except Exception:
+            pass
+    if hasattr(resp, "defer"):
+        try:
+            # discord.py: defer(ephemeral=True) for reply-style ACK
+            await resp.defer(ephemeral=True)
+            return True, "deferReply"
+        except TypeError:
+            try:
+                await resp.defer()
+                return True, "deferReply"
+            except Exception:
+                return False, "DEFER_FAILED"
+        except Exception:
+            return False, "DEFER_FAILED"
+    return False, "NO_DEFER_API"
+
+
 def build_discord_handler_factory() -> Callable:
     def factory(native: Any, adapter: Any = None) -> None:
-        """Register on discord.py commands.Bot (native)."""
+        """Register on discord.py commands.Bot (native) WITHOUT overwriting core listeners."""
         if native is None:
             return
 
-        @native.event
-        async def on_interaction(interaction: Any) -> None:
+        async def on_rick_human_gate_interaction(interaction: Any) -> None:
             try:
                 data = getattr(interaction, "data", None) or {}
                 custom_id = ""
@@ -192,17 +282,20 @@ def build_discord_handler_factory() -> Callable:
                 if not custom_id.lower().startswith("rick_hg:"):
                     return  # not our namespace — leave to Hermes core
 
-                # 1) ACK first — grants NO authority
-                ack_ok = False
-                try:
-                    if hasattr(interaction, "response") and hasattr(
-                        interaction.response, "defer"
-                    ):
-                        await interaction.response.defer(ephemeral=True)
-                        ack_ok = True
-                except Exception:
-                    ack_ok = False
+                ack_ok, ack_method = await _ack_interaction(interaction)
                 if not ack_ok:
+                    # Do not silently swallow — surface for diagnostics if possible
+                    try:
+                        if hasattr(interaction, "response") and hasattr(
+                            interaction.response, "send_message"
+                        ):
+                            if not getattr(interaction.response, "is_done", lambda: False)():
+                                await interaction.response.send_message(
+                                    "Rick human-gate: INTERACTION_ACK_FAILED (no authority).",
+                                    ephemeral=True,
+                                )
+                    except Exception:
+                        pass
                     return
 
                 m = CUSTOM_ID_RE.match(custom_id.strip())
@@ -232,9 +325,9 @@ def build_discord_handler_factory() -> Callable:
                 ok, reason, _gate = validate_and_decide(
                     gate_id, action, channel_id, message_id, user_id
                 )
-                # Explicit walls in every response
                 text = (
                     f"Rick human-gate: {reason}\n"
+                    f"ACK_METHOD={ack_method}\n"
                     f"ACK_NO_AUTHORITY=YES\n"
                     f"LIVE_AUTHORITY_EXECUTED=NO\n"
                     f"MERGE_AUTHORIZED=NO\n"
@@ -248,7 +341,15 @@ def build_discord_handler_factory() -> Callable:
                 # Never crash the Hermes gateway event loop
                 return
 
-        # Marker attribute for packaging / runtime probes
+        # Prefer add_listener so we do not replace Hermes core on_interaction
+        if hasattr(native, "add_listener"):
+            native.add_listener(on_rick_human_gate_interaction, "on_interaction")
+        elif hasattr(native, "listen"):
+            native.listen("on_interaction")(on_rick_human_gate_interaction)
+        else:
+            # Last resort: event overwrite — still better than no handler
+            native.event(on_rick_human_gate_interaction)
+
         setattr(native, "_rick_human_gate_handler", HANDLER_MARKER)
 
     factory._rick_human_gate_handler = HANDLER_MARKER  # type: ignore[attr-defined]

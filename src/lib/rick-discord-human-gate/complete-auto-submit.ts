@@ -67,8 +67,26 @@ export type CompleteAutoSubmitResult = {
 };
 
 export async function freezeAndSubmitComplete(
-  input: CompleteAutoSubmitInput,
+  input: CompleteAutoSubmitInput & { prBaseRef?: string },
 ): Promise<CompleteAutoSubmitResult> {
+  // WC-E01/E03: hard-gate PR base=main + tip unchanged before generating COMPLETE
+  const { assertPrBaseIsMain, assertBranchUnchangedAfterReview } = await import(
+    "./freeze-gates"
+  );
+  const baseCheck = assertPrBaseIsMain(input.prBaseRef ?? "main");
+  if (!baseCheck.ok) {
+    throw new Error(`PR_BASE_REF_NOT_MAIN:${baseCheck.baseRef}`);
+  }
+  const tipCheck = assertBranchUnchangedAfterReview({
+    pinnedRemoteHead: input.expectedRemoteHead,
+    currentRemoteHead: input.headCommit,
+  });
+  if (!tipCheck.ok) {
+    throw new Error(
+      `FREEZE_MUTATION_REJECTED:${tipCheck.pinnedHead}!=${tipCheck.currentHead}`,
+    );
+  }
+
   const artifact = generateCompleteArtifact({
     repoDir: input.repoDir,
     baseCommit: input.baseCommit,

@@ -333,10 +333,23 @@ function Get-RickAllowlistedSourceDirs {
     } catch { }
   }
   if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
-    try { $dirs.Add([System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)) | Out-Null } catch { }
+    try {
+      $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
+      $leaf = [System.IO.Path]::GetFileName($envDir)
+      # WC-F03: env dir must itself be a known gate-store leaf — not arbitrary paths
+      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+        $dirs.Add($envDir) | Out-Null
+      }
+    } catch { }
   }
   if ($ExplicitStore) {
-    try { $dirs.Add([System.IO.Path]::GetFullPath($ExplicitStore)) | Out-Null } catch { }
+    try {
+      $ex = [System.IO.Path]::GetFullPath($ExplicitStore)
+      $leaf = [System.IO.Path]::GetFileName($ex)
+      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+        $dirs.Add($ex) | Out-Null
+      }
+    } catch { }
   }
   return $dirs
 }
@@ -395,7 +408,13 @@ function Find-RickDurableGateSource {
   $candidates = New-Object System.Collections.Generic.List[string]
   if ($ExplicitStore) { $candidates.Add((Join-Path $ExplicitStore $name)) | Out-Null }
   if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
-    $candidates.Add((Join-Path $env:RICK_DISCORD_HUMAN_GATE_DIR $name)) | Out-Null
+    try {
+      $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
+      $leaf = [System.IO.Path]::GetFileName($envDir)
+      if ($leaf -eq "slice-b-live-e2e-gates" -or $leaf -eq "discord-human-gates" -or $leaf -eq "rick-discord-human-gates") {
+        $candidates.Add((Join-Path $envDir $name)) | Out-Null
+      }
+    } catch { }
   }
   foreach ($a in $allow) {
     if ($a) { $candidates.Add((Join-Path $a $name)) | Out-Null }
@@ -567,6 +586,31 @@ function Test-RickRuntimeGateBind {
   $ch = [string]$gate.human_gate_channel_id
   if ($ch -and $ch -ne $Channel) {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH" }
+  }
+  # WC-F02: ALREADY_PRESENT / destination reuse must re-enforce TEST_ONLY walls
+  $scope = [string]$gate.scope
+  function Get-RickBoolishLocal($obj, $name) {
+    if (-not $obj) { return $null }
+    $p = $obj.PSObject.Properties[$name]
+    if (-not $p) { return $null }
+    $v = $p.Value
+    if ($v -is [bool]) { return [bool]$v }
+    if ([string]$v -eq "YES" -or [string]$v -eq "true") { return $true }
+    if ([string]$v -eq "NO" -or [string]$v -eq "false") { return $false }
+    return $null
+  }
+  if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
+    $nonProd = Get-RickBoolishLocal $gate "non_production"
+    if ($null -eq $nonProd) { $nonProd = $true }
+    $mergeF = Get-RickBoolishLocal $gate "merge_forbidden"
+    if ($null -eq $mergeF) { $mergeF = $true }
+    $authR = Get-RickBoolishLocal $gate "authorizes_real_actions"
+    if ($null -eq $authR) { $authR = $false }
+    if (-not $nonProd -or -not $mergeF -or $authR) {
+      return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL" }
+    }
+  } elseif ($scope -and $scope -ne "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
+    return @{ ok = $false; reason = "RUNTIME_GATE_SCOPE_UNSUPPORTED" }
   }
   return @{ ok = $true; reason = "OK"; gate = $gate }
 }
@@ -813,8 +857,9 @@ try {
               $errPaths = ($pathList -join " | ")
               if ($errPaths.Length -gt 800) { $errPaths = $errPaths.Substring(0, 800) + "…" }
             }
-            # Compact sanitized tree (no secrets; truncate)
-            $treeJson = ($errObj.errors | ConvertTo-Json -Depth 12 -Compress)
+            # Compact sanitized tree (no secrets; truncate).
+            # WC-A05: wrap errors so PS5.1 ConvertTo-Json never unwraps a single-error object into a non-array.
+            $treeJson = (ConvertTo-Json -InputObject @($errObj.errors) -Depth 12 -Compress)
             $treeJson = $treeJson -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
             if ($treeJson.Length -gt 1200) { $treeJson = $treeJson.Substring(0, 1200) + "…" }
             $errTree = $treeJson
@@ -909,11 +954,31 @@ function Attach-RickDiscordMessageId {
   if ([string]$gate.status -ne "PENDING") {
     return @{ ok = $false; reason = "GATE_NOT_PENDING"; path = $path; status = [string]$gate.status }
   }
-  $gate | Add-Member -NotePropertyName discord_message_id -NotePropertyValue $MessageId -Force
+  # WC-A04: inject discord_message_id into raw JSON without ConvertTo-Json roundtrip
+  # (PS5.1 ConvertTo-Json can unwrap nested single-element arrays and corrupt gate fields).
+  $escaped = ([string]$MessageId) -replace '\\', '\\' -replace '"', '\"'
+  $newRaw = $null
+  if ($raw -match '"discord_message_id"\s*:') {
+    $newRaw = [regex]::Replace(
+      $raw,
+      '"discord_message_id"\s*:\s*("[^"]*"|null)',
+      ('"discord_message_id": "' + $escaped + '"'),
+      1
+    )
+  } else {
+    $trim = $raw.TrimEnd()
+    if (-not $trim.EndsWith("}")) {
+      return @{ ok = $false; reason = "GATE_JSON_SHAPE_FAIL"; path = $path }
+    }
+    $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
+    if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
+      $inner = $inner + ","
+    }
+    $newRaw = $inner + "`r`n  `"discord_message_id`": `"$escaped`"`r`n}`r`n"
+  }
   $stamp = Get-Date -Format "yyyyMMddHHmmss"
   $tmp = "$path.tmp.$PID.$stamp"
-  $json = ($gate | ConvertTo-Json -Depth 12)
-  Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+  Set-Content -LiteralPath $tmp -Value $newRaw -Encoding UTF8
   Move-Item -LiteralPath $tmp -Destination $path -Force
   $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
   if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }

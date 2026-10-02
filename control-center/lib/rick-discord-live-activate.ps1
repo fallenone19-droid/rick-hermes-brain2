@@ -348,27 +348,58 @@ if ($Simulate) {
   }
   $gatewayHealthy = $true
 
-  # Duplicate check: prefer hermes-reported instance count; else Scheduled Task + single status.
-  # Do NOT dump process CommandLine (secrets).
-  $instanceCount = $script:ExpectedGatewayInstances
+  # Duplicate check: hermes-reported instance count AND secret-free process census.
+  # Do NOT dump process CommandLine (secrets). Log only PID / ParentPID / CreationDate / ExecutablePath.
+  $instanceCount = -1
+  $processCensusCount = -1
   if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
     $instanceCount = [int]$Matches[1]
   } elseif ($gatewayStatusText -match '(?i)(\d+)\s+instance') {
     $instanceCount = [int]$Matches[1]
+  }
+
+  # WC-C01/C02: census OS processes whose command line invokes hermes gateway run,
+  # without printing CommandLine. Never invent count=1 from scheduled task alone.
+  try {
+    $gatewayProcs = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $cl = [string]$_.CommandLine
+      if (-not $cl) { return $false }
+      return (
+        $cl -match '(?i)hermes_cli\.main(\s+|$)(.*\s)?gateway(\s+.*)run' -or
+        $cl -match '(?i)[\\/]hermes(\.exe)?(\s+.*)gateway(\s+.*)run' -or
+        ($cl -match '(?i)hermes' -and $cl -match '(?i)\bgateway\b' -and $cl -match '(?i)\brun\b' -and $cl -match '(?i)python')
+      )
+    })
+    $processCensusCount = $gatewayProcs.Count
+    Write-Host "GATEWAY_PROCESS_CENSUS_COUNT = $processCensusCount"
+    foreach ($gp in $gatewayProcs) {
+      Write-Host ("GATEWAY_PROCESS_PID=" + $gp.ProcessId + " PARENT=" + $gp.ParentProcessId + " EXE=" + $gp.ExecutablePath + " START=" + $gp.CreationDate)
+    }
+  } catch {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("process census failed: " + $_)
+  }
+
+  if ($processCensusCount -lt 0) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "GATEWAY_PROCESS_CENSUS_UNAVAILABLE"
+  }
+  if ($processCensusCount -gt $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("processCensus=" + $processCensusCount)
+  }
+  if ($processCensusCount -ne $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("processCensus=" + $processCensusCount + " expected=" + $script:ExpectedGatewayInstances)
+  }
+
+  if ($instanceCount -lt 0) {
+    # Status silent on instance count — rely on process census only (already enforced == 1)
+    $instanceCount = $processCensusCount
+    Write-Host "GATEWAY_STATUS_INSTANCE_COUNT = ABSENT_USING_PROCESS_CENSUS"
   } else {
-    # Fall back: exactly one Ready Hermes_Gateway scheduled task + status healthy => treat as 1
-    try {
-      $task = Get-ScheduledTask -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
-      if (-not $task) {
-        Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "Hermes_Gateway task missing and no instance count in status"
-      }
-      $info = Get-ScheduledTaskInfo -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
-      # State Running or Ready after restart is acceptable if status text healthy
-      $instanceCount = 1
-    } catch {
-      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "$_"
+    Write-Host "GATEWAY_STATUS_INSTANCE_COUNT = $instanceCount"
+    if ($instanceCount -ne $processCensusCount) {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $instanceCount + " processCensus=" + $processCensusCount)
     }
   }
+
   if ($instanceCount -gt $script:ExpectedGatewayInstances) {
     Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
   }

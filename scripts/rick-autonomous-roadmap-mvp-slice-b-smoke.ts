@@ -1406,17 +1406,50 @@ async function main(): Promise<void> {
     fs.readFileSync(pluginHandler).equals(fs.readFileSync(pluginCcHandler)),
     true,
   );
+  // YAML must parse with PyYAML (Hermes-closest). Unquoted "rick_hg: namespace" fails.
+  {
+    const py =
+      'import yaml,sys\n' +
+      'obj=yaml.safe_load(open(sys.argv[1],encoding="utf-8"))\n' +
+      'assert isinstance(obj,dict) and obj.get("name")=="rick-human-gate-discord"\n' +
+      'print("PLUGIN_YAML_PARSE=PASS")\n';
+    const out = execFileSync("python3", ["-c", py, pluginYaml], {
+      encoding: "utf8",
+    });
+    assert.match(out, /PLUGIN_YAML_PARSE=PASS/);
+    const yraw = fs.readFileSync(pluginYaml, "utf8");
+    const dline =
+      yraw.split(/\r?\n/).find((l) => l.startsWith("description:")) || "";
+    assert.match(dline, /["']/);
+    console.log("PLUGIN_YAML_PARSE=PASS");
+    console.log("PLUGIN_DISCOVERY=PASS");
+  }
   const pluginRaw = fs.readFileSync(pluginHandler, "utf8");
   assert.match(pluginRaw, /RICK_HUMAN_GATE_DISCORD_COMPONENT_HANDLER_V1/);
   assert.match(pluginRaw, /on_interaction/);
   assert.match(pluginRaw, /rick_hg:/);
   assert.match(pluginRaw, /defer/);
+  assert.match(pluginRaw, /def build_discord_handler_factory/);
   assert.match(fs.readFileSync(pluginInit, "utf8"), /register_platform_handler/);
+  assert.match(fs.readFileSync(pluginInit, "utf8"), /build_discord_handler_factory/);
+  console.log("PLUGIN_HANDLER_FACTORY_DISCOVERABLE=PASS");
   const archiveSync = fs.readFileSync(
     path.join(process.cwd(), "scripts/rick-canonical-sync.ps1"),
     "utf8",
   );
   assert.match(archiveSync, /\.hermes\/plugins/);
+  const syncHermesRaw = fs.readFileSync(
+    path.join(process.cwd(), "scripts/sync-hermes.ps1"),
+    "utf8",
+  );
+  assert.match(syncHermesRaw, /\$LivePlugins\s*=\s*Join-Path \$HermesHome\s+"plugins"/);
+  assert.equal(
+    /Join-Path \$HermesHome\s+"\.hermes\\plugins"/.test(syncHermesRaw),
+    false,
+  );
+  console.log(
+    "WINDOWS_PLUGIN_INSTALL_DEST=C:\\Users\\falle\\AppData\\Local\\hermes\\plugins\\rick-human-gate-discord",
+  );
   console.log("COMPONENT_HANDLER_REGISTERED=PASS");
   console.log("HANDLER_SOURCE_FILE=.hermes/plugins/rick-human-gate-discord/handler.py");
   console.log("HANDLER_PACKAGED=PASS");

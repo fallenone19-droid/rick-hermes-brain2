@@ -95,6 +95,19 @@ export {
 } from "./runtime-materialize";
 
 export {
+  assertPrBaseIsMain,
+  validateHandoffNoDuplicateActiveKeys,
+  assertBranchUnchangedAfterReview,
+  assertReadyToFreeze,
+  parsePrBaseFromOriginView,
+  REQUIRED_PR_BASE_REF,
+  HANDOFF_SINGLETON_ACTIVE_KEYS,
+  type PrBaseCheckResult,
+  type HandoffDupResult,
+  type FreezeMutationResult,
+} from "./freeze-gates";
+
+export {
   selectNextEligibleSafeTask,
   selectNextEligibleSafeTaskFromLedger,
   isWaitingKind,

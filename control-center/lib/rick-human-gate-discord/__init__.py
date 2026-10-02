@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 
+class HandlerApiMissing(RuntimeError):
+    """Hermes ctx lacks platform handler registration API — fail closed."""
+
+
 def register(ctx):
     """Hermes plugin entrypoint. Wires Discord platform-native interaction handler."""
     try:
@@ -13,10 +17,13 @@ def register(ctx):
     factory = build_discord_handler_factory()
     if hasattr(ctx, "register_platform_handler"):
         ctx.register_platform_handler("discord", factory)
-    elif hasattr(ctx, "register_discord_handler"):
+        return
+    if hasattr(ctx, "register_discord_handler"):
         # Older Hermes builds — best-effort alias
         ctx.register_discord_handler(factory)
-    else:
-        # Fail soft at register time; packaging smoke asserts source presence.
-        # Runtime without the API cannot ACK — documented as HANDLER_API_MISSING.
-        pass
+        return
+    # Fail closed: silent pass left gateway "healthy" while DETAILS never ACKed.
+    raise HandlerApiMissing(
+        "HANDLER_API_MISSING: ctx has neither register_platform_handler "
+        "nor register_discord_handler — refuse soft-register"
+    )
