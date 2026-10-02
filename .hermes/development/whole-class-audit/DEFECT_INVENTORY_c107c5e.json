@@ -854,12 +854,13 @@
       "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
-        "machine receipt architecture; post-freeze binds via receipt paths",
-        "handoff uniqueness enforced; no duplicate PR_BASE_REF in active sections"
+        "validateHandoffMachineReceiptArchitecture wired into assertReadyToFreeze phase=pre-freeze",
+        "PRE_FREEZE_MARKDOWN_EMBEDS_MACHINE_BIND rejects hex COMPLETE/review embeds",
+        "ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED=PASS (not helper-only)"
       ],
-      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
-      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
-      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "REQUIRED_REPAIR": "Third residual REQUEST_CHANGES pass — wired into real freeze gate",
+      "REQUIRED_REGRESSION": "smoke ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T22:45:00Z",
       "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
       "EXECUTABLE_REGRESSION": "PASS"
     },
@@ -878,14 +879,170 @@
       "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
       "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
       "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-01",
+      "CLASS": "MERGE_REMOTE_REVALIDATION_REQUIRED_NOT_OPTIONAL",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "executeAuthorizedMerge live requires repoDir + pinnedAuthoritativeBaseSha + pr_number",
+        "omit repoDir => POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED merge_attempted=false",
+        "omit base sha => AUTHORITATIVE_BASE_COMMIT_REQUIRED merge_attempted=false",
+        "LIVE_MERGE_WITHOUT_REPO_DIR_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-02",
+      "CLASS": "TEST_FIXTURE_CANNOT_BYPASS_LIVE_AUTHORITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "authority-source.ts requireLiveAuthoritativeMetadata rejects test-fixture",
+        "fixtures only via executionMode:test + __rickTestOnlyAuthority",
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE=PASS freeze/gate/merge"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-03",
+      "CLASS": "AUTHORITATIVE_PR_BASE_SHA_PINNED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "AuthoritativePrMetadata.baseSha from origin pr view --json",
+        "gate.bound_base_sha required; PR_BASE_SHA_MISMATCH on base A->B same head",
+        "PR_BASE_SHA_DRIFT_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-04",
+      "CLASS": "SHORT_AMBIGUOUS_REMOTE_HEAD_FAIL_CLOSED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "structured headSha from --json; AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED if not 40 hex",
+        "deterministic Version-line parse; no arbitrary first-SHA fallback",
+        "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-05",
+      "CLASS": "DISCORD_LIVE_DISPATCH_FRESH_REVALIDATION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "Invoke-RickFreshDispatchRevalidation before Discord POST",
+        "receipt ties PR/BASE_REF/BASE_SHA/HEAD/COMPLETE/SUPERVISOR",
+        "REMOTE_CHANGED marks gate STALE; merge still revalidates independently"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-06",
+      "CLASS": "PLUGIN_FACTORY_REGISTER_EXACTLY_ONCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "factory(native) checks _rick_human_gate_handler marker before add_listener",
+        "marker set only after successful registration",
+        "preflight double-invoke => exactly one Rick listener"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-07",
+      "CLASS": "PLUGIN_REGISTRATION_BEHAVIORAL_MATRIX_COMPLETE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "register_platform_handler + register_discord_handler paths",
+        "add_listener + listen paths",
+        "Rick reaches handler; non-Rick preserved; exactly once"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-08",
+      "CLASS": "RUNTIME_PROOF_AFTER_LISTENER_PLUS_ACTIVATION_NONCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "RICK_HANDLER_PRESENT written only after add_listener success",
+        "SESSION_ID=RICK_ACTIVATION_NONCE; prior proof invalidated before restart",
+        "no 30-minute age bypass; ACTIVATION_NONCE_NO_30MIN_BYPASS=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-09",
+      "CLASS": "TRUSTED_GATE_STORE_DIR_SYMLINK_ESCAPE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "listTrustedGateRoots anchors to physical repo; omits escaped symlink store",
+        "assertTrustedSourceStoreNotSymlinkEscape",
+        "SOURCE_STORE_DIRECTORY_SYMLINK_ESCAPE_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-10",
+      "CLASS": "WINDOWS_REPARSE_JUNCTION_ESCAPE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "Test-RickPathSegmentReparseEscape in live-dispatch.ps1",
+        "assertNoReparseEscape portable helper + WINDOWS_REPARSE_ESCAPE_REJECTED=PASS",
+        "not solely Unix file-symlink proof"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-11",
+      "CLASS": "HANDOFF_MACHINE_RECEIPT_WIRED_INTO_FREEZE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "assertReadyToFreeze calls validateHandoffMachineReceiptArchitecture phase=pre-freeze",
+        "PRE_FREEZE_MARKDOWN_EMBEDS_MACHINE_BIND_REJECTED=PASS",
+        "ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-12",
+      "CLASS": "AUDIT_INVENTORY_REFLECTS_ACTUAL_ENFORCEMENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "inventory updated only after residual-12 paths wired + regressions PASS",
+        "FIXED requires ACTUAL_RUNTIME_ENFORCEMENT=WIRED AND EXECUTABLE_REGRESSION=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     }
   ],
-  "inventory_status": "RESIDUAL_13_SECOND_PASS_REPAIRED_AWAITING_COMPLETE_REFREEZE",
+  "inventory_status": "RESIDUAL_12_THIRD_PASS_REPAIRED_AWAITING_COMPLETE_REFREEZE",
   "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
   "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
   "counts": {
     "FIXED_ON_MAIN": 12,
-    "REPAIRED_IN_WHOLE_CLASS_PR": 40,
+    "REPAIRED_IN_WHOLE_CLASS_PR": 52,
     "OPEN": 0
   },
   "open_defect_ids": [],
@@ -929,11 +1086,23 @@
     "WC-R09",
     "WC-R10",
     "WC-R11",
-    "WC-R12"
+    "WC-R12",
+    "WC-R2-01",
+    "WC-R2-02",
+    "WC-R2-03",
+    "WC-R2-04",
+    "WC-R2-05",
+    "WC-R2-06",
+    "WC-R2-07",
+    "WC-R2-08",
+    "WC-R2-09",
+    "WC-R2-10",
+    "WC-R2-11",
+    "WC-R2-12"
   ],
   "accounting": {
-    "DEFECTS_FOUND_TOTAL": 52,
-    "FIXED_IN_PR402": 40,
+    "DEFECTS_FOUND_TOTAL": 64,
+    "FIXED_IN_PR402": 52,
     "ALREADY_FIXED_BEFORE_PR402": 12,
     "NOT_A_DEFECT_AFTER_INVESTIGATION": 0,
     "UNRESOLVED_DEFECTS": 0
@@ -951,5 +1120,14 @@
     "SUPERSEDED_COMPLETE": "402c146d11acd5f875290c66dbf71810cfdeddf9cf884e5c4ba547824fb21296",
     "SUPERSEDED_REVIEW": "sup_f163a64bc2f0209c",
     "UPDATED_AT": "2026-10-02T19:38:37Z"
+  },
+  "third_residual_pass": {
+    "INDEPENDENT_PREVIOUS_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "bbbadb39e7bd242e2d9a37fcbab65acb4100a8a9",
+    "SUPERSEDED_COMPLETE": "9ee2a4e113fee26a550a16b65012634bd74b9ec0bc3093a22dfab8074ca08108",
+    "SUPERSEDED_REVIEW": "sup_d283e2d989d4467c",
+    "RESIDUAL_CLASSES": 12,
+    "UPDATED_AT": "2026-10-02T22:45:00Z",
+    "NOTES": "Independent decode/hash PASS on 9ee2a4e1; content REQUEST_CHANGES residual-12 findings 1-12"
   }
 }

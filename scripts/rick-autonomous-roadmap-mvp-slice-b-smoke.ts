@@ -2804,6 +2804,98 @@ async function main(): Promise<void> {
     }
   }
 
+  // Residual-12 finding 10: Windows reparse/junction escape — isolated helper
+  {
+    const {
+      assertNoReparseEscape,
+    } = await import("../src/lib/rick-discord-human-gate/windows-reparse-trust");
+    const trusted = "/workspace/repo-physical";
+    const ok = assertNoReparseEscape({
+      trustedPhysicalRoot: trusted,
+      segments: [
+        { segmentPath: "/workspace", isReparse: false, target: null },
+        {
+          segmentPath: "/workspace/repo-physical",
+          isReparse: false,
+          target: null,
+        },
+        {
+          segmentPath: "/workspace/repo-physical/.hermes",
+          isReparse: false,
+          target: null,
+        },
+        {
+          segmentPath:
+            "/workspace/repo-physical/.hermes/development/slice-b-live-e2e-gates",
+          isReparse: false,
+          target: null,
+        },
+      ],
+    });
+    assert.equal(ok.ok, true);
+
+    const escaped = assertNoReparseEscape({
+      trustedPhysicalRoot: trusted,
+      segments: [
+        {
+          segmentPath:
+            "/workspace/repo-physical/.hermes/development/slice-b-live-e2e-gates",
+          isReparse: true,
+          target: "/tmp/evil",
+        },
+      ],
+    });
+    assert.equal(escaped.ok, false);
+    assert.equal(
+      (escaped as { reason: string }).reason,
+      "WINDOWS_REPARSE_ESCAPE_REJECTED",
+    );
+
+    const unresolved = assertNoReparseEscape({
+      trustedPhysicalRoot: trusted,
+      segments: [
+        {
+          segmentPath: "/workspace/repo-physical/.hermes/gates",
+          isReparse: true,
+          target: null,
+        },
+      ],
+    });
+    assert.equal(unresolved.ok, false);
+    assert.equal(
+      (unresolved as { reason: string }).reason,
+      "REPARSE_TARGET_UNRESOLVED",
+    );
+
+    assert.match(liveRaw, /Test-RickPathSegmentReparseEscape/);
+    assert.match(liveRaw, /Test-RickTrustedGateRoot/);
+    assert.match(liveRaw, /Invoke-RickFreshDispatchRevalidation/);
+    assert.match(liveRaw, /POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION/);
+    const activatePsPath = path.join(
+      process.cwd(),
+      "scripts/rick-discord-live-activate.ps1",
+    );
+    const activatePsLocal = fs.readFileSync(activatePsPath, "utf8");
+    assert.match(activatePsLocal, /RICK_ACTIVATION_NONCE/);
+    assert.match(activatePsLocal, /PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED/);
+    assert.match(
+      activatePsLocal,
+      /SESSION_ID_MISMATCH|activation_nonce_required/,
+    );
+    // Must NOT accept 30-minute age as substitute for nonce
+    assert.ok(
+      !/TotalMinutes\s*-le\s*30/.test(activatePsLocal),
+      "activate must not use 30-minute proof age bypass",
+    );
+    console.log("WINDOWS_REPARSE_ESCAPE_REJECTED=PASS");
+    console.log("LIVE_DISPATCH_FRESH_REVALIDATION_PRESENT=PASS");
+    console.log("ACTIVATION_NONCE_NO_30MIN_BYPASS=PASS");
+    failClassesClosed.push("WINDOWS_REPARSE_JUNCTION_ESCAPE");
+    failClassesClosed.push("STALE_DISCORD_DISPATCH_WITHOUT_FRESH_PR");
+    failClassesClosed.push("RUNTIME_PROOF_30MIN_REUSE");
+    pass("R12 Windows reparse helper + dispatch/activate residual markers");
+  }
+
   console.log("\n=== SUMMARY ===");
   console.log(`TESTS_PASSED=${passed}`);
   console.log(`TESTS_FAILED=${failed}`);

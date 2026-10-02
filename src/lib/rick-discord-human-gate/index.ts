@@ -219,3 +219,9 @@ export {
   type AuthorityWallSnapshot,
   type AuthorityWallCheck,
 } from "./authority-walls";
+
+export {
+  assertNoReparseEscape,
+  pathToLogicalSegments,
+  type ReparseSegment,
+} from "./windows-reparse-trust";
