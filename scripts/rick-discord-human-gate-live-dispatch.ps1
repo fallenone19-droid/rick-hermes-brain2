@@ -27,9 +27,9 @@ param(
   [string]$ExpectedName = "ricks-approvals",
   [string]$GateStoreDir = "",
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
-  # WC residual class 2: must be explicitly passed as "main" — never default-to-main
+  # Diagnostic only. Authority is gate.bound_base_ref / gate.bound_base_sha.
+  # If supplied, CLI values must exactly equal the durable gate. They never manufacture a bind.
   [Parameter(Mandatory = $false)][string]$PrBaseRef = "",
-  # Residual-12: pinned PR base SHA (40 hex) — required for live dispatch revalidation
   [Parameter(Mandatory = $false)][string]$PrBaseSha = "",
   # Optional path to machine-issued dispatch revalidation receipt (written by this script or prior)
   [Parameter(Mandatory = $false)][string]$DispatchRevalidationReceiptPath = "",
@@ -62,29 +62,10 @@ if ($SupervisorVerdict.ToUpperInvariant() -ne "APPROVE") {
   Write-Output "BLOCKER=SUPERVISOR_VERDICT_NOT_APPROVE"
   exit 2
 }
-# WC residual class 2: pre-dispatch remote bind revalidation — fail closed, no default-to-main
-if (-not $PrBaseRef) {
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=PR_BASE_REF_REQUIRED"
-  Write-Output "FAILURE_CLASS=PR_BASE_REF_REQUIRED"
-  exit 2
-}
-if ($PrBaseRef -ne "main") {
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=PR_BASE_REF_NOT_MAIN"
-  Write-Output "FAILURE_CLASS=PR_BASE_REF_NOT_MAIN"
-  Write-Output ("GOT_PR_BASE_REF=" + $PrBaseRef)
-  exit 2
-}
-if (-not $PrBaseSha -or ($PrBaseSha -notmatch '^[0-9a-f]{40}$')) {
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=PR_BASE_SHA_REQUIRED"
-  Write-Output "FAILURE_CLASS=PR_BASE_SHA_REQUIRED"
-  exit 2
-}
-Write-Output "PR_BASE_REF=main"
-Write-Output ("PR_BASE_SHA=" + $PrBaseSha.ToLower())
-Write-Output "PR_BASE_REF_REVALIDATE=PASS"
+# Base authority is the durable gate, loaded after materialization.
+# CLI -PrBaseRef/-PrBaseSha are diagnostic corroboration only — omission does not block.
+Write-Output "DISPATCH_BASE_AUTHORITY=DURABLE_GATE"
+Write-Output "CLI_BASE_PARAMS=DIAGNOSTIC_ONLY"
 
 $hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
 if (-not (Test-Path $hermesEnv)) {
@@ -671,6 +652,10 @@ function Test-RickSourceGatePrewrite {
   $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = $(if ([string]$gate.supervisor_review_id -eq $ReviewId) { "PASS" } else { "FAIL" })
   $ch = [string]$gate.human_gate_channel_id
   $markers.SOURCE_GATE_CHANNEL_BIND_MATCH = $(if (-not $ch -or $ch -eq $Channel) { "PASS" } else { "FAIL" })
+  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
+  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
+  $markers.GATE_BOUND_BASE_REF_PRESENT = $(if ($gBaseRef -eq "main") { "PASS" } else { "FAIL" })
+  $markers.GATE_BOUND_BASE_SHA_PRESENT = $(if ($gBaseSha -match '^[0-9a-f]{40}$') { "PASS" } else { "FAIL" })
 
   $scope = [string]$gate.scope
   $metaPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ($Id + ".meta.json")
@@ -753,7 +738,9 @@ function Test-RickSourceGatePrewrite {
     $markers.SOURCE_GATE_BOUND_HEAD_MATCH -eq "PASS" -and
     $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH -eq "PASS" -and
     $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH -eq "PASS" -and
-    $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS"
+    $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS" -and
+    $markers.GATE_BOUND_BASE_REF_PRESENT -eq "PASS" -and
+    $markers.GATE_BOUND_BASE_SHA_PRESENT -eq "PASS"
   )
   if (-not $coreOk) {
     return @{ ok = $false; reason = "SOURCE_GATE_PREWRITE_VALIDATION_FAIL"; markers = $markers; gate = $gate }
@@ -831,7 +818,51 @@ function Test-RickRuntimeGateBind {
   } elseif ($scope -and $scope -ne "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
     return @{ ok = $false; reason = "RUNTIME_GATE_SCOPE_UNSUPPORTED" }
   }
-  return @{ ok = $true; reason = "OK"; gate = $gate }
+  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
+  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
+  if (-not $gBaseRef) {
+    return @{ ok = $false; reason = "GATE_BOUND_BASE_REF_REQUIRED"; gate = $gate }
+  }
+  if ($gBaseRef -ne "main") {
+    return @{ ok = $false; reason = "PR_BASE_REF_NOT_MAIN"; gate = $gate }
+  }
+  if ($gBaseSha -notmatch '^[0-9a-f]{40}$') {
+    return @{ ok = $false; reason = "GATE_BOUND_BASE_SHA_REQUIRED"; gate = $gate }
+  }
+  return @{
+    ok = $true
+    reason = "OK"
+    gate = $gate
+    bound_base_ref = $gBaseRef
+    bound_base_sha = $gBaseSha
+  }
+}
+
+function Set-RickRuntimeGateStale {
+  param(
+    [string]$Path,
+    [string]$Reason
+  )
+  try {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+      Write-Output "GATE_MARKED_STALE=NO_FILE"
+      return
+    }
+    $g = Read-RickGateJson -Path $Path
+    if (-not $g) {
+      Write-Output "GATE_MARKED_STALE=UNREADABLE"
+      return
+    }
+    $g.status = "STALE"
+    $g.stale_reason = $Reason
+    $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+    $encStale = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Path, ($g | ConvertTo-Json -Depth 10), $encStale)
+    Write-Output "GATE_MARKED_STALE=YES"
+    Write-Output ("STALE_REASON=" + $Reason)
+  } catch {
+    Write-Output "GATE_MARKED_STALE=ATTEMPTED"
+  }
 }
 
 function Write-RickRuntimeGateAtomic {
@@ -1020,6 +1051,9 @@ if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
 
 $bindCheck = Test-RickRuntimeGateBind -Path $runtimeGatePath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
 if (-not $bindCheck.ok) {
+  if ([string]$bindCheck.reason -match 'GATE_BOUND_BASE|PR_BASE_REF_NOT_MAIN') {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason ([string]$bindCheck.reason)
+  }
   Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
   Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=YES"
   Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
@@ -1147,7 +1181,64 @@ function Invoke-RickFreshDispatchRevalidation {
   return $receipt
 }
 
-$reval = Invoke-RickFreshDispatchRevalidation -Pr $PrNumber -PinnedHead $BoundHead -PinnedDiff $CompleteDiffSha256 -PinnedBaseRef $PrBaseRef -PinnedBaseSha $PrBaseSha -ReviewId $SupervisorReviewId -WorkDir $RepoDir
+$gateForBase = $null
+if ($bindCheck.gate) { $gateForBase = $bindCheck.gate }
+else { $gateForBase = Read-RickGateJson -Path $runtimeGatePath }
+$gateBaseRef = ""
+$gateBaseSha = ""
+if ($gateForBase) {
+  $gateBaseRef = ([string]$gateForBase.bound_base_ref).Trim()
+  $gateBaseSha = ([string]$gateForBase.bound_base_sha).Trim().ToLower()
+}
+if ($gateBaseRef -ne "main") {
+  $baseRefReason = $(if (-not $gateBaseRef) { "GATE_BOUND_BASE_REF_REQUIRED" } else { "PR_BASE_REF_NOT_MAIN" })
+  Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason $baseRefReason
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "GATE_BOUND_BASE_REF_PRESENT=FAIL"
+  Write-Output ("BLOCKER=" + $baseRefReason)
+  Write-Output ("FAILURE_CLASS=" + $baseRefReason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
+if ($gateBaseSha -notmatch '^[0-9a-f]{40}$') {
+  $baseShaReason = $(if (-not $gateBaseSha) { "GATE_BOUND_BASE_SHA_REQUIRED" } else { "GATE_BOUND_BASE_SHA_MALFORMED" })
+  Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason $baseShaReason
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "GATE_BOUND_BASE_SHA_PRESENT=FAIL"
+  Write-Output ("BLOCKER=" + $baseShaReason)
+  Write-Output ("FAILURE_CLASS=" + $baseShaReason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
+Write-Output "GATE_BOUND_BASE_REF_PRESENT=PASS"
+Write-Output "GATE_BOUND_BASE_SHA_PRESENT=PASS"
+if ($PrBaseRef -and $PrBaseRef.Trim() -ne "") {
+  if ($PrBaseRef.Trim() -ne $gateBaseRef) {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason "CLI_BASE_REF_NE_GATE"
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "CLI_BASE_REF_EQ_GATE_BASE_REF=FAIL"
+    Write-Output "BLOCKER=CLI_BASE_REF_NE_GATE"
+    Write-Output "FAILURE_CLASS=CLI_BASE_REF_NE_GATE"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  Write-Output "CLI_BASE_REF_EQ_GATE_BASE_REF=PASS"
+}
+if ($PrBaseSha -and $PrBaseSha.Trim() -ne "") {
+  $cliSha = $PrBaseSha.Trim().ToLower()
+  if ($cliSha -notmatch '^[0-9a-f]{40}$' -or $cliSha -ne $gateBaseSha) {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason "CLI_BASE_SHA_NE_GATE"
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=FAIL"
+    Write-Output "BLOCKER=CLI_BASE_SHA_NE_GATE"
+    Write-Output "FAILURE_CLASS=CLI_BASE_SHA_NE_GATE"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=PASS"
+}
+
+$reval = Invoke-RickFreshDispatchRevalidation -Pr $PrNumber -PinnedHead $BoundHead -PinnedDiff $CompleteDiffSha256 -PinnedBaseRef $gateBaseRef -PinnedBaseSha $gateBaseSha -ReviewId $SupervisorReviewId -WorkDir $RepoDir
 $receiptDir = Join-Path $HermesHome "discord-dispatch-revalidation-receipts"
 New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
 $receiptPath = Join-Path $receiptDir ("ddr_" + $GateId + "_" + (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + ".json")
@@ -1157,6 +1248,15 @@ $enc = New-Object System.Text.UTF8Encoding $false
 Write-Output ("DISPATCH_REVALIDATION_RECEIPT=" + $receiptPath)
 
 if (-not $reval.ok) {
+  if ($reval.reason -eq "PR_BASE_REF_MISMATCH") {
+    Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=FAIL"
+  }
+  if ($reval.reason -eq "PR_BASE_SHA_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_BASE_SHA_UNRESOLVED") {
+    Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=FAIL"
+  }
+  if ($reval.reason -eq "REMOTE_CHANGED" -or $reval.reason -eq "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED") {
+    Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=FAIL"
+  }
   Write-Output "LIVE_GATE_DISPATCH=FAIL"
   Write-Output "BLOCKER=POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION_FAILED"
   Write-Output ("FAILURE_CLASS=" + $reval.reason)
@@ -1184,6 +1284,10 @@ if (-not $reval.ok) {
 }
 Write-Output "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=PASS"
 Write-Output "FRESH_PROVIDER_PR_OBSERVATION=PASS"
+Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=PASS"
+Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=PASS"
+Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=PASS"
+Write-Output "DISPATCH_BASE_BIND_DERIVED_FROM_GATE=PASS"
 
 Write-Output "DISCORD_POST_ALLOWED=YES"
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)

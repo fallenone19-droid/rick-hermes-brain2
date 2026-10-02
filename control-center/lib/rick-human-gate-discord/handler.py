@@ -87,15 +87,82 @@ def _runtime_proof_targets() -> list[Path]:
     return out
 
 
+def _activation_request_candidates() -> list[Path]:
+    """Durable one-shot activation request — survives a gateway process restart."""
+    names: list[Path] = []
+    for proof in _runtime_proof_targets():
+        names.append(proof.parent / "ACTIVATION_REQUEST.json")
+    seen: set[str] = set()
+    out: list[Path] = []
+    for n in names:
+        key = str(n)
+        if key not in seen:
+            seen.add(key)
+            out.append(n)
+    return out
+
+
+def load_activation_request() -> tuple[dict | None, Path | None]:
+    for path in _activation_request_candidates():
+        try:
+            if not path.is_file():
+                continue
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("consumed") is True:
+            continue
+        nonce = str(data.get("activation_nonce") or "").strip()
+        if not nonce:
+            continue
+        return data, path
+    return None, None
+
+
+def consume_activation_request(path: Path | None) -> None:
+    if path is None:
+        return
+    try:
+        if path.is_file():
+            path.unlink()
+    except OSError:
+        pass
+
+
 def write_plugin_runtime_proof_after_listener() -> None:
-    """Stamp proof AFTER successful add_listener/listen; bind to activation nonce."""
-    activation_nonce = (
+    """Stamp proof AFTER successful add_listener/listen.
+
+    Nonce comes from the durable ACTIVATION_REQUEST.json so a restarted
+    gateway process that does not inherit the activator's environment can
+    still bind the same one-shot nonce. Env vars may corroborate; they
+    must not disagree with the request file.
+    """
+    request, request_path = load_activation_request()
+    env_nonce = (
         os.environ.get("RICK_ACTIVATION_NONCE")
         or os.environ.get("RICK_RESTART_EPOCH")
         or ""
     ).strip()
-    if not activation_nonce:
+    env_commit = (os.environ.get("RICK_INSTALLED_COMMIT") or "").strip()
+
+    if request is not None:
+        activation_nonce = str(request.get("activation_nonce") or "").strip()
+        restart_epoch = str(request.get("restart_epoch") or activation_nonce).strip()
+        installed = str(request.get("expected_installed_commit") or "").strip() or "unknown"
+        if env_nonce and env_nonce != activation_nonce:
+            return
+        if env_commit and installed != "unknown" and env_commit != installed:
+            return
+    elif env_nonce:
+        activation_nonce = env_nonce
+        restart_epoch = (os.environ.get("RICK_RESTART_EPOCH") or env_nonce).strip()
+        installed = env_commit or "unknown"
+        request_path = None
+    else:
         return
+
     proof = {
         "PLUGIN_MANIFEST_PARSED": "PASS",
         "PLUGIN_MODULE_IMPORTED": "PASS",
@@ -104,18 +171,23 @@ def write_plugin_runtime_proof_after_listener() -> None:
         "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY": "PASS",
         "SESSION_ID": activation_nonce,
         "ACTIVATION_NONCE": activation_nonce,
-        "RESTART_EPOCH": os.environ.get("RICK_RESTART_EPOCH") or activation_nonce,
-        "INSTALLED_COMMIT": os.environ.get("RICK_INSTALLED_COMMIT") or "unknown",
+        "RESTART_EPOCH": restart_epoch,
+        "INSTALLED_COMMIT": installed,
+        "GATEWAY_PID": os.getpid(),
         "GENERATED_AT": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3]
         + "Z",
     }
     payload = json.dumps(proof, indent=2) + "\n"
+    wrote = False
     for dest in _runtime_proof_targets():
         try:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(payload, encoding="utf-8")
+            wrote = True
         except OSError:
             pass
+    if wrote and request is not None:
+        consume_activation_request(request_path)
 
 
 def _normalize_channel_name(name: str) -> str:

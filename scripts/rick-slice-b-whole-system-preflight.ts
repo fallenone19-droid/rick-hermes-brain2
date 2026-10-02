@@ -1824,6 +1824,90 @@ print(proof)
     fs.rmSync(proofDir, { recursive: true, force: true });
   }
 
+  // Cross-process activation nonce: child does NOT inherit activator env.
+  {
+    const crossRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-xproc-nonce-"));
+    const hermesHome = path.join(crossRoot, "hermes-home");
+    const reqDir = path.join(
+      hermesHome,
+      "runtime-proofs",
+      "rick-human-gate-discord",
+    );
+    fs.mkdirSync(reqDir, { recursive: true });
+    const nonce = "crossproc-nonce-9f3a";
+    const commit = "c107c5e1718ac5ea3303bcfdc8375442635a6060";
+    const created = new Date(Date.now() - 5000).toISOString();
+    fs.writeFileSync(
+      path.join(reqDir, "ACTIVATION_REQUEST.json"),
+      JSON.stringify({
+        activation_nonce: nonce,
+        restart_epoch: nonce,
+        expected_installed_commit: commit,
+        created_at: created,
+        consumed: false,
+      }),
+    );
+    const env = { ...process.env } as NodeJS.ProcessEnv;
+    delete env.RICK_ACTIVATION_NONCE;
+    delete env.RICK_RESTART_EPOCH;
+    delete env.RICK_INSTALLED_COMMIT;
+    env.HERMES_HOME = hermesHome;
+    const crossOut = execFileSync(
+      "python3",
+      [
+        "-c",
+        `
+import importlib.util, json, os, sys
+from pathlib import Path
+assert not os.environ.get("RICK_ACTIVATION_NONCE")
+assert not os.environ.get("RICK_RESTART_EPOCH")
+assert not os.environ.get("RICK_INSTALLED_COMMIT")
+os.chdir(sys.argv[1])
+spec = importlib.util.spec_from_file_location("hg", sys.argv[2])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.write_plugin_runtime_proof_after_listener()
+home = Path(os.environ["HERMES_HOME"])
+proof_path = home / "runtime-proofs" / "rick-human-gate-discord" / "LATEST.json"
+req_path = home / "runtime-proofs" / "rick-human-gate-discord" / "ACTIVATION_REQUEST.json"
+proof = json.loads(proof_path.read_text(encoding="utf-8"))
+assert proof["ACTIVATION_NONCE"] == sys.argv[3]
+assert proof["SESSION_ID"] == sys.argv[3]
+assert proof["INSTALLED_COMMIT"] == sys.argv[4]
+assert int(proof["GATEWAY_PID"]) == os.getpid()
+assert proof["GENERATED_AT"] >= sys.argv[5]
+assert not req_path.exists()
+# consumed request cannot mint a second proof
+req_path.write_text(json.dumps({
+  "activation_nonce": "stale-nonce",
+  "restart_epoch": "stale-nonce",
+  "expected_installed_commit": sys.argv[4],
+  "created_at": sys.argv[5],
+  "consumed": True,
+}), encoding="utf-8")
+before = proof_path.read_text(encoding="utf-8")
+m.write_plugin_runtime_proof_after_listener()
+assert proof_path.read_text(encoding="utf-8") == before
+print("ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS")
+`,
+        crossRoot,
+        path.join(ROOT, ".hermes/plugins/rick-human-gate-discord/handler.py"),
+        nonce,
+        commit,
+        created,
+      ],
+      { encoding: "utf8", env, cwd: crossRoot },
+    );
+    must(
+      "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT",
+      /ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS/.test(crossOut),
+      "DETERMINISTIC_BEHAVIORAL",
+      crossOut.trim().split("\n").slice(-3).join("|"),
+    );
+    console.log("ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS");
+    fs.rmSync(crossRoot, { recursive: true, force: true });
+  }
+
   // Python handler: missing channel id/name + self-bind not remote proof
   {
     const pyGateRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-py-gate-"));

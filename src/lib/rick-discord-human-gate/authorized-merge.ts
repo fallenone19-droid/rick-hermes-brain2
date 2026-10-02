@@ -5,9 +5,12 @@
  *
  * LIVE MERGE_APPROVED_PR requires:
  *   - repoDir present
- *   - pinnedAuthoritativeBaseSha present (approved PR base SHA)
+ *   - gate.bound_base_ref === "main"
+ *   - gate.bound_base_sha present and exactly 40 hex
  *   - gate.pr_number valid
  *   - fresh provider observation succeeds (origin-pr-view)
+ * Caller pinnedAuthoritativeBaseSha may corroborate the gate.
+ * It must never manufacture a missing durable base bind.
  * Otherwise: MERGE_ATTEMPTED=NO, DO_NOT_MERGE=YES, POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED=FAIL
  *
  * Test fixtures enter ONLY via executionMode:"test" + testOnly injection.
@@ -203,12 +206,6 @@ export async function executeAuthorizedMerge(
         gate,
       );
     }
-    if (!resolvePinnedBaseSha(input)) {
-      return rejectBeforeExecutor(
-        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED",
-        gate,
-      );
-    }
     if (gate.pr_number == null || !Number.isInteger(gate.pr_number) || gate.pr_number <= 0) {
       return rejectBeforeExecutor(
         "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:PR_NUMBER_REQUIRED",
@@ -220,12 +217,6 @@ export async function executeAuthorizedMerge(
     if (!input.repoDir || String(input.repoDir).trim() === "") {
       return rejectBeforeExecutor(
         "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED",
-        gate,
-      );
-    }
-    if (!resolvePinnedBaseSha(input)) {
-      return rejectBeforeExecutor(
-        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED",
         gate,
       );
     }
@@ -243,7 +234,33 @@ export async function executeAuthorizedMerge(
     }
   }
 
-  const pinnedBaseSha = resolvePinnedBaseSha(input)!;
+  // Durable gate is the authority for approved base. Caller input may
+  // corroborate; it must never manufacture a missing gate bind.
+  const gateBaseRef = (gate.bound_base_ref || "").trim();
+  const gateBaseSha = (gate.bound_base_sha || "").trim().toLowerCase();
+  if (!gateBaseRef) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_REF_REQUIRED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_REF_REQUIRED", stale);
+  }
+  if (gateBaseRef !== "main") {
+    const stale = await markGateStale(gate.gate_id, "PR_BASE_REF_NOT_MAIN");
+    return rejectBeforeExecutor("PR_BASE_REF_NOT_MAIN", stale);
+  }
+  if (!gateBaseSha) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_SHA_REQUIRED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_SHA_REQUIRED", stale);
+  }
+  if (!/^[0-9a-f]{40}$/.test(gateBaseSha)) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_SHA_MALFORMED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_SHA_MALFORMED", stale);
+  }
+  const callerBaseSha = resolvePinnedBaseSha(input);
+  if (callerBaseSha && callerBaseSha !== gateBaseSha) {
+    const stale = await markGateStale(gate.gate_id, "PR_BASE_SHA_CALLER_MISMATCH");
+    return rejectBeforeExecutor("PR_BASE_SHA_CALLER_MISMATCH", stale);
+  }
+  const pinnedBaseSha = gateBaseSha;
+
   const {
     fetchAuthoritativePrMetadata,
     revalidatePostSupervisorRemoteBind,
@@ -285,11 +302,8 @@ export async function executeAuthorizedMerge(
       prNumber: gate.pr_number!,
       pinnedRemoteHead: gate.bound_head || "",
       pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
-      pinnedPrBaseRef: gate.bound_base_ref || "main",
-      pinnedBaseSha:
-        gate.bound_base_sha && /^[0-9a-f]{40}$/i.test(gate.bound_base_sha)
-          ? gate.bound_base_sha.toLowerCase()
-          : pinnedBaseSha,
+      pinnedPrBaseRef: gateBaseRef,
+      pinnedBaseSha,
       supervisorReviewId: gate.supervisor_review_id,
     },
     authoritative: authMeta,

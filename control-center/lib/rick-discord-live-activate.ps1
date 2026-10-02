@@ -69,6 +69,13 @@ function Get-RickPluginRuntimeProofPath {
   return (Join-Path $HermesHomePath "runtime-proofs\rick-human-gate-discord\LATEST.json")
 }
 
+function Get-RickActivationRequestPath {
+  param([string]$HermesHomePath)
+  $proof = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHomePath
+  if (-not $proof) { return $null }
+  return (Join-Path (Split-Path -Parent $proof) "ACTIVATION_REQUEST.json")
+}
+
 function Write-RickSimulatePluginRuntimeProof {
   param(
     [string]$ProofPath,
@@ -109,7 +116,8 @@ function Test-RickPluginRuntimeProof {
   param(
     [string]$ProofPath,
     [string]$ExpectedCommit,
-    [string]$SessionId
+    [string]$SessionId,
+    [string]$RequestCreatedAt = ""
   )
   if (-not $ProofPath -or -not (Test-Path -LiteralPath $ProofPath)) {
     return @{ ok = $false; reason = "PLUGIN_LOAD_PROOF_MISSING"; detail = ("proofPath=" + $ProofPath) }
@@ -183,6 +191,11 @@ function Test-RickPluginRuntimeProof {
   }
   if (-not $generatedRaw) {
     return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_missing" }
+  }
+  if ($RequestCreatedAt -and $RequestCreatedAt.Trim()) {
+    if ($generatedRaw.Trim() -lt $RequestCreatedAt.Trim()) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "PROOF_BEFORE_ACTIVATION_REQUEST" }
+    }
   }
   return @{
     ok = $true
@@ -459,6 +472,31 @@ if ($priorProofPath -and (Test-Path -LiteralPath $priorProofPath)) {
   Write-Host "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED = N/A_ABSENT"
 }
 Write-Host ("RICK_ACTIVATION_NONCE = " + $script:ActivationSessionId)
+
+# Durable one-shot request survives a gateway restart that does not inherit
+# this process's environment (scheduled task, service, launcher, new process).
+$requestPath = Get-RickActivationRequestPath -HermesHomePath $HermesHome
+$script:ActivationRequestCreatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+$expectedCommitForRequest = $(if ($expected) { $expected } else { "unknown" })
+$requestObj = [ordered]@{
+  activation_nonce = $script:ActivationSessionId
+  restart_epoch = $script:RestartEpoch
+  expected_installed_commit = $expectedCommitForRequest
+  created_at = $script:ActivationRequestCreatedAt
+  consumed = $false
+}
+try {
+  $reqDir = Split-Path -Parent $requestPath
+  if ($reqDir) { New-Item -ItemType Directory -Force -Path $reqDir | Out-Null }
+  $tmpReq = "$requestPath.tmp.$PID"
+  $encReq = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($tmpReq, ($requestObj | ConvertTo-Json -Compress), $encReq)
+  Move-Item -LiteralPath $tmpReq -Destination $requestPath -Force
+  Write-Host "ACTIVATION_REQUEST_WRITTEN=YES"
+  Write-Host ("ACTIVATION_REQUEST_PATH=" + $requestPath)
+} catch {
+  Write-ActivateBlocked -Reason "ACTIVATION_REQUEST_WRITE_FAILED" -Detail "$_"
+}
 
 if ($SkipRestart -and -not $Simulate) {
   Write-ActivateBlocked -Reason "SKIP_RESTART_NOT_ALLOWED_WITHOUT_SIMULATE"
@@ -882,9 +920,15 @@ if ($Simulate) {
   Write-RickSimulatePluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId | Out-Null
 }
 
-$proofResult = Test-RickPluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId
+$proofResult = Test-RickPluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId -RequestCreatedAt $script:ActivationRequestCreatedAt
 if (-not $proofResult.ok) {
   Write-ActivateBlocked -Reason ([string]$proofResult.reason) -Detail ([string]$proofResult.detail)
+}
+if ($requestPath -and (Test-Path -LiteralPath $requestPath)) {
+  Remove-Item -LiteralPath $requestPath -Force
+  Write-Host "ACTIVATION_REQUEST_CONSUMED=YES"
+} else {
+  Write-Host "ACTIVATION_REQUEST_CONSUMED=ALREADY_ABSENT"
 }
 
 Write-Host ""

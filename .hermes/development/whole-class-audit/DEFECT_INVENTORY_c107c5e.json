@@ -979,7 +979,8 @@
       "TERMINAL_CLASS": "FIXED_IN_PR402",
       "EVIDENCE": [
         "RICK_HANDLER_PRESENT written only after add_listener success",
-        "SESSION_ID=RICK_ACTIVATION_NONCE; prior proof invalidated before restart",
+        "durable ACTIVATION_REQUEST.json survives process restart; env is corroboration only",
+        "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS",
         "no 30-minute age bypass; ACTIVATION_NONCE_NO_30MIN_BYPASS=PASS"
       ],
       "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
@@ -1035,14 +1036,93 @@
       ],
       "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
       "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-01",
+      "CLASS": "POST_FREEZE_SUPERVISOR_GIT_MUTATION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-exact-bind-supervisor-review.ts writes only outside the worktree",
+        "saveSupervisorReviewRecord is not called by the exact-bind review",
+        "tracked sup_765061946f5e10b9.json and sup_e66083eb39ed3eae.json removed",
+        "POST_SUPERVISOR_REPO_MUTATION=NO"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-02",
+      "CLASS": "HANDOFF_ACTIVE_KEY_DUPLICATES",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "validateHandoffNoDuplicateActiveKeys on actual RICK_HANDOFF__CURRENT.md bytes",
+        "FINAL_HANDOFF_ACTIVE_DUPLICATES=0",
+        "FINAL_PRE_FREEZE_HANDOFF_VALIDATION=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-03",
+      "CLASS": "LIVE_MERGE_GATE_BASE_SHA_REQUIRED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "executeAuthorizedMerge rejects missing/malformed gate.bound_base_sha and non-main bound_base_ref",
+        "caller pinnedAuthoritativeBaseSha cannot manufacture a missing gate bind",
+        "LIVE_GATE_BASE_SHA_REQUIRED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-04",
+      "CLASS": "DISPATCH_BASE_BIND_FROM_DURABLE_GATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "live dispatch loads bound_base_ref/bound_base_sha from the gate",
+        "CLI -PrBaseRef/-PrBaseSha are diagnostic and must equal the gate",
+        "mismatch marks the gate STALE and sets DISCORD_POST_ALLOWED=NO"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-05",
+      "CLASS": "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "ACTIVATION_REQUEST.json written before restart",
+        "plugin reads the request without inheriting activator environment variables",
+        "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-06",
+      "CLASS": "EXACT_COMPLETE_SUPERVISOR_BIND",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "generic review script hashes the supplied COMPLETE patch",
+        "reviewedDiffHash must equal that hash",
+        "receipt is external; prior COMPLETE 140e8875 is superseded and not reusable"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
     }
   ],
-  "inventory_status": "RESIDUAL_12_THIRD_PASS_REPAIRED_AWAITING_COMPLETE_REFREEZE",
+  "inventory_status": "POST_FREEZE_WALL_REPAIR_AWAITING_EXACT_BIND_FREEZE",
   "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
   "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
   "counts": {
     "FIXED_ON_MAIN": 12,
-    "REPAIRED_IN_WHOLE_CLASS_PR": 52,
+    "REPAIRED_IN_WHOLE_CLASS_PR": 58,
     "OPEN": 0
   },
   "open_defect_ids": [],
@@ -1098,11 +1178,17 @@
     "WC-R2-09",
     "WC-R2-10",
     "WC-R2-11",
-    "WC-R2-12"
+    "WC-R2-12",
+    "WC-R3-01",
+    "WC-R3-02",
+    "WC-R3-03",
+    "WC-R3-04",
+    "WC-R3-05",
+    "WC-R3-06"
   ],
   "accounting": {
-    "DEFECTS_FOUND_TOTAL": 64,
-    "FIXED_IN_PR402": 52,
+    "DEFECTS_FOUND_TOTAL": 70,
+    "FIXED_IN_PR402": 58,
     "ALREADY_FIXED_BEFORE_PR402": 12,
     "NOT_A_DEFECT_AFTER_INVESTIGATION": 0,
     "UNRESOLVED_DEFECTS": 0
@@ -1129,5 +1215,15 @@
     "RESIDUAL_CLASSES": 12,
     "UPDATED_AT": "2026-10-02T22:45:00Z",
     "NOTES": "Independent decode/hash PASS on 9ee2a4e1; content REQUEST_CHANGES residual-12 findings 1-12"
+  },
+  "fourth_independent_complete_review": {
+    "INDEPENDENT_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "2c4a2467d2b11b2bbcc6552abb1d003ac7b4b0eb",
+    "SUPERSEDED_COMPLETE": "140e88754bcd78d22e4c6b91c23945aeb4b2a84f66a278bf2647462974590cc7",
+    "DECODED_BYTES": 495546,
+    "CHANGED_FILES": 38,
+    "CURRENT_COMPLETE_SUPERVISOR_BIND": "INVALID",
+    "CURRENT_SUPERVISOR_APPROVAL_REUSE": "FORBIDDEN",
+    "NOTES": "Post-freeze git mutation architecture failure plus live base SHA and cross-process nonce holes"
   }
 }

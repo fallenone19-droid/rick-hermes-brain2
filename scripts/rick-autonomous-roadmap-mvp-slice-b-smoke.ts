@@ -61,6 +61,9 @@ import {
   listTrustedGateRoots,
   validateHandoffNoDuplicateActiveKeys,
   validateHandoffMachineReceiptArchitecture,
+  snapshotGitWorktree,
+  assertGitWorktreeUnchanged,
+  assertExternalReceiptPath,
   type TestOnlyAuthorityInjection,
 } from "../src/lib/rick-discord-human-gate";
 import {
@@ -875,22 +878,27 @@ async function main(): Promise<void> {
   pass("live merge without repoDir → reject before executor (no merge attempt)");
 
   const gNoBase = await freshApprovedMergeGate();
+  {
+    const p = path.join(dir, `${gNoBase.gate_id}.json`);
+    const raw = JSON.parse(fs.readFileSync(p, "utf8")) as Record<string, unknown>;
+    delete raw.bound_base_sha;
+    fs.writeFileSync(p, JSON.stringify(raw));
+  }
   const mergeNoBase = await executeAuthorizedMerge({
     gate_id: gNoBase.gate_id,
     current: mergeCurrent(),
     driver: createFixtureMergeDriver({ originMainSha: mergeTip }),
     repoDir: repo,
-    pinnedAuthoritativeBaseSha: "",
+    pinnedAuthoritativeBaseSha: MERGE_BASE_SHA,
   });
   assert.equal(mergeNoBase.ok, false);
   if (!mergeNoBase.ok) {
     assert.equal(mergeNoBase.merge_attempted, false);
-    assert.match(
-      mergeNoBase.reason,
-      /POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED/,
-    );
+    assert.equal(mergeNoBase.reason, "GATE_BOUND_BASE_SHA_REQUIRED");
   }
-  pass("live merge without pinned base SHA → reject before executor");
+  assert.equal((await loadHumanGate(gNoBase.gate_id))!.status, "STALE");
+  console.log("LIVE_GATE_BASE_SHA_REQUIRED=PASS");
+  pass("live merge missing gate bound_base_sha rejects even when caller supplies SHA");
 
   const gMerge = await freshApprovedMergeGate();
   const mergeOk = await executeAuthorizedMerge({
@@ -1313,8 +1321,17 @@ async function main(): Promise<void> {
   pass("Windows live-dispatch auto-attaches MESSAGE_ID; attach failure fails closed");
 
   // --- Residual whole-class repairs (independent REQUEST_CHANGES classes) ---
-  assert.match(liveRaw, /FAILURE_CLASS=PR_BASE_REF_REQUIRED/);
-  assert.match(liveRaw, /FAILURE_CLASS=PR_BASE_REF_NOT_MAIN/);
+  assert.match(liveRaw, /DISPATCH_BASE_AUTHORITY=DURABLE_GATE/);
+  assert.match(liveRaw, /CLI_BASE_PARAMS=DIAGNOSTIC_ONLY/);
+  assert.match(liveRaw, /GATE_BOUND_BASE_REF_PRESENT/);
+  assert.match(liveRaw, /GATE_BOUND_BASE_SHA_PRESENT/);
+  assert.match(liveRaw, /CLI_BASE_REF_EQ_GATE_BASE_REF/);
+  assert.match(liveRaw, /CLI_BASE_SHA_EQ_GATE_BASE_SHA/);
+  assert.match(liveRaw, /FRESH_PROVIDER_BASE_REF_EQ_GATE/);
+  assert.match(liveRaw, /FRESH_PROVIDER_BASE_SHA_EQ_GATE/);
+  assert.match(liveRaw, /FRESH_PROVIDER_HEAD_EQ_GATE/);
+  assert.match(liveRaw, /PR_BASE_REF_NOT_MAIN/);
+  assert.match(liveRaw, /Set-RickRuntimeGateStale/);
   assert.match(liveRaw, /Test-RickTrustedGateRoot/);
   assert.match(liveRaw, /UTF8Encoding \$false/);
   assert.match(liveRaw, /Require-RickExplicitTestOnlyWalls/);
@@ -2443,27 +2460,65 @@ async function main(): Promise<void> {
       pass("R12 live merge without repoDir rejected (merge_attempted=false)");
     }
 
-    // R12-2) LIVE merge without pinned authoritative base SHA rejects
+    // R3) Durable gate base SHA is required. Caller SHA cannot manufacture it.
     {
-      const g = await freshApprovedMergeGate();
-      const r = await executeAuthorizedMerge({
-        gate_id: g.gate_id,
-        current: mergeCurrent(),
-        driver: createFixtureMergeDriver({ originMainSha: tip }),
+      async function stripAndMerge(
+        mut: (g: Record<string, unknown>) => void,
+        callerSha: string,
+      ) {
+        const g = await freshApprovedMergeGate();
+        const p = path.join(dir, `${g.gate_id}.json`);
+        const raw = JSON.parse(fs.readFileSync(p, "utf8")) as Record<string, unknown>;
+        mut(raw);
+        fs.writeFileSync(p, JSON.stringify(raw));
+        return executeAuthorizedMerge({
+          gate_id: g.gate_id,
+          current: mergeCurrent(),
+          driver: createFixtureMergeDriver({ originMainSha: tip }),
+          repoDir: repo,
+          pinnedAuthoritativeBaseSha: callerSha,
+        });
+      }
+      const missing = await stripAndMerge((g) => {
+        delete g.bound_base_sha;
+      }, MERGE_BASE_SHA);
+      assert.equal(missing.ok, false);
+      if (!missing.ok) {
+        assert.equal(missing.merge_attempted, false);
+        assert.equal(missing.reason, "GATE_BOUND_BASE_SHA_REQUIRED");
+      }
+      const malformed = await stripAndMerge((g) => {
+        g.bound_base_sha = "abc";
+      }, MERGE_BASE_SHA);
+      assert.equal(malformed.ok, false);
+      if (!malformed.ok) assert.equal(malformed.reason, "GATE_BOUND_BASE_SHA_MALFORMED");
+      const badRef = await stripAndMerge((g) => {
+        g.bound_base_ref = "develop";
+      }, MERGE_BASE_SHA);
+      assert.equal(badRef.ok, false);
+      if (!badRef.ok) assert.equal(badRef.reason, "PR_BASE_REF_NOT_MAIN");
+      const noRef = await stripAndMerge((g) => {
+        delete g.bound_base_ref;
+      }, MERGE_BASE_SHA);
+      assert.equal(noRef.ok, false);
+      if (!noRef.ok) assert.equal(noRef.reason, "GATE_BOUND_BASE_REF_REQUIRED");
+      const mismatch = await stripAndMerge(() => {}, "a".repeat(40));
+      assert.equal(mismatch.ok, false);
+      if (!mismatch.ok) assert.equal(mismatch.reason, "PR_BASE_SHA_CALLER_MISMATCH");
+      const omitCaller = await executeAuthorizedMerge({
+        gate_id: (await freshApprovedMergeGate()).gate_id,
+        executionMode: "test",
         repoDir: repo,
         pinnedAuthoritativeBaseSha: "",
+        testOnly: mergeTestOnly(),
+        current: mergeCurrent(),
+        driver: createFixtureMergeDriver({ originMainSha: tip }),
       });
-      assert.equal(r.ok, false);
-      if (!r.ok) {
-        assert.equal(r.merge_attempted, false);
-        assert.match(
-          r.reason,
-          /POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:AUTHORITATIVE_BASE_COMMIT_REQUIRED/,
-        );
-      }
-      console.log("LIVE_MERGE_WITHOUT_BASE_SHA_REJECTED=PASS");
-      failClassesClosed.push("LIVE_MERGE_MISSING_AUTHORITATIVE_BASE_SHA");
-      pass("R12 live merge without pinned base SHA rejected");
+      assert.equal(omitCaller.ok, true);
+      console.log("LIVE_GATE_BASE_SHA_REQUIRED=PASS");
+      console.log("CALLER_BASE_SHA_CANNOT_MANUFACTURE_GATE=PASS");
+      failClassesClosed.push("LIVE_MERGE_MISSING_DURABLE_BASE_SHA");
+      pass("R3 live merge requires gate base ref/sha; caller only corroborates");
     }
 
     // R12-3) Test fixtures can never enter a LIVE authority path
@@ -2877,6 +2932,9 @@ async function main(): Promise<void> {
     );
     const activatePsLocal = fs.readFileSync(activatePsPath, "utf8");
     assert.match(activatePsLocal, /RICK_ACTIVATION_NONCE/);
+    assert.match(activatePsLocal, /ACTIVATION_REQUEST.json/);
+    assert.match(activatePsLocal, /ACTIVATION_REQUEST_WRITTEN=YES/);
+    assert.match(activatePsLocal, /PROOF_BEFORE_ACTIVATION_REQUEST/);
     assert.match(activatePsLocal, /PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED/);
     assert.match(
       activatePsLocal,
@@ -2894,6 +2952,87 @@ async function main(): Promise<void> {
     failClassesClosed.push("STALE_DISCORD_DISPATCH_WITHOUT_FRESH_PR");
     failClassesClosed.push("RUNTIME_PROOF_30MIN_REUSE");
     pass("R12 Windows reparse helper + dispatch/activate residual markers");
+  }
+
+  // Post-freeze git wall + actual canonical handoff bytes
+  {
+    const repoRoot = process.cwd();
+    const handoffPath = path.join(
+      repoRoot,
+      "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md",
+    );
+    const handoffBytes = fs.readFileSync(handoffPath);
+    const handoffMd = handoffBytes.toString("utf8");
+    const dup = validateHandoffNoDuplicateActiveKeys(handoffMd);
+    assert.equal(dup.ok, true, JSON.stringify(dup));
+    const arch = validateHandoffMachineReceiptArchitecture(handoffMd, {
+      phase: "pre-freeze",
+    });
+    assert.equal(arch.ok, true, JSON.stringify(arch));
+    console.log("FINAL_HANDOFF_ACTIVE_DUPLICATES=0");
+    console.log("FINAL_PRE_FREEZE_HANDOFF_VALIDATION=PASS");
+
+    const before = snapshotGitWorktree(repoRoot);
+    const ext = fs.mkdtempSync(path.join(os.tmpdir(), "rick-ext-receipt-"));
+    const receipt = path.join(ext, "MACHINE_RECEIPT_POST_FREEZE.json");
+    assertExternalReceiptPath(repoRoot, receipt);
+    fs.writeFileSync(receipt, JSON.stringify({ ok: true }) + "\n");
+    const after = assertGitWorktreeUnchanged(repoRoot, before);
+    assert.equal(after.head, before.head);
+    assert.equal(after.status, before.status);
+    let insideRejected = false;
+    try {
+      assertExternalReceiptPath(
+        repoRoot,
+        path.join(repoRoot, "MACHINE_RECEIPT_POST_FREEZE.json"),
+      );
+    } catch (e) {
+      insideRejected =
+        e instanceof Error && e.message === "RECEIPT_INSIDE_GIT_FORBIDDEN";
+    }
+    assert.equal(insideRejected, true);
+    const reviewSrc = fs.readFileSync(
+      path.join(repoRoot, "scripts/rick-exact-bind-supervisor-review.ts"),
+      "utf8",
+    );
+    assert.ok(!reviewSrc.includes("saveSupervisorReviewRecord"));
+    assert.ok(!/COMPLETE_SHA\s*=\s*["'][0-9a-f]{64}/.test(reviewSrc));
+    assert.ok(!/HEAD\s*=\s*["'][0-9a-f]{40}/.test(reviewSrc));
+    const tiny = path.join(ext, "tiny.patch");
+    fs.writeFileSync(tiny, "diff --git a/x b/x\n");
+    const fixtureOut = path.join(ext, "supervisor-out");
+    execFileSync(
+      "npx",
+      [
+        "tsx",
+        "scripts/rick-exact-bind-supervisor-review.ts",
+        "--fixture",
+        "--pr",
+        "402",
+        "--base",
+        MERGE_BASE_SHA,
+        "--head",
+        mergeTip,
+        "--complete-patch",
+        tiny,
+        "--out",
+        fixtureOut,
+      ],
+      { cwd: repoRoot, encoding: "utf8" },
+    );
+    const afterScript = assertGitWorktreeUnchanged(repoRoot, before);
+    assert.equal(afterScript.head, before.head);
+    assert.equal(afterScript.status, before.status);
+    const machine = JSON.parse(
+      fs.readFileSync(path.join(fixtureOut, "MACHINE_RECEIPT_POST_FREEZE.json"), "utf8"),
+    ) as { reviewedDiffHashEqualsComplete: boolean; SUPERVISOR_DECISION: string };
+    assert.equal(machine.reviewedDiffHashEqualsComplete, true);
+    assert.equal(machine.SUPERVISOR_DECISION, "APPROVE");
+    console.log("POST_SUPERVISOR_HEAD_UNCHANGED=YES");
+    console.log("POST_SUPERVISOR_REPO_MUTATION=NO");
+    console.log("DISPATCH_BASE_BIND_DERIVED_FROM_GATE=PASS");
+    failClassesClosed.push("POST_FREEZE_SUPERVISOR_GIT_MUTATION");
+    pass("post-freeze supervisor flow leaves HEAD and git status unchanged");
   }
 
   console.log("\n=== SUMMARY ===");

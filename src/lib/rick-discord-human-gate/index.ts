@@ -225,3 +225,10 @@ export {
   pathToLogicalSegments,
   type ReparseSegment,
 } from "./windows-reparse-trust";
+
+export {
+  snapshotGitWorktree,
+  assertGitWorktreeUnchanged,
+  assertExternalReceiptPath,
+  type GitWorktreeSnapshot,
+} from "./post-freeze-git-wall";
