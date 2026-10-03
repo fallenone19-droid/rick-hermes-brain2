@@ -118,6 +118,124 @@ export function evaluateGatewaySingleton(
   return { ok: true, reason: "PASS", ...base };
 }
 
+/**
+ * Hermes Windows `hermes gateway restart` is one direct spawn, not two gateways.
+ * gateway_windows start() calls _spawn_detached() and
+ * _report_gateway_start("direct spawn (PID {pid})"). The printed line is
+ * "Gateway started via direct spawn (PID <launcher>) (PID: <runtime>)"
+ * where find_gateway_pids reports the live runtime PID beside the spawned
+ * launcher PID. The venv Scripts\\python.exe launcher stays the parent of the
+ * managed .hermes-runtime cpython child. Both command lines match gateway run.
+ * Descendants that inherit the gateway are not extra instances
+ * (hermes-agent process registry: a child with the gateway env but without
+ * its own root is not a second gateway).
+ *
+ * Count independent roots: a matching process whose parent is not itself a
+ * matching gateway-run process. Do not treat a raw process total of 2 as
+ * two gateways, and do not raise the expected instance count.
+ */
+export type GatewayProcessNode = {
+  pid: number;
+  parentPid: number | null;
+  /** Full command line. Callers must not log this; it can carry secrets. */
+  commandLine: string;
+};
+
+export function isHermesGatewayRunCommandLine(commandLine: string): boolean {
+  const cl = String(commandLine || "");
+  if (!cl.trim()) return false;
+  if (/hermes_cli\.main(\s+|$)(.*\s)?gateway(\s+.*)run/i.test(cl)) return true;
+  if (/[\\/]hermes(\.exe)?(\s+.*)gateway(\s+.*)run/i.test(cl)) return true;
+  if (/(^|[\s"'])hermes\.exe(\s+.*)gateway(\s+.*)run/i.test(cl)) return true;
+  if (/python(\.exe)?\s+-m\s+hermes(\s+.*)gateway(\s+.*)run/i.test(cl)) return true;
+  if (
+    /hermes/i.test(cl) &&
+    /\bgateway\b/i.test(cl) &&
+    /\brun\b/i.test(cl) &&
+    /python/i.test(cl)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export type GatewayTreeClassification = {
+  rawProcessCount: number;
+  logicalGatewayCount: number;
+  rootPids: number[];
+};
+
+/** Independent gateway roots. Non-matching processes are ignored. */
+export function classifyHermesGatewayProcessTree(
+  nodes: GatewayProcessNode[],
+): GatewayTreeClassification {
+  const matched = nodes.filter((n) => isHermesGatewayRunCommandLine(n.commandLine));
+  const ids = new Set(matched.map((n) => n.pid));
+  const roots = matched.filter(
+    (n) => n.parentPid == null || !ids.has(n.parentPid),
+  );
+  return {
+    rawProcessCount: matched.length,
+    logicalGatewayCount: roots.length,
+    rootPids: roots.map((n) => n.pid),
+  };
+}
+
+export type GatewayTreeSingletonResult = {
+  ok: boolean;
+  reason:
+    | "PASS"
+    | "DUPLICATE_GATEWAY_DETECTED"
+    | "AMBIGUOUS_GATEWAY_STATE";
+  rawProcessCount: number;
+  logicalGatewayCount: number;
+  STATUS_REPORTED_INSTANCE_COUNT: number | null;
+  EXPECTED_GATEWAY_INSTANCE_COUNT: number;
+  /** Set only when status is absent and one root is proven. Never invents status=1. */
+  ACTIVATION_SINGLETON_PROOF: "PASS" | "FAIL";
+};
+
+/**
+ * Singleton decision from a process tree.
+ * Status text is not overwritten. One root with status absent is proof.
+ * Two roots fail closed even when status is absent.
+ */
+export function evaluateGatewayTreeSingleton(input: {
+  processes: GatewayProcessNode[];
+  statusReportedInstanceCount: number | null;
+  expectedGatewayInstanceCount?: number;
+}): GatewayTreeSingletonResult {
+  const expected =
+    input.expectedGatewayInstanceCount ?? EXPECTED_GATEWAY_INSTANCE_COUNT_DEFAULT;
+  const tree = classifyHermesGatewayProcessTree(input.processes);
+  const status = input.statusReportedInstanceCount;
+  const base = {
+    rawProcessCount: tree.rawProcessCount,
+    logicalGatewayCount: tree.logicalGatewayCount,
+    STATUS_REPORTED_INSTANCE_COUNT: status,
+    EXPECTED_GATEWAY_INSTANCE_COUNT: expected,
+    ACTIVATION_SINGLETON_PROOF: "FAIL" as const,
+  };
+  if (tree.logicalGatewayCount > expected) {
+    return { ok: false, reason: "DUPLICATE_GATEWAY_DETECTED", ...base };
+  }
+  if (tree.logicalGatewayCount !== expected) {
+    return { ok: false, reason: "AMBIGUOUS_GATEWAY_STATE", ...base };
+  }
+  if (status === null) {
+    return {
+      ok: true,
+      reason: "PASS",
+      ...base,
+      ACTIVATION_SINGLETON_PROOF: "PASS",
+    };
+  }
+  if (!isNonNegInt(status) || status !== tree.logicalGatewayCount || status > expected) {
+    return { ok: false, reason: "AMBIGUOUS_GATEWAY_STATE", ...base };
+  }
+  return { ok: true, reason: "PASS", ...base };
+}
+
 /** Parse instance count from hermes gateway status text. Never invents 1. */
 export function parseStatusReportedInstanceCount(
   statusText: string,
