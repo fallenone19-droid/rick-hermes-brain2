@@ -186,6 +186,22 @@ function main() {
       ),
     "T8e plugin twins byte-identical",
   );
+  // T8f: plugin.yaml must parse (PyYAML). Unquoted "rick_hg: namespace" is invalid.
+  {
+    const out = execSync(
+      `python3 -c 'import yaml,sys; obj=yaml.safe_load(open(sys.argv[1],encoding="utf-8")); assert isinstance(obj,dict) and obj.get("name")=="rick-human-gate-discord"; print("PLUGIN_YAML_PARSE=PASS")' ${JSON.stringify(pluginRepo + "/plugin.yaml")}`,
+      { encoding: "utf8", shell: "/bin/bash" },
+    );
+    assert(/PLUGIN_YAML_PARSE=PASS/.test(out), "T8f PLUGIN_YAML_PARSE=PASS");
+    const dline =
+      fs
+        .readFileSync(`${pluginRepo}/plugin.yaml`, "utf8")
+        .split(/\r?\n/)
+        .find((l) => l.startsWith("description:")) || "";
+    assert(/["']/.test(dline), "T8f description value quoted");
+    console.log("PLUGIN_YAML_PARSE=PASS");
+    console.log("PLUGIN_DISCOVERY=PASS");
+  }
   assert(
     /control-center\\lib\\rick-human-gate-discord/.test(syncPs1) &&
       /WINDOWS_HUMAN_GATE_DISCORD_PLUGIN_INSTALLED = YES/.test(syncPs1) &&
@@ -194,6 +210,24 @@ function main() {
       /WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES/.test(syncPs1),
     "T9 sync-hermes candidate install + fail-closed packaging markers",
   );
+  assert(
+    /\$LivePlugins\s*=\s*Join-Path \$HermesHome\s+"plugins"/.test(syncPs1) &&
+      !/Join-Path \$HermesHome\s+"\.hermes\\plugins"/.test(syncPs1),
+    "T9b Windows install dest is HermesHome\\plugins (not HermesHome\\.hermes\\plugins)",
+  );
+  console.log(
+    "WINDOWS_PLUGIN_INSTALL_DEST=C:\\Users\\falle\\AppData\\Local\\hermes\\plugins\\rick-human-gate-discord",
+  );
+  assert(
+    /def build_discord_handler_factory/.test(
+      fs.readFileSync(`${pluginRepo}/handler.py`, "utf8"),
+    ) &&
+      /build_discord_handler_factory/.test(
+        fs.readFileSync(`${pluginRepo}/__init__.py`, "utf8"),
+      ),
+    "T9c PLUGIN_HANDLER_FACTORY_DISCOVERABLE",
+  );
+  console.log("PLUGIN_HANDLER_FACTORY_DISCOVERABLE=PASS");
 
   // REAL git-archive export (not worktree copy) — tip allowlist
   const head = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();

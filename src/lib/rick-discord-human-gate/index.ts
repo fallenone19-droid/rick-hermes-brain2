@@ -87,12 +87,51 @@ export {
   validateDestinationGate,
   resolveAllowlistedSourcePath,
   resolveRuntimeGateStoreDir,
+  listAllowlistedSourceDirs,
+  listTrustedGateRoots,
+  assertTrustedSourceStoreNotSymlinkEscape,
   RUNTIME_GATE_STORE_DIRNAME,
   TEST_ONLY_SCOPE,
   PRODUCTION_MERGE_SCOPE,
   type MaterializeBindExpect,
   type MaterializeResult,
 } from "./runtime-materialize";
+
+export {
+  assertPrBaseIsMain,
+  validateHandoffNoDuplicateActiveKeys,
+  validateHandoffMachineReceiptArchitecture,
+  assertBranchUnchangedAfterReview,
+  assertReadyToFreeze,
+  parsePrBaseFromOriginView,
+  REQUIRED_PR_BASE_REF,
+  HANDOFF_SINGLETON_ACTIVE_KEYS,
+  HANDOFF_REPEATABLE_ACTIVE_KEYS,
+  MACHINE_RECEIPT_BIND_KEYS,
+  type PrBaseCheckResult,
+  type HandoffDupResult,
+  type FreezeMutationResult,
+} from "./freeze-gates";
+
+export {
+  requireExplicitPrBaseRef,
+  revalidatePostSupervisorRemoteBind,
+  fetchAuthoritativePrMetadata,
+  recomputeCompleteDiffSha256,
+  parsePrHeadFromOriginView,
+  assertFullSha40,
+  requireLiveAuthoritativeMetadata,
+  requireTestOnlyAuthoritativeMetadata,
+  isTestOnlyAuthorityInjection,
+  normalizeAuthoritativeMetadata,
+  type RemoteBindExpect,
+  type RemoteRevalidateResult,
+  type AuthoritativePrMetadata,
+  type LiveAuthoritativePrMetadata,
+  type TestFixtureAuthoritativePrMetadata,
+  type TestOnlyAuthorityInjection,
+  type RevalidateMode,
+} from "./remote-revalidate";
 
 export {
   selectNextEligibleSafeTask,
@@ -116,6 +155,8 @@ export {
   createFixtureMergeDriver,
   type MergeDriver,
   type AuthorizedMergeInput,
+  type LiveAuthorizedMergeInput,
+  type TestAuthorizedMergeInput,
   type AuthorizedMergeResult,
 } from "./authorized-merge";
 
@@ -154,3 +195,40 @@ export {
   type ConsolidatedRepairPlan,
   type FailureClassFinding,
 } from "./request-changes-orchestration";
+
+export {
+  requireExplicitTestOnlyWalls,
+  metaOnlyTestOnlyWallsForbidden,
+  type TestOnlyWallOk,
+  type TestOnlyWallFail,
+} from "./test-only-walls";
+
+export {
+  evaluateGatewaySingleton,
+  parseStatusReportedInstanceCount,
+  EXPECTED_GATEWAY_INSTANCE_COUNT_DEFAULT,
+  type GatewaySingletonInput,
+  type GatewaySingletonResult,
+} from "./gateway-singleton";
+
+export {
+  inspectAuthorityWalls,
+  assertAuthorityWallsClosed,
+  STANDING_LIVE_AUTHORITY_DECISION_D,
+  STANDING_AUTHORITY_EXPANSION,
+  type AuthorityWallSnapshot,
+  type AuthorityWallCheck,
+} from "./authority-walls";
+
+export {
+  assertNoReparseEscape,
+  pathToLogicalSegments,
+  type ReparseSegment,
+} from "./windows-reparse-trust";
+
+export {
+  snapshotGitWorktree,
+  assertGitWorktreeUnchanged,
+  assertExternalReceiptPath,
+  type GitWorktreeSnapshot,
+} from "./post-freeze-git-wall";

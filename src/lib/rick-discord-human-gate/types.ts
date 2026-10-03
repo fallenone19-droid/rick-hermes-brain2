@@ -33,6 +33,10 @@ export type DiscordHumanGate = {
   branch: string | null;
   bound_head: string | null;
   bound_diff_sha256: string | null;
+  /** Pinned PR base ref at Supervisor/freeze time (e.g. main). */
+  bound_base_ref?: string | null;
+  /** Pinned PR base SHA at Supervisor/freeze time — EXACTLY 40 hex. */
+  bound_base_sha?: string | null;
   supervisor_review_id: string | null;
   supervisor_verdict: string | null;
   raw_external_verdict: string | null;
@@ -51,6 +55,10 @@ export type DiscordHumanGate = {
   human_gate_channel_id: string | null;
   human_gate_channel_name: typeof HUMAN_GATE_CHANNEL_NAME;
   human_gate_channel_verified: boolean;
+  /** Explicit TEST_ONLY wall fields — required when scope is TEST_ONLY. */
+  non_production?: boolean;
+  merge_forbidden?: boolean;
+  authorizes_real_actions?: boolean;
   walls: {
     businessOperationsGate: "CLOSED";
     liveAuthorityDecisionD: "NOT_AUTHORIZED";
@@ -82,6 +90,14 @@ export type ExactRevalidateInput = {
   requiredTestsPass: boolean;
   branchChangedAfterApproval: boolean;
   scope?: string | null;
+  /** Authoritative PR base from origin — REQUIRED before merge; never defaulted. */
+  currentPrBaseRef: string | null;
+  /** Pinned Supervisor-bound PR base — REQUIRED before merge. */
+  pinnedPrBaseRef: string | null;
+  /** Fresh provider PR base SHA — REQUIRED before merge. */
+  currentPrBaseSha?: string | null;
+  /** Pinned Supervisor-bound PR base SHA — REQUIRED before merge. */
+  pinnedPrBaseSha?: string | null;
 };
 
 export type RevalidateResult =

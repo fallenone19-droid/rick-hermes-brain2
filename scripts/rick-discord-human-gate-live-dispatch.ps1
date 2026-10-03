@@ -1,7 +1,7 @@
-# Live Discord human-gate DISPATCH → #ricks-approvals only.
+# Live Discord human-gate DISPATCH -> #ricks-approvals only.
 # Uses Windows Hermes DISCORD_BOT_TOKEN (never printed).
-# Durable gate must already exist. Discord is transport only — NOT authority.
-# Packaging / sync identity markers (parsed by sync-hermes.ps1 — do not remove)
+# Durable gate must already exist. Discord is transport only - NOT authority.
+# Packaging / sync identity markers (parsed by sync-hermes.ps1 - do not remove)
 # REQUIRES_GIT = NO
 # REQUIRES_TOKEN = YES (Hermes .env only; never print)
 # TRANSPORT_TEST_ONLY = NO
@@ -26,7 +26,15 @@ param(
   [string]$ChannelId = "1555002829209600060",
   [string]$ExpectedName = "ricks-approvals",
   [string]$GateStoreDir = "",
-  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes")
+  [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
+  # Diagnostic only. Authority is gate.bound_base_ref / gate.bound_base_sha.
+  # If supplied, CLI values must exactly equal the durable gate. They never manufacture a bind.
+  [Parameter(Mandatory = $false)][string]$PrBaseRef = "",
+  [Parameter(Mandatory = $false)][string]$PrBaseSha = "",
+  # Optional path to machine-issued dispatch revalidation receipt (written by this script or prior)
+  [Parameter(Mandatory = $false)][string]$DispatchRevalidationReceiptPath = "",
+  # Repo dir for origin pr view (defaults to script parent parents)
+  [Parameter(Mandatory = $false)][string]$RepoDir = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,6 +62,10 @@ if ($SupervisorVerdict.ToUpperInvariant() -ne "APPROVE") {
   Write-Output "BLOCKER=SUPERVISOR_VERDICT_NOT_APPROVE"
   exit 2
 }
+# Base authority is the durable gate, loaded after materialization.
+# CLI -PrBaseRef/-PrBaseSha are diagnostic corroboration only — omission does not block.
+Write-Output "DISPATCH_BASE_AUTHORITY=DURABLE_GATE"
+Write-Output "CLI_BASE_PARAMS=DIAGNOSTIC_ONLY"
 
 $hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
 if (-not (Test-Path $hermesEnv)) {
@@ -115,7 +127,7 @@ Supervisor: $SupervisorVerdict ($SupervisorReviewId)
 gate_id=``$GateId``
 run_id=``$RunId``
 
-You are approving the exact bound merge above — not a free-form action.
+You are approving the exact bound merge above - not a free-form action.
 DETAILS never authorizes. DENY blocks. APPROVE only transitions this durable gate.
 Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 "@
@@ -127,8 +139,8 @@ Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 # Build components as an explicit JSON array literal; JSON-escape content separately.
 #
 # CRITICAL: In expandable strings, $GateId:APPROVE is parsed as drive-scoped variable
-# notation (drive=GateId, item=APPROVE) and expands EMPTY — all buttons become
-# custom_id "rick_hg:" (duplicates) → Discord HTTP 400 / 50035 Invalid Form Body.
+# notation (drive=GateId, item=APPROVE) and expands EMPTY - all buttons become
+# custom_id "rick_hg:" (duplicates) -> Discord HTTP 400 / 50035 Invalid Form Body.
 # Always brace: ${GateId}:ACTION
 $contentJson = ConvertTo-Json -InputObject $content
 $approveCid = "rick_hg:${GateId}:APPROVE"
@@ -164,7 +176,7 @@ function Write-SanitizedRequestShape {
     if ($flagsPresent) { Write-Output ("FLAGS_VALUE=" + $parsed.flags) }
     $comps = $parsed.components
     $compsIsArray = $comps -is [System.Array] -or ($comps -is [System.Collections.IEnumerable] -and -not ($comps -is [string]))
-    # ConvertFrom-Json: single-element array may become object in PS 5.1 — detect via body regex too
+    # ConvertFrom-Json: single-element array may become object in PS 5.1 - detect via body regex too
     $wireCompsArray = $JsonBody -match '"components"\s*:\s*\['
     Write-Output ("COMPONENTS_IS_ARRAY=" + $(if ($wireCompsArray) { "YES" } else { "NO" }))
     Write-Output ("USES_COMPONENTS_V2=" + $(if ($flagsPresent -and ([int]$parsed.flags -band 32768) -ne 0) { "YES" } else { "NO" }))
@@ -224,7 +236,7 @@ function Get-DiscordErrorPaths {
       $msg = [string]$err.message
       $msg = $msg -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
       if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 160) + "…" }
-      # Brace every var before ':' — PS5.1 treats $code: as drive-scoped (parse error)
+      # Brace every var before ':' - PS5.1 treats $code: as drive-scoped (parse error)
       $paths.Add("${Prefix}:${code}:${msg}") | Out-Null
     }
   }
@@ -293,9 +305,9 @@ Write-Output "CUSTOM_ID_UNIQUE=YES"
 # ---------------------------------------------------------------------------
 # PRE-DISPATCH: HARDENED runtime gate materialization BEFORE Discord POST.
 # RICK_RUNTIME_GATE_MATERIALIZER_V2
-# Validate SOURCE before any destination write. Atomic temp→Move-Item only.
+# Validate SOURCE before any destination write. Atomic temp->Move-Item only.
 # Destination fixed: %LOCALAPPDATA%\hermes\rick-discord-human-gates\<gate_id>.json
-# No arbitrary source/dest paths. No generic cloud→Windows copy. No secrets.
+# No arbitrary source/dest paths. No generic cloud->Windows copy. No secrets.
 # PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION
 # DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING
 # NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE
@@ -318,8 +330,156 @@ function Resolve-RickRuntimeGateStoreDir {
   return $dir
 }
 
+function Test-RickPathSegmentReparseEscape {
+  <#
+    Residual-12 / finding 10: GetFullPath is lexical and does not prove a
+    junction/reparse target remains under the trusted physical root.
+    Walk each path segment; if ReparsePoint/symlink/junction, resolve Target
+    when supported and reject unexpected physical escape.
+  #>
+  param(
+    [string]$CandidatePath,
+    [string]$TrustedPhysicalRoot
+  )
+  if (-not $CandidatePath -or -not $TrustedPhysicalRoot) { return $false }
+  try {
+    $full = [System.IO.Path]::GetFullPath($CandidatePath)
+    $trusted = [System.IO.Path]::GetFullPath($TrustedPhysicalRoot)
+  } catch { return $false }
+
+  # Build cumulative segments from root
+  $parts = $full.Split([char[]]@('\', '/'), [System.StringSplitOptions]::RemoveEmptyEntries)
+  if ($parts.Length -eq 0) { return $false }
+  $acc = if ($full -match '^[A-Za-z]:') { $parts[0] + '\' } elseif ($full.StartsWith('\\')) { '\\' + $parts[0] } else { '/' + $parts[0] }
+  $startIdx = 1
+  if ($full -match '^[A-Za-z]:') {
+    $acc = $parts[0] + '\'
+    # parts[0] is like "C:" — next joins
+  } elseif ($full.StartsWith('/')) {
+    $acc = '/' + $parts[0]
+  }
+
+  for ($i = $startIdx; $i -lt $parts.Length; $i++) {
+    $acc = [System.IO.Path]::Combine($acc, $parts[$i])
+    if (-not (Test-Path -LiteralPath $acc)) { continue }
+    try {
+      $item = Get-Item -LiteralPath $acc -Force -ErrorAction Stop
+      $attrs = $item.Attributes
+      $isReparse = $false
+      try {
+        $isReparse = (($attrs -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+      } catch { $isReparse = $false }
+      # Also treat symlink/junction LinkType when present (PS 5.1+/Core)
+      $linkType = $null
+      try { $linkType = $item.LinkType } catch { }
+      if ($linkType -and ($linkType -eq 'SymbolicLink' -or $linkType -eq 'Junction' -or $linkType -eq 'HardLink')) {
+        $isReparse = $true
+      }
+      if (-not $isReparse) { continue }
+
+      $target = $null
+      try {
+        if ($item.PSObject.Properties['Target'] -and $item.Target) {
+          if ($item.Target -is [array]) { $target = [string]$item.Target[0] }
+          else { $target = [string]$item.Target }
+        } elseif ($item.PSObject.Properties['LinkTarget'] -and $item.LinkTarget) {
+          $target = [string]$item.LinkTarget
+        }
+      } catch { $target = $null }
+
+      if (-not $target) {
+        # Reparse present but unresolvable — fail closed
+        return $false
+      }
+      try {
+        $resolved = [System.IO.Path]::GetFullPath($target)
+      } catch {
+        return $false
+      }
+      if ($resolved -eq $trusted) { continue }
+      $prefix = $trusted.TrimEnd('\') + '\'
+      if (-not $resolved.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and $resolved -ne $trusted) {
+        return $false
+      }
+    } catch {
+      return $false
+    }
+  }
+  return $true
+}
+
+function Test-RickTrustedGateRoot {
+  param([string]$Dir, [string]$ScriptRootPath, [string]$Hermes = "")
+  # WC residual: trusted-root provenance (not basename-only). Reject /tmp/evil/<leaf>.
+  # Residual-12: also reject junction/reparse escapes (GetFullPath is lexical only).
+  if (-not $Dir) { return $false }
+  try {
+    $full = [System.IO.Path]::GetFullPath($Dir)
+  } catch { return $false }
+  $trusted = New-Object System.Collections.Generic.List[string]
+  $physicalAnchors = New-Object System.Collections.Generic.List[string]
+  $parents = @(
+    (Join-Path $ScriptRootPath ".."),
+    (Join-Path $ScriptRootPath "..\..")
+  )
+  foreach ($parent in $parents) {
+    try {
+      $r = [System.IO.Path]::GetFullPath($parent)
+      $physicalAnchors.Add($r) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\slice-b-live-e2e-gates"))) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $r ".hermes\development\discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  if ($env:LOCALAPPDATA) {
+    try {
+      $hh = [System.IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA "hermes"))
+      $physicalAnchors.Add($hh) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $hh "rick-discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  if ($Hermes) {
+    try {
+      $hh = [System.IO.Path]::GetFullPath($Hermes)
+      $physicalAnchors.Add($hh) | Out-Null
+      $trusted.Add([System.IO.Path]::GetFullPath((Join-Path $hh "rick-discord-human-gates"))) | Out-Null
+    } catch { }
+  }
+  $underTrusted = $false
+  foreach ($t in $trusted) {
+    if (-not $t) { continue }
+    if ($full -eq $t) { $underTrusted = $true; break }
+    $prefix = $t.TrimEnd('\') + '\'
+    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { $underTrusted = $true; break }
+  }
+  if (-not $underTrusted) { return $false }
+
+  # Fail-closed reparse/junction walk against nearest physical anchor
+  foreach ($anchor in $physicalAnchors) {
+    if (-not $anchor) { continue }
+    $prefix = $anchor.TrimEnd('\') + '\'
+    if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -or $full -eq $anchor) {
+      if (-not (Test-RickPathSegmentReparseEscape -CandidatePath $full -TrustedPhysicalRoot $anchor)) {
+        return $false
+      }
+      return $true
+    }
+  }
+  # Under a trusted leaf but no anchor matched — still require reparse-safe vs first anchor
+  if ($physicalAnchors.Count -gt 0) {
+    if (-not (Test-RickPathSegmentReparseEscape -CandidatePath $full -TrustedPhysicalRoot $physicalAnchors[0])) {
+      return $false
+    }
+  }
+  return $true
+}
+
+function Test-RickKnownGateStoreLeaf {
+  param([string]$Leaf)
+  return ($Leaf -eq "slice-b-live-e2e-gates" -or $Leaf -eq "discord-human-gates" -or $Leaf -eq "rick-discord-human-gates")
+}
+
 function Get-RickAllowlistedSourceDirs {
-  param([string]$ExplicitStore, [string]$ScriptRootPath)
+  param([string]$ExplicitStore, [string]$ScriptRootPath, [string]$Hermes = "")
   $dirs = New-Object System.Collections.Generic.List[string]
   $roots = @(
     (Join-Path $ScriptRootPath ".."),
@@ -333,10 +493,23 @@ function Get-RickAllowlistedSourceDirs {
     } catch { }
   }
   if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
-    try { $dirs.Add([System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)) | Out-Null } catch { }
+    try {
+      $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
+      $leaf = [System.IO.Path]::GetFileName($envDir)
+      # WC-F03 + residual: known leaf AND under trusted root (not basename-only)
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $envDir -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
+        $dirs.Add($envDir) | Out-Null
+      }
+    } catch { }
   }
   if ($ExplicitStore) {
-    try { $dirs.Add([System.IO.Path]::GetFullPath($ExplicitStore)) | Out-Null } catch { }
+    try {
+      $ex = [System.IO.Path]::GetFullPath($ExplicitStore)
+      $leaf = [System.IO.Path]::GetFileName($ex)
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $ex -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
+        $dirs.Add($ex) | Out-Null
+      }
+    } catch { }
   }
   return $dirs
 }
@@ -358,13 +531,13 @@ function Test-RickPathUnderAllowlist {
 }
 
 function Find-RickDurableGateSource {
-  param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath)
+  param([string]$Id, [string]$ExplicitStore, [string]$ScriptRootPath, [string]$Hermes = "")
   # SOURCE_PATH_ALLOWLIST_ENFORCED / PATH_TRAVERSAL_REJECTED / SOURCE_FILENAME_MATCHES_GATE_ID
   if ($Id -notmatch '^dhg_[a-f0-9]+$' -or $Id -match '\.\.|[/\\]') {
     return @{ ok = $false; reason = "PATH_TRAVERSAL_REJECTED"; path = $null }
   }
   $name = $Id + ".json"
-  $allow = Get-RickAllowlistedSourceDirs -ExplicitStore $ExplicitStore -ScriptRootPath $ScriptRootPath
+  $allow = Get-RickAllowlistedSourceDirs -ExplicitStore $ExplicitStore -ScriptRootPath $ScriptRootPath -Hermes $Hermes
   # Explicit store must resolve to an allowlisted development/control-plane dir
   if ($ExplicitStore) {
     try {
@@ -378,7 +551,7 @@ function Find-RickDurableGateSource {
       # Also allow explicit if it equals env gate dir or known rel dirs already in list
       if (-not $okEx) {
         # Reject arbitrary -GateStoreDir outside allowlist roots (minus the explicit itself)
-        $coreAllow = Get-RickAllowlistedSourceDirs -ExplicitStore "" -ScriptRootPath $ScriptRootPath
+        $coreAllow = Get-RickAllowlistedSourceDirs -ExplicitStore "" -ScriptRootPath $ScriptRootPath -Hermes $Hermes
         $okEx = $false
         foreach ($a in $coreAllow) {
           if (-not $a) { continue }
@@ -395,7 +568,13 @@ function Find-RickDurableGateSource {
   $candidates = New-Object System.Collections.Generic.List[string]
   if ($ExplicitStore) { $candidates.Add((Join-Path $ExplicitStore $name)) | Out-Null }
   if ($env:RICK_DISCORD_HUMAN_GATE_DIR) {
-    $candidates.Add((Join-Path $env:RICK_DISCORD_HUMAN_GATE_DIR $name)) | Out-Null
+    try {
+      $envDir = [System.IO.Path]::GetFullPath($env:RICK_DISCORD_HUMAN_GATE_DIR)
+      $leaf = [System.IO.Path]::GetFileName($envDir)
+      if ((Test-RickKnownGateStoreLeaf -Leaf $leaf) -and (Test-RickTrustedGateRoot -Dir $envDir -ScriptRootPath $ScriptRootPath -Hermes $Hermes)) {
+        $candidates.Add((Join-Path $envDir $name)) | Out-Null
+      }
+    } catch { }
   }
   foreach ($a in $allow) {
     if ($a) { $candidates.Add((Join-Path $a $name)) | Out-Null }
@@ -446,7 +625,7 @@ function Test-RickSourceGatePrewrite {
     [string]$ReviewId,
     [string]$Channel
   )
-  # SOURCE_GATE_* pre-write validation — NO destination write yet
+  # SOURCE_GATE_* pre-write validation - NO destination write yet
   $markers = @{
     SOURCE_PATH_ALLOWLIST_ENFORCED = "PASS"
     SOURCE_FILENAME_MATCHES_GATE_ID = $(if ([System.IO.Path]::GetFileName($Path) -eq ($Id + ".json")) { "PASS" } else { "FAIL" })
@@ -473,40 +652,75 @@ function Test-RickSourceGatePrewrite {
   $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = $(if ([string]$gate.supervisor_review_id -eq $ReviewId) { "PASS" } else { "FAIL" })
   $ch = [string]$gate.human_gate_channel_id
   $markers.SOURCE_GATE_CHANNEL_BIND_MATCH = $(if (-not $ch -or $ch -eq $Channel) { "PASS" } else { "FAIL" })
+  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
+  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
+  $markers.GATE_BOUND_BASE_REF_PRESENT = $(if ($gBaseRef -eq "main") { "PASS" } else { "FAIL" })
+  $markers.GATE_BOUND_BASE_SHA_PRESENT = $(if ($gBaseSha -match '^[0-9a-f]{40}$') { "PASS" } else { "FAIL" })
 
   $scope = [string]$gate.scope
   $metaPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ($Id + ".meta.json")
   $meta = $null
   if (Test-Path -LiteralPath $metaPath) { $meta = Read-RickGateJson -Path $metaPath }
+  # Meta may be loaded for logging only — must NOT authorize TEST_ONLY walls
+  if ($null -ne $meta) {
+    $markers.SOURCE_GATE_META_LOADED = "YES"
+  } else {
+    $markers.SOURCE_GATE_META_LOADED = "NO"
+  }
 
-  function Get-RickBoolish($obj, $name) {
+  # Fail-closed TEST_ONLY walls - never invent safe defaults for missing/null/unknown.
+  # Strict JSON/PowerShell booleans only ($true/$false). Reject strings/numbers/"YES"/"true".
+  function Read-RickExplicitTestOnlyBool($obj, $name) {
     if (-not $obj) { return $null }
     $p = $obj.PSObject.Properties[$name]
     if (-not $p) { return $null }
     $v = $p.Value
-    if ($v -is [bool]) { return [bool]$v }
-    if ([string]$v -eq "YES" -or [string]$v -eq "true") { return $true }
-    if ([string]$v -eq "NO" -or [string]$v -eq "false") { return $false }
-    return $null
+    if ($null -eq $v) {
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
+    }
+    if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
+    # Strings ("true","false","YES","NO") and numbers → WRONG_TYPE (no coercion)
+    return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
+  }
+  function Require-RickExplicitTestOnlyWalls($gateObj) {
+    # WC residual: gate-only walls — no meta fallback authorization
+    $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
+    $vals = @{}
+    foreach ($f in $fields) {
+      $r = Read-RickExplicitTestOnlyBool $gateObj $f
+      if ($null -eq $r) {
+        return @{ ok = $false; reason = "TEST_ONLY_FIELD_MISSING"; field = $f }
+      }
+      if (-not $r.ok) { return $r }
+      $vals[$f] = $r.value
+    }
+    if ($vals["non_production"] -ne $true) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "non_production" }
+    }
+    if ($vals["merge_forbidden"] -ne $true) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "merge_forbidden" }
+    }
+    if ($vals["authorizes_real_actions"] -ne $false) {
+      return @{ ok = $false; reason = "TEST_ONLY_WALLS_FAIL"; field = "authorizes_real_actions" }
+    }
+    return @{ ok = $true; non_production = $true; merge_forbidden = $true; authorizes_real_actions = $false }
   }
 
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
-    $nonProd = Get-RickBoolish $gate "non_production"
-    if ($null -eq $nonProd) { $nonProd = Get-RickBoolish $meta "non_production" }
-    if ($null -eq $nonProd) { $nonProd = $true }
-    $mergeF = Get-RickBoolish $gate "merge_forbidden"
-    if ($null -eq $mergeF) { $mergeF = Get-RickBoolish $meta "merge_forbidden" }
-    if ($null -eq $mergeF) { $mergeF = $true }
-    $authR = Get-RickBoolish $gate "authorizes_real_actions"
-    if ($null -eq $authR) { $authR = Get-RickBoolish $meta "authorizes_real_actions" }
-    if ($null -eq $authR) { $authR = $false }
-    $markers.SOURCE_GATE_NON_PRODUCTION = $(if ($nonProd) { "YES" } else { "NO" })
-    $markers.SOURCE_GATE_MERGE_FORBIDDEN = $(if ($mergeF) { "YES" } else { "NO" })
-    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = $(if ($authR) { "YES" } else { "NO" })
-    if (-not $nonProd -or -not $mergeF -or $authR) {
-      return @{ ok = $false; reason = "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"; markers = $markers; gate = $gate }
+    $walls = Require-RickExplicitTestOnlyWalls $gate
+    if (-not $walls.ok) {
+      $markers.SOURCE_GATE_NON_PRODUCTION = "REJECT"
+      $markers.SOURCE_GATE_MERGE_FORBIDDEN = "REJECT"
+      $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "REJECT"
+      $markers.SOURCE_GATE_TEST_ONLY_FIELD = [string]$walls.field
+      $markers.TEST_ONLY_REJECT_REASON = [string]$walls.reason
+      $reasonOut = if ($walls.reason -eq "TEST_ONLY_WALLS_FAIL") { "SOURCE_GATE_TEST_ONLY_WALLS_FAIL" } else { "SOURCE_GATE_TEST_ONLY_FIELD_REJECTED" }
+      return @{ ok = $false; reason = $reasonOut; markers = $markers; gate = $gate }
     }
+    $markers.SOURCE_GATE_NON_PRODUCTION = "YES"
+    $markers.SOURCE_GATE_MERGE_FORBIDDEN = "YES"
+    $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "NO"
   } elseif ($scope -eq "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "N/A_PRODUCTION_MERGE"
     $markers.SOURCE_GATE_NON_PRODUCTION = "N/A"
@@ -524,7 +738,9 @@ function Test-RickSourceGatePrewrite {
     $markers.SOURCE_GATE_BOUND_HEAD_MATCH -eq "PASS" -and
     $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH -eq "PASS" -and
     $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH -eq "PASS" -and
-    $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS"
+    $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS" -and
+    $markers.GATE_BOUND_BASE_REF_PRESENT -eq "PASS" -and
+    $markers.GATE_BOUND_BASE_SHA_PRESENT -eq "PASS"
   )
   if (-not $coreOk) {
     return @{ ok = $false; reason = "SOURCE_GATE_PREWRITE_VALIDATION_FAIL"; markers = $markers; gate = $gate }
@@ -568,7 +784,85 @@ function Test-RickRuntimeGateBind {
   if ($ch -and $ch -ne $Channel) {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH" }
   }
-  return @{ ok = $true; reason = "OK"; gate = $gate }
+  # WC-F02 / AUDIT-02: ALREADY_PRESENT must re-enforce explicit TEST_ONLY walls - no defaults
+  $scope = [string]$gate.scope
+  # Strict JSON/PowerShell booleans only ($true/$false). Reject strings/numbers/"YES"/"true".
+  function Read-RickExplicitTestOnlyBoolLocal($obj, $name) {
+    if (-not $obj) { return $null }
+    $p = $obj.PSObject.Properties[$name]
+    if (-not $p) { return $null }
+    $v = $p.Value
+    if ($null -eq $v) {
+      return @{ ok = $false; reason = "TEST_ONLY_FIELD_NULL"; field = $name }
+    }
+    if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
+    # Strings ("true","false","YES","NO") and numbers → WRONG_TYPE (no coercion)
+    return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
+  }
+  if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
+    $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
+    $vals = @{}
+    foreach ($f in $fields) {
+      $r = Read-RickExplicitTestOnlyBoolLocal $gate $f
+      if ($null -eq $r) {
+        return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = "TEST_ONLY_FIELD_MISSING" }
+      }
+      if (-not $r.ok) {
+        return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = [string]$r.reason }
+      }
+      $vals[$f] = $r.value
+    }
+    if ($vals["non_production"] -ne $true -or $vals["merge_forbidden"] -ne $true -or $vals["authorizes_real_actions"] -ne $false) {
+      return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL" }
+    }
+  } elseif ($scope -and $scope -ne "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD") {
+    return @{ ok = $false; reason = "RUNTIME_GATE_SCOPE_UNSUPPORTED" }
+  }
+  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
+  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
+  if (-not $gBaseRef) {
+    return @{ ok = $false; reason = "GATE_BOUND_BASE_REF_REQUIRED"; gate = $gate }
+  }
+  if ($gBaseRef -ne "main") {
+    return @{ ok = $false; reason = "PR_BASE_REF_NOT_MAIN"; gate = $gate }
+  }
+  if ($gBaseSha -notmatch '^[0-9a-f]{40}$') {
+    return @{ ok = $false; reason = "GATE_BOUND_BASE_SHA_REQUIRED"; gate = $gate }
+  }
+  return @{
+    ok = $true
+    reason = "OK"
+    gate = $gate
+    bound_base_ref = $gBaseRef
+    bound_base_sha = $gBaseSha
+  }
+}
+
+function Set-RickRuntimeGateStale {
+  param(
+    [string]$Path,
+    [string]$Reason
+  )
+  try {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) {
+      Write-Output "GATE_MARKED_STALE=NO_FILE"
+      return
+    }
+    $g = Read-RickGateJson -Path $Path
+    if (-not $g) {
+      Write-Output "GATE_MARKED_STALE=UNREADABLE"
+      return
+    }
+    $g.status = "STALE"
+    $g.stale_reason = $Reason
+    $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+    $encStale = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Path, ($g | ConvertTo-Json -Depth 10), $encStale)
+    Write-Output "GATE_MARKED_STALE=YES"
+    Write-Output ("STALE_REASON=" + $Reason)
+  } catch {
+    Write-Output "GATE_MARKED_STALE=ATTEMPTED"
+  }
 }
 
 function Write-RickRuntimeGateAtomic {
@@ -581,7 +875,7 @@ function Write-RickRuntimeGateAtomic {
     [string]$ReviewId,
     [string]$Channel
   )
-  # DESTINATION_WRITE_ATOMIC — temp in dest dir, validate, Move-Item replace
+  # DESTINATION_WRITE_ATOMIC - temp in dest dir, validate, Move-Item replace
   $destDir = [System.IO.Path]::GetDirectoryName($DestPath)
   if ([System.IO.Path]::GetFileName($destDir) -ne "rick-discord-human-gates") {
     return @{ ok = $false; reason = "DESTINATION_SCOPE_VIOLATION" }
@@ -593,6 +887,48 @@ function Write-RickRuntimeGateAtomic {
   $tmp = Join-Path $destDir ($Id + ".json.tmp." + $PID + "." + $stamp)
   try {
     Copy-Item -LiteralPath $SourcePath -Destination $tmp -Force
+    # WC residual: embed TEST_ONLY walls into dest JSON (gate-self). Avoid ConvertTo-Json unwrap.
+    $rawTmp = Get-Content -LiteralPath $tmp -Raw -Encoding UTF8
+    if ($rawTmp.Length -gt 0 -and [int][char]$rawTmp[0] -eq 0xFEFF) { $rawTmp = $rawTmp.Substring(1) }
+    $probe = $null
+    try { $probe = $rawTmp | ConvertFrom-Json } catch { $probe = $null }
+    if ($probe) {
+      $scopeTmp = [string]$probe.scope
+      if ($scopeTmp -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scopeTmp -match "TEST_ONLY") {
+        $wallPairs = @(
+          @{ Name = "non_production"; Lit = "true" },
+          @{ Name = "merge_forbidden"; Lit = "true" },
+          @{ Name = "authorizes_real_actions"; Lit = "false" }
+        )
+        $newRaw = $rawTmp
+        foreach ($wp in $wallPairs) {
+          $n = [string]$wp.Name
+          $lit = [string]$wp.Lit
+          if ($newRaw -match ('"' + [regex]::Escape($n) + '"\s*:')) {
+            $newRaw = [regex]::Replace(
+              $newRaw,
+              '"' + [regex]::Escape($n) + '"\s*:\s*(true|false|null|"[^"]*")',
+              ('"' + $n + '": ' + $lit),
+              1
+            )
+          } else {
+            $trim = $newRaw.TrimEnd()
+            if (-not $trim.EndsWith("}")) {
+              if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+              return @{ ok = $false; reason = "DESTINATION_TEMP_VALIDATE_FAIL"; detail = "GATE_JSON_SHAPE_FAIL" }
+            }
+            $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
+            if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
+              $inner = $inner + ","
+            }
+            $newRaw = $inner + "`r`n  `"$n`": $lit`r`n}`r`n"
+          }
+        }
+        # WC residual class 9 PS5.1 BOM → Python: BOM-less UTF-8 write
+        $utf8NoBomWalls = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBomWalls)
+      }
+    }
     $tmpBind = Test-RickRuntimeGateBind -Path $tmp -Id $Id -Head $Head -Diff $Diff -ReviewId $ReviewId -Channel $Channel
     if (-not $tmpBind.ok) {
       if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
@@ -676,7 +1012,7 @@ Write-Output "MATERIALIZE_DYNAMIC_GATE_WITHOUT_GATE_COMMIT=PASS"
 Write-Output "NO_NEW_CANONICAL_SHA_REQUIRED_PER_DYNAMIC_GATE=PASS"
 
 if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
-  $srcFind = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot
+  $srcFind = Find-RickDurableGateSource -Id $GateId -ExplicitStore $GateStoreDir -ScriptRootPath $PSScriptRoot -Hermes $HermesHome
   if (-not $srcFind.ok -or -not $srcFind.path) {
     $fc = $(if ($srcFind.reason -eq "WINDOWS_RUNTIME_GATE_MISSING") { "WINDOWS_RUNTIME_DURABLE_GATE_NOT_MATERIALIZED" } else { $srcFind.reason })
     Write-RickMaterializeFail -Blocker $srcFind.reason -FailureClass $fc -RuntimeStoreDir $runtimeStoreDir -RuntimeGatePath $runtimeGatePath -Markers @{}
@@ -715,6 +1051,9 @@ if (-not (Test-Path -LiteralPath $runtimeGatePath)) {
 
 $bindCheck = Test-RickRuntimeGateBind -Path $runtimeGatePath -Id $GateId -Head $BoundHead -Diff $CompleteDiffSha256 -ReviewId $SupervisorReviewId -Channel $ChannelId
 if (-not $bindCheck.ok) {
+  if ([string]$bindCheck.reason -match 'GATE_BOUND_BASE|PR_BASE_REF_NOT_MAIN') {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason ([string]$bindCheck.reason)
+  }
   Write-Output "PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=FAIL"
   Write-Output "WINDOWS_RUNTIME_GATE_PRESENT=YES"
   Write-Output "WINDOWS_RUNTIME_GATE_BIND_VERIFIED=NO"
@@ -750,6 +1089,206 @@ Write-Output "DESTINATION_BIND_VERIFIED=PASS"
 Write-Output "DESTINATION_WRITE_ATOMIC=YES"
 Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
 Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
+
+# Residual-12 / finding 5: fresh authoritative PR revalidation BEFORE Discord button.
+# Do not present a stale approval button as though its bind is current.
+function Invoke-RickFreshDispatchRevalidation {
+  param(
+    [int]$Pr,
+    [string]$PinnedHead,
+    [string]$PinnedDiff,
+    [string]$PinnedBaseRef,
+    [string]$PinnedBaseSha,
+    [string]$ReviewId,
+    [string]$WorkDir
+  )
+  $receipt = [ordered]@{
+    schemaVersion = 1
+    kind = "discord_live_dispatch_revalidation_receipt_v1"
+    proofLayer = "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION"
+    pr_number = $Pr
+    pinned_head = $PinnedHead
+    pinned_complete_diff_sha256 = $PinnedDiff
+    pinned_base_ref = $PinnedBaseRef
+    pinned_base_sha = $PinnedBaseSha
+    supervisor_review_id = $ReviewId
+    generated_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+    purpose = "ONE_SHOT_LIVE_DISCORD_DISPATCH"
+    ok = $false
+    reason = "PENDING"
+  }
+  $cwd = $WorkDir
+  if (-not $cwd) {
+    $cwd = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+  }
+  $jsonOut = $null
+  try {
+    Push-Location $cwd
+    $jsonOut = & origin pr view $Pr --json number,baseRef,baseSha,headSha 2>&1 | Out-String
+  } catch {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "$_"
+    return $receipt
+  } finally {
+    Pop-Location
+  }
+  if (-not $jsonOut -or $jsonOut -notmatch '\{') {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "empty_or_non_json"
+    return $receipt
+  }
+  $meta = $null
+  try {
+    $jsonLine = ($jsonOut -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
+    $meta = $jsonLine | ConvertFrom-Json
+  } catch {
+    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.detail = "json_parse_failed"
+    return $receipt
+  }
+  $liveBaseRef = [string]$meta.baseRef
+  $liveBaseSha = ([string]$meta.baseSha).Trim().ToLower()
+  $liveHead = ([string]$meta.headSha).Trim().ToLower()
+  $receipt.live_base_ref = $liveBaseRef
+  $receipt.live_base_sha = $liveBaseSha
+  $receipt.live_head = $liveHead
+  $receipt.source = "origin-pr-view"
+
+  if ($liveBaseRef -ne $PinnedBaseRef) {
+    $receipt.reason = "PR_BASE_REF_MISMATCH"
+    return $receipt
+  }
+  if ($liveBaseSha -notmatch '^[0-9a-f]{40}$') {
+    $receipt.reason = "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
+    return $receipt
+  }
+  if ($liveHead -notmatch '^[0-9a-f]{40}$') {
+    $receipt.reason = "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
+    return $receipt
+  }
+  if ($liveBaseSha -ne $PinnedBaseSha.ToLower()) {
+    $receipt.reason = "PR_BASE_SHA_MISMATCH"
+    $receipt.detail = ("pinned=" + $PinnedBaseSha + " live=" + $liveBaseSha)
+    return $receipt
+  }
+  if ($liveHead -ne $PinnedHead.ToLower()) {
+    $receipt.reason = "REMOTE_CHANGED"
+    $receipt.detail = ("pinned=" + $PinnedHead + " live=" + $liveHead)
+    return $receipt
+  }
+  $receipt.ok = $true
+  $receipt.reason = "OK"
+  return $receipt
+}
+
+$gateForBase = $null
+if ($bindCheck.gate) { $gateForBase = $bindCheck.gate }
+else { $gateForBase = Read-RickGateJson -Path $runtimeGatePath }
+$gateBaseRef = ""
+$gateBaseSha = ""
+if ($gateForBase) {
+  $gateBaseRef = ([string]$gateForBase.bound_base_ref).Trim()
+  $gateBaseSha = ([string]$gateForBase.bound_base_sha).Trim().ToLower()
+}
+if ($gateBaseRef -ne "main") {
+  $baseRefReason = $(if (-not $gateBaseRef) { "GATE_BOUND_BASE_REF_REQUIRED" } else { "PR_BASE_REF_NOT_MAIN" })
+  Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason $baseRefReason
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "GATE_BOUND_BASE_REF_PRESENT=FAIL"
+  Write-Output ("BLOCKER=" + $baseRefReason)
+  Write-Output ("FAILURE_CLASS=" + $baseRefReason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
+if ($gateBaseSha -notmatch '^[0-9a-f]{40}$') {
+  $baseShaReason = $(if (-not $gateBaseSha) { "GATE_BOUND_BASE_SHA_REQUIRED" } else { "GATE_BOUND_BASE_SHA_MALFORMED" })
+  Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason $baseShaReason
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "GATE_BOUND_BASE_SHA_PRESENT=FAIL"
+  Write-Output ("BLOCKER=" + $baseShaReason)
+  Write-Output ("FAILURE_CLASS=" + $baseShaReason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
+Write-Output "GATE_BOUND_BASE_REF_PRESENT=PASS"
+Write-Output "GATE_BOUND_BASE_SHA_PRESENT=PASS"
+if ($PrBaseRef -and $PrBaseRef.Trim() -ne "") {
+  if ($PrBaseRef.Trim() -ne $gateBaseRef) {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason "CLI_BASE_REF_NE_GATE"
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "CLI_BASE_REF_EQ_GATE_BASE_REF=FAIL"
+    Write-Output "BLOCKER=CLI_BASE_REF_NE_GATE"
+    Write-Output "FAILURE_CLASS=CLI_BASE_REF_NE_GATE"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  Write-Output "CLI_BASE_REF_EQ_GATE_BASE_REF=PASS"
+}
+if ($PrBaseSha -and $PrBaseSha.Trim() -ne "") {
+  $cliSha = $PrBaseSha.Trim().ToLower()
+  if ($cliSha -notmatch '^[0-9a-f]{40}$' -or $cliSha -ne $gateBaseSha) {
+    Set-RickRuntimeGateStale -Path $runtimeGatePath -Reason "CLI_BASE_SHA_NE_GATE"
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=FAIL"
+    Write-Output "BLOCKER=CLI_BASE_SHA_NE_GATE"
+    Write-Output "FAILURE_CLASS=CLI_BASE_SHA_NE_GATE"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=PASS"
+}
+
+$reval = Invoke-RickFreshDispatchRevalidation -Pr $PrNumber -PinnedHead $BoundHead -PinnedDiff $CompleteDiffSha256 -PinnedBaseRef $gateBaseRef -PinnedBaseSha $gateBaseSha -ReviewId $SupervisorReviewId -WorkDir $RepoDir
+$receiptDir = Join-Path $HermesHome "discord-dispatch-revalidation-receipts"
+New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
+$receiptPath = Join-Path $receiptDir ("ddr_" + $GateId + "_" + (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + ".json")
+if ($DispatchRevalidationReceiptPath) { $receiptPath = $DispatchRevalidationReceiptPath }
+$enc = New-Object System.Text.UTF8Encoding $false
+[System.IO.File]::WriteAllText($receiptPath, ($reval | ConvertTo-Json -Depth 6), $enc)
+Write-Output ("DISPATCH_REVALIDATION_RECEIPT=" + $receiptPath)
+
+if (-not $reval.ok) {
+  if ($reval.reason -eq "PR_BASE_REF_MISMATCH") {
+    Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=FAIL"
+  }
+  if ($reval.reason -eq "PR_BASE_SHA_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_BASE_SHA_UNRESOLVED") {
+    Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=FAIL"
+  }
+  if ($reval.reason -eq "REMOTE_CHANGED" -or $reval.reason -eq "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED") {
+    Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=FAIL"
+  }
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION_FAILED"
+  Write-Output ("FAILURE_CLASS=" + $reval.reason)
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  Write-Output "REMOTE_CHANGED_OR_STALE=YES"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "MESSAGE_DELIVERY=NO"
+  # Mark gate stale when possible
+  try {
+    if (Test-Path -LiteralPath $runtimeGatePath) {
+      $g = Read-RickGateJson -Path $runtimeGatePath
+      if ($g) {
+        $g.status = "STALE"
+        $g.stale_reason = ("POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION:" + $reval.reason)
+        $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+        [System.IO.File]::WriteAllText($runtimeGatePath, ($g | ConvertTo-Json -Depth 10), $enc)
+        Write-Output "GATE_MARKED_STALE=YES"
+      }
+    }
+  } catch {
+    Write-Output "GATE_MARKED_STALE=ATTEMPTED"
+  }
+  exit 2
+}
+Write-Output "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=PASS"
+Write-Output "FRESH_PROVIDER_PR_OBSERVATION=PASS"
+Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=PASS"
+Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=PASS"
+Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=PASS"
+Write-Output "DISPATCH_BASE_BIND_DERIVED_FROM_GATE=PASS"
+
 Write-Output "DISCORD_POST_ALLOWED=YES"
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
 Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
@@ -813,8 +1352,9 @@ try {
               $errPaths = ($pathList -join " | ")
               if ($errPaths.Length -gt 800) { $errPaths = $errPaths.Substring(0, 800) + "…" }
             }
-            # Compact sanitized tree (no secrets; truncate)
-            $treeJson = ($errObj.errors | ConvertTo-Json -Depth 12 -Compress)
+            # Compact sanitized tree (no secrets; truncate).
+            # WC-A05: wrap errors so PS5.1 ConvertTo-Json never unwraps a single-error object into a non-array.
+            $treeJson = (ConvertTo-Json -InputObject @($errObj.errors) -Depth 12 -Compress)
             $treeJson = $treeJson -replace '(?i)Bot\s+[A-Za-z0-9._-]{10,}', 'Bot ***'
             if ($treeJson.Length -gt 1200) { $treeJson = $treeJson.Substring(0, 1200) + "…" }
             $errTree = $treeJson
@@ -836,7 +1376,7 @@ try {
       }
     }
   } catch {
-    # keep sanitized defaults — never dump exception object (may contain headers)
+    # keep sanitized defaults - never dump exception object (may contain headers)
   }
 
   Write-Output "HTTP_STATUS=$httpStatus"
@@ -871,7 +1411,7 @@ Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
 Write-Output "ORCH_WEBHOOK_USED=NO"
 
-# Durable MESSAGE_ID attach (transport only — grants NO authority).
+# Durable MESSAGE_ID attach (transport only - grants NO authority).
 # Fail closed for interaction readiness if attach cannot complete.
 function Resolve-RickGateStoreDir {
   param([string]$Explicit, [string]$Hermes)
@@ -909,11 +1449,34 @@ function Attach-RickDiscordMessageId {
   if ([string]$gate.status -ne "PENDING") {
     return @{ ok = $false; reason = "GATE_NOT_PENDING"; path = $path; status = [string]$gate.status }
   }
-  $gate | Add-Member -NotePropertyName discord_message_id -NotePropertyValue $MessageId -Force
+  # WC-A04: inject discord_message_id into raw JSON without ConvertTo-Json roundtrip
+  # (PS5.1 ConvertTo-Json can unwrap nested single-element arrays and corrupt gate fields).
+  $escaped = ([string]$MessageId) -replace '\\', '\\' -replace '"', '\"'
+  $newRaw = $null
+  if ($raw -match '"discord_message_id"\s*:') {
+    $newRaw = [regex]::Replace(
+      $raw,
+      '"discord_message_id"\s*:\s*("[^"]*"|null)',
+      ('"discord_message_id": "' + $escaped + '"'),
+      1
+    )
+  } else {
+    $trim = $raw.TrimEnd()
+    if (-not $trim.EndsWith("}")) {
+      return @{ ok = $false; reason = "GATE_JSON_SHAPE_FAIL"; path = $path }
+    }
+    $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
+    if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
+      $inner = $inner + ","
+    }
+    $newRaw = $inner + "`r`n  `"discord_message_id`": `"$escaped`"`r`n}`r`n"
+  }
   $stamp = Get-Date -Format "yyyyMMddHHmmss"
   $tmp = "$path.tmp.$PID.$stamp"
-  $json = ($gate | ConvertTo-Json -Depth 12)
-  Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+  # WC residual class 9 PS5.1 BOM → Python: Set-Content -Encoding UTF8 writes BOM;
+  # use BOM-less UTF-8 so Python/utf-8 parsers accept the gate JSON.
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBom)
   Move-Item -LiteralPath $tmp -Destination $path -Force
   $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
   if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }

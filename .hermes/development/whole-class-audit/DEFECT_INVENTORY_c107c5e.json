@@ -1,0 +1,1229 @@
+{
+  "schema": "rick_whole_class_defect_inventory_v1",
+  "audited_at": "2026-10-02T18:45:45Z",
+  "branch": "cursor/slice-b-whole-class-audit-repair-8455",
+  "origin_main_head": "c107c5e1718ac5ea3303bcfdc8375442635a6060",
+  "scope": [
+    "A_PS51",
+    "B_PLUGIN_LOAD",
+    "C_GATEWAY_SINGLETON",
+    "D_PACKAGING",
+    "E_FREEZE_PR_HANDOFF",
+    "F_MATERIALIZE_DISPATCH",
+    "G_PLUGIN_YAML"
+  ],
+  "defects": [
+    {
+      "ID": "WC-A01",
+      "CLASS": "PS51_CONVERTTOJSON_COMPONENTS_UNWRAP",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:123-149",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:241-250",
+        "control-center/lib/rick-discord-human-gate-live-dispatch.ps1:123-149",
+        "ad7dd66",
+        "0632ba9",
+        "PR#386"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Any future @{ components = @(single) } | ConvertTo-Json rebuild"
+      ],
+      "REQUIRED_REPAIR": "None on main \u2014 keep explicit JSON array literal for components",
+      "REQUIRED_REGRESSION": "smoke asserts COMPONENTS_IS_ARRAY=YES / wire regex \"components\":\\[ ; Discord 400 on object shape",
+      "NOTES": "Past failure: PS5.1 ConvertTo-Json unwraps single-element arrays \u2192 components object \u2192 Discord 400.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-A02",
+      "CLASS": "PS51_EXPANDABLE_STRING_COLON_CUSTOM_ID",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:129-136",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:252-269",
+        "c1b2c77",
+        "e5f4ff0",
+        "PR#389"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Any \"$GateId:ACTION\" or \"$var:suffix\" in expandable strings"
+      ],
+      "REQUIRED_REPAIR": "None on main \u2014 braced ${GateId}:ACTION + fail-closed CUSTOM_ID_GATE_ID_MISSING",
+      "REQUIRED_REGRESSION": "assert body contains rick_hg:<gate>:APPROVE; unique custom_ids; FAILURE_CLASS=PS_EXPANDABLE_STRING_COLON_CUSTOM_ID_COLLISION",
+      "NOTES": "Past: $GateId:APPROVE parsed as drive-scoped \u2192 empty \u2192 duplicate custom_id rick_hg: \u2192 Discord 50035.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-A03",
+      "CLASS": "PS51_EXPANDABLE_STRING_COLON_DIAG_PATHS",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:227-228",
+        "64ef91d",
+        "32e702e",
+        "PR#390"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Any \"$code:$msg\" style expandable concat before colon"
+      ],
+      "REQUIRED_REPAIR": "None \u2014 uses ${Prefix}:${code}:${msg}",
+      "REQUIRED_REGRESSION": "PS5.1 parse of Get-DiscordErrorPaths; no drive-scoped parse error",
+      "NOTES": "Diagnostic path builder previously used unbraced $code:.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-A04",
+      "CLASS": "PS51_CONVERTTOJSON_ATTACH_ROUNDTRIP",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:907-917",
+        "control-center/lib/rick-discord-human-gate-live-dispatch.ps1:907-917"
+      ],
+      "ADJACENT_VARIANTS": [
+        "sync-hermes.ps1:320 identity ConvertTo-Json",
+        "sync-hermes.ps1:988 Manifest ConvertTo-Json",
+        "activate Write-JsonFile ConvertTo-Json -Depth 10"
+      ],
+      "REQUIRED_REPAIR": "Serialize attach via Newtonsoft/manual JSON or -Depth + array wrappers; avoid pipeline unwrap of nested single-element arrays in gate JSON",
+      "REQUIRED_REGRESSION": "Gate with single-element arrays (e.g. acceptance/tests) survives ConvertFrom-Json\u2192mutate\u2192ConvertTo-Json without type collapse; discord_message_id still attaches",
+      "NOTES": "Smokes check attach markers but may miss PS5.1 array unwrap corrupting nested gate fields on MESSAGE_ID attach.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-A05",
+      "CLASS": "PS51_CONVERTTOJSON_ERROR_TREE_DIAG",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:809-817"
+      ],
+      "ADJACENT_VARIANTS": [
+        "transport-proof content-only ConvertTo-Json is low-risk (no arrays)"
+      ],
+      "REQUIRED_REPAIR": "Use ConvertTo-Json -InputObject @($errObj.errors) -Depth 12 -Compress for diagnostics",
+      "REQUIRED_REGRESSION": "Single-error Discord API body still prints treeJson as array",
+      "NOTES": "Diagnostic-only; not request body. Smokes typically ignore this path.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-A06",
+      "CLASS": "PS51_RESIDUAL_COLON_DRIVE_SCOPED_SCAN_COVERAGE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-*.ps1",
+        "control-center/lib/rick-discord-*.ps1",
+        "scripts/sync-hermes.ps1"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Here-strings embedding \"$approveCid\" OK because pre-braced; $env:VAR and $script:VAR are safe"
+      ],
+      "REQUIRED_REPAIR": "Add static smoke that fails on unbraced \\$[A-Za-z_][A-Za-z0-9_]*:[A-Za-z] outside $env:/$script:/$global:",
+      "REQUIRED_REGRESSION": "rg-based PS51 colon lint in packaging/slice-b smoke",
+      "NOTES": "Known custom_id/diag sites fixed; no automated whole-class lint for future regressions.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B01",
+      "CLASS": "PLUGIN_YAML_UNQUOTED_COLON_DESCRIPTION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/plugin.yaml:3",
+        "control-center/lib/rick-human-gate-discord/plugin.yaml:3",
+        "origin/main@c107c5e",
+        "PR#401 branch 8cc212c / 754bf5e",
+        "PyYAML ScannerError mapping values are not allowed"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Any future plugin.yaml with unquoted ': ' in scalars"
+      ],
+      "REQUIRED_REPAIR": "Merge PR#401 quote fix on both twins; keep smoke on main",
+      "REQUIRED_REGRESSION": "scripts/rick-discord-human-gate-plugin-yaml-smoke.ts (exists only on PR#401 branch today)",
+      "NOTES": "CONFIRMED: origin/main still unquoted; PyYAML fails; Hermes never loads plugin \u2192 no ACK. PR#401 has quoted description but not merged.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B02",
+      "CLASS": "PLUGIN_REGISTER_SOFT_FAIL_MISSING_API",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/__init__.py:14-22",
+        "control-center/lib/rick-human-gate-discord/__init__.py:14-22"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Older Hermes register_discord_handler alias path"
+      ],
+      "REQUIRED_REPAIR": "Fail closed at register (raise/log HANDLER_API_MISSING) or emit durable marker file sync/activate can detect; do not pass silently",
+      "REQUIRED_REGRESSION": "Mock ctx without register_platform_handler \u2192 visible FAIL; activate/version-verify refuses CURRENT",
+      "NOTES": "Soft-fail means gateway appears healthy while DETAILS never ACKs.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B03",
+      "CLASS": "HANDLER_ACK_METHOD_PARITY_DEFER_VS_DEFERUPDATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/handler.py:195-206",
+        "src/lib/rick-discord-human-gate/interaction-runtime.ts:10-14",
+        "src/lib/rick-discord-human-gate/interaction-runtime.ts:97-131"
+      ],
+      "ADJACENT_VARIANTS": [
+        "TS supports deferUpdate|deferReply|reply; Python only interaction.response.defer(ephemeral=True)"
+      ],
+      "REQUIRED_REPAIR": "Align Python ACK with component-safe deferUpdate (type 6) first, fallback deferReply; surface ACK failure instead of silent return",
+      "REQUIRED_REGRESSION": "Component interaction ACK within 3s; INTERACTION_ACK_FAILED path emits followup/log",
+      "NOTES": "Silent return on ACK failure \u2192 Discord 'interaction failed' with no Rick followup.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B04",
+      "CLASS": "HANDLER_VS_TS_BINDING_REVALIDATION_PARITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/handler.py:133-174",
+        "src/lib/rick-discord-human-gate/interaction-mapping.ts:76-189",
+        "src/lib/rick-discord-human-gate/interaction-runtime.ts:148-158"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Python skips claimed PR/HEAD/COMPLETE/supervisor/scope/expiry/channel_name checks"
+      ],
+      "REQUIRED_REPAIR": "Port validateInteractionBindings claimed+expiry+channel_name checks into handler.py or call shared contract tests both sides",
+      "REQUIRED_REGRESSION": "WRONG_HEAD / WRONG_COMPLETE_SHA / GATE_EXPIRED / CHANNEL_NAME_MISMATCH parity cases on Python handler",
+      "NOTES": "Python only checks channel_id, message_id, gate_id, approver, coarse status.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B05",
+      "CLASS": "HANDLER_ON_INTERACTION_EVENT_OVERWRITE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/handler.py:183-184"
+      ],
+      "ADJACENT_VARIANTS": [
+        "discord.py @native.event replaces prior on_interaction listeners"
+      ],
+      "REQUIRED_REPAIR": "Compose with existing listener or use bot.add_listener / tree interaction hook Hermes documents",
+      "REQUIRED_REGRESSION": "Hermes core interaction + rick_hg handler both fire; non-rick custom_ids still handled by core",
+      "NOTES": "Risk: overwriting Hermes core on_interaction if factory runs after core registration.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B06",
+      "CLASS": "APPROVER_ALLOWLIST_DEFAULT_PARITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/handler.py:90-102",
+        "src/lib/rick-discord-human-gate/verified-channel.ts:40-55"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Live Discord snowflake vs MICHAEL alias"
+      ],
+      "REQUIRED_REPAIR": "Unify defaulting: same env precedence; document that live ACK needs DISCORD_ALLOWED_USERS snowflake",
+      "REQUIRED_REGRESSION": "Identical allowlist resolution fixtures for TS vs Python",
+      "NOTES": "TS always injects MICHAEL defaults when RICK_* unset; Python drops MICHAEL defaults if DISCORD_ALLOWED_USERS alone is set.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-B07",
+      "CLASS": "SYNC_FALSE_HANDLER_REGISTERED_ADVERTISING",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/sync-hermes.ps1:243-247"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Packaging markers vs runtime gateway probe"
+      ],
+      "REQUIRED_REPAIR": "Change marker to INSTALLED_PENDING_GATEWAY_LOAD until activate/probe proves handler loaded; never claim REGISTERED_IN_RUNNING_GATEWAY at copy time",
+      "REQUIRED_REGRESSION": "sync output must not claim HANDLER_REGISTERED_IN_RUNNING_GATEWAY_PATH=YES without live probe",
+      "NOTES": "Install-time advertising masks YAML/API load failures.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-C01",
+      "CLASS": "GATEWAY_SINGLETON_STATUS_TEXT_HEURISTIC",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-live-activate.ps1:351-378",
+        "control-center/lib/rick-discord-live-activate.ps1:351-378",
+        "src/lib/rick-canonical-repo-runtime/discord-live-activate.ts:205-214",
+        ".hermes/skills/discord-gateway/SKILL.md:40-56"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Manual hermes gateway run alongside scheduled Hermes_Gateway",
+        "Two PowerShell interpreters both running gateway"
+      ],
+      "REQUIRED_REPAIR": "Prove singleton via process inventory (hermes/python gateway PIDs) and/or lock/port ownership WITHOUT dumping secret CommandLine; fail closed if count!=1",
+      "REQUIRED_REGRESSION": "Simulate two gateway processes \u2192 DUPLICATE_GATEWAY_DETECTED; status without instance line must NOT default to 1",
+      "NOTES": "Logic: parse status for instances N; else if Hermes_Gateway task exists assume count=1. Defaults instanceCount=Expected(1) before parse. Two interpreters can both run gateway without detection.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-C02",
+      "CLASS": "GATEWAY_SINGLETON_DEFAULT_COUNT_ONE_WHEN_STATUS_SILENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-live-activate.ps1:353-367"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-C01"
+      ],
+      "REQUIRED_REPAIR": "If status lacks instance count AND no trustworthy process census \u2192 AMBIGUOUS_GATEWAY_STATE (never invent 1)",
+      "REQUIRED_REGRESSION": "Status text 'gateway: running' only \u2192 AMBIGUOUS_GATEWAY_STATE",
+      "NOTES": "Current else-branch sets $instanceCount=1 after merely finding scheduled task.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-C03",
+      "CLASS": "GATEWAY_SINGLETON_PROOF_GAP_DOCUMENTED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "PR#401 body GATEWAY_PROCESS_DUPLICATION=SUSPECTED_PENDING_WINDOWS_PROOF"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Windows live proof required post-merge"
+      ],
+      "REQUIRED_REPAIR": "Windows evidence packet: process list hash (redacted), hermes gateway status raw redacted, scheduled task state, expected=1",
+      "REQUIRED_REGRESSION": "activate -Simulate with count=2 blocked; live Windows proof attached to handoff",
+      "NOTES": "What would prove singleton: exactly one OS process matching gateway entrypoint + status instances=1 + single Ready/Running Hermes_Gateway task, measured in same second.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-D01",
+      "CLASS": "PACKAGING_PLUGIN_CHICKEN_EGG_TWIN",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/sync-hermes.ps1:210-232",
+        "scripts/rick-canonical-sync.ps1:237-259",
+        "37924a8",
+        "cb171f6",
+        "PR#392"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Discord *.ps1 also twin via control-center/lib"
+      ],
+      "REQUIRED_REPAIR": "None \u2014 prefer staged .hermes/plugins then control-center/lib twin; archive includes both",
+      "REQUIRED_REGRESSION": "packaging smoke: install from twin when .hermes/plugins absent from old bootstrapper",
+      "NOTES": "Past: old AppData rick-canonical-sync allowlist lacked .hermes/plugins.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-D02",
+      "CLASS": "PACKAGING_INSTALL_DEST_HERMES_PLUGINS",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/sync-hermes.ps1:106",
+        "scripts/sync-hermes.ps1:214-216",
+        "PR#401 notes correct dest"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Confusion with repo path .hermes/plugins vs HermesHome/.hermes/plugins"
+      ],
+      "REQUIRED_REPAIR": "None on install dest \u2014 uses %LOCALAPPDATA%\\hermes\\plugins\\rick-human-gate-discord",
+      "REQUIRED_REGRESSION": "Assert destination basename plugins under HermesHome not HermesHome\\.hermes\\plugins",
+      "NOTES": "No remaining code writes plugins under HermesHome\\.hermes\\plugins.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-D03",
+      "CLASS": "PACKAGING_DISCORD_PS1_NOT_IN_GIT_ARCHIVE_SCRIPTS",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-canonical-sync.ps1:237-259",
+        "scripts/sync-hermes.ps1:414-554"
+      ],
+      "ADJACENT_VARIANTS": [
+        "scripts/rick-discord-*.ps1 missing from archivePaths; installed from control-center/lib twin"
+      ],
+      "REQUIRED_REPAIR": "Either add scripts/rick-discord-*.ps1 to archive allowlist OR keep twins mandatory with drift smoke",
+      "REQUIRED_REGRESSION": "diff -q scripts/*.ps1 control-center/lib/*.ps1 for all discord tools; archive listing contains twin paths",
+      "NOTES": "Chicken-egg intentional; residual risk if twin deleted or diverges.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-D04",
+      "CLASS": "PACKAGING_TRANSPORT_PROOF_AND_ACTIVATE_TWINS",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "ff80d26",
+        "PR#382",
+        "scripts/sync-hermes.ps1:449-554"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-D03"
+      ],
+      "REQUIRED_REPAIR": "None",
+      "REQUIRED_REGRESSION": "WINDOWS_*_INSTALLED markers + existence checks fail closed",
+      "NOTES": "Transport-proof + live-dispatch + activate required installs with marker validation.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-E01",
+      "CLASS": "PR_BASE_REF_MAIN_ENFORCEMENT_MISSING",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "rg PR_BASE_REF across *.ts/*.js/*.ps1 \u2192 0 hits",
+        "PR#401 handoff docs only mention PR_BASE_REF=main"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Supervisor review scripts hardcode BASE_REF=origin/main ad hoc but no shared enforcer"
+      ],
+      "REQUIRED_REPAIR": "Add gate: reject freeze/submit/human-gate mint when PR baseRefName != main (or explicit allowlist)",
+      "REQUIRED_REGRESSION": "Fixture PR base!=main \u2192 FAIL PR_BASE_REF_NOT_MAIN",
+      "NOTES": "No code enforces PR_BASE_REF=main.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-E02",
+      "CLASS": "HANDOFF_DUPLICATE_ACTIVE_KEY_REJECTOR_MISSING",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md",
+        "rg duplicate ACTIVE/OBJECTIVE validators \u2192 none"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Multiple OBJECTIVE=/PR_NUMBER=/FINAL_REMOTE_HEAD= blocks across sections"
+      ],
+      "REQUIRED_REPAIR": "Parser rejecting duplicate active keys (OBJECTIVE, PR_NUMBER, FINAL_REMOTE_HEAD, COMPLETE_DIFF_SHA256, OPENAI_REVIEW_ID, DURABLE_GATE_ID) unless marked SUPERSEDED/STALE",
+      "REQUIRED_REGRESSION": "Handoff with two active OBJECTIVE= lines \u2192 FAIL",
+      "NOTES": "Policy in AGENTS.md only; no executable enforcement.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-E03",
+      "CLASS": "POST_SUPERVISOR_FREEZE_MUTATION_GUARD_MISSING",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/complete-auto-submit.ts:69-80",
+        "src/lib/rick-complete-artifact/index.ts:42-95",
+        "scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts:348-382"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Artifact HEAD-after-freeze checks exist for COMPLETE generation; no durable 'after Supervisor APPROVE reject new commits on bound tip' controller wall"
+      ],
+      "REQUIRED_REPAIR": "After Supervisor APPROVE, pin BRANCH_UNCHANGED_AFTER_REVIEW and reject mint/dispatch if tip moves; refuse handoff mutation of COMPLETE_* binds",
+      "REQUIRED_REGRESSION": "Commit after APPROVE \u2192 dispatch/human-gate mint blocked; smoke already covers artifact path only",
+      "NOTES": "PARTIAL coverage via complete-artifact tip check at freeze time; missing post-Supervisor enforcement for run machinery.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-E04",
+      "CLASS": "HANDOFF_POLICY_DOC_ONLY_NOT_CODE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "AGENTS.md permanent run handoff rules",
+        "no scripts/*handoff*validator*"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-E01",
+        "WC-E02",
+        "WC-E03"
+      ],
+      "REQUIRED_REPAIR": "Minimal handoff lint script invoked from slice-b/packaging smoke",
+      "REQUIRED_REGRESSION": "npm script smoke:rick-handoff-lint",
+      "NOTES": "Whole class: process rules without mechanical enforcement.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-F01",
+      "CLASS": "MATERIALIZE_PREDISPATCH_V2",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:293-749",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts",
+        "31ef547",
+        "9e06e13",
+        "79c0ec0",
+        "PR#394",
+        "PR#399"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Bulk gate copy removed in sync-hermes.ps1:251-261"
+      ],
+      "REQUIRED_REPAIR": "None",
+      "REQUIRED_REGRESSION": "MISSING runtime gate blocks before Discord POST; atomic write; provenance markers",
+      "NOTES": "Past hole: Discord POST without runtime gate materialization.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-F02",
+      "CLASS": "MATERIALIZE_ALREADY_PRESENT_SKIPS_TEST_ONLY_WALLS",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:705-716",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:535-571",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts:341-370"
+      ],
+      "ADJACENT_VARIANTS": [
+        "validateDestinationGate/Test-RickRuntimeGateBind omit scope/merge_forbidden/non_production"
+      ],
+      "REQUIRED_REPAIR": "On ALREADY_PRESENT, re-run TEST_ONLY / production scope walls + provenance authenticity checks before POST",
+      "REQUIRED_REGRESSION": "Existing runtime gate with TEST_ONLY scope but merge_forbidden=false \u2192 block; ALREADY_PRESENT still emits SOURCE_GATE_* markers",
+      "NOTES": "First materialize validates TEST_ONLY; reuse path only bind-checks HEAD/diff/review/channel.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-F03",
+      "CLASS": "SOURCE_ALLOWLIST_ENV_DIR_UNCONDITIONAL",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:335-337",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:397-398",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts:71-78"
+      ],
+      "ADJACENT_VARIANTS": [
+        "RICK_DISCORD_HUMAN_GATE_DIR can point anywhere and becomes allowlisted"
+      ],
+      "REQUIRED_REPAIR": "Constrain env gate dir to known roots or require explicit allowlist signature; reject arbitrary paths",
+      "REQUIRED_REGRESSION": "Env dir outside repo development roots \u2192 SOURCE_PROVENANCE_ALLOWLIST_REJECTED",
+      "NOTES": "Provenance hole: env var widens allowlist without path-class checks.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-F04",
+      "CLASS": "MESSAGE_ID_ATTACH_AFTER_POST",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:874-949",
+        "5dece40"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-A04 attach JSON roundtrip"
+      ],
+      "REQUIRED_REPAIR": "None for attach flow; harden JSON serialize separately (WC-A04)",
+      "REQUIRED_REGRESSION": "MESSAGE_MAP_EXISTS_AFTER_DISPATCH=YES; LIVE_INTERACTION_READY=YES; attach fail \u2192 exit 3",
+      "NOTES": "Past: buttons posted without durable discord_message_id \u2192 GATE_MESSAGE_NOT_BOUND.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-F05",
+      "CLASS": "TEST_ONLY_WALLS_ON_SOURCE_PREWRITE",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:493-508",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts:222-246"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-F02 ALREADY_PRESENT gap"
+      ],
+      "REQUIRED_REPAIR": "None for first-write path",
+      "REQUIRED_REGRESSION": "SOURCE_GATE_TEST_ONLY_WALLS_FAIL when non_production/merge_forbidden/authorizes_real_actions violated",
+      "NOTES": "First materialize path enforces TEST_ONLY walls.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-F06",
+      "CLASS": "HANDLER_TEST_ONLY_NOOP_COMMENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        ".hermes/plugins/rick-human-gate-discord/handler.py:161-165"
+      ],
+      "ADJACENT_VARIANTS": [
+        "TS mapping always do_not_execute:true on approve record"
+      ],
+      "REQUIRED_REPAIR": "Explicitly refuse merge execution hooks; assert merge_forbidden on APPROVE record path; never call merge tooling from handler",
+      "REQUIRED_REGRESSION": "Handler APPROVE on TEST_ONLY gate records APPROVED_NOT_EXECUTED only; no subprocess/merge calls",
+      "NOTES": "Python 'pass' on TEST_ONLY is comment-level; relies on no merge code existing in handler.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-F07",
+      "CLASS": "SYNC_BULK_GATE_COPY_DISABLED",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/sync-hermes.ps1:251-261",
+        "PR#394/#399"
+      ],
+      "ADJACENT_VARIANTS": [],
+      "REQUIRED_REPAIR": "None",
+      "REQUIRED_REGRESSION": "WINDOWS_RUNTIME_GATE_STORE_BULK_COPY=DISABLED marker",
+      "NOTES": "Unverified bulk copy removed; materialize deferred to pre-dispatch.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-G01",
+      "CLASS": "MAIN_STILL_HAS_UNQUOTED_PLUGIN_YAML",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "origin/main plugin.yaml description unquoted",
+        "PR#401 8cc212c quoted fix",
+        "python PyYAML parse FAIL on main twins"
+      ],
+      "ADJACENT_VARIANTS": [
+        "WC-B01"
+      ],
+      "REQUIRED_REPAIR": "Merge/land PR#401 onto main",
+      "REQUIRED_REGRESSION": "plugin-yaml smoke on main CI",
+      "NOTES": "Explicit G confirmation: main still has the defect; PR#401 has the fix.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-G02",
+      "CLASS": "PLUGIN_YAML_SMOKE_NOT_ON_MAIN",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-plugin-yaml-smoke.ts absent on origin/main",
+        "present on origin/cursor/plugin-yaml-parse-repair-8455"
+      ],
+      "ADJACENT_VARIANTS": [
+        "package.json script entry only on PR#401"
+      ],
+      "REQUIRED_REPAIR": "Land smoke with PR#401",
+      "REQUIRED_REGRESSION": "npm run smoke:rick-discord-human-gate-plugin-yaml",
+      "NOTES": "Without smoke on main, YAML regression can return unnoticed.",
+      "REPAIR_NOTE": "Landed on cursor/slice-b-whole-class-audit-repair-8455",
+      "TERMINAL_CLASS": "FIXED_IN_PR402"
+    },
+    {
+      "ID": "WC-X01",
+      "CLASS": "LIVE_DISPATCH_CONTENT_CONVERTTOJSON_OK",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "scripts/rick-discord-human-gate-live-dispatch.ps1:133",
+        "ConvertTo-Json -InputObject $content for string"
+      ],
+      "ADJACENT_VARIANTS": [
+        "transport-proof @{content=...}|ConvertTo-Json"
+      ],
+      "REQUIRED_REPAIR": "None",
+      "REQUIRED_REGRESSION": "N/A",
+      "NOTES": "String content ConvertTo-Json is safe; components path was the array unwrap bug.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-X02",
+      "CLASS": "ACK_FIRST_ORDERING_TS",
+      "STATUS": "FIXED_ON_MAIN",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/interaction-runtime.ts:68-133",
+        "5dece40"
+      ],
+      "ADJACENT_VARIANTS": [
+        "Python attempts ACK-first but silent-fails (WC-B03)"
+      ],
+      "REQUIRED_REPAIR": "None on TS path",
+      "REQUIRED_REGRESSION": "slice-b smoke INTERACTION_ACK_BEFORE_DURABLE_MUTATION",
+      "NOTES": "TS runtime proves ACK before durable mutation.",
+      "TERMINAL_CLASS": "ALREADY_FIXED_BEFORE_PR402"
+    },
+    {
+      "ID": "WC-AUDIT-01",
+      "CLASS": "PREFLIGHT_ASSERTION_ALWAYS_TRUE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-slice-b-whole-system-preflight.ts",
+        "src/lib/rick-discord-human-gate/authority-walls.ts"
+      ],
+      "REQUIRED_REPAIR": "Replace must(..., true) tautologies with inspectAuthorityWalls/assertAuthorityWallsClosed against authoritative state; add negative fixtures",
+      "REQUIRED_REGRESSION": "DECISION_D_NEGATIVE_FAILS / AUTHORITY_EXPANSION_NEGATIVE_FAILS / TAUTOLOGICAL_PREFLIGHT_ASSERTIONS=0",
+      "NOTES": "Independent review: DECISION_D_NOT_AUTHORIZED and NO_AUTHORITY_EXPANSION were hard-coded true."
+    },
+    {
+      "ID": "WC-AUDIT-02",
+      "CLASS": "TEST_ONLY_WALL_MISSING_FIELD_FAIL_OPEN",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/test-only-walls.ts",
+        "src/lib/rick-discord-human-gate/runtime-materialize.ts",
+        "scripts/rick-discord-human-gate-live-dispatch.ps1",
+        ".hermes/plugins/rick-human-gate-discord/handler.py"
+      ],
+      "REQUIRED_REPAIR": "Fail closed on missing/null/unknown/wrong-type TEST_ONLY wall fields; never default non_production/merge_forbidden/authorizes_real_actions",
+      "REQUIRED_REGRESSION": "TEST_ONLY_NEG_* + SOURCE_GATE_MISSING_WALLS_REJECT + DEST_GATE_MISSING_WALLS_REJECT",
+      "NOTES": "PS and TS previously substituted true/true/false when fields absent."
+    },
+    {
+      "ID": "WC-AUDIT-03",
+      "CLASS": "GATEWAY_SINGLETON_STATUS_OVERWRITE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "src/lib/rick-discord-human-gate/gateway-singleton.ts",
+        "scripts/rick-discord-live-activate.ps1"
+      ],
+      "REQUIRED_REPAIR": "Keep STATUS_REPORTED_INSTANCE_COUNT / OS_PROCESS_CENSUS_COUNT / EXPECTED separate; compare on success path; census-only only under explicit fallback",
+      "REQUIRED_REGRESSION": "GATEWAY_MATRIX_* + GATEWAY_NO_STATUS_OVERWRITE; LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
+      "NOTES": "Activate previously overwrote absent status with census count."
+    },
+    {
+      "ID": "WC-AUDIT-04",
+      "CLASS": "AUDIT_ACCOUNTING_NOT_RECONCILED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        ".hermes/development/whole-class-audit/DEFECT_INVENTORY_c107c5e.json"
+      ],
+      "REQUIRED_REPAIR": "Emit DEFECTS_FOUND_TOTAL / FIXED_IN_PR402 / ALREADY_FIXED_BEFORE_PR402 / NOT_A_DEFECT_AFTER_INVESTIGATION / UNRESOLVED_DEFECTS that sum exactly",
+      "REQUIRED_REGRESSION": "AUDIT_ACCOUNTING_SUM preflight check",
+      "NOTES": "Prior report claimed DEFECTS_FOUND=35 FIXED=23 UNRESOLVED=0 without reconciled categories."
+    },
+    {
+      "ID": "WC-AUDIT-05",
+      "CLASS": "PASS_CLAIM_MUST_MATCH_REALITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-slice-b-whole-system-preflight.ts"
+      ],
+      "REQUIRED_REPAIR": "Separate STATIC_CONTRACT / DETERMINISTIC_BEHAVIORAL / LIVE_WINDOWS; refuse aggregate PASS when child UNKNOWN/NOT_PROVEN/hard-coded",
+      "REQUIRED_REGRESSION": "STATIC_CONTRACT_CHECKS + DETERMINISTIC_BEHAVIORAL_PREFLIGHT + LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN",
+      "NOTES": "Static regex was previously collapsed into live/handler registration PASS claims."
+    },
+    {
+      "ID": "WC-R01",
+      "CLASS": "AUTHORITATIVE_PR_BASE_NO_DEFAULT_TO_MAIN",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "fetchAuthoritativePrMetadata wired in freezeAndSubmitComplete + createHumanGateAfterSupervisorApprove",
+        "create-human-gate.ts no longer hard-codes prBaseRef:main",
+        "caller main + auth cursor/foo REJECT (smoke+preflight)",
+        "origin unavailable FAIL CLOSED"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R02",
+      "CLASS": "POST_SUPERVISOR_REMOTE_HEAD_DIFF_BASE_REVALIDATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "revalidatePostSupervisorRemoteBind requires authoritative metadata + recomputes COMPLETE",
+        "no currentCompleteDiffSha256 echo path",
+        "remote mutation with local HEAD static REJECTED",
+        "wired before gate mint / dispatch / merge (executeAuthorizedMerge)"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R03",
+      "CLASS": "WHOLE_ACTIVE_HANDOFF_DUPLICATE_KEY_REJECTION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "HANDOFF_REPEATABLE_ACTIVE_KEYS=[] singleton-by-default",
+        "duplicate ROOT_CAUSE/FAILURE_CLASS/NEXT_ACTION/PR_BASE_REF/UNKNOWN_NEW_ACTIVE_KEY REJECT",
+        "assertReadyToFreeze validates handoff before freeze"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R04",
+      "CLASS": "TRUSTED_ROOT_SOURCE_PROVENANCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "runtime-materialize realpath symlink escape REJECT",
+        "Unix symlink regression in smoke+preflight SYMLINK_SOURCE_ESCAPE_REJECTED=PASS"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R05",
+      "CLASS": "TEST_ONLY_WALLS_ON_DURABLE_GATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "TS/PS/Python strict JSON boolean only",
+        "string true/false/YES/NO + 1/0/null/missing REJECT WRONG_TYPE"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R06",
+      "CLASS": "PYTHON_HANDLER_BIND_EXPIRY_CHANNEL_PARITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "CHANNEL_ID_MISSING / CHANNEL_NAME_MISSING fail closed",
+        "PROOF_LAYER=PYTHON_GATE_INTERNAL_BIND_VALIDATION vs POST_APPROVAL_REMOTE_REVALIDATION",
+        "claimed=None does not invent self-bind as remote proof"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R07",
+      "CLASS": "PLUGIN_BEHAVIORAL_REGISTRATION_CORE_LISTENER",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "executable Python behavioral register_platform_handler + add_listener on_interaction",
+        "PLUGIN_REGISTRATION_SUCCESS_BEHAVIORAL=PASS",
+        "PLUGIN_CORE_LISTENER_PRESERVED_BEHAVIORAL=PASS"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R08",
+      "CLASS": "RUNTIME_PLUGIN_LOAD_PROOF_BEFORE_DISCORD_CURRENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "register() writes session-specific LATEST.json runtime proof",
+        "activate Test-RickPluginRuntimeProof before DISCORD_CURRENT",
+        "file marker alone insufficient; PLUGIN_RUNTIME_LOAD_PROOF=PASS"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R09",
+      "CLASS": "PS51_BOM_LESS_GATE_JSON_WRITE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "UTF8Encoding(false) + Python utf-8-sig",
+        "PS51_BOM_GATE_JSON_PYTHON_LOAD behavioral PASS"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R10",
+      "CLASS": "GATEWAY_SINGLETON_TOPOLOGY_DIAGNOSTIC_CLOSURE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS",
+        "GATEWAY_PROCESS_TOPOLOGY_CLASSIFICATION=PARTIAL",
+        "LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN (honest)"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R11",
+      "CLASS": "PRE_FREEZE_MD_VS_POST_FREEZE_MACHINE_RECEIPT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "validateHandoffMachineReceiptArchitecture wired into assertReadyToFreeze phase=pre-freeze",
+        "PRE_FREEZE_MARKDOWN_EMBEDS_MACHINE_BIND rejects hex COMPLETE/review embeds",
+        "ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED=PASS (not helper-only)"
+      ],
+      "REQUIRED_REPAIR": "Third residual REQUEST_CHANGES pass — wired into real freeze gate",
+      "REQUIRED_REGRESSION": "smoke ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T22:45:00Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R12",
+      "CLASS": "WHOLE_SUBSYSTEM_REAUDIT_AFTER_RESIDUAL_REPAIRS",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "full smoke+preflight after second residual pass",
+        "UNUSED_SECURITY_VALIDATORS wired (assertNotMergeGateForRequestChanges)",
+        "ACTUAL_RUNTIME_ENFORCEMENT=WIRED AND EXECUTABLE_REGRESSION=PASS required for FIXED"
+      ],
+      "REQUIRED_REPAIR": "Second residual REQUEST_CHANGES pass \u2014 runtime wired + behavioral regressions",
+      "REQUIRED_REGRESSION": "smoke residual markers + whole-system preflight DETERMINISTIC_BEHAVIORAL",
+      "NOTES": "ACTUAL_RUNTIME_ENFORCEMENT=WIRED; EXECUTABLE_REGRESSION=PASS; updated 2026-10-02T19:38:37Z",
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-01",
+      "CLASS": "MERGE_REMOTE_REVALIDATION_REQUIRED_NOT_OPTIONAL",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "executeAuthorizedMerge live requires repoDir + pinnedAuthoritativeBaseSha + pr_number",
+        "omit repoDir => POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED merge_attempted=false",
+        "omit base sha => AUTHORITATIVE_BASE_COMMIT_REQUIRED merge_attempted=false",
+        "LIVE_MERGE_WITHOUT_REPO_DIR_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-02",
+      "CLASS": "TEST_FIXTURE_CANNOT_BYPASS_LIVE_AUTHORITY",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "authority-source.ts requireLiveAuthoritativeMetadata rejects test-fixture",
+        "fixtures only via executionMode:test + __rickTestOnlyAuthority",
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE=PASS freeze/gate/merge"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-03",
+      "CLASS": "AUTHORITATIVE_PR_BASE_SHA_PINNED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "AuthoritativePrMetadata.baseSha from origin pr view --json",
+        "gate.bound_base_sha required; PR_BASE_SHA_MISMATCH on base A->B same head",
+        "PR_BASE_SHA_DRIFT_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-04",
+      "CLASS": "SHORT_AMBIGUOUS_REMOTE_HEAD_FAIL_CLOSED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "structured headSha from --json; AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED if not 40 hex",
+        "deterministic Version-line parse; no arbitrary first-SHA fallback",
+        "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-05",
+      "CLASS": "DISCORD_LIVE_DISPATCH_FRESH_REVALIDATION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "Invoke-RickFreshDispatchRevalidation before Discord POST",
+        "receipt ties PR/BASE_REF/BASE_SHA/HEAD/COMPLETE/SUPERVISOR",
+        "REMOTE_CHANGED marks gate STALE; merge still revalidates independently"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-06",
+      "CLASS": "PLUGIN_FACTORY_REGISTER_EXACTLY_ONCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "factory(native) checks _rick_human_gate_handler marker before add_listener",
+        "marker set only after successful registration",
+        "preflight double-invoke => exactly one Rick listener"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-07",
+      "CLASS": "PLUGIN_REGISTRATION_BEHAVIORAL_MATRIX_COMPLETE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "register_platform_handler + register_discord_handler paths",
+        "add_listener + listen paths",
+        "Rick reaches handler; non-Rick preserved; exactly once"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-08",
+      "CLASS": "RUNTIME_PROOF_AFTER_LISTENER_PLUS_ACTIVATION_NONCE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "RICK_HANDLER_PRESENT written only after add_listener success",
+        "durable ACTIVATION_REQUEST.json survives process restart; env is corroboration only",
+        "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS",
+        "no 30-minute age bypass; ACTIVATION_NONCE_NO_30MIN_BYPASS=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-09",
+      "CLASS": "TRUSTED_GATE_STORE_DIR_SYMLINK_ESCAPE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "listTrustedGateRoots anchors to physical repo; omits escaped symlink store",
+        "assertTrustedSourceStoreNotSymlinkEscape",
+        "SOURCE_STORE_DIRECTORY_SYMLINK_ESCAPE_REJECTED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-10",
+      "CLASS": "WINDOWS_REPARSE_JUNCTION_ESCAPE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "Test-RickPathSegmentReparseEscape in live-dispatch.ps1",
+        "assertNoReparseEscape portable helper + WINDOWS_REPARSE_ESCAPE_REJECTED=PASS",
+        "not solely Unix file-symlink proof"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-11",
+      "CLASS": "HANDOFF_MACHINE_RECEIPT_WIRED_INTO_FREEZE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "assertReadyToFreeze calls validateHandoffMachineReceiptArchitecture phase=pre-freeze",
+        "PRE_FREEZE_MARKDOWN_EMBEDS_MACHINE_BIND_REJECTED=PASS",
+        "ASSERT_READY_TO_FREEZE_MACHINE_RECEIPT_WIRED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R2-12",
+      "CLASS": "AUDIT_INVENTORY_REFLECTS_ACTUAL_ENFORCEMENT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "inventory updated only after residual-12 paths wired + regressions PASS",
+        "FIXED requires ACTUAL_RUNTIME_ENFORCEMENT=WIRED AND EXECUTABLE_REGRESSION=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-01",
+      "CLASS": "POST_FREEZE_SUPERVISOR_GIT_MUTATION",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "scripts/rick-exact-bind-supervisor-review.ts writes only outside the worktree",
+        "saveSupervisorReviewRecord is not called by the exact-bind review",
+        "tracked sup_765061946f5e10b9.json and sup_e66083eb39ed3eae.json removed",
+        "POST_SUPERVISOR_REPO_MUTATION=NO"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-02",
+      "CLASS": "HANDOFF_ACTIVE_KEY_DUPLICATES",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "validateHandoffNoDuplicateActiveKeys on actual RICK_HANDOFF__CURRENT.md bytes",
+        "FINAL_HANDOFF_ACTIVE_DUPLICATES=0",
+        "FINAL_PRE_FREEZE_HANDOFF_VALIDATION=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-03",
+      "CLASS": "LIVE_MERGE_GATE_BASE_SHA_REQUIRED",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "executeAuthorizedMerge rejects missing/malformed gate.bound_base_sha and non-main bound_base_ref",
+        "caller pinnedAuthoritativeBaseSha cannot manufacture a missing gate bind",
+        "LIVE_GATE_BASE_SHA_REQUIRED=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-04",
+      "CLASS": "DISPATCH_BASE_BIND_FROM_DURABLE_GATE",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "live dispatch loads bound_base_ref/bound_base_sha from the gate",
+        "CLI -PrBaseRef/-PrBaseSha are diagnostic and must equal the gate",
+        "mismatch marks the gate STALE and sets DISCORD_POST_ALLOWED=NO"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-05",
+      "CLASS": "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "ACTIVATION_REQUEST.json written before restart",
+        "plugin reads the request without inheriting activator environment variables",
+        "ACTIVATION_NONCE_CROSS_PROCESS_TRANSPORT=PASS"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    },
+    {
+      "ID": "WC-R3-06",
+      "CLASS": "EXACT_COMPLETE_SUPERVISOR_BIND",
+      "STATUS": "REPAIRED_IN_WHOLE_CLASS_PR",
+      "TERMINAL_CLASS": "FIXED_IN_PR402",
+      "EVIDENCE": [
+        "generic review script hashes the supplied COMPLETE patch",
+        "reviewedDiffHash must equal that hash",
+        "receipt is external; prior COMPLETE 140e8875 is superseded and not reusable"
+      ],
+      "ACTUAL_RUNTIME_ENFORCEMENT": "WIRED",
+      "EXECUTABLE_REGRESSION": "PASS"
+    }
+  ],
+  "inventory_status": "POST_FREEZE_WALL_REPAIR_AWAITING_EXACT_BIND_FREEZE",
+  "pr401_disposition": "SUPERSEDED_BY_WHOLE_CLASS_REPAIR",
+  "pr401_reason": "Narrow YAML-only PR; whole-class repair starts fresh from origin/main and absorbs YAML fix plus adjacent OPEN classes",
+  "counts": {
+    "FIXED_ON_MAIN": 12,
+    "REPAIRED_IN_WHOLE_CLASS_PR": 58,
+    "OPEN": 0
+  },
+  "open_defect_ids": [],
+  "repaired_in_this_pr": [
+    "WC-A04",
+    "WC-A05",
+    "WC-A06",
+    "WC-B01",
+    "WC-B02",
+    "WC-B03",
+    "WC-B04",
+    "WC-B05",
+    "WC-B06",
+    "WC-B07",
+    "WC-C01",
+    "WC-C02",
+    "WC-C03",
+    "WC-D03",
+    "WC-E01",
+    "WC-E02",
+    "WC-E03",
+    "WC-E04",
+    "WC-F02",
+    "WC-F03",
+    "WC-F06",
+    "WC-G01",
+    "WC-G02",
+    "WC-AUDIT-01",
+    "WC-AUDIT-02",
+    "WC-AUDIT-03",
+    "WC-AUDIT-04",
+    "WC-AUDIT-05",
+    "WC-R01",
+    "WC-R02",
+    "WC-R03",
+    "WC-R04",
+    "WC-R05",
+    "WC-R06",
+    "WC-R07",
+    "WC-R08",
+    "WC-R09",
+    "WC-R10",
+    "WC-R11",
+    "WC-R12",
+    "WC-R2-01",
+    "WC-R2-02",
+    "WC-R2-03",
+    "WC-R2-04",
+    "WC-R2-05",
+    "WC-R2-06",
+    "WC-R2-07",
+    "WC-R2-08",
+    "WC-R2-09",
+    "WC-R2-10",
+    "WC-R2-11",
+    "WC-R2-12",
+    "WC-R3-01",
+    "WC-R3-02",
+    "WC-R3-03",
+    "WC-R3-04",
+    "WC-R3-05",
+    "WC-R3-06"
+  ],
+  "accounting": {
+    "DEFECTS_FOUND_TOTAL": 70,
+    "FIXED_IN_PR402": 58,
+    "ALREADY_FIXED_BEFORE_PR402": 12,
+    "NOT_A_DEFECT_AFTER_INVESTIGATION": 0,
+    "UNRESOLVED_DEFECTS": 0
+  },
+  "residual_independent_review": {
+    "INDEPENDENT_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "60b6e076ace75f698ad72ef2c70fcbc91bb0e961",
+    "SUPERSEDED_COMPLETE": "324565a578545ff915cc6a0f6e471cb095b10a482970c307541c0a8c92201a8d",
+    "SUPERSEDED_REVIEW": "sup_dc33346b5fe1b324",
+    "RESIDUAL_CLASSES": 12
+  },
+  "second_residual_pass": {
+    "INDEPENDENT_PREVIOUS_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "e69060972686b9247c9d070680503af40ce5023f",
+    "SUPERSEDED_COMPLETE": "402c146d11acd5f875290c66dbf71810cfdeddf9cf884e5c4ba547824fb21296",
+    "SUPERSEDED_REVIEW": "sup_f163a64bc2f0209c",
+    "UPDATED_AT": "2026-10-02T19:38:37Z"
+  },
+  "third_residual_pass": {
+    "INDEPENDENT_PREVIOUS_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "bbbadb39e7bd242e2d9a37fcbab65acb4100a8a9",
+    "SUPERSEDED_COMPLETE": "9ee2a4e113fee26a550a16b65012634bd74b9ec0bc3093a22dfab8074ca08108",
+    "SUPERSEDED_REVIEW": "sup_d283e2d989d4467c",
+    "RESIDUAL_CLASSES": 12,
+    "UPDATED_AT": "2026-10-02T22:45:00Z",
+    "NOTES": "Independent decode/hash PASS on 9ee2a4e1; content REQUEST_CHANGES residual-12 findings 1-12"
+  },
+  "fourth_independent_complete_review": {
+    "INDEPENDENT_COMPLETE_REVIEW": "REQUEST_CHANGES",
+    "SUPERSEDED_HEAD": "2c4a2467d2b11b2bbcc6552abb1d003ac7b4b0eb",
+    "SUPERSEDED_COMPLETE": "140e88754bcd78d22e4c6b91c23945aeb4b2a84f66a278bf2647462974590cc7",
+    "DECODED_BYTES": 495546,
+    "CHANGED_FILES": 38,
+    "CURRENT_COMPLETE_SUPERVISOR_BIND": "INVALID",
+    "CURRENT_SUPERVISOR_APPROVAL_REUSE": "FORBIDDEN",
+    "NOTES": "Post-freeze git mutation architecture failure plus live base SHA and cross-process nonce holes"
+  }
+}

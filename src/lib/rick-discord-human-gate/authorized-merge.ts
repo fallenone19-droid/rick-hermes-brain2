@@ -2,6 +2,18 @@
  * Authorized merge path + independent postmerge verification.
  * Merge ONLY after Supervisor APPROVE + Michael Discord APPROVE + final revalidate.
  * Never trust "Cursor says merged." Consume once. Reject replay.
+ *
+ * LIVE MERGE_APPROVED_PR requires:
+ *   - repoDir present
+ *   - gate.bound_base_ref === "main"
+ *   - gate.bound_base_sha present and exactly 40 hex
+ *   - gate.pr_number valid
+ *   - fresh provider observation succeeds (origin-pr-view)
+ * Caller pinnedAuthoritativeBaseSha may corroborate the gate.
+ * It must never manufacture a missing durable base bind.
+ * Otherwise: MERGE_ATTEMPTED=NO, DO_NOT_MERGE=YES, POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED=FAIL
+ *
+ * Test fixtures enter ONLY via executionMode:"test" + testOnly injection.
  */
 import { createHash } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
@@ -16,6 +28,11 @@ import {
 import { clearWaitingTask, persistWaitingTask } from "./waiting-tasks";
 import type { DiscordHumanGate, ExactRevalidateInput } from "./types";
 import { selectNextEligibleSafeTask, type SelectableTask } from "./task-selector";
+import type { TestOnlyAuthorityInjection } from "./authority-source";
+import {
+  isTestOnlyAuthorityInjection,
+  requireTestOnlyAuthoritativeMetadata,
+} from "./authority-source";
 
 export type MergeDriver = {
   /** Attempt merge. May return UNKNOWN if response lost. */
@@ -38,14 +55,36 @@ export type MergeDriver = {
   runPostMergeTests?(): Promise<{ ok: boolean; detail: string }>;
 };
 
-export type AuthorizedMergeInput = {
+type AuthorizedMergeShared = {
   gate_id: string;
   current: ExactRevalidateInput;
   driver: MergeDriver;
-  /** Candidates for postmerge continuation */
   nextCandidates?: SelectableTask[];
   completedIds?: string[];
 };
+
+/** Live MERGE_APPROVED_PR — revalidation context REQUIRED. */
+export type LiveAuthorizedMergeInput = AuthorizedMergeShared & {
+  executionMode?: "live";
+  repoDir: string;
+  /** Approved/pinned PR base SHA — must match fresh provider baseSha. */
+  pinnedAuthoritativeBaseSha: string;
+  /** @deprecated Prefer pinnedAuthoritativeBaseSha. Alias accepted for transition. */
+  authoritativeBaseCommit?: string;
+};
+
+/** Test-only — fixture injection required; never selectable by live workflow. */
+export type TestAuthorizedMergeInput = AuthorizedMergeShared & {
+  executionMode: "test";
+  repoDir: string;
+  pinnedAuthoritativeBaseSha: string;
+  authoritativeBaseCommit?: string;
+  testOnly: TestOnlyAuthorityInjection;
+};
+
+export type AuthorizedMergeInput =
+  | LiveAuthorizedMergeInput
+  | TestAuthorizedMergeInput;
 
 export type AuthorizedMergeResult =
   | {
@@ -68,6 +107,7 @@ export type AuthorizedMergeResult =
       do_not_merge: true;
       marked_stale?: boolean;
       merge_attempted: boolean;
+      POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED?: "FAIL";
     };
 
 function receiptDir(): string {
@@ -80,6 +120,15 @@ function receiptDir(): string {
     "development",
     "discord-human-gate-receipts",
   );
+}
+
+function resolvePinnedBaseSha(input: AuthorizedMergeInput): string | null {
+  const raw =
+    input.pinnedAuthoritativeBaseSha ||
+    input.authoritativeBaseCommit ||
+    "";
+  const v = raw.trim().toLowerCase();
+  return /^[0-9a-f]{40}$/.test(v) ? v : null;
 }
 
 /**
@@ -107,18 +156,240 @@ export function assertPreMergeExactState(
   return { ok: true };
 }
 
+function rejectBeforeExecutor(
+  reason: string,
+  gate?: DiscordHumanGate,
+): AuthorizedMergeResult {
+  return {
+    ok: false,
+    reason,
+    gate,
+    do_not_merge: true,
+    merge_attempted: false,
+    POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+  };
+}
+
+function normBind(s: string | null | undefined): string {
+  return (s || "").trim().toLowerCase();
+}
+
+/** Same exact human-gate bind that was proven contained in origin/main. */
+function sameExactConsumedBind(
+  approved: DiscordHumanGate,
+  durable: DiscordHumanGate,
+): boolean {
+  return (
+    approved.gate_id === durable.gate_id &&
+    normBind(approved.bound_head) === normBind(durable.bound_head) &&
+    normBind(approved.bound_diff_sha256) === normBind(durable.bound_diff_sha256) &&
+    normBind(approved.bound_base_sha) === normBind(durable.bound_base_sha) &&
+    (approved.bound_base_ref || "").trim() === (durable.bound_base_ref || "").trim() &&
+    (approved.supervisor_review_id || "") === (durable.supervisor_review_id || "") &&
+    approved.pr_number === durable.pr_number &&
+    durable.status === "CONSUMED" &&
+    Boolean(durable.execution_receipt_id)
+  );
+}
+
+/**
+ * After origin/main containment, never leave a reusable APPROVED gate.
+ * CONSUMED stays CONSUMED. APPROVED is marked STALE. Nothing is restored to APPROVED.
+ */
+async function failClosedMergedReconciliation(
+  gateId: string,
+  gate?: DiscordHumanGate,
+): Promise<DiscordHumanGate | undefined> {
+  const current = gate ?? (await loadHumanGate(gateId)) ?? undefined;
+  if (!current) return undefined;
+  if (current.status === "APPROVED") {
+    return markGateStale(gateId, "MERGED_REQUIRES_RECONCILIATION");
+  }
+  return current;
+}
+
+function reconciliationResult(
+  gate?: DiscordHumanGate,
+): AuthorizedMergeResult {
+  return {
+    ok: false,
+    reason: "MERGED_REQUIRES_RECONCILIATION",
+    gate,
+    do_not_merge: true,
+    merge_attempted: true,
+  };
+}
+
 export async function executeAuthorizedMerge(
   input: AuthorizedMergeInput,
 ): Promise<AuthorizedMergeResult> {
   const gate = await loadHumanGate(input.gate_id);
   if (!gate) {
+    return rejectBeforeExecutor("GATE_NOT_FOUND");
+  }
+
+  const isTest = input.executionMode === "test";
+
+  // LIVE: refuse silent skip — repoDir / base SHA / pr_number REQUIRED
+  if (!isTest) {
+    // Reject accidental test-fixture leakage on live input shape
+    const leaked = (input as { testAuthoritative?: unknown; testOnly?: unknown })
+      .testAuthoritative;
+    if (leaked) {
+      return rejectBeforeExecutor(
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE",
+        gate,
+      );
+    }
+    if (
+      (input as { testOnly?: unknown }).testOnly &&
+      isTestOnlyAuthorityInjection((input as { testOnly?: unknown }).testOnly)
+    ) {
+      return rejectBeforeExecutor(
+        "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE",
+        gate,
+      );
+    }
+    if (!input.repoDir || String(input.repoDir).trim() === "") {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED",
+        gate,
+      );
+    }
+    if (gate.pr_number == null || !Number.isInteger(gate.pr_number) || gate.pr_number <= 0) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:PR_NUMBER_REQUIRED",
+        gate,
+      );
+    }
+  } else {
+    // Test mode still requires revalidation context + fixture injection
+    if (!input.repoDir || String(input.repoDir).trim() === "") {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:REPO_DIR_REQUIRED",
+        gate,
+      );
+    }
+    if (gate.pr_number == null || !Number.isInteger(gate.pr_number) || gate.pr_number <= 0) {
+      return rejectBeforeExecutor(
+        "POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED:PR_NUMBER_REQUIRED",
+        gate,
+      );
+    }
+    if (!isTestOnlyAuthorityInjection(input.testOnly)) {
+      return rejectBeforeExecutor(
+        "TEST_ONLY_AUTHORITY_INJECTION_REQUIRED",
+        gate,
+      );
+    }
+  }
+
+  // Durable gate is the authority for approved base. Caller input may
+  // corroborate; it must never manufacture a missing gate bind.
+  const gateBaseRef = (gate.bound_base_ref || "").trim();
+  const gateBaseSha = (gate.bound_base_sha || "").trim().toLowerCase();
+  if (!gateBaseRef) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_REF_REQUIRED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_REF_REQUIRED", stale);
+  }
+  if (gateBaseRef !== "main") {
+    const stale = await markGateStale(gate.gate_id, "PR_BASE_REF_NOT_MAIN");
+    return rejectBeforeExecutor("PR_BASE_REF_NOT_MAIN", stale);
+  }
+  if (!gateBaseSha) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_SHA_REQUIRED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_SHA_REQUIRED", stale);
+  }
+  if (!/^[0-9a-f]{40}$/.test(gateBaseSha)) {
+    const stale = await markGateStale(gate.gate_id, "GATE_BOUND_BASE_SHA_MALFORMED");
+    return rejectBeforeExecutor("GATE_BOUND_BASE_SHA_MALFORMED", stale);
+  }
+  const callerBaseSha = resolvePinnedBaseSha(input);
+  if (callerBaseSha && callerBaseSha !== gateBaseSha) {
+    const stale = await markGateStale(gate.gate_id, "PR_BASE_SHA_CALLER_MISMATCH");
+    return rejectBeforeExecutor("PR_BASE_SHA_CALLER_MISMATCH", stale);
+  }
+  const pinnedBaseSha = gateBaseSha;
+
+  const {
+    fetchAuthoritativePrMetadata,
+    revalidatePostSupervisorRemoteBind,
+  } = await import("./remote-revalidate");
+
+  let authMeta;
+  if (isTest) {
+    try {
+      authMeta = requireTestOnlyAuthoritativeMetadata(
+        (input as TestAuthorizedMergeInput).testOnly,
+      );
+    } catch (e) {
+      return rejectBeforeExecutor(
+        e instanceof Error ? e.message : "TEST_ONLY_AUTHORITY_INJECTION_REQUIRED",
+        gate,
+      );
+    }
+  } else {
+    const auth = fetchAuthoritativePrMetadata({
+      repoDir: input.repoDir,
+      prNumber: gate.pr_number!,
+    });
+    if (!auth.ok) {
+      return rejectBeforeExecutor(
+        `POST_APPROVAL_REMOTE_REVALIDATION:${auth.reason}`,
+        gate,
+      );
+    }
+    // Live must be origin-pr-view (fetch guarantees); reject fixture if somehow present
+    if (auth.meta.source !== "origin-pr-view") {
+      return rejectBeforeExecutor("LIVE_AUTHORITY_REJECTS_TEST_FIXTURE", gate);
+    }
+    authMeta = auth.meta;
+  }
+
+  const rev = revalidatePostSupervisorRemoteBind({
+    repoDir: input.repoDir,
+    expect: {
+      prNumber: gate.pr_number!,
+      pinnedRemoteHead: gate.bound_head || "",
+      pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
+      pinnedPrBaseRef: gateBaseRef,
+      pinnedBaseSha,
+      supervisorReviewId: gate.supervisor_review_id,
+    },
+    authoritative: authMeta,
+    callerClaimedPrBaseRef: input.current.currentPrBaseRef,
+    mode: isTest ? "test" : "live",
+  });
+  if (!rev.ok) {
+    const stale = await markGateStale(
+      gate.gate_id,
+      `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+    );
     return {
       ok: false,
-      reason: "GATE_NOT_FOUND",
+      reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+      gate: stale,
       do_not_merge: true,
+      marked_stale: true,
       merge_attempted: false,
+      POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
     };
   }
+
+  // Overlay fresh authoritative values into current for exact gate check
+  input = {
+    ...input,
+    current: {
+      ...input.current,
+      currentPr: rev.prNumber,
+      currentRemoteHead: rev.remoteHead,
+      currentDiffSha256: rev.completeDiffSha256,
+      currentPrBaseRef: rev.prBaseRef,
+      pinnedPrBaseRef: rev.prBaseRef,
+      currentPrBaseSha: rev.baseSha,
+      pinnedPrBaseSha: rev.baseSha,
+    },
+  };
 
   const pre = assertPreMergeExactState(gate, input.current);
   if (!pre.ok) {
@@ -165,7 +436,7 @@ export async function executeAuthorizedMerge(
     return {
       ok: false,
       reason: "MERGE_FAILED",
-      gate: await loadHumanGate(gate.gate_id) || gate,
+      gate: (await loadHumanGate(gate.gate_id)) || gate,
       do_not_merge: true,
       marked_stale: true,
       merge_attempted: true,
@@ -173,7 +444,6 @@ export async function executeAuthorizedMerge(
   }
 
   if (merge.result === "UNKNOWN") {
-    // DO_NOT_RETRY_BLINDLY — fetch authoritative origin/main
     const verify = await input.driver.verifyOriginMainContains({
       approvedHead: gate.bound_head,
     });
@@ -186,7 +456,6 @@ export async function executeAuthorizedMerge(
         merge_attempted: true,
       };
     }
-    // Contained → treat as success path below
   } else {
     const verifyEarly = await input.driver.verifyOriginMainContains({
       approvedHead: gate.bound_head,
@@ -215,36 +484,70 @@ export async function executeAuthorizedMerge(
     };
   }
 
+  // Containment is proven. Consume the exact human gate BEFORE postmerge
+  // tests, receipts, or continuation. A later test failure must not leave
+  // this approval APPROVED/reusable, and must not merge again.
+  const consumed = await consumeHumanGateOnce(gate.gate_id, input.current);
+  let consumedGate: DiscordHumanGate;
+  let executionReceiptId: string;
+  if (consumed.ok) {
+    if (!sameExactConsumedBind(gate, consumed.gate)) {
+      return reconciliationResult(
+        await failClosedMergedReconciliation(gate.gate_id, consumed.gate),
+      );
+    }
+    consumedGate = consumed.gate;
+    executionReceiptId = consumed.execution_receipt_id;
+  } else if (consumed.reason === "APPROVAL_USED") {
+    const durable =
+      consumed.gate ?? (await loadHumanGate(gate.gate_id)) ?? undefined;
+    if (durable && sameExactConsumedBind(gate, durable)) {
+      consumedGate = durable;
+      executionReceiptId = durable.execution_receipt_id!;
+    } else {
+      return reconciliationResult(
+        await failClosedMergedReconciliation(gate.gate_id, durable),
+      );
+    }
+  } else {
+    return reconciliationResult(
+      await failClosedMergedReconciliation(gate.gate_id, consumed.gate),
+    );
+  }
+
+  const replay = await consumeHumanGateOnce(gate.gate_id, input.current);
+  const replayGate =
+    replay.gate ?? (await loadHumanGate(gate.gate_id)) ?? undefined;
+  if (
+    replay.ok ||
+    replay.reason !== "APPROVAL_USED" ||
+    !replayGate ||
+    !sameExactConsumedBind(gate, replayGate)
+  ) {
+    return reconciliationResult(
+      await failClosedMergedReconciliation(gate.gate_id, replayGate),
+    );
+  }
+
   let postMergeTests: "PASS" | "SKIPPED" = "SKIPPED";
   if (input.driver.runPostMergeTests) {
     const t = await input.driver.runPostMergeTests();
     if (!t.ok) {
+      const still = await loadHumanGate(gate.gate_id);
+      if (!still || !sameExactConsumedBind(gate, still)) {
+        return reconciliationResult(
+          await failClosedMergedReconciliation(gate.gate_id, still ?? undefined),
+        );
+      }
       return {
         ok: false,
         reason: "POST_MERGE_TESTS_FAILED",
-        gate,
+        gate: still,
         do_not_merge: true,
         merge_attempted: true,
       };
     }
     postMergeTests = "PASS";
-  }
-
-  const consumed = await consumeHumanGateOnce(gate.gate_id, input.current);
-  if (!consumed.ok) {
-    return {
-      ok: false,
-      reason: consumed.reason,
-      gate: consumed.gate,
-      do_not_merge: true,
-      merge_attempted: true,
-    };
-  }
-
-  // Replay reject proof
-  const replay = await consumeHumanGateOnce(gate.gate_id, input.current);
-  if (replay.ok || replay.reason !== "APPROVAL_USED") {
-    // Still record receipt; soft warn via reason field if unexpected
   }
 
   await clearWaitingTask(`waiting_merge_${gate.run_id}`);
@@ -253,12 +556,13 @@ export async function executeAuthorizedMerge(
   const receipt = {
     schemaVersion: 1,
     kind: "authorized_merge_receipt_v1",
-    execution_receipt_id: consumed.execution_receipt_id,
+    execution_receipt_id: executionReceiptId,
     gate_id: gate.gate_id,
     pr_number: gate.pr_number,
     approved_head: gate.bound_head,
     complete_diff_sha256: gate.bound_diff_sha256,
     supervisor_review_id: gate.supervisor_review_id,
+    bound_base_sha: gate.bound_base_sha ?? pinnedBaseSha,
     origin_main_sha: verify.originMainSha,
     merge_commit: merge.mergeCommit ?? null,
     pr_merged: true as const,
@@ -274,7 +578,7 @@ export async function executeAuthorizedMerge(
   await fs.mkdir(receiptDir(), { recursive: true });
   const receiptPath = path.join(
     receiptDir(),
-    `${consumed.execution_receipt_id}.json`,
+    `${executionReceiptId}.json`,
   );
   await writeAtomicJson(receiptPath, receipt);
 
@@ -292,8 +596,8 @@ export async function executeAuthorizedMerge(
 
   return {
     ok: true,
-    gate: consumed.gate,
-    execution_receipt_id: consumed.execution_receipt_id,
+    gate: consumedGate,
+    execution_receipt_id: executionReceiptId,
     pr_merged: true,
     approved_head_contained_in_origin_main: true,
     post_merge_tests: postMergeTests,
@@ -333,9 +637,7 @@ export function createFixtureMergeDriver(opts?: {
       };
     },
     async verifyOriginMainContains(o) {
-      const contained = opts?.notContained
-        ? false
-        : true;
+      const contained = opts?.notContained ? false : true;
       void o;
       return {
         originMainSha: origin,

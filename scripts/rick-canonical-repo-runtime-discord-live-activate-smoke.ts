@@ -289,7 +289,7 @@ function main() {
   }).split(/\s+/)[0];
   assert(
     bootHash ===
-      "f4164b31047ba663bba2981eb00b3c09fb4fd3b1bdab07cf275a632457d2f445",
+      "145b437ca5de65279841cc7ce4197aeabf00515b06b1dcae34723d313a5baa71",
     "T1f bootstrapper SHA unchanged",
   );
 

@@ -21,6 +21,7 @@ import {
   DISCORD_HUMAN_GATE_SCHEMA,
   HUMAN_GATE_CHANNEL_NAME,
 } from "./types";
+import { assertNotMergeGateForRequestChanges } from "./request-changes-orchestration";
 
 const DEFAULT_DIR = path.join(
   process.cwd(),
@@ -59,6 +60,10 @@ export type CreatePrMergeGateInput = {
   branch: string;
   bound_head: string;
   bound_diff_sha256: string;
+  /** Pinned PR base ref (default main). */
+  bound_base_ref?: string;
+  /** Pinned PR base SHA — REQUIRED for live merge gates (40 hex). */
+  bound_base_sha: string;
   supervisor_review_id: string;
   supervisor_verdict: "APPROVE";
   raw_external_verdict?: string | null;
@@ -73,6 +78,8 @@ export async function createDurableHumanGate(
   const binding = input.channelBinding ?? unresolvedApprovalsChannelBinding();
   const head = normSha(input.bound_head);
   const diff = normSha(input.bound_diff_sha256);
+  const baseSha = normSha(input.bound_base_sha);
+  const baseRef = (input.bound_base_ref || "main").trim();
   const action = input.requested_action || ALLOWED_GATED_ACTION_MERGE;
 
   if (action !== ALLOWED_GATED_ACTION_MERGE) {
@@ -82,18 +89,23 @@ export async function createDurableHumanGate(
   if (!/^[0-9a-f]{64}$/.test(diff)) {
     throw new Error("GATE_BOUND_DIFF_SHA256_INVALID");
   }
+  if (!/^[0-9a-f]{40}$/.test(baseSha)) {
+    throw new Error("GATE_BOUND_BASE_SHA_INVALID");
+  }
   if (input.supervisor_verdict !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
-  // REQUEST_CHANGES must never create a merge gate
+  // REQUEST_CHANGES must never create a merge gate (wired validator)
   const raw = input.raw_external_verdict ?? "APPROVE";
+  assertNotMergeGateForRequestChanges(raw);
   const normalized = normalizeSupervisorVerdict(raw);
-  if (normalized === "REVISE") {
-    throw new Error("REQUEST_CHANGES_CANNOT_CREATE_MERGE_GATE");
-  }
   if (normalized !== "APPROVE") {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
+
+  const isTestOnly =
+    /TEST_ONLY/i.test(input.scope) ||
+    input.scope === "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE";
 
   const gate: DiscordHumanGate = {
     schemaVersion: 1,
@@ -110,6 +122,8 @@ export async function createDurableHumanGate(
     branch: input.branch,
     bound_head: head,
     bound_diff_sha256: diff,
+    bound_base_ref: baseRef,
+    bound_base_sha: baseSha,
     supervisor_review_id: input.supervisor_review_id,
     supervisor_verdict: "APPROVE",
     raw_external_verdict: raw,
@@ -128,6 +142,14 @@ export async function createDurableHumanGate(
     human_gate_channel_id: binding.human_gate_channel_id,
     human_gate_channel_name: HUMAN_GATE_CHANNEL_NAME,
     human_gate_channel_verified: binding.human_gate_channel_verified,
+    // TEST_ONLY gates must carry explicit wall fields — never omit (fail-open).
+    ...(isTestOnly
+      ? {
+          non_production: true as const,
+          merge_forbidden: true as const,
+          authorizes_real_actions: false as const,
+        }
+      : {}),
     walls: {
       businessOperationsGate: "CLOSED",
       liveAuthorityDecisionD: "NOT_AUTHORIZED",
@@ -290,6 +312,28 @@ export function revalidateExactGate(
     String(current.scope) !== String(gate.scope)
   ) {
     return { ok: false, reason: "SCOPE_CHANGED", markStale: true };
+  }
+  // Class 1/2: authoritative PR base REQUIRED before merge — fail closed when missing.
+  // Caller omission must NEVER skip the check (no soft-open when both empty).
+  const pinnedBase = (current.pinnedPrBaseRef || "").trim();
+  const liveBase = (current.currentPrBaseRef || "").trim();
+  if (!pinnedBase || !liveBase) {
+    return { ok: false, reason: "PR_BASE_REF_REQUIRED", markStale: true };
+  }
+  if (pinnedBase !== "main" || liveBase !== "main") {
+    return { ok: false, reason: "PR_BASE_REF_NOT_MAIN", markStale: true };
+  }
+  // Residual-12: base SHA must match when present on gate / current
+  const gateBaseSha = normSha(gate.bound_base_sha);
+  const pinnedBaseSha = normSha(current.pinnedPrBaseSha);
+  const liveBaseSha = normSha(current.currentPrBaseSha);
+  if (gateBaseSha) {
+    if (!pinnedBaseSha || !liveBaseSha) {
+      return { ok: false, reason: "PR_BASE_SHA_REQUIRED", markStale: true };
+    }
+    if (pinnedBaseSha !== gateBaseSha || liveBaseSha !== gateBaseSha) {
+      return { ok: false, reason: "PR_BASE_SHA_MISMATCH", markStale: true };
+    }
   }
   return { ok: true, gate };
 }

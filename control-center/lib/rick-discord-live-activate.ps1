@@ -31,7 +31,11 @@ param(
   [switch]$SimulateGatewayHealthy,
   [string]$SimulateGatewayStatusText = "gateway: running`ninstances: 1",
   [int]$SimulateGatewayInstanceCount = 1,
-  [switch]$SkipRestart
+  [int]$SimulateGatewayCensusCount = -1,
+  [switch]$AllowCensusOnlyFallbackWhenStatusAbsent,
+  [switch]$SkipRestart,
+  # WC residual class 8: Simulate mode must explicitly prove plugin load
+  [switch]$SimulatePluginLoaded
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,6 +43,13 @@ $script:ActivationEvidenceSchema = "discord_live_activation_evidence_v1"
 $script:ExpectedModel = "glm-5.3"
 $script:ExpectedProvider = "ollama-cloud"
 $script:ExpectedGatewayInstances = 1
+
+# Activation session id / restart epoch — plugin proof MUST bind to this nonce.
+# Prior proofs are invalidated before restart; 30-minute age is NOT a substitute.
+$script:ActivationSessionId = [guid]::NewGuid().ToString("N")
+$script:RestartEpoch = $script:ActivationSessionId
+$env:RICK_ACTIVATION_NONCE = $script:ActivationSessionId
+$env:RICK_RESTART_EPOCH = $script:RestartEpoch
 
 function Write-ActivateBlocked {
   param([string]$Reason, [string]$Detail = "")
@@ -48,6 +59,151 @@ function Write-ActivateBlocked {
   Write-Host "    DISCORD_CURRENT = NO"
   Write-Host "    BLIND_CURRENT_STAMP_ALLOWED = NO"
   exit 2
+}
+
+function Get-RickPluginRuntimeProofPath {
+  param([string]$HermesHomePath)
+  if ($env:RICK_PLUGIN_RUNTIME_PROOF_PATH -and $env:RICK_PLUGIN_RUNTIME_PROOF_PATH.Trim()) {
+    return $env:RICK_PLUGIN_RUNTIME_PROOF_PATH.Trim()
+  }
+  return (Join-Path $HermesHomePath "runtime-proofs\rick-human-gate-discord\LATEST.json")
+}
+
+function Get-RickActivationRequestPath {
+  param([string]$HermesHomePath)
+  $proof = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHomePath
+  if (-not $proof) { return $null }
+  return (Join-Path (Split-Path -Parent $proof) "ACTIVATION_REQUEST.json")
+}
+
+function Write-RickSimulatePluginRuntimeProof {
+  param(
+    [string]$ProofPath,
+    [string]$ExpectedCommit,
+    [string]$SessionId
+  )
+  $dir = Split-Path -Parent $ProofPath
+  if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+  $generatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+  $sid = $(if ($SessionId) { $SessionId } else { "simulate" })
+  $obj = [ordered]@{
+    PLUGIN_MANIFEST_PARSED = "PASS"
+    PLUGIN_MODULE_IMPORTED = "PASS"
+    PLUGIN_REGISTER_ENTRYPOINT_EXECUTED = "PASS"
+    PLUGIN_HANDLER_FACTORY_REGISTERED = "PASS"
+    RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY = "PASS"
+    SESSION_ID = $sid
+    ACTIVATION_NONCE = $sid
+    RESTART_EPOCH = $sid
+    INSTALLED_COMMIT = $(if ($ExpectedCommit) { $ExpectedCommit } else { "unknown" })
+    GENERATED_AT = $generatedAt
+    SIMULATE = "YES"
+  }
+  $json = ($obj | ConvertTo-Json -Compress)
+  # BOM-less UTF-8
+  $enc = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($ProofPath, $json, $enc)
+  return $ProofPath
+}
+
+function Test-RickPluginRuntimeProofPassMarker {
+  param($Value)
+  $s = ([string]$Value).Trim().ToUpperInvariant()
+  return ($s -eq "PASS" -or $s -eq "YES")
+}
+
+function Test-RickPluginRuntimeProof {
+  param(
+    [string]$ProofPath,
+    [string]$ExpectedCommit,
+    [string]$SessionId,
+    [string]$RequestCreatedAt = ""
+  )
+  if (-not $ProofPath -or -not (Test-Path -LiteralPath $ProofPath)) {
+    return @{ ok = $false; reason = "PLUGIN_LOAD_PROOF_MISSING"; detail = ("proofPath=" + $ProofPath) }
+  }
+  $proof = $null
+  try { $proof = Get-JsonFile -Path $ProofPath } catch {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "json_parse_failed" }
+  }
+  if (-not $proof) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "empty_proof" }
+  }
+  $requiredPass = @(
+    "PLUGIN_MANIFEST_PARSED",
+    "PLUGIN_MODULE_IMPORTED",
+    "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED",
+    "PLUGIN_HANDLER_FACTORY_REGISTERED",
+    "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY"
+  )
+  foreach ($k in $requiredPass) {
+    $p = $proof.PSObject.Properties[$k]
+    if (-not $p -or -not (Test-RickPluginRuntimeProofPassMarker $p.Value)) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = ("missing_or_fail=" + $k) }
+    }
+  }
+  $sid = ""
+  if ($proof.PSObject.Properties["SESSION_ID"]) {
+    $sid = ([string]$proof.SESSION_ID).Trim()
+  }
+  if (-not $sid) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "SESSION_ID_empty" }
+  }
+  # Residual-12: require exact activation-nonce match — NO 30-minute age bypass
+  if (-not $SessionId -or -not $SessionId.Trim()) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "activation_nonce_required" }
+  }
+  if ($sid -ne $SessionId.Trim()) {
+    return @{
+      ok = $false
+      reason = "PLUGIN_RUNTIME_PROOF_INVALID"
+      detail = ("SESSION_ID_MISMATCH proof=" + $sid + " activation=" + $SessionId)
+    }
+  }
+  $nonceProp = $proof.PSObject.Properties["ACTIVATION_NONCE"]
+  if ($nonceProp) {
+    $nonce = ([string]$nonceProp.Value).Trim()
+    if ($nonce -and $nonce -ne $SessionId.Trim()) {
+      return @{
+        ok = $false
+        reason = "PLUGIN_RUNTIME_PROOF_INVALID"
+        detail = ("ACTIVATION_NONCE_MISMATCH=" + $nonce)
+      }
+    }
+  }
+  $installedCommit = ""
+  if ($proof.PSObject.Properties["INSTALLED_COMMIT"]) {
+    $installedCommit = ([string]$proof.INSTALLED_COMMIT).Trim()
+  }
+  if ($ExpectedCommit -and $ExpectedCommit.Trim()) {
+    $exp = $ExpectedCommit.Trim().ToLower()
+    $got = $installedCommit.ToLower()
+    if (-not $got) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "INSTALLED_COMMIT_empty" }
+    }
+    if (-not (Test-CommitMatch $exp $got)) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = ("INSTALLED_COMMIT=" + $installedCommit + " expected=" + $ExpectedCommit) }
+    }
+  }
+  $generatedRaw = ""
+  if ($proof.PSObject.Properties["GENERATED_AT"]) {
+    $generatedRaw = ([string]$proof.GENERATED_AT).Trim()
+  }
+  if (-not $generatedRaw) {
+    return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "GENERATED_AT_missing" }
+  }
+  if ($RequestCreatedAt -and $RequestCreatedAt.Trim()) {
+    if ($generatedRaw.Trim() -lt $RequestCreatedAt.Trim()) {
+      return @{ ok = $false; reason = "PLUGIN_RUNTIME_PROOF_INVALID"; detail = "PROOF_BEFORE_ACTIVATION_REQUEST" }
+    }
+  }
+  return @{
+    ok = $true
+    reason = "OK"
+    SESSION_ID = $sid
+    INSTALLED_COMMIT = $installedCommit
+    GENERATED_AT = $generatedRaw
+  }
 }
 
 function Get-JsonFile {
@@ -299,6 +455,49 @@ $gatewayHealthy = $false
 $instanceCount = -1
 $duplicateDetected = $true
 
+# Plugin register() stamps INSTALLED_COMMIT from this env into runtime proof JSON
+if ($expected) { $env:RICK_INSTALLED_COMMIT = $expected }
+
+# Residual-12: invalidate prior plugin runtime proof BEFORE restart/activation.
+# Stale proof from a previous gateway process must not survive into this epoch.
+$priorProofPath = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHome
+if ($priorProofPath -and (Test-Path -LiteralPath $priorProofPath)) {
+  try {
+    Remove-Item -LiteralPath $priorProofPath -Force -ErrorAction Stop
+    Write-Host "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED = YES"
+  } catch {
+    Write-ActivateBlocked -Reason "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATE_FAILED" -Detail "$_"
+  }
+} else {
+  Write-Host "PRIOR_PLUGIN_RUNTIME_PROOF_INVALIDATED = N/A_ABSENT"
+}
+Write-Host ("RICK_ACTIVATION_NONCE = " + $script:ActivationSessionId)
+
+# Durable one-shot request survives a gateway restart that does not inherit
+# this process's environment (scheduled task, service, launcher, new process).
+$requestPath = Get-RickActivationRequestPath -HermesHomePath $HermesHome
+$script:ActivationRequestCreatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+$expectedCommitForRequest = $(if ($expected) { $expected } else { "unknown" })
+$requestObj = [ordered]@{
+  activation_nonce = $script:ActivationSessionId
+  restart_epoch = $script:RestartEpoch
+  expected_installed_commit = $expectedCommitForRequest
+  created_at = $script:ActivationRequestCreatedAt
+  consumed = $false
+}
+try {
+  $reqDir = Split-Path -Parent $requestPath
+  if ($reqDir) { New-Item -ItemType Directory -Force -Path $reqDir | Out-Null }
+  $tmpReq = "$requestPath.tmp.$PID"
+  $encReq = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($tmpReq, ($requestObj | ConvertTo-Json -Compress), $encReq)
+  Move-Item -LiteralPath $tmpReq -Destination $requestPath -Force
+  Write-Host "ACTIVATION_REQUEST_WRITTEN=YES"
+  Write-Host ("ACTIVATION_REQUEST_PATH=" + $requestPath)
+} catch {
+  Write-ActivateBlocked -Reason "ACTIVATION_REQUEST_WRITE_FAILED" -Detail "$_"
+}
+
 if ($SkipRestart -and -not $Simulate) {
   Write-ActivateBlocked -Reason "SKIP_RESTART_NOT_ALLOWED_WITHOUT_SIMULATE"
 }
@@ -307,7 +506,6 @@ if ($Simulate) {
   Write-Host "LIVE_HERMES_RESTART_EXECUTED = NO"
   Write-Host "SIMULATE_GATEWAY = YES"
   $gatewayStatusText = Get-RedactedStatusText $SimulateGatewayStatusText
-  $instanceCount = [int]$SimulateGatewayInstanceCount
   $gatewayHealthy = [bool]$SimulateGatewayHealthy
   if (-not $SimulateGatewayHealthy) {
     # default simulate healthy when -SimulateGatewayHealthy not set but Simulate used with default text
@@ -318,12 +516,70 @@ if ($Simulate) {
   if (-not $gatewayHealthy) {
     Write-ActivateBlocked -Reason "GATEWAY_HEALTH_FAILURE" -Detail "simulate unhealthy"
   }
-  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
-    if ($instanceCount -gt $script:ExpectedGatewayInstances) {
-      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
-    }
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
+
+  # Keep STATUS / CENSUS / EXPECTED independent - never overwrite status with census or force 1.
+  $statusReported = $null
+  $statusMalformed = $false
+  if ($SimulateGatewayStatusText -match '(?i)instances?\s*[:=]\s*(?![\d])\S') {
+    $statusMalformed = $true
+  } elseif ($SimulateGatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
+    $statusReported = [int]$Matches[1]
+  } elseif ($SimulateGatewayStatusText -match '(?i)(\d+)\s+instance') {
+    $statusReported = [int]$Matches[1]
+  } elseif ($PSBoundParameters.ContainsKey('SimulateGatewayInstanceCount')) {
+    # Explicit -SimulateGatewayInstanceCount only - never invent from default when status silent
+    $statusReported = [int]$SimulateGatewayInstanceCount
   }
+
+  $processCensusCount = -1
+  if ($PSBoundParameters.ContainsKey('SimulateGatewayCensusCount') -and $SimulateGatewayCensusCount -ge 0) {
+    $processCensusCount = [int]$SimulateGatewayCensusCount
+  } elseif ($null -ne $statusReported) {
+    # Documented simulate default: when census not provided, mirror status only for fixture convenience
+    $processCensusCount = [int]$statusReported
+  } else {
+    $processCensusCount = $script:ExpectedGatewayInstances
+  }
+
+  Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+  Write-Host "OS_PROCESS_CENSUS_COUNT = $processCensusCount"
+  Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
+
+  if ($statusMalformed) {
+    Write-ActivateBlocked -Reason "GATEWAY_STATUS_INSTANCE_MALFORMED" -Detail "simulate status parse malformed"
+  }
+  if ($processCensusCount -lt 0) {
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail "simulate census unavailable"
+  }
+  if ($processCensusCount -eq 0) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "census=0"
+  }
+  if ($processCensusCount -gt $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("processCensus=" + $processCensusCount)
+  }
+  if ($processCensusCount -ne $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("processCensus=" + $processCensusCount + " expected=" + $script:ExpectedGatewayInstances)
+  }
+  # census === expected on normal success path
+  if ($null -eq $statusReported) {
+    if ($AllowCensusOnlyFallbackWhenStatusAbsent) {
+      Write-Host "FALLBACK_CENSUS_ONLY = YES"
+    } else {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
+    }
+  } else {
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    if ($statusReported -gt $script:ExpectedGatewayInstances -and $statusReported -ne $processCensusCount) {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -ne $processCensusCount) {
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -gt $script:ExpectedGatewayInstances) {
+      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported)
+    }
+  }
+  $instanceCount = $processCensusCount
   $duplicateDetected = $false
   $restartExecuted = $false
 } else {
@@ -348,41 +604,100 @@ if ($Simulate) {
   }
   $gatewayHealthy = $true
 
-  # Duplicate check: prefer hermes-reported instance count; else Scheduled Task + single status.
-  # Do NOT dump process CommandLine (secrets).
-  $instanceCount = $script:ExpectedGatewayInstances
-  if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
-    $instanceCount = [int]$Matches[1]
+  # Duplicate check: hermes-reported instance count AND secret-free process census.
+  # Do NOT dump process CommandLine (secrets). Log only PID / ParentPID / CreationDate / ExecutablePath.
+  # NEVER overwrite STATUS_REPORTED_INSTANCE_COUNT with census or force it to 1.
+  $statusReported = $null
+  $statusMalformed = $false
+  if ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(?![\d])\S') {
+    $statusMalformed = $true
+  } elseif ($gatewayStatusText -match '(?i)instances?\s*[:=]\s*(\d+)') {
+    $statusReported = [int]$Matches[1]
   } elseif ($gatewayStatusText -match '(?i)(\d+)\s+instance') {
-    $instanceCount = [int]$Matches[1]
-  } else {
-    # Fall back: exactly one Ready Hermes_Gateway scheduled task + status healthy => treat as 1
-    try {
-      $task = Get-ScheduledTask -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
-      if (-not $task) {
-        Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "Hermes_Gateway task missing and no instance count in status"
-      }
-      $info = Get-ScheduledTaskInfo -TaskName "Hermes_Gateway" -ErrorAction SilentlyContinue
-      # State Running or Ready after restart is acceptable if status text healthy
-      $instanceCount = 1
-    } catch {
-      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "$_"
+    $statusReported = [int]$Matches[1]
+  }
+
+  # WC-C01/C02: census OS processes whose command line invokes hermes gateway run,
+  # without printing CommandLine. Never invent count=1 from scheduled task alone.
+  # WC residual class 10: also match hermes.exe gateway and python -m hermes styles.
+  $processCensusCount = -1
+  try {
+    $gatewayProcs = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $cl = [string]$_.CommandLine
+      if (-not $cl) { return $false }
+      return (
+        $cl -match '(?i)hermes_cli\.main(\s+|$)(.*\s)?gateway(\s+.*)run' -or
+        $cl -match '(?i)[\\/]hermes(\.exe)?(\s+.*)gateway(\s+.*)run' -or
+        $cl -match '(?i)(^|[\s"''])hermes\.exe(\s+.*)gateway(\s+.*)run' -or
+        $cl -match '(?i)python(\.exe)?\s+-m\s+hermes(\s+.*)gateway(\s+.*)run' -or
+        ($cl -match '(?i)hermes' -and $cl -match '(?i)\bgateway\b' -and $cl -match '(?i)\brun\b' -and $cl -match '(?i)python')
+      )
+    })
+    $processCensusCount = $gatewayProcs.Count
+    foreach ($gp in $gatewayProcs) {
+      Write-Host ("GATEWAY_PROCESS_PID=" + $gp.ProcessId + " PARENT=" + $gp.ParentProcessId + " EXE=" + $gp.ExecutablePath + " START=" + $gp.CreationDate)
     }
+  } catch {
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail ("process census failed: " + $_)
   }
-  if ($instanceCount -gt $script:ExpectedGatewayInstances) {
-    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("count=" + $instanceCount)
+
+  Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+  Write-Host "OS_PROCESS_CENSUS_COUNT = $(if ($processCensusCount -lt 0) { 'UNAVAILABLE' } else { $processCensusCount })"
+  Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
+  # Legacy alias markers (do not imply overwrite)
+  Write-Host "GATEWAY_PROCESS_CENSUS_COUNT = $(if ($processCensusCount -lt 0) { 'UNAVAILABLE' } else { $processCensusCount })"
+  # WC residual class 10: live path census-only fallback ALWAYS disabled
+  Write-Host "GATEWAY_CENSUS_ONLY_FALLBACK=DISABLED"
+
+  if ($statusMalformed) {
+    Write-ActivateBlocked -Reason "GATEWAY_STATUS_INSTANCE_MALFORMED" -Detail "status instance token malformed"
   }
-  if ($instanceCount -ne $script:ExpectedGatewayInstances) {
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("count=" + $instanceCount)
+  if ($processCensusCount -lt 0) {
+    Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail "GATEWAY_PROCESS_CENSUS_UNAVAILABLE"
   }
+  if ($processCensusCount -eq 0) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "census=0"
+  }
+  if ($processCensusCount -gt $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("processCensus=" + $processCensusCount)
+  }
+  if ($processCensusCount -ne $script:ExpectedGatewayInstances) {
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("processCensus=" + $processCensusCount + " expected=" + $script:ExpectedGatewayInstances)
+  }
+
+  # status-vs-census comparison on the NORMAL SUCCESS PATH (not only catch)
+  # Live: allowCensusOnlyFallback equivalent OFF — status absent → AMBIGUOUS
+  if ($null -eq $statusReported) {
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
+    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
+  } else {
+    Write-Host "FALLBACK_CENSUS_ONLY = NO"
+    if ($statusReported -ne $processCensusCount) {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
+      if ($statusReported -gt $script:ExpectedGatewayInstances -and $processCensusCount -gt $script:ExpectedGatewayInstances) {
+        Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+      }
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail ("statusInstances=" + $statusReported + " processCensus=" + $processCensusCount)
+    }
+    if ($statusReported -gt $script:ExpectedGatewayInstances) {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
+      Write-ActivateBlocked -Reason "DUPLICATE_GATEWAY_DETECTED" -Detail ("statusInstances=" + $statusReported)
+    }
+    Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=PASS"
+  }
+  $instanceCount = $processCensusCount
   $duplicateDetected = $false
 }
 
 Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } else { 'PASS' })"
 Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
+Write-Host "STATUS_REPORTED_INSTANCE_COUNT = $(if ($null -eq $statusReported) { 'ABSENT' } else { $statusReported })"
+Write-Host "OS_PROCESS_CENSUS_COUNT = $processCensusCount"
 Write-Host "EXPECTED_GATEWAY_INSTANCE_COUNT = $($script:ExpectedGatewayInstances)"
 Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
 Write-Host "DUPLICATE_GATEWAY_FAIL_CLOSED = YES"
+Write-Host "LIVE_WINDOWS_GATEWAY_SINGLETON = NOT_YET_PROVEN_UNTIL_POST_MERGE_WINDOWS_EVIDENCE"
 
 # ---------------------------------------------------------------------------
 # EVIDENCE (secret-free)
@@ -592,6 +907,30 @@ if (-not $finalOk) {
   Write-ActivateBlocked -Reason "FINAL_VERIFIER_NOT_CURRENT"
 }
 
+# WC residual class 8: runtime plugin-load proof BEFORE DISCORD_CURRENT = YES
+# Do NOT accept mere handler.py text / HANDLER_MARKER file presence as proof.
+$proofPath = Get-RickPluginRuntimeProofPath -HermesHomePath $HermesHome
+$simulatePluginOk = ($SimulatePluginLoaded -or $env:RICK_SIMULATE_PLUGIN_LOADED -eq "1")
+
+if ($Simulate) {
+  if (-not $simulatePluginOk) {
+    Write-ActivateBlocked -Reason "PLUGIN_LOAD_PROOF_MISSING" -Detail "Simulate mode requires -SimulatePluginLoaded or RICK_SIMULATE_PLUGIN_LOADED=1 with schema proof"
+  }
+  # Write/accept a simulate proof with the same runtime schema (not HANDLER_MARKER text)
+  Write-RickSimulatePluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId | Out-Null
+}
+
+$proofResult = Test-RickPluginRuntimeProof -ProofPath $proofPath -ExpectedCommit $expected -SessionId $script:ActivationSessionId -RequestCreatedAt $script:ActivationRequestCreatedAt
+if (-not $proofResult.ok) {
+  Write-ActivateBlocked -Reason ([string]$proofResult.reason) -Detail ([string]$proofResult.detail)
+}
+if ($requestPath -and (Test-Path -LiteralPath $requestPath)) {
+  Remove-Item -LiteralPath $requestPath -Force
+  Write-Host "ACTIVATION_REQUEST_CONSUMED=YES"
+} else {
+  Write-Host "ACTIVATION_REQUEST_CONSUMED=ALREADY_ABSENT"
+}
+
 Write-Host ""
 Write-Host "LIVE_ACTIVATION_RESULT = PASS"
 Write-Host "DISCORD_GATEWAY_RESTART = $(if ($Simulate) { 'SIMULATED' } elseif ($restartExecuted) { 'PASS' } else { 'PASS' })"
@@ -599,6 +938,16 @@ Write-Host "DISCORD_GATEWAY_HEALTH = PASS"
 Write-Host "DUPLICATE_GATEWAY_DETECTED = NO"
 Write-Host "DISCORD_IDENTITY_PROMOTION = PASS"
 Write-Host "DISCORD_MANIFEST_PROMOTION = PASS"
+Write-Host "PLUGIN_MANIFEST_PARSED=PASS"
+Write-Host "PLUGIN_MODULE_IMPORTED=PASS"
+Write-Host "PLUGIN_REGISTER_ENTRYPOINT_EXECUTED=PASS"
+Write-Host "PLUGIN_HANDLER_FACTORY_REGISTERED=PASS"
+Write-Host "RICK_HANDLER_PRESENT_IN_RUNNING_GATEWAY=PASS"
+Write-Host "PLUGIN_RUNTIME_LOAD_PROOF=PASS"
+Write-Host "PLUGIN_LOAD_PROOF=PASS"
+Write-Host "GATEWAY_SINGLETON_GUARD_IMPLEMENTATION=PASS"
+Write-Host "GATEWAY_PROCESS_TOPOLOGY_CLASSIFICATION=PARTIAL"
+Write-Host "LIVE_WINDOWS_GATEWAY_SINGLETON=NOT_YET_PROVEN"
 Write-Host "DISCORD_CURRENT = YES"
 Write-Host "DISCORD_CURRENT_COMMIT_VERIFIED = YES"
 Write-Host "verifiedCommit = $installed"
