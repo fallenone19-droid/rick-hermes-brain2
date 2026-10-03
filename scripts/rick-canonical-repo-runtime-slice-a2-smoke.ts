@@ -260,10 +260,15 @@ function main() {
     "T16 .env untouched",
   );
 
-  // T17 config.yaml behavior preserved
+  // T17 config.yaml surgical plugin enablement (no wholesale rewrite; sync does not CURRENT/restart)
   assert(
-    sync.includes("Left config.yaml unchanged"),
-    "T17 config.yaml behavior preserved",
+    /Ensured plugins\.enabled contains rick-human-gate-discord/.test(sync) &&
+      /CONFIG_SCHEMA = plugins\.enabled/.test(sync) &&
+      /SYNC_SETS_DISCORD_CURRENT = NO/.test(sync) &&
+      /SYNC_RESTARTS_GATEWAY = NO/.test(sync) &&
+      /WHOLESALE_CONFIG_TEMPLATE_OVERWRITE = NO/.test(sync) &&
+      !/Left config\.yaml unchanged/.test(sync),
+    "T17 config.yaml surgical plugins.enabled enablement (no CURRENT/restart)",
   );
 
   // T18 Stage 605 certification preserved

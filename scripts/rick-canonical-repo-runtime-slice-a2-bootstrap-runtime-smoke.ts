@@ -193,8 +193,14 @@ function main() {
     "T17 .env untouched",
   );
 
-  // T18 config behavior preserved
-  assert(sync.includes("Left config.yaml unchanged"), "T18 config behavior preserved");
+  // T18 config surgical plugin enablement (no wholesale rewrite)
+  assert(
+    /Ensured plugins\.enabled contains rick-human-gate-discord/.test(sync) &&
+      /SYNC_SETS_DISCORD_CURRENT = NO/.test(sync) &&
+      /SYNC_RESTARTS_GATEWAY = NO/.test(sync) &&
+      /WHOLESALE_CONFIG_TEMPLATE_OVERWRITE = NO/.test(sync),
+    "T18 config surgical plugins.enabled enablement preserved",
+  );
 
   // T19 tenant isolation YES preserved
   const cert = resolveTenantIsolationCertification(process.cwd());
