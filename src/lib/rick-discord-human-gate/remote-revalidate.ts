@@ -24,6 +24,13 @@ import {
   normalizeAuthoritativeMetadata,
   requireLiveAuthoritativeMetadata,
 } from "./authority-source";
+import {
+  gitRemoteExactFallback,
+  type DispatchFreshRevalidateExpect,
+  type DispatchFreshRevalidateResult,
+} from "./dispatch-fresh-revalidate";
+import { PRODUCTION_MERGE_SCOPE } from "./runtime-materialize";
+import { ALLOWED_GATED_ACTION_MERGE } from "./types";
 
 export type {
   AuthoritativePrMetadata,
@@ -78,10 +85,33 @@ export type RemoteRevalidateResult =
         | "CURRENT_PR_MISMATCH"
         | "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
         | "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
-        | "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE";
+        | "LIVE_AUTHORITY_REJECTS_TEST_FIXTURE"
+        | "SUPERVISOR_BIND_MISMATCH";
       detail?: string;
       proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION";
     };
+
+/** Three-state AFTER-APPROVE / IMMEDIATELY-BEFORE-MERGE revalidation. */
+export type PreMergeRevalidationState = "MATCH" | "MISMATCH" | "UNAVAILABLE";
+
+export type PreMergeAuthoritativeResult = {
+  ok: boolean;
+  revalidation: PreMergeRevalidationState;
+  reason: string;
+  detail?: string;
+  markGateStale: boolean;
+  source?:
+    | "origin-pr-view"
+    | "GIT_REMOTE_EXACT_FALLBACK"
+    | "test-fixture"
+    | "none";
+  remoteHead?: string;
+  prBaseRef?: string;
+  baseSha?: string;
+  completeDiffSha256?: string;
+  prNumber?: number;
+  proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION";
+};
 
 /** Fail closed: never default missing base to main. */
 export function requireExplicitPrBaseRef(
@@ -527,6 +557,23 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
+  if (
+    opts.expect.supervisorReviewId != null &&
+    String(opts.expect.supervisorReviewId).trim() !== ""
+  ) {
+    // Gate supervisor bind is authority; diagnostic/caller must not redefine.
+    // When present on expect, require non-empty (caller supplies from gate).
+    const sid = String(opts.expect.supervisorReviewId).trim();
+    if (!/^sup_[a-f0-9]+$/i.test(sid) && !/^rev_/.test(sid) && sid.length < 8) {
+      return {
+        ok: false,
+        reason: "SUPERVISOR_BIND_MISMATCH",
+        detail: "supervisor_review_id_malformed",
+        proofLayer: layer,
+      };
+    }
+  }
+
   return {
     ok: true,
     remoteHead,
@@ -535,6 +582,179 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     completeDiffSha256: liveDiff,
     prNumber: authMeta.prNumber,
     source: authMeta.source,
+    proofLayer: layer,
+  };
+}
+
+/**
+ * Canonical AFTER-APPROVE / IMMEDIATELY-BEFORE-MERGE revalidation (three-state).
+ * Provider first; UNAVAILABLE → strict git-remote exact fallback; MISMATCH → no fallback.
+ * Does NOT mark gates itself — caller decides stale from markGateStale flag.
+ */
+export function preMergeAuthoritativeRevalidate(opts: {
+  repoDir: string;
+  expect: RemoteBindExpect & {
+    boundBranch: string;
+    scope: string;
+    requestedAction: string;
+  };
+  callerClaimedPrBaseRef?: string | null;
+  mode?: RevalidateMode;
+  /** Injected provider for tests — when omitted uses fetchAuthoritativePrMetadata. */
+  fetchProvider?: typeof fetchAuthoritativePrMetadata;
+  /** Injected git fallback for tests. */
+  gitFallback?: (args: {
+    repoDir: string;
+    expect: DispatchFreshRevalidateExpect;
+  }) => DispatchFreshRevalidateResult;
+}): PreMergeAuthoritativeResult {
+  const layer = "POST_APPROVAL_REMOTE_REVALIDATION" as const;
+  const mode: RevalidateMode = opts.mode ?? "live";
+
+  if (mode === "test") {
+    return {
+      ok: false,
+      revalidation: "UNAVAILABLE",
+      reason: "REMOTE_REVALIDATE_FAILED",
+      detail:
+        "preMergeAuthoritativeRevalidate is live-path; use fixture bind in test mode",
+      markGateStale: false,
+      source: "none",
+      proofLayer: layer,
+    };
+  }
+
+  if (!opts.expect.supervisorReviewId?.trim()) {
+    return {
+      ok: false,
+      revalidation: "MISMATCH",
+      reason: "SUPERVISOR_BIND_MISMATCH",
+      detail: "supervisor_review_id_required",
+      markGateStale: true,
+      source: "none",
+      proofLayer: layer,
+    };
+  }
+
+  const fetch = opts.fetchProvider || fetchAuthoritativePrMetadata;
+  const auth = fetch({
+    repoDir: opts.repoDir,
+    prNumber: opts.expect.prNumber,
+  });
+
+  if (auth.ok) {
+    const rev = revalidatePostSupervisorRemoteBind({
+      repoDir: opts.repoDir,
+      expect: opts.expect,
+      authoritative: auth.meta,
+      callerClaimedPrBaseRef: opts.callerClaimedPrBaseRef,
+      mode: "live",
+    });
+    if (rev.ok) {
+      return {
+        ok: true,
+        revalidation: "MATCH",
+        reason: "OK",
+        markGateStale: false,
+        source: "origin-pr-view",
+        remoteHead: rev.remoteHead,
+        prBaseRef: rev.prBaseRef,
+        baseSha: rev.baseSha,
+        completeDiffSha256: rev.completeDiffSha256,
+        prNumber: rev.prNumber,
+        proofLayer: layer,
+      };
+    }
+    return {
+      ok: false,
+      revalidation: "MISMATCH",
+      reason: rev.reason,
+      detail: rev.detail,
+      markGateStale: true,
+      source: "origin-pr-view",
+      proofLayer: layer,
+    };
+  }
+
+  if (auth.reason === "ORIGIN_PR_VIEW_UNAVAILABLE") {
+    const expectGate: DispatchFreshRevalidateExpect = {
+      prNumber: opts.expect.prNumber,
+      boundHead: opts.expect.pinnedRemoteHead,
+      boundDiffSha256: opts.expect.pinnedCompleteDiffSha256,
+      boundBaseRef: opts.expect.pinnedPrBaseRef,
+      boundBaseSha: opts.expect.pinnedBaseSha,
+      boundBranch: opts.expect.boundBranch,
+      supervisorReviewId: String(opts.expect.supervisorReviewId),
+      status: "PENDING",
+      consumedAt: null,
+      scope: opts.expect.scope || PRODUCTION_MERGE_SCOPE,
+      requestedAction: opts.expect.requestedAction || ALLOWED_GATED_ACTION_MERGE,
+      gateType: "PR_MERGE",
+    };
+    const fallback = (opts.gitFallback || gitRemoteExactFallback)({
+      repoDir: opts.repoDir,
+      expect: expectGate,
+    });
+
+    if (fallback.ok && fallback.revalidation === "MATCH") {
+      return {
+        ok: true,
+        revalidation: "MATCH",
+        reason: "OK",
+        markGateStale: false,
+        source: "GIT_REMOTE_EXACT_FALLBACK",
+        remoteHead: fallback.live_head,
+        prBaseRef: fallback.live_base_ref,
+        baseSha: fallback.live_base_sha,
+        completeDiffSha256: fallback.live_complete_diff_sha256,
+        prNumber: opts.expect.prNumber,
+        proofLayer: layer,
+      };
+    }
+    if (fallback.revalidation === "MISMATCH") {
+      return {
+        ok: false,
+        revalidation: "MISMATCH",
+        reason: fallback.reason,
+        detail: fallback.detail,
+        markGateStale: true,
+        source: "GIT_REMOTE_EXACT_FALLBACK",
+        proofLayer: layer,
+      };
+    }
+    return {
+      ok: false,
+      revalidation: "UNAVAILABLE",
+      reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
+      detail: fallback.detail || auth.detail || "provider_and_git_unavailable",
+      markGateStale: false,
+      source: "none",
+      proofLayer: layer,
+    };
+  }
+
+  if (
+    auth.reason === "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED" ||
+    auth.reason === "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
+  ) {
+    return {
+      ok: false,
+      revalidation: "MISMATCH",
+      reason: auth.reason,
+      detail: auth.detail,
+      markGateStale: true,
+      source: "origin-pr-view",
+      proofLayer: layer,
+    };
+  }
+
+  return {
+    ok: false,
+    revalidation: "UNAVAILABLE",
+    reason: auth.reason,
+    detail: auth.detail,
+    markGateStale: false,
+    source: "none",
     proofLayer: layer,
   };
 }
