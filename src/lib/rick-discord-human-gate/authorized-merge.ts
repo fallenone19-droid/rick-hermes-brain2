@@ -8,7 +8,11 @@
  *   - gate.bound_base_ref === "main"
  *   - gate.bound_base_sha present and exactly 40 hex
  *   - gate.pr_number valid
- *   - fresh provider observation succeeds (origin-pr-view)
+ *   - AFTER Discord APPROVE: three-state preMergeAuthoritativeRevalidate
+ *     MATCH → merge may proceed
+ *     MISMATCH → mark stale, no merge
+ *     UNAVAILABLE → no merge, no false drift/stale
+ * Discord Windows pre-dispatch is TRANSPORT ONLY and must not act as Git authority.
  * Caller pinnedAuthoritativeBaseSha may corroborate the gate.
  * It must never manufacture a missing durable base bind.
  * Otherwise: MERGE_ATTEMPTED=NO, DO_NOT_MERGE=YES, POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED=FAIL
@@ -108,6 +112,8 @@ export type AuthorizedMergeResult =
       marked_stale?: boolean;
       merge_attempted: boolean;
       POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED?: "FAIL";
+      REVALIDATION?: "MATCH" | "MISMATCH" | "UNAVAILABLE";
+      REMOTE_CHANGED_OR_STALE?: "YES" | "NO";
     };
 
 function receiptDir(): string {
@@ -312,12 +318,12 @@ export async function executeAuthorizedMerge(
   const pinnedBaseSha = gateBaseSha;
 
   const {
-    fetchAuthoritativePrMetadata,
     revalidatePostSupervisorRemoteBind,
+    preMergeAuthoritativeRevalidate,
   } = await import("./remote-revalidate");
 
-  let authMeta;
   if (isTest) {
+    let authMeta;
     try {
       authMeta = requireTestOnlyAuthoritativeMetadata(
         (input as TestAuthorizedMergeInput).testOnly,
@@ -328,68 +334,111 @@ export async function executeAuthorizedMerge(
         gate,
       );
     }
-  } else {
-    const auth = fetchAuthoritativePrMetadata({
+    const rev = revalidatePostSupervisorRemoteBind({
       repoDir: input.repoDir,
-      prNumber: gate.pr_number!,
+      expect: {
+        prNumber: gate.pr_number!,
+        pinnedRemoteHead: gate.bound_head || "",
+        pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
+        pinnedPrBaseRef: gateBaseRef,
+        pinnedBaseSha,
+        supervisorReviewId: gate.supervisor_review_id,
+      },
+      authoritative: authMeta,
+      callerClaimedPrBaseRef: input.current.currentPrBaseRef,
+      mode: "test",
     });
-    if (!auth.ok) {
-      return rejectBeforeExecutor(
-        `POST_APPROVAL_REMOTE_REVALIDATION:${auth.reason}`,
-        gate,
+    if (!rev.ok) {
+      const stale = await markGateStale(
+        gate.gate_id,
+        `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
       );
+      return {
+        ok: false,
+        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+        gate: stale,
+        do_not_merge: true,
+        marked_stale: true,
+        merge_attempted: false,
+        POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+      };
     }
-    // Live must be origin-pr-view (fetch guarantees); reject fixture if somehow present
-    if (auth.meta.source !== "origin-pr-view") {
-      return rejectBeforeExecutor("LIVE_AUTHORITY_REJECTS_TEST_FIXTURE", gate);
+    input = {
+      ...input,
+      current: {
+        ...input.current,
+        currentPr: rev.prNumber,
+        currentRemoteHead: rev.remoteHead,
+        currentDiffSha256: rev.completeDiffSha256,
+        currentPrBaseRef: rev.prBaseRef,
+        pinnedPrBaseRef: rev.prBaseRef,
+        currentPrBaseSha: rev.baseSha,
+        pinnedPrBaseSha: rev.baseSha,
+      },
+    };
+  } else {
+    // LIVE: three-state MATCH | MISMATCH | UNAVAILABLE
+    const preMerge = preMergeAuthoritativeRevalidate({
+      repoDir: input.repoDir,
+      expect: {
+        prNumber: gate.pr_number!,
+        pinnedRemoteHead: gate.bound_head || "",
+        pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
+        pinnedPrBaseRef: gateBaseRef,
+        pinnedBaseSha,
+        supervisorReviewId: gate.supervisor_review_id,
+        boundBranch: String(gate.branch || ""),
+        scope: String(gate.scope || ""),
+        requestedAction: String(gate.requested_action || ""),
+      },
+      callerClaimedPrBaseRef: input.current.currentPrBaseRef,
+      mode: "live",
+    });
+    if (preMerge.revalidation === "UNAVAILABLE") {
+      return {
+        ok: false,
+        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
+        gate,
+        do_not_merge: true,
+        marked_stale: false,
+        merge_attempted: false,
+        POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+        REVALIDATION: "UNAVAILABLE",
+        REMOTE_CHANGED_OR_STALE: "NO",
+      };
     }
-    authMeta = auth.meta;
-  }
+    if (!preMerge.ok || preMerge.revalidation === "MISMATCH") {
+      const stale = await markGateStale(
+        gate.gate_id,
+        `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
+      );
+      return {
+        ok: false,
+        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
+        gate: stale,
+        do_not_merge: true,
+        marked_stale: true,
+        merge_attempted: false,
+        POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+        REVALIDATION: "MISMATCH",
+        REMOTE_CHANGED_OR_STALE: "YES",
+      };
+    }
 
-  const rev = revalidatePostSupervisorRemoteBind({
-    repoDir: input.repoDir,
-    expect: {
-      prNumber: gate.pr_number!,
-      pinnedRemoteHead: gate.bound_head || "",
-      pinnedCompleteDiffSha256: gate.bound_diff_sha256 || "",
-      pinnedPrBaseRef: gateBaseRef,
-      pinnedBaseSha,
-      supervisorReviewId: gate.supervisor_review_id,
-    },
-    authoritative: authMeta,
-    callerClaimedPrBaseRef: input.current.currentPrBaseRef,
-    mode: isTest ? "test" : "live",
-  });
-  if (!rev.ok) {
-    const stale = await markGateStale(
-      gate.gate_id,
-      `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
-    );
-    return {
-      ok: false,
-      reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
-      gate: stale,
-      do_not_merge: true,
-      marked_stale: true,
-      merge_attempted: false,
-      POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+    input = {
+      ...input,
+      current: {
+        ...input.current,
+        currentPr: preMerge.prNumber!,
+        currentRemoteHead: preMerge.remoteHead!,
+        currentDiffSha256: preMerge.completeDiffSha256!,
+        currentPrBaseRef: preMerge.prBaseRef!,
+        pinnedPrBaseRef: preMerge.prBaseRef!,
+        currentPrBaseSha: preMerge.baseSha!,
+        pinnedPrBaseSha: preMerge.baseSha!,
+      },
     };
   }
-
-  // Overlay fresh authoritative values into current for exact gate check
-  input = {
-    ...input,
-    current: {
-      ...input.current,
-      currentPr: rev.prNumber,
-      currentRemoteHead: rev.remoteHead,
-      currentDiffSha256: rev.completeDiffSha256,
-      currentPrBaseRef: rev.prBaseRef,
-      pinnedPrBaseRef: rev.prBaseRef,
-      currentPrBaseSha: rev.baseSha,
-      pinnedPrBaseSha: rev.baseSha,
-    },
-  };
 
   const pre = assertPreMergeExactState(gate, input.current);
   if (!pre.ok) {
