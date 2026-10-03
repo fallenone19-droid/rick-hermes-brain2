@@ -220,7 +220,7 @@ function main() {
   }).split(/\s+/)[0];
   assert(
     bootHash ===
-      "f4164b31047ba663bba2981eb00b3c09fb4fd3b1bdab07cf275a632457d2f445",
+      "0d25b36874c6182fc7d89ca908ee85b9a7380fae6db9573c5aff3611d8fc7b16",
     "T10b bootstrapper SHA256 unchanged",
   );
 

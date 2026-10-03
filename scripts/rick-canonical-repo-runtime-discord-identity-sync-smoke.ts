@@ -256,9 +256,12 @@ function main() {
     "T12b sync preserves gitPullAllowedInWindowsRuntime=false",
   );
   assert(
-    /Left config\.yaml unchanged/.test(syncPs1) &&
-      /Keeping existing \.env/.test(syncPs1),
-    "T13 config.yaml and .env preservation preserved",
+    /Ensured plugins\.enabled contains rick-human-gate-discord/.test(syncPs1) &&
+      /SYNC_SETS_DISCORD_CURRENT = NO/.test(syncPs1) &&
+      /SYNC_RESTARTS_GATEWAY = NO/.test(syncPs1) &&
+      /Keeping existing \.env/.test(syncPs1) &&
+      /WHOLESALE_CONFIG_TEMPLATE_OVERWRITE = NO/.test(syncPs1),
+    "T13 config.yaml surgical enablement + .env preservation; sync never CURRENT/restart",
   );
   const hrs = JSON.parse(
     fs.readFileSync(
