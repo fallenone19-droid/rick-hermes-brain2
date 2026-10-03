@@ -56,10 +56,12 @@ BRANCH=cursor/roadmap-transition-discord-gate-4b54
 BASE_BRANCH=main
 BASE_SHA=fc63617c8056cc3716f69b6244c180b82276e72b
 PR_NUMBER=410
-REMOTE_HEAD=9df7fd5f8970b55628b7bff4fa023787b4d2a35e
-COMPLETE_DIFF_SHA256=c250224aad3acad3d85cfb684c00612f34119436d9c298a4bc5432440956e653
+REMOTE_HEAD=6ee64e5858763f3a144bd2e3dd23e84915a9811f
+COMPLETE_DIFF_SHA256=7635166748a8a16b144fb0bfddc476bb43b8afb44019604cdfb72d911636f246
 COMPLETE_ARTIFACT=/opt/cursor/artifacts/PR410_roadmap_transition/COMPLETE.patch
 COMPLETE_B64=/opt/cursor/artifacts/PR410_roadmap_transition/COMPLETE.b64
+COMPLETE_META=/opt/cursor/artifacts/PR410_roadmap_transition/COMPLETE_META.json
+NOTE=COMPLETE_* above are external freeze artifacts for this tip; do not treat in-commit self-hashes as authoritative after further commits
 SUPERVISOR_REVIEW_ID=PENDING_LIVE_OPENAI
 MERGE_AUTHORIZED=NO
 ```
