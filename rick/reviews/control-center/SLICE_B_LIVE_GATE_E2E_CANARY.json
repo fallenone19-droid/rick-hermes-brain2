@@ -1,0 +1,19 @@
+{
+  "schema": "slice_b_live_gate_e2e_canary_v1",
+  "purpose": "prove exact real Discord human-gate merge path",
+  "runtime_effect": "NONE",
+  "security_effect": "NONE",
+  "customer_data_effect": "NONE",
+  "infrastructure_effect": "NONE",
+  "business_effect": "NONE",
+  "authority_expansion": "NO",
+  "business_operations_gate": "CLOSED",
+  "live_authority_decision_d": "NOT_AUTHORIZED",
+  "human_directed": true,
+  "test_only": false,
+  "roadmap_invention": false,
+  "requested_gated_action": "MERGE_APPROVED_PR",
+  "discord_channel_name": "#ricks-approvals",
+  "discord_channel_id": "1555002829209600060",
+  "notes": "Human-directed Slice B canary. Harmless machine-readable metadata only. No runtime/config/credentials."
+}
