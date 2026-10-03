@@ -116,6 +116,7 @@ export {
 export {
   requireExplicitPrBaseRef,
   revalidatePostSupervisorRemoteBind,
+  preMergeAuthoritativeRevalidate,
   fetchAuthoritativePrMetadata,
   recomputeCompleteDiffSha256,
   parsePrHeadFromOriginView,
@@ -126,6 +127,8 @@ export {
   normalizeAuthoritativeMetadata,
   type RemoteBindExpect,
   type RemoteRevalidateResult,
+  type PreMergeAuthoritativeResult,
+  type PreMergeRevalidationState,
   type AuthoritativePrMetadata,
   type LiveAuthoritativePrMetadata,
   type TestFixtureAuthoritativePrMetadata,

@@ -1425,9 +1425,11 @@ async function main(): Promise<void> {
   assert.match(liveRaw, /GATE_BOUND_BASE_SHA_PRESENT/);
   assert.match(liveRaw, /CLI_BASE_REF_EQ_GATE_BASE_REF/);
   assert.match(liveRaw, /CLI_BASE_SHA_EQ_GATE_BASE_SHA/);
-  assert.match(liveRaw, /FRESH_PROVIDER_BASE_REF_EQ_GATE/);
-  assert.match(liveRaw, /FRESH_PROVIDER_BASE_SHA_EQ_GATE/);
-  assert.match(liveRaw, /FRESH_PROVIDER_HEAD_EQ_GATE/);
+  // Windows Discord transport is NOT Git authority — provider/Git deferred to premerge
+  assert.match(liveRaw, /DISCORD_IS_TRANSPORT_ONLY=YES/);
+  assert.match(liveRaw, /PRE_DISPATCH_GIT_REVALIDATION_REQUIRED=NO/);
+  assert.match(liveRaw, /FRESH_PREMERGE_REVALIDATION_REQUIRED=YES/);
+  assert.match(liveRaw, /PREMERGE_REVALIDATION_OWNER=CANONICAL_CONTROLLER/);
   assert.match(liveRaw, /PR_BASE_REF_NOT_MAIN/);
   assert.match(liveRaw, /Set-RickRuntimeGateStale/);
   assert.match(liveRaw, /Test-RickTrustedGateRoot/);
@@ -3022,8 +3024,14 @@ async function main(): Promise<void> {
 
     assert.match(liveRaw, /Test-RickPathSegmentReparseEscape/);
     assert.match(liveRaw, /Test-RickTrustedGateRoot/);
-    assert.match(liveRaw, /Invoke-RickFreshDispatchRevalidation/);
-    assert.match(liveRaw, /POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION/);
+    assert.match(liveRaw, /function Invoke-RickFreshDispatchRevalidation/);
+    assert.match(liveRaw, /POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=DEFERRED_TO_PREMERGE/);
+    assert.match(liveRaw, /DISCORD_IS_TRANSPORT_ONLY=YES/);
+    assert.match(liveRaw, /FRESH_PREMERGE_REVALIDATION_REQUIRED=YES/);
+    assert.ok(
+      !/\$reval = Invoke-RickFreshDispatchRevalidation/.test(liveRaw),
+      "Windows pre-dispatch must not hard-require Git/provider revalidation",
+    );
     const activatePsPath = path.join(
       process.cwd(),
       "scripts/rick-discord-live-activate.ps1",

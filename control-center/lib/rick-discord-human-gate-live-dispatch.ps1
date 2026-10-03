@@ -1275,88 +1275,63 @@ if ($PrBaseSha -and $PrBaseSha.Trim() -ne "") {
   Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=PASS"
 }
 
-$reval = Invoke-RickFreshDispatchRevalidation `
-  -Pr $PrNumber `
-  -PinnedHead ([string]$gateForBase.bound_head) `
-  -PinnedDiff ([string]$gateForBase.bound_diff_sha256) `
-  -PinnedBaseRef $gateBaseRef `
-  -PinnedBaseSha $gateBaseSha `
-  -PinnedBranch ([string]$gateForBase.branch) `
-  -ReviewId ([string]$gateForBase.supervisor_review_id) `
-  -GateStatus ([string]$gateForBase.status) `
-  -GateConsumedAt $(if ($null -eq $gateForBase.consumed_at) { "" } else { [string]$gateForBase.consumed_at }) `
-  -GateScope ([string]$gateForBase.scope) `
-  -GateRequestedAction ([string]$gateForBase.requested_action) `
-  -GateType ([string]$gateForBase.gate_type) `
-  -DiagnosticReviewId $SupervisorReviewId `
-  -WorkDir $RepoDir
-$receiptDir = Join-Path $HermesHome "discord-dispatch-revalidation-receipts"
-New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
-$receiptPath = Join-Path $receiptDir ("ddr_" + $GateId + "_" + (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + ".json")
-if ($DispatchRevalidationReceiptPath) { $receiptPath = $DispatchRevalidationReceiptPath }
-$enc = New-Object System.Text.UTF8Encoding $false
-[System.IO.File]::WriteAllText($receiptPath, ($reval | ConvertTo-Json -Depth 6), $enc)
-Write-Output ("DISPATCH_REVALIDATION_RECEIPT=" + $receiptPath)
-Write-Output ("REVALIDATION=" + [string]$reval.revalidation)
-Write-Output ("REVALIDATION_SOURCE=" + [string]$reval.REVALIDATION_SOURCE)
-Write-Output ("DISPATCH_ALLOWED=" + $(if ($reval.dispatchAllowed) { "YES" } else { "NO" }))
-
-if (-not $reval.ok) {
-  $state = [string]$reval.revalidation
-  if ($reval.reason -eq "PR_BASE_REF_MISMATCH") {
-    Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=FAIL"
-  }
-  if ($reval.reason -eq "PR_BASE_SHA_MISMATCH" -or $reval.reason -eq "GIT_FALLBACK_BASE_SHA_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_BASE_SHA_UNRESOLVED") {
-    Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=FAIL"
-  }
-  if ($reval.reason -eq "REMOTE_HEAD_MISMATCH" -or $reval.reason -eq "REMOTE_CHANGED" -or $reval.reason -eq "GIT_FALLBACK_HEAD_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED") {
-    Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=FAIL"
-  }
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION_FAILED"
-  if ($state -eq "UNAVAILABLE") {
-    Write-Output "FAILURE_CLASS=REVALIDATION_UNAVAILABLE"
-    Write-Output "REMOTE_CHANGED_OR_STALE=NO"
-    Write-Output "GATE_MARKED_STALE=NO"
-  } else {
-    Write-Output ("FAILURE_CLASS=" + $reval.reason)
-    Write-Output "REMOTE_CHANGED_OR_STALE=YES"
-  }
-  Write-Output "DISCORD_POST_ALLOWED=NO"
-  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
-  Write-Output "MERGE_AUTHORIZED=NO"
-  Write-Output "MESSAGE_DELIVERY=NO"
-  # Mark gate stale ONLY on demonstrated MISMATCH — never on UNAVAILABLE
-  if ($state -eq "MISMATCH" -or [bool]$reval.markGateStale) {
-    try {
-      if (Test-Path -LiteralPath $runtimeGatePath) {
-        $g = Read-RickGateJson -Path $runtimeGatePath
-        if ($g) {
-          $g.status = "STALE"
-          $g.stale_reason = ("POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION:" + $reval.reason)
-          $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-          [System.IO.File]::WriteAllText($runtimeGatePath, ($g | ConvertTo-Json -Depth 10), $enc)
-          Write-Output "GATE_MARKED_STALE=YES"
-        }
-      }
-    } catch {
-      Write-Output "GATE_MARKED_STALE=ATTEMPTED"
-    }
-  } else {
-    Write-Output "GATE_MARKED_STALE=NO"
-  }
-  exit 2
-}
-Write-Output "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=PASS"
-Write-Output "FRESH_PROVIDER_PR_OBSERVATION=PASS"
-Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=PASS"
-Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=PASS"
-Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=PASS"
+# PRE-DISPATCH: Discord is TRANSPORT ONLY — not Git authority.
+# Durable gate materialize + bind checks already passed above.
+# Fresh provider/Git revalidation is DEFERRED to the canonical controller
+# AFTER authorized Discord APPROVE and IMMEDIATELY BEFORE MERGE
+# (preMergeAuthoritativeRevalidate: MATCH|MISMATCH|UNAVAILABLE).
+# Do NOT hard-require origin pr view / git remote merely to POST the approval message.
+Write-Output "DISCORD_IS_TRANSPORT_ONLY=YES"
+Write-Output "PRE_DISPATCH_GIT_REVALIDATION_REQUIRED=NO"
+Write-Output "PRE_DISPATCH_PROVIDER_OBSERVATION_REQUIRED=NO"
+Write-Output "FRESH_PREMERGE_REVALIDATION_REQUIRED=YES"
+Write-Output "PREMERGE_REVALIDATION_OWNER=CANONICAL_CONTROLLER"
+Write-Output "POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION=DEFERRED_TO_PREMERGE"
+Write-Output "MERGE_AUTHORIZED=NO"
+Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "DISPATCH_BASE_BIND_DERIVED_FROM_GATE=PASS"
 Write-Output "PROVIDER_UNAVAILABLE_NOT_AUTOMATIC_STALE=PASS"
 
+# Optional diagnostic receipt only — NEVER blocks Discord POST on UNAVAILABLE.
+# MISMATCH against durable-local expectation still fails closed (tamper/bind).
+$durablePendingOk = $true
+if (-not $gateForBase) { $durablePendingOk = $false }
+if ($durablePendingOk -and [string]$gateForBase.status -ne "PENDING") { $durablePendingOk = $false }
+if ($durablePendingOk -and $null -ne $gateForBase.consumed_at -and [string]$gateForBase.consumed_at -ne "") {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=CONSUMED_GATE_REJECTED"
+  Write-Output "FAILURE_CLASS=CONSUMED_GATE_REJECTED"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  exit 2
+}
+if (-not $durablePendingOk) {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=WINDOWS_RUNTIME_GATE_NOT_PENDING"
+  Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_GATE_NOT_PENDING"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  exit 2
+}
+if ([string]$gateForBase.requested_action -ne "MERGE_APPROVED_PR") {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=GATE_ACTION_NOT_MERGE"
+  Write-Output "FAILURE_CLASS=GATE_ACTION_NOT_MERGE"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
+if ([string]$gateForBase.scope -match "TEST_ONLY") {
+  Write-Output "LIVE_GATE_DISPATCH=FAIL"
+  Write-Output "BLOCKER=TEST_ONLY_GATE_REJECTED"
+  Write-Output "FAILURE_CLASS=TEST_ONLY_GATE_REJECTED"
+  Write-Output "DISCORD_POST_ALLOWED=NO"
+  exit 2
+}
 
 Write-Output "DISCORD_POST_ALLOWED=YES"
+
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
 Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
 if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }
