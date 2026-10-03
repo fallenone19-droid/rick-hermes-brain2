@@ -263,7 +263,105 @@ Write-Host "    WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED"
 Write-Host "    WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES"
 Write-Host "    PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES"
 
-Write-Host "==> Left config.yaml unchanged (SOUL + skills + plugins copied)"
+# ---------------------------------------------------------------------------
+# Surgical Hermes plugin enablement (plugins.enabled opt-in allow-list).
+# Schema: plugins.enabled: [<name>]  (YAML list; deny-list plugins.disabled wins).
+# Install copies plugin files under %LOCALAPPDATA%\hermes\plugins\ but Hermes
+# will not load general plugins until explicitly enabled in config.yaml.
+# Does NOT restart gateway. Does NOT set Discord CURRENT. Activation only.
+# ---------------------------------------------------------------------------
+$ConfigYamlPath = Join-Path $HermesHome "config.yaml"
+$EnablePluginCandidates = @(
+  (Join-Path $Root "scripts\rick-hermes-enable-user-plugin.py"),
+  (Join-Path $Root "control-center\lib\rick-hermes-enable-user-plugin.py")
+)
+$EnablePluginPy = $null
+foreach ($cand in $EnablePluginCandidates) {
+  if (Test-Path -LiteralPath $cand) {
+    $EnablePluginPy = $cand
+    break
+  }
+}
+if (-not $EnablePluginPy) {
+  Write-RickBlocked -Reason "PLUGIN_ENABLEMENT_HELPER_PACKAGING_MISSING" -Detail ("absent from staging candidates: " + ($EnablePluginCandidates -join " | "))
+}
+if (-not (Test-Path -LiteralPath $ConfigYamlPath)) {
+  Write-RickBlocked -Reason "HERMES_CONFIG_YAML_MISSING" -Detail $ConfigYamlPath
+}
+
+function Resolve-RickPythonForPluginEnablement {
+  $cands = New-Object System.Collections.Generic.List[string]
+  if ($env:HERMES_PYTHON -and (Test-Path -LiteralPath $env:HERMES_PYTHON)) {
+    [void]$cands.Add($env:HERMES_PYTHON)
+  }
+  $hermesVenv = Join-Path $HermesHome "venv\Scripts\python.exe"
+  if (Test-Path -LiteralPath $hermesVenv) { [void]$cands.Add($hermesVenv) }
+  foreach ($p in @(
+      "C:\hermes\hermes-agent\venv\Scripts\python.exe",
+      "C:\hermes\hermes-agent\.venv\Scripts\python.exe"
+    )) {
+    if (Test-Path -LiteralPath $p) { [void]$cands.Add($p) }
+  }
+  foreach ($name in @("py", "python", "python3")) {
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source) { [void]$cands.Add($cmd.Source) }
+  }
+  foreach ($c in $cands) {
+    if (-not $c) { continue }
+    try {
+      if ($c -match '(?i)[\\/]py\.exe$') {
+        $probe = & $c -3 -c "import yaml; print('OK')" 2>$null
+      } else {
+        $probe = & $c -c "import yaml; print('OK')" 2>$null
+      }
+      if ($LASTEXITCODE -eq 0 -and ("$probe" -match 'OK')) {
+        return $c
+      }
+    } catch { }
+  }
+  return $null
+}
+
+$pyForEnable = Resolve-RickPythonForPluginEnablement
+if (-not $pyForEnable) {
+  Write-RickBlocked -Reason "PYTHON_PYYAML_FOR_PLUGIN_ENABLEMENT_MISSING" -Detail "Need Python with PyYAML to surgically update plugins.enabled"
+}
+
+$enableArgList = New-Object System.Collections.Generic.List[string]
+if ($pyForEnable -match '(?i)[\\/]py\.exe$') {
+  [void]$enableArgList.Add("-3")
+}
+[void]$enableArgList.Add($EnablePluginPy)
+[void]$enableArgList.Add("--config")
+[void]$enableArgList.Add($ConfigYamlPath)
+[void]$enableArgList.Add("--plugin")
+[void]$enableArgList.Add("rick-human-gate-discord")
+
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$enableOut = & $pyForEnable @($enableArgList.ToArray()) 2>&1
+$enableExit = $LASTEXITCODE
+$ErrorActionPreference = $prevEap
+$enableText = (($enableOut | ForEach-Object { "$_" }) -join "`n")
+if ($enableText) {
+  Write-Host $enableText
+}
+if ($enableExit -ne 0) {
+  Write-RickBlocked -Reason "PLUGIN_ENABLEMENT_CONFIG_UPDATE_FAILED" -Detail ("exit=$enableExit helper=$EnablePluginPy config=$ConfigYamlPath")
+}
+if ($enableText -notmatch 'CONFIG_SCHEMA=plugins\.enabled' -or $enableText -notmatch 'SECRETS_UNTOUCHED=YES' -or $enableText -notmatch 'POST_WRITE_VERIFY=PASS') {
+  Write-RickBlocked -Reason "PLUGIN_ENABLEMENT_CONFIG_UPDATE_INVALID" -Detail $enableText
+}
+Write-Host "==> Ensured plugins.enabled contains rick-human-gate-discord (surgical config update)"
+Write-Host "    CONFIG_SCHEMA = plugins.enabled"
+Write-Host "    CONFIG_FILE_TARGET = $ConfigYamlPath"
+Write-Host "    PLUGIN_NAME = rick-human-gate-discord"
+Write-Host "    PLUGIN_PATH = %LOCALAPPDATA%\hermes\plugins\rick-human-gate-discord"
+Write-Host "    UNRELATED_CONFIG_PRESERVED = YES"
+Write-Host "    SECRETS_UNTOUCHED = YES"
+Write-Host "    SYNC_SETS_DISCORD_CURRENT = NO"
+Write-Host "    SYNC_RESTARTS_GATEWAY = NO"
+Write-Host "    WHOLESALE_CONFIG_TEMPLATE_OVERWRITE = NO"
 
 # Ensure .env has cloud base URL; never overwrite an existing key
 $DotEnvPath = Join-Path $HermesHome ".env"
