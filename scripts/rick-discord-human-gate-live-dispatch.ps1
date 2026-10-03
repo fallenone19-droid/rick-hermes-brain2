@@ -1091,7 +1091,9 @@ Write-Output "DISPATCH_BLOCKED_IF_RUNTIME_GATE_MISSING=PASS"
 Write-Output "NO_DISCORD_MESSAGE_ON_MISSING_RUNTIME_GATE=PASS"
 
 # Residual-12 / finding 5: fresh authoritative PR revalidation BEFORE Discord button.
-# Do not present a stale approval button as though its bind is current.
+# THREE-STATE: MATCH | MISMATCH | UNAVAILABLE
+# ORIGIN_PR_VIEW_UNAVAILABLE is observability — NOT automatic remote drift/stale.
+# UNAVAILABLE → strict git-remote exact fallback; MISMATCH → no fallback; mark stale only on MISMATCH.
 function Invoke-RickFreshDispatchRevalidation {
   param(
     [int]$Pr,
@@ -1099,7 +1101,14 @@ function Invoke-RickFreshDispatchRevalidation {
     [string]$PinnedDiff,
     [string]$PinnedBaseRef,
     [string]$PinnedBaseSha,
+    [string]$PinnedBranch,
     [string]$ReviewId,
+    [string]$GateStatus,
+    [string]$GateConsumedAt,
+    [string]$GateScope,
+    [string]$GateRequestedAction,
+    [string]$GateType,
+    [string]$DiagnosticReviewId,
     [string]$WorkDir
   )
   $receipt = [ordered]@{
@@ -1111,75 +1120,103 @@ function Invoke-RickFreshDispatchRevalidation {
     pinned_complete_diff_sha256 = $PinnedDiff
     pinned_base_ref = $PinnedBaseRef
     pinned_base_sha = $PinnedBaseSha
+    pinned_branch = $PinnedBranch
     supervisor_review_id = $ReviewId
     generated_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
     purpose = "ONE_SHOT_LIVE_DISCORD_DISPATCH"
     ok = $false
+    revalidation = "UNAVAILABLE"
     reason = "PENDING"
+    markGateStale = $false
+    dispatchAllowed = $false
   }
   $cwd = $WorkDir
   if (-not $cwd) {
     $cwd = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
   }
+  $helper = Join-Path $PSScriptRoot "..\src\lib\rick-discord-human-gate\dispatch-fresh-revalidate.ts"
+  if (-not (Test-Path -LiteralPath $helper)) {
+    $helperAlt = Join-Path $PSScriptRoot "..\..\src\lib\rick-discord-human-gate\dispatch-fresh-revalidate.ts"
+    if (Test-Path -LiteralPath $helperAlt) { $helper = $helperAlt }
+  }
+  if (-not (Test-Path -LiteralPath $helper)) {
+    $receipt.reason = "REVALIDATION_UNAVAILABLE"
+    $receipt.detail = "dispatch_fresh_revalidate_helper_missing"
+    $receipt.revalidation = "UNAVAILABLE"
+    $receipt.markGateStale = $false
+    $receipt.dispatchAllowed = $false
+    return $receipt
+  }
+  $consumedArg = "null"
+  if ($GateConsumedAt -and $GateConsumedAt.Trim() -ne "") { $consumedArg = $GateConsumedAt.Trim() }
+  $diagArgs = @()
+  if ($DiagnosticReviewId -and $DiagnosticReviewId.Trim() -ne "") {
+    $diagArgs = @("--diagnostic-supervisor-review-id", $DiagnosticReviewId.Trim())
+  }
+  $argv = @(
+    $helper,
+    "--repo", $cwd,
+    "--pr", ([string]$Pr),
+    "--bound-head", $PinnedHead,
+    "--bound-diff", $PinnedDiff,
+    "--bound-base-ref", $PinnedBaseRef,
+    "--bound-base-sha", $PinnedBaseSha,
+    "--bound-branch", $PinnedBranch,
+    "--supervisor-review-id", $ReviewId,
+    "--status", $GateStatus,
+    "--consumed-at", $consumedArg,
+    "--scope", $GateScope,
+    "--requested-action", $GateRequestedAction,
+    "--gate-type", $(if ($GateType) { $GateType } else { "PR_MERGE" })
+  ) + $diagArgs
   $jsonOut = $null
   try {
     Push-Location $cwd
-    $jsonOut = & origin pr view $Pr --json number,baseRef,baseSha,headSha 2>&1 | Out-String
+    $jsonOut = & npx --yes tsx @argv 2>&1 | Out-String
   } catch {
-    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
+    $receipt.reason = "REVALIDATION_UNAVAILABLE"
     $receipt.detail = "$_"
+    $receipt.revalidation = "UNAVAILABLE"
+    $receipt.markGateStale = $false
     return $receipt
   } finally {
     Pop-Location
   }
   if (-not $jsonOut -or $jsonOut -notmatch '\{') {
-    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
-    $receipt.detail = "empty_or_non_json"
+    $receipt.reason = "REVALIDATION_UNAVAILABLE"
+    $receipt.detail = "helper_empty_or_non_json"
+    $receipt.revalidation = "UNAVAILABLE"
+    $receipt.markGateStale = $false
     return $receipt
   }
-  $meta = $null
   try {
-    $jsonLine = ($jsonOut -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -First 1)
-    $meta = $jsonLine | ConvertFrom-Json
+    $jsonLine = ($jsonOut -split "`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1)
+    $parsed = $jsonLine | ConvertFrom-Json
+    $receipt.ok = [bool]$parsed.ok
+    $receipt.revalidation = [string]$parsed.revalidation
+    $receipt.reason = [string]$parsed.reason
+    $receipt.detail = [string]$parsed.detail
+    $receipt.source = [string]$parsed.source
+    $receipt.markGateStale = [bool]$parsed.markGateStale
+    $receipt.dispatchAllowed = [bool]$parsed.dispatchAllowed
+    $receipt.live_base_ref = [string]$parsed.live_base_ref
+    $receipt.live_base_sha = [string]$parsed.live_base_sha
+    $receipt.live_head = [string]$parsed.live_head
+    $receipt.live_branch = [string]$parsed.live_branch
+    $receipt.live_complete_diff_sha256 = [string]$parsed.live_complete_diff_sha256
+    $receipt.REVALIDATION = [string]$parsed.REVALIDATION
+    $receipt.REVALIDATION_SOURCE = [string]$parsed.REVALIDATION_SOURCE
+    $receipt.DISPATCH_ALLOWED = [string]$parsed.DISPATCH_ALLOWED
+    $receipt.GATE_MARK_STALE = [string]$parsed.GATE_MARK_STALE
   } catch {
-    $receipt.reason = "ORIGIN_PR_VIEW_UNAVAILABLE"
-    $receipt.detail = "json_parse_failed"
-    return $receipt
+    $receipt.reason = "REVALIDATION_UNAVAILABLE"
+    $receipt.detail = "helper_json_parse_failed"
+    $receipt.revalidation = "UNAVAILABLE"
+    $receipt.markGateStale = $false
   }
-  $liveBaseRef = [string]$meta.baseRef
-  $liveBaseSha = ([string]$meta.baseSha).Trim().ToLower()
-  $liveHead = ([string]$meta.headSha).Trim().ToLower()
-  $receipt.live_base_ref = $liveBaseRef
-  $receipt.live_base_sha = $liveBaseSha
-  $receipt.live_head = $liveHead
-  $receipt.source = "origin-pr-view"
-
-  if ($liveBaseRef -ne $PinnedBaseRef) {
-    $receipt.reason = "PR_BASE_REF_MISMATCH"
-    return $receipt
-  }
-  if ($liveBaseSha -notmatch '^[0-9a-f]{40}$') {
-    $receipt.reason = "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
-    return $receipt
-  }
-  if ($liveHead -notmatch '^[0-9a-f]{40}$') {
-    $receipt.reason = "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
-    return $receipt
-  }
-  if ($liveBaseSha -ne $PinnedBaseSha.ToLower()) {
-    $receipt.reason = "PR_BASE_SHA_MISMATCH"
-    $receipt.detail = ("pinned=" + $PinnedBaseSha + " live=" + $liveBaseSha)
-    return $receipt
-  }
-  if ($liveHead -ne $PinnedHead.ToLower()) {
-    $receipt.reason = "REMOTE_CHANGED"
-    $receipt.detail = ("pinned=" + $PinnedHead + " live=" + $liveHead)
-    return $receipt
-  }
-  $receipt.ok = $true
-  $receipt.reason = "OK"
   return $receipt
 }
+
 
 $gateForBase = $null
 if ($bindCheck.gate) { $gateForBase = $bindCheck.gate }
@@ -1238,7 +1275,21 @@ if ($PrBaseSha -and $PrBaseSha.Trim() -ne "") {
   Write-Output "CLI_BASE_SHA_EQ_GATE_BASE_SHA=PASS"
 }
 
-$reval = Invoke-RickFreshDispatchRevalidation -Pr $PrNumber -PinnedHead $BoundHead -PinnedDiff $CompleteDiffSha256 -PinnedBaseRef $gateBaseRef -PinnedBaseSha $gateBaseSha -ReviewId $SupervisorReviewId -WorkDir $RepoDir
+$reval = Invoke-RickFreshDispatchRevalidation `
+  -Pr $PrNumber `
+  -PinnedHead ([string]$gateForBase.bound_head) `
+  -PinnedDiff ([string]$gateForBase.bound_diff_sha256) `
+  -PinnedBaseRef $gateBaseRef `
+  -PinnedBaseSha $gateBaseSha `
+  -PinnedBranch ([string]$gateForBase.branch) `
+  -ReviewId ([string]$gateForBase.supervisor_review_id) `
+  -GateStatus ([string]$gateForBase.status) `
+  -GateConsumedAt $(if ($null -eq $gateForBase.consumed_at) { "" } else { [string]$gateForBase.consumed_at }) `
+  -GateScope ([string]$gateForBase.scope) `
+  -GateRequestedAction ([string]$gateForBase.requested_action) `
+  -GateType ([string]$gateForBase.gate_type) `
+  -DiagnosticReviewId $SupervisorReviewId `
+  -WorkDir $RepoDir
 $receiptDir = Join-Path $HermesHome "discord-dispatch-revalidation-receipts"
 New-Item -ItemType Directory -Force -Path $receiptDir | Out-Null
 $receiptPath = Join-Path $receiptDir ("ddr_" + $GateId + "_" + (Get-Date).ToUniversalTime().ToString("yyyyMMddHHmmss") + ".json")
@@ -1246,39 +1297,53 @@ if ($DispatchRevalidationReceiptPath) { $receiptPath = $DispatchRevalidationRece
 $enc = New-Object System.Text.UTF8Encoding $false
 [System.IO.File]::WriteAllText($receiptPath, ($reval | ConvertTo-Json -Depth 6), $enc)
 Write-Output ("DISPATCH_REVALIDATION_RECEIPT=" + $receiptPath)
+Write-Output ("REVALIDATION=" + [string]$reval.revalidation)
+Write-Output ("REVALIDATION_SOURCE=" + [string]$reval.REVALIDATION_SOURCE)
+Write-Output ("DISPATCH_ALLOWED=" + $(if ($reval.dispatchAllowed) { "YES" } else { "NO" }))
 
 if (-not $reval.ok) {
+  $state = [string]$reval.revalidation
   if ($reval.reason -eq "PR_BASE_REF_MISMATCH") {
     Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=FAIL"
   }
-  if ($reval.reason -eq "PR_BASE_SHA_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_BASE_SHA_UNRESOLVED") {
+  if ($reval.reason -eq "PR_BASE_SHA_MISMATCH" -or $reval.reason -eq "GIT_FALLBACK_BASE_SHA_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_BASE_SHA_UNRESOLVED") {
     Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=FAIL"
   }
-  if ($reval.reason -eq "REMOTE_CHANGED" -or $reval.reason -eq "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED") {
+  if ($reval.reason -eq "REMOTE_HEAD_MISMATCH" -or $reval.reason -eq "REMOTE_CHANGED" -or $reval.reason -eq "GIT_FALLBACK_HEAD_MISMATCH" -or $reval.reason -eq "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED") {
     Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=FAIL"
   }
   Write-Output "LIVE_GATE_DISPATCH=FAIL"
   Write-Output "BLOCKER=POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION_FAILED"
-  Write-Output ("FAILURE_CLASS=" + $reval.reason)
+  if ($state -eq "UNAVAILABLE") {
+    Write-Output "FAILURE_CLASS=REVALIDATION_UNAVAILABLE"
+    Write-Output "REMOTE_CHANGED_OR_STALE=NO"
+    Write-Output "GATE_MARKED_STALE=NO"
+  } else {
+    Write-Output ("FAILURE_CLASS=" + $reval.reason)
+    Write-Output "REMOTE_CHANGED_OR_STALE=YES"
+  }
   Write-Output "DISCORD_POST_ALLOWED=NO"
-  Write-Output "REMOTE_CHANGED_OR_STALE=YES"
   Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
   Write-Output "MERGE_AUTHORIZED=NO"
   Write-Output "MESSAGE_DELIVERY=NO"
-  # Mark gate stale when possible
-  try {
-    if (Test-Path -LiteralPath $runtimeGatePath) {
-      $g = Read-RickGateJson -Path $runtimeGatePath
-      if ($g) {
-        $g.status = "STALE"
-        $g.stale_reason = ("POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION:" + $reval.reason)
-        $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-        [System.IO.File]::WriteAllText($runtimeGatePath, ($g | ConvertTo-Json -Depth 10), $enc)
-        Write-Output "GATE_MARKED_STALE=YES"
+  # Mark gate stale ONLY on demonstrated MISMATCH — never on UNAVAILABLE
+  if ($state -eq "MISMATCH" -or [bool]$reval.markGateStale) {
+    try {
+      if (Test-Path -LiteralPath $runtimeGatePath) {
+        $g = Read-RickGateJson -Path $runtimeGatePath
+        if ($g) {
+          $g.status = "STALE"
+          $g.stale_reason = ("POST_GATE_MINT_LIVE_DISPATCH_REVALIDATION:" + $reval.reason)
+          $g.stale_at = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+          [System.IO.File]::WriteAllText($runtimeGatePath, ($g | ConvertTo-Json -Depth 10), $enc)
+          Write-Output "GATE_MARKED_STALE=YES"
+        }
       }
+    } catch {
+      Write-Output "GATE_MARKED_STALE=ATTEMPTED"
     }
-  } catch {
-    Write-Output "GATE_MARKED_STALE=ATTEMPTED"
+  } else {
+    Write-Output "GATE_MARKED_STALE=NO"
   }
   exit 2
 }
@@ -1288,6 +1353,8 @@ Write-Output "FRESH_PROVIDER_BASE_REF_EQ_GATE=PASS"
 Write-Output "FRESH_PROVIDER_BASE_SHA_EQ_GATE=PASS"
 Write-Output "FRESH_PROVIDER_HEAD_EQ_GATE=PASS"
 Write-Output "DISPATCH_BASE_BIND_DERIVED_FROM_GATE=PASS"
+Write-Output "PROVIDER_UNAVAILABLE_NOT_AUTOMATIC_STALE=PASS"
+
 
 Write-Output "DISCORD_POST_ALLOWED=YES"
 Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
