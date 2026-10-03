@@ -593,6 +593,38 @@ export async function advanceAfterPass(opts: {
       at: new Date().toISOString(),
     };
     await saveControllerState(state);
+    // Prefer Discord roadmap-transition gate over Cursor chat dead-stop.
+    // ADVANCE authorizes only from→to; never merge/BOG/Decision D.
+    try {
+      const { requestRoadmapTransitionAfterComplete } = await import(
+        "@/lib/rick-discord-human-gate/roadmap-transition"
+      );
+      const transition = await requestRoadmapTransitionAfterComplete({
+        advance_from: opts.lastPassStageId,
+        advance_to_override: selection.nextStageId,
+        run_id: `ctrl_advance_${Date.now().toString(36)}`,
+        stage_id: selection.nextStageId,
+        completed_evidence: `controller:lastPass=${opts.lastPassStageId}`,
+        fixtureDeliver: process.env.RICK_ROADMAP_TRANSITION_FIXTURE === "1",
+      });
+      if (
+        transition.resolution.outcome === "HUMAN_APPROVAL_REQUIRED" &&
+        transition.dispatch
+      ) {
+        return {
+          ok: true,
+          phase: "WAITING_HUMAN",
+          detail: `Discord roadmap-transition gate ${transition.dispatch.gate.gate_id}: ${opts.lastPassStageId} → ${selection.nextStageId}`,
+          selection,
+          audit: null,
+          interrupted: true,
+          continued: false,
+          duplicateAvoided: false,
+        };
+      }
+    } catch {
+      // Fall through to legacy interrupt if transition mint fails.
+    }
     await interruptForHuman({
       kind: "HUMAN_REQUIRED",
       stageId: selection.nextStageId,

@@ -7,6 +7,10 @@
 export const DISCORD_HUMAN_GATE_SCHEMA = "discord_human_gate_v1" as const;
 export const HUMAN_GATE_CHANNEL_NAME = "#ricks-approvals" as const;
 export const ALLOWED_GATED_ACTION_MERGE = "MERGE_APPROVED_PR" as const;
+/** One-time roadmap ADVANCE_FROM → ADVANCE_TO only — never merge/spend/publish. */
+export const ALLOWED_GATED_ACTION_ROADMAP_ADVANCE = "ADVANCE_ROADMAP" as const;
+export const ROADMAP_TRANSITION_SCOPE =
+  "ONLY_ADVANCE_FROM_TO_BOUND_ROADMAP_ITEMS" as const;
 
 export type HumanGateStatus =
   | "PENDING"
@@ -16,7 +20,12 @@ export type HumanGateStatus =
   | "CONSUMED"
   | "CANCELLED";
 
-export type HumanGateType = "PR_MERGE" | "AUTHORIZATION" | "DETAILS_ONLY" | "OTHER";
+export type HumanGateType =
+  | "PR_MERGE"
+  | "ROADMAP_TRANSITION"
+  | "AUTHORIZATION"
+  | "DETAILS_ONLY"
+  | "OTHER";
 
 export type DiscordHumanGate = {
   schemaVersion: 1;
@@ -37,6 +46,15 @@ export type DiscordHumanGate = {
   bound_base_ref?: string | null;
   /** Pinned PR base SHA at Supervisor/freeze time — EXACTLY 40 hex. */
   bound_base_sha?: string | null;
+  /**
+   * ROADMAP_TRANSITION only: exact completed roadmap state.
+   * APPROVE authorizes ONLY ADVANCE_FROM → ADVANCE_TO.
+   */
+  advance_from?: string | null;
+  /** ROADMAP_TRANSITION only: exact already-defined next roadmap item. */
+  advance_to?: string | null;
+  /** Optional evidence pointer for completed state (path/id) — not merge authority. */
+  completed_evidence?: string | null;
   supervisor_review_id: string | null;
   supervisor_verdict: string | null;
   raw_external_verdict: string | null;

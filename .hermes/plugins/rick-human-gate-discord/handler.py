@@ -405,15 +405,33 @@ def validate_and_decide(
         if now > exp:
             return False, "GATE_EXPIRED", gate
 
-    # Required bind fields must exist on durable gate (parity with TS)
-    for req_key, reason in (
-        ("bound_head", "WRONG_HEAD"),
-        ("bound_diff_sha256", "WRONG_COMPLETE_SHA"),
-        ("supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
-        ("pr_number", "WRONG_PR"),
-    ):
-        if gate.get(req_key) in (None, ""):
-            return False, reason, gate
+    # Required bind fields — PR_MERGE gates need head/diff/supervisor/pr.
+    # ROADMAP_TRANSITION gates need advance_from/advance_to only (never merge binds).
+    gate_type = str(gate.get("gate_type") or "")
+    requested = str(gate.get("requested_action") or "")
+    is_roadmap_transition = (
+        gate_type == "ROADMAP_TRANSITION"
+        or requested == "ADVANCE_ROADMAP"
+    )
+    if is_roadmap_transition:
+        for req_key, reason in (
+            ("advance_from", "ADVANCE_FROM_MISSING"),
+            ("advance_to", "ADVANCE_TO_MISSING"),
+        ):
+            if gate.get(req_key) in (None, ""):
+                return False, reason, gate
+        # Explicit: transition gates must never carry merge execution authority
+        if requested == "MERGE_APPROVED_PR":
+            return False, "MERGE_ACTION_FORBIDDEN_ON_TRANSITION", gate
+    else:
+        for req_key, reason in (
+            ("bound_head", "WRONG_HEAD"),
+            ("bound_diff_sha256", "WRONG_COMPLETE_SHA"),
+            ("supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
+            ("pr_number", "WRONG_PR"),
+        ):
+            if gate.get(req_key) in (None, ""):
+                return False, reason, gate
 
     # PYTHON_GATE_INTERNAL_BIND_VALIDATION:
     # When claimed is omitted (None), skip cross-claimed checks — do NOT invent
@@ -423,16 +441,26 @@ def validate_and_decide(
     _ = PROOF_LAYER_INTERNAL  # document proof layer for auditors/tests
     if claimed is not None:
         claimed_map = dict(claimed)
-        checks = (
-            ("pr_number", "pr_number", "WRONG_PR"),
-            ("remote_head", "bound_head", "WRONG_HEAD"),
-            ("complete_diff_sha256", "bound_diff_sha256", "WRONG_COMPLETE_SHA"),
-            ("supervisor_review_id", "supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
-            ("scope", "scope", "SCOPE_MISMATCH"),
-            ("stage_id", "stage_id", "STAGE_MISMATCH"),
-            ("run_id", "run_id", "RUN_MISMATCH"),
-            ("branch", "branch", "BRANCH_MISMATCH"),
-        )
+        if is_roadmap_transition:
+            checks = (
+                ("action", "requested_action", "ACTION_MISMATCH"),
+                ("scope", "scope", "SCOPE_MISMATCH"),
+                ("stage_id", "stage_id", "STAGE_MISMATCH"),
+                ("run_id", "run_id", "RUN_MISMATCH"),
+                ("advance_from", "advance_from", "ADVANCE_FROM_MISMATCH"),
+                ("advance_to", "advance_to", "ADVANCE_TO_MISMATCH"),
+            )
+        else:
+            checks = (
+                ("pr_number", "pr_number", "WRONG_PR"),
+                ("remote_head", "bound_head", "WRONG_HEAD"),
+                ("complete_diff_sha256", "bound_diff_sha256", "WRONG_COMPLETE_SHA"),
+                ("supervisor_review_id", "supervisor_review_id", "SUPERVISOR_REVIEW_MISMATCH"),
+                ("scope", "scope", "SCOPE_MISMATCH"),
+                ("stage_id", "stage_id", "STAGE_MISMATCH"),
+                ("run_id", "run_id", "RUN_MISMATCH"),
+                ("branch", "branch", "BRANCH_MISMATCH"),
+            )
         for claim_key, gate_key, reason in checks:
             if (
                 claim_key in claimed_map
