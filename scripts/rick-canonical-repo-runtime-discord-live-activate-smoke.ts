@@ -9,6 +9,11 @@ import os from "node:os";
 import path from "node:path";
 import { execSync } from "node:child_process";
 import {
+  classifyHermesGatewayProcessTree,
+  evaluateGatewayTreeSingleton,
+  isHermesGatewayRunCommandLine,
+} from "../src/lib/rick-discord-human-gate/gateway-singleton";
+import {
   precheckLiveActivationFixtures,
   applyLiveActivationPromotion,
   isValidLiveActivationEvidence,
@@ -396,6 +401,128 @@ function main() {
   assert(
     EXPECTED_GATEWAY_INSTANCE_COUNT === 1,
     "T16c EXPECTED_GATEWAY_INSTANCE_COUNT = 1",
+  );
+
+  // Hermes direct-spawn tree: venv launcher parent + .hermes-runtime child.
+  // Synthetic PIDs only. Command lines are redacted fixtures, not live secrets.
+  const gatewayLauncher =
+    "C:\\hermes\\hermes-agent\\venv\\Scripts\\python.exe -m hermes_cli.main gateway run";
+  const gatewayRuntime =
+    "C:\\hermes\\hermes-agent\\.hermes-runtime\\python\\cpython-3.11-windows-x86_64-none\\python.exe -m hermes_cli.main gateway run";
+  const gatewayHelper =
+    "C:\\hermes\\hermes-agent\\.hermes-runtime\\python\\cpython-3.11-windows-x86_64-none\\python.exe -c hermes gateway run helper";
+  const unrelatedPython = "C:\\Python311\\python.exe -c print(1)";
+  const secondGateway =
+    "C:\\other\\venv\\Scripts\\python.exe -m hermes_cli.main gateway run";
+
+  const oneTree = classifyHermesGatewayProcessTree([
+    { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+    { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+  ]);
+  assert(
+    oneTree.rawProcessCount === 2 &&
+      oneTree.logicalGatewayCount === 1 &&
+      oneTree.rootPids.length === 1 &&
+      oneTree.rootPids[0] === 100,
+    "T16d launcher parent + runtime child is one gateway root",
+  );
+  if (
+    oneTree.rawProcessCount === 2 &&
+    oneTree.logicalGatewayCount === 1
+  ) {
+    console.log("SINGLE_GATEWAY_TREE=PASS");
+  }
+
+  const withHelper = classifyHermesGatewayProcessTree([
+    { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+    { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+    { pid: 102, parentPid: 101, commandLine: gatewayHelper },
+  ]);
+  assert(
+    withHelper.rawProcessCount === 3 && withHelper.logicalGatewayCount === 1,
+    "T16e launcher + child + helper is one gateway tree",
+  );
+  if (withHelper.logicalGatewayCount === 1) {
+    console.log("SINGLE_GATEWAY_TREE=PASS");
+  }
+
+  const twoRoots = classifyHermesGatewayProcessTree([
+    { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+    { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+    { pid: 200, parentPid: 4, commandLine: secondGateway },
+  ]);
+  const twoEval = evaluateGatewayTreeSingleton({
+    processes: [
+      { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+      { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+      { pid: 200, parentPid: 4, commandLine: secondGateway },
+    ],
+    statusReportedInstanceCount: null,
+  });
+  assert(
+    twoRoots.logicalGatewayCount === 2 &&
+      twoEval.ok === false &&
+      twoEval.reason === "DUPLICATE_GATEWAY_DETECTED",
+    "T16f two independent gateway roots fail closed",
+  );
+  if (twoEval.reason === "DUPLICATE_GATEWAY_DETECTED") {
+    console.log("DUPLICATE_GATEWAY_DETECTED=PASS");
+  }
+
+  assert(
+    isHermesGatewayRunCommandLine(unrelatedPython) === false,
+    "T16g unrelated python command is not a gateway entrypoint",
+  );
+  const withUnrelated = classifyHermesGatewayProcessTree([
+    { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+    { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+    { pid: 300, parentPid: 4, commandLine: unrelatedPython },
+  ]);
+  assert(
+    withUnrelated.rawProcessCount === 2 &&
+      withUnrelated.logicalGatewayCount === 1,
+    "T16h unrelated python is not counted as a gateway",
+  );
+  if (
+    !isHermesGatewayRunCommandLine(unrelatedPython) &&
+    withUnrelated.logicalGatewayCount === 1
+  ) {
+    console.log("NOT_COUNTED_AS_GATEWAY=PASS");
+  }
+
+  const proof = evaluateGatewayTreeSingleton({
+    processes: [
+      { pid: 100, parentPid: 50, commandLine: gatewayLauncher },
+      { pid: 101, parentPid: 100, commandLine: gatewayRuntime },
+    ],
+    statusReportedInstanceCount: null,
+  });
+  assert(
+    proof.ok === true &&
+      proof.reason === "PASS" &&
+      proof.STATUS_REPORTED_INSTANCE_COUNT === null &&
+      proof.rawProcessCount === 2 &&
+      proof.logicalGatewayCount === 1 &&
+      proof.ACTIVATION_SINGLETON_PROOF === "PASS" &&
+      proof.EXPECTED_GATEWAY_INSTANCE_COUNT === 1,
+    "T16i status absent + one gateway tree is singleton proof",
+  );
+  if (proof.ACTIVATION_SINGLETON_PROOF === "PASS") {
+    console.log("ACTIVATION_SINGLETON_PROOF=PASS");
+  }
+
+  const activateTwin = fs.readFileSync(
+    path.join(process.cwd(), "control-center/lib/rick-discord-live-activate.ps1"),
+    "utf8",
+  );
+  assert(activatePs1 === activateTwin, "T16j activation script twins identical");
+  assert(
+    /LOGICAL_GATEWAY_INSTANCE_COUNT/.test(activatePs1) &&
+      /RAW_GATEWAY_PROCESS_COUNT/.test(activatePs1) &&
+      /ACTIVATION_SINGLETON_PROOF=PASS/.test(activatePs1) &&
+      /\$script:ExpectedGatewayInstances = 1/.test(activatePs1) &&
+      !/\$script:ExpectedGatewayInstances = 2/.test(activatePs1),
+    "T16k live census counts roots and keeps expected instance count 1",
   );
 
   // Evidence validation

@@ -205,10 +205,16 @@ export {
 
 export {
   evaluateGatewaySingleton,
+  evaluateGatewayTreeSingleton,
+  classifyHermesGatewayProcessTree,
+  isHermesGatewayRunCommandLine,
   parseStatusReportedInstanceCount,
   EXPECTED_GATEWAY_INSTANCE_COUNT_DEFAULT,
   type GatewaySingletonInput,
   type GatewaySingletonResult,
+  type GatewayProcessNode,
+  type GatewayTreeClassification,
+  type GatewayTreeSingletonResult,
 } from "./gateway-singleton";
 
 export {

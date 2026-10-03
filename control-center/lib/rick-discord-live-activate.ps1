@@ -633,10 +633,25 @@ if ($Simulate) {
         ($cl -match '(?i)hermes' -and $cl -match '(?i)\bgateway\b' -and $cl -match '(?i)\brun\b' -and $cl -match '(?i)python')
       )
     })
-    $processCensusCount = $gatewayProcs.Count
+    # One Hermes direct-spawn tree is launcher parent + runtime child (and any
+    # gateway-run helper under that root). Count roots, not every python PID.
+    # A root is a gateway-run process whose parent is not also gateway-run.
+    $rawGatewayProcessCount = @($gatewayProcs).Count
+    $gatewayIds = @{}
     foreach ($gp in $gatewayProcs) {
+      $gatewayIds[[string]$gp.ProcessId] = $true
+    }
+    $logicalGatewayCount = 0
+    foreach ($gp in $gatewayProcs) {
+      $parentKey = [string]$gp.ParentProcessId
+      if (-not $gatewayIds.ContainsKey($parentKey)) {
+        $logicalGatewayCount++
+      }
       Write-Host ("GATEWAY_PROCESS_PID=" + $gp.ProcessId + " PARENT=" + $gp.ParentProcessId + " EXE=" + $gp.ExecutablePath + " START=" + $gp.CreationDate)
     }
+    Write-Host "RAW_GATEWAY_PROCESS_COUNT = $rawGatewayProcessCount"
+    Write-Host "LOGICAL_GATEWAY_INSTANCE_COUNT = $logicalGatewayCount"
+    $processCensusCount = $logicalGatewayCount
   } catch {
     Write-ActivateBlocked -Reason "GATEWAY_PROCESS_CENSUS_UNAVAILABLE" -Detail ("process census failed: " + $_)
   }
@@ -669,8 +684,16 @@ if ($Simulate) {
   # Live: allowCensusOnlyFallback equivalent OFF — status absent → AMBIGUOUS
   if ($null -eq $statusReported) {
     Write-Host "FALLBACK_CENSUS_ONLY = NO"
-    Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
-    Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and census-only fallback not authorized"
+    # Status often omits an instance count. One proven gateway root is the
+    # singleton proof. Do not invent STATUS_REPORTED_INSTANCE_COUNT=1.
+    # Two roots already failed closed above as DUPLICATE_GATEWAY_DETECTED.
+    if ($processCensusCount -eq $script:ExpectedGatewayInstances) {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=PROCESS_TREE"
+      Write-Host "ACTIVATION_SINGLETON_PROOF=PASS"
+    } else {
+      Write-Host "GATEWAY_TOPOLOGY_STATUS_CENSUS_AGREEMENT=FAIL"
+      Write-ActivateBlocked -Reason "AMBIGUOUS_GATEWAY_STATE" -Detail "status absent and process tree did not prove one gateway root"
+    }
   } else {
     Write-Host "FALLBACK_CENSUS_ONLY = NO"
     if ($statusReported -ne $processCensusCount) {
