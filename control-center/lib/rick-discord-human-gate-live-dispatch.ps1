@@ -15,14 +15,19 @@ param(
   [Parameter(Mandatory = $true)][string]$GateId,
   [Parameter(Mandatory = $true)][string]$RunId,
   [Parameter(Mandatory = $true)][string]$StageId,
-  [Parameter(Mandatory = $true)][int]$PrNumber,
-  [Parameter(Mandatory = $true)][string]$Branch,
-  [Parameter(Mandatory = $true)][string]$BoundHead,
-  [Parameter(Mandatory = $true)][string]$CompleteDiffSha256,
-  [Parameter(Mandatory = $true)][string]$SupervisorReviewId,
+  # PR_MERGE fields — required for merge gates; optional for ROADMAP_TRANSITION (durable gate is authority).
+  [Parameter(Mandatory = $false)][int]$PrNumber = 0,
+  [Parameter(Mandatory = $false)][string]$Branch = "",
+  [Parameter(Mandatory = $false)][string]$BoundHead = "",
+  [Parameter(Mandatory = $false)][string]$CompleteDiffSha256 = "",
+  [Parameter(Mandatory = $false)][string]$SupervisorReviewId = "",
   [string]$RoadmapItem = "AUTONOMOUS_ROADMAP_EXECUTION_MVP_PLUS_DISCORD_HUMAN_GATE",
   [string]$RequestedAction = "MERGE_APPROVED_PR",
   [string]$SupervisorVerdict = "APPROVE",
+  # Diagnostic CLI for ROADMAP_TRANSITION — must equal durable gate when supplied; never manufactures bind.
+  [Parameter(Mandatory = $false)][string]$GateType = "",
+  [Parameter(Mandatory = $false)][string]$AdvanceFrom = "",
+  [Parameter(Mandatory = $false)][string]$AdvanceTo = "",
   [string]$ChannelId = "1555002829209600060",
   [string]$ExpectedName = "ricks-approvals",
   [string]$GateStoreDir = "",
@@ -41,31 +46,82 @@ $ErrorActionPreference = "Stop"
 Write-Output "RICK HUMAN GATE LIVE DISPATCH (Windows Hermes)"
 Write-Output "Discord is transport only. Durable gate is authority."
 Write-Output "MERGE_AUTHORIZED=NO until exact revalidate + consume."
+Write-Output "ROADMAP_ADVANCED=NO"
+Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+Write-Output "GATE_TYPE_AWARE_DISPATCH=YES"
+Write-Output "ROADMAP_TRANSITION_DISPATCH_SUPPORTED=YES"
 
 if ($GateId -notmatch '^dhg_[a-f0-9]+$') {
   Write-Output "LIVE_GATE_DISPATCH=FAIL"
   Write-Output "BLOCKER=GATE_ID_MALFORMED"
   exit 2
 }
-if ($BoundHead -notmatch '^[0-9a-f]{40}$') {
+
+# CLI mode hint only — durable gate remains authority after materialize.
+# Do NOT require PrNumber when CLI is transition-hinted or when merge fields are omitted
+# (defer to durable gate_type). This is the packaging fix: ROADMAP_TRANSITION must not
+# prompt for merge-only parameters.
+$cliTransitionHint = (
+  ([string]$GateType).Trim().ToUpperInvariant() -eq "ROADMAP_TRANSITION" -or
+  ([string]$RequestedAction).Trim().ToUpperInvariant() -eq "ADVANCE_ROADMAP" -or
+  (-not [string]::IsNullOrWhiteSpace($AdvanceFrom)) -or
+  (-not [string]::IsNullOrWhiteSpace($AdvanceTo))
+)
+$cliHasMergeFields = (
+  $PrNumber -gt 0 -or
+  -not [string]::IsNullOrWhiteSpace($Branch) -or
+  ($BoundHead -and $BoundHead.Trim() -ne "") -or
+  ($CompleteDiffSha256 -and $CompleteDiffSha256.Trim() -ne "") -or
+  -not [string]::IsNullOrWhiteSpace($SupervisorReviewId)
+)
+
+if ($cliTransitionHint -and $cliHasMergeFields) {
   Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=BOUND_HEAD_INVALID"
+  Write-Output "BLOCKER=MERGE_FIELDS_FORBIDDEN_ON_ROADMAP_TRANSITION_CLI"
   exit 2
 }
-if ($CompleteDiffSha256 -notmatch '^[0-9a-f]{64}$') {
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=COMPLETE_DIFF_SHA256_INVALID"
-  exit 2
+
+if (-not $cliTransitionHint -and $cliHasMergeFields) {
+  if ($BoundHead -notmatch '^[0-9a-f]{40}$') {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=BOUND_HEAD_INVALID"
+    exit 2
+  }
+  if ($CompleteDiffSha256 -notmatch '^[0-9a-f]{64}$') {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=COMPLETE_DIFF_SHA256_INVALID"
+    exit 2
+  }
+  if ($SupervisorVerdict.ToUpperInvariant() -ne "APPROVE") {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=SUPERVISOR_VERDICT_NOT_APPROVE"
+    exit 2
+  }
+  if ($PrNumber -le 0) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=PR_NUMBER_REQUIRED"
+    exit 2
+  }
+  if ([string]::IsNullOrWhiteSpace($Branch)) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=BRANCH_REQUIRED"
+    exit 2
+  }
+  if ([string]::IsNullOrWhiteSpace($SupervisorReviewId)) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=SUPERVISOR_REVIEW_ID_REQUIRED"
+    exit 2
+  }
+} elseif (-not $cliTransitionHint -and -not $cliHasMergeFields) {
+  Write-Output "CLI_GATE_TYPE=DEFER_TO_DURABLE_GATE"
+  Write-Output "PR_NUMBER_NOT_REQUIRED_UNTIL_GATE_TYPE_KNOWN=YES"
 }
-if ($SupervisorVerdict.ToUpperInvariant() -ne "APPROVE") {
-  Write-Output "LIVE_GATE_DISPATCH=FAIL"
-  Write-Output "BLOCKER=SUPERVISOR_VERDICT_NOT_APPROVE"
-  exit 2
-}
+
 # Base authority is the durable gate, loaded after materialization.
-# CLI -PrBaseRef/-PrBaseSha are diagnostic corroboration only — omission does not block.
+# CLI -PrBaseRef/-PrBaseSha/-AdvanceFrom/-AdvanceTo are diagnostic corroboration only — omission does not block.
 Write-Output "DISPATCH_BASE_AUTHORITY=DURABLE_GATE"
 Write-Output "CLI_BASE_PARAMS=DIAGNOSTIC_ONLY"
+Write-Output "CLI_ADVANCE_PARAMS=DIAGNOSTIC_ONLY"
 
 $hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
 if (-not (Test-Path $hermesEnv)) {
@@ -111,26 +167,109 @@ Write-Output "CHANNEL_NAME=#ricks-approvals"
 Write-Output "CHANNEL_ID=$ChannelId"
 Write-Output "HUMAN_GATE_CHANNEL_VERIFIED=YES"
 
-$shortHead = $BoundHead.Substring(0, 12)
-$shortSha = $CompleteDiffSha256.Substring(0, 16)
-$content = @"
+# Provisional Discord content — rebuilt from durable gate AFTER materialize/bind (authority).
+function Build-RickHumanGateDispatchContent {
+  param(
+    [string]$Mode, # PR_MERGE | ROADMAP_TRANSITION
+    [string]$GateIdLocal,
+    [string]$RunIdLocal,
+    [string]$StageIdLocal,
+    [string]$RoadmapItemLocal,
+    [string]$RequestedActionLocal,
+    [string]$PrNumberLocal,
+    [string]$BranchLocal,
+    [string]$BoundHeadLocal,
+    [string]$CompleteDiffLocal,
+    [string]$SupervisorVerdictLocal,
+    [string]$SupervisorReviewIdLocal,
+    [string]$AdvanceFromLocal,
+    [string]$AdvanceToLocal
+  )
+  if ($Mode -eq "ROADMAP_TRANSITION") {
+    return @"
+**Rick is ready to continue the roadmap**
+
+Completed:
+$AdvanceFromLocal
+
+Next:
+$AdvanceToLocal
+
+Action: ``$RequestedActionLocal`` (ADVANCE_FROM → ADVANCE_TO only)
+gate_id=``$GateIdLocal``
+run_id=``$RunIdLocal``
+
+APPROVE authorizes ONLY this exact bound roadmap transition.
+It does NOT authorize a merge.
+It does NOT open BUSINESS_OPERATIONS_GATE.
+DETAILS grants no authority. DENY grants no authority. Replay is rejected.
+"@
+  }
+  $shortHeadLocal = if ($BoundHeadLocal.Length -ge 12) { $BoundHeadLocal.Substring(0, 12) } else { $BoundHeadLocal }
+  $shortShaLocal = if ($CompleteDiffLocal.Length -ge 16) { $CompleteDiffLocal.Substring(0, 16) } else { $CompleteDiffLocal }
+  return @"
 **RICK HUMAN MERGE GATE**
 
-Roadmap/task: $RoadmapItem
-Stage: $StageId
-PR: $PrNumber
-Action: $RequestedAction
-Branch: $Branch
-HEAD: ``$shortHead``
-COMPLETE SHA256: ``$shortSha…``
-Supervisor: $SupervisorVerdict ($SupervisorReviewId)
-gate_id=``$GateId``
-run_id=``$RunId``
+Roadmap/task: $RoadmapItemLocal
+Stage: $StageIdLocal
+PR: $PrNumberLocal
+Action: $RequestedActionLocal
+Branch: $BranchLocal
+HEAD: ``$shortHeadLocal``
+COMPLETE SHA256: ``$shortShaLocal…``
+Supervisor: $SupervisorVerdictLocal ($SupervisorReviewIdLocal)
+gate_id=``$GateIdLocal``
+run_id=``$RunIdLocal``
 
 You are approving the exact bound merge above - not a free-form action.
 DETAILS never authorizes. DENY blocks. APPROVE only transitions this durable gate.
 Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 "@
+}
+
+function Build-RickHumanGateDispatchBody {
+  param([string]$ContentText, [string]$GateId)
+  $contentJsonLocal = ConvertTo-Json -InputObject $ContentText
+  # Always brace: ${GateId}:ACTION — PS expandable-string colon parse hazard
+  $approveCid = "rick_hg:${GateId}:APPROVE"
+  $denyCid = "rick_hg:${GateId}:DENY"
+  $detailsCid = "rick_hg:${GateId}:DETAILS"
+  # IMPORTANT: Windows PowerShell 5.1 ConvertTo-Json unwraps single-element arrays.
+  # Build components as an explicit JSON array literal.
+  $componentsJson = @"
+[
+  {
+    "type": 1,
+    "components": [
+      { "type": 2, "style": 3, "label": "APPROVE", "custom_id": "$approveCid" },
+      { "type": 2, "style": 4, "label": "DENY", "custom_id": "$denyCid" },
+      { "type": 2, "style": 2, "label": "DETAILS", "custom_id": "$detailsCid" }
+    ]
+  }
+]
+"@
+  return @{
+    body = "{`"content`":$contentJsonLocal,`"components`":$componentsJson}"
+    approveCid = $approveCid
+    denyCid = $denyCid
+    detailsCid = $detailsCid
+  }
+}
+
+$provisionalMode = $(if ($cliTransitionHint) { "ROADMAP_TRANSITION" } else { "PR_MERGE" })
+$content = Build-RickHumanGateDispatchContent -Mode $provisionalMode `
+  -GateIdLocal $GateId -RunIdLocal $RunId -StageIdLocal $StageId `
+  -RoadmapItemLocal $RoadmapItem -RequestedActionLocal $RequestedAction `
+  -PrNumberLocal ([string]$PrNumber) -BranchLocal $Branch `
+  -BoundHeadLocal $BoundHead -CompleteDiffLocal $CompleteDiffSha256 `
+  -SupervisorVerdictLocal $SupervisorVerdict -SupervisorReviewIdLocal $SupervisorReviewId `
+  -AdvanceFromLocal $(if ($AdvanceFrom) { $AdvanceFrom } else { "ADVANCE_FROM" }) `
+  -AdvanceToLocal $(if ($AdvanceTo) { $AdvanceTo } else { "ADVANCE_TO" })
+$built = Build-RickHumanGateDispatchBody -ContentText $content -GateId $GateId
+$body = $built.body
+$approveCid = $built.approveCid
+$denyCid = $built.denyCid
+$detailsCid = $built.detailsCid
 
 # Discord button custom_id must match encodeGateCustomId: rick_hg:<gate_id>:<ACTION>
 # IMPORTANT: Windows PowerShell 5.1 ConvertTo-Json unwraps single-element arrays.
@@ -143,22 +282,9 @@ Rick revalidates exact PR/HEAD/COMPLETE SHA before any merge.
 # custom_id "rick_hg:" (duplicates) -> Discord HTTP 400 / 50035 Invalid Form Body.
 # Always brace: ${GateId}:ACTION
 $contentJson = ConvertTo-Json -InputObject $content
-$approveCid = "rick_hg:${GateId}:APPROVE"
-$denyCid = "rick_hg:${GateId}:DENY"
-$detailsCid = "rick_hg:${GateId}:DETAILS"
-$componentsJson = @"
-[
-  {
-    "type": 1,
-    "components": [
-      { "type": 2, "style": 3, "label": "APPROVE", "custom_id": "$approveCid" },
-      { "type": 2, "style": 4, "label": "DENY", "custom_id": "$denyCid" },
-      { "type": 2, "style": 2, "label": "DETAILS", "custom_id": "$detailsCid" }
-    ]
-  }
-]
-"@
-$body = "{`"content`":$contentJson,`"components`":$componentsJson}"
+$componentsJson = "[]"
+void $contentJson
+void $componentsJson
 
 function Write-SanitizedRequestShape {
   param([string]$JsonBody)
@@ -616,6 +742,14 @@ function Read-RickGateJson {
   try { return ($raw | ConvertFrom-Json) } catch { return $null }
 }
 
+function Test-RickIsRoadmapTransitionGate {
+  param($Gate)
+  if (-not $Gate) { return $false }
+  $gt = ([string]$Gate.gate_type).Trim().ToUpperInvariant()
+  $ra = ([string]$Gate.requested_action).Trim().ToUpperInvariant()
+  return ($gt -eq "ROADMAP_TRANSITION" -or $ra -eq "ADVANCE_ROADMAP")
+}
+
 function Test-RickSourceGatePrewrite {
   param(
     [string]$Path,
@@ -647,15 +781,8 @@ function Test-RickSourceGatePrewrite {
   $markers.SOURCE_GATE_SCHEMA_VALID = "PASS"
   $markers.SOURCE_GATE_ID_MATCH = $(if ([string]$gate.gate_id -eq $Id) { "PASS" } else { "FAIL" })
   $markers.SOURCE_GATE_STATUS_ELIGIBLE = $(if ([string]$gate.status -eq "PENDING") { "PASS" } else { "FAIL" })
-  $markers.SOURCE_GATE_BOUND_HEAD_MATCH = $(if ([string]$gate.bound_head -eq $Head) { "PASS" } else { "FAIL" })
-  $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH = $(if ([string]$gate.bound_diff_sha256 -eq $Diff) { "PASS" } else { "FAIL" })
-  $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = $(if ([string]$gate.supervisor_review_id -eq $ReviewId) { "PASS" } else { "FAIL" })
   $ch = [string]$gate.human_gate_channel_id
   $markers.SOURCE_GATE_CHANNEL_BIND_MATCH = $(if (-not $ch -or $ch -eq $Channel) { "PASS" } else { "FAIL" })
-  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
-  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
-  $markers.GATE_BOUND_BASE_REF_PRESENT = $(if ($gBaseRef -eq "main") { "PASS" } else { "FAIL" })
-  $markers.GATE_BOUND_BASE_SHA_PRESENT = $(if ($gBaseSha -match '^[0-9a-f]{40}$') { "PASS" } else { "FAIL" })
 
   $scope = [string]$gate.scope
   $metaPath = Join-Path ([System.IO.Path]::GetDirectoryName($Path)) ($Id + ".meta.json")
@@ -706,6 +833,86 @@ function Test-RickSourceGatePrewrite {
     return @{ ok = $true; non_production = $true; merge_forbidden = $true; authorizes_real_actions = $false }
   }
 
+  $isTransition = Test-RickIsRoadmapTransitionGate -Gate $gate
+  if ($isTransition) {
+    $markers.SOURCE_GATE_TYPE = "ROADMAP_TRANSITION"
+    $markers.SOURCE_GATE_BOUND_HEAD_MATCH = "N/A_ROADMAP_TRANSITION"
+    $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH = "N/A_ROADMAP_TRANSITION"
+    $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = "N/A_ROADMAP_TRANSITION"
+    $markers.GATE_BOUND_BASE_REF_PRESENT = "N/A_ROADMAP_TRANSITION"
+    $markers.GATE_BOUND_BASE_SHA_PRESENT = "N/A_ROADMAP_TRANSITION"
+    $af = ([string]$gate.advance_from).Trim()
+    $at = ([string]$gate.advance_to).Trim()
+    $markers.SOURCE_GATE_ADVANCE_FROM_PRESENT = $(if ($af) { "PASS" } else { "FAIL" })
+    $markers.SOURCE_GATE_ADVANCE_TO_PRESENT = $(if ($at) { "PASS" } else { "FAIL" })
+    $markers.SOURCE_GATE_REQUESTED_ACTION = $(if (([string]$gate.requested_action).Trim().ToUpperInvariant() -eq "ADVANCE_ROADMAP") { "PASS" } else { "FAIL" })
+    $markers.SOURCE_GATE_TYPE_MATCH = $(if (([string]$gate.gate_type).Trim().ToUpperInvariant() -eq "ROADMAP_TRANSITION") { "PASS" } else { "FAIL" })
+    $mf = $null
+    $mfProp = $gate.PSObject.Properties["merge_forbidden"]
+    if ($mfProp -and ($mfProp.Value -is [bool])) { $mf = [bool]$mfProp.Value }
+    $markers.SOURCE_GATE_MERGE_FORBIDDEN = $(if ($mf -eq $true) { "PASS" } else { "FAIL" })
+    $verified = $false
+    $hv = $gate.PSObject.Properties["human_gate_channel_verified"]
+    if ($hv -and ($hv.Value -is [bool]) -and ($hv.Value -eq $true)) { $verified = $true }
+    $markers.SOURCE_GATE_CHANNEL_VERIFIED = $(if ($verified) { "PASS" } else { "FAIL" })
+    $w = $gate.walls
+    $bog = if ($w) { [string]$w.businessOperationsGate } else { "" }
+    $lad = if ($w) { [string]$w.liveAuthorityDecisionD } else { "" }
+    $ae = if ($w) { [string]$w.authorityExpansion } else { "" }
+    $markers.SOURCE_GATE_BOG_CLOSED = $(if ($bog -eq "CLOSED") { "PASS" } else { "FAIL" })
+    $markers.SOURCE_GATE_DECISION_D_NOT_AUTHORIZED = $(if ($lad -eq "NOT_AUTHORIZED") { "PASS" } else { "FAIL" })
+    $markers.SOURCE_GATE_AUTHORITY_EXPANSION_NO = $(if ($ae -eq "NO") { "PASS" } else { "FAIL" })
+    if ($null -ne $gate.consumed_at -and [string]$gate.consumed_at -ne "") {
+      $markers.SOURCE_GATE_STATUS_ELIGIBLE = "FAIL"
+      return @{ ok = $false; reason = "CONSUMED_GATE_REJECTED"; markers = $markers; gate = $gate }
+    }
+    if ($scope -eq "ONLY_ADVANCE_FROM_TO_BOUND_ROADMAP_ITEMS") {
+      $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "N/A_ROADMAP_TRANSITION"
+      $markers.SOURCE_GATE_NON_PRODUCTION = "N/A"
+      $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "N/A"
+    } elseif ($scope -match "TEST_ONLY") {
+      $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
+      $walls = Require-RickExplicitTestOnlyWalls $gate
+      if (-not $walls.ok) {
+        return @{ ok = $false; reason = "SOURCE_GATE_TEST_ONLY_WALLS_FAIL"; markers = $markers; gate = $gate }
+      }
+      $markers.SOURCE_GATE_NON_PRODUCTION = "YES"
+      $markers.SOURCE_GATE_AUTHORIZES_REAL_ACTIONS = "NO"
+    } else {
+      $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "FAIL"
+      return @{ ok = $false; reason = "SOURCE_GATE_SCOPE_UNSUPPORTED"; markers = $markers; gate = $gate }
+    }
+    $coreOk = (
+      $markers.SOURCE_GATE_ID_MATCH -eq "PASS" -and
+      $markers.SOURCE_GATE_SCHEMA_VALID -eq "PASS" -and
+      $markers.SOURCE_GATE_STATUS_ELIGIBLE -eq "PASS" -and
+      $markers.SOURCE_GATE_CHANNEL_BIND_MATCH -eq "PASS" -and
+      $markers.SOURCE_GATE_ADVANCE_FROM_PRESENT -eq "PASS" -and
+      $markers.SOURCE_GATE_ADVANCE_TO_PRESENT -eq "PASS" -and
+      $markers.SOURCE_GATE_REQUESTED_ACTION -eq "PASS" -and
+      $markers.SOURCE_GATE_TYPE_MATCH -eq "PASS" -and
+      $markers.SOURCE_GATE_MERGE_FORBIDDEN -eq "PASS" -and
+      $markers.SOURCE_GATE_CHANNEL_VERIFIED -eq "PASS" -and
+      $markers.SOURCE_GATE_BOG_CLOSED -eq "PASS" -and
+      $markers.SOURCE_GATE_DECISION_D_NOT_AUTHORIZED -eq "PASS" -and
+      $markers.SOURCE_GATE_AUTHORITY_EXPANSION_NO -eq "PASS"
+    )
+    if (-not $coreOk) {
+      return @{ ok = $false; reason = "SOURCE_GATE_PREWRITE_VALIDATION_FAIL"; markers = $markers; gate = $gate }
+    }
+    return @{ ok = $true; reason = "OK"; markers = $markers; gate = $gate; gate_mode = "ROADMAP_TRANSITION" }
+  }
+
+  # PR_MERGE path (unchanged exact behavior)
+  $markers.SOURCE_GATE_TYPE = "PR_MERGE"
+  $markers.SOURCE_GATE_BOUND_HEAD_MATCH = $(if ([string]$gate.bound_head -eq $Head) { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_COMPLETE_DIFF_MATCH = $(if ([string]$gate.bound_diff_sha256 -eq $Diff) { "PASS" } else { "FAIL" })
+  $markers.SOURCE_GATE_SUPERVISOR_REVIEW_MATCH = $(if ([string]$gate.supervisor_review_id -eq $ReviewId) { "PASS" } else { "FAIL" })
+  $gBaseRef = ([string]$gate.bound_base_ref).Trim()
+  $gBaseSha = ([string]$gate.bound_base_sha).Trim().ToLower()
+  $markers.GATE_BOUND_BASE_REF_PRESENT = $(if ($gBaseRef -eq "main") { "PASS" } else { "FAIL" })
+  $markers.GATE_BOUND_BASE_SHA_PRESENT = $(if ($gBaseSha -match '^[0-9a-f]{40}$') { "PASS" } else { "FAIL" })
+
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
     $markers.SOURCE_GATE_SCOPE_TEST_ONLY = "PASS"
     $walls = Require-RickExplicitTestOnlyWalls $gate
@@ -745,7 +952,7 @@ function Test-RickSourceGatePrewrite {
   if (-not $coreOk) {
     return @{ ok = $false; reason = "SOURCE_GATE_PREWRITE_VALIDATION_FAIL"; markers = $markers; gate = $gate }
   }
-  return @{ ok = $true; reason = "OK"; markers = $markers; gate = $gate }
+  return @{ ok = $true; reason = "OK"; markers = $markers; gate = $gate; gate_mode = "PR_MERGE" }
 }
 
 function Test-RickRuntimeGateBind {
@@ -771,14 +978,8 @@ function Test-RickRuntimeGateBind {
   if ([string]$gate.status -ne "PENDING") {
     return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_NOT_PENDING"; status = [string]$gate.status }
   }
-  if ([string]$gate.bound_head -ne $Head) {
-    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_BOUND_HEAD_MISMATCH" }
-  }
-  if ([string]$gate.bound_diff_sha256 -ne $Diff) {
-    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_COMPLETE_DIFF_MISMATCH" }
-  }
-  if ([string]$gate.supervisor_review_id -ne $ReviewId) {
-    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SUPERVISOR_REVIEW_MISMATCH" }
+  if ($null -ne $gate.consumed_at -and [string]$gate.consumed_at -ne "") {
+    return @{ ok = $false; reason = "CONSUMED_GATE_REJECTED"; gate = $gate }
   }
   $ch = [string]$gate.human_gate_channel_id
   if ($ch -and $ch -ne $Channel) {
@@ -798,6 +999,86 @@ function Test-RickRuntimeGateBind {
     if ($v -is [bool]) { return @{ ok = $true; value = [bool]$v } }
     # Strings ("true","false","YES","NO") and numbers → WRONG_TYPE (no coercion)
     return @{ ok = $false; reason = "TEST_ONLY_FIELD_WRONG_TYPE"; field = $name }
+  }
+
+  $isTransition = Test-RickIsRoadmapTransitionGate -Gate $gate
+  if ($isTransition) {
+    if (([string]$gate.gate_type).Trim().ToUpperInvariant() -ne "ROADMAP_TRANSITION") {
+      return @{ ok = $false; reason = "GATE_TYPE_NOT_ROADMAP_TRANSITION"; gate = $gate }
+    }
+    if (([string]$gate.requested_action).Trim().ToUpperInvariant() -ne "ADVANCE_ROADMAP") {
+      return @{ ok = $false; reason = "GATE_ACTION_NOT_ADVANCE_ROADMAP"; gate = $gate }
+    }
+    $af = ([string]$gate.advance_from).Trim()
+    $at = ([string]$gate.advance_to).Trim()
+    if (-not $af) { return @{ ok = $false; reason = "ADVANCE_FROM_MISSING"; gate = $gate } }
+    if (-not $at) { return @{ ok = $false; reason = "ADVANCE_TO_MISSING"; gate = $gate } }
+    $mfProp = $gate.PSObject.Properties["merge_forbidden"]
+    if (-not $mfProp -or -not ($mfProp.Value -is [bool]) -or ($mfProp.Value -ne $true)) {
+      return @{ ok = $false; reason = "MERGE_FORBIDDEN_REQUIRED"; gate = $gate }
+    }
+    $hv = $gate.PSObject.Properties["human_gate_channel_verified"]
+    if (-not $hv -or -not ($hv.Value -is [bool]) -or ($hv.Value -ne $true)) {
+      return @{ ok = $false; reason = "HUMAN_GATE_CHANNEL_NOT_VERIFIED"; gate = $gate }
+    }
+    if ($ch -ne "1555002829209600060" -and $ch -ne $Channel) {
+      return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH"; gate = $gate }
+    }
+    if ($Channel -ne "1555002829209600060" -and $ch -and $ch -ne $Channel) {
+      return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH"; gate = $gate }
+    }
+    $w = $gate.walls
+    if (-not $w -or [string]$w.businessOperationsGate -ne "CLOSED") {
+      return @{ ok = $false; reason = "BUSINESS_OPERATIONS_GATE_NOT_CLOSED"; gate = $gate }
+    }
+    if ([string]$w.liveAuthorityDecisionD -ne "NOT_AUTHORIZED") {
+      return @{ ok = $false; reason = "LIVE_AUTHORITY_DECISION_D_NOT_NOT_AUTHORIZED"; gate = $gate }
+    }
+    if ([string]$w.authorityExpansion -ne "NO") {
+      return @{ ok = $false; reason = "AUTHORITY_EXPANSION_NOT_NO"; gate = $gate }
+    }
+    if ($scope -eq "ONLY_ADVANCE_FROM_TO_BOUND_ROADMAP_ITEMS") {
+      # production transition scope — OK
+    } elseif ($scope -match "TEST_ONLY") {
+      $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
+      $vals = @{}
+      foreach ($f in $fields) {
+        $r = Read-RickExplicitTestOnlyBoolLocal $gate $f
+        if ($null -eq $r) {
+          return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = "TEST_ONLY_FIELD_MISSING" }
+        }
+        if (-not $r.ok) {
+          return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_FIELD_REJECTED"; field = $f; detail = [string]$r.reason }
+        }
+        $vals[$f] = $r.value
+      }
+      if ($vals["non_production"] -ne $true -or $vals["merge_forbidden"] -ne $true -or $vals["authorizes_real_actions"] -ne $false) {
+        return @{ ok = $false; reason = "RUNTIME_GATE_TEST_ONLY_WALLS_FAIL" }
+      }
+    } else {
+      return @{ ok = $false; reason = "RUNTIME_GATE_SCOPE_UNSUPPORTED" }
+    }
+    return @{
+      ok = $true
+      reason = "OK"
+      gate = $gate
+      gate_mode = "ROADMAP_TRANSITION"
+      advance_from = $af
+      advance_to = $at
+      bound_base_ref = $null
+      bound_base_sha = $null
+    }
+  }
+
+  # PR_MERGE path (unchanged)
+  if ([string]$gate.bound_head -ne $Head) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_BOUND_HEAD_MISMATCH" }
+  }
+  if ([string]$gate.bound_diff_sha256 -ne $Diff) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_COMPLETE_DIFF_MISMATCH" }
+  }
+  if ([string]$gate.supervisor_review_id -ne $ReviewId) {
+    return @{ ok = $false; reason = "WINDOWS_RUNTIME_GATE_SUPERVISOR_REVIEW_MISMATCH" }
   }
   if ($scope -eq "SLICE_B_LIVE_E2E_TEST_ONLY_NO_PRODUCTION_MERGE" -or $scope -match "TEST_ONLY") {
     $fields = @("non_production", "merge_forbidden", "authorizes_real_actions")
@@ -833,6 +1114,7 @@ function Test-RickRuntimeGateBind {
     ok = $true
     reason = "OK"
     gate = $gate
+    gate_mode = "PR_MERGE"
     bound_base_ref = $gBaseRef
     bound_base_sha = $gBaseSha
   }
@@ -941,6 +1223,82 @@ function Write-RickRuntimeGateAtomic {
     if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     return @{ ok = $false; reason = "DESTINATION_ATOMIC_WRITE_FAIL" }
   }
+}
+
+# Durable MESSAGE_ID attach (transport only - grants NO authority).
+# Defined early so both PR_MERGE and ROADMAP_TRANSITION paths can call it.
+function Resolve-RickGateStoreDir {
+  param([string]$Explicit, [string]$Hermes)
+  if ($Explicit -and (Test-Path -LiteralPath $Explicit)) { return $Explicit }
+  if ($env:RICK_DISCORD_HUMAN_GATE_DIR -and (Test-Path -LiteralPath $env:RICK_DISCORD_HUMAN_GATE_DIR)) {
+    return $env:RICK_DISCORD_HUMAN_GATE_DIR
+  }
+  $candidates = @(
+    (Join-Path $Hermes "rick-discord-human-gates"),
+    (Join-Path $PSScriptRoot "..\.hermes\development\slice-b-live-e2e-gates"),
+    (Join-Path $PSScriptRoot "..\.hermes\development\discord-human-gates")
+  )
+  foreach ($c in $candidates) {
+    if (Test-Path -LiteralPath $c) { return $c }
+  }
+  $fallback = Join-Path $Hermes "rick-discord-human-gates"
+  New-Item -ItemType Directory -Force -Path $fallback | Out-Null
+  return $fallback
+}
+
+function Attach-RickDiscordMessageId {
+  param(
+    [string]$StoreDir,
+    [string]$Id,
+    [string]$MessageId
+  )
+  $path = Join-Path $StoreDir ($Id + ".json")
+  if (-not (Test-Path -LiteralPath $path)) {
+    return @{ ok = $false; reason = "GATE_NOT_FOUND"; path = $path }
+  }
+  $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+  $gate = $raw | ConvertFrom-Json
+  if (-not $gate) { return @{ ok = $false; reason = "GATE_JSON_PARSE_FAIL"; path = $path } }
+  if ([string]$gate.status -ne "PENDING") {
+    return @{ ok = $false; reason = "GATE_NOT_PENDING"; path = $path; status = [string]$gate.status }
+  }
+  # WC-A04: inject discord_message_id into raw JSON without ConvertTo-Json roundtrip
+  # (PS5.1 ConvertTo-Json can unwrap nested single-element arrays and corrupt gate fields).
+  $escaped = ([string]$MessageId) -replace '\\', '\\' -replace '"', '\"'
+  $newRaw = $null
+  if ($raw -match '"discord_message_id"\s*:') {
+    $newRaw = [regex]::Replace(
+      $raw,
+      '"discord_message_id"\s*:\s*("[^"]*"|null)',
+      ('"discord_message_id": "' + $escaped + '"'),
+      1
+    )
+  } else {
+    $trim = $raw.TrimEnd()
+    if (-not $trim.EndsWith("}")) {
+      return @{ ok = $false; reason = "GATE_JSON_SHAPE_FAIL"; path = $path }
+    }
+    $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
+    if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
+      $inner = $inner + ","
+    }
+    $newRaw = $inner + "`r`n  `"discord_message_id`": `"$escaped`"`r`n}`r`n"
+  }
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $tmp = "$path.tmp.$PID.$stamp"
+  # WC residual class 9 PS5.1 BOM → Python: Set-Content -Encoding UTF8 writes BOM;
+  # use BOM-less UTF-8 so Python/utf-8 parsers accept the gate JSON.
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBom)
+  Move-Item -LiteralPath $tmp -Destination $path -Force
+  $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+  if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }
+  $verify = $verifyRaw | ConvertFrom-Json
+  if ([string]$verify.discord_message_id -ne [string]$MessageId) {
+    return @{ ok = $false; reason = "ATTACH_VERIFY_MISMATCH"; path = $path }
+  }
+  return @{ ok = $true; reason = "OK"; path = $path; message_id = $MessageId; gate_id = $Id }
 }
 
 function Write-RickMaterializeFail {
@@ -1221,6 +1579,204 @@ function Invoke-RickFreshDispatchRevalidation {
 $gateForBase = $null
 if ($bindCheck.gate) { $gateForBase = $bindCheck.gate }
 else { $gateForBase = Read-RickGateJson -Path $runtimeGatePath }
+$durableGateMode = "PR_MERGE"
+if (Test-RickIsRoadmapTransitionGate -Gate $gateForBase) {
+  $durableGateMode = "ROADMAP_TRANSITION"
+}
+Write-Output ("DURABLE_GATE_TYPE=" + $durableGateMode)
+
+# --- ROADMAP_TRANSITION post-bind path (no PR base SHA / merge action) ---
+if ($durableGateMode -eq "ROADMAP_TRANSITION") {
+  $gateAdvanceFrom = ([string]$gateForBase.advance_from).Trim()
+  $gateAdvanceTo = ([string]$gateForBase.advance_to).Trim()
+  if (-not $gateAdvanceFrom) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=ADVANCE_FROM_MISSING"
+    Write-Output "FAILURE_CLASS=ADVANCE_FROM_MISSING"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    exit 2
+  }
+  if (-not $gateAdvanceTo) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=ADVANCE_TO_MISSING"
+    Write-Output "FAILURE_CLASS=ADVANCE_TO_MISSING"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    exit 2
+  }
+  if ($AdvanceFrom -and $AdvanceFrom.Trim() -ne "") {
+    if ($AdvanceFrom.Trim() -ne $gateAdvanceFrom) {
+      Write-Output "LIVE_GATE_DISPATCH=FAIL"
+      Write-Output "BLOCKER=CLI_ADVANCE_FROM_NE_GATE"
+      Write-Output "FAILURE_CLASS=CLI_ADVANCE_FROM_NE_GATE"
+      Write-Output "DISCORD_POST_ALLOWED=NO"
+      Write-Output "MERGE_AUTHORIZED=NO"
+      Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+      Write-Output "ROADMAP_ADVANCED=NO"
+      exit 2
+    }
+    Write-Output "CLI_ADVANCE_FROM_EQ_GATE=PASS"
+  }
+  if ($AdvanceTo -and $AdvanceTo.Trim() -ne "") {
+    if ($AdvanceTo.Trim() -ne $gateAdvanceTo) {
+      Write-Output "LIVE_GATE_DISPATCH=FAIL"
+      Write-Output "BLOCKER=CLI_ADVANCE_TO_NE_GATE"
+      Write-Output "FAILURE_CLASS=CLI_ADVANCE_TO_NE_GATE"
+      Write-Output "DISCORD_POST_ALLOWED=NO"
+      Write-Output "MERGE_AUTHORIZED=NO"
+      Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+      Write-Output "ROADMAP_ADVANCED=NO"
+      exit 2
+    }
+    Write-Output "CLI_ADVANCE_TO_EQ_GATE=PASS"
+  }
+  if (([string]$gateForBase.requested_action).Trim().ToUpperInvariant() -ne "ADVANCE_ROADMAP") {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=GATE_ACTION_NOT_ADVANCE_ROADMAP"
+    Write-Output "FAILURE_CLASS=GATE_ACTION_NOT_ADVANCE_ROADMAP"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  $mfProp = $gateForBase.PSObject.Properties["merge_forbidden"]
+  if (-not $mfProp -or -not ($mfProp.Value -is [bool]) -or ($mfProp.Value -ne $true)) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=MERGE_FORBIDDEN_REQUIRED"
+    Write-Output "FAILURE_CLASS=MERGE_FORBIDDEN_REQUIRED"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+  $durablePendingOk = $true
+  if (-not $gateForBase) { $durablePendingOk = $false }
+  if ($durablePendingOk -and [string]$gateForBase.status -ne "PENDING") { $durablePendingOk = $false }
+  if ($durablePendingOk -and $null -ne $gateForBase.consumed_at -and [string]$gateForBase.consumed_at -ne "") {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=CONSUMED_GATE_REJECTED"
+    Write-Output "FAILURE_CLASS=CONSUMED_GATE_REJECTED"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    exit 2
+  }
+  if (-not $durablePendingOk) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=WINDOWS_RUNTIME_GATE_NOT_PENDING"
+    Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_GATE_NOT_PENDING"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    exit 2
+  }
+  if ([string]$gateForBase.human_gate_channel_id -ne $ChannelId) {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH"
+    Write-Output "FAILURE_CLASS=WINDOWS_RUNTIME_GATE_CHANNEL_MISMATCH"
+    Write-Output "DISCORD_POST_ALLOWED=NO"
+    exit 2
+  }
+
+  # Rebuild Discord body from durable gate (authority) — transition-specific UX
+  $content = Build-RickHumanGateDispatchContent -Mode "ROADMAP_TRANSITION" `
+    -GateIdLocal $GateId `
+    -RunIdLocal $(if ($gateForBase.run_id) { [string]$gateForBase.run_id } else { $RunId }) `
+    -StageIdLocal $(if ($gateForBase.stage_id) { [string]$gateForBase.stage_id } else { $StageId }) `
+    -RoadmapItemLocal $(if ($gateForBase.roadmap_item) { [string]$gateForBase.roadmap_item } else { $RoadmapItem }) `
+    -RequestedActionLocal "ADVANCE_ROADMAP" `
+    -PrNumberLocal "" -BranchLocal "" -BoundHeadLocal "" -CompleteDiffLocal "" `
+    -SupervisorVerdictLocal "" -SupervisorReviewIdLocal "" `
+    -AdvanceFromLocal $gateAdvanceFrom -AdvanceToLocal $gateAdvanceTo
+  $built = Build-RickHumanGateDispatchBody -ContentText $content -GateId $GateId
+  $body = $built.body
+  $approveCid = $built.approveCid
+  $denyCid = $built.denyCid
+  $detailsCid = $built.detailsCid
+
+  Write-Output "DISCORD_IS_TRANSPORT_ONLY=YES"
+  Write-Output "GATE_TYPE=ROADMAP_TRANSITION"
+  Write-Output "REQUESTED_ACTION=ADVANCE_ROADMAP"
+  Write-Output ("ADVANCE_FROM=" + $gateAdvanceFrom)
+  Write-Output ("ADVANCE_TO=" + $gateAdvanceTo)
+  Write-Output "GATE_BOUND_BASE_REF_PRESENT=N/A_ROADMAP_TRANSITION"
+  Write-Output "GATE_BOUND_BASE_SHA_PRESENT=N/A_ROADMAP_TRANSITION"
+  Write-Output "PRE_DISPATCH_GIT_REVALIDATION_REQUIRED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "ROADMAP_ADVANCED=NO"
+  Write-Output "BUSINESS_OPERATIONS_GATE=CLOSED"
+  Write-Output "LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED"
+  Write-Output "AUTHORITY_EXPANSION=NO"
+  Write-Output "CUSTOM_ID_APPROVE=$approveCid"
+  Write-Output "CUSTOM_ID_DENY=$denyCid"
+  Write-Output "CUSTOM_ID_DETAILS=$detailsCid"
+  Write-Output "DISCORD_POST_ALLOWED=YES"
+  Write-Output ("GATE_STORE_DIR=" + $runtimeStoreDir)
+  Write-Output ("RUNTIME_GATE_PATH=" + $runtimeGatePath)
+  if ($materializedFrom) { Write-Output ("WINDOWS_RUNTIME_GATE_MATERIALIZED_FROM=" + $materializedFrom) }
+
+  try {
+    $msg = Invoke-RestMethod -Method POST -Uri "https://discord.com/api/v10/channels/$ChannelId/messages" -Headers $headers -Body $body -ContentType "application/json; charset=utf-8"
+  } catch {
+    Write-Output "LIVE_GATE_DISPATCH=FAIL"
+    Write-Output "BLOCKER=DISCORD_MESSAGE_SEND_FAILED"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    Write-Output "DISCORD_TOKEN_PRESENT=YES"
+    Write-Output "TOKEN_SOURCE=%LOCALAPPDATA%\hermes\.env DISCORD_BOT_TOKEN"
+    Write-Output "DISCORD_API_ENDPOINT_KIND=channel_message"
+    Write-SanitizedRequestShape -JsonBody $body
+    Write-Output "FAILURE_CLASS=DISCORD_MESSAGE_SEND_FAILED"
+    exit 2
+  }
+
+  Write-Output "LIVE_GATE_DISPATCH=PASS"
+  Write-Output "MESSAGE_DELIVERY=PASS"
+  Write-Output "MESSAGE_ID=$($msg.id)"
+  Write-Output "GATE_ID=$GateId"
+  Write-Output "GATE_TYPE=ROADMAP_TRANSITION"
+  Write-Output ("ADVANCE_FROM=" + $gateAdvanceFrom)
+  Write-Output ("ADVANCE_TO=" + $gateAdvanceTo)
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "ROADMAP_ADVANCED=NO"
+  Write-Output "ORCH_WEBHOOK_USED=NO"
+
+  $storeDir = $runtimeStoreDir
+  $attach = Attach-RickDiscordMessageId -StoreDir $storeDir -Id $GateId -MessageId ([string]$msg.id)
+  if (-not $attach.ok) {
+    Write-Output "ATTACH_DISCORD_MESSAGE_ID=FAIL"
+    Write-Output ("ATTACH_BLOCKER=" + $attach.reason)
+    Write-Output ("GATE_STORE_DIR=" + $storeDir)
+    Write-Output "MESSAGE_MAP_EXISTS=NO"
+    Write-Output "LIVE_INTERACTION_READY=NO"
+    Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+    Write-Output "MERGE_AUTHORIZED=NO"
+    Write-Output "ROADMAP_ADVANCED=NO"
+    Write-Output "FAILURE_CLASS=MESSAGE_ID_ATTACH_FAILED"
+    exit 3
+  }
+
+  Write-Output "ATTACH_DISCORD_MESSAGE_ID=PASS"
+  Write-Output ("ATTACHED_GATE_ID=" + $attach.gate_id)
+  Write-Output ("ATTACHED_MESSAGE_ID=" + $attach.message_id)
+  Write-Output ("GATE_STORE_DIR=" + $storeDir)
+  Write-Output "MESSAGE_MAP_EXISTS=YES"
+  Write-Output "MESSAGE_MAP_EXISTS_AFTER_DISPATCH=YES"
+  Write-Output "LIVE_INTERACTION_READY=YES"
+  Write-Output "LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=YES"
+  Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
+  Write-Output "MERGE_AUTHORIZED=NO"
+  Write-Output "ROADMAP_ADVANCED=NO"
+  exit 0
+}
+
+# --- PR_MERGE post-bind path (unchanged) ---
 $gateBaseRef = ""
 $gateBaseSha = ""
 if ($gateForBase) {
@@ -1329,6 +1885,20 @@ if ([string]$gateForBase.scope -match "TEST_ONLY") {
   Write-Output "DISCORD_POST_ALLOWED=NO"
   exit 2
 }
+
+# Rebuild merge Discord body from durable gate + CLI bind (authority = durable)
+$content = Build-RickHumanGateDispatchContent -Mode "PR_MERGE" `
+  -GateIdLocal $GateId -RunIdLocal $RunId -StageIdLocal $StageId `
+  -RoadmapItemLocal $RoadmapItem -RequestedActionLocal "MERGE_APPROVED_PR" `
+  -PrNumberLocal ([string]$PrNumber) -BranchLocal $Branch `
+  -BoundHeadLocal $BoundHead -CompleteDiffLocal $CompleteDiffSha256 `
+  -SupervisorVerdictLocal $SupervisorVerdict -SupervisorReviewIdLocal $SupervisorReviewId `
+  -AdvanceFromLocal "" -AdvanceToLocal ""
+$built = Build-RickHumanGateDispatchBody -ContentText $content -GateId $GateId
+$body = $built.body
+$approveCid = $built.approveCid
+$denyCid = $built.denyCid
+$detailsCid = $built.detailsCid
 
 Write-Output "DISCORD_POST_ALLOWED=YES"
 
@@ -1452,82 +2022,6 @@ Write-Output "PR_NUMBER=$PrNumber"
 Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
 Write-Output "ORCH_WEBHOOK_USED=NO"
-
-# Durable MESSAGE_ID attach (transport only - grants NO authority).
-# Fail closed for interaction readiness if attach cannot complete.
-function Resolve-RickGateStoreDir {
-  param([string]$Explicit, [string]$Hermes)
-  if ($Explicit -and (Test-Path -LiteralPath $Explicit)) { return $Explicit }
-  if ($env:RICK_DISCORD_HUMAN_GATE_DIR -and (Test-Path -LiteralPath $env:RICK_DISCORD_HUMAN_GATE_DIR)) {
-    return $env:RICK_DISCORD_HUMAN_GATE_DIR
-  }
-  $candidates = @(
-    (Join-Path $Hermes "rick-discord-human-gates"),
-    (Join-Path $PSScriptRoot "..\.hermes\development\slice-b-live-e2e-gates"),
-    (Join-Path $PSScriptRoot "..\.hermes\development\discord-human-gates")
-  )
-  foreach ($c in $candidates) {
-    if (Test-Path -LiteralPath $c) { return $c }
-  }
-  $fallback = Join-Path $Hermes "rick-discord-human-gates"
-  New-Item -ItemType Directory -Force -Path $fallback | Out-Null
-  return $fallback
-}
-
-function Attach-RickDiscordMessageId {
-  param(
-    [string]$StoreDir,
-    [string]$Id,
-    [string]$MessageId
-  )
-  $path = Join-Path $StoreDir ($Id + ".json")
-  if (-not (Test-Path -LiteralPath $path)) {
-    return @{ ok = $false; reason = "GATE_NOT_FOUND"; path = $path }
-  }
-  $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
-  if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
-  $gate = $raw | ConvertFrom-Json
-  if (-not $gate) { return @{ ok = $false; reason = "GATE_JSON_PARSE_FAIL"; path = $path } }
-  if ([string]$gate.status -ne "PENDING") {
-    return @{ ok = $false; reason = "GATE_NOT_PENDING"; path = $path; status = [string]$gate.status }
-  }
-  # WC-A04: inject discord_message_id into raw JSON without ConvertTo-Json roundtrip
-  # (PS5.1 ConvertTo-Json can unwrap nested single-element arrays and corrupt gate fields).
-  $escaped = ([string]$MessageId) -replace '\\', '\\' -replace '"', '\"'
-  $newRaw = $null
-  if ($raw -match '"discord_message_id"\s*:') {
-    $newRaw = [regex]::Replace(
-      $raw,
-      '"discord_message_id"\s*:\s*("[^"]*"|null)',
-      ('"discord_message_id": "' + $escaped + '"'),
-      1
-    )
-  } else {
-    $trim = $raw.TrimEnd()
-    if (-not $trim.EndsWith("}")) {
-      return @{ ok = $false; reason = "GATE_JSON_SHAPE_FAIL"; path = $path }
-    }
-    $inner = $trim.Substring(0, $trim.Length - 1).TrimEnd()
-    if ($inner.Length -gt 0 -and -not $inner.EndsWith(",") -and -not $inner.EndsWith("{") -and -not $inner.EndsWith("[")) {
-      $inner = $inner + ","
-    }
-    $newRaw = $inner + "`r`n  `"discord_message_id`": `"$escaped`"`r`n}`r`n"
-  }
-  $stamp = Get-Date -Format "yyyyMMddHHmmss"
-  $tmp = "$path.tmp.$PID.$stamp"
-  # WC residual class 9 PS5.1 BOM → Python: Set-Content -Encoding UTF8 writes BOM;
-  # use BOM-less UTF-8 so Python/utf-8 parsers accept the gate JSON.
-  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-  [System.IO.File]::WriteAllText($tmp, $newRaw, $utf8NoBom)
-  Move-Item -LiteralPath $tmp -Destination $path -Force
-  $verifyRaw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
-  if ($verifyRaw.Length -gt 0 -and [int][char]$verifyRaw[0] -eq 0xFEFF) { $verifyRaw = $verifyRaw.Substring(1) }
-  $verify = $verifyRaw | ConvertFrom-Json
-  if ([string]$verify.discord_message_id -ne [string]$MessageId) {
-    return @{ ok = $false; reason = "ATTACH_VERIFY_MISMATCH"; path = $path }
-  }
-  return @{ ok = $true; reason = "OK"; path = $path; message_id = $MessageId; gate_id = $Id }
-}
 
 # Attach ONLY to the pre-verified Hermes runtime store (same as Discord handler).
 $storeDir = $runtimeStoreDir

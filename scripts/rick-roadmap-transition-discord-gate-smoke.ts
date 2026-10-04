@@ -258,6 +258,22 @@ async function main(): Promise<void> {
   assert.notEqual(ALLOWED_GATED_ACTION_ROADMAP_ADVANCE, ALLOWED_GATED_ACTION_MERGE);
   pass("roadmap ADVANCE action distinct from MERGE_APPROVED_PR");
 
+  // 11) Windows live-dispatch packaging exposes ROADMAP_TRANSITION (transport repair)
+  const livePs1 = fs.readFileSync(
+    path.join(process.cwd(), "scripts/rick-discord-human-gate-live-dispatch.ps1"),
+    "utf8",
+  );
+  assert.match(livePs1, /ROADMAP_TRANSITION_DISPATCH_SUPPORTED=YES/);
+  assert.match(livePs1, /GATE_TYPE_AWARE_DISPATCH=YES/);
+  assert.match(livePs1, /Rick is ready to continue the roadmap/);
+  assert.equal(
+    /\[Parameter\([^\]]*Mandatory\s*=\s*\$true[^\]]*\)\][^\n]*\$PrNumber\b/i.test(
+      livePs1,
+    ),
+    false,
+  );
+  pass("Windows live-dispatch packages ROADMAP_TRANSITION (no mandatory PrNumber)");
+
   console.log("\n=== ALL ROADMAP-TRANSITION SMOKES PASSED ===");
 }
 
