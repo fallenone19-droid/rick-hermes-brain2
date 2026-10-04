@@ -5,21 +5,30 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 STAGE_ID=roadmap-transition-live-dispatch-packaging
 RUN_ID=rt-live-dispatch-packaging-repair-pr411
-UPDATED_AT=2026-10-04T00-23-00Z
+UPDATED_AT=2026-10-04T00-26-00Z
 OBJECTIVE=NARROW_ROADMAP_TRANSITION_LIVE_DISPATCH_PACKAGING_REPAIR
-CURRENT_STAGE=WAITING_SUPERVISOR
+CURRENT_STAGE=WAITING_HUMAN_MERGE_GATE
 ```
 
 # Current Status
 
 ```
-RESULT=ROADMAP_TRANSITION_LIVE_DISPATCH_PACKAGING_REPAIR_FROZEN
+RESULT=ROADMAP_TRANSITION_LIVE_DISPATCH_PACKAGING_REPAIR_SUPERVISOR_APPROVE
 ROOT_CAUSE=PR410 handler/controller supported ROADMAP_TRANSITION but Windows live-dispatch PS1 still required merge-only params (PrNumber/BoundHead/…)
 PR_NUMBER=411
 BRANCH=cursor/roadmap-transition-live-dispatch-4b54
 BASE_SHA=102556bad53f116c106680f7b64d083972edf7d3
-REMOTE_HEAD=PENDING_FINAL_TIP_AFTER_HANDOFF_COMMIT
-COMPLETE_DIFF_SHA256=PENDING_FINAL_FREEZE
+REMOTE_HEAD=bcb434b769bd5d5f5bba644cc3a005bb0a715015
+COMPLETE_DIFF_SHA256=9aa9b16f2f56c206fc3a40cf30839c9b8a5c3821305a51cfe3d2be690c08a990
+COMPLETE_DIFF_BYTES=108059
+COMPLETE_DIFF_LINES=2412
+COMPLETE_ARTIFACT=/opt/cursor/artifacts/PR411_ROADMAP_TRANSITION_LIVE_DISPATCH/COMPLETE.patch
+BASE64_ARTIFACT=/opt/cursor/artifacts/PR411_ROADMAP_TRANSITION_LIVE_DISPATCH/COMPLETE.b64
+SUPERVISOR_REVIEW_ID=sup_7925b1d66b6f09af
+SUPERVISOR_DECISION=APPROVE
+SUPERVISOR_BOUND_COMPLETE_DIFF_SHA256=9aa9b16f2f56c206fc3a40cf30839c9b8a5c3821305a51cfe3d2be690c08a990
+DECODE_IDENTITY=PASS
+REMOTE_HEAD_UNCHANGED_AFTER_FREEZE=YES
 EXISTING_TRANSITION_GATE_REUSABLE=YES
 GATE_ID=dhg_82d665f254cb57e9
 GATE_dhg_82d665f254cb57e9_MUTATED=NO
@@ -32,17 +41,19 @@ LIVE_AUTHORITY_EXECUTED=NO
 AUTHORITY_EXPANSION=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+NOTE=Working-tree handoff may be tip-ahead of committed docs for Supervisor IDs; MERGE bind uses REMOTE_HEAD+COMPLETE above (commit tip includes prior handoff docs). Prefer machine receipt for exact bind.
 ```
 
-# Exact Bind (pre-handoff repair tip — superseded after docs commit)
+# Exact Bind (MERGE gate mint)
 
 ```
-SUPERSEDED_REPAIR_TIP=1a2f1919befda7b5fd01a6c7607486a2492792bf
-SUPERSEDED_COMPLETE_SHA256=0022bb9190efc76b679d8d201d897827298ff5c82698f7c5e2ee99e93678fc74
-SUPERSEDED_COMPLETE_BYTES=102271
-SUPERSEDED_COMPLETE_LINES=2256
-STATUS=SUPERSEDED_BY_HANDOFF_COMMIT_THEN_REFREEZE
-REUSE_FORBIDDEN_FOR_MERGE_BIND=YES
+PR=411
+BASE=102556bad53f116c106680f7b64d083972edf7d3
+HEAD=bcb434b769bd5d5f5bba644cc3a005bb0a715015
+COMPLETE_DIFF_SHA256=9aa9b16f2f56c206fc3a40cf30839c9b8a5c3821305a51cfe3d2be690c08a990
+SUPERVISOR_REVIEW_ID=sup_7925b1d66b6f09af
+SUPERVISOR_VERDICT=APPROVE
+MACHINE_RECEIPT=/opt/cursor/artifacts/PR411_ROADMAP_TRANSITION_LIVE_DISPATCH/MACHINE_RECEIPT_POST_FREEZE.json
 ```
 
 # Changed Files
@@ -56,13 +67,44 @@ scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts
 rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ```
 
+# OpenAI Supervisor Review
+
+```
+SUPERVISOR_REVIEW_ID=sup_7925b1d66b6f09af
+SUPERVISOR_DECISION=APPROVE
+SUPERVISOR_BOUND_COMPLETE_DIFF_SHA256=9aa9b16f2f56c206fc3a40cf30839c9b8a5c3821305a51cfe3d2be690c08a990
+POST_SUPERVISOR_HEAD_UNCHANGED=YES
+POST_SUPERVISOR_REPO_MUTATION=NO
+MERGE_AUTHORIZED=NO
+```
+
+# Human Decision Gate
+
+```
+HUMAN_DECISION=WAITING_DISCORD_MERGE_APPROVED_PR
+DO_NOT_MERGE_VIA_ORIGIN_CLI=YES
+DO_NOT_MERGE_WITHOUT_DURABLE_DISCORD_GATE=YES
+```
+
+# Authorization Status
+
+```
+MERGE_AUTHORIZED=NO
+LIVE_AUTHORITY_EXECUTED=NO
+ROADMAP_ADVANCED=NO
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+AUTHORITY_EXPANSION=NO
+```
+
 # Tests
 
 ```
 TEST_RESULTS=PASS
-PR_MERGE_REGRESSION=PASS (rick-autonomous-roadmap-mvp-slice-b-smoke.ts TESTS_PASSED=84)
-ROADMAP_TRANSITION_DISPATCH_REGRESSION=PASS (rick-roadmap-transition-live-dispatch-packaging-smoke.ts + rick-roadmap-transition-discord-gate-smoke.ts)
-PACKAGING_REGRESSION=PASS (transport packaging smoke + twin identical + sync-hermes wired)
+PR_MERGE_REGRESSION=PASS (slice-b smoke TESTS_PASSED=84)
+ROADMAP_TRANSITION_DISPATCH_REGRESSION=PASS (focused packaging smoke + RT discord gate smoke)
+PACKAGING_REGRESSION=PASS (twins identical; sync-hermes wired; transport packaging smoke PASS)
+LOGS=/opt/cursor/artifacts/rt-live-dispatch-packaging-smoke.log,/opt/cursor/artifacts/rt-discord-gate-smoke.log,/opt/cursor/artifacts/slice-b-smoke.log,/opt/cursor/artifacts/packaging-smoke-rt-dispatch.log
 ```
 
 # Authority Walls
@@ -104,7 +146,7 @@ NOTE=Transport-only repair. Do not mint a replacement gate.
 # Next Exact Action
 
 ```
-NEXT_EXACT_ACTION=Finalize tip with this handoff → freeze COMPLETE → OpenAI Supervisor → WAITING_HUMAN Discord MERGE_APPROVED_PR for PR411. After merge: Windows sync+activate → REUSE dhg_82d665f254cb57e9 → dispatch ROADMAP_TRANSITION.
+NEXT_EXACT_ACTION=Mint Discord MERGE_APPROVED_PR gate for PR411 at HEAD=bcb434b COMPLETE=9aa9b16f… Supervisor=sup_7925b1d66b6f09af → Michael APPROVE → merge → Windows sync+activate → REUSE dhg_82d665f254cb57e9 → dispatch ROADMAP_TRANSITION (no PrNumber).
 HUMAN_ATTENTION_REQUIRED=YES
 ```
 
@@ -114,8 +156,11 @@ HUMAN_ATTENTION_REQUIRED=YES
 cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
 powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
-# Activate Discord CURRENT=YES at merged HEAD, then dispatch dhg_82d665f254cb57e9
-# with -GateType ROADMAP_TRANSITION (no PrNumber). Optional -AdvanceFrom/-AdvanceTo diagnostic only.
+# Activate Discord CURRENT=YES at merged HEAD, then dispatch dhg_82d665f254cb57e9:
+# powershell -ExecutionPolicy Bypass -File .\scripts\rick-discord-human-gate-live-dispatch.ps1 `
+#   -GateId dhg_82d665f254cb57e9 -RunId <run> -StageId <stage> `
+#   -GateType ROADMAP_TRANSITION -RequestedAction ADVANCE_ROADMAP `
+#   -AdvanceFrom PHASE_9_OPPORTUNITY_ENGINE -AdvanceTo CONTROL_CENTER_ROADMAP_10_SLICE_2
 ```
 
 # Final Closeout
