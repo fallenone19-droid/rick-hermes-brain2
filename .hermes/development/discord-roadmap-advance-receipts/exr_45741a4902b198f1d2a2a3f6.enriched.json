@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "roadmap_advance_receipt_enriched_v1",
+  "execution_receipt_id": "exr_45741a4902b198f1d2a2a3f6",
+  "gate_id": "dhg_82d665f254cb57e9",
+  "discord_message_id": "1557025455821815989",
+  "approved_by": "710274017864712283",
+  "advance_from": "PHASE_9_OPPORTUNITY_ENGINE",
+  "advance_to": "CONTROL_CENTER_ROADMAP_10_SLICE_2",
+  "executed_at": "2026-10-06T13:45:53.090Z",
+  "prior_roadmap_state": "PHASE_9_OPPORTUNITY_ENGINE",
+  "new_roadmap_state": "CONTROL_CENTER_ROADMAP_10_SLICE_2",
+  "controller_resumed": true,
+  "merge_authorized": false,
+  "business_operations_gate": "CLOSED",
+  "live_authority_decision_d": "NOT_AUTHORIZED",
+  "authority_expansion": "NO",
+  "no_spend": true,
+  "no_publish": true,
+  "hourly_unattended_polling": "OFF",
+  "pr407_merged": false,
+  "slice_2_started": true,
+  "roadmap_position": {
+    "schemaVersion": 1,
+    "kind": "roadmap_position_v1",
+    "current_roadmap_item": "CONTROL_CENTER_ROADMAP_10_SLICE_2",
+    "previous_roadmap_item": "PHASE_9_OPPORTUNITY_ENGINE",
+    "advanced_at": "2026-10-06T13:45:53.091Z",
+    "gate_id": "dhg_82d665f254cb57e9",
+    "execution_receipt_id": "exr_45741a4902b198f1d2a2a3f6",
+    "walls": {
+      "businessOperationsGate": "CLOSED",
+      "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+      "authorityExpansion": "NO",
+      "hourlyUnattendedPolling": "OFF"
+    }
+  },
+  "library_receipt_path": "/workspace/.hermes/development/discord-roadmap-advance-receipts/exr_45741a4902b198f1d2a2a3f6.json"
+}

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "kind": "owner_priority_v1",
-  "current_priority": "AUTONOMOUS_ROADMAP_EXECUTION_MVP_PLUS_DISCORD_HUMAN_GATE",
-  "stage_id": "autonomous-roadmap-execution-mvp-discord-human-gate",
+  "current_priority": "CONTROL_CENTER_ROADMAP_10_SLICE_2",
+  "stage_id": "control-center-roadmap-10-slice-2",
   "status": "CHANNEL_VERIFIED_TRANSPORT_PACKAGING_FIX_IN_PROGRESS",
   "night_shift_history": "PRESERVED",
   "active_phase_blind_overwrite": "NO",
@@ -14,10 +14,10 @@
   "business_operations_gate": "CLOSED",
   "live_authority_decision_d": "NOT_AUTHORIZED",
   "hourly_unattended_polling": "OFF",
-  "slice_2_started": false,
+  "slice_2_started": true,
   "roadmap_11_started": false,
-  "updated_at": "2026-10-01T13:40:00.000Z",
+  "updated_at": "2026-10-06T13:45:53.091Z",
   "human_gate_channel_candidate_id": "1555002829209600060",
   "human_gate_channel_verify_blocker": "TRANSPORT_PROOF_PENDING_DISCORD_CURRENT_AND_PACKAGING_MERGE",
-  "human_gate_status_note": "Windows Hermes name\u2192ID verify PASS retained; transport blocked until packaging fix merges, Windows resync, fresh Discord CURRENT at d66b0b6+, then transport proof"
+  "human_gate_status_note": "Windows Hermes name→ID verify PASS retained; transport blocked until packaging fix merges, Windows resync, fresh Discord CURRENT at d66b0b6+, then transport proof"
 }

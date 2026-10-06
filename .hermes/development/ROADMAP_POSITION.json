@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "roadmap_position_v1",
+  "current_roadmap_item": "CONTROL_CENTER_ROADMAP_10_SLICE_2",
+  "previous_roadmap_item": "PHASE_9_OPPORTUNITY_ENGINE",
+  "advanced_at": "2026-10-06T13:45:53.091Z",
+  "gate_id": "dhg_82d665f254cb57e9",
+  "execution_receipt_id": "exr_45741a4902b198f1d2a2a3f6",
+  "walls": {
+    "businessOperationsGate": "CLOSED",
+    "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+    "authorityExpansion": "NO",
+    "hourlyUnattendedPolling": "OFF"
+  }
+}
