@@ -200,6 +200,13 @@ async function main(): Promise<void> {
   assertContains(ps1, "MERGE_AUTHORIZED=NO", "MERGE_AUTHORIZED=NO");
   assertContains(ps1, "LIVE_AUTHORITY_EXECUTED=NO", "LIVE_AUTHORITY_EXECUTED=NO");
   assertNotMandatoryMergeParams(ps1);
+  // PS5.1: bare `void $x` aborts Windows runtime (live failure after PR411).
+  assert.equal(/\bvoid\s+\$contentJson\b/.test(ps1), false);
+  assert.equal(/\bvoid\s+\$componentsJson\b/.test(ps1), false);
+  assert.equal(
+    ps1.split(/\r?\n/).filter((l) => /^\s*void(\s|\(|$)/.test(l.replace(/#.*$/, ""))).length,
+    0,
+  );
   pass("2/18 params optional + AdvanceFrom/To + markers (no PrNumber prompt)");
 
   // PR_MERGE path retained

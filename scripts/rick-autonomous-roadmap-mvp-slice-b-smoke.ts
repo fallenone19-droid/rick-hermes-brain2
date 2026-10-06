@@ -1420,6 +1420,9 @@ async function main(): Promise<void> {
     ),
     false,
   );
+  // PS5.1 regression: bare `void $x` is not a cmdlet and aborts Windows runtime
+  assert.equal(/\bvoid\s+\$contentJson\b/.test(liveRaw), false);
+  assert.equal(/\bvoid\s+\$componentsJson\b/.test(liveRaw), false);
   pass("Windows live-dispatch gate-type-aware (ROADMAP_TRANSITION + PR_MERGE)");
 
   // --- MESSAGE_ID auto-attach (Windows live-dispatch) ---
