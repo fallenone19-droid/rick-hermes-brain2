@@ -1146,6 +1146,94 @@ export function listUserThreads(
 }
 
 /**
+ * Roadmap #10 Slice-2 (first increment): open a USER thread read-only.
+ * ARCHIVED or ACTIVE may be viewed; never mutates active pointer; never
+ * reactivates archived; never grants write. Search/FTS/memory stay out of scope.
+ *
+ * @param {string} threadId
+ * @param {object} [tenantOpts]
+ * @param {{ limit?: number }} [opts]
+ * @returns {{
+ *   thread: object,
+ *   messages: object[],
+ *   readOnly: true,
+ *   archivedBanner: boolean,
+ *   activePointerUnchanged: true,
+ *   writable: false,
+ *   walls: typeof CHAT_THREAD_WALLS,
+ * }}
+ */
+export function openUserThreadReadOnly(threadId, tenantOpts = {}, opts = {}) {
+  ensureSchema();
+  if (typeof threadId !== "string" || !threadId) {
+    const err = new Error(CHAT_THREAD_NOT_FOUND);
+    err.code = CHAT_THREAD_NOT_FOUND;
+    err.errorCode = CHAT_THREAD_NOT_FOUND;
+    throw err;
+  }
+  const callerBind = resolveCallerTenantBindKey(tenantOpts);
+  const activeBefore = getActiveUserPointer(callerBind)?.thread_id || null;
+  const thread = getChatThreadById(threadId);
+  if (!thread) {
+    const err = new Error(CHAT_THREAD_NOT_FOUND);
+    err.code = CHAT_THREAD_NOT_FOUND;
+    err.errorCode = CHAT_THREAD_NOT_FOUND;
+    throw err;
+  }
+  if (String(thread.thread_kind) !== THREAD_KIND_USER) {
+    const err = new Error(CHAT_THREAD_NOT_USER);
+    err.code = CHAT_THREAD_NOT_USER;
+    err.errorCode = CHAT_THREAD_NOT_USER;
+    throw err;
+  }
+  assertThreadTenantMatch(thread, callerBind);
+
+  const lim = Math.max(1, Math.min(Number(opts.limit) || 200, 500));
+  const newestFirst = getDbInternal()
+    .prepare(
+      `SELECT message_id, thread_id, role, content, created_at
+       FROM chat_messages
+       WHERE thread_id = ?
+       ORDER BY created_at DESC, message_id DESC
+       LIMIT ?`,
+    )
+    .all(thread.thread_id, lim);
+  const messages = newestFirst.slice().reverse().map((m) => ({
+    messageId: m.message_id,
+    threadId: m.thread_id,
+    role: m.role,
+    content: m.content,
+    createdAt: m.created_at,
+  }));
+
+  const activeAfter = getActiveUserPointer(callerBind)?.thread_id || null;
+  if (activeBefore !== activeAfter) {
+    const err = new Error("CHAT_THREAD_ACTIVE_POINTER_MUTATED");
+    err.code = "CHAT_THREAD_ACTIVE_POINTER_MUTATED";
+    throw err;
+  }
+
+  const archived = String(thread.status) === THREAD_STATUS_ARCHIVED;
+  return {
+    thread: {
+      threadId: thread.thread_id,
+      status: thread.status,
+      threadKind: thread.thread_kind,
+      title: deriveTitle(thread.thread_id, thread.title),
+      archivedAt: thread.archived_at,
+      archivedReason: thread.archived_reason,
+      messageCount: countThreadMessages(thread.thread_id),
+    },
+    messages,
+    readOnly: true,
+    archivedBanner: archived,
+    activePointerUnchanged: true,
+    writable: false,
+    walls: CHAT_THREAD_WALLS,
+  };
+}
+
+/**
  * Serialize thread for API/UI (no secrets).
  * @param {object} row listUserThreads item or DB row
  */

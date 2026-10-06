@@ -185,8 +185,9 @@ export function chatWithRickPageHtml(opts = {}) {
     const badge = writable
       ? `<span class="badge ok">ACTIVE</span>`
       : `<span class="badge">ARCHIVED · read-only</span>`;
-    // Slice-1: archived listed but not writable; full open/search is Slice-2.
-    return `<li class="${cls}" data-thread-id="${escapeHtml(s.threadId)}" data-status="${status}" data-writable="${writable ? "1" : "0"}">
+    // Slice-2: open via GET /api/chat/threads/:id (read-only; no active-pointer mutation).
+    // Search/FTS/memory remain out of scope. Never mark archived writable.
+    return `<li class="${cls}" data-thread-id="${escapeHtml(s.threadId)}" data-status="${status}" data-writable="${writable ? "1" : "0"}" data-rick-chat-open-thread="1" role="button" tabindex="0" aria-label="Open ${title}">
       <div class="chat-session-title">${title}</div>
       ${snippet ? `<div class="note chat-session-snippet">${snippet}</div>` : ""}
       <div class="chat-session-meta">${badge}</div>
@@ -266,7 +267,14 @@ export function chatWithRickPageHtml(opts = {}) {
       </section>
     </aside>
     <div class="chat-layout">
-      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" data-active-thread-id="${escapeHtml(activeThreadId || "")}" tabindex="-1">${bubbles}</div>
+      <div
+        class="chat-view-banner banner"
+        id="chat-view-banner"
+        hidden
+        role="status"
+        data-rick-chat-view-banner="1"
+      ></div>
+      <div class="chat-thread" id="chat-thread" data-rick-chat-thread="1" data-active-thread-id="${escapeHtml(activeThreadId || "")}" data-viewing-thread-id="" tabindex="-1">${bubbles}</div>
       <div
         class="chat-working"
         id="chat-working"
@@ -287,6 +295,7 @@ export function chatWithRickPageHtml(opts = {}) {
         data-rick-chat-endpoint="/api/chat"
         data-rick-chat-session-open="/api/chat/session-open"
         data-rick-chat-new="/api/chat/new"
+        data-rick-chat-threads="/api/chat/threads"
         data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
       >
         <input type="hidden" name="csrf" id="rick-chat-csrf" value="${escapeHtml(csrf)}"/>

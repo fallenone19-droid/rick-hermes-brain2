@@ -161,6 +161,7 @@ import {
 import {
   performNewChat,
   listUserThreads,
+  openUserThreadReadOnly,
   resolveActiveUserThread,
   resolveCallerTenantBindKey,
   chatTenantIsolationMode,
@@ -169,6 +170,8 @@ import {
   CHAT_THREAD_TENANT_MISMATCH,
   CHAT_THREAD_ARCHIVED_READONLY,
   CHAT_THREAD_OPS_PROTECTED,
+  CHAT_THREAD_NOT_FOUND,
+  CHAT_THREAD_NOT_USER,
   CHAT_IDENTITY_TYPE_INVALID,
 } from "./lib/chat-threads.js";
 import { createManagedTask, transitionTask } from "./lib/task-mgmt.js";
@@ -1318,6 +1321,55 @@ const server = http.createServer(async (req, res) => {
       tenantScoped: true,
       // never include cross-tenant task/receipt lists here
     });
+    return;
+  }
+
+  // Roadmap #10 Slice-2 — open USER thread read-only (no active-pointer mutation).
+  if (method === "GET" && p.startsWith("/api/chat/threads/")) {
+    if (!attachC5Api(req, res)) return;
+    const rawId = decodeURIComponent(
+      p.slice("/api/chat/threads/".length).split("/")[0] || "",
+    );
+    if (!rawId) {
+      send(res, 404, { ok: false, error: CHAT_THREAD_NOT_FOUND });
+      return;
+    }
+    try {
+      const opened = openUserThreadReadOnly(rawId, {
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      writeAudit({
+        actor: "michael",
+        action: "CHAT_THREAD_OPENED",
+        target: opened.thread.threadId,
+        detail: `readonly=${opened.readOnly}|archived=${opened.archivedBanner}|msgs=${opened.messages.length}`,
+        ip: clientIp(req),
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      send(res, 200, {
+        ok: true,
+        ...opened,
+        grantsSensitiveAuthority: false,
+        stage2aExecuted: false,
+        fabricated: false,
+      });
+    } catch (e) {
+      const code = e?.code || e?.errorCode || e?.message;
+      const status =
+        code === CHAT_THREAD_NOT_FOUND || code === CHAT_THREAD_NOT_USER
+          ? 404
+          : code === CHAT_THREAD_TENANT_MISMATCH
+            ? 403
+            : 400;
+      send(res, status, {
+        ok: false,
+        error: code || "CHAT_THREAD_OPEN_FAILED",
+        readOnly: true,
+        writable: false,
+      });
+    }
     return;
   }
 

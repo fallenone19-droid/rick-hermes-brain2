@@ -9,6 +9,10 @@
  *
  * Session-open Stage 1 READ-ONLY probes: once-fire POST /api/chat/session-open
  * (sessionStorage + server cooldown). Not tied to poll/render/message send.
+ *
+ * Roadmap #10 Slice-2: Sessions rail opens USER threads via GET
+ * /api/chat/threads/:id (read-only). Never mutates active pointer / expectedThreadId.
+ * Search/FTS/memory stay out of scope.
  */
 (function () {
   const form = document.getElementById("rick-chat-form");
@@ -19,6 +23,7 @@
   const working = document.getElementById("chat-working");
   const workingText = document.getElementById("chat-working-text");
   const composerStatus = document.getElementById("chat-composer-status");
+  const viewBanner = document.getElementById("chat-view-banner");
 
   if (!form || !thread || !input || !csrfInput) return;
   if (form.getAttribute("data-rick-chat-async") !== "1") return;
@@ -29,8 +34,11 @@
     "/api/chat/session-open";
   const newChatEndpoint =
     form.getAttribute("data-rick-chat-new") || "/api/chat/new";
+  const threadsEndpoint =
+    form.getAttribute("data-rick-chat-threads") || "/api/chat/threads";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
   let newChatInFlight = false;
+  let openThreadInFlight = false;
   const Life =
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
@@ -1501,5 +1509,182 @@
       ev.preventDefault();
       runNewChat();
     });
+  }
+
+  /**
+   * Slice-2 — open a USER thread read-only in the transcript pane.
+   * NEVER mutates data-active-thread-id or expectedThreadId (write target stays).
+   */
+  function setReadonlyComposer(on, label) {
+    form.classList.toggle("is-readonly-view", !!on);
+    if (on) {
+      input.disabled = true;
+      if (sendBtn) sendBtn.disabled = true;
+      if (composerStatus) {
+        composerStatus.hidden = false;
+        composerStatus.textContent =
+          label || "Viewing archived chat — send disabled (active write target unchanged)";
+      }
+    } else if (!inFlight) {
+      input.disabled = false;
+      if (sendBtn) sendBtn.disabled = false;
+      if (composerStatus && !newChatInFlight) {
+        composerStatus.hidden = true;
+        composerStatus.textContent = "";
+      }
+    }
+  }
+
+  function setViewBanner(text) {
+    if (!viewBanner) return;
+    if (!text) {
+      viewBanner.hidden = true;
+      viewBanner.textContent = "";
+      return;
+    }
+    viewBanner.hidden = false;
+    viewBanner.textContent = text;
+  }
+
+  function markSessionSelected(threadId) {
+    const items = document.querySelectorAll("[data-rick-chat-open-thread]");
+    for (let i = 0; i < items.length; i++) {
+      const id = items[i].getAttribute("data-thread-id") || "";
+      items[i].classList.toggle("is-selected", id === threadId);
+    }
+  }
+
+  function renderOpenedThread(payload) {
+    const t = payload && payload.thread ? payload.thread : null;
+    const msgs = payload && Array.isArray(payload.messages) ? payload.messages : [];
+    if (!t || !t.threadId) return false;
+
+    // Viewing id is separate from write-target active id.
+    thread.setAttribute("data-viewing-thread-id", t.threadId);
+    // Do NOT mutate data-active-thread-id or expectedThreadId.
+
+    while (thread.firstChild) thread.removeChild(thread.firstChild);
+    if (!msgs.length) {
+      const hint = document.createElement("div");
+      hint.className = "chat-bubble hint";
+      hint.setAttribute("data-chat-hint", "1");
+      hint.textContent = "No messages in this conversation.";
+      thread.appendChild(hint);
+    } else {
+      for (let i = 0; i < msgs.length; i++) {
+        const m = msgs[i];
+        appendBubble({
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.content || "",
+          messageId: m.messageId || "",
+          createdAt: m.createdAt || "",
+        });
+      }
+    }
+    scrollThreadToLatest(true);
+
+    const archived = !!payload.archivedBanner || t.status === "ARCHIVED";
+    const writableView =
+      payload.writable === true &&
+      t.threadId === currentActiveThreadId() &&
+      !archived;
+    if (archived) {
+      setViewBanner(
+        "ARCHIVED · read-only — browsing history does not change the active chat or reactivate this thread.",
+      );
+      setReadonlyComposer(true);
+    } else if (!writableView) {
+      setViewBanner("Read-only view — active write target unchanged.");
+      setReadonlyComposer(true);
+    } else {
+      setViewBanner("");
+      setReadonlyComposer(false);
+    }
+    markSessionSelected(t.threadId);
+    return true;
+  }
+
+  function openThreadReadOnly(threadId) {
+    if (!threadId || openThreadInFlight) return;
+    openThreadInFlight = true;
+    const url =
+      threadsEndpoint.replace(/\/$/, "") +
+      "/" +
+      encodeURIComponent(threadId);
+    fetch(url, {
+      method: "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then(function (res) {
+        return res.json().then(function (data) {
+          return { res: res, data: data };
+        });
+      })
+      .then(function (pack) {
+        const data = pack.data;
+        if (!pack.res.ok || !data || data.ok !== true) {
+          appendBubble({
+            role: "assistant",
+            content:
+              (data && (data.error || data.errorCode)) ||
+              "Could not open conversation (read-only).",
+            error: true,
+          });
+          return;
+        }
+        // Prove server contract: never grant write / never claim pointer move.
+        if (data.writable === true && data.archivedBanner === true) {
+          appendBubble({
+            role: "assistant",
+            content:
+              "Server returned inconsistent archived+writable open — refusing UI write path.",
+            error: true,
+          });
+          return;
+        }
+        if (data.activePointerUnchanged !== true || data.readOnly !== true) {
+          appendBubble({
+            role: "assistant",
+            content:
+              "Open response missing read-only / pointer-unchanged proof — refusing.",
+            error: true,
+          });
+          return;
+        }
+        renderOpenedThread(data);
+      })
+      .catch(function () {
+        appendBubble({
+          role: "assistant",
+          content: "Network error opening conversation (read-only).",
+          error: true,
+        });
+      })
+      .finally(function () {
+        openThreadInFlight = false;
+      });
+  }
+
+  function onSessionActivate(ev) {
+    const item = ev.target && ev.target.closest
+      ? ev.target.closest("[data-rick-chat-open-thread]")
+      : null;
+    if (!item) return;
+    const tid = item.getAttribute("data-thread-id") || "";
+    if (!tid) return;
+    if (ev.type === "keydown") {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+    } else {
+      ev.preventDefault();
+    }
+    openThreadReadOnly(tid);
+  }
+
+  const sessionsRoot = document.querySelector("[data-rick-chat-sessions]");
+  if (sessionsRoot) {
+    sessionsRoot.addEventListener("click", onSessionActivate);
+    sessionsRoot.addEventListener("keydown", onSessionActivate);
   }
 })();
