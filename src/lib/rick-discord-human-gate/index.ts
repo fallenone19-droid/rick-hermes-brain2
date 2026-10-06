@@ -229,6 +229,20 @@ export {
 } from "./controller-reconcile";
 
 export {
+  armForegroundDeadlineWake,
+  cancelForegroundDeadlineArm,
+  fireOverdueDeadlineArms,
+  acknowledgeFiredDeadlineArms,
+  listDeadlineArms,
+  listDeadlineArmDirs,
+  DEADLINE_ARM_SCHEMA,
+  DEADLINE_ARMS_DIRNAME,
+  RUNTIME_DEADLINE_ARMS_DIRNAME,
+  type ControllerDeadlineArm,
+  type DeadlineArmStatus,
+} from "./deadline-arm";
+
+export {
   buildHumanGateObservability,
   handoffControllerResumedIsNotAuthority,
   type HumanGateObservability,

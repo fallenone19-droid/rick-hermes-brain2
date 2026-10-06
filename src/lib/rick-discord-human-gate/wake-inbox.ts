@@ -93,6 +93,10 @@ export function listWakeInboxDirs(): string[] {
   const dirs: string[] = [];
   if (process.env.RICK_CONTROLLER_WAKE_INBOX) {
     dirs.push(path.resolve(process.env.RICK_CONTROLLER_WAKE_INBOX));
+    // Tests / one-shot runners may isolate to a single inbox root.
+    if (process.env.RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE === "1") {
+      return dirs;
+    }
   }
   dirs.push(defaultDevInbox());
   const runtime = hermesRuntimeInbox();

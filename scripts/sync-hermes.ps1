@@ -653,6 +653,49 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    liveDispatchPath = $liveDispatchDest"
   $script:DiscordHumanGateLiveDispatchInstalledPath = $liveDispatchDest
 
+  # Event-driven controller wake consumer (APPROVE → tick; deadline → tick).
+  # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
+  # HOURLY_UNATTENDED_POLLING remains OFF. Wake trigger is NOT authority.
+  $wakeOnceDest = Join-Path $dstScripts "rick-controller-wake-once.ps1"
+  $wakeOnceCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-controller-wake-once.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-controller-wake-once.ps1")
+  )
+  $wakeOnceSrc = $null
+  foreach ($cand in $wakeOnceCandidates) {
+    if (Test-Path -LiteralPath $cand) {
+      $wakeOnceSrc = $cand
+      break
+    }
+  }
+  if (-not $wakeOnceSrc) {
+    Write-RickBlocked -Reason "CONTROLLER_WAKE_ONCE_PACKAGING_MISSING" -Detail "rick-controller-wake-once.ps1 absent from staging (scripts/ and control-center/lib/). EVENT_WAKE_CONSUMER_REQUIRED = YES"
+  }
+  if (-not (Test-SameRickPath -Left $wakeOnceSrc -Right $wakeOnceDest)) {
+    Copy-Item -LiteralPath $wakeOnceSrc -Destination $wakeOnceDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $wakeOnceDest)) {
+    Write-RickBlocked -Reason "CONTROLLER_WAKE_ONCE_INSTALL_FAILED" -Detail ("missing after copy: " + $wakeOnceDest)
+  }
+  $wakeOnceRaw = Get-Content -LiteralPath $wakeOnceDest -Raw -ErrorAction Stop
+  if ($wakeOnceRaw -notmatch 'CONTROLLER_WAKE_CONSUMER = YES' -or $wakeOnceRaw -notmatch 'HOURLY_UNATTENDED_POLLING = OFF' -or $wakeOnceRaw -notmatch 'WAKE_TRIGGER_IS_NOT_AUTHORITY = YES' -or $wakeOnceRaw -notmatch 'SLEEP_600_FORBIDDEN = YES') {
+    Write-RickBlocked -Reason "CONTROLLER_WAKE_ONCE_INSTALL_INVALID" -Detail $wakeOnceDest
+  }
+  # Also mirror next to Hermes home for handler discovery
+  $hermesWakeDest = Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-controller-wake-once.ps1"
+  $hermesWakeDir = Split-Path -Parent $hermesWakeDest
+  New-Item -ItemType Directory -Force -Path $hermesWakeDir | Out-Null
+  Copy-Item -LiteralPath $wakeOnceDest -Destination $hermesWakeDest -Force
+  Write-Host "==> Synced scripts\rick-controller-wake-once.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_CONTROLLER_WAKE_ONCE_INSTALLED = YES"
+  Write-Host "    CONTROLLER_WAKE_CONSUMER = YES"
+  Write-Host "    CONTROLLER_WAKE_CONSUMER_MODEL = EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
+  Write-Host "    HOURLY_UNATTENDED_POLLING = OFF"
+  Write-Host "    wakeOnceSource = $wakeOnceSrc"
+  Write-Host "    wakeOncePath = $wakeOnceDest"
+  Write-Host "    hermesWakePath = $hermesWakeDest"
+  $script:ControllerWakeOnceInstalledPath = $wakeOnceDest
+
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return $true

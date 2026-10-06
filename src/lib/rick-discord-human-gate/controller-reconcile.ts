@@ -8,7 +8,7 @@ import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { DEV_ROOT } from "@/lib/rick-dev-orchestrator/persistence";
 import {
-  CONTROLLER_STATE_PATH,
+  resolveControllerStatePath,
   loadControllerState,
   saveControllerState,
   type ControllerPersistedState,
@@ -131,7 +131,7 @@ export async function reconcileAutonomousControllerState(opts?: {
     schemaVersion: 1,
     kind: "controller_reconcile_receipt_v1",
     receipt_id: receiptId,
-    CONTROLLER_STATE_PATH,
+    CONTROLLER_STATE_PATH: resolveControllerStatePath(),
     before_phase: before.phase,
     after_phase: after.phase,
     changed,

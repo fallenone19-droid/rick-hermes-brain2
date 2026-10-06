@@ -1,24 +1,127 @@
 #!/usr/bin/env npx tsx
 /**
- * CLI for continuous autonomous controller status / advance.
+ * CLI for continuous autonomous controller.
+ * Event-driven wake consumer entrypoints: park-continue | reconcile
+ * HOURLY_UNATTENDED_POLLING remains OFF — this is on-demand / event-driven only.
  */
 import {
   loadControllerState,
   advanceAfterPass,
+  tickHumanGateParkContinue,
+  resolveControllerStatePath,
 } from "../src/lib/rick-development-supervisor/continuous-controller";
 import { createDiscordNotifier } from "../src/lib/rick-dev-orchestrator/discord-notifier";
 import { selectNextCanonicalStage } from "../src/lib/rick-development-supervisor/next-stage";
+import { reconcileAutonomousControllerState } from "../src/lib/rick-discord-human-gate/controller-reconcile";
+import { snapshotHumanGateScheduler } from "../src/lib/rick-discord-human-gate/park-continue-scheduler";
+import { listPendingWakeEvents } from "../src/lib/rick-discord-human-gate/wake-inbox";
+import { fireOverdueDeadlineArms } from "../src/lib/rick-discord-human-gate/deadline-arm";
+import { buildHumanGateObservability } from "../src/lib/rick-discord-human-gate/observability";
+
+const WAKE_CONSUMER_MODEL =
+  "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE" as const;
+
+async function runParkContinue(opts: {
+  reason?: string;
+  gateId?: string;
+  reconcileFirst?: boolean;
+}): Promise<void> {
+  process.env.RICK_CONTROLLER_WAKE_CONSUMER_ACTIVE = "1";
+  process.env.RICK_CONTROLLER_WAKE_CONSUMER_INSTALLED = "1";
+  const started = new Date().toISOString();
+  if (opts.reconcileFirst !== false) {
+    await reconcileAutonomousControllerState();
+  }
+  await fireOverdueDeadlineArms();
+
+  const state = await loadControllerState();
+  const snap = await snapshotHumanGateScheduler();
+  const pendingBefore = await listPendingWakeEvents();
+
+  // Candidates: approved-resume tasks + any ledger rows as soft hints.
+  // Exact roadmap selection remains separate; this tick drains wake/park.
+  const candidates = snap.ledger.tasks.map((t) => ({
+    task_id: t.task_id,
+    stage_id: t.stage_id,
+    run_id: t.run_id,
+    owner_priority: t.kind === "APPROVED_PENDING_RESUME" ? -1_000_000 : 100,
+    depends_on: [] as string[],
+    safe_eligible: true,
+  }));
+
+  const tick = await tickHumanGateParkContinue({
+    candidates,
+    boundedUnitCompleted: true,
+  });
+
+  const pendingAfter = await listPendingWakeEvents();
+  const obs = await buildHumanGateObservability({
+    lastWakeProcessed: tick.wakes_processed[0] || null,
+    nextEligibleHint:
+      tick.selection && tick.selection.ok
+        ? tick.selection.selected.task_id
+        : null,
+    noEligibleReason:
+      tick.next_action === "NO_ELIGIBLE_INDEPENDENT_WORK" ? tick.detail : null,
+  });
+
+  const result = {
+    ok: tick.ok,
+    mode: "park-continue",
+    CONTROLLER_WAKE_CONSUMER_ACTIVE: "YES",
+    CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,
+    CONTROLLER_PROCESS_ACTIVE: "YES",
+    HOURLY_UNATTENDED_POLLING: "OFF",
+    WAKE_TRIGGER_IS_NOT_AUTHORITY: "YES",
+    wake_reason: opts.reason || null,
+    gate_id: opts.gateId || null,
+    started_at: started,
+    finished_at: new Date().toISOString(),
+    controller_state_path: resolveControllerStatePath(),
+    prior_phase: state.phase,
+    tick,
+    pending_wakes_before: pendingBefore.map((p) => p.event.event_id),
+    pending_wakes_after: pendingAfter.map((p) => p.event.event_id),
+    observability: obs,
+  };
+  console.log(JSON.stringify(result, null, 2));
+}
+
+async function runReconcile(): Promise<void> {
+  const deadline = await fireOverdueDeadlineArms();
+  const reconcile = await reconcileAutonomousControllerState();
+  // Drain wakes after reconcile so startup recovery processes APPROVED offline.
+  await runParkContinue({ reason: "STARTUP_RECONCILE", reconcileFirst: false });
+  console.error(
+    JSON.stringify({
+      reconcile_changed: reconcile.changed,
+      reconcile_reason: reconcile.reason,
+      deadline_fired: deadline.fired.map((a) => a.arm_id),
+      CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,
+    }),
+  );
+}
 
 async function main() {
   const cmd = process.argv[2] || "status";
   if (cmd === "status") {
     const state = await loadControllerState();
     const selection = await selectNextCanonicalStage({});
+    const pending = await listPendingWakeEvents();
+    const snap = await snapshotHumanGateScheduler();
     console.log(
       JSON.stringify(
         {
           controller: state,
           selection,
+          CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,
+          CONTROLLER_WAKE_CONSUMER_ACTIVE: "YES",
+          HOURLY_UNATTENDED_POLLING: "OFF",
+          pending_wake_count: pending.length,
+          approved_pending_resume: snap.approved_pending_resume.length,
+          parked_awaiting_human: snap.parked_awaiting_human.length,
+          waiting_human_foreground: snap.waiting_human_foreground.length,
+          controller_state_path: resolveControllerStatePath(),
         },
         null,
         2,
@@ -40,7 +143,24 @@ async function main() {
     console.log(JSON.stringify(result, null, 2));
     return;
   }
-  console.error("usage: status | advance [stageId]");
+  if (cmd === "park-continue") {
+    const reasonIdx = process.argv.indexOf("--reason");
+    const gateIdx = process.argv.indexOf("--gate-id");
+    await runParkContinue({
+      reason:
+        reasonIdx >= 0 ? process.argv[reasonIdx + 1] : "CONTROLLER_WAKE_REQUESTED",
+      gateId: gateIdx >= 0 ? process.argv[gateIdx + 1] : undefined,
+      reconcileFirst: true,
+    });
+    return;
+  }
+  if (cmd === "reconcile") {
+    await runReconcile();
+    return;
+  }
+  console.error(
+    "usage: status | advance [stageId] | park-continue [--reason R] [--gate-id G] | reconcile",
+  );
   process.exit(1);
 }
 

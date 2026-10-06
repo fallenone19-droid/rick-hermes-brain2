@@ -220,6 +220,7 @@
     "smoke:autonomous-roadmap-mvp-discord-human-gate": "npx tsx scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
     "smoke:autonomous-roadmap-mvp-slice-b": "npx tsx scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts",
     "smoke:human-gate-park-continue": "npx tsx scripts/rick-human-gate-park-continue-smoke.ts",
+    "smoke:controller-event-wake-consumer": "npx tsx scripts/rick-controller-event-wake-consumer-smoke.ts",
     "smoke:roadmap-transition-discord-gate": "npx tsx scripts/rick-roadmap-transition-discord-gate-smoke.ts",
     "register:autonomous-roadmap-mvp-slice-a": "npx tsx scripts/rick-register-autonomous-roadmap-mvp-slice-a.ts",
     "smoke:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-smoke.ts",
