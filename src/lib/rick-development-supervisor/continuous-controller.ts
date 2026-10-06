@@ -238,13 +238,174 @@ export async function notifyRoadmapExhausted(opts: {
   };
 }
 
+/**
+ * Task-local human wait — preferred over interruptForHuman when a durable
+ * Discord gate exists. Does NOT globally freeze the controller.
+ */
+export async function beginTaskLocalHumanGateWait(opts: {
+  stageId: string | null;
+  taskId: string;
+  runId: string | null;
+  gateId: string;
+  detail: string;
+  dispatchedAt?: string;
+  notifier?: DiscordNotifier;
+}): Promise<{
+  ok: true;
+  task_id: string;
+  gate_id: string;
+  phase: ControllerPhase;
+  global_stop: false;
+}> {
+  const { armForegroundHumanGateWait } = await import(
+    "@/lib/rick-discord-human-gate/park-continue-scheduler"
+  );
+  await armForegroundHumanGateWait({
+    task_id: opts.taskId,
+    stage_id: opts.stageId,
+    run_id: opts.runId,
+    gate_id: opts.gateId,
+    reason: opts.detail,
+    dispatched_at: opts.dispatchedAt,
+  });
+  const state = await loadControllerState();
+  // Keep controller able to SELECT_NEXT / continue eligible work.
+  if (
+    state.phase === "WAITING_HUMAN" ||
+    state.phase === "IDLE" ||
+    state.phase === "ADVANCE"
+  ) {
+    state.phase = "SELECT_NEXT";
+  }
+  state.interruption = {
+    kind: "HUMAN_REQUIRED_TASK_LOCAL",
+    detail: `${opts.detail} | gate=${opts.gateId} | TASK_LOCAL_NOT_GLOBAL_STOP`,
+    at: new Date().toISOString(),
+  };
+  await saveControllerState(state);
+
+  const notifier = opts.notifier || createDiscordNotifier();
+  await raiseHumanEscalation({
+    kind: "AMBIGUOUS_HUMAN_DECISION",
+    stageId: opts.stageId,
+    whatStopped: `Task ${opts.taskId} waiting on durable human gate ${opts.gateId}`,
+    why: opts.detail,
+    alreadyTried: [],
+    repositoryChanged: false,
+    decisionNeeded:
+      "Michael Discord approval for exact gated task only — controller continues eligible independent work after park",
+    send: async (message) => {
+      await notifier.send(message);
+    },
+  });
+
+  await emitObservationalRunAudit({
+    runId: opts.runId || `hg_wait_${Date.now().toString(36)}`,
+    stageId: opts.stageId || "unknown",
+    stageTitle: opts.stageId || "unknown",
+    branch: "unknown",
+    askedToDo: "Continue autonomous development with task-local human gate",
+    actuallyDid: `Task-local WAITING_HUMAN for gate ${opts.gateId}`,
+    currentState: `Controller SELECT_NEXT (task-local human wait; not global stop)`,
+    nextAction:
+      "Await Discord decision OR park after 10m and select eligible independent work",
+    humanAttentionRequired: true,
+    humanAttentionDetail: opts.detail,
+    problemsWarnings: [opts.detail],
+    extraNotes: [
+      "Hourly polling remains OFF",
+      "GLOBAL_CONTROLLER_STOP=NO",
+      `GATE_ID=${opts.gateId}`,
+    ],
+  });
+
+  return {
+    ok: true,
+    task_id: opts.taskId,
+    gate_id: opts.gateId,
+    phase: state.phase,
+    global_stop: false,
+  };
+}
+
+/** Run park/continue scheduler tick against durable controller phase. */
+export async function tickHumanGateParkContinue(opts: {
+  candidates: import("@/lib/rick-discord-human-gate/task-selector").SelectableTask[];
+  completedIds?: string[];
+  alreadySelected?: string[];
+  boundedUnitCompleted?: boolean;
+}): Promise<
+  import("@/lib/rick-discord-human-gate/park-continue-scheduler").SchedulerTickResult
+> {
+  const state = await loadControllerState();
+  const { tickParkContinueScheduler } = await import(
+    "@/lib/rick-discord-human-gate/park-continue-scheduler"
+  );
+  const tick = await tickParkContinueScheduler({
+    controllerPhase: state.phase,
+    candidates: opts.candidates,
+    completedIds: opts.completedIds,
+    alreadySelected: opts.alreadySelected,
+    boundedUnitCompleted: opts.boundedUnitCompleted,
+  });
+
+  if (tick.next_action === "ENTER_APPROVED_RESUME" && tick.selection?.ok) {
+    state.phase = "SELECT_NEXT";
+    state.usage.resumes += 1;
+    state.interruption = {
+      kind: "APPROVED_PENDING_RESUME",
+      detail: tick.detail,
+      at: new Date().toISOString(),
+    };
+    await saveControllerState(state);
+  } else if (
+    tick.next_action === "SELECT_ELIGIBLE" &&
+    tick.selection?.ok &&
+    (state.phase === "WAITING_HUMAN" || state.phase === "IDLE")
+  ) {
+    state.phase = "SELECT_NEXT";
+    state.activeStageId = tick.selection.selected.stage_id;
+    await saveControllerState(state);
+  } else if (tick.next_action === "NO_ELIGIBLE_INDEPENDENT_WORK") {
+    // Truthful wait — not ROADMAP_EXHAUSTED, not false global stall label alone
+    state.interruption = {
+      kind: "NO_ELIGIBLE_INDEPENDENT_WORK",
+      detail: tick.detail,
+      at: new Date().toISOString(),
+    };
+    await saveControllerState(state);
+  }
+
+  return tick;
+}
+
 export async function interruptForHuman(opts: {
   kind: EscalationKind | "BLOCK" | "ESCALATE" | "HUMAN_REQUIRED";
   stageId: string | null;
   detail: string;
   whatStopped: string;
   notifier?: DiscordNotifier;
+  /** When set with HUMAN_REQUIRED, use task-local wait instead of global stop. */
+  taskLocalGate?: {
+    taskId: string;
+    runId: string | null;
+    gateId: string;
+    dispatchedAt?: string;
+  };
 }): Promise<void> {
+  if (opts.kind === "HUMAN_REQUIRED" && opts.taskLocalGate?.gateId) {
+    await beginTaskLocalHumanGateWait({
+      stageId: opts.stageId,
+      taskId: opts.taskLocalGate.taskId,
+      runId: opts.taskLocalGate.runId,
+      gateId: opts.taskLocalGate.gateId,
+      detail: opts.detail,
+      dispatchedAt: opts.taskLocalGate.dispatchedAt,
+      notifier: opts.notifier,
+    });
+    return;
+  }
+
   const state = await loadControllerState();
   if (opts.kind === "BLOCK") state.phase = "STOPPED_BLOCK";
   else if (opts.kind === "HUMAN_REQUIRED") state.phase = "WAITING_HUMAN";
@@ -271,7 +432,10 @@ export async function interruptForHuman(opts: {
     why: opts.detail,
     alreadyTried: [],
     repositoryChanged: false,
-    decisionNeeded: "Michael action required — continuous development paused",
+    decisionNeeded:
+      opts.kind === "HUMAN_REQUIRED"
+        ? "Michael action required — prefer Discord task-local gate when available (global pause only when no gate/task-local path)"
+        : "Michael action required — continuous development paused",
     send: async (message) => {
       await notifier.send(message);
     },
@@ -582,17 +746,11 @@ export async function advanceAfterPass(opts: {
     !orderedCtrl.allow ||
     orderedCtrl.outcome === "ESCALATE"
   ) {
-    state.phase = "WAITING_HUMAN";
-    state.interruption = {
-      kind: "HUMAN_REQUIRED",
-      detail: `Next stage ${selection.nextStageId} is ${authority.class}: ${authority.blockers.join("; ")}${
-        orderedCtrl.pipelineInvoked
-          ? ` | ordered=${orderedCtrl.outcome}:${orderedCtrl.reason}`
-          : ""
-      }`,
-      at: new Date().toISOString(),
-    };
-    await saveControllerState(state);
+    const detail = `Next stage ${selection.nextStageId} is ${authority.class}: ${authority.blockers.join("; ")}${
+      orderedCtrl.pipelineInvoked
+        ? ` | ordered=${orderedCtrl.outcome}:${orderedCtrl.reason}`
+        : ""
+    }`;
     // Prefer Discord roadmap-transition gate over Cursor chat dead-stop.
     // ADVANCE authorizes only from→to; never merge/BOG/Decision D.
     try {
@@ -611,14 +769,24 @@ export async function advanceAfterPass(opts: {
         transition.resolution.outcome === "HUMAN_APPROVAL_REQUIRED" &&
         transition.dispatch
       ) {
+        const gateId = transition.dispatch.gate.gate_id;
+        const runId = transition.dispatch.gate.run_id;
+        await beginTaskLocalHumanGateWait({
+          stageId: selection.nextStageId,
+          taskId: `roadmap_transition_${runId}`,
+          runId,
+          gateId,
+          detail,
+          notifier: opts.notifier,
+        });
         return {
           ok: true,
-          phase: "WAITING_HUMAN",
-          detail: `Discord roadmap-transition gate ${transition.dispatch.gate.gate_id}: ${opts.lastPassStageId} → ${selection.nextStageId}`,
+          phase: "SELECT_NEXT",
+          detail: `Task-local Discord roadmap-transition gate ${gateId}: ${opts.lastPassStageId} → ${selection.nextStageId} (controller continues eligible work after park)`,
           selection,
           audit: null,
-          interrupted: true,
-          continued: false,
+          interrupted: false,
+          continued: true,
           duplicateAvoided: false,
         };
       }
@@ -628,14 +796,14 @@ export async function advanceAfterPass(opts: {
     await interruptForHuman({
       kind: "HUMAN_REQUIRED",
       stageId: selection.nextStageId,
-      detail: state.interruption.detail,
+      detail,
       whatStopped: "Sensitive / human-gated next stage",
       notifier: opts.notifier,
     });
     return {
       ok: true,
       phase: "WAITING_HUMAN",
-      detail: state.interruption.detail,
+      detail,
       selection,
       audit: null,
       interrupted: true,

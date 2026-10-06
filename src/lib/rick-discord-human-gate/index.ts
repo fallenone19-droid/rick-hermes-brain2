@@ -181,10 +181,65 @@ export {
   loadWaitingLedger,
   waitingImpliesRoadmapExhausted,
   emptyWaitingLedger,
+  beginForegroundHumanWait,
+  parkExpiredForegroundWaits,
+  markApprovedPendingResume,
+  findWaitingTaskByGateId,
+  listByKind,
+  foregroundWaitMs,
+  DEFAULT_FOREGROUND_WAIT_MS,
   type WaitingKind,
   type WaitingTask,
   type WaitingTaskLedger,
 } from "./waiting-tasks";
+
+export {
+  enqueueControllerWake,
+  listPendingWakeEvents,
+  acknowledgeWakeEvent,
+  classifyWakeAgainstGate,
+  listWakeInboxDirs,
+  CONTROLLER_WAKE_EVENT_SCHEMA,
+  WAKE_INBOX_DIRNAME,
+  RUNTIME_WAKE_INBOX_DIRNAME,
+  type ControllerWakeEvent,
+  type WakeReason,
+  type EnqueueWakeResult,
+} from "./wake-inbox";
+
+export {
+  canEnterApprovedResume,
+  describeSafeBoundary,
+  safeBoundaryFromControllerPhase,
+  UNSAFE_ATOMIC_PHASES,
+  type SafeBoundaryState,
+} from "./safe-boundary";
+
+export {
+  armForegroundHumanGateWait,
+  tickParkContinueScheduler,
+  snapshotHumanGateScheduler,
+  type SchedulerTickResult,
+} from "./park-continue-scheduler";
+
+export {
+  reconcileAutonomousControllerState,
+  type ReconcileResult,
+  type ReconcileEvidence,
+} from "./controller-reconcile";
+
+export {
+  buildHumanGateObservability,
+  handoffControllerResumedIsNotAuthority,
+  type HumanGateObservability,
+} from "./observability";
+
+export {
+  ingressExactGateBytes,
+  assertGateInAllowlistedIngress,
+  writeGateObjectToAllowlistedIngress,
+  type GateIngressResult,
+} from "./gate-ingress";
 
 export {
   persistEngineeringLearning,

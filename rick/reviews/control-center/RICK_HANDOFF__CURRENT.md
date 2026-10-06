@@ -3,130 +3,108 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-STAGE_ID=control-center-roadmap-10-slice-2
-RUN_ID=cc-roadmap-10-slice-2-archive-open
-UPDATED_AT=2026-10-06T13-52-00Z
-OBJECTIVE=ROADMAP_TRANSITION_CONSUMED_THEN_SLICE_2_ARCHIVE_OPEN_FIRST_INCREMENT
-CURRENT_STAGE=SLICE_2_IMPLEMENTATION_IN_PROGRESS
+STAGE_ID=human-gate-park-continue-controller
+RUN_ID=owner-authorized-human-gate-failure-class-repair-2026-10-06
+UPDATED_AT=2026-10-06T17-10-00Z
+OBJECTIVE=IMPLEMENT_HUMAN_GATE_NONBLOCKING_PARK_CONTINUE_LATE_RESUME_WAKE
+CURRENT_STAGE=IMPLEMENTATION_IN_PROGRESS_SMOKE_PASS
 ```
 
 # Current Status
 
 ```
-RESULT=ROADMAP_TRANSITION_EXECUTED_CONTROLLER_RESUMED_SLICE_2_ARCHIVE_OPEN_IN_PROGRESS
-GATE_ID=dhg_82d665f254cb57e9
-DISCORD_APPROVAL_VERIFIED=YES
-AUTHORIZED_USER_VERIFIED=YES
-APPROVED_BY=710274017864712283
-MESSAGE_ID_VERIFIED=YES
-DISCORD_MESSAGE_ID=1557025455821815989
-TRANSITION_BIND_VERIFIED=YES
-CURRENT_ROADMAP_BEFORE=PHASE_9_OPPORTUNITY_ENGINE
-ADVANCE_FROM_MATCH=YES
-ADVANCE_TO_ELIGIBLE=YES
-ROADMAP_ADVANCED=YES
-CURRENT_ROADMAP_AFTER=CONTROL_CENTER_ROADMAP_10_SLICE_2
-AUTHORIZATION_CONSUMED=YES
-REPLAY_REJECTED=YES
-TRANSITION_EXECUTION_RECEIPT=exr_45741a4902b198f1d2a2a3f6
-TRANSITION_RECEIPT_PATH=.hermes/development/discord-roadmap-advance-receipts/exr_45741a4902b198f1d2a2a3f6.json
-TRANSITION_RECEIPT_ENRICHED=.hermes/development/discord-roadmap-advance-receipts/exr_45741a4902b198f1d2a2a3f6.enriched.json
-ROADMAP_POSITION=.hermes/development/ROADMAP_POSITION.json
-MERGE_AUTHORIZED=NO
-BUSINESS_OPERATIONS_GATE=CLOSED
-LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
-AUTHORITY_EXPANSION=NO
-NO_SPEND=YES
-NO_PUBLISH=YES
-NO_SECRET_ROTATION=YES
-NO_CREDENTIAL_MUTATION=YES
-NO_CUSTOMER_BOUNDARY_EXPANSION=YES
-HOURLY_UNATTENDED_POLLING=OFF
-PR407_MERGED=NO
-CONTROLLER_RESUMED=YES
-SLICE_2_ACTIVE=YES
-SLICE_2_STARTED=YES
-FIRST_SLICE_2_TASK=READ_ONLY_ARCHIVED_THREAD_OPEN
-BRANCH=cursor/cc-roadmap-10-slice-2-archive-open-4b54
-BASE=main@ffd432d7
-IMPLEMENTATION=openUserThreadReadOnly + GET /api/chat/threads/:id + Sessions click UX + focused tests
-FOCUSED_TESTS=7/7 PASS
-SLICE1_REGRESSION=30/30 PASS
-SEARCH_FTS_MEMORY=OUT_OF_SCOPE
-ACTIVE_POINTER_MUTATION=NO
-ARCHIVED_REACTIVATE=NO
-WINDOWS_SYNC_STILL_NEEDED_FOR_PS51_VOID_FIX=YES
+IMPLEMENTATION_STARTED=YES
+PR414_PRESERVED_AS_LIVE_ACCEPTANCE_TEST=YES
+BOOTSTRAP_EXCEPTION_SCOPE=CONTROLLER_REPAIR_PR_ONLY
+CODE_CHANGED=YES
+RESULT=PARK_CONTINUE_CORE_IMPLEMENTED_SMOKE_16_PASS
+BRANCH=cursor/human-gate-park-continue-controller-4b54
+BASE=main@64126765
 HUMAN_ATTENTION_REQUIRED=NO
-NEXT_EXACT_ACTION=Finish commit/push/PR for Slice-2 archive-open; continue autonomous freeze→Supervisor workflow (no merge under transition auth)
-```
-
-# Exact Bind (transition)
-
-```
-gate_type=ROADMAP_TRANSITION
-requested_action=ADVANCE_ROADMAP
-status=CONSUMED
-consumed_at=2026-10-06T13:45:53.090Z
-advance_from=PHASE_9_OPPORTUNITY_ENGINE
-advance_to=CONTROL_CENTER_ROADMAP_10_SLICE_2
-merge_forbidden=true
-discord_message_id=1557025455821815989
-approved_by=710274017864712283
-execution_receipt_id=exr_45741a4902b198f1d2a2a3f6
-```
-
-# Superseded / Stale Binds
-
-```
-STALE_HANDOFF_WAITING_WINDOWS_THEN_TRANSITION=SUPERSEDED_BY_TRANSITION_CONSUME
-STALE_TRANSITION_GATE_PENDING=SUPERSEDED_CONSUMED
-STALE_SLICE_2_STARTED_NO=SUPERSEDED_YES
-REUSE_FORBIDDEN_GATE_dhg_82d665f254cb57e9=YES
-STALE_OLD_APPROVED_HEAD_47ccbadf=SUPERSEDED_BY_LIVE_TIP_11dfe09f
-STALE_COMPLETE_DIFF_SHA256_7049eee7=REUSE_FORBIDDEN_FOR_PR412_RUN
-STALE_SUPERVISOR_sup_618a13a1b9a56f23=REUSE_FORBIDDEN_FOR_PR412_RUN
-```
-
-# Authority Walls
-
-```
-MERGE_AUTHORIZED=NO
+NEXT_EXACT_ACTION=Commit/push/PR this repair; freeze+Supervisor when ready; Discord gate for merge uses BOOTSTRAP exception once after APPROVE
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
 HOURLY_UNATTENDED_POLLING=OFF
 NO_SPEND=YES
 NO_PUBLISH=YES
-NO_SECRET_ROTATION=YES
-NO_CREDENTIAL_MUTATION=YES
-NO_CUSTOMER_BOUNDARY_EXPANSION=YES
-PR407_MERGED=NO
-TRANSITION_IS_NOT_BUSINESS_OPS_AUTHORITY=YES
+MERGE_AUTHORIZED=NO
+CONTROLLER_RESUMED=UNPROVEN_UNTIL_DURABLE_RECONCILE_ON_INSTALL
+HANDOFF_IS_REPORT_ONLY=YES
+```
+
+# Exact Bind — PR414 (preserved live acceptance; DO NOT CHURN)
+
+```
+PR=414
+HEAD=8195445fe834dfae368b40db32b408b3d0081d83
+COMPLETE_DIFF_SHA256=3aa316f77c5ebd034df2998b52c7bb47a8fc305f90de076180b63fae3c2cd3d3
+SUPERVISOR_REVIEW_ID=sup_e06e7eb098e48142
+GATE_ID=dhg_f00af0edbcc850e4
+GATE_STATUS=PENDING
+DISCORD_MESSAGE_ID=null
+ARTIFACT_SHA256=53a5f3340baab43d675937bc4ed16a073bcfe210b924794a7e9cd0853e0ea56f
+DO_NOT_MODIFY_HEAD=YES
+DO_NOT_REMINT=YES
+DO_NOT_MANUAL_MERGE=YES
+USE_AS_LIVE_ACCEPTANCE_AFTER_REPAIR_ACTIVE=YES
+```
+
+# What Landed (this increment)
+
+```
+waiting-tasks.ts — WAITING_HUMAN + PARKED_AWAITING_HUMAN + APPROVED_PENDING_RESUME + durable FOREGROUND_WAIT_DEADLINE_AT (default 10m)
+wake-inbox.ts — durable controller_wake_event_v1 notification inbox (not authority)
+safe-boundary.ts — programmatic UNSAFE_ATOMIC_PHASES / canEnterApprovedResume
+park-continue-scheduler.ts — park expired → process wakes → priority resume → select eligible
+task-selector.ts — NO_ELIGIBLE_INDEPENDENT_WORK wording; new waiting kinds
+gate-store applyDiscordDecision — enqueues wake after APPROVED
+complete-auto-submit — allowlisted ingress repair + arm foreground wait
+continuous-controller — beginTaskLocalHumanGateWait; tickHumanGateParkContinue; advanceAfterPass uses task-local gate path
+controller-reconcile.ts — demote stale global WAITING_HUMAN without handoff authority
+observability.ts — durable snapshot + handoff honesty helper
+gate-ingress.ts — exact-byte allowlisted ingress (no allowlist widen)
+handler.py — enqueue_controller_wake after APPROVED_NOT_EXECUTED / DENY
+smoke:human-gate-park-continue — 16/16 PASS
 ```
 
 # Tests
 
 ```
-control-center/test/roadmap-10-slice2-archive-open.test.js → 7/7 PASS
-control-center/test/roadmap-10-slice1-new-chat-archive.test.js → 30/30 PASS
-artifact=/opt/cursor/artifacts/slice2-archive-open-focused.log
-artifact=/opt/cursor/artifacts/slice1-regression-after-slice2.log
+npm run smoke:human-gate-park-continue → 16/16 PASS
+artifact=/opt/cursor/artifacts/human-gate-park-continue-smoke.log
 ```
 
-# Commands Michael Must Run
+# Authority Walls
 
-```powershell
-# Optional for installed PS5.1 void dispatcher fix (PR412 already on main):
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+```
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+AUTHORITY_EXPANSION=NO
+HOURLY_UNATTENDED_POLLING=OFF
+DISCORD_TRANSPORT_ONLY=YES
+WAKE_IS_NOTIFICATION_NOT_AUTHORITY=YES
+```
+
+# Open Blockers / Remaining
+
+```
+1. Freeze + Supervisor for this repair PR
+2. Discord human gate for repair merge (BOOTSTRAP_CONTROLLER_REPAIR once)
+3. Windows sync + plugin activate + durable reconcile on install
+4. Then PR414 exact ingress → Discord → 10m park proof → late APPROVE auto path
+5. Do not claim DONE until PR414 live acceptance (§15–16) passes
+```
+
+# Next Exact Action
+
+```
+Continue: push PR, run additional regression, freeze when tip ready for Supervisor. Michael only needed for Discord APPROVE on the repair gate (bootstrap) — then for intentional late PR414 APPROVE during acceptance.
 ```
 
 # Final Closeout
 
 ```
-Do not mint another ROADMAP_TRANSITION gate.
-Do not redispatch dhg_82d665f254cb57e9.
-Do not treat transition approval as merge/BOG/Decision D authority.
-Slice 2 search/FTS/memory remain out of scope for this first increment.
+FAILURE_CLASS_REPAIR_IN_PROGRESS=YES
+PR414_LIVE_ACCEPTANCE_NOT_YET_RUN=YES
 ```

@@ -507,6 +507,39 @@ export async function createHumanGateAfterSupervisorApprove(opts: {
   };
 
   const dispatch = await opts.adapter.createAndNotify(gateInput);
+
+  // Lifecycle: durable gate must exist in allowlisted ingress (not artifacts-only).
+  const { assertGateInAllowlistedIngress } = await import("./gate-ingress");
+  const ingress = await assertGateInAllowlistedIngress({
+    gateId: dispatch.gate.gate_id,
+  });
+  if (!ingress.ok) {
+    // If create wrote elsewhere (env override), copy exact object into allowlist.
+    const { writeGateObjectToAllowlistedIngress } = await import("./gate-ingress");
+    await writeGateObjectToAllowlistedIngress({
+      gate: dispatch.gate as unknown as Record<string, unknown>,
+    });
+  }
+
+  // Arm task-local foreground wait (10m durable deadline) — not global stop.
+  try {
+    const { armForegroundHumanGateWait } = await import(
+      "./park-continue-scheduler"
+    );
+    await armForegroundHumanGateWait({
+      task_id:
+        dispatch.gate.task_id ||
+        `waiting_human_merge_${dispatch.gate.run_id}`,
+      stage_id: dispatch.gate.stage_id,
+      run_id: dispatch.gate.run_id,
+      gate_id: dispatch.gate.gate_id,
+      reason: `PR_MERGE gate ${dispatch.gate.gate_id} dispatched/created`,
+      dispatched_at: new Date().toISOString(),
+    });
+  } catch {
+    /* non-fatal for mint path — scheduler can recover */
+  }
+
   return {
     dispatch,
     revalidation: {
