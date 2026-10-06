@@ -281,10 +281,10 @@ $detailsCid = $built.detailsCid
 # notation (drive=GateId, item=APPROVE) and expands EMPTY - all buttons become
 # custom_id "rick_hg:" (duplicates) -> Discord HTTP 400 / 50035 Invalid Form Body.
 # Always brace: ${GateId}:ACTION
-$contentJson = ConvertTo-Json -InputObject $content
-$componentsJson = "[]"
-void $contentJson
-void $componentsJson
+#
+# PS5.1: never use bare `void $x` (C-style). That is not a PowerShell statement and
+# aborts Windows runtime with "The term 'void' is not recognized". Body is already
+# built above via Build-RickHumanGateDispatchBody — no discard stubs needed.
 
 function Write-SanitizedRequestShape {
   param([string]$JsonBody)
