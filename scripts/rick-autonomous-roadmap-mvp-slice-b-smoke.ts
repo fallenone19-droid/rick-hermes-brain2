@@ -1407,6 +1407,21 @@ async function main(): Promise<void> {
   assert.match(syncRaw, /WINDOWS_INSTALL_PAYLOAD_CONTAINS_PLUGIN = YES/);
   pass("Windows live-dispatch script packaged + sync-hermes wired");
 
+  // Gate-type-aware live-dispatch (PR_MERGE + ROADMAP_TRANSITION packaging)
+  assert.match(liveRaw, /GATE_TYPE_AWARE_DISPATCH=YES/);
+  assert.match(liveRaw, /ROADMAP_TRANSITION_DISPATCH_SUPPORTED=YES/);
+  assert.match(liveRaw, /\$AdvanceFrom/);
+  assert.match(liveRaw, /\$AdvanceTo/);
+  assert.match(liveRaw, /Rick is ready to continue the roadmap/);
+  assert.match(liveRaw, /PR_NUMBER_NOT_REQUIRED_UNTIL_GATE_TYPE_KNOWN=YES/);
+  assert.equal(
+    /\[Parameter\([^\]]*Mandatory\s*=\s*\$true[^\]]*\)\][^\n]*\$PrNumber\b/i.test(
+      liveRaw,
+    ),
+    false,
+  );
+  pass("Windows live-dispatch gate-type-aware (ROADMAP_TRANSITION + PR_MERGE)");
+
   // --- MESSAGE_ID auto-attach (Windows live-dispatch) ---
   assert.match(liveRaw, /Attach-RickDiscordMessageId/);
   assert.match(liveRaw, /ATTACH_DISCORD_MESSAGE_ID=PASS/);
