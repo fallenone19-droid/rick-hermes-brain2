@@ -233,6 +233,18 @@ export async function applyDiscordDecision(
   g.approved_by = approvedBy;
   g.approved_at = new Date().toISOString();
   await saveGate(g);
+  // Wake is notification only — durable gate remains authority.
+  try {
+    const { enqueueControllerWake } = await import("./wake-inbox");
+    await enqueueControllerWake({
+      wake_reason: "HUMAN_GATE_APPROVED",
+      gate_id: g.gate_id,
+      task_id: g.task_id,
+      source: "apply_discord_decision",
+    });
+  } catch {
+    /* wake enqueue must not roll back durable APPROVED */
+  }
   return g;
 }
 

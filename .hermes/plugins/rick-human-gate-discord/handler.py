@@ -283,6 +283,160 @@ def save_gate(gate: dict[str, Any]) -> None:
                 pass
 
 
+def wake_inbox_dirs() -> list[Path]:
+    """Trusted wake inbox roots — notification only, not authority."""
+    dirs: list[Path] = []
+    env = os.environ.get("RICK_CONTROLLER_WAKE_INBOX")
+    if env:
+        dirs.append(Path(env))
+    cwd = Path.cwd()
+    dirs.append(cwd / ".hermes" / "development" / "controller-wake-inbox")
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        dirs.append(Path(hermes) / "rick-controller-wake-inbox")
+    local = os.environ.get("LOCALAPPDATA") or ""
+    if local:
+        dirs.append(Path(local) / "hermes" / "rick-controller-wake-inbox")
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def enqueue_controller_wake(
+    *,
+    wake_reason: str,
+    gate_id: Optional[str],
+    task_id: Optional[str] = None,
+) -> Optional[str]:
+    """Write durable wake notification after APPROVED_NOT_EXECUTED.
+
+    Notification only — never merge / never authority. Idempotent per
+    gate_id+wake_reason while an unprocessed twin exists.
+    """
+    import hashlib
+    import secrets
+
+    if wake_reason == "HUMAN_GATE_APPROVED" and not gate_id:
+        return None
+    # Dedupe scan
+    for d in wake_inbox_dirs():
+        if not d.is_dir():
+            continue
+        try:
+            for child in d.glob("cwe_*.json"):
+                try:
+                    data = json.loads(child.read_text(encoding="utf-8-sig"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if (
+                    data.get("kind") == "controller_wake_event_v1"
+                    and data.get("wake_reason") == wake_reason
+                    and data.get("gate_id") == gate_id
+                ):
+                    return str(data.get("event_id") or "")
+        except OSError:
+            continue
+
+    stamp = secrets.token_hex(4)
+    digest = hashlib.sha256(
+        f"{gate_id or 'none'}|{wake_reason}|{stamp}".encode("utf-8")
+    ).hexdigest()[:16]
+    event_id = f"cwe_{digest}"
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    event = {
+        "schemaVersion": 1,
+        "kind": "controller_wake_event_v1",
+        "event_id": event_id,
+        "wake_reason": wake_reason,
+        "gate_id": gate_id,
+        "task_id": task_id,
+        "created_at": now,
+        "source": "discord_human_gate_handler",
+        "authority": "NOTIFICATION_ONLY_NOT_AUTHORITY",
+        "forbidden_payload": {
+            "shell_command": None,
+            "merge_instruction": None,
+            "arbitrary_action": None,
+        },
+        "walls": {
+            "businessOperationsGate": "CLOSED",
+            "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+            "authorityExpansion": "NO",
+            "hourlyUnattendedPolling": "OFF",
+        },
+    }
+    payload = json.dumps(event, indent=2) + "\n"
+    for d in wake_inbox_dirs():
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            dest = d / f"{event_id}.json"
+            fd, tmp = tempfile.mkstemp(prefix=f"{event_id}.", dir=str(d))
+            os.close(fd)
+            tmp_path = Path(tmp)
+            try:
+                tmp_path.write_text(payload, encoding="utf-8")
+                tmp_path.replace(dest)
+            finally:
+                if tmp_path.exists():
+                    try:
+                        tmp_path.unlink()
+                    except OSError:
+                        pass
+        except OSError:
+            continue
+    return event_id
+
+
+def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    status = gate.get("status")
+    if action == "DETAILS":
+        return gate, "DETAILS_NO_AUTHORITY"
+    if action == "DENY":
+        if status in ("CONSUMED", "STALE", "CANCELLED"):
+            return gate, f"GATE_STATUS_{status}"
+        gate["status"] = "DENIED"
+        gate["denied_at"] = now
+        gate["approved_by"] = actor
+        gate["approved_at"] = None
+        save_gate(gate)
+        try:
+            enqueue_controller_wake(
+                wake_reason="HUMAN_GATE_DENIED",
+                gate_id=str(gate.get("gate_id") or "") or None,
+                task_id=str(gate.get("task_id") or "") or None,
+            )
+        except Exception:
+            pass
+        return gate, "DENIED"
+    # APPROVE / ALLOW — record only; never execute merge
+    if status == "APPROVED":
+        return gate, "APPROVE_IDEMPOTENT"
+    if status != "PENDING":
+        return gate, f"GATE_STATUS_{status}"
+    gate["status"] = "APPROVED"
+    gate["approved_by"] = actor
+    gate["approved_at"] = now
+    # Explicit walls on the durable record
+    gate["live_authority_executed"] = False
+    gate["merge_authorized"] = False
+    save_gate(gate)
+    try:
+        enqueue_controller_wake(
+            wake_reason="HUMAN_GATE_APPROVED",
+            gate_id=str(gate.get("gate_id") or "") or None,
+            task_id=str(gate.get("task_id") or "") or None,
+        )
+    except Exception:
+        pass
+    return gate, "APPROVED_NOT_EXECUTED"
+
+
 def authorized_approver(user_id: str) -> bool:
     """Match TS isAuthorizedApproverIdentity: RICK_* defaults + DISCORD_* union."""
     from_rick = [
@@ -315,35 +469,6 @@ def _parse_expiry(raw: Any) -> tuple[Optional[datetime], Optional[str]]:
         return datetime.fromisoformat(s), None
     except ValueError:
         return None, "GATE_EXPIRES_AT_INVALID"
-
-
-def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-    status = gate.get("status")
-    if action == "DETAILS":
-        return gate, "DETAILS_NO_AUTHORITY"
-    if action == "DENY":
-        if status in ("CONSUMED", "STALE", "CANCELLED"):
-            return gate, f"GATE_STATUS_{status}"
-        gate["status"] = "DENIED"
-        gate["denied_at"] = now
-        gate["approved_by"] = actor
-        gate["approved_at"] = None
-        save_gate(gate)
-        return gate, "DENIED"
-    # APPROVE / ALLOW — record only; never execute merge
-    if status == "APPROVED":
-        return gate, "APPROVE_IDEMPOTENT"
-    if status != "PENDING":
-        return gate, f"GATE_STATUS_{status}"
-    gate["status"] = "APPROVED"
-    gate["approved_by"] = actor
-    gate["approved_at"] = now
-    # Explicit walls on the durable record
-    gate["live_authority_executed"] = False
-    gate["merge_authorized"] = False
-    save_gate(gate)
-    return gate, "APPROVED_NOT_EXECUTED"
 
 
 def validate_and_decide(

@@ -49,6 +49,8 @@ const WAITING_KINDS: WaitingKind[] = [
   "WAITING_MERGE",
   "WAITING_EXTERNAL_DEPENDENCY",
   "WAITING_AUTHORIZATION",
+  "PARKED_AWAITING_HUMAN",
+  "APPROVED_PENDING_RESUME",
 ];
 
 export function isWaitingKind(k: string): k is WaitingKind {
@@ -124,12 +126,20 @@ export function selectNextEligibleSafeTask(opts: {
       );
 
   if (onlyWaiting && waitingTasks.length > 0) {
+    const hasParkOrFg = waitingTasks.some(
+      (t) =>
+        t.kind === "WAITING_HUMAN" ||
+        t.kind === "PARKED_AWAITING_HUMAN" ||
+        t.kind === "APPROVED_PENDING_RESUME",
+    );
     return {
       ok: false,
       selected: null,
       waiting_tasks: waitingTasks,
       roadmap_exhausted: false,
-      reason: "NO_ELIGIBLE_SAFE_TASK_WHILE_WAITING — not ROADMAP_EXHAUSTED",
+      reason: hasParkOrFg
+        ? "NO_ELIGIBLE_INDEPENDENT_WORK — not ROADMAP_EXHAUSTED"
+        : "NO_ELIGIBLE_SAFE_TASK_WHILE_WAITING — not ROADMAP_EXHAUSTED",
     };
   }
 

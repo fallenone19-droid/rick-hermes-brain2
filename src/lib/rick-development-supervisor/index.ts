@@ -94,6 +94,8 @@ export {
   shouldResumeInsteadOfSpawn,
   notifyRoadmapExhausted,
   interruptForHuman,
+  beginTaskLocalHumanGateWait,
+  tickHumanGateParkContinue,
   emitObservationalRunAudit,
   runMechanicalCloseoutPhase,
   consultNightShiftDiscoveryForStage,
