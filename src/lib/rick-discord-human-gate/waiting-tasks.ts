@@ -162,6 +162,19 @@ export async function beginForegroundHumanWait(opts: {
     approved_at: null,
   };
   await persistWaitingTask(row);
+  try {
+    const { mirrorForegroundHumanWait } = await import(
+      "@/lib/rick-worker-orchestrator/human-gate-bridge"
+    );
+    await mirrorForegroundHumanWait({
+      task_id: row.task_id,
+      roadmap_item: row.stage_id || row.task_id,
+      title: row.reason,
+      gate_id: row.gate_id || opts.gate_id,
+    });
+  } catch {
+    /* FAC mirror best-effort */
+  }
   return row;
 }
 
@@ -191,6 +204,18 @@ export async function parkExpiredForegroundWaits(opts?: {
     parked.push(t);
   }
   if (parked.length) await saveLedger(ledger);
+  if (parked.length) {
+    try {
+      const { mirrorParkAwaitingHuman } = await import(
+        "@/lib/rick-worker-orchestrator/human-gate-bridge"
+      );
+      for (const t of parked) {
+        await mirrorParkAwaitingHuman(t.task_id);
+      }
+    } catch {
+      /* FAC mirror best-effort */
+    }
+  }
   return { parked, ledger };
 }
 
@@ -223,6 +248,17 @@ export async function markApprovedPendingResume(opts: {
   t.approved_at = opts.approved_at || (opts.now || new Date()).toISOString();
   t.reason = `${t.reason} | APPROVED_PENDING_RESUME`;
   await saveLedger(ledger);
+  try {
+    const { mirrorApprovedPendingResume } = await import(
+      "@/lib/rick-worker-orchestrator/human-gate-bridge"
+    );
+    await mirrorApprovedPendingResume({
+      task_id: t.task_id,
+      gate_id: opts.gate_id,
+    });
+  } catch {
+    /* FAC mirror best-effort */
+  }
   return t;
 }
 

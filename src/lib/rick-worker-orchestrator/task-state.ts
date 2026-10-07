@@ -22,6 +22,7 @@ const ALLOWED: Record<RoadmapTaskState, RoadmapTaskState[]> = {
   RUNNING: [
     "DONE",
     "FAILED_RETRYABLE",
+    "READY", // launch-claim release when provider launch fails before run binds
     "WAITING_HUMAN_FOREGROUND",
     "ESCALATED",
     "BLOCKED_DEPENDENCY",
@@ -59,13 +60,26 @@ export function emptyTaskLedger(): TaskLedger {
 }
 
 export async function loadTaskLedger(): Promise<TaskLedger> {
+  const p = ledgerPath();
+  let raw: string;
   try {
-    const raw = await fs.readFile(ledgerPath(), "utf8");
+    raw = await fs.readFile(p, "utf8");
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.code === "ENOENT") return emptyTaskLedger();
+    throw e;
+  }
+  try {
     const parsed = JSON.parse(raw) as TaskLedger;
-    if (!parsed || !Array.isArray(parsed.tasks)) return emptyTaskLedger();
+    if (!parsed || !Array.isArray(parsed.tasks)) {
+      throw new Error("MALFORMED_ROADMAP_TASK_LEDGER");
+    }
     return parsed;
-  } catch {
-    return emptyTaskLedger();
+  } catch (e) {
+    if (e instanceof Error && e.message === "MALFORMED_ROADMAP_TASK_LEDGER") {
+      throw e;
+    }
+    throw new Error(`MALFORMED_ROADMAP_TASK_LEDGER:${p}`);
   }
 }
 
@@ -93,8 +107,15 @@ export async function createRoadmapTask(opts: {
   input_hash?: string | null;
   idempotency_key?: string | null;
   assigned_permanent_ai_id?: string | null;
+  /** When set (e.g. Discord task_id), use as durable roadmap task_id. */
+  task_id?: string;
+  gate_id?: string | null;
 }): Promise<RoadmapTask> {
   const ledger = await loadTaskLedger();
+  if (opts.task_id) {
+    const byId = ledger.tasks.find((t) => t.task_id === opts.task_id);
+    if (byId) return byId;
+  }
   if (opts.idempotency_key) {
     const existing = ledger.tasks.find((t) => t.idempotency_key === opts.idempotency_key);
     if (existing) return existing;
@@ -105,7 +126,7 @@ export async function createRoadmapTask(opts: {
   const task: RoadmapTask = {
     schemaVersion: 1,
     kind: "roadmap_task_v1",
-    task_id: mintTaskId(opts.roadmap_item),
+    task_id: opts.task_id || mintTaskId(opts.roadmap_item),
     roadmap_item: opts.roadmap_item,
     title: opts.title,
     state: opts.state || (blocked ? "BLOCKED_DEPENDENCY" : "READY"),
@@ -113,7 +134,7 @@ export async function createRoadmapTask(opts: {
     depends_on: deps,
     blocked_reason: blocked ? `depends_on=${deps.join(",")}` : null,
     active_worker_job_id: null,
-    gate_id: null,
+    gate_id: opts.gate_id ?? null,
     repair_cycles: 0,
     input_hash: opts.input_hash ?? null,
     assigned_permanent_ai_id: opts.assigned_permanent_ai_id ?? null,
@@ -209,4 +230,33 @@ export function selectRunnableTasks(tasks: RoadmapTask[]): RoadmapTask[] {
 
 export function hasActiveWorkerRun(tasks: RoadmapTask[]): boolean {
   return tasks.some((t) => t.state === "RUNNING" && t.active_worker_job_id);
+}
+
+/** Repair crash skew: terminal job but task still RUNNING. */
+export async function repairTerminalJobTaskSkew(
+  terminalJobs: Array<{ worker_job_id: string; task_id: string; state: string }>,
+): Promise<number> {
+  let n = 0;
+  for (const j of terminalJobs) {
+    const task = await getTask(j.task_id);
+    if (!task || task.state !== "RUNNING") continue;
+    if (task.active_worker_job_id && task.active_worker_job_id !== j.worker_job_id) {
+      continue;
+    }
+    if (j.state === "SUCCEEDED") {
+      await transitionTask(task.task_id, "DONE", { active_worker_job_id: null });
+      n += 1;
+    } else if (j.state === "FAILED_RETRYABLE") {
+      await transitionTask(task.task_id, "FAILED_RETRYABLE", {
+        active_worker_job_id: null,
+      });
+      n += 1;
+    } else if (j.state === "FAILED_TERMINAL" || j.state === "CANCELLED") {
+      await transitionTask(task.task_id, "ESCALATED", {
+        active_worker_job_id: null,
+      });
+      n += 1;
+    }
+  }
+  return n;
 }

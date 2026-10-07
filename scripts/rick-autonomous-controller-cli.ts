@@ -112,6 +112,11 @@ async function runReconcile(): Promise<void> {
   const deadline = await fireOverdueDeadlineArms();
   // 3) Reconcile controller phase vs task-local ledger
   const reconcile = await reconcileAutonomousControllerState();
+  // 3b) FAC worker-job startup reconcile (no duplicate launch)
+  const { reconcileFacWorkerOrchestratorOnStartup } = await import(
+    "../src/lib/rick-development-supervisor/continuous-controller"
+  );
+  const fac = await reconcileFacWorkerOrchestratorOnStartup();
   // 4) Drain wakes → APPROVED_PENDING_RESUME → authorized merge (one-shot)
   const park = await runParkContinue({
     reason: "STARTUP_RECONCILE",
@@ -128,6 +133,7 @@ async function runReconcile(): Promise<void> {
       offline_approved_recovery: offline,
       reconcile_changed: reconcile.changed,
       reconcile_reason: reconcile.reason,
+      fac_worker_orchestrator: fac,
       deadline_fired: deadline.fired.map((a) => a.arm_id),
       merge_attempts: park.merge_attempts,
       CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,

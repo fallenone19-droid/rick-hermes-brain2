@@ -79,7 +79,18 @@ export function loadFacSnapshot() {
     generated_at: new Date().toISOString(),
     controller: {
       phase: controller.phase || "—",
-      state: active ? "RUNNING_WORK" : "IDLE",
+      state: active
+        ? "RUNNING_WORK"
+        : (waiting.tasks || []).some(
+            (t) =>
+              t.kind === "WAITING_HUMAN" ||
+              t.kind === "WAITING_HUMAN_FOREGROUND",
+          ) ||
+          tasks.some((t) => t.state === "WAITING_HUMAN_FOREGROUND")
+        ? "WAITING_HUMAN"
+        : tasks.some((t) => t.state === "PARKED_AWAITING_HUMAN")
+          ? "PARKED_CONTINUE"
+          : "IDLE",
       active_run: controller.activeRunId || null,
       last_event: events[0]
         ? `${events[0].event_kind} @ ${events[0].created_at}`
@@ -121,6 +132,9 @@ export function loadFacSnapshot() {
         HOURLY_UNATTENDED_POLLING: "OFF",
         CURSOR_IS_REPLACEABLE_WORKER: "YES",
         REMOVING_CURSOR_MUST_NOT_REMOVE_RICK_BRAIN: "YES",
+        NO_SPEND: "YES",
+        ORCHESTRATOR_AI_IS_NOT_THE_DURABLE_SCHEDULER: "YES",
+        LIVENESS_INVARIANT_ENFORCED: "YES",
       },
     },
   };

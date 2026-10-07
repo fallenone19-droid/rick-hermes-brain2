@@ -10,6 +10,7 @@ import {
   hasActiveWorkerRun,
   loadTaskLedger,
   refreshDependencyStates,
+  repairTerminalJobTaskSkew,
   selectRunnableTasks,
   transitionTask,
 } from "./task-state";
@@ -25,10 +26,12 @@ import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-a
 import {
   createWorkerJob,
   listActiveWorkerJobs,
+  listWorkerJobs,
+  loadWorkerJob,
   updateWorkerJob,
 } from "./worker-job-store";
 import { globalSafetyStop, WORKER_ORCHESTRATOR_WALLS } from "./walls";
-import type { RoadmapTask } from "./types";
+import type { RoadmapTask, WorkerJobState } from "./types";
 
 export type SchedulerTickOutcome = {
   ok: boolean;
@@ -159,8 +162,9 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const ingested = await reconcileActiveJobs();
   await refreshDependencyStates();
   const ledger = await loadTaskLedger();
+  const activeJobs = await listActiveWorkerJobs();
 
-  if (hasActiveWorkerRun(ledger.tasks)) {
+  if (hasActiveWorkerRun(ledger.tasks) || activeJobs.length > 0) {
     return {
       ok: true,
       liveness_enforced: "YES",
@@ -170,7 +174,10 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       launched_job_id: null,
       ingested_jobs: ingested,
       next_action: "WAITING_ACTIVE_WORKER",
-      detail: "active RUNNING worker — wait for completion ingest",
+      detail:
+        activeJobs.length > 0
+          ? "active non-terminal worker job(s) — reconcile only"
+          : "active RUNNING worker — wait for completion ingest",
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
   }
@@ -201,10 +208,13 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     opts?.promptForTask?.(selected) ||
     `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}`;
 
+  const priorForTask = (await listWorkerJobs()).filter(
+    (j) => j.task_id === selected.task_id,
+  );
   const launchReq = {
     task: selected,
     prompt_text: prompt,
-    idempotency_key: `launch:${selected.task_id}:a${selected.repair_cycles + 1}`,
+    idempotency_key: `launch:${selected.task_id}:a${selected.repair_cycles + 1}:n${priorForTask.length + 1}`,
   };
 
   const preferred = opts?.preferMock
@@ -231,6 +241,64 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     };
   }
 
+  const existingJobs = priorForTask;
+  const activeForTask = existingJobs.find((j) =>
+    (["QUEUED", "LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"] as WorkerJobState[]).includes(
+      j.state,
+    ),
+  );
+  if (activeForTask) {
+    const adapterActive = getWorkerAdapter(activeForTask.worker_adapter);
+    if (adapterActive) {
+      const obs = await adapterActive.reconcile(activeForTask);
+      if (obs.terminal) {
+        await ingestWorkerObservation({
+          worker_job_id: activeForTask.worker_job_id,
+          observe: obs,
+        });
+        ingested.push(activeForTask.worker_job_id);
+      }
+    }
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: activeForTask.worker_job_id,
+      ingested_jobs: ingested,
+      next_action: "WAITING_ACTIVE_WORKER",
+      detail: "existing non-terminal job — no duplicate launch",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  const priorSameKey = existingJobs.find(
+    (j) => j.idempotency_key === launchReq.idempotency_key,
+  );
+  if (
+    priorSameKey &&
+    ["SUCCEEDED", "FAILED_TERMINAL", "CANCELLED"].includes(priorSameKey.state)
+  ) {
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: priorSameKey.worker_job_id,
+      ingested_jobs: ingested,
+      next_action: "RECONCILED",
+      detail: "idempotent terminal job — skip re-launch",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  // Claim task before provider launch (single-flight).
+  await transitionTask(selected.task_id, "RUNNING", {
+    active_worker_job_id: null,
+  });
+
   const job = await createWorkerJob({
     task_id: selected.task_id,
     roadmap_item: selected.roadmap_item,
@@ -242,38 +310,73 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     attempt: selected.repair_cycles + 1,
   });
 
+  // If create returned an already-active job (race), reconcile only.
+  const fresh = await loadWorkerJob(job.worker_job_id);
+  if (
+    fresh &&
+    fresh.state !== "QUEUED" &&
+    ["LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"].includes(fresh.state)
+  ) {
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: job.worker_job_id,
+      ingested_jobs: ingested,
+      next_action: "WAITING_ACTIVE_WORKER",
+      detail: "job already in-flight after create",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
   await updateWorkerJob(job.worker_job_id, { state: "LAUNCHING" });
   const launched = await adapter.launch(launchReq);
   if (!launched.ok) {
+    const failState: WorkerJobState =
+      launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
+      launched.error_type === "LIVE_LAUNCH_DISABLED"
+        ? "FAILED_TERMINAL"
+        : "FAILED_RETRYABLE";
     await updateWorkerJob(job.worker_job_id, {
-      state:
-        launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
-        launched.error_type === "LIVE_LAUNCH_DISABLED"
-          ? "FAILED_TERMINAL"
-          : "FAILED_RETRYABLE",
+      state: failState,
       failure_metadata: {
         error_type: launched.error_type,
         error_message: launched.error_message,
       },
     });
-    if (
-      launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
-      launched.error_type === "LIVE_LAUNCH_DISABLED"
-    ) {
-      // Keep task READY so mock / alternate adapter can pick up; do not escalate.
-      return {
-        ok: true,
-        liveness_enforced: "YES",
-        hourly_unattended_polling: "OFF",
-        safety_stop: false,
-        selected_task_id: selected.task_id,
-        launched_job_id: job.worker_job_id,
-        ingested_jobs: ingested,
-        next_action: "NO_COMPATIBLE_WORKER",
-        detail: launched.error_type || "launch failed",
-        walls: WORKER_ORCHESTRATOR_WALLS,
-      };
-    }
+    await appendSchedulerEvent({
+      event_kind: "WORKER_RETRYABLE_FAILURE",
+      task_id: selected.task_id,
+      worker_job_id: job.worker_job_id,
+      detail: `launch failed: ${launched.error_type || "unknown"}`,
+      payload: {
+        error_type: launched.error_type,
+        error_message: launched.error_message,
+      },
+    });
+    // Release claim so alternate adapter / retry can proceed.
+    await transitionTask(selected.task_id, "READY", {
+      active_worker_job_id: null,
+      last_error: launched.error_message,
+    });
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: job.worker_job_id,
+      ingested_jobs: ingested,
+      next_action:
+        launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
+        launched.error_type === "LIVE_LAUNCH_DISABLED"
+          ? "NO_COMPATIBLE_WORKER"
+          : "RECONCILED",
+      detail: launched.error_type || "launch failed",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
   }
 
   await updateWorkerJob(job.worker_job_id, {
@@ -345,16 +448,25 @@ export async function runAutoChain(opts?: {
 export async function controllerStartupReconcile(): Promise<{
   event_id: string;
   ingested: string[];
+  skew_repaired: number;
 }> {
   ensureDefaultAdapters();
+  const allJobs = await listWorkerJobs();
+  const skew_repaired = await repairTerminalJobTaskSkew(
+    allJobs.map((j) => ({
+      worker_job_id: j.worker_job_id,
+      task_id: j.task_id,
+      state: j.state,
+    })),
+  );
   const ingested = await reconcileActiveJobs();
   await refreshDependencyStates();
   const ev = await appendSchedulerEvent({
     event_kind: "CONTROLLER_STARTUP",
     detail: "startup reconcile — recover jobs/tasks; no duplicate launch",
-    payload: { ingested },
+    payload: { ingested, skew_repaired },
   });
-  return { event_id: ev.event_id, ingested };
+  return { event_id: ev.event_id, ingested, skew_repaired };
 }
 
 export { createRoadmapTask, loadTaskLedger, listSchedulerEvents };

@@ -19,6 +19,9 @@ fs.mkdirSync(wakeProcessed, { recursive: true });
 fs.mkdirSync(gateDir, { recursive: true });
 
 process.env.RICK_WAITING_TASKS_PATH = waitPath;
+process.env.RICK_ROADMAP_TASKS_PATH = path.join(tmpRoot, "ROADMAP_TASKS.json");
+process.env.RICK_WORKER_JOBS_DIR = path.join(tmpRoot, "worker-jobs");
+process.env.RICK_SCHEDULER_EVENTS_DIR = path.join(tmpRoot, "scheduler-events");
 process.env.RICK_CONTROLLER_WAKE_INBOX = wakeInbox;
 process.env.RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE = "1";
 process.env.RICK_CONTROLLER_WAKE_PROCESSED = wakeProcessed;

@@ -407,12 +407,34 @@ export async function tickHumanGateParkContinue(opts: {
         "@/lib/rick-worker-orchestrator/scheduler"
       );
       await tickWorkerOrchestratorScheduler({});
-    } catch {
-      /* orchestrator optional — park/continue remains authoritative for gates */
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      state.interruption = {
+        kind: "WORKER_ORCHESTRATOR_TICK_ERROR",
+        detail: msg.slice(0, 300),
+        at: new Date().toISOString(),
+      };
+      await saveControllerState(state);
     }
   }
 
   return tick;
+}
+
+/** FAC worker-job startup reconcile — call on controller boot / wake reconcile. */
+export async function reconcileFacWorkerOrchestratorOnStartup(): Promise<{
+  event_id: string;
+  ingested: string[];
+  skew_repaired: number;
+} | null> {
+  try {
+    const { controllerStartupReconcile } = await import(
+      "@/lib/rick-worker-orchestrator/scheduler"
+    );
+    return await controllerStartupReconcile();
+  } catch {
+    return null;
+  }
 }
 
 export async function interruptForHuman(opts: {

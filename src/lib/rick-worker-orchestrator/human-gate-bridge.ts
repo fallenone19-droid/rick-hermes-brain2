@@ -1,6 +1,6 @@
 /**
  * Bridge Discord human-gate park/continue ledger → durable roadmap task SM.
- * Does not execute merges; schedules state only.
+ * Discord task_id is the durable roadmap task_id (no mint mismatch).
  */
 import {
   createRoadmapTask,
@@ -11,6 +11,21 @@ import {
 import { appendSchedulerEvent } from "./events";
 import type { RoadmapTaskState } from "./types";
 
+async function resolveByGateOrId(opts: {
+  task_id?: string | null;
+  gate_id?: string | null;
+}) {
+  if (opts.task_id) {
+    const t = await getTask(opts.task_id);
+    if (t) return t;
+  }
+  if (opts.gate_id) {
+    const ledger = await loadTaskLedger();
+    return ledger.tasks.find((t) => t.gate_id === opts.gate_id) || null;
+  }
+  return null;
+}
+
 export async function mirrorForegroundHumanWait(opts: {
   task_id: string;
   roadmap_item: string;
@@ -20,29 +35,27 @@ export async function mirrorForegroundHumanWait(opts: {
   let task = await getTask(opts.task_id);
   if (!task) {
     task = await createRoadmapTask({
+      task_id: opts.task_id,
       roadmap_item: opts.roadmap_item,
       title: opts.title,
       idempotency_key: `hg:${opts.task_id}`,
       state: "WAITING_HUMAN_FOREGROUND",
+      gate_id: opts.gate_id,
     });
-    // createRoadmapTask mints new id — patch gate on created row by idempotency
-    const ledger = await loadTaskLedger();
-    const row = ledger.tasks.find((t) => t.idempotency_key === `hg:${opts.task_id}`);
-    if (row) {
-      await transitionTask(row.task_id, "WAITING_HUMAN_FOREGROUND", {
-        gate_id: opts.gate_id,
-      });
-    }
     await appendSchedulerEvent({
-      event_kind: "HUMAN_GATE_APPROVED",
-      task_id: row?.task_id || opts.task_id,
+      event_kind: "ROADMAP_TASK_CREATED",
+      task_id: task.task_id,
       gate_id: opts.gate_id,
       detail: "mirrored WAITING_HUMAN_FOREGROUND (dispatch)",
       payload: { phase: "dispatch" },
     });
     return;
   }
-  if (task.state === "RUNNING" || task.state === "READY") {
+  if (
+    task.state === "RUNNING" ||
+    task.state === "READY" ||
+    task.state === "FAILED_RETRYABLE"
+  ) {
     await transitionTask(task.task_id, "WAITING_HUMAN_FOREGROUND", {
       gate_id: opts.gate_id,
     });
@@ -52,7 +65,11 @@ export async function mirrorForegroundHumanWait(opts: {
 export async function mirrorParkAwaitingHuman(taskId: string): Promise<void> {
   const task = await getTask(taskId);
   if (!task) return;
-  if (task.state === "WAITING_HUMAN_FOREGROUND") {
+  if (
+    task.state === "WAITING_HUMAN_FOREGROUND" ||
+    // legacy alias rows if ever persisted under READY wait
+    (task.state as string) === "WAITING_HUMAN"
+  ) {
     await transitionTask(task.task_id, "PARKED_AWAITING_HUMAN");
     await appendSchedulerEvent({
       event_kind: "HUMAN_GATE_DEADLINE",
@@ -64,14 +81,13 @@ export async function mirrorParkAwaitingHuman(taskId: string): Promise<void> {
 }
 
 export async function mirrorApprovedPendingResume(opts: {
-  task_id: string;
+  task_id?: string | null;
   gate_id: string;
 }): Promise<void> {
-  const ledger = await loadTaskLedger();
-  const task =
-    (await getTask(opts.task_id)) ||
-    ledger.tasks.find((t) => t.gate_id === opts.gate_id) ||
-    null;
+  const task = await resolveByGateOrId({
+    task_id: opts.task_id,
+    gate_id: opts.gate_id,
+  });
   if (!task) return;
   const from = task.state as RoadmapTaskState;
   if (

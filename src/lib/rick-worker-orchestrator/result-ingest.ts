@@ -105,16 +105,18 @@ export async function ingestWorkerObservation(opts: {
   }
 
   if (normalized.succeeded) {
+    // Task transition before job terminal write — crash leaves RUNNING+non-terminal
+    // job (reconcile can finish) rather than SUCCEEDED job + stuck RUNNING task.
+    const next = await transitionTask(task.task_id, "DONE", {
+      active_worker_job_id: null,
+      last_error: null,
+    });
     await updateWorkerJob(job.worker_job_id, {
       state: "SUCCEEDED",
       result_metadata: { summary: normalized.summary, ...normalized.metadata },
       failure_metadata: null,
       provider_run_id: normalized.provider_run_id,
       worker_agent_id: normalized.worker_agent_id,
-    });
-    const next = await transitionTask(task.task_id, "DONE", {
-      active_worker_job_id: null,
-      last_error: null,
     });
     await appendSchedulerEvent({
       event_kind: "WORKER_RUN_FINISHED",

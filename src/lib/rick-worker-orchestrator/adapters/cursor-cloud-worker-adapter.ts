@@ -103,6 +103,9 @@ export function createCursorCloudWorkerAdapter(opts?: {
     async canHandle() {
       if (!enabled) return false;
       if (!env.CURSOR_API_KEY) return false;
+      // NO_SPEND: do not claim handleability when live launch is disabled —
+      // allows mock / other adapters to be selected instead of spin-failing.
+      if (!cursorLiveLaunchEnabled(env)) return false;
       return true;
     },
     async launch(req: LaunchRequest): Promise<LaunchResult> {
@@ -150,21 +153,17 @@ export function createCursorCloudWorkerAdapter(opts?: {
           raw_status: String(run.status || "RUNNING"),
         };
       }
-      // 409 agent_busy → observe existing
+      // 409 agent_busy — never adopt a foreign latestRunId as this job's success authority.
       if (follow.status === 409) {
-        const obs = await transport.request({
-          method: "GET",
-          path: `/agents/${encodeURIComponent(agentId)}`,
-        });
-        const ag = asRecord(obs.json);
         return {
-          ok: obs.status === 200,
+          ok: false,
           worker_agent_id: agentId,
-          provider_run_id: ag.latestRunId ? String(ag.latestRunId) : null,
-          state: "RUNNING",
-          error_type: "AGENT_BUSY_RECONCILE",
-          error_message: "agent busy — bound to latest run",
-          raw_status: String(ag.status || "ACTIVE"),
+          provider_run_id: null,
+          state: "FAILED_RETRYABLE",
+          error_type: "AGENT_BUSY",
+          error_message:
+            "agent busy — retry later; do not bind unbound latest run",
+          raw_status: "BUSY",
         };
       }
       const err = asRecord(asRecord(follow.json).error);
