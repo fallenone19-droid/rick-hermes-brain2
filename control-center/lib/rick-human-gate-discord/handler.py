@@ -308,9 +308,21 @@ def wake_inbox_dirs() -> list[Path]:
 
 
 def _wake_once_script_candidates() -> list[Path]:
-    """Locate rick-controller-wake-once.ps1 on Windows runtime / Hermes / LocalAppData."""
+    """Locate rick-controller-wake-once.ps1 on Windows runtime / Hermes / LocalAppData.
+
+    Canonical first: %LOCALAPPDATA%\\hermes\\scripts\\rick-controller-wake-once.ps1
+    Must NOT depend only on inherited HERMES_HOME.
+    """
     cands: list[Path] = []
     local = os.environ.get("LOCALAPPDATA") or ""
+    # CANONICAL — sync-hermes install target (explicit; not HERMES_HOME-only)
+    if local:
+        cands.append(
+            Path(local) / "hermes" / "scripts" / "rick-controller-wake-once.ps1"
+        )
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        cands.append(Path(hermes) / "scripts" / "rick-controller-wake-once.ps1")
     win_rt = os.environ.get("RICK_WINDOWS_RUNTIME") or ""
     if win_rt:
         cands.append(Path(win_rt) / "scripts" / "rick-controller-wake-once.ps1")
@@ -319,17 +331,13 @@ def _wake_once_script_candidates() -> list[Path]:
         )
     if local:
         cands.append(
-            Path(local)
-            / "Rick"
-            / "scripts"
-            / "rick-controller-wake-once.ps1"
+            Path(local) / "Rick" / "scripts" / "rick-controller-wake-once.ps1"
         )
         desktop = Path(local).parent / "OneDrive" / "Desktop" / "rick-hermes-brain"
         cands.append(desktop / "scripts" / "rick-controller-wake-once.ps1")
         cands.append(
             desktop / "control-center" / "lib" / "rick-controller-wake-once.ps1"
         )
-        # Default Desktop path used by sync-hermes
         cands.append(
             Path(r"C:\Users\falle\OneDrive\Desktop\rick-hermes-brain")
             / "scripts"
@@ -341,9 +349,6 @@ def _wake_once_script_candidates() -> list[Path]:
             / "lib"
             / "rick-controller-wake-once.ps1"
         )
-    hermes = os.environ.get("HERMES_HOME")
-    if hermes:
-        cands.append(Path(hermes) / "scripts" / "rick-controller-wake-once.ps1")
     cands.append(Path.cwd() / "scripts" / "rick-controller-wake-once.ps1")
     cands.append(
         Path.cwd() / "control-center" / "lib" / "rick-controller-wake-once.ps1"
@@ -358,32 +363,265 @@ def _wake_once_script_candidates() -> list[Path]:
     return out
 
 
+def resolve_canonical_wake_once_script() -> Optional[Path]:
+    """Return first existing wake-once script from candidate list."""
+    for cand in _wake_once_script_candidates():
+        try:
+            if cand.is_file():
+                return cand
+        except OSError:
+            continue
+    return None
+
+
+def wake_launch_receipt_dirs() -> list[Path]:
+    """Durable wake-launch receipt roots (not authority)."""
+    dirs: list[Path] = []
+    env = os.environ.get("RICK_CONTROLLER_WAKE_LAUNCHES")
+    if env:
+        dirs.append(Path(env))
+    local = os.environ.get("LOCALAPPDATA") or ""
+    if local:
+        dirs.append(Path(local) / "hermes" / "rick-controller-wake-launches")
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        dirs.append(Path(hermes) / "rick-controller-wake-launches")
+    dirs.append(
+        Path.cwd() / ".hermes" / "development" / "controller-wake-launches"
+    )
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def deadline_arm_dirs() -> list[Path]:
+    """Durable deadline-arm JSON roots (notification only)."""
+    dirs: list[Path] = []
+    env = os.environ.get("RICK_CONTROLLER_DEADLINE_ARMS")
+    if env:
+        dirs.append(Path(env))
+        if os.environ.get("RICK_CONTROLLER_DEADLINE_ARMS_EXCLUSIVE") == "1":
+            return dirs
+    local = os.environ.get("LOCALAPPDATA") or ""
+    if local:
+        dirs.append(Path(local) / "hermes" / "rick-controller-deadline-arms")
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        dirs.append(Path(hermes) / "rick-controller-deadline-arms")
+    dirs.append(
+        Path.cwd() / ".hermes" / "development" / "controller-deadline-arms"
+    )
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def _schtask_name_for_gate(gate_id: str) -> str:
+    safe = re.sub(r"[^a-zA-Z0-9_]", "_", gate_id or "unknown")
+    return f"RickControllerWake_{safe}"
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def _write_json_atomic(path: Path, obj: dict[str, Any]) -> bool:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+        os.close(fd)
+        tmp_path = Path(tmp)
+        try:
+            tmp_path.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
+            tmp_path.replace(path)
+            return True
+        finally:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+    except OSError:
+        return False
+    return False
+
+
+def write_wake_launch_receipt(receipt: dict[str, Any]) -> Optional[str]:
+    """Persist launch receipt to first writable wake-launches dir. Never raises."""
+    launch_id = str(receipt.get("wake_launch_id") or "")
+    if not launch_id:
+        return None
+    written: Optional[str] = None
+    for d in wake_launch_receipt_dirs():
+        dest = d / f"{launch_id}.json"
+        if _write_json_atomic(dest, receipt):
+            if written is None:
+                written = str(dest)
+    return written
+
+
+def neutralize_approval_deadline(
+    *,
+    gate_id: str,
+    cancel_reason: str = "CANCELLED_BY_APPROVAL_WAKE",
+) -> dict[str, Any]:
+    """On HUMAN_GATE_APPROVED (or DENY) before deadline: cancel arm JSON + neutralize schtasks.
+
+    Does NOT roll back APPROVED. Notification/cleanup only.
+    APPROVAL_CANCELS_DEADLINE_ARM_DESIGN=YES
+    """
+    import subprocess
+    import sys
+
+    now = _utc_now_iso()
+    result: dict[str, Any] = {
+        "schemaVersion": 1,
+        "kind": "controller_deadline_neutralization_v1",
+        "gate_id": gate_id,
+        "cancel_reason": cancel_reason,
+        "requested_at": now,
+        "arms_cancelled": 0,
+        "arm_paths": [],
+        "schtasks_task_name": _schtask_name_for_gate(gate_id),
+        "schtasks_neutralize_attempted": False,
+        "schtasks_neutralize_succeeded": False,
+        "schtasks_exit_code": None,
+        "schtasks_error": None,
+        "platform": sys.platform,
+    }
+    if not gate_id:
+        return result
+
+    # 1) Mark durable ARMED arms CANCELLED_BY_APPROVAL_WAKE
+    for d in deadline_arm_dirs():
+        if not d.is_dir():
+            continue
+        try:
+            for child in d.glob("cda_*.json"):
+                try:
+                    arm = json.loads(child.read_text(encoding="utf-8-sig"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if arm.get("kind") != "controller_deadline_arm_v1":
+                    continue
+                if str(arm.get("gate_id") or "") != gate_id:
+                    continue
+                if str(arm.get("status") or "") != "ARMED":
+                    continue
+                arm["status"] = "CANCELLED"
+                arm["cancelled_at"] = now
+                arm["cancel_reason"] = cancel_reason
+                if _write_json_atomic(child, arm):
+                    result["arms_cancelled"] = int(result["arms_cancelled"]) + 1
+                    result["arm_paths"].append(str(child))
+        except OSError:
+            continue
+
+    # 2) Neutralize Windows Scheduled Task (best-effort; evidence retained)
+    tn = result["schtasks_task_name"]
+    result["schtasks_neutralize_attempted"] = True
+    try:
+        if sys.platform == "win32":
+            completed = subprocess.run(
+                ["schtasks.exe", "/Delete", "/TN", tn, "/F"],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+            result["schtasks_exit_code"] = int(completed.returncode)
+            # 0 = deleted; 1 often means not found — both neutralize the Ready task
+            result["schtasks_neutralize_succeeded"] = completed.returncode in (0, 1)
+            err = (completed.stderr or "").strip()
+            if err and not result["schtasks_neutralize_succeeded"]:
+                result["schtasks_error"] = err[:500]
+        else:
+            # Cloud/Linux structural path — record skip (not a silent success)
+            result["schtasks_neutralize_succeeded"] = False
+            result["schtasks_error"] = "SCHTASKS_UNAVAILABLE_NON_WIN32"
+    except Exception as exc:  # noqa: BLE001 — must not roll back APPROVED
+        result["schtasks_neutralize_succeeded"] = False
+        result["schtasks_error"] = f"{type(exc).__name__}:{exc}"[:500]
+
+    # Persist neutralization evidence beside launch receipts
+    nid = f"cdn_{gate_id[-16:]}_{now.replace(':', '').replace('-', '')[:15]}"
+    result["neutralization_id"] = nid
+    for d in wake_launch_receipt_dirs():
+        _write_json_atomic(d / f"{nid}.json", result)
+    return result
+
+
 def trigger_controller_wake_once(
     *,
     wake_reason: str,
     gate_id: Optional[str] = None,
     mode: str = "park-continue",
-) -> bool:
+    wake_event_id: Optional[str] = None,
+) -> dict[str, Any]:
     """Spawn the durable one-shot wake consumer. NOT authority — tick only.
 
-    Best-effort detached spawn. Failures must not roll back durable APPROVED.
+    Writes a durable launch receipt. Failures must not roll back durable APPROVED.
+    Distinguishes: launch_attempted / launch_succeeded / pid / error.
     CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE
     HOURLY_UNATTENDED_POLLING=OFF
     """
+    import hashlib
+    import secrets
     import subprocess
     import sys
 
-    script: Optional[Path] = None
-    for cand in _wake_once_script_candidates():
-        try:
-            if cand.is_file():
-                script = cand
-                break
-        except OSError:
-            continue
-    if script is None:
-        return False
+    now = _utc_now_iso()
+    stamp = secrets.token_hex(4)
+    digest = hashlib.sha256(
+        f"{gate_id or 'none'}|{wake_reason}|{stamp}|{now}".encode("utf-8")
+    ).hexdigest()[:16]
+    launch_id = f"cwl_{digest}"
+    receipt: dict[str, Any] = {
+        "schemaVersion": 1,
+        "kind": "controller_wake_launch_v1",
+        "wake_launch_id": launch_id,
+        "wake_event_id": wake_event_id,
+        "gate_id": gate_id,
+        "wake_reason": wake_reason,
+        "mode": mode,
+        "requested_at": now,
+        "created_at": now,
+        "script_path": None,
+        "executable_path": "powershell.exe",
+        "launch_attempted": False,
+        "launch_succeeded": False,
+        "pid": None,
+        "error_type": None,
+        "error_message": None,
+        "authority": "NOTIFICATION_ONLY_NOT_AUTHORITY",
+        "walls": {
+            "businessOperationsGate": "CLOSED",
+            "liveAuthorityDecisionD": "NOT_AUTHORIZED",
+            "authorityExpansion": "NO",
+            "hourlyUnattendedPolling": "OFF",
+        },
+    }
 
+    script = resolve_canonical_wake_once_script()
+    if script is None:
+        receipt["error_type"] = "WAKE_ONCE_SCRIPT_NOT_FOUND"
+        receipt["error_message"] = "no candidate rick-controller-wake-once.ps1 exists"
+        receipt["launch_attempted"] = True
+        receipt["launch_succeeded"] = False
+        write_wake_launch_receipt(receipt)
+        return receipt
+
+    receipt["script_path"] = str(script)
     args = [
         "powershell.exe",
         "-NoProfile",
@@ -399,25 +637,36 @@ def trigger_controller_wake_once(
     if gate_id:
         args.extend(["-GateId", gate_id])
 
+    receipt["launch_attempted"] = True
     try:
         kwargs: dict[str, Any] = {
             "args": args,
             "stdin": subprocess.DEVNULL,
+            # Detached consumer writes its own wake-once.log / wake-*.out/err.
+            # Do NOT use DEVNULL as the sole evidence path — receipt retains PID.
             "stdout": subprocess.DEVNULL,
             "stderr": subprocess.DEVNULL,
             "close_fds": True,
         }
-        # Detached on Windows so Discord ACK path is never blocked.
         if sys.platform == "win32":
             # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS | CREATE_NO_WINDOW
             kwargs["creationflags"] = 0x00000200 | 0x00000008 | 0x08000000
             kwargs["start_new_session"] = True
         else:
             kwargs["start_new_session"] = True
-        subprocess.Popen(**kwargs)
-        return True
-    except Exception:
-        return False
+        proc = subprocess.Popen(**kwargs)
+        receipt["pid"] = int(proc.pid) if proc.pid is not None else None
+        receipt["launch_succeeded"] = receipt["pid"] is not None
+        if not receipt["launch_succeeded"]:
+            receipt["error_type"] = "PID_MISSING_AFTER_POPEN"
+            receipt["error_message"] = "subprocess.Popen returned without pid"
+    except Exception as exc:  # noqa: BLE001 — retain error; never roll back APPROVED
+        receipt["launch_succeeded"] = False
+        receipt["error_type"] = type(exc).__name__
+        receipt["error_message"] = str(exc)[:800]
+
+    write_wake_launch_receipt(receipt)
+    return receipt
 
 
 def enqueue_controller_wake(
@@ -431,7 +680,8 @@ def enqueue_controller_wake(
 
     Notification only — never merge / never authority. Idempotent per
     gate_id+wake_reason while an unprocessed twin exists.
-    After persist, optionally trigger the one-shot controller wake consumer.
+    After persist, optionally trigger the one-shot controller wake consumer
+    with a durable launch receipt (failures do not roll back APPROVED).
     """
     import hashlib
     import secrets
@@ -465,10 +715,32 @@ def enqueue_controller_wake(
         if trigger_consumer:
             try:
                 trigger_controller_wake_once(
-                    wake_reason=wake_reason, gate_id=gate_id
+                    wake_reason=wake_reason,
+                    gate_id=gate_id,
+                    wake_event_id=existing_id,
                 )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                # Last-resort receipt if trigger itself exploded before writing
+                write_wake_launch_receipt(
+                    {
+                        "schemaVersion": 1,
+                        "kind": "controller_wake_launch_v1",
+                        "wake_launch_id": f"cwl_exc_{existing_id[-12:]}",
+                        "wake_event_id": existing_id,
+                        "gate_id": gate_id,
+                        "wake_reason": wake_reason,
+                        "requested_at": _utc_now_iso(),
+                        "created_at": _utc_now_iso(),
+                        "script_path": None,
+                        "executable_path": "powershell.exe",
+                        "launch_attempted": True,
+                        "launch_succeeded": False,
+                        "pid": None,
+                        "error_type": type(exc).__name__,
+                        "error_message": str(exc)[:800],
+                        "authority": "NOTIFICATION_ONLY_NOT_AUTHORITY",
+                    }
+                )
         return existing_id
 
     stamp = secrets.token_hex(4)
@@ -476,7 +748,7 @@ def enqueue_controller_wake(
         f"{gate_id or 'none'}|{wake_reason}|{stamp}".encode("utf-8")
     ).hexdigest()[:16]
     event_id = f"cwe_{digest}"
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    now = _utc_now_iso()
     event = {
         "schemaVersion": 1,
         "kind": "controller_wake_event_v1",
@@ -520,14 +792,37 @@ def enqueue_controller_wake(
             continue
     if trigger_consumer:
         try:
-            trigger_controller_wake_once(wake_reason=wake_reason, gate_id=gate_id)
-        except Exception:
-            pass
+            trigger_controller_wake_once(
+                wake_reason=wake_reason,
+                gate_id=gate_id,
+                wake_event_id=event_id,
+            )
+        except Exception as exc:  # noqa: BLE001
+            write_wake_launch_receipt(
+                {
+                    "schemaVersion": 1,
+                    "kind": "controller_wake_launch_v1",
+                    "wake_launch_id": f"cwl_exc_{event_id[-12:]}",
+                    "wake_event_id": event_id,
+                    "gate_id": gate_id,
+                    "wake_reason": wake_reason,
+                    "requested_at": _utc_now_iso(),
+                    "created_at": _utc_now_iso(),
+                    "script_path": None,
+                    "executable_path": "powershell.exe",
+                    "launch_attempted": True,
+                    "launch_succeeded": False,
+                    "pid": None,
+                    "error_type": type(exc).__name__,
+                    "error_message": str(exc)[:800],
+                    "authority": "NOTIFICATION_ONLY_NOT_AUTHORITY",
+                }
+            )
     return event_id
 
 
 def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[str, Any], str]:
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+    now = _utc_now_iso()
     status = gate.get("status")
     if action == "DETAILS":
         return gate, "DETAILS_NO_AUTHORITY"
@@ -540,9 +835,14 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
         gate["approved_at"] = None
         save_gate(gate)
         try:
+            gid = str(gate.get("gate_id") or "") or None
+            if gid:
+                neutralize_approval_deadline(
+                    gate_id=gid, cancel_reason="CANCELLED_BY_DENY"
+                )
             enqueue_controller_wake(
                 wake_reason="HUMAN_GATE_DENIED",
-                gate_id=str(gate.get("gate_id") or "") or None,
+                gate_id=gid,
                 task_id=str(gate.get("task_id") or "") or None,
             )
         except Exception:
@@ -552,9 +852,12 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
     if status == "APPROVED":
         # Idempotent gate write, but still nudge the wake consumer (safe duplicate).
         try:
+            gid = str(gate.get("gate_id") or "") or None
+            if gid:
+                neutralize_approval_deadline(gate_id=gid)
             enqueue_controller_wake(
                 wake_reason="HUMAN_GATE_APPROVED",
-                gate_id=str(gate.get("gate_id") or "") or None,
+                gate_id=gid,
                 task_id=str(gate.get("task_id") or "") or None,
                 trigger_consumer=True,
             )
@@ -576,15 +879,29 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
     gate["live_authority_executed"] = False
     gate["merge_authorized"] = False
     save_gate(gate)
+    # APPROVED_BEFORE_DEADLINE -> cancel arm + neutralize schtasks -> launch wake
+    gid = str(gate.get("gate_id") or "") or None
+    try:
+        if gid:
+            neutralize_approval_deadline(gate_id=gid)
+    except Exception:
+        pass
     try:
         enqueue_controller_wake(
             wake_reason="HUMAN_GATE_APPROVED",
-            gate_id=str(gate.get("gate_id") or "") or None,
+            gate_id=gid,
             task_id=str(gate.get("task_id") or "") or None,
             trigger_consumer=True,
         )
     except Exception:
-        pass
+        # Must not roll back APPROVED; attempt direct launch with receipt
+        try:
+            trigger_controller_wake_once(
+                wake_reason="HUMAN_GATE_APPROVED",
+                gate_id=gid,
+            )
+        except Exception:
+            pass
     return gate, "APPROVED_NOT_EXECUTED"
 
 
@@ -610,7 +927,7 @@ def authorized_approver(user_id: str) -> bool:
 
 
 def _parse_expiry(raw: Any) -> tuple[Optional[datetime], Optional[str]]:
-    """Return (dt, error). Missing/empty → (None, None). Bad parse → (None, reason)."""
+    """Return (dt, error). Missing/empty -> (None, None). Bad parse -> (None, reason)."""
     if raw is None or raw == "":
         return None, None
     s = str(raw).strip()
@@ -713,7 +1030,7 @@ def validate_and_decide(
     # When claimed is omitted (None), skip cross-claimed checks — do NOT invent
     # claimed from gate and call it live/remote validation. Gate bind fields
     # above are still required (internal consistency only).
-    # When claimed is provided, compare claimed ↔ gate fields.
+    # When claimed is provided, compare claimed <-> gate fields.
     _ = PROOF_LAYER_INTERNAL  # document proof layer for auditors/tests
     if claimed is not None:
         claimed_map = dict(claimed)

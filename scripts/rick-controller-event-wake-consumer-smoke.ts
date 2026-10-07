@@ -85,22 +85,53 @@ async function main() {
   assert.doesNotMatch(raw, /Register-ObjectEvent|System\.Timers\.Timer|while\s*\(\s*\$true\s*\)/);
   pass("wake-once.ps1 markers + no sleep(600)/polling loop");
 
-  // 2) Handler contains trigger_controller_wake_once
-  const handler = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "control-center",
-      "lib",
-      "rick-human-gate-discord",
-      "handler.py",
-    ),
-    "utf8",
+  // 2) Handler: approval wake launch + durable receipts + deadline neutralize
+  const handlerPath = path.join(
+    process.cwd(),
+    "control-center",
+    "lib",
+    "rick-human-gate-discord",
+    "handler.py",
+  );
+  const handlerTwin = path.join(
+    process.cwd(),
+    ".hermes",
+    "plugins",
+    "rick-human-gate-discord",
+    "handler.py",
+  );
+  const handler = fs.readFileSync(handlerPath, "utf8");
+  assert.ok(
+    fs.readFileSync(handlerPath).equals(fs.readFileSync(handlerTwin)),
+    "handler.py twin mismatch",
   );
   assert.match(handler, /def trigger_controller_wake_once/);
+  assert.match(handler, /def write_wake_launch_receipt/);
+  assert.match(handler, /def neutralize_approval_deadline/);
+  assert.match(handler, /def resolve_canonical_wake_once_script/);
   assert.match(handler, /trigger_consumer/);
   assert.match(handler, /rick-controller-wake-once\.ps1/);
   assert.match(handler, /APPROVE_IDEMPOTENT/);
-  pass("handler spawns wake-once after APPROVED enqueue");
+  assert.match(handler, /controller_wake_launch_v1/);
+  assert.match(handler, /rick-controller-wake-launches/);
+  assert.match(handler, /CANCELLED_BY_APPROVAL_WAKE/);
+  assert.match(handler, /schtasks\.exe/);
+  // Canonical LOCALAPPDATA\hermes\scripts explicit (not HERMES_HOME-only)
+  assert.match(
+    handler,
+    /Path\(local\)\s*\/\s*"hermes"\s*\/\s*"scripts"\s*\/\s*"rick-controller-wake-once\.ps1"/,
+  );
+  assert.match(handler, /launch_attempted/);
+  assert.match(handler, /launch_succeeded/);
+  assert.match(handler, /NOTIFICATION_ONLY_NOT_AUTHORITY/);
+  // Must not silently return False without receipt on script-missing
+  assert.doesNotMatch(
+    handler,
+    /if script is None:\n\s+return False/,
+  );
+  pass(
+    "handler approval wake launch+receipt+deadline neutralize (CASE_E-I structural)",
+  );
 
   // 3) sync-hermes packages wake-once
   const sync = fs.readFileSync(
@@ -146,6 +177,42 @@ async function main() {
   const twinBytes = fs.readFileSync(twin);
   assert.ok(wakeOnceBytes.equals(twinBytes), "wake-once twin content mismatch");
   pass("wake-once twin content match (scripts === control-center/lib)");
+
+  // 4e) Native ExitCode authority (PS5.1 stderr must not imply failure).
+  // LIVE case execution: scripts/rick-native-captured-invoke-smoke.ps1 on Windows PS5.1.
+  // Cloud: structural only (no Windows PowerShell 5.1 binary here).
+  assert.match(wakeOnceSrc, /function Invoke-NativeCaptured/);
+  assert.match(wakeOnceSrc, /System\.Diagnostics\.Process/);
+  assert.match(wakeOnceSrc, /NATIVE_PROCESS_EXIT_CODE/);
+  assert.match(wakeOnceSrc, /ExitCode is the ONLY success authority/);
+  assert.doesNotMatch(
+    wakeOnceSrc,
+    /& wsl\.exe -d \$Distro -e bash \$runnerWsl 1>/,
+  );
+  assert.match(activate, /System\.Diagnostics\.Process/);
+  assert.match(activate, /NATIVE_PROCESS_EXIT_CODE/);
+  assert.doesNotMatch(
+    activate,
+    /-File \$wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1/,
+  );
+  const nativeSmoke = path.join(
+    process.cwd(),
+    "scripts",
+    "rick-native-captured-invoke-smoke.ps1",
+  );
+  assert.ok(fs.existsSync(nativeSmoke), "native-captured smoke missing");
+  const nativeSmokeSrc = fs.readFileSync(nativeSmoke, "utf8");
+  assert.doesNotMatch(nativeSmokeSrc, /[^\x09\x0A\x0D\x20-\x7E]/);
+  assert.match(nativeSmokeSrc, /CASE_A_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE_B_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE_C_STDOUT/);
+  assert.match(nativeSmokeSrc, /CASE_D_STDOUT/);
+  assert.match(nativeSmokeSrc, /CASE_D_STDERR/);
+  assert.match(nativeSmokeSrc, /exit \/b 7/);
+  assert.match(nativeSmokeSrc, /activate missing Process API/);
+  pass(
+    "native ExitCode authority structural CASE_A-D (LIVE PS5.1 via rick-native-captured-invoke-smoke.ps1; Cloud=structural only)",
+  );
 
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
