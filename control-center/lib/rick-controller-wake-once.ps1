@@ -53,21 +53,35 @@ function Write-WakeLine {
   } catch { }
 }
 
-# PS5.1-safe native invoke: ExitCode is the ONLY success authority.
-# Does NOT use call-operator (&) + 2> redirection (wraps stderr as NativeCommandError
-# and can pollute LASTEXITCODE under parent ErrorActionPreference=Stop).
+# PS5.1 / .NET Framework-safe native invoke: Process.ExitCode is the ONLY authority.
+# Does NOT use call-operator (&) + 2> (NativeCommandError / LASTEXITCODE pollution).
 # Does NOT use Start-Process -ArgumentList for wsl.exe (known argv divergence).
-# Uses System.Diagnostics.Process with redirected streams written to log files.
+# Does NOT use ProcessStartInfo.ArgumentList (.NET Core only; absent on PS5.1/.NET Framework).
+# Uses ProcessStartInfo.Arguments (single quoted string) + ReadToEndAsync drain
+# (no DataReceivedEventHandler scriptblocks: thread-unsafe in Windows PowerShell 5.1).
 # stdout != authority; stderr != authority; Process.ExitCode = authority.
 function Invoke-NativeCaptured {
   param(
     [Parameter(Mandatory = $true)][string]$FilePath,
-    [Parameter(Mandatory = $true)][string[]]$ArgumentList,
+    [Parameter(Mandatory = $true)][string[]]$NativeArgs,
     [Parameter(Mandatory = $true)][string]$StdoutPath,
-    [Parameter(Mandatory = $true)][string]$StderrPath
+    [Parameter(Mandatory = $true)][string]$StderrPath,
+    [string]$NativeKind = "NATIVE"
   )
+  $ARGUMENT_MODE = "PROCESSSTARTINFO_ARGUMENTS_STRING_PS51"
+  Write-WakeLine ("NATIVE_PROCESS_ATTEMPT=START NATIVE_PROCESS_KIND=" + $NativeKind + " EXECUTABLE=" + $FilePath + " ARGUMENT_MODE=" + $ARGUMENT_MODE)
+
+  # Refuse .NET Core-only ArgumentList API even if host exposes it (pwsh).
+  $psiType = [System.Diagnostics.ProcessStartInfo]
+  $argListProp = $psiType.GetProperty("ArgumentList")
+  if ($null -ne $argListProp) {
+    Write-WakeLine "PROCESSSTARTINFO_ARGUMENTLIST_PRESENT_ON_HOST=YES (ignored; PS5.1 path uses Arguments string only)"
+  } else {
+    Write-WakeLine "PROCESSSTARTINFO_ARGUMENTLIST_PRESENT_ON_HOST=NO (expected on Windows PowerShell 5.1 / .NET Framework)"
+  }
+
   $quoted = New-Object System.Collections.Generic.List[string]
-  foreach ($a in $ArgumentList) {
+  foreach ($a in $NativeArgs) {
     $s = [string]$a
     if ($s -match '[\s"]') {
       $escaped = $s -replace '\\', '\\' -replace '"', '\"'
@@ -85,36 +99,53 @@ function Invoke-NativeCaptured {
   $psi.RedirectStandardOutput = $true
   $psi.RedirectStandardError = $true
   $psi.CreateNoWindow = $true
-  $psi.WorkingDirectory = (Get-Location).Path
+  try {
+    $wd = (Get-Location -ErrorAction SilentlyContinue).Path
+    if ($wd) { $psi.WorkingDirectory = $wd }
+  } catch { }
 
   $p = New-Object System.Diagnostics.Process
   $p.StartInfo = $psi
-  $outBuilder = New-Object System.Text.StringBuilder
-  $errBuilder = New-Object System.Text.StringBuilder
-  $outHandler = [System.Diagnostics.DataReceivedEventHandler]{
-    param($sender, $e)
-    if ($null -ne $e.Data) { [void]$outBuilder.AppendLine($e.Data) }
-  }
-  $errHandler = [System.Diagnostics.DataReceivedEventHandler]{
-    param($sender, $e)
-    if ($null -ne $e.Data) { [void]$errBuilder.AppendLine($e.Data) }
-  }
-  $p.add_OutputDataReceived($outHandler)
-  $p.add_ErrorDataReceived($errHandler)
-  [void]$p.Start()
-  $p.BeginOutputReadLine()
-  $p.BeginErrorReadLine()
-  $p.WaitForExit()
-  # Drain async handlers
-  Start-Sleep -Milliseconds 50
-  $code = [int]$p.ExitCode
-  $p.Close()
-  $outText = $outBuilder.ToString()
-  $errText = $errBuilder.ToString()
   $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-  [System.IO.File]::WriteAllText($StdoutPath, $outText, $utf8NoBom)
-  [System.IO.File]::WriteAllText($StderrPath, $errText, $utf8NoBom)
-  return $code
+  try { [System.IO.File]::WriteAllText($StdoutPath, "", $utf8NoBom) } catch { }
+  try { [System.IO.File]::WriteAllText($StderrPath, "", $utf8NoBom) } catch { }
+
+  $didStart = $false
+  try {
+    $started = $p.Start()
+    if (-not $started) {
+      Write-WakeLine ("NATIVE_PROCESS_STARTED=NO FAILURE_CLASS=NATIVE_PROCESS_START_RETURNED_FALSE NATIVE_PROCESS_KIND=" + $NativeKind)
+      throw "NATIVE_PROCESS_START_RETURNED_FALSE"
+    }
+    $didStart = $true
+    Write-WakeLine ("NATIVE_PROCESS_STARTED=YES PID=" + $p.Id + " NATIVE_PROCESS_KIND=" + $NativeKind)
+
+    # .NET Framework 4.5+ (PS5.1 host): async drain avoids pipe deadlock without
+    # PowerShell DataReceivedEventHandler scriptblocks on threadpool threads.
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $p.WaitForExit()
+    $outText = [string]$outTask.Result
+    $errText = [string]$errTask.Result
+    $code = [int]$p.ExitCode
+    Write-WakeLine ("NATIVE_PROCESS_EXIT_CODE=" + $code + " NATIVE_PROCESS_KIND=" + $NativeKind)
+    [System.IO.File]::WriteAllText($StdoutPath, $outText, $utf8NoBom)
+    [System.IO.File]::WriteAllText($StderrPath, $errText, $utf8NoBom)
+    try { $p.Close() } catch { }
+    return $code
+  } catch {
+    $errType = $_.Exception.GetType().FullName
+    $errMsg = [string]$_.Exception.Message
+    if ($errMsg.Length -gt 300) { $errMsg = $errMsg.Substring(0, 300) }
+    $errMsg = $errMsg -replace '[A-Za-z0-9_\-]{20,}\.[A-Za-z0-9_\-]{10,}', '[REDACTED]'
+    if ($didStart) {
+      Write-WakeLine ("FAILURE_CLASS=NATIVE_PROCESS_IO_EXCEPTION NATIVE_PROCESS_KIND=" + $NativeKind + " ERROR_TYPE=" + $errType + " ERROR_MESSAGE=" + $errMsg)
+    } else {
+      Write-WakeLine ("NATIVE_PROCESS_STARTED=NO FAILURE_CLASS=NATIVE_PROCESS_START_EXCEPTION NATIVE_PROCESS_KIND=" + $NativeKind + " ERROR_TYPE=" + $errType + " ERROR_MESSAGE=" + $errMsg)
+    }
+    try { $p.Dispose() } catch { }
+    throw
+  }
 }
 
 function Write-Utf8NoBomLfFile {
@@ -277,7 +308,7 @@ try {
     $tmpOut = Join-Path $env:TEMP ("rick-wslpath-out-" + [guid]::NewGuid().ToString("n") + ".txt")
     $tmpErr = Join-Path $env:TEMP ("rick-wslpath-err-" + [guid]::NewGuid().ToString("n") + ".txt")
     try {
-      $code = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "wslpath", "-a", $WinPath) -StdoutPath $tmpOut -StderrPath $tmpErr
+      $code = Invoke-NativeCaptured -FilePath "wsl.exe" -NativeArgs @("-d", $Distro, "-e", "wslpath", "-a", $WinPath) -StdoutPath $tmpOut -StderrPath $tmpErr -NativeKind "WSL_PATH_BRIDGE"
       if ($code -ne 0) { return $null }
       if (-not (Test-Path -LiteralPath $tmpOut)) { return $null }
       $out = [System.IO.File]::ReadAllText($tmpOut).Trim()
@@ -288,11 +319,21 @@ try {
     }
   }
 
-  # Prove WSL starts before path bridge (ExitCode authority; stderr ignored if exit 0)
+  # Prove WSL starts before path bridge (ExitCode authority; stderr ignored if exit 0).
+  # First native helper call: must leave durable START/STARTED/EXIT or START_EXCEPTION evidence.
+  Write-WakeLine "BEFORE_FIRST_NATIVE_HELPER=WSL_INVOCATION_PROBE"
   $probeOut = Join-Path $env:TEMP ("rick-wsl-probe-out-" + [guid]::NewGuid().ToString("n") + ".txt")
   $probeErr = Join-Path $env:TEMP ("rick-wsl-probe-err-" + [guid]::NewGuid().ToString("n") + ".txt")
+  $wslProbeCode = -1
   try {
-    $wslProbeCode = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "true") -StdoutPath $probeOut -StderrPath $probeErr
+    $wslProbeCode = Invoke-NativeCaptured -FilePath "wsl.exe" -NativeArgs @("-d", $Distro, "-e", "true") -StdoutPath $probeOut -StderrPath $probeErr -NativeKind "WSL_INVOCATION_PROBE"
+  } catch {
+    Write-WakeLine ("WSL_INVOCATION_PROBE=EXCEPTION " + $_.Exception.GetType().FullName + " " + $_.Exception.Message)
+    Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
+    Write-Output "WAKE_RESULT=FAIL"
+    Write-Output "FAILURE_CLASS=NATIVE_PROCESS_START_EXCEPTION"
+    Write-Output ("ERROR_TYPE=" + $_.Exception.GetType().FullName)
+    exit 2
   } finally {
     Remove-Item -LiteralPath $probeOut, $probeErr -Force -ErrorAction SilentlyContinue
   }
@@ -386,6 +427,8 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   $runnerWsl = Convert-ToWslPath -WinPath $runnerWin
   if (-not $runnerWsl) {
     Write-WakeLine "RUNNER_WSLPATH_FAILED"
+    Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
+    Write-Output "WAKE_RESULT=FAIL"
     Write-Output "FAILURE_CLASS=RUNNER_WSLPATH_FAILED"
     exit 2
   }
@@ -393,7 +436,7 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   $chmodOut = Join-Path $env:TEMP ("rick-chmod-out-" + [guid]::NewGuid().ToString("n") + ".txt")
   $chmodErr = Join-Path $env:TEMP ("rick-chmod-err-" + [guid]::NewGuid().ToString("n") + ".txt")
   try {
-    [void](Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "chmod", "+x", $runnerWsl) -StdoutPath $chmodOut -StderrPath $chmodErr)
+    [void](Invoke-NativeCaptured -FilePath "wsl.exe" -NativeArgs @("-d", $Distro, "-e", "chmod", "+x", $runnerWsl) -StdoutPath $chmodOut -StderrPath $chmodErr -NativeKind "WSL_CHMOD_RUNNER")
   } finally {
     Remove-Item -LiteralPath $chmodOut, $chmodErr -Force -ErrorAction SilentlyContinue
   }
@@ -403,10 +446,10 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   $cmdLine = "wsl.exe -d $Distro -e bash $runnerWsl"
   Write-WakeLine "STARTUP_RECONCILE_COMMAND=$cmdLine"
   Write-Output ("STARTUP_RECONCILE_COMMAND=" + $cmdLine)
-  Write-Output "NATIVE_INVOKE=System.Diagnostics.Process ExitCode authority (no call-operator stderr wrap)"
+  Write-Output "NATIVE_INVOKE=System.Diagnostics.Process ExitCode authority (Arguments string; no call-operator; no ArgumentList API)"
 
   # ExitCode-only authority: stderr (e.g. git progress) must NOT imply failure.
-  $code = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "bash", $runnerWsl) -StdoutPath $stdoutFile -StderrPath $stderrFile
+  $code = Invoke-NativeCaptured -FilePath "wsl.exe" -NativeArgs @("-d", $Distro, "-e", "bash", $runnerWsl) -StdoutPath $stdoutFile -StderrPath $stderrFile -NativeKind "WSL_RUNNER"
 
   Write-WakeLine "WAKE_CLI_EXIT=$code stdout=$stdoutFile stderr=$stderrFile"
   Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
@@ -440,6 +483,16 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   }
   Write-Output "WAKE_RESULT=PASS"
   exit 0
+} catch {
+  $errType = $_.Exception.GetType().FullName
+  $errMsg = [string]$_.Exception.Message
+  if ($errMsg.Length -gt 300) { $errMsg = $errMsg.Substring(0, 300) }
+  Write-WakeLine ("UNHANDLED_WAKE_EXCEPTION ERROR_TYPE=" + $errType + " ERROR_MESSAGE=" + $errMsg)
+  Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
+  Write-Output "WAKE_RESULT=FAIL"
+  Write-Output "FAILURE_CLASS=UNHANDLED_WAKE_EXCEPTION"
+  Write-Output ("ERROR_TYPE=" + $errType)
+  exit 2
 } finally {
   if ($lockTaken -and $fs) {
     try { $fs.Close() } catch { }

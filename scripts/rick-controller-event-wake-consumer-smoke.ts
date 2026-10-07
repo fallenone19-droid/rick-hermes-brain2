@@ -180,17 +180,32 @@ async function main() {
 
   // 4e) Native ExitCode authority (PS5.1 stderr must not imply failure).
   // LIVE case execution: scripts/rick-native-captured-invoke-smoke.ps1 on Windows PS5.1.
-  // Cloud: structural only (no Windows PowerShell 5.1 binary here).
+  // Cloud: STRUCTURAL_ONLY (no Windows PowerShell 5.1 binary here).
+  // LIVE_WINDOWS_PS51_ACCEPTANCE_REQUIRED=YES
   assert.match(wakeOnceSrc, /function Invoke-NativeCaptured/);
   assert.match(wakeOnceSrc, /System\.Diagnostics\.Process/);
   assert.match(wakeOnceSrc, /NATIVE_PROCESS_EXIT_CODE/);
-  assert.match(wakeOnceSrc, /ExitCode is the ONLY success authority/);
+  assert.match(wakeOnceSrc, /NATIVE_PROCESS_ATTEMPT=START/);
+  assert.match(wakeOnceSrc, /PROCESSSTARTINFO_ARGUMENTS_STRING_PS51/);
+  assert.match(wakeOnceSrc, /ReadToEndAsync/);
+  assert.match(wakeOnceSrc, /BEFORE_FIRST_NATIVE_HELPER=WSL_INVOCATION_PROBE/);
+  assert.match(wakeOnceSrc, /FAILURE_CLASS=NATIVE_PROCESS_START_EXCEPTION/);
+  assert.match(wakeOnceSrc, /UNHANDLED_WAKE_EXCEPTION/);
+  assert.match(wakeOnceSrc, /ExitCode is the ONLY authority/);
+  assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);
+  assert.doesNotMatch(wakeOnceSrc, /add_OutputDataReceived/);
   assert.doesNotMatch(
     wakeOnceSrc,
     /& wsl\.exe -d \$Distro -e bash \$runnerWsl 1>/,
   );
   assert.match(activate, /System\.Diagnostics\.Process/);
   assert.match(activate, /NATIVE_PROCESS_EXIT_CODE/);
+  assert.match(activate, /CONTROLLER_STARTUP_RECONCILE_PID=/);
+  assert.match(activate, /CONTROLLER_STARTUP_RECONCILE_EXIT_CODE=/);
+  assert.match(activate, /CONTROLLER_STARTUP_RECONCILE=PASS/);
+  assert.match(activate, /CONTROLLER_STARTUP_RECONCILE=FAIL/);
+  assert.doesNotMatch(activate, /CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL/);
+  assert.doesNotMatch(activate, /add_OutputDataReceived/);
   assert.doesNotMatch(
     activate,
     /-File \$wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1/,
@@ -209,9 +224,11 @@ async function main() {
   assert.match(nativeSmokeSrc, /CASE_D_STDOUT/);
   assert.match(nativeSmokeSrc, /CASE_D_STDERR/);
   assert.match(nativeSmokeSrc, /exit \/b 7/);
+  assert.match(nativeSmokeSrc, /CASE_H_process_start_exception/);
+  assert.match(nativeSmokeSrc, /LIVE_WINDOWS_PS51_ACCEPTANCE_REQUIRED=YES/);
   assert.match(nativeSmokeSrc, /activate missing Process API/);
   pass(
-    "native ExitCode authority structural CASE_A-D (LIVE PS5.1 via rick-native-captured-invoke-smoke.ps1; Cloud=structural only)",
+    "native ExitCode authority structural CASE_A-H + PS5.1 Arguments/ReadToEndAsync evidence (LIVE PS5.1 via rick-native-captured-invoke-smoke.ps1; Cloud=STRUCTURAL_ONLY)",
   );
 
   // 5) live-dispatch arms deadline

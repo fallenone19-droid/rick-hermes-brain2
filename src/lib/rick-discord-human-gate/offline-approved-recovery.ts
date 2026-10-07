@@ -6,6 +6,12 @@
  * If bound_head is already contained in origin/main (superseding tip landed),
  * mark SUPERSEDED_WITHOUT_EXECUTION and do NOT enqueue a recovery wake
  * (prevents duplicate merge/reconcile/new-gate work for historical gates).
+ *
+ * Already-executed exact binds whose Windows mirror still shows APPROVED
+ * (e.g. PR423 landed via owner bootstrap with local STATUS=APPROVED,
+ * CONSUMED_AT=null) are reconciled by the same head-on-main path:
+ * SUPERSEDED_WITHOUT_EXECUTION / never consumed / no second merge.
+ * Do not invent a separate consume-from-remote-receipt authority.
  */
 import { listApprovedUnconsumedGates } from "./gate-store";
 import {
