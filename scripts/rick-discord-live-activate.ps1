@@ -980,6 +980,8 @@ Write-Host "BLIND_CURRENT_STAMP_ALLOWED = NO"
 
 # Startup reconciliation: overdue pending gates + offline approvals.
 # Event-driven wake consumer; HOURLY_UNATTENDED_POLLING=OFF.
+# Discord activation may still PASS — but reconcile evidence MUST be printed
+# (never silent FAIL_NON_FATAL). Offline APPROVED gates are authority.
 $wakeOnceCandidates = @(
   (Join-Path $PSScriptRoot "rick-controller-wake-once.ps1"),
   (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-controller-wake-once.ps1"),
@@ -992,24 +994,74 @@ foreach ($c in $wakeOnceCandidates) {
 }
 if ($wakeOnce -and -not $Simulate) {
   Write-Host "CONTROLLER_STARTUP_RECONCILE=START"
+  Write-Host "STARTUP_RECONCILE_COMMAND=powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$wakeOnce`" -Mode reconcile -Reason STARTUP_RECONCILE"
+  Write-Host "WAKE_ONCE_SCRIPT=$wakeOnce"
+  $reconcileCode = -1
+  $reconcileOut = $null
   try {
     $reconcileOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1
     $reconcileCode = $LASTEXITCODE
-    Write-Host "CONTROLLER_STARTUP_RECONCILE_EXIT=$reconcileCode"
-    Write-Host "CONTROLLER_WAKE_CONSUMER=YES"
-    Write-Host "CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
-    Write-Host "HOURLY_UNATTENDED_POLLING=OFF"
-    if ($reconcileCode -eq 0) {
-      Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
-    } else {
-      Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL"
-    }
+    if ($null -eq $reconcileCode) { $reconcileCode = -1 }
   } catch {
+    $reconcileCode = -1
+    $reconcileOut = @("EXCEPTION: $($_.Exception.Message)")
+  }
+  Write-Host "CONTROLLER_STARTUP_RECONCILE_EXIT=$reconcileCode"
+  Write-Host "STARTUP_RECONCILE_EXIT_CODE=$reconcileCode"
+  Write-Host "CONTROLLER_WAKE_CONSUMER=YES"
+  Write-Host "CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
+  Write-Host "HOURLY_UNATTENDED_POLLING=OFF"
+  Write-Host "WAKE_ONCE_SCRIPT_STARTED=YES"
+  # Always surface wake-once stdout lines (includes WAKE_CLI_EXIT / FAILURE_CLASS / paths)
+  if ($null -ne $reconcileOut) {
+    Write-Host "---- STARTUP_RECONCILE_STDOUT_BEGIN ----"
+    $reconcileOut | ForEach-Object { Write-Host $_ }
+    Write-Host "---- STARTUP_RECONCILE_STDOUT_END ----"
+  }
+  # Dump recent wake logs for evidence (do not require Michael to hunt)
+  $wakeLogDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
+  if (Test-Path -LiteralPath $wakeLogDir) {
+    Write-Host "WAKE_LOG_DIR=$wakeLogDir"
+    $latestOut = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.out.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $latestErr = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.err.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($latestOut) {
+      Write-Host "STARTUP_RECONCILE_STDOUT=$($latestOut.FullName)"
+      Write-Host "---- WAKE_OUT_TAIL ----"
+      Get-Content -LiteralPath $latestOut.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    }
+    if ($latestErr) {
+      Write-Host "STARTUP_RECONCILE_STDERR=$($latestErr.FullName)"
+      Write-Host "---- WAKE_ERR_TAIL ----"
+      Get-Content -LiteralPath $latestErr.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    }
+  }
+  # Persist machine evidence (not a second handoff)
+  try {
+    $evDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
+    New-Item -ItemType Directory -Force -Path $evDir | Out-Null
+    $ev = [ordered]@{
+      kind = "startup_reconcile_evidence_v1"
+      created_at = (Get-Date).ToUniversalTime().ToString("o")
+      wake_once_script = $wakeOnce
+      exit_code = [int]$reconcileCode
+      stdout_lines = @($reconcileOut | ForEach-Object { "$_" })
+      installed_commit = $installed
+    }
+    $evPath = Join-Path $evDir ("startup-reconcile-" + (Get-Date -Format "yyyyMMddHHmmss") + ".json")
+    ($ev | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $evPath -Encoding UTF8
+    Write-Host "STARTUP_RECONCILE_EVIDENCE=$evPath"
+  } catch { }
+  if ([int]$reconcileCode -eq 0) {
+    Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
+  } else {
     Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL"
+    Write-Host "CONTROLLER_STARTUP_RECONCILE_DETAIL=see STARTUP_RECONCILE_STDOUT / WAKE_ERR_TAIL / STARTUP_RECONCILE_EVIDENCE (Discord activation may still PASS)"
   }
 } elseif ($Simulate) {
   Write-Host "CONTROLLER_STARTUP_RECONCILE=SKIPPED_SIMULATE"
+  Write-Host "WAKE_ONCE_SCRIPT_STARTED=NO"
 } else {
   Write-Host "CONTROLLER_STARTUP_RECONCILE=SKIPPED_WAKE_ONCE_MISSING"
+  Write-Host "WAKE_ONCE_SCRIPT_STARTED=NO"
 }
 exit 0

@@ -498,6 +498,9 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
+  // Exact base authority: CURRENT base must equal the bound base recorded at
+  // approval. Main advancement is NOT a silent authority widening.
+  // Caller may classify STALE_BASE_ADVANCED and prepare reconciliation separately.
   if (authMeta.baseSha !== pinnedBaseSha) {
     return {
       ok: false,

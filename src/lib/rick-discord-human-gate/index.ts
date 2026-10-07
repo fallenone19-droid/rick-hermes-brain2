@@ -35,9 +35,26 @@ export {
   revalidateExactGate,
   markGateStale,
   consumeHumanGateOnce,
+  listApprovedUnconsumedGates,
+  listGateStoreDirs,
   type CreatePrMergeGateInput,
   type ConsumeResult,
 } from "./gate-store";
+
+export {
+  enqueueOfflineApprovedRecoveries,
+} from "./offline-approved-recovery";
+
+export {
+  STALE_BASE_ADVANCED,
+  SUPERSEDED_WITHOUT_EXECUTION,
+  classifyApprovedGateBaseBind,
+  markStaleAndPrepareBaseReconciliation,
+  markSupersededWithoutExecution,
+  isBoundHeadContainedInOriginMain,
+  resolveOriginMainSha,
+  fetchLivePrBaseSha,
+} from "./stale-base-reconciliation";
 
 export {
   FixtureDiscordHumanGateAdapter,

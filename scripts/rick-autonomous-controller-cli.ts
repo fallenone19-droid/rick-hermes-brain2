@@ -17,6 +17,8 @@ import { snapshotHumanGateScheduler } from "../src/lib/rick-discord-human-gate/p
 import { listPendingWakeEvents } from "../src/lib/rick-discord-human-gate/wake-inbox";
 import { fireOverdueDeadlineArms } from "../src/lib/rick-discord-human-gate/deadline-arm";
 import { buildHumanGateObservability } from "../src/lib/rick-discord-human-gate/observability";
+import { enqueueOfflineApprovedRecoveries } from "../src/lib/rick-discord-human-gate/offline-approved-recovery";
+import { executeApprovedResumeMerges } from "../src/lib/rick-discord-human-gate/approved-resume-merge";
 
 const WAKE_CONSUMER_MODEL =
   "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE" as const;
@@ -25,7 +27,8 @@ async function runParkContinue(opts: {
   reason?: string;
   gateId?: string;
   reconcileFirst?: boolean;
-}): Promise<void> {
+  executeMerges?: boolean;
+}): Promise<Record<string, unknown>> {
   process.env.RICK_CONTROLLER_WAKE_CONSUMER_ACTIVE = "1";
   process.env.RICK_CONTROLLER_WAKE_CONSUMER_INSTALLED = "1";
   const started = new Date().toISOString();
@@ -54,6 +57,19 @@ async function runParkContinue(opts: {
     boundedUnitCompleted: true,
   });
 
+  let mergeAttempts: unknown[] = [];
+  // Live merge only when wake-once / reconcile explicitly arms it.
+  // Smoke and ad-hoc CLI must not mutate remotes.
+  const mergesArmed =
+    opts.executeMerges === true &&
+    process.env.RICK_EXECUTE_APPROVED_MERGES === "1";
+  if (mergesArmed) {
+    const merges = await executeApprovedResumeMerges({
+      repoDir: process.cwd(),
+    });
+    mergeAttempts = merges.attempts;
+  }
+
   const pendingAfter = await listPendingWakeEvents();
   const obs = await buildHumanGateObservability({
     lastWakeProcessed: tick.wakes_processed[0] || null,
@@ -80,24 +96,51 @@ async function runParkContinue(opts: {
     controller_state_path: resolveControllerStatePath(),
     prior_phase: state.phase,
     tick,
+    merge_attempts: mergeAttempts,
     pending_wakes_before: pendingBefore.map((p) => p.event.event_id),
     pending_wakes_after: pendingAfter.map((p) => p.event.event_id),
     observability: obs,
   };
   console.log(JSON.stringify(result, null, 2));
+  return result;
 }
 
 async function runReconcile(): Promise<void> {
+  // 1) Recover offline APPROVED gates (no remint) → enqueue notification wakes
+  const offline = await enqueueOfflineApprovedRecoveries();
+  // 2) Fire overdue deadline arms
   const deadline = await fireOverdueDeadlineArms();
+  // 3) Reconcile controller phase vs task-local ledger
   const reconcile = await reconcileAutonomousControllerState();
-  // Drain wakes after reconcile so startup recovery processes APPROVED offline.
-  await runParkContinue({ reason: "STARTUP_RECONCILE", reconcileFirst: false });
+  // 4) Drain wakes → APPROVED_PENDING_RESUME → authorized merge (one-shot)
+  const park = await runParkContinue({
+    reason: "STARTUP_RECONCILE",
+    reconcileFirst: false,
+    executeMerges: true,
+  });
+  const attempts = (park.merge_attempts || []) as Array<{
+    gate_id?: string;
+    reason?: string;
+    stale_base?: boolean;
+  }>;
   console.error(
     JSON.stringify({
+      offline_approved_recovery: offline,
       reconcile_changed: reconcile.changed,
       reconcile_reason: reconcile.reason,
       deadline_fired: deadline.fired.map((a) => a.arm_id),
+      merge_attempts: park.merge_attempts,
       CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,
+      PR417_APPROVED_GATE_VISIBLE_TO_RECONCILE: offline.gate_sources.some(
+        (g) => g.gate_id === "dhg_c67d54fce75528b9",
+      )
+        ? "YES"
+        : "NO",
+      PR417_BASE_ADVANCE_BEHAVIOR:
+        "discover APPROVED → fresh revalidate → if base advanced: STALE_BASE_ADVANCED (no merge) + prepare reconcile branch → Supervisor → NEW human gate; if exact bind still valid: authorized merge",
+      STALE_BASE_ADVANCE_FAILS_CLOSED: "YES",
+      OLD_APPROVAL_AUTHORITY_WIDENED: "NO",
+      stale_base_attempts: attempts.filter((a) => a.stale_base),
     }),
   );
 }
@@ -151,6 +194,8 @@ async function main() {
         reasonIdx >= 0 ? process.argv[reasonIdx + 1] : "CONTROLLER_WAKE_REQUESTED",
       gateId: gateIdx >= 0 ? process.argv[gateIdx + 1] : undefined,
       reconcileFirst: true,
+      // Approval-event wakes also execute merge once (event-driven, not polling)
+      executeMerges: true,
     });
     return;
   }

@@ -3,200 +3,109 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-STAGE_ID=controller-event-wake-consumer
-RUN_ID=owner-p0-wake-consumer-repair-2026-10-06
-UPDATED_AT=2026-10-06T21-05-00Z
-OBJECTIVE=EVENT_DRIVEN_CONTROLLER_WAKE_APPROVE_AND_10M_DEADLINE_NO_HOURLY_POLL
-CURRENT_STAGE=WAITING_HUMAN_BOOTSTRAP_AUTHORIZE_MERGE_INSTALL
+ARTIFACT_COPY_IS_CANONICAL=NO
+STAGE_ID=wake-once-ps51-emdash-parse
+RUN_ID=p0-pr421-wake-once-parse-failure-2026-10-07
+UPDATED_AT=2026-10-07T13:55:00Z
+CURRENT_STAGE=WAITING_SUPERVISOR_THEN_NEW_GATE
 ```
 
-# Current Status
+# Owner bootstrap authorization
 
 ```
-IMPLEMENTATION_STARTED=YES
-WORKFLOW_COMPLETE=NO
-PR414_ACCEPTANCE_BLOCKED_UNTIL_WAKE_PROOFS=YES
-BOOTSTRAP_REQUIRED_BECAUSE_WAKE_CONSUMER_NOT_YET_INSTALLED=YES
-BOOTSTRAP_EXCEPTION_SCOPE=WAKE_CONSUMER_REPAIR_PR_ONLY
-MANUAL_WAKE_BOOTSTRAP_AFTER_THIS_INSTALL=FORBIDDEN
-HOURLY_UNATTENDED_POLLING=OFF
-SLEEP_600_FORBIDDEN=YES
-WAKE_TRIGGER_IS_NOT_AUTHORITY=YES
-AUTHORITY=DURABLE_APPROVED_GATE
-CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE
-PR=419
-BRANCH=cursor/controller-event-wake-consumer-4b54
-PR_BASE_REF=main
-PR_BASE_SHA=8275498d7d77ea5f603334091d6a4ba4997847fb
-FINAL_REMOTE_HEAD=83f385f12cf9c4d4200dc47068f338bb95d2201d
-COMPLETE_DIFF_SHA256=37a1e6f3611393cf4f04aa2c732352f1dda6d7d5f782728c78336d0613aef0e2
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-SUPERVISOR_DECISION=APPROVE
-SUPERVISOR_BIND_MATCH=YES
-POST_SUPERVISOR_REPO_MUTATION=NO
-GATE_ID=dhg_cba241a1b832edfe
-GATE_STATUS=PENDING
-RAW_GATE_SHA256=5b23f0e4bfd4c1db41772f7030d5fb14ef00b62e474fa78771b4fcbfd9fe2e3d
-DISCORD_MESSAGE_ID=null
-DISCORD_MESSAGE_SENT=NO
-MERGE_AUTHORIZED=NO
-HUMAN_ATTENTION_REQUIRED=YES
-NEXT_EXACT_ACTION=Michael one-time bootstrap AUTHORIZE merge/install of PR419 wake-consumer repair (then sync+activate; do NOT re-approve PR417)
-```
-
-# Production wake mechanism (exact)
-
-```
-MECHANISM=Hermes Discord handler enqueue + detached rick-controller-wake-once.ps1
-         + WSL one-shot CLI park-continue/reconcile
-         + Windows schtasks ONCE for 10m deadline
-         + activate startup reconcile
-
-FLOW_APPROVE:
-  Discord APPROVE
-  → durable gate APPROVED (handler.py save_gate)
-  → durable wake event (controller_wake_event_v1)
-  → trigger_controller_wake_once (detached powershell)
-  → rick-controller-wake-once.ps1 -Mode park-continue
-  → wsl -e bash runner → npx tsx rick-autonomous-controller-cli.ts park-continue
-  → reconcile + fire overdue deadline arms + tickHumanGateParkContinue
-  → APPROVED_PENDING_RESUME (gate remains authority)
-  → fresh revalidate / authorized action / consume / replay reject / receipt
-
-FLOW_DEADLINE:
-  live-dispatch ATTACH success
-  → DISPATCHED_AT + FOREGROUND_WAIT_DEADLINE_AT (+10m)
-  → durable arm JSON under hermes/rick-controller-deadline-arms
-  → schtasks /Create /SC ONCE at deadline
-  → at deadline: park-continue tick
-  → if still PENDING: HUMAN_GATE_FOREGROUND_WAIT_EXPIRED + PARKED_AWAITING_HUMAN
-  → if APPROVED already: cancel arm; process approval
-
-FLOW_RESTART:
-  rick-discord-live-activate.ps1 end → wake-once -Mode reconcile
-  → overdue pending → park; offline APPROVED → resume path
-```
-
-# Exact Bind — this repair PR419
-
-```
-PR=419
-HEAD=83f385f12cf9c4d4200dc47068f338bb95d2201d
-BASE=8275498d7d77ea5f603334091d6a4ba4997847fb
-COMPLETE_DIFF_SHA256=37a1e6f3611393cf4f04aa2c732352f1dda6d7d5f782728c78336d0613aef0e2
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-SUPERVISOR_DECISION=APPROVE
-GATE_ID=dhg_cba241a1b832edfe
-RAW_GATE_SHA256=5b23f0e4bfd4c1db41772f7030d5fb14ef00b62e474fa78771b4fcbfd9fe2e3d
-RUN_ID=controller-event-wake-consumer-pr419
-STAGE_ID=controller-event-wake-consumer
-ARTIFACT_DIR=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/
-PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/419
-```
-
-# Exact Bind — PR417 preserved approval (DO NOT REMINT / DO NOT RE-APPROVE)
-
-```
-PR=417
-HEAD=38ba93eececd965335f78c2cfa701aefb57985e9
-COMPLETE=0950a1ca772ac25e9d750885edc36a9c220a80917623d4dea6f4d3885cff8345
-SUPERVISOR=sup_9bee4e79882ef286
-GATE=dhg_c67d54fce75528b9
-DISCORD_MESSAGE_ID=1557130600962326589
-STATUS=APPROVED
-CONSUMED_AT=null
-PARKED_AS=APPROVED_AWAITING_WAKE_CONSUMER_REPAIR_INSTALL
-PRESERVE_ARTIFACT=/opt/cursor/artifacts/PR417_APPROVED_PRESERVED/
-REMINT=NO
-REAPPROVE=NO
-POST_INSTALL_PROOF=activate reconcile / wake consumer must auto-process this gate with Michael doing nothing else
-```
-
-# Exact Bind — PR414 live acceptance (DO NOT TOUCH YET)
-
-```
-PR=414
-STATUS=BLOCKED_UNTIL_WAKE_CONSUMER_LIVE_PROOFS
-REQUIRED_BEFORE_PR414:
-  1) PR419 wake repair installed
-  2) preserved PR417 auto-merged via approval-event wake
-  3) real 10m timeout park test
-  4) late APPROVE auto-wake resume test
-```
-
-# OpenAI Supervisor Review
-
-```
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-DECISION=APPROVE
-BOUND_COMPLETE_MATCH=YES
-MACHINE_RECEIPT=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/MACHINE_RECEIPT_POST_FREEZE.json
-POST_SUPERVISOR_REPO_MUTATION=NO
-```
-
-# Human Decision Gate / Discord Human Gate
-
-```
-GATE_ID=dhg_cba241a1b832edfe
-STATUS=PENDING
-CHANNEL=#ricks-approvals (1555002829209600060)
-ALLOWLISTED_PATH=.hermes/development/discord-human-gates/dhg_cba241a1b832edfe.json
-ARTIFACT_GATE=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/dhg_cba241a1b832edfe.json
-DISPATCH_HELPER=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/WINDOWS_LIVE_DISPATCH_EXACT.ps1
-DISCORD_MESSAGE_SENT=NO
-```
-
-# Authorization Status
-
-```
-BUSINESS_OPERATIONS_GATE=CLOSED
-LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+OWNER_BOOTSTRAP_DECISION=AUTHORIZED
+AUTHORIZED_OBJECT=NEW_PARSER_REPAIR_ARTIFACT_ONLY
+BOOTSTRAP_EXCEPTION_SCOPE=PARSER_REPAIR_ONLY
+BOOTSTRAP_EXCEPTION_REUSABLE=NO
+BOOTSTRAP_EXCEPTION_ENDS_AFTER_INSTALL=YES
+REQUIRES_NEW_SUPERVISOR_APPROVE=YES
+REQUIRES_NEW_HUMAN_GATE_APPROVE=YES
+DIRECT_PR421_MERGE_AUTHORIZED=NO
+DIRECT_PR417_MERGE_AUTHORIZED=NO
 AUTHORITY_EXPANSION=NO
 HOURLY_UNATTENDED_POLLING=OFF
-MERGE_AUTHORIZED=NO
-BOOTSTRAP_REQUIRED_BECAUSE_WAKE_CONSUMER_NOT_YET_INSTALLED=YES
-BOOTSTRAP_REQUEST=ONE_TIME_OWNER_AUTHORIZE_MERGE_AND_INSTALL_PR419_WAKE_CONSUMER_REPAIR
-AFTER_INSTALL_NO_FURTHER_MANUAL_WAKE_BOOTSTRAP=YES
 ```
 
-# Tests
+# Frozen artifact must include
 
 ```
-npm run smoke:human-gate-park-continue → 16/16 PASS
-npm run smoke:controller-event-wake-consumer → 14/14 PASS
-npm run acceptance:autonomous-controller → PASS
+1) PR421 startup-reconcile / offline-APPROVED functionality
+2) PS5.1-safe ASCII wake-once repair
+3) wake-once twin-content regression protection (byte-identical twins)
+4) ASCII-only regression protection
+5) SUPERSEDED_WITHOUT_EXECUTION handling
+6) supersession receipt binds:
+     old_gate_id / old_head / old_complete
+     superseding_repair_head (PR422 HEAD after land)
+     observed_origin_main_sha
+     reason=SUPERSEDED_WITHOUT_EXECUTION
+     consumed_at=null
 ```
 
-# Open Blockers
+# Old PR421 (historical; NOT CONSUMED)
 
 ```
-1. Wake consumer not yet installed on Windows — cannot self-wake until PR419 merges + sync + activate
-2. One-time owner bootstrap authorization required for THIS repair only
-3. After install: prove PR417 auto-consume, then 10m park, then late approve — only then PR414
+OLD_PR421_GATE=dhg_95c19940338f38d2
+OLD_PR421_HEAD=5812b5c0938eee06e5e83e12ed7bcaecf41f1c54
+OLD_PR421_COMPLETE=8bfc9502f09d433adfdb1840a71716c72327350632e6d1bf18d75dd9aecbe7a6
+OLD_PR421_DISCORD_MESSAGE_ID=1557380424714551342
+OLD_PR421_APPROVAL=APPROVED_NOT_EXECUTED
+OLD_PR421_REMINT=NO
+OLD_PR421_REAPPROVE=NO
+OLD_PR421_SEPARATE_MERGE=NO
+OLD_PR421_NEVER_CONSUMED=YES
+OLD_PR421_EXECUTION_STATUS=PENDING_SUPERSESSION_UNTIL_PR422_LANDS
+```
+
+# PR417 (untouched)
+
+```
+PR417_GATE=dhg_c67d54fce75528b9
+PR417_STATUS=APPROVED
+PR417_CONSUMED_AT=null
+NO_REMINT_PR417=YES
+NO_REAPPROVE_PR417=YES
+NO_MANUAL_WAKE_PR417=YES
+NO_MANUAL_MERGE_PR417=YES
+PR417_TOUCHED=NO
+```
+
+# Prior PR422 freezes / gates — REUSE_FORBIDDEN
+
+```
+SUPERSEDED_GATE=dhg_1f62e28345c9c301
+SUPERSEDED_HEAD=01e8edb401ac5210979891f1761ab31e413d0682
+SUPERSEDED_COMPLETE=b5208b26c86499dcb0b7549b7b4970f0352e973c3c10f8dcb62d455d2fafca3b
+SUPERSEDED_SUPERVISOR=sup_270fa780d7d3aa70
+REUSE_FORBIDDEN=YES (tip advanced: twin-content equality assert)
+
+PRIOR_SUPERSEDED_GATE=dhg_3bae6cc161a8b2b2
+PRIOR_SUPERSEDED_GATE_2=dhg_c082dfb02ebb12e8
+```
+
+# Exact frozen bind — PR422 (filled after freeze; no tip mutation after Supervisor)
+
+```
+PR=422
+BRANCH=cursor/wake-once-ps51-emdash-parse-4b54
+BASE=9b4127774f60cab69b5ceab8112f2e6ea412adef
+HEAD=<pending_freeze>
+COMPLETE_DIFF_SHA256=<pending_freeze>
+SUPERVISOR_REVIEW_ID=<pending>
+SUPERVISOR_DECISION=<pending>
+GATE_ID=<pending>
+GATE_SHA256=<pending>
+GATE_STATUS=<pending>
+DISCORD_MESSAGE_ID=null
+POST_SUPERVISOR_TIP_MUTATION=NO
+OLD_PR421_GATE_PRESERVED=YES
+OLD_PR421_EXECUTION_STATUS=PENDING_SUPERSESSION_UNTIL_PR422_LANDS
+PR417_TOUCHED=NO
+CLOUD_PS51_PARSER_BINARY=ABSENT
 ```
 
 # Next Exact Action
 
 ```
-Michael: one-time bootstrap AUTHORIZE merge+install of PR419 (wake-consumer repair).
-Then Windows sync + live-activate.
-Do NOT remint/re-approve PR417.
-Post-install reconcile must auto-process preserved APPROVED PR417.
-```
-
-# Commands Michael Must Run (after bootstrap authorize + merge)
-
-```powershell
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\rick-discord-live-activate.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
-# Activate-end reconcile should auto-process preserved APPROVED PR417 gate.
-# No "continue" chat command. No re-approve.
-```
-
-# Final Closeout
-
-```
-NOT_CLOSED — awaiting bootstrap authorize → merge/install → live wake proofs (PR417 auto + 10m park + late approve) before PR414
+Freeze tip → OpenAI Supervisor → mint NEW human gate if APPROVE → Michael Windows live-dispatch → Discord APPROVE → bootstrap merge exact HEAD → consume once → sync+activate → prove old PR421 SUPERSEDED_WITHOUT_EXECUTION (never CONSUMED) + PR417 STALE_BASE_ADVANCED.
 ```

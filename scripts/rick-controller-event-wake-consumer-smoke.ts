@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-wake-consumer-"));
 const waitPath = path.join(tmpRoot, "WAITING_TASKS.json");
@@ -118,7 +118,34 @@ async function main() {
   );
   assert.match(activate, /CONTROLLER_STARTUP_RECONCILE/);
   assert.match(activate, /-Mode reconcile/);
+  assert.match(activate, /STARTUP_RECONCILE_STDOUT_BEGIN/);
+  assert.match(activate, /STARTUP_RECONCILE_EVIDENCE/);
   pass("activate ends with startup reconcile wake");
+
+  // 4b) wake-once pins origin/main + LF runner (not stale worktree HEAD)
+  const wakeOnceSrc = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    "utf8",
+  );
+  assert.match(wakeOnceSrc, /Write-Utf8NoBomLfFile/);
+  assert.match(wakeOnceSrc, /worktree add --detach/);
+  assert.match(wakeOnceSrc, /refs\/remotes\/origin\/main/);
+  assert.match(wakeOnceSrc, /FAILURE_CLASS/);
+  pass("wake-once pins origin/main + LF/no-BOM runner");
+
+  // 4c) PS5.1 no-BOM files: U+2014 em-dash inside "..." becomes CP1252 0x94 (curly quote)
+  // and yields "string is missing the terminator" / missing '}' cascades on Windows.
+  assert.doesNotMatch(wakeOnceSrc, /\u2014/);
+  assert.doesNotMatch(wakeOnceSrc, /[^\x09\x0A\x0D\x20-\x7E]/);
+  const twinWake = fs.readFileSync(twin, "utf8");
+  assert.doesNotMatch(twinWake, /\u2014/);
+  assert.doesNotMatch(twinWake, /[^\x09\x0A\x0D\x20-\x7E]/);
+  pass("wake-once.ps1 ASCII-only (PS5.1 no-BOM parse-safe)");
+  // 4d) Twin-content regression: scripts/ and control-center/lib must stay byte-identical.
+  const wakeOnceBytes = fs.readFileSync(wakeOnce);
+  const twinBytes = fs.readFileSync(twin);
+  assert.ok(wakeOnceBytes.equals(twinBytes), "wake-once twin content mismatch");
+  pass("wake-once twin content match (scripts === control-center/lib)");
 
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
@@ -366,6 +393,318 @@ async function main() {
   assert.equal(w1.ok, true);
   if (w1.ok) assert.equal(w1.duplicate, true);
   pass("duplicate approval wake ignored while pending twin exists");
+
+  // 13) Offline APPROVED recovery (no wake event) — startup reconcile class
+  const { enqueueOfflineApprovedRecoveries } = await import(
+    "../src/lib/rick-discord-human-gate/offline-approved-recovery"
+  );
+  const offlineGate = await createDurableHumanGate({
+    roadmap_item: "OFFLINE",
+    stage_id: "stage_w",
+    task_id: "task_offline",
+    run_id: "run_offline",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 417,
+    branch: "cursor/offline-4b54",
+    bound_head: "38ba93eececd965335f78c2cfa701aefb57985e9",
+    bound_diff_sha256:
+      "0950a1ca772ac25e9d750885edc36a9c220a80917623d4dea6f4d3885cff8345",
+    bound_base_ref: "main",
+    bound_base_sha: "8275498d7d77ea5f603334091d6a4ba4997847fb",
+    supervisor_review_id: "sup_9bee4e79882ef286",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  // Approve WITHOUT leaving a wake (simulate lost wake / pre-consumer approve)
+  const gOffline = await loadHumanGate(offlineGate.gate_id);
+  assert.ok(gOffline);
+  // Direct status write via apply then drain/ack any wake so inbox is empty for this gate
+  await applyDiscordDecision(offlineGate.gate_id, "APPROVE", "710274017864712283");
+  const pendingAll = await listPendingWakeEvents();
+  for (const p of pendingAll) {
+    if (p.event.gate_id === offlineGate.gate_id) {
+      const { acknowledgeWakeEvent } = await import(
+        "../src/lib/rick-discord-human-gate/wake-inbox"
+      );
+      await acknowledgeWakeEvent(p.event.event_id);
+    }
+  }
+  const beforeOffline = await listPendingWakeEvents();
+  assert.ok(
+    !beforeOffline.some(
+      (p) =>
+        p.event.gate_id === offlineGate.gate_id &&
+        p.event.wake_reason === "HUMAN_GATE_APPROVED",
+    ),
+  );
+  const recovered = await enqueueOfflineApprovedRecoveries();
+  assert.ok(recovered.enqueued.includes(offlineGate.gate_id));
+  const afterOffline = await listPendingWakeEvents();
+  assert.ok(
+    afterOffline.some(
+      (p) =>
+        p.event.gate_id === offlineGate.gate_id &&
+        p.event.wake_reason === "HUMAN_GATE_APPROVED",
+    ),
+  );
+  pass("offline APPROVED gate discovered + recovery wake enqueued (no remint)");
+
+  // 14) Base authority: no silent widen — STALE_BASE_ADVANCED when main advanced
+  const {
+    classifyApprovedGateBaseBind,
+    STALE_BASE_ADVANCED,
+  } = await import("../src/lib/rick-discord-human-gate/stale-base-reconciliation");
+  const remoteRev = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "src/lib/rick-discord-human-gate/remote-revalidate.ts",
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(remoteRev, /baseFastForwardOk/);
+  assert.match(remoteRev, /PR_BASE_SHA_MISMATCH/);
+  assert.match(remoteRev, /Exact base authority/);
+  const staleGate = await loadHumanGate(offlineGate.gate_id);
+  assert.ok(staleGate);
+  // Simulate advanced main: bound base is ancestor of a fake "main" via classify
+  // using real git — bound base from gate vs current origin/main.
+  const cls = classifyApprovedGateBaseBind({
+    repoDir: process.cwd(),
+    gate: staleGate!,
+    livePrBaseSha: staleGate!.bound_base_sha,
+  });
+  // If origin/main has advanced past the fixture base, expect STALE_BASE_ADVANCED;
+  // if fixture base happens to equal main (unlikely), EXACT is also honest.
+  assert.ok(
+    cls.kind === "STALE_BASE_ADVANCED" ||
+      cls.kind === "EXACT_BIND_STILL_VALID" ||
+      cls.kind === "BASE_DIVERGED_OR_UNRESOLVED",
+    `unexpected classify kind ${cls.kind}`,
+  );
+  if (cls.kind === "STALE_BASE_ADVANCED") {
+    assert.equal(cls.pinned_is_ancestor_of_main, true);
+    assert.notEqual(cls.bound_base_sha, cls.origin_main_sha);
+  }
+  assert.equal(STALE_BASE_ADVANCED, "STALE_BASE_ADVANCED");
+  pass("base authority fail-closed (no silent widen; STALE_BASE_ADVANCED class)");
+
+  // 15) SUPERSEDED_WITHOUT_EXECUTION — bound_head already on origin/main
+  // (historical PR421 class after superseding parser-repair tip lands).
+  // Must NOT merge, NOT prepare reconcile branch, NOT create NEW human gate.
+  const {
+    SUPERSEDED_WITHOUT_EXECUTION,
+    isBoundHeadContainedInOriginMain,
+    resolveOriginMainSha,
+  } = await import("../src/lib/rick-discord-human-gate/stale-base-reconciliation");
+  const {
+    executeApprovedResumeMerges,
+  } = await import("../src/lib/rick-discord-human-gate/approved-resume-merge");
+  const originMain = resolveOriginMainSha(process.cwd());
+  assert.ok(originMain && /^[0-9a-f]{40}$/.test(originMain), "origin/main required");
+  // Use an ancestor of origin/main as bound_head (tip~1 when available, else tip).
+  let landedHead = originMain!;
+  try {
+    const parent = execFileSync(
+      "git",
+      ["rev-parse", `${originMain}^`],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .toLowerCase();
+    if (/^[0-9a-f]{40}$/.test(parent)) landedHead = parent;
+  } catch {
+    /* tip with no parent — use tip itself */
+  }
+  const contained = isBoundHeadContainedInOriginMain({
+    repoDir: process.cwd(),
+    boundHead: landedHead,
+    originMainSha: originMain,
+  });
+  assert.equal(contained.contained, true);
+
+  const histGate = await createDurableHumanGate({
+    roadmap_item: "HISTORICAL_PR421_CLASS",
+    stage_id: "stage_w",
+    task_id: "task_superseded_hist",
+    run_id: "run_superseded_hist",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 421,
+    branch: "cursor/historical-pr421-class-4b54",
+    bound_head: landedHead,
+    bound_diff_sha256: "a".repeat(64),
+    bound_base_ref: "main",
+    // Deliberately stale base so STALE_BASE_ADVANCED would fire without supersede hook
+    bound_base_sha: "8275498d7d77ea5f603334091d6a4ba4997847fb",
+    supervisor_review_id: "sup_hist_pr421",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  await applyDiscordDecision(histGate.gate_id, "APPROVE", "710274017864712283");
+  const histBefore = await loadHumanGate(histGate.gate_id);
+  assert.ok(histBefore);
+  assert.equal(histBefore!.status, "APPROVED");
+  const histBoundHead = histBefore!.bound_head;
+  const histBoundDiff = histBefore!.bound_diff_sha256;
+  const histPath = path.join(
+    process.env.RICK_DISCORD_HUMAN_GATE_DIR!,
+    `${histGate.gate_id}.json`,
+  );
+  assert.ok(fs.existsSync(histPath), "gate file must exist before supersede");
+
+  // Explicit superseding repair tip bind (parser-repair class): origin/main tip.
+  process.env.RICK_SUPERSEDING_REPAIR_HEAD = originMain!;
+
+  // Offline discovery must supersede (not enqueue) when head already on main
+  for (const p of await listPendingWakeEvents()) {
+    if (p.event.gate_id === histGate.gate_id) {
+      const { acknowledgeWakeEvent } = await import(
+        "../src/lib/rick-discord-human-gate/wake-inbox"
+      );
+      await acknowledgeWakeEvent(p.event.event_id);
+    }
+  }
+  const offlineSwe = await enqueueOfflineApprovedRecoveries({
+    repoDir: process.cwd(),
+  });
+  assert.ok(
+    offlineSwe.superseded_without_execution.includes(histGate.gate_id),
+    "offline recovery must classify SUPERSEDED_WITHOUT_EXECUTION",
+  );
+  assert.ok(
+    !offlineSwe.enqueued.includes(histGate.gate_id),
+    "must NOT enqueue recovery wake for superseded historical gate",
+  );
+  const histAfterOffline = await loadHumanGate(histGate.gate_id);
+  assert.ok(histAfterOffline);
+  assert.equal(histAfterOffline!.status, "STALE");
+  assert.equal(histAfterOffline!.stale_reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(histAfterOffline!.bound_head, histBoundHead);
+  assert.equal(histAfterOffline!.bound_diff_sha256, histBoundDiff);
+  assert.equal(histAfterOffline!.consumed_at, null);
+  assert.equal(histAfterOffline!.execution_receipt_id, null);
+  assert.ok(fs.existsSync(histPath), "gate file preserved");
+  // Receipt bind audit (offline path) — find by old_gate_id
+  const sweDir = path.join(
+    process.cwd(),
+    ".hermes/development/superseded-without-execution-receipts",
+  );
+  const sweFiles = fs
+    .readdirSync(sweDir)
+    .filter((n) => n.startsWith("swe_") && n.endsWith(".json"));
+  let offlineReceipt: Record<string, unknown> | null = null;
+  for (const n of sweFiles) {
+    const body = JSON.parse(fs.readFileSync(path.join(sweDir, n), "utf8"));
+    if (body.old_gate_id === histGate.gate_id) {
+      offlineReceipt = body;
+      break;
+    }
+  }
+  assert.ok(offlineReceipt, "SWE receipt must exist for historical gate");
+  assert.equal(offlineReceipt!.old_gate_id, histGate.gate_id);
+  assert.equal(offlineReceipt!.old_head, histBoundHead);
+  assert.equal(offlineReceipt!.old_complete, histBoundDiff);
+  assert.equal(offlineReceipt!.superseding_repair_head, originMain);
+  assert.equal(offlineReceipt!.observed_origin_main_sha, originMain);
+  assert.equal(offlineReceipt!.reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(offlineReceipt!.consumed_at, null);
+  assert.equal(offlineReceipt!.gate_never_consumed, true);
+  assert.equal(offlineReceipt!.bound_head_contained_in_origin_main, true);
+  assert.equal(
+    offlineReceipt!.superseding_repair_head_contained_in_origin_main,
+    true,
+  );
+
+  // Resume path: if a PENDING_RESUME somehow exists, still no reconcile prepare
+  const hist2 = await createDurableHumanGate({
+    roadmap_item: "HISTORICAL_PR421_RESUME",
+    stage_id: "stage_w",
+    task_id: "task_superseded_resume",
+    run_id: "run_superseded_resume",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 421,
+    branch: "cursor/historical-pr421-resume-4b54",
+    bound_head: landedHead,
+    bound_diff_sha256: "b".repeat(64),
+    bound_base_ref: "main",
+    bound_base_sha: "8275498d7d77ea5f603334091d6a4ba4997847fb",
+    supervisor_review_id: "sup_hist_pr421_resume",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  await applyDiscordDecision(hist2.gate_id, "APPROVE", "710274017864712283");
+  const { persistWaitingTask } = await import(
+    "../src/lib/rick-discord-human-gate/waiting-tasks"
+  );
+  await persistWaitingTask({
+    task_id: "task_superseded_resume",
+    stage_id: "stage_w",
+    run_id: "run_superseded_resume",
+    kind: "APPROVED_PENDING_RESUME",
+    reason: "TEST_SUPERSEDED_RESUME",
+    gate_id: hist2.gate_id,
+  });
+  const resumeOut = await executeApprovedResumeMerges({
+    repoDir: process.cwd(),
+  });
+  const sweAttempt = resumeOut.attempts.find((a) => a.gate_id === hist2.gate_id);
+  assert.ok(sweAttempt, "resume must process historical gate");
+  assert.equal(sweAttempt!.reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(sweAttempt!.superseded_without_execution, true);
+  assert.equal(sweAttempt!.reconcile_branch, null);
+  assert.equal(sweAttempt!.new_head, null);
+  assert.ok(sweAttempt!.receipt_path && fs.existsSync(sweAttempt!.receipt_path));
+  const receipt = JSON.parse(fs.readFileSync(sweAttempt!.receipt_path!, "utf8"));
+  assert.equal(receipt.kind, "superseded_without_execution_receipt_v1");
+  assert.equal(receipt.merge_attempted, false);
+  assert.equal(receipt.reconcile_branch_prepared, false);
+  assert.equal(receipt.new_human_gate_created, false);
+  assert.equal(receipt.gate_file_preserved, true);
+  assert.equal(receipt.old_gate_id, hist2.gate_id);
+  assert.equal(receipt.old_head, landedHead);
+  assert.equal(receipt.old_complete, "b".repeat(64));
+  assert.equal(receipt.superseding_repair_head, originMain);
+  assert.equal(receipt.observed_origin_main_sha, originMain);
+  assert.equal(receipt.reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(receipt.consumed_at, null);
+  assert.equal(receipt.gate_never_consumed, true);
+  assert.equal(receipt.walls?.markConsumed, "NO");
+  assert.equal(receipt.walls?.hourlyUnattendedPolling, "OFF");
+  const hist2After = await loadHumanGate(hist2.gate_id);
+  assert.equal(hist2After!.status, "STALE");
+  assert.equal(hist2After!.stale_reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(hist2After!.bound_head, landedHead);
+  assert.equal(hist2After!.consumed_at, null);
+  assert.equal(hist2After!.execution_receipt_id, null);
+  assert.equal(SUPERSEDED_WITHOUT_EXECUTION, "SUPERSEDED_WITHOUT_EXECUTION");
+  // Ensure we did NOT take STALE_BASE_ADVANCED prepare path
+  assert.ok(!sweAttempt!.reconcile_branch);
+  assert.ok(
+    !Object.values(resumeOut.attempts).some(
+      (a) =>
+        a.gate_id === hist2.gate_id && a.reason === STALE_BASE_ADVANCED,
+    ),
+  );
+  pass(
+    "SUPERSEDED_WITHOUT_EXECUTION: no merge/reconcile/new-gate; gate preserved (OLD_PR421 class)",
+  );
 
   console.log(`\nALL_PASS count=${passed} tmp=${tmpRoot}`);
 }
