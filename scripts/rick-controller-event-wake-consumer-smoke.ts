@@ -558,6 +558,9 @@ async function main() {
   );
   assert.ok(fs.existsSync(histPath), "gate file must exist before supersede");
 
+  // Explicit superseding repair tip bind (parser-repair class): origin/main tip.
+  process.env.RICK_SUPERSEDING_REPAIR_HEAD = originMain!;
+
   // Offline discovery must supersede (not enqueue) when head already on main
   for (const p of await listPendingWakeEvents()) {
     if (p.event.gate_id === histGate.gate_id) {
@@ -585,7 +588,38 @@ async function main() {
   assert.equal(histAfterOffline!.bound_head, histBoundHead);
   assert.equal(histAfterOffline!.bound_diff_sha256, histBoundDiff);
   assert.equal(histAfterOffline!.consumed_at, null);
+  assert.equal(histAfterOffline!.execution_receipt_id, null);
   assert.ok(fs.existsSync(histPath), "gate file preserved");
+  // Receipt bind audit (offline path) — find by old_gate_id
+  const sweDir = path.join(
+    process.cwd(),
+    ".hermes/development/superseded-without-execution-receipts",
+  );
+  const sweFiles = fs
+    .readdirSync(sweDir)
+    .filter((n) => n.startsWith("swe_") && n.endsWith(".json"));
+  let offlineReceipt: Record<string, unknown> | null = null;
+  for (const n of sweFiles) {
+    const body = JSON.parse(fs.readFileSync(path.join(sweDir, n), "utf8"));
+    if (body.old_gate_id === histGate.gate_id) {
+      offlineReceipt = body;
+      break;
+    }
+  }
+  assert.ok(offlineReceipt, "SWE receipt must exist for historical gate");
+  assert.equal(offlineReceipt!.old_gate_id, histGate.gate_id);
+  assert.equal(offlineReceipt!.old_head, histBoundHead);
+  assert.equal(offlineReceipt!.old_complete, histBoundDiff);
+  assert.equal(offlineReceipt!.superseding_repair_head, originMain);
+  assert.equal(offlineReceipt!.observed_origin_main_sha, originMain);
+  assert.equal(offlineReceipt!.reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(offlineReceipt!.consumed_at, null);
+  assert.equal(offlineReceipt!.gate_never_consumed, true);
+  assert.equal(offlineReceipt!.bound_head_contained_in_origin_main, true);
+  assert.equal(
+    offlineReceipt!.superseding_repair_head_contained_in_origin_main,
+    true,
+  );
 
   // Resume path: if a PENDING_RESUME somehow exists, still no reconcile prepare
   const hist2 = await createDurableHumanGate({
@@ -638,11 +672,22 @@ async function main() {
   assert.equal(receipt.reconcile_branch_prepared, false);
   assert.equal(receipt.new_human_gate_created, false);
   assert.equal(receipt.gate_file_preserved, true);
+  assert.equal(receipt.old_gate_id, hist2.gate_id);
+  assert.equal(receipt.old_head, landedHead);
+  assert.equal(receipt.old_complete, "b".repeat(64));
+  assert.equal(receipt.superseding_repair_head, originMain);
+  assert.equal(receipt.observed_origin_main_sha, originMain);
+  assert.equal(receipt.reason, SUPERSEDED_WITHOUT_EXECUTION);
+  assert.equal(receipt.consumed_at, null);
+  assert.equal(receipt.gate_never_consumed, true);
+  assert.equal(receipt.walls?.markConsumed, "NO");
+  assert.equal(receipt.walls?.hourlyUnattendedPolling, "OFF");
   const hist2After = await loadHumanGate(hist2.gate_id);
   assert.equal(hist2After!.status, "STALE");
   assert.equal(hist2After!.stale_reason, SUPERSEDED_WITHOUT_EXECUTION);
   assert.equal(hist2After!.bound_head, landedHead);
   assert.equal(hist2After!.consumed_at, null);
+  assert.equal(hist2After!.execution_receipt_id, null);
   assert.equal(SUPERSEDED_WITHOUT_EXECUTION, "SUPERSEDED_WITHOUT_EXECUTION");
   // Ensure we did NOT take STALE_BASE_ADVANCED prepare path
   assert.ok(!sweAttempt!.reconcile_branch);

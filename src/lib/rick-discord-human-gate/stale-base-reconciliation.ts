@@ -149,12 +149,22 @@ export type SupersededWithoutExecutionResult = {
   ok: true;
   reason: typeof SUPERSEDED_WITHOUT_EXECUTION;
   old_gate_id: string;
-  old_gate_status_after: string;
+  old_gate_status_after: "STALE";
   stale_reason: typeof SUPERSEDED_WITHOUT_EXECUTION;
+  /** Bound head from the historical APPROVED gate (never consumed). */
   old_head: string;
+  /** Bound COMPLETE from the historical APPROVED gate. */
   old_complete: string;
   old_base: string;
-  origin_main_sha: string;
+  /** Parser-repair (or other superseding) tip that landed; must be ⊂ origin/main. */
+  superseding_repair_head: string;
+  /** Observed origin/main tip that contains the superseding repair. */
+  observed_origin_main_sha: string;
+  bound_head_contained_in_origin_main: true;
+  superseding_repair_head_contained_in_origin_main: true;
+  /** Must remain null — authorized action never executed. */
+  consumed_at: null;
+  gate_never_consumed: true;
   receipt_path: string;
   merge_attempted: false;
   reconcile_branch_prepared: false;
@@ -165,14 +175,39 @@ export type SupersededWithoutExecutionResult = {
   next_action: "NO_OP";
 };
 
+function resolveSupersedingRepairHead(opts: {
+  repoDir: string;
+  originMainSha: string;
+  supersedingRepairHead?: string | null;
+}): string | null {
+  const candidates = [
+    opts.supersedingRepairHead,
+    process.env.RICK_SUPERSEDING_REPAIR_HEAD,
+    process.env.RICK_CANONICAL_COMMIT,
+    process.env.RICK_INSTALLED_COMMIT,
+  ];
+  for (const c of candidates) {
+    const h = String(c || "")
+      .trim()
+      .toLowerCase();
+    if (/^[0-9a-f]{40}$/.test(h)) return h;
+  }
+  // Fallback: observed origin/main tip is the containing install tip.
+  return opts.originMainSha.toLowerCase();
+}
+
 /**
  * Mark APPROVED gate SUPERSEDED_WITHOUT_EXECUTION + durable receipt.
+ * Only valid when bound_head AND superseding repair HEAD are contained in
+ * observed origin/main. Never sets consumed_at (action never executed).
  * Does not merge, remint, re-approve, or prepare reconcile/new gate.
  */
 export async function markSupersededWithoutExecution(opts: {
   repoDir: string;
   gate: DiscordHumanGate;
   originMainSha: string;
+  /** Exact superseding repair tip (e.g. parser-repair HEAD). */
+  supersedingRepairHead?: string | null;
 }): Promise<SupersededWithoutExecutionResult> {
   const gate = opts.gate;
   const originMain = opts.originMainSha.toLowerCase();
@@ -180,7 +215,52 @@ export async function markSupersededWithoutExecution(opts: {
   const oldComplete = (gate.bound_diff_sha256 || "").toLowerCase();
   const oldBase = (gate.bound_base_sha || "").toLowerCase();
 
+  if (!/^[0-9a-f]{40}$/.test(oldHead) || !/^[0-9a-f]{64}$/.test(oldComplete)) {
+    throw new Error("SWE_GATE_BIND_INCOMPLETE");
+  }
+  if (!/^[0-9a-f]{40}$/.test(originMain)) {
+    throw new Error("SWE_ORIGIN_MAIN_INVALID");
+  }
+
+  // Invariant: supersession only after historical head is on main.
+  const headOnMain = isBoundHeadContainedInOriginMain({
+    repoDir: opts.repoDir,
+    boundHead: oldHead,
+    originMainSha: originMain,
+  });
+  if (!headOnMain.contained) {
+    throw new Error("SWE_OLD_HEAD_NOT_ON_ORIGIN_MAIN");
+  }
+
+  const superseding = resolveSupersedingRepairHead({
+    repoDir: opts.repoDir,
+    originMainSha: originMain,
+    supersedingRepairHead: opts.supersedingRepairHead,
+  });
+  if (!superseding || !/^[0-9a-f]{40}$/.test(superseding)) {
+    throw new Error("SWE_SUPERSEDING_REPAIR_HEAD_UNRESOLVED");
+  }
+  const repairOnMain = isBoundHeadContainedInOriginMain({
+    repoDir: opts.repoDir,
+    boundHead: superseding,
+    originMainSha: originMain,
+  });
+  if (!repairOnMain.contained) {
+    throw new Error("SWE_SUPERSEDING_REPAIR_HEAD_NOT_ON_ORIGIN_MAIN");
+  }
+
+  // Never consume — authorized action never executed.
+  if (gate.consumed_at || gate.execution_receipt_id) {
+    throw new Error("SWE_REFUSED_ALREADY_CONSUMED_OR_RECEIPTED");
+  }
+
   const stale = await markGateStale(gate.gate_id, SUPERSEDED_WITHOUT_EXECUTION);
+  if (stale.consumed_at) {
+    throw new Error("SWE_REFUSED_CONSUMED_AT_SET");
+  }
+  if (stale.status !== "STALE") {
+    throw new Error("SWE_STATUS_NOT_STALE");
+  }
 
   const receiptDir = path.join(
     DEV_ROOT,
@@ -188,7 +268,9 @@ export async function markSupersededWithoutExecution(opts: {
   );
   fs.mkdirSync(receiptDir, { recursive: true });
   const receiptId = `swe_${createHash("sha256")
-    .update(`${gate.gate_id}|${oldHead}|${originMain}|${SUPERSEDED_WITHOUT_EXECUTION}`)
+    .update(
+      `${gate.gate_id}|${oldHead}|${oldComplete}|${superseding}|${originMain}|${SUPERSEDED_WITHOUT_EXECUTION}`,
+    )
     .digest("hex")
     .slice(0, 16)}`;
   const receiptPath = path.join(receiptDir, `${receiptId}.json`);
@@ -197,12 +279,17 @@ export async function markSupersededWithoutExecution(opts: {
     ok: true,
     reason: SUPERSEDED_WITHOUT_EXECUTION,
     old_gate_id: gate.gate_id,
-    old_gate_status_after: stale.status,
+    old_gate_status_after: "STALE",
     stale_reason: SUPERSEDED_WITHOUT_EXECUTION,
     old_head: oldHead,
     old_complete: oldComplete,
     old_base: oldBase,
-    origin_main_sha: originMain,
+    superseding_repair_head: superseding,
+    observed_origin_main_sha: originMain,
+    bound_head_contained_in_origin_main: true,
+    superseding_repair_head_contained_in_origin_main: true,
+    consumed_at: null,
+    gate_never_consumed: true,
     receipt_path: receiptPath,
     merge_attempted: false,
     reconcile_branch_prepared: false,
@@ -218,7 +305,12 @@ export async function markSupersededWithoutExecution(opts: {
     kind: "superseded_without_execution_receipt_v1",
     execution_status: SUPERSEDED_WITHOUT_EXECUTION,
     ...body,
-    bound_head_contained_in_origin_main: true,
+    // Explicit required binds (also present above) for audit greps
+    old_gate_id_bind: gate.gate_id,
+    old_head_bind: oldHead,
+    old_complete_bind: oldComplete,
+    superseding_repair_head_bind: superseding,
+    observed_origin_main_containing_superseding_repair: originMain,
     created_at: new Date().toISOString(),
     walls: {
       oldApprovalAuthorityWidened: "NO",
@@ -227,6 +319,8 @@ export async function markSupersededWithoutExecution(opts: {
       mergeUnderOldBind: "NO",
       prepareReconcileBranch: "NO",
       newHumanGate: "NO",
+      markConsumed: "NO",
+      hourlyUnattendedPolling: "OFF",
     },
   });
 

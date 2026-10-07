@@ -78,6 +78,11 @@ export async function enqueueOfflineApprovedRecoveries(opts?: {
         repoDir,
         gate: g,
         originMainSha: headOnMain.origin_main_sha,
+        supersedingRepairHead:
+          process.env.RICK_SUPERSEDING_REPAIR_HEAD ||
+          process.env.RICK_CANONICAL_COMMIT ||
+          process.env.RICK_INSTALLED_COMMIT ||
+          headOnMain.origin_main_sha,
       });
       superseded_without_execution.push(g.gate_id);
       skipped.push({

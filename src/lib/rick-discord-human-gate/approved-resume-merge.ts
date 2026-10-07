@@ -293,6 +293,12 @@ export async function executeApprovedResumeMerges(opts: {
         repoDir: opts.repoDir,
         gate,
         originMainSha: headOnMain.origin_main_sha,
+        // Prefer explicit superseding repair tip when installed/wake stamped it.
+        supersedingRepairHead:
+          process.env.RICK_SUPERSEDING_REPAIR_HEAD ||
+          process.env.RICK_CANONICAL_COMMIT ||
+          process.env.RICK_INSTALLED_COMMIT ||
+          headOnMain.origin_main_sha,
       });
       if (row.task_id) {
         await clearWaitingTask(row.task_id);
