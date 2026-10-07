@@ -2049,4 +2049,38 @@ Write-Output "LIVE_INTERACTION_READY=YES"
 Write-Output "LIVE_INTERACTION_READY_ONLY_AFTER_ATTACH=YES"
 Write-Output "LIVE_AUTHORITY_EXECUTED=NO"
 Write-Output "MERGE_AUTHORIZED=NO"
+
+# Arm durable 10-minute one-shot wake (schtasks ONCE + Hermes arm JSON).
+# HOURLY_UNATTENDED_POLLING=OFF. Not sleep(600). Not authority.
+$wakeOnceCandidates = @(
+  (Join-Path $PSScriptRoot "rick-controller-wake-once.ps1"),
+  (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-controller-wake-once.ps1"),
+  (Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-controller-wake-once.ps1"),
+  "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-controller-wake-once.ps1"
+)
+$wakeOnce = $null
+foreach ($c in $wakeOnceCandidates) {
+  if ($c -and (Test-Path -LiteralPath $c)) { $wakeOnce = $c; break }
+}
+$dispatchedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+$deadlineAt = (Get-Date).ToUniversalTime().AddMinutes(10).ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+if ($wakeOnce) {
+  try {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wakeOnce `
+      -Mode arm-deadline `
+      -GateId $GateId `
+      -DeadlineAt $deadlineAt `
+      -DispatchedAt $dispatchedAt | ForEach-Object { Write-Output $_ }
+    Write-Output "FOREGROUND_WAIT_DEADLINE_ARMED=YES"
+    Write-Output ("DISPATCHED_AT=" + $dispatchedAt)
+    Write-Output ("FOREGROUND_WAIT_DEADLINE_AT=" + $deadlineAt)
+    Write-Output "HOURLY_UNATTENDED_POLLING=OFF"
+  } catch {
+    Write-Output "FOREGROUND_WAIT_DEADLINE_ARMED=FAIL"
+    Write-Output "FOREGROUND_WAIT_DEADLINE_ARM_ERROR=NON_FATAL"
+  }
+} else {
+  Write-Output "FOREGROUND_WAIT_DEADLINE_ARMED=SKIP"
+  Write-Output "FOREGROUND_WAIT_DEADLINE_ARM_REASON=WAKE_ONCE_SCRIPT_MISSING"
+}
 exit 0

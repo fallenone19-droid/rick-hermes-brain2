@@ -61,7 +61,22 @@ export async function armForegroundHumanGateWait(opts: {
   reason: string;
   dispatched_at?: string;
 }): Promise<WaitingTask> {
-  return beginForegroundHumanWait(opts);
+  const row = await beginForegroundHumanWait(opts);
+  // Durable one-shot deadline arm (crash/restart safe). Not sleep(600). Not hourly poll.
+  try {
+    const { armForegroundDeadlineWake } = await import("./deadline-arm");
+    if (row.dispatched_at && row.foreground_wait_deadline_at) {
+      await armForegroundDeadlineWake({
+        gate_id: row.gate_id || opts.gate_id,
+        task_id: row.task_id,
+        dispatched_at: row.dispatched_at,
+        foreground_wait_deadline_at: row.foreground_wait_deadline_at,
+      });
+    }
+  } catch {
+    /* arm persistence best-effort; waiting row remains authoritative for park */
+  }
+  return row;
 }
 
 /**
@@ -80,6 +95,16 @@ export async function tickParkContinueScheduler(opts: {
     phase: opts.controllerPhase,
     boundedUnitCompleted: opts.boundedUnitCompleted,
   });
+
+  // Fire durable deadline arms first (idempotent); then park from ledger.
+  try {
+    const { fireOverdueDeadlineArms, acknowledgeFiredDeadlineArms } =
+      await import("./deadline-arm");
+    await fireOverdueDeadlineArms({ now: opts.now });
+    await acknowledgeFiredDeadlineArms();
+  } catch {
+    /* continue — parkExpiredForegroundWaits remains crash-safe fallback */
+  }
 
   const { parked } = await parkExpiredForegroundWaits({ now: opts.now });
   for (const p of parked) {
@@ -246,6 +271,16 @@ async function handleWakeEvent(
     if (cls === "STALE") return { ok: false, reason: "STALE" };
     if (cls === "REJECT_STATUS") {
       return { ok: false, reason: "REJECT_STATUS" };
+    }
+    // Approval wins over deadline — cancel any ARMED one-shot timer.
+    try {
+      const { cancelForegroundDeadlineArm } = await import("./deadline-arm");
+      await cancelForegroundDeadlineArm({
+        gate_id: event.gate_id,
+        reason: "CANCELLED_BY_APPROVAL_WAKE",
+      });
+    } catch {
+      /* non-fatal */
     }
     // Wake without a matching waiting task: still accept notification;
     // controller may discover APPROVED gate via gate_id on next execute path.

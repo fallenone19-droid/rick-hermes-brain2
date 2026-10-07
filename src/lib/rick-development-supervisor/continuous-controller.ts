@@ -39,10 +39,29 @@ import {
 import type { NextStageSelection } from "./types";
 import { hookContinuousControllerSensitive } from "@/lib/rick-approval-gate-ordering/hooks";
 
-export const CONTROLLER_STATE_PATH = path.join(
+export const CONTROLLER_STATE_PATH_DEFAULT = path.join(
   DEV_ROOT,
   "AUTONOMOUS_CONTROLLER.json",
 );
+
+/** Resolved each call so RICK_AUTONOMOUS_CONTROLLER_PATH / Hermes runtime can override. */
+export function resolveControllerStatePath(): string {
+  if (process.env.RICK_AUTONOMOUS_CONTROLLER_PATH) {
+    return path.resolve(process.env.RICK_AUTONOMOUS_CONTROLLER_PATH);
+  }
+  const hermes =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes && process.env.RICK_CONTROLLER_USE_HERMES_STATE === "1") {
+    return path.join(hermes, "AUTONOMOUS_CONTROLLER.json");
+  }
+  return CONTROLLER_STATE_PATH_DEFAULT;
+}
+
+/** @deprecated prefer resolveControllerStatePath() — kept for import compatibility */
+export const CONTROLLER_STATE_PATH = CONTROLLER_STATE_PATH_DEFAULT;
 
 export const CONTROLLER_POLICY_VERSION = "continuous/v1";
 export const MAX_AUTO_REVISION_CYCLES = 3;
@@ -187,7 +206,7 @@ function emptyState(
 
 export async function loadControllerState(): Promise<ControllerPersistedState> {
   try {
-    const raw = await fs.readFile(CONTROLLER_STATE_PATH, "utf8");
+    const raw = await fs.readFile(resolveControllerStatePath(), "utf8");
     return emptyState(JSON.parse(raw) as ControllerPersistedState);
   } catch {
     return emptyState();
@@ -197,7 +216,7 @@ export async function loadControllerState(): Promise<ControllerPersistedState> {
 export async function saveControllerState(
   state: ControllerPersistedState,
 ): Promise<void> {
-  await writeAtomicJson(CONTROLLER_STATE_PATH, {
+  await writeAtomicJson(resolveControllerStatePath(), {
     ...state,
     updatedAt: new Date().toISOString(),
   });

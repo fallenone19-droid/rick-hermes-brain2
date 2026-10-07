@@ -977,4 +977,39 @@ Write-Host "verifiedCommit = $installed"
 Write-Host "activationState = ACTIVE_VERIFIED_CURRENT"
 Write-Host "LIVE_DISCORD_MESSAGE_TEST_EXECUTED = NO"
 Write-Host "BLIND_CURRENT_STAMP_ALLOWED = NO"
+
+# Startup reconciliation: overdue pending gates + offline approvals.
+# Event-driven wake consumer; HOURLY_UNATTENDED_POLLING=OFF.
+$wakeOnceCandidates = @(
+  (Join-Path $PSScriptRoot "rick-controller-wake-once.ps1"),
+  (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-controller-wake-once.ps1"),
+  (Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-controller-wake-once.ps1"),
+  "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain\scripts\rick-controller-wake-once.ps1"
+)
+$wakeOnce = $null
+foreach ($c in $wakeOnceCandidates) {
+  if ($c -and (Test-Path -LiteralPath $c)) { $wakeOnce = $c; break }
+}
+if ($wakeOnce -and -not $Simulate) {
+  Write-Host "CONTROLLER_STARTUP_RECONCILE=START"
+  try {
+    $reconcileOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1
+    $reconcileCode = $LASTEXITCODE
+    Write-Host "CONTROLLER_STARTUP_RECONCILE_EXIT=$reconcileCode"
+    Write-Host "CONTROLLER_WAKE_CONSUMER=YES"
+    Write-Host "CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
+    Write-Host "HOURLY_UNATTENDED_POLLING=OFF"
+    if ($reconcileCode -eq 0) {
+      Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
+    } else {
+      Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL"
+    }
+  } catch {
+    Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL"
+  }
+} elseif ($Simulate) {
+  Write-Host "CONTROLLER_STARTUP_RECONCILE=SKIPPED_SIMULATE"
+} else {
+  Write-Host "CONTROLLER_STARTUP_RECONCILE=SKIPPED_WAKE_ONCE_MISSING"
+}
 exit 0

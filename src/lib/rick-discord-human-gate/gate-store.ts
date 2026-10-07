@@ -30,15 +30,46 @@ const DEFAULT_DIR = path.join(
   "discord-human-gates",
 );
 
-function storeDir(): string {
+/** Trusted gate roots — Windows Hermes runtime first when present (handler authority). */
+export function listGateStoreDirs(): string[] {
+  const dirs: string[] = [];
   if (process.env.RICK_DISCORD_HUMAN_GATE_DIR) {
-    return path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR);
+    dirs.push(path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR));
   }
-  return DEFAULT_DIR;
+  const hermes =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) {
+    dirs.push(path.join(hermes, "rick-discord-human-gates"));
+  }
+  dirs.push(DEFAULT_DIR);
+  dirs.push(
+    path.join(process.cwd(), ".hermes", "development", "slice-b-live-e2e-gates"),
+  );
+  return [...new Set(dirs)];
+}
+
+function storeDir(): string {
+  return listGateStoreDirs()[0];
 }
 
 function gatePath(gateId: string): string {
   return path.join(storeDir(), `${gateId}.json`);
+}
+
+async function findGateFile(gateId: string): Promise<string | null> {
+  for (const dir of listGateStoreDirs()) {
+    const p = path.join(dir, `${gateId}.json`);
+    try {
+      await fs.access(p);
+      return p;
+    } catch {
+      /* continue */
+    }
+  }
+  return null;
 }
 
 function newGateId(): string {
@@ -167,8 +198,10 @@ export async function createDurableHumanGate(
 export async function loadHumanGate(
   gateId: string,
 ): Promise<DiscordHumanGate | null> {
+  const found = await findGateFile(gateId);
+  if (!found) return null;
   try {
-    const raw = await fs.readFile(gatePath(gateId), "utf8");
+    const raw = await fs.readFile(found, "utf8");
     const g = JSON.parse(raw.replace(/^\uFEFF/, "")) as DiscordHumanGate;
     if (g.kind !== DISCORD_HUMAN_GATE_SCHEMA) return null;
     return g;
@@ -178,7 +211,16 @@ export async function loadHumanGate(
 }
 
 async function saveGate(gate: DiscordHumanGate): Promise<void> {
-  await writeAtomicJson(gatePath(gate.gate_id), gate);
+  const found = await findGateFile(gate.gate_id);
+  const dest = found || gatePath(gate.gate_id);
+  await fs.mkdir(path.dirname(dest), { recursive: true });
+  await writeAtomicJson(dest, gate);
+  // Mirror into primary store when found elsewhere so WSL/dev stays coherent.
+  const primary = gatePath(gate.gate_id);
+  if (path.resolve(dest) !== path.resolve(primary)) {
+    await fs.mkdir(path.dirname(primary), { recursive: true });
+    await writeAtomicJson(primary, gate);
+  }
 }
 
 export async function attachDiscordMessageId(

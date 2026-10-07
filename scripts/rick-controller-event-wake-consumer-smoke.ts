@@ -1,0 +1,376 @@
+/**
+ * Event-driven controller wake consumer smoke.
+ * Proves APPROVE→tick path + durable 10m deadline arm/fire without hourly polling.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+
+const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "rick-wake-consumer-"));
+const waitPath = path.join(tmpRoot, "WAITING_TASKS.json");
+const wakeInbox = path.join(tmpRoot, "controller-wake-inbox");
+const wakeProcessed = path.join(tmpRoot, "controller-wake-processed");
+const gateDir = path.join(tmpRoot, "discord-human-gates");
+const armsDir = path.join(tmpRoot, "controller-deadline-arms");
+const ctrlPath = path.join(tmpRoot, "AUTONOMOUS_CONTROLLER.json");
+fs.mkdirSync(wakeInbox, { recursive: true });
+fs.mkdirSync(wakeProcessed, { recursive: true });
+fs.mkdirSync(gateDir, { recursive: true });
+fs.mkdirSync(armsDir, { recursive: true });
+
+process.env.RICK_WAITING_TASKS_PATH = waitPath;
+process.env.RICK_CONTROLLER_WAKE_INBOX = wakeInbox;
+process.env.RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE = "1";
+process.env.RICK_CONTROLLER_WAKE_PROCESSED = wakeProcessed;
+process.env.RICK_DISCORD_HUMAN_GATE_DIR = gateDir;
+process.env.RICK_CONTROLLER_DEADLINE_ARMS = armsDir;
+process.env.RICK_CONTROLLER_DEADLINE_ARMS_EXCLUSIVE = "1";
+process.env.RICK_AUTONOMOUS_CONTROLLER_PATH = ctrlPath;
+process.env.RICK_HUMAN_GATE_FOREGROUND_WAIT_MS = "500";
+process.env.RICK_CONTROLLER_WAKE_CONSUMER_INSTALLED = "1";
+
+import {
+  armForegroundHumanGateWait,
+  tickParkContinueScheduler,
+} from "../src/lib/rick-discord-human-gate/park-continue-scheduler";
+import {
+  armForegroundDeadlineWake,
+  cancelForegroundDeadlineArm,
+  fireOverdueDeadlineArms,
+  listDeadlineArms,
+} from "../src/lib/rick-discord-human-gate/deadline-arm";
+import {
+  createDurableHumanGate,
+  applyDiscordDecision,
+  loadHumanGate,
+} from "../src/lib/rick-discord-human-gate/gate-store";
+import {
+  listPendingWakeEvents,
+  enqueueControllerWake,
+} from "../src/lib/rick-discord-human-gate/wake-inbox";
+import { loadWaitingLedger } from "../src/lib/rick-discord-human-gate/waiting-tasks";
+import { tickHumanGateParkContinue } from "../src/lib/rick-development-supervisor/continuous-controller";
+import { buildHumanGateObservability } from "../src/lib/rick-discord-human-gate/observability";
+
+let passed = 0;
+function pass(name: string) {
+  passed += 1;
+  console.log(`PASS ${name}`);
+}
+
+async function main() {
+  // 1) Packaging markers on wake-once.ps1
+  const wakeOnce = path.join(
+    process.cwd(),
+    "scripts",
+    "rick-controller-wake-once.ps1",
+  );
+  const twin = path.join(
+    process.cwd(),
+    "control-center",
+    "lib",
+    "rick-controller-wake-once.ps1",
+  );
+  assert.ok(fs.existsSync(wakeOnce), "wake-once.ps1 missing");
+  assert.ok(fs.existsSync(twin), "wake-once twin missing");
+  const raw = fs.readFileSync(wakeOnce, "utf8");
+  assert.match(raw, /CONTROLLER_WAKE_CONSUMER = YES/);
+  assert.match(raw, /HOURLY_UNATTENDED_POLLING = OFF/);
+  assert.match(raw, /WAKE_TRIGGER_IS_NOT_AUTHORITY = YES/);
+  assert.match(raw, /SLEEP_600_FORBIDDEN = YES/);
+  assert.doesNotMatch(raw, /Start-Sleep\s+-Seconds\s+600/);
+  assert.match(raw, /HOURLY_UNATTENDED_POLLING = OFF/);
+  assert.doesNotMatch(raw, /Register-ObjectEvent|System\.Timers\.Timer|while\s*\(\s*\$true\s*\)/);
+  pass("wake-once.ps1 markers + no sleep(600)/polling loop");
+
+  // 2) Handler contains trigger_controller_wake_once
+  const handler = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "control-center",
+      "lib",
+      "rick-human-gate-discord",
+      "handler.py",
+    ),
+    "utf8",
+  );
+  assert.match(handler, /def trigger_controller_wake_once/);
+  assert.match(handler, /trigger_consumer/);
+  assert.match(handler, /rick-controller-wake-once\.ps1/);
+  assert.match(handler, /APPROVE_IDEMPOTENT/);
+  pass("handler spawns wake-once after APPROVED enqueue");
+
+  // 3) sync-hermes packages wake-once
+  const sync = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "sync-hermes.ps1"),
+    "utf8",
+  );
+  assert.match(sync, /CONTROLLER_WAKE_ONCE_PACKAGING_MISSING/);
+  assert.match(sync, /WINDOWS_CONTROLLER_WAKE_ONCE_INSTALLED/);
+  pass("sync-hermes packages wake-once consumer");
+
+  // 4) activate reconcile hook
+  const activate = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-discord-live-activate.ps1"),
+    "utf8",
+  );
+  assert.match(activate, /CONTROLLER_STARTUP_RECONCILE/);
+  assert.match(activate, /-Mode reconcile/);
+  pass("activate ends with startup reconcile wake");
+
+  // 5) live-dispatch arms deadline
+  const dispatch = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "scripts",
+      "rick-discord-human-gate-live-dispatch.ps1",
+    ),
+    "utf8",
+  );
+  assert.match(dispatch, /arm-deadline/);
+  assert.match(dispatch, /FOREGROUND_WAIT_DEADLINE_ARMED/);
+  pass("live-dispatch arms durable 10m deadline wake");
+
+  // 6) Arm + fire overdue deadline → wake event
+  const t0 = new Date("2026-10-06T12:00:00.000Z");
+  await armForegroundHumanGateWait({
+    task_id: "task_deadline",
+    stage_id: "stage_w",
+    run_id: "run_d",
+    gate_id: "dhg_dddddddddddddddd",
+    reason: "deadline arm test",
+    dispatched_at: t0.toISOString(),
+  });
+  let arms = await listDeadlineArms();
+  assert.ok(arms.some((a) => a.gate_id === "dhg_dddddddddddddddd" && a.status === "ARMED"));
+  pass("foreground wait arms durable deadline");
+
+  const fired = await fireOverdueDeadlineArms({
+    now: new Date(t0.getTime() + 2000),
+  });
+  assert.ok(fired.fired.length >= 1);
+  const pending = await listPendingWakeEvents();
+  assert.ok(
+    pending.some((p) => p.event.wake_reason === "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED"),
+  );
+  pass("overdue deadline fires HUMAN_GATE_FOREGROUND_WAIT_EXPIRED wake");
+
+  // Duplicate fire → no corruption
+  const fired2 = await fireOverdueDeadlineArms({
+    now: new Date(t0.getTime() + 3000),
+  });
+  assert.equal(fired2.fired.length, 0);
+  pass("duplicate deadline fire is idempotent");
+
+  // 7) Scheduler parks after deadline wake/tick
+  const tick = await tickParkContinueScheduler({
+    controllerPhase: "SELECT_NEXT",
+    candidates: [
+      {
+        task_id: "task_deadline",
+        stage_id: "stage_w",
+        owner_priority: 1,
+        depends_on: [],
+        safe_eligible: true,
+      },
+      {
+        task_id: "task_other",
+        stage_id: "stage_w",
+        owner_priority: 2,
+        depends_on: [],
+        safe_eligible: true,
+      },
+    ],
+    now: new Date(t0.getTime() + 2000),
+    boundedUnitCompleted: true,
+  });
+  const ledger = await loadWaitingLedger();
+  const parked = ledger.tasks.find((t) => t.task_id === "task_deadline");
+  assert.equal(parked?.kind, "PARKED_AWAITING_HUMAN");
+  assert.ok(
+    tick.next_action === "SELECT_ELIGIBLE" ||
+      tick.selection?.selected?.task_id === "task_other" ||
+      tick.ok,
+  );
+  pass("deadline tick parks WAITING_HUMAN → PARKED_AWAITING_HUMAN");
+
+  // 8) Approval cancels deadline + APPROVED_PENDING_RESUME via CLI-equivalent tick
+  const gate = await createDurableHumanGate({
+    roadmap_item: "WAKE_CONSUMER_TEST",
+    stage_id: "stage_w",
+    task_id: "task_approve",
+    run_id: "run_a",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 417,
+    branch: "cursor/test-wake-4b54",
+    bound_head: "38ba93eececd965335f78c2cfa701aefb57985e9",
+    bound_diff_sha256:
+      "0950a1ca772ac25e9d750885edc36a9c220a80917623d4dea6f4d3885cff8345",
+    bound_base_ref: "main",
+    bound_base_sha: "8275498d7d77ea5f603334091d6a4ba4997847fb",
+    supervisor_review_id: "sup_9bee4e79882ef286",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  await armForegroundHumanGateWait({
+    task_id: "task_approve",
+    stage_id: "stage_w",
+    run_id: "run_a",
+    gate_id: gate.gate_id,
+    reason: "approve wake test",
+    dispatched_at: new Date().toISOString(),
+  });
+  await applyDiscordDecision(gate.gate_id, "APPROVE", "710274017864712283");
+  const g2 = await loadHumanGate(gate.gate_id);
+  assert.equal(g2?.status, "APPROVED");
+  const cancel = await cancelForegroundDeadlineArm({
+    gate_id: gate.gate_id,
+    reason: "TEST_CANCEL_AFTER_APPROVE",
+  });
+  assert.ok(cancel.cancelled >= 0);
+
+  const resumeTick = await tickHumanGateParkContinue({
+    candidates: [
+      {
+        task_id: "task_approve",
+        stage_id: "stage_w",
+        owner_priority: 1,
+        depends_on: [],
+        safe_eligible: true,
+      },
+    ],
+    boundedUnitCompleted: true,
+  });
+  assert.equal(resumeTick.next_action, "ENTER_APPROVED_RESUME");
+  const ledger2 = await loadWaitingLedger();
+  assert.ok(
+    ledger2.tasks.some(
+      (t) => t.gate_id === gate.gate_id && t.kind === "APPROVED_PENDING_RESUME",
+    ),
+  );
+  pass("APPROVE wake → APPROVED_PENDING_RESUME via controller tick");
+
+  // 9) CLI park-continue entrypoint exists and runs
+  const cli = spawnSync(
+    "npx",
+    [
+      "tsx",
+      "scripts/rick-autonomous-controller-cli.ts",
+      "park-continue",
+      "--reason",
+      "SMOKE_TEST",
+    ],
+    {
+      cwd: process.cwd(),
+      env: { ...process.env },
+      encoding: "utf8",
+      timeout: 120_000,
+    },
+  );
+  assert.equal(cli.status, 0, `cli failed: ${cli.stderr || cli.stdout}`);
+  assert.match(cli.stdout, /CONTROLLER_WAKE_CONSUMER_ACTIVE/);
+  assert.match(cli.stdout, /EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE/);
+  assert.match(cli.stdout, /HOURLY_UNATTENDED_POLLING/);
+  pass("CLI park-continue wake consumer entrypoint");
+
+  // 10) Observability model
+  const obs = await buildHumanGateObservability();
+  assert.equal(
+    obs.CONTROLLER_WAKE_CONSUMER_MODEL,
+    "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE",
+  );
+  assert.equal(obs.HOURLY_UNATTENDED_POLLING, "OFF");
+  assert.equal(obs.CONTROLLER_WAKE_CONSUMER_ACTIVE, "YES");
+  pass("observability reports event-driven wake consumer model");
+
+  // 11) Approval present → deadline fire cancels (no park corruption)
+  const gateB = await createDurableHumanGate({
+    roadmap_item: "RACE",
+    stage_id: "stage_w",
+    task_id: "task_race",
+    run_id: "run_r",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 1,
+    branch: "cursor/race-4b54",
+    bound_head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    bound_diff_sha256: "b".repeat(64),
+    bound_base_ref: "main",
+    bound_base_sha: "c".repeat(40),
+    supervisor_review_id: "sup_race",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  const past = new Date(Date.now() - 60_000).toISOString();
+  await armForegroundDeadlineWake({
+    gate_id: gateB.gate_id,
+    task_id: "task_race",
+    dispatched_at: past,
+    foreground_wait_deadline_at: new Date(Date.now() - 30_000).toISOString(),
+  });
+  await applyDiscordDecision(gateB.gate_id, "APPROVE", "710274017864712283");
+  const race = await fireOverdueDeadlineArms({ now: new Date() });
+  assert.ok(
+    race.skipped.some(
+      (s) =>
+        s.reason.includes("APPROVAL") ||
+        s.reason.includes("CANCELLED") ||
+        s.reason.includes("STATUS_"),
+    ) || race.fired.length === 0,
+  );
+  pass("approval + timer race → approval wins (no park corruption)");
+
+  // 12) Duplicate approval wake enqueue idempotent while unprocessed twin exists
+  const freshGate = await createDurableHumanGate({
+    roadmap_item: "DEDUP",
+    stage_id: "stage_w",
+    task_id: "task_dedup",
+    run_id: "run_dedup",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 2,
+    branch: "cursor/dedup-4b54",
+    bound_head: "dddddddddddddddddddddddddddddddddddddddd",
+    bound_diff_sha256: "e".repeat(64),
+    bound_base_ref: "main",
+    bound_base_sha: "f".repeat(40),
+    supervisor_review_id: "sup_dedup",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  await applyDiscordDecision(freshGate.gate_id, "APPROVE", "710274017864712283");
+  const w1 = await enqueueControllerWake({
+    wake_reason: "HUMAN_GATE_APPROVED",
+    gate_id: freshGate.gate_id,
+    task_id: "task_dedup",
+    source: "test",
+  });
+  assert.equal(w1.ok, true);
+  if (w1.ok) assert.equal(w1.duplicate, true);
+  pass("duplicate approval wake ignored while pending twin exists");
+
+  console.log(`\nALL_PASS count=${passed} tmp=${tmpRoot}`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

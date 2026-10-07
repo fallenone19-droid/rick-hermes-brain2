@@ -25,7 +25,14 @@ export type HumanGateObservability = {
   LAST_WAKE_EVENT: string | null;
   LAST_WAKE_EVENT_PROCESSED: string | null;
   CONTROLLER_DURABLE_PHASE: string;
-  CONTROLLER_PROCESS_STATUS: "DURABLE_STATE_ONLY";
+  CONTROLLER_PROCESS_STATUS:
+    | "DURABLE_STATE_ONLY"
+    | "EVENT_WAKE_CONSUMER_INSTALLED";
+  CONTROLLER_WAKE_CONSUMER_MODEL:
+    | "TICK_ON_DEMAND"
+    | "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE";
+  CONTROLLER_WAKE_CONSUMER_ACTIVE: "YES" | "NO";
+  HOURLY_UNATTENDED_POLLING: "OFF";
   NEXT_ELIGIBLE_HINT: string | null;
   NO_ELIGIBLE_REASON: string | null;
   handoff_is_not_authority: true;
@@ -62,6 +69,9 @@ export async function buildHumanGateObservability(opts?: {
     }
   }
   const boundary = describeSafeBoundary({ phase: ctrl.phase });
+  const wakeConsumerInstalled =
+    process.env.RICK_CONTROLLER_WAKE_CONSUMER_INSTALLED === "1" ||
+    process.env.RICK_CONTROLLER_WAKE_CONSUMER_ACTIVE === "1";
   return {
     CURRENT_ACTIVE_TASK: ctrl.activeRunId || ctrl.activeStageId,
     CURRENT_ROADMAP_ITEM: ctrl.activeStageId || ctrl.nextStageId,
@@ -80,7 +90,13 @@ export async function buildHumanGateObservability(opts?: {
     LAST_WAKE_EVENT: pending[0]?.event.event_id || null,
     LAST_WAKE_EVENT_PROCESSED: opts?.lastWakeProcessed || null,
     CONTROLLER_DURABLE_PHASE: ctrl.phase,
-    CONTROLLER_PROCESS_STATUS: "DURABLE_STATE_ONLY",
+    CONTROLLER_PROCESS_STATUS: wakeConsumerInstalled
+      ? "EVENT_WAKE_CONSUMER_INSTALLED"
+      : "DURABLE_STATE_ONLY",
+    CONTROLLER_WAKE_CONSUMER_MODEL:
+      "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE",
+    CONTROLLER_WAKE_CONSUMER_ACTIVE: wakeConsumerInstalled ? "YES" : "NO",
+    HOURLY_UNATTENDED_POLLING: "OFF",
     NEXT_ELIGIBLE_HINT: opts?.nextEligibleHint || null,
     NO_ELIGIBLE_REASON: opts?.noEligibleReason || null,
     handoff_is_not_authority: true,

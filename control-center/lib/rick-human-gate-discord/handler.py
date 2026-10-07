@@ -307,16 +307,131 @@ def wake_inbox_dirs() -> list[Path]:
     return out
 
 
+def _wake_once_script_candidates() -> list[Path]:
+    """Locate rick-controller-wake-once.ps1 on Windows runtime / Hermes / LocalAppData."""
+    cands: list[Path] = []
+    local = os.environ.get("LOCALAPPDATA") or ""
+    win_rt = os.environ.get("RICK_WINDOWS_RUNTIME") or ""
+    if win_rt:
+        cands.append(Path(win_rt) / "scripts" / "rick-controller-wake-once.ps1")
+        cands.append(
+            Path(win_rt) / "control-center" / "lib" / "rick-controller-wake-once.ps1"
+        )
+    if local:
+        cands.append(
+            Path(local)
+            / "Rick"
+            / "scripts"
+            / "rick-controller-wake-once.ps1"
+        )
+        desktop = Path(local).parent / "OneDrive" / "Desktop" / "rick-hermes-brain"
+        cands.append(desktop / "scripts" / "rick-controller-wake-once.ps1")
+        cands.append(
+            desktop / "control-center" / "lib" / "rick-controller-wake-once.ps1"
+        )
+        # Default Desktop path used by sync-hermes
+        cands.append(
+            Path(r"C:\Users\falle\OneDrive\Desktop\rick-hermes-brain")
+            / "scripts"
+            / "rick-controller-wake-once.ps1"
+        )
+        cands.append(
+            Path(r"C:\Users\falle\OneDrive\Desktop\rick-hermes-brain")
+            / "control-center"
+            / "lib"
+            / "rick-controller-wake-once.ps1"
+        )
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        cands.append(Path(hermes) / "scripts" / "rick-controller-wake-once.ps1")
+    cands.append(Path.cwd() / "scripts" / "rick-controller-wake-once.ps1")
+    cands.append(
+        Path.cwd() / "control-center" / "lib" / "rick-controller-wake-once.ps1"
+    )
+    seen: set[str] = set()
+    out: list[Path] = []
+    for p in cands:
+        key = str(p)
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return out
+
+
+def trigger_controller_wake_once(
+    *,
+    wake_reason: str,
+    gate_id: Optional[str] = None,
+    mode: str = "park-continue",
+) -> bool:
+    """Spawn the durable one-shot wake consumer. NOT authority — tick only.
+
+    Best-effort detached spawn. Failures must not roll back durable APPROVED.
+    CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE
+    HOURLY_UNATTENDED_POLLING=OFF
+    """
+    import subprocess
+    import sys
+
+    script: Optional[Path] = None
+    for cand in _wake_once_script_candidates():
+        try:
+            if cand.is_file():
+                script = cand
+                break
+        except OSError:
+            continue
+    if script is None:
+        return False
+
+    args = [
+        "powershell.exe",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(script),
+        "-Mode",
+        mode,
+        "-Reason",
+        wake_reason,
+    ]
+    if gate_id:
+        args.extend(["-GateId", gate_id])
+
+    try:
+        kwargs: dict[str, Any] = {
+            "args": args,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+        }
+        # Detached on Windows so Discord ACK path is never blocked.
+        if sys.platform == "win32":
+            # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS | CREATE_NO_WINDOW
+            kwargs["creationflags"] = 0x00000200 | 0x00000008 | 0x08000000
+            kwargs["start_new_session"] = True
+        else:
+            kwargs["start_new_session"] = True
+        subprocess.Popen(**kwargs)
+        return True
+    except Exception:
+        return False
+
+
 def enqueue_controller_wake(
     *,
     wake_reason: str,
     gate_id: Optional[str],
     task_id: Optional[str] = None,
+    trigger_consumer: bool = True,
 ) -> Optional[str]:
     """Write durable wake notification after APPROVED_NOT_EXECUTED.
 
     Notification only — never merge / never authority. Idempotent per
     gate_id+wake_reason while an unprocessed twin exists.
+    After persist, optionally trigger the one-shot controller wake consumer.
     """
     import hashlib
     import secrets
@@ -324,6 +439,7 @@ def enqueue_controller_wake(
     if wake_reason == "HUMAN_GATE_APPROVED" and not gate_id:
         return None
     # Dedupe scan
+    existing_id: Optional[str] = None
     for d in wake_inbox_dirs():
         if not d.is_dir():
             continue
@@ -338,9 +454,22 @@ def enqueue_controller_wake(
                     and data.get("wake_reason") == wake_reason
                     and data.get("gate_id") == gate_id
                 ):
-                    return str(data.get("event_id") or "")
+                    existing_id = str(data.get("event_id") or "")
+                    break
+            if existing_id:
+                break
         except OSError:
             continue
+
+    if existing_id:
+        if trigger_consumer:
+            try:
+                trigger_controller_wake_once(
+                    wake_reason=wake_reason, gate_id=gate_id
+                )
+            except Exception:
+                pass
+        return existing_id
 
     stamp = secrets.token_hex(4)
     digest = hashlib.sha256(
@@ -389,6 +518,11 @@ def enqueue_controller_wake(
                         pass
         except OSError:
             continue
+    if trigger_consumer:
+        try:
+            trigger_controller_wake_once(wake_reason=wake_reason, gate_id=gate_id)
+        except Exception:
+            pass
     return event_id
 
 
@@ -416,6 +550,22 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
         return gate, "DENIED"
     # APPROVE / ALLOW — record only; never execute merge
     if status == "APPROVED":
+        # Idempotent gate write, but still nudge the wake consumer (safe duplicate).
+        try:
+            enqueue_controller_wake(
+                wake_reason="HUMAN_GATE_APPROVED",
+                gate_id=str(gate.get("gate_id") or "") or None,
+                task_id=str(gate.get("task_id") or "") or None,
+                trigger_consumer=True,
+            )
+        except Exception:
+            try:
+                trigger_controller_wake_once(
+                    wake_reason="HUMAN_GATE_APPROVED",
+                    gate_id=str(gate.get("gate_id") or "") or None,
+                )
+            except Exception:
+                pass
         return gate, "APPROVE_IDEMPOTENT"
     if status != "PENDING":
         return gate, f"GATE_STATUS_{status}"
@@ -431,6 +581,7 @@ def apply_decision(gate: dict[str, Any], action: str, actor: str) -> tuple[dict[
             wake_reason="HUMAN_GATE_APPROVED",
             gate_id=str(gate.get("gate_id") or "") or None,
             task_id=str(gate.get("task_id") or "") or None,
+            trigger_consumer=True,
         )
     except Exception:
         pass

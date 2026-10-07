@@ -20,9 +20,13 @@ fs.mkdirSync(gateDir, { recursive: true });
 
 process.env.RICK_WAITING_TASKS_PATH = waitPath;
 process.env.RICK_CONTROLLER_WAKE_INBOX = wakeInbox;
+process.env.RICK_CONTROLLER_WAKE_INBOX_EXCLUSIVE = "1";
 process.env.RICK_CONTROLLER_WAKE_PROCESSED = wakeProcessed;
 process.env.RICK_DISCORD_HUMAN_GATE_DIR = gateDir;
+process.env.RICK_CONTROLLER_DEADLINE_ARMS = path.join(tmpRoot, "deadline-arms");
+process.env.RICK_CONTROLLER_DEADLINE_ARMS_EXCLUSIVE = "1";
 process.env.RICK_HUMAN_GATE_FOREGROUND_WAIT_MS = "1000"; // 1s for tests
+fs.mkdirSync(process.env.RICK_CONTROLLER_DEADLINE_ARMS, { recursive: true });
 
 // Point controller state at temp via monkeypatch after import is awkward —
 // reconcile uses CONTROLLER_STATE_PATH from module. We'll test scheduler pieces
