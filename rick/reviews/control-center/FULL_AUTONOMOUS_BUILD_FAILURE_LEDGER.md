@@ -198,12 +198,43 @@ TEST=smoke:worker-orchestrator-fac + park-continue + wake-consumer
 STATUS=PASS
 ```
 
+### ISSUE_ID=FAC-012
+
+```
+COMPONENT=canonical-handoff-bind
+DISCOVERED_BY=owner_consistency_review
+SYMPTOM=tip handoff HEAD=582fe51c while frozen tip HEAD=f7908baf; COMPLETE/SUPERVISOR/GATE placeholders; CURRENT_STAGE=FREEZE_SUPERVISOR stale
+ROOT_CAUSE=freeze-ready docs commit recorded parent HEAD instead of tip; post-Supervisor tip mutation forbidden so bind stayed wrong in tip
+DEPENDENCIES=none
+SEVERITY=HIGH
+BLOCKS_OTHER_WORK=YES (blocks human gate dispatch until single bind)
+REPAIR=consistency repair commit + new freeze/Supervisor/gate; MACHINE_RECEIPT holds exact post-freeze bind; tip uses PENDING_FREEZE until freeze
+TEST=git rev-parse + COMPLETE recompute + gate SHA256 + handoff single-block check
+STATUS=REPAIRING
+```
+
+### ISSUE_ID=FAC-013
+
+```
+COMPONENT=pr424-land-bootstrap-circle
+DISCOVERED_BY=owner_consistency_review
+SYMPTOM=Discord APPROVE→wake land path requires wake-once WSL park-continue; PR423 Windows wake-once broken; sync only installs origin/main
+ROOT_CAUSE=chicken-egg: FAC repair not on main; pre-FAC launcher cannot execute merge
+DEPENDENCIES=FAC-001 live Windows
+SEVERITY=CRITICAL
+BLOCKS_OTHER_WORK=YES (blocks Discord-wake land; not all implementation)
+REPAIR=OWNER_BOOTSTRAP_REQUIRED (cloud executeAuthorizedMerge) — not a Windows wake fix for pre-land
+TEST=path audit vs PR423 bootstrap evidence
+STATUS=HUMAN_BLOCKER
+NOTE=replaces/clarifies that FAC-009 alone is insufficient; land needs owner bootstrap
+```
+
 ## Totals (rolling)
 
 ```
-FAILURE_LEDGER_TOTAL=11
+FAILURE_LEDGER_TOTAL=13
 FAILURE_LEDGER_RESOLVED=9
 FAILURE_LEDGER_EXTERNAL=1
-FAILURE_LEDGER_HUMAN=1
-FAILURE_LEDGER_OPEN_OR_REPAIRING=0
+FAILURE_LEDGER_HUMAN=2
+FAILURE_LEDGER_OPEN_OR_REPAIRING=1
 ```
