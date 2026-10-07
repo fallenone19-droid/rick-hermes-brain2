@@ -55,7 +55,7 @@ function Write-WakeLine {
 
 function Write-Utf8NoBomLfFile {
   param([string]$Path, [string]$Content)
-  # PS 5.1 Set-Content -Encoding UTF8 writes BOM + CRLF — breaks bash shebang.
+  # PS 5.1 Set-Content -Encoding UTF8 writes BOM + CRLF - breaks bash shebang.
   $normalized = ($Content -replace "`r`n", "`n") -replace "`r", "`n"
   if (-not $normalized.EndsWith("`n")) { $normalized = $normalized + "`n" }
   $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -192,7 +192,7 @@ try {
   $fs = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
   $lockTaken = $true
 } catch {
-  Write-WakeLine "WAKE_ALREADY_RUNNING=YES (lock busy) — idempotent skip"
+  Write-WakeLine "WAKE_ALREADY_RUNNING=YES (lock busy) - idempotent skip"
   Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
   Write-Output "WAKE_ALREADY_RUNNING=YES"
   Write-Output "DUPLICATE_WAKE_IGNORED=YES"

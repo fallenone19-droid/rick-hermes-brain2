@@ -133,6 +133,15 @@ async function main() {
   assert.match(wakeOnceSrc, /FAILURE_CLASS/);
   pass("wake-once pins origin/main + LF/no-BOM runner");
 
+  // 4c) PS5.1 no-BOM files: U+2014 em-dash inside "..." becomes CP1252 0x94 (curly quote)
+  // and yields "string is missing the terminator" / missing '}' cascades on Windows.
+  assert.doesNotMatch(wakeOnceSrc, /\u2014/);
+  assert.doesNotMatch(wakeOnceSrc, /[^\x09\x0A\x0D\x20-\x7E]/);
+  const twinWake = fs.readFileSync(twin, "utf8");
+  assert.doesNotMatch(twinWake, /\u2014/);
+  assert.doesNotMatch(twinWake, /[^\x09\x0A\x0D\x20-\x7E]/);
+  pass("wake-once.ps1 ASCII-only (PS5.1 no-BOM parse-safe)");
+
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
     path.join(
