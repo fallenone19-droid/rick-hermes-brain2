@@ -141,6 +141,11 @@ async function main() {
   assert.doesNotMatch(twinWake, /\u2014/);
   assert.doesNotMatch(twinWake, /[^\x09\x0A\x0D\x20-\x7E]/);
   pass("wake-once.ps1 ASCII-only (PS5.1 no-BOM parse-safe)");
+  // 4d) Twin-content regression: scripts/ and control-center/lib must stay byte-identical.
+  const wakeOnceBytes = fs.readFileSync(wakeOnce);
+  const twinBytes = fs.readFileSync(twin);
+  assert.ok(wakeOnceBytes.equals(twinBytes), "wake-once twin content mismatch");
+  pass("wake-once twin content match (scripts === control-center/lib)");
 
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
