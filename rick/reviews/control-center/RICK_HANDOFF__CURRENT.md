@@ -4,108 +4,65 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
 ARTIFACT_COPY_IS_CANONICAL=NO
-STAGE_ID=wake-once-ps51-emdash-parse
-RUN_ID=p0-pr421-wake-once-parse-failure-2026-10-07
-UPDATED_AT=2026-10-07T13:55:00Z
+STAGE_ID=wake-once-native-stderr-exitcode
+RUN_ID=p0-wake-once-native-stderr-2026-10-07
+UPDATED_AT=2026-10-07T18:20:00Z
 CURRENT_STAGE=WAITING_SUPERVISOR_THEN_NEW_GATE
 ```
 
-# Owner bootstrap authorization
+# Diagnosis (PR422 parser PASS; startup reconcile FAIL)
 
 ```
-OWNER_BOOTSTRAP_DECISION=AUTHORIZED
-AUTHORIZED_OBJECT=NEW_PARSER_REPAIR_ARTIFACT_ONLY
-BOOTSTRAP_EXCEPTION_SCOPE=PARSER_REPAIR_ONLY
-BOOTSTRAP_EXCEPTION_REUSABLE=NO
-BOOTSTRAP_EXCEPTION_ENDS_AFTER_INSTALL=YES
-REQUIRES_NEW_SUPERVISOR_APPROVE=YES
-REQUIRES_NEW_HUMAN_GATE_APPROVE=YES
-DIRECT_PR421_MERGE_AUTHORIZED=NO
-DIRECT_PR417_MERGE_AUTHORIZED=NO
-AUTHORITY_EXPANSION=NO
-HOURLY_UNATTENDED_POLLING=OFF
+PR422_PARSER_PROOF=PASS
+PR422_FULL_STARTUP_RECONCILE_PROOF=FAIL
+INSTALLED_COMMIT=5da5e93e8772e3ef4309ad1f641530a6c790457f
+WINDOWS_PS51_WAKE_PARSE=PASS
+WAKE_ONCE_U2014_ABSENT=PASS
+WAKE_ONCE_SCRIPT_STARTED=YES
+WSL_INVOCATION_PROBE=exit=0
+
+ROOT_CAUSE=PS51_NATIVE_CALL_OPERATOR_STDERR_WRAP
+  & wsl.exe ... 1>out 2>err under PS5.1 wraps git/wsl stderr as NativeCommandError.
+  Activate parent uses ErrorActionPreference=Stop + 2>&1 on powershell.exe child.
+  Exit authority must be Process.ExitCode — not stderr presence / polluted LASTEXITCODE.
+
+STDERR_CONTAINS_ONLY_GIT_PROGRESS=YES (user-captured err shows git fetch/worktree progress)
+NATIVE_PROCESS_ACTUAL_EXIT_CODE=NOT_RECOVERABLE_IN_CLOUD (Windows log files not mounted here)
+POWERSHELL_WRAPPER_EXIT_CODE=1 (WAKE_CLI_EXIT=1 from live evidence)
+CONTROLLER_CLI_ACTUALLY_STARTED=NOT_PROVEN_FROM_CLOUD
+CONTROLLER_CLI_ACTUAL_EXIT_CODE=NOT_REACHED_OR_UNKNOWN
+FAILURE_CLASS=WAKE_CLI_NONZERO (pre-repair classification; stderr-authority contamination)
+
+REPAIR=Invoke-NativeCaptured via System.Diagnostics.Process (ExitCode-only)
+  + activate reconcile child uses Process ExitCode (no 2>&1 under Stop)
+  + runner git fetch -q to reduce stderr noise
+  Prefer Process API over Start-Process -ArgumentList for wsl.exe
+  (known argv divergence in rick-canonical-sync history).
 ```
 
-# Frozen artifact must include
+# Walls
 
 ```
-1) PR421 startup-reconcile / offline-APPROVED functionality
-2) PS5.1-safe ASCII wake-once repair
-3) wake-once twin-content regression protection (byte-identical twins)
-4) ASCII-only regression protection
-5) SUPERSEDED_WITHOUT_EXECUTION handling
-6) supersession receipt binds:
-     old_gate_id / old_head / old_complete
-     superseding_repair_head (PR422 HEAD after land)
-     observed_origin_main_sha
-     reason=SUPERSEDED_WITHOUT_EXECUTION
-     consumed_at=null
-```
-
-# Old PR421 (historical; NOT CONSUMED)
-
-```
-OLD_PR421_GATE=dhg_95c19940338f38d2
-OLD_PR421_HEAD=5812b5c0938eee06e5e83e12ed7bcaecf41f1c54
-OLD_PR421_COMPLETE=8bfc9502f09d433adfdb1840a71716c72327350632e6d1bf18d75dd9aecbe7a6
-OLD_PR421_DISCORD_MESSAGE_ID=1557380424714551342
-OLD_PR421_APPROVAL=APPROVED_NOT_EXECUTED
-OLD_PR421_REMINT=NO
-OLD_PR421_REAPPROVE=NO
-OLD_PR421_SEPARATE_MERGE=NO
+PR417_TOUCHED=NO
 OLD_PR421_NEVER_CONSUMED=YES
-OLD_PR421_EXECUTION_STATUS=PENDING_SUPERSESSION_UNTIL_PR422_LANDS
+SLICE1_ALLOWED=NO
+HOURLY_UNATTENDED_POLLING=OFF
+CONTINUOUS_AUTONOMY_CLAIMED=NO
 ```
 
-# PR417 (untouched)
+# COMPLETE algorithm note (queued; this PR uses live-canonical)
 
 ```
-PR417_GATE=dhg_c67d54fce75528b9
-PR417_STATUS=APPROVED
-PR417_CONSUMED_AT=null
-NO_REMINT_PR417=YES
-NO_REAPPROVE_PR417=YES
-NO_MANUAL_WAKE_PR417=YES
-NO_MANUAL_MERGE_PR417=YES
-PR417_TOUCHED=NO
+CANONICAL_COMPLETE=git diff --binary --full-index <BASE>..<HEAD> | sha256
+(freeze/Supervisor/gate/revalidate must match — no algorithm drift)
 ```
 
-# Prior PR422 freezes / gates — REUSE_FORBIDDEN
+# Exact bind (filled after freeze)
 
 ```
-SUPERSEDED_GATE=dhg_1f62e28345c9c301
-SUPERSEDED_HEAD=01e8edb401ac5210979891f1761ab31e413d0682
-SUPERSEDED_COMPLETE=b5208b26c86499dcb0b7549b7b4970f0352e973c3c10f8dcb62d455d2fafca3b
-SUPERSEDED_SUPERVISOR=sup_270fa780d7d3aa70
-REUSE_FORBIDDEN=YES (tip advanced: twin-content equality assert)
-
-PRIOR_SUPERSEDED_GATE=dhg_3bae6cc161a8b2b2
-PRIOR_SUPERSEDED_GATE_2=dhg_c082dfb02ebb12e8
-```
-
-# Exact frozen bind — PR422 (filled after freeze; no tip mutation after Supervisor)
-
-```
-PR=422
-BRANCH=cursor/wake-once-ps51-emdash-parse-4b54
-BASE=9b4127774f60cab69b5ceab8112f2e6ea412adef
-HEAD=<pending_freeze>
-COMPLETE_DIFF_SHA256=<pending_freeze>
-SUPERVISOR_REVIEW_ID=<pending>
-SUPERVISOR_DECISION=<pending>
-GATE_ID=<pending>
-GATE_SHA256=<pending>
-GATE_STATUS=<pending>
-DISCORD_MESSAGE_ID=null
-POST_SUPERVISOR_TIP_MUTATION=NO
-OLD_PR421_GATE_PRESERVED=YES
-OLD_PR421_EXECUTION_STATUS=PENDING_SUPERSESSION_UNTIL_PR422_LANDS
-PR417_TOUCHED=NO
-CLOUD_PS51_PARSER_BINARY=ABSENT
-```
-
-# Next Exact Action
-
-```
-Freeze tip → OpenAI Supervisor → mint NEW human gate if APPROVE → Michael Windows live-dispatch → Discord APPROVE → bootstrap merge exact HEAD → consume once → sync+activate → prove old PR421 SUPERSEDED_WITHOUT_EXECUTION (never CONSUMED) + PR417 STALE_BASE_ADVANCED.
+PR=<pending>
+BRANCH=cursor/wake-once-native-stderr-exitcode-4b54
+BASE=5da5e93e8772e3ef4309ad1f641530a6c790457f
+HEAD=<pending>
+COMPLETE=<pending>
 ```

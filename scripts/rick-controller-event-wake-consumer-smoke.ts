@@ -147,6 +147,39 @@ async function main() {
   assert.ok(wakeOnceBytes.equals(twinBytes), "wake-once twin content mismatch");
   pass("wake-once twin content match (scripts === control-center/lib)");
 
+  // 4e) Native ExitCode authority (PS5.1 stderr must not imply failure).
+  // LIVE case execution: scripts/rick-native-captured-invoke-smoke.ps1 on Windows PS5.1.
+  // Cloud: structural only (no Windows PowerShell 5.1 binary here).
+  assert.match(wakeOnceSrc, /function Invoke-NativeCaptured/);
+  assert.match(wakeOnceSrc, /System\.Diagnostics\.Process/);
+  assert.match(wakeOnceSrc, /NATIVE_PROCESS_EXIT_CODE/);
+  assert.match(wakeOnceSrc, /ExitCode is the ONLY success authority/);
+  assert.doesNotMatch(
+    wakeOnceSrc,
+    /& wsl\.exe -d \$Distro -e bash \$runnerWsl 1>/,
+  );
+  assert.match(activate, /System\.Diagnostics\.Process/);
+  assert.match(activate, /NATIVE_PROCESS_EXIT_CODE/);
+  assert.doesNotMatch(
+    activate,
+    /-File \$wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1/,
+  );
+  const nativeSmoke = path.join(
+    process.cwd(),
+    "scripts",
+    "rick-native-captured-invoke-smoke.ps1",
+  );
+  assert.ok(fs.existsSync(nativeSmoke), "native-captured smoke missing");
+  const nativeSmokeSrc = fs.readFileSync(nativeSmoke, "utf8");
+  assert.doesNotMatch(nativeSmokeSrc, /[^\x09\x0A\x0D\x20-\x7E]/);
+  assert.match(nativeSmokeSrc, /CASE1_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE2_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE3_STDOUT/);
+  assert.match(nativeSmokeSrc, /exit \/b 7/);
+  pass(
+    "native ExitCode authority structural (LIVE PS5.1 cases via rick-native-captured-invoke-smoke.ps1)",
+  );
+
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
     path.join(

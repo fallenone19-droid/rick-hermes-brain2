@@ -48,6 +48,70 @@ function Write-WakeLine {
   $stamp = Get-Date -Format "yyyy-MM-ddTHH:mm:ss.fffZ"
   $text = "[$stamp] $Line"
   Write-Host $text
+}
+
+# PS5.1-safe native invoke: ExitCode is the ONLY success authority.
+# Does NOT use call-operator (&) + 2> redirection (wraps stderr as NativeCommandError
+# and can pollute LASTEXITCODE under parent ErrorActionPreference=Stop).
+# Does NOT use Start-Process -ArgumentList for wsl.exe (known argv divergence).
+# Uses System.Diagnostics.Process with redirected streams written to log files.
+function Invoke-NativeCaptured {
+  param(
+    [Parameter(Mandatory = $true)][string]$FilePath,
+    [Parameter(Mandatory = $true)][string[]]$ArgumentList,
+    [Parameter(Mandatory = $true)][string]$StdoutPath,
+    [Parameter(Mandatory = $true)][string]$StderrPath
+  )
+  $quoted = New-Object System.Collections.Generic.List[string]
+  foreach ($a in $ArgumentList) {
+    $s = [string]$a
+    if ($s -match '[\s"]') {
+      $escaped = $s -replace '\\', '\\' -replace '"', '\"'
+      [void]$quoted.Add('"' + $escaped + '"')
+    } else {
+      [void]$quoted.Add($s)
+    }
+  }
+  $argLine = [string]::Join(' ', $quoted)
+
+  $psi = New-Object System.Diagnostics.ProcessStartInfo
+  $psi.FileName = $FilePath
+  $psi.Arguments = $argLine
+  $psi.UseShellExecute = $false
+  $psi.RedirectStandardOutput = $true
+  $psi.RedirectStandardError = $true
+  $psi.CreateNoWindow = $true
+  $psi.WorkingDirectory = (Get-Location).Path
+
+  $p = New-Object System.Diagnostics.Process
+  $p.StartInfo = $psi
+  $outBuilder = New-Object System.Text.StringBuilder
+  $errBuilder = New-Object System.Text.StringBuilder
+  $outHandler = [System.Diagnostics.DataReceivedEventHandler]{
+    param($sender, $e)
+    if ($null -ne $e.Data) { [void]$outBuilder.AppendLine($e.Data) }
+  }
+  $errHandler = [System.Diagnostics.DataReceivedEventHandler]{
+    param($sender, $e)
+    if ($null -ne $e.Data) { [void]$errBuilder.AppendLine($e.Data) }
+  }
+  $p.add_OutputDataReceived($outHandler)
+  $p.add_ErrorDataReceived($errHandler)
+  [void]$p.Start()
+  $p.BeginOutputReadLine()
+  $p.BeginErrorReadLine()
+  $p.WaitForExit()
+  # Drain async handlers
+  Start-Sleep -Milliseconds 50
+  $code = [int]$p.ExitCode
+  $p.Close()
+  $outText = $outBuilder.ToString()
+  $errText = $errBuilder.ToString()
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($StdoutPath, $outText, $utf8NoBom)
+  [System.IO.File]::WriteAllText($StderrPath, $errText, $utf8NoBom)
+  return $code
+}
   try {
     Add-Content -LiteralPath (Join-Path $LogDir "wake-once.log") -Value $text -Encoding UTF8
   } catch { }
@@ -210,29 +274,34 @@ try {
 
   function Convert-ToWslPath {
     param([string]$WinPath)
-    $prev = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
+    $tmpOut = Join-Path $env:TEMP ("rick-wslpath-out-" + [guid]::NewGuid().ToString("n") + ".txt")
+    $tmpErr = Join-Path $env:TEMP ("rick-wslpath-err-" + [guid]::NewGuid().ToString("n") + ".txt")
     try {
-      $out = & wsl.exe -d $Distro -e wslpath -a $WinPath 2>$null
-      $code = $LASTEXITCODE
-      if ($null -eq $code) { $code = -1 } else { $code = [int]$code }
-      if ($code -ne 0 -or -not $out) { return $null }
-      return ([string]$out).Trim()
+      $code = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "wslpath", "-a", $WinPath) -StdoutPath $tmpOut -StderrPath $tmpErr
+      if ($code -ne 0) { return $null }
+      if (-not (Test-Path -LiteralPath $tmpOut)) { return $null }
+      $out = [System.IO.File]::ReadAllText($tmpOut).Trim()
+      if (-not $out) { return $null }
+      return $out
     } finally {
-      $ErrorActionPreference = $prev
+      Remove-Item -LiteralPath $tmpOut, $tmpErr -Force -ErrorAction SilentlyContinue
     }
   }
 
-  # Prove WSL starts before path bridge
-  $wslProbe = & wsl.exe -d $Distro -e true 2>&1
-  $wslProbeCode = $LASTEXITCODE
-  if ($null -eq $wslProbeCode) { $wslProbeCode = -1 } else { $wslProbeCode = [int]$wslProbeCode }
+  # Prove WSL starts before path bridge (ExitCode authority; stderr ignored if exit 0)
+  $probeOut = Join-Path $env:TEMP ("rick-wsl-probe-out-" + [guid]::NewGuid().ToString("n") + ".txt")
+  $probeErr = Join-Path $env:TEMP ("rick-wsl-probe-err-" + [guid]::NewGuid().ToString("n") + ".txt")
+  try {
+    $wslProbeCode = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "true") -StdoutPath $probeOut -StderrPath $probeErr
+  } finally {
+    Remove-Item -LiteralPath $probeOut, $probeErr -Force -ErrorAction SilentlyContinue
+  }
   Write-WakeLine "WSL_INVOCATION_PROBE exit=$wslProbeCode"
+  Write-Output ("WSL_INVOCATION_PROBE_EXIT=" + $wslProbeCode)
   if ($wslProbeCode -ne 0) {
     Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
     Write-Output "WAKE_RESULT=FAIL"
     Write-Output "FAILURE_CLASS=WSL_INVOCATION_FAILED"
-    Write-Output ("WSL_PROBE_DETAIL=" + $wslProbe)
     exit 2
   }
 
@@ -270,7 +339,9 @@ REPO="$CanonicalRepo"
 EXPECTED="$expectedExport"
 test -d "`$REPO"
 test -d "`$REPO/.git"
-git -C "`$REPO" fetch origin main
+# -q: git progress goes to stderr by default; quiet avoids PS5.1 NativeCommandError noise
+# Exit codes remain authoritative (set -e).
+git -C "`$REPO" fetch -q origin main
 ORIGIN_MAIN=`$(git -C "`$REPO" rev-parse refs/remotes/origin/main | tr 'A-F' 'a-f' | tr -d '[:space:]')
 echo "ORIGIN_MAIN=`$ORIGIN_MAIN"
 if [ -n "`$EXPECTED" ] && [ "`$EXPECTED" != "`$ORIGIN_MAIN" ]; then
@@ -281,7 +352,7 @@ RUN_WT="`$REPO/.rick-controller-wake-run"
 if [ -d "`$RUN_WT" ]; then
   git -C "`$REPO" worktree remove --force "`$RUN_WT" 2>/dev/null || rm -rf "`$RUN_WT"
 fi
-git -C "`$REPO" worktree add --detach "`$RUN_WT" "`$ORIGIN_MAIN"
+git -C "`$REPO" -c advice.detachedHead=false worktree add --detach "`$RUN_WT" "`$ORIGIN_MAIN"
 if [ ! -d "`$RUN_WT/node_modules" ] && [ -d "`$REPO/node_modules" ]; then
   ln -sfn "`$REPO/node_modules" "`$RUN_WT/node_modules"
 fi
@@ -319,23 +390,23 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
     exit 2
   }
 
-  & wsl.exe -d $Distro -e chmod +x $runnerWsl 2>$null | Out-Null
+  $chmodOut = Join-Path $env:TEMP ("rick-chmod-out-" + [guid]::NewGuid().ToString("n") + ".txt")
+  $chmodErr = Join-Path $env:TEMP ("rick-chmod-err-" + [guid]::NewGuid().ToString("n") + ".txt")
+  try {
+    [void](Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "chmod", "+x", $runnerWsl) -StdoutPath $chmodOut -StderrPath $chmodErr)
+  } finally {
+    Remove-Item -LiteralPath $chmodOut, $chmodErr -Force -ErrorAction SilentlyContinue
+  }
   $stamp = Get-Date -Format "yyyyMMddHHmmss"
   $stdoutFile = Join-Path $LogDir ("wake-" + $stamp + ".out.txt")
   $stderrFile = Join-Path $LogDir ("wake-" + $stamp + ".err.txt")
   $cmdLine = "wsl.exe -d $Distro -e bash $runnerWsl"
   Write-WakeLine "STARTUP_RECONCILE_COMMAND=$cmdLine"
   Write-Output ("STARTUP_RECONCILE_COMMAND=" + $cmdLine)
+  Write-Output "NATIVE_INVOKE=System.Diagnostics.Process ExitCode authority (no call-operator stderr wrap)"
 
-  $prevEap = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  try {
-    & wsl.exe -d $Distro -e bash $runnerWsl 1> $stdoutFile 2> $stderrFile
-    $code = $LASTEXITCODE
-    if ($null -eq $code) { $code = -1 } else { $code = [int]$code }
-  } finally {
-    $ErrorActionPreference = $prevEap
-  }
+  # ExitCode-only authority: stderr (e.g. git progress) must NOT imply failure.
+  $code = Invoke-NativeCaptured -FilePath "wsl.exe" -ArgumentList @("-d", $Distro, "-e", "bash", $runnerWsl) -StdoutPath $stdoutFile -StderrPath $stderrFile
 
   Write-WakeLine "WAKE_CLI_EXIT=$code stdout=$stdoutFile stderr=$stderrFile"
   Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
@@ -345,6 +416,7 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   Write-Output "WAKE_TRIGGER_IS_NOT_AUTHORITY=YES"
   Write-Output ("WAKE_MODE=" + $Mode)
   Write-Output ("WAKE_REASON=" + $Reason)
+  Write-Output ("NATIVE_PROCESS_EXIT_CODE=" + $code)
   Write-Output ("WAKE_CLI_EXIT=" + $code)
   Write-Output ("WAKE_STDOUT=" + $stdoutFile)
   Write-Output ("WAKE_STDERR=" + $stderrFile)

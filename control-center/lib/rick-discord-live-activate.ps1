@@ -999,9 +999,37 @@ if ($wakeOnce -and -not $Simulate) {
   $reconcileCode = -1
   $reconcileOut = $null
   try {
-    $reconcileOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1
-    $reconcileCode = $LASTEXITCODE
-    if ($null -eq $reconcileCode) { $reconcileCode = -1 }
+    # ExitCode authority: do NOT use call-operator 2>&1 under ErrorActionPreference=Stop
+    # (native/child stderr becomes NativeCommandError and can terminate or pollute LASTEXITCODE).
+    $recOutFile = Join-Path $env:TEMP ("rick-activate-reconcile-out-" + [guid]::NewGuid().ToString("n") + ".txt")
+    $recErrFile = Join-Path $env:TEMP ("rick-activate-reconcile-err-" + [guid]::NewGuid().ToString("n") + ".txt")
+    $psiRec = New-Object System.Diagnostics.ProcessStartInfo
+    $psiRec.FileName = "powershell.exe"
+    $psiRec.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$wakeOnce`" -Mode reconcile -Reason STARTUP_RECONCILE"
+    $psiRec.UseShellExecute = $false
+    $psiRec.RedirectStandardOutput = $true
+    $psiRec.RedirectStandardError = $true
+    $psiRec.CreateNoWindow = $true
+    $procRec = New-Object System.Diagnostics.Process
+    $procRec.StartInfo = $psiRec
+    $recOutSb = New-Object System.Text.StringBuilder
+    $recErrSb = New-Object System.Text.StringBuilder
+    $procRec.add_OutputDataReceived({ param($s, $e) if ($null -ne $e.Data) { [void]$recOutSb.AppendLine($e.Data) } })
+    $procRec.add_ErrorDataReceived({ param($s, $e) if ($null -ne $e.Data) { [void]$recErrSb.AppendLine($e.Data) } })
+    [void]$procRec.Start()
+    $procRec.BeginOutputReadLine()
+    $procRec.BeginErrorReadLine()
+    $procRec.WaitForExit()
+    Start-Sleep -Milliseconds 50
+    $reconcileCode = [int]$procRec.ExitCode
+    $procRec.Close()
+    $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($recOutFile, $recOutSb.ToString(), $utf8NoBom)
+    [System.IO.File]::WriteAllText($recErrFile, $recErrSb.ToString(), $utf8NoBom)
+    $reconcileOut = @($recOutSb.ToString() -split "`r?`n")
+    Write-Host ("NATIVE_PROCESS_EXIT_CODE=" + $reconcileCode)
+    Write-Host ("ACTIVATE_RECONCILE_STDOUT_FILE=" + $recOutFile)
+    Write-Host ("ACTIVATE_RECONCILE_STDERR_FILE=" + $recErrFile)
   } catch {
     $reconcileCode = -1
     $reconcileOut = @("EXCEPTION: $($_.Exception.Message)")
