@@ -181,12 +181,28 @@ STATUS=PASS
 | 2 | Orchestrator + Cursor adapter + FAC scenarios | PASS |
 | 3 | CC FAC panes + ORCHESTRATOR_AI + FG alias | PASS |
 | 4 | Continuous controller → orchestrator liveness hook | PASS |
+| 5 | Whole-system review C1–C8 + H1/H2 fixes | PASS |
+
+### ISSUE_ID=FAC-011
+
+```
+COMPONENT=scheduler-launch-safety
+DISCOVERED_BY=whole_system_review
+SYMPTOM=failed launch could mark RUNNING; duplicate launch; 409 foreign run bind; unwired bridge
+ROOT_CAUSE=fallthrough + missing claim/idempotency + dual ledger
+DEPENDENCIES=FAC-002
+SEVERITY=CRITICAL
+BLOCKS_OTHER_WORK=NO
+REPAIR=claim-before-launch; no re-launch active/terminal; 409=retryable; wire human-gate bridge; startup FAC reconcile in CLI
+TEST=smoke:worker-orchestrator-fac + park-continue + wake-consumer
+STATUS=PASS
+```
 
 ## Totals (rolling)
 
 ```
-FAILURE_LEDGER_TOTAL=10
-FAILURE_LEDGER_RESOLVED=8
+FAILURE_LEDGER_TOTAL=11
+FAILURE_LEDGER_RESOLVED=9
 FAILURE_LEDGER_EXTERNAL=1
 FAILURE_LEDGER_HUMAN=1
 FAILURE_LEDGER_OPEN_OR_REPAIRING=0
