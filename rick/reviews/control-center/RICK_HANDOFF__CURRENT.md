@@ -78,9 +78,9 @@ and reconcile logic lacked offline APPROVED discovery + one-shot merge execution
 ```
 PR=421
 BRANCH=cursor/startup-reconcile-offline-approved-4b54
-HEAD=b3c39a37e8f8b27d0ca2a91d27ff18923e429b95
+HEAD=fe1300e4079323c96e34e3f587ec2091968fc68a
 BASE=9b4127774f60cab69b5ceab8112f2e6ea412adef
-COMPLETE_DIFF_SHA256=02a0256666a214133186f5192b397da9dacf3554bf4679c9171e986154597a8e
+COMPLETE_DIFF_SHA256=5c49247c606d10d79427651154073b06f3f3e528ca27adc1ce1e0fb346dab22b
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/421
 ARTIFACT_DIR=/opt/cursor/artifacts/PR_STARTUP_RECONCILE_REPAIR/
 SUPERSEDED_CODE_ONLY_HEAD=9b827681e943de12cd1012efccb438c68cb307b2
