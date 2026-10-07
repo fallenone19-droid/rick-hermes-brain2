@@ -85,22 +85,53 @@ async function main() {
   assert.doesNotMatch(raw, /Register-ObjectEvent|System\.Timers\.Timer|while\s*\(\s*\$true\s*\)/);
   pass("wake-once.ps1 markers + no sleep(600)/polling loop");
 
-  // 2) Handler contains trigger_controller_wake_once
-  const handler = fs.readFileSync(
-    path.join(
-      process.cwd(),
-      "control-center",
-      "lib",
-      "rick-human-gate-discord",
-      "handler.py",
-    ),
-    "utf8",
+  // 2) Handler: approval wake launch + durable receipts + deadline neutralize
+  const handlerPath = path.join(
+    process.cwd(),
+    "control-center",
+    "lib",
+    "rick-human-gate-discord",
+    "handler.py",
+  );
+  const handlerTwin = path.join(
+    process.cwd(),
+    ".hermes",
+    "plugins",
+    "rick-human-gate-discord",
+    "handler.py",
+  );
+  const handler = fs.readFileSync(handlerPath, "utf8");
+  assert.ok(
+    fs.readFileSync(handlerPath).equals(fs.readFileSync(handlerTwin)),
+    "handler.py twin mismatch",
   );
   assert.match(handler, /def trigger_controller_wake_once/);
+  assert.match(handler, /def write_wake_launch_receipt/);
+  assert.match(handler, /def neutralize_approval_deadline/);
+  assert.match(handler, /def resolve_canonical_wake_once_script/);
   assert.match(handler, /trigger_consumer/);
   assert.match(handler, /rick-controller-wake-once\.ps1/);
   assert.match(handler, /APPROVE_IDEMPOTENT/);
-  pass("handler spawns wake-once after APPROVED enqueue");
+  assert.match(handler, /controller_wake_launch_v1/);
+  assert.match(handler, /rick-controller-wake-launches/);
+  assert.match(handler, /CANCELLED_BY_APPROVAL_WAKE/);
+  assert.match(handler, /schtasks\.exe/);
+  // Canonical LOCALAPPDATA\hermes\scripts explicit (not HERMES_HOME-only)
+  assert.match(
+    handler,
+    /Path\(local\)\s*\/\s*"hermes"\s*\/\s*"scripts"\s*\/\s*"rick-controller-wake-once\.ps1"/,
+  );
+  assert.match(handler, /launch_attempted/);
+  assert.match(handler, /launch_succeeded/);
+  assert.match(handler, /NOTIFICATION_ONLY_NOT_AUTHORITY/);
+  // Must not silently return False without receipt on script-missing
+  assert.doesNotMatch(
+    handler,
+    /if script is None:\n\s+return False/,
+  );
+  pass(
+    "handler approval wake launch+receipt+deadline neutralize (CASE_E-I structural)",
+  );
 
   // 3) sync-hermes packages wake-once
   const sync = fs.readFileSync(
