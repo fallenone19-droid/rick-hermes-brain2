@@ -20,6 +20,16 @@ import type { DiscordHumanGate } from "./types";
 
 export const STALE_BASE_ADVANCED = "STALE_BASE_ADVANCED" as const;
 
+/**
+ * APPROVED+unconsumed gate whose bound_head is already contained in origin/main
+ * (superseding tip landed without consuming this gate). Fail closed: do NOT merge,
+ * do NOT prepare reconcile branch, do NOT create a NEW human gate. Preserve bind
+ * fields; flip status to STALE with this reason + durable receipt.
+ * Alias class: APPROVED_HEAD_ALREADY_ON_MAIN_WITHOUT_CONSUME (restart-recovery).
+ */
+export const SUPERSEDED_WITHOUT_EXECUTION =
+  "SUPERSEDED_WITHOUT_EXECUTION" as const;
+
 export type StaleBaseClassifyResult =
   | {
       kind: "EXACT_BIND_STILL_VALID";
@@ -92,6 +102,135 @@ function isAncestor(repoDir: string, anc: string, desc: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Fetch + resolve refs/remotes/origin/main (40-char lowercase) or null. */
+export function resolveOriginMainSha(repoDir: string): string | null {
+  sh("git", ["fetch", "origin", "main"], repoDir);
+  const mainR = sh(
+    "git",
+    ["rev-parse", "refs/remotes/origin/main"],
+    repoDir,
+  );
+  const originMain = mainR.stdout.toLowerCase();
+  if (mainR.code !== 0 || !/^[0-9a-f]{40}$/.test(originMain)) return null;
+  return originMain;
+}
+
+/**
+ * True when bound_head equals or is an ancestor of origin/main tip
+ * (work already landed via a superseding tip without consuming this gate).
+ */
+export function isBoundHeadContainedInOriginMain(opts: {
+  repoDir: string;
+  boundHead: string;
+  originMainSha?: string | null;
+}): { contained: boolean; origin_main_sha: string | null } {
+  const head = (opts.boundHead || "").trim().toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(head)) {
+    return { contained: false, origin_main_sha: null };
+  }
+  const originMain =
+    (opts.originMainSha || "").trim().toLowerCase() ||
+    resolveOriginMainSha(opts.repoDir);
+  if (!originMain || !/^[0-9a-f]{40}$/.test(originMain)) {
+    return { contained: false, origin_main_sha: null };
+  }
+  if (head === originMain) {
+    return { contained: true, origin_main_sha: originMain };
+  }
+  return {
+    contained: isAncestor(opts.repoDir, head, originMain),
+    origin_main_sha: originMain,
+  };
+}
+
+export type SupersededWithoutExecutionResult = {
+  ok: true;
+  reason: typeof SUPERSEDED_WITHOUT_EXECUTION;
+  old_gate_id: string;
+  old_gate_status_after: string;
+  stale_reason: typeof SUPERSEDED_WITHOUT_EXECUTION;
+  old_head: string;
+  old_complete: string;
+  old_base: string;
+  origin_main_sha: string;
+  receipt_path: string;
+  merge_attempted: false;
+  reconcile_branch_prepared: false;
+  new_human_gate_created: false;
+  gate_file_preserved: true;
+  remint_old_gate: "NO";
+  reapprove_old_gate: "NO";
+  next_action: "NO_OP";
+};
+
+/**
+ * Mark APPROVED gate SUPERSEDED_WITHOUT_EXECUTION + durable receipt.
+ * Does not merge, remint, re-approve, or prepare reconcile/new gate.
+ */
+export async function markSupersededWithoutExecution(opts: {
+  repoDir: string;
+  gate: DiscordHumanGate;
+  originMainSha: string;
+}): Promise<SupersededWithoutExecutionResult> {
+  const gate = opts.gate;
+  const originMain = opts.originMainSha.toLowerCase();
+  const oldHead = (gate.bound_head || "").toLowerCase();
+  const oldComplete = (gate.bound_diff_sha256 || "").toLowerCase();
+  const oldBase = (gate.bound_base_sha || "").toLowerCase();
+
+  const stale = await markGateStale(gate.gate_id, SUPERSEDED_WITHOUT_EXECUTION);
+
+  const receiptDir = path.join(
+    DEV_ROOT,
+    "superseded-without-execution-receipts",
+  );
+  fs.mkdirSync(receiptDir, { recursive: true });
+  const receiptId = `swe_${createHash("sha256")
+    .update(`${gate.gate_id}|${oldHead}|${originMain}|${SUPERSEDED_WITHOUT_EXECUTION}`)
+    .digest("hex")
+    .slice(0, 16)}`;
+  const receiptPath = path.join(receiptDir, `${receiptId}.json`);
+
+  const body: SupersededWithoutExecutionResult = {
+    ok: true,
+    reason: SUPERSEDED_WITHOUT_EXECUTION,
+    old_gate_id: gate.gate_id,
+    old_gate_status_after: stale.status,
+    stale_reason: SUPERSEDED_WITHOUT_EXECUTION,
+    old_head: oldHead,
+    old_complete: oldComplete,
+    old_base: oldBase,
+    origin_main_sha: originMain,
+    receipt_path: receiptPath,
+    merge_attempted: false,
+    reconcile_branch_prepared: false,
+    new_human_gate_created: false,
+    gate_file_preserved: true,
+    remint_old_gate: "NO",
+    reapprove_old_gate: "NO",
+    next_action: "NO_OP",
+  };
+
+  await writeAtomicJson(receiptPath, {
+    schemaVersion: 1,
+    kind: "superseded_without_execution_receipt_v1",
+    execution_status: SUPERSEDED_WITHOUT_EXECUTION,
+    ...body,
+    bound_head_contained_in_origin_main: true,
+    created_at: new Date().toISOString(),
+    walls: {
+      oldApprovalAuthorityWidened: "NO",
+      remintOldGate: "NO",
+      reapproveOldGate: "NO",
+      mergeUnderOldBind: "NO",
+      prepareReconcileBranch: "NO",
+      newHumanGate: "NO",
+    },
+  });
+
+  return body;
 }
 
 /**

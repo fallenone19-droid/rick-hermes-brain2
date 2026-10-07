@@ -1,5 +1,6 @@
 /**
  * After park-continue marks APPROVED_PENDING_RESUME, process each gate:
+ * - bound_head already on origin/main → SUPERSEDED_WITHOUT_EXECUTION (no merge/reconcile/new gate)
  * - exact bind still valid → authorized merge (one-shot wake consumer)
  * - base advanced → STALE_BASE_ADVANCED (fail closed) + prepare reconciliation
  * - other bind failure → do not merge; do not widen authority
@@ -9,13 +10,20 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
 import { loadHumanGate } from "./gate-store";
-import { listByKind, loadWaitingLedger } from "./waiting-tasks";
+import {
+  clearWaitingTask,
+  listByKind,
+  loadWaitingLedger,
+} from "./waiting-tasks";
 import { runOriginPrMergeAuthorized } from "@/lib/rick-dev-orchestrator/origin-merge-auth";
 import {
   classifyApprovedGateBaseBind,
   fetchLivePrBaseSha,
+  isBoundHeadContainedInOriginMain,
   markStaleAndPrepareBaseReconciliation,
+  markSupersededWithoutExecution,
   STALE_BASE_ADVANCED,
+  SUPERSEDED_WITHOUT_EXECUTION,
 } from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
 
@@ -27,6 +35,7 @@ export type ApprovedResumeMergeAttempt = {
   execution_receipt_id?: string;
   merge_commit?: string | null;
   stale_base?: boolean;
+  superseded_without_execution?: boolean;
   reconcile_branch?: string | null;
   new_head?: string | null;
   new_complete?: string | null;
@@ -270,6 +279,35 @@ export async function executeApprovedResumeMerges(opts: {
         pr_number: gate.pr_number,
         ok: false,
         reason: "GATE_BIND_INCOMPLETE",
+      });
+      continue;
+    }
+
+    // Superseding tip already contains bound_head → do NOT merge / reconcile / remint.
+    const headOnMain = isBoundHeadContainedInOriginMain({
+      repoDir: opts.repoDir,
+      boundHead: gate.bound_head,
+    });
+    if (headOnMain.contained && headOnMain.origin_main_sha) {
+      const swe = await markSupersededWithoutExecution({
+        repoDir: opts.repoDir,
+        gate,
+        originMainSha: headOnMain.origin_main_sha,
+      });
+      if (row.task_id) {
+        await clearWaitingTask(row.task_id);
+      }
+      attempts.push({
+        gate_id: gate.gate_id,
+        pr_number: gate.pr_number,
+        ok: false,
+        reason: SUPERSEDED_WITHOUT_EXECUTION,
+        superseded_without_execution: true,
+        stale_base: false,
+        reconcile_branch: null,
+        new_head: null,
+        new_complete: null,
+        receipt_path: swe.receipt_path,
       });
       continue;
     }

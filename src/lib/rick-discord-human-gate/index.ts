@@ -47,8 +47,12 @@ export {
 
 export {
   STALE_BASE_ADVANCED,
+  SUPERSEDED_WITHOUT_EXECUTION,
   classifyApprovedGateBaseBind,
   markStaleAndPrepareBaseReconciliation,
+  markSupersededWithoutExecution,
+  isBoundHeadContainedInOriginMain,
+  resolveOriginMainSha,
   fetchLivePrBaseSha,
 } from "./stale-base-reconciliation";
 

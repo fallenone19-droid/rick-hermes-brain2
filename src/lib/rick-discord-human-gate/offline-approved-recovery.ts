@@ -2,12 +2,21 @@
  * Startup reconcile recovery for APPROVED gates that lack a pending wake.
  * Wake is notification-only; durable APPROVED gate remains authority.
  * Does NOT remint. Does NOT re-approve. Does NOT manually merge.
+ *
+ * If bound_head is already contained in origin/main (superseding tip landed),
+ * mark SUPERSEDED_WITHOUT_EXECUTION and do NOT enqueue a recovery wake
+ * (prevents duplicate merge/reconcile/new-gate work for historical gates).
  */
 import { listApprovedUnconsumedGates } from "./gate-store";
 import {
   enqueueControllerWake,
   listPendingWakeEvents,
 } from "./wake-inbox";
+import {
+  isBoundHeadContainedInOriginMain,
+  markSupersededWithoutExecution,
+  SUPERSEDED_WITHOUT_EXECUTION,
+} from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
 
 export type OfflineApprovedRecoveryResult = {
@@ -16,14 +25,19 @@ export type OfflineApprovedRecoveryResult = {
   enqueued: string[];
   already_pending: string[];
   skipped: Array<{ gate_id: string; reason: string }>;
+  superseded_without_execution: string[];
   gate_sources: Array<{ gate_id: string; path: string; sourceDir: string }>;
 };
 
 /**
  * For each APPROVED+unconsumed gate with no pending HUMAN_GATE_APPROVED wake,
  * enqueue a recovery wake so park-continue can create APPROVED_PENDING_RESUME.
+ * Exception: head already on origin/main → SUPERSEDED_WITHOUT_EXECUTION (no wake).
  */
-export async function enqueueOfflineApprovedRecoveries(): Promise<OfflineApprovedRecoveryResult> {
+export async function enqueueOfflineApprovedRecoveries(opts?: {
+  repoDir?: string;
+}): Promise<OfflineApprovedRecoveryResult> {
+  const repoDir = opts?.repoDir || process.cwd();
   const approved = await listApprovedUnconsumedGates();
   const pending = await listPendingWakeEvents();
   const pendingApprovedGateIds = new Set(
@@ -35,6 +49,7 @@ export async function enqueueOfflineApprovedRecoveries(): Promise<OfflineApprove
   const enqueued: string[] = [];
   const already_pending: string[] = [];
   const skipped: Array<{ gate_id: string; reason: string }> = [];
+  const superseded_without_execution: string[] = [];
   const gate_sources: Array<{ gate_id: string; path: string; sourceDir: string }> =
     [];
 
@@ -52,6 +67,26 @@ export async function enqueueOfflineApprovedRecoveries(): Promise<OfflineApprove
       });
       continue;
     }
+
+    // Historical gate whose tip already landed via superseding merge/install.
+    const headOnMain = isBoundHeadContainedInOriginMain({
+      repoDir,
+      boundHead: g.bound_head || "",
+    });
+    if (headOnMain.contained && headOnMain.origin_main_sha) {
+      await markSupersededWithoutExecution({
+        repoDir,
+        gate: g,
+        originMainSha: headOnMain.origin_main_sha,
+      });
+      superseded_without_execution.push(g.gate_id);
+      skipped.push({
+        gate_id: g.gate_id,
+        reason: SUPERSEDED_WITHOUT_EXECUTION,
+      });
+      continue;
+    }
+
     if (pendingApprovedGateIds.has(g.gate_id)) {
       already_pending.push(g.gate_id);
       continue;
@@ -76,6 +111,7 @@ export async function enqueueOfflineApprovedRecoveries(): Promise<OfflineApprove
     enqueued,
     already_pending,
     skipped,
+    superseded_without_execution,
     gate_sources,
   };
 }
