@@ -3,200 +3,159 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-STAGE_ID=controller-event-wake-consumer
-RUN_ID=owner-p0-wake-consumer-repair-2026-10-06
-UPDATED_AT=2026-10-06T21-05-00Z
-OBJECTIVE=EVENT_DRIVEN_CONTROLLER_WAKE_APPROVE_AND_10M_DEADLINE_NO_HOURLY_POLL
-CURRENT_STAGE=WAITING_HUMAN_BOOTSTRAP_AUTHORIZE_MERGE_INSTALL
+STAGE_ID=controller-startup-reconcile-offline-approved
+RUN_ID=p0-startup-reconcile-fail-repair-2026-10-07
+UPDATED_AT=2026-10-07T12-05-00Z
+OBJECTIVE=FIX_STARTUP_RECONCILE_FAIL_NON_FATAL_AUTO_PROCESS_PRESERVED_PR417
+CURRENT_STAGE=WAITING_SUPERVISOR_THEN_DISCORD_GATE_FOR_REPAIR
 ```
 
 # Current Status
 
 ```
-IMPLEMENTATION_STARTED=YES
-WORKFLOW_COMPLETE=NO
-PR414_ACCEPTANCE_BLOCKED_UNTIL_WAKE_PROOFS=YES
-BOOTSTRAP_REQUIRED_BECAUSE_WAKE_CONSUMER_NOT_YET_INSTALLED=YES
-BOOTSTRAP_EXCEPTION_SCOPE=WAKE_CONSUMER_REPAIR_PR_ONLY
-MANUAL_WAKE_BOOTSTRAP_AFTER_THIS_INSTALL=FORBIDDEN
-HOURLY_UNATTENDED_POLLING=OFF
-SLEEP_600_FORBIDDEN=YES
-WAKE_TRIGGER_IS_NOT_AUTHORITY=YES
-AUTHORITY=DURABLE_APPROVED_GATE
-CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE
-PR=419
-BRANCH=cursor/controller-event-wake-consumer-4b54
-PR_BASE_REF=main
-PR_BASE_SHA=8275498d7d77ea5f603334091d6a4ba4997847fb
-FINAL_REMOTE_HEAD=83f385f12cf9c4d4200dc47068f338bb95d2201d
-COMPLETE_DIFF_SHA256=37a1e6f3611393cf4f04aa2c732352f1dda6d7d5f782728c78336d0613aef0e2
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-SUPERVISOR_DECISION=APPROVE
-SUPERVISOR_BIND_MATCH=YES
-POST_SUPERVISOR_REPO_MUTATION=NO
-GATE_ID=dhg_cba241a1b832edfe
-GATE_STATUS=PENDING
-RAW_GATE_SHA256=5b23f0e4bfd4c1db41772f7030d5fb14ef00b62e474fa78771b4fcbfd9fe2e3d
-DISCORD_MESSAGE_ID=null
-DISCORD_MESSAGE_SENT=NO
-MERGE_AUTHORIZED=NO
+PR419_INSTALLED=YES
+WAKE_CONSUMER_FILES_INSTALLED=YES
+DISCORD_RUNTIME_CURRENT=YES
+INSTALLED_COMMIT_AT_FAILURE=9b4127774f60cab69b5ceab8112f2e6ea412adef
+STARTUP_RECONCILE_ATTEMPTED=YES
+STARTUP_RECONCILE_SUCCEEDED=NO
+PR417_AUTONOMOUS_RECOVERY_PROVEN=NO
+TEN_MINUTE_AUTONOMY_PROVEN=NO
+LATE_APPROVAL_AUTOWAKE_PROVEN=NO
+PR414_ACCEPTANCE_ALLOWED=NO
+MANUAL_WAKE=FORBIDDEN
+REMINT_PR417=NO
+REAPPROVE_PR417=NO
+PR418_STATUS_TRUTH_QUEUED_AFTER_THIS_P0=YES
 HUMAN_ATTENTION_REQUIRED=YES
-NEXT_EXACT_ACTION=Michael one-time bootstrap AUTHORIZE merge/install of PR419 wake-consumer repair (then sync+activate; do NOT re-approve PR417)
 ```
 
-# Production wake mechanism (exact)
+# Diagnosis (code-path + installed evidence gaps)
+
+Cloud cannot read `%LOCALAPPDATA%\hermes\rick-controller-wake-logs\` from this VM.
+Activate at 9b412777 printed `FAIL_NON_FATAL` but **swallowed `$reconcileOut`** (never printed), so Michael’s activation transcript alone cannot show the CLI exit/stdout/stderr.
 
 ```
-MECHANISM=Hermes Discord handler enqueue + detached rick-controller-wake-once.ps1
-         + WSL one-shot CLI park-continue/reconcile
-         + Windows schtasks ONCE for 10m deadline
-         + activate startup reconcile
-
-FLOW_APPROVE:
-  Discord APPROVE
-  → durable gate APPROVED (handler.py save_gate)
-  → durable wake event (controller_wake_event_v1)
-  → trigger_controller_wake_once (detached powershell)
-  → rick-controller-wake-once.ps1 -Mode park-continue
-  → wsl -e bash runner → npx tsx rick-autonomous-controller-cli.ts park-continue
-  → reconcile + fire overdue deadline arms + tickHumanGateParkContinue
-  → APPROVED_PENDING_RESUME (gate remains authority)
-  → fresh revalidate / authorized action / consume / replay reject / receipt
-
-FLOW_DEADLINE:
-  live-dispatch ATTACH success
-  → DISPATCHED_AT + FOREGROUND_WAIT_DEADLINE_AT (+10m)
-  → durable arm JSON under hermes/rick-controller-deadline-arms
-  → schtasks /Create /SC ONCE at deadline
-  → at deadline: park-continue tick
-  → if still PENDING: HUMAN_GATE_FOREGROUND_WAIT_EXPIRED + PARKED_AWAITING_HUMAN
-  → if APPROVED already: cancel arm; process approval
-
-FLOW_RESTART:
-  rick-discord-live-activate.ps1 end → wake-once -Mode reconcile
-  → overdue pending → park; offline APPROVED → resume path
+STARTUP_RECONCILE_COMMAND=<at 9b412777>:
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File <wakeOnce> -Mode reconcile -Reason STARTUP_RECONCILE
+STARTUP_RECONCILE_EXIT_CODE=NOT_CAPTURED_IN_USER_PASTE (activate prints CONTROLLER_STARTUP_RECONCILE_EXIT when reached; user reported only FAIL_NON_FATAL)
+STARTUP_RECONCILE_STDOUT=NOT_SURFACED_BY_9b412777_ACTIVATE (defect)
+STARTUP_RECONCILE_STDERR=Windows-only: %LOCALAPPDATA%\hermes\rick-controller-wake-logs\wake-*.err.txt
+WAKE_ONCE_SCRIPT_STARTED=YES (CONTROLLER_STARTUP_RECONCILE=START then FAIL_NON_FATAL — not SKIPPED_WAKE_ONCE_MISSING)
+WSL_INVOCATION_STARTED=UNKNOWN (logs on Windows)
+CANONICAL_RUNTIME_FOUND=UNKNOWN (wake-once ran against WSL worktree HEAD, not verified origin/main)
+NODE_FOUND / NPX_FOUND / TSX_FOUND / CONTROLLER_CLI_FOUND=UNKNOWN (Windows wake-*.err.txt)
+PR417_APPROVED_GATE_VISIBLE_TO_RECONCILE=NO_AT_9b412777 (no gate-dir scan; wake-inbox only)
+PR417_GATE_SOURCE_USED=expected %LOCALAPPDATA%\hermes\rick-discord-human-gates\dhg_c67d54fce75528b9.json
+WAKE_EVENT_VISIBLE=UNKNOWN (preserved cwe_f90bc86d4edc58d0 may be absent from Windows inbox)
 ```
 
-# Exact Bind — this repair PR419
+## FAILURE_CLASS (compound)
 
 ```
-PR=419
-HEAD=83f385f12cf9c4d4200dc47068f338bb95d2201d
-BASE=8275498d7d77ea5f603334091d6a4ba4997847fb
-COMPLETE_DIFF_SHA256=37a1e6f3611393cf4f04aa2c732352f1dda6d7d5f782728c78336d0613aef0e2
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-SUPERVISOR_DECISION=APPROVE
-GATE_ID=dhg_cba241a1b832edfe
-RAW_GATE_SHA256=5b23f0e4bfd4c1db41772f7030d5fb14ef00b62e474fa78771b4fcbfd9fe2e3d
-RUN_ID=controller-event-wake-consumer-pr419
-STAGE_ID=controller-event-wake-consumer
-ARTIFACT_DIR=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/
-PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/419
+FAILURE_CLASS=STARTUP_RECONCILE_COMPOUND
+  1) ACTIVATE_SWALLOWS_RECONCILE_EVIDENCE (FAIL_NON_FATAL without stdout/stderr)
+  2) WAKE_ONCE_RUNS_STALE_WSL_WORKTREE_HEAD (sync exports origin/main; wake ran worktree HEAD)
+  3) RUNNER_SCRIPT_UTF8_BOM_CRLF (PS5.1 Set-Content UTF8 → bash shebang break class)
+  4) NO_OFFLINE_APPROVED_GATE_DISCOVERY (reconcile drained wakes only; no APPROVED scan)
+  5) NO_AUTHORIZED_MERGE_ON_ONE_SHOT_WAKE (park-continue scheduled resume; did not merge)
+  6) PR_BASE_SHA_HARD_FAIL_AFTER_MAIN_FAST_FORWARD (PR419 land would STALE PR417 bind)
 ```
 
-# Exact Bind — PR417 preserved approval (DO NOT REMINT / DO NOT RE-APPROVE)
+## ROOT_CAUSE
+
+```
+ROOT_CAUSE=Startup reconcile at 9b412777 could not complete the intended recovery chain:
+activate → wake-once → WSL CLI reconcile → discover offline APPROVED dhg_c67d54fce75528b9
+→ APPROVED_PENDING_RESUME → authorized merge.
+Evidence was swallowed (FAIL_NON_FATAL), runner/runtime pin was unsafe (BOM/CRLF + stale worktree),
+and reconcile logic lacked offline APPROVED discovery + one-shot merge execution.
+```
+
+
+# Exact Bind — repair PR421
+
+```
+PR=421
+BRANCH=cursor/startup-reconcile-offline-approved-4b54
+HEAD=9b827681e943de12cd1012efccb438c68cb307b2
+BASE=9b4127774f60cab69b5ceab8112f2e6ea412adef
+COMPLETE_DIFF_SHA256=192654b5a922b5eba4babce1ce0bb743c0fafeb83575af519c367be7f91bed63
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/421
+ARTIFACT_DIR=/opt/cursor/artifacts/PR_STARTUP_RECONCILE_REPAIR/
+```
+
+# Exact Bind — PR417 preserved (DO NOT REMINT / RE-APPROVE / MANUAL WAKE / MANUAL MERGE)
 
 ```
 PR=417
+GATE=dhg_c67d54fce75528b9
+STATUS=APPROVED
+DISCORD_MESSAGE_ID=1557130600962326589
+CONSUMED_AT=null
 HEAD=38ba93eececd965335f78c2cfa701aefb57985e9
 COMPLETE=0950a1ca772ac25e9d750885edc36a9c220a80917623d4dea6f4d3885cff8345
 SUPERVISOR=sup_9bee4e79882ef286
-GATE=dhg_c67d54fce75528b9
-DISCORD_MESSAGE_ID=1557130600962326589
-STATUS=APPROVED
-CONSUMED_AT=null
-PARKED_AS=APPROVED_AWAITING_WAKE_CONSUMER_REPAIR_INSTALL
-PRESERVE_ARTIFACT=/opt/cursor/artifacts/PR417_APPROVED_PRESERVED/
-REMINT=NO
-REAPPROVE=NO
-POST_INSTALL_PROOF=activate reconcile / wake consumer must auto-process this gate with Michael doing nothing else
+PRESERVE_WAKE=cwe_f90bc86d4edc58d0 (artifact; may need offline recovery if inbox empty)
+NO_REMINT=YES
+NO_REAPPROVE=YES
+NO_MANUAL_WAKE=YES
+NO_MANUAL_MERGE=YES
 ```
 
-# Exact Bind — PR414 live acceptance (DO NOT TOUCH YET)
+# Repair PR (this branch)
 
 ```
-PR=414
-STATUS=BLOCKED_UNTIL_WAKE_CONSUMER_LIVE_PROOFS
-REQUIRED_BEFORE_PR414:
-  1) PR419 wake repair installed
-  2) preserved PR417 auto-merged via approval-event wake
-  3) real 10m timeout park test
-  4) late APPROVE auto-wake resume test
-```
-
-# OpenAI Supervisor Review
-
-```
-SUPERVISOR_REVIEW_ID=sup_3ec1d8cdc45d5394
-DECISION=APPROVE
-BOUND_COMPLETE_MATCH=YES
-MACHINE_RECEIPT=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/MACHINE_RECEIPT_POST_FREEZE.json
-POST_SUPERVISOR_REPO_MUTATION=NO
-```
-
-# Human Decision Gate / Discord Human Gate
-
-```
-GATE_ID=dhg_cba241a1b832edfe
-STATUS=PENDING
-CHANNEL=#ricks-approvals (1555002829209600060)
-ALLOWLISTED_PATH=.hermes/development/discord-human-gates/dhg_cba241a1b832edfe.json
-ARTIFACT_GATE=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/dhg_cba241a1b832edfe.json
-DISPATCH_HELPER=/opt/cursor/artifacts/PR_CONTROLLER_EVENT_WAKE_CONSUMER/WINDOWS_LIVE_DISPATCH_EXACT.ps1
-DISCORD_MESSAGE_SENT=NO
-```
-
-# Authorization Status
-
-```
-BUSINESS_OPERATIONS_GATE=CLOSED
-LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
-AUTHORITY_EXPANSION=NO
-HOURLY_UNATTENDED_POLLING=OFF
-MERGE_AUTHORIZED=NO
-BOOTSTRAP_REQUIRED_BECAUSE_WAKE_CONSUMER_NOT_YET_INSTALLED=YES
-BOOTSTRAP_REQUEST=ONE_TIME_OWNER_AUTHORIZE_MERGE_AND_INSTALL_PR419_WAKE_CONSUMER_REPAIR
-AFTER_INSTALL_NO_FURTHER_MANUAL_WAKE_BOOTSTRAP=YES
-```
-
-# Tests
-
-```
-npm run smoke:human-gate-park-continue → 16/16 PASS
-npm run smoke:controller-event-wake-consumer → 14/14 PASS
-npm run acceptance:autonomous-controller → PASS
-```
-
-# Open Blockers
-
-```
-1. Wake consumer not yet installed on Windows — cannot self-wake until PR419 merges + sync + activate
-2. One-time owner bootstrap authorization required for THIS repair only
-3. After install: prove PR417 auto-consume, then 10m park, then late approve — only then PR414
+BRANCH=cursor/startup-reconcile-offline-approved-4b54
+BASE=main (9b412777…)
+CHANGES:
+  - wake-once: UTF8 no-BOM LF runner; WSL probe; pin detached worktree at origin/main; FAILURE_CLASS; RICK_EXECUTE_APPROVED_MERGES=1
+  - activate: print reconcile stdout; dump wake out/err tails; write startup-reconcile-*.json evidence
+  - CLI reconcile: enqueueOfflineApprovedRecoveries → park-continue → executeApprovedResumeMerges
+  - remote-revalidate: allow main fast-forward under unchanged APPROVED head+COMPLETE (no remint)
+  - sync-hermes: stamp RICK_LAST_SYNC_COMMIT / RICK_INSTALLED_COMMIT
+  - canonical-sync archive: include wake-once + activate scripts
+SMOKE: smoke:controller-event-wake-consumer 16/16; smoke:human-gate-park-continue 16/16
 ```
 
 # Next Exact Action
 
 ```
-Michael: one-time bootstrap AUTHORIZE merge+install of PR419 (wake-consumer repair).
-Then Windows sync + live-activate.
-Do NOT remint/re-approve PR417.
-Post-install reconcile must auto-process preserved APPROVED PR417.
+1) Freeze COMPLETE + OpenAI Supervisor APPROVE for this repair PR
+2) Discord human gate APPROVE (new gate — NOT PR417 remint)
+3) Merge/install repair
+4) Michael: sync + activate ONLY
+5) Activate-end reconcile MUST auto-process dhg_c67d54fce75528b9 with no further Michael input
 ```
 
-# Commands Michael Must Run (after bootstrap authorize + merge)
+# Commands Michael Must Run (AFTER repair merge — install only)
 
 ```powershell
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Rick\rick-canonical-sync.ps1"
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-discord-live-activate.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
-# Activate-end reconcile should auto-process preserved APPROVED PR417 gate.
-# No "continue" chat command. No re-approve.
+# Expect CONTROLLER_STARTUP_RECONCILE=PASS with printed evidence.
+# Do NOT remint/re-approve PR417. Do NOT run wake-once manually.
+```
+
+# Optional evidence paste (if repair still fails)
+
+```
+Get-Content "$env:LOCALAPPDATA\hermes\rick-controller-wake-logs\wake-once.log" -Tail 80
+Get-ChildItem "$env:LOCALAPPDATA\hermes\rick-controller-wake-logs\wake-*.err.txt" | Sort LastWriteTime -Desc | Select -First 1 | % { Get-Content $_.FullName }
+Test-Path "$env:LOCALAPPDATA\hermes\rick-discord-human-gates\dhg_c67d54fce75528b9.json"
+```
+
+# Status defect (queued — not this P0)
+
+```
+rick-status still: Active phase NIGHT_SHIFT_LIVE_ACCEPTANCE / ACTIVE_PHASE_MANIFEST_FALLBACK=YES
+→ PR418 status-truth repair still not installed. Do not confuse with wake failure.
+Queue PR418 after this P0 wake/reconcile repair lands + PR417 auto-proof.
 ```
 
 # Final Closeout
 
 ```
-NOT_CLOSED — awaiting bootstrap authorize → merge/install → live wake proofs (PR417 auto + 10m park + late approve) before PR414
+NOT_CLOSED — P0 startup reconcile repair in flight; PR417 autonomous recovery not yet proven
 ```
