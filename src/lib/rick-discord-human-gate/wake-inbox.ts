@@ -31,6 +31,7 @@ export type ControllerWakeEvent = {
     | "discord_human_gate_handler"
     | "park_continue_scheduler"
     | "apply_discord_decision"
+    | "offline_approved_startup_reconcile"
     | "test";
   /** Explicit: wake is notification, not authority. */
   authority: "NOTIFICATION_ONLY_NOT_AUTHORITY";

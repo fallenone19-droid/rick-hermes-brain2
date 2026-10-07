@@ -498,16 +498,62 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  if (authMeta.baseSha !== pinnedBaseSha) {
-    return {
-      ok: false,
-      reason: "PR_BASE_SHA_MISMATCH",
-      detail: `pinned=${pinnedBaseSha} live=${authMeta.baseSha}`,
-      proofLayer: layer,
-    };
-  }
-
   const remoteHead = authMeta.remoteHead;
+  let baseFastForwardOk = false;
+
+  if (authMeta.baseSha !== pinnedBaseSha) {
+    // Main may have advanced via unrelated authorized merges (e.g. wake-consumer
+    // repair) while this APPROVED head + COMPLETE bind are unchanged.
+    // Allow only when: pinned base is ancestor of live base, and COMPLETE
+    // recomputed against the ORIGINAL pinned base still matches exactly.
+    // Never widen tip; never remint.
+    let pinnedIsAncestor = false;
+    try {
+      execFileSync(
+        "git",
+        [
+          "-C",
+          opts.repoDir,
+          "merge-base",
+          "--is-ancestor",
+          pinnedBaseSha,
+          authMeta.baseSha,
+        ],
+        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+      );
+      pinnedIsAncestor = true;
+    } catch {
+      pinnedIsAncestor = false;
+    }
+    let completeAgainstPinned: string | null = null;
+    try {
+      completeAgainstPinned = recomputeCompleteDiffSha256({
+        repoDir: opts.repoDir,
+        baseCommit: pinnedBaseSha,
+        remoteHead: opts.expect.pinnedRemoteHead,
+      });
+    } catch {
+      completeAgainstPinned = null;
+    }
+    const pinnedDiffExpect = opts.expect.pinnedCompleteDiffSha256
+      .trim()
+      .toLowerCase();
+    if (
+      pinnedIsAncestor &&
+      completeAgainstPinned &&
+      completeAgainstPinned === pinnedDiffExpect &&
+      /^[0-9a-f]{64}$/.test(pinnedDiffExpect)
+    ) {
+      baseFastForwardOk = true;
+    } else {
+      return {
+        ok: false,
+        reason: "PR_BASE_SHA_MISMATCH",
+        detail: `pinned=${pinnedBaseSha} live=${authMeta.baseSha} ancestor=${pinnedIsAncestor} complete_pinned_ok=${completeAgainstPinned === pinnedDiffExpect}`,
+        proofLayer: layer,
+      };
+    }
+  }
 
   const tipCheck = assertBranchUnchangedAfterReview({
     pinnedRemoteHead: opts.expect.pinnedRemoteHead,
@@ -522,7 +568,8 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  // Independently recompute against pinned (== live) baseSha — NEVER echo pinned COMPLETE
+  // Independently recompute against pinned baseSha — NEVER echo pinned COMPLETE.
+  // When base fast-forwarded, still prove COMPLETE against the original pinned base.
   let liveDiff: string;
   try {
     liveDiff = recomputeCompleteDiffSha256({
@@ -578,7 +625,10 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     ok: true,
     remoteHead,
     prBaseRef: authBase.baseRef,
-    baseSha: authMeta.baseSha,
+    // When main fast-forwarded under an unchanged APPROVED head+COMPLETE bind,
+    // keep the gate's pinned base SHA so ExactRevalidateInput still matches the
+    // durable gate. Merge driver lands onto current origin/main tip.
+    baseSha: baseFastForwardOk ? pinnedBaseSha : authMeta.baseSha,
     completeDiffSha256: liveDiff,
     prNumber: authMeta.prNumber,
     source: authMeta.source,

@@ -406,6 +406,43 @@ export async function markGateStale(
   return g;
 }
 
+/**
+ * Offline recovery scan: APPROVED gates that were never consumed and have no
+ * wake-consumer yet (or lost their wake event). Used by startup reconcile.
+ * Does NOT remint. Does NOT change gate status.
+ */
+export async function listApprovedUnconsumedGates(): Promise<
+  Array<{ gate: DiscordHumanGate; path: string; sourceDir: string }>
+> {
+  const out: Array<{ gate: DiscordHumanGate; path: string; sourceDir: string }> =
+    [];
+  const seen = new Set<string>();
+  for (const dir of listGateStoreDirs()) {
+    let names: string[] = [];
+    try {
+      names = await fs.readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.startsWith("dhg_") || !name.endsWith(".json")) continue;
+      const p = path.join(dir, name);
+      try {
+        const raw = await fs.readFile(p, "utf8");
+        const g = JSON.parse(raw) as DiscordHumanGate;
+        if (!g?.gate_id || seen.has(g.gate_id)) continue;
+        if (g.status !== "APPROVED") continue;
+        if (g.consumed_at || g.execution_receipt_id) continue;
+        seen.add(g.gate_id);
+        out.push({ gate: g, path: p, sourceDir: dir });
+      } catch {
+        /* skip malformed */
+      }
+    }
+  }
+  return out;
+}
+
 export type ConsumeResult =
   | { ok: true; gate: DiscordHumanGate; execution_receipt_id: string }
   | { ok: false; reason: string; gate?: DiscordHumanGate };

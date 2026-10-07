@@ -13,12 +13,9 @@
   WAKE_TRIGGER_IS_NOT_AUTHORITY = YES
   AUTHORITY = DURABLE_APPROVED_GATE
   SLEEP_600_FORBIDDEN = YES
-  REQUIRES_TOKEN = NO
-  AUTHORIZES_ACTIONS = NO
-  MERGE_AUTHORIZED = NO
 
-  Does NOT create a second roadmap controller. Runs the authoritative
-  park-continue / reconcile tick once against the WSL canonical repo.
+  Runs authoritative park-continue / reconcile against VERIFIED origin/main
+  (not a stale WSL worktree HEAD). Sync export uses origin/main; this must too.
 #>
 param(
   [ValidateSet("park-continue", "reconcile", "arm-deadline", "cancel-deadline")]
@@ -56,13 +53,39 @@ function Write-WakeLine {
   } catch { }
 }
 
+function Write-Utf8NoBomLfFile {
+  param([string]$Path, [string]$Content)
+  # PS 5.1 Set-Content -Encoding UTF8 writes BOM + CRLF — breaks bash shebang.
+  $normalized = ($Content -replace "`r`n", "`n") -replace "`r", "`n"
+  if (-not $normalized.EndsWith("`n")) { $normalized = $normalized + "`n" }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($Path, $normalized, $utf8)
+}
+
 if (-not $CanonicalRepo) {
   if ($env:RICK_CANONICAL_LINUX_REPO) { $CanonicalRepo = $env:RICK_CANONICAL_LINUX_REPO }
   else { $CanonicalRepo = "/home/omni/rick-hermes-brain2" }
 }
 
+$ExpectedCommit = ""
+if ($env:RICK_CANONICAL_COMMIT -and ($env:RICK_CANONICAL_COMMIT -match '^[0-9a-f]{40}$')) {
+  $ExpectedCommit = $env:RICK_CANONICAL_COMMIT.ToLowerInvariant()
+} else {
+  $stampCandidates = @(
+    (Join-Path $env:LOCALAPPDATA "Rick\RICK_LAST_SYNC_COMMIT.txt"),
+    (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt")
+  )
+  foreach ($sc in $stampCandidates) {
+    if (Test-Path -LiteralPath $sc) {
+      $raw = ((Get-Content -LiteralPath $sc -Raw) -replace '\s', '').ToLowerInvariant()
+      if ($raw -match '^[0-9a-f]{40}$') { $ExpectedCommit = $raw; break }
+    }
+  }
+}
+
 Write-WakeLine "CONTROLLER_WAKE_CONSUMER=YES mode=$Mode reason=$Reason gate=$GateId"
 Write-WakeLine "HOURLY_UNATTENDED_POLLING=OFF WAKE_TRIGGER_IS_NOT_AUTHORITY=YES"
+Write-WakeLine "CANONICAL_REPO=$CanonicalRepo EXPECTED_COMMIT=$ExpectedCommit"
 
 # ---- arm / cancel deadline (Windows Task Scheduler one-shot) ----
 function Get-RickSchtaskName {
@@ -82,9 +105,7 @@ function Arm-RickSchtaskOnce {
     return $false
   }
   $dt = [datetime]::Parse([string]$WhenIso, $null, [System.Globalization.DateTimeStyles]::RoundtripKind)
-  # schtasks uses local time
   $local = $dt.ToLocalTime()
-  # If already past, invoke park-continue immediately instead of scheduling.
   if ($local -le (Get-Date).AddSeconds(15)) {
     Write-WakeLine "ARM_DEADLINE=OVERDUE_IMMEDIATE gate=$Id"
     return $false
@@ -95,7 +116,6 @@ function Arm-RickSchtaskOnce {
   $tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$self`" -Mode park-continue -Reason HUMAN_GATE_FOREGROUND_WAIT_EXPIRED -GateId $Id"
   $st = $local.ToString("HH:mm")
   $sd = $local.ToString("MM/dd/yyyy")
-  # Remove prior task (idempotent)
   & schtasks.exe /Delete /TN $tn /F 2>$null | Out-Null
   $create = & schtasks.exe /Create /TN $tn /TR $tr /SC ONCE /ST $st /SD $sd /F 2>&1
   $code = $LASTEXITCODE
@@ -113,7 +133,6 @@ function Cancel-RickSchtaskOnce {
 
 if ($Mode -eq "arm-deadline") {
   $armed = Arm-RickSchtaskOnce -Id $GateId -WhenIso $DeadlineAt
-  # Also persist durable arm JSON under Hermes for restart reconciliation.
   $armsDir = Join-Path $HermesHome "rick-controller-deadline-arms"
   New-Item -ItemType Directory -Force -Path $armsDir | Out-Null
   $sha = [System.Security.Cryptography.SHA256]::Create()
@@ -149,7 +168,6 @@ if ($Mode -eq "arm-deadline") {
   ($armObj | ConvertTo-Json -Depth 6) + "`n" | Set-Content -LiteralPath $armPath -Encoding UTF8
   Write-WakeLine "DURABLE_DEADLINE_ARM=$armPath schtasks=$armed"
   if (-not $armed) {
-    # Overdue: fall through to park-continue immediately
     $Mode = "park-continue"
     $Reason = "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED"
   } else {
@@ -182,7 +200,6 @@ try {
 }
 
 try {
-  # Resolve Windows Hermes paths into WSL via wslpath
   $gateWin = Join-Path $HermesHome "rick-discord-human-gates"
   $wakeWin = Join-Path $HermesHome "rick-controller-wake-inbox"
   $wakeProcWin = Join-Path $HermesHome "rick-controller-wake-processed"
@@ -206,6 +223,19 @@ try {
     }
   }
 
+  # Prove WSL starts before path bridge
+  $wslProbe = & wsl.exe -d $Distro -e true 2>&1
+  $wslProbeCode = $LASTEXITCODE
+  if ($null -eq $wslProbeCode) { $wslProbeCode = -1 } else { $wslProbeCode = [int]$wslProbeCode }
+  Write-WakeLine "WSL_INVOCATION_PROBE exit=$wslProbeCode"
+  if ($wslProbeCode -ne 0) {
+    Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
+    Write-Output "WAKE_RESULT=FAIL"
+    Write-Output "FAILURE_CLASS=WSL_INVOCATION_FAILED"
+    Write-Output ("WSL_PROBE_DETAIL=" + $wslProbe)
+    exit 2
+  }
+
   $gateWsl = Convert-ToWslPath -WinPath $gateWin
   $wakeWsl = Convert-ToWslPath -WinPath $wakeWin
   $wakeProcWsl = Convert-ToWslPath -WinPath $wakeProcWin
@@ -223,40 +253,80 @@ try {
     exit 2
   }
 
-  # Write a discrete runner script into Hermes (NO bash -lc compound string)
-  $runnerWin = Join-Path $HermesHome "rick-controller-wake-once-runner.sh"
+  Write-Output ("PR417_GATE_SOURCE_DIR=" + $gateWin)
+  Write-Output ("PR417_GATE_SOURCE_WSL=" + $gateWsl)
+
   $cliArgs = if ($Mode -eq "reconcile") { "reconcile" } else { "park-continue --reason $Reason" }
   if ($GateId -and $Mode -ne "reconcile") { $cliArgs = "$cliArgs --gate-id $GateId" }
 
-  $lines = @(
-    "#!/usr/bin/env bash",
-    "set -euo pipefail",
-    "REPO=`"$CanonicalRepo`"",
-    "cd `"`$REPO`"",
-    "test -f scripts/rick-autonomous-controller-cli.ts",
-    "export HERMES_HOME=`"$hermesWsl`"",
-    "export LOCALAPPDATA=`"$localAppWsl`"",
-    "export RICK_DISCORD_HUMAN_GATE_DIR=`"$gateWsl`"",
-    "export RICK_CONTROLLER_WAKE_INBOX=`"$wakeWsl`"",
-    "export RICK_CONTROLLER_WAKE_PROCESSED=`"$wakeProcWsl`"",
-    "export RICK_CONTROLLER_DEADLINE_ARMS=`"$armsWsl`"",
-    "export RICK_WAITING_TASKS_PATH=`"$waitWsl`"",
-    "export RICK_AUTONOMOUS_CONTROLLER_PATH=`"$ctrlWsl`"",
-    "export RICK_CONTROLLER_USE_HERMES_STATE=1",
-    "npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs"
-  )
-  ($lines -join "`n") + "`n" | Set-Content -LiteralPath $runnerWin -Encoding UTF8
+  $expectedExport = if ($ExpectedCommit) { $ExpectedCommit } else { "" }
+
+  # Runner: fetch origin/main, run from detached worktree at that SHA (not stale HEAD).
+  # LF + UTF-8 no BOM (Write-Utf8NoBomLfFile).
+  $runnerBody = @"
+#!/usr/bin/env bash
+set -euo pipefail
+REPO="$CanonicalRepo"
+EXPECTED="$expectedExport"
+test -d "`$REPO"
+test -d "`$REPO/.git"
+git -C "`$REPO" fetch origin main
+ORIGIN_MAIN=`$(git -C "`$REPO" rev-parse refs/remotes/origin/main | tr 'A-F' 'a-f' | tr -d '[:space:]')
+echo "ORIGIN_MAIN=`$ORIGIN_MAIN"
+if [ -n "`$EXPECTED" ] && [ "`$EXPECTED" != "`$ORIGIN_MAIN" ]; then
+  echo "FAILURE_CLASS=CANONICAL_COMMIT_MISMATCH expected=`$EXPECTED origin_main=`$ORIGIN_MAIN" >&2
+  exit 3
+fi
+RUN_WT="`$REPO/.rick-controller-wake-run"
+if [ -d "`$RUN_WT" ]; then
+  git -C "`$REPO" worktree remove --force "`$RUN_WT" 2>/dev/null || rm -rf "`$RUN_WT"
+fi
+git -C "`$REPO" worktree add --detach "`$RUN_WT" "`$ORIGIN_MAIN"
+if [ ! -d "`$RUN_WT/node_modules" ] && [ -d "`$REPO/node_modules" ]; then
+  ln -sfn "`$REPO/node_modules" "`$RUN_WT/node_modules"
+fi
+cd "`$RUN_WT"
+test -f scripts/rick-autonomous-controller-cli.ts
+command -v node >/dev/null
+command -v npx >/dev/null
+export HERMES_HOME="$hermesWsl"
+export LOCALAPPDATA="$localAppWsl"
+export RICK_DISCORD_HUMAN_GATE_DIR="$gateWsl"
+export RICK_CONTROLLER_WAKE_INBOX="$wakeWsl"
+export RICK_CONTROLLER_WAKE_PROCESSED="$wakeProcWsl"
+export RICK_CONTROLLER_DEADLINE_ARMS="$armsWsl"
+export RICK_WAITING_TASKS_PATH="$waitWsl"
+export RICK_AUTONOMOUS_CONTROLLER_PATH="$ctrlWsl"
+export RICK_CONTROLLER_USE_HERMES_STATE=1
+export RICK_CANONICAL_COMMIT="`$ORIGIN_MAIN"
+export RICK_EXECUTE_APPROVED_MERGES=1
+echo "CANONICAL_RUNTIME_FOUND=YES"
+echo "CONTROLLER_CLI_FOUND=YES"
+echo "NODE_FOUND=YES"
+echo "NPX_FOUND=YES"
+echo "WAKE_MODE=$Mode"
+npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
+"@
+
+  $runnerWin = Join-Path $HermesHome "rick-controller-wake-once-runner.sh"
+  Write-Utf8NoBomLfFile -Path $runnerWin -Content $runnerBody
+  Write-WakeLine "RUNNER_WRITTEN=$runnerWin LF_NO_BOM=YES"
 
   $runnerWsl = Convert-ToWslPath -WinPath $runnerWin
   if (-not $runnerWsl) {
     Write-WakeLine "RUNNER_WSLPATH_FAILED"
+    Write-Output "FAILURE_CLASS=RUNNER_WSLPATH_FAILED"
     exit 2
   }
 
-  # Ensure executable + run via wsl -e bash <script> (approved discrete pattern)
   & wsl.exe -d $Distro -e chmod +x $runnerWsl 2>$null | Out-Null
-  $stdoutFile = Join-Path $LogDir ("wake-" + (Get-Date -Format "yyyyMMddHHmmss") + ".out.txt")
-  $stderrFile = Join-Path $LogDir ("wake-" + (Get-Date -Format "yyyyMMddHHmmss") + ".err.txt")
+  $stamp = Get-Date -Format "yyyyMMddHHmmss"
+  $stdoutFile = Join-Path $LogDir ("wake-" + $stamp + ".out.txt")
+  $stderrFile = Join-Path $LogDir ("wake-" + $stamp + ".err.txt")
+  $cmdLine = "wsl.exe -d $Distro -e bash $runnerWsl"
+  Write-WakeLine "STARTUP_RECONCILE_COMMAND=$cmdLine"
+  Write-Output ("STARTUP_RECONCILE_COMMAND=" + $cmdLine)
+
   $prevEap = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
@@ -277,8 +347,23 @@ try {
   Write-Output ("WAKE_REASON=" + $Reason)
   Write-Output ("WAKE_CLI_EXIT=" + $code)
   Write-Output ("WAKE_STDOUT=" + $stdoutFile)
+  Write-Output ("WAKE_STDERR=" + $stderrFile)
+  Write-Output ("STARTUP_RECONCILE_EXIT_CODE=" + $code)
   if ($code -ne 0) {
     Write-Output "WAKE_RESULT=FAIL"
+    # Classify from stderr/stdout when present
+    $errText = ""
+    $outText = ""
+    try { if (Test-Path $stderrFile) { $errText = Get-Content -LiteralPath $stderrFile -Raw } } catch { }
+    try { if (Test-Path $stdoutFile) { $outText = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
+    $cls = "WAKE_CLI_NONZERO"
+    if ($errText -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
+    elseif ($errText -match 'bad interpreter|cannot execute|No such file') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
+    elseif ($errText -match 'npx|tsx|Cannot find module') { $cls = "NODE_NPX_TSX_RESOLVE_FAILED" }
+    elseif ($outText -match 'test -f scripts/rick-autonomous-controller-cli') { $cls = "CONTROLLER_CLI_MISSING" }
+    Write-Output ("FAILURE_CLASS=" + $cls)
+    Write-Output "STARTUP_RECONCILE_STDOUT_PATH=$stdoutFile"
+    Write-Output "STARTUP_RECONCILE_STDERR_PATH=$stderrFile"
     exit $code
   }
   Write-Output "WAKE_RESULT=PASS"

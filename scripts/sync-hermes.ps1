@@ -1213,6 +1213,18 @@ if ($finalFailures -and $finalFailures.Count -gt 0) {
 }
 Write-Host "    FINAL_SYNC_VERIFICATION = PASS"
 
+# Stamp installed commit for wake-once (must run against this SHA / origin/main)
+try {
+  $rickDir = Join-Path $env:LOCALAPPDATA "Rick"
+  New-Item -ItemType Directory -Force -Path $rickDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $rickDir "RICK_LAST_SYNC_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Set-Content -LiteralPath (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Write-Host "    RICK_LAST_SYNC_COMMIT = $CanonicalCommit"
+  Write-Host "    RICK_INSTALLED_COMMIT = $CanonicalCommit"
+} catch {
+  Write-RickBlocked -Reason "INSTALLED_COMMIT_STAMP_FAILED" -Detail $_.Exception.Message
+}
+
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
 Write-Host "CANONICAL_COMMIT = $CanonicalCommit"

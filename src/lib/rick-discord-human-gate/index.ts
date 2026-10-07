@@ -35,9 +35,15 @@ export {
   revalidateExactGate,
   markGateStale,
   consumeHumanGateOnce,
+  listApprovedUnconsumedGates,
+  listGateStoreDirs,
   type CreatePrMergeGateInput,
   type ConsumeResult,
 } from "./gate-store";
+
+export {
+  enqueueOfflineApprovedRecoveries,
+} from "./offline-approved-recovery";
 
 export {
   FixtureDiscordHumanGateAdapter,

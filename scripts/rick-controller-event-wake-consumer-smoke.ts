@@ -118,7 +118,20 @@ async function main() {
   );
   assert.match(activate, /CONTROLLER_STARTUP_RECONCILE/);
   assert.match(activate, /-Mode reconcile/);
+  assert.match(activate, /STARTUP_RECONCILE_STDOUT_BEGIN/);
+  assert.match(activate, /STARTUP_RECONCILE_EVIDENCE/);
   pass("activate ends with startup reconcile wake");
+
+  // 4b) wake-once pins origin/main + LF runner (not stale worktree HEAD)
+  const wakeOnceSrc = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    "utf8",
+  );
+  assert.match(wakeOnceSrc, /Write-Utf8NoBomLfFile/);
+  assert.match(wakeOnceSrc, /worktree add --detach/);
+  assert.match(wakeOnceSrc, /refs\/remotes\/origin\/main/);
+  assert.match(wakeOnceSrc, /FAILURE_CLASS/);
+  pass("wake-once pins origin/main + LF/no-BOM runner");
 
   // 5) live-dispatch arms deadline
   const dispatch = fs.readFileSync(
@@ -366,6 +379,67 @@ async function main() {
   assert.equal(w1.ok, true);
   if (w1.ok) assert.equal(w1.duplicate, true);
   pass("duplicate approval wake ignored while pending twin exists");
+
+  // 13) Offline APPROVED recovery (no wake event) — startup reconcile class
+  const { enqueueOfflineApprovedRecoveries } = await import(
+    "../src/lib/rick-discord-human-gate/offline-approved-recovery"
+  );
+  const offlineGate = await createDurableHumanGate({
+    roadmap_item: "OFFLINE",
+    stage_id: "stage_w",
+    task_id: "task_offline",
+    run_id: "run_offline",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 417,
+    branch: "cursor/offline-4b54",
+    bound_head: "38ba93eececd965335f78c2cfa701aefb57985e9",
+    bound_diff_sha256:
+      "0950a1ca772ac25e9d750885edc36a9c220a80917623d4dea6f4d3885cff8345",
+    bound_base_ref: "main",
+    bound_base_sha: "8275498d7d77ea5f603334091d6a4ba4997847fb",
+    supervisor_review_id: "sup_9bee4e79882ef286",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      human_gate_channel_name: "#ricks-approvals",
+      human_gate_channel_id: "1555002829209600060",
+      human_gate_channel_verified: true,
+      live_gate_dispatch: "READY",
+      blocker: null,
+    },
+  });
+  // Approve WITHOUT leaving a wake (simulate lost wake / pre-consumer approve)
+  const gOffline = await loadHumanGate(offlineGate.gate_id);
+  assert.ok(gOffline);
+  // Direct status write via apply then drain/ack any wake so inbox is empty for this gate
+  await applyDiscordDecision(offlineGate.gate_id, "APPROVE", "710274017864712283");
+  const pendingAll = await listPendingWakeEvents();
+  for (const p of pendingAll) {
+    if (p.event.gate_id === offlineGate.gate_id) {
+      const { acknowledgeWakeEvent } = await import(
+        "../src/lib/rick-discord-human-gate/wake-inbox"
+      );
+      await acknowledgeWakeEvent(p.event.event_id);
+    }
+  }
+  const beforeOffline = await listPendingWakeEvents();
+  assert.ok(
+    !beforeOffline.some(
+      (p) =>
+        p.event.gate_id === offlineGate.gate_id &&
+        p.event.wake_reason === "HUMAN_GATE_APPROVED",
+    ),
+  );
+  const recovered = await enqueueOfflineApprovedRecoveries();
+  assert.ok(recovered.enqueued.includes(offlineGate.gate_id));
+  const afterOffline = await listPendingWakeEvents();
+  assert.ok(
+    afterOffline.some(
+      (p) =>
+        p.event.gate_id === offlineGate.gate_id &&
+        p.event.wake_reason === "HUMAN_GATE_APPROVED",
+    ),
+  );
+  pass("offline APPROVED gate discovered + recovery wake enqueued (no remint)");
 
   console.log(`\nALL_PASS count=${passed} tmp=${tmpRoot}`);
 }
