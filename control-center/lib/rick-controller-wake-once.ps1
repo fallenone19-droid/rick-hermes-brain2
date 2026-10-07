@@ -48,6 +48,9 @@ function Write-WakeLine {
   $stamp = Get-Date -Format "yyyy-MM-ddTHH:mm:ss.fffZ"
   $text = "[$stamp] $Line"
   Write-Host $text
+  try {
+    Add-Content -LiteralPath (Join-Path $LogDir "wake-once.log") -Value $text -Encoding UTF8
+  } catch { }
 }
 
 # PS5.1-safe native invoke: ExitCode is the ONLY success authority.
@@ -55,6 +58,7 @@ function Write-WakeLine {
 # and can pollute LASTEXITCODE under parent ErrorActionPreference=Stop).
 # Does NOT use Start-Process -ArgumentList for wsl.exe (known argv divergence).
 # Uses System.Diagnostics.Process with redirected streams written to log files.
+# stdout != authority; stderr != authority; Process.ExitCode = authority.
 function Invoke-NativeCaptured {
   param(
     [Parameter(Mandatory = $true)][string]$FilePath,
@@ -111,10 +115,6 @@ function Invoke-NativeCaptured {
   [System.IO.File]::WriteAllText($StdoutPath, $outText, $utf8NoBom)
   [System.IO.File]::WriteAllText($StderrPath, $errText, $utf8NoBom)
   return $code
-}
-  try {
-    Add-Content -LiteralPath (Join-Path $LogDir "wake-once.log") -Value $text -Encoding UTF8
-  } catch { }
 }
 
 function Write-Utf8NoBomLfFile {

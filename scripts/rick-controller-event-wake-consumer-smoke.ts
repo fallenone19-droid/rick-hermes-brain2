@@ -172,12 +172,15 @@ async function main() {
   assert.ok(fs.existsSync(nativeSmoke), "native-captured smoke missing");
   const nativeSmokeSrc = fs.readFileSync(nativeSmoke, "utf8");
   assert.doesNotMatch(nativeSmokeSrc, /[^\x09\x0A\x0D\x20-\x7E]/);
-  assert.match(nativeSmokeSrc, /CASE1_STDERR/);
-  assert.match(nativeSmokeSrc, /CASE2_STDERR/);
-  assert.match(nativeSmokeSrc, /CASE3_STDOUT/);
+  assert.match(nativeSmokeSrc, /CASE_A_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE_B_STDERR/);
+  assert.match(nativeSmokeSrc, /CASE_C_STDOUT/);
+  assert.match(nativeSmokeSrc, /CASE_D_STDOUT/);
+  assert.match(nativeSmokeSrc, /CASE_D_STDERR/);
   assert.match(nativeSmokeSrc, /exit \/b 7/);
+  assert.match(nativeSmokeSrc, /activate missing Process API/);
   pass(
-    "native ExitCode authority structural (LIVE PS5.1 cases via rick-native-captured-invoke-smoke.ps1)",
+    "native ExitCode authority structural CASE_A-D (LIVE PS5.1 via rick-native-captured-invoke-smoke.ps1; Cloud=structural only)",
   );
 
   // 5) live-dispatch arms deadline

@@ -4,12 +4,14 @@
   Regression smoke: native ExitCode authority (PS5.1).
 
 .DESCRIPTION
-  CASE 1: child writes stderr + exit 0 -> wrapper PASS
-  CASE 2: child writes stderr + exit nonzero -> wrapper FAIL with exact exit
-  CASE 3: child writes stdout + exit 0 -> wrapper PASS
+  CASE_A: child writes stderr, exits 0 -> wrapper PASS, exit=0, stderr retained
+  CASE_B: child writes stderr, exits 7 -> wrapper FAIL, exact exit=7, stderr retained
+  CASE_C: child writes stdout, exits 0 -> wrapper PASS, exit=0, stdout retained
+  CASE_D: child writes stdout+stderr, exits 0 -> wrapper PASS, both retained
 
-  Must run on Windows PowerShell 5.1. Cloud without PS5.1: structural
-  asserts live in rick-controller-event-wake-consumer-smoke.ts instead.
+  Must run on Windows PowerShell 5.1 for LIVE proof.
+  Cloud without PS5.1: structural asserts only
+  (rick-controller-event-wake-consumer-smoke.ts).
 #>
 $ErrorActionPreference = "Stop"
 
@@ -66,38 +68,55 @@ if ($wakeSrc -notmatch 'System\.Diagnostics\.Process') { throw "wake-once missin
 if ($wakeSrc -notmatch 'NATIVE_PROCESS_EXIT_CODE') { throw "wake-once missing NATIVE_PROCESS_EXIT_CODE" }
 if ($wakeSrc -match '& wsl\.exe -d \$Distro -e bash \$runnerWsl 1>') { throw "fragile call-operator redirect still present" }
 
+$activate = Join-Path $PSScriptRoot "rick-discord-live-activate.ps1"
+$actSrc = Get-Content -LiteralPath $activate -Raw -Encoding UTF8
+if ($actSrc -notmatch 'System\.Diagnostics\.Process') { throw "activate missing Process API" }
+if ($actSrc -notmatch 'NATIVE_PROCESS_EXIT_CODE') { throw "activate missing NATIVE_PROCESS_EXIT_CODE" }
+if ($actSrc -match '-File \$wakeOnce -Mode reconcile -Reason STARTUP_RECONCILE 2>&1') { throw "activate still uses 2>&1 call-operator" }
+
 $tmp = Join-Path $env:TEMP ("rick-native-captured-smoke-" + [guid]::NewGuid().ToString("n"))
 New-Item -ItemType Directory -Force -Path $tmp | Out-Null
 $passed = 0
 try {
-  # CASE 1
-  $c1 = Join-Path $tmp "case1.cmd"
-  Set-Content -LiteralPath $c1 -Value "@echo off`r`necho CASE1_STDERR 1>&2`r`nexit /b 0" -Encoding ASCII
-  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $c1) -StdoutPath (Join-Path $tmp "c1.out") -StderrPath (Join-Path $tmp "c1.err")
-  if ($code -ne 0) { throw "CASE1 expected 0 got $code" }
-  if ((Get-Content -LiteralPath (Join-Path $tmp "c1.err") -Raw) -notmatch 'CASE1_STDERR') { throw "CASE1 stderr missing" }
-  Write-Host "PASS CASE1_stderr_exit0_wrapper_PASS"
+  # CASE_A: stderr + exit 0 -> PASS, stderr retained
+  $cA = Join-Path $tmp "caseA.cmd"
+  Set-Content -LiteralPath $cA -Value "@echo off`r`necho CASE_A_STDERR 1>&2`r`nexit /b 0" -Encoding ASCII
+  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $cA) -StdoutPath (Join-Path $tmp "cA.out") -StderrPath (Join-Path $tmp "cA.err")
+  if ($code -ne 0) { throw "CASE_A expected 0 got $code" }
+  if ((Get-Content -LiteralPath (Join-Path $tmp "cA.err") -Raw) -notmatch 'CASE_A_STDERR') { throw "CASE_A stderr missing" }
+  Write-Host "PASS CASE_A_stderr_exit0_wrapper_PASS"
   $passed++
 
-  # CASE 2
-  $c2 = Join-Path $tmp "case2.cmd"
-  Set-Content -LiteralPath $c2 -Value "@echo off`r`necho CASE2_STDERR 1>&2`r`nexit /b 7" -Encoding ASCII
-  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $c2) -StdoutPath (Join-Path $tmp "c2.out") -StderrPath (Join-Path $tmp "c2.err")
-  if ($code -ne 7) { throw "CASE2 expected 7 got $code" }
-  if ((Get-Content -LiteralPath (Join-Path $tmp "c2.err") -Raw) -notmatch 'CASE2_STDERR') { throw "CASE2 stderr missing" }
-  Write-Host "PASS CASE2_stderr_exit7_wrapper_FAIL_exact"
+  # CASE_B: stderr + exit 7 -> FAIL exact 7, stderr retained
+  $cB = Join-Path $tmp "caseB.cmd"
+  Set-Content -LiteralPath $cB -Value "@echo off`r`necho CASE_B_STDERR 1>&2`r`nexit /b 7" -Encoding ASCII
+  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $cB) -StdoutPath (Join-Path $tmp "cB.out") -StderrPath (Join-Path $tmp "cB.err")
+  if ($code -ne 7) { throw "CASE_B expected 7 got $code" }
+  if ((Get-Content -LiteralPath (Join-Path $tmp "cB.err") -Raw) -notmatch 'CASE_B_STDERR') { throw "CASE_B stderr missing" }
+  Write-Host "PASS CASE_B_stderr_exit7_wrapper_FAIL_exact"
   $passed++
 
-  # CASE 3
-  $c3 = Join-Path $tmp "case3.cmd"
-  Set-Content -LiteralPath $c3 -Value "@echo off`r`necho CASE3_STDOUT`r`nexit /b 0" -Encoding ASCII
-  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $c3) -StdoutPath (Join-Path $tmp "c3.out") -StderrPath (Join-Path $tmp "c3.err")
-  if ($code -ne 0) { throw "CASE3 expected 0 got $code" }
-  if ((Get-Content -LiteralPath (Join-Path $tmp "c3.out") -Raw) -notmatch 'CASE3_STDOUT') { throw "CASE3 stdout missing" }
-  Write-Host "PASS CASE3_stdout_exit0_wrapper_PASS"
+  # CASE_C: stdout + exit 0 -> PASS, stdout retained
+  $cC = Join-Path $tmp "caseC.cmd"
+  Set-Content -LiteralPath $cC -Value "@echo off`r`necho CASE_C_STDOUT`r`nexit /b 0" -Encoding ASCII
+  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $cC) -StdoutPath (Join-Path $tmp "cC.out") -StderrPath (Join-Path $tmp "cC.err")
+  if ($code -ne 0) { throw "CASE_C expected 0 got $code" }
+  if ((Get-Content -LiteralPath (Join-Path $tmp "cC.out") -Raw) -notmatch 'CASE_C_STDOUT') { throw "CASE_C stdout missing" }
+  Write-Host "PASS CASE_C_stdout_exit0_wrapper_PASS"
+  $passed++
+
+  # CASE_D: stdout+stderr + exit 0 -> PASS, both retained
+  $cD = Join-Path $tmp "caseD.cmd"
+  Set-Content -LiteralPath $cD -Value "@echo off`r`necho CASE_D_STDOUT`r`necho CASE_D_STDERR 1>&2`r`nexit /b 0" -Encoding ASCII
+  $code = Invoke-NativeCaptured -FilePath "cmd.exe" -ArgumentList @("/c", $cD) -StdoutPath (Join-Path $tmp "cD.out") -StderrPath (Join-Path $tmp "cD.err")
+  if ($code -ne 0) { throw "CASE_D expected 0 got $code" }
+  if ((Get-Content -LiteralPath (Join-Path $tmp "cD.out") -Raw) -notmatch 'CASE_D_STDOUT') { throw "CASE_D stdout missing" }
+  if ((Get-Content -LiteralPath (Join-Path $tmp "cD.err") -Raw) -notmatch 'CASE_D_STDERR') { throw "CASE_D stderr missing" }
+  Write-Host "PASS CASE_D_stdout_stderr_exit0_both_retained"
   $passed++
 
   Write-Host ("NATIVE_CAPTURED_SMOKE=PASS count=" + $passed)
+  Write-Host "CLOUD_OR_LIVE_LABEL=LIVE_WINDOWS_PS51_REQUIRED_FOR_CASE_EXECUTION"
   Write-Host "LIVE_WINDOWS_PS51=YES"
   exit 0
 } catch {
