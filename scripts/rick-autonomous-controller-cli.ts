@@ -118,6 +118,11 @@ async function runReconcile(): Promise<void> {
     reconcileFirst: false,
     executeMerges: true,
   });
+  const attempts = (park.merge_attempts || []) as Array<{
+    gate_id?: string;
+    reason?: string;
+    stale_base?: boolean;
+  }>;
   console.error(
     JSON.stringify({
       offline_approved_recovery: offline,
@@ -131,6 +136,11 @@ async function runReconcile(): Promise<void> {
       )
         ? "YES"
         : "NO",
+      PR417_BASE_ADVANCE_BEHAVIOR:
+        "discover APPROVED → fresh revalidate → if base advanced: STALE_BASE_ADVANCED (no merge) + prepare reconcile branch → Supervisor → NEW human gate; if exact bind still valid: authorized merge",
+      STALE_BASE_ADVANCE_FAILS_CLOSED: "YES",
+      OLD_APPROVAL_AUTHORITY_WIDENED: "NO",
+      stale_base_attempts: attempts.filter((a) => a.stale_base),
     }),
   );
 }

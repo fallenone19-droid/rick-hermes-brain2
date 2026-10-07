@@ -46,6 +46,13 @@ export {
 } from "./offline-approved-recovery";
 
 export {
+  STALE_BASE_ADVANCED,
+  classifyApprovedGateBaseBind,
+  markStaleAndPrepareBaseReconciliation,
+  fetchLivePrBaseSha,
+} from "./stale-base-reconciliation";
+
+export {
   FixtureDiscordHumanGateAdapter,
   describeChannelPolicy,
   type DiscordHumanGateAdapter,

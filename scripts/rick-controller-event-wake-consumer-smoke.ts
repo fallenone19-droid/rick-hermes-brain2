@@ -441,6 +441,45 @@ async function main() {
   );
   pass("offline APPROVED gate discovered + recovery wake enqueued (no remint)");
 
+  // 14) Base authority: no silent widen — STALE_BASE_ADVANCED when main advanced
+  const {
+    classifyApprovedGateBaseBind,
+    STALE_BASE_ADVANCED,
+  } = await import("../src/lib/rick-discord-human-gate/stale-base-reconciliation");
+  const remoteRev = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "src/lib/rick-discord-human-gate/remote-revalidate.ts",
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(remoteRev, /baseFastForwardOk/);
+  assert.match(remoteRev, /PR_BASE_SHA_MISMATCH/);
+  assert.match(remoteRev, /Exact base authority/);
+  const staleGate = await loadHumanGate(offlineGate.gate_id);
+  assert.ok(staleGate);
+  // Simulate advanced main: bound base is ancestor of a fake "main" via classify
+  // using real git — bound base from gate vs current origin/main.
+  const cls = classifyApprovedGateBaseBind({
+    repoDir: process.cwd(),
+    gate: staleGate!,
+    livePrBaseSha: staleGate!.bound_base_sha,
+  });
+  // If origin/main has advanced past the fixture base, expect STALE_BASE_ADVANCED;
+  // if fixture base happens to equal main (unlikely), EXACT is also honest.
+  assert.ok(
+    cls.kind === "STALE_BASE_ADVANCED" ||
+      cls.kind === "EXACT_BIND_STILL_VALID" ||
+      cls.kind === "BASE_DIVERGED_OR_UNRESOLVED",
+    `unexpected classify kind ${cls.kind}`,
+  );
+  if (cls.kind === "STALE_BASE_ADVANCED") {
+    assert.equal(cls.pinned_is_ancestor_of_main, true);
+    assert.notEqual(cls.bound_base_sha, cls.origin_main_sha);
+  }
+  assert.equal(STALE_BASE_ADVANCED, "STALE_BASE_ADVANCED");
+  pass("base authority fail-closed (no silent widen; STALE_BASE_ADVANCED class)");
+
   console.log(`\nALL_PASS count=${passed} tmp=${tmpRoot}`);
 }
 

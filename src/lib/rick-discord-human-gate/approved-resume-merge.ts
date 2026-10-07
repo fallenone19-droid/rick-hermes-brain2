@@ -1,13 +1,22 @@
 /**
- * After park-continue marks APPROVED_PENDING_RESUME, execute the exact
- * authorized merge for MERGE_APPROVED_PR gates (one-shot wake consumer).
- * HOURLY_UNATTENDED_POLLING remains OFF — this runs only on event/reconcile.
+ * After park-continue marks APPROVED_PENDING_RESUME, process each gate:
+ * - exact bind still valid → authorized merge (one-shot wake consumer)
+ * - base advanced → STALE_BASE_ADVANCED (fail closed) + prepare reconciliation
+ * - other bind failure → do not merge; do not widen authority
+ *
+ * HOURLY_UNATTENDED_POLLING remains OFF — event/reconcile only.
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
 import { loadHumanGate } from "./gate-store";
 import { listByKind, loadWaitingLedger } from "./waiting-tasks";
 import { runOriginPrMergeAuthorized } from "@/lib/rick-dev-orchestrator/origin-merge-auth";
+import {
+  classifyApprovedGateBaseBind,
+  fetchLivePrBaseSha,
+  markStaleAndPrepareBaseReconciliation,
+  STALE_BASE_ADVANCED,
+} from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
 
 export type ApprovedResumeMergeAttempt = {
@@ -17,6 +26,11 @@ export type ApprovedResumeMergeAttempt = {
   reason: string;
   execution_receipt_id?: string;
   merge_commit?: string | null;
+  stale_base?: boolean;
+  reconcile_branch?: string | null;
+  new_head?: string | null;
+  new_complete?: string | null;
+  receipt_path?: string | null;
 };
 
 function sh(
@@ -44,7 +58,6 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           detail: `${cli.reasonCode}: ${cli.detail}`,
         };
       }
-      // git no-ff fallback (same class as PR380/382/419)
       try {
         sh("git", ["fetch", "origin", "main"], repoDir);
         const view = sh(
@@ -76,7 +89,6 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
             detail: "ALREADY_MERGED",
           };
         }
-        // Draft PRs cannot land — mark ready first (no remint; same head).
         if (j.status === "draft" || String(j.status).toLowerCase() === "draft") {
           const ready = sh(
             "origin",
@@ -89,6 +101,18 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
               detail: `PR_READY_FAILED ${ready.stderr || ready.stdout}`,
             };
           }
+        }
+        const gate = await loadHumanGateByPr(prNumber);
+        // Exact base still required — driver must not land if caller skipped classify.
+        if (
+          gate?.bound_base_sha &&
+          j.baseSha &&
+          gate.bound_base_sha.toLowerCase() !== j.baseSha.toLowerCase()
+        ) {
+          return {
+            result: "FAILED",
+            detail: `${STALE_BASE_ADVANCED}:bound=${gate.bound_base_sha} live=${j.baseSha}`,
+          };
         }
         const wt = `/tmp/rick-wake-merge-${prNumber}-${expectedHead.slice(0, 8)}`;
         sh("rm", ["-rf", wt], repoDir);
@@ -104,7 +128,6 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           };
         }
         try {
-          const gate = await loadHumanGateByPr(prNumber);
           const complete = gate?.bound_diff_sha256 || "unknown";
           const msg = `Merge pull request #${prNumber} exact bind ${expectedHead} ${complete}`;
           const merge = sh(
@@ -193,7 +216,7 @@ async function loadHumanGateByPr(
 }
 
 /**
- * Execute authorized merge for each APPROVED_PENDING_RESUME MERGE_APPROVED_PR.
+ * Process APPROVED_PENDING_RESUME rows: exact-bind merge OR stale-base prepare.
  */
 export async function executeApprovedResumeMerges(opts: {
   repoDir: string;
@@ -251,6 +274,48 @@ export async function executeApprovedResumeMerges(opts: {
       continue;
     }
 
+    const liveBase =
+      gate.pr_number != null
+        ? fetchLivePrBaseSha(opts.repoDir, gate.pr_number)
+        : null;
+    const cls = classifyApprovedGateBaseBind({
+      repoDir: opts.repoDir,
+      gate,
+      livePrBaseSha: liveBase,
+    });
+
+    if (cls.kind === "STALE_BASE_ADVANCED") {
+      const prep = await markStaleAndPrepareBaseReconciliation({
+        repoDir: opts.repoDir,
+        gate,
+        originMainSha: cls.origin_main_sha,
+      });
+      attempts.push({
+        gate_id: gate.gate_id,
+        pr_number: gate.pr_number,
+        ok: false,
+        reason: STALE_BASE_ADVANCED,
+        stale_base: true,
+        reconcile_branch: prep.reconcile_branch,
+        new_head: prep.new_head,
+        new_complete: prep.new_complete,
+        receipt_path: prep.receipt_path,
+      });
+      continue;
+    }
+
+    if (cls.kind !== "EXACT_BIND_STILL_VALID") {
+      attempts.push({
+        gate_id: gate.gate_id,
+        pr_number: gate.pr_number,
+        ok: false,
+        reason: `BASE_BIND_${cls.kind}`,
+        stale_base: false,
+      });
+      continue;
+    }
+
+    // Exact bind still valid under original authority contract → merge.
     const result = await executeAuthorizedMerge({
       gate_id: gate.gate_id,
       repoDir: opts.repoDir,
