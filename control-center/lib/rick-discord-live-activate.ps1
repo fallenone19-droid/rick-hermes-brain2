@@ -998,9 +998,15 @@ if ($wakeOnce -and -not $Simulate) {
   Write-Host "WAKE_ONCE_SCRIPT=$wakeOnce"
   $reconcileCode = -1
   $reconcileOut = $null
+  $reconcilePid = $null
+  $recOutFile = $null
+  $recErrFile = $null
+  $terminalPrinted = $false
   try {
-    # ExitCode authority: do NOT use call-operator 2>&1 under ErrorActionPreference=Stop
-    # (native/child stderr becomes NativeCommandError and can terminate or pollute LASTEXITCODE).
+    # ExitCode authority: ProcessStartInfo.Arguments string (PS5.1/.NET Framework).
+    # Do NOT use ProcessStartInfo.ArgumentList (.NET Core only).
+    # Do NOT use call-operator 2>&1 (NativeCommandError).
+    # Do NOT use DataReceivedEventHandler scriptblocks (thread-unsafe in PS5.1).
     $recOutFile = Join-Path $env:TEMP ("rick-activate-reconcile-out-" + [guid]::NewGuid().ToString("n") + ".txt")
     $recErrFile = Join-Path $env:TEMP ("rick-activate-reconcile-err-" + [guid]::NewGuid().ToString("n") + ".txt")
     $psiRec = New-Object System.Diagnostics.ProcessStartInfo
@@ -1012,78 +1018,105 @@ if ($wakeOnce -and -not $Simulate) {
     $psiRec.CreateNoWindow = $true
     $procRec = New-Object System.Diagnostics.Process
     $procRec.StartInfo = $psiRec
-    $recOutSb = New-Object System.Text.StringBuilder
-    $recErrSb = New-Object System.Text.StringBuilder
-    $procRec.add_OutputDataReceived({ param($s, $e) if ($null -ne $e.Data) { [void]$recOutSb.AppendLine($e.Data) } })
-    $procRec.add_ErrorDataReceived({ param($s, $e) if ($null -ne $e.Data) { [void]$recErrSb.AppendLine($e.Data) } })
-    [void]$procRec.Start()
-    $procRec.BeginOutputReadLine()
-    $procRec.BeginErrorReadLine()
-    $procRec.WaitForExit()
-    Start-Sleep -Milliseconds 50
-    $reconcileCode = [int]$procRec.ExitCode
-    $procRec.Close()
     $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-    [System.IO.File]::WriteAllText($recOutFile, $recOutSb.ToString(), $utf8NoBom)
-    [System.IO.File]::WriteAllText($recErrFile, $recErrSb.ToString(), $utf8NoBom)
-    $reconcileOut = @($recOutSb.ToString() -split "`r?`n")
+    try { [System.IO.File]::WriteAllText($recOutFile, "", $utf8NoBom) } catch { }
+    try { [System.IO.File]::WriteAllText($recErrFile, "", $utf8NoBom) } catch { }
+    $started = $procRec.Start()
+    if (-not $started) { throw "ACTIVATE_RECONCILE_PROCESS_START_RETURNED_FALSE" }
+    $reconcilePid = $procRec.Id
+    Write-Host ("CONTROLLER_STARTUP_RECONCILE_PID=" + $reconcilePid)
+    Write-Host ("NATIVE_PROCESS_STARTED=YES PID=" + $reconcilePid + " NATIVE_PROCESS_KIND=ACTIVATE_WAKE_ONCE_RECONCILE")
+    $outTask = $procRec.StandardOutput.ReadToEndAsync()
+    $errTask = $procRec.StandardError.ReadToEndAsync()
+    $procRec.WaitForExit()
+    $outText = [string]$outTask.Result
+    $errText = [string]$errTask.Result
+    $reconcileCode = [int]$procRec.ExitCode
+    try { $procRec.Close() } catch { }
+    [System.IO.File]::WriteAllText($recOutFile, $outText, $utf8NoBom)
+    [System.IO.File]::WriteAllText($recErrFile, $errText, $utf8NoBom)
+    $reconcileOut = @($outText -split "`r?`n")
     Write-Host ("NATIVE_PROCESS_EXIT_CODE=" + $reconcileCode)
     Write-Host ("ACTIVATE_RECONCILE_STDOUT_FILE=" + $recOutFile)
     Write-Host ("ACTIVATE_RECONCILE_STDERR_FILE=" + $recErrFile)
   } catch {
     $reconcileCode = -1
-    $reconcileOut = @("EXCEPTION: $($_.Exception.Message)")
-  }
-  Write-Host "CONTROLLER_STARTUP_RECONCILE_EXIT=$reconcileCode"
-  Write-Host "STARTUP_RECONCILE_EXIT_CODE=$reconcileCode"
-  Write-Host "CONTROLLER_WAKE_CONSUMER=YES"
-  Write-Host "CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
-  Write-Host "HOURLY_UNATTENDED_POLLING=OFF"
-  Write-Host "WAKE_ONCE_SCRIPT_STARTED=YES"
-  # Always surface wake-once stdout lines (includes WAKE_CLI_EXIT / FAILURE_CLASS / paths)
-  if ($null -ne $reconcileOut) {
-    Write-Host "---- STARTUP_RECONCILE_STDOUT_BEGIN ----"
-    $reconcileOut | ForEach-Object { Write-Host $_ }
-    Write-Host "---- STARTUP_RECONCILE_STDOUT_END ----"
-  }
-  # Dump recent wake logs for evidence (do not require Michael to hunt)
-  $wakeLogDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
-  if (Test-Path -LiteralPath $wakeLogDir) {
-    Write-Host "WAKE_LOG_DIR=$wakeLogDir"
-    $latestOut = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.out.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    $latestErr = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.err.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($latestOut) {
-      Write-Host "STARTUP_RECONCILE_STDOUT=$($latestOut.FullName)"
-      Write-Host "---- WAKE_OUT_TAIL ----"
-      Get-Content -LiteralPath $latestOut.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    $errType = $_.Exception.GetType().FullName
+    $errMsg = [string]$_.Exception.Message
+    if ($errMsg.Length -gt 300) { $errMsg = $errMsg.Substring(0, 300) }
+    $reconcileOut = @("EXCEPTION: $errMsg")
+    Write-Host "NATIVE_PROCESS_STARTED=NO"
+    Write-Host "FAILURE_CLASS=ACTIVATE_RECONCILE_PROCESS_EXCEPTION"
+    Write-Host ("ERROR_TYPE=" + $errType)
+    Write-Host ("ERROR_MESSAGE=" + $errMsg)
+  } finally {
+    Write-Host ("CONTROLLER_STARTUP_RECONCILE_EXIT_CODE=" + $reconcileCode)
+    Write-Host ("STARTUP_RECONCILE_EXIT_CODE=" + $reconcileCode)
+    Write-Host "CONTROLLER_WAKE_CONSUMER=YES"
+    Write-Host "CONTROLLER_WAKE_CONSUMER_MODEL=EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE"
+    Write-Host "HOURLY_UNATTENDED_POLLING=OFF"
+    if ($null -ne $reconcilePid) {
+      Write-Host "WAKE_ONCE_SCRIPT_STARTED=YES"
+    } else {
+      Write-Host "WAKE_ONCE_SCRIPT_STARTED=NO"
     }
-    if ($latestErr) {
-      Write-Host "STARTUP_RECONCILE_STDERR=$($latestErr.FullName)"
-      Write-Host "---- WAKE_ERR_TAIL ----"
-      Get-Content -LiteralPath $latestErr.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+    if ($null -ne $reconcileOut) {
+      Write-Host "---- STARTUP_RECONCILE_STDOUT_BEGIN ----"
+      $reconcileOut | ForEach-Object { Write-Host $_ }
+      Write-Host "---- STARTUP_RECONCILE_STDOUT_END ----"
     }
+    $wakeLogDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
+    if (Test-Path -LiteralPath $wakeLogDir) {
+      Write-Host "WAKE_LOG_DIR=$wakeLogDir"
+      $latestOut = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.out.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+      $latestErr = Get-ChildItem -LiteralPath $wakeLogDir -Filter "wake-*.err.txt" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+      if ($latestOut) {
+        Write-Host "STARTUP_RECONCILE_STDOUT=$($latestOut.FullName)"
+        Write-Host "---- WAKE_OUT_TAIL ----"
+        Get-Content -LiteralPath $latestOut.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+      }
+      if ($latestErr) {
+        Write-Host "STARTUP_RECONCILE_STDERR=$($latestErr.FullName)"
+        Write-Host "---- WAKE_ERR_TAIL ----"
+        Get-Content -LiteralPath $latestErr.FullName -TotalCount 80 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+      }
+      $wakeOnceLog = Join-Path $wakeLogDir "wake-once.log"
+      if (Test-Path -LiteralPath $wakeOnceLog) {
+        Write-Host "WAKE_ONCE_LOG=$wakeOnceLog"
+        Write-Host "---- WAKE_ONCE_LOG_TAIL ----"
+        Get-Content -LiteralPath $wakeOnceLog -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+      }
+    }
+    try {
+      $evDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
+      New-Item -ItemType Directory -Force -Path $evDir | Out-Null
+      $ev = [ordered]@{
+        kind = "startup_reconcile_evidence_v1"
+        created_at = (Get-Date).ToUniversalTime().ToString("o")
+        wake_once_script = $wakeOnce
+        pid = $reconcilePid
+        exit_code = [int]$reconcileCode
+        stdout_file = $recOutFile
+        stderr_file = $recErrFile
+        stdout_lines = @($reconcileOut | ForEach-Object { "$_" })
+        installed_commit = $installed
+        argument_mode = "PROCESSSTARTINFO_ARGUMENTS_STRING_PS51"
+      }
+      $evPath = Join-Path $evDir ("startup-reconcile-" + (Get-Date -Format "yyyyMMddHHmmss") + ".json")
+      ($ev | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $evPath -Encoding UTF8
+      Write-Host "STARTUP_RECONCILE_EVIDENCE=$evPath"
+    } catch { }
+    if ([int]$reconcileCode -eq 0) {
+      Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
+    } else {
+      Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL"
+      Write-Host "CONTROLLER_STARTUP_RECONCILE_DETAIL=see STARTUP_RECONCILE_STDOUT / WAKE_ONCE_LOG / STARTUP_RECONCILE_EVIDENCE (Discord activation may still PASS)"
+    }
+    $terminalPrinted = $true
   }
-  # Persist machine evidence (not a second handoff)
-  try {
-    $evDir = Join-Path $env:LOCALAPPDATA "hermes\rick-controller-wake-logs"
-    New-Item -ItemType Directory -Force -Path $evDir | Out-Null
-    $ev = [ordered]@{
-      kind = "startup_reconcile_evidence_v1"
-      created_at = (Get-Date).ToUniversalTime().ToString("o")
-      wake_once_script = $wakeOnce
-      exit_code = [int]$reconcileCode
-      stdout_lines = @($reconcileOut | ForEach-Object { "$_" })
-      installed_commit = $installed
-    }
-    $evPath = Join-Path $evDir ("startup-reconcile-" + (Get-Date -Format "yyyyMMddHHmmss") + ".json")
-    ($ev | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $evPath -Encoding UTF8
-    Write-Host "STARTUP_RECONCILE_EVIDENCE=$evPath"
-  } catch { }
-  if ([int]$reconcileCode -eq 0) {
-    Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
-  } else {
-    Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL_NON_FATAL"
-    Write-Host "CONTROLLER_STARTUP_RECONCILE_DETAIL=see STARTUP_RECONCILE_STDOUT / WAKE_ERR_TAIL / STARTUP_RECONCILE_EVIDENCE (Discord activation may still PASS)"
+  if (-not $terminalPrinted) {
+    Write-Host "CONTROLLER_STARTUP_RECONCILE_EXIT_CODE=-1"
+    Write-Host "CONTROLLER_STARTUP_RECONCILE=FAIL"
   }
 } elseif ($Simulate) {
   Write-Host "CONTROLLER_STARTUP_RECONCILE=SKIPPED_SIMULATE"

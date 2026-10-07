@@ -9,6 +9,8 @@ import fs from "node:fs/promises";
 
 export type WaitingKind =
   | "WAITING_HUMAN"
+  /** Alias preferred in FAC docs — same semantics as WAITING_HUMAN foreground wait. */
+  | "WAITING_HUMAN_FOREGROUND"
   | "WAITING_SUPERVISOR"
   | "WAITING_MERGE"
   | "WAITING_AUTHORIZATION"
@@ -149,7 +151,7 @@ export async function beginForegroundHumanWait(opts: {
     task_id: opts.task_id,
     stage_id: opts.stage_id,
     run_id: opts.run_id,
-    kind: "WAITING_HUMAN",
+    kind: "WAITING_HUMAN_FOREGROUND",
     reason: opts.reason,
     created_at: now.toISOString(),
     gate_id: opts.gate_id,
@@ -160,11 +162,28 @@ export async function beginForegroundHumanWait(opts: {
     approved_at: null,
   };
   await persistWaitingTask(row);
+  try {
+    const { mirrorForegroundHumanWait } = await import(
+      "@/lib/rick-worker-orchestrator/human-gate-bridge"
+    );
+    await mirrorForegroundHumanWait({
+      task_id: row.task_id,
+      roadmap_item: row.stage_id || row.task_id,
+      title: row.reason,
+      gate_id: row.gate_id || opts.gate_id,
+    });
+  } catch {
+    /* FAC mirror best-effort */
+  }
   return row;
 }
 
+function isForegroundWaitingKind(kind: WaitingKind): boolean {
+  return kind === "WAITING_HUMAN" || kind === "WAITING_HUMAN_FOREGROUND";
+}
+
 /**
- * Crash-safe: any WAITING_HUMAN past deadline → PARKED_AWAITING_HUMAN.
+ * Crash-safe: any WAITING_HUMAN(_FOREGROUND) past deadline → PARKED_AWAITING_HUMAN.
  * Gate remains PENDING; task is park-not-forget.
  */
 export async function parkExpiredForegroundWaits(opts?: {
@@ -175,7 +194,7 @@ export async function parkExpiredForegroundWaits(opts?: {
   const ledger = await loadWaitingLedger();
   const parked: WaitingTask[] = [];
   for (const t of ledger.tasks) {
-    if (t.kind !== "WAITING_HUMAN") continue;
+    if (!isForegroundWaitingKind(t.kind)) continue;
     const deadline = t.foreground_wait_deadline_at;
     if (!deadline) continue;
     if (Date.parse(deadline) > nowMs) continue;
@@ -185,6 +204,18 @@ export async function parkExpiredForegroundWaits(opts?: {
     parked.push(t);
   }
   if (parked.length) await saveLedger(ledger);
+  if (parked.length) {
+    try {
+      const { mirrorParkAwaitingHuman } = await import(
+        "@/lib/rick-worker-orchestrator/human-gate-bridge"
+      );
+      for (const t of parked) {
+        await mirrorParkAwaitingHuman(t.task_id);
+      }
+    } catch {
+      /* FAC mirror best-effort */
+    }
+  }
   return { parked, ledger };
 }
 
@@ -199,7 +230,7 @@ export async function markApprovedPendingResume(opts: {
   const t = ledger.tasks.find((x) => x.gate_id === opts.gate_id);
   if (!t) return null;
   if (
-    t.kind !== "WAITING_HUMAN" &&
+    !isForegroundWaitingKind(t.kind) &&
     t.kind !== "PARKED_AWAITING_HUMAN" &&
     t.kind !== "APPROVED_PENDING_RESUME"
   ) {
@@ -217,6 +248,17 @@ export async function markApprovedPendingResume(opts: {
   t.approved_at = opts.approved_at || (opts.now || new Date()).toISOString();
   t.reason = `${t.reason} | APPROVED_PENDING_RESUME`;
   await saveLedger(ledger);
+  try {
+    const { mirrorApprovedPendingResume } = await import(
+      "@/lib/rick-worker-orchestrator/human-gate-bridge"
+    );
+    await mirrorApprovedPendingResume({
+      task_id: t.task_id,
+      gate_id: opts.gate_id,
+    });
+  } catch {
+    /* FAC mirror best-effort */
+  }
   return t;
 }
 

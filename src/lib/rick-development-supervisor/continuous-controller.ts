@@ -395,7 +395,46 @@ export async function tickHumanGateParkContinue(opts: {
     await saveControllerState(state);
   }
 
+  // FAC liveness: after park/continue scheduling, advance generic worker orchestrator
+  // when durable roadmap tasks exist. Never bypasses human-gate authority.
+  if (
+    tick.next_action === "SELECT_ELIGIBLE" ||
+    tick.next_action === "ENTER_APPROVED_RESUME" ||
+    tick.next_action === "CONTINUE_ACTIVE"
+  ) {
+    try {
+      const { tickWorkerOrchestratorScheduler } = await import(
+        "@/lib/rick-worker-orchestrator/scheduler"
+      );
+      await tickWorkerOrchestratorScheduler({});
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      state.interruption = {
+        kind: "WORKER_ORCHESTRATOR_TICK_ERROR",
+        detail: msg.slice(0, 300),
+        at: new Date().toISOString(),
+      };
+      await saveControllerState(state);
+    }
+  }
+
   return tick;
+}
+
+/** FAC worker-job startup reconcile — call on controller boot / wake reconcile. */
+export async function reconcileFacWorkerOrchestratorOnStartup(): Promise<{
+  event_id: string;
+  ingested: string[];
+  skew_repaired: number;
+} | null> {
+  try {
+    const { controllerStartupReconcile } = await import(
+      "@/lib/rick-worker-orchestrator/scheduler"
+    );
+    return await controllerStartupReconcile();
+  } catch {
+    return null;
+  }
 }
 
 export async function interruptForHuman(opts: {

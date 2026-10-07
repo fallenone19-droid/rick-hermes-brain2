@@ -45,6 +45,7 @@ export type TaskSelectionResult =
 
 const WAITING_KINDS: WaitingKind[] = [
   "WAITING_HUMAN",
+  "WAITING_HUMAN_FOREGROUND",
   "WAITING_SUPERVISOR",
   "WAITING_MERGE",
   "WAITING_EXTERNAL_DEPENDENCY",
@@ -129,6 +130,7 @@ export function selectNextEligibleSafeTask(opts: {
     const hasParkOrFg = waitingTasks.some(
       (t) =>
         t.kind === "WAITING_HUMAN" ||
+        t.kind === "WAITING_HUMAN_FOREGROUND" ||
         t.kind === "PARKED_AWAITING_HUMAN" ||
         t.kind === "APPROVED_PENDING_RESUME",
     );

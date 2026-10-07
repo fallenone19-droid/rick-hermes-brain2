@@ -36,6 +36,7 @@ import {
   advanceTaskCommand,
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
+import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -552,6 +553,145 @@ function multiAiAgentPage(req, res, id) {
 
 function multiAiRunPage(req, res, id) {
   page(req, res, "Collaboration run", multiAiRunDetailHtml(id));
+}
+
+function facControllerPage(req, res) {
+  const fac = loadFacSnapshot();
+  const c = fac.controller;
+  page(
+    req,
+    res,
+    "Controller",
+    `<h1>Controller</h1>
+     <p class="lede">Deterministic Rick scheduler / liveness. Orchestrator AI is advisory only. Hourly polling OFF.</p>
+     <div class="metrics">
+       <div class="card"><h2>State</h2><div class="n">${escapeHtml(c.state || "—")}</div></div>
+       <div class="card"><h2>Phase</h2><div class="n">${escapeHtml(c.phase || "—")}</div></div>
+       <div class="card"><h2>Liveness</h2><div class="n">${escapeHtml(c.liveness || "—")}</div></div>
+       <div class="card"><h2>Safety stop</h2><div class="n">${escapeHtml(String(c.safety_stop))}</div></div>
+     </div>
+     ${kvTable([
+       ["Current action", c.state === "RUNNING_WORK" ? "worker run active" : "idle / waiting"],
+       ["Last scheduler event", c.last_event],
+       ["Active run", c.active_run],
+       ["Hourly polling", c.hourly_polling],
+       ["Updated", c.updated_at],
+     ])}
+     <p class="note"><a href="/ops">Live Ops</a> · <a href="/event-stream">Event stream</a> · <a href="/roadmap">Roadmap</a></p>`,
+  );
+}
+
+function facRoadmapPage(req, res) {
+  const fac = loadFacSnapshot();
+  const rows = (fac.roadmap.tasks || [])
+    .map(
+      (t) =>
+        `<tr><td>${escapeHtml(t.task_id)}</td><td>${escapeHtml(t.title || t.roadmap_item)}</td><td>${escapeHtml(t.state)}</td><td>${escapeHtml(String(t.priority ?? ""))}</td><td>${escapeHtml(t.blocked_reason || "—")}</td></tr>`,
+    )
+    .join("");
+  page(
+    req,
+    res,
+    "Roadmap",
+    `<h1>Roadmap</h1>
+     <p class="lede">Durable task state machine. Cursor must not own this ledger.</p>
+     ${kvTable([
+       ["Active task", fac.roadmap.active_task_id],
+       ["Parked", String((fac.roadmap.parked || []).length)],
+       ["Waiting foreground", String((fac.roadmap.waiting_foreground || []).length)],
+     ])}
+     <table class="table"><thead><tr><th>ID</th><th>Title</th><th>State</th><th>Priority</th><th>Blocked</th></tr></thead>
+     <tbody>${rows || `<tr><td colspan="5">${emptyState("No roadmap tasks yet.")}</td></tr>`}</tbody></table>`,
+  );
+}
+
+function facWorkersPage(req, res) {
+  const fac = loadFacSnapshot();
+  const rows = (fac.workers.jobs || [])
+    .map(
+      (j) =>
+        `<tr><td>${escapeHtml(j.worker_job_id)}</td><td>${escapeHtml(j.worker_adapter)}</td><td>${escapeHtml(j.worker_agent_id || "—")}</td><td>${escapeHtml(j.provider_run_id || "—")}</td><td>${escapeHtml(j.state)}</td><td>${escapeHtml(String(j.attempt ?? ""))}</td></tr>`,
+    )
+    .join("");
+  page(
+    req,
+    res,
+    "Workers",
+    `<h1>Workers</h1>
+     <p class="lede">Generic worker jobs. Cursor is one replaceable adapter.</p>
+     <table class="table"><thead><tr><th>Job</th><th>Adapter</th><th>Agent</th><th>Run</th><th>State</th><th>Attempt</th></tr></thead>
+     <tbody>${rows || `<tr><td colspan="6">${emptyState("No worker jobs yet.")}</td></tr>`}</tbody></table>
+     <p class="note"><a href="/permanent-ai-team">Permanent AI Team</a></p>`,
+  );
+}
+
+function facPermanentAiTeamPage(req, res) {
+  const fac = loadFacSnapshot();
+  const orch = fac.permanent_ai_team.orchestrator;
+  const rows = (fac.permanent_ai_team.agents || [])
+    .map(
+      (a) =>
+        `<tr><td>${escapeHtml(a.DURABLE_AGENT_ID || a.id || "")}</td><td>${escapeHtml(a.DISPLAY_NAME || a.name || "")}</td><td>${escapeHtml(a.ROLE || a.role || "")}</td><td>${escapeHtml(a.HEALTH_STATUS || a.health || "—")}</td><td>${escapeHtml(a.DURABLE_STATE || a.state || "—")}</td></tr>`,
+    )
+    .join("");
+  page(
+    req,
+    res,
+    "Permanent AI Team",
+    `<h1>Permanent AI Team</h1>
+     <p class="lede">32 logical specialists. ORCHESTRATOR_AI advises; scheduler owns durable truth.</p>
+     ${kvTable([
+       ["Count", String(fac.permanent_ai_team.count)],
+       ["Orchestrator AI", orch?.DURABLE_AGENT_ID || orch?.id || "—"],
+       ["Orchestrator role", orch?.ROLE || orch?.LOGICAL_ROLE || "—"],
+       ["Not durable scheduler", "YES"],
+     ])}
+     <table class="table"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Health</th><th>State</th></tr></thead>
+     <tbody>${rows || `<tr><td colspan="5">${emptyState("Registry unavailable.")}</td></tr>`}</tbody></table>
+     <p class="note"><a href="/multi-ai">Classic Agents view</a> remains available.</p>`,
+  );
+}
+
+function facEventStreamPage(req, res) {
+  const fac = loadFacSnapshot();
+  const rows = (fac.event_stream || [])
+    .map(
+      (e) =>
+        `<tr><td>${escapeHtml(e.created_at || "")}</td><td>${escapeHtml(e.event_kind || "")}</td><td>${escapeHtml(e.task_id || "—")}</td><td>${escapeHtml(e.detail || "")}</td></tr>`,
+    )
+    .join("");
+  page(
+    req,
+    res,
+    "Event Stream",
+    `<h1>Event Stream</h1>
+     <p class="lede">Scheduler, wake, worker, approval, reconcile events (durable JSON).</p>
+     <table class="table"><thead><tr><th>When</th><th>Kind</th><th>Task</th><th>Detail</th></tr></thead>
+     <tbody>${rows || `<tr><td colspan="4">${emptyState("No scheduler events yet.")}</td></tr>`}</tbody></table>`,
+  );
+}
+
+function facHealthPage(req, res) {
+  const fac = loadFacSnapshot();
+  const h = fac.health;
+  page(
+    req,
+    res,
+    "Health",
+    `<h1>Health</h1>
+     <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
+     ${kvTable([
+       ["Durable roadmap", String(h.durable_roadmap)],
+       ["Worker jobs", String(h.worker_jobs)],
+       ["Scheduler events", String(h.scheduler_events)],
+       ["Permanent agents", String(h.permanent_agents)],
+       ["BOG", h.walls?.BUSINESS_OPERATIONS_GATE],
+       ["Hourly polling", h.walls?.HOURLY_UNATTENDED_POLLING],
+       ["Cursor replaceable", h.walls?.CURSOR_IS_REPLACEABLE_WORKER],
+       ["Rick brain without Cursor", h.walls?.REMOVING_CURSOR_MUST_NOT_REMOVE_RICK_BRAIN],
+     ])}
+     <p class="note"><a href="/runtime-sync">Runtime / Health (sync)</a> · <a href="/controller">Controller</a></p>`,
+  );
 }
 
 function liveOpsPage(req, res) {
@@ -2462,6 +2602,16 @@ const server = http.createServer(async (req, res) => {
       405,
       "MULTI-AI surface is read-only from Control Center — mutations require auth/CSRF via canonical runtimes only",
     );
+    return;
+  }
+  if (p === "/controller" && method === "GET") return facControllerPage(req, res);
+  if (p === "/roadmap" && method === "GET") return facRoadmapPage(req, res);
+  if (p === "/workers" && method === "GET") return facWorkersPage(req, res);
+  if (p === "/permanent-ai-team" && method === "GET") return facPermanentAiTeamPage(req, res);
+  if (p === "/event-stream" && method === "GET") return facEventStreamPage(req, res);
+  if (p === "/health" && method === "GET") return facHealthPage(req, res);
+  if (p === "/api/fac" && method === "GET") {
+    send(res, 200, loadFacSnapshot());
     return;
   }
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
