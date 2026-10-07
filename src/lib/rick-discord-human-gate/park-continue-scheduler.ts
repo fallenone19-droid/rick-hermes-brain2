@@ -218,7 +218,10 @@ export async function tickParkContinueScheduler(opts: {
     };
   }
 
-  const foreground = listByKind(ledger, "WAITING_HUMAN");
+  const foreground = [
+    ...listByKind(ledger, "WAITING_HUMAN"),
+    ...listByKind(ledger, "WAITING_HUMAN_FOREGROUND"),
+  ];
   if (foreground.length > 0 && !selection.ok) {
     return {
       ok: true,
@@ -329,7 +332,10 @@ export async function snapshotHumanGateScheduler(): Promise<{
   const pending = await listPendingWakeEvents();
   return {
     ledger,
-    waiting_human_foreground: listByKind(ledger, "WAITING_HUMAN"),
+    waiting_human_foreground: [
+      ...listByKind(ledger, "WAITING_HUMAN"),
+      ...listByKind(ledger, "WAITING_HUMAN_FOREGROUND"),
+    ],
     parked_awaiting_human: listByKind(ledger, "PARKED_AWAITING_HUMAN"),
     approved_pending_resume: listByKind(ledger, "APPROVED_PENDING_RESUME"),
     pending_wake_events: pending.map((p) => p.event),

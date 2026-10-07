@@ -1,0 +1,360 @@
+/**
+ * Deterministic Command Center scheduler / liveness loop.
+ * Event-driven; HOURLY_UNATTENDED_POLLING=OFF.
+ * Orchestrator AI is advisory only — this module owns durable truth.
+ */
+import { appendSchedulerEvent, listSchedulerEvents } from "./events";
+import { ingestWorkerObservation } from "./result-ingest";
+import {
+  createRoadmapTask,
+  hasActiveWorkerRun,
+  loadTaskLedger,
+  refreshDependencyStates,
+  selectRunnableTasks,
+  transitionTask,
+} from "./task-state";
+import {
+  clearWorkerAdaptersForTests,
+  getWorkerAdapter,
+  listWorkerAdapters,
+  registerWorkerAdapter,
+  selectCompatibleAdapter,
+} from "./worker-adapter";
+import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapter";
+import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-adapter";
+import {
+  createWorkerJob,
+  listActiveWorkerJobs,
+  updateWorkerJob,
+} from "./worker-job-store";
+import { globalSafetyStop, WORKER_ORCHESTRATOR_WALLS } from "./walls";
+import type { RoadmapTask } from "./types";
+
+export type SchedulerTickOutcome = {
+  ok: boolean;
+  liveness_enforced: "YES";
+  hourly_unattended_polling: "OFF";
+  safety_stop: boolean;
+  selected_task_id: string | null;
+  launched_job_id: string | null;
+  ingested_jobs: string[];
+  next_action:
+    | "LAUNCHED"
+    | "WAITING_ACTIVE_WORKER"
+    | "NO_RUNNABLE"
+    | "NO_COMPATIBLE_WORKER"
+    | "SAFETY_STOP"
+    | "HUMAN_GATED_CONTINUE"
+    | "RECONCILED";
+  detail: string;
+  walls: typeof WORKER_ORCHESTRATOR_WALLS;
+};
+
+let defaultsRegistered = false;
+
+export function ensureDefaultAdapters(opts?: {
+  preferMock?: boolean;
+  cursorEnabled?: boolean;
+  /** When false, do not register local-mock (Cursor-removal / no-fallback tests). */
+  allowMockFallback?: boolean;
+}): void {
+  const allowMock = opts?.allowMockFallback !== false;
+  if (defaultsRegistered && !opts?.preferMock && opts?.allowMockFallback !== false) {
+    if (listWorkerAdapters().length) return;
+  }
+  if (opts?.preferMock) {
+    // Do not clobber a test-registered local-mock (e.g. failUntilAttempt).
+    if (!getWorkerAdapter("local-mock")) {
+      registerWorkerAdapter(createLocalMockWorkerAdapter());
+    }
+    defaultsRegistered = true;
+    return;
+  }
+  if (opts?.cursorEnabled === false && opts?.allowMockFallback === false) {
+    clearWorkerAdaptersForTests();
+    registerWorkerAdapter(
+      createCursorCloudWorkerAdapter({ enabled: false }),
+    );
+    defaultsRegistered = true;
+    return;
+  }
+  if (!getWorkerAdapter("cursor-cloud")) {
+    registerWorkerAdapter(
+      createCursorCloudWorkerAdapter({ enabled: opts?.cursorEnabled !== false }),
+    );
+  }
+  if (allowMock && !getWorkerAdapter("local-mock")) {
+    registerWorkerAdapter(createLocalMockWorkerAdapter());
+  }
+  defaultsRegistered = true;
+}
+
+export async function reconcileActiveJobs(): Promise<string[]> {
+  const active = await listActiveWorkerJobs();
+  const ingested: string[] = [];
+  for (const job of active) {
+    const adapter = getWorkerAdapter(job.worker_adapter);
+    if (!adapter) {
+      await updateWorkerJob(job.worker_job_id, {
+        state: "UNKNOWN_RECONCILE_REQUIRED",
+      });
+      continue;
+    }
+    const obs = await adapter.reconcile(job);
+    if (obs.terminal) {
+      await ingestWorkerObservation({
+        worker_job_id: job.worker_job_id,
+        observe: obs,
+      });
+      ingested.push(job.worker_job_id);
+    } else if (obs.ok) {
+      await updateWorkerJob(job.worker_job_id, {
+        state: "RUNNING",
+        provider_run_id: obs.provider_run_id || job.provider_run_id,
+        worker_agent_id: obs.worker_agent_id || job.worker_agent_id,
+      });
+    }
+  }
+  return ingested;
+}
+
+/**
+ * Liveness invariant:
+ * IF dependency-safe runnable work exists
+ * AND no active worker for selected unit
+ * AND no global safety stop
+ * THEN automatically launch work.
+ */
+export async function tickWorkerOrchestratorScheduler(opts?: {
+  preferMock?: boolean;
+  cursorEnabled?: boolean;
+  allowMockFallback?: boolean;
+  promptForTask?: (t: RoadmapTask) => string;
+}): Promise<SchedulerTickOutcome> {
+  ensureDefaultAdapters({
+    preferMock: opts?.preferMock,
+    cursorEnabled: opts?.cursorEnabled,
+    allowMockFallback: opts?.allowMockFallback,
+  });
+
+  if (globalSafetyStop()) {
+    await appendSchedulerEvent({
+      event_kind: "SAFETY_STOP",
+      detail: "global safety stop — no launch",
+    });
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: true,
+      selected_task_id: null,
+      launched_job_id: null,
+      ingested_jobs: [],
+      next_action: "SAFETY_STOP",
+      detail: "RICK_GLOBAL_SAFETY_STOP",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  const ingested = await reconcileActiveJobs();
+  await refreshDependencyStates();
+  const ledger = await loadTaskLedger();
+
+  if (hasActiveWorkerRun(ledger.tasks)) {
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: null,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "WAITING_ACTIVE_WORKER",
+      detail: "active RUNNING worker — wait for completion ingest",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  const runnable = selectRunnableTasks(ledger.tasks);
+  if (!runnable.length) {
+    const waitingFg = ledger.tasks.some(
+      (t) => t.state === "WAITING_HUMAN_FOREGROUND",
+    );
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: null,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: waitingFg ? "HUMAN_GATED_CONTINUE" : "NO_RUNNABLE",
+      detail: waitingFg
+        ? "foreground human wait — park/continue may select other work"
+        : "no dependency-safe runnable tasks",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  const selected = runnable[0]!;
+  const prompt =
+    opts?.promptForTask?.(selected) ||
+    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}`;
+
+  const launchReq = {
+    task: selected,
+    prompt_text: prompt,
+    idempotency_key: `launch:${selected.task_id}:a${selected.repair_cycles + 1}`,
+  };
+
+  const preferred = opts?.preferMock
+    ? ["local-mock"]
+    : ["cursor-cloud", "local-mock"];
+  const adapter = await selectCompatibleAdapter(launchReq, preferred);
+  if (!adapter) {
+    await appendSchedulerEvent({
+      event_kind: "NO_COMPATIBLE_WORKER_AVAILABLE",
+      task_id: selected.task_id,
+      detail: "no adapter canHandle — Rick brain retained",
+    });
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "NO_COMPATIBLE_WORKER",
+      detail: "NO_COMPATIBLE_WORKER_AVAILABLE",
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
+  const job = await createWorkerJob({
+    task_id: selected.task_id,
+    roadmap_item: selected.roadmap_item,
+    worker_adapter: adapter.id,
+    worker_provider: adapter.provider,
+    idempotency_key: launchReq.idempotency_key,
+    input_hash: selected.input_hash,
+    task_bind: selected.task_id,
+    attempt: selected.repair_cycles + 1,
+  });
+
+  await updateWorkerJob(job.worker_job_id, { state: "LAUNCHING" });
+  const launched = await adapter.launch(launchReq);
+  if (!launched.ok) {
+    await updateWorkerJob(job.worker_job_id, {
+      state:
+        launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
+        launched.error_type === "LIVE_LAUNCH_DISABLED"
+          ? "FAILED_TERMINAL"
+          : "FAILED_RETRYABLE",
+      failure_metadata: {
+        error_type: launched.error_type,
+        error_message: launched.error_message,
+      },
+    });
+    if (
+      launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
+      launched.error_type === "LIVE_LAUNCH_DISABLED"
+    ) {
+      // Keep task READY so mock / alternate adapter can pick up; do not escalate.
+      return {
+        ok: true,
+        liveness_enforced: "YES",
+        hourly_unattended_polling: "OFF",
+        safety_stop: false,
+        selected_task_id: selected.task_id,
+        launched_job_id: job.worker_job_id,
+        ingested_jobs: ingested,
+        next_action: "NO_COMPATIBLE_WORKER",
+        detail: launched.error_type || "launch failed",
+        walls: WORKER_ORCHESTRATOR_WALLS,
+      };
+    }
+  }
+
+  await updateWorkerJob(job.worker_job_id, {
+    state: "RUNNING",
+    started_at: new Date().toISOString(),
+    worker_agent_id: launched.worker_agent_id,
+    provider_run_id: launched.provider_run_id,
+  });
+  await transitionTask(selected.task_id, "RUNNING", {
+    active_worker_job_id: job.worker_job_id,
+  });
+
+  // Mock adapters complete synchronously on next observe — ingest immediately for auto-chain.
+  const obs = await adapter.observe({
+    ...job,
+    state: "RUNNING",
+    worker_agent_id: launched.worker_agent_id,
+    provider_run_id: launched.provider_run_id,
+  });
+  if (obs.terminal) {
+    await ingestWorkerObservation({
+      worker_job_id: job.worker_job_id,
+      observe: obs,
+    });
+    ingested.push(job.worker_job_id);
+  }
+
+  return {
+    ok: true,
+    liveness_enforced: "YES",
+    hourly_unattended_polling: "OFF",
+    safety_stop: false,
+    selected_task_id: selected.task_id,
+    launched_job_id: job.worker_job_id,
+    ingested_jobs: ingested,
+    next_action: "LAUNCHED",
+    detail: `launched via ${adapter.id}`,
+    walls: WORKER_ORCHESTRATOR_WALLS,
+  };
+}
+
+/** Auto-chain: after finish, keep selecting until idle or human gate. */
+export async function runAutoChain(opts?: {
+  preferMock?: boolean;
+  cursorEnabled?: boolean;
+  maxSteps?: number;
+}): Promise<SchedulerTickOutcome[]> {
+  const max = opts?.maxSteps ?? 20;
+  const outcomes: SchedulerTickOutcome[] = [];
+  for (let i = 0; i < max; i++) {
+    const o = await tickWorkerOrchestratorScheduler({
+      preferMock: opts?.preferMock,
+      cursorEnabled: opts?.cursorEnabled,
+    });
+    outcomes.push(o);
+    if (
+      o.next_action === "NO_RUNNABLE" ||
+      o.next_action === "SAFETY_STOP" ||
+      o.next_action === "NO_COMPATIBLE_WORKER" ||
+      o.next_action === "WAITING_ACTIVE_WORKER" ||
+      o.next_action === "HUMAN_GATED_CONTINUE"
+    ) {
+      break;
+    }
+  }
+  return outcomes;
+}
+
+export async function controllerStartupReconcile(): Promise<{
+  event_id: string;
+  ingested: string[];
+}> {
+  ensureDefaultAdapters();
+  const ingested = await reconcileActiveJobs();
+  await refreshDependencyStates();
+  const ev = await appendSchedulerEvent({
+    event_kind: "CONTROLLER_STARTUP",
+    detail: "startup reconcile — recover jobs/tasks; no duplicate launch",
+    payload: { ingested },
+  });
+  return { event_id: ev.event_id, ingested };
+}
+
+export { createRoadmapTask, loadTaskLedger, listSchedulerEvents };

@@ -26,7 +26,7 @@ export const MULTI_AGENT_MUTATION_AUTH = "PASS";
 export const MULTI_AGENT_MUTATION_CSRF = "PASS";
 export const CONTROL_CENTER_ALL_32_AGENTS_VISIBLE = true;
 const LOCKED_ROSTER = [
-  ["navigator", "Navigator", "Planning & Decomposition", "management"],
+  ["navigator", "Navigator", "ORCHESTRATOR_AI", "management"],
   ["dispatcher", "Dispatcher", "Workload & Scheduling", "management"],
   ["finisher", "Finisher", "Delivery & Packaging", "management"],
   ["operations", "Operations", "Internal Operations", "management"],

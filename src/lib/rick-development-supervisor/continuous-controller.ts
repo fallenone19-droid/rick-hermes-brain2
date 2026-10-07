@@ -395,6 +395,23 @@ export async function tickHumanGateParkContinue(opts: {
     await saveControllerState(state);
   }
 
+  // FAC liveness: after park/continue scheduling, advance generic worker orchestrator
+  // when durable roadmap tasks exist. Never bypasses human-gate authority.
+  if (
+    tick.next_action === "SELECT_ELIGIBLE" ||
+    tick.next_action === "ENTER_APPROVED_RESUME" ||
+    tick.next_action === "CONTINUE_ACTIVE"
+  ) {
+    try {
+      const { tickWorkerOrchestratorScheduler } = await import(
+        "@/lib/rick-worker-orchestrator/scheduler"
+      );
+      await tickWorkerOrchestratorScheduler({});
+    } catch {
+      /* orchestrator optional — park/continue remains authoritative for gates */
+    }
+  }
+
   return tick;
 }
 

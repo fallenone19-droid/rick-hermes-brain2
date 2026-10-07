@@ -91,14 +91,14 @@ async function main() {
     dispatched_at: t0.toISOString(),
   });
   let ledger = await loadWaitingLedger();
-  assert.equal(ledger.tasks[0].kind, "WAITING_HUMAN");
+  assert.equal(ledger.tasks[0].kind, "WAITING_HUMAN_FOREGROUND");
   assert.ok(ledger.tasks[0].foreground_wait_deadline_at);
   // < deadline
   const beforeDeadline = new Date(t0.getTime() + 500);
   let parked = await parkExpiredForegroundWaits({ now: beforeDeadline });
   assert.equal(parked.parked.length, 0);
   ledger = await loadWaitingLedger();
-  assert.equal(ledger.tasks[0].kind, "WAITING_HUMAN");
+  assert.equal(ledger.tasks[0].kind, "WAITING_HUMAN_FOREGROUND");
   pass("foreground wait remains valid before deadline");
 
   // >= deadline
