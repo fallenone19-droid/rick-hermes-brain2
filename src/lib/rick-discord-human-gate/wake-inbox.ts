@@ -17,7 +17,9 @@ export type WakeReason =
   | "HUMAN_GATE_APPROVED"
   | "HUMAN_GATE_DENIED"
   | "HUMAN_GATE_FOREGROUND_WAIT_EXPIRED"
-  | "CONTROLLER_WAKE_REQUESTED";
+  | "CONTROLLER_WAKE_REQUESTED"
+  /** Notification only — worker terminal result may unblock READY chain. */
+  | "WORKER_FINISHED";
 
 export type ControllerWakeEvent = {
   schemaVersion: 1;
@@ -32,6 +34,7 @@ export type ControllerWakeEvent = {
     | "park_continue_scheduler"
     | "apply_discord_decision"
     | "offline_approved_startup_reconcile"
+    | "worker_orchestrator"
     | "test";
   /** Explicit: wake is notification, not authority. */
   authority: "NOTIFICATION_ONLY_NOT_AUTHORITY";

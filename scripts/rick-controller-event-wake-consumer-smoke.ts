@@ -195,6 +195,14 @@ async function main() {
   assert.match(wakeOnceSrc, /FAILURE_CLASS=NATIVE_PROCESS_START_EXCEPTION/);
   assert.match(wakeOnceSrc, /UNHANDLED_WAKE_EXCEPTION/);
   assert.match(wakeOnceSrc, /ExitCode is the ONLY authority/);
+  // FAC wake env contract: durable roadmap/worker/events must cross WSL boundary
+  assert.match(wakeOnceSrc, /export RICK_ROADMAP_TASKS_PATH=/);
+  assert.match(wakeOnceSrc, /export RICK_WORKER_JOBS_DIR=/);
+  assert.match(wakeOnceSrc, /export RICK_SCHEDULER_EVENTS_DIR=/);
+  assert.match(wakeOnceSrc, /export RICK_MERGE_RECEIPT_DIR=/);
+  assert.match(wakeOnceSrc, /rick-roadmap-tasks/);
+  assert.match(wakeOnceSrc, /FAILURE_CLASS=MISSING_ROADMAP_CONFIG/);
+  assert.match(wakeOnceSrc, /MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES/);
   assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);
   assert.doesNotMatch(wakeOnceSrc, /add_OutputDataReceived/);
   assert.doesNotMatch(

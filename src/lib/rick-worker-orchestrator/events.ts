@@ -4,11 +4,10 @@ import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import type { SchedulerEvent, SchedulerEventKind } from "./types";
 
+import { resolveSchedulerEventsDir } from "./hermes-fac-paths";
+
 function eventsDir(): string {
-  if (process.env.RICK_SCHEDULER_EVENTS_DIR) {
-    return path.resolve(process.env.RICK_SCHEDULER_EVENTS_DIR);
-  }
-  return path.join(process.cwd(), ".hermes", "development", "scheduler-events");
+  return resolveSchedulerEventsDir();
 }
 
 export function mintEventId(kind: SchedulerEventKind, bind: string): string {

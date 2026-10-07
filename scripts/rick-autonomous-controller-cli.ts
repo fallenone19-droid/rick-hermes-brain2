@@ -19,6 +19,12 @@ import { fireOverdueDeadlineArms } from "../src/lib/rick-discord-human-gate/dead
 import { buildHumanGateObservability } from "../src/lib/rick-discord-human-gate/observability";
 import { enqueueOfflineApprovedRecoveries } from "../src/lib/rick-discord-human-gate/offline-approved-recovery";
 import { executeApprovedResumeMerges } from "../src/lib/rick-discord-human-gate/approved-resume-merge";
+import { buildParkContinueCandidates } from "../src/lib/rick-discord-human-gate/park-continue-candidates";
+import {
+  assertWakeRoadmapConfigOrThrow,
+  FAC_WAKE_ENV_CONTRACT,
+} from "../src/lib/rick-worker-orchestrator/hermes-fac-paths";
+import { loadTaskLedger } from "../src/lib/rick-worker-orchestrator/task-state";
 
 const WAKE_CONSUMER_MODEL =
   "EVENT_DRIVEN_FILE_WAKE_PLUS_ONESHOT_DEADLINE" as const;
@@ -32,6 +38,29 @@ async function runParkContinue(opts: {
   process.env.RICK_CONTROLLER_WAKE_CONSUMER_ACTIVE = "1";
   process.env.RICK_CONTROLLER_WAKE_CONSUMER_INSTALLED = "1";
   const started = new Date().toISOString();
+
+  // Fail closed: Hermes-armed wake must pin durable roadmap path (no silent empty ledger).
+  try {
+    assertWakeRoadmapConfigOrThrow();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const failure = {
+      ok: false,
+      mode: "park-continue",
+      FAILURE_CLASS: "MISSING_ROADMAP_CONFIG",
+      MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS: "YES",
+      detail: msg,
+      HOURLY_UNATTENDED_POLLING: FAC_WAKE_ENV_CONTRACT.HOURLY_UNATTENDED_POLLING,
+      AUTHORITY_EXPANSION: FAC_WAKE_ENV_CONTRACT.AUTHORITY_EXPANSION,
+      CONTROLLER_WAKE_CONSUMER_MODEL: WAKE_CONSUMER_MODEL,
+      started_at: started,
+      finished_at: new Date().toISOString(),
+    };
+    console.log(JSON.stringify(failure, null, 2));
+    console.error("FAILURE_CLASS=MISSING_ROADMAP_CONFIG");
+    process.exit(4);
+  }
+
   if (opts.reconcileFirst !== false) {
     await reconcileAutonomousControllerState();
   }
@@ -41,19 +70,18 @@ async function runParkContinue(opts: {
   const snap = await snapshotHumanGateScheduler();
   const pendingBefore = await listPendingWakeEvents();
 
-  // Candidates: approved-resume tasks + any ledger rows as soft hints.
-  // Exact roadmap selection remains separate; this tick drains wake/park.
-  const candidates = snap.ledger.tasks.map((t) => ({
-    task_id: t.task_id,
-    stage_id: t.stage_id,
-    run_id: t.run_id,
-    owner_priority: t.kind === "APPROVED_PENDING_RESUME" ? -1_000_000 : 100,
-    depends_on: [] as string[],
-    safe_eligible: true,
-  }));
+  // Waiting ledger + durable ROADMAP READY (independent work while gated tasks wait).
+  const built = await buildParkContinueCandidates({
+    waitingTasks: snap.ledger.tasks,
+  });
+  const roadmapLedger = await loadTaskLedger();
+  const completedIds = roadmapLedger.tasks
+    .filter((t) => t.state === "DONE")
+    .map((t) => t.task_id);
 
   const tick = await tickHumanGateParkContinue({
-    candidates,
+    candidates: built.candidates,
+    completedIds,
     boundedUnitCompleted: true,
   });
 
@@ -89,6 +117,11 @@ async function runParkContinue(opts: {
     CONTROLLER_PROCESS_ACTIVE: "YES",
     HOURLY_UNATTENDED_POLLING: "OFF",
     WAKE_TRIGGER_IS_NOT_AUTHORITY: "YES",
+    AUTHORITY_EXPANSION: "NO",
+    FAC_WAKE_ENV_CONTRACT: "PINNED",
+    RICK_ROADMAP_TASKS_PATH: built.roadmap_tasks_path,
+    ROADMAP_READY_CANDIDATE_COUNT: built.roadmap_ready_count,
+    WAITING_TASK_COUNT: built.waiting_count,
     wake_reason: opts.reason || null,
     gate_id: opts.gateId || null,
     started_at: started,
