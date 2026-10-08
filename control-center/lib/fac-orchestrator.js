@@ -1,10 +1,18 @@
 /**
  * FAC read-model bridge for Command Center panes.
  * Loads durable JSON + optional TS read-model via dynamic import when available.
+ *
+ * Live state = Windows Hermes AppData when present (see hermes-durable-state.js).
+ * Repo .hermes/development is fallback only and labeled NOT live.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  durableRoots,
+  resolveHermesHome,
+  preferHermesDurableState,
+} from "./hermes-durable-state.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO =
@@ -37,39 +45,6 @@ function listJsonDir(dir, prefix = "") {
   }
 }
 
-function hermesHome() {
-  if (process.env.HERMES_HOME) return process.env.HERMES_HOME;
-  if (process.env.LOCALAPPDATA) {
-    return path.join(process.env.LOCALAPPDATA, "hermes");
-  }
-  return null;
-}
-
-/** Prefer live Hermes durable stores when present; repo .hermes is fallback only. */
-function durableRoots() {
-  const roots = [];
-  const hh = hermesHome();
-  if (hh && process.env.RICK_CONTROLLER_USE_HERMES_STATE === "1") {
-    roots.push({
-      kind: "HERMES_APP_DATA",
-      roadmap: process.env.RICK_ROADMAP_TASKS_PATH || path.join(hh, "rick-roadmap-tasks", "ROADMAP_TASKS.json"),
-      jobs: process.env.RICK_WORKER_JOBS_DIR || path.join(hh, "rick-worker-jobs"),
-      events: process.env.RICK_SCHEDULER_EVENTS_DIR || path.join(hh, "rick-scheduler-events"),
-      waiting: path.join(hh, "rick-waiting-tasks", "WAITING_TASKS.json"),
-      controller: path.join(hh, "rick-autonomous-controller", "AUTONOMOUS_CONTROLLER.json"),
-    });
-  }
-  roots.push({
-    kind: "REPO_HERMES_FALLBACK",
-    roadmap: path.join(REPO, ".hermes", "development", "ROADMAP_TASKS.json"),
-    jobs: path.join(REPO, ".hermes", "development", "worker-jobs"),
-    events: path.join(REPO, ".hermes", "development", "scheduler-events"),
-    waiting: path.join(REPO, ".hermes", "development", "WAITING_TASKS.json"),
-    controller: path.join(REPO, ".hermes", "development", "AUTONOMOUS_CONTROLLER.json"),
-  });
-  return roots;
-}
-
 export function loadFacSnapshot() {
   let roadmap = {
     tasks: [],
@@ -80,21 +55,43 @@ export function loadFacSnapshot() {
   let events = [];
   let waiting = { tasks: [] };
   let controller = {};
-  let authoritySource = "REPO_HERMES_FALLBACK";
-  for (const root of durableRoots()) {
-    const r = readJson(root.roadmap, null);
+  const roots = durableRoots();
+  const primary = roots[0] || null;
+  let authoritySource = primary?.kind || "REPO_HERMES_FALLBACK";
+  let authorityLive = primary?.live === true;
+  let authorityLabel =
+    primary?.label || "REPO FALLBACK (not live Windows Hermes state)";
+  let hermesHomeUsed = primary?.hermesHome || null;
+
+  if (primary) {
+    // When Hermes is primary, always bind to it (even if empty) — do not
+    // fall through to repo and present that as live.
+    const r = readJson(primary.roadmap, null);
     if (r && Array.isArray(r.tasks)) {
       roadmap = r;
-      jobs = listJsonDir(root.jobs, "wj_");
-      events = listJsonDir(root.events).sort((a, b) =>
-        String(b.created_at || "").localeCompare(String(a.created_at || "")),
-      );
-      waiting = readJson(root.waiting, { tasks: [] });
-      controller = readJson(root.controller, {});
-      authoritySource = root.kind;
-      break;
+    } else if (!authorityLive) {
+      // Repo fallback with missing roadmap stays empty.
+      roadmap = {
+        tasks: [],
+        hourly_unattended_polling: "OFF",
+        liveness_invariant_enforced: "YES",
+      };
+    } else {
+      roadmap = {
+        tasks: [],
+        hourly_unattended_polling: "OFF",
+        liveness_invariant_enforced: "YES",
+        note: "HERMES_ROADMAP_MISSING_OR_UNREADABLE",
+      };
     }
+    jobs = listJsonDir(primary.jobs, "wj_");
+    events = listJsonDir(primary.events).sort((a, b) =>
+      String(b.created_at || "").localeCompare(String(a.created_at || "")),
+    );
+    waiting = readJson(primary.waiting, { tasks: [] });
+    controller = readJson(primary.controller, {});
   }
+
   const registry = readJson(
     path.join(REPO, ".hermes", "memory", "rick-multi-agent-registry.json"),
     { agents: [] },
@@ -113,12 +110,19 @@ export function loadFacSnapshot() {
   const parked = tasks.filter((t) => t.state === "PARKED_AWAITING_HUMAN");
   const waitingFg = tasks.filter((t) => t.state === "WAITING_HUMAN_FOREGROUND");
   const pendingGateCount = parked.length + waitingFg.length;
+  const hh = resolveHermesHome();
   return {
     generated_at: new Date().toISOString(),
     authority: {
       source: authoritySource,
+      live: authorityLive,
+      label: authorityLabel,
+      hermes_home: hermesHomeUsed,
+      hermes_home_resolved: hh,
+      hermes_preferred: preferHermesDurableState(hh),
       historical_probes_are_not_authority: true,
       stale_probe_cannot_override_current: true,
+      repo_fallback_is_not_live: authoritySource === "REPO_HERMES_FALLBACK",
     },
     self_model: {
       RICK_IS_THE_PERSISTENT_CONTROLLER: "YES",

@@ -58,6 +58,11 @@ function buildBackendStartCommand(distro, env = {}) {
   const port = walls.CONTROL_CENTER_PORT;
   const dataDir = env.CONTROL_CENTER_DATA_DIR || `${cc}/data`;
   const rickRoot = env.RICK_ROOT || walls.CANONICAL_WSL_RUNTIME;
+  // Live durable state lives on Windows Hermes AppData; WSL has no LOCALAPPDATA.
+  const hermesHome =
+    env.HERMES_HOME || walls.WINDOWS_HERMES_WSL_MOUNT;
+  const localAppData =
+    env.LOCALAPPDATA || walls.WINDOWS_LOCALAPPDATA_WSL_MOUNT;
   // Non-secret exports only — never interpolate OLLAMA_API_KEY into bash -lc.
   const cmd = [
     `set -e`,
@@ -68,6 +73,9 @@ function buildBackendStartCommand(distro, env = {}) {
     `export PORT='${port}'`,
     `export CONTROL_CENTER_DATA_DIR='${dataDir}'`,
     `export RICK_ROOT='${rickRoot}'`,
+    `export HERMES_HOME='${hermesHome}'`,
+    `export LOCALAPPDATA='${localAppData}'`,
+    `export RICK_CONTROLLER_USE_HERMES_STATE='1'`,
     `exec '${bin}' --no-warnings server.js`,
   ].join("; ");
   return {
