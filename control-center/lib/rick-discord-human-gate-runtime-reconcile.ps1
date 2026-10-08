@@ -13,6 +13,9 @@
   - Only touch gates that ALREADY exist in the Windows runtime store.
   - Only overwrite runtime when a trusted source has a TERMINAL status (or
     consumed_at / execution_receipt_id proving consumption).
+  - Trusted sources: desktop/repo gate JSON, execution receipts, WSL gate JSON,
+    WSL receipts, OR bound_head already contained in origin/main (cloud land
+    consumes in the agent store which is not on this PC).
   - Never invent PENDING→APPROVED. Never copy new gate_ids into runtime.
   - Terminal runtime gates are archived under runtime\archive\ (status kept).
 
@@ -127,6 +130,51 @@ function Get-WslReceiptForGate {
   return $null
 }
 
+function Test-WslBoundHeadOnOriginMain {
+  param([string]$Repo, [string]$BoundHead, [string]$WslDistro)
+  if (-not $Repo -or -not $BoundHead) { return $null }
+  $bh = ([string]$BoundHead).Trim().ToLowerInvariant()
+  if ($bh -notmatch '^[0-9a-f]{40}$') { return $null }
+  if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return $null }
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & wsl.exe -d $WslDistro -e git -C $Repo fetch -q origin main 2>$null | Out-Null
+    $omRaw = & wsl.exe -d $WslDistro -e git -C $Repo rev-parse refs/remotes/origin/main 2>$null
+    $om = ([string]$omRaw).Trim().ToLowerInvariant()
+    if ($om -notmatch '^[0-9a-f]{40}$') { return $null }
+    & wsl.exe -d $WslDistro -e git -C $Repo merge-base --is-ancestor $bh refs/remotes/origin/main 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return $om
+  } catch {
+    return $null
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
+function Test-LocalBoundHeadOnOriginMain {
+  param([string]$Repo, [string]$BoundHead)
+  if (-not $Repo -or -not $BoundHead) { return $null }
+  if (-not (Test-Path -LiteralPath (Join-Path $Repo ".git"))) { return $null }
+  $bh = ([string]$BoundHead).Trim().ToLowerInvariant()
+  if ($bh -notmatch '^[0-9a-f]{40}$') { return $null }
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & git -C $Repo fetch -q origin main 2>$null | Out-Null
+    $om = ([string](& git -C $Repo rev-parse refs/remotes/origin/main 2>$null)).Trim().ToLowerInvariant()
+    if ($om -notmatch '^[0-9a-f]{40}$') { return $null }
+    & git -C $Repo merge-base --is-ancestor $bh refs/remotes/origin/main 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return $om
+  } catch {
+    return $null
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
 $RuntimeStore = Join-Path $HermesHome "rick-discord-human-gates"
 if (-not (Test-Path -LiteralPath $RuntimeStore)) {
   New-Item -ItemType Directory -Force -Path $RuntimeStore | Out-Null
@@ -210,7 +258,7 @@ foreach ($rf in $runtimeFiles) {
     }
   }
 
-  # Canonical Linux repo (WSL) is the usual consume authority — staging archive
+  # Canonical Linux repo (WSL) is the usual consume authority - staging archive
   # does not ship .hermes/development/discord-human-gates.
   if (-not $sourceGate -and $CanonicalLinuxRepo) {
     $wg = Get-WslGateJson -Repo $CanonicalLinuxRepo -GateId $gid -WslDistro $Distro
@@ -269,6 +317,42 @@ foreach ($rf in $runtimeFiles) {
       $runtimeGate.stale_reason = "RUNTIME_RECONCILE_FROM_WSL_EXECUTION_RECEIPT"
       $sourceGate = $runtimeGate
       $sourcePath = ("wsl:" + $CanonicalLinuxRepo + "/.hermes/development/discord-human-gate-receipts")
+    }
+  }
+
+  # Cloud land consumes gates in the agent store; those JSON/receipts are NOT
+  # on Michael's PC. When bound_head is already on origin/main, treat as
+  # terminal CONSUMED (same authority as offline-approved head-on-main recovery).
+  if (-not $sourceGate) {
+    $boundHead = [string]$runtimeGate.bound_head
+    $originMainSha = $null
+    if ($CanonicalLinuxRepo) {
+      $originMainSha = Test-WslBoundHeadOnOriginMain -Repo $CanonicalLinuxRepo -BoundHead $boundHead -WslDistro $Distro
+      if ($originMainSha) {
+        $sourcePath = ("wsl:" + $CanonicalLinuxRepo + "#bound_head_on_origin_main")
+      }
+    }
+    if (-not $originMainSha -and $PSScriptRoot) {
+      $repoGuess2 = Split-Path -Parent $PSScriptRoot
+      $originMainSha = Test-LocalBoundHeadOnOriginMain -Repo $repoGuess2 -BoundHead $boundHead
+      if ($originMainSha) {
+        $sourcePath = ("local:" + $repoGuess2 + "#bound_head_on_origin_main")
+      }
+    }
+    if (-not $originMainSha -and $DesktopRoot) {
+      # Desktop sync folder is not a git checkout; skip. LinuxRepo path above is authority.
+    }
+    if ($originMainSha) {
+      $runtimeGate.status = "CONSUMED"
+      if (-not $runtimeGate.consumed_at) {
+        $runtimeGate.consumed_at = (Get-Date).ToUniversalTime().ToString("o")
+      }
+      if (-not $runtimeGate.execution_receipt_id) {
+        $runtimeGate.execution_receipt_id = ("exr_reconcile_head_on_main_" + $gid.Substring(0, [Math]::Min(12, $gid.Length)))
+      }
+      $runtimeGate.stale_reason = "RUNTIME_RECONCILE_BOUND_HEAD_ON_ORIGIN_MAIN"
+      $sourceGate = $runtimeGate
+      Write-Host ("RECONCILE_BOUND_HEAD_ON_ORIGIN_MAIN gate_id=" + $gid + " bound_head=" + $boundHead + " origin_main=" + $originMainSha)
     }
   }
 

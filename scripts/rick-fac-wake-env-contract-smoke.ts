@@ -140,6 +140,9 @@ async function main() {
   assert.match(wakeOnce, /FAC_WAKE_ENV_CONTRACT=PINNED/);
   assert.match(wakeOnce, /WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN/);
   assert.match(wakeOnce, /trap on_err ERR/);
+  assert.match(wakeOnce, /trap on_exit EXIT/);
+  assert.match(wakeOnce, /EVIDENCE_EMITTED/);
+  assert.match(wakeOnce, /WSL_RUNNER_UNCAUGHT_NONZERO/);
   assert.match(wakeOnce, /fail_exit\(\)/);
   assert.match(wakeOnce, /RUNNER_STEP_BEGIN=/);
   // Deliberate exits must call fail_exit (ERR trap does not run on `exit`).

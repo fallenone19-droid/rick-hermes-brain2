@@ -517,9 +517,12 @@ RUNNER_MARKER_PATH="`$EVIDENCE_DIR/`${RUN_ID}.marker.txt"
 RUNNER_STEP="INIT"
 RUNNER_COMMAND_CLASS="INIT"
 RUNNER_FAILURE_CLASS="WSL_RUNNER_STEP_FAILED"
+# set -u / signal / uncaught paths bypass ERR+fail_exit; EXIT trap still emits stage evidence.
+EVIDENCE_EMITTED=0
 emit_fail() {
   local cls="`$1"
   local ec="`${2:-1}"
+  EVIDENCE_EMITTED=1
   {
     echo "RUNNER_STEP=`$RUNNER_STEP"
     echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS"
@@ -546,7 +549,27 @@ on_err() {
   emit_fail "`${RUNNER_FAILURE_CLASS:-WSL_RUNNER_STEP_FAILED}" "`$ec"
   exit "`$ec"
 }
+on_exit() {
+  local ec=`$?
+  if [ "`$ec" -ne 0 ] && [ "`${EVIDENCE_EMITTED:-0}" != "1" ]; then
+    # set -u unbound / SIGPIPE / etc. - still emit stage so PS wrapper never mislabels.
+    if [ "`$RUNNER_FAILURE_CLASS" = "WSL_RUNNER_STEP_FAILED" ] || [ -z "`${RUNNER_FAILURE_CLASS:-}" ]; then
+      RUNNER_FAILURE_CLASS=WSL_RUNNER_UNCAUGHT_NONZERO
+    fi
+    emit_fail "`$RUNNER_FAILURE_CLASS" "`$ec"
+  fi
+}
 trap on_err ERR
+trap on_exit EXIT
+# Early self-test: prove EXIT trap emits stage evidence when set -u aborts (before deps).
+if [ "`${RICK_WAKE_RUNNER_SELFTEST:-}" = "UNBOUND_SET_U" ]; then
+  RUNNER_STEP=SELFTEST_UNBOUND_SET_U
+  RUNNER_COMMAND_CLASS=SELFTEST
+  RUNNER_FAILURE_CLASS=SELFTEST_SET_U_UNBOUND
+  echo "RUNNER_SELFTEST=UNBOUND_SET_U"
+  : "`$RICK_WAKE_RUNNER_SELFTEST_UNBOUND_VAR"
+  exit 1
+fi
 step() {
   RUNNER_STEP="`$1"
   RUNNER_COMMAND_CLASS="`$2"
@@ -816,8 +839,9 @@ else
   echo "NODE_MODULES=INSTALLED_IN_RUN_WT_THEN_CACHED"
 fi
 # Refuse borrowing stale REPO working-tree node_modules.
-NM_REAL=`$(readlink -f "`$RUN_WT/node_modules" 2>/dev/null || realpath "`$RUN_WT/node_modules" 2>/dev/null || echo "")"
-REPO_NM_REAL=`$(readlink -f "`$REPO/node_modules" 2>/dev/null || realpath "`$REPO/node_modules" 2>/dev/null || echo "__no_repo_nm__")"
+# NOTE: no trailing " after ) - a stray quote joins these lines under set -u and unbound REPO_NM_REAL.
+NM_REAL=`$(readlink -f "`$RUN_WT/node_modules" 2>/dev/null || realpath "`$RUN_WT/node_modules" 2>/dev/null || echo "")
+REPO_NM_REAL=`$(readlink -f "`$REPO/node_modules" 2>/dev/null || realpath "`$REPO/node_modules" 2>/dev/null || echo "__no_repo_nm__")
 echo "NODE_MODULES_SOURCE=`$NM_REAL"
 echo "REPO_NODE_MODULES_REAL=`$REPO_NM_REAL"
 if [ -n "`$NM_REAL" ] && [ "`$NM_REAL" = "`$REPO_NM_REAL" ]; then
@@ -832,6 +856,16 @@ if [ ! -f "`$RUN_WT/node_modules/tsx/dist/cli.mjs" ] && [ ! -x "`$RUN_WT/node_mo
   fail_exit 5
 fi
 echo "STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED"
+# Self-test hooks for generated-runner e2e (cloud/CI). Live wake never sets these.
+if [ "`${RICK_WAKE_RUNNER_SELFTEST:-}" = "DEPS_ONLY" ]; then
+  echo "RUNNER_SELFTEST=DEPS_ONLY"
+  echo "RUNNER_STEP=COMPLETE"
+  echo "RUNNER_FAILURE_CLASS=NONE"
+  echo "RUNNER_MARKER_PATH=`$RUNNER_MARKER_PATH"
+  echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
+  EVIDENCE_EMITTED=1
+  exit 0
+fi
 step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
 step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
@@ -990,6 +1024,7 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     elseif ($combined -match 'NPX_NOT_IN_PATH') { $cls = "NPX_NOT_IN_PATH" }
     elseif ($combined -match 'CONTROLLER_CLI_MISSING|CONTROLLER_CLI_NONZERO') { $cls = "CONTROLLER_CLI_NONZERO" }
     elseif ($combined -match 'bad interpreter|cannot execute') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
+    elseif ($combined -match 'WSL_RUNNER_UNCAUGHT_NONZERO|unbound variable') { $cls = "WSL_RUNNER_UNCAUGHT_NONZERO" }
     elseif ($combined -match 'Cannot find module|EACCES|tsx') { $cls = "NODE_TSX_RESOLVE_FAILED" }
     if (-not $runnerStep -or -not $runnerFail) {
       Write-Output "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=VIOLATION"
@@ -1015,7 +1050,7 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
       if ($asc -ne 0) {
         Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
         Write-Output "WAKE_RESULT=PASS_WITH_AUTO_SYNC_FAIL"
-        # Merge already landed — do not fail the wake; surface auto-sync fail for retry.
+        # Merge already landed - do not fail the wake; surface auto-sync fail for retry.
         exit 0
       }
       Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
