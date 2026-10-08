@@ -451,6 +451,12 @@ emit_fail() {
   echo "RUNNER_EXIT_CODE=`$ec" >&2
   echo "RUNNER_MARKER_PATH=`$RUNNER_MARKER_PATH" >&2
 }
+# Deliberate exit does NOT fire ERR trap - always emit stage evidence first.
+fail_exit() {
+  local ec="`${1:-1}"
+  emit_fail "`${RUNNER_FAILURE_CLASS:-WSL_RUNNER_STEP_FAILED}" "`$ec"
+  exit "`$ec"
+}
 on_err() {
   local ec=`$?
   emit_fail "`${RUNNER_FAILURE_CLASS:-WSL_RUNNER_STEP_FAILED}" "`$ec"
@@ -462,6 +468,7 @@ step() {
   RUNNER_COMMAND_CLASS="`$2"
   RUNNER_FAILURE_CLASS="`$3"
   echo "RUNNER_STEP_BEGIN=`$RUNNER_STEP"
+  echo "RUNNER_STEP=`$RUNNER_STEP"
   echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS"
 }
 tool_audit() {
@@ -577,7 +584,7 @@ step EXPECTED_COMMIT_CHECK BIND_CHECK CANONICAL_COMMIT_MISMATCH
 if [ -n "`$EXPECTED" ] && [ "`$EXPECTED" != "`$ORIGIN_MAIN" ]; then
   RUNNER_FAILURE_CLASS=CANONICAL_COMMIT_MISMATCH
   echo "FAILURE_CLASS=CANONICAL_COMMIT_MISMATCH expected=`$EXPECTED origin_main=`$ORIGIN_MAIN" >&2
-  exit 3
+  fail_exit 3
 fi
 step WORKTREE_PREPARE GIT_WORKTREE GIT_WORKTREE_FAILED
 RUN_WT="`$REPO/.rick-controller-wake-run"
@@ -595,6 +602,7 @@ if [ -d "`$RUN_WT/node_modules" ]; then
 else
   echo "NODE_MODULES=ABSENT"
 fi
+echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}"
 step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
 step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
@@ -618,13 +626,13 @@ else
     echo "FAILURE_CLASS=NODE_NOT_IN_PATH" >&2
     echo "HINT=node install artifacts present but not resolvable without interactive profile; set RICK_NODE_BIN to exact path" >&2
     tool_audit node YES FILESYSTEM_CANDIDATES MISSING FAIL UNKNOWN
-    exit 5
+    fail_exit 5
   fi
   RUNNER_FAILURE_CLASS=NODE_RUNTIME_NOT_INSTALLED
   echo "FAILURE_CLASS=NODE_RUNTIME_NOT_INSTALLED" >&2
   echo "HINT=no system/nvm/fnm/volta/asdf node binary found; install Node or set RICK_NODE_BIN" >&2
   tool_audit node YES FILESYSTEM_CANDIDATES MISSING FAIL UNKNOWN
-  exit 5
+  fail_exit 5
 fi
 NODE_VER=`$("`$NODE_BIN" -v 2>/dev/null || echo UNKNOWN)
 echo "NODE_BIN=`$NODE_BIN"
@@ -649,9 +657,10 @@ step RESOLVE_TSX TOOL_RESOLVE TSX_NOT_RESOLVED
 TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$REPO") || {
   RUNNER_FAILURE_CLASS=TSX_NOT_RESOLVED
   echo "FAILURE_CLASS=TSX_NOT_RESOLVED" >&2
-  echo "HINT=require local node_modules/tsx in canonical repo or worktree; npx --yes network install FORBIDDEN" >&2
+  echo "HINT=require local node_modules/tsx from package.json dependencies (not omit=dev); NODE_ENV=production npm ci skips devDependencies; npx --yes FORBIDDEN; node --experimental-strip-types cannot resolve extensionless TS imports in this CLI" >&2
+  echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}" >&2
   tool_audit tsx YES NODE_MODULES_LOCAL MISSING FAIL UNKNOWN
-  exit 5
+  fail_exit 5
 }
 echo "TSX_ENTRY=`$TSX_ENTRY"
 echo "TSX_FOUND=YES"
@@ -679,12 +688,12 @@ if [ -z "`${RICK_ROADMAP_TASKS_PATH:-}" ]; then
   RUNNER_FAILURE_CLASS=MISSING_ROADMAP_CONFIG
   echo "FAILURE_CLASS=MISSING_ROADMAP_CONFIG" >&2
   echo "MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES" >&2
-  exit 4
+  fail_exit 4
 fi
 if [ ! -f "`$RICK_ROADMAP_TASKS_PATH" ]; then
   RUNNER_FAILURE_CLASS=ROADMAP_FILE_MISSING
   echo "FAILURE_CLASS=ROADMAP_FILE_MISSING path=`$RICK_ROADMAP_TASKS_PATH" >&2
-  exit 4
+  fail_exit 4
 fi
 echo "WAKE_MODE=$Mode"
 echo "RICK_ROADMAP_TASKS_PATH=`$RICK_ROADMAP_TASKS_PATH"
@@ -711,7 +720,7 @@ echo "CONTROLLER_CLI_EXIT=`$CLI_EC"
 if [ "`$CLI_EC" -ne 0 ]; then
   RUNNER_FAILURE_CLASS=CONTROLLER_CLI_NONZERO
   echo "FAILURE_CLASS=CONTROLLER_CLI_NONZERO" >&2
-  exit "`$CLI_EC"
+  fail_exit "`$CLI_EC"
 fi
 echo "RUNNER_STEP=COMPLETE"
 echo "RUNNER_FAILURE_CLASS=NONE"
@@ -774,8 +783,20 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     $cls = "WAKE_CLI_NONZERO"
     $runnerStep = $null
     $runnerFail = $null
-    if ($combined -match 'RUNNER_STEP=([A-Za-z0-9_]+)') { $runnerStep = $Matches[1] }
-    if ($combined -match 'RUNNER_FAILURE_CLASS=([A-Za-z0-9_]+)') { $runnerFail = $Matches[1] }
+    # Prefer explicit RUNNER_STEP= (fail_exit/emit_fail). Ignore COMPLETE; take last failure stage.
+    foreach ($m in [regex]::Matches($combined, '(?m)^RUNNER_STEP=([A-Za-z0-9_]+)$')) {
+      $v = $m.Groups[1].Value
+      if ($v -ne "COMPLETE") { $runnerStep = $v }
+    }
+    if (-not $runnerStep) {
+      foreach ($m in [regex]::Matches($combined, '(?m)^RUNNER_STEP_BEGIN=([A-Za-z0-9_]+)$')) {
+        $runnerStep = $m.Groups[1].Value
+      }
+    }
+    foreach ($m in [regex]::Matches($combined, '(?m)^RUNNER_FAILURE_CLASS=([A-Za-z0-9_]+)$')) {
+      $v = $m.Groups[1].Value
+      if ($v -ne "NONE") { $runnerFail = $v }
+    }
     if ($runnerFail -and $runnerFail -ne "NONE") { $cls = $runnerFail }
     elseif ($combined -match 'MISSING_ROADMAP_CONFIG') { $cls = "MISSING_ROADMAP_CONFIG" }
     elseif ($combined -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
