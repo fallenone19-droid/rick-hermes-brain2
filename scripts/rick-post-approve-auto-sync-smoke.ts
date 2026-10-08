@@ -1,0 +1,82 @@
+#!/usr/bin/env npx tsx
+/**
+ * Smoke: post-approve auto-sync queue + packaging markers.
+ * No live Discord. No merge. No Windows sync.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  enqueuePostApproveAutoSync,
+  POST_APPROVE_AUTO_SYNC_SCHEMA,
+} from "../src/lib/rick-discord-human-gate/post-approve-auto-sync";
+
+async function main(): Promise<void> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "paas-"));
+  process.env.RICK_POST_APPROVE_AUTO_SYNC_DIR = dir;
+
+  const req = await enqueuePostApproveAutoSync({
+    gate_id: "dhg_test_auto_sync",
+    pr_number: 432,
+    merge_commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    bound_head: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    execution_receipt_id: "exr_test_auto_sync",
+  });
+  assert.equal(req.kind, POST_APPROVE_AUTO_SYNC_SCHEMA);
+  assert.equal(req.status, "QUEUED");
+  assert.equal(req.walls.michaelPostLandBlockRequired, "NO");
+  assert.ok(fs.existsSync(path.join(dir, `${req.request_id}.json`)));
+  assert.ok(fs.existsSync(path.join(dir, "LATEST_QUEUED.json")));
+  console.log("PASS enqueuePostApproveAutoSync writes QUEUED receipt + LATEST pointer");
+
+  const wake = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    "utf8",
+  );
+  assert.match(wake, /post-approve-auto-sync/);
+  assert.match(wake, /Drain-RickPostApproveAutoSyncQueue/);
+  assert.match(wake, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
+  assert.match(wake, /POST_APPROVE_AUTO_SYNC_AFTER_WAKE/);
+  console.log("PASS wake-once drains post-approve auto-sync after MERGED_AND_CONSUMED");
+
+  const tool = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-post-approve-auto-sync.ps1"),
+    "utf8",
+  );
+  assert.match(tool, /RICK_POST_APPROVE_AUTO_SYNC_V1/);
+  assert.match(tool, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
+  assert.match(tool, /rick-discord-live-activate\.ps1/);
+  assert.match(tool, /NO_HOST_OVERLAY=YES/);
+  console.log("PASS post-approve auto-sync tool markers");
+
+  const sync = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "sync-hermes.ps1"),
+    "utf8",
+  );
+  assert.match(sync, /WINDOWS_POST_APPROVE_AUTO_SYNC_INSTALLED/);
+  assert.match(sync, /rick-post-approve-auto-sync\.ps1/);
+  console.log("PASS sync-hermes packages post-approve auto-sync");
+
+  const resume = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "src",
+      "lib",
+      "rick-discord-human-gate",
+      "approved-resume-merge.ts",
+    ),
+    "utf8",
+  );
+  assert.match(resume, /enqueuePostApproveAutoSync/);
+  assert.match(resume, /POST_APPROVE_AUTO_SYNC_QUEUED/);
+  console.log("PASS approved-resume-merge queues auto-sync after MERGED_AND_CONSUMED");
+
+  console.log("\nALL POST_APPROVE_AUTO_SYNC SMOKES PASS");
+  console.log("MICHAEL_POST_LAND_BLOCK_REQUIRED=NO");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

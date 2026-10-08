@@ -381,6 +381,10 @@ export async function executeApprovedResumeMerges(opts: {
       driver,
     });
 
+    const mergeCommit =
+      result.ok && "merge_commit" in result
+        ? (result as { merge_commit?: string }).merge_commit
+        : undefined;
     attempts.push({
       gate_id: gate.gate_id,
       pr_number: gate.pr_number,
@@ -389,11 +393,32 @@ export async function executeApprovedResumeMerges(opts: {
         ? "MERGED_AND_CONSUMED"
         : result.reason || "MERGE_FAILED",
       execution_receipt_id: result.execution_receipt_id,
-      merge_commit:
-        result.ok && "merge_commit" in result
-          ? (result as { merge_commit?: string }).merge_commit
-          : undefined,
+      merge_commit: mergeCommit,
     });
+
+    // Queue Windows post-approve auto-sync so Michael never pastes a post-land block.
+    // Wake-once (Windows) drains this receipt after MERGED_AND_CONSUMED.
+    if (result.ok) {
+      try {
+        const { enqueuePostApproveAutoSync } = await import(
+          "./post-approve-auto-sync"
+        );
+        await enqueuePostApproveAutoSync({
+          gate_id: gate.gate_id,
+          pr_number: gate.pr_number,
+          merge_commit: mergeCommit ?? null,
+          bound_head: gate.bound_head,
+          execution_receipt_id: result.execution_receipt_id ?? null,
+        });
+        console.log(
+          `POST_APPROVE_AUTO_SYNC_QUEUED=YES gate_id=${gate.gate_id} merge_commit=${mergeCommit || "null"}`,
+        );
+      } catch (e) {
+        console.log(
+          `POST_APPROVE_AUTO_SYNC_QUEUED=NO reason=${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
   }
 
   return { attempts };

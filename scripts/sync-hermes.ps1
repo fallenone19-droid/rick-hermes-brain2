@@ -615,6 +615,33 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    activatePath = $activateDest"
   $script:DiscordLiveActivateInstalledPath = $activateDest
 
+  # Post-approve auto-sync (Michael never pastes post-land blocks).
+  $autoSyncDest = Join-Path $dstScripts "rick-post-approve-auto-sync.ps1"
+  $autoSyncCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-post-approve-auto-sync.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-post-approve-auto-sync.ps1")
+  )
+  $autoSyncSrc = $null
+  foreach ($cand in $autoSyncCandidates) {
+    if (Test-Path -LiteralPath $cand) { $autoSyncSrc = $cand; break }
+  }
+  if (-not $autoSyncSrc) {
+    Write-RickBlocked -Reason "POST_APPROVE_AUTO_SYNC_PACKAGING_MISSING" -Detail "rick-post-approve-auto-sync.ps1 absent from staging"
+  }
+  if (-not (Test-SameRickPath -Left $autoSyncSrc -Right $autoSyncDest)) {
+    Copy-Item -LiteralPath $autoSyncSrc -Destination $autoSyncDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $autoSyncDest)) {
+    Write-RickBlocked -Reason "POST_APPROVE_AUTO_SYNC_INSTALL_FAILED" -Detail ("missing after copy: " + $autoSyncDest)
+  }
+  $autoSyncRaw = Get-Content -LiteralPath $autoSyncDest -Raw -ErrorAction Stop
+  if ($autoSyncRaw -notmatch 'RICK_POST_APPROVE_AUTO_SYNC_V1' -or $autoSyncRaw -notmatch 'MICHAEL_POST_LAND_BLOCK_REQUIRED=NO' -or $autoSyncRaw -notmatch 'NO_HOST_OVERLAY') {
+    Write-RickBlocked -Reason "POST_APPROVE_AUTO_SYNC_INSTALL_INVALID" -Detail $autoSyncDest
+  }
+  Write-Host "==> Synced scripts\rick-post-approve-auto-sync.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_POST_APPROVE_AUTO_SYNC_INSTALLED = YES"
+  Write-Host "    RICK_POST_APPROVE_AUTO_SYNC_V1 = YES"
+
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
   # Do not silently skip. Do not advertise install before existence check passes.
