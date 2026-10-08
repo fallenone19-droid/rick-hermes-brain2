@@ -190,6 +190,7 @@ export {
 
 export {
   clearStaleApprovedPendingResume,
+  clearOrphanWaitingMergeRows,
   type ClearStaleApprovedResumeResult,
 } from "./clear-stale-approved-resume";
 
@@ -202,6 +203,15 @@ export {
   CLOUD_LAND_AUTO_SYNC_WAIT_SCHEMA,
   type CloudLandAutoSyncWaitResult,
 } from "./cloud-land-auto-sync-wait";
+
+export {
+  executeApprovedResumeMerges,
+  createWakeConsumerMergeDriver,
+  shouldSkipLocalApprovedResumeMerge,
+  CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
+  LOCAL_MERGE_CREDS_UNAVAILABLE,
+  type ApprovedResumeMergeAttempt,
+} from "./approved-resume-merge";
 
 export {
   supervisorApproveToHumanGate,

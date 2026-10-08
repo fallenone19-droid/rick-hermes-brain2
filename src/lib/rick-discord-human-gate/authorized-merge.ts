@@ -489,13 +489,16 @@ export async function executeAuthorizedMerge(
   });
 
   if (merge.result === "FAILED") {
-    await markGateStale(gate.gate_id, "MERGE_FAILED");
+    // Never mark APPROVED → STALE on a failed merge attempt. Cloud-owned lands
+    // (and retries after transient local/auth miss) require the gate to stay
+    // APPROVED so cloud-land wait → auto-sync can proceed.
+    const still = (await loadHumanGate(gate.gate_id)) || gate;
     return {
       ok: false,
       reason: "MERGE_FAILED",
-      gate: (await loadHumanGate(gate.gate_id)) || gate,
+      gate: still,
       do_not_merge: true,
-      marked_stale: true,
+      marked_stale: false,
       merge_attempted: true,
     };
   }
