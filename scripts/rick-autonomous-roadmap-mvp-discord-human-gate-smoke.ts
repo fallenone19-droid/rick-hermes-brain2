@@ -125,6 +125,7 @@ async function main(): Promise<void> {
         branch: "b",
         bound_head: HEAD,
         bound_diff_sha256: DIFF,
+        bound_base_sha: BASE,
         supervisor_review_id: "s",
         supervisor_verdict: "APPROVE",
         raw_external_verdict: "REQUEST_CHANGES",
@@ -147,6 +148,7 @@ async function main(): Promise<void> {
     branch: "cursor/test",
     bound_head: HEAD,
     bound_diff_sha256: DIFF,
+    bound_base_sha: BASE,
     supervisor_review_id: "sup",
     supervisor_verdict: "APPROVE",
   });
@@ -440,6 +442,7 @@ async function main(): Promise<void> {
     branch: "cursor/test",
     bound_head: HEAD,
     bound_diff_sha256: DIFF,
+    bound_base_sha: BASE,
     supervisor_review_id: "sup",
     supervisor_verdict: "APPROVE",
   });
@@ -455,6 +458,7 @@ async function main(): Promise<void> {
     branch: "cursor/test",
     bound_head: HEAD,
     bound_diff_sha256: DIFF,
+    bound_base_sha: BASE,
     supervisor_review_id: "sup",
     supervisor_verdict: "APPROVE",
   });
