@@ -27,11 +27,39 @@ export async function buildFacReadModel() {
   );
   const lastEvent = events[0] || null;
 
+  const readyCount = ledger.tasks.filter((t) => t.state === "READY").length;
+  const pendingGateCount = waiting.length + parked.length;
   return {
     schemaVersion: 1,
     kind: "fac_read_model_v1",
     generated_at: new Date().toISOString(),
     walls: WORKER_ORCHESTRATOR_WALLS,
+    authority: {
+      source: "CANONICAL_DURABLE_STATE",
+      durable_stores: [
+        "ROADMAP_TASKS.json",
+        "worker-jobs/",
+        "scheduler-events/",
+        "waiting-tasks / discord-human-gates",
+      ],
+      historical_probes_are_not_authority: true,
+      stale_probe_cannot_override_current: true,
+    },
+    self_model: {
+      RICK_IS_THE_PERSISTENT_CONTROLLER: "YES",
+      RICK_IS_ONLY_A_PLANNER: "NO",
+      CURSOR_IS_REPLACEABLE_WORKER: "YES",
+      MICHAEL_IS_CURSOR_BRIDGE: "NO",
+      MICHAEL_IS_DEBUG_LOOP: "NO",
+      PENDING_GATE_BLOCKS_ONLY_DEPENDENT_TASK: "YES",
+      INDEPENDENT_SAFE_WORK_CONTINUES: "YES",
+      ORDINARY_BOUNDED_DEVELOPMENT_CAN_AUTORUN: "YES",
+      PROTECTED_ACTIONS_REQUIRE_HUMAN_APPROVAL: "YES",
+      CURSOR_REMOVAL_MUST_NOT_REMOVE_RICK_BRAIN: "YES",
+      PENDING_GATE_COUNT: pendingGateCount,
+      READY_INDEPENDENT_COUNT: readyCount,
+      GLOBAL_BLOCK_FROM_SINGLE_PENDING_GATE: "NO",
+    },
     controller: {
       state: active ? "RUNNING_WORK" : waiting.length ? "WAITING_HUMAN" : "IDLE",
       uptime_note: "process-local; durable state in ROADMAP_TASKS + worker-jobs",

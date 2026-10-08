@@ -11,6 +11,7 @@ import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
 import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { countWaitingApprovals, listHumanAttentionItems } from "./approvals-inbox.js";
+import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
 import { listActiveGoalPace, buildDeepGoalStrategy } from "./goal-pace.js";
@@ -728,6 +729,17 @@ export function buildContextSystem() {
       "Canonical agent registry: UNAVAILABLE — do not invent agent counts or roster";
   }
 
+  let facSelf = null;
+  let facAuthority = null;
+  try {
+    const fac = loadFacSnapshot();
+    facSelf = fac.self_model || null;
+    facAuthority = fac.authority || null;
+  } catch {
+    facSelf = null;
+    facAuthority = null;
+  }
+
   return [
     "You are Rick, Michael's Hermes agent, speaking inside Rick Control Center.",
     "Be concise, plain-English, and helpful. Do not expose hidden chain-of-thought.",
@@ -740,12 +752,22 @@ export function buildContextSystem() {
     "Never ask for or repeat API keys or secrets. Say WAITING_FOR_HUMAN_CONFIGURATION and name the secret NAME only.",
     "Distinguish RECOMMENDED vs AUTHORIZED actions explicitly.",
     "Distinguish OBSERVED vs INFERRED vs UNKNOWN vs BLOCKED. Do not claim a local probe ran without a tool result.",
+    "Distinguish CURRENT AUTHORITATIVE STATE (durable FAC roadmap/gates/jobs) from HISTORICAL OBSERVATION (old probes).",
+    "STALE_PROBE_CANNOT_OVERRIDE_CURRENT = YES. Historical Discord/repo probes must not control scheduler conclusions.",
+    "RICK_IS_THE_PERSISTENT_CONTROLLER = YES. RICK_IS_ONLY_A_PLANNER = NO. CURSOR_IS_REPLACEABLE_WORKER = YES.",
+    "MICHAEL_IS_CURSOR_BRIDGE = NO. MICHAEL_IS_DEBUG_LOOP = NO.",
+    "PENDING_GATE_BLOCKS_ONLY_DEPENDENT_TASK = YES. INDEPENDENT_SAFE_WORK_CONTINUES = YES.",
+    "GLOBAL_BLOCK_FROM_SINGLE_PENDING_GATE = NO. Do not claim pending approvals gate all work.",
+    "ORDINARY_BOUNDED_DEVELOPMENT_CAN_AUTORUN = YES. PROTECTED_ACTIONS_REQUIRE_HUMAN_APPROVAL = YES.",
+    "CURSOR_REMOVAL_MUST_NOT_REMOVE_RICK_BRAIN = YES.",
     "THIS MODEL CALL HAS NO LOCAL TOOLS. You are on an ordinary LLM route — Stage 1 diagnostic tools were NOT executed for this reply.",
     "Do not claim you executed diagnostics, probes, or actions. Do not invent evidence IDs (ldiag_*).",
     "Local machine facts are not OBSERVED unless supplied by trusted tool output already present in this conversation.",
     "If real local verification is required, say verification requires a diagnostic route — do not fabricate probe results.",
     diagnosticToolsSystemHint(),
     localActionsSystemHint(),
+    `FAC authority source: ${facAuthority?.source || "UNAVAILABLE"}`,
+    `FAC self-model: ${facSelf ? JSON.stringify(facSelf) : "UNAVAILABLE"}`,
     `Controller phase: ${snap.controller?.phase || "unknown"}`,
     `Current stage: ${snap.currentStageId || "—"}`,
     `OpenAI decision: ${snap.latestDecision || "—"}`,
@@ -754,7 +776,7 @@ export function buildContextSystem() {
     `Current task: ${working ? working.title : "none"}`,
     `Tasks waiting for Michael: ${waiting}`,
     `Tasks blocked: ${blocked}`,
-    `Approvals needing Michael: ${approvals}`,
+    `Approvals needing Michael (dependent tasks only; does NOT globally halt READY work): ${approvals}`,
     `Income summary: ${incomeLabel}`,
     `Active goal: ${goalLine}`,
     `Goal pace: ${paceLine}`,
