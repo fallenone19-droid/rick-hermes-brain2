@@ -25,6 +25,8 @@ import {
 import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapter";
 import { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
 import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-adapter";
+import { createClaudeCodeWorkerAdapter } from "./adapters/claude-code-worker-adapter";
+import { createOllamaCloudWorkerAdapter } from "./adapters/ollama-cloud-worker-adapter";
 import { resolveWorkerResultsDir } from "./hermes-fac-paths";
 import {
   createWorkerJob,
@@ -34,6 +36,12 @@ import {
   updateWorkerJob,
 } from "./worker-job-store";
 import { globalSafetyStop, WORKER_ORCHESTRATOR_WALLS } from "./walls";
+import {
+  classifyFallbackReason,
+  isProviderFallbackError,
+  resolveCodingProviderOrder,
+} from "./provider-chain";
+import { appendWorkerRunLog } from "./run-log";
 import type { RoadmapTask, WorkerJobState } from "./types";
 
 export type SchedulerTickOutcome = {
@@ -102,13 +110,21 @@ export function ensureDefaultAdapters(opts?: {
     defaultsRegistered = true;
     return;
   }
-  if (allowLocalProcess && !getWorkerAdapter("local-process")) {
-    registerWorkerAdapter(createLocalProcessWorkerAdapter());
-  }
+  // Coding fallback chain (config order). Cursor → Claude → Ollama by default.
   if (!getWorkerAdapter("cursor-cloud")) {
     registerWorkerAdapter(
       createCursorCloudWorkerAdapter({ enabled: opts?.cursorEnabled !== false }),
     );
+  }
+  if (!getWorkerAdapter("claude-code")) {
+    registerWorkerAdapter(createClaudeCodeWorkerAdapter());
+  }
+  if (!getWorkerAdapter("ollama-cloud")) {
+    registerWorkerAdapter(createOllamaCloudWorkerAdapter());
+  }
+  // local-process is opt-in stub (RICK_LOCAL_PROCESS_WORKER_ENABLED=1) or tests.
+  if (allowLocalProcess && !getWorkerAdapter("local-process")) {
+    registerWorkerAdapter(createLocalProcessWorkerAdapter());
   }
   if (allowMock && !getWorkerAdapter("local-mock")) {
     registerWorkerAdapter(createLocalMockWorkerAdapter());
@@ -272,14 +288,66 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     ? ["local-mock"]
     : opts?.preferLocalProcess
       ? ["local-process"]
-      : ["local-process", "cursor-cloud", "local-mock"];
-  const adapter = await selectCompatibleAdapter(launchReq, preferred);
+      : resolveCodingProviderOrder();
+  // Skip providers already tried for this task with infra/launch fallback.
+  const exhaustedProviders = new Set(
+    priorForTask
+      .filter((j) => {
+        const et = String(
+          (j.failure_metadata as { error_type?: string } | null)?.error_type ||
+            "",
+        );
+        return (
+          (j.state === "FAILED_RETRYABLE" || j.state === "FAILED_TERMINAL") &&
+          isProviderFallbackError(et)
+        );
+      })
+      .map((j) => j.worker_adapter),
+  );
+  const preferredFiltered = preferred.filter(
+    (id) => !exhaustedProviders.has(id),
+  );
+  const adapter = await selectCompatibleAdapter(
+    launchReq,
+    preferredFiltered.length ? preferredFiltered : preferred,
+  );
   if (!adapter) {
     await appendSchedulerEvent({
       event_kind: "NO_COMPATIBLE_WORKER_AVAILABLE",
       task_id: selected.task_id,
-      detail: "no adapter canHandle — Rick brain retained",
+      detail:
+        exhaustedProviders.size > 0
+          ? `all providers exhausted after fallback: ${[...exhaustedProviders].join(",")}`
+          : "no adapter canHandle — Rick brain retained",
     });
+    if (exhaustedProviders.size > 0) {
+      try {
+        const { createDiscordNotifier } = await import(
+          "@/lib/rick-dev-orchestrator/discord-notifier"
+        );
+        await createDiscordNotifier().send(
+          `[Rick] ALL_PROVIDERS_EXHAUSTED task=${selected.task_id} ` +
+            `tried=${[...exhaustedProviders].join(",")}. Launches stopped for this task. ` +
+            `Check /workers. Walls: BOG CLOSED, Decision D NOT_AUTHORIZED.`,
+        );
+      } catch {
+        /* non-fatal */
+      }
+      await appendWorkerRunLog({
+        task_id: selected.task_id,
+        roadmap_item: selected.roadmap_item,
+        worker_job_id: null,
+        provider: "none",
+        adapter_id: "none",
+        started_at: new Date().toISOString(),
+        finished_at: new Date().toISOString(),
+        duration_ms: 0,
+        outcome: "ESCALATED",
+        fallback_reason: "ALL_PROVIDERS_EXHAUSTED",
+        error_type: "ALL_PROVIDERS_EXHAUSTED",
+        summary: "all coding providers exhausted",
+      });
+    }
     return {
       ok: true,
       liveness_enforced: "YES",
@@ -289,7 +357,10 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       launched_job_id: null,
       ingested_jobs: ingested,
       next_action: "NO_COMPATIBLE_WORKER",
-      detail: "NO_COMPATIBLE_WORKER_AVAILABLE",
+      detail:
+        exhaustedProviders.size > 0
+          ? "ALL_PROVIDERS_EXHAUSTED"
+          : "NO_COMPATIBLE_WORKER_AVAILABLE",
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
   }
@@ -402,28 +473,52 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       job.worker_job_id,
     ),
   });
+  const launchStarted = Date.now();
   if (!launched.ok) {
-    const failState: WorkerJobState =
-      launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
-      launched.error_type === "LIVE_LAUNCH_DISABLED"
+    const fallbackEligible = isProviderFallbackError(launched.error_type);
+    const failState: WorkerJobState = fallbackEligible
+      ? "FAILED_RETRYABLE"
+      : launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE"
         ? "FAILED_TERMINAL"
         : "FAILED_RETRYABLE";
+    const fallbackReason = fallbackEligible
+      ? classifyFallbackReason(launched.error_type)
+      : null;
     await updateWorkerJob(job.worker_job_id, {
       state: failState,
       failure_metadata: {
         error_type: launched.error_type,
         error_message: launched.error_message,
+        fallback_reason: fallbackReason,
+        fallback_eligible: fallbackEligible,
       },
     });
     await appendSchedulerEvent({
       event_kind: "WORKER_RETRYABLE_FAILURE",
       task_id: selected.task_id,
       worker_job_id: job.worker_job_id,
-      detail: `launch failed: ${launched.error_type || "unknown"}`,
+      detail: fallbackEligible
+        ? `launch failed (fallback ${fallbackReason}): ${launched.error_type || "unknown"}`
+        : `launch failed: ${launched.error_type || "unknown"}`,
       payload: {
         error_type: launched.error_type,
         error_message: launched.error_message,
+        fallback_reason: fallbackReason,
       },
+    });
+    await appendWorkerRunLog({
+      task_id: selected.task_id,
+      roadmap_item: selected.roadmap_item,
+      worker_job_id: job.worker_job_id,
+      provider: adapter.provider,
+      adapter_id: adapter.id,
+      started_at: new Date(launchStarted).toISOString(),
+      finished_at: new Date().toISOString(),
+      duration_ms: Date.now() - launchStarted,
+      outcome: fallbackEligible ? "FALLBACK" : "LAUNCH_FAILED",
+      fallback_reason: fallbackReason,
+      error_type: launched.error_type,
+      summary: launched.error_message || launched.error_type || "launch failed",
     });
     // Release claim so alternate adapter / retry can proceed.
     await transitionTask(selected.task_id, "READY", {
@@ -438,19 +533,18 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       selected_task_id: selected.task_id,
       launched_job_id: job.worker_job_id,
       ingested_jobs: ingested,
-      next_action:
-        launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
-        launched.error_type === "LIVE_LAUNCH_DISABLED"
-          ? "NO_COMPATIBLE_WORKER"
-          : "RECONCILED",
-      detail: launched.error_type || "launch failed",
+      next_action: fallbackEligible ? "RECONCILED" : "NO_COMPATIBLE_WORKER",
+      detail: fallbackEligible
+        ? `FALLBACK_NEXT provider=${adapter.id} reason=${fallbackReason}`
+        : launched.error_type || "launch failed",
       walls: WORKER_ORCHESTRATOR_WALLS,
     };
   }
 
+  const startedAtIso = new Date().toISOString();
   await updateWorkerJob(job.worker_job_id, {
     state: "RUNNING",
-    started_at: new Date().toISOString(),
+    started_at: startedAtIso,
     worker_agent_id: launched.worker_agent_id,
     provider_run_id: launched.provider_run_id,
   });
@@ -458,7 +552,32 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     active_worker_job_id: job.worker_job_id,
   });
 
-  // Mock adapters complete synchronously on next observe — ingest immediately for auto-chain.
+  await appendWorkerRunLog({
+    task_id: selected.task_id,
+    roadmap_item: selected.roadmap_item,
+    worker_job_id: job.worker_job_id,
+    provider: adapter.provider,
+    adapter_id: adapter.id,
+    started_at: startedAtIso,
+    finished_at: null,
+    duration_ms: null,
+    outcome: "LAUNCHED",
+    fallback_reason: exhaustedProviders.size
+      ? classifyFallbackReason(
+          String(
+            (
+              priorForTask.find((j) =>
+                exhaustedProviders.has(j.worker_adapter),
+              )?.failure_metadata as { error_type?: string } | null
+            )?.error_type || "LAUNCH_FAILURE",
+          ),
+        )
+      : null,
+    error_type: null,
+    summary: `launched via ${adapter.id}`,
+  });
+
+  // Mock / sync-terminal adapters complete on next observe — ingest for auto-chain.
   const obs = await adapter.observe({
     ...job,
     state: "RUNNING",
@@ -471,6 +590,22 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
       observe: obs,
     });
     ingested.push(job.worker_job_id);
+    await appendWorkerRunLog({
+      task_id: selected.task_id,
+      roadmap_item: selected.roadmap_item,
+      worker_job_id: job.worker_job_id,
+      provider: adapter.provider,
+      adapter_id: adapter.id,
+      started_at: startedAtIso,
+      finished_at: new Date().toISOString(),
+      duration_ms: Date.now() - launchStarted,
+      outcome: obs.succeeded ? "SUCCEEDED" : "FAILED",
+      fallback_reason: null,
+      error_type: obs.error_type,
+      summary: obs.succeeded
+        ? `succeeded via ${adapter.id}`
+        : obs.error_message || `failed via ${adapter.id}`,
+    });
   }
 
   return {

@@ -127,9 +127,13 @@ function eventFileName(eventId: string): string {
 function dedupeKey(opts: {
   wake_reason: WakeReason;
   gate_id: string | null;
+  task_id?: string | null;
 }): string {
+  // WORKER_FINISHED must key on task_id — multiple jobs share gate_id=null.
   return createHash("sha256")
-    .update(`${opts.wake_reason}|${opts.gate_id || ""}`)
+    .update(
+      `${opts.wake_reason}|${opts.gate_id || ""}|${opts.task_id || ""}`,
+    )
     .digest("hex")
     .slice(0, 24);
 }
@@ -188,15 +192,18 @@ export async function enqueueControllerWake(opts: {
   }
 
   const dirs = listWakeInboxDirs();
-  // Dedupe: if any inbox already has unprocessed same reason+gate, return it
+  // Dedupe: same reason+gate (+task for WORKER_FINISHED) while unprocessed.
   for (const dir of dirs) {
     for (const fp of await listJsonFiles(dir)) {
       const existing = await readEvent(fp);
       if (!existing) continue;
-      if (
-        existing.wake_reason === opts.wake_reason &&
-        (existing.gate_id || null) === (opts.gate_id || null)
-      ) {
+      const sameReason = existing.wake_reason === opts.wake_reason;
+      const sameGate =
+        (existing.gate_id || null) === (opts.gate_id || null);
+      const sameTask =
+        opts.wake_reason !== "WORKER_FINISHED" ||
+        (existing.task_id || null) === (opts.task_id || null);
+      if (sameReason && sameGate && sameTask) {
         return {
           ok: true,
           event: existing,
@@ -234,6 +241,7 @@ export async function enqueueControllerWake(opts: {
   void dedupeKey({
     wake_reason: event.wake_reason,
     gate_id: event.gate_id,
+    task_id: event.task_id,
   });
 
   let primaryPath = "";

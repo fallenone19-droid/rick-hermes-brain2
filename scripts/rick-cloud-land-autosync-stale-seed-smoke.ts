@@ -22,7 +22,7 @@ import {
   markGateStale,
   attachDiscordMessageId,
 } from "../src/lib/rick-discord-human-gate/gate-store";
-import { seedRoadmapSelectionTasks } from "../src/lib/rick-worker-orchestrator/seed-roadmap-tasks";
+import { seedSelectionOnlyProofTasks } from "../src/lib/rick-worker-orchestrator/seed-roadmap-tasks";
 import { tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
 import {
   createRoadmapTask,
@@ -191,7 +191,7 @@ async function main(): Promise<void> {
 
   // --- seed + selectOnly ---
   process.env.RICK_ROADMAP_TASKS_PATH = path.join(root, "ROADMAP_SEED.json");
-  const seed = await seedRoadmapSelectionTasks();
+  const seed = await seedSelectionOnlyProofTasks();
   assert.equal(seed.seeded.length, 3);
   assert.equal(seed.seeded[0]!.state, "READY");
   assert.equal(seed.seeded[1]!.state, "BLOCKED_DEPENDENCY");
@@ -205,7 +205,7 @@ async function main(): Promise<void> {
   assert.equal(tick.next_action, "SELECTED_ONLY");
   assert.equal(tick.selected_task_id, seed.ready_root_task_id);
   assert.equal(tick.launched_job_id, null);
-  console.log("PASS seedRoadmapSelectionTasks + selectOnly (no Cursor launch)");
+  console.log("PASS seedSelectionOnlyProofTasks + selectOnly (smoke-only; live wake launches workers)");
 
   console.log("\nALL CLOUD_LAND_AUTOSYNC_STALE_SEED SMOKES PASS");
   console.log("HOURLY_UNATTENDED_POLLING=OFF");

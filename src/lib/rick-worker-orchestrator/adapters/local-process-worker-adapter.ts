@@ -122,11 +122,13 @@ export function createLocalProcessWorkerAdapter(opts?: {
     canHandle(req: LaunchRequest) {
       if (!enabled) return false;
       if (process.env.RICK_LOCAL_PROCESS_WORKER_ENABLED === "0") return false;
+      // Production order excludes local-process unless ENABLED=1
+      // (see resolveCodingProviderOrder). canHandle stays true for
+      // preferLocalProcess tests that register only this adapter.
       const node = resolveNodeExecutable();
       if (!node.resolved_path) return false;
       const script = codingWorkerScript();
       if (!fs.existsSync(script)) return false;
-      // Prefer when request already binds a job id (scheduler path) or always.
       void req;
       return true;
     },
@@ -271,7 +273,9 @@ export function createLocalProcessWorkerAdapter(opts?: {
       };
       await saveLaunchRecord(record);
 
-      // Best-effort exit capture without blocking observe across restarts.
+      // Best-effort exit capture + WORKER_FINISHED wake (no hourly polling).
+      // Parent park-continue often exits before the worker finishes; without this
+      // trigger, ingest waits for a manual wake (observed ~21m gap on seed task 2).
       child.on("exit", (code) => {
         void (async () => {
           const cur = await loadLaunchRecord(providerRunId);
@@ -287,6 +291,25 @@ export function createLocalProcessWorkerAdapter(opts?: {
             cur.RESULT_STATUS = "FAILED";
           }
           await saveLaunchRecord(cur);
+          try {
+            const { enqueueControllerWake } = await import(
+              "@/lib/rick-discord-human-gate/wake-inbox"
+            );
+            const { triggerControllerWakeOnce } = await import(
+              "../trigger-wake-once"
+            );
+            await enqueueControllerWake({
+              wake_reason: "WORKER_FINISHED",
+              task_id: req.task.task_id,
+              source: "worker_orchestrator",
+            });
+            await triggerControllerWakeOnce({
+              wake_reason: "WORKER_FINISHED",
+              task_id: req.task.task_id,
+            });
+          } catch {
+            /* non-fatal — durable launch record remains for next reconcile */
+          }
         })();
       });
 

@@ -17,7 +17,25 @@ export {
   resetMockWorkerStore,
 } from "./adapters/local-mock-worker-adapter";
 export { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
+export { createClaudeCodeWorkerAdapter } from "./adapters/claude-code-worker-adapter";
+export { createOllamaCloudWorkerAdapter } from "./adapters/ollama-cloud-worker-adapter";
 export {
   collectNodeRuntimeEvidence,
   resolveNodeExecutable,
 } from "./resolve-node-runtime";
+export {
+  resolveCodingProviderOrder,
+  DEFAULT_CODING_PROVIDER_ORDER,
+  isProviderFallbackError,
+  classifyFallbackReason,
+  CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+} from "./provider-chain";
+export {
+  appendWorkerRunLog,
+  listWorkerRunLogs,
+  getWorkerRunCounter,
+} from "./run-log";
+export {
+  triggerControllerWakeOnce,
+  resolveWakeOnceScript,
+} from "./trigger-wake-once";

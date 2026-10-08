@@ -1,21 +1,22 @@
 #!/usr/bin/env npx tsx
 /**
- * Seed 1–3 dependency-ordered roadmap tasks into ROADMAP_TASKS.json,
- * then prove selectOnly scheduler tick picks the READY root (no Cursor launch).
+ * SMOKE ONLY: seed the legacy 3-task selectOnly chain and prove
+ * tickWorkerOrchestratorScheduler({ selectOnly: true }) picks READY root
+ * with no worker launch.
  *
- * Run from the canonical Linux git repo only:
- *   /home/omni/rick-hermes-brain2
- * Never use Desktop (/mnt/c/.../OneDrive/Desktop/rick-hermes-brain) as REPO —
- * that path is DESTINATION_ONLY (no .git). On Windows prefer:
- *   powershell -ExecutionPolicy Bypass -File .\scripts\rick-seed-roadmap-selection.ps1
+ * IMPORTANT (docs correction vs PR435):
+ * - selectOnly is for THIS smoke / selection proof ONLY.
+ * - The live controller wake path calls tickWorkerOrchestratorScheduler({})
+ *   WITHOUT selectOnly and WILL launch a coding worker (Cursor→Claude→Ollama).
+ * - Do not expect production wakes to stay selection-only.
  *
- * Usage:
- *   npx tsx scripts/rick-seed-roadmap-selection-tasks.ts
- *   RICK_ROADMAP_TASKS_PATH=... npx tsx scripts/rick-seed-roadmap-selection-tasks.ts
+ * Real coding-proof seeds: seedCodingWorkerProofTasks() (2 tasks).
+ *
+ * Run from the canonical Linux git repo only (never Desktop destination).
  */
 import {
-  seedRoadmapSelectionTasks,
-  SEED_ROADMAP_SLICE,
+  seedSelectionOnlyProofTasks,
+  SELECTION_ONLY_SEED_SLICE,
 } from "../src/lib/rick-worker-orchestrator/seed-roadmap-tasks";
 import { tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
 import { resolveRoadmapTasksPath } from "../src/lib/rick-worker-orchestrator/hermes-fac-paths";
@@ -26,7 +27,7 @@ async function main(): Promise<void> {
   delete process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED;
   process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "";
 
-  const seed = await seedRoadmapSelectionTasks();
+  const seed = await seedSelectionOnlyProofTasks();
   const path = resolveRoadmapTasksPath();
   const ledger = await loadTaskLedger();
   const runnable = selectRunnableTasks(ledger.tasks);
@@ -45,7 +46,8 @@ async function main(): Promise<void> {
 
   const out = {
     ok,
-    SEED_ROADMAP_SLICE,
+    SEED_ROADMAP_SLICE: SELECTION_ONLY_SEED_SLICE,
+    NOTE: "selectOnly is smoke-only; live wake launches coding workers",
     RICK_ROADMAP_TASKS_PATH: path,
     ready_root_task_id: seed.ready_root_task_id,
     seeded_task_ids: seed.seeded.map((t) => t.task_id),
