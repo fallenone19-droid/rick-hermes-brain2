@@ -4,6 +4,7 @@ export * from "./discord-live-activate";
 export * from "./path-compare";
 export * from "./ps51-compat";
 export * from "./anti-stale-core";
+export * from "./desktop-not-git";
 export * from "./bootstrap-runtime-repair";
 export * from "./repo-detection-repair";
 export * from "./wsl-transport-repair";

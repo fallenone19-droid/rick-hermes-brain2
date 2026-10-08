@@ -78,6 +78,23 @@ $StagingRoot = $env:RICK_SYNC_STAGING
 $CanonicalCommit = $env:RICK_CANONICAL_COMMIT
 $CanonicalRepo = $env:RICK_CANONICAL_LINUX_REPO
 if (-not $CanonicalRepo) { $CanonicalRepo = "/home/omni/rick-hermes-brain2" }
+$assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+if (Test-Path -LiteralPath $assertDesktopGit) {
+  . $assertDesktopGit
+  try {
+    Assert-RickNotDesktopGitRepo -Path $CanonicalRepo
+  } catch {
+    Write-RickBlocked -Reason "DESKTOP_PATH_NOT_GIT_REPO" -Detail ("RICK_CANONICAL_LINUX_REPO must not be Desktop runtime: " + $CanonicalRepo)
+  }
+} else {
+  $deskProbe = $CanonicalRepo.Trim().ToLowerInvariant() -replace '\\', '/'
+  if (
+    $deskProbe -eq '/mnt/c/users/falle/onedrive/desktop/rick-hermes-brain' -or
+    $deskProbe -match 'onedrive/desktop/rick-hermes-brain'
+  ) {
+    Write-RickBlocked -Reason "DESKTOP_PATH_NOT_GIT_REPO" -Detail ("RICK_CANONICAL_LINUX_REPO must not be Desktop runtime: " + $CanonicalRepo)
+  }
+}
 
 if (-not $StagingRoot -or -not $CanonicalCommit) {
   $boot = Join-Path $env:LOCALAPPDATA "Rick\rick-canonical-sync.ps1"
@@ -1128,6 +1145,108 @@ try {
     -SourceCommit $CanonicalCommit | Out-Null
 } catch {
   Write-RickBlocked -Reason "WSL_CANONICAL_CC_COPY_FAILED" -Detail "$_"
+}
+
+# ---------------------------------------------------------------------------
+# Refresh installed Electron control-center-payload (if present) so even an
+# older desktop shell deploys the synced Control Center, not a stale bundle.
+# ---------------------------------------------------------------------------
+function Sync-InstalledElectronControlCenterPayload {
+  param(
+    [string]$SourceRoot,
+    [string]$SourceCommit,
+    [string]$DesktopAppVersion = "2.4.0"
+  )
+  $srcCc = Join-Path $SourceRoot "control-center"
+  if (-not (Test-Path -LiteralPath (Join-Path $srcCc "server.js"))) {
+    Write-Host "==> Installed Electron payload refresh SKIP (staging control-center missing)"
+    return $false
+  }
+  $candidates = @(
+    (Join-Path $env:LOCALAPPDATA "Programs\Rick Control Center\resources\control-center-payload"),
+    (Join-Path $env:LOCALAPPDATA "Programs\rick-control-center\resources\control-center-payload")
+  )
+  $updated = 0
+  foreach ($dest in $candidates) {
+    $parent = Split-Path -Parent $dest
+    if (-not (Test-Path -LiteralPath $parent)) { continue }
+    Write-Host "==> Refreshing installed Electron Control Center payload -> $dest"
+    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    foreach ($name in @("server.js", "package.json", "README.md", "SECURITY.md", ".gitignore")) {
+      $from = Join-Path $srcCc $name
+      if (Test-Path -LiteralPath $from) {
+        Copy-Item -LiteralPath $from -Destination (Join-Path $dest $name) -Force
+      }
+    }
+    foreach ($d in @("lib", "public", "migrations")) {
+      $from = Join-Path $srcCc $d
+      $to = Join-Path $dest $d
+      if (Test-Path -LiteralPath $from) {
+        if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+        Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+      }
+    }
+    foreach ($ban in @("data", "test", "tests", "node_modules", "logs", "coverage", "dist")) {
+      $p = Join-Path $dest $ban
+      if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    # Manifest identity for Electron planRuntimeUpdate / deploy
+    $fileList = @(
+      Get-ChildItem -LiteralPath $dest -Recurse -File |
+        ForEach-Object {
+          $_.FullName.Substring($dest.Length).TrimStart('\', '/').Replace('\', '/')
+        } |
+        Where-Object { $_ -ne "CONTROL_CENTER_PAYLOAD_MANIFEST.json" } |
+        Sort-Object
+    )
+    $ms = New-Object System.IO.MemoryStream
+    foreach ($rel in $fileList) {
+      $bytesName = [System.Text.Encoding]::UTF8.GetBytes([string]$rel)
+      $ms.Write($bytesName, 0, $bytesName.Length)
+      $ms.WriteByte(0)
+      $content = [System.IO.File]::ReadAllBytes((Join-Path $dest ([string]$rel).Replace('/', '\')))
+      if ($content.Length -gt 0) { $ms.Write($content, 0, $content.Length) }
+      $ms.WriteByte(0)
+    }
+    $ms.Position = 0
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $hashBytes = $sha.ComputeHash($ms)
+    $ms.Dispose()
+    $sha.Dispose()
+    $hashHex = ([System.BitConverter]::ToString($hashBytes)).Replace("-", "").ToLowerInvariant()
+    $manifest = [ordered]@{
+      schemaVersion = 1
+      DESKTOP_APP_VERSION = $DesktopAppVersion
+      CONTROL_CENTER_SOURCE_COMMIT = $SourceCommit
+      CONTROL_CENTER_PAYLOAD_HASH = $hashHex
+      PACKAGED_CONTROL_CENTER_PAYLOAD = "resources/control-center-payload"
+      deploySource = "installed_electron_payload_sync"
+      packagedAt = (Get-Date).ToUniversalTime().ToString("o")
+      fileCount = $fileList.Count
+      files = @($fileList)
+      GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE = $false
+      UNKNOWN_SOURCE_COMMIT_ALLOWED = $false
+    }
+    $manifestPath = Join-Path $dest "CONTROL_CENTER_PAYLOAD_MANIFEST.json"
+    ($manifest | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    Write-Host "    ELECTRON_PAYLOAD_SYNC = PASS"
+    Write-Host "    CONTROL_CENTER_SOURCE_COMMIT = $SourceCommit"
+    Write-Host "    CONTROL_CENTER_PAYLOAD_HASH = $hashHex"
+    $updated++
+  }
+  if ($updated -eq 0) {
+    Write-Host "==> Installed Electron payload refresh SKIP (no install under LocalAppData\Programs)"
+  }
+  return ($updated -gt 0)
+}
+
+try {
+  Sync-InstalledElectronControlCenterPayload `
+    -SourceRoot $Root `
+    -SourceCommit $CanonicalCommit `
+    -DesktopAppVersion "2.4.0" | Out-Null
+} catch {
+  Write-RickBlocked -Reason "ELECTRON_PAYLOAD_SYNC_FAILED" -Detail "$_"
 }
 
 # ---------------------------------------------------------------------------

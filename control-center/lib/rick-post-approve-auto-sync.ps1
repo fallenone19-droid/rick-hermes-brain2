@@ -32,6 +32,23 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+if (-not (Test-Path -LiteralPath $assertDesktopGit)) {
+  $assertDesktopGit = Join-Path (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) "scripts") "rick-assert-not-desktop-git-repo.ps1"
+}
+if (Test-Path -LiteralPath $assertDesktopGit) {
+  . $assertDesktopGit
+  Assert-RickNotDesktopGitRepo -Path $CanonicalLinuxRepo
+} else {
+  $deskProbe = $CanonicalLinuxRepo.Trim().ToLowerInvariant() -replace '\\', '/'
+  if (
+    $deskProbe -eq '/mnt/c/users/falle/onedrive/desktop/rick-hermes-brain' -or
+    $deskProbe -match 'onedrive/desktop/rick-hermes-brain'
+  ) {
+    throw "DESKTOP_PATH_NOT_GIT_REPO path=$CanonicalLinuxRepo"
+  }
+}
+
 Write-Output "RICK_POST_APPROVE_AUTO_SYNC_V1=YES"
 Write-Output "POST_APPROVE_AUTO_SYNC=START"
 Write-Output "NO_HOST_OVERLAY=YES"

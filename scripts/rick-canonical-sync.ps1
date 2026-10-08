@@ -157,6 +157,25 @@ if (-not $LinuxRepo -or $LinuxRepo -match '\\\\wsl\$') {
   Write-RickBlocked -Reason "INVALID_CANONICAL_REPO" -Detail "Configure RICK_CANONICAL_LINUX_REPO to a Linux path (e.g. /home/omni/rick-hermes-brain2), not a \\\\wsl`$ UNC path."
 }
 
+# Desktop /mnt/c Desktop is DESTINATION_ONLY - never treat as canonical git repo.
+$assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+if (Test-Path -LiteralPath $assertDesktopGit) {
+  . $assertDesktopGit
+  try {
+    Assert-RickNotDesktopGitRepo -Path $LinuxRepo
+  } catch {
+    Write-RickBlocked -Reason "DESKTOP_PATH_NOT_GIT_REPO" -Detail ("canonicalLinuxRepo must not be Desktop runtime: " + $LinuxRepo)
+  }
+} else {
+  $deskProbe = $LinuxRepo.Trim().ToLowerInvariant() -replace '\\', '/'
+  if (
+    $deskProbe -eq '/mnt/c/users/falle/onedrive/desktop/rick-hermes-brain' -or
+    $deskProbe -match 'onedrive/desktop/rick-hermes-brain'
+  ) {
+    Write-RickBlocked -Reason "DESKTOP_PATH_NOT_GIT_REPO" -Detail ("canonicalLinuxRepo must not be Desktop runtime: " + $LinuxRepo)
+  }
+}
+
 # ---------------------------------------------------------------------------
 # Phased verification via DIRECT wsl -e <exe> <args> (no bash -lc).
 # ---------------------------------------------------------------------------

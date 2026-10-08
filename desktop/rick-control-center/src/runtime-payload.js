@@ -39,9 +39,30 @@ const MODERN_MARKERS = [
   { id: "system", file: "lib/nav.js", needle: 'href: "/system", label: "Overview"' },
   { id: "sync", file: "lib/nav.js", needle: 'href: "/system/sync", label: "Sync & Repair"' },
   { id: "multi_ai", file: "lib/nav.js", needle: 'href: "/multi-ai"' },
+  { id: "roadmap", file: "lib/nav.js", needle: 'href: "/roadmap", label: "Roadmap"' },
+  { id: "controller", file: "lib/nav.js", needle: 'href: "/controller", label: "Controller"' },
+  { id: "workers", file: "lib/nav.js", needle: 'href: "/workers", label: "Workers"' },
   { id: "modern_home", file: "lib/modern-home.js", needle: "renderModernHome" },
   { id: "server_entry", file: "server.js", needle: "rick-control-center" },
 ];
+
+const DEFAULT_WINDOWS_DESKTOP_RUNTIME =
+  "C:\\Users\\falle\\OneDrive\\Desktop\\rick-hermes-brain";
+
+const SYNC_DEPLOY_SOURCES = new Set([
+  "canonical_sync_staging",
+  "windows_desktop_sync",
+  "installed_electron_payload_sync",
+]);
+
+function defaultWindowsDesktopControlCenter(opts = {}) {
+  if (opts.desktopControlCenterRoot) return opts.desktopControlCenterRoot;
+  const root =
+    opts.windowsRuntime ||
+    process.env.RICK_WINDOWS_RUNTIME ||
+    DEFAULT_WINDOWS_DESKTOP_RUNTIME;
+  return path.join(root, "control-center");
+}
 
 function packagedPayloadRoot(opts = {}) {
   if (opts.payloadRoot) return opts.payloadRoot;
@@ -69,6 +90,19 @@ function listFiles(root, rel = "", out = []) {
   return out;
 }
 
+function isAppPayloadRel(rel) {
+  const f = String(rel || "").replace(/\\/g, "/");
+  if (!f || f === MANIFEST_NAME || f === DEPLOYED_MANIFEST_NAME) return false;
+  if (f === "data" || f.startsWith("data/")) return false;
+  if (f === "node_modules" || f.startsWith("node_modules/")) return false;
+  if (f === "logs" || f.startsWith("logs/")) return false;
+  if (f === "test" || f.startsWith("test/")) return false;
+  if (f === ".env" || f.startsWith(".env")) return false;
+  if (f.endsWith(".db") || f.endsWith(".db-wal") || f.endsWith(".db-shm")) return false;
+  if (f.endsWith(".sqlite") || f.endsWith(".sqlite3") || f.endsWith(".log")) return false;
+  return true;
+}
+
 function computePayloadHash(root) {
   const files = listFiles(root).filter((f) => f !== MANIFEST_NAME);
   const h = crypto.createHash("sha256");
@@ -79,6 +113,172 @@ function computePayloadHash(root) {
     h.update("\0");
   }
   return h.digest("hex");
+}
+
+/** Hash only application files (safe for Desktop sync trees that contain data/). */
+function computeAppPayloadHash(root) {
+  const files = listFiles(root).filter(isAppPayloadRel).sort();
+  const h = crypto.createHash("sha256");
+  for (const f of files) {
+    h.update(f);
+    h.update("\0");
+    h.update(fs.readFileSync(path.join(root, f)));
+    h.update("\0");
+  }
+  return h.digest("hex");
+}
+
+function readDesktopSyncCommit(desktopCcRoot) {
+  const desktopRoot = path.dirname(desktopCcRoot);
+  const candidates = [
+    path.join(desktopRoot, "RICK_RUNTIME_SYNC_MANIFEST.json"),
+    path.join(desktopCcRoot, DEPLOYED_MANIFEST_NAME),
+    path.join(desktopCcRoot, MANIFEST_NAME),
+  ];
+  for (const p of candidates) {
+    const m = readJsonSafe(p);
+    if (!m) continue;
+    const commit = (
+      m.canonicalCommit ||
+      m.CONTROL_CENTER_SOURCE_COMMIT ||
+      m.commit ||
+      ""
+    )
+      .toString()
+      .trim()
+      .toLowerCase();
+    if (/^[0-9a-f]{7,40}$/.test(commit)) {
+      return { commit, from: p, manifest: m };
+    }
+  }
+  const localApp =
+    process.env.LOCALAPPDATA ||
+    (process.env.USERPROFILE
+      ? path.join(process.env.USERPROFILE, "AppData", "Local")
+      : "");
+  if (localApp) {
+    const stamp = path.join(localApp, "Rick", "RICK_LAST_SYNC_COMMIT.txt");
+    try {
+      const raw = fs.readFileSync(stamp, "utf8").trim().toLowerCase();
+      if (/^[0-9a-f]{40}$/.test(raw)) {
+        return { commit: raw, from: stamp, manifest: null };
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  return { commit: null, from: null, manifest: null };
+}
+
+function isSyncDeploySource(manifest) {
+  if (!manifest) return false;
+  const src = String(manifest.deploySource || "").trim();
+  if (SYNC_DEPLOY_SOURCES.has(src)) return true;
+  return false;
+}
+
+/**
+ * Prefer Windows Desktop synced control-center over Electron bundled payload.
+ * Never regress a sync-deployed WSL runtime back to a stale packaged snapshot.
+ */
+function resolveControlCenterPayloadSource(opts = {}) {
+  const desktopCc = defaultWindowsDesktopControlCenter(opts);
+  const packagedRoot = packagedPayloadRoot(opts);
+  const packagedManifest = readPackagedManifest(packagedRoot);
+  const deployedManifest = opts.deployedManifest || null;
+  const appVersion =
+    opts.appVersion ||
+    packagedManifest?.DESKTOP_APP_VERSION ||
+    walls.APP_VERSION;
+
+  const desktopExists = fs.existsSync(path.join(desktopCc, "server.js"));
+  const desktopModern = desktopExists
+    ? validateModernControlCenterPayload(desktopCc)
+    : { ok: false, MODERN_CONTROL_CENTER_PAYLOAD: "FAIL" };
+
+  if (desktopModern.ok) {
+    const identity = readDesktopSyncCommit(desktopCc);
+    if (identity.commit) {
+      const hash = computeAppPayloadHash(desktopCc);
+      return {
+        ok: true,
+        source: "windows_desktop_sync",
+        payloadRoot: desktopCc,
+        preferKeepDeployed: false,
+        manifest: {
+          schemaVersion: 1,
+          DESKTOP_APP_VERSION: appVersion,
+          CONTROL_CENTER_SOURCE_COMMIT: identity.commit,
+          CONTROL_CENTER_PAYLOAD_HASH: hash,
+          deploySource: "windows_desktop_sync",
+          syncIdentityFrom: identity.from,
+          GIT_CHECKOUT_REQUIRED_FOR_NORMAL_APP_USE: false,
+        },
+        desktopModern,
+        packagedManifest,
+        deployedManifest,
+      };
+    }
+  }
+
+  // Sync already refreshed WSL runtime — do not overwrite with stale packaged.
+  if (
+    deployedManifest &&
+    isSyncDeploySource(deployedManifest) &&
+    deployedManifest.CONTROL_CENTER_SOURCE_COMMIT &&
+    packagedManifest &&
+    packagedManifest.CONTROL_CENTER_SOURCE_COMMIT &&
+    packagedManifest.CONTROL_CENTER_SOURCE_COMMIT.toLowerCase() !==
+      deployedManifest.CONTROL_CENTER_SOURCE_COMMIT.toLowerCase()
+  ) {
+    return {
+      ok: true,
+      source: "keep_sync_deployed",
+      payloadRoot: null,
+      preferKeepDeployed: true,
+      manifest: deployedManifest,
+      reason: "REFUSE_PACKAGED_REGRESSION_OVER_SYNC",
+      desktopModern,
+      packagedManifest,
+      deployedManifest,
+    };
+  }
+
+  if (packagedManifest && fs.existsSync(path.join(packagedRoot, "server.js"))) {
+    const modern = validateModernControlCenterPayload(packagedRoot);
+    if (modern.ok) {
+      return {
+        ok: true,
+        source: "packaged",
+        payloadRoot: packagedRoot,
+        preferKeepDeployed: false,
+        manifest: packagedManifest,
+        desktopModern,
+        packagedManifest,
+        deployedManifest,
+        modern,
+      };
+    }
+    return {
+      ok: false,
+      code: "MODERN_PAYLOAD_INVALID",
+      source: "packaged",
+      payloadRoot: packagedRoot,
+      modern,
+      desktopModern,
+      userMessage:
+        "Packaged Control Center is stale (missing Mission/Roadmap markers). Run sync-hermes.ps1, then relaunch. If still stale, reinstall the desktop app once.",
+    };
+  }
+
+  return {
+    ok: false,
+    code: "NO_VALID_PAYLOAD_SOURCE",
+    desktopModern,
+    packagedManifest,
+    userMessage:
+      "No valid Control Center payload. Run sync-hermes.ps1 from the Desktop runtime folder, then relaunch.",
+  };
 }
 
 function readJsonSafe(p) {
@@ -156,6 +356,15 @@ function shouldPreserveName(name) {
  * Decide whether a deploy is needed.
  */
 function planRuntimeUpdate(opts = {}) {
+  if (opts.preferKeepDeployed) {
+    return {
+      action: "NOOP",
+      reason: opts.reason || "KEEP_SYNC_DEPLOYED",
+      updateNeeded: false,
+      packagedHash: opts.packagedManifest?.CONTROL_CENTER_PAYLOAD_HASH || null,
+      deployedHash: opts.deployedManifest?.CONTROL_CENTER_PAYLOAD_HASH || null,
+    };
+  }
   const packaged = opts.packagedManifest;
   const deployed = opts.deployedManifest;
   if (!packaged || !packaged.CONTROL_CENTER_PAYLOAD_HASH) {
@@ -165,10 +374,30 @@ function planRuntimeUpdate(opts = {}) {
       updateNeeded: false,
     };
   }
+  // Never let a stale Electron bundle overwrite a newer sync-deployed runtime.
+  if (
+    opts.refusePackagedRegression !== false &&
+    deployed &&
+    isSyncDeploySource(deployed) &&
+    packaged.deploySource !== "windows_desktop_sync" &&
+    packaged.CONTROL_CENTER_SOURCE_COMMIT &&
+    deployed.CONTROL_CENTER_SOURCE_COMMIT &&
+    packaged.CONTROL_CENTER_SOURCE_COMMIT.toLowerCase() !==
+      deployed.CONTROL_CENTER_SOURCE_COMMIT.toLowerCase()
+  ) {
+    return {
+      action: "NOOP",
+      reason: "REFUSE_PACKAGED_REGRESSION_OVER_SYNC",
+      updateNeeded: false,
+      packagedHash: packaged.CONTROL_CENTER_PAYLOAD_HASH,
+      deployedHash: deployed.CONTROL_CENTER_PAYLOAD_HASH,
+    };
+  }
   if (
     deployed &&
     deployed.CONTROL_CENTER_PAYLOAD_HASH === packaged.CONTROL_CENTER_PAYLOAD_HASH &&
-    deployed.CONTROL_CENTER_SOURCE_COMMIT === packaged.CONTROL_CENTER_SOURCE_COMMIT
+    String(deployed.CONTROL_CENTER_SOURCE_COMMIT || "").toLowerCase() ===
+      String(packaged.CONTROL_CENTER_SOURCE_COMMIT || "").toLowerCase()
   ) {
     return {
       action: "NOOP",
@@ -515,6 +744,9 @@ function buildWslDeployScript(opts = {}) {
     `grep -q 'href: "/multi-ai"' "$STAGE/lib/nav.js"`,
     `grep -q 'href: "/tasks"' "$STAGE/lib/nav.js"`,
     `grep -q 'href: "/approvals"' "$STAGE/lib/nav.js"`,
+    `grep -q 'href: "/roadmap", label: "Roadmap"' "$STAGE/lib/nav.js"`,
+    `grep -q 'href: "/controller", label: "Controller"' "$STAGE/lib/nav.js"`,
+    `grep -q 'href: "/workers", label: "Workers"' "$STAGE/lib/nav.js"`,
     `# deployed manifest = packaged identity (no system node required)`,
     `cp "$PACKAGED/${MANIFEST_NAME}" "$STAGE/${DEPLOYED_MANIFEST_NAME}"`,
     `rm -rf "$PREV"`,
@@ -548,8 +780,15 @@ module.exports = {
   DEPLOYED_MANIFEST_NAME,
   PRESERVE_NAMES,
   MODERN_MARKERS,
+  DEFAULT_WINDOWS_DESKTOP_RUNTIME,
+  SYNC_DEPLOY_SOURCES,
   packagedPayloadRoot,
+  defaultWindowsDesktopControlCenter,
   computePayloadHash,
+  computeAppPayloadHash,
+  readDesktopSyncCommit,
+  isSyncDeploySource,
+  resolveControlCenterPayloadSource,
   readPackagedManifest,
   readDeployedManifest,
   validateModernControlCenterPayload,
@@ -561,4 +800,5 @@ module.exports = {
   buildWslStopRickBackendScript,
   shouldPreserveName,
   listFiles,
+  isAppPayloadRel,
 };

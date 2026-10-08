@@ -61,6 +61,20 @@ try {
     else { $CanonicalRepo = "/home/omni/rick-hermes-brain2" }
   }
 
+  $assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+  if (Test-Path -LiteralPath $assertDesktopGit) {
+    . $assertDesktopGit
+    Assert-RickNotDesktopGitRepo -Path $CanonicalRepo
+  } else {
+    $deskProbe = $CanonicalRepo.Trim().ToLowerInvariant() -replace '\\', '/'
+    if (
+      $deskProbe -eq '/mnt/c/users/falle/onedrive/desktop/rick-hermes-brain' -or
+      $deskProbe -match 'onedrive/desktop/rick-hermes-brain'
+    ) {
+      throw "DESKTOP_PATH_NOT_GIT_REPO path=$CanonicalRepo"
+    }
+  }
+
   if (-not $ExpectedCommit) {
     $tmpOut = Join-Path $EvidenceDir "origin-main.out.txt"
     $tmpErr = Join-Path $EvidenceDir "origin-main.err.txt"

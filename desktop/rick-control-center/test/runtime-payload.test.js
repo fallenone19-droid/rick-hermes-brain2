@@ -82,6 +82,9 @@ describe("packaged Control Center payload", () => {
       "system",
       "sync",
       "multi_ai",
+      "roadmap",
+      "controller",
+      "workers",
     ]) {
       assert.ok(ids.includes(id), `missing marker ${id}`);
     }
@@ -113,6 +116,7 @@ describe("runtime update planning", () => {
       packagedManifest: {
         CONTROL_CENTER_PAYLOAD_HASH: "new",
         CONTROL_CENTER_SOURCE_COMMIT: "222",
+        deploySource: "windows_desktop_sync",
       },
       deployedManifest: {
         CONTROL_CENTER_PAYLOAD_HASH: "old",
@@ -121,6 +125,23 @@ describe("runtime update planning", () => {
     });
     assert.equal(plan.action, "UPDATE");
     assert.equal(plan.updateNeeded, true);
+  });
+
+  it("refuses packaged regression over sync-deployed runtime", () => {
+    const plan = planRuntimeUpdate({
+      packagedManifest: {
+        CONTROL_CENTER_PAYLOAD_HASH: "stale-packaged",
+        CONTROL_CENTER_SOURCE_COMMIT: "aaaa",
+      },
+      deployedManifest: {
+        CONTROL_CENTER_PAYLOAD_HASH: "sync-fresh",
+        CONTROL_CENTER_SOURCE_COMMIT: "bbbb",
+        deploySource: "canonical_sync_staging",
+      },
+    });
+    assert.equal(plan.action, "NOOP");
+    assert.equal(plan.reason, "REFUSE_PACKAGED_REGRESSION_OVER_SYNC");
+    assert.equal(plan.updateNeeded, false);
   });
 
   it("ACTIVE_BACKEND_UPDATE_SAFETY blocks unknown listeners", () => {

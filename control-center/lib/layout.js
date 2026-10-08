@@ -7,6 +7,7 @@ import { labDecorHtml, referenceOverlayHtml, rickThumbSrc } from "./art.js";
 import { listPermanentAgents } from "./multi-agent.js";
 import { listManagedTasks } from "./task-mgmt.js";
 import { buildSyncRepairView } from "./sync-components.js";
+import { runtimeIdentityFooterHtml } from "./runtime-identity.js";
 
 function missionStatusHtml() {
   let systemLabel = "UNKNOWN";
@@ -111,6 +112,7 @@ export function layout({
           </div>`,
         ).join("")}
         ${missionStatusHtml()}
+        ${runtimeIdentityFooterHtml(escapeHtml)}
         <form method="post" action="/logout" class="sidebar-signout">
           <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
           <button type="submit" class="linkish">Sign out</button>
@@ -255,9 +257,9 @@ export function layout({
     </main>
     ${
       authed
-        ? `<footer class="lab-footer" aria-hidden="true">
-      <span>RICK AI COMMAND CENTER · REAL INTELLIGENCE FOR AN ABSURD WORLD</span>
-      <span>EXPERIMENT → AUTOMATE → ITERATE → BREAK THINGS → REPEAT</span>
+        ? `<footer class="lab-footer" aria-label="Build identity">
+      ${runtimeIdentityFooterHtml(escapeHtml)}
+      <span class="lab-footer-slogan">RICK AI COMMAND CENTER · REAL INTELLIGENCE FOR AN ABSURD WORLD</span>
     </footer>`
         : ""
     }

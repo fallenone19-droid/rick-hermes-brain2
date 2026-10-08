@@ -2,7 +2,7 @@
   "name": "rick-control-center",
   "private": true,
   "type": "module",
-  "version": "1.0.0",
+  "version": "2.4.0",
   "description": "Rick Control Center Stage 1 — responsive desktop + phone/PWA core",
   "scripts": {
     "start": "node server.js",

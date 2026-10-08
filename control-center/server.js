@@ -1436,12 +1436,27 @@ const server = http.createServer(async (req, res) => {
   if (p === "/api/health" && method === "GET") {
     // Loopback-safe read-only health for desktop supervisor / ops probes.
     // No secrets, no tenant data, no auth bypass.
+    let identity = {
+      version: "1.0.0",
+      commit: null,
+      shortCommit: null,
+      label: "v1.0.0 @ unknown-commit",
+    };
+    try {
+      const { readRuntimeIdentity } = await import("./lib/runtime-identity.js");
+      identity = readRuntimeIdentity();
+    } catch {
+      /* health must still answer */
+    }
     send(res, 200, {
       ok: true,
       status: "ok",
       service: "rick-control-center",
       stage: 3,
-      version: "1.0.0",
+      version: identity.version || "1.0.0",
+      commit: identity.commit || null,
+      shortCommit: identity.shortCommit || null,
+      buildLabel: identity.label || null,
       host: HOST,
       port: PORT,
     });
