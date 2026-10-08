@@ -149,7 +149,33 @@ async function main() {
   assert.match(wakeOnce, /NODE_NOT_IN_PATH/);
   assert.match(wakeOnce, /resolve_bin/);
   assert.match(wakeOnce, /RUNNER_FAILURE_CLASS=/);
+  assert.match(wakeOnce, /NODE_ENV_AT_WAKE=/);
+  assert.match(wakeOnce, /omit=dev/);
   pass("A wake-once passes roadmap/worker/events config into WSL runner");
+
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+  ) as {
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+  };
+  const lock = JSON.parse(
+    fs.readFileSync(path.join(process.cwd(), "package-lock.json"), "utf8"),
+  ) as {
+    packages?: Record<string, { dev?: boolean; dependencies?: Record<string, string> }>;
+  };
+  assert.ok(pkg.dependencies?.tsx, "tsx must be in dependencies for wake runner");
+  assert.equal(pkg.devDependencies?.tsx, undefined, "tsx must not be only a devDependency");
+  assert.equal(
+    lock.packages?.["node_modules/tsx"]?.dev,
+    undefined,
+    "lockfile tsx must not be marked dev (NODE_ENV=production npm ci omits it)",
+  );
+  assert.ok(
+    lock.packages?.[""]?.dependencies?.tsx,
+    "lockfile root must list tsx under dependencies",
+  );
+  pass("tsx is a production dependency (survives NODE_ENV=production npm ci)");
 
   // Canonical dirname contract
   assert.equal(RUNTIME_ROADMAP_TASKS_DIRNAME, "rick-roadmap-tasks");

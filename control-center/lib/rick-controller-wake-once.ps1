@@ -602,6 +602,7 @@ if [ -d "`$RUN_WT/node_modules" ]; then
 else
   echo "NODE_MODULES=ABSENT"
 fi
+echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}"
 step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
 step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
@@ -656,7 +657,8 @@ step RESOLVE_TSX TOOL_RESOLVE TSX_NOT_RESOLVED
 TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$REPO") || {
   RUNNER_FAILURE_CLASS=TSX_NOT_RESOLVED
   echo "FAILURE_CLASS=TSX_NOT_RESOLVED" >&2
-  echo "HINT=require local node_modules/tsx in canonical repo or worktree; npx --yes network install FORBIDDEN" >&2
+  echo "HINT=require local node_modules/tsx from package.json dependencies (not omit=dev); NODE_ENV=production npm ci skips devDependencies; npx --yes FORBIDDEN; node --experimental-strip-types cannot resolve extensionless TS imports in this CLI" >&2
+  echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}" >&2
   tool_audit tsx YES NODE_MODULES_LOCAL MISSING FAIL UNKNOWN
   fail_exit 5
 }
