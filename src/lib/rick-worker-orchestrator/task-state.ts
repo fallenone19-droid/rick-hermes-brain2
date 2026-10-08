@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import type { RoadmapTask, RoadmapTaskState } from "./types";
+import { resolveRoadmapTasksPath } from "./hermes-fac-paths";
 
 export type TaskLedger = {
   schemaVersion: 1;
@@ -42,10 +43,7 @@ const ALLOWED: Record<RoadmapTaskState, RoadmapTaskState[]> = {
 };
 
 function ledgerPath(): string {
-  if (process.env.RICK_ROADMAP_TASKS_PATH) {
-    return path.resolve(process.env.RICK_ROADMAP_TASKS_PATH);
-  }
-  return path.join(process.cwd(), ".hermes", "development", "ROADMAP_TASKS.json");
+  return resolveRoadmapTasksPath();
 }
 
 export function emptyTaskLedger(): TaskLedger {

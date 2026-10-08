@@ -238,6 +238,7 @@ export {
   snapshotHumanGateScheduler,
   type SchedulerTickResult,
 } from "./park-continue-scheduler";
+export { buildParkContinueCandidates } from "./park-continue-candidates";
 
 export {
   reconcileAutonomousControllerState,

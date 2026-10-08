@@ -120,6 +120,14 @@ function receiptDir(): string {
   if (process.env.RICK_MERGE_RECEIPT_DIR) {
     return path.resolve(process.env.RICK_MERGE_RECEIPT_DIR);
   }
+  if (process.env.RICK_CONTROLLER_USE_HERMES_STATE === "1") {
+    const home =
+      process.env.HERMES_HOME ||
+      (process.env.LOCALAPPDATA
+        ? path.join(process.env.LOCALAPPDATA, "hermes")
+        : null);
+    if (home) return path.join(home, "rick-merge-receipts");
+  }
   return path.join(
     process.cwd(),
     ".hermes",

@@ -4,11 +4,10 @@ import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import type { WorkerJob, WorkerJobState } from "./types";
 
+import { resolveWorkerJobsDir } from "./hermes-fac-paths";
+
 function jobsDir(): string {
-  if (process.env.RICK_WORKER_JOBS_DIR) {
-    return path.resolve(process.env.RICK_WORKER_JOBS_DIR);
-  }
-  return path.join(process.cwd(), ".hermes", "development", "worker-jobs");
+  return resolveWorkerJobsDir();
 }
 
 export function mintWorkerJobId(seed: string): string {

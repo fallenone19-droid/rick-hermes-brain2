@@ -10,6 +10,22 @@ import { AUTO_REPAIR_MAX_CYCLES } from "./types";
 import type { NormalizedWorkerResult, ObserveResult } from "./types";
 import { WORKER_ORCHESTRATOR_WALLS } from "./walls";
 
+/** Notification-only wake so a later park-continue can select next READY work. */
+async function enqueueWorkerFinishedWake(taskId: string): Promise<void> {
+  try {
+    const { enqueueControllerWake } = await import(
+      "@/lib/rick-discord-human-gate/wake-inbox"
+    );
+    await enqueueControllerWake({
+      wake_reason: "WORKER_FINISHED",
+      task_id: taskId,
+      source: "worker_orchestrator",
+    });
+  } catch {
+    /* non-fatal — durable WORKER_RUN_FINISHED event already recorded */
+  }
+}
+
 export type IngestResult = {
   ok: boolean;
   normalized: NormalizedWorkerResult | null;
@@ -125,6 +141,7 @@ export async function ingestWorkerObservation(opts: {
       detail: "worker succeeded — task DONE",
       payload: { succeeded: true },
     });
+    await enqueueWorkerFinishedWake(task.task_id);
     return {
       ok: true,
       normalized,
@@ -162,6 +179,7 @@ export async function ingestWorkerObservation(opts: {
       detail: "worker finished with retryable failure",
       payload: { succeeded: false, retryable: true },
     });
+    await enqueueWorkerFinishedWake(task.task_id);
     return {
       ok: true,
       normalized,

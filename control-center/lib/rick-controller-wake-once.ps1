@@ -301,7 +301,26 @@ try {
   $armsWin = Join-Path $HermesHome "rick-controller-deadline-arms"
   $waitWin = Join-Path $HermesHome "rick-waiting-tasks"
   $ctrlWin = Join-Path $HermesHome "AUTONOMOUS_CONTROLLER.json"
-  New-Item -ItemType Directory -Force -Path $gateWin, $wakeWin, $wakeProcWin, $armsWin, $waitWin | Out-Null
+  # FAC durable worker/orchestrator stores (must cross Windows -> WSL -> Node)
+  $roadmapWin = Join-Path $HermesHome "rick-roadmap-tasks"
+  $roadmapFileWin = Join-Path $roadmapWin "ROADMAP_TASKS.json"
+  $workerJobsWin = Join-Path $HermesHome "rick-worker-jobs"
+  $schedEventsWin = Join-Path $HermesHome "rick-scheduler-events"
+  $mergeReceiptsWin = Join-Path $HermesHome "rick-merge-receipts"
+  New-Item -ItemType Directory -Force -Path $gateWin, $wakeWin, $wakeProcWin, $armsWin, $waitWin, $roadmapWin, $workerJobsWin, $schedEventsWin, $mergeReceiptsWin | Out-Null
+  if (-not (Test-Path -LiteralPath $roadmapFileWin)) {
+    # Minimal valid ledger so path exists; CLI fail-closed still requires env pin.
+    $emptyObj = [ordered]@{
+      schemaVersion = 1
+      kind = "roadmap_task_ledger_v1"
+      tasks = @()
+      hourly_unattended_polling = "OFF"
+      liveness_invariant_enforced = "YES"
+      updated_at = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($roadmapFileWin, (($emptyObj | ConvertTo-Json -Depth 4) + "`n"), $utf8)
+  }
 
   function Convert-ToWslPath {
     param([string]$WinPath)
@@ -352,16 +371,26 @@ try {
   $armsWsl = Convert-ToWslPath -WinPath $armsWin
   $waitWsl = Convert-ToWslPath -WinPath (Join-Path $waitWin "WAITING_TASKS.json")
   $ctrlWsl = Convert-ToWslPath -WinPath $ctrlWin
+  $roadmapWsl = Convert-ToWslPath -WinPath $roadmapFileWin
+  $workerJobsWsl = Convert-ToWslPath -WinPath $workerJobsWin
+  $schedEventsWsl = Convert-ToWslPath -WinPath $schedEventsWin
+  $mergeReceiptsWsl = Convert-ToWslPath -WinPath $mergeReceiptsWin
   $hermesWsl = Convert-ToWslPath -WinPath $HermesHome
   $localAppWsl = Convert-ToWslPath -WinPath $env:LOCALAPPDATA
 
-  if (-not $gateWsl -or -not $wakeWsl -or -not $hermesWsl) {
+  if (-not $gateWsl -or -not $wakeWsl -or -not $hermesWsl -or -not $roadmapWsl -or -not $workerJobsWsl -or -not $schedEventsWsl) {
     Write-WakeLine "WSL_PATH_BRIDGE_FAILED"
     Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
     Write-Output "WAKE_RESULT=FAIL"
     Write-Output "FAILURE_CLASS=WSL_PATH_BRIDGE_FAILED"
+    if (-not $roadmapWsl) { Write-Output "FAILURE_CLASS=MISSING_ROADMAP_CONFIG" }
     exit 2
   }
+  Write-Output ("RICK_ROADMAP_TASKS_PATH=" + $roadmapFileWin)
+  Write-Output ("RICK_ROADMAP_TASKS_PATH_WSL=" + $roadmapWsl)
+  Write-Output ("RICK_WORKER_JOBS_DIR=" + $workerJobsWin)
+  Write-Output ("RICK_SCHEDULER_EVENTS_DIR=" + $schedEventsWin)
+  Write-Output "FAC_WAKE_ENV_CONTRACT=PINNED"
 
   Write-Output ("PR417_GATE_SOURCE_DIR=" + $gateWin)
   Write-Output ("PR417_GATE_SOURCE_WSL=" + $gateWsl)
@@ -410,13 +439,29 @@ export RICK_CONTROLLER_DEADLINE_ARMS="$armsWsl"
 export RICK_WAITING_TASKS_PATH="$waitWsl"
 export RICK_AUTONOMOUS_CONTROLLER_PATH="$ctrlWsl"
 export RICK_CONTROLLER_USE_HERMES_STATE=1
+export RICK_ROADMAP_TASKS_PATH="$roadmapWsl"
+export RICK_WORKER_JOBS_DIR="$workerJobsWsl"
+export RICK_SCHEDULER_EVENTS_DIR="$schedEventsWsl"
+export RICK_MERGE_RECEIPT_DIR="$mergeReceiptsWsl"
 export RICK_CANONICAL_COMMIT="`$ORIGIN_MAIN"
 export RICK_EXECUTE_APPROVED_MERGES=1
+export HOURLY_UNATTENDED_POLLING=OFF
+# Fail closed before CLI if roadmap pin missing (must not silent-empty + exit 0).
+if [ -z "`${RICK_ROADMAP_TASKS_PATH:-}" ]; then
+  echo "FAILURE_CLASS=MISSING_ROADMAP_CONFIG" >&2
+  echo "MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES" >&2
+  exit 4
+fi
 echo "CANONICAL_RUNTIME_FOUND=YES"
 echo "CONTROLLER_CLI_FOUND=YES"
 echo "NODE_FOUND=YES"
 echo "NPX_FOUND=YES"
 echo "WAKE_MODE=$Mode"
+echo "RICK_ROADMAP_TASKS_PATH=`$RICK_ROADMAP_TASKS_PATH"
+echo "RICK_WORKER_JOBS_DIR=`$RICK_WORKER_JOBS_DIR"
+echo "RICK_SCHEDULER_EVENTS_DIR=`$RICK_SCHEDULER_EVENTS_DIR"
+echo "FAC_WAKE_ENV_CONTRACT=PINNED"
+echo "HOURLY_UNATTENDED_POLLING=OFF"
 npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
 "@
 
@@ -472,7 +517,8 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
     try { if (Test-Path $stderrFile) { $errText = Get-Content -LiteralPath $stderrFile -Raw } } catch { }
     try { if (Test-Path $stdoutFile) { $outText = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
     $cls = "WAKE_CLI_NONZERO"
-    if ($errText -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
+    if ($errText -match 'MISSING_ROADMAP_CONFIG' -or $outText -match 'MISSING_ROADMAP_CONFIG') { $cls = "MISSING_ROADMAP_CONFIG" }
+    elseif ($errText -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
     elseif ($errText -match 'bad interpreter|cannot execute|No such file') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
     elseif ($errText -match 'npx|tsx|Cannot find module') { $cls = "NODE_NPX_TSX_RESOLVE_FAILED" }
     elseif ($outText -match 'test -f scripts/rick-autonomous-controller-cli') { $cls = "CONTROLLER_CLI_MISSING" }

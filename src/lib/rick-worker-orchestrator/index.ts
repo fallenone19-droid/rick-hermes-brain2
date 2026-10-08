@@ -1,6 +1,7 @@
 export * from "./types";
 export * from "./walls";
 export * from "./events";
+export * from "./hermes-fac-paths";
 export * from "./task-state";
 export * from "./worker-job-store";
 export * from "./worker-adapter";

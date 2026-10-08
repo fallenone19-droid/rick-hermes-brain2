@@ -318,6 +318,10 @@ async function handleWakeEvent(
   if (event.wake_reason === "CONTROLLER_WAKE_REQUESTED") {
     return { ok: true };
   }
+  if (event.wake_reason === "WORKER_FINISHED") {
+    // Notification only — scheduler tick may select next READY / approved-resume.
+    return { ok: true };
+  }
   return { ok: false, reason: "REJECT_UNKNOWN_REASON" };
 }
 
