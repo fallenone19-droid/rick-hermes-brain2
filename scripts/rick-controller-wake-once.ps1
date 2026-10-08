@@ -399,11 +399,20 @@ try {
   if ($GateId -and $Mode -ne "reconcile") { $cliArgs = "$cliArgs --gate-id $GateId" }
 
   $expectedExport = if ($ExpectedCommit) { $ExpectedCommit } else { "" }
+  $nodeBinPin = ""
+  if ($env:RICK_NODE_BIN -and ($env:RICK_NODE_BIN -match '^[/\\a-zA-Z0-9._\-]+$')) {
+    $nodeBinPin = $env:RICK_NODE_BIN.Trim()
+  }
+  $npxBinPin = ""
+  if ($env:RICK_NPX_BIN -and ($env:RICK_NPX_BIN -match '^[/\\a-zA-Z0-9._\-]+$')) {
+    $npxBinPin = $env:RICK_NPX_BIN.Trim()
+  }
 
   # Runner: fetch origin/main, run from detached worktree at that SHA (not stale HEAD).
   # LF + UTF-8 no BOM (Write-Utf8NoBomLfFile).
   # WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN: every step emits RUNNER_STEP evidence.
-  # Non-interactive WSL bash often lacks nvm PATH; resolve node/npx with login-shell fallback.
+  # Deterministic tool resolve: filesystem pins + optional RICK_NODE_BIN - NEVER interactive profile,
+  # NEVER bash -lc, NEVER npx --yes / network auto-install.
   $runnerBody = @"
 #!/usr/bin/env bash
 set -euo pipefail
@@ -411,8 +420,12 @@ REPO="$CanonicalRepo"
 EXPECTED="$expectedExport"
 HERMES_HOME_PIN="$hermesWsl"
 LOCALAPPDATA_PIN="$localAppWsl"
+NODE_BIN_PIN="$nodeBinPin"
+NPX_BIN_PIN="$npxBinPin"
 export HERMES_HOME="`$HERMES_HOME_PIN"
 export LOCALAPPDATA="`$LOCALAPPDATA_PIN"
+if [ -n "`$NODE_BIN_PIN" ]; then export RICK_NODE_BIN="`$NODE_BIN_PIN"; fi
+if [ -n "`$NPX_BIN_PIN" ]; then export RICK_NPX_BIN="`$NPX_BIN_PIN"; fi
 EVIDENCE_DIR="`$HERMES_HOME/rick-controller-wake-runner-evidence"
 mkdir -p "`$EVIDENCE_DIR"
 RUN_ID="wake-`$(date -u +%Y%m%d%H%M%S)-`$`$"
@@ -451,35 +464,110 @@ step() {
   echo "RUNNER_STEP_BEGIN=`$RUNNER_STEP"
   echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS"
 }
-resolve_bin() {
+tool_audit() {
+  local name="`$1" required="`$2" method="`$3" path="`$4" result="`$5" ver="`$6"
+  echo "TOOL_NAME=`$name"
+  echo "TOOL_REQUIRED=`$required"
+  echo "TOOL_RESOLUTION_METHOD=`$method"
+  echo "TOOL_RESOLVED_PATH=`$path"
+  echo "TOOL_VERSION=`$ver"
+  echo "TOOL_RESULT=`$result"
+}
+# Deterministic executable discovery - no profile sourcing, no bash -lc.
+# Prefer exact pin RICK_NODE_BIN / RICK_NPX_BIN when set.
+resolve_fs_candidates() {
   local name="`$1"
-  if command -v "`$name" >/dev/null 2>&1; then
-    command -v "`$name"
-    return 0
+  local -a cands=()
+  local nvm_root="`${NVM_DIR:-`$HOME/.nvm}"
+  local d
+  if [ -d "`$nvm_root/versions/node" ]; then
+    for d in `$(ls -1d "`$nvm_root"/versions/node/*/bin 2>/dev/null | sort -V); do
+      cands+=("`$d/`$name")
+    done
   fi
-  local found
-  found=`$(bash -lc "command -v `$name" 2>/dev/null | head -n 1 || true)
-  if [ -n "`$found" ] && [ -x "`$found" ]; then
-    echo "`$found"
-    return 0
+  if [ -d "`$HOME/.fnm/node-versions" ]; then
+    for d in `$(ls -1d "`$HOME"/.fnm/node-versions/*/installation/bin 2>/dev/null | sort -V); do
+      cands+=("`$d/`$name")
+    done
   fi
+  cands+=(
+    "`$HOME/.volta/bin/`$name"
+    "`$HOME/.asdf/shims/`$name"
+    "`$HOME/.local/share/fnm/aliases/default/bin/`$name"
+    /usr/local/bin/"`$name"
+    /usr/bin/"`$name"
+    "`$HOME/.local/bin/`$name"
+  )
   local c
-  for c in \
-    "`$HOME"/.nvm/versions/node/*/bin/"`$name" \
-    /usr/local/bin/"`$name" \
-    /usr/bin/"`$name" \
-    "`$HOME"/.local/bin/"`$name"; do
-    if [ -x "`$c" ]; then
+  for c in "`${cands[@]}"; do
+    if [ -n "`$c" ] && [ -x "`$c" ]; then
       echo "`$c"
       return 0
     fi
   done
   return 1
 }
+resolve_bin() {
+  local name="`$1"
+  local pinned=""
+  case "`$name" in
+    node) pinned="`${RICK_NODE_BIN:-}" ;;
+    npx) pinned="`${RICK_NPX_BIN:-}" ;;
+    npm) pinned="`${RICK_NPM_BIN:-}" ;;
+  esac
+  if [ -n "`$pinned" ]; then
+    if [ -x "`$pinned" ]; then
+      echo "`$pinned"
+      return 0
+    fi
+    echo "PINNED_TOOL_NOT_EXECUTABLE name=`$name path=`$pinned" >&2
+    return 1
+  fi
+  if command -v "`$name" >/dev/null 2>&1; then
+    command -v "`$name"
+    return 0
+  fi
+  resolve_fs_candidates "`$name"
+}
+any_node_install_present() {
+  local nvm_root="`${NVM_DIR:-`$HOME/.nvm}"
+  [ -x /usr/bin/node ] && return 0
+  [ -x /usr/local/bin/node ] && return 0
+  [ -d "`$nvm_root/versions/node" ] && ls -1 "`$nvm_root"/versions/node/*/bin/node >/dev/null 2>&1 && return 0
+  [ -d "`$HOME/.fnm/node-versions" ] && ls -1 "`$HOME"/.fnm/node-versions/*/installation/bin/node >/dev/null 2>&1 && return 0
+  [ -x "`$HOME/.volta/bin/node" ] && return 0
+  [ -x "`$HOME/.asdf/shims/node" ] && return 0
+  return 1
+}
+resolve_tsx_entry() {
+  local node_bin="`$1" wt="`$2" repo="`$3"
+  local c
+  for c in \
+    "`$wt/node_modules/tsx/dist/cli.mjs" \
+    "`$wt/node_modules/tsx/dist/cli.js" \
+    "`$repo/node_modules/tsx/dist/cli.mjs" \
+    "`$repo/node_modules/tsx/dist/cli.js" \
+    "`$wt/node_modules/.bin/tsx" \
+    "`$repo/node_modules/.bin/tsx"; do
+    if [ -f "`$c" ] || [ -x "`$c" ]; then
+      echo "`$c"
+      return 0
+    fi
+  done
+  local via_node
+  via_node=`$("`$node_bin" -e "try{process.stdout.write(require.resolve('tsx/cli'))}catch(e){try{process.stdout.write(require.resolve('tsx'))}catch(e2){process.exit(1)}}" 2>/dev/null || true)
+  if [ -n "`$via_node" ] && [ -f "`$via_node" ]; then
+    echo "`$via_node"
+    return 0
+  fi
+  return 1
+}
 step REPO_PRESENT PATH_CHECK REPO_PATH_MISSING
 test -d "`$REPO"
 test -d "`$REPO/.git"
 echo "CANONICAL_RUNTIME_FOUND=YES"
+tool_audit git YES PATH_OR_DEFAULT "`$(command -v git 2>/dev/null || echo MISSING)" "`$(command -v git >/dev/null 2>&1 && echo PASS || echo FAIL)" "`$(git --version 2>/dev/null | head -n1 || echo UNKNOWN)"
+tool_audit bash YES PATH_OR_DEFAULT "`$(command -v bash 2>/dev/null || echo MISSING)" "`$(command -v bash >/dev/null 2>&1 && echo PASS || echo FAIL)" "`$(bash --version 2>/dev/null | head -n1 || echo UNKNOWN)"
 step GIT_FETCH_ORIGIN_MAIN GIT_FETCH GIT_FETCH_FAILED
 git -C "`$REPO" fetch -q origin main
 step RESOLVE_ORIGIN_MAIN GIT_REV_PARSE GIT_REV_PARSE_FAILED
@@ -505,30 +593,70 @@ fi
 if [ -d "`$RUN_WT/node_modules" ]; then
   echo "NODE_MODULES=PRESENT"
 else
-  echo "NODE_MODULES=ABSENT_NPX_MAY_FETCH"
+  echo "NODE_MODULES=ABSENT"
 fi
 step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
 step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
 test -f scripts/rick-autonomous-controller-cli.ts
 echo "CONTROLLER_CLI_FOUND=YES"
-step RESOLVE_NODE TOOL_RESOLVE NODE_NOT_IN_PATH
-NODE_BIN=`$(resolve_bin node) || {
-  RUNNER_FAILURE_CLASS=NODE_NOT_IN_PATH
-  echo "FAILURE_CLASS=NODE_NOT_IN_PATH" >&2
-  echo "HINT=non-interactive WSL PATH may omit nvm or login profile node" >&2
+step RESOLVE_NODE TOOL_RESOLVE NODE_RUNTIME_NOT_INSTALLED
+NODE_BIN=""
+NODE_METHOD=""
+if [ -n "`${RICK_NODE_BIN:-}" ] && [ -x "`${RICK_NODE_BIN}" ]; then
+  NODE_BIN="`$RICK_NODE_BIN"
+  NODE_METHOD=RICK_NODE_BIN_PIN
+elif NODE_BIN=`$(resolve_bin node); then
+  if command -v node >/dev/null 2>&1 && [ "`$(command -v node)" = "`$NODE_BIN" ]; then
+    NODE_METHOD=PATH_COMMAND_V
+  else
+    NODE_METHOD=FILESYSTEM_CANDIDATES
+  fi
+else
+  if any_node_install_present; then
+    RUNNER_FAILURE_CLASS=NODE_NOT_IN_PATH
+    echo "FAILURE_CLASS=NODE_NOT_IN_PATH" >&2
+    echo "HINT=node install artifacts present but not resolvable without interactive profile; set RICK_NODE_BIN to exact path" >&2
+    tool_audit node YES FILESYSTEM_CANDIDATES MISSING FAIL UNKNOWN
+    exit 5
+  fi
+  RUNNER_FAILURE_CLASS=NODE_RUNTIME_NOT_INSTALLED
+  echo "FAILURE_CLASS=NODE_RUNTIME_NOT_INSTALLED" >&2
+  echo "HINT=no system/nvm/fnm/volta/asdf node binary found; install Node or set RICK_NODE_BIN" >&2
+  tool_audit node YES FILESYSTEM_CANDIDATES MISSING FAIL UNKNOWN
   exit 5
-}
+fi
+NODE_VER=`$("`$NODE_BIN" -v 2>/dev/null || echo UNKNOWN)
 echo "NODE_BIN=`$NODE_BIN"
 echo "NODE_FOUND=YES"
-step RESOLVE_NPX TOOL_RESOLVE NPX_NOT_IN_PATH
-NPX_BIN=`$(resolve_bin npx) || {
-  RUNNER_FAILURE_CLASS=NPX_NOT_IN_PATH
-  echo "FAILURE_CLASS=NPX_NOT_IN_PATH" >&2
+echo "NODE_RESOLUTION_METHOD=`$NODE_METHOD"
+echo "NODE_VERSION=`$NODE_VER"
+tool_audit node YES "`$NODE_METHOD" "`$NODE_BIN" PASS "`$NODE_VER"
+# Optional siblings next to node (evidence only; CLI uses local tsx, not npx --yes)
+NPM_BIN=""
+NPX_BIN=""
+if NPM_BIN=`$(resolve_bin npm); then
+  tool_audit npm NO "`$( [ -n "`${RICK_NPM_BIN:-}" ] && echo RICK_NPM_BIN_PIN || echo PATH_OR_FS )" "`$NPM_BIN" PASS "`$("`$NPM_BIN" -v 2>/dev/null || echo UNKNOWN)"
+else
+  tool_audit npm NO PATH_OR_FS MISSING FAIL UNKNOWN
+fi
+if NPX_BIN=`$(resolve_bin npx); then
+  tool_audit npx NO "`$( [ -n "`${RICK_NPX_BIN:-}" ] && echo RICK_NPX_BIN_PIN || echo PATH_OR_FS )" "`$NPX_BIN" PASS UNKNOWN
+else
+  tool_audit npx NO PATH_OR_FS MISSING FAIL UNKNOWN
+fi
+step RESOLVE_TSX TOOL_RESOLVE TSX_NOT_RESOLVED
+TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$REPO") || {
+  RUNNER_FAILURE_CLASS=TSX_NOT_RESOLVED
+  echo "FAILURE_CLASS=TSX_NOT_RESOLVED" >&2
+  echo "HINT=require local node_modules/tsx in canonical repo or worktree; npx --yes network install FORBIDDEN" >&2
+  tool_audit tsx YES NODE_MODULES_LOCAL MISSING FAIL UNKNOWN
   exit 5
 }
-echo "NPX_BIN=`$NPX_BIN"
-echo "NPX_FOUND=YES"
+echo "TSX_ENTRY=`$TSX_ENTRY"
+echo "TSX_FOUND=YES"
+echo "NPX_YES_NETWORK_INSTALL=FORBIDDEN"
+tool_audit tsx YES NODE_MODULES_LOCAL "`$TSX_ENTRY" PASS UNKNOWN
 step EXPORT_FAC_ENV ENV_EXPORT ENV_EXPORT_FAILED
 export RICK_DISCORD_HUMAN_GATE_DIR="$gateWsl"
 export RICK_CONTROLLER_WAKE_INBOX="$wakeWsl"
@@ -544,7 +672,7 @@ export RICK_MERGE_RECEIPT_DIR="$mergeReceiptsWsl"
 export RICK_CANONICAL_COMMIT="`$ORIGIN_MAIN"
 export RICK_EXECUTE_APPROVED_MERGES=1
 export HOURLY_UNATTENDED_POLLING=OFF
-PATH="`$(dirname "`$NODE_BIN"):`$(dirname "`$NPX_BIN"):`$PATH"
+PATH="`$(dirname "`$NODE_BIN"):`$PATH"
 export PATH
 step ROADMAP_PIN_CHECK ENV_CHECK MISSING_ROADMAP_CONFIG
 if [ -z "`${RICK_ROADMAP_TASKS_PATH:-}" ]; then
@@ -564,10 +692,20 @@ echo "RICK_WORKER_JOBS_DIR=`$RICK_WORKER_JOBS_DIR"
 echo "RICK_SCHEDULER_EVENTS_DIR=`$RICK_SCHEDULER_EVENTS_DIR"
 echo "FAC_WAKE_ENV_CONTRACT=PINNED"
 echo "HOURLY_UNATTENDED_POLLING=OFF"
-step CONTROLLER_CLI_EXEC NODE_NPX_TSX CONTROLLER_CLI_NONZERO
+echo "UNRESOLVED_REQUIRED_TOOL_COUNT=0"
+step CONTROLLER_CLI_EXEC NODE_TSX_LOCAL CONTROLLER_CLI_NONZERO
 set +e
-"`$NPX_BIN" --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
-CLI_EC=`$?
+if [ -x "`$TSX_ENTRY" ] && [ ! -f "`$TSX_ENTRY" ]; then
+  # .bin shim
+  "`$TSX_ENTRY" scripts/rick-autonomous-controller-cli.ts $cliArgs
+  CLI_EC=`$?
+elif [[ "`$TSX_ENTRY" == *.mjs ]] || [[ "`$TSX_ENTRY" == *.js ]]; then
+  "`$NODE_BIN" "`$TSX_ENTRY" scripts/rick-autonomous-controller-cli.ts $cliArgs
+  CLI_EC=`$?
+else
+  "`$NODE_BIN" "`$TSX_ENTRY" scripts/rick-autonomous-controller-cli.ts $cliArgs
+  CLI_EC=`$?
+fi
 set -e
 echo "CONTROLLER_CLI_EXIT=`$CLI_EC"
 if [ "`$CLI_EC" -ne 0 ]; then
@@ -641,11 +779,13 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     if ($runnerFail -and $runnerFail -ne "NONE") { $cls = $runnerFail }
     elseif ($combined -match 'MISSING_ROADMAP_CONFIG') { $cls = "MISSING_ROADMAP_CONFIG" }
     elseif ($combined -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
+    elseif ($combined -match 'NODE_RUNTIME_NOT_INSTALLED') { $cls = "NODE_RUNTIME_NOT_INSTALLED" }
     elseif ($combined -match 'NODE_NOT_IN_PATH') { $cls = "NODE_NOT_IN_PATH" }
+    elseif ($combined -match 'TSX_NOT_RESOLVED') { $cls = "TSX_NOT_RESOLVED" }
     elseif ($combined -match 'NPX_NOT_IN_PATH') { $cls = "NPX_NOT_IN_PATH" }
     elseif ($combined -match 'CONTROLLER_CLI_MISSING|CONTROLLER_CLI_NONZERO') { $cls = "CONTROLLER_CLI_NONZERO" }
     elseif ($combined -match 'bad interpreter|cannot execute') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
-    elseif ($combined -match 'Cannot find module|EACCES|tsx') { $cls = "NODE_NPX_TSX_RESOLVE_FAILED" }
+    elseif ($combined -match 'Cannot find module|EACCES|tsx') { $cls = "NODE_TSX_RESOLVE_FAILED" }
     if (-not $runnerStep -or -not $runnerFail) {
       Write-Output "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=VIOLATION"
     } else {
