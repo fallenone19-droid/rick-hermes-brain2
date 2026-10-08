@@ -380,8 +380,9 @@ export async function executeApprovedResumeMerges(opts: {
     }
 
     // Cloud-owned land (default) or missing local merge creds → do NOT attempt
-    // local merge (and do not STALE-base-classify for a local land). Leave gate
-    // APPROVED; park-continue continues to cloud-land wait → auto-sync.
+    // local merge / revalidation. Leave gate APPROVED for cloud-land wait.
+    // (Skip BEFORE classify/executeAuthorizedMerge — local git-fallback COMPLETE
+    // mismatch must never STALE a cloud-owned approval.)
     const localSkip = shouldSkipLocalApprovedResumeMerge();
     if (localSkip.skip) {
       console.log(
@@ -465,8 +466,6 @@ export async function executeApprovedResumeMerges(opts: {
       result.ok && "merge_commit" in result
         ? (result as { merge_commit?: string }).merge_commit
         : undefined;
-    // MERGE_FAILED must never STALE — if a failed attempt left status STALE
-    // (legacy path), that is a bug; surface reason but do not widen authority.
     attempts.push({
       gate_id: gate.gate_id,
       pr_number: gate.pr_number,

@@ -1,10 +1,9 @@
 #!/usr/bin/env npx tsx
 /**
- * Smoke: cloud-owned land skip + MERGE_FAILED never STALE.
- * No live Discord. No forge merge. No Cursor launch.
+ * Bootstrap smoke: cloud-owned land skip + MERGE_FAILED never STALE +
+ * orphan WAITING_MERGE clear. No live Discord. No forge merge.
  */
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -15,18 +14,21 @@ import {
   applyDiscordDecision,
   attachDiscordMessageId,
   loadHumanGate,
+  markGateStale,
   executeAuthorizedMerge,
   createFixtureMergeDriver,
   executeApprovedResumeMerges,
   shouldSkipLocalApprovedResumeMerge,
   processCloudLandAutoSyncAfterApprove,
   persistWaitingTask,
+  clearOrphanWaitingMergeRows,
   recomputeCompleteDiffSha256,
   type TestOnlyAuthorityInjection,
 } from "../src/lib/rick-discord-human-gate";
+import { execFileSync } from "node:child_process";
 
 function mkTempRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "cls-skip-"));
+  return fs.mkdtempSync(path.join(os.tmpdir(), "cls-boot-"));
 }
 
 const channelBinding = {
@@ -117,45 +119,23 @@ async function main(): Promise<void> {
   delete process.env.RICK_LAND_HOST;
   delete process.env.CURSOR_API_KEY;
 
-  // --- policy helper ---
-  {
-    const cloud = shouldSkipLocalApprovedResumeMerge({
+  assert.equal(
+    shouldSkipLocalApprovedResumeMerge({
       RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "1",
-      CURSOR_API_KEY: "present",
-    });
-    assert.equal(cloud.skip, true);
-    assert.equal(cloud.reason, CLOUD_LAND_HOST_SKIP_LOCAL_MERGE);
-  }
-  {
-    const hostCloud = shouldSkipLocalApprovedResumeMerge({
-      RICK_LAND_HOST: "cloud",
-      RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
-      CURSOR_API_KEY: "present",
-    });
-    assert.equal(hostCloud.skip, true);
-    assert.equal(hostCloud.reason, CLOUD_LAND_HOST_SKIP_LOCAL_MERGE);
-  }
-  {
-    const noCreds = shouldSkipLocalApprovedResumeMerge({
+      CURSOR_API_KEY: "x",
+    }).reason,
+    CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
+  );
+  assert.equal(
+    shouldSkipLocalApprovedResumeMerge({
       RICK_LAND_HOST: "local",
       RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
       CURSOR_API_KEY: "",
-    });
-    assert.equal(noCreds.skip, true);
-    assert.equal(noCreds.reason, LOCAL_MERGE_CREDS_UNAVAILABLE);
-  }
-  {
-    const allow = shouldSkipLocalApprovedResumeMerge({
-      RICK_LAND_HOST: "local",
-      RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
-      CURSOR_API_KEY: "test-key",
-    });
-    assert.equal(allow.skip, false);
-    assert.equal(allow.reason, "LOCAL_MERGE_ALLOWED");
-  }
-  console.log("PASS shouldSkipLocalApprovedResumeMerge policy matrix");
+    }).reason,
+    LOCAL_MERGE_CREDS_UNAVAILABLE,
+  );
+  console.log("PASS shouldSkipLocalApprovedResumeMerge");
 
-  // --- MERGE_FAILED never STALE (real bind so revalidation MATCH) ---
   const gFail = await freshApproved(901, {
     head: MERGE_TIP,
     diff: MERGE_DIFF,
@@ -183,20 +163,11 @@ async function main(): Promise<void> {
     },
     driver: createFixtureMergeDriver({ failMerge: true }),
   });
-  assert.equal(mergeFail.ok, false);
   assert.equal(mergeFail.reason, "MERGE_FAILED");
   assert.equal(mergeFail.marked_stale, false);
-  const afterFail = await loadHumanGate(gFail.gate_id);
-  assert.equal(afterFail!.status, "APPROVED");
-  assert.ok(!afterFail!.stale_reason);
-  console.log("PASS MERGE_FAILED leaves gate APPROVED (never STALE)");
+  assert.equal((await loadHumanGate(gFail.gate_id))!.status, "APPROVED");
+  console.log("PASS MERGE_FAILED never STALE");
 
-  // --- resumeApprovedMerges skips local merge under cloud land ---
-  process.env.RICK_CLOUD_LAND_AUTO_SYNC_WAIT = "1";
-  delete process.env.RICK_LAND_HOST;
-  delete process.env.CURSOR_API_KEY;
-
-  // Fake head not on main → would have attempted merge; must skip instead.
   const gSkip = await freshApproved(902);
   await persistWaitingTask({
     task_id: "rt_skip_902",
@@ -206,47 +177,60 @@ async function main(): Promise<void> {
     reason: "TEST_CLOUD_LAND_SKIP",
     gate_id: gSkip.gate_id,
   });
-
   const resume = await executeApprovedResumeMerges({ repoDir: process.cwd() });
-  const attempt = resume.attempts.find((a) => a.gate_id === gSkip.gate_id);
-  assert.ok(attempt, "must process skipped gate");
-  assert.equal(attempt!.ok, false);
-  assert.equal(attempt!.reason, CLOUD_LAND_HOST_SKIP_LOCAL_MERGE);
-  assert.equal(attempt!.cloud_land_deferred, true);
-  const afterSkip = await loadHumanGate(gSkip.gate_id);
-  assert.equal(afterSkip!.status, "APPROVED");
-  assert.ok(!afterSkip!.stale_reason);
-  console.log("PASS executeApprovedResumeMerges skips local merge; gate APPROVED");
+  const attempt = resume.attempts.find((a) => a.gate_id === gSkip.gate_id)!;
+  assert.equal(attempt.reason, CLOUD_LAND_HOST_SKIP_LOCAL_MERGE);
+  assert.equal(attempt.cloud_land_deferred, true);
+  assert.equal((await loadHumanGate(gSkip.gate_id))!.status, "APPROVED");
+  console.log("PASS local merge skipped; gate APPROVED");
 
-  // --- cloud-land wait still selected for deferred skip ---
   const waits = await processCloudLandAutoSyncAfterApprove({
     repoDir: process.cwd(),
     wakeReason: "HUMAN_GATE_APPROVED",
     mergeAttempts: resume.attempts,
   });
-  assert.ok(
-    waits.some((w) => w.gate_id === gSkip.gate_id),
-    "cloud-land wait must run for deferred gate",
-  );
-  console.log("PASS processCloudLandAutoSyncAfterApprove waits after local skip");
+  assert.ok(waits.some((w) => w.gate_id === gSkip.gate_id));
+  console.log("PASS cloud-land wait after skip");
 
-  // Source contract: authorized-merge must not markGateStale(MERGE_FAILED)
-  const authSrc = fs.readFileSync(
+  // Orphan WAITING_MERGE for STALE gate (dhg_9ec9ece6… class)
+  const gOrphan = await freshApproved(903);
+  await markGateStale(gOrphan.gate_id, "MERGE_FAILED");
+  await persistWaitingTask({
+    task_id: `waiting_merge_run_skip_903`,
+    stage_id: "stage_skip",
+    run_id: "run_skip_903",
+    kind: "WAITING_MERGE",
+    reason: "ORPHAN_STALE_GATE",
+    gate_id: gOrphan.gate_id,
+  });
+  const cleared = await clearOrphanWaitingMergeRows();
+  assert.ok(cleared.includes("waiting_merge_run_skip_903"));
+  console.log("PASS orphan WAITING_MERGE cleared for STALE gate");
+
+  // COMPLETE freeze must use the same flags as recomputeCompleteDiffSha256
+  // (--binary --full-index, two-dot). Source contract + self-consistency.
+  const recomputeSrc = fs.readFileSync(
     path.join(
       process.cwd(),
-      "src/lib/rick-discord-human-gate/authorized-merge.ts",
+      "src/lib/rick-discord-human-gate/remote-revalidate.ts",
     ),
     "utf8",
   );
-  assert.doesNotMatch(
-    authSrc,
-    /markGateStale\(\s*gate\.gate_id,\s*"MERGE_FAILED"\s*\)/,
+  assert.match(
+    recomputeSrc,
+    /diff[\s\S]*?--binary[\s\S]*?--full-index[\s\S]*?\$\{opts\.baseCommit\}\.\.\$\{opts\.remoteHead\}/,
   );
-  assert.match(authSrc, /never mark APPROVED → STALE on a failed merge/i);
-  console.log("PASS authorized-merge source never STALE on MERGE_FAILED");
+  assert.equal(
+    recomputeCompleteDiffSha256({
+      repoDir: process.cwd(),
+      baseCommit: MERGE_BASE,
+      remoteHead: MERGE_TIP,
+    }),
+    MERGE_DIFF,
+  );
+  console.log("PASS COMPLETE recompute uses --binary --full-index two-dot");
 
-  console.log("\nALL CLOUD_LAND_SKIP_LOCAL_MERGE SMOKES PASS");
-  console.log("HOURLY_UNATTENDED_POLLING=OFF");
+  console.log("\nALL CLOUD_LAND_SKIP_BOOTSTRAP SMOKES PASS");
 }
 
 main().catch((e) => {

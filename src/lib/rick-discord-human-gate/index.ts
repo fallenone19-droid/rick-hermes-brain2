@@ -190,6 +190,7 @@ export {
 
 export {
   clearStaleApprovedPendingResume,
+  clearOrphanWaitingMergeRows,
   type ClearStaleApprovedResumeResult,
 } from "./clear-stale-approved-resume";
 

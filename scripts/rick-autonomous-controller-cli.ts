@@ -71,7 +71,7 @@ async function runParkContinue(opts: {
   // PR417-class: drop dead APPROVED_PENDING_RESUME so park-continue only sees live work.
   const staleClear = await clearStaleApprovedPendingResume();
   console.log(
-    `STALE_APPROVED_PENDING_RESUME_CLEARED=${staleClear.cleared_waiting.length} ESCALATED_ROADMAP=${staleClear.escalated_roadmap.length} KEPT_LIVE=${staleClear.kept_live.length}`,
+    `STALE_APPROVED_PENDING_RESUME_CLEARED=${staleClear.cleared_waiting.length} WAITING_MERGE_CLEARED=${staleClear.cleared_waiting_merge.length} ESCALATED_ROADMAP=${staleClear.escalated_roadmap.length} KEPT_LIVE=${staleClear.kept_live.length}`,
   );
 
   const state = await loadControllerState();
