@@ -34,11 +34,14 @@
     "/api/chat/session-open";
   const newChatEndpoint =
     form.getAttribute("data-rick-chat-new") || "/api/chat/new";
+  const ensureActiveEndpoint =
+    form.getAttribute("data-rick-chat-ensure") || "/api/chat/ensure-active";
   const threadsEndpoint =
     form.getAttribute("data-rick-chat-threads") || "/api/chat/threads";
   const SESSION_OPEN_STORAGE_KEY = "rick.cc.chatSessionOpenDiag.v1";
   let newChatInFlight = false;
   let openThreadInFlight = false;
+  let ensureActiveInFlight = false;
   const Life =
     typeof globalThis !== "undefined" && globalThis.RickChatUxLifecycle
       ? globalThis.RickChatUxLifecycle
@@ -106,8 +109,25 @@
     return typeof sessionStorage !== "undefined" ? sessionStorage : null;
   }
 
+  function expectedThreadInput() {
+    return document.getElementById("rick-chat-expected-thread");
+  }
+
   function currentActiveThreadId() {
-    return thread.getAttribute("data-active-thread-id") || "";
+    const fromThread = thread.getAttribute("data-active-thread-id") || "";
+    if (fromThread) return fromThread;
+    // Fallback: SSR hidden expectedThreadId (same write target).
+    const expected = expectedThreadInput();
+    return (expected && expected.value) || "";
+  }
+
+  function applyEnsuredActiveThreadId(threadId) {
+    const id = threadId ? String(threadId) : "";
+    if (!id) return false;
+    thread.setAttribute("data-active-thread-id", id);
+    const expected = expectedThreadInput();
+    if (expected) expected.value = id;
+    return true;
   }
 
   function isNearBottom() {
@@ -917,6 +937,64 @@
     }
   }
 
+  /**
+   * Page-load ensure: if SSR left data-active-thread-id empty, mint/recover
+   * via POST /api/chat/ensure-active (no archive). Fixes missing_thread_provenance
+   * until the user clicked New Chat.
+   */
+  function ensureActiveThreadOnPageLoad() {
+    if (currentActiveThreadId()) return;
+    const csrf = csrfInput.value;
+    if (!csrf || ensureActiveInFlight) return;
+    ensureActiveInFlight = true;
+    fetch(ensureActiveEndpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ csrf: csrf }),
+    })
+      .then(async function (res) {
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (_e) {
+          void _e;
+          data = null;
+        }
+        if (
+          data &&
+          data.ok &&
+          (data.threadId || data.activeThreadId) &&
+          applyEnsuredActiveThreadId(data.threadId || data.activeThreadId)
+        ) {
+          if (typeof console !== "undefined" && console.info) {
+            console.info("[rick-chat-ux]", {
+              ENSURE_ACTIVE_THREAD: "ok",
+              threadId: data.threadId || data.activeThreadId,
+            });
+          }
+        } else if (composerStatus) {
+          composerStatus.hidden = false;
+          composerStatus.textContent =
+            "Chat thread unavailable — click New Chat to recover.";
+        }
+      })
+      .catch(function () {
+        if (composerStatus) {
+          composerStatus.hidden = false;
+          composerStatus.textContent =
+            "Chat thread ensure failed — click New Chat to recover.";
+        }
+      })
+      .finally(function () {
+        ensureActiveInFlight = false;
+      });
+  }
+
+  ensureActiveThreadOnPageLoad();
   maybeRunSessionOpenDiagnostics();
   // Repair-5/6: reconcile staged journals BEFORE active/detached resume.
   let pageLoadFailClosed = false;

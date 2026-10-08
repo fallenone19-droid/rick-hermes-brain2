@@ -783,6 +783,19 @@ function healStrayActiveUserThreads(tenantBindKey, keepThreadId, opts = {}) {
 }
 
 /**
+ * Page-load ensure: mint/recover ACTIVE USER thread when missing.
+ * Same authority as resolveActiveUserThread — never OPS, never archive.
+ * Used by GET /chat SSR and POST /api/chat/ensure-active so the browser
+ * always has a durable thread id (fixes missing_thread_provenance).
+ * @param {string} [tenantBindKey]
+ */
+export function ensureActiveUserThreadForPageLoad(
+  tenantBindKey = LEGACY_TENANT_BIND_KEY,
+) {
+  return resolveActiveUserThread(tenantBindKey);
+}
+
+/**
  * Resolve the authorized ACTIVE USER write target for a tenant bind key.
  * Recovers missing pointers; never returns OPS; never returns ARCHIVED.
  * @param {string} [tenantBindKey]

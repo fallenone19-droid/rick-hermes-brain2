@@ -1510,9 +1510,27 @@ async function main(): Promise<void> {
     "non-atomic Copy-Item to final runtime path must be removed",
   );
   assert.match(syncRaw, /WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED/);
+  assert.match(syncRaw, /WINDOWS_RUNTIME_GATE_STATUS_RECONCILE = PASS/);
+  assert.match(syncRaw, /RICK_RUNTIME_GATE_RECONCILE_V1|GATE_RUNTIME_RECONCILE/);
   assert.match(
     syncRaw,
     /WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES/,
+  );
+  const reconcilePs1 = fs.readFileSync(
+    path.join(
+      process.cwd(),
+      "scripts",
+      "rick-discord-human-gate-runtime-reconcile.ps1",
+    ),
+    "utf8",
+  );
+  assert.match(reconcilePs1, /WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED/);
+  assert.match(reconcilePs1, /WINDOWS_RUNTIME_GATE_STATUS_RECONCILE = YES/);
+  assert.match(reconcilePs1, /RICK_RUNTIME_GATE_RECONCILE_V1/);
+  assert.match(reconcilePs1, /CanonicalLinuxRepo/);
+  assert.doesNotMatch(
+    reconcilePs1,
+    /Copy-Item.*discord-human-gates\*dhg_\*\.json.*rick-discord-human-gates/,
   );
   console.log("PRE_DISPATCH_GATE_RUNTIME_MATERIALIZATION=PASS");
   console.log("WINDOWS_RUNTIME_GATE_PRESENT=PASS");

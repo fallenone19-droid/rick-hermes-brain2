@@ -40,6 +40,7 @@ import {
 const HEAD = "7f2a5f7b1a7dc5df39684373101881338e32f2de";
 const DIFF =
   "5013db26959e59375c2e8d6627d1d6b9901319ae1b0091bd6c81a7ab47278fab";
+const BASE = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const SCOPE = "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD";
 
 function current(over: Partial<Parameters<typeof revalidateExactGate>[1]> = {}) {
@@ -53,6 +54,10 @@ function current(over: Partial<Parameters<typeof revalidateExactGate>[1]> = {}) 
     requiredTestsPass: true,
     branchChangedAfterApproval: false,
     scope: SCOPE,
+    pinnedPrBaseRef: "main",
+    currentPrBaseRef: "main",
+    pinnedPrBaseSha: BASE,
+    currentPrBaseSha: BASE,
     ...over,
   };
 }
@@ -69,6 +74,8 @@ async function mkGate(extra: Record<string, unknown> = {}) {
     branch: "cursor/test",
     bound_head: HEAD,
     bound_diff_sha256: DIFF,
+    bound_base_ref: "main",
+    bound_base_sha: BASE,
     supervisor_review_id: "sup_test",
     supervisor_verdict: "APPROVE",
     ...extra,
@@ -185,6 +192,44 @@ async function main(): Promise<void> {
   assert.equal(replay.ok, false);
   assert.equal(replay.reason, "APPROVAL_USED");
   console.log("PASS approval consumed once / replay after CONSUMED fails");
+
+  // Multi-store saveGate: CONSUMED must propagate to every dir that already
+  // holds the gate (Windows runtime zombies otherwise stay APPROVED/PENDING).
+  {
+    const { listGateStoreDirs } = await import(
+      "../src/lib/rick-discord-human-gate/gate-store.ts"
+    );
+    const winRuntime = path.join(dir, "hermes-runtime", "rick-discord-human-gates");
+    const prevHermes = process.env.HERMES_HOME;
+    const prevLocal = process.env.LOCALAPPDATA;
+    process.env.HERMES_HOME = path.join(dir, "hermes-runtime");
+    delete process.env.LOCALAPPDATA;
+    fs.mkdirSync(winRuntime, { recursive: true });
+    const gMulti = await mkGate();
+    // Simulate pre-dispatch materialize: copy PENDING into Windows runtime.
+    fs.copyFileSync(
+      path.join(dir, `${gMulti.gate_id}.json`),
+      path.join(winRuntime, `${gMulti.gate_id}.json`),
+    );
+    await applyDiscordDecision(gMulti.gate_id, "APPROVE", "MICHAEL");
+    const consMulti = await consumeHumanGateOnce(gMulti.gate_id, current());
+    assert.equal(consMulti.ok, true, "multi-store consume ok");
+    const primary = JSON.parse(
+      fs.readFileSync(path.join(dir, `${gMulti.gate_id}.json`), "utf8"),
+    );
+    const runtime = JSON.parse(
+      fs.readFileSync(path.join(winRuntime, `${gMulti.gate_id}.json`), "utf8"),
+    );
+    assert.equal(primary.status, "CONSUMED");
+    assert.equal(runtime.status, "CONSUMED");
+    assert.equal(runtime.execution_receipt_id, primary.execution_receipt_id);
+    assert.ok(listGateStoreDirs().some((d) => d.includes("hermes-runtime")));
+    if (prevHermes === undefined) delete process.env.HERMES_HOME;
+    else process.env.HERMES_HOME = prevHermes;
+    if (prevLocal === undefined) delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA = prevLocal;
+    console.log("PASS saveGate propagates CONSUMED to all stores holding the gate");
+  }
 
   // APPROVE with already CONSUMED
   const late = await adapter.handleInteraction({

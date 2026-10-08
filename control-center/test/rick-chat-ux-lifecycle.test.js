@@ -47,6 +47,10 @@ describe("Rick Chat UX lifecycle", () => {
     assert.match(UX_JS, /preventDefault/);
     assert.match(UX_JS, /\/api\/chat/);
     assert.match(UX_JS, /\/api\/chat\/session-open/);
+    assert.match(UX_JS, /\/api\/chat\/ensure-active/);
+    assert.match(UX_JS, /ensureActiveThreadOnPageLoad/);
+    assert.match(UX_JS, /applyEnsuredActiveThreadId/);
+    assert.match(UX_JS, /rick-chat-expected-thread/);
     assert.match(UX_JS, /maybeRunSessionOpenDiagnostics/);
     assert.match(UX_JS, /rick\.cc\.chatSessionOpenDiag\.v1/);
     assert.match(UX_JS, /Rick is working/);
@@ -80,6 +84,9 @@ describe("Rick Chat UX lifecycle", () => {
       assert.match(chat.body, /data-rick-chat-async="1"/);
       assert.match(chat.body, /data-rick-chat-endpoint="\/api\/chat"/);
       assert.match(chat.body, /data-rick-chat-session-open="\/api\/chat\/session-open"/);
+      assert.match(chat.body, /data-rick-chat-ensure="\/api\/chat\/ensure-active"/);
+      assert.match(chat.body, /data-active-thread-id="[^"]+/);
+      assert.match(chat.body, /id="rick-chat-expected-thread"/);
       assert.match(chat.body, /id="chat-working"/);
       assert.match(chat.body, /Rick is working/);
       assert.match(chat.body, /id="rick-chat-form"/);
@@ -90,6 +97,27 @@ describe("Rick Chat UX lifecycle", () => {
       const js = await httpRequest(base, "GET", "/rick-chat-ux.js", { headers });
       assert.equal(js.status, 200);
       assert.match(js.body, /preventDefault/);
+    });
+  });
+
+  it("POST /api/chat/ensure-active mints/recovers ACTIVE thread without archive", async () => {
+    await withTestServer(async ({ base }) => {
+      const { cookie } = await login(base);
+      const headers = { cookie };
+      const chat = await httpRequest(base, "GET", "/chat", { headers });
+      assert.equal(chat.status, 200);
+      const csrf = extractCsrf(chat.body);
+      const before = extractActiveThreadId(chat.body);
+      assert.ok(before, "SSR must ensure a non-empty active thread id");
+      const ensured = await httpRequest(base, "POST", "/api/chat/ensure-active", {
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: { csrf },
+      });
+      assert.equal(ensured.status, 200);
+      assert.equal(ensured.json?.ok, true);
+      assert.equal(ensured.json?.archived, false);
+      assert.equal(ensured.json?.threadId, before);
+      assert.equal(ensured.json?.activeThreadId, before);
     });
   });
 
