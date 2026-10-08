@@ -256,6 +256,15 @@ export async function executeApprovedResumeMerges(opts: {
       continue;
     }
     if (gate.status !== "APPROVED") {
+      // Stale/consumed/denied resume rows are cleared by clearStaleApprovedPendingResume;
+      // still refuse merge here fail-closed.
+      if (row.task_id) {
+        try {
+          await clearWaitingTask(row.task_id);
+        } catch {
+          /* non-fatal */
+        }
+      }
       attempts.push({
         gate_id: gate.gate_id,
         pr_number: gate.pr_number,
@@ -302,6 +311,26 @@ export async function executeApprovedResumeMerges(opts: {
       });
       if (row.task_id) {
         await clearWaitingTask(row.task_id);
+      }
+      // Cloud already landed bound_head — queue Windows auto-sync (install only).
+      try {
+        const { enqueuePostApproveAutoSync } = await import(
+          "./post-approve-auto-sync"
+        );
+        await enqueuePostApproveAutoSync({
+          gate_id: gate.gate_id,
+          pr_number: gate.pr_number,
+          merge_commit: headOnMain.origin_main_sha,
+          bound_head: gate.bound_head,
+          execution_receipt_id: null,
+        });
+        console.log(
+          `POST_APPROVE_AUTO_SYNC_QUEUED=YES gate_id=${gate.gate_id} merge_commit=${headOnMain.origin_main_sha} path=SUPERSEDED_WITHOUT_EXECUTION`,
+        );
+      } catch (e) {
+        console.log(
+          `POST_APPROVE_AUTO_SYNC_QUEUED=NO reason=${e instanceof Error ? e.message : String(e)}`,
+        );
       }
       attempts.push({
         gate_id: gate.gate_id,

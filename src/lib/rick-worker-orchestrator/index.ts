@@ -7,6 +7,7 @@ export * from "./worker-job-store";
 export * from "./worker-adapter";
 export * from "./result-ingest";
 export * from "./scheduler";
+export * from "./seed-roadmap-tasks";
 export * from "./permanent-ai-team";
 export * from "./read-model";
 export * from "./human-gate-bridge";

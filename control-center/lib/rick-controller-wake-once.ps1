@@ -1044,7 +1044,7 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
   try {
     $passOut = ""
     try { if (Test-Path $stdoutFile) { $passOut = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
-    if ($passOut -match 'MERGED_AND_CONSUMED|POST_APPROVE_AUTO_SYNC_QUEUED=YES') {
+    if ($passOut -match 'MERGED_AND_CONSUMED|SUPERSEDED_WITHOUT_EXECUTION|POST_APPROVE_AUTO_SYNC_QUEUED=YES|ALREADY_ON_MAIN_QUEUED|WAITED_ON_MAIN_QUEUED') {
       Write-Output "POST_APPROVE_AUTO_SYNC_AFTER_WAKE=YES"
       $asc = Drain-RickPostApproveAutoSyncQueue
       if ($asc -ne 0) {

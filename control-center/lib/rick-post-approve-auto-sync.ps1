@@ -46,7 +46,60 @@ function Fail([string]$Reason) {
   Write-Output "LIVE_A_G_RUN_AUTHORIZED=NO"
   Write-Output "CONTINUOUS_AUTONOMY_CLAIMED=NO"
   Write-Output "REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN"
+  try { Post-RickAutoSyncDiscordReport -Pass:$false -Detail $Reason } catch { }
   throw $Reason
+}
+
+function Get-RickDiscordBotToken {
+  $envFile = Join-Path $HermesHome ".env"
+  if (-not (Test-Path -LiteralPath $envFile)) { return $null }
+  foreach ($line in Get-Content -LiteralPath $envFile) {
+    if ($line -match '^\s*DISCORD_BOT_TOKEN\s*=\s*(.+)\s*$') {
+      return $Matches[1].Trim().Trim('"').Trim("'")
+    }
+  }
+  return $null
+}
+
+function Post-RickAutoSyncDiscordReport {
+  param(
+    [bool]$Pass,
+    [string]$Detail = ""
+  )
+  if ($env:RICK_CLOUD_LAND_DISCORD_REPORT -eq "0") {
+    Write-Output "DISCORD_AUTO_SYNC_REPORT=SKIPPED_BY_ENV"
+    return
+  }
+  $token = Get-RickDiscordBotToken
+  if (-not $token) {
+    Write-Output "DISCORD_AUTO_SYNC_REPORT=FAIL_NO_TOKEN"
+    return
+  }
+  $channelId = "1555002829209600060"
+  $status = if ($Pass) { "PASS" } else { "FAIL" }
+  $commit = if ($ExpectedCommit) { $ExpectedCommit } else { "n/a" }
+  $bodyObj = @{
+    content = @(
+      "**RICK POST-APPROVE AUTO-SYNC $status**",
+      "",
+      "ExpectedCommit: ``$commit``",
+      "Detail: $($Detail.Substring(0, [Math]::Min(400, $Detail.Length)))",
+      "",
+      "Channel: #ricks-approvals",
+      "Authority: sync-only (already-merged code). No merge. No BOG open.",
+      "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+    ) -join "`n"
+  }
+  $json = $bodyObj | ConvertTo-Json -Compress
+  try {
+    Invoke-RestMethod -Method POST `
+      -Uri "https://discord.com/api/v10/channels/$channelId/messages" `
+      -Headers @{ Authorization = "Bot $token"; "Content-Type" = "application/json" } `
+      -Body $json | Out-Null
+    Write-Output ("DISCORD_AUTO_SYNC_REPORT=" + $status)
+  } catch {
+    Write-Output "DISCORD_AUTO_SYNC_REPORT=POST_FAIL"
+  }
 }
 
 $RickDir = Join-Path $env:LOCALAPPDATA "Rick"

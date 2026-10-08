@@ -70,7 +70,14 @@ async function main(): Promise<void> {
   );
   assert.match(resume, /enqueuePostApproveAutoSync/);
   assert.match(resume, /POST_APPROVE_AUTO_SYNC_QUEUED/);
-  console.log("PASS approved-resume-merge queues auto-sync after MERGED_AND_CONSUMED");
+  assert.match(resume, /path=SUPERSEDED_WITHOUT_EXECUTION/);
+  console.log(
+    "PASS approved-resume-merge queues auto-sync after MERGED_AND_CONSUMED and SUPERSEDED",
+  );
+
+  const ps1Full = tool;
+  assert.match(ps1Full, /Post-RickAutoSyncDiscordReport/);
+  console.log("PASS auto-sync.ps1 Discord PASS/FAIL report helper present");
 
   console.log("\nALL POST_APPROVE_AUTO_SYNC SMOKES PASS");
   console.log("MICHAEL_POST_LAND_BLOCK_REQUIRED=NO");

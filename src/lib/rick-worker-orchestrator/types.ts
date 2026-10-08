@@ -39,7 +39,8 @@ export type SchedulerEventKind =
   | "INSTALL_RECONCILE"
   | "LIVENESS_TICK"
   | "NO_COMPATIBLE_WORKER_AVAILABLE"
-  | "SAFETY_STOP";
+  | "SAFETY_STOP"
+  | "SELECTED_ONLY";
 
 export type RoadmapTask = {
   schemaVersion: 1;
