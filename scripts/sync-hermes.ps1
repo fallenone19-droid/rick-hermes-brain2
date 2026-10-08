@@ -22,6 +22,23 @@ function Write-RickBlocked {
   exit 1
 }
 
+# PS 5.1 Set-Content -Encoding UTF8 writes a BOM. Electron / Node JSON.parse
+# rejects BOM unless stripped. App-read JSON must be UTF-8 no BOM.
+function Write-RickUtf8NoBomFile {
+  param(
+    [Parameter(Mandatory = $true)][string]$LiteralPath,
+    [Parameter(Mandatory = $true)][string]$Content
+  )
+  $dir = Split-Path -Parent $LiteralPath
+  if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  }
+  $text = [string]$Content
+  if (-not $text.EndsWith("`n")) { $text = $text + "`n" }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($LiteralPath, $text, $utf8)
+}
+
 function Normalize-RickPath {
   param([string]$PathValue)
   if (-not $PathValue) { return "" }
@@ -473,7 +490,7 @@ function Write-DiscordRickIdentityInstalledAtomic {
   $json = ($identity | ConvertTo-Json -Depth 6)
   $tmp = "$idPath.tmp.$PID.$stamp"
   try {
-    Set-Content -LiteralPath $tmp -Value $json -Encoding UTF8
+    Write-RickUtf8NoBomFile -LiteralPath $tmp -Content $json
     Move-Item -LiteralPath $tmp -Destination $idPath -Force
   } catch {
     if (Test-Path -LiteralPath $tmp) {
@@ -1228,8 +1245,9 @@ function Sync-InstalledElectronControlCenterPayload {
       UNKNOWN_SOURCE_COMMIT_ALLOWED = $false
     }
     $manifestPath = Join-Path $dest "CONTROL_CENTER_PAYLOAD_MANIFEST.json"
-    ($manifest | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $manifestPath -Encoding UTF8
+    Write-RickUtf8NoBomFile -LiteralPath $manifestPath -Content ($manifest | ConvertTo-Json -Depth 6)
     Write-Host "    ELECTRON_PAYLOAD_SYNC = PASS"
+    Write-Host "    CONTROL_CENTER_PAYLOAD_MANIFEST_UTF8_NO_BOM = YES"
     Write-Host "    CONTROL_CENTER_SOURCE_COMMIT = $SourceCommit"
     Write-Host "    CONTROL_CENTER_PAYLOAD_HASH = $hashHex"
     $updated++
@@ -1356,8 +1374,9 @@ foreach ($manifestDest in @($WindowsRuntime, $HermesHome)) {
   try {
     New-Item -ItemType Directory -Force -Path $manifestDest | Out-Null
     $manifestPath = Join-Path $manifestDest "RICK_RUNTIME_SYNC_MANIFEST.json"
-    Set-Content -Path $manifestPath -Value $ManifestJson -Encoding UTF8
+    Write-RickUtf8NoBomFile -LiteralPath $manifestPath -Content $ManifestJson
     Write-Host "==> Wrote runtime sync manifest -> $manifestPath"
+    Write-Host "    RUNTIME_SYNC_MANIFEST_UTF8_NO_BOM = YES"
   } catch {
     Write-Host "WARN: could not write runtime sync manifest to $manifestDest : $_"
   }
