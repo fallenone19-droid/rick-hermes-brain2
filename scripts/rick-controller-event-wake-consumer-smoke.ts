@@ -205,6 +205,8 @@ async function main() {
   assert.match(wakeOnceSrc, /MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES/);
   assert.match(wakeOnceSrc, /WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN/);
   assert.match(wakeOnceSrc, /trap on_err ERR/);
+  assert.match(wakeOnceSrc, /fail_exit\(\)/);
+  assert.match(wakeOnceSrc, /fail_exit 5/);
   assert.match(wakeOnceSrc, /NODE_NOT_IN_PATH/);
   assert.match(wakeOnceSrc, /RUNNER_STEP_BEGIN=/);
   assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);
