@@ -164,6 +164,7 @@ import {
   listUserThreads,
   openUserThreadReadOnly,
   resolveActiveUserThread,
+  ensureActiveUserThreadForPageLoad,
   resolveCallerTenantBindKey,
   chatTenantIsolationMode,
   observationStorageScopeForBind,
@@ -424,7 +425,9 @@ function chatPage(req, res, flash) {
     allowLegacyUnbound: c5AllowLegacy(req),
   };
   const bind = resolveCallerTenantBindKey(tenantOpts);
-  const active = resolveActiveUserThread(bind);
+  // Always ensure an ACTIVE USER thread before SSR so data-active-thread-id
+  // is never empty (client missing_thread_provenance until New Chat).
+  const active = ensureActiveUserThreadForPageLoad(bind);
   const sessions = listUserThreads(bind);
   page(
     req,
@@ -1514,6 +1517,48 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Roadmap #10 Slice-1 — New Chat (archive + mint + active pointer). Atomic.
+  if (p === "/api/chat/ensure-active" && method === "POST") {
+    if (!attachC5Api(req, res)) return;
+    const body = await readBody(req);
+    if (!csrfOrFailJson(req, res, body)) return;
+    // Ensure-only: never archive, never trust client thread ids as authority.
+    void body.threadId;
+    void body.thread_id;
+    void body.expectedThreadId;
+    void body.tenant_bind_key;
+    void body.tenantBindKey;
+    try {
+      const bind = resolveCallerTenantBindKey({
+        tenantContext: c5Context(req),
+        allowLegacyUnbound: c5AllowLegacy(req),
+      });
+      const active = ensureActiveUserThreadForPageLoad(bind);
+      send(res, 200, {
+        ok: true,
+        ensured: true,
+        threadId: active.thread_id,
+        activeThreadId: active.thread_id,
+        sessions: listUserThreads(bind),
+        tenantIsolationMode: chatTenantIsolationMode(bind),
+        walls: CHAT_THREAD_WALLS,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+        archived: false,
+      });
+    } catch (e) {
+      send(res, 500, {
+        ok: false,
+        error: "CHAT_ENSURE_ACTIVE_FAILED",
+        errorCode: "CHAT_ENSURE_ACTIVE_FAILED",
+        detail: e && e.message ? String(e.message) : "ensure_failed",
+        retriable: true,
+        fabricated: false,
+        grantsSensitiveAuthority: false,
+      });
+    }
+    return;
+  }
+
   if (p === "/api/chat/new" && method === "POST") {
     if (!attachC5Api(req, res)) return;
     const body = await readBody(req);

@@ -210,14 +210,29 @@ export async function loadHumanGate(
   }
 }
 
+/**
+ * Persist gate to every store directory that already holds this gate_id, plus
+ * the primary store. Terminal status (CONSUMED/STALE/DENIED/CANCELLED) must
+ * reach the Windows Hermes runtime store when present — otherwise sync leaves
+ * stale PENDING/APPROVED copies that fake WAITING_HUMAN.
+ * Does NOT create new copies in dirs that never had the gate (bulk copy stays
+ * disabled; materialize remains pre-dispatch only).
+ */
 async function saveGate(gate: DiscordHumanGate): Promise<void> {
-  const found = await findGateFile(gate.gate_id);
-  const dest = found || gatePath(gate.gate_id);
-  await fs.mkdir(path.dirname(dest), { recursive: true });
-  await writeAtomicJson(dest, gate);
-  // Mirror into primary store when found elsewhere so WSL/dev stays coherent.
+  const written = new Set<string>();
+  for (const dir of listGateStoreDirs()) {
+    const p = path.join(dir, `${gate.gate_id}.json`);
+    try {
+      await fs.access(p);
+    } catch {
+      continue;
+    }
+    await fs.mkdir(dir, { recursive: true });
+    await writeAtomicJson(p, gate);
+    written.add(path.resolve(p));
+  }
   const primary = gatePath(gate.gate_id);
-  if (path.resolve(dest) !== path.resolve(primary)) {
+  if (!written.has(path.resolve(primary))) {
     await fs.mkdir(path.dirname(primary), { recursive: true });
     await writeAtomicJson(primary, gate);
   }

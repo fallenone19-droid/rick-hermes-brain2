@@ -263,6 +263,42 @@ Write-Host "    WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED"
 Write-Host "    WINDOWS_RUNTIME_GATE_MATERIALIZE_DEFERRED_TO_PRE_DISPATCH = YES"
 Write-Host "    PRE_DISPATCH_REQUIRES_RUNTIME_GATE = YES"
 
+# Status reconcile ONLY: push CONSUMED/STALE/DENIED/CANCELLED from trusted source
+# onto existing Windows runtime copies. Never bulk-mint PENDING gates.
+$GateReconcileCandidates = @(
+  (Join-Path $Root "scripts\rick-discord-human-gate-runtime-reconcile.ps1"),
+  (Join-Path $Root "control-center\lib\rick-discord-human-gate-runtime-reconcile.ps1")
+)
+$GateReconcilePs1 = $null
+foreach ($cand in $GateReconcileCandidates) {
+  if (Test-Path -LiteralPath $cand) { $GateReconcilePs1 = $cand; break }
+}
+if (-not $GateReconcilePs1) {
+  Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_PACKAGING_MISSING" -Detail ("absent from staging: " + ($GateReconcileCandidates -join " | "))
+}
+$reconcileDest = Join-Path (Join-Path $WindowsRuntime "scripts") "rick-discord-human-gate-runtime-reconcile.ps1"
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $reconcileDest) | Out-Null
+if (-not (Test-SameRickPath -Left $GateReconcilePs1 -Right $reconcileDest)) {
+  Copy-Item -LiteralPath $GateReconcilePs1 -Destination $reconcileDest -Force
+}
+if (-not (Test-Path -LiteralPath $reconcileDest)) {
+  Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_INSTALL_FAILED" -Detail ("missing after copy: " + $reconcileDest)
+}
+Write-Host "==> Reconciling Windows runtime gate terminal status (no bulk copy)"
+$WslDistroForGates = if ($env:RICK_WSL_DISTRO) { $env:RICK_WSL_DISTRO } else { "Ubuntu" }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $reconcileDest `
+  -HermesHome $HermesHome `
+  -WindowsRuntime $WindowsRuntime `
+  -DesktopRoot $WindowsRuntime `
+  -SourceRoot $Root `
+  -CanonicalLinuxRepo $CanonicalRepo `
+  -Distro $WslDistroForGates
+if ($LASTEXITCODE -ne 0) {
+  Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_FAILED" -Detail ("exit=" + $LASTEXITCODE + " script=" + $reconcileDest)
+}
+Write-Host "    WINDOWS_RUNTIME_GATE_STATUS_RECONCILE = PASS"
+Write-Host "    WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED"
+
 # ---------------------------------------------------------------------------
 # Surgical Hermes plugin enablement (plugins.enabled opt-in allow-list).
 # Schema: plugins.enabled: [<name>]  (YAML list; deny-list plugins.disabled wins).
@@ -652,6 +688,32 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    liveDispatchSource = $liveDispatchSrc"
   Write-Host "    liveDispatchPath = $liveDispatchDest"
   $script:DiscordHumanGateLiveDispatchInstalledPath = $liveDispatchDest
+
+  # Runtime gate status reconcile (CONSUMED/STALE sync — NOT bulk mint).
+  $gateReconcileDest = Join-Path $dstScripts "rick-discord-human-gate-runtime-reconcile.ps1"
+  $gateReconcileCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-human-gate-runtime-reconcile.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-human-gate-runtime-reconcile.ps1")
+  )
+  $gateReconcileSrc = $null
+  foreach ($cand in $gateReconcileCandidates) {
+    if (Test-Path -LiteralPath $cand) { $gateReconcileSrc = $cand; break }
+  }
+  if (-not $gateReconcileSrc) {
+    Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_PACKAGING_MISSING" -Detail "rick-discord-human-gate-runtime-reconcile.ps1 absent from staging"
+  }
+  if (-not (Test-SameRickPath -Left $gateReconcileSrc -Right $gateReconcileDest)) {
+    Copy-Item -LiteralPath $gateReconcileSrc -Destination $gateReconcileDest -Force
+  }
+  if (-not (Test-Path -LiteralPath $gateReconcileDest)) {
+    Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_INSTALL_FAILED" -Detail ("missing after copy: " + $gateReconcileDest)
+  }
+  $gateReconcileRaw = Get-Content -LiteralPath $gateReconcileDest -Raw -ErrorAction Stop
+  if ($gateReconcileRaw -notmatch 'WINDOWS_RUNTIME_GATE_STORE_BULK_COPY = DISABLED' -or $gateReconcileRaw -notmatch 'WINDOWS_RUNTIME_GATE_STATUS_RECONCILE = YES' -or $gateReconcileRaw -notmatch 'RICK_RUNTIME_GATE_RECONCILE_V1') {
+    Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_INSTALL_INVALID" -Detail $gateReconcileDest
+  }
+  Write-Host "==> Synced scripts\rick-discord-human-gate-runtime-reconcile.ps1 -> Windows runtime"
+  Write-Host "    WINDOWS_RUNTIME_GATE_STATUS_RECONCILE_TOOL_INSTALLED = YES"
 
   # Event-driven controller wake consumer (APPROVE → tick; deadline → tick).
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
@@ -1211,6 +1273,10 @@ if (-not (Test-Path -LiteralPath $DiscordHumanGateTransportProofPath)) {
 $DiscordHumanGateLiveDispatchPath = Join-Path $WindowsRuntime "scripts\rick-discord-human-gate-live-dispatch.ps1"
 if (-not (Test-Path -LiteralPath $DiscordHumanGateLiveDispatchPath)) {
   Write-RickBlocked -Reason "DISCORD_HUMAN_GATE_LIVE_DISPATCH_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $DiscordHumanGateLiveDispatchPath)
+}
+$GateRuntimeReconcilePath = Join-Path $WindowsRuntime "scripts\rick-discord-human-gate-runtime-reconcile.ps1"
+if (-not (Test-Path -LiteralPath $GateRuntimeReconcilePath)) {
+  Write-RickBlocked -Reason "GATE_RUNTIME_RECONCILE_INSTALL_FAILED" -Detail ("post-sync existence check failed: " + $GateRuntimeReconcilePath)
 }
 
 # FINAL_SYNC_VERIFICATION - required before SYNC_RESULT=PASS (fail closed)

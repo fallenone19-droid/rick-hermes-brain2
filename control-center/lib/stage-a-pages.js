@@ -295,6 +295,7 @@ export function chatWithRickPageHtml(opts = {}) {
         data-rick-chat-endpoint="/api/chat"
         data-rick-chat-session-open="/api/chat/session-open"
         data-rick-chat-new="/api/chat/new"
+        data-rick-chat-ensure="/api/chat/ensure-active"
         data-rick-chat-threads="/api/chat/threads"
         data-rick-chat-obs-scope="${escapeHtml(observationStorageScope)}"
       >
