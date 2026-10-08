@@ -207,6 +207,8 @@ async function main() {
   assert.match(wakeOnceSrc, /trap on_err ERR/);
   assert.match(wakeOnceSrc, /fail_exit\(\)/);
   assert.match(wakeOnceSrc, /fail_exit 5/);
+  assert.match(wakeOnceSrc, /DEPS_AT_ORIGIN_MAIN/);
+  assert.match(wakeOnceSrc, /STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED/);
   assert.match(wakeOnceSrc, /NODE_NOT_IN_PATH/);
   assert.match(wakeOnceSrc, /RUNNER_STEP_BEGIN=/);
   assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);

@@ -593,21 +593,14 @@ if [ -d "`$RUN_WT" ]; then
 fi
 git -C "`$REPO" -c advice.detachedHead=false worktree add --detach "`$RUN_WT" "`$ORIGIN_MAIN"
 echo "WORKTREE_READY=`$RUN_WT"
-step NODE_MODULES_LINK FS_LINK NODE_MODULES_LINK_FAILED
-if [ ! -d "`$RUN_WT/node_modules" ] && [ -d "`$REPO/node_modules" ]; then
-  ln -sfn "`$REPO/node_modules" "`$RUN_WT/node_modules"
+WT_HEAD=`$(git -C "`$RUN_WT" rev-parse HEAD | tr 'A-F' 'a-f' | tr -d '[:space:]')
+echo "WORKTREE_HEAD=`$WT_HEAD"
+if [ "`$WT_HEAD" != "`$ORIGIN_MAIN" ]; then
+  RUNNER_FAILURE_CLASS=WORKTREE_HEAD_MISMATCH
+  echo "FAILURE_CLASS=WORKTREE_HEAD_MISMATCH wt=`$WT_HEAD origin_main=`$ORIGIN_MAIN" >&2
+  fail_exit 3
 fi
-if [ -d "`$RUN_WT/node_modules" ]; then
-  echo "NODE_MODULES=PRESENT"
-else
-  echo "NODE_MODULES=ABSENT"
-fi
-echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}"
-step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
-cd "`$RUN_WT"
-step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
-test -f scripts/rick-autonomous-controller-cli.ts
-echo "CONTROLLER_CLI_FOUND=YES"
+# Resolve node+npm BEFORE deps install (deps must come from ORIGIN_MAIN lockfile, not stale REPO WT).
 step RESOLVE_NODE TOOL_RESOLVE NODE_RUNTIME_NOT_INSTALLED
 NODE_BIN=""
 NODE_METHOD=""
@@ -640,24 +633,98 @@ echo "NODE_FOUND=YES"
 echo "NODE_RESOLUTION_METHOD=`$NODE_METHOD"
 echo "NODE_VERSION=`$NODE_VER"
 tool_audit node YES "`$NODE_METHOD" "`$NODE_BIN" PASS "`$NODE_VER"
-# Optional siblings next to node (evidence only; CLI uses local tsx, not npx --yes)
+PATH="`$(dirname "`$NODE_BIN"):`$PATH"
+export PATH
 NPM_BIN=""
 NPX_BIN=""
 if NPM_BIN=`$(resolve_bin npm); then
-  tool_audit npm NO "`$( [ -n "`${RICK_NPM_BIN:-}" ] && echo RICK_NPM_BIN_PIN || echo PATH_OR_FS )" "`$NPM_BIN" PASS "`$("`$NPM_BIN" -v 2>/dev/null || echo UNKNOWN)"
+  tool_audit npm YES "`$( [ -n "`${RICK_NPM_BIN:-}" ] && echo RICK_NPM_BIN_PIN || echo PATH_OR_FS )" "`$NPM_BIN" PASS "`$("`$NPM_BIN" -v 2>/dev/null || echo UNKNOWN)"
 else
-  tool_audit npm NO PATH_OR_FS MISSING FAIL UNKNOWN
+  tool_audit npm YES PATH_OR_FS MISSING FAIL UNKNOWN
+  RUNNER_FAILURE_CLASS=NPM_NOT_RESOLVED
+  echo "FAILURE_CLASS=NPM_NOT_RESOLVED" >&2
+  echo "HINT=npm required to install wake deps from ORIGIN_MAIN lockfile; npx --yes FORBIDDEN" >&2
+  fail_exit 5
 fi
 if NPX_BIN=`$(resolve_bin npx); then
   tool_audit npx NO "`$( [ -n "`${RICK_NPX_BIN:-}" ] && echo RICK_NPX_BIN_PIN || echo PATH_OR_FS )" "`$NPX_BIN" PASS UNKNOWN
 else
   tool_audit npx NO PATH_OR_FS MISSING FAIL UNKNOWN
 fi
+step DEPS_AT_ORIGIN_MAIN NPM_CI DEPS_INSTALL_FAILED
+# FORBIDDEN: npm ci against stale REPO working tree (fetch updates origin/main only).
+# Install from lockfile at ORIGIN_MAIN into a commit-keyed cache, then link into worktree.
+echo "REPO_WORKING_TREE_HEAD=`$(git -C "`$REPO" rev-parse HEAD 2>/dev/null | tr 'A-F' 'a-f' | tr -d '[:space:]' || echo UNKNOWN)"
+echo "DEPS_SOURCE=ORIGIN_MAIN_WORKTREE_LOCKFILE"
+echo "DEPS_ORIGIN_MAIN=`$ORIGIN_MAIN"
+echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}"
+LOCK_JSON="`$RUN_WT/package-lock.json"
+PKG_JSON="`$RUN_WT/package.json"
+if [ ! -f "`$LOCK_JSON" ] || [ ! -f "`$PKG_JSON" ]; then
+  RUNNER_FAILURE_CLASS=LOCKFILE_MISSING_AT_ORIGIN_MAIN
+  echo "FAILURE_CLASS=LOCKFILE_MISSING_AT_ORIGIN_MAIN" >&2
+  fail_exit 5
+fi
+echo "LOCKFILE_PATH=`$LOCK_JSON"
+echo "LOCKFILE_COMMIT=`$ORIGIN_MAIN"
+LOCK_HAS_TSX=`$("`$NODE_BIN" -e "const l=require(process.argv[1]); const t=l.packages&&l.packages['node_modules/tsx']; const root=l.packages&&l.packages['']; const inRoot=!!(root&&((root.dependencies&&root.dependencies.tsx)||(root.devDependencies&&root.devDependencies.tsx))); process.stdout.write(t||inRoot?'YES':'NO')" "`$LOCK_JSON" 2>/dev/null || echo NO)
+PKG_HAS_TSX=`$("`$NODE_BIN" -e "const p=require(process.argv[1]); process.stdout.write((p.dependencies&&p.dependencies.tsx)||(p.devDependencies&&p.devDependencies.tsx)?'YES':'NO')" "`$PKG_JSON" 2>/dev/null || echo NO)
+echo "LOCKFILE_CONTAINS_TSX=`$LOCK_HAS_TSX"
+echo "PACKAGE_JSON_CONTAINS_TSX=`$PKG_HAS_TSX"
+if [ "`$LOCK_HAS_TSX" != "YES" ] || [ "`$PKG_HAS_TSX" != "YES" ]; then
+  RUNNER_FAILURE_CLASS=TSX_NOT_IN_ORIGIN_MAIN_LOCKFILE
+  echo "FAILURE_CLASS=TSX_NOT_IN_ORIGIN_MAIN_LOCKFILE commit=`$ORIGIN_MAIN" >&2
+  echo "HINT=wake deps install uses ORIGIN_MAIN lockfile; tsx must be present there (prefer dependencies)" >&2
+  fail_exit 5
+fi
+DEPS_ROOT="`$REPO/.rick-controller-wake-deps"
+DEPS_DIR="`$DEPS_ROOT/`$ORIGIN_MAIN"
+DEPS_MARKER="`$DEPS_DIR/.wake-deps-commit"
+TSX_OK=NO
+if [ -f "`$DEPS_DIR/node_modules/tsx/dist/cli.mjs" ] || [ -x "`$DEPS_DIR/node_modules/.bin/tsx" ]; then
+  if [ -f "`$DEPS_MARKER" ] && [ "`$(tr -d '[:space:]' < "`$DEPS_MARKER")" = "`$ORIGIN_MAIN" ]; then
+    TSX_OK=YES
+  fi
+fi
+echo "DEPS_CACHE_DIR=`$DEPS_DIR"
+echo "DEPS_CACHE_HIT=`$TSX_OK"
+if [ "`$TSX_OK" != "YES" ]; then
+  echo "DEPS_NPM_CI=START"
+  rm -rf "`$DEPS_DIR"
+  mkdir -p "`$DEPS_DIR"
+  cp -f "`$PKG_JSON" "`$LOCK_JSON" "`$DEPS_DIR/"
+  # Do not inherit NODE_ENV=production omit=dev surprises; tsx is a production dependency on modern tips.
+  if ! env -u NODE_ENV "`$NPM_BIN" --prefix "`$DEPS_DIR" ci --no-fund --no-audit; then
+    RUNNER_FAILURE_CLASS=DEPS_NPM_CI_FAILED
+    echo "FAILURE_CLASS=DEPS_NPM_CI_FAILED commit=`$ORIGIN_MAIN" >&2
+    fail_exit 5
+  fi
+  printf '%s\n' "`$ORIGIN_MAIN" > "`$DEPS_MARKER"
+  echo "DEPS_NPM_CI=PASS"
+else
+  echo "DEPS_NPM_CI=SKIP_CACHE_HIT"
+fi
+if [ ! -f "`$DEPS_DIR/node_modules/tsx/dist/cli.mjs" ] && [ ! -x "`$DEPS_DIR/node_modules/.bin/tsx" ]; then
+  RUNNER_FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL
+  echo "FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL dir=`$DEPS_DIR" >&2
+  fail_exit 5
+fi
+# Link commit-keyed deps into wake worktree. Never link stale REPO working-tree node_modules.
+rm -rf "`$RUN_WT/node_modules"
+ln -sfn "`$DEPS_DIR/node_modules" "`$RUN_WT/node_modules"
+echo "NODE_MODULES=LINKED_FROM_DEPS_CACHE"
+echo "NODE_MODULES_SOURCE=`$DEPS_DIR/node_modules"
+echo "STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED"
+step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
+cd "`$RUN_WT"
+step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
+test -f scripts/rick-autonomous-controller-cli.ts
+echo "CONTROLLER_CLI_FOUND=YES"
 step RESOLVE_TSX TOOL_RESOLVE TSX_NOT_RESOLVED
-TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$REPO") || {
+TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$DEPS_DIR") || {
   RUNNER_FAILURE_CLASS=TSX_NOT_RESOLVED
   echo "FAILURE_CLASS=TSX_NOT_RESOLVED" >&2
-  echo "HINT=require local node_modules/tsx from package.json dependencies (not omit=dev); NODE_ENV=production npm ci skips devDependencies; npx --yes FORBIDDEN; node --experimental-strip-types cannot resolve extensionless TS imports in this CLI" >&2
+  echo "HINT=tsx must resolve from ORIGIN_MAIN deps cache; stale REPO working-tree node_modules are never used; npx --yes FORBIDDEN" >&2
   echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}" >&2
   tool_audit tsx YES NODE_MODULES_LOCAL MISSING FAIL UNKNOWN
   fail_exit 5

@@ -150,7 +150,14 @@ async function main() {
   assert.match(wakeOnce, /resolve_bin/);
   assert.match(wakeOnce, /RUNNER_FAILURE_CLASS=/);
   assert.match(wakeOnce, /NODE_ENV_AT_WAKE=/);
-  assert.match(wakeOnce, /omit=dev/);
+  assert.match(wakeOnce, /DEPS_AT_ORIGIN_MAIN/);
+  assert.match(wakeOnce, /LOCKFILE_CONTAINS_TSX=/);
+  assert.match(wakeOnce, /STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED/);
+  assert.match(wakeOnce, /DEPS_SOURCE=ORIGIN_MAIN_WORKTREE_LOCKFILE/);
+  assert.doesNotMatch(
+    wakeOnce,
+    /ln -sfn "\$REPO\/node_modules" "\$RUN_WT\/node_modules"/,
+  );
   pass("A wake-once passes roadmap/worker/events config into WSL runner");
 
   const pkg = JSON.parse(
