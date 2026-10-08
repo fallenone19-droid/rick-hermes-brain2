@@ -38,11 +38,27 @@ def main() -> int:
     os.environ.pop("HERMES_HOME", None)
     os.environ.pop("RICK_WINDOWS_RUNTIME", None)
     os.environ["RICK_CONTROLLER_WAKE_LAUNCHES"] = str(td / "launches")
+    os.environ["RICK_CONTROLLER_WAKE_LOGS"] = str(td / "logs")
     os.environ["RICK_CONTROLLER_DEADLINE_ARMS"] = str(td / "arms")
     os.environ["RICK_CONTROLLER_DEADLINE_ARMS_EXCLUSIVE"] = "1"
     os.environ["RICK_CONTROLLER_WAKE_INBOX"] = str(td / "inbox")
 
     passed = 0
+
+    # CASE_J: wake-once twins carry LAUNCH_ALIVE as first post-param action
+    root = Path(__file__).resolve().parents[1]
+    for rel in (
+        "scripts/rick-controller-wake-once.ps1",
+        "control-center/lib/rick-controller-wake-once.ps1",
+    ):
+        body = (root / rel).read_text(encoding="utf-8")
+        assert "LAUNCH_ALIVE=YES" in body, f"missing LAUNCH_ALIVE in {rel}"
+        # Must appear before ErrorActionPreference / LockDir setup (first action)
+        idx_alive = body.index("LAUNCH_ALIVE=YES")
+        idx_eap = body.index("$ErrorActionPreference")
+        assert idx_alive < idx_eap, f"LAUNCH_ALIVE must precede ErrorActionPreference in {rel}"
+    print("PASS CASE_J_wake_once_launch_alive_first_action")
+    passed += 1
 
     # CASE_G: canonical hermes scripts path without HERMES_HOME
     canon = (
@@ -93,12 +109,41 @@ def main() -> int:
     assert rec["script_path"] == str(canon)
     assert rec["kind"] == "controller_wake_launch_v1"
     assert rec["authority"] == "NOTIFICATION_ONLY_NOT_AUTHORITY"
+    assert rec["launch_redirect"] == "FILE"
+    assert rec["detached_process"] is False
+    assert rec.get("launch_stdout_log"), "stdout log path required"
+    assert rec.get("launch_stderr_log"), "stderr log path required"
+    stdout_log = Path(rec["launch_stdout_log"])
+    assert stdout_log.is_file(), "stdout launch log missing"
+    stdout_text = stdout_log.read_text(encoding="utf-8", errors="replace")
+    assert "PARENT_LAUNCH_REDIRECT=START" in stdout_text
+    # creationflags must omit DETACHED_PROCESS bit 0x8 when set
+    flags = rec.get("creationflags")
+    if flags is not None and int(flags) != 0:
+        assert (int(flags) & 0x00000008) == 0, f"DETACHED_PROCESS set: {flags}"
     receipts = list(Path(os.environ["RICK_CONTROLLER_WAKE_LAUNCHES"]).glob("cwl_*.json"))
     assert receipts, "durable launch receipt missing"
     print(
         "PASS CASE_E_launch_attempted_receipt "
-        f"succeeded={rec['launch_succeeded']} pid={rec['pid']} err={rec.get('error_type')}"
+        f"succeeded={rec['launch_succeeded']} pid={rec['pid']} "
+        f"redirect={rec['launch_redirect']} err={rec.get('error_type')}"
     )
+    passed += 1
+
+    # CASE_K: handler source refuses DEVNULL stdout/stderr + DETACHED_PROCESS combo
+    handler_src = (
+        root / ".hermes" / "plugins" / "rick-human-gate-discord" / "handler.py"
+    ).read_text(encoding="utf-8")
+    assert "def _open_wake_launch_redirects" in handler_src
+    assert 'receipt["launch_redirect"] = "FILE"' in handler_src
+    assert "RICK_WAKE_LAUNCH_ID" in handler_src
+    assert "Do NOT set DETACHED_PROCESS" in handler_src
+    # The Popen kwargs must not assign stdout/stderr to DEVNULL
+    assert '"stdout": subprocess.DEVNULL' not in handler_src
+    assert '"stderr": subprocess.DEVNULL' not in handler_src
+    # Creationflags assignment must not OR in 0x00000008
+    assert "0x00000200 | 0x00000008 | 0x08000000" not in handler_src
+    print("PASS CASE_K_handler_file_redirect_no_detached_devnull")
     passed += 1
 
     # CASE_F: process launch throws / fails — APPROVED not rolled back (N/A here);
