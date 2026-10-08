@@ -138,6 +138,12 @@ async function main() {
   assert.match(wakeOnce, /MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES/);
   assert.match(wakeOnce, /HOURLY_UNATTENDED_POLLING=OFF/);
   assert.match(wakeOnce, /FAC_WAKE_ENV_CONTRACT=PINNED/);
+  assert.match(wakeOnce, /WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN/);
+  assert.match(wakeOnce, /trap on_err ERR/);
+  assert.match(wakeOnce, /RUNNER_STEP_BEGIN=/);
+  assert.match(wakeOnce, /NODE_NOT_IN_PATH/);
+  assert.match(wakeOnce, /resolve_bin/);
+  assert.match(wakeOnce, /RUNNER_FAILURE_CLASS=/);
   pass("A wake-once passes roadmap/worker/events config into WSL runner");
 
   // Canonical dirname contract
@@ -376,6 +382,25 @@ async function main() {
   assert.doesNotMatch(wakeOnce, /[^\x09\x0A\x0D\x20-\x7E]/);
   void wakeSmoke;
   pass("wake-once ASCII-only after env contract repair");
+
+  // Live verify script: run-scoped, WSL_RUNNER-authoritative, no cumulative-log false pass
+  const liveVerify = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
+    "utf8",
+  );
+  assert.match(liveVerify, /FALSE_LIVE_WAKE_PASS_PREVENTED=YES/);
+  assert.match(liveVerify, /CUMULATIVE_WAKE_ONCE_LOG_USED_FOR_STALE_CHECK=NO/);
+  assert.match(liveVerify, /NATIVE_PROCESS_KIND=WSL_RUNNER/);
+  assert.match(liveVerify, /HELPER_ONLY_EVIDENCE_NOT_SUFFICIENT/);
+  assert.match(liveVerify, /CONTROLLER_STARTUP_RECONCILE=/);
+  assert.match(liveVerify, /PR426_LIVE_WAKE_VERIFY=FAIL/);
+  assert.match(liveVerify, /PR426_LIVE_WAKE_VERIFY=PASS/);
+  assert.doesNotMatch(liveVerify, /elseif/);
+  assert.match(
+    fs.readFileSync(path.join(process.cwd(), "scripts", "sync-hermes.ps1"), "utf8"),
+    /rick-live-wake-startup-verify\.ps1/,
+  );
+  pass("live wake verify run-scoped false-pass prevention");
 
   console.log(`FAC_WAKE_ENV_CONTRACT_SMOKE passed=${passed}`);
   console.log("MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES");
