@@ -170,12 +170,138 @@ async function main() {
   const { runAutoChain } = await import(
     "../src/lib/rick-worker-orchestrator/scheduler.ts"
   );
+  const { clearWorkerAdaptersForTests } = await import(
+    "../src/lib/rick-worker-orchestrator/worker-adapter.ts"
+  );
+  const { collectNodeRuntimeEvidence } = await import(
+    "../src/lib/rick-worker-orchestrator/resolve-node-runtime.ts"
+  );
+  const nodeEv = collectNodeRuntimeEvidence();
+  console.log(`NODE_RESOLUTION_METHOD=${nodeEv.NODE_RESOLUTION_METHOD}`);
+  console.log(`NODE_RESOLVED_PATH=${nodeEv.NODE_RESOLVED_PATH}`);
+  console.log(`NODE_VERSION=${nodeEv.NODE_VERSION}`);
+  console.log(`NPM_RESOLUTION_METHOD=${nodeEv.NPM_RESOLUTION_METHOD}`);
+  console.log(`NPM_RESOLVED_PATH=${nodeEv.NPM_RESOLVED_PATH}`);
+  console.log(`NPM_VERSION=${nodeEv.NPM_VERSION}`);
+  console.log(`NPX_RESOLUTION_METHOD=${nodeEv.NPX_RESOLUTION_METHOD}`);
+  console.log(`NPX_RESOLVED_PATH=${nodeEv.NPX_RESOLVED_PATH}`);
+  console.log(`NPX_VERSION=${nodeEv.NPX_VERSION}`);
+  assert.equal(nodeEv.NODE_RUNTIME_NOT_INSTALLED, false);
+  pass("NODE_RUNTIME_RESOLUTION executable evidence");
+
+  // Structural: real local-process adapter exists (not mock-only)
+  const lpAdapterSrc = read(
+    "src/lib/rick-worker-orchestrator/adapters/local-process-worker-adapter.ts",
+  );
+  assert.match(lpAdapterSrc, /id:\s*"local-process"/);
+  assert.match(lpAdapterSrc, /shell:\s*false/);
+  assert.match(lpAdapterSrc, /worker_launch_record_v1/);
+  assert.ok(
+    fs.existsSync(path.join(ROOT, "scripts", "rick-local-process-coding-worker.ts")),
+  );
+  pass("REAL_NONINTERACTIVE_WORKER_PATH present (local-process)");
+
   const chain = await runAutoChain({ preferMock: true, maxSteps: 8 });
   assert.ok(chain, "runAutoChain returns");
   process.env.RICK_ROADMAP_TASKS_PATH = prevRoadmap;
   process.env.RICK_WORKER_JOBS_DIR = prevJobs;
   process.env.RICK_SCHEDULER_EVENTS_DIR = prevEvents;
   pass("BASIC_AUTONOMY_CHAIN structural (mock)");
+
+  // Real local-process auto-chain (not preferMock)
+  const realTmp = fs.mkdtempSync(path.join(os.tmpdir(), "fac-real-chain-"));
+  process.env.RICK_ROADMAP_TASKS_PATH = path.join(realTmp, "ROADMAP_TASKS.json");
+  process.env.RICK_WORKER_JOBS_DIR = path.join(realTmp, "jobs");
+  process.env.RICK_SCHEDULER_EVENTS_DIR = path.join(realTmp, "events");
+  process.env.RICK_WORKER_LAUNCH_RECORDS_DIR = path.join(realTmp, "launch");
+  process.env.RICK_WORKER_RESULTS_DIR = path.join(realTmp, "results");
+  process.env.RICK_LOCAL_PROCESS_WORKDIR = path.join(realTmp, "work");
+  process.env.RICK_LOCAL_PROCESS_HOLD_MS = "0";
+  process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "0";
+  fs.mkdirSync(process.env.RICK_WORKER_JOBS_DIR, { recursive: true });
+  fs.mkdirSync(process.env.RICK_SCHEDULER_EVENTS_DIR, { recursive: true });
+  fs.writeFileSync(
+    process.env.RICK_ROADMAP_TASKS_PATH,
+    JSON.stringify({
+      schemaVersion: 1,
+      kind: "roadmap_task_ledger_v1",
+      tasks: [
+        {
+          schemaVersion: 1,
+          kind: "roadmap_task_v1",
+          task_id: "t_real_a",
+          roadmap_item: "real-a",
+          title: "real a",
+          state: "READY",
+          priority: 1,
+          depends_on: [],
+          blocked_reason: null,
+          active_worker_job_id: null,
+          gate_id: null,
+          repair_cycles: 0,
+          input_hash: null,
+          assigned_permanent_ai_id: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          finished_at: null,
+          last_error: null,
+          idempotency_key: "real-a",
+        },
+        {
+          schemaVersion: 1,
+          kind: "roadmap_task_v1",
+          task_id: "t_real_b",
+          roadmap_item: "real-b",
+          title: "real b",
+          state: "BLOCKED_DEPENDENCY",
+          priority: 2,
+          depends_on: ["t_real_a"],
+          blocked_reason: "depends_on=t_real_a",
+          active_worker_job_id: null,
+          gate_id: null,
+          repair_cycles: 0,
+          input_hash: null,
+          assigned_permanent_ai_id: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          finished_at: null,
+          last_error: null,
+          idempotency_key: "real-b",
+        },
+      ],
+      hourly_unattended_polling: "OFF",
+      liveness_invariant_enforced: "YES",
+      updated_at: new Date().toISOString(),
+    }),
+    "utf8",
+  );
+  clearWorkerAdaptersForTests();
+  const realChain = await runAutoChain({
+    preferLocalProcess: true,
+    cursorEnabled: false,
+    allowMockFallback: false,
+    maxSteps: 40,
+    waitForActiveWorkerMs: 30_000,
+    activeWorkerPollMs: 100,
+  });
+  assert.ok(realChain.length >= 2);
+  const { loadTaskLedger, listWorkerJobs } = await import(
+    "../src/lib/rick-worker-orchestrator/index.ts"
+  );
+  const realLed = await loadTaskLedger();
+  assert.equal(realLed.tasks.find((t) => t.task_id === "t_real_a")?.state, "DONE");
+  assert.equal(realLed.tasks.find((t) => t.task_id === "t_real_b")?.state, "DONE");
+  const realJobs = await listWorkerJobs();
+  assert.ok(realJobs.every((j) => j.worker_adapter === "local-process"));
+  assert.ok(realJobs.every((j) => j.state === "SUCCEEDED"));
+  console.log("REAL_WORKER_AUTOLAUNCH=PASS");
+  console.log("WORKER_RESULT_INGEST=PASS");
+  console.log("NEXT_READY_AUTO_STARTED=YES");
+  pass("REAL_WORKER_AUTONOMY_CHAIN (local-process, not mock)");
+
+  process.env.RICK_ROADMAP_TASKS_PATH = prevRoadmap;
+  process.env.RICK_WORKER_JOBS_DIR = prevJobs;
+  process.env.RICK_SCHEDULER_EVENTS_DIR = prevEvents;
 
   // Cursor replaceability walls
   const { WORKER_ORCHESTRATOR_WALLS } = await import(
