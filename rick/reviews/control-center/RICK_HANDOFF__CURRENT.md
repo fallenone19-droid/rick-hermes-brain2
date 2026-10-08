@@ -3,11 +3,11 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-BUILD_MODE=DUAL_LAND_431_432_433_THEN_ONE_POSTLAND
-RUN_ID=dual-land-431-432-433
-UPDATED_AT=2026-10-08T19:23:00Z
-CURRENT_STAGE=PR433_REBASED_FREEZING
-AUTHORIZED_SCOPE=PR433_THEN_ONE_POSTLAND
+BUILD_MODE=WAKE_ONCE_RUNNER_QUOTE_RECONCILE
+RUN_ID=wake-once-runner-quote-reconcile
+UPDATED_AT=2026-10-08T20:15:00Z
+CURRENT_STAGE=FREEZING
+AUTHORIZED_SCOPE=WAKE_ONCE_RUNNER_QUOTE_EXIT_TRAP_RECONCILE_ONLY
 LIVE_A_G_RUN_AUTHORIZED=NO
 CONTINUOUS_AUTONOMY_CLAIMED=NO
 REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN
@@ -15,45 +15,15 @@ NO_HOST_OVERLAY=YES
 HUMAN_ACTION_REQUIRED=YES
 HUMAN_GATE_REQUIRED=YES
 POST_SUPERVISOR_TIP_MUTATION=NO after freeze
+POST_LAND_VIA=POST_APPROVE_AUTO_SYNC (no Michael post-land block)
 ```
 
-# PR431 — LANDED
+# Scope
 
-```
-PR=431
-MERGE_COMMIT=c968766e4f2f4b935ed14b8bb9683d18f613c1f9
-GATE_ID=dhg_d38b6d34fcc7e469 CONSUMED
-DISCORD_MESSAGE_ID=1557831679329181787
-EXECUTION_RECEIPT_ID=exr_605053b32d31e5425e470ff7
-```
-
-# PR432 — LANDED
-
-```
-PR=432
-MERGE_COMMIT=3af514884eee31a5f7b31153d8c4504f1d4e26dc
-ORIGIN_MAIN=3af514884eee31a5f7b31153d8c4504f1d4e26dc
-HEAD_LANDED=ce285e03604158e75f1611b1b68b97d9e8f8f123
-COMPLETE=734ae56ee9932850135d68e0070163ad7ab73b05e76f9f68970481917b595ebe
-GATE_ID=dhg_6a3820a2310e3b93 CONSUMED
-DISCORD_MESSAGE_ID=1557834577987244189
-APPROVED_AT=2026-10-08T19:19:34.385Z
-EXECUTION_RECEIPT_ID=exr_640903a91b5ef7c698e1a1b6
-OLD_GATE=dhg_8b25ed0b9883d760 REUSE_FORBIDDEN
-```
-
-# PR433 — rebased on post-432 main (pre-freeze)
-
-```
-PR=433
-BRANCH=cursor/approve-auto-sync-postland-4b54
-BASE=3af514884eee31a5f7b31153d8c4504f1d4e26dc
-HEAD=TBD_AT_FREEZE
-COMPLETE=TBD_AT_FREEZE
-SUP=TBD_AT_FREEZE
-GATE=TBD_AT_FREEZE
-STATUS=REBASED_AWAITING_SUPERVISOR_GATE_DISPATCH
-```
+1. Fix stray trailing `"` on generated runner `NM_REAL` / `REPO_NM_REAL` lines (set -u unbound).
+2. EXIT trap emits `RUNNER_STEP` / `RUNNER_FAILURE_CLASS` for any nonzero exit (set -u path).
+3. Generated-runner e2e under bash `set -euo pipefail` + shellcheck-lite (+ shellcheck when present).
+4. Gate runtime reconcile: `bound_head` on `origin/main` is trusted terminal source (clears Windows zombies without cloud CONSUMED JSON).
 
 # Walls
 
@@ -62,11 +32,17 @@ LIVE_A_G_RUN_AUTHORIZED=NO
 CONTINUOUS_AUTONOMY_CLAIMED=NO
 REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN
 NO_HOST_OVERLAY=YES
-POST_LAND_BLOCK=WITHHELD_UNTIL_431_432_433_LANDED
+```
+
+# Tests
+
+```
+npm run smoke:wake-once-generated-runner
+npm run smoke:discord-human-gate-runtime-reconcile
+npm run smoke:controller-event-wake-consumer
+npm run smoke:fac-whole-system-repair
 ```
 
 # Next Exact Action
 
-1. Freeze PR433 COMPLETE → Supervisor → mint NEW gate → Discord dispatch.
-2. Michael APPROVE in Discord; agent bootstrap-land PR433.
-3. ONE combined post-land PowerShell inline (431+432+433).
+Freeze COMPLETE → Supervisor → mint NEW gate → Discord dispatch → APPROVE → bootstrap-land → post-approve auto-sync drains (no pasted post-land).

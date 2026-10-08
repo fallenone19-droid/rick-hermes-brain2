@@ -221,6 +221,8 @@
     "smoke:autonomous-roadmap-mvp-slice-b": "npx tsx scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts",
     "smoke:human-gate-park-continue": "npx tsx scripts/rick-human-gate-park-continue-smoke.ts",
     "smoke:controller-event-wake-consumer": "npx tsx scripts/rick-controller-event-wake-consumer-smoke.ts",
+    "smoke:wake-once-generated-runner": "npx tsx scripts/rick-wake-once-generated-runner-smoke.ts",
+    "smoke:discord-human-gate-runtime-reconcile": "npx tsx scripts/rick-discord-human-gate-runtime-reconcile-smoke.ts",
     "smoke:worker-orchestrator-fac": "npx tsx scripts/rick-worker-orchestrator-fac-smoke.ts",
     "smoke:real-worker-abc-acceptance": "npx tsx scripts/rick-real-worker-abc-acceptance-smoke.ts",
     "smoke:fac-whole-system-repair": "npx tsx scripts/rick-fac-whole-system-repair-smoke.ts",
