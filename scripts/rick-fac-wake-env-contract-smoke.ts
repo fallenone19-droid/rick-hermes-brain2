@@ -400,7 +400,12 @@ async function main() {
     fs.readFileSync(path.join(process.cwd(), "scripts", "sync-hermes.ps1"), "utf8"),
     /rick-live-wake-startup-verify\.ps1/,
   );
+  assert.match(
+    fs.readFileSync(path.join(process.cwd(), "scripts", "rick-canonical-sync.ps1"), "utf8"),
+    /scripts\/rick-live-wake-startup-verify\.ps1/,
+  );
   pass("live wake verify run-scoped false-pass prevention");
+  pass("canonical-sync archivePaths includes live-wake-startup-verify");
 
   console.log(`FAC_WAKE_ENV_CONTRACT_SMOKE passed=${passed}`);
   console.log("MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES");
