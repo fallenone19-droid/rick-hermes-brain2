@@ -1,11 +1,13 @@
 /**
  * After park-continue marks APPROVED_PENDING_RESUME, process each gate:
  * - bound_head already on origin/main → SUPERSEDED_WITHOUT_EXECUTION (no merge/reconcile/new gate)
- * - exact bind still valid → authorized merge (one-shot wake consumer)
+ * - cloud land host / missing local merge creds → skip local merge; leave APPROVED for cloud-land wait
+ * - exact bind still valid + local land allowed → authorized merge (one-shot wake consumer)
  * - base advanced → STALE_BASE_ADVANCED (fail closed) + prepare reconciliation
  * - other bind failure → do not merge; do not widen authority
  *
  * HOURLY_UNATTENDED_POLLING remains OFF — event/reconcile only.
+ * Lands are cloud-owned by default (RICK_CLOUD_LAND_AUTO_SYNC_WAIT ≠ 0).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
@@ -27,6 +29,13 @@ import {
 } from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
 
+/** Local wake deferred merge to cloud land host. */
+export const CLOUD_LAND_HOST_SKIP_LOCAL_MERGE =
+  "CLOUD_LAND_HOST_SKIP_LOCAL_MERGE" as const;
+/** Local merge creds (CURSOR_API_KEY) unavailable — do not attempt. */
+export const LOCAL_MERGE_CREDS_UNAVAILABLE =
+  "LOCAL_MERGE_CREDS_UNAVAILABLE" as const;
+
 export type ApprovedResumeMergeAttempt = {
   gate_id: string;
   pr_number: number | null;
@@ -36,11 +45,34 @@ export type ApprovedResumeMergeAttempt = {
   merge_commit?: string | null;
   stale_base?: boolean;
   superseded_without_execution?: boolean;
+  /** Local merge skipped; gate left APPROVED for cloud-land wait. */
+  cloud_land_deferred?: boolean;
   reconcile_branch?: string | null;
   new_head?: string | null;
   new_complete?: string | null;
   receipt_path?: string | null;
 };
+
+/**
+ * Decide whether Windows/local wake must skip executeAuthorizedMerge.
+ * Cloud-owned land (default) or missing CURSOR_API_KEY → skip; leave APPROVED.
+ */
+export function shouldSkipLocalApprovedResumeMerge(
+  env: NodeJS.ProcessEnv = process.env,
+): { skip: boolean; reason: string } {
+  const host = String(env.RICK_LAND_HOST || "").trim().toLowerCase();
+  if (host === "cloud") {
+    return { skip: true, reason: CLOUD_LAND_HOST_SKIP_LOCAL_MERGE };
+  }
+  // Default land path: cloud-land auto-sync wait (enabled unless explicitly "0").
+  if (host !== "local" && env.RICK_CLOUD_LAND_AUTO_SYNC_WAIT !== "0") {
+    return { skip: true, reason: CLOUD_LAND_HOST_SKIP_LOCAL_MERGE };
+  }
+  if (!String(env.CURSOR_API_KEY || "").trim()) {
+    return { skip: true, reason: LOCAL_MERGE_CREDS_UNAVAILABLE };
+  }
+  return { skip: false, reason: "LOCAL_MERGE_ALLOWED" };
+}
 
 function sh(
   cmd: string,
@@ -347,6 +379,25 @@ export async function executeApprovedResumeMerges(opts: {
       continue;
     }
 
+    // Cloud-owned land (default) or missing local merge creds → do NOT attempt
+    // local merge (and do not STALE-base-classify for a local land). Leave gate
+    // APPROVED; park-continue continues to cloud-land wait → auto-sync.
+    const localSkip = shouldSkipLocalApprovedResumeMerge();
+    if (localSkip.skip) {
+      console.log(
+        `LOCAL_MERGE_SKIPPED=YES reason=${localSkip.reason} gate_id=${gate.gate_id} pr=${gate.pr_number} gate_status=APPROVED`,
+      );
+      attempts.push({
+        gate_id: gate.gate_id,
+        pr_number: gate.pr_number,
+        ok: false,
+        reason: localSkip.reason,
+        cloud_land_deferred: true,
+        stale_base: false,
+      });
+      continue;
+    }
+
     const liveBase =
       gate.pr_number != null
         ? fetchLivePrBaseSha(opts.repoDir, gate.pr_number)
@@ -414,6 +465,8 @@ export async function executeApprovedResumeMerges(opts: {
       result.ok && "merge_commit" in result
         ? (result as { merge_commit?: string }).merge_commit
         : undefined;
+    // MERGE_FAILED must never STALE — if a failed attempt left status STALE
+    // (legacy path), that is a bug; surface reason but do not widen authority.
     attempts.push({
       gate_id: gate.gate_id,
       pr_number: gate.pr_number,

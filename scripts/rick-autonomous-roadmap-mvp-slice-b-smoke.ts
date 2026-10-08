@@ -961,7 +961,12 @@ async function main(): Promise<void> {
   });
   assert.equal(mergeFail.ok, false);
   assert.equal(mergeFail.reason, "MERGE_FAILED");
-  pass("merge fails → DO_NOT_MERGE / STALE");
+  assert.equal(mergeFail.marked_stale, false);
+  assert.equal(mergeFail.merge_attempted, true);
+  const gFailAfter = await loadHumanGate(gFail.gate_id);
+  assert.equal(gFailAfter!.status, "APPROVED");
+  assert.equal(gFailAfter!.stale_reason ?? null, null);
+  pass("merge fails → DO_NOT_MERGE; gate stays APPROVED (never STALE on MERGE_FAILED)");
 
   // postmerge test fails
   const gPm = await freshApprovedMergeGate();

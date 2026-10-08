@@ -204,6 +204,15 @@ export {
 } from "./cloud-land-auto-sync-wait";
 
 export {
+  executeApprovedResumeMerges,
+  createWakeConsumerMergeDriver,
+  shouldSkipLocalApprovedResumeMerge,
+  CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
+  LOCAL_MERGE_CREDS_UNAVAILABLE,
+  type ApprovedResumeMergeAttempt,
+} from "./approved-resume-merge";
+
+export {
   supervisorApproveToHumanGate,
   runCompleteToSupervisorPath,
   handleHumanGateInteraction,

@@ -111,8 +111,10 @@ async function runParkContinue(opts: {
     mergeAttempts = merges.attempts;
   }
 
-  // Cloud-land path: on HUMAN_GATE_APPROVED for PR_MERGE, wait (≤60m, event-driven
-  // backoff) until origin/main contains bound_head, then queue auto-sync.
+  // Cloud-land path: on HUMAN_GATE_APPROVED for PR_MERGE (or local merge deferred
+  // to cloud), wait (≤60m, event-driven backoff) until origin/main contains
+  // bound_head, then queue auto-sync. Local wake must not merge when land is
+  // cloud-owned — skip leaves gate APPROVED so this wait can run.
   let cloudLandAutoSync: unknown[] = [];
   if (
     mergesArmed &&
@@ -121,7 +123,10 @@ async function runParkContinue(opts: {
         (a) =>
           a.superseded_without_execution ||
           a.reason === "SUPERSEDED_WITHOUT_EXECUTION" ||
-          a.reason === "MERGED_AND_CONSUMED",
+          a.reason === "MERGED_AND_CONSUMED" ||
+          a.reason === "CLOUD_LAND_HOST_SKIP_LOCAL_MERGE" ||
+          a.reason === "LOCAL_MERGE_CREDS_UNAVAILABLE" ||
+          (a as { cloud_land_deferred?: boolean }).cloud_land_deferred === true,
       ))
   ) {
     cloudLandAutoSync = await processCloudLandAutoSyncAfterApprove({

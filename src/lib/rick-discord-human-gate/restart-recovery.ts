@@ -34,6 +34,7 @@ export type RestartReconcileResult = {
     | "HOLD_STALE"
     | "DO_NOT_RETRY_BLINDLY"
     | "MARK_STALE_HEAD_LANDED"
+    /** @deprecated Prefer DO_NOT_RETRY_BLINDLY — MERGE_FAILED must not STALE. */
     | "MARK_STALE_MERGE_FAILED"
     | "MISSING_GATE";
   do_not_retry_blindly: boolean;
@@ -155,9 +156,10 @@ export async function reconcileGateAfterRestart(
     return {
       gate,
       status: "APPROVED",
-      action: "MARK_STALE_MERGE_FAILED",
+      action: "DO_NOT_RETRY_BLINDLY",
       do_not_retry_blindly: true,
-      detail: "Merge failed — do not blind retry; inspect and create new gate if needed",
+      detail:
+        "Merge failed — leave gate APPROVED (never STALE on MERGE_FAILED); defer to cloud-land wait or inspect",
     };
   }
 
