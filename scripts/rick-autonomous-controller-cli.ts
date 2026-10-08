@@ -20,6 +20,8 @@ import { buildHumanGateObservability } from "../src/lib/rick-discord-human-gate/
 import { enqueueOfflineApprovedRecoveries } from "../src/lib/rick-discord-human-gate/offline-approved-recovery";
 import { executeApprovedResumeMerges } from "../src/lib/rick-discord-human-gate/approved-resume-merge";
 import { buildParkContinueCandidates } from "../src/lib/rick-discord-human-gate/park-continue-candidates";
+import { clearStaleApprovedPendingResume } from "../src/lib/rick-discord-human-gate/clear-stale-approved-resume";
+import { processCloudLandAutoSyncAfterApprove } from "../src/lib/rick-discord-human-gate/cloud-land-auto-sync-wait";
 import {
   assertWakeRoadmapConfigOrThrow,
   FAC_WAKE_ENV_CONTRACT,
@@ -66,6 +68,12 @@ async function runParkContinue(opts: {
   }
   await fireOverdueDeadlineArms();
 
+  // PR417-class: drop dead APPROVED_PENDING_RESUME so park-continue only sees live work.
+  const staleClear = await clearStaleApprovedPendingResume();
+  console.log(
+    `STALE_APPROVED_PENDING_RESUME_CLEARED=${staleClear.cleared_waiting.length} ESCALATED_ROADMAP=${staleClear.escalated_roadmap.length} KEPT_LIVE=${staleClear.kept_live.length}`,
+  );
+
   const state = await loadControllerState();
   const snap = await snapshotHumanGateScheduler();
   const pendingBefore = await listPendingWakeEvents();
@@ -85,7 +93,12 @@ async function runParkContinue(opts: {
     boundedUnitCompleted: true,
   });
 
-  let mergeAttempts: unknown[] = [];
+  let mergeAttempts: Array<{
+    gate_id?: string;
+    reason?: string;
+    superseded_without_execution?: boolean;
+    ok?: boolean;
+  }> = [];
   // Live merge only when wake-once / reconcile explicitly arms it.
   // Smoke and ad-hoc CLI must not mutate remotes.
   const mergesArmed =
@@ -96,6 +109,26 @@ async function runParkContinue(opts: {
       repoDir: process.cwd(),
     });
     mergeAttempts = merges.attempts;
+  }
+
+  // Cloud-land path: on HUMAN_GATE_APPROVED for PR_MERGE, wait (≤60m, event-driven
+  // backoff) until origin/main contains bound_head, then queue auto-sync.
+  let cloudLandAutoSync: unknown[] = [];
+  if (
+    mergesArmed &&
+    (opts.reason === "HUMAN_GATE_APPROVED" ||
+      mergeAttempts.some(
+        (a) =>
+          a.superseded_without_execution ||
+          a.reason === "SUPERSEDED_WITHOUT_EXECUTION" ||
+          a.reason === "MERGED_AND_CONSUMED",
+      ))
+  ) {
+    cloudLandAutoSync = await processCloudLandAutoSyncAfterApprove({
+      repoDir: process.cwd(),
+      wakeReason: opts.reason || null,
+      mergeAttempts,
+    });
   }
 
   const pendingAfter = await listPendingWakeEvents();
@@ -130,6 +163,8 @@ async function runParkContinue(opts: {
     prior_phase: state.phase,
     tick,
     merge_attempts: mergeAttempts,
+    stale_approved_pending_resume_clear: staleClear,
+    cloud_land_auto_sync: cloudLandAutoSync,
     pending_wakes_before: pendingBefore.map((p) => p.event.event_id),
     pending_wakes_after: pendingAfter.map((p) => p.event.event_id),
     observability: obs,

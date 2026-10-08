@@ -51,7 +51,8 @@ export type SchedulerTickOutcome = {
     | "NO_COMPATIBLE_WORKER"
     | "SAFETY_STOP"
     | "HUMAN_GATED_CONTINUE"
-    | "RECONCILED";
+    | "RECONCILED"
+    | "SELECTED_ONLY";
   detail: string;
   walls: typeof WORKER_ORCHESTRATOR_WALLS;
 };
@@ -158,6 +159,8 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   allowMockFallback?: boolean;
   allowLocalProcess?: boolean;
   promptForTask?: (t: RoadmapTask) => string;
+  /** Selection-only: pick READY work, never launch a worker (no Cursor). */
+  selectOnly?: boolean;
 }): Promise<SchedulerTickOutcome> {
   ensureDefaultAdapters({
     preferMock: opts?.preferMock,
@@ -231,6 +234,27 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   }
 
   const selected = runnable[0]!;
+
+  if (opts?.selectOnly) {
+    await appendSchedulerEvent({
+      event_kind: "SELECTED_ONLY",
+      task_id: selected.task_id,
+      detail: "selectOnly — no worker launch (Cursor disabled for this tick)",
+    });
+    return {
+      ok: true,
+      liveness_enforced: "YES",
+      hourly_unattended_polling: "OFF",
+      safety_stop: false,
+      selected_task_id: selected.task_id,
+      launched_job_id: null,
+      ingested_jobs: ingested,
+      next_action: "SELECTED_ONLY",
+      detail: `selected ${selected.task_id} roadmap_item=${selected.roadmap_item} — no launch`,
+      walls: WORKER_ORCHESTRATOR_WALLS,
+    };
+  }
+
   const prompt =
     opts?.promptForTask?.(selected) ||
     `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}`;

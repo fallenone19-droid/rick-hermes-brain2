@@ -189,6 +189,21 @@ export {
 } from "./post-approve-auto-sync";
 
 export {
+  clearStaleApprovedPendingResume,
+  type ClearStaleApprovedResumeResult,
+} from "./clear-stale-approved-resume";
+
+export {
+  waitBoundHeadThenQueueAutoSync,
+  processCloudLandAutoSyncAfterApprove,
+  postAutoSyncResultToApprovals,
+  cloudLandWaitBackoffMs,
+  CLOUD_LAND_AUTO_SYNC_WAIT_MAX_MS_DEFAULT,
+  CLOUD_LAND_AUTO_SYNC_WAIT_SCHEMA,
+  type CloudLandAutoSyncWaitResult,
+} from "./cloud-land-auto-sync-wait";
+
+export {
   supervisorApproveToHumanGate,
   runCompleteToSupervisorPath,
   handleHumanGateInteraction,
