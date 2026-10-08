@@ -1,6 +1,7 @@
 /**
  * Clear stale APPROVED_PENDING_RESUME rows (PR417 class) from waiting ledger
  * and escalate matching roadmap tasks so park-continue only sees live work.
+ * Also clears orphan WAITING_MERGE rows bound to STALE/missing/DENIED/CONSUMED gates.
  *
  * Stale = gate missing, STALE, CONSUMED, or DENIED.
  * Does NOT widen authority. Does NOT merge. HOURLY_UNATTENDED_POLLING=OFF.
@@ -19,6 +20,7 @@ import {
 
 export type ClearStaleApprovedResumeResult = {
   cleared_waiting: string[];
+  cleared_waiting_merge: string[];
   escalated_roadmap: string[];
   kept_live: string[];
   detail: string;
@@ -66,6 +68,33 @@ async function escalateRoadmapForResume(row: WaitingTask): Promise<string | null
 /**
  * Sweep waiting ledger APPROVED_PENDING_RESUME rows that cannot resume live.
  */
+/**
+ * Clear WAITING_MERGE rows whose gate is missing / STALE / DENIED / CONSUMED.
+ * Leaves APPROVED+unconsumed WAITING_MERGE alone (live in-flight).
+ */
+export async function clearOrphanWaitingMergeRows(): Promise<string[]> {
+  const ledger = await loadWaitingLedger();
+  const merges = listByKind(ledger, "WAITING_MERGE");
+  const cleared: string[] = [];
+  for (const row of merges) {
+    if (!row.task_id) continue;
+    if (!row.gate_id) {
+      await clearWaitingTask(row.task_id);
+      cleared.push(row.task_id);
+      continue;
+    }
+    const gate = await loadHumanGate(row.gate_id);
+    if (!gate || isTerminalNonLiveGateStatus(gate.status)) {
+      await clearWaitingTask(row.task_id);
+      cleared.push(row.task_id);
+      console.log(
+        `ORPHAN_WAITING_MERGE_CLEARED=YES task_id=${row.task_id} gate_id=${row.gate_id} status=${gate?.status || "MISSING"}`,
+      );
+    }
+  }
+  return cleared;
+}
+
 export async function clearStaleApprovedPendingResume(): Promise<ClearStaleApprovedResumeResult> {
   const ledger = await loadWaitingLedger();
   const resumes = listByKind(ledger, "APPROVED_PENDING_RESUME");
@@ -135,13 +164,18 @@ export async function clearStaleApprovedPendingResume(): Promise<ClearStaleAppro
     }
   }
 
+  const cleared_waiting_merge = await clearOrphanWaitingMergeRows();
+
   return {
     cleared_waiting,
+    cleared_waiting_merge,
     escalated_roadmap,
     kept_live,
     detail:
-      cleared_waiting.length || escalated_roadmap.length
-        ? `cleared=${cleared_waiting.length} escalated=${escalated_roadmap.length}`
+      cleared_waiting.length ||
+      escalated_roadmap.length ||
+      cleared_waiting_merge.length
+        ? `cleared=${cleared_waiting.length} waiting_merge=${cleared_waiting_merge.length} escalated=${escalated_roadmap.length}`
         : "NO_STALE_APPROVED_PENDING_RESUME",
   };
 }

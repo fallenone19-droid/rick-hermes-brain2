@@ -333,6 +333,7 @@ export async function processCloudLandAutoSyncAfterApprove(opts: {
     gate_id?: string;
     reason?: string;
     superseded_without_execution?: boolean;
+    cloud_land_deferred?: boolean;
     ok?: boolean;
   }>;
 }): Promise<CloudLandAutoSyncWaitResult[]> {
@@ -352,6 +353,15 @@ export async function processCloudLandAutoSyncAfterApprove(opts: {
     ) {
       // Merge path already enqueued auto-sync — do not double-wait.
       alreadyQueued.add(a.gate_id);
+      continue;
+    }
+    // Local wake skipped merge (cloud land / no creds) — wait for cloud tip.
+    if (
+      a.cloud_land_deferred ||
+      a.reason === "CLOUD_LAND_HOST_SKIP_LOCAL_MERGE" ||
+      a.reason === "LOCAL_MERGE_CREDS_UNAVAILABLE"
+    ) {
+      needWait.add(a.gate_id);
     }
   }
 
