@@ -696,6 +696,21 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    hermesWakePath = $hermesWakeDest"
   $script:ControllerWakeOnceInstalledPath = $wakeOnceDest
 
+  # Run-scoped live wake verify (FALSE_LIVE_WAKE_PASS_PREVENTED=YES)
+  $liveVerifySrc = Join-Path $SourceRoot "scripts\rick-live-wake-startup-verify.ps1"
+  $liveVerifyDest = Join-Path $dstScripts "rick-live-wake-startup-verify.ps1"
+  if (-not (Test-Path -LiteralPath $liveVerifySrc)) {
+    Write-RickBlocked -Reason "LIVE_WAKE_VERIFY_PACKAGING_MISSING" -Detail "rick-live-wake-startup-verify.ps1 absent from source scripts/"
+  }
+  Copy-Item -LiteralPath $liveVerifySrc -Destination $liveVerifyDest -Force
+  if (-not (Test-Path -LiteralPath $liveVerifyDest)) {
+    Write-RickBlocked -Reason "LIVE_WAKE_VERIFY_INSTALL_FAILED" -Detail ("missing after copy: " + $liveVerifyDest)
+  }
+  $hermesVerifyDest = Join-Path $env:LOCALAPPDATA "hermes\scripts\rick-live-wake-startup-verify.ps1"
+  Copy-Item -LiteralPath $liveVerifyDest -Destination $hermesVerifyDest -Force
+  Write-Host "==> Synced scripts\rick-live-wake-startup-verify.ps1 -> Windows runtime"
+  Write-Host "    FALSE_LIVE_WAKE_PASS_PREVENTED = YES"
+
   Write-Host "==> Control Center runtime synced -> $dstCc"
   Write-Host "    (preserved data\; skipped secrets, node_modules, tests, logs)"
   return $true

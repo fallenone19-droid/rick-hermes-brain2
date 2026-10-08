@@ -402,36 +402,134 @@ try {
 
   # Runner: fetch origin/main, run from detached worktree at that SHA (not stale HEAD).
   # LF + UTF-8 no BOM (Write-Utf8NoBomLfFile).
+  # WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN: every step emits RUNNER_STEP evidence.
+  # Non-interactive WSL bash often lacks nvm PATH; resolve node/npx with login-shell fallback.
   $runnerBody = @"
 #!/usr/bin/env bash
 set -euo pipefail
 REPO="$CanonicalRepo"
 EXPECTED="$expectedExport"
+HERMES_HOME_PIN="$hermesWsl"
+LOCALAPPDATA_PIN="$localAppWsl"
+export HERMES_HOME="`$HERMES_HOME_PIN"
+export LOCALAPPDATA="`$LOCALAPPDATA_PIN"
+EVIDENCE_DIR="`$HERMES_HOME/rick-controller-wake-runner-evidence"
+mkdir -p "`$EVIDENCE_DIR"
+RUN_ID="wake-`$(date -u +%Y%m%d%H%M%S)-`$`$"
+RUNNER_MARKER_PATH="`$EVIDENCE_DIR/`${RUN_ID}.marker.txt"
+RUNNER_STEP="INIT"
+RUNNER_COMMAND_CLASS="INIT"
+RUNNER_FAILURE_CLASS="WSL_RUNNER_STEP_FAILED"
+emit_fail() {
+  local cls="`$1"
+  local ec="`${2:-1}"
+  {
+    echo "RUNNER_STEP=`$RUNNER_STEP"
+    echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS"
+    echo "RUNNER_EXIT_CODE=`$ec"
+    echo "RUNNER_FAILURE_CLASS=`$cls"
+    echo "RUNNER_MARKER_PATH=`$RUNNER_MARKER_PATH"
+    echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
+  } | tee -a "`$RUNNER_MARKER_PATH"
+  echo "FAILURE_CLASS=`$cls" >&2
+  echo "RUNNER_STEP=`$RUNNER_STEP" >&2
+  echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS" >&2
+  echo "RUNNER_FAILURE_CLASS=`$cls" >&2
+  echo "RUNNER_EXIT_CODE=`$ec" >&2
+  echo "RUNNER_MARKER_PATH=`$RUNNER_MARKER_PATH" >&2
+}
+on_err() {
+  local ec=`$?
+  emit_fail "`${RUNNER_FAILURE_CLASS:-WSL_RUNNER_STEP_FAILED}" "`$ec"
+  exit "`$ec"
+}
+trap on_err ERR
+step() {
+  RUNNER_STEP="`$1"
+  RUNNER_COMMAND_CLASS="`$2"
+  RUNNER_FAILURE_CLASS="`$3"
+  echo "RUNNER_STEP_BEGIN=`$RUNNER_STEP"
+  echo "RUNNER_COMMAND_CLASS=`$RUNNER_COMMAND_CLASS"
+}
+resolve_bin() {
+  local name="`$1"
+  if command -v "`$name" >/dev/null 2>&1; then
+    command -v "`$name"
+    return 0
+  fi
+  local found
+  found=`$(bash -lc "command -v `$name" 2>/dev/null | head -n 1 || true)
+  if [ -n "`$found" ] && [ -x "`$found" ]; then
+    echo "`$found"
+    return 0
+  fi
+  local c
+  for c in \
+    "`$HOME"/.nvm/versions/node/*/bin/"`$name" \
+    /usr/local/bin/"`$name" \
+    /usr/bin/"`$name" \
+    "`$HOME"/.local/bin/"`$name"; do
+    if [ -x "`$c" ]; then
+      echo "`$c"
+      return 0
+    fi
+  done
+  return 1
+}
+step REPO_PRESENT PATH_CHECK REPO_PATH_MISSING
 test -d "`$REPO"
 test -d "`$REPO/.git"
-# -q: git progress goes to stderr by default; quiet avoids PS5.1 NativeCommandError noise
-# Exit codes remain authoritative (set -e).
+echo "CANONICAL_RUNTIME_FOUND=YES"
+step GIT_FETCH_ORIGIN_MAIN GIT_FETCH GIT_FETCH_FAILED
 git -C "`$REPO" fetch -q origin main
+step RESOLVE_ORIGIN_MAIN GIT_REV_PARSE GIT_REV_PARSE_FAILED
 ORIGIN_MAIN=`$(git -C "`$REPO" rev-parse refs/remotes/origin/main | tr 'A-F' 'a-f' | tr -d '[:space:]')
 echo "ORIGIN_MAIN=`$ORIGIN_MAIN"
+step EXPECTED_COMMIT_CHECK BIND_CHECK CANONICAL_COMMIT_MISMATCH
 if [ -n "`$EXPECTED" ] && [ "`$EXPECTED" != "`$ORIGIN_MAIN" ]; then
+  RUNNER_FAILURE_CLASS=CANONICAL_COMMIT_MISMATCH
   echo "FAILURE_CLASS=CANONICAL_COMMIT_MISMATCH expected=`$EXPECTED origin_main=`$ORIGIN_MAIN" >&2
   exit 3
 fi
+step WORKTREE_PREPARE GIT_WORKTREE GIT_WORKTREE_FAILED
 RUN_WT="`$REPO/.rick-controller-wake-run"
 if [ -d "`$RUN_WT" ]; then
   git -C "`$REPO" worktree remove --force "`$RUN_WT" 2>/dev/null || rm -rf "`$RUN_WT"
 fi
 git -C "`$REPO" -c advice.detachedHead=false worktree add --detach "`$RUN_WT" "`$ORIGIN_MAIN"
+echo "WORKTREE_READY=`$RUN_WT"
+step NODE_MODULES_LINK FS_LINK NODE_MODULES_LINK_FAILED
 if [ ! -d "`$RUN_WT/node_modules" ] && [ -d "`$REPO/node_modules" ]; then
   ln -sfn "`$REPO/node_modules" "`$RUN_WT/node_modules"
 fi
+if [ -d "`$RUN_WT/node_modules" ]; then
+  echo "NODE_MODULES=PRESENT"
+else
+  echo "NODE_MODULES=ABSENT_NPX_MAY_FETCH"
+fi
+step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
+step CONTROLLER_CLI_PRESENT PATH_CHECK CONTROLLER_CLI_MISSING
 test -f scripts/rick-autonomous-controller-cli.ts
-command -v node >/dev/null
-command -v npx >/dev/null
-export HERMES_HOME="$hermesWsl"
-export LOCALAPPDATA="$localAppWsl"
+echo "CONTROLLER_CLI_FOUND=YES"
+step RESOLVE_NODE TOOL_RESOLVE NODE_NOT_IN_PATH
+NODE_BIN=`$(resolve_bin node) || {
+  RUNNER_FAILURE_CLASS=NODE_NOT_IN_PATH
+  echo "FAILURE_CLASS=NODE_NOT_IN_PATH" >&2
+  echo "HINT=non-interactive WSL PATH may omit nvm or login profile node" >&2
+  exit 5
+}
+echo "NODE_BIN=`$NODE_BIN"
+echo "NODE_FOUND=YES"
+step RESOLVE_NPX TOOL_RESOLVE NPX_NOT_IN_PATH
+NPX_BIN=`$(resolve_bin npx) || {
+  RUNNER_FAILURE_CLASS=NPX_NOT_IN_PATH
+  echo "FAILURE_CLASS=NPX_NOT_IN_PATH" >&2
+  exit 5
+}
+echo "NPX_BIN=`$NPX_BIN"
+echo "NPX_FOUND=YES"
+step EXPORT_FAC_ENV ENV_EXPORT ENV_EXPORT_FAILED
 export RICK_DISCORD_HUMAN_GATE_DIR="$gateWsl"
 export RICK_CONTROLLER_WAKE_INBOX="$wakeWsl"
 export RICK_CONTROLLER_WAKE_PROCESSED="$wakeProcWsl"
@@ -446,23 +544,41 @@ export RICK_MERGE_RECEIPT_DIR="$mergeReceiptsWsl"
 export RICK_CANONICAL_COMMIT="`$ORIGIN_MAIN"
 export RICK_EXECUTE_APPROVED_MERGES=1
 export HOURLY_UNATTENDED_POLLING=OFF
-# Fail closed before CLI if roadmap pin missing (must not silent-empty + exit 0).
+PATH="`$(dirname "`$NODE_BIN"):`$(dirname "`$NPX_BIN"):`$PATH"
+export PATH
+step ROADMAP_PIN_CHECK ENV_CHECK MISSING_ROADMAP_CONFIG
 if [ -z "`${RICK_ROADMAP_TASKS_PATH:-}" ]; then
+  RUNNER_FAILURE_CLASS=MISSING_ROADMAP_CONFIG
   echo "FAILURE_CLASS=MISSING_ROADMAP_CONFIG" >&2
   echo "MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES" >&2
   exit 4
 fi
-echo "CANONICAL_RUNTIME_FOUND=YES"
-echo "CONTROLLER_CLI_FOUND=YES"
-echo "NODE_FOUND=YES"
-echo "NPX_FOUND=YES"
+if [ ! -f "`$RICK_ROADMAP_TASKS_PATH" ]; then
+  RUNNER_FAILURE_CLASS=ROADMAP_FILE_MISSING
+  echo "FAILURE_CLASS=ROADMAP_FILE_MISSING path=`$RICK_ROADMAP_TASKS_PATH" >&2
+  exit 4
+fi
 echo "WAKE_MODE=$Mode"
 echo "RICK_ROADMAP_TASKS_PATH=`$RICK_ROADMAP_TASKS_PATH"
 echo "RICK_WORKER_JOBS_DIR=`$RICK_WORKER_JOBS_DIR"
 echo "RICK_SCHEDULER_EVENTS_DIR=`$RICK_SCHEDULER_EVENTS_DIR"
 echo "FAC_WAKE_ENV_CONTRACT=PINNED"
 echo "HOURLY_UNATTENDED_POLLING=OFF"
-npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
+step CONTROLLER_CLI_EXEC NODE_NPX_TSX CONTROLLER_CLI_NONZERO
+set +e
+"`$NPX_BIN" --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
+CLI_EC=`$?
+set -e
+echo "CONTROLLER_CLI_EXIT=`$CLI_EC"
+if [ "`$CLI_EC" -ne 0 ]; then
+  RUNNER_FAILURE_CLASS=CONTROLLER_CLI_NONZERO
+  echo "FAILURE_CLASS=CONTROLLER_CLI_NONZERO" >&2
+  exit "`$CLI_EC"
+fi
+echo "RUNNER_STEP=COMPLETE"
+echo "RUNNER_FAILURE_CLASS=NONE"
+echo "RUNNER_MARKER_PATH=`$RUNNER_MARKER_PATH"
+echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
 "@
 
   $runnerWin = Join-Path $HermesHome "rick-controller-wake-once-runner.sh"
@@ -511,17 +627,32 @@ npx --yes tsx scripts/rick-autonomous-controller-cli.ts $cliArgs
   Write-Output ("STARTUP_RECONCILE_EXIT_CODE=" + $code)
   if ($code -ne 0) {
     Write-Output "WAKE_RESULT=FAIL"
-    # Classify from stderr/stdout when present
+    # Classify from stderr/stdout when present (prefer explicit RUNNER_* evidence)
     $errText = ""
     $outText = ""
     try { if (Test-Path $stderrFile) { $errText = Get-Content -LiteralPath $stderrFile -Raw } } catch { }
     try { if (Test-Path $stdoutFile) { $outText = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
+    $combined = $outText + "`n" + $errText
     $cls = "WAKE_CLI_NONZERO"
-    if ($errText -match 'MISSING_ROADMAP_CONFIG' -or $outText -match 'MISSING_ROADMAP_CONFIG') { $cls = "MISSING_ROADMAP_CONFIG" }
-    elseif ($errText -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
-    elseif ($errText -match 'bad interpreter|cannot execute|No such file') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
-    elseif ($errText -match 'npx|tsx|Cannot find module') { $cls = "NODE_NPX_TSX_RESOLVE_FAILED" }
-    elseif ($outText -match 'test -f scripts/rick-autonomous-controller-cli') { $cls = "CONTROLLER_CLI_MISSING" }
+    $runnerStep = $null
+    $runnerFail = $null
+    if ($combined -match 'RUNNER_STEP=([A-Za-z0-9_]+)') { $runnerStep = $Matches[1] }
+    if ($combined -match 'RUNNER_FAILURE_CLASS=([A-Za-z0-9_]+)') { $runnerFail = $Matches[1] }
+    if ($runnerFail -and $runnerFail -ne "NONE") { $cls = $runnerFail }
+    elseif ($combined -match 'MISSING_ROADMAP_CONFIG') { $cls = "MISSING_ROADMAP_CONFIG" }
+    elseif ($combined -match 'CANONICAL_COMMIT_MISMATCH') { $cls = "CANONICAL_COMMIT_MISMATCH" }
+    elseif ($combined -match 'NODE_NOT_IN_PATH') { $cls = "NODE_NOT_IN_PATH" }
+    elseif ($combined -match 'NPX_NOT_IN_PATH') { $cls = "NPX_NOT_IN_PATH" }
+    elseif ($combined -match 'CONTROLLER_CLI_MISSING|CONTROLLER_CLI_NONZERO') { $cls = "CONTROLLER_CLI_NONZERO" }
+    elseif ($combined -match 'bad interpreter|cannot execute') { $cls = "RUNNER_BASH_INTERPRETER_FAILED" }
+    elseif ($combined -match 'Cannot find module|EACCES|tsx') { $cls = "NODE_NPX_TSX_RESOLVE_FAILED" }
+    if (-not $runnerStep -or -not $runnerFail) {
+      Write-Output "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=VIOLATION"
+    } else {
+      Write-Output "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
+    }
+    if ($runnerStep) { Write-Output ("RUNNER_STEP=" + $runnerStep) }
+    if ($runnerFail) { Write-Output ("RUNNER_FAILURE_CLASS=" + $runnerFail) }
     Write-Output ("FAILURE_CLASS=" + $cls)
     Write-Output "STARTUP_RECONCILE_STDOUT_PATH=$stdoutFile"
     Write-Output "STARTUP_RECONCILE_STDERR_PATH=$stderrFile"

@@ -203,6 +203,10 @@ async function main() {
   assert.match(wakeOnceSrc, /rick-roadmap-tasks/);
   assert.match(wakeOnceSrc, /FAILURE_CLASS=MISSING_ROADMAP_CONFIG/);
   assert.match(wakeOnceSrc, /MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES/);
+  assert.match(wakeOnceSrc, /WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN/);
+  assert.match(wakeOnceSrc, /trap on_err ERR/);
+  assert.match(wakeOnceSrc, /NODE_NOT_IN_PATH/);
+  assert.match(wakeOnceSrc, /RUNNER_STEP_BEGIN=/);
   assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);
   assert.doesNotMatch(wakeOnceSrc, /add_OutputDataReceived/);
   assert.doesNotMatch(
