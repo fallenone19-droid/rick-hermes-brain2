@@ -18,7 +18,7 @@
   (not a stale WSL worktree HEAD). Sync export uses origin/main; this must too.
 #>
 param(
-  [ValidateSet("park-continue", "reconcile", "arm-deadline", "cancel-deadline")]
+  [ValidateSet("park-continue", "reconcile", "arm-deadline", "cancel-deadline", "post-approve-auto-sync")]
   [string]$Mode = "park-continue",
 
   [string]$Reason = "CONTROLLER_WAKE_REQUESTED",
@@ -224,6 +224,90 @@ function Cancel-RickSchtaskOnce {
   $tn = Get-RickSchtaskName -Id $Id
   & schtasks.exe /Delete /TN $tn /F 2>$null | Out-Null
   Write-WakeLine "CANCEL_DEADLINE_SCHTASKS tn=$tn"
+}
+
+function Invoke-RickPostApproveAutoSync {
+  param([string]$ExpectedCommit = "")
+  $desktop = if ($env:RICK_WINDOWS_RUNTIME) { $env:RICK_WINDOWS_RUNTIME } else { "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain" }
+  $toolCandidates = @(
+    (Join-Path $desktop "scripts\rick-post-approve-auto-sync.ps1"),
+    (Join-Path $PSScriptRoot "rick-post-approve-auto-sync.ps1"),
+    (Join-Path (Join-Path $HermesHome "scripts") "rick-post-approve-auto-sync.ps1")
+  )
+  $tool = $null
+  foreach ($c in $toolCandidates) {
+    if (Test-Path -LiteralPath $c) { $tool = $c; break }
+  }
+  if (-not $tool) {
+    Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
+    Write-Output "POST_APPROVE_AUTO_SYNC_FAIL=TOOL_MISSING"
+    return 2
+  }
+  Write-Output "RICK_POST_APPROVE_AUTO_SYNC_V1=YES"
+  Write-Output ("POST_APPROVE_AUTO_SYNC_TOOL=" + $tool)
+  if ($ExpectedCommit) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool -ExpectedCommit $ExpectedCommit
+  } else {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool
+  }
+  return $LASTEXITCODE
+}
+
+function Drain-RickPostApproveAutoSyncQueue {
+  $qDir = Join-Path $HermesHome "rick-post-approve-auto-sync"
+  $latest = Join-Path $qDir "LATEST_QUEUED.json"
+  if (-not (Test-Path -LiteralPath $latest)) {
+    Write-Output "POST_APPROVE_AUTO_SYNC_QUEUE=EMPTY"
+    return 0
+  }
+  try {
+    $raw = Get-Content -LiteralPath $latest -Raw -Encoding UTF8
+    $req = $raw | ConvertFrom-Json
+  } catch {
+    Write-Output "POST_APPROVE_AUTO_SYNC_QUEUE=MALFORMED"
+    return 1
+  }
+  if ([string]$req.status -ne "QUEUED") {
+    Write-Output ("POST_APPROVE_AUTO_SYNC_QUEUE_STATUS=" + [string]$req.status)
+    return 0
+  }
+  $expected = ""
+  if ($req.merge_commit) { $expected = [string]$req.merge_commit }
+  elseif ($req.bound_head) { $expected = [string]$req.bound_head }
+  Write-Output ("POST_APPROVE_AUTO_SYNC_DRAIN=YES request_id=" + [string]$req.request_id + " gate_id=" + [string]$req.gate_id)
+  $code = Invoke-RickPostApproveAutoSync -ExpectedCommit $expected
+  try {
+    $req.status = $(if ($code -eq 0) { "PASS" } else { "FAIL" })
+    ($req | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $latest -Encoding UTF8
+    if ($req.request_id) {
+      $rp = Join-Path $qDir ([string]$req.request_id + ".json")
+      if (Test-Path -LiteralPath $rp) {
+        ($req | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $rp -Encoding UTF8
+      }
+    }
+  } catch { }
+  return $code
+}
+
+if ($Mode -eq "post-approve-auto-sync") {
+  Write-Output "CONTROLLER_WAKE_CONSUMER=YES"
+  Write-Output "WAKE_MODE=post-approve-auto-sync"
+  Write-Output "RICK_POST_APPROVE_AUTO_SYNC_V1=YES"
+  $code = Drain-RickPostApproveAutoSyncQueue
+  if ($code -eq 0) {
+    # Also allow direct invoke when queue empty but ExpectedCommit/reason provided
+    if (-not (Test-Path -LiteralPath (Join-Path $HermesHome "rick-post-approve-auto-sync\LATEST_QUEUED.json"))) {
+      $code = Invoke-RickPostApproveAutoSync -ExpectedCommit ""
+    }
+  }
+  if ($code -ne 0) {
+    Write-Output "WAKE_RESULT=FAIL"
+    Write-Output "FAILURE_CLASS=POST_APPROVE_AUTO_SYNC_FAILED"
+    exit $code
+  }
+  Write-Output "WAKE_RESULT=PASS"
+  Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+  exit 0
 }
 
 if ($Mode -eq "arm-deadline") {
@@ -920,6 +1004,27 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     exit $code
   }
   Write-Output "WAKE_RESULT=PASS"
+  # After successful park-continue/reconcile: if merge queued auto-sync, drain it now
+  # so Michael never pastes a post-land block.
+  try {
+    $passOut = ""
+    try { if (Test-Path $stdoutFile) { $passOut = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
+    if ($passOut -match 'MERGED_AND_CONSUMED|POST_APPROVE_AUTO_SYNC_QUEUED=YES') {
+      Write-Output "POST_APPROVE_AUTO_SYNC_AFTER_WAKE=YES"
+      $asc = Drain-RickPostApproveAutoSyncQueue
+      if ($asc -ne 0) {
+        Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
+        Write-Output "WAKE_RESULT=PASS_WITH_AUTO_SYNC_FAIL"
+        # Merge already landed — do not fail the wake; surface auto-sync fail for retry.
+        exit 0
+      }
+      Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
+      Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+    }
+  } catch {
+    Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
+    Write-Output "POST_APPROVE_AUTO_SYNC_FAIL=DRAIN_EXCEPTION"
+  }
   exit 0
 } catch {
   $errType = $_.Exception.GetType().FullName

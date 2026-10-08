@@ -183,6 +183,12 @@ export {
 } from "./authorized-merge";
 
 export {
+  enqueuePostApproveAutoSync,
+  POST_APPROVE_AUTO_SYNC_SCHEMA,
+  type PostApproveAutoSyncRequest,
+} from "./post-approve-auto-sync";
+
+export {
   supervisorApproveToHumanGate,
   runCompleteToSupervisorPath,
   handleHumanGateInteraction,
