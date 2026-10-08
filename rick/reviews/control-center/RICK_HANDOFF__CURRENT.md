@@ -3,11 +3,11 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-BUILD_MODE=FAC_WHOLE_SYSTEM_WAKE_RUNTIME_REPAIR
-RUN_ID=fac-whole-system-wake-runtime
-UPDATED_AT=2026-10-08T16:55:00Z
-CURRENT_STAGE=WAITING_WINDOWS_NODE22_INSTALL_AND_LIVE_WAKE_VERIFY
-AUTHORIZED_SCOPE=PR429_INFRASTRUCTURE_ONLY
+BUILD_MODE=WAKE_DEPS_AT_ORIGIN_MAIN
+RUN_ID=wake-deps-at-origin-main
+UPDATED_AT=2026-10-08T18:00:00Z
+CURRENT_STAGE=WAITING_WINDOWS_DEPS_AT_COMMIT_VERIFY
+AUTHORIZED_SCOPE=PR430_POSTLAND_STALE_WT_REPAIR
 LIVE_A_G_RUN_AUTHORIZED=NO
 CONTINUOUS_AUTONOMY_CLAIMED=NO
 REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN
@@ -19,51 +19,56 @@ HUMAN_ACTION_REQUIRED=YES
 HUMAN_GATE_REQUIRED=NO
 ```
 
-# Landed bind (PR429 — DONE)
+# Root cause (confirmed)
 
 ```
-PR=429
-MERGE_COMMIT=1add701b6220d53bdb2c61eca5407b5993e46724
-HEAD=88ff28b0e572f99eaabac082741e4198173ae74c
-COMPLETE=a96d01006f3a47f0da7880dd18c6b30a2a8181ee065ab5ae5fe4ced0c0f8c3b2
-GATE_ID=dhg_f22815d41e8ddd43
-GATE_FINAL_STATUS=CONSUMED
-EXECUTION_RECEIPT_ID=exr_62eda8d07e08da2c9fb4405b
-REPLAY_REJECTED=YES
+FAILURE_CLASS=TSX_MISSING_AFTER_NPM_CI
+NODE_ENV_BEFORE=unset
+REAL_CAUSE=npm_ci_against_stale_WSL_working_tree_after_fetch_only
+STALE_WT_EXAMPLE=d77b16c (no tsx in lockfile)
+ORIGIN_MAIN_AFTER_PR430=4076ad7d (tsx in dependencies + lockfile)
+FETCH_UPDATES_ORIGIN_MAIN_ONLY=YES
+CHECKOUT_NEVER_MOVED=YES
 ```
 
-# Live host result (Michael)
+# Landed binds
 
 ```
-FAILURE_CLASS=NODE_RUNTIME_NOT_INSTALLED
-CONFIRMED=TRUE
-WSL_USER=omni
-NODE_NEVER_INSTALLED_IN_WSL=YES
-WSL_RUNNER_EXIT=5
-WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=VIOLATION (bug — fixed in follow-up PR; non-blocking for install)
+PR429 MERGE=1add701b HEAD=88ff28b0 COMPLETE=a96d0100 GATE=dhg_f22815d41e8ddd43 CONSUMED
+PR430 MERGE=4076ad7d HEAD=32ad04cd COMPLETE=3b1133b5 GATE=dhg_19497478f8e78045 CONSUMED
+  (tsx moved to dependencies — insufficient alone while WT stays stale)
+```
+
+# Durable runner fix (PR431 — NOT landed; host unblock does not wait on it)
+
+```
+PR=431
+BRANCH=cursor/wake-deps-at-origin-main-4b54
+HEAD=22c736d551f3188d93a53ddff73b6dda2981e7e3
+COMPLETE=95af6b90…
+SUP=sup_df2f8ea545d1d404 APPROVE
+FIX=wake-once installs npm ci into .rick-controller-wake-deps/<ORIGIN_MAIN>
+  from wake-run worktree lockfile; prints LOCKFILE_CONTAINS_TSX before npm ci;
+  never links stale REPO working-tree node_modules; npm-ci log teed once
 ```
 
 # Next exact action
 
-Michael pastes ONE Windows PowerShell block:
-`WINDOWS_NODE22_INSTALL_AND_LIVE_VERIFY` (inline in chat / artifact).
+Michael pastes ONE Windows PowerShell block (no sudo):
+`WINDOWS_SYNC_DEPS_AT_COMMIT_VERIFY`
+Artifact: `/opt/cursor/artifacts/WINDOWS_SYNC_DEPS_AT_COMMIT_VERIFY.ps1`
+EXPECTED_COMMIT=4076ad7d176349de09815e1baef8f225c3ce9550
 
 That block:
-1. Installs Node 22 LTS system-wide in WSL Ubuntu (`/usr/bin/node`) via NodeSource (sudo once)
-2. `npm ci` from every `package-lock.json` under brain2 + canonical-runtime (no `npx --yes`)
-3. Re-runs `rick-live-wake-startup-verify.ps1` -File against EXPECTED_COMMIT=1add701b…
-4. Fail-closed with full evidence dump
+1. fetch origin/main; require ORIGIN_MAIN == EXPECTED
+2. canonical sync; manifests == EXPECTED
+3. worktree@EXPECTED; print LOCKFILE_COMMIT + LOCKFILE_CONTAINS_TSX BEFORE npm ci
+4. npm ci into `.rick-controller-wake-deps/<EXPECTED>`; link REPO + wake-run node_modules to that cache
+5. rick-live-wake-startup-verify.ps1 -File against EXPECTED
+6. fail-closed; no FAC A-G; no AI worker
 
 DO NOT RUN FAC A-G.
 DO NOT start REAL_AI_CODING_WORKER_ADAPTER until live verify PASS.
-
-# Code fix (non-blocking follow-up PR)
-
-```
-BRANCH=cursor/wsl-node22-install-runner-stage-4b54
-FIX=wake-once deliberate exits call fail_exit→emit_fail so RUNNER_STEP + RUNNER_FAILURE_CLASS always print
-  (ERR trap does not run on `exit`; was VIOLATION on exit 5)
-```
 
 # Walls
 
@@ -76,4 +81,6 @@ BUSINESS_OPERATIONS_GATE=CLOSED
 NO_SPEND=YES
 NO_PUBLISH=YES
 MICHAEL_IS_NOT_THE_DEBUG_LOOP=YES
+STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED
+NO_SUDO=YES
 ```
