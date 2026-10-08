@@ -15,3 +15,8 @@ export {
   createLocalMockWorkerAdapter,
   resetMockWorkerStore,
 } from "./adapters/local-mock-worker-adapter";
+export { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
+export {
+  collectNodeRuntimeEvidence,
+  resolveNodeExecutable,
+} from "./resolve-node-runtime";

@@ -222,6 +222,8 @@
     "smoke:human-gate-park-continue": "npx tsx scripts/rick-human-gate-park-continue-smoke.ts",
     "smoke:controller-event-wake-consumer": "npx tsx scripts/rick-controller-event-wake-consumer-smoke.ts",
     "smoke:worker-orchestrator-fac": "npx tsx scripts/rick-worker-orchestrator-fac-smoke.ts",
+    "smoke:real-worker-abc-acceptance": "npx tsx scripts/rick-real-worker-abc-acceptance-smoke.ts",
+    "smoke:fac-whole-system-repair": "npx tsx scripts/rick-fac-whole-system-repair-smoke.ts",
     "smoke:roadmap-transition-discord-gate": "npx tsx scripts/rick-roadmap-transition-discord-gate-smoke.ts",
     "register:autonomous-roadmap-mvp-slice-a": "npx tsx scripts/rick-register-autonomous-roadmap-mvp-slice-a.ts",
     "smoke:rick-memory-curator-stage1": "npx tsx scripts/rick-memory-curator-stage1-smoke.ts",
@@ -385,6 +387,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.3.4",
     "tailwindcss": "^4",
+    "tsx": "^4.19.3",
     "typescript": "^5"
   }
 }

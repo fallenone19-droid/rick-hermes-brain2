@@ -400,7 +400,21 @@ async function main() {
     fs.readFileSync(path.join(process.cwd(), "scripts", "sync-hermes.ps1"), "utf8"),
     /rick-live-wake-startup-verify\.ps1/,
   );
+  assert.match(
+    fs.readFileSync(path.join(process.cwd(), "scripts", "rick-canonical-sync.ps1"), "utf8"),
+    /scripts\/rick-live-wake-startup-verify\.ps1/,
+  );
+  const wakeOnceSrc = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    "utf8",
+  );
+  assert.match(wakeOnceSrc, /NODE_RUNTIME_NOT_INSTALLED/);
+  assert.match(wakeOnceSrc, /NPX_YES_NETWORK_INSTALL=FORBIDDEN/);
+  assert.match(wakeOnceSrc, /resolve_tsx_entry/);
+  assert.doesNotMatch(wakeOnceSrc, /npx --yes tsx/);
   pass("live wake verify run-scoped false-pass prevention");
+  pass("canonical-sync archivePaths includes live-wake-startup-verify");
+  pass("wake-once deterministic runtime resolve (no npx --yes)");
 
   console.log(`FAC_WAKE_ENV_CONTRACT_SMOKE passed=${passed}`);
   console.log("MISSING_ROADMAP_CONFIG_CANNOT_FALSE_PASS=YES");

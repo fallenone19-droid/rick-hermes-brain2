@@ -3,6 +3,7 @@
  * Event-driven; HOURLY_UNATTENDED_POLLING=OFF.
  * Orchestrator AI is advisory only — this module owns durable truth.
  */
+import path from "node:path";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -22,7 +23,9 @@ import {
   selectCompatibleAdapter,
 } from "./worker-adapter";
 import { createLocalMockWorkerAdapter } from "./adapters/local-mock-worker-adapter";
+import { createLocalProcessWorkerAdapter } from "./adapters/local-process-worker-adapter";
 import { createCursorCloudWorkerAdapter } from "./adapters/cursor-cloud-worker-adapter";
+import { resolveWorkerResultsDir } from "./hermes-fac-paths";
 import {
   createWorkerJob,
   listActiveWorkerJobs,
@@ -57,12 +60,22 @@ let defaultsRegistered = false;
 
 export function ensureDefaultAdapters(opts?: {
   preferMock?: boolean;
+  preferLocalProcess?: boolean;
   cursorEnabled?: boolean;
   /** When false, do not register local-mock (Cursor-removal / no-fallback tests). */
   allowMockFallback?: boolean;
+  /** When false, do not register local-process. */
+  allowLocalProcess?: boolean;
 }): void {
   const allowMock = opts?.allowMockFallback !== false;
-  if (defaultsRegistered && !opts?.preferMock && opts?.allowMockFallback !== false) {
+  const allowLocalProcess = opts?.allowLocalProcess !== false;
+  if (
+    defaultsRegistered &&
+    !opts?.preferMock &&
+    !opts?.preferLocalProcess &&
+    opts?.allowMockFallback !== false &&
+    opts?.allowLocalProcess !== false
+  ) {
     if (listWorkerAdapters().length) return;
   }
   if (opts?.preferMock) {
@@ -73,13 +86,23 @@ export function ensureDefaultAdapters(opts?: {
     defaultsRegistered = true;
     return;
   }
+  if (opts?.preferLocalProcess) {
+    clearWorkerAdaptersForTests();
+    registerWorkerAdapter(createLocalProcessWorkerAdapter());
+    defaultsRegistered = true;
+    return;
+  }
   if (opts?.cursorEnabled === false && opts?.allowMockFallback === false) {
     clearWorkerAdaptersForTests();
     registerWorkerAdapter(
       createCursorCloudWorkerAdapter({ enabled: false }),
     );
+    // Cursor-removal brain-retention test: no mock and no local-process.
     defaultsRegistered = true;
     return;
+  }
+  if (allowLocalProcess && !getWorkerAdapter("local-process")) {
+    registerWorkerAdapter(createLocalProcessWorkerAdapter());
   }
   if (!getWorkerAdapter("cursor-cloud")) {
     registerWorkerAdapter(
@@ -130,14 +153,18 @@ export async function reconcileActiveJobs(): Promise<string[]> {
  */
 export async function tickWorkerOrchestratorScheduler(opts?: {
   preferMock?: boolean;
+  preferLocalProcess?: boolean;
   cursorEnabled?: boolean;
   allowMockFallback?: boolean;
+  allowLocalProcess?: boolean;
   promptForTask?: (t: RoadmapTask) => string;
 }): Promise<SchedulerTickOutcome> {
   ensureDefaultAdapters({
     preferMock: opts?.preferMock,
+    preferLocalProcess: opts?.preferLocalProcess,
     cursorEnabled: opts?.cursorEnabled,
     allowMockFallback: opts?.allowMockFallback,
+    allowLocalProcess: opts?.allowLocalProcess,
   });
 
   if (globalSafetyStop()) {
@@ -219,7 +246,9 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
 
   const preferred = opts?.preferMock
     ? ["local-mock"]
-    : ["cursor-cloud", "local-mock"];
+    : opts?.preferLocalProcess
+      ? ["local-process"]
+      : ["local-process", "cursor-cloud", "local-mock"];
   const adapter = await selectCompatibleAdapter(launchReq, preferred);
   if (!adapter) {
     await appendSchedulerEvent({
@@ -332,7 +361,23 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   }
 
   await updateWorkerJob(job.worker_job_id, { state: "LAUNCHING" });
-  const launched = await adapter.launch(launchReq);
+  const resultLocation = path.join(
+    resolveWorkerResultsDir(),
+    `${job.worker_job_id}.json`,
+  );
+  const attemptId = `att_${job.worker_job_id}_${job.attempt}`;
+  const launched = await adapter.launch({
+    ...launchReq,
+    worker_job_id: job.worker_job_id,
+    attempt_id: attemptId,
+    result_location: resultLocation,
+    timeout_ms: Number(process.env.RICK_LOCAL_PROCESS_TIMEOUT_MS || 120000),
+    workdir: path.join(
+      process.env.RICK_LOCAL_PROCESS_WORKDIR ||
+        path.join(resolveWorkerResultsDir(), "work"),
+      job.worker_job_id,
+    ),
+  });
   if (!launched.ok) {
     const failState: WorkerJobState =
       launched.error_type === "NO_COMPATIBLE_WORKER_AVAILABLE" ||
@@ -418,20 +463,39 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   };
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
 /** Auto-chain: after finish, keep selecting until idle or human gate. */
 export async function runAutoChain(opts?: {
   preferMock?: boolean;
+  preferLocalProcess?: boolean;
   cursorEnabled?: boolean;
+  allowLocalProcess?: boolean;
   maxSteps?: number;
+  /** When set, poll/reconcile active real workers instead of stopping. */
+  waitForActiveWorkerMs?: number;
+  activeWorkerPollMs?: number;
 }): Promise<SchedulerTickOutcome[]> {
   const max = opts?.maxSteps ?? 20;
+  const waitMs = opts?.waitForActiveWorkerMs ?? 0;
+  const pollMs = opts?.activeWorkerPollMs ?? 100;
   const outcomes: SchedulerTickOutcome[] = [];
+  let waited = 0;
   for (let i = 0; i < max; i++) {
     const o = await tickWorkerOrchestratorScheduler({
       preferMock: opts?.preferMock,
+      preferLocalProcess: opts?.preferLocalProcess,
       cursorEnabled: opts?.cursorEnabled,
+      allowLocalProcess: opts?.allowLocalProcess,
     });
     outcomes.push(o);
+    if (o.next_action === "WAITING_ACTIVE_WORKER" && waitMs > 0 && waited < waitMs) {
+      await sleep(pollMs);
+      waited += pollMs;
+      continue;
+    }
     if (
       o.next_action === "NO_RUNNABLE" ||
       o.next_action === "SAFETY_STOP" ||
@@ -441,6 +505,7 @@ export async function runAutoChain(opts?: {
     ) {
       break;
     }
+    waited = 0;
   }
   return outcomes;
 }

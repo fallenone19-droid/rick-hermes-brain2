@@ -107,6 +107,36 @@ export type LaunchRequest = {
   preferred_agent_id?: string | null;
   repo_url?: string | null;
   starting_ref?: string | null;
+  /** Bound after durable worker job create — required by local-process. */
+  worker_job_id?: string;
+  attempt_id?: string;
+  result_location?: string;
+  timeout_ms?: number;
+  workdir?: string;
+};
+
+/** Durable noninteractive worker launch / completion record. */
+export type WorkerLaunchRecord = {
+  schemaVersion: 1;
+  kind: "worker_launch_record_v1";
+  TASK_ID: string;
+  WORKER_JOB_ID: string;
+  ATTEMPT_ID: string;
+  BASE: string | null;
+  RESULT_LOCATION: string;
+  TIMEOUT: number;
+  PROVIDER: string;
+  EXECUTABLE: string;
+  PROCESS_ID: number | null;
+  STARTED_AT: string;
+  FINISHED_AT: string | null;
+  EXIT_CODE: number | null;
+  RESULT_STATUS: "RUNNING" | "SUCCEEDED" | "FAILED" | "TIMEOUT" | "CRASHED";
+  provider_run_id: string;
+  argv: string[];
+  prompt_file: string | null;
+  workdir: string | null;
+  node_runtime: Record<string, unknown> | null;
 };
 
 export type LaunchResult = {

@@ -12,6 +12,9 @@ export const RUNTIME_ROADMAP_TASKS_FILENAME = "ROADMAP_TASKS.json" as const;
 export const RUNTIME_WORKER_JOBS_DIRNAME = "rick-worker-jobs" as const;
 export const RUNTIME_SCHEDULER_EVENTS_DIRNAME = "rick-scheduler-events" as const;
 export const RUNTIME_MERGE_RECEIPTS_DIRNAME = "rick-merge-receipts" as const;
+export const RUNTIME_WORKER_LAUNCH_RECORDS_DIRNAME =
+  "rick-worker-launch-records" as const;
+export const RUNTIME_WORKER_RESULTS_DIRNAME = "rick-worker-results" as const;
 
 export function resolveHermesHome(): string | null {
   if (process.env.HERMES_HOME) return path.resolve(process.env.HERMES_HOME);
@@ -100,6 +103,33 @@ export function resolveMergeReceiptsDir(): string {
     "development",
     "discord-human-gate-receipts",
   );
+}
+
+export function resolveWorkerLaunchRecordsDir(): string {
+  if (process.env.RICK_WORKER_LAUNCH_RECORDS_DIR) {
+    return path.resolve(process.env.RICK_WORKER_LAUNCH_RECORDS_DIR);
+  }
+  if (useHermesFacState()) {
+    const home = resolveHermesHome();
+    if (home) return path.join(home, RUNTIME_WORKER_LAUNCH_RECORDS_DIRNAME);
+  }
+  return path.join(
+    process.cwd(),
+    ".hermes",
+    "development",
+    "worker-launch-records",
+  );
+}
+
+export function resolveWorkerResultsDir(): string {
+  if (process.env.RICK_WORKER_RESULTS_DIR) {
+    return path.resolve(process.env.RICK_WORKER_RESULTS_DIR);
+  }
+  if (useHermesFacState()) {
+    const home = resolveHermesHome();
+    if (home) return path.join(home, RUNTIME_WORKER_RESULTS_DIRNAME);
+  }
+  return path.join(process.cwd(), ".hermes", "development", "worker-results");
 }
 
 export const FAC_WAKE_ENV_CONTRACT = {
