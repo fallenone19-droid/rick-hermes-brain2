@@ -36,6 +36,20 @@ param(
   [string]$CanonicalRepo = ""
 )
 
+# LAUNCH_ALIVE - absolute first action before any throw-prone work.
+# Approve->handler.py Popen must leave this line in wake-once.log even if later
+# steps fail (PR434/PR439: DETACHED+DEVNULL died with zero log lines).
+try {
+  $_aliveHome = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "hermes" } else { Join-Path $env:TEMP "hermes-wake" }
+  $_aliveLogDir = Join-Path $_aliveHome "rick-controller-wake-logs"
+  [void][System.IO.Directory]::CreateDirectory($_aliveLogDir)
+  $_aliveAt = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+  $_launchId = if ($env:RICK_WAKE_LAUNCH_ID) { [string]$env:RICK_WAKE_LAUNCH_ID } else { "unknown" }
+  $_aliveLine = "[$_aliveAt] LAUNCH_ALIVE=YES pid=$PID launch_id=$_launchId mode=$Mode reason=$Reason gate=$GateId"
+  [System.IO.File]::AppendAllText((Join-Path $_aliveLogDir "wake-once.log"), ($_aliveLine + [Environment]::NewLine))
+  [System.IO.File]::WriteAllText((Join-Path $_aliveLogDir ("wake-launch-alive-" + $_launchId + ".txt")), ($_aliveLine + [Environment]::NewLine))
+} catch { }
+
 $ErrorActionPreference = "Continue"
 $HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
 $LockDir = Join-Path $HermesHome "rick-controller-wake-locks"
@@ -164,6 +178,10 @@ if (-not $CanonicalRepo) {
 
 # Desktop runtime is DESTINATION_ONLY - never git REPO= / git -C.
 $assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+if (-not (Test-Path -LiteralPath $assertDesktopGit)) {
+  $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+  $assertDesktopGit = Join-Path (Join-Path $repoRoot "scripts") "rick-assert-not-desktop-git-repo.ps1"
+}
 if (Test-Path -LiteralPath $assertDesktopGit) {
   . $assertDesktopGit
   Assert-RickNotDesktopGitRepo -Path $CanonicalRepo

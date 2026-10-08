@@ -86,7 +86,14 @@ async function main() {
   assert.doesNotMatch(raw, /Start-Sleep\s+-Seconds\s+600/);
   assert.match(raw, /HOURLY_UNATTENDED_POLLING = OFF/);
   assert.doesNotMatch(raw, /Register-ObjectEvent|System\.Timers\.Timer|while\s*\(\s*\$true\s*\)/);
-  pass("wake-once.ps1 markers + no sleep(600)/polling loop");
+  assert.match(raw, /LAUNCH_ALIVE=YES/);
+  assert.ok(
+    raw.indexOf("LAUNCH_ALIVE=YES") < raw.indexOf("$ErrorActionPreference"),
+    "LAUNCH_ALIVE must be first post-param action",
+  );
+  const twinRaw = fs.readFileSync(twin, "utf8");
+  assert.match(twinRaw, /LAUNCH_ALIVE=YES/);
+  pass("wake-once.ps1 markers + LAUNCH_ALIVE + no sleep(600)/polling loop");
 
   // 2) Handler: approval wake launch + durable receipts + deadline neutralize
   const handlerPath = path.join(
@@ -127,6 +134,13 @@ async function main() {
   assert.match(handler, /launch_attempted/);
   assert.match(handler, /launch_succeeded/);
   assert.match(handler, /NOTIFICATION_ONLY_NOT_AUTHORITY/);
+  assert.match(handler, /def _open_wake_launch_redirects/);
+  assert.match(handler, /launch_redirect/);
+  assert.match(handler, /PARENT_LAUNCH_REDIRECT=START/);
+  assert.match(handler, /RICK_WAKE_LAUNCH_ID/);
+  assert.match(handler, /CREATE_NO_WINDOW/);
+  assert.doesNotMatch(handler, /"stdout":\s*subprocess\.DEVNULL/);
+  assert.doesNotMatch(handler, /"stderr":\s*subprocess\.DEVNULL/);
   // Must not silently return False without receipt on script-missing
   assert.doesNotMatch(
     handler,

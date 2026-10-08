@@ -399,6 +399,66 @@ def wake_launch_receipt_dirs() -> list[Path]:
     return out
 
 
+def wake_launch_log_dirs() -> list[Path]:
+    """Stdout/stderr capture roots for Approve→wake Popen (never DEVNULL-only)."""
+    dirs: list[Path] = []
+    env = os.environ.get("RICK_CONTROLLER_WAKE_LOGS")
+    if env:
+        dirs.append(Path(env))
+    local = os.environ.get("LOCALAPPDATA") or ""
+    if local:
+        dirs.append(Path(local) / "hermes" / "rick-controller-wake-logs")
+    hermes = os.environ.get("HERMES_HOME")
+    if hermes:
+        dirs.append(Path(hermes) / "rick-controller-wake-logs")
+    # Prefer same durable tree as launch receipts when logs dir unavailable.
+    dirs.extend(wake_launch_receipt_dirs())
+    dirs.append(Path.cwd() / ".hermes" / "development" / "controller-wake-logs")
+    seen: set[str] = set()
+    out: list[Path] = []
+    for d in dirs:
+        key = str(d)
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
+
+
+def _open_wake_launch_redirects(
+    launch_id: str,
+) -> tuple[Any, Any, str, str]:
+    """Open append file handles for child stdout/stderr. Raises OSError if none writable.
+
+    Parent writes a header line first so a child that dies before any output still
+    leaves durable evidence (PR434/PR439 silent powershell death under DEVNULL).
+    """
+    last_err: Optional[BaseException] = None
+    for d in wake_launch_log_dirs():
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            stdout_path = d / f"{launch_id}.launch.stdout.log"
+            stderr_path = d / f"{launch_id}.launch.stderr.log"
+            stdout_f = open(stdout_path, "a", encoding="utf-8", errors="replace")
+            try:
+                stderr_f = open(stderr_path, "a", encoding="utf-8", errors="replace")
+            except OSError:
+                stdout_f.close()
+                raise
+            header = (
+                f"PARENT_LAUNCH_REDIRECT=START launch_id={launch_id} "
+                f"at={_utc_now_iso()}\n"
+            )
+            stdout_f.write(header)
+            stdout_f.flush()
+            return stdout_f, stderr_f, str(stdout_path), str(stderr_path)
+        except OSError as exc:
+            last_err = exc
+            continue
+    if last_err is not None:
+        raise last_err
+    raise OSError("no wake launch log directory writable")
+
+
 def deadline_arm_dirs() -> list[Path]:
     """Durable deadline-arm JSON roots (notification only)."""
     dirs: list[Path] = []
@@ -603,6 +663,13 @@ def trigger_controller_wake_once(
         "pid": None,
         "error_type": None,
         "error_message": None,
+        # Launch I/O must not be DEVNULL-only (PR434/PR439: powershell died with
+        # launch_succeeded=true + zero wake-once.log lines under DETACHED+DEVNULL).
+        "launch_redirect": None,
+        "launch_stdout_log": None,
+        "launch_stderr_log": None,
+        "detached_process": False,
+        "creationflags": None,
         "authority": "NOTIFICATION_ONLY_NOT_AUTHORITY",
         "walls": {
             "businessOperationsGate": "CLOSED",
@@ -638,32 +705,77 @@ def trigger_controller_wake_once(
         args.extend(["-GateId", gate_id])
 
     receipt["launch_attempted"] = True
+    stdout_f = None
+    stderr_f = None
     try:
+        try:
+            stdout_f, stderr_f, stdout_path, stderr_path = _open_wake_launch_redirects(
+                launch_id
+            )
+        except OSError as exc:
+            receipt["launch_succeeded"] = False
+            receipt["error_type"] = "LAUNCH_LOG_OPEN_FAILED"
+            receipt["error_message"] = str(exc)[:800]
+            write_wake_launch_receipt(receipt)
+            return receipt
+
+        receipt["launch_redirect"] = "FILE"
+        receipt["launch_stdout_log"] = stdout_path
+        receipt["launch_stderr_log"] = stderr_path
+
+        child_env = os.environ.copy()
+        child_env["RICK_WAKE_LAUNCH_ID"] = launch_id
+
         kwargs: dict[str, Any] = {
             "args": args,
             "stdin": subprocess.DEVNULL,
-            # Detached consumer writes its own wake-once.log / wake-*.out/err.
-            # Do NOT use DEVNULL as the sole evidence path — receipt retains PID.
-            "stdout": subprocess.DEVNULL,
-            "stderr": subprocess.DEVNULL,
+            # Durable file redirects — never DEVNULL for stdout/stderr.
+            "stdout": stdout_f,
+            "stderr": stderr_f,
             "close_fds": True,
+            "env": child_env,
         }
         if sys.platform == "win32":
-            # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS | CREATE_NO_WINDOW
-            kwargs["creationflags"] = 0x00000200 | 0x00000008 | 0x08000000
+            # CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+            # Do NOT set DETACHED_PROCESS (0x8): with CREATE_NO_WINDOW + prior
+            # DEVNULL it caused silent powershell exit before LAUNCH_ALIVE.
+            create_new_process_group = 0x00000200
+            create_no_window = 0x08000000
+            flags = create_new_process_group | create_no_window
+            kwargs["creationflags"] = flags
+            receipt["creationflags"] = flags
+            receipt["detached_process"] = False
             kwargs["start_new_session"] = True
         else:
             kwargs["start_new_session"] = True
+            receipt["creationflags"] = 0
+            receipt["detached_process"] = False
         proc = subprocess.Popen(**kwargs)
         receipt["pid"] = int(proc.pid) if proc.pid is not None else None
         receipt["launch_succeeded"] = receipt["pid"] is not None
         if not receipt["launch_succeeded"]:
             receipt["error_type"] = "PID_MISSING_AFTER_POPEN"
             receipt["error_message"] = "subprocess.Popen returned without pid"
+        else:
+            # Parent-side alive probe note (child writes LAUNCH_ALIVE into wake-once.log).
+            try:
+                stdout_f.write(
+                    f"PARENT_POPEN_OK pid={receipt['pid']} launch_id={launch_id}\n"
+                )
+                stdout_f.flush()
+            except OSError:
+                pass
     except Exception as exc:  # noqa: BLE001 — retain error; never roll back APPROVED
         receipt["launch_succeeded"] = False
         receipt["error_type"] = type(exc).__name__
         receipt["error_message"] = str(exc)[:800]
+    finally:
+        for fh in (stdout_f, stderr_f):
+            if fh is not None:
+                try:
+                    fh.close()
+                except OSError:
+                    pass
 
     write_wake_launch_receipt(receipt)
     return receipt
