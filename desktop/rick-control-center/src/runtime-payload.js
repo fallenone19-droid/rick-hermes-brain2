@@ -281,9 +281,16 @@ function resolveControlCenterPayloadSource(opts = {}) {
   };
 }
 
+function stripUtf8Bom(text) {
+  const s = String(text ?? "");
+  // UTF-8 BOM (U+FEFF) — PS 5.1 Set-Content -Encoding UTF8 may prepend this.
+  if (s.charCodeAt(0) === 0xfeff) return s.slice(1);
+  return s;
+}
+
 function readJsonSafe(p) {
   try {
-    return JSON.parse(fs.readFileSync(p, "utf8"));
+    return JSON.parse(stripUtf8Bom(fs.readFileSync(p, "utf8")));
   } catch {
     return null;
   }
@@ -789,6 +796,8 @@ module.exports = {
   readDesktopSyncCommit,
   isSyncDeploySource,
   resolveControlCenterPayloadSource,
+  stripUtf8Bom,
+  readJsonSafe,
   readPackagedManifest,
   readDeployedManifest,
   validateModernControlCenterPayload,

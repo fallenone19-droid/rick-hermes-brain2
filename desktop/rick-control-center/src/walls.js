@@ -27,6 +27,9 @@ module.exports = {
 
   CANONICAL_WSL_RUNTIME: "/home/omni/rick-canonical-runtime",
   CANONICAL_CONTROL_CENTER: "/home/omni/rick-canonical-runtime/control-center",
+  /** Windows Hermes AppData as seen from WSL — live durable controller/roadmap. */
+  WINDOWS_HERMES_WSL_MOUNT: "/mnt/c/Users/falle/AppData/Local/hermes",
+  WINDOWS_LOCALAPPDATA_WSL_MOUNT: "/mnt/c/Users/falle/AppData/Local",
   PRIVATE_WSL_NODE_DIR: "/home/omni/.local/share/rick-control-center/runtime/node",
   PRIVATE_WSL_NODE_VERSION: "22.23.2",
 

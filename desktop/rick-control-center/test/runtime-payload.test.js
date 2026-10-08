@@ -36,6 +36,23 @@ before(() => {
   });
 });
 
+
+describe("JSON BOM tolerance", () => {
+  it("stripUtf8Bom removes leading U+FEFF and readJsonSafe parses BOM JSON", () => {
+    const { stripUtf8Bom, readJsonSafe } = require("../src/runtime-payload");
+    assert.equal(stripUtf8Bom("\uFEFF{\"a\":1}"), "{\"a\":1}");
+    assert.equal(stripUtf8Bom("{\"a\":1}"), "{\"a\":1}");
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "rick-bom-json-"));
+    const f = path.join(tmp, "CONTROL_CENTER_PAYLOAD_MANIFEST.json");
+    fs.writeFileSync(f, "\uFEFF" + JSON.stringify({ schemaVersion: 1, ok: true }));
+    const parsed = readJsonSafe(f);
+    assert.ok(parsed);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.schemaVersion, 1);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+});
+
 describe("packaged Control Center payload", () => {
   it("packages modern Control Center with manifest + hash", () => {
     const root = packagedPayloadRoot({
