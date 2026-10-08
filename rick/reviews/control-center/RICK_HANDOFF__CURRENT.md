@@ -2,34 +2,44 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-UPDATED_AT=2026-10-08T22:10:00Z
-CURRENT_STAGE=COMBINED_DESKTOP_GUARD_SYNCED_RUNTIME_FREEZE
-BRANCH=cursor/desktop-git-guard-synced-runtime-4b54
+UPDATED_AT=2026-10-08T22:05:00Z
+CURRENT_STAGE=IMPLEMENTATION_PRE_FREEZE
+BRANCH=cursor/cc-hermes-state-default-4b54
 BASE=main
-SUPERSEDED_PRS=437,438 REUSE_FORBIDDEN
-COMBINES=PR437_desktop-not-git + PR438_synced-runtime-build-id
 POST_LAND_VIA=CLOUD_LAND_AUTO_SYNC_WAIT
-MICHAEL_SYNC_HERMES_DESKTOP=FORBIDDEN
+ROOT_CAUSE=CC_WSL_USED_REPO_HERMES_FALLBACK_WITHOUT_HERMES_HOME
+FIX=DEFAULT_HERMES_WHEN_PATH_EXISTS + LAUNCH_ENV + LABEL_REPO_FALLBACK
 ```
 
-# Scope (one PR)
+# Scope
 
-1. Fail-closed: Desktop path never used as git repo (`/mnt/c/.../Desktop/rick-hermes-brain` DESTINATION_ONLY).
-2. Electron Control Center prefers Desktop synced runtime; refuse packaged regression over sync; refresh installed Electron payload on sync; visible `vX.Y.Z @ <commit>`.
+Control Center (desktop WSL backend) showed empty roadmap / WAITING_HUMAN because
+`fac-orchestrator` only used Hermes when `RICK_CONTROLLER_USE_HERMES_STATE=1` AND
+`HERMES_HOME` were set. WSL has neither by default, so it read stale
+`REPO/.hermes/development/*`.
 
-# Superseded
+Fix:
+1. Prefer live Hermes AppData whenever that directory exists (WSL default mount
+   `/mnt/c/Users/falle/AppData/Local/hermes`)
+2. Desktop `buildBackendStartCommand` exports `HERMES_HOME`, `LOCALAPPDATA`,
+   `RICK_CONTROLLER_USE_HERMES_STATE=1`
+3. `start-control-center.ps1` sets the same on Windows
+4. Repo fallback is labeled **NOT LIVE** on `/roadmap` and `/controller`
+5. `dev-state` reads `AUTONOMOUS_CONTROLLER.json` from Hermes when preferred
 
-- PR437 `cursor/desktop-not-git-repo-guard-4b54` — SUPERSEDED / REUSE_FORBIDDEN
-- PR438 `cursor/cc-desktop-synced-runtime-4b54` — SUPERSEDED / REUSE_FORBIDDEN
+# Tests
 
-# Post-land
+- control-center: hermes-durable-state + fac-hermes-live-bind + fac-orchestrator-panes PASS
+- desktop: npm test PASS (114) including HERMES_HOME in backend launch argv
 
-No manual post-land paste. No Desktop `sync-hermes.ps1` instruction.
-Land via Discord APPROVE → authorized merge → PR435 cloud-land wait auto-sync
-(bootstrapper / post-approve auto-sync). If auto-sync does not fire, diagnose
-from wake receipt (not by telling Michael to sync from Desktop).
+# Windows live proof (after sync)
+
+1. Sync this tip (canonical Linux repo → Desktop destination + WSL control-center)
+2. Relaunch desktop app (or start-control-center.ps1)
+3. `/roadmap` shows 3 tasks (rt_d1aeccb56049 READY + 2 BLOCKED)
+4. `/controller` phase is SELECT_NEXT (not WAITING_HUMAN from repo fallback)
+5. Banner: "State source: LIVE Hermes AppData"
 
 # Next Exact Action
 
-Freeze COMPLETE → Supervisor → mint gate → Discord live-dispatch → APPROVE → land.
+Commit → push → PR → freeze → Supervisor → mint gate → Discord dispatch.

@@ -81,6 +81,20 @@ if (-not $env:RICK_C4_ALLOW_RAW_GETDB) {
   # leave unset -- production seal stays closed
 }
 
+# Live durable state = %LOCALAPPDATA%\hermes (not repo .hermes/development).
+$hermesHome = $null
+if ($env:LOCALAPPDATA) {
+  $hermesHome = Join-Path $env:LOCALAPPDATA "hermes"
+}
+if ($hermesHome -and (Test-Path -LiteralPath $hermesHome)) {
+  $env:HERMES_HOME = $hermesHome
+  $env:RICK_CONTROLLER_USE_HERMES_STATE = "1"
+  Write-Host "    HERMES_HOME: $hermesHome"
+  Write-Host "    RICK_CONTROLLER_USE_HERMES_STATE: 1 (live AppData)"
+} else {
+  Write-Host "    HERMES_HOME: missing - UI will label repo fallback as NOT LIVE"
+}
+
 Write-Host ""
 Write-Host "Starting Control Center (localhost only)..."
 Write-Host "URL: http://${HostBind}:${Port}"

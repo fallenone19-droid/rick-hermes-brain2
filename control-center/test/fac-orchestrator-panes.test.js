@@ -17,6 +17,15 @@ describe("fac-orchestrator-panes", () => {
     assert.ok(s.approvals);
     assert.ok(Array.isArray(s.event_stream));
     assert.ok(s.health);
+    assert.ok(s.authority);
+    assert.ok(
+      s.authority.source === "HERMES_APP_DATA" ||
+        s.authority.source === "REPO_HERMES_FALLBACK",
+    );
+    if (s.authority.source === "REPO_HERMES_FALLBACK") {
+      assert.equal(s.authority.live, false);
+      assert.match(String(s.authority.label || ""), /not live/i);
+    }
     assert.equal(s.health.walls.BUSINESS_OPERATIONS_GATE, "CLOSED");
     assert.equal(s.health.walls.HOURLY_UNATTENDED_POLLING, "OFF");
     assert.equal(s.health.walls.REMOVING_CURSOR_MUST_NOT_REMOVE_RICK_BRAIN, "YES");

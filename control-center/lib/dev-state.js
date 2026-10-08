@@ -3,6 +3,11 @@ import path from "node:path";
 import { rickRoot } from "./env.js";
 import { redactValue, jsonHasRawSecret } from "./gates.js";
 import { resolveTenantIsolationCertification } from "./tenant-isolation-cert.js";
+import {
+  resolveHermesHome,
+  preferHermesDurableState,
+  resolveControllerJsonPath,
+} from "./hermes-durable-state.js";
 
 function readJson(rel) {
   const p = path.join(rickRoot(), rel);
@@ -18,6 +23,36 @@ function readJson(rel) {
       error: e instanceof Error ? e.message : String(e),
     };
   }
+}
+
+/** Prefer live Hermes AUTONOMOUS_CONTROLLER.json over repo .hermes/development. */
+function readAutonomousController() {
+  const abs = resolveControllerJsonPath();
+  if (abs && existsSync(abs)) {
+    try {
+      const data = JSON.parse(readFileSync(abs, "utf8"));
+      return {
+        present: true,
+        data: redactValue(data),
+        path: abs,
+        leaked: jsonHasRawSecret(data),
+        authority: preferHermesDurableState(resolveHermesHome())
+          ? "HERMES_APP_DATA"
+          : "REPO_HERMES_FALLBACK",
+      };
+    } catch (e) {
+      return {
+        present: true,
+        data: null,
+        path: abs,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+  return {
+    ...readJson(".hermes/development/AUTONOMOUS_CONTROLLER.json"),
+    authority: "REPO_HERMES_FALLBACK",
+  };
 }
 
 function readText(rel) {
@@ -272,7 +307,7 @@ export function loadDevelopmentSnapshot() {
   const lastWake = readJson(".hermes/development/LAST_WAKE.json");
   const lastRun = readJson(".hermes/development/LAST_RUN.json");
   const escalation = readJson(".hermes/development/HUMAN_ESCALATION.json");
-  const controllerFull = readJson(".hermes/development/AUTONOMOUS_CONTROLLER.json");
+  const controllerFull = readAutonomousController();
 
   const reviewDir = path.join(
     rickRoot(),

@@ -117,9 +117,13 @@ describe("private Linux Node runtime", () => {
 
   it("builds backend start against canonical control-center", () => {
     const c = buildBackendStartCommand("Ubuntu");
-    assert.match(c.args.join(" "), /rick-canonical-runtime\/control-center/);
-    assert.match(c.args.join(" "), /HOST='127\.0\.0\.1'/);
-    assert.match(c.args.join(" "), /PORT='8788'/);
+    const joined = c.args.join(" ");
+    assert.match(joined, /rick-canonical-runtime\/control-center/);
+    assert.match(joined, /HOST='127\.0\.0\.1'/);
+    assert.match(joined, /PORT='8788'/);
+    assert.match(joined, /HERMES_HOME='\/mnt\/c\/Users\/falle\/AppData\/Local\/hermes'/);
+    assert.match(joined, /LOCALAPPDATA='\/mnt\/c\/Users\/falle\/AppData\/Local'/);
+    assert.match(joined, /RICK_CONTROLLER_USE_HERMES_STATE='1'/);
   });
 
   it("backend launch plan never interpolates OLLAMA into bash -lc", () => {

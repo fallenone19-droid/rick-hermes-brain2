@@ -558,6 +558,14 @@ function multiAiRunPage(req, res, id) {
   page(req, res, "Collaboration run", multiAiRunDetailHtml(id));
 }
 
+function facAuthorityBanner(fac) {
+  const a = fac?.authority || {};
+  if (a.live === true) {
+    return `<p class="note">State source: <strong>${escapeHtml(a.label || "LIVE Hermes AppData")}</strong> · <code>${escapeHtml(a.hermes_home || a.hermes_home_resolved || "")}</code></p>`;
+  }
+  return `<p class="bad" role="status"><strong>NOT LIVE</strong> - showing ${escapeHtml(a.label || "REPO FALLBACK (not live Windows Hermes state)")}. Set <code>HERMES_HOME</code> / launch with Hermes AppData bound, or ensure <code>/mnt/c/Users/falle/AppData/Local/hermes</code> exists.</p>`;
+}
+
 function facControllerPage(req, res) {
   const fac = loadFacSnapshot();
   const c = fac.controller;
@@ -567,6 +575,7 @@ function facControllerPage(req, res) {
     "Controller",
     `<h1>Controller</h1>
      <p class="lede">Deterministic Rick scheduler / liveness. Orchestrator AI is advisory only. Hourly polling OFF.</p>
+     ${facAuthorityBanner(fac)}
      <div class="metrics">
        <div class="card"><h2>State</h2><div class="n">${escapeHtml(c.state || "—")}</div></div>
        <div class="card"><h2>Phase</h2><div class="n">${escapeHtml(c.phase || "—")}</div></div>
@@ -579,6 +588,7 @@ function facControllerPage(req, res) {
        ["Active run", c.active_run],
        ["Hourly polling", c.hourly_polling],
        ["Updated", c.updated_at],
+       ["Authority", fac.authority?.source],
      ])}
      <p class="note"><a href="/ops">Live Ops</a> · <a href="/event-stream">Event stream</a> · <a href="/roadmap">Roadmap</a></p>`,
   );
@@ -592,19 +602,26 @@ function facRoadmapPage(req, res) {
         `<tr><td>${escapeHtml(t.task_id)}</td><td>${escapeHtml(t.title || t.roadmap_item)}</td><td>${escapeHtml(t.state)}</td><td>${escapeHtml(String(t.priority ?? ""))}</td><td>${escapeHtml(t.blocked_reason || "—")}</td></tr>`,
     )
     .join("");
+  const emptyMsg =
+    fac.authority?.live === false
+      ? "No roadmap tasks in REPO FALLBACK (not live Windows Hermes state)."
+      : "No roadmap tasks yet.";
   page(
     req,
     res,
     "Roadmap",
     `<h1>Roadmap</h1>
      <p class="lede">Durable task state machine. Cursor must not own this ledger.</p>
+     ${facAuthorityBanner(fac)}
      ${kvTable([
        ["Active task", fac.roadmap.active_task_id],
        ["Parked", String((fac.roadmap.parked || []).length)],
        ["Waiting foreground", String((fac.roadmap.waiting_foreground || []).length)],
+       ["Task count", String((fac.roadmap.tasks || []).length)],
+       ["Authority", fac.authority?.source],
      ])}
      <table class="table"><thead><tr><th>ID</th><th>Title</th><th>State</th><th>Priority</th><th>Blocked</th></tr></thead>
-     <tbody>${rows || `<tr><td colspan="5">${emptyState("No roadmap tasks yet.")}</td></tr>`}</tbody></table>`,
+     <tbody>${rows || `<tr><td colspan="5">${emptyState(emptyMsg)}</td></tr>`}</tbody></table>`,
   );
 }
 
