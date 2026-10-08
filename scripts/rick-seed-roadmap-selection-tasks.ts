@@ -3,6 +3,12 @@
  * Seed 1–3 dependency-ordered roadmap tasks into ROADMAP_TASKS.json,
  * then prove selectOnly scheduler tick picks the READY root (no Cursor launch).
  *
+ * Run from the canonical Linux git repo only:
+ *   /home/omni/rick-hermes-brain2
+ * Never use Desktop (/mnt/c/.../OneDrive/Desktop/rick-hermes-brain) as REPO —
+ * that path is DESTINATION_ONLY (no .git). On Windows prefer:
+ *   powershell -ExecutionPolicy Bypass -File .\scripts\rick-seed-roadmap-selection.ps1
+ *
  * Usage:
  *   npx tsx scripts/rick-seed-roadmap-selection-tasks.ts
  *   RICK_ROADMAP_TASKS_PATH=... npx tsx scripts/rick-seed-roadmap-selection-tasks.ts

@@ -2,7 +2,7 @@
   "name": "rick-hermes-brain",
   "version": "0.1.0",
   "private": true,
-  "description": "Rick — Cursor-operated Hermes brain for Ollama Cloud (books, YouTube, coding)",
+  "description": "Rick \u2014 Cursor-operated Hermes brain for Ollama Cloud (books, YouTube, coding)",
   "scripts": {
     "dev": "next dev --port 3847 --hostname 127.0.0.1",
     "build": "next build",
@@ -226,6 +226,7 @@
     "smoke:cloud-land-autosync-stale-seed": "npx tsx scripts/rick-cloud-land-autosync-stale-seed-smoke.ts",
     "smoke:roadmap-selection-seed": "npx tsx scripts/rick-seed-roadmap-selection-tasks.ts",
     "seed:roadmap-selection": "npx tsx scripts/rick-seed-roadmap-selection-tasks.ts",
+    "smoke:desktop-not-git-repo-guard": "npx tsx scripts/rick-desktop-not-git-repo-guard-smoke.ts",
     "smoke:discord-human-gate-runtime-reconcile": "npx tsx scripts/rick-discord-human-gate-runtime-reconcile-smoke.ts",
     "smoke:worker-orchestrator-fac": "npx tsx scripts/rick-worker-orchestrator-fac-smoke.ts",
     "smoke:real-worker-abc-acceptance": "npx tsx scripts/rick-real-worker-abc-acceptance-smoke.ts",
@@ -368,7 +369,8 @@
     "smoke:rick-tenant-data-migration-d6b": "npx tsx scripts/rick-tenant-data-migration-d6b-smoke.ts",
     "audit:rick-tenant-data-migration-d6b": "npx tsx scripts/rick-tenant-data-migration-d6b-audit.ts",
     "smoke:rick-tenant-data-migration-d6b-repair": "npx tsx scripts/rick-tenant-data-migration-d6b-repair-smoke.ts",
-    "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts"
+    "register:multi-ai-team-roadmap": "npx tsx scripts/rick-register-multi-ai-team-roadmap.ts",
+    "smoke:cc-desktop-synced-runtime": "npx tsx scripts/rick-cc-desktop-synced-runtime-smoke.ts"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

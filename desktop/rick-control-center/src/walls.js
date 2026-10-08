@@ -8,12 +8,16 @@ module.exports = {
   AUTHORIZATION: "APPROVE_RICK_WINDOWS_DESKTOP_APP",
   PRODUCT_NAME: "Rick Control Center",
   APP_ID: "com.omni.rick.controlcenter",
-  APP_VERSION: "0.1.0",
+  APP_VERSION: "2.4.0",
   DESKTOP_FRAMEWORK: "Electron",
 
   RICK_WINDOWS_DESKTOP_APP: "IN_PROGRESS",
   RICK_WINDOWS_DESKTOP_APP_STAGE_1: "PASS",
   RICK_WINDOWS_DESKTOP_APP_CANDIDATE: true,
+  /** Prefer Desktop sync control-center over Electron bundled payload. */
+  PREFER_WINDOWS_DESKTOP_SYNC_PAYLOAD: true,
+  /** Never overwrite sync-deployed WSL runtime with a stale packaged snapshot. */
+  REFUSE_PACKAGED_REGRESSION_OVER_SYNC: true,
 
   CONTROL_CENTER_HOST: "127.0.0.1",
   CONTROL_CENTER_PORT: 8788,

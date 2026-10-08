@@ -162,6 +162,21 @@ if (-not $CanonicalRepo) {
   else { $CanonicalRepo = "/home/omni/rick-hermes-brain2" }
 }
 
+# Desktop runtime is DESTINATION_ONLY - never git REPO= / git -C.
+$assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
+if (Test-Path -LiteralPath $assertDesktopGit) {
+  . $assertDesktopGit
+  Assert-RickNotDesktopGitRepo -Path $CanonicalRepo
+} else {
+  $deskProbe = $CanonicalRepo.Trim().ToLowerInvariant() -replace '\\', '/'
+  if (
+    $deskProbe -eq '/mnt/c/users/falle/onedrive/desktop/rick-hermes-brain' -or
+    $deskProbe -match 'onedrive/desktop/rick-hermes-brain'
+  ) {
+    throw "DESKTOP_PATH_NOT_GIT_REPO path=$CanonicalRepo (assert helper missing; inline reject)"
+  }
+}
+
 $ExpectedCommit = ""
 if ($env:RICK_CANONICAL_COMMIT -and ($env:RICK_CANONICAL_COMMIT -match '^[0-9a-f]{40}$')) {
   $ExpectedCommit = $env:RICK_CANONICAL_COMMIT.ToLowerInvariant()

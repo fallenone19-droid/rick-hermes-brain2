@@ -33,15 +33,15 @@ const {
 } = require("./backend-supervisor");
 const { buildDiagnostics } = require("./diagnostics");
 const {
-  packagedPayloadRoot,
-  readPackagedManifest,
   planRuntimeUpdate,
   planActiveBackendUpdateSafety,
   buildWslDeployScript,
   buildWslStopRickBackendScript,
-  validateModernControlCenterPayload,
+  resolveControlCenterPayloadSource,
   DEPLOYED_MANIFEST_NAME,
+  MANIFEST_NAME,
 } = require("./runtime-payload");
+const fs = require("node:fs");
 const {
   checkForApprovedUpdate,
   UPDATE_STATUS,
@@ -283,28 +283,60 @@ async function readDeployedManifestViaWsl(distro) {
 
 async function ensureControlCenterPayload(distro, portInfo) {
   sendSplash({ phase: "Updating Control Center…" });
-  const payloadRoot = packagedPayloadRoot();
-  const packagedManifest = readPackagedManifest(payloadRoot);
-  if (!packagedManifest) {
+  const deployedManifest = await readDeployedManifestViaWsl(distro);
+  const resolved = resolveControlCenterPayloadSource({
+    deployedManifest,
+    appVersion: walls.APP_VERSION,
+  });
+  if (!resolved.ok) {
     return {
       ok: false,
-      code: "PACKAGED_MANIFEST_MISSING",
-      userMessage:
-        "Packaged Control Center payload is missing. Rebuild the desktop installer.",
-    };
-  }
-  const modern = validateModernControlCenterPayload(payloadRoot);
-  if (!modern.ok) {
-    return {
-      ok: false,
-      code: "MODERN_PAYLOAD_INVALID",
-      userMessage: "Packaged Control Center failed modern validation.",
-      modern,
+      code: resolved.code || "NO_VALID_PAYLOAD_SOURCE",
+      userMessage: resolved.userMessage || "Control Center payload missing.",
+      modern: resolved.modern || resolved.desktopModern,
     };
   }
 
-  const deployedManifest = await readDeployedManifestViaWsl(distro);
-  const plan = planRuntimeUpdate({ packagedManifest, deployedManifest });
+  const sourceManifest = resolved.manifest;
+  const payloadRoot = resolved.payloadRoot;
+
+  // Desktop sync trees do not ship CONTROL_CENTER_PAYLOAD_MANIFEST.json.
+  // Write a transient manifest beside the source when deploying from Desktop.
+  let deployRoot = payloadRoot;
+  let cleanupTemp = null;
+  if (
+    resolved.source === "windows_desktop_sync" &&
+    payloadRoot &&
+    !fs.existsSync(path.join(payloadRoot, MANIFEST_NAME))
+  ) {
+    const tmp = path.join(
+      process.env.TEMP || process.env.TMP || osTmpFallback(),
+      `rick-cc-payload-${sourceManifest.CONTROL_CENTER_SOURCE_COMMIT.slice(0, 12)}`,
+    );
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    for (const name of ["server.js", "package.json", "lib", "public", "migrations"]) {
+      const from = path.join(payloadRoot, name);
+      if (!fs.existsSync(from)) continue;
+      const to = path.join(tmp, name);
+      const st = fs.statSync(from);
+      if (st.isDirectory()) fs.cpSync(from, to, { recursive: true });
+      else fs.copyFileSync(from, to);
+    }
+    fs.writeFileSync(
+      path.join(tmp, MANIFEST_NAME),
+      JSON.stringify(sourceManifest, null, 2) + "\n",
+    );
+    deployRoot = tmp;
+    cleanupTemp = tmp;
+  }
+
+  const plan = planRuntimeUpdate({
+    packagedManifest: sourceManifest,
+    deployedManifest,
+    preferKeepDeployed: Boolean(resolved.preferKeepDeployed),
+    reason: resolved.reason,
+  });
   const safety = planActiveBackendUpdateSafety({
     updateNeeded: plan.updateNeeded,
     listening: Boolean(portInfo?.listening),
@@ -313,100 +345,132 @@ async function ensureControlCenterPayload(distro, portInfo) {
   });
 
   lastPayloadDiagnostics = {
-    packagedControlCenterCommit: packagedManifest.CONTROL_CENTER_SOURCE_COMMIT,
+    payloadSource: resolved.source,
+    packagedControlCenterCommit:
+      resolved.packagedManifest?.CONTROL_CENTER_SOURCE_COMMIT ||
+      sourceManifest.CONTROL_CENTER_SOURCE_COMMIT,
     deployedControlCenterCommit:
       deployedManifest?.CONTROL_CENTER_SOURCE_COMMIT || null,
-    controlCenterPayloadHash: packagedManifest.CONTROL_CENTER_PAYLOAD_HASH,
+    controlCenterPayloadHash: sourceManifest.CONTROL_CENTER_PAYLOAD_HASH,
     runtimeUpdateStatus: plan.action,
     runtimeUpdateAction: safety.action,
   };
 
-  if (safety.action === "BLOCK_UPDATE") {
-    return {
-      ok: false,
-      code: "ACTIVE_UNKNOWN_BACKEND",
-      userMessage: safety.userMessage,
-      plan,
-      safety,
-    };
-  }
+  try {
+    if (safety.action === "BLOCK_UPDATE") {
+      return {
+        ok: false,
+        code: "ACTIVE_UNKNOWN_BACKEND",
+        userMessage: safety.userMessage,
+        plan,
+        safety,
+      };
+    }
 
-  if (plan.action === "NOOP" && safety.action === "ATTACH") {
+    if (plan.action === "NOOP" && safety.action === "ATTACH") {
+      return {
+        ok: true,
+        action: "NOOP_ATTACH",
+        packagedManifest: sourceManifest,
+        deployedManifest,
+        plan,
+        safety,
+        source: resolved.source,
+      };
+    }
+
+    if (plan.action === "NOOP" && !plan.updateNeeded) {
+      return {
+        ok: true,
+        action: "NOOP",
+        packagedManifest: sourceManifest,
+        deployedManifest,
+        plan,
+        safety,
+        source: resolved.source,
+      };
+    }
+
+    if (!deployRoot) {
+      return {
+        ok: false,
+        code: "PAYLOAD_ROOT_MISSING",
+        userMessage: "Control Center deploy source missing after resolve.",
+      };
+    }
+
+    // Stop Rick-owned backend before overwriting code
+    if (safety.mayStopBackend) {
+      sendSplash({ phase: "Stopping previous Control Center…" });
+      if (backendChild && !backendChild.killed) {
+        try {
+          backendChild.kill("SIGTERM");
+        } catch {
+          /* ignore */
+        }
+        backendChild = null;
+      }
+      const stop = buildWslStopRickBackendScript();
+      const stopCmd = buildWslExecCommand(distro, stop);
+      await runCmd(stopCmd.exe, stopCmd.args);
+      for (let i = 0; i < 20; i++) {
+        const listening = await probePortListening();
+        if (!listening) break;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+
+    const unixPayload = windowsPathToWsl(deployRoot);
+    const script = buildWslDeployScript({
+      packagedUnixPath: unixPayload,
+      payloadHash: sourceManifest.CONTROL_CENTER_PAYLOAD_HASH,
+    });
+    const deployCmd = buildWslExecCommand(distro, script);
+    const res = await runCmd(deployCmd.exe, deployCmd.args);
+    const out = `${res.stdout || ""}${res.stderr || ""}`;
+    if (!/RUNTIME_DEPLOY_OK/.test(out) || res.code !== 0) {
+      return {
+        ok: false,
+        code: "RUNTIME_DEPLOY_FAILED",
+        userMessage:
+          "Control Center runtime update failed. Rick will not launch a partially updated backend.",
+        details: out.slice(0, 2000),
+      };
+    }
+
+    const deployedAfter = await readDeployedManifestViaWsl(distro);
+    lastPayloadDiagnostics.deployedControlCenterCommit =
+      deployedAfter?.CONTROL_CENTER_SOURCE_COMMIT ||
+      sourceManifest.CONTROL_CENTER_SOURCE_COMMIT;
+    lastPayloadDiagnostics.runtimeUpdateStatus = "UPDATED";
+    lastPayloadDiagnostics.payloadSource = resolved.source;
+
     return {
       ok: true,
-      action: "NOOP_ATTACH",
-      packagedManifest,
-      deployedManifest,
+      action: "UPDATED",
+      packagedManifest: sourceManifest,
+      deployedManifest: deployedAfter || sourceManifest,
       plan,
       safety,
+      source: resolved.source,
     };
-  }
-
-  if (plan.action === "NOOP" && !plan.updateNeeded) {
-    return {
-      ok: true,
-      action: "NOOP",
-      packagedManifest,
-      deployedManifest,
-      plan,
-      safety,
-    };
-  }
-
-  // Stop Rick-owned backend before overwriting code
-  if (safety.mayStopBackend) {
-    sendSplash({ phase: "Stopping previous Control Center…" });
-    if (backendChild && !backendChild.killed) {
+  } finally {
+    if (cleanupTemp) {
       try {
-        backendChild.kill("SIGTERM");
+        fs.rmSync(cleanupTemp, { recursive: true, force: true });
       } catch {
         /* ignore */
       }
-      backendChild = null;
-    }
-    const stop = buildWslStopRickBackendScript();
-    const stopCmd = buildWslExecCommand(distro, stop);
-    await runCmd(stopCmd.exe, stopCmd.args);
-    // brief wait for port release
-    for (let i = 0; i < 20; i++) {
-      const listening = await probePortListening();
-      if (!listening) break;
-      await new Promise((r) => setTimeout(r, 250));
     }
   }
+}
 
-  const unixPayload = windowsPathToWsl(payloadRoot);
-  const script = buildWslDeployScript({
-    packagedUnixPath: unixPayload,
-    payloadHash: packagedManifest.CONTROL_CENTER_PAYLOAD_HASH,
-  });
-  const deployCmd = buildWslExecCommand(distro, script);
-  const res = await runCmd(deployCmd.exe, deployCmd.args);
-  const out = `${res.stdout || ""}${res.stderr || ""}`;
-  if (!/RUNTIME_DEPLOY_OK/.test(out) || res.code !== 0) {
-    return {
-      ok: false,
-      code: "RUNTIME_DEPLOY_FAILED",
-      userMessage:
-        "Control Center runtime update failed. Rick will not launch a partially updated backend.",
-      details: out.slice(0, 2000),
-    };
+function osTmpFallback() {
+  try {
+    return require("node:os").tmpdir();
+  } catch {
+    return "C:\\Users\\Public";
   }
-
-  const deployedAfter = await readDeployedManifestViaWsl(distro);
-  lastPayloadDiagnostics.deployedControlCenterCommit =
-    deployedAfter?.CONTROL_CENTER_SOURCE_COMMIT ||
-    packagedManifest.CONTROL_CENTER_SOURCE_COMMIT;
-  lastPayloadDiagnostics.runtimeUpdateStatus = "UPDATED";
-
-  return {
-    ok: true,
-    action: "UPDATED",
-    packagedManifest,
-    deployedManifest: deployedAfter || packagedManifest,
-    plan,
-    safety,
-  };
 }
 
 async function ensurePrivateNode(distro) {

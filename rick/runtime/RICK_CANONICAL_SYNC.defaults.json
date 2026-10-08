@@ -26,6 +26,8 @@
     "control-center/public",
     "scripts/sync-hermes.ps1",
     "scripts/rick-canonical-sync.ps1",
+    "scripts/rick-assert-not-desktop-git-repo.ps1",
+    "scripts/rick-seed-roadmap-selection.ps1",
     "scripts/start-control-center.ps1",
     "scripts/rick-status.ps1",
     "scripts/verify-ollama.ps1",
