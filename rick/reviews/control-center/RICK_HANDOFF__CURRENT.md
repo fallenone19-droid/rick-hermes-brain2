@@ -3,11 +3,11 @@
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 ONE_CANONICAL_MARKDOWN_HANDOFF_FILE=YES
-BUILD_MODE=WAKE_DEPS_AT_ORIGIN_MAIN
-RUN_ID=wake-deps-at-origin-main
-UPDATED_AT=2026-10-08T18:00:00Z
-CURRENT_STAGE=WAITING_WINDOWS_DEPS_AT_COMMIT_VERIFY
-AUTHORIZED_SCOPE=PR430_POSTLAND_STALE_WT_REPAIR
+BUILD_MODE=WAKE_DEPS_RUN_WT_NPM_CI
+RUN_ID=wake-deps-run-wt-npm-ci
+UPDATED_AT=2026-10-08T18:10:00Z
+CURRENT_STAGE=WAITING_WINDOWS_DEPS_AT_RUN_WT_VERIFY
+AUTHORIZED_SCOPE=PR430_POSTLAND_STALE_REPO_NODE_MODULES_SYMLINK_REPAIR
 LIVE_A_G_RUN_AUTHORIZED=NO
 CONTINUOUS_AUTONOMY_CLAIMED=NO
 REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN
@@ -19,16 +19,14 @@ HUMAN_ACTION_REQUIRED=YES
 HUMAN_GATE_REQUIRED=NO
 ```
 
-# Root cause (confirmed)
+# Root cause (confirmed from installed hermes runner)
 
 ```
-FAILURE_CLASS=TSX_MISSING_AFTER_NPM_CI
+INSTALLED_RUNNER=hermes\rick-controller-wake-once-runner.sh
+LINE_WORKTREE=worktree add --detach "$RUN_WT" "$ORIGIN_MAIN"   # tip OK
+LINE_BUG=ln -sfn "$REPO/node_modules" "$RUN_WT/node_modules"   # borrows STALE checkout
 NODE_ENV_BEFORE=unset
-REAL_CAUSE=npm_ci_against_stale_WSL_working_tree_after_fetch_only
-STALE_WT_EXAMPLE=d77b16c (no tsx in lockfile)
-ORIGIN_MAIN_AFTER_PR430=4076ad7d (tsx in dependencies + lockfile)
-FETCH_UPDATES_ORIGIN_MAIN_ONLY=YES
-CHECKOUT_NEVER_MOVED=YES
+REAL_CAUSE=RUN_WT_borrows_REPO_node_modules_from_stale_working_tree_lockfile
 ```
 
 # Landed binds
@@ -36,20 +34,20 @@ CHECKOUT_NEVER_MOVED=YES
 ```
 PR429 MERGE=1add701b HEAD=88ff28b0 COMPLETE=a96d0100 GATE=dhg_f22815d41e8ddd43 CONSUMED
 PR430 MERGE=4076ad7d HEAD=32ad04cd COMPLETE=3b1133b5 GATE=dhg_19497478f8e78045 CONSUMED
-  (tsx moved to dependencies — insufficient alone while WT stays stale)
 ```
 
-# Durable runner fix (PR431 — NOT landed; host unblock does not wait on it)
+# Durable runner fix (PR431 — NOT landed; host overlay does not wait)
 
 ```
 PR=431
 BRANCH=cursor/wake-deps-at-origin-main-4b54
-HEAD=22c736d551f3188d93a53ddff73b6dda2981e7e3
-COMPLETE=95af6b90…
-SUP=sup_df2f8ea545d1d404 APPROVE
-FIX=wake-once installs npm ci into .rick-controller-wake-deps/<ORIGIN_MAIN>
-  from wake-run worktree lockfile; prints LOCKFILE_CONTAINS_TSX before npm ci;
-  never links stale REPO working-tree node_modules; npm-ci log teed once
+FIX=
+  - FORBIDDEN: ln -sfn "$REPO/node_modules" "$RUN_WT/node_modules"
+  - npm ci INSIDE $RUN_WT (ORIGIN_MAIN lockfile)
+  - lockfile-hash cache at .rick-controller-wake-deps/lock-<sha256>
+  - refuse if RUN_WT/node_modules resolves to REPO/node_modules
+  - tsx resolve from RUN_WT / cache only (no REPO fallback)
+  - print LOCKFILE_SHA256 + LOCKFILE_CONTAINS_TSX before npm ci
 ```
 
 # Next exact action
@@ -62,10 +60,11 @@ EXPECTED_COMMIT=4076ad7d176349de09815e1baef8f225c3ce9550
 That block:
 1. fetch origin/main; require ORIGIN_MAIN == EXPECTED
 2. canonical sync; manifests == EXPECTED
-3. worktree@EXPECTED; print LOCKFILE_COMMIT + LOCKFILE_CONTAINS_TSX BEFORE npm ci
-4. npm ci into `.rick-controller-wake-deps/<EXPECTED>`; link REPO + wake-run node_modules to that cache
-5. rick-live-wake-startup-verify.ps1 -File against EXPECTED
-6. fail-closed; no FAC A-G; no AI worker
+3. overlay fixed wake-once from FIX_BRANCH onto Desktop/Hermes/Rick; delete stale runner.sh
+4. worktree@EXPECTED; LOCKFILE_CONTAINS_TSX + LOCKFILE_SHA256; npm ci INSIDE RUN_WT; seed lock-hash cache
+5. refuse RUN_WT→REPO node_modules link
+6. rick-live-wake-startup-verify.ps1 -File against EXPECTED
+7. fail-closed; no FAC A-G; no AI worker
 
 DO NOT RUN FAC A-G.
 DO NOT start REAL_AI_CODING_WORKER_ADAPTER until live verify PASS.

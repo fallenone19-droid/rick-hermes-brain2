@@ -152,12 +152,17 @@ async function main() {
   assert.match(wakeOnce, /NODE_ENV_AT_WAKE=/);
   assert.match(wakeOnce, /DEPS_AT_ORIGIN_MAIN/);
   assert.match(wakeOnce, /LOCKFILE_CONTAINS_TSX=/);
+  assert.match(wakeOnce, /LOCKFILE_SHA256=/);
+  assert.match(wakeOnce, /DEPS_NPM_CI_TARGET=/);
   assert.match(wakeOnce, /STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED/);
-  assert.match(wakeOnce, /DEPS_SOURCE=ORIGIN_MAIN_WORKTREE_LOCKFILE/);
+  assert.match(wakeOnce, /STALE_REPO_NODE_MODULES_LINK_FORBIDDEN/);
+  assert.match(wakeOnce, /DEPS_SOURCE=RUN_WT_LOCKFILE_HASH_CACHE/);
   assert.doesNotMatch(
     wakeOnce,
     /ln -sfn "\$REPO\/node_modules" "\$RUN_WT\/node_modules"/,
   );
+  // PS here-string escapes `$ → source shows `$RUN_WT; generated runner has $RUN_WT.
+  assert.match(wakeOnce, /cd "`\$RUN_WT" && env -u NODE_ENV/);
   pass("A wake-once passes roadmap/worker/events config into WSL runner");
 
   const pkg = JSON.parse(

@@ -547,22 +547,24 @@ any_node_install_present() {
   return 1
 }
 resolve_tsx_entry() {
-  local node_bin="`$1" wt="`$2" repo="`$3"
+  # Resolve tsx ONLY from wake worktree / lockfile-hash deps cache.
+  # FORBIDDEN: `$REPO/node_modules (stale main checkout after fetch-only).
+  local node_bin="`$1" wt="`$2" deps="`$3"
   local c
   for c in \
     "`$wt/node_modules/tsx/dist/cli.mjs" \
     "`$wt/node_modules/tsx/dist/cli.js" \
-    "`$repo/node_modules/tsx/dist/cli.mjs" \
-    "`$repo/node_modules/tsx/dist/cli.js" \
+    "`$deps/node_modules/tsx/dist/cli.mjs" \
+    "`$deps/node_modules/tsx/dist/cli.js" \
     "`$wt/node_modules/.bin/tsx" \
-    "`$repo/node_modules/.bin/tsx"; do
+    "`$deps/node_modules/.bin/tsx"; do
     if [ -f "`$c" ] || [ -x "`$c" ]; then
       echo "`$c"
       return 0
     fi
   done
   local via_node
-  via_node=`$("`$node_bin" -e "try{process.stdout.write(require.resolve('tsx/cli'))}catch(e){try{process.stdout.write(require.resolve('tsx'))}catch(e2){process.exit(1)}}" 2>/dev/null || true)
+  via_node=`$(cd "`$wt" && "`$node_bin" -e "try{process.stdout.write(require.resolve('tsx/cli'))}catch(e){try{process.stdout.write(require.resolve('tsx'))}catch(e2){process.exit(1)}}" 2>/dev/null || true)
   if [ -n "`$via_node" ] && [ -f "`$via_node" ]; then
     echo "`$via_node"
     return 0
@@ -652,10 +654,11 @@ else
   tool_audit npx NO PATH_OR_FS MISSING FAIL UNKNOWN
 fi
 step DEPS_AT_ORIGIN_MAIN NPM_CI DEPS_INSTALL_FAILED
-# FORBIDDEN: npm ci against stale REPO working tree (fetch updates origin/main only).
-# Install from lockfile at ORIGIN_MAIN into a commit-keyed cache, then link into worktree.
+# FORBIDDEN: ln -sfn "`$REPO/node_modules" "`$RUN_WT/node_modules"
+# fetch updates origin/main only; REPO working-tree lockfile/node_modules stay stale.
+# Install from RUN_WT lockfile (checked out at ORIGIN_MAIN). Cache keyed by lockfile hash.
 echo "REPO_WORKING_TREE_HEAD=`$(git -C "`$REPO" rev-parse HEAD 2>/dev/null | tr 'A-F' 'a-f' | tr -d '[:space:]' || echo UNKNOWN)"
-echo "DEPS_SOURCE=ORIGIN_MAIN_WORKTREE_LOCKFILE"
+echo "DEPS_SOURCE=RUN_WT_LOCKFILE_HASH_CACHE"
 echo "DEPS_ORIGIN_MAIN=`$ORIGIN_MAIN"
 echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}"
 LOCK_JSON="`$RUN_WT/package-lock.json"
@@ -667,6 +670,13 @@ if [ ! -f "`$LOCK_JSON" ] || [ ! -f "`$PKG_JSON" ]; then
 fi
 echo "LOCKFILE_PATH=`$LOCK_JSON"
 echo "LOCKFILE_COMMIT=`$ORIGIN_MAIN"
+LOCK_HASH=`$("`$NODE_BIN" -e "const fs=require('fs');const c=require('crypto');const b=fs.readFileSync(process.argv[1]);process.stdout.write(c.createHash('sha256').update(b).digest('hex'))" "`$LOCK_JSON" 2>/dev/null || echo "")
+if [ -z "`$LOCK_HASH" ] || [ "`${#LOCK_HASH}" -ne 64 ]; then
+  RUNNER_FAILURE_CLASS=LOCKFILE_HASH_FAILED
+  echo "FAILURE_CLASS=LOCKFILE_HASH_FAILED" >&2
+  fail_exit 5
+fi
+echo "LOCKFILE_SHA256=`$LOCK_HASH"
 LOCK_HAS_TSX=`$("`$NODE_BIN" -e "const l=require(process.argv[1]); const t=l.packages&&l.packages['node_modules/tsx']; const root=l.packages&&l.packages['']; const inRoot=!!(root&&((root.dependencies&&root.dependencies.tsx)||(root.devDependencies&&root.devDependencies.tsx))); process.stdout.write(t||inRoot?'YES':'NO')" "`$LOCK_JSON" 2>/dev/null || echo NO)
 PKG_HAS_TSX=`$("`$NODE_BIN" -e "const p=require(process.argv[1]); process.stdout.write((p.dependencies&&p.dependencies.tsx)||(p.devDependencies&&p.devDependencies.tsx)?'YES':'NO')" "`$PKG_JSON" 2>/dev/null || echo NO)
 echo "LOCKFILE_CONTAINS_TSX=`$LOCK_HAS_TSX"
@@ -674,46 +684,69 @@ echo "PACKAGE_JSON_CONTAINS_TSX=`$PKG_HAS_TSX"
 if [ "`$LOCK_HAS_TSX" != "YES" ] || [ "`$PKG_HAS_TSX" != "YES" ]; then
   RUNNER_FAILURE_CLASS=TSX_NOT_IN_ORIGIN_MAIN_LOCKFILE
   echo "FAILURE_CLASS=TSX_NOT_IN_ORIGIN_MAIN_LOCKFILE commit=`$ORIGIN_MAIN" >&2
-  echo "HINT=wake deps install uses ORIGIN_MAIN lockfile; tsx must be present there (prefer dependencies)" >&2
+  echo "HINT=wake deps install uses RUN_WT lockfile at ORIGIN_MAIN; tsx must be present (prefer dependencies)" >&2
   fail_exit 5
 fi
 DEPS_ROOT="`$REPO/.rick-controller-wake-deps"
-DEPS_DIR="`$DEPS_ROOT/`$ORIGIN_MAIN"
-DEPS_MARKER="`$DEPS_DIR/.wake-deps-commit"
+DEPS_DIR="`$DEPS_ROOT/lock-`$LOCK_HASH"
+DEPS_MARKER="`$DEPS_DIR/.wake-deps-lockhash"
 TSX_OK=NO
 if [ -f "`$DEPS_DIR/node_modules/tsx/dist/cli.mjs" ] || [ -x "`$DEPS_DIR/node_modules/.bin/tsx" ]; then
-  if [ -f "`$DEPS_MARKER" ] && [ "`$(tr -d '[:space:]' < "`$DEPS_MARKER")" = "`$ORIGIN_MAIN" ]; then
+  if [ -f "`$DEPS_MARKER" ] && [ "`$(tr -d '[:space:]' < "`$DEPS_MARKER")" = "`$LOCK_HASH" ]; then
     TSX_OK=YES
   fi
 fi
 echo "DEPS_CACHE_DIR=`$DEPS_DIR"
 echo "DEPS_CACHE_HIT=`$TSX_OK"
-if [ "`$TSX_OK" != "YES" ]; then
+# Drop any leftover link to stale REPO/node_modules before install/link.
+if [ -e "`$RUN_WT/node_modules" ] || [ -L "`$RUN_WT/node_modules" ]; then
+  rm -rf "`$RUN_WT/node_modules"
+fi
+if [ "`$TSX_OK" = "YES" ]; then
+  ln -sfn "`$DEPS_DIR/node_modules" "`$RUN_WT/node_modules"
+  echo "DEPS_NPM_CI=SKIP_CACHE_HIT"
+  echo "NODE_MODULES=LINKED_FROM_LOCKFILE_HASH_CACHE"
+else
   echo "DEPS_NPM_CI=START"
+  echo "DEPS_NPM_CI_TARGET=`$RUN_WT"
+  # Install INSIDE the ORIGIN_MAIN worktree (correct lockfile). Never npm ci in `$REPO.
+  if ! ( cd "`$RUN_WT" && env -u NODE_ENV "`$NPM_BIN" ci --no-fund --no-audit ); then
+    RUNNER_FAILURE_CLASS=DEPS_NPM_CI_FAILED
+    echo "FAILURE_CLASS=DEPS_NPM_CI_FAILED commit=`$ORIGIN_MAIN target=`$RUN_WT" >&2
+    fail_exit 5
+  fi
+  echo "DEPS_NPM_CI=PASS"
+  if [ ! -f "`$RUN_WT/node_modules/tsx/dist/cli.mjs" ] && [ ! -x "`$RUN_WT/node_modules/.bin/tsx" ]; then
+    RUNNER_FAILURE_CLASS=TSX_MISSING_AFTER_NPM_CI
+    echo "FAILURE_CLASS=TSX_MISSING_AFTER_NPM_CI dir=`$RUN_WT" >&2
+    fail_exit 5
+  fi
+  # Seed lockfile-hash cache from the worktree install for the next wake.
   rm -rf "`$DEPS_DIR"
   mkdir -p "`$DEPS_DIR"
   cp -f "`$PKG_JSON" "`$LOCK_JSON" "`$DEPS_DIR/"
-  # Do not inherit NODE_ENV=production omit=dev surprises; tsx is a production dependency on modern tips.
-  if ! env -u NODE_ENV "`$NPM_BIN" --prefix "`$DEPS_DIR" ci --no-fund --no-audit; then
-    RUNNER_FAILURE_CLASS=DEPS_NPM_CI_FAILED
-    echo "FAILURE_CLASS=DEPS_NPM_CI_FAILED commit=`$ORIGIN_MAIN" >&2
-    fail_exit 5
-  fi
-  printf '%s\n' "`$ORIGIN_MAIN" > "`$DEPS_MARKER"
-  echo "DEPS_NPM_CI=PASS"
-else
-  echo "DEPS_NPM_CI=SKIP_CACHE_HIT"
+  mv "`$RUN_WT/node_modules" "`$DEPS_DIR/node_modules"
+  ln -sfn "`$DEPS_DIR/node_modules" "`$RUN_WT/node_modules"
+  printf '%s\n' "`$LOCK_HASH" > "`$DEPS_MARKER"
+  printf '%s\n' "`$ORIGIN_MAIN" > "`$DEPS_DIR/.wake-deps-commit"
+  echo "NODE_MODULES=INSTALLED_IN_RUN_WT_THEN_CACHED"
 fi
-if [ ! -f "`$DEPS_DIR/node_modules/tsx/dist/cli.mjs" ] && [ ! -x "`$DEPS_DIR/node_modules/.bin/tsx" ]; then
-  RUNNER_FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL
-  echo "FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL dir=`$DEPS_DIR" >&2
+# Refuse borrowing stale REPO working-tree node_modules.
+NM_REAL=`$(readlink -f "`$RUN_WT/node_modules" 2>/dev/null || realpath "`$RUN_WT/node_modules" 2>/dev/null || echo "")"
+REPO_NM_REAL=`$(readlink -f "`$REPO/node_modules" 2>/dev/null || realpath "`$REPO/node_modules" 2>/dev/null || echo "__no_repo_nm__")"
+echo "NODE_MODULES_SOURCE=`$NM_REAL"
+echo "REPO_NODE_MODULES_REAL=`$REPO_NM_REAL"
+if [ -n "`$NM_REAL" ] && [ "`$NM_REAL" = "`$REPO_NM_REAL" ]; then
+  RUNNER_FAILURE_CLASS=STALE_REPO_NODE_MODULES_LINK_FORBIDDEN
+  echo "FAILURE_CLASS=STALE_REPO_NODE_MODULES_LINK_FORBIDDEN" >&2
+  echo "HINT=RUN_WT/node_modules must not resolve to REPO/node_modules (stale checkout lockfile)" >&2
   fail_exit 5
 fi
-# Link commit-keyed deps into wake worktree. Never link stale REPO working-tree node_modules.
-rm -rf "`$RUN_WT/node_modules"
-ln -sfn "`$DEPS_DIR/node_modules" "`$RUN_WT/node_modules"
-echo "NODE_MODULES=LINKED_FROM_DEPS_CACHE"
-echo "NODE_MODULES_SOURCE=`$DEPS_DIR/node_modules"
+if [ ! -f "`$RUN_WT/node_modules/tsx/dist/cli.mjs" ] && [ ! -x "`$RUN_WT/node_modules/.bin/tsx" ]; then
+  RUNNER_FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL
+  echo "FAILURE_CLASS=TSX_MISSING_AFTER_DEPS_INSTALL dir=`$RUN_WT" >&2
+  fail_exit 5
+fi
 echo "STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED"
 step CD_WORKTREE FS_CD WORKTREE_CD_FAILED
 cd "`$RUN_WT"
@@ -724,7 +757,7 @@ step RESOLVE_TSX TOOL_RESOLVE TSX_NOT_RESOLVED
 TSX_ENTRY=`$(resolve_tsx_entry "`$NODE_BIN" "`$RUN_WT" "`$DEPS_DIR") || {
   RUNNER_FAILURE_CLASS=TSX_NOT_RESOLVED
   echo "FAILURE_CLASS=TSX_NOT_RESOLVED" >&2
-  echo "HINT=tsx must resolve from ORIGIN_MAIN deps cache; stale REPO working-tree node_modules are never used; npx --yes FORBIDDEN" >&2
+  echo "HINT=tsx must resolve from RUN_WT / lockfile-hash deps cache; REPO/node_modules symlink FORBIDDEN; npx --yes FORBIDDEN" >&2
   echo "NODE_ENV_AT_WAKE=`${NODE_ENV:-unset}" >&2
   tool_audit tsx YES NODE_MODULES_LOCAL MISSING FAIL UNKNOWN
   fail_exit 5

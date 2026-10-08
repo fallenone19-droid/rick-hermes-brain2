@@ -208,7 +208,14 @@ async function main() {
   assert.match(wakeOnceSrc, /fail_exit\(\)/);
   assert.match(wakeOnceSrc, /fail_exit 5/);
   assert.match(wakeOnceSrc, /DEPS_AT_ORIGIN_MAIN/);
+  assert.match(wakeOnceSrc, /LOCKFILE_SHA256=/);
+  assert.match(wakeOnceSrc, /DEPS_NPM_CI_TARGET=/);
   assert.match(wakeOnceSrc, /STALE_REPO_WORKING_TREE_NODE_MODULES=NOT_USED/);
+  assert.match(wakeOnceSrc, /STALE_REPO_NODE_MODULES_LINK_FORBIDDEN/);
+  assert.doesNotMatch(
+    wakeOnceSrc,
+    /ln -sfn "\$REPO\/node_modules" "\$RUN_WT\/node_modules"/,
+  );
   assert.match(wakeOnceSrc, /NODE_NOT_IN_PATH/);
   assert.match(wakeOnceSrc, /RUNNER_STEP_BEGIN=/);
   assert.doesNotMatch(wakeOnceSrc, /\$psi\.ArgumentList\s*=/);
