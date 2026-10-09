@@ -132,6 +132,10 @@ export async function writeAutoDispatchControlCenterReport(opts: {
   reason: string;
   detail?: string;
   outcome: "BLOCKED" | "SKIPPED" | "FAILED" | "STALE";
+  planner_exit_code?: number | null;
+  planner_stderr?: string | null;
+  planner_stdout?: string | null;
+  wake_worktree?: string | null;
 }): Promise<string> {
   const dir = controlCenterReportDir();
   await fs.mkdir(dir, { recursive: true });
@@ -146,6 +150,11 @@ export async function writeAutoDispatchControlCenterReport(opts: {
     reason: opts.reason,
     detail: opts.detail || null,
     outcome: opts.outcome,
+    planner_exit_code:
+      opts.planner_exit_code === undefined ? null : opts.planner_exit_code,
+    planner_stderr: (opts.planner_stderr || "").slice(0, 4000) || null,
+    planner_stdout: (opts.planner_stdout || "").slice(0, 2000) || null,
+    wake_worktree: opts.wake_worktree || null,
     reported_at: new Date().toISOString(),
     discord_posted: "NO" as const,
     walls: {

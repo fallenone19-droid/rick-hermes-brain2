@@ -1103,8 +1103,13 @@ if ($wakeOnce -and -not $Simulate) {
         argument_mode = "PROCESSSTARTINFO_ARGUMENTS_STRING_PS51"
       }
       $evPath = Join-Path $evDir ("startup-reconcile-" + (Get-Date -Format "yyyyMMddHHmmss") + ".json")
-      ($ev | ConvertTo-Json -Depth 6) | Set-Content -LiteralPath $evPath -Encoding UTF8
+      # PS 5.1 Set-Content -Encoding UTF8 writes a BOM; other evidence files are UTF-8 no BOM.
+      $evJson = ($ev | ConvertTo-Json -Depth 6)
+      if (-not $evJson.EndsWith("`n")) { $evJson = $evJson + "`n" }
+      $utf8NoBomEv = New-Object System.Text.UTF8Encoding $false
+      [System.IO.File]::WriteAllText($evPath, $evJson, $utf8NoBomEv)
       Write-Host "STARTUP_RECONCILE_EVIDENCE=$evPath"
+      Write-Host "STARTUP_RECONCILE_EVIDENCE_UTF8_BOM=NO"
     } catch { }
     if ([int]$reconcileCode -eq 0) {
       Write-Host "CONTROLLER_STARTUP_RECONCILE=PASS"
