@@ -142,13 +142,35 @@ if (Test-Path -LiteralPath $Reconcile) {
   Write-Output "GATE_RUNTIME_RECONCILE=SKIP_TOOL_MISSING"
 }
 
-if (-not $SkipLiveActivate) {
-  Write-Output "==> STEP3 Discord live activation → ACTIVE_VERIFIED_CURRENT"
-  $Activate = Join-Path $DesktopRoot "scripts\rick-discord-live-activate.ps1"
-  if (-not (Test-Path -LiteralPath $Activate)) {
+# Canonical sync always resets identity to INSTALLED_PENDING_VERIFICATION.
+# Auto-sync MUST re-activate to ACTIVE_VERIFIED_CURRENT or the next gate post breaks.
+# SkipLiveActivate only when env RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE=1
+# (param -SkipLiveActivate alone is not enough — fail closed for production drain).
+$skipActivateEnv = ($env:RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE -eq "1")
+if ($SkipLiveActivate -and -not $skipActivateEnv) {
+  Write-Output "DISCORD_LIVE_ACTIVATE_SKIP_PARAM_IGNORED=YES reason=REQUIRE_ENV_RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE"
+}
+if (-not $skipActivateEnv) {
+  Write-Output "==> STEP3 Discord live activation → ACTIVE_VERIFIED_CURRENT (required after sync)"
+  $activateCandidates = @(
+    (Join-Path $HermesHome "scripts\rick-discord-live-activate.ps1"),
+    (Join-Path $DesktopRoot "scripts\rick-discord-live-activate.ps1"),
+    (Join-Path $PSScriptRoot "rick-discord-live-activate.ps1")
+  )
+  $Activate = $null
+  foreach ($c in $activateCandidates) {
+    if (Test-Path -LiteralPath $c) { $Activate = $c; break }
+  }
+  if (-not $Activate) {
     Fail "DISCORD_LIVE_ACTIVATE_TOOL_MISSING"
   }
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Activate
+  Write-Output ("DISCORD_LIVE_ACTIVATE_TOOL=" + $Activate)
+  # Pass ExpectedCommit so activate binds the synced tip (manifest fallback if empty).
+  if ($ExpectedCommit -and ($ExpectedCommit -match '^[0-9a-f]{40}$')) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Activate -ExpectedCommit $ExpectedCommit
+  } else {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Activate
+  }
   if ($LASTEXITCODE -ne 0) { Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $LASTEXITCODE) }
   $IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
   if (-not (Test-Path -LiteralPath $IdentityPath)) {
@@ -163,12 +185,13 @@ if (-not $SkipLiveActivate) {
     Fail ("DISCORD_NOT_ACTIVE_VERIFIED_CURRENT state=" + $actState)
   }
   if (-not $verified) { Fail "DISCORD_VERIFIED_COMMIT_NULL" }
-  if ($ExpectedCommit -and ($verified.ToLowerInvariant() -ne $ExpectedCommit.ToLowerInvariant())) {
+  if ($ExpectedCommit -and ($ExpectedCommit -match '^[0-9a-f]{40}$') -and ($verified.ToLowerInvariant() -ne $ExpectedCommit.ToLowerInvariant())) {
     Fail ("DISCORD_VERIFIED_COMMIT_MISMATCH expected=" + $ExpectedCommit + " actual=" + $verified)
   }
   Write-Output "DISCORD_IDENTITY=ACTIVE_VERIFIED_CURRENT"
+  Write-Output "DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES"
 } else {
-  Write-Output "DISCORD_LIVE_ACTIVATE=SKIPPED"
+  Write-Output "DISCORD_LIVE_ACTIVATE=SKIPPED reason=RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE=1"
 }
 
 if (-not $SkipWakeVerify) {
@@ -186,6 +209,32 @@ if (-not $SkipWakeVerify) {
   Write-Output "LIVE_WAKE_VERIFY=PASS"
 } else {
   Write-Output "LIVE_WAKE_VERIFY=SKIPPED"
+}
+
+# After identity is CURRENT, pick up any PENDING gates awaiting Discord post (dispatch only).
+$AutoDispatch = Join-Path $HermesHome "scripts\rick-discord-auto-dispatch-gates.ps1"
+if (-not (Test-Path -LiteralPath $AutoDispatch)) {
+  $AutoDispatch = Join-Path $DesktopRoot "scripts\rick-discord-auto-dispatch-gates.ps1"
+}
+if (-not (Test-Path -LiteralPath $AutoDispatch)) {
+  $AutoDispatch = Join-Path $PSScriptRoot "rick-discord-auto-dispatch-gates.ps1"
+}
+if (Test-Path -LiteralPath $AutoDispatch) {
+  Write-Output "==> STEP5 Rick auto-dispatch PENDING gates (dispatch only; identity CURRENT required)"
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $AutoDispatch `
+    -HermesHome $HermesHome `
+    -CanonicalLinuxRepo $CanonicalLinuxRepo `
+    -Distro $Distro
+  $adCode = $LASTEXITCODE
+  if ($adCode -ne 0) {
+    Write-Output ("AUTO_DISPATCH_STEP=FAIL exit=" + $adCode)
+    # Do not fail the whole auto-sync on "no gates" — planner exits 0 for SKIP.
+    # Non-zero = identity/tool failure after we already activated — surface FAIL.
+    Fail ("AUTO_DISPATCH_FAILED exit=" + $adCode)
+  }
+  Write-Output "AUTO_DISPATCH_STEP=PASS"
+} else {
+  Write-Output "AUTO_DISPATCH_STEP=SKIP_TOOL_MISSING"
 }
 
 Write-Output "POST_APPROVE_AUTO_SYNC=PASS"

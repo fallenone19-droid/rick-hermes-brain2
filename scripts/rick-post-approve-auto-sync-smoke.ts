@@ -48,7 +48,13 @@ async function main(): Promise<void> {
   assert.match(tool, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
   assert.match(tool, /rick-discord-live-activate\.ps1/);
   assert.match(tool, /NO_HOST_OVERLAY=YES/);
-  console.log("PASS post-approve auto-sync tool markers");
+  assert.match(tool, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES/);
+  assert.match(tool, /-ExpectedCommit \$ExpectedCommit/);
+  assert.match(
+    tool,
+    /RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE/,
+  );
+  console.log("PASS post-approve auto-sync re-activates Discord after sync");
 
   const sync = fs.readFileSync(
     path.join(process.cwd(), "scripts", "sync-hermes.ps1"),

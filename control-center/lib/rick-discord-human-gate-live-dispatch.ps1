@@ -123,12 +123,41 @@ Write-Output "DISPATCH_BASE_AUTHORITY=DURABLE_GATE"
 Write-Output "CLI_BASE_PARAMS=DIAGNOSTIC_ONLY"
 Write-Output "CLI_ADVANCE_PARAMS=DIAGNOSTIC_ONLY"
 
-$hermesEnv = Join-Path $env:LOCALAPPDATA "hermes\.env"
+$hermesEnv = Join-Path $HermesHome ".env"
 if (-not (Test-Path $hermesEnv)) {
   Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
   Write-Output "BLOCKER=HERMES_ENV_ABSENT"
   exit 2
 }
+
+# Gate must NEVER post while Discord Rick identity is not ACTIVE_VERIFIED_CURRENT.
+# Sync resets identity to INSTALLED_PENDING_VERIFICATION; posting in that state
+# yields Discord messages whose Approve clicks never register (transport/plugin gap).
+$identityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+if (-not (Test-Path -LiteralPath $identityPath)) {
+  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_MISSING"
+  Write-Output "HINT=Run rick-discord-live-activate.ps1 until ACTIVE_VERIFIED_CURRENT before dispatch"
+  exit 2
+}
+try {
+  $identityObj = Get-Content -LiteralPath $identityPath -Raw -Encoding UTF8 | ConvertFrom-Json
+} catch {
+  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_MALFORMED"
+  exit 2
+}
+$identityState = [string]$identityObj.activationState
+Write-Output ("DISCORD_RICK_IDENTITY_STATE=" + $identityState)
+if ($identityState -ne "ACTIVE_VERIFIED_CURRENT") {
+  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_NOT_CURRENT"
+  Write-Output ("GOT_STATE=" + $identityState)
+  Write-Output "HINT=Canonical sync leaves INSTALLED_PENDING_VERIFICATION; activate first, then dispatch"
+  exit 2
+}
+Write-Output "DISCORD_RICK_IDENTITY=ACTIVE_VERIFIED_CURRENT"
+Write-Output "GATE_POST_REQUIRES_IDENTITY_CURRENT=YES"
 
 $token = $null
 Get-Content -LiteralPath $hermesEnv | ForEach-Object {
