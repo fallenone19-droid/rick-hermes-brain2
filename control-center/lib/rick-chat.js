@@ -20,6 +20,9 @@ import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
 import { countWaitingApprovals } from "./approvals-inbox.js";
 import { loadFacSnapshot } from "./fac-orchestrator.js";
+import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
+import { classifyChatAct, formatHealthFixReply } from "./chat-act.js";
+import { runHealthFix } from "./health-fix.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
 import { listActiveGoalPace, buildDeepGoalStrategy } from "./goal-pace.js";
@@ -1300,6 +1303,30 @@ async function executeRickChatRoutes(ctx) {
     });
     return finish({ ...payload, userMessage: userMsg, inProgress: false }, updated);
   };
+
+  if (classifyChatAct(text) === "health_fix") {
+    const fix = runHealthFix({ status: readKeepaliveStatus() });
+    const msg = insertAssistantReply(formatHealthFixReply(fix), {
+      healthFix: true,
+      localAction: true,
+      grantsAuthority: false,
+      executedSensitive: false,
+      arbitraryShell: false,
+      chatRequestId: lifecycleCtx.chatRequestId,
+    });
+    recordActivity({
+      kind: "chat_health_fix",
+      summary: "Rick ran the Command Center health fix from chat. No merge.",
+    });
+    return completeOk({
+      ok: fix.ok,
+      connection: chatConnectionStatus().status,
+      reply: msg,
+      fabricated: false,
+      grantsSensitiveAuthority: false,
+      localAction: true,
+    });
+  }
 
   // Chat → canonical task store (ordinary)
   const taskIntent = parseChatTaskIntent(text);
