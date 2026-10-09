@@ -118,8 +118,43 @@ function Invoke-WslBashFile {
 }
 
 if ($InstallSchedule) {
-  # Hidden: no console flash every 5 minutes.
-  $tr = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptSelf`" -HermesHome `"$HermesHome`" -CanonicalLinuxRepo `"$CanonicalLinuxRepo`" -Distro `"$Distro`""
+  # schtasks /TR max 261 chars — never put the full powershell -File line in /TR.
+  # Tiny launcher in HermesHome; TR points at wscript/cmd only.
+  New-Item -ItemType Directory -Force -Path $HermesHome | Out-Null
+  $scriptsDir = Join-Path $HermesHome "scripts"
+  New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
+  # Ensure poll script is present under Hermes scripts (sync-hermes also copies it).
+  if ($scriptSelf -and (Test-Path -LiteralPath $scriptSelf)) {
+    $destPoll = Join-Path $scriptsDir "rick-gates-ref-poll.ps1"
+    if ($scriptSelf -ne $destPoll) {
+      Copy-Item -LiteralPath $scriptSelf -Destination $destPoll -Force
+    }
+  }
+  $cmdPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.cmd"
+  $vbsPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.vbs"
+  $cmdBody = @"
+@echo off
+set "HERMES=%~dp0"
+set "HERMES=%HERMES:~0,-1%"
+powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -CanonicalLinuxRepo "$CanonicalLinuxRepo" -Distro "$Distro"
+"@
+  Write-Utf8NoBomLfFile -Path $cmdPath -Content $cmdBody
+  # VBS: window style 0 = fully hidden (no cmd flash).
+  $vbsBody = @"
+Set sh = CreateObject("Wscript.Shell")
+sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-gates-ref-poll-launch.cmd""", 0, False
+"@
+  Write-Utf8NoBomLfFile -Path $vbsPath -Content $vbsBody
+  $tr = "wscript.exe //B `"$vbsPath`""
+  Write-Output ("SCHTASKS_TR_LEN=" + $tr.Length)
+  Write-Output ("SCHTASKS_TR=" + $tr)
+  Write-Output ("SCHTASKS_LAUNCHER_CMD=" + $cmdPath)
+  Write-Output ("SCHTASKS_LAUNCHER_VBS=" + $vbsPath)
+  if ($tr.Length -gt 261) {
+    Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
+    Write-Output "BLOCKER=SCHTASKS_TR_TOO_LONG"
+    exit 2
+  }
   Remove-SchtasksIfExists -Name $taskName
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
@@ -135,6 +170,7 @@ if ($InstallSchedule) {
   Write-Output "SCHTASKS_MO=5"
   Write-Output "SCHTASKS_WINDOWSTYLE=Hidden"
   Write-Output "SCHTASKS_RL=LIMITED"
+  Write-Output "SCHTASKS_TR_VIA=VBS_LAUNCHER"
   if ($createEc -ne 0) {
     Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
     Write-Output "BLOCKER=SCHTASKS_CREATE_FAILED"

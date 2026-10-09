@@ -165,13 +165,55 @@ if (-not $skipActivateEnv) {
     Fail "DISCORD_LIVE_ACTIVATE_TOOL_MISSING"
   }
   Write-Output ("DISCORD_LIVE_ACTIVATE_TOOL=" + $Activate)
-  # Pass ExpectedCommit so activate binds the synced tip (manifest fallback if empty).
+  # Capture stdout/stderr to files — gateway-launched wakes previously lost activate
+  # output, leaving only "DISCORD_LIVE_ACTIVATE_FAILED exit=2" with empty detail.
+  $actStamp = Get-Date -Format "yyyyMMddHHmmss"
+  $actOut = Join-Path $env:TEMP ("rick-live-activate-" + $actStamp + ".out.txt")
+  $actErr = Join-Path $env:TEMP ("rick-live-activate-" + $actStamp + ".err.txt")
+  $actArgs = @(
+    "-NoProfile",
+    "-ExecutionPolicy", "Bypass",
+    "-File", $Activate
+  )
   if ($ExpectedCommit -and ($ExpectedCommit -match '^[0-9a-f]{40}$')) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Activate -ExpectedCommit $ExpectedCommit
-  } else {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Activate
+    $actArgs += @("-ExpectedCommit", $ExpectedCommit)
   }
-  if ($LASTEXITCODE -ne 0) { Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $LASTEXITCODE) }
+  Write-Output ("DISCORD_LIVE_ACTIVATE_STDOUT=" + $actOut)
+  Write-Output ("DISCORD_LIVE_ACTIVATE_STDERR=" + $actErr)
+  $actPrev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $p = Start-Process -FilePath "powershell.exe" `
+      -ArgumentList $actArgs `
+      -Wait -PassThru `
+      -WindowStyle Hidden `
+      -RedirectStandardOutput $actOut `
+      -RedirectStandardError $actErr
+    $actEc = $p.ExitCode
+  } finally {
+    $ErrorActionPreference = $actPrev
+  }
+  $outText = ""
+  $errText = ""
+  try { if (Test-Path -LiteralPath $actOut) { $outText = [System.IO.File]::ReadAllText($actOut) } } catch { }
+  try { if (Test-Path -LiteralPath $actErr) { $errText = [System.IO.File]::ReadAllText($actErr) } } catch { }
+  $combined = ($outText + "`n" + $errText).Trim()
+  if ($combined.Length -gt 0) {
+    $tail = $combined
+    if ($tail.Length -gt 2500) { $tail = $tail.Substring($tail.Length - 2500) }
+    Write-Output "---- DISCORD_LIVE_ACTIVATE_OUTPUT_TAIL ----"
+    Write-Output $tail
+    Write-Output "---- END_DISCORD_LIVE_ACTIVATE_OUTPUT ----"
+  } else {
+    Write-Output "DISCORD_LIVE_ACTIVATE_OUTPUT=EMPTY"
+  }
+  Write-Output ("DISCORD_LIVE_ACTIVATE_EXIT=" + $actEc)
+  if ($actEc -ne 0) {
+    $detail = $combined
+    if ($detail.Length -gt 800) { $detail = $detail.Substring($detail.Length - 800) }
+    if (-not $detail) { $detail = "(no stdout/stderr captured)" }
+    Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $actEc + " detail=" + $detail)
+  }
   $IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
   if (-not (Test-Path -LiteralPath $IdentityPath)) {
     Fail "DISCORD_IDENTITY_MISSING_AFTER_ACTIVATE"

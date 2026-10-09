@@ -45,7 +45,12 @@ function main(): void {
   assert.match(pollPs1, /WindowStyle Hidden/);
   assert.match(pollPs1, /SCHTASKS_WINDOWSTYLE=Hidden/);
   assert.match(pollPs1, /\/RL LIMITED/);
-  pass("InstallSchedule: query-first + Hidden + RL LIMITED");
+  assert.match(pollPs1, /rick-gates-ref-poll-launch\.vbs/);
+  assert.match(pollPs1, /rick-gates-ref-poll-launch\.cmd/);
+  assert.match(pollPs1, /SCHTASKS_TR_LEN/);
+  assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
+  assert.match(pollPs1, /wscript\.exe \/\/B/);
+  pass("InstallSchedule: query-first + Hidden + short VBS /TR");
 
   // Fail closed on non-zero WSL exit (no false PASS).
   assert.match(pollPs1, /POLL_WSL_NONZERO/);

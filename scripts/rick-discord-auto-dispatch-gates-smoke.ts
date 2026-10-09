@@ -99,9 +99,11 @@ async function main(): Promise<void> {
 
   // Pin daytime America/Indianapolis so quiet-hours queue cannot flake this smoke.
   const daytime = new Date("2026-06-15T16:00:00.000Z"); // 12:00 Indianapolis (EDT)
+  const currencyOk = () => ({ ok: true as const });
   const ready = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: daytime,
+    assessCurrency: currencyOk,
   });
   assert.equal(ready.ok, true);
   if (ready.ok && ready.action === "DISPATCH") {
@@ -123,6 +125,7 @@ async function main(): Promise<void> {
   const again = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: daytime,
+    assessCurrency: currencyOk,
   });
   assert.equal(again.ok, false);
   assert.equal(again.reason, "NO_PENDING_GATE_READY");
@@ -157,6 +160,7 @@ async function main(): Promise<void> {
   const badSelect = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: daytime,
+    assessCurrency: currencyOk,
   });
   assert.equal(badSelect.ok, false);
   assert.equal(badSelect.action, "REPORT");

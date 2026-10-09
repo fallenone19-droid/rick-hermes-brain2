@@ -42,15 +42,19 @@ async function main(): Promise<void> {
       listed: result.listed,
       materialized: result.materialized,
       skipped: result.skipped,
+      superseded: result.superseded,
       failed: result.failed,
       detail: result.detail || null,
     }),
   );
 
+  if (result.superseded.length > 0) {
+    console.log(`GATES_SUPERSEDED=${result.superseded.join(",")}`);
+  }
   if (result.materialized.length > 0) {
     console.log("AUTO_DISPATCH_NEEDED=YES");
     console.log(
-      `AUTO_DISPATCH_GATES=${result.materialized.join(",")}`,
+      `AUTO_DISPATCH_GATES=${[...new Set(result.materialized)].join(",")}`,
     );
   } else {
     console.log("AUTO_DISPATCH_NEEDED=NO");

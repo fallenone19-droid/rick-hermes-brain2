@@ -160,9 +160,11 @@ async function main(): Promise<void> {
   fs.writeFileSync(aPath, JSON.stringify(aObj, null, 2) + "\n");
 
   const daytime = new Date("2026-06-15T16:00:00.000Z");
+  const currencyOk = () => ({ ok: true as const });
   const d = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: daytime,
+    assessCurrency: currencyOk,
   });
   assert.equal(d.ok, false);
   assert.equal(d.action, "SKIP");
@@ -202,6 +204,7 @@ async function main(): Promise<void> {
   const badSel = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: daytime,
+    assessCurrency: currencyOk,
   });
   assert.equal(badSel.ok, false);
   assert.equal(badSel.action, "REPORT");

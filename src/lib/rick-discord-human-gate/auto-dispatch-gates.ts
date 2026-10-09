@@ -313,9 +313,14 @@ export function isIgnorableAutoDispatchSkip(reason: string): boolean {
     reason === "GATE_STATUS_STALE" ||
     reason === "NOT_MERGE_ACTION" ||
     reason === "NOT_PR_MERGE_GATE" ||
-    reason === "ALREADY_HAS_DISCORD_MESSAGE_ID"
+    reason === "ALREADY_HAS_DISCORD_MESSAGE_ID" ||
+    reason.startsWith("GATE_SUPERSEDED_")
   );
 }
+
+/** Batch Discord dispatch stays disabled until currency + ref-delete are proven. */
+export const BATCH_DISPATCH_ENABLED =
+  process.env.RICK_GATE_BATCH_DISPATCH_ENABLED === "1";
 
 export function verifyPendingGateForAutoDispatch(opts: {
   gate: DiscordHumanGate;
@@ -386,11 +391,10 @@ async function loadAutoDispatchCandidates(): Promise<
   Array<{ gate: DiscordHumanGate; sha: string; mtime: number }>
 > {
   const dirs = listGateStoreDirs();
-  const candidates: Array<{
-    gate: DiscordHumanGate;
-    sha: string;
-    mtime: number;
-  }> = [];
+  const byId = new Map<
+    string,
+    { gate: DiscordHumanGate; sha: string; mtime: number }
+  >();
 
   for (const dir of dirs) {
     let names: string[] = [];
@@ -411,16 +415,23 @@ async function loadAutoDispatchCandidates(): Promise<
       const sha = createHash("sha256").update(raw).digest("hex");
       let gate: DiscordHumanGate;
       try {
-        gate = JSON.parse(raw.toString("utf8")) as DiscordHumanGate;
+        gate = JSON.parse(
+          raw.toString("utf8").replace(/^\uFEFF/, ""),
+        ) as DiscordHumanGate;
       } catch {
         continue;
       }
       if (!gate?.gate_id || gate.kind !== "discord_human_gate_v1") continue;
       const st = await fs.stat(full);
-      candidates.push({ gate, sha, mtime: st.mtimeMs });
+      const prev = byId.get(gate.gate_id);
+      // Dedupe across Hermes + repo store dirs — keep newest mtime.
+      if (!prev || st.mtimeMs >= prev.mtime) {
+        byId.set(gate.gate_id, { gate, sha, mtime: st.mtimeMs });
+      }
     }
   }
 
+  const candidates = [...byId.values()];
   candidates.sort((a, b) => a.mtime - b.mtime);
   return candidates;
 }
@@ -431,6 +442,15 @@ export async function selectNextGateForAutoDispatch(opts: {
   expectShaByGateId?: Record<string, string>;
   /** Injected clock for quiet-hours tests. */
   now?: Date;
+  /** Repo for currency (origin/main + PR tip). Default cwd. */
+  repoDir?: string;
+  /** Inject currency assessor for tests. */
+  assessCurrency?: (gate: DiscordHumanGate) => {
+    ok: boolean;
+    supersede?: boolean;
+    reason?: string;
+    detail?: string;
+  };
 }): Promise<AutoDispatchDecision> {
   const idCheck = assertIdentityCurrentForDispatch(opts.identity);
   if (!idCheck.ok) {
@@ -449,6 +469,12 @@ export async function selectNextGateForAutoDispatch(opts: {
     };
   }
 
+  const { assessPrMergeGateCurrency } = await import("./gate-currency");
+  const { markGateSupersededOnDisk, deleteRickGatesRef } = await import(
+    "./gate-ref-transport"
+  );
+  const repoDir = opts.repoDir || process.cwd();
+
   const candidates = await loadAutoDispatchCandidates();
   const shaById = new Map(candidates.map((c) => [c.gate.gate_id, c.sha]));
   const verifiedReady: DiscordHumanGate[] = [];
@@ -465,8 +491,6 @@ export async function selectNextGateForAutoDispatch(opts: {
       expectSha256: expect,
     });
     if (!v.ok) {
-      // Non-PR / APPROVED / CONSUMED / STALE / DENIED / already-posted: ignore.
-      // Do not return these as AUTO_DISPATCH=SKIP reason=… when nothing is ready.
       if (isIgnorableAutoDispatchSkip(v.reason)) {
         await writeAutoDispatchReceipt({
           gate_id: c.gate.gate_id,
@@ -475,7 +499,6 @@ export async function selectNextGateForAutoDispatch(opts: {
           outcome: "SKIPPED",
           reason: v.reason,
         });
-        // No lastReport — empty ready set → NO_PENDING_GATE_READY.
         continue;
       }
       if (c.gate.status === "PENDING") {
@@ -502,12 +525,52 @@ export async function selectNextGateForAutoDispatch(opts: {
       }
       continue;
     }
+
+    // Currency: merged/closed PR, tip drift, or base ≠ origin/main → SUPERSEDED.
+    if (c.gate.gate_type === "PR_MERGE") {
+      const cur = opts.assessCurrency
+        ? opts.assessCurrency(c.gate)
+        : assessPrMergeGateCurrency({ gate: c.gate, repoDir });
+      if (!cur.ok && cur.supersede) {
+        const reason = cur.reason || "GATE_SUPERSEDED_STALE_BIND";
+        markGateSupersededOnDisk({
+          gateId: c.gate.gate_id,
+          reason,
+          gate: c.gate,
+        });
+        deleteRickGatesRef({
+          gateId: c.gate.gate_id,
+          repoDir,
+          skipPush: process.env.RICK_GATES_REF_SKIP_PUSH === "1",
+        });
+        await writeAutoDispatchReceipt({
+          gate_id: c.gate.gate_id,
+          gate_sha256: c.sha,
+          discord_message_id: null,
+          outcome: "SKIPPED",
+          reason,
+        });
+        continue;
+      }
+      if (!cur.ok && !cur.supersede) {
+        // Infra unavailable — do not dispatch on stale-unknown.
+        lastReport = {
+          ok: false,
+          action: "REPORT",
+          gate_id: c.gate.gate_id,
+          reason: cur.reason || "CURRENCY_CHECK_FAILED",
+          detail: ("detail" in cur ? cur.detail : undefined) as
+            | string
+            | undefined,
+        };
+        continue;
+      }
+    }
+
     verifiedReady.push(c.gate);
   }
 
   if (verifiedReady.length === 0) {
-    // Real PENDING PR_MERGE verify-fails still surface via lastReport.
-    // Ignorable skips alone → PASS_NOTHING_PENDING (NO_PENDING_GATE_READY).
     if (lastReport && !isIgnorableAutoDispatchSkip(lastReport.reason)) {
       return lastReport;
     }
@@ -550,8 +613,28 @@ export async function selectNextGateForAutoDispatch(opts: {
     };
   }
 
+  // SAFETY: batch dispatch stays off until currency + ref-delete are proven.
+  // Always dispatch a single oldest ready gate (deduped).
+  if (!BATCH_DISPATCH_ENABLED) {
+    const gate = verifiedReady[0];
+    return {
+      ok: true,
+      action: "DISPATCH",
+      gate_id: gate.gate_id,
+      gate,
+      gate_sha256: shaById.get(gate.gate_id) || "",
+      reason: "READY",
+    };
+  }
+
   const plan: SameKindDispatchPlan = planSameKindDispatch(verifiedReady, now);
   if (plan.action === "DISPATCH_BATCH") {
+    // Deduplicate member ids before save (defense in depth).
+    const uniqIds = [...new Set(plan.batch.member_gate_ids)];
+    plan.batch.member_gate_ids = uniqIds;
+    plan.batch.members = plan.batch.members.filter(
+      (m, i, arr) => arr.findIndex((x) => x.gate_id === m.gate_id) === i,
+    );
     await saveHumanGateBatch(plan.batch);
     return {
       ok: true,
