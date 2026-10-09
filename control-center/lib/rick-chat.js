@@ -3,6 +3,7 @@
  * Ollama Cloud glm-5.3. Chat ≠ sensitive authority. No raw secrets in context.
  */
 import { getDbInternal, getSchemaVersion } from "./db.js";
+import { formatVaultSessionPrompt } from "./vault-session-context.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -786,6 +787,7 @@ export function buildContextSystem() {
     `Projects: ${projectLine}`,
     `System components: ${systemLine}`,
     `Canonical permanent agents: ${agentRegistryLine}`,
+    formatVaultSessionPrompt(),
   ].join("\n");
 }
 

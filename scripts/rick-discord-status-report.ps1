@@ -42,6 +42,24 @@ function Add-RickStatusEvent {
   $utf8 = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::AppendAllText($path, $line, $utf8)
   Write-Output ("DISCORD_STATUS_EVENT=" + $Kind)
+  try {
+    $journal = Join-Path $PSScriptRoot "rick-vault-journal.ps1"
+    if (-not (Test-Path -LiteralPath $journal)) {
+      $journal = Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-vault-journal.ps1"
+    }
+    if (Test-Path -LiteralPath $journal) {
+      $vaultKind = "status"
+      if ($Kind -match 'LAND') { $vaultKind = "land" }
+      elseif ($Kind -match 'FAIL') { $vaultKind = "failure" }
+      elseif ($Kind -match 'HEAL') { $vaultKind = "self-heal" }
+      elseif ($Kind -match 'DECISION') { $vaultKind = "decision" }
+      & $journal -Kind $vaultKind -Summary $Detail
+    } else {
+      Write-Output "VAULT_JOURNAL=SKIP_TOOL_MISSING"
+    }
+  } catch {
+    Write-Output ("VAULT_JOURNAL=FAIL " + $_.Exception.Message)
+  }
 }
 
 function Send-RickStatusMessage {

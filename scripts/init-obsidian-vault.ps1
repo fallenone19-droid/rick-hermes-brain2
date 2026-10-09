@@ -5,109 +5,35 @@
 
 $ErrorActionPreference = "Stop"
 $Vault = "C:\Users\falle\OneDrive\Desktop\RickVault"
+if ($env:RICK_VAULT_PATH) { $Vault = $env:RICK_VAULT_PATH }
 
 Write-Host "==> Vault: $Vault"
+Write-Host "SCHEMA=NUMBERED_RICKVAULT"
+Write-Host "DELETE=NO"
 
 $dirs = @(
-  "RICK\Core",
-  "RICK\Memory",
-  "RICK\User",
-  "RICK\Projects",
-  "RICK\Skills",
-  "RICK\Research",
-  "RICK\Decisions",
-  "RICK\Tasks",
-  "RICK\Experiments",
-  "RICK\Market Intelligence",
-  "RICK\Models",
-  "RICK\Agents",
-  "RICK\Logs",
-  "BOOKS\Ideas",
-  "BOOKS\Research",
-  "BOOKS\Story Bibles",
-  "BOOKS\Manuscripts",
-  "BOOKS\Publishing",
-  "VIDEOS\Channels",
-  "VIDEOS\Research",
-  "VIDEOS\Scripts",
-  "VIDEOS\Characters",
-  "VIDEOS\Scenes",
-  "VIDEOS\Assets",
-  "VIDEOS\Projects",
-  "VIDEOS\Published",
-  "CODING\Projects",
-  "CODING\Specifications",
-  "CODING\Architecture",
-  "CODING\Tests",
-  "CODING\Releases",
-  "ETSY\Stores",
-  "ETSY\Products",
-  "ETSY\Research",
-  "ETSY\Listings",
-  "ETSY\Marketing",
-  "ETSY\Analytics",
-  "BUSINESS\Opportunities",
-  "BUSINESS\Experiments",
-  "BUSINESS\Revenue",
-  "BUSINESS\Research",
-  "AI_LAB\Models",
-  "AI_LAB\Datasets",
-  "AI_LAB\Training",
-  "AI_LAB\Evaluations",
-  "AI_LAB\Experiments",
-  "AI_LAB\Deployments"
+  "00 Agent",
+  "01 Human",
+  "02 Current State",
+  "03 Projects",
+  "04 Research",
+  "05 Decisions",
+  "06 Procedures",
+  "07 Knowledge",
+  "08 Ideas",
+  "09 History",
+  "10 Archive"
 )
 
 foreach ($d in $dirs) {
-  New-Item -ItemType Directory -Force -Path (Join-Path $Vault $d) | Out-Null
-}
-
-function Write-Note($rel, $body) {
-  $path = Join-Path $Vault $rel
-  if (-not (Test-Path $path)) {
-    Set-Content -Path $path -Value $body -Encoding utf8
-    Write-Host "created $rel"
+  $full = Join-Path $Vault $d
+  if (Test-Path -LiteralPath $full) {
+    Write-Host ("keep    " + $d)
   } else {
-    Write-Host "keep    $rel"
+    New-Item -ItemType Directory -Force -Path $full | Out-Null
+    Write-Host ("created " + $d)
   }
 }
 
-$today = Get-Date -Format "yyyy-MM-dd"
-
-Write-Note "RICK\Core\ACTIVE-PHASE.md" @"
----
-title: Active phase
-updated: $today
----
-
-# Active phase
-
-**PHASE 0 — Rick Core**
-
-Do not skip ahead. Factories (Books / Videos / Coding / Etsy) stay off until Core is complete.
-"@
-
-Write-Note "RICK\Core\README.md" @"
----
-title: Rick Core
-updated: $today
----
-
-# Rick Core
-
-Shared state for Cloud Rick and Local Rick. Phase 0 owns this tree.
-"@
-
-Write-Note "RICK\User\Preferences.md" @"
----
-title: User preferences
-updated: $today
----
-
-# User preferences
-
-Fill as Rick learns Michael's defaults (tone, lanes, hard rules).
-"@
-
-Write-Host "==> Done. Open this folder as an Obsidian vault."
-Write-Host "    Repo mirror stubs also live under .\vault\"
+Write-Host "==> Done. Existing notes were not overwritten or deleted."
+exit 0

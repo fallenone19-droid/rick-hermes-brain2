@@ -763,6 +763,7 @@
                   ? "error"
                   : "ran",
             routeKind: data && data.routeKind ? data.routeKind : null,
+            vaultLoaded: !!(data && data.vaultContext && data.vaultContext.loaded),
             opsThreadId: data && data.opsThreadId ? data.opsThreadId : null,
             userThreadMutated: false,
             stage2aExecuted: false,
