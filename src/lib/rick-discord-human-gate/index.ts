@@ -78,6 +78,7 @@ export {
   validateInteractionBindings,
   encodeGateCustomId,
   decodeGateCustomId,
+  decodeHumanGateCustomId,
   type LiveGateInteractionInput,
   type LiveGateInteractionResult,
   type InteractionBindingClaim,

@@ -67,6 +67,7 @@ describe("control-center Stage A modernization", () => {
         ["/runtime-sync", /RUNTIME SYNC STATUS/],
         ["/ops", /Live Operations/],
         ["/approvals", /Approvals|approval/i],
+        ["/human-gate-policy", /Human-Gate Policy|REQUIRES DISCORD APPROVE/i],
         ["/projects", /Projects|project/i],
         ["/inbox", /Inbox|inbox/i],
         ["/tenant-isolation", /TENANT|Tenant/i],

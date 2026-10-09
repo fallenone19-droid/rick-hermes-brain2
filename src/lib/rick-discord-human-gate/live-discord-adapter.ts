@@ -30,6 +30,11 @@ import type {
   DiscordGateDispatchResult,
   DiscordHumanGateAdapter,
 } from "./discord-adapter";
+import {
+  enqueueQuietHoursGate,
+  mayPostGateNow,
+  policyKindFromRequestedAction,
+} from "@/lib/rick-human-gate-policy";
 
 export type LiveDiscordTransport = {
   /** Transport authenticity label for dispatch results. */
@@ -161,6 +166,24 @@ export class LiveDiscordHumanGateAdapter implements DiscordHumanGateAdapter {
       ...input,
       channelBinding: this.channelBinding,
     });
+
+    const postCheck = mayPostGateNow();
+    if (!postCheck.allow) {
+      await enqueueQuietHoursGate({
+        gate_id: gate.gate_id,
+        policy_kind: policyKindFromRequestedAction(
+          gate.requested_action,
+          gate.gate_type,
+        ),
+      });
+      return {
+        ok: false,
+        mode: "QUIET_HOURS_QUEUED",
+        reason: "QUIET_HOURS_QUEUE",
+        gate,
+        fabricated: false,
+      };
+    }
 
     const allowed = assertLiveDispatchAllowed(this.channelBinding);
     if (!allowed.ok) {

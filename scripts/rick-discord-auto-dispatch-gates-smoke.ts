@@ -97,13 +97,18 @@ async function main(): Promise<void> {
   assert.equal(blockedReport.discord_posted, "NO");
   console.log("PASS selectNext blocks when identity not CURRENT + CC report");
 
+  // Pin daytime America/Indianapolis so quiet-hours queue cannot flake this smoke.
+  const daytime = new Date("2026-06-15T16:00:00.000Z"); // 12:00 Indianapolis (EDT)
   const ready = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
+    now: daytime,
   });
   assert.equal(ready.ok, true);
-  if (ready.ok) {
+  if (ready.ok && ready.action === "DISPATCH") {
     assert.equal(ready.gate_id, g.gate_id);
     assert.equal(ready.action, "DISPATCH");
+  } else {
+    assert.fail(`expected DISPATCH, got ${JSON.stringify(ready)}`);
   }
   console.log("PASS selectNext dispatches PENDING gate when CURRENT");
 
@@ -117,6 +122,7 @@ async function main(): Promise<void> {
   assert.equal(await hasAutoDispatchReceipt(g.gate_id), true);
   const again = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
+    now: daytime,
   });
   assert.equal(again.ok, false);
   assert.equal(again.reason, "NO_PENDING_GATE_READY");
@@ -150,6 +156,7 @@ async function main(): Promise<void> {
   fs.unlinkSync(path.join(gateDir, `${g.gate_id}.json`));
   const badSelect = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
+    now: daytime,
   });
   assert.equal(badSelect.ok, false);
   assert.equal(badSelect.action, "REPORT");

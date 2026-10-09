@@ -220,6 +220,7 @@
     "smoke:autonomous-roadmap-mvp-discord-human-gate": "npx tsx scripts/rick-autonomous-roadmap-mvp-discord-human-gate-smoke.ts",
     "smoke:autonomous-roadmap-mvp-slice-b": "npx tsx scripts/rick-autonomous-roadmap-mvp-slice-b-smoke.ts",
     "smoke:human-gate-park-continue": "npx tsx scripts/rick-human-gate-park-continue-smoke.ts",
+    "smoke:human-gate-policy": "npx tsx scripts/rick-human-gate-policy-smoke.ts",
     "smoke:controller-event-wake-consumer": "npx tsx scripts/rick-controller-event-wake-consumer-smoke.ts",
     "smoke:approval-wake-launch": "python3 scripts/rick-approval-wake-launch-smoke.py",
     "smoke:wake-once-generated-runner": "npx tsx scripts/rick-wake-once-generated-runner-smoke.ts",
