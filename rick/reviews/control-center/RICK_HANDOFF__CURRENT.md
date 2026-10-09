@@ -2,9 +2,9 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T16:50:00Z
-CURRENT_STAGE=RICK_GATES_POLL_PS51_FIX
-BRANCH=cursor/rick-gates-poll-ps51-fix-693d
+UPDATED_AT=2026-10-09T17:20:00Z
+CURRENT_STAGE=RICK_GATES_SUPERSEDE_SAFETY
+BRANCH=cursor/rick-gates-supersede-safety-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
@@ -12,27 +12,22 @@ LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 
 # Current Status
 
-PR453: fix `rick-gates-ref-poll.ps1` for PS 5.1 + planner ignore non-PR/APPROVED/CONSUMED.
+PR454: safety for rick-gates poll/planner + short InstallSchedule TR + activate output capture.
 
-1. `-InstallSchedule`: query before delete; missing task not fatal; create with `-WindowStyle Hidden` + `/RL LIMITED`
-2. WSL invoke: write `rick-gates-ref-poll-runner.sh` (LF, UTF-8 no BOM) and `wsl.exe -e bash <file>`; fail closed on non-zero (no false PASS)
-3. Planner: ignore non-PR / APPROVED / CONSUMED → `NO_PENDING_GATE_READY` → `PASS_NOTHING_PENDING`
-4. Scheduled task runs hidden (no window flash)
+1. Delete superseded/consumed `refs/rick-gates/*` on Origin; poll/planner mark SUPERSEDED (STALE) when PR merged/closed, tip drift, or base ≠ origin/main — never leave PENDING
+2. Dedupe gate_ids; batch Discord dispatch stays OFF (`BATCH_DISPATCH_ENABLED=false`)
+3. InstallSchedule: short `/TR` via `%LOCALAPPDATA%\hermes\rick-gates-ref-poll-launch.vbs`
+4. Post-approve auto-sync: capture live-activate stdout/stderr (no empty exit=2)
 
-# Superseded / Consumed
-
-| Gate | Note |
-| --- | --- |
-| `dhg_e6ddd6e02a436370` | PR452 CONSUMED. REUSE_FORBIDDEN. |
-| `dhg_9c9e06ec0120dc62` / `dhg_5b2d97bd7744db85` | SUPERSEDED / CONSUMED. REUSE_FORBIDDEN. |
+Deleted from Origin (REUSE_FORBIDDEN): `dhg_5fe530b33419a273`, `dhg_9c9e06ec0120dc62`, `dhg_5b2d97bd7744db85`, `dhg_e6ddd6e02a436370`, `dhg_845078f0e1933c11`.
 
 # Exact Bind
 
-(filled externally at freeze — base must equal `origin/main` = `cabde6d1…`)
+(filled externally at freeze — base must equal `origin/main` = `3cd2279e…`)
 
 # Next Exact Action
 
-Freeze → Supervisor → new gate → `refs/rick-gates/<id>` → Michael posts via ref script (last INLINE) → Approve → PC merge → then re-run `-InstallSchedule`. Next gate after land = Approve-only test.
+Freeze → Supervisor → new gate → `refs/rick-gates/<id>` → Michael posts via ref script → Approve → Rick PC-merges (like PR453) → re-run `-InstallSchedule`.
 
 # Authorization Status
 

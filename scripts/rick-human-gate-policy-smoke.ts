@@ -256,6 +256,7 @@ async function main(): Promise<void> {
   const quietDispatch = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
     now: quietNow!,
+    assessCurrency: () => ({ ok: true }),
   });
   assert.equal(quietDispatch.ok, false);
   assert.equal(quietDispatch.action, "QUEUE_QUIET_HOURS");

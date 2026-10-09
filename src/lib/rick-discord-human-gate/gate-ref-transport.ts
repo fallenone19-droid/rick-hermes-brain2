@@ -60,7 +60,15 @@ export type PollRickGatesResult = {
   listed: number;
   materialized: string[];
   skipped: string[];
+  superseded: string[];
   failed: Array<{ gateId: string; reason: string }>;
+  detail?: string;
+};
+
+export type DeleteGateRefResult = {
+  ok: boolean;
+  reason: string;
+  ref?: string;
   detail?: string;
 };
 
@@ -215,6 +223,59 @@ export function publishGateToRickGatesRef(opts: {
       /* ignore */
     }
   }
+}
+
+/**
+ * Delete refs/rick-gates/<gate_id> locally and (unless skipPush) on remote.
+ * Call whenever a gate is superseded / consumed / stale so poll cannot
+ * rematerialize it as PENDING.
+ */
+export function deleteRickGatesRef(opts: {
+  gateId: string;
+  repoDir?: string;
+  remote?: string;
+  skipPush?: boolean;
+}): DeleteGateRefResult {
+  const repoDir = opts.repoDir || process.cwd();
+  const remote = opts.remote || "origin";
+  let ref: string;
+  try {
+    ref = gateRefName(opts.gateId);
+  } catch {
+    return { ok: false, reason: "GATE_ID_MALFORMED" };
+  }
+  // Local delete (ok if missing).
+  const delLocal = git(["update-ref", "-d", ref], { cwd: repoDir });
+  if (!opts.skipPush) {
+    const pushDel = git(["push", remote, `:${ref}`], { cwd: repoDir });
+    if (!pushDel.ok) {
+      const detail = (pushDel.stderr || pushDel.stdout).slice(0, 600);
+      // Remote already gone is success.
+      if (/remote ref does not exist|unable to delete|not found/i.test(detail)) {
+        return {
+          ok: true,
+          reason: "DELETED_REMOTE_ALREADY_GONE",
+          ref,
+          detail,
+        };
+      }
+      return {
+        ok: false,
+        reason: "PUSH_DELETE_FAILED",
+        ref,
+        detail,
+      };
+    }
+  }
+  return {
+    ok: true,
+    reason: opts.skipPush
+      ? delLocal.ok
+        ? "DELETED_LOCAL"
+        : "DELETED_LOCAL_MISSING"
+      : "DELETED",
+    ref,
+  };
 }
 
 export function listRemoteRickGateRefs(opts: {
@@ -462,11 +523,87 @@ export function fetchVerifyAndMaterializeGateRef(opts: {
   }
 }
 
+/** Sync: flip PENDING→STALE with supersede reason across known store dirs. */
+export function markGateSupersededOnDisk(opts: {
+  gateId: string;
+  reason: string;
+  gate?: DiscordHumanGate | null;
+  hermesHome?: string | null;
+}): number {
+  const dirs: string[] = [];
+  if (process.env.RICK_DISCORD_HUMAN_GATE_DIR) {
+    dirs.push(path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR));
+  }
+  const hermes =
+    opts.hermesHome ||
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) dirs.push(path.join(hermes, "rick-discord-human-gates"));
+  dirs.push(
+    path.join(process.cwd(), ".hermes", "development", "discord-human-gates"),
+  );
+  const unique = [...new Set(dirs)];
+  let wrote = 0;
+  const now = new Date().toISOString();
+  for (const dir of unique) {
+    const p = path.join(dir, `${opts.gateId}.json`);
+    let base: DiscordHumanGate | null = opts.gate || null;
+    try {
+      if (fs.existsSync(p)) {
+        base = JSON.parse(
+          fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""),
+        ) as DiscordHumanGate;
+      }
+    } catch {
+      continue;
+    }
+    if (!base?.gate_id) continue;
+    if (base.status === "CONSUMED") continue;
+    if (base.status === "STALE" && base.stale_reason === opts.reason) {
+      wrote++;
+      continue;
+    }
+    const stale: DiscordHumanGate = {
+      ...base,
+      status: "STALE",
+      stale_at: now,
+      stale_reason: opts.reason,
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(p, `${JSON.stringify(stale, null, 2)}\n`, "utf8");
+    wrote++;
+  }
+  return wrote;
+}
+
+function loadGateFromRef(
+  gateId: string,
+  repoDir: string,
+): DiscordHumanGate | null {
+  try {
+    const ref = gateRefName(gateId);
+    const cat = git(["cat-file", "-p", ref], { cwd: repoDir });
+    if (!cat.ok) return null;
+    return parseBundle(cat.stdout)?.gate || null;
+  } catch {
+    return null;
+  }
+}
+
 export function pollRickGatesRefs(opts: {
   repoDir?: string;
   remote?: string;
   hermesHome?: string;
   maxNew?: number;
+  /** Inject for tests — skip live origin/main + PR view. */
+  assessCurrency?: (gate: DiscordHumanGate) => {
+    ok: boolean;
+    supersede?: boolean;
+    reason?: string;
+    detail?: string;
+  };
 }): PollRickGatesResult {
   const listed = listRemoteRickGateRefs({
     repoDir: opts.repoDir,
@@ -478,6 +615,7 @@ export function pollRickGatesRefs(opts: {
       listed: 0,
       materialized: [],
       skipped: [],
+      superseded: [],
       failed: [],
       detail: listed.detail,
     };
@@ -488,13 +626,87 @@ export function pollRickGatesRefs(opts: {
     (process.env.LOCALAPPDATA
       ? path.join(process.env.LOCALAPPDATA, "hermes")
       : null);
+  const repoDir = opts.repoDir || process.cwd();
+  const remote = opts.remote || "origin";
   const materialized: string[] = [];
   const skipped: string[] = [];
+  const superseded: string[] = [];
   const failed: Array<{ gateId: string; reason: string }> = [];
   const maxNew = opts.maxNew ?? 20;
   let pulled = 0;
+
+  const { assessPrMergeGateCurrency } =
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require("./gate-currency") as typeof import("./gate-currency");
+
   for (const r of listed.refs) {
     if (pulled >= maxNew) break;
+
+    // Fetch ref into local repo (no Hermes write yet).
+    const fetch = git(["fetch", remote, `+${gateRefName(r.gateId)}:${gateRefName(r.gateId)}`], {
+      cwd: repoDir,
+    });
+    if (!fetch.ok) {
+      failed.push({
+        gateId: r.gateId,
+        reason: "FETCH_REF_FAILED",
+      });
+      continue;
+    }
+
+    const gate = loadGateFromRef(r.gateId, repoDir);
+    if (!gate) {
+      failed.push({ gateId: r.gateId, reason: "BUNDLE_PARSE_FAILED" });
+      continue;
+    }
+
+    const bindFail = bindCheckBundle({
+      schemaVersion: 1,
+      kind: RICK_GATES_BUNDLE_KIND,
+      gate_id: gate.gate_id,
+      gate_sha256: buildGateRefBundle(gate).gateSha256,
+      bound_head: gate.bound_head,
+      bound_diff_sha256: gate.bound_diff_sha256,
+      bound_base_ref: gate.bound_base_ref || "main",
+      bound_base_sha: gate.bound_base_sha,
+      pr_number: gate.pr_number,
+      branch: gate.branch,
+      supervisor_review_id: gate.supervisor_review_id,
+      status: gate.status,
+      published_at: new Date().toISOString(),
+      gate,
+    });
+    if (bindFail) {
+      failed.push({ gateId: r.gateId, reason: bindFail });
+      continue;
+    }
+
+    if (gate.gate_type === "PR_MERGE") {
+      const cur = opts.assessCurrency
+        ? opts.assessCurrency(gate)
+        : assessPrMergeGateCurrency({ gate, repoDir });
+      if (!cur.ok && cur.supersede) {
+        const reason = cur.reason || "GATE_SUPERSEDED_STALE_BIND";
+        markGateSupersededOnDisk({
+          gateId: r.gateId,
+          reason,
+          gate,
+          hermesHome: hermes,
+        });
+        deleteRickGatesRef({ gateId: r.gateId, repoDir, remote });
+        superseded.push(r.gateId);
+        continue;
+      }
+      if (!cur.ok && !cur.supersede) {
+        failed.push({
+          gateId: r.gateId,
+          reason: cur.reason || "CURRENCY_CHECK_FAILED",
+        });
+        continue;
+      }
+    }
+
+    // Also currency-check existing local PENDING copies even when skipped.
     if (hermes) {
       const runtimePath = path.join(
         hermes,
@@ -502,19 +714,46 @@ export function pollRickGatesRefs(opts: {
         `${r.gateId}.json`,
       );
       if (fs.existsSync(runtimePath)) {
+        try {
+          const local = JSON.parse(
+            fs.readFileSync(runtimePath, "utf8").replace(/^\uFEFF/, ""),
+          ) as DiscordHumanGate;
+          if (local.status === "PENDING" && local.gate_type === "PR_MERGE") {
+            const cur = opts.assessCurrency
+              ? opts.assessCurrency(local)
+              : assessPrMergeGateCurrency({ gate: local, repoDir });
+            if (!cur.ok && cur.supersede) {
+              markGateSupersededOnDisk({
+                gateId: r.gateId,
+                reason: cur.reason || "GATE_SUPERSEDED_STALE_BIND",
+                gate: local,
+                hermesHome: hermes,
+              });
+              deleteRickGatesRef({ gateId: r.gateId, repoDir, remote });
+              superseded.push(r.gateId);
+              continue;
+            }
+          }
+        } catch {
+          /* ignore */
+        }
         skipped.push(r.gateId);
         continue;
       }
     }
+
     const res = fetchVerifyAndMaterializeGateRef({
       gateId: r.gateId,
-      repoDir: opts.repoDir,
-      remote: opts.remote,
+      repoDir,
+      remote,
       hermesHome: hermes || undefined,
+      localOnly: true,
     });
     if (res.ok) {
       materialized.push(r.gateId);
       pulled++;
+    } else if (res.reason === "RUNTIME_EXISTS_DIFFERENT_HASH") {
+      skipped.push(r.gateId);
     } else {
       failed.push({ gateId: r.gateId, reason: res.reason });
     }
@@ -524,6 +763,7 @@ export function pollRickGatesRefs(opts: {
     listed: listed.refs.length,
     materialized,
     skipped,
+    superseded,
     failed,
   };
 }

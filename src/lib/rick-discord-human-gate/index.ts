@@ -232,6 +232,7 @@ export {
   selectNextGateForAutoDispatch,
   verifyPendingGateForAutoDispatch,
   isIgnorableAutoDispatchSkip,
+  BATCH_DISPATCH_ENABLED,
   assertIdentityCurrentForDispatch,
   loadDiscordIdentityForAutoDispatch,
   listDiscordIdentityCandidatePaths,
@@ -345,6 +346,8 @@ export {
   gateRefName,
   buildGateRefBundle,
   publishGateToRickGatesRef,
+  deleteRickGatesRef,
+  markGateSupersededOnDisk,
   listRemoteRickGateRefs,
   fetchVerifyAndMaterializeGateRef,
   pollRickGatesRefs,
@@ -352,7 +355,20 @@ export {
   type PublishGateRefResult,
   type MaterializeGateRefResult,
   type PollRickGatesResult,
+  type DeleteGateRefResult,
 } from "./gate-ref-transport";
+
+export {
+  assessPrMergeGateCurrency,
+  fetchPrCurrencySnapshot,
+  isSupersedeCurrencyReason,
+  GATE_SUPERSEDED_PR_MERGED,
+  GATE_SUPERSEDED_PR_CLOSED,
+  GATE_SUPERSEDED_HEAD_NOT_PR_TIP,
+  GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN,
+  type GateCurrencyResult,
+  type PrCurrencySnapshot,
+} from "./gate-currency";
 
 export {
   persistEngineeringLearning,
