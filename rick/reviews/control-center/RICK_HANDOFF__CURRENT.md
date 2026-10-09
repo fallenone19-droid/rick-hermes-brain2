@@ -2,7 +2,7 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T15:35:00Z
+UPDATED_AT=2026-10-09T15:40:00Z
 CURRENT_STAGE=ORIGIN_PR_STATUS_DRAFT_PLUS_IDENTITY_BOM
 BRANCH=cursor/origin-pr-status-draft-check-693d
 BASE=main
@@ -15,7 +15,7 @@ LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 PR452 rebased onto `origin/main` `8fb2226e` (PR451 land). Bundles:
 
 1. Origin draft check uses `status` only (never `--json isDraft`)
-2. Auto-dispatch planner reads `%LOCALAPPDATA%\hermes\DISCORD_RICK_IDENTITY.json` correctly from WSL (strip UTF-8 BOM; resolve Hermes path)
+2. Auto-dispatch planner reads `%LOCALAPPDATA%\hermes\DISCORD_RICK_IDENTITY.json` from WSL — strips UTF-8 BOM (PowerShell `Set-Content -Encoding UTF8`), resolves Windows Hermes path → `/mnt/c/...`
 
 # Superseded / Consumed
 
@@ -27,15 +27,26 @@ PR452 rebased onto `origin/main` `8fb2226e` (PR451 land). Bundles:
 
 # Exact Bind
 
-(filled at freeze — base must equal `origin/main` = `8fb2226e…`)
+(filled externally at freeze — base must equal `origin/main` = `8fb2226e…`; see `/opt/cursor/artifacts/PR452_origin-pr-status-draft/FREEZE_BIND.json`)
 
 # Expected merge behavior on PC (pre-land)
 
 Until this PR lands, PC wake still runs old `isDraft` JSON field → merge fails with Unknown JSON field. That failure must leave gate **APPROVED** (never STALE). Michael merges from PC once; then sync CONSUMED.
 
+# Tests
+
+- `smoke:auto-dispatch-identity-bom` — BOM strip + WSL path + planner CLI (not MISSING)
+- `smoke:origin-pr-status-draft` — status-only draft detection
+- `smoke:pc-merge-wake-fixes` — no isDraft field
+- `smoke:pc-origin-pr-merge-land` — `MERGE_FAILED_GATE_STAYS_APPROVED`
+
+Optional live: `RICK_REAL_IDENTITY_PATH=/mnt/c/Users/falle/AppData/Local/hermes/DISCORD_RICK_IDENTITY.json npm run smoke:auto-dispatch-identity-bom`
+
+Evidence of prior failure: `rick-gate-auto-dispatch-evidence/planner-result-20261009152920-769.json` (`reason=DISCORD_RICK_IDENTITY_MISSING` with file present + BOM).
+
 # Next Exact Action
 
-Fix identity BOM → smokes → freeze → Supervisor → new gate → `refs/rick-gates/<id>` → Michael posts via ref script → Approve.
+Freeze tip → Supervisor → new gate → `refs/rick-gates/<id>` → Michael Approve (PC poll or INLINE). Expect PC wake merge fail on old isDraft; gate stays APPROVED; Michael merges from PC.
 
 # Authorization Status
 

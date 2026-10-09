@@ -12,6 +12,7 @@
  * STALE / verify-fail → no post (report reason). Idempotent via receipt ledger.
  */
 import fs from "node:fs/promises";
+import fsSync from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
@@ -173,6 +174,117 @@ export type DiscordIdentitySnapshot = {
   activationState: string;
   verifiedCommit?: string | null;
 };
+
+export const DISCORD_RICK_IDENTITY_FILENAME = "DISCORD_RICK_IDENTITY.json";
+
+/** Strip UTF-8 BOM (PowerShell Set-Content -Encoding UTF8 writes U+FEFF). */
+export function stripUtf8Bom(raw: string): string {
+  return raw.replace(/^\uFEFF/, "");
+}
+
+/**
+ * Convert a Windows Hermes path to a WSL path when running under Linux/WSL.
+ * Examples:
+ *   C:\Users\falle\AppData\Local\hermes → /mnt/c/Users/falle/AppData/Local/hermes
+ *   /mnt/c/Users/.../hermes → unchanged
+ */
+export function resolveHermesHomeForWsl(hermesHome: string): string {
+  const h = String(hermesHome || "").trim().replace(/\/+$/, "");
+  if (!h) return "";
+  // Already a POSIX / WSL path.
+  if (h.startsWith("/")) return h;
+  // Windows drive path (forward or back slash).
+  const m = h.match(/^([A-Za-z]):[\\/](.*)$/);
+  if (m) {
+    const rest = m[2].replace(/\\/g, "/");
+    return `/mnt/${m[1].toLowerCase()}/${rest}`;
+  }
+  return h.replace(/\\/g, "/");
+}
+
+/**
+ * Candidate absolute paths for DISCORD_RICK_IDENTITY.json from Hermes/WSL env.
+ * Order: HERMES_HOME (normalized) → LOCALAPPDATA/hermes → HERMES_HOME as-is.
+ */
+export function listDiscordIdentityCandidatePaths(
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const out: string[] = [];
+  const push = (p: string) => {
+    const n = p.trim();
+    if (n && !out.includes(n)) out.push(n);
+  };
+  const hermesRaw = String(env.HERMES_HOME || "").trim();
+  if (hermesRaw) {
+    const hermes = resolveHermesHomeForWsl(hermesRaw);
+    push(path.join(hermes, DISCORD_RICK_IDENTITY_FILENAME));
+    // Also try raw (in case already correct on Windows Node).
+    push(path.join(hermesRaw.replace(/\\/g, "/"), DISCORD_RICK_IDENTITY_FILENAME));
+  }
+  const local = String(env.LOCALAPPDATA || "").trim();
+  if (local) {
+    const localNorm = resolveHermesHomeForWsl(local);
+    push(path.join(localNorm, "hermes", DISCORD_RICK_IDENTITY_FILENAME));
+  }
+  return out;
+}
+
+/**
+ * Load Discord Rick identity for auto-dispatch.
+ * Strips UTF-8 BOM; tries WSL-normalized Hermes paths.
+ * Returns null when missing / unreadable / malformed (fail closed).
+ */
+export function loadDiscordIdentityForAutoDispatch(opts?: {
+  env?: NodeJS.ProcessEnv;
+  /** Explicit path override (tests). */
+  identityPath?: string;
+}): {
+  identity: DiscordIdentitySnapshot | null;
+  path: string | null;
+  reason: string;
+} {
+  const env = opts?.env || process.env;
+  const candidates = opts?.identityPath
+    ? [opts.identityPath]
+    : listDiscordIdentityCandidatePaths(env);
+  if (candidates.length === 0) {
+    return {
+      identity: null,
+      path: null,
+      reason: "HERMES_HOME_UNSET",
+    };
+  }
+  for (const p of candidates) {
+    try {
+      if (!fsSync.existsSync(p)) continue;
+      const raw = stripUtf8Bom(fsSync.readFileSync(p, "utf8"));
+      const j = JSON.parse(raw) as DiscordIdentitySnapshot;
+      if (!j || typeof j.activationState !== "string") {
+        return {
+          identity: null,
+          path: p,
+          reason: "IDENTITY_ACTIVATION_STATE_MISSING",
+        };
+      }
+      return { identity: j, path: p, reason: "LOADED" };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // Keep trying other candidates; last parse error is less useful than missing.
+      if (/JSON|Unexpected token|BOM/i.test(msg)) {
+        return {
+          identity: null,
+          path: p,
+          reason: `IDENTITY_JSON_PARSE_FAILED:${msg.slice(0, 120)}`,
+        };
+      }
+    }
+  }
+  return {
+    identity: null,
+    path: candidates[0] || null,
+    reason: "DISCORD_RICK_IDENTITY_MISSING",
+  };
+}
 
 export function assertIdentityCurrentForDispatch(
   identity: DiscordIdentitySnapshot | null,
