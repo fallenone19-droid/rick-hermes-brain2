@@ -27,6 +27,8 @@ import {
   buildAuthenticatedIngressIdentity,
 } from "./lib/auth.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
+import { readRuntimeIdentity } from "./lib/runtime-identity.js";
+import { buildHealthIdentity } from "./lib/cc-code-match.js";
 import {
   createTask,
   createProject,
@@ -714,10 +716,13 @@ function facEventStreamPage(req, res) {
   );
 }
 
+const bootRuntimeIdentity = readRuntimeIdentity();
+
 function facHealthPage(req, res) {
   const fac = loadFacSnapshot();
   const h = fac.health;
   const cc = readKeepaliveStatus();
+  const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
   const port = process.env.PORT || "8788";
   page(
     req,
@@ -727,6 +732,9 @@ function facHealthPage(req, res) {
      <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
      ${kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],
+       ["Running commit", code.runningShort || "UNKNOWN"],
+       ["Synced commit", code.syncedShort || "UNKNOWN"],
+       ["Code matches sync", code.codeMatchesSynced ? "YES" : "STALE"],
        [
          "Command Center autostart",
          cc.installed
@@ -1502,20 +1510,25 @@ const server = http.createServer(async (req, res) => {
       shortCommit: null,
       label: "v1.0.0 @ unknown-commit",
     };
+    let synced = identity;
     try {
-      const { readRuntimeIdentity } = await import("./lib/runtime-identity.js");
-      identity = readRuntimeIdentity();
+      synced = readRuntimeIdentity();
+      identity = bootRuntimeIdentity.commit ? bootRuntimeIdentity : synced;
     } catch {
       /* health must still answer */
     }
+    const code = buildHealthIdentity(bootRuntimeIdentity, synced);
     send(res, 200, {
       ok: true,
       status: "ok",
       service: "rick-control-center",
       stage: 3,
       version: identity.version || "1.0.0",
-      commit: identity.commit || null,
-      shortCommit: identity.shortCommit || null,
+      commit: code.runningCommit,
+      shortCommit: code.runningShort,
+      syncedCommit: code.syncedCommit,
+      syncedShortCommit: code.syncedShort,
+      codeMatchesSynced: code.codeMatchesSynced,
       buildLabel: identity.label || null,
       host: HOST,
       port: PORT,

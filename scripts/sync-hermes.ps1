@@ -1149,6 +1149,9 @@ for sample in lib/rick-chat.js lib/local-diagnostics/chat.js lib/llm-provenance-
     test "$SH" = "$DH"
   fi
 done
+if [ -f "$LIVE/lib/cc-graceful-restart.sh" ]; then
+  bash "$LIVE/lib/cc-graceful-restart.sh" || echo CC_RESTART=FAIL
+fi
 echo WSL_CANONICAL_CC_DEPLOY_OK
 '@
     Set-Content -LiteralPath $deployScriptWin -Value $deployScriptBody -Encoding ASCII

@@ -245,6 +245,10 @@ export function deployWslCanonicalControlCenterFromStaging(opts) {
     }
     fs.rmSync(backupRoot, { recursive: true, force: true });
 
+    if (typeof opts.restartListener === "function") {
+      opts.restartListener({ live });
+    }
+
     return {
       ok: true,
       action: "UPDATED",

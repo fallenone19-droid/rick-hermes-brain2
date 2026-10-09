@@ -242,6 +242,7 @@ export function layout({
   <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="/styles.css"/>
   <script src="/pwa-register.js" defer></script>
+  <script src="/cc-reconnect.js" defer></script>
   ${liveScript}
   ${chatUxScript}
 </head>
