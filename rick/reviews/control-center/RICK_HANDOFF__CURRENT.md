@@ -2,61 +2,32 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T12:35:00Z
-CURRENT_STAGE=HUMAN_GATE_POLICY_SSOT
-BRANCH=cursor/human-gate-policy-693d
+UPDATED_AT=2026-10-09T12:55:00Z
+CURRENT_STAGE=PC_MERGE_WAKE_FIXES
+BRANCH=cursor/pc-merge-wake-fixes-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
+LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 ```
 
 # Current Status
 
-Human-gate policy defined in code as SSOT (`src/lib/rick-human-gate-policy`), enforced by the controller (classify/enforce + quiet-hours queue in live dispatch / auto-dispatch + alone activity log on reconcile), visible on Control Center `/human-gate-policy`.
-
-# Exact Bind
-
-| Field | Value |
-| --- | --- |
-| Branch | `cursor/human-gate-policy-693d` |
-| Base | `main` |
-| Tip (pre-freeze) | pending commit |
-| Walls | BOG CLOSED · Decision D NOT_AUTHORIZED · HOURLY_UNATTENDED_POLLING=OFF |
+Post-PR448 wake/PC-merge fixes: origin bin pin, merge-report stderr/exit, draft publish, auto-dispatch wake worktree + PASS_NOTHING_PENDING, same-wake auto-sync after PC merge.
 
 # Behavior
 
-| Rule | Behavior |
+| Fix | Behavior |
 | --- | --- |
-| 8 gated categories | REQUIRES Discord APPROVE (LAND_ON_MAIN … ROADMAP_DIRECTION) |
-| Alone list | No gate; always logged under alone-activity |
-| Unknown | Fail-closed → REQUIRES_GATE |
-| Batching | Same-kind PENDING → one Discord batch; one Approve = listed set; failed revalidate drops only that item |
-| Quiet hours | 22:00–07:00 America/Indianapolis — queue, flush as batch at 07:00; already-posted stays clickable |
-| CC | `/human-gate-policy` shows policy + quiet queue + batches + alone feed |
-
-# Tests
-
-- `node --import tsx scripts/rick-human-gate-policy-smoke.ts` → ALL PASS
-- `node --import tsx scripts/rick-discord-auto-dispatch-gates-smoke.ts` → ALL PASS
-- `control-center/test/human-gate-policy.test.js` + stage-a → PASS
+| Origin bin | `RICK_ORIGIN_BIN` pin; default `/home/omni/.local/bin/origin`; wake exports it |
+| Merge report | `origin_exit_code` + `origin_stderr` + `origin_bin` on CC report |
+| Draft | Publish before gate mint when origin available; PC merge always publishes first |
+| Auto-dispatch | Planner from `.rick-controller-wake-run`; no pending → `PASS_NOTHING_PENDING` |
+| Post-merge | Same wake queues + drains post-approve auto-sync → CONSUMED without manual sync |
 
 # Authority Walls
 
-BOG CLOSED · Decision D NOT_AUTHORIZED · HOURLY_UNATTENDED_POLLING=OFF · OWNER_BOOTSTRAP push FORBIDDEN by default · PC `origin pr merge` land path (PR447)
+BOG CLOSED · Decision D NOT_AUTHORIZED · HOURLY_UNATTENDED_POLLING=OFF · No land without Discord Approve
 
 # Next Exact Action
 
-Freeze → Supervisor → Discord human gate (normal) → Approve → PC land via `origin pr merge` → auto-sync → CONSUMED.
-
-# Commands Michael Must Run
-
-After merge + sync (Desktop is sync-only, not Git source):
-
-```powershell
-cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
-powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
-```
-
-# Final Closeout
-
-WAITING_SUPERVISOR / gate — not COMPLETE until Discord Approve + PC land.
+Freeze → Supervisor → publish PR (not draft) → mint gate → FULL INLINE → Michael Approve → PC wake merges alone (test).

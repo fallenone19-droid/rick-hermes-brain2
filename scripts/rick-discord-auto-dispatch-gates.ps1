@@ -4,14 +4,16 @@
   Rick auto-dispatch: post PENDING gates to #ricks-approvals (dispatch only).
 
 .DESCRIPTION
-  Picks up newly published gates from the Hermes gate store, verifies bind +
-  SHA256 + Supervisor + channel + Discord identity ACTIVE_VERIFIED_CURRENT,
-  then invokes rick-discord-human-gate-live-dispatch.ps1 once per gate.
-  Never merges. Never approves. STALE / verify-fail → no post (reported).
+  Planner runs from the wake worktree (.rick-controller-wake-run) with
+  lockfile-hash node_modules — NEVER the stale /home/omni/rick-hermes-brain2
+  working tree (tsx missing there → PLANNER_FAILED).
+  No pending gates → PASS_NOTHING_PENDING (exit 0), not FAIL.
+  Never merges. Never approves.
 #>
 param(
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
   [string]$CanonicalLinuxRepo = "/home/omni/rick-hermes-brain2",
+  [string]$WakeWorktree = "",
   [string]$Distro = "Ubuntu"
 )
 
@@ -49,17 +51,94 @@ if (-not (Test-Path -LiteralPath $dispatch)) {
   exit 2
 }
 
-# Planner runs in WSL against synced repo (Node/tsx).
 $wslHermes = (& wsl -d $Distro -e wslpath -a $HermesHome 2>$null)
 if (-not $wslHermes) { $wslHermes = $HermesHome -replace '\\', '/' -replace '^C:', '/mnt/c' }
 
+# Prefer wake worktree (has lockfile-hash node_modules/tsx). Stale REPO checkout FORBIDDEN.
+$wtCandidates = @()
+if ($WakeWorktree) { $wtCandidates += $WakeWorktree.Trim() }
+$wtCandidates += ($CanonicalLinuxRepo.TrimEnd('/') + "/.rick-controller-wake-run")
+$plannerRepo = $null
+foreach ($c in $wtCandidates) {
+  if (-not $c) { continue }
+  $probe = & wsl -d $Distro -e bash -lc "test -d '$c' && test -f '$c/src/lib/rick-discord-human-gate/auto-dispatch-gates.ts' && echo OK" 2>$null
+  if ($probe -match 'OK') { $plannerRepo = $c; break }
+}
+if (-not $plannerRepo) {
+  # Last resort: still refuse bare stale REPO if wake worktree missing — report clearly.
+  Write-Output "AUTO_DISPATCH=FAIL"
+  Write-Output "BLOCKER=WAKE_WORKTREE_MISSING"
+  Write-Output ("HINT=expected " + ($CanonicalLinuxRepo.TrimEnd('/') + "/.rick-controller-wake-run") + " with tsx deps from prior wake")
+  Write-Output "CONTROL_CENTER_REPORT=wake_worktree_missing_for_auto_dispatch"
+  exit 2
+}
+Write-Output ("AUTO_DISPATCH_PLANNER_REPO=" + $plannerRepo)
+Write-Output "AUTO_DISPATCH_STALE_REPO_FORBIDDEN=YES"
+
 $planJson = & wsl -d $Distro -e bash -lc @"
 set -euo pipefail
-cd '$CanonicalLinuxRepo'
+WT='$plannerRepo'
+REPO='$CanonicalLinuxRepo'
 export RICK_DISCORD_HUMAN_GATE_DIR='$wslHermes/rick-discord-human-gates'
 export RICK_GATE_AUTO_DISPATCH_DIR='$wslHermes/rick-gate-auto-dispatch'
 export HERMES_HOME='$wslHermes'
-node --import tsx -e '
+export LOCALAPPDATA='$wslHermes/..'
+cd "`$WT"
+
+# Resolve node + tsx from wake worktree / lockfile-hash deps cache (same contract as wake-once).
+resolve_tsx() {
+  local node_bin="`$1" wt="`$2"
+  local lock_hash deps
+  if [ -f "`$wt/package-lock.json" ]; then
+    lock_hash=`$(sha256sum "`$wt/package-lock.json" | awk '{print `$1}')
+    deps="`$REPO/.rick-wake-deps/`$lock_hash"
+  else
+    deps=""
+  fi
+  local c
+  for c in \
+    "`$wt/node_modules/tsx/dist/cli.mjs" \
+    "`$wt/node_modules/tsx/dist/cli.js" \
+    "`${deps:-/nonexistent}/node_modules/tsx/dist/cli.mjs" \
+    "`${deps:-/nonexistent}/node_modules/tsx/dist/cli.js" \
+    "`$wt/node_modules/.bin/tsx" \
+    "`${deps:-/nonexistent}/node_modules/.bin/tsx"; do
+    if [ -f "`$c" ] || [ -x "`$c" ]; then echo "`$c"; return 0; fi
+  done
+  return 1
+}
+NODE_BIN=""
+for c in "`${RICK_NODE_BIN:-}" /usr/bin/node /usr/local/bin/node "`$HOME/.nvm/versions/node"/*/bin/node; do
+  if [ -n "`$c" ] && [ -x "`$c" ]; then NODE_BIN="`$c"; break; fi
+done
+if [ -z "`$NODE_BIN" ] && command -v node >/dev/null 2>&1; then NODE_BIN=`$(command -v node); fi
+if [ -z "`$NODE_BIN" ] || [ ! -x "`$NODE_BIN" ]; then
+  echo '{"ok":false,"action":"REPORT","gate_id":null,"reason":"NODE_RUNTIME_MISSING"}'
+  exit 2
+fi
+TSX_ENTRY=`$(resolve_tsx "`$NODE_BIN" "`$WT") || {
+  echo '{"ok":false,"action":"REPORT","gate_id":null,"reason":"TSX_NOT_IN_WAKE_WORKTREE"}'
+  exit 2
+}
+echo "AUTO_DISPATCH_NODE=`$NODE_BIN" >&2
+echo "AUTO_DISPATCH_TSX=`$TSX_ENTRY" >&2
+# Ensure node_modules resolution from WT (symlink deps cache into WT if needed).
+if [ ! -d "`$WT/node_modules/tsx" ]; then
+  lock_hash=`$(sha256sum "`$WT/package-lock.json" 2>/dev/null | awk '{print `$1}' || true)
+  deps="`$REPO/.rick-wake-deps/`$lock_hash"
+  if [ -d "`$deps/node_modules" ] && [ ! -e "`$WT/node_modules" ]; then
+    ln -s "`$deps/node_modules" "`$WT/node_modules"
+  fi
+fi
+PLANNER_JS=`$(cat <<'NODE'
+import fs from "fs";
+import { createRequire } from "module";
+const require = createRequire(process.cwd() + "/package.json");
+// Dynamic import of planner via tsx entry is done by spawning tsx below.
+NODE
+)
+if [[ "`$TSX_ENTRY" == *.mjs ]] || [[ "`$TSX_ENTRY" == *.js ]]; then
+  "`$NODE_BIN" "`$TSX_ENTRY" -e '
 import fs from "fs";
 import { selectNextGateForAutoDispatch } from "./src/lib/rick-discord-human-gate/auto-dispatch-gates.ts";
 const idPath = process.env.HERMES_HOME + "/DISCORD_RICK_IDENTITY.json";
@@ -68,7 +147,19 @@ try { identity = JSON.parse(fs.readFileSync(idPath, "utf8")); } catch {}
 const d = await selectNextGateForAutoDispatch({ identity });
 console.log(JSON.stringify(d));
 '
+else
+  "`$TSX_ENTRY" -e '
+import fs from "fs";
+import { selectNextGateForAutoDispatch } from "./src/lib/rick-discord-human-gate/auto-dispatch-gates.ts";
+const idPath = process.env.HERMES_HOME + "/DISCORD_RICK_IDENTITY.json";
+let identity = null;
+try { identity = JSON.parse(fs.readFileSync(idPath, "utf8")); } catch {}
+const d = await selectNextGateForAutoDispatch({ identity });
+console.log(JSON.stringify(d));
+'
+fi
 "@
+
 if ($LASTEXITCODE -ne 0) {
   Write-Output "AUTO_DISPATCH=FAIL"
   Write-Output "BLOCKER=PLANNER_FAILED"
@@ -76,13 +167,47 @@ if ($LASTEXITCODE -ne 0) {
   exit 2
 }
 
-$decision = $planJson | ConvertFrom-Json
+# Planner prints debug lines on stderr; JSON is last stdout line that parses.
+$jsonLine = $null
+foreach ($line in ($planJson -split "`n")) {
+  $t = $line.Trim()
+  if ($t.StartsWith("{") -and $t.EndsWith("}")) { $jsonLine = $t }
+}
+if (-not $jsonLine) {
+  Write-Output "AUTO_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PLANNER_JSON_MISSING"
+  Write-Output $planJson
+  exit 2
+}
+
+$decision = $jsonLine | ConvertFrom-Json
 if (-not $decision.ok) {
-  Write-Output ("AUTO_DISPATCH=SKIP reason=" + [string]$decision.reason)
+  $reason = [string]$decision.reason
+  if (
+    $reason -eq "NO_PENDING_GATE_READY" -or
+    [string]$decision.action -eq "SKIP" -or
+    [string]$decision.action -eq "QUEUE_QUIET_HOURS"
+  ) {
+    Write-Output "AUTO_DISPATCH=PASS_NOTHING_PENDING"
+    Write-Output ("AUTO_DISPATCH_DETAIL=" + $reason)
+    if ([string]$decision.action -eq "REPORT") {
+      Write-Output ("CONTROL_CENTER_REPORT=" + $reason)
+    }
+    exit 0
+  }
+  Write-Output ("AUTO_DISPATCH=SKIP reason=" + $reason)
   if ([string]$decision.action -eq "REPORT") {
-    Write-Output ("CONTROL_CENTER_REPORT=" + [string]$decision.reason)
+    Write-Output ("CONTROL_CENTER_REPORT=" + $reason)
   }
   exit 0
+}
+
+if ([string]$decision.action -eq "DISPATCH_BATCH") {
+  Write-Output ("AUTO_DISPATCH_BATCH=" + [string]$decision.batch_id)
+  Write-Output "AUTO_DISPATCH=FAIL"
+  Write-Output "BLOCKER=BATCH_DISPATCH_NOT_WIRED_IN_PS1_YET"
+  Write-Output "HINT=same-kind batch ready; use single-gate path or wire batch live-dispatch"
+  exit 2
 }
 
 $g = $decision.gate
@@ -111,9 +236,16 @@ if ($LASTEXITCODE -ne 0) {
   Write-Output "AUTO_DISPATCH=FAIL"
   Write-Output ("BLOCKER=LIVE_DISPATCH_EXIT_" + $LASTEXITCODE)
   & wsl -d $Distro -e bash -lc @"
-cd '$CanonicalLinuxRepo'
+set -euo pipefail
+WT='$plannerRepo'
+cd "`$WT"
 export RICK_GATE_AUTO_DISPATCH_DIR='$wslHermes/rick-gate-auto-dispatch'
-node --import tsx -e '
+export HERMES_HOME='$wslHermes'
+NODE_BIN=`$(command -v node || echo /usr/bin/node)
+TSX=`$(ls "`$WT/node_modules/tsx/dist/cli.mjs" 2>/dev/null || ls "`$WT/node_modules/.bin/tsx" 2>/dev/null || true)
+if [ -z "`$TSX" ]; then exit 0; fi
+if [[ "`$TSX" == *.mjs ]]; then
+  "`$NODE_BIN" "`$TSX" -e '
 import { writeAutoDispatchReceipt } from "./src/lib/rick-discord-human-gate/auto-dispatch-gates.ts";
 await writeAutoDispatchReceipt({
   gate_id: process.argv[1],
@@ -123,12 +255,12 @@ await writeAutoDispatchReceipt({
   reason: "LIVE_DISPATCH_FAILED",
 });
 ' '$($decision.gate_id)' '$($decision.gate_sha256)'
+fi
 "@
   Write-Output "CONTROL_CENTER_REPORT=auto_dispatch_live_dispatch_failed"
   exit $LASTEXITCODE
 }
 
-# Record once-only receipt (message id attached by live-dispatch into gate file)
 $msgId = $null
 $gatePath = Join-Path (Join-Path $HermesHome "rick-discord-human-gates") ([string]$g.gate_id + ".json")
 if (Test-Path -LiteralPath $gatePath) {
@@ -138,9 +270,15 @@ if (Test-Path -LiteralPath $gatePath) {
   } catch { }
 }
 & wsl -d $Distro -e bash -lc @"
-cd '$CanonicalLinuxRepo'
+set -euo pipefail
+WT='$plannerRepo'
+cd "`$WT"
 export RICK_GATE_AUTO_DISPATCH_DIR='$wslHermes/rick-gate-auto-dispatch'
-node --import tsx -e '
+export HERMES_HOME='$wslHermes'
+NODE_BIN=`$(command -v node || echo /usr/bin/node)
+TSX=`$(ls "`$WT/node_modules/tsx/dist/cli.mjs" 2>/dev/null || true)
+if [ -n "`$TSX" ]; then
+  "`$NODE_BIN" "`$TSX" -e '
 import { writeAutoDispatchReceipt } from "./src/lib/rick-discord-human-gate/auto-dispatch-gates.ts";
 await writeAutoDispatchReceipt({
   gate_id: process.argv[1],
@@ -150,6 +288,7 @@ await writeAutoDispatchReceipt({
   reason: "AUTO_DISPATCH_POSTED",
 });
 ' '$($decision.gate_id)' '$($decision.gate_sha256)' '$(if ($msgId) { $msgId } else { "null" })'
+fi
 "@
 
 Write-Output "AUTO_DISPATCH=PASS"

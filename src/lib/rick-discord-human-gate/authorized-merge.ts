@@ -492,9 +492,12 @@ export async function executeAuthorizedMerge(
     // Never mark APPROVED → STALE on a failed merge attempt. PC `origin pr merge`
     // retries (and opt-in cloud-land wait) require the gate to stay APPROVED.
     const still = (await loadHumanGate(gate.gate_id)) || gate;
+    const mergeDetail = String(merge.detail || "").slice(0, 1200);
     return {
       ok: false,
-      reason: "MERGE_FAILED",
+      reason: mergeDetail
+        ? `MERGE_FAILED:${mergeDetail}`
+        : "MERGE_FAILED",
       gate: still,
       do_not_merge: true,
       marked_stale: false,

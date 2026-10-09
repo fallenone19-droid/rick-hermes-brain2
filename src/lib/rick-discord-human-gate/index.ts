@@ -218,6 +218,14 @@ export {
 } from "./approved-resume-merge";
 
 export {
+  DEFAULT_ORIGIN_BIN,
+  resolveOriginBin,
+  runOrigin,
+  ensurePrPublished,
+  type OriginBinResolution,
+} from "./origin-bin";
+
+export {
   selectNextGateForAutoDispatch,
   verifyPendingGateForAutoDispatch,
   assertIdentityCurrentForDispatch,

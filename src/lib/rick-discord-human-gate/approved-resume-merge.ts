@@ -32,6 +32,12 @@ import {
   SUPERSEDED_WITHOUT_EXECUTION,
 } from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
+import {
+  DEFAULT_ORIGIN_BIN,
+  ensurePrPublished,
+  resolveOriginBin,
+  runOrigin,
+} from "./origin-bin";
 
 /** Hosted cloud agent must not land — PC owns `origin pr merge`. */
 export const CLOUD_LAND_HOST_SKIP_LOCAL_MERGE =
@@ -106,6 +112,11 @@ export async function writePcMergeControlCenterReport(opts: {
   pr_number: number | null;
   reason: string;
   detail?: string;
+  origin_exit_code?: number | null;
+  origin_stderr?: string | null;
+  origin_stdout?: string | null;
+  origin_bin?: string | null;
+  origin_bin_method?: string | null;
 }): Promise<string> {
   const dir = pcMergeReportDir();
   await fs.mkdir(dir, { recursive: true });
@@ -120,6 +131,12 @@ export async function writePcMergeControlCenterReport(opts: {
     pr_number: opts.pr_number,
     reason: opts.reason,
     detail: opts.detail || null,
+    origin_exit_code:
+      opts.origin_exit_code === undefined ? null : opts.origin_exit_code,
+    origin_stderr: (opts.origin_stderr || "").slice(0, 4000) || null,
+    origin_stdout: (opts.origin_stdout || "").slice(0, 4000) || null,
+    origin_bin: opts.origin_bin || null,
+    origin_bin_method: opts.origin_bin_method || null,
     outcome: "MERGE_FAILED_GATE_STAYS_APPROVED" as const,
     reported_at: new Date().toISOString(),
     walls: {
@@ -131,7 +148,9 @@ export async function writePcMergeControlCenterReport(opts: {
   };
   await writeAtomicJson(file, body);
   await writeAtomicJson(latest, body);
-  console.log(`CONTROL_CENTER_REPORT=pc_origin_pr_merge_failed path=${file}`);
+  console.log(
+    `CONTROL_CENTER_REPORT=pc_origin_pr_merge_failed path=${file} origin_exit_code=${body.origin_exit_code}`,
+  );
   return file;
 }
 
@@ -150,28 +169,46 @@ function sh(
 
 /**
  * PC land driver: ambient `origin pr merge` (Michael's `origin auth login`).
+ * Resolves origin via RICK_ORIGIN_BIN / default /home/omni/.local/bin/origin
+ * (non-login bash PATH often lacks it). Publishes drafts before merge.
  * No plain git merge / no git push to main unless break-glass env is set.
  */
 export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
   return {
     async mergePr({ prNumber, expectedHead }) {
       try {
+        const originRes = resolveOriginBin();
+        console.log(
+          `ORIGIN_BIN=${originRes.bin} method=${originRes.method} exists=${originRes.exists ? "YES" : "NO"}`,
+        );
+        if (!originRes.exists) {
+          return {
+            result: "FAILED",
+            detail: `ORIGIN_BIN_MISSING bin=${originRes.bin} default=${DEFAULT_ORIGIN_BIN}`,
+          };
+        }
         sh("git", ["fetch", "origin", "main"], repoDir);
-        const view = sh(
-          "origin",
-          ["pr", "view", String(prNumber), "--json", "headSha,status,baseSha"],
-          repoDir,
+        const view = runOrigin(
+          [
+            "pr",
+            "view",
+            String(prNumber),
+            "--json",
+            "headSha,status,baseSha,isDraft",
+          ],
+          { cwd: repoDir },
         );
         if (view.code !== 0) {
           return {
             result: "FAILED",
-            detail: `PR_VIEW_FAILED ${view.stderr || view.stdout}`,
+            detail: `PR_VIEW_FAILED exit=${view.code} stderr=${(view.stderr || "").slice(0, 400)} stdout=${(view.stdout || "").slice(0, 200)}`,
           };
         }
         const j = JSON.parse(view.stdout) as {
           headSha?: string;
           status?: string;
           baseSha?: string;
+          isDraft?: boolean;
         };
         if ((j.headSha || "").toLowerCase() !== expectedHead.toLowerCase()) {
           return {
@@ -186,18 +223,19 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
             detail: "ALREADY_MERGED",
           };
         }
-        if (j.status === "draft" || String(j.status).toLowerCase() === "draft") {
-          const ready = sh(
-            "origin",
-            ["pr", "ready", String(prNumber)],
-            repoDir,
-          );
-          if (ready.code !== 0) {
-            return {
-              result: "FAILED",
-              detail: `PR_READY_FAILED ${ready.stderr || ready.stdout}`,
-            };
-          }
+        // Draft: publish before merge (PC merge step publishes first).
+        const pub = ensurePrPublished({
+          repoDir,
+          prNumber,
+        });
+        if (!pub.ok) {
+          return {
+            result: "FAILED",
+            detail: `PR_DRAFT_PUBLISH_FAILED exit=${pub.origin_exit_code} stderr=${pub.origin_stderr.slice(0, 400)} detail=${pub.detail}`,
+          };
+        }
+        if (pub.published) {
+          console.log(`PR_PUBLISHED_BEFORE_MERGE=YES pr=${prNumber}`);
         }
         const gate = await loadHumanGateByPr(prNumber);
         if (
@@ -225,20 +263,23 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
         // Ambient Origin login on PC (stored by `origin auth login`). Do NOT
         // strip CURSOR_AUTH_TOKEN / force API-key — that path is for hosted VMs.
         console.log(
-          `PC_ORIGIN_PR_MERGE=START pr=${prNumber} expectedHead=${expectedHead}`,
+          `PC_ORIGIN_PR_MERGE=START pr=${prNumber} expectedHead=${expectedHead} origin_bin=${view.bin}`,
         );
-        const mergeCli = sh(
-          "origin",
-          ["pr", "merge", String(prNumber)],
-          repoDir,
-        );
+        const mergeCli = runOrigin(["pr", "merge", String(prNumber)], {
+          cwd: repoDir,
+        });
         if (mergeCli.code === 0) {
           sh("git", ["fetch", "origin", "main"], repoDir);
           let mergeCommit: string | null = null;
-          const after = sh(
-            "origin",
-            ["pr", "view", String(prNumber), "--json", "status,mergeCommitSha"],
-            repoDir,
+          const after = runOrigin(
+            [
+              "pr",
+              "view",
+              String(prNumber),
+              "--json",
+              "status,mergeCommitSha",
+            ],
+            { cwd: repoDir },
           );
           if (after.code === 0) {
             try {
@@ -261,13 +302,15 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
         }
 
         const mergeErr = (mergeCli.stderr || mergeCli.stdout || "").trim();
+        // Stash origin CLI evidence on the failure detail for the CC report.
+        const failDetail = `ORIGIN_EXIT=${mergeCli.code} ORIGIN_BIN=${mergeCli.bin} STDERR=${mergeErr.slice(0, 800)}`;
         if (!ownerBootstrapGitPushAllowed()) {
           console.log(
-            `PC_ORIGIN_PR_MERGE=FAIL pr=${prNumber} ${OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN}`,
+            `PC_ORIGIN_PR_MERGE=FAIL pr=${prNumber} exit=${mergeCli.code} ${OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN}`,
           );
           return {
             result: "FAILED",
-            detail: `${OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN}: origin pr merge failed: ${mergeErr.slice(0, 400)}`,
+            detail: `${OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN}: origin pr merge failed: ${failDetail}`,
           };
         }
 
@@ -595,11 +638,26 @@ export async function executeApprovedResumeMerges(opts: {
     if (!result.ok) {
       // Gate stays APPROVED (authorized-merge never STALEs on MERGE_FAILED).
       try {
+        const detail = String(result.reason || "MERGE_FAILED");
+        const exitMatch = /ORIGIN_EXIT=(-?\d+)/.exec(detail);
+        const binMatch = /ORIGIN_BIN=([^\s]+)/.exec(detail);
+        const stderrMatch = /STDERR=(.*)$/s.exec(detail);
+        const originRes = resolveOriginBin();
         await writePcMergeControlCenterReport({
           gate_id: gate.gate_id,
           pr_number: gate.pr_number,
-          reason: result.reason || "MERGE_FAILED",
-          detail: "gate_status=APPROVED retry_via_pc_origin_pr_merge",
+          reason: detail.startsWith("MERGE_FAILED")
+            ? "MERGE_FAILED"
+            : detail.slice(0, 200),
+          detail: `gate_status=APPROVED retry_via_pc_origin_pr_merge ${detail}`.slice(
+            0,
+            2000,
+          ),
+          origin_exit_code: exitMatch ? Number(exitMatch[1]) : null,
+          origin_stderr: stderrMatch ? stderrMatch[1].slice(0, 4000) : detail,
+          origin_stdout: null,
+          origin_bin: binMatch ? binMatch[1] : originRes.bin,
+          origin_bin_method: originRes.method,
         });
       } catch (e) {
         console.log(
