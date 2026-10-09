@@ -9,6 +9,7 @@ PR=460
 HEAD=branch tip containing this handoff
 BASE=main
 BASE_SHA=ff233d60b4cf71ed622f4b9ac59a0ce513bb5b42
+SUPERSEDED_GATE=dhg_fc72f4ddb3f75374 REUSE_FORBIDDEN CHANNEL_MISMATCH
 PRIOR_LAND=PR 458 ff233d60
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
@@ -31,8 +32,8 @@ There was no autostart. This branch adds `scripts/rick-control-center-keepalive.
 
 # Superseded
 
-PR 458 handoff on this file before this branch is SUPERSEDED. PR 459 vault stays open and ungated until this gate is published.
+PR 458 handoff on this file before this branch is SUPERSEDED. Gate `dhg_fc72f4ddb3f75374` is SUPERSEDED and REUSE_FORBIDDEN: it was minted with `human_gate_channel_id=null`, and the poll skipped it as `CHANNEL_MISMATCH`. The replacement gate is minted from this HEAD with channel `1555002829209600060` verified.
 
 # Next Exact Action
 
-Commit, open the PR, freeze COMPLETE `--binary --full-index` on BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>` with scope `ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD` and a non-empty roadmap item. Michael Approves only. After that, publish the PR 459 vault gate. Do not start the approvals store until this gate is published.
+Publish the replacement gate for this HEAD. Michael Approves only that gate. PR 459 stays ungated. The approvals store is a stacked branch and does not get its own gate until this one lands.

@@ -540,9 +540,15 @@ export async function createHumanGateAfterSupervisorApprove(opts: {
     );
   }
 
-  // Ensure gate pins base SHA from authoritative observation
+  // Ensure gate pins base SHA from authoritative observation.
+  // Channel is pinned here too. A null channel must fail before publish.
+  const { assertMintedGateChannel, resolveVerifiedApprovalsChannelBinding } =
+    await import("./verified-channel");
+  const channelBinding = resolveVerifiedApprovalsChannelBinding();
+  assertMintedGateChannel(channelBinding);
   const gateInput: CreatePrMergeGateInput = {
     ...opts.gateInput,
+    channelBinding,
     bound_base_ref: rev.prBaseRef,
     bound_base_sha: rev.baseSha,
     bound_head: rev.remoteHead,
@@ -550,6 +556,7 @@ export async function createHumanGateAfterSupervisorApprove(opts: {
   };
 
   const dispatch = await opts.adapter.createAndNotify(gateInput);
+  assertMintedGateChannel(dispatch.gate);
 
   // Lifecycle: durable gate must exist in allowlisted ingress (not artifacts-only).
   const { assertGateInAllowlistedIngress } = await import("./gate-ingress");
