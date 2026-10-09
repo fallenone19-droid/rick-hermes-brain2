@@ -965,6 +965,42 @@ echo "RICK_PC_ORIGIN_PR_MERGE=1"
 echo "RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0"
 echo "RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0"
 echo "RICK_POST_APPROVE_AUTO_SYNC_DIR=`$RICK_POST_APPROVE_AUTO_SYNC_DIR"
+# Cursor coding-worker launch: load opt-in + key from Hermes .env (never echo secret values).
+HERMES_DOTENV="`$HERMES_HOME/.env"
+CURSOR_KEY_PRESENT=NO
+rick_dotenv_get() {
+  # usage: rick_dotenv_get KEY file -> value (trimmed quotes)
+  local _k="`$1" _f="`$2"
+  [ -f "`$_f" ] || return 0
+  local _raw
+  _raw="`$(grep -E "^[[:space:]]*`$_k=" "`$_f" 2>/dev/null | head -1 | sed "s/^[^=]*=//" | tr -d '\r')"
+  _raw="`$(printf '%s' "`$_raw" | sed -e 's/^["'\'']//' -e 's/["'\'']`$//' -e 's/[[:space:]]*`$//')"
+  printf '%s' "`$_raw"
+}
+if [ -f "`$HERMES_DOTENV" ]; then
+  _ck="`$(rick_dotenv_get CURSOR_API_KEY "`$HERMES_DOTENV")"
+  if [ -n "`$_ck" ]; then
+    export CURSOR_API_KEY="`$_ck"
+    CURSOR_KEY_PRESENT=YES
+  fi
+  _cl="`$(rick_dotenv_get RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED "`$HERMES_DOTENV")"
+  if [ -n "`$_cl" ]; then export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED="`$_cl"; fi
+  _po="`$(rick_dotenv_get RICK_CODING_WORKER_PROVIDER_ORDER "`$HERMES_DOTENV")"
+  if [ -n "`$_po" ]; then export RICK_CODING_WORKER_PROVIDER_ORDER="`$_po"; fi
+  _gs="`$(rick_dotenv_get RICK_GLOBAL_SAFETY_STOP "`$HERMES_DOTENV")"
+  if [ -n "`$_gs" ]; then export RICK_GLOBAL_SAFETY_STOP="`$_gs"; fi
+  _ws="`$(rick_dotenv_get RICK_WORKER_ORCHESTRATOR_SAFETY_STOP "`$HERMES_DOTENV")"
+  if [ -n "`$_ws" ]; then export RICK_WORKER_ORCHESTRATOR_SAFETY_STOP="`$_ws"; fi
+  _ok="`$(rick_dotenv_get OLLAMA_API_KEY "`$HERMES_DOTENV")"
+  if [ -n "`$_ok" ]; then export OLLAMA_API_KEY="`$_ok"; fi
+  _ol="`$(rick_dotenv_get RICK_OLLAMA_CLOUD_WORKER_LAUNCH_ENABLED "`$HERMES_DOTENV")"
+  if [ -n "`$_ol" ]; then export RICK_OLLAMA_CLOUD_WORKER_LAUNCH_ENABLED="`$_ol"; fi
+  _cc="`$(rick_dotenv_get RICK_CLAUDE_CODE_WORKER_LAUNCH_ENABLED "`$HERMES_DOTENV")"
+  if [ -n "`$_cc" ]; then export RICK_CLAUDE_CODE_WORKER_LAUNCH_ENABLED="`$_cc"; fi
+fi
+echo "CURSOR_API_KEY_PRESENT=`$CURSOR_KEY_PRESENT"
+echo "RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=`${RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED:-}"
+echo "CURSOR_LIVE_LAUNCH_READY=`$([ "`$CURSOR_KEY_PRESENT" = YES ] && [ "`${RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED:-}" = 1 ] && echo YES || echo NO)"
 PATH="`$(dirname "`$NODE_BIN"):`$PATH"
 export PATH
 step ROADMAP_PIN_CHECK ENV_CHECK MISSING_ROADMAP_CONFIG
@@ -1159,6 +1195,35 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     } finally {
       Remove-Item Env:RICK_LIVE_WAKE_VERIFY_NESTED -ErrorAction SilentlyContinue
     }
+  }
+  # Before auto-dispatch: pull any new refs/rick-gates blobs (SkipAutoDispatch -
+  # this wake owns the subsequent dispatch call).
+  try {
+    Write-Output "RICK_GATES_REF_POLL_BEFORE_DISPATCH=YES"
+    $grpCandidates = @(
+      (Join-Path $HermesHome "scripts\rick-gates-ref-poll.ps1"),
+      (Join-Path $PSScriptRoot "rick-gates-ref-poll.ps1")
+    )
+    $grpTool = $null
+    foreach ($c in $grpCandidates) {
+      if (Test-Path -LiteralPath $c) { $grpTool = $c; break }
+    }
+    if ($grpTool) {
+      $grpRepo = if ($CanonicalRepo) { $CanonicalRepo } else { "/home/omni/rick-hermes-brain2" }
+      $grpWt = ($grpRepo.TrimEnd('/') + "/.rick-controller-wake-run")
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $grpTool `
+        -HermesHome $HermesHome `
+        -CanonicalLinuxRepo $grpRepo `
+        -WakeWorktree $grpWt `
+        -Distro $Distro `
+        -SkipAutoDispatch
+      Write-Output ("RICK_GATES_REF_POLL_EXIT=" + $LASTEXITCODE)
+    } else {
+      Write-Output "RICK_GATES_REF_POLL_BEFORE_DISPATCH=SKIP_TOOL_MISSING"
+    }
+  } catch {
+    Write-Output "RICK_GATES_REF_POLL_BEFORE_DISPATCH=FAIL"
+    Write-Output ("RICK_GATES_REF_POLL_FAIL=" + $_.Exception.Message)
   }
   if ($script:RunAutoDispatchAfterUnlock) {
     try {

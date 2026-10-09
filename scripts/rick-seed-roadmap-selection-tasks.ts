@@ -10,7 +10,7 @@
  *   WITHOUT selectOnly and WILL launch a coding worker (Cursor→Claude→Ollama).
  * - Do not expect production wakes to stay selection-only.
  *
- * Real coding-proof seeds: seedCodingWorkerProofTasks() (2 tasks).
+ * Real Phase 9 seeds: seedCodingWorkerProofTasks() (3 tasks, phase9-opportunity-next-v1).
  *
  * Run from the canonical Linux git repo only (never Desktop destination).
  */

@@ -1,12 +1,17 @@
 #!/usr/bin/env npx tsx
 /**
- * Seed the 2 real coding-proof roadmap tasks (replaces the old 3 stub seeds).
+ * Seed the 3 Phase 9 opportunity roadmap tasks (phase9-opportunity-next-v1).
  * Live wake will launch via Cursor → Claude → Ollama (not selectOnly).
  *
  * Canonical Linux repo only. After land + Windows auto-sync, Michael does not
  * need to run this unless re-seeding a wiped ledger.
+ *
+ * PASS PHASE9_OPPORTUNITY_SEED
  */
-import { seedCodingWorkerProofTasks, SEED_ROADMAP_SLICE } from "../src/lib/rick-worker-orchestrator/seed-roadmap-tasks";
+import {
+  seedCodingWorkerProofTasks,
+  SEED_ROADMAP_SLICE,
+} from "../src/lib/rick-worker-orchestrator/seed-roadmap-tasks";
 import { resolveRoadmapTasksPath } from "../src/lib/rick-worker-orchestrator/hermes-fac-paths";
 
 async function main(): Promise<void> {
@@ -32,7 +37,7 @@ async function main(): Promise<void> {
       2,
     ),
   );
-  console.log("PASS CODING_WORKER_PROOF_SEED");
+  console.log("PASS PHASE9_OPPORTUNITY_SEED");
 }
 
 main().catch((e) => {

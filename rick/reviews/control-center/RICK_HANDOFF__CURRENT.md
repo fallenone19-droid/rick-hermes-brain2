@@ -2,8 +2,8 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T14:05:00Z
-CURRENT_STAGE=AUTO_DISPATCH_PLANNER_CAPTURE
+UPDATED_AT=2026-10-09T14:56:00Z
+CURRENT_STAGE=CONTINUOUS_ENDSTATE_BUNDLE
 BRANCH=cursor/auto-dispatch-planner-capture-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -12,7 +12,14 @@ LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 
 # Current Status
 
-PR450 landed via PC bootstrap (`16981c00`). Next: fix planner capture (PLANNER_JSON_MISSING / empty stderr) so empty queue → PASS_NOTHING_PENDING; this PR is the E2E wake-merge-CONSUMED test.
+Bundled end-state tip on PR451 branch (supersedes narrow planner-capture freeze). Implements:
+
+1. **rick-gates ref transport** — mint publishes `refs/rick-gates/<gate_id>`; PC poll every ~5 min (schtasks) + wake-before-dispatch pull; bind+SHA256 verify; materialize → auto-dispatch → `#ricks-approvals`
+2. **Approve → merge → CONSUMED** — existing PC wake path (`origin pr merge` + auto-sync) unchanged; this tip is the E2E proof after Approve
+3. **PASS_NOTHING_PENDING** + real stderr via RESULT_JSON_PATH; `sync-hermes` packages `planner-wsl.sh`
+4. **Cursor coding worker** — wake loads keys from `%LOCALAPPDATA%\hermes\.env` (see env names below)
+5. **Phase 9 seeds** — 3 real opportunity tasks replace coding-proof stubs
+6. **Safety** — planner-wsl refuses refresh when WT is not `*/.rick-controller-wake-run` (prevents wiping canonical repo)
 
 # Superseded / Bootstrap Land (REUSE_FORBIDDEN)
 
@@ -21,15 +28,82 @@ PR450 landed via PC bootstrap (`16981c00`). Next: fix planner capture (PLANNER_J
 | Gate | `dhg_aaa4a571979946a3` |
 | Status | **STALE** (stays STALE — not CONSUMED) |
 | Land | One-time bootstrap: Michael `origin pr merge` of tip `09341aaa` → merge `16981c00` |
-| Reason | Post-approval revalidation on old main marked STALE (`REMOTE_REVALIDATE_FAILED`); tip was still exact; PC merge after verify |
-| Reuse | **FORBIDDEN** — never remint / never consume this gate |
+| Reuse | **FORBIDDEN** |
 
-Also SUPERSEDED: `dhg_3dc7a31fd44503df` (earlier STALE).
+Also SUPERSEDED (narrow planner-capture freeze — do not Approve for land):
 
-# Open Bug (post-sync)
+| Field | Value |
+| --- | --- |
+| Gate | `dhg_da86a48ed2e8e301` |
+| Tip | `b1fd4a11` |
+| Status | **SUPERSEDED** by this continuous end-state tip |
+| Reuse | **FORBIDDEN** |
 
-`AUTO_DISPATCH=FAIL BLOCKER=PLANNER_JSON_MISSING PLANNER_EXIT_CODE=2` with empty stderr/stdout. Capture path bug: PowerShell treats WSL multi-line output as a string[] and mangles OUTF=/ERRF= paths.
+# Exact Bind
+
+(filled at freeze)
+
+# Cursor worker env keys (Michael adds values to `%LOCALAPPDATA%\hermes\.env`)
+
+Required for Rick to launch Cursor jobs from ROADMAP_TASKS:
+
+```
+CURSOR_API_KEY=<your Cursor API key>
+RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1
+```
+
+Optional:
+
+```
+RICK_CODING_WORKER_PROVIDER_ORDER=cursor-cloud,claude-code,ollama-cloud
+RICK_GLOBAL_SAFETY_STOP=0
+RICK_WORKER_ORCHESTRATOR_SAFETY_STOP=0
+RICK_CLAUDE_CODE_WORKER_LAUNCH_ENABLED=0
+RICK_CLAUDE_CODE_BIN=
+RICK_OLLAMA_CLOUD_WORKER_LAUNCH_ENABLED=0
+OLLAMA_API_KEY=<already used for Ollama Cloud>
+```
+
+# Phase 9 ROADMAP seeds (ordered)
+
+1. `phase9-scan-receipt-hardening`
+2. `phase9-ranked-dashboard-live-path`
+3. `phase9-cc-opportunity-to-roadmap-gate`
+
+# Tests
+
+- `smoke:gates-ref-transport` PASS
+- `smoke:auto-dispatch-planner-capture` PASS
+- `smoke:coding-worker-fallback` PASS (3 phase9 seeds)
+- `smoke:fac-wake-env-contract` PASS (20)
+- PC-condition: planner refuses WT==REPO; real `.rick-controller-wake-run` runs planner (identity missing expected in cloud)
 
 # Next Exact Action
 
-Fix capture + root cause → freeze → INLINE → Approve → PC wake revalidate/fetch + merge + auto-sync + CONSUMED alone.
+Freeze tip → Supervisor → mint gate + push `refs/rick-gates/<id>` → INLINE → Michael Discord Approve only → PC wake merge/sync/CONSUMED alone.
+
+# Commands Michael Must Run
+
+After land + auto-sync (no manual merge):
+
+```powershell
+# One-time: install 5-min gates poll (if not already)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\hermes\scripts\rick-gates-ref-poll.ps1" -InstallSchedule
+
+# Add Cursor keys to %LOCALAPPDATA%\hermes\.env (see names above), then:
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+```
+
+Seed Phase 9 tasks once after sync (canonical Linux repo):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-seed-roadmap-selection.ps1
+```
+
+(Or let wake seed path / `rick-seed-coding-worker-proof-tasks` run on canonical repo.)
+
+# Authorization Status
+
+WAITING_FREEZE → then WAITING_HUMAN (Discord Approve only). Never land without Approve.

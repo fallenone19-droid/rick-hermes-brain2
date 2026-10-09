@@ -333,6 +333,22 @@ export {
 } from "./gate-ingress";
 
 export {
+  RICK_GATES_REF_PREFIX,
+  RICK_GATES_BUNDLE_KIND,
+  RICK_GATES_POLL_INTERVAL_MINUTES,
+  gateRefName,
+  buildGateRefBundle,
+  publishGateToRickGatesRef,
+  listRemoteRickGateRefs,
+  fetchVerifyAndMaterializeGateRef,
+  pollRickGatesRefs,
+  type GateRefBundle,
+  type PublishGateRefResult,
+  type MaterializeGateRefResult,
+  type PollRickGatesResult,
+} from "./gate-ref-transport";
+
+export {
   persistEngineeringLearning,
   loadEngineeringLearningLedger,
   type EngineeringLearningRecord,

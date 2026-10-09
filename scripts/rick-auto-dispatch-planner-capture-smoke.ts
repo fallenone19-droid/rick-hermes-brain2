@@ -24,6 +24,13 @@ async function main(): Promise<void> {
   assert.match(ps1, /RESULT_JSON_SINGLE_FILE|RESULT_JSON_PATH=/);
   assert.match(ps1, /rick-discord-auto-dispatch-planner-wsl\.sh/);
   assert.match(ps1, /PASS_NOTHING_PENDING/);
+  const syncHermes = fs.readFileSync(
+    path.join(root, "scripts/sync-hermes.ps1"),
+    "utf8",
+  );
+  assert.match(syncHermes, /rick-discord-auto-dispatch-planner-wsl\.sh/);
+  assert.match(syncHermes, /WINDOWS_GATE_AUTO_DISPATCH_PLANNER_WSL_INSTALLED/);
+  assert.match(syncHermes, /rick-gates-ref-poll\.ps1/);
   assert.match(ps1, /PLANNER_STDERR_TAIL/);
   assert.match(ps1, /string\[\]/);
   assert.doesNotMatch(ps1, /\$planJson = & wsl/);
@@ -39,6 +46,7 @@ async function main(): Promise<void> {
   assert.match(sh, /planner_stderr/);
   assert.match(sh, /relink_or_install_deps|DEPS_NPM_CI/);
   assert.match(sh, /write_result/);
+  assert.match(sh, /WORKTREE_REFRESH_REFUSED/);
   pass("wsl helper writes RESULT JSON with stderr + deps install");
 
   // Reproduce PowerShell string[] mangling class (Node simulation).

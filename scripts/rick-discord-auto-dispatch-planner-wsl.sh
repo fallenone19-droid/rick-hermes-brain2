@@ -110,6 +110,25 @@ if [ -n "$ORIGIN_MAIN" ] && [ "$WT_HEAD" != "$ORIGIN_MAIN" ]; then NEED_REFRESH=
 if [ ! -f "$WT/scripts/rick-discord-auto-dispatch-planner.ts" ]; then NEED_REFRESH=YES; fi
 probe "WT_REFRESH=$NEED_REFRESH"
 if [ "$NEED_REFRESH" = "YES" ] && [ -n "$ORIGIN_MAIN" ]; then
+  # Hard wall: never rm/worktree-remove the canonical repo itself (WT must be
+  # the wake worktree leaf .rick-controller-wake-run, not REPO=/workspace).
+  WT_ABS="$(cd "$WT" 2>/dev/null && pwd -P || printf '%s' "$WT")"
+  REPO_ABS="$(cd "$REPO" 2>/dev/null && pwd -P || printf '%s' "$REPO")"
+  case "$WT_ABS" in
+    */.rick-controller-wake-run) ;;
+    *)
+      echo "WORKTREE_REFRESH_REFUSED_UNSAFE_PATH wt=$WT_ABS repo=$REPO_ABS" >>"$ERRF"
+      echo 2 >"$EXITF"
+      write_result '{"ok":false,"action":"REPORT","gate_id":null,"reason":"WORKTREE_REFRESH_REFUSED_UNSAFE_PATH"}' "WORKTREE_REFRESH_REFUSED_UNSAFE_PATH" "FAIL"
+      exit 0
+      ;;
+  esac
+  if [ "$WT_ABS" = "$REPO_ABS" ]; then
+    echo "WORKTREE_REFRESH_REFUSED_WT_EQ_REPO" >>"$ERRF"
+    echo 2 >"$EXITF"
+    write_result '{"ok":false,"action":"REPORT","gate_id":null,"reason":"WORKTREE_REFRESH_REFUSED_WT_EQ_REPO"}' "WORKTREE_REFRESH_REFUSED_WT_EQ_REPO" "FAIL"
+    exit 0
+  fi
   git -C "$REPO" worktree remove --force "$WT" 2>>"$ERRF" || rm -rf "$WT"
   if ! git -C "$REPO" -c advice.detachedHead=false worktree add --detach "$WT" "$ORIGIN_MAIN" 2>>"$ERRF"; then
     echo "WORKTREE_REFRESH_FAILED" >>"$ERRF"

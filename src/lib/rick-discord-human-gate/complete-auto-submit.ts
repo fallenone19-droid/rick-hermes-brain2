@@ -560,6 +560,31 @@ export async function createHumanGateAfterSupervisorApprove(opts: {
     });
   }
 
+  // Non-fatal: publish bind-checked gate blob to refs/rick-gates/<gate_id>
+  // so PC can poll/fetch without Michael INLINE paste. Tests set
+  // RICK_GATES_REF_SKIP_PUSH=1 to skip remote push.
+  try {
+    const { publishGateToRickGatesRef } = await import("./gate-ref-transport");
+    const pub = publishGateToRickGatesRef({
+      gate: dispatch.gate,
+      repoDir: opts.repoDir,
+      skipPush: process.env.RICK_GATES_REF_SKIP_PUSH === "1",
+    });
+    if (!pub.ok) {
+      console.error(
+        `RICK_GATES_REF_PUBLISH=FAIL reason=${pub.reason} detail=${(pub.detail || "").slice(0, 200)}`,
+      );
+    } else {
+      console.log(
+        `RICK_GATES_REF_PUBLISH=PASS ref=${pub.ref} sha256=${pub.gateSha256}`,
+      );
+    }
+  } catch (e) {
+    console.error(
+      `RICK_GATES_REF_PUBLISH=FAIL reason=EXCEPTION detail=${String(e).slice(0, 200)}`,
+    );
+  }
+
   // Arm task-local foreground wait (10m durable deadline) — not global stop.
   try {
     const { armForegroundHumanGateWait } = await import(
