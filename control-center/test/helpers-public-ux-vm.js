@@ -188,7 +188,7 @@ export function loadPublicRickChatLifecycle(opts = {}) {
       return null;
     },
     querySelectorAll(sel) {
-      if (sel === "[data-rick-chat-new]") return [newChatBtn];
+      if (sel === "[data-rick-chat-new]" || sel === "button[data-rick-chat-new]") return [newChatBtn];
       return [];
     },
     createElement(tag) {
