@@ -736,6 +736,77 @@ function Sync-ControlCenterFromStaging {
     Write-Host "    WINDOWS_GATES_REF_POLL_INSTALLED = NO (optional until tip synced)"
   }
 
+  # HermesHome\scripts pack for scheduled RickGatesRefPoll launcher.
+  # The schtasks VBS/CMD runs %LOCALAPPDATA%\hermes\scripts\rick-gates-ref-poll.ps1
+  # — Desktop-only packaging left AUTO_DISPATCH_TOOL_MISSING / SKIP_TOOL_MISSING.
+  $hermesScriptsDir = Join-Path $env:LOCALAPPDATA "hermes\scripts"
+  New-Item -ItemType Directory -Force -Path $hermesScriptsDir | Out-Null
+  New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "hermes\rick-gates-ref-poll-logs") | Out-Null
+  $hermesPollPack = @(
+    "rick-gates-ref-poll.ps1",
+    "rick-discord-auto-dispatch-gates.ps1",
+    "rick-discord-auto-dispatch-planner-wsl.sh",
+    "rick-discord-human-gate-live-dispatch.ps1"
+  )
+  $hermesPackOk = $true
+  foreach ($packName in $hermesPollPack) {
+    $packSrc = Join-Path $dstScripts $packName
+    if (-not (Test-Path -LiteralPath $packSrc)) {
+      $packSrcAlt = Join-Path $SourceRoot ("scripts\" + $packName)
+      if (Test-Path -LiteralPath $packSrcAlt) { $packSrc = $packSrcAlt }
+    }
+    $packDest = Join-Path $hermesScriptsDir $packName
+    if (Test-Path -LiteralPath $packSrc) {
+      Copy-Item -LiteralPath $packSrc -Destination $packDest -Force
+      Write-Host ("    HERMES_SCRIPTS_POLL_PACK=" + $packName)
+    } else {
+      $hermesPackOk = $false
+      Write-Host ("    HERMES_SCRIPTS_POLL_PACK_MISSING=" + $packName)
+    }
+  }
+  if ($hermesPackOk) {
+    Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = YES"
+    Write-Host "    RICK_GATES_REF_POLL_LOGS_DIR = YES"
+  } else {
+    Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = PARTIAL"
+  }
+
+  # Refresh scheduled launcher CMD so stdout/stderr roll into rick-gates-ref-poll-logs
+  # without requiring Michael to re-run -InstallSchedule after land/auto-sync.
+  $hermesHomeForLaunch = Join-Path $env:LOCALAPPDATA "hermes"
+  $launchCmdPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.cmd"
+  $launchVbsPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.vbs"
+  $canonRepoForLaunch = if ($CanonicalRepo) { $CanonicalRepo } else { "/home/omni/rick-hermes-brain2" }
+  $winRtForLaunch = $DestRuntime
+  $launchCmdBody = @"
+@echo off
+set "HERMES=%~dp0"
+set "HERMES=%HERMES:~0,-1%"
+set "LOGDIR=%HERMES%\rick-gates-ref-poll-logs"
+if not exist "%LOGDIR%" mkdir "%LOGDIR%"
+for /f %%I in ('powershell.exe -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set "STAMP=%%I"
+set "LOG=%LOGDIR%\poll-%STAMP%.log"
+powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -WindowsRuntime "$winRtForLaunch" -CanonicalLinuxRepo "$canonRepoForLaunch" -Distro "Ubuntu" > "%LOG%" 2>&1
+set "EC=%ERRORLEVEL%"
+copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul 2>&1
+exit /b %EC%
+"@
+  $launchNormalized = ($launchCmdBody -replace "`r`n", "`n") -replace "`r", "`n"
+  if (-not $launchNormalized.EndsWith("`n")) { $launchNormalized = $launchNormalized + "`n" }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($launchCmdPath, $launchNormalized, $utf8NoBom)
+  if (-not (Test-Path -LiteralPath $launchVbsPath)) {
+    $launchVbsBody = @"
+Set sh = CreateObject("Wscript.Shell")
+sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFolderName(WScript.ScriptFullName) & "\rick-gates-ref-poll-launch.cmd""", 0, False
+"@
+    $vbsNorm = ($launchVbsBody -replace "`r`n", "`n") -replace "`r", "`n"
+    if (-not $vbsNorm.EndsWith("`n")) { $vbsNorm = $vbsNorm + "`n" }
+    [System.IO.File]::WriteAllText($launchVbsPath, $vbsNorm, $utf8NoBom)
+  }
+  Write-Host "    HERMES_GATES_REF_POLL_LAUNCHER_REFRESHED = YES"
+  Write-Host ("    launchCmdPath = " + $launchCmdPath)
+
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
   # Do not silently skip. Do not advertise install before existence check passes.

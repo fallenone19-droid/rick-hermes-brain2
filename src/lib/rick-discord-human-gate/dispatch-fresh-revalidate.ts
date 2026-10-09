@@ -104,7 +104,20 @@ function runGit(
 function recomputeDiffSha(repoDir: string, base: string, head: string): string {
   const diff = execFileSync(
     "git",
-    ["diff", "--binary", "--full-index", `${base}..${head}`],
+    [
+      "-c",
+      "diff.renames=true",
+      "-c",
+      "diff.noprefix=false",
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "core.eol=lf",
+      "diff",
+      "--binary",
+      "--full-index",
+      `${base}..${head}`,
+    ],
     { cwd: repoDir, maxBuffer: 64 * 1024 * 1024 },
   );
   return createHash("sha256").update(diff).digest("hex");

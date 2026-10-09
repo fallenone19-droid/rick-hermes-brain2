@@ -239,6 +239,8 @@ async function main(): Promise<void> {
     recomputeSrc,
     /diff[\s\S]*?--binary[\s\S]*?--full-index[\s\S]*?\$\{opts\.baseCommit\}\.\.\$\{opts\.remoteHead\}/,
   );
+  assert.match(recomputeSrc, /diff\.renames=true/);
+  assert.match(recomputeSrc, /diff\.noprefix=false/);
   assert.equal(
     recomputeCompleteDiffSha256({
       repoDir: process.cwd(),

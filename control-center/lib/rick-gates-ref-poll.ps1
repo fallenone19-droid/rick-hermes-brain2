@@ -13,18 +13,31 @@
   `wsl.exe -d <Distro> -e bash <file>` — never pass a multi-line here-string to
   `bash -lc` (PS 5.1 strips embedded double quotes → false PASS).
 
+  Scheduled launcher writes stdout/stderr to
+  %LOCALAPPDATA%\hermes\rick-gates-ref-poll-logs\ (rolling + LATEST.log).
+
+  Auto-dispatch tool lookup prefers Hermes scripts (sync installs deps there),
+  then Desktop Windows runtime scripts.
+
 .PARAMETER InstallSchedule
   Create/update Windows schtasks: /SC MINUTE /MO 5 for this script (hidden).
+  Also copies poll + auto-dispatch + live-dispatch + planner-wsl into
+  HermesHome\scripts so the scheduled launcher is self-contained.
 
 .PARAMETER SkipAutoDispatch
   Run poll only; do not invoke rick-discord-auto-dispatch-gates.ps1 even when
   AUTO_DISPATCH_NEEDED=YES (wake-once uses this before its own dispatch).
+
+.PARAMETER WindowsRuntime
+  Desktop sync folder (scripts\). Default: RICK_WINDOWS_RUNTIME or
+  C:\Users\falle\OneDrive\Desktop\rick-hermes-brain.
 #>
 param(
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
   [string]$CanonicalLinuxRepo = "/home/omni/rick-hermes-brain2",
   [string]$WakeWorktree = "",
   [string]$Distro = "Ubuntu",
+  [string]$WindowsRuntime = "",
   [switch]$InstallSchedule,
   [switch]$SkipAutoDispatch
 )
@@ -42,6 +55,16 @@ $scriptSelf = $MyInvocation.MyCommand.Path
 if (-not $scriptSelf) {
   $scriptSelf = Join-Path $PSScriptRoot "rick-gates-ref-poll.ps1"
 }
+
+if (-not $WindowsRuntime) {
+  if ($env:RICK_WINDOWS_RUNTIME) {
+    $WindowsRuntime = $env:RICK_WINDOWS_RUNTIME
+  } else {
+    $WindowsRuntime = "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+  }
+}
+$desktopScripts = Join-Path $WindowsRuntime "scripts"
+Write-Output ("WINDOWS_RUNTIME=" + $WindowsRuntime)
 
 function Write-Utf8NoBomLfFile {
   param([string]$Path, [string]$Content)
@@ -117,26 +140,86 @@ function Invoke-WslBashFile {
   return @{ ExitCode = [int]$ec; Text = $text; Label = $Label }
 }
 
+function Install-RickGatesPollHermesScripts {
+  param(
+    [string]$HermesScriptsDir,
+    [string]$DesktopScriptsDir,
+    [string]$SelfPath
+  )
+  # Scheduled launcher runs from HermesHome\scripts — sync + InstallSchedule must
+  # place every tool the poll invokes there (not only rick-gates-ref-poll.ps1).
+  $needed = @(
+    "rick-gates-ref-poll.ps1",
+    "rick-discord-auto-dispatch-gates.ps1",
+    "rick-discord-auto-dispatch-planner-wsl.sh",
+    "rick-discord-human-gate-live-dispatch.ps1"
+  )
+  $installed = @()
+  $missing = @()
+  foreach ($name in $needed) {
+    $dest = Join-Path $HermesScriptsDir $name
+    $srcCandidates = @(
+      (Join-Path $DesktopScriptsDir $name),
+      (Join-Path $PSScriptRoot $name),
+      (Join-Path (Split-Path -Parent $PSScriptRoot) ("scripts\" + $name))
+    )
+    if ($name -eq "rick-gates-ref-poll.ps1" -and $SelfPath) {
+      $srcCandidates = @($SelfPath) + $srcCandidates
+    }
+    $src = $null
+    foreach ($c in $srcCandidates) {
+      if ($c -and (Test-Path -LiteralPath $c)) { $src = $c; break }
+    }
+    if (-not $src) {
+      $missing += $name
+      Write-Output ("HERMES_SCRIPTS_INSTALL_MISSING=" + $name)
+      continue
+    }
+    if ($src -ne $dest) {
+      Copy-Item -LiteralPath $src -Destination $dest -Force
+    }
+    $installed += $name
+    Write-Output ("HERMES_SCRIPTS_INSTALLED=" + $name + " src=" + $src)
+  }
+  return @{ Installed = $installed; Missing = $missing }
+}
+
 if ($InstallSchedule) {
   # schtasks /TR max 261 chars — never put the full powershell -File line in /TR.
   # Tiny launcher in HermesHome; TR points at wscript/cmd only.
   New-Item -ItemType Directory -Force -Path $HermesHome | Out-Null
   $scriptsDir = Join-Path $HermesHome "scripts"
   New-Item -ItemType Directory -Force -Path $scriptsDir | Out-Null
-  # Ensure poll script is present under Hermes scripts (sync-hermes also copies it).
-  if ($scriptSelf -and (Test-Path -LiteralPath $scriptSelf)) {
-    $destPoll = Join-Path $scriptsDir "rick-gates-ref-poll.ps1"
-    if ($scriptSelf -ne $destPoll) {
-      Copy-Item -LiteralPath $scriptSelf -Destination $destPoll -Force
-    }
+  $logDir = Join-Path $HermesHome "rick-gates-ref-poll-logs"
+  New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+  Write-Output ("RICK_GATES_REF_POLL_LOG_DIR=" + $logDir)
+
+  $pack = Install-RickGatesPollHermesScripts `
+    -HermesScriptsDir $scriptsDir `
+    -DesktopScriptsDir $desktopScripts `
+    -SelfPath $scriptSelf
+  if ($pack.Missing.Count -gt 0) {
+    Write-Output ("HERMES_SCRIPTS_PACKAGING_INCOMPLETE=" + ($pack.Missing -join ","))
+    Write-Output "HINT=Run sync-hermes.ps1 so Desktop scripts contain auto-dispatch + live-dispatch, then -InstallSchedule again"
+  } else {
+    Write-Output "HERMES_SCRIPTS_PACKAGING=COMPLETE"
   }
+
   $cmdPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.cmd"
   $vbsPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.vbs"
+  # Rolling log: each scheduled run → poll-<stamp>.log + LATEST.log under hermes\rick-gates-ref-poll-logs.
   $cmdBody = @"
 @echo off
 set "HERMES=%~dp0"
 set "HERMES=%HERMES:~0,-1%"
-powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -CanonicalLinuxRepo "$CanonicalLinuxRepo" -Distro "$Distro"
+set "LOGDIR=%HERMES%\rick-gates-ref-poll-logs"
+if not exist "%LOGDIR%" mkdir "%LOGDIR%"
+for /f %%I in ('powershell.exe -NoProfile -Command "Get-Date -Format yyyyMMddHHmmss"') do set "STAMP=%%I"
+set "LOG=%LOGDIR%\poll-%STAMP%.log"
+powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-gates-ref-poll.ps1" -HermesHome "%HERMES%" -WindowsRuntime "$WindowsRuntime" -CanonicalLinuxRepo "$CanonicalLinuxRepo" -Distro "$Distro" > "%LOG%" 2>&1
+set "EC=%ERRORLEVEL%"
+copy /Y "%LOG%" "%LOGDIR%\LATEST.log" >nul 2>&1
+exit /b %EC%
 "@
   Write-Utf8NoBomLfFile -Path $cmdPath -Content $cmdBody
   # VBS: window style 0 = fully hidden (no cmd flash).
@@ -150,6 +233,8 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   Write-Output ("SCHTASKS_TR=" + $tr)
   Write-Output ("SCHTASKS_LAUNCHER_CMD=" + $cmdPath)
   Write-Output ("SCHTASKS_LAUNCHER_VBS=" + $vbsPath)
+  Write-Output "SCHTASKS_LOG_REDIRECT=YES"
+  Write-Output "RICK_GATES_REF_POLL_LOGS=rick-gates-ref-poll-logs"
   if ($tr.Length -gt 261) {
     Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
     Write-Output "BLOCKER=SCHTASKS_TR_TOO_LONG"
@@ -178,6 +263,15 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   }
   Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=YES"
   exit 0
+}
+
+# Best-effort: keep Hermes scripts pack current when Desktop has newer tools.
+try {
+  $hs = Join-Path $HermesHome "scripts"
+  New-Item -ItemType Directory -Force -Path $hs | Out-Null
+  [void](Install-RickGatesPollHermesScripts -HermesScriptsDir $hs -DesktopScriptsDir $desktopScripts -SelfPath $scriptSelf)
+} catch {
+  Write-Output ("HERMES_SCRIPTS_REFRESH=WARN " + $_.Exception.Message)
 }
 
 $wslHermes = Convert-WinPathToWsl -WinPath $HermesHome -DistroName $Distro
@@ -299,8 +393,10 @@ if (-not $needDispatch) {
   exit 0
 }
 
+# Prefer Hermes scripts (scheduled path), then Desktop runtime, then PSScriptRoot.
 $adToolCandidates = @(
   (Join-Path $HermesHome "scripts\rick-discord-auto-dispatch-gates.ps1"),
+  (Join-Path $desktopScripts "rick-discord-auto-dispatch-gates.ps1"),
   (Join-Path $PSScriptRoot "rick-discord-auto-dispatch-gates.ps1"),
   (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-discord-auto-dispatch-gates.ps1")
 )
@@ -311,6 +407,7 @@ foreach ($c in $adToolCandidates) {
 if (-not $adTool) {
   Write-Output "AUTO_DISPATCH=FAIL"
   Write-Output "BLOCKER=AUTO_DISPATCH_TOOL_MISSING"
+  Write-Output ("HINT=expected rick-discord-auto-dispatch-gates.ps1 under HermesHome\scripts or " + $desktopScripts)
   Write-Output "RICK_GATES_REF_POLL=FAIL"
   exit 2
 }

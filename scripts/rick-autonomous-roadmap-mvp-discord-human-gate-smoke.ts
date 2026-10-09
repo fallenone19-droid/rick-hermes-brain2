@@ -387,6 +387,8 @@ async function main(): Promise<void> {
     outDir: out,
     expectedRemoteHead: tip,
     tipRefForAfterCheck: tip,
+    // Smoke may run with unrelated untracked files; COMPLETE is from objects only.
+    allowDirtyWorktree: true,
   });
   assert.equal(verifyCompleteB64(art.b64Path, art.completeDiffSha256).ok, true);
   assert.equal(art.noCommitsAfterArtifact, true);
@@ -401,6 +403,7 @@ async function main(): Promise<void> {
         headCommit: tip,
         outDir: out,
         expectedRemoteHead: HEAD,
+        allowDirtyWorktree: true,
       }),
     /REMOTE_HEAD_MISMATCH/,
   );
@@ -423,6 +426,7 @@ async function main(): Promise<void> {
           outDir: out,
           expectedRemoteHead: tip,
           tipRefForAfterCheck: aheadTip,
+          allowDirtyWorktree: true,
         }),
       /COMMITS_AFTER_ARTIFACT/,
     );

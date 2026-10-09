@@ -157,6 +157,8 @@ function main(): void {
   const sync = fs.readFileSync("scripts/sync-hermes.ps1", "utf8");
   assert.match(sync, /rick-gates-ref-poll\.ps1/);
   assert.match(sync, /rick-discord-auto-dispatch-planner-wsl\.sh/);
+  assert.match(sync, /HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED/);
+  assert.match(sync, /RICK_GATES_REF_POLL_LOGS_DIR/);
   const pollPs1 = fs.readFileSync("scripts/rick-gates-ref-poll.ps1", "utf8");
   assert.match(pollPs1, /MINUTE/);
   assert.match(pollPs1, /MO 5/);
@@ -169,6 +171,8 @@ function main(): void {
   assert.match(pollPs1, /POLL_WSL_NONZERO/);
   assert.match(pollPs1, /rick-gates-ref-poll-launch\.vbs/);
   assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
+  assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
+  assert.match(pollPs1, /rick-gates-ref-poll-logs/);
   const plannerWsl = fs.readFileSync(
     "scripts/rick-discord-auto-dispatch-planner-wsl.sh",
     "utf8",
