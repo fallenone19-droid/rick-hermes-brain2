@@ -168,7 +168,85 @@ export function loadFacSnapshot() {
       parked,
       waiting_foreground: waitingFg,
     },
-    workers: { jobs: jobs.slice(0, 50) },
+    workers: {
+      jobs: jobs.slice(0, 50),
+      provider_order: String(
+        process.env.RICK_CODING_WORKER_PROVIDER_ORDER ||
+          "cursor-cloud,claude-code,ollama-cloud",
+      )
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      run_counter: (() => {
+        try {
+          const counterPath = primary
+            ? path.join(
+                path.dirname(primary.jobs),
+                "..",
+                "rick-worker-run-log",
+                "RUN_COUNTER.json",
+              )
+            : path.join(
+                REPO,
+                ".hermes",
+                "development",
+                "worker-run-log",
+                "RUN_COUNTER.json",
+              );
+          // Hermes jobs dir is rick-worker-jobs; sibling is rick-worker-run-log
+          const hermesHome = primary?.hermesHome || resolveHermesHome();
+          const cands = [];
+          if (hermesHome) {
+            cands.push(
+              path.join(hermesHome, "rick-worker-run-log", "RUN_COUNTER.json"),
+            );
+          }
+          cands.push(
+            path.join(
+              REPO,
+              ".hermes",
+              "development",
+              "worker-run-log",
+              "RUN_COUNTER.json",
+            ),
+          );
+          for (const c of cands) {
+            const j = readJson(c, null);
+            if (j && typeof j.total_runs === "number") return j.total_runs;
+          }
+          void counterPath;
+          return 0;
+        } catch {
+          return 0;
+        }
+      })(),
+      run_log: (() => {
+        try {
+          const hermesHome = primary?.hermesHome || resolveHermesHome();
+          const dirs = [];
+          if (hermesHome) {
+            dirs.push(path.join(hermesHome, "rick-worker-run-log"));
+          }
+          dirs.push(
+            path.join(REPO, ".hermes", "development", "worker-run-log"),
+          );
+          for (const d of dirs) {
+            const rows = listJsonDir(d, "wrl_");
+            if (rows.length) {
+              return rows
+                .sort(
+                  (a, b) =>
+                    Number(b.run_number || 0) - Number(a.run_number || 0),
+                )
+                .slice(0, 40);
+            }
+          }
+          return [];
+        } catch {
+          return [];
+        }
+      })(),
+    },
     permanent_ai_team: {
       count: agents.length || 32,
       orchestrator: orch,

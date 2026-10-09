@@ -34,6 +34,7 @@ export type RestartReconcileResult = {
     | "HOLD_STALE"
     | "DO_NOT_RETRY_BLINDLY"
     | "MARK_STALE_HEAD_LANDED"
+    /** @deprecated Prefer DO_NOT_RETRY_BLINDLY — MERGE_FAILED must not STALE. */
     | "MARK_STALE_MERGE_FAILED"
     | "MISSING_GATE";
   do_not_retry_blindly: boolean;

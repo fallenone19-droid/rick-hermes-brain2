@@ -230,6 +230,7 @@
     "smoke:desktop-not-git-repo-guard": "npx tsx scripts/rick-desktop-not-git-repo-guard-smoke.ts",
     "smoke:discord-human-gate-runtime-reconcile": "npx tsx scripts/rick-discord-human-gate-runtime-reconcile-smoke.ts",
     "smoke:worker-orchestrator-fac": "npx tsx scripts/rick-worker-orchestrator-fac-smoke.ts",
+    "smoke:coding-worker-fallback": "npx tsx scripts/rick-coding-worker-fallback-smoke.ts",
     "smoke:real-worker-abc-acceptance": "npx tsx scripts/rick-real-worker-abc-acceptance-smoke.ts",
     "smoke:fac-whole-system-repair": "npx tsx scripts/rick-fac-whole-system-repair-smoke.ts",
     "smoke:roadmap-transition-discord-gate": "npx tsx scripts/rick-roadmap-transition-discord-gate-smoke.ts",

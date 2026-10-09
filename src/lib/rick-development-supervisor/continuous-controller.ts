@@ -395,27 +395,24 @@ export async function tickHumanGateParkContinue(opts: {
     await saveControllerState(state);
   }
 
-  // FAC liveness: after park/continue scheduling, advance generic worker orchestrator
-  // when durable roadmap tasks exist. Never bypasses human-gate authority.
-  if (
-    tick.next_action === "SELECT_ELIGIBLE" ||
-    tick.next_action === "ENTER_APPROVED_RESUME" ||
-    tick.next_action === "CONTINUE_ACTIVE"
-  ) {
-    try {
-      const { tickWorkerOrchestratorScheduler } = await import(
-        "@/lib/rick-worker-orchestrator/scheduler"
-      );
-      await tickWorkerOrchestratorScheduler({});
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      state.interruption = {
-        kind: "WORKER_ORCHESTRATOR_TICK_ERROR",
-        detail: msg.slice(0, 300),
-        at: new Date().toISOString(),
-      };
-      await saveControllerState(state);
-    }
+  // FAC liveness: ALWAYS reconcile + tick worker orchestrator after park/continue.
+  // Previously only SELECT_ELIGIBLE / ENTER_APPROVED_RESUME / CONTINUE_ACTIVE ran
+  // the tick — so a finished local-process job stayed RUNNING until a lucky wake
+  // (WORKER_FINISHED never fired/logged; next task waited on manual wake).
+  // Never bypasses human-gate authority; reconcile is fail-closed / non-authoritative.
+  try {
+    const { tickWorkerOrchestratorScheduler } = await import(
+      "@/lib/rick-worker-orchestrator/scheduler"
+    );
+    await tickWorkerOrchestratorScheduler({});
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    state.interruption = {
+      kind: "WORKER_ORCHESTRATOR_TICK_ERROR",
+      detail: msg.slice(0, 300),
+      at: new Date().toISOString(),
+    };
+    await saveControllerState(state);
   }
 
   return tick;

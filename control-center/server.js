@@ -633,12 +633,28 @@ function facWorkersPage(req, res) {
         `<tr><td>${escapeHtml(j.worker_job_id)}</td><td>${escapeHtml(j.worker_adapter)}</td><td>${escapeHtml(j.worker_agent_id || "—")}</td><td>${escapeHtml(j.provider_run_id || "—")}</td><td>${escapeHtml(j.state)}</td><td>${escapeHtml(String(j.attempt ?? ""))}</td></tr>`,
     )
     .join("");
+  const runRows = (fac.workers.run_log || [])
+    .map(
+      (r) =>
+        `<tr><td>${escapeHtml(String(r.run_number ?? ""))}</td><td>${escapeHtml(r.task_id || "—")}</td><td>${escapeHtml(r.provider || r.adapter_id || "—")}</td><td>${escapeHtml(r.duration_ms != null ? `${r.duration_ms}ms` : "—")}</td><td>${escapeHtml(r.outcome || "—")}</td><td>${escapeHtml(r.fallback_reason || "—")}</td></tr>`,
+    )
+    .join("");
+  const order = (fac.workers.provider_order || []).join(" → ") || "cursor-cloud → claude-code → ollama-cloud";
   page(
     req,
     res,
     "Workers",
     `<h1>Workers</h1>
-     <p class="lede">Generic worker jobs. Cursor is one replaceable adapter.</p>
+     <p class="lede">Coding workers: Cursor → Claude Code → Ollama. Cursor is one replaceable adapter. Merge only via Discord gate.</p>
+     ${kvTable([
+       ["Provider order", order],
+       ["Rick run counter", String(fac.workers.run_counter ?? 0)],
+       ["Jobs (durable)", String((fac.workers.jobs || []).length)],
+     ])}
+     <h2>Run log</h2>
+     <table class="table"><thead><tr><th>#</th><th>Task</th><th>Provider</th><th>Duration</th><th>Outcome</th><th>Fallback</th></tr></thead>
+     <tbody>${runRows || `<tr><td colspan="6">${emptyState("No coding-worker runs logged yet.")}</td></tr>`}</tbody></table>
+     <h2>Worker jobs</h2>
      <table class="table"><thead><tr><th>Job</th><th>Adapter</th><th>Agent</th><th>Run</th><th>State</th><th>Attempt</th></tr></thead>
      <tbody>${rows || `<tr><td colspan="6">${emptyState("No worker jobs yet.")}</td></tr>`}</tbody></table>
      <p class="note"><a href="/permanent-ai-team">Permanent AI Team</a></p>`,

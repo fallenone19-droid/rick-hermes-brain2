@@ -10,7 +10,10 @@ import { AUTO_REPAIR_MAX_CYCLES } from "./types";
 import type { NormalizedWorkerResult, ObserveResult } from "./types";
 import { WORKER_ORCHESTRATOR_WALLS } from "./walls";
 
-/** Notification-only wake so a later park-continue can select next READY work. */
+/**
+ * Notification-only wake + best-effort wake-once launch.
+ * Without the launch, finished jobs sit until a manual wake (PR442 gap).
+ */
 async function enqueueWorkerFinishedWake(taskId: string): Promise<void> {
   try {
     const { enqueueControllerWake } = await import(
@@ -23,6 +26,27 @@ async function enqueueWorkerFinishedWake(taskId: string): Promise<void> {
     });
   } catch {
     /* non-fatal — durable WORKER_RUN_FINISHED event already recorded */
+  }
+  try {
+    const { triggerControllerWakeOnce } = await import("./trigger-wake-once");
+    await triggerControllerWakeOnce({
+      wake_reason: "WORKER_FINISHED",
+      task_id: taskId,
+    });
+  } catch {
+    /* non-fatal — inbox event remains for next wake */
+  }
+}
+
+async function notifyApprovalsChannel(text: string): Promise<void> {
+  try {
+    const { createDiscordNotifier } = await import(
+      "@/lib/rick-dev-orchestrator/discord-notifier"
+    );
+    const n = createDiscordNotifier();
+    await n.send(text.slice(0, 1800));
+  } catch {
+    /* non-fatal */
   }
 }
 
@@ -211,6 +235,11 @@ export async function ingestWorkerObservation(opts: {
     detail: "repair cycles exhausted — ESCALATED (unrelated work continues)",
     payload: { succeeded: false, escalated: true },
   });
+  await enqueueWorkerFinishedWake(task.task_id);
+  await notifyApprovalsChannel(
+    `[Rick] CIRCUIT_BREAKER task=${task.task_id} ESCALATED after ${cycles} failures ` +
+      `(provider=${job.worker_provider}). Unrelated work continues. Check /workers.`,
+  );
   return {
     ok: true,
     normalized,

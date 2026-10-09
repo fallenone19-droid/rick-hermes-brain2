@@ -21,6 +21,11 @@ export const WORKER_ORCHESTRATOR_WALLS = {
   WORKER_RESULT_IS_NOT_AUTHORITY: "YES" as const,
   DISCORD_IS_TRANSPORT_NOT_AUTHORITY: "YES" as const,
   LIVENESS_INVARIANT_ENFORCED: "YES" as const,
+  /** Fallback only on quota/auth/launch failure — never on normal code/test fail. */
+  CODING_PROVIDER_FALLBACK_ON_INFRA_ONLY: "YES" as const,
+  /** Cursor $60+$20 usage hard cap; Claude Pro + Ollama $20 flat; OpenAI Supervisor 1/PR. */
+  SPEND_WITHIN_STATED_PLANS_ONLY: "YES" as const,
+  MERGE_ONLY_VIA_DISCORD_HUMAN_GATE: "YES" as const,
 };
 
 export function assertNoSecretLeak(text: string): string {

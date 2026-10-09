@@ -93,6 +93,16 @@ control-deck/.env
 control-deck/**/*.db
 control-deck/**/*.db-*
 .hermes/development/reviews/
+# Worker orchestrator / wake runtime (local smoke residue — not source)
+.hermes/development/ROADMAP_TASKS.json
+.hermes/development/controller-wake-inbox/
+.hermes/development/controller-wake-launches/
+.hermes/development/controller-wake-processed/
+.hermes/development/scheduler-events/
+.hermes/development/worker-jobs/
+.hermes/development/worker-launch-records/
+.hermes/development/worker-results/
+.hermes/development/worker-run-log/
 
 # Rick Windows Desktop App Stage 1 — build artifacts / private Node tarball
 desktop/rick-control-center/node_modules/

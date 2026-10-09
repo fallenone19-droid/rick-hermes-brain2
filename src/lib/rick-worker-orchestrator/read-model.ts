@@ -9,6 +9,8 @@ import { listWorkerAdapters } from "./worker-adapter";
 import { buildPermanentAiTeam, getOrchestratorAi } from "./permanent-ai-team";
 import { WORKER_ORCHESTRATOR_WALLS } from "./walls";
 import { ensureDefaultAdapters } from "./scheduler";
+import { getWorkerRunCounter, listWorkerRunLogs } from "./run-log";
+import { resolveCodingProviderOrder } from "./provider-chain";
 
 export async function buildFacReadModel() {
   ensureDefaultAdapters();
@@ -29,6 +31,8 @@ export async function buildFacReadModel() {
 
   const readyCount = ledger.tasks.filter((t) => t.state === "READY").length;
   const pendingGateCount = waiting.length + parked.length;
+  const runLogs = await listWorkerRunLogs(40);
+  const runCounter = await getWorkerRunCounter();
   return {
     schemaVersion: 1,
     kind: "fac_read_model_v1",
@@ -83,6 +87,9 @@ export async function buildFacReadModel() {
         id: a.id,
         provider: a.provider,
       })),
+      provider_order: resolveCodingProviderOrder(),
+      run_counter: runCounter.total_runs,
+      run_log: runLogs,
       jobs: jobs.slice(0, 40),
     },
     permanent_ai_team: {
