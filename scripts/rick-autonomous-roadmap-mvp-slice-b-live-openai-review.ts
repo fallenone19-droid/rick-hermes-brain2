@@ -56,6 +56,7 @@ async function main() {
     expectedRemoteHead: head,
     tipRefForAfterCheck: head,
     basename: "COMPLETE",
+    allowDirtyWorktree: true,
   });
 
   const changedFiles = execFileSync(

@@ -14,7 +14,10 @@ import {
   saveSupervisorReviewRecord,
   type SupervisorReviewResult,
 } from "@/lib/rick-development-supervisor";
-import { generateCompleteArtifact } from "@/lib/rick-complete-artifact";
+import {
+  generateCompleteArtifactClean,
+  type CompleteArtifactResult,
+} from "@/lib/rick-complete-artifact";
 import {
   normalizeSupervisorVerdict,
   toExternalVerdictLabel,
@@ -79,7 +82,7 @@ export type CompleteAutoSubmitInput = {
 };
 
 export type CompleteAutoSubmitResult = {
-  artifact: ReturnType<typeof generateCompleteArtifact>;
+  artifact: CompleteArtifactResult;
   review: SupervisorReviewResult;
   external_verdict: string;
   normalized_verdict: string | null;
@@ -190,7 +193,8 @@ export async function freezeAndSubmitComplete(
     );
   }
 
-  const artifact = generateCompleteArtifact({
+  // Detached worktree when porcelain dirty — COMPLETE from committed objects only.
+  const artifact = generateCompleteArtifactClean({
     repoDir: input.repoDir,
     baseCommit: authBaseSha,
     headCommit: input.headCommit,

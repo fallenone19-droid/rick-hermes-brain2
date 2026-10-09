@@ -481,6 +481,14 @@ export function recomputeCompleteDiffSha256(opts: {
     const diff = execFileSync(
       "git",
       [
+        "-c",
+        "diff.renames=true",
+        "-c",
+        "diff.noprefix=false",
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "core.eol=lf",
         "diff",
         "--binary",
         "--full-index",
