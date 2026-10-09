@@ -36,6 +36,7 @@ import {
   advanceTaskCommand,
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
+import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { writeAudit } from "./lib/audit.js";
@@ -3038,6 +3039,20 @@ const server = http.createServer(async (req, res) => {
       });
       approvalsPage(req, res, `STALE/CONFLICT: ${msg}`);
     }
+    return;
+  }
+  if (p === "/approvals/discord-gate" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = decideDiscordGate({
+      gateId: body.gate_id,
+      decision: body.decision,
+      actor: "michael",
+    });
+    const flash = result.ok
+      ? `${result.status} recorded on ${result.gateId}. Rick merges from that gate. This page did not merge.`
+      : `Refused: ${result.reason}`;
+    approvalsPage(req, res, flash);
     return;
   }
   if (p === "/approvals/approve" && method === "POST") {

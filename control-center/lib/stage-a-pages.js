@@ -1074,6 +1074,24 @@ export function approvalsInboxPageHtml(opts = {}) {
                  </form>`
         : "";
       actionHtml = `<div class="btn-row">${approve}${deny}</div>`;
+    } else if (i.discordGate && (i.actions?.approve || i.actions?.deny) && !i.stale) {
+      const approve = i.actions?.approve
+        ? `<form method="post" action="/approvals/discord-gate" class="inline" data-approval-action="approve">
+                   <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+                   <input type="hidden" name="gate_id" value="${escapeHtml(i.id)}"/>
+                   <input type="hidden" name="decision" value="APPROVE"/>
+                   <button class="primary" type="submit">Approve</button>
+                 </form>`
+        : "";
+      const deny = i.actions?.deny
+        ? `<form method="post" action="/approvals/discord-gate" class="inline" data-approval-action="deny">
+                   <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+                   <input type="hidden" name="gate_id" value="${escapeHtml(i.id)}"/>
+                   <input type="hidden" name="decision" value="DENY"/>
+                   <button type="submit">Deny</button>
+                 </form>`
+        : "";
+      actionHtml = `<div class="btn-row">${approve}${deny}</div>`;
     } else if (i.actions?.approve && i.raw && !i.malformed) {
       actionHtml = `<form method="post" action="/approvals/approve" class="inline" data-approval-action="approve">
                    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>

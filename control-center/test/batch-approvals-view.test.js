@@ -45,6 +45,8 @@ function setup() {
   DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cc-batch-appr-"));
   process.env.CONTROL_CENTER_DATA_DIR = DATA_DIR;
   process.env.RICK_ROOT = DATA_DIR;
+  process.env.RICK_DISCORD_GATE_INBOX_DIR = path.join(DATA_DIR, "gates");
+  fs.mkdirSync(process.env.RICK_DISCORD_GATE_INBOX_DIR, { recursive: true });
   closeDb();
   runMigrations();
 }
@@ -55,6 +57,7 @@ function teardown() {
   DATA_DIR = null;
   delete process.env.CONTROL_CENTER_DATA_DIR;
   delete process.env.RICK_ROOT;
+  delete process.env.RICK_DISCORD_GATE_INBOX_DIR;
 }
 
 function makePending(partial = {}) {

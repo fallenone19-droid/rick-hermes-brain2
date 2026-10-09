@@ -1,0 +1,189 @@
+/**
+ * Command Center view of the Discord human-gate files.
+ * Same store the poll reads. Decisions update that file. They do not merge.
+ */
+import { randomBytes } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+export const VERIFIED_APPROVALS_CHANNEL_ID = "1555002829209600060";
+export const PRODUCTION_MERGE_SCOPE = "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD";
+
+const PLAIN = {
+  PENDING: "Waiting for your Approve.",
+  APPROVED: "You approved this. Rick has not merged it yet.",
+  CONSUMED: "Landed.",
+  DENIED: "Denied.",
+  STALE: "Stale. This gate cannot be approved.",
+  CANCELLED: "Cancelled.",
+};
+
+export function plainEnglishGateStatus(status, staleReason) {
+  const key = String(status || "UNKNOWN").toUpperCase();
+  const base = PLAIN[key] || `Status ${key}.`;
+  if (key === "STALE" && staleReason) {
+    return `${base} ${staleReason}`;
+  }
+  return base;
+}
+
+export function discordGateDirs(env = process.env) {
+  const dirs = [];
+  if (env.RICK_DISCORD_GATE_INBOX_DIR) {
+    dirs.push(env.RICK_DISCORD_GATE_INBOX_DIR);
+  } else if (env.RICK_DISCORD_HUMAN_GATE_DIR) {
+    dirs.push(env.RICK_DISCORD_HUMAN_GATE_DIR);
+  } else {
+    const base = env.LOCALAPPDATA || "/mnt/c/Users/falle/AppData/Local";
+    dirs.push(path.join(base, "hermes", "rick-discord-human-gates"));
+  }
+  return dirs.filter((d) => d && existsSync(d));
+}
+
+function readGateFile(file) {
+  try {
+    const raw = readFileSync(file, "utf8").replace(/^\uFEFF/, "");
+    const gate = JSON.parse(raw);
+    if (!gate || typeof gate !== "object") return null;
+    if (!/^dhg_[a-f0-9]+$/.test(String(gate.gate_id || ""))) return null;
+    return { gate, file };
+  } catch {
+    return null;
+  }
+}
+
+export function listDiscordGateRecords(env = process.env) {
+  const records = [];
+  for (const dir of discordGateDirs(env)) {
+    let names = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      const row = readGateFile(path.join(dir, name));
+      if (row) records.push(row);
+    }
+  }
+  records.sort((a, b) =>
+    String(b.gate.created_at || "").localeCompare(String(a.gate.created_at || "")),
+  );
+  return records;
+}
+
+export function discordGateToAttentionItem(gate) {
+  const status = String(gate.status || "UNKNOWN").toUpperCase();
+  const channelOk =
+    gate.human_gate_channel_id === VERIFIED_APPROVALS_CHANNEL_ID &&
+    gate.human_gate_channel_verified === true;
+  const scopeOk = gate.scope === PRODUCTION_MERGE_SCOPE;
+  const pending = status === "PENDING";
+  const actionable = pending && channelOk && scopeOk;
+  const reason = plainEnglishGateStatus(status, gate.stale_reason);
+  const why = !channelOk
+    ? "Channel is not the verified #ricks-approvals channel."
+    : !scopeOk
+      ? "Scope is not the production merge scope."
+      : reason;
+  return {
+    id: gate.gate_id,
+    what: `PR ${gate.pr_number || "?"} merge`,
+    why,
+    whatRickWants: actionable ? "Your Approve or Deny on this exact pull request." : reason,
+    requestedBy: "discord-human-gate",
+    project: gate.stage_id || null,
+    task: gate.task_id || null,
+    actionType: "DISCORD_HUMAN_GATE",
+    authorityClass: "HUMAN_GATE",
+    risk: "One pull request at the bound head. No other action.",
+    willHappen: actionable
+      ? "Approve records the decision on this gate file. Rick merges only that pull request."
+      : reason,
+    willNotHappen: "No spend, no second pull request, no merge from this page.",
+    boundTo: gate.bound_head || null,
+    boundTarget: gate.gate_id,
+    costsMoney: false,
+    publishes: false,
+    changesSecurity: false,
+    reversible: false,
+    createdAt: gate.created_at || null,
+    status,
+    blocker: actionable ? null : gate.stale_reason || (channelOk ? null : "CHANNEL_MISMATCH"),
+    stale: status === "STALE" || status === "EXPIRED",
+    actionable,
+    discordGate: true,
+    plainEnglish: reason,
+    actions: {
+      approve: actionable,
+      deny: actionable || (status === "APPROVED" && channelOk && scopeOk),
+      reviewDetails: "/approvals",
+    },
+  };
+}
+
+export function listDiscordGateAttentionItems(env = process.env) {
+  return listDiscordGateRecords(env).map((row) => discordGateToAttentionItem(row.gate));
+}
+
+function writeGate(file, gate) {
+  const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(gate, null, 2)}\n`, "utf8");
+  renameSync(tmp, file);
+}
+
+/**
+ * Same status guards as applyDiscordDecision, plus the poll's channel and scope checks.
+ * Writes the gate file. Does not merge.
+ */
+export function decideDiscordGate({ gateId, decision, actor, env = process.env }) {
+  const id = String(gateId || "");
+  if (!/^dhg_[a-f0-9]+$/.test(id)) {
+    return { ok: false, reason: "GATE_ID_MALFORMED" };
+  }
+  const choice = String(decision || "").toUpperCase();
+  if (choice !== "APPROVE" && choice !== "DENY") {
+    return { ok: false, reason: "DECISION_INVALID" };
+  }
+  const row = listDiscordGateRecords(env).find((r) => r.gate.gate_id === id);
+  if (!row) return { ok: false, reason: "GATE_NOT_FOUND" };
+  const g = row.gate;
+  if (g.human_gate_channel_id !== VERIFIED_APPROVALS_CHANNEL_ID || g.human_gate_channel_verified !== true) {
+    return { ok: false, reason: "CHANNEL_MISMATCH" };
+  }
+  if (g.scope !== PRODUCTION_MERGE_SCOPE) {
+    return { ok: false, reason: "SCOPE_UNSUPPORTED" };
+  }
+  const status = String(g.status || "");
+  if (status === "CONSUMED") return { ok: false, reason: "GATE_ALREADY_CONSUMED" };
+  if (status === "STALE") return { ok: false, reason: "GATE_STALE" };
+  if (status === "CANCELLED") return { ok: false, reason: "GATE_CANCELLED" };
+  if (status === "DENIED") return { ok: false, reason: "GATE_DENIED" };
+  const now = new Date().toISOString();
+  if (choice === "DENY") {
+    if (status !== "PENDING" && status !== "APPROVED") {
+      return { ok: false, reason: `GATE_STATUS_${status}` };
+    }
+    g.status = "DENIED";
+    g.denied_at = now;
+    g.approved_by = actor || "michael";
+    g.approved_at = null;
+    writeGate(row.file, g);
+    return { ok: true, status: "DENIED", gateId: id };
+  }
+  if (status === "APPROVED") return { ok: true, status: "APPROVED", gateId: id };
+  if (status !== "PENDING") return { ok: false, reason: `GATE_STATUS_${status}` };
+  if (g.expires_at && g.expires_at < now) {
+    g.status = "STALE";
+    g.stale_at = now;
+    g.stale_reason = "GATE_EXPIRED";
+    writeGate(row.file, g);
+    return { ok: false, reason: "GATE_EXPIRED" };
+  }
+  g.status = "APPROVED";
+  g.approved_by = actor || "michael";
+  g.approved_at = now;
+  writeGate(row.file, g);
+  return { ok: true, status: "APPROVED", gateId: id };
+}
