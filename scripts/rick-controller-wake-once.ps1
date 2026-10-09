@@ -936,7 +936,15 @@ export RICK_SCHEDULER_EVENTS_DIR="$schedEventsWsl"
 export RICK_MERGE_RECEIPT_DIR="$mergeReceiptsWsl"
 export RICK_CANONICAL_COMMIT="`$ORIGIN_MAIN"
 export RICK_EXECUTE_APPROVED_MERGES=1
+export RICK_LAND_HOST=local
+export RICK_PC_ORIGIN_PR_MERGE=1
+export RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0
+export RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0
 export HOURLY_UNATTENDED_POLLING=OFF
+echo "RICK_LAND_HOST=local"
+echo "RICK_PC_ORIGIN_PR_MERGE=1"
+echo "RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0"
+echo "RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0"
 PATH="`$(dirname "`$NODE_BIN"):`$PATH"
 export PATH
 step ROADMAP_PIN_CHECK ENV_CHECK MISSING_ROADMAP_CONFIG
@@ -1112,7 +1120,7 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     try { $fs.Dispose() } catch { }
     $lockTaken = $false
   }
-  # Lock released — safe for auto-sync verify to spawn nested wake-once.
+  # Lock released - safe for auto-sync verify to spawn nested wake-once.
   if ($script:DrainAutoSyncAfterUnlock) {
     try {
       # Belt-and-suspenders: if another wake raced the lock, nested verify PASSes.

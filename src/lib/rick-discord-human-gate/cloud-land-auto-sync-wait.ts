@@ -90,8 +90,9 @@ function maxWaitMs(): number {
   return CLOUD_LAND_AUTO_SYNC_WAIT_MAX_MS_DEFAULT;
 }
 
+/** Opt-in only. Default land path is PC `origin pr merge` (WAIT unset/0). */
 function waitEnabled(): boolean {
-  return process.env.RICK_CLOUD_LAND_AUTO_SYNC_WAIT !== "0";
+  return process.env.RICK_CLOUD_LAND_AUTO_SYNC_WAIT === "1";
 }
 
 function sleepMs(ms: number): Promise<void> {
