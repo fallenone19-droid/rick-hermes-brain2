@@ -273,6 +273,7 @@ $archivePaths = @(
   "scripts/sync-hermes.ps1",
   "scripts/rick-canonical-sync.ps1",
   "scripts/start-control-center.ps1",
+  "scripts/rick-control-center-keepalive.ps1",
   "scripts/rick-status.ps1",
   "scripts/verify-ollama.ps1",
   "scripts/rick-hermes-enable-user-plugin.py",

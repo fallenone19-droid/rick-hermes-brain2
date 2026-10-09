@@ -2,38 +2,37 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T20:30:00Z
-CURRENT_STAGE=HERMES_POLL_SCRIPT_PACK
-BRANCH=cursor/hermes-poll-script-pack-693d
-PR=458
-HEAD=branch tip containing this handoff
+UPDATED_AT=2026-10-09T21:10:00Z
+CURRENT_STAGE=CC_SEND_KEEPALIVE
+BRANCH=cursor/cc-send-keepalive-693d
+PR=pending
+HEAD=this branch after commit
 BASE=main
-BASE_SHA=9d759b4b39cf19b4513dcb05c933124b6e2a824a
+BASE_SHA=ff233d60b4cf71ed622f4b9ac59a0ce513bb5b42
+PRIOR_LAND=PR 458 ff233d60
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
-LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 MERGE_AUTHORIZED=NO
 ```
 
 # Current Status
 
-PR457 landed. Gate `dhg_caf153f738b65168` is CONSUMED. Installed commit is `9d759b4b39cf19b4513dcb05c933124b6e2a824a`.
+STEP 0A chat Send. The Command Center Michael uses is the Electron app `Rick Control Center`. It starts WSL node in `/home/omni/rick-canonical-runtime/control-center` bound to `127.0.0.1:8788`. Windows reaches that through wslrelay. It is not the Desktop `control-center\server.js` and not a scheduled task. Closing the app stops the backend it launched.
 
-The post-approve auto-sync that was already loaded still failed `COMMIT_MISMATCH` (expected branch head `9d5c0ff2`, installed merge `9d759b4b`). That was the last bootstrap of the pre-457 code.
+Root cause: Send was not failing in the server. A live `hey rick` on the active thread `cc_thr_mv1f2nu2_735192394994` completed as `creq_repro_mv1g55lg` (`route_kind=llm`, `state=COMPLETED`, glm-5.3, credential PRESENT). The open Electron window still showed the unsent draft because that click never posted `/api/chat` (no UI request on 2026-10-09 before the in-process send). The window had been minimized, so the reply is in the database and shows on refresh.
 
-The scheduled poll then logged `DISCORD_SELF_HEAL=SKIP_TOOL_MISSING` because `%LOCALAPPDATA%\hermes\scripts` did not contain `rick-discord-live-activate.ps1` and the self-heal pack. Discord was `INSTALLED_PENDING_VERIFICATION`.
+There was no autostart. This branch adds `scripts/rick-control-center-keepalive.ps1`: hidden `wscript` launcher, task `RickControlCenterKeepalive`, every 1 minute, starts the same WSL node only when `127.0.0.1:8788` is down, passes `OLLAMA_API_KEY` through the process environment (never the command line or the log). Health page reads `hermes\control-center-keepalive\STATUS.json` (listening, task, credential PRESENT/MISSING only).
 
-Re-activated on this PC through `rick-blocks\discord-activate.ps1`. Identity is `ACTIVE_VERIFIED_CURRENT` at `9d759b4b39cf19b4513dcb05c933124b6e2a824a`.
+# PC proof
 
-This branch makes sync install every script the scheduled poll and self-heal call into `hermes\scripts`, and the poll fails closed at startup if any are missing (`HERMES_SCRIPTS_STARTUP_CHECK=FAIL`, exit 2). Live-activate resolves the version verifier from `hermes\scripts` when the Desktop copy is absent.
+- `Invoke-WebRequest` / keepalive `-Once`: `CC_KEEPALIVE_LISTENING=True`, `CC_KEEPALIVE_CREDENTIAL=PRESENT`, note `LISTENER_UP`.
+- `schtasks /Create` exit 0. Query: Status Ready, Task To Run `wscript.exe //B ...\rick-control-center-keepalive-launch.vbs`, Repeat every 1 minute.
+- `schtasks /Run` log: same LISTENER_UP lines. No credential value in the log.
+- Unit test `control-center/test/control-center-keepalive-status.test.js` PASS.
 
-# PC proof (this machine)
+# Superseded
 
-- Identity set to `INSTALLED_PENDING_VERIFICATION` with installed commit `9d759b4b` and verified commit cleared.
-- Scheduled launcher: `wscript.exe //B C:\Users\falle\AppData\Local\hermes\rick-gates-ref-poll-launch.vbs`.
-- Log `rick-gates-ref-poll-logs\poll-20261009162516.log`: `HERMES_SCRIPTS_STARTUP_CHECK=PASS`, `SELF_HEAL=PASS`, `DISCORD_STATE_AFTER=ACTIVE_VERIFIED_CURRENT`, `verifiedCommit=9d759b4b39cf19b4513dcb05c933124b6e2a824a`, `RICK_GATES_REF_POLL=PASS`.
-- Identity after the launcher: `ACTIVE_VERIFIED_CURRENT` at that same commit.
-- Smokes: `rick-gates-poll-dispatch-packaging`, `rick-discord-status-heal`.
+PR 458 handoff on this file before this branch is SUPERSEDED. PR 459 vault stays open and ungated until this gate is published.
 
 # Next Exact Action
 
-Open the PR, freeze COMPLETE with `--binary --full-index` on committed BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>`. Rick's poll posts it. Michael Approves only. The land must leave Discord `ACTIVE_VERIFIED_CURRENT` and Rick must post a landed message.
+Commit, open the PR, freeze COMPLETE `--binary --full-index` on BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>` with scope `ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD` and a non-empty roadmap item. Michael Approves only. After that, publish the PR 459 vault gate. Do not start the approvals store until this gate is published.
