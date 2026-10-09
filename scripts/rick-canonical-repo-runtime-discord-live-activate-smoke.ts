@@ -657,6 +657,33 @@ function main() {
     );
   }
 
+  // BEGIN marker on a clean pending identity is a crashed start, not a half write.
+  {
+    const h = path.join(tmp, "partial-begin");
+    writeFixture(h);
+    const marker = path.join(
+      h,
+      "rick-activation",
+      "DISCORD_LIVE_ACTIVATION_MARKER.json",
+    );
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(
+      marker,
+      JSON.stringify({
+        state: "PARTIAL_PROMOTION",
+        phase: "BEGIN",
+        expectedCommit: "a".repeat(40),
+      }) + "\n",
+    );
+    const r = applyLiveActivationPromotion({
+      hermesHome: h,
+      evidence: goodEvidence(),
+      markerPath: marker,
+    });
+    assert(r.ok, "T27b BEGIN marker on pending identity is cleared and promotion continues");
+    assert(!fs.existsSync(marker) || !String(fs.readFileSync(marker, "utf8")).includes("PARTIAL_PROMOTION"), "T27b marker not left partial");
+  }
+
   // PS1 safety + CC read-only
   assert(
     /LIVE_DISCORD_MESSAGE_TEST_EXECUTED = NO/.test(activatePs1) &&

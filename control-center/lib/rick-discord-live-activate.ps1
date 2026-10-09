@@ -444,12 +444,27 @@ if ($PrecheckOnly) {
   exit 0
 }
 
-# Partial promotion marker: refuse blind retry
+# Partial promotion marker: a BEGIN marker, or a marker for an older commit,
+# did not leave this identity half-promoted. Clear it and continue.
+# IDENTITY_PROMOTED for this same commit still fail-closes.
 if (Test-Path -LiteralPath $MarkerPath) {
   $mk = $null
   try { $mk = Get-JsonFile -Path $MarkerPath } catch { }
   if ($mk -and [string]$mk.state -eq "PARTIAL_PROMOTION") {
-    Write-ActivateBlocked -Reason "PARTIAL_PROMOTION_DETECTED" -Detail "RECONCILE_REQUIRED - do not blind retry"
+    $idNow = $null
+    try { $idNow = Get-JsonFile -Path $IdentityPath } catch { }
+    $pendingClean = $idNow -and [string]$idNow.activationState -eq "INSTALLED_PENDING_VERIFICATION" -and -not [string]$idNow.verifiedCommit
+    $phase = [string]$mk.phase
+    $markerCommit = ([string]$mk.expectedCommit).ToLowerInvariant()
+    $installedNow = ([string]$idNow.installedCommit).ToLowerInvariant()
+    $staleCommit = [bool]($markerCommit -and $installedNow -and ($markerCommit -ne $installedNow))
+    if ($pendingClean -and (($phase -eq "BEGIN") -or $staleCommit)) {
+      Remove-Item -LiteralPath $MarkerPath -Force
+      Write-Host "STALE_PARTIAL_MARKER_CLEARED=YES"
+      Write-Host ("STALE_PARTIAL_MARKER_PHASE=" + $phase)
+    } else {
+      Write-ActivateBlocked -Reason "PARTIAL_PROMOTION_DETECTED" -Detail "RECONCILE_REQUIRED - do not blind retry"
+    }
   }
 }
 
@@ -807,6 +822,8 @@ Write-JsonAtomic -Path $MarkerPath -Object $marker | Out-Null
 # Re-read identity (fresh)
 $id2 = Get-JsonFile -Path $IdentityPath
 if (-not $id2 -or [string]$id2.activationState -ne "INSTALLED_PENDING_VERIFICATION") {
+  Remove-Item -LiteralPath $MarkerPath -Force -ErrorAction SilentlyContinue
+  Write-Host "BEGIN_MARKER_ROLLED_BACK=YES"
   Write-ActivateBlocked -Reason "IDENTITY_NOT_PENDING" -Detail "changed before promote"
 }
 

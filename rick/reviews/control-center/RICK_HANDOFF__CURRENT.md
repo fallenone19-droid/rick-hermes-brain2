@@ -2,32 +2,34 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T21:45:00Z
-CURRENT_STAGE=APPROVALS_ONE_STORE
-BRANCH=cursor/approvals-one-store-693d
-PR=461
+UPDATED_AT=2026-10-09T22:05:00Z
+CURRENT_STAGE=DISCORD_PARTIAL_MARKER_HEAL
+BRANCH=cursor/discord-partial-marker-693d
+PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=67c5ca0260a08175b892b6e4f1473f0e41660098
-PRIOR_LAND=PR 460 67c5ca02 CONSUMED dhg_53feedca5d4881ea
-VAULT_GATE=dhg_d141dfa47d5532b0 PR 459
+BASE_SHA=a35d1b5cddebd07eb2e75ed2c19f5900de728374
+PRIOR_LAND=PR 461 a35d1b5c
+VAULT_GATE=dhg_d141dfa47d5532b0 STALE GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN REUSE_FORBIDDEN
 DISCORD=ACTIVE_VERIFIED_CURRENT
+verifiedCommit=a35d1b5cddebd07eb2e75ed2c19f5900de728374
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
+ONE_GATE_AT_A_TIME=YES
 ```
 
 # Current Status
 
-PR 460 landed on main as `67c5ca02`. Discord stayed `ACTIVE_VERIFIED_CURRENT`.
+Discord identity on this PC is `ACTIVE_VERIFIED_CURRENT` at installed commit `a35d1b5cddebd07eb2e75ed2c19f5900de728374`. Self-heal printed `STALE_PARTIAL_MARKER_CLEARED=YES` for phase `BEGIN`, then `SELF_HEAL=PASS`.
 
-PR 459 is the numbered RickVault branch at the commit that contains main. Its gate is `dhg_d141dfa47d5532b0`, channel `1555002829209600060`, verified. Rick posts it. Michael Approves that one first.
+Root cause: a failed activation writes a `PARTIAL_PROMOTION` marker at phase `BEGIN` and exits without clearing it, so every later self-heal refuses even after sync installs a clean pending identity for a newer commit.
 
-This branch is the approvals inbox, rebased onto main. It reads the Hermes Discord gate files. On this PC that store showed consumed `dhg_53feedca5d4881ea` as Landed, the unbound gate as Stale, and one approved gate still waiting on Rick. The Night Shift origin-token card is stale. Approve and Deny write the gate file and do not merge.
+This branch clears that marker when identity is `INSTALLED_PENDING_VERIFICATION` with no verified commit and the marker is phase `BEGIN` or names a different commit. `IDENTITY_PROMOTED` for the same commit still fail-closes. If identity is no longer pending right after the `BEGIN` write, the marker is deleted before the block.
 
 # Superseded
 
-Gate `dhg_fc72f4ddb3f75374` is REUSE_FORBIDDEN. The handoff that said PR 459 had no gate is SUPERSEDED.
+Gate `dhg_d141dfa47d5532b0` is STALE / REUSE_FORBIDDEN. The handoff that told Michael to Approve 459 then 461 is SUPERSEDED. PR 461 has landed. Publish one gate at a time.
 
 # Next Exact Action
 
-Publish this branch's gate after the vault gate is on `refs/rick-gates`. Do not wait for 459 to land. Home at a glance starts stacked on this branch and stays ungated.
+Publish this branch's gate only. Rebase PR 459 onto main and leave it ungated until this gate is consumed. Continue PR 462 ungated.
