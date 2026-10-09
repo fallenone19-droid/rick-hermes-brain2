@@ -208,8 +208,11 @@ export {
   executeApprovedResumeMerges,
   createWakeConsumerMergeDriver,
   shouldSkipLocalApprovedResumeMerge,
+  writePcMergeControlCenterReport,
   CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
   LOCAL_MERGE_CREDS_UNAVAILABLE,
+  OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN,
+  PC_MERGE_CC_REPORT_SCHEMA,
   type ApprovedResumeMergeAttempt,
 } from "./approved-resume-merge";
 

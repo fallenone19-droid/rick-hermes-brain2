@@ -128,13 +128,32 @@ async function main(): Promise<void> {
   );
   assert.equal(
     shouldSkipLocalApprovedResumeMerge({
+      RICK_LAND_HOST: "cloud",
+      RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
+    }).reason,
+    CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
+  );
+  assert.equal(
+    shouldSkipLocalApprovedResumeMerge({
+      CURSOR_AGENT: "1",
+      RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
+    }).reason,
+    CLOUD_LAND_HOST_SKIP_LOCAL_MERGE,
+  );
+  assert.equal(
+    shouldSkipLocalApprovedResumeMerge({
       RICK_LAND_HOST: "local",
       RICK_CLOUD_LAND_AUTO_SYNC_WAIT: "0",
       CURSOR_API_KEY: "",
     }).reason,
-    LOCAL_MERGE_CREDS_UNAVAILABLE,
+    "PC_ORIGIN_PR_MERGE_ALLOWED",
   );
-  console.log("PASS shouldSkipLocalApprovedResumeMerge");
+  assert.equal(
+    shouldSkipLocalApprovedResumeMerge({}).reason,
+    "PC_ORIGIN_PR_MERGE_ALLOWED",
+  );
+  console.log("PASS shouldSkipLocalApprovedResumeMerge (PC default; cloud opt-in)");
+  void LOCAL_MERGE_CREDS_UNAVAILABLE;
 
   const gFail = await freshApproved(901, {
     head: MERGE_TIP,
