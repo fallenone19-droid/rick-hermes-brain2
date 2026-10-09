@@ -31,6 +31,7 @@ import { computeGoalPace } from "./goal-pace.js";
 import { buildHomeBusinessSummary } from "./reporting-engine.js";
 import { buildHomeOpportunitySummary } from "./opportunity-engine.js";
 import { multiAgentStatusSummary, listPermanentAgents } from "./multi-agent.js";
+import { buildHomeGlance } from "./home-glance.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -410,8 +411,35 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
        <p class="note"><a href="/money-goals">Create a goal</a></p>`;
 
   const workflowTotal = working + waiting + done + failedish;
+  const glance = buildHomeGlance();
+  const glanceFeed = glance.feed.length
+    ? glance.feed
+        .slice(-8)
+        .map(
+          (row) =>
+            `<li><strong>${escapeHtml(row.kind)}</strong> ${escapeHtml(row.text)}</li>`,
+        )
+        .join("")
+    : `<li>No land, failure, gate, self-heal, or sync event is on disk.</li>`;
+  const glanceWaiting = glance.waiting.length
+    ? glance.waiting.map((row) => `<li>${escapeHtml(row.text)}</li>`).join("")
+    : `<li>Nothing is waiting on you.</li>`;
+  const glanceLanded = glance.landed.length
+    ? glance.landed.map((row) => `<li>${escapeHtml(row.id)} · ${escapeHtml(row.text)}</li>`).join("")
+    : `<li>No landed gate in the store.</li>`;
 
   return `<div class="home-modern home-exact-ref home-dense">
+  <section class="dash-card" data-home-glance="1">
+    <h2>At a glance</h2>
+    <p><strong>${escapeHtml(glance.doing)}</strong> ${escapeHtml(glance.why)}</p>
+    <p class="note">Task ${escapeHtml(glance.task || "none")} · Roadmap ${escapeHtml(glance.roadmap || "none")} · Listener ${escapeHtml(glance.listener)} · ${escapeHtml(glance.repairText)}</p>
+    <h3>Waiting</h3>
+    <ul>${glanceWaiting}</ul>
+    <h3>Landed</h3>
+    <ul>${glanceLanded}</ul>
+    <h3>Feed</h3>
+    <ul data-home-feed="1">${glanceFeed}</ul>
+  </section>
   <div class="ref-layout">
     <div class="ref-main">
       <div class="kpi-strip kpi-ref">
