@@ -2,8 +2,8 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T14:56:00Z
-CURRENT_STAGE=CONTINUOUS_ENDSTATE_BUNDLE
+UPDATED_AT=2026-10-09T15:00:00Z
+CURRENT_STAGE=WAITING_HUMAN_APPROVE
 BRANCH=cursor/auto-dispatch-planner-capture-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -41,7 +41,19 @@ Also SUPERSEDED (narrow planner-capture freeze — do not Approve for land):
 
 # Exact Bind
 
-(filled at freeze)
+| Field | Value |
+| --- | --- |
+| PR | #451 (open, not draft) |
+| BRANCH | `cursor/auto-dispatch-planner-capture-693d` |
+| HEAD | `191f50a931f949170b186352e0f7ff1e5f16c80d` |
+| BASE | `16981c003b7f050f37348921dea5a0ffc93fadfd` |
+| COMPLETE | `7ed21e6111dab7bfb8c4ed3d3180ca77f441e98754f2e90f16114ed7decfad5f` |
+| Supervisor | `sup_8ef6ef21c1d37636` APPROVE |
+| Gate | `dhg_5fe530b33419a273` |
+| Gate SHA256 | `e1ebebdbf7c87b2d3d5b7b9b1dbe9473a7e9c47b4f86ddde43776d9b466cc1ec` |
+| rick-gates ref | `refs/rick-gates/dhg_5fe530b33419a273` |
+| SUPERSEDED | `dhg_da86a48ed2e8e301`, `dhg_aaa4a571979946a3` (REUSE_FORBIDDEN) |
+
 
 # Cursor worker env keys (Michael adds values to `%LOCALAPPDATA%\hermes\.env`)
 
@@ -106,4 +118,4 @@ powershell -ExecutionPolicy Bypass -File .\scripts\rick-seed-roadmap-selection.p
 
 # Authorization Status
 
-WAITING_FREEZE → then WAITING_HUMAN (Discord Approve only). Never land without Approve.
+WAITING_HUMAN — Discord Approve only. Never land without Approve.
