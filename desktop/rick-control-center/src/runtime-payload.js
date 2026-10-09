@@ -660,6 +660,10 @@ function deployControlCenterPayload(opts = {}) {
     // 5) Remove backup only after successful promote
     fs.rmSync(backupRoot, { recursive: true, force: true });
 
+    if (typeof opts.restartListener === "function") {
+      opts.restartListener({ liveRoot });
+    }
+
     const dataPreserved =
       !fs.existsSync(path.join(backupRoot, "data")) ||
       fs.existsSync(path.join(liveRoot, "data"));
