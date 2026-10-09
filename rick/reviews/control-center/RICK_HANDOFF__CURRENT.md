@@ -2,9 +2,9 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T13:28:00Z
-CURRENT_STAGE=PR450_REVALIDATE_FETCH_REREFREEZE
-BRANCH=cursor/auto-dispatch-planner-evidence-693d
+UPDATED_AT=2026-10-09T14:05:00Z
+CURRENT_STAGE=AUTO_DISPATCH_PLANNER_CAPTURE
+BRANCH=cursor/auto-dispatch-planner-capture-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
@@ -12,18 +12,24 @@ LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 
 # Current Status
 
-PR450 amended: fetch PR branch+base before COMPLETE revalidation; infra/fetch → leave APPROVED; PC merge report reflects real gate status. Prior gate `dhg_3dc7a31fd44503df` STALE (SUPERSEDED).
+PR450 landed via PC bootstrap (`16981c00`). Next: fix planner capture (PLANNER_JSON_MISSING / empty stderr) so empty queue → PASS_NOTHING_PENDING; this PR is the E2E wake-merge-CONSUMED test.
 
-# Root Cause (prior STALE)
+# Superseded / Bootstrap Land (REUSE_FORBIDDEN)
 
-`git diff base..head` without fetching PR tip into canonical repo → `Invalid revision range` → wrongly classified as MISMATCH → STALE. PC merge report claimed `gateMarkedStale NO` while gate was STALE.
+| Field | Value |
+| --- | --- |
+| Gate | `dhg_aaa4a571979946a3` |
+| Status | **STALE** (stays STALE — not CONSUMED) |
+| Land | One-time bootstrap: Michael `origin pr merge` of tip `09341aaa` → merge `16981c00` |
+| Reason | Post-approval revalidation on old main marked STALE (`REMOTE_REVALIDATE_FAILED`); tip was still exact; PC merge after verify |
+| Reuse | **FORBIDDEN** — never remint / never consume this gate |
 
-# Fix
+Also SUPERSEDED: `dhg_3dc7a31fd44503df` (earlier STALE).
 
-1. `ensureRevalidationCommitsFetched` (headRef / SHA / pull refs) before COMPLETE
-2. `REVALIDATE_FETCH_FAILED` / tool errors → UNAVAILABLE, `markGateStale=false`
-3. PC merge report `gate_status` + `gateMarkedStale` from actual gate
+# Open Bug (post-sync)
+
+`AUTO_DISPATCH=FAIL BLOCKER=PLANNER_JSON_MISSING PLANNER_EXIT_CODE=2` with empty stderr/stdout. Capture path bug: PowerShell treats WSL multi-line output as a string[] and mangles OUTF=/ERRF= paths.
 
 # Next Exact Action
 
-Publish → INLINE → Approve. If old main still fails merge path, Michael merges from PC.
+Fix capture + root cause → freeze → INLINE → Approve → PC wake revalidate/fetch + merge + auto-sync + CONSUMED alone.

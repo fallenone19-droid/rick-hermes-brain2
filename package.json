@@ -229,6 +229,7 @@
     "smoke:pc-origin-pr-merge-land": "npx tsx scripts/rick-pc-origin-pr-merge-land-smoke.ts",
     "smoke:auto-dispatch-planner-evidence": "npx tsx scripts/rick-auto-dispatch-planner-evidence-smoke.ts",
     "smoke:revalidate-fetch-before-complete": "npx tsx scripts/rick-revalidate-fetch-before-complete-smoke.ts",
+    "smoke:auto-dispatch-planner-capture": "npx tsx scripts/rick-auto-dispatch-planner-capture-smoke.ts",
     "smoke:cloud-land-autosync-stale-seed": "npx tsx scripts/rick-cloud-land-autosync-stale-seed-smoke.ts",
     "smoke:roadmap-selection-seed": "npx tsx scripts/rick-seed-roadmap-selection-tasks.ts",
     "seed:roadmap-selection": "npx tsx scripts/rick-seed-roadmap-selection-tasks.ts",

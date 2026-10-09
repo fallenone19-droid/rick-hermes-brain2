@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "kind": "rick_bootstrap_land_receipt_v1",
+  "gate_id": "dhg_aaa4a571979946a3",
+  "pr_number": 450,
+  "bound_head": "09341aaa6cebfa410f5d35f87d8082d50a9b2969",
+  "merge_commit": "16981c003b7f050f37348921dea5a0ffc93fadfd",
+  "status": "STALE",
+  "consumed": false,
+  "land_class": "ONE_TIME_BOOTSTRAP_PC_ORIGIN_PR_MERGE",
+  "reuse": "FORBIDDEN",
+  "reason": "Post-approval revalidation on pre-PR450 main marked STALE (REMOTE_REVALIDATE_FAILED / no PR fetch). Michael verified tip 09341aaa and merged with origin pr merge, then synced. Gate remains STALE — never CONSUMED, never reused.",
+  "recorded_at": "2026-10-09T14:05:00.000Z",
+  "walls": {
+    "reuseForbidden": "YES",
+    "consumeForbidden": "YES",
+    "businessOperationsGate": "CLOSED"
+  }
+}
