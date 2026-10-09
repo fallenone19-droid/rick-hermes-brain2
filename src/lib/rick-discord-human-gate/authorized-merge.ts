@@ -689,6 +689,8 @@ export async function executeAuthorizedMerge(
     human_authorization_status: "CONSUMED",
     replay_after_consume: "REJECTED",
     post_merge_result: "PASS",
+    merge_commit: merge.mergeCommit ?? verify.originMainSha,
+    origin_main_sha: verify.originMainSha,
     next_task,
     receipt_path: receiptPath,
   };

@@ -88,6 +88,31 @@ $id = Get-Content -LiteralPath $identityPath -Raw -Encoding UTF8 | ConvertFrom-J
 $state = [string]$id.activationState
 Write-Output ("DISCORD_RICK_IDENTITY_STATE=" + $state)
 if ($state -ne "ACTIVE_VERIFIED_CURRENT") {
+  $heal = $null
+  foreach ($c in @(
+    (Join-Path $HermesHome "scripts\rick-discord-self-heal.ps1"),
+    (Join-Path $PSScriptRoot "rick-discord-self-heal.ps1")
+  )) {
+    if (Test-Path -LiteralPath $c) { $heal = $c; break }
+  }
+  if ($heal) {
+    Write-Output ("DISCORD_SELF_HEAL_BEFORE_DISPATCH=" + $heal)
+    $hPrev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $heal -HermesHome $HermesHome
+      Write-Output ("DISCORD_SELF_HEAL_EXIT=" + $LASTEXITCODE)
+    } finally {
+      $ErrorActionPreference = $hPrev
+    }
+    try {
+      $id = Get-Content -LiteralPath $identityPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $state = [string]$id.activationState
+      Write-Output ("DISCORD_RICK_IDENTITY_STATE_AFTER_HEAL=" + $state)
+    } catch { }
+  }
+}
+if ($state -ne "ACTIVE_VERIFIED_CURRENT") {
   Write-Output "AUTO_DISPATCH=BLOCKED"
   Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_NOT_CURRENT"
   Write-Output ("GOT_STATE=" + $state)

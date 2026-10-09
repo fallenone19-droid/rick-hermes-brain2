@@ -22,15 +22,24 @@
 #>
 param(
   [string]$ExpectedCommit = "",
+  [string]$GateId = "",
+  [string]$PrNumber = "",
   [string]$DesktopRoot = "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain",
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
   [string]$Distro = "Ubuntu",
   [string]$CanonicalLinuxRepo = "/home/omni/rick-hermes-brain2",
   [switch]$SkipLiveActivate,
-  [switch]$SkipWakeVerify
+  [switch]$SkipWakeVerify,
+  [switch]$ResolveOnly
 )
 
 $ErrorActionPreference = "Stop"
+$script:CallerExpectedCommit = $ExpectedCommit
+$statusLib = Join-Path $PSScriptRoot "rick-discord-status-report.ps1"
+if (-not (Test-Path -LiteralPath $statusLib)) {
+  $statusLib = Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-discord-status-report.ps1"
+}
+if (Test-Path -LiteralPath $statusLib) { . $statusLib }
 
 $assertDesktopGit = Join-Path $PSScriptRoot "rick-assert-not-desktop-git-repo.ps1"
 if (Test-Path -LiteralPath $assertDesktopGit) {
@@ -75,6 +84,44 @@ function Get-RickDiscordBotToken {
   return $null
 }
 
+function Resolve-RickActivationCommit {
+  # Sync installs the merge commit. Never activate against the PR bound_head.
+  $script:CallerExpectedCommit = $ExpectedCommit
+  $installedSha = $null
+  $installedSrc = $null
+  $installedCandidates = @(
+    (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt"),
+    (Join-Path $env:LOCALAPPDATA "Rick\RICK_LAST_SYNC_COMMIT.txt")
+  )
+  foreach ($ic in $installedCandidates) {
+    if (Test-Path -LiteralPath $ic) {
+      $rawInstalled = ((Get-Content -LiteralPath $ic -Raw) -replace '\s', '').ToLowerInvariant()
+      if ($rawInstalled -match '^[0-9a-f]{40}$') {
+        $installedSha = $rawInstalled
+        $installedSrc = $ic
+        break
+      }
+    }
+  }
+  if (-not $installedSha) { Fail "RICK_INSTALLED_COMMIT_MISSING_AFTER_SYNC" }
+  $callerNorm = ""
+  if ($ExpectedCommit) { $callerNorm = $ExpectedCommit.Trim().ToLowerInvariant() }
+  if ($callerNorm -and ($callerNorm -ne $installedSha)) {
+    Write-Output ("EXPECTED_COMMIT_IGNORED_NOT_INSTALLED=YES caller=" + $callerNorm + " installed=" + $installedSha)
+  }
+  $script:ExpectedCommit = $installedSha
+  Write-Output ("ACTIVATION_COMMIT=" + $script:ExpectedCommit)
+  Write-Output "ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT_AFTER_SYNC"
+  Write-Output ("ACTIVATION_COMMIT_FILE=" + $installedSrc)
+}
+
+if ($ResolveOnly) {
+  Write-Output "RESOLVE_ONLY=YES"
+  Resolve-RickActivationCommit
+  Write-Output "POST_APPROVE_AUTO_SYNC=RESOLVE_ONLY"
+  exit 0
+}
+
 function Post-RickAutoSyncDiscordReport {
   param(
     [bool]$Pass,
@@ -84,30 +131,55 @@ function Post-RickAutoSyncDiscordReport {
     Write-Output "DISCORD_AUTO_SYNC_REPORT=SKIPPED_BY_ENV"
     return
   }
+  $status = if ($Pass) { "PASS" } else { "FAIL" }
+  $commit = if ($ExpectedCommit) { $ExpectedCommit } else { "n/a" }
+  $state = "unknown"
+  $idPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+  if (Test-Path -LiteralPath $idPath) {
+    try {
+      $rid = Get-Content -LiteralPath $idPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $state = [string]$rid.activationState
+    } catch { }
+  }
+  $why = $Detail
+  if ($why.Length -gt 500) { $why = $why.Substring($why.Length - 500) }
+  $title = if ($Pass) { "RICK LANDED" } else { "RICK FAILED" }
+  $lines = @(
+    ("**" + $title + "**"),
+    "",
+    ("PR: " + $(if ($PrNumber) { $PrNumber } else { "n/a" })),
+    ("Gate: ``" + $(if ($GateId) { $GateId } else { "n/a" }) + "``"),
+    ("Installed: ``$commit``"),
+    ("Discord: " + $state)
+  )
+  if (-not $Pass) {
+    $lines += ("Why: " + $why)
+  } elseif ($script:CallerExpectedCommit -and ($script:CallerExpectedCommit.Trim().ToLowerInvariant() -ne $commit.ToLowerInvariant())) {
+    $lines += ("Branch head ignored: ``" + $script:CallerExpectedCommit + "`` (activation uses the installed merge commit)")
+  }
+  $lines += ""
+  $lines += "Authority: sync-only (already-merged code). No merge. No BOG open."
+  $lines += "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+  $content = $lines -join "`n"
+  $kind = if ($Pass) { "landed" } else { "failed" }
+  if (Get-Command Add-RickStatusEvent -ErrorAction SilentlyContinue) {
+    Add-RickStatusEvent -HermesHome $HermesHome -Kind $kind -Detail $why -PrNumber $PrNumber -GateId $GateId -Commit $commit -DiscordState $state
+  }
   $token = Get-RickDiscordBotToken
-  if (-not $token) {
+  if (-not $token -and -not (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue)) {
     Write-Output "DISCORD_AUTO_SYNC_REPORT=FAIL_NO_TOKEN"
     return
   }
-  $channelId = "1555002829209600060"
-  $status = if ($Pass) { "PASS" } else { "FAIL" }
-  $commit = if ($ExpectedCommit) { $ExpectedCommit } else { "n/a" }
-  $bodyObj = @{
-    content = @(
-      "**RICK POST-APPROVE AUTO-SYNC $status**",
-      "",
-      "ExpectedCommit: ``$commit``",
-      "Detail: $($Detail.Substring(0, [Math]::Min(400, $Detail.Length)))",
-      "",
-      "Channel: #ricks-approvals",
-      "Authority: sync-only (already-merged code). No merge. No BOG open.",
-      "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
-    ) -join "`n"
+  if (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) {
+    $posted = Send-RickStatusMessage -HermesHome $HermesHome -Content $content
+    Write-Output ("DISCORD_AUTO_SYNC_REPORT=" + $status + " post=" + $posted)
+    return
   }
+  $bodyObj = @{ content = $content }
   $json = $bodyObj | ConvertTo-Json -Compress
   try {
     Invoke-RestMethod -Method POST `
-      -Uri "https://discord.com/api/v10/channels/$channelId/messages" `
+      -Uri "https://discord.com/api/v10/channels/1555002829209600060/messages" `
       -Headers @{ Authorization = "Bot $token"; "Content-Type" = "application/json" } `
       -Body $json | Out-Null
     Write-Output ("DISCORD_AUTO_SYNC_REPORT=" + $status)
@@ -126,6 +198,7 @@ Write-Output "==> STEP1 canonical sync (includes gate runtime reconcile)"
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Boot
 if ($LASTEXITCODE -ne 0) { Fail ("CANONICAL_SYNC_FAILED exit=" + $LASTEXITCODE) }
 Write-Output "CANONICAL_SYNC=PASS"
+Resolve-RickActivationCommit
 
 $Reconcile = Join-Path $DesktopRoot "scripts\rick-discord-human-gate-runtime-reconcile.ps1"
 if (Test-Path -LiteralPath $Reconcile) {

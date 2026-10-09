@@ -2,36 +2,46 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T18:00:00Z
-CURRENT_STAGE=GATES_POLL_DISPATCH_PACKAGING
-BRANCH=cursor/gates-poll-dispatch-packaging-693d
+UPDATED_AT=2026-10-09T19:55:00Z
+CURRENT_STAGE=DISCORD_ACTIVATE_INSTALLED_COMMIT
+BRANCH=cursor/discord-installed-commit-heal-693d
 BASE=main
+BASE_SHA=d587fe0057a38d78549edb828fdbaf0a0aadc144
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
-APPROVE_ONLY_RETEST=YES
-INLINE_DISPATCH=FORBIDDEN
+MERGE_AUTHORIZED=NO
 ```
 
 # Current Status
 
-PR455 Approve-only failed at Discord dispatch (materialized PENDING, never posted). This PR fixes three root causes; **this PR's gate is the Approve-only retest**.
+Discord on this PC is `ACTIVE_VERIFIED_CURRENT` at the PR456 merge commit `d587fe0057a38d78549edb828fdbaf0a0aadc144` (re-activated before this branch).
 
-1. **Hermes scripts pack** — sync + InstallSchedule install `rick-gates-ref-poll.ps1`, `rick-discord-auto-dispatch-gates.ps1`, `rick-discord-auto-dispatch-planner-wsl.sh`, `rick-discord-human-gate-live-dispatch.ps1` into `%LOCALAPPDATA%\hermes\scripts\`; poll also looks up Desktop runtime
-2. **PENDING retry** — `AUTO_DISPATCH_NEEDED=YES` when any PENDING PR_MERGE gate has `discord_message_id=null` (not only newly materialized)
-3. **Rolling logs** — scheduled launcher redirects stdout/stderr to `%LOCALAPPDATA%\hermes\rick-gates-ref-poll-logs\poll-<stamp>.log` + `LATEST.log`
+PR456 auto-sync queued `merge_commit=null` and passed `bound_head` `501b0603` into live-activate. Identity was already the merge commit, so activation fail-closed `COMMIT_MISMATCH` and left Discord `INSTALLED_PENDING_VERIFICATION`.
 
-# Exact Bind
+This branch:
 
-(filled at freeze)
+1. After canonical sync, activation and wake verify use `RICK_INSTALLED_COMMIT` (the merge commit that sync installed). A caller `bound_head` that differs is ignored (`EXPECTED_COMMIT_IGNORED_NOT_INSTALLED`).
+2. Wake drain no longer falls back to `bound_head`. The merge result now includes `merge_commit` (`origin/main` when the CLI omits it).
+3. Self-heal: if identity is `INSTALLED_PENDING_VERIFICATION`, re-activate with the installed commit and post once. Poll and auto-dispatch run it before a gate post.
+4. Discord reports: `RICK LANDED` / `RICK FAILED` (with why) on auto-sync, and one `RICK DAILY` per UTC day (landed, failed, healed, open PENDING gates).
+
+# PC proof (this machine)
+
+- Live precheck `-ExpectedCommit 501b0603` → `COMMIT_MISMATCH` installed=`d587fe00`. Identity stayed `ACTIVE_VERIFIED_CURRENT`.
+- Live precheck `-ExpectedCommit d587fe00` → commit check passed, then `IDENTITY_NOT_PENDING` because Discord is already current.
+- Live `-ResolveOnly -ExpectedCommit 501b0603` → `ACTIVATION_COMMIT=d587fe00` from `RICK_INSTALLED_COMMIT.txt`.
+- Live self-heal → `SELF_HEAL=NOT_NEEDED` at `d587fe00`.
+- Live daily summary `-DryRun` → Discord `ACTIVE_VERIFIED_CURRENT`, open PENDING gates 0. Not posted.
+- Smokes: `rick-discord-status-heal`, `rick-post-approve-auto-sync`, `rick-gates-poll-dispatch-packaging`, `rick-discord-gate-identity-current`.
+
+Full canonical sync was not re-run. It fetches `/home/omni/rick-hermes-brain2`, which is 271 commits behind, and that checkout stays untouched.
 
 # Authorization Status
 
-WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
+WAITING_COMMIT → WAITING_PR → WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
+
+Michael's action on the gate is Approve in #ricks-approvals. No PowerShell.
 
 # Next Exact Action
 
-Freeze → Supervisor → mint → publish `refs/rick-gates/<id>` only → PC poll posts to #ricks-approvals → Michael Approves only.
-
-# Superseded / Stale
-
-PR455 gate `dhg_00bae06704182a57` — Michael posting via ref script this one time (manual). New gate on this PR is the retest.
+Push this branch, open the PR, freeze COMPLETE with `--binary --full-index` on committed BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>`. Rick's poll posts it. Michael Approves only.

@@ -152,7 +152,10 @@ function Install-RickGatesPollHermesScripts {
     "rick-gates-ref-poll.ps1",
     "rick-discord-auto-dispatch-gates.ps1",
     "rick-discord-auto-dispatch-planner-wsl.sh",
-    "rick-discord-human-gate-live-dispatch.ps1"
+    "rick-discord-human-gate-live-dispatch.ps1",
+    "rick-discord-self-heal.ps1",
+    "rick-discord-daily-summary.ps1",
+    "rick-discord-status-report.ps1"
   )
   $installed = @()
   $missing = @()
@@ -386,6 +389,38 @@ if ($SkipAutoDispatch) {
   Write-Output "RICK_GATES_REF_POLL=PASS"
   exit 0
 }
+
+function Invoke-RickDiscordMaintenance {
+  $jobs = @(
+    @{ Name = "rick-discord-self-heal.ps1"; Label = "DISCORD_SELF_HEAL" },
+    @{ Name = "rick-discord-daily-summary.ps1"; Label = "DISCORD_DAILY_SUMMARY" }
+  )
+  foreach ($item in $jobs) {
+    $tool = $null
+    foreach ($c in @(
+      (Join-Path $HermesHome ("scripts\" + $item.Name)),
+      (Join-Path $desktopScripts $item.Name),
+      (Join-Path $PSScriptRoot $item.Name)
+    )) {
+      if (Test-Path -LiteralPath $c) { $tool = $c; break }
+    }
+    if (-not $tool) {
+      Write-Output ($item.Label + "=SKIP_TOOL_MISSING")
+      continue
+    }
+    Write-Output ($item.Label + "_TOOL=" + $tool)
+    $mPrev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool -HermesHome $HermesHome
+      $mEc = $LASTEXITCODE
+    } finally {
+      $ErrorActionPreference = $mPrev
+    }
+    Write-Output ($item.Label + "_EXIT=" + $mEc)
+  }
+}
+Invoke-RickDiscordMaintenance
 
 if (-not $needDispatch) {
   Write-Output "RICK_GATES_REF_POLL=PASS"
