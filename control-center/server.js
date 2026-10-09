@@ -65,6 +65,10 @@ import {
 } from "./lib/dev-state.js";
 import { SAFETY, stageFlagsForApprove } from "./lib/gates.js";
 import {
+  loadHumanGatePolicyView,
+  renderHumanGatePolicyPageBody,
+} from "./lib/human-gate-policy.js";
+import {
   buildExternalOpsPlaceholderReport,
   buildPerimeterStatusView,
   renderPerimeterStatusSection,
@@ -821,6 +825,11 @@ function liveOpsPage(req, res) {
      }
      <p class="note">Hourly polling remains OFF. This page only reads durable JSON.</p>`,
   );
+}
+
+function humanGatePolicyPage(req, res) {
+  const view = loadHumanGatePolicyView();
+  page(req, res, "Human-Gate Policy", renderHumanGatePolicyPageBody(view));
 }
 
 function nightShiftPage(req, res) {
@@ -2708,6 +2717,13 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/ops" && method === "GET") return liveOpsPage(req, res);
+  if (p === "/human-gate-policy" && method === "GET") {
+    return humanGatePolicyPage(req, res);
+  }
+  if (p === "/human-gate-policy" && method !== "GET") {
+    send(res, 405, "Human-Gate Policy is read-only");
+    return;
+  }
   if (p === "/night-shift" && method === "GET") return nightShiftPage(req, res);
   if (p === "/night-shift" && method !== "GET") {
     send(res, 405, "NIGHT SHIFT STATUS is read-only — mutation methods not allowed");

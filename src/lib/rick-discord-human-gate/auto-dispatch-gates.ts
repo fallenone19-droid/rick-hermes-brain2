@@ -18,6 +18,14 @@ import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { listGateStoreDirs } from "./gate-store";
 import { VERIFIED_RICKS_APPROVALS_CHANNEL_ID } from "./verified-channel";
 import type { DiscordHumanGate } from "./types";
+import {
+  enqueueQuietHoursGate,
+  mayPostGateNow,
+  planSameKindDispatch,
+  policyKindFromRequestedAction,
+  saveHumanGateBatch,
+  type SameKindDispatchPlan,
+} from "@/lib/rick-human-gate-policy";
 
 export const AUTO_DISPATCH_RECEIPT_SCHEMA =
   "rick_gate_auto_dispatch_receipt_v1" as const;
@@ -32,11 +40,21 @@ export type AutoDispatchDecision =
       reason: "READY";
     }
   | {
+      ok: true;
+      action: "DISPATCH_BATCH";
+      batch_id: string;
+      gate_ids: string[];
+      gates: DiscordHumanGate[];
+      policy_kind: string;
+      reason: "SAME_KIND_BATCH";
+    }
+  | {
       ok: false;
-      action: "SKIP" | "REPORT";
+      action: "SKIP" | "REPORT" | "QUEUE_QUIET_HOURS";
       gate_id: string | null;
       reason: string;
       detail?: string;
+      queued_gate_ids?: string[];
     };
 
 function receiptDir(): string {
@@ -224,28 +242,9 @@ export function verifyPendingGateForAutoDispatch(opts: {
   return { ok: true };
 }
 
-export async function selectNextGateForAutoDispatch(opts: {
-  identity: DiscordIdentitySnapshot | null;
-  /** Optional expected sha map gate_id → sha256 */
-  expectShaByGateId?: Record<string, string>;
-}): Promise<AutoDispatchDecision> {
-  const idCheck = assertIdentityCurrentForDispatch(opts.identity);
-  if (!idCheck.ok) {
-    await writeAutoDispatchControlCenterReport({
-      gate_id: null,
-      reason: idCheck.reason,
-      detail: "No gate posts while identity is not CURRENT",
-      outcome: "BLOCKED",
-    });
-    return {
-      ok: false,
-      action: "REPORT",
-      gate_id: null,
-      reason: idCheck.reason,
-      detail: "No gate posts while identity is not CURRENT",
-    };
-  }
-
+async function loadAutoDispatchCandidates(): Promise<
+  Array<{ gate: DiscordHumanGate; sha: string; mtime: number }>
+> {
   const dirs = listGateStoreDirs();
   const candidates: Array<{
     gate: DiscordHumanGate;
@@ -283,7 +282,36 @@ export async function selectNextGateForAutoDispatch(opts: {
   }
 
   candidates.sort((a, b) => a.mtime - b.mtime);
+  return candidates;
+}
 
+export async function selectNextGateForAutoDispatch(opts: {
+  identity: DiscordIdentitySnapshot | null;
+  /** Optional expected sha map gate_id → sha256 */
+  expectShaByGateId?: Record<string, string>;
+  /** Injected clock for quiet-hours tests. */
+  now?: Date;
+}): Promise<AutoDispatchDecision> {
+  const idCheck = assertIdentityCurrentForDispatch(opts.identity);
+  if (!idCheck.ok) {
+    await writeAutoDispatchControlCenterReport({
+      gate_id: null,
+      reason: idCheck.reason,
+      detail: "No gate posts while identity is not CURRENT",
+      outcome: "BLOCKED",
+    });
+    return {
+      ok: false,
+      action: "REPORT",
+      gate_id: null,
+      reason: idCheck.reason,
+      detail: "No gate posts while identity is not CURRENT",
+    };
+  }
+
+  const candidates = await loadAutoDispatchCandidates();
+  const shaById = new Map(candidates.map((c) => [c.gate.gate_id, c.sha]));
+  const verifiedReady: DiscordHumanGate[] = [];
   let lastReport: AutoDispatchDecision | null = null;
 
   for (const c of candidates) {
@@ -297,7 +325,6 @@ export async function selectNextGateForAutoDispatch(opts: {
       expectSha256: expect,
     });
     if (!v.ok) {
-      // Terminal / non-dispatchable statuses: receipt + CC report, keep scanning.
       if (
         v.reason === "GATE_STATUS_STALE" ||
         v.reason === "GATE_STATUS_DENIED" ||
@@ -325,7 +352,6 @@ export async function selectNextGateForAutoDispatch(opts: {
         };
         continue;
       }
-      // PENDING that failed bind/supervisor/channel verify → no post + once report.
       if (c.gate.status === "PENDING") {
         await writeAutoDispatchReceipt({
           gate_id: c.gate.gate_id,
@@ -350,20 +376,78 @@ export async function selectNextGateForAutoDispatch(opts: {
       }
       continue;
     }
+    verifiedReady.push(c.gate);
+  }
+
+  if (verifiedReady.length === 0) {
+    if (lastReport) return lastReport;
+    return {
+      ok: false,
+      action: "SKIP",
+      gate_id: null,
+      reason: "NO_PENDING_GATE_READY",
+    };
+  }
+
+  const now = opts.now || new Date();
+  const postCheck = mayPostGateNow(now);
+  if (!postCheck.allow) {
+    const queued: string[] = [];
+    for (const g of verifiedReady) {
+      await enqueueQuietHoursGate({
+        gate_id: g.gate_id,
+        policy_kind: policyKindFromRequestedAction(
+          g.requested_action,
+          g.gate_type,
+        ),
+        now,
+      });
+      queued.push(g.gate_id);
+    }
+    await writeAutoDispatchControlCenterReport({
+      gate_id: queued[0] || null,
+      reason: "QUIET_HOURS_QUEUE",
+      detail: `Queued ${queued.length} gate(s); post as batch at ${postCheck.quiet.nextFlushAtIso}`,
+      outcome: "SKIPPED",
+    });
+    return {
+      ok: false,
+      action: "QUEUE_QUIET_HOURS",
+      gate_id: queued[0] || null,
+      reason: "QUIET_HOURS_QUEUE",
+      detail: `Queued ${queued.length} gate(s) until ${postCheck.quiet.nextFlushAtIso}`,
+      queued_gate_ids: queued,
+    };
+  }
+
+  const plan: SameKindDispatchPlan = planSameKindDispatch(verifiedReady, now);
+  if (plan.action === "DISPATCH_BATCH") {
+    await saveHumanGateBatch(plan.batch);
+    return {
+      ok: true,
+      action: "DISPATCH_BATCH",
+      batch_id: plan.batch.batch_id,
+      gate_ids: plan.batch.member_gate_ids,
+      gates: verifiedReady.filter((g) =>
+        plan.batch.member_gate_ids.includes(g.gate_id),
+      ),
+      policy_kind: plan.policy_kind,
+      reason: "SAME_KIND_BATCH",
+    };
+  }
+  if (plan.action === "DISPATCH_SINGLE") {
+    const gate = verifiedReady.find((g) => g.gate_id === plan.gate.gate_id)!;
     return {
       ok: true,
       action: "DISPATCH",
-      gate_id: c.gate.gate_id,
-      gate: c.gate,
-      gate_sha256: c.sha,
+      gate_id: gate.gate_id,
+      gate,
+      gate_sha256: shaById.get(gate.gate_id) || "",
       reason: "READY",
     };
   }
 
-  if (lastReport) {
-    return lastReport;
-  }
-
+  if (lastReport) return lastReport;
   return {
     ok: false,
     action: "SKIP",

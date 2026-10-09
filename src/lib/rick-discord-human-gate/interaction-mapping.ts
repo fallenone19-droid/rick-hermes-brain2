@@ -313,3 +313,27 @@ export function decodeGateCustomId(
     raw === "ALLOW" ? "ALLOW" : (raw as DiscordGateInteraction);
   return { gate_id: m[1], interaction };
 }
+
+/**
+ * Decode single-gate or batch custom_id.
+ * Batch Approve is handled by batch interaction runtime (policy module).
+ */
+export function decodeHumanGateCustomId(customId: string):
+  | { kind: "gate"; gate_id: string; interaction: DiscordGateInteraction }
+  | {
+      kind: "batch";
+      batch_id: string;
+      interaction: DiscordGateInteraction;
+    }
+  | null {
+  const gate = decodeGateCustomId(customId);
+  if (gate) return { kind: "gate", ...gate };
+  const m = /^rick_hgb:(hgb_[a-f0-9]+):(APPROVE|ALLOW|DENY|DETAILS)$/i.exec(
+    String(customId || "").trim(),
+  );
+  if (!m) return null;
+  const raw = m[2].toUpperCase();
+  const interaction: DiscordGateInteraction =
+    raw === "ALLOW" ? "ALLOW" : (raw as DiscordGateInteraction);
+  return { kind: "batch", batch_id: m[1], interaction };
+}

@@ -15,6 +15,7 @@ import {
 } from "@/lib/rick-development-supervisor/continuous-controller";
 import { snapshotHumanGateScheduler } from "./park-continue-scheduler";
 import { parkExpiredForegroundWaits } from "./waiting-tasks";
+import { enforceHumanGatePolicy } from "@/lib/rick-human-gate-policy";
 
 export type ReconcileEvidence = {
   waiting_task_count: number;
@@ -50,6 +51,17 @@ export type ReconcileResult = {
 export async function reconcileAutonomousControllerState(opts?: {
   now?: Date;
 }): Promise<ReconcileResult> {
+  // Alone + logged (policy SSOT): controller reconcile / recovery work.
+  // Best-effort — activity log must never block reconcile.
+  try {
+    await enforceHumanGatePolicy({
+      actionKind: "SYNC_RECOVERY_RERUN",
+      summary: "Controller reconcile / park-continue recovery tick",
+      textBlob: "park-continue error recovery re-run stuck jobs",
+    });
+  } catch {
+    /* ignore */
+  }
   await parkExpiredForegroundWaits({ now: opts?.now });
   const snap = await snapshotHumanGateScheduler();
   const before = await loadControllerState();

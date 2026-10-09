@@ -31,7 +31,12 @@ export type DiscordGateDispatchResult =
     }
   | {
       ok: false;
-      mode: "PARKED" | "FAIL_CLOSED" | "UNAVAILABLE";
+      mode:
+        | "PARKED"
+        | "FAIL_CLOSED"
+        | "UNAVAILABLE"
+        /** Durable gate created; Discord post deferred (quiet hours queue). */
+        | "QUIET_HOURS_QUEUED";
       reason: string;
       gate: DiscordHumanGate;
       fabricated: false;
@@ -89,6 +94,7 @@ export class FixtureDiscordHumanGateAdapter implements DiscordHumanGateAdapter {
       };
     }
 
+    // Fixture adapter does not enforce quiet hours (live + auto-dispatch do).
     const allowed = assertLiveDispatchAllowed(this.channelBinding);
     if (!allowed.ok) {
       return {
