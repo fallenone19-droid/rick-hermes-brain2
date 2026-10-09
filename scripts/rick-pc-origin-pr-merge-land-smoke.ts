@@ -8,9 +8,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  DEFAULT_ORIGIN_BIN,
   OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN,
   PC_MERGE_CC_REPORT_SCHEMA,
   createWakeConsumerMergeDriver,
+  resolveOriginBin,
   shouldSkipLocalApprovedResumeMerge,
   writePcMergeControlCenterReport,
 } from "../src/lib/rick-discord-human-gate";
@@ -36,11 +38,20 @@ async function main(): Promise<void> {
   assert.match(src, /RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN/);
   assert.match(src, /OWNER_BOOTSTRAP_GIT_PUSH_FORBIDDEN/);
   assert.match(src, /PC_ORIGIN_PR_MERGE/);
-  assert.match(src, /\["pr", "merge"/);
+  assert.match(src, /runOrigin/);
+  assert.match(src, /ensurePrPublished/);
+  assert.match(src, /RICK_ORIGIN_BIN|DEFAULT_ORIGIN_BIN|resolveOriginBin/);
+  assert.match(src, /origin_exit_code/);
   // Break-glass only — default path must not push main without the env.
   assert.match(src, /GIT_NOFF_PUSH_BREAK_GLASS/);
   assert.doesNotMatch(src, /GIT_NOFF_PUSH_FALLBACK/);
   console.log("PASS merge driver is PC origin pr merge; bootstrap fail-closed");
+
+  const originBin = resolveOriginBin({ RICK_ORIGIN_BIN: "/tmp/fake-origin-bin" });
+  assert.equal(originBin.bin, "/tmp/fake-origin-bin");
+  assert.equal(originBin.method, "RICK_ORIGIN_BIN");
+  assert.equal(DEFAULT_ORIGIN_BIN, "/home/omni/.local/bin/origin");
+  console.log("PASS resolveOriginBin pin + default");
 
   const wake = fs.readFileSync(
     path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
@@ -50,7 +61,11 @@ async function main(): Promise<void> {
   assert.match(wake, /RICK_PC_ORIGIN_PR_MERGE=1/);
   assert.match(wake, /RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0/);
   assert.match(wake, /RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0/);
-  console.log("PASS wake env pins PC land + bootstrap forbidden");
+  assert.match(wake, /RICK_ORIGIN_BIN/);
+  assert.match(wake, /NON_LOGIN_PATH_HAS_ORIGIN/);
+  assert.match(wake, /RICK_POST_APPROVE_AUTO_SYNC_DIR/);
+  assert.match(wake, /GATE_AUTO_DISPATCH_WAKE_WORKTREE/);
+  console.log("PASS wake env pins PC land + origin bin + auto-sync dir + wake worktree dispatch");
 
   const waitSrc = fs.readFileSync(
     path.join(
@@ -69,6 +84,11 @@ async function main(): Promise<void> {
     pr_number: 447,
     reason: "MERGE_FAILED",
     detail: "origin pr merge refused (test)",
+    origin_exit_code: 1,
+    origin_stderr: "pull request #447 is a draft",
+    origin_stdout: "",
+    origin_bin: DEFAULT_ORIGIN_BIN,
+    origin_bin_method: "DEFAULT_OMNI_LOCAL",
   });
   assert.ok(fs.existsSync(report));
   const latest = JSON.parse(
@@ -78,7 +98,10 @@ async function main(): Promise<void> {
   assert.equal(latest.outcome, "MERGE_FAILED_GATE_STAYS_APPROVED");
   assert.equal(latest.walls.gateMarkedStale, "NO");
   assert.equal(latest.walls.ownerBootstrapGitPush, "FORBIDDEN");
-  console.log("PASS PC merge CC report");
+  assert.equal(latest.origin_exit_code, 1);
+  assert.match(String(latest.origin_stderr), /draft/);
+  assert.equal(latest.origin_bin, DEFAULT_ORIGIN_BIN);
+  console.log("PASS PC merge CC report includes origin stderr/exit");
 
   // Driver construction must not throw; live origin merge not invoked here.
   const driver = createWakeConsumerMergeDriver(process.cwd());

@@ -180,7 +180,18 @@ async function main(): Promise<void> {
   );
   assert.match(wake, /POST_APPROVE_AUTO_SYNC_DEFERRED_UNTIL_LOCK_RELEASE/);
   assert.match(wake, /GATE_AUTO_DISPATCH_AFTER_WAKE/);
+  assert.match(wake, /GATE_AUTO_DISPATCH_WAKE_WORKTREE/);
   assert.match(wake, /RICK_LIVE_WAKE_VERIFY_NESTED/);
+  const adPs1 = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-discord-auto-dispatch-gates.ps1"),
+    "utf8",
+  );
+  assert.match(adPs1, /PASS_NOTHING_PENDING/);
+  assert.match(adPs1, /WakeWorktree/);
+  assert.match(adPs1, /\.rick-controller-wake-run/);
+  assert.match(adPs1, /AUTO_DISPATCH_STALE_REPO_FORBIDDEN/);
+  assert.match(adPs1, /cd "`\$WT"/);
+  console.log("PASS auto-dispatch uses wake worktree + PASS_NOTHING_PENDING");
   const verify = fs.readFileSync(
     path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
     "utf8",

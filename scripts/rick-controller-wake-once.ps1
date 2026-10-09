@@ -941,10 +941,30 @@ export RICK_PC_ORIGIN_PR_MERGE=1
 export RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0
 export RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0
 export HOURLY_UNATTENDED_POLLING=OFF
+# Origin CLI: non-login bash has no PATH entry; pin default omni local bin.
+if [ -z "`${RICK_ORIGIN_BIN:-}" ]; then
+  if [ -x /home/omni/.local/bin/origin ]; then
+    export RICK_ORIGIN_BIN=/home/omni/.local/bin/origin
+  elif [ -x "`$HOME/.local/bin/origin" ]; then
+    export RICK_ORIGIN_BIN="`$HOME/.local/bin/origin"
+  fi
+fi
+if [ -n "`${RICK_ORIGIN_BIN:-}" ]; then
+  export PATH="`$(dirname "`$RICK_ORIGIN_BIN"):`$PATH"
+  echo "RICK_ORIGIN_BIN=`$RICK_ORIGIN_BIN"
+  echo "NON_LOGIN_PATH_HAS_ORIGIN=`$([ -x "`$RICK_ORIGIN_BIN" ] && echo YES || echo NO)"
+else
+  echo "RICK_ORIGIN_BIN="
+  echo "NON_LOGIN_PATH_HAS_ORIGIN=NO"
+fi
+# Post-approve auto-sync queue must land under Windows Hermes (same drain path).
+export RICK_POST_APPROVE_AUTO_SYNC_DIR="`$HERMES_HOME/rick-post-approve-auto-sync"
+export RICK_PC_MERGE_CC_DIR="`$HERMES_HOME/rick-pc-merge-reports"
 echo "RICK_LAND_HOST=local"
 echo "RICK_PC_ORIGIN_PR_MERGE=1"
 echo "RICK_CLOUD_LAND_AUTO_SYNC_WAIT=0"
 echo "RICK_ALLOW_OWNER_BOOTSTRAP_GIT_PUSH_MAIN=0"
+echo "RICK_POST_APPROVE_AUTO_SYNC_DIR=`$RICK_POST_APPROVE_AUTO_SYNC_DIR"
 PATH="`$(dirname "`$NODE_BIN"):`$PATH"
 export PATH
 step ROADMAP_PIN_CHECK ENV_CHECK MISSING_ROADMAP_CONFIG
@@ -1156,8 +1176,17 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
       if ($adTool) {
         Write-Output "GATE_AUTO_DISPATCH_AFTER_WAKE=YES"
         Write-Output ("GATE_AUTO_DISPATCH_TOOL=" + $adTool)
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $adTool -HermesHome $HermesHome -CanonicalLinuxRepo $adRepo -Distro $Distro
-        Write-Output ("GATE_AUTO_DISPATCH_EXIT=" + $LASTEXITCODE)
+        # Planner must use wake worktree (tsx + lockfile-hash deps), not stale REPO checkout.
+        $adWt = ($adRepo.TrimEnd('/') + "/.rick-controller-wake-run")
+        Write-Output ("GATE_AUTO_DISPATCH_WAKE_WORKTREE=" + $adWt)
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $adTool `
+          -HermesHome $HermesHome `
+          -CanonicalLinuxRepo $adRepo `
+          -WakeWorktree $adWt `
+          -Distro $Distro
+        $adEc = $LASTEXITCODE
+        Write-Output ("GATE_AUTO_DISPATCH_EXIT=" + $adEc)
+        # exit 0 with PASS_NOTHING_PENDING is success (no pending gates).
       } else {
         Write-Output "GATE_AUTO_DISPATCH_AFTER_WAKE=SKIP_TOOL_MISSING"
       }

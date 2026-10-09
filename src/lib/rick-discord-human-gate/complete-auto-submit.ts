@@ -447,6 +447,45 @@ export async function createHumanGateAfterSupervisorApprove(opts: {
     throw new Error("GATE_REQUIRES_SUPERVISOR_APPROVE");
   }
 
+  // Prefer publish-before-gate-mint when Origin CLI is available.
+  // If origin is missing (hosted VM), continue — PC merge step publishes first.
+  if (
+    opts.executionMode !== "test" &&
+    opts.gateInput.pr_number != null &&
+    opts.gateInput.pr_number > 0
+  ) {
+    const { ensurePrPublished, resolveOriginBin } = await import("./origin-bin");
+    const bin = resolveOriginBin();
+    if (!bin.exists) {
+      console.log(
+        `PR_PUBLISH_BEFORE_GATE_MINT=SKIP origin_bin_missing method=${bin.method} pc_merge_will_publish_first=YES`,
+      );
+    } else {
+      const pub = ensurePrPublished({
+        repoDir: opts.repoDir,
+        prNumber: opts.gateInput.pr_number,
+      });
+      if (!pub.ok && pub.wasDraft) {
+        throw new Error(
+          `GATE_REQUIRES_PUBLISHED_PR:${pub.detail}:exit=${pub.origin_exit_code}`,
+        );
+      }
+      if (pub.published) {
+        console.log(
+          `PR_PUBLISHED_BEFORE_GATE_MINT=YES pr=${opts.gateInput.pr_number}`,
+        );
+      } else if (pub.ok) {
+        console.log(
+          `PR_PUBLISH_BEFORE_GATE_MINT=ALREADY_OPEN pr=${opts.gateInput.pr_number}`,
+        );
+      } else {
+        console.log(
+          `PR_PUBLISH_BEFORE_GATE_MINT=SKIP detail=${pub.detail} pc_merge_will_publish_first=YES`,
+        );
+      }
+    }
+  }
+
   const executionMode = opts.executionMode ?? "live";
   const {
     fetchAuthoritativePrMetadata,

@@ -35,6 +35,10 @@ export function listGateStoreDirs(): string[] {
   const dirs: string[] = [];
   if (process.env.RICK_DISCORD_HUMAN_GATE_DIR) {
     dirs.push(path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR));
+    // Tests / single-store runs: do not scan Hermes + repo leftovers.
+    if (process.env.RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE === "1") {
+      return dirs;
+    }
   }
   const hermes =
     process.env.HERMES_HOME ||
