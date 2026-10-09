@@ -2,8 +2,8 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T13:10:00Z
-CURRENT_STAGE=AUTO_DISPATCH_PLANNER_EVIDENCE
+UPDATED_AT=2026-10-09T13:28:00Z
+CURRENT_STAGE=PR450_REVALIDATE_FETCH_REREFREEZE
 BRANCH=cursor/auto-dispatch-planner-evidence-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -12,27 +12,18 @@ LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 
 # Current Status
 
-PR450: fix auto-dispatch PLANNER_FAILED (empty detail) after PR449. Root cause = `tsx -e` top-level await under cjs eval; stderr not captured. Also UTF-8 BOM on startup-reconcile JSON.
+PR450 amended: fetch PR branch+base before COMPLETE revalidation; infra/fetch → leave APPROVED; PC merge report reflects real gate status. Prior gate `dhg_3dc7a31fd44503df` STALE (SUPERSEDED).
 
-# Root Cause
+# Root Cause (prior STALE)
 
-| Finding | Detail |
-| --- | --- |
-| Failure mode | `tsx -e` + top-level await → `Top-level await is currently not supported with the "cjs" output format` |
-| Why empty detail | PowerShell `& wsl ...` did not capture WSL stderr into `$planJson` |
-| Worktree | After lock release / post-merge, WT may lag origin/main or lose node_modules link — now refresh+relink |
+`git diff base..head` without fetching PR tip into canonical repo → `Invalid revision range` → wrongly classified as MISMATCH → STALE. PC merge report claimed `gateMarkedStale NO` while gate was STALE.
 
 # Fix
 
-1. Planner CLI script (not `tsx -e`) + stderr/exit evidence JSON + CC report
-2. Refresh wake worktree to origin/main before planner; re-link deps cache
-3. No pending → `AUTO_DISPATCH=PASS_NOTHING_PENDING`
-4. startup-reconcile JSON via `UTF8Encoding($false)` WriteAllText (no BOM)
-
-# Authority Walls
-
-BOG CLOSED · Decision D NOT_AUTHORIZED · HOURLY_UNATTENDED_POLLING=OFF · No land without Discord Approve
+1. `ensureRevalidationCommitsFetched` (headRef / SHA / pull refs) before COMPLETE
+2. `REVALIDATE_FETCH_FAILED` / tool errors → UNAVAILABLE, `markGateStale=false`
+3. PC merge report `gate_status` + `gateMarkedStale` from actual gate
 
 # Next Exact Action
 
-Sync Desktop → INLINE → Approve → PC wake must merge + sync + CONSUMED alone (real test).
+Publish → INLINE → Approve. If old main still fails merge path, Michael merges from PC.

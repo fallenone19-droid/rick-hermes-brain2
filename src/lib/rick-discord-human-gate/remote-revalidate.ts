@@ -31,6 +31,7 @@ import {
 } from "./dispatch-fresh-revalidate";
 import { PRODUCTION_MERGE_SCOPE } from "./runtime-materialize";
 import { ALLOWED_GATED_ACTION_MERGE } from "./types";
+import { runOrigin } from "./origin-bin";
 
 export type {
   AuthoritativePrMetadata,
@@ -82,6 +83,7 @@ export type RemoteRevalidateResult =
         | "FREEZE_MUTATION_REJECTED"
         | "ORIGIN_PR_VIEW_UNAVAILABLE"
         | "REMOTE_REVALIDATE_FAILED"
+        | "REVALIDATE_FETCH_FAILED"
         | "CURRENT_PR_MISMATCH"
         | "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED"
         | "AUTHORITATIVE_BASE_SHA_UNRESOLVED"
@@ -90,6 +92,23 @@ export type RemoteRevalidateResult =
       detail?: string;
       proofLayer: "POST_APPROVAL_REMOTE_REVALIDATION";
     };
+
+/** Reasons that are fetch/tool/infra — leave gate APPROVED (not STALE). */
+export const REVALIDATE_INFRA_UNAVAILABLE_REASONS = new Set<string>([
+  "REMOTE_REVALIDATE_FAILED",
+  "REVALIDATE_FETCH_FAILED",
+  "ORIGIN_PR_VIEW_UNAVAILABLE",
+]);
+
+export function isRevalidateInfraUnavailableReason(reason: string): boolean {
+  const r = String(reason || "");
+  if (REVALIDATE_INFRA_UNAVAILABLE_REASONS.has(r)) return true;
+  // Prefixed forms from authorized-merge / CC reports.
+  if (r.includes("REVALIDATE_FETCH_FAILED")) return true;
+  if (r.includes("REMOTE_REVALIDATE_FAILED")) return true;
+  if (r.includes("ORIGIN_PR_VIEW_UNAVAILABLE")) return true;
+  return false;
+}
 
 /** Three-state AFTER-APPROVE / IMMEDIATELY-BEFORE-MERGE revalidation. */
 export type PreMergeRevalidationState = "MATCH" | "MISMATCH" | "UNAVAILABLE";
@@ -150,7 +169,7 @@ type OriginPrJson = {
   baseRef?: string;
   baseSha?: string;
   headSha?: string;
-  headRef?: string;
+  headRef?: string | null;
 };
 
 function parseOriginPrJson(raw: string): OriginPrJson | null {
@@ -161,6 +180,107 @@ function parseOriginPrJson(raw: string): OriginPrJson | null {
   } catch {
     return null;
   }
+}
+
+function commitExistsLocally(repoDir: string, sha: string): boolean {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${sha}^{commit}`], {
+      cwd: repoDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function gitFetchQuiet(
+  repoDir: string,
+  args: string[],
+): { ok: boolean; detail: string } {
+  try {
+    execFileSync("git", ["fetch", "origin", ...args], {
+      cwd: repoDir,
+      encoding: "utf8",
+      timeout: 120_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    return { ok: true, detail: `fetched ${args.join(" ")}` };
+  } catch (e) {
+    const err = e as { stderr?: string; message?: string };
+    const detail = String(err.stderr || err.message || e).slice(0, 800);
+    return { ok: false, detail };
+  }
+}
+
+/**
+ * Ensure base + PR head commits exist locally before COMPLETE recompute.
+ * Origin forge often lacks refs/pull/N/head — fetch headRef / SHA instead.
+ * Fetch failure is reported (never silent); caller must not mark STALE for it.
+ */
+export function ensureRevalidationCommitsFetched(opts: {
+  repoDir: string;
+  baseSha: string;
+  headSha: string;
+  baseRef?: string | null;
+  headRef?: string | null;
+  prNumber?: number | null;
+}):
+  | { ok: true; fetched: string[] }
+  | { ok: false; reason: "REVALIDATE_FETCH_FAILED"; detail: string } {
+  const fetched: string[] = [];
+  const errors: string[] = [];
+  const baseRef = String(opts.baseRef || "main").trim() || "main";
+  const headRef = String(opts.headRef || "").trim();
+
+  const tryFetch = (label: string, args: string[]) => {
+    const r = gitFetchQuiet(opts.repoDir, args);
+    if (r.ok) fetched.push(label);
+    else errors.push(`${label}:${r.detail}`);
+  };
+
+  // Always refresh base ref (main) first.
+  tryFetch(`baseRef:${baseRef}`, [baseRef]);
+  // Prefer named PR branch (Origin has refs/heads/<headRef>).
+  if (headRef) {
+    tryFetch(`headRef:${headRef}`, [headRef]);
+  }
+  // Fetch by exact tip SHA (works on Origin when pull/*/head is absent).
+  if (/^[0-9a-f]{40}$/.test(opts.headSha)) {
+    tryFetch(`headSha:${opts.headSha.slice(0, 12)}`, [opts.headSha]);
+  }
+  if (/^[0-9a-f]{40}$/.test(opts.baseSha)) {
+    tryFetch(`baseSha:${opts.baseSha.slice(0, 12)}`, [opts.baseSha]);
+  }
+  // Best-effort GitHub-style / Origin pull refs (may not exist).
+  if (opts.prNumber != null && opts.prNumber > 0) {
+    tryFetch(`pull/${opts.prNumber}/head`, [
+      `+refs/pull/${opts.prNumber}/head:refs/remotes/origin/pr/${opts.prNumber}/head`,
+    ]);
+    tryFetch(`pull/${opts.prNumber}/merge`, [
+      `+refs/pull/${opts.prNumber}/merge:refs/remotes/origin/pr/${opts.prNumber}/merge`,
+    ]);
+  }
+
+  const baseOk = commitExistsLocally(opts.repoDir, opts.baseSha);
+  const headOk = commitExistsLocally(opts.repoDir, opts.headSha);
+  if (!baseOk || !headOk) {
+    return {
+      ok: false,
+      reason: "REVALIDATE_FETCH_FAILED",
+      detail: [
+        `base_present=${baseOk ? "YES" : "NO"}`,
+        `head_present=${headOk ? "YES" : "NO"}`,
+        `baseSha=${opts.baseSha}`,
+        `headSha=${opts.headSha}`,
+        `headRef=${headRef || "(none)"}`,
+        `fetched=[${fetched.join(",")}]`,
+        `errors=[${errors.slice(0, 6).join(" | ")}]`,
+      ].join(" "),
+    };
+  }
+  return { ok: true, fetched };
 }
 
 /**
@@ -185,54 +305,38 @@ export function fetchAuthoritativePrMetadata(opts: {
     return { ok: false, reason: "PR_NUMBER_REQUIRED" };
   }
   try {
-    try {
-      execFileSync("git", ["fetch", "origin", `pull/${opts.prNumber}/head`], {
-        cwd: opts.repoDir,
-        encoding: "utf8",
-        timeout: 60_000,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-    } catch {
-      /* fetch may fail on Origin forge; still parse pr view */
-    }
-
-    let jsonRaw = "";
-    try {
-      jsonRaw = execFileSync(
-        "origin",
-        [
-          "pr",
-          "view",
-          String(opts.prNumber),
-          "--json",
-          "number,baseRef,baseSha,headSha,headRef",
-        ],
-        {
-          cwd: opts.repoDir,
-          encoding: "utf8",
-          timeout: 30_000,
-        },
-      );
-    } catch (e) {
+    const view = runOrigin(
+      [
+        "pr",
+        "view",
+        String(opts.prNumber),
+        "--json",
+        "number,baseRef,baseSha,headSha,headRef",
+      ],
+      { cwd: opts.repoDir },
+    );
+    if (view.code !== 0) {
       return {
         ok: false,
         reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
-        detail: e instanceof Error ? e.message : String(e),
+        detail: `exit=${view.code} stderr=${(view.stderr || "").slice(0, 400)} bin=${view.bin}`,
       };
     }
 
-    const parsed = parseOriginPrJson(jsonRaw);
+    const parsed = parseOriginPrJson(view.stdout);
     if (!parsed) {
       // Fallback: text view — still require expandable full SHA
-      const textOut = execFileSync(
-        "origin",
-        ["pr", "view", String(opts.prNumber)],
-        {
-          cwd: opts.repoDir,
-          encoding: "utf8",
-          timeout: 30_000,
-        },
-      );
+      const textView = runOrigin(["pr", "view", String(opts.prNumber)], {
+        cwd: opts.repoDir,
+      });
+      if (textView.code !== 0) {
+        return {
+          ok: false,
+          reason: "ORIGIN_PR_VIEW_UNAVAILABLE",
+          detail: `text_exit=${textView.code} stderr=${(textView.stderr || "").slice(0, 400)}`,
+        };
+      }
+      const textOut = textView.stdout;
       const baseRef = parsePrBaseFromOriginView(textOut);
       const shortHead = parsePrHeadFromOriginView(textOut);
       if (!baseRef || !shortHead) {
@@ -286,7 +390,7 @@ export function fetchAuthoritativePrMetadata(opts: {
       };
     }
 
-    let remoteHead = String(parsed.headSha || "")
+    const remoteHead = String(parsed.headSha || "")
       .trim()
       .toLowerCase();
     if (!/^[0-9a-f]{40}$/.test(remoteHead)) {
@@ -297,7 +401,7 @@ export function fetchAuthoritativePrMetadata(opts: {
       };
     }
 
-    let baseSha = String(parsed.baseSha || "")
+    const baseSha = String(parsed.baseSha || "")
       .trim()
       .toLowerCase();
     if (!/^[0-9a-f]{40}$/.test(baseSha)) {
@@ -310,6 +414,19 @@ export function fetchAuthoritativePrMetadata(opts: {
 
     const prNumber =
       typeof parsed.number === "number" ? parsed.number : opts.prNumber;
+    const headRef = String(parsed.headRef || "").trim() || null;
+
+    // Best-effort: bring commits into the canonical repo before COMPLETE.
+    // Failure is not fatal here — revalidatePostSupervisorRemoteBind will
+    // hard-require fetch and surface REVALIDATE_FETCH_FAILED (UNAVAILABLE).
+    ensureRevalidationCommitsFetched({
+      repoDir: opts.repoDir,
+      baseSha,
+      headSha: remoteHead,
+      baseRef,
+      headRef,
+      prNumber,
+    });
 
     return {
       ok: true,
@@ -318,6 +435,7 @@ export function fetchAuthoritativePrMetadata(opts: {
         baseRef,
         baseSha,
         remoteHead,
+        headRef,
         source: "origin-pr-view",
       },
     };
@@ -335,18 +453,53 @@ export function recomputeCompleteDiffSha256(opts: {
   repoDir: string;
   baseCommit: string;
   remoteHead: string;
+  /** When set, fetch PR branch/base before diff (required on PC wake). */
+  ensureFetched?: {
+    baseRef?: string | null;
+    headRef?: string | null;
+    prNumber?: number | null;
+  };
 }): string {
-  const diff = execFileSync(
-    "git",
-    [
-      "diff",
-      "--binary",
-      "--full-index",
-      `${opts.baseCommit}..${opts.remoteHead}`,
-    ],
-    { cwd: opts.repoDir, maxBuffer: 64 * 1024 * 1024 },
-  );
-  return createHash("sha256").update(diff).digest("hex");
+  if (opts.ensureFetched) {
+    const fetched = ensureRevalidationCommitsFetched({
+      repoDir: opts.repoDir,
+      baseSha: opts.baseCommit,
+      headSha: opts.remoteHead,
+      baseRef: opts.ensureFetched.baseRef,
+      headRef: opts.ensureFetched.headRef,
+      prNumber: opts.ensureFetched.prNumber,
+    });
+    if (!fetched.ok) {
+      const err = new Error(
+        `REVALIDATE_FETCH_FAILED ${fetched.detail}`,
+      ) as Error & { code?: string };
+      err.code = "REVALIDATE_FETCH_FAILED";
+      throw err;
+    }
+  }
+  try {
+    const diff = execFileSync(
+      "git",
+      [
+        "diff",
+        "--binary",
+        "--full-index",
+        `${opts.baseCommit}..${opts.remoteHead}`,
+      ],
+      { cwd: opts.repoDir, maxBuffer: 64 * 1024 * 1024 },
+    );
+    return createHash("sha256").update(diff).digest("hex");
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/Invalid revision range|unknown revision|bad object/i.test(msg)) {
+      const err = new Error(
+        `REVALIDATE_FETCH_FAILED git_diff_missing_objects ${msg.slice(0, 500)}`,
+      ) as Error & { code?: string };
+      err.code = "REVALIDATE_FETCH_FAILED";
+      throw err;
+    }
+    throw e;
+  }
 }
 
 export type RevalidateMode = "live" | "test";
@@ -525,19 +678,46 @@ export function revalidatePostSupervisorRemoteBind(opts: {
     };
   }
 
-  // Independently recompute against pinned (== live) baseSha — NEVER echo pinned COMPLETE
+  // Independently recompute against pinned (== live) baseSha — NEVER echo pinned COMPLETE.
+  // Must fetch PR branch + base into the canonical repo first (PC wake often lacks tip).
+  const headRef =
+    opts.authoritative.source === "origin-pr-view"
+      ? opts.authoritative.headRef
+      : null;
   let liveDiff: string;
   try {
     liveDiff = recomputeCompleteDiffSha256({
       repoDir: opts.repoDir,
       baseCommit: pinnedBaseSha,
       remoteHead,
+      ensureFetched: {
+        baseRef: authBase.baseRef,
+        headRef,
+        prNumber: opts.expect.prNumber,
+      },
     });
   } catch (e) {
+    const msg = e instanceof Error ? e.message : "recompute failed";
+    const code =
+      e && typeof e === "object" && "code" in e
+        ? String((e as { code?: string }).code || "")
+        : "";
+    if (
+      code === "REVALIDATE_FETCH_FAILED" ||
+      msg.includes("REVALIDATE_FETCH_FAILED") ||
+      /Invalid revision range/i.test(msg)
+    ) {
+      return {
+        ok: false,
+        reason: "REVALIDATE_FETCH_FAILED",
+        detail: msg.slice(0, 1200),
+        proofLayer: layer,
+      };
+    }
     return {
       ok: false,
       reason: "REMOTE_REVALIDATE_FAILED",
-      detail: e instanceof Error ? e.message : "recompute failed",
+      detail: msg.slice(0, 1200),
       proofLayer: layer,
     };
   }
@@ -665,6 +845,18 @@ export function preMergeAuthoritativeRevalidate(opts: {
         baseSha: rev.baseSha,
         completeDiffSha256: rev.completeDiffSha256,
         prNumber: rev.prNumber,
+        proofLayer: layer,
+      };
+    }
+    // Fetch/tool/infra → UNAVAILABLE (leave APPROVED). Real bind drift → STALE.
+    if (isRevalidateInfraUnavailableReason(rev.reason)) {
+      return {
+        ok: false,
+        revalidation: "UNAVAILABLE",
+        reason: rev.reason,
+        detail: rev.detail,
+        markGateStale: false,
+        source: "origin-pr-view",
         proofLayer: layer,
       };
     }

@@ -357,6 +357,23 @@ export async function executeAuthorizedMerge(
       mode: "test",
     });
     if (!rev.ok) {
+      const { isRevalidateInfraUnavailableReason } = await import(
+        "./remote-revalidate"
+      );
+      // Test path mirrors live: fetch/tool errors leave APPROVED.
+      if (isRevalidateInfraUnavailableReason(rev.reason)) {
+        return {
+          ok: false,
+          reason: `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
+          gate,
+          do_not_merge: true,
+          marked_stale: false,
+          merge_attempted: false,
+          POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+          REVALIDATION: "UNAVAILABLE",
+          REMOTE_CHANGED_OR_STALE: "NO",
+        };
+      }
       const stale = await markGateStale(
         gate.gate_id,
         `POST_APPROVAL_REMOTE_REVALIDATION:${rev.reason}`,
@@ -369,6 +386,8 @@ export async function executeAuthorizedMerge(
         marked_stale: true,
         merge_attempted: false,
         POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+        REVALIDATION: "MISMATCH",
+        REMOTE_CHANGED_OR_STALE: "YES",
       };
     }
     input = {
@@ -402,20 +421,24 @@ export async function executeAuthorizedMerge(
       callerClaimedPrBaseRef: input.current.currentPrBaseRef,
       mode: "live",
     });
-    if (preMerge.revalidation === "UNAVAILABLE") {
-      return {
-        ok: false,
-        reason: `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
-        gate,
-        do_not_merge: true,
-        marked_stale: false,
-        merge_attempted: false,
-        POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
-        REVALIDATION: "UNAVAILABLE",
-        REMOTE_CHANGED_OR_STALE: "NO",
-      };
-    }
-    if (!preMerge.ok || preMerge.revalidation === "MISMATCH") {
+    if (!preMerge.ok) {
+      // Infra/fetch/tool UNAVAILABLE → leave APPROVED. Real MISMATCH → STALE.
+      if (
+        preMerge.revalidation === "UNAVAILABLE" ||
+        preMerge.markGateStale === false
+      ) {
+        return {
+          ok: false,
+          reason: `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
+          gate,
+          do_not_merge: true,
+          marked_stale: false,
+          merge_attempted: false,
+          POST_APPROVAL_REMOTE_REVALIDATION_REQUIRED: "FAIL",
+          REVALIDATION: "UNAVAILABLE",
+          REMOTE_CHANGED_OR_STALE: "NO",
+        };
+      }
       const stale = await markGateStale(
         gate.gate_id,
         `POST_APPROVAL_REMOTE_REVALIDATION:${preMerge.reason}`,
