@@ -749,30 +749,53 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-human-gate-live-dispatch.ps1",
     "rick-discord-self-heal.ps1",
     "rick-discord-daily-summary.ps1",
-    "rick-discord-status-report.ps1"
+    "rick-discord-status-report.ps1",
+    "rick-discord-live-activate.ps1",
+    "rick-discord-version-verify.ps1",
+    "rick-controller-wake-once.ps1"
   )
-  $hermesPackOk = $true
+  foreach ($packName in $hermesPollPack) {
+    $packDestDesktop = Join-Path $dstScripts $packName
+    if (-not (Test-Path -LiteralPath $packDestDesktop)) {
+      foreach ($cand in @(
+        (Join-Path $SourceRoot ("scripts\" + $packName)),
+        (Join-Path $SourceRoot ("control-center\lib\" + $packName))
+      )) {
+        if (Test-Path -LiteralPath $cand) {
+          Copy-Item -LiteralPath $cand -Destination $packDestDesktop -Force
+          break
+        }
+      }
+    }
+  }
+  $hermesPackMissing = @()
   foreach ($packName in $hermesPollPack) {
     $packSrc = Join-Path $dstScripts $packName
     if (-not (Test-Path -LiteralPath $packSrc)) {
-      $packSrcAlt = Join-Path $SourceRoot ("scripts\" + $packName)
-      if (Test-Path -LiteralPath $packSrcAlt) { $packSrc = $packSrcAlt }
+      foreach ($cand in @(
+        (Join-Path $SourceRoot ("scripts\" + $packName)),
+        (Join-Path $SourceRoot ("control-center\lib\" + $packName))
+      )) {
+        if (Test-Path -LiteralPath $cand) { $packSrc = $cand; break }
+      }
     }
     $packDest = Join-Path $hermesScriptsDir $packName
     if (Test-Path -LiteralPath $packSrc) {
-      Copy-Item -LiteralPath $packSrc -Destination $packDest -Force
+      if (-not (Test-SameRickPath -Left $packSrc -Right $packDest)) {
+        Copy-Item -LiteralPath $packSrc -Destination $packDest -Force
+      }
       Write-Host ("    HERMES_SCRIPTS_POLL_PACK=" + $packName)
     } else {
-      $hermesPackOk = $false
+      $hermesPackMissing += $packName
       Write-Host ("    HERMES_SCRIPTS_POLL_PACK_MISSING=" + $packName)
     }
   }
-  if ($hermesPackOk) {
-    Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = YES"
-    Write-Host "    RICK_GATES_REF_POLL_LOGS_DIR = YES"
-  } else {
-    Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = PARTIAL"
+  if ($hermesPackMissing.Count -gt 0) {
+    Write-RickBlocked -Reason "HERMES_POLL_SCRIPTS_MISSING" -Detail ($hermesPackMissing -join ",")
   }
+  Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = YES"
+  Write-Host "    HERMES_SCRIPTS_STARTUP_CHECK=PASS"
+  Write-Host "    RICK_GATES_REF_POLL_LOGS_DIR = YES"
 
   # Refresh scheduled launcher CMD so stdout/stderr roll into rick-gates-ref-poll-logs
   # without requiring Michael to re-run -InstallSchedule after land/auto-sync.

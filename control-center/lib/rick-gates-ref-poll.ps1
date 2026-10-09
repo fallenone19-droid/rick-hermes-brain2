@@ -155,7 +155,10 @@ function Install-RickGatesPollHermesScripts {
     "rick-discord-human-gate-live-dispatch.ps1",
     "rick-discord-self-heal.ps1",
     "rick-discord-daily-summary.ps1",
-    "rick-discord-status-report.ps1"
+    "rick-discord-status-report.ps1",
+    "rick-discord-live-activate.ps1",
+    "rick-discord-version-verify.ps1",
+    "rick-controller-wake-once.ps1"
   )
   $installed = @()
   $missing = @()
@@ -202,11 +205,14 @@ if ($InstallSchedule) {
     -DesktopScriptsDir $desktopScripts `
     -SelfPath $scriptSelf
   if ($pack.Missing.Count -gt 0) {
-    Write-Output ("HERMES_SCRIPTS_PACKAGING_INCOMPLETE=" + ($pack.Missing -join ","))
-    Write-Output "HINT=Run sync-hermes.ps1 so Desktop scripts contain auto-dispatch + live-dispatch, then -InstallSchedule again"
-  } else {
-    Write-Output "HERMES_SCRIPTS_PACKAGING=COMPLETE"
+    Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=FAIL"
+    Write-Output ("HERMES_SCRIPTS_MISSING=" + ($pack.Missing -join ","))
+    Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
+    Write-Output "BLOCKER=HERMES_SCRIPTS_MISSING"
+    exit 2
   }
+  Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=PASS"
+  Write-Output "HERMES_SCRIPTS_PACKAGING=COMPLETE"
 
   $cmdPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.cmd"
   $vbsPath = Join-Path $HermesHome "rick-gates-ref-poll-launch.vbs"
@@ -272,9 +278,20 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
 try {
   $hs = Join-Path $HermesHome "scripts"
   New-Item -ItemType Directory -Force -Path $hs | Out-Null
-  [void](Install-RickGatesPollHermesScripts -HermesScriptsDir $hs -DesktopScriptsDir $desktopScripts -SelfPath $scriptSelf)
+  $pack = Install-RickGatesPollHermesScripts -HermesScriptsDir $hs -DesktopScriptsDir $desktopScripts -SelfPath $scriptSelf
+  if ($pack.Missing.Count -gt 0) {
+    Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=FAIL"
+    Write-Output ("HERMES_SCRIPTS_MISSING=" + ($pack.Missing -join ","))
+    Write-Output "RICK_GATES_REF_POLL=FAIL"
+    Write-Output "BLOCKER=HERMES_SCRIPTS_MISSING"
+    exit 2
+  }
+  Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=PASS"
 } catch {
-  Write-Output ("HERMES_SCRIPTS_REFRESH=WARN " + $_.Exception.Message)
+  Write-Output ("HERMES_SCRIPTS_STARTUP_CHECK=FAIL")
+  Write-Output ("BLOCKER=" + $_.Exception.Message)
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
+  exit 2
 }
 
 $wslHermes = Convert-WinPathToWsl -WinPath $HermesHome -DistroName $Distro
@@ -405,8 +422,11 @@ function Invoke-RickDiscordMaintenance {
       if (Test-Path -LiteralPath $c) { $tool = $c; break }
     }
     if (-not $tool) {
-      Write-Output ($item.Label + "=SKIP_TOOL_MISSING")
-      continue
+      Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=FAIL"
+      Write-Output ($item.Label + "=MISSING")
+      Write-Output ("HERMES_SCRIPTS_MISSING=" + $item.Name)
+      Write-Output "RICK_GATES_REF_POLL=FAIL"
+      exit 2
     }
     Write-Output ($item.Label + "_TOOL=" + $tool)
     $mPrev = $ErrorActionPreference

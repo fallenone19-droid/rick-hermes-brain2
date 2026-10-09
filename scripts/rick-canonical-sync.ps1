@@ -279,6 +279,7 @@ $archivePaths = @(
   "scripts/rick-controller-wake-once.ps1",
   "scripts/rick-live-wake-startup-verify.ps1",
   "scripts/rick-discord-live-activate.ps1",
+  "scripts/rick-discord-version-verify.ps1",
   "scripts/rick-discord-human-gate-runtime-reconcile.ps1",
   "scripts/rick-post-approve-auto-sync.ps1",
   "scripts/rick-discord-auto-dispatch-gates.ps1",

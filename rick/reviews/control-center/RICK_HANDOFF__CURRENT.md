@@ -2,13 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T20:05:00Z
-CURRENT_STAGE=DISCORD_ACTIVATE_INSTALLED_COMMIT
-BRANCH=cursor/discord-installed-commit-heal-693d
-PR=457
+UPDATED_AT=2026-10-09T20:30:00Z
+CURRENT_STAGE=HERMES_POLL_SCRIPT_PACK
+BRANCH=cursor/hermes-poll-script-pack-693d
+PR=458
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=d587fe0057a38d78549edb828fdbaf0a0aadc144
+BASE_SHA=9d759b4b39cf19b4513dcb05c933124b6e2a824a
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
 MERGE_AUTHORIZED=NO
@@ -16,34 +16,24 @@ MERGE_AUTHORIZED=NO
 
 # Current Status
 
-Discord on this PC is `ACTIVE_VERIFIED_CURRENT` at the PR456 merge commit `d587fe0057a38d78549edb828fdbaf0a0aadc144` (re-activated before this branch).
+PR457 landed. Gate `dhg_caf153f738b65168` is CONSUMED. Installed commit is `9d759b4b39cf19b4513dcb05c933124b6e2a824a`.
 
-PR456 auto-sync queued `merge_commit=null` and passed `bound_head` `501b0603` into live-activate. Identity was already the merge commit, so activation fail-closed `COMMIT_MISMATCH` and left Discord `INSTALLED_PENDING_VERIFICATION`.
+The post-approve auto-sync that was already loaded still failed `COMMIT_MISMATCH` (expected branch head `9d5c0ff2`, installed merge `9d759b4b`). That was the last bootstrap of the pre-457 code.
 
-This branch:
+The scheduled poll then logged `DISCORD_SELF_HEAL=SKIP_TOOL_MISSING` because `%LOCALAPPDATA%\hermes\scripts` did not contain `rick-discord-live-activate.ps1` and the self-heal pack. Discord was `INSTALLED_PENDING_VERIFICATION`.
 
-1. After canonical sync, activation and wake verify use `RICK_INSTALLED_COMMIT` (the merge commit that sync installed). A caller `bound_head` that differs is ignored (`EXPECTED_COMMIT_IGNORED_NOT_INSTALLED`).
-2. Wake drain no longer falls back to `bound_head`. The merge result now includes `merge_commit` (`origin/main` when the CLI omits it).
-3. Self-heal: if identity is `INSTALLED_PENDING_VERIFICATION`, re-activate with the installed commit and post once. Poll and auto-dispatch run it before a gate post.
-4. Discord reports: `RICK LANDED` / `RICK FAILED` (with why) on auto-sync, and one `RICK DAILY` per UTC day (landed, failed, healed, open PENDING gates).
+Re-activated on this PC through `rick-blocks\discord-activate.ps1`. Identity is `ACTIVE_VERIFIED_CURRENT` at `9d759b4b39cf19b4513dcb05c933124b6e2a824a`.
+
+This branch makes sync install every script the scheduled poll and self-heal call into `hermes\scripts`, and the poll fails closed at startup if any are missing (`HERMES_SCRIPTS_STARTUP_CHECK=FAIL`, exit 2). Live-activate resolves the version verifier from `hermes\scripts` when the Desktop copy is absent.
 
 # PC proof (this machine)
 
-- Live precheck `-ExpectedCommit 501b0603` → `COMMIT_MISMATCH` installed=`d587fe00`. Identity stayed `ACTIVE_VERIFIED_CURRENT`.
-- Live precheck `-ExpectedCommit d587fe00` → commit check passed, then `IDENTITY_NOT_PENDING` because Discord is already current.
-- Live `-ResolveOnly -ExpectedCommit 501b0603` → `ACTIVATION_COMMIT=d587fe00` from `RICK_INSTALLED_COMMIT.txt`.
-- Live self-heal → `SELF_HEAL=NOT_NEEDED` at `d587fe00`.
-- Live daily summary `-DryRun` → Discord `ACTIVE_VERIFIED_CURRENT`, open PENDING gates 0. Not posted.
-- Smokes: `rick-discord-status-heal`, `rick-post-approve-auto-sync`, `rick-gates-poll-dispatch-packaging`, `rick-discord-gate-identity-current`.
-
-Full canonical sync was not re-run. It fetches `/home/omni/rick-hermes-brain2`, which is 271 commits behind, and that checkout stays untouched.
-
-# Authorization Status
-
-PR 457 is open. WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
-
-Michael's action on the gate is Approve in #ricks-approvals. No PowerShell.
+- Identity set to `INSTALLED_PENDING_VERIFICATION` with installed commit `9d759b4b` and verified commit cleared.
+- Scheduled launcher: `wscript.exe //B C:\Users\falle\AppData\Local\hermes\rick-gates-ref-poll-launch.vbs`.
+- Log `rick-gates-ref-poll-logs\poll-20261009162516.log`: `HERMES_SCRIPTS_STARTUP_CHECK=PASS`, `SELF_HEAL=PASS`, `DISCORD_STATE_AFTER=ACTIVE_VERIFIED_CURRENT`, `verifiedCommit=9d759b4b39cf19b4513dcb05c933124b6e2a824a`, `RICK_GATES_REF_POLL=PASS`.
+- Identity after the launcher: `ACTIVE_VERIFIED_CURRENT` at that same commit.
+- Smokes: `rick-gates-poll-dispatch-packaging`, `rick-discord-status-heal`.
 
 # Next Exact Action
 
-Push this branch, open the PR, freeze COMPLETE with `--binary --full-index` on committed BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>`. Rick's poll posts it. Michael Approves only.
+Open the PR, freeze COMPLETE with `--binary --full-index` on committed BASE..HEAD, Supervisor, publish `refs/rick-gates/<id>`. Rick's poll posts it. Michael Approves only. The land must leave Discord `ACTIVE_VERIFIED_CURRENT` and Rick must post a landed message.
