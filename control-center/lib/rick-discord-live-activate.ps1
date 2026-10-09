@@ -269,6 +269,13 @@ $IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
 $ManifestHermes = Join-Path $HermesHome "RICK_RUNTIME_SYNC_MANIFEST.json"
 $ManifestDesktop = Join-Path $WindowsRuntime "RICK_RUNTIME_SYNC_MANIFEST.json"
 $VerifierPath = Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"
+foreach ($vc in @(
+  (Join-Path $HermesHome "scripts\rick-discord-version-verify.ps1"),
+  (Join-Path $WindowsRuntime "scripts\rick-discord-version-verify.ps1"),
+  (Join-Path $PSScriptRoot "rick-discord-version-verify.ps1")
+)) {
+  if (Test-Path -LiteralPath $vc) { $VerifierPath = $vc; break }
+}
 $EvidenceDir = Join-Path $HermesHome "rick-activation"
 $EvidencePath = Join-Path $EvidenceDir "DISCORD_LIVE_ACTIVATION_EVIDENCE.json"
 $MarkerPath = Join-Path $EvidenceDir "DISCORD_LIVE_ACTIVATION_MARKER.json"

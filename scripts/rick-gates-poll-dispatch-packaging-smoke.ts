@@ -35,9 +35,11 @@ function main(): void {
   assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
   assert.match(pollPs1, /rick-discord-auto-dispatch-gates\.ps1/);
   assert.match(pollPs1, /rick-discord-human-gate-live-dispatch\.ps1/);
-  assert.match(pollPs1, /rick-discord-self-heal\.ps1/);
-  assert.match(pollPs1, /rick-discord-daily-summary\.ps1/);
-  assert.match(pollPs1, /Invoke-RickDiscordMaintenance/);
+  assert.match(pollPs1, /rick-discord-live-activate\.ps1/);
+  assert.match(pollPs1, /rick-discord-version-verify\.ps1/);
+  assert.match(pollPs1, /HERMES_SCRIPTS_STARTUP_CHECK=FAIL/);
+  assert.match(pollPs1, /HERMES_SCRIPTS_MISSING/);
+  assert.doesNotMatch(pollPs1, /SKIP_TOOL_MISSING/);
   assert.match(pollPs1, /rick-discord-auto-dispatch-planner-wsl\.sh/);
   assert.match(pollPs1, /HERMES_SCRIPTS_PACKAGING=COMPLETE/);
   assert.match(pollPs1, /rick-gates-ref-poll-logs/);
@@ -63,8 +65,9 @@ function main(): void {
   assert.match(sync, /hermes\\scripts/);
   assert.match(sync, /rick-discord-auto-dispatch-gates\.ps1/);
   assert.match(sync, /rick-discord-human-gate-live-dispatch\.ps1/);
-  assert.match(sync, /rick-discord-self-heal\.ps1/);
-  assert.match(sync, /ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT_AFTER_SYNC/);
+  assert.match(sync, /rick-discord-live-activate\.ps1/);
+  assert.match(sync, /HERMES_POLL_SCRIPTS_MISSING/);
+  assert.match(sync, /HERMES_SCRIPTS_STARTUP_CHECK=PASS/);
   pass("sync-hermes installs poll pack into HermesHome\\scripts + refreshes launcher");
 
   const ad = fs.readFileSync(
