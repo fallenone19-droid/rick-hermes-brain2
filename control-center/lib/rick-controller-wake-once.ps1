@@ -260,7 +260,11 @@ function Cancel-RickSchtaskOnce {
 }
 
 function Invoke-RickPostApproveAutoSync {
-  param([string]$ExpectedCommit = "")
+  param(
+    [string]$ExpectedCommit = "",
+    [string]$GateId = "",
+    [string]$PrNumber = ""
+  )
   $desktop = if ($env:RICK_WINDOWS_RUNTIME) { $env:RICK_WINDOWS_RUNTIME } else { "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain" }
   $toolCandidates = @(
     (Join-Path $desktop "scripts\rick-post-approve-auto-sync.ps1"),
@@ -278,11 +282,15 @@ function Invoke-RickPostApproveAutoSync {
   }
   Write-Output "RICK_POST_APPROVE_AUTO_SYNC_V1=YES"
   Write-Output ("POST_APPROVE_AUTO_SYNC_TOOL=" + $tool)
-  if ($ExpectedCommit) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool -ExpectedCommit $ExpectedCommit
-  } else {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool
+  $syncArgs = @(
+    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $tool
+  )
+  if ($ExpectedCommit -match '^[0-9a-f]{40}$') {
+    $syncArgs += @("-ExpectedCommit", $ExpectedCommit)
   }
+  if ($GateId) { $syncArgs += @("-GateId", $GateId) }
+  if ($PrNumber) { $syncArgs += @("-PrNumber", $PrNumber) }
+  & powershell.exe @syncArgs
   return $LASTEXITCODE
 }
 
@@ -304,11 +312,17 @@ function Drain-RickPostApproveAutoSyncQueue {
     Write-Output ("POST_APPROVE_AUTO_SYNC_QUEUE_STATUS=" + [string]$req.status)
     return 0
   }
+  # Activation commit is RICK_INSTALLED_COMMIT after sync, never the PR bound_head.
   $expected = ""
-  if ($req.merge_commit) { $expected = [string]$req.merge_commit }
-  elseif ($req.bound_head) { $expected = [string]$req.bound_head }
+  $mergeHint = [string]$req.merge_commit
+  if ($mergeHint -match '^[0-9a-f]{40}$') { $expected = $mergeHint.ToLowerInvariant() }
+  $boundHead = [string]$req.bound_head
+  if ($boundHead) {
+    Write-Output ("BOUND_HEAD_NOT_ACTIVATION_COMMIT=" + $boundHead)
+  }
+  Write-Output ("POST_APPROVE_AUTO_SYNC_ACTIVATION_HINT=" + $(if ($expected) { $expected } else { "RESOLVE_AFTER_SYNC" }))
   Write-Output ("POST_APPROVE_AUTO_SYNC_DRAIN=YES request_id=" + [string]$req.request_id + " gate_id=" + [string]$req.gate_id)
-  $code = Invoke-RickPostApproveAutoSync -ExpectedCommit $expected
+  $code = Invoke-RickPostApproveAutoSync -ExpectedCommit $expected -GateId ([string]$req.gate_id) -PrNumber ([string]$req.pr_number)
   try {
     $req.status = $(if ($code -eq 0) { "PASS" } else { "FAIL" })
     ($req | ConvertTo-Json -Depth 8) | Set-Content -LiteralPath $latest -Encoding UTF8

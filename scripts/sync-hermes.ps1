@@ -669,7 +669,7 @@ function Sync-ControlCenterFromStaging {
     Write-RickBlocked -Reason "POST_APPROVE_AUTO_SYNC_INSTALL_FAILED" -Detail ("missing after copy: " + $autoSyncDest)
   }
   $autoSyncRaw = Get-Content -LiteralPath $autoSyncDest -Raw -ErrorAction Stop
-  if ($autoSyncRaw -notmatch 'RICK_POST_APPROVE_AUTO_SYNC_V1' -or $autoSyncRaw -notmatch 'MICHAEL_POST_LAND_BLOCK_REQUIRED=NO' -or $autoSyncRaw -notmatch 'NO_HOST_OVERLAY') {
+  if ($autoSyncRaw -notmatch 'RICK_POST_APPROVE_AUTO_SYNC_V1' -or $autoSyncRaw -notmatch 'MICHAEL_POST_LAND_BLOCK_REQUIRED=NO' -or $autoSyncRaw -notmatch 'NO_HOST_OVERLAY' -or $autoSyncRaw -notmatch 'ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT_AFTER_SYNC' -or $autoSyncRaw -notmatch 'EXPECTED_COMMIT_IGNORED_NOT_INSTALLED') {
     Write-RickBlocked -Reason "POST_APPROVE_AUTO_SYNC_INSTALL_INVALID" -Detail $autoSyncDest
   }
   Write-Host "==> Synced scripts\rick-post-approve-auto-sync.ps1 -> Windows runtime"
@@ -746,7 +746,10 @@ function Sync-ControlCenterFromStaging {
     "rick-gates-ref-poll.ps1",
     "rick-discord-auto-dispatch-gates.ps1",
     "rick-discord-auto-dispatch-planner-wsl.sh",
-    "rick-discord-human-gate-live-dispatch.ps1"
+    "rick-discord-human-gate-live-dispatch.ps1",
+    "rick-discord-self-heal.ps1",
+    "rick-discord-daily-summary.ps1",
+    "rick-discord-status-report.ps1"
   )
   $hermesPackOk = $true
   foreach ($packName in $hermesPollPack) {

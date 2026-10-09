@@ -225,6 +225,7 @@
     "smoke:approval-wake-launch": "python3 scripts/rick-approval-wake-launch-smoke.py",
     "smoke:wake-once-generated-runner": "npx tsx scripts/rick-wake-once-generated-runner-smoke.ts",
     "smoke:post-approve-auto-sync": "npx tsx scripts/rick-post-approve-auto-sync-smoke.ts",
+    "smoke:discord-status-heal": "npx tsx scripts/rick-discord-status-heal-smoke.ts",
     "smoke:pc-merge-wake-fixes": "npx tsx scripts/rick-pc-merge-wake-fixes-smoke.ts",
     "smoke:origin-pr-status-draft": "npx tsx scripts/rick-origin-pr-status-draft-smoke.ts",
     "smoke:auto-dispatch-identity-bom": "npx tsx scripts/rick-auto-dispatch-identity-bom-smoke.ts",

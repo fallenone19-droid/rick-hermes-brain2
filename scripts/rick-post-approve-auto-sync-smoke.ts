@@ -41,6 +41,11 @@ async function main(): Promise<void> {
   assert.match(wake, /POST_APPROVE_AUTO_SYNC_DEFERRED_UNTIL_LOCK_RELEASE/);
   assert.match(wake, /RICK_LIVE_WAKE_VERIFY_NESTED/);
   assert.match(wake, /GATE_AUTO_DISPATCH_AFTER_WAKE/);
+  assert.match(wake, /BOUND_HEAD_NOT_ACTIVATION_COMMIT/);
+  assert.doesNotMatch(
+    wake,
+    /elseif \(\$req\.bound_head\) \{ \$expected = \[string\]\$req\.bound_head \}/,
+  );
   console.log(
     "PASS wake-once defers auto-sync drain until lock release + auto-dispatch after wake",
   );
@@ -64,6 +69,11 @@ async function main(): Promise<void> {
   assert.match(tool, /NO_HOST_OVERLAY=YES/);
   assert.match(tool, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES/);
   assert.match(tool, /-ExpectedCommit \$ExpectedCommit/);
+  assert.match(tool, /ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT_AFTER_SYNC/);
+  assert.match(tool, /EXPECTED_COMMIT_IGNORED_NOT_INSTALLED/);
+  assert.match(tool, /RICK_INSTALLED_COMMIT\.txt/);
+  assert.match(tool, /RICK LANDED/);
+  assert.match(tool, /RICK FAILED/);
   assert.match(
     tool,
     /RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE/,
