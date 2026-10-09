@@ -163,6 +163,10 @@ function main(): void {
   assert.match(pollPs1, /NOTIFICATION_ONLY/);
   assert.match(pollPs1, /RICK_GATES_REF_POLL_V1/);
   assert.match(pollPs1, /HOURLY_UNATTENDED_POLLING=OFF/);
+  assert.match(pollPs1, /WindowStyle Hidden/);
+  assert.match(pollPs1, /rick-gates-ref-poll-runner\.sh/);
+  assert.doesNotMatch(pollPs1, /bash\s+-lc\s+@"/);
+  assert.match(pollPs1, /POLL_WSL_NONZERO/);
   const plannerWsl = fs.readFileSync(
     "scripts/rick-discord-auto-dispatch-planner-wsl.sh",
     "utf8",

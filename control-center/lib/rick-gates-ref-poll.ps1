@@ -9,8 +9,12 @@
   HOURLY_UNATTENDED_POLLING=OFF (this is a 5-minute gate-ref poll, not hourly
   unattended coding autonomy).
 
+  WSL invoke: write bash to a .sh file (LF, UTF-8 no BOM) and run
+  `wsl.exe -d <Distro> -e bash <file>` — never pass a multi-line here-string to
+  `bash -lc` (PS 5.1 strips embedded double quotes → false PASS).
+
 .PARAMETER InstallSchedule
-  Create/update Windows schtasks: /SC MINUTE /MO 5 for this script.
+  Create/update Windows schtasks: /SC MINUTE /MO 5 for this script (hidden).
 
 .PARAMETER SkipAutoDispatch
   Run poll only; do not invoke rick-discord-auto-dispatch-gates.ps1 even when
@@ -39,20 +43,112 @@ if (-not $scriptSelf) {
   $scriptSelf = Join-Path $PSScriptRoot "rick-gates-ref-poll.ps1"
 }
 
+function Write-Utf8NoBomLfFile {
+  param([string]$Path, [string]$Content)
+  $normalized = ($Content -replace "`r`n", "`n") -replace "`r", "`n"
+  if (-not $normalized.EndsWith("`n")) { $normalized = $normalized + "`n" }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($Path, $normalized, $utf8)
+}
+
+function Test-SchtasksExists {
+  param([string]$Name)
+  # PS 5.1 + ErrorActionPreference=Stop: native stderr (missing task) throws.
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & schtasks.exe /Query /TN $Name 2>&1 | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
+function Remove-SchtasksIfExists {
+  param([string]$Name)
+  if (-not (Test-SchtasksExists -Name $Name)) {
+    Write-Output ("SCHTASKS_DELETE=SKIP_MISSING task=" + $Name)
+    return
+  }
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & schtasks.exe /Delete /TN $Name /F 2>&1 | Out-Null
+    Write-Output ("SCHTASKS_DELETE=OK task=" + $Name + " exit=" + $LASTEXITCODE)
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
+function Convert-WinPathToWsl {
+  param([string]$WinPath, [string]$DistroName)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $out = & wsl.exe -d $DistroName -e wslpath -a $WinPath 2>$null
+    if ($LASTEXITCODE -eq 0 -and "$out".Trim()) { return "$out".Trim() }
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  # Fallback when wslpath unavailable (tests / odd hosts).
+  $p = $WinPath -replace '\\', '/'
+  if ($p -match '^([A-Za-z]):/(.*)$') {
+    return ("/mnt/" + $Matches[1].ToLowerInvariant() + "/" + $Matches[2])
+  }
+  return $p
+}
+
+function Invoke-WslBashFile {
+  param(
+    [string]$DistroName,
+    [string]$BashFileWsl,
+    [string]$Label
+  )
+  # ExitCode authority — do not treat stderr alone as failure.
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $out = & wsl.exe -d $DistroName -e bash $BashFileWsl 2>&1
+    $ec = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  $text = ($out | ForEach-Object { "$_" }) -join "`n"
+  return @{ ExitCode = [int]$ec; Text = $text; Label = $Label }
+}
+
 if ($InstallSchedule) {
-  $tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$scriptSelf`" -HermesHome `"$HermesHome`" -CanonicalLinuxRepo `"$CanonicalLinuxRepo`" -Distro `"$Distro`""
-  & schtasks.exe /Delete /TN $taskName /F 2>$null | Out-Null
-  $create = & schtasks.exe /Create /TN $taskName /TR $tr /SC MINUTE /MO 5 /F 2>&1
+  # Hidden: no console flash every 5 minutes.
+  $tr = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$scriptSelf`" -HermesHome `"$HermesHome`" -CanonicalLinuxRepo `"$CanonicalLinuxRepo`" -Distro `"$Distro`""
+  Remove-SchtasksIfExists -Name $taskName
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $create = & schtasks.exe /Create /TN $taskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED 2>&1
+    $createEc = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prev
+  }
   Write-Output ("SCHTASKS_CREATE=" + ($create | Out-String).Trim())
+  Write-Output ("SCHTASKS_CREATE_EXIT=" + $createEc)
   Write-Output "SCHTASKS_SCHEDULE=MINUTE"
   Write-Output "SCHTASKS_MO=5"
+  Write-Output "SCHTASKS_WINDOWSTYLE=Hidden"
+  Write-Output "SCHTASKS_RL=LIMITED"
+  if ($createEc -ne 0) {
+    Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=NO"
+    Write-Output "BLOCKER=SCHTASKS_CREATE_FAILED"
+    exit 2
+  }
   Write-Output "RICK_GATES_REF_POLL_SCHEDULE_INSTALLED=YES"
   exit 0
 }
 
-$wslHermes = (& wsl -d $Distro -e wslpath -a $HermesHome 2>$null)
+$wslHermes = Convert-WinPathToWsl -WinPath $HermesHome -DistroName $Distro
 if (-not $wslHermes) {
-  $wslHermes = $HermesHome -replace '\\', '/' -replace '^C:', '/mnt/c'
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
+  Write-Output "BLOCKER=HERMES_WSLPATH_FAILED"
+  exit 2
 }
 
 $wtCandidates = @()
@@ -62,8 +158,22 @@ $wtCandidates += $CanonicalLinuxRepo.TrimEnd('/')
 
 $plannerRepo = $null
 foreach ($c in $wtCandidates) {
-  $probe = & wsl -d $Distro -e bash -lc "test -d '$c' && test -f '$c/scripts/rick-gates-ref-poll.ts' && echo OK" 2>$null
-  if ("$probe".Trim() -eq "OK") { $plannerRepo = $c; break }
+  # Avoid bash -lc quote mangling: use wsl -e test directly.
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & wsl.exe -d $Distro -e test -d $c 2>$null | Out-Null
+    $dirOk = ($LASTEXITCODE -eq 0)
+    if ($dirOk) {
+      & wsl.exe -d $Distro -e test -f ($c.TrimEnd('/') + "/scripts/rick-gates-ref-poll.ts") 2>$null | Out-Null
+      $fileOk = ($LASTEXITCODE -eq 0)
+    } else {
+      $fileOk = $false
+    }
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  if ($dirOk -and $fileOk) { $plannerRepo = $c; break }
 }
 if (-not $plannerRepo) {
   Write-Output "RICK_GATES_REF_POLL=FAIL"
@@ -73,7 +183,10 @@ if (-not $plannerRepo) {
 }
 Write-Output ("POLL_WORKTREE=" + $plannerRepo)
 
-$pollOut = & wsl -d $Distro -e bash -lc @"
+# Write poll runner .sh (LF, UTF-8 no BOM) — same pattern as wake-once runner.
+$runnerWin = Join-Path $HermesHome "rick-gates-ref-poll-runner.sh"
+$runnerBody = @"
+#!/usr/bin/env bash
 set -euo pipefail
 WT='$plannerRepo'
 HERMES='$wslHermes'
@@ -99,9 +212,37 @@ if [ ! -f "`$TSX" ]; then
 fi
 "`$NODE_BIN" "`$TSX" scripts/rick-gates-ref-poll.ts "`$WT"
 "@
+Write-Utf8NoBomLfFile -Path $runnerWin -Content $runnerBody
+Write-Output ("POLL_RUNNER_WRITTEN=" + $runnerWin + " LF_NO_BOM=YES")
 
-$pollText = ($pollOut | ForEach-Object { "$_" }) -join "`n"
+$runnerWsl = Convert-WinPathToWsl -WinPath $runnerWin -DistroName $Distro
+if (-not $runnerWsl) {
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
+  Write-Output "BLOCKER=RUNNER_WSLPATH_FAILED"
+  exit 2
+}
+
+$chmodPrev = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+  & wsl.exe -d $Distro -e chmod +x $runnerWsl 2>$null | Out-Null
+} finally {
+  $ErrorActionPreference = $chmodPrev
+}
+
+$poll = Invoke-WslBashFile -DistroName $Distro -BashFileWsl $runnerWsl -Label "GATES_REF_POLL"
+$pollText = [string]$poll.Text
+$pollEc = [int]$poll.ExitCode
 Write-Output $pollText
+Write-Output ("POLL_WSL_EXIT=" + $pollEc)
+
+# Fail closed: non-zero WSL exit must NOT print PASS / SKIP_NOTHING_NEW.
+if ($pollEc -ne 0) {
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
+  Write-Output "BLOCKER=POLL_WSL_NONZERO"
+  Write-Output ("POLL_WSL_EXIT=" + $pollEc)
+  exit 2
+}
 
 $needDispatch = $pollText -match 'AUTO_DISPATCH_NEEDED=YES'
 if ($needDispatch) {
@@ -134,17 +275,29 @@ foreach ($c in $adToolCandidates) {
 if (-not $adTool) {
   Write-Output "AUTO_DISPATCH=FAIL"
   Write-Output "BLOCKER=AUTO_DISPATCH_TOOL_MISSING"
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
   exit 2
 }
 
 $adWt = ($CanonicalLinuxRepo.TrimEnd('/') + "/.rick-controller-wake-run")
 Write-Output ("GATE_AUTO_DISPATCH_TOOL=" + $adTool)
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $adTool `
-  -HermesHome $HermesHome `
-  -CanonicalLinuxRepo $CanonicalLinuxRepo `
-  -WakeWorktree $adWt `
-  -Distro $Distro
-$adEc = $LASTEXITCODE
+$adPrev = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+  & powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $adTool `
+    -HermesHome $HermesHome `
+    -CanonicalLinuxRepo $CanonicalLinuxRepo `
+    -WakeWorktree $adWt `
+    -Distro $Distro
+  $adEc = $LASTEXITCODE
+} finally {
+  $ErrorActionPreference = $adPrev
+}
 Write-Output ("GATE_AUTO_DISPATCH_EXIT=" + $adEc)
+if ($adEc -ne 0) {
+  Write-Output "RICK_GATES_REF_POLL=FAIL"
+  Write-Output "BLOCKER=AUTO_DISPATCH_NONZERO"
+  exit 2
+}
 Write-Output "RICK_GATES_REF_POLL=PASS"
 exit 0

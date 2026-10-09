@@ -233,6 +233,8 @@
     "smoke:revalidate-fetch-before-complete": "npx tsx scripts/rick-revalidate-fetch-before-complete-smoke.ts",
     "smoke:auto-dispatch-planner-capture": "npx tsx scripts/rick-auto-dispatch-planner-capture-smoke.ts",
     "smoke:gates-ref-transport": "npx tsx scripts/rick-gates-ref-transport-smoke.ts",
+    "smoke:gates-ref-poll-ps51": "npx tsx scripts/rick-gates-ref-poll-ps51-smoke.ts",
+    "smoke:auto-dispatch-ignore-nonpr": "npx tsx scripts/rick-auto-dispatch-ignore-nonpr-smoke.ts",
     "rick-gates-ref-poll": "npx tsx scripts/rick-gates-ref-poll.ts",
     "smoke:cloud-land-autosync-stale-seed": "npx tsx scripts/rick-cloud-land-autosync-stale-seed-smoke.ts",
     "smoke:roadmap-selection-seed": "npx tsx scripts/rick-seed-roadmap-selection-tasks.ts",
