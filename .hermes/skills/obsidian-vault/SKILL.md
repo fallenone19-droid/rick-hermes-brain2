@@ -1,69 +1,61 @@
 ---
 name: obsidian-vault
-description: Shared Obsidian brain for Cloud Rick and Local Rick — locked schema, read-only by default.
+description: Shared Obsidian brain for Rick and Jeeves. Numbered RickVault folders. Create and update notes. Never delete.
 ---
 
-# Obsidian vault (Phase 1)
+# Obsidian vault
 
 ## Why
 
-Cloud Rick and Local Rick share **one vault schema** as persistent state — not two chat histories.
+Rick and Jeeves share one vault for continuity. Git still wins for identity, skills, and code.
 
-Details: git brain `rick/VAULT-SYNC.md` and `rick/OBSIDIAN-SETUP.md`.
-
-## Paths
-
-**Local Windows (Michael):**
+## Path
 
 ```text
 C:\Users\falle\OneDrive\Desktop\RickVault
 ```
 
-Init:
+`RICK_VAULT_PATH` points at that folder. The repo `./vault` tree is not the live vault.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File "\\wsl$\Ubuntu\home\omni\rick-hermes-brain2\scripts\init-obsidian-vault.ps1"
-```
+## Schema (locked to the existing folders)
 
-**Cloud / repo mirror:** `./vault` (same folders).  
-Override with env `RICK_VAULT_PATH`.
+- `00 Agent` — Rick and Jeeves identity
+- `01 Human` — Michael's goals, gate policy, working preferences
+- `02 Current State` — what is built, what works, what is next
+- `03 Projects` — books, code, kids media
+- `04 Research`
+- `05 Decisions` — decision log
+- `06 Procedures` — gate lifecycle, PC merge, sync, self-heal, recovery
+- `07 Knowledge` — lessons and setup (names and locations only, never secret values)
+- `08 Ideas`
+- `09 History`
+- `10 Archive`
 
-## Schema (locked)
-
-- `RICK/` — Core, Memory, User, Projects, Skills, Research, Decisions, Tasks, Experiments, Market Intelligence, Models, Agents, Logs
-- `BOOKS/` — Ideas, Research, Story Bibles, Manuscripts, Publishing
-- `VIDEOS/` — Channels, Research, Scripts, Characters, Scenes, Assets, Projects, Published
-- `CODING/` — Projects, Specifications, Architecture, Tests, Releases
-- `ETSY/` — Stores, Products, Research, Listings, Marketing, Analytics
-- `BUSINESS/` — Opportunities, Experiments, Revenue, Research
-- `AI_LAB/` — Models, Datasets, Training, Evaluations, Experiments, Deployments
+Do not create a parallel `RICK/` `CODING/` `BOOKS/` tree inside this vault.
 
 ## Access policy
 
 | Action | Allowed |
 |--------|---------|
 | Read / list / cite | Yes |
-| Propose a write | Yes (draft proposal) |
-| Apply write to vault | **No** unless Michael explicitly approves (L3) |
+| Create a note | Yes |
+| Update a note | Yes |
+| Delete a note or a folder | No |
 
-Do not spam the vault with low-value notes.
-
-## Canonical docs (read these first)
-
-- `RICK/Core/ACTIVE-PHASE.md`
-- `RICK/Core/Current-Objective.md`
-- `RICK/Core/Authority-Registry.md`
-- `RICK/User/Preferences.md`
-- `RICK/Core/VAULT-SYNC.md`
-
-Templates: `RICK/Decisions/_TEMPLATE.md`, `RICK/Projects/_TEMPLATE.md`, `RICK/Memory/_TEMPLATE.md`
+Vault writes are no-gate. After a land, failure, self-heal, or decision, append or update the matching note. Do not delete history.
 
 ## Session habit
 
-For non-trivial work: read Active Phase + Current Objective first.  
-If the ask belongs to a later phase: say **STRAY** and return to the active phase.
+Command Center session-open and Rick's chat context load:
 
-## Git still wins for identity
+- `02 Current State/Current State.md`
+- `01 Human/User Model.md`
 
-SOUL / CHARTER / skills live in the git brain and sync via pull-sync.  
-Vault holds project knowledge and continuity.
+## Canonical notes
+
+- `02 Current State/Current State.md`
+- `01 Human/User Model.md`
+- `05 Decisions/Decision Log.md`
+- `06 Procedures/Gate Lifecycle.md`
+- `07 Knowledge/Lessons.md`
+- `07 Knowledge/Setup.md`

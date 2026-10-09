@@ -165,6 +165,7 @@ import {
   runChatSessionOpenDiagnostics,
   CHAT_SESSION_OPEN_ROUTE_KIND,
 } from "./lib/chat-session-open-diagnostics.js";
+import { loadVaultSessionContext } from "./lib/vault-session-context.js";
 import {
   performNewChat,
   listUserThreads,
@@ -2002,6 +2003,7 @@ const server = http.createServer(async (req, res) => {
           allowLegacyUnbound: c5AllowLegacy(req),
         },
       });
+      const vaultContext = loadVaultSessionContext();
       writeAudit({
         actor: "michael",
         action: "CHAT_SESSION_OPEN_DIAGNOSTICS",
@@ -2032,6 +2034,7 @@ const server = http.createServer(async (req, res) => {
         fabricated: false,
         grantsSensitiveAuthority: false,
         error: result.error ? true : undefined,
+        vaultContext,
       });
     } catch (e) {
       // Fail closed but keep Chat usable — never block session open on probe crash.
