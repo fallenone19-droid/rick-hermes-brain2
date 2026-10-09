@@ -1,0 +1,529 @@
+/**
+ * Git-ref transport for Discord human gates: refs/rick-gates/<gate_id>
+ * Cloud mints → hash-object + update-ref (+ optional push).
+ * PC polls ~5 min → fetch, bind+sha256 verify, ingress + Hermes runtime.
+ *
+ * HOURLY_UNATTENDED_POLLING=OFF. Notification/dispatch only — never merge.
+ */
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { DISCORD_HUMAN_GATE_SCHEMA, type DiscordHumanGate } from "./types";
+import { ingressExactGateBytes } from "./gate-ingress";
+
+export const RICK_GATES_REF_PREFIX = "refs/rick-gates/";
+export const RICK_GATES_BUNDLE_KIND = "rick.discord_human_gate_ref_v1" as const;
+export const RICK_GATES_POLL_INTERVAL_MINUTES = 5;
+
+export type GateRefBundle = {
+  schemaVersion: 1;
+  kind: typeof RICK_GATES_BUNDLE_KIND;
+  gate_id: string;
+  gate_sha256: string;
+  bound_head: string | null;
+  bound_diff_sha256: string | null;
+  bound_base_ref: string;
+  bound_base_sha: string | null | undefined;
+  pr_number: number | null;
+  branch: string | null;
+  supervisor_review_id: string | null;
+  status: string;
+  published_at: string;
+  gate: DiscordHumanGate;
+};
+
+export type PublishGateRefResult = {
+  ok: boolean;
+  reason: string;
+  ref?: string;
+  blobSha?: string;
+  gateSha256?: string;
+  detail?: string;
+};
+
+export type MaterializeGateRefResult = {
+  ok: boolean;
+  reason: string;
+  gateId?: string;
+  gateSha256?: string;
+  ingressPath?: string;
+  runtimePath?: string;
+  detail?: string;
+  markers: Record<string, string>;
+};
+
+export type PollRickGatesResult = {
+  ok: boolean;
+  listed: number;
+  materialized: string[];
+  skipped: string[];
+  failed: Array<{ gateId: string; reason: string }>;
+  detail?: string;
+};
+
+function sha256Buf(buf: string | Buffer): string {
+  return createHash("sha256").update(buf).digest("hex");
+}
+
+function git(
+  args: string[],
+  opts: { cwd: string; env?: NodeJS.ProcessEnv },
+): { ok: boolean; stdout: string; stderr: string; status: number } {
+  try {
+    const stdout = execFileSync("git", args, {
+      cwd: opts.cwd,
+      encoding: "utf8",
+      env: opts.env || process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    return { ok: true, stdout: stdout || "", stderr: "", status: 0 };
+  } catch (e) {
+    const err = e as {
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+      status?: number;
+    };
+    return {
+      ok: false,
+      stdout: String(err.stdout || ""),
+      stderr: String(err.stderr || err.message || ""),
+      status: typeof err.status === "number" ? err.status : 1,
+    };
+  }
+}
+
+export function gateRefName(gateId: string): string {
+  if (!/^dhg_[a-f0-9]+$/.test(gateId)) {
+    throw new Error("GATE_ID_MALFORMED");
+  }
+  return `${RICK_GATES_REF_PREFIX}${gateId}`;
+}
+
+export function buildGateRefBundle(gate: DiscordHumanGate): {
+  bundle: GateRefBundle;
+  canonicalGateJson: string;
+  gateSha256: string;
+} {
+  const canonicalGateJson = `${JSON.stringify(gate, null, 2)}\n`;
+  const gateSha256 = sha256Buf(canonicalGateJson);
+  const bundle: GateRefBundle = {
+    schemaVersion: 1,
+    kind: RICK_GATES_BUNDLE_KIND,
+    gate_id: gate.gate_id,
+    gate_sha256: gateSha256,
+    bound_head: gate.bound_head,
+    bound_diff_sha256: gate.bound_diff_sha256,
+    bound_base_ref: gate.bound_base_ref || "main",
+    bound_base_sha: gate.bound_base_sha,
+    pr_number: gate.pr_number,
+    branch: gate.branch,
+    supervisor_review_id: gate.supervisor_review_id,
+    status: gate.status,
+    published_at: new Date().toISOString(),
+    gate,
+  };
+  return { bundle, canonicalGateJson, gateSha256 };
+}
+
+export function publishGateToRickGatesRef(opts: {
+  gate: DiscordHumanGate;
+  repoDir?: string;
+  remote?: string;
+  skipPush?: boolean;
+}): PublishGateRefResult {
+  const repoDir = opts.repoDir || process.cwd();
+  const remote = opts.remote || "origin";
+  const gate = opts.gate;
+  if (!gate?.gate_id) {
+    return { ok: false, reason: "GATE_MISSING" };
+  }
+  if (gate.kind !== DISCORD_HUMAN_GATE_SCHEMA) {
+    return { ok: false, reason: "GATE_SCHEMA_INVALID" };
+  }
+  if (!/^[0-9a-f]{40}$/.test(gate.bound_head || "")) {
+    return { ok: false, reason: "GATE_BOUND_HEAD_INVALID" };
+  }
+  if (!/^[0-9a-f]{64}$/.test(gate.bound_diff_sha256 || "")) {
+    return { ok: false, reason: "GATE_BOUND_DIFF_INVALID" };
+  }
+  if (!/^[0-9a-f]{40}$/.test(gate.bound_base_sha || "")) {
+    return { ok: false, reason: "GATE_BOUND_BASE_SHA_INVALID" };
+  }
+  let ref: string;
+  try {
+    ref = gateRefName(gate.gate_id);
+  } catch {
+    return { ok: false, reason: "GATE_ID_MALFORMED" };
+  }
+  const { bundle, gateSha256 } = buildGateRefBundle(gate);
+  const bundleJson = `${JSON.stringify(bundle, null, 2)}\n`;
+  const tmp = path.join(
+    os.tmpdir(),
+    `rick-gates-${gate.gate_id}-${process.pid}.json`,
+  );
+  fs.writeFileSync(tmp, bundleJson, "utf8");
+  try {
+    const hash = git(["hash-object", "-w", tmp], { cwd: repoDir });
+    if (!hash.ok) {
+      return {
+        ok: false,
+        reason: "HASH_OBJECT_FAILED",
+        detail: hash.stderr.slice(0, 400),
+      };
+    }
+    const blobSha = hash.stdout.trim();
+    if (!/^[0-9a-f]{40}$/.test(blobSha)) {
+      return { ok: false, reason: "BLOB_SHA_INVALID", detail: blobSha };
+    }
+    const upd = git(["update-ref", ref, blobSha], { cwd: repoDir });
+    if (!upd.ok) {
+      return {
+        ok: false,
+        reason: "UPDATE_REF_FAILED",
+        detail: upd.stderr.slice(0, 400),
+      };
+    }
+    if (!opts.skipPush) {
+      const push = git(["push", remote, ref], { cwd: repoDir });
+      if (!push.ok) {
+        return {
+          ok: false,
+          reason: "PUSH_REF_FAILED",
+          ref,
+          blobSha,
+          gateSha256,
+          detail: (push.stderr || push.stdout).slice(0, 600),
+        };
+      }
+    }
+    return {
+      ok: true,
+      reason: opts.skipPush ? "PUBLISHED_LOCAL" : "PUBLISHED",
+      ref,
+      blobSha,
+      gateSha256,
+    };
+  } finally {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function listRemoteRickGateRefs(opts: {
+  repoDir?: string;
+  remote?: string;
+}): {
+  ok: boolean;
+  refs: Array<{ gateId: string; sha: string }>;
+  detail?: string;
+} {
+  const repoDir = opts.repoDir || process.cwd();
+  const remote = opts.remote || "origin";
+  const ls = git(["ls-remote", remote, `${RICK_GATES_REF_PREFIX}*`], {
+    cwd: repoDir,
+  });
+  if (!ls.ok && !ls.stdout.trim()) {
+    return { ok: false, refs: [], detail: ls.stderr.slice(0, 400) };
+  }
+  const refs: Array<{ gateId: string; sha: string }> = [];
+  for (const line of ls.stdout.split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    const [sha, ref] = t.split(/\s+/);
+    if (!sha || !ref?.startsWith(RICK_GATES_REF_PREFIX)) continue;
+    const gateId = ref.slice(RICK_GATES_REF_PREFIX.length);
+    if (!/^dhg_[a-f0-9]+$/.test(gateId)) continue;
+    refs.push({ gateId, sha: sha.toLowerCase() });
+  }
+  return { ok: true, refs };
+}
+
+function parseBundle(raw: string): GateRefBundle | null {
+  try {
+    const j = JSON.parse(raw.replace(/^\uFEFF/, "")) as GateRefBundle;
+    if (j.kind !== RICK_GATES_BUNDLE_KIND) return null;
+    if (!j.gate || j.gate.kind !== DISCORD_HUMAN_GATE_SCHEMA) return null;
+    if (j.gate_id !== j.gate.gate_id) return null;
+    return j;
+  } catch {
+    return null;
+  }
+}
+
+function bindCheckBundle(b: GateRefBundle): string | null {
+  if (!/^[0-9a-f]{40}$/.test(b.bound_head || "")) return "BOUND_HEAD_INVALID";
+  if (!/^[0-9a-f]{64}$/.test(b.bound_diff_sha256 || "")) {
+    return "BOUND_DIFF_INVALID";
+  }
+  if (!/^[0-9a-f]{40}$/.test(b.bound_base_sha || "")) {
+    return "BOUND_BASE_SHA_INVALID";
+  }
+  if ((b.bound_base_ref || "main") !== "main") return "PR_BASE_REF_NOT_MAIN";
+  if (b.bound_head !== b.gate.bound_head) return "BUNDLE_HEAD_MISMATCH";
+  if (b.bound_diff_sha256 !== b.gate.bound_diff_sha256) {
+    return "BUNDLE_DIFF_MISMATCH";
+  }
+  if (b.bound_base_sha !== b.gate.bound_base_sha) {
+    return "BUNDLE_BASE_SHA_MISMATCH";
+  }
+  if (String(b.supervisor_review_id) !== String(b.gate.supervisor_review_id)) {
+    return "BUNDLE_SUPERVISOR_MISMATCH";
+  }
+  const { gateSha256 } = buildGateRefBundle(b.gate);
+  if (gateSha256 !== b.gate_sha256.toLowerCase()) {
+    return "GATE_SHA256_MISMATCH";
+  }
+  return null;
+}
+
+export function fetchVerifyAndMaterializeGateRef(opts: {
+  gateId: string;
+  repoDir?: string;
+  remote?: string;
+  hermesHome?: string;
+  localOnly?: boolean;
+}): MaterializeGateRefResult {
+  const markers: Record<string, string> = {
+    RICK_GATES_REF_TRANSPORT: "YES",
+    BIND_CHECK_REQUIRED: "YES",
+    HOURLY_UNATTENDED_POLLING: "OFF",
+    MERGE_AUTHORITY: "NO",
+    NOTIFICATION_ONLY: "YES",
+  };
+  const repoDir = opts.repoDir || process.cwd();
+  const remote = opts.remote || "origin";
+  let ref: string;
+  try {
+    ref = gateRefName(opts.gateId);
+  } catch {
+    return { ok: false, reason: "GATE_ID_MALFORMED", markers };
+  }
+  if (!opts.localOnly) {
+    const fetch = git(["fetch", remote, `+${ref}:${ref}`], { cwd: repoDir });
+    if (!fetch.ok) {
+      return {
+        ok: false,
+        reason: "FETCH_REF_FAILED",
+        gateId: opts.gateId,
+        detail: (fetch.stderr || fetch.stdout).slice(0, 600),
+        markers: { ...markers, FETCH: "FAIL" },
+      };
+    }
+    markers.FETCH = "PASS";
+  }
+  const cat = git(["cat-file", "-p", ref], { cwd: repoDir });
+  if (!cat.ok) {
+    return {
+      ok: false,
+      reason: "CAT_REF_FAILED",
+      gateId: opts.gateId,
+      detail: cat.stderr.slice(0, 400),
+      markers,
+    };
+  }
+  const bundle = parseBundle(cat.stdout);
+  if (!bundle) {
+    return {
+      ok: false,
+      reason: "BUNDLE_PARSE_FAILED",
+      gateId: opts.gateId,
+      markers: { ...markers, BUNDLE_SCHEMA: "FAIL" },
+    };
+  }
+  markers.BUNDLE_SCHEMA = "PASS";
+  const bindFail = bindCheckBundle(bundle);
+  if (bindFail) {
+    return {
+      ok: false,
+      reason: bindFail,
+      gateId: opts.gateId,
+      markers: { ...markers, BIND_CHECK: "FAIL" },
+    };
+  }
+  markers.BIND_CHECK = "PASS";
+  const { canonicalGateJson, gateSha256 } = buildGateRefBundle(bundle.gate);
+  const tmpGate = path.join(
+    os.tmpdir(),
+    `rick-gates-mat-${opts.gateId}-${process.pid}.json`,
+  );
+  fs.writeFileSync(tmpGate, canonicalGateJson, "utf8");
+  try {
+    const ingress = ingressExactGateBytes({
+      gateId: opts.gateId,
+      sourcePath: tmpGate,
+      expectedSha256: gateSha256,
+      repoRoot: repoDir,
+    });
+    if (!ingress.ok && ingress.reason !== "ALREADY_PRESENT_HASH_MATCH") {
+      return {
+        ok: false,
+        reason: ingress.reason,
+        gateId: opts.gateId,
+        gateSha256,
+        markers: { ...markers, ...ingress.markers, INGRESS: "FAIL" },
+      };
+    }
+    markers.INGRESS = "PASS";
+    let runtimePath: string | undefined;
+    const hermes =
+      opts.hermesHome ||
+      process.env.HERMES_HOME ||
+      (process.env.LOCALAPPDATA
+        ? path.join(process.env.LOCALAPPDATA, "hermes")
+        : null);
+    if (hermes) {
+      const runtimeDir = path.join(hermes, "rick-discord-human-gates");
+      fs.mkdirSync(runtimeDir, { recursive: true });
+      runtimePath = path.join(runtimeDir, `${opts.gateId}.json`);
+      if (fs.existsSync(runtimePath)) {
+        const existing = sha256Buf(fs.readFileSync(runtimePath));
+        if (existing !== gateSha256) {
+          return {
+            ok: false,
+            reason: "RUNTIME_EXISTS_DIFFERENT_HASH",
+            gateId: opts.gateId,
+            gateSha256,
+            ingressPath: ingress.destPath,
+            runtimePath,
+            markers: {
+              ...markers,
+              RUNTIME_MATERIALIZE: "FAIL",
+              RUNTIME_SHA256_MATCH: "FAIL",
+            },
+          };
+        }
+        markers.RUNTIME_MATERIALIZE = "ALREADY_PRESENT";
+      } else {
+        fs.copyFileSync(tmpGate, runtimePath);
+        const destSha = sha256Buf(fs.readFileSync(runtimePath));
+        if (destSha !== gateSha256) {
+          try {
+            fs.unlinkSync(runtimePath);
+          } catch {
+            /* ignore */
+          }
+          return {
+            ok: false,
+            reason: "RUNTIME_SHA256_MISMATCH",
+            gateId: opts.gateId,
+            markers: { ...markers, RUNTIME_MATERIALIZE: "FAIL" },
+          };
+        }
+        markers.RUNTIME_MATERIALIZE = "COPIED";
+      }
+    } else {
+      markers.RUNTIME_MATERIALIZE = "SKIP_NO_HERMES";
+    }
+    if (hermes) {
+      const receiptDir = path.join(hermes, "rick-gates-ref-poll");
+      fs.mkdirSync(receiptDir, { recursive: true });
+      const receipt = {
+        schemaVersion: 1,
+        kind: "rick.gates_ref_poll_receipt_v1",
+        gate_id: opts.gateId,
+        gate_sha256: gateSha256,
+        ref,
+        pulled_at: new Date().toISOString(),
+        ingress_path: ingress.destPath,
+        runtime_path: runtimePath || null,
+        bind_check: "PASS",
+        status: bundle.status,
+      };
+      const receiptPath = path.join(receiptDir, `${opts.gateId}.json`);
+      void writeAtomicJson(receiptPath, receipt);
+      // Sync durability for sync callers (poll / smoke) — same bytes as writeAtomicJson.
+      const tmpR = `${receiptPath}.tmp.${process.pid}`;
+      fs.writeFileSync(tmpR, `${JSON.stringify(receipt, null, 2)}\n`);
+      fs.renameSync(tmpR, receiptPath);
+    }
+    return {
+      ok: true,
+      reason: "MATERIALIZED",
+      gateId: opts.gateId,
+      gateSha256,
+      ingressPath: ingress.destPath,
+      runtimePath,
+      markers: { ...markers, PULL: "PASS" },
+    };
+  } finally {
+    try {
+      fs.unlinkSync(tmpGate);
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function pollRickGatesRefs(opts: {
+  repoDir?: string;
+  remote?: string;
+  hermesHome?: string;
+  maxNew?: number;
+}): PollRickGatesResult {
+  const listed = listRemoteRickGateRefs({
+    repoDir: opts.repoDir,
+    remote: opts.remote,
+  });
+  if (!listed.ok) {
+    return {
+      ok: false,
+      listed: 0,
+      materialized: [],
+      skipped: [],
+      failed: [],
+      detail: listed.detail,
+    };
+  }
+  const hermes =
+    opts.hermesHome ||
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  const materialized: string[] = [];
+  const skipped: string[] = [];
+  const failed: Array<{ gateId: string; reason: string }> = [];
+  const maxNew = opts.maxNew ?? 20;
+  let pulled = 0;
+  for (const r of listed.refs) {
+    if (pulled >= maxNew) break;
+    if (hermes) {
+      const runtimePath = path.join(
+        hermes,
+        "rick-discord-human-gates",
+        `${r.gateId}.json`,
+      );
+      if (fs.existsSync(runtimePath)) {
+        skipped.push(r.gateId);
+        continue;
+      }
+    }
+    const res = fetchVerifyAndMaterializeGateRef({
+      gateId: r.gateId,
+      repoDir: opts.repoDir,
+      remote: opts.remote,
+      hermesHome: hermes || undefined,
+    });
+    if (res.ok) {
+      materialized.push(r.gateId);
+      pulled++;
+    } else {
+      failed.push({ gateId: r.gateId, reason: res.reason });
+    }
+  }
+  return {
+    ok: failed.length === 0,
+    listed: listed.refs.length,
+    materialized,
+    skipped,
+    failed,
+  };
+}

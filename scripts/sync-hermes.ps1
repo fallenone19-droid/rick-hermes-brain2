@@ -696,6 +696,46 @@ function Sync-ControlCenterFromStaging {
     Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_INSTALLED = NO (optional until tip synced)"
   }
 
+  # Auto-dispatch planner WSL helper (RESULT JSON single-file capture).
+  $plannerWslDest = Join-Path $dstScripts "rick-discord-auto-dispatch-planner-wsl.sh"
+  $plannerWslCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-auto-dispatch-planner-wsl.sh"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-auto-dispatch-planner-wsl.sh")
+  )
+  $plannerWslSrc = $null
+  foreach ($cand in $plannerWslCandidates) {
+    if (Test-Path -LiteralPath $cand) { $plannerWslSrc = $cand; break }
+  }
+  if ($plannerWslSrc) {
+    if (-not (Test-SameRickPath -Left $plannerWslSrc -Right $plannerWslDest)) {
+      Copy-Item -LiteralPath $plannerWslSrc -Destination $plannerWslDest -Force
+    }
+    Write-Host "==> Synced scripts\rick-discord-auto-dispatch-planner-wsl.sh -> Windows runtime"
+    Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_PLANNER_WSL_INSTALLED = YES"
+  } else {
+    Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_PLANNER_WSL_INSTALLED = NO (optional until tip synced)"
+  }
+
+  # Gates git-ref poll (5-minute schtasks; notification/dispatch only).
+  $gatesRefPollDest = Join-Path $dstScripts "rick-gates-ref-poll.ps1"
+  $gatesRefPollCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-gates-ref-poll.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-gates-ref-poll.ps1")
+  )
+  $gatesRefPollSrc = $null
+  foreach ($cand in $gatesRefPollCandidates) {
+    if (Test-Path -LiteralPath $cand) { $gatesRefPollSrc = $cand; break }
+  }
+  if ($gatesRefPollSrc) {
+    if (-not (Test-SameRickPath -Left $gatesRefPollSrc -Right $gatesRefPollDest)) {
+      Copy-Item -LiteralPath $gatesRefPollSrc -Destination $gatesRefPollDest -Force
+    }
+    Write-Host "==> Synced scripts\rick-gates-ref-poll.ps1 -> Windows runtime"
+    Write-Host "    WINDOWS_GATES_REF_POLL_INSTALLED = YES"
+  } else {
+    Write-Host "    WINDOWS_GATES_REF_POLL_INSTALLED = NO (optional until tip synced)"
+  }
+
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
   # Do not silently skip. Do not advertise install before existence check passes.

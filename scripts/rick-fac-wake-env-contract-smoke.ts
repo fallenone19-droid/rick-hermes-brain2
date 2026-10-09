@@ -131,6 +131,10 @@ async function main() {
   assert.match(wakeOnce, /export RICK_WORKER_JOBS_DIR=/);
   assert.match(wakeOnce, /export RICK_SCHEDULER_EVENTS_DIR=/);
   assert.match(wakeOnce, /export RICK_MERGE_RECEIPT_DIR=/);
+  assert.match(wakeOnce, /CURSOR_API_KEY_PRESENT=/);
+  assert.match(wakeOnce, /RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=/);
+  assert.match(wakeOnce, /CURSOR_LIVE_LAUNCH_READY=/);
+  assert.match(wakeOnce, /rick-gates-ref-poll/);
   assert.match(wakeOnce, /rick-roadmap-tasks/);
   assert.match(wakeOnce, /rick-worker-jobs/);
   assert.match(wakeOnce, /rick-scheduler-events/);

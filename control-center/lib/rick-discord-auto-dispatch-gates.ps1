@@ -143,217 +143,155 @@ if (-not $plannerRepo) {
 Write-Output ("AUTO_DISPATCH_PLANNER_REPO=" + $plannerRepo)
 Write-Output "AUTO_DISPATCH_STALE_REPO_FORBIDDEN=YES"
 Write-Output "AUTO_DISPATCH_PLANNER_MODE=SCRIPT_FILE_NOT_TSX_E"
+Write-Output "AUTO_DISPATCH_CAPTURE=RESULT_JSON_SINGLE_FILE"
 
-# Run planner in WSL: probe worktree, re-link node_modules if needed, invoke script file.
-# Capture stdout/stderr/exit into files (PowerShell & does not keep WSL stderr by default).
-$planCapture = & wsl -d $Distro -e bash -lc @"
-set -uo pipefail
-WT='$plannerRepo'
-REPO='$CanonicalLinuxRepo'
-export RICK_DISCORD_HUMAN_GATE_DIR='$wslHermes/rick-discord-human-gates'
-export RICK_GATE_AUTO_DISPATCH_DIR='$wslHermes/rick-gate-auto-dispatch'
-export RICK_GATE_AUTO_DISPATCH_CC_DIR='$wslHermes/rick-gate-auto-dispatch-reports'
-export HERMES_HOME='$wslHermes'
-# LOCALAPPDATA = parent of hermes (Windows AppData\Local via wslpath)
-export LOCALAPPDATA="`$(dirname "`$HERMES_HOME")"
-EVID="`$HERMES_HOME/rick-gate-auto-dispatch-evidence"
-mkdir -p "`$EVID"
-STAMP=`$(date -u +%Y%m%d%H%M%S)
-OUTF="`$EVID/planner-stdout-`$STAMP.txt"
-ERRF="`$EVID/planner-stderr-`$STAMP.txt"
-PROBEF="`$EVID/planner-probe-`$STAMP.txt"
-EXITF="`$EVID/planner-exit-`$STAMP.txt"
-: > "`$OUTF"; : > "`$ERRF"; : > "`$PROBEF"
-
-probe() { echo "`$1" | tee -a "`$PROBEF" >&2; }
-
-# After PC merge, origin/main advances but the wake worktree may still be the
-# pre-merge SHA (or node_modules link dropped). Refresh to current origin/main
-# so the planner script from the just-landed tip is visible.
-git -C "`$REPO" fetch -q origin main 2>>"`$ERRF" || true
-ORIGIN_MAIN=`$(git -C "`$REPO" rev-parse refs/remotes/origin/main 2>/dev/null | tr 'A-F' 'a-f' | tr -d '[:space:]' || true)
-probe "ORIGIN_MAIN=`${ORIGIN_MAIN:-UNKNOWN}"
-WT_HEAD=""
-if [ -d "`$WT" ]; then
-  WT_HEAD=`$(git -C "`$WT" rev-parse HEAD 2>/dev/null | tr 'A-F' 'a-f' | tr -d '[:space:]' || true)
-fi
-probe "WT_HEAD_BEFORE=`${WT_HEAD:-MISSING}"
-NEED_REFRESH=NO
-if [ ! -d "`$WT" ]; then NEED_REFRESH=YES; fi
-if [ -n "`$ORIGIN_MAIN" ] && [ "`$WT_HEAD" != "`$ORIGIN_MAIN" ]; then NEED_REFRESH=YES; fi
-if [ ! -f "`$WT/scripts/rick-discord-auto-dispatch-planner.ts" ]; then NEED_REFRESH=YES; fi
-probe "WT_REFRESH=`$NEED_REFRESH"
-if [ "`$NEED_REFRESH" = "YES" ] && [ -n "`$ORIGIN_MAIN" ]; then
-  git -C "`$REPO" worktree remove --force "`$WT" 2>>"`$ERRF" || rm -rf "`$WT"
-  git -C "`$REPO" -c advice.detachedHead=false worktree add --detach "`$WT" "`$ORIGIN_MAIN" 2>>"`$ERRF" || {
-    echo "WORKTREE_REFRESH_FAILED" >> "`$ERRF"
+# Resolve planner WSL helper: prefer wake worktree copy, else Hermes/Desktop/scripts.
+$plannerShCandidates = @(
+  ($plannerRepo.TrimEnd('/') + "/scripts/rick-discord-auto-dispatch-planner-wsl.sh"),
+  ($CanonicalLinuxRepo.TrimEnd('/') + "/scripts/rick-discord-auto-dispatch-planner-wsl.sh")
+)
+$plannerSh = $null
+foreach ($c in $plannerShCandidates) {
+  $ok = & wsl -d $Distro -e bash -lc "test -f '$c' && echo OK" 2>$null
+  if ($ok -match 'OK') { $plannerSh = $c; break }
+}
+if (-not $plannerSh) {
+  # Materialize helper from this script's sibling into Hermes (synced Desktop).
+  $winSh = Join-Path $PSScriptRoot "rick-discord-auto-dispatch-planner-wsl.sh"
+  if (-not (Test-Path -LiteralPath $winSh)) {
+    $winSh = Join-Path $HermesHome "scripts\rick-discord-auto-dispatch-planner-wsl.sh"
   }
-  probe "WT_HEAD_AFTER=`$(git -C "`$WT" rev-parse HEAD 2>/dev/null | tr 'A-F' 'a-f' | tr -d '[:space:]' || echo MISSING)"
-fi
+  if (Test-Path -LiteralPath $winSh) {
+    $plannerSh = (& wsl -d $Distro -e wslpath -a $winSh 2>$null)
+  }
+}
+if (-not $plannerSh) {
+  Write-Output "AUTO_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PLANNER_WSL_HELPER_MISSING"
+  [void](Write-AutoDispatchEvidence @{
+    outcome = "FAIL"
+    blocker = "PLANNER_WSL_HELPER_MISSING"
+    wake_worktree = $plannerRepo
+    planner_exit_code = $null
+    planner_stderr = "scripts/rick-discord-auto-dispatch-planner-wsl.sh not found"
+    planner_stdout = ""
+  })
+  exit 2
+}
+Write-Output ("AUTO_DISPATCH_PLANNER_WSL_SH=" + $plannerSh)
 
-probe "WT=`$WT"
-probe "WT_EXISTS=`$([ -d "`$WT" ] && echo YES || echo NO)"
-probe "PLANNER_SCRIPT=`$([ -f "`$WT/scripts/rick-discord-auto-dispatch-planner.ts" ] && echo YES || echo NO)"
-probe "AUTO_DISPATCH_TS=`$([ -f "`$WT/src/lib/rick-discord-human-gate/auto-dispatch-gates.ts" ] && echo YES || echo NO)"
-if [ -L "`$WT/node_modules" ]; then
-  probe "NODE_MODULES_LINK=YES"
-  probe "NODE_MODULES_TARGET=`$(readlink -f "`$WT/node_modules" 2>/dev/null || readlink "`$WT/node_modules" 2>/dev/null || echo UNKNOWN)"
-elif [ -d "`$WT/node_modules" ]; then
-  probe "NODE_MODULES_LINK=NO"
-  probe "NODE_MODULES_DIR=YES"
-else
-  probe "NODE_MODULES_LINK=NO"
-  probe "NODE_MODULES_DIR=NO"
-fi
-probe "TSX_IN_WT=`$([ -f "`$WT/node_modules/tsx/dist/cli.mjs" ] && echo YES || echo NO)"
-
-# Re-link from lockfile-hash deps cache if wake left worktree without node_modules
-# (nested wake / worktree remove after lock release can drop the link).
-if [ ! -f "`$WT/node_modules/tsx/dist/cli.mjs" ] && [ -f "`$WT/package-lock.json" ]; then
-  lock_hash=`$(sha256sum "`$WT/package-lock.json" | awk '{print `$1}')
-  deps="`$REPO/.rick-wake-deps/`$lock_hash"
-  probe "DEPS_CACHE=`$deps"
-  probe "DEPS_CACHE_TSX=`$([ -f "`$deps/node_modules/tsx/dist/cli.mjs" ] && echo YES || echo NO)"
-  if [ -d "`$deps/node_modules" ]; then
-    rm -rf "`$WT/node_modules" 2>/dev/null || true
-    ln -sfn "`$deps/node_modules" "`$WT/node_modules"
-    probe "NODE_MODULES_RELINKED=YES"
-  else
-    probe "NODE_MODULES_RELINKED=NO"
-  fi
-fi
-probe "TSX_IN_WT_AFTER=`$([ -f "`$WT/node_modules/tsx/dist/cli.mjs" ] && echo YES || echo NO)"
-
-cd "`$WT" || { echo 91 > "`$EXITF"; echo "CD_WORKTREE_FAILED" >> "`$ERRF"; echo "OUTF=`$OUTF"; echo "ERRF=`$ERRF"; echo "EXITF=`$EXITF"; echo "PROBEF=`$PROBEF"; exit 0; }
-
-NODE_BIN=""
-for c in "`${RICK_NODE_BIN:-}" /usr/bin/node /usr/local/bin/node; do
-  if [ -n "`$c" ] && [ -x "`$c" ]; then NODE_BIN="`$c"; break; fi
-done
-if [ -z "`$NODE_BIN" ]; then
-  # nvm glob (non-interactive)
-  for c in "`$HOME"/.nvm/versions/node/*/bin/node; do
-    if [ -x "`$c" ]; then NODE_BIN="`$c"; break; fi
-  done
-fi
-if [ -z "`$NODE_BIN" ] && command -v node >/dev/null 2>&1; then NODE_BIN=`$(command -v node); fi
-probe "NODE_BIN=`${NODE_BIN:-MISSING}"
-if [ -z "`$NODE_BIN" ] || [ ! -x "`$NODE_BIN" ]; then
-  echo '{"ok":false,"action":"REPORT","gate_id":null,"reason":"NODE_RUNTIME_MISSING"}' > "`$OUTF"
-  echo "NODE_RUNTIME_MISSING" >> "`$ERRF"
-  echo 2 > "`$EXITF"
-  echo "OUTF=`$OUTF"; echo "ERRF=`$ERRF"; echo "EXITF=`$EXITF"; echo "PROBEF=`$PROBEF"
-  exit 0
-fi
-
-TSX_ENTRY=""
-for c in \
-  "`$WT/node_modules/tsx/dist/cli.mjs" \
-  "`$WT/node_modules/tsx/dist/cli.js" \
-  "`$WT/node_modules/.bin/tsx"; do
-  if [ -f "`$c" ] || [ -x "`$c" ]; then TSX_ENTRY="`$c"; break; fi
-done
-probe "TSX_ENTRY=`${TSX_ENTRY:-MISSING}"
-if [ -z "`$TSX_ENTRY" ]; then
-  echo '{"ok":false,"action":"REPORT","gate_id":null,"reason":"TSX_NOT_IN_WAKE_WORKTREE"}' > "`$OUTF"
-  echo "TSX_NOT_IN_WAKE_WORKTREE after relink attempt" >> "`$ERRF"
-  echo 2 > "`$EXITF"
-  echo "OUTF=`$OUTF"; echo "ERRF=`$ERRF"; echo "EXITF=`$EXITF"; echo "PROBEF=`$PROBEF"
-  exit 0
-fi
-
-PLANNER="`$WT/scripts/rick-discord-auto-dispatch-planner.ts"
-if [ ! -f "`$PLANNER" ]; then
-  echo '{"ok":false,"action":"REPORT","gate_id":null,"reason":"PLANNER_SCRIPT_MISSING"}' > "`$OUTF"
-  echo "PLANNER_SCRIPT_MISSING path=`$PLANNER (wake worktree may predate this PR; sync+wake required)" >> "`$ERRF"
-  echo 2 > "`$EXITF"
-  echo "OUTF=`$OUTF"; echo "ERRF=`$ERRF"; echo "EXITF=`$EXITF"; echo "PROBEF=`$PROBEF"
-  exit 0
-fi
-probe "PLANNER_PATH=`$PLANNER"
-probe "PLANNER_MODE=SCRIPT_FILE_NOT_TSX_E"
-
-set +e
-if [[ "`$TSX_ENTRY" == *.mjs ]] || [[ "`$TSX_ENTRY" == *.js ]]; then
-  "`$NODE_BIN" "`$TSX_ENTRY" "`$PLANNER" >"`$OUTF" 2>"`$ERRF"
-else
-  "`$TSX_ENTRY" "`$PLANNER" >"`$OUTF" 2>"`$ERRF"
-fi
-EC=`$?
-set -e
-echo "`$EC" > "`$EXITF"
-probe "PLANNER_EXIT=`$EC"
-echo "OUTF=`$OUTF"
-echo "ERRF=`$ERRF"
-echo "EXITF=`$EXITF"
-echo "PROBEF=`$PROBEF"
-exit 0
-"@
-
-$outF = $null; $errF = $null; $exitF = $null; $probeF = $null
-foreach ($line in ($planCapture -split "`n")) {
-  $t = $line.Trim()
-  if ($t.StartsWith("OUTF=")) { $outF = $t.Substring(5) }
-  elseif ($t.StartsWith("ERRF=")) { $errF = $t.Substring(5) }
-  elseif ($t.StartsWith("EXITF=")) { $exitF = $t.Substring(6) }
-  elseif ($t.StartsWith("PROBEF=")) { $probeF = $t.Substring(7) }
-  elseif ($t) { Write-Output ("PLANNER_CAPTURE=" + $t) }
+# Run helper: prints exactly one RESULT_JSON_PATH= line (avoid PS string[] path mangling).
+$wslOutLines = @(& wsl -d $Distro -e bash -lc "chmod +x '$plannerSh' 2>/dev/null; export RICK_DISCORD_HUMAN_GATE_DIR='$wslHermes/rick-discord-human-gates'; export RICK_GATE_AUTO_DISPATCH_DIR='$wslHermes/rick-gate-auto-dispatch'; export RICK_GATE_AUTO_DISPATCH_CC_DIR='$wslHermes/rick-gate-auto-dispatch-reports'; '$plannerSh' '$plannerRepo' '$CanonicalLinuxRepo' '$wslHermes'")
+$resultLinux = $null
+foreach ($line in $wslOutLines) {
+  $t = ([string]$line).Trim()
+  if ($t.StartsWith("RESULT_JSON_PATH=")) {
+    $resultLinux = $t.Substring("RESULT_JSON_PATH=".Length).Trim()
+  } elseif ($t) {
+    Write-Output ("PLANNER_WSL=" + $t)
+  }
+}
+if (-not $resultLinux) {
+  Write-Output "AUTO_DISPATCH=FAIL"
+  Write-Output "BLOCKER=PLANNER_RESULT_JSON_PATH_MISSING"
+  $joined = ($wslOutLines | ForEach-Object { "$_" }) -join "`n"
+  [void](Write-AutoDispatchEvidence @{
+    outcome = "FAIL"
+    blocker = "PLANNER_RESULT_JSON_PATH_MISSING"
+    wake_worktree = $plannerRepo
+    planner_exit_code = 2
+    planner_stderr = $joined
+    planner_stdout = ""
+    root_cause_note = "WSL helper did not print RESULT_JSON_PATH=; prior bug mangled multi-line OUTF=/ERRF= via PowerShell string[]"
+  })
+  [void](Write-AutoDispatchCcReport @{
+    gate_id = $null
+    reason = "PLANNER_RESULT_JSON_PATH_MISSING"
+    detail = $joined
+    outcome = "FAILED"
+    planner_exit_code = 2
+    planner_stderr = $joined
+    wake_worktree = $plannerRepo
+  })
+  exit 2
 }
 
-function Read-WslText([string]$LinuxPath) {
-  if (-not $LinuxPath) { return "" }
-  $txt = & wsl -d $Distro -e bash -lc "if [ -f '$LinuxPath' ]; then cat '$LinuxPath'; fi" 2>$null
-  if ($null -eq $txt) { return "" }
-  return [string]$txt
+# Read RESULT JSON via Windows path when under /mnt/c, else wsl cat.
+$resultWin = $null
+if ($resultLinux -match '^/mnt/([a-z])/(.*)$') {
+  $drive = $Matches[1].ToUpperInvariant()
+  $rest = $Matches[2] -replace '/', '\'
+  $resultWin = ($drive + ":\" + $rest)
+}
+$resultObj = $null
+if ($resultWin -and (Test-Path -LiteralPath $resultWin)) {
+  $resultObj = Get-Content -LiteralPath $resultWin -Raw -Encoding UTF8 | ConvertFrom-Json
+  Write-Output ("AUTO_DISPATCH_PLANNER_RESULT=" + $resultWin)
+} else {
+  $raw = & wsl -d $Distro -e bash -lc "cat '$resultLinux'" 2>$null
+  $rawStr = if ($raw -is [array]) { $raw -join "`n" } else { [string]$raw }
+  $resultObj = $rawStr | ConvertFrom-Json
+  Write-Output ("AUTO_DISPATCH_PLANNER_RESULT=" + $resultLinux)
 }
 
-$plannerStdout = Read-WslText $outF
-$plannerStderr = Read-WslText $errF
-$plannerExitRaw = (Read-WslText $exitF).Trim()
-$plannerProbe = Read-WslText $probeF
-$plannerExit = 0
-if ($plannerExitRaw -match '^-?\d+$') { $plannerExit = [int]$plannerExitRaw }
-else { $plannerExit = 2 }
-
+$plannerExit = 2
+try { $plannerExit = [int]$resultObj.planner_exit_code } catch { $plannerExit = 2 }
+$plannerStdout = [string]$resultObj.planner_stdout
+$plannerStderr = [string]$resultObj.planner_stderr
+$plannerProbe = [string]$resultObj.planner_probe
 Write-Output ("PLANNER_EXIT_CODE=" + $plannerExit)
+if ($plannerProbe) {
+  Write-Output "---- PLANNER_PROBE ----"
+  Write-Output $plannerProbe
+  Write-Output "---- END_PLANNER_PROBE ----"
+}
 if ($plannerStderr) {
   $tail = $plannerStderr
-  if ($tail.Length -gt 1200) { $tail = $tail.Substring($tail.Length - 1200) }
+  if ($tail.Length -gt 2000) { $tail = $tail.Substring($tail.Length - 2000) }
   Write-Output "---- PLANNER_STDERR_TAIL ----"
   Write-Output $tail
   Write-Output "---- END_PLANNER_STDERR ----"
 }
-
-$jsonLine = $null
-foreach ($line in ($plannerStdout -split "`n")) {
-  $t = $line.Trim()
-  if ($t.StartsWith("{") -and $t.EndsWith("}")) { $jsonLine = $t }
+if ($plannerStdout) {
+  $st = $plannerStdout
+  if ($st.Length -gt 1000) { $st = $st.Substring(0, 1000) }
+  Write-Output "---- PLANNER_STDOUT_HEAD ----"
+  Write-Output $st
+  Write-Output "---- END_PLANNER_STDOUT ----"
 }
 
 $evBody = @{
-  outcome = "PENDING"
-  blocker = $null
+  outcome = [string]$resultObj.outcome
+  blocker = $(if ($resultObj.blocker) { [string]$resultObj.blocker } else { $null })
   wake_worktree = $plannerRepo
   canonical_repo = $CanonicalLinuxRepo
   planner_mode = "SCRIPT_FILE_NOT_TSX_E"
   planner_script = "scripts/rick-discord-auto-dispatch-planner.ts"
   planner_exit_code = $plannerExit
-  planner_stdout = if ($plannerStdout.Length -gt 8000) { $plannerStdout.Substring(0, 8000) } else { $plannerStdout }
-  planner_stderr = if ($plannerStderr.Length -gt 8000) { $plannerStderr.Substring(0, 8000) } else { $plannerStderr }
-  planner_probe = if ($plannerProbe.Length -gt 4000) { $plannerProbe.Substring(0, 4000) } else { $plannerProbe }
-  stdout_file = $outF
-  stderr_file = $errF
-  exit_file = $exitF
-  root_cause_note = "tsx -e top-level await under cjs eval caused prior PLANNER_FAILED with empty detail; this path uses a script file + captured stderr"
+  planner_stdout = $plannerStdout
+  planner_stderr = $plannerStderr
+  planner_probe = $plannerProbe
+  result_json = $resultLinux
+  root_cause_note = "RESULT_JSON_SINGLE_FILE avoids PowerShell string[] mangling of OUTF=/ERRF= paths that caused empty stderr on PLANNER_JSON_MISSING"
 }
+[void](Write-AutoDispatchEvidence $evBody)
 
-if ($plannerExit -ne 0 -or -not $jsonLine) {
-  $evBody["outcome"] = "FAIL"
-  $evBody["blocker"] = $(if (-not $jsonLine) { "PLANNER_JSON_MISSING" } else { "PLANNER_FAILED" })
-  [void](Write-AutoDispatchEvidence $evBody)
+$decision = $resultObj.decision
+if (-not $decision -or [string]$resultObj.outcome -eq "FAIL") {
+  $blocker = $(if ($resultObj.blocker) { [string]$resultObj.blocker } else { "PLANNER_FAILED" })
+  # If decision JSON itself says NO_PENDING, still PASS (helper outcome OK path).
+  if ($decision -and (
+      [string]$decision.reason -eq "NO_PENDING_GATE_READY" -or
+      [string]$decision.action -eq "SKIP" -or
+      [string]$decision.action -eq "QUEUE_QUIET_HOURS"
+    )) {
+    Write-Output "AUTO_DISPATCH=PASS_NOTHING_PENDING"
+    Write-Output ("AUTO_DISPATCH_DETAIL=" + [string]$decision.reason)
+    exit 0
+  }
   [void](Write-AutoDispatchCcReport @{
     gate_id = $null
-    reason = [string]$evBody["blocker"]
+    reason = $blocker
     detail = ("exit=" + $plannerExit + " stderr_tail=" + ($(if ($plannerStderr.Length -gt 800) { $plannerStderr.Substring($plannerStderr.Length - 800) } else { $plannerStderr })))
     outcome = "FAILED"
     planner_exit_code = $plannerExit
@@ -362,17 +300,10 @@ if ($plannerExit -ne 0 -or -not $jsonLine) {
     wake_worktree = $plannerRepo
   })
   Write-Output "AUTO_DISPATCH=FAIL"
-  Write-Output ("BLOCKER=" + $evBody["blocker"])
+  Write-Output ("BLOCKER=" + $blocker)
   Write-Output ("PLANNER_EXIT_CODE=" + $plannerExit)
   exit 2
 }
-
-$decision = $jsonLine | ConvertFrom-Json
-$evBody["outcome"] = "OK"
-$evBody["decision_ok"] = [bool]$decision.ok
-$evBody["decision_action"] = [string]$decision.action
-$evBody["decision_reason"] = [string]$decision.reason
-[void](Write-AutoDispatchEvidence $evBody)
 
 if (-not $decision.ok) {
   $reason = [string]$decision.reason

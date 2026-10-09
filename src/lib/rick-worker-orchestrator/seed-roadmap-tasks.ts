@@ -1,5 +1,5 @@
 /**
- * Seed 1–2 small REAL coding-proof roadmap tasks (replaces selectOnly stub trio).
+ * Seed Phase 9 Opportunity Engine roadmap tasks (replaces coding-proof stubs).
  *
  * History note (PR435): selectOnly is ONLY for the seed/selection smoke script
  * (`scripts/rick-seed-roadmap-selection-tasks.ts`). The live controller wake path
@@ -7,29 +7,37 @@
  * coding worker via the provider chain (Cursor → Claude → Ollama).
  *
  * Idempotent via idempotency_key.
+ * PASS PHASE9_OPPORTUNITY_SEED
  */
 import { createRoadmapTask, loadTaskLedger, type TaskLedger } from "./task-state";
 import type { RoadmapTask } from "./types";
 
-export const SEED_ROADMAP_SLICE = "pc-coding-worker-proof-v1" as const;
+export const SEED_ROADMAP_SLICE = "phase9-opportunity-next-v1" as const;
 
 /** Legacy selectOnly seed slice — kept for smoke that still proves SELECTED_ONLY. */
 export const SELECTION_ONLY_SEED_SLICE = "pc-roadmap-selection-seed-v1" as const;
 
 export const SEED_TASK_SPECS = [
   {
-    idempotency_key: `${SEED_ROADMAP_SLICE}:proof-marker`,
-    roadmap_item: "coding-proof-marker",
+    idempotency_key: `${SEED_ROADMAP_SLICE}:scan-receipt-hardening`,
+    roadmap_item: "phase9-scan-receipt-hardening",
     title:
-      "Proof: coding worker adds rick/worker-proofs marker + opens PR (no merge)",
+      "Phase 9: harden opportunity scan receipts (HEURISTIC_ONLY label + durable store path)",
     priority: 10,
   },
   {
-    idempotency_key: `${SEED_ROADMAP_SLICE}:proof-tests`,
-    roadmap_item: "coding-proof-tests",
+    idempotency_key: `${SEED_ROADMAP_SLICE}:ranked-dashboard-live`,
+    roadmap_item: "phase9-ranked-dashboard-live-path",
     title:
-      "Proof: coding worker runs focused smoke for marker + durable run-log entry",
+      "Phase 9: ranked opportunity dashboard live-data path (fixture never presented as live)",
     priority: 20,
+  },
+  {
+    idempotency_key: `${SEED_ROADMAP_SLICE}:cc-task-conversion-gate`,
+    roadmap_item: "phase9-cc-opportunity-to-roadmap-gate",
+    title:
+      "Phase 9: Control Center opportunity->roadmap task conversion under human-gate policy (no spend/publish)",
+    priority: 30,
   },
 ] as const;
 
@@ -63,14 +71,14 @@ export type SeedRoadmapResult = {
 };
 
 /**
- * Ensure two real coding-proof tasks exist with dependency order:
- * proof-marker (READY) → proof-tests (BLOCKED until marker DONE).
+ * Ensure Phase 9 opportunity tasks exist with dependency chain:
+ * scan-receipt (READY) → ranked-dashboard (BLOCKED) → cc-opportunity-gate (BLOCKED).
  */
 export async function seedRoadmapSelectionTasks(): Promise<SeedRoadmapResult> {
   return seedCodingWorkerProofTasks();
 }
 
-/** Real end-to-end proof tasks for the coding-worker fallback chain. */
+/** Phase 9 opportunity next tasks for the coding-worker fallback chain. */
 export async function seedCodingWorkerProofTasks(): Promise<SeedRoadmapResult> {
   const t1 = await createRoadmapTask({
     roadmap_item: SEED_TASK_SPECS[0].roadmap_item,
@@ -86,12 +94,19 @@ export async function seedCodingWorkerProofTasks(): Promise<SeedRoadmapResult> {
     idempotency_key: SEED_TASK_SPECS[1].idempotency_key,
     depends_on: [t1.task_id],
   });
+  const t3 = await createRoadmapTask({
+    roadmap_item: SEED_TASK_SPECS[2].roadmap_item,
+    title: SEED_TASK_SPECS[2].title,
+    priority: SEED_TASK_SPECS[2].priority,
+    idempotency_key: SEED_TASK_SPECS[2].idempotency_key,
+    depends_on: [t2.task_id],
+  });
   const ledger = await loadTaskLedger();
   return {
-    seeded: [t1, t2],
+    seeded: [t1, t2, t3],
     ledger,
     ready_root_task_id: t1.task_id,
-    detail: `CODING_PROOF_SEED_OK root=${t1.task_id} blocked=${t2.task_id}`,
+    detail: `PHASE9_SEED_OK root=${t1.task_id} blocked=${t2.task_id},${t3.task_id}`,
   };
 }
 

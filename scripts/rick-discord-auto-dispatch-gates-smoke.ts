@@ -193,8 +193,9 @@ async function main(): Promise<void> {
   assert.match(adPs1, /SCRIPT_FILE_NOT_TSX_E/);
   assert.match(adPs1, /AUTO_DISPATCH_PLANNER_EVIDENCE/);
   assert.match(adPs1, /planner_exit_code/);
-  assert.match(adPs1, /WT_REFRESH/);
-  console.log("PASS auto-dispatch uses wake worktree + PASS_NOTHING_PENDING + evidence");
+  assert.match(adPs1, /RESULT_JSON_PATH=/);
+  assert.match(adPs1, /rick-discord-auto-dispatch-planner-wsl\.sh/);
+  console.log("PASS auto-dispatch uses wake worktree + PASS_NOTHING_PENDING + RESULT_JSON capture");
   const verify = fs.readFileSync(
     path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
     "utf8",

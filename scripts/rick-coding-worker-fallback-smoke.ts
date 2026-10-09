@@ -179,9 +179,11 @@ async function main(): Promise<void> {
     process.env.RICK_ALLOW_LOCAL_MOCK_WORKER = "1";
 
     const seed = await seedCodingWorkerProofTasks();
-    assert.equal(seed.seeded.length, 2);
+    assert.equal(seed.seeded.length, 3);
     assert.equal(seed.seeded[0]!.state, "READY");
     assert.equal(seed.seeded[1]!.state, "BLOCKED_DEPENDENCY");
+    assert.equal(seed.seeded[2]!.state, "BLOCKED_DEPENDENCY");
+    assert.match(seed.seeded[0]!.roadmap_item, /phase9/);
 
     const tick = await tickWorkerOrchestratorScheduler({
       preferMock: true,
@@ -192,7 +194,7 @@ async function main(): Promise<void> {
       tick.next_action === "LAUNCHED" || tick.next_action === "RECONCILED",
       `expected launch via mock, got ${tick.next_action} ${tick.detail}`,
     );
-    pass("coding proof seeds (2) + mock launch path");
+    pass("phase9 seeds (3) + mock launch path");
 
     const counter = await getWorkerRunCounter();
     assert.ok(counter.total_runs >= 1);
