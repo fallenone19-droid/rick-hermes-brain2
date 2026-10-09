@@ -281,6 +281,7 @@ $archivePaths = @(
   "scripts/rick-discord-live-activate.ps1",
   "scripts/rick-discord-human-gate-runtime-reconcile.ps1",
   "scripts/rick-post-approve-auto-sync.ps1",
+  "scripts/rick-discord-auto-dispatch-gates.ps1",
   "scripts/rick-autonomous-controller-cli.ts",
   "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"
 )

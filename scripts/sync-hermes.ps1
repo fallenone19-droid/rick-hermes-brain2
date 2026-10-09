@@ -676,6 +676,26 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    WINDOWS_POST_APPROVE_AUTO_SYNC_INSTALLED = YES"
   Write-Host "    RICK_POST_APPROVE_AUTO_SYNC_V1 = YES"
 
+  # Rick auto-dispatch (dispatch only — never merge/approve).
+  $autoDispatchDest = Join-Path $dstScripts "rick-discord-auto-dispatch-gates.ps1"
+  $autoDispatchCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-discord-auto-dispatch-gates.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-discord-auto-dispatch-gates.ps1")
+  )
+  $autoDispatchSrc = $null
+  foreach ($cand in $autoDispatchCandidates) {
+    if (Test-Path -LiteralPath $cand) { $autoDispatchSrc = $cand; break }
+  }
+  if ($autoDispatchSrc) {
+    if (-not (Test-SameRickPath -Left $autoDispatchSrc -Right $autoDispatchDest)) {
+      Copy-Item -LiteralPath $autoDispatchSrc -Destination $autoDispatchDest -Force
+    }
+    Write-Host "==> Synced scripts\rick-discord-auto-dispatch-gates.ps1 -> Windows runtime"
+    Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_INSTALLED = YES"
+  } else {
+    Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_INSTALLED = NO (optional until tip synced)"
+  }
+
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
   # Do not silently skip. Do not advertise install before existence check passes.

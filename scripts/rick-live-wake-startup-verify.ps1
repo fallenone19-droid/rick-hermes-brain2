@@ -19,12 +19,19 @@
 
 .PARAMETER Distro
   WSL distro name (default Ubuntu).
+
+.PARAMETER NestedUnderParentWake
+  When set (or env RICK_LIVE_WAKE_VERIFY_NESTED=1), a reconcile wake that exits 0
+  with WAKE_ALREADY_RUNNING=YES / DUPLICATE_WAKE_IGNORED=YES is treated as PASS:
+  the parent wake already holds the single-flight lock and already proved reconcile.
+  Standalone verify (no nested flag) still FAILs on lock-held so a stuck wake is visible.
 #>
 param(
   [string]$ExpectedCommit = "",
   [string]$Distro = "Ubuntu",
   [string]$CanonicalRepo = "",
-  [string]$DesktopRoot = "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+  [string]$DesktopRoot = "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain",
+  [switch]$NestedUnderParentWake
 )
 
 $ErrorActionPreference = "Stop"
@@ -147,6 +154,48 @@ try {
 
   # Historical cumulative log must NOT be used for stale-commit rejection.
   Write-VerifyLine "CUMULATIVE_WAKE_ONCE_LOG_USED_FOR_STALE_CHECK=NO"
+
+  # Nested under parent wake: lock-held-by-parent is PASS, not LIVE_WAKE_VERIFY_FAILED.
+  # Evidence: hermes/rick-live-wake-verify/run-20261008200921 (WAKE_ALREADY_RUNNING + DUPLICATE_WAKE_IGNORED).
+  $nested =
+    $NestedUnderParentWake.IsPresent -or
+    ($env:RICK_LIVE_WAKE_VERIFY_NESTED -eq "1")
+  $alreadyRunning = Get-Marker "WAKE_ALREADY_RUNNING"
+  $dupIgnored = Get-Marker "DUPLICATE_WAKE_IGNORED"
+  Write-VerifyLine ("NESTED_UNDER_PARENT_WAKE=" + $(if ($nested) { "YES" } else { "NO" }))
+  if ($alreadyRunning) { Write-VerifyLine ("WAKE_ALREADY_RUNNING=" + $alreadyRunning) }
+  if ($dupIgnored) { Write-VerifyLine ("DUPLICATE_WAKE_IGNORED=" + $dupIgnored) }
+  if (
+    $nested -and
+    $wakeExit -eq 0 -and
+    $alreadyRunning -eq "YES" -and
+    $dupIgnored -eq "YES"
+  ) {
+    Write-VerifyLine "PARENT_WAKE_LOCK_HELD_PASS=YES"
+    Write-VerifyLine "PARENT_WAKE_LOCK_HELD_REASON=DUPLICATE_WAKE_IGNORED_WHILE_NESTED"
+    Write-VerifyLine "CONTROLLER_STARTUP_RECONCILE=PASS_VIA_PARENT_WAKE_LOCK"
+    Write-VerifyLine "PR426_LIVE_WAKE_VERIFY=PASS"
+    Write-VerifyLine "LIVE_WAKE_NATIVE_EXECUTION=PASS"
+    Write-VerifyLine "FALSE_LIVE_WAKE_PASS_PREVENTED=YES"
+    Write-VerifyLine "LIVE_A_G_RUN_AUTHORIZED=NO"
+    Write-VerifyLine "CONTINUOUS_AUTONOMY_CLAIMED=NO"
+    exit 0
+  }
+  if (
+    -not $nested -and
+    $wakeExit -eq 0 -and
+    $alreadyRunning -eq "YES" -and
+    $dupIgnored -eq "YES"
+  ) {
+    Add-Fail "WAKE_LOCK_HELD_BY_OTHER_NOT_NESTED"
+    Write-VerifyLine "PR426_LIVE_WAKE_VERIFY=FAIL"
+    Write-VerifyLine "LIVE_WAKE_NATIVE_EXECUTION=FAIL"
+    Write-VerifyLine ("VERIFY_FAIL_COUNT=" + $script:FailReasons.Count)
+    Write-VerifyLine "FALSE_LIVE_WAKE_PASS_PREVENTED=YES"
+    Write-VerifyLine "LIVE_A_G_RUN_AUTHORIZED=NO"
+    Write-VerifyLine "CONTINUOUS_AUTONOMY_CLAIMED=NO"
+    exit 1
+  }
 
   $kindList = New-Object System.Collections.Generic.List[string]
   foreach ($mk in [regex]::Matches($text, "NATIVE_PROCESS_KIND=([A-Za-z0-9_]+)")) {

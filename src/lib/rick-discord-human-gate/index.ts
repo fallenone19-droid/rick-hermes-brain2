@@ -214,6 +214,19 @@ export {
 } from "./approved-resume-merge";
 
 export {
+  selectNextGateForAutoDispatch,
+  verifyPendingGateForAutoDispatch,
+  assertIdentityCurrentForDispatch,
+  hasAutoDispatchReceipt,
+  writeAutoDispatchReceipt,
+  writeAutoDispatchControlCenterReport,
+  AUTO_DISPATCH_RECEIPT_SCHEMA,
+  AUTO_DISPATCH_CC_REPORT_SCHEMA,
+  type AutoDispatchDecision,
+  type DiscordIdentitySnapshot,
+} from "./auto-dispatch-gates";
+
+export {
   supervisorApproveToHumanGate,
   runCompleteToSupervisorPath,
   handleHumanGateInteraction,

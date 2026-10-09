@@ -38,7 +38,21 @@ async function main(): Promise<void> {
   assert.match(wake, /Drain-RickPostApproveAutoSyncQueue/);
   assert.match(wake, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
   assert.match(wake, /POST_APPROVE_AUTO_SYNC_AFTER_WAKE/);
-  console.log("PASS wake-once drains post-approve auto-sync after MERGED_AND_CONSUMED");
+  assert.match(wake, /POST_APPROVE_AUTO_SYNC_DEFERRED_UNTIL_LOCK_RELEASE/);
+  assert.match(wake, /RICK_LIVE_WAKE_VERIFY_NESTED/);
+  assert.match(wake, /GATE_AUTO_DISPATCH_AFTER_WAKE/);
+  console.log(
+    "PASS wake-once defers auto-sync drain until lock release + auto-dispatch after wake",
+  );
+
+  const verifyPs1 = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
+    "utf8",
+  );
+  assert.match(verifyPs1, /PARENT_WAKE_LOCK_HELD_PASS/);
+  assert.match(verifyPs1, /NestedUnderParentWake/);
+  assert.match(verifyPs1, /WAKE_LOCK_HELD_BY_OTHER_NOT_NESTED/);
+  console.log("PASS live-wake-startup-verify treats nested parent lock as PASS");
 
   const tool = fs.readFileSync(
     path.join(process.cwd(), "scripts", "rick-post-approve-auto-sync.ps1"),
@@ -48,7 +62,18 @@ async function main(): Promise<void> {
   assert.match(tool, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
   assert.match(tool, /rick-discord-live-activate\.ps1/);
   assert.match(tool, /NO_HOST_OVERLAY=YES/);
-  console.log("PASS post-approve auto-sync tool markers");
+  assert.match(tool, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES/);
+  assert.match(tool, /-ExpectedCommit \$ExpectedCommit/);
+  assert.match(
+    tool,
+    /RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE/,
+  );
+  assert.match(tool, /NestedUnderParentWake/);
+  assert.match(tool, /LIVE_WAKE_VERIFY_NESTED_UNDER_PARENT/);
+  assert.match(tool, /rick-discord-auto-dispatch-gates\.ps1/);
+  console.log(
+    "PASS post-approve auto-sync re-activates Discord + nested verify + STEP5 auto-dispatch",
+  );
 
   const sync = fs.readFileSync(
     path.join(process.cwd(), "scripts", "sync-hermes.ps1"),

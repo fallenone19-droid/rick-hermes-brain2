@@ -1,0 +1,373 @@
+/**
+ * Rick auto-dispatch planner (dispatch only — never merge / never approve).
+ *
+ * When a PENDING PR_MERGE gate is published into the runtime store, select it
+ * once for live-dispatch to #ricks-approvals after verifying:
+ *   - gate SHA256 (caller supplies bytes hash)
+ *   - PR / BASE / HEAD / COMPLETE bind shape
+ *   - Supervisor review id + APPROVE verdict
+ *   - channel 1555002829209600060
+ *   - Discord identity ACTIVE_VERIFIED_CURRENT
+ *
+ * STALE / verify-fail → no post (report reason). Idempotent via receipt ledger.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { listGateStoreDirs } from "./gate-store";
+import { VERIFIED_RICKS_APPROVALS_CHANNEL_ID } from "./verified-channel";
+import type { DiscordHumanGate } from "./types";
+
+export const AUTO_DISPATCH_RECEIPT_SCHEMA =
+  "rick_gate_auto_dispatch_receipt_v1" as const;
+
+export type AutoDispatchDecision =
+  | {
+      ok: true;
+      action: "DISPATCH";
+      gate_id: string;
+      gate: DiscordHumanGate;
+      gate_sha256: string;
+      reason: "READY";
+    }
+  | {
+      ok: false;
+      action: "SKIP" | "REPORT";
+      gate_id: string | null;
+      reason: string;
+      detail?: string;
+    };
+
+function receiptDir(): string {
+  if (process.env.RICK_GATE_AUTO_DISPATCH_DIR) {
+    return path.resolve(process.env.RICK_GATE_AUTO_DISPATCH_DIR);
+  }
+  const hermes =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) return path.join(hermes, "rick-gate-auto-dispatch");
+  return path.join(process.cwd(), ".hermes", "development", "gate-auto-dispatch");
+}
+
+export async function hasAutoDispatchReceipt(gateId: string): Promise<boolean> {
+  try {
+    await fs.access(path.join(receiptDir(), `${gateId}.json`));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeAutoDispatchReceipt(opts: {
+  gate_id: string;
+  gate_sha256: string;
+  discord_message_id: string | null;
+  outcome: "POSTED" | "SKIPPED" | "FAILED";
+  reason: string;
+}): Promise<string> {
+  const dir = receiptDir();
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, `${opts.gate_id}.json`);
+  const body = {
+    schemaVersion: 1,
+    kind: AUTO_DISPATCH_RECEIPT_SCHEMA,
+    ...opts,
+    posted_at: new Date().toISOString(),
+    walls: {
+      mergeAuthorized: "NO" as const,
+      approveAuthorized: "NO" as const,
+      dispatchOnly: "YES" as const,
+      hourlyUnattendedPolling: "OFF" as const,
+    },
+  };
+  await writeAtomicJson(file, body);
+  return file;
+}
+
+export const AUTO_DISPATCH_CC_REPORT_SCHEMA =
+  "rick_gate_auto_dispatch_cc_report_v1" as const;
+
+function controlCenterReportDir(): string {
+  if (process.env.RICK_GATE_AUTO_DISPATCH_CC_DIR) {
+    return path.resolve(process.env.RICK_GATE_AUTO_DISPATCH_CC_DIR);
+  }
+  const hermes =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) return path.join(hermes, "rick-gate-auto-dispatch-reports");
+  return path.join(
+    process.cwd(),
+    ".hermes",
+    "development",
+    "gate-auto-dispatch-reports",
+  );
+}
+
+/** Durable Control Center report when dispatch is blocked / verify fails (no Discord post). */
+export async function writeAutoDispatchControlCenterReport(opts: {
+  gate_id: string | null;
+  reason: string;
+  detail?: string;
+  outcome: "BLOCKED" | "SKIPPED" | "FAILED" | "STALE";
+}): Promise<string> {
+  const dir = controlCenterReportDir();
+  await fs.mkdir(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const id = opts.gate_id || "no_gate";
+  const file = path.join(dir, `adg_report_${id}_${stamp}.json`);
+  const latest = path.join(dir, "LATEST_REPORT.json");
+  const body = {
+    schemaVersion: 1,
+    kind: AUTO_DISPATCH_CC_REPORT_SCHEMA,
+    gate_id: opts.gate_id,
+    reason: opts.reason,
+    detail: opts.detail || null,
+    outcome: opts.outcome,
+    reported_at: new Date().toISOString(),
+    discord_posted: "NO" as const,
+    walls: {
+      mergeAuthorized: "NO" as const,
+      approveAuthorized: "NO" as const,
+      dispatchOnly: "YES" as const,
+      hourlyUnattendedPolling: "OFF" as const,
+    },
+  };
+  await writeAtomicJson(file, body);
+  await writeAtomicJson(latest, body);
+  return file;
+}
+
+export type DiscordIdentitySnapshot = {
+  activationState: string;
+  verifiedCommit?: string | null;
+};
+
+export function assertIdentityCurrentForDispatch(
+  identity: DiscordIdentitySnapshot | null,
+): { ok: true } | { ok: false; reason: string } {
+  if (!identity) {
+    return { ok: false, reason: "DISCORD_RICK_IDENTITY_MISSING" };
+  }
+  if (identity.activationState !== "ACTIVE_VERIFIED_CURRENT") {
+    return {
+      ok: false,
+      reason: `DISCORD_RICK_IDENTITY_NOT_CURRENT:${identity.activationState}`,
+    };
+  }
+  return { ok: true };
+}
+
+export function verifyPendingGateForAutoDispatch(opts: {
+  gate: DiscordHumanGate;
+  gateSha256: string;
+  expectSha256?: string | null;
+}): { ok: true } | { ok: false; reason: string; detail?: string } {
+  const g = opts.gate;
+  if (g.status === "STALE" || g.status === "DENIED" || g.status === "CONSUMED") {
+    return { ok: false, reason: `GATE_STATUS_${g.status}` };
+  }
+  if (g.status !== "PENDING") {
+    return { ok: false, reason: `GATE_STATUS_${g.status}` };
+  }
+  if (g.requested_action !== "MERGE_APPROVED_PR") {
+    return { ok: false, reason: "NOT_MERGE_ACTION" };
+  }
+  if (g.human_gate_channel_id !== VERIFIED_RICKS_APPROVALS_CHANNEL_ID) {
+    return {
+      ok: false,
+      reason: "CHANNEL_MISMATCH",
+      detail: String(g.human_gate_channel_id),
+    };
+  }
+  if (!g.human_gate_channel_verified) {
+    return { ok: false, reason: "CHANNEL_NOT_VERIFIED" };
+  }
+  if ((g.supervisor_verdict || "").toUpperCase() !== "APPROVE") {
+    return { ok: false, reason: "SUPERVISOR_NOT_APPROVE" };
+  }
+  if (!g.supervisor_review_id || !/^sup_/i.test(g.supervisor_review_id)) {
+    return { ok: false, reason: "SUPERVISOR_REVIEW_ID_MISSING" };
+  }
+  if (!g.bound_head || !/^[0-9a-f]{40}$/.test(g.bound_head)) {
+    return { ok: false, reason: "BOUND_HEAD_INVALID" };
+  }
+  if (!g.bound_diff_sha256 || !/^[0-9a-f]{64}$/.test(g.bound_diff_sha256)) {
+    return { ok: false, reason: "COMPLETE_INVALID" };
+  }
+  if ((g.bound_base_ref || "") !== "main") {
+    return { ok: false, reason: "PR_BASE_REF_NOT_MAIN" };
+  }
+  if (!g.bound_base_sha || !/^[0-9a-f]{40}$/.test(g.bound_base_sha)) {
+    return { ok: false, reason: "PR_BASE_SHA_INVALID" };
+  }
+  if (g.pr_number == null || g.pr_number <= 0) {
+    return { ok: false, reason: "PR_NUMBER_REQUIRED" };
+  }
+  if (g.discord_message_id) {
+    return { ok: false, reason: "ALREADY_HAS_DISCORD_MESSAGE_ID" };
+  }
+  if (
+    opts.expectSha256 &&
+    opts.expectSha256.toLowerCase() !== opts.gateSha256.toLowerCase()
+  ) {
+    return {
+      ok: false,
+      reason: "GATE_SHA256_MISMATCH",
+      detail: `${opts.expectSha256}!=${opts.gateSha256}`,
+    };
+  }
+  return { ok: true };
+}
+
+export async function selectNextGateForAutoDispatch(opts: {
+  identity: DiscordIdentitySnapshot | null;
+  /** Optional expected sha map gate_id → sha256 */
+  expectShaByGateId?: Record<string, string>;
+}): Promise<AutoDispatchDecision> {
+  const idCheck = assertIdentityCurrentForDispatch(opts.identity);
+  if (!idCheck.ok) {
+    await writeAutoDispatchControlCenterReport({
+      gate_id: null,
+      reason: idCheck.reason,
+      detail: "No gate posts while identity is not CURRENT",
+      outcome: "BLOCKED",
+    });
+    return {
+      ok: false,
+      action: "REPORT",
+      gate_id: null,
+      reason: idCheck.reason,
+      detail: "No gate posts while identity is not CURRENT",
+    };
+  }
+
+  const dirs = listGateStoreDirs();
+  const candidates: Array<{
+    gate: DiscordHumanGate;
+    sha: string;
+    mtime: number;
+  }> = [];
+
+  for (const dir of dirs) {
+    let names: string[] = [];
+    try {
+      names = await fs.readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!/^dhg_[a-f0-9]+\.json$/i.test(name)) continue;
+      const full = path.join(dir, name);
+      let raw: Buffer;
+      try {
+        raw = await fs.readFile(full);
+      } catch {
+        continue;
+      }
+      const sha = createHash("sha256").update(raw).digest("hex");
+      let gate: DiscordHumanGate;
+      try {
+        gate = JSON.parse(raw.toString("utf8")) as DiscordHumanGate;
+      } catch {
+        continue;
+      }
+      if (!gate?.gate_id || gate.kind !== "discord_human_gate_v1") continue;
+      const st = await fs.stat(full);
+      candidates.push({ gate, sha, mtime: st.mtimeMs });
+    }
+  }
+
+  candidates.sort((a, b) => a.mtime - b.mtime);
+
+  let lastReport: AutoDispatchDecision | null = null;
+
+  for (const c of candidates) {
+    if (await hasAutoDispatchReceipt(c.gate.gate_id)) {
+      continue;
+    }
+    const expect = opts.expectShaByGateId?.[c.gate.gate_id] || null;
+    const v = verifyPendingGateForAutoDispatch({
+      gate: c.gate,
+      gateSha256: c.sha,
+      expectSha256: expect,
+    });
+    if (!v.ok) {
+      // Terminal / non-dispatchable statuses: receipt + CC report, keep scanning.
+      if (
+        v.reason === "GATE_STATUS_STALE" ||
+        v.reason === "GATE_STATUS_DENIED" ||
+        v.reason === "GATE_STATUS_CONSUMED"
+      ) {
+        await writeAutoDispatchReceipt({
+          gate_id: c.gate.gate_id,
+          gate_sha256: c.sha,
+          discord_message_id: null,
+          outcome: "SKIPPED",
+          reason: v.reason,
+        });
+        await writeAutoDispatchControlCenterReport({
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+          outcome: v.reason === "GATE_STATUS_STALE" ? "STALE" : "SKIPPED",
+        });
+        lastReport = {
+          ok: false,
+          action: "REPORT",
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+        };
+        continue;
+      }
+      // PENDING that failed bind/supervisor/channel verify → no post + once report.
+      if (c.gate.status === "PENDING") {
+        await writeAutoDispatchReceipt({
+          gate_id: c.gate.gate_id,
+          gate_sha256: c.sha,
+          discord_message_id: null,
+          outcome: "FAILED",
+          reason: v.reason,
+        });
+        await writeAutoDispatchControlCenterReport({
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+          outcome: "FAILED",
+        });
+        lastReport = {
+          ok: false,
+          action: "REPORT",
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+        };
+      }
+      continue;
+    }
+    return {
+      ok: true,
+      action: "DISPATCH",
+      gate_id: c.gate.gate_id,
+      gate: c.gate,
+      gate_sha256: c.sha,
+      reason: "READY",
+    };
+  }
+
+  if (lastReport) {
+    return lastReport;
+  }
+
+  return {
+    ok: false,
+    action: "SKIP",
+    gate_id: null,
+    reason: "NO_PENDING_GATE_READY",
+  };
+}
