@@ -37,6 +37,23 @@ export function resolveVerifiedApprovalsChannelBinding(opts?: {
   return binding;
 }
 
+/**
+ * Freeze/mint fail-closed. A production gate with a null or unverified channel
+ * never reaches refs/rick-gates. The poll's CHANNEL_MISMATCH is not the check.
+ */
+export function assertMintedGateChannel(gate: {
+  human_gate_channel_id?: string | null;
+  human_gate_channel_verified?: boolean | null;
+}): void {
+  const id = gate.human_gate_channel_id ?? null;
+  const verified = gate.human_gate_channel_verified === true;
+  if (id !== VERIFIED_RICKS_APPROVALS_CHANNEL_ID || !verified) {
+    throw new Error(
+      `GATE_CHANNEL_UNBOUND:id=${id ?? "null"}:verified=${verified ? "true" : "false"}`,
+    );
+  }
+}
+
 export function isAuthorizedApproverIdentity(identity: string): boolean {
   const fromRick = (
     process.env.RICK_HUMAN_GATE_APPROVER_IDS ||

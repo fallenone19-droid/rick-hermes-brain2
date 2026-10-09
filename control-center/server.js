@@ -37,6 +37,7 @@ import {
 } from "./lib/task-command.js";
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
+import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -714,6 +715,8 @@ function facEventStreamPage(req, res) {
 function facHealthPage(req, res) {
   const fac = loadFacSnapshot();
   const h = fac.health;
+  const cc = readKeepaliveStatus();
+  const port = process.env.PORT || "8788";
   page(
     req,
     res,
@@ -721,6 +724,19 @@ function facHealthPage(req, res) {
     `<h1>Health</h1>
      <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
      ${kvTable([
+       ["Command Center server", "UP 127.0.0.1:" + port],
+       [
+         "Command Center autostart",
+         cc.installed
+           ? "INSTALLED hidden logon task " + (cc.task || "")
+           : "NOT_INSTALLED",
+       ],
+       [
+         "Keepalive listener",
+         cc.installed ? (cc.listening ? "UP" : "DOWN") : "NO_STATUS",
+       ],
+       ["Keepalive updated", cc.updatedAt || "—"],
+       ["Chat credential", cc.ollamaCredential || "UNKNOWN"],
        ["Durable roadmap", String(h.durable_roadmap)],
        ["Worker jobs", String(h.worker_jobs)],
        ["Scheduler events", String(h.scheduler_events)],
