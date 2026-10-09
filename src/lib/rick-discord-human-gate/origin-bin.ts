@@ -87,6 +87,10 @@ export function runOrigin(
 /**
  * Publish a draft PR before gate mint or PC merge.
  * Returns ok:true when already non-draft or after successful `origin pr ready`.
+ *
+ * Origin draft detection uses `status` only (`"draft"` | `"open"` | `"merged"` |
+ * `"closed"`). Do NOT request `--json isDraft` — PC Origin CLI rejects unknown
+ * field `isDraft` ("Unknown JSON field(s): isDraft").
  */
 export function ensurePrPublished(opts: {
   repoDir: string;
@@ -104,7 +108,7 @@ export function ensurePrPublished(opts: {
 } {
   const env = opts.env || process.env;
   const view = runOrigin(
-    ["pr", "view", String(opts.prNumber), "--json", "status,isDraft"],
+    ["pr", "view", String(opts.prNumber), "--json", "status"],
     { cwd: opts.repoDir, env },
   );
   if (view.code !== 0) {
@@ -120,14 +124,11 @@ export function ensurePrPublished(opts: {
     };
   }
   let status = "";
-  let isDraft = false;
   try {
     const j = JSON.parse(view.stdout) as {
       status?: string;
-      isDraft?: boolean;
     };
     status = String(j.status || "").toLowerCase();
-    isDraft = j.isDraft === true || status === "draft";
   } catch {
     return {
       ok: false,
@@ -140,7 +141,8 @@ export function ensurePrPublished(opts: {
       origin_bin: view.bin,
     };
   }
-  if (!isDraft) {
+  // Proven against live Origin CLI: draft PRs report status="draft".
+  if (status !== "draft") {
     return {
       ok: true,
       wasDraft: false,

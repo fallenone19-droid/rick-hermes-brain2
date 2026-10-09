@@ -6,33 +6,23 @@
  * `tsx -e` fails with top-level await under cjs eval — that was PLANNER_FAILED
  * with empty detail when stderr was not captured.
  *
+ * Identity: loads %LOCALAPPDATA%\hermes\DISCORD_RICK_IDENTITY.json via
+ * HERMES_HOME (WSL path). Strips UTF-8 BOM (PowerShell UTF-8 write).
+ *
  * Prints one JSON decision line on stdout. Diagnostics go to stderr.
  */
-import fs from "node:fs";
 import {
+  loadDiscordIdentityForAutoDispatch,
   selectNextGateForAutoDispatch,
-  type DiscordIdentitySnapshot,
 } from "../src/lib/rick-discord-human-gate/auto-dispatch-gates";
 
 async function main(): Promise<void> {
+  const loaded = loadDiscordIdentityForAutoDispatch();
   const hermes = process.env.HERMES_HOME || "";
-  const idPath = hermes
-    ? `${hermes.replace(/\/$/, "")}/DISCORD_RICK_IDENTITY.json`
-    : "";
-  let identity: DiscordIdentitySnapshot | null = null;
-  if (idPath) {
-    try {
-      identity = JSON.parse(
-        fs.readFileSync(idPath, "utf8"),
-      ) as DiscordIdentitySnapshot;
-    } catch {
-      identity = null;
-    }
-  }
   console.error(
-    `AUTO_DISPATCH_PLANNER=START cwd=${process.cwd()} hermes=${hermes || "unset"} identity=${identity?.activationState || "null"}`,
+    `AUTO_DISPATCH_PLANNER=START cwd=${process.cwd()} hermes=${hermes || "unset"} identity=${loaded.identity?.activationState || "null"} identity_path=${loaded.path || "none"} identity_load=${loaded.reason}`,
   );
-  const d = await selectNextGateForAutoDispatch({ identity });
+  const d = await selectNextGateForAutoDispatch({ identity: loaded.identity });
   console.error(
     `AUTO_DISPATCH_PLANNER=DONE ok=${d.ok} action=${d.action} reason=${d.reason}`,
   );

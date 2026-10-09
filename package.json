@@ -226,6 +226,8 @@
     "smoke:wake-once-generated-runner": "npx tsx scripts/rick-wake-once-generated-runner-smoke.ts",
     "smoke:post-approve-auto-sync": "npx tsx scripts/rick-post-approve-auto-sync-smoke.ts",
     "smoke:pc-merge-wake-fixes": "npx tsx scripts/rick-pc-merge-wake-fixes-smoke.ts",
+    "smoke:origin-pr-status-draft": "npx tsx scripts/rick-origin-pr-status-draft-smoke.ts",
+    "smoke:auto-dispatch-identity-bom": "npx tsx scripts/rick-auto-dispatch-identity-bom-smoke.ts",
     "smoke:pc-origin-pr-merge-land": "npx tsx scripts/rick-pc-origin-pr-merge-land-smoke.ts",
     "smoke:auto-dispatch-planner-evidence": "npx tsx scripts/rick-auto-dispatch-planner-evidence-smoke.ts",
     "smoke:revalidate-fetch-before-complete": "npx tsx scripts/rick-revalidate-fetch-before-complete-smoke.ts",

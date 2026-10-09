@@ -214,13 +214,15 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           };
         }
         sh("git", ["fetch", "origin", "main"], repoDir);
+        // status only for draft detection — never request isDraft (PC Origin
+        // CLI: "Unknown JSON field(s): isDraft"). Draft value is status="draft".
         const view = runOrigin(
           [
             "pr",
             "view",
             String(prNumber),
             "--json",
-            "headSha,status,baseSha,isDraft",
+            "headSha,status,baseSha",
           ],
           { cwd: repoDir },
         );
@@ -234,7 +236,6 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           headSha?: string;
           status?: string;
           baseSha?: string;
-          isDraft?: boolean;
         };
         if ((j.headSha || "").toLowerCase() !== expectedHead.toLowerCase()) {
           return {
