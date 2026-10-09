@@ -12,6 +12,8 @@ export type LiveAuthoritativePrMetadata = {
   baseSha: string;
   /** Current remote PR head — EXACTLY 40 hex. */
   remoteHead: string;
+  /** Optional branch name from provider (for git fetch before COMPLETE). */
+  headRef?: string | null;
   source: "origin-pr-view";
 };
 
@@ -78,6 +80,7 @@ export function requireLiveAuthoritativeMetadata(
       meta.remoteHead,
       "AUTHORITATIVE_REMOTE_HEAD_UNRESOLVED",
     ),
+    headRef: meta.headRef ?? null,
     source: "origin-pr-view",
   };
 }
@@ -124,6 +127,7 @@ export function normalizeAuthoritativeMetadata(
       baseRef: meta.baseRef,
       baseSha,
       remoteHead,
+      headRef: meta.headRef ?? null,
       source: "origin-pr-view",
     };
   }

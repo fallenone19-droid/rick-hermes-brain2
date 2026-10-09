@@ -106,7 +106,7 @@ function pcMergeReportDir(env: NodeJS.ProcessEnv = process.env): string {
   return path.join(process.cwd(), ".hermes", "development", "pc-merge-reports");
 }
 
-/** Durable Control Center report when PC `origin pr merge` fails (gate stays APPROVED). */
+/** Durable Control Center report for PC merge / revalidation outcomes. */
 export async function writePcMergeControlCenterReport(opts: {
   gate_id: string | null;
   pr_number: number | null;
@@ -117,6 +117,12 @@ export async function writePcMergeControlCenterReport(opts: {
   origin_stdout?: string | null;
   origin_bin?: string | null;
   origin_bin_method?: string | null;
+  /** Actual gate status after the attempt (APPROVED | STALE | …). */
+  gate_status?: string | null;
+  /** True only when the gate was marked STALE. */
+  gate_marked_stale?: boolean;
+  merge_attempted?: boolean;
+  revalidation?: "MATCH" | "MISMATCH" | "UNAVAILABLE" | null;
 }): Promise<string> {
   const dir = pcMergeReportDir();
   await fs.mkdir(dir, { recursive: true });
@@ -124,6 +130,23 @@ export async function writePcMergeControlCenterReport(opts: {
   const id = opts.gate_id || "no_gate";
   const file = path.join(dir, `pc_merge_report_${id}_${stamp}.json`);
   const latest = path.join(dir, "LATEST_REPORT.json");
+  const status = String(opts.gate_status || "").toUpperCase();
+  const markedStale =
+    opts.gate_marked_stale === true || status === "STALE";
+  let outcome:
+    | "MERGE_FAILED_GATE_STAYS_APPROVED"
+    | "REVALIDATION_UNAVAILABLE_GATE_STAYS_APPROVED"
+    | "GATE_MARKED_STALE"
+    | "PC_MERGE_REPORT";
+  if (markedStale) {
+    outcome = "GATE_MARKED_STALE";
+  } else if (opts.revalidation === "UNAVAILABLE") {
+    outcome = "REVALIDATION_UNAVAILABLE_GATE_STAYS_APPROVED";
+  } else if (status === "APPROVED" || !status) {
+    outcome = "MERGE_FAILED_GATE_STAYS_APPROVED";
+  } else {
+    outcome = "PC_MERGE_REPORT";
+  }
   const body = {
     schemaVersion: 1,
     kind: PC_MERGE_CC_REPORT_SCHEMA,
@@ -131,17 +154,20 @@ export async function writePcMergeControlCenterReport(opts: {
     pr_number: opts.pr_number,
     reason: opts.reason,
     detail: opts.detail || null,
+    gate_status: status || null,
+    merge_attempted: opts.merge_attempted ?? null,
+    revalidation: opts.revalidation ?? null,
     origin_exit_code:
       opts.origin_exit_code === undefined ? null : opts.origin_exit_code,
     origin_stderr: (opts.origin_stderr || "").slice(0, 4000) || null,
     origin_stdout: (opts.origin_stdout || "").slice(0, 4000) || null,
     origin_bin: opts.origin_bin || null,
     origin_bin_method: opts.origin_bin_method || null,
-    outcome: "MERGE_FAILED_GATE_STAYS_APPROVED" as const,
+    outcome,
     reported_at: new Date().toISOString(),
     walls: {
       mergeAuthorized: "NO" as const,
-      gateMarkedStale: "NO" as const,
+      gateMarkedStale: markedStale ? ("YES" as const) : ("NO" as const),
       ownerBootstrapGitPush: "FORBIDDEN" as const,
       hourlyUnattendedPolling: "OFF" as const,
     },
@@ -636,23 +662,47 @@ export async function executeApprovedResumeMerges(opts: {
     });
 
     if (!result.ok) {
-      // Gate stays APPROVED (authorized-merge never STALEs on MERGE_FAILED).
+      // Report must reflect the real gate status (STALE vs APPROVED).
       try {
         const detail = String(result.reason || "MERGE_FAILED");
         const exitMatch = /ORIGIN_EXIT=(-?\d+)/.exec(detail);
         const binMatch = /ORIGIN_BIN=([^\s]+)/.exec(detail);
         const stderrMatch = /STDERR=(.*)$/s.exec(detail);
         const originRes = resolveOriginBin();
+        const gateAfter =
+          ("gate" in result && result.gate) ||
+          (await loadHumanGate(gate.gate_id)) ||
+          gate;
+        const markedStale = Boolean(
+          ("marked_stale" in result && result.marked_stale) ||
+            gateAfter.status === "STALE",
+        );
+        const revalidation =
+          "REVALIDATION" in result && result.REVALIDATION
+            ? result.REVALIDATION
+            : detail.includes("REMOTE_REVALIDATE") ||
+                detail.includes("REVALIDATE_FETCH")
+              ? markedStale
+                ? ("MISMATCH" as const)
+                : ("UNAVAILABLE" as const)
+              : null;
         await writePcMergeControlCenterReport({
           gate_id: gate.gate_id,
           pr_number: gate.pr_number,
           reason: detail.startsWith("MERGE_FAILED")
             ? "MERGE_FAILED"
             : detail.slice(0, 200),
-          detail: `gate_status=APPROVED retry_via_pc_origin_pr_merge ${detail}`.slice(
+          detail: `gate_status=${gateAfter.status} marked_stale=${markedStale ? "YES" : "NO"} ${detail}`.slice(
             0,
             2000,
           ),
+          gate_status: gateAfter.status,
+          gate_marked_stale: markedStale,
+          merge_attempted:
+            "merge_attempted" in result
+              ? Boolean(result.merge_attempted)
+              : false,
+          revalidation,
           origin_exit_code: exitMatch ? Number(exitMatch[1]) : null,
           origin_stderr: stderrMatch ? stderrMatch[1].slice(0, 4000) : detail,
           origin_stdout: null,

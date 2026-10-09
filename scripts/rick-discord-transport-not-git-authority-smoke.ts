@@ -187,6 +187,31 @@ function main() {
     pass("PREMERGE_COMPLETE_DRIFT_BLOCKS");
   }
 
+  // Fetch/tool failure after provider MATCH attempt → UNAVAILABLE (not STALE)
+  {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "rick-transport-nofetch-"));
+    git(empty, ["init"]);
+    const res = preMergeAuthoritativeRevalidate({
+      repoDir: empty,
+      expect,
+      fetchProvider: () => ({
+        ok: true,
+        meta: {
+          prNumber: 406,
+          baseRef: "main",
+          baseSha: r.base,
+          remoteHead: r.head,
+          headRef: r.branch,
+          source: "origin-pr-view" as const,
+        },
+      }),
+    });
+    assert.equal(res.ok, false);
+    assert.equal(res.revalidation, "UNAVAILABLE", JSON.stringify(res));
+    assert.equal(res.markGateStale, false);
+    pass("PREMERGE_FETCH_INFRA_UNAVAILABLE_NO_STALE");
+  }
+
   // Provider MISMATCH cannot use fallback
   {
     let fallbackCalled = false;

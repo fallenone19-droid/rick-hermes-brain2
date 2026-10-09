@@ -190,8 +190,11 @@ async function main(): Promise<void> {
   assert.match(adPs1, /WakeWorktree/);
   assert.match(adPs1, /\.rick-controller-wake-run/);
   assert.match(adPs1, /AUTO_DISPATCH_STALE_REPO_FORBIDDEN/);
-  assert.match(adPs1, /cd "`\$WT"/);
-  console.log("PASS auto-dispatch uses wake worktree + PASS_NOTHING_PENDING");
+  assert.match(adPs1, /SCRIPT_FILE_NOT_TSX_E/);
+  assert.match(adPs1, /AUTO_DISPATCH_PLANNER_EVIDENCE/);
+  assert.match(adPs1, /planner_exit_code/);
+  assert.match(adPs1, /WT_REFRESH/);
+  console.log("PASS auto-dispatch uses wake worktree + PASS_NOTHING_PENDING + evidence");
   const verify = fs.readFileSync(
     path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
     "utf8",
