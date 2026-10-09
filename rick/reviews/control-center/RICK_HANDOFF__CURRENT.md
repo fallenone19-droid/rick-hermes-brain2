@@ -2,33 +2,36 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T17:20:00Z
-CURRENT_STAGE=RICK_GATES_SUPERSEDE_SAFETY
-BRANCH=cursor/rick-gates-supersede-safety-693d
+UPDATED_AT=2026-10-09T18:00:00Z
+CURRENT_STAGE=GATES_POLL_DISPATCH_PACKAGING
+BRANCH=cursor/gates-poll-dispatch-packaging-693d
 BASE=main
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 LAND_WITHOUT_APPROVED_GATE=FORBIDDEN
+APPROVE_ONLY_RETEST=YES
+INLINE_DISPATCH=FORBIDDEN
 ```
 
 # Current Status
 
-PR454: safety for rick-gates poll/planner + short InstallSchedule TR + activate output capture.
+PR455 Approve-only failed at Discord dispatch (materialized PENDING, never posted). This PR fixes three root causes; **this PR's gate is the Approve-only retest**.
 
-1. Delete superseded/consumed `refs/rick-gates/*` on Origin; poll/planner mark SUPERSEDED (STALE) when PR merged/closed, tip drift, or base ≠ origin/main — never leave PENDING
-2. Dedupe gate_ids; batch Discord dispatch stays OFF (`BATCH_DISPATCH_ENABLED=false`)
-3. InstallSchedule: short `/TR` via `%LOCALAPPDATA%\hermes\rick-gates-ref-poll-launch.vbs`
-4. Post-approve auto-sync: capture live-activate stdout/stderr (no empty exit=2)
-
-Deleted from Origin (REUSE_FORBIDDEN): `dhg_5fe530b33419a273`, `dhg_9c9e06ec0120dc62`, `dhg_5b2d97bd7744db85`, `dhg_e6ddd6e02a436370`, `dhg_845078f0e1933c11`.
+1. **Hermes scripts pack** — sync + InstallSchedule install `rick-gates-ref-poll.ps1`, `rick-discord-auto-dispatch-gates.ps1`, `rick-discord-auto-dispatch-planner-wsl.sh`, `rick-discord-human-gate-live-dispatch.ps1` into `%LOCALAPPDATA%\hermes\scripts\`; poll also looks up Desktop runtime
+2. **PENDING retry** — `AUTO_DISPATCH_NEEDED=YES` when any PENDING PR_MERGE gate has `discord_message_id=null` (not only newly materialized)
+3. **Rolling logs** — scheduled launcher redirects stdout/stderr to `%LOCALAPPDATA%\hermes\rick-gates-ref-poll-logs\poll-<stamp>.log` + `LATEST.log`
 
 # Exact Bind
 
-(filled externally at freeze — base must equal `origin/main` = `3cd2279e…`)
-
-# Next Exact Action
-
-Freeze → Supervisor → new gate → `refs/rick-gates/<id>` → Michael posts via ref script → Approve → Rick PC-merges (like PR453) → re-run `-InstallSchedule`.
+(filled at freeze)
 
 # Authorization Status
 
-WAITING_FREEZE → WAITING_HUMAN. Never land without Approve.
+WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
+
+# Next Exact Action
+
+Freeze → Supervisor → mint → publish `refs/rick-gates/<id>` only → PC poll posts to #ricks-approvals → Michael Approves only.
+
+# Superseded / Stale
+
+PR455 gate `dhg_00bae06704182a57` — Michael posting via ref script this one time (manual). New gate on this PR is the retest.

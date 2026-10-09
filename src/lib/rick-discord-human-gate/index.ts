@@ -351,6 +351,7 @@ export {
   listRemoteRickGateRefs,
   fetchVerifyAndMaterializeGateRef,
   pollRickGatesRefs,
+  listPendingUndispatchedPrGates,
   type GateRefBundle,
   type PublishGateRefResult,
   type MaterializeGateRefResult,

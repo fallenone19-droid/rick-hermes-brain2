@@ -61,9 +61,48 @@ export type PollRickGatesResult = {
   materialized: string[];
   skipped: string[];
   superseded: string[];
+  /** PENDING PR_MERGE gates in Hermes with no discord_message_id (retry dispatch). */
+  pendingUndispatched: string[];
+  /** Union of newly materialized + pendingUndispatched — drives AUTO_DISPATCH_NEEDED. */
+  dispatchNeeded: string[];
   failed: Array<{ gateId: string; reason: string }>;
   detail?: string;
 };
+
+/**
+ * PENDING PR_MERGE gates already in the Hermes runtime store that still need a
+ * Discord post (discord_message_id null). Used so later polls retry dispatch
+ * even when the gate was skipped as already-materialized.
+ */
+export function listPendingUndispatchedPrGates(
+  hermesHome: string,
+): string[] {
+  const dir = path.join(hermesHome, "rick-discord-human-gates");
+  if (!fs.existsSync(dir)) return [];
+  const out: string[] = [];
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.startsWith("dhg_") || !name.endsWith(".json")) continue;
+    if (name.includes(".BOOTSTRAP") || name.includes(".meta.")) continue;
+    try {
+      const raw = fs
+        .readFileSync(path.join(dir, name), "utf8")
+        .replace(/^\uFEFF/, "");
+      const g = JSON.parse(raw) as DiscordHumanGate;
+      if (
+        g &&
+        g.status === "PENDING" &&
+        g.gate_type === "PR_MERGE" &&
+        g.pr_number != null &&
+        !g.discord_message_id
+      ) {
+        out.push(String(g.gate_id));
+      }
+    } catch {
+      /* ignore malformed */
+    }
+  }
+  return [...new Set(out)].sort();
+}
 
 export type DeleteGateRefResult = {
   ok: boolean;
@@ -616,6 +655,8 @@ export function pollRickGatesRefs(opts: {
       materialized: [],
       skipped: [],
       superseded: [],
+      pendingUndispatched: [],
+      dispatchNeeded: [],
       failed: [],
       detail: listed.detail,
     };
@@ -758,12 +799,20 @@ export function pollRickGatesRefs(opts: {
       failed.push({ gateId: r.gateId, reason: res.reason });
     }
   }
+  const pendingUndispatched = hermes
+    ? listPendingUndispatchedPrGates(hermes)
+    : [];
+  const dispatchNeeded = [
+    ...new Set([...materialized, ...pendingUndispatched]),
+  ].sort();
   return {
     ok: failed.length === 0,
     listed: listed.refs.length,
     materialized,
     skipped,
     superseded,
+    pendingUndispatched,
+    dispatchNeeded,
     failed,
   };
 }

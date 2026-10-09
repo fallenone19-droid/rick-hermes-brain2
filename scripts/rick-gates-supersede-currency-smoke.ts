@@ -294,6 +294,10 @@ async function main(): Promise<void> {
   const pollPs1 = fs.readFileSync("scripts/rick-gates-ref-poll.ps1", "utf8");
   assert.match(pollPs1, /rick-gates-ref-poll-launch\.vbs/);
   assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
+  assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
+  assert.match(pollPs1, /rick-gates-ref-poll-logs/);
+  assert.ok(Array.isArray(poll.pendingUndispatched));
+  assert.ok(Array.isArray(poll.dispatchNeeded));
   const autoSync = fs.readFileSync(
     "scripts/rick-post-approve-auto-sync.ps1",
     "utf8",

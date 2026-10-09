@@ -1,7 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
  * PC poll CLI: list refs/rick-gates/*, fetch+verify+materialize new gates.
- * Prints AUTO_DISPATCH_NEEDED=YES when any gate was newly materialized.
+ * Prints AUTO_DISPATCH_NEEDED=YES when any gate was newly materialized OR any
+ * PENDING PR_MERGE gate in Hermes still has discord_message_id=null (retry).
  *
  * RICK_GATES_REF_POLL_V1=YES
  * NOTIFICATION_ONLY=YES
@@ -43,6 +44,8 @@ async function main(): Promise<void> {
       materialized: result.materialized,
       skipped: result.skipped,
       superseded: result.superseded,
+      pendingUndispatched: result.pendingUndispatched,
+      dispatchNeeded: result.dispatchNeeded,
       failed: result.failed,
       detail: result.detail || null,
     }),
@@ -51,11 +54,15 @@ async function main(): Promise<void> {
   if (result.superseded.length > 0) {
     console.log(`GATES_SUPERSEDED=${result.superseded.join(",")}`);
   }
-  if (result.materialized.length > 0) {
-    console.log("AUTO_DISPATCH_NEEDED=YES");
+  if (result.pendingUndispatched.length > 0) {
     console.log(
-      `AUTO_DISPATCH_GATES=${[...new Set(result.materialized)].join(",")}`,
+      `PENDING_UNDISPATCHED=${result.pendingUndispatched.join(",")}`,
     );
+  }
+  // Retry: newly materialized OR already-local PENDING with no discord_message_id.
+  if (result.dispatchNeeded.length > 0) {
+    console.log("AUTO_DISPATCH_NEEDED=YES");
+    console.log(`AUTO_DISPATCH_GATES=${result.dispatchNeeded.join(",")}`);
   } else {
     console.log("AUTO_DISPATCH_NEEDED=NO");
   }

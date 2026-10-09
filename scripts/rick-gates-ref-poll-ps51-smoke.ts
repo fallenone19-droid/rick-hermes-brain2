@@ -50,7 +50,15 @@ function main(): void {
   assert.match(pollPs1, /SCHTASKS_TR_LEN/);
   assert.match(pollPs1, /SCHTASKS_TR_TOO_LONG/);
   assert.match(pollPs1, /wscript\.exe \/\/B/);
-  pass("InstallSchedule: query-first + Hidden + short VBS /TR");
+  assert.match(pollPs1, /Install-RickGatesPollHermesScripts/);
+  assert.match(pollPs1, /rick-gates-ref-poll-logs/);
+  assert.match(pollPs1, /SCHTASKS_LOG_REDIRECT=YES/);
+  assert.match(pollPs1, /LATEST\.log/);
+  assert.match(
+    pollPs1,
+    /Join-Path \$desktopScripts "rick-discord-auto-dispatch-gates\.ps1"/,
+  );
+  pass("InstallSchedule: query-first + Hidden + short VBS /TR + Hermes pack + logs");
 
   // Fail closed on non-zero WSL exit (no false PASS).
   assert.match(pollPs1, /POLL_WSL_NONZERO/);

@@ -95,15 +95,28 @@ if ($state -ne "ACTIVE_VERIFIED_CURRENT") {
   exit 2
 }
 
-$dispatch = Join-Path $HermesHome "scripts\rick-discord-human-gate-live-dispatch.ps1"
-if (-not (Test-Path -LiteralPath $dispatch)) {
-  $dispatch = Join-Path $PSScriptRoot "rick-discord-human-gate-live-dispatch.ps1"
+$desktopRoot = if ($env:RICK_WINDOWS_RUNTIME) {
+  $env:RICK_WINDOWS_RUNTIME
+} else {
+  "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
 }
-if (-not (Test-Path -LiteralPath $dispatch)) {
+$dispatchCandidates = @(
+  (Join-Path $HermesHome "scripts\rick-discord-human-gate-live-dispatch.ps1"),
+  (Join-Path $desktopRoot "scripts\rick-discord-human-gate-live-dispatch.ps1"),
+  (Join-Path $PSScriptRoot "rick-discord-human-gate-live-dispatch.ps1"),
+  (Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\rick-discord-human-gate-live-dispatch.ps1")
+)
+$dispatch = $null
+foreach ($c in $dispatchCandidates) {
+  if (Test-Path -LiteralPath $c) { $dispatch = $c; break }
+}
+if (-not $dispatch) {
   Write-Output "AUTO_DISPATCH=FAIL"
   Write-Output "BLOCKER=LIVE_DISPATCH_SCRIPT_MISSING"
+  Write-Output ("HINT=expected rick-discord-human-gate-live-dispatch.ps1 under HermesHome\scripts or " + (Join-Path $desktopRoot "scripts"))
   exit 2
 }
+Write-Output ("LIVE_DISPATCH_TOOL=" + $dispatch)
 
 $wslHermes = (& wsl -d $Distro -e wslpath -a $HermesHome 2>$null)
 if (-not $wslHermes) { $wslHermes = $HermesHome -replace '\\', '/' -replace '^C:', '/mnt/c' }
