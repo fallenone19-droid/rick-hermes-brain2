@@ -301,6 +301,22 @@ export function assertIdentityCurrentForDispatch(
   return { ok: true };
 }
 
+/**
+ * Reasons that mean "not a dispatch candidate" — ignore and treat as nothing
+ * pending (PASS_NOTHING_PENDING). Do not surface as AUTO_DISPATCH=SKIP reason=.
+ */
+export function isIgnorableAutoDispatchSkip(reason: string): boolean {
+  return (
+    reason === "GATE_STATUS_APPROVED" ||
+    reason === "GATE_STATUS_CONSUMED" ||
+    reason === "GATE_STATUS_DENIED" ||
+    reason === "GATE_STATUS_STALE" ||
+    reason === "NOT_MERGE_ACTION" ||
+    reason === "NOT_PR_MERGE_GATE" ||
+    reason === "ALREADY_HAS_DISCORD_MESSAGE_ID"
+  );
+}
+
 export function verifyPendingGateForAutoDispatch(opts: {
   gate: DiscordHumanGate;
   gateSha256: string;
@@ -312,6 +328,9 @@ export function verifyPendingGateForAutoDispatch(opts: {
   }
   if (g.status !== "PENDING") {
     return { ok: false, reason: `GATE_STATUS_${g.status}` };
+  }
+  if (g.gate_type !== "PR_MERGE") {
+    return { ok: false, reason: "NOT_PR_MERGE_GATE" };
   }
   if (g.requested_action !== "MERGE_APPROVED_PR") {
     return { ok: false, reason: "NOT_MERGE_ACTION" };
@@ -446,11 +465,9 @@ export async function selectNextGateForAutoDispatch(opts: {
       expectSha256: expect,
     });
     if (!v.ok) {
-      if (
-        v.reason === "GATE_STATUS_STALE" ||
-        v.reason === "GATE_STATUS_DENIED" ||
-        v.reason === "GATE_STATUS_CONSUMED"
-      ) {
+      // Non-PR / APPROVED / CONSUMED / STALE / DENIED / already-posted: ignore.
+      // Do not return these as AUTO_DISPATCH=SKIP reason=… when nothing is ready.
+      if (isIgnorableAutoDispatchSkip(v.reason)) {
         await writeAutoDispatchReceipt({
           gate_id: c.gate.gate_id,
           gate_sha256: c.sha,
@@ -458,19 +475,7 @@ export async function selectNextGateForAutoDispatch(opts: {
           outcome: "SKIPPED",
           reason: v.reason,
         });
-        await writeAutoDispatchControlCenterReport({
-          gate_id: c.gate.gate_id,
-          reason: v.reason,
-          detail: v.detail,
-          outcome: v.reason === "GATE_STATUS_STALE" ? "STALE" : "SKIPPED",
-        });
-        lastReport = {
-          ok: false,
-          action: "REPORT",
-          gate_id: c.gate.gate_id,
-          reason: v.reason,
-          detail: v.detail,
-        };
+        // No lastReport — empty ready set → NO_PENDING_GATE_READY.
         continue;
       }
       if (c.gate.status === "PENDING") {
@@ -501,7 +506,11 @@ export async function selectNextGateForAutoDispatch(opts: {
   }
 
   if (verifiedReady.length === 0) {
-    if (lastReport) return lastReport;
+    // Real PENDING PR_MERGE verify-fails still surface via lastReport.
+    // Ignorable skips alone → PASS_NOTHING_PENDING (NO_PENDING_GATE_READY).
+    if (lastReport && !isIgnorableAutoDispatchSkip(lastReport.reason)) {
+      return lastReport;
+    }
     return {
       ok: false,
       action: "SKIP",
@@ -568,7 +577,9 @@ export async function selectNextGateForAutoDispatch(opts: {
     };
   }
 
-  if (lastReport) return lastReport;
+  if (lastReport && !isIgnorableAutoDispatchSkip(lastReport.reason)) {
+    return lastReport;
+  }
   return {
     ok: false,
     action: "SKIP",

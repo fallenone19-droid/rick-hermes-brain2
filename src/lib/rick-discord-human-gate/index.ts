@@ -231,6 +231,7 @@ export {
 export {
   selectNextGateForAutoDispatch,
   verifyPendingGateForAutoDispatch,
+  isIgnorableAutoDispatchSkip,
   assertIdentityCurrentForDispatch,
   loadDiscordIdentityForAutoDispatch,
   listDiscordIdentityCandidatePaths,
