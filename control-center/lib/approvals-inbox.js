@@ -15,6 +15,7 @@ import {
   APPROVAL_CAN_AUTHORIZE_UNRELATED_ACTION,
   APPROVAL_DECISION_AND_EXECUTION_SEPARATED,
 } from "./bound-approvals.js";
+import { listDiscordGateAttentionItems } from "./discord-gate-inbox.js";
 
 export const GENERIC_APPROVAL_EXECUTES_ARBITRARY_ACTION = false;
 export const APPROVAL_EQUALS_AUTHORITY_FOR_UNRELATED_ACTIONS = false;
@@ -70,8 +71,8 @@ export function listHumanAttentionItems() {
     withAttentionMeta({
     id: "ns-merge-capability",
     what: "Night Shift autonomous merge capability",
-    why: "Origin hosted-agent token lacks PR merge scope",
-    whatRickWants: "Cloud Agent merge scope for ordinary PRs",
+    why: "Superseded. Lands use Discord gates on #ricks-approvals. ORIGIN_TOKEN_SCOPE is not a decision.",
+    whatRickWants: "Nothing. This card is closed.",
     requestedBy: "Night Shift / Day Shift audit",
     project: "night-shift",
     task: null,
@@ -88,9 +89,10 @@ export function listHumanAttentionItems() {
     changesSecurity: true,
     reversible: false,
     createdAt: null,
-    status: "PARKED_HUMAN",
-    blocker: "ORIGIN_TOKEN_SCOPE",
-    actions: { approve: false, deny: false, reviewDetails: "/night-shift" },
+    status: "STALE",
+    blocker: "SUPERSEDED",
+    stale: true,
+    actions: { approve: false, deny: false, reviewDetails: "/approvals" },
   }),
   );
 
@@ -154,6 +156,14 @@ export function listHumanAttentionItems() {
       actions: { approve: false, deny: false, reviewDetails: "/ops" },
     }),
     );
+  }
+
+  try {
+    for (const gateItem of listDiscordGateAttentionItems()) {
+      items.push(withAttentionMeta(gateItem));
+    }
+  } catch {
+    /* gate dir unreadable */
   }
 
   try {
@@ -350,7 +360,9 @@ export function listApprovalsBatchView(filter = {}) {
           (i) =>
             i.actions?.approve ||
             i.actions?.deny ||
-            /WAIT|PENDING|PARKED|MALFORMED/i.test(String(i.status || "")),
+            /WAIT|PENDING|PARKED|MALFORMED|STALE|APPROVED|DENIED|CONSUMED/i.test(
+              String(i.status || ""),
+            ),
         );
       }
     } else if (
@@ -555,6 +567,7 @@ export function recheckBoundApprovalForDecision(approvalId, expected = {}) {
 export function isActualPendingApproval(item) {
   if (!item || item.malformed) return false;
   if (item.boundApproval && item.actionable) return true;
+  if (item.discordGate && item.actionable && item.actions?.approve) return true;
   if (item.actions?.approve && item.raw) return true;
   return false;
 }
