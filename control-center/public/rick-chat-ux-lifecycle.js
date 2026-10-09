@@ -147,6 +147,7 @@ const RICK_CHAT_LIFECYCLE_BROWSER_EXPORTS = Object.freeze([
   "getDetachedObservation",
   "getObservationStorageScope",
   "inspectDetachedStorageHealth",
+  "isActiveObservationStale",
   "isProvenTerminalState",
   "isValidClientRequestIdShape",
   "isValidRequestIdShape",
@@ -201,6 +202,7 @@ const ACTIVE_CLEAR_REASONS = Object.freeze([
   "ACTIVE_TO_DETACHED_TRANSFER",
   "CROSS_THREAD_PROMOTE_TO_DETACHED",
   "NO_DETACH_NEEDED_AFTER_NEW_CHAT",
+  "STALE_OBSERVATION_TIMEOUT",
 ]);
 
 /** Exact allowed keys on persisted ACTIVE observation (Repair-9). */
@@ -605,7 +607,23 @@ function clearActiveRequestObservation(storage, opts = {}) {
   }
   const existing = loadActiveRequestStrict(storage);
   if (existing.health === ACTIVE_HEALTH_MALFORMED) {
-    // Do not destroy the only evidence of corrupt ACTIVE.
+    // Corrupt ACTIVE stays, unless its own updatedAt is older than the request timeout.
+    if (
+      reason === "STALE_OBSERVATION_TIMEOUT" &&
+      isActiveObservationStale(existing.raw, opts.nowMs, opts.timeoutMs)
+    ) {
+      try {
+        storage.removeItem(activeReqStorageKey());
+        return { ok: true, cleared: true, reason };
+      } catch {
+        return {
+          ok: false,
+          reason: "quota",
+          code: CHAT_ACTIVE_OBS_STORAGE_FAILED,
+          preserved: true,
+        };
+      }
+    }
     return {
       ok: false,
       reason: "existing_active_malformed",
@@ -659,6 +677,17 @@ function clearActiveRequestObservation(storage, opts = {}) {
       };
     }
   }
+  if (
+    reason === "STALE_OBSERVATION_TIMEOUT" &&
+    !isActiveObservationStale(existing.value, opts.nowMs, opts.timeoutMs)
+  ) {
+    return {
+      ok: false,
+      reason: "not_stale",
+      code: CHAT_ACTIVE_OBS_MALFORMED,
+      preserved: true,
+    };
+  }
   try {
     storage.removeItem(activeReqStorageKey());
     return { ok: true, cleared: true, reason };
@@ -694,6 +723,31 @@ function clearPersistedActiveRequest(storage, opts = {}) {
 
 function isProvenTerminalState(state) {
   return state === "COMPLETED" || state === "FAILED" || state === "TIMED_OUT";
+}
+
+/**
+ * Age of a persisted ACTIVE observation. Accepts a value object or raw JSON.
+ * Missing or unparseable updatedAt is not stale (evidence stays).
+ */
+function isActiveObservationStale(rawOrValue, nowMs, timeoutMs) {
+  if (typeof nowMs !== "number" || typeof timeoutMs !== "number" || timeoutMs < 0) {
+    return false;
+  }
+  let stamp = null;
+  if (rawOrValue && typeof rawOrValue === "object" && typeof rawOrValue.updatedAt === "string") {
+    stamp = rawOrValue.updatedAt;
+  } else if (typeof rawOrValue === "string") {
+    try {
+      const parsed = JSON.parse(rawOrValue);
+      if (parsed && typeof parsed.updatedAt === "string") stamp = parsed.updatedAt;
+    } catch {
+      stamp = null;
+    }
+  }
+  if (!stamp) return false;
+  const at = Date.parse(stamp);
+  if (!Number.isFinite(at)) return false;
+  return nowMs - at > timeoutMs;
 }
 
 /**
@@ -3895,6 +3949,7 @@ function statusBelongsToActiveSend(statusClientRequestId, activeClientRequestId)
     getDetachedObservation: getDetachedObservation,
     getObservationStorageScope: getObservationStorageScope,
     inspectDetachedStorageHealth: inspectDetachedStorageHealth,
+    isActiveObservationStale: isActiveObservationStale,
     isProvenTerminalState: isProvenTerminalState,
     isValidClientRequestIdShape: isValidClientRequestIdShape,
     isValidRequestIdShape: isValidRequestIdShape,

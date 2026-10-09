@@ -198,15 +198,30 @@
     return el;
   }
 
+  let inFlightSince = 0;
+
+  function showSendError(reason, content) {
+    appendBubble({
+      role: "assistant",
+      content: content || ("Send stopped (" + reason + ")."),
+      error: true,
+    });
+    stickToBottom = true;
+    scrollThreadToLatest(true);
+  }
+
   function setBusy(busy) {
     // Send-path busy only — must NOT disable New Chat controls.
-    inFlight = busy;
-    input.disabled = busy;
-    if (sendBtn) sendBtn.disabled = busy;
+    const next = !!busy;
+    if (next && !inFlight) inFlightSince = Date.now();
+    if (!next) inFlightSince = 0;
+    inFlight = next;
+    input.disabled = next;
+    if (sendBtn) sendBtn.disabled = next;
   }
 
   function setNewChatButtonsDisabled(disabled) {
-    const newBtnsLocal = document.querySelectorAll("[data-rick-chat-new]");
+    const newBtnsLocal = document.querySelectorAll("button[data-rick-chat-new]");
     for (let i = 0; i < newBtnsLocal.length; i++) {
       newBtnsLocal[i].disabled = !!disabled;
     }
@@ -252,8 +267,11 @@
   function clearActiveIdentity(reason, statusData) {
     const storage =
       typeof sessionStorage !== "undefined" ? sessionStorage : null;
-    const clearReason = reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT";
-    const opts = { reason: clearReason };
+    const opts =
+      reason && typeof reason === "object"
+        ? Object.assign({}, reason)
+        : { reason: reason || "NO_DETACH_NEEDED_AFTER_NEW_CHAT" };
+    const clearReason = opts.reason;
     if (clearReason === "PROVEN_TERMINAL") {
       opts.statusData = statusData;
     }
@@ -785,6 +803,46 @@
   }
 
   /**
+   * A persisted QUEUED/RUNNING identity, or an in-memory send, older than the
+   * request timeout is stuck. Clear it so Send can proceed.
+   */
+  function releaseStaleActiveIdentity(label) {
+    const storage = sessionStore();
+    const strict = Life.loadActiveRequestStrict(storage);
+    const subject =
+      strict && strict.health === Life.ACTIVE_HEALTH_VALUE ? strict.value : strict && strict.raw;
+    const identityStale = Life.isActiveObservationStale(
+      subject,
+      Date.now(),
+      RICK_CHAT_REQUEST_TIMEOUT_MS,
+    );
+    const busyStale =
+      inFlight && inFlightSince && Date.now() - inFlightSince > RICK_CHAT_REQUEST_TIMEOUT_MS;
+    if (!identityStale && !busyStale) return false;
+    let cleared = null;
+    if (identityStale) {
+      cleared = clearActiveIdentity({
+        reason: "STALE_OBSERVATION_TIMEOUT",
+        nowMs: Date.now(),
+        timeoutMs: RICK_CHAT_REQUEST_TIMEOUT_MS,
+      });
+    }
+    if (busyStale || (cleared && cleared.ok)) {
+      setBusy(false);
+      setWorking(false);
+    }
+    showSendError(
+      label || "stale",
+      "Cleared a stuck send older than the request timeout (" +
+        (identityStale
+          ? (cleared && cleared.ok ? "identity cleared" : (cleared && cleared.reason) || "clear_failed")
+          : "in_flight") +
+        ").",
+    );
+    return !!(cleared && cleared.ok) || !!busyStale;
+  }
+
+  /**
    * On load: if unfinished active request exists, resume observation of SAME id.
    * Never POST again.
    */
@@ -997,6 +1055,9 @@
 
   ensureActiveThreadOnPageLoad();
   maybeRunSessionOpenDiagnostics();
+  // A stuck identity older than the request timeout must be cleared before
+  // reconcile, or malformed ACTIVE fail-closes the composer and Send never posts.
+  if (releaseStaleActiveIdentity("page_load")) suppressActiveObservation = false;
   // Repair-5/6: reconcile staged journals BEFORE active/detached resume.
   let pageLoadFailClosed = false;
   (function reconcileStagedOnLoad() {
@@ -1055,13 +1116,31 @@
 
   form.addEventListener("submit", function (event) {
     event.preventDefault();
-    if (inFlight) return;
+    try {
+    if (releaseStaleActiveIdentity("submit")) suppressActiveObservation = false;
+    if (inFlight) {
+      showSendError(
+        "in_flight",
+        "Send already in progress. The message stays in the box until this request finishes.",
+      );
+      return;
+    }
     // Repair-5: New Chat transition → NEW Send blocked until resolved.
     // Existing RUNNING RA is unaffected (different direction).
-    const sendGate = Life.decideSendDuringNewChatTransition({
-      newChatInFlight: newChatInFlight,
-      chatInFlight: inFlight,
-    });
+    let sendGate;
+    try {
+      sendGate = Life.decideSendDuringNewChatTransition({
+        newChatInFlight: newChatInFlight,
+        chatInFlight: inFlight,
+      });
+    } catch (err) {
+      showSendError(
+        "decide_send",
+        "Send stopped (decideSendDuringNewChatTransition): " +
+          ((err && err.message) || "threw"),
+      );
+      return;
+    }
     if (!sendGate.allow) {
       appendBubble({
         role: "assistant",
@@ -1076,7 +1155,10 @@
     }
 
     const message = String(input.value || "").trim();
-    if (!message) return;
+    if (!message) {
+      showSendError("empty", "Type a message before sending.");
+      return;
+    }
     if (message.length > 8000) {
       appendBubble({
         role: "assistant",
@@ -1089,12 +1171,32 @@
     }
 
     const csrf = csrfInput.value;
-    const clientRequestId = mintClientRequestId();
+    let clientRequestId;
+    try {
+      clientRequestId = mintClientRequestId();
+    } catch (err) {
+      showSendError(
+        "mint_client_request_id",
+        "Send stopped (mintClientRequestId): " + ((err && err.message) || "threw"),
+      );
+      return;
+    }
     activeClientRequestId = clientRequestId;
     activeRequestId = null;
     pollCeilingReached = false;
     // Repair-9: prove ACTIVE identity durable BEFORE consequential /api/chat.
-    const durable = rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    let durable;
+    try {
+      durable = rememberActiveIdentity(clientRequestId, null, "QUEUED");
+    } catch (err) {
+      activeClientRequestId = null;
+      activeRequestId = null;
+      showSendError(
+        "remember_active_identity",
+        "Send stopped (rememberActiveIdentity): " + ((err && err.message) || "threw"),
+      );
+      return;
+    }
     if (!durable || !durable.ok) {
       activeClientRequestId = null;
       activeRequestId = null;
@@ -1291,6 +1393,12 @@
         stickToBottom = true;
         scrollThreadToLatest(true);
       });
+    } catch (err) {
+      showSendError(
+        "submit",
+        "Send stopped: " + ((err && err.message) || "threw"),
+      );
+    }
   });
 
   /**
@@ -1582,7 +1690,7 @@
       });
   }
 
-  const newBtns = document.querySelectorAll("[data-rick-chat-new]");
+  const newBtns = document.querySelectorAll("button[data-rick-chat-new]");
   for (let i = 0; i < newBtns.length; i++) {
     newBtns[i].addEventListener("click", function (ev) {
       ev.preventDefault();

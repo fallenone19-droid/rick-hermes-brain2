@@ -796,7 +796,7 @@ describe("Repair-9 L01–L05 lifecycle capability fail-closed", () => {
         return thread;
       },
       querySelectorAll(sel) {
-        if (sel === "[data-rick-chat-new]") return [newChatBtn];
+        if (sel === "[data-rick-chat-new]" || sel === "button[data-rick-chat-new]") return [newChatBtn];
         return [];
       },
       createElement() {
