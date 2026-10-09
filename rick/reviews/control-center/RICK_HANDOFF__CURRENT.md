@@ -2,9 +2,11 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T19:55:00Z
+UPDATED_AT=2026-10-09T20:05:00Z
 CURRENT_STAGE=DISCORD_ACTIVATE_INSTALLED_COMMIT
 BRANCH=cursor/discord-installed-commit-heal-693d
+PR=457
+HEAD=branch tip containing this handoff
 BASE=main
 BASE_SHA=d587fe0057a38d78549edb828fdbaf0a0aadc144
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -38,7 +40,7 @@ Full canonical sync was not re-run. It fetches `/home/omni/rick-hermes-brain2`, 
 
 # Authorization Status
 
-WAITING_COMMIT → WAITING_PR → WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
+PR 457 is open. WAITING_FREEZE → WAITING_SUPERVISOR → WAITING_HUMAN.
 
 Michael's action on the gate is Approve in #ricks-approvals. No PowerShell.
 
