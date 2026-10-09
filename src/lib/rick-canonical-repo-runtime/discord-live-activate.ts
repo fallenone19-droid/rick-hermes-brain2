@@ -233,9 +233,25 @@ export function applyLiveActivationPromotion(opts: {
     path.join(opts.hermesHome, "rick-activation", "DISCORD_LIVE_ACTIVATION_MARKER.json");
 
   if (fs.existsSync(markerPath)) {
-    const mk = readJson(markerPath) as { state?: string } | null;
+    const mk = readJson(markerPath) as {
+      state?: string;
+      phase?: string;
+      expectedCommit?: string;
+    } | null;
     if (mk?.state === "PARTIAL_PROMOTION") {
-      return { ok: false, reason: "PARTIAL_PROMOTION_DETECTED" };
+      const id = readDiscordRickIdentity(path.join(opts.hermesHome, "DISCORD_RICK_IDENTITY.json"));
+      const pendingClean =
+        id?.activationState === "INSTALLED_PENDING_VERIFICATION" &&
+        !id.verifiedCommit;
+      const phase = mk.phase || "";
+      const markerCommit = (mk.expectedCommit || "").toLowerCase();
+      const installed = (id?.installedCommit || "").toLowerCase();
+      const staleCommit = Boolean(markerCommit && installed && markerCommit !== installed);
+      if (pendingClean && (phase === "BEGIN" || staleCommit)) {
+        fs.unlinkSync(markerPath);
+      } else {
+        return { ok: false, reason: "PARTIAL_PROMOTION_DETECTED" };
+      }
     }
   }
 
