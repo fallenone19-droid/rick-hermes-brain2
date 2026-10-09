@@ -17,6 +17,7 @@ import {
   createDurableHumanGate,
   VERIFIED_RICKS_APPROVALS_CHANNEL_ID,
 } from "../src/lib/rick-discord-human-gate";
+import fsPromises from "node:fs/promises";
 
 const channelBinding = {
   human_gate_channel_name: "#ricks-approvals" as const,
@@ -48,10 +49,12 @@ async function main(): Promise<void> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "adg-"));
   const gateDir = path.join(root, "gates");
   const receiptDir = path.join(root, "receipts");
+  const ccDir = path.join(root, "cc-reports");
   fs.mkdirSync(gateDir, { recursive: true });
   process.env.RICK_DISCORD_HUMAN_GATE_DIR = gateDir;
   process.env.RICK_DISCORD_HUMAN_GATE_DIR_EXCLUSIVE = "1";
   process.env.RICK_GATE_AUTO_DISPATCH_DIR = receiptDir;
+  process.env.RICK_GATE_AUTO_DISPATCH_CC_DIR = ccDir;
 
   const g = await createDurableHumanGate({
     roadmap_item: "auto-dispatch",
@@ -86,7 +89,13 @@ async function main(): Promise<void> {
   });
   assert.equal(blocked.ok, false);
   assert.match(String(blocked.reason), /NOT_CURRENT/);
-  console.log("PASS selectNext blocks when identity not CURRENT");
+  assert.ok(fs.existsSync(path.join(ccDir, "LATEST_REPORT.json")));
+  const blockedReport = JSON.parse(
+    fs.readFileSync(path.join(ccDir, "LATEST_REPORT.json"), "utf8"),
+  );
+  assert.equal(blockedReport.outcome, "BLOCKED");
+  assert.equal(blockedReport.discord_posted, "NO");
+  console.log("PASS selectNext blocks when identity not CURRENT + CC report");
 
   const ready = await selectNextGateForAutoDispatch({
     identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
@@ -112,6 +121,67 @@ async function main(): Promise<void> {
   assert.equal(again.ok, false);
   assert.equal(again.reason, "NO_PENDING_GATE_READY");
   console.log("PASS once-only receipt suppresses replay");
+
+  // Verify-fail PENDING → no dispatch + CC report (fresh gate, bad channel).
+  await fsPromises.rm(receiptDir, { recursive: true, force: true });
+  fs.mkdirSync(receiptDir, { recursive: true });
+  const bad = await createDurableHumanGate({
+    roadmap_item: "auto-dispatch-bad",
+    stage_id: "stage_ad_bad",
+    task_id: "rt_ad_bad",
+    run_id: "run_ad_bad",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 446,
+    branch: "cursor/discord-identity-autosync-gate-693d",
+    bound_head: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    bound_diff_sha256:
+      "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    bound_base_ref: "main",
+    bound_base_sha: "cccccccccccccccccccccccccccccccccccccccc",
+    supervisor_review_id: "sup_deadbeef",
+    supervisor_verdict: "APPROVE",
+    channelBinding: {
+      ...channelBinding,
+      human_gate_channel_id: "0000000000000000000",
+      human_gate_channel_verified: false,
+    },
+  });
+  // Remove the good gate so only bad remains.
+  fs.unlinkSync(path.join(gateDir, `${g.gate_id}.json`));
+  const badSelect = await selectNextGateForAutoDispatch({
+    identity: { activationState: "ACTIVE_VERIFIED_CURRENT" },
+  });
+  assert.equal(badSelect.ok, false);
+  assert.equal(badSelect.action, "REPORT");
+  assert.ok(
+    ["CHANNEL_MISMATCH", "CHANNEL_NOT_VERIFIED"].includes(
+      String(badSelect.reason),
+    ),
+    String(badSelect.reason),
+  );
+  assert.equal(await hasAutoDispatchReceipt(bad.gate_id), true);
+  const failReport = JSON.parse(
+    fs.readFileSync(path.join(ccDir, "LATEST_REPORT.json"), "utf8"),
+  );
+  assert.equal(failReport.outcome, "FAILED");
+  assert.equal(failReport.gate_id, bad.gate_id);
+  console.log("PASS PENDING verify-fail → no post + CC report + receipt");
+
+  const wake = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    "utf8",
+  );
+  assert.match(wake, /POST_APPROVE_AUTO_SYNC_DEFERRED_UNTIL_LOCK_RELEASE/);
+  assert.match(wake, /GATE_AUTO_DISPATCH_AFTER_WAKE/);
+  assert.match(wake, /RICK_LIVE_WAKE_VERIFY_NESTED/);
+  const verify = fs.readFileSync(
+    path.join(process.cwd(), "scripts", "rick-live-wake-startup-verify.ps1"),
+    "utf8",
+  );
+  assert.match(verify, /PARENT_WAKE_LOCK_HELD_PASS/);
+  assert.match(verify, /NestedUnderParentWake/);
+  assert.match(verify, /WAKE_LOCK_HELD_BY_OTHER_NOT_NESTED/);
+  console.log("PASS wake defers auto-sync until lock release; verify nested PASS");
 
   console.log("\nALL DISCORD_AUTO_DISPATCH_GATES SMOKES PASS");
   console.log("DISPATCH_ONLY=YES MERGE=NO APPROVE=NO");

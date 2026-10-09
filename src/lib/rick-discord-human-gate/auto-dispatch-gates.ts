@@ -87,6 +87,61 @@ export async function writeAutoDispatchReceipt(opts: {
   return file;
 }
 
+export const AUTO_DISPATCH_CC_REPORT_SCHEMA =
+  "rick_gate_auto_dispatch_cc_report_v1" as const;
+
+function controlCenterReportDir(): string {
+  if (process.env.RICK_GATE_AUTO_DISPATCH_CC_DIR) {
+    return path.resolve(process.env.RICK_GATE_AUTO_DISPATCH_CC_DIR);
+  }
+  const hermes =
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) return path.join(hermes, "rick-gate-auto-dispatch-reports");
+  return path.join(
+    process.cwd(),
+    ".hermes",
+    "development",
+    "gate-auto-dispatch-reports",
+  );
+}
+
+/** Durable Control Center report when dispatch is blocked / verify fails (no Discord post). */
+export async function writeAutoDispatchControlCenterReport(opts: {
+  gate_id: string | null;
+  reason: string;
+  detail?: string;
+  outcome: "BLOCKED" | "SKIPPED" | "FAILED" | "STALE";
+}): Promise<string> {
+  const dir = controlCenterReportDir();
+  await fs.mkdir(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const id = opts.gate_id || "no_gate";
+  const file = path.join(dir, `adg_report_${id}_${stamp}.json`);
+  const latest = path.join(dir, "LATEST_REPORT.json");
+  const body = {
+    schemaVersion: 1,
+    kind: AUTO_DISPATCH_CC_REPORT_SCHEMA,
+    gate_id: opts.gate_id,
+    reason: opts.reason,
+    detail: opts.detail || null,
+    outcome: opts.outcome,
+    reported_at: new Date().toISOString(),
+    discord_posted: "NO" as const,
+    walls: {
+      mergeAuthorized: "NO" as const,
+      approveAuthorized: "NO" as const,
+      dispatchOnly: "YES" as const,
+      hourlyUnattendedPolling: "OFF" as const,
+    },
+  };
+  await writeAtomicJson(file, body);
+  await writeAtomicJson(latest, body);
+  return file;
+}
+
 export type DiscordIdentitySnapshot = {
   activationState: string;
   verifiedCommit?: string | null;
@@ -176,6 +231,12 @@ export async function selectNextGateForAutoDispatch(opts: {
 }): Promise<AutoDispatchDecision> {
   const idCheck = assertIdentityCurrentForDispatch(opts.identity);
   if (!idCheck.ok) {
+    await writeAutoDispatchControlCenterReport({
+      gate_id: null,
+      reason: idCheck.reason,
+      detail: "No gate posts while identity is not CURRENT",
+      outcome: "BLOCKED",
+    });
     return {
       ok: false,
       action: "REPORT",
@@ -223,6 +284,8 @@ export async function selectNextGateForAutoDispatch(opts: {
 
   candidates.sort((a, b) => a.mtime - b.mtime);
 
+  let lastReport: AutoDispatchDecision | null = null;
+
   for (const c of candidates) {
     if (await hasAutoDispatchReceipt(c.gate.gate_id)) {
       continue;
@@ -234,7 +297,12 @@ export async function selectNextGateForAutoDispatch(opts: {
       expectSha256: expect,
     });
     if (!v.ok) {
-      if (v.reason.startsWith("GATE_STATUS_STALE") || v.reason === "GATE_STATUS_STALE") {
+      // Terminal / non-dispatchable statuses: receipt + CC report, keep scanning.
+      if (
+        v.reason === "GATE_STATUS_STALE" ||
+        v.reason === "GATE_STATUS_DENIED" ||
+        v.reason === "GATE_STATUS_CONSUMED"
+      ) {
         await writeAutoDispatchReceipt({
           gate_id: c.gate.gate_id,
           gate_sha256: c.sha,
@@ -242,6 +310,43 @@ export async function selectNextGateForAutoDispatch(opts: {
           outcome: "SKIPPED",
           reason: v.reason,
         });
+        await writeAutoDispatchControlCenterReport({
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+          outcome: v.reason === "GATE_STATUS_STALE" ? "STALE" : "SKIPPED",
+        });
+        lastReport = {
+          ok: false,
+          action: "REPORT",
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+        };
+        continue;
+      }
+      // PENDING that failed bind/supervisor/channel verify → no post + once report.
+      if (c.gate.status === "PENDING") {
+        await writeAutoDispatchReceipt({
+          gate_id: c.gate.gate_id,
+          gate_sha256: c.sha,
+          discord_message_id: null,
+          outcome: "FAILED",
+          reason: v.reason,
+        });
+        await writeAutoDispatchControlCenterReport({
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+          outcome: "FAILED",
+        });
+        lastReport = {
+          ok: false,
+          action: "REPORT",
+          gate_id: c.gate.gate_id,
+          reason: v.reason,
+          detail: v.detail,
+        };
       }
       continue;
     }
@@ -253,6 +358,10 @@ export async function selectNextGateForAutoDispatch(opts: {
       gate_sha256: c.sha,
       reason: "READY",
     };
+  }
+
+  if (lastReport) {
+    return lastReport;
   }
 
   return {

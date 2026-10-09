@@ -400,6 +400,11 @@ if ($Mode -eq "cancel-deadline") {
 $lockName = "rick-controller-wake-once"
 $lockPath = Join-Path $LockDir ($lockName + ".lock")
 $lockTaken = $false
+# Auto-sync STEP4 runs live-wake-startup-verify which spawns another wake-once.
+# Drain MUST run after this lock is released, or verify gets WAKE_ALREADY_RUNNING
+# and historically counted that as LIVE_WAKE_VERIFY_FAILED (false fail).
+$script:DrainAutoSyncAfterUnlock = $false
+$script:RunAutoDispatchAfterUnlock = $false
 try {
   $fs = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
   $lockTaken = $true
@@ -1072,27 +1077,24 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
     exit $code
   }
   Write-Output "WAKE_RESULT=PASS"
-  # After successful park-continue/reconcile: if merge queued auto-sync, drain it now
-  # so Michael never pastes a post-land block.
+  # Defer auto-sync + gate auto-dispatch until after single-flight lock release
+  # so nested live-wake-startup-verify can acquire the lock (or nested PASS path).
   try {
     $passOut = ""
     try { if (Test-Path $stdoutFile) { $passOut = Get-Content -LiteralPath $stdoutFile -Raw } } catch { }
     if ($passOut -match 'MERGED_AND_CONSUMED|SUPERSEDED_WITHOUT_EXECUTION|POST_APPROVE_AUTO_SYNC_QUEUED=YES|ALREADY_ON_MAIN_QUEUED|WAITED_ON_MAIN_QUEUED') {
       Write-Output "POST_APPROVE_AUTO_SYNC_AFTER_WAKE=YES"
-      $asc = Drain-RickPostApproveAutoSyncQueue
-      if ($asc -ne 0) {
-        Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
-        Write-Output "WAKE_RESULT=PASS_WITH_AUTO_SYNC_FAIL"
-        # Merge already landed - do not fail the wake; surface auto-sync fail for retry.
-        exit 0
-      }
-      Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
-      Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+      Write-Output "POST_APPROVE_AUTO_SYNC_DEFERRED_UNTIL_LOCK_RELEASE=YES"
+      $script:DrainAutoSyncAfterUnlock = $true
     }
   } catch {
     Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
-    Write-Output "POST_APPROVE_AUTO_SYNC_FAIL=DRAIN_EXCEPTION"
+    Write-Output "POST_APPROVE_AUTO_SYNC_FAIL=DRAIN_SCHEDULE_EXCEPTION"
   }
+  # Always try dispatch-only pickup of PENDING gates after a successful wake
+  # (identity CURRENT required inside the tool; never merge/approve).
+  $script:RunAutoDispatchAfterUnlock = $true
+  Write-Output "GATE_AUTO_DISPATCH_DEFERRED_UNTIL_LOCK_RELEASE=YES"
   exit 0
 } catch {
   $errType = $_.Exception.GetType().FullName
@@ -1108,5 +1110,52 @@ echo "WSL_RUNNER_NONZERO_WITHOUT_FAILURE_STAGE=FORBIDDEN"
   if ($lockTaken -and $fs) {
     try { $fs.Close() } catch { }
     try { $fs.Dispose() } catch { }
+    $lockTaken = $false
+  }
+  # Lock released — safe for auto-sync verify to spawn nested wake-once.
+  if ($script:DrainAutoSyncAfterUnlock) {
+    try {
+      # Belt-and-suspenders: if another wake raced the lock, nested verify PASSes.
+      $env:RICK_LIVE_WAKE_VERIFY_NESTED = "1"
+      $asc = Drain-RickPostApproveAutoSyncQueue
+      if ($asc -ne 0) {
+        Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
+        Write-Output "WAKE_RESULT=PASS_WITH_AUTO_SYNC_FAIL"
+      } else {
+        Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
+        Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
+      }
+    } catch {
+      Write-Output "POST_APPROVE_AUTO_SYNC=FAIL"
+      Write-Output "POST_APPROVE_AUTO_SYNC_FAIL=DRAIN_EXCEPTION"
+    } finally {
+      Remove-Item Env:RICK_LIVE_WAKE_VERIFY_NESTED -ErrorAction SilentlyContinue
+    }
+  }
+  if ($script:RunAutoDispatchAfterUnlock) {
+    try {
+      $adDesktop = if ($env:RICK_WINDOWS_RUNTIME) { $env:RICK_WINDOWS_RUNTIME } else { "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain" }
+      $adRepo = if ($CanonicalRepo) { $CanonicalRepo } else { "/home/omni/rick-hermes-brain2" }
+      $adToolCandidates = @(
+        (Join-Path $HermesHome "scripts\rick-discord-auto-dispatch-gates.ps1"),
+        (Join-Path $adDesktop "scripts\rick-discord-auto-dispatch-gates.ps1"),
+        (Join-Path $PSScriptRoot "rick-discord-auto-dispatch-gates.ps1")
+      )
+      $adTool = $null
+      foreach ($c in $adToolCandidates) {
+        if (Test-Path -LiteralPath $c) { $adTool = $c; break }
+      }
+      if ($adTool) {
+        Write-Output "GATE_AUTO_DISPATCH_AFTER_WAKE=YES"
+        Write-Output ("GATE_AUTO_DISPATCH_TOOL=" + $adTool)
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $adTool -HermesHome $HermesHome -CanonicalLinuxRepo $adRepo -Distro $Distro
+        Write-Output ("GATE_AUTO_DISPATCH_EXIT=" + $LASTEXITCODE)
+      } else {
+        Write-Output "GATE_AUTO_DISPATCH_AFTER_WAKE=SKIP_TOOL_MISSING"
+      }
+    } catch {
+      Write-Output "GATE_AUTO_DISPATCH_AFTER_WAKE=FAIL"
+      Write-Output ("GATE_AUTO_DISPATCH_FAIL=" + $_.Exception.Message)
+    }
   }
 }

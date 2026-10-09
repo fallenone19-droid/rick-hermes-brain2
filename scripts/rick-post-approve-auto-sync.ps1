@@ -198,12 +198,28 @@ if (-not $SkipWakeVerify) {
   Write-Output "==> STEP4 live wake startup verify"
   $Verify = Join-Path $DesktopRoot "scripts\rick-live-wake-startup-verify.ps1"
   if (-not (Test-Path -LiteralPath $Verify)) {
+    $VerifyAlt = Join-Path $HermesHome "scripts\rick-live-wake-startup-verify.ps1"
+    if (Test-Path -LiteralPath $VerifyAlt) { $Verify = $VerifyAlt }
+  }
+  if (-not (Test-Path -LiteralPath $Verify)) {
     Fail "LIVE_WAKE_VERIFY_TOOL_MISSING"
   }
-  if ($ExpectedCommit) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify -ExpectedCommit $ExpectedCommit
+  # Parent wake sets RICK_LIVE_WAKE_VERIFY_NESTED=1 before drain (lock just released,
+  # or still held). Nested verify treats WAKE_ALREADY_RUNNING as PASS, not FAIL.
+  $nestedUnderParent = ($env:RICK_LIVE_WAKE_VERIFY_NESTED -eq "1")
+  Write-Output ("LIVE_WAKE_VERIFY_NESTED_UNDER_PARENT=" + $(if ($nestedUnderParent) { "YES" } else { "NO" }))
+  if ($nestedUnderParent) {
+    if ($ExpectedCommit) {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify -ExpectedCommit $ExpectedCommit -NestedUnderParentWake
+    } else {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify -NestedUnderParentWake
+    }
   } else {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify
+    if ($ExpectedCommit) {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify -ExpectedCommit $ExpectedCommit
+    } else {
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Verify
+    }
   }
   if ($LASTEXITCODE -ne 0) { Fail ("LIVE_WAKE_VERIFY_FAILED exit=" + $LASTEXITCODE) }
   Write-Output "LIVE_WAKE_VERIFY=PASS"
