@@ -1079,6 +1079,7 @@ export async function sendRickChat(opts) {
       activityLabel: chatActivityLabelForRoute(routeKind),
       requestId: row?.request_id || claim.row.request_id,
       clientRequestId,
+      threadId: row?.thread_id || boundThreadId,
       state: row?.state || claim.row.state,
       attemptCount: Number(row?.attempt_count) || 0,
       chatRequest: serializeChatRequestStatus(row || claim.row, {

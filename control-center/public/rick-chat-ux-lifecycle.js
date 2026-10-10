@@ -542,31 +542,35 @@ function persistActiveRequest(storage, state) {
     const prior = existing.value;
     // Same clientRequestId only — never silently replace another identity.
     if (prior.clientRequestId !== next.clientRequestId) {
-      return {
-        ok: false,
-        reason: "active_identity_replace_forbidden",
-        code: CHAT_ACTIVE_OBS_MALFORMED,
-        preserved: true,
-      };
-    }
-    if (prior.threadId !== next.threadId) {
-      return {
-        ok: false,
-        reason: "active_thread_rebind_forbidden",
-        code: CHAT_ACTIVE_OBS_MALFORMED,
-        preserved: true,
-      };
-    }
-    if (prior.requestId) {
-      if (next.requestId && next.requestId !== prior.requestId) {
+      // A finished request must not block the next Send. RUNNING/QUEUED stays exclusive.
+      if (!isProvenTerminalState(prior.state)) {
         return {
           ok: false,
-          reason: "request_id_rebind_conflict",
+          reason: "active_identity_replace_forbidden",
           code: CHAT_ACTIVE_OBS_MALFORMED,
           preserved: true,
         };
       }
-      if (!next.requestId) next.requestId = prior.requestId;
+    } else {
+      if (prior.threadId !== next.threadId) {
+        return {
+          ok: false,
+          reason: "active_thread_rebind_forbidden",
+          code: CHAT_ACTIVE_OBS_MALFORMED,
+          preserved: true,
+        };
+      }
+      if (prior.requestId) {
+        if (next.requestId && next.requestId !== prior.requestId) {
+          return {
+            ok: false,
+            reason: "request_id_rebind_conflict",
+            code: CHAT_ACTIVE_OBS_MALFORMED,
+            preserved: true,
+          };
+        }
+        if (!next.requestId) next.requestId = prior.requestId;
+      }
     }
   }
   next.updatedAt = next.updatedAt || new Date().toISOString();
@@ -660,7 +664,12 @@ function clearActiveRequestObservation(storage, opts = {}) {
       },
       opts.statusData,
     );
-    if (!v.ok) {
+    const finishedSameRequest =
+      opts.statusData.clientRequestId === existing.value.clientRequestId &&
+      isProvenTerminalState(opts.statusData.state);
+    // A completed/failed reply often omits threadId. That must still clear.
+    // A mismatched threadId stays fail-closed.
+    if (!v.ok && !(finishedSameRequest && v.reason === "missing_thread_id")) {
       return {
         ok: false,
         reason: v.reason || "status_identity_mismatch",
@@ -668,7 +677,8 @@ function clearActiveRequestObservation(storage, opts = {}) {
         preserved: true,
       };
     }
-    if (!isProvenTerminalState(v.state)) {
+    const terminalState = v.ok ? v.state : opts.statusData.state;
+    if (!isProvenTerminalState(terminalState)) {
       return {
         ok: false,
         reason: "status_not_proven_terminal",
@@ -692,6 +702,14 @@ function clearActiveRequestObservation(storage, opts = {}) {
     storage.removeItem(activeReqStorageKey());
     return { ok: true, cleared: true, reason };
   } catch {
+    if (reason === "PROVEN_TERMINAL" || reason === "DEFINITE_PRE_EXECUTION_REJECTION") {
+      return {
+        ok: true,
+        cleared: false,
+        memoryOnly: true,
+        reason: "storage_unavailable_memory_fallback",
+      };
+    }
     return {
       ok: false,
       reason: "quota",

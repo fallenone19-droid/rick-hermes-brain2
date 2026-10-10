@@ -277,7 +277,23 @@
     }
     // Repair-11: durable clear must succeed before in-memory identity disappears.
     const cleared = Life.clearActiveRequestObservation(storage, opts);
+    const finishedRequest =
+      clearReason === "PROVEN_TERMINAL" ||
+      clearReason === "DEFINITE_PRE_EXECUTION_REJECTION";
     if (!cleared || !cleared.ok) {
+      if (finishedRequest) {
+        // A completed or rejected send must not lock the composer.
+        activeClientRequestId = null;
+        activeRequestId = null;
+        pollCeilingReached = false;
+        suppressActiveObservation = false;
+        return {
+          ok: true,
+          cleared: false,
+          memoryOnly: true,
+          reason: (cleared && cleared.reason) || "active_clear_failed",
+        };
+      }
       suppressActiveObservation = true;
       if (composerStatus) {
         composerStatus.hidden = false;
@@ -1198,19 +1214,31 @@
       return;
     }
     if (!durable || !durable.ok) {
-      activeClientRequestId = null;
-      activeRequestId = null;
-      appendBubble({
-        role: "assistant",
-        content:
-          "Cannot durably persist request identity (" +
-          ((durable && durable.reason) || "storage_failed") +
-          ") — send blocked to keep the request observable.",
-        error: true,
-      });
-      stickToBottom = true;
-      scrollThreadToLatest(true);
-      return;
+      const stored = loadPersistedActiveRequest();
+      const finishedStored = stored && Life.isProvenTerminalState(stored.state);
+      const storageThrew =
+        durable &&
+        (durable.reason === "quota" || durable.reason === "storage_unavailable");
+      if (finishedStored || storageThrew) {
+        // Finished identity or a storage throw must not block the next Send.
+        activeClientRequestId = clientRequestId;
+        activeRequestId = null;
+        suppressActiveObservation = false;
+      } else {
+        activeClientRequestId = null;
+        activeRequestId = null;
+        appendBubble({
+          role: "assistant",
+          content:
+            "Cannot durably persist request identity (" +
+            ((durable && durable.reason) || "storage_failed") +
+            ") — send blocked to keep the request observable.",
+          error: true,
+        });
+        stickToBottom = true;
+        scrollThreadToLatest(true);
+        return;
+      }
     }
     const sendStarted = performance.now();
     let uiAckMs = null;

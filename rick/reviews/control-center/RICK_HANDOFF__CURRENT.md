@@ -2,14 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-09T23:55:00Z
-CURRENT_STAGE=CC_CHAT_SEND_CLICK
-BRANCH=cursor/cc-chat-send-693d
+UPDATED_AT=2026-10-10T00:15:00Z
+CURRENT_STAGE=CC_CHAT_SEND_CLEAR
+BRANCH=cursor/cc-chat-send-clear-693d
 PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=bb8cb8097d926543ecbea83b4d30317b12538efb
-DISCORD=see identity file at land time
+BASE_SHA=ac4aabbc9fdb2b47f156e7a745d81d39164102f1
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -17,12 +16,12 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-Command Center Send did nothing in the Electron window. Clicking Send on the composer form ran New Chat instead of the submit handler, because the form itself has `data-rick-chat-new` and the click listener was bound to every element with that attribute. The persisted active request from 2026-10-08 is malformed QUEUED (no thread id), so New Chat returned after a status line only: text stayed in the box, no bubble, no POST.
+PR 465 landed (`ac4aabbc`). The live Command Center restarted onto that commit (`codeMatchesSynced=true`). The first Send worked. The next Send failed because a COMPLETED reply does not include `threadId`, so the client refused to remove the stored active identity and then suppressed every later send.
 
-This branch binds New Chat to `button[data-rick-chat-new]` only. A stuck active identity older than the 150s request timeout is cleared, including that malformed record. Early returns and throws on the submit path append an error bubble with the reason.
+This branch clears a COMPLETED/FAILED identity even when the reply omits `threadId`, overwrites a finished identity, and does not suppress the composer when storage throws. The chat response now includes `threadId`.
 
-Click proof on http://127.0.0.1:8788/chat: Send click, POST /api/chat 200, user bubble `hey`, routeKind `llm` (model glm-5.3), reply rendered, input cleared.
+Click proof on http://127.0.0.1:8788/chat without refresh: `ping one`, `ping two`, `ping three` each returned HTTP 200, `state=COMPLETED`, `routeKind=llm`, input cleared, no suppressed bubble.
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals. Vault journal, Health Fix, and chat that can act stay ungated until it lands.
+Approve this branch's gate in #ricks-approvals. Stale chat context, vault journal, Health Fix, and chat that can act stay ungated until it lands.

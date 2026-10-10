@@ -1879,6 +1879,7 @@ const server = http.createServer(async (req, res) => {
         error: safeError,
         requestId: result.requestId || null,
         clientRequestId: result.clientRequestId || idCheck.id,
+        threadId: result.threadId || null,
         state: result.state || null,
         attemptCount: result.attemptCount || 0,
         inProgress,
