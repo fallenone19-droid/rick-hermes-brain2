@@ -5,8 +5,9 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T14:50:00Z
 CURRENT_STAGE=CHAT_CAN_ACT
 BRANCH=cursor/chat-can-act-next-693d
-PR=pending
-HEAD=tip that records this handoff
+PR=476
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/476
+HEAD=docs commit on cursor/chat-can-act-next-693d that records PR 476
 BASE=main
 BASE_SHA=36b67e1aeb12dc25cd9d6d2f9e9d797243ac1276
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
