@@ -513,7 +513,18 @@ if (Test-Path -LiteralPath $AutoDispatch) {
   Write-Output "AUTO_DISPATCH_STEP=SKIP_TOOL_MISSING"
 }
 
-Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
+  try {
+    $loop = Join-Path $PSScriptRoot "rick-land-cursor-loop.mts"
+    if (Test-Path -LiteralPath $loop) {
+      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-land-cursor-loop.mts" 2>&1
+      foreach ($line in @($loopOut)) { Write-Output $line }
+    } else {
+      Write-Output "LAND_CURSOR_LOOP=SKIP_TOOL_MISSING"
+    }
+  } catch {
+    Write-Output "LAND_CURSOR_LOOP=SKIP_ERROR"
+  }
+  Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
 Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
 Write-Output "LIVE_A_G_RUN_AUTHORIZED=NO"
 Write-Output "CONTINUOUS_AUTONOMY_CLAIMED=NO"
