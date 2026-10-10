@@ -2,24 +2,126 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T23:05:00Z
-CURRENT_STAGE=CURSOR_LAUNCHER_FRESH_AGENT
-MAIN=61a86e50
-PR_479=LANDED nav Coming soon
-PR_480=LANDED stamp repair
-PR_481=LANDED nightly backups
+UPDATED_AT=2026-10-10T23:16:37Z
+CURRENT_STAGE=income-audit-market-analysis
+TASK_ID=rt_fd394d4eadaa
+ROADMAP_ITEM=income-audit-market-analysis
+BRANCH=cursor/rick-income-audit-market-analysis-7eed
+BASE=main
+GATE_TYPE=PR_MERGE
+REQUESTED_ACTION=MERGE_APPROVED_PR
+SCOPE=ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD
 MERGE_AUTHORIZED=NO
-ONE_GATE_AT_A_TIME=YES
+SUPERVISOR_REVIEW=PENDING
+NEW_TOOL=NO
 ```
 
 # Current Status
 
-The launcher was sending every task as a follow-up on the old agent "FAC wake env contract repair" (`bc-d76fcb4f-44a3-4612-8599-9389ed284b54`). A new task now creates its own cloud agent named `rick: <roadmap item>`.
+Audit only. Market-analysis tools already in the repo and Command Center were read. The result is `RickVault/07 Knowledge/Skills/market-analysis.md` (live vault relative path `07 Knowledge/Skills/market-analysis.md`).
 
-Nav job `wj_255c95027d45` was run `run-8707b655-ddb6-452b-8b8b-33bc001b3467` on that FAC agent, branch `cursor/cc-nav-coming-soon-4b54`, PR 479 (landed). Backups job `wj_c6e48221f42a` was run `run-d5dd0933-4da2-4b16-8051-96ab26fa7e7c` on the same agent, branch `cursor/rick-backups-4b54`, PR 481 (landed). PR 480 was the stamp repair, not the nav task.
+Nothing new was built. The three questions from the worker job (source `01 Human/Goals.md`, file not mounted in this checkout):
 
-The FAC agent's original PR 426 is closed. Older open PRs from that agent stay on their own branches and do not contain the nav or backup files.
+- What is selling: not answered for the marketplace. Manual Command Center rows work. Control Deck can read one shop's Etsy receipts only when that process already has client id, token, and shop id. Command Center Sync Now does not call that connector and stores revenue as `NOT_AVAILABLE`.
+- Trending: `trend_analyze` classifies evidence. The tool defaults to fixture. Live mode is Brave web evidence, not a trend index, and it does not invent growth percents.
+- Which videos get views: not answered. Control Deck can read one channel's lifetime view total when an access token is already present. It does not list videos. Command Center stores views as `NOT_AVAILABLE`.
+
+# Exact Bind
+
+The merge gate is published after this commit. Its base is current origin/main. Its head is this commit. The old details-only gate is superseded and must not be posted.
+
+`bound_diff_sha256` is the COMPLETE diff (`git diff --binary --full-index` of `main..HEAD`) stored on the gate ref. It is not copied here, so this commit can stay the bind.
+
+# PR / Branch / Base / HEAD
+
+- Branch: `cursor/rick-income-audit-market-analysis-7eed`
+- Base: `main` at current origin/main
+- PR number: filled in the PR body after `gh`/forge create. This file stays free of a post-create edit so the gate SHA does not move.
+
+# COMPLETE Artifact Bind
+
+See the gate bundle. Status PENDING. Requested action MERGE_APPROVED_PR. Scope ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD.
+
+# OpenAI Supervisor Review
+
+Runs at freeze. The gate is created only if the supervisor approves.
+
+# Human Decision Gate
+
+Approve in #ricks-approvals merges this pull at the bound head. The note is the audit. It does not build a tool.
+
+# Authorization Status
+
+BUSINESS_OPERATIONS_GATE=CLOSED
+LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
+AUTHORITY_EXPANSION=NO
+
+# Discord Human Gate
+
+Channel `#ricks-approvals`. discord_message_id stays null here. The PC poll posts the merge gate.
+
+# Merge Receipt
+
+None.
+
+# Post-Merge Verification
+
+Not merged.
+
+# Windows Runtime / Sync
+
+Live RickVault was not mounted (`/mnt/c/Users/falle/OneDrive/Desktop/RickVault` missing). The note is in git so it can be copied after pull:
+
+```powershell
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+git pull
+New-Item -ItemType Directory -Force -Path "C:\Users\falle\OneDrive\Desktop\RickVault\07 Knowledge\Skills" | Out-Null
+Copy-Item -LiteralPath ".\RickVault\07 Knowledge\Skills\market-analysis.md" -Destination "C:\Users\falle\OneDrive\Desktop\RickVault\07 Knowledge\Skills\market-analysis.md" -Force
+```
+
+`sync-hermes.ps1` does not copy this note. Copy-Item is required. If the git checkout is not the Desktop folder, copy from that checkout instead.
+
+# Discord Activation
+
+No activation in this run.
+
+# E2E Proof
+
+Source read of the connectors, Eyes registry, trend tool default, and Command Center `syncProvider`. No live YouTube or Etsy call (no credentials in this environment; a call would not change the finding that Command Center does not use those connectors).
+
+# Tests
+
+No new test. No new tool. Existing smokes were not re-run; behavior of those modules was not changed.
+
+# Authority Walls
+
+No publish, no spend, no new API client, no invented metrics, no supervisor verdict invented.
+
+# Open Blockers
+
+1. Marketplace "what is selling" has no client.
+2. No native trend index.
+3. No per-video view report, and Command Center does not store the channel total the Control Deck connector can fetch.
+4. Income page matrix says analytics/live sync yes for YouTube and merch while `syncProvider` returns `NOT_AVAILABLE`.
+
+# Superseded / Stale Binds
+
+SUPERSEDED_GATE=dhg_b5abe5cf2a5e7735
+SUPERSEDED_REASON=wrong scope and stale base
+REUSE_FORBIDDEN for that old ref.
+
+# Durable Gate / Execution Receipt
+
+Gate ref only, after publish. No execution receipt. No merge.
 
 # Next Exact Action
 
-Gate this fresh-agent launcher change. The next worker task must show up as its own agent on cursor.com/agents.
+The replacement merge gate publishes from this head. Do not post the old details-only ref.
+
+# Commands Michael Must Run
+
+The Copy-Item block under Windows Runtime / Sync, after this PR is on the machine he pulls. He does not need to merge for the note to be readable on the branch.
+
+# Final Closeout
+
+Not closed until the gate ref exists and `bound_head` matches this commit. Merge stays unauthorized.
