@@ -743,6 +743,31 @@ function Sync-ControlCenterFromStaging {
     Write-Host "    WINDOWS_GATES_REF_POLL_INSTALLED = NO (optional until tip synced)"
   }
 
+  # Nightly backup (Hermes + CC app.db + training dataset; 14-day retention).
+  $nightlyBackupDest = Join-Path $dstScripts "rick-nightly-backup.ps1"
+  $nightlyBackupCandidates = @(
+    (Join-Path $SourceRoot "scripts\rick-nightly-backup.ps1"),
+    (Join-Path $SourceRoot "control-center\lib\rick-nightly-backup.ps1")
+  )
+  $nightlyBackupSrc = $null
+  foreach ($cand in $nightlyBackupCandidates) {
+    if (Test-Path -LiteralPath $cand) { $nightlyBackupSrc = $cand; break }
+  }
+  if ($nightlyBackupSrc) {
+    if (-not (Test-SameRickPath -Left $nightlyBackupSrc -Right $nightlyBackupDest)) {
+      Copy-Item -LiteralPath $nightlyBackupSrc -Destination $nightlyBackupDest -Force
+    }
+    $hermesNightlyScripts = Join-Path $env:LOCALAPPDATA "hermes\scripts"
+    New-Item -ItemType Directory -Force -Path $hermesNightlyScripts | Out-Null
+    Copy-Item -LiteralPath $nightlyBackupSrc -Destination (Join-Path $hermesNightlyScripts "rick-nightly-backup.ps1") -Force
+    New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "hermes\rick-nightly-backup-logs") | Out-Null
+    Write-Host "==> Synced scripts\rick-nightly-backup.ps1 -> Windows runtime + Hermes scripts"
+    Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = YES"
+    Write-Host "    HINT=run rick-nightly-backup.ps1 -InstallSchedule once for DAILY@02:30"
+  } else {
+    Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = NO (optional until tip synced)"
+  }
+
   # HermesHome\scripts pack for scheduled RickGatesRefPoll launcher.
   # The schtasks VBS/CMD runs %LOCALAPPDATA%\hermes\scripts\rick-gates-ref-poll.ps1
   # — Desktop-only packaging left AUTO_DISPATCH_TOOL_MISSING / SKIP_TOOL_MISSING.
@@ -751,6 +776,7 @@ function Sync-ControlCenterFromStaging {
   New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "hermes\rick-gates-ref-poll-logs") | Out-Null
   $hermesPollPack = @(
     "rick-gates-ref-poll.ps1",
+    "rick-nightly-backup.ps1",
     "rick-discord-auto-dispatch-gates.ps1",
     "rick-discord-auto-dispatch-planner-wsl.sh",
     "rick-discord-human-gate-live-dispatch.ps1",

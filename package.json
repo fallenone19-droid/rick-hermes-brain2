@@ -233,6 +233,8 @@
     "smoke:auto-dispatch-planner-evidence": "npx tsx scripts/rick-auto-dispatch-planner-evidence-smoke.ts",
     "smoke:revalidate-fetch-before-complete": "npx tsx scripts/rick-revalidate-fetch-before-complete-smoke.ts",
     "smoke:auto-dispatch-planner-capture": "npx tsx scripts/rick-auto-dispatch-planner-capture-smoke.ts",
+    "smoke:nightly-backup": "npx tsx scripts/rick-nightly-backup-smoke.ts",
+    "rick-nightly-backup": "npx tsx scripts/rick-nightly-backup.ts",
     "smoke:gates-ref-transport": "npx tsx scripts/rick-gates-ref-transport-smoke.ts",
     "smoke:gates-ref-poll-ps51": "npx tsx scripts/rick-gates-ref-poll-ps51-smoke.ts",
     "smoke:gates-supersede-currency": "npx tsx scripts/rick-gates-supersede-currency-smoke.ts",
