@@ -4,6 +4,12 @@
  */
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
+import {
+  buildLiveChatFacts,
+  formatLiveChatFacts,
+  scrubNonPendingGateCitations,
+} from "./chat-live-context.js";
+import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
@@ -11,7 +17,7 @@ import { recordActivity } from "./activity.js";
 import { createManagedTask, listManagedTasks } from "./task-mgmt.js";
 import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals, goalProgress } from "./money-goals.js";
-import { countWaitingApprovals, listHumanAttentionItems } from "./approvals-inbox.js";
+import { countWaitingApprovals } from "./approvals-inbox.js";
 import { loadFacSnapshot } from "./fac-orchestrator.js";
 import { createBoundApproval } from "./bound-approvals.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
@@ -585,20 +591,11 @@ export function tryLocalReportAnswer(text) {
   }
 
   if (/what needs (my )?approval|what needs me|approvals? (waiting|needed|pending)/i.test(t)) {
-    const items = listHumanAttentionItems().filter(
-      (i) =>
-        i.status === "WAITING_FOR_YOU" ||
-        i.status === "PENDING" ||
-        i.status === "PARKED_HUMAN" ||
-        i.actions?.approve,
-    );
-    if (!items.length) return "Nothing currently needs your approval.";
+    const items = listPendingMichaelGates();
+    if (!items.length) return "Nothing is waiting on your Approve.";
     return items
       .slice(0, 8)
-      .map(
-        (i) =>
-          `• ${i.what} [${i.urgency || "LOW"}] — ${i.why} (bound: ${i.boundTarget || i.boundTo})`,
-      )
+      .map((i) => `• ${i.what} — ${i.plainEnglish || i.why}`)
       .join("\n");
   }
 
@@ -788,6 +785,7 @@ export function buildContextSystem() {
     `System components: ${systemLine}`,
     `Canonical permanent agents: ${agentRegistryLine}`,
     formatVaultSessionPrompt(),
+    formatLiveChatFacts(buildLiveChatFacts()),
   ].join("\n");
 }
 
@@ -1761,8 +1759,10 @@ async function executeRickChatRoutes(ctx) {
         routeKind: "llm",
         toolsExecuted: false,
       });
+      const liveFacts = buildLiveChatFacts();
+      const spoken = scrubNonPendingGateCitations(provenance.content, liveFacts.pending);
       if (provenance.blocked) {
-        const msg = insertAssistantReply( provenance.content, {
+        const msg = insertAssistantReply( spoken, {
           model: RICK_CHAT_MODEL,
           provider: RICK_CHAT_PROVIDER,
           grantsAuthority: false,
@@ -1790,7 +1790,7 @@ async function executeRickChatRoutes(ctx) {
           },
         };
       }
-      const msg = insertAssistantReply( provenance.content, {
+      const msg = insertAssistantReply( spoken, {
         model: RICK_CHAT_MODEL,
         provider: RICK_CHAT_PROVIDER,
         grantsAuthority: false,

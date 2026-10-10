@@ -2,13 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T00:32:00Z
-CURRENT_STAGE=CC_APPROVALS_PENDING_ONLY
-BRANCH=cursor/cc-approvals-pending-693d
-PR=467
+UPDATED_AT=2026-10-10T00:45:00Z
+CURRENT_STAGE=CC_CHAT_LIVE_CONTEXT
+BRANCH=cursor/cc-chat-live-context-693d
+PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=f526e66a83806aedc664cb17e1ca3f76df684239
+BASE_SHA=e81051a3381602b563652e8bfba58e39ec4579b3
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -16,10 +16,12 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 466 landed (`f526e66a`). The chat sidebar "Approvals needed" listed STALE and CONSUMED gates plus a controller card. The controller card was not a current decision: phase `WAITING_HUMAN` from 2026-09-17, reason `STAGE_605_TI_B_PASS_TI_C_DECISION_REQUIRED`, no active run and no pull request. That flag is cleared (`phase=IDLE`, interruption empty).
+PR 467 landed. The live Command Center health commit is `e81051a3` and `codeMatchesSynced` is true.
 
-This branch shows only PENDING gates Michael can Approve. An empty list says "Nothing waiting on you".
+Every chat turn now reloads main, PENDING gates, recent lands, and `02 Current State`. A reply that cites a gate which is not PENDING, or that asks Michael to approve a pull request which is not PENDING, is stripped before it is shown.
+
+Poll every 1 minute, vault journal, Health Fix, and chat that can act stay ungated until this lands.
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals after it is published.
+Approve this branch's gate in #ricks-approvals.
