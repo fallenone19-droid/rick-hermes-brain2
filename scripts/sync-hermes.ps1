@@ -797,8 +797,9 @@ function Sync-ControlCenterFromStaging {
   Write-Host "    HERMES_SCRIPTS_STARTUP_CHECK=PASS"
   Write-Host "    RICK_GATES_REF_POLL_LOGS_DIR = YES"
 
-  # Refresh scheduled launcher CMD so stdout/stderr roll into rick-gates-ref-poll-logs
-  # without requiring Michael to re-run -InstallSchedule after land/auto-sync.
+  # Refresh scheduled launcher CMD so stdout/stderr roll into rick-gates-ref-poll-logs,
+  # and recreate RickGatesRefPoll at /SC MINUTE /MO 1 so an existing 5-minute task
+  # picks up the interval on land/auto-sync.
   $hermesHomeForLaunch = Join-Path $env:LOCALAPPDATA "hermes"
   $launchCmdPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.cmd"
   $launchVbsPath = Join-Path $hermesHomeForLaunch "rick-gates-ref-poll-launch.vbs"
@@ -832,6 +833,28 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   }
   Write-Host "    HERMES_GATES_REF_POLL_LAUNCHER_REFRESHED = YES"
   Write-Host ("    launchCmdPath = " + $launchCmdPath)
+
+  $pollTaskName = "RickGatesRefPoll"
+  $pollTr = "wscript.exe //B `"$launchVbsPath`""
+  Write-Host ("    SCHTASKS_TR_LEN=" + $pollTr.Length)
+  if ($pollTr.Length -gt 261) {
+    Write-RickBlocked -Reason "SCHTASKS_TR_TOO_LONG" -Detail $pollTr
+  }
+  $pollCreatePrev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $pollCreate = & schtasks.exe /Create /TN $pollTaskName /TR $pollTr /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
+    $pollCreateEc = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $pollCreatePrev
+  }
+  Write-Host ("    SCHTASKS_CREATE_EXIT=" + $pollCreateEc)
+  Write-Host "    SCHTASKS_SCHEDULE=MINUTE"
+  Write-Host "    SCHTASKS_MO=1"
+  if ($pollCreateEc -ne 0) {
+    Write-RickBlocked -Reason "SCHTASKS_CREATE_FAILED" -Detail (($pollCreate | Out-String).Trim())
+  }
+  Write-Host "    RICK_GATES_REF_POLL_SCHEDULE_REFRESHED = YES"
 
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).

@@ -61,6 +61,8 @@ function main(): void {
   assert.match(sync, /HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED/);
   assert.match(sync, /RICK_GATES_REF_POLL_LOGS_DIR/);
   assert.match(sync, /HERMES_GATES_REF_POLL_LAUNCHER_REFRESHED/);
+  assert.match(sync, /RICK_GATES_REF_POLL_SCHEDULE_REFRESHED/);
+  assert.match(sync, /\/SC MINUTE \/MO 1/);
   assert.match(sync, /rick-gates-ref-poll-launch\.cmd/);
   assert.match(sync, /hermes\\scripts/);
   assert.match(sync, /rick-discord-auto-dispatch-gates\.ps1/);

@@ -161,7 +161,7 @@ function main(): void {
   assert.match(sync, /RICK_GATES_REF_POLL_LOGS_DIR/);
   const pollPs1 = fs.readFileSync("scripts/rick-gates-ref-poll.ps1", "utf8");
   assert.match(pollPs1, /MINUTE/);
-  assert.match(pollPs1, /MO 5/);
+  assert.match(pollPs1, /MO 1/);
   assert.match(pollPs1, /NOTIFICATION_ONLY/);
   assert.match(pollPs1, /RICK_GATES_REF_POLL_V1/);
   assert.match(pollPs1, /HOURLY_UNATTENDED_POLLING=OFF/);
