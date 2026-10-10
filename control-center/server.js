@@ -41,6 +41,7 @@ import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
+import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
 import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { writeAudit } from "./lib/audit.js";
@@ -724,6 +725,7 @@ function facHealthPage(req, res, flash = "") {
   const fac = loadFacSnapshot();
   const h = fac.health;
   const cc = readKeepaliveStatus();
+  const backup = readNightlyBackupStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
   const fix = healthFixPlan(cc);
   const loop = readCursorLoopStatus();
@@ -760,6 +762,13 @@ function facHealthPage(req, res, flash = "") {
        ],
        ["Keepalive updated", cc.updatedAt || "—"],
        ["Chat credential", cc.ollamaCredential || "UNKNOWN"],
+       ["Last backup", backup.label],
+       [
+         "Backup retention",
+         backup.retentionDays != null
+           ? String(backup.retentionDays) + " days"
+           : "14 days",
+       ],
        ["Durable roadmap", String(h.durable_roadmap)],
        ["Worker jobs", String(h.worker_jobs)],
        ["Scheduler events", String(h.scheduler_events)],

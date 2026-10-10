@@ -2,27 +2,35 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T20:30:00Z
-CURRENT_STAGE=WAITING_SUPERVISOR_THEN_GATE
-BRANCH=cursor/cc-nav-coming-soon-4b54
+UPDATED_AT=2026-10-10T22:35:00Z
+CURRENT_STAGE=IMPLEMENTING
+BRANCH=cursor/rick-backups-4b54
 BASE=main
-ROADMAP_ITEM=cc-nav-coming-soon
-TASK_ID=rt_444dbd5fc6a6
+ROADMAP_ITEM=rick-backups
+TASK_ID=rt_4de12ba9a145
 MERGE_AUTHORIZED=NO
-POST_LAND_VIA=CLOUD_LAND_AUTO_SYNC_WAIT
+SOURCE=01 Human/Goals.md
 ```
 
 # Current Status
 
-Nav Coming soon section implemented. Empty / not-connected pages move into a collapsible **Coming soon** group at the bottom of the sidebar and return to the main nav when they have real data. No pages or routes deleted.
+Nightly automatic backup of non-git state implemented: Hermes (secrets excluded / key names only), Control Center `app.db`, training dataset. Second copy + 14-day retention + restore verify once. Health shows Last backup.
 
 # Scope
 
-1. `control-center/lib/nav.js` — `navPageReadiness`, `partitionNavForComingSoon`
-2. `control-center/lib/layout.js` — render collapsible Coming soon
-3. `control-center/public/styles.css` — Coming soon styles
-4. `control-center/test/nav-coming-soon.test.js` — unit + sidebar render
+1. `src/lib/rick-nightly-backup/` — runner, paths, types
+2. `scripts/rick-nightly-backup.ts` + `.ps1` (+ CC twin) — CLI + DAILY@02:30 schtasks
+3. `control-center/lib/nightly-backup-status.js` + Health kv row
+4. `scripts/sync-hermes.ps1` packaging
+5. Smoke + Health tests
+
+# Commands Michael Must Run (after land + sync)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\hermes\scripts\rick-nightly-backup.ps1" -InstallSchedule
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\hermes\scripts\rick-nightly-backup.ps1" -Once
+```
 
 # Next Exact Action
 
-Freeze COMPLETE → Supervisor → mint gate (`discord_message_id` null) → publish `refs/rick-gates/<gate_id>` → wait Discord APPROVE. Do not merge from this chat.
+Freeze → Supervisor → publish gate `refs/rick-gates/<id>` with `discord_message_id` null → wait APPROVE.
