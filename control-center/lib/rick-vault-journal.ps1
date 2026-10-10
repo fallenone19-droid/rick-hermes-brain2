@@ -76,9 +76,9 @@ function Update-RickVaultCurrentState {
 function Get-RickLiveNextLines {
   $dir = $env:RICK_DISCORD_HUMAN_GATE_DIR
   if (-not $dir) {
-    $home = $env:HERMES_HOME
-    if (-not $home -and $env:LOCALAPPDATA) { $home = Join-Path $env:LOCALAPPDATA "hermes" }
-    if ($home) { $dir = Join-Path $home "rick-discord-human-gates" }
+    $hermesRoot = $env:HERMES_HOME
+    if (-not $hermesRoot -and $env:LOCALAPPDATA) { $hermesRoot = Join-Path $env:LOCALAPPDATA "hermes" }
+    if ($hermesRoot) { $dir = Join-Path $hermesRoot "rick-discord-human-gates" }
   }
   $lines = New-Object System.Collections.Generic.List[string]
   if ($dir -and (Test-Path -LiteralPath $dir)) {
