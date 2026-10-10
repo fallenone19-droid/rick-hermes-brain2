@@ -3,7 +3,7 @@
 # Dot-source or run: -Kind land|failure|self-heal|decision -Summary "..."
 
 param(
-  [ValidateSet("land", "failure", "self-heal", "decision", "status")]
+  [ValidateSet("land", "failure", "recovered", "self-heal", "decision", "status")]
   [string]$Kind = "status",
   [string]$Summary = "",
   [string]$VaultPath = ""
@@ -73,6 +73,68 @@ function Update-RickVaultCurrentState {
   [System.IO.File]::WriteAllText($path, $existing, $utf8)
 }
 
+function Get-RickLiveNextLines {
+  $dir = $env:RICK_DISCORD_HUMAN_GATE_DIR
+  if (-not $dir) {
+    $home = $env:HERMES_HOME
+    if (-not $home -and $env:LOCALAPPDATA) { $home = Join-Path $env:LOCALAPPDATA "hermes" }
+    if ($home) { $dir = Join-Path $home "rick-discord-human-gates" }
+  }
+  $lines = New-Object System.Collections.Generic.List[string]
+  if ($dir -and (Test-Path -LiteralPath $dir)) {
+    foreach ($file in @(Get-ChildItem -LiteralPath $dir -Filter "dhg_*.json" -File -ErrorAction SilentlyContinue)) {
+      try {
+        $raw = [System.IO.File]::ReadAllText($file.FullName)
+        if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+        $gate = $raw | ConvertFrom-Json
+      } catch { continue }
+      if ([string]$gate.status -ne "PENDING") { continue }
+      $pr = if ($gate.pr_number) { "PR $($gate.pr_number)" } else { [string]$gate.gate_id }
+      $item = ([string]$gate.roadmap_item).Trim()
+      if ($item.Length -gt 80) { $item = $item.Substring(0, 80).Trim() }
+      if ($item) { $lines.Add("Approve $pr - $item") } else { $lines.Add("Approve $pr") }
+    }
+  }
+  if ($lines.Count -eq 0) { return @("Nothing is waiting on you.") }
+  return @($lines)
+}
+
+function Update-RickVaultNextSection {
+  param([string[]]$Lines)
+  $root = Resolve-RickVaultPath -Explicit $VaultPath
+  $path = Join-Path $root "02 Current State\Current State.md"
+  if (-not (Test-Path -LiteralPath $path)) { return }
+  $existing = [System.IO.File]::ReadAllText($path)
+  $body = (($Lines | ForEach-Object { "- $_" }) -join "`r`n")
+  $section = "## Next`r`n`r`n" + $body
+  if ($existing -match '(?s)(?m)^## Next\s*\r?\n.*?(?=^## |\z)') {
+    $existing = [regex]::Replace($existing, '(?s)(?m)^## Next\s*\r?\n.*?(?=^## |\z)', ($section + "`r`n`r`n"), 1)
+    Write-Output "VAULT_NEXT_REGENERATED=YES"
+  } else {
+    $existing = $existing.TrimEnd() + "`r`n`r`n" + $section + "`r`n"
+    Write-Output "VAULT_NEXT_REGENERATED=APPENDED"
+  }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($path, $existing, $utf8)
+}
+
+function Convert-RickVaultFailureLine {
+  param([string]$Summary)
+  $one = (($Summary -replace '[\r\n]+', ' ') -replace '\s+', ' ').Trim()
+  $one = $one -replace '[A-Za-z]:\\[^ ]+', ''
+  $one = $one -replace '\s+', ' '
+  if ($one -match 'PLUGIN_LOAD_PROOF_MISSING') { return "Discord activate stopped because the plugin load proof was missing." }
+  if ($one -match 'IDENTITY_NOT_PENDING') { return "Discord activate stopped because the identity was no longer pending." }
+  if ($one -match 'ACTIVATE_FAILED') { return "Discord activate did not finish." }
+  if ($one -match 'BLOCKED - ([A-Z0-9_]+)') {
+    $name = ($Matches[1] -replace '_', ' ').ToLower()
+    return "Something stopped: $name."
+  }
+  if (-not $one) { return "Something failed." }
+  if ($one.Length -gt 120) { return ($one.Substring(0, 117).Trim() + "...") }
+  return $one
+}
+
 if (-not $Summary) { $Summary = $Kind }
 $stamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 $line = $stamp + " " + $Kind + ": " + ($Summary -replace '[\r\n]+', ' ')
@@ -80,11 +142,18 @@ $line = $stamp + " " + $Kind + ": " + ($Summary -replace '[\r\n]+', ' ')
 switch ($Kind) {
   "land" {
     Update-RickVaultCurrentState -Block ("Updated: " + $stamp + "`r`nLast land: " + $Summary)
+    Update-RickVaultNextSection -Lines (Get-RickLiveNextLines)
     Add-RickVaultJournalLine -Rel "02 Current State/Current State.md" -Heading "Current State" -Line $line
     Add-RickVaultJournalLine -Rel "09 History/Lands.md" -Heading "Lands" -Line $line
   }
   "failure" {
+    $plain = Convert-RickVaultFailureLine -Summary $Summary
+    $line = $stamp + " failure: " + $plain
     Add-RickVaultJournalLine -Rel "07 Knowledge/Lessons.md" -Heading "Lessons" -Line $line
+    Add-RickVaultJournalLine -Rel "02 Current State/Current State.md" -Heading "Current State" -Line $line
+  }
+  "recovered" {
+    $line = $stamp + " recovered: Discord was already current on this commit, so that activate error recovered."
     Add-RickVaultJournalLine -Rel "02 Current State/Current State.md" -Heading "Current State" -Line $line
   }
   "self-heal" {

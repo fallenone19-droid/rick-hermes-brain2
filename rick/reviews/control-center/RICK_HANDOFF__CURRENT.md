@@ -16,10 +16,17 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 472 landed on `0df5cdc0`. Discord is ACTIVE_VERIFIED_CURRENT. PR 471 is reconciled. The vault journal works for the auto block and `09 History/Lands.md`.
+PR 472 landed on `0df5cdc0`. Discord is ACTIVE_VERIFIED_CURRENT. PR 471 is reconciled.
 
-This branch adds Health Fix: NONE when the listener is up, probe once when it is installed but down, install then probe when it is not installed. The Fix button is shown only when a fix would run. POST `/health/fix` checks CSRF. MERGE=NO.
+PR 472 was not journaled as a land. `09 History/Lands.md` has only the 471 line. The auto block still says last land PR 471. At 13:31:37Z the journal stored a raw `failure: ACTIVATE_FAILED` while identity was already ACTIVE_VERIFIED_CURRENT on `0df5cdc0`. That is a recovered activate, not a land line.
+
+This branch adds Health Fix (button only when a fix would run; POST `/health/fix` checks CSRF; MERGE=NO) and the journal follow-ups:
+
+- Each land rewrites `## Next` from PENDING gates. An empty queue becomes "Nothing is waiting on you."
+- A failure note is one plain-English line. A failure while Discord is already current on that commit is logged as recovered.
+
+Temp-vault proof: Next regenerated, failure line shortened, recovered line written, `VAULT_DELETE=NO`. Live vault was not hand-edited.
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals.
+Open the PR, freeze, and Approve the one gate in #ricks-approvals. Chat that can act waits until this lands.
