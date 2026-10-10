@@ -81,8 +81,25 @@ async function main(): Promise<void> {
   assert.match(tool, /NestedUnderParentWake/);
   assert.match(tool, /LIVE_WAKE_VERIFY_NESTED_UNDER_PARENT/);
   assert.match(tool, /rick-discord-auto-dispatch-gates\.ps1/);
+  assert.match(tool, /Invoke-RickVaultLandAfterSync/);
+  assert.match(tool, /POST_LAND_STALE_CANCELLED/);
+  assert.match(tool, /POST_LAND_ACTIVATE_RECOVERED=YES/);
+  assert.match(tool, /reason=INSTALLED_MOVED/);
+  assert.match(tool, /PR \$PrNumber landed on \$sha/);
+  assert.match(tool, /POST_LAND_STALE_CANCELLED/);
+  assert.match(tool, /taskkill\.exe \/PID \$prevPid \/T \/F/);
+  assert.match(tool, /POST_APPROVE_AUTO_SYNC=CANCELLED_STALE/);
+  assert.match(tool, /Invoke-RickVaultLandAfterSync/);
+  assert.match(tool, /-Kind land -Summary \$summary/);
+  assert.match(tool, /VAULT_LAND_AFTER_SYNC=YES/);
+  const syncPass = tool.indexOf("CANONICAL_SYNC=PASS");
+  const journalCall = tool.indexOf("Invoke-RickVaultLandAfterSync", syncPass);
+  assert.ok(syncPass > 0 && journalCall > syncPass);
   console.log(
     "PASS post-approve auto-sync re-activates Discord + nested verify + STEP5 auto-dispatch",
+  );
+  console.log(
+    "PASS stale post-land job is cancelled and the land journal runs after sync",
   );
 
   const sync = fs.readFileSync(

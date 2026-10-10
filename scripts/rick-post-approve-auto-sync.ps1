@@ -63,7 +63,113 @@ Write-Output "CONTINUOUS_AUTONOMY_CLAIMED=NO"
 Write-Output "REAL_AI_CODING_WORKER_AUTOLAUNCH=NOT_YET_PROVEN"
 Write-Output "MERGE_AUTHORIZED=NO"
 
+function Get-RickPostLandLockPath {
+  $dir = Join-Path $HermesHome "rick-post-approve-auto-sync"
+  return (Join-Path $dir "RUNNING.json")
+}
+
+function Read-RickPostLandLock {
+  $path = Get-RickPostLandLockPath
+  if (-not (Test-Path -LiteralPath $path)) { return $null }
+  try {
+    $raw = [System.IO.File]::ReadAllText($path)
+    if ($raw.Length -gt 0 -and [int][char]$raw[0] -eq 0xFEFF) { $raw = $raw.Substring(1) }
+    return ($raw | ConvertFrom-Json)
+  } catch { return $null }
+}
+
+function Test-RickPostLandSuperseded {
+  $cur = Read-RickPostLandLock
+  if (-not $cur) { return $false }
+  $lockPid = 0
+  try { $lockPid = [int]$cur.pid } catch { $lockPid = 0 }
+  if ($lockPid -and ($lockPid -ne $PID)) { return $true }
+  $mine = ""
+  if ($script:CallerExpectedCommit) { $mine = $script:CallerExpectedCommit.Trim().ToLowerInvariant() }
+  $lockCommit = ([string]$cur.commit).Trim().ToLowerInvariant()
+  if ($mine -and $lockCommit -and ($lockCommit -ne $mine)) { return $true }
+  return $false
+}
+
+function Exit-RickPostLandIfSuperseded {
+  if (-not (Test-RickPostLandSuperseded)) { return }
+  Write-Output "POST_APPROVE_AUTO_SYNC=CANCELLED_STALE"
+  Write-Output "POST_LAND_SUPERSEDED=YES"
+  exit 0
+}
+
+function Claim-RickPostLandRun {
+  $dir = Join-Path $HermesHome "rick-post-approve-auto-sync"
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $mine = ""
+  if ($script:CallerExpectedCommit) { $mine = $script:CallerExpectedCommit.Trim().ToLowerInvariant() }
+  $prev = Read-RickPostLandLock
+  if ($prev) {
+    $prevPid = 0
+    try { $prevPid = [int]$prev.pid } catch { $prevPid = 0 }
+    $prevCommit = ([string]$prev.commit).Trim().ToLowerInvariant()
+    $cmd = ""
+    if ($prevPid -and ($prevPid -ne $PID)) {
+      try {
+        $w = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $prevPid) -ErrorAction SilentlyContinue
+        if ($w) { $cmd = [string]$w.CommandLine }
+      } catch { }
+    }
+    $isPostLand = $cmd -match 'rick-post-approve-auto-sync\.ps1|rick-discord-live-activate\.ps1'
+    if ($prevPid -and ($prevPid -ne $PID) -and $mine -and $prevCommit -and ($prevCommit -ne $mine) -and $isPostLand) {
+      $killPrev = $ErrorActionPreference
+      $ErrorActionPreference = "Continue"
+      & taskkill.exe /PID $prevPid /T /F 2>$null | Out-Null
+      $ErrorActionPreference = $killPrev
+      Write-Output ("POST_LAND_STALE_CANCELLED pid=" + $prevPid + " commit=" + $prevCommit)
+    }
+  }
+  $obj = [ordered]@{
+    pid = $PID
+    commit = $mine
+    pr = [string]$PrNumber
+    started = (Get-Date).ToUniversalTime().ToString("o")
+  }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText((Get-RickPostLandLockPath), (($obj | ConvertTo-Json -Compress) + "`n"), $utf8)
+  Write-Output ("POST_LAND_LOCK_HELD pid=" + $PID + " commit=" + $(if ($mine) { $mine } else { "none" }))
+}
+
+function Invoke-RickVaultLandAfterSync {
+  Exit-RickPostLandIfSuperseded
+  $journal = $null
+  foreach ($c in @(
+    (Join-Path $PSScriptRoot "rick-vault-journal.ps1"),
+    (Join-Path $HermesHome "scripts\rick-vault-journal.ps1"),
+    (Join-Path $DesktopRoot "scripts\rick-vault-journal.ps1")
+  )) {
+    if (Test-Path -LiteralPath $c) { $journal = $c; break }
+  }
+  if (-not $journal) {
+    Write-Output "VAULT_LAND_AFTER_SYNC=SKIP_TOOL_MISSING"
+    return
+  }
+  $sha = ""
+  if ($ExpectedCommit -and ($ExpectedCommit -match '^[0-9a-f]{40}$')) { $sha = $ExpectedCommit.Substring(0, 8) }
+  $summary = if ($PrNumber -and $sha) { "PR $PrNumber landed on $sha" } elseif ($sha) { "landed on $sha" } else { "landed" }
+  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $journal -Kind land -Summary $summary
+  if ($LASTEXITCODE -ne 0) {
+    Write-Output ("VAULT_LAND_AFTER_SYNC=FAIL exit=" + $LASTEXITCODE)
+    return
+  }
+  $script:VaultLandWritten = $true
+  Write-Output "VAULT_LAND_AFTER_SYNC=YES"
+}
+
+if ($env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
+  Invoke-RickVaultLandAfterSync
+  exit 0
+}
+Claim-RickPostLandRun
+if ($env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
+
 function Fail([string]$Reason) {
+  Exit-RickPostLandIfSuperseded
   Write-Output ("POST_APPROVE_AUTO_SYNC=FAIL")
   Write-Output ("POST_APPROVE_AUTO_SYNC_FAIL=" + $Reason)
   Write-Output "LIVE_A_G_RUN_AUTHORIZED=NO"
@@ -163,7 +269,11 @@ function Post-RickAutoSyncDiscordReport {
   $content = $lines -join "`n"
   $kind = if ($Pass) { "landed" } else { "failed" }
   if (Get-Command Add-RickStatusEvent -ErrorAction SilentlyContinue) {
-    Add-RickStatusEvent -HermesHome $HermesHome -Kind $kind -Detail $why -PrNumber $PrNumber -GateId $GateId -Commit $commit -DiscordState $state
+    if ($Pass -and $script:VaultLandWritten) {
+      Add-RickStatusEvent -HermesHome $HermesHome -Kind $kind -Detail $why -PrNumber $PrNumber -GateId $GateId -Commit $commit -DiscordState $state -SkipVault
+    } else {
+      Add-RickStatusEvent -HermesHome $HermesHome -Kind $kind -Detail $why -PrNumber $PrNumber -GateId $GateId -Commit $commit -DiscordState $state
+    }
   }
   $token = Get-RickDiscordBotToken
   if (-not $token -and -not (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue)) {
@@ -199,6 +309,19 @@ Write-Output "==> STEP1 canonical sync (includes gate runtime reconcile)"
 if ($LASTEXITCODE -ne 0) { Fail ("CANONICAL_SYNC_FAILED exit=" + $LASTEXITCODE) }
 Write-Output "CANONICAL_SYNC=PASS"
 Resolve-RickActivationCommit
+$callerNorm = ""
+if ($script:CallerExpectedCommit) { $callerNorm = $script:CallerExpectedCommit.Trim().ToLowerInvariant() }
+$installedNorm = ""
+if ($ExpectedCommit) { $installedNorm = $ExpectedCommit.Trim().ToLowerInvariant() }
+if ($callerNorm -and $installedNorm -and ($callerNorm -ne $installedNorm)) {
+  Write-Output "POST_APPROVE_AUTO_SYNC=CANCELLED_STALE"
+  Write-Output ("POST_LAND_SUPERSEDED=YES reason=INSTALLED_MOVED caller=" + $callerNorm + " installed=" + $installedNorm)
+  exit 0
+}
+$statusNow = Join-Path $HermesHome "scripts\rick-discord-status-report.ps1"
+if (Test-Path -LiteralPath $statusNow) { . $statusNow }
+Invoke-RickVaultLandAfterSync
+Exit-RickPostLandIfSuperseded
 
 $Reconcile = Join-Path $DesktopRoot "scripts\rick-discord-human-gate-runtime-reconcile.ps1"
 if (Test-Path -LiteralPath $Reconcile) {
@@ -237,6 +360,7 @@ if (-not $skipActivateEnv) {
   if (-not $Activate) {
     Fail "DISCORD_LIVE_ACTIVATE_TOOL_MISSING"
   }
+  Exit-RickPostLandIfSuperseded
   Write-Output ("DISCORD_LIVE_ACTIVATE_TOOL=" + $Activate)
   # Capture stdout/stderr to files — gateway-launched wakes previously lost activate
   # output, leaving only "DISCORD_LIVE_ACTIVATE_FAILED exit=2" with empty detail.
@@ -282,10 +406,29 @@ if (-not $skipActivateEnv) {
   }
   Write-Output ("DISCORD_LIVE_ACTIVATE_EXIT=" + $actEc)
   if ($actEc -ne 0) {
-    $detail = $combined
-    if ($detail.Length -gt 800) { $detail = $detail.Substring($detail.Length - 800) }
-    if (-not $detail) { $detail = "(no stdout/stderr captured)" }
-    Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $actEc + " detail=" + $detail)
+    $recovered = $false
+    $earlyPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+    if (Test-Path -LiteralPath $earlyPath) {
+      try {
+        $earlyRaw = [System.IO.File]::ReadAllText($earlyPath)
+        if ($earlyRaw.Length -gt 0 -and [int][char]$earlyRaw[0] -eq 0xFEFF) { $earlyRaw = $earlyRaw.Substring(1) }
+        $early = $earlyRaw | ConvertFrom-Json
+        $earlyState = [string]$early.activationState
+        $earlyVer = ([string]$early.verifiedCommit).Trim().ToLowerInvariant()
+        $want = ([string]$ExpectedCommit).Trim().ToLowerInvariant()
+        if ($earlyState -eq "ACTIVE_VERIFIED_CURRENT" -and $want -and ($earlyVer -eq $want)) {
+          $recovered = $true
+        }
+      } catch { }
+    }
+    if ($recovered) {
+      Write-Output "POST_LAND_ACTIVATE_RECOVERED=YES"
+    } else {
+      $detail = $combined
+      if ($detail.Length -gt 800) { $detail = $detail.Substring($detail.Length - 800) }
+      if (-not $detail) { $detail = "(no stdout/stderr captured)" }
+      Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $actEc + " detail=" + $detail)
+    }
   }
   $IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
   if (-not (Test-Path -LiteralPath $IdentityPath)) {
