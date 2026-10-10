@@ -32,6 +32,7 @@ import { buildHomeBusinessSummary } from "./reporting-engine.js";
 import { buildHomeOpportunitySummary } from "./opportunity-engine.js";
 import { multiAgentStatusSummary, listPermanentAgents } from "./multi-agent.js";
 import { buildHomeGlance } from "./home-glance.js";
+import { readWorkerStatus, renderWorkerStatusHtml } from "./worker-status.js";
 
 function badge(status, kind = "neutral") {
   const cls =
@@ -428,7 +429,10 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     ? glance.landed.map((row) => `<li>${escapeHtml(row.id)} · ${escapeHtml(row.text)}</li>`).join("")
     : `<li>No landed gate in the store.</li>`;
 
+  const workerHtml = renderWorkerStatusHtml(readWorkerStatus());
+
   return `<div class="home-modern home-exact-ref home-dense">
+  ${workerHtml}
   <section class="dash-card" data-home-glance="1">
     <h2>At a glance</h2>
     <p><strong>${escapeHtml(glance.doing)}</strong> ${escapeHtml(glance.why)}</p>

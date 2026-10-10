@@ -10,6 +10,7 @@ import {
   formatLiveChatFacts,
   scrubNonPendingGateCitations,
 } from "./chat-live-context.js";
+import { answerWorkingOn, readWorkerStatus } from "./worker-status.js";
 import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { newId } from "./security.js";
 import { classifySensitivity } from "./task-command.js";
@@ -505,6 +506,9 @@ export function tryLocalReportAnswer(text) {
 
   const lands = answerLandsAndWaiting(text, buildLiveChatFacts());
   if (lands) return lands;
+
+  const working = answerWorkingOn(text, readWorkerStatus());
+  if (working) return working;
 
   if (/prepare\s+(the\s+)?next\s+step/i.test(t) || /prepare next step/i.test(t)) {
     if (CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION) {
