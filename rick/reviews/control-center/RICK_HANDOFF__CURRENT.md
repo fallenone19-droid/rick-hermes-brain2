@@ -5,7 +5,8 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T01:25:00Z
 CURRENT_STAGE=CC_LANDS_TODAY_WAITING
 BRANCH=cursor/cc-lands-today-693d
-PR=pending
+PR=469
+URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/469
 HEAD=branch tip containing this handoff
 BASE=main
 BASE_SHA=75a8cb68b629592fd63adc68f20b2ffde6621ba9
@@ -26,4 +27,4 @@ Poll every 1 minute, vault journal, Health Fix, and chat that can act stay ungat
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals.
+Publish one Discord gate for PR 469, then Approve it in #ricks-approvals. Poll, vault journal, Health Fix, and chat that can act wait until this lands.
