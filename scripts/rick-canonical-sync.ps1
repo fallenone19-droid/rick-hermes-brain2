@@ -288,6 +288,9 @@ $archivePaths = @(
   "scripts/rick-discord-daily-summary.ps1",
   "scripts/rick-discord-status-report.ps1",
   "scripts/rick-vault-journal.ps1",
+  "scripts/set-cursor-key.ps1",
+  "scripts/rick-land-cursor-loop.mts",
+  "scripts/rick-land-cursor-loop-smoke.mts",
   "scripts/rick-autonomous-controller-cli.ts",
   "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"
 )

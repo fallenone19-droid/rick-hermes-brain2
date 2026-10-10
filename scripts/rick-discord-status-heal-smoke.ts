@@ -162,6 +162,29 @@ function main(): void {
   assert.equal(fs.existsSync(path.join(dayHome, "rick-discord-status/LAST_DAILY.json")), false);
   console.log("PASS daily summary lists landed and failed without posting");
 
+  const divergeHome = fs.mkdtempSync(path.join(WIN_TMP, "rick-heal-diverge-"));
+  const fileSha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+  const originSha = "cccccccccccccccccccccccccccccccccccccccc";
+  fs.writeFileSync(path.join(divergeHome, "RICK_INSTALLED_COMMIT.txt"), fileSha, "utf8");
+  writeJson(path.join(divergeHome, "DISCORD_RICK_IDENTITY.json"), {
+    kind: "discord_rick_identity",
+    activationState: "INSTALLED_PENDING_VERIFICATION",
+    installedCommit: originSha,
+    verifiedCommit: null,
+  });
+  const divergeOut = ps(heal, [
+    "-HermesHome",
+    divergeHome,
+    "-DryRun",
+    "-OriginMainSha",
+    originSha,
+  ]);
+  assert.match(divergeOut, /INSTALLED_COMMIT_RESTAMPED=WOULD/);
+  assert.match(divergeOut, /SELF_HEAL=WOULD_ACTIVATE/);
+  assert.match(divergeOut, new RegExp("ACTIVATION_COMMIT=" + originSha));
+  assert.equal(fs.readFileSync(path.join(divergeHome, "RICK_INSTALLED_COMMIT.txt"), "utf8").trim(), fileSha);
+  console.log("PASS diverged stamp would restamp when origin/main matches identity");
+
   console.log("RICK_DISCORD_STATUS_HEAL_SMOKE=PASS");
 }
 
