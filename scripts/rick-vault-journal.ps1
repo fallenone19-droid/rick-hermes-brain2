@@ -135,16 +135,75 @@ function Convert-RickVaultFailureLine {
   return $one
 }
 
+function Get-RickLandKey {
+  param([string]$Text)
+  if ($Text -match 'PR\s+(\d+)\s+landed\s+on\s+([0-9a-fA-F]{7,40})') {
+    $sha = $Matches[2].ToLowerInvariant()
+    if ($sha.Length -gt 8) { $sha = $sha.Substring(0, 8) }
+    return ("pr=" + $Matches[1] + " sha=" + $sha)
+  }
+  return ""
+}
+
+function Repair-RickVaultLandJournal {
+  param([string]$Rel)
+  $root = Resolve-RickVaultPath -Explicit $VaultPath
+  $path = Join-Path $root ($Rel -replace '/', '\')
+  if (-not (Test-Path -LiteralPath $path)) { return }
+  $existing = [System.IO.File]::ReadAllText($path)
+  $seen = @{}
+  $kept = New-Object System.Collections.Generic.List[string]
+  $removed = 0
+  foreach ($rawLine in ($existing -split "`n")) {
+    $line = $rawLine.TrimEnd("`r")
+    $key = ""
+    if ($line -match '^\s*-\s+(.*)$') { $key = Get-RickLandKey $Matches[1] }
+    if ($key -and $seen.ContainsKey($key)) {
+      $removed++
+      continue
+    }
+    if ($key) { $seen[$key] = $true }
+    $kept.Add($line)
+  }
+  if ($removed -lt 1) { return }
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($path, (($kept -join "`r`n").TrimEnd() + "`r`n"), $utf8)
+  Write-Output ("VAULT_LAND_DEDUPE=" + $Rel + " removed=" + $removed)
+}
+
+function Test-RickLandKeyPresent {
+  param([string]$Rel, [string]$Key)
+  if (-not $Key) { return $false }
+  $root = Resolve-RickVaultPath -Explicit $VaultPath
+  $path = Join-Path $root ($Rel -replace '/', '\')
+  if (-not (Test-Path -LiteralPath $path)) { return $false }
+  $existing = [System.IO.File]::ReadAllText($path)
+  foreach ($rawLine in ($existing -split "`n")) {
+    $line = $rawLine.TrimEnd("`r")
+    if ($line -match '^\s*-\s+(.*)$') {
+      if ((Get-RickLandKey $Matches[1]) -eq $Key) { return $true }
+    }
+  }
+  return $false
+}
+
 if (-not $Summary) { $Summary = $Kind }
 $stamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 $line = $stamp + " " + $Kind + ": " + ($Summary -replace '[\r\n]+', ' ')
 
 switch ($Kind) {
   "land" {
+    Repair-RickVaultLandJournal -Rel "09 History/Lands.md"
+    Repair-RickVaultLandJournal -Rel "02 Current State/Current State.md"
     Update-RickVaultCurrentState -Block ("Updated: " + $stamp + "`r`nLast land: " + $Summary)
     Update-RickVaultNextSection -Lines (Get-RickLiveNextLines)
-    Add-RickVaultJournalLine -Rel "02 Current State/Current State.md" -Heading "Current State" -Line $line
-    Add-RickVaultJournalLine -Rel "09 History/Lands.md" -Heading "Lands" -Line $line
+    $landKey = Get-RickLandKey $line
+    if (Test-RickLandKeyPresent -Rel "09 History/Lands.md" -Key $landKey) {
+      Write-Output "VAULT_LAND_DEDUPED=YES"
+    } else {
+      Add-RickVaultJournalLine -Rel "02 Current State/Current State.md" -Heading "Current State" -Line $line
+      Add-RickVaultJournalLine -Rel "09 History/Lands.md" -Heading "Lands" -Line $line
+    }
   }
   "failure" {
     $plain = Convert-RickVaultFailureLine -Summary $Summary

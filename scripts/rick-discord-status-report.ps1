@@ -61,6 +61,24 @@ function Add-RickStatusEvent {
     }
     if (Test-Path -LiteralPath $journal) {
       & $journal -Kind $vaultKind -Summary $Detail
+      if ($vaultKind -ne "land" -and $PrNumber -and ($commitNorm -match '^[0-9a-f]{40}$')) {
+        $idPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
+        $verified = ""
+        $idState = ""
+        if (Test-Path -LiteralPath $idPath) {
+          try {
+            $idRaw = [System.IO.File]::ReadAllText($idPath)
+            if ($idRaw.Length -gt 0 -and [int][char]$idRaw[0] -eq 0xFEFF) { $idRaw = $idRaw.Substring(1) }
+            $id = $idRaw | ConvertFrom-Json
+            $idState = [string]$id.activationState
+            $verified = ([string]$id.verifiedCommit).Trim().ToLowerInvariant()
+          } catch { }
+        }
+        if ($idState -eq "ACTIVE_VERIFIED_CURRENT" -and $verified -eq $commitNorm) {
+          $short = $commitNorm.Substring(0, 8)
+          & $journal -Kind land -Summary ("PR " + $PrNumber + " landed on " + $short)
+        }
+      }
     } else {
       Write-Output "VAULT_JOURNAL=SKIP_TOOL_MISSING"
     }
