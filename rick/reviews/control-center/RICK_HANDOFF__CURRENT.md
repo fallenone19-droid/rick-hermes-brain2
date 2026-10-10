@@ -5,8 +5,9 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T13:40:00Z
 CURRENT_STAGE=HEALTH_FIX
 BRANCH=cursor/health-fix-next-693d
-PR=pending
-HEAD=branch tip containing this handoff
+PR=473
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/473
+HEAD=docs commit on cursor/health-fix-next-693d that records PR 473
 BASE=main
 BASE_SHA=0df5cdc095c0929252dc6ca6df09326a07bfe5ab
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
