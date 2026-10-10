@@ -230,7 +230,45 @@ foreach ($rf in $runtimeFiles) {
   $gid = [string]$runtimeGate.gate_id
   $rst = [string]$runtimeGate.status
   $isOpen = ($rst -eq "PENDING" -or $rst -eq "APPROVED")
+  $raceStale = ($rst -eq "STALE" -and (
+      [string]$runtimeGate.stale_reason -eq "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN" -or
+      [string]$runtimeGate.stale_reason -eq "MERGED_REQUIRES_RECONCILIATION"
+    ))
   if ($isOpen) { $openBefore++ }
+
+  # A poll that staled an in-flight merge must become CONSUMED once that head is on main.
+  if ($raceStale) {
+    $boundHead = [string]$runtimeGate.bound_head
+    $originMainSha = $null
+    if ($CanonicalLinuxRepo) {
+      $originMainSha = Test-WslBoundHeadOnOriginMain -Repo $CanonicalLinuxRepo -BoundHead $boundHead -WslDistro $Distro
+    }
+    if (-not $originMainSha -and $PSScriptRoot) {
+      $repoGuessRace = Split-Path -Parent $PSScriptRoot
+      $originMainSha = Test-LocalBoundHeadOnOriginMain -Repo $repoGuessRace -BoundHead $boundHead
+    }
+    if ($originMainSha) {
+      $runtimeGate.status = "CONSUMED"
+      if (-not $runtimeGate.consumed_at) {
+        $runtimeGate.consumed_at = (Get-Date).ToUniversalTime().ToString("o")
+      }
+      if (-not $runtimeGate.execution_receipt_id) {
+        $runtimeGate.execution_receipt_id = ("exr_reconcile_head_on_main_" + $gid.Substring(0, [Math]::Min(12, $gid.Length)))
+      }
+      $runtimeGate.stale_reason = $null
+      $runtimeGate.stale_at = $null
+      $raceJson = ($runtimeGate | ConvertTo-Json -Depth 12)
+      Write-AtomicJsonFile -DestPath $rf.FullName -JsonText $raceJson
+      $raceArch = Join-Path $ArchiveStore ($gid + ".json")
+      Write-AtomicJsonFile -DestPath $raceArch -JsonText $raceJson
+      $reconciled++
+      $archived++
+      Write-Host ("RECONCILE_POLL_MERGE_RACE gate_id=" + $gid + " bound_head=" + $boundHead + " origin_main=" + $originMainSha)
+    } else {
+      Write-Host ("RECONCILE_POLL_MERGE_RACE_LEFT_STALE gate_id=" + $gid)
+    }
+    continue
+  }
 
   # Already terminal in runtime → archive only (no rewrite unless source fresher).
   if (-not $isOpen) {

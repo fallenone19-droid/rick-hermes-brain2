@@ -2,14 +2,14 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T13:10:00Z
-CURRENT_STAGE=VAULT_JOURNAL
-BRANCH=cursor/vault-journal-693d
-PR=471
-URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/471
+UPDATED_AT=2026-10-10T13:25:00Z
+CURRENT_STAGE=POLL_MERGE_RACE
+BRANCH=cursor/poll-merge-race-693d
+PR=472
+URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/472
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=6517a4728418a2598a14948f6f9b311971c17832
+BASE_SHA=7e58786fadfbd35971183ef163726bc0b5cd4105
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -17,17 +17,17 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 470 landed. Gate `dhg_bf77af64a5064e67` is CONSUMED. Main is `6517a472`. RickGatesRefPoll is every 1 minute. Discord is ACTIVE_VERIFIED_CURRENT.
+PR 471 merged as `7e58786f`, but the 1-minute poll marked `dhg_11b242fceb9a1c0d` STALE (`GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN`) while that merge was in flight. The PC merge report was `MERGED_REQUIRES_RECONCILIATION`, so post-land sync did not run.
 
-The live Hermes status report does not call the vault journal, so lands do not update `02 Current State`. This branch puts `rick-vault-journal.ps1` on the canonical sync allowlist and the Hermes poll pack, and sync refreshes that pack from the repo source even when an older copy is already installed. A land then updates the block between `<!-- RICK_AUTO_START -->` and `<!-- RICK_AUTO_END -->` and appends `09 History/Lands.md`. The journal creates and updates notes only.
+This branch does not stale a gate that is APPROVED or still merging. When that gate's bound head is the merged PR tip on origin/main, the poll and the runtime reconcile mark it CONSUMED and queue the normal post-land sync. A race-STALE gate with the same proof is repaired the same way.
 
-A temp-vault proof returned `VAULT_CURRENT_STATE_UPDATED=YES`, `VAULT_NOTE_CREATED=09 History/Lands.md`, `VAULT_DELETE=NO`, and left text outside the markers in place. The live vault was not edited by hand.
+On this PC, before this gate: sync is `7e58786f`, Discord is ACTIVE_VERIFIED_CURRENT, `dhg_11b242fceb9a1c0d` is CONSUMED, and the vault journal wrote Current State plus `09 History/Lands.md` for PR 471.
 
-Health Fix, chat that can act, nav trim, roadmap view, and `.bak` cleanup stay ungated until this lands.
+Health Fix, chat that can act, and Rick launching Cursor jobs stay ungated until this lands.
 
 # Superseded
 
-PR 470 / `dhg_bf77af64a5064e67` — LANDED, CONSUMED, REUSE_FORBIDDEN.
+PR 471 / `dhg_11b242fceb9a1c0d` — merged on main, race-STALE until runtime reconcile, REUSE_FORBIDDEN as a merge gate.
 
 # Next Exact Action
 

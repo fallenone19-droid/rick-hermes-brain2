@@ -1,7 +1,7 @@
 /**
  * Git-ref transport for Discord human gates: refs/rick-gates/<gate_id>
  * Cloud mints → hash-object + update-ref (+ optional push).
- * PC polls ~5 min → fetch, bind+sha256 verify, ingress + Hermes runtime.
+ * PC polls every minute → fetch, bind+sha256 verify, ingress + Hermes runtime.
  *
  * HOURLY_UNATTENDED_POLLING=OFF. Notification/dispatch only — never merge.
  */
@@ -11,12 +11,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { isPollMergeRaceStale } from "./gate-currency";
+import { enqueuePostApproveAutoSyncSync } from "./post-approve-auto-sync";
 import { DISCORD_HUMAN_GATE_SCHEMA, type DiscordHumanGate } from "./types";
 import { ingressExactGateBytes } from "./gate-ingress";
 
 export const RICK_GATES_REF_PREFIX = "refs/rick-gates/";
 export const RICK_GATES_BUNDLE_KIND = "rick.discord_human_gate_ref_v1" as const;
-export const RICK_GATES_POLL_INTERVAL_MINUTES = 5;
+export const RICK_GATES_POLL_INTERVAL_MINUTES = 1;
 
 export type GateRefBundle = {
   schemaVersion: 1;
@@ -61,6 +63,8 @@ export type PollRickGatesResult = {
   materialized: string[];
   skipped: string[];
   superseded: string[];
+  /** APPROVED/race-STALE gates consumed because bound_head is on origin/main. */
+  reconciled: string[];
   /** PENDING PR_MERGE gates in Hermes with no discord_message_id (retry dispatch). */
   pendingUndispatched: string[];
   /** Union of newly materialized + pendingUndispatched — drives AUTO_DISPATCH_NEEDED. */
@@ -600,6 +604,7 @@ export function markGateSupersededOnDisk(opts: {
     }
     if (!base?.gate_id) continue;
     if (base.status === "CONSUMED") continue;
+    if (base.status === "APPROVED") continue;
     if (base.status === "STALE" && base.stale_reason === opts.reason) {
       wrote++;
       continue;
@@ -615,6 +620,75 @@ export function markGateSupersededOnDisk(opts: {
     wrote++;
   }
   return wrote;
+}
+
+function hermesGatePath(hermesHome: string | null | undefined, gateId: string): string | null {
+  if (!hermesHome) return null;
+  return path.join(hermesHome, "rick-discord-human-gates", `${gateId}.json`);
+}
+
+export function readHermesRuntimeGate(
+  hermesHome: string | null | undefined,
+  gateId: string,
+): DiscordHumanGate | null {
+  const p = hermesGatePath(hermesHome, gateId);
+  if (!p || !fs.existsSync(p)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")) as DiscordHumanGate;
+  } catch {
+    return null;
+  }
+}
+
+/** APPROVED, or race-STALE, whose bound head already landed → CONSUMED. Never STALE. */
+export function reconcileLandedGateOnDisk(opts: {
+  gateId: string;
+  gate?: DiscordHumanGate | null;
+  hermesHome?: string | null;
+}): DiscordHumanGate | null {
+  const dirs: string[] = [];
+  if (process.env.RICK_DISCORD_HUMAN_GATE_DIR) {
+    dirs.push(path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR));
+  }
+  const hermes =
+    opts.hermesHome ||
+    process.env.HERMES_HOME ||
+    (process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "hermes")
+      : null);
+  if (hermes) dirs.push(path.join(hermes, "rick-discord-human-gates"));
+  dirs.push(path.join(process.cwd(), ".hermes", "development", "discord-human-gates"));
+  let written: DiscordHumanGate | null = null;
+  const now = new Date().toISOString();
+  for (const dir of [...new Set(dirs)]) {
+    const p = path.join(dir, `${opts.gateId}.json`);
+    let base: DiscordHumanGate | null = null;
+    try {
+      if (fs.existsSync(p)) {
+        base = JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")) as DiscordHumanGate;
+      }
+    } catch {
+      continue;
+    }
+    if (!base?.gate_id) continue;
+    if (base.status !== "APPROVED" && !isPollMergeRaceStale(base)) continue;
+    const receiptId = `exr_${createHash("sha256")
+      .update(`${base.gate_id}|${base.bound_head}|reconcile-landed`)
+      .digest("hex")
+      .slice(0, 24)}`;
+    const consumed: DiscordHumanGate = {
+      ...base,
+      status: "CONSUMED",
+      consumed_at: base.consumed_at || now,
+      execution_receipt_id: base.execution_receipt_id || receiptId,
+      stale_at: null,
+      stale_reason: null,
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(p, `${JSON.stringify(consumed, null, 2)}\n`, "utf8");
+    written = consumed;
+  }
+  return written;
 }
 
 function loadGateFromRef(
@@ -640,6 +714,7 @@ export function pollRickGatesRefs(opts: {
   assessCurrency?: (gate: DiscordHumanGate) => {
     ok: boolean;
     supersede?: boolean;
+    reconcileConsumed?: boolean;
     reason?: string;
     detail?: string;
   };
@@ -655,6 +730,7 @@ export function pollRickGatesRefs(opts: {
       materialized: [],
       skipped: [],
       superseded: [],
+      reconciled: [],
       pendingUndispatched: [],
       dispatchNeeded: [],
       failed: [],
@@ -672,6 +748,7 @@ export function pollRickGatesRefs(opts: {
   const materialized: string[] = [];
   const skipped: string[] = [];
   const superseded: string[] = [];
+  const reconciled: string[] = [];
   const failed: Array<{ gateId: string; reason: string }> = [];
   const maxNew = opts.maxNew ?? 20;
   let pulled = 0;
@@ -723,9 +800,37 @@ export function pollRickGatesRefs(opts: {
     }
 
     if (gate.gate_type === "PR_MERGE") {
+      const localGate = readHermesRuntimeGate(hermes, r.gateId);
+      const currencyGate =
+        localGate &&
+        (localGate.status === "APPROVED" || isPollMergeRaceStale(localGate))
+          ? localGate
+          : gate;
       const cur = opts.assessCurrency
-        ? opts.assessCurrency(gate)
-        : assessPrMergeGateCurrency({ gate, repoDir });
+        ? opts.assessCurrency(currencyGate)
+        : assessPrMergeGateCurrency({ gate: currencyGate, repoDir });
+      if (!cur.ok && cur.reconcileConsumed) {
+        const consumed = reconcileLandedGateOnDisk({
+          gateId: r.gateId,
+          gate: currencyGate,
+          hermesHome: hermes,
+        });
+        if (consumed) {
+          enqueuePostApproveAutoSyncSync({
+            gate_id: consumed.gate_id,
+            pr_number: consumed.pr_number,
+            merge_commit: null,
+            bound_head: consumed.bound_head,
+            execution_receipt_id: consumed.execution_receipt_id,
+          });
+          reconciled.push(r.gateId);
+        }
+        continue;
+      }
+      if (!cur.ok && cur.supersede && currencyGate.status === "APPROVED") {
+        skipped.push(r.gateId);
+        continue;
+      }
       if (!cur.ok && cur.supersede) {
         const reason = cur.reason || "GATE_SUPERSEDED_STALE_BIND";
         markGateSupersededOnDisk({
@@ -811,6 +916,7 @@ export function pollRickGatesRefs(opts: {
     materialized,
     skipped,
     superseded,
+    reconciled,
     pendingUndispatched,
     dispatchNeeded,
     failed,

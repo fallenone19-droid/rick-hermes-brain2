@@ -531,6 +531,29 @@ export async function selectNextGateForAutoDispatch(opts: {
       const cur = opts.assessCurrency
         ? opts.assessCurrency(c.gate)
         : assessPrMergeGateCurrency({ gate: c.gate, repoDir });
+      if (!cur.ok && cur.reconcileConsumed) {
+        const { reconcileLandedGateOnDisk } = await import("./gate-ref-transport");
+        const consumed = reconcileLandedGateOnDisk({
+          gateId: c.gate.gate_id,
+          gate: c.gate,
+        });
+        if (consumed) {
+          const { enqueuePostApproveAutoSync } = await import(
+            "./post-approve-auto-sync"
+          );
+          await enqueuePostApproveAutoSync({
+            gate_id: consumed.gate_id,
+            pr_number: consumed.pr_number,
+            merge_commit: null,
+            bound_head: consumed.bound_head,
+            execution_receipt_id: consumed.execution_receipt_id,
+          });
+        }
+        continue;
+      }
+      if (!cur.ok && cur.supersede && c.gate.status === "APPROVED") {
+        continue;
+      }
       if (!cur.ok && cur.supersede) {
         const reason = cur.reason || "GATE_SUPERSEDED_STALE_BIND";
         markGateSupersededOnDisk({
