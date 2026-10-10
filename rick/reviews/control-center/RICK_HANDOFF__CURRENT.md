@@ -5,8 +5,9 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T13:55:00Z
 CURRENT_STAGE=VAULT_LAND_JOURNAL
 BRANCH=cursor/post-land-journal-693d
-PR=pending
-HEAD=branch tip containing this handoff
+PR=474
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/474
+HEAD=docs commit on cursor/post-land-journal-693d that records PR 474
 BASE=main
 BASE_SHA=204229743d2c2c7e23f77ff27f72e2de9e44fa45
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
