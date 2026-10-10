@@ -5,7 +5,9 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T15:40:00Z
 CURRENT_STAGE=LAND_CURSOR_LOOP
 BRANCH=cursor/land-cursor-loop-693d
-PR=PENDING
+PR=478
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/478
+HEAD=3067abe35434bab8eeb06cdf4dcc75a0b7605842
 BASE=main
 BASE_SHA=656037aa3aec34c5b3c05a8c09b33e30d474fea4
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -33,4 +35,4 @@ Create the key at https://cursor.com/dashboard → API Keys. On Billing, set a h
 
 # Next Exact Action
 
-Open the PR, freeze it, and publish one Discord gate. Michael approves that gate in #ricks-approvals.
+Approve the gate for PR 478 in #ricks-approvals after it is published. Do not merge from chat.
