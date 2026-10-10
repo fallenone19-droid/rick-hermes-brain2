@@ -5,6 +5,7 @@
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { formatVaultSessionPrompt } from "./vault-session-context.js";
 import {
+  answerLandsAndWaiting,
   buildLiveChatFacts,
   formatLiveChatFacts,
   scrubNonPendingGateCitations,
@@ -498,6 +499,9 @@ function fmtMoney(v) {
 export function tryLocalReportAnswer(text) {
   const t = String(text || "").trim().toLowerCase();
   if (!t) return null;
+
+  const lands = answerLandsAndWaiting(text, buildLiveChatFacts());
+  if (lands) return lands;
 
   if (/prepare\s+(the\s+)?next\s+step/i.test(t) || /prepare next step/i.test(t)) {
     if (CHAT_CAN_EXECUTE_SENSITIVE_EXTERNAL_ACTION) {
