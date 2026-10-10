@@ -2,13 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T00:15:00Z
-CURRENT_STAGE=CC_CHAT_SEND_CLEAR
-BRANCH=cursor/cc-chat-send-clear-693d
-PR=pending
+UPDATED_AT=2026-10-10T00:32:00Z
+CURRENT_STAGE=CC_APPROVALS_PENDING_ONLY
+BRANCH=cursor/cc-approvals-pending-693d
+PR=467
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=ac4aabbc9fdb2b47f156e7a745d81d39164102f1
+BASE_SHA=f526e66a83806aedc664cb17e1ca3f76df684239
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -16,12 +16,10 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 465 landed (`ac4aabbc`). The live Command Center restarted onto that commit (`codeMatchesSynced=true`). The first Send worked. The next Send failed because a COMPLETED reply does not include `threadId`, so the client refused to remove the stored active identity and then suppressed every later send.
+PR 466 landed (`f526e66a`). The chat sidebar "Approvals needed" listed STALE and CONSUMED gates plus a controller card. The controller card was not a current decision: phase `WAITING_HUMAN` from 2026-09-17, reason `STAGE_605_TI_B_PASS_TI_C_DECISION_REQUIRED`, no active run and no pull request. That flag is cleared (`phase=IDLE`, interruption empty).
 
-This branch clears a COMPLETED/FAILED identity even when the reply omits `threadId`, overwrites a finished identity, and does not suppress the composer when storage throws. The chat response now includes `threadId`.
-
-Click proof on http://127.0.0.1:8788/chat without refresh: `ping one`, `ping two`, `ping three` each returned HTTP 200, `state=COMPLETED`, `routeKind=llm`, input cleared, no suppressed bubble.
+This branch shows only PENDING gates Michael can Approve. An empty list says "Nothing waiting on you".
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals. Stale chat context, vault journal, Health Fix, and chat that can act stay ungated until it lands.
+Approve this branch's gate in #ricks-approvals after it is published.

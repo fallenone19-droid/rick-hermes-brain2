@@ -127,6 +127,13 @@ export function listDiscordGateAttentionItems(env = process.env) {
   return listDiscordGateRecords(env).map((row) => discordGateToAttentionItem(row.gate));
 }
 
+/** Sidebar: only PENDING gates Michael can still Approve. */
+export function listPendingMichaelGates(env = process.env) {
+  return listDiscordGateAttentionItems(env).filter(
+    (item) => item.status === "PENDING" && item.actionable === true,
+  );
+}
+
 function writeGate(file, gate) {
   const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(gate, null, 2)}\n`, "utf8");

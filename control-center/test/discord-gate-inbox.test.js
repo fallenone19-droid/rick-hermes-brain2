@@ -7,6 +7,7 @@ import {
   decideDiscordGate,
   discordGateToAttentionItem,
   listDiscordGateAttentionItems,
+  listPendingMichaelGates,
   plainEnglishGateStatus,
   VERIFIED_APPROVALS_CHANNEL_ID,
 } from "../lib/discord-gate-inbox.js";
@@ -62,6 +63,13 @@ test("pending verified gate can be approved and a stale gate cannot", () => {
   fs.writeFileSync(path.join(dir, `${stale.gate_id}.json`), JSON.stringify(stale));
 
   const items = listDiscordGateAttentionItems(env);
+  const consumed = gate({
+    gate_id: "dhg_1122334455667788",
+    status: "CONSUMED",
+  });
+  fs.writeFileSync(path.join(dir, `${consumed.gate_id}.json`), JSON.stringify(consumed));
+  const waiting = listPendingMichaelGates(env);
+  assert.deepEqual(waiting.map((i) => i.id), [pending.gate_id]);
   const pendingItem = items.find((i) => i.id === pending.gate_id);
   assert.equal(pendingItem.actionable, true);
   assert.match(pendingItem.plainEnglish, /Waiting for your Approve/);
@@ -98,6 +106,13 @@ test("pending verified gate can be approved and a stale gate cannot", () => {
   });
   assert.equal(mismatch.ok, true);
   assert.equal(mismatch.status, "DENIED");
+});
+
+test("chat sidebar lists only pending gates", () => {
+  const src = fs.readFileSync(new URL("../lib/stage-a-pages.js", import.meta.url), "utf8");
+  assert.match(src, /listPendingMichaelGates\(\)/);
+  assert.match(src, /Nothing waiting on you/);
+  assert.doesNotMatch(src, /listHumanAttentionItems\(\)\.slice\(0, 4\)/);
 });
 
 test("night shift origin-token card is stale", () => {

@@ -48,6 +48,7 @@ import {
   EMPTY_PENDING_APPROVALS_LABEL,
   BATCH_APPROVALS_APPROVE_ALL_ENABLED,
 } from "./approvals-inbox.js";
+import { listPendingMichaelGates } from "./discord-gate-inbox.js";
 import { listActivity } from "./activity.js";
 import { listProjectsForTenant } from "./c4-access.js";
 import { buildSyncRepairView, statusCardProbeMetaHtml } from "./sync-components.js";
@@ -210,7 +211,7 @@ export function chatWithRickPageHtml(opts = {}) {
     )
     .slice(0, 5);
   const projects = listProjectOverviews().projects.slice(0, 4);
-  const approvals = listHumanAttentionItems().slice(0, 4);
+  const approvals = listPendingMichaelGates();
 
   const sideTasks = recentTasks.length
     ? recentTasks
@@ -232,10 +233,10 @@ export function chatWithRickPageHtml(opts = {}) {
     ? approvals
         .map(
           (a) =>
-            `<li><a href="/approvals#${escapeHtml(a.id)}">${escapeHtml(a.what)}</a> <span class="badge warn">${escapeHtml(a.status)}</span></li>`,
+            `<li><a href="/approvals#${escapeHtml(a.id)}">${escapeHtml(a.what)}</a> <span class="badge warn">${escapeHtml(a.plainEnglish || "Waiting for your Approve.")}</span></li>`,
         )
         .join("")
-    : `<li class="empty-state">Nothing waiting</li>`;
+    : `<li class="empty-state">Nothing waiting on you</li>`;
 
   return `<div class="page-shell">
   ${flash}
