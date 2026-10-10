@@ -516,7 +516,9 @@ if (Test-Path -LiteralPath $AutoDispatch) {
   try {
     $loop = Join-Path $PSScriptRoot "rick-land-cursor-loop.mts"
     if (Test-Path -LiteralPath $loop) {
-      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-land-cursor-loop.mts" 2>&1
+      # The ledger lives in the canonical Linux tree. The script imports this
+      # repo's src, so run that file with the ledger directory as cwd.
+      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx /home/omni/rick-dev/scripts/rick-land-cursor-loop.mts" 2>&1
       foreach ($line in @($loopOut)) { Write-Output $line }
     } else {
       Write-Output "LAND_CURSOR_LOOP=SKIP_TOOL_MISSING"
