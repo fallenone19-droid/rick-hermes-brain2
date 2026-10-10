@@ -44,6 +44,7 @@ import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
 import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
+import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -787,6 +788,7 @@ function facHealthPage(req, res, flash = "") {
        ["Cursor key", loop.keyPresent],
        ["Next Cursor task", loop.nextRoadmapItem || "—"],
      ])}
+     ${renderWorkerStatusHtml(readWorkerStatus())}
      <p class="note"><a href="/runtime-sync">Runtime / Health (sync)</a> · <a href="/controller">Controller</a></p>`,
     flash,
   );
