@@ -30,7 +30,9 @@ param(
   [string]$CanonicalLinuxRepo = "/home/omni/rick-hermes-brain2",
   [switch]$SkipLiveActivate,
   [switch]$SkipWakeVerify,
-  [switch]$ResolveOnly
+  [switch]$ResolveOnly,
+  [switch]$JournalSelfTest,
+  [switch]$LockSelfTest
 )
 
 $ErrorActionPreference = "Stop"
@@ -161,12 +163,12 @@ function Invoke-RickVaultLandAfterSync {
   Write-Output "VAULT_LAND_AFTER_SYNC=YES"
 }
 
-if ($env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
+if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
   Invoke-RickVaultLandAfterSync
   exit 0
 }
 Claim-RickPostLandRun
-if ($env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
+if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
 
 function Fail([string]$Reason) {
   Exit-RickPostLandIfSuperseded

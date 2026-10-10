@@ -7,7 +7,7 @@ CURRENT_STAGE=VAULT_LAND_JOURNAL
 BRANCH=cursor/post-land-journal-693d
 PR=474
 PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/474
-HEAD=docs commit on cursor/post-land-journal-693d that records PR 474
+HEAD=tip of cursor/post-land-journal-693d that includes the journal self-test switch
 BASE=main
 BASE_SHA=204229743d2c2c7e23f77ff27f72e2de9e44fa45
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
@@ -35,4 +35,6 @@ The live check that the next land writes its own line is this PR's land, after A
 
 # Next Exact Action
 
-Open the PR, freeze, and Approve the one gate in #ricks-approvals. Chat that can act waits until this lands.
+Approve this PR's gate in #ricks-approvals. Chat that can act waits until this lands.
+
+The journal self-test is a `-JournalSelfTest` switch. A missing environment variable must not fall through into canonical sync.
