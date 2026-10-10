@@ -5,6 +5,7 @@
  *
  * Authority: notification/queue only. Does not merge, remint, or widen BOG.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
@@ -50,6 +51,48 @@ function storeDir(): string {
     "development",
     "post-approve-auto-sync",
   );
+}
+
+export function enqueuePostApproveAutoSyncSync(input: {
+  gate_id: string;
+  pr_number: number | null;
+  merge_commit: string | null;
+  bound_head: string;
+  execution_receipt_id: string | null;
+}): PostApproveAutoSyncRequest {
+  const dir = storeDir();
+  mkdirSync(dir, { recursive: true });
+  const request_id = `paas_${randomBytes(8).toString("hex")}`;
+  const req: PostApproveAutoSyncRequest = {
+    schemaVersion: 1,
+    kind: POST_APPROVE_AUTO_SYNC_SCHEMA,
+    request_id,
+    gate_id: input.gate_id,
+    pr_number: input.pr_number,
+    merge_commit: input.merge_commit,
+    bound_head: input.bound_head,
+    execution_receipt_id: input.execution_receipt_id,
+    status: "QUEUED",
+    created_at: new Date().toISOString(),
+    walls: {
+      businessOperationsGate: "CLOSED",
+      liveAuthorityDecisionD: "NOT_AUTHORIZED",
+      authorityExpansion: "NO",
+      hourlyUnattendedPolling: "OFF",
+      michaelPostLandBlockRequired: "NO",
+    },
+  };
+  writeFileSync(
+    path.join(dir, `${request_id}.json`),
+    `${JSON.stringify(req, null, 2)}\n`,
+    "utf8",
+  );
+  writeFileSync(
+    path.join(dir, "LATEST_QUEUED.json"),
+    `${JSON.stringify(req, null, 2)}\n`,
+    "utf8",
+  );
+  return req;
 }
 
 export async function enqueuePostApproveAutoSync(input: {

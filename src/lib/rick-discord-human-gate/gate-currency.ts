@@ -18,15 +18,21 @@ export const GATE_SUPERSEDED_HEAD_NOT_PR_TIP =
 export const GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN =
   "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN" as const;
 
+export const APPROVED_HEAD_ON_ORIGIN_MAIN = "APPROVED_HEAD_ON_ORIGIN_MAIN" as const;
+export const APPROVED_MERGE_IN_FLIGHT = "APPROVED_MERGE_IN_FLIGHT" as const;
+
 export type GateCurrencyFailReason =
   | typeof GATE_SUPERSEDED_PR_MERGED
   | typeof GATE_SUPERSEDED_PR_CLOSED
   | typeof GATE_SUPERSEDED_HEAD_NOT_PR_TIP
   | typeof GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN
+  | typeof APPROVED_HEAD_ON_ORIGIN_MAIN
+  | typeof APPROVED_MERGE_IN_FLIGHT
   | "ORIGIN_MAIN_UNRESOLVED"
   | "ORIGIN_PR_VIEW_UNAVAILABLE"
   | "PR_NUMBER_REQUIRED"
-  | "NOT_PR_MERGE_GATE";
+  | "NOT_PR_MERGE_GATE"
+  | "STALE_NOT_ON_MAIN";
 
 export type GateCurrencyResult =
   | {
@@ -38,6 +44,8 @@ export type GateCurrencyResult =
   | {
       ok: false;
       supersede: boolean;
+      /** Bound head is the merged PR tip. Consume and post-land sync. Do not STALE. */
+      reconcileConsumed?: boolean;
       reason: GateCurrencyFailReason;
       detail?: string;
       origin_main_sha?: string | null;
@@ -127,11 +135,26 @@ export function fetchPrCurrencySnapshot(opts: {
  * Assess whether a PENDING PR_MERGE gate is still current for dispatch.
  * Inject originMainSha / prSnap for tests (skip live origin/git).
  */
+function isApprovedOrMerging(gate: DiscordHumanGate): boolean {
+  return (gate.status || "") === "APPROVED";
+}
+
+/** STALE only because a poll saw main move during our own merge. */
+export function isPollMergeRaceStale(gate: DiscordHumanGate): boolean {
+  if (gate.status !== "STALE") return false;
+  return (
+    gate.stale_reason === GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN ||
+    gate.stale_reason === "MERGED_REQUIRES_RECONCILIATION"
+  );
+}
+
 export function assessPrMergeGateCurrency(opts: {
   gate: DiscordHumanGate;
   repoDir: string;
   originMainSha?: string | null;
   prSnap?: PrCurrencySnapshot | null;
+  /** Test/poll injection: bound_head is an ancestor of origin/main. */
+  headContainedInOriginMain?: boolean;
 }): GateCurrencyResult {
   const g = opts.gate;
   if (g.gate_type !== "PR_MERGE") {
@@ -160,8 +183,10 @@ export function assessPrMergeGateCurrency(opts: {
     };
   }
 
+  const protectedGate = isApprovedOrMerging(g) || isPollMergeRaceStale(g);
   const boundBase = (g.bound_base_sha || "").trim().toLowerCase();
-  if (!/^[0-9a-f]{40}$/.test(boundBase) || boundBase !== originMain) {
+  const baseDrifted = !/^[0-9a-f]{40}$/.test(boundBase) || boundBase !== originMain;
+  if (baseDrifted && !protectedGate) {
     return {
       ok: false,
       supersede: true,
@@ -189,6 +214,45 @@ export function assessPrMergeGateCurrency(opts: {
     snap = fetched.snap;
   }
 
+  const boundHead = (g.bound_head || "").trim().toLowerCase();
+  if (protectedGate) {
+    const headMatches =
+      /^[0-9a-f]{40}$/.test(boundHead) && boundHead === snap.headSha;
+    const contained =
+      opts.headContainedInOriginMain === true || snap.status === "merged";
+    if (headMatches && contained) {
+      return {
+        ok: false,
+        supersede: false,
+        reconcileConsumed: true,
+        reason: APPROVED_HEAD_ON_ORIGIN_MAIN,
+        detail: `pr=${g.pr_number} bound_head=${boundHead}`,
+        origin_main_sha: originMain,
+        pr_status: snap.status,
+        pr_head_sha: snap.headSha,
+      };
+    }
+    if (isApprovedOrMerging(g)) {
+      return {
+        ok: false,
+        supersede: false,
+        reason: APPROVED_MERGE_IN_FLIGHT,
+        detail: `pr=${g.pr_number} status=${g.status}`,
+        origin_main_sha: originMain,
+        pr_status: snap.status,
+        pr_head_sha: snap.headSha,
+      };
+    }
+    return {
+      ok: false,
+      supersede: false,
+      reason: "STALE_NOT_ON_MAIN",
+      origin_main_sha: originMain,
+      pr_status: snap.status,
+      pr_head_sha: snap.headSha,
+    };
+  }
+
   if (snap.status === "merged") {
     return {
       ok: false,
@@ -212,7 +276,6 @@ export function assessPrMergeGateCurrency(opts: {
     };
   }
 
-  const boundHead = (g.bound_head || "").trim().toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(boundHead) || boundHead !== snap.headSha) {
     return {
       ok: false,

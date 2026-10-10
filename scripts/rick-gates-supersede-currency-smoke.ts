@@ -10,6 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import {
   BATCH_DISPATCH_ENABLED,
+  APPROVED_HEAD_ON_ORIGIN_MAIN,
+  APPROVED_MERGE_IN_FLIGHT,
   assessPrMergeGateCurrency,
   createDurableHumanGate,
   deleteRickGatesRef,
@@ -19,6 +21,7 @@ import {
   isIgnorableAutoDispatchSkip,
   markGateSupersededOnDisk,
   pollRickGatesRefs,
+  reconcileLandedGateOnDisk,
   publishGateToRickGatesRef,
   selectNextGateForAutoDispatch,
 } from "../src/lib/rick-discord-human-gate";
@@ -289,6 +292,154 @@ async function main(): Promise<void> {
   const staleObj = JSON.parse(fs.readFileSync(stalePath, "utf8"));
   assert.equal(staleObj.status, "STALE");
   pass("poll supersedes — never PENDING materialize");
+
+  const bound = "a".repeat(40);
+  const inFlight = assessPrMergeGateCurrency({
+    gate: {
+      gate_type: "PR_MERGE",
+      status: "APPROVED",
+      pr_number: 471,
+      bound_head: bound,
+      bound_base_sha: "b".repeat(40),
+    } as never,
+    repoDir: repo,
+    originMainSha: "c".repeat(40),
+    prSnap: {
+      status: "open",
+      headSha: bound,
+      baseSha: "b".repeat(40),
+      baseRef: "main",
+    },
+  });
+  assert.equal(inFlight.ok, false);
+  if (!inFlight.ok) {
+    assert.equal(inFlight.supersede, false);
+    assert.equal(inFlight.reason, APPROVED_MERGE_IN_FLIGHT);
+    assert.notEqual(inFlight.reconcileConsumed, true);
+  }
+  const landed = assessPrMergeGateCurrency({
+    gate: {
+      gate_type: "PR_MERGE",
+      status: "APPROVED",
+      pr_number: 471,
+      bound_head: bound,
+      bound_base_sha: "b".repeat(40),
+    } as never,
+    repoDir: repo,
+    originMainSha: "d".repeat(40),
+    prSnap: {
+      status: "merged",
+      headSha: bound,
+      baseSha: "b".repeat(40),
+      baseRef: "main",
+    },
+  });
+  assert.equal(landed.ok, false);
+  if (!landed.ok) {
+    assert.equal(landed.supersede, false);
+    assert.equal(landed.reconcileConsumed, true);
+    assert.equal(landed.reason, APPROVED_HEAD_ON_ORIGIN_MAIN);
+  }
+  const raceAssess = assessPrMergeGateCurrency({
+    gate: {
+      gate_type: "PR_MERGE",
+      status: "STALE",
+      stale_reason: GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN,
+      pr_number: 471,
+      bound_head: bound,
+      bound_base_sha: "b".repeat(40),
+    } as never,
+    repoDir: repo,
+    originMainSha: "d".repeat(40),
+    prSnap: {
+      status: "merged",
+      headSha: bound,
+      baseSha: "b".repeat(40),
+      baseRef: "main",
+    },
+  });
+  assert.equal(raceAssess.ok, false);
+  if (!raceAssess.ok) assert.equal(raceAssess.reconcileConsumed, true);
+  pass("approved or race-stale head on main reconciles; in-flight is not superseded");
+
+  const g4 = await createDurableHumanGate({
+    roadmap_item: "sup-race",
+    stage_id: "s",
+    task_id: "t",
+    run_id: "run_sup_race",
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    pr_number: 471,
+    branch: "cursor/poll-race",
+    bound_head: bound,
+    bound_diff_sha256: "e".repeat(64),
+    bound_base_ref: "main",
+    bound_base_sha: "b".repeat(40),
+    supervisor_review_id: "sup_race",
+    supervisor_verdict: "APPROVE",
+    channelBinding,
+  });
+  const g4Path = path.join(
+    process.env.RICK_DISCORD_HUMAN_GATE_DIR!,
+    `${g4.gate_id}.json`,
+  );
+  const g4Pending = JSON.parse(fs.readFileSync(g4Path, "utf8"));
+  const approvedCopy = {
+    ...g4Pending,
+    status: "APPROVED",
+    approved_at: "2026-10-10T13:06:45.033Z",
+  };
+  const raceRuntime = path.join(
+    pollHermes,
+    "rick-discord-human-gates",
+    `${g4.gate_id}.json`,
+  );
+  fs.writeFileSync(raceRuntime, `${JSON.stringify(approvedCopy, null, 2)}\n`);
+  fs.writeFileSync(g4Path, `${JSON.stringify(approvedCopy, null, 2)}\n`);
+  const skippedWrites = markGateSupersededOnDisk({
+    gateId: g4.gate_id,
+    reason: GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN,
+    hermesHome: pollHermes,
+  });
+  assert.equal(skippedWrites, 0);
+  assert.equal(JSON.parse(fs.readFileSync(raceRuntime, "utf8")).status, "APPROVED");
+  const pub4 = publishGateToRickGatesRef({
+    gate: g4Pending,
+    repoDir: repo,
+    skipPush: true,
+  });
+  assert.equal(pub4.ok, true);
+  execFileSync("git", ["push", "origin", `refs/rick-gates/${g4.gate_id}`], {
+    cwd: repo,
+  });
+  const racePoll = pollRickGatesRefs({
+    repoDir: repo,
+    hermesHome: pollHermes,
+    assessCurrency: () => ({
+      ok: false,
+      supersede: true,
+      reason: GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN,
+    }),
+  });
+  assert.ok(!racePoll.superseded.includes(g4.gate_id), JSON.stringify(racePoll));
+  assert.equal(JSON.parse(fs.readFileSync(raceRuntime, "utf8")).status, "APPROVED");
+  pass("poll during merge does not stale an APPROVED gate");
+
+  const staleCopy = {
+    ...approvedCopy,
+    status: "STALE",
+    stale_reason: GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN,
+    stale_at: "2026-10-10T13:07:05.617Z",
+  };
+  fs.writeFileSync(raceRuntime, `${JSON.stringify(staleCopy, null, 2)}\n`);
+  fs.writeFileSync(g4Path, `${JSON.stringify(staleCopy, null, 2)}\n`);
+  const consumed = reconcileLandedGateOnDisk({
+    gateId: g4.gate_id,
+    hermesHome: pollHermes,
+  });
+  assert.equal(consumed?.status, "CONSUMED");
+  assert.equal(JSON.parse(fs.readFileSync(raceRuntime, "utf8")).status, "CONSUMED");
+  assert.equal(JSON.parse(fs.readFileSync(raceRuntime, "utf8")).stale_reason, null);
+  pass("race-stale gate reconciles to CONSUMED when the head is on main");
 
   // InstallSchedule / activate capture markers in source
   const pollPs1 = fs.readFileSync("scripts/rick-gates-ref-poll.ps1", "utf8");

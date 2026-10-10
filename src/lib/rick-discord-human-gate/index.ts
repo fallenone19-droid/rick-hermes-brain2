@@ -348,6 +348,7 @@ export {
   publishGateToRickGatesRef,
   deleteRickGatesRef,
   markGateSupersededOnDisk,
+  reconcileLandedGateOnDisk,
   listRemoteRickGateRefs,
   fetchVerifyAndMaterializeGateRef,
   pollRickGatesRefs,
@@ -362,7 +363,10 @@ export {
 export {
   assessPrMergeGateCurrency,
   fetchPrCurrencySnapshot,
+  isPollMergeRaceStale,
   isSupersedeCurrencyReason,
+  APPROVED_HEAD_ON_ORIGIN_MAIN,
+  APPROVED_MERGE_IN_FLIGHT,
   GATE_SUPERSEDED_PR_MERGED,
   GATE_SUPERSEDED_PR_CLOSED,
   GATE_SUPERSEDED_HEAD_NOT_PR_TIP,
