@@ -716,7 +716,7 @@ function Sync-ControlCenterFromStaging {
     Write-Host "    WINDOWS_GATE_AUTO_DISPATCH_PLANNER_WSL_INSTALLED = NO (optional until tip synced)"
   }
 
-  # Gates git-ref poll (5-minute schtasks; notification/dispatch only).
+  # Gates git-ref poll (1-minute schtasks; notification/dispatch only).
   $gatesRefPollDest = Join-Path $dstScripts "rick-gates-ref-poll.ps1"
   $gatesRefPollCandidates = @(
     (Join-Path $SourceRoot "scripts\rick-gates-ref-poll.ps1"),
@@ -750,45 +750,37 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-self-heal.ps1",
     "rick-discord-daily-summary.ps1",
     "rick-discord-status-report.ps1",
+    "rick-vault-journal.ps1",
     "rick-discord-live-activate.ps1",
     "rick-discord-version-verify.ps1",
     "rick-controller-wake-once.ps1"
   )
-  foreach ($packName in $hermesPollPack) {
-    $packDestDesktop = Join-Path $dstScripts $packName
-    if (-not (Test-Path -LiteralPath $packDestDesktop)) {
-      foreach ($cand in @(
-        (Join-Path $SourceRoot ("scripts\" + $packName)),
-        (Join-Path $SourceRoot ("control-center\lib\" + $packName))
-      )) {
-        if (Test-Path -LiteralPath $cand) {
-          Copy-Item -LiteralPath $cand -Destination $packDestDesktop -Force
-          break
-        }
-      }
-    }
-  }
+  # Always refresh from the canonical source. A file already sitting in the
+  # Desktop runtime or Hermes scripts must not keep an older status report.
+  Write-Host "    HERMES_POLL_PACK_REFRESH_FROM_SOURCE=YES"
   $hermesPackMissing = @()
   foreach ($packName in $hermesPollPack) {
-    $packSrc = Join-Path $dstScripts $packName
-    if (-not (Test-Path -LiteralPath $packSrc)) {
-      foreach ($cand in @(
-        (Join-Path $SourceRoot ("scripts\" + $packName)),
-        (Join-Path $SourceRoot ("control-center\lib\" + $packName))
-      )) {
-        if (Test-Path -LiteralPath $cand) { $packSrc = $cand; break }
-      }
+    $packSrc = $null
+    foreach ($cand in @(
+      (Join-Path $SourceRoot ("scripts\" + $packName)),
+      (Join-Path $SourceRoot ("control-center\lib\" + $packName))
+    )) {
+      if (Test-Path -LiteralPath $cand) { $packSrc = $cand; break }
     }
-    $packDest = Join-Path $hermesScriptsDir $packName
-    if (Test-Path -LiteralPath $packSrc) {
-      if (-not (Test-SameRickPath -Left $packSrc -Right $packDest)) {
-        Copy-Item -LiteralPath $packSrc -Destination $packDest -Force
-      }
-      Write-Host ("    HERMES_SCRIPTS_POLL_PACK=" + $packName)
-    } else {
+    if (-not $packSrc) {
       $hermesPackMissing += $packName
       Write-Host ("    HERMES_SCRIPTS_POLL_PACK_MISSING=" + $packName)
+      continue
     }
+    $packDestDesktop = Join-Path $dstScripts $packName
+    $packDest = Join-Path $hermesScriptsDir $packName
+    if (-not (Test-SameRickPath -Left $packSrc -Right $packDestDesktop)) {
+      Copy-Item -LiteralPath $packSrc -Destination $packDestDesktop -Force
+    }
+    if (-not (Test-SameRickPath -Left $packSrc -Right $packDest)) {
+      Copy-Item -LiteralPath $packSrc -Destination $packDest -Force
+    }
+    Write-Host ("    HERMES_SCRIPTS_POLL_PACK=" + $packName)
   }
   if ($hermesPackMissing.Count -gt 0) {
     Write-RickBlocked -Reason "HERMES_POLL_SCRIPTS_MISSING" -Detail ($hermesPackMissing -join ",")

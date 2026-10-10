@@ -59,6 +59,11 @@ function main(): void {
 
   const sync = fs.readFileSync("scripts/sync-hermes.ps1", "utf8");
   assert.match(sync, /HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED/);
+  assert.match(sync, /rick-vault-journal\.ps1/);
+  assert.match(sync, /HERMES_POLL_PACK_REFRESH_FROM_SOURCE=YES/);
+  assert.match(pollPs1, /rick-vault-journal\.ps1/);
+  const canon = fs.readFileSync("scripts/rick-canonical-sync.ps1", "utf8");
+  assert.match(canon, /scripts\/rick-vault-journal\.ps1/);
   assert.match(sync, /RICK_GATES_REF_POLL_LOGS_DIR/);
   assert.match(sync, /HERMES_GATES_REF_POLL_LAUNCHER_REFRESHED/);
   assert.match(sync, /RICK_GATES_REF_POLL_SCHEDULE_REFRESHED/);
