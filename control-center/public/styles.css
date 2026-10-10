@@ -375,6 +375,48 @@ body.app-shell > .app-main {
   font-weight: 400;
 }
 .nav-lock { color: var(--warn); }
+.nav-coming-soon {
+  margin-top: 0.35rem;
+  padding-top: 0.2rem;
+  border-top: 1px solid rgba(143, 168, 185, 0.18);
+}
+.nav-coming-soon-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  user-select: none;
+}
+.nav-coming-soon-summary::-webkit-details-marker { display: none; }
+.nav-coming-soon-summary::after {
+  content: "▸";
+  font-size: 0.7rem;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.nav-coming-soon[open] > .nav-coming-soon-summary::after {
+  transform: rotate(90deg);
+}
+.nav-coming-soon-count {
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  border: 1px solid rgba(143, 168, 185, 0.28);
+  border-radius: 999px;
+  padding: 0.05rem 0.35rem;
+  margin-left: auto;
+}
+.nav-link.coming-soon { opacity: 0.82; }
+.nav-coming-soon-reason {
+  display: block;
+  font-size: 0.58rem;
+  color: var(--muted);
+  margin-top: 0.1rem;
+  letter-spacing: 0.02em;
+  font-weight: 400;
+}
 .runtime-build-id {
   margin: 0.55rem 0.45rem 0.15rem;
   padding: 0.45rem 0.5rem;

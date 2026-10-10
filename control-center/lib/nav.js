@@ -1,12 +1,25 @@
 /**
  * Control Center UI — exact-reference visual IA (PR #333).
  * Routes preserved; presentation-only. Reference labels mapped to real hrefs.
+ *
+ * Coming soon: nav entries whose pages are NO DATA or NOT CONNECTED move into a
+ * collapsible section at the bottom. Pages and routes stay; entries return to
+ * the main nav automatically once the page has real data.
  */
 
 import { agentArtFamily } from "./art.js";
+import { listActivity } from "./activity.js";
+import { aggregateIncome, listIncomeSources } from "./income-providers.js";
+import { listMoneyGoals } from "./money-goals.js";
+import { listOpportunities } from "./opportunity-engine.js";
 
 /** @typedef {{ href: string, label: string, locked?: boolean, note?: string, icon?: string }} NavItem */
 /** @typedef {{ id: string, label: string, items: NavItem[] }} NavGroup */
+/** @typedef {'READY'|'NO_DATA'|'NOT_CONNECTED'} NavPageReadinessKind */
+/** @typedef {{ kind: NavPageReadinessKind, reason?: string }} NavPageReadiness */
+
+/** Prefer Business labels when the same href appears in multiple groups. */
+const COMING_SOON_LABEL_GROUP_PRIORITY = ["business", "mission", "system"];
 
 /**
  * Primary nav mirrors the exact-reference silhouette.
@@ -110,6 +123,117 @@ export function allNavHrefs() {
 export function isNavActive(pathName, href) {
   if (href === "/") return pathName === "/";
   return pathName === href || pathName.startsWith(href + "/");
+}
+
+/**
+ * Page-level readiness for nav placement. READY stays in the main groups;
+ * NO_DATA / NOT_CONNECTED move into Coming soon until real data appears.
+ * Fail-open to READY on probe errors so the shell never blanks.
+ * @param {string} href
+ * @returns {NavPageReadiness}
+ */
+export function navPageReadiness(href) {
+  try {
+    switch (href) {
+      case "/income": {
+        const agg = aggregateIncome(listIncomeSources());
+        if (!agg.anyConnected) {
+          return { kind: "NOT_CONNECTED", reason: agg.label || "NOT CONNECTED · NO DATA" };
+        }
+        return { kind: "READY" };
+      }
+      case "/reports": {
+        const agg = aggregateIncome(listIncomeSources());
+        if (!agg.anyConnected) {
+          return { kind: "NOT_CONNECTED", reason: "NOT CONNECTED · NO DATA" };
+        }
+        if (agg.actualSettled == null && agg.pending == null && agg.estimated == null) {
+          return { kind: "NO_DATA", reason: "NO DATA" };
+        }
+        return { kind: "READY" };
+      }
+      case "/money-goals": {
+        const goals = listMoneyGoals();
+        if (!goals.length) return { kind: "NO_DATA", reason: "NO DATA" };
+        return { kind: "READY" };
+      }
+      case "/budget":
+        // Page still renders planned/actual as NO DATA until a budget store lands.
+        return { kind: "NO_DATA", reason: "NO DATA" };
+      case "/ads":
+        // Architecture-only page — no connected ads spend data yet.
+        return { kind: "NO_DATA", reason: "NO DATA" };
+      case "/opportunities": {
+        const rows = listOpportunities("ALL");
+        if (!rows.length) return { kind: "NO_DATA", reason: "NO DATA" };
+        return { kind: "READY" };
+      }
+      case "/activity": {
+        const events = listActivity({ limit: 1 });
+        if (!events.length) return { kind: "NO_DATA", reason: "NO DATA" };
+        return { kind: "READY" };
+      }
+      default:
+        return { kind: "READY" };
+    }
+  } catch {
+    return { kind: "READY" };
+  }
+}
+
+export function isComingSoonNavHref(href) {
+  const r = navPageReadiness(href);
+  return r.kind === "NO_DATA" || r.kind === "NOT_CONNECTED";
+}
+
+/**
+ * Split NAV_GROUPS into primary groups (empty-state items removed) and a
+ * deduped Coming soon list. Does not mutate NAV_GROUPS or delete any route.
+ * @param {NavGroup[]} [groups]
+ */
+export function partitionNavForComingSoon(groups = NAV_GROUPS) {
+  /** @type {Set<string>} */
+  const comingSoonHrefs = new Set();
+  for (const g of groups) {
+    for (const item of g.items) {
+      if (isComingSoonNavHref(item.href)) comingSoonHrefs.add(item.href);
+    }
+  }
+
+  const primaryGroups = groups
+    .map((g) => ({
+      ...g,
+      items: g.items.filter((item) => !comingSoonHrefs.has(item.href)),
+    }))
+    .filter((g) => g.items.length > 0);
+
+  /** @type {Map<string, NavItem & { readiness: NavPageReadiness }>} */
+  const comingSoonByHref = new Map();
+  const rankedIds = [
+    ...COMING_SOON_LABEL_GROUP_PRIORITY,
+    ...groups.map((g) => g.id),
+  ];
+  const seenGroup = new Set();
+  for (const id of rankedIds) {
+    if (seenGroup.has(id)) continue;
+    seenGroup.add(id);
+    const g = groups.find((x) => x.id === id);
+    if (!g) continue;
+    for (const item of g.items) {
+      if (!comingSoonHrefs.has(item.href) || comingSoonByHref.has(item.href)) {
+        continue;
+      }
+      comingSoonByHref.set(item.href, {
+        ...item,
+        readiness: navPageReadiness(item.href),
+      });
+    }
+  }
+
+  return {
+    primaryGroups,
+    comingSoonItems: [...comingSoonByHref.values()],
+  };
 }
 
 export const EXTERNAL_RECOVERY_BOOTSTRAPPER =

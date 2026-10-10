@@ -1,7 +1,12 @@
 import { escapeHtml } from "./html.js";
 import { SAFETY } from "./gates.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
-import { NAV_GROUPS, isNavActive, navIconSvg, brandMarkSvg } from "./nav.js";
+import {
+  isNavActive,
+  navIconSvg,
+  brandMarkSvg,
+  partitionNavForComingSoon,
+} from "./nav.js";
 import { chatConnectionStatus, RICK_CHAT_MODEL } from "./rick-chat.js";
 import { labDecorHtml, referenceOverlayHtml, rickThumbSrc } from "./art.js";
 import { listPermanentAgents } from "./multi-agent.js";
@@ -84,6 +89,34 @@ export function layout({
     chatStatus = "UNKNOWN";
   }
 
+  const { primaryGroups, comingSoonItems } = partitionNavForComingSoon();
+  const renderNavLink = (item, { comingSoon = false } = {}) => {
+    const active = isNavActive(pathName, item.href);
+    const locked = item.locked
+      ? ` <span class="nav-lock">${escapeHtml(item.note || "Locked")}</span>`
+      : item.note && item.href === "/multi-ai"
+        ? ` <span class="nav-note">${escapeHtml(item.note)}</span>`
+        : comingSoon && item.readiness?.kind
+          ? ` <span class="nav-coming-soon-reason">${escapeHtml(
+              item.readiness.kind === "NOT_CONNECTED"
+                ? "NOT CONNECTED"
+                : "NO DATA",
+            )}</span>`
+          : "";
+    const icon = navIconSvg(item.icon || "system");
+    return `<a href="${item.href}" class="nav-link${active ? " active" : ""}${item.locked ? " locked" : ""}${comingSoon ? " coming-soon" : ""}">${icon}<span class="nav-link-text">${escapeHtml(item.label)}${locked}</span></a>`;
+  };
+  const comingSoonOpen = comingSoonItems.some((item) =>
+    isNavActive(pathName, item.href),
+  );
+  const comingSoonHtml =
+    comingSoonItems.length > 0
+      ? `<details class="nav-group nav-coming-soon" data-id="coming-soon"${comingSoonOpen ? " open" : ""}>
+            <summary class="nav-group-label nav-coming-soon-summary">Coming soon <span class="nav-coming-soon-count">${comingSoonItems.length}</span></summary>
+            ${comingSoonItems.map((item) => renderNavLink(item, { comingSoon: true })).join("")}
+          </details>`
+      : "";
+
   const sidebar = authed
     ? `<aside class="sidebar" id="sidebar" aria-label="Primary">
         <div class="sidebar-brand">
@@ -94,23 +127,15 @@ export function layout({
             <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
           </div>
         </div>
-        ${NAV_GROUPS.map(
-          (g) => `<div class="nav-group">
+        ${primaryGroups
+          .map(
+            (g) => `<div class="nav-group" data-id="${escapeHtml(g.id)}">
             <p class="nav-group-label">${escapeHtml(g.label)}</p>
-            ${g.items
-              .map((item) => {
-                const active = isNavActive(pathName, item.href);
-                const locked = item.locked
-                  ? ` <span class="nav-lock">${escapeHtml(item.note || "Locked")}</span>`
-                  : item.note && item.href === "/multi-ai"
-                    ? ` <span class="nav-note">${escapeHtml(item.note)}</span>`
-                    : "";
-                const icon = navIconSvg(item.icon || "system");
-                return `<a href="${item.href}" class="nav-link${active ? " active" : ""}${item.locked ? " locked" : ""}">${icon}<span class="nav-link-text">${escapeHtml(item.label)}${locked}</span></a>`;
-              })
-              .join("")}
+            ${g.items.map((item) => renderNavLink(item)).join("")}
           </div>`,
-        ).join("")}
+          )
+          .join("")}
+        ${comingSoonHtml}
         ${missionStatusHtml()}
         ${runtimeIdentityFooterHtml(escapeHtml)}
         <form method="post" action="/logout" class="sidebar-signout">
