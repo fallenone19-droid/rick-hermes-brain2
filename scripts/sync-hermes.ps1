@@ -514,6 +514,13 @@ try {
   Write-Host "    activationState = INSTALLED_PENDING_VERIFICATION"
   Write-Host "    SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = NO"
   Write-Host "    AUTO_GATEWAY_RESTART = NO"
+  # Stamp in the same step as identity. A later sync failure must not leave
+  # identity on the new commit while RICK_INSTALLED_COMMIT.txt stays on the old one.
+  $rickDirEarly = Join-Path $env:LOCALAPPDATA "Rick"
+  New-Item -ItemType Directory -Force -Path $rickDirEarly | Out-Null
+  Set-Content -LiteralPath (Join-Path $rickDirEarly "RICK_LAST_SYNC_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Set-Content -LiteralPath (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Write-Host "    RICK_INSTALLED_COMMIT_WITH_IDENTITY = $CanonicalCommit"
 } catch {
   Write-RickBlocked -Reason "DISCORD_IDENTITY_WRITE_FAILED" -Detail "$_"
 }
