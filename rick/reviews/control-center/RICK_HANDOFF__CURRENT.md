@@ -5,8 +5,9 @@ CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T14:16:00Z
 CURRENT_STAGE=VAULT_LAND_DEDUPE
 BRANCH=cursor/land-journal-dedupe-693d
-PR=pending
-HEAD=tip that records this handoff
+PR=475
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/475
+HEAD=docs commit on cursor/land-journal-dedupe-693d that records PR 475
 BASE=main
 BASE_SHA=b011cba24b123bf6dfe1d22aef50f8fe71171320
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
