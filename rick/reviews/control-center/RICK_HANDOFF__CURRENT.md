@@ -2,14 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T01:25:00Z
-CURRENT_STAGE=CC_LANDS_TODAY_WAITING
-BRANCH=cursor/cc-lands-today-693d
-PR=469
-URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/469
+UPDATED_AT=2026-10-10T12:50:00Z
+CURRENT_STAGE=GATES_POLL_1_MINUTE
+BRANCH=cursor/gates-poll-1min-693d
+PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=75a8cb68b629592fd63adc68f20b2ffde6621ba9
+BASE_SHA=b95896c651a8b1fc999e0ce33357a11724795d3e
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -17,14 +16,16 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 468 landed on main `75a8cb68`. Command Center chat answered "what landed today and is anything waiting on me?" with only "No waiting/blocked collaboration runs." The collaboration handler treated "waiting on" as a team-status question.
+PR 469 landed. Gate `dhg_a2cc95c3e9ae80f7` is CONSUMED. Main is `b95896c6`. Live Command Center health reports that commit and `codeMatchesSynced=true`.
 
-This branch answers that question from today's `origin/main` commits (America/New_York) and the PENDING gate list. With no PENDING gate the reply says "Nothing waiting on you." The stale-gate filter rewrites only an instruction to approve a gate or pull request that is not PENDING. It leaves landed pull requests in the reply.
+This branch changes RickGatesRefPoll from every 5 minutes to every 1 minute (`schtasks /SC MINUTE /MO 1`). The `scripts/` and `control-center/lib/` copies match. `HOURLY_UNATTENDED_POLLING` stays OFF.
 
-UI proof on a Command Center running this branch: Send of that exact question returned HTTP 200, `routeKind=localReport`, `state=COMPLETED`, and the bubble listed `(#459)` and `(#468)` plus "Nothing waiting on you."
+Vault journal, Health Fix, chat that can act, empty nav, roadmap view, and `.bak` cleanup stay ungated until this lands.
 
-Poll every 1 minute, vault journal, Health Fix, and chat that can act stay ungated until this lands.
+# Superseded
+
+PR 469 / `dhg_a2cc95c3e9ae80f7` — LANDED, CONSUMED, REUSE_FORBIDDEN.
 
 # Next Exact Action
 
-Publish one Discord gate for PR 469, then Approve it in #ricks-approvals. Poll, vault journal, Health Fix, and chat that can act wait until this lands.
+Approve this branch's gate in #ricks-approvals.

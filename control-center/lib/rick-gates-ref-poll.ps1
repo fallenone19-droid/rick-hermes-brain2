@@ -1,12 +1,12 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Poll refs/rick-gates/* every 5 minutes (schtasks MINUTE/MO 5), materialize
+  Poll refs/rick-gates/* every 1 minute (schtasks MINUTE/MO 1), materialize
   verified gates into Hermes, then optionally auto-dispatch to Discord.
 
 .DESCRIPTION
   Notification / dispatch only. Never merges. Never approves.
-  HOURLY_UNATTENDED_POLLING=OFF (this is a 5-minute gate-ref poll, not hourly
+  HOURLY_UNATTENDED_POLLING=OFF (this is a 1-minute gate-ref poll, not hourly
   unattended coding autonomy).
 
   WSL invoke: write bash to a .sh file (LF, UTF-8 no BOM) and run
@@ -20,7 +20,7 @@
   then Desktop Windows runtime scripts.
 
 .PARAMETER InstallSchedule
-  Create/update Windows schtasks: /SC MINUTE /MO 5 for this script (hidden).
+  Create/update Windows schtasks: /SC MINUTE /MO 1 for this script (hidden).
   Also copies poll + auto-dispatch + live-dispatch + planner-wsl into
   HermesHome\scripts so the scheduled launcher is self-contained.
 
@@ -253,7 +253,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   $prev = $ErrorActionPreference
   $ErrorActionPreference = "Continue"
   try {
-    $create = & schtasks.exe /Create /TN $taskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED 2>&1
+    $create = & schtasks.exe /Create /TN $taskName /TR $tr /SC MINUTE /MO 1 /F /RL LIMITED 2>&1
     $createEc = $LASTEXITCODE
   } finally {
     $ErrorActionPreference = $prev
@@ -261,7 +261,7 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   Write-Output ("SCHTASKS_CREATE=" + ($create | Out-String).Trim())
   Write-Output ("SCHTASKS_CREATE_EXIT=" + $createEc)
   Write-Output "SCHTASKS_SCHEDULE=MINUTE"
-  Write-Output "SCHTASKS_MO=5"
+  Write-Output "SCHTASKS_MO=1"
   Write-Output "SCHTASKS_WINDOWSTYLE=Hidden"
   Write-Output "SCHTASKS_RL=LIMITED"
   Write-Output "SCHTASKS_TR_VIA=VBS_LAUNCHER"
