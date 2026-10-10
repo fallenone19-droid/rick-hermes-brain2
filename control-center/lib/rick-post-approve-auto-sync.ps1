@@ -170,8 +170,28 @@ if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
 Claim-RickPostLandRun
 if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
 
+function Invoke-RickLandCursorLoop {
+  if ($script:LandCursorLoopRan) { return }
+  $script:LandCursorLoopRan = $true
+  try {
+    $loop = Join-Path $PSScriptRoot "rick-land-cursor-loop.mts"
+    if (Test-Path -LiteralPath $loop) {
+      # The ledger lives in the canonical Linux tree. The script imports this
+      # repo's src, so run that file with the ledger directory as cwd.
+      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx /home/omni/rick-dev/scripts/rick-land-cursor-loop.mts" 2>&1
+      foreach ($line in @($loopOut)) { Write-Output $line }
+    } else {
+      Write-Output "LAND_CURSOR_LOOP=SKIP_TOOL_MISSING"
+    }
+  } catch {
+    Write-Output "LAND_CURSOR_LOOP=SKIP_ERROR"
+  }
+}
+
 function Fail([string]$Reason) {
   Exit-RickPostLandIfSuperseded
+  # A failed file sync must not skip the next worker. The land already happened.
+  Invoke-RickLandCursorLoop
   Write-Output ("POST_APPROVE_AUTO_SYNC=FAIL")
   Write-Output ("POST_APPROVE_AUTO_SYNC_FAIL=" + $Reason)
   Write-Output "LIVE_A_G_RUN_AUTHORIZED=NO"
@@ -513,19 +533,7 @@ if (Test-Path -LiteralPath $AutoDispatch) {
   Write-Output "AUTO_DISPATCH_STEP=SKIP_TOOL_MISSING"
 }
 
-  try {
-    $loop = Join-Path $PSScriptRoot "rick-land-cursor-loop.mts"
-    if (Test-Path -LiteralPath $loop) {
-      # The ledger lives in the canonical Linux tree. The script imports this
-      # repo's src, so run that file with the ledger directory as cwd.
-      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx /home/omni/rick-dev/scripts/rick-land-cursor-loop.mts" 2>&1
-      foreach ($line in @($loopOut)) { Write-Output $line }
-    } else {
-      Write-Output "LAND_CURSOR_LOOP=SKIP_TOOL_MISSING"
-    }
-  } catch {
-    Write-Output "LAND_CURSOR_LOOP=SKIP_ERROR"
-  }
+  Invoke-RickLandCursorLoop
   Write-Output "POST_APPROVE_AUTO_SYNC=PASS"
 Write-Output "MICHAEL_POST_LAND_BLOCK_REQUIRED=NO"
 Write-Output "LIVE_A_G_RUN_AUTHORIZED=NO"
