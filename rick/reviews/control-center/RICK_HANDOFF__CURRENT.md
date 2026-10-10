@@ -8,12 +8,11 @@ TASK_ID=rt_fd394d4eadaa
 ROADMAP_ITEM=income-audit-market-analysis
 BRANCH=cursor/rick-income-audit-market-analysis-7eed
 BASE=main
-BASE_SHA=c380cadcbc50636b9269085545da878c0e636db0
-GATE_ID=dhg_b5abe5cf2a5e7735
-GATE_REF=refs/rick-gates/dhg_b5abe5cf2a5e7735
-GATE_TYPE=DETAILS_ONLY
+GATE_TYPE=PR_MERGE
+REQUESTED_ACTION=MERGE_APPROVED_PR
+SCOPE=ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD
 MERGE_AUTHORIZED=NO
-SUPERVISOR_REVIEW=NOT_RUN
+SUPERVISOR_REVIEW=PENDING
 NEW_TOOL=NO
 ```
 
@@ -29,41 +28,37 @@ Nothing new was built. The three questions from the worker job (source `01 Human
 
 # Exact Bind
 
-Gate publish happens after this commit is pushed. `bound_head` on `refs/rick-gates/dhg_b5abe5cf2a5e7735` must equal `git rev-parse HEAD` of the commit that contains this file and the vault note. A later commit makes that gate stale. Do not add another commit after the gate is published.
-
-`bound_base_ref=main`
-`bound_base_sha=c380cadcbc50636b9269085545da878c0e636db0`
+The merge gate is published after this commit. Its base is current origin/main. Its head is this commit. The old details-only gate is superseded and must not be posted.
 
 `bound_diff_sha256` is the COMPLETE diff (`git diff --binary --full-index` of `main..HEAD`) stored on the gate ref. It is not copied here, so this commit can stay the bind.
 
 # PR / Branch / Base / HEAD
 
 - Branch: `cursor/rick-income-audit-market-analysis-7eed`
-- Base: `main` @ `c380cadcbc50636b9269085545da878c0e636db0`
+- Base: `main` at current origin/main
 - PR number: filled in the PR body after `gh`/forge create. This file stays free of a post-create edit so the gate SHA does not move.
 
 # COMPLETE Artifact Bind
 
-See the gate bundle. Kind `rick.discord_human_gate_ref_v1`. Gate kind `discord_human_gate_v1`. Status `PENDING`. Requested action `REVIEW_MARKET_ANALYSIS_AUDIT`. Scope `AUDIT_ONLY_NO_NEW_TOOL_NO_MERGE_AUTHORITY`.
+See the gate bundle. Status PENDING. Requested action MERGE_APPROVED_PR. Scope ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD.
 
 # OpenAI Supervisor Review
 
-NOT_RUN. This gate does not claim `supervisor_verdict=APPROVE` and does not use `requested_action=MERGE_APPROVED_PR`. Auto-dispatch and authorized merge both require those, so this ref cannot merge the PR.
+Runs at freeze. The gate is created only if the supervisor approves.
 
 # Human Decision Gate
 
-DETAILS_ONLY. Michael may read the note and decide whether a later job should build one of the four gaps. This gate does not approve a merge.
+Approve in #ricks-approvals merges this pull at the bound head. The note is the audit. It does not build a tool.
 
 # Authorization Status
 
-MERGE_AUTHORIZED=NO
 BUSINESS_OPERATIONS_GATE=CLOSED
 LIVE_AUTHORITY_DECISION_D=NOT_AUTHORIZED
 AUTHORITY_EXPANSION=NO
 
 # Discord Human Gate
 
-Channel name on the gate object: `#ricks-approvals`. `discord_message_id` is null. This publish does not post to Discord by itself. The PC poll can materialize the ref. Dispatch of a merge button requires a PR_MERGE gate with a supervisor APPROVE, which this is not.
+Channel `#ricks-approvals`. discord_message_id stays null here. The PC poll posts the merge gate.
 
 # Merge Receipt
 
@@ -111,7 +106,9 @@ No publish, no spend, no new API client, no invented metrics, no supervisor verd
 
 # Superseded / Stale Binds
 
-SUPERSEDED on this branch: prior CURRENT text for `CURSOR_LAUNCHER_FRESH_AGENT` (fresh cloud agent per worker task, PR 479/480/481 landed, main `61a86e50` in that older note). That closeout remains on main history. It is not this run. REUSE_FORBIDDEN for the market-analysis gate.
+SUPERSEDED_GATE=dhg_b5abe5cf2a5e7735
+SUPERSEDED_REASON=wrong scope and stale base
+REUSE_FORBIDDEN for that old ref.
 
 # Durable Gate / Execution Receipt
 
@@ -119,7 +116,7 @@ Gate ref only, after publish. No execution receipt. No merge.
 
 # Next Exact Action
 
-Publish `refs/rick-gates/dhg_b5abe5cf2a5e7735` bound to this commit's HEAD and the PR number. Then stop. Do not commit again.
+The replacement merge gate publishes from this head. Do not post the old details-only ref.
 
 # Commands Michael Must Run
 
