@@ -43,7 +43,12 @@ import {
   tickWorkerOrchestratorScheduler,
   ensureDefaultAdapters,
 } from "../src/lib/rick-worker-orchestrator/scheduler";
-import { createCursorCloudWorkerAdapter } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
+import {
+  createCursorCloudWorkerAdapter,
+  CURSOR_CLOUD_REPO_URL,
+  cursorAgentDisplayName,
+  DEFAULT_CURSOR_AGENT_ID,
+} from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { createClaudeCodeWorkerAdapter } from "../src/lib/rick-worker-orchestrator/adapters/claude-code-worker-adapter";
 import { createOllamaCloudWorkerAdapter } from "../src/lib/rick-worker-orchestrator/adapters/ollama-cloud-worker-adapter";
 import { enqueueControllerWake, listPendingWakeEvents } from "../src/lib/rick-discord-human-gate/wake-inbox";
@@ -308,6 +313,67 @@ async function main(): Promise<void> {
     error_type: null,
     summary: "smoke marker",
   });
+
+  const calls: Array<{ method: string; path: string; body?: unknown }> = [];
+  const fresh = createCursorCloudWorkerAdapter({
+    enabled: true,
+    env: {
+      CURSOR_API_KEY: "test-key",
+      RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED: "1",
+    },
+    transport: {
+      async request(opts) {
+        calls.push(opts);
+        return {
+          status: 201,
+          json: {
+            agent: { id: "bc-fresh-task" },
+            run: { id: "run-fresh-task", status: "CREATING" },
+          },
+        };
+      },
+    },
+  });
+  const launched = await fresh.launch({
+    task: {
+      schemaVersion: 1,
+      kind: "roadmap_task_v1",
+      task_id: "rt_nav",
+      roadmap_item: "cc-nav-coming-soon",
+      title: "Coming soon",
+      state: "READY",
+      priority: 1,
+      depends_on: [],
+      blocked_reason: null,
+      active_worker_job_id: null,
+      gate_id: null,
+      repair_cycles: 0,
+      input_hash: null,
+      assigned_permanent_ai_id: null,
+      created_at: "2026-10-10T00:00:00.000Z",
+      updated_at: "2026-10-10T00:00:00.000Z",
+      finished_at: null,
+      last_error: null,
+      idempotency_key: "k",
+    },
+    prompt_text: "move empty pages",
+    idempotency_key: "launch:1",
+  });
+  assert.equal(launched.ok, true);
+  assert.equal(launched.worker_agent_id, "bc-fresh-task");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.method, "POST");
+  assert.equal(calls[0]!.path, "/agents");
+  const body = calls[0]!.body as {
+    name: string;
+    repos: Array<{ url: string; startingRef: string }>;
+  };
+  assert.equal(body.name, cursorAgentDisplayName("cc-nav-coming-soon"));
+  assert.equal(body.name, "rick: cc-nav-coming-soon");
+  assert.equal(body.repos[0]!.url, CURSOR_CLOUD_REPO_URL);
+  assert.equal(body.repos[0]!.startingRef, "main");
+  assert.ok(!calls[0]!.path.includes(DEFAULT_CURSOR_AGENT_ID));
+  pass("cursor launch creates a fresh named agent");
 
   console.log("\nALL CODING_WORKER_FALLBACK SMOKES PASS");
   console.log("HOURLY_UNATTENDED_POLLING=OFF");
