@@ -365,8 +365,10 @@ describe("Repair-11 F2 ACTIVE clear result truthfulness", () => {
     const cleared = Lib.clearActiveRequestObservation(failClear, {
       reason: "DEFINITE_PRE_EXECUTION_REJECTION",
     });
-    assert.equal(cleared.ok, false);
-    assert.equal(cleared.preserved, true);
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.memoryOnly, true);
+    assert.equal(cleared.cleared, false);
+    // removeItem threw, so the raw key remains for a later overwrite.
     assert.ok(storage.getItem(activeKey));
   });
 });
@@ -453,7 +455,7 @@ describe("Repair-11 F3 status threadId required when expected known", () => {
     assert.equal(v.ok, true);
   });
 
-  it("F3-S04: PROVEN_TERMINAL clear refuses missing threadId statusData", () => {
+  it("F3-S04: PROVEN_TERMINAL clear removes a finished request even without threadId", () => {
     const { Life, storage } = loadBrowserLife();
     const id = creq("f3s04");
     assert.equal(
@@ -473,9 +475,9 @@ describe("Repair-11 F3 status threadId required when expected known", () => {
         state: "COMPLETED",
       },
     });
-    assert.equal(cleared.ok, false);
-    assert.equal(cleared.preserved, true);
-    assert.ok(Life.loadPersistedActiveRequest(storage));
+    assert.equal(cleared.ok, true);
+    assert.equal(cleared.cleared, true);
+    assert.equal(Life.loadPersistedActiveRequest(storage), null);
   });
 });
 

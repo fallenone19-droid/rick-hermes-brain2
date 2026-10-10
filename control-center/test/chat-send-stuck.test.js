@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   clearActiveRequestObservation,
   isActiveObservationStale,
+  persistActiveRequest,
 } from "../lib/rick-chat-ux-lifecycle.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -56,6 +57,59 @@ describe("stuck chat send identity", () => {
     });
     assert.equal(cleared.ok, true);
     assert.equal(storage.getItem("rick.cc.chatActiveRequest.v1"), null);
+  });
+
+  it("clears a COMPLETED identity that omitted threadId and allows the next send", () => {
+    const id = "creq_ed48c0f529df4e0c9fa1c0b13c8ef492";
+    const storage = memoryStorage();
+    assert.equal(
+      persistActiveRequest(storage, {
+        clientRequestId: id,
+        threadId: "thr_active",
+        requestId: "req_finished_001",
+        state: "COMPLETED",
+      }).ok,
+      true,
+    );
+    const cleared = clearActiveRequestObservation(storage, {
+      reason: "PROVEN_TERMINAL",
+      statusData: {
+        clientRequestId: id,
+        requestId: "req_finished_001",
+        state: "COMPLETED",
+      },
+    });
+    assert.equal(cleared.ok, true);
+    assert.equal(storage.getItem("rick.cc.chatActiveRequest.v1"), null);
+    const next = persistActiveRequest(storage, {
+      clientRequestId: "creq_nextsend0000000000000001",
+      threadId: "thr_active",
+      state: "QUEUED",
+    });
+    assert.equal(next.ok, true);
+  });
+
+  it("overwrites a finished identity when remove already failed", () => {
+    const storage = memoryStorage([
+      [
+        "rick.cc.chatActiveRequest.v1",
+        JSON.stringify({
+          clientRequestId: "creq_ed48c0f529df4e0c9fa1c0b13c8ef492",
+          threadId: "thr_active",
+          requestId: "req_finished_001",
+          state: "COMPLETED",
+          pollingStopped: false,
+          updatedAt: "2026-10-09T23:52:36.518Z",
+        }),
+      ],
+    ]);
+    const next = persistActiveRequest(storage, {
+      clientRequestId: "creq_nextsend0000000000000002",
+      threadId: "thr_active",
+      state: "QUEUED",
+    });
+    assert.equal(next.ok, true);
+    assert.match(storage.getItem("rick.cc.chatActiveRequest.v1"), /creq_nextsend0000000000000002/);
   });
 
   it("binds New Chat clicks to buttons, not the composer form", () => {
