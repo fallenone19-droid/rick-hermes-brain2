@@ -42,6 +42,7 @@ import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
+import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -725,6 +726,7 @@ function facHealthPage(req, res, flash = "") {
   const cc = readKeepaliveStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
   const fix = healthFixPlan(cc);
+  const loop = readCursorLoopStatus();
   const port = process.env.PORT || "8788";
   const fixBlock =
     fix.action === "NONE"
@@ -766,6 +768,15 @@ function facHealthPage(req, res, flash = "") {
        ["Hourly polling", h.walls?.HOURLY_UNATTENDED_POLLING],
        ["Cursor replaceable", h.walls?.CURSOR_IS_REPLACEABLE_WORKER],
        ["Rick brain without Cursor", h.walls?.REMOVING_CURSOR_MUST_NOT_REMOVE_RICK_BRAIN],
+       [
+         "Cursor launches today",
+         loop.launchesToday + " / " + loop.dailyLaunchCap,
+       ],
+       ["Cursor spend cap", "$" + loop.spendCapUsd],
+       ["Cursor one worker", loop.oneWorker ? "YES" : "NO"],
+       ["Stop after failures", String(loop.stopAfterFailures)],
+       ["Cursor key", loop.keyPresent],
+       ["Next Cursor task", loop.nextRoadmapItem || "—"],
      ])}
      <p class="note"><a href="/runtime-sync">Runtime / Health (sync)</a> · <a href="/controller">Controller</a></p>`,
     flash,

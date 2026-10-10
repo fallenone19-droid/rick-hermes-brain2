@@ -751,6 +751,7 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-daily-summary.ps1",
     "rick-discord-status-report.ps1",
     "rick-vault-journal.ps1",
+    "set-cursor-key.ps1",
     "rick-discord-live-activate.ps1",
     "rick-discord-version-verify.ps1",
     "rick-controller-wake-once.ps1"
