@@ -402,7 +402,40 @@ if ($needDispatch) {
   Write-Output "AUTO_DISPATCH_NEEDED=NO"
 }
 
+function Invoke-RickNtfyWatch {
+  try {
+    $tool = $null
+    foreach ($c in @(
+      (Join-Path $HermesHome "scripts\rick-ntfy-watch.mjs"),
+      (Join-Path $desktopScripts "rick-ntfy-watch.mjs"),
+      (Join-Path $PSScriptRoot "rick-ntfy-watch.mjs")
+    )) {
+      if (Test-Path -LiteralPath $c) { $tool = $c; break }
+    }
+    if (-not $tool) {
+      Write-Output "NTFY_WATCH=SKIP_TOOL_MISSING"
+      return
+    }
+    $wsl = Convert-WinPathToWsl -WinPath $tool -DistroName $Distro
+    if (-not $wsl) {
+      Write-Output "NTFY_WATCH=SKIP_PATH"
+      return
+    }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      foreach ($line in @($out)) { Write-Output $line }
+    } finally {
+      $ErrorActionPreference = $prev
+    }
+  } catch {
+    Write-Output "NTFY_WATCH=SKIP_ERROR"
+  }
+}
+
 if ($SkipAutoDispatch) {
+  Invoke-RickNtfyWatch
   Write-Output "AUTO_DISPATCH_SKIPPED=YES"
   Write-Output "RICK_GATES_REF_POLL=PASS"
   exit 0
@@ -444,6 +477,7 @@ function Invoke-RickDiscordMaintenance {
 Invoke-RickDiscordMaintenance
 
 if (-not $needDispatch) {
+  Invoke-RickNtfyWatch
   Write-Output "RICK_GATES_REF_POLL=PASS"
   Write-Output "AUTO_DISPATCH=SKIP_NOTHING_NEW"
   exit 0
@@ -488,5 +522,6 @@ if ($adEc -ne 0) {
   Write-Output "BLOCKER=AUTO_DISPATCH_NONZERO"
   exit 2
 }
+Invoke-RickNtfyWatch
 Write-Output "RICK_GATES_REF_POLL=PASS"
 exit 0
