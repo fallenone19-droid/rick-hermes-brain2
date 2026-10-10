@@ -851,7 +851,7 @@ export function tryMultiAgentChatAnswer(message) {
     if (!sw) return "No software collaboration run in durable store yet.";
     return `Software chain ${sw.RUN_ID}: Rick→${(sw.PARTICIPATING_AGENTS || []).join("→")}→Rick · status=${sw.STATUS} · receipts=${(sw.COLLABORATION_RECEIPTS || []).length} · authority=${sw.AUTHORITY_CONTEXT}`;
   }
-  if (/who is waiting on whom|waiting on/i.test(m)) {
+  if (/who is waiting on whom/i.test(m)) {
     const blocked = runs.filter((r) => r.STATUS === "BLOCKED" || r.STATUS === "WAITING");
     if (!blocked.length) return "No waiting/blocked collaboration runs.";
     return blocked
