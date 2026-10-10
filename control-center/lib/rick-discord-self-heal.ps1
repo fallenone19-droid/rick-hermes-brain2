@@ -144,8 +144,14 @@ if ($id2.verifiedCommit) { $ver2 = ([string]$id2.verifiedCommit).Trim().ToLowerI
 Write-Output ("DISCORD_STATE_AFTER=" + $state2)
 Write-Output ("DISCORD_VERIFIED_COMMIT_AFTER=" + $(if ($ver2) { $ver2 } else { "null" }))
 
-if ($ec -eq 0 -and $state2 -eq "ACTIVE_VERIFIED_CURRENT" -and $ver2 -eq $installed) {
-  Write-Output "SELF_HEAL=PASS"
+if ($state2 -eq "ACTIVE_VERIFIED_CURRENT" -and $ver2 -eq $installed) {
+  $healKind = "healed"
+  if ($ec -ne 0) {
+    Write-Output "SELF_HEAL=RECOVERED"
+    $healKind = "recovered"
+  } else {
+    Write-Output "SELF_HEAL=PASS"
+  }
   $body = @(
     "**RICK DISCORD HEALED**",
     "",
@@ -157,7 +163,7 @@ if ($ec -eq 0 -and $state2 -eq "ACTIVE_VERIFIED_CURRENT" -and $ver2 -eq $install
   ) -join "`n"
   if (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) {
     Send-RickStatusMessage -HermesHome $HermesHome -Content $body
-    Add-RickStatusEvent -HermesHome $HermesHome -Kind "healed" -Detail "ACTIVE_VERIFIED_CURRENT" -Commit $installed -DiscordState $state2
+    Add-RickStatusEvent -HermesHome $HermesHome -Kind $healKind -Detail "ACTIVE_VERIFIED_CURRENT" -Commit $installed -DiscordState $state2
     Set-RickStatusDedup -HermesHome $HermesHome -Key ("healed|" + $installed)
   }
   exit 0

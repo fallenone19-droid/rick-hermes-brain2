@@ -4,7 +4,7 @@
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 UPDATED_AT=2026-10-10T13:55:00Z
 CURRENT_STAGE=VAULT_LAND_JOURNAL
-BRANCH=cursor/vault-land-journal-693d
+BRANCH=cursor/post-land-journal-693d
 PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
@@ -24,6 +24,7 @@ This branch:
 - After canonical sync, starts a new PowerShell and writes the land line.
 - When a newer land starts, cancels the running post-land job for a different commit (`taskkill /T`) and that older job exits `CANCELLED_STALE` instead of logging a failure.
 - Uses `$hermesRoot` so Next regeneration finishes.
+- A self-heal whose activate errors while Discord is already current logs recovered.
 
 Temp proof: a sleeper bound to an older commit was killed, and the post-sync journal call wrote `PR 473 landed on 20422974` with `VAULT_LAND_AFTER_SYNC=YES`.
 

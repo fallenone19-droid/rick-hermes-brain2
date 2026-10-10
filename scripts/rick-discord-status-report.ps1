@@ -23,7 +23,8 @@ function Add-RickStatusEvent {
     [string]$PrNumber = "",
     [string]$GateId = "",
     [string]$Commit = "",
-    [string]$DiscordState = ""
+    [string]$DiscordState = "",
+    [switch]$SkipVault
   )
   if (-not $HermesHome) { return }
   $dir = Join-Path $HermesHome "rick-discord-status"
@@ -42,9 +43,11 @@ function Add-RickStatusEvent {
   $utf8 = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::AppendAllText($path, $line, $utf8)
   Write-Output ("DISCORD_STATUS_EVENT=" + $Kind)
+  if ($SkipVault) { return }
   try {
     $vaultKind = "status"
-    if ($Kind -match 'LAND') { $vaultKind = "land" }
+    if ($Kind -match 'RECOVER') { $vaultKind = "recovered" }
+    elseif ($Kind -match 'LAND') { $vaultKind = "land" }
     elseif ($Kind -match 'FAIL') { $vaultKind = "failure" }
     elseif ($Kind -match 'HEAL') { $vaultKind = "self-heal" }
     elseif ($Kind -match 'DECISION') { $vaultKind = "decision" }
