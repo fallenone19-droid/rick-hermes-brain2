@@ -41,6 +41,7 @@ import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
+import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -718,18 +719,28 @@ function facEventStreamPage(req, res) {
 
 const bootRuntimeIdentity = readRuntimeIdentity();
 
-function facHealthPage(req, res) {
+function facHealthPage(req, res, flash = "") {
   const fac = loadFacSnapshot();
   const h = fac.health;
   const cc = readKeepaliveStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
+  const fix = healthFixPlan(cc);
   const port = process.env.PORT || "8788";
+  const fixBlock =
+    fix.action === "NONE"
+      ? `<p class="note">Listener is up. No fix needed.</p>`
+      : `<form method="post" action="/health/fix">
+           <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
+           <button type="submit">Fix</button>
+           <p class="note">${escapeHtml(fix.reason)}</p>
+         </form>`;
   page(
     req,
     res,
     "Health",
     `<h1>Health</h1>
      <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
+     ${fixBlock}
      ${kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],
        ["Running commit", code.runningShort || "UNKNOWN"],
@@ -757,6 +768,7 @@ function facHealthPage(req, res) {
        ["Rick brain without Cursor", h.walls?.REMOVING_CURSOR_MUST_NOT_REMOVE_RICK_BRAIN],
      ])}
      <p class="note"><a href="/runtime-sync">Runtime / Health (sync)</a> · <a href="/controller">Controller</a></p>`,
+    flash,
   );
 }
 
@@ -3056,6 +3068,16 @@ const server = http.createServer(async (req, res) => {
       });
       approvalsPage(req, res, `STALE/CONFLICT: ${msg}`);
     }
+    return;
+  }
+  if (p === "/health/fix" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = runHealthFix({ status: readKeepaliveStatus() });
+    const flash = result.ok
+      ? `Fix ${result.action}: ${result.note}. This page did not merge.`
+      : `Fix refused: ${result.note}`;
+    facHealthPage(req, res, flash);
     return;
   }
   if (p === "/approvals/discord-gate" && method === "POST") {

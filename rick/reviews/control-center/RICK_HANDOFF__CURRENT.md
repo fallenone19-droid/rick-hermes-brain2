@@ -2,14 +2,14 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T13:25:00Z
-CURRENT_STAGE=POLL_MERGE_RACE
-BRANCH=cursor/poll-merge-race-693d
-PR=472
-URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/472
-HEAD=branch tip containing this handoff
+UPDATED_AT=2026-10-10T13:40:00Z
+CURRENT_STAGE=HEALTH_FIX
+BRANCH=cursor/health-fix-next-693d
+PR=473
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/473
+HEAD=docs commit on cursor/health-fix-next-693d that records PR 473
 BASE=main
-BASE_SHA=7e58786fadfbd35971183ef163726bc0b5cd4105
+BASE_SHA=0df5cdc095c0929252dc6ca6df09326a07bfe5ab
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -17,18 +17,17 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 471 merged as `7e58786f`, but the 1-minute poll marked `dhg_11b242fceb9a1c0d` STALE (`GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN`) while that merge was in flight. The PC merge report was `MERGED_REQUIRES_RECONCILIATION`, so post-land sync did not run.
+PR 472 landed on `0df5cdc0`. Discord is ACTIVE_VERIFIED_CURRENT. PR 471 is reconciled.
 
-This branch does not stale a gate that is APPROVED or still merging. When that gate's bound head is the merged PR tip on origin/main, the poll and the runtime reconcile mark it CONSUMED and queue the normal post-land sync. A race-STALE gate with the same proof is repaired the same way.
+PR 472 was not journaled as a land. `09 History/Lands.md` has only the 471 line. The auto block still says last land PR 471. At 13:31:37Z the journal stored a raw `failure: ACTIVATE_FAILED` while identity was already ACTIVE_VERIFIED_CURRENT on `0df5cdc0`. That is a recovered activate, not a land line.
 
-On this PC, before this gate: sync is `7e58786f`, Discord is ACTIVE_VERIFIED_CURRENT, `dhg_11b242fceb9a1c0d` is CONSUMED, and the vault journal wrote Current State plus `09 History/Lands.md` for PR 471.
+This branch adds Health Fix (button only when a fix would run; POST `/health/fix` checks CSRF; MERGE=NO) and the journal follow-ups:
 
-Health Fix, chat that can act, and Rick launching Cursor jobs stay ungated until this lands.
+- Each land rewrites `## Next` from PENDING gates. An empty queue becomes "Nothing is waiting on you."
+- A failure note is one plain-English line. A failure while Discord is already current on that commit is logged as recovered.
 
-# Superseded
-
-PR 471 / `dhg_11b242fceb9a1c0d` — merged on main, race-STALE until runtime reconcile, REUSE_FORBIDDEN as a merge gate.
+Temp-vault proof: Next regenerated, failure line shortened, recovered line written, `VAULT_DELETE=NO`. Live vault was not hand-edited.
 
 # Next Exact Action
 
-Approve this branch's gate in #ricks-approvals.
+Open the PR, freeze, and Approve the one gate in #ricks-approvals. Chat that can act waits until this lands.
