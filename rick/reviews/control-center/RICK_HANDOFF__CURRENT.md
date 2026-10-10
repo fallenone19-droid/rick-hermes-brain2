@@ -2,14 +2,13 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T12:50:00Z
-CURRENT_STAGE=GATES_POLL_1_MINUTE
-BRANCH=cursor/gates-poll-1min-693d
-PR=470
-URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/470
+UPDATED_AT=2026-10-10T13:10:00Z
+CURRENT_STAGE=VAULT_JOURNAL
+BRANCH=cursor/vault-journal-693d
+PR=pending
 HEAD=branch tip containing this handoff
 BASE=main
-BASE_SHA=b95896c651a8b1fc999e0ce33357a11724795d3e
+BASE_SHA=6517a4728418a2598a14948f6f9b311971c17832
 WALLS=BOG_CLOSED Decision_D=NOT_AUTHORIZED HOURLY_UNATTENDED_POLLING=OFF
 MERGE_AUTHORIZED=NO
 ONE_GATE_AT_A_TIME=YES
@@ -17,18 +16,18 @@ ONE_GATE_AT_A_TIME=YES
 
 # Current Status
 
-PR 469 landed. Gate `dhg_a2cc95c3e9ae80f7` is CONSUMED. Main is `b95896c6`. Live Command Center health reports that commit and `codeMatchesSynced=true`.
+PR 470 landed. Gate `dhg_bf77af64a5064e67` is CONSUMED. Main is `6517a472`. RickGatesRefPoll is every 1 minute. Discord is ACTIVE_VERIFIED_CURRENT.
 
-This branch changes RickGatesRefPoll from every 5 minutes to every 1 minute (`schtasks /SC MINUTE /MO 1`). Sync recreates the existing Windows task at that interval on land. The `scripts/` and `control-center/lib/` copies match. `HOURLY_UNATTENDED_POLLING` stays OFF.
+The live Hermes status report does not call the vault journal, so lands do not update `02 Current State`. This branch puts `rick-vault-journal.ps1` on the canonical sync allowlist and the Hermes poll pack, and sync refreshes that pack from the repo source even when an older copy is already installed. A land then updates the block between `<!-- RICK_AUTO_START -->` and `<!-- RICK_AUTO_END -->` and appends `09 History/Lands.md`. The journal creates and updates notes only.
 
-`dhg_9d1abdb2df26102c` was published against `98a5417f` before the sync schedule refresh. That bind is SUPERSEDED / REUSE_FORBIDDEN (`GATE_SUPERSEDED_HEAD_NOT_PR_TIP`). Approve the replacement gate only.
+A temp-vault proof returned `VAULT_CURRENT_STATE_UPDATED=YES`, `VAULT_NOTE_CREATED=09 History/Lands.md`, `VAULT_DELETE=NO`, and left text outside the markers in place. The live vault was not edited by hand.
 
-Vault journal, Health Fix, chat that can act, empty nav, roadmap view, and `.bak` cleanup stay ungated until this lands.
+Health Fix, chat that can act, nav trim, roadmap view, and `.bak` cleanup stay ungated until this lands.
 
 # Superseded
 
-PR 469 / `dhg_a2cc95c3e9ae80f7` — LANDED, CONSUMED, REUSE_FORBIDDEN.
+PR 470 / `dhg_bf77af64a5064e67` — LANDED, CONSUMED, REUSE_FORBIDDEN.
 
 # Next Exact Action
 
-Approve the replacement gate for PR 470 in #ricks-approvals. The next gate (vault journal) waits until this lands.
+Approve this branch's gate in #ricks-approvals.
