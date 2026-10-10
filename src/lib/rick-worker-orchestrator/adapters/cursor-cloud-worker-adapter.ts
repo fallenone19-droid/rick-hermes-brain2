@@ -18,6 +18,15 @@ import type {
 export const DEFAULT_CURSOR_AGENT_ID =
   "bc-d76fcb4f-44a3-4612-8599-9389ed284b54";
 
+/** Repo the cloud agent clones. A new agent is created per task. */
+export const CURSOR_CLOUD_REPO_URL =
+  "https://origin.cursor.com/git/michael-hall/rick-hermes-brain2";
+
+export function cursorAgentDisplayName(roadmapItem: string): string {
+  const name = `rick: ${roadmapItem}`.replace(/\s+/g, " ").trim();
+  return name.slice(0, 100);
+}
+
 const API_BASE = "https://api.cursor.com/v1";
 
 export type CursorApiTransport = {
@@ -132,19 +141,77 @@ export function createCursorCloudWorkerAdapter(opts?: {
           raw_status: null,
         };
       }
-      const agentId = req.preferred_agent_id || defaultAgentId;
-      // Prefer follow-up run on durable agent (resume-before-spawn).
-      const follow = await transport.request({
-        method: "POST",
-        path: `/agents/${encodeURIComponent(agentId)}/runs`,
-        body: { prompt: { text: req.prompt_text } },
-      });
-      if (follow.status === 200 || follow.status === 201) {
-        const body = asRecord(follow.json);
-        const run = asRecord(body.run) || body;
-        const runId = String(run.id || body.id || "") || null;
+      // A caller-owned agent id is a resume of that same task. A new task
+      // always creates its own agent. Never follow up on the shared FAC agent.
+      if (req.preferred_agent_id) {
+        const agentId = req.preferred_agent_id;
+        const follow = await transport.request({
+          method: "POST",
+          path: `/agents/${encodeURIComponent(agentId)}/runs`,
+          body: { prompt: { text: req.prompt_text } },
+        });
+        if (follow.status === 200 || follow.status === 201) {
+          const body = asRecord(follow.json);
+          const run = asRecord(body.run) || body;
+          const runId = String(run.id || body.id || "") || null;
+          return {
+            ok: Boolean(runId),
+            worker_agent_id: agentId,
+            provider_run_id: runId,
+            state: "RUNNING",
+            error_type: null,
+            error_message: null,
+            raw_status: String(run.status || "RUNNING"),
+          };
+        }
+        if (follow.status === 409) {
+          return {
+            ok: false,
+            worker_agent_id: agentId,
+            provider_run_id: null,
+            state: "FAILED_RETRYABLE",
+            error_type: "AGENT_BUSY",
+            error_message:
+              "agent busy — retry later; do not bind unbound latest run",
+            raw_status: "BUSY",
+          };
+        }
+        const err = asRecord(asRecord(follow.json).error);
         return {
-          ok: Boolean(runId),
+          ok: false,
+          worker_agent_id: agentId,
+          provider_run_id: null,
+          state: "FAILED_RETRYABLE",
+          error_type: `HTTP_${follow.status}`,
+          error_message: assertNoSecretLeak(
+            String(err.message || "cursor launch failed"),
+          ),
+          raw_status: null,
+        };
+      }
+      const created = await transport.request({
+        method: "POST",
+        path: "/agents",
+        body: {
+          name: cursorAgentDisplayName(req.task.roadmap_item),
+          prompt: { text: req.prompt_text },
+          repos: [
+            {
+              url: req.repo_url || CURSOR_CLOUD_REPO_URL,
+              startingRef: req.starting_ref || "main",
+            },
+          ],
+          autoCreatePR: true,
+        },
+      });
+      if (created.status === 200 || created.status === 201) {
+        const body = asRecord(created.json);
+        const agent = asRecord(body.agent);
+        const run = asRecord(body.run);
+        const agentId = String(agent.id || "") || null;
+        const runId = String(run.id || "") || null;
+        return {
+          ok: Boolean(agentId && runId),
           worker_agent_id: agentId,
           provider_run_id: runId,
           state: "RUNNING",
@@ -153,28 +220,15 @@ export function createCursorCloudWorkerAdapter(opts?: {
           raw_status: String(run.status || "RUNNING"),
         };
       }
-      // 409 agent_busy — never adopt a foreign latestRunId as this job's success authority.
-      if (follow.status === 409) {
-        return {
-          ok: false,
-          worker_agent_id: agentId,
-          provider_run_id: null,
-          state: "FAILED_RETRYABLE",
-          error_type: "AGENT_BUSY",
-          error_message:
-            "agent busy — retry later; do not bind unbound latest run",
-          raw_status: "BUSY",
-        };
-      }
-      const err = asRecord(asRecord(follow.json).error);
+      const err = asRecord(asRecord(created.json).error);
       return {
         ok: false,
-        worker_agent_id: agentId,
+        worker_agent_id: null,
         provider_run_id: null,
         state: "FAILED_RETRYABLE",
-        error_type: `HTTP_${follow.status}`,
+        error_type: `HTTP_${created.status}`,
         error_message: assertNoSecretLeak(
-          String(err.message || "cursor launch failed"),
+          String(err.message || "cursor agent create failed"),
         ),
         raw_status: null,
       };

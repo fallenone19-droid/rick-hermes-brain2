@@ -2,37 +2,24 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-10T22:40:00Z
-CURRENT_STAGE=WAITING_SUPERVISOR_THEN_GATE
-BRANCH=cursor/rick-backups-4b54
-BASE=main
-ROADMAP_ITEM=rick-backups
-TASK_ID=rt_4de12ba9a145
-WORKER_JOB_ID=wj_c6e48221f42a
+UPDATED_AT=2026-10-10T23:05:00Z
+CURRENT_STAGE=CURSOR_LAUNCHER_FRESH_AGENT
+MAIN=61a86e50
+PR_479=LANDED nav Coming soon
+PR_480=LANDED stamp repair
+PR_481=LANDED nightly backups
 MERGE_AUTHORIZED=NO
-SOURCE=01 Human/Goals.md
 ONE_GATE_AT_A_TIME=YES
 ```
 
 # Current Status
 
-Nightly automatic backup of non-git state implemented on current `main`: Hermes (secrets excluded / key names only), Control Center `app.db`, training dataset. Second copy + 14-day retention + restore verify once. Health shows Last backup.
+The launcher was sending every task as a follow-up on the old agent "FAC wake env contract repair" (`bc-d76fcb4f-44a3-4612-8599-9389ed284b54`). A new task now creates its own cloud agent named `rick: <roadmap item>`.
 
-# Scope
+Nav job `wj_255c95027d45` was run `run-8707b655-ddb6-452b-8b8b-33bc001b3467` on that FAC agent, branch `cursor/cc-nav-coming-soon-4b54`, PR 479 (landed). Backups job `wj_c6e48221f42a` was run `run-d5dd0933-4da2-4b16-8051-96ab26fa7e7c` on the same agent, branch `cursor/rick-backups-4b54`, PR 481 (landed). PR 480 was the stamp repair, not the nav task.
 
-1. `src/lib/rick-nightly-backup/` — runner, paths, types
-2. `scripts/rick-nightly-backup.ts` + `.ps1` (+ CC twin) — CLI + DAILY@02:30 schtasks
-3. `control-center/lib/nightly-backup-status.js` + Health kv row
-4. `scripts/sync-hermes.ps1` packaging
-5. Smoke + Health tests
-
-# Commands Michael Must Run (after land + sync)
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\hermes\scripts\rick-nightly-backup.ps1" -InstallSchedule
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\hermes\scripts\rick-nightly-backup.ps1" -Once
-```
+The FAC agent's original PR 426 is closed. Older open PRs from that agent stay on their own branches and do not contain the nav or backup files.
 
 # Next Exact Action
 
-Freeze → Supervisor → publish gate `refs/rick-gates/<id>` with `discord_message_id` null → wait APPROVE. Do not merge from chat.
+Gate this fresh-agent launcher change. The next worker task must show up as its own agent on cursor.com/agents.
