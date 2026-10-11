@@ -1,0 +1,173 @@
+/**
+ * Health page snapshot for Fix buttons plus poll, log, and loop-doctor status.
+ * Whitelist fields only. Never returns credential values.
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { escapeHtml } from "./html.js";
+import { readKeepaliveStatus } from "./control-center-keepalive-status.js";
+import { healthFixPlan } from "./health-fix.js";
+import {
+  hermesHome,
+  readLogTail,
+  readLoopDoctorStatus,
+  readPollStatus,
+} from "./poll-status.js";
+import { buildRuntimeSyncStatusView } from "./runtime-sync-status.js";
+
+export const WORKER_FIX_STALL_MS = 2 * 60 * 60 * 1000;
+
+const STATE_TOKEN = /^[A-Z0-9_]{1,64}$/;
+
+function readJson(file) {
+  try {
+    if (!existsSync(file)) return null;
+    return JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+}
+
+export function readDiscordIdentityStatus(env = process.env) {
+  const home = hermesHome(env);
+  const file = path.join(home, "DISCORD_RICK_IDENTITY.json");
+  const blocker = path.join(home, "rick-discord-status", "heal-blocker.json");
+  const parsed = readJson(file);
+  const rawState = parsed ? String(parsed.activationState || "") : "";
+  const state = STATE_TOKEN.test(rawState) ? rawState : parsed ? "UNKNOWN" : "";
+  const present = Boolean(parsed);
+  const healBlocked = existsSync(blocker);
+  let label = "MISSING";
+  if (present && healBlocked) label = `${state || "UNKNOWN"} · HEAL_BLOCKED`;
+  else if (present) label = state || "UNKNOWN";
+  return { present, state, healBlocked, label, path: file };
+}
+
+function jobDirs(env) {
+  const dirs = [];
+  if (env.RICK_WORKER_JOBS_DIR) dirs.push(path.resolve(env.RICK_WORKER_JOBS_DIR));
+  dirs.push(path.join(hermesHome(env), "rick-worker-jobs"));
+  return [...new Set(dirs)];
+}
+
+export function readWorkerFixStatus(env = process.env, now = new Date()) {
+  let stalled = 0;
+  let needsReconcile = 0;
+  let seen = 0;
+  for (const dir of jobDirs(env)) {
+    if (!existsSync(dir)) continue;
+    let names = [];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      const job = readJson(path.join(dir, name));
+      if (!job || typeof job !== "object") continue;
+      seen += 1;
+      const state = String(job.state || "");
+      if (state === "UNKNOWN_RECONCILE_REQUIRED") needsReconcile += 1;
+      if (state !== "RUNNING") continue;
+      const started = Date.parse(job.started_at || "");
+      if (Number.isFinite(started) && now.getTime() - started >= WORKER_FIX_STALL_MS) {
+        stalled += 1;
+      }
+    }
+  }
+  let label = seen ? "OK" : "NO_JOBS";
+  if (stalled) label = `STALLED ${stalled}`;
+  else if (needsReconcile) label = `RECONCILE ${needsReconcile}`;
+  return { stalled, needsReconcile, seen, label };
+}
+
+export function readSyncFixStatus(env = process.env) {
+  try {
+    const view = buildRuntimeSyncStatusView({ env });
+    const status = STATE_TOKEN.test(String(view.RUNTIME_STATUS || ""))
+      ? String(view.RUNTIME_STATUS)
+      : "UNKNOWN";
+    return { status, label: status };
+  } catch {
+    return { status: "UNKNOWN", label: "UNKNOWN" };
+  }
+}
+
+export function readHealthOps(env = process.env, now = new Date()) {
+  const discord = readDiscordIdentityStatus(env);
+  const gatePoll = readPollStatus(env, now);
+  const sync = readSyncFixStatus(env);
+  const workers = readWorkerFixStatus(env, now);
+  const keepalive = readKeepaliveStatus(undefined, env);
+  const snapshot = { discord, gatePoll, sync, workers, keepalive };
+  const keepaliveLabel = !keepalive.installed
+    ? "NOT_INSTALLED"
+    : keepalive.listening
+      ? "UP"
+      : "DOWN";
+  return {
+    discord: { ...discord, plan: healthFixPlan("discord", snapshot) },
+    gatePoll: { ...gatePoll, plan: healthFixPlan("gate_poll", snapshot) },
+    sync: { ...sync, plan: healthFixPlan("sync", snapshot) },
+    workers: { ...workers, plan: healthFixPlan("workers", snapshot) },
+    keepalive: {
+      ...keepalive,
+      label: keepaliveLabel,
+      plan: healthFixPlan("keepalive", snapshot),
+    },
+    loopDoctor: readLoopDoctorStatus(env),
+    logTail: readLogTail(env),
+  };
+}
+
+const FIX_ROWS = Object.freeze([
+  ["discord", "Discord identity", "discord"],
+  ["gatePoll", "Gate poll", "gate_poll"],
+  ["sync", "Sync", "sync"],
+  ["workers", "Workers", "workers"],
+  ["keepalive", "Keepalive", "keepalive"],
+]);
+
+function fixCell(row, target, csrf) {
+  const plan = row.plan || { action: "NONE", reason: "UNKNOWN" };
+  if (plan.action === "NONE") {
+    return `<p class="note">No fix needed. ${escapeHtml(plan.reason)}</p>`;
+  }
+  return `<form method="post" action="/health/fix" class="health-fix">
+    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+    <input type="hidden" name="target" value="${escapeHtml(target)}"/>
+    <button type="submit">Fix</button>
+    <p class="note">${escapeHtml(plan.reason)}</p>
+  </form>`;
+}
+
+export function renderHealthOpsHtml(ops, csrf) {
+  const rows = FIX_ROWS.map(([key, label, target]) => {
+    const row = ops[key] || {};
+    return `<tr data-health-fix="${escapeHtml(target)}">
+      <th>${escapeHtml(label)}</th>
+      <td>${escapeHtml(row.label || "—")}</td>
+      <td>${fixCell(row, target, csrf)}</td>
+    </tr>`;
+  }).join("");
+  const poll = ops.gatePoll || {};
+  const doctor = ops.loopDoctor || {};
+  const tail = (ops.logTail && ops.logTail.lines) || [];
+  const tailText = tail.length
+    ? tail.map((line) => `${line.source}  ${line.text}`).join("\n")
+    : "No log yet.";
+  return `<h2>Fixes</h2>
+    <p class="note">Each Fix button runs one local script. It does not merge and does not approve.</p>
+    <table class="kv health-fix-table">
+      <tbody>${rows}</tbody>
+    </table>
+    <h2>Poll status</h2>
+    <p data-health-poll="1">${escapeHtml(poll.label || "NO_HEARTBEAT")}</p>
+    <h2>Loop doctor</h2>
+    <p data-health-loop-doctor="1">${escapeHtml(doctor.label || "NOT_RUN")}${
+      doctor.lastLine ? ` · ${escapeHtml(doctor.lastLine)}` : ""
+    }</p>
+    <h2>Log tail</h2>
+    <pre class="health-log" data-health-log-tail="1">${escapeHtml(tailText)}</pre>`;
+}
