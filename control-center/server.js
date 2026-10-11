@@ -44,6 +44,7 @@ import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
 import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
+import { readRebootRecoveryStatus } from "./lib/reboot-recovery.js";
 import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
@@ -730,6 +731,7 @@ function facHealthPage(req, res, flash = "") {
   const h = fac.health;
   const cc = readKeepaliveStatus();
   const backup = readNightlyBackupStatus();
+  const reboot = readRebootRecoveryStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
   const fix = healthFixPlan(cc);
   const loop = readCursorLoopStatus();
@@ -767,6 +769,9 @@ function facHealthPage(req, res, flash = "") {
        ["Keepalive updated", cc.updatedAt || "—"],
        ["Chat credential", cc.ollamaCredential || "UNKNOWN"],
        ["Last backup", backup.label],
+       ["Last reboot recovered", reboot.label],
+       ["Reboot components", reboot.componentsLabel],
+       ["Update active hours", reboot.updateLabel],
        [
          "Backup retention",
          backup.retentionDays != null

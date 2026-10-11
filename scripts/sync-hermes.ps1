@@ -793,6 +793,7 @@ function Sync-ControlCenterFromStaging {
     "set-healthchecks.ps1",
     "healthchecks-ping.mjs",
     "rick-permanent-watchdog.ps1",
+    "rick-survive-reboots.ps1",
     "set-cc-password.ps1",
     "set-cc-password.mjs",
     "rick-discord-live-activate.ps1",
@@ -913,6 +914,27 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
     Write-RickBlocked -Reason "SCHTASKS_CREATE_FAILED" -Detail (($pollCreate | Out-String).Trim())
   }
   Write-Host "    RICK_GATES_REF_POLL_SCHEDULE_REFRESHED = YES"
+
+  # Logon recovery: Rick, keepalive, gate poll, and Discord. Does not change Windows Update.
+  $surviveScript = Join-Path $hermesScriptsDir "rick-survive-reboots.ps1"
+  if (-not (Test-Path -LiteralPath $surviveScript)) {
+    Write-RickBlocked -Reason "SURVIVE_REBOOTS_SCRIPT_MISSING" -Detail $surviveScript
+  }
+  $survivePrev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $surviveOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $surviveScript -InstallSchedule 2>&1
+    $surviveEc = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $survivePrev
+  }
+  foreach ($surviveLine in @($surviveOut)) { Write-Host ("    " + $surviveLine) }
+  if ($surviveEc -ne 0) {
+    Write-RickBlocked -Reason "SURVIVE_REBOOTS_SCHEDULE_FAILED" -Detail ("exit=" + $surviveEc)
+  }
+  Write-Host "    RICK_SURVIVE_REBOOTS_SCHEDULE_INSTALLED = YES"
+  Write-Host "    RICK_SURVIVE_REBOOTS_TRIGGER = ONLOGON"
+  Write-Host "    WINDOWS_UPDATE_SETTINGS_CHANGED = NO"
 
   # Human-gate transport-proof tool is REQUIRED for Windows Discord gate delivery proof.
   # Prefer scripts/; fall back to control-center/lib/ (A2 git-archive allowlist).
