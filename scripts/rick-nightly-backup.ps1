@@ -65,7 +65,9 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "scripts") | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "rick-nightly-backup-logs") | Out-Null
   $hermesScript = Join-Path (Join-Path $HermesHome "scripts") "rick-nightly-backup.ps1"
-  Copy-Item -LiteralPath $scriptSelf -Destination $hermesScript -Force
+  if (-not [string]::Equals($scriptSelf, $hermesScript, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Copy-Item -LiteralPath $scriptSelf -Destination $hermesScript -Force
+  }
 
   $cmdPath = Join-Path $HermesHome "rick-nightly-backup-launch.cmd"
   $vbsPath = Join-Path $HermesHome "rick-nightly-backup-launch.vbs"
@@ -103,6 +105,10 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
     Write-Output ("SCHTASKS_CREATE=FAIL exit=" + $createExit)
     exit 1
   }
+  $scheduleDir = Join-Path $HermesHome "rick-nightly-backup"
+  New-Item -ItemType Directory -Force -Path $scheduleDir | Out-Null
+  $scheduleJson = '{"schedule":"DAILY 02:30","installed":true}' + "`n"
+  Write-Utf8NoBomLfFile -Path (Join-Path $scheduleDir "SCHEDULE.json") -Content $scheduleJson
   Write-Output ("SCHTASKS_CREATE=OK task=" + $taskName + " schedule=DAILY@02:30")
   Write-Output "RICK_NIGHTLY_BACKUP_LOGS=rick-nightly-backup-logs"
   if (-not $Once) { exit 0 }

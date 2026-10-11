@@ -120,8 +120,27 @@ const recovered = planNtfy({ ...snapshot, gates: [] }, flicker.state, now);
 const recoveredSend = recovered.sends.find((s) => s.kind === "recovered");
 assert.ok(recoveredSend);
 assert.match(recoveredSend.message, /Command Center is up/);
-const quiet = planNtfy({ ...snapshot, gates: [] }, recovered.state, now);
-assert.equal(quiet.sends.length, 0);
+const quietNight = new Date("2026-10-11T03:30:00.000Z");
+const nightJob = {
+  worker_job_id: "wj_night",
+  roadmap_item: "rick-survive-reboots",
+  state: "RUNNING",
+  started_at: "2026-10-11T00:00:00.000Z",
+};
+const nightSnap = {
+  ...snapshot,
+  gates: [],
+  jobs: [nightJob],
+  lastActivityAt: quietNight.toISOString(),
+  ccListening: true,
+  ccUpdatedAt: quietNight.toISOString(),
+};
+const nightOnce = planNtfy(nightSnap, emptyNtfyState(), quietNight);
+assert.equal(nightOnce.sends.filter((s) => s.kind === "alert").length, 0);
+const nightTwice = planNtfy(nightSnap, nightOnce.state, quietNight);
+const nightAlert = nightTwice.sends.find((s) => s.kind === "alert");
+assert.ok(nightAlert);
+assert.match(nightAlert.message, /rick-survive-reboots/);
 
 const consumedSibling = {
   ...gate,

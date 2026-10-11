@@ -1,6 +1,6 @@
 # Rick handoff
 
 CURRENT_STAGE: WAITING_HUMAN
-ROADMAP_ITEM: worker-pr-499
-PR: 499
+ROADMAP_ITEM: income-money-ledger
+PR: 498
 MERGE_AUTHORIZED: NO

@@ -46,7 +46,9 @@ export function readNightlyBackupStatus(filePath, env = process.env) {
     path: statusPath,
   };
   try {
-    if (!existsSync(statusPath)) return empty;
+    if (!existsSync(statusPath)) {
+      return { ...empty, label: withSchedule(empty.label, statusPath) };
+    }
     const raw = readFileSync(statusPath, "utf8").replace(/^\uFEFF/, "");
     const parsed = JSON.parse(raw);
     const ok = Boolean(parsed && parsed.ok);
@@ -74,10 +76,24 @@ export function readNightlyBackupStatus(filePath, env = process.env) {
       restoreOk,
       retentionDays,
       envKeyCount,
-      label,
+      label: withSchedule(label, statusPath),
       path: statusPath,
     };
   } catch {
-    return { ...empty, label: "STATUS_UNREADABLE" };
+    return { ...empty, label: withSchedule("STATUS_UNREADABLE", statusPath) };
+  }
+}
+
+function withSchedule(label, statusPath) {
+  try {
+    const schedulePath = path.join(path.dirname(statusPath), "SCHEDULE.json");
+    if (!existsSync(schedulePath)) {
+      return label.includes("NO_BACKUP") ? `${label} · schedule NOT_INSTALLED` : label;
+    }
+    const parsed = JSON.parse(readFileSync(schedulePath, "utf8").replace(/^\uFEFF/, ""));
+    const schedule = String(parsed.schedule || "DAILY 02:30");
+    return `${label} · schedule ${schedule}`;
+  } catch {
+    return label;
   }
 }

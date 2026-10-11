@@ -40,12 +40,9 @@ function Invoke-WatchdogOnce {
   if (Test-Path -LiteralPath $phone) {
     node $phone
   }
-  $close = Join-Path $scriptDir "rick-close-landed-jobs.mts"
-  if (Test-Path -LiteralPath $close) {
-    & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-close-landed-jobs.mts"
-  } else {
-    Write-Output "LANDED_JOB_CLOSE=SKIP_TOOL_MISSING"
-  }
+  $repo = "/home/omni/rick-dev"
+  $bash = "set -a; if [ -f `$HOME/.config/rick/openai.env ]; then . `$HOME/.config/rick/openai.env; fi; set +a; export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1; cd $repo && npx --yes tsx scripts/rick-loop-doctor.mts"
+  & wsl.exe -d Ubuntu -e bash -lc $bash
   Write-Output "WATCHDOG_ONCE=DONE"
 }
 

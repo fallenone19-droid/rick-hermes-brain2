@@ -302,10 +302,13 @@ $archivePaths = @(
   "scripts/set-healthchecks.ps1",
   "scripts/rick-permanent-watchdog.ps1",
   "scripts/rick-close-landed-jobs.mts",
+  "scripts/rick-reconcile-workers.mts",
   "scripts/set-cc-password.ps1",
   "scripts/set-cc-password.mjs",
   "scripts/RICK_INSTRUCTION_SCRIPTS.txt",
   "scripts/rick-land-cursor-loop.mts",
+  "scripts/rick-loop-doctor.ps1",
+  "scripts/rick-loop-doctor.mts",
   "scripts/rick-land-cursor-loop-smoke.mts",
   "scripts/rick-autonomous-controller-cli.ts",
   "rick/runtime/RICK_CANONICAL_SYNC.defaults.json"
