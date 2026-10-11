@@ -23,6 +23,16 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
     "scripts/rick-ntfy-watch.mjs",
     "scripts/set-ntfy.ps1",
   ],
+  "rick-healthchecks-deadman": [
+    "scripts/healthchecks-ping.mjs",
+    "scripts/set-healthchecks.ps1",
+    "scripts/rick-permanent-watchdog.ps1",
+  ],
+  "rick-permanent-watchdog": [
+    "scripts/healthchecks-ping.mjs",
+    "scripts/set-healthchecks.ps1",
+    "scripts/rick-permanent-watchdog.ps1",
+  ],
   "overnight-batch": [
     "src/lib/rick-worker-orchestrator/overnight.ts",
     "src/lib/rick-worker-orchestrator/land-cursor-loop.ts",

@@ -2,10 +2,10 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-11T00:20:00Z
-CURRENT_STAGE=phone-app
-ROADMAP_ITEM=rick-phone-tailscale
-BRANCH=cursor/phone-app
+UPDATED_AT=2026-10-11T00:26:00Z
+CURRENT_STAGE=healthchecks-watchdog
+ROADMAP_ITEM=rick-healthchecks-deadman
+BRANCH=cursor/healthchecks-watchdog
 BASE=main
 GATE_TYPE=PR_MERGE
 REQUESTED_ACTION=MERGE_APPROVED_PR
@@ -15,7 +15,7 @@ MERGE_AUTHORIZED=NO
 
 # Current Status
 
-Command Center accepts connections from this PC and from Tailscale addresses only. A session lasts 12 hours. Eight wrong passwords lock that address for 15 minutes. Home has a kill switch that stops workers, launches, posting, and spending until Michael turns it back on.
+A permanent watchdog pings healthchecks.io every five minutes and then runs the phone-alert watch. If the ping stops, healthchecks.io tells Michael. The ping URL stays in the Hermes env file and is never printed.
 
 # Exact Bind
 
@@ -23,4 +23,4 @@ The merge gate is published after this commit. Its base is current origin/main. 
 
 # Next Exact Action
 
-Publish the phone-app gate. Michael installs Tailscale on Windows, Ubuntu, and Android before the phone can open Command Center.
+Publish this gate. Michael creates the healthchecks.io check and saves the ping URL with set-healthchecks.ps1, then installs the watchdog schedule.
