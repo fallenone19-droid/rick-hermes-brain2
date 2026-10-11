@@ -113,7 +113,7 @@ export function buildNtfyMessage({ title, message, openUrl, publishToken = "" })
 }
 
 export function emptyNtfyState() {
-  return { approvals: {}, alerts: {}, queued: {}, morningDate: "" };
+  return { approvals: {}, alerts: {}, queued: {}, morningDate: "", alertStreak: {}, clearStreak: {} };
 }
 
 function cloneState(state) {
@@ -155,6 +155,21 @@ function hourInWindow(now, timeZone) {
   return hour >= 8 && hour <= 22;
 }
 
+function sameLandedWork(left, right) {
+  if (left?.pr_number != null && right?.pr_number != null && Number(left.pr_number) === Number(right.pr_number)) {
+    return true;
+  }
+  if (left?.branch && right?.branch && left.branch === right.branch) return true;
+  if (left?.task_id && right?.task_id && left.task_id === right.task_id) return true;
+  return false;
+}
+
+function landedGateExists(gates, gate) {
+  return (gates || []).some(
+    (other) => String(other.status || "") === "CONSUMED" && sameLandedWork(other, gate),
+  );
+}
+
 function ageMs(iso, now) {
   const t = new Date(iso || "").getTime();
   if (!Number.isFinite(t)) return 0;
@@ -183,6 +198,7 @@ export function detectProblems(snapshot, now, limits = NTFY_LIMITS) {
     const staleAge = ageMs(gate.stale_at, now);
     if (
       status === "STALE" &&
+      !landedGateExists(snapshot.gates, gate) &&
       /BASE_NOT_ORIGIN_MAIN|HEAD_NOT_PR_TIP|REBASE|REGATE/.test(String(gate.stale_reason || "")) &&
       staleAge >= 0 &&
       staleAge < 3 * 60 * MIN
@@ -310,9 +326,14 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
   }
   const problems = detectProblems(snapshot, now, limits);
   const openKeys = new Set(problems.map((p) => p.key));
+  if (!next.alertStreak) next.alertStreak = {};
+  if (!next.clearStreak) next.clearStreak = {};
   for (const problem of problems) {
+    next.clearStreak[problem.key] = 0;
+    next.alertStreak[problem.key] = (next.alertStreak[problem.key] || 0) + 1;
     const prev = next.alerts[problem.key];
     if (prev?.open) continue;
+    if (next.alertStreak[problem.key] < 2) continue;
     sends.push({
       kind: "alert",
       key: problem.key,
@@ -323,6 +344,9 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
   if (!quiet) {
     for (const [key, prev] of Object.entries(next.alerts)) {
       if (!prev?.open || openKeys.has(key)) continue;
+      next.alertStreak[key] = 0;
+      next.clearStreak[key] = (next.clearStreak[key] || 0) + 1;
+      if (next.clearStreak[key] < 2) continue;
       const known = (snapshot.recoveryText && snapshot.recoveryText[key]) || recoveredFromKey(key);
       sends.push({
         kind: "recovered",

@@ -104,27 +104,47 @@ assert.ok(keys.includes("worker-stuck:wj_1"));
 assert.ok(keys.includes("no-activity"));
 assert.ok(keys.includes("cc-down"));
 
-const alerted = planNtfy(
-  {
-    ...snapshot,
-    ccListening: false,
-    ccUpdatedAt: "2026-10-10T19:00:00.000Z",
-    gates: [],
-  },
-  emptyNtfyState(),
-  now,
-);
+const alertSnap = {
+  ...snapshot,
+  ccListening: false,
+  ccUpdatedAt: "2026-10-10T19:00:00.000Z",
+  gates: [],
+};
+const alertOnce = planNtfy(alertSnap, emptyNtfyState(), now);
+assert.equal(alertOnce.sends.filter((s) => s.kind === "alert").length, 0);
+const alerted = planNtfy(alertSnap, alertOnce.state, now);
 assert.equal(alerted.sends.filter((s) => s.kind === "alert").length, 1);
-const recovered = planNtfy(
-  { ...snapshot, gates: [] },
-  alerted.state,
-  now,
-);
+const flicker = planNtfy({ ...snapshot, gates: [] }, alerted.state, now);
+assert.equal(flicker.sends.filter((s) => s.kind === "recovered").length, 0);
+const recovered = planNtfy({ ...snapshot, gates: [] }, flicker.state, now);
 const recoveredSend = recovered.sends.find((s) => s.kind === "recovered");
 assert.ok(recoveredSend);
 assert.match(recoveredSend.message, /Command Center is up/);
 const quiet = planNtfy({ ...snapshot, gates: [] }, recovered.state, now);
 assert.equal(quiet.sends.length, 0);
+
+const consumedSibling = {
+  ...gate,
+  gate_id: "dhg_8b1486113d286887",
+  status: "CONSUMED",
+};
+const staleSibling = {
+  ...gate,
+  status: "STALE",
+  stale_reason: "GATE_SUPERSEDED_REBASED_REPUBLISHED",
+  stale_at: now.toISOString(),
+};
+const regateOnce = planNtfy(
+  { ...snapshot, gates: [staleSibling, consumedSibling] },
+  emptyNtfyState(),
+  now,
+);
+const regateTwice = planNtfy(
+  { ...snapshot, gates: [staleSibling, consumedSibling] },
+  regateOnce.state,
+  now,
+);
+assert.equal(regateTwice.sends.filter((s) => s.kind === "alert").length, 0);
 
 const night = new Date("2026-10-11T03:00:00.000Z");
 const queued = planNtfy(snapshot, emptyNtfyState(), night);
