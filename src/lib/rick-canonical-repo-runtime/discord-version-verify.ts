@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { pruneStampedBaksBeside } from "../../../scripts/rick-bak-cleanup.mjs";
 import { RUNTIME_SYNC_MANIFEST_FILENAME } from "./runtime-sync-manifest";
 
 export const DISCORD_RICK_IDENTITY_FILENAME = "DISCORD_RICK_IDENTITY.json";
@@ -355,6 +356,11 @@ export function writeDiscordRickIdentityAtomic(
   const tmp = `${identityPath}.tmp.${process.pid}.${Date.now()}`;
   fs.writeFileSync(tmp, JSON.stringify(toWrite, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, identityPath);
+  try {
+    pruneStampedBaksBeside(identityPath, { keep: 2, protect: backupPath });
+  } catch {
+    /* pile trim is best-effort; the backup just written stays */
+  }
   return { identity: toWrite, backupPath };
 }
 

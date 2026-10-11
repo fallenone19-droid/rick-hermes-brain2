@@ -10,7 +10,10 @@ export const OVERNIGHT_WAITING_GATE_CAP = 3;
 export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
   "cc-nav-coming-soon": ["control-center/lib/nav.js", "control-center/public/nav"],
   "cc-roadmap-view": ["control-center/lib/roadmap-view.js"],
-  "cc-bak-cleanup": ["scripts/rick-bak-cleanup.ps1"],
+  "cc-bak-cleanup": [
+    "scripts/rick-bak-cleanup.ps1",
+    "scripts/rick-bak-cleanup.mjs",
+  ],
   "cc-poll-status-log-tail": ["control-center/lib/poll-status.js"],
   "cc-health-fix-button": [
     "control-center/lib/health-fix.js",
