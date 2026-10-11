@@ -6752,11 +6752,17 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
     flex-direction: column !important;
     width: 100% !important;
   }
+  form[action="/kill-switch"],
+  form[action="/approvals/discord-gate"],
+  form[action="/approvals/bound"],
+  .nav-toggle,
   form[action="/kill-switch"] button,
   form[action="/approvals/discord-gate"] button,
   form[action="/approvals/bound"] button,
   .auth-shell button,
   .auth-shell input {
+    position: relative;
+    z-index: 60;
     width: 100% !important;
     box-sizing: border-box !important;
   }
