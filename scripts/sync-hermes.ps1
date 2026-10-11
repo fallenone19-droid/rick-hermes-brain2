@@ -785,6 +785,14 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-status-report.ps1",
     "rick-vault-journal.ps1",
     "set-cursor-key.ps1",
+    "set-ntfy.ps1",
+    "ntfy-push.mjs",
+    "rick-ntfy-watch.mjs",
+    "set-healthchecks.ps1",
+    "healthchecks-ping.mjs",
+    "rick-permanent-watchdog.ps1",
+    "set-cc-password.ps1",
+    "set-cc-password.mjs",
     "rick-discord-live-activate.ps1",
     "rick-discord-version-verify.ps1",
     "rick-controller-wake-once.ps1"
@@ -819,6 +827,28 @@ function Sync-ControlCenterFromStaging {
   if ($hermesPackMissing.Count -gt 0) {
     Write-RickBlocked -Reason "HERMES_POLL_SCRIPTS_MISSING" -Detail ($hermesPackMissing -join ",")
   }
+  # Scripts named in instructions must exist on Desktop and in Hermes scripts.
+  # A passing sync that omits one of them is a failed install.
+  $instructionList = Join-Path $SourceRoot "scripts\RICK_INSTRUCTION_SCRIPTS.txt"
+  if (-not (Test-Path -LiteralPath $instructionList)) {
+    Write-RickBlocked -Reason "INSTRUCTION_SCRIPT_LIST_MISSING" -Detail $instructionList
+  }
+  $instructionMissing = @()
+  foreach ($rawName in @(Get-Content -LiteralPath $instructionList)) {
+    $instrName = ([string]$rawName).Trim()
+    if (-not $instrName -or $instrName.StartsWith("#")) { continue }
+    $instrSrc = Join-Path $SourceRoot ("scripts\" + $instrName)
+    $instrDesktop = Join-Path $dstScripts $instrName
+    $instrHermes = Join-Path $hermesScriptsDir $instrName
+    if (-not (Test-Path -LiteralPath $instrSrc) -or -not (Test-Path -LiteralPath $instrDesktop) -or -not (Test-Path -LiteralPath $instrHermes)) {
+      $instructionMissing += $instrName
+      Write-Host ("    INSTRUCTION_SCRIPT_NOT_INSTALLED=" + $instrName)
+    }
+  }
+  if ($instructionMissing.Count -gt 0) {
+    Write-RickBlocked -Reason "INSTRUCTION_SCRIPT_NOT_INSTALLED" -Detail ($instructionMissing -join ",")
+  }
+  Write-Host "    INSTRUCTION_SCRIPTS_INSTALLED=YES"
   Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = YES"
   Write-Host "    HERMES_SCRIPTS_STARTUP_CHECK=PASS"
   Write-Host "    RICK_GATES_REF_POLL_LOGS_DIR = YES"

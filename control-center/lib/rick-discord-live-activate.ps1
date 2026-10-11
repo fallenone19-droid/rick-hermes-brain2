@@ -819,13 +819,23 @@ $marker = [ordered]@{
 }
 Write-JsonAtomic -Path $MarkerPath -Object $marker | Out-Null
 
-# Re-read identity (fresh)
+# Re-read identity (fresh). A newer sync may have replaced the file while
+# this activation was restarting the gateway. Promoting the commit captured
+# at start would stamp the old commit over the new install.
 $id2 = Get-JsonFile -Path $IdentityPath
+$freshInstalled = ""
+if ($id2 -and $id2.installedCommit) { $freshInstalled = ([string]$id2.installedCommit).Trim().ToLower() }
 if (-not $id2 -or [string]$id2.activationState -ne "INSTALLED_PENDING_VERIFICATION") {
   Remove-Item -LiteralPath $MarkerPath -Force -ErrorAction SilentlyContinue
   Write-Host "BEGIN_MARKER_ROLLED_BACK=YES"
   Write-ActivateBlocked -Reason "IDENTITY_NOT_PENDING" -Detail "changed before promote"
 }
+if ($freshInstalled -ne $expected) {
+  Remove-Item -LiteralPath $MarkerPath -Force -ErrorAction SilentlyContinue
+  Write-Host "BEGIN_MARKER_ROLLED_BACK=YES"
+  Write-ActivateBlocked -Reason "IDENTITY_SUPERSEDED" -Detail ("expected=" + $expected + " identityNow=" + $freshInstalled)
+}
+$installed = $freshInstalled
 
 $promotedIdentity = [ordered]@{
   schemaVersion = 2
