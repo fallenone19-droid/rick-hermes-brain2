@@ -248,6 +248,11 @@ foreach ($rf in $runtimeFiles) {
       $originMainSha = Test-LocalBoundHeadOnOriginMain -Repo $repoGuessRace -BoundHead $boundHead
     }
     if ($originMainSha) {
+      if (([string]$runtimeGate.approved_by).ToLowerInvariant() -ne "michael") {
+        Write-Host ("RECONCILE_REFUSED_NOT_APPROVED_BY_MICHAEL gate_id=" + $gid)
+        $skipped++
+        continue
+      }
       $runtimeGate.status = "CONSUMED"
       if (-not $runtimeGate.consumed_at) {
         $runtimeGate.consumed_at = (Get-Date).ToUniversalTime().ToString("o")
@@ -381,6 +386,11 @@ foreach ($rf in $runtimeFiles) {
       # Desktop sync folder is not a git checkout; skip. LinuxRepo path above is authority.
     }
     if ($originMainSha) {
+      if (([string]$runtimeGate.approved_by).ToLowerInvariant() -ne "michael") {
+        Write-Host ("RECONCILE_REFUSED_NOT_APPROVED_BY_MICHAEL gate_id=" + $gid)
+        $skipped++
+        continue
+      }
       $runtimeGate.status = "CONSUMED"
       if (-not $runtimeGate.consumed_at) {
         $runtimeGate.consumed_at = (Get-Date).ToUniversalTime().ToString("o")

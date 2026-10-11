@@ -16,6 +16,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { executeAuthorizedMerge, type MergeDriver } from "./authorized-merge";
+import { mergeAuthorizedByMichael, carryApprovalAfterBaseMove } from "./carry-approval";
 import { loadHumanGate } from "./gate-store";
 import {
   clearWaitingTask,
@@ -237,6 +238,11 @@ export function createWakeConsumerMergeDriver(repoDir: string): MergeDriver {
           status?: string;
           baseSha?: string;
         };
+        const gateForApproval = await loadHumanGateByPr(prNumber);
+        const allowed = mergeAuthorizedByMichael(gateForApproval);
+        if (!allowed.ok) {
+          return { result: "FAILED", detail: allowed.reason };
+        }
         if ((j.headSha || "").toLowerCase() !== expectedHead.toLowerCase()) {
           return {
             result: "FAILED",
@@ -600,6 +606,42 @@ export async function executeApprovedResumeMerges(opts: {
         gate,
         originMainSha: cls.origin_main_sha,
       });
+      const sameDiff =
+        !!prep.new_complete &&
+        prep.new_complete.toLowerCase() === (gate.bound_diff_sha256 || "").toLowerCase();
+      if (
+        sameDiff &&
+        prep.new_head &&
+        prep.new_base &&
+        mergeAuthorizedByMichael({ status: "APPROVED", approved_by: gate.approved_by }).ok
+      ) {
+        const { createDurableHumanGate } = await import("./gate-store");
+        const successor = await createDurableHumanGate({
+          run_id: gate.run_id,
+          pr_number: gate.pr_number || 0,
+          branch: prep.reconcile_branch,
+          bound_head: prep.new_head,
+          bound_diff_sha256: prep.new_complete,
+          bound_base_ref: "main",
+          bound_base_sha: prep.new_base,
+          supervisor_review_id: gate.supervisor_review_id || "",
+          supervisor_verdict: "APPROVE",
+          raw_external_verdict: gate.raw_external_verdict,
+          roadmap_item: gate.roadmap_item,
+          stage_id: gate.stage_id,
+          scope: gate.scope,
+        });
+        if (mergeAuthorizedByMichael(successor).ok) {
+          attempts.push({
+            gate_id: successor.gate_id,
+            pr_number: successor.pr_number,
+            ok: false,
+            reason: "CARRY_APPROVAL_WAITING_MERGE",
+            stale_base: false,
+          });
+          continue;
+        }
+      }
       attempts.push({
         gate_id: gate.gate_id,
         pr_number: gate.pr_number,

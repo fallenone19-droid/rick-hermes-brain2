@@ -63,6 +63,8 @@ export type DiscordHumanGate = {
   expires_at: string | null;
   status: HumanGateStatus;
   approved_by: string | null;
+  /** Set when a base-only move kept Michael's earlier approval. */
+  approval_carried_from?: string | null;
   approved_at: string | null;
   denied_at: string | null;
   stale_at: string | null;
