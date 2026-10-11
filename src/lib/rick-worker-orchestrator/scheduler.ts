@@ -132,7 +132,7 @@ export function ensureDefaultAdapters(opts?: {
   defaultsRegistered = true;
 }
 
-export const WORKER_STALL_MS = 2 * 60 * 60 * 1000;
+export const WORKER_STALL_MS = 90 * 60 * 1000;
 
 export function jobIsStalled(
   job: { started_at?: string | null },

@@ -1,0 +1,153 @@
+# Rick Sentinel. Pure PowerShell. No node, no npm, no install.
+# Every 5 minutes: if the reconciler heartbeat is stale, kill it and start it again.
+# After two failed restarts, one urgent phone push. Does not print secrets.
+param(
+  [switch]$InstallSchedule,
+  [switch]$Once
+)
+
+$ErrorActionPreference = "Stop"
+$TaskName = "RickSentinel"
+$HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
+$Mirror = Join-Path $HermesHome "rick-linux-mirror"
+$Heartbeat = Join-Path $Mirror "HEARTBEAT.json"
+$StatePath = Join-Path $HermesHome "rick-sentinel-state.json"
+$LogDir = Join-Path $HermesHome "rick-sentinel-logs"
+
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($Path, $Content, $utf8)
+}
+
+function Read-State {
+  if (-not (Test-Path -LiteralPath $StatePath)) {
+    return @{ seen = $false; failures = 0 }
+  }
+  try {
+    $parsed = Get-Content -LiteralPath $StatePath -Raw | ConvertFrom-Json
+    return @{ seen = [bool]$parsed.seen; failures = [int]$parsed.failures }
+  } catch {
+    return @{ seen = $true; failures = 0 }
+  }
+}
+
+function Save-State($seen, $failures) {
+  $json = '{"seen":' + ($(if ($seen) { "true" } else { "false" })) + ',"failures":' + $failures + '}'
+  Write-Utf8NoBom -Path $StatePath -Content $json
+}
+
+function Get-HeartbeatAgeMinutes {
+  if (-not (Test-Path -LiteralPath $Heartbeat)) { return $null }
+  try {
+    $parsed = Get-Content -LiteralPath $Heartbeat -Raw | ConvertFrom-Json
+    if (-not $parsed.written_at) { return -1 }
+    $when = [datetime]::Parse($parsed.written_at).ToUniversalTime()
+    return ([datetime]::UtcNow - $when).TotalMinutes
+  } catch {
+    return -1
+  }
+}
+
+function Stop-RickLoop {
+  foreach ($name in @("node", "tsx")) {
+    Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object {
+      $_.Path -and ($_.CommandLine -match "rick-loop-doctor|rick-watchdog-pass")
+    } | Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+  & wsl.exe -d Ubuntu -e bash -lc "pkill -f rick-loop-doctor.mts || true; pkill -f rick-watchdog-pass.sh || true" | Out-Null
+}
+
+function Send-UrgentOnce([string]$Reason) {
+  $flag = Join-Path $LogDir "urgent-$Reason.sent"
+  if (Test-Path -LiteralPath $flag) { return }
+  New-Item -ItemType File -Force -Path $flag | Out-Null
+  $envFile = Join-Path $HermesHome ".env"
+  if (-not (Test-Path -LiteralPath $envFile)) {
+    Write-Output "SENTINEL_URGENT=NO_ENV"
+    return
+  }
+  $topic = $null
+  $server = "https://ntfy.sh"
+  $token = $null
+  foreach ($line in Get-Content -LiteralPath $envFile) {
+    if ($line -match '^\s*RICK_NTFY_TOPIC=(.*)$') { $topic = $Matches[1].Trim().Trim('"') }
+    elseif ($line -match '^\s*RICK_NTFY_SERVER=(.*)$') { $server = $Matches[1].Trim().Trim('"') }
+    elseif ($line -match '^\s*RICK_NTFY_TOKEN=(.*)$') { $token = $Matches[1].Trim().Trim('"') }
+  }
+  if (-not $topic) {
+    Write-Output "SENTINEL_URGENT=NO_TOPIC"
+    return
+  }
+  $headers = @{ Title = "Rick alert"; Priority = "urgent"; Tags = "rick" }
+  if ($token) { $headers.Authorization = "Bearer $token" }
+  try {
+    Invoke-RestMethod -Method Post -Uri ($server.TrimEnd("/") + "/" + $topic) -Headers $headers -Body "Rick is stuck — reconciler — $Reason" | Out-Null
+    Write-Output "SENTINEL_URGENT=SENT"
+  } catch {
+    Write-Output "SENTINEL_URGENT=FAILED"
+  }
+}
+
+function Invoke-SentinelOnce {
+  New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+  $state = Read-State
+  $age = Get-HeartbeatAgeMinutes
+  if ($null -eq $age) {
+    if (-not $state.seen) {
+      Write-Output "SENTINEL=WAIT_FOR_FIRST_HEARTBEAT"
+      return
+    }
+    $age = 999
+  } else {
+    $state.seen = $true
+  }
+  if ($age -ge 0 -and $age -le 12) {
+    Save-State $true 0
+    Write-Output "SENTINEL=OK"
+    return
+  }
+  $reason = $(if ($age -lt 0) { "HEARTBEAT_CORRUPT" } else { "HEARTBEAT_STALE" })
+  if ($state.failures -ge 2) {
+    Send-UrgentOnce $reason
+    Save-State $true $state.failures
+    Write-Output "SENTINEL=URGENT $reason"
+    return
+  }
+  Stop-RickLoop
+  & schtasks.exe /Run /TN RickPermanentWatchdog | Out-Null
+  Save-State $true ($state.failures + 1)
+  Write-Output "SENTINEL=RESTART $reason failures=$($state.failures + 1)"
+}
+
+function Install-RickTaskLimit([string]$Name, [string]$Limit) {
+  $xmlPath = Join-Path $env:TEMP "$Name.xml"
+  & schtasks.exe /Query /TN $Name /XML | Out-File -FilePath $xmlPath -Encoding Unicode
+  $text = [System.IO.File]::ReadAllText($xmlPath)
+  $text = $text -replace '<MultipleInstancesPolicy>[^<]+</MultipleInstancesPolicy>', '<MultipleInstancesPolicy>StopExisting</MultipleInstancesPolicy>'
+  $text = $text -replace '<ExecutionTimeLimit>[^<]+</ExecutionTimeLimit>', "<ExecutionTimeLimit>$Limit</ExecutionTimeLimit>"
+  [System.IO.File]::WriteAllText($xmlPath, $text)
+  & schtasks.exe /Create /TN $Name /XML $xmlPath /F | Out-Null
+}
+
+if ($InstallSchedule) {
+  New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+  $dest = Join-Path (Join-Path $HermesHome "scripts") "rick-sentinel.ps1"
+  New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
+  Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
+  $tr = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dest`" -Once"
+  & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
+  Install-RickTaskLimit $TaskName "PT4M"
+  if ((& schtasks.exe /Query /TN RickPermanentWatchdog 2>$null; $LASTEXITCODE) -eq 0) {
+    Install-RickTaskLimit "RickPermanentWatchdog" "PT4M"
+  }
+  Write-Output "SENTINEL_SCHEDULE_INSTALLED=YES"
+  exit 0
+}
+
+if ($Once) {
+  Invoke-SentinelOnce
+  exit 0
+}
+
+Write-Output "SENTINEL_USAGE=InstallSchedule_or_Once"
+exit 2

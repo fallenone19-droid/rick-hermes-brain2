@@ -10,7 +10,9 @@ import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/ad
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
-import { createRoadmapTask, loadTaskLedger, refreshDependencyStates, transitionTask } from "../src/lib/rick-worker-orchestrator/task-state";
+import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
+import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
+import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { listWorkerJobs } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 
@@ -144,34 +146,23 @@ function installBackupSchedule(already: Record<string, boolean>): { key: string;
   return { key: "backup-schedule", line: "Installed the nightly backup schedule for 02:30." };
 }
 
-function backfillLands(rows: Array<Record<string, unknown>>): { key: string; line: string } | null {
+function backfillLands(_rows: Array<Record<string, unknown>>): { key: string; line: string } | null {
   const lands = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/09 History/Lands.md";
-  if (!existsSync(lands)) return null;
-  const text = readFileSync(lands, "utf8");
-  const stamps = [...text.matchAll(/^- (\d{4}-\d{2}-\d{2}T[0-9:]+Z) land:/gm)].map((match) => Date.parse(match[1]));
-  const latest = stamps.length ? Math.max(...stamps) : 0;
-  const missing = rows.filter((g) => {
-    if (g.status !== "CONSUMED" || !g.pr_number) return false;
-    const when = Date.parse(String(g.consumed_at || ""));
-    if (!Number.isFinite(when) || when <= latest) return false;
-    if (text.includes(`PR ${g.pr_number} landed`)) return false;
-    const sha = String(g.merge_commit || g.bound_head || "");
-    if (!/^[0-9a-f]{7,40}$/i.test(sha)) return false;
-    try {
-      execFileSync("git", ["merge-base", "--is-ancestor", sha, "origin/main"], { cwd: repo, stdio: "ignore" });
-      return true;
-    } catch {
-      return false;
-    }
+  let log = "";
+  try {
+    log = execFileSync("git", ["log", "origin/main", "--first-parent", "--pretty=format:%cI%x09%H%x09%s"], { cwd: repo, encoding: "utf8" });
+  } catch {
+    return null;
+  }
+  const commits = log.split("\n").filter(Boolean).map((line) => {
+    const [committedAt, sha, subject] = line.split("\t");
+    return { committedAt, sha, subject };
   });
-  if (!missing.length) return null;
-  const lines = missing.map((g) => {
-    const when = String(g.consumed_at || new Date().toISOString()).replace(/\.\d+Z$/, "Z");
-    const sha = String(g.merge_commit || g.bound_head || "").slice(0, 8);
-    return `- ${when} land: PR ${g.pr_number} landed on ${sha}`;
-  });
-  appendFileSync(lands, (text.endsWith("\n") ? "" : "\n") + lines.join("\n") + "\n");
-  return { key: "lands:" + missing.map((g) => g.pr_number).join(","), line: `Added missing land lines for pull requests ${missing.map((g) => g.pr_number).join(", ")}.` };
+  const next = landsJournal(commits);
+  const prev = existsSync(lands) ? readFileSync(lands, "utf8") : "";
+  if (prev === next) return null;
+  writeFileSync(lands, next);
+  return { key: "lands:rebuild", line: "Rebuilt Lands.md in date order from origin/main." };
 }
 
 function windowsPidAlive(pid: number): boolean {
@@ -383,6 +374,24 @@ async function doctorPass() {
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
 
   const transport = createCursorApiTransport();
+  const rawRequest = transport.request.bind(transport);
+  transport.request = async (req) => {
+    let attempt = 0;
+    for (;;) {
+      try {
+        const res = await rawRequest(req);
+        const plan = cursorAttemptPlan(attempt, Number(res.status || 0));
+        if (!plan.retry) return res;
+        await new Promise((resolve) => setTimeout(resolve, plan.waitMs));
+        attempt += 1;
+      } catch (error) {
+        const plan = cursorAttemptPlan(attempt, "TIMEOUT");
+        if (!plan.retry) throw error;
+        await new Promise((resolve) => setTimeout(resolve, plan.waitMs));
+        attempt += 1;
+      }
+    }
+  };
   const jobs = (await listWorkerJobs()).filter((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state));
   const views: DoctorJob[] = [];
   const runMeta = new Map<string, { branch: string }>();
@@ -416,8 +425,22 @@ async function doctorPass() {
   }
 
   const ledger = await loadTaskLedger();
+  for (const task of ledger.tasks) {
+    if ((SUPERSEDED_PHONE_ITEMS as readonly string[]).includes(task.roadmap_item) && task.state !== "DONE" && task.state !== "RUNNING") {
+      await markSuperseded(task.task_id);
+    }
+  }
   const runnable = ledger.tasks.filter((t) => ["READY", "FAILED_RETRYABLE", "APPROVED_PENDING_RESUME"].includes(t.state)).length;
-  const waiting = rows.filter((g) => g.status === "PENDING").length;
+  const waiting = gatesWaitingOnMichael(rows).length;
+  if (runnable < 3) {
+    const goalsPath = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/01 Human/Goals.md";
+    if (existsSync(goalsPath)) {
+      const have = new Set(ledger.tasks.map((task) => task.roadmap_item));
+      for (const goal of goalsToQueue({ readyCount: runnable, existingItems: have, goalsMarkdown: readFileSync(goalsPath, "utf8") })) {
+        await createRoadmapTask({ roadmap_item: goal.item, title: goal.title, priority: 70, idempotency_key: `goal:${goal.item}` });
+      }
+    }
+  }
   const day = now.toISOString().slice(0, 10);
   const launchesToday = (await listWorkerJobs()).filter((j) => String(j.created_at || "").startsWith(day) && j.worker_adapter === "cursor-cloud").length;
   const actions = planDoctorPass({
@@ -432,7 +455,10 @@ async function doctorPass() {
     refresh,
   });
 
-  if (!actions.length) say("No change. A worker is running or a gate is waiting.");
+  if (!actions.length) {
+    const holding = gatesWaitingOnMichael(rows).length > 0;
+    say(holding ? "No change. A worker is running or a gate is waiting." : "No change. No pending approval is waiting on Michael.");
+  }
 
   for (const action of actions) {
     if (action.kind === "heal") {
@@ -506,6 +532,13 @@ async function doctorPass() {
       });
       state.retries[action.taskId] = (state.retries[action.taskId] || 0) + 1;
       if (!action.retry) {
+        const repair = repairTaskFor(action.roadmapItem, action.reason);
+        await createRoadmapTask({
+          roadmap_item: repair.roadmap_item,
+          title: repair.title,
+          priority: 30,
+          idempotency_key: repair.idempotency_key,
+        });
         try {
           await transitionTask(action.taskId, "ESCALATED", { last_error: action.reason, active_worker_job_id: null });
         } catch {
@@ -543,7 +576,21 @@ async function doctorPass() {
   }
 
   const runningLeft = (await listWorkerJobs()).some((j) => ["QUEUED", "LAUNCHING", "RUNNING"].includes(j.state));
-  const waitingLeft = gates().some((g) => g.status === "PENDING");
+  const waitingLeft = gatesWaitingOnMichael(gates()).length > 0;
+  const mirror = path.join(hermes, "rick-linux-mirror");
+  mkdirSync(mirror, { recursive: true });
+  let beatAge: number | null = null;
+  const beatPath = path.join(mirror, "HEARTBEAT.json");
+  if (existsSync(beatPath)) {
+    try {
+      beatAge = Date.now() - Date.parse(JSON.parse(readFileSync(beatPath, "utf8")).written_at);
+    } catch {
+      beatAge = null;
+    }
+  }
+  const banner = statusBanner(beatAge);
+  writeFileSync(path.join(mirror, "STATUS.txt"), [`Heartbeat ${banner}`, `Pending approvals ${gatesWaitingOnMichael(gates()).length}`, ""].join("\n"));
+  appendFileSync(path.join(mirror, "PROGRESS.txt"), `${now.toISOString()} doctor pass pending=${gatesWaitingOnMichael(gates()).length} heartbeat=${banner}\n`);
   if (runningLeft || waitingLeft) {
     state.lastProgressAt = now.toISOString();
     state.idleAlertOpen = false;
