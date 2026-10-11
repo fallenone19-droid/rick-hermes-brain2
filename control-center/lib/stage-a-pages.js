@@ -20,6 +20,7 @@ import {
   GOAL_GRANTS_PUBLISHING_AUTHORITY,
   GOAL_GRANTS_BUSINESS_OPERATIONS_AUTHORITY,
   GOAL_PROGRESS_USES_SETTLED_REVENUE,
+  monthlyIncomeTarget,
 } from "./money-goals.js";
 import {
   SYSTEM_ADVANCED_LINKS,
@@ -70,6 +71,13 @@ import {
 } from "./reporting-engine.js";
 import { listReportSnapshots } from "./report-snapshots.js";
 import { getSchemaVersion } from "./db.js";
+import {
+  avenueForProvider,
+  buildMoneyLedger,
+  ledgerCell,
+  moneyLedgerTableHtml,
+  redactLedgerText,
+} from "./money-ledger.js";
 import {
   listOpportunities,
   getOpportunityDetail,
@@ -576,6 +584,7 @@ export function activityPageHtml(opts = {}) {
 export function incomePageHtml(opts = {}) {
   const sources = listIncomeSources();
   const agg = aggregateIncome(sources);
+  const ledger = buildMoneyLedger();
   const matrix = buildProviderCapabilityMatrix();
   const healthRows = (() => {
     try {
@@ -642,6 +651,21 @@ export function incomePageHtml(opts = {}) {
         freshnessLabel(h.lastSuccessfulSync, {
           connected: Boolean(h.connectionStatus === "CONNECTED" || s.connectionStatus === "CONNECTED"),
         });
+      const lane = avenueForProvider(ledger, m.providerId);
+      const settledShown =
+        s.actualSettled != null
+          ? s.actualSettled
+          : lane?.settled != null
+            ? lane.settled
+            : "NOT_AVAILABLE";
+      const pendingShown =
+        s.pending != null ? s.pending : lane?.pending != null ? lane.pending : "NOT_AVAILABLE";
+      const estimatedShown =
+        s.estimated != null
+          ? s.estimated
+          : lane?.estimated != null
+            ? lane.estimated
+            : "NOT_AVAILABLE";
       return `<article class="item provider-card" aria-label="${escapeHtml(m.providerName)}">
       <div class="id">${escapeHtml(m.providerId)}</div>
       <strong>${escapeHtml(m.providerName)}</strong>
@@ -649,7 +673,12 @@ export function incomePageHtml(opts = {}) {
          ${m.providerCategory === "manual" ? `<span class="badge ok">MANUAL</span>` : ""}</p>
       <p class="card-line"><span>Account</span><strong>${escapeHtml(String(h.accountLabel || m.accountLabel || "—"))}</strong></p>
       <p class="card-line"><span>Scopes</span><strong>${escapeHtml(h.scopeSummary || m.scopeSummary || "—")}</strong></p>
-      <p class="note">Settled: ${escapeHtml(String(s.actualSettled ?? "NOT_AVAILABLE"))} · Pending: ${escapeHtml(String(s.pending ?? "NOT_AVAILABLE"))} · Estimated: ${escapeHtml(String(s.estimated ?? "NOT_AVAILABLE"))}</p>
+      <p class="note">Settled: ${escapeHtml(String(settledShown))} · Pending: ${escapeHtml(String(pendingShown))} · Estimated: ${escapeHtml(String(estimatedShown))}</p>
+      ${
+        lane
+          ? `<p class="note">Ledger sales ${escapeHtml(ledgerCell(lane.sales))} · views ${escapeHtml(ledgerCell(lane.views))} · profit ${escapeHtml(ledgerCell(lane.profit, { money: true }))}</p>`
+          : ""
+      }
       <p class="note">Last sync attempt: ${escapeHtml(String(h.lastAttempt || s.lastSync || "—"))} · Last success: ${escapeHtml(String(h.lastSuccessfulSync || "—"))}</p>
       <p class="note">Freshness: ${escapeHtml(String(freshness))} · Current error: ${escapeHtml(String(h.currentError || "none"))}</p>
       ${setup}
@@ -662,7 +691,7 @@ export function incomePageHtml(opts = {}) {
     ? entries
         .map(
           (e) =>
-            `<div class="item"><span class="badge">MANUAL</span> <strong>${escapeHtml(e.source_label)}</strong> ${escapeHtml(String(e.amount))} (${escapeHtml(e.revenue_kind)}) · ${escapeHtml(e.entry_date)}</div>`,
+            `<div class="item"><span class="badge">MANUAL</span> <strong>${escapeHtml(redactLedgerText(e.source_label))}</strong> ${escapeHtml(String(e.amount))} (${escapeHtml(e.revenue_kind)}) · ${escapeHtml(e.entry_date)}</div>`,
         )
         .join("")
     : emptyState("No manual entries yet.");
@@ -693,20 +722,35 @@ export function incomePageHtml(opts = {}) {
   ${businessSubnav("/income")}
   <div class="dash-card">
     <h2>Combined</h2>
-    <p class="empty-state">${escapeHtml(agg.label)}</p>
+    <p class="empty-state">${escapeHtml(ledger.hasRealData ? "Money ledger · real rows only" : agg.label)}</p>
     ${
-      agg.anyConnected
+      ledger.hasRealData
         ? kvTable([
-            ["ACTUAL / SETTLED", String(agg.actualSettled)],
-            ["PENDING", String(agg.pending)],
-            ["ESTIMATED", String(agg.estimated)],
-            ["EXPENSES", String(agg.expenses)],
-            ["NET (settled)", String(agg.netProfit)],
+            ["ACTUAL / SETTLED", ledgerCell(ledger.totals.settledRevenue, { money: true })],
+            ["PENDING", ledgerCell(ledger.totals.pending, { money: true })],
+            ["ESTIMATED", ledgerCell(ledger.totals.estimated, { money: true })],
+            ["SALES", ledgerCell(ledger.totals.sales)],
+            ["VIEWS", ledgerCell(ledger.totals.views)],
+            ["SPEND", ledgerCell(ledger.totals.spend, { money: true, partial: ledger.totals.spendPartial })],
+            ["PROFIT / LOSS", ledgerCell(ledger.totals.profit, { money: true })],
           ])
-        : ""
+        : agg.anyConnected
+          ? kvTable([
+              ["ACTUAL / SETTLED", String(agg.actualSettled)],
+              ["PENDING", String(agg.pending)],
+              ["ESTIMATED", String(agg.estimated)],
+              ["EXPENSES", String(agg.expenses)],
+              ["NET (settled)", String(agg.netProfit)],
+            ])
+          : ""
     }
     <p class="card-actions"><a href="/reports?period=THIS_MONTH">This Month report</a> · <a href="/export?kind=reconciliation&format=json">Export reconciliation</a></p>
   </div>
+  <section class="dash-card">
+    <h2>Money ledger</h2>
+    <p class="note">Read-only. Revenue is settled only. Profit is revenue minus spend. Sample and fixture rows are omitted. API tokens are not shown.</p>
+    ${moneyLedgerTableHtml(ledger)}
+  </section>
   <div class="list" role="list">${rows}</div>
   <section class="dash-card">
     <h2>Provider reconciliation</h2>
@@ -742,6 +786,8 @@ export function incomePageHtml(opts = {}) {
 
 export function moneyGoalsPageHtml(opts = {}) {
   const goals = listMoneyGoals();
+  const target = monthlyIncomeTarget(goals);
+  const ledger = buildMoneyLedger();
   const csrf = opts.csrf || "";
   const flash = opts.flash
     ? `<div class="banner">${escapeHtml(opts.flash)}</div>`
@@ -757,6 +803,7 @@ export function moneyGoalsPageHtml(opts = {}) {
           return `<div class="item">
         <strong>${escapeHtml(g.goalName)}</strong> · ${escapeHtml(g.status)} · $${escapeHtml(String(g.targetAmount))}
         <p class="note">Settled ${escapeHtml(String(p.actualSettled))} · Gap ${escapeHtml(String(p.remainingGap))} · ${p.progressPct}%</p>
+        <p class="note">This month settled ${escapeHtml(ledgerCell(p.thisMonthSettled, { money: true }))}</p>
         <p class="note">Pace ${escapeHtml(gp.paceStatus)} · required/day $${escapeHtml(String(gp.requiredDailyPace))} · actual/day $${escapeHtml(String(gp.actualDailyPace))}</p>
         <p class="note">${escapeHtml(gp.forecast.label)}: $${escapeHtml(String(gp.forecast.projectedSettledAtDeadline))} — ${escapeHtml(gp.forecast.note)}</p>
         <form method="post" action="/money-goals/status" class="inline">
@@ -783,11 +830,29 @@ export function moneyGoalsPageHtml(opts = {}) {
   </header>
   ${businessSubnav("/money-goals")}
   <section class="dash-card">
+    <h2>Monthly income target</h2>
+    <p class="note">Michael sets this target. Rick does not invent it.</p>
+    ${
+      target
+        ? kvTable([
+            ["Goal", target.goalName],
+            ["Target", `${target.currency} ${target.targetAmount}`],
+            ["Period", target.timePeriod],
+            ["Set by", target.setBy],
+            [
+              "This month settled",
+              ledgerCell(ledger.thisMonth.settledRevenue, { money: true }),
+            ],
+          ])
+        : `<p class="empty-state">NO DATA — set the monthly income target below.</p>`
+    }
+  </section>
+  <section class="dash-card">
     <h2>Create goal</h2>
     <form method="post" action="/money-goals" class="form">
       <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
       <label>Name <input name="goal_name" required maxlength="120"/></label>
-      <label>Target amount <input name="target_amount" type="number" step="0.01" min="0.01" required/></label>
+      <label>Monthly income target <input name="target_amount" type="number" step="0.01" min="0.01" required/></label>
       <label>Period <input name="time_period" value="monthly" maxlength="40"/></label>
       <label>Start <input name="start_date" type="date"/></label>
       <label>Deadline <input name="deadline" type="date"/></label>
@@ -832,6 +897,11 @@ export function moneyGoalsPageHtml(opts = {}) {
 }
 
 export function budgetPageHtml() {
+  const ledger = buildMoneyLedger();
+  const spendKnown = ledger.totals.spendKnown;
+  const actual = spendKnown
+    ? `<p class="note">${escapeHtml(ledgerCell(ledger.totals.spend, { money: true, partial: ledger.totals.spendPartial }))}</p>`
+    : `<p class="empty-state">NO DATA</p>`;
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>Budget / Spending</h1>
@@ -841,9 +911,14 @@ export function budgetPageHtml() {
   <div class="dash-grid">
     <article class="dash-card"><h2>Planned budget</h2><p class="empty-state">NO DATA</p></article>
     <article class="dash-card"><h2>Authorized spending</h2><p class="empty-state">NONE · BOG CLOSED</p></article>
-    <article class="dash-card"><h2>Actual spend</h2><p class="empty-state">NO DATA</p></article>
+    <article class="dash-card"><h2>Actual spend</h2>${actual}</article>
     <article class="dash-card"><h2>Remaining</h2><p class="empty-state">NO DATA</p></article>
   </div>
+  <section class="dash-card">
+    <h2>Per-avenue profit and loss</h2>
+    <p class="note">Profit is settled revenue minus spend. Unknown spend stays NO DATA. This does not authorize spending.</p>
+    ${ledger.hasRealData ? moneyLedgerTableHtml(ledger) : `<p class="empty-state">NO DATA</p>`}
+  </section>
 </div>`;
 }
 

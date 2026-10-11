@@ -13,6 +13,18 @@ description: Passive and passive-income improvement loop — scorecards, experim
 - One experiment at a time  
 - Prefer cheap experiments (title/thumb/hook) before expensive ones  
 
+## Money ledger
+
+Read-only ledger: `control-center/lib/money-ledger.js`.
+
+- Sales, views, and settled revenue by platform
+- Per-avenue profit and loss = settled revenue minus spend, and only when both numbers are real
+- Pending and estimated never count as revenue
+- Sample and fixture rows never count
+- Income, Money Goals, and Budget show these figures when real rows exist
+- Michael sets the monthly income target on Money Goals
+- Never print API tokens
+
 ## After activity
 
 Fill scorecard template (`kids-media/SCORECARD-TEMPLATE.md`).  

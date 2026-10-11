@@ -3,6 +3,7 @@
  */
 import { getDbInternal, getSchemaVersion } from "./db.js";
 import { newId } from "./security.js";
+import { redactLedgerText } from "./money-ledger.js";
 
 export const ACTIVITY_EVENTS_SOURCE_REAL = true;
 
@@ -20,8 +21,8 @@ export function recordActivity(opts) {
       .run(
         id,
         String(opts.kind || "event"),
-        String(opts.summary || "").slice(0, 400),
-        opts.detail ? JSON.stringify(opts.detail) : null,
+        redactLedgerText(String(opts.summary || "")).slice(0, 400),
+        opts.detail ? redactLedgerText(JSON.stringify(opts.detail)) : null,
         now,
         opts.projectId || null,
         opts.taskId || null,
@@ -36,8 +37,8 @@ export function recordActivity(opts) {
       .run(
         id,
         String(opts.kind || "event"),
-        String(opts.summary || "").slice(0, 400),
-        opts.detail ? JSON.stringify(opts.detail) : null,
+        redactLedgerText(String(opts.summary || "")).slice(0, 400),
+        opts.detail ? redactLedgerText(JSON.stringify(opts.detail)) : null,
         now,
       );
   }
