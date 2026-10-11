@@ -124,7 +124,11 @@ function Install-RickTaskLimit([string]$Name, [string]$Limit) {
   & schtasks.exe /Query /TN $Name /XML | Out-File -FilePath $xmlPath -Encoding Unicode
   $text = [System.IO.File]::ReadAllText($xmlPath)
   $text = $text -replace '<MultipleInstancesPolicy>[^<]+</MultipleInstancesPolicy>', '<MultipleInstancesPolicy>StopExisting</MultipleInstancesPolicy>'
-  $text = $text -replace '<ExecutionTimeLimit>[^<]+</ExecutionTimeLimit>', "<ExecutionTimeLimit>$Limit</ExecutionTimeLimit>"
+  if ($text -match '<ExecutionTimeLimit>') {
+    $text = $text -replace '<ExecutionTimeLimit>[^<]+</ExecutionTimeLimit>', "<ExecutionTimeLimit>$Limit</ExecutionTimeLimit>"
+  } else {
+    $text = $text -replace '</Settings>', "    <ExecutionTimeLimit>$Limit</ExecutionTimeLimit>`r`n  </Settings>"
+  }
   [System.IO.File]::WriteAllText($xmlPath, $text)
   & schtasks.exe /Create /TN $Name /XML $xmlPath /F | Out-Null
 }
@@ -133,11 +137,22 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
   $dest = Join-Path (Join-Path $HermesHome "scripts") "rick-sentinel.ps1"
   New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
-  Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
+  if (-not [string]::Equals($PSCommandPath, $dest, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
+  }
   $tr = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dest`" -Once"
   & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
   Install-RickTaskLimit $TaskName "PT4M"
-  if ((& schtasks.exe /Query /TN RickPermanentWatchdog 2>$null; $LASTEXITCODE) -eq 0) {
+  $watchdogExists = $false
+  $queryPrev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & schtasks.exe /Query /TN RickPermanentWatchdog 2>&1 | Out-Null
+    $watchdogExists = ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $queryPrev
+  }
+  if ($watchdogExists) {
     Install-RickTaskLimit "RickPermanentWatchdog" "PT4M"
   }
   Write-Output "SENTINEL_SCHEDULE_INSTALLED=YES"

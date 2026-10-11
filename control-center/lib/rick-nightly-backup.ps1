@@ -65,7 +65,9 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "scripts") | Out-Null
   New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome "rick-nightly-backup-logs") | Out-Null
   $hermesScript = Join-Path (Join-Path $HermesHome "scripts") "rick-nightly-backup.ps1"
-  Copy-Item -LiteralPath $scriptSelf -Destination $hermesScript -Force
+  if (-not [string]::Equals($scriptSelf, $hermesScript, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Copy-Item -LiteralPath $scriptSelf -Destination $hermesScript -Force
+  }
 
   $cmdPath = Join-Path $HermesHome "rick-nightly-backup-launch.cmd"
   $vbsPath = Join-Path $HermesHome "rick-nightly-backup-launch.vbs"
