@@ -28,6 +28,7 @@ import {
 } from "./request-changes-orchestration";
 import { persistWaitingTask } from "./waiting-tasks";
 import type { DiscordHumanGateAdapter } from "./discord-adapter";
+import { scanForSecrets } from "@/lib/rick-security/secret-scan";
 import type { CreatePrMergeGateInput } from "./gate-store";
 import type { AuthoritativePrMetadata } from "./remote-revalidate";
 import { REQUIRED_PR_BASE_REF } from "./freeze-gates";
@@ -205,6 +206,11 @@ export async function freezeAndSubmitComplete(
 
   const exactDiff = fs.readFileSync(artifact.patchPath);
   const exactDiffText = exactDiff.toString("utf8");
+  const secretScan = scanForSecrets(exactDiffText);
+  if (!secretScan.ok) {
+    const names = secretScan.findings.map((row) => row.name).join(",");
+    throw new Error(`SECRET_IN_DIFF:${names}`);
+  }
 
   const packet = buildSupervisorReviewPacket({
     stageId: input.stageId,
