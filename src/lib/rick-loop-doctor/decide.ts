@@ -25,7 +25,52 @@ export type DoctorAction =
   | { kind: "plan_tasks" }
   | { kind: "alert_idle" }
   | { kind: "alert_skipped"; taskId: string; roadmapItem: string; reason: string }
+  | { kind: "refresh_gate"; gateId: string; prNumber: number; branch: string; roadmapItem: string }
   | { kind: "heal"; key: string; line: string };
+
+const REFRESH_REASONS = new Set([
+  "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN",
+  "GATE_SUPERSEDED_STALE_BIND",
+  "STALE_BASE_ADVANCED",
+  "MERGED_REQUIRES_RECONCILIATION",
+]);
+
+export type GateRow = {
+  gate_id?: string;
+  status?: string;
+  stale_reason?: string | null;
+  pr_number?: number | null;
+  branch?: string | null;
+  roadmap_item?: string | null;
+  bound_base_sha?: string | null;
+  stale_at?: string | null;
+  created_at?: string | null;
+};
+
+/** Stale or base-drifted gates that need a new freeze. One per pull request. */
+export function gatesNeedingRefresh(rows: GateRow[], originMain: string): GateRow[] {
+  const main = originMain.trim().toLowerCase();
+  const covered = new Set(
+    rows
+      .filter((g) => (g.status === "PENDING" || g.status === "APPROVED") && String(g.bound_base_sha || "").toLowerCase() === main)
+      .map((g) => Number(g.pr_number)),
+  );
+  const byPr = new Map<number, GateRow>();
+  for (const gate of rows) {
+    const pr = Number(gate.pr_number);
+    if (!pr || !gate.branch || !gate.gate_id) continue;
+    if (covered.has(pr)) continue;
+    const base = String(gate.bound_base_sha || "").toLowerCase();
+    const stale = gate.status === "STALE" && (REFRESH_REASONS.has(String(gate.stale_reason || "")) || (base !== "" && base !== main));
+    const drifted = (gate.status === "PENDING" || gate.status === "APPROVED") && base !== "" && base !== main;
+    if (!stale && !drifted) continue;
+    const prev = byPr.get(pr);
+    const when = Date.parse(String(gate.stale_at || gate.created_at || ""));
+    const prevWhen = Date.parse(String(prev?.stale_at || prev?.created_at || ""));
+    if (!prev || when >= prevWhen) byPr.set(pr, gate);
+  }
+  return [...byPr.values()];
+}
 
 export function prNumberFromUrl(url: string | null | undefined): number | null {
   const match = String(url || "").match(/\/pull\/(\d+)\b/);
@@ -62,9 +107,19 @@ export function planDoctorPass(opts: {
   lastProgressAt: string | null;
   idleAlertOpen: boolean;
   heals: Array<{ key: string; line: string }>;
+  refresh?: GateRow[];
 }): DoctorAction[] {
   const actions: DoctorAction[] = [];
   for (const heal of opts.heals) actions.push({ kind: "heal", key: heal.key, line: heal.line });
+  for (const gate of opts.refresh || []) {
+    actions.push({
+      kind: "refresh_gate",
+      gateId: String(gate.gate_id),
+      prNumber: Number(gate.pr_number),
+      branch: String(gate.branch),
+      roadmapItem: String(gate.roadmap_item || `pr-${gate.pr_number}`),
+    });
+  }
 
   let stillRunning = false;
   for (const job of opts.jobs) {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   DOCTOR_IDLE_MS,
   DOCTOR_STALL_MS,
+  gatesNeedingRefresh,
   planDoctorPass,
   prNumberFromUrl,
   type DoctorJob,
@@ -117,5 +118,30 @@ const capped = planDoctorPass({
   heals: [],
 });
 assert.equal(capped.some((a) => a.kind === "launch_next"), false);
+
+const main = "b".repeat(40);
+const old = "a".repeat(40);
+const refresh = gatesNeedingRefresh([
+  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, stale_at: "2026-10-11T11:28:00.000Z" },
+  { gate_id: "dhg_new", status: "PENDING", pr_number: 498, branch: "cursor/overnight-keeps-working", bound_base_sha: main },
+  { gate_id: "dhg_landed", status: "CONSUMED", pr_number: 497, branch: "cursor/other", bound_base_sha: old },
+], main);
+assert.equal(refresh.length, 0);
+const onlyStale = gatesNeedingRefresh([
+  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old },
+], main);
+assert.equal(onlyStale.length, 1);
+const planned = planDoctorPass({
+  now,
+  jobs: [],
+  runnableTaskCount: 0,
+  waitingGateCount: 0,
+  launchesToday: 8,
+  lastProgressAt: now.toISOString(),
+  idleAlertOpen: false,
+  heals: [],
+  refresh: onlyStale,
+});
+assert.equal(planned[0]?.kind, "refresh_gate");
 
 console.log("LOOP_DOCTOR_SMOKE=PASS");

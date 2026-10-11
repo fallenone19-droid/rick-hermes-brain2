@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { planDoctorPass, prNumberFromUrl, type DoctorJob } from "../src/lib/rick-loop-doctor/decide";
+import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, type DoctorJob } from "../src/lib/rick-loop-doctor/decide";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
@@ -172,17 +172,39 @@ function backfillLands(rows: Array<Record<string, unknown>>): { key: string; lin
   return { key: "lands:" + missing.map((g) => g.pr_number).join(","), line: `Added missing land lines for pull requests ${missing.map((g) => g.pr_number).join(", ")}.` };
 }
 
-function clearStaleLock(): { key: string; line: string } | null {
-  const lock = path.join(hermes, "rick-post-approve-auto-sync", "LOCK.json");
-  if (!existsSync(lock)) return null;
+function windowsPidAlive(pid: number): boolean {
+  if (!Number.isFinite(pid) || pid <= 0) return false;
   try {
-    const parsed = JSON.parse(readFileSync(lock, "utf8"));
-    const started = Date.parse(parsed.started || "");
-    if (Number.isFinite(started) && Date.now() - started < 30 * 60 * 1000) return null;
+    const out = execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-Command", `if (Get-Process -Id ${pid} -ErrorAction SilentlyContinue) { 'YES' } else { 'NO' }`],
+      { encoding: "utf8", timeout: 20_000 },
+    );
+    return out.includes("YES");
   } catch {
-    /* unreadable lock is stale */
+    return false;
   }
-  unlinkSync(lock);
+}
+
+function clearStaleLock(): { key: string; line: string } | null {
+  const dir = path.join(hermes, "rick-post-approve-auto-sync");
+  const candidates = ["LOCK.json", "RUNNING.json"].map((name) => path.join(dir, name));
+  let cleared = false;
+  for (const lock of candidates) {
+    if (!existsSync(lock)) continue;
+    try {
+      const parsed = JSON.parse(readFileSync(lock, "utf8").replace(/^\uFEFF/, ""));
+      const started = Date.parse(parsed.started || "");
+      const pid = Number(parsed.pid);
+      const young = Number.isFinite(started) && Date.now() - started < 30 * 60 * 1000;
+      if (young && (!Number.isFinite(pid) || windowsPidAlive(pid))) continue;
+    } catch {
+      /* unreadable lock is stale */
+    }
+    unlinkSync(lock);
+    cleared = true;
+  }
+  if (!cleared) return null;
   return { key: `stale-lock:${Date.now()}`, line: "Cleared a stale post-land lock." };
 }
 
@@ -311,6 +333,24 @@ const PLAN = [
 ];
 
 async function main() {
+  const lockPath = path.join(logDir, "PASS.lock");
+  mkdirSync(logDir, { recursive: true });
+  if (existsSync(lockPath)) {
+    const age = Date.now() - Number(readFileSync(lockPath, "utf8"));
+    if (Number.isFinite(age) && age < 4 * 60 * 1000) {
+      say("Another doctor pass is already running.");
+      return;
+    }
+  }
+  writeFileSync(lockPath, String(Date.now()));
+  try {
+    await doctorPass();
+  } finally {
+    if (existsSync(lockPath)) unlinkSync(lockPath);
+  }
+}
+
+async function doctorPass() {
   const env = envFile();
   const state = loadState();
   const now = new Date();
@@ -320,6 +360,14 @@ async function main() {
     say(`Closed ${closed.join(", ")} because the pull request already landed.`);
   }
   const rows = gates();
+  let originMain = "";
+  try {
+    git(["fetch", "origin", "main"]);
+    originMain = git(["rev-parse", "origin/main"]).trim();
+  } catch {
+    originMain = "";
+  }
+  const refresh = originMain ? gatesNeedingRefresh(rows as Array<Record<string, string>>, originMain) : [];
   const heals = [copyMissingTools(), installBackupSchedule(state.healSent), backfillLands(rows), clearStaleLock()].filter(Boolean) as Array<{ key: string; line: string }>;
   const freshHeals = heals.filter((h) => !state.healSent[h.key]);
 
@@ -370,6 +418,7 @@ async function main() {
     lastProgressAt: state.lastProgressAt,
     idleAlertOpen: state.idleAlertOpen,
     heals: freshHeals,
+    refresh,
   });
 
   if (!actions.length) say("No change. A worker is running or a gate is waiting.");
@@ -379,29 +428,35 @@ async function main() {
       say(action.line);
       state.healSent[action.key] = true;
       if (!action.key.endsWith("-failed")) await phone(env, "Rick loop", `Loop doctor fixed: ${action.line}`, "low");
-    } else if (action.kind === "publish_gate") {
-      const meta = runMeta.get(action.jobId);
+    } else if (action.kind === "publish_gate" || action.kind === "refresh_gate") {
+      const branch = action.kind === "publish_gate" ? runMeta.get(action.jobId)?.branch : action.branch;
       try {
-        if (!meta?.branch) throw new Error("NO_BRANCH");
-        execFileSync("git", ["fetch", "origin", meta.branch, "main"], { cwd: repo, stdio: "ignore" });
-        await publishGate({ pr: action.prNumber, branch: meta.branch, roadmapItem: action.roadmapItem });
-        await ingestWorkerObservation({
-          worker_job_id: action.jobId,
-          observe: {
-            ok: true,
-            worker_agent_id: jobs.find((j) => j.worker_job_id === action.jobId)?.worker_agent_id || null,
-            provider_run_id: jobs.find((j) => j.worker_job_id === action.jobId)?.provider_run_id || null,
-            provider_status: "FINISHED",
-            terminal: true,
-            succeeded: true,
-            error_type: null,
-            error_message: null,
-            metadata: { source: "loop_doctor", pr_number: action.prNumber },
-          },
-        });
+        if (!branch) throw new Error("NO_BRANCH");
+        await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
+        if (action.kind === "publish_gate") {
+          await ingestWorkerObservation({
+            worker_job_id: action.jobId,
+            observe: {
+              ok: true,
+              worker_agent_id: jobs.find((j) => j.worker_job_id === action.jobId)?.worker_agent_id || null,
+              provider_run_id: jobs.find((j) => j.worker_job_id === action.jobId)?.provider_run_id || null,
+              provider_status: "FINISHED",
+              terminal: true,
+              succeeded: true,
+              error_type: null,
+              error_message: null,
+              metadata: { source: "loop_doctor", pr_number: action.prNumber },
+            },
+          });
+        } else {
+          say(`Re-posted the stale gate for pull request ${action.prNumber}.`);
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        if (action.kind === "refresh_gate") {
+          await phone(env, "Rick alert", `Rick alert: could not re-post the stale gate for pull request ${action.prNumber}.`, "urgent");
+        }
       }
     } else if (action.kind === "close_done") {
       await ingestWorkerObservation({
