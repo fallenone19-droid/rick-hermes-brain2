@@ -33,6 +33,14 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
     "scripts/set-healthchecks.ps1",
     "scripts/rick-permanent-watchdog.ps1",
   ],
+  "rick-sec-prompt-injection": [
+    "src/lib/rick-security",
+    "src/lib/rick-discord-human-gate/complete-auto-submit.ts",
+  ],
+  "rick-sec-secrets": [
+    "src/lib/rick-security",
+    "src/lib/rick-discord-human-gate/complete-auto-submit.ts",
+  ],
   "overnight-batch": [
     "src/lib/rick-worker-orchestrator/overnight.ts",
     "src/lib/rick-worker-orchestrator/land-cursor-loop.ts",
