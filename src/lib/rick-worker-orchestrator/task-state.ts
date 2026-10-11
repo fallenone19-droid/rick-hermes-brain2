@@ -193,6 +193,24 @@ export function dependenciesSatisfied(
   return task.depends_on.every((id) => byId.get(id)?.state === "DONE");
 }
 
+/** The native app replaced this work. Leave it finished so the queue does not launch it. */
+export async function markSuperseded(taskId: string): Promise<RoadmapTask | null> {
+  const ledger = await loadTaskLedger();
+  const task = ledger.tasks.find((item) => item.task_id === taskId);
+  if (!task || task.state === "RUNNING") return task || null;
+  if (task.state === "DONE" && task.last_error === "SUPERSEDED") return task;
+  const now = new Date().toISOString();
+  task.state = "DONE";
+  task.last_error = "SUPERSEDED";
+  task.blocked_reason = null;
+  task.active_worker_job_id = null;
+  task.finished_at = now;
+  task.updated_at = now;
+  ledger.updated_at = now;
+  await saveTaskLedger(ledger);
+  return task;
+}
+
 export async function refreshDependencyStates(): Promise<RoadmapTask[]> {
   const ledger = await loadTaskLedger();
   let changed = false;
