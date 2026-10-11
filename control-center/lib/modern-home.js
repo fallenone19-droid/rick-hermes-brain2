@@ -3,6 +3,7 @@
  * Composition mirrors RICK_CONTROL_CENTER_EXACT_REFERENCE.png (13/60/27).
  */
 import { escapeHtml } from "./html.js";
+import { readKillSwitch } from "./kill-switch.js";
 import { loadDevelopmentSnapshot, loadNightShiftObservability } from "./dev-state.js";
 import {
   listMoneyGoals,
@@ -430,8 +431,19 @@ export function renderModernHome(_taskCountsIgnored, _extras = {}) {
     : `<li>No landed gate in the store.</li>`;
 
   const workerHtml = renderWorkerStatusHtml(readWorkerStatus());
+  const killOn = readKillSwitch();
+  const killHtml = `<section class="dash-card" data-kill-switch="1">
+    <h2>Kill switch</h2>
+    <p class="card-line"><span>Workers, launches, posting, and spending</span><strong>${killOn ? "STOPPED" : "RUNNING"}</strong></p>
+    <form method="post" action="/kill-switch">
+      <input type="hidden" name="csrf" value="${escapeHtml(csrf)}"/>
+      <input type="hidden" name="enabled" value="${killOn ? "0" : "1"}"/>
+      <button class="primary" type="submit">${killOn ? "Turn Rick back on" : "Stop everything"}</button>
+    </form>
+  </section>`;
 
   return `<div class="home-modern home-exact-ref home-dense">
+  ${killHtml}
   ${workerHtml}
   <section class="dash-card" data-home-glance="1">
     <h2>At a glance</h2>

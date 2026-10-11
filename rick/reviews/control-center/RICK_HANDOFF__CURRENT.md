@@ -2,10 +2,10 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-11T00:10:00Z
-CURRENT_STAGE=overnight-batch
-ROADMAP_ITEM=overnight-batch
-BRANCH=cursor/overnight-batch
+UPDATED_AT=2026-10-11T00:20:00Z
+CURRENT_STAGE=phone-app
+ROADMAP_ITEM=rick-phone-tailscale
+BRANCH=cursor/phone-app
 BASE=main
 GATE_TYPE=PR_MERGE
 REQUESTED_ACTION=MERGE_APPROVED_PR
@@ -15,7 +15,7 @@ MERGE_AUTHORIZED=NO
 
 # Current Status
 
-While approvals are waiting, Rick keeps launching the next queued task whose files do not overlap the open ones. One worker runs at a time. At most three gates wait at once. The daily launch cap is 8. From 22:00 to 07:00 America/New_York the phone gets urgent alerts only. At 07:00 one push lists everything still waiting. After a land, later pending branches rebase onto the new main. A conflict stays an alert. Nothing merges without Michael's Approve.
+Command Center accepts connections from this PC and from Tailscale addresses only. A session lasts 12 hours. Eight wrong passwords lock that address for 15 minutes. Home has a kill switch that stops workers, launches, posting, and spending until Michael turns it back on.
 
 # Exact Bind
 
@@ -23,4 +23,4 @@ The merge gate is published after this commit. Its base is current origin/main. 
 
 # Next Exact Action
 
-Publish the overnight-batch gate, then push it to the phone if it is before 22:00.
+Publish the phone-app gate. Michael installs Tailscale on Windows, Ubuntu, and Android before the phone can open Command Center.

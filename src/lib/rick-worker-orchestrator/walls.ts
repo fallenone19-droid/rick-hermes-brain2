@@ -2,6 +2,8 @@
  * Authority walls for the worker orchestrator.
  * Worker results never become consequential authority by themselves.
  */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 
 export const WORKER_ORCHESTRATOR_WALLS = {
   BUSINESS_OPERATIONS_GATE: "CLOSED" as const,
@@ -42,8 +44,26 @@ export function cursorLiveLaunchEnabled(env: NodeJS.ProcessEnv = process.env): b
 }
 
 export function globalSafetyStop(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (
+  if (
     env.RICK_GLOBAL_SAFETY_STOP === "1" ||
     env.RICK_WORKER_ORCHESTRATOR_SAFETY_STOP === "1"
-  );
+  ) {
+    return true;
+  }
+  const file =
+    env.RICK_KILL_SWITCH_FILE ||
+    (env.HERMES_HOME
+      ? path.join(env.HERMES_HOME, "RICK_KILL_SWITCH.json")
+      : env.LOCALAPPDATA
+        ? path.join(env.LOCALAPPDATA, "hermes", "RICK_KILL_SWITCH.json")
+        : "");
+  if (!file || !existsSync(file)) return false;
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as {
+      enabled?: boolean;
+    };
+    return parsed.enabled === true;
+  } catch {
+    return false;
+  }
 }
