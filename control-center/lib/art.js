@@ -101,6 +101,7 @@ body.exact-ref-v7 .lab-fg-pizza,body.exact-ref-v8 .lab-fg-pizza,body.exact-ref-v
 body.exact-ref-v7 .lab-fg-blueprint,body.exact-ref-v8 .lab-fg-blueprint,body.exact-ref-v9 .lab-fg-blueprint,body.exact-ref-v10 .lab-fg-blueprint,body.exact-ref-v11 .lab-fg-blueprint{background-image:url("${base}/12-blueprint-desk.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
 body.exact-ref-v7 .lab-fg-sticky-a,body.exact-ref-v8 .lab-fg-sticky-a,body.exact-ref-v9 .lab-fg-sticky-a,body.exact-ref-v10 .lab-fg-sticky-a,body.exact-ref-v11 .lab-fg-sticky-a{background-image:url("${base}/08-sticky-good-ideas.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
 body.exact-ref-v7 .lab-fg-sticky-b,body.exact-ref-v8 .lab-fg-sticky-b,body.exact-ref-v9 .lab-fg-sticky-b,body.exact-ref-v10 .lab-fg-sticky-b,body.exact-ref-v11 .lab-fg-sticky-b{background-image:url("${base}/09-sticky-portals.png")!important;background-size:contain!important;background-repeat:no-repeat!important}
+@media (max-width:900px){body .lab-foreground,body .lab-fg-desk,body .lab-fg-prop{display:none!important;height:0!important;min-height:0!important}}
 </style>
 <div class="lab-background" aria-hidden="true">
   <div class="lab-bg-header"></div>

@@ -27,6 +27,22 @@ import {
   buildAuthenticatedIngressIdentity,
 } from "./lib/auth.js";
 import { phoneAccessAllowed } from "./lib/phone-access.js";
+import { detailsBlock, plainName, readLoopView, renderLoopSummaryHtml } from "./lib/loop-view.js";
+
+function mirrorDir() {
+  return (
+    process.env.RICK_LINUX_MIRROR ||
+    "/mnt/c/Users/falle/AppData/Local/hermes/rick-linux-mirror"
+  );
+}
+
+function readJsonSafe(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return null;
+  }
+}
 import { readKillSwitch, writeKillSwitch } from "./lib/kill-switch.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
 import { readRuntimeIdentity } from "./lib/runtime-identity.js";
@@ -585,74 +601,64 @@ function facAuthorityBanner(fac) {
 }
 
 function facControllerPage(req, res) {
-  const fac = loadFacSnapshot();
-  const c = fac.controller;
   page(
     req,
     res,
-    "Controller",
-    `<h1>Controller</h1>
-     <p class="lede">Deterministic Rick scheduler / liveness. Orchestrator AI is advisory only. Hourly polling OFF.</p>
-     ${facAuthorityBanner(fac)}
-     <div class="metrics">
-       <div class="card"><h2>State</h2><div class="n">${escapeHtml(c.state || "—")}</div></div>
-       <div class="card"><h2>Phase</h2><div class="n">${escapeHtml(c.phase || "—")}</div></div>
-       <div class="card"><h2>Liveness</h2><div class="n">${escapeHtml(c.liveness || "—")}</div></div>
-       <div class="card"><h2>Safety stop</h2><div class="n">${escapeHtml(String(c.safety_stop))}</div></div>
-     </div>
-     ${kvTable([
-       ["Current action", c.state === "RUNNING_WORK" ? "worker run active" : "idle / waiting"],
-       ["Last scheduler event", c.last_event],
-       ["Active run", c.active_run],
-       ["Hourly polling", c.hourly_polling],
-       ["Updated", c.updated_at],
-       ["Authority", fac.authority?.source],
-     ])}
-     <p class="note"><a href="/ops">Live Ops</a> · <a href="/event-stream">Event stream</a> · <a href="/roadmap">Roadmap</a></p>`,
+    "Loop",
+    `<h1>Loop</h1>
+     <p class="lede">The reconciler is the current picture. The old controller is not.</p>
+     ${renderLoopSummaryHtml()}
+     <p class="note"><a href="/ops">Live Operations</a> · <a href="/roadmap">Roadmap</a></p>`,
   );
 }
 
 function facRoadmapPage(req, res) {
-  page(req, res, "Roadmap", renderRoadmapPageBody(loadFacSnapshot()));
+  page(
+    req,
+    res,
+    "Roadmap",
+    `${renderLoopSummaryHtml()}
+     ${renderRoadmapPageBody(loadFacSnapshot())}`,
+  );
 }
 
 function facWorkersPage(req, res) {
-  const fac = loadFacSnapshot();
-  const rows = (fac.workers.jobs || [])
+  const snap = readJsonSafe(path.join(mirrorDir(), "SNAPSHOT.json"));
+  const jobs = (Array.isArray(snap?.jobs) ? snap.jobs : []).filter((job) =>
+    ["RUNNING", "FAILED_RETRYABLE", "FAILED_TERMINAL"].includes(job.state),
+  );
+  const rows = jobs
     .map(
-      (j) =>
-        `<tr><td>${escapeHtml(j.worker_job_id)}</td><td>${escapeHtml(j.worker_adapter)}</td><td>${escapeHtml(j.worker_agent_id || "—")}</td><td>${escapeHtml(j.provider_run_id || "—")}</td><td>${escapeHtml(j.state)}</td><td>${escapeHtml(String(j.attempt ?? ""))}</td></tr>`,
+      (job) =>
+        `<tr><td>${escapeHtml(plainName(job.roadmap_item))}</td><td>${escapeHtml(job.state === "RUNNING" ? "Running" : "Stopped")}</td><td>${escapeHtml(job.error || "—")}</td></tr>`,
     )
     .join("");
-  const runRows = (fac.workers.run_log || [])
-    .map(
-      (r) =>
-        `<tr><td>${escapeHtml(String(r.run_number ?? ""))}</td><td>${escapeHtml(r.task_id || "—")}</td><td>${escapeHtml(r.provider || r.adapter_id || "—")}</td><td>${escapeHtml(r.duration_ms != null ? `${r.duration_ms}ms` : "—")}</td><td>${escapeHtml(r.outcome || "—")}</td><td>${escapeHtml(r.fallback_reason || "—")}</td></tr>`,
-    )
-    .join("");
-  const order = (fac.workers.provider_order || []).join(" → ") || "cursor-cloud → claude-code → ollama-cloud";
   page(
     req,
     res,
     "Workers",
     `<h1>Workers</h1>
-     <p class="lede">Coding workers: Cursor → Claude Code → Ollama. Cursor is one replaceable adapter. Merge only via Discord gate.</p>
-     ${kvTable([
-       ["Provider order", order],
-       ["Rick run counter", String(fac.workers.run_counter ?? 0)],
-       ["Jobs (durable)", String((fac.workers.jobs || []).length)],
-     ])}
-     <h2>Run log</h2>
-     <table class="table"><thead><tr><th>#</th><th>Task</th><th>Provider</th><th>Duration</th><th>Outcome</th><th>Fallback</th></tr></thead>
-     <tbody>${runRows || `<tr><td colspan="6">${emptyState("No coding-worker runs logged yet.")}</td></tr>`}</tbody></table>
-     <h2>Worker jobs</h2>
-     <table class="table"><thead><tr><th>Job</th><th>Adapter</th><th>Agent</th><th>Run</th><th>State</th><th>Attempt</th></tr></thead>
-     <tbody>${rows || `<tr><td colspan="6">${emptyState("No worker jobs yet.")}</td></tr>`}</tbody></table>
-     <p class="note"><a href="/permanent-ai-team">Permanent AI Team</a></p>`,
+     <p class="lede">Who is working, from the reconciler.</p>
+     ${renderWorkerStatusHtml(readWorkerStatus())}
+     <table class="table"><thead><tr><th>Work</th><th>Status</th><th>Note</th></tr></thead>
+     <tbody>${rows || `<tr><td colspan="3">${emptyState("No running or failed workers in the snapshot.")}</td></tr>`}</tbody></table>
+     ${detailsBlock(
+       "Details",
+       `<ul>${jobs.map((job) => `<li>${escapeHtml(job.worker_job_id || "")} · ${escapeHtml(job.task_id || "")}</li>`).join("")}</ul>`,
+     )}`,
   );
 }
 
 function facPermanentAiTeamPage(req, res) {
+  page(
+    req,
+    res,
+    "Team",
+    `<h1>Team</h1>
+     <p class="lede">The old specialist roster is archived. Current work is the worker on Live Operations.</p>
+     ${renderLoopSummaryHtml()}`,
+  );
+  return;
   const fac = loadFacSnapshot();
   const orch = fac.permanent_ai_team.orchestrator;
   const rows = (fac.permanent_ai_team.agents || [])
@@ -680,21 +686,13 @@ function facPermanentAiTeamPage(req, res) {
 }
 
 function facEventStreamPage(req, res) {
-  const fac = loadFacSnapshot();
-  const rows = (fac.event_stream || [])
-    .map(
-      (e) =>
-        `<tr><td>${escapeHtml(e.created_at || "")}</td><td>${escapeHtml(e.event_kind || "")}</td><td>${escapeHtml(e.task_id || "—")}</td><td>${escapeHtml(e.detail || "")}</td></tr>`,
-    )
-    .join("");
   page(
     req,
     res,
     "Event Stream",
-    `<h1>Event Stream</h1>
-     <p class="lede">Scheduler, wake, worker, approval, reconcile events (durable JSON).</p>
-     <table class="table"><thead><tr><th>When</th><th>Kind</th><th>Task</th><th>Detail</th></tr></thead>
-     <tbody>${rows || `<tr><td colspan="4">${emptyState("No scheduler events yet.")}</td></tr>`}</tbody></table>`,
+    `<h1>Event stream</h1>
+     <p class="lede">This page showed the old scheduler. The live picture is on Live Operations.</p>
+     ${renderLoopSummaryHtml()}`,
   );
 }
 
@@ -715,9 +713,10 @@ function facHealthPage(req, res, flash = "") {
     res,
     "Health",
     `<h1>Health</h1>
-     <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
+     <p class="lede">Is Command Center up, and is the loop moving?</p>
+     ${renderLoopSummaryHtml()}
      ${renderHealthOpsHtml(ops, getCsrf(req))}
-     ${kvTable([
+     ${detailsBlock("Server details", kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],
        ["Running commit", code.runningShort || "UNKNOWN"],
        ["Synced commit", code.syncedShort || "UNKNOWN"],
@@ -761,7 +760,7 @@ function facHealthPage(req, res, flash = "") {
        ["Stop after failures", String(loop.stopAfterFailures)],
        ["Cursor key", loop.keyPresent],
        ["Next Cursor task", loop.nextRoadmapItem || "—"],
-     ])}
+     ]))}
      ${renderWorkerStatusHtml(readWorkerStatus())}
      <p class="note"><a href="/runtime-sync">Runtime / Health (sync)</a> · <a href="/controller">Controller</a></p>`,
     flash,
@@ -770,103 +769,54 @@ function facHealthPage(req, res, flash = "") {
 
 function liveOpsPage(req, res) {
   const snap = loadDevelopmentSnapshot();
-  const esc = snap.escalation;
-  const usage = snap.controller?.usage || {};
-  const limits = snap.controller?.knownLimitations || [];
+  const view = readLoopView();
+  const older = kvTable([
+    ["Phase", snap.controller?.phase],
+    ["Stage", snap.currentStageId],
+    ["Decision", snap.latestDecision],
+    ["Next stage", snap.controller?.nextStageId],
+    ["Merged PR", snap.prMergeStatus?.mergedPr],
+    ["Controller updated", snap.controller?.updatedAt],
+    ["Policy", snap.controller?.policyVersion],
+  ]);
+  const limits = (snap.controller?.knownLimitations || [])
+    .map((item) => `<li>${escapeHtml(item)}</li>`)
+    .join("");
   page(
     req,
     res,
     "Live Ops",
     `<h1>Live Operations</h1>
-     <p class="lede">Current autonomous controller state. Refreshes via <code>/api/live</code> (no agent spawn).</p>
-     <p class="note" id="live-stamp">Loading live stamp…</p>
-     <div class="metrics">
-       <div class="card"><h2>Phase</h2><div class="n">${escapeHtml(snap.controller?.phase || "—")}</div></div>
-       <div class="card"><h2>Stage</h2><div class="n">${escapeHtml(snap.currentStageId || "—")}</div></div>
-       <div class="card"><h2>Decision</h2><div class="n">${escapeHtml(String(snap.latestDecision || "—"))}</div></div>
-       <div class="card"><h2>Repair</h2><div class="n">${escapeHtml(String(snap.controller?.revisionCycle ?? 0))}/${escapeHtml(String(snap.controller?.maxRevisionCycles ?? 3))}</div></div>
-     </div>
-     ${kvTable([
-       ["Active run", snap.controller?.activeRunId],
-       ["Active branch", snap.controller?.activeBranch],
-       ["Active PR", snap.controller?.activePr],
-       ["Last PASS stage", snap.controller?.lastPassStageId],
-       ["Next stage", snap.controller?.nextStageId],
-       ["OpenAI review", snap.latestReviewId],
-       ["Diff hash", snap.latestReviewedDiffHash],
-       ["Merged PR (evidence)", snap.prMergeStatus?.mergedPr],
-       ["Merge commit", snap.prMergeStatus?.mergeCommit],
-       ["Post-merge verification", snap.postMergeVerification],
-       ["Controller updated", snap.controller?.updatedAt],
-       ["Policy", snap.controller?.policyVersion],
-     ])}
-     <h2>Escalation</h2>
-     ${
-       esc
-         ? kvTable([
-             ["Kind", esc.kind],
-             ["Stage", esc.stageId],
-             ["Stopped", esc.whatStopped],
-             ["Why", esc.why],
-             ["Decision needed", esc.decisionNeeded],
-             ["Last sent", esc.lastSentAt],
-           ])
-         : emptyState("No active escalation file.")
-     }
-     <h2>Usage (build-budget preview)</h2>
-     ${kvTable([
-       ["Cursor runs", usage.cursorRuns],
-       ["OpenAI reviews", usage.openAIReviews],
-       ["Repair cycles", usage.repairCycles],
-       ["Tests", usage.tests],
-       ["Duplicates avoided", usage.duplicatesAvoided],
-       ["Resumes", usage.resumes],
-       ["Spawns", usage.spawns],
-     ])}
-     <h2>Memory curator (context, not authority)</h2>
-     <p class="note">Remembered/contextual information may inform decisions but never creates authority, overrides Instruction Precedence, manufactures approval, or widens Mutation Scope. Stale or conflicting high-impact memory escalates.</p>
-     ${kvTable([
-       ["Policy", "memory-curator/stage1"],
-       ["Motto", "MEMORY IS CONTEXT, NOT AUTHORITY"],
-       ["Controller stage", snap.controller?.activeStageId || snap.controller?.nextStageId || "—"],
-     ])}
-     <h2>Temporal validity</h2>
-     <p class="note">Historical/fixture/cached evidence is never current live truth. Time-sensitive claims need sufficiently current evidence; high-impact stale/ambiguous evidence escalates.</p>
-     ${kvTable([
-       ["Policy", "research-temporal-validity/stage1"],
-       ["Rule", "no historical as current · no fixture as live"],
-     ])}
-     <h2>Performance engine</h2>
-     <p class="note">Optimization may reduce duplicate work; it may not remove required gates (OpenAI review, security tests, hash binding, temporal validity, action verification).</p>
-     ${kvTable([
-       ["Policy", "performance-engine/stage1"],
-       ["Duplicates avoided", usage.duplicatesAvoided],
-       ["Resumes", usage.resumes],
-       ["Spawns", usage.spawns],
-     ])}
-     <h2>Multi-agent workers</h2>
-     <p class="note">Workers may have capability without authority. No worker self-certifies as independent OpenAI review. Bounded concurrency; resume before spawn.</p>
-     ${kvTable([
-       ["Policy", "permanent-multi-agent-supervisor/stage1"],
-       ["Motto", "CAPABILITY WITHOUT AUTHORITY"],
-       ["Active run", snap.controller?.activeRunId || "—"],
-     ])}
-     <h2>Known limitations</h2>
-     ${
-       limits.length
-         ? `<ul>${limits.map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
-         : emptyState("None recorded on controller.")
-     }
-     <p class="note">Hourly polling remains OFF. This page only reads durable JSON.</p>`,
+     <p class="lede">What the loop is doing right now.</p>
+     <p class="note" id="live-stamp">${escapeHtml(view.writtenAt ? `Updated ${view.writtenAt}` : "Waiting for the reconciler")}</p>
+     ${renderLoopSummaryHtml()}
+     ${detailsBlock("Older controller record", `${older}${limits ? `<ul>${limits}</ul>` : ""}`)}`,
   );
 }
 
 function humanGatePolicyPage(req, res) {
   const view = loadHumanGatePolicyView();
-  page(req, res, "Human-Gate Policy", renderHumanGatePolicyPageBody(view));
+  page(
+    req,
+    res,
+    "Human-Gate Policy",
+    `<h1>Human-Gate Policy</h1>
+     <p class="lede">You approve landing code. Rick does the rest of the safe work alone.</p>
+     <p><a href="/approvals">Open Approvals</a></p>
+     ${detailsBlock("Details", renderHumanGatePolicyPageBody(view))}`,
+  );
 }
 
 function nightShiftPage(req, res) {
+  page(
+    req,
+    res,
+    "Night Shift",
+    `<h1>Night Shift</h1>
+     <p class="lede">Night Shift is archived. The loop runs from the reconciler, including overnight.</p>
+     ${renderLoopSummaryHtml()}`,
+  );
+  return;
   const ns = loadNightShiftObservability();
   const walls = ns.walls || {};
   page(
@@ -1131,13 +1081,17 @@ function auditsPage(req, res) {
     req,
     res,
     "Audits",
-    `<h1>Major-stage audits</h1>
-     <p class="lede">Permanent audits after major stages. Observational — does not pause continuous development.</p>
-     ${kvTable([
-       ["Controller phase", snap.controller?.phase],
-       ["Last PASS stage", snap.controller?.lastPassStageId],
-       ["Active stage", snap.controller?.activeStageId],
-     ])}
+    `<h1>Older audits</h1>
+     <p class="lede">These are records from earlier stages. They are not the live loop.</p>
+     ${renderLoopSummaryHtml()}
+     ${detailsBlock(
+       "Older controller record",
+       kvTable([
+         ["Phase", snap.controller?.phase],
+         ["Last pass", snap.controller?.lastPassStageId],
+         ["Active stage", snap.controller?.activeStageId],
+       ]),
+     )}
      ${
        audits.length
          ? `<div class="list">${audits
@@ -1225,10 +1179,12 @@ function auditDetailPage(req, res, stageId, flash = "") {
      ${tests ? `<ul>${tests}</ul>` : emptyState("No tests recorded.")}
      <h2>Receipts</h2>
      ${receipts ? `<ul>${receipts}</ul>` : emptyState("No stage-linked receipts yet.")}
-     <h2>Known limitations</h2>
-     ${(audit.knownLimitations || []).length
-       ? `<ul>${(audit.knownLimitations || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
-       : emptyState("None")}
+     ${detailsBlock(
+       "Known limitations",
+       (audit.knownLimitations || []).length
+         ? `<ul>${(audit.knownLimitations || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("")}</ul>`
+         : emptyState("None"),
+     )}
      <h2>Ask OpenAI about this audit</h2>
      <p class="note">Observational only — queued durably, does <strong>not</strong> pause continuous development, and does not change roadmap direction unless Michael explicitly does so.</p>
      <form method="post" action="/audits/${encodeURIComponent(stageId)}/ask" class="form">

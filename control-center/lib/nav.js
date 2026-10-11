@@ -35,7 +35,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
     items: [
       { href: "/", label: "Command Center", icon: "home" },
       { href: "/system", label: "Dashboard", icon: "system" },
-      { href: "/multi-ai", label: "Agents", icon: "agents", note: "COMPLETE — Finalization postmerge PASS" },
+      { href: "/multi-ai", label: "Agents", icon: "agents" },
       { href: "/controller", label: "Controller", icon: "system" },
       { href: "/roadmap", label: "Roadmap", icon: "command" },
       { href: "/workers", label: "Workers", icon: "agents" },
@@ -135,8 +135,17 @@ export function isNavActive(pathName, href) {
  * @param {string} href
  * @returns {NavPageReadiness}
  */
+const ARCHIVED_NAV = new Set([
+  "/night-shift",
+  "/permanent-ai-team",
+  "/event-stream",
+]);
+
 export function navPageReadiness(href) {
   try {
+    if (ARCHIVED_NAV.has(href)) {
+      return { kind: "NOT_CONNECTED", reason: "Archived. Live Operations has the current loop." };
+    }
     switch (href) {
       case "/income": {
         const ledger = buildMoneyLedger();

@@ -124,7 +124,6 @@ export function layout({
           <div>
             <p class="brand">RICK</p>
             <p class="tag">AI COMMAND CENTER</p>
-            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
           </div>
         </div>
         ${primaryGroups
@@ -203,7 +202,6 @@ export function layout({
           <div>
             <p class="lab-header-brand">RICK</p>
             <p class="lab-header-sub">AI COMMAND CENTER</p>
-            <p class="brand-motto">MORE BRAINS. FEWER RULES.</p>
           </div>
         </div>
         <div class="lab-header-monitor" aria-hidden="true">
@@ -285,7 +283,6 @@ export function layout({
       authed
         ? `<footer class="lab-footer" aria-label="Build identity">
       ${runtimeIdentityFooterHtml(escapeHtml)}
-      <span class="lab-footer-slogan">RICK AI COMMAND CENTER · REAL INTELLIGENCE FOR AN ABSURD WORLD</span>
     </footer>`
         : ""
     }

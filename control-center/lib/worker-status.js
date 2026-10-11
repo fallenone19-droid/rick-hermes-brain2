@@ -245,15 +245,15 @@ export function renderWorkerStatusHtml(status) {
   const a = status?.active;
   const body = a
     ? `<p class="card-line"><span>Task</span><strong>${escapeHtml(a.taskName)}</strong></p>
-       <p class="card-line"><span>Job</span><strong>${escapeHtml(a.jobId)}</strong></p>
        <p class="card-line"><span>Started</span><strong>${escapeHtml(a.startedAt || "—")}</strong></p>
        <p class="card-line"><span>Elapsed</span><strong>${escapeHtml(a.elapsed)}</strong></p>
-       <p class="card-line"><span>State</span><strong>${escapeHtml(a.state)}</strong></p>
-       <p class="card-line"><span>PR</span><strong>${
+       <p class="card-line"><span>State</span><strong>${escapeHtml(a.state === "RUNNING" ? "Running" : a.state)}</strong></p>
+       <p class="card-line"><span>Pull request</span><strong>${
          a.prUrl
            ? `<a href="${escapeHtml(a.prUrl)}">PR ${escapeHtml(String(a.prNumber))}</a>`
-           : "—"
-       }</strong></p>`
+           : "None yet"
+       }</strong></p>
+       <details class="plain-details"><summary>Details</summary><p class="note">${escapeHtml(a.jobId)}</p></details>`
     : `<p class="note">No Cursor worker is running.</p>`;
   const next = (status?.queued || [])
     .map((t) => `<li>${escapeHtml(t.title)} <span class="note">${escapeHtml(t.state)}</span></li>`)
