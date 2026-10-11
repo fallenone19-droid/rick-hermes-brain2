@@ -1,0 +1,83 @@
+/**
+ * A merge is allowed only when Michael approved the gate.
+ * If main moved and the bound diff is unchanged, that approval is carried
+ * onto the successor. Any diff change waits for a new approval.
+ */
+
+export const BASE_MOVED_STALE_REASON = "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN";
+const BASE_MOVE_REASONS = new Set([
+  BASE_MOVED_STALE_REASON,
+  "STALE_BASE_ADVANCED",
+]);
+
+export type CarryGate = {
+  gate_id: string;
+  status: string;
+  approved_by: string | null;
+  stale_reason?: string | null;
+  bound_diff_sha256: string | null;
+  bound_base_sha: string | null;
+  consumed_at?: string | null;
+  pr_number?: number | null;
+  created_at?: string | null;
+};
+
+export type CarryDecision =
+  | {
+      carry: true;
+      approved_by: "michael";
+      approval_carried_from: string;
+      bound_diff_sha256: string;
+      bound_base_sha: string;
+    }
+  | { carry: false; reason: "DIFF_CHANGED" | "NOT_MICHAEL" | "NOT_BASE_MOVE" };
+
+export function mergeAuthorizedByMichael(gate: {
+  status?: string | null;
+  approved_by?: string | null;
+} | null): { ok: true } | { ok: false; reason: string } {
+  if (!gate) return { ok: false, reason: "MERGE_REFUSED_NO_GATE" };
+  if (gate.status !== "APPROVED") return { ok: false, reason: "MERGE_REFUSED_GATE_NOT_APPROVED" };
+  if ((gate.approved_by || "").trim().toLowerCase() !== "michael") {
+    return { ok: false, reason: "MERGE_REFUSED_APPROVED_BY" };
+  }
+  return { ok: true };
+}
+
+export function carryApprovalAfterBaseMove(opts: {
+  previous: CarryGate | null;
+  nextDiffSha256: string;
+  nextBaseSha: string;
+}): CarryDecision {
+  const previous = opts.previous;
+  if (!previous) return { carry: false, reason: "NOT_MICHAEL" };
+  if ((previous.approved_by || "").trim().toLowerCase() !== "michael") {
+    return { carry: false, reason: "NOT_MICHAEL" };
+  }
+  if (previous.consumed_at) return { carry: false, reason: "NOT_BASE_MOVE" };
+  const oldDiff = (previous.bound_diff_sha256 || "").toLowerCase();
+  const nextDiff = opts.nextDiffSha256.toLowerCase();
+  if (!oldDiff || oldDiff !== nextDiff) return { carry: false, reason: "DIFF_CHANGED" };
+  const oldBase = (previous.bound_base_sha || "").toLowerCase();
+  const nextBase = opts.nextBaseSha.toLowerCase();
+  if (!oldBase || !nextBase || oldBase === nextBase) return { carry: false, reason: "NOT_BASE_MOVE" };
+  const baseMove =
+    previous.status === "APPROVED" ||
+    (previous.status === "STALE" && BASE_MOVE_REASONS.has(previous.stale_reason || ""));
+  if (!baseMove) return { carry: false, reason: "NOT_BASE_MOVE" };
+  return {
+    carry: true,
+    approved_by: "michael",
+    approval_carried_from: previous.gate_id,
+    bound_diff_sha256: nextDiff,
+    bound_base_sha: nextBase,
+  };
+}
+
+/** Newest Michael approval for this PR that a base move could carry. */
+export function selectCarrySource(gates: CarryGate[], prNumber: number | null): CarryGate | null {
+  if (prNumber == null) return null;
+  const rows = gates.filter((gate) => gate.pr_number === prNumber && !gate.consumed_at);
+  rows.sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  return rows[0] || null;
+}

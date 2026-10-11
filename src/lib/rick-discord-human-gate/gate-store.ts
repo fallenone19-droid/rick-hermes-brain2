@@ -21,6 +21,7 @@ import {
   DISCORD_HUMAN_GATE_SCHEMA,
   HUMAN_GATE_CHANNEL_NAME,
 } from "./types";
+import { carryApprovalAfterBaseMove, selectCarrySource, type CarryGate } from "./carry-approval";
 import { assertNotMergeGateForRequestChanges } from "./request-changes-orchestration";
 
 const DEFAULT_DIR = path.join(
@@ -194,9 +195,45 @@ export async function createDurableHumanGate(
     },
   };
 
+  const carried = carryApprovalAfterBaseMove({
+    previous: selectCarrySource(await readCarryCandidates(storeDir()), input.pr_number),
+    nextDiffSha256: diff,
+    nextBaseSha: baseSha,
+  });
+  if (carried.carry) {
+    gate.status = "APPROVED";
+    gate.approved_by = carried.approved_by;
+    gate.approval_carried_from = carried.approval_carried_from;
+    gate.approved_at = new Date().toISOString();
+    console.log(
+      `CARRY_APPROVAL approved_by=michael approval_carried_from=${carried.approval_carried_from} pr=${input.pr_number}`,
+    );
+  }
+
   await fs.mkdir(storeDir(), { recursive: true });
   await writeAtomicJson(gatePath(gate.gate_id), gate);
   return gate;
+}
+
+async function readCarryCandidates(dir: string): Promise<CarryGate[]> {
+  let names: string[] = [];
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return [];
+  }
+  const rows: CarryGate[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const raw = await fs.readFile(path.join(dir, name), "utf8");
+      const gate = JSON.parse(raw.replace(/^\uFEFF/, "")) as CarryGate;
+      if (gate.gate_id) rows.push(gate);
+    } catch {
+      /* skip unreadable gate files */
+    }
+  }
+  return rows;
 }
 
 export async function loadHumanGate(
