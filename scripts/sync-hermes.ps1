@@ -804,6 +804,8 @@ function Sync-ControlCenterFromStaging {
     "rick-close-landed-jobs.mts",
     "rick-reconcile-workers.mts",
     "rick-health-fix-workers.ps1",
+    "rick-bak-cleanup.ps1",
+    "rick-bak-cleanup.mjs",
     "rick-land-cursor-loop.mts",
     "rick-loop-doctor.ps1",
     "rick-loop-doctor.mts",
@@ -1139,6 +1141,26 @@ try {
   Write-Host "==> WINDOWS_CONTROL_CENTER_PATH = $(Join-Path $WindowsRuntime 'control-center')"
 } catch {
   Write-RickBlocked -Reason "CONTROL_CENTER_SYNC_FAILED" -Detail "$_"
+}
+
+# Trim .bak.<stamp> piles under Hermes and the Windows runtime.
+# Keeps the newest 2 per live file. A miss does not fail the sync.
+$bakCleanup = Join-Path $Root "scripts\rick-bak-cleanup.ps1"
+if (Test-Path -LiteralPath $bakCleanup) {
+  $bakRoots = New-Object System.Collections.Generic.List[string]
+  if ($HermesHome) { $bakRoots.Add($HermesHome) }
+  if ($WindowsRuntime) { $bakRoots.Add($WindowsRuntime) }
+  if ($env:LOCALAPPDATA) {
+    $bakRoots.Add((Join-Path $env:LOCALAPPDATA "Rick"))
+  }
+  try {
+    & $bakCleanup -Root $bakRoots.ToArray() -Keep 2
+    Write-Host "    BAK_CLEANUP_RAN=YES"
+  } catch {
+    Write-Host ("WARN: BAK_CLEANUP_FAILED " + $_.Exception.Message)
+  }
+} else {
+  Write-Host "    BAK_CLEANUP_RAN=NO"
 }
 
 # Post-install hash check for CC server.js

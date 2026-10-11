@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { pruneStampedBaksBeside } from "../../../scripts/rick-bak-cleanup.mjs";
 import {
   DISCORD_EXPECTED_MODEL,
   DISCORD_EXPECTED_PROVIDER,
@@ -86,6 +87,11 @@ function writeJsonAtomic(filePath: string, obj: unknown): string | null {
   }
   fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", "utf8");
   fs.renameSync(tmp, filePath);
+  try {
+    pruneStampedBaksBeside(filePath, { keep: 2, protect: bak });
+  } catch {
+    /* pile trim is best-effort; the backup just written stays */
+  }
   return bak;
 }
 
