@@ -129,7 +129,8 @@ export function createYouTubeConnector() {
             views,
             watchTime: null, // Analytics API separate — UNKNOWN if not fetched
             engagement: null,
-            followersGained: subs,
+            followersGained: null,
+            subscriberCount: subs,
             creatorRevenueCents: null,
             sourceRef: `cd:youtube:channel:${ch.id}:stats:${period.periodEnd.slice(0, 10)}`,
             sourceRecordId: ch.id,

@@ -12,6 +12,7 @@ import { listActivity } from "./activity.js";
 import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals } from "./money-goals.js";
 import { listOpportunities } from "./opportunity-engine.js";
+import { loadMarketReport } from "./market-page.js";
 
 /** @typedef {{ href: string, label: string, locked?: boolean, note?: string, icon?: string }} NavItem */
 /** @typedef {{ id: string, label: string, items: NavItem[] }} NavGroup */
@@ -58,6 +59,7 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
     label: "Business",
     items: [
       { href: "/income", label: "Income", icon: "income" },
+      { href: "/market", label: "Market", icon: "reports" },
       { href: "/reports", label: "Reports", icon: "reports" },
       { href: "/money-goals", label: "Money Goals", icon: "goals" },
       { href: "/budget", label: "Budget / Spending", icon: "budget" },
@@ -163,6 +165,11 @@ export function navPageReadiness(href) {
       case "/ads":
         // Architecture-only page — no connected ads spend data yet.
         return { kind: "NO_DATA", reason: "NO DATA" };
+      case "/market": {
+        const loaded = loadMarketReport();
+        if (loaded.status !== "LIVE") return { kind: "NO_DATA", reason: "NO DATA" };
+        return { kind: "READY" };
+      }
       case "/opportunities": {
         const rows = listOpportunities("ALL");
         if (!rows.length) return { kind: "NO_DATA", reason: "NO DATA" };
