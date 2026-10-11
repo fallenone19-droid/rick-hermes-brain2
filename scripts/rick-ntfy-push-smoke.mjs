@@ -147,6 +147,21 @@ const againMorning = planNtfy(
 );
 assert.equal(againMorning.sends.filter((s) => s.kind === "morning").length, 0);
 
+const oldStale = planNtfy(
+  {
+    ...snapshot,
+    gates: [{
+      ...gate,
+      status: "STALE",
+      stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN",
+      stale_at: "2026-10-01T00:00:00.000Z",
+    }],
+  },
+  emptyNtfyState(),
+  now,
+);
+assert.equal(oldStale.sends.filter((s) => s.kind === "alert").length, 0);
+
 const testPush = buildTestPush(snapshot.publishToken);
 assert.match(testPush.message, /phone alerts are working/);
 assert.equal(testPush.actions.length, 0);
