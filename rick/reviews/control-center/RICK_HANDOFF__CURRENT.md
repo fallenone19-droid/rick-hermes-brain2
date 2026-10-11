@@ -2,6 +2,59 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
+UPDATED_AT=2026-10-11T21:56:00Z
+CURRENT_STAGE=CC_BAK_CLEANUP_WAITING_HUMAN
+ROADMAP_ITEM=cc-bak-cleanup
+TASK_ID=rt_5834669e77e9
+BRANCH=cursor/rick-cc-bak-cleanup-7879
+IMPLEMENTATION_HEAD=0d2eb5d6
+BASE=main
+PR=PENDING
+GATE_ID=PENDING
+GATE_STATUS=WAITING_HUMAN
+GATE_TYPE=PR_MERGE
+MERGE_AUTHORIZED=NO
+BAK_KEEP=2
+```
+
+# Current Status
+
+Sync and identity writes were leaving a new `.bak.<stamp>` beside live files and never deleting the old ones. This run stops that pile.
+
+`scripts/rick-bak-cleanup.mjs` keeps the newest 2 stamped backups per live file. It deletes only names that end in `.bak.` plus a timestamp (`yyyyMMddHHmmss`, `2026-10-11T21-43-00-000Z`, or `2026-10-11T214300000Z`). Live files stay. Unstamped `.bak` files stay. `node_modules`, `.git`, `backups`, and `rick-nightly-backup` stay. Output is counts only, so file contents never hit the log.
+
+`scripts/rick-bak-cleanup.ps1` is the Windows entry. It runs that same script with Node. Sync calls it after the Control Center copy, on Hermes home, the Windows runtime, and `%LOCALAPPDATA%\Rick`. A miss does not fail the sync. The canonical archive and the Hermes script pack both include the `.ps1` and the `.mjs`. Identity writes and the live-activation JSON writer trim the file they just backed up and protect that newest backup path.
+
+Proof: `node --test control-center/test/bak-cleanup.test.js` passed 6/6. Five identity writes left exactly 2 backups, and the rollback backup from the identity smoke still restored. The PowerShell 5.1 static check on `scripts/rick-bak-cleanup.ps1` passed. Windows PowerShell itself was not executed here.
+
+# Next Exact Action
+
+Review the pull request. Merge is not authorized from this run. After it is on origin/main, run canonical sync on Windows so the trimmer is installed and the existing piles are cut down to 2.
+
+# Commands Michael Must Run
+
+After the pull request is on origin/main:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Rick\rick-canonical-sync.ps1"
+cd "C:\Users\falle\OneDrive\Desktop\rick-hermes-brain"
+powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
+```
+
+The Desktop folder is the destination, not the Git checkout.
+
+```
+CANONICAL_HANDOFF_FILE: rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
+HUMAN ATTENTION REQUIRED: YES
+CURRENT STAGE: CC_BAK_CLEANUP_WAITING_HUMAN
+NEXT ACTION: Review the bak-cleanup pull request. Do not merge until you approve it.
+```
+
+# Previous recorded run (Android app)
+
+SUPERSEDED as the top of this file. The notes below are the Android app run that was current before this bak-cleanup job. They are kept here so the phone install steps are not lost.
+
+```
 UPDATED_AT=2026-10-11T15:35:00Z
 CURRENT_STAGE=ANDROID_APP_WAITING_GATE
 ROADMAP_ITEM=rick-android-app
@@ -16,8 +69,6 @@ SCOPE=ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD
 MERGE_AUTHORIZED=NO
 SIX_HOUR_ACCEPTANCE=NOT_COMPLETE
 ```
-
-# Current Status
 
 Michael's phone app is the active run. The Command Center phone layout is not being patched.
 
