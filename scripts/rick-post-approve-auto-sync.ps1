@@ -179,7 +179,7 @@ function Invoke-RickOvernightRegate {
   try {
     $regate = Join-Path $PSScriptRoot "rick-overnight-regate.mts"
     if (Test-Path -LiteralPath $regate) {
-      $regateOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-dev && npx tsx scripts/rick-overnight-regate.mts --apply" 2>&1
+      $regateOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-dev && test -x /home/omni/rick-dev/node_modules/.bin/tsx && timeout --kill-after=30s 240 /home/omni/rick-dev/node_modules/.bin/tsx scripts/rick-overnight-regate.mts --apply </dev/null" 2>&1
       foreach ($line in @($regateOut)) { Write-Output $line }
     } else {
       Write-Output "OVERNIGHT_REGATE=SKIP_TOOL_MISSING"
@@ -198,7 +198,7 @@ function Invoke-RickLandCursorLoop {
     if (Test-Path -LiteralPath $loop) {
       # The ledger lives in the canonical Linux tree. The script imports this
       # repo's src, so run that file with the ledger directory as cwd.
-      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx /home/omni/rick-dev/scripts/rick-land-cursor-loop.mts" 2>&1
+      $loopOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && test -x /home/omni/rick-dev/node_modules/.bin/tsx && timeout --kill-after=30s 240 /home/omni/rick-dev/node_modules/.bin/tsx /home/omni/rick-dev/scripts/rick-land-cursor-loop.mts </dev/null" 2>&1
       foreach ($line in @($loopOut)) { Write-Output $line }
     } else {
       Write-Output "LAND_CURSOR_LOOP=SKIP_TOOL_MISSING"

@@ -15,34 +15,42 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
   [System.IO.File]::WriteAllText($Path, $Content, $utf8)
 }
 
+function Invoke-BoundedProcess([string]$File, [string[]]$ArgumentList, [int]$TimeoutMs) {
+  $proc = Start-Process -FilePath $File -ArgumentList $ArgumentList -NoNewWindow -PassThru
+  if (-not $proc.WaitForExit($TimeoutMs)) {
+    & taskkill.exe /F /T /PID $proc.Id | Out-Null
+    return 124
+  }
+  return $proc.ExitCode
+}
+
 function Invoke-WatchdogOnce {
-  $node = Get-Command node -ErrorAction SilentlyContinue
-  if (-not $node) {
-    $node = Get-Command node.exe -ErrorAction SilentlyContinue
-  }
   $scriptDir = $PSScriptRoot
-  $ping = Join-Path $scriptDir "healthchecks-ping.mjs"
+  $pass = Join-Path $scriptDir "rick-watchdog-pass.sh"
+  if (-not (Test-Path -LiteralPath $pass)) {
+    $pass = "\\wsl$\Ubuntu\home\omni\rick-dev\scripts\rick-watchdog-pass.sh"
+  }
+  $wslPass = (& wsl.exe -d Ubuntu -e wslpath -a $pass).Trim()
+  $bash = "export CI=1; export GIT_TERMINAL_PROMPT=0; export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1; bash '$wslPass'"
+  $code = Invoke-BoundedProcess "wsl.exe" @("-d", "Ubuntu", "-e", "bash", "-lc", $bash) 300000
+  if ($code -eq 124) {
+    Write-Output "STEP_TIMEOUT=watchdog-pass"
+  }
+  if ($code -eq 0) {
+    $ping = Join-Path $scriptDir "healthchecks-ping.mjs"
+    if (Test-Path -LiteralPath $ping) {
+      $node = Get-Command node -ErrorAction SilentlyContinue
+      if (-not $node) { $node = Get-Command node.exe -ErrorAction SilentlyContinue }
+      if ($node) { & $node.Source $ping }
+    }
+    Write-Output "HEALTHCHECKS_PING=AFTER_PASS"
+  } else {
+    Write-Output "HEALTHCHECKS_PING=SKIPPED"
+  }
   $watch = Join-Path $scriptDir "rick-ntfy-watch.mjs"
-  if (-not (Test-Path -LiteralPath $ping)) {
-    Write-Output "WATCHDOG_PING=MISSING"
-    exit 2
-  }
-  Push-Location $scriptDir
-  try {
-    & node $ping
-  } finally {
-    Pop-Location
-  }
-  if (Test-Path -LiteralPath $watch) {
-    node $watch
-  }
+  if (Test-Path -LiteralPath $watch) { node $watch }
   $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
-  if (Test-Path -LiteralPath $phone) {
-    node $phone
-  }
-  $repo = "/home/omni/rick-dev"
-  $bash = "set -a; if [ -f `$HOME/.config/rick/openai.env ]; then . `$HOME/.config/rick/openai.env; fi; set +a; export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1; cd $repo && npx --yes tsx scripts/rick-loop-doctor.mts"
-  & wsl.exe -d Ubuntu -e bash -lc $bash
+  if (Test-Path -LiteralPath $phone) { node $phone }
   Write-Output "WATCHDOG_ONCE=DONE"
 }
 
@@ -53,7 +61,7 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $scriptDestDir | Out-Null
   Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scriptDestDir "rick-permanent-watchdog.ps1") -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot "healthchecks-ping.mjs") -Destination (Join-Path $scriptDestDir "healthchecks-ping.mjs") -Force
-  foreach ($name in @("rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs")) {
+  foreach ($name in @("rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs", "rick-watchdog-pass.sh")) {
     $src = Join-Path $PSScriptRoot $name
     if (Test-Path -LiteralPath $src) {
       Copy-Item -LiteralPath $src -Destination (Join-Path $scriptDestDir $name) -Force
@@ -67,7 +75,7 @@ set "HERMES=%~dp0"
 set "HERMES=%HERMES:~0,-1%"
 set "LOGDIR=%HERMES%\rick-permanent-watchdog-logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%"
-powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-permanent-watchdog.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
+powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%HERMES%\scripts\rick-permanent-watchdog.ps1" -Once >> "%LOGDIR%\LATEST.log" 2>&1
 "@
   Write-Utf8NoBom -Path $cmdPath -Content $cmdBody
   $vbsBody = @"

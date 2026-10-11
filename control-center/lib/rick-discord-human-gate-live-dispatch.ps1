@@ -1559,7 +1559,15 @@ function Invoke-RickFreshDispatchRevalidation {
   $jsonOut = $null
   try {
     Push-Location $cwd
-    $jsonOut = & npx --yes tsx @argv 2>&1 | Out-String
+    $tsxCli = Join-Path $cwd "node_modules\tsx\dist\cli.mjs"
+    if (-not (Test-Path -LiteralPath $tsxCli)) {
+      $receipt.reason = "MISSING_DEP"
+      $receipt.detail = "tsx"
+      $receipt.revalidation = "UNAVAILABLE"
+      $receipt.markGateStale = $false
+      return $receipt
+    }
+    $jsonOut = & node $tsxCli @argv 2>&1 | Out-String
   } catch {
     $receipt.reason = "REVALIDATION_UNAVAILABLE"
     $receipt.detail = "$_"
