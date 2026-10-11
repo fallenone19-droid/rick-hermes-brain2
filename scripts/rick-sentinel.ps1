@@ -124,7 +124,11 @@ function Install-RickTaskLimit([string]$Name, [string]$Limit) {
   & schtasks.exe /Query /TN $Name /XML | Out-File -FilePath $xmlPath -Encoding Unicode
   $text = [System.IO.File]::ReadAllText($xmlPath)
   $text = $text -replace '<MultipleInstancesPolicy>[^<]+</MultipleInstancesPolicy>', '<MultipleInstancesPolicy>StopExisting</MultipleInstancesPolicy>'
-  $text = $text -replace '<ExecutionTimeLimit>[^<]+</ExecutionTimeLimit>', "<ExecutionTimeLimit>$Limit</ExecutionTimeLimit>"
+  if ($text -match '<ExecutionTimeLimit>') {
+    $text = $text -replace '<ExecutionTimeLimit>[^<]+</ExecutionTimeLimit>', "<ExecutionTimeLimit>$Limit</ExecutionTimeLimit>"
+  } else {
+    $text = $text -replace '</Settings>', "    <ExecutionTimeLimit>$Limit</ExecutionTimeLimit>`r`n  </Settings>"
+  }
   [System.IO.File]::WriteAllText($xmlPath, $text)
   & schtasks.exe /Create /TN $Name /XML $xmlPath /F | Out-Null
 }
