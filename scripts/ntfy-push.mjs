@@ -113,21 +113,45 @@ export function buildNtfyMessage({ title, message, openUrl, publishToken = "" })
 }
 
 export function emptyNtfyState() {
-  return { approvals: {}, alerts: {} };
+  return { approvals: {}, alerts: {}, queued: {}, morningDate: "" };
 }
 
 function cloneState(state) {
   return JSON.parse(JSON.stringify(state || emptyNtfyState()));
 }
 
-function hourInWindow(now, timeZone) {
-  const hour = Number(
+function localParts(now, timeZone) {
+  const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone: timeZone || "America/New_York",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
       hour: "numeric",
       hourCycle: "h23",
-    }).format(now),
+    }).formatToParts(now).map((part) => [part.type, part.value]),
   );
+  let hour = Number(parts.hour);
+  if (hour === 24) hour = 0;
+  return {
+    hour,
+    dateKey: `${parts.year}-${parts.month}-${parts.day}`,
+  };
+}
+
+export function inPhoneQuietHours(now, timeZone = "America/New_York") {
+  const { hour } = localParts(now, timeZone);
+  return hour >= 22 || hour < 7;
+}
+
+function morningSummary(gates) {
+  const lines = gates.map((gate) => plainEnglishWhat(gate));
+  const n = lines.length;
+  const title = n === 1 ? "1 item ready to approve" : `${n} items ready to approve`;
+  return { title, message: `${title}\n${lines.map((line) => `- ${line}`).join("\n")}` };
+}
+function hourInWindow(now, timeZone) {
+  const { hour } = localParts(now, timeZone);
   return hour >= 8 && hour <= 22;
 }
 
@@ -154,6 +178,13 @@ export function detectProblems(snapshot, now, limits = NTFY_LIMITS) {
         key: `gate-not-posted:${gate.gate_id}`,
         message: `Rick alert: approval ${gate.gate_id} was not posted to Discord for more than 10 minutes.`,
         recovered: `Rick recovered: approval ${gate.gate_id} was posted.`,
+      });
+    }
+    if (status === "STALE" && /BASE_NOT_ORIGIN_MAIN|REBASE|REGATE/.test(String(gate.stale_reason || ""))) {
+      problems.push({
+        key: `needs-regate:${gate.gate_id}`,
+        message: `Rick alert: pull request ${gate.pr_number || gate.gate_id} needs a new approval because main moved.`,
+        recovered: `Rick recovered: pull request ${gate.pr_number || gate.gate_id} has a current approval again.`,
       });
     }
     if (status === "APPROVED" && ageMs(gate.approved_at, now) >= limits.approvedMergeMs) {
@@ -198,45 +229,77 @@ export function detectProblems(snapshot, now, limits = NTFY_LIMITS) {
 
 export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS) {
   const next = cloneState(state);
+  if (!next.queued) next.queued = {};
   const sends = [];
   const token = snapshot.publishToken || "";
-  for (const gate of snapshot.gates || []) {
-    if (String(gate.status) !== "PENDING" || !gate.discord_message_id || !gate.gate_id) continue;
-    const openUrl = openUrlForGate(gate, snapshot);
-    if (!openUrl) continue;
-    const prev = next.approvals[gate.gate_id] || {
-      messageId: "",
-      reminders: 0,
-      lastAt: "",
-    };
-    const last = new Date(prev.lastAt || 0).getTime();
-    const sameMessage = prev.messageId === String(gate.discord_message_id);
-    if (!sameMessage) {
+  const zone = snapshot.timeZone || "America/New_York";
+  const quiet = inPhoneQuietHours(now, zone);
+  const { dateKey } = localParts(now, zone);
+  const pending = (snapshot.gates || []).filter(
+    (gate) => String(gate.status) === "PENDING" && gate.discord_message_id && gate.gate_id,
+  );
+  if (quiet) {
+    for (const gate of pending) next.queued[gate.gate_id] = true;
+  } else {
+    const queued = pending.filter((gate) => next.queued[gate.gate_id]);
+    if (queued.length && next.morningDate !== dateKey) {
+      const summary = morningSummary(queued);
+      const openUrl = openUrlForGate(queued[0], snapshot);
       const built = buildNtfyMessage({
-        title: "Rick needs your approval",
-        message: approvalText(gate, false),
+        title: summary.title,
+        message: summary.message,
         openUrl,
         publishToken: token,
       });
-      sends.push({ kind: "approval", key: gate.gate_id, ...built });
-      next.approvals[gate.gate_id] = {
-        messageId: String(gate.discord_message_id),
+      sends.push({ kind: "morning", key: `morning:${dateKey}`, ...built });
+      next.morningDate = dateKey;
+      for (const gate of queued) {
+        next.approvals[gate.gate_id] = {
+          messageId: String(gate.discord_message_id),
+          reminders: 0,
+          lastAt: now.toISOString(),
+        };
+        delete next.queued[gate.gate_id];
+      }
+    }
+    for (const gate of pending) {
+      if (next.queued[gate.gate_id]) continue;
+      const openUrl = openUrlForGate(gate, snapshot);
+      if (!openUrl) continue;
+      const prev = next.approvals[gate.gate_id] || {
+        messageId: "",
         reminders: 0,
-        lastAt: now.toISOString(),
+        lastAt: "",
       };
-    } else if (prev.reminders < limits.maxReminders && now.getTime() - last >= limits.reminderMs) {
-      const built = buildNtfyMessage({
-        title: "Rick still needs your approval",
-        message: approvalText(gate, true),
-        openUrl,
-        publishToken: token,
-      });
-      sends.push({ kind: "reminder", key: gate.gate_id, ...built });
-      next.approvals[gate.gate_id] = {
-        ...prev,
-        reminders: prev.reminders + 1,
-        lastAt: now.toISOString(),
-      };
+      const last = new Date(prev.lastAt || 0).getTime();
+      const sameMessage = prev.messageId === String(gate.discord_message_id);
+      if (!sameMessage) {
+        const built = buildNtfyMessage({
+          title: "Rick needs your approval",
+          message: approvalText(gate, false),
+          openUrl,
+          publishToken: token,
+        });
+        sends.push({ kind: "approval", key: gate.gate_id, ...built });
+        next.approvals[gate.gate_id] = {
+          messageId: String(gate.discord_message_id),
+          reminders: 0,
+          lastAt: now.toISOString(),
+        };
+      } else if (prev.reminders < limits.maxReminders && now.getTime() - last >= limits.reminderMs) {
+        const built = buildNtfyMessage({
+          title: "Rick still needs your approval",
+          message: approvalText(gate, true),
+          openUrl,
+          publishToken: token,
+        });
+        sends.push({ kind: "reminder", key: gate.gate_id, ...built });
+        next.approvals[gate.gate_id] = {
+          ...prev,
+          reminders: prev.reminders + 1,
+          lastAt: now.toISOString(),
+        };
+      }
     }
   }
   const problems = detectProblems(snapshot, now, limits);
@@ -251,19 +314,17 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
     });
     next.alerts[problem.key] = { open: true, sentAt: now.toISOString() };
   }
-  for (const [key, prev] of Object.entries(next.alerts)) {
-    if (!prev?.open || openKeys.has(key)) continue;
-    const recovered =
-      problems.find((p) => p.key === key)?.recovered ||
-      prev.recovered ||
-      `Rick recovered: ${key} is clear.`;
-    const known = (snapshot.recoveryText && snapshot.recoveryText[key]) || recoveredFromKey(key);
-    sends.push({
-      kind: "recovered",
-      key,
-      ...buildNtfyMessage({ title: "Rick recovered", message: known, publishToken: token }),
-    });
-    next.alerts[key] = { open: false, sentAt: now.toISOString() };
+  if (!quiet) {
+    for (const [key, prev] of Object.entries(next.alerts)) {
+      if (!prev?.open || openKeys.has(key)) continue;
+      const known = (snapshot.recoveryText && snapshot.recoveryText[key]) || recoveredFromKey(key);
+      sends.push({
+        kind: "recovered",
+        key,
+        ...buildNtfyMessage({ title: "Rick recovered", message: known, publishToken: token }),
+      });
+      next.alerts[key] = { open: false, sentAt: now.toISOString() };
+    }
   }
   return { sends, state: next };
 }
@@ -272,6 +333,7 @@ function recoveredFromKey(key) {
   if (key === "identity-stuck") return "Rick recovered: Discord identity is current again.";
   if (key.startsWith("gate-not-posted:")) return `Rick recovered: approval ${key.split(":")[1]} was posted.`;
   if (key.startsWith("approved-not-merged:")) return `Rick recovered: approval ${key.split(":")[1]} finished.`;
+  if (key.startsWith("needs-regate:")) return `Rick recovered: pull request ${key.split(":")[1]} has a current approval again.`;
   if (key.startsWith("worker-stuck:")) return `Rick recovered: Cursor worker ${key.split(":")[1]} is no longer stuck.`;
   if (key === "no-activity") return "Rick recovered: activity resumed.";
   if (key === "cc-down") return "Rick recovered: Command Center is up.";

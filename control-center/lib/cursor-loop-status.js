@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-export const LAND_LOOP_DAILY_LAUNCH_CAP = 4;
+export const LAND_LOOP_DAILY_LAUNCH_CAP = 8;
 export const LAND_LOOP_MAX_FAILURES = 2;
 export const LAND_LOOP_SPEND_CAP_USD = 20;
 

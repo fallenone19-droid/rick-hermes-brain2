@@ -170,9 +170,26 @@ if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
 Claim-RickPostLandRun
 if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
 
+function Invoke-RickOvernightRegate {
+  if ($script:OvernightRegateRan) { return }
+  $script:OvernightRegateRan = $true
+  try {
+    $regate = Join-Path $PSScriptRoot "rick-overnight-regate.mts"
+    if (Test-Path -LiteralPath $regate) {
+      $regateOut = & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-dev && npx tsx scripts/rick-overnight-regate.mts --apply" 2>&1
+      foreach ($line in @($regateOut)) { Write-Output $line }
+    } else {
+      Write-Output "OVERNIGHT_REGATE=SKIP_TOOL_MISSING"
+    }
+  } catch {
+    Write-Output "OVERNIGHT_REGATE=SKIP_ERROR"
+  }
+}
+
 function Invoke-RickLandCursorLoop {
   if ($script:LandCursorLoopRan) { return }
   $script:LandCursorLoopRan = $true
+  Invoke-RickOvernightRegate
   try {
     $loop = Join-Path $PSScriptRoot "rick-land-cursor-loop.mts"
     if (Test-Path -LiteralPath $loop) {

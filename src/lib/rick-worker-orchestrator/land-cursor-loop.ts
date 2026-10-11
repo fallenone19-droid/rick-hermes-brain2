@@ -6,15 +6,21 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveHermesHome } from "./hermes-fac-paths";
+import {
+  countWaitingGates,
+  selectOvernightTask,
+  type WaitingGateRow,
+} from "./overnight";
 import { tickWorkerOrchestratorScheduler } from "./scheduler";
 import { createRoadmapTask, loadTaskLedger, transitionTask } from "./task-state";
 import { listWorkerJobs } from "./worker-job-store";
 import { cursorLiveLaunchEnabled, globalSafetyStop } from "./walls";
 
 export const LAND_CURSOR_SLICE = "cc-followups-v1";
-export const LAND_LOOP_DAILY_LAUNCH_CAP = 4;
+export const LAND_LOOP_DAILY_LAUNCH_CAP = 8;
 export const LAND_LOOP_MAX_FAILURES = 2;
 export const LAND_LOOP_SPEND_CAP_USD = 20;
+export const LAND_LOOP_WAITING_GATE_CAP = 3;
 
 export const LAND_CURSOR_QUEUE = [
   {
@@ -91,10 +97,37 @@ async function stopTasksAfterFailureCap(): Promise<number> {
   return stopped;
 }
 
+const ACTIVE_JOB = new Set(["QUEUED", "LAUNCHING", "RUNNING", "UNKNOWN_RECONCILE_REQUIRED"]);
+
+export async function readWaitingGates(env: NodeJS.ProcessEnv): Promise<WaitingGateRow[]> {
+  const home = resolveHermesHome();
+  const dir =
+    env.RICK_DISCORD_HUMAN_GATE_DIR ||
+    (home ? path.join(home, "rick-discord-human-gates") : "");
+  if (!dir) return [];
+  let names: string[] = [];
+  try {
+    names = await fs.readdir(dir);
+  } catch {
+    return [];
+  }
+  const gates: WaitingGateRow[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      gates.push(JSON.parse(await fs.readFile(path.join(dir, name), "utf8")) as WaitingGateRow);
+    } catch {
+      /* skip */
+    }
+  }
+  return gates;
+}
+
 export async function runLandCursorLoop(opts?: {
   env?: NodeJS.ProcessEnv;
   now?: Date;
   proveWithMock?: boolean;
+  waitingGates?: WaitingGateRow[];
 }): Promise<{ note: string; launched: boolean; roadmap_item: string | null }> {
   const env = opts?.env || process.env;
   const now = opts?.now || new Date();
@@ -122,11 +155,30 @@ export async function runLandCursorLoop(opts?: {
     note = "SKIP_SAFETY";
   } else if (launchesToday >= LAND_LOOP_DAILY_LAUNCH_CAP) {
     note = "SKIP_DAILY_CAP";
+  } else if (countWaitingGates(opts?.waitingGates || (await readWaitingGates(env))) >= LAND_LOOP_WAITING_GATE_CAP) {
+    note = "SKIP_WAITING_GATE_CAP";
   } else if (!opts?.proveWithMock && !keyPresent) {
     note = "SKIP_NO_KEY";
   } else if (!opts?.proveWithMock && !cursorLiveLaunchEnabled(env)) {
     note = "SKIP_DISABLED";
   } else {
+    const waiting = opts?.waitingGates || (await readWaitingGates(env));
+    const active = jobs.some((job) => ACTIVE_JOB.has(job.state));
+    if (!active && waiting.length > 0) {
+      const open = [
+        ...ledger.tasks.filter((task) => task.state === "RUNNING").map((task) => task.roadmap_item),
+        ...waiting.map((gate) => String(gate.roadmap_item || "")),
+      ].filter(Boolean);
+      const pick = selectOvernightTask({
+        tasks: ledger.tasks,
+        openRoadmapItems: open,
+        waitingGateCount: countWaitingGates(waiting),
+      });
+      const chosen = ledger.tasks.find((task) => task.task_id === pick.task_id);
+      if (chosen?.state === "BLOCKED_DEPENDENCY") {
+        await transitionTask(chosen.task_id, "READY", { blocked_reason: null });
+      }
+    }
     const outcome = await tickWorkerOrchestratorScheduler(
       opts?.proveWithMock
         ? { preferMock: true, allowLocalProcess: false }
@@ -139,6 +191,7 @@ export async function runLandCursorLoop(opts?: {
     updated_at: now.toISOString(),
     launches_today: launchesToday + (launched ? 1 : 0),
     daily_launch_cap: LAND_LOOP_DAILY_LAUNCH_CAP,
+    waiting_gate_cap: LAND_LOOP_WAITING_GATE_CAP,
     spend_cap_usd: LAND_LOOP_SPEND_CAP_USD,
     one_worker: true,
     stop_after_failures: LAND_LOOP_MAX_FAILURES,
