@@ -128,8 +128,9 @@ const refresh = gatesNeedingRefresh([
 ], main);
 assert.equal(refresh.length, 0);
 const onlyStale = gatesNeedingRefresh([
-  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old },
-], main);
+  { gate_id: "dhg_old", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 498, branch: "cursor/overnight-keeps-working", roadmap_item: "income-money-ledger", bound_base_sha: old, created_at: "2026-10-11T11:24:07.304Z", stale_at: "2026-10-11T11:28:27.824Z" },
+  { gate_id: "dhg_ancient", status: "STALE", stale_reason: "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN", pr_number: 455, branch: "cursor/old", roadmap_item: "old", bound_base_sha: old, created_at: "2026-10-09T17:30:42.285Z" },
+], main, now);
 assert.equal(onlyStale.length, 1);
 const planned = planDoctorPass({
   now,

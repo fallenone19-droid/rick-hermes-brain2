@@ -26,6 +26,7 @@ type DoctorState = {
   retries: Record<string, number>;
   skipAlerted: Record<string, boolean>;
   healSent: Record<string, boolean>;
+  refreshAlerted: Record<string, boolean>;
 };
 
 function loadState(): DoctorState {
@@ -37,9 +38,10 @@ function loadState(): DoctorState {
       retries: parsed.retries || {},
       skipAlerted: parsed.skipAlerted || {},
       healSent: parsed.healSent || {},
+      refreshAlerted: parsed.refreshAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {} };
   }
 }
 
@@ -250,6 +252,14 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
   const main = git(["rev-parse", "origin/main"]).trim();
   let head = git(["rev-parse", `origin/${branch}`]).trim();
   const mergeBase = git(["merge-base", "origin/main", `origin/${branch}`]).trim();
+  try {
+    git(["merge-base", "--is-ancestor", head, "origin/main"]);
+    throw new Error("ALREADY_ON_MAIN");
+  } catch (error) {
+    if (error instanceof Error && error.message === "ALREADY_ON_MAIN") throw error;
+  }
+  const viewBefore = execFileSync("/home/omni/.local/bin/origin", ["pr", "view", String(pr)], { cwd: repo, encoding: "utf8" });
+  if (/\bmerged\b/i.test(viewBefore.split("\n")[1] || "")) throw new Error("ALREADY_MERGED");
   if (mergeBase !== main) {
     const wt = `/tmp/rick-doctor-rebase-${pr}`;
     git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
@@ -278,8 +288,9 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
         git(["add", conflicts[0]], wt);
         git(["-c", "core.editor=true", "rebase", "--continue"], wt);
       }
-      git(["push", "--force-with-lease", "origin", `HEAD:${branch}`], wt);
       head = git(["rev-parse", "HEAD"], wt).trim();
+      if (head === main) throw new Error("ALREADY_ON_MAIN");
+      git(["push", "--force-with-lease", "origin", `HEAD:${branch}`], wt);
     } finally {
       git(["worktree", "remove", "--force", wt]);
     }
@@ -454,7 +465,9 @@ async function doctorPass() {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
-        if (action.kind === "refresh_gate") {
+        const quiet = message.includes("ALREADY_ON_MAIN") || message.includes("ALREADY_MERGED");
+        if (action.kind === "refresh_gate" && !quiet && !state.refreshAlerted[action.gateId]) {
+          state.refreshAlerted[action.gateId] = true;
           await phone(env, "Rick alert", `Rick alert: could not re-post the stale gate for pull request ${action.prNumber}.`, "urgent");
         }
       }

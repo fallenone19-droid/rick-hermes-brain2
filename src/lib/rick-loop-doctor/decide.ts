@@ -28,13 +28,6 @@ export type DoctorAction =
   | { kind: "refresh_gate"; gateId: string; prNumber: number; branch: string; roadmapItem: string }
   | { kind: "heal"; key: string; line: string };
 
-const REFRESH_REASONS = new Set([
-  "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN",
-  "GATE_SUPERSEDED_STALE_BIND",
-  "STALE_BASE_ADVANCED",
-  "MERGED_REQUIRES_RECONCILIATION",
-]);
-
 export type GateRow = {
   gate_id?: string;
   status?: string;
@@ -47,29 +40,31 @@ export type GateRow = {
   created_at?: string | null;
 };
 
-/** Stale or base-drifted gates that need a new freeze. One per pull request. */
-export function gatesNeedingRefresh(rows: GateRow[], originMain: string): GateRow[] {
+/** Stale gates whose base is no longer main. Only a recent open pull request, one at a time. */
+export function gatesNeedingRefresh(rows: GateRow[], originMain: string, now = new Date()): GateRow[] {
   const main = originMain.trim().toLowerCase();
+  const landed = new Set(
+    rows.filter((g) => g.status === "CONSUMED").map((g) => Number(g.pr_number)),
+  );
   const covered = new Set(
     rows
       .filter((g) => (g.status === "PENDING" || g.status === "APPROVED") && String(g.bound_base_sha || "").toLowerCase() === main)
       .map((g) => Number(g.pr_number)),
   );
-  const byPr = new Map<number, GateRow>();
+  const recent = now.getTime() - 48 * 60 * 60 * 1000;
+  const candidates: GateRow[] = [];
   for (const gate of rows) {
     const pr = Number(gate.pr_number);
     if (!pr || !gate.branch || !gate.gate_id) continue;
-    if (covered.has(pr)) continue;
-    const base = String(gate.bound_base_sha || "").toLowerCase();
-    const stale = gate.status === "STALE" && (REFRESH_REASONS.has(String(gate.stale_reason || "")) || (base !== "" && base !== main));
-    const drifted = (gate.status === "PENDING" || gate.status === "APPROVED") && base !== "" && base !== main;
-    if (!stale && !drifted) continue;
-    const prev = byPr.get(pr);
-    const when = Date.parse(String(gate.stale_at || gate.created_at || ""));
-    const prevWhen = Date.parse(String(prev?.stale_at || prev?.created_at || ""));
-    if (!prev || when >= prevWhen) byPr.set(pr, gate);
+    if (gate.status !== "STALE") continue;
+    if (gate.stale_reason !== "GATE_SUPERSEDED_BASE_NOT_ORIGIN_MAIN") continue;
+    if (landed.has(pr) || covered.has(pr)) continue;
+    const created = Date.parse(String(gate.created_at || ""));
+    if (!Number.isFinite(created) || created < recent) continue;
+    candidates.push(gate);
   }
-  return [...byPr.values()];
+  candidates.sort((a, b) => Date.parse(String(b.stale_at || b.created_at || "")) - Date.parse(String(a.stale_at || a.created_at || "")));
+  return candidates.slice(0, 1);
 }
 
 export function prNumberFromUrl(url: string | null | undefined): number | null {
