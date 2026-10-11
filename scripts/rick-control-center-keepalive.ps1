@@ -1,4 +1,6 @@
-# Keep Rick Command Center listening on 127.0.0.1:8788.
+# Keep Rick Command Center listening on port 8788.
+# The process binds 0.0.0.0 so Tailscale can reach it. Health probes stay on 127.0.0.1.
+# The Command Center allowlist still refuses every address that is not this PC or Tailscale.
 # Hidden. Starts at logon. Restarts the backend if it is down. Restarts this watchdog if it crashes.
 # Does not print credential values.
 param(
@@ -8,7 +10,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $TaskName = "RickControlCenterKeepalive"
-$HostBind = "127.0.0.1"
+$ListenHost = "0.0.0.0"
+$ProbeHost = "127.0.0.1"
 $Port = 8788
 $Distro = "Ubuntu"
 $CcDir = "/home/omni/rick-canonical-runtime/control-center"
@@ -49,7 +52,7 @@ function Get-OllamaCredentialState {
 
 function Test-ControlCenterUp {
   try {
-    $uri = "http://${HostBind}:${Port}/api/health"
+    $uri = "http://${ProbeHost}:${Port}/api/health"
     $res = Invoke-WebRequest -Uri $uri -UseBasicParsing -TimeoutSec 3
     return ($res.StatusCode -eq 200)
   } catch {
@@ -61,7 +64,7 @@ function Write-KeepaliveStatus([bool]$Listening, [string]$CredentialState, [stri
   New-Item -ItemType Directory -Force -Path $StatusDir | Out-Null
   $obj = [ordered]@{
     listening = $Listening
-    host = $HostBind
+    host = $ListenHost
     port = $Port
     task = $TaskName
     updatedAt = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
@@ -77,7 +80,7 @@ function Write-KeepaliveStatus([bool]$Listening, [string]$CredentialState, [stri
 }
 
 function Start-ControlCenterBackend([string]$CredentialValue) {
-  $cmd = "set -e; test -x '$NodeBin'; test -f '$CcDir/server.js'; cd '$CcDir'; export HOST='$HostBind'; export PORT='$Port'; export CONTROL_CENTER_DATA_DIR='$CcDir/data'; export RICK_ROOT='/home/omni/rick-canonical-runtime'; export HERMES_HOME='/mnt/c/Users/falle/AppData/Local/hermes'; export LOCALAPPDATA='/mnt/c/Users/falle/AppData/Local'; export RICK_CONTROLLER_USE_HERMES_STATE='1'; exec '$NodeBin' --no-warnings server.js"
+  $cmd = "set -e; test -x '$NodeBin'; test -f '$CcDir/server.js'; cd '$CcDir'; export HOST='$ListenHost'; export PORT='$Port'; export CONTROL_CENTER_DATA_DIR='$CcDir/data'; export RICK_ROOT='/home/omni/rick-canonical-runtime'; export HERMES_HOME='/mnt/c/Users/falle/AppData/Local/hermes'; export LOCALAPPDATA='/mnt/c/Users/falle/AppData/Local'; export RICK_CONTROLLER_USE_HERMES_STATE='1'; exec '$NodeBin' --no-warnings server.js"
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = "wsl.exe"
   $psi.Arguments = "-d $Distro -e bash -lc ""$cmd"""
