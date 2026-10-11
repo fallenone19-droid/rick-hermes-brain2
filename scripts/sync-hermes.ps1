@@ -1753,6 +1753,25 @@ if ($finalFailures -and $finalFailures.Count -gt 0) {
   Write-RickBlocked -Reason "WSL_CANONICAL_CC_VERIFY_FAILED" -Detail ($finalFailures -join "; ")
 }
 Write-Host "    FINAL_SYNC_VERIFICATION = PASS"
+Write-Host "Checking the loop checkout for tsx. Sync may install it. A later pass must not."
+$depScript = @'
+set -euo pipefail
+export CI=1
+export GIT_TERMINAL_PROMPT=0
+cd /home/omni/rick-dev
+if [ ! -x node_modules/.bin/tsx ]; then
+  npm ci --no-audit --no-fund </dev/null
+fi
+test -x node_modules/.bin/tsx
+echo TSX_PRESENT=YES
+'@
+$depFile = Join-Path $env:TEMP "rick-ensure-tsx.sh"
+[System.IO.File]::WriteAllText($depFile, ($depScript -replace "`r`n", "`n"))
+$depWsl = (& wsl.exe -d Ubuntu -e wslpath -a $depFile).Trim()
+& wsl.exe -d Ubuntu -e bash $depWsl
+if ($LASTEXITCODE -ne 0) {
+  Write-RickBlocked -Reason "MISSING_DEP" -Detail "node_modules/.bin/tsx"
+}
 
 # Stamp installed commit for wake-once (must run against this SHA / origin/main)
 try {

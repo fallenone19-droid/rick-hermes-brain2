@@ -18,7 +18,7 @@ function Write-Utf8NoBom([string]$Path, [string]$Content) {
 
 function Invoke-LoopDoctorOnce {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
-  $bash = "cd /home/omni/rick-dev && set -a; if [ -f `$HOME/.config/rick/openai.env ]; then . `$HOME/.config/rick/openai.env; fi; set +a; export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=/home/omni/rick-hermes-brain2/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=/home/omni/rick-hermes-brain2/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; export RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED=1; npx --yes tsx scripts/rick-loop-doctor.mts"
+  $bash = "export CI=1; export GIT_TERMINAL_PROMPT=0; test -x /home/omni/rick-dev/node_modules/.bin/tsx || { echo MISSING_DEP=tsx; exit 2; }; timeout --kill-after=30s 240 /home/omni/rick-dev/node_modules/.bin/tsx /home/omni/rick-dev/scripts/rick-loop-doctor.mts </dev/null"
   & wsl.exe -d Ubuntu -e bash -lc $bash
   Write-Output "LOOP_DOCTOR_ONCE=DONE"
 }
