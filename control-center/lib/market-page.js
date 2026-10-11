@@ -3,6 +3,7 @@
  */
 import fs from "node:fs";
 import { escapeHtml } from "./html.js";
+import { businessSubnavHtml } from "./nav.js";
 
 export function marketReportPath() {
   if (process.env.RICK_MARKET_REPORT_PATH) return process.env.RICK_MARKET_REPORT_PATH;
@@ -77,27 +78,30 @@ export function marketPageHtml() {
         )
         .join("")
     : `<tr><td colspan="3">NO DATA</td></tr>`;
-  return `<div class="page">
+  return `<div class="page-shell">
+  <header class="page-hero">
     <h1>Market</h1>
     <p class="lede">Read-only demand, competition, and trend direction. Sample numbers are not shown.</p>
+  </header>
+  ${businessSubnavHtml("/market", escapeHtml)}
     <p class="note">Report time: ${escapeHtml(loaded.generatedAt || "NO DATA")}</p>
     <section class="dash-card">
       <h2>Etsy printable and planner niches</h2>
-      <table>
+      <table class="data">
         <thead><tr><th>#</th><th>Keyword</th><th>Demand vs competition</th><th>Active listings</th><th>Median favorites</th><th>Example</th></tr></thead>
         <tbody>${etsy}</tbody>
       </table>
     </section>
     <section class="dash-card">
       <h2>YouTube ideas</h2>
-      <table>
+      <table class="data">
         <thead><tr><th>#</th><th>Keyword</th><th>Example video</th><th>Views</th></tr></thead>
         <tbody>${videos}</tbody>
       </table>
     </section>
     <section class="dash-card">
       <h2>Trends</h2>
-      <table>
+      <table class="data">
         <thead><tr><th>Keyword</th><th>Direction</th><th>Average interest</th></tr></thead>
         <tbody>${trendRows}</tbody>
       </table>

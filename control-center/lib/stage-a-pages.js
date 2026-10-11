@@ -26,6 +26,7 @@ import {
   SYSTEM_ADVANCED_LINKS,
   EXTERNAL_RECOVERY_BOOTSTRAPPER,
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
+  businessSubnavHtml,
 } from "./nav.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
 import { detailsBlock, renderLoopSummaryHtml } from "./loop-view.js";
@@ -143,20 +144,7 @@ function yesNo(v) {
 }
 
 function businessSubnav(active) {
-  const items = [
-    ["/income", "Income"],
-    ["/reports", "Reports"],
-    ["/money-goals", "Money Goals"],
-    ["/budget", "Budget / Spending"],
-    ["/ads", "Ads"],
-    ["/opportunities", "Opportunities"],
-  ];
-  return `<nav class="biz-subnav" aria-label="Business">${items
-    .map(
-      ([href, label]) =>
-        `<a href="${href}" class="${active === href ? "active" : ""}">${escapeHtml(label)}</a>`,
-    )
-    .join("")}</nav>`;
+  return businessSubnavHtml(active, escapeHtml);
 }
 
 export function chatWithRickPageHtml(opts = {}) {

@@ -44,6 +44,7 @@ export function listProjectOverviews() {
     const dbMatch = dbProjects.find((p) => c.match.test(p.name || ""));
     const projectTasks = tasks.filter(
       (t) =>
+        t.projectId === c.key ||
         (dbMatch && t.projectId === dbMatch.id) ||
         c.match.test(t.title || "") ||
         c.match.test(t.description || ""),
@@ -157,6 +158,18 @@ export function listProjectOverviews() {
     projects: views,
     overallIncome: agg,
   };
+}
+
+/** DB projects plus the canonical views, so task forms are not an empty select. */
+export function taskProjectChoices(dbProjects = []) {
+  const rows = (dbProjects || []).map((p) => ({ id: p.id, name: p.name }));
+  for (const c of CANONICAL_PROJECT_VIEWS) {
+    if (rows.some((p) => p.id === c.key || c.match.test(String(p.name || "")))) {
+      continue;
+    }
+    rows.push({ id: c.key, name: c.name });
+  }
+  return rows;
 }
 
 export function getProjectOverview(keyOrId) {

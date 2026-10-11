@@ -377,7 +377,7 @@ export function renderRuntimeSyncStatusSection(vm) {
     <dt>observedCanonicalCommit</dt><dd><code>${esc(vm.observedCanonicalCommit || "unavailable")}</code></dd>
   </dl>
   <h2>Component currents</h2>
-  <table><thead><tr><th>Component</th><th>current</th></tr></thead><tbody>
+  <table class="data"><thead><tr><th>Component</th><th>current</th></tr></thead><tbody>
     <tr><td>windowsRuntime</td><td>${esc(comps.windowsRuntime || "n/a")}</td></tr>
     <tr><td>hermes</td><td>${esc(comps.hermes || "n/a")}</td></tr>
     <tr><td>controlCenter</td><td>${esc(comps.controlCenter || "n/a")}</td></tr>

@@ -98,16 +98,8 @@ function escapeHtml(s) {
     .replace(/"/g, "&quot;");
 }
 
-export function ensureCanonicalRegistryFile() {
-  const p = registryPath();
-  if (fs.existsSync(p)) {
-    try {
-      return JSON.parse(fs.readFileSync(p, "utf8"));
-    } catch {
-      /* rewrite */
-    }
-  }
-  const agents = LOCKED_ROSTER.map(([id, name, role, domain]) => ({
+function buildLockedRosterAgents() {
+  return LOCKED_ROSTER.map(([id, name, role, domain]) => ({
     DURABLE_AGENT_ID: `agent_${id}`,
     DISPLAY_NAME: name,
     ROLE: role,
@@ -124,6 +116,38 @@ export function ensureCanonicalRegistryFile() {
     PREFERRED_TOOLS: [],
     WORKERS: [],
   }));
+}
+
+/**
+ * Same roster the Agents page shows. Reads the registry file under rickRoot
+ * when it exists; otherwise returns the locked roster in memory (no write).
+ * @returns {{ agents: object[], source: 'FILE'|'LOCKED_ROSTER' }}
+ */
+export function readPermanentAgentRoster() {
+  const p = registryPath();
+  if (fs.existsSync(p)) {
+    try {
+      const reg = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (Array.isArray(reg.agents) && reg.agents.length) {
+        return { agents: reg.agents, source: "FILE" };
+      }
+    } catch {
+      /* fall through to locked roster */
+    }
+  }
+  return { agents: buildLockedRosterAgents(), source: "LOCKED_ROSTER" };
+}
+
+export function ensureCanonicalRegistryFile() {
+  const p = registryPath();
+  if (fs.existsSync(p)) {
+    try {
+      return JSON.parse(fs.readFileSync(p, "utf8"));
+    } catch {
+      /* rewrite */
+    }
+  }
+  const agents = buildLockedRosterAgents();
   const reg = {
     version: 1,
     registryId: "canonical_permanent_agent_registry",

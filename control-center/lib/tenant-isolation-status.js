@@ -99,6 +99,10 @@ export function renderTenantIsolationStatusSection(vm) {
     .slice(0, 12)
     .map((b) => `<li>${esc(b)}</li>`)
     .join("");
+  const gaps = (vm.knownGaps || [])
+    .slice(0, 8)
+    .map((g) => `<li>${esc(g)}</li>`)
+    .join("");
 
   return `<section class="tenant-isolation-status" data-readonly="true">
   <h1>${esc(vm.title || "TENANT ISOLATION STATUS")}</h1>
@@ -109,9 +113,10 @@ export function renderTenantIsolationStatusSection(vm) {
     <dt>Generated</dt><dd>${esc(vm.lastGeneratedAt || "n/a")}</dd>
   </dl>
   <h2>Per-dimension statuses</h2>
-  <table><thead><tr><th>Dimension</th><th>Status</th></tr></thead><tbody>${dims || "<tr><td colspan=2>n/a</td></tr>"}</tbody></table>
+  <table class="data"><thead><tr><th>Dimension</th><th>Status</th></tr></thead><tbody>${dims || `<tr><td colspan="2">NO DATA — live composite is not computed on this page.</td></tr>`}</tbody></table>
   <h2>Shared component classifications</h2>
-  <table><thead><tr><th>Component</th><th>Class</th></tr></thead><tbody>${shared || "<tr><td colspan=2>n/a</td></tr>"}</tbody></table>
+  <table class="data"><thead><tr><th>Component</th><th>Class</th></tr></thead><tbody>${shared || `<tr><td colspan="2">NO DATA — live composite is not computed on this page.</td></tr>`}</tbody></table>
+  ${gaps ? `<h2>Known gaps</h2><ul>${gaps}</ul>` : ""}
   <h2>Blocking conditions</h2>
   <ul>${blockers || "<li>none listed</li>"}</ul>
   <h2>Forbidden mutation controls</h2>

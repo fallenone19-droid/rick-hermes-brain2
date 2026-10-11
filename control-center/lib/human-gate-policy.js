@@ -112,7 +112,7 @@ function queueTable(queue) {
     </tr>`,
     )
     .join("");
-  return `<table class="table"><thead><tr><th>Queue</th><th>Gate</th><th>Kind</th><th>Status</th><th>Enqueued</th><th>Batch</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="data"><thead><tr><th>Queue</th><th>Gate</th><th>Kind</th><th>Status</th><th>Enqueued</th><th>Batch</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function batchTable(batches) {
@@ -129,7 +129,7 @@ function batchTable(batches) {
     </tr>`,
     )
     .join("");
-  return `<table class="table"><thead><tr><th>Batch</th><th>Kind</th><th>Status</th><th>Members</th><th>Discord msg</th><th>Created</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="data"><thead><tr><th>Batch</th><th>Kind</th><th>Status</th><th>Members</th><th>Discord msg</th><th>Created</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function aloneTable(activity) {
@@ -146,7 +146,7 @@ function aloneTable(activity) {
     </tr>`,
     )
     .join("");
-  return `<table class="table"><thead><tr><th>When</th><th>Kind</th><th>Summary</th><th>Id</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="data"><thead><tr><th>When</th><th>Kind</th><th>Summary</th><th>Id</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 export function renderHumanGatePolicyPageBody(view = loadHumanGatePolicyView()) {

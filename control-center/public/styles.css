@@ -219,19 +219,37 @@ table.kv th {
   font-size: 0.82rem;
 }
 table.kv td { padding: 0.35rem 0; font-size: 0.9rem; word-break: break-word; }
-table.data { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-table.data th, table.data td {
+table.data, table.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+table.data th, table.data td,
+table.table th, table.table td {
   text-align: left;
   padding: 0.55rem 0.45rem;
   border-bottom: 1px solid var(--line);
+  vertical-align: top;
 }
-table.data th {
+table.data td, table.table td {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+table.data th, table.table th {
   color: var(--muted);
   font-weight: 600;
   font-size: 0.7rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+.main dl {
+  display: grid;
+  grid-template-columns: minmax(9rem, 18rem) 1fr;
+  gap: 0.35rem 0.85rem;
+  margin: 0.75rem 0 1rem;
+}
+.main dt { color: var(--muted); font-size: 0.82rem; }
+.main dd { margin: 0; font-size: 0.9rem; word-break: break-word; }
 .list { display: grid; gap: 0.55rem; }
 .item {
   border: 1px solid var(--line);
