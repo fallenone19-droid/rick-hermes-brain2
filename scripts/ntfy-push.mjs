@@ -393,7 +393,7 @@ export async function publishNtfy(notice, env, fetchImpl = globalThis.fetch) {
   const server = String(env.RICK_NTFY_SERVER || "https://ntfy.sh").replace(/\/$/, "");
   const headers = {
     Title: notice.title,
-    Priority: notice.title.includes("alert") ? "urgent" : "high",
+    Priority: notice.priority || (notice.title.includes("alert") ? "urgent" : "high"),
     Tags: "rick",
     "Content-Type": "text/plain",
   };

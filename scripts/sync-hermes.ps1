@@ -804,6 +804,8 @@ function Sync-ControlCenterFromStaging {
     "rick-close-landed-jobs.mts",
     "rick-reconcile-workers.mts",
     "rick-land-cursor-loop.mts",
+    "rick-loop-doctor.ps1",
+    "rick-loop-doctor.mts",
     "set-cc-password.ps1",
     "set-cc-password.mjs",
     "rick-discord-live-activate.ps1",
