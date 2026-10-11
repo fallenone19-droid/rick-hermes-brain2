@@ -6648,6 +6648,22 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.6rem 0.75rem;
+}
+
+@media (max-width: 480px) {
+  table.health-fix-table,
+  table.health-fix-table tbody,
+  table.health-fix-table tr,
+  table.health-fix-table th,
+  table.health-fix-table td {
+    display: block;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+  table.health-fix-table tr {
+    margin: 0 0 0.8rem;
+  }
+}
 
 /* Phone: one column, no sideways scroll, large tap targets. */
 @media (max-width: 480px) {

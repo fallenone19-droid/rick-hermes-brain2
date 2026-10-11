@@ -97,3 +97,68 @@ test("a stalled worker asks for reconcile and a stale poll asks for a probe", ()
   assert.equal(ops.workers.label, "STALLED 1");
   assert.equal(JSON.stringify(ops.workers).includes("sk-"), false);
 });
+
+test("a .NET heartbeat stamp stays fresh and a failed poll log wins", () => {
+  const { root, home } = fixture();
+  const now = new Date("2026-10-11T12:00:00.000Z");
+  fs.writeFileSync(
+    path.join(home, "rick-gates-ref-poll", "HEARTBEAT.json"),
+    JSON.stringify({ ok: true, at: "2026-10-11T11:58:30.1234567Z" }),
+  );
+  const log = path.join(home, "rick-gates-ref-poll-logs", "LATEST.log");
+  fs.writeFileSync(log, "tick\nRICK_GATES_REF_POLL=FAIL\nAPI_KEY=sk-pollsecret\n");
+  const env = { HERMES_HOME: home, LOCALAPPDATA: path.dirname(home) };
+  const failed = readPollStatus(env, now);
+  assert.equal(failed.fresh, false);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.label.startsWith("FAIL "), true);
+  assert.equal(failed.label.includes("sk-"), false);
+  const ops = readHealthOps(env, now);
+  assert.equal(ops.gatePoll.plan.action, "PROBE_ONCE");
+  assert.equal(ops.gatePoll.plan.reason, "POLL_STALE");
+
+  fs.utimesSync(log, new Date("2026-10-11T10:00:00.000Z"), new Date("2026-10-11T10:00:00.000Z"));
+  const fresh = readPollStatus(env, now);
+  assert.equal(fresh.fresh, true);
+  assert.equal(fresh.label, "FRESH 2026-10-11T11:58:30.123Z");
+
+  const outside = path.join(root, "outside.log");
+  fs.writeFileSync(outside, "sk-outsidesecret\n");
+  fs.rmSync(log);
+  fs.symlinkSync(outside, log);
+  const tail = readLogTail(env);
+  assert.equal(JSON.stringify(tail).includes("sk-"), false);
+  assert.equal(JSON.stringify(tail).includes("outsidesecret"), false);
+});
+
+test("the log tail drops a cut-off first line and repeated doctor lines", () => {
+  const { home } = fixture();
+  const filler = `${"a".repeat(70 * 1024)}\nreal poll line\n`;
+  fs.writeFileSync(path.join(home, "rick-gates-ref-poll-logs", "LATEST.log"), filler);
+  fs.writeFileSync(
+    path.join(home, "rick-loop-doctor", "LOG.txt"),
+    "doctor pass\nBearer sk-doctorssecret\n",
+  );
+  fs.writeFileSync(
+    path.join(home, "rick-loop-doctor", "LATEST.log"),
+    "doctor pass\nwrapper line\n",
+  );
+  const env = { HERMES_HOME: home };
+  const dumped = JSON.stringify(readLogTail(env));
+  assert.match(dumped, /real poll line/);
+  assert.equal(dumped.includes("aaaa"), false);
+  assert.match(dumped, /doctor pass/);
+  assert.match(dumped, /wrapper line/);
+  assert.equal(dumped.split("doctor pass").length - 1, 1);
+  assert.equal(dumped.includes("sk-"), false);
+});
+
+test("health log styles close before the phone layout", () => {
+  const css = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "../public/styles.css"), "utf8");
+  const start = css.indexOf(".health-log {");
+  const phone = css.indexOf("/* Phone: one column", start);
+  const close = css.indexOf("\n}", start);
+  assert.ok(start > 0);
+  assert.ok(close > start);
+  assert.ok(phone > close);
+});
