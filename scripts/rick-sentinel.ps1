@@ -139,7 +139,16 @@ if ($InstallSchedule) {
   $tr = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dest`" -Once"
   & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
   Install-RickTaskLimit $TaskName "PT4M"
-  if ((& schtasks.exe /Query /TN RickPermanentWatchdog 2>$null; $LASTEXITCODE) -eq 0) {
+  $watchdogExists = $false
+  $queryPrev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & schtasks.exe /Query /TN RickPermanentWatchdog 2>&1 | Out-Null
+    $watchdogExists = ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $queryPrev
+  }
+  if ($watchdogExists) {
     Install-RickTaskLimit "RickPermanentWatchdog" "PT4M"
   }
   Write-Output "SENTINEL_SCHEDULE_INSTALLED=YES"
