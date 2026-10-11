@@ -4,7 +4,8 @@
   If Discord identity is INSTALLED_PENDING_VERIFICATION, re-activate using
   RICK_INSTALLED_COMMIT (the merge commit sync installed), never a PR bound_head.
 
-  No merge. No approve. Posts once per distinct failure or successful heal.
+  No merge. No approve. A failed heal is recorded and left for the phone-alert
+  watch, which posts one plain-English Discord alert after 15 minutes.
 #>
 param(
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
@@ -24,6 +25,27 @@ if (-not (Test-Path -LiteralPath $lib)) {
 }
 if (Test-Path -LiteralPath $lib) { . $lib }
 
+function Set-RickHealBlocker([string]$Why) {
+  if ($DryRun) { return }
+  $dir = Join-Path $HermesHome "rick-discord-status"
+  if (-not (Test-Path -LiteralPath $dir)) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  }
+  $path = Join-Path $dir "heal-blocker.json"
+  if (Test-Path -LiteralPath $path) { return }
+  $safe = ($Why -replace '[\r\n"\\]', ' ')
+  $json = '{"since":"' + ([DateTime]::UtcNow.ToString("o")) + '","why":"' + $safe + '"}'
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($path, $json, $utf8)
+}
+
+function Clear-RickHealBlocker {
+  $path = Join-Path $HermesHome "rick-discord-status\heal-blocker.json"
+  if (Test-Path -LiteralPath $path) {
+    Remove-Item -LiteralPath $path -Force
+  }
+}
+
 function Read-ShaFile([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { return $null }
   $raw = ((Get-Content -LiteralPath $Path -Raw) -replace '\s', '').ToLowerInvariant()
@@ -39,6 +61,8 @@ $identityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
 if (-not (Test-Path -LiteralPath $identityPath)) {
   Write-Output "SELF_HEAL=FAIL"
   Write-Output "BLOCKER=DISCORD_IDENTITY_MISSING"
+  Set-RickHealBlocker -Why "DISCORD_IDENTITY_MISSING"
+  Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
   exit 2
 }
 $id = Get-Content -LiteralPath $identityPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -83,50 +107,6 @@ function Set-RickInstalledStamp([string]$Sha) {
   }
 }
 
-function Send-RickHealUnfixedAlert([string]$Why, [string]$Commit, [string]$DiscordState) {
-  $dir = Join-Path $HermesHome "rick-discord-status"
-  if (-not (Test-Path -LiteralPath $dir)) {
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-  }
-  $safe = ($Why -replace '[^a-zA-Z0-9._-]', '_').Substring(0, [Math]::Min(80, ($Why -replace '[^a-zA-Z0-9._-]', '_').Length))
-  $firstPath = Join-Path $dir ("unfixed-since-" + $safe + ".txt")
-  $now = [DateTime]::UtcNow
-  if (-not (Test-Path -LiteralPath $firstPath)) {
-    Set-Content -LiteralPath $firstPath -Value $now.ToString("o") -Encoding ASCII
-    Write-Output "HEAL_UNFIXED_TIMER_STARTED=YES"
-    return
-  }
-  $started = $null
-  try { $started = [DateTime]::Parse((Get-Content -LiteralPath $firstPath -Raw).Trim()).ToUniversalTime() } catch { return }
-  if (($now - $started).TotalMinutes -lt 15) {
-    Write-Output "HEAL_ALERT=WAITING_15M"
-    return
-  }
-  $key = "alert|" + $safe
-  if ((Get-Command Test-RickStatusDedup -ErrorAction SilentlyContinue) -and (Test-RickStatusDedup -HermesHome $HermesHome -Key $key)) {
-    Write-Output "HEAL_ALERT=DEDUPED"
-    return
-  }
-  $body = @(
-    "**Rick needs you**",
-    "",
-    "Self-heal could not fix this within 15 minutes.",
-    ("Why: " + $Why),
-    ("Installed stamp: ``$Commit``"),
-    ("Discord: $DiscordState"),
-    "",
-    "One alert for this problem. No merge. No approve."
-  ) -join "`n"
-  if ((Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) -and -not $DryRun) {
-    Send-RickStatusMessage -HermesHome $HermesHome -Content $body
-    Add-RickStatusEvent -HermesHome $HermesHome -Kind "heal_alert" -Detail $Why -Commit $Commit -DiscordState $DiscordState
-    Set-RickStatusDedup -HermesHome $HermesHome -Key $key
-    Write-Output "HEAL_ALERT=POSTED"
-  } else {
-    Write-Output "HEAL_ALERT=WOULD_POST"
-  }
-}
-
 if ($installedOnIdentity -and $installedOnIdentity -ne $installed) {
   $originMain = Get-RickOriginMainSha
   Write-Output ("ORIGIN_MAIN=" + $(if ($originMain) { $originMain } else { "MISSING" }))
@@ -142,7 +122,8 @@ if ($installedOnIdentity -and $installedOnIdentity -ne $installed) {
   } else {
     Write-Output "SELF_HEAL=FAIL"
     Write-Output ("BLOCKER=INSTALLED_COMMIT_DIVERGED file=" + $installed + " identity=" + $installedOnIdentity)
-    Send-RickHealUnfixedAlert -Why ("INSTALLED_COMMIT_DIVERGED file=" + $installed + " identity=" + $installedOnIdentity) -Commit $installed -DiscordState $state
+    Set-RickHealBlocker -Why ("INSTALLED_COMMIT_DIVERGED file=" + $installed + " identity=" + $installedOnIdentity)
+    Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
     exit 2
   }
 }
@@ -150,6 +131,7 @@ if ($installedOnIdentity -and $installedOnIdentity -ne $installed) {
 $verified = ""
 if ($id.verifiedCommit) { $verified = ([string]$id.verifiedCommit).Trim().ToLowerInvariant() }
 if ($state -eq "ACTIVE_VERIFIED_CURRENT" -and $verified -eq $installed) {
+  Clear-RickHealBlocker
   Write-Output "SELF_HEAL=NOT_NEEDED"
   Write-Output "ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT"
   exit 0
@@ -159,26 +141,16 @@ if ($state -ne "INSTALLED_PENDING_VERIFICATION") {
   $why = "IDENTITY_NOT_HEALABLE state=" + $state + " verified=" + $(if ($verified) { $verified } else { "null" })
   Write-Output "SELF_HEAL=FAIL"
   Write-Output ("BLOCKER=" + $why)
+  Set-RickHealBlocker -Why $why
+  Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
   $key = "fail|" + $state + "|" + $installed + "|" + $why
   if (-not $DryRun -and (Get-Command Test-RickStatusDedup -ErrorAction SilentlyContinue) -and (Test-RickStatusDedup -HermesHome $HermesHome -Key $key)) {
     Write-Output "DISCORD_HEAL_REPORT=DEDUPED"
     exit 2
   }
-  $body = @(
-    "**RICK DISCORD HEAL FAILED**",
-    "",
-    ("Why: " + $why),
-    ("Installed: ``$installed``"),
-    ("Discord: $state"),
-    "",
-    "No merge. No approve."
-  ) -join "`n"
-  if (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) {
-    Send-RickStatusMessage -HermesHome $HermesHome -Content $body -DryRun:$DryRun
-    if (-not $DryRun) {
-      Add-RickStatusEvent -HermesHome $HermesHome -Kind "heal_failed" -Detail $why -Commit $installed -DiscordState $state
-      Set-RickStatusDedup -HermesHome $HermesHome -Key $key
-    }
+  if (-not $DryRun -and (Get-Command Add-RickStatusEvent -ErrorAction SilentlyContinue)) {
+    Add-RickStatusEvent -HermesHome $HermesHome -Kind "heal_failed" -Detail $why -Commit $installed -DiscordState $state
+    Set-RickStatusDedup -HermesHome $HermesHome -Key $key
   }
   exit 2
 }
@@ -195,6 +167,8 @@ foreach ($c in $activateCandidates) {
 if (-not $activate) {
   Write-Output "SELF_HEAL=FAIL"
   Write-Output "BLOCKER=LIVE_ACTIVATE_TOOL_MISSING"
+  Set-RickHealBlocker -Why "LIVE_ACTIVATE_TOOL_MISSING"
+  Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
   exit 2
 }
 Write-Output ("SELF_HEAL_ACTIVATE_TOOL=" + $activate)
@@ -249,6 +223,7 @@ if ($state2 -eq "ACTIVE_VERIFIED_CURRENT" -and $ver2 -eq $installed) {
     "Activation used the installed merge commit, not a PR branch head.",
     "No merge. No approve."
   ) -join "`n"
+  Clear-RickHealBlocker
   if (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) {
     Send-RickStatusMessage -HermesHome $HermesHome -Content $body
     Add-RickStatusEvent -HermesHome $HermesHome -Kind $healKind -Detail "ACTIVE_VERIFIED_CURRENT" -Commit $installed -DiscordState $state2
@@ -260,22 +235,14 @@ if ($state2 -eq "ACTIVE_VERIFIED_CURRENT" -and $ver2 -eq $installed) {
 $why = "ACTIVATE_FAILED exit=" + $ec + " state=" + $state2 + " verified=" + $(if ($ver2) { $ver2 } else { "null" }) + " expected=" + $installed
 Write-Output "SELF_HEAL=FAIL"
 Write-Output ("BLOCKER=" + $why)
+Set-RickHealBlocker -Why $why
+Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
 $key = "fail|activate|" + $installed + "|" + $state2
 if ((Get-Command Test-RickStatusDedup -ErrorAction SilentlyContinue) -and (Test-RickStatusDedup -HermesHome $HermesHome -Key $key)) {
   Write-Output "DISCORD_HEAL_REPORT=DEDUPED"
   exit 2
 }
-$body = @(
-  "**RICK DISCORD HEAL FAILED**",
-  "",
-  ("Why: " + $why),
-  ("Installed: ``$installed``"),
-  ("Discord: $state2"),
-  "",
-  "No merge. No approve."
-) -join "`n"
-if (Get-Command Send-RickStatusMessage -ErrorAction SilentlyContinue) {
-  Send-RickStatusMessage -HermesHome $HermesHome -Content $body
+if (Get-Command Add-RickStatusEvent -ErrorAction SilentlyContinue) {
   Add-RickStatusEvent -HermesHome $HermesHome -Kind "heal_failed" -Detail $why -Commit $installed -DiscordState $state2
   Set-RickStatusDedup -HermesHome $HermesHome -Key $key
 }

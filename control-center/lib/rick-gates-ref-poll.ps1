@@ -402,6 +402,50 @@ if ($needDispatch) {
   Write-Output "AUTO_DISPATCH_NEEDED=NO"
 }
 
+function Write-RickPollHeartbeat {
+  $dir = Join-Path $HermesHome "rick-gates-ref-poll"
+  if (-not (Test-Path -LiteralPath $dir)) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  }
+  $json = '{"ok":true,"at":"' + ([DateTime]::UtcNow.ToString("o")) + '"}'
+  $path = Join-Path $dir "HEARTBEAT.json"
+  $utf8 = New-Object System.Text.UTF8Encoding $false
+  [System.IO.File]::WriteAllText($path, $json, $utf8)
+  Write-Output "POLL_HEARTBEAT=YES"
+}
+
+function Invoke-RickPhoneAlertWatch {
+  try {
+    $tool = $null
+    foreach ($c in @(
+      (Join-Path $HermesHome "scripts\rick-phone-alert-watch.mjs"),
+      (Join-Path $desktopScripts "rick-phone-alert-watch.mjs"),
+      (Join-Path $PSScriptRoot "rick-phone-alert-watch.mjs")
+    )) {
+      if (Test-Path -LiteralPath $c) { $tool = $c; break }
+    }
+    if (-not $tool) {
+      Write-Output "PHONE_ALERT_WATCH=NO_TOOL"
+      return
+    }
+    $wsl = Convert-WinPathToWsl -WinPath $tool -DistroName $Distro
+    if (-not $wsl) {
+      Write-Output "PHONE_ALERT_WATCH=NO_PATH"
+      return
+    }
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      $out = & wsl.exe -d $Distro -e node $wsl 2>&1
+      foreach ($line in @($out)) { Write-Output $line }
+    } finally {
+      $ErrorActionPreference = $prev
+    }
+  } catch {
+    Write-Output "PHONE_ALERT_WATCH=ERROR"
+  }
+}
+
 function Invoke-RickNtfyWatch {
   try {
     $tool = $null
@@ -434,8 +478,14 @@ function Invoke-RickNtfyWatch {
   }
 }
 
-if ($SkipAutoDispatch) {
+function Complete-RickPollAlerts {
+  Write-RickPollHeartbeat
   Invoke-RickNtfyWatch
+  Invoke-RickPhoneAlertWatch
+}
+
+if ($SkipAutoDispatch) {
+  Complete-RickPollAlerts
   Write-Output "AUTO_DISPATCH_SKIPPED=YES"
   Write-Output "RICK_GATES_REF_POLL=PASS"
   exit 0
@@ -477,7 +527,7 @@ function Invoke-RickDiscordMaintenance {
 Invoke-RickDiscordMaintenance
 
 if (-not $needDispatch) {
-  Invoke-RickNtfyWatch
+  Complete-RickPollAlerts
   Write-Output "RICK_GATES_REF_POLL=PASS"
   Write-Output "AUTO_DISPATCH=SKIP_NOTHING_NEW"
   exit 0
@@ -522,6 +572,6 @@ if ($adEc -ne 0) {
   Write-Output "BLOCKER=AUTO_DISPATCH_NONZERO"
   exit 2
 }
-Invoke-RickNtfyWatch
+Complete-RickPollAlerts
 Write-Output "RICK_GATES_REF_POLL=PASS"
 exit 0
