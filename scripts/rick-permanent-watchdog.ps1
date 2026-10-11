@@ -36,6 +36,10 @@ function Invoke-WatchdogOnce {
   if (Test-Path -LiteralPath $watch) {
     node $watch
   }
+  $phone = Join-Path $scriptDir "rick-phone-alert-watch.mjs"
+  if (Test-Path -LiteralPath $phone) {
+    node $phone
+  }
   $close = Join-Path $scriptDir "rick-close-landed-jobs.mts"
   if (Test-Path -LiteralPath $close) {
     & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-close-landed-jobs.mts"
@@ -52,7 +56,7 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $scriptDestDir | Out-Null
   Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $scriptDestDir "rick-permanent-watchdog.ps1") -Force
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot "healthchecks-ping.mjs") -Destination (Join-Path $scriptDestDir "healthchecks-ping.mjs") -Force
-  foreach ($name in @("rick-ntfy-watch.mjs", "ntfy-push.mjs")) {
+  foreach ($name in @("rick-ntfy-watch.mjs", "ntfy-push.mjs", "rick-phone-alert-watch.mjs", "rick-phone-alerts.mjs")) {
     $src = Join-Path $PSScriptRoot $name
     if (Test-Path -LiteralPath $src) {
       Copy-Item -LiteralPath $src -Destination (Join-Path $scriptDestDir $name) -Force
