@@ -48,6 +48,7 @@ import { runHealthFix } from "./lib/health-fix.js";
 import { readHealthOps, renderHealthOpsHtml } from "./lib/health-ops-status.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
+import { renderRoadmapPageBody } from "./lib/roadmap-view.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -612,34 +613,7 @@ function facControllerPage(req, res) {
 }
 
 function facRoadmapPage(req, res) {
-  const fac = loadFacSnapshot();
-  const rows = (fac.roadmap.tasks || [])
-    .map(
-      (t) =>
-        `<tr><td>${escapeHtml(t.task_id)}</td><td>${escapeHtml(t.title || t.roadmap_item)}</td><td>${escapeHtml(t.state)}</td><td>${escapeHtml(String(t.priority ?? ""))}</td><td>${escapeHtml(t.blocked_reason || "—")}</td></tr>`,
-    )
-    .join("");
-  const emptyMsg =
-    fac.authority?.live === false
-      ? "No roadmap tasks in REPO FALLBACK (not live Windows Hermes state)."
-      : "No roadmap tasks yet.";
-  page(
-    req,
-    res,
-    "Roadmap",
-    `<h1>Roadmap</h1>
-     <p class="lede">Durable task state machine. Cursor must not own this ledger.</p>
-     ${facAuthorityBanner(fac)}
-     ${kvTable([
-       ["Active task", fac.roadmap.active_task_id],
-       ["Parked", String((fac.roadmap.parked || []).length)],
-       ["Waiting foreground", String((fac.roadmap.waiting_foreground || []).length)],
-       ["Task count", String((fac.roadmap.tasks || []).length)],
-       ["Authority", fac.authority?.source],
-     ])}
-     <table class="table"><thead><tr><th>ID</th><th>Title</th><th>State</th><th>Priority</th><th>Blocked</th></tr></thead>
-     <tbody>${rows || `<tr><td colspan="5">${emptyState(emptyMsg)}</td></tr>`}</tbody></table>`,
-  );
+  page(req, res, "Roadmap", renderRoadmapPageBody(loadFacSnapshot()));
 }
 
 function facWorkersPage(req, res) {

@@ -3,55 +3,54 @@
 CANONICAL_HANDOFF_FILE: rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 OWNER: MICHAEL
 CURRENT_STAGE: WAITING_HUMAN
-ROADMAP_ITEM: cc-health-fix-button
-TASK_ID: rt_042387aca4b6
+ROADMAP_ITEM: cc-roadmap-view
+TASK_ID: rt_9e11c0b6ddf9
 MERGE_AUTHORIZED: NO
 HUMAN ATTENTION REQUIRED: YES
 
 ## Current Status
 
-Health Fix buttons are implemented on the Control Center Health page. Poll status, the log tail, and loop-doctor status are on that same page. This run is waiting for a human merge decision.
+The Control Center Roadmap page groups the durable task ledger. Running, Waiting on you, and Next stay visible. Blocked, retry, stopped, done, and unknown states appear when those tasks exist. This run is waiting for a human merge decision.
 
 ## Exact Bind
 
-- Branch: `cursor/rick-cc-health-fix-button-bfa1`
+- Branch: `cursor/rick-cc-roadmap-view-3cc2`
 - Base: `main`
-- HEAD: `f159d6ee8799cbf3ba9926741cf45fc3b1576a73` (implementation). The handoff commit follows this bind and does not change the feature.
-- PR: https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/502
+- HEAD: `12be1cbe8b9e7a1201e18a96b47c1af3a0135f71` (implementation). The handoff commit follows this bind and does not change the feature.
+- PR: https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/503
 
 ## Superseded/Stale Binds
 
-- ROADMAP_ITEM `worker-pr-500` / PR 500: SUPERSEDED for this handoff. That money-ledger run is not this task. REUSE_FORBIDDEN for cc-health-fix-button.
+- ROADMAP_ITEM `cc-health-fix-button` / PR 502: SUPERSEDED for this handoff. That Health Fix run is already on main. REUSE_FORBIDDEN for cc-roadmap-view.
 
 ## What landed
 
-- Fix buttons for Discord identity, gate poll, sync, workers, and keepalive.
-- Each button runs one fixed script. No merge. No approve. Unknown targets do not spawn.
-- Poll status from `rick-gates-ref-poll/HEARTBEAT.json`.
-- Log tail from the poll, loop-doctor, and keepalive logs. Secret lines are dropped.
-- Loop-doctor status from `rick-loop-doctor/state.json` and its log.
-- Worker reconcile script is in the canonical sync archive and the Hermes script pack.
+- `/roadmap` renders `control-center/lib/roadmap-view.js`.
+- Tasks are grouped and sorted by priority.
+- The page is read only. It has no approve, merge, or launch control.
+- Secret-like titles and notes render as `redacted`.
+- A repo fallback ledger stays labeled NOT LIVE.
 
 ## Tests
 
-PASS: `control-center` `node --test` for `test/health-fix.test.js`, `test/health-ops-status.test.js`, `test/health-fix-page.test.js`.
+PASS: `control-center` `node --test test/roadmap-view.test.js`.
 
-The page test logged in, checked the five buttons, poll status, log tail, and loop doctor, and confirmed secret lines stay off the page.
+The page test logged in, checked Running / Waiting / Blocked sections, confirmed a secret note stayed off the page, and confirmed POST `/roadmap` does not succeed.
 
 ## Authority Walls
 
 - MERGE_AUTHORIZED: NO
 - APPROVE_AUTHORIZED: NO
-- The runtime sync page stays read-only. This Health Fix is not a Force Resync control on that page.
-- No secrets are written into the page or the fix result.
+- The Roadmap page does not write the task ledger.
+- No secrets are written into the page.
 
 ## Open Blockers
 
-None in this repo. Windows runtime will not show the new buttons until Michael syncs.
+None in this repo. Windows runtime will not show the grouped page until Michael syncs.
 
 ## Next Exact Action
 
-Michael reviews PR 502. This agent does not merge.
+Michael reviews PR 503. This agent does not merge.
 
 ## Commands Michael Must Run
 
@@ -63,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\sync-hermes.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\rick-status.ps1
 ```
 
-Then open Health at `http://127.0.0.1:8788/health` and use a Fix button only for the row that is down.
+Then open Roadmap at `http://127.0.0.1:8788/roadmap`.
 
 ## Final Closeout
 
