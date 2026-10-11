@@ -10,14 +10,13 @@ HUMAN ATTENTION REQUIRED: NO
 
 ## Current Status
 
-Command Center pages read the reconciler. Live Operations shows the current worker, the next queued job, the last land, and gates waiting on Michael. Older controller text sits under Details. Night Shift, the old team roster, and the old event stream are archived. Phone layout stays one column, and the footer art does not cover buttons. The live server must run main, not a hot-patch. This branch is not merged.
+The phone Approve tap never reached the server. The menu script was inline, so the page policy blocked it, and the desktop layout left the Approve hit area off the phone. This branch moves the menu to a file the policy allows and keeps Approve on screen. Pull request 504 already landed. Gate `dhg_6cb68b7f096b63ce` is CONSUMED. Do not approve it again.
 
 ## Exact Bind
 
-- Branch: `cursor/cc-pages-from-reconciler`
-- Base: `main` at `18868f50` (pull request 503)
-- Gate `dhg_6cb68b7f096b63ce` is SUPERSEDED. It is bound to `215959eb`, which does not include the phone tap fix. Do not approve that gate.
-- This pull request is not merged.
+- Branch: `cursor/phone-approve-tap`
+- Base: `main` at `329ee265` (pull request 504)
+- Gate `dhg_6cb68b7f096b63ce`: CONSUMED. REUSE_FORBIDDEN.
 
 ## Superseded/Stale Binds
 
