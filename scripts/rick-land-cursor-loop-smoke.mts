@@ -13,6 +13,7 @@ process.env.RICK_ROADMAP_TASKS_PATH = path.join(root, "ROADMAP_TASKS.json");
 process.env.RICK_WORKER_JOBS_DIR = path.join(root, "jobs");
 process.env.RICK_SCHEDULER_EVENTS_DIR = path.join(root, "events");
 process.env.RICK_CURSOR_LOOP_STATUS = path.join(root, "STATUS.json");
+process.env.RICK_DISCORD_HUMAN_GATE_DIR = path.join(root, "gates");
 process.env.RICK_CURSOR_CLOUD_WORKER_LAUNCH_ENABLED = "0";
 delete process.env.CURSOR_API_KEY;
 delete process.env.RICK_GLOBAL_SAFETY_STOP;
@@ -64,7 +65,7 @@ const stoppedRoadmap = await getTask(roadmap.task_id);
 assert.equal(stoppedRoadmap?.state, "ESCALATED");
 assert.notEqual(stopped.roadmap_item, "cc-roadmap-view");
 
-for (let i = 0; i < 3; i += 1) {
+for (let i = 0; i < 6; i += 1) {
   await createWorkerJob({
     task_id: jobs[0].task_id,
     roadmap_item: "cc-nav-coming-soon",

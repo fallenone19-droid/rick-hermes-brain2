@@ -126,6 +126,27 @@ assert.match(recoveredSend.message, /Command Center is up/);
 const quiet = planNtfy({ ...snapshot, gates: [] }, recovered.state, now);
 assert.equal(quiet.sends.length, 0);
 
+const night = new Date("2026-10-11T03:00:00.000Z");
+const queued = planNtfy(snapshot, emptyNtfyState(), night);
+assert.equal(queued.sends.filter((s) => s.kind === "approval").length, 0);
+assert.equal(queued.state.queued[gate.gate_id], true);
+const morningAt = new Date("2026-10-11T11:00:00.000Z");
+const morning = planNtfy(
+  { ...snapshot, ccUpdatedAt: morningAt.toISOString(), lastActivityAt: morningAt.toISOString() },
+  queued.state,
+  morningAt,
+);
+assert.equal(morning.sends.filter((s) => s.kind === "morning").length, 1);
+assert.equal(morning.sends[0].title, "1 item ready to approve");
+assert.match(morning.sends[0].message, /pull request 484/);
+assert.equal(morning.sends.filter((s) => s.kind === "approval").length, 0);
+const againMorning = planNtfy(
+  { ...snapshot, ccUpdatedAt: morningAt.toISOString(), lastActivityAt: morningAt.toISOString() },
+  morning.state,
+  morningAt,
+);
+assert.equal(againMorning.sends.filter((s) => s.kind === "morning").length, 0);
+
 const testPush = buildTestPush(snapshot.publishToken);
 assert.match(testPush.message, /phone alerts are working/);
 assert.equal(testPush.actions.length, 0);
