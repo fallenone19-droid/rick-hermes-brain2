@@ -2,10 +2,10 @@
 
 ```
 CANONICAL_HANDOFF_FILE=rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
-UPDATED_AT=2026-10-11T00:35:00Z
-CURRENT_STAGE=tailscale-listen
-ROADMAP_ITEM=rick-phone-tailscale
-BRANCH=cursor/tailscale-listen
+UPDATED_AT=2026-10-11T00:50:00Z
+CURRENT_STAGE=sync-instruction-scripts
+ROADMAP_ITEM=rick-healthchecks-deadman
+BRANCH=cursor/sync-instruction-scripts
 BASE=main
 GATE_TYPE=PR_MERGE
 REQUESTED_ACTION=MERGE_APPROVED_PR
@@ -15,7 +15,9 @@ MERGE_AUTHORIZED=NO
 
 # Current Status
 
-The logon keepalive starts Command Center on 0.0.0.0:8788 so a Tailscale address can reach it. Health checks from this PC still use 127.0.0.1. Every other address is still refused.
+Sync copies every script named in `scripts/RICK_INSTRUCTION_SCRIPTS.txt` onto the Desktop runtime and into Hermes scripts. If one is missing, sync stops with `INSTRUCTION_SCRIPT_NOT_INSTALLED` instead of printing `SYNC_RESULT=PASS`.
+
+Live activation re-reads the identity file before it promotes a commit. If a newer sync replaced that file, the older activation stops with `IDENTITY_SUPERSEDED` and does not stamp the previous commit as current.
 
 # Exact Bind
 
@@ -23,4 +25,4 @@ The merge gate is published after this commit. Its base is current origin/main. 
 
 # Next Exact Action
 
-Publish this gate. Michael installs Tailscale on Windows, Ubuntu, and Android, then opens Command Center at the Tailscale address.
+After this lands and syncs, Michael reruns phone-setup.ps1. To choose a new Command Center password he runs set-cc-password.ps1. The existing password cannot be displayed.

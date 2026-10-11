@@ -74,6 +74,22 @@ function main(): void {
   assert.match(sync, /rick-discord-human-gate-live-dispatch\.ps1/);
   assert.match(sync, /rick-discord-live-activate\.ps1/);
   assert.match(sync, /HERMES_POLL_SCRIPTS_MISSING/);
+  assert.match(sync, /INSTRUCTION_SCRIPT_NOT_INSTALLED/);
+  assert.match(sync, /INSTRUCTION_SCRIPTS_INSTALLED=YES/);
+  const instructionList = fs.readFileSync("scripts/RICK_INSTRUCTION_SCRIPTS.txt", "utf8");
+  for (const name of instructionList.split(/\r?\n/)) {
+    const trimmed = name.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    assert.match(sync, new RegExp(trimmed.replace(".", "\\.")));
+    assert.match(canon, new RegExp("scripts/" + trimmed.replace(".", "\\.")));
+    assert.equal(fs.existsSync(path.join("scripts", trimmed)), true, trimmed);
+  }
+  pass("instruction scripts are in the sync pack and the canonical archive");
+  const activate = fs.readFileSync("scripts/rick-discord-live-activate.ps1", "utf8");
+  const activateTwin = fs.readFileSync("control-center/lib/rick-discord-live-activate.ps1", "utf8");
+  assert.match(activate, /IDENTITY_SUPERSEDED/);
+  assert.match(activateTwin, /IDENTITY_SUPERSEDED/);
+  pass("live activate refuses to promote a commit that sync already replaced");
   assert.match(sync, /HERMES_SCRIPTS_STARTUP_CHECK=PASS/);
   pass("sync-hermes installs poll pack into HermesHome\\scripts + refreshes launcher");
 
