@@ -180,7 +180,13 @@ export function detectProblems(snapshot, now, limits = NTFY_LIMITS) {
         recovered: `Rick recovered: approval ${gate.gate_id} was posted.`,
       });
     }
-    if (status === "STALE" && /BASE_NOT_ORIGIN_MAIN|REBASE|REGATE/.test(String(gate.stale_reason || ""))) {
+    const staleAge = ageMs(gate.stale_at, now);
+    if (
+      status === "STALE" &&
+      /BASE_NOT_ORIGIN_MAIN|HEAD_NOT_PR_TIP|REBASE|REGATE/.test(String(gate.stale_reason || "")) &&
+      staleAge >= 0 &&
+      staleAge < 3 * 60 * MIN
+    ) {
       problems.push({
         key: `needs-regate:${gate.gate_id}`,
         message: `Rick alert: pull request ${gate.pr_number || gate.gate_id} needs a new approval because main moved.`,
