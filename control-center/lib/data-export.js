@@ -6,6 +6,7 @@ import { listMoneyGoals } from "./money-goals.js";
 import { listManagedTasks } from "./task-mgmt.js";
 import { listProjectAnalytics } from "./project-analytics.js";
 import { listActivity } from "./activity.js";
+import { redactLedgerText } from "./money-ledger.js";
 import { buildProviderCapabilityMatrix } from "./provider-capability-matrix.js";
 import {
   buildExecutiveReport,
@@ -70,12 +71,12 @@ export function buildExportPayload(kind, opts = {}) {
       generatedAt: new Date().toISOString(),
       entries: listManualIncomeEntries(500).map((e) => ({
         entryId: e.entry_id,
-        sourceLabel: e.source_label,
+        sourceLabel: redactLedgerText(e.source_label),
         amount: e.amount,
         currency: e.currency,
         entryDate: e.entry_date,
         revenueKind: e.revenue_kind,
-        notes: e.notes,
+        notes: redactLedgerText(e.notes),
       })),
     };
   } else if (kind === "goals") {

@@ -13,6 +13,7 @@ import { aggregateIncome, listIncomeSources } from "./income-providers.js";
 import { listMoneyGoals } from "./money-goals.js";
 import { listOpportunities } from "./opportunity-engine.js";
 import { loadMarketReport } from "./market-page.js";
+import { buildMoneyLedger } from "./money-ledger.js";
 
 /** @typedef {{ href: string, label: string, locked?: boolean, note?: string, icon?: string }} NavItem */
 /** @typedef {{ id: string, label: string, items: NavItem[] }} NavGroup */
@@ -138,6 +139,8 @@ export function navPageReadiness(href) {
   try {
     switch (href) {
       case "/income": {
+        const ledger = buildMoneyLedger();
+        if (ledger.hasRealData) return { kind: "READY" };
         const agg = aggregateIncome(listIncomeSources());
         if (!agg.anyConnected) {
           return { kind: "NOT_CONNECTED", reason: agg.label || "NOT CONNECTED · NO DATA" };
@@ -159,9 +162,11 @@ export function navPageReadiness(href) {
         if (!goals.length) return { kind: "NO_DATA", reason: "NO DATA" };
         return { kind: "READY" };
       }
-      case "/budget":
-        // Page still renders planned/actual as NO DATA until a budget store lands.
+      case "/budget": {
+        const ledger = buildMoneyLedger();
+        if (ledger.totals.spendKnown) return { kind: "READY" };
         return { kind: "NO_DATA", reason: "NO DATA" };
+      }
       case "/ads":
         // Architecture-only page — no connected ads spend data yet.
         return { kind: "NO_DATA", reason: "NO DATA" };

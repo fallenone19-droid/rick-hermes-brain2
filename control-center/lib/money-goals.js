@@ -11,6 +11,7 @@ import {
 import { newId } from "./security.js";
 import { recordActivity } from "./activity.js";
 import { aggregateIncome, listIncomeSources } from "./income-providers.js";
+import { buildMoneyLedger } from "./money-ledger.js";
 
 export const GOAL_GRANTS_SPENDING_AUTHORITY = false;
 export const GOAL_GRANTS_PUBLISHING_AUTHORITY = false;
@@ -174,13 +175,56 @@ export function archiveMoneyGoal(goalId) {
   return setGoalStatus(goalId, "ARCHIVED");
 }
 
-/** Progress uses settled revenue only. */
+/**
+ * Active monthly target Michael set on Money Goals.
+ * Rick does not invent or write this number.
+ */
+export function monthlyIncomeTarget(goals) {
+  const list = goals || listMoneyGoals();
+  const monthly = list.find(
+    (goal) =>
+      goal.status === "ACTIVE" && /month/i.test(String(goal.timePeriod || "")),
+  );
+  if (!monthly) return null;
+  return {
+    goalId: monthly.goalId,
+    goalName: monthly.goalName,
+    targetAmount: monthly.targetAmount,
+    currency: monthly.currency,
+    timePeriod: monthly.timePeriod,
+    setBy: "Michael",
+  };
+}
+
+/** Progress uses settled revenue only. Ledger settled wins when real rows exist. */
 export function goalProgress(goal) {
+  const ledger = buildMoneyLedger();
   const agg = aggregateIncome(listIncomeSources());
-  const actual =
-    typeof agg.actualSettled === "number" ? agg.actualSettled : 0;
-  const pending = typeof agg.pending === "number" ? agg.pending : 0;
-  const estimated = typeof agg.estimated === "number" ? agg.estimated : 0;
+  const useLedger =
+    ledger.totals.settledKnown ||
+    ledger.totals.pendingKnown ||
+    ledger.totals.estimatedKnown;
+  const actual = useLedger
+    ? ledger.totals.settledKnown
+      ? ledger.totals.settledRevenue
+      : 0
+    : typeof agg.actualSettled === "number"
+      ? agg.actualSettled
+      : 0;
+  const pending = useLedger
+    ? ledger.totals.pendingKnown
+      ? ledger.totals.pending
+      : 0
+    : typeof agg.pending === "number"
+      ? agg.pending
+      : 0;
+  const estimated = useLedger
+    ? ledger.totals.estimatedKnown
+      ? ledger.totals.estimated
+      : 0
+    : typeof agg.estimated === "number"
+      ? agg.estimated
+      : 0;
   const remaining = Math.max(0, goal.targetAmount - actual);
   const pct =
     goal.targetAmount > 0
@@ -201,7 +245,12 @@ export function goalProgress(goal) {
     progressPct: pct,
     timeRemaining,
     pace: goal.timePeriod || "—",
-    note: "Progress uses ACTUAL SETTLED only — pending/estimated excluded",
+    note: useLedger
+      ? "Progress uses ACTUAL SETTLED from the money ledger — pending/estimated excluded"
+      : "Progress uses ACTUAL SETTLED only — pending/estimated excluded",
+    thisMonthSettled: ledger.thisMonth.settledKnown
+      ? ledger.thisMonth.settledRevenue
+      : null,
   };
 }
 
