@@ -103,6 +103,10 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
     Write-Output ("SCHTASKS_CREATE=FAIL exit=" + $createExit)
     exit 1
   }
+  $scheduleDir = Join-Path $HermesHome "rick-nightly-backup"
+  New-Item -ItemType Directory -Force -Path $scheduleDir | Out-Null
+  $scheduleJson = '{"schedule":"DAILY 02:30","installed":true}' + "`n"
+  Write-Utf8NoBomLfFile -Path (Join-Path $scheduleDir "SCHEDULE.json") -Content $scheduleJson
   Write-Output ("SCHTASKS_CREATE=OK task=" + $taskName + " schedule=DAILY@02:30")
   Write-Output "RICK_NIGHTLY_BACKUP_LOGS=rick-nightly-backup-logs"
   if (-not $Once) { exit 0 }

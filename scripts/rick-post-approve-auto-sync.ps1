@@ -169,6 +169,9 @@ if ($JournalSelfTest -or $env:RICK_POST_LAND_JOURNAL_SELFTEST -eq "1") {
 }
 Claim-RickPostLandRun
 if ($LockSelfTest -or $env:RICK_POST_LAND_LOCK_SELFTEST -eq "1") { exit 0 }
+# The land already happened. Write Lands.md before sync, so a failed or
+# superseded sync cannot skip the journal line.
+Invoke-RickVaultLandAfterSync
 
 function Invoke-RickOvernightRegate {
   if ($script:OvernightRegateRan) { return }

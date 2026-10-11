@@ -763,7 +763,12 @@ function Sync-ControlCenterFromStaging {
     New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "hermes\rick-nightly-backup-logs") | Out-Null
     Write-Host "==> Synced scripts\rick-nightly-backup.ps1 -> Windows runtime + Hermes scripts"
     Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = YES"
-    Write-Host "    HINT=run rick-nightly-backup.ps1 -InstallSchedule once for DAILY@02:30"
+    $backupInstall = Join-Path $hermesNightlyScripts "rick-nightly-backup.ps1"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupInstall -InstallSchedule
+    if ($LASTEXITCODE -ne 0) {
+      Write-RickBlocked -Reason "NIGHTLY_BACKUP_SCHEDULE_FAILED" -Detail "DAILY@02:30"
+    }
+    Write-Host "    NIGHTLY_BACKUP_SCHEDULE=DAILY@02:30"
   } else {
     Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = NO (optional until tip synced)"
   }
@@ -796,6 +801,9 @@ function Sync-ControlCenterFromStaging {
     "healthchecks-ping.mjs",
     "rick-permanent-watchdog.ps1",
     "rick-survive-reboots.ps1",
+    "rick-close-landed-jobs.mts",
+    "rick-reconcile-workers.mts",
+    "rick-land-cursor-loop.mts",
     "set-cc-password.ps1",
     "set-cc-password.mjs",
     "rick-discord-live-activate.ps1",
@@ -853,6 +861,25 @@ function Sync-ControlCenterFromStaging {
   if ($instructionMissing.Count -gt 0) {
     Write-RickBlocked -Reason "INSTRUCTION_SCRIPT_NOT_INSTALLED" -Detail ($instructionMissing -join ",")
   }
+  $calledMissing = New-Object System.Collections.Generic.List[string]
+  foreach ($callerRel in @("scripts\rick-permanent-watchdog.ps1", "scripts\rick-gates-ref-poll.ps1")) {
+    $callerPath = Join-Path $SourceRoot $callerRel
+    if (-not (Test-Path -LiteralPath $callerPath)) { continue }
+    $callerText = [System.IO.File]::ReadAllText($callerPath)
+    foreach ($match in [regex]::Matches($callerText, '[A-Za-z0-9_.-]+\.(?:ps1|mjs|mts|sh)')) {
+      $calledName = $match.Value
+      $calledSrc = Join-Path $SourceRoot ("scripts\" + $calledName)
+      if (-not (Test-Path -LiteralPath $calledSrc)) { continue }
+      if ($hermesPollPack -notcontains $calledName -and -not $calledMissing.Contains($calledName)) {
+        $calledMissing.Add($calledName)
+        Write-Host ("    CALLED_TOOL_NOT_IN_SYNC_PACK=" + $calledName)
+      }
+    }
+  }
+  if ($calledMissing.Count -gt 0) {
+    Write-RickBlocked -Reason "CALLED_TOOL_NOT_IN_SYNC_PACK" -Detail (($calledMissing.ToArray()) -join ",")
+  }
+  Write-Host "    CALLED_TOOLS_PACKED=YES"
   Write-Host "    INSTRUCTION_SCRIPTS_INSTALLED=YES"
   Write-Host "    HERMES_GATES_REF_POLL_SCRIPTS_PACKAGED = YES"
   Write-Host "    HERMES_SCRIPTS_STARTUP_CHECK=PASS"

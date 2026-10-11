@@ -40,11 +40,15 @@ function Invoke-WatchdogOnce {
   if (Test-Path -LiteralPath $phone) {
     node $phone
   }
-  $close = Join-Path $scriptDir "rick-close-landed-jobs.mts"
-  if (Test-Path -LiteralPath $close) {
-    & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-close-landed-jobs.mts"
-  } else {
-    Write-Output "LANDED_JOB_CLOSE=SKIP_TOOL_MISSING"
+  $repo = "/home/omni/rick-hermes-brain2"
+  $envPrefix = "export HERMES_HOME=/mnt/c/Users/falle/AppData/Local/hermes; export RICK_WORKER_JOBS_DIR=$repo/.hermes/development/worker-jobs; export RICK_ROADMAP_TASKS_PATH=$repo/.hermes/development/ROADMAP_TASKS.json; export RICK_SCHEDULER_EVENTS_DIR=$repo/.hermes/development/scheduler-events; export RICK_DISCORD_HUMAN_GATE_DIR=/mnt/c/Users/falle/AppData/Local/hermes/rick-discord-human-gates; cd $repo && "
+  foreach ($tool in @(
+    @{ Name = "WORKER_RECONCILE"; Path = "scripts/rick-reconcile-workers.mts" },
+    @{ Name = "LANDED_JOB_CLOSE"; Path = "scripts/rick-close-landed-jobs.mts" },
+    @{ Name = "LAND_CURSOR_LOOP"; Path = "scripts/rick-land-cursor-loop.mts" }
+  )) {
+    $bash = $envPrefix + "if test -f " + $tool.Path + "; then npx --yes tsx " + $tool.Path + "; else echo " + $tool.Name + "=SKIP_TOOL_MISSING; fi"
+    & wsl.exe -d Ubuntu -e bash -lc $bash
   }
   Write-Output "WATCHDOG_ONCE=DONE"
 }

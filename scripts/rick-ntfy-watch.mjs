@@ -4,7 +4,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { planNtfy, publishNtfy, buildTestPush, emptyNtfyState } from "./ntfy-push.mjs";
+import { planNtfy, publishNtfy, buildTestPush, emptyNtfyState, resolveWorkerJobsDir } from "./ntfy-push.mjs";
 
 function hermesHome() {
   if (process.env.HERMES_HOME) return process.env.HERMES_HOME;
@@ -60,7 +60,7 @@ function loadSnapshot(home, env) {
     identity = {};
   }
   const gates = rows(path.join(home, "rick-discord-human-gates"));
-  const jobs = rows(env.RICK_WORKER_JOBS_DIR || "/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs");
+  const jobs = rows(resolveWorkerJobsDir(env));
   let cc = {};
   try {
     cc = readJson(path.join(home, "control-center-keepalive", "STATUS.json"));

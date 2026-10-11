@@ -132,7 +132,18 @@ export function ensureDefaultAdapters(opts?: {
   defaultsRegistered = true;
 }
 
-export async function reconcileActiveJobs(): Promise<string[]> {
+export const WORKER_STALL_MS = 2 * 60 * 60 * 1000;
+
+export function jobIsStalled(
+  job: { started_at?: string | null },
+  now: Date,
+): boolean {
+  const started = Date.parse(job.started_at || "");
+  if (!Number.isFinite(started)) return false;
+  return now.getTime() - started >= WORKER_STALL_MS;
+}
+
+export async function reconcileActiveJobs(now = new Date()): Promise<string[]> {
   const closed = await closeJobsForLandedGates();
   const active = await listActiveWorkerJobs();
   const ingested: string[] = [...closed];
@@ -145,10 +156,23 @@ export async function reconcileActiveJobs(): Promise<string[]> {
       continue;
     }
     const obs = await adapter.reconcile(job);
-    if (obs.terminal) {
+    const stalled = !obs.terminal && jobIsStalled(job, now);
+    const observe = stalled
+      ? {
+          ...obs,
+          ok: true,
+          terminal: true,
+          succeeded: false,
+          provider_status: "STALLED",
+          error_type: "STALLED_NO_GATE",
+          error_message: "STALLED_NO_GATE",
+          metadata: { ...(obs.metadata || {}), source: "stall" },
+        }
+      : obs;
+    if (observe.terminal) {
       await ingestWorkerObservation({
         worker_job_id: job.worker_job_id,
-        observe: obs,
+        observe,
       });
       ingested.push(job.worker_job_id);
     } else if (obs.ok) {

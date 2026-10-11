@@ -2,6 +2,7 @@
  * Phone pushes for approvals and urgent problems.
  * The only action is Open. It never calls approve or deny, and it never carries a token.
  */
+import { existsSync } from "node:fs";
 
 const MIN = 60 * 1000;
 
@@ -137,6 +138,22 @@ function localParts(now, timeZone) {
     hour,
     dateKey: `${parts.year}-${parts.month}-${parts.day}`,
   };
+}
+
+export function resolveWorkerJobsDir(env = process.env) {
+  const candidates = [
+    env.RICK_WORKER_JOBS_DIR,
+    "/home/omni/rick-hermes-brain2/.hermes/development/worker-jobs",
+    "\\\\wsl$\\Ubuntu\\home\\omni\\rick-hermes-brain2\\.hermes\\development\\worker-jobs",
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate)) return candidate;
+    } catch {
+      /* try the next path */
+    }
+  }
+  return candidates[0] || "";
 }
 
 export function inPhoneQuietHours(now, timeZone = "America/New_York") {
