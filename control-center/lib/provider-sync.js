@@ -149,6 +149,23 @@ export async function syncProvider(sourceId, opts = {}) {
         pendingRevenue: { value: null, availability: "NOT_AVAILABLE" },
         estimatedRevenue: { value: null, availability: "NOT_AVAILABLE" },
       };
+    } else if (ux.connectionStatus === "CONNECTED" && sourceId === "merch_store") {
+      const { readEtsyShopReceipts } = await import("./etsy-shop-sync.js");
+      const shop = await readEtsyShopReceipts();
+      result = {
+        sourceId,
+        result: shop.ok ? "OK" : "ERROR",
+        recordsReceived: shop.recordsReceived,
+        periodCovered: opts.period || "THIS_MONTH",
+        actualSettled: shop.actualSettled ?? null,
+        pending: null,
+        estimated: null,
+        expenses: null,
+        isDemo: false,
+        freshness: shop.ok ? "FRESH" : "UNKNOWN",
+        note: shop.note,
+        metrics: shop.metrics,
+      };
     } else if (ux.connectionStatus === "CONNECTED") {
       // Deepen read-only: confirm connection + return structured NOT_AVAILABLE
       // metrics until a verified connector returns real fields.

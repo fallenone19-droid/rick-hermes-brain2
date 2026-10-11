@@ -80,7 +80,8 @@ function youtubeCredsPresent() {
 function etsyCredsPresent() {
   const id = process.env.ETSY_CLIENT_ID || "";
   const token = process.env.ETSY_ACCESS_TOKEN || "";
-  return { hasClient: Boolean(id), hasToken: Boolean(token) };
+  const shop = process.env.ETSY_SHOP_ID || "";
+  return { hasClient: Boolean(id), hasToken: Boolean(token), hasShop: Boolean(shop) };
 }
 
 /**
@@ -185,7 +186,7 @@ export function resolveProviderUx(sourceId) {
           "PROVIDER NOT CONFIGURED — ETSY_* credentials not in process env",
       };
     }
-    if (!c.hasToken) {
+    if (!c.hasToken || !c.hasShop) {
       return {
         connectionStatus: "AUTH_REQUIRED",
         configured: true,
@@ -193,7 +194,9 @@ export function resolveProviderUx(sourceId) {
         accountLabel: "Store (client configured)",
         scopeSummary: "read receipts · NO listing mutation",
         actions: { connect: false, reconnect: false, syncNow: false, viewDetails: true },
-        connectionNote: "PROVIDER AUTHORIZATION REQUIRED",
+        connectionNote: c.hasShop
+          ? "PROVIDER AUTHORIZATION REQUIRED"
+          : "ETSY_SHOP_ID required before Sync Now can read this shop",
       };
     }
     return {

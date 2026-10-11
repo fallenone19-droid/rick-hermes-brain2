@@ -785,6 +785,8 @@ function Sync-ControlCenterFromStaging {
     "rick-discord-status-report.ps1",
     "rick-vault-journal.ps1",
     "set-cursor-key.ps1",
+    "set-youtube-key.ps1",
+    "set-etsy-key.ps1",
     "set-ntfy.ps1",
     "ntfy-push.mjs",
     "rick-ntfy-watch.mjs",

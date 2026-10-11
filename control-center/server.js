@@ -113,6 +113,7 @@ import {
   renderRuntimeSyncStatusSection,
 } from "./lib/runtime-sync-status.js";
 import { renderModernHome } from "./lib/modern-home.js";
+import { marketPageHtml } from "./lib/market-page.js";
 import {
   chatWithRickPageHtml,
   tasksHubPageHtml,
@@ -2662,6 +2663,10 @@ const server = http.createServer(async (req, res) => {
     } catch (e) {
       send(res, 400, "text/plain; charset=utf-8", String(e.message || e));
     }
+    return;
+  }
+  if (p === "/market" && method === "GET") {
+    page(req, res, "Market", marketPageHtml());
     return;
   }
   if (p === "/income" && method === "GET") return incomePage(req, res);

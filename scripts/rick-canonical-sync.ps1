@@ -289,6 +289,8 @@ $archivePaths = @(
   "scripts/rick-discord-status-report.ps1",
   "scripts/rick-vault-journal.ps1",
   "scripts/set-cursor-key.ps1",
+  "scripts/set-youtube-key.ps1",
+  "scripts/set-etsy-key.ps1",
   "scripts/set-ntfy.ps1",
   "scripts/ntfy-push.mjs",
   "scripts/rick-ntfy-watch.mjs",

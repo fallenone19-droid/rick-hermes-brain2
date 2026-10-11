@@ -5707,10 +5707,12 @@ export async function executeRickToolHandler(
       return `project_id=${r.project.id}\n\n${r.text}`;
     }
     case "video_research": {
+      if (args.mode !== "live" && args.mode !== "mixed" && args.mode !== "fixture") {
+        return `NO DATA\nsource: video_research\nobserved_at: ${new Date().toISOString()}\nreason: no live source was requested. Sample numbers are not shown.`;
+      }
       const r = await videoResearch({
         projectId: String(args.project_id ?? ""),
-        mode:
-          args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture",
+        mode: args.mode,
         manualNotes:
           args.manual_notes != null ? String(args.manual_notes) : undefined,
       });
@@ -6373,8 +6375,10 @@ case "book_status": {
     }
     case "trend_analyze": {
       const topic = String(args.topic ?? "");
-      const mode =
-        args.mode === "live" || args.mode === "mixed" ? args.mode : "fixture";
+      if (args.mode !== "live" && args.mode !== "mixed" && args.mode !== "fixture") {
+        return `NO DATA\nsource: trend_analyze\nobserved_at: ${new Date().toISOString()}\nreason: no live source was requested. Sample numbers are not shown.`;
+      }
+      const mode = args.mode;
       const lane = String(args.lane ?? "general");
       const window = (args.window as
         | "LAST_7_DAYS"
