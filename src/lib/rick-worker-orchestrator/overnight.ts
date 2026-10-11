@@ -12,6 +12,13 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
   "cc-roadmap-view": ["control-center/lib/roadmap-view.js"],
   "cc-bak-cleanup": ["scripts/rick-bak-cleanup.ps1"],
   "cc-poll-status-log-tail": ["control-center/lib/poll-status.js"],
+  "cc-health-fix-button": [
+    "control-center/lib/health-fix.js",
+    "control-center/lib/health-ops-status.js",
+    "control-center/lib/poll-status.js",
+    "control-center/server.js",
+    "scripts/rick-health-fix-workers.ps1",
+  ],
   "worker-status": [
     "control-center/lib/worker-status.js",
     "control-center/lib/modern-home.js",

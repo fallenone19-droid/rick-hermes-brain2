@@ -6618,5 +6618,19 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
   background-image: none !important;
 }
 
+.health-fix { margin: 0; }
+.health-fix-table td { vertical-align: top; }
+.health-log {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.8rem;
+  background: rgba(6, 16, 24, 0.65);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+}
+
 
 

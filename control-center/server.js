@@ -42,10 +42,10 @@ import {
 import { approveBound, loadPendingApprovalFile } from "./lib/approvals.js";
 import { decideDiscordGate } from "./lib/discord-gate-inbox.js";
 import { loadFacSnapshot } from "./lib/fac-orchestrator.js";
-import { readKeepaliveStatus } from "./lib/control-center-keepalive-status.js";
 import { readNightlyBackupStatus } from "./lib/nightly-backup-status.js";
 import { readRebootRecoveryStatus } from "./lib/reboot-recovery.js";
-import { healthFixPlan, runHealthFix } from "./lib/health-fix.js";
+import { runHealthFix } from "./lib/health-fix.js";
+import { readHealthOps, renderHealthOpsHtml } from "./lib/health-ops-status.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { writeAudit } from "./lib/audit.js";
@@ -729,28 +729,20 @@ const bootRuntimeIdentity = readRuntimeIdentity();
 function facHealthPage(req, res, flash = "") {
   const fac = loadFacSnapshot();
   const h = fac.health;
-  const cc = readKeepaliveStatus();
+  const ops = readHealthOps();
+  const cc = ops.keepalive;
   const backup = readNightlyBackupStatus();
   const reboot = readRebootRecoveryStatus();
   const code = buildHealthIdentity(bootRuntimeIdentity, readRuntimeIdentity());
-  const fix = healthFixPlan(cc);
   const loop = readCursorLoopStatus();
   const port = process.env.PORT || "8788";
-  const fixBlock =
-    fix.action === "NONE"
-      ? `<p class="note">Listener is up. No fix needed.</p>`
-      : `<form method="post" action="/health/fix">
-           <input type="hidden" name="csrf" value="${escapeHtml(getCsrf(req))}"/>
-           <button type="submit">Fix</button>
-           <p class="note">${escapeHtml(fix.reason)}</p>
-         </form>`;
   page(
     req,
     res,
     "Health",
     `<h1>Health</h1>
      <p class="lede">Structural health of Controller, durable stores, worker providers. Live Windows/Discord labeled UNKNOWN in cloud.</p>
-     ${fixBlock}
+     ${renderHealthOpsHtml(ops, getCsrf(req))}
      ${kvTable([
        ["Command Center server", "UP 127.0.0.1:" + port],
        ["Running commit", code.runningShort || "UNKNOWN"],
@@ -3129,9 +3121,10 @@ const server = http.createServer(async (req, res) => {
   if (p === "/health/fix" && method === "POST") {
     const body = await readBody(req);
     if (!csrfOrFail(req, res, body)) return;
-    const result = runHealthFix({ status: readKeepaliveStatus() });
+    const target = String(body.target || "keepalive");
+    const result = runHealthFix({ target, status: readHealthOps() });
     const flash = result.ok
-      ? `Fix ${result.action}: ${result.note}. This page did not merge.`
+      ? `Fix ${result.target} ${result.action}: ${result.note}. This page did not merge.`
       : `Fix refused: ${result.note}`;
     facHealthPage(req, res, flash);
     return;

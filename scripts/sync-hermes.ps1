@@ -803,6 +803,7 @@ function Sync-ControlCenterFromStaging {
     "rick-survive-reboots.ps1",
     "rick-close-landed-jobs.mts",
     "rick-reconcile-workers.mts",
+    "rick-health-fix-workers.ps1",
     "rick-land-cursor-loop.mts",
     "rick-loop-doctor.ps1",
     "rick-loop-doctor.mts",
