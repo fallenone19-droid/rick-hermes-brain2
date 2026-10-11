@@ -27,6 +27,7 @@ import {
   buildAuthenticatedIngressIdentity,
 } from "./lib/auth.js";
 import { phoneAccessAllowed } from "./lib/phone-access.js";
+import { handleAppApi } from "./lib/app-api.js";
 import { detailsBlock, plainName, readLoopView, renderLoopSummaryHtml } from "./lib/loop-view.js";
 
 function mirrorDir() {
@@ -1475,6 +1476,10 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "local"}`);
   const p = url.pathname;
   const method = req.method || "GET";
+
+  if (p.startsWith("/api/app/")) {
+    if (await handleAppApi(req, res, { p, method, url })) return;
+  }
 
   const staticPath = staticFile(p);
   if (staticPath && method === "GET") {

@@ -2,6 +2,7 @@
  * Nightly backup runner — non-git state only.
  * Never logs secret values. Never restores over live.
  */
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -29,6 +30,37 @@ const SECRET_BASENAMES = new Set([
 
 function sha256Buf(buf: Buffer | string): string {
   return createHash("sha256").update(buf).digest("hex");
+}
+
+/** Release key material is backed up only as a Windows DPAPI blob. */
+export function isAndroidReleaseMaterial(rel: string): boolean {
+  const norm = rel.replace(/\\/g, "/").toLowerCase();
+  if (!norm.includes("/rick-android-release/")) return false;
+  return (
+    norm.endsWith(".jks") ||
+    norm.endsWith("/store-pass.txt") ||
+    norm.endsWith("/store-pass.dpapi")
+  );
+}
+
+function dpapiProtectFile(src: string, dest: string): boolean {
+  const script = [
+    "Add-Type -AssemblyName System.Security",
+    "$ErrorActionPreference = 'Stop'",
+    "$bytes = [IO.File]::ReadAllBytes($env:RICK_DPAPI_SRC)",
+    "$prot = [Security.Cryptography.ProtectedData]::Protect($bytes, $null, 'CurrentUser')",
+    "New-Item -ItemType Directory -Force -Path (Split-Path -Parent $env:RICK_DPAPI_DEST) | Out-Null",
+    "[IO.File]::WriteAllBytes($env:RICK_DPAPI_DEST, $prot)",
+  ].join("; ");
+  const result = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", script],
+    {
+      stdio: "ignore",
+      env: { ...process.env, RICK_DPAPI_SRC: src, RICK_DPAPI_DEST: dest },
+    },
+  );
+  return result.status === 0 && fs.existsSync(dest);
 }
 
 function isSecretPath(rel: string): boolean {
@@ -124,6 +156,38 @@ async function walkCopy(
         bytes: st.size,
         included: false,
         reason: "SECRET_EXCLUDED",
+      });
+      continue;
+    }
+    if (isAndroidReleaseMaterial(relPath)) {
+      if (relPath.toLowerCase().endsWith(".dpapi")) {
+        const dest = path.join(destRoot, rel);
+        await copyFileTracked(abs, dest, relPath, entries);
+        continue;
+      }
+      const dest = path.join(destRoot, `${rel}.dpapi`);
+      const wrapped = dpapiProtectFile(abs, dest);
+      if (!wrapped) {
+        try {
+          await fsp.unlink(dest);
+        } catch {
+          /* no partial ciphertext */
+        }
+        entries.push({
+          relativePath: `${relPath}.dpapi`,
+          sha256: "",
+          bytes: st.size,
+          included: false,
+          reason: "ENCRYPTION_REQUIRED",
+        });
+        continue;
+      }
+      const buf = await fsp.readFile(dest);
+      entries.push({
+        relativePath: `${relPath}.dpapi`,
+        sha256: sha256Buf(buf),
+        bytes: buf.length,
+        included: true,
       });
       continue;
     }
