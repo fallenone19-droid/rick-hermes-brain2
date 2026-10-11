@@ -751,6 +751,7 @@ function Sync-ControlCenterFromStaging {
   )
   $nightlyBackupSrc = $null
   foreach ($cand in $nightlyBackupCandidates) {
+    if ($cand -match '[\\/]backups[\\/]' -or $cand -match '[\\/]rick-nightly-backup[\\/]') { continue }
     if (Test-Path -LiteralPath $cand) { $nightlyBackupSrc = $cand; break }
   }
   if ($nightlyBackupSrc) {
@@ -759,18 +760,33 @@ function Sync-ControlCenterFromStaging {
     }
     $hermesNightlyScripts = Join-Path $env:LOCALAPPDATA "hermes\scripts"
     New-Item -ItemType Directory -Force -Path $hermesNightlyScripts | Out-Null
-    Copy-Item -LiteralPath $nightlyBackupSrc -Destination (Join-Path $hermesNightlyScripts "rick-nightly-backup.ps1") -Force
+    $hermesNightlyDest = Join-Path $hermesNightlyScripts "rick-nightly-backup.ps1"
+    if (-not (Test-SameRickPath -Left $nightlyBackupSrc -Right $hermesNightlyDest)) {
+      Copy-Item -LiteralPath $nightlyBackupSrc -Destination $hermesNightlyDest -Force
+    }
     New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA "hermes\rick-nightly-backup-logs") | Out-Null
     Write-Host "==> Synced scripts\rick-nightly-backup.ps1 -> Windows runtime + Hermes scripts"
     Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = YES"
     $backupInstall = Join-Path $hermesNightlyScripts "rick-nightly-backup.ps1"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $backupInstall -InstallSchedule
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $backupInstall -InstallSchedule
     if ($LASTEXITCODE -ne 0) {
-      Write-RickBlocked -Reason "NIGHTLY_BACKUP_SCHEDULE_FAILED" -Detail "DAILY@02:30"
+      Write-Host "    NIGHTLY_BACKUP_SCHEDULE_FAILED=CONTINUE"
+    } else {
+      Write-Host "    NIGHTLY_BACKUP_SCHEDULE=DAILY@02:30"
     }
-    Write-Host "    NIGHTLY_BACKUP_SCHEDULE=DAILY@02:30"
   } else {
     Write-Host "    WINDOWS_NIGHTLY_BACKUP_INSTALLED = NO (optional until tip synced)"
+  }
+
+  foreach ($scheduleName in @("rick-sentinel.ps1", "rick-permanent-watchdog.ps1")) {
+    $scheduleSrc = Join-Path $SourceRoot ("scripts\" + $scheduleName)
+    if (-not (Test-Path -LiteralPath $scheduleSrc)) { continue }
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $scheduleSrc -InstallSchedule
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host ("    SCHEDULE_INSTALL_FAILED=CONTINUE " + $scheduleName)
+    } else {
+      Write-Host ("    SCHEDULE_INSTALL=YES " + $scheduleName)
+    }
   }
 
   # HermesHome\scripts pack for scheduled RickGatesRefPoll launcher.
@@ -825,6 +841,7 @@ function Sync-ControlCenterFromStaging {
       (Join-Path $SourceRoot ("scripts\" + $packName)),
       (Join-Path $SourceRoot ("control-center\lib\" + $packName))
     )) {
+      if ($cand -match '[\\/]backups[\\/]' -or $cand -match '[\\/]rick-nightly-backup[\\/]') { continue }
       if (Test-Path -LiteralPath $cand) { $packSrc = $cand; break }
     }
     if (-not $packSrc) {

@@ -133,7 +133,9 @@ if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
   $dest = Join-Path (Join-Path $HermesHome "scripts") "rick-sentinel.ps1"
   New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
-  Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
+  if (-not [string]::Equals($PSCommandPath, $dest, [System.StringComparison]::OrdinalIgnoreCase)) {
+    Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force
+  }
   $tr = "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$dest`" -Once"
   & schtasks.exe /Create /TN $TaskName /TR $tr /SC MINUTE /MO 5 /F /RL LIMITED | Out-Null
   Install-RickTaskLimit $TaskName "PT4M"

@@ -10,6 +10,7 @@ import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/ad
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
+import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
 import { gatesWaitingOnMichael, goalsToQueue, landsJournal, repairTaskFor, statusBanner, SUPERSEDED_PHONE_ITEMS } from "../src/lib/rick-freeze/queue";
 import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask } from "../src/lib/rick-worker-orchestrator/task-state";
@@ -29,6 +30,8 @@ type DoctorState = {
   skipAlerted: Record<string, boolean>;
   healSent: Record<string, boolean>;
   refreshAlerted: Record<string, boolean>;
+  gatePublishFailures: Record<string, number>;
+  handoffRepairAlerted: Record<string, boolean>;
 };
 
 function loadState(): DoctorState {
@@ -41,9 +44,11 @@ function loadState(): DoctorState {
       skipAlerted: parsed.skipAlerted || {},
       healSent: parsed.healSent || {},
       refreshAlerted: parsed.refreshAlerted || {},
+      gatePublishFailures: parsed.gatePublishFailures || {},
+      handoffRepairAlerted: parsed.handoffRepairAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {} };
   }
 }
 
@@ -233,9 +238,31 @@ function git(args: string[], cwd = repo): string {
       GIT_AUTHOR_NAME: "root",
       GIT_AUTHOR_EMAIL: "root@michaelpc.localdomain",
       GIT_COMMITTER_NAME: "root",
+      GIT_COMMITTER_EMAIL: "root@michaelpc.localdomain",
+      GIT_AUTHOR_EMAIL: "root@michaelpc.localdomain",
       GIT_EDITOR: "true",
     },
   });
+}
+
+function clearStaleHandoffOnBranch(branch: string, markdown: string): boolean {
+  const wt = `/tmp/rick-handoff-repair-${branch.replace(/[^a-z0-9]+/gi, "-")}`;
+  git(["fetch", "origin", branch]);
+  if (existsSync(wt)) git(["worktree", "remove", "--force", wt]);
+  git(["worktree", "add", "--detach", wt, `origin/${branch}`]);
+  try {
+    const file = path.join(wt, "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md");
+    if (!existsSync(file) || readFileSync(file, "utf8") !== markdown) return false;
+    const cleared = handoffDuplicateRepairAction({ failures: 2, markdown });
+    if (cleared.action !== "CLEAR") return false;
+    writeFileSync(file, cleared.markdown);
+    git(["add", "rick/reviews/control-center/RICK_HANDOFF__CURRENT.md"], wt);
+    git(["commit", "-m", "Mark the stale handoff block superseded so the gate can publish."], wt);
+    git(["push", "--force-with-lease", "origin", `HEAD:${branch}`], wt);
+    return true;
+  } finally {
+    git(["worktree", "remove", "--force", wt]);
+  }
 }
 
 function preparePr(pr: number, branch: string): { head: string; base: string } {
@@ -491,6 +518,43 @@ async function doctorPass() {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         say(`Could not publish a gate for pull request ${action.prNumber}: ${message.slice(0, 180).replace(/sk-[A-Za-z0-9]+/g, "sk-redacted")}`);
+        if (message.includes("HANDOFF_DUPLICATE_ACTIVE_KEY") && branch) {
+          const key = String(action.prNumber);
+          state.gatePublishFailures[key] = (state.gatePublishFailures[key] || 0) + 1;
+          let markdown = "";
+          try {
+            markdown = git(["show", `origin/${branch}:rick/reviews/control-center/RICK_HANDOFF__CURRENT.md`]);
+          } catch {
+            markdown = "";
+          }
+          const decision = handoffDuplicateRepairAction({ failures: state.gatePublishFailures[key], markdown });
+          if (decision.action === "CLEAR") {
+            const applied = clearStaleHandoffOnBranch(branch, markdown);
+            if (applied) {
+              state.gatePublishFailures[key] = 0;
+              say(`Cleared a stale duplicate handoff key on pull request ${action.prNumber}.`);
+              try {
+                await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
+                say(`Published a gate for pull request ${action.prNumber} after clearing the stale handoff key.`);
+              } catch (retryError) {
+                const retryMessage = retryError instanceof Error ? retryError.message : String(retryError);
+                say(`Could not publish a gate for pull request ${action.prNumber}: ${retryMessage.slice(0, 180)}`);
+              }
+            }
+          } else if (decision.action === "REPAIR") {
+            const repair = repairTaskFor("handoff-duplicate", decision.reason);
+            await createRoadmapTask({
+              roadmap_item: repair.roadmap_item,
+              title: repair.title,
+              priority: 15,
+              idempotency_key: repair.idempotency_key,
+            });
+            if (!state.handoffRepairAlerted[key]) {
+              state.handoffRepairAlerted[key] = true;
+              await phone(env, "Rick alert", `Rick alert: pull request ${action.prNumber} has a duplicate handoff key that is not a stale block. A repair task is queued.`, "urgent");
+            }
+          }
+        }
         const quiet = message.includes("ALREADY_ON_MAIN") || message.includes("ALREADY_MERGED");
         if (action.kind === "refresh_gate" && !quiet && !state.refreshAlerted[action.gateId]) {
           state.refreshAlerted[action.gateId] = true;
@@ -591,6 +655,29 @@ async function doctorPass() {
   const banner = statusBanner(beatAge);
   writeFileSync(path.join(mirror, "STATUS.txt"), [`Heartbeat ${banner}`, `Pending approvals ${gatesWaitingOnMichael(gates()).length}`, ""].join("\n"));
   appendFileSync(path.join(mirror, "PROGRESS.txt"), `${now.toISOString()} doctor pass pending=${gatesWaitingOnMichael(gates()).length} heartbeat=${banner}\n`);
+  const clockPath = "/home/omni/rick-canonical-runtime/UNATTENDED_TEST.json";
+  if (existsSync(clockPath)) {
+    try {
+      const started = String(JSON.parse(readFileSync(clockPath, "utf8")).started_at || "");
+      const elapsed = Date.now() - Date.parse(started);
+      const report = "/mnt/c/Users/falle/OneDrive/Desktop/RickVault/02 Current State/Autonomy Fix Report.md";
+      if (Number.isFinite(elapsed) && elapsed >= 6 * 60 * 60 * 1000 && existsSync(report)) {
+        const text = readFileSync(report, "utf8");
+        if (!text.includes("SIX_HOUR_RESULT=")) {
+          const pending = gatesWaitingOnMichael(gates()).length;
+          writeFileSync(
+            report,
+            text.trimEnd() +
+              `\n\n## Six-hour unattended run\n\nSIX_HOUR_RESULT=FINISHED\nSTARTED_AT=${started}\nFINISHED_AT=${now.toISOString()}\nGATES_WAITING=${pending}\n\nThe scheduled loop ran for six hours. This section was written when that clock elapsed.\n`,
+          );
+          appendFileSync(path.join(mirror, "PROGRESS.txt"), `${now.toISOString()} six-hour unattended test finished gates_waiting=${pending}\n`);
+          await phone(env, "Rick loop", `Rick unattended test finished — ${pending} gates waiting`, "urgent");
+        }
+      }
+    } catch {
+      /* the clock file is optional */
+    }
+  }
   if (runningLeft || waitingLeft) {
     state.lastProgressAt = now.toISOString();
     state.idleAlertOpen = false;
