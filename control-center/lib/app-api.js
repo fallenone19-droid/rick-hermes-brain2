@@ -1,0 +1,247 @@
+/**
+ * Versioned JSON API for the Rick phone app.
+ * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { send, readBody } from "./http.js";
+import { tryLogin, issueAppToken, sessionFromRequest } from "./auth.js";
+import { decideDiscordGate, listPendingMichaelGates } from "./discord-gate-inbox.js";
+import { readKillSwitch, writeKillSwitch } from "./kill-switch.js";
+import { writeAudit } from "./audit.js";
+import { listChatMessages } from "./rick-chat.js";
+import { resolveActiveUserThread } from "./chat-threads.js";
+
+export const APP_API_VERSION = 1;
+
+function json(res, status, body) {
+  send(res, status, body);
+}
+
+function mirrorFile(env) {
+  if (env.RICK_LINUX_MIRROR_SNAPSHOT) return env.RICK_LINUX_MIRROR_SNAPSHOT;
+  const hermes = env.HERMES_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "hermes") : "");
+  return hermes ? path.join(hermes, "rick-linux-mirror", "SNAPSHOT.json") : "";
+}
+
+function readSnapshot(env) {
+  try {
+    return JSON.parse(readFileSync(mirrorFile(env), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function plainJob(job) {
+  if (!job) return "Nothing is running.";
+  const name = String(job.roadmap_item || "work").replace(/-/g, " ");
+  if (job.state === "RUNNING" || job.state === "LAUNCHING" || job.state === "QUEUED") return `${name} is running.`;
+  return `${name} is ${String(job.state || "idle").toLowerCase()}.`;
+}
+
+export function homePayload(env = process.env) {
+  const snap = readSnapshot(env);
+  const jobs = Array.isArray(snap?.jobs) ? snap.jobs : [];
+  const running = jobs.find((job) => ["RUNNING", "LAUNCHING", "QUEUED"].includes(job.state));
+  const queued = jobs.find((job) => job.state === "READY" || job.state === "QUEUED");
+  const last = jobs.find((job) => job.state === "SUCCEEDED" && job.finished_at);
+  const pending = listPendingMichaelGates(env);
+  const workerRunning = Boolean(running);
+  const gateWaiting = pending.length > 0;
+  const queueEmpty = !queued && !running;
+  const invariant = workerRunning || gateWaiting || queueEmpty;
+  return {
+    version: APP_API_VERSION,
+    worker: plainJob(running),
+    nextTask: queued ? plainJob(queued) : "Nothing is queued.",
+    lastLand: last
+      ? `${String(last.roadmap_item || "work").replace(/-/g, " ")} landed.`
+      : snap?.handoff?.pr
+        ? `Pull request ${snap.handoff.pr} is the latest recorded land.`
+        : "No land is recorded yet.",
+    invariantOk: invariant,
+    invariant: invariant
+      ? "The loop is healthy. A worker is running, a gate is waiting, or the queue is empty."
+      : "The loop is stuck. Nothing is running and nothing is waiting on you.",
+    killSwitch: readKillSwitch(env) ? "stopped" : "running",
+  };
+}
+
+export function approvalCards(env = process.env) {
+  return listPendingMichaelGates(env).map((item) => ({
+    gateId: item.id,
+    title: item.what,
+    body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
+  }));
+}
+
+function releaseDir(env) {
+  return env.RICK_APP_RELEASE_DIR || "";
+}
+
+export function updateOffer(installedCode, env = process.env) {
+  const dir = releaseDir(env);
+  const installed = Number(installedCode || 0);
+  if (!dir || !existsSync(dir)) {
+    return { version: APP_API_VERSION, updateAvailable: false };
+  }
+  let best = null;
+  for (const name of readdirSync(dir)) {
+    const match = /^Rick-(\d+)\.apk$/.exec(name);
+    if (!match) continue;
+    const versionCode = Number(match[1]);
+    if (!best || versionCode > best.versionCode) {
+      const file = path.join(dir, name);
+      const sha256 = createHash("sha256").update(readFileSync(file)).digest("hex");
+      best = { versionCode, file, sha256, name };
+    }
+  }
+  if (!best || best.versionCode <= installed) {
+    return { version: APP_API_VERSION, updateAvailable: false, installedCode: installed };
+  }
+  return {
+    version: APP_API_VERSION,
+    updateAvailable: true,
+    versionCode: best.versionCode,
+    versionName: String(best.versionCode),
+    sha256: best.sha256,
+    path: `/api/app/v1/releases/${best.name}`,
+  };
+}
+
+export async function handleAppApi(req, res, ctx) {
+  const { p, method } = ctx;
+  if (!p.startsWith("/api/app/v1")) return false;
+  const env = process.env;
+
+  if (p === "/api/app/v1/login" && method === "POST") {
+    const body = await readBody(req);
+    const login = tryLogin(req, res, body.password, {});
+    if (!login.ok) {
+      json(res, 401, { ok: false, reason: "The password did not match." });
+      return true;
+    }
+    const issued = issueAppToken(req, {});
+    json(res, 200, {
+      ok: true,
+      token: issued.token,
+      expiresAt: issued.expiresAt,
+      version: APP_API_VERSION,
+    });
+    return true;
+  }
+
+  const session = sessionFromRequest(req);
+  if (!session) {
+    json(res, 401, { ok: false, reason: "Sign in again." });
+    return true;
+  }
+
+  if (p === "/api/app/v1/home" && method === "GET") {
+    json(res, 200, homePayload(env));
+    return true;
+  }
+  if (p === "/api/app/v1/approvals" && method === "GET") {
+    json(res, 200, { version: APP_API_VERSION, approvals: approvalCards(env) });
+    return true;
+  }
+  const decision = p.match(/^\/api\/app\/v1\/approvals\/(dhg_[a-f0-9]+)$/);
+  if (decision && method === "POST") {
+    const body = await readBody(req);
+    const result = decideDiscordGate({
+      gateId: decision[1],
+      decision: body.decision,
+      actor: "michael",
+      env,
+    });
+    if (!result.ok) {
+      json(res, 400, { ok: false, reason: "That gate could not be decided." });
+      return true;
+    }
+    json(res, 200, { ok: true, gateId: result.gateId, status: result.status });
+    return true;
+  }
+  if (p === "/api/app/v1/kill-switch" && method === "GET") {
+    const stopped = readKillSwitch(env);
+    json(res, 200, {
+      version: APP_API_VERSION,
+      stopped,
+      label: stopped ? "Rick is stopped." : "Rick is running.",
+    });
+    return true;
+  }
+  if (p === "/api/app/v1/kill-switch" && method === "POST") {
+    const body = await readBody(req);
+    const stopped = body.stopped === true;
+    writeKillSwitch(stopped, env);
+    writeAudit({
+      actor: "michael",
+      action: stopped ? "KILL_SWITCH_ON" : "KILL_SWITCH_OFF",
+      ip: "app",
+    });
+    json(res, 200, { ok: true, stopped, label: stopped ? "Rick is stopped." : "Rick is running." });
+    return true;
+  }
+  if (p === "/api/app/v1/alerts" && method === "GET") {
+    const pending = approvalCards(env);
+    const stopped = readKillSwitch(env);
+    const alerts = [];
+    if (stopped) alerts.push({ id: "kill", title: "Rick is stopped", body: "Resume him from the Stop screen." });
+    for (const card of pending) {
+      alerts.push({ id: card.gateId, title: "Needs your approval", body: card.title });
+    }
+    if (!alerts.length) alerts.push({ id: "quiet", title: "Nothing waiting", body: "No approval and no stop." });
+    json(res, 200, { version: APP_API_VERSION, alerts });
+    return true;
+  }
+  if (p === "/api/app/v1/chat" && method === "GET") {
+    const thread = resolveActiveUserThread();
+    const messages = listChatMessages(thread?.thread_id).slice(-40).map((row) => ({
+      role: row.role === "user" ? "you" : "rick",
+      text: String(row.content || ""),
+    }));
+    json(res, 200, { version: APP_API_VERSION, messages });
+    return true;
+  }
+  if (p === "/api/app/v1/chat" && method === "POST") {
+    const body = await readBody(req);
+    const { sendRickChat } = await import("./rick-chat.js");
+    const thread = resolveActiveUserThread();
+    try {
+      const result = await sendRickChat({
+        message: body.message,
+        mintClientRequestIdIfMissing: true,
+        expectedThreadId: thread?.thread_id || null,
+        userFacingSend: true,
+        requireExpectedThreadId: true,
+        tenantOpts: {},
+      });
+      json(res, 200, {
+        ok: true,
+        reply: String(result?.reply?.content || "Rick got that."),
+      });
+    } catch {
+      json(res, 400, { ok: false, reason: "Rick could not take that message." });
+    }
+    return true;
+  }
+  if (p === "/api/app/v1/update" && method === "GET") {
+    const url = new URL(req.url || "/", "http://local");
+    json(res, 200, updateOffer(url.searchParams.get("versionCode"), env));
+    return true;
+  }
+  const release = p.match(/^\/api\/app\/v1\/releases\/(Rick-\d+\.apk)$/);
+  if (release && method === "GET") {
+    const root = path.resolve(releaseDir(env));
+    const file = path.resolve(root, release[1]);
+    if (!file.startsWith(`${root}${path.sep}`) || !existsSync(file)) {
+      json(res, 404, { ok: false, reason: "That update is not here." });
+      return true;
+    }
+    send(res, 200, readFileSync(file), { "Content-Type": "application/vnd.android.package-archive" });
+    return true;
+  }
+  json(res, 404, { ok: false, reason: "Unknown app route." });
+  return true;
+}

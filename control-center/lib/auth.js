@@ -18,6 +18,8 @@ import {
 const SESSION_COOKIE = "cc_session";
 const MAX_FAILURES = 8;
 const LOCK_MS = 15 * 60 * 1000;
+/** The phone app keeps a device session for 14 days, then asks again. */
+export const APP_SESSION_MS = 14 * 24 * 60 * 60 * 1000;
 
 /**
  * Identity Boundary Stage 1 — server-side OWNER principal id.
@@ -206,6 +208,82 @@ export function issueSession(res, req, opts = {}) {
     tenant_id: pair.tenant_id,
     tenant_binding_status: pair.tenant_binding_status,
   };
+}
+
+function insertOwnerSession(req, sid, opts) {
+  const now = new Date().toISOString();
+  const pair =
+    useTenantBindingWrites()
+      ? resolveCcWriteBinding({
+          surface: "sessions",
+          context: opts.tenantContext,
+          allowLegacyUnbound:
+            opts.allowLegacyUnbound === true ||
+            (opts.tenantContext == null && opts.allowLegacyUnbound !== false),
+          failClosedIfMissing:
+            opts.tenantContext == null && opts.allowLegacyUnbound === false,
+        })
+      : defaultLegacyCcBinding("sessions");
+  if (useTenantBindingWrites()) {
+    assertWritableBindingPair(pair.tenant_id, pair.tenant_binding_status);
+    getDbInternal()
+      .prepare(
+        `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at, tenant_id, tenant_binding_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sid,
+        String(req.headers["user-agent"] || "").slice(0, 240),
+        clientIp(req),
+        now,
+        now,
+        pair.tenant_id,
+        pair.tenant_binding_status,
+      );
+  } else {
+    getDbInternal()
+      .prepare(
+        `INSERT INTO sessions (sid, user_agent, ip, created_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(sid, String(req.headers["user-agent"] || "").slice(0, 240), clientIp(req), now, now);
+  }
+  return pair;
+}
+
+/** Same owner session as the browser, returned as a bearer token for the phone app. */
+export function issueAppToken(req, opts = {}) {
+  const sid = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const exp = Date.now() + APP_SESSION_MS;
+  const token = signSession(
+    {
+      sub: "owner",
+      sid,
+      exp,
+      principalId: CANONICAL_OWNER_PRINCIPAL_ID,
+      principalType: "OWNER",
+    },
+    sessionSecret(),
+  );
+  insertOwnerSession(req, sid, opts);
+  return { token, expiresAt: new Date(exp).toISOString(), sid };
+}
+
+export function sessionFromRequest(req) {
+  const header = String(req.headers.authorization || "");
+  if (header.startsWith("Bearer ")) {
+    const payload = verifySession(header.slice(7).trim(), sessionSecret());
+    if (!payload || payload.sub !== "owner") return null;
+    const row = getDbInternal()
+      .prepare("SELECT sid, revoked_at FROM sessions WHERE sid = ?")
+      .get(payload.sid);
+    if (!row || row.revoked_at) return null;
+    getDbInternal()
+      .prepare("UPDATE sessions SET last_seen_at = ? WHERE sid = ?")
+      .run(new Date().toISOString(), payload.sid);
+    return payload;
+  }
+  return getSession(req);
 }
 
 export function clearSessionCookie(res, req) {
