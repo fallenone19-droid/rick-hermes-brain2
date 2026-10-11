@@ -16,7 +16,8 @@ Command Center pages read the reconciler. Live Operations shows the current work
 
 - Branch: `cursor/cc-pages-from-reconciler`
 - Base: `main` at `18868f50` (pull request 503)
-- This pull request is not merged. Do not reuse the roadmap-view gate.
+- Gate `dhg_6cb68b7f096b63ce` is SUPERSEDED. It is bound to `215959eb`, which does not include the phone tap fix. Do not approve that gate.
+- This pull request is not merged.
 
 ## Superseded/Stale Binds
 

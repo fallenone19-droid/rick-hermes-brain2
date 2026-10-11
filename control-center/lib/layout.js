@@ -288,17 +288,7 @@ export function layout({
     }
   </div>
   ${authed ? referenceOverlayHtml(referenceOverlay) : ""}
-  ${
-    authed
-      ? `<script>
-  (function(){
-    var t=document.getElementById('nav-toggle');
-    var s=document.getElementById('sidebar');
-    if(t&&s){t.addEventListener('click',function(){s.classList.toggle('open');document.body.classList.toggle('sidebar-open');});}
-  })();
-</script>`
-      : ""
-  }
+  ${authed ? `<script src="/nav-toggle.js" defer></script>` : ""}
 </body>
 </html>`;
 }
