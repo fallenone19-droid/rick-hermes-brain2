@@ -295,6 +295,7 @@ $archivePaths = @(
   "scripts/healthchecks-ping.mjs",
   "scripts/set-healthchecks.ps1",
   "scripts/rick-permanent-watchdog.ps1",
+  "scripts/rick-close-landed-jobs.mts",
   "scripts/set-cc-password.ps1",
   "scripts/set-cc-password.mjs",
   "scripts/RICK_INSTRUCTION_SCRIPTS.txt",

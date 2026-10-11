@@ -36,6 +36,12 @@ function Invoke-WatchdogOnce {
   if (Test-Path -LiteralPath $watch) {
     node $watch
   }
+  $close = Join-Path $scriptDir "rick-close-landed-jobs.mts"
+  if (Test-Path -LiteralPath $close) {
+    & wsl.exe -d Ubuntu -e bash -lc "cd /home/omni/rick-hermes-brain2 && npx tsx scripts/rick-close-landed-jobs.mts"
+  } else {
+    Write-Output "LANDED_JOB_CLOSE=SKIP_TOOL_MISSING"
+  }
   Write-Output "WATCHDOG_ONCE=DONE"
 }
 

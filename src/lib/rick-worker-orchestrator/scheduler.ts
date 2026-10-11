@@ -42,7 +42,7 @@ import {
   resolveCodingProviderOrder,
 } from "./provider-chain";
 import { appendWorkerRunLog } from "./run-log";
-import type { RoadmapTask, WorkerJobState } from "./types";
+import { closeJobsForLandedGates } from "./landed-job-close";
 
 export type SchedulerTickOutcome = {
   ok: boolean;
@@ -133,8 +133,9 @@ export function ensureDefaultAdapters(opts?: {
 }
 
 export async function reconcileActiveJobs(): Promise<string[]> {
+  const closed = await closeJobsForLandedGates();
   const active = await listActiveWorkerJobs();
-  const ingested: string[] = [];
+  const ingested: string[] = [...closed];
   for (const job of active) {
     const adapter = getWorkerAdapter(job.worker_adapter);
     if (!adapter) {
