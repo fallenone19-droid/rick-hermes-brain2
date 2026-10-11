@@ -6630,6 +6630,158 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.6rem 0.75rem;
+
+/* Phone: one column, no sideways scroll, large tap targets. */
+@media (max-width: 480px) {
+  html, body {
+    overflow-x: hidden !important;
+    max-width: 100% !important;
+  }
+  body.app-shell,
+  body.exact-ref-v11.cc-layout-home,
+  body.exact-ref-v11.cc-layout-inner.app-shell {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    grid-template-columns: 1fr !important;
+  }
+  body.exact-ref-v11 > .sidebar,
+  body.app-shell > .sidebar {
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    width: min(280px, 88vw) !important;
+    max-width: 88vw !important;
+    transform: translateX(-110%) !important;
+    z-index: 80 !important;
+  }
+  body.sidebar-open > .sidebar,
+  body.exact-ref-v11 > .sidebar.open,
+  body.app-shell > .sidebar.open {
+    transform: translateX(0) !important;
+  }
+  .nav-toggle {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px !important;
+    min-height: 48px !important;
+    font-size: 1.4rem !important;
+  }
+  .app-main,
+  .main,
+  .home-dense,
+  .dash-grid,
+  .dash-card,
+  .ref-main,
+  .ref-right,
+  .kpi-strip,
+  .kpi-ref,
+  .ref-bottom-row,
+  .system-hub-grid {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+  }
+  .home-exact-ref .ref-layout,
+  .home-dense .ref-layout,
+  .home-dense.home-exact-ref .ref-layout,
+  body.exact-ref-v11 .home-dense.home-exact-ref .ref-layout,
+  body.exact-ref-v11.cc-layout-home .home-dense.home-exact-ref .ref-layout,
+  .ref-bottom-row,
+  .kpi-ref,
+  .dash-grid,
+  .system-hub-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: 1fr !important;
+    height: auto !important;
+  }
+  .lab-sign,
+  .lab-header-monitor,
+  .meta-walls,
+  .topbar-profile,
+  .topbar-search,
+  .lab-footer,
+  .lab-fg-desk,
+  .lab-desk-art,
+  .lab-flask,
+  .lab-chamber,
+  .lab-frame,
+  .lab-background,
+  .lab-foreground,
+  .lab-bg-right,
+  .lab-header-art-plane,
+  .lab-header-portal-plane,
+  .lab-header-pipe-plane {
+    display: none !important;
+  }
+  .topbar,
+  .lab-header-shell,
+  body.exact-ref-v11 .lab-header-v11 {
+    height: auto !important;
+    min-height: 56px !important;
+    overflow: visible !important;
+  }
+  .main {
+    padding: 0.75rem 0.75rem 1.25rem !important;
+  }
+  .card-line,
+  .dash-card,
+  p, h1, h2, strong, td, th {
+    overflow-wrap: anywhere;
+  }
+  button,
+  .primary,
+  .nav-link,
+  .auth-shell button,
+  form[action="/kill-switch"] button,
+  form[action="/approvals/discord-gate"] button,
+  form[action="/approvals/bound"] button {
+    min-height: 48px !important;
+    font-size: 1rem !important;
+  }
+  form[action="/kill-switch"],
+  form[action="/approvals/discord-gate"],
+  form[action="/approvals/bound"],
+  .auth-shell .form {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+  }
+  form[action="/kill-switch"] button,
+  form[action="/approvals/discord-gate"] button,
+  form[action="/approvals/bound"] button,
+  .auth-shell button,
+  .auth-shell input {
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  img, svg, table, pre { max-width: 100% !important; }
+}
+@media (max-width: 900px) {
+  body .lab-foreground,
+  body .lab-fg-desk,
+  body .lab-fg-prop,
+  body .lab-footer,
+  body .lab-desk-art {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+  }
+  body .main,
+  body.exact-ref .main,
+  body.exact-ref-v11.cc-layout-inner .main,
+  body.exact-ref-v11.cc-layout-home .main {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
+  }
 }
 
 

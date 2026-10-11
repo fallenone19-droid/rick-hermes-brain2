@@ -2,22 +2,21 @@
 
 CANONICAL_HANDOFF_FILE: rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 OWNER: MICHAEL
-CURRENT_STAGE: WAITING_HUMAN
-ROADMAP_ITEM: cc-roadmap-view
-TASK_ID: rt_9e11c0b6ddf9
+CURRENT_STAGE: WAITING_SUPERVISOR
+ROADMAP_ITEM: cc-page-audit-polish
+TASK_ID: rt_774bca118e8c
 MERGE_AUTHORIZED: NO
-HUMAN ATTENTION REQUIRED: YES
+HUMAN ATTENTION REQUIRED: NO
 
 ## Current Status
 
-The Control Center Roadmap page groups the durable task ledger. Running, Waiting on you, and Next stay visible. Blocked, retry, stopped, done, and unknown states appear when those tasks exist. This run is waiting for a human merge decision.
+Command Center pages read the reconciler. Live Operations shows the current worker, the next queued job, the last land, and gates waiting on Michael. Older controller text sits under Details. Night Shift, the old team roster, and the old event stream are archived. Phone layout stays one column, and the footer art does not cover buttons. The live server must run main, not a hot-patch. This branch is not merged.
 
 ## Exact Bind
 
-- Branch: `cursor/rick-cc-roadmap-view-3cc2`
-- Base: `main`
-- HEAD: `12be1cbe8b9e7a1201e18a96b47c1af3a0135f71` (implementation). The handoff commit follows this bind and does not change the feature.
-- PR: https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/503
+- Branch: `cursor/cc-pages-from-reconciler`
+- Base: `main` at `18868f50` (pull request 503)
+- This pull request is not merged. Do not reuse the roadmap-view gate.
 
 ## Superseded/Stale Binds
 

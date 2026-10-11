@@ -28,6 +28,7 @@ import {
   SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES,
 } from "./nav.js";
 import { loadDevelopmentSnapshot } from "./dev-state.js";
+import { detailsBlock, renderLoopSummaryHtml } from "./loop-view.js";
 import { BUSINESS_OPERATIONS_GATE_STATE } from "./bog-gate-state.js";
 import {
   chatConnectionStatus,
@@ -549,12 +550,16 @@ export function activityPageHtml(opts = {}) {
   <div class="dash-grid">
     <article class="dash-card">
       <h2>Now</h2>
-      ${kvTable([
-        ["Phase", snap.controller?.phase],
-        ["Stage", snap.currentStageId],
-        ["Active PR", snap.controller?.activePr],
-        ["Branch", snap.controller?.activeBranch],
-      ])}
+      ${renderLoopSummaryHtml()}
+      ${detailsBlock(
+        "Older controller record",
+        kvTable([
+          ["Phase", snap.controller?.phase],
+          ["Stage", snap.currentStageId],
+          ["Active PR", snap.controller?.activePr],
+          ["Branch", snap.controller?.activeBranch],
+        ]),
+      )}
     </article>
     <article class="dash-card">
       <h2>Reviews / merges</h2>
@@ -961,8 +966,9 @@ export function systemHubPageHtml() {
   return `<div class="page-shell">
   <header class="page-hero">
     <h1>System</h1>
-    <p class="lede">Operational surfaces · walls intact · Technical pages preserved.</p>
+    <p class="lede">Command Center health and the current loop. Older technical pages stay linked below.</p>
   </header>
+  ${renderLoopSummaryHtml()}
   <div class="system-hub-grid">
     <article class="dash-card">
       <h2>Control Center</h2>
@@ -975,14 +981,18 @@ export function systemHubPageHtml() {
       <p class="card-actions"><a href="/runtime-sync">Runtime Sync</a></p>
     </article>
     <article class="dash-card">
-      <h2>Walls &amp; gates</h2>
-      ${kvTable([
-        ["BUSINESS_OPERATIONS_GATE", BUSINESS_OPERATIONS_GATE_STATE],
-        ["LIVE_AUTHORITY_DECISION_D", "NOT_AUTHORIZED"],
-        ["MULTI_AGENT_SYSTEM_COMPLETION", "COMPLETE"],
-        ["SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES", SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES],
-        ["NIGHT_SHIFT_MERGE", "PARKED_HUMAN"],
-      ])}
+      <h2>Safety</h2>
+      <p>Spending, publishing, and deploying stay off until you approve them.</p>
+      ${detailsBlock(
+        "Details",
+        kvTable([
+          ["BUSINESS_OPERATIONS_GATE", BUSINESS_OPERATIONS_GATE_STATE],
+          ["LIVE_AUTHORITY_DECISION_D", "NOT_AUTHORIZED"],
+          ["MULTI_AGENT_SYSTEM_COMPLETION", "COMPLETE"],
+          ["SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES", SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES],
+          ["NIGHT_SHIFT_MERGE", "PARKED_HUMAN"],
+        ]),
+      )}
     </article>
     <article class="dash-card">
       <h2>Agent system</h2>
