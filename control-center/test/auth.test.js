@@ -33,6 +33,20 @@ describe("auth", () => {
     });
   });
 
+  it("locks an address after eight wrong passwords", async () => {
+    await withTestServer(async ({ base }) => {
+      let locked = null;
+      for (let i = 0; i < 9; i += 1) {
+        locked = await httpRequest(base, "POST", "/login", {
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "password=nope-nope-nope",
+        });
+      }
+      assert.equal(locked.status, 401);
+      assert.match(locked.body, /LOCKED/);
+    });
+  });
+
   it("Identity Boundary: client role field cannot escalate to OWNER", () => {
     assert.equal(
       rejectClientRoleEscalation({ role: "owner" }).ok,

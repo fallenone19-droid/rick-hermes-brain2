@@ -26,6 +26,8 @@ import {
   rejectClientTenantForge,
   buildAuthenticatedIngressIdentity,
 } from "./lib/auth.js";
+import { phoneAccessAllowed } from "./lib/phone-access.js";
+import { readKillSwitch, writeKillSwitch } from "./lib/kill-switch.js";
 import { layout, emptyState, kvTable } from "./lib/layout.js";
 import { readRuntimeIdentity } from "./lib/runtime-identity.js";
 import { buildHealthIdentity } from "./lib/cc-code-match.js";
@@ -1524,6 +1526,11 @@ function settingsPage(req, res, flash) {
 
 const server = http.createServer(async (req, res) => {
   applySecurityHeaders(req, res);
+  const access = phoneAccessAllowed(clientIp(req));
+  if (!access.allow) {
+    send(res, 403, "Command Center is only available on this PC and on Tailscale.");
+    return;
+  }
   const url = new URL(req.url || "/", `http://${req.headers.host || "local"}`);
   const p = url.pathname;
   const method = req.method || "GET";
@@ -2160,7 +2167,8 @@ const server = http.createServer(async (req, res) => {
        <form method="post" action="/login" class="form">
          <label>Password <input type="password" name="password" required autocomplete="current-password"/></label>
          <button class="primary" type="submit">Sign in</button>
-       </form>`,
+       </form>
+       <p class="note">A session lasts 12 hours. Eight wrong passwords lock this address for 15 minutes. Off this PC, only a Tailscale address can connect.</p>`,
     );
     return;
   }
@@ -2201,6 +2209,22 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (!requireAuth(req, res)) return;
+
+  if (p === "/kill-switch" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const enabled = body.enabled === "1";
+    writeKillSwitch(enabled);
+    writeAudit({
+      actor: "michael",
+      action: enabled ? "KILL_SWITCH_ON" : "KILL_SWITCH_OFF",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    redirect(res, "/");
+    return;
+  }
 
   if (p === "/" && method === "GET") return homePage(req, res);
   if (p === "/chat" && method === "GET") return chatPage(req, res);

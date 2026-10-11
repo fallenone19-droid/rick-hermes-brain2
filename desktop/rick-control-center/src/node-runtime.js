@@ -54,7 +54,7 @@ function buildProvisionCommand(distro, windowsResourceUnixPath) {
 function buildBackendStartCommand(distro, env = {}) {
   const cc = walls.CANONICAL_CONTROL_CENTER;
   const bin = privateNodeBinary();
-  const host = walls.CONTROL_CENTER_HOST;
+  const host = "0.0.0.0";
   const port = walls.CONTROL_CENTER_PORT;
   const dataDir = env.CONTROL_CENTER_DATA_DIR || `${cc}/data`;
   const rickRoot = env.RICK_ROOT || walls.CANONICAL_WSL_RUNTIME;
