@@ -65,6 +65,7 @@ import { readHealthOps, renderHealthOpsHtml } from "./lib/health-ops-status.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
 import { renderRoadmapPageBody } from "./lib/roadmap-view.js";
+import { taskProjectChoices } from "./lib/projects-view.js";
 import { writeAudit } from "./lib/audit.js";
 import {
   listTasksForTenant,
@@ -488,7 +489,7 @@ function tasksHubPage(req, res, flash) {
     tasksHubPageHtml({
       csrf: getCsrf(req),
       flash,
-      projects: listProjectsForTenant(opts),
+      projects: taskProjectChoices(listProjectsForTenant(opts)),
       filter: u.searchParams.get("filter") || "all",
     }),
   );
@@ -667,21 +668,33 @@ function facPermanentAiTeamPage(req, res) {
         `<tr><td>${escapeHtml(a.DURABLE_AGENT_ID || a.id || "")}</td><td>${escapeHtml(a.DISPLAY_NAME || a.name || "")}</td><td>${escapeHtml(a.ROLE || a.role || "")}</td><td>${escapeHtml(a.HEALTH_STATUS || a.health || "—")}</td><td>${escapeHtml(a.DURABLE_STATE || a.state || "—")}</td></tr>`,
     )
     .join("");
+  const rosterSource =
+    fac.permanent_ai_team.source === "FILE"
+      ? "Loaded from the canonical registry file."
+      : "Canonical locked roster. The registry file is not written yet. Same specialists as Agents.";
   page(
     req,
     res,
     "Permanent AI Team",
-    `<h1>Permanent AI Team</h1>
-     <p class="lede">32 logical specialists. ORCHESTRATOR_AI advises; scheduler owns durable truth.</p>
+    `<div class="page-shell">
+     <header class="page-hero">
+       <h1>Permanent AI Team</h1>
+       <p class="lede">Logical specialists. ORCHESTRATOR_AI advises; scheduler owns durable truth.</p>
+     </header>
      ${kvTable([
        ["Count", String(fac.permanent_ai_team.count)],
+       ["Roster source", rosterSource],
        ["Orchestrator AI", orch?.DURABLE_AGENT_ID || orch?.id || "—"],
        ["Orchestrator role", orch?.ROLE || orch?.LOGICAL_ROLE || "—"],
        ["Not durable scheduler", "YES"],
      ])}
-     <table class="table"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Health</th><th>State</th></tr></thead>
-     <tbody>${rows || `<tr><td colspan="5">${emptyState("Registry unavailable.")}</td></tr>`}</tbody></table>
-     <p class="note"><a href="/multi-ai">Classic Agents view</a> remains available.</p>`,
+     <section class="dash-card">
+       <h2>Specialists</h2>
+       <table class="data"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Health</th><th>State</th></tr></thead>
+       <tbody>${rows || `<tr><td colspan="5">${emptyState("Registry unavailable.")}</td></tr>`}</tbody></table>
+     </section>
+     <p class="note"><a href="/multi-ai">Agents</a> remains available.</p>
+     </div>`,
   );
 }
 
@@ -901,7 +914,7 @@ function nightShiftPage(req, res) {
 function inboxPage(req, res, flash) {
   const opts = c5Opts(req);
   const tasks = listTasksForTenant({ ...opts, status: "inbox" });
-  const projects = listProjectsForTenant(opts);
+  const projects = taskProjectChoices(listProjectsForTenant(opts));
   page(
     req,
     res,

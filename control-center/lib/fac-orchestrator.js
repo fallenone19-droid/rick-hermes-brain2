@@ -13,6 +13,7 @@ import {
   resolveHermesHome,
   preferHermesDurableState,
 } from "./hermes-durable-state.js";
+import { readPermanentAgentRoster } from "./multi-agent.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO =
@@ -92,11 +93,8 @@ export function loadFacSnapshot() {
     controller = readJson(primary.controller, {});
   }
 
-  const registry = readJson(
-    path.join(REPO, ".hermes", "memory", "rick-multi-agent-registry.json"),
-    { agents: [] },
-  );
-  const agents = registry.agents || [];
+  const roster = readPermanentAgentRoster();
+  const agents = roster.agents || [];
   const orch =
     agents.find(
       (a) =>
@@ -248,9 +246,10 @@ export function loadFacSnapshot() {
       })(),
     },
     permanent_ai_team: {
-      count: agents.length || 32,
+      count: agents.length,
+      source: roster.source,
       orchestrator: orch,
-      agents: agents.slice(0, 32),
+      agents,
     },
     approvals: {
       waiting_ledger: waiting.tasks || [],

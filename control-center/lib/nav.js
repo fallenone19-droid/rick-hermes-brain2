@@ -85,6 +85,24 @@ export const NAV_GROUPS = /** @type {NavGroup[]} */ ([
   },
 ]);
 
+/** Business pages linked from each other. Order matches the Business nav group. */
+export const BUSINESS_SUBNAV = [
+  ["/income", "Income"],
+  ["/market", "Market"],
+  ["/reports", "Reports"],
+  ["/money-goals", "Money Goals"],
+  ["/budget", "Budget / Spending"],
+  ["/ads", "Ads"],
+  ["/opportunities", "Opportunities"],
+];
+
+export function businessSubnavHtml(activeHref, escapeHtmlFn = (s) => String(s ?? "")) {
+  return `<nav class="biz-subnav" aria-label="Business">${BUSINESS_SUBNAV.map(
+    ([href, label]) =>
+      `<a href="${href}" class="${activeHref === href ? "active" : ""}">${escapeHtmlFn(label)}</a>`,
+  ).join("")}</nav>`;
+}
+
 export const SYSTEM_ADVANCED_LINKS = [
   ["/controller", "Controller"],
   ["/roadmap", "Roadmap"],
