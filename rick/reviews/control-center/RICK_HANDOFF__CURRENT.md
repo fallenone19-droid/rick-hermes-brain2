@@ -51,7 +51,7 @@ CURRENT STAGE: CC_BAK_CLEANUP_WAITING_HUMAN
 NEXT ACTION: Review pull request 508. Do not merge until you approve it.
 ```
 
-# Previous recorded run (Android app)
+## Superseded
 
 SUPERSEDED as the top of this file. The notes below are the Android app run that was current before this bak-cleanup job. They are kept here so the phone install steps are not lost.
 
