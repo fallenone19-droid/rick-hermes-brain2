@@ -9,7 +9,8 @@ TASK_ID=rt_5834669e77e9
 BRANCH=cursor/rick-cc-bak-cleanup-7879
 IMPLEMENTATION_HEAD=0d2eb5d6
 BASE=main
-PR=PENDING
+PR=508
+PR_URL=https://cursor.com/codebase/michael-hall/rick-hermes-brain2/pull/508
 GATE_ID=PENDING
 GATE_STATUS=WAITING_HUMAN
 GATE_TYPE=PR_MERGE
@@ -29,7 +30,7 @@ Proof: `node --test control-center/test/bak-cleanup.test.js` passed 6/6. Five id
 
 # Next Exact Action
 
-Review the pull request. Merge is not authorized from this run. After it is on origin/main, run canonical sync on Windows so the trimmer is installed and the existing piles are cut down to 2.
+Review pull request 508. Merge is not authorized from this run. After it is on origin/main, run canonical sync on Windows so the trimmer is installed and the existing piles are cut down to 2.
 
 # Commands Michael Must Run
 
@@ -47,7 +48,7 @@ The Desktop folder is the destination, not the Git checkout.
 CANONICAL_HANDOFF_FILE: rick/reviews/control-center/RICK_HANDOFF__CURRENT.md
 HUMAN ATTENTION REQUIRED: YES
 CURRENT STAGE: CC_BAK_CLEANUP_WAITING_HUMAN
-NEXT ACTION: Review the bak-cleanup pull request. Do not merge until you approve it.
+NEXT ACTION: Review pull request 508. Do not merge until you approve it.
 ```
 
 # Previous recorded run (Android app)
