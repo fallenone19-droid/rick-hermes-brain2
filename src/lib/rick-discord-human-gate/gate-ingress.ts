@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { DISCORD_HUMAN_GATE_SCHEMA } from "./types";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type GateIngressResult = {
   ok: boolean;
@@ -109,7 +110,7 @@ export function ingressExactGateBytes(opts: {
   markers.SOURCE_SCHEMA = "PASS";
   markers.SOURCE_GATE_ID_MATCH = "PASS";
 
-  const repoRoot = opts.repoRoot || process.cwd();
+  const repoRoot = opts.repoRoot || rickRepoRoot();
   const dest = allowlistedDest(opts.gateId, repoRoot);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
 
@@ -191,7 +192,7 @@ export async function assertGateInAllowlistedIngress(opts: {
   gateId: string;
   repoRoot?: string;
 }): Promise<{ ok: boolean; path: string | null; reason: string }> {
-  const repoRoot = opts.repoRoot || process.cwd();
+  const repoRoot = opts.repoRoot || rickRepoRoot();
   const dest = allowlistedDest(opts.gateId, repoRoot);
   if (fs.existsSync(dest)) {
     return { ok: true, path: dest, reason: "PRESENT" };
@@ -209,7 +210,7 @@ export async function writeGateObjectToAllowlistedIngress(opts: {
   repoRoot?: string;
 }): Promise<GateIngressResult> {
   const gateId = String(opts.gate.gate_id || "");
-  const repoRoot = opts.repoRoot || process.cwd();
+  const repoRoot = opts.repoRoot || rickRepoRoot();
   const dest = allowlistedDest(gateId, repoRoot);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   await writeAtomicJson(dest, opts.gate);

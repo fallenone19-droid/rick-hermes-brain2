@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { rickRepoRoot } from "../rick-repo-root";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { normalizeSupervisorVerdict } from "@/lib/rick-development-supervisor/verdict-alias";
 import { unresolvedApprovalsChannelBinding } from "./channel-binding";
@@ -27,7 +28,7 @@ import { stablePatchId } from "./patch-id";
 import { assertNotMergeGateForRequestChanges } from "./request-changes-orchestration";
 
 const DEFAULT_DIR = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "discord-human-gates",
@@ -59,7 +60,7 @@ export function listGateStoreDirs(): string[] {
   }
   dirs.push(DEFAULT_DIR);
   dirs.push(
-    path.join(process.cwd(), ".hermes", "development", "slice-b-live-e2e-gates"),
+    path.join(rickRepoRoot(), ".hermes", "development", "slice-b-live-e2e-gates"),
   );
   return [...new Set(dirs)];
 }

@@ -8,11 +8,12 @@ import type {
   NotificationDeliveryAttempt,
   StoredNotification,
 } from "./notification-types";
+import { rickRepoRoot } from "../rick-repo-root";
 
 function memoryRoot(): string {
   return (
     process.env.RICK_ORCH_MEMORY_DIR ||
-    path.join(process.cwd(), ".hermes", "memory")
+    path.join(rickRepoRoot(), ".hermes", "memory")
   );
 }
 

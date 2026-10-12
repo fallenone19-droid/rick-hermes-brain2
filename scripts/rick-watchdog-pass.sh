@@ -65,6 +65,9 @@ else
   if [ ! -e "$RUN/node_modules" ]; then
     ln -s "$REPO/node_modules" "$RUN/node_modules"
   fi
+  # Task Scheduler starts in C:\Windows\System32. Run from the doctor tree and pin its root.
+  cd "$RUN" || { echo "DOCTOR_TREE_CD_FAILED=$RUN"; exit 1; }
+  export RICK_REPO_ROOT="$RUN"
   ERR="$(dirname "$LOCK")/rick-doctor-pass.err"
   run_step doctor 240 "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
 fi

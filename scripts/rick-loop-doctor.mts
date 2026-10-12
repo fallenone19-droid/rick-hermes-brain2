@@ -2,10 +2,11 @@
  * PC-side loop doctor. One pass. Scheduled every 5 minutes.
  * Prints plain-English lines only. Never prints keys.
  */
+import "./rick-repo-root-env.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { gatesNeedingRefresh, planDoctorPass, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
@@ -39,6 +40,7 @@ type DoctorState = {
   workerDropTold: Record<string, boolean>;
   rebaseStopped: Record<string, boolean>;
   rebaseAlerted: Record<string, boolean>;
+  landFailures: Record<string, number>;
 };
 
 function loadState(): DoctorState {
@@ -58,9 +60,10 @@ function loadState(): DoctorState {
       workerDropTold: parsed.workerDropTold || {},
       rebaseStopped: parsed.rebaseStopped || {},
       rebaseAlerted: parsed.rebaseAlerted || {},
+      landFailures: parsed.landFailures || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {} };
   }
 }
 
@@ -894,11 +897,22 @@ async function doctorPass() {
   const transport = createCursorApiTransport();
   await auditFalseCloses(transport, env);
   const rows = gates();
+  const unlanded: Array<{ key: string; reason: string }> = [];
   try {
-    for (const line of await landApprovedGates({ repoDir: repo, gates: rows as GateRow[] })) say(line);
+    const lines = await landApprovedGates({ repoDir: repo, gates: rows as GateRow[] });
+    for (const line of lines) say(line);
+    unlanded.push(...unlandedFromLandLines(lines));
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    say(`Approved gates were not landed: ${scrubText(message).slice(0, 160)}`);
+    const message = scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160);
+    say(`Approved gates were not landed: ${message}`);
+    for (const gate of approvedGatesAwaitingLand(rows as GateRow[])) {
+      unlanded.push({ key: String(gate.pr_number ?? gate.gate_id), reason: message });
+    }
+  }
+  const landTrack = trackLandFailures(state.landFailures, unlanded);
+  state.landFailures = landTrack.counts;
+  for (const alert of landTrack.alerts) {
+    await phone(env, "Rick alert", `Approved gate ${alert.key} could not land: ${alert.reason}`, "urgent");
   }
   let originMain = "";
   try {

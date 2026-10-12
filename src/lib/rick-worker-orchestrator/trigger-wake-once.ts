@@ -11,6 +11,7 @@ import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { resolveHermesHome } from "./hermes-fac-paths";
 import type { WakeReason } from "@/lib/rick-discord-human-gate/wake-inbox";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type WakeLaunchReceipt = {
   schemaVersion: 1;
@@ -64,11 +65,11 @@ function wakeOnceCandidates(): string[] {
     out.push(path.join(desktop, "scripts", "rick-controller-wake-once.ps1"));
   }
   out.push(
-    path.join(process.cwd(), "scripts", "rick-controller-wake-once.ps1"),
+    path.join(rickRepoRoot(), "scripts", "rick-controller-wake-once.ps1"),
   );
   out.push(
     path.join(
-      process.cwd(),
+      rickRepoRoot(),
       "control-center",
       "lib",
       "rick-controller-wake-once.ps1",
@@ -88,7 +89,7 @@ function receiptDir(): string {
   const home = resolveHermesHome();
   if (home) return path.join(home, "rick-controller-wake-launches");
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "controller-wake-launches",

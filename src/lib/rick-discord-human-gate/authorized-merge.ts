@@ -37,6 +37,7 @@ import {
   isTestOnlyAuthorityInjection,
   requireTestOnlyAuthoritativeMetadata,
 } from "./authority-source";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type MergeDriver = {
   /** Attempt merge. May return UNKNOWN if response lost. */
@@ -129,7 +130,7 @@ function receiptDir(): string {
     if (home) return path.join(home, "rick-merge-receipts");
   }
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "discord-human-gate-receipts",

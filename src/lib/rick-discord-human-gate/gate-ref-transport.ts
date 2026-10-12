@@ -15,6 +15,7 @@ import { isPollMergeRaceStale } from "./gate-currency";
 import { enqueuePostApproveAutoSyncSync } from "./post-approve-auto-sync";
 import { DISCORD_HUMAN_GATE_SCHEMA, type DiscordHumanGate } from "./types";
 import { ingressExactGateBytes } from "./gate-ingress";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const RICK_GATES_REF_PREFIX = "refs/rick-gates/";
 export const RICK_GATES_BUNDLE_KIND = "rick.discord_human_gate_ref_v1" as const;
@@ -187,7 +188,7 @@ export function publishGateToRickGatesRef(opts: {
   remote?: string;
   skipPush?: boolean;
 }): PublishGateRefResult {
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
   const remote = opts.remote || "origin";
   const gate = opts.gate;
   if (!gate?.gate_id) {
@@ -279,7 +280,7 @@ export function deleteRickGatesRef(opts: {
   remote?: string;
   skipPush?: boolean;
 }): DeleteGateRefResult {
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
   const remote = opts.remote || "origin";
   let ref: string;
   try {
@@ -329,7 +330,7 @@ export function listRemoteRickGateRefs(opts: {
   refs: Array<{ gateId: string; sha: string }>;
   detail?: string;
 } {
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
   const remote = opts.remote || "origin";
   const ls = git(["ls-remote", remote, `${RICK_GATES_REF_PREFIX}*`], {
     cwd: repoDir,
@@ -402,7 +403,7 @@ export function fetchVerifyAndMaterializeGateRef(opts: {
     MERGE_AUTHORITY: "NO",
     NOTIFICATION_ONLY: "YES",
   };
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
   const remote = opts.remote || "origin";
   let ref: string;
   try {
@@ -585,7 +586,7 @@ export function markGateSupersededOnDisk(opts: {
       : null);
   if (hermes) dirs.push(path.join(hermes, "rick-discord-human-gates"));
   dirs.push(
-    path.join(process.cwd(), ".hermes", "development", "discord-human-gates"),
+    path.join(rickRepoRoot(), ".hermes", "development", "discord-human-gates"),
   );
   const unique = [...new Set(dirs)];
   let wrote = 0;
@@ -657,7 +658,7 @@ export function reconcileLandedGateOnDisk(opts: {
       ? path.join(process.env.LOCALAPPDATA, "hermes")
       : null);
   if (hermes) dirs.push(path.join(hermes, "rick-discord-human-gates"));
-  dirs.push(path.join(process.cwd(), ".hermes", "development", "discord-human-gates"));
+  dirs.push(path.join(rickRepoRoot(), ".hermes", "development", "discord-human-gates"));
   let written: DiscordHumanGate | null = null;
   const now = new Date().toISOString();
   for (const dir of [...new Set(dirs)]) {
@@ -743,7 +744,7 @@ export function pollRickGatesRefs(opts: {
     (process.env.LOCALAPPDATA
       ? path.join(process.env.LOCALAPPDATA, "hermes")
       : null);
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
   const remote = opts.remote || "origin";
   const materialized: string[] = [];
   const skipped: string[] = [];

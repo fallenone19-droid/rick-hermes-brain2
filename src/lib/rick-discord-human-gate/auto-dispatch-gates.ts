@@ -27,6 +27,7 @@ import {
   saveHumanGateBatch,
   type SameKindDispatchPlan,
 } from "@/lib/rick-human-gate-policy";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const AUTO_DISPATCH_RECEIPT_SCHEMA =
   "rick_gate_auto_dispatch_receipt_v1" as const;
@@ -68,7 +69,7 @@ function receiptDir(): string {
       ? path.join(process.env.LOCALAPPDATA, "hermes")
       : null);
   if (hermes) return path.join(hermes, "rick-gate-auto-dispatch");
-  return path.join(process.cwd(), ".hermes", "development", "gate-auto-dispatch");
+  return path.join(rickRepoRoot(), ".hermes", "development", "gate-auto-dispatch");
 }
 
 export async function hasAutoDispatchReceipt(gateId: string): Promise<boolean> {
@@ -120,7 +121,7 @@ function controlCenterReportDir(): string {
       : null);
   if (hermes) return path.join(hermes, "rick-gate-auto-dispatch-reports");
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "gate-auto-dispatch-reports",
@@ -473,7 +474,7 @@ export async function selectNextGateForAutoDispatch(opts: {
   const { markGateSupersededOnDisk, deleteRickGatesRef } = await import(
     "./gate-ref-transport"
   );
-  const repoDir = opts.repoDir || process.cwd();
+  const repoDir = opts.repoDir || rickRepoRoot();
 
   const candidates = await loadAutoDispatchCandidates();
   const shaById = new Map(candidates.map((c) => [c.gate.gate_id, c.sha]));

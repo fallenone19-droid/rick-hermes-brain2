@@ -24,6 +24,7 @@ import {
   SUPERSEDED_WITHOUT_EXECUTION,
 } from "./stale-base-reconciliation";
 import type { DiscordHumanGate } from "./types";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type OfflineApprovedRecoveryResult = {
   ok: true;
@@ -43,7 +44,7 @@ export type OfflineApprovedRecoveryResult = {
 export async function enqueueOfflineApprovedRecoveries(opts?: {
   repoDir?: string;
 }): Promise<OfflineApprovedRecoveryResult> {
-  const repoDir = opts?.repoDir || process.cwd();
+  const repoDir = opts?.repoDir || rickRepoRoot();
   const approved = await listApprovedUnconsumedGates();
   const pending = await listPendingWakeEvents();
   const pendingApprovedGateIds = new Set(

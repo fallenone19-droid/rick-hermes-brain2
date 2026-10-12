@@ -10,6 +10,7 @@ import { computeDiffHash } from "./development-output";
 import { isManagedStatePath, normalizeRepoRelPath } from "./managed-state";
 import type { AutomationState } from "./automation-state";
 import type { DevelopmentOutputManifest } from "./development-output";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type SourceRunBaseline = {
   runId: string;
@@ -44,7 +45,7 @@ function gitOk(
   cwd?: string,
 ): { ok: boolean; stdout: string; stderr: string } {
   const r = spawnSync("git", args, {
-    cwd: cwd || process.cwd(),
+    cwd: cwd || rickRepoRoot(),
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
   });

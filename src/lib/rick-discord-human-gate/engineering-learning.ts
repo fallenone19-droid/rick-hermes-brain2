@@ -5,6 +5,7 @@
 import path from "node:path";
 import fs from "node:fs/promises";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type EngineeringLearningRecord = {
   schemaVersion: 1;
@@ -30,7 +31,7 @@ export type EngineeringLearningLedger = {
 };
 
 const DEFAULT_PATH = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "ENGINEERING_LEARNING.json",

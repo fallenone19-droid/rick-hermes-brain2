@@ -8,6 +8,7 @@ import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { resolveHermesHome, useHermesFacState } from "./hermes-fac-paths";
 import type { FallbackReason } from "./provider-chain";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const WORKER_RUN_LOG_SCHEMA = "worker_run_log_v1" as const;
 
@@ -52,7 +53,7 @@ function resolveRunLogDir(): string {
     const home = resolveHermesHome();
     if (home) return path.join(home, "rick-worker-run-log");
   }
-  return path.join(process.cwd(), ".hermes", "development", "worker-run-log");
+  return path.join(rickRepoRoot(), ".hermes", "development", "worker-run-log");
 }
 
 function counterPath(): string {
