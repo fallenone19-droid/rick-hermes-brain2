@@ -6,6 +6,7 @@ import "./rick-repo-root-env.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
@@ -19,6 +20,7 @@ import { cursorAttemptPlan } from "../src/lib/rick-freeze/sentinel";
 import { createRoadmapTask, loadTaskLedger, markSuperseded, refreshDependencyStates, transitionTask, markDeliverableAlreadyOnMain, placeTask, removeStaleForegroundPlaceholders, reopenFalselyClosedTask } from "../src/lib/rick-worker-orchestrator/task-state";
 import { listWorkerJobs, updateWorkerJob } from "../src/lib/rick-worker-orchestrator/worker-job-store";
 import { landApprovedGates } from "../src/lib/rick-loop-doctor/land-approved";
+import { POST_LAND_SYNC_LIMIT_MIN, postLandSyncStep, type PostLandRequest } from "../src/lib/rick-loop-doctor/post-land-sync";
 import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
@@ -204,6 +206,45 @@ function backfillLands(_rows: Array<Record<string, unknown>>): { key: string; li
   if (prev === next) return null;
   writeFileSync(lands, next);
   return { key: "lands:rebuild", line: "Rebuilt Lands.md in date order from origin/main." };
+}
+
+/**
+ * A land only queues the PC sync. Start it here, hidden and non-admin (the
+ * watchdog task runs LIMITED), so the PC installs the merge with no human step.
+ */
+async function runPostLandSync(env: Record<string, string>, state: DoctorState) {
+  const latest = path.join(hermes, "rick-post-approve-auto-sync", "LATEST_QUEUED.json");
+  let req: PostLandRequest | null = null;
+  try {
+    if (existsSync(latest)) req = JSON.parse(readFileSync(latest, "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    req = null;
+  }
+  const step = postLandSyncStep(req, new Date(), state.healSent);
+  if (step.kind === "alert") {
+    say(step.message);
+    state.healSent[step.alertKey] = true;
+    await phone(env, "Rick alert", step.message, "urgent");
+    return;
+  }
+  if (step.kind !== "start") return;
+  // This file runs from the origin/main tree, so the drain is always the current one.
+  const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "rick-post-land-drain.ps1");
+  const dest = path.join(hermes, "scripts", "rick-post-land-drain.ps1");
+  try {
+    mkdirSync(path.dirname(dest), { recursive: true });
+    copyFileSync(src, dest);
+    const args = `'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File','"${toWindowsPath(dest)}"','-LimitMinutes','${POST_LAND_SYNC_LIMIT_MIN}'`;
+    execFileSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList ${args}`],
+      { encoding: "utf8", timeout: 60_000, cwd: "/mnt/c" },
+    );
+    say(`Started the PC sync for pull request ${req?.pr_number ?? step.requestId}.`);
+  } catch (error) {
+    const message = scrubText(error instanceof Error ? error.message : String(error)).slice(0, 160);
+    say(`Could not start the PC sync: ${message}`);
+  }
 }
 
 function windowsPidAlive(pid: number): boolean {
@@ -915,6 +956,7 @@ async function doctorPass() {
   for (const alert of landTrack.alerts) {
     await phone(env, "Rick alert", `Approved gate ${alert.key} could not land: ${alert.reason}`, "urgent");
   }
+  await runPostLandSync(env, state);
   let originMain = "";
   try {
     git(["fetch", "origin", "main"]);

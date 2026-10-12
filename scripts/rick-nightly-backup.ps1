@@ -18,6 +18,9 @@
 
 .PARAMETER Once
   Run one backup now (default when not installing).
+
+.PARAMETER DryRun
+  Write the runner and run it in WSL up to the backup itself: checks paths, node and tsx.
 #>
 param(
   [string]$HermesHome = $(Join-Path $env:LOCALAPPDATA "hermes"),
@@ -26,7 +29,8 @@ param(
   [string]$Primary = "",
   [string]$Secondary = "",
   [switch]$InstallSchedule,
-  [switch]$Once
+  [switch]$Once,
+  [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
@@ -154,10 +158,29 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   if (-not $Once) { exit 0 }
 }
 
-# Run once via WSL Node when available; else fail closed with clear hint
-$primaryArg = if ($Primary) { " --primary `"$Primary`"" } else { "" }
-$secondaryArg = if ($Secondary) { " --secondary `"$Secondary`"" } else { "" }
-$hermesArg = " --hermes `"$HermesHome`""
+# Linux bash cannot open C:\ paths (exit 127 at 02:30 on 2026-10-12). Hand it /mnt/c/... paths.
+function ConvertTo-RickWslPath {
+  param([string]$Path)
+  if ($Path -match '^([A-Za-z]):[\\/](.*)$') {
+    return ("/mnt/" + $Matches[1].ToLowerInvariant() + "/" + ($Matches[2] -replace '\\', '/')).TrimEnd('/')
+  }
+  return ($Path -replace '\\', '/')
+}
+
+# The backup runs under Linux node, which has no LOCALAPPDATA or USERPROFILE.
+# Pass both copies explicitly so they land in the Windows folders.
+if (-not $Primary) { $Primary = Join-Path $env:LOCALAPPDATA "Rick\backups\nightly" }
+if (-not $Secondary) {
+  if ($env:RICK_BACKUP_SECONDARY) { $Secondary = $env:RICK_BACKUP_SECONDARY }
+  else { $Secondary = Join-Path $env:USERPROFILE "OneDrive\Desktop\RickBackups\nightly" }
+}
+$wslHermes = ConvertTo-RickWslPath $HermesHome
+$wslPrimary = ConvertTo-RickWslPath $Primary
+$wslSecondary = if ($Secondary -eq "none") { "none" } else { ConvertTo-RickWslPath $Secondary }
+$hermesArg = " --hermes `"$wslHermes`""
+$primaryArg = " --primary `"$wslPrimary`""
+$secondaryArg = " --secondary `"$wslSecondary`""
+$dryRunValue = if ($DryRun) { "1" } else { "0" }
 
 $runner = Join-Path $HermesHome "rick-nightly-backup-runner.sh"
 # Prefer wake-run worktree scripts if present under canonical repo
@@ -170,7 +193,7 @@ else
   WT="`$REPO"
 fi
 cd "`$WT"
-export HERMES_HOME="$HermesHome"
+export HERMES_HOME="$wslHermes"
 export LOCALAPPDATA="`${LOCALAPPDATA:-/mnt/c/Users/falle/AppData/Local}"
 NODE_BIN=`$(command -v node || true)
 TSX="`$WT/node_modules/.bin/tsx"
@@ -178,13 +201,21 @@ if [ -z "`$NODE_BIN" ] || [ ! -x "`$TSX" ]; then
   echo "NIGHTLY_BACKUP=FAIL detail=NODE_OR_TSX_MISSING"
   exit 2
 fi
+if [ "$dryRunValue" = "1" ]; then
+  test -d "$wslHermes" || { echo "NIGHTLY_BACKUP=FAIL detail=HERMES_HOME_MISSING path=$wslHermes"; exit 2; }
+  test -f scripts/rick-nightly-backup.ts || { echo "NIGHTLY_BACKUP=FAIL detail=BACKUP_SCRIPT_MISSING"; exit 2; }
+  echo "NIGHTLY_BACKUP_DRY_RUN=YES tree=`$WT hermes=$wslHermes primary=$wslPrimary secondary=$wslSecondary"
+  exit 0
+fi
 "`$NODE_BIN" "`$TSX" scripts/rick-nightly-backup.ts$hermesArg$primaryArg$secondaryArg
 "@
 Write-Utf8NoBomLfFile -Path $runner -Content $bash
 
 $prev = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-& wsl.exe -d $Distro -e bash $runner 2>&1 | ForEach-Object { Write-Output $_ }
+$wslRunner = ConvertTo-RickWslPath $runner
+Write-Output ("NIGHTLY_BACKUP_RUNNER=" + $wslRunner)
+& wsl.exe -d $Distro -e bash $wslRunner 2>&1 | ForEach-Object { Write-Output $_ }
 $code = $LASTEXITCODE
 $ErrorActionPreference = $prev
 if ($code -ne 0) {
