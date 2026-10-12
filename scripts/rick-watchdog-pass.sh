@@ -68,6 +68,9 @@ else
   # Task Scheduler starts in C:\Windows\System32. Run from the doctor tree and pin its root.
   cd "$RUN" || { echo "DOCTOR_TREE_CD_FAILED=$RUN"; exit 1; }
   export RICK_REPO_ROOT="$RUN"
+  # The PC has no global git identity. The loop's own rebases and commits use this one.
+  export GIT_AUTHOR_NAME="Rick Loop" GIT_AUTHOR_EMAIL="rick-loop@local"
+  export GIT_COMMITTER_NAME="Rick Loop" GIT_COMMITTER_EMAIL="rick-loop@local"
   ERR="$(dirname "$LOCK")/rick-doctor-pass.err"
   run_step doctor 240 "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
 fi

@@ -519,13 +519,7 @@ try {
   Write-Host "    activationState = INSTALLED_PENDING_VERIFICATION"
   Write-Host "    SYNC_ALONE_CAN_SET_DISCORD_CURRENT_YES = NO"
   Write-Host "    AUTO_GATEWAY_RESTART = NO"
-  # Stamp in the same step as identity. A later sync failure must not leave
-  # identity on the new commit while RICK_INSTALLED_COMMIT.txt stays on the old one.
-  $rickDirEarly = Join-Path $env:LOCALAPPDATA "Rick"
-  New-Item -ItemType Directory -Force -Path $rickDirEarly | Out-Null
-  Set-Content -LiteralPath (Join-Path $rickDirEarly "RICK_LAST_SYNC_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
-  Set-Content -LiteralPath (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
-  Write-Host "    RICK_INSTALLED_COMMIT_WITH_IDENTITY = $CanonicalCommit"
+  # RICK_INSTALLED_COMMIT.txt is written only after SYNC_RESULT=PASS (end of this script).
 } catch {
   Write-RickBlocked -Reason "DISCORD_IDENTITY_WRITE_FAILED" -Detail "$_"
 }
@@ -1819,19 +1813,26 @@ if ($LASTEXITCODE -ne 0) {
   Write-RickBlocked -Reason "MISSING_DEP" -Detail "node_modules/.bin/tsx"
 }
 
-# Stamp installed commit for wake-once (must run against this SHA / origin/main)
-try {
-  $rickDir = Join-Path $env:LOCALAPPDATA "Rick"
-  New-Item -ItemType Directory -Force -Path $rickDir | Out-Null
-  Set-Content -LiteralPath (Join-Path $rickDir "RICK_LAST_SYNC_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
-  Set-Content -LiteralPath (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
-  Write-Host "    RICK_LAST_SYNC_COMMIT = $CanonicalCommit"
-  Write-Host "    RICK_INSTALLED_COMMIT = $CanonicalCommit"
-} catch {
-  Write-RickBlocked -Reason "INSTALLED_COMMIT_STAMP_FAILED" -Detail $_.Exception.Message
+# Post-sync tests run from the staging copy. The runtime copy skips tests, so check that
+# every test exists where it runs before running it.
+function Assert-RickPostSyncTestPresent {
+  param([string]$LiteralPath)
+  if (-not (Test-Path -LiteralPath $LiteralPath)) {
+    Write-RickBlocked -Reason "POST_SYNC_TEST_MISSING" -Detail $LiteralPath
+  }
+  Write-Host ("    POST_SYNC_TEST_PRESENT = " + $LiteralPath)
 }
 
 $contractCc = Join-Path $Root "control-center"
+$contractFile = Join-Path $contractCc "test\app-api-contract.test.js"
+if (-not (Test-Path -LiteralPath $contractFile)) {
+  # A bootstrapper from before this test was in its export list: take the one test from the exact commit.
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $contractFile) | Out-Null
+  $contractFileWsl = (& wsl.exe -d $WslDistro -e wslpath -a $contractFile).Trim()
+  & wsl.exe -d $WslDistro -e bash -c "git -C '$CanonicalRepo' show '${CanonicalCommit}:control-center/test/app-api-contract.test.js' > '$contractFileWsl'"
+  if ($LASTEXITCODE -ne 0) { Remove-Item -LiteralPath $contractFile -Force -ErrorAction SilentlyContinue }
+}
+Assert-RickPostSyncTestPresent -LiteralPath $contractFile
 $contractWsl = (& wsl.exe -d $WslDistro -e wslpath -a $contractCc).Trim()
 & wsl.exe -d $WslDistro -e bash -lc "cd '$contractWsl' && node --test test/app-api-contract.test.js"
 if ($LASTEXITCODE -ne 0) {
@@ -1863,7 +1864,8 @@ $smokeBash = @'
 set -u
 REPO=/home/omni/rick-dev
 SMOKE="$REPO/scripts/rick-install-smoke.mjs"
-if [ ! -f "$SMOKE" ]; then echo "INSTALL_SMOKE=FAIL script missing"; exit 1; fi
+if [ ! -f "$SMOKE" ]; then echo "POST_SYNC_TEST_MISSING=$SMOKE"; exit 1; fi
+if [ ! -f "$REPO/scripts/rick-loop-doctor.mts" ]; then echo "POST_SYNC_TEST_MISSING=$REPO/scripts/rick-loop-doctor.mts"; exit 1; fi
 node "$SMOKE" "$REPO"
 smoke_ec=$?
 if [ "$smoke_ec" -ne 0 ]; then exit "$smoke_ec"; fi
@@ -1892,6 +1894,18 @@ if ($LASTEXITCODE -ne 0) {
   Write-RickBlocked -Reason "POST_SYNC_SMOKE_FAILED" -Detail ("exit=" + $LASTEXITCODE)
 }
 Write-Host "    POST_SYNC_SMOKE=PASS"
+
+# Every check passed. Only now stamp the installed commit (wake-once and activation read it).
+try {
+  $rickDir = Join-Path $env:LOCALAPPDATA "Rick"
+  New-Item -ItemType Directory -Force -Path $rickDir | Out-Null
+  Set-Content -LiteralPath (Join-Path $rickDir "RICK_LAST_SYNC_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Set-Content -LiteralPath (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt") -Value $CanonicalCommit -Encoding ASCII -NoNewline
+  Write-Host "    RICK_LAST_SYNC_COMMIT = $CanonicalCommit"
+  Write-Host "    RICK_INSTALLED_COMMIT = $CanonicalCommit"
+} catch {
+  Write-RickBlocked -Reason "INSTALLED_COMMIT_STAMP_FAILED" -Detail $_.Exception.Message
+}
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
 Write-Host "CANONICAL_COMMIT = $CanonicalCommit"

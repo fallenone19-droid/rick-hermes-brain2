@@ -6,9 +6,12 @@
  *   mint a successor gate that carries Michael's approval (approval_carried_from).
  * - different or conflict → mark the old gate STALE; the doctor posts ONE
  *   re-approval gate through the Supervisor.
+ * - any other git error (e.g. "empty ident name") → FAILED with the real error.
+ *   The gate stays APPROVED so the next pass retries.
  */
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { classifyRebaseFailure, loopGitEnv } from "@/lib/rick-loop-doctor/git-identity";
 import { createDurableHumanGate, markGateStale } from "./gate-store";
 import { stablePatchId } from "./patch-id";
 import { recomputeCompleteDiffSha256 } from "./remote-revalidate";
@@ -23,7 +26,7 @@ export type RebaseCarryResult =
   | { kind: "FAILED"; reason: string };
 
 function git(repoDir: string, args: string[]): { code: number; out: string } {
-  const r = spawnSync("git", args, { cwd: repoDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync("git", args, { cwd: repoDir, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: loopGitEnv() });
   return { code: r.status ?? 1, out: `${r.stdout || ""}${r.stderr || ""}`.trim() };
 }
 
@@ -56,7 +59,13 @@ export async function rebasePrBranchAndCarry(opts: {
   try {
     const rebase = git(wt, ["rebase", main]);
     if (rebase.code !== 0) {
+      const unmerged = git(wt, ["diff", "--name-only", "--diff-filter=U"]).out.split("\n").filter(Boolean);
+      const reason = classifyRebaseFailure({ unmergedPaths: unmerged, output: rebase.out });
       git(wt, ["rebase", "--abort"]);
+      if (reason !== REBASE_CONFLICT) {
+        console.log(`MERGE_QUEUE_GIT_ERROR pr=${gate.pr_number} gate=${gate.gate_id} ${reason}`);
+        return { kind: "FAILED", reason };
+      }
       await markGateStale(gate.gate_id, REBASE_CONFLICT);
       return { kind: "REGATE", reason: REBASE_CONFLICT, old_gate_id: gate.gate_id };
     }

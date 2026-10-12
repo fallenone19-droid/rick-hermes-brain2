@@ -35,6 +35,19 @@ export function publishGiveUp(failures: number): boolean {
   return failures >= 2;
 }
 
+/** Real content failures count toward the 2-try close. Everything else is on our side. */
+const CONTENT_FAILURE =
+  /REBASE_CONFLICT|PATCH_ID_CHANGED|LOOP_FREEZE|SUPERVISOR_REJECT|HANDOFF_DUPLICATE_ACTIVE_KEY|ALREADY_ON_MAIN|ALREADY_MERGED|REFUSE_PUSH_MAIN|REFUSE_FORCE_PUSH_MERGED/;
+
+/**
+ * CONTENT: the change itself cannot be gated (conflict, protected files, Supervisor reject).
+ * INFRA: permissions (EACCES), git identity, a missing tool, the network, Supervisor unavailable.
+ * The doctor never closes a pull request for an INFRA failure.
+ */
+export function publishFailureKind(message: string): "CONTENT" | "INFRA" {
+  return CONTENT_FAILURE.test(message) ? "CONTENT" : "INFRA";
+}
+
 export function roadmapItemAlreadyLanded(item: string, rows: GateRow[]): boolean {
   return rows.some((gate) => gate.status === "CONSUMED" && gate.roadmap_item === item);
 }

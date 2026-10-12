@@ -6,10 +6,11 @@ import "./rick-repo-root-env.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
+import { approvedGatesAwaitingLand, gatesNeedingRefresh, planDoctorPass, trackLandFailures, unlandedFromLandLines, prNumberFromUrl, publishFailureKind, publishGiveUp, roadmapItemAlreadyLanded, type DoctorJob, type GateRow, DOCTOR_BLOCKED_STUCK_MS, dropLandedWorkNote, explainBlockedTasks, filesAlreadyLanded, invariantHolds, loopEditAllowed, pushGuard } from "../src/lib/rick-loop-doctor/decide";
 import { buildSnapshot, doctorLogSince, scrubText, tailLines, type MirrorAgent } from "../src/lib/rick-loop-doctor/mirror";
 import { createCursorApiTransport } from "../src/lib/rick-worker-orchestrator/adapters/cursor-cloud-worker-adapter";
 import { closeJobsForLandedGates } from "../src/lib/rick-worker-orchestrator/landed-job-close";
+import { classifyRebaseFailure, LOOP_GIT_IDENTITY } from "../src/lib/rick-loop-doctor/git-identity";
 import { ingestWorkerObservation } from "../src/lib/rick-worker-orchestrator/result-ingest";
 import { ensureDefaultAdapters, tickWorkerOrchestratorScheduler } from "../src/lib/rick-worker-orchestrator/scheduler";
 import { handoffDuplicateRepairAction } from "../src/lib/rick-freeze/handoff-repair";
@@ -22,6 +23,8 @@ import { inPhoneQuietHours, publishNtfy } from "./ntfy-push.mjs";
 
 const repo = process.env.RICK_LOOP_DOCTOR_REPO || "/home/omni/rick-dev";
 const hermes = process.env.HERMES_HOME || "/mnt/c/Users/falle/AppData/Local/hermes";
+// Every git process the loop starts (merger, merge queue, rebases) gets an explicit identity.
+Object.assign(process.env, LOOP_GIT_IDENTITY);
 const logDir = path.join(hermes, "rick-loop-doctor");
 const statePath = path.join(logDir, "state.json");
 const logPath = path.join(logDir, "LOG.txt");
@@ -41,6 +44,7 @@ type DoctorState = {
   rebaseStopped: Record<string, boolean>;
   rebaseAlerted: Record<string, boolean>;
   landFailures: Record<string, number>;
+  infraAlerted: Record<string, boolean>;
 };
 
 function loadState(): DoctorState {
@@ -61,9 +65,10 @@ function loadState(): DoctorState {
       rebaseStopped: parsed.rebaseStopped || {},
       rebaseAlerted: parsed.rebaseAlerted || {},
       landFailures: parsed.landFailures || {},
+      infraAlerted: parsed.infraAlerted || {},
     };
   } catch {
-    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {} };
+    return { lastProgressAt: null, idleAlertOpen: false, retries: {}, skipAlerted: {}, healSent: {}, refreshAlerted: {}, gatePublishFailures: {}, handoffRepairAlerted: {}, blockedSince: null, blockedAlerted: false, workerDropTold: {}, rebaseStopped: {}, rebaseAlerted: {}, landFailures: {}, infraAlerted: {} };
   }
 }
 
@@ -327,15 +332,7 @@ function git(args: string[], cwd = repo): string {
   return execFileSync("git", args, {
     cwd,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: "root",
-      GIT_AUTHOR_EMAIL: "root@michaelpc.localdomain",
-      GIT_COMMITTER_NAME: "root",
-      GIT_COMMITTER_EMAIL: "root@michaelpc.localdomain",
-      GIT_AUTHOR_EMAIL: "root@michaelpc.localdomain",
-      GIT_EDITOR: "true",
-    },
+    env: { ...process.env, ...LOOP_GIT_IDENTITY, GIT_EDITOR: "true" },
   });
 }
 
@@ -391,8 +388,12 @@ function preparePr(pr: number, branch: string): { head: string; base: string } {
     try {
       try {
         git(["rebase", "origin/main"], wt);
-      } catch {
-        /* a conflict is resolved in the loop below */
+      } catch (error) {
+        // A conflict is resolved in the loop below. Any other failure is a git error, not a conflict.
+        if (!rebaseInProgress(wt)) {
+          const output = `${(error as { stderr?: string }).stderr || ""}${(error as { stdout?: string }).stdout || ""}`;
+          throw new Error(classifyRebaseFailure({ unmergedPaths: [], output: output || String(error) }));
+        }
       }
       for (let step = 0; step < 20 && rebaseInProgress(wt); step++) {
         const conflicts = git(["diff", "--name-only", "--diff-filter=U"], wt).split(/\n/).filter(Boolean);
@@ -1052,6 +1053,7 @@ async function doctorPass() {
       try {
         if (!branch) throw new Error("NO_BRANCH");
         await publishGate({ pr: action.prNumber, branch, roadmapItem: action.roadmapItem });
+        delete state.infraAlerted[String(action.prNumber)];
         if (action.kind === "publish_gate") {
           await ingestWorkerObservation({
             worker_job_id: action.jobId,
@@ -1088,7 +1090,16 @@ async function doctorPass() {
             say(`Could not close pull request ${action.prNumber}.`);
           }
         }
-        if (roadmapItemAlreadyLanded(action.roadmapItem, gates() as GateRow[])) {
+        const infra = publishFailureKind(message) === "INFRA";
+        if (infra) {
+          // Our side failed (permissions, identity, tool, network). Never close the PR for it. One alert, keep retrying.
+          const infraKey = String(action.prNumber);
+          say(`Kept pull request ${action.prNumber} open: the failure is on our side and the next pass retries.`);
+          if (!state.infraAlerted[infraKey]) {
+            state.infraAlerted[infraKey] = true;
+            await phone(env, "Rick alert", `Rick alert: could not publish the gate for pull request ${action.prNumber} (${scrubText(message).slice(0, 80)}). This is a problem on our side; the loop keeps retrying.`, "urgent");
+          }
+        } else if (roadmapItemAlreadyLanded(action.roadmapItem, gates() as GateRow[])) {
           try {
             await markSuperseded(action.taskId);
           } catch {
@@ -1161,7 +1172,7 @@ async function doctorPass() {
         }
         const quiet = /ALREADY_ON_MAIN|ALREADY_MERGED|REFUSE_PUSH_MAIN|REFUSE_FORCE_PUSH_MERGED/.test(message);
         const alertKey = `${action.prNumber}:${now.toISOString().slice(0, 10)}`;
-        if (action.kind === "refresh_gate" && !quiet && !state.refreshAlerted[alertKey]) {
+        if (action.kind === "refresh_gate" && !quiet && !infra && !state.refreshAlerted[alertKey]) {
           state.refreshAlerted[alertKey] = true;
           await phone(env, "Rick alert", `Rick alert: could not re-post the stale gate for pull request ${action.prNumber}.`, "urgent");
         }

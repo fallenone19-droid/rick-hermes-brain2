@@ -425,6 +425,31 @@ if ($ApplyUpdateActiveHours) {
   exit 2
 }
 
+# True when the at-logon task already exists and runs `wscript.exe //B <launcher.vbs>`.
+function Test-RickSurviveTaskCurrent {
+  param([string]$VbsPath)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $xmlText = (& schtasks.exe /Query /TN $TaskName /XML 2>$null) -join "`n"
+    if ($LASTEXITCODE -ne 0 -or -not $xmlText) { return $false }
+    [xml]$taskXml = $xmlText
+  } catch {
+    return $false
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+  if (-not $taskXml.Task.Triggers.LogonTrigger) { return $false }
+  if ($taskXml.Task.Settings.Enabled -eq "false") { return $false }
+  foreach ($exec in @($taskXml.Task.Actions.Exec)) {
+    if (-not $exec) { continue }
+    $command = ([string]$exec.Command).Trim().Trim('"')
+    $arguments = (([string]$exec.Arguments) -replace '"', '').Trim()
+    if ($command -ieq "wscript.exe" -and $arguments -ieq ("//B " + $VbsPath)) { return $true }
+  }
+  return $false
+}
+
 if ($InstallSchedule) {
   New-Item -ItemType Directory -Force -Path $HermesHome | Out-Null
   New-Item -ItemType Directory -Force -Path $StatusDir | Out-Null
@@ -460,17 +485,24 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
     Write-Output "BLOCKER=SCHTASKS_TR_TOO_LONG"
     exit 2
   }
-  $prev = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  try {
-    & schtasks.exe /Create /TN $TaskName /TR $tr /SC ONLOGON /DELAY 0001:00 /F /RL LIMITED 2>&1 | Out-Null
-    $createEc = $LASTEXITCODE
-    if ($createEc -ne 0) {
-      & schtasks.exe /Create /TN $TaskName /TR $tr /SC ONLOGON /F /RL LIMITED 2>&1 | Out-Null
+  if (Test-RickSurviveTaskCurrent -VbsPath $vbsPath) {
+    # schtasks /Create ONLOGON needs admin. The task already runs this launcher at logon: keep it,
+    # so a normal (non-admin) sync can pass.
+    Write-Output "SCHTASKS_CREATE_SKIPPED=TASK_ALREADY_CURRENT"
+    $createEc = 0
+  } else {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      & schtasks.exe /Create /TN $TaskName /TR $tr /SC ONLOGON /DELAY 0001:00 /F /RL LIMITED 2>&1 | Out-Null
       $createEc = $LASTEXITCODE
+      if ($createEc -ne 0) {
+        & schtasks.exe /Create /TN $TaskName /TR $tr /SC ONLOGON /F /RL LIMITED 2>&1 | Out-Null
+        $createEc = $LASTEXITCODE
+      }
+    } finally {
+      $ErrorActionPreference = $prev
     }
-  } finally {
-    $ErrorActionPreference = $prev
   }
   Write-Output ("SCHTASKS_CREATE_EXIT=" + $createEc)
   if ($createEc -ne 0) {

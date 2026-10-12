@@ -78,54 +78,14 @@ if (-not $installed) {
   Write-Output "BLOCKER=RICK_INSTALLED_COMMIT_MISSING"
   exit 2
 }
-function Get-RickOriginMainSha {
-  if ($OriginMainSha -and ($OriginMainSha.Trim().ToLowerInvariant() -match '^[0-9a-f]{40}$')) {
-    return $OriginMainSha.Trim().ToLowerInvariant()
-  }
-  $prev = $ErrorActionPreference
-  $ErrorActionPreference = "Continue"
-  try {
-    & wsl.exe -d Ubuntu -e git -C /home/omni/rick-hermes-brain2 fetch origin main 2>$null | Out-Null
-    $raw = & wsl.exe -d Ubuntu -e git -C /home/omni/rick-hermes-brain2 rev-parse origin/main 2>$null
-    if ($raw) { return (($raw | Out-String).Trim().ToLowerInvariant()) }
-  } catch { }
-  finally { $ErrorActionPreference = $prev }
-  return ""
-}
-
-function Set-RickInstalledStamp([string]$Sha) {
-  $targets = @(
-    (Join-Path $HermesHome "RICK_INSTALLED_COMMIT.txt"),
-    (Join-Path $env:LOCALAPPDATA "Rick\RICK_LAST_SYNC_COMMIT.txt")
-  )
-  foreach ($stampPath in $targets) {
-    $dir = Split-Path -Parent $stampPath
-    if (-not (Test-Path -LiteralPath $dir)) {
-      New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    }
-    Set-Content -LiteralPath $stampPath -Value $Sha -Encoding ASCII -NoNewline
-  }
-}
-
 if ($installedOnIdentity -and $installedOnIdentity -ne $installed) {
-  $originMain = Get-RickOriginMainSha
-  Write-Output ("ORIGIN_MAIN=" + $(if ($originMain) { $originMain } else { "MISSING" }))
-  if ($originMain -eq $installedOnIdentity) {
-    if ($DryRun) {
-      Write-Output "INSTALLED_COMMIT_RESTAMPED=WOULD"
-    } else {
-      Set-RickInstalledStamp $installedOnIdentity
-      Write-Output "INSTALLED_COMMIT_RESTAMPED=YES"
-    }
-    $installed = $installedOnIdentity
-    Write-Output ("RICK_INSTALLED_COMMIT=" + $installed)
-  } else {
-    Write-Output "SELF_HEAL=FAIL"
-    Write-Output ("BLOCKER=INSTALLED_COMMIT_DIVERGED file=" + $installed + " identity=" + $installedOnIdentity)
-    Set-RickHealBlocker -Why ("INSTALLED_COMMIT_DIVERGED file=" + $installed + " identity=" + $installedOnIdentity)
-    Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
-    exit 2
-  }
+  # Sync writes RICK_INSTALLED_COMMIT.txt only after SYNC_RESULT=PASS. An identity ahead of the
+  # stamp means the last sync of that commit did not pass. Never stamp it here; re-run the sync.
+  Write-Output "SELF_HEAL=FAIL"
+  Write-Output ("BLOCKER=SYNC_NOT_PASSED file=" + $installed + " identity=" + $installedOnIdentity)
+  Set-RickHealBlocker -Why ("SYNC_NOT_PASSED file=" + $installed + " identity=" + $installedOnIdentity)
+  Write-Output "HEAL_DISCORD_POST=DEFERRED_TO_PHONE_ALERT"
+  exit 2
 }
 
 $verified = ""
