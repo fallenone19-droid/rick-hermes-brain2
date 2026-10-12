@@ -62,6 +62,10 @@ export type RoadmapTask = {
   finished_at: string | null;
   last_error: string | null;
   idempotency_key: string | null;
+  /** Set on tasks the loop doctor made from Michael's roadmap inbox. */
+  added_by?: string | null;
+  added_at?: string | null;
+  inbox_id?: string | null;
 };
 
 export type WorkerJob = {

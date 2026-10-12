@@ -14,6 +14,7 @@ import {
   renderRoadmapListBody,
   roadmapMarkdown,
   syncRoadmapMd,
+  updateInboxEntries,
 } from "../lib/roadmap-list.js";
 import { withTestServer, httpRequest, login } from "./helpers.js";
 
@@ -126,6 +127,52 @@ describe("roadmap inbox", () => {
     assert.equal(syncRoadmapMd(swapped, env, new Date("2026-10-12T22:00:00Z")).written, true);
     assert.match(fs.readFileSync(env.RICK_ROADMAP_MD_PATH, "utf8"), /2026-10-12T22:00:00/);
     assert.match(roadmapMarkdown(swapped), /top-new/);
+  });
+});
+
+describe("roadmap after doctor pickup", () => {
+  it("blocked rows get a Blocked badge, not a pipeline step", () => {
+    const { rows } = buildRoadmapList(SRC);
+    const blocked = rows.find((r) => r.item === "blocked");
+    assert.equal(blocked.tone, "blocked");
+    assert.equal(blocked.stepNumber, null);
+    assert.equal(blocked.stageLabel, "Blocked");
+    const html = renderRoadmapListBody({ list: buildRoadmapList(SRC), csrf: "c" });
+    assert.match(html, /rm-badge tone-blocked/);
+  });
+
+  it("doctor updates mark entries, keep entries added meanwhile, and rejected ones are listed with a reason", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-inbox-doc-"));
+    const env = { RICK_ROADMAP_INBOX_FILE: path.join(dir, "inbox.json"), RICK_ROADMAP_MD_PATH: path.join(dir, "ROADMAP.md") };
+    const a = addInboxEntry({ title: "First" }, env, new Date("2026-10-12T20:00:00Z")).entry;
+    const b = addInboxEntry({ title: "Second" }, env, new Date("2026-10-12T20:01:00Z")).entry;
+    addInboxEntry({ title: "Third, added while the doctor works" }, env, new Date("2026-10-12T20:02:00Z"));
+    updateInboxEntries(
+      {
+        [a.id]: { status: "picked_up", picked_up_at: "2026-10-12T20:05:00Z", task_id: "rt_first" },
+        [b.id]: { status: "rejected", rejected_at: "2026-10-12T20:05:00Z", rejected_reason: "Nothing named" },
+      },
+      env,
+    );
+    const entries = readInbox(env);
+    assert.equal(entries.length, 3);
+    const list = buildRoadmapList({ ...SRC, inbox: entries });
+    assert.deepEqual(list.pending.map((e) => e.title), ["Third, added while the doctor works"]);
+    assert.deepEqual(list.rejected.map((e) => e.title), ["Second"]);
+    assert.match(roadmapMarkdown(list), /Not accepted[\s\S]*Second\*\* — Nothing named/);
+    assert.match(renderRoadmapListBody({ list, csrf: "c" }), /Nothing named/);
+  });
+
+  it("ROADMAP.md is rewritten when a picked-up task changes the order", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-inbox-md-"));
+    const env = { RICK_ROADMAP_MD_PATH: path.join(dir, "ROADMAP.md") };
+    assert.equal(syncRoadmapMd(buildRoadmapList(SRC), env, new Date("2026-10-12T20:00:00Z")).written, true);
+    const picked = buildRoadmapList({ ...SRC, tasks: [...SRC.tasks, t({ roadmap_item: "michael-new", title: "Brand new", priority: 1 })] });
+    assert.equal(syncRoadmapMd(picked, env, new Date("2026-10-12T20:05:00Z")).written, true);
+    assert.match(fs.readFileSync(env.RICK_ROADMAP_MD_PATH, "utf8"), /Brand new/);
+    // A land (item becomes DONE) also changes the list.
+    const landed = buildRoadmapList({ ...SRC, tasks: SRC.tasks.map((x) => (x.roadmap_item === "ready-first" ? { ...x, state: "DONE" } : x)) });
+    assert.equal(syncRoadmapMd(landed, env, new Date("2026-10-12T20:10:00Z")).written, true);
   });
 });
 
