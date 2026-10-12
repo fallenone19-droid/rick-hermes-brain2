@@ -4585,3 +4585,22 @@ body.exact-ref-v11 .lab-bg-right {
 
 
 
+
+/* Roadmap list */
+.rm-list { list-style: none; margin: 0; padding: 0; }
+.rm-row { display: grid; grid-template-columns: 2.2rem 2.2rem 1fr auto; gap: 0.75rem; align-items: center; padding: 0.6rem 0; border-top: 1px solid var(--line, #243); }
+.rm-row p { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+.rm-n { font-weight: 700; color: var(--muted); text-align: right; }
+.rm-badge { display: grid; place-items: center; width: 2rem; height: 2rem; border: 1px solid currentColor; border-radius: 8px; font-weight: 700; }
+.rm-badge.tone-progress { color: var(--accent, #35e08b); }
+.rm-badge.tone-waiting { color: var(--warn, #ffcb4d); }
+.rm-badge.tone-escalated { color: var(--bad, #ff5a6e); }
+.rm-stage { font-size: 0.8rem; color: var(--muted); text-align: right; }
+.rm-wait { color: var(--warn, #ffcb4d); }
+.rm-group h2 small { color: var(--muted); font-weight: 400; }
+.rm-new { border-left: 3px solid var(--accent, #35e08b); padding-left: 0.75rem; }
+.rm-done { margin-top: 1.5rem; }
+.rm-done .rm-row { grid-template-columns: 1fr; }
+.rm-form { display: grid; gap: 0.6rem; max-width: 40rem; margin-top: 0.75rem; }
+.rm-form label { display: grid; gap: 0.25rem; }
+@media (max-width: 640px) { .rm-row { grid-template-columns: 1.6rem 2rem 1fr; } .rm-stage { grid-column: 3; text-align: left; } }

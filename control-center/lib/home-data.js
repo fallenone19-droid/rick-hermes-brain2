@@ -150,13 +150,26 @@ const STATE_LABEL = {
 /** Loop pipeline stages a task moves through. Progress is the stage, not a guess. */
 export const PIPELINE = ["Queued", "Worker running", "PR opened", "Gate posted", "Approved", "Landed"];
 
-function taskStage(task, job, gate) {
+export function taskStage(task, job, gate) {
   if (task.state === "DONE") return 5;
   if (gate?.status === "APPROVED") return 4;
   if (gate?.status === "PENDING") return 3;
   if (job?.result_metadata?.pr_number || gate?.pr_number) return 2;
   if (task.state === "RUNNING") return 1;
   return 0;
+}
+
+/** Step badge fields shared by Home and Roadmap. Waiting and escalated tasks are not moving through the pipeline, so they carry no step number. */
+export function taskProgress(t, job, gate) {
+  const stage = taskStage(t, job, gate);
+  const tone = t.state === "ESCALATED" ? "escalated" : STATE_LABEL[t.state] ? "waiting" : "progress";
+  return {
+    stage,
+    tone,
+    stepNumber: tone === "progress" ? stage + 1 : null,
+    stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : STATE_LABEL[t.state] || PIPELINE[stage],
+    stagePct: tone === "progress" ? Math.round((stage / (PIPELINE.length - 1)) * 100) : 100,
+  };
 }
 
 function agentName(agentsById, id) {
@@ -408,20 +421,14 @@ export function buildHomeModel(src, now = new Date()) {
     .map((t) => {
       const job = jobById.get(t.active_worker_job_id) || null;
       const gate = gateById.get(t.gate_id) || null;
-      const stage = taskStage(t, job, gate);
-      // Waiting and escalated tasks are not moving through the pipeline, so they carry no step number.
-      const tone = t.state === "ESCALATED" ? "escalated" : STATE_LABEL[t.state] ? "waiting" : "progress";
+      const progress = taskProgress(t, job, gate);
       return {
         id: t.task_id,
         title: t.title || t.roadmap_item,
         roadmapItem: t.roadmap_item,
         agent: agentName(agentsById, t.assigned_permanent_ai_id),
         state: t.state,
-        stage,
-        tone,
-        stepNumber: tone === "progress" ? stage + 1 : null,
-        stageLabel: tone === "progress" ? `${PIPELINE[stage]} ${stage + 1}/${PIPELINE.length}` : STATE_LABEL[t.state] || PIPELINE[stage],
-        stagePct: tone === "progress" ? Math.round((stage / (PIPELINE.length - 1)) * 100) : 100,
+        ...progress,
         pr: gate?.pr_number || job?.result_metadata?.pr_number || null,
       };
     });

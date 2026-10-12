@@ -65,7 +65,7 @@ import { runHealthFix } from "./lib/health-fix.js";
 import { readHealthOps, renderHealthOpsHtml } from "./lib/health-ops-status.js";
 import { readCursorLoopStatus } from "./lib/cursor-loop-status.js";
 import { readWorkerStatus, renderWorkerStatusHtml } from "./lib/worker-status.js";
-import { renderRoadmapPageBody } from "./lib/roadmap-view.js";
+import { addInboxEntry, readRoadmapList, renderRoadmapListBody, syncRoadmapMd } from "./lib/roadmap-list.js";
 import { taskProjectChoices } from "./lib/projects-view.js";
 import { writeAudit } from "./lib/audit.js";
 import {
@@ -606,14 +606,10 @@ function facControllerPage(req, res) {
   );
 }
 
-function facRoadmapPage(req, res) {
-  page(
-    req,
-    res,
-    "Roadmap",
-    `${renderLoopSummaryHtml()}
-     ${renderRoadmapPageBody(loadFacSnapshot())}`,
-  );
+function facRoadmapPage(req, res, flash = "") {
+  const list = readRoadmapList();
+  syncRoadmapMd(list);
+  page(req, res, "Roadmap", renderRoadmapListBody({ list, csrf: getCsrf(req), flash }));
 }
 
 function facWorkersPage(req, res) {
@@ -2169,6 +2165,26 @@ const server = http.createServer(async (req, res) => {
       allowLegacyUnbound: c5AllowLegacy(req),
     });
     redirect(res, "/");
+    return;
+  }
+
+  if (p === "/roadmap/add" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = addInboxEntry({
+      title: body.title,
+      description: body.description,
+      position: body.position,
+      afterItem: body.after_item,
+    });
+    writeAudit({
+      actor: "michael",
+      action: result.ok ? "ROADMAP_INBOX_ADD" : "ROADMAP_INBOX_ADD_REFUSED",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    facRoadmapPage(req, res, result.ok ? "Added. Rick will pick it up on his next pass." : result.error);
     return;
   }
 
