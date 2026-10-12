@@ -816,6 +816,7 @@ function Sync-ControlCenterFromStaging {
     "set-healthchecks.ps1",
     "healthchecks-ping.mjs",
     "rick-permanent-watchdog.ps1",
+    "rick-watchdog-pass.sh",
     "rick-survive-reboots.ps1",
     "rick-close-landed-jobs.mts",
     "rick-reconcile-workers.mts",
