@@ -9,45 +9,35 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
 import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
+    val screenRequest = mutableStateOf("Home")
     private val askNotifications = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        screenRequest.value = intent?.getStringExtra(WatchService.EXTRA_SCREEN) ?: "Home"
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        val previous = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            try {
-                File(filesDir, "crash-report.txt").writeText(error.stackTraceToString())
-            } catch (_: Exception) {
-                /* keep the original crash */
-            }
-            previous?.uncaughtException(thread, error)
-        }
-        Thread {
-            val report = File(filesDir, "crash-report.txt")
-            if (!report.exists()) return@Thread
-            try {
-                RickApi(SessionStore(this).token()).uploadCrash(report.readText())
-                report.delete()
-            } catch (_: Exception) {
-                /* try again next launch */
-            }
-        }.start()
         ContextCompat.startForegroundService(this, Intent(this, WatchService::class.java))
         setContent { RickApp(this) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        screenRequest.value = intent.getStringExtra(WatchService.EXTRA_SCREEN) ?: "Alerts"
     }
 
     fun offerUpdate(versionCode: Int, sha256: String, path: String) {

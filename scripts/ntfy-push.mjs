@@ -1,6 +1,8 @@
 /**
- * Phone pushes for approvals and urgent problems.
- * The only action is Open. It never calls approve or deny, and it never carries a token.
+ * Plans phone alerts for approvals and urgent problems.
+ * inApp plans stay on the phone and carry no Open link.
+ * The ntfy publisher remains for the smoke. The phone watch does not call it.
+ * The only ntfy action is Open. It never calls approve or deny, and it never carries a token.
  */
 import { existsSync } from "node:fs";
 
@@ -279,6 +281,22 @@ export function detectProblems(snapshot, now, limits = NTFY_LIMITS) {
   return problems;
 }
 
+function approvalMessageId(gate, snapshot) {
+  if (snapshot.inApp === true) return `app:${gate.gate_id}`;
+  return String(gate.discord_message_id || "");
+}
+
+function approvalNotice(gate, snapshot, reminder, publishToken) {
+  const title = reminder ? "Rick still needs your approval" : "Rick needs your approval";
+  const message = approvalText(gate, reminder);
+  if (snapshot.inApp === true) {
+    return { title, message, actions: [], actionsHeader: "" };
+  }
+  const openUrl = openUrlForGate(gate, snapshot);
+  if (!openUrl) return null;
+  return buildNtfyMessage({ title, message, openUrl, publishToken });
+}
+
 export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS) {
   const next = cloneState(state);
   if (!next.queued) next.queued = {};
@@ -287,16 +305,18 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
   const zone = snapshot.timeZone || "America/New_York";
   const quiet = inPhoneQuietHours(now, zone);
   const { dateKey } = localParts(now, zone);
-  const pending = (snapshot.gates || []).filter(
-    (gate) => String(gate.status) === "PENDING" && gate.discord_message_id && gate.gate_id,
-  );
+  const pending = (snapshot.gates || []).filter((gate) => {
+    if (String(gate.status) !== "PENDING" || !gate.gate_id) return false;
+    if (snapshot.inApp === true) return true;
+    return Boolean(gate.discord_message_id);
+  });
   if (quiet) {
     for (const gate of pending) next.queued[gate.gate_id] = true;
   } else {
     const queued = pending.filter((gate) => next.queued[gate.gate_id]);
     if (queued.length && next.morningDate !== dateKey) {
       const summary = morningSummary(queued);
-      const openUrl = openUrlForGate(queued[0], snapshot);
+      const openUrl = snapshot.inApp === true ? "" : openUrlForGate(queued[0], snapshot);
       const built = buildNtfyMessage({
         title: summary.title,
         message: summary.message,
@@ -307,7 +327,7 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
       next.morningDate = dateKey;
       for (const gate of queued) {
         next.approvals[gate.gate_id] = {
-          messageId: String(gate.discord_message_id),
+          messageId: approvalMessageId(gate, snapshot),
           reminders: 0,
           lastAt: now.toISOString(),
         };
@@ -316,35 +336,27 @@ export function planNtfy(snapshot, state, now = new Date(), limits = NTFY_LIMITS
     }
     for (const gate of pending) {
       if (next.queued[gate.gate_id]) continue;
-      const openUrl = openUrlForGate(gate, snapshot);
-      if (!openUrl) continue;
+      const messageId = approvalMessageId(gate, snapshot);
+      if (!messageId) continue;
       const prev = next.approvals[gate.gate_id] || {
         messageId: "",
         reminders: 0,
         lastAt: "",
       };
       const last = new Date(prev.lastAt || 0).getTime();
-      const sameMessage = prev.messageId === String(gate.discord_message_id);
+      const sameMessage = prev.messageId === messageId;
       if (!sameMessage) {
-        const built = buildNtfyMessage({
-          title: "Rick needs your approval",
-          message: approvalText(gate, false),
-          openUrl,
-          publishToken: token,
-        });
+        const built = approvalNotice(gate, snapshot, false, token);
+        if (!built) continue;
         sends.push({ kind: "approval", key: gate.gate_id, ...built });
         next.approvals[gate.gate_id] = {
-          messageId: String(gate.discord_message_id),
+          messageId,
           reminders: 0,
           lastAt: now.toISOString(),
         };
       } else if (prev.reminders < limits.maxReminders && now.getTime() - last >= limits.reminderMs) {
-        const built = buildNtfyMessage({
-          title: "Rick still needs your approval",
-          message: approvalText(gate, true),
-          openUrl,
-          publishToken: token,
-        });
+        const built = approvalNotice(gate, snapshot, true, token);
+        if (!built) continue;
         sends.push({ kind: "reminder", key: gate.gate_id, ...built });
         next.approvals[gate.gate_id] = {
           ...prev,

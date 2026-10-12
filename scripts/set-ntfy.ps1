@@ -76,5 +76,5 @@ if ($WithToken -and -not $SelfTest) {
 
 Write-Output ("RICK_NTFY_TOPIC=" + $topic)
 Write-Output "NTFY_TOPIC_LOGGED=NAME_ONLY"
-Write-Output "iPhone: Install ntfy from the App Store. Open it, tap +, choose Subscribe to topic, paste the topic name above, leave the server as ntfy.sh, and allow notifications."
-Write-Output "Android: Install ntfy from the Play Store or F-Droid. Open it, tap +, choose Subscribe to topic, paste the topic name above, leave the server as ntfy.sh, and allow notifications."
+Write-Output "APP_ALERTS=IN_APP"
+Write-Output "The Rick app shows alerts on the phone. ntfy is not used."

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { withTestServer, httpRequest } from "./helpers.js";
-import { homePayload, updateOffer } from "../lib/app-api.js";
+import { appAlerts, homePayload, updateOffer } from "../lib/app-api.js";
+import { writeKillSwitch } from "../lib/kill-switch.js";
 
 test("app login returns a bearer token and home refuses a missing token", async () => {
     await withTestServer(async ({ base }) => {
@@ -39,6 +40,107 @@ test("home payload stays in plain sentences", () => {
   assert.match(home.worker, /Nothing is running/);
   assert.match(home.lastLand, /page audit landed/);
   assert.equal(home.invariantOk, true);
+});
+
+test("app alerts require a session and stay plain", async () => {
+  await withTestServer(async ({ base }) => {
+    const denied = await httpRequest(base, "GET", "/api/app/v1/alerts");
+    assert.equal(denied.status, 401);
+    const login = await httpRequest(base, "POST", "/api/app/v1/login", {
+      headers: { "content-type": "application/json" },
+      body: { password: "test-password-ok" },
+    });
+    const alerts = await httpRequest(base, "GET", "/api/app/v1/alerts", {
+      headers: { authorization: `Bearer ${login.json.token}` },
+    });
+    assert.equal(alerts.status, 200);
+    assert.equal(Array.isArray(alerts.json.alerts), true);
+    assert.ok(alerts.json.alerts.length >= 1);
+    for (const row of alerts.json.alerts) {
+      assert.equal(typeof row.id, "string");
+      assert.equal(typeof row.title, "string");
+      assert.equal(typeof row.body, "string");
+      assert.equal(typeof row.screen, "string");
+    }
+    assert.doesNotMatch(alerts.body, /bearer\s+\S+/i);
+    assert.doesNotMatch(alerts.body, /ntfy\.sh/i);
+  });
+});
+
+test("app alerts serve the inbox once and drop a token", () => {
+  const dir = path.join("/tmp", `rick-app-alerts-${Date.now()}`);
+  const gates = path.join(dir, "gates");
+  mkdirSync(gates, { recursive: true });
+  const inbox = path.join(dir, "inbox.json");
+  writeFileSync(
+    inbox,
+    JSON.stringify({
+      alerts: [
+        {
+          id: "approval:dhg_abc123",
+          kind: "approval",
+          title: "Rick needs your approval",
+          body: "Rick needs you to approve: pull request 508, app in app alerts",
+          screen: "Approvals",
+          at: "2026-10-12T00:00:00.000Z",
+          revision: "2026-10-12T00:00:00.000Z",
+          actionsHeader: "view, Open, https://evil.example",
+        },
+        {
+          id: "alert:secret",
+          kind: "alert",
+          title: "Rick alert",
+          body: "Authorization: Bearer super-secret-value",
+          screen: "Alerts",
+        },
+      ],
+    }),
+  );
+  const gate = {
+    status: "PENDING",
+    human_gate_channel_id: "1555002829209600060",
+    human_gate_channel_verified: true,
+    scope: "ONLY_MERGE_APPROVED_PR_AT_BOUND_HEAD",
+    created_at: "2026-10-12T00:00:00Z",
+  };
+  writeFileSync(path.join(gates, "one.json"), JSON.stringify({ ...gate, gate_id: "dhg_abc123", pr_number: 508 }));
+  writeFileSync(path.join(gates, "two.json"), JSON.stringify({ ...gate, gate_id: "dhg_def456", pr_number: 509 }));
+  const env = {
+    RICK_APP_ALERTS_FILE: inbox,
+    RICK_DISCORD_GATE_INBOX_DIR: gates,
+    RICK_KILL_SWITCH_FILE: path.join(dir, "kill.json"),
+  };
+  writeKillSwitch(true, env);
+  const alerts = appAlerts(env);
+  assert.equal(alerts[0].id, "kill");
+  assert.equal(alerts[0].screen, "Stop");
+  assert.equal(alerts.filter((row) => row.id === "approval:dhg_abc123").length, 1);
+  assert.equal(alerts.some((row) => row.id === "dhg_abc123"), false);
+  assert.equal(alerts.some((row) => row.id === "dhg_def456"), true);
+  assert.equal(alerts.some((row) => row.id === "alert:secret"), false);
+  const packed = JSON.stringify(alerts);
+  assert.equal(packed.includes("actionsHeader"), false);
+  assert.equal(packed.includes("evil.example"), false);
+  assert.doesNotMatch(packed, /Bearer|super-secret/);
+  writeFileSync(
+    inbox,
+    JSON.stringify({
+      alerts: {
+        id: "alert:one",
+        kind: "alert",
+        title: "Rick alert",
+        body: "Command Center is down.",
+        screen: "Alerts",
+        revision: "1",
+      },
+    }),
+  );
+  const single = appAlerts({
+    RICK_APP_ALERTS_FILE: inbox,
+    RICK_DISCORD_GATE_INBOX_DIR: gates,
+    RICK_KILL_SWITCH_FILE: path.join(dir, "missing-kill.json"),
+  });
+  assert.equal(single.some((row) => row.id === "alert:one"), true);
 });
 
 test("update offer only names a newer signed apk", () => {

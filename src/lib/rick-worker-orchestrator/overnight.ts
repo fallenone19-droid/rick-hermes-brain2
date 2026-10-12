@@ -33,6 +33,16 @@ export const ROADMAP_TOUCH_PATHS: Record<string, readonly string[]> = {
     "scripts/rick-ntfy-watch.mjs",
     "scripts/set-ntfy.ps1",
   ],
+  "app-in-app-alerts": [
+    "scripts/rick-app-alerts.mjs",
+    "scripts/rick-ntfy-watch.mjs",
+    "scripts/ntfy-push.mjs",
+    "scripts/rick-sentinel.ps1",
+    "scripts/set-ntfy.ps1",
+    "control-center/lib/app-api.js",
+    "control-center/lib/app-alerts.js",
+    "android/rick/app/src/main/java/com/michaelhall/rick",
+  ],
   "rick-healthchecks-deadman": [
     "scripts/healthchecks-ping.mjs",
     "scripts/set-healthchecks.ps1",

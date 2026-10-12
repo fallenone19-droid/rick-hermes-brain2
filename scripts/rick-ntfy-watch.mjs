@@ -1,10 +1,11 @@
 /**
- * One pass: push a posted approval, reminders, and urgent alerts.
- * Prints status lines only. Never prints the topic, token, or Discord bot token.
+ * One pass: record approvals, reminders, and urgent alerts in the Rick app inbox.
+ * Does not call ntfy. Prints status lines only. Never prints a topic or token.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { planNtfy, publishNtfy, buildTestPush, emptyNtfyState, resolveWorkerJobsDir } from "./ntfy-push.mjs";
+import { planNtfy, emptyNtfyState, resolveWorkerJobsDir } from "./ntfy-push.mjs";
+import { applyAppAlerts, readAppAlertInbox, writeAppAlertInbox } from "./rick-app-alerts.mjs";
 
 function hermesHome() {
   if (process.env.HERMES_HOME) return process.env.HERMES_HOME;
@@ -78,32 +79,12 @@ function loadSnapshot(home, env) {
     lastActivityAt: latestIso(activity),
     ccListening: Boolean(cc.listening),
     ccUpdatedAt: cc.updatedAt || "",
-    guildId: env.RICK_DISCORD_GUILD_ID || "",
-    phoneOrigin: env.RICK_PHONE_APP_ORIGIN || "",
-    publishToken: env.RICK_NTFY_TOKEN || "",
+    guildId: "",
+    phoneOrigin: "",
+    publishToken: "",
+    inApp: true,
     timeZone: "America/New_York",
   };
-}
-
-async function resolveGuild(home, env, snapshot) {
-  if (snapshot.guildId) return snapshot.guildId;
-  const cache = path.join(home, "rick-ntfy", "guild-id.txt");
-  if (existsSync(cache)) {
-    const cached = readFileSync(cache, "utf8").trim();
-    if (/^\d{5,22}$/.test(cached)) return cached;
-  }
-  const token = env.DISCORD_BOT_TOKEN || "";
-  if (!token) return "";
-  const res = await fetch("https://discord.com/api/v10/channels/1555002829209600060", {
-    headers: { Authorization: `Bot ${token}` },
-  });
-  if (!res.ok) return "";
-  const body = await res.json();
-  const guild = String(body.guild_id || "");
-  if (!/^\d{5,22}$/.test(guild)) return "";
-  mkdirSync(path.dirname(cache), { recursive: true });
-  writeFileSync(cache, guild, "utf8");
-  return guild;
 }
 
 function statePath(home) {
@@ -124,30 +105,36 @@ function saveState(home, state) {
   writeFileSync(file, JSON.stringify(state));
 }
 
+function queueTestAlert(home) {
+  const inbox = applyAppAlerts(readAppAlertInbox(home), [
+    {
+      kind: "alert",
+      key: "test",
+      title: "Rick test",
+      message: "Rick test: phone alerts are working. No approval is attached.",
+    },
+  ]);
+  writeAppAlertInbox(home, inbox);
+}
+
 async function main() {
   const home = hermesHome();
   const fileEnv = loadEnvFile(path.join(home, ".env"));
   const env = { ...fileEnv, ...process.env };
   if (process.argv.includes("--test-push")) {
-    const sent = await publishNtfy(buildTestPush(env.RICK_NTFY_TOKEN || ""), env);
-    console.log(sent.ok ? "NTFY_TEST=SENT" : `NTFY_TEST=FAIL reason=${sent.reason}`);
-    process.exit(sent.ok ? 0 : 1);
+    queueTestAlert(home);
+    console.log("APP_ALERT_TEST=QUEUED");
+    console.log("NTFY_PUBLISH=SKIPPED");
+    return;
   }
   const snapshot = loadSnapshot(home, env);
-  snapshot.guildId = await resolveGuild(home, env, snapshot);
-  const planned = planNtfy(snapshot, loadState(home), new Date());
-  let sent = 0;
-  for (const notice of planned.sends) {
-    const result = await publishNtfy(notice, env);
-    if (!result.ok && result.reason === "NTFY_NOT_CONFIGURED") {
-      console.log("NTFY_WATCH=SKIP_NOT_CONFIGURED");
-      return;
-    }
-    console.log(`NTFY_${notice.kind.toUpperCase()}=${result.ok ? "SENT" : "FAIL"} key=${notice.key}`);
-    if (result.ok) sent += 1;
-  }
+  const now = new Date();
+  const planned = planNtfy(snapshot, loadState(home), now);
+  const inbox = applyAppAlerts(readAppAlertInbox(home), planned.sends, now);
+  writeAppAlertInbox(home, inbox);
   saveState(home, planned.state);
-  console.log(`NTFY_WATCH=PASS sent=${sent}`);
+  console.log(`APP_ALERT_WATCH=PASS wrote=${planned.sends.length}`);
+  console.log("NTFY_PUBLISH=SKIPPED");
 }
 
 const isDirect = process.argv[1] && process.argv[1].endsWith("rick-ntfy-watch.mjs");
