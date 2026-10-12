@@ -637,7 +637,6 @@ body.app-shell .main { max-width: 1480px; }
 }
 .timeline { margin: 0; padding-left: 1.1rem; color: var(--ink); }
 .timeline li { margin: 0.35rem 0; }
-.sync-card { margin-bottom: 1rem; }
 
 /* Home mission control */
 .kpi-strip {
@@ -655,38 +654,6 @@ body.app-shell .main { max-width: 1480px; }
   color: var(--ink);
 }
 .kpi-card .n .unit { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
-.command-hero {
-  display: grid;
-  gap: 0.85rem;
-  margin-bottom: 1.1rem;
-  padding: 1.2rem 1.3rem;
-  border-radius: 14px;
-  border: 1px solid var(--line-strong);
-  background:
-    radial-gradient(700px 220px at 8% 0%, rgba(57, 255, 136, 0.12), transparent 55%),
-    radial-gradient(600px 200px at 90% 20%, rgba(32, 232, 242, 0.10), transparent 50%),
-    linear-gradient(135deg, rgba(13, 27, 39, 0.95), rgba(16, 34, 48, 0.92));
-  box-shadow: 0 0 32px var(--glow-cyan);
-}
-.command-hero h1 { margin: 0; }
-.command-hero .lede { margin: 0.15rem 0 0.45rem; }
-.command-hero form {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.55rem;
-}
-.command-hero input[type="text"] {
-  padding: 0.85rem 1rem;
-  border-radius: 12px;
-  font-size: 1.02rem;
-  border-color: var(--line-strong);
-}
-.command-hero button.primary {
-  padding: 0 1.25rem;
-  border-radius: 12px;
-  white-space: nowrap;
-  letter-spacing: 0.04em;
-}
 .quick-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
 .quick-actions a, .quick-actions .btn {
   font-size: 0.78rem;
@@ -731,31 +698,6 @@ body.app-shell .main { max-width: 1480px; }
   filter: drop-shadow(0 0 14px var(--glow-ok));
 }
 .rick-orch h2 { letter-spacing: 0.12em; }
-.workflow-donut {
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  margin: 0.5rem auto;
-  display: grid;
-  place-items: center;
-  background: conic-gradient(var(--cyan) 0deg, var(--panel-3) 0deg);
-  box-shadow: inset 0 0 0 18px var(--panel), 0 0 20px var(--glow-cyan);
-}
-.workflow-donut span {
-  font-size: 0.72rem;
-  color: var(--muted);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.activity-row {
-  display: grid;
-  grid-template-columns: 64px 1fr;
-  gap: 0.55rem;
-  padding: 0.45rem 0;
-  border-bottom: 1px solid rgba(44, 232, 242, 0.08);
-  font-size: 0.88rem;
-}
-.activity-row time { color: var(--muted); font-family: ui-monospace, monospace; font-size: 0.75rem; }
 
 /* Chat flagship */
 .chat-flagship {
@@ -1092,7 +1034,6 @@ a:focus,
   .nav-toggle { display: inline-block; }
   body.sidebar-open { overflow: hidden; }
   .dash-grid { grid-template-columns: 1fr; }
-  .command-hero form { grid-template-columns: 1fr; }
   .topbar-search { display: none; }
   .meta-walls { display: none; }
 }
@@ -1332,29 +1273,6 @@ body.exact-ref .panel {
 }
 
 /* Home exact composition ~60/30 */
-.home-exact-ref .ref-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.95fr) minmax(280px, 0.95fr);
-  gap: 0.75rem;
-  align-items: start;
-}
-.ref-main, .ref-right { display: grid; gap: 0.75rem; min-width: 0; }
-.kpi-ref {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-.kpi-ref .kpi-card { position: relative; padding: 0.75rem 0.7rem 0.55rem; overflow: hidden; }
-.kpi-ico {
-  position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  color: var(--cyan);
-  opacity: 0.7;
-  font-size: 0.95rem;
-  text-shadow: 0 0 8px var(--glow-cyan);
-}
-.kpi-ref .n { font-size: 1.55rem; }
-.kpi-ref .n-sm { font-size: 0.95rem; line-height: 1.2; }
 .spark {
   height: 22px;
   margin-top: 0.35rem;
@@ -1362,161 +1280,12 @@ body.exact-ref .panel {
   background: linear-gradient(90deg, transparent, rgba(33,235,255,0.25), transparent);
   opacity: 0.45;
 }
-.spark.flat {
-  background: repeating-linear-gradient(
-    90deg,
-    rgba(33,235,255,0.15) 0 2px,
-    transparent 2px 8px
-  );
-  height: 14px;
-}
-.health-ring {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 3px solid rgba(33,235,255,0.2);
-  border-top-color: var(--cyan);
-  margin-top: 0.35rem;
-}
-.health-ring.ok { border-top-color: var(--portal); box-shadow: 0 0 10px var(--glow-ok); }
-.health-ring.bad { border-top-color: var(--danger); }
-.health-ring.warn { border-top-color: var(--warn); }
-
-.orch-panel { padding: 0.95rem 1rem 1.1rem; }
-.orch-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  margin-bottom: 0.55rem;
-}
-.orch-panel h2 {
-  font-size: 0.9rem;
-  letter-spacing: 0.16em;
-  color: var(--ink);
-  text-transform: uppercase;
-}
-.orch-sub { margin: 0.15rem 0 0; font-size: 0.78rem; }
-.orch-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-.orch-rail { position: relative; padding-top: 0.25rem; }
-.orch-line {
-  display: block;
-  width: 100%;
-  height: 18px;
-  margin: 0 auto 0.15rem;
-  opacity: 0.9;
-  filter: drop-shadow(0 0 8px var(--glow-ok));
-}
-.orch-cards {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.55rem;
-}
-.orch-card {
-  display: grid;
-  gap: 0.28rem;
-  justify-items: center;
-  text-align: center;
-  text-decoration: none;
-  color: var(--ink);
-  padding: 0.65rem 0.45rem 0.7rem;
-  border-radius: 12px;
-  border: 1px solid var(--border-cyan);
-  background:
-    radial-gradient(120px 80px at 50% 20%, rgba(33,235,255,0.12), transparent 70%),
-    rgba(2,8,13,0.55);
-  box-shadow: 0 0 16px rgba(33,235,255,0.1);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-}
-.orch-card:hover {
-  border-color: var(--border-green);
-  box-shadow: 0 0 22px var(--glow-ok);
-  transform: translateY(-2px);
-}
-.orch-card.active-agent { animation: agentGlow 2.8s ease-in-out infinite; }
-.orch-art {
-  width: 110px;
-  height: 110px;
-  display: grid;
-  place-items: center;
-  filter: drop-shadow(0 0 14px var(--glow-cyan));
-}
-.agent-art, .orch-bot, .card-bot, .rick-art {
+.agent-art, .card-bot, .rick-art {
   object-fit: contain;
   max-width: 100%;
   height: auto;
   border-radius: 12px;
 }
-.orch-card .name {
-  font-size: 0.85rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.orch-card .role { font-size: 0.68rem; color: var(--muted); }
-.orch-meta { font-size: 0.62rem; color: var(--muted); letter-spacing: 0.02em; }
-
-.ref-bottom-row {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  gap: 0.75rem;
-}
-.task-row-ref {
-  display: grid;
-  grid-template-columns: 28px 1fr auto;
-  gap: 0.55rem;
-  align-items: center;
-  padding: 0.55rem 0;
-  border-bottom: 1px solid rgba(33,235,255,0.08);
-}
-.task-ico {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  color: var(--cyan);
-  background: rgba(33,235,255,0.06);
-}
-.task-main a {
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 650;
-  font-size: 0.88rem;
-}
-.task-main a:hover { color: var(--cyan); }
-.task-sub { display: block; font-size: 0.68rem; color: var(--muted); margin-top: 0.1rem; }
-.task-status { min-width: 110px; text-align: right; }
-.task-bar {
-  margin-top: 0.35rem;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(33,235,255,0.12);
-  overflow: hidden;
-}
-.task-bar span {
-  display: block;
-  height: 100%;
-  width: 0;
-  background: linear-gradient(90deg, var(--cyan), var(--portal));
-  box-shadow: 0 0 10px var(--glow-cyan);
-}
-.task-bar.empty-bar span {
-  width: 100%;
-  opacity: 0.18;
-  background: repeating-linear-gradient(90deg, var(--cyan) 0 4px, transparent 4px 10px);
-}
-.ref-activity .activity-agent {
-  display: inline-block;
-  color: var(--cyan);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  font-size: 0.72rem;
-  margin-right: 0.35rem;
-}
-.activity-body { display: grid; gap: 0.1rem; }
 
 .rick-orch-ref {
   text-align: center;
@@ -1543,13 +1312,6 @@ body.exact-ref .panel {
   border: 1px solid var(--border-green);
   box-shadow: 0 0 28px var(--glow-ok);
 }
-.cap-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  justify-content: center;
-  margin: 0.55rem 0;
-}
 .cap {
   font-size: 0.65rem;
   letter-spacing: 0.04em;
@@ -1558,72 +1320,6 @@ body.exact-ref .panel {
   border: 1px solid var(--border-cyan);
   color: var(--cyan);
   background: rgba(33,235,255,0.06);
-}
-.workflow-legend {
-  list-style: none;
-  margin: 0.55rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.28rem;
-  font-size: 0.82rem;
-}
-.workflow-legend i {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 0.4rem;
-}
-.workflow-legend .c-run { background: var(--cyan); box-shadow: 0 0 6px var(--cyan); }
-.workflow-legend .c-wait { background: var(--blue); }
-.workflow-legend .c-done { background: var(--portal); box-shadow: 0 0 6px var(--portal); }
-.workflow-legend .c-fail { background: var(--danger); }
-.workflow-donut span {
-  display: grid;
-  text-align: center;
-  font-size: 1.1rem;
-  font-weight: 800;
-  color: var(--ink);
-  line-height: 1.1;
-}
-.workflow-donut small {
-  font-size: 0.58rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  font-weight: 600;
-}
-.qa-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem;
-}
-.qa-btn {
-  display: grid;
-  place-items: center;
-  text-align: center;
-  padding: 0.7rem 0.45rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-cyan);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: rgba(2,8,13,0.55);
-  box-shadow: 0 0 12px rgba(33,235,255,0.08);
-}
-.qa-btn:hover { border-color: var(--border-green); color: var(--portal); }
-.qa-btn.primary {
-  border-color: var(--border-green);
-  background: linear-gradient(135deg, rgba(66,255,134,0.25), rgba(33,235,255,0.15));
-  color: var(--portal);
-  box-shadow: 0 0 18px var(--glow-ok);
-}
-.command-hero-compact {
-  margin-top: 0.85rem;
-  padding: 0.85rem 1rem;
 }
 .agent-card-art .card-bot {
   width: 72px;
@@ -1638,24 +1334,15 @@ body.exact-ref .panel {
     radial-gradient(180px 100px at 20% 0%, rgba(33,235,255,0.12), transparent 60%),
     linear-gradient(165deg, rgba(5,24,34,0.96), rgba(9,34,46,0.94));
 }
-
-@media (max-width: 1400px) {
-  .orch-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .kpi-ref { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (max-width: 1100px) {
-  .home-exact-ref .ref-layout,
-  .ref-bottom-row { grid-template-columns: 1fr; }
   .lab-header-art, .lab-desk-art, .lab-flask, .lab-capsule { display: none; }
   .lab-sign { display: none; }
 }
 @media (max-width: 900px) {
-  .orch-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar-profile, .topbar-lab-select { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .orch-card.active-agent, .portal-ring, .badge.live { animation: none !important; }
-  .orch-card:hover { transform: none; }
+  .portal-ring, .badge.live { animation: none !important; }
 }
 @media (max-height: 820px) {
   .lab-desk-art, .lab-flask, .lab-capsule { opacity: 0.28; height: 90px; }
@@ -1791,57 +1478,6 @@ body.exact-ref .nav-link.active {
 body.exact-ref .main {
   padding: 0.55rem 0.75rem 6.5rem !important;
 }
-.home-dense .ref-layout {
-  grid-template-columns: minmax(0, 1.9fr) minmax(300px, 0.95fr) !important;
-  gap: 0.55rem !important;
-}
-.home-dense .ref-main, .home-dense .ref-right { gap: 0.5rem !important; }
-.kpi-instrument {
-  padding: 0.55rem 0.55rem 0.4rem !important;
-  border-color: var(--border-cyan) !important;
-  box-shadow:
-    0 0 0 1px rgba(33,235,255,0.12) inset,
-    0 0 18px rgba(33,235,255,0.14),
-    0 8px 20px rgba(0,0,0,0.35) !important;
-  background:
-    radial-gradient(140px 60px at 80% 0%, rgba(33,235,255,0.16), transparent 65%),
-    linear-gradient(165deg, rgba(5,24,34,0.98), rgba(9,34,46,0.95)) !important;
-}
-.kpi-instrument .n { font-size: 1.45rem !important; text-shadow: 0 0 12px rgba(33,235,255,0.35); }
-.kpi-instrument .kpi-ico { font-size: 1.1rem !important; opacity: 0.9 !important; }
-.kpi-strip-glow {
-  position: absolute;
-  left: 0; right: 0; bottom: 0;
-  height: 3px;
-  background: linear-gradient(90deg, transparent, var(--cyan), var(--portal), transparent);
-  opacity: 0.75;
-}
-.orch-panel { padding: 0.65rem 0.75rem 0.85rem !important; }
-.orch-panel h2 { font-size: 0.95rem !important; letter-spacing: 0.18em !important; }
-.orch-beam {
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  top: 42%;
-  z-index: 0;
-  height: 36px;
-  pointer-events: none;
-}
-.orch-rail { position: relative; padding-top: 0.15rem; min-height: 220px; }
-.orch-cards {
-  position: relative;
-  z-index: 1;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 0.4rem !important;
-}
-.orch-card {
-  padding: 0.35rem 0.3rem 0.55rem !important;
-  background:
-    radial-gradient(100px 90px at 50% 28%, rgba(33,235,255,0.18), transparent 70%),
-    rgba(2,8,13,0.72) !important;
-  border-color: var(--border-cyan) !important;
-  box-shadow: 0 0 20px rgba(33,235,255,0.16) !important;
-}
 .orch-node {
   display: block;
   width: 10px;
@@ -1851,24 +1487,9 @@ body.exact-ref .main {
   background: var(--portal);
   box-shadow: 0 0 12px var(--portal);
 }
-.orch-art {
-  width: 148px !important;
-  height: 148px !important;
-  filter: drop-shadow(0 0 18px var(--glow-cyan)) !important;
-}
-.orch-bot {
-  width: 148px !important;
-  height: 148px !important;
-  object-fit: contain !important;
-  background: transparent !important;
-}
-.orch-card .name { font-size: 0.78rem !important; }
-.orch-card .role { font-size: 0.62rem !important; }
-.orch-task { font-size: 0.58rem; color: var(--muted); }
 .rick-orch-ref {
   padding: 0.55rem 0.65rem 0.7rem !important;
 }
-.rick-hero { position: relative; margin: 0.15rem auto; }
 .rick-portrait {
   width: 100% !important;
   max-width: 240px;
@@ -1895,85 +1516,6 @@ body.exact-ref .main {
   padding: 0.2rem 0.35rem;
   border-radius: 4px;
 }
-.compact-card { padding: 0.55rem 0.65rem !important; }
-.perf-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.35rem;
-}
-.perf-grid div {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.35rem;
-  font-size: 0.78rem;
-  padding: 0.28rem 0.35rem;
-  border-radius: 8px;
-  border: 1px solid rgba(33,235,255,0.12);
-  background: rgba(2,8,13,0.35);
-}
-.perf-grid span { color: var(--muted); }
-.workflow-instrument {
-  display: grid;
-  grid-template-columns: 110px 1fr;
-  gap: 0.55rem;
-  align-items: center;
-}
-.workflow-donut {
-  width: 110px !important;
-  height: 110px !important;
-  margin: 0 !important;
-}
-.workflow-donut.empty { opacity: 0.85; }
-.qa-2x2 { grid-template-columns: 1fr 1fr !important; gap: 0.35rem !important; }
-.qa-btn { padding: 0.65rem 0.35rem !important; font-size: 0.68rem !important; }
-.ref-bottom-row { gap: 0.5rem !important; }
-.tasks-panel, .activity-panel { min-height: 160px; }
-.empty-sci {
-  display: grid;
-  place-items: center;
-  text-align: center;
-  gap: 0.35rem;
-  padding: 1.1rem 0.75rem;
-  min-height: 120px;
-  background:
-    radial-gradient(180px 80px at 50% 40%, rgba(33,235,255,0.08), transparent 70%);
-}
-.empty-title {
-  margin: 0;
-  font-size: 0.95rem;
-  letter-spacing: 0.12em;
-  font-weight: 800;
-  color: var(--cyan);
-  text-shadow: 0 0 12px var(--glow-cyan);
-}
-.activity-row.ref-activity {
-  grid-template-columns: 42px 8px 28px 1fr !important;
-  align-items: center;
-  gap: 0.35rem !important;
-  padding: 0.35rem 0 !important;
-}
-.activity-rail {
-  width: 2px;
-  align-self: stretch;
-  background: linear-gradient(180deg, var(--portal), transparent);
-  justify-self: center;
-}
-.activity-bot {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  object-fit: contain;
-  border: 1px solid var(--line);
-  background: rgba(2,8,13,0.5);
-}
-.activity-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--cyan);
-  box-shadow: 0 0 8px var(--cyan);
-  justify-self: center;
-}
 .mission-lab-prop {
   margin-top: 0.45rem;
   height: 54px;
@@ -1984,25 +1526,9 @@ body.exact-ref .main {
     url("/art/lab/flask-left.png") right center / contain no-repeat;
   opacity: 0.85;
 }
-.home-more {
-  margin-top: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 0.35rem 0.75rem 0.75rem;
-  background: rgba(5,24,34,0.7);
-}
-.home-more > summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 0.45rem 0;
-}
 .topbar-rick-thumb { width: 44px !important; height: 44px !important; }
 @media (max-width: 1100px) {
   .lab-chamber, .lab-edge-glow { display: none; }
-  .orch-art, .orch-bot { width: 100px !important; height: 100px !important; }
 }
 @media (max-height: 900px) {
   .lab-desk-art { height: 70px !important; opacity: 0.55 !important; }
@@ -2032,10 +1558,6 @@ body.exact-ref .nav-group { max-height: none; }
 /* hide duplicate brand in sidebar when lab header shows brand — keep compact */
 body.exact-ref .sidebar-brand .brand { font-size: 1.05rem; }
 body.exact-ref .sidebar-brand { padding-bottom: 0.45rem !important; }
-.home-dense .qa-grid.qa-2x2 a { min-height: 42px; }
-.home-dense .rick-orch-ref .card-line { margin: 0.15rem 0 !important; font-size: 0.8rem; }
-.home-dense .cap-pills { margin: 0.35rem 0 !important; }
-.home-dense .orch-sub { font-size: 0.7rem !important; }
 
 /* ===== Exact-reference V4 — composition lock ===== */
 body.exact-ref {
@@ -2044,14 +1566,6 @@ body.exact-ref {
 body.exact-ref .main {
   padding: 0.45rem 0.65rem 5.5rem !important;
   max-width: none !important;
-}
-.home-dense.home-exact-ref .ref-layout {
-  grid-template-columns: minmax(0, 1fr) 400px !important;
-  gap: 10px !important;
-}
-.home-dense .ref-main,
-.home-dense .ref-right {
-  gap: 10px !important;
 }
 
 /* Tall lab header 75–95px */
@@ -2133,143 +1647,10 @@ body.exact-ref .main {
 }
 
 /* Compact KPI */
-.home-dense .kpi-ref {
-  gap: 8px !important;
-  margin: 0 0 8px !important;
-}
-.home-dense .kpi-instrument {
-  padding: 0.4rem 0.45rem 0.3rem !important;
-  min-height: 0 !important;
-}
-.home-dense .kpi-instrument .n {
-  font-size: 1.25rem !important;
-  margin: 0 !important;
-  line-height: 1.1;
-}
-.home-dense .kpi-instrument .label {
-  margin: 0 0 0.15rem !important;
-  font-size: 0.58rem !important;
-}
-.home-dense .kpi-instrument .note {
-  margin: 0.1rem 0 0 !important;
-  font-size: 0.68rem !important;
-}
-.home-dense .kpi-instrument .spark {
-  height: 10px !important;
-  margin-top: 0.2rem !important;
-}
-.home-dense .kpi-ico {
-  font-size: 0.95rem !important;
-  top: 0.35rem !important;
-  right: 0.4rem !important;
-}
 
 /* Orchestration machine */
-.orch-panel {
-  padding: 0.45rem 0.55rem 0.55rem !important;
-  overflow: hidden;
-}
-.orch-machine {
-  position: relative;
-  border-radius: 12px;
-  padding: 0.25rem 0.25rem 0.35rem;
-  background:
-    radial-gradient(600px 120px at 50% 55%, rgba(66,255,134,0.12), transparent 70%),
-    linear-gradient(180deg, rgba(2,8,13,0.2), rgba(5,24,34,0.75));
-  border: 1px solid rgba(66,255,134,0.22);
-  box-shadow: inset 0 0 40px rgba(33,235,255,0.06);
-}
-.orch-floor {
-  position: absolute;
-  left: 3%;
-  right: 3%;
-  bottom: 8%;
-  height: 28%;
-  border-radius: 40% / 50%;
-  background: radial-gradient(ellipse at center, rgba(33,235,255,0.18), transparent 70%);
-  filter: blur(2px);
-  z-index: 0;
-  pointer-events: none;
-}
-.orch-rail { min-height: 250px !important; }
-.orch-beam {
-  top: 48% !important;
-  height: 40px !important;
-  z-index: 0 !important;
-}
-.orch-cards { gap: 6px !important; }
-.orch-card {
-  background: transparent !important;
-  border: 1px solid transparent !important;
-  box-shadow: none !important;
-  padding: 0.15rem 0.15rem 0.35rem !important;
-}
-.orch-card:hover,
-.orch-card.active-agent {
-  border-color: var(--border-green) !important;
-  background: rgba(2,8,13,0.45) !important;
-  box-shadow: 0 0 22px rgba(66,255,134,0.25) !important;
-}
-.orch-art {
-  width: 180px !important;
-  height: 180px !important;
-  filter: drop-shadow(0 0 22px var(--glow-cyan)) drop-shadow(0 10px 16px rgba(0,0,0,0.55)) !important;
-}
-.orch-bot {
-  width: 180px !important;
-  height: 180px !important;
-}
-.orch-card .name { font-size: 0.72rem !important; margin-top: 0.1rem; }
-.orch-card .role { font-size: 0.58rem !important; }
-.orch-meta { font-size: 0.55rem !important; color: var(--muted); }
-.orch-head { margin-bottom: 0.25rem !important; }
-.orch-panel h2 { margin: 0 !important; font-size: 0.82rem !important; }
 
 /* Right column density */
-.home-dense .ref-right {
-  width: 100%;
-}
-.home-dense .rick-orch-ref {
-  padding: 0.4rem 0.5rem 0.5rem !important;
-}
-.home-dense .rick-portrait {
-  max-width: 100% !important;
-}
-.home-dense .rick-portrait img,
-.home-dense .rick-orch-ref .rick-art {
-  max-height: 250px !important;
-  width: 100% !important;
-  box-shadow: 0 0 42px var(--glow-ok), 0 0 0 2px rgba(66,255,134,0.35) !important;
-}
-.home-dense .compact-card {
-  padding: 0.4rem 0.5rem !important;
-}
-.home-dense .workflow-instrument {
-  grid-template-columns: 92px 1fr !important;
-  gap: 0.4rem !important;
-}
-.home-dense .workflow-donut {
-  width: 92px !important;
-  height: 92px !important;
-}
-.home-dense .qa-btn {
-  padding: 0.55rem 0.3rem !important;
-  min-height: 38px;
-}
-.home-dense .ref-bottom-row {
-  grid-template-columns: 1.1fr 0.9fr !important;
-  gap: 10px !important;
-}
-.home-dense .tasks-panel,
-.home-dense .activity-panel {
-  min-height: 130px !important;
-  padding: 0.45rem 0.55rem !important;
-}
-.home-dense .empty-sci {
-  min-height: 100px !important;
-  padding: 0.75rem 0.5rem !important;
-}
-.home-more { margin-top: 0.55rem !important; }
 
 /* Sidebar tighter */
 body.exact-ref .sidebar {
@@ -2292,12 +1673,6 @@ body.exact-ref .sidebar-brand {
   .lab-desk-art { height: 58px !important; }
   .lab-sticky { display: none; }
 }
-@media (max-width: 1400px) {
-  .orch-art, .orch-bot { width: 140px !important; height: 140px !important; }
-  .home-dense.home-exact-ref .ref-layout {
-    grid-template-columns: minmax(0, 1fr) 340px !important;
-  }
-}
 
 /* V4b — foreground lab above main, clear desk band */
 body.exact-ref .main { padding-bottom: 6.25rem !important; }
@@ -2314,8 +1689,6 @@ body.exact-ref .main { padding-bottom: 6.25rem !important; }
   opacity: 0.95 !important;
 }
 /* make orch beam more visible through cards */
-.orch-beam { opacity: 1 !important; filter: drop-shadow(0 0 10px rgba(66,255,134,0.8)); }
-.orch-card { background: rgba(2,8,13,0.25) !important; }
 
 /* ===== Exact-reference V5 — owner art assets + silhouette lock ===== */
 body.exact-ref-v5 {
@@ -2327,24 +1700,19 @@ body.exact-ref-v5 {
   font-family: Inter, system-ui, sans-serif;
 }
 body.exact-ref-v5 .lab-header-brand,
-body.exact-ref-v5 .orch-panel h2,
 body.exact-ref-v5 .rick-orch-ref h2,
-body.exact-ref-v5 .kpi-instrument .label,
 body.exact-ref-v5 .mission-status-title {
   font-family: Orbitron, Inter, sans-serif;
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
 body.exact-ref-v5 .lab-header-sub,
-body.exact-ref-v5 .orch-meta,
-body.exact-ref-v5 .card-line span,
-body.exact-ref-v5 .perf-grid span {
+body.exact-ref-v5 .card-line span {
   font-family: "Share Tech Mono", ui-monospace, monospace;
   letter-spacing: 0.04em;
   color: #7eb6d6;
 }
 body.exact-ref-v5 .lab-header-brand,
-body.exact-ref-v5 .orch-panel h2,
 body.exact-ref-v5 .rick-orch-ref h2 {
   color: #21ebff;
   text-shadow: 0 0 14px rgba(33,235,255,0.55), 0 0 2px rgba(33,235,255,0.8);
@@ -2356,10 +1724,6 @@ body.exact-ref-v5 .sidebar {
 }
 body.exact-ref-v5 .main {
   padding: 0.4rem 0.7rem calc(var(--desk-h) + 1.25rem) !important;
-}
-.home-dense.home-exact-ref .ref-layout {
-  grid-template-columns: minmax(0, 1fr) 400px !important;
-  gap: 12px !important;
 }
 
 /* Header art underlay */
@@ -2501,135 +1865,22 @@ body.exact-ref-v5 .lab-sticky-right {
 body.exact-ref-v5 .lab-flask { display: none !important; }
 
 /* Orchestration machine — one shared frame, large bots */
-body.exact-ref-v5 .orch-panel {
-  min-height: 330px;
-  background:
-    radial-gradient(700px 160px at 50% 60%, rgba(66,255,134,0.14), transparent 70%),
-    linear-gradient(165deg, rgba(5,24,34,0.92), rgba(2,8,13,0.96)) !important;
-  border: 1px solid rgba(33,235,255,0.35) !important;
-  box-shadow:
-    0 0 0 1px rgba(66,255,134,0.12) inset,
-    0 0 28px rgba(33,235,255,0.16),
-    0 12px 32px rgba(0,0,0,0.4) !important;
-}
-body.exact-ref-v5 .orch-machine {
-  min-height: 280px;
-  border: 1px solid rgba(66,255,134,0.28);
-  background:
-    radial-gradient(ellipse at 50% 70%, rgba(33,235,255,0.12), transparent 65%),
-    repeating-linear-gradient(90deg, transparent, transparent 22px, rgba(33,235,255,0.03) 23px),
-    rgba(2,8,13,0.35);
-}
-body.exact-ref-v5 .orch-rail { min-height: 268px !important; }
-body.exact-ref-v5 .orch-beam {
-  top: 46% !important;
-  height: 48px !important;
-  filter: drop-shadow(0 0 14px rgba(66,255,134,0.95)) drop-shadow(0 0 4px #21ebff);
-}
 body.exact-ref-v5 .orch-node {
   width: 14px !important;
   height: 14px !important;
   box-shadow: 0 0 16px var(--portal), 0 0 4px #fff;
   border: 2px solid #9dffb0;
 }
-body.exact-ref-v5 .orch-art,
-body.exact-ref-v5 .orch-bot {
-  width: 168px !important;
-  height: 155px !important;
-  object-fit: contain !important;
-  background: transparent !important;
-  filter: drop-shadow(0 0 20px rgba(33,235,255,0.55)) drop-shadow(0 12px 18px rgba(0,0,0,0.55)) !important;
-}
-body.exact-ref-v5 .orch-card {
-  background: rgba(2,8,13,0.18) !important;
-  border: 1px solid transparent !important;
-  min-height: 240px;
-}
-body.exact-ref-v5 .orch-card.active-agent {
-  border-color: rgba(66,255,134,0.65) !important;
-  box-shadow: 0 0 28px rgba(66,255,134,0.35), inset 0 0 30px rgba(66,255,134,0.08) !important;
-}
-body.exact-ref-v5 .orch-card .name {
-  font-family: Orbitron, Inter, sans-serif;
-  letter-spacing: 0.12em;
-  color: #21ebff;
-  font-size: 0.78rem !important;
-}
 
 /* Rick panel — large reference art ~35–45% visual area */
-body.exact-ref-v5 .rick-orch-v5 {
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(220px 180px at 85% 35%, rgba(66,255,134,0.18), transparent 70%),
-    linear-gradient(160deg, rgba(5,24,34,0.96), rgba(2,8,13,0.98)) !important;
-  border-color: rgba(33,235,255,0.4) !important;
-  box-shadow: 0 0 32px rgba(33,235,255,0.18), inset 0 0 40px rgba(66,255,134,0.06) !important;
-}
-body.exact-ref-v5 .rick-hero-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(140px, 48%);
-  gap: 0.35rem;
-  align-items: stretch;
-  margin: 0.2rem 0 0.35rem !important;
-}
 body.exact-ref-v5 .rick-portrait {
   max-width: none !important;
   margin: 0 !important;
   display: grid;
   place-items: end center;
 }
-body.exact-ref-v5 .rick-art-lg,
-body.exact-ref-v5 .rick-orch-v5 .rick-art {
-  width: 100% !important;
-  max-height: 280px !important;
-  height: auto !important;
-  object-fit: contain !important;
-  object-position: right bottom;
-  border-radius: 12px !important;
-  border: none !important;
-  background: transparent !important;
-  filter: drop-shadow(0 0 28px rgba(66,255,134,0.45));
-  box-shadow: none !important;
-}
-body.exact-ref-v5 .rick-quote {
-  margin: 0.25rem 0 0.45rem;
-  padding: 0.45rem 0.55rem;
-  border: 1px solid rgba(33,235,255,0.45);
-  border-radius: 10px;
-  background: rgba(5,24,34,0.85);
-  color: #c9eef8;
-  font-size: 0.72rem;
-  line-height: 1.35;
-  box-shadow: 0 0 16px rgba(33,235,255,0.18);
-}
-body.exact-ref-v5 .cap-pills .cap {
-  border-color: rgba(33,235,255,0.45);
-  box-shadow: 0 0 10px rgba(33,235,255,0.15);
-  font-size: 0.62rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
 
 /* KPI instrument depth */
-body.exact-ref-v5 .kpi-instrument {
-  position: relative;
-  overflow: hidden;
-}
-body.exact-ref-v5 .kpi-instrument::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    repeating-linear-gradient(0deg, transparent, transparent 7px, rgba(33,235,255,0.03) 8px),
-    linear-gradient(135deg, rgba(33,235,255,0.08), transparent 40%);
-  pointer-events: none;
-}
-body.exact-ref-v5 .kpi-strip-glow {
-  height: 4px;
-  background: linear-gradient(90deg, transparent, #21ebff, #42ff86, transparent);
-  box-shadow: 0 0 12px rgba(33,235,255,0.6);
-}
 
 /* DEV reference overlay */
 .reference-overlay {
@@ -2666,12 +1917,6 @@ body.exact-ref-v5 .kpi-strip-glow {
 }
 .reference-overlay-controls input[type="range"] { width: 120px; vertical-align: middle; }
 body.ref-overlay-on .lab-frame { opacity: 0.92; }
-
-@media (max-width: 1400px) {
-  body.exact-ref-v5 .orch-art,
-  body.exact-ref-v5 .orch-bot { width: 130px !important; height: 120px !important; }
-  body.exact-ref-v5 .rick-hero-split { grid-template-columns: 1fr 42%; }
-}
 @media (max-width: 1100px) {
   body.exact-ref-v5 .lab-left-frame,
   body.exact-ref-v5 .lab-right-frame,
@@ -2929,170 +2174,29 @@ body.exact-ref-v7 .lab-footer .runtime-build-id-label {
 }
 
 /* --- Functional layout grid @ 1672 --- */
-body.exact-ref-v7 .home-dense.home-exact-ref .ref-layout {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1fr) var(--right-col-w) !important;
-  gap: 10px !important;
-  align-items: start;
-}
-body.exact-ref-v7 .home-dense .ref-main,
-body.exact-ref-v7 .home-dense .ref-right {
-  display: flex;
-  flex-direction: column;
-  gap: 10px !important;
-  min-width: 0;
-}
 
 /* Opaque panels — art frames outside, never shows through middle of cards */
 body.exact-ref-v7 .dash-card,
-body.exact-ref-v7 .kpi-card,
-body.exact-ref-v7 .orch-panel,
-body.exact-ref-v7 .rick-orch-v7,
-body.exact-ref-v7 .compact-card,
-body.exact-ref-v7 .tasks-panel,
-body.exact-ref-v7 .activity-panel {
+body.exact-ref-v7 .kpi-card {
   background: linear-gradient(165deg, rgba(5,24,34,0.97), rgba(2,10,16,0.98)) !important;
   position: relative;
   z-index: var(--z-panels);
   overflow: visible !important;
 }
-body.exact-ref-v7 .ref-right {
-  margin-right: 8px; /* leave edge for chamber frame */
-  padding-right: 4px;
-}
 
 /* --- KPI: exactly 6 in one row @ 1672 --- */
-body.exact-ref-v7 .kpi-ref {
-  display: grid !important;
-  grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-  gap: 8px !important;
-  margin: 0 0 8px !important;
-  flex-wrap: nowrap !important;
-}
-body.exact-ref-v7 .kpi-instrument {
-  min-height: 96px;
-  overflow: hidden !important; /* intentional for KPI glow only */
-}
 
 /* --- Orchestration machine --- */
-body.exact-ref-v7 .orch-panel {
-  min-height: 300px;
-  padding: 0.45rem 0.55rem 0.55rem !important;
-  overflow: hidden !important; /* keep rail inside panel */
-}
-body.exact-ref-v7 .orch-machine {
-  min-height: 255px;
-  position: relative;
-}
-body.exact-ref-v7 .orch-rail { min-height: 250px !important; }
-body.exact-ref-v7 .orch-cards {
-  display: grid !important;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 6px !important;
-  overflow: visible !important;
-}
-body.exact-ref-v7 .orch-card {
-  overflow: visible !important;
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-body.exact-ref-v7 .orch-art {
-  width: 100% !important;
-  max-width: 160px;
-  height: 140px !important;
-  z-index: var(--z-bot-art);
-  overflow: visible !important;
-}
-body.exact-ref-v7 .orch-bot {
-  width: 100% !important;
-  height: 140px !important;
-  object-fit: contain !important;
-  object-position: center bottom !important;
-  background: transparent !important;
-}
-body.exact-ref-v7 .orch-beam {
-  top: 42% !important;
-  height: 36px !important;
-  z-index: 0 !important;
-}
 body.exact-ref-v7 .orch-node {
   position: relative;
   z-index: 2;
 }
 
 /* --- Rick: information + art layers, NO clipping --- */
-body.exact-ref-v7 .rick-orch-v7 {
-  overflow: visible !important;
-  padding: 0.45rem 0.5rem 0.55rem !important;
-}
-body.exact-ref-v7 .rick-orch-v7 h2 {
-  margin: 0 0 0.25rem !important;
-  position: relative;
-  z-index: 2;
-}
-body.exact-ref-v7 .rick-hero-split {
-  display: grid !important;
-  grid-template-columns: minmax(0, 1.05fr) minmax(150px, 0.95fr) !important;
-  gap: 0.4rem !important;
-  align-items: stretch !important;
-  overflow: visible !important;
-  min-height: 240px;
-}
-body.exact-ref-v7 .rick-information-layer {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-body.exact-ref-v7 .rick-art-layer {
-  position: relative;
-  z-index: var(--z-rick-art);
-  overflow: visible !important;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  min-height: 240px;
-}
-body.exact-ref-v7 .rick-art-layer .rick-art,
-body.exact-ref-v7 .rick-orch-v7 .rick-art-lg {
-  width: 100% !important;
-  max-width: 220px;
-  height: auto !important;
-  max-height: none !important;
-  object-fit: contain !important;
-  object-position: center bottom !important;
-  border: none !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  filter: drop-shadow(0 0 22px rgba(66,255,134,0.35));
-}
 
 /* --- Right column stack --- */
-body.exact-ref-v7 .ref-right > .dash-card {
-  width: 100%;
-  margin: 0;
-}
-body.exact-ref-v7 .compact-card {
-  padding: 0.4rem 0.5rem !important;
-}
 
 /* --- Tasks + activity equal height --- */
-body.exact-ref-v7 .ref-bottom-row {
-  display: grid !important;
-  grid-template-columns: 1.1fr 0.9fr !important;
-  gap: 10px !important;
-  align-items: stretch;
-}
-body.exact-ref-v7 .tasks-panel,
-body.exact-ref-v7 .activity-panel {
-  min-height: 180px !important;
-  overflow: hidden !important; /* list scroll area only */
-}
 
 /* Sidebar mission stays above desk */
 body.exact-ref-v7 .mission-status {
@@ -3113,21 +2217,14 @@ body.exact-ref-v7 .mission-lab-prop { display: none !important; }
 }
 @media (max-width: 1600px) {
   body.exact-ref-v7 { --right-col-w: 380px; }
-  body.exact-ref-v7 .orch-art { max-width: 140px; height: 120px !important; }
-  body.exact-ref-v7 .orch-bot { height: 120px !important; }
 }
 @media (max-width: 1400px) {
   body.exact-ref-v7 { --right-col-w: 340px; --sidebar-w: 190px; }
   body.exact-ref-v7 .lab-bg-chamber { width: 56px; }
-  body.exact-ref-v7 .home-dense.home-exact-ref .ref-layout {
-    grid-template-columns: minmax(0, 1fr) var(--right-col-w) !important;
-  }
 }
 @media (max-width: 1200px) {
-  body.exact-ref-v7 .kpi-ref { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
   body.exact-ref-v7 .lab-bg-right,
   body.exact-ref-v7 .lab-bg-chamber { display: none; }
-  body.exact-ref-v7 .ref-right { margin-right: 0; }
 }
 
 /* V7b — force lab layers to paint above page bg, desk always visible */
@@ -3162,10 +2259,6 @@ body.exact-ref-v7 .main {
   padding-bottom: calc(var(--desk-h) + 16px) !important;
 }
 /* Keep functional panels opaque so chamber does not show through text */
-body.exact-ref-v7 .ref-right .dash-card {
-  background-color: rgba(3,12,18,0.96) !important;
-  backdrop-filter: blur(2px);
-}
 /* Ensure header art peeks under translucent header */
 body.exact-ref-v7 .lab-header-v7 {
   background: linear-gradient(180deg, rgba(2,8,13,0.15), rgba(2,8,13,0.55)) !important;
@@ -3291,42 +2384,10 @@ body.exact-ref-v8 .main {
   padding: 0.3rem 0.55rem calc(var(--desk-h) + 10px) 0.55rem !important;
   overflow: hidden !important;
 }
-body.exact-ref-v8 .home-dense.home-exact-ref {
-  max-height: calc(941px - var(--header-h) - var(--desk-h) - 8px);
-  overflow: hidden;
-}
-body.exact-ref-v8 .home-dense.home-exact-ref .ref-layout {
-  gap: 8px !important;
-  height: 100%;
-}
-body.exact-ref-v8 .home-dense .ref-main,
-body.exact-ref-v8 .home-dense .ref-right {
-  gap: 8px !important;
-}
-body.exact-ref-v8 .home-more {
-  margin-top: 0.25rem;
-  max-height: 28px;
-  overflow: hidden;
-  opacity: 0.55;
-  padding: 0 0.5rem !important;
-}
-body.exact-ref-v8 .home-more[open] {
-  max-height: none;
-  overflow: auto;
-  opacity: 1;
-  position: relative;
-  z-index: 40;
-  background: rgba(2,8,13,0.96);
-}
 
 /* --- Opaque panels with cyan rim / inset instrument feel --- */
 body.exact-ref-v8 .dash-card,
-body.exact-ref-v8 .kpi-card,
-body.exact-ref-v8 .orch-panel,
-body.exact-ref-v8 .rick-orch-v8,
-body.exact-ref-v8 .compact-card,
-body.exact-ref-v8 .tasks-panel,
-body.exact-ref-v8 .activity-panel {
+body.exact-ref-v8 .kpi-card {
   background:
     linear-gradient(165deg, rgba(5,24,34,0.97), rgba(2,10,16,0.99)) !important;
   border-color: rgba(33,235,255,0.28) !important;
@@ -3337,83 +2398,8 @@ body.exact-ref-v8 .activity-panel {
 }
 
 /* KPI tighter */
-body.exact-ref-v8 .kpi-ref {
-  gap: 6px !important;
-  margin: 0 0 6px !important;
-}
-body.exact-ref-v8 .kpi-instrument {
-  min-height: 82px;
-  box-shadow:
-    0 0 0 1px rgba(33,235,255,0.14) inset,
-    0 0 16px rgba(33,235,255,0.12) !important;
-}
 
 /* --- Orchestration continuous energy rail --- */
-body.exact-ref-v8 .orch-panel {
-  min-height: 268px;
-  padding: 0.4rem 0.5rem 0.45rem !important;
-  overflow: hidden !important;
-}
-body.exact-ref-v8 .orch-machine { min-height: 230px; }
-body.exact-ref-v8 .orch-rail {
-  min-height: 228px !important;
-  position: relative;
-}
-body.exact-ref-v8 .orch-energy-rail {
-  position: absolute;
-  left: 2%;
-  right: 2%;
-  top: 14px;
-  height: 16px;
-  z-index: 1;
-  pointer-events: none;
-  display: flex;
-  align-items: center;
-}
-body.exact-ref-v8 .orch-energy-line {
-  display: block;
-  width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    #42ff86 6%,
-    #9dffb0 25%,
-    #21ebff 50%,
-    #9dffb0 75%,
-    #42ff86 94%,
-    transparent 100%
-  );
-  box-shadow:
-    0 0 12px rgba(66,255,134,0.95),
-    0 0 28px rgba(33,235,255,0.55),
-    0 0 6px #c8ffd8;
-  opacity: 0.95;
-}
-body.exact-ref-v8 .orch-beam {
-  top: 6px !important;
-  height: 28px !important;
-  opacity: 0.55;
-  z-index: 0 !important;
-  filter: drop-shadow(0 0 12px rgba(66,255,134,0.7));
-}
-body.exact-ref-v8 .orch-cards {
-  gap: 4px !important;
-  padding-top: 4px;
-}
-body.exact-ref-v8 .orch-card {
-  min-height: 210px;
-  padding: 0.2rem 0.2rem 0.35rem !important;
-  background:
-    radial-gradient(90px 70px at 50% 30%, rgba(66,255,134,0.1), transparent 70%),
-    rgba(2,8,13,0.78) !important;
-}
-body.exact-ref-v8 .orch-card.idle-agent .orch-node {
-  opacity: 0.55;
-  box-shadow: 0 0 8px rgba(66,255,134,0.45);
-  animation: none;
-}
 body.exact-ref-v8 .orch-node {
   width: 12px;
   height: 12px;
@@ -3433,186 +2419,12 @@ body.exact-ref-v8 .orch-node.live {
   0%, 100% { box-shadow: 0 0 0 2px rgba(2,8,13,0.85), 0 0 14px #42ff86, 0 0 22px rgba(66,255,134,0.5); }
   50% { box-shadow: 0 0 0 2px rgba(2,8,13,0.85), 0 0 22px #9dffb0, 0 0 36px rgba(66,255,134,0.75); }
 }
-body.exact-ref-v8 .orch-art {
-  max-width: 148px;
-  height: 124px !important;
-  filter: drop-shadow(0 0 16px rgba(33,235,255,0.35));
-}
-body.exact-ref-v8 .orch-bot {
-  height: 124px !important;
-}
-body.exact-ref-v8 .orch-task {
-  display: block;
-  margin-top: 0.15rem;
-  font-size: 0.55rem;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  text-transform: uppercase;
-}
 
 /* --- Rick two-zone composition (~57% / 43%) --- */
-body.exact-ref-v8 .rick-orch-v8 {
-  overflow: visible !important;
-  padding: 0.4rem 0.45rem 0.5rem !important;
-  min-height: 268px;
-}
-body.exact-ref-v8 .rick-orch-v8 h2 {
-  margin: 0 0 0.2rem !important;
-  letter-spacing: 0.14em;
-  text-shadow: 0 0 12px rgba(33,235,255,0.35);
-}
-body.exact-ref-v8 .rick-hero-split {
-  grid-template-columns: minmax(0, 1.15fr) minmax(160px, 1fr) !important;
-  gap: 0.25rem !important;
-  min-height: 248px;
-  align-items: stretch !important;
-  overflow: visible !important;
-}
-body.exact-ref-v8 .rick-information-layer {
-  z-index: 3;
-  padding-right: 0.25rem;
-  overflow: hidden;
-  justify-content: flex-start;
-  gap: 0.18rem;
-  max-width: 100%;
-}
-body.exact-ref-v8 .rick-information-layer .card-actions {
-  margin-top: auto;
-}
-body.exact-ref-v8 .rick-information-layer .cap-pills {
-  flex-wrap: wrap;
-}
-body.exact-ref-v8 .rick-art-layer {
-  z-index: 2;
-  overflow: visible !important;
-  min-height: 248px;
-  align-items: center;
-  justify-content: center;
-  isolation: isolate;
-  background:
-    radial-gradient(120px 160px at 55% 55%, rgba(66,255,134,0.18), transparent 70%),
-    linear-gradient(180deg, transparent 0%, rgba(2,18,12,0.35) 100%);
-  border-left: 1px solid rgba(66,255,134,0.15);
-  padding-left: 0.1rem;
-}
-body.exact-ref-v8 .rick-lab-glow {
-  position: absolute;
-  inset: 8% 5% 0;
-  background:
-    radial-gradient(ellipse at 50% 40%, rgba(66,255,134,0.28), transparent 65%);
-  filter: blur(8px);
-  z-index: 0;
-  pointer-events: none;
-}
-body.exact-ref-v8 .rick-art-layer .rick-art,
-body.exact-ref-v8 .rick-orch-v8 .rick-art-lg {
-  position: relative;
-  z-index: 1;
-  max-width: 250px !important;
-  width: 100% !important;
-  height: auto !important;
-  max-height: 280px !important;
-  object-fit: contain !important;
-  object-position: center center !important;
-  filter:
-    drop-shadow(0 0 18px rgba(66,255,134,0.45))
-    drop-shadow(-8px 0 20px rgba(33,235,255,0.25));
-}
 
 /* --- Lower panels: extend toward desk (y~560–845) --- */
-body.exact-ref-v8 .ref-bottom-row {
-  flex: 1 1 auto;
-  min-height: 0;
-  align-items: stretch !important;
-}
-body.exact-ref-v8 .tasks-panel,
-body.exact-ref-v8 .activity-panel {
-  min-height: 250px !important;
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-}
-body.exact-ref-v8 .tasks-panel h2,
-body.exact-ref-v8 .activity-panel h2 {
-  margin-bottom: 0.35rem !important;
-}
-body.exact-ref-v8 .empty-sci.instrumented {
-  flex: 1 1 auto;
-  min-height: 200px;
-  position: relative;
-  background:
-    linear-gradient(rgba(33,235,255,0.04) 1px, transparent 1px) 0 0 / 100% 18px,
-    linear-gradient(90deg, rgba(33,235,255,0.04) 1px, transparent 1px) 0 0 / 18px 100%,
-    radial-gradient(220px 100px at 50% 45%, rgba(33,235,255,0.1), transparent 70%),
-    rgba(2,8,13,0.35);
-  border: 1px dashed rgba(33,235,255,0.18);
-  border-radius: 10px;
-  overflow: hidden;
-}
-body.exact-ref-v8 .empty-grid {
-  position: absolute;
-  inset: 0;
-  opacity: 0.25;
-  background:
-    repeating-linear-gradient(0deg, transparent, transparent 17px, rgba(66,255,134,0.08) 18px),
-    repeating-linear-gradient(90deg, transparent, transparent 17px, rgba(33,235,255,0.06) 18px);
-  pointer-events: none;
-}
-body.exact-ref-v8 .empty-circuit {
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  top: 28%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(66,255,134,0.45), transparent);
-  box-shadow: 0 0 8px rgba(66,255,134,0.35);
-  pointer-events: none;
-}
-body.exact-ref-v8 .empty-counts {
-  display: flex;
-  gap: 1.2rem;
-  font-family: "Share Tech Mono", monospace;
-  font-size: 0.72rem;
-  color: rgba(33,235,255,0.55);
-  letter-spacing: 0.2em;
-}
-body.exact-ref-v8 .empty-instrument-line {
-  width: 60%;
-  height: 2px;
-  margin: 0.25rem auto;
-  background: linear-gradient(90deg, transparent, #21ebff, transparent);
-  box-shadow: 0 0 10px rgba(33,235,255,0.5);
-}
-body.exact-ref-v8 .empty-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: absolute;
-  left: 18px;
-  top: 24px;
-  bottom: 24px;
-  width: 3px;
-  background: linear-gradient(180deg, rgba(66,255,134,0.5), transparent);
-}
-body.exact-ref-v8 .empty-timeline .tl-mark {
-  width: 9px;
-  height: 9px;
-  margin-left: -3px;
-  border-radius: 50%;
-  background: rgba(33,235,255,0.55);
-  box-shadow: 0 0 8px rgba(33,235,255,0.45);
-}
-body.exact-ref-v8 .activity-empty .empty-title,
-body.exact-ref-v8 .task-empty .empty-title {
-  position: relative;
-  z-index: 1;
-}
 
 /* --- Right column: tight stack + chamber outer edge --- */
-body.exact-ref-v8 .ref-right {
-  margin-right: 14px;
-  gap: 8px !important;
-}
 body.exact-ref-v8 .lab-bg-right {
   width: 64px;
   opacity: 0.85;
@@ -3626,54 +2438,6 @@ body.exact-ref-v8 .lab-bg-chamber {
   filter: drop-shadow(0 0 22px rgba(66,255,134,0.5));
   mask-image: linear-gradient(270deg, #000 60%, transparent 100%);
   -webkit-mask-image: linear-gradient(270deg, #000 60%, transparent 100%);
-}
-body.exact-ref-v8 .compact-card {
-  padding: 0.35rem 0.45rem !important;
-}
-body.exact-ref-v8 .perf-instrument div {
-  background: rgba(2,8,13,0.5);
-  border-color: rgba(33,235,255,0.2);
-  box-shadow: inset 0 0 12px rgba(33,235,255,0.06);
-}
-body.exact-ref-v8 .perf-instrument strong {
-  font-size: 1.05rem;
-  color: var(--cyan);
-  text-shadow: 0 0 10px rgba(33,235,255,0.35);
-}
-body.exact-ref-v8 .perf-instrument-bar {
-  height: 3px;
-  margin-top: 0.4rem;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, #21ebff, #42ff86, transparent);
-  opacity: 0.7;
-}
-body.exact-ref-v8 .workflow-donut {
-  width: 118px !important;
-  height: 118px !important;
-  box-shadow:
-    0 0 0 2px rgba(33,235,255,0.25),
-    0 0 22px rgba(66,255,134,0.28),
-    inset 0 0 18px rgba(0,0,0,0.55) !important;
-}
-body.exact-ref-v8 .workflow-donut.empty {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(5,24,34,0.95) 0 58%, transparent 59%),
-    conic-gradient(#0a1c27 0deg 360deg) !important;
-}
-body.exact-ref-v8 .workflow-legend {
-  font-size: 0.72rem;
-  gap: 0.2rem;
-}
-body.exact-ref-v8 .qa-2x2 {
-  gap: 0.4rem !important;
-}
-body.exact-ref-v8 .qa-2x2 .qa-btn {
-  min-height: 48px !important;
-  display: grid;
-  place-items: center;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  box-shadow: 0 0 14px rgba(33,235,255,0.12);
 }
 
 /* --- Desk band --- */
@@ -3721,28 +2485,12 @@ body.exact-ref-v8 .lab-fg-sticky-b {
 }
 
 /* Depth accents — localized, not every label */
-body.exact-ref-v8 .orch-panel {
-  box-shadow:
-    0 0 0 1px rgba(66,255,134,0.12) inset,
-    0 0 28px rgba(66,255,134,0.08),
-    0 12px 32px rgba(0,0,0,0.45) !important;
-}
-body.exact-ref-v8 .rick-orch-v8 {
-  box-shadow:
-    0 0 0 1px rgba(66,255,134,0.18) inset,
-    0 0 36px rgba(66,255,134,0.12),
-    0 12px 32px rgba(0,0,0,0.45) !important;
-}
 
 @media (max-width: 1600px) {
   body.exact-ref-v8 { --right-col-w: 370px; }
-  body.exact-ref-v8 .orch-art { max-width: 130px; height: 110px !important; }
-  body.exact-ref-v8 .orch-bot { height: 110px !important; }
 }
 @media (max-height: 900px) {
   body.exact-ref-v8 { --desk-h: 70px; --header-h: 82px; }
-  body.exact-ref-v8 .tasks-panel,
-  body.exact-ref-v8 .activity-panel { min-height: 180px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.exact-ref-v8 .orch-node.live { animation: none !important; }
@@ -3927,12 +2675,7 @@ body.exact-ref-v9 .main {
     linear-gradient(90deg, rgba(66,255,134,0.02) 1px, transparent 1px) 0 0 / 22px 100%;
 }
 body.exact-ref-v9 .dash-card,
-body.exact-ref-v9 .kpi-card,
-body.exact-ref-v9 .orch-panel,
-body.exact-ref-v9 .rick-orch-v9,
-body.exact-ref-v9 .compact-card,
-body.exact-ref-v9 .tasks-panel,
-body.exact-ref-v9 .activity-panel {
+body.exact-ref-v9 .kpi-card {
   background:
     linear-gradient(165deg, rgba(5,24,34,0.94), rgba(2,10,16,0.97)),
     repeating-linear-gradient(135deg, transparent, transparent 11px, rgba(33,235,255,0.015) 12px) !important;
@@ -3944,89 +2687,12 @@ body.exact-ref-v9 .activity-panel {
 }
 
 /* --- 3/4. Orchestration = one continuous machine --- */
-body.exact-ref-v9 .orch-panel {
-  min-height: 272px;
-  padding: 0.35rem 0.4rem 0.4rem !important;
-  overflow: hidden !important;
-  background:
-    radial-gradient(ellipse at 50% 35%, rgba(66,255,134,0.1), transparent 55%),
-    linear-gradient(180deg, rgba(4,18,26,0.96), rgba(2,8,13,0.98)) !important;
-}
-body.exact-ref-v9 .orch-machine-v9 {
-  position: relative;
-  min-height: 235px;
-  border-radius: 12px;
-  border: 1px solid rgba(66,255,134,0.22);
-  background:
-    linear-gradient(180deg, rgba(3,16,22,0.9), rgba(2,8,13,0.95)),
-    repeating-linear-gradient(90deg, transparent, transparent 18%, rgba(33,235,255,0.04) 18.2%, transparent 18.5%);
-  padding: 0.25rem 0.2rem 0.35rem;
-  overflow: hidden;
-}
-body.exact-ref-v9 .compact-card {
-  padding: 0.28rem 0.4rem !important;
-}
-body.exact-ref-v9 .qa-2x2 .qa-btn {
-  min-height: 40px !important;
-}
-body.exact-ref-v9 .tasks-panel,
-body.exact-ref-v9 .activity-panel {
-  min-height: 235px !important;
-}
 body.exact-ref-v9 .lab-fg-desk {
   height: 84px !important;
   min-height: 84px !important;
 }
 body.exact-ref-v9 {
   --desk-h: 84px;
-}
-body.exact-ref-v9 .orch-chassis {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-body.exact-ref-v9 .orch-chassis-rail {
-  position: absolute;
-  left: 2%;
-  right: 2%;
-  top: 18px;
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, transparent, rgba(66,255,134,0.35), rgba(33,235,255,0.45), rgba(66,255,134,0.35), transparent);
-  box-shadow: 0 0 18px rgba(66,255,134,0.55);
-}
-body.exact-ref-v9 .orch-chassis-glow {
-  position: absolute;
-  left: 5%;
-  right: 5%;
-  top: 40px;
-  bottom: 8px;
-  background: radial-gradient(ellipse at 50% 20%, rgba(66,255,134,0.12), transparent 70%);
-}
-body.exact-ref-v9 .orch-energy-rail {
-  top: 16px !important;
-  height: 18px !important;
-  z-index: 2 !important;
-}
-body.exact-ref-v9 .orch-energy-line {
-  height: 6px !important;
-  opacity: 1 !important;
-  box-shadow:
-    0 0 14px rgba(66,255,134,1),
-    0 0 32px rgba(33,235,255,0.65),
-    0 0 8px #c8ffd8 !important;
-}
-body.exact-ref-v9 .orch-beam {
-  top: 8px !important;
-  opacity: 0.7;
-  filter: drop-shadow(0 0 14px rgba(66,255,134,0.85));
-}
-body.exact-ref-v9 .orch-cards-machine {
-  gap: 0 !important;
-  position: relative;
-  z-index: 2;
-  border-top: 1px solid rgba(33,235,255,0.12);
 }
 body.exact-ref-v9 .orch-bay {
   min-height: 205px !important;
@@ -4041,9 +2707,6 @@ body.exact-ref-v9 .orch-bay {
 body.exact-ref-v9 .orch-bay + .orch-bay {
   border-left: 1px solid rgba(33,235,255,0.14);
 }
-body.exact-ref-v9 .orch-bay-sep {
-  display: none;
-}
 body.exact-ref-v9 .orch-node {
   width: 14px !important;
   height: 14px !important;
@@ -4053,15 +2716,6 @@ body.exact-ref-v9 .orch-node {
     0 0 0 3px rgba(2,8,13,0.9),
     0 0 16px #42ff86,
     0 0 32px rgba(66,255,134,0.7) !important;
-}
-body.exact-ref-v9 .orch-art {
-  max-width: 168px !important;
-  height: 138px !important;
-  margin: 0 auto;
-}
-body.exact-ref-v9 .orch-bot {
-  height: 138px !important;
-  filter: drop-shadow(0 0 18px rgba(33,235,255,0.4));
 }
 body.exact-ref-v9 .orch-bay .name {
   font-size: 0.72rem !important;
@@ -4075,68 +2729,10 @@ body.exact-ref-v9 .orch-bay .badge {
   font-size: 0.55rem;
   padding: 0.08rem 0.35rem;
 }
-body.exact-ref-v9 .orch-meta,
-body.exact-ref-v9 .orch-task {
-  font-size: 0.5rem !important;
-  margin-top: 0.05rem;
-  line-height: 1.1;
-}
 
 /* --- 5. Rick built into lab --- */
-body.exact-ref-v9 .rick-orch-v9 {
-  overflow: visible !important;
-  min-height: 240px;
-  background:
-    radial-gradient(180px 200px at 85% 55%, rgba(66,255,134,0.14), transparent 65%),
-    linear-gradient(165deg, rgba(5,24,34,0.94), rgba(2,10,16,0.98)) !important;
-  box-shadow:
-    0 0 0 1px rgba(66,255,134,0.22) inset,
-    0 0 40px rgba(66,255,134,0.14),
-    0 12px 32px rgba(0,0,0,0.45) !important;
-  padding: 0.3rem 0.4rem 0.35rem !important;
-}
-body.exact-ref-v9 .rick-hero-split {
-  grid-template-columns: minmax(0, 1.1fr) minmax(170px, 1.05fr) !important;
-  min-height: 225px;
-  overflow: visible !important;
-}
-body.exact-ref-v9 .rick-art-layer {
-  overflow: visible !important;
-  min-height: 225px;
-  align-items: center;
-  background:
-    radial-gradient(ellipse at 55% 45%, rgba(66,255,134,0.22), transparent 68%),
-    linear-gradient(180deg, rgba(2,22,14,0.35), rgba(2,10,12,0.15));
-  border-left: none;
-  mask-image: radial-gradient(ellipse at 55% 50%, #000 55%, transparent 92%);
-  -webkit-mask-image: radial-gradient(ellipse at 55% 50%, #000 55%, transparent 92%);
-}
-body.exact-ref-v9 .rick-science-board {
-  position: absolute;
-  inset: 6% 0 0 8%;
-  background:
-    repeating-linear-gradient(0deg, transparent, transparent 13px, rgba(66,255,134,0.08) 14px),
-    radial-gradient(ellipse at 60% 40%, rgba(66,255,134,0.18), transparent 70%);
-  opacity: 0.55;
-  z-index: 0;
-  pointer-events: none;
-  transform: rotate(-2deg);
-}
-body.exact-ref-v9 .rick-orch-v9 .rick-art-lg {
-  max-width: 265px !important;
-  max-height: 295px !important;
-  object-position: center 12% !important;
-  filter:
-    drop-shadow(0 0 22px rgba(66,255,134,0.55))
-    drop-shadow(-10px 0 24px rgba(33,235,255,0.3));
-}
 
 /* --- 6. Right chamber frame --- */
-body.exact-ref-v9 .ref-right {
-  margin-right: 18px;
-  padding-right: 6px;
-  position: relative;
-}
 body.exact-ref-v9 .lab-bg-right {
   width: 88px !important;
   opacity: 0.95 !important;
@@ -4153,140 +2749,10 @@ body.exact-ref-v9 .lab-bg-chamber {
   mask-image: linear-gradient(270deg, #000 65%, transparent 100%);
   -webkit-mask-image: linear-gradient(270deg, #000 65%, transparent 100%);
 }
-body.exact-ref-v9 .ref-right > .dash-card {
-  position: relative;
-}
-body.exact-ref-v9 .ref-right > .dash-card::after {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  right: -10px;
-  width: 3px;
-  border-radius: 2px;
-  background: linear-gradient(180deg, transparent, rgba(66,255,134,0.45), transparent);
-  box-shadow: 0 0 10px rgba(66,255,134,0.35);
-  pointer-events: none;
-}
 
 /* --- 7/8. Performance + workflow instruments --- */
-body.exact-ref-v9 .perf-v9 .perf-instrument div {
-  position: relative;
-  padding: 0.35rem 0.4rem 0.4rem !important;
-  min-height: 42px;
-}
-body.exact-ref-v9 .perf-v9 .perf-instrument strong {
-  font-size: 1.2rem !important;
-  letter-spacing: 0.04em;
-}
-body.exact-ref-v9 .perf-tick {
-  position: absolute;
-  left: 0.35rem;
-  right: 0.35rem;
-  bottom: 4px;
-  height: 2px;
-  background: repeating-linear-gradient(90deg, rgba(33,235,255,0.55) 0 2px, transparent 2px 5px);
-  opacity: 0.7;
-}
-body.exact-ref-v9 .perf-status-bars {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.25rem;
-  margin-top: 0.35rem;
-}
-body.exact-ref-v9 .perf-status-bars span {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(33,235,255,0.15), rgba(66,255,134,0.35));
-  box-shadow: 0 0 6px rgba(33,235,255,0.25);
-}
-body.exact-ref-v9 .workflow-v9 {
-  padding: 0.3rem 0.4rem !important;
-}
-body.exact-ref-v9 .workflow-v9 .workflow-donut {
-  width: 128px !important;
-  height: 128px !important;
-  box-shadow:
-    0 0 0 3px rgba(33,235,255,0.3),
-    0 0 28px rgba(66,255,134,0.4),
-    inset 0 0 22px rgba(0,0,0,0.6) !important;
-}
-body.exact-ref-v9 .workflow-v9 .workflow-legend {
-  gap: 0.15rem;
-  font-size: 0.7rem;
-}
 
 /* --- 9. Lower panel density --- */
-body.exact-ref-v9 .tasks-panel,
-body.exact-ref-v9 .activity-panel {
-  min-height: 265px !important;
-}
-body.exact-ref-v9 .empty-sci.denser {
-  min-height: 220px;
-  background:
-    linear-gradient(rgba(33,235,255,0.05) 1px, transparent 1px) 0 0 / 100% 16px,
-    linear-gradient(90deg, rgba(66,255,134,0.04) 1px, transparent 1px) 0 0 / 16px 100%,
-    radial-gradient(240px 110px at 50% 45%, rgba(33,235,255,0.12), transparent 70%),
-    rgba(2,8,13,0.4) !important;
-}
-body.exact-ref-v9 .empty-task-lanes {
-  position: absolute;
-  left: 10%;
-  right: 10%;
-  top: 18%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  opacity: 0.45;
-  pointer-events: none;
-  z-index: 0;
-}
-body.exact-ref-v9 .empty-lane {
-  height: 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(33,235,255,0.2);
-  background: rgba(2,8,13,0.35);
-  overflow: hidden;
-}
-body.exact-ref-v9 .empty-lane span {
-  display: block;
-  width: 18%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(66,255,134,0.25));
-}
-body.exact-ref-v9 .empty-sys-markers {
-  display: flex;
-  gap: 0.55rem;
-  margin: 0.15rem 0;
-}
-body.exact-ref-v9 .empty-sys-markers i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: rgba(33,235,255,0.45);
-  box-shadow: 0 0 6px rgba(33,235,255,0.4);
-}
-body.exact-ref-v9 .empty-scanlines {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent,
-    transparent 3px,
-    rgba(33,235,255,0.03) 4px
-  );
-  opacity: 0.7;
-}
-body.exact-ref-v9 .empty-timeline {
-  left: 14px;
-  width: 3px;
-}
-body.exact-ref-v9 .empty-timeline .tl-mark {
-  width: 10px;
-  height: 10px;
-  margin-left: -3.5px;
-}
 
 /* --- 10. Desk tune --- */
 body.exact-ref-v9 .lab-fg-desk {
@@ -4319,25 +2785,9 @@ body.exact-ref-v9 .lab-bg-left {
 }
 
 /* Geometry: slightly tighter gaps @ 1672 */
-body.exact-ref-v9 .home-dense.home-exact-ref .ref-layout {
-  gap: 7px !important;
-}
-body.exact-ref-v9 .home-dense .ref-main,
-body.exact-ref-v9 .home-dense .ref-right {
-  gap: 7px !important;
-}
-body.exact-ref-v9 .kpi-ref {
-  gap: 5px !important;
-  margin-bottom: 5px !important;
-}
-body.exact-ref-v9 .kpi-instrument {
-  min-height: 78px;
-}
 
 @media (max-width: 1600px) {
   body.exact-ref-v9 { --right-col-w: 365px; }
-  body.exact-ref-v9 .orch-art { max-width: 140px !important; height: 118px !important; }
-  body.exact-ref-v9 .orch-bot { height: 118px !important; }
 }
 @media (max-height: 900px) {
   body.exact-ref-v9 { --desk-h: 72px; --header-h: 84px; }
@@ -4480,67 +2930,6 @@ body.exact-ref-v10 .mission-status {
 }
 
 /* --- Orchestration: one welded machine --- */
-body.exact-ref-v10 .orch-panel {
-  padding: 0.3rem 0.35rem 0.35rem !important;
-}
-body.exact-ref-v10 .orch-machine-v10 {
-  border: 1px solid rgba(66,255,134,0.4);
-  border-radius: 14px;
-  background:
-    linear-gradient(180deg, rgba(4,22,28,0.99), rgba(2,10,14,0.995)),
-    repeating-linear-gradient(90deg, transparent, transparent 19.6%, rgba(33,235,255,0.08) 19.8%, transparent 20%);
-  box-shadow:
-    inset 0 0 48px rgba(66,255,134,0.08),
-    inset 0 8px 24px rgba(33,235,255,0.06),
-    0 0 32px rgba(33,235,255,0.14);
-  overflow: hidden;
-  position: relative;
-}
-body.exact-ref-v10 .orch-chassis-backplate {
-  position: absolute;
-  left: 0.5%;
-  right: 0.5%;
-  top: 22px;
-  bottom: 2px;
-  border-radius: 12px;
-  background:
-    radial-gradient(ellipse at 50% 18%, rgba(66,255,134,0.14), transparent 55%),
-    linear-gradient(180deg, rgba(3,20,26,0.95), rgba(2,8,13,0.98)),
-    repeating-linear-gradient(90deg, transparent 0 19.5%, rgba(33,235,255,0.05) 19.7%, transparent 20%);
-  border: 1px solid rgba(33,235,255,0.16);
-  box-shadow: inset 0 0 30px rgba(0,0,0,0.35);
-  z-index: 0;
-}
-body.exact-ref-v10 .orch-chassis-top,
-body.exact-ref-v10 .orch-chassis-bottom {
-  position: absolute;
-  left: 0.8%;
-  right: 0.8%;
-  height: 8px;
-  border-radius: 999px;
-  z-index: 1;
-  background: linear-gradient(90deg, transparent, rgba(33,235,255,0.55), rgba(66,255,134,0.7), rgba(33,235,255,0.55), transparent);
-  box-shadow: 0 0 16px rgba(66,255,134,0.55);
-}
-body.exact-ref-v10 .orch-chassis-top { top: 2px; }
-body.exact-ref-v10 .orch-chassis-bottom { bottom: 2px; }
-body.exact-ref-v10 .orch-chassis-rail {
-  top: 14px;
-  height: 14px;
-  opacity: 1;
-  background: linear-gradient(90deg, transparent, #42ff86, #21ebff, #42ff86, transparent);
-  box-shadow: 0 0 24px rgba(66,255,134,0.8);
-}
-body.exact-ref-v10 .orch-energy-line {
-  height: 8px !important;
-  opacity: 1 !important;
-}
-body.exact-ref-v10 .orch-cards-machine {
-  gap: 0 !important;
-  border-top: none;
-  position: relative;
-  z-index: 2;
-}
 body.exact-ref-v10 .orch-bay {
   background: transparent !important;
   border: none !important;
@@ -4553,9 +2942,6 @@ body.exact-ref-v10 .orch-bay + .orch-bay {
   border-left: 1px solid rgba(33,235,255,0.22);
   box-shadow: inset 10px 0 20px rgba(0,0,0,0.28);
 }
-body.exact-ref-v10 .orch-bay-sep {
-  display: none !important;
-}
 body.exact-ref-v10 .orch-node {
   width: 16px !important;
   height: 16px !important;
@@ -4564,29 +2950,9 @@ body.exact-ref-v10 .orch-node {
     0 0 20px #42ff86,
     0 0 40px rgba(66,255,134,0.8) !important;
 }
-body.exact-ref-v10 .orch-art {
-  max-width: 172px !important;
-  height: 142px !important;
-  overflow: hidden !important;
-  border-radius: 10px;
-  /* Crop baked name glyphs at top + bottom label band of agent art */
-  mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
-  background: radial-gradient(ellipse at 50% 40%, rgba(33,235,255,0.12), transparent 70%);
-}
-body.exact-ref-v10 .orch-bot {
-  height: 158px !important;
-  width: 100% !important;
-  object-fit: cover !important;
-  object-position: center 22% !important;
-  transform: scale(1.08);
-  transform-origin: center 30%;
-}
 body.exact-ref-v10 .orch-bay .name,
 body.exact-ref-v10 .orch-bay .role,
-body.exact-ref-v10 .orch-bay .badge,
-body.exact-ref-v10 .orch-meta,
-body.exact-ref-v10 .orch-task {
+body.exact-ref-v10 .orch-bay .badge {
   position: relative;
   z-index: 3;
   background: rgba(2,8,13,0.72);
@@ -4595,52 +2961,6 @@ body.exact-ref-v10 .orch-task {
 }
 
 /* --- Rick: blend into console, no picture frame --- */
-body.exact-ref-v10 .rick-orch-v10 {
-  overflow: hidden !important;
-  background:
-    radial-gradient(ellipse at 72% 42%, rgba(66,255,134,0.12), transparent 55%),
-    linear-gradient(165deg, rgba(4,18,22,0.98), rgba(2,8,13,0.99)) !important;
-}
-body.exact-ref-v10 .rick-orch-v10 .rick-copy {
-  position: relative;
-  z-index: 3;
-  background: linear-gradient(90deg, rgba(2,8,13,0.92) 0%, rgba(2,8,13,0.78) 70%, rgba(2,8,13,0.15) 100%);
-  border-radius: 10px;
-  padding: 0.15rem 0.35rem 0.25rem 0;
-}
-body.exact-ref-v10 .rick-art-layer {
-  border-left: none !important;
-  border: none !important;
-  box-shadow: none !important;
-  overflow: hidden !important;
-  background:
-    radial-gradient(ellipse at 55% 42%, rgba(66,255,134,0.22), transparent 68%),
-    linear-gradient(90deg, rgba(2,8,13,0.92) 0%, rgba(2,8,13,0.35) 22%, transparent 48%) !important;
-  /* Tight face window — crops baked SCIENCE/EXPERIMENT lettering at art edges */
-  mask-image: radial-gradient(ellipse 52% 68% at 58% 42%, #000 0%, #000 42%, rgba(0,0,0,0.55) 62%, transparent 82%) !important;
-  -webkit-mask-image: radial-gradient(ellipse 52% 68% at 58% 42%, #000 0%, #000 42%, rgba(0,0,0,0.55) 62%, transparent 82%) !important;
-}
-body.exact-ref-v10 .rick-science-board {
-  opacity: 0 !important;
-  visibility: hidden !important;
-}
-body.exact-ref-v10 .rick-orch-v10 .rick-art-lg {
-  max-width: 300px !important;
-  max-height: 300px !important;
-  width: 300px !important;
-  height: 300px !important;
-  object-fit: cover !important;
-  object-position: 52% 12% !important;
-  transform: scale(1.12);
-  transform-origin: center 30%;
-  border: none !important;
-  border-radius: 0 !important;
-  box-shadow:
-    0 0 40px rgba(66,255,134,0.25),
-    0 0 80px rgba(33,235,255,0.12) !important;
-  background: transparent !important;
-  filter: drop-shadow(0 0 18px rgba(66,255,134,0.35));
-}
 
 /* --- Right frame: edge only --- */
 body.exact-ref-v10 .lab-bg-right {
@@ -4655,28 +2975,8 @@ body.exact-ref-v10 .lab-bg-chamber {
   mask-image: linear-gradient(270deg, #000 70%, transparent 100%) !important;
   -webkit-mask-image: linear-gradient(270deg, #000 70%, transparent 100%) !important;
 }
-body.exact-ref-v10 .ref-right {
-  margin-right: 16px;
-}
-body.exact-ref-v10 .ref-right > .dash-card {
-  background:
-    linear-gradient(165deg, rgba(5,24,34,0.97), rgba(2,10,16,0.99)) !important;
-}
 
 /* --- Lower panels: refine, don't noise --- */
-body.exact-ref-v10 .empty-sci.denser {
-  background:
-    linear-gradient(rgba(33,235,255,0.04) 1px, transparent 1px) 0 0 / 100% 18px,
-    linear-gradient(90deg, rgba(66,255,134,0.03) 1px, transparent 1px) 0 0 / 18px 100%,
-    radial-gradient(220px 100px at 50% 45%, rgba(33,235,255,0.08), transparent 70%),
-    rgba(2,8,13,0.45) !important;
-}
-body.exact-ref-v10 .empty-task-lanes {
-  opacity: 0.32;
-}
-body.exact-ref-v10 .empty-scanlines {
-  opacity: 0.4;
-}
 
 /* Desk keep V9 placement */
 body.exact-ref-v10 .lab-fg-desk {
@@ -4686,7 +2986,6 @@ body.exact-ref-v10 .lab-fg-desk {
 }
 
 /* Typography: real text primary */
-body.exact-ref-v10 .kpi-instrument .label,
 body.exact-ref-v10 .dash-card h2,
 body.exact-ref-v10 .orch-bay .name {
   text-shadow: 0 1px 2px rgba(0,0,0,0.75);
@@ -4845,92 +3144,7 @@ body.exact-ref-v11 .attention.attention-v11 p { display: none; }
    so the flex column stayed intrinsically short and left a dark void above the
    fixed desk. Fill remaining viewport under header/attention to the desk band.
    HOME ONLY — inner operational pages must scroll (see cc-layout-inner below). */
-body.exact-ref-v11.cc-layout-home .app-main {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-  max-height: 100vh;
-  min-height: 0;
-  overflow: hidden;
-}
-body.exact-ref-v11.cc-layout-home .app-main > .topbar,
-body.exact-ref-v11.cc-layout-home .app-main > .attention.attention-v11 {
-  flex: 0 0 auto;
-}
-body.exact-ref-v11.cc-layout-home .main {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 0.28rem 0.55rem calc(var(--desk-h) + 2px) 0.55rem !important;
-}
-body.exact-ref-v11 .home-dense.home-exact-ref {
-  flex: 1 1 auto;
-  height: 100% !important;
-  max-height: none !important;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-body.exact-ref-v11 .home-dense.home-exact-ref .ref-layout {
-  flex: 1 1 auto;
-  gap: 6px !important;
-  min-height: 0;
-  height: 100%;
-  align-items: stretch;
-}
-body.exact-ref-v11 .home-dense .ref-main,
-body.exact-ref-v11 .home-dense .ref-right {
-  gap: 6px !important;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-}
-body.exact-ref-v11 .ref-bottom-row {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  align-items: stretch;
-}
-body.exact-ref-v11 .tasks-panel,
-body.exact-ref-v11 .activity-panel {
-  min-height: 0 !important;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background:
-    linear-gradient(180deg, rgba(5,24,34,0.96), rgba(2,10,16,0.98)),
-    repeating-linear-gradient(0deg, transparent 0 17px, rgba(33,235,255,0.03) 17px 18px) !important;
-  border: 1px solid rgba(33,235,255,0.18) !important;
-  box-shadow: inset 0 0 24px rgba(66,255,134,0.04);
-}
-body.exact-ref-v11 .empty-sci.denser {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  background:
-    linear-gradient(rgba(33,235,255,0.05) 1px, transparent 1px) 0 0 / 100% 16px,
-    linear-gradient(90deg, rgba(66,255,134,0.04) 1px, transparent 1px) 0 0 / 16px 100%,
-    radial-gradient(280px 120px at 50% 55%, rgba(33,235,255,0.1), transparent 72%),
-    linear-gradient(180deg, rgba(3,18,24,0.5), rgba(2,8,13,0.65)) !important;
-  border: 1px solid rgba(33,235,255,0.12);
-  border-radius: 8px;
-}
-body.exact-ref-v11 .empty-task-lanes { opacity: 0.4; }
-body.exact-ref-v11 .empty-scanlines { opacity: 0.45; }
 /* Collapse secondary blocks that stole leftover vertical space below ref-layout */
-body.exact-ref-v11 .home-dense.home-exact-ref details.home-more {
-  display: none;
-}
-body.exact-ref-v11 .home-dense.home-exact-ref::after {
-  display: none;
-}
 body.exact-ref-v11 .lab-fg-desk {
   height: 88px !important;
   min-height: 88px !important;
@@ -4946,13 +3160,6 @@ body.exact-ref-v11 .lab-fg-desk {
 }
 
 /* --- 3. Agent readability (bots stay large) --- */
-body.exact-ref-v11 .orch-machine-v11 {
-  border: 1px solid rgba(66,255,134,0.42);
-  box-shadow:
-    inset 0 0 52px rgba(66,255,134,0.09),
-    inset 0 10px 28px rgba(33,235,255,0.07),
-    0 0 36px rgba(33,235,255,0.16);
-}
 body.exact-ref-v11 .orch-bay .name {
   font-size: 0.78rem !important;
   font-weight: 700;
@@ -4979,88 +3186,8 @@ body.exact-ref-v11 .orch-bay .badge {
   background: rgba(2,8,13,0.9) !important;
   border: 1px solid rgba(33,235,255,0.35);
 }
-body.exact-ref-v11 .orch-meta,
-body.exact-ref-v11 .orch-task {
-  font-size: 0.58rem !important;
-  color: #9ad4c8 !important;
-  background: rgba(2,8,13,0.82) !important;
-  padding: 0.05rem 0.28rem !important;
-  border-radius: 3px;
-}
-body.exact-ref-v11 .orch-art {
-  max-width: 176px !important;
-  height: 146px !important;
-}
-body.exact-ref-v11 .orch-bot {
-  height: 162px !important;
-}
 
 /* --- 4. Right column breathing room + donut cleanup --- */
-body.exact-ref-v11 .ref-right {
-  gap: 7px !important;
-  margin-right: 14px;
-}
-body.exact-ref-v11 .rick-orch-v11 {
-  flex: 0 0 auto;
-  padding: 0.4rem 0.45rem 0.45rem !important;
-}
-body.exact-ref-v11 .rick-orch-v11 h2 {
-  font-size: 0.72rem !important;
-  letter-spacing: 0.12em;
-  margin-bottom: 0.25rem;
-}
-body.exact-ref-v11 .rick-hero-split {
-  gap: 0.35rem;
-}
-body.exact-ref-v11 .perf-panel.compact-card,
-body.exact-ref-v11 .workflow-panel.compact-card,
-body.exact-ref-v11 .qa-panel.compact-card {
-  padding: 0.4rem 0.5rem !important;
-  flex: 0 0 auto;
-}
-body.exact-ref-v11 .workflow-instrument {
-  display: grid;
-  grid-template-columns: 88px 1fr;
-  gap: 0.45rem 0.55rem;
-  align-items: center;
-}
-body.exact-ref-v11 .workflow-donut {
-  width: 78px !important;
-  height: 78px !important;
-  margin: 0 auto;
-}
-body.exact-ref-v11 .workflow-donut span {
-  font-size: 0.62rem !important;
-  line-height: 1.15;
-  text-align: center;
-  padding: 0 4px;
-}
-body.exact-ref-v11 .workflow-legend {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.2rem 0.45rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.62rem;
-}
-body.exact-ref-v11 .workflow-legend li {
-  display: flex;
-  align-items: center;
-  gap: 0.28rem;
-  white-space: nowrap;
-}
-body.exact-ref-v11 .workflow-legend strong {
-  margin-left: auto;
-  padding-left: 0.25rem;
-}
-body.exact-ref-v11 .qa-grid.qa-2x2 {
-  gap: 0.35rem !important;
-}
-body.exact-ref-v11 .qa-btn {
-  min-height: 36px !important;
-  font-size: 0.72rem !important;
-}
 
 /* --- 5. Reference lab depth (locked assets) --- */
 body.exact-ref-v11 .lab-bg-left {
@@ -5099,18 +3226,9 @@ body.exact-ref-v11 .dash-card {
     inset 0 1px 0 rgba(33,235,255,0.08),
     0 0 16px rgba(0,0,0,0.25);
 }
-body.exact-ref-v11 .kpi-instrument {
-  min-height: 72px;
-  border-color: rgba(66,255,134,0.28) !important;
-}
 
 @media (max-width: 1600px) {
   body.exact-ref-v11 { --right-col-w: 370px; }
-  body.exact-ref-v11 .orch-art { max-width: 150px !important; height: 128px !important; }
-  body.exact-ref-v11 .orch-bot { height: 142px !important; }
-}
-@media (max-height: 900px) {
-  body.exact-ref-v11.cc-layout-home { --desk-h: 76px; --header-h: 88px; --attention-h: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   body.exact-ref-v11 .orch-node.live { animation: none !important; }
@@ -5260,12 +3378,6 @@ body.exact-ref-v11 .lab-mount {
 }
 
 /* --- Home: right column meets chamber --- */
-body.exact-ref-v11.cc-layout-home .ref-right {
-  margin-right: 28px;
-  padding-right: 6px;
-  border-right: 1px solid rgba(33,235,255,0.12);
-  box-shadow: 8px 0 28px rgba(33,235,255,0.04);
-}
 
 /* --- Inner pages: structural rails bridging art ↔ cards --- */
 body.exact-ref-v11.cc-layout-inner .main > .dash-grid,
@@ -5520,62 +3632,6 @@ body.exact-ref-v11 .lab-bg-chamber {
     transparent 100%) !important;
 }
 /* Home: open the right column into the chamber (no hard border strip) */
-body.exact-ref-v11.cc-layout-home .ref-right {
-  margin-right: 8px !important;
-  padding-right: 10px;
-  border-right: none !important;
-  box-shadow: none !important;
-  position: relative;
-  z-index: 2;
-}
-body.exact-ref-v11.cc-layout-home .ref-right::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  right: -2px;
-  bottom: 4px;
-  width: 18px;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    linear-gradient(90deg, transparent, rgba(66,255,134,0.12) 40%, rgba(33,235,255,0.08)),
-    repeating-linear-gradient(180deg, transparent 0 20px, rgba(66,255,134,0.14) 20px 21px);
-  border-right: 1px solid rgba(66,255,134,0.28);
-  border-radius: 0 8px 8px 0;
-}
-body.exact-ref-v11 .rick-orch-v11 {
-  /* Chamber-backed console — right edge opens into lab art */
-  background:
-    radial-gradient(ellipse 70% 80% at 88% 42%, rgba(66,255,134,0.16), transparent 58%),
-    linear-gradient(105deg,
-      rgba(4,18,22,0.97) 0%,
-      rgba(3,14,18,0.92) 55%,
-      rgba(2,10,14,0.55) 78%,
-      rgba(2,10,14,0.18) 100%) !important;
-  border: 1px solid rgba(66,255,134,0.38) !important;
-  border-right-color: rgba(66,255,134,0.12) !important;
-  border-radius: 8px 14px 14px 8px !important;
-  box-shadow:
-    inset 0 0 40px rgba(66,255,134,0.06),
-    inset -28px 0 40px rgba(66,255,134,0.05),
-    0 0 28px rgba(0,0,0,0.35) !important;
-  overflow: visible !important;
-}
-body.exact-ref-v11 .rick-orch-v11 .rick-art-layer {
-  background:
-    radial-gradient(ellipse at 60% 40%, rgba(66,255,134,0.28), transparent 65%),
-    linear-gradient(90deg, rgba(2,8,13,0.75) 0%, rgba(2,8,13,0.2) 35%, transparent 60%) !important;
-  mask-image: radial-gradient(ellipse 58% 72% at 62% 40%, #000 0%, #000 48%, rgba(0,0,0,0.5) 68%, transparent 88%) !important;
-  -webkit-mask-image: radial-gradient(ellipse 58% 72% at 62% 40%, #000 0%, #000 48%, rgba(0,0,0,0.5) 68%, transparent 88%) !important;
-}
-body.exact-ref-v11 .ref-right > .dash-card.compact-card,
-body.exact-ref-v11 .ref-right > .perf-panel,
-body.exact-ref-v11 .ref-right > .workflow-panel,
-body.exact-ref-v11 .ref-right > .qa-panel {
-  background:
-    linear-gradient(105deg, rgba(5,24,34,0.96) 0%, rgba(2,10,16,0.9) 70%, rgba(2,10,16,0.45) 100%) !important;
-  border-right-color: rgba(33,235,255,0.12) !important;
-}
 
 /* --- 3. BOTTOM DESK: panels key into desk (scroll clearance unchanged) --- */
 body.exact-ref-v11 .lab-fg-desk {
@@ -5598,41 +3654,6 @@ body.exact-ref-v11 .lab-fg-desk {
     0 0 36px rgba(66,255,134,0.12);
 }
 /* Lower home panels dissolve into desk instruments */
-body.exact-ref-v11.cc-layout-home .tasks-panel,
-body.exact-ref-v11.cc-layout-home .activity-panel {
-  border-bottom: none !important;
-  border-radius: 10px 10px 2px 2px !important;
-  box-shadow:
-    inset 0 0 24px rgba(66,255,134,0.04),
-    inset 0 -18px 28px rgba(2,8,13,0.55),
-    0 12px 0 -6px rgba(33,235,255,0.08),
-    0 18px 24px -10px rgba(66,255,134,0.1) !important;
-  position: relative;
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel::after,
-body.exact-ref-v11.cc-layout-home .activity-panel::after {
-  content: "";
-  position: absolute;
-  left: 8%;
-  right: 8%;
-  bottom: -10px;
-  height: 14px;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(33,235,255,0.16), transparent),
-    repeating-linear-gradient(90deg, transparent 0 36px, rgba(66,255,134,0.2) 36px 37px);
-  opacity: 0.85;
-  z-index: 2;
-}
-body.exact-ref-v11.cc-layout-home .orch-machine-v11 {
-  /* Orchestration bay as bolted chassis over lab floor */
-  border-radius: 8px !important;
-  box-shadow:
-    inset 0 0 52px rgba(66,255,134,0.09),
-    inset 0 10px 28px rgba(33,235,255,0.07),
-    0 0 36px rgba(33,235,255,0.14),
-    0 14px 0 -8px rgba(66,255,134,0.08) !important;
-}
 
 /* --- 4. SIDEBAR: rail into header + desk + content (width unchanged) --- */
 body.exact-ref-v11 > .sidebar {
@@ -5767,14 +3788,9 @@ body.exact-ref-v11.cc-layout-inner .lab-foreground::before {
 }
 
 /* KPI / dash cards on home: chassis corners */
-body.exact-ref-v11 .kpi-instrument,
-body.exact-ref-v11 .home-dense .dash-card:not(.rick-orch) {
-  border-radius: 4px 10px 10px 4px !important;
-}
 
 @media (max-width: 1200px) {
   body.exact-ref-v11 > .sidebar::after { display: none; }
-  body.exact-ref-v11.cc-layout-home .ref-right::before { display: none; }
 }
 
 /* =========================================================
@@ -5884,38 +3900,6 @@ body.exact-ref-v11 .lab-bg-chamber {
     rgba(0,0,0,0.3) 74%,
     transparent 100%) !important;
 }
-body.exact-ref-v11.cc-layout-home .ref-right {
-  margin-right: 0 !important;
-  padding-right: 22px !important;
-}
-body.exact-ref-v11 .rick-orch-v11 {
-  background:
-    radial-gradient(ellipse 90% 90% at 92% 40%, rgba(66,255,134,0.22), transparent 55%),
-    linear-gradient(105deg,
-      rgba(4,18,22,0.96) 0%,
-      rgba(3,14,18,0.88) 48%,
-      rgba(2,12,16,0.35) 78%,
-      transparent 100%) !important;
-  border-right: none !important;
-  border-radius: 8px 0 0 8px !important;
-  box-shadow:
-    inset 0 0 48px rgba(66,255,134,0.08),
-    inset -40px 0 50px rgba(66,255,134,0.06),
-    -4px 0 0 rgba(66,255,134,0.25) !important;
-}
-body.exact-ref-v11 .ref-right > .dash-card,
-body.exact-ref-v11 .ref-right > .compact-card,
-body.exact-ref-v11 .ref-right .perf-panel,
-body.exact-ref-v11 .ref-right .workflow-panel,
-body.exact-ref-v11 .ref-right .qa-panel {
-  background:
-    linear-gradient(105deg,
-      rgba(5,24,34,0.96) 0%,
-      rgba(3,14,18,0.88) 60%,
-      rgba(2,10,14,0.35) 100%) !important;
-  border-right: none !important;
-  border-radius: 6px 0 0 6px !important;
-}
 
 /* Desk seam dissolve + structural struts from lower panels */
 body.exact-ref-v11 .lab-fg-desk {
@@ -5953,22 +3937,6 @@ body.exact-ref-v11 > .lab-foreground::after {
     repeating-linear-gradient(90deg,
       transparent 0 72px,
       rgba(66,255,134,0.12) 72px 73px);
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel,
-body.exact-ref-v11.cc-layout-home .activity-panel {
-  mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0,0,0,0.65) 92%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0,0,0,0.65) 92%, transparent 100%);
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel::after,
-body.exact-ref-v11.cc-layout-home .activity-panel::after {
-  bottom: -16px;
-  height: 20px;
-  left: 6%;
-  right: 6%;
-  background:
-    linear-gradient(180deg, rgba(66,255,134,0.22), rgba(33,235,255,0.05) 60%, transparent),
-    repeating-linear-gradient(90deg, transparent 0 28px, rgba(66,255,134,0.28) 28px 29px);
-  box-shadow: 0 8px 16px rgba(0,0,0,0.35);
 }
 
 /* Sidebar chassis: left frame + continuous header/desk posts */
@@ -6075,25 +4043,6 @@ body.exact-ref-v11.cc-layout-inner::after {
 }
 
 /* Home center: light chassis under KPI + orch so they sit in the bay */
-body.exact-ref-v11.cc-layout-home .home-dense.home-exact-ref {
-  position: relative;
-}
-body.exact-ref-v11.cc-layout-home .home-dense.home-exact-ref .ref-layout {
-  position: relative;
-  z-index: 1;
-  padding: 4px 2px 2px;
-  background:
-    linear-gradient(180deg, rgba(66,255,134,0.04), transparent 40px),
-    linear-gradient(90deg, rgba(33,235,255,0.03), transparent 60px);
-  border-left: 1px solid rgba(66,255,134,0.1);
-  box-shadow: inset 10px 0 24px rgba(0,0,0,0.15);
-}
-body.exact-ref-v11 .orch-machine-v11 {
-  background:
-    linear-gradient(180deg, rgba(5,28,34,0.55), rgba(2,10,14,0.85)),
-    repeating-linear-gradient(90deg, transparent 0 80px, rgba(66,255,134,0.04) 80px 81px) !important;
-  border-radius: 6px !important;
-}
 
 /* =========================================================
    Exact-reference V11 VISUAL INTEGRATION PASS 2.2
@@ -6154,156 +4103,10 @@ body.exact-ref-v11 .lab-header-right::before {
 }
 
 /* Rick column: chamber art lives INSIDE the orchestrator housing */
-body.exact-ref-v11 .rick-orch-v11 {
-  position: relative !important;
-  isolation: isolate;
-  overflow: hidden !important;
-  background:
-    linear-gradient(105deg,
-      rgba(4,18,22,0.94) 0%,
-      rgba(3,14,18,0.72) 42%,
-      rgba(2,12,16,0.28) 72%,
-      transparent 100%) !important;
-  border: 1px solid rgba(66,255,134,0.4) !important;
-  border-right: 1px solid rgba(66,255,134,0.55) !important;
-  border-radius: 8px 18px 18px 8px !important;
-  box-shadow:
-    inset 0 0 0 1px rgba(33,235,255,0.08),
-    inset -60px 0 80px rgba(66,255,134,0.07),
-    0 0 40px rgba(66,255,134,0.12) !important;
-}
-body.exact-ref-v11 .rick-orch-v11::before {
-  content: "";
-  position: absolute;
-  top: -8%;
-  right: -12%;
-  width: 72%;
-  bottom: -10%;
-  z-index: 0;
-  pointer-events: none;
-  background-image: url("/art/exact-reference/07-science-chamber.png");
-  background-size: contain;
-  background-repeat: no-repeat;
-  background-position: right center;
-  opacity: 0.78;
-  filter: saturate(1.2) brightness(1.05);
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.45) 28%, #000 58%, #000 100%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.45) 28%, #000 58%, #000 100%);
-}
-body.exact-ref-v11 .rick-orch-v11::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 2px rgba(66,255,134,0.18),
-    inset 0 0 40px rgba(0,0,0,0.35);
-  background:
-    radial-gradient(ellipse 50% 70% at 85% 45%, rgba(66,255,134,0.12), transparent 60%);
-}
-body.exact-ref-v11 .rick-orch-v11 > * {
-  position: relative;
-  z-index: 2;
-}
-body.exact-ref-v11 .ref-right > .perf-panel,
-body.exact-ref-v11 .ref-right > .workflow-panel,
-body.exact-ref-v11 .ref-right > .qa-panel,
-body.exact-ref-v11 .ref-right > .compact-card {
-  position: relative;
-  overflow: hidden !important;
-  border-radius: 6px 14px 14px 6px !important;
-  border: 1px solid rgba(33,235,255,0.22) !important;
-  background:
-    linear-gradient(105deg, rgba(5,24,34,0.94) 0%, rgba(3,14,18,0.78) 55%, rgba(2,10,14,0.4) 100%) !important;
-}
-body.exact-ref-v11 .ref-right > .perf-panel::before,
-body.exact-ref-v11 .ref-right > .workflow-panel::before,
-body.exact-ref-v11 .ref-right > .qa-panel::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 42%;
-  bottom: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image: url("/art/exact-reference/04-right-lab-frame.png");
-  background-size: cover;
-  background-position: right center;
-  opacity: 0.35;
-  mask-image: linear-gradient(90deg, transparent, #000 60%);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%);
-}
-body.exact-ref-v11 .ref-right > .perf-panel > *,
-body.exact-ref-v11 .ref-right > .workflow-panel > *,
-body.exact-ref-v11 .ref-right > .qa-panel > * {
-  position: relative;
-  z-index: 1;
-}
 
 /* Lower panels: open into desk with soft foot rail (no desk PNG inside — avoids prop ghosts) */
-body.exact-ref-v11.cc-layout-home .tasks-panel,
-body.exact-ref-v11.cc-layout-home .activity-panel {
-  overflow: hidden !important;
-  border-radius: 10px 10px 0 0 !important;
-  border-bottom: none !important;
-  background:
-    linear-gradient(180deg, rgba(5,24,34,0.97) 0%, rgba(4,18,24,0.94) 58%, rgba(2,10,16,0.62) 100%),
-    repeating-linear-gradient(0deg, transparent 0 17px, rgba(33,235,255,0.03) 17px 18px) !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel::before,
-body.exact-ref-v11.cc-layout-home .activity-panel::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 28%;
-  pointer-events: none;
-  z-index: 0;
-  background: linear-gradient(180deg, transparent, rgba(66,255,134,0.06) 70%, rgba(33,235,255,0.1));
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel > *,
-body.exact-ref-v11.cc-layout-home .activity-panel > * {
-  position: relative;
-  z-index: 1;
-}
-body.exact-ref-v11.cc-layout-home .tasks-panel::after,
-body.exact-ref-v11.cc-layout-home .activity-panel::after {
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 8px;
-  background: linear-gradient(90deg,
-    rgba(66,255,134,0.35),
-    rgba(33,235,255,0.15) 40%,
-    rgba(66,255,134,0.3));
-  opacity: 1;
-  box-shadow: 0 0 12px rgba(66,255,134,0.25);
-}
 
 /* Orchestration bay: structural floor rail into desk */
-body.exact-ref-v11 .orch-machine-v11 {
-  position: relative;
-  overflow: hidden !important;
-}
-body.exact-ref-v11 .orch-machine-v11::after {
-  content: "";
-  position: absolute;
-  left: 4%;
-  right: 4%;
-  bottom: 0;
-  height: 10px;
-  pointer-events: none;
-  background:
-    linear-gradient(90deg, transparent, rgba(66,255,134,0.35) 20%, rgba(33,235,255,0.25) 50%, rgba(66,255,134,0.35) 80%, transparent),
-    repeating-linear-gradient(90deg, transparent 0 48px, rgba(66,255,134,0.2) 48px 49px);
-  z-index: 4;
-}
 
 /* Inner page cards: chassis plate — CSS only (no photo tiles) */
 body.exact-ref-v11.cc-layout-inner .main .dash-card {
@@ -6317,14 +4120,6 @@ body.exact-ref-v11.cc-layout-inner .main .dash-card {
 }
 
 /* Soften global right wallpaper so embedded chamber dominates */
-body.exact-ref-v11.cc-layout-home .lab-bg-chamber {
-  opacity: 0.45 !important;
-  width: 160px !important;
-}
-body.exact-ref-v11.cc-layout-home .lab-bg-right {
-  opacity: 0.55 !important;
-  width: 100px !important;
-}
 
 /* Sidebar chassis: faint frame under heavy wash — no readable fragments */
 body.exact-ref-v11 > .sidebar {
@@ -6371,8 +4166,7 @@ body.exact-ref-v11 .lab-bg-left {
   background-image: none !important;
 }
 body.exact-ref-v11 > .sidebar,
-body.exact-ref-v11.cc-layout-inner > .sidebar,
-body.exact-ref-v11.cc-layout-home > .sidebar {
+body.exact-ref-v11.cc-layout-inner > .sidebar {
   /* Fully opaque chassis — CSS rails only, zero photo art */
   background-image: none !important;
   background: #02080d !important;
@@ -6542,18 +4336,6 @@ body.exact-ref-v11.cc-layout-inner::after {
   border-left: 1px solid rgba(66,255,134,0.35) !important;
 }
 /* Embedded chamber in Rick panel: mask out left chart fragment */
-body.exact-ref-v11 .rick-orch-v11::before {
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.25) 35%, #000 62%, #000 100%) !important;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.25) 35%, #000 62%, #000 100%) !important;
-  background-position: 90% center !important;
-}
-body.exact-ref-v11 .ref-right > .perf-panel::before,
-body.exact-ref-v11 .ref-right > .workflow-panel::before,
-body.exact-ref-v11 .ref-right > .qa-panel::before {
-  opacity: 0.22 !important;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 75%) !important;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 75%) !important;
-}
 
 /* 4 — Desk seam soften (padding/clearance untouched) */
 body.exact-ref-v11 > .lab-foreground::after {
@@ -6620,20 +4402,11 @@ body.exact-ref-v11 > .sidebar {
   background: #02080d !important;
   background-image: none !important;
 }
-body.exact-ref-v11.cc-layout-home .lab-bg-right,
 body.exact-ref-v11.cc-layout-inner .lab-bg-right,
 body.exact-ref-v11 .lab-bg-right {
   width: 56px !important;
   opacity: 0.7 !important;
   background-position: 100% center !important;
-}
-body.exact-ref-v11 .ref-right > .perf-panel::before,
-body.exact-ref-v11 .ref-right > .workflow-panel::before,
-body.exact-ref-v11 .ref-right > .qa-panel::before {
-  /* 04-right-lab-frame left half is baked fake UI — do not paint it into cards */
-  display: none !important;
-  content: none !important;
-  background-image: none !important;
 }
 
 .health-fix { margin: 0; }
@@ -6672,7 +4445,6 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
     max-width: 100% !important;
   }
   body.app-shell,
-  body.exact-ref-v11.cc-layout-home,
   body.exact-ref-v11.cc-layout-inner.app-shell {
     display: block !important;
     width: 100% !important;
@@ -6705,14 +4477,9 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
   }
   .app-main,
   .main,
-  .home-dense,
   .dash-grid,
   .dash-card,
-  .ref-main,
-  .ref-right,
   .kpi-strip,
-  .kpi-ref,
-  .ref-bottom-row,
   .system-hub-grid {
     width: 100% !important;
     max-width: 100% !important;
@@ -6720,13 +4487,6 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
     margin-right: 0 !important;
     box-sizing: border-box !important;
   }
-  .home-exact-ref .ref-layout,
-  .home-dense .ref-layout,
-  .home-dense.home-exact-ref .ref-layout,
-  body.exact-ref-v11 .home-dense.home-exact-ref .ref-layout,
-  body.exact-ref-v11.cc-layout-home .home-dense.home-exact-ref .ref-layout,
-  .ref-bottom-row,
-  .kpi-ref,
   .dash-grid,
   .system-hub-grid {
     display: flex !important;
@@ -6818,8 +4578,7 @@ body.exact-ref-v11 .ref-right > .qa-panel::before {
   }
   body .main,
   body.exact-ref .main,
-  body.exact-ref-v11.cc-layout-inner .main,
-  body.exact-ref-v11.cc-layout-home .main {
+  body.exact-ref-v11.cc-layout-inner .main {
     padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)) !important;
   }
 }

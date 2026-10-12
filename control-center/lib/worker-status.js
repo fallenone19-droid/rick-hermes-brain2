@@ -199,7 +199,8 @@ function scoreLedger(tasks, jobs) {
   return Math.max(0, ...jobs.map(startedMs));
 }
 
-export function readWorkerStatus(env = process.env, now = new Date()) {
+/** Tasks, jobs, and gates of the live ledger (the one with the newest work). */
+export function readLedger(env = process.env) {
   let best = null;
   let bestScore = -1;
   for (const cand of workerLedgerCandidates(env)) {
@@ -208,10 +209,17 @@ export function readWorkerStatus(env = process.env, now = new Date()) {
     const score = scoreLedger(tasks, jobs);
     if (score > bestScore) {
       bestScore = score;
-      best = buildWorkerStatus(tasks, jobs, loadGates(cand.gatesDir), now);
+      best = { tasks, jobs, gatesDir: cand.gatesDir };
     }
   }
-  return best || { active: null, queued: [] };
+  if (!best) return { tasks: [], jobs: [], gates: [] };
+  return { tasks: best.tasks, jobs: best.jobs, gates: loadGates(best.gatesDir) };
+}
+
+export function readWorkerStatus(env = process.env, now = new Date()) {
+  const ledger = readLedger(env);
+  if (!ledger.tasks.length && !ledger.jobs.length) return { active: null, queued: [] };
+  return buildWorkerStatus(ledger.tasks, ledger.jobs, ledger.gates, now);
 }
 
 export function formatWorkerStatusText(status) {

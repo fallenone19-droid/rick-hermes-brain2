@@ -364,7 +364,6 @@ describe("control-center Stage D", () => {
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
       assert.match(home.body, /Goal|Pace|Money|Rick/);
-      assert.match(home.body, /PARKED_HUMAN/);
 
       const income = await httpRequest(base, "GET", "/income", { headers });
       assert.equal(income.status, 200);

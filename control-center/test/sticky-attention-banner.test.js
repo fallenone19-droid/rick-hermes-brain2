@@ -77,16 +77,11 @@ describe("control-center sticky attention banner fix", () => {
       /body\.exact-ref-v11\.cc-layout-inner\.app-shell\s*\{[^}]*overflow-y:\s*auto/,
     );
 
-    // Home layout: attention flex auto only (no sticky) — cinematic home unchanged
-    const homeAttn = css.match(
-      /body\.exact-ref-v11\.cc-layout-home\s+\.app-main\s*>\s*\.attention\.attention-v11\s*\{[^}]+\}/,
-    );
+    // Home has its own stylesheet; its banner sits in normal flow there.
+    const homeCss = readFileSync(path.join(ROOT, "public/home.css"), "utf8");
+    const homeAttn = homeCss.match(/\.attention,\s*\.flash\s*\{[^}]+\}/);
     assert.ok(homeAttn, "home attention rule missing");
     assert.doesNotMatch(homeAttn[0], /position:\s*sticky|position:\s*fixed/);
-    assert.match(
-      css,
-      /body\.exact-ref-v11\.cc-layout-home\s+\.app-main\s*\{[^}]*overflow:\s*hidden/,
-    );
   });
 
   it("Chat/System: attention banner present in flow; layout modes preserved", async () => {
@@ -112,10 +107,10 @@ describe("control-center sticky attention banner fix", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /cc-layout-home/);
       assert.doesNotMatch(home.body, /cc-layout-inner/);
-      assert.match(home.body, /class="attention attention-v11"/);
-      assert.match(home.body, /home-exact-ref|orch-card|home-dense/);
+      assert.match(home.body, /class="attention"/);
+      assert.match(home.body, /HUMAN ATTENTION REQUIRED/);
+      assert.match(home.body, /data-home="1"/);
     });
   });
 });

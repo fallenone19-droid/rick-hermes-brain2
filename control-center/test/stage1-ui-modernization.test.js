@@ -70,28 +70,21 @@ describe("control-center UI modernization Stage 1", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /class="sidebar"/);
-      assert.match(home.body, /cc-layout-home/);
-      assert.doesNotMatch(home.body, /cc-layout-inner/);
-      assert.match(home.body, /command-hero|AI COMMAND CENTER/);
+      // Home is its own page (home.css only); see test/home-command-center.test.js.
+      assert.match(home.body, /class="side"/);
+      assert.match(home.body, /href="\/home\.css"/);
+      assert.doesNotMatch(home.body, /href="\/styles\.css"/);
+      assert.match(home.body, /AI Command Center/);
       assert.match(home.body, /Chat with Rick/);
-      assert.match(home.body, /Agent orchestration|AGENT ORCHESTRATION/i);
-      assert.match(home.body, /home-exact-ref|orch-card|ref-layout|home-dense/);
+      assert.match(home.body, /Agent Orchestration/);
       assert.match(home.body, /\/art\/exact-reference\/06-rick-orchestrator\.png|\/art\/exact-reference\/agents\//);
-      assert.match(home.body, /MISSION STATUS/);
-      assert.match(home.body, /qa-2x2|Quick actions/i);
-      assert.match(home.body, /workflow-instrument|Workflow overview/i);
-      assert.match(home.body, /orch-beam|orch-node|AGENT ORCHESTRATION/i);
-      assert.match(home.body, /lab-background|lab-foreground|exact-ref-v7|exact-ref-v8|exact-ref-v9|exact-ref-v10|exact-ref-v11/);
-      assert.match(home.body, /rick-art-layer|rick-information-layer/);
-      assert.match(home.body, /orch-energy-rail|orch-node|orch-machine-v9|orch-bay|orch-machine-v10|orch-machine-v11/);
-      assert.match(home.body, /NO ACTIVE TASKS|instrumented/);
-      assert.match(home.body, /lab-header-art-plane|lab-header-v9|lab-header-v10|lab-header-v11|lab-header-text-scrim/);
-      assert.match(home.body, /exact-ref-v11/);
-      assert.match(home.body, /NOT CONNECTED/);
-      assert.match(home.body, /PARKED_HUMAN/);
+      assert.match(home.body, /Mission status/);
+      assert.match(home.body, /Quick Actions/);
+      assert.match(home.body, /Workflow Overview/);
+      assert.match(home.body, /No active task in the ledger|data-task=/);
       assert.match(home.body, /nav-link/);
-      assert.match(home.body, /brand-logo|AI COMMAND CENTER/);
+      assert.match(home.body, /brand-logo/);
+      assert.doesNotMatch(home.body, /style="/);
       assert.doesNotMatch(home.body, /\b12\b.*active agents|98\.6%|247 tasks/i);
       assert.doesNotMatch(home.body, /sk-[A-Za-z0-9]{10,}/);
 
@@ -99,8 +92,10 @@ describe("control-center UI modernization Stage 1", () => {
         headers,
       });
       assert.equal(overlay.status, 200);
-      assert.match(overlay.body, /reference-overlay|ref-overlay-on/);
-      assert.match(overlay.body, /REFERENCE_SOURCE\.png/);
+      // The dev overlay stays on inner pages (layout.js); Home has none.
+      const overlayInner = await httpRequest(base, "GET", "/chat?reference-overlay=1", { headers });
+      assert.match(overlayInner.body, /reference-overlay|ref-overlay-on/);
+      assert.match(overlayInner.body, /REFERENCE_SOURCE\.png/);
 
       const art = await httpRequest(base, "GET", "/art/exact-reference/06-rick-orchestrator.png", {
         headers,
@@ -135,7 +130,11 @@ describe("control-center UI modernization Stage 1", () => {
 
       const css = await httpRequest(base, "GET", "/styles.css", { headers });
       assert.equal(css.status, 200);
-      assert.match(css.body, /cc-layout-home \.app-main/);
+      // Home's layout lives in home.css, not in the shared stylesheet.
+      assert.doesNotMatch(css.body, /cc-layout-home/);
+      const homeCss = await httpRequest(base, "GET", "/home.css", { headers });
+      assert.equal(homeCss.status, 200);
+      assert.match(homeCss.body, /grid-template-areas/);
       assert.match(css.body, /cc-layout-inner\.app-shell/);
       assert.match(css.body, /overflow-y:\s*auto/);
       assert.match(css.body, /cc-layout-inner \.main/);

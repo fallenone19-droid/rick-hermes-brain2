@@ -131,10 +131,13 @@ describe("control-center Stage E wiring", () => {
 
       const home = await httpRequest(base, "GET", "/", { headers });
       assert.equal(home.status, 200);
-      assert.match(home.body, /Today's Report|This Month/);
-      assert.match(home.body, /BOG CLOSED|CLOSED/);
-      assert.match(home.body, /PARKED_HUMAN/);
-      assert.match(home.body, /Provider health|Freshness/);
+      // Report and provider detail live on /reports and /income; Home links them in the nav.
+      assert.match(home.body, /href="\/reports"/);
+      assert.match(home.body, /href="\/income"/);
+      const today = await httpRequest(base, "GET", "/reports?period=TODAY", { headers });
+      assert.match(today.body, /Today's Report|This Month|TODAY/);
+      const incomePage = await httpRequest(base, "GET", "/income", { headers });
+      assert.match(incomePage.body, /Provider health|Freshness/);
 
       const reports = await httpRequest(base, "GET", "/reports?period=THIS_MONTH", {
         headers,

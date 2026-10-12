@@ -132,7 +132,9 @@ import {
   buildRuntimeSyncStatusView,
   renderRuntimeSyncStatusSection,
 } from "./lib/runtime-sync-status.js";
-import { renderModernHome } from "./lib/modern-home.js";
+import { renderHomeDocument } from "./lib/modern-home.js";
+import { launchNextTask } from "./lib/loop-launch.js";
+import { loadTheme, themeStylesheet } from "./lib/theme.js";
 import { marketPageHtml } from "./lib/market-page.js";
 import {
   chatWithRickPageHtml,
@@ -437,21 +439,11 @@ function taskCommandPage(req, res, flash = "") {
   );
 }
 
-function homePage(req, res) {
-  const opts = c5Opts(req);
-  const inbox = listTasksForTenant({ ...opts, status: "inbox" }).length;
-  const queued = listTasksForTenant({ ...opts, status: "queued" }).length;
-  const active = listTasksForTenant({ ...opts, status: "active" }).length;
-  const pending = loadPendingApprovalFile();
-  const approvalsPending = pending ? 1 : 0;
-  page(
-    req,
+function homePage(req, res, flash = "") {
+  send(
     res,
-    "Command Center",
-    renderModernHome(
-      { inbox, queued, active, waitingHuman: approvalsPending },
-      { approvalsPending, csrf: getCsrf(req) },
-    ),
+    200,
+    renderHomeDocument({ csrf: getCsrf(req), flash, pathName: "/" }),
   );
 }
 
@@ -1481,6 +1473,14 @@ const server = http.createServer(async (req, res) => {
     if (await handleAppApi(req, res, { p, method, url })) return;
   }
 
+  if (p === "/theme.css" && method === "GET") {
+    send(res, 200, themeStylesheet(loadTheme()), {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "no-cache",
+    });
+    return;
+  }
+
   const staticPath = staticFile(p);
   if (staticPath && method === "GET") {
     const ext = path.extname(staticPath);
@@ -2169,6 +2169,21 @@ const server = http.createServer(async (req, res) => {
       allowLegacyUnbound: c5AllowLegacy(req),
     });
     redirect(res, "/");
+    return;
+  }
+
+  if (p === "/loop/launch-next" && method === "POST") {
+    const body = await readBody(req);
+    if (!csrfOrFail(req, res, body)) return;
+    const result = launchNextTask();
+    writeAudit({
+      actor: "michael",
+      action: result.ok ? "LOOP_LAUNCH_NEXT" : "LOOP_LAUNCH_NEXT_REFUSED",
+      ip: clientIp(req),
+      tenantContext: c5Context(req),
+      allowLegacyUnbound: c5AllowLegacy(req),
+    });
+    homePage(req, res, result.note);
     return;
   }
 
