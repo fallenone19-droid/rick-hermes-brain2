@@ -12,8 +12,9 @@ import type {
   StageRun,
   StageSpec,
 } from "./contracts";
+import { rickRepoRoot } from "../rick-repo-root";
 
-export const DEV_ROOT = path.join(process.cwd(), ".hermes", "development");
+export const DEV_ROOT = path.join(rickRepoRoot(), ".hermes", "development");
 export const ROADMAP_PATH = path.join(DEV_ROOT, "RICK_BUILD_ROADMAP.json");
 export const CHECKPOINT_PATH = path.join(DEV_ROOT, "CURRENT_CHECKPOINT.json");
 export const SCORECARD_PATH = path.join(DEV_ROOT, "SCORECARD.json");
@@ -21,7 +22,7 @@ export const RUNS_PATH = path.join(DEV_ROOT, "stage-runs.json");
 export const STAGES_DIR = path.join(DEV_ROOT, "stages");
 export const REPORTS_DIR = path.join(DEV_ROOT, "reports");
 export const HUMAN_CHECKPOINT = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   "RICK_DEVELOPMENT_CHECKPOINT.md",
 );
 

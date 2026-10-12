@@ -7,6 +7,7 @@ import path from "node:path";
 import { LOCKED_PERMANENT_ROSTER } from "@/lib/rick-multi-agent-completion/roster";
 import type { PermanentAiIdentity } from "./types";
 import { WORKER_ORCHESTRATOR_WALLS } from "./walls";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const ORCHESTRATOR_AI_DURABLE_ID = "agent_navigator";
 
@@ -47,7 +48,7 @@ export async function loadRegistryOverlay(): Promise<{
   registry_path: string;
 }> {
   const p = path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "memory",
     "rick-multi-agent-registry.json",

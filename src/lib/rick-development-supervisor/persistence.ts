@@ -10,11 +10,12 @@ import {
   type SupervisorPersistedState,
   type SupervisorReceipt,
 } from "./types";
+import { rickRepoRoot } from "../rick-repo-root";
 
 function resolveSupervisorRoot(): string {
   const override = process.env.RICK_SUPERVISOR_ROOT?.trim();
   if (override) return path.resolve(override);
-  return path.join(process.cwd(), ".hermes", "development", "supervisor");
+  return path.join(rickRepoRoot(), ".hermes", "development", "supervisor");
 }
 
 /** Mutable root so fixture smoke can isolate without wiping production closeout state. */

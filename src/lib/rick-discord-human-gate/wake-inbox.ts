@@ -7,6 +7,7 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const CONTROLLER_WAKE_EVENT_SCHEMA = "controller_wake_event_v1" as const;
 export const WAKE_INBOX_DIRNAME = "controller-wake-inbox" as const;
@@ -67,7 +68,7 @@ export type ConsumeWakeResult =
 
 function defaultDevInbox(): string {
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     WAKE_INBOX_DIRNAME,
@@ -76,7 +77,7 @@ function defaultDevInbox(): string {
 
 function defaultDevProcessed(): string {
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     WAKE_PROCESSED_DIRNAME,

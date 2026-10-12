@@ -3,6 +3,8 @@
  * After each land, the next approved PR is rebased onto main and its `git patch-id --stable`
  * is compared with the approved change: same → approval carried and landed; changed → re-gate.
  * The origin binary, remote and gate store are fixtures. This does not merge a real pull request.
+ * The code under test runs with NO git identity (like the PC): empty HOME, no global or system
+ * config, user.useConfigOnly=true. Only the fixture setup and the fake Origin server have one.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -19,15 +21,32 @@ const originBin = path.join(root, "origin");
 mkdirSync(repo);
 mkdirSync(gates);
 mkdirSync(bare);
-const gitEnv = {
-  ...process.env,
-  GIT_AUTHOR_NAME: "root",
-  GIT_AUTHOR_EMAIL: "root@michaelpc.localdomain",
-  GIT_COMMITTER_NAME: "root",
-  GIT_COMMITTER_EMAIL: "root@michaelpc.localdomain",
+const fixtureIdentity = {
+  GIT_AUTHOR_NAME: "fixture",
+  GIT_AUTHOR_EMAIL: "fixture@test",
+  GIT_COMMITTER_NAME: "fixture",
+  GIT_COMMITTER_EMAIL: "fixture@test",
 };
-Object.assign(process.env, gitEnv);
-const git = (args: string[], cwd = repo) => execFileSync("/usr/bin/git", args, { cwd, encoding: "utf8", env: gitEnv }).trim();
+// No identity anywhere for the code under test: git must not guess one from the user or host.
+const emptyHome = path.join(root, "home");
+mkdirSync(emptyHome);
+for (const key of ["GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "EMAIL"]) delete process.env[key];
+Object.assign(process.env, {
+  HOME: emptyHome,
+  XDG_CONFIG_HOME: emptyHome,
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CONFIG_COUNT: "1",
+  GIT_CONFIG_KEY_0: "user.useConfigOnly",
+  GIT_CONFIG_VALUE_0: "true",
+});
+const fixtureEnv = { ...process.env, ...fixtureIdentity };
+const git = (args: string[], cwd = repo) => execFileSync("/usr/bin/git", args, { cwd, encoding: "utf8", env: fixtureEnv }).trim();
+// Guard: without the loop's own identity, a commit here must fail like it did on the PC.
+assert.throws(
+  () => execFileSync("/usr/bin/git", ["-C", root, "var", "GIT_COMMITTER_IDENT"], { env: process.env, stdio: "pipe" }),
+  "the smoke must run without a global git identity",
+);
 const lines = (n: number, tag: string) => Array.from({ length: n }, (_, i) => `${tag} line ${i + 1}`).join("\n") + "\n";
 
 git(["init", "-q", "--bare", "-b", "main"], bare);
@@ -70,7 +89,7 @@ const fs = require("node:fs");
 const [cmd, sub, num] = process.argv.slice(2);
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(prs)}, "utf8"));
 const pr = state[num];
-const g = (args, cwd) => execFileSync("/usr/bin/git", args, { cwd, encoding: "utf8" }).trim();
+const g = (args, cwd) => execFileSync("/usr/bin/git", args, { cwd, encoding: "utf8", env: { ...process.env, ...${JSON.stringify(fixtureIdentity)} } }).trim();
 const ref = (r) => g(["rev-parse", r], ${JSON.stringify(bare)});
 if (cmd !== "pr" || !pr) process.exit(1);
 if (sub === "view") {

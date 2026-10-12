@@ -38,6 +38,7 @@ import {
 } from "./types";
 import type { DiscordGateDispatchResult } from "./discord-adapter";
 import type { LiveDiscordTransport } from "./live-discord-adapter";
+import { rickRepoRoot } from "../rick-repo-root";
 
 /** Canonical locked-plan / CC roadmap item ids (existing only — never invent). */
 export const ROADMAP_ITEM_PHASE_9 = "PHASE_9_OPPORTUNITY_ENGINE" as const;
@@ -87,14 +88,14 @@ export type NextRoadmapResolution =
     };
 
 const POSITION_PATH_DEFAULT = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "ROADMAP_POSITION.json",
 );
 
 const OWNER_PRIORITY_PATH_DEFAULT = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "OWNER_PRIORITY.json",
@@ -119,7 +120,7 @@ function gateStoreDir(): string {
     return path.resolve(process.env.RICK_DISCORD_HUMAN_GATE_DIR);
   }
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "discord-human-gates",
@@ -139,7 +140,7 @@ function receiptDir(): string {
     return path.resolve(process.env.RICK_ROADMAP_ADVANCE_RECEIPT_DIR);
   }
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "discord-roadmap-advance-receipts",

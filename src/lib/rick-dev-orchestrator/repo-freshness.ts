@@ -11,6 +11,7 @@ import {
   classifyDirtyWorktree,
   type WorktreeClassification,
 } from "./managed-state";
+import { rickRepoRoot } from "../rick-repo-root";
 
 const execFileAsync = promisify(execFile);
 
@@ -35,7 +36,7 @@ export type RepoFreshnessResult = {
 
 async function git(
   args: string[],
-  cwd = process.cwd(),
+  cwd = rickRepoRoot(),
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   try {
     const { stdout, stderr } = await execFileAsync("git", args, {
@@ -54,7 +55,7 @@ async function git(
 }
 
 export async function inspectWorktreeDirty(
-  cwd = process.cwd(),
+  cwd = rickRepoRoot(),
 ): Promise<{ dirty: boolean; files: string[] }> {
   const r = await git(["status", "--porcelain"], cwd);
   if (!r.ok) return { dirty: true, files: ["GIT_STATUS_FAILED"] };
@@ -80,7 +81,7 @@ export async function ensureRepoFreshness(opts?: {
   remote?: string;
   mainBranch?: string;
 }): Promise<RepoFreshnessResult> {
-  const cwd = opts?.cwd || process.cwd();
+  const cwd = opts?.cwd || rickRepoRoot();
   const remote = opts?.remote || "origin";
   const mainBranch = opts?.mainBranch || "main";
   const ref = `${remote}/${mainBranch}`;

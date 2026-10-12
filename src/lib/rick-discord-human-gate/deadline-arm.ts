@@ -10,6 +10,7 @@ import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import { enqueueControllerWake } from "./wake-inbox";
 import { loadHumanGate } from "./gate-store";
 import { loadWaitingLedger } from "./waiting-tasks";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const DEADLINE_ARM_SCHEMA = "controller_deadline_arm_v1" as const;
 export const DEADLINE_ARMS_DIRNAME = "controller-deadline-arms" as const;
@@ -50,7 +51,7 @@ export type ControllerDeadlineArm = {
 
 function defaultDevArmsDir(): string {
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     DEADLINE_ARMS_DIRNAME,

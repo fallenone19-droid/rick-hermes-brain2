@@ -35,6 +35,19 @@ export function publishGiveUp(failures: number): boolean {
   return failures >= 2;
 }
 
+/** Real content failures count toward the 2-try close. Everything else is on our side. */
+const CONTENT_FAILURE =
+  /REBASE_CONFLICT|PATCH_ID_CHANGED|LOOP_FREEZE|SUPERVISOR_REJECT|HANDOFF_DUPLICATE_ACTIVE_KEY|ALREADY_ON_MAIN|ALREADY_MERGED|REFUSE_PUSH_MAIN|REFUSE_FORCE_PUSH_MERGED/;
+
+/**
+ * CONTENT: the change itself cannot be gated (conflict, protected files, Supervisor reject).
+ * INFRA: permissions (EACCES), git identity, a missing tool, the network, Supervisor unavailable.
+ * The doctor never closes a pull request for an INFRA failure.
+ */
+export function publishFailureKind(message: string): "CONTENT" | "INFRA" {
+  return CONTENT_FAILURE.test(message) ? "CONTENT" : "INFRA";
+}
+
 export function roadmapItemAlreadyLanded(item: string, rows: GateRow[]): boolean {
   return rows.some((gate) => gate.status === "CONSUMED" && gate.roadmap_item === item);
 }
@@ -108,6 +121,36 @@ export type GateRow = {
 };
 
 /** Phone and Discord approvals both sit here until the reconciler lands them. */
+/**
+ * Count consecutive passes an approved gate failed to land. Alert once, on the
+ * second failed pass in a row. A pass without a failure resets that gate.
+ */
+export function trackLandFailures(
+  previous: Record<string, number>,
+  failed: Array<{ key: string; reason: string }>,
+): { counts: Record<string, number>; alerts: Array<{ key: string; reason: string }> } {
+  const counts: Record<string, number> = {};
+  const alerts: Array<{ key: string; reason: string }> = [];
+  for (const failure of failed) {
+    if (counts[failure.key]) continue;
+    counts[failure.key] = (previous[failure.key] || 0) + 1;
+    if (counts[failure.key] === 2) alerts.push(failure);
+  }
+  return { counts, alerts };
+}
+
+/** Approved gates the land step reported as not landed this pass. */
+export function unlandedFromLandLines(lines: string[]): Array<{ key: string; reason: string }> {
+  const out: Array<{ key: string; reason: string }> = [];
+  for (const line of lines) {
+    const stayed = line.match(/^Pull request (\S+) stayed unmerged \((.*)\)\.$/);
+    if (stayed) out.push({ key: stayed[1], reason: stayed[2] });
+    const wake = line.match(/^Could not queue the merge wake for (\S+)\.$/);
+    if (wake) out.push({ key: wake[1], reason: "MERGE_WAKE_NOT_QUEUED" });
+  }
+  return out;
+}
+
 export function approvedGatesAwaitingLand(rows: GateRow[]): GateRow[] {
   return rows.filter((gate) => {
     if (!gate.gate_id || !/^dhg_[a-f0-9]+$/.test(gate.gate_id)) return false;

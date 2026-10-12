@@ -41,6 +41,7 @@ import {
   resolveOriginBin,
   runOrigin,
 } from "./origin-bin";
+import { rickRepoRoot } from "../rick-repo-root";
 
 /** Hosted cloud agent must not land — PC owns `origin pr merge`. */
 export const CLOUD_LAND_HOST_SKIP_LOCAL_MERGE =
@@ -106,7 +107,7 @@ function pcMergeReportDir(env: NodeJS.ProcessEnv = process.env): string {
     env.HERMES_HOME ||
     (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "hermes") : null);
   if (hermes) return path.join(hermes, "rick-pc-merge-reports");
-  return path.join(process.cwd(), ".hermes", "development", "pc-merge-reports");
+  return path.join(rickRepoRoot(), ".hermes", "development", "pc-merge-reports");
 }
 
 /** Durable Control Center report for PC merge / revalidation outcomes. */

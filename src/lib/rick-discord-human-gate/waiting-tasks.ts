@@ -6,6 +6,7 @@
 import path from "node:path";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
 import fs from "node:fs/promises";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export type WaitingKind =
   | "WAITING_HUMAN"
@@ -59,7 +60,7 @@ export function foregroundWaitMs(): number {
 }
 
 const DEFAULT_PATH = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "WAITING_TASKS.json",

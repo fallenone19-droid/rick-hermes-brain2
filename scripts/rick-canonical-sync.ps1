@@ -270,6 +270,7 @@ $archivePaths = @(
   "control-center/lib",
   "control-center/migrations",
   "control-center/public",
+  "control-center/test/app-api-contract.test.js",
   "scripts/sync-hermes.ps1",
   "scripts/rick-canonical-sync.ps1",
   "scripts/start-control-center.ps1",

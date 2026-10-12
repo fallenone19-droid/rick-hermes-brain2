@@ -179,11 +179,12 @@ function main(): void {
     "-OriginMainSha",
     originSha,
   ]);
-  assert.match(divergeOut, /INSTALLED_COMMIT_RESTAMPED=WOULD/);
-  assert.match(divergeOut, /SELF_HEAL=WOULD_ACTIVATE/);
-  assert.match(divergeOut, new RegExp("ACTIVATION_COMMIT=" + originSha));
+  // Sync stamps only after PASS, so an identity ahead of the stamp is a sync that did not pass.
+  assert.doesNotMatch(divergeOut, /INSTALLED_COMMIT_RESTAMPED/);
+  assert.match(divergeOut, /SELF_HEAL=FAIL/);
+  assert.match(divergeOut, new RegExp("BLOCKER=SYNC_NOT_PASSED file=" + fileSha + " identity=" + originSha));
   assert.equal(fs.readFileSync(path.join(divergeHome, "RICK_INSTALLED_COMMIT.txt"), "utf8").trim(), fileSha);
-  console.log("PASS diverged stamp would restamp when origin/main matches identity");
+  console.log("PASS identity ahead of the stamp is reported, never re-stamped");
 
   console.log("RICK_DISCORD_STATUS_HEAL_SMOKE=PASS");
 }

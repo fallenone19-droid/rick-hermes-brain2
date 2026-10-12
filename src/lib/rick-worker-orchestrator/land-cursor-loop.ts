@@ -15,6 +15,7 @@ import { tickWorkerOrchestratorScheduler } from "./scheduler";
 import { createRoadmapTask, loadTaskLedger, transitionTask } from "./task-state";
 import { listWorkerJobs } from "./worker-job-store";
 import { cursorLiveLaunchEnabled, globalSafetyStop } from "./walls";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const LAND_CURSOR_SLICE = "cc-followups-v1";
 export const LAND_LOOP_DAILY_LAUNCH_CAP = 3;
@@ -53,7 +54,7 @@ export function landCursorStatusPath(env: NodeJS.ProcessEnv = process.env): stri
   if (env.RICK_CURSOR_LOOP_STATUS) return path.resolve(env.RICK_CURSOR_LOOP_STATUS);
   const home = resolveHermesHome();
   if (home) return path.join(home, "rick-cursor-loop", "STATUS.json");
-  return path.join(process.cwd(), ".hermes", "development", "rick-cursor-loop-STATUS.json");
+  return path.join(rickRepoRoot(), ".hermes", "development", "rick-cursor-loop-STATUS.json");
 }
 
 function utcDay(now: Date): string {

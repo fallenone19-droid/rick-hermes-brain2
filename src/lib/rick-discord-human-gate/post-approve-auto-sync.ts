@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { writeAtomicJson } from "@/lib/rick-dev-orchestrator/atomic";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const POST_APPROVE_AUTO_SYNC_SCHEMA = "post_approve_auto_sync_request_v1";
 
@@ -46,7 +47,7 @@ function storeDir(): string {
     return path.join(hermes, "rick-post-approve-auto-sync");
   }
   return path.join(
-    process.cwd(),
+    rickRepoRoot(),
     ".hermes",
     "development",
     "post-approve-auto-sync",

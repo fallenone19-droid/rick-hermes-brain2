@@ -10,9 +10,10 @@ import {
   summarizeUsageForAudit,
   type UsageAuditSummary,
 } from "@/lib/rick-dev-orchestrator/usage-efficiency";
+import { rickRepoRoot } from "../rick-repo-root";
 
 export const AUDITS_ROOT = path.join(
-  process.cwd(),
+  rickRepoRoot(),
   ".hermes",
   "development",
   "audits",

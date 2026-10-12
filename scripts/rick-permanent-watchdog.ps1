@@ -129,8 +129,23 @@ sh.Run "cmd.exe /c """ & CreateObject("Scripting.FileSystemObject").GetParentFol
   }
   Write-Output ("SCHTASKS_CREATE_EXIT=" + $createEc)
   if ($createEc -ne 0) { exit 2 }
-  & schtasks.exe /Delete /TN RickLoopDoctor /F 2>$null | Out-Null
-  Write-Output "RICK_LOOP_DOCTOR_TASK=REMOVED"
+  # The old RickLoopDoctor task is usually gone already. On PowerShell 5.1, native stderr under
+  # ErrorActionPreference=Stop throws, which used to fail the install after the task was created.
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    & schtasks.exe /Query /TN RickLoopDoctor 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+      & schtasks.exe /Delete /TN RickLoopDoctor /F 2>$null | Out-Null
+      Write-Output "RICK_LOOP_DOCTOR_TASK=REMOVED"
+    } else {
+      Write-Output "RICK_LOOP_DOCTOR_TASK=ABSENT"
+    }
+  } catch {
+    Write-Output "RICK_LOOP_DOCTOR_TASK=REMOVE_SKIPPED"
+  } finally {
+    $ErrorActionPreference = $prev
+  }
   Write-Output "WATCHDOG_SCHEDULE_INSTALLED=YES"
   Write-Output "WATCHDOG_TRIGGER=5_MINUTES"
   exit 0
