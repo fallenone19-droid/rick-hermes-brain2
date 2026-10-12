@@ -13,7 +13,8 @@ function main(): void {
     "utf8",
   );
   assert.match(dispatch, /DISCORD_RICK_IDENTITY_NOT_CURRENT/);
-  assert.match(dispatch, /GATE_POST_REQUIRES_IDENTITY_CURRENT=YES/);
+  assert.match(dispatch, /GATE_POST_REQUIRES_IDENTITY_CURRENT=NO/);
+  assert.match(dispatch, /SKIP_DISCORD_MIRROR/);
   assert.match(dispatch, /ACTIVE_VERIFIED_CURRENT/);
   assert.match(dispatch, /INSTALLED_PENDING_VERIFICATION/);
   // Must check identity BEFORE Discord channel post / token use path advances
@@ -23,15 +24,15 @@ function main(): void {
   // Channel resolve is after identity check
   const channelIdx = dispatch.indexOf("CHANNEL_RESOLUTION=PASS");
   assert.ok(idIdx < channelIdx, "identity check before channel resolution");
-  console.log("PASS live-dispatch blocks gate post unless identity CURRENT");
+  console.log("PASS live-dispatch skips Discord when identity is not current");
 
   const auto = fs.readFileSync(
     path.join(process.cwd(), "scripts/rick-post-approve-auto-sync.ps1"),
     "utf8",
   );
-  assert.match(auto, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES/);
-  assert.match(auto, /required after sync/i);
-  console.log("PASS auto-sync requires live-activate after canonical sync");
+  assert.match(auto, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=OPTIONAL/);
+  assert.match(auto, /Discord is an optional mirror/i);
+  console.log("PASS auto-sync does not fail when Discord is down");
 
   const cc = path.join(
     process.cwd(),

@@ -1,7 +1,7 @@
 /**
  * A landed pull request closes the worker job that produced it.
- * Match the consumed gate by pull request number, branch, or task id.
- * The post-land hook is not the only path.
+ * Match only the pull request number or branch the Cursor API recorded
+ * on that job. A shared task id or roadmap name is not a match.
  */
 import type { ObserveResult, WorkerJob } from "./types";
 import fs from "node:fs/promises";
@@ -41,18 +41,14 @@ function recordedBranch(job: WorkerJob): string {
 
 export function matchLandedGate(job: WorkerJob, gates: LandedGateRef[]): LandedGateRef | null {
   if (!ACTIVE.has(job.state)) return null;
-  const consumed = gates.filter(consumedMerge);
+  if (job.result_metadata?.source !== "cursor_api") return null;
   const jobPr = recordedPr(job);
   const jobBranch = recordedBranch(job);
+  if (jobPr == null && !jobBranch) return null;
+  const consumed = gates.filter(consumedMerge);
   for (const gate of consumed) {
     if (jobPr != null && gate.pr_number != null && jobPr === Number(gate.pr_number)) return gate;
     if (jobBranch && gate.branch && jobBranch === gate.branch) return gate;
-  }
-  for (const gate of consumed) {
-    if (gate.task_id && gate.task_id === job.task_id) return gate;
-  }
-  for (const gate of consumed) {
-    if (!gate.task_id && gate.roadmap_item && gate.roadmap_item === job.roadmap_item) return gate;
   }
   return null;
 }

@@ -119,7 +119,7 @@ describe("private Linux Node runtime", () => {
     const c = buildBackendStartCommand("Ubuntu");
     const joined = c.args.join(" ");
     assert.match(joined, /rick-canonical-runtime\/control-center/);
-    assert.match(joined, /HOST='127\.0\.0\.1'/);
+    assert.match(joined, /HOST='0\.0\.0\.0'/);
     assert.match(joined, /PORT='8788'/);
     assert.match(joined, /HERMES_HOME='\/mnt\/c\/Users\/falle\/AppData\/Local\/hermes'/);
     assert.match(joined, /LOCALAPPDATA='\/mnt\/c\/Users\/falle\/AppData\/Local'/);

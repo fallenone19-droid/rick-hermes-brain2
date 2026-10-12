@@ -21,9 +21,11 @@ const consumed = {
 };
 const stale = { ...consumed, status: "STALE", gate_id: "dhg_b5abe5cf2a5e7735" };
 assert.equal(matchLandedGate(job, [stale]), null);
-assert.equal(matchLandedGate(job, [stale, consumed])?.pr_number, 484);
-const withPr = { ...job, result_metadata: { pr_number: 484 } };
+assert.equal(matchLandedGate(job, [stale, consumed]), null);
+const withPr = { ...job, result_metadata: { source: "cursor_api", pr_number: 484 } };
 assert.equal(matchLandedGate(withPr, [consumed])?.gate_id, consumed.gate_id);
-const other = { ...job, task_id: "rt_other", roadmap_item: "other" };
-assert.equal(matchLandedGate(other, [consumed]), null);
+const sameTaskWrongPr = { ...job, result_metadata: { source: "cursor_api", pr_number: 498 } };
+assert.equal(matchLandedGate(sameTaskWrongPr, [consumed]), null);
+const other = { ...withPr, task_id: "rt_other", roadmap_item: "other" };
+assert.equal(matchLandedGate(other, [consumed])?.pr_number, 484);
 console.log("LANDED_JOB_CLOSE_SMOKE=PASS");

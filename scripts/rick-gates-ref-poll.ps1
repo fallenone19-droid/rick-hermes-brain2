@@ -506,11 +506,9 @@ function Invoke-RickDiscordMaintenance {
       if (Test-Path -LiteralPath $c) { $tool = $c; break }
     }
     if (-not $tool) {
-      Write-Output "HERMES_SCRIPTS_STARTUP_CHECK=FAIL"
-      Write-Output ($item.Label + "=MISSING")
-      Write-Output ("HERMES_SCRIPTS_MISSING=" + $item.Name)
-      Write-Output "RICK_GATES_REF_POLL=FAIL"
-      exit 2
+      Write-Output "DISCORD_MIRROR=OPTIONAL"
+      Write-Output ($item.Label + "=SKIP_MISSING")
+      continue
     }
     Write-Output ($item.Label + "_TOOL=" + $tool)
     $mPrev = $ErrorActionPreference
@@ -568,9 +566,8 @@ try {
 }
 Write-Output ("GATE_AUTO_DISPATCH_EXIT=" + $adEc)
 if ($adEc -ne 0) {
-  Write-Output "RICK_GATES_REF_POLL=FAIL"
-  Write-Output "BLOCKER=AUTO_DISPATCH_NONZERO"
-  exit 2
+  Write-Output "DISCORD_MIRROR=OPTIONAL"
+  Write-Output "AUTO_DISPATCH_NONZERO_IGNORED=YES"
 }
 Complete-RickPollAlerts
 Write-Output "RICK_GATES_REF_POLL=PASS"

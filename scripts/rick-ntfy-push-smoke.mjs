@@ -42,6 +42,8 @@ assert.equal(
 const url = discordMessageUrl(snapshot.guildId, gate.human_gate_channel_id, gate.discord_message_id);
 assert.equal(openUrlForGate(gate, snapshot), url);
 assert.equal(phoneApprovalsUrl("http://127.0.0.1:8788"), "");
+assert.equal(phoneApprovalsUrl("http://100.107.13.126:8788"), "http://100.107.13.126:8788/approvals");
+assert.equal(phoneApprovalsUrl("http://8.8.8.8:8788"), "");
 assert.equal(
   openUrlForGate(gate, { ...snapshot, phoneOrigin: "https://rick-pc.tailnet.ts.net" }),
   "https://rick-pc.tailnet.ts.net/approvals",

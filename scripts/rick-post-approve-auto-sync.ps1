@@ -380,10 +380,8 @@ if (Test-Path -LiteralPath $Reconcile) {
   Write-Output "GATE_RUNTIME_RECONCILE=SKIP_TOOL_MISSING"
 }
 
-# Canonical sync always resets identity to INSTALLED_PENDING_VERIFICATION.
-# Auto-sync MUST re-activate to ACTIVE_VERIFIED_CURRENT or the next gate post breaks.
-# SkipLiveActivate only when env RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE=1
-# (param -SkipLiveActivate alone is not enough — fail closed for production drain).
+# Discord is an optional mirror. A land is done when the installed commit matches.
+# Discord activation must not fail this sync.
 $skipActivateEnv = ($env:RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE -eq "1")
 if ($SkipLiveActivate -and -not $skipActivateEnv) {
   Write-Output "DISCORD_LIVE_ACTIVATE_SKIP_PARAM_IGNORED=YES reason=REQUIRE_ENV_RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE"
@@ -466,33 +464,34 @@ if (-not $skipActivateEnv) {
     if ($recovered) {
       Write-Output "POST_LAND_ACTIVATE_RECOVERED=YES"
     } else {
-      $detail = $combined
-      if ($detail.Length -gt 800) { $detail = $detail.Substring($detail.Length - 800) }
-      if (-not $detail) { $detail = "(no stdout/stderr captured)" }
-      Fail ("DISCORD_LIVE_ACTIVATE_FAILED exit=" + $actEc + " detail=" + $detail)
+      Write-Output ("DISCORD_MIRROR_ACTIVATE_SKIPPED exit=" + $actEc)
     }
   }
   $IdentityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
   if (-not (Test-Path -LiteralPath $IdentityPath)) {
-    Fail "DISCORD_IDENTITY_MISSING_AFTER_ACTIVATE"
-  }
+    Write-Output "DISCORD_MIRROR=IDENTITY_FILE_ABSENT"
+    $actState = "ABSENT"
+    $verified = ""
+  } else {
   $id = Get-Content -LiteralPath $IdentityPath -Raw -Encoding UTF8 | ConvertFrom-Json
   $actState = [string]$id.activationState
   $verified = [string]$id.verifiedCommit
   Write-Output ("DISCORD_ACTIVATION_STATE=" + $actState)
   Write-Output ("DISCORD_VERIFIED_COMMIT=" + $(if ($verified) { $verified } else { "null" }))
+  Write-Output ("DISCORD_MIRROR_STATE=" + $actState)
+  Write-Output "DISCORD_LIVE_ACTIVATE_AFTER_SYNC=OPTIONAL"
   if ($actState -ne "ACTIVE_VERIFIED_CURRENT") {
-    Fail ("DISCORD_NOT_ACTIVE_VERIFIED_CURRENT state=" + $actState)
+    Write-Output "DISCORD_MIRROR=NOT_CURRENT"
   }
-  if (-not $verified) { Fail "DISCORD_VERIFIED_COMMIT_NULL" }
-  if ($ExpectedCommit -and ($ExpectedCommit -match '^[0-9a-f]{40}$') -and ($verified.ToLowerInvariant() -ne $ExpectedCommit.ToLowerInvariant())) {
-    Fail ("DISCORD_VERIFIED_COMMIT_MISMATCH expected=" + $ExpectedCommit + " actual=" + $verified)
   }
-  Write-Output "DISCORD_IDENTITY=ACTIVE_VERIFIED_CURRENT"
-  Write-Output "DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES"
 } else {
   Write-Output "DISCORD_LIVE_ACTIVATE=SKIPPED reason=RICK_POST_APPROVE_AUTO_SYNC_SKIP_LIVE_ACTIVATE=1"
 }
+
+$listen = $null
+try { $listen = Get-NetTCPConnection -LocalPort 8788 -State Listen -ErrorAction SilentlyContinue } catch { }
+if ($listen) { Write-Output "CC_LISTENER=UP port=8788" } else { Write-Output "CC_LISTENER=DOWN port=8788" }
+Write-Output "CC_HEALTH=INSTALLED_COMMIT_CHECKED"
 
 if (-not $SkipWakeVerify) {
   Write-Output "==> STEP4 live wake startup verify"

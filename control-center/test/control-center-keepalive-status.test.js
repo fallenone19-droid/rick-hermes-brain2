@@ -14,6 +14,7 @@ test("keepalive status whitelists fields and ignores secrets", () => {
       listening: true,
       task: "RickControlCenterKeepalive",
       updatedAt: "2026-10-09T21:00:00Z",
+      host: "0.0.0.0",
       ollamaCredential: "PRESENT",
       OLLAMA_API_KEY: "should-not-surface",
     }),
@@ -23,7 +24,7 @@ test("keepalive status whitelists fields and ignores secrets", () => {
   assert.equal(status.listening, true);
   assert.equal(status.task, "RickControlCenterKeepalive");
   assert.equal(status.ollamaCredential, "PRESENT");
-  assert.equal(status.host, "127.0.0.1");
+  assert.equal(status.host, "0.0.0.0");
   assert.equal(status.port, 8788);
   assert.equal(JSON.stringify(status).includes("should-not-surface"), false);
 });

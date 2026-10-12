@@ -135,10 +135,10 @@ if (-not (Test-Path $hermesEnv)) {
 # yields Discord messages whose Approve clicks never register (transport/plugin gap).
 $identityPath = Join-Path $HermesHome "DISCORD_RICK_IDENTITY.json"
 if (-not (Test-Path -LiteralPath $identityPath)) {
-  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "DISCORD_MIRROR=OPTIONAL"
   Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_MISSING"
-  Write-Output "HINT=Run rick-discord-live-activate.ps1 until ACTIVE_VERIFIED_CURRENT before dispatch"
-  exit 2
+  Write-Output "LIVE_GATE_DISPATCH=SKIP_DISCORD_MIRROR"
+  exit 0
 }
 try {
   $identityObj = Get-Content -LiteralPath $identityPath -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -150,14 +150,15 @@ try {
 $identityState = [string]$identityObj.activationState
 Write-Output ("DISCORD_RICK_IDENTITY_STATE=" + $identityState)
 if ($identityState -ne "ACTIVE_VERIFIED_CURRENT") {
-  Write-Output "LIVE_GATE_DISPATCH=BLOCKED"
+  Write-Output "DISCORD_MIRROR=OPTIONAL"
   Write-Output "BLOCKER=DISCORD_RICK_IDENTITY_NOT_CURRENT"
   Write-Output ("GOT_STATE=" + $identityState)
-  Write-Output "HINT=Canonical sync leaves INSTALLED_PENDING_VERIFICATION; activate first, then dispatch"
-  exit 2
+  Write-Output "GATE_POST_REQUIRES_IDENTITY_CURRENT=NO"
+  Write-Output "LIVE_GATE_DISPATCH=SKIP_DISCORD_MIRROR"
+  exit 0
 }
 Write-Output "DISCORD_RICK_IDENTITY=ACTIVE_VERIFIED_CURRENT"
-Write-Output "GATE_POST_REQUIRES_IDENTITY_CURRENT=YES"
+Write-Output "GATE_POST_REQUIRES_IDENTITY_CURRENT=NO"
 
 $token = $null
 Get-Content -LiteralPath $hermesEnv | ForEach-Object {

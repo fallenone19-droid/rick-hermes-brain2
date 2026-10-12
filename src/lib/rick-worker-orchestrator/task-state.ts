@@ -179,18 +179,18 @@ export async function transitionTask(
   return next;
 }
 
-export async function getTask(taskId: string): Promise<RoadmapTask | null> {
+/** Undo a false DONE caused by closing a job against someone else's pull request. */
+export async function reopenFalselyClosedTask(taskId: string): Promise<RoadmapTask | null> {
   const ledger = await loadTaskLedger();
-  return ledger.tasks.find((t) => t.task_id === taskId) || null;
-}
-
-export function dependenciesSatisfied(
-  task: RoadmapTask,
-  all: RoadmapTask[],
-): boolean {
-  if (!task.depends_on.length) return true;
-  const byId = new Map(all.map((t) => [t.task_id, t]));
-  return task.depends_on.every((id) => byId.get(id)?.state === "DONE");
+  const task = ledger.tasks.find((t) => t.task_id === taskId);
+  if (!task || task.state !== "DONE") return task || null;
+  task.state = "RUNNING";
+  task.finished_at = null;
+  task.last_error = "FALSE_CLOSE_REOPENED";
+  task.updated_at = new Date().toISOString();
+  ledger.updated_at = task.updated_at;
+  await saveTaskLedger(ledger);
+  return task;
 }
 
 /** The native app replaced this work. Leave it finished so the queue does not launch it. */
@@ -209,6 +209,76 @@ export async function markSuperseded(taskId: string): Promise<RoadmapTask | null
   ledger.updated_at = now;
   await saveTaskLedger(ledger);
   return task;
+}
+
+/** The deliverable is already on main. Do not launch another worker for it. */
+export async function markDeliverableAlreadyOnMain(taskId: string, prNumber: number): Promise<RoadmapTask | null> {
+  const ledger = await loadTaskLedger();
+  const task = ledger.tasks.find((t) => t.task_id === taskId);
+  if (!task || task.state === "DONE") return task || null;
+  task.state = "DONE";
+  task.finished_at = new Date().toISOString();
+  task.updated_at = task.finished_at;
+  task.active_worker_job_id = null;
+  task.blocked_reason = null;
+  task.last_error = `ON_MAIN_PR_${prNumber}`;
+  ledger.updated_at = task.updated_at;
+  await saveTaskLedger(ledger);
+  return task;
+}
+
+/** Freeze leftovers whose ids are not real roadmap tasks. */
+export async function removeStaleForegroundPlaceholders(): Promise<string[]> {
+  const ledger = await loadTaskLedger();
+  const removed: string[] = [];
+  ledger.tasks = ledger.tasks.filter((task) => {
+    const stale = task.state === "WAITING_HUMAN_FOREGROUND" && !String(task.task_id).startsWith("rt_");
+    if (stale) removed.push(`${task.roadmap_item} ${task.task_id}`);
+    return !stale;
+  });
+  if (removed.length) {
+    ledger.updated_at = new Date().toISOString();
+    await saveTaskLedger(ledger);
+  }
+  return removed;
+}
+
+/** Move a task in the queue without launching it. A running task is left alone. */
+export async function placeTask(
+  taskId: string,
+  opts: { priority: number; dependsOn: string[]; block: boolean },
+): Promise<void> {
+  const ledger = await loadTaskLedger();
+  const task = ledger.tasks.find((t) => t.task_id === taskId);
+  if (!task || task.state === "DONE" || task.state === "RUNNING") return;
+  if (task.state === "ESCALATED" || task.state === "WAITING_HUMAN_FOREGROUND") return;
+  task.priority = opts.priority;
+  task.depends_on = opts.dependsOn;
+  task.updated_at = new Date().toISOString();
+  const ready = !opts.dependsOn.length || opts.dependsOn.every((id) => ledger.tasks.find((item) => item.task_id === id)?.state === "DONE");
+  if (opts.block && !ready) {
+    task.state = "BLOCKED_DEPENDENCY";
+    task.blocked_reason = "dependency";
+  } else if (task.state === "BLOCKED_DEPENDENCY" && ready) {
+    task.state = "READY";
+    task.blocked_reason = null;
+  }
+  ledger.updated_at = task.updated_at;
+  await saveTaskLedger(ledger);
+}
+
+export async function getTask(taskId: string): Promise<RoadmapTask | null> {
+  const ledger = await loadTaskLedger();
+  return ledger.tasks.find((t) => t.task_id === taskId) || null;
+}
+
+export function dependenciesSatisfied(
+  task: RoadmapTask,
+  all: RoadmapTask[],
+): boolean {
+  if (!task.depends_on.length) return true;
+  const byId = new Map(all.map((t) => [t.task_id, t]));
+  return task.depends_on.every((id) => byId.get(id)?.state === "DONE");
 }
 
 export async function refreshDependencyStates(): Promise<RoadmapTask[]> {
