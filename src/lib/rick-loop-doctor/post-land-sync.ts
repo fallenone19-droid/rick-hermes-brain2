@@ -12,6 +12,7 @@ export const POST_LAND_SYNC_STUCK_MS = (POST_LAND_SYNC_LIMIT_MIN + 10) * 60 * 10
 export type PostLandRequest = {
   request_id?: string;
   pr_number?: number | null;
+  merge_commit?: string | null;
   status?: string;
   drain_started_at?: string;
   drain_detail?: string;
@@ -20,12 +21,15 @@ export type PostLandRequest = {
 export type PostLandStep =
   | { kind: "none" }
   | { kind: "start"; requestId: string }
-  | { kind: "alert"; requestId: string; alertKey: string; message: string };
+  | { kind: "alert"; requestId: string; alertKey: string; message: string }
+  /** The install is right; only a later step failed or ran slow. Log it, no phone alert. */
+  | { kind: "note"; requestId: string; alertKey: string; message: string };
 
 export function postLandSyncStep(
   req: PostLandRequest | null,
   now: Date,
   alerted: Record<string, boolean>,
+  installedCommit?: string | null,
 ): PostLandStep {
   if (!req || !req.request_id) return { kind: "none" };
   const id = req.request_id;
@@ -42,6 +46,16 @@ export function postLandSyncStep(
     }
   }
   if (!failed || alerted[alertKey]) return { kind: "none" };
+  // RICK_INSTALLED_COMMIT decides first. If the PC has the landed merge, the install worked.
+  const merge = (req.merge_commit || "").trim().toLowerCase();
+  if (merge && (installedCommit || "").trim().toLowerCase() === merge) {
+    return {
+      kind: "note",
+      requestId: id,
+      alertKey,
+      message: `${pr}: install OK, a later step was slow (${failed}).`,
+    };
+  }
   return {
     kind: "alert",
     requestId: id,

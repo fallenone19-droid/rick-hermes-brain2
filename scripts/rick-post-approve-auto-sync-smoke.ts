@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import {
   enqueuePostApproveAutoSync,
@@ -67,7 +68,7 @@ async function main(): Promise<void> {
   assert.match(tool, /MICHAEL_POST_LAND_BLOCK_REQUIRED=NO/);
   assert.match(tool, /rick-discord-live-activate\.ps1/);
   assert.match(tool, /NO_HOST_OVERLAY=YES/);
-  assert.match(tool, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=YES/);
+  assert.match(tool, /DISCORD_LIVE_ACTIVATE_AFTER_SYNC=OPTIONAL/);
   assert.match(tool, /-ExpectedCommit \$ExpectedCommit/);
   assert.match(tool, /ACTIVATION_COMMIT_SOURCE=RICK_INSTALLED_COMMIT_AFTER_SYNC/);
   assert.match(tool, /EXPECTED_COMMIT_IGNORED_NOT_INSTALLED/);
@@ -126,6 +127,57 @@ async function main(): Promise<void> {
   console.log(
     "PASS approved-resume-merge queues auto-sync after MERGED_AND_CONSUMED and SUPERSEDED",
   );
+
+  // The activation must be waited on by itself, with a timeout, never Start-Process -Wait.
+  const code = tool.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n");
+  assert.doesNotMatch(code, /Start-Process[^\n]*\n(?:[^\n]*\n){0,6}?[^\n]*-Wait\b/);
+  assert.match(tool, /\$p\.WaitForExit\(\$timeoutSec \* 1000\)/);
+  assert.match(tool, /DISCORD_LIVE_ACTIVATE_TIMEOUT/);
+  console.log("PASS activation wait is bounded (WaitForExit, no Start-Process -Wait)");
+
+  // Live check where Windows PowerShell exists: a fake activation that exits but leaves a child running.
+  const winPs = spawnSync("powershell.exe", ["-NoProfile", "-Command", "$PSVersionTable.PSVersion.Major"], { encoding: "utf8" });
+  if (winPs.status === 0) {
+    const toWin = (p: string) => spawnSync("wslpath", ["-w", p], { encoding: "utf8" }).stdout.trim();
+    const fakeDir = fs.mkdtempSync(path.join(process.env.RICK_SMOKE_WIN_TMP || os.tmpdir(), "paas-act-"));
+    const runSelfTest = (fakeBody: string, timeoutSec: number) => {
+      const fake = path.join(fakeDir, "fake-activate.ps1");
+      fs.writeFileSync(fake, fakeBody);
+      const r = spawnSync(
+        "powershell.exe",
+        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", toWin(path.join(process.cwd(), "scripts", "rick-post-approve-auto-sync.ps1")), "-ActivateSelfTest"],
+        {
+          encoding: "utf8",
+          timeout: 60_000,
+          env: {
+            ...process.env,
+            RICK_POST_LAND_ACTIVATE_SELFTEST_SCRIPT: toWin(fake),
+            RICK_POST_LAND_ACTIVATE_TIMEOUT_SEC: String(timeoutSec),
+            WSLENV: "RICK_POST_LAND_ACTIVATE_SELFTEST_SCRIPT:RICK_POST_LAND_ACTIVATE_TIMEOUT_SEC",
+          },
+        },
+      );
+      const m = /ACTIVATE_SELFTEST exit=(\d+) timed_out=(\w+) ms=(\d+)/.exec(r.stdout || "");
+      assert.ok(m, `no self-test line: ${r.stdout} ${r.stderr}`);
+      return { exit: Number(m[1]), timedOut: m[2] === "True", ms: Number(m[3]) };
+    };
+    // Child outlives the activation (like the gateway). Must return when the activation exits.
+    const leaves = runSelfTest(
+      'Start-Process -FilePath powershell.exe -ArgumentList "-NoProfile","-Command","Start-Sleep -Seconds 40" -WindowStyle Hidden | Out-Null\nexit 0\n',
+      30,
+    );
+    assert.equal(leaves.timedOut, false);
+    assert.equal(leaves.exit, 0);
+    assert.ok(leaves.ms < 20_000, `waited ${leaves.ms}ms for a leftover child`);
+    // The activation itself hangs. Must stop at the timeout and carry on.
+    const hangs = runSelfTest("Start-Sleep -Seconds 40\n", 5);
+    assert.equal(hangs.timedOut, true);
+    assert.equal(hangs.exit, 124);
+    assert.ok(hangs.ms >= 5_000 && hangs.ms < 15_000, `timeout took ${hangs.ms}ms`);
+    console.log(`PASS fake activation with a leftover child returned in ${leaves.ms}ms; a hung one stopped at the timeout (${hangs.ms}ms)`);
+  } else {
+    console.log("SKIP live activation wait check (no powershell.exe)");
+  }
 
   const ps1Full = tool;
   assert.match(ps1Full, /Post-RickAutoSyncDiscordReport/);
