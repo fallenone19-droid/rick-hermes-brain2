@@ -3,7 +3,7 @@
  * Auth is a bearer session. The same gate file and the same wake path as the web Approve.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { send, readBody } from "./http.js";
 import { tryLogin, issueAppToken, sessionFromRequest } from "./auth.js";
@@ -70,9 +70,9 @@ export function homePayload(env = process.env) {
 
 export function approvalCards(env = process.env) {
   return listPendingMichaelGates(env).map((item) => ({
-    gateId: item.id,
-    title: item.what,
-    body: `${item.whatRickWants} ${item.willHappen} ${item.willNotHappen}`.replace(/\s+/g, " ").trim(),
+    gateId: String(item.id || ""),
+    title: String(item.what || "Approval"),
+    body: `${item.whatRickWants || ""} ${item.willHappen || ""} ${item.willNotHappen || ""}`.replace(/\s+/g, " ").trim() || "Review this pull request.",
   }));
 }
 
@@ -229,6 +229,17 @@ export async function handleAppApi(req, res, ctx) {
   if (p === "/api/app/v1/update" && method === "GET") {
     const url = new URL(req.url || "/", "http://local");
     json(res, 200, updateOffer(url.searchParams.get("versionCode"), env));
+    return true;
+  }
+  if (p === "/api/app/v1/crash" && method === "POST") {
+    const body = await readBody(req);
+    const text = String(body.report || "").slice(0, 20000);
+    const dir = env.RICK_APP_CRASH_DIR || (env.HERMES_HOME ? path.join(env.HERMES_HOME, "rick-app-crashes") : "");
+    if (dir && text) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `crash-${Date.now()}.txt`), text);
+    }
+    json(res, 200, { ok: true });
     return true;
   }
   const release = p.match(/^\/api\/app\/v1\/releases\/(Rick-\d+\.apk)$/);

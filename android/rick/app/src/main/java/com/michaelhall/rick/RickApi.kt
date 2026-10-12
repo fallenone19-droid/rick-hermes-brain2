@@ -49,6 +49,11 @@ class RickApi(private val token: String?) {
         return call("POST", "/api/app/v1/chat", body)
     }
 
+    fun uploadCrash(report: String) {
+        val body = JSONObject().put("report", report.take(20000)).toString()
+        call("POST", "/api/app/v1/crash", body)
+    }
+
     fun downloadUpdate(path: String, dest: File) {
         val request = authed(Request.Builder().url("${BuildConfig.BASE_URL}$path").get())
         client.newCall(request).execute().use { response ->
@@ -65,8 +70,18 @@ class RickApi(private val token: String?) {
         val request = authed(builder)
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
-            val payload = if (raw.startsWith("{")) JSONObject(raw) else JSONObject()
-            if (!response.isSuccessful) error(payload.optString("reason", "Rick could not answer."))
+            val payload = if (raw.trimStart().startsWith("{")) {
+                try {
+                    JSONObject(raw)
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+            } else {
+                JSONObject()
+            }
+            if (!response.isSuccessful || !raw.trimStart().startsWith("{")) {
+                error(payload.optString("reason", "Couldn't load — Retry"))
+            }
             return payload
         }
     }
