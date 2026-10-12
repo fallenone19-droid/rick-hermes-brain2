@@ -153,7 +153,12 @@ export async function ingestWorkerObservation(opts: {
     });
     await updateWorkerJob(job.worker_job_id, {
       state: "SUCCEEDED",
-      result_metadata: { summary: normalized.summary, ...normalized.metadata },
+      result_metadata: {
+        cursor_model: job.result_metadata?.cursor_model,
+        cursor_model_reason: job.result_metadata?.cursor_model_reason,
+        summary: normalized.summary,
+        ...normalized.metadata,
+      },
       failure_metadata: null,
       provider_run_id: normalized.provider_run_id,
       worker_agent_id: normalized.worker_agent_id,
@@ -182,7 +187,10 @@ export async function ingestWorkerObservation(opts: {
     await updateWorkerJob(job.worker_job_id, {
       state: "FAILED_RETRYABLE",
       failure_metadata: { summary: normalized.summary, cycle: cycles },
-      result_metadata: null,
+      result_metadata: {
+        cursor_model: job.result_metadata?.cursor_model,
+        cursor_model_reason: job.result_metadata?.cursor_model_reason,
+      },
     });
     const next = await transitionTask(task.task_id, "FAILED_RETRYABLE", {
       repair_cycles: cycles,
@@ -221,6 +229,10 @@ export async function ingestWorkerObservation(opts: {
       summary: normalized.summary,
       cycles,
       exhausted: true,
+    },
+    result_metadata: {
+      cursor_model: job.result_metadata?.cursor_model,
+      cursor_model_reason: job.result_metadata?.cursor_model_reason,
     },
   });
   const next = await transitionTask(task.task_id, "ESCALATED", {

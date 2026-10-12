@@ -108,6 +108,8 @@ export type LaunchRequest = {
   preferred_agent_id?: string | null;
   repo_url?: string | null;
   starting_ref?: string | null;
+  /** Cursor cloud model. Cheap Composer 2.5 unless the scheduler upgrades it. */
+  cursor_model?: { id: string; params?: Array<{ id: string; value: string }> };
   /** Bound after durable worker job create — required by local-process. */
   worker_job_id?: string;
   attempt_id?: string;

@@ -5,6 +5,7 @@
  */
 import path from "node:path";
 import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
+import { chooseCursorWorkerModel } from "./cursor-model";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -304,10 +305,19 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
   const priorForTask = (await listWorkerJobs()).filter(
     (j) => j.task_id === selected.task_id,
   );
+  const priorFailures =
+    selected.repair_cycles +
+    priorForTask.filter((job) => job.state === "FAILED_RETRYABLE" || job.state === "FAILED_TERMINAL").length;
+  const cursorModel = chooseCursorWorkerModel({
+    roadmapItem: selected.roadmap_item,
+    title: selected.title,
+    priorFailures,
+  });
   const launchReq = {
     task: selected,
     prompt_text: prompt,
     idempotency_key: `launch:${selected.task_id}:a${selected.repair_cycles + 1}:n${priorForTask.length + 1}`,
+    cursor_model: { id: cursorModel.id, params: cursorModel.params },
   };
 
   const preferred = opts?.preferMock
@@ -458,6 +468,10 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
     input_hash: selected.input_hash,
     task_bind: selected.task_id,
     attempt: selected.repair_cycles + 1,
+    result_metadata: {
+      cursor_model: cursorModel.id,
+      cursor_model_reason: cursorModel.reason,
+    },
   });
 
   // If create returned an already-active job (race), reconcile only.

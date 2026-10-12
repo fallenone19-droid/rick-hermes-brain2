@@ -14,6 +14,15 @@ import type {
   NormalizedWorkerResult,
   WorkerJob,
 } from "../types";
+import { CURSOR_CHEAP_MODEL_ID } from "../cursor-model";
+
+function cursorModelBody(req: LaunchRequest): {
+  id: string;
+  params?: Array<{ id: string; value: string }>;
+} {
+  if (req.cursor_model?.id) return req.cursor_model;
+  return { id: CURSOR_CHEAP_MODEL_ID, params: [{ id: "fast", value: "false" }] };
+}
 
 export const DEFAULT_CURSOR_AGENT_ID =
   "bc-d76fcb4f-44a3-4612-8599-9389ed284b54";
@@ -148,7 +157,10 @@ export function createCursorCloudWorkerAdapter(opts?: {
         const follow = await transport.request({
           method: "POST",
           path: `/agents/${encodeURIComponent(agentId)}/runs`,
-          body: { prompt: { text: req.prompt_text } },
+          body: {
+            prompt: { text: req.prompt_text },
+            model: cursorModelBody(req),
+          },
         });
         if (follow.status === 200 || follow.status === 201) {
           const body = asRecord(follow.json);
@@ -202,6 +214,7 @@ export function createCursorCloudWorkerAdapter(opts?: {
             },
           ],
           autoCreatePR: true,
+          model: cursorModelBody(req),
         },
       });
       if (created.status === 200 || created.status === 201) {
