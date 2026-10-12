@@ -138,6 +138,11 @@ if (Test-Path -LiteralPath $exportStamp) {
 
 $Root = $StagingRoot
 $HermesHome = Join-Path $env:LOCALAPPDATA "hermes"
+$LastGood = Join-Path $HermesHome "rick-last-good-scripts"
+if (Test-Path -LiteralPath (Join-Path $HermesHome "scripts")) {
+  if (Test-Path -LiteralPath $LastGood) { Remove-Item -LiteralPath $LastGood -Recurse -Force }
+  Copy-Item -LiteralPath (Join-Path $HermesHome "scripts") -Destination $LastGood -Recurse -Force
+}
 $WindowsRuntime = if ($env:RICK_WINDOWS_RUNTIME) {
   $env:RICK_WINDOWS_RUNTIME
 } else {
@@ -1825,6 +1830,40 @@ try {
   Write-RickBlocked -Reason "INSTALLED_COMMIT_STAMP_FAILED" -Detail $_.Exception.Message
 }
 
+Write-Host "==> POST_SYNC_SMOKE"
+$smokeBash = @'
+set -u
+REPO=/home/omni/rick-dev
+SMOKE="$REPO/scripts/rick-install-smoke.mjs"
+if [ ! -f "$SMOKE" ]; then echo "INSTALL_SMOKE=FAIL script missing"; exit 1; fi
+node "$SMOKE" "$REPO"
+smoke_ec=$?
+if [ "$smoke_ec" -ne 0 ]; then exit "$smoke_ec"; fi
+TSX="$REPO/node_modules/.bin/tsx"
+TSCONFIG="$REPO/tsconfig.json"
+timeout --kill-after=30s 240 "$TSX" --tsconfig "$TSCONFIG" "$REPO/scripts/rick-loop-doctor.mts" </dev/null
+ec=$?
+if [ "$ec" -ne 0 ]; then
+  line=$(echo "doctor exit $ec")
+  echo "LOOP_DOCTOR_ONCE=FAIL doctor $line"
+  exit "$ec"
+fi
+echo "LOOP_DOCTOR_ONCE=DONE"
+exit 0
+'@
+$smokeFile = Join-Path $env:TEMP "rick-post-sync-smoke.sh"
+[System.IO.File]::WriteAllText($smokeFile, ($smokeBash -replace "`r`n", "`n"))
+$smokeWsl = (& wsl.exe -d Ubuntu -e wslpath -a $smokeFile).Trim()
+& wsl.exe -d Ubuntu -e bash $smokeWsl
+if ($LASTEXITCODE -ne 0) {
+  if (Test-Path -LiteralPath $LastGood) {
+    Remove-Item -LiteralPath (Join-Path $HermesHome "scripts") -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -LiteralPath $LastGood -Destination (Join-Path $HermesHome "scripts") -Recurse -Force
+    Write-Host "    POST_SYNC_ROLLBACK=YES"
+  }
+  Write-RickBlocked -Reason "POST_SYNC_SMOKE_FAILED" -Detail ("exit=" + $LASTEXITCODE)
+}
+Write-Host "    POST_SYNC_SMOKE=PASS"
 Write-Host ""
 Write-Host "SYNC_RESULT = PASS"
 Write-Host "CANONICAL_COMMIT = $CanonicalCommit"

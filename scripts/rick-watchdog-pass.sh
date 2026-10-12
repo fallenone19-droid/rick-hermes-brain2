@@ -62,7 +62,29 @@ if [ ! -x "$TSX" ]; then
   RESULT="FAIL"
   STEPS='{"name":"tsx","ms":0,"result":"MISSING_DEP"},'
 else
-  run_step doctor 240 "$TSX" "$RUN/scripts/rick-loop-doctor.mts"
+  if [ ! -e "$RUN/node_modules" ]; then
+    ln -s "$REPO/node_modules" "$RUN/node_modules"
+  fi
+  ERR="$(dirname "$LOCK")/rick-doctor-pass.err"
+  run_step doctor 240 "$TSX" --tsconfig "$RUN/tsconfig.json" "$RUN/scripts/rick-loop-doctor.mts" 2>"$ERR" || true
+fi
+
+LOGDIR="${HERMES_HOME:-/mnt/c/Users/falle/AppData/Local/hermes}/rick-loop-doctor"
+mkdir -p "$LOGDIR"
+if [ "$RESULT" != "PASS" ]; then
+  line=$(grep -m1 -E 'Error:|Cannot find module|MISSING_DEP' "${ERR:-/dev/null}" 2>/dev/null || true)
+  line=${line:-"doctor step failed"}
+  echo "LOOP_DOCTOR_ONCE=FAIL doctor $line"
+  n=0
+  if [ -f "$LOGDIR/fail-streak" ]; then n=$(cat "$LOGDIR/fail-streak"); fi
+  n=$((n + 1))
+  echo "$n" > "$LOGDIR/fail-streak"
+  if [ "$n" -ge 2 ]; then
+    node --input-type=module -e 'import { publishNtfy } from "/home/omni/rick-dev/scripts/ntfy-push.mjs"; const message = process.argv[1]; const result = await publishNtfy({ title: "Rick alert", message, priority: "urgent", actions: [], actionsHeader: "" }, process.env); console.log(result.ok ? "NTFY_ALERT=SENT" : "NTFY_ALERT=SKIP");' "Rick alert: the loop doctor failed ${n} passes. ${line}" </dev/null || true
+  fi
+else
+  rm -f "$LOGDIR/fail-streak"
+  echo "LOOP_DOCTOR_ONCE=DONE"
 fi
 
 WRITTEN="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
