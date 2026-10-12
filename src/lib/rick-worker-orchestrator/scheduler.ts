@@ -4,6 +4,7 @@
  * Orchestrator AI is advisory only — this module owns durable truth.
  */
 import path from "node:path";
+import { workerProtectedPrompt } from "../rick-loop-doctor/decide";
 import { appendSchedulerEvent, listSchedulerEvents } from "./events";
 import { ingestWorkerObservation } from "./result-ingest";
 import {
@@ -298,7 +299,7 @@ export async function tickWorkerOrchestratorScheduler(opts?: {
 
   const prompt =
     opts?.promptForTask?.(selected) ||
-    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}`;
+    `[Rick worker job] ${selected.title}\nroadmap_item=${selected.roadmap_item}\ntask_id=${selected.task_id}\n${workerProtectedPrompt()}`;
 
   const priorForTask = (await listWorkerJobs()).filter(
     (j) => j.task_id === selected.task_id,

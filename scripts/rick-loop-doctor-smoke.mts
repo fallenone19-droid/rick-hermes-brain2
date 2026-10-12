@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   DOCTOR_IDLE_MS,
   DOCTOR_STALL_MS,
   gatesNeedingRefresh,
+  launchBlockedByArea,
+  missingHeartbeatIsStale,
   planDoctorPass,
   prNumberFromUrl,
+  publishGiveUp,
+  roadmapItemAlreadyLanded,
+  workerProtectedPrompt,
   type DoctorJob,
 } from "../src/lib/rick-loop-doctor/decide";
 
@@ -16,7 +22,7 @@ const finished: DoctorJob = {
   id: "wj_done",
   taskId: "rt_a",
   roadmapItem: "rick-survive-reboots",
-  startedAt: "2026-10-11T10:00:00.000Z",
+  startedAt: "2026-10-11T11:30:00.000Z",
   doctorRetries: 0,
   runStatus: "FINISHED",
   prNumber: 497,
@@ -79,7 +85,7 @@ const stalled = planDoctorPass({
   heals: [{ key: "tool", line: "Installed the missing job-close tool." }],
 });
 assert.equal(stalled[0]?.kind, "heal");
-assert.ok(stalled.some((a) => a.kind === "fail_job" && a.reason === "RUNNING_OVER_90_MIN"));
+assert.ok(stalled.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN"));
 
 const idle = planDoctorPass({
   now,
@@ -144,5 +150,61 @@ const planned = planDoctorPass({
   refresh: onlyStale,
 });
 assert.equal(planned[0]?.kind, "refresh_gate");
+
+const finishedOld: DoctorJob = {
+  ...finished,
+  startedAt: new Date(now.getTime() - DOCTOR_STALL_MS - 1000).toISOString(),
+};
+const tooOld = planDoctorPass({
+  now,
+  jobs: [finishedOld],
+  runnableTaskCount: 0,
+  waitingGateCount: 0,
+  launchesToday: 0,
+  lastProgressAt: now.toISOString(),
+  idleAlertOpen: false,
+  heals: [],
+});
+assert.ok(tooOld.some((a) => a.kind === "fail_job" && a.reason === "JOB_OVER_120_MIN"));
+assert.equal(publishGiveUp(1), false);
+assert.equal(publishGiveUp(2), true);
+assert.equal(roadmapItemAlreadyLanded("app-crash-safe", [{ status: "CONSUMED", roadmap_item: "app-crash-safe" }]), true);
+assert.equal(launchBlockedByArea(["app-in-app-alerts"], "app-polish-feedback"), true);
+assert.equal(launchBlockedByArea(["cc-health-fix-button"], "app-in-app-alerts"), false);
+const stuck = planDoctorPass({
+  now,
+  jobs: [{ ...finished, runStatus: "RUNNING", prNumber: null, startedAt: "2026-10-11T11:50:00.000Z" }],
+  runnableTaskCount: 0,
+  waitingGateCount: 0,
+  launchesToday: 8,
+  lastProgressAt: new Date(now.getTime() - DOCTOR_IDLE_MS - 1000).toISOString(),
+  idleAlertOpen: false,
+  heals: [],
+});
+assert.ok(stuck.some((a) => a.kind === "alert_idle"));
+assert.equal(missingHeartbeatIsStale(new Date(now.getTime() - 16 * 60 * 1000).toISOString(), now), true);
+assert.equal(missingHeartbeatIsStale(new Date(now.getTime() - 5 * 60 * 1000).toISOString(), now), false);
+assert.match(workerProtectedPrompt(), /do not edit these/i);
+const sameArea = planDoctorPass({
+  now,
+  jobs: [],
+  runnableTaskCount: 1,
+  waitingGateCount: 0,
+  launchesToday: 0,
+  lastProgressAt: now.toISOString(),
+  idleAlertOpen: false,
+  heals: [],
+  runningAreas: ["app-in-app-alerts"],
+  nextRoadmapItem: "app-polish-feedback",
+});
+assert.equal(sameArea.some((a) => a.kind === "launch_next"), false);
+const watchdog = readFileSync(new URL("./rick-permanent-watchdog.ps1", import.meta.url), "utf8");
+assert.doesNotMatch(watchdog, /-lc/);
+assert.match(watchdog, /rick-watchdog-once.sh/);
+assert.match(watchdog, /WaitForExit\(180000\)/);
+assert.match(watchdog, /RickLoopDoctor/);
+const sentinel = readFileSync(new URL("./rick-sentinel.ps1", import.meta.url), "utf8");
+assert.match(sentinel, /sentinel\.log/);
+assert.match(sentinel, /since -lt 15/);
 
 console.log("LOOP_DOCTOR_SMOKE=PASS");
