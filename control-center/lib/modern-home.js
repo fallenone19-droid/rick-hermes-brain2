@@ -112,11 +112,11 @@ function agentCard(a) {
 
 function taskRow(t) {
   return `<li class="task" data-task="${escapeHtml(t.id)}">
-    <span class="task-ico stage-${t.stage}" aria-hidden="true">${t.stage + 1}</span>
+    <span class="task-ico tone-${t.tone} stage-${t.stage}" aria-hidden="true">${t.stepNumber == null ? (t.tone === "escalated" ? "!" : "…") : t.stepNumber}</span>
     <div class="task-main">
       <a class="task-title" href="/roadmap#${escapeHtml(t.id)}">${escapeHtml(t.title)}</a>
       <p class="task-meta"><span class="tag">${escapeHtml(t.agent || "Unassigned")}</span>${escapeHtml(t.roadmapItem || "")}${t.pr ? ` · PR ${escapeHtml(String(t.pr))}` : ""}</p>
-      <svg class="bar" viewBox="0 0 100 4" preserveAspectRatio="none" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${t.stage}" aria-label="Pipeline stage"><rect class="bar-track" width="100" height="4" rx="2"/><rect class="bar-fill" width="${Math.max(2, t.stagePct)}" height="4" rx="2"/></svg>
+      <svg class="bar bar-${t.tone}" viewBox="0 0 100 4" preserveAspectRatio="none" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="${t.stage}" aria-label="Pipeline stage"><rect class="bar-track" width="100" height="4" rx="2"/><rect class="bar-fill" width="${Math.max(2, t.stagePct)}" height="4" rx="2"/></svg>
     </div>
     <div class="task-stage"><strong>${escapeHtml(t.stageLabel)}</strong><span>${escapeHtml(humanState(t.state))}</span></div>
   </li>`;
@@ -252,7 +252,7 @@ function statusHtml(s) {
   const pct = (v) => (v == null ? "—" : `${v}%`);
   return `<section class="status" aria-label="System status">
     <p class="status-title">Mission status</p>
-    <p class="status-line tone-${s.kind}"><i class="dot"></i>${escapeHtml(s.label)}</p>
+    <p class="status-line tone-${s.kind}"><i class="dot"></i>${escapeHtml(s.label)}</p>${s.detail ? `\n    <p class="status-detail">${escapeHtml(s.detail)}</p>` : ""}
     <dl>
       <div><dt>Loop uptime</dt><dd>${pct(s.uptimePct)}</dd></div>
       <div><dt>Active agents</dt><dd>${s.agentTotal ? `${s.activeAgents} / ${s.agentTotal}` : "—"}</dd></div>

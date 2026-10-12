@@ -40,6 +40,7 @@ function sources(over = {}) {
     ],
     statusEvents: [],
     sentinel: { failures: 0 },
+    humanAttention: false,
     killSwitch: false,
     pc: { memory: null, memoryHistory: [], gpu: null },
     chat: { status: "READY" },
@@ -76,7 +77,7 @@ test("home model uses ledger, heartbeat, and doctor log; nothing invented", () =
   assert.equal(forge.status, "Working");
   assert.equal(forge.done, 1);
   assert.equal(m.activeTasks[0].agent, "Forge");
-  assert.equal(m.activeTasks[0].stageLabel, "Worker running");
+  assert.equal(m.activeTasks[0].stageLabel, "Worker running 2/6");
   assert.equal(m.approvalsPending, 1);
   assert.ok(m.feed.every((f) => !/^No change/.test(f.text)));
   assert.ok(m.feed.some((f) => f.kind === "gate"));
@@ -90,7 +91,7 @@ test("home model uses ledger, heartbeat, and doctor log; nothing invented", () =
 
 test("missing sources show dashes, not numbers", () => {
   const m = buildHomeModel(
-    sources({ agents: [], tasks: [], jobs: [], gates: [], heartbeat: null, passes: [], sentinel: null, doctorLog: [], worker: null }),
+    sources({ agents: [], tasks: [], jobs: [], gates: [], heartbeat: null, passes: [], sentinel: null, humanAttention: null, doctorLog: [], worker: null }),
     NOW,
   );
   const kpi = Object.fromEntries(m.kpis.map((k) => [k.id, k]));
@@ -157,4 +158,85 @@ test("home.css carries no !important and Home does not load styles.css", () => {
   const src = readFileSync(path.join(ROOT, "lib/modern-home.js"), "utf8");
   assert.doesNotMatch(src, /styles\.css/);
   assert.match(src, /\/home\.css/);
+});
+
+test("uptime counts unique 5-minute slots and never passes 100%", () => {
+  const passes = [];
+  for (let i = 0; i < 24; i++) {
+    const t = Date.parse("2026-10-12T18:00:00Z") + i * 300_000;
+    passes.push(new Date(t).toISOString(), new Date(t + 20_000).toISOString(), new Date(t + 90_000).toISOString());
+  }
+  const m = buildHomeModel(sources({ passes }), NOW);
+  const k = m.kpis.find((x) => x.id === "uptime");
+  assert.equal(k.value, "100%");
+  const [, covered, expected] = k.sub.match(/(\d+) of (\d+) slots/);
+  assert.ok(Number(covered) <= Number(expected));
+  assert.equal(Number(covered), 24);
+  assert.ok(m.status.uptimePct <= 100);
+});
+
+test("health is not green while an urgent alert is recent or the loop is stalled", () => {
+  const clean = buildHomeModel(sources({ humanAttention: false }), NOW);
+  assert.equal(clean.health.label, "Healthy");
+  assert.equal(clean.status.label, "All systems operational");
+
+  const urgent = buildHomeModel(
+    sources({
+      doctorLog: [{ at: "2026-10-12T19:41:00.000Z", text: "Phone urgent: no worker running, no progress for 60 minutes" }],
+    }),
+    NOW,
+  );
+  assert.equal(urgent.health.kind, "bad");
+  assert.notEqual(urgent.health.label, "Healthy");
+  assert.notEqual(urgent.status.label, "All systems operational");
+  assert.equal(urgent.status.kind, urgent.health.kind);
+  assert.match(urgent.status.detail, /no progress for 60 minutes/);
+  assert.ok(urgent.health.pct < 100);
+
+  const old = buildHomeModel(
+    sources({ humanAttention: false, doctorLog: [{ at: "2026-10-12T10:00:00.000Z", text: "Phone urgent: old" }] }),
+    NOW,
+  );
+  assert.equal(old.health.label, "Healthy");
+
+  const attention = buildHomeModel(sources({ humanAttention: true }), NOW);
+  assert.equal(attention.health.kind, "bad");
+
+  const idle = buildHomeModel(
+    sources({
+      humanAttention: false,
+      tasks: [{ task_id: "t2", title: "Next", roadmap_item: "next", state: "READY" }],
+      jobs: [{ worker_job_id: "j0", state: "SUCCEEDED", started_at: "2026-10-12T15:00:00Z", finished_at: "2026-10-12T15:30:00Z" }],
+      gates: [],
+      worker: null,
+    }),
+    NOW,
+  );
+  assert.equal(idle.health.label, "Stalled");
+  assert.notEqual(idle.health.kind, "ok");
+  assert.equal(idle.status.label, "Stalled");
+});
+
+test("active task badge shows real stage; waiting and escalated look different", () => {
+  const m = buildHomeModel(
+    sources({
+      tasks: [
+        { task_id: "a", title: "Gate", roadmap_item: "a", state: "RUNNING", gate_id: "g1", priority: 1 },
+        { task_id: "b", title: "Wait", roadmap_item: "b", state: "WAITING_HUMAN_FOREGROUND", priority: 2 },
+        { task_id: "c", title: "Esc", roadmap_item: "c", state: "ESCALATED", priority: 3 },
+      ],
+    }),
+    NOW,
+  );
+  const by = Object.fromEntries(m.activeTasks.map((t) => [t.id, t]));
+  assert.equal(by.a.stepNumber, 4);
+  assert.equal(by.a.stageLabel, "Gate posted 4/6");
+  assert.equal(by.b.stepNumber, null);
+  assert.equal(by.b.stageLabel, "Waiting on you");
+  assert.equal(by.c.stageLabel, "Escalated");
+  const html = renderModernHome(null, { model: m, csrf: "c" });
+  assert.match(html, /tone-escalated/);
+  assert.match(html, /bar-waiting/);
+  assert.match(html, /bar-progress/);
+  assert.doesNotMatch(html, /style=/);
 });
