@@ -31,6 +31,7 @@ export async function createWorkerJob(opts: {
   input_hash?: string | null;
   task_bind?: string | null;
   attempt?: number;
+  result_metadata?: Record<string, unknown> | null;
 }): Promise<WorkerJob> {
   await fs.mkdir(jobsDir(), { recursive: true });
   const existing = await findByIdempotency(opts.idempotency_key);
@@ -53,7 +54,7 @@ export async function createWorkerJob(opts: {
     attempt: opts.attempt ?? 1,
     input_hash: opts.input_hash ?? null,
     task_bind: opts.task_bind ?? null,
-    result_metadata: null,
+    result_metadata: opts.result_metadata ?? null,
     failure_metadata: null,
     created_at: now,
     updated_at: now,
